@@ -267,3 +267,44 @@ test "inspect_workspace_knowledge resolves relative links across sibling bundles
     shared_doc.incoming_links.iter().any(bl => bl.source_doc_id == acme_doc.id),
   )
 }
+
+///|
+test "inspect_workspace_knowledge splits CR-only Markdown lines identically to OKF" {
+  let ws_id = @app.WorkspaceId("urn:mc:ws:cr-11111111")
+  let root = @core.FolderPath("/repo", Linux)
+  let kb_path = @core.FolderPath("/repo/kb/ops", Linux)
+  let sources : @core.DomainWorkspaceSources = {
+    workspace: ws_id,
+    sources: [
+      Bundle({
+        id: @app.SourceId("urn:mc:src:ops-11111111"),
+        name: @app.SourceName("ops"),
+        kind: Okf(version="0.3"),
+        container: Workspace,
+        location: Subpath(@app.TreePath("kb/ops")),
+        path: kb_path,
+        access: ReadWrite,
+        status: Available,
+        found_by: [@app.StrategyId::okf_scan()],
+      }),
+    ],
+    problems: [],
+  }
+  let cr_doc = "---\rtitle: [Invalid\r---\r## Notes\rFirst.\r\r## Notes\rSecond.\r"
+  let kb = run_kb_tree(
+    [
+      ("/repo/kb/ops/index.md", "---\nokf_version: \"0.3\"\ntitle: Ops\n---\n"),
+      ("/repo/kb/ops/cr.md", cr_doc),
+    ],
+    @core.inspect_workspace_knowledge(ws_id, root, sources),
+  )
+  let doc = kb.documents
+    .iter()
+    .find_first(d => d.bundle_path == "/cr.md")
+    .unwrap()
+  assert_eq(doc.source_lines.length(), 8)
+  assert_eq(doc.body_lines.length(), 5)
+  assert_eq(doc.headings.length(), 2)
+  assert_eq(doc.headings[0].line, 4)
+  assert_eq(doc.headings[1].line, 7)
+}

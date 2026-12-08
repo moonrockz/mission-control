@@ -940,10 +940,52 @@ fn kb_workbench(
     )
   }
 
+  let mock_kb_key = "kb-mock:\{doc.path}"
+  let mock_kb_reading = model.document_reading(
+    doc_key=mock_kb_key,
+    doc_title=doc.title,
+    lines=doc.source_lines,
+    has_frontmatter=true,
+  )
+  let mock_kb_estimate = mock_kb_reading.estimate()
+  let mock_kb_script = mock_kb_reading.script()
+  let mock_kb_narration : @ui.SectionNarration = if !model.voice_narration.is_enabled() ||
+    !model.narration.can_speak() ||
+    mock_kb_script.is_empty() {
+    Hidden
+  } else {
+    Ready(
+      active_section=model.active_narration_section(mock_kb_script.doc_key()),
+      speakable_sections=mock_kb_script.speakable_sections(),
+      on_read_section=sec_idx => {
+        emit(NarrationStartRequested(mock_kb_script, FromSection(sec_idx)))
+      },
+    )
+  }
+  let mock_kb_reading_controls = @ui.reading_controls_bar(
+    mock_kb_estimate,
+    show_section_times=model.section_reading_time,
+    on_toggle_section_times=emit(
+      ActionChosen(ToggleSectionReadingTime(model.section_reading_time.other())),
+    ),
+    voice_narration=model.voice_narration,
+    speech_availability=model.narration.availability,
+    narration_status=model.narration_view_status(mock_kb_script.doc_key()),
+    narration_error=model.narration.last_error,
+    rate=model.speech_rate,
+    has_speakable_content=!mock_kb_script.is_empty(),
+    on_start=emit(NarrationStartRequested(mock_kb_script, FromDocument)),
+    on_pause=emit(NarrationPauseRequested),
+    on_resume=emit(NarrationResumeRequested),
+    on_stop=emit(NarrationStopRequested),
+    on_prev_section=emit(NarrationStepSection(Previous)),
+    on_next_section=emit(NarrationStepSection(Next)),
+    on_cycle_rate=emit(SpeechRateChosen(model.speech_rate.next())),
+  )
   let doc_body = match model.kb_read_mode {
     KbStructured =>
-      @ui.render_md_structured(
-        body_after_frontmatter(doc.source_lines),
+      @ui.render_md_structured_sections(
+        mock_kb_reading.sections(),
         "kb-mock-\{doc.path}",
         word_wrap=model.word_wrap,
         on_toggle_wrap=emit(WordWrapToggled),
@@ -952,31 +994,132 @@ fn kb_workbench(
         diagram_zoom=id => model.diagram_zoom(id),
         on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
         on_diagram_overlay=ov => emit(DiagramOverlayOpened(ov)),
+        show_section_times=model.section_reading_time,
+        narration=mock_kb_narration,
+        section_estimates=mock_kb_estimate.sections(),
       )
-    KbPreview =>
-      @html.div(style=["display:flex;flex-direction:column;gap:1rem"], [
-        @html.p(
-          style=[
-            "margin:0;font-size:0.875rem;font-style:italic;color:var(--rui-muted-foreground)",
-          ],
-          doc.summary,
-        ),
-        @html.fragment(
-          doc.paragraphs
-          .iter()
-          .map(spans => {
-            @html.p(
-              style=[
-                "margin:0;font-size:0.9375rem;line-height:1.8;color:var(--rui-foreground)",
-              ],
-              render_prose_spans_with(spans, concept => {
-                emit(OpenConceptInDictionary(concept))
-              }),
-            )
-          })
-          .to_array(),
-        ),
-      ])
+    KbPreview => {
+      let render_kb_spans = (spans : ReadOnlyArray[@state.ProseSpan]) => {
+        spans
+        .iter()
+        .map(span => {
+          match span {
+            Plain(text) => @html.text(text)
+            Keyword(kw) => @html.span(class="mc-ears-kw", kw)
+            Term(concept, label, deprecated~) =>
+              @html.button(
+                class=if deprecated {
+                  "mc-dict-term deprecated"
+                } else {
+                  "mc-dict-term"
+                },
+                on_click=emit(OpenConceptInDictionary(concept)),
+                label,
+              )
+          }
+        })
+        .to_array()
+      }
+      let para_nodes : Array[@html.Html] = doc.paragraphs
+        .iter()
+        .map(spans => {
+          @html.p(
+            style=[
+              "margin:0;font-size:0.9375rem;line-height:1.8;color:var(--rui-foreground)",
+            ],
+            render_kb_spans(spans),
+          )
+        })
+        .to_array()
+      match mock_kb_estimate.sections().get(0) {
+        Some(sec0) => {
+          let sec_idx = sec0.index()
+          let is_speaking = match mock_kb_narration {
+            Ready(active_section=Some(active), ..) => active == sec_idx
+            _ => false
+          }
+          let badge_node : @html.Html = if model.section_reading_time.is_shown() {
+            let lbl = sec0.duration().section_label()
+            if lbl.is_empty() {
+              @html.nothing
+            } else {
+              @html.span(class="mc-section-time-badge", [
+                @assets.decorative_icon(Clock, size=Xs),
+                @html.span(lbl),
+              ])
+            }
+          } else {
+            @html.nothing
+          }
+          let listen_btn : @html.Html = match mock_kb_narration {
+            Ready(on_read_section~, speakable_sections~, ..) if speakable_sections.contains(
+                sec_idx,
+              ) =>
+              @html.button(
+                type_="button",
+                class=if is_speaking {
+                  "mc-section-speak-btn active"
+                } else {
+                  "mc-section-speak-btn"
+                },
+                title=if is_speaking {
+                  "Reading \"\{sec0.title()}\" aloud"
+                } else {
+                  "Read \"\{sec0.title()}\" aloud"
+                },
+                attrs=@html.Attrs::build().aria_label(
+                  if is_speaking {
+                    "Reading \{sec0.title()} aloud"
+                  } else {
+                    "Read \{sec0.title()} aloud"
+                  },
+                ),
+                on_click=on_read_section(sec_idx),
+                @assets.decorative_icon(
+                  if is_speaking {
+                    Volume2
+                  } else {
+                    Play
+                  },
+                  size=Xs,
+                ),
+              )
+            _ => @html.nothing
+          }
+          let base_attrs = @html.Attrs::build().data_set(
+            "speech-section",
+            "\{sec_idx.as_int()}",
+          )
+          let sec_attrs = if is_speaking {
+            base_attrs.aria_current("true")
+          } else {
+            base_attrs
+          }
+          @html.div(
+            class=if is_speaking {
+              "mc-struct-section speaking"
+            } else {
+              "mc-struct-section"
+            },
+            attrs=sec_attrs,
+            [
+              @html.div(class="mc-struct-heading", [
+                @html.h3(class="mc-struct-title", sec0.title()),
+                @html.span(class="mc-struct-heading-tools", [
+                  badge_node, listen_btn,
+                ]),
+              ]),
+              ..para_nodes,
+            ],
+          )
+        }
+        None =>
+          @html.div(
+            style=["display:flex;flex-direction:column;gap:0.75rem"],
+            para_nodes,
+          )
+      }
+    }
     KbSource =>
       source_view(
         doc.source_lines.iter().join("\n"),
@@ -1076,11 +1219,18 @@ fn kb_workbench(
                     @html.span(class="mc-pill-good", doc.trust_tier),
                   ],
                 ),
+                @html.p(
+                  style=[
+                    "margin:0;font-size:0.8125rem;font-style:italic;color:var(--rui-muted-foreground)",
+                  ],
+                  doc.summary,
+                ),
               ],
             ),
             read_toggle,
           ],
         ),
+        mock_kb_reading_controls,
         doc_body,
       ],
     ),
@@ -1093,6 +1243,21 @@ fn kb_workbench(
     count: "",
     content: [
       @html.div(class="mc-companion-body", [
+        @html.div(
+          style=[
+            "display:flex;justify-content:space-between;align-items:center;gap:0.4rem",
+          ],
+          [
+            @html.span(class="mc-kicker", "Reading Time"),
+            @html.span(
+              style=[
+                "font-family:var(--mc-mono);font-size:0.65rem;color:var(--rui-muted-foreground)",
+              ],
+              title=mock_kb_estimate.detail_tooltip(),
+              mock_kb_estimate.duration().document_label(),
+            ),
+          ],
+        ),
         @html.div(style=["display:flex;flex-direction:column;gap:0.375rem"], [
           @html.span(class="mc-kicker", "Linked Documents"),
           if doc.links.is_empty() {

@@ -16,9 +16,13 @@ import {
 }
 
 // Values
+pub fn analyze_markdown(doc_key~ : String, doc_title~ : String, lines~ : ReadOnlyArray[String], has_frontmatter? : Bool) -> DocumentReading
+
 pub fn brand_emblem_view(BrandEmblemKind) -> @html.Html
 
 pub fn brand_header_button(title~ : String, emblem~ : BrandEmblemKind, on_click~ : @cmd.Cmd) -> @html.Html
+
+pub fn build_speech_script(doc_key~ : String, doc_title~ : String, lines~ : ReadOnlyArray[String], has_frontmatter? : Bool) -> SpeechScript
 
 pub fn bundle_kind_label(@app.BundleKind) -> String
 
@@ -33,6 +37,8 @@ pub fn card_comment_button(CardComments, String, String) -> @html.Html
 pub fn card_comments((String, ComposerView)?, enabled~ : Bool, (CommentAction) -> @cmd.Cmd) -> CardComments?
 
 pub fn card_composer(CardComments, String) -> @html.Html
+
+pub fn closed_header_body_line(ReadOnlyArray[String]) -> Int32
 
 pub fn code_viewer(String, lang~ : CodeLanguage, label~ : String, copy_id~ : String, word_wrap~ : WordWrap, on_toggle_wrap~ : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, compact? : Bool, fill? : Bool) -> @html.Html
 
@@ -56,9 +62,19 @@ pub fn comments_section(CommentsSection, (CommentAction) -> @cmd.Cmd) -> @html.H
 
 pub let composer_input_id : String
 
+pub fn curate_speech_voices(ReadOnlyArray[SpeechVoiceInfo], browser_lang~ : LanguageTag, saved~ : VoiceChoice, max_pref_variants? : Int32) -> ReadOnlyArray[SpeechVoiceInfo]
+
 pub fn ears_keyword_span(String) -> @html.Html
 
 pub fn enabled_attrs(Bool) -> @html.Attrs
+
+pub fn estimate_markdown(ReadOnlyArray[String], has_frontmatter? : Bool) -> DocumentEstimate
+
+pub fn estimate_md_section(MdSection) -> SectionEstimate
+
+pub fn filter_speech_voices(ReadOnlyArray[SpeechVoiceInfo], browser_lang~ : LanguageTag, lang_filter~ : VoiceLangFilter, query~ : String, selected~ : VoiceChoice, limit? : Int32) -> (ReadOnlyArray[SpeechVoiceInfo], Int32)
+
+pub fn frontmatter_body_line(ReadOnlyArray[String]) -> Int32
 
 pub fn grade_badge_class(String) -> String
 
@@ -78,7 +94,7 @@ pub fn loading_inline(String) -> @html.Html
 
 pub fn loading_progress_card(String, String, stages? : ReadOnlyArray[LoadingStage], interrupted? : Bool) -> @html.Html
 
-pub fn md_block_spans(ReadOnlyArray[String]) -> ReadOnlyArray[MdLineSpan]
+pub fn md_block_spans(ReadOnlyArray[String], has_frontmatter? : Bool) -> ReadOnlyArray[MdLineSpan]
 
 pub fn nav_back_link(id? : String, extra_class? : String, String, on_click~ : @cmd.Cmd) -> @html.Html
 
@@ -88,13 +104,27 @@ pub fn open_thread_count(CommentsSection) -> String
 
 pub fn prose_term_button(String, deprecated~ : Bool, on_click~ : @cmd.Cmd) -> @html.Html
 
+pub let reader_listen_button_id : String
+
+pub fn reading_controls_bar(DocumentEstimate, show_section_times~ : SectionReadingTime, on_toggle_section_times~ : @cmd.Cmd, voice_narration~ : VoiceNarration, speech_availability~ : SpeechAvailability, narration_status~ : NarrationViewStatus, narration_error~ : SpeechFailure?, rate~ : SpeechRate, has_speakable_content~ : Bool, on_start~ : @cmd.Cmd, on_pause~ : @cmd.Cmd, on_resume~ : @cmd.Cmd, on_stop~ : @cmd.Cmd, on_prev_section~ : @cmd.Cmd, on_next_section~ : @cmd.Cmd, on_cycle_rate~ : @cmd.Cmd) -> @html.Html
+
 pub fn render_md_inline_text(String) -> @html.Html
 
-pub fn render_md_preview(ReadOnlyArray[String], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?, marks? : ProseMarks) -> @html.Html
+pub fn render_md_preview(ReadOnlyArray[String], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?, marks? : ProseMarks, show_section_times? : SectionReadingTime, narration? : SectionNarration, has_frontmatter? : Bool) -> @html.Html
 
-pub fn render_md_section_cards(ReadOnlyArray[MdSection], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?, card_comments? : CardComments, marks? : ProseMarks) -> Array[@html.Html]
+pub fn render_md_preview_reading(DocumentReading, String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?, marks? : ProseMarks, show_section_times? : SectionReadingTime, narration? : SectionNarration) -> @html.Html
 
-pub fn render_md_structured(ReadOnlyArray[String], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?, card_comments? : CardComments, marks? : ProseMarks) -> @html.Html
+pub fn render_md_section_cards(ReadOnlyArray[MdSection], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?, card_comments? : CardComments, marks? : ProseMarks, show_section_times? : SectionReadingTime, narration? : SectionNarration, section_estimates? : ReadOnlyArray[SectionEstimate], section_estimate_map? : Map[Int32, SectionEstimate], speakable_section_set? : Map[Int32, Unit]) -> Array[@html.Html]
+
+pub fn render_md_structured(ReadOnlyArray[String], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?, card_comments? : CardComments, marks? : ProseMarks, show_section_times? : SectionReadingTime, narration? : SectionNarration, has_frontmatter? : Bool) -> @html.Html
+
+pub fn render_md_structured_sections(ReadOnlyArray[MdSection], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?, card_comments? : CardComments, marks? : ProseMarks, show_section_times? : SectionReadingTime, narration? : SectionNarration, section_estimates? : ReadOnlyArray[SectionEstimate]) -> @html.Html
+
+pub fn requirements_heading_delta_kind(String) -> @app.WireRequirementDeltaKind?
+
+pub let section_reading_time_key : String
+
+pub let settings_test_voice_button_id : String
 
 pub fn shortcut_kbd(String) -> @html.Html
 
@@ -110,9 +140,13 @@ pub fn source_selection_range(@text.DocumentText, SourceSelectionPoints) -> @tex
 
 pub fn source_view(@text.DocumentText, lang~ : CodeLanguage, label~ : String, copy_id~ : String, word_wrap~ : WordWrap, on_toggle_wrap~ : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, compact? : Bool, fill? : Bool, root_id? : String, marks? : ReadOnlyArray[SourceMark], on_mark_click? : (SourceMarkId) -> @cmd.Cmd, on_selection_change? : @cmd.Cmd, selection? : @text.TextRange, on_add_comment? : (@text.TextRange) -> @cmd.Cmd, composer? : (@text.TextRange, @html.Html)) -> @html.Html
 
-pub fn split_md_sections(ReadOnlyArray[String]) -> ReadOnlyArray[MdSection]
+pub let speech_rate_key : String
 
-pub fn split_spec_narrative_sections(ReadOnlyArray[String]) -> (ReadOnlyArray[MdSection], ReadOnlyArray[MdSection])
+pub fn split_md_sections(ReadOnlyArray[String], has_frontmatter? : Bool) -> ReadOnlyArray[MdSection]
+
+pub fn split_spec_narrative_from_sections(ReadOnlyArray[MdSection]) -> (ReadOnlyArray[MdSection], ReadOnlyArray[MdSection])
+
+pub fn split_spec_narrative_sections(ReadOnlyArray[String], has_frontmatter? : Bool) -> (ReadOnlyArray[MdSection], ReadOnlyArray[MdSection])
 
 pub fn status_notice_card(String, String) -> @html.Html
 
@@ -126,6 +160,10 @@ pub fn tokenize_toml_line(String) -> Array[@tokenizer.Span]
 
 pub fn vertical_splitter(id~ : String, extra_class? : String, pane_side? : String, title~ : String, aria_label~ : String, min_px~ : Int32, max_px~ : Int32, now_px~ : Int32, on_keydown~ : (@common.Keyboard) -> @cmd.Cmd) -> @html.Html
 
+pub let voice_choice_key : String
+
+pub let voice_narration_key : String
+
 pub let word_wrap_key : String
 
 pub fn word_wrap_toggle_btn(WordWrap, @cmd.Cmd) -> @html.Html
@@ -133,6 +171,25 @@ pub fn word_wrap_toggle_btn(WordWrap, @cmd.Cmd) -> @html.Html
 pub fn workflow_diagram_panel(project_name~ : String, preset_id~ : String, floor_val~ : Int32, is_bpmn~ : Bool, active_label~ : String, nodes~ : ReadOnlyArray[WorkflowDiagramNode], stage_buttons~ : Array[@html.Html], active_stage_title~ : String, active_inputs~ : ReadOnlyArray[String], active_outputs~ : ReadOnlyArray[String]) -> @html.Html
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror LanguageTagError {
+  EmptyTag
+  InvalidSyntax(String)
+  DuplicateVariant(String)
+  DuplicateExtensionSingleton(String)
+}
+pub fn LanguageTagError::equal(Self, Self) -> Bool
+pub fn LanguageTagError::not_equal(Self, Self) -> Bool
+pub fn LanguageTagError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror VoiceUriError {
+  Empty
+  ContainsControlChar(String)
+}
+pub fn VoiceUriError::equal(Self, Self) -> Bool
+pub fn VoiceUriError::not_equal(Self, Self) -> Bool
+pub fn VoiceUriError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 #derive(Eq, @debug.Debug)
@@ -150,6 +207,18 @@ pub(all) struct CardComments {
   composer : (String, @html.Html)?
   on_open : (String) -> @cmd.Cmd
 }
+
+#derive(Eq, @debug.Debug)
+pub struct ChunkIndex {
+  // private fields
+}
+pub fn ChunkIndex::as_int(Self) -> Int32
+pub fn ChunkIndex::equal(Self, Self) -> Bool
+pub fn ChunkIndex::next(Self) -> Self?
+pub fn ChunkIndex::not_equal(Self, Self) -> Bool
+pub fn ChunkIndex::of_int(Int32) -> Self?
+pub fn ChunkIndex::to_repr(Self) -> @debug.Repr
+pub fn ChunkIndex::zero() -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum CodeLanguage {
@@ -263,6 +332,59 @@ pub(all) struct DockPanel {
 }
 
 #derive(Eq, @debug.Debug)
+pub struct DocumentEstimate {
+  // private fields
+}
+pub fn DocumentEstimate::code_words(Self) -> Int32
+pub fn DocumentEstimate::detail_tooltip(Self) -> String
+pub fn DocumentEstimate::diagrams(Self) -> Int32
+pub fn DocumentEstimate::duration(Self) -> ReadingDuration
+pub fn DocumentEstimate::equal(Self, Self) -> Bool
+pub fn DocumentEstimate::not_equal(Self, Self) -> Bool
+pub fn DocumentEstimate::requirements_duration(Self) -> ReadingDuration
+pub fn DocumentEstimate::requirements_sections(Self) -> ReadOnlyArray[SectionIndex]
+pub fn DocumentEstimate::sections(Self) -> ReadOnlyArray[SectionEstimate]
+pub fn DocumentEstimate::to_repr(Self) -> @debug.Repr
+pub fn DocumentEstimate::words(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub struct DocumentKey {
+  // private fields
+}
+pub fn DocumentKey::as_str(Self) -> String
+pub fn DocumentKey::equal(Self, Self) -> Bool
+pub fn DocumentKey::not_equal(Self, Self) -> Bool
+pub fn DocumentKey::of_raw(String) -> Self
+pub fn DocumentKey::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct DocumentReading {
+  // private fields
+}
+pub fn DocumentReading::equal(Self, Self) -> Bool
+pub fn DocumentReading::estimate(Self) -> DocumentEstimate
+pub fn DocumentReading::not_equal(Self, Self) -> Bool
+pub fn DocumentReading::script(Self) -> SpeechScript
+pub fn DocumentReading::sections(Self) -> ReadOnlyArray[MdSection]
+pub fn DocumentReading::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct LanguageTag {
+  // private fields
+}
+pub fn LanguageTag::LanguageTag(String) -> Self raise LanguageTagError
+pub fn LanguageTag::as_str(Self) -> String
+pub fn LanguageTag::default() -> Self
+pub fn LanguageTag::equal(Self, Self) -> Bool
+pub fn LanguageTag::is_empty(Self) -> Bool
+pub fn LanguageTag::matches_exact(Self, Self) -> Bool
+pub fn LanguageTag::not_equal(Self, Self) -> Bool
+pub fn LanguageTag::of_raw(String) -> Self
+pub fn LanguageTag::primary(Self) -> String
+pub fn LanguageTag::to_repr(Self) -> @debug.Repr
+pub fn LanguageTag::unknown() -> Self
+
+#derive(Eq, @debug.Debug)
 pub(all) struct LoadingStage {
   label : String
   status : LoadingStageStatus
@@ -292,11 +414,43 @@ pub fn MdLineSpan::holds(Self, Int32) -> Bool
 pub fn MdLineSpan::not_equal(Self, Self) -> Bool
 pub fn MdLineSpan::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub struct MdSection {
   // private fields
 }
 pub fn MdSection::block_count(Self) -> Int32
+pub fn MdSection::checklist_item_count(Self) -> Int32
+pub fn MdSection::checklist_tasks(Self) -> ReadOnlyArray[ParsedChecklistTask]
+pub fn MdSection::equal(Self, Self) -> Bool
+pub fn MdSection::index(Self) -> SectionIndex
+pub fn MdSection::line_span(Self) -> MdLineSpan?
+pub fn MdSection::not_equal(Self, Self) -> Bool
+pub fn MdSection::requirement_count(Self) -> Int32
+pub fn MdSection::requirement_titles(Self) -> ReadOnlyArray[String]
 pub fn MdSection::title(Self) -> String
+pub fn MdSection::title_line(Self) -> Int32?
+pub fn MdSection::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NarrationViewStatus {
+  Idle
+  Speaking(section_index~ : SectionIndex, section_title~ : String, section_pos~ : Int32, section_total~ : Int32)
+  Paused(section_index~ : SectionIndex, section_title~ : String, section_pos~ : Int32, section_total~ : Int32)
+}
+pub fn NarrationViewStatus::equal(Self, Self) -> Bool
+pub fn NarrationViewStatus::not_equal(Self, Self) -> Bool
+pub fn NarrationViewStatus::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ParsedChecklistTask {
+  // private fields
+}
+pub fn ParsedChecklistTask::code(Self) -> String
+pub fn ParsedChecklistTask::completed(Self) -> Bool
+pub fn ParsedChecklistTask::equal(Self, Self) -> Bool
+pub fn ParsedChecklistTask::label(Self) -> String
+pub fn ParsedChecklistTask::not_equal(Self, Self) -> Bool
+pub fn ParsedChecklistTask::to_repr(Self) -> @debug.Repr
 
 pub(all) struct PerspectiveView {
   navigation : DockPanel?
@@ -320,6 +474,80 @@ pub(all) struct ProseMarks {
   marks : ReadOnlyArray[ProseMark]
   on_click : (SourceMarkId) -> @cmd.Cmd
 }
+
+#derive(Eq, @debug.Debug)
+pub struct ReadingDuration {
+  // private fields
+}
+pub fn ReadingDuration::add(Self, Self) -> Self
+pub fn ReadingDuration::document_label(Self) -> String
+pub fn ReadingDuration::equal(Self, Self) -> Bool
+pub fn ReadingDuration::not_equal(Self, Self) -> Bool
+pub fn ReadingDuration::of_seconds(Int32) -> Self
+pub fn ReadingDuration::of_tenths(Int32) -> Self
+pub fn ReadingDuration::rounded_minutes(Self) -> Int32
+pub fn ReadingDuration::seconds(Self) -> Int32
+pub fn ReadingDuration::section_label(Self) -> String
+pub fn ReadingDuration::tenths(Self) -> Int32
+pub fn ReadingDuration::to_repr(Self) -> @debug.Repr
+pub fn ReadingDuration::zero() -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct SectionEstimate {
+  // private fields
+}
+pub fn SectionEstimate::code_words(Self) -> Int32
+pub fn SectionEstimate::diagrams(Self) -> Int32
+pub fn SectionEstimate::duration(Self) -> ReadingDuration
+pub fn SectionEstimate::equal(Self, Self) -> Bool
+pub fn SectionEstimate::has_heading(Self) -> Bool
+pub fn SectionEstimate::index(Self) -> SectionIndex
+pub fn SectionEstimate::not_equal(Self, Self) -> Bool
+pub fn SectionEstimate::title(Self) -> String
+pub fn SectionEstimate::title_line(Self) -> Int32?
+pub fn SectionEstimate::to_repr(Self) -> @debug.Repr
+pub fn SectionEstimate::words(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub struct SectionIndex {
+  // private fields
+}
+pub fn SectionIndex::as_int(Self) -> Int32
+pub fn SectionIndex::equal(Self, Self) -> Bool
+pub fn SectionIndex::not_equal(Self, Self) -> Bool
+pub fn SectionIndex::of_non_negative(Int32) -> Self
+pub fn SectionIndex::to_repr(Self) -> @debug.Repr
+pub fn SectionIndex::zero() -> Self
+
+pub(all) enum SectionNarration {
+  Hidden
+  Ready(active_section~ : SectionIndex?, speakable_sections~ : ReadOnlyArray[SectionIndex], on_read_section~ : (SectionIndex) -> @cmd.Cmd)
+}
+pub fn SectionNarration::speakable_set(Self) -> Map[Int32, Unit]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SectionReadingTime {
+  Hidden
+  Shown
+}
+pub fn SectionReadingTime::default() -> Self
+pub fn SectionReadingTime::equal(Self, Self) -> Bool
+pub fn SectionReadingTime::is_shown(Self) -> Bool
+pub fn SectionReadingTime::label(Self) -> String
+pub fn SectionReadingTime::not_equal(Self, Self) -> Bool
+pub fn SectionReadingTime::of_stored(String) -> Self
+pub fn SectionReadingTime::other(Self) -> Self
+pub fn SectionReadingTime::stored(Self) -> String
+pub fn SectionReadingTime::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SectionStep {
+  Previous
+  Next
+}
+pub fn SectionStep::equal(Self, Self) -> Bool
+pub fn SectionStep::not_equal(Self, Self) -> Bool
+pub fn SectionStep::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct SourceMark {
@@ -365,6 +593,121 @@ pub fn SourceSelectionPoints::of_columns(start_line~ : Int32, start_column~ : In
 pub fn SourceSelectionPoints::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum SpeechAvailability {
+  Unknown
+  Available(ReadOnlyArray[SpeechVoiceInfo])
+  Unavailable(SpeechFailure)
+}
+pub fn SpeechAvailability::equal(Self, Self) -> Bool
+pub fn SpeechAvailability::not_equal(Self, Self) -> Bool
+pub fn SpeechAvailability::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct SpeechChunk {
+  // private fields
+}
+pub fn SpeechChunk::equal(Self, Self) -> Bool
+pub fn SpeechChunk::not_equal(Self, Self) -> Bool
+pub fn SpeechChunk::section_index(Self) -> SectionIndex
+pub fn SpeechChunk::section_title(Self) -> String
+pub fn SpeechChunk::text(Self) -> String
+pub fn SpeechChunk::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SpeechFailure {
+  Unsupported
+  InitFailed
+  NotAllowed
+  SynthesisUnavailable
+  VoiceUnavailable
+  AudioHardware
+  AudioBusy
+  StartTimeout
+  CompletionTimeout
+  StartException
+  BrowserError(String)
+}
+pub fn SpeechFailure::code(Self) -> String
+pub fn SpeechFailure::equal(Self, Self) -> Bool
+pub fn SpeechFailure::message(Self) -> String
+pub fn SpeechFailure::not_equal(Self, Self) -> Bool
+pub fn SpeechFailure::of_code(String) -> Self
+pub fn SpeechFailure::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SpeechRate {
+  Rate075
+  Rate100
+  Rate125
+  Rate150
+  Rate175
+  Rate200
+}
+pub fn SpeechRate::all() -> ReadOnlyArray[Self]
+pub fn SpeechRate::default() -> Self
+pub fn SpeechRate::equal(Self, Self) -> Bool
+pub fn SpeechRate::factor(Self) -> Double
+pub fn SpeechRate::label(Self) -> String
+pub fn SpeechRate::next(Self) -> Self
+pub fn SpeechRate::not_equal(Self, Self) -> Bool
+pub fn SpeechRate::of_stored(String) -> Self
+pub fn SpeechRate::stored(Self) -> String
+pub fn SpeechRate::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct SpeechScript {
+  // private fields
+}
+pub fn SpeechScript::chunk(Self, Int32) -> SpeechChunk?
+pub fn SpeechScript::chunks(Self) -> ReadOnlyArray[SpeechChunk]
+pub fn SpeechScript::doc_key(Self) -> DocumentKey
+pub fn SpeechScript::doc_title(Self) -> String
+pub fn SpeechScript::equal(Self, Self) -> Bool
+pub fn SpeechScript::first_chunk_of_section(Self, SectionIndex) -> Int32?
+pub fn SpeechScript::is_empty(Self) -> Bool
+pub fn SpeechScript::not_equal(Self, Self) -> Bool
+pub fn SpeechScript::sections(Self) -> ReadOnlyArray[SpeechSection]
+pub fn SpeechScript::speakable_sections(Self) -> ReadOnlyArray[SectionIndex]
+pub fn SpeechScript::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct SpeechSection {
+  // private fields
+}
+pub fn SpeechSection::chunk_count(Self) -> Int32
+pub fn SpeechSection::equal(Self, Self) -> Bool
+pub fn SpeechSection::first_chunk(Self) -> Int32
+pub fn SpeechSection::index(Self) -> SectionIndex
+pub fn SpeechSection::not_equal(Self, Self) -> Bool
+pub fn SpeechSection::title(Self) -> String
+pub fn SpeechSection::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct SpeechSessionId {
+  // private fields
+}
+pub fn SpeechSessionId::as_int(Self) -> Int32
+pub fn SpeechSessionId::equal(Self, Self) -> Bool
+pub fn SpeechSessionId::initial() -> Self
+pub fn SpeechSessionId::next(Self) -> Self
+pub fn SpeechSessionId::not_equal(Self, Self) -> Bool
+pub fn SpeechSessionId::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct SpeechVoiceInfo {
+  // private fields
+}
+pub fn SpeechVoiceInfo::equal(Self, Self) -> Bool
+pub fn SpeechVoiceInfo::is_default(Self) -> Bool
+pub fn SpeechVoiceInfo::is_variant(Self) -> Bool
+pub fn SpeechVoiceInfo::lang(Self) -> LanguageTag
+pub fn SpeechVoiceInfo::name(Self) -> String
+pub fn SpeechVoiceInfo::not_equal(Self, Self) -> Bool
+pub fn SpeechVoiceInfo::of_raw(uri~ : String, name~ : String, lang~ : String, is_default~ : Bool) -> Self?
+pub fn SpeechVoiceInfo::to_repr(Self) -> @debug.Repr
+pub fn SpeechVoiceInfo::uri(Self) -> VoiceUri
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ThreadPlace {
   OnDocument
   OnRange(@text.TextRange)
@@ -374,6 +717,52 @@ pub(all) enum ThreadPlace {
 pub fn ThreadPlace::equal(Self, Self) -> Bool
 pub fn ThreadPlace::not_equal(Self, Self) -> Bool
 pub fn ThreadPlace::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VoiceChoice {
+  SystemDefault
+  NamedVoice(VoiceUri)
+}
+pub fn VoiceChoice::default() -> Self
+pub fn VoiceChoice::equal(Self, Self) -> Bool
+pub fn VoiceChoice::not_equal(Self, Self) -> Bool
+pub fn VoiceChoice::of_stored(String) -> Self
+pub fn VoiceChoice::stored(Self) -> String
+pub fn VoiceChoice::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VoiceLangFilter {
+  PreferredLanguage
+  AllLanguages
+}
+pub fn VoiceLangFilter::equal(Self, Self) -> Bool
+pub fn VoiceLangFilter::not_equal(Self, Self) -> Bool
+pub fn VoiceLangFilter::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VoiceNarration {
+  Enabled
+  Disabled
+}
+pub fn VoiceNarration::default() -> Self
+pub fn VoiceNarration::equal(Self, Self) -> Bool
+pub fn VoiceNarration::is_enabled(Self) -> Bool
+pub fn VoiceNarration::label(Self) -> String
+pub fn VoiceNarration::not_equal(Self, Self) -> Bool
+pub fn VoiceNarration::of_stored(String) -> Self
+pub fn VoiceNarration::other(Self) -> Self
+pub fn VoiceNarration::stored(Self) -> String
+pub fn VoiceNarration::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct VoiceUri {
+  // private fields
+}
+pub fn VoiceUri::VoiceUri(String) -> Self raise VoiceUriError
+pub fn VoiceUri::as_str(Self) -> String
+pub fn VoiceUri::equal(Self, Self) -> Bool
+pub fn VoiceUri::not_equal(Self, Self) -> Bool
+pub fn VoiceUri::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WordWrap {

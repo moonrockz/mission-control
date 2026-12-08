@@ -73,6 +73,7 @@ pub fn overlay(
         emit,
       )
     Appearance => settings_appearance_tab(model, emit)
+    Reading => settings_reading_tab(model, emit)
     Mounts => settings_mounts_tab(model, emit)
     Adapters | Scorecards | Perspectives =>
       settings_summary_tab(tab, project_name, ws)
@@ -111,6 +112,11 @@ pub fn overlay(
             Appearance,
             "Appearance & Layout",
             model.color_scheme.label(),
+          ),
+          rail_item(
+            Reading,
+            "Reading & Narration",
+            model.voice_narration.label(),
           ),
           rail_item(Perspectives, "Perspectives & Keys", "1 · 2 · 3 · 4"),
           @html.span(
@@ -156,6 +162,7 @@ pub fn overlay(
               Scorecards => "settings-scorecards"
               Mounts => "settings-mounts"
               Appearance => "settings-appearance"
+              Reading => "settings-reading"
               Perspectives => "settings-perspectives"
             },
             body,
@@ -1771,7 +1778,7 @@ fn settings_summary_tab(
     Adapters => "Intent & SDD Adapter"
     Scorecards => "Scorecards & Rego"
     Perspectives => "Perspectives & Keyboard Shortcuts"
-    Workflow | Studio | Mounts | Appearance => "Settings"
+    Workflow | Studio | Mounts | Appearance | Reading => "Settings"
   }
   @html.div(
     style=["display:flex;flex-direction:column;gap:0.875rem;max-width:46rem"],
@@ -1788,6 +1795,448 @@ fn settings_summary_tab(
           @html.div("Verify Gate floor: Score >= \{ws.min_scorecard().value()}"),
           @html.div(
             "Shortcuts: 1 Plan · 2 Build · 3 Review · 4 Knowledge · Alt+Left/Right History · Ctrl/Cmd+K Palette · Ctrl/Cmd+B Sidebar · Esc Close overlay",
+          ),
+        ],
+      ),
+    ],
+  )
+}
+
+///|
+fn settings_reading_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+  let sec_time_btns = [@ui.SectionReadingTime::Hidden, Shown]
+    .iter()
+    .map(mode => {
+      let active = model.section_reading_time == mode
+      @html.button(
+        type_="button",
+        class=if active { "mc-seg-btn active" } else { "mc-seg-btn" },
+        attrs=@html.Attrs::build().aria_pressed(active.to_string()),
+        on_click=emit(ActionChosen(ToggleSectionReadingTime(mode))),
+        mode.label(),
+      )
+    })
+    .to_array()
+  let narration_btns = [@ui.VoiceNarration::Enabled, Disabled]
+    .iter()
+    .map(mode => {
+      let active = model.voice_narration == mode
+      @html.button(
+        type_="button",
+        class=if active { "mc-seg-btn active" } else { "mc-seg-btn" },
+        attrs=@html.Attrs::build().aria_pressed(active.to_string()),
+        on_click=emit(ActionChosen(ToggleVoiceNarration(mode))),
+        mode.label(),
+      )
+    })
+    .to_array()
+  let narration_enabled = model.voice_narration.is_enabled()
+  let rate_btns = @ui.SpeechRate::all()
+    .iter()
+    .map(rate => {
+      let active = model.speech_rate == rate
+      @html.button(
+        type_="button",
+        class=if active { "mc-seg-btn active" } else { "mc-seg-btn" },
+        attrs=enabled_attrs(narration_enabled).aria_pressed(active.to_string()),
+        on_click=if narration_enabled {
+          emit(SpeechRateChosen(rate))
+        } else {
+          @cmd.none
+        },
+        rate.label(),
+      )
+    })
+    .to_array()
+  let sample_script = @ui.build_speech_script(
+    doc_key="settings:voice-preview",
+    doc_title="Voice Preview",
+    lines=[
+      "Mission Control voice narration is ready to read your specifications and knowledge documents aloud.",
+    ],
+    has_frontmatter=false,
+  )
+  let availability_view : @html.Html = match model.narration.availability {
+    Unavailable(failure) =>
+      @html.div(
+        class="mc-narration-notice",
+        attrs=@html.Attrs::build().role("status"),
+        [
+          @assets.decorative_icon(Warning, size=Xs),
+          @html.span(failure.message()),
+        ],
+      )
+    Unknown =>
+      @html.span(
+        style=["font-size:0.75rem;color:var(--rui-muted-foreground)"],
+        "Checking browser speech synthesis voices…",
+      )
+    Available(voices) => {
+      let pref_tag = model.browser_lang.primary()
+      let has_pref_voices = !pref_tag.is_empty() &&
+        voices.iter().any(v => v.lang().primary() == pref_tag)
+      let show_default_row = model.voice_query.trim().is_empty()
+      let voice_limit = if show_default_row { 59 } else { 60 }
+      let (visible_voices, total_matching) = @ui.filter_speech_voices(
+        voices,
+        browser_lang=model.browser_lang,
+        lang_filter=model.voice_lang_filter,
+        query=model.voice_query,
+        selected=model.voice_choice,
+        limit=voice_limit,
+      )
+      let radio_disabled_attrs = if narration_enabled {
+        @html.Attrs::build()
+      } else {
+        @html.Attrs::build().disabled(true)
+      }
+      let rows : Array[@html.Html] = []
+      if show_default_row {
+        let is_default_selected = model.voice_choice is SystemDefault
+        let row_cls = match (is_default_selected, narration_enabled) {
+          (true, true) => "mc-voice-opt active"
+          (true, false) => "mc-voice-opt active disabled"
+          (false, true) => "mc-voice-opt"
+          (false, false) => "mc-voice-opt disabled"
+        }
+        rows.push(
+          @html.label(class=row_cls, [
+            @html.span(
+              style=[
+                "display:inline-flex;align-items:center;gap:0.45rem;min-width:0",
+              ],
+              [
+                @html.input(
+                  input_type=Radio,
+                  name="mc-speech-voice",
+                  value="",
+                  checked=is_default_selected,
+                  class="mc-voice-radio",
+                  attrs=radio_disabled_attrs,
+                  on_change=@cmd.Emit(_ => {
+                    if narration_enabled {
+                      emit(VoiceChoiceChosen(SystemDefault))
+                    } else {
+                      @cmd.none
+                    }
+                  }),
+                ),
+                @html.span(
+                  style=["font-size:0.775rem;font-weight:550"],
+                  "System default voice",
+                ),
+              ],
+            ),
+            @html.span(class="mc-chip-tag", "Auto"),
+          ]),
+        )
+      }
+      for v in visible_voices {
+        let active = model.voice_choice == @ui.NamedVoice(v.uri())
+        let row_cls = match (active, narration_enabled) {
+          (true, true) => "mc-voice-opt active"
+          (true, false) => "mc-voice-opt active disabled"
+          (false, true) => "mc-voice-opt"
+          (false, false) => "mc-voice-opt disabled"
+        }
+        let voice_uri = v.uri()
+        rows.push(
+          @html.label(class=row_cls, [
+            @html.span(
+              style=[
+                "display:inline-flex;align-items:center;gap:0.45rem;min-width:0",
+              ],
+              [
+                @html.input(
+                  input_type=Radio,
+                  name="mc-speech-voice",
+                  value=voice_uri.as_str(),
+                  checked=active,
+                  class="mc-voice-radio",
+                  attrs=radio_disabled_attrs,
+                  on_change=@cmd.Emit(_ => {
+                    if narration_enabled {
+                      emit(VoiceChoiceChosen(NamedVoice(voice_uri)))
+                    } else {
+                      @cmd.none
+                    }
+                  }),
+                ),
+                @html.span(
+                  class="mc-cut",
+                  style=["font-size:0.775rem"],
+                  v.name(),
+                ),
+              ],
+            ),
+            @html.span(
+              style=[
+                "display:inline-flex;align-items:center;gap:0.25rem;flex:none",
+              ],
+              [
+                if !v.lang().is_empty() {
+                  @html.span(class="mc-chip-tag", v.lang().as_str())
+                } else {
+                  @html.nothing
+                },
+                if v.is_default() {
+                  @html.span(class="mc-pill-brand", "Default")
+                } else {
+                  @html.nothing
+                },
+              ],
+            ),
+          ]),
+        )
+      }
+      if rows.is_empty() {
+        rows.push(
+          @html.span(
+            style=[
+              "padding:0.5rem 0.6rem;font-size:0.75rem;color:var(--rui-muted-foreground)",
+            ],
+            "No voices match \"\{model.voice_query}\".",
+          ),
+        )
+      }
+      let lang_chips : @html.Html = if has_pref_voices && voices.length() > 1 {
+        let pref_active = model.voice_lang_filter is PreferredLanguage &&
+          model.voice_query.trim().is_empty()
+        let all_active = model.voice_lang_filter is AllLanguages &&
+          model.voice_query.trim().is_empty()
+        @html.div(
+          class="mc-seg",
+          attrs=@html.Attrs::build()
+            .role("group")
+            .aria_label("Filter voices by language"),
+          [
+            @html.button(
+              type_="button",
+              class=if pref_active { "mc-seg-btn active" } else { "mc-seg-btn" },
+              attrs=enabled_attrs(narration_enabled).aria_pressed(
+                pref_active.to_string(),
+              ),
+              on_click=if narration_enabled {
+                emit(VoiceLangFilterChosen(PreferredLanguage))
+              } else {
+                @cmd.none
+              },
+              "My language (\{pref_tag})",
+            ),
+            @html.button(
+              type_="button",
+              class=if all_active { "mc-seg-btn active" } else { "mc-seg-btn" },
+              attrs=enabled_attrs(narration_enabled).aria_pressed(
+                all_active.to_string(),
+              ),
+              on_click=if narration_enabled {
+                emit(VoiceLangFilterChosen(AllLanguages))
+              } else {
+                @cmd.none
+              },
+              "All (\{voices.length()})",
+            ),
+          ],
+        )
+      } else {
+        @html.nothing
+      }
+      let cap_note : @html.Html = if total_matching > visible_voices.length() {
+        @html.span(
+          style=["font-size:0.7rem;color:var(--rui-muted-foreground)"],
+          "Showing \{visible_voices.length()} of \{total_matching} matching voices — type to narrow the list.",
+        )
+      } else {
+        @html.nothing
+      }
+      @html.div(style=["display:flex;flex-direction:column;gap:0.5rem"], [
+        if voices.is_empty() {
+          @html.p(
+            style=[text_style, "font-size:0.75rem"],
+            "This browser has not exposed a voice catalog yet. Mission Control will use the browser default voice when you click Listen.",
+          )
+        } else {
+          @html.fragment([
+            @html.div(
+              style=[
+                "display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap",
+              ],
+              [
+                @rui.input(
+                  value=model.voice_query,
+                  placeholder="Filter voices by name or language…",
+                  attrs=radio_disabled_attrs
+                    .aria_label("Filter speech voices")
+                    .spellcheck(false),
+                  style=["flex:1 1 12rem;min-width:0"],
+                  on_input=@cmd.Emit(text => {
+                    if narration_enabled {
+                      emit(VoiceQueryChanged(text))
+                    } else {
+                      @cmd.none
+                    }
+                  }),
+                ),
+                lang_chips,
+              ],
+            ),
+            @html.div(
+              class="mc-voice-list",
+              attrs=@html.Attrs::build()
+                .role("radiogroup")
+                .aria_label("Speech synthesis voice"),
+              rows,
+            ),
+            cap_note,
+          ])
+        },
+      ])
+    }
+  }
+  let can_preview = model.voice_narration.is_enabled() &&
+    model.narration.can_speak()
+  @html.div(
+    style=["display:flex;flex-direction:column;gap:1rem;max-width:44rem"],
+    [
+      @html.h2(
+        style=["margin:0;font-size:1.125rem;font-weight:700"],
+        "Reading & Voice Narration",
+      ),
+      @html.div(
+        class="mc-surface-card",
+        style=["padding:1rem;display:flex;flex-direction:column;gap:0.75rem"],
+        [
+          @html.div(
+            style=[
+              "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem",
+            ],
+            [
+              @html.div([
+                @html.strong("Per-Section Reading Times"),
+                @html.p(
+                  style=[text_style, "font-size:0.75rem"],
+                  "Show estimated reading time badges on section cards, headings, and outlines. Document total reading time is always shown.",
+                ),
+              ]),
+              @html.div(
+                class="mc-seg",
+                attrs=@html.Attrs::build()
+                  .role("group")
+                  .aria_label("Per-section reading times"),
+                sec_time_btns,
+              ),
+            ],
+          ),
+        ],
+      ),
+      @html.div(
+        class="mc-surface-card",
+        style=["padding:1rem;display:flex;flex-direction:column;gap:0.875rem"],
+        [
+          @html.div(
+            style=[
+              "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem",
+            ],
+            [
+              @html.div([
+                @html.strong("Voice Narration"),
+                @html.p(
+                  style=[text_style, "font-size:0.75rem"],
+                  "Read documents aloud using your browser's speech synthesis. Turning this off hides read-aloud controls and stops any active playback.",
+                ),
+              ]),
+              @html.div(
+                class="mc-seg",
+                attrs=@html.Attrs::build()
+                  .role("group")
+                  .aria_label("Voice narration"),
+                narration_btns,
+              ),
+            ],
+          ),
+          @html.div(
+            style=[
+              "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;padding-top:0.75rem;border-top:1px solid var(--rui-border)",
+            ],
+            [
+              @html.div([
+                @html.strong("Playback Speed"),
+                @html.p(
+                  style=[text_style, "font-size:0.75rem"],
+                  "Kept in this browser for the next page.",
+                ),
+              ]),
+              @html.div(
+                class="mc-seg",
+                attrs=@html.Attrs::build()
+                  .role("group")
+                  .aria_label("Playback speed"),
+                rate_btns,
+              ),
+            ],
+          ),
+          @html.div(
+            style=[
+              "display:flex;flex-direction:column;gap:0.5rem;padding-top:0.75rem;border-top:1px solid var(--rui-border)",
+            ],
+            [
+              @html.div(
+                style=[
+                  "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem",
+                ],
+                [
+                  @html.strong("Voice"),
+                  @html.div(
+                    style=["display:inline-flex;align-items:center;gap:0.35rem"],
+                    [
+                      if model.narration.is_active() {
+                        @rui.button(
+                          variant=Outline,
+                          size=Sm,
+                          on_click=emit(NarrationStopRequested),
+                          [
+                            @assets.decorative_icon(Square, size=Xs),
+                            @html.span("Stop"),
+                          ],
+                        )
+                      } else {
+                        @html.nothing
+                      },
+                      @rui.button(
+                        id=@ui.settings_test_voice_button_id,
+                        variant=Outline,
+                        size=Sm,
+                        attrs=enabled_attrs(can_preview),
+                        on_click=if can_preview {
+                          emit(
+                            NarrationStartRequested(sample_script, VoicePreview),
+                          )
+                        } else {
+                          @cmd.none
+                        },
+                        [
+                          @assets.decorative_icon(Volume2, size=Xs),
+                          @html.span("Test Voice"),
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              if can_preview && model.narration.last_error is Some(error) {
+                @html.div(
+                  class="mc-narration-notice",
+                  attrs=@html.Attrs::build().role("status"),
+                  [
+                    @assets.decorative_icon(Warning, size=Xs),
+                    @html.span(error.message()),
+                  ],
+                )
+              } else {
+                @html.nothing
+              },
+              availability_view,
+            ],
           ),
         ],
       ),

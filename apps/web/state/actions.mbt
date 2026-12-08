@@ -104,6 +104,10 @@ pub(all) enum Action {
   ToggleSecondarySidebar(SecondarySidebar)
   /// Gives the project header this state.
   SetProjectHeader(ProjectHeader)
+  /// Shows or hides per-section reading time badges on documents.
+  ToggleSectionReadingTime(@ui.SectionReadingTime)
+  /// Enables or disables browser voice narration.
+  ToggleVoiceNarration(@ui.VoiceNarration)
   /// Opens the dialog that asks before the stop.
   StopApp
 }
@@ -141,6 +145,8 @@ pub(all) enum ActionId {
   InspectorPaneId
   SecondarySidebarId
   ProjectHeaderId
+  SectionReadingTimeId
+  VoiceNarrationId
   StopId
 }
 
@@ -180,6 +186,8 @@ pub fn Action::id(self : Action) -> ActionId {
     ToggleInspectorPane(_) => InspectorPaneId
     ToggleSecondarySidebar(_) => SecondarySidebarId
     SetProjectHeader(_) => ProjectHeaderId
+    ToggleSectionReadingTime(_) => SectionReadingTimeId
+    ToggleVoiceNarration(_) => VoiceNarrationId
     StopApp => StopId
   }
 }
@@ -259,6 +267,8 @@ pub fn ActionId::key(self : ActionId) -> String {
     InspectorPaneId => "inspector-pane"
     SecondarySidebarId => "secondary-sidebar"
     ProjectHeaderId => "project-header"
+    SectionReadingTimeId => "section-reading-time"
+    VoiceNarrationId => "voice-narration"
     StopId => "stop"
   }
 }
@@ -311,6 +321,8 @@ fn look_same(
       | ToggleInspectorPane(_)
       | ToggleSecondarySidebar(_)
       | SetProjectHeader(_)
+      | ToggleSectionReadingTime(_)
+      | ToggleVoiceNarration(_)
       | StopApp => action
     }
   }
@@ -401,6 +413,8 @@ pub fn actions(model : Model) -> ReadOnlyArray[Action] {
     }
     commands.push(ToggleSecondarySidebar(next_sec))
   }
+  commands.push(ToggleSectionReadingTime(model.section_reading_time.other()))
+  commands.push(ToggleVoiceNarration(model.voice_narration.other()))
   commands.push(StopApp)
   let projects = model.projects.unwrap_or([])
   ReadOnlyArray::from_array(
@@ -422,7 +436,10 @@ pub fn Action::category(self : Action) -> ActionCategory? {
     | JumpToSymbol(..)
     | JumpToSpec(..)
     | JumpToKbDoc(..) => None
-    OpenSettings | OpenConfigEditor(_) => Some(Preferences)
+    OpenSettings
+    | OpenConfigEditor(_)
+    | ToggleSectionReadingTime(_)
+    | ToggleVoiceNarration(_) => Some(Preferences)
     SetPrimarySidebar(_)
     | ToggleNavigationPane(_)
     | ToggleInspectorPane(_)
@@ -479,6 +496,10 @@ pub fn Action::title(self : Action) -> String {
       "Show secondary sidebar"
     SetProjectHeader(HeaderCollapsed) => "Collapse project header"
     SetProjectHeader(HeaderExpanded) => "Expand project header"
+    ToggleSectionReadingTime(Shown) => "Show per-section reading times"
+    ToggleSectionReadingTime(Hidden) => "Hide per-section reading times"
+    ToggleVoiceNarration(Enabled) => "Enable voice narration"
+    ToggleVoiceNarration(Disabled) => "Disable voice narration"
     StopApp => "Stop Mission Control"
   }
 }
@@ -530,6 +551,8 @@ pub fn Action::group(self : Action) -> ActionGroup {
     | ToggleInspectorPane(_)
     | ToggleSecondarySidebar(_)
     | SetProjectHeader(_)
+    | ToggleSectionReadingTime(_)
+    | ToggleVoiceNarration(_)
     | StopApp => Commands
   }
 }
@@ -655,6 +678,15 @@ pub fn Action::search_words(self : Action) -> Array[String] {
         "view", "toggle", "collapse", "expand", "minimize", "ribbon", "compact",
         "details", "strip",
       ]
+    ToggleSectionReadingTime(_) =>
+      [
+        "reading", "time", "duration", "section", "minutes", "estimate", "preferences",
+      ]
+    ToggleVoiceNarration(_) =>
+      [
+        "voice", "narration", "speech", "tts", "audio", "read", "aloud", "listen",
+        "preferences",
+      ]
     StopApp => ["app", "quit", "exit", "close"]
   }
 }
@@ -676,7 +708,9 @@ pub fn Action::enabled(self : Action, model : Model) -> Bool {
     OpenConfigEditor(Project | LocalOverride) =>
       model.connection is Connected && model.active_workspace_ref() is Some(_)
     OpenConfigEditor(User | Global) => model.connection is Connected
-    ToggleDiagnostics(_) => true
+    ToggleDiagnostics(_)
+    | ToggleSectionReadingTime(_)
+    | ToggleVoiceNarration(_) => true
     SetPrimarySidebar(_) => model.window is Wide
     ToggleNavigationPane(_)
     | ToggleInspectorPane(_)

@@ -114,6 +114,10 @@ pub(all) enum Icon {
   List
   Columns
   MessageSquare
+  Clock
+  Volume2
+  VolumeX
+  Square
 }
 pub fn Icon::all() -> ReadOnlyArray[Self]
 pub fn Icon::equal(Self, Self) -> Bool
@@ -174,6 +178,7 @@ pub struct IconsFixture {
   plus_svg : String
   repo_svg : String
   check_svg : String
+  clock_svg : String
   close_svg : String
   pause_svg : String
   power_svg : String
@@ -185,6 +190,7 @@ pub struct IconsFixture {
   pencil_svg : String
   search_svg : String
   shield_svg : String
+  square_svg : String
   wrench_svg : String
   columns_svg : String
   monitor_svg : String
@@ -196,6 +202,8 @@ pub struct IconsFixture {
   minimize_svg : String
   settings_svg : String
   terminal_svg : String
+  volume_2_svg : String
+  volume_x_svg : String
   book_open_svg : String
   file_text_svg : String
   wrap_text_svg : String

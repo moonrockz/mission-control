@@ -422,10 +422,114 @@ fn render_scenario_card(sc : @app.WireScenario) -> @html.Html {
 /// and aligned `WHEN` / `THEN` verification scenario cards.
 fn render_structured_spec_requirements(
   reqs : ReadOnlyArray[@app.WireRequirementDelta],
+  heading_title~ : String = "",
   is_delta~ : Bool,
+  card_offset~ : Int32 = 0,
   card_comments? : @ui.CardComments,
+  show_section_times~ : @ui.SectionReadingTime = Hidden,
+  req_duration~ : @ui.ReadingDuration = @ui.ReadingDuration::zero(),
+  narration~ : @ui.SectionNarration = Hidden,
+  section_index? : @ui.SectionIndex,
+  is_speakable? : Bool,
 ) -> @html.Html {
   let cards : Array[@html.Html] = []
+  let req_time_label = if show_section_times.is_shown() {
+    req_duration.section_label()
+  } else {
+    ""
+  }
+  let is_speaking = match (narration, section_index) {
+    (Ready(active_section=Some(active), ..), Some(sidx)) => active == sidx
+    _ => false
+  }
+  let label_title = if !heading_title.trim().is_empty() {
+    heading_title.trim().to_owned()
+  } else if is_delta {
+    "Requirement Deltas"
+  } else {
+    "Requirements"
+  }
+  let can_read_section = match is_speakable {
+    Some(flag) => flag
+    None =>
+      match (narration, section_index) {
+        (Ready(speakable_sections~, ..), Some(sidx)) =>
+          speakable_sections.contains(sidx)
+        _ => false
+      }
+  }
+  let listen_btn : @html.Html = match (narration, section_index) {
+    (Ready(on_read_section~, ..), Some(sidx)) if can_read_section =>
+      @html.button(
+        type_="button",
+        class=if is_speaking {
+          "mc-section-speak-btn active"
+        } else {
+          "mc-section-speak-btn"
+        },
+        title=if is_speaking {
+          "Reading \"\{label_title}\" aloud"
+        } else {
+          "Read \"\{label_title}\" aloud"
+        },
+        attrs=@html.Attrs::build().aria_label(
+          if is_speaking {
+            "Reading \{label_title} aloud"
+          } else {
+            "Read \{label_title} aloud"
+          },
+        ),
+        on_click=on_read_section(sidx),
+        @assets.decorative_icon(
+          if is_speaking {
+            Volume2
+          } else {
+            Play
+          },
+          size=Xs,
+        ),
+      )
+    _ => @html.nothing
+  }
+  let show_req_header = !heading_title.trim().is_empty() ||
+    !req_time_label.is_empty() ||
+    can_read_section
+  if show_req_header {
+    let base_attrs = match section_index {
+      Some(sidx) =>
+        @html.Attrs::build().data_set("speech-section", "\{sidx.as_int()}")
+      None => @html.Attrs::build()
+    }
+    let hdr_attrs = if is_speaking {
+      base_attrs.aria_current("true")
+    } else {
+      base_attrs
+    }
+    cards.push(
+      @html.div(
+        class=if is_speaking {
+          "mc-spec-reqs-header speaking"
+        } else {
+          "mc-spec-reqs-header"
+        },
+        attrs=hdr_attrs,
+        [
+          @html.span(class="mc-kicker", "\{label_title} (\{reqs.length()})"),
+          @html.span(class="mc-struct-heading-tools", [
+            if !req_time_label.is_empty() {
+              @html.span(class="mc-section-time-badge", [
+                @assets.decorative_icon(Clock, size=Xs),
+                @html.span(req_time_label),
+              ])
+            } else {
+              @html.nothing
+            },
+            listen_btn,
+          ]),
+        ],
+      ),
+    )
+  }
   for idx = 0; idx < reqs.length(); idx = idx + 1 {
     let req = reqs[idx]
     let (sentences, dominant_pattern) = analyze_requirement_text(req.text)
@@ -496,7 +600,8 @@ fn render_structured_spec_requirements(
     } else {
       @html.nothing
     }
-    let card = "requirement-\{idx}"
+    let global_idx = card_offset + idx
+    let card = "requirement-\{global_idx}"
     if card_comments is Some(comments) {
       meta_badges.push(@ui.card_comment_button(comments, card, req.title))
     }
@@ -507,7 +612,7 @@ fn render_structured_spec_requirements(
         [
           @html.header(class="mc-spec-req-head", [
             @html.div(class="mc-spec-req-head-left", [
-              @html.span(class="mc-spec-req-num", "R\{idx + 1}"),
+              @html.span(class="mc-spec-req-num", "R\{global_idx + 1}"),
               @html.h3(
                 class="mc-spec-req-title",
                 render_md_inline_text(req.title),

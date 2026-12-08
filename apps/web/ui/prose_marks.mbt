@@ -70,7 +70,7 @@ fn link_label_text(label : String) -> String {
 /// The text that the view shows for an inline node.
 fn inline_text(node : MdInline) -> String {
   match node {
-    Plain(s) | InlineCode(s) | Strong(s) | Em(s) => s
+    Plain(s) | InlineCode(s) | HtmlTag(raw=s, ..) | Strong(s) | Em(s) => s
     Link(label~, ..) | InternalLink(label~, ..) => link_label_text(label)
   }
 }
@@ -92,7 +92,7 @@ fn block_text_units(block : MdBlock) -> Array[Array[MdInline]] {
   match block {
     Heading(text~, ..) => [parse_md_inlines(text)]
     Paragraph(inlines) | Blockquote(inlines) => [inlines]
-    BulletList(items) | OrderedList(items) => items
+    BulletList(items, ..) | OrderedList(items) => items
     Table(headers~, rows~) => {
       let units = headers.copy()
       for row in rows {
