@@ -2,14 +2,14 @@
 
 ## Purpose
 
-Gives each Mission Control library one exact decimal number, with no dependency on the policy engine: a canonical form, text, arithmetic, an order, rounding to decimal places, a JSON form and a generator for property tests.
+Gives each Mission Control library one exact decimal number, with no dependency on the policy engine: a canonical form, text in canonical and in plain notation, arithmetic, division with a rounding to decimal places, an order, rounding to decimal places, a JSON form and a generator for property tests.
 
-Example: three parts of a document have the scores `99.5`, `100` and `87.5`. The mean is `287 / 3`. The module gives the quotient with at least 50 significant digits, rounds it to `95.67`, writes it as the JSON string `"95.67"`, and reads that string back to an equal decimal.
+Example: three parts of a document have the scores `99.5`, `100` and `87.5`. The sum is `287`. The module divides the sum by `3` with a rounding to two decimal places and gives `95.67`, writes it as the JSON string `"95.67"`, and reads that string back to an equal decimal.
 
 ## ADDED Requirements
 
 ### Requirement: Exact decimal in one canonical form
-The numerics module SHALL represent a decimal number exactly, as a whole-number coefficient and a power of ten, with no limit on the number of digits. The numerics module SHALL keep each decimal in one canonical form, so that two decimals with the same numeric value are equal and have the same hash.
+The numerics module SHALL represent a decimal number exactly, as a whole-number coefficient with no limit on the number of digits and a power of ten that is a 32-bit integer. The numerics module SHALL keep each decimal in one canonical form, so that two decimals with the same numeric value are equal and have the same hash.
 
 #### Scenario: A sum has no rounding error
 - **WHEN** a caller adds the decimals of the text `0.1` and `0.2`
@@ -22,6 +22,17 @@ The numerics module SHALL represent a decimal number exactly, as a whole-number 
 #### Scenario: A large whole number keeps each digit
 - **WHEN** a caller subtracts the decimal of `9007199254740992` from the decimal of `9007199254740993`
 - **THEN** the result is the decimal of `1`
+
+### Requirement: Range of the power of ten
+WHILE the power of ten of each operand of an operation, and of the result that this specification states for the operation, has a magnitude of at most 1000000000, the numerics module SHALL give that result.
+
+#### Scenario: A product with a large power of ten
+- **WHEN** a caller makes the decimal of `1e32768` and squares the result fourteen times
+- **THEN** the canonical text of the last square is `1e+536870912`, and each square is greater than the square before it
+
+#### Scenario: Two decimals at opposite sides of the range
+- **WHEN** a caller multiplies the fourteenth square of `1e32768` by the fourteenth square of `1e-32768`, and compares the two squares
+- **THEN** the product is the decimal of `1`, and the first square is greater than the second square
 
 ### Requirement: Decimal text parsing
 WHEN a caller parses text that has an optional sign, digits with an optional fraction, and an optional exponent of a magnitude of at most 32768, the numerics module SHALL give the decimal with the value of the text. IF the text does not have this form, THEN the numerics module SHALL raise a typed error that holds the text.
@@ -57,8 +68,38 @@ The numerics module SHALL write each decimal as one canonical text, which is the
 - **WHEN** a caller multiplies the decimal of `1e20000` by itself and parses the canonical text of the product, which is `1e+40000`
 - **THEN** the parser raises the invalid-decimal error
 
+#### Scenario: Text that the parser accepts can have canonical text that the parser refuses
+- **WHEN** a caller parses the text `12345e32768` and then parses the canonical text of the result, which is `1.2345e+32772`
+- **THEN** the first parse gives a decimal, and the second parse raises the invalid-decimal error
+
+### Requirement: Plain notation
+The numerics module SHALL write each decimal in plain notation, which has an optional minus sign, digits and an optional fraction, and has no exponent. WHEN a caller parses the plain notation of a decimal, the numerics module SHALL give an equal decimal. WHILE the power of ten of a decimal is from -7 through 20, the numerics module SHALL give the same text for the plain notation and for the canonical text of that decimal.
+
+#### Scenario: Plain notation has no exponent
+- **WHEN** the module writes the decimals of the text `1e21`, `1e-8` and `-1e-8` in plain notation
+- **THEN** the text is `1000000000000000000000`, `0.00000001` and `-0.00000001`
+
+#### Scenario: Plain notation has no digits without a value
+- **WHEN** the module writes the decimals of the text `-12.50`, `+.5`, `1e3` and `0.0` in plain notation
+- **THEN** the text is `-12.5`, `0.5`, `1000` and `0`
+
+#### Scenario: Plain notation reads back where the canonical text does not
+- **WHEN** a caller parses the text `12345e32768`, writes the result in plain notation and parses that text
+- **THEN** the plain notation has 32773 digits and no other character, and the last parse gives a decimal that is equal to the first result
+
+#### Scenario: A value with at most six decimal places has one text
+- **WHEN** the module writes the decimals of the text `0.000001`, `95.67` and `100` in plain notation and as canonical text
+- **THEN** the two texts of each decimal are equal: `0.000001`, `95.67` and `100`
+
 ### Requirement: Exact arithmetic
-The numerics module SHALL give the exact result for the addition, the subtraction and the multiplication of two decimals. WHEN a caller divides a decimal by a decimal that is not zero, the numerics module SHALL give the exact quotient for a quotient with a finite number of digits, and for each other quotient SHALL give the quotient rounded to at least 50 significant digits, with a tie away from zero. IF the divisor is zero, THEN the numerics module SHALL raise a typed division-by-zero error.
+WHILE the power of ten of each operand and of the exact result has a magnitude of at most 1000000000, the numerics module SHALL give the exact result for the addition, the subtraction and the multiplication of two decimals.
+
+#### Scenario: A difference and a product are exact
+- **WHEN** a caller subtracts the decimal of `2.75` from the decimal of `1.5`, and multiplies the decimal of `9007199254740993` by itself
+- **THEN** the results are the decimals of `-1.25` and `81129638414606699710187514626049`
+
+### Requirement: Division
+WHEN a caller divides a decimal by a decimal that is not zero, and the power of ten of each operand and of the result has a magnitude of at most 1000000000, the numerics module SHALL give the exact quotient for a quotient with a finite number of digits, and for each other quotient SHALL give the quotient rounded to at least 50 significant digits, with a tie away from zero. IF the divisor is zero, THEN the numerics module SHALL raise a typed division-by-zero error.
 
 #### Scenario: A quotient with a finite number of digits is exact
 - **WHEN** a caller divides the decimal of `1` by the decimal of `4`
@@ -72,19 +113,54 @@ The numerics module SHALL give the exact result for the addition, the subtractio
 - **WHEN** a caller divides the decimal of `1` by the decimal of `0`
 - **THEN** the module raises the division-by-zero error
 
+### Requirement: Division rounded to decimal places
+WHEN a caller divides a decimal by a decimal that is not zero and gives a number of decimal places, the numerics module SHALL give the multiple of ten to the power of minus that number that is nearest to the exact quotient, and SHALL round a tie away from zero. IF the divisor is zero, THEN the numerics module SHALL raise the typed division-by-zero error.
+
+#### Scenario: A mean of three scores
+- **WHEN** a caller divides the decimal of `287` by the decimal of `3` with 2 places
+- **THEN** the result is the decimal of `95.67`
+
+#### Scenario: A quotient just below a tie is not rounded two times
+- **WHEN** a caller adds thirty decimals of `90` and the decimal of `89.845` minus `1e-60`, and divides the sum by the decimal of `31` with 2 places
+- **THEN** the result is the decimal of `89.99`
+
+#### Scenario: A tie rounds away from zero
+- **WHEN** a caller divides the decimals of `1` and `-1` by the decimal of `8` with 2 places, and the decimals of `7` and `-7` by the decimal of `2` with 0 places
+- **THEN** the results are `0.13`, `-0.13`, `4` and `-4`
+
+#### Scenario: An exact quotient with fewer places
+- **WHEN** a caller divides the decimal of `1` by the decimal of `4` with 5 places
+- **THEN** the result is equal to the decimal of `0.25`
+
+#### Scenario: A negative number of places
+- **WHEN** a caller divides the decimals of `12345` and `1250` by the decimal of `1` with -2 places
+- **THEN** the results are `12300` and `1300`
+
+#### Scenario: The result can be greater than the dividend of a division by one
+- **WHEN** a caller divides the decimal of `97.045` by the decimal of `1` with 2 places
+- **THEN** the result is `97.05`, which is equal to the decimal of `97.045` rounded to 2 places
+
+#### Scenario: Division by zero with places
+- **WHEN** a caller divides the decimal of `1` by the decimal of `0` with 2 places
+- **THEN** the module raises the division-by-zero error
+
 ### Requirement: Remainder of whole numbers
-WHEN a caller asks for the remainder of two decimals that are whole numbers, and the divisor is not zero, the numerics module SHALL give the remainder as a whole-number decimal. IF one of the two decimals has a fraction, THEN the numerics module SHALL raise a typed error for a remainder that is not of whole numbers. IF the divisor is zero, THEN the numerics module SHALL raise the typed division-by-zero error.
+WHEN a caller asks for the remainder of two decimals that are whole numbers, and the divisor is not zero, the numerics module SHALL give the remainder as a whole-number decimal. IF the divisor is zero, THEN the numerics module SHALL raise the typed division-by-zero error. IF the divisor is not zero and one of the two decimals has a fraction, THEN the numerics module SHALL raise a typed error for a remainder that is not of whole numbers.
 
 #### Scenario: Remainder of two whole numbers
 - **WHEN** a caller asks for the remainder of the decimal of `7` and the decimal of `3`
 - **THEN** the result is the decimal of `1`
 
 #### Scenario: Remainder with a fraction is refused
-- **WHEN** a caller asks for the remainder of the decimal of `7.5` and the decimal of `2`
-- **THEN** the module raises the error for a remainder that is not of whole numbers
+- **WHEN** a caller asks for the remainder of the decimal of `7.5` and the decimal of `2`, and of the decimal of `7` and the decimal of `2.5`
+- **THEN** the module raises the error for a remainder that is not of whole numbers for each of the two
+
+#### Scenario: A zero divisor comes before a fraction
+- **WHEN** a caller asks for the remainder of the decimal of `7.5` and the decimal of `0`
+- **THEN** the module raises the division-by-zero error
 
 ### Requirement: Order of decimals
-The numerics module SHALL order decimals by their numeric value. The numerics module SHALL report two decimals as equal in this order only for two decimals that are equal.
+WHILE the power of ten of each of two decimals has a magnitude of at most 1000000000, the numerics module SHALL order the two decimals by their numeric value. The numerics module SHALL report two decimals as equal in this order only for two decimals that are equal.
 
 #### Scenario: Order by value and not by text
 - **WHEN** a caller sorts the decimals of the text `10`, `9.5`, `-3` and `1e1`
@@ -93,9 +169,9 @@ The numerics module SHALL order decimals by their numeric value. The numerics mo
 ### Requirement: Rounding to decimal places
 WHEN a caller rounds a decimal to a number of decimal places, the numerics module SHALL give the nearest multiple of ten to the power of minus that number, and SHALL round a tie away from zero. The numerics module SHALL accept each 32-bit whole number of places, also a negative number, and SHALL use zero places for a call that gives no number.
 
-#### Scenario: A mean rounds to two places
-- **WHEN** a caller divides the decimal of `287` by the decimal of `3` and rounds the quotient to 2 places
-- **THEN** the result is the decimal of `95.67`
+#### Scenario: An exact value rounds to two places
+- **WHEN** a caller rounds the decimals of `97.125` and `97.124` to 2 places
+- **THEN** the results are the decimals of `97.13` and `97.12`
 
 #### Scenario: A tie rounds away from zero
 - **WHEN** a caller rounds the decimals of `2.345` and `-2.345` to 2 places, and the decimals of `2.5` and `-2.5` with no number of places
@@ -157,13 +233,17 @@ WHEN the numerics module writes a decimal as JSON, the numerics module SHALL wri
 - **WHEN** the module writes the decimal of `95.67` as JSON
 - **THEN** the JSON is the string `"95.67"`
 
+#### Scenario: A value with at most six decimal places has no exponent in JSON
+- **WHEN** the module writes the decimals of `0.000001`, `0.5` and `100` as JSON
+- **THEN** the JSON is the strings `"0.000001"`, `"0.5"` and `"100"`, which are the plain notation of the three decimals
+
 #### Scenario: The JSON form reads back to an equal decimal
 - **WHEN** the module writes the decimal of `287` divided by `3` as JSON and reads the JSON back
 - **THEN** the result is equal to the decimal that the module wrote
 
 #### Scenario: Text that is not canonical is accepted
-- **WHEN** the module reads the JSON string `"0.50"`
-- **THEN** the result is the decimal of `0.5`
+- **WHEN** the module reads the JSON strings `"0.50"` and `"0.00000001"`
+- **THEN** the results are the decimals of `0.5` and `1e-8`
 
 #### Scenario: A JSON number is refused
 - **WHEN** the module reads the JSON number `0.5` in the field `score` of an object
@@ -172,6 +252,10 @@ WHEN the numerics module writes a decimal as JSON, the numerics module SHALL wri
 #### Scenario: A JSON string that is not a decimal is refused
 - **WHEN** the module reads the JSON string `"abc"`
 - **THEN** the read fails with a decode error
+
+#### Scenario: The reader refuses an exponent above the limit, also in text that the module wrote
+- **WHEN** a caller parses the text `0.`, then 32768 zeros, then `1`, writes the result as JSON, and reads the JSON back
+- **THEN** the JSON is the string `"1e-32769"`, and the read fails with a decode error
 
 ### Requirement: Generator for property tests
 The numerics module SHALL give a generator and a shrinker of decimals that a property test can use for an input of the decimal type. The numerics module SHALL give from the generator and from the shrinker only decimals in the canonical form whose canonical text the parser accepts.

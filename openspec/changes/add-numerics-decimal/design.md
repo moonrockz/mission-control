@@ -7,15 +7,18 @@ See [proposal.md](proposal.md) for the motivation and the scope.
 Observed in the code at the time of this design:
 
 - `Decimal` is in `pkgs/rego/value/decimal.mbt`. It is an opaque struct with a `BigInt` coefficient and a power of ten, always in one canonical form. It imports only `moonbitlang/core/bigint` and `moonbitlang/core/string`. It has `Eq`, `Hash`, `Debug`, `Compare` and `Show`, and no JSON trait.
-- `Decimal::round()` rounds to a whole number with a tie away from zero, and its comment names OPA `round`. `Decimal::trunc()` drops the fraction. `Decimal::div` rounds a quotient without an end with the same tie rule. Its comment says 50 significant digits. A scratch copy of the file gave 51 digits for `287 / 3` and for `1 / 3`.
-- The parser refuses an exponent of more than 32768. A product can have a larger exponent: `1e20000 * 1e20000` writes `1e+40000`, and the parser refuses that text.
+- `Decimal::round()` rounds to a whole number with a tie away from zero, and its comment names OPA `round`. `Decimal::trunc()` drops the fraction. `Decimal::div` rounds a quotient without an end with the same tie rule. Its comment says 50 significant digits. A scratch copy of the file gave 51 digits for `287 / 3` and for `1 / 3`. OPA v1.23.0 gives `95.666666666666666664` for `287 / 3` (from the adversarial review). The test of Rego thus compares fixed examples with OPA, and not each quotient.
+- The power of ten of a `Decimal` is an `Int32`, and no operation checks it. A scratch copy of the file gave two wrong results with no error, on four targets. Sixteen squarings of `1e32768` give a decimal with the text `.1` that compares below `1`. The sum of `1e+1073741824` and `1e-1073741824` is `2e-1073741824`: each of the two powers of ten fits in 32 bits, and their difference does not.
+- The parser refuses an exponent of more than 32768. The canonical text of a decimal can have a larger exponent. `1e20000 * 1e20000` writes `1e+40000`. The text `12345e32768`, which the parser accepts, gives a decimal that writes `1.2345e+32772`. The parser refuses the two texts.
 - A Rego value writes a number as a bare JSON number (`Value::write_json` in `pkgs/rego/value/codec.mbt`).
-- `pkgs/rego/rego.mbt` gives the type again with `pub type Decimal = @value.Decimal`. Other code names it through the value package: the built-ins and the compiler of Rego, `pkgs/server/core/scorecards.mbt`, and three test suites.
-- `moonbitlang/x@0.5.9` has a decimal with a scale of 0 to 28. Its JSON form is a string with the decimal text. Its `round(places)` compares the remainder with half of the divisor. The `BigInt` remainder of `-25` and `10` is `-5` (tested), so for a negative value that comparison is false and the function drops the digits toward zero. This comes from its source; the function was not run.
+- `pkgs/rego/rego.mbt` gives the type again with `pub type Decimal = @value.Decimal`. Other code names it through the value package: the built-ins and the compiler of Rego, `pkgs/server/core/scorecards.mbt`, and three test suites. No code uses `Decimal::round` or `Decimal::trunc` as a function value.
+- `moonbitlang/x@0.5.9` has a decimal with a scale of 0 to 28. Its JSON form is a string with the decimal text, with no exponent. Its `round(places)` compares the remainder with half of the divisor, and the `BigInt` remainder of a negative value is negative, so the function drops the digits of a negative value toward zero. The adversarial review ran it: `-2.5` rounds to `-2`.
 - `@expect.for_all`, which the law suites use, needs `Arbitrary`, `Shrink` and `Debug` for its input type. `moonbitlang/core/quickcheck` has both traits and an `Arbitrary` for `BigInt`. `tests/rego-laws` has its own `DecimalCase` wrapper with a coefficient in `Int32` and a scale of -4 to 4.
-- The publish list starts with `moonrockz/mission-control-contracts`. A script test checks that each module comes after the modules that it imports.
+- The publish list starts with `moonrockz/mission-control-contracts`. A script test checks that each module comes after the modules of the list that it imports. It does not see an import of a workspace module that is not in the list: with `moonrockz/numerics` absent from the two copies, the test passes (from the adversarial review). Today each workspace module that a module of the list imports is in the list.
+- `moon test <folder>` runs the tests of the package in that folder, and not the tests of the packages below it.
+- `Int` and `Int32` are one type in the pinned toolchain. The file writes `Int32`.
 
-The worked example in this design: a document has three scored parts with the scores `99.5`, `100` and `87.5`. The scorer adds them, divides by `3`, rounds the mean to two places, gives the mean to a gate policy as a Rego number, and sends it to the web UI as JSON.
+The worked example in this design: a document has three scored parts with the scores `99.5`, `100` and `87.5`. The scorer adds them, divides the sum by `3` with a rounding to two places, gives the mean to a gate policy as a Rego number, and sends it to the web UI as JSON.
 
 ## Goals / Non-Goals
 
@@ -24,6 +27,7 @@ The worked example in this design: a document has three scored parts with the sc
 - A library gets the exact decimal with no dependency on the policy engine.
 - Rego and the scores use one decimal type, so a value goes from one to the other with no conversion.
 - No result of Rego changes.
+- Each requirement is true for the code: where the code has a limit, the requirement states it.
 
 **Non-Goals:**
 
@@ -39,7 +43,7 @@ The name `numerics` leaves room for a second number type. A sub-package for `Dec
 
 Alternative: the scores depend on `moonrockz/rego` for the type. The shared contracts and the web UI would then get a policy engine that they do not use.
 
-Alternative: `moonbitlang/x/decimal`. Its scale stops at 28, its rounding drops the digits of a negative value toward zero, and Rego would still have its own decimal. The decimal of Rego is exact with no limit, its results are compared with OPA v1.23.0, and the repository owns it.
+Alternative: `moonbitlang/x/decimal`. Its scale stops at 28, its rounding drops the digits of a negative value toward zero, and Rego would still have its own decimal. The decimal of Rego has no limit on its digits, a test compares its results with OPA v1.23.0, and the repository owns it.
 
 #### Module dependencies after the change
 
@@ -59,7 +63,7 @@ The solid arrows are the imports of this change. The two dotted arrows come with
 
 `pkgs/rego/value` has `pub using @numerics {type Decimal, type DecimalError}`. `pkgs/rego/rego.mbt` keeps its alias as it is.
 
-Scratch tests on moon `0.1.20261126` showed what each form keeps. The `pub using` form was also built and run in a scratch workspace of three modules, on four targets.
+Scratch tests on moon `0.1.20261126` showed what each form keeps. The `pub using` form was also built and run in a scratch workspace of three modules, on four targets. The adversarial review repeated the test with the same result.
 
 | Use through the value package | `pub using` | `pub type` alias |
 | --- | --- | --- |
@@ -70,19 +74,44 @@ Scratch tests on moon `0.1.20261126` showed what each form keeps. The `pub using
 
 In that workspace, a third module that imports only the Rego packages built with no import of the new module. The repository has 46 constructor calls through the value package in Rego and in the tests, so `pub using` is the form. `using` cannot give an error constructor again, because it reads a name with a capital as a type.
 
-The three lines that match `@value.DivisionByZero`, `@value.NonIntegerModulo` and `@value.InvalidDecimal` are in `pkgs/rego/value/value_test.mbt`. They get the type name. For code outside this repository this is the breaking part of the change.
+The three lines that match `@value.DivisionByZero`, `@value.NonIntegerModulo` and `@value.InvalidDecimal` are in `pkgs/rego/value/value_test.mbt`. They get the type name. For code outside this repository this is one of the two breaking parts of the change. RND-2 has the other.
 
 Alternative: remove the names from the value package, and each caller imports `moonrockz/numerics`. That changes about 50 call sites and each consumer, for no gain.
 
-### MOD-3. The publish list starts with the new module
+### MOD-3. The publish list starts with the new module, and a test finds a missing entry
 
 `moonrockz/numerics` is the first entry of `publish_list` in `scripts/publish.mbtx` and `scripts/release.mbtx`, before `moonrockz/mission-control-contracts`. It imports no module, and the contracts import it in the change `score-resources-from-facts`. The list then needs no second move. The module has the root version, as each workspace module has.
 
+The tests of the publish script get a second check: each member of `moon.work` that a module of the list imports is in the list, before that module. The check that exists compares only the entries of the list, so a release with no entry for the new module would publish a `moonrockz/rego` that has a dependency that is not published. The new check reads the name of each member from its `moon.mod`. A fixture with a missing entry and a fixture with a late entry show that it fails.
+
+### API-1. The functions that are new or that change
+
+```moonbit
+pub fn Decimal::round(self : Decimal, places? : Int = 0) -> Decimal
+pub fn Decimal::trunc(self : Decimal, places? : Int = 0) -> Decimal
+pub fn Decimal::div_round(self : Decimal, other : Decimal, places~ : Int) -> Decimal raise DecimalError
+pub fn Decimal::to_plain_string(self : Decimal) -> String
+```
+
+`Decimal` also gets `ToJson`, `@json.FromJson`, `@quickcheck.Arbitrary` and `@quickcheck.Shrink`. Each other function keeps its name, its signature and its results.
+
+### RANGE-1. The requirements state the range of the power of ten, and the fault stays
+
+The power of ten is an `Int32`, and the arithmetic adds and subtracts two of them with no check (see Context). The owner decided that this campaign does not correct the fault. The issue `moonbase-4of` tracks the correction: a power of ten with no limit, or a typed error at each operation that leaves the range.
+
+The requirements are true in a stated range: each power of ten, of the operands and of the result, has a magnitude of at most `1000000000`. The sum and the difference of two such powers fit in 32 bits. The margin of more than 147 million is for the digits that a canonical form or a division moves.
+
+The range is not "each power of ten that fits in 32 bits". The sum of `1e+1073741824` and `1e-1073741824` is wrong, and each of the three powers of ten fits. Inside the range, fourteen squarings of `1e32768` give `1e+536870912`, each square is greater than the square before it, and the product with the fourteenth square of `1e-32768` is `1`.
+
+No score comes near the limit. The parser gives a power of ten of at most 32768 plus the number of digits of the text, so a decimal leaves the range only after about fifteen multiplications of extreme values.
+
+Known fault, which is not a test of this change: sixteen squarings of `1e32768` have the exact power of ten `2147483648`. The stored value wraps. The text of the result is `.1`, and the result compares below `1`. The doc comment of the type states the range and names the issue.
+
+Alternative: correct the fault with the move. The move must change no result of Rego. A correction changes the type of the power of ten, or adds an error to functions that raise none today.
+
 ### RND-1. One rounding mode: a tie goes away from zero
 
-The scorer has the sum `287` and divides it by `3`. The quotient has no end, so `div` gives `95.666...667`. The scorer rounds it to two places and gets `95.67`.
-
-`round` to a number of places uses the tie rule that `round()` and `div` already have. The module then has one rule, and `round` with zero places is the function that the Rego built-in `round` calls today, which agrees with OPA. `-2.345` rounds to `-2.35`.
+`round` and `div_round` use the tie rule that `round()` and `div` already have. The module then has one rule, and `round` with zero places is the function that the Rego built-in `round` calls today, which agrees with OPA. `-2.345` rounds to `-2.35`, and `1` divided by `8` with two places is `0.13`.
 
 Alternative: a tie to the even digit, which removes a bias in sums of rounded values. A score is rounded one time at the end, the built-in of Rego must keep its rule, and two rules in one small type are a source of errors.
 
@@ -90,27 +119,65 @@ Alternative: a context with a precision and a mode, as `moonbitstack/moonnum` ha
 
 ### RND-2. The two functions get an optional number of places
 
-`round` and `trunc` get the optional argument `places`, with the default `0`. `d.round()` stays valid and gives the same result. The scorer writes `mean.round(places=2)`. A view that must not show a score higher than it is writes `score.trunc(places=1)`.
+`round` and `trunc` get the optional argument `places`, with the default `0`. `d.round()` stays valid and gives the same result. A caller rounds a decimal that is exact: `97.125` with `places=2` is `97.13`. A view that must not show a score higher than it is writes `score.trunc(places=1)`. A caller that divides uses `div_round` (DIV-1), and not `div` and then `round`.
 
 The functions are total. `places` is a 32-bit integer, and each value is valid. A negative number rounds to tens or hundreds: `1250` with `-2` gives `1300`. The number of digits to drop is `-exponent - places`. The function computes it in 64 bits, returns the decimal when the number is zero or less, and returns zero when it is more than the number of digits of the coefficient. It thus never makes a power of ten that is larger than the coefficient. A scratch copy of the type with this rule gave the results that the scenarios of the spec name.
 
-Alternative: new functions with the names `round(places)` and `truncate(places)` of `moonbitlang/x`. MoonBit has no overloads, so `round` needs a second name, and `trunc` and `truncate` would be two names for one operation.
+The optional argument is a breaking change for one use. `Decimal::round` and `Decimal::trunc` are no longer valid as function values, such as `values.map(Decimal::round)`: the compiler gives error 4117, `Function with labelled arguments can only be applied directly` (from the adversarial review). The replacements are `d => d.round()` and `d => d.trunc()`. The repository has only calls.
+
+Alternative: new functions with the names `round(places)` and `truncate(places)` of `moonbitlang/x`. MoonBit has no overloads, so `round` needs a second name, and `trunc` and `truncate` would be two names for one operation. This alternative has no breaking change for a function value. The correction that the owner approved on 2026-12-07 keeps the optional argument and adds the two replacements to the note in the release.
 
 Alternative: refuse a negative number of places with an error. That adds an error case and a type for no caller.
 
+### DIV-1. A division with places rounds the exact quotient one time
+
+The scorer has the sum `287` and divides it by `3`: `sum.div_round(count, places=2)` gives `95.67`.
+
+`div` gives at least 50 significant digits. A rounding of that result is a second rounding, and it can go the wrong way. Thirty scores of `90` and one of `89.845 - 1e-60` have the sum `2789.845 - 1e-60`. The exact mean is below `89.995`, so its value with two places is `89.99`. `div` gives exactly `89.995`, and a rounding of that gives `90`. In the change `score-resources-from-facts`, the two values are in different grade bands. A scratch copy of the type with both functions gave `89.99` and `90` on four targets.
+
+`div_round` makes two whole numbers from the two coefficients, the two powers of ten and `places`. It divides them with a remainder, and adds one to the magnitude of the quotient when two times the remainder is not less than the divisor. It does not call `div`. It raises `DivisionByZero` for a zero divisor, as `div` does. `div` does not change, so no result of Rego changes.
+
+`places` has a label and no default, so each call says how many places it wants. A negative number is valid: `12345` divided by `1` with `-2` gives `12300`. The function computes the shift of the dividend in 64 bits, and returns zero with no large power when the quotient is below half of a unit. The work grows with `places`, because the dividend gets that number of digits: a quotient without an end with a million places is a number with a million digits. The module sets no limit. The scorer gives `2`.
+
+A rounded mean can be outside the interval of its exact entries, by at most half of a unit of the last place: one entry of `97.045` has the mean `97.05`. The rounding is monotonic. The mean with places is thus from the least entry, rounded, through the greatest entry, rounded. `tests/numerics-laws` has this law, and a law of a consumer must compare with the rounded entries.
+
+Alternative: `div` with more digits. Each fixed number of digits has an input that rounds two times.
+
+Alternative: an exact quotient as a fraction. That is a second number type, which is out of scope.
+
+### TEXT-1. A second text form: plain notation
+
+`Decimal::to_plain_string` writes a decimal with no exponent: an optional minus sign, digits, and a fraction when the decimal has one. As the canonical text, it has no zero without a value. `1e-8` is `0.00000001`, and `1e21` is `1000000000000000000000`. The parser reads each plain notation back to an equal decimal, because its limit applies only to an exponent.
+
+For a power of ten from -7 through 20, the plain notation and the canonical text are one text. A points value of the change `score-resources-from-facts` (0 through 100, at most 6 decimal places) is in this interval.
+
+A decimal keeps no spelling. `0.50` and `0.5` are one decimal, and each text form gives `0.5`. A consumer law about text thus compares the decimals, and not the texts.
+
+The length of the plain notation grows with the magnitude of the power of ten. A caller with a decimal of unknown origin uses the canonical text, which is short for each decimal.
+
+The name follows `toPlainString` of the Java `BigDecimal`. `to_string` and `Show` do not change, because Rego writes its numbers with the canonical text.
+
+Alternative: `to_string` gives the plain notation. The text of each Rego number with a large or a small magnitude would change.
+
 ### JSON-1. The JSON form is a string with the canonical text
 
-The scorer sends the mean to the web UI. `Decimal` writes `"95.67"`, a JSON string with the text of `to_string`. The reader takes a JSON string and gives the text to the parser of the type, so it also accepts `"95.670"` and gives the same decimal.
+The scorer sends the mean to the web UI. `Decimal` writes `"95.67"`, a JSON string with the text of `to_string`. The reader takes a JSON string and gives the text to the parser of the type, so it also accepts `"95.670"` and each plain notation, and gives the same decimal.
 
 The reader refuses a JSON number. A `Json` value keeps a number as a `Double` with an optional text, so a number that code builds has no exact value, and two forms for one value make two code paths.
 
-This is the form of `moonbitlang/x`, with one difference: the canonical text uses an exponent for a whole number with more than 20 zeros at its end and for a value with more than six zeros after the decimal point, and `moonbitlang/x` writes no exponent. A score is between 0 and 100 with two places, so its text has no exponent.
+For a power of ten from -7 through 20, the JSON string is the plain notation (TEXT-1), which is the form of `moonbitlang/x`. Outside this interval the string has an exponent, and `moonbitlang/x` writes none.
+
+The reader refuses an exponent of more than 32768, as the parser does, also in text that the module wrote. The text `0.`, then 32768 zeros, then `1` is valid for the parser. The writer gives `"1e-32769"` for its decimal, and the reader refuses that string. For a decimal with no limit, this is correct. A reader of text with an exponent needs a limit: the eleven characters `1e999999999` name a number with a thousand million digits, and its sum with `1` must hold each of them. The reader fails with an error, and it never gives a different value. A caller that needs each of its values to read back sets a limit on its own values. The change `score-resources-from-facts` does this: a points value has at most 6 decimal places, so each score is in the interval of TEXT-1.
+
+Alternative: the writer gives the plain notation of each decimal. Each decimal then reads back. But the JSON trait cannot fail, and a decimal with a large power of ten makes a string of that length.
+
+Alternative: the writer gives the plain notation only when the reader refuses the canonical text. The type then has two forms on the wire, and the long string stays possible.
 
 The JSON of a Rego value does not change. The gate policy gets the mean as `Number(mean)`, and Rego writes `95.67` as a number, as OPA does. The requirement in the `rego/engine` delta keeps the two forms apart.
 
 ### JSON-2. The type has the JSON traits itself
 
-`CODING_STANDARDS.md` keeps `ToJson` and `FromJson` away from core business types, where the wire form and the invariants differ. `Decimal` is a number, as `Int` is. It has one text form, and the reader makes the canonical form again. A wire type in the contracts still names the field and its meaning, and a domain type such as `Points` in the change `score-resources-from-facts` gets no JSON trait. The owner of the repository decided this.
+`CODING_STANDARDS.md` keeps `ToJson` and `FromJson` away from core business types, where the wire form and the invariants differ. `Decimal` is a number, as `Int` is. It has one text form on the wire, and the reader makes the canonical form again. A wire type in the contracts still names the field and its meaning, and a domain type such as `Points` in the change `score-resources-from-facts` gets no JSON trait. The owner of the repository decided this.
 
 Alternative: a `WireDecimal` in the contracts. Each module that sends a decimal would then write the same two functions.
 
@@ -124,31 +191,37 @@ The generator takes a `BigInt` coefficient from the core generator and an expone
 
 ### TEST-1. The tests go with the code, and Rego keeps its comparison with OPA
 
-- `pkgs/numerics` has the unit tests of the type: text, arithmetic, order, rounding to places, the JSON form.
-- `tests/numerics-laws/` has the property laws: the algebra of the arithmetic, the round trip of text and of JSON, the laws of `round` and `trunc`, and the validity of the generator and the shrinker.
+- `pkgs/numerics` has the unit tests of the type: text, plain notation, arithmetic, the two divisions, order, rounding to places, the JSON form, and the two scenarios of the range.
+- `tests/numerics-laws/` has the property laws: the algebra of the arithmetic; the round trip of the canonical text, of the plain notation and of JSON; the laws of `round`, `trunc` and `div_round`, with the monotonic rounding of DIV-1; and the validity of the generator and the shrinker.
 - `pkgs/rego/value/value_test.mbt` keeps the test that compares the decimal with OPA v1.23.0, because the comparison is a promise of Rego. Three of its lines change (MOD-2).
-- No acceptance suite. The module has no behavior that a user sees; the scenarios of the spec are unit tests and laws.
+- The example of a decimal in a Rego number is in `pkgs/rego/README.mbt.md` and in `tests/rego-acceptance/`. `moonrockz/numerics` cannot have it, because the module must not import `moonrockz/rego`.
+- The case with sixteen squarings is not a test (RANGE-1).
+- No acceptance suite for the module. It has no behavior that a user sees; the scenarios of the spec are unit tests and laws.
 
 ## Risks / Trade-offs
 
 | Risk | Mitigation |
 | --- | --- |
 | Code outside this repository matches an error constructor through the value package | The proposal marks the change as breaking, and the commit has a `BREAKING CHANGE:` footer with the new spelling. |
-| The re-export was tested in a scratch workspace and not in this repository | The first code task makes the move and builds each dependent module on four targets before a new function is added. |
-| A function value of `round` or `trunc` changes its type | The repository has only calls. Outside code that passes the function wraps it in a lambda. |
-| A decimal with an exponent of more than 32768 does not read back from its text or its JSON | The reader fails with an error and gives no wrong value. A score is between 0 and 100. The limit is not new. |
-| The mean is rounded two times: to at least 50 digits by `div`, then to two places | A different result needs a run of more than 40 equal digits `9` in the quotient, which needs a divisor of more than `10^40`. |
+| Code outside this repository gives `Decimal::round` or `Decimal::trunc` as a function value, and gets compiler error 4117 | The same footer has the replacements `d => d.round()` and `d => d.trunc()`. The repository has only calls. |
+| The re-export was tested in scratch workspaces and not in this repository | The first code task makes the move and builds each dependent module on four targets before a new function is added. |
+| A decimal outside the range of RANGE-1 gives a wrong result with no error | Not corrected in this change (`moonbase-4of`). The requirements and the doc comment state the range. The code of Rego has the same fault today, so the move adds no fault. A score is between 0 and 100. |
+| A decimal whose canonical text has an exponent of more than 32768 does not read back from that text or from its JSON | The reader fails with an error and gives no wrong value. The plain notation of the decimal reads back. A points value has at most 6 decimal places. The limit is not new. |
+| A caller divides with `div` and then rounds, and gets a result that was rounded two times | `div_round` exists, and the doc comments of `div` and `round` name it. The change `score-resources-from-facts` uses it for each mean. The case with thirty-one scores is a unit test. |
+| `div_round` with a large number of places, or `to_plain_string` for a large power of ten, needs much memory | The memory is the size of the result that the caller asked for. The callers of this campaign give 2 places and values from 0 through 100. |
 | The canonical text with an exponent is not text that `moonbitlang/x` reads | No code in this repository gives a decimal to `moonbitlang/x`. Conversion functions are out of scope. |
+| On macOS, the native check of the full workspace stops at a TLS warning of `tests/cli-downloads/servers_test.mbt` that the base commit also gives (from the adversarial review) | The task of the move compares the result with the base commit and records it as a fault of the base. |
 
 ## Migration Plan
 
-1. Add the module and move the file. Rego gets the dependency and the re-export. Each dependent module builds with no source change, except the three test lines.
-2. Add the rounding to places, the JSON traits, the generator and the laws.
-3. Add the module to the workspace files, the publish list and the documents.
+1. Add the module, add it to `moon.work`, and move the file. Rego gets the dependency and the re-export. Each dependent module builds with no source change, except the three test lines.
+2. Add the module to the other workspace file, the publish list and the documents, with the new check of the publish list.
+3. Add the rounding to places, the division with places, the plain notation, the JSON traits, the generator and the laws.
 
 No file format and no command changes, so a rollback is a revert of the commits.
 
 ## Open Questions
 
-- Does a published consumer of `moonrockz/rego` match an error constructor through the value package? The answer changes only the text of the release note.
+- Is a magnitude of at most `1000000000` the range that the owner wants in the requirements? The decision of 2026-12-07 names each exponent that fits in an `Int32`. The sum in RANGE-1 shows that the requirement about addition is not true for that range.
+- Does a published consumer of `moonrockz/rego` match an error constructor through the value package, or give `round` or `trunc` as a function value? The answer changes only the text of the release note.
 - Does `tests/rego-laws` later use the generator of the module in place of `DecimalCase`? Both give valid decimals.
