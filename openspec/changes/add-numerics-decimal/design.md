@@ -84,6 +84,8 @@ Alternative: remove the names from the value package, and each caller imports `m
 
 The tests of the publish script get a second check: each member of `moon.work` that a module of the list imports is in the list, before that module. The check that exists compares only the entries of the list, so a release with no entry for the new module would publish a `moonrockz/rego` that has a dependency that is not published. The new check reads the name of each member from its `moon.mod`. A fixture with a missing entry and a fixture with a late entry show that it fails.
 
+The `pull_request` paths of the Release workflow (`.github/workflows/release.yml`) have `pkgs/rego/**` and no path of the new module. The first pull request changes the publish scripts, so the dry run starts. A later pull request that changes only the decimal would skip it. The paths get `pkgs/numerics/**`.
+
 ### API-1. The functions that are new or that change
 
 ```moonbit
@@ -113,7 +115,7 @@ Alternative: correct the fault with the move. The move must change no result of 
 
 ### RND-1. One rounding mode: a tie goes away from zero
 
-`round` and `div_round` use the tie rule that `round()` and `div` already have. The module then has one rule, and `round` with zero places is the function that the Rego built-in `round` calls today, which agrees with OPA. `-2.345` rounds to `-2.35`, and `1` divided by `8` with two places is `0.13`.
+`round` and `div_round` use the tie rule that `round()` and `div` already have. The module then has one rule, and `round` with zero places is the function that the Rego built-in `round` calls today. It agrees with OPA v1.23.0 on the tie rule and on the examples that the test of Rego checks, and not on each decimal: for `0.499999999999999999999999999999999999`, OPA gives `1` and the decimal gives `0` (from the adversarial review of round 2). This change keeps the arithmetic of the decimal as it is. `-2.345` rounds to `-2.35`, and `1` divided by `8` with two places is `0.13`.
 
 Alternative: a tie to the even digit, which removes a bias in sums of rounded values. A score is rounded one time at the end, the built-in of Rego must keep its rule, and two rules in one small type are a source of errors.
 
@@ -167,7 +169,7 @@ The scorer sends the mean to the web UI. `Decimal` writes `"95.67"`, a JSON stri
 
 The reader refuses a JSON number. A `Json` value keeps a number as a `Double` with an optional text, so a number that code builds has no exact value, and two forms for one value make two code paths.
 
-For a power of ten from -7 through 20, the JSON string is the plain notation (TEXT-1), which is the form of `moonbitlang/x`. Outside this interval the string has an exponent, and `moonbitlang/x` writes none.
+For a power of ten from -7 through 20, the JSON string is the plain notation (TEXT-1), which is the form of `moonbitlang/x`. Outside this interval the string can have an exponent, and `moonbitlang/x` writes none. The guarantee is in one direction only: `12e-8` has the power of ten `-8`, and its string is `"0.00000012"`.
 
 Owner decision of 2026-12-07: the JSON writer keeps the canonical text only. A decimal such as `1e-32769` does not read back from its JSON, and this is accepted.
 
@@ -177,7 +179,7 @@ Alternative: the writer gives the plain notation of each decimal. Each decimal t
 
 Alternative: the writer gives the plain notation only when the reader refuses the canonical text. The type then has two forms on the wire, and the long string stays possible.
 
-The JSON of a Rego value does not change. The gate policy gets the mean as `Number(mean)`, and Rego writes `95.67` as a number, as OPA does. The requirement in the `rego/engine` delta keeps the two forms apart.
+The JSON of a Rego value does not change. The gate policy gets the mean as `Number(mean)`, and Rego writes `95.67` as a number, as OPA does. The requirement in the `rego/engine` delta keeps the two forms apart. Its promise of a valid JSON number applies to a number in the range of RANGE-1: after the known fault, sixteen squarings of `1e32768` in a `Number` write `.1`, which the JSON reader of Rego refuses.
 
 ### JSON-2. The type has the JSON traits itself
 

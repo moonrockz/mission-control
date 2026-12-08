@@ -62,4 +62,5 @@ Out of scope:
 - `moonrockz/mission-control-tests`: a new dependency on `moonrockz/numerics`, and the new suite `tests/numerics-laws/`. Three lines of `pkgs/rego/value/value_test.mbt` change.
 - `tests/README.md` and the test catalog of the `test-director` skill get the new suite.
 - `scripts/publish.mbtx` and `scripts/features/publish.feature`: the new check of the publish list, with a fixture that has a missing entry.
+- `.github/workflows/release.yml`: the path `pkgs/numerics/**` starts the release dry run of a pull request, as `pkgs/rego/**` does.
 - No change to a file format, to a command, to the JSON of a Rego value or to the web UI. `pkgs/server/ui/bundle.mbt` does not change, because `apps/web` does not use Rego.

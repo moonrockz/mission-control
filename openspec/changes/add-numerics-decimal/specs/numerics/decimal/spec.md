@@ -35,14 +35,18 @@ WHILE the power of ten of each operand of an operation, and of the result that t
 - **THEN** the product is the decimal of `1`, and the first square is greater than the second square
 
 ### Requirement: Decimal text parsing
-WHEN a caller parses text that has an optional sign, digits with an optional fraction, and an optional exponent of a magnitude of at most 32768, the numerics module SHALL give the decimal with the value of the text. IF the text does not have this form, THEN the numerics module SHALL raise a typed error that holds the text.
+WHEN a caller parses text that has an optional sign `+` or `-`, ASCII digits on each side of an optional decimal point with at least one digit in total, and an optional exponent of a magnitude of at most 32768, the numerics module SHALL give the decimal with the value of the text. IF the text does not have this form, THEN the numerics module SHALL raise a typed error that holds the text.
 
 #### Scenario: Text with a sign, a fraction and an exponent
 - **WHEN** a caller parses the text `-12.50`, `+.5` and `1e3`
 - **THEN** the results are equal to the decimals of `-12.5`, `0.5` and `1000`
 
+#### Scenario: Text with no digit after the decimal point
+- **WHEN** a caller parses the text `1.`, `1.e2` and `-.5`
+- **THEN** the results are equal to the decimals of `1`, `100` and `-0.5`
+
 #### Scenario: Text that is not a number is refused
-- **WHEN** a caller parses the text `abc`, the empty text, `1e` or `1.2.3`
+- **WHEN** a caller parses the text `abc`, the empty text, `.`, `+`, `1e` or `1.2.3`
 - **THEN** the module raises the invalid-decimal error, and the error holds the text
 
 #### Scenario: Exponent above the limit is refused
