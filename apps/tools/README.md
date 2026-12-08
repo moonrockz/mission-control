@@ -74,10 +74,23 @@ mission-control-tools version [--json]
 mission-control-tools openspec check [--bundle] [--json] [REPOSITORY]
 mission-control-tools openspec install [REPOSITORY]
 mission-control-tools openspec setup [REPOSITORY]
+mission-control-tools factory <subcommand> [OPTIONS] [CHANGE]
 ```
 
 `REPOSITORY` is the repository root. The default is the current directory. Options and the path can come
 in any order after the command.
+
+### `factory` command group
+
+The `factory` command group manages the event-sourced situation and verification ledger backed by
+per-change `SingleLog` JSONL logs (`changes/<change-id>/events.jsonl`). By default (`--storage branch`),
+it anchors an orphan `factory-ledger` worktree once per clone under `git-common-dir` without modifying
+any working branch `HEAD` or running repository product hooks. `--storage local` (default `.dev/factory`)
+and `--storage in-tree` (default `.factory`) support offline/fork and tracked-directory layouts.
+
+Subcommands: `open`, `close`, `record-review`, `authorize-review`, `close-finding`, `record-evidence`,
+`open-situation`, `record-attempt`, `escalate-situation`, `resolve-situation`, `can-attempt`, `brief`,
+`summary`, `health`, and `sync`. Run `mission-control-tools factory help` for usage.
 
 | Command | What it does | Writes files |
 |---------|--------------|--------------|

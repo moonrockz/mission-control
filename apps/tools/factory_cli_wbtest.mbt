@@ -367,3 +367,57 @@ test "format_factory_rejection preserves canonical constructor names" {
   )
   assert_true(msg.has_prefix("EvidenceDoesNotAddressFinding:"))
 }
+
+///|
+test "platform-aware store path resolution handles POSIX, Windows drive, and Windows UNC paths (S2CR-10)" {
+  assert_eq(resolve_store_path("/repo", "/abs/ledger", Posix), "/abs/ledger")
+  assert_eq(
+    resolve_store_path("/repo", ".dev/factory", Posix),
+    "/repo/.dev/factory",
+  )
+  assert_eq(
+    resolve_store_path("C:\\repo", "\\\\server\\share\\ledger", Windows),
+    "\\\\server\\share\\ledger",
+  )
+  assert_eq(
+    resolve_store_path("C:\\repo", "//server/share/ledger", Windows),
+    "//server/share/ledger",
+  )
+  assert_eq(
+    resolve_store_path("C:\\repo", "D:\\ledgers\\mc", Windows),
+    "D:\\ledgers\\mc",
+  )
+  assert_eq(
+    resolve_store_path("C:\\repo", ".factory", Windows),
+    "C:\\repo\\.factory",
+  )
+  assert_eq(
+    relative_path_within_repo("/repo", "/repo/.factory", Posix),
+    Some(".factory"),
+  )
+  assert_eq(relative_path_within_repo("/repo", "/other/.factory", Posix), None)
+  // Ledger branch tree marker validation (S2CR-6 & HAR-4: empty trees rejected)
+  assert_false(is_ledger_branch_tree([]))
+  assert_true(
+    is_ledger_branch_tree([
+      ".factory-ledger", ".gitignore", "changes/add-widget/events.jsonl", "changes/add-widget/manifest.json",
+    ]),
+  )
+  assert_eq(
+    relative_path_within_repo("/repo", "/repo/./ledger", Posix),
+    Some("ledger"),
+  )
+  assert_false(is_ledger_branch_tree(["README.md", "moon.mod"]))
+  assert_false(is_ledger_branch_tree([".factory-ledger", "src/main.mbt"]))
+  // Locale-independent porcelain push rejection classification (S2CR-10)
+  assert_true(
+    is_porcelain_push_rejected(
+      "To /tmp/remote.git\n!\tabc:refs/heads/factory-ledger\t[rejected] (non-fast-forward)\nDone\n",
+    ),
+  )
+  assert_false(
+    is_porcelain_push_rejected(
+      "To /tmp/remote.git\n \tabc..def:refs/heads/factory-ledger\nDone\n",
+    ),
+  )
+}

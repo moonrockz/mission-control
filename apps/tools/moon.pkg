@@ -5,15 +5,18 @@ import {
   "moonrockz/mission-control-factory" @factory,
   "moonrockz/openspec-ext" @extension,
   "moonrockz/openspec-ext/host",
+  "moonrockz/eventing",
+  "moonrockz/eventing-jsonl" @jsonl,
+  "moonrockz/eventing-jsonl/core" @jsonl_core,
   "moonbitlang/async",
+  "moonbitlang/async/fs" @async_fs,
+  "moonbitlang/async/os_error",
+  "moonbitlang/async/process",
   "moonbitlang/core/debug",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
+  "moonbitlang/x/crypto",
 }
-
-import {
-  "moonbitlang/async/fs" @async_fs,
-} for "wbtest"
 
 // MoonBit 1.0.0-rc1 requires `moonbitlang/async` for `async fn main` and `async test` ([4037]),
 // yet reports it as `unused_package` ([0029]) when nothing references `@async` directly.

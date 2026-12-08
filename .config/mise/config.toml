@@ -243,6 +243,26 @@ run = "moonx scripts/test-scripts.mbtx"
 description = "Measure the CI load of this repository from GitHub (args: --days <1..90>, --json)"
 run = "moonx scripts/factory-metrics.mbtx"
 
+[tasks."factory"]
+description = "Run a factory situation ledger subcommand from source (args: <subcommand> [OPTIONS] [CHANGE])"
+run = "moon run -q apps/tools -- factory"
+
+[tasks."factory:brief"]
+description = "Print the resume brief for a change from the factory situation ledger (args: <change-id> [--json] ...)"
+run = "moon run -q apps/tools -- factory brief"
+
+[tasks."factory:summary"]
+description = "Print the PR summary Markdown for a change from the factory situation ledger (args: <change-id> [--json] ...)"
+run = "moon run -q apps/tools -- factory summary"
+
+[tasks."factory:health"]
+description = "Print aggregate factory health metrics across recorded change streams (args: [--json] ...)"
+run = "moon run -q apps/tools -- factory health"
+
+[tasks."factory:sync"]
+description = "Sync the dedicated orphan factory-ledger branch with the remote (args: [--remote origin] [--json] ...)"
+run = "moon run -q apps/tools -- factory sync"
+
 [tasks.check]
 description = "Run lint, validate, test, test:launch, test:rego-wasm and build"
 run = "moonx scripts/check.mbtx"
@@ -329,6 +349,10 @@ run = "moonx scripts/release-tools.mbtx github"
 [tasks."release:tools-status"]
 description = "Check that the tools version, its tools-v tag and its GitHub release agree"
 run = "moonx scripts/release-tools.mbtx status"
+
+[tasks."smoke:tools"]
+description = "Run cross-platform smoke checks against a built mission-control-tools binary (args: <binary> <expected-version>)"
+run = "moonx scripts/smoke-tools.mbtx"
 
 [tasks."openspec:install"]
 description = "Install the shared html-design extension in its test fixture"

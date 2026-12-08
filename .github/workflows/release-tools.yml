@@ -250,7 +250,12 @@ jobs:
         shell: pwsh
         run: Expand-Archive -Path "dist-tools/${{ matrix.archive }}" -DestinationPath smoke
 
-      - name: Run version and the bundle check of this repository
+      - name: Install mise and the pinned toolchain
+        uses: ./.github/actions/setup
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run version, openspec bundle, and factory smoke checks
         shell: bash
         env:
           EXPECTED: ${{ needs.plan.outputs.version }}
@@ -259,19 +264,7 @@ jobs:
           bin=smoke/mission-control-tools
           if [ "${{ matrix.asset }}" = "windows-x64" ]; then bin=smoke/mission-control-tools.exe; fi
           chmod +x "$bin" || true
-          out="$("$bin" version)"
-          echo "$out"
-          if [ "$out" != "mission-control-tools $EXPECTED" ]; then
-            echo "::error::mission-control-tools version did not print $EXPECTED"; exit 1
-          fi
-          "$bin" openspec check --bundle tests/openspec-ext-fixtures
-          "$bin" openspec check --json tests/openspec-ext-fixtures
-
-      - name: Install mise and the pinned toolchain
-        if: matrix.asset == 'linux-x64'
-        uses: ./.github/actions/setup
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          mise run smoke:tools -- "$bin" "$EXPECTED"
 
       - name: Verify the Markdown schema archive in a separate project
         if: matrix.asset == 'linux-x64'

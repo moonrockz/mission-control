@@ -250,3 +250,238 @@ pub fn format_merge_conflict(conflict : @factory.StreamMergeConflict) -> String 
       "LoopThresholdCrossedWithoutEscalation at '\{event_id}': situation '\{situation_id}' crossed loop threshold on '\{input_digest}' without atomic escalation"
   }
 }
+
+///|
+/// Return whether `path` is an absolute path for `host` (POSIX `/...`,
+/// Windows drive-letter `C:\...` / `C:/...`, or Windows UNC `\\server\share` /
+/// `//server/share`).
+pub fn is_absolute_path(path : String, host : EnvHost) -> Bool {
+  if path.is_empty() {
+    return false
+  }
+  match host {
+    Posix => path.has_prefix("/")
+    Windows => {
+      if path.has_prefix("\\\\") || path.has_prefix("//") {
+        return true
+      }
+      if path.length() >= 3 {
+        let drive = path[0].to_int()
+        let is_alpha = (drive >= 'A'.to_int() && drive <= 'Z'.to_int()) ||
+          (drive >= 'a'.to_int() && drive <= 'z'.to_int())
+        if is_alpha && path[1] == ':' && (path[2] == '\\' || path[2] == '/') {
+          return true
+        }
+      }
+      false
+    }
+  }
+}
+
+///|
+/// Resolve a configured store path (`--store-path`) against `repo_root` using
+/// platform-aware absolute/UNC path rules.
+pub fn resolve_store_path(
+  repo_root : String,
+  raw_path : String,
+  host : EnvHost,
+) -> String {
+  if is_absolute_path(raw_path, host) {
+    raw_path
+  } else {
+    let sep = match host {
+      Posix => "/"
+      Windows => "\\"
+    }
+    let trimmed_root = if repo_root.has_suffix("/") ||
+      (host is Windows && repo_root.has_suffix("\\")) {
+      repo_root[:repo_root.length() - 1].to_owned()
+    } else {
+      repo_root
+    }
+    trimmed_root + sep + raw_path
+  }
+}
+
+///|
+/// Canonicalize a repository-relative exclusion path (stripping leading `./`,
+/// collapsing duplicate `/`, stripping trailing `/`, rejecting empty or `..`).
+pub fn canonicalize_relative_path(raw : String, host : EnvHost) -> String? {
+  let slashed = match host {
+    Posix => raw
+    Windows => raw.replace_all(old="\\", new="/")
+  }
+  let parts : Array[String] = []
+  for seg in slashed.split("/") {
+    let s = seg.to_owned()
+    if s.is_empty() || s == "." {
+      continue
+    }
+    if s == ".." {
+      if parts.is_empty() {
+        return None
+      }
+      ignore(parts.pop())
+    } else {
+      parts.push(s)
+    }
+  }
+  if parts.is_empty() {
+    None
+  } else {
+    Some(parts.join("/"))
+  }
+}
+
+///|
+/// If `store_root` lies strictly inside `repo_root`, return its canonical
+/// forward-slash relative path (for Git pathspec exclusion during input-digest
+/// computation, handling both `ledger` and `./ledger` identically).
+pub fn relative_path_within_repo(
+  repo_root : String,
+  store_root : String,
+  host : EnvHost,
+) -> String? {
+  let norm_repo = normalize_canonical_path(repo_root, host)
+  let raw_slashed = match host {
+    Posix => store_root
+    Windows => store_root.replace_all(old="\\", new="/")
+  }
+  // Canonicalize dot segments before comparing containment so `/repo/./ledger`
+  // matches `/repo/ledger`.
+  let canon_store = collapse_dot_segments(raw_slashed)
+  if !is_path_contained_in(norm_repo, canon_store, host) {
+    return None
+  }
+  let norm_store = normalize_canonical_path(canon_store, host)
+  if norm_store == norm_repo {
+    return None
+  }
+  let prefix_len = if norm_repo.has_suffix("/") {
+    norm_repo.length()
+  } else {
+    norm_repo.length() + 1
+  }
+  let mut trimmed = canon_store
+  while trimmed.length() > 1 && trimmed.has_suffix("/") {
+    trimmed = trimmed[:trimmed.length() - 1].to_owned()
+  }
+  if prefix_len >= trimmed.length() {
+    return None
+  }
+  canonicalize_relative_path(trimmed[prefix_len:].to_owned(), Posix)
+}
+
+///|
+fn collapse_dot_segments(path : String) -> String {
+  let leading_double = path.has_prefix("//")
+  let leading_single = !leading_double && path.has_prefix("/")
+  let parts : Array[String] = []
+  for seg in path.split("/") {
+    let s = seg.to_owned()
+    if s.is_empty() || s == "." {
+      continue
+    }
+    if s == ".." && !parts.is_empty() && parts[parts.length() - 1] != ".." {
+      ignore(parts.pop())
+    } else {
+      parts.push(s)
+    }
+  }
+  let body = parts.join("/")
+  if leading_double {
+    "//" + body
+  } else if leading_single {
+    "/" + body
+  } else {
+    body
+  }
+}
+
+///|
+/// Verify that every tracked path in a Git tree belongs exclusively to a
+/// dedicated factory-ledger branch (never an empty unrelated branch or a
+/// product branch such as `main` or `release`). Requires `.factory-ledger` or
+/// at least one valid `changes/<change-id>/events.jsonl`, and rejects any
+/// non-ledger file.
+pub fn is_ledger_branch_tree(tracked_paths : ReadOnlyArray[String]) -> Bool {
+  if tracked_paths.is_empty() {
+    return false
+  }
+  let mut has_marker_or_change = false
+  for path in tracked_paths {
+    if path == ".factory-ledger" {
+      has_marker_or_change = true
+      continue
+    }
+    if path == ".gitignore" {
+      continue
+    }
+    if path.has_prefix("changes/") {
+      let rest = path[8:].to_owned()
+      let parts = rest.split("/").map(s => s.to_owned()).collect()
+      if parts.length() == 2 &&
+        (parts[1] == "events.jsonl" || parts[1] == "manifest.json") {
+        let valid_id = try {
+          ignore(@factory.ChangeId(parts[0]))
+          true
+        } catch {
+          _ => false
+        }
+        if valid_id {
+          if parts[1] == "events.jsonl" {
+            has_marker_or_change = true
+          }
+          continue
+        }
+      }
+    }
+    return false
+  }
+  has_marker_or_change
+}
+
+///|
+/// Verify that an append-only remote sequence `remote_events` preserves every
+/// committed event in `local_events` (same EventIds and identical payloads in
+/// exact relative order) before allowing a fast-forward adoption (HAR-3).
+pub fn remote_preserves_local_events(
+  local_events : ReadOnlyArray[@factory.IdentifiedEvent],
+  remote_events : ReadOnlyArray[@factory.IdentifiedEvent],
+) -> Bool {
+  if local_events.length() > remote_events.length() {
+    return false
+  }
+  let mut r_idx = 0
+  for local_item in local_events {
+    let mut matched = false
+    while r_idx < remote_events.length() {
+      let remote_item = remote_events[r_idx]
+      r_idx += 1
+      if remote_item.event_id() == local_item.event_id() {
+        if remote_item.event() != local_item.event() {
+          return false
+        }
+        matched = true
+        break
+      }
+    }
+    if !matched {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Inspect the machine-readable stdout of `git push --porcelain` and return
+/// `true` when Git reported a rejected ref update (`!\t...`), independent of
+/// OS/Git locale settings.
+pub fn is_porcelain_push_rejected(porcelain_stdout : String) -> Bool {
+  for line in porcelain_stdout.split("\n") {
+    if line.has_prefix("!\t") {
+      return true
+    }
+  }
+  false
+}

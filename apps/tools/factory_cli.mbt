@@ -72,7 +72,7 @@ pub(all) enum FactoryAction {
     check_name~ : @factory.CheckName,
     kind~ : @factory.RecordedEvidenceKind,
     revision~ : @factory.Revision,
-    input_digest~ : @factory.InputDigest,
+    input_digest~ : @factory.InputDigest?,
     target_env~ : String,
     command_or_location~ : String,
     addresses_findings~ : ReadOnlyArray[@factory.FindingId],
@@ -84,13 +84,13 @@ pub(all) enum FactoryAction {
     situation_id~ : @factory.SituationId,
     kind~ : @factory.SituationKind,
     summary~ : @factory.NonEmptyText,
-    input_digest~ : @factory.InputDigest,
+    input_digest~ : @factory.InputDigest?,
     check_name~ : @factory.CheckName?,
   )
   RecordAttempt(
     change_id~ : @factory.ChangeId,
     situation_id~ : @factory.SituationId,
-    input_digest~ : @factory.InputDigest,
+    input_digest~ : @factory.InputDigest?,
     outcome~ : @factory.AttemptOutcome,
   )
   EscalateSituation(
@@ -107,7 +107,7 @@ pub(all) enum FactoryAction {
   CanAttempt(
     change_id~ : @factory.ChangeId,
     situation_id~ : @factory.SituationId,
-    input_digest~ : @factory.InputDigest,
+    input_digest~ : @factory.InputDigest?,
     format~ : Format,
   )
   Brief(
@@ -890,14 +890,19 @@ pub fn parse_factory(
             err =>
               raise InvalidFactoryArgument(field="--revision", message="\{err}")
           }
-          let input_digest = @factory.InputDigest(
-            require_single(flags, "--input-digest"),
-          ) catch {
-            err =>
-              raise InvalidFactoryArgument(
-                field="--input-digest",
-                message="\{err}",
-              )
+          let input_digest : @factory.InputDigest? = match
+            flags.singles.get("--input-digest") {
+            None => None
+            Some(raw) => {
+              let d = @factory.InputDigest(raw) catch {
+                err =>
+                  raise InvalidFactoryArgument(
+                    field="--input-digest",
+                    message="\{err}",
+                  )
+              }
+              Some(d)
+            }
           }
           let target_env = flags.singles.get("--target-env").unwrap_or("")
           let command_or_location = flags.singles.get("--command").unwrap_or("")
@@ -981,14 +986,19 @@ pub fn parse_factory(
             err =>
               raise InvalidFactoryArgument(field="--summary", message="\{err}")
           }
-          let input_digest = @factory.InputDigest(
-            require_single(flags, "--input-digest"),
-          ) catch {
-            err =>
-              raise InvalidFactoryArgument(
-                field="--input-digest",
-                message="\{err}",
-              )
+          let input_digest : @factory.InputDigest? = match
+            flags.singles.get("--input-digest") {
+            None => None
+            Some(raw) => {
+              let d = @factory.InputDigest(raw) catch {
+                err =>
+                  raise InvalidFactoryArgument(
+                    field="--input-digest",
+                    message="\{err}",
+                  )
+              }
+              Some(d)
+            }
           }
           let check_name = match flags.singles.get("--check") {
             None => None
@@ -1036,14 +1046,19 @@ pub fn parse_factory(
                 message="\{err}",
               )
           }
-          let input_digest = @factory.InputDigest(
-            require_single(flags, "--input-digest"),
-          ) catch {
-            err =>
-              raise InvalidFactoryArgument(
-                field="--input-digest",
-                message="\{err}",
-              )
+          let input_digest : @factory.InputDigest? = match
+            flags.singles.get("--input-digest") {
+            None => None
+            Some(raw) => {
+              let d = @factory.InputDigest(raw) catch {
+                err =>
+                  raise InvalidFactoryArgument(
+                    field="--input-digest",
+                    message="\{err}",
+                  )
+              }
+              Some(d)
+            }
           }
           let outcome_raw = require_single(flags, "--outcome")
           let outcome : @factory.AttemptOutcome = match outcome_raw {
@@ -1261,14 +1276,19 @@ pub fn parse_factory(
                 message="\{err}",
               )
           }
-          let input_digest = @factory.InputDigest(
-            require_single(flags, "--input-digest"),
-          ) catch {
-            err =>
-              raise InvalidFactoryArgument(
-                field="--input-digest",
-                message="\{err}",
-              )
+          let input_digest : @factory.InputDigest? = match
+            flags.singles.get("--input-digest") {
+            None => None
+            Some(raw) => {
+              let d = @factory.InputDigest(raw) catch {
+                err =>
+                  raise InvalidFactoryArgument(
+                    field="--input-digest",
+                    message="\{err}",
+                  )
+              }
+              Some(d)
+            }
           }
           {
             context,
