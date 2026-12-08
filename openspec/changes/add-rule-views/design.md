@@ -392,12 +392,28 @@ Cost: the view switch of the two existing views changes its message. The diagnos
 
 ### UI-6. The settings entries, the merge entry and the gate policy
 
-These entries are choices of this design. The mockup shows the configuration and the gate policy as entries that a user cannot select. See Open Questions.
+The mockup shows the configuration and the gate policy as entries that a user cannot select. The owner decided these entries on 2026-12-07 (VIEW-2 to VIEW-5).
 
 - **The configuration**: the header names the files of the configuration, the number of changes and each problem of the settings. The rule list shows each rule with a change in the step of the policy root, applied or refused.
 - **The settings of a bundle layer**: the same, for the step of that bundle layer, in the plan of that bundle. The group of a bundle layer has this entry when the layer has settings.
 - **The rules of the merge itself**: an entry `merge` of the group `Policy root`. Its header says that only the configuration can change these rules.
 - **The gate policy**: the rule list shows each gate. The detail of a gate has its description, whether `allow` needs it, and each live intent item that fails it now, from the `WireGateCheck` results of `evaluate_workspace_sdlc` that the UI has. The server gives a description for each gate in a table next to the Rego text, with a test that each gate of the text has one row. The UI matches a gate by its name.
+
+### VIEW-1 to VIEW-9. Owner decisions on the choices of the mockup
+
+The owner decided each of these on 2026-12-07. Each was a choice of the mockup or of this design that the owner had not decided. The owner accepted the recommendation of this design for each.
+
+| ID | Decision | Cost |
+| --- | --- | --- |
+| VIEW-1 | `All rules` shows the plan of the current scope, the policy root by default, with a choice of the scope in the header of the list. The mockup has one bundle, and its `All rules` shows the plan of that bundle. | One more control in the header of `All rules`. A rule of a bundle layer is in `All rules` only when the scope is its bundle. |
+| VIEW-2 | The user can select the configuration entry. It shows the rules with a change of the policy root, applied or refused (UI-6). | One more header and one more filter of the rule list. |
+| VIEW-3 | The user can select the gate policy entry. It shows the gates with their description and the live items that fail each gate now (UI-6). | A table of descriptions next to the Rego text in the server, with a test that each gate has one row. The UI matches a gate by its name. |
+| VIEW-4 | The group of a bundle layer has an entry for the settings of that layer, when the layer has settings. | One more kind of policy, `BundleSettings`, in the reply. |
+| VIEW-5 | The rules of the merge itself are an entry `merge` in the group `Policy root`. | One more kind of policy, `MergeRules`. These rules become planned rules when RULE-4 of `score-resources-from-facts` does not make them so (LIB-1). |
+| VIEW-6 | The chip `Changed` counts each rule with a change of the policy root or of the bundle layer of the scope, and a refused change also counts. | A rule can be in `Changed` with no change to its values. The `Layers` tab says why. |
+| VIEW-7 | The reply gives at most 50 findings for each rule, and the `Findings` tab shows each of them, with the number that it does not show. The mockup shows 8. | A longer tab for a rule with many findings. A finding past the limit is only in `kb validate`. |
+| VIEW-8 | The header shows the first 7 hexadecimal digits of the digest, with the full text as the accessible name and the title. | A user cannot read the full digest without the title or a screen reader. |
+| VIEW-9 | The view has a `Refresh` control. It does not read the plan again on each change of a file of the workspace. | The view can show an old plan until the user selects `Refresh`. A read on each change can come later, when its cost is measured (task 4.5). |
 
 ### TEST-1. Tests
 
@@ -428,17 +444,3 @@ These entries are choices of this design. The mockup shows the configuration and
 3. The library steps land first. They change no behavior of `kb validate`.
 4. The contracts, the server and the web UI land next, with `pkgs/server/ui/bundle.mbt`.
 5. No file of a workspace changes its format, and no existing wire type changes. A rollback is a revert of the commits of wave C.
-
-## Open Questions
-
-Each question is a choice of the mockup or of this design that the owner did not decide. The specs and the tasks use the recommendation.
-
-- **Scope of `All rules` with more than one bundle.** The mockup has one bundle, and its `All rules` shows the plan of that bundle. Recommendation: `All rules` shows the plan of the current scope, the policy root by default, with a choice of the scope in the header of the list.
-- **The configuration entry.** The mockup shows it with `4 changes` and the user cannot select it. Recommendation: the user can select it, and it shows the rules with a change of the policy root (UI-6).
-- **The gate policy entry.** The mockup shows `Built-in · 2 gates` and the user cannot select it. Recommendation: the user can select it, and it shows the gates with their description and the live items that fail each gate (UI-6).
-- **The settings of a bundle layer.** The mockup has no entry for them. Recommendation: an entry in the group of the bundle layer, when the layer has settings.
-- **The rules of the merge itself.** The mockup does not show them. Recommendation: an entry `merge` in the group `Policy root`.
-- **The meaning of `Changed`.** The mockup counts a change of the policy root or of the bundle layer of the scope. Recommendation: the same, and a refused change also counts, because the user needs to find it.
-- **The number of findings.** The mockup shows 8 and then `and N more`. Recommendation: the reply gives 50, and the tab shows each of them.
-- **The digest.** The mockup shows 7 hexadecimal digits. Recommendation: show the first 7 digits, with the full text as the accessible name and the title.
-- **A new read on a change of a file.** The mockup has no `Refresh`. Recommendation: a `Refresh` control in this change. A read on each change of a file of the workspace can come later, when its cost is measured.

@@ -163,7 +163,7 @@ The UI SHALL show in the policy list the entry `All rules` first, then the group
 
 #### Scenario: Policy list of the example
 - **WHEN** the reply has the policies of the example
-- **THEN** the policy list shows `All rules`, the group `Policy root` with `mission-control.toml`, `openspec`, `advisory`, `rules/decisions.yaml` with 2 rules and `policies/review.rego` with 1 rule, the group of the bundle `design` with `rules/team-design.yaml` with 3 rules, and the group `Gates`
+- **THEN** the policy list shows `All rules`, the group `Policy root` with `mission-control.toml`, `openspec`, `advisory`, `merge`, `rules/decisions.yaml` with 2 rules and `policies/review.rego` with 1 rule, the group of the bundle `design` with `rules/team-design.yaml` with 3 rules, and the group `Gates`
 
 ### Requirement: Rule list and policy header
 WHEN a user selects a policy, the UI SHALL show a header with its kind, its layer, the result of its check and of its tests, its digest and a note on whether its rules can change a score, and SHALL show the rules of that policy in the merge order.
@@ -175,6 +175,10 @@ WHEN a user selects a policy, the UI SHALL show a header with its kind, its laye
 #### Scenario: Pack of a bundle layer
 - **WHEN** a user selects `rules/team-design.yaml`
 - **THEN** the header shows the bundle layer of `design` and the note that its rules cannot change a score
+
+#### Scenario: Short digest
+- **WHEN** a user selects `rules/decisions.yaml`, whose digest is `fnv1a64:9f2c41e07b3d5a18`
+- **THEN** the header shows `9f2c41e`, and the full digest is the accessible name and the title of that text
 
 ### Requirement: Filters of the rule list
 The UI SHALL show the filter chips `All`, `Scoring`, `Changed` and `Not active`, each with the number of rules of the selected entry that it shows. The chip `Scoring` SHALL show each rule with a weight above zero, the chip `Changed` each rule that a layer asked to change, and the chip `Not active` each rule that is turned off or replaced. WHEN a filter hides the selected rule, the UI SHALL select the first rule that the filter shows.
