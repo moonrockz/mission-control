@@ -67,7 +67,7 @@ fn FindingSubject::sort_key(self : FindingSubject) -> (Int32, String, String) {
 }
 
 ///|
-/// One validation result. Only `validate` makes findings.
+/// One validation result.
 #derive(Eq, Debug)
 pub struct Finding {
   severity : Severity
@@ -77,6 +77,19 @@ pub struct Finding {
   part : @view.PartKey?
   message : String
   hint : String?
+}
+
+///|
+pub fn Finding::Finding(
+  severity~ : Severity,
+  rule~ : RuleName,
+  subject~ : FindingSubject,
+  line? : Int32,
+  part? : @view.PartKey,
+  message~ : String,
+  hint? : String,
+) -> Finding {
+  { severity, rule, subject, line, part, message, hint, }
 }
 
 ///|
@@ -185,14 +198,50 @@ pub struct ValidationContext {
   options : Options
   vocabulary : Vocabulary
   profiles : ReadOnlyArray[&Profile]
+  priv views : ((Bundle, Document) -> @view.ResourceView)?
 }
 
 ///|
-/// One named check with a default severity.
+/// Returns a copy of this context with `vocabulary` in place of its vocabulary.
+pub fn ValidationContext::with_vocabulary(
+  self : ValidationContext,
+  vocabulary : Vocabulary,
+) -> ValidationContext {
+  { ..self, vocabulary, }
+}
+
+///|
+/// Returns a copy of this context with a cached view lookup for documents.
+pub fn ValidationContext::with_views(
+  self : ValidationContext,
+  views : (Bundle, Document) -> @view.ResourceView,
+) -> ValidationContext {
+  { ..self, views: Some(views), }
+}
+
+///|
+/// Looks up the cached resource view for `doc` in `bundle`, when the caller
+/// supplied a view lookup.
+pub fn ValidationContext::view_of(
+  self : ValidationContext,
+  bundle : Bundle,
+  doc : Document,
+) -> @view.ResourceView? {
+  match self.views {
+    Some(lookup) => Some(lookup(bundle, doc))
+    None => None
+  }
+}
+
+///|
+/// One named check with a default severity, default weight, and optional
+/// scored-part selector.
 struct Rule {
   name : RuleName
   severity : Severity
+  weight : Points
   check : (ValidationContext) -> Array[Issue]
+  scored_parts_fn : ((@view.ResourceView, @text.DocumentText) -> Selection)?
 }
 
 ///|
@@ -201,7 +250,7 @@ pub fn Rule::Rule(
   severity : Severity,
   check : (ValidationContext) -> Array[Issue],
 ) -> Rule {
-  { name, severity, check, }
+  { name, severity, weight: Points::zero(), check, scored_parts_fn: None, }
 }
 
 ///|
@@ -215,15 +264,69 @@ pub fn Rule::severity(self : Rule) -> Severity {
 }
 
 ///|
+/// The default weight of this rule in points (zero when unset).
+pub fn Rule::weight(self : Rule) -> Points {
+  self.weight
+}
+
+///|
 /// The same check with another default severity.
 pub fn Rule::with_severity(self : Rule, severity : Severity) -> Rule {
   { ..self, severity, }
 }
 
 ///|
+/// The same check with another default weight.
+pub fn Rule::with_weight(self : Rule, weight : Points) -> Rule {
+  { ..self, weight, }
+}
+
+///|
+/// Declares the targets that a rule in code looks at in one resource, for
+/// scoring. Validation gives the function the resource view filtered to the
+/// facts that the rule counts and the text of that view.
+pub fn Rule::with_scored_parts(
+  self : Rule,
+  parts : (@view.ResourceView, @text.DocumentText) -> Selection,
+) -> Rule {
+  { ..self, scored_parts_fn: Some(parts), }
+}
+
+///|
+/// Computes the scored selection of this rule for one resource view and text.
+/// A rule without a declared scored-parts function selects the full `Resource`.
+pub fn Rule::scored_parts(
+  self : Rule,
+  view : @view.ResourceView,
+  text : @text.DocumentText,
+) -> Selection {
+  match self.scored_parts_fn {
+    Some(f) => f(view, text)
+    None => Resource
+  }
+}
+
+///|
 /// Runs the check of the rule and returns its issues.
 pub fn Rule::run(self : Rule, context : ValidationContext) -> Array[Issue] {
   (self.check)(context)
+}
+
+///|
+/// Returns a rule that transforms the validation context before running this
+/// rule's check, keeping its name, severity, weight, and scored-parts function.
+pub fn Rule::map_context(
+  self : Rule,
+  transform : (ValidationContext) -> ValidationContext,
+) -> Rule {
+  let inner = self.check
+  { ..self, check: ctx => inner(transform(ctx)), }
+}
+
+///|
+/// True when this rule declares an explicit scored-parts function.
+pub fn Rule::has_scored_parts(self : Rule) -> Bool {
+  self.scored_parts_fn is Some(_)
 }
 
 ///|
@@ -449,6 +552,7 @@ pub fn validate(
     options: knowledge.options(),
     vocabulary: Vocabulary::of_profiles(profiles),
     profiles: ReadOnlyArray::from_array(profiles.to_owned()),
+    views: None,
   }
   let findings : Array[Finding] = []
   // The findings of the built-in rules, before the config applies.

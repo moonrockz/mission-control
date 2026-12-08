@@ -27,6 +27,9 @@ pub(all) struct Host {
   /// The path that the project list has for a folder of the user: the server follows each
   /// link when it adds a folder. A folder that cannot be read keeps its path.
   real_folder : async (@core.FolderPath) -> @core.FolderPath noraise
+  /// Strictly resolves the canonical real path of an existing file or folder,
+  /// failing closed (`None`) on any error or timeout for policy containment.
+  real_folder_strict : async (@core.FolderPath) -> @core.FolderPath? noraise
   /// Writes a line at once, while a command runs. The lines of the outcome come after
   /// it.
   write : async (Out) -> Unit noraise

@@ -18,6 +18,23 @@ pub fn KeyDefinition::KeyDefinition(
 }
 
 ///|
+/// Host limits passed to profile Rego classifiers during view construction
+/// (mirrors `LIMIT-1` without introducing a dependency on `moonrockz/okf/packs`).
+#derive(Eq, Debug)
+pub(all) struct ClassifierHostLimits {
+  per_classifier_steps : Int32
+  total_view_steps : Int64
+  max_fact_objects_base : Int32
+  max_code_points_base : Int32
+}
+
+///|
+pub extend ClassifierHostLimits with Eq::{not_equal, equal}
+
+///|
+pub extend ClassifierHostLimits with @debug.Debug::{to_repr}
+
+///|
 /// A profile extends OKF with conventions: vocabulary, derived metadata,
 /// registers, references, templates and rules. Every method has a default, so
 /// a profile implements only what it adds. The methods that define keys,
@@ -51,6 +68,11 @@ pub(open) trait Profile {
   fn severities(Self) -> Array[(RuleName, Severity)] raise ValueError = _
   /// Classifiers that this profile provides for resource views.
   fn classifiers(Self) -> Array[&@view.Classifier] = _
+  /// Classifiers that this profile provides for resource views under explicit
+  /// caller host limits (`LIMIT-1`). Defaults to `self.classifiers()`.
+  fn classifiers_with_limits(Self, ClassifierHostLimits) -> Array[
+    &@view.Classifier,
+  ] = _
 }
 
 ///|
@@ -101,6 +123,11 @@ impl Profile with fn rule_sets(_) {
 ///|
 impl Profile with fn options(_) {
   None
+}
+
+///|
+impl Profile with fn classifiers_with_limits(self, _limits) {
+  self.classifiers()
 }
 
 ///|

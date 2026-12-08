@@ -193,3 +193,61 @@ Feature: kb validate
     When I run "mission-control nope"
     Then the exit code is 2
     And standard error mentions "unknown command 'nope'"
+
+  Scenario: Root rule reports field defined only by a bundle pack vocabulary
+    Given the file "team-x/index.md":
+      """
+      ---
+      okf_version: "0.3"
+      title: Team X
+      description: Team X docs
+      x-mission-control:
+        use: [.rules/vocab.yaml]
+      ---
+      * [Guide](/guide.md) - Guide
+      """
+    And the file "team-x/.rules/vocab.yaml":
+      """
+      pack: team-x-vocab
+      vocabulary:
+        - key: audience
+          description: Target readers
+      """
+    And the file "team-x/guide.md":
+      """
+      ---
+      type: Guide
+      title: Guide
+      description: Guide
+      audience: developers
+      ---
+      # Guide
+      """
+    When I run "mission-control kb validate team-x --format jsonl"
+    Then the findings include "info frontmatter-unknown-key /guide.md"
+    And standard output mentions "audience"
+
+  Scenario: Pack rule of policy root sees Change type from command-line openspec profile
+    Given the file "mission-control.toml":
+      """
+      [kb]
+      use = ["./rules/change-owner.yaml"]
+      """
+    And the file "rules/change-owner.yaml":
+      """
+      pack: change-owner
+      rules:
+        - name: change-needs-owner
+          severity: error
+          select: { type: Change }
+          require: { fields: [owner] }
+      """
+    And the file "openspec/changes/add-status/proposal.md":
+      """
+      # Proposal
+
+      Add status field.
+      """
+    When I run "mission-control kb validate openspec --use openspec --format jsonl"
+    Then the findings include "error change-needs-owner /changes/add-status/proposal.md"
+    And the exit code is 1

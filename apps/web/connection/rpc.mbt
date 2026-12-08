@@ -105,7 +105,22 @@ pub fn start_server_call(
         @app.evaluate_workspace_sdlc,
         ws_ref,
         eval => send(@state.SdlcEvaluated(ws_ref.workspace, eval)),
-        error => send(@state.SdlcFailed(ws_ref.workspace, failure_text(error))),
+        error => {
+          match error {
+            ResponseDecode(message~)
+            | InvalidContract(message~)
+            | EventDecode(message~) =>
+              send(
+                @state.SdlcDecodeFailed(
+                  ws_ref.workspace,
+                  EvaluateWorkspaceSdlc,
+                  message,
+                ),
+              )
+            other =>
+              send(@state.SdlcFailed(ws_ref.workspace, failure_text(other)))
+          }
+        },
       )
     PersistWorkspaceWorkflow(req) =>
       client.invoke_with_callbacks(
@@ -113,7 +128,22 @@ pub fn start_server_call(
         req,
         eval => send(@state.SdlcEvaluated(req.workspace.workspace, eval)),
         error => {
-          send(@state.SdlcFailed(req.workspace.workspace, failure_text(error)))
+          match error {
+            ResponseDecode(message~)
+            | InvalidContract(message~)
+            | EventDecode(message~) =>
+              send(
+                @state.SdlcDecodeFailed(
+                  req.workspace.workspace,
+                  SaveWorkspaceWorkflow,
+                  message,
+                ),
+              )
+            other =>
+              send(
+                @state.SdlcFailed(req.workspace.workspace, failure_text(other)),
+              )
+          }
         },
       )
     Add(path) =>
@@ -277,6 +307,70 @@ pub fn start_server_call(
         },
       )
     }
+    ReadScorecard(req) =>
+      client.invoke_with_callbacks(
+        @app.read_scorecard,
+        req,
+        reply => {
+          match req.target {
+            Document(path~) =>
+              send(
+                @state.ScorecardRead(
+                  { workspace: req.workspace.workspace, path, },
+                  reply,
+                ),
+              )
+            Item(item_id~) =>
+              send(
+                @state.ItemScorecardRead(
+                  req.workspace.workspace,
+                  item_id,
+                  reply,
+                ),
+              )
+            Workspace => ()
+          }
+        },
+        error => {
+          match req.target {
+            Document(path~) => {
+              let key : @state.CommentDocKey = {
+                workspace: req.workspace.workspace,
+                path,
+              }
+              match error {
+                ResponseDecode(message~)
+                | InvalidContract(message~)
+                | EventDecode(message~) =>
+                  send(@state.ScorecardDecodeFailed(key, message))
+                other => send(@state.ScorecardFailed(key, failure_text(other)))
+              }
+            }
+            Item(item_id~) =>
+              match error {
+                ResponseDecode(message~)
+                | InvalidContract(message~)
+                | EventDecode(message~) =>
+                  send(
+                    @state.ItemScorecardDecodeFailed(
+                      req.workspace.workspace,
+                      item_id,
+                      message,
+                    ),
+                  )
+                other =>
+                  send(
+                    @state.ItemScorecardFailed(
+                      req.workspace.workspace,
+                      item_id,
+                      failure_text(other),
+                    ),
+                  )
+              }
+            Workspace => ()
+          }
+        },
+      )
     AddComment(req, write) => {
       let ws = req.workspace.workspace
       client.invoke_with_callbacks(

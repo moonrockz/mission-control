@@ -418,10 +418,14 @@ fn live_plan_card(
   }
   let score_badge = match eval {
     Some(ev) =>
-      @html.span(
-        class=@ui.grade_badge_class(ev.grade),
-        "\{ev.grade} · \{ev.score}",
-      )
+      match ev.outcome {
+        Scored(score~, grade~) =>
+          @html.span(
+            class=@ui.grade_badge_class(grade.to_string()),
+            "\{grade} · \{@state.format_shown_score(score)}",
+          )
+        Unscored => @html.span(class="mc-pill-muted", "No score")
+      }
     None => @html.span(class="mc-pill-good", "Live")
   }
   let segments = item.packet.documents
@@ -847,10 +851,14 @@ fn live_intents_view(
     }
     let score_badge = match eval {
       Some(ev) =>
-        @html.span(
-          class=@ui.grade_badge_class(ev.grade),
-          "\{ev.grade} · \{ev.score}",
-        )
+        match ev.outcome {
+          Scored(score~, grade~) =>
+            @html.span(
+              class=@ui.grade_badge_class(grade.to_string()),
+              "\{grade} · \{@state.format_shown_score(score)}",
+            )
+          Unscored => @html.span(class="mc-pill-muted", "No score")
+        }
       None => @html.span(class="mc-pill-good", "Live")
     }
     (status_text, status_color, score_badge)

@@ -26,6 +26,141 @@ pub let openspec_classifier_pack_yaml : String =
   #|    assert:
   #|      type: Delta Section
   #|      operation: "{operation}"
+  #|  - name: openspec-renames
+  #|    in: { type: Spec Delta }
+  #|    rego:
+  #|      budget: 1000000
+  #|      module: |
+  #|        package openspec.renames
+  #|
+  #|        code_blocks[p.key] := true if {
+  #|          some p in input.parts
+  #|          p.kind == "code-block"
+  #|        }
+  #|
+  #|        extra_code_lines[n] := true if {
+  #|          some p in input.parts
+  #|          p.kind == "code-block"
+  #|          input.lines[p.first_line - 1].part != p.key
+  #|          some n in numbers.range(p.first_line, p.last_line)
+  #|        }
+  #|
+  #|        is_renamed_section(s) if {
+  #|          "Delta Section" in s.facts.type
+  #|          some op in s.facts.operation
+  #|          upper(op) == "RENAMED"
+  #|        }
+  #|
+  #|        strip_req_prefix(s) := trim_prefix(s, "### Requirement:") if {
+  #|          startswith(s, "### Requirement:")
+  #|        } else := trim_prefix(s, "Requirement:") if {
+  #|          startswith(s, "Requirement:")
+  #|        } else := s
+  #|
+  #|        unwrap_req_name(raw) := name if {
+  #|          unwrapped := trim(raw, " \t`")
+  #|          name := trim(strip_req_prefix(unwrapped), " \t")
+  #|          name != ""
+  #|        }
+  #|
+  #|        rename_entry(l) := {"side": "from", "name": name, "line": l} if {
+  #|          part := l.part
+  #|          object.get(code_blocks, part, false) == false
+  #|          object.get(extra_code_lines, l.number, false) == false
+  #|          t := trim_left(l.text, " \t-")
+  #|          startswith(t, "FROM:")
+  #|          name := unwrap_req_name(trim_prefix(t, "FROM:"))
+  #|        } else := {"side": "to", "name": name, "line": l} if {
+  #|          part := l.part
+  #|          object.get(code_blocks, part, false) == false
+  #|          object.get(extra_code_lines, l.number, false) == false
+  #|          t := trim_left(l.text, " \t-")
+  #|          startswith(t, "TO:")
+  #|          name := unwrap_req_name(trim_prefix(t, "TO:"))
+  #|        }
+  #|
+  #|        is_orphan_to(_, i) if {
+  #|          i == 0
+  #|        }
+  #|        is_orphan_to(list, i) if {
+  #|          i > 0
+  #|          list[i - 1].side != "from"
+  #|        }
+  #|
+  #|        section_lists := [entries |
+  #|          some s in input.parts
+  #|          is_renamed_section(s)
+  #|          entries := [e |
+  #|            some l in array.slice(input.lines, s.first_line, s.last_line)
+  #|            e := rename_entry(l)
+  #|          ]
+  #|          count(entries) > 0
+  #|        ]
+  #|
+  #|        from_facts := [
+  #|          {"part": e.line.part, "start": e.line.start, "end": e.line.end, "key": "rename-from", "value": e.name}
+  #|          | some list in section_lists; some e in list; e.side == "from"
+  #|        ]
+  #|
+  #|        paired_to_facts := [
+  #|          {"part": e.line.part, "start": e.line.start, "end": e.line.end, "key": "rename-to", "value": list[i + 1].name}
+  #|          | some list in section_lists; some i, e in list; e.side == "from"; list[i + 1].side == "to"
+  #|        ]
+  #|
+  #|        orphan_to_facts := [
+  #|          {"part": e.line.part, "start": e.line.start, "end": e.line.end, "key": "rename-to", "value": e.name}
+  #|          | some list in section_lists; some i, e in list; e.side == "to"; is_orphan_to(list, i)
+  #|        ]
+  #|
+  #|        facts := array.concat(array.concat(from_facts, paired_to_facts), orphan_to_facts)
+  #|  - name: openspec-tasks
+  #|    in: { type: Tasks }
+  #|    rego:
+  #|      budget: 1000000
+  #|      module: |
+  #|        package openspec.tasks
+  #|
+  #|        task_prefixes := {"- [": true, "* [": true}
+  #|        done_marks := {"x": "true", "X": "true"}
+  #|
+  #|        code_blocks[p.key] := true if {
+  #|          some p in input.parts
+  #|          p.kind == "code-block"
+  #|        }
+  #|
+  #|        extra_code_lines[n] := true if {
+  #|          some p in input.parts
+  #|          p.kind == "code-block"
+  #|          input.lines[p.first_line - 1].part != p.key
+  #|          some n in numbers.range(p.first_line, p.last_line)
+  #|        }
+  #|
+  #|        task_rows := [
+  #|          {"part": part, "start": l.start, "end": l.end, "done": done, "tail": tail}
+  #|          |
+  #|          some l in input.lines
+  #|          part := l.part
+  #|          object.get(code_blocks, part, false) == false
+  #|          object.get(extra_code_lines, l.number, false) == false
+  #|          t := trim_left(l.text, " \t")
+  #|          count(t) >= 7
+  #|          task_prefixes[substring(t, 0, 3)]
+  #|          substring(t, 4, 1) == "]"
+  #|          done := object.get(done_marks, substring(t, 3, 1), "false")
+  #|          tail := trim(substring(t, 5, -1), " \t")
+  #|        ]
+  #|
+  #|        done_facts := [
+  #|          {"part": r.part, "start": r.start, "end": r.end, "key": "task-done", "value": r.done}
+  #|          | some r in task_rows
+  #|        ]
+  #|
+  #|        text_facts := [
+  #|          {"part": r.part, "start": r.start, "end": r.end, "key": "task-text", "value": r.tail}
+  #|          | some r in task_rows; r.tail != ""
+  #|        ]
+  #|
+  #|        facts := array.concat(done_facts, text_facts)
   #|  - name: openspec-requirement
   #|    match:
   #|      kind: section
@@ -45,16 +180,34 @@ pub let openspec_classifier_pack_yaml : String =
   #|
 
 ///|
-/// Parses the built-in OpenSpec classifier rule pack.
+let cached_openspec_pack : Ref[@packs.RulePack?] = { val: None, }
+
+///|
+/// Parses the built-in OpenSpec classifier rule pack (compiled once and cached
+/// with built-in profile source `profile openspec`).
 pub fn openspec_classifier_pack() -> @packs.RulePack {
-  let origin = @packs.PackOrigin("openspec-classifiers") catch {
-    _ => abort("built-in openspec pack origin is invalid")
-  }
-  @packs.RulePack(origin, openspec_classifier_pack_yaml) catch {
-    e =>
-      abort(
-        "built-in openspec classifier pack failed to parse: \{@debug.to_string(e)}",
-      )
+  match cached_openspec_pack.val {
+    Some(pack) => pack
+    None => {
+      let origin = @packs.PackOrigin("openspec-classifiers") catch {
+        _ => abort("built-in openspec pack origin is invalid")
+      }
+      let source = @packs.RegoClassifierSource::built_in_profile("openspec") catch {
+        _ => abort("openspec is a valid built-in profile name")
+      }
+      let pack = @packs.RulePack(
+        origin,
+        openspec_classifier_pack_yaml,
+        classifier_source=source,
+      ) catch {
+        e =>
+          abort(
+            "built-in openspec classifier pack failed to parse: \{@debug.to_string(e)}",
+          )
+      }
+      cached_openspec_pack.val = Some(pack)
+      pack
+    }
   }
 }
 
@@ -160,7 +313,8 @@ impl @view.Classifier for ClauseClassifier with fn classify(_, input) {
   for part in input.outline().all_parts() {
     guard part.kind() == ListItem else { continue }
     guard part.selector() is TextSpan(item_range) else { continue }
-    let in_scenario = input
+    let in_scenario = input.has_fact(Whole, type_key, "Scenario") ||
+      input
       .outline()
       .ancestors_of(part.key())
       .iter()
@@ -297,11 +451,13 @@ fn requirement_text_range(
 
 ///|
 /// Returns the built-in classifiers of the OpenSpec profile, in order:
-/// 1. The four classifier rules from `openspec_classifier_pack_yaml`
+/// 1. The six classifier rules from `openspec_classifier_pack_yaml` (four
+///    pattern rules plus `openspec-renames` and `openspec-tasks`)
 /// 2. The scenario clause classifier
 /// 3. The EARS classifier configured with `dialects` (default: OpenSpec dialect)
 pub fn openspec_classifiers(
   dialects? : ArrayView[&@ears.Dialect],
+  limits~ : @packs.RegoClassifierLimits = @packs.RegoClassifierLimits::default(),
 ) -> Array[&@view.Classifier] {
   let default_dialects : Array[&@ears.Dialect] = [@ears.openspec_dialect()]
   let active_dialects = match dialects {
@@ -310,10 +466,13 @@ pub fn openspec_classifiers(
   }
   let out : Array[&@view.Classifier] = []
   let pack = openspec_classifier_pack()
+  let view_budget = @packs.ViewStepBudget(limits)
   for rule in pack.classifiers() {
-    out.push(rule.to_classifier())
+    out.push(
+      @packs.without_classifier_problems(rule.to_classifier(view_budget~)),
+    )
   }
-  out.push(ClauseClassifier)
+  out.push(@packs.without_classifier_problems(ClauseClassifier))
   let type_key = @view.FactKey::type_key()
   let name_key = openspec_fact_key("name")
   let ears = @okf.EarsClassifier(name="openspec-ears", active_dialects, input => {
@@ -321,6 +480,33 @@ pub fn openspec_classifiers(
     let text = input.text()
     let is_scenario = (k : @view.PartKey) => {
       input.has_fact(Part(k), type_key, "Scenario")
+    }
+    if input.has_fact(Whole, type_key, "Requirement") {
+      // Native Requirement concept: collect non-scenario top-level parts
+      // before the first Scenario part.
+      let mut first_scen : Int32? = None
+      for part in input.outline().all_parts() {
+        if is_scenario(part.key()) && part.selector() is TextSpan(sr) {
+          match first_scen {
+            None => first_scen = Some(sr.start())
+            Some(cur) => if sr.start() < cur { first_scen = Some(sr.start()) }
+          }
+        }
+      }
+      for part in input.outline().parts() {
+        if is_scenario(part.key()) {
+          continue
+        }
+        if part.selector() is TextSpan(pr) {
+          let before_scen = match first_scen {
+            Some(s) => pr.end() <= s
+            None => true
+          }
+          if before_scen {
+            ranges.push((part.key(), pr))
+          }
+        }
+      }
     }
     for part in input.outline().all_parts() {
       let target = @view.Target::Part(part.key())
@@ -333,6 +519,6 @@ pub fn openspec_classifiers(
     }
     ranges
   })
-  out.push(ears)
+  out.push(@packs.without_classifier_problems(ears))
   out
 }

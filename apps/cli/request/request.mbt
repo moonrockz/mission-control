@@ -92,42 +92,23 @@ pub(all) struct Related {
 }
 
 ///|
-/// A built-in profile that `--use` can name.
-#derive(Eq, Debug)
-pub(all) enum BuiltinProfile {
-  OpenSpec
+pub using @packs {
+  type BuiltinProfile,
+  type BuiltinRuleSet,
+  type RuleSourceRef,
+  builtin_profiles,
+  builtin_rule_sets,
 }
 
 ///|
-/// Every built-in profile.
-pub let builtin_profiles : ReadOnlyArray[BuiltinProfile] = [OpenSpec]
-
-///|
-pub fn BuiltinProfile::name(self : BuiltinProfile) -> String {
-  match self {
-    OpenSpec => "openspec"
-  }
-}
-
-///|
-/// What `--use` names: a built-in profile, or the path of a rule pack. The
-/// shell checks that the pack file exists.
-#derive(Eq, Debug)
-pub(all) enum RuleSourceRef {
-  Builtin(BuiltinProfile)
-  PackPath(String)
-}
-
-///|
-/// A `--use` value: a built-in profile name wins, any other text is a pack
-/// path.
-pub fn RuleSourceRef::parse(text : String) -> RuleSourceRef raise UsageError {
-  guard text.length() > 0 else {
-    raise InvalidValue("--use", text, "give a profile name or a rule pack path")
-  }
-  match builtin_profiles.iter().find_first(p => p.name() == text) {
-    Some(p) => Builtin(p)
-    None => PackPath(text)
+/// Parses a `--use` option value into a `RuleSourceRef`, raising `UsageError`
+/// when empty.
+fn parse_use_ref(text : String) -> RuleSourceRef raise UsageError {
+  @packs.RuleSourceRef::parse(text) catch {
+    _ =>
+      raise InvalidValue(
+        "--use", text, "give a profile name or a rule pack path",
+      )
   }
 }
 
@@ -320,18 +301,6 @@ pub extend Related with Eq::{not_equal, equal}
 
 ///|
 pub extend Related with @debug.Debug::{to_repr}
-
-///|
-pub extend BuiltinProfile with Eq::{not_equal, equal}
-
-///|
-pub extend BuiltinProfile with @debug.Debug::{to_repr}
-
-///|
-pub extend RuleSourceRef with Eq::{not_equal, equal}
-
-///|
-pub extend RuleSourceRef with @debug.Debug::{to_repr}
 
 ///|
 pub extend RuleOptions with Eq::{not_equal, equal}

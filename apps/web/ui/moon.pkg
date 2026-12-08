@@ -22,6 +22,7 @@ import {
   "moonrockz/mission-control-web/assets",
   "moonrockz/mission-control-web/diagrams",
   "moonrockz/mission-control-web/theme",
+  "moonrockz/numerics",
   "moonrockz/resource/text",
   "moonrockz/resource/view",
 }

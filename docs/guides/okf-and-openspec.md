@@ -31,6 +31,90 @@ flowchart LR
   traits.
 - **OpenSpec profile** (`moonrockz/okf/openspec`) adapts an `openspec/` tree
   into an OKF bundle and checks requirement sentences against EARS rules.
+  `openspec-requirement-no-shall` (default weight `12`) and
+  `openspec-requirement-no-scenario` (default weight `8`) score each
+  requirement part in main specifications and in `ADDED` and `MODIFIED`
+  sections of spec deltas.
+- **OpenSpec quality rule set** (`openspec-quality`, opt-in via `kb.use` or
+  `--use openspec-quality`, and included by default in server scoring) checks
+  structural completeness on non-archived OpenSpec documents:
+  - `openspec-document-too-short` (`warning`, weight `15`): fewer than three
+    lines of text.
+  - `openspec-document-no-summary` (`warning`, weight `8`): no paragraph of
+    prose.
+  - `openspec-spec-no-requirements` (`error`, weight `25`): spec delta with no
+    requirement, no rename, and no incomplete rename.
+  - `openspec-tasks-no-items` (`warning`, weight `20`): tasks document with no
+    checklist item.
+  `openspec-quality` is separate from `openspec_checks`, so `kb validate` with
+  `openspec` alone reports only the archive-time and EARS checks.
+
+## One reader for OpenSpec files
+
+Mission Control reads every OpenSpec specification, spec delta, task list, and
+native OpenSpec concept through one pipeline:
+
+```mermaid
+flowchart LR
+  MD[Markdown provider] --> CLS[Built-in OpenSpec classifiers]
+  CLS --> VIEW[ResourceView]
+  VIEW --> PROJ["SpecModel::of_view / task_groups_of_view"]
+  PROJ --> CLI[kb validate]
+  PROJ --> SRV[Server intent & scorecards]
+  VIEW --> UI[Review cards]
+```
+
+The built-in OpenSpec classifier pack attaches facts to the outline parts and
+text ranges with the built-in origin, including two built-in Rego classifiers:
+
+- `openspec-renames` (`in: { type: Spec Delta }`): pairs `- FROM:` and `- TO:`
+  lines inside `## RENAMED Requirements` sections (ignoring letter case) and
+  marks them with `rename-from` and `rename-to` range facts, skipping fenced and
+  indented code blocks.
+- `openspec-tasks` (`in: { type: Tasks }`): marks `- [ ]` and `* [ ]` checklist
+  lines with `task-done` and `task-text` range facts (counting each Unicode code
+  point as one character and skipping code blocks). `task_groups_of_view` parses
+  the optional leading `TaskNumber` up to the first space or tab and groups
+  tasks under the preceding level-2 section.
+
+Projections (`SpecModel::of_view`, `task_groups_of_view`,
+`native_requirement_of_view`, `native_scenario_of_view`) read only facts trusted
+by `BuiltIn`, so classifiers in workspace or bundle rule packs cannot alter
+OpenSpec structured content.
+
+### Intended differences from the removed line parsers
+
+| Text | Direct call of the old parser | Old public profile (`kb validate`) | View projection |
+| --- | --- | --- | --- |
+| A rename line in a fenced code block of a `RENAMED` section | A rename line | Not a rename line | Not a rename line |
+| A rename line in an indented code block of a `RENAMED` section | A rename line | A rename line | Not a rename line |
+| A task line in a fenced code block | A task | No task | No task |
+| A task line in an indented code block | A task | A task | No task |
+| `# Appendix` after `## ADDED Requirements` and before `### Requirement: Save` | `Save` in `ADDED` | `Save` in `ADDED` | `Appendix` ends the delta section; `Save` is in no delta section |
+| `FROM:` and `TO:` on two sides of a level-1 heading | One rename | One rename | One incomplete rename for `FROM:`, nothing for `TO:` |
+| `- [😀] ab`, an emoji in the check box | No task | No task | A task that is not done |
+| `- [ ]😀`, one emoji after the check box | A task with text `😀` | A task with text `😀` | No task |
+| `- [ ] 1.1`, a tab and `Task` | No number; text keeps `1.1` and tab | Same | Number `1.1` and text `Task` |
+| `### Notes` after requirement text, then `Keep this.` and a scenario | Requirement keeps `### Notes` and the scenario | Same | `Notes` ends the requirement; the scenario belongs to `Notes` |
+| `### Scenario: x` in an indented code block | Not read | Finding of `openspec-scenario-heading` | No finding |
+
+### Results that change for Plan, Build, and Review
+
+The server OpenSpec adapter projects intent items from the same `ResourceView`
+projections that `kb validate` and Review cards use, so counts and cards agree:
+
+| Text | Before | After |
+| --- | --- | --- |
+| `## added requirements` in a different letter case | Not read | Read |
+| `### Requirement:` below another level-2 heading or before the first one | Not read | Read with kind `Added` |
+| `### Requirement:` with no name | Card titled `Requirement` | No card and not counted; validation reports it |
+| A requirement heading or task line in a fenced code block | Read | Not read |
+| `- WHEN ...` with no `**` marks | Read | Not read |
+| `- **when** ...` in lower case, and `- **GIVEN** ...` | Not read | Read as a WHEN clause |
+| Two `- **WHEN**` items in one scenario | Joined with a space | Joined with ` AND ` |
+| `* [x] 2.1 ...` and `- [~] 2.2 ...` | Not a task | Read as tasks (the second is not done) |
+| `- [ ] 1. Write the docs` | Code `1.` | Empty code; label keeps `1.` |
+| A spec delta with only renames | `EmptySpec` diagnostic | No `EmptySpec` diagnostic |
 
 ## Shared OpenSpec `html-design` extension
 

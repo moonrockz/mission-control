@@ -97,7 +97,9 @@ async test "rules show: a replaced rule and an unknown rule" {
   let index = "---\nokf_version: \"0.3\"\ntitle: Design\ndescription: D\nx-mission-control:\n  use: [.rules/design.yaml]\n---\n"
   let design = "pack: design\nrules:\n  - name: design-decision-needs-owner\n    replaces: decision-needs-owner\n    select: { type: Decision }\n    require: { fields: [owner, reviewer] }\n"
   let files = [
-    ("w/mission-control.yaml", "kb:\n  use: [./rules/house.yaml]\n"),
+    (
+      "w/mission-control.yaml", "kb:\n  use: [./rules/house.yaml]\n  overridable: [decision-needs-owner]\n",
+    ),
     ("w/rules/house.yaml", owner_pack),
     ("w/docs/index.md", index),
     ("w/docs/.rules/design.yaml", design),
@@ -302,4 +304,47 @@ async test "rules list, show, check and test support standalone .rego policies" 
   })
   assert_eq(test_recs.length(), 2)
   assert_true(test_recs.iter().all(t => t.passed()))
+}
+
+///|
+async test "rules check: standalone classifier-only .rego passes and mixed rule+classifier fails" {
+  let classifier_only =
+    #|package okf.risk
+    #|
+    #|# METADATA
+    #|# custom:
+    #|#   okf:
+    #|#     classifier: decision-risk
+    #|facts contains {"part": p.key, "key": "type", "value": "Risk"} if {
+    #|  some p in input.parts
+    #|  p.kind == "quote"
+    #|}
+    #|
+  let mixed_rego =
+    #|package okf.mixed
+    #|
+    #|# METADATA
+    #|# custom:
+    #|#   okf:
+    #|#     rule: decision-needs-owner
+    #|#     classifier: decision-risk
+    #|deny contains "bad" if { true }
+    #|
+  let files = [
+    ("w/rules/risk.rego", classifier_only),
+    ("w/rules/mixed.rego", mixed_rego),
+  ]
+  let ok = run(["kb", "rules", "check", "rules/risk.rego"], files~)
+  assert_eq(ok.exit.to_int(), 0)
+  assert_eq(stdout(ok), [])
+
+  let mixed = run(
+    ["kb", "rules", "check", "rules/mixed.rego", "--format", "jsonl"],
+    files~,
+  )
+  assert_eq(mixed.exit.to_int(), 1)
+  guard records(mixed) is [Finding(f)] else { fail("expected one finding") }
+  assert_eq(f.rule.to_string(), "rule-pack-invalid")
+  assert_eq(f.subject, Pack("rules/mixed.rego"))
+  assert_true(f.message.contains("custom.okf.classifier"))
 }

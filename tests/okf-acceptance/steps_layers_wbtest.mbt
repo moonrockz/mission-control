@@ -19,6 +19,7 @@ struct LayerDrafts {
   trust_lower_facts : Array[@okf.RuleName]
   bundle : LayerDraft
   command_line : LayerDraft
+  mut limits : @packs.RegoClassifierLimits
   mut plan : @packs.RulePlan?
 }
 
@@ -30,6 +31,7 @@ fn LayerDrafts::empty() -> LayerDrafts {
     trust_lower_facts: [],
     bundle: LayerDraft::empty(),
     command_line: LayerDraft::empty(),
+    limits: @packs.RegoClassifierLimits::default(),
     plan: None,
   }
 }
@@ -81,6 +83,7 @@ fn LayerDrafts::merge(
         disabled=self.command_line.disabled,
       ),
     ],
+    limits=self.limits,
   )
 }
 
@@ -133,6 +136,35 @@ fn configure_rule_layers(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
   setup.given1("the configuration trusts lower facts for {string}", (
     rule : String,
   ) => world.layers.trust_lower_facts.push(@okf.RuleName(rule)))
+  setup.given1("the host limit for one Rego classifier is {int} steps", (
+    steps : Int32,
+  ) => {
+    world.layers.limits = @packs.RegoClassifierLimits(
+      per_classifier_steps=steps,
+      total_view_steps=world.layers.limits.total_view_steps(),
+      max_fact_objects_base=world.layers.limits.max_fact_objects_base(),
+      max_code_points_base=world.layers.limits.max_code_points_base(),
+    )
+  })
+  setup.given1("the host total limit for one view is {int} steps", (
+    steps : Int32,
+  ) => {
+    world.layers.limits = @packs.RegoClassifierLimits(
+      per_classifier_steps=world.layers.limits.per_classifier_steps(),
+      total_view_steps=steps.to_int64(),
+      max_fact_objects_base=world.layers.limits.max_fact_objects_base(),
+      max_code_points_base=world.layers.limits.max_code_points_base(),
+    )
+  })
+  setup.then3("the view of {string} has {int} parts of type {string}", (
+    doc_ref : String,
+    expected : Int32,
+    part_type : String,
+  ) => {
+    let (b, d) = world.doc(doc_ref)
+    let v = world.plan().view_of(b, d).view()
+    @expect.expect(v.parts_with(type_=part_type).length()).to_equal(expected)
+  })
   setup.when1("the knowledge at {string} is validated with the rule layers", (
     root : String,
   ) => {

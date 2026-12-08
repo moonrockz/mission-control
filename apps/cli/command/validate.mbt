@@ -224,7 +224,7 @@ fn config_base(config : @config.Config, working_dir : String) -> String {
 fn openspec_profile(
   set : @okf.DocumentSet,
   roots : Array[String],
-) -> &@okf.Profile {
+) -> @openspec.OpenSpecProfile {
   for root in roots {
     let lexicon = if root == "" { "ears.yaml" } else { root + "/ears.yaml" }
     let path = @okf.StorePath::StorePath(lexicon) catch { _ => continue }
@@ -246,57 +246,479 @@ fn is_rego_path(path : String) -> Bool {
 }
 
 ///|
-/// Reads a rule source. A pack or `.rego` policy that cannot be read is a usage
-/// problem on the command line, and a `rule-pack-invalid` finding in a
-/// configuration file or a bundle.
-async fn rule_source(
+/// Checks a rule pack or Rego policy file with `@packs.check_policy_file`
+
+///|
+fn host_core_platform(host : Host) -> @core.Platform {
+  match host.platform {
+    Some(Windows) => Windows
+    Some(MacOs) => MacOs
+    Some(Linux) | None => Linux
+  }
+}
+
+///|
+fn is_windows_drive_path(path : String) -> Bool {
+  path.length() >= 2 &&
+  path.code_unit_at(1) == 58 &&
+  (
+    (path.code_unit_at(0) >= 65 && path.code_unit_at(0) <= 90) ||
+    (path.code_unit_at(0) >= 97 && path.code_unit_at(0) <= 122)
+  )
+}
+
+///|
+/// Converts a store-relative or OS path string to an OS path string for
+/// `FolderPath` / `FileTreePath` without prepending `/` to Windows drive paths.
+fn to_os_path_str(path : String, platform : @core.Platform) -> String {
+  let slash = path.replace_all(old="\\", new="/")
+  if slash.is_empty() {
+    return "/"
+  }
+  if platform is Windows && is_windows_drive_path(slash) {
+    slash
+  } else if slash.has_prefix("/") {
+    slash
+  } else {
+    "/" + slash
+  }
+}
+
+///|
+fn to_file_tree_path(
+  os_path : String,
+  platform : @config.Platform?,
+) -> @config.FileTreePath? {
+  match platform {
+    Some(p) =>
+      Some(@config.FileTreePath::from_native(os_path, p)) catch {
+        _ => None
+      }
+    None => Some(@config.FileTreePath::parse(os_path)) catch { _ => None }
+  }
+}
+
+///|
+/// Probes and checks a policy file (rule pack or standalone Rego policy) in the
+/// CLI before reading its content. When `required_root` is set, strictly
+/// canonicalizes both paths and verifies containment BEFORE calling
+/// `host.config_files.probe`, failing closed if canonicalization fails so
+/// out-of-root symlink targets are never opened.
+/// Returns `Ok(probed_size)` when allowed (`None` if the backend cannot probe).
+async fn check_cli_policy_file_size(
+  host : Host,
+  display_path : String,
+  store_path : String,
+  required_root : String?,
+  fallback_size? : Int64,
+) -> Result[Int64?, String] noraise {
+  let platform = host_core_platform(host)
+  let os_path = to_os_path_str(store_path, platform)
+  let (real_str, root_real) : (String, String?) = match required_root {
+    Some(r) => {
+      let r_os = to_os_path_str(r, platform)
+      let root_fp = @core.FolderPath(r_os, platform) catch {
+        _ =>
+          return Err(
+            "refused policy file `\{display_path}`: invalid root path `\{r}`",
+          )
+      }
+      guard (host.real_folder_strict)(root_fp) is Some(resolved_root) else {
+        return Err(
+          "refused policy file `\{display_path}`: cannot resolve real path of root `\{r}`",
+        )
+      }
+      let root_real_str = resolved_root.to_string()
+      let target_fp = @core.FolderPath(os_path, platform) catch {
+        _ =>
+          return Err(
+            @packs.PolicyFileError::OutsideRoot(
+              path=display_path,
+              root=root_real_str,
+            ).message(),
+          )
+      }
+      guard (host.real_folder_strict)(target_fp) is Some(resolved_target) else {
+        return Err("cannot resolve real path of policy file `\{display_path}`")
+      }
+      let target_real_str = resolved_target.to_string()
+      // Check containment BEFORE probing/opening the file so out-of-root
+      // symlink targets are never opened.
+      let path_style : @packs.PolicyPathStyle = match platform {
+        Windows => Windows
+        Linux | MacOs => Posix
+      }
+      if !@packs.policy_path_contained_in(
+          target_real_str,
+          root_real_str,
+          style=Some(path_style),
+        ) {
+        return Err(
+          @packs.PolicyFileError::OutsideRoot(
+            path=display_path,
+            root=root_real_str,
+          ).message(),
+        )
+      }
+      (target_real_str, Some(root_real_str))
+    }
+    None => {
+      let resolved = match
+        (Some(@core.FolderPath(os_path, platform)) catch { _ => None }) {
+        Some(fp) => (host.real_folder)(fp).to_string()
+        None => os_path
+      }
+      (resolved, None)
+    }
+  }
+  let probe_target = if root_real is Some(_) { real_str } else { os_path }
+  let probed = match to_file_tree_path(probe_target, host.platform) {
+    Some(ftp) => host.config_files.probe(ftp)
+    None => None
+  }
+  let (kind, size, probed_size) : (@packs.PolicyFileKind, Int64, Int64?) = match
+    probed {
+    Some((k, sz)) => (k, sz, Some(sz))
+    None => {
+      let is_dir = match
+        (Some(@okf.StoreDir::StoreDir(store_path)) catch { _ => None }) {
+        Some(dir) => (Some(host.store.list(dir)) catch { _ => None }) is Some(_)
+        None => false
+      }
+      (
+        if is_dir {
+          Directory
+        } else {
+          Regular
+        },
+        fallback_size.unwrap_or(0L),
+        None,
+      )
+    }
+  }
+  let check_style : @packs.PolicyPathStyle = match platform {
+    Windows => Windows
+    Linux | MacOs => Posix
+  }
+  match
+    @packs.check_policy_file(
+      display_path~,
+      real_path=real_str,
+      required_root=root_real,
+      kind~,
+      size~,
+      style=Some(check_style),
+    ) {
+    Ok(_) => Ok(probed_size)
+    Err(e) => Err(e.message())
+  }
+}
+
+///|
+/// Returns `Some(config_base)` when `kb.use` came from a committed project
+/// configuration file (`Workspace`, `Member`, or `Legacy`), and `None` when it
+/// came from system, user/global, local override, explicit, or environment
+/// sources.
+fn config_use_required_root(config : @config.Config, base : String) -> String? {
+  let path = @config.KeyPath::parse("kb.use") catch { _ => return None }
+  match config.origins(path) {
+    [] => None
+    list =>
+      match list[list.length() - 1].kind {
+        File(Workspace | Member | Legacy) => Some(base)
+        _ => None
+      }
+  }
+}
+
+///|
+/// A rule source specification prior to `ADMIT-1` admission-limited loading.
+priv enum CliSourceSpec {
+  BuiltinSource(@packs.RuleSource)
+  FileSource(
+    origin~ : @packs.PackOrigin,
+    store_path~ : String,
+    raw_text~ : String,
+    kind~ : @packs.CandidateSourceKind,
+    strict_file~ : Bool,
+    required_root~ : String?,
+  )
+}
+
+///|
+fn cli_source_spec(
   host : Host,
   source : @request.RuleSourceRef,
   base : String,
-  openspec : &@okf.Profile,
+  openspec : @openspec.OpenSpecProfile,
   strict_file~ : Bool,
-) -> @packs.RuleSource raise Stop {
+  required_root~ : String? = None,
+) -> CliSourceSpec raise Stop {
   match source {
-    Builtin(OpenSpec) => ProfileSource(openspec)
+    Builtin(OpenSpec) => BuiltinSource(ProfileSource(openspec))
+    BuiltinRuleSet(OpenSpecQuality) =>
+      BuiltinSource(
+        ProfileSource(@openspec.OpenSpecQualityProfile(profile=openspec)),
+      )
     PackPath(text) => {
       let path = store_text("/" + base, text)
-      let origin = @packs.PackOrigin(display_path(host.working_dir, path)) catch {
+      let shown = display_path(host.working_dir, path)
+      let origin = @packs.PackOrigin(shown) catch {
         _ => raise Stop("the rule pack path is empty")
       }
-      let read = Ok(host.store.read_text(@okf.StorePath::StorePath(path))) catch {
-        e => Err(@debug.to_string(e))
-      }
-      if is_rego_path(path) {
-        match read {
-          Ok(src) => RegoSource(@packs.RegoPolicyLoad::read(origin, src))
-          Err(why) =>
-            if strict_file {
-              raise Stop(
-                "'\{text}' is not a built-in profile and not a rule pack or Rego policy file",
-              )
-            } else {
-              RegoSource(
-                Invalid(origin, PackError(line=1, problem=Unreadable(why))),
-              )
-            }
-        }
+      let kind : @packs.CandidateSourceKind = if is_rego_path(path) {
+        StandaloneRego
       } else {
-        match read {
-          Ok(text) => PackSource(@packs.PackLoad::read(origin, text))
-          Err(why) =>
-            if strict_file {
-              raise Stop(
-                "'\{text}' is not a built-in profile and not a rule pack file",
-              )
-            } else {
-              PackSource(
-                Invalid(origin, PackError(line=1, problem=Unreadable(why))),
-              )
-            }
+        YamlPack
+      }
+      FileSource(
+        origin~,
+        store_path=path,
+        raw_text=text,
+        kind~,
+        strict_file~,
+        required_root~,
+      )
+    }
+  }
+}
+
+///|
+fn zero_byte_size() -> @packs.SourceByteSize {
+  @packs.SourceByteSize(0L) catch {
+    _ => abort("0 is a valid SourceByteSize")
+  }
+}
+
+///|
+fn byte_size_of(n : Int64) -> @packs.SourceByteSize {
+  @packs.SourceByteSize(if n < 0L { 0L } else { n }) catch {
+    _ => abort("non-negative byte size")
+  }
+}
+
+///|
+/// Probes containment, file kind, and `ADMIT-1` pre-read limits for one file
+/// source, reading its text ONLY when slot < 256 and probed size <= 262,144.
+async fn prepare_cli_candidate(
+  host : Host,
+  origin : @packs.PackOrigin,
+  store_path : String,
+  raw_text : String,
+  kind : @packs.CandidateSourceKind,
+  strict_file : Bool,
+  required_root : String?,
+  slot_index : Int32,
+) -> @packs.CandidateSource raise Stop {
+  if slot_index >= @packs.admission_max_sources {
+    return @packs.CandidateSource(origin~, kind~, size=zero_byte_size(), read_text=() => {
+      Err("source slot limit exceeded")
+    })
+  }
+  let shown = origin.to_string()
+  let probed_size = match
+    check_cli_policy_file_size(host, shown, store_path, required_root) {
+    Err(why) =>
+      if strict_file {
+        raise Stop(why)
+      } else {
+        return @packs.CandidateSource(origin~, kind~, size=zero_byte_size(), read_text=() => {
+          Err(why)
+        })
+      }
+    Ok(sz) => sz
+  }
+  if probed_size is Some(sz) && sz > @packs.admission_max_source_bytes {
+    return @packs.CandidateSource(origin~, kind~, size=byte_size_of(sz), read_text=() => {
+      Err("source exceeds admission size limit")
+    })
+  }
+  let read : Result[String, String] = Ok(
+    host.store.read_text(@okf.StorePath::StorePath(store_path)),
+  ) catch {
+    e => Err(@debug.to_string(e))
+  }
+  match read {
+    Err(why) =>
+      if strict_file {
+        let desc = if kind is StandaloneRego {
+          "rule pack or Rego policy file"
+        } else {
+          "rule pack file"
+        }
+        raise Stop("'\{raw_text}' is not a built-in profile and not a \{desc}")
+      } else {
+        @packs.CandidateSource(origin~, kind~, size=zero_byte_size(), read_text=() => {
+          Err(why)
+        })
+      }
+    Ok(src) => {
+      let actual_bytes = @utf8.encode(src).length().to_int64()
+      if actual_bytes > @packs.max_policy_file_bytes {
+        let why = @packs.PolicyFileError::TooLarge(
+          path=shown,
+          size=actual_bytes,
+          limit=@packs.max_policy_file_bytes,
+        ).message()
+        if strict_file {
+          raise Stop(why)
+        } else {
+          return @packs.CandidateSource(
+            origin~,
+            kind~,
+            size=byte_size_of(actual_bytes),
+            read_text=() => Err(why),
+          )
+        }
+      }
+      match
+        check_cli_policy_file_size(
+          host,
+          shown,
+          store_path,
+          required_root,
+          fallback_size=actual_bytes,
+        ) {
+        Err(why) =>
+          if strict_file {
+            raise Stop(why)
+          } else {
+            @packs.CandidateSource(origin~, kind~, size=zero_byte_size(), read_text=() => {
+              Err(why)
+            })
+          }
+        Ok(_) =>
+          @packs.CandidateSource(
+            origin~,
+            kind~,
+            size=byte_size_of(actual_bytes),
+            read_text=() => Ok(src),
+          )
+      }
+    }
+  }
+}
+
+///|
+/// Loads rule sources for one plan in strict `ADMIT-1` order:
+/// `PolicyRoot`, then `BundleLayer`, then `CommandLine`.
+async fn load_cli_plan_sources(
+  host : Host,
+  root_specs : Array[CliSourceSpec],
+  bundle_label : @okf.BundleLabel,
+  bundle_specs : Array[CliSourceSpec],
+  cli_specs : Array[CliSourceSpec],
+) -> (
+  Array[@packs.RuleSource],
+  Array[@packs.RuleSource],
+  Array[@packs.RuleSource],
+) raise Stop {
+  let mut slot = 0
+  let root_cands : Array[@packs.CandidateSource] = []
+  for spec in root_specs {
+    if spec
+      is FileSource(
+        origin~,
+        store_path~,
+        raw_text~,
+        kind~,
+        strict_file~,
+        required_root~,
+      ) {
+      root_cands.push(
+        prepare_cli_candidate(
+          host, origin, store_path, raw_text, kind, strict_file, required_root, slot,
+        ),
+      )
+      slot += 1
+    }
+  }
+  let bundle_cands : Array[@packs.CandidateSource] = []
+  for spec in bundle_specs {
+    if spec
+      is FileSource(
+        origin~,
+        store_path~,
+        raw_text~,
+        kind~,
+        strict_file~,
+        required_root~,
+      ) {
+      bundle_cands.push(
+        prepare_cli_candidate(
+          host, origin, store_path, raw_text, kind, strict_file, required_root, slot,
+        ),
+      )
+      slot += 1
+    }
+  }
+  let cli_cands : Array[@packs.CandidateSource] = []
+  for spec in cli_specs {
+    if spec
+      is FileSource(
+        origin~,
+        store_path~,
+        raw_text~,
+        kind~,
+        strict_file~,
+        required_root~,
+      ) {
+      cli_cands.push(
+        prepare_cli_candidate(
+          host, origin, store_path, raw_text, kind, strict_file, required_root, slot,
+        ),
+      )
+      slot += 1
+    }
+  }
+  let candidates = @packs.PlanSourceCandidates(
+    root=ReadOnlyArray::from_array(root_cands[:]),
+    bundles=[(bundle_label, ReadOnlyArray::from_array(bundle_cands[:]))],
+    command_line=ReadOnlyArray::from_array(cli_cands[:]),
+  )
+  let loaded = @packs.load_plan_rule_sources(candidates)
+
+  let root_loaded : Array[@packs.RuleSource] = []
+  let bundle_loaded : Array[@packs.RuleSource] = []
+  let cli_loaded : Array[@packs.RuleSource] = []
+
+  // Rebuild each layer's file-backed outcomes in exact per-slot order from
+  // `loaded.entries` without matching origin strings across queues.
+  let root_files : Array[@packs.RuleSource] = []
+  let bundle_files : Array[@packs.RuleSource] = []
+  let cli_files : Array[@packs.RuleSource] = []
+  for entry in loaded.entries {
+    let (layer, src) = match entry {
+      Admitted(a) => (a.layer, a.compiled)
+      Refused(r) => (r.layer, r.to_rule_source())
+    }
+    match layer {
+      PolicyRoot => root_files.push(src)
+      BundleLayer(_) => bundle_files.push(src)
+      CommandLine => cli_files.push(src)
+    }
+  }
+
+  let interleave = (
+    specs : Array[CliSourceSpec],
+    files : Array[@packs.RuleSource],
+    dest : Array[@packs.RuleSource],
+  ) => {
+    let mut fi = 0
+    for spec in specs {
+      match spec {
+        BuiltinSource(rs) => dest.push(rs)
+        FileSource(..) => {
+          dest.push(files[fi])
+          fi += 1
         }
       }
     }
   }
+  interleave(root_specs, root_files, root_loaded)
+  interleave(bundle_specs, bundle_files, bundle_loaded)
+  interleave(cli_specs, cli_files, cli_loaded)
+  (root_loaded, bundle_loaded, cli_loaded)
 }
 
 ///|
@@ -375,6 +797,7 @@ fn finding_text(
 priv struct Loaded {
   config_settings : @settings.KbSettings
   config_base : String
+  config_use_required_root : String?
   problems : Array[@settings.SettingProblem]
   knowledge : @okf.Knowledge
   set : @okf.DocumentSet
@@ -391,7 +814,7 @@ async fn load_inputs(
   let config = load_config(host) catch {
     e => raise Failure("cannot read the configuration: \{e.message()}")
   }
-  let (config_settings, problems) = @settings.KbSettings::of_config(config)
+  let (config_settings, problems) = @settings.kb_settings_of_config(config)
   let scan_root = store_text("/", host.working_dir)
   let targets = match request.targets {
     CurrentDir => [DirTarget(scan_root)]
@@ -439,11 +862,22 @@ async fn load_inputs(
     }
     let dir = store_dir(root) catch { _ => @okf.StoreDir::root() }
     // A profile changes how documents load (derived metadata, assets), so a
-    // bundle that turns one on in its own settings loads with it.
+    // bundle that turns one on in its own settings loads with it — unless its
+    // root index.md exceeds the 2 MiB policy-file limit.
     let plain = @okf.load_bundle(set, root=dir, label~)
-    let own_openspec = @settings.KbSettings::of_bundle(plain).0.uses
+    let index_over_limit = match plain.root_index() {
+      Some(idx) =>
+        @utf8.encode(idx.text()).length().to_int64() >
+        @packs.max_policy_file_bytes
+      None => false
+    }
+    let own_openspec = if index_over_limit {
+      false
+    } else {
+      @settings.KbSettings::of_bundle(plain).0.uses
       .iter()
       .any(u => u is Builtin(OpenSpec))
+    }
     bundles.push(
       if uses_openspec || own_openspec {
         @okf.load_bundle(set, root=dir, label~, profiles=[openspec])
@@ -453,9 +887,11 @@ async fn load_inputs(
     )
   }
   let knowledge = @okf.Knowledge(bundles)
+  let base = config_base(config, host.working_dir)
   {
     config_settings,
-    config_base: config_base(config, host.working_dir),
+    config_base: base,
+    config_use_required_root: config_use_required_root(config, base),
     problems,
     knowledge,
     set,
@@ -527,6 +963,60 @@ priv struct Prepared {
 }
 
 ///|
+/// Computes the parent folder OS path of an OpenSpec bundle root (or `None`
+/// when `root_str` is not an OpenSpec bundle).
+fn openspec_parent_folder(
+  root_str : String,
+  platform : @core.Platform,
+) -> @core.FolderPath? {
+  let parent_opt : String? = if root_str == "openspec" {
+    Some("/")
+  } else if root_str.has_suffix("/openspec") {
+    let raw = root_str[:root_str.length() - "/openspec".length()].to_owned()
+    Some(to_os_path_str(raw, platform))
+  } else {
+    None
+  }
+  match parent_opt {
+    Some(parent_str) =>
+      Some(@core.FolderPath(parent_str, platform)) catch {
+        _ => None
+      }
+    None => None
+  }
+}
+
+///|
+/// Builds the built-in `member-of` containment fact for documents of a live
+/// OpenSpec change in `kb validate`, using the canonicalized workspace IDs
+/// resolved via `host.real_folder` (matching the server on macOS symlinks and
+/// Windows drive paths, CONT-1).
+fn cli_containment_caller_facts(
+  workspace_by_bundle_root : Map[String, @app.WorkspaceId],
+) -> (@okf.Bundle, @okf.Document) -> ReadOnlyArray[
+  (@view.Fact, @view.FactOrigin),
+] {
+  (bundle, doc) => {
+    let root_str = bundle.root().to_string()
+    guard workspace_by_bundle_root.get(root_str) is Some(ws_id) else {
+      return []
+    }
+    let rel = "openspec" + doc.path().to_string()
+    match @core.live_intent_id_for_path(ws_id, rel) {
+      Some(id) =>
+        match
+          (Some(@scoring.ContainerRef(id=Show::to_string(id))) catch {
+            _ => None
+          }) {
+          Some(container) => [@scoring.containment_fact(container)]
+          None => []
+        }
+      None => []
+    }
+  }
+}
+
+///|
 async fn prepare(
   host : Host,
   request : @request.ValidateRequest,
@@ -534,52 +1024,89 @@ async fn prepare(
   let loaded = load_inputs(host, request)
   let knowledge = loaded.knowledge
   let openspec = openspec_profile(loaded.set, loaded.roots)
-  // The policy root and the command-line layer.
-  let root_sources = []
+  let path_platform = host_core_platform(host)
+  let workspace_by_bundle_root : Map[String, @app.WorkspaceId] = Map([])
+  for bundle in knowledge.bundles() {
+    let root_str = bundle.root().to_string()
+    if !workspace_by_bundle_root.contains(root_str) {
+      if openspec_parent_folder(root_str, path_platform) is Some(parent_folder) {
+        let resolved = (host.real_folder)(parent_folder)
+        workspace_by_bundle_root[root_str] = @core.workspace_id_of(resolved)
+      }
+    }
+  }
+  let caller_facts = cli_containment_caller_facts(workspace_by_bundle_root)
+  // Determine whether `kb.use` came from a committed project file (which
+  // requires workspace-root containment) or from user/system/local override.
+  let root_use_required_root = loaded.config_use_required_root
+  // Prepare source specs without reading or compiling yet; `load_cli_plan_sources`
+  // evaluates PolicyRoot -> BundleLayer -> CommandLine in strict ADMIT-1 order.
+  let root_specs : Array[CliSourceSpec] = []
   for source in loaded.config_settings.uses {
-    root_sources.push(
-      rule_source(host, source, loaded.config_base, openspec, strict_file=false),
+    root_specs.push(
+      cli_source_spec(
+        host,
+        source,
+        loaded.config_base,
+        openspec,
+        strict_file=false,
+        required_root=root_use_required_root,
+      ),
     )
   }
-  let policy = @packs.PolicyLayer(
-    sources=root_sources,
-    severities=loaded.config_settings.severities,
-    disabled=loaded.config_settings.disabled,
-    overridable=loaded.config_settings.overridable,
-    trust_lower_facts=loaded.config_settings.trust_lower_facts,
-  )
   let cwd = store_text("/", host.working_dir)
-  let cli_sources = []
+  let cli_specs : Array[CliSourceSpec] = []
   for source in request.rules.uses {
-    cli_sources.push(rule_source(host, source, cwd, openspec, strict_file=true))
+    cli_specs.push(
+      cli_source_spec(host, source, cwd, openspec, strict_file=true),
+    )
   }
-  let command_line = @packs.Layer::command_line(
-    sources=cli_sources,
-    severities=request.rules.severities,
-    disabled=request.rules.skips,
-  )
   // Group the bundles: bundles without their own settings and with the same
   // OKF version share one plan; a bundle with settings has its own.
   let problems = loaded.problems.copy()
   let groups : Array[(Array[@okf.Bundle], @packs.RulePlan)] = []
   for bundle in knowledge.bundles() {
-    let (own, bundle_problems) = @settings.KbSettings::of_bundle(bundle)
+    let index_too_large = match bundle.root_index() {
+      Some(index) => {
+        let size = @utf8.encode(index.text()).length().to_int64()
+        if size > @packs.max_policy_file_bytes {
+          let shown = display_path(
+            host.working_dir,
+            index.store_path().to_string(),
+          )
+          problems.push({
+            key: @settings.bundle_key,
+            origin: Some(shown),
+            message: "\{shown}: file size \{size} bytes exceeds the limit of 2 MiB; bundle layer ignored",
+          })
+          true
+        } else {
+          false
+        }
+      }
+      None => false
+    }
+    let (own, bundle_problems) = if index_too_large {
+      (@settings.KbSettings::empty(), [])
+    } else {
+      @settings.KbSettings::of_bundle(bundle)
+    }
     problems.append(bundle_problems)
-    let shared = own == @settings.KbSettings::empty()
+    let shared = own.is_empty()
     if shared {
       let same = groups
         .iter()
         .find_first(g => {
           g.0[0].okf_version() == bundle.okf_version() &&
-          @settings.KbSettings::of_bundle(g.0[0]).0 ==
-          @settings.KbSettings::empty()
+          @settings.KbSettings::of_bundle(g.0[0]).0.is_empty()
         })
       if same is Some(group) {
         group.0.push(bundle)
         continue
       }
     }
-    let sources = []
+    let base = bundle.root().to_string()
+    let bundle_specs : Array[CliSourceSpec] = []
     for source in own.uses {
       // A bundle pack path is relative to the bundle root and stays inside it.
       let source = match source {
@@ -596,21 +1123,51 @@ async fn prepare(
               continue
             }
           }
-        Builtin(_) => source
+        Builtin(_) | BuiltinRuleSet(_) => source
       }
-      let base = bundle.root().to_string()
-      sources.push(rule_source(host, source, base, openspec, strict_file=false))
+      bundle_specs.push(
+        cli_source_spec(
+          host,
+          source,
+          base,
+          openspec,
+          strict_file=false,
+          required_root=Some(base),
+        ),
+      )
     }
+    let (root_sources, sources, cli_sources) = load_cli_plan_sources(
+      host,
+      root_specs,
+      bundle.label(),
+      bundle_specs,
+      cli_specs,
+    )
+    let policy = @packs.PolicyLayer(
+      sources=root_sources,
+      severities=loaded.config_settings.severities,
+      weights=loaded.config_settings.weights,
+      disabled=loaded.config_settings.disabled,
+      overridable=loaded.config_settings.overridable,
+      trust_lower_facts=loaded.config_settings.trust_lower_facts,
+    )
+    let command_line = @packs.Layer::command_line(
+      sources=cli_sources,
+      severities=request.rules.severities,
+      disabled=request.rules.skips,
+    )
     let layer = @packs.Layer::bundle(
       bundle.label(),
       sources~,
       severities=own.severities,
+      weights=own.weights,
       disabled=own.disabled,
     )
     let plan = @packs.RulePlan::merge(
       [conformance_of(bundle), @okf.advisory()],
       policy,
       [layer, command_line],
+      caller_facts~,
     )
     groups.push(([bundle], plan))
   }

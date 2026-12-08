@@ -50,6 +50,9 @@ pub(all) enum PackProblem {
   InvalidFactKey(String)
   /// The pack file cannot be read. The text says why.
   Unreadable(String)
+  /// The source was refused by an admission limit (`ADMIT-1`). The text names
+  /// the source and the limit.
+  AdmissionRefused(String)
 }
 
 ///|
@@ -88,6 +91,7 @@ pub fn PackProblem::message(self : PackProblem) -> String {
       "the rule `\{name}` has an invalid `\{key}`: \{detail}"
     InvalidFactKey(key) => "`\{key}` is not a valid fact key"
     Unreadable(why) => "the pack file cannot be read: \{why}"
+    AdmissionRefused(detail) => detail
   }
 }
 
@@ -292,6 +296,7 @@ pub enum Check {
 struct PackRule {
   name : @okf.RuleName
   severity : @okf.Severity
+  weight : @okf.Points
   /// Free text for people.
   description : String?
   selector : Selector
@@ -310,6 +315,12 @@ pub fn PackRule::name(self : PackRule) -> @okf.RuleName {
 ///|
 pub fn PackRule::severity(self : PackRule) -> @okf.Severity {
   self.severity
+}
+
+///|
+/// The default weight of this rule in points (zero when the pack gives no `weight`).
+pub fn PackRule::weight(self : PackRule) -> @okf.Points {
+  self.weight
 }
 
 ///|
@@ -398,6 +409,25 @@ struct RulePack {
   classifiers : ReadOnlyArray[ClassifierRule]
   rules : ReadOnlyArray[PackRule]
   tests : ReadOnlyArray[PackTest]
+  source_bytes : Int64
+}
+
+///|
+/// UTF-8 byte length of the rule pack source text (`ADMIT-1`).
+pub fn RulePack::source_bytes(self : RulePack) -> Int64 {
+  self.source_bytes
+}
+
+///|
+/// Number of Rego classifier rules declared in this pack (`ADMIT-1`).
+pub fn RulePack::rego_classifier_count(self : RulePack) -> Int32 {
+  let mut count = 0
+  for cr in self.classifiers {
+    if cr.is_rego() {
+      count += 1
+    }
+  }
+  count
 }
 
 ///|
@@ -529,6 +559,14 @@ fn only_keys(
 }
 
 ///|
+fn get_with_line(
+  entries : Array[(String, Int32, Node)],
+  key : String,
+) -> (Int32, Node)? {
+  entries.iter().find_first(e => e.0 == key).map(e => (e.1, e.2))
+}
+
+///|
 fn get(entries : Array[(String, Int32, Node)], key : String) -> Node? {
   entries.iter().find_first(e => e.0 == key).map(e => e.2)
 }
@@ -654,7 +692,7 @@ fn selector(node : Node, key : String) -> Selector raise PackError {
 
 ///|
 let rule_keys : Array[String] = [
-  "name", "description", "severity", "select", "overridable", "trust-lower-facts",
+  "name", "description", "severity", "weight", "select", "overridable", "trust-lower-facts",
   "replaces", "require", "field", "one-of", "links", "unique", "section", "parts",
   "rego",
 ]
@@ -829,12 +867,32 @@ fn pack_rule(node : Node) -> PackRule raise PackError {
       }
     None => false
   }
+  let weight = match get(entries, "weight") {
+    Some(n) =>
+      match n {
+        Scalar(t, _, w_line) =>
+          @okf.Points::Points(t) catch {
+            err =>
+              raise problem_at(
+                w_line,
+                InvalidRuleKey(name_str, "weight", "\{err}"),
+              )
+          }
+        _ =>
+          raise problem_at(
+            n.line(),
+            InvalidRuleKey(name_str, "weight", "must be a points value"),
+          )
+      }
+    None => @okf.Points::zero()
+  }
   {
     name,
     severity: match get(entries, "severity") {
       Some(n) => severity(n)
       None => Warning
     },
+    weight,
     description: match get(entries, "description") {
       Some(n) => Some(text(n, "description"))
       None => None
@@ -906,10 +964,19 @@ fn pack_test(node : Node) -> PackTest raise PackError {
 ///|
 /// Parses the YAML text of a rule pack. Raises `PackError` with the line and
 /// the problem for the first rule of the format that the text breaks.
+///
+/// Pass `classifier_source` to identify a built-in profile pack (so its Rego
+/// classifiers draw zero steps from the view total and report `profile <name>`
+/// on failure); otherwise classifiers report `origin`.
 pub fn RulePack::RulePack(
   origin : PackOrigin,
   source : String,
+  classifier_source? : RegoClassifierSource,
 ) -> RulePack raise PackError {
+  let source_bytes = loader_utf8_byte_len(source)
+  let cls_source = classifier_source.unwrap_or(
+    RegoClassifierSource::rule_file(origin),
+  )
   let tree = parse_tree(source) catch {
     @yaml.YamlError(mark~, info~) =>
       raise problem_at(mark.line, InvalidYaml(info))
@@ -926,7 +993,7 @@ pub fn RulePack::RulePack(
   let classifiers : Array[ClassifierRule] = []
   if get(entries, "classify") is Some(node) {
     for item in sequence(node, "classify") {
-      let cr = parse_classifier_rule(item)
+      let cr = parse_classifier_rule(item, cls_source)
       if seen_names.contains(cr.name) {
         raise problem_at(cr.line, DuplicateRule(cr.name.to_string()))
       }
@@ -964,5 +1031,6 @@ pub fn RulePack::RulePack(
     classifiers: ReadOnlyArray::from_array(classifiers),
     rules: ReadOnlyArray::from_array(rules),
     tests: ReadOnlyArray::from_array(tests),
+    source_bytes,
   }
 }

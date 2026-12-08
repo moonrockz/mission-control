@@ -62,6 +62,9 @@ its root `index.md`:
 [kb]
 use = ["openspec", "./rules/decisions.yaml"]
 overridable = ["accepted-decision-cites-intent"]
+
+[kb.weight]
+decision-needs-owner = "8"
 ```
 
 ```yaml
@@ -69,12 +72,13 @@ overridable = ["accepted-decision-cites-intent"]
 x-mission-control:
   use: [.rules/design.yaml]
   disable: [accepted-decision-cites-intent]
+  weight:
+    decision-needs-owner: "12"
 ```
 
-A bundle and the command line can add rules, raise a severity and replace a
-rule (`replaces:`). They can lower a severity or turn off a rule only when the
-configuration marks it as overridable. Each refused change is a
-`rule-override-refused` finding, so a copied bundle cannot hide a house rule.
+Write each weight as text (for example `"0.125"`) so every decimal digit stays exact; a TOML number is read through IEEE-754 floating point before conversion to the shortest plain decimal text.
+
+A bundle and the command line can add rules, raise a severity, raise the weight of a rule that already has a positive weight at the configuration, and replace a rule defined in the same layer (`replaces:`). They can lower a severity, lower a weight, turn off a rule, or replace an inherited rule only when the configuration marks it as overridable. They can never give a weight to a rule whose configuration weight is zero, and never replace a policy rule of the merge itself. Each refused change is a `rule-override-refused` finding, so a copied bundle cannot hide or weaken a house rule.
 
 The [rule pack format](../../pkgs/okf/packs/README.mbt.md) lists every check:
 `require`, `field` with `one-of`, `links`, `unique`, `section`, `parts`, and `rego`. The
@@ -126,6 +130,138 @@ trust_lower_facts = ["requirement-needs-scenario"]
 
 Only the configuration accepts `trust_lower_facts`; setting it in a bundle's
 `x-mission-control` frontmatter is reported as an unknown setting.
+
+### Rego classifiers and host limits
+
+When a classifier needs to inspect multiple parts or lines in order, write a
+Rego classifier in a YAML pack (`classify:` with `rego:`) or in a standalone
+`.rego` policy with rule-scope `# METADATA` (`custom.okf.classifier`).
+
+- **Single-document input:** `input` provides `resource.facts`, `parts`
+  (omitting `parent`, `level`, `title`, and range keys when absent, with no
+  `null`), `lines` (omitting `part` when a line lies outside all parts), and
+  `ranges`, with only the facts that the classifier's layer trusts and no
+  `origin`, path, links, or other documents. `time.now_ns()` is fixed at `0`.
+- **Output and origin:** The target rule returns a set or array of
+  `{"part", "key", "value"}` objects (with optional `"start"` and `"end"` code
+  points). Each fact gets the origin of its rule layer (or `BuiltIn` for a
+  built-in profile); an `"origin"` key in the output is rejected.
+- **Failures and `classifier-problem`:** A failing Rego classifier gives none
+  of its facts and records one full-resource `classifier-problem` fact
+  (`<name> in <source>: <cause>`). No classifier of any tier sees
+  `classifier-problem` in its input. `kb validate` reports each non-frontmatter
+  origin under `rego-classifier-failed` (default `error`; only the policy root
+  can change or turn it off, and user checks named `rego-classifier-failed` are
+  refused with `rule-override-refused`).
+- **Host limits:** `1,000,000` steps per classifier, `4,000,000` granted steps
+  per view across non-built-in classifiers, `max(10,000, 4 * lines)` fact
+  objects, and `max(1,048,576, 4 * text_code_points)` code points.
+- **Admission limits (`ADMIT-1`):** `kb validate`, `kb rules check`, and the
+  server admit at most `256` rule packs and standalone policies per rule plan
+  (in order: policy root, bundle layers, command line), at most `262,144` bytes
+  per file, and at most `128` Rego classifiers, checked before reading or
+  compiling.
+- **Reserved metadata key (`FMT-1`):** Starting with the wave B release of
+  `moonrockz/okf` (development `0.10.0`), `custom.okf.classifier` is reserved:
+
+| Policy file | Earlier reader | Current reader |
+| --- | --- | --- |
+| One rule with `custom.okf.rule` and `custom.okf.classifier` | Loads one check | Refuses the file, naming the rule and `custom.okf.classifier` |
+| Separate check rule and classifier rule | Loads only the check | Loads both check and classifier |
+| Only classifier rules | Refuses the file | Loads the classifiers |
+
+## Scoring rules, weights and the formula
+
+Any rule with a positive `weight` (`0` to `100`, up to 6 decimal places) is a
+scoring rule. A rule with weight `0` still reports findings, but deducts no
+points and does not make a document scored.
+
+| Rule set | Rule | Default weight | Severity |
+| --- | --- | --- | --- |
+| `openspec` | `openspec-requirement-no-shall` | `12` | warning |
+| `openspec` | `openspec-requirement-no-scenario` | `8` | warning |
+| `openspec-quality` | `openspec-document-too-short` | `15` | warning |
+| `openspec-quality` | `openspec-document-no-summary` | `8` | warning |
+| `openspec-quality` | `openspec-spec-no-requirements` | `25` | error |
+| `openspec-quality` | `openspec-tasks-no-items` | `20` | warning |
+| Dictionary profile (server) | `dictionary-deprecated-synonym` | `15` | warning |
+| Dictionary profile (server) | `dictionary-synonym-normalization` | `8` | warning |
+
+The server builds a scorecard for each document, live intent item and workspace
+using exact decimal arithmetic:
+
+- **Part score:** `max(0, 100 - sum of weights of findings on the part)`.
+- **Document score:** When the document has scored parts, the mean of its part
+  scores (rounded to 2 decimal places, half away from zero), minus the weights
+  of findings on the document itself, clamped to `0`. When the document has no
+  scored parts and at least one scoring rule selects it, `max(0, 100 - sum of
+  weights of document findings)`. When no scoring rule selects the document, it
+  has no score (`Unscored`).
+- **Container score (item or workspace):** The mean of its scored members,
+  rounded to 2 decimal places. When no member has a score, the container has no
+  score.
+- **Grade bands:** `A` ≥ `90`, `B` ≥ `80`, `C` ≥ `70`, `D` ≥ `60`, `F` < `60`.
+- **Rule problems and the `Error Findings` gate:** When a scoring rule cannot
+  run (for example, a Rego policy fails to compile or hits its step limit), the
+  scorecard records a rule problem, marks the score incomplete, and counts the
+  problem in `error_findings`. The default Rego workflow policy includes an
+  **Error Findings** gate that fails when `error_findings > 0`. An unscored
+  item passes the score floor gate with the detail `no score`.
+- **Rubric and digest:** Every scorecard carries its rubric: the formula lines,
+  the grade bands, each weighted rule with its source and the layer that set its
+  weight, and a SHA-256 digest. The digest is a human label and not a proof of
+  equal rules.
+
+### Old scores and new scores
+
+Because requirement findings are now averaged per requirement part instead of
+subtracted flat from one document total, and unscored documents no longer
+default to `100`, existing scores can shift:
+
+| Case | Old score | New score |
+| --- | --- | --- |
+| Spec with 3 requirements, 1 missing a scenario (`-8`) | `92` (flat deduction) | `97.33` (mean of `100`, `92`, `100`) |
+| Proposal with 1 deprecated synonym (`-15`) | `85` | `85` |
+| Change with 4 documents (`85`, `100`, `97.17`, `100`) | `95` (integer truncation) | `95.54` (exact decimal mean) |
+| Knowledge Base document selected by no scoring rule | `100` (default) | `No score` (`Unscored`) |
+| Spec delta with no requirements (`-25`, error) | `75` | `75`, and **Error Findings** gate fails |
+
+Review the `min_scorecard` floor in `.mission-control/workflow.toml` after
+upgrading, because per-part averaging raises scores on specs with many clean
+requirements while the **Error Findings** gate now blocks error findings and
+rule problems.
+
+### Configuration scope and file limits
+
+- The server reads configuration only from the committed project files of the
+  workspace (such as `mission-control.toml` or
+  `.config/mission-control/config.toml`), and not from
+  `mission-control.local.*`, the user file, the system file, or environment
+  variables. A setting in those local or personal places can make a
+  `mission-control kb validate` result different from the `Scoring` tab.
+- A rule pack or standalone Rego policy of a bundle layer must be inside the
+  folder of that bundle. Both `kb validate` and the server refuse a
+  configuration file or source that is not a regular file or is larger than
+  2 MiB (256 KiB for a rule pack), and refuse a source that a project file names
+  outside the workspace root, before reading it.
+
+### Upgrade and compatibility notes
+
+- **Pack `weight` key and rollback:** Rule packs now accept `weight` on rules.
+  An older release refuses any pack with `weight` and drops all its rules, so
+  remove every `weight` key from your packs before rolling back to an older
+  release.
+- **Requirement headings:** `kb validate` no longer reports a requirement
+  heading inside a list item or a block quote.
+- **Bundle pack vocabulary trust:** A rule of the policy root without
+  `trust-lower-facts` no longer uses the vocabulary of a bundle pack, so
+  `kb validate` reports a field that only a bundle pack defines.
+- **Bundle-layer product profiles:** A built-in profile of the product named by
+  a bundle layer now applies to the documents of that bundle for each rule.
+- **File safety limits:** `kb validate` refuses a configuration file or a source
+  that is not a regular file or is larger than 2 MiB, a pack larger than
+  256 KiB, and a source that a project file names outside the workspace, before
+  reading it.
 
 ## Use the output in a pipeline
 

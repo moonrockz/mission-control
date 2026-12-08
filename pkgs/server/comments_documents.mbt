@@ -139,6 +139,51 @@ priv enum DocumentRead {
 }
 
 ///|
+/// Outcome of reading raw UTF-8 bytes of a workspace document before
+/// `@text.document_text` normalization.
+priv enum RawDocumentRead {
+  RawNotThere
+  RawOutside
+  RawLarge
+  RawUnreadable(String)
+  RawOf(String)
+}
+
+///|
+/// Reads the raw lossy-decoded UTF-8 text of the document at `path` with the
+/// exact workspace containment and 2 MiB size limit of `read_document`, without
+/// applying `@text.document_text` normalization so downstream callers that run
+/// `@text.document_text` never normalize twice.
+async fn read_document_raw(
+  paths : CommentsPaths,
+  listings : Listings,
+  path : @resource.WorkspacePath,
+) -> RawDocumentRead noraise {
+  match listings.spelling(path) {
+    LeavesRoot => return RawOutside
+    NotSpelled => return RawNotThere
+    Spelled => ()
+  }
+  guard machine_path_of(paths.root, path.to_text()) is Some(file) else {
+    return RawNotThere
+  }
+  try {
+    let real = real_path(file)
+    guard paths.real_root.contains(real) else { return RawOutside }
+    guard @fs.kind(real.to_string()) is Regular else { return RawNotThere }
+    match read_limited(real.to_string(), document_size_limit) {
+      NoFile => RawNotThere
+      OverLimit => RawLarge
+      Content(bytes) => RawOf(@utf8.decode_lossy(bytes[:]))
+    }
+  } catch {
+    error if is_missing(error) => RawNotThere
+    Refusal(_) => RawNotThere
+    error => RawUnreadable(reason_of(error))
+  }
+}
+
+///|
 /// Reads the document at `path`. The path can be a link, or be below a folder
 /// that is a link, when its real path is in the workspace root. The bytes are
 /// decoded as UTF-8, and each byte sequence that is not valid becomes the
@@ -152,30 +197,42 @@ async fn read_document(
   listings : Listings,
   path : @resource.WorkspacePath,
 ) -> DocumentRead noraise {
-  match listings.spelling(path) {
-    LeavesRoot => return Outside
-    NotSpelled => return NotThere
-    Spelled => ()
-  }
-  guard machine_path_of(paths.root, path.to_text()) is Some(file) else {
-    return NotThere
-  }
-  try {
-    let real = real_path(file)
-    guard paths.real_root.contains(real) else { return Outside }
-    guard @fs.kind(real.to_string()) is Regular else { return NotThere }
-    match read_limited(real.to_string(), document_size_limit) {
-      NoFile => NotThere
-      OverLimit => Large
-      Content(bytes) => {
-        let text = @text.document_text(@utf8.decode_lossy(bytes[:]))
-        DocumentOf(text, @text.fingerprint(text))
-      }
+  match read_document_raw(paths, listings, path) {
+    RawNotThere => NotThere
+    RawOutside => Outside
+    RawLarge => Large
+    RawUnreadable(reason) => Unreadable(reason)
+    RawOf(raw) => {
+      let text = @text.document_text(raw)
+      DocumentOf(text, @text.fingerprint(text))
     }
-  } catch {
-    error if is_missing(error) => NotThere
-    Refusal(_) => NotThere
-    error => Unreadable(reason_of(error))
+  }
+}
+
+///|
+/// Raw UTF-8 counterpart of `command_document` for callers that normalize via
+/// `@text.document_text` downstream (avoiding double normalization).
+async fn command_document_raw(
+  paths : CommentsPaths,
+  listings : Listings,
+  path : @resource.WorkspacePath,
+) -> String raise Refusal {
+  let shown = path.to_text()
+  match read_document_raw(paths, listings, path) {
+    RawOf(raw) => raw
+    RawNotThere =>
+      raise Refusal(
+        "\{shown} is not a file in the workspace, or its spelling is not the spelling of the file system.",
+      )
+    RawOutside =>
+      raise Refusal(
+        "Refused to access outside workspace root: \{shown} escapes workspace.",
+      )
+    RawLarge =>
+      raise Refusal(
+        "\{shown} is larger than 2 MiB. Only files of at most 2 MiB can be read.",
+      )
+    RawUnreadable(reason) => raise Refusal("Cannot read \{shown}: \{reason}.")
   }
 }
 
@@ -188,23 +245,9 @@ async fn command_document(
   listings : Listings,
   path : @resource.WorkspacePath,
 ) -> (@text.DocumentText, @text.Fingerprint) raise Refusal {
-  let shown = path.to_text()
-  match read_document(paths, listings, path) {
-    DocumentOf(text, fingerprint) => (text, fingerprint)
-    NotThere =>
-      raise Refusal(
-        "\{shown} is not a file in the workspace, or its spelling is not the spelling of the file system.",
-      )
-    Outside =>
-      raise Refusal(
-        "Refused to access outside workspace root: \{shown} escapes workspace.",
-      )
-    Large =>
-      raise Refusal(
-        "\{shown} is larger than 2 MiB. Only files of at most 2 MiB can be read.",
-      )
-    Unreadable(reason) => raise Refusal("Cannot read \{shown}: \{reason}.")
-  }
+  let raw = command_document_raw(paths, listings, path)
+  let text = @text.document_text(raw)
+  (text, @text.fingerprint(text))
 }
 
 ///|

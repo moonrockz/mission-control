@@ -449,13 +449,13 @@ fn live_available_mounts(sources : SourcesLoad) -> Int32? {
 }
 
 ///|
-fn parse_live_grade(label : String) -> Grade {
-  match label {
-    "A" => A
-    "B" => B
-    "C" => C
-    "D" => D
-    _ => F
+fn parse_live_grade(grade : @app.WireGrade) -> Grade {
+  match grade {
+    A => A
+    B => B
+    C => C
+    D => D
+    F => F
   }
 }
 
@@ -478,7 +478,10 @@ fn live_sidebar_telemetry(
   }
   let live_grade : Grade? = match sdlc_opt {
     Some(sdlc) if !sdlc.evaluations.is_empty() =>
-      Some(parse_live_grade(sdlc.rollup_grade))
+      match sdlc.rollup_outcome {
+        Scored(grade~, ..) => Some(parse_live_grade(grade))
+        Unscored => None
+      }
     _ => None
   }
   let summary : WorkspaceSummary? = match intent_opt {
@@ -501,7 +504,7 @@ fn live_sidebar_telemetry(
           for ev in sdlc.evaluations {
             for doc in ev.documents {
               for f in doc.findings {
-                if f.severity == "warning" || f.severity == "error" {
+                if f.severity is Warning || f.severity is Error {
                   w += 1
                 }
               }
@@ -1047,9 +1050,9 @@ fn main_area(
       has_inspector=!view.inspector.is_empty(),
       has_project=model.open_project() is Some(_),
     ),
-    match model.notice {
-      Some(text) => notice(text, emit)
-      None => @html.nothing
+    match (model.settings, model.notice) {
+      (Closed, Some(text)) => notice(text, emit)
+      _ => @html.nothing
     },
     main_content(model, emit, perspective_toggle~, perspective_view=view),
   ])

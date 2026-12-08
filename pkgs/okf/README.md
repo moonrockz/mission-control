@@ -310,3 +310,25 @@ the EARS check skips them.
 
 `import_openspec` plans a native OKF bundle from a tree, and `export_openspec`
 plans the tree again; the round trip keeps every file.
+
+### Breaking changes (`moonrockz/okf/openspec` and `moonrockz/okf/packs`)
+
+- **BREAKING (`moonrockz/okf/openspec`):** The legacy line-based OpenSpec spec
+  and task parsers have been removed. Build a `ResourceView` with
+  `OpenSpecProfile` / `openspec_classifiers` and call `SpecModel::of_view`,
+  `task_groups_of_view`, `native_requirement_of_view`,
+  `native_scenario_of_view`, or `@openspec.view`.
+- **BREAKING (`FMT-1`, standalone `.rego` policies and `rego-classifier-failed`):**
+  The rule-scope `# METADATA` key `custom.okf.classifier` is now reserved for
+  Rego classifiers. A rule cannot combine `custom.okf.classifier` with
+  `custom.okf.rule`, `severity`, `overridable`, or `replaces`; standalone
+  `.rego` policies exporting only classifiers are now accepted. The rule name
+  `rego-classifier-failed` is reserved by the rule-plan merge; a user check with
+  that name is refused with `rule-override-refused`.
+- **BREAKING (`ADMIT-1`, rule-plan admission limits):** The plan loader enforces
+  fixed admission caps before reading or compiling sources in rule-plan order:
+  at most `256` rule packs or standalone `.rego` policies per plan, at most
+  `262,144` bytes (256 KiB) per source, and at most `128` Rego classifiers per
+  plan. A source larger than `262,144` bytes or after the `256`th source is
+  refused with `rule-pack-invalid` even when it contains only validation checks
+  and no Rego classifiers.

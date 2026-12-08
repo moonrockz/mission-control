@@ -222,7 +222,7 @@ test "OpenSpecIntentAdapter replaces generic headings with slug/domain titles an
 }
 
 ///|
-test "OpenSpecIntentAdapter ignores commented-out requirements and tasks" {
+test "OpenSpecIntentAdapter ignores commented-out requirements and keeps HTML-commented tasks per ADP-1" {
   let adapter = @core.OpenSpecIntentAdapter()
   let docs : ReadOnlyArray[(@intent.DocumentPath, String)] = [
     (
@@ -249,7 +249,7 @@ test "OpenSpecIntentAdapter ignores commented-out requirements and tasks" {
   assert_eq(spec_doc.requirements()[0].title().as_str(), "Visible")
   let tasks_doc = packet_docs[2]
   assert_eq(tasks_doc.role(), Tasks)
-  assert_eq(tasks_doc.tasks().length(), 1)
+  assert_eq(tasks_doc.tasks().length(), 2)
   assert_eq(tasks_doc.tasks()[0].label().as_str(), "Real task")
 }
 
@@ -287,7 +287,7 @@ test "OpenSpecIntentAdapter isolates broken HTML quotes to their block and skips
     ),
     (
       @intent.DocumentPath("openspec/changes/block-and-fm/tasks.md"),
-      "---\ntitle: Tasks\nnotes: |\n  - [ ] fake frontmatter task\n---\n\n## 1. Tasks\n\n- [x] 1.1 Real task\n",
+      "---\ntype: Tasks\ntitle: Tasks\nnotes: |\n  - [ ] fake frontmatter task\n---\n\n## 1. Tasks\n\n- [x] 1.1 Real task\n",
     ),
   ]
   let proj = adapter.project(workspace_urn="urn:mc:ws:demo-11223344", docs)
@@ -341,68 +341,26 @@ test "OpenSpecIntentAdapter extracts requirements with multiple spaces after ATX
   )
   let tab_spec = tab_proj.items()[0].packet().documents()[1]
   assert_eq(tab_spec.requirements().length(), 1)
-  assert_eq(tab_spec.requirements()[0].title().as_str(), "A")
+  assert_eq(tab_spec.requirements()[0].title().as_str(), "A <!-- hidden -->")
 
-  // An HTML comment before an opening fence on the same line still hides
-  // example requirements inside the fence and extracts real ones after it.
-  let comment_fence_docs : ReadOnlyArray[(@intent.DocumentPath, String)] = [
+  // Fenced code blocks hide example requirements and extract real ones after them.
+  let fenced_docs : ReadOnlyArray[(@intent.DocumentPath, String)] = [
     (
-      @intent.DocumentPath("openspec/changes/comment-fence/proposal.md"),
-      "# Comment Fence\n\n## Why\nSkip fenced examples after inline comment.\n",
+      @intent.DocumentPath("openspec/changes/fenced-example/proposal.md"),
+      "# Fenced Example\n\n## Why\nSkip fenced examples.\n",
     ),
     (
-      @intent.DocumentPath("openspec/changes/comment-fence/specs/demo/spec.md"),
-      "## ADDED Requirements\n<!-- note -->```markdown\n### Requirement: Example\nThe system SHALL ignore examples.\n```\n### Requirement: Actual\nThe system SHALL extract actual requirements.\n",
+      @intent.DocumentPath("openspec/changes/fenced-example/specs/demo/spec.md"),
+      "## ADDED Requirements\n\n```markdown\n### Requirement: Example\nThe system SHALL ignore examples.\n```\n\n### Requirement: Actual\nThe system SHALL extract actual requirements.\n",
     ),
   ]
   let cf_proj = adapter.project(
     workspace_urn="urn:mc:ws:demo-11223344",
-    comment_fence_docs,
+    fenced_docs,
   )
   let cf_spec = cf_proj.items()[0].packet().documents()[1]
   assert_eq(cf_spec.requirements().length(), 1)
   assert_eq(cf_spec.requirements()[0].title().as_str(), "Actual")
-
-  // A fence info string with a commented-out backtick (` ```markdown <!-- ` --> `)
-  // still pairs its fences cleanly and extracts requirements after the fence.
-  let info_comment_docs : ReadOnlyArray[(@intent.DocumentPath, String)] = [
-    (
-      @intent.DocumentPath("openspec/changes/info-comment/proposal.md"),
-      "# Info Comment\n\n## Why\nMatch UI fence opener normalization.\n",
-    ),
-    (
-      @intent.DocumentPath("openspec/changes/info-comment/specs/demo/spec.md"),
-      "## ADDED Requirements\n```markdown <!-- ` -->\n<!--\n### Requirement: Example\nThe system SHALL ignore examples.\n```\n### Requirement: Actual\nThe system SHALL extract actual requirements.\n",
-    ),
-  ]
-  let ic_proj = adapter.project(
-    workspace_urn="urn:mc:ws:demo-11223344",
-    info_comment_docs,
-  )
-  let ic_spec = ic_proj.items()[0].packet().documents()[1]
-  assert_eq(ic_spec.requirements().length(), 1)
-  assert_eq(ic_spec.requirements()[0].title().as_str(), "Actual")
-
-  // An unmatched backtick on the line immediately before a comment-normalized
-  // fence opener cannot pair across the boundary into the opener's comment, and
-  // triple backticks inside the fence body cannot consume the opener.
-  let pre_tick_fence_docs : ReadOnlyArray[(@intent.DocumentPath, String)] = [
-    (
-      @intent.DocumentPath("openspec/changes/pre-tick-fence/proposal.md"),
-      "# Pre Tick Fence\n\n## Why\nProtect normalized fence boundaries.\n",
-    ),
-    (
-      @intent.DocumentPath("openspec/changes/pre-tick-fence/specs/demo/spec.md"),
-      "## ADDED Requirements\nPreceding inline ` code\n```markdown <!-- ` -->\ninline ```code``` inside\n<!--\n### Requirement: Example\nThe system SHALL ignore examples.\n```\n### Requirement: Actual\nThe system SHALL extract actual requirements.\n",
-    ),
-  ]
-  let pt_proj = adapter.project(
-    workspace_urn="urn:mc:ws:demo-11223344",
-    pre_tick_fence_docs,
-  )
-  let pt_spec = pt_proj.items()[0].packet().documents()[1]
-  assert_eq(pt_spec.requirements().length(), 1)
-  assert_eq(pt_spec.requirements()[0].title().as_str(), "Actual")
 
   // A literal `<!--` inside a four-space indented code example never swallows
   // the rest of the document, and indented example requirements are ignored.
@@ -493,4 +451,444 @@ test "OpenSpecIntentAdapter extracts requirements with multiple spaces after ATX
   assert_eq(cs_item.stage().as_str(), "implement")
   assert_eq(cs_item.task_progress().completed(), 3)
   assert_eq(cs_item.task_progress().total(), 6)
+}
+
+///|
+priv struct CountingTestClassifier {
+  count : Ref[Int32]
+}
+
+///|
+impl @view.Classifier for CountingTestClassifier with fn name(_) {
+  "counting-test"
+}
+
+///|
+impl @view.Classifier for CountingTestClassifier with fn classify(self, input) {
+  self.count.val += 1
+  let out : Array[@view.Fact] = []
+  let key = @view.FactKey("counted") catch { _ => abort("valid key") }
+  for p in input.outline().all_parts() {
+    if p.kind() is Section(level=2) {
+      out.push(@view.Fact(target=Part(p.key()), key~, value="yes"))
+      break
+    }
+  }
+  ReadOnlyArray::from_array(out)
+}
+
+///|
+test "Task 5.1: OpenSpecIntentAdapter maps all ADP-1 scenarios from ResourceView projections" {
+  let adapter = @core.OpenSpecIntentAdapter()
+  let docs : ReadOnlyArray[(@intent.DocumentPath, String)] = [
+    (
+      @intent.DocumentPath("openspec/changes/adp1-cases/proposal.md"),
+      "# ADP-1 Cases\n\nVerify view projection mapping.\n",
+    ),
+    (
+      @intent.DocumentPath("openspec/changes/adp1-cases/specs/demo/spec.md"),
+      (
+        #|### Requirement: Before delta
+        #|WHEN a score is below the floor,
+        #|the gate SHALL fail.
+        #|
+        #|#### Scenario: Clauses
+        #|- **GIVEN** a gate with a floor
+        #|- **AND** the floor is 90
+        #|- **THEN** the gate fails
+        #|- **AND** an error is shown
+        #|
+        #|#### Scenario: Non-bold keyword
+        #|- WHEN a score is 80
+        #|- **THEN** the score is checked
+        #|
+        #|## added requirements
+        #|
+        #|### Requirement: Score floor
+        #|The gate SHALL check the floor.
+        #|
+        #|#### Scenario: Combined when
+        #|- **WHEN** a score is 80
+        #|- **AND** the floor is 90
+        #|- **THEN** the gate fails
+        #|
+        #|### Requirement:
+        #|Unnamed body text.
+        #|
+        #|```markdown
+        #|### Requirement: Example
+        #|The example SHALL be ignored.
+        #|```
+        #|
+        #|## MODIFIED Requirements
+        #|
+        #|### Requirement: Updated floor
+        #|The gate SHALL use decimal scores.
+        #|
+      ),
+    ),
+    (
+      @intent.DocumentPath("openspec/changes/adp1-cases/specs/renames/spec.md"),
+      (
+        #|## RENAMED Requirements
+        #|
+        #|- FROM: `### Requirement: Legacy export`
+        #|- TO: `### Requirement: New export`
+        #|
+      ),
+    ),
+    (
+      @intent.DocumentPath("openspec/changes/adp1-cases/specs/empty/spec.md"),
+      "## ADDED Requirements\n",
+    ),
+    (
+      @intent.DocumentPath("openspec/changes/adp1-cases/tasks.md"),
+      (
+        #|## 1. Tasks
+        #|
+        #|* [x] 2.1 Add the module
+        #|- [~] 2.2 Wait for the review
+        #|- [ ] 1. Write the docs
+        #|- [ ]
+        #|
+      ),
+    ),
+  ]
+  let proj = adapter.project(workspace_urn="urn:mc:ws:adp1-11223344", docs)
+  assert_eq(proj.items().length(), 1)
+  let item = proj.items()[0]
+  let packet_docs = item.packet().documents()
+  let demo = packet_docs
+    .iter()
+    .find_first(d => d.path().as_str().has_suffix("specs/demo/spec.md"))
+    .unwrap()
+  // Unnamed requirement and fenced code block requirement are excluded.
+  assert_eq(demo.requirements().length(), 3)
+  // Requirement before first delta section -> Added, multiline text collapsed.
+  let r0 = demo.requirements()[0]
+  assert_eq(r0.kind(), Added)
+  assert_eq(r0.title().as_str(), "Before delta")
+  assert_eq(r0.text(), "WHEN a score is below the floor, the gate SHALL fail.")
+  assert_eq(r0.scenarios().length(), 2)
+  assert_eq(
+    r0.scenarios()[0].when_text(),
+    "a gate with a floor AND the floor is 90",
+  )
+  assert_eq(
+    r0.scenarios()[0].then_text(),
+    "the gate fails AND an error is shown",
+  )
+  // Non-bold keyword -> empty WHEN text.
+  assert_eq(r0.scenarios()[1].when_text(), "")
+  assert_eq(r0.scenarios()[1].then_text(), "the score is checked")
+  // Lowercase `## added requirements` -> Added; AND joins with " AND ".
+  let r1 = demo.requirements()[1]
+  assert_eq(r1.kind(), Added)
+  assert_eq(r1.title().as_str(), "Score floor")
+  assert_eq(r1.scenarios()[0].when_text(), "a score is 80 AND the floor is 90")
+  // MODIFIED requirement -> Modified.
+  let r2 = demo.requirements()[2]
+  assert_eq(r2.kind(), Modified)
+  assert_eq(r2.title().as_str(), "Updated floor")
+
+  // Tasks: star mark, non-x mark, non-task-number first word, empty task skipped.
+  let tasks_doc = item.packet().document_by_role(Tasks).unwrap()
+  assert_eq(tasks_doc.tasks().length(), 3)
+  assert_eq(tasks_doc.tasks()[0].code(), "2.1")
+  assert_eq(tasks_doc.tasks()[0].label().as_str(), "Add the module")
+  assert_eq(tasks_doc.tasks()[0].completed(), true)
+  assert_eq(tasks_doc.tasks()[1].code(), "2.2")
+  assert_eq(tasks_doc.tasks()[1].label().as_str(), "Wait for the review")
+  assert_eq(tasks_doc.tasks()[1].completed(), false)
+  assert_eq(tasks_doc.tasks()[2].code(), "")
+  assert_eq(tasks_doc.tasks()[2].label().as_str(), "1. Write the docs")
+  assert_eq(tasks_doc.tasks()[2].completed(), false)
+
+  // Rename-only delta -> NO EmptySpec; empty delta -> 1 EmptySpec.
+  let empty_paths = proj
+    .diagnostics()
+    .iter()
+    .filter(d => d.kind() == EmptySpec)
+    .map(d => d.path().map(p => p.as_str()).unwrap_or(""))
+    .collect()
+  assert_eq(empty_paths, ["openspec/changes/adp1-cases/specs/empty/spec.md"])
+}
+
+///|
+test "Task 5.1: workspace pack Requirement fact ignored, snapshot stability, and ParseProblem diagnostics" {
+  // 1. Workspace pack giving a section `type: Requirement` + `name: Extra` is ignored.
+  let fake_req_pack = @packs.RulePack(
+    @packs.PackOrigin("ws-pack.yaml"),
+    (
+      #|pack: ws-pack
+      #|classify:
+      #|  - name: fake-req
+      #|    match:
+      #|      kind: section
+      #|      level: 2
+      #|      title: "Notes"
+      #|    assert:
+      #|      type: Requirement
+      #|      name: Extra
+      #|
+    ),
+  )
+  let ws_cls : Array[(&@view.Classifier, @view.FactOrigin)] = fake_req_pack
+    .classifiers()
+    .iter()
+    .map(r => (r.to_classifier(), @view.FactOrigin::PolicyRoot))
+    .collect()
+  let adapter = @core.OpenSpecIntentAdapter(
+    context=@core.OpenSpecAdapterContext(classifiers_for_path=_ => ws_cls),
+  )
+  let spec_content = "## ADDED Requirements\n\n### Requirement: Real\nThe system SHALL work.\n\n## Notes\n\nNot a requirement.\n"
+  let proj = adapter.project(workspace_urn="urn:mc:ws:demo-11223344", [
+    (
+      @intent.DocumentPath("openspec/changes/c/proposal.md"),
+      "# C\n\nSummary.\n",
+    ),
+    (@intent.DocumentPath("openspec/changes/c/specs/a/spec.md"), spec_content),
+  ])
+  let reqs = proj.items()[0]
+    .packet()
+    .document_by_role(SpecDelta)
+    .unwrap()
+    .requirements()
+  assert_eq(reqs.length(), 1)
+  assert_eq(reqs[0].title().as_str(), "Real")
+
+  // 2. Snapshot isolation: changing an external backing map after snapshot does not change project().
+  let disk_files : Map[String, String] = Map([
+    ("openspec/changes/snap/proposal.md", "# Snap\n\nSummary.\n"),
+    (
+      "openspec/changes/snap/specs/a/spec.md", "## ADDED Requirements\n\n### Requirement: Score floor\nThe gate SHALL check.\n",
+    ),
+  ])
+  let snapshot : ReadOnlyArray[(@intent.DocumentPath, String)] = [
+    (
+      @intent.DocumentPath("openspec/changes/snap/proposal.md"),
+      disk_files.get("openspec/changes/snap/proposal.md").unwrap(),
+    ),
+    (
+      @intent.DocumentPath("openspec/changes/snap/specs/a/spec.md"),
+      disk_files.get("openspec/changes/snap/specs/a/spec.md").unwrap(),
+    ),
+  ]
+  // Mutate backing map after snapshot (simulating file change on disk).
+  disk_files["openspec/changes/snap/specs/a/spec.md"] = "## ADDED Requirements\n"
+  let snap_proj = @core.OpenSpecIntentAdapter().project(
+    workspace_urn="urn:mc:ws:demo-11223344",
+    snapshot,
+  )
+  let snap_reqs = snap_proj.items()[0]
+    .packet()
+    .document_by_role(SpecDelta)
+    .unwrap()
+    .requirements()
+  assert_eq(snap_reqs.length(), 1)
+  assert_eq(snap_reqs[0].title().as_str(), "Score floor")
+
+  // 3. Frontmatter `classifier-problem: none` with no classifier failure -> 0 ParseProblem diagnostics.
+  let fm_ok_proj = @core.OpenSpecIntentAdapter().project(
+    workspace_urn="urn:mc:ws:demo-11223344",
+    [
+      (
+        @intent.DocumentPath("openspec/specs/a/spec.md"),
+        "---\ntype: Specification\nclassifier-problem: none\n---\n## Requirements\n\n### Requirement: Ok\nThe system SHALL work.\n",
+      ),
+    ],
+  )
+  assert_eq(fm_ok_proj.diagnostics().length(), 0)
+
+  // 4. Rename classifier failing (tight per_classifier_steps = 1):
+  //    requirements still extracted + 1 ParseProblem naming `openspec-renames`.
+  let tight_limits = @packs.RegoClassifierLimits(per_classifier_steps=1)
+  let tight_adapter = @core.OpenSpecIntentAdapter(
+    context=@core.OpenSpecAdapterContext(limits=tight_limits),
+  )
+  let fail_delta_md = "## ADDED Requirements\n\n### Requirement: Score floor\nThe gate SHALL check.\n"
+  let fail_proj = tight_adapter.project(
+    workspace_urn="urn:mc:ws:demo-11223344",
+    [
+      (
+        @intent.DocumentPath("openspec/changes/f/proposal.md"),
+        "# F\n\nSummary.\n",
+      ),
+      (
+        @intent.DocumentPath("openspec/changes/f/specs/a/spec.md"),
+        fail_delta_md,
+      ),
+    ],
+  )
+  let fail_reqs = fail_proj.items()[0]
+    .packet()
+    .document_by_role(SpecDelta)
+    .unwrap()
+    .requirements()
+  assert_eq(fail_reqs.length(), 1)
+  assert_eq(fail_reqs[0].title().as_str(), "Score floor")
+  let fail_diags = fail_proj.diagnostics()
+  assert_eq(fail_diags.length(), 1)
+  assert_true(fail_diags[0].kind() is ParseProblem(_))
+  assert_true(fail_diags[0].message().contains("openspec-renames"))
+  let exact_problem = fail_diags[0].message()
+
+  // 5. Frontmatter `classifier-problem` equal to the exact failure -> still 1 ParseProblem!
+  let escaped_problem = exact_problem.replace_all(old="\"", new="\\\"")
+  let fm_dup_md = "---\ntype: Spec Delta\nclassifier-problem: \"\{escaped_problem}\"\n---\n" +
+    fail_delta_md
+  let fm_dup_proj = tight_adapter.project(
+    workspace_urn="urn:mc:ws:demo-11223344",
+    [
+      (
+        @intent.DocumentPath("openspec/changes/f2/proposal.md"),
+        "# F2\n\nSummary.\n",
+      ),
+      (@intent.DocumentPath("openspec/changes/f2/specs/a/spec.md"), fm_dup_md),
+    ],
+  )
+  let dup_parse_diags = fm_dup_proj
+    .diagnostics()
+    .iter()
+    .filter(d => d.kind() is ParseProblem(_))
+    .collect()
+  assert_eq(dup_parse_diags.length(), 1)
+  assert_true(dup_parse_diags[0].message().contains("openspec-renames"))
+
+  // 6. Policy root disabling `rego-classifier-failed` -> ParseProblem STILL stays!
+  let openspec_prof = @openspec.OpenSpecProfile()
+  let policy = @packs.PolicyLayer(sources=[ProfileSource(openspec_prof)], disabled=[
+    @packs.rule_rego_classifier_failed(),
+  ])
+  let plan = @packs.RulePlan::merge([], policy, [], limits=tight_limits)
+  let plan_adapter = @core.OpenSpecIntentAdapter(
+    context=@core.OpenSpecAdapterContext(
+      classifiers_for_path=_ => {
+        @core.extra_classifiers_from_plan(plan, limits=tight_limits)
+      },
+      limits=tight_limits,
+    ),
+  )
+  let disabled_proj = plan_adapter.project(
+    workspace_urn="urn:mc:ws:demo-11223344",
+    [
+      (
+        @intent.DocumentPath("openspec/changes/f3/proposal.md"),
+        "# F3\n\nSummary.\n",
+      ),
+      (
+        @intent.DocumentPath("openspec/changes/f3/specs/a/spec.md"),
+        fail_delta_md,
+      ),
+    ],
+  )
+  let disabled_parse_diags = disabled_proj
+    .diagnostics()
+    .iter()
+    .filter(d => d.kind() is ParseProblem(_))
+    .collect()
+  assert_eq(disabled_parse_diags.length(), 1)
+  assert_true(disabled_parse_diags[0].message().contains("openspec-renames"))
+}
+
+///|
+test "Task 5.1: counting classifier runs once per document in a project-and-score request" {
+  let ws_id = @app.WorkspaceId("urn:mc:ws:once-11223344")
+  let delta_path = "openspec/changes/c/specs/a/spec.md"
+  let proposal_path = "openspec/changes/c/proposal.md"
+  let proposal_md = "# C\n\nSummary paragraph.\n\nDetail.\n"
+  let delta_md = "## ADDED Requirements\n\n### Requirement: Score floor\nThe gate SHALL check the floor.\n\n#### Scenario: Check\n- **WHEN** checked\n- **THEN** scored\n"
+  let counter : Ref[Int32] = Ref(0)
+  let cls : &@view.Classifier = CountingTestClassifier::{ count: counter, }
+  let extra : Array[(&@view.Classifier, @view.FactOrigin)] = [
+    (cls, @view.FactOrigin::PolicyRoot),
+  ]
+
+  // Build shared per-request view cache once for all documents.
+  let shared_views : Map[String, (@text.DocumentText, @view.ResourceView)] = Map([],
+  )
+  for pair in [(proposal_path, proposal_md), (delta_path, delta_md)] {
+    let (p, content) = pair
+    let text = @text.document_text(content)
+    let subject = @view.Subject::Unbound(
+      at=@resource.Location::InWorkspace(@resource.WorkspacePath(p)),
+    )
+    let caller_facts : Array[(@view.Fact, @view.FactOrigin)] = match
+      @core.live_intent_id_for_path(ws_id, p) {
+      Some(id) =>
+        [
+          @scoring.containment_fact(
+            @scoring.ContainerRef(id=Show::to_string(id)),
+          ),
+        ]
+      None => []
+    }
+    let out = @core.resource_view_of(
+      text,
+      @core.ViewContext(
+        subject~,
+        classifiers=extra[:],
+        caller_facts=caller_facts[:],
+      ),
+    )
+    shared_views[p] = (text, out.view)
+  }
+  assert_eq(counter.val, 2)
+
+  // Project intent using the shared precomputed views lookup.
+  let adapter = @core.OpenSpecIntentAdapter(
+    context=@core.OpenSpecAdapterContext(classifiers_for_path=_ => extra, precomputed_views=p => {
+      shared_views.get(p)
+    }),
+  )
+  let proj = adapter.project(workspace_urn=ws_id.to_string(), [
+    (@intent.DocumentPath(proposal_path), proposal_md),
+    (@intent.DocumentPath(delta_path), delta_md),
+  ])
+  let intent = @core.intent_projection_to_wire(ws_id, proj)
+  // Still 2 (adapter reused the precomputed views without re-evaluating!).
+  assert_eq(counter.val, 2)
+
+  // Score the workspace reusing the exact same shared_views!
+  let openspec = @openspec.OpenSpecProfile()
+  let dict : @app.WorkspaceDictionary = {
+    workspace: ws_id,
+    graphs: [],
+    concepts: [],
+    findings: [],
+    problems: [],
+  }
+  let dictionary = @core.DictionaryProfile::of_workspace(dict, intent)
+  let policy = @core.build_server_policy_layer(
+    @packs.KbSettings::empty(),
+    openspec~,
+    dictionary~,
+  )
+  let plan = @packs.RulePlan::merge([], policy, [])
+  let set = @okf.DocumentSet::of_texts([
+    (proposal_path, proposal_md),
+    (delta_path, delta_md),
+  ])
+  let os_bundle = @okf.load_bundle(
+    set,
+    root=@okf.StoreDir("openspec"),
+    label=@okf.BundleLabel("openspec"),
+    profiles=[openspec],
+  )
+  let scored = @core.evaluate_workspace_scorecards(
+    workspace=ws_id,
+    intent~,
+    dict~,
+    workflow=@core.default_workflow_config(),
+    root_plan=plan,
+    bundles=[
+      @core.ScoringBundleInput(root_rel="openspec", bundle=os_bundle, plan~),
+    ],
+    precomputed_views=shared_views,
+  )
+  // Classifier STILL ran only once per document (2 total: 1 proposal + 1 spec delta)!
+  assert_eq(counter.val, 2)
+  assert_true(scored.doc_replies.contains(delta_path))
+  assert_eq(intent.items.length(), 1)
+  assert_eq(intent.items[0].packet.documents[1].requirements.length(), 1)
 }

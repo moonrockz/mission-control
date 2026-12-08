@@ -502,10 +502,14 @@ fn project_panel_content(
         @html.div(class="mc-fact", [
           @html.dt("Scorecard"),
           @html.dd(
-            @html.span(
-              class=live_grade_class(sdlc.rollup_grade),
-              "Grade \{sdlc.rollup_grade} · \{sdlc.rollup_score}",
-            ),
+            match sdlc.rollup_outcome {
+              Scored(score~, grade~) =>
+                @html.span(
+                  class=live_grade_class(grade.to_string()),
+                  "Grade \{grade} · \{@state.format_shown_score(score)}",
+                )
+              Unscored => @html.span(class="mc-pill-muted", "No score")
+            },
           ),
         ]),
       )

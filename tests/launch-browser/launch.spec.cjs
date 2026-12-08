@@ -481,6 +481,7 @@ test("Structured multi-requirements stay in source order with unique requirement
   await page.keyboard.press("3");
   await page.getByRole("button", { name: /Resume: Multi Req/ }).click();
   await page.locator(".mc-dock-navigation .mc-out-item", { hasText: "Demo" }).click();
+  await expect(page.locator(".mc-spec-req", { hasText: "Alpha" })).toBeVisible();
   await page.getByRole("button", { name: "Section times" }).click();
   const order = await page.locator(".mc-spec-sheet > [data-speech-section], .mc-spec-sheet > .mc-struct-section").evaluateAll(
     (els) => els.map((el) => el.getAttribute("data-speech-section")),

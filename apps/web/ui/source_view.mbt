@@ -493,14 +493,18 @@ fn source_rows(
   on_mark_click : (SourceMarkId) -> @cmd.Cmd,
   add_comment : (Int32, @cmd.Cmd)?,
   composer~ : (Int32, @html.Html)? = None,
+  focused_line~ : Int32? = None,
 ) -> @html.Html {
   let lines = text.lines()
   let total = lines.length()
   let segments = source_mark_segments(text, marks)
   // The view keeps the line of the composer, or else the line of the
   // add-comment control. With both, the line of the control is kept as the
-  // line of a mark.
+  // line of a mark. Any line focused from the Scoring tab is also kept.
   let centers : Array[Int32] = segments.keys().collect()
+  if focused_line is Some(fl) && fl >= 0 && fl < total {
+    centers.push(fl)
+  }
   let kept_line = match (composer, add_comment) {
     (Some((line, _)), Some((control, _))) => {
       centers.push(control)
@@ -639,6 +643,7 @@ pub fn source_view(
   selection? : @text.TextRange,
   on_add_comment? : (@text.TextRange) -> @cmd.Cmd,
   composer? : (@text.TextRange, @html.Html),
+  focused_line? : Int32,
 ) -> @html.Html {
   let composer = composer.bind(pair => {
     add_comment_line(text, pair.0).map(line => (line, pair.1))
@@ -659,7 +664,15 @@ pub fn source_view(
   code_viewer_frame(
     source,
     text.lines().length(),
-    source_rows(text, lang, marks, on_mark_click, add_comment, composer~),
+    source_rows(
+      text,
+      lang,
+      marks,
+      on_mark_click,
+      add_comment,
+      composer~,
+      focused_line~,
+    ),
     lang~,
     label~,
     copy_id~,

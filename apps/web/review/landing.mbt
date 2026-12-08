@@ -247,7 +247,15 @@ fn live_review_landing_view(
     .map(item => {
       let stage_label = live_stage_of(item.stage).label()
       let grade_badge = match live_eval_for(live_sdlc, item.id) {
-        Some(ev) => @html.span(class=live_grade_class(ev.grade), ev.grade)
+        Some(ev) =>
+          match ev.outcome {
+            Scored(grade~, ..) =>
+              @html.span(
+                class=live_grade_class(grade.to_string()),
+                grade.to_string(),
+              )
+            Unscored => @html.span(class="mc-pill-muted", "No score")
+          }
         None => @html.nothing
       }
       let summary = review_item_summary(item)

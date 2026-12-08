@@ -795,8 +795,9 @@ fn Model::ensure_comments(
 
 ///|
 /// Asks the server for the text of the open document when the Source view
-/// shows it, when Structured mode shows it, or when one of its threads is on a
-/// range, and asks for the resource view in Structured mode.
+/// shows it, when Structured mode shows it, when one of its threads is on a
+/// range, or when the `Scoring` inspector tab is open, and asks for the
+/// resource view in Structured mode.
 fn Model::ensure_open_document_text(self : Model) -> (Model, Array[Effect]) {
   guard self.connection is Connected else { return (self, []) }
   guard self.open_id() is Some(project) else { return (self, []) }
@@ -805,10 +806,12 @@ fn Model::ensure_open_document_text(self : Model) -> (Model, Array[Effect]) {
   }
   let mut comments = self.comments
   let mut resource_views = self.resource_views
+  let mut scorecards = self.scorecards
   let effects : Array[Effect] = []
   let text_needed = self.shows_source() ||
     self.shows_structured() ||
-    self.document_threads(key).iter().any(thread => thread.range is Some(_))
+    self.document_threads(key).iter().any(thread => thread.range is Some(_)) ||
+    self.inspector_panel_id() == Some(@ui.scoring_panel_id)
   if text_needed && self.document_text_load(key) is None {
     comments = comments.with_text(key, TextLoading)
     effects.push(
@@ -831,10 +834,39 @@ fn Model::ensure_open_document_text(self : Model) -> (Model, Array[Effect]) {
       ),
     )
   }
+  let scoring_selected = self.inspector_panel_id() == Some(@ui.scoring_panel_id)
+  if scoring_selected && scorecards.doc_load(key) is None {
+    scorecards = scorecards.with_doc_load(key, ScorecardLoading)
+    effects.push(
+      Call(
+        ReadScorecard({
+          workspace: { project, workspace: key.workspace, },
+          target: Document(path=key.path),
+        }),
+      ),
+    )
+  }
+  match scorecards.viewing_container {
+    Some((ck, item_id)) if ck == key => {
+      let item_key : ScorecardItemKey = { workspace: key.workspace, item_id, }
+      if scorecards.item_load(item_key) is None {
+        scorecards = scorecards.with_item_load(item_key, ScorecardLoading)
+        effects.push(
+          Call(
+            ReadScorecard({
+              workspace: { project, workspace: key.workspace, },
+              target: Item(item_id~),
+            }),
+          ),
+        )
+      }
+    }
+    _ => ()
+  }
   if effects.is_empty() {
     (self, [])
   } else {
-    ({ ..self, comments, resource_views, }, effects)
+    ({ ..self, comments, resource_views, scorecards, }, effects)
   }
 }
 
@@ -1180,7 +1212,10 @@ fn Model::take_comment_write_failed(
       other => other
     },
   }
-  ({ ..self, comments, resource_views, }, [])
+  let scorecards = self.scorecards.without_doc_loads((key, _) => {
+    Some(key) == open
+  })
+  ({ ..self, comments, resource_views, scorecards, }, [])
 }
 
 ///|

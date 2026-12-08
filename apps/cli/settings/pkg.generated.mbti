@@ -4,13 +4,13 @@ package "moonrockz/mission-control-cli/settings"
 import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
-  "moonrockz/mission-control-cli/request",
   "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-desktop",
   "moonrockz/mission-control-server/core",
   "moonrockz/moon-lander-config",
   "moonrockz/moon-lander-logging",
   "moonrockz/okf",
+  "moonrockz/okf/packs",
   "moonrockz/okf/provider",
 }
 
@@ -18,6 +18,8 @@ import {
 pub let bundle_key : String
 
 pub fn bundle_pack_path(@okf.Bundle, String) -> @okf.StorePath raise @okf.PathError
+
+pub fn kb_settings_of_config(@moon-lander-config.Config) -> (@packs.KbSettings, Array[@packs.SettingProblem])
 
 pub async fn load_config(&ConfigFiles, @moon-lander-config.ConfigBuilder) -> @moon-lander-config.Config raise @moon-lander-config.ConfigError
 
@@ -41,7 +43,7 @@ pub fn AppConfig::desktop(Self) -> Checked[DesktopSettings]
 pub fn AppConfig::download(Self) -> Checked[DownloadSettings]
 pub async fn AppConfig::load(&ConfigFiles, SearchPlace) -> Self raise @moon-lander-config.ConfigError
 pub fn AppConfig::logging(Self) -> Checked[LoggingSettings]
-pub fn AppConfig::problems(Self) -> (ReadOnlyArray[SettingProblem], ReadOnlyArray[SettingProblem])
+pub fn AppConfig::problems(Self) -> (ReadOnlyArray[@packs.SettingProblem], ReadOnlyArray[@packs.SettingProblem])
 pub fn AppConfig::settings(Self) -> ReadOnlyArray[(String, @json.Json, String)]
 
 #derive(Eq, @debug.Debug)
@@ -58,8 +60,8 @@ pub fn AppSection::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Checked[T] {
-  settings : Result[T, ReadOnlyArray[SettingProblem]]
-  warnings : ReadOnlyArray[SettingProblem]
+  settings : Result[T, ReadOnlyArray[@packs.SettingProblem]]
+  warnings : ReadOnlyArray[@packs.SettingProblem]
 }
 pub fn[T : Eq] Checked::equal(Self[T], Self[T]) -> Bool
 pub fn[T : Eq] Checked::not_equal(Self[T], Self[T]) -> Bool
@@ -87,21 +89,6 @@ pub fn DownloadSettings::proxy_rules(Self, SearchPlace) -> @mission-control-desk
 pub fn DownloadSettings::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub(all) struct KbSettings {
-  uses : ReadOnlyArray[@request.RuleSourceRef]
-  severities : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]
-  disabled : ReadOnlyArray[@okf.RuleName]
-  overridable : ReadOnlyArray[@okf.RuleName]
-  trust_lower_facts : ReadOnlyArray[@okf.RuleName]
-}
-pub fn KbSettings::empty() -> Self
-pub fn KbSettings::equal(Self, Self) -> Bool
-pub fn KbSettings::not_equal(Self, Self) -> Bool
-pub fn KbSettings::of_bundle(@okf.Bundle) -> (Self, Array[SettingProblem])
-pub fn KbSettings::of_config(@moon-lander-config.Config) -> (Self, Array[SettingProblem])
-pub fn KbSettings::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
 pub(all) struct LoggingSettings {
   level : @moon-lander-logging.Level
 }
@@ -120,34 +107,16 @@ pub fn LoginVariable::to_string(Self) -> String
 type SearchPlace
 pub fn SearchPlace::SearchPlace(env_vars~ : Map[String, String], platform~ : @moon-lander-config.Platform?) -> Self
 pub fn SearchPlace::all_files(Self) -> @moon-lander-config.ConfigBuilder
+pub fn SearchPlace::format_problem(Self, @packs.SettingProblem) -> String
 pub fn SearchPlace::in_folder(Self, String) -> Self raise @core.FolderPathError
 pub fn SearchPlace::own_files(Self) -> @moon-lander-config.ConfigBuilder
 pub fn SearchPlace::project_files(Self) -> @moon-lander-config.ConfigBuilder
 pub fn SearchPlace::shown(Self, String) -> String
 pub fn SearchPlace::to_repr(Self) -> @debug.Repr
 
-#derive(Eq, @debug.Debug)
-pub(all) struct SettingProblem {
-  key : String
-  origin : String?
-  message : String
-}
-pub fn SettingProblem::equal(Self, Self) -> Bool
-pub fn SettingProblem::not_equal(Self, Self) -> Bool
-pub fn SettingProblem::text(Self, SearchPlace) -> String
-pub fn SettingProblem::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) enum SettingsScope {
-  ConfigScope
-  BundleScope
-}
-pub fn SettingsScope::equal(Self, Self) -> Bool
-pub fn SettingsScope::not_equal(Self, Self) -> Bool
-pub fn SettingsScope::to_repr(Self) -> @debug.Repr
-
 pub(all) struct StoreFiles(&@provider.DocumentStore)
 pub async fn StoreFiles::list(Self, @moon-lander-config.FileTreePath) -> Array[@moon-lander-config.DirEntry]? noraise
+pub async fn StoreFiles::probe(Self, @moon-lander-config.FileTreePath) -> (@packs.PolicyFileKind, Int64)? noraise
 pub async fn StoreFiles::read(Self, @moon-lander-config.FileTreePath) -> String? noraise
 pub impl ConfigFiles for StoreFiles
 
@@ -158,15 +127,23 @@ pub struct WorkspaceMountsConfig {
 pub fn WorkspaceMountsConfig::equal(Self, Self) -> Bool
 pub async fn WorkspaceMountsConfig::load(&ConfigFiles, SearchPlace) -> Self noraise
 pub fn WorkspaceMountsConfig::not_equal(Self, Self) -> Bool
-pub fn WorkspaceMountsConfig::problems(Self) -> (ReadOnlyArray[SettingProblem], ReadOnlyArray[SettingProblem])
+pub fn WorkspaceMountsConfig::problems(Self) -> (ReadOnlyArray[@packs.SettingProblem], ReadOnlyArray[@packs.SettingProblem])
 pub fn WorkspaceMountsConfig::result(Self) -> @core.MountConfigResult
 pub fn WorkspaceMountsConfig::settings(Self) -> ReadOnlyArray[(String, @json.Json, String)]
 pub fn WorkspaceMountsConfig::to_repr(Self) -> @debug.Repr
 
 // Type aliases
+pub using @packs {type KbSettings}
+
+pub using @packs {type SettingOrigin}
+
+pub using @packs {type SettingProblem}
+
+pub using @packs {type SettingsScope}
 
 // Traits
 pub(open) trait ConfigFiles {
   async fn read(Self, @moon-lander-config.FileTreePath) -> String? noraise
   async fn list(Self, @moon-lander-config.FileTreePath) -> Array[@moon-lander-config.DirEntry]? noraise
+  async fn probe(Self, @moon-lander-config.FileTreePath) -> (@packs.PolicyFileKind, Int64)? noraise = _
 }

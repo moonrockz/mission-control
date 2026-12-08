@@ -690,8 +690,8 @@ test "names of the commands and events" {
     "show_project", "list_workspaces", "open_workspace", "list_workspace_sources",
     "list_workspace_intent", "list_workspace_dictionary", "list_workspace_knowledge",
     "add_dictionary_concept", "evaluate_workspace_sdlc", "save_workspace_workflow",
-    "list_workspace_comments", "read_document_text", "read_resource_view", "add_comment",
-    "set_thread_state", "attach_resource", "convert_notes_log", "create_workspace",
+    "list_workspace_comments", "read_document_text", "read_resource_view", "read_scorecard",
+    "add_comment", "set_thread_state", "attach_resource", "convert_notes_log", "create_workspace",
     "rename_workspace", "reset_workspace", "delete_workspace", "list_diagnostics",
     "list_activity", "stop_instance", "instance_launch_link", "get_ui_config", "save_ui_config",
     "list_config_files", "save_config_file", "stop_app",
@@ -1159,10 +1159,10 @@ test "dictionary term refuses an unknown or a missing kind" {
 
 ///|
 test "workspace sdlc reply and save workflow request round-trip through JSON" {
+  let d = (s : String) => @numerics.Decimal(s) catch { _ => panic() }
   let reply : @app.WorkspaceSdlc = {
     workspace: main_ws_id(),
-    rollup_score: 92,
-    rollup_grade: "A",
+    rollup_outcome: Scored(score=d("95.54"), grade=A),
     workflow: {
       preset: "openspec-sdlc-v1",
       min_scorecard: 85,
@@ -1174,28 +1174,33 @@ test "workspace sdlc reply and save workflow request round-trip through JSON" {
         item_id: "urn:mc:intent:audit-11111111",
         slug: "audit",
         stage: "implement",
-        score: 92,
-        grade: "A",
+        outcome: Scored(score=d("95.54"), grade=A),
+        lowest_member_score: Some(d("85")),
+        member_count: 4,
+        error_findings: 1,
+        rule_problems: 0,
+        rubric_digest: "fnv1a64:5d0c9a1b7e3f2a44",
         next_stage: Some("verify"),
-        gates_passed: true,
+        gates_passed: false,
         gates: [
           {
             name: "Scorecard Floor",
             source: "Rego",
             passed: true,
-            detail: "92 >= 85",
+            detail: "95.54 >= 85",
           },
         ],
         documents: [
           {
             document_path: "openspec/changes/audit/proposal.md",
-            score: 92,
-            grade: "A",
+            outcome: Scored(score=d("85"), grade=B),
             findings: [
               {
-                scorer: "structural",
-                severity: "info",
-                message: "All sections present",
+                rule: "openspec-document-too-short",
+                severity: Warning,
+                points: d("15"),
+                line: Some(1),
+                message: "Document has fewer than 3 lines of content.",
                 document_path: Some("openspec/changes/audit/proposal.md"),
               },
             ],
@@ -2353,4 +2358,238 @@ test "resource view DTO refuses invalid part keys, empty origins, invalid assert
     refuses("{\"Other\":{\"reason\":\"bad\"}}", (_ : @app.WireViewProblem) => ()),
   )
   assert_true(refuses("\"Other\"", (_ : @app.WireViewProblem) => ()))
+}
+
+///|
+test "read_scorecard command and request targets round-trip" {
+  assert_true(@app.server_commands.contains("read_scorecard"))
+  assert_eq(@app.read_scorecard.name(), "read_scorecard")
+  let ws : @app.WorkspaceRef = {
+    project: research_id(),
+    workspace: main_ws_id(),
+  }
+  let targets : Array[@app.ScorecardTarget] = [
+    Document(path="openspec/changes/add-status/proposal.md"),
+    Item(item_id="urn:mc:intent:add-status-11111111"),
+    Workspace,
+  ]
+  for t in targets {
+    let req : @app.ReadScorecardRequest = { workspace: ws, target: t, }
+    let raw = req.to_json().stringify()
+    let decoded : @app.ReadScorecardRequest = @json.from_json(@json.parse(raw))
+    assert_eq(decoded, req)
+  }
+  assert_eq(
+    @app.ScorecardTarget::Workspace.to_json().stringify(),
+    "\"Workspace\"",
+  )
+}
+
+///|
+test "scorecard outcome union encoding, smallest score 0.000001, and no-exponent check" {
+  let d = (s : String) => @numerics.Decimal(s) catch { _ => panic() }
+  let scored : @app.WireScoreOutcome = Scored(score=d("97.17"), grade=A)
+  assert_eq(
+    scored.to_json().stringify(),
+    "{\"Scored\":{\"score\":\"97.17\",\"grade\":\"A\"}}",
+  )
+  let unscored : @app.WireScoreOutcome = Unscored
+  assert_eq(unscored.to_json().stringify(), "\"Unscored\"")
+  let smallest : @app.WireScoreOutcome = Scored(score=d("0.000001"), grade=F)
+  let smallest_json = smallest.to_json().stringify()
+  assert_eq(
+    smallest_json, "{\"Scored\":{\"score\":\"0.000001\",\"grade\":\"F\"}}",
+  )
+  assert_false(
+    smallest_json.contains("e") && smallest_json.contains("0.000001e"),
+  )
+  let decoded_smallest : @app.WireScoreOutcome = @json.from_json(
+    @json.parse(smallest_json),
+  )
+  assert_eq(decoded_smallest, smallest)
+  // Trailing zeros are tested numerically, not by spelling: "97.170" decodes to 97.17.
+  let trailing : @app.WireScoreOutcome = @json.from_json(
+    @json.parse("{\"Scored\":{\"score\":\"97.170\",\"grade\":\"A\"}}"),
+  )
+  assert_eq(trailing, scored)
+  // Every encoded decimal value in 0..100 with <=6 decimal places has no exponent.
+  for s in ["0", "0.000001", "0.0001", "0.125", "97.17", "99.999999", "100"] {
+    let out = @app.WireScoreOutcome::Scored(score=d(s), grade=A)
+      .to_json()
+      .stringify()
+    assert_true(out.contains("\"score\":\"\{s}\""))
+    assert_false(out.contains("E") || out.contains("e-") || out.contains("e+"))
+  }
+}
+
+///|
+test "scorecard reply round-trip with entries, missing line, rule problem without rule, and rubric" {
+  let d = (s : String) => @numerics.Decimal(s) catch { _ => panic() }
+  let reply : @app.ScorecardReply = {
+    target: Document(
+      path="openspec/changes/add-status/specs/app/status/spec.md",
+    ),
+    fingerprint: Some("fnv1a64:0123456789abcdef"),
+    outcome: Scored(score=d("97.17"), grade=A),
+    lowest: Some({ label: "Requirement: Hide status", score: d("92"), }),
+    scored_count: 3,
+    error_findings: 2,
+    entries: [
+      {
+        label: "Requirement: Show status",
+        line: Some(5),
+        outcome: Scored(score=d("100"), grade=A),
+        findings: [],
+      },
+      {
+        label: "Requirement: Hide status",
+        line: Some(14),
+        outcome: Scored(score=d("92"), grade=A),
+        findings: [
+          {
+            rule: "openspec-requirement-no-scenario",
+            severity: Error,
+            points: d("8"),
+            line: Some(14),
+            message: "the requirement `Hide status` has no scenario",
+            document_path: None,
+          },
+        ],
+      },
+      {
+        label: "Scheme part without line",
+        line: None,
+        outcome: Scored(score=d("99.5"), grade=A),
+        findings: [],
+      },
+    ],
+    findings: [],
+    container: Some({
+      item_id: "urn:mc:intent:add-status-11111111",
+      label: "add-status",
+      outcome: Scored(score=d("95.54"), grade=A),
+      member_count: 4,
+      lowest_member_score: Some(d("85")),
+    }),
+    rule_problems: [
+      {
+        rule: None,
+        subject: "rules/broken.rego",
+        message: "syntax error on line 1",
+        count: 1,
+      },
+    ],
+    problems: ["bundle docs: weight change refused"],
+    rubric: {
+      digest: "fnv1a64:5d0c9a1b7e3f2a44",
+      base: d("100"),
+      bands: [
+        { grade: A, min_score: d("90"), },
+        { grade: B, min_score: d("80"), },
+        { grade: C, min_score: d("70"), },
+        { grade: D, min_score: d("60"), },
+        { grade: F, min_score: d("0"), },
+      ],
+      formula: [
+        {
+          level: "Part",
+          text: "100 minus the points of its findings, not below 0",
+        },
+      ],
+      rules: [
+        {
+          rule: "openspec-requirement-no-scenario",
+          weight: d("8"),
+          default_weight: d("8"),
+          source: "openspec",
+          defined_in: "the configuration",
+          weight_layer: None,
+        },
+      ],
+    },
+  }
+  let raw = reply.to_json().stringify()
+  let decoded : @app.ScorecardReply = @json.from_json(@json.parse(raw))
+  assert_eq(decoded, reply)
+  assert_eq(decoded.entries[2].line, None)
+  assert_eq(decoded.rule_problems[0].rule, None)
+}
+
+///|
+test "scorecard contracts refuse invalid decimals, 10000001 digits, and previous-release integer WorkspaceSdlc" {
+  // Out of range: 120 and -1
+  assert_true(
+    refuses("{\"Scored\":{\"score\":\"120\",\"grade\":\"A\"}}", (
+      _ : @app.WireScoreOutcome,
+    ) => ()),
+  )
+  // Invalid wire grades outside A..F
+  assert_true(
+    refuses("{\"Scored\":{\"score\":\"97.17\",\"grade\":\"Z\"}}", (
+      _ : @app.WireScoreOutcome,
+    ) => ()),
+  )
+  assert_true(
+    refuses("{\"grade\":\"\",\"min_score\":\"90\"}", (_ : @app.WireGradeBand) => {
+      ()
+    }),
+  )
+  assert_true(
+    refuses("{\"Scored\":{\"score\":\"-1\",\"grade\":\"F\"}}", (
+      _ : @app.WireScoreOutcome,
+    ) => ()),
+  )
+  // Seven decimal places: 97.1234567
+  assert_true(
+    refuses("{\"Scored\":{\"score\":\"97.1234567\",\"grade\":\"A\"}}", (
+      _ : @app.WireScoreOutcome,
+    ) => ()),
+  )
+  // Too many digits: 10000001 digits `9`
+  let huge = String::make(10_000_001, '9')
+  assert_true(
+    refuses("{\"Scored\":{\"score\":\"\{huge}\",\"grade\":\"A\"}}", (
+      _ : @app.WireScoreOutcome,
+    ) => ()),
+  )
+  // Points out of range or >6 decimal places
+  assert_true(
+    refuses(
+      "{\"rule\":\"r\",\"severity\":\"Error\",\"points\":\"101\",\"message\":\"m\"}",
+      (_ : @app.WireScoreFinding) => (),
+    ),
+  )
+  assert_true(
+    refuses(
+      "{\"rule\":\"r\",\"severity\":\"Error\",\"points\":\"0.1234567\",\"message\":\"m\"}",
+      (_ : @app.WireScoreFinding) => (),
+    ),
+  )
+  // Previous release WorkspaceSdlc with integer score 94 and no outcome
+  let old_release_sdlc =
+    #|{
+    #|  "workspace": "urn:mc:ws:11111111",
+    #|  "rollup_score": 94,
+    #|  "rollup_grade": "A",
+    #|  "workflow": {
+    #|    "preset": "openspec-sdlc-v1",
+    #|    "min_scorecard": 85,
+    #|    "require_security_gate": false,
+    #|    "source_origin": "default"
+    #|  },
+    #|  "evaluations": [
+    #|    {
+    #|      "item_id": "urn:mc:intent:a",
+    #|      "slug": "a",
+    #|      "stage": "implement",
+    #|      "score": 94,
+    #|      "grade": "A",
+    #|      "gates_passed": true,
+    #|      "gates": [],
+    #|      "documents": []
+    #|    }
+    #|  ],
+    #|  "policy_notes": []
+    #|}
+  assert_true(refuses(old_release_sdlc, (_ : @app.WorkspaceSdlc) => ()))
 }

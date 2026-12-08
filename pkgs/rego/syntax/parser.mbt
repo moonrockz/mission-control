@@ -1,7 +1,15 @@
 ///|
+
+///|
+/// Maximum nested expression or block depth permitted while parsing Rego source.
+let max_nesting_depth : Int32 = 128
+
+///|
 priv struct Parser {
   tokens : ReadOnlyArray[SyntaxToken]
   mut pos : Int32
+  mut depth : Int32
+  mut depth_exceeded : Bool
   builder : CstBuilder
   diagnostics : Array[SyntaxDiagnostic]
 }
@@ -18,12 +26,45 @@ fn Parser::new(lexed : LexResult) -> Parser {
       ),
     )
   }
-  { tokens: lexed.tokens(), pos: 0, builder: CstBuilder(), diagnostics, }
+  {
+    tokens: lexed.tokens(),
+    pos: 0,
+    depth: 0,
+    depth_exceeded: false,
+    builder: CstBuilder(),
+    diagnostics,
+  }
+}
+
+///|
+fn Parser::enter_nesting(self : Parser) -> Bool {
+  if self.depth_exceeded {
+    return false
+  }
+  if self.depth >= max_nesting_depth {
+    self.error_at_peek(
+      InvalidExpression,
+      "nesting depth exceeds limit of \{max_nesting_depth}",
+    )
+    self.depth_exceeded = true
+    return false
+  }
+  self.depth += 1
+  true
+}
+
+///|
+fn Parser::leave_nesting(self : Parser) -> Unit {
+  if self.depth > 0 {
+    self.depth -= 1
+  }
 }
 
 ///|
 fn Parser::at_end(self : Parser) -> Bool {
-  self.pos >= self.tokens.length() || self.tokens[self.pos].kind() is Eof
+  self.depth_exceeded ||
+  self.pos >= self.tokens.length() ||
+  self.tokens[self.pos].kind() is Eof
 }
 
 ///|
@@ -74,6 +115,9 @@ fn Parser::next_non_trivia_idx(self : Parser, from : Int32) -> Int32 {
 ///|
 /// Returns the kind of the `n`-th (0-based) non-trivia token ahead.
 fn Parser::peek_nth_kind(self : Parser, n : Int32) -> TokenKind {
+  if self.depth_exceeded {
+    return Eof
+  }
   let mut idx = self.pos
   let mut remaining = n
   while idx < self.tokens.length() {
@@ -151,6 +195,9 @@ fn Parser::error(
   span : SourceSpan,
   message : String,
 ) -> Unit {
+  if self.depth_exceeded {
+    return
+  }
   self.diagnostics.push(SyntaxDiagnostic(kind~, span~, message~))
 }
 
@@ -715,11 +762,15 @@ fn Parser::parse_else_branch(self : Parser) -> Unit {
 
 ///|
 fn Parser::parse_rule_body(self : Parser) -> Unit {
+  if !self.enter_nesting() {
+    return
+  }
   let _ = self.builder.start_node(RuleBody)
   self.eat_all_trivia()
   if !self.eat(LBrace) {
     self.error_at_peek(ExpectedToken, "expected `{` to start rule body")
     self.builder.finish_node()
+    self.leave_nesting()
     return
   }
   self.parse_body_stmts(RBrace)
@@ -729,6 +780,7 @@ fn Parser::parse_rule_body(self : Parser) -> Unit {
     "expected `}` to close rule body",
   )
   self.builder.finish_node()
+  self.leave_nesting()
 }
 
 ///|
@@ -875,6 +927,9 @@ fn Parser::some_has_in_ahead(self : Parser) -> Bool {
 
 ///|
 fn Parser::parse_some_expr(self : Parser) -> Unit {
+  if !self.enter_nesting() {
+    return
+  }
   if self.some_has_in_ahead() {
     let _ = self.builder.start_node(SomeIn)
     self.eat_all_trivia()
@@ -935,6 +990,7 @@ fn Parser::parse_some_expr(self : Parser) -> Unit {
     }
     self.builder.finish_node()
   }
+  self.leave_nesting()
 }
 
 ///|
@@ -1029,7 +1085,12 @@ fn Parser::parse_infix_term(
   allow_kv_in : Bool,
   allow_union : Bool,
 ) -> Bool {
-  self.parse_term_in(allow_kv_in, allow_union)
+  if !self.enter_nesting() {
+    return false
+  }
+  let ok = self.parse_term_in(allow_kv_in, allow_union)
+  self.leave_nesting()
+  ok
 }
 
 ///|
@@ -1224,6 +1285,9 @@ fn Parser::parse_term_mul(self : Parser) -> Bool {
 fn Parser::parse_term_unary(self : Parser) -> Bool {
   self.eat_all_trivia()
   if self.peek_kind() is Sub {
+    if !self.enter_nesting() {
+      return false
+    }
     let _ = self.builder.start_node(UnaryExpr)
     self.bump_raw() // '-'
     self.eat_inline_trivia()
@@ -1231,6 +1295,7 @@ fn Parser::parse_term_unary(self : Parser) -> Bool {
       self.error_at_peek(InvalidExpression, "expected term after unary `-`")
     }
     self.builder.finish_node()
+    self.leave_nesting()
     return true
   }
   self.parse_term_postfix()
@@ -1421,6 +1486,9 @@ fn Parser::parse_primary_term(self : Parser) -> Bool {
 
 ///|
 fn Parser::parse_template_string(self : Parser) -> Unit {
+  if !self.enter_nesting() {
+    return
+  }
   let _ = self.builder.start_node(TemplateString)
   let is_raw = self.peek_kind() is RawTemplateStringStart
   self.bump_raw() // '$"' or '$`'
@@ -1473,6 +1541,7 @@ fn Parser::parse_template_string(self : Parser) -> Unit {
     }
   }
   self.builder.finish_node()
+  self.leave_nesting()
 }
 
 ///|

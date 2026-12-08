@@ -175,10 +175,10 @@ test "RulePlan::merge enforces stricter-only layers, replaces and invalid isolat
     "package broken\ndeny if {\n",
   )
 
-  let policy_layer = @packs.PolicyLayer(sources=[
-    @packs.PackSource(base_pack),
-    @packs.RegoSource(root_rego),
-  ])
+  let policy_layer = @packs.PolicyLayer(
+    sources=[@packs.PackSource(base_pack), @packs.RegoSource(root_rego)],
+    overridable=[@okf.RuleName("decision-needs-owner")],
+  )
   let bundle_label = @okf.BundleLabel("docs")
   let bundle_layer = @packs.Layer::bundle(
     bundle_label,

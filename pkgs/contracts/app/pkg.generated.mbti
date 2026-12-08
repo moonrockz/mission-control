@@ -6,6 +6,7 @@ import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "moonrockz/mission-control-contracts",
+  "moonrockz/numerics",
 }
 
 // Values
@@ -72,6 +73,8 @@ pub let projects_changed : @proton_contract.Event[Array[Project]]
 pub let read_document_text : @proton_contract.Command[ReadDocumentText, DocumentText]
 
 pub let read_resource_view : @proton_contract.Command[ReadResourceView, ResourceViewReply]
+
+pub let read_scorecard : @proton_contract.Command[ReadScorecardRequest, ScorecardReply]
 
 pub let remove_project : @proton_contract.Command[ProjectId, Project]
 
@@ -1392,6 +1395,17 @@ pub fn ReadResourceView::not_equal(Self, Self) -> Bool
 pub fn ReadResourceView::to_json(Self) -> @json.Json
 pub fn ReadResourceView::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ReadScorecardRequest {
+  workspace : WorkspaceRef
+  target : ScorecardTarget
+}
+pub fn ReadScorecardRequest::equal(Self, Self) -> Bool
+pub fn ReadScorecardRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ReadScorecardRequest::not_equal(Self, Self) -> Bool
+pub fn ReadScorecardRequest::to_json(Self) -> @json.Json
+pub fn ReadScorecardRequest::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct RefusedMount {
   id : SourceId
@@ -1606,6 +1620,43 @@ pub fn SaveWorkspaceWorkflow::from_json(@json.Json, @json.DecodeContext) -> Self
 pub fn SaveWorkspaceWorkflow::not_equal(Self, Self) -> Bool
 pub fn SaveWorkspaceWorkflow::to_json(Self) -> @json.Json
 pub fn SaveWorkspaceWorkflow::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScorecardReply {
+  target : ScorecardTarget
+  fingerprint : String?
+  outcome : WireScoreOutcome
+  lowest : WireLowestEntry?
+  scored_count : Int32
+  error_findings : Int32
+  entries : ReadOnlyArray[WireScorecardEntry]
+  findings : ReadOnlyArray[WireScoreFinding]
+  container : WireContainerSummary?
+  rule_problems : ReadOnlyArray[WireRuleProblem]
+  problems : ReadOnlyArray[String]
+  rubric : WireRubric
+}
+pub fn ScorecardReply::equal(Self, Self) -> Bool
+pub fn ScorecardReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ScorecardReply::not_equal(Self, Self) -> Bool
+pub fn ScorecardReply::to_json(Self) -> @json.Json
+pub fn ScorecardReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ScorecardReply
+pub impl @json.ToJson for ScorecardReply
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ScorecardTarget {
+  Document(path~ : String)
+  Item(item_id~ : String)
+  Workspace
+}
+pub fn ScorecardTarget::equal(Self, Self) -> Bool
+pub fn ScorecardTarget::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ScorecardTarget::not_equal(Self, Self) -> Bool
+pub fn ScorecardTarget::to_json(Self) -> @json.Json
+pub fn ScorecardTarget::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ScorecardTarget
+pub impl @json.ToJson for ScorecardTarget
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct SetThreadState {
@@ -2111,6 +2162,22 @@ pub impl @json.FromJson for WireCommentedDocument
 pub impl @json.ToJson for WireCommentedDocument
 
 #derive(Eq, @debug.Debug)
+pub(all) struct WireContainerSummary {
+  item_id : String
+  label : String
+  outcome : WireScoreOutcome
+  member_count : Int32
+  lowest_member_score : @numerics.Decimal?
+}
+pub fn WireContainerSummary::equal(Self, Self) -> Bool
+pub fn WireContainerSummary::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireContainerSummary::not_equal(Self, Self) -> Bool
+pub fn WireContainerSummary::to_json(Self) -> @json.Json
+pub fn WireContainerSummary::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireContainerSummary
+pub impl @json.ToJson for WireContainerSummary
+
+#derive(Eq, @debug.Debug)
 pub(all) struct WireDetachedResource {
   resource : ResourceId
   last_path : String?
@@ -2171,8 +2238,7 @@ pub impl @json.ToJson for WireDictionaryGraph
 #derive(Eq, @debug.Debug)
 pub(all) struct WireDocumentScorecard {
   document_path : String
-  score : Int32
-  grade : String
+  outcome : WireScoreOutcome
   findings : ReadOnlyArray[WireScoreFinding]
 }
 pub fn WireDocumentScorecard::equal(Self, Self) -> Bool
@@ -2229,6 +2295,31 @@ pub fn WireFactTarget::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireFactTarget
 pub impl @json.ToJson for WireFactTarget
 
+#derive(Eq, @debug.Debug)
+pub(all) enum WireFindingSeverity {
+  Error
+  Warning
+  Info
+}
+pub fn WireFindingSeverity::equal(Self, Self) -> Bool
+pub fn WireFindingSeverity::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireFindingSeverity::not_equal(Self, Self) -> Bool
+pub fn WireFindingSeverity::to_json(Self) -> @json.Json
+pub fn WireFindingSeverity::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireFindingSeverity
+pub impl @json.ToJson for WireFindingSeverity
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct WireFormulaLine {
+  level : String
+  text : String
+}
+pub fn WireFormulaLine::equal(Self, Self) -> Bool
+pub fn WireFormulaLine::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireFormulaLine::not_equal(Self, Self) -> Bool
+pub fn WireFormulaLine::to_json(Self) -> @json.Json
+pub fn WireFormulaLine::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct WireGateCheck {
   name : String
@@ -2241,6 +2332,37 @@ pub fn WireGateCheck::from_json(@json.Json, @json.DecodeContext) -> Self raise @
 pub fn WireGateCheck::not_equal(Self, Self) -> Bool
 pub fn WireGateCheck::to_json(Self) -> @json.Json
 pub fn WireGateCheck::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireGrade {
+  A
+  B
+  C
+  D
+  F
+}
+pub fn WireGrade::equal(Self, Self) -> Bool
+pub fn WireGrade::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireGrade::not_equal(Self, Self) -> Bool
+pub fn WireGrade::to_json(Self) -> @json.Json
+pub fn WireGrade::to_repr(Self) -> @debug.Repr
+pub fn WireGrade::to_string(Self) -> String
+pub impl Show for WireGrade
+pub impl @json.FromJson for WireGrade
+pub impl @json.ToJson for WireGrade
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireGradeBand {
+  grade : WireGrade
+  min_score : @numerics.Decimal
+}
+pub fn WireGradeBand::equal(Self, Self) -> Bool
+pub fn WireGradeBand::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireGradeBand::not_equal(Self, Self) -> Bool
+pub fn WireGradeBand::to_json(Self) -> @json.Json
+pub fn WireGradeBand::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireGradeBand
+pub impl @json.ToJson for WireGradeBand
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct WireIntentDiagnostic {
@@ -2293,8 +2415,12 @@ pub(all) struct WireItemEvaluation {
   item_id : String
   slug : String
   stage : String
-  score : Int32
-  grade : String
+  outcome : WireScoreOutcome
+  lowest_member_score : @numerics.Decimal?
+  member_count : Int32
+  error_findings : Int32
+  rule_problems : Int32
+  rubric_digest : String
   next_stage : String?
   gates_passed : Bool
   gates : ReadOnlyArray[WireGateCheck]
@@ -2441,6 +2567,19 @@ pub impl @json.FromJson for WireLocation
 pub impl @json.ToJson for WireLocation
 
 #derive(Eq, @debug.Debug)
+pub(all) struct WireLowestEntry {
+  label : String
+  score : @numerics.Decimal
+}
+pub fn WireLowestEntry::equal(Self, Self) -> Bool
+pub fn WireLowestEntry::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireLowestEntry::not_equal(Self, Self) -> Bool
+pub fn WireLowestEntry::to_json(Self) -> @json.Json
+pub fn WireLowestEntry::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireLowestEntry
+pub impl @json.ToJson for WireLowestEntry
+
+#derive(Eq, @debug.Debug)
 pub(all) struct WirePacketDocument {
   step : Int32
   role : WireArtifactRole
@@ -2550,6 +2689,37 @@ pub fn WireRequirementDeltaKind::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireRequirementDeltaKind
 pub impl @json.ToJson for WireRequirementDeltaKind
 
+#derive(Eq, @debug.Debug)
+pub(all) struct WireRubric {
+  digest : String
+  base : @numerics.Decimal
+  bands : ReadOnlyArray[WireGradeBand]
+  formula : ReadOnlyArray[WireFormulaLine]
+  rules : ReadOnlyArray[WireWeightedRule]
+}
+pub fn WireRubric::equal(Self, Self) -> Bool
+pub fn WireRubric::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireRubric::not_equal(Self, Self) -> Bool
+pub fn WireRubric::to_json(Self) -> @json.Json
+pub fn WireRubric::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireRubric
+pub impl @json.ToJson for WireRubric
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireRuleProblem {
+  rule : String?
+  subject : String
+  message : String
+  count : Int32
+}
+pub fn WireRuleProblem::equal(Self, Self) -> Bool
+pub fn WireRuleProblem::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireRuleProblem::not_equal(Self, Self) -> Bool
+pub fn WireRuleProblem::to_json(Self) -> @json.Json
+pub fn WireRuleProblem::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireRuleProblem
+pub impl @json.ToJson for WireRuleProblem
+
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct WireScenario {
   title : String
@@ -2562,10 +2732,12 @@ pub fn WireScenario::not_equal(Self, Self) -> Bool
 pub fn WireScenario::to_json(Self) -> @json.Json
 pub fn WireScenario::to_repr(Self) -> @debug.Repr
 
-#derive(Eq, @debug.Debug, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) struct WireScoreFinding {
-  scorer : String
-  severity : String
+  rule : String
+  severity : WireFindingSeverity
+  points : @numerics.Decimal
+  line : Int32?
   message : String
   document_path : String?
 }
@@ -2575,6 +2747,35 @@ pub fn WireScoreFinding::not_equal(Self, Self) -> Bool
 pub fn WireScoreFinding::to_json(Self) -> @json.Json
 pub fn WireScoreFinding::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireScoreFinding
+pub impl @json.ToJson for WireScoreFinding
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireScoreOutcome {
+  Scored(score~ : @numerics.Decimal, grade~ : WireGrade)
+  Unscored
+}
+pub fn WireScoreOutcome::equal(Self, Self) -> Bool
+pub fn WireScoreOutcome::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireScoreOutcome::not_equal(Self, Self) -> Bool
+pub fn WireScoreOutcome::to_json(Self) -> @json.Json
+pub fn WireScoreOutcome::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireScoreOutcome
+pub impl @json.ToJson for WireScoreOutcome
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireScorecardEntry {
+  label : String
+  line : Int32?
+  outcome : WireScoreOutcome
+  findings : ReadOnlyArray[WireScoreFinding]
+}
+pub fn WireScorecardEntry::equal(Self, Self) -> Bool
+pub fn WireScorecardEntry::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireScorecardEntry::not_equal(Self, Self) -> Bool
+pub fn WireScorecardEntry::to_json(Self) -> @json.Json
+pub fn WireScorecardEntry::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireScorecardEntry
+pub impl @json.ToJson for WireScorecardEntry
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WireSelector {
@@ -2665,6 +2866,23 @@ pub fn WireViewProblem::to_json(Self) -> @json.Json
 pub fn WireViewProblem::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireViewProblem
 pub impl @json.ToJson for WireViewProblem
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireWeightedRule {
+  rule : String
+  weight : @numerics.Decimal
+  default_weight : @numerics.Decimal
+  source : String
+  defined_in : String
+  weight_layer : String?
+}
+pub fn WireWeightedRule::equal(Self, Self) -> Bool
+pub fn WireWeightedRule::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireWeightedRule::not_equal(Self, Self) -> Bool
+pub fn WireWeightedRule::to_json(Self) -> @json.Json
+pub fn WireWeightedRule::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireWeightedRule
+pub impl @json.ToJson for WireWeightedRule
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct WireWorkflowConfig {
@@ -2845,8 +3063,7 @@ pub fn WorkspaceRef::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) struct WorkspaceSdlc {
   workspace : WorkspaceId
-  rollup_score : Int32
-  rollup_grade : String
+  rollup_outcome : WireScoreOutcome
   workflow : WireWorkflowConfig
   evaluations : ReadOnlyArray[WireItemEvaluation]
   policy_notes : ReadOnlyArray[String]

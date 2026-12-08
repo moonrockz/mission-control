@@ -8,6 +8,7 @@ import {
   "moonrockz/mission-control-web/reconnect",
   "moonrockz/mission-control-web/theme",
   "moonrockz/mission-control-web/ui",
+  "moonrockz/numerics",
   "moonrockz/resource/text",
   "moonrockz/resource/view",
 }
@@ -68,6 +69,8 @@ pub fn diagnostics_splitter_key(key~ : String, shift~ : Bool, DiagnosticsHeight)
 pub fn doc_content(ReviewDocId, WorkflowItem) -> DocContent
 
 pub fn finds(String, String, Array[String]) -> Bool
+
+pub fn format_shown_score(@numerics.Decimal) -> String
 
 pub fn frontmatter_offset(ReadOnlyArray[String], ReadOnlyArray[String]) -> Int32?
 
@@ -152,6 +155,8 @@ pub fn reconnect_digit_id(Int32) -> String
 pub let reconnect_raw_input_id : String
 
 pub fn resolve_slot_role(ReadOnlyArray[DockPanelRole], DockPanelRole?) -> DockPanelRole?
+
+pub fn sdlc_decode_notice(@ui.SdlcWireCommand) -> String
 
 pub let secondary_panel_key : String
 
@@ -1052,6 +1057,7 @@ pub(all) enum Effect {
   SpeakChunk(session_id~ : @ui.SpeechSessionId, chunk_index~ : @ui.ChunkIndex, chunk~ : @ui.SpeechChunk, rate~ : @ui.SpeechRate, voice~ : @ui.VoiceChoice)
   StopSpeech
   ScrollToSpeechSection(@ui.SectionIndex)
+  ScrollToSourceLine(Int32)
   StoreBrand(BrandConfig)
   PickBrandImage
   CopyText(String, String)
@@ -1521,6 +1527,7 @@ pub struct Model {
   next_mutation_id : Int64
   comments : CommentsState
   resource_views : ResourceViewsState
+  scorecards : ScorecardsState
   // private fields
 }
 pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, origin? : String, default_icon_url? : String?, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, navigation_pane? : NavigationPane, navigation_pane_width? : NavigationPaneWidth, secondary_sidebar? : SecondarySidebar, secondary_panel? : SecondaryPanel, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, inspector_width? : InspectorWidth, project_header? : ProjectHeader, window~ : WindowSize, color_scheme? : @theme.ColorScheme, appearance? : @theme.Appearance, word_wrap? : @ui.WordWrap, section_reading_time? : @ui.SectionReadingTime, voice_narration? : @ui.VoiceNarration, speech_rate? : @ui.SpeechRate, voice_choice? : @ui.VoiceChoice, browser_lang? : @ui.LanguageTag, brand? : BrandConfig) -> Self
@@ -1554,6 +1561,7 @@ pub fn Model::dictionary_load(Self, @app.WorkspaceId) -> DictionaryLoad
 pub fn Model::document_reading(Self, doc_key~ : String, doc_title~ : String, lines~ : ReadOnlyArray[String], has_frontmatter? : Bool) -> @ui.DocumentReading
 pub fn Model::document_text_load(Self, CommentDocKey) -> DocumentTextLoad?
 pub fn Model::equal(Self, Self) -> Bool
+pub fn Model::focused_source_line(Self) -> Int32?
 pub fn Model::has_perspectives(Self) -> Bool
 pub fn Model::inspector_panel_id(Self) -> String?
 pub fn Model::intent_load(Self, @app.WorkspaceId) -> IntentLoad
@@ -1564,6 +1572,7 @@ pub fn Model::is_live_inspector_open(Self) -> Bool
 pub fn Model::is_open_multi_workspace(Self, @app.ProjectId) -> Bool
 pub fn Model::is_over(Self) -> Bool
 pub fn Model::is_project_collapsed(Self, @app.ProjectId) -> Bool
+pub fn Model::item_scorecard_load(Self, @app.WorkspaceId, String) -> ScorecardLoad?
 pub fn Model::knowledge_load(Self, @app.WorkspaceId) -> KnowledgeLoad
 pub fn Model::live_inspector_item_id(Self) -> String?
 pub fn Model::narration_view_status(Self, @ui.DocumentKey) -> @ui.NarrationViewStatus
@@ -1584,6 +1593,8 @@ pub fn Model::range_composer(Self) -> (@text.TextRange, @ui.ComposerView)?
 pub fn Model::resolves_main_specs_review(Self, @app.WorkspaceIntent) -> Bool
 pub fn Model::resource_view_load(Self, CommentDocKey) -> ResourceViewLoad?
 pub fn Model::results(Self, String) -> Array[Action]
+pub fn Model::scorecard_load(Self, CommentDocKey) -> ScorecardLoad?
+pub fn Model::scoring_section(Self) -> @ui.ScoringSection?
 pub fn Model::sdlc_load(Self, @app.WorkspaceId) -> SdlcLoad
 pub fn Model::selected_inspector_panel(Self, ReadOnlyArray[@ui.DockPanel]) -> @ui.DockPanel?
 pub fn Model::selected_live_intent_item(Self, @app.WorkspaceIntent) -> @app.WireIntentItem?
@@ -1640,6 +1651,7 @@ pub(all) enum Msg {
   LandingSectionToggled(LandingSection)
   SdlcEvaluated(@app.WorkspaceId, @app.WorkspaceSdlc)
   SdlcFailed(@app.WorkspaceId, String)
+  SdlcDecodeFailed(@app.WorkspaceId, @ui.SdlcWireCommand, String)
   ProjectShown(@app.ShownProject)
   AppStopping
   HashChanged(Route)
@@ -1821,6 +1833,13 @@ pub(all) enum Msg {
   ResourceViewRead(CommentDocKey, @app.ResourceViewReply)
   ResourceViewFailed(CommentDocKey, String)
   ResourceViewDecodeFailed(CommentDocKey, String)
+  ScorecardRead(CommentDocKey, @app.ScorecardReply)
+  ScorecardFailed(CommentDocKey, String)
+  ScorecardDecodeFailed(CommentDocKey, String)
+  ItemScorecardRead(@app.WorkspaceId, String, @app.ScorecardReply)
+  ItemScorecardFailed(@app.WorkspaceId, String, String)
+  ItemScorecardDecodeFailed(@app.WorkspaceId, String, String)
+  ScoringActionTaken(@ui.ScoringAction)
   CommentActionTaken(@ui.CommentAction)
   SourceSelectionRead(@ui.SourceSelectionPoints?)
   LiveKbDocOpened(String)
@@ -2062,6 +2081,7 @@ pub struct ReadDoc {
   kind : DocKind
   file : String
   score : Score
+  grade : Grade
   read : Bool
 }
 pub fn ReadDoc::equal(Self, Self) -> Bool
@@ -2178,10 +2198,41 @@ pub struct Score {
 pub fn Score::Score(Int32) -> Self raise ScoreError
 pub fn Score::clamped(Int32) -> Self
 pub fn Score::equal(Self, Self) -> Bool
-pub fn Score::grade(Self) -> Grade
 pub fn Score::not_equal(Self, Self) -> Bool
 pub fn Score::to_repr(Self) -> @debug.Repr
 pub fn Score::value(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub struct ScorecardItemKey {
+  workspace : @app.WorkspaceId
+  item_id : String
+}
+pub fn ScorecardItemKey::equal(Self, Self) -> Bool
+pub fn ScorecardItemKey::not_equal(Self, Self) -> Bool
+pub fn ScorecardItemKey::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ScorecardLoad {
+  ScorecardLoading
+  ScorecardReady(@app.ScorecardReply)
+  ScorecardRefused(String)
+  ScorecardDecodeFailed(String)
+}
+pub fn ScorecardLoad::equal(Self, Self) -> Bool
+pub fn ScorecardLoad::not_equal(Self, Self) -> Bool
+pub fn ScorecardLoad::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ScorecardsState {
+  doc_loads : ReadOnlyArray[(CommentDocKey, ScorecardLoad)]
+  item_loads : ReadOnlyArray[(ScorecardItemKey, ScorecardLoad)]
+  viewing_container : (CommentDocKey, String)?
+  focused_source_line : (CommentDocKey, Int32)?
+  // private fields
+}
+pub fn ScorecardsState::equal(Self, Self) -> Bool
+pub fn ScorecardsState::not_equal(Self, Self) -> Bool
+pub fn ScorecardsState::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SdlcLoad {
@@ -2275,6 +2326,7 @@ pub(all) enum ServerCall {
   ReadWorkspaceComments(@app.WorkspaceRef)
   ReadDocumentText(@app.ReadDocumentText)
   ReadResourceView(@app.ReadResourceView)
+  ReadScorecard(@app.ReadScorecardRequest)
   AddComment(@app.AddComment, CommentWrite)
   SetThreadState(@app.SetThreadState)
   AttachResource(@app.AttachResource)
@@ -2623,6 +2675,7 @@ pub struct WorkflowItem {
   intent : String
   stage : StageId
   score : Score
+  grade : Grade
   progress : TaskProgress
   warnings : WarningCount
   artifacts : ReadOnlyArray[WorkflowArtifact]
@@ -2756,6 +2809,12 @@ pub using @reconnect {type ReconnectMode}
 pub using @reconnect {type ReconnectState}
 
 pub using @reconnect {type ReconnectSubmission}
+
+pub using @ui {type SdlcWireCommand}
+
+pub using @ui {type SourceLine}
+
+pub using @ui {type SourceLineError}
 
 pub using @ui {type WordWrap}
 

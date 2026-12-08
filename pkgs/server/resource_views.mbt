@@ -122,7 +122,9 @@ async fn read_openspec_lexicon(
 
 ///|
 /// Read-only command `read_resource_view`: builds the resource view of one
-/// workspace document without modifying any workspace file.
+/// workspace document without modifying any workspace file, applying the
+/// classifiers of the document's rule plan and any built-in `member-of`
+/// containment fact for live OpenSpec changes.
 async fn App::read_resource_view(
   self : App,
   request : @app.ReadResourceView,
@@ -140,12 +142,66 @@ async fn App::read_resource_view(
     limits=self.search_limits,
     problems,
   )
-  let lexicon = if path.to_text().has_prefix("openspec/") {
-    read_openspec_lexicon(paths, listings, problems)
+  let empty_dict = @core.DictionaryProfile(findings=[], audited_paths=[])
+  let loaded = load_workspace_rule_plans(
+    paths,
+    listings,
+    dictionary=empty_dict,
+    limits=self.classifier_limits.val,
+    on_policy_file_read?=self.on_policy_file_read.val,
+  )
+  if path.to_text().has_prefix("openspec/") {
+    for p in loaded.lexicon_problems {
+      problems.push(p)
+    }
+  }
+  let (plan, extra_plan_probs, enclosing_bundle, enclosing_doc) = loaded.plan_for_path(
+    path.to_text(),
+  )
+  for pp in plan.plan_problems() {
+    problems.push(InputNotUsed(path=pp.file, reason=pp.reason))
+  }
+  for ep in extra_plan_probs {
+    problems.push(InputNotUsed(path=path.to_text(), reason=ep))
+  }
+  let plan_classifiers = @core.extra_classifiers_from_plan(
+    plan,
+    bundle?=enclosing_bundle,
+    doc?=enclosing_doc,
+    limits=loaded.limits,
+    include_openspec=@core.should_include_openspec_classifiers(
+      path.to_text(),
+      bundle?=enclosing_bundle,
+    ),
+  )
+  let caller_facts : Array[(@view.Fact, @view.FactOrigin)] = match
+    @core.live_intent_id_for_path(request.workspace.workspace, path.to_text()) {
+    Some(id) =>
+      match
+        (Some(@scoring.ContainerRef(id=Show::to_string(id))) catch {
+          _ => None
+        }) {
+        Some(container) => [@scoring.containment_fact(container)]
+        None => []
+      }
+    None => []
+  }
+  let lexicon = if @core.should_include_openspec_classifiers(
+      path.to_text(),
+      bundle?=enclosing_bundle,
+    ) {
+    loaded.lexicon
   } else {
     None
   }
-  let ctx = @core.ViewContext(subject~, lexicon?)
+  let ctx = @core.ViewContext(
+    subject~,
+    classifiers=plan_classifiers[:],
+    lexicon?,
+    caller_facts=caller_facts[:],
+    limits=loaded.limits,
+    classifier_mode=PlanOrdered,
+  )
   let outcome = @core.resource_view_of(text, ctx) catch {
     e => raise Refusal("could not build resource view: \{@debug.to_string(e)}")
   }

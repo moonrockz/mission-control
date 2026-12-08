@@ -142,7 +142,8 @@ Feature: Rego validation rules
     And the rule "rule-override-refused" reports a finding mentioning "decision-needs-owner"
 
   Scenario: Standalone Rego rule replaces an earlier rule
-    Given the "configuration" layer uses the rule pack "rules/base.yaml":
+    Given the configuration marks "decision-needs-owner" as overridable
+    And the "configuration" layer uses the rule pack "rules/base.yaml":
       """
       pack: base
       rules:
@@ -171,6 +172,37 @@ Feature: Rego validation rules
     Then the rule "decision-needs-owner" does not run
     And the rule "strict-decision-owner" replaces "decision-needs-owner"
     And the findings of the rule "strict-decision-owner" are "/decisions/0002.md"
+
+  Scenario: Standalone Rego rule cannot replace a non-overridable rule
+    Given the "configuration" layer uses the rule pack "rules/base.yaml":
+      """
+      pack: base
+      rules:
+        - name: decision-needs-owner
+          severity: warn
+          select: { type: Decision }
+          require: { fields: [owner] }
+      """
+    And the "bundle" layer uses the Rego policy "rules/strict.rego":
+      """
+      package okf.strict
+
+      # METADATA
+      # custom:
+      #   okf:
+      #     rule: strict-decision-owner
+      #     severity: error
+      #     replaces: decision-needs-owner
+      deny_strict contains {"path": doc.path, "message": "strict owner check"} if {
+        some doc in input.documents
+        doc.type == "Decision"
+        not doc.fields.owner
+      }
+      """
+    When the knowledge at "/docs" is validated with the rule layers
+    Then the rule "decision-needs-owner" runs
+    And the rule "strict-decision-owner" runs
+    And the rule "rule-override-refused" reports a finding mentioning "decision-needs-owner"
 
   Scenario: StepBudget exhaustion is contained as an error finding
     Given the "configuration" layer uses the Rego policy "rules/runaway.rego":
@@ -203,3 +235,149 @@ Feature: Rego validation rules
     When the knowledge at "/docs" is validated with the rule layers
     Then the rule "runaway-check" reports an "error" finding mentioning "budget"
     And the rule "healthy-check" reports "still runs"
+
+  Scenario: YAML rule pack with a Rego classifier
+    Given the file "/docs/runbooks/restart.md":
+      """
+      ---
+      type: Runbook
+      title: Restart service
+      ---
+      # Restart
+
+      > Warning: drain traffic first
+      """
+    And the "configuration" layer uses the rule pack "rules/runbooks.yaml":
+      """
+      pack: runbooks
+      classify:
+        - name: runbook-warning
+          in: { type: Runbook }
+          rego: |
+            package runbook
+            facts contains {"part": p.key, "key": "type", "value": "Warning"} if {
+              some p in input.parts
+              p.kind == "quote"
+              some l in input.lines
+              l.number == p.first_line
+              startswith(l.text, "> Warning")
+            }
+      rules:
+        - name: runbook-needs-warning
+          severity: error
+          select: { type: Runbook }
+          parts: { of: { type: Warning }, min: 1 }
+      """
+    When the knowledge at "/docs" is validated with the rule layers
+    Then the rule "runbook-needs-warning" reports no finding
+    And the view of "/runbooks/restart.md" has 1 parts of type "Warning"
+
+  Scenario: Standalone Rego policy with a classifier
+    Given the file "/docs/decisions/0003.md":
+      """
+      ---
+      type: Decision
+      title: Risky move
+      ---
+      # Risky move
+
+      > Risk: irreversible migration
+      """
+    And the "configuration" layer uses the Rego policy "rules/risk.rego":
+      """
+      package okf.risk
+
+      # METADATA
+      # custom:
+      #   okf:
+      #     classifier: decision-risk
+      facts contains {"part": p.key, "key": "type", "value": "Risk"} if {
+        some p in input.parts
+        p.kind == "quote"
+      }
+      """
+    When the knowledge at "/docs" is validated with the rule layers
+    Then the view of "/decisions/0003.md" has 1 parts of type "Risk"
+
+  Scenario: Policy root parts check ignores bundle Rego classifier and changes only its note
+    Given the file "/docs/runbooks/restart.md":
+      """
+      ---
+      type: Runbook
+      title: Restart service
+      ---
+      # Restart
+
+      > Warning: drain traffic first
+      """
+    And the "configuration" layer uses the rule pack "rules/root.yaml":
+      """
+      pack: root
+      rules:
+        - name: runbook-needs-warning
+          severity: error
+          select: { type: Runbook }
+          parts: { of: { type: Warning }, min: 1 }
+      """
+    And the "bundle" layer uses the rule pack "docs/.rules/bundle.yaml":
+      """
+      pack: bundle-runbooks
+      classify:
+        - name: bundle-warning
+          in: { type: Runbook }
+          rego: |
+            package bwarn
+            facts contains {"part": p.key, "key": "type", "value": "Warning"} if {
+              some p in input.parts
+              p.kind == "quote"
+            }
+      """
+    When the knowledge at "/docs" is validated with the rule layers
+    Then the rule "runbook-needs-warning" reports an "error" finding mentioning "which this rule does not trust"
+
+  Scenario: Failed Rego classifier of a bundle layer and sequence with pattern classifier
+    Given the file "/docs/runbooks/restart.md":
+      """
+      ---
+      type: Runbook
+      title: Restart service
+      ---
+      # Restart
+
+      ## Step 1
+
+      Do the work.
+      """
+    And the "bundle" layer uses the rule pack "docs/.rules/seq.yaml":
+      """
+      pack: seq
+      classify:
+        - name: broken-first
+          in: { type: Runbook }
+          rego: |
+            package broken
+            facts := 42
+        - name: step-after
+          in: { type: Runbook }
+          match: { kind: section, level: 2, title: "Step {n}" }
+          assert: { type: Step }
+      """
+    When the knowledge at "/docs" is validated with the rule layers
+    Then the rule "rego-classifier-failed" reports an "error" finding mentioning "broken-first in docs/.rules/seq.yaml:"
+    And the view of "/runbooks/restart.md" has 1 parts of type "Step"
+
+  Scenario: Rego classifier failing at a host step limit
+    Given the host limit for one Rego classifier is 2 steps
+    And the "configuration" layer uses the rule pack "rules/limited.yaml":
+      """
+      pack: limited
+      classify:
+        - name: heavy-classifier
+          rego:
+            budget: 100000
+            module: |
+              package heavy
+              facts := [{"part": p.key, "key": "type", "value": "Tagged"} | some p in input.parts]
+      """
+    When the knowledge at "/docs" is validated with the rule layers
+    Then the rule "rego-classifier-failed" reports an "error" finding mentioning "host limit of 2 steps for one classifier exceeded"

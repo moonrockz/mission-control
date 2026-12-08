@@ -141,7 +141,7 @@ fn TestApp::record_call(
         request: ws_ref.to_json().stringify(),
         success: raw => {
           decode_or_fail(raw, v => send(SdlcEvaluated(ws_ref.workspace, v)), msg => {
-            send(SdlcFailed(ws_ref.workspace, msg))
+            send(SdlcDecodeFailed(ws_ref.workspace, EvaluateWorkspaceSdlc, msg))
           })
         },
         failure: msg => send(SdlcFailed(ws_ref.workspace, msg)),
@@ -154,7 +154,15 @@ fn TestApp::record_call(
           decode_or_fail(
             raw,
             v => send(SdlcEvaluated(req.workspace.workspace, v)),
-            msg => send(SdlcFailed(req.workspace.workspace, msg)),
+            msg => {
+              send(
+                SdlcDecodeFailed(
+                  req.workspace.workspace,
+                  SaveWorkspaceWorkflow,
+                  msg,
+                ),
+              )
+            },
           )
         },
         failure: msg => send(SdlcFailed(req.workspace.workspace, msg)),
@@ -374,6 +382,55 @@ fn TestApp::record_call(
         failure: msg => send(ResourceViewFailed(key, msg)),
       })
     }
+    ReadScorecard(req) =>
+      self.calls.push({
+        route: @app.wire_name("read_scorecard"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          match req.target {
+            Document(path~) => {
+              let key : CommentDocKey = {
+                workspace: req.workspace.workspace,
+                path,
+              }
+              decode_or_fail(raw, v => send(ScorecardRead(key, v)), msg => {
+                send(ScorecardDecodeFailed(key, msg))
+              })
+            }
+            Item(item_id~) =>
+              decode_or_fail(
+                raw,
+                v => {
+                  send(ItemScorecardRead(req.workspace.workspace, item_id, v))
+                },
+                msg => {
+                  send(
+                    ItemScorecardDecodeFailed(
+                      req.workspace.workspace,
+                      item_id,
+                      msg,
+                    ),
+                  )
+                },
+              )
+            Workspace => ()
+          }
+        },
+        failure: msg => {
+          match req.target {
+            Document(path~) =>
+              send(
+                ScorecardFailed(
+                  { workspace: req.workspace.workspace, path, },
+                  msg,
+                ),
+              )
+            Item(item_id~) =>
+              send(ItemScorecardFailed(req.workspace.workspace, item_id, msg))
+            Workspace => ()
+          }
+        },
+      })
     AddComment(req, write) => {
       let ws = req.workspace.workspace
       self.calls.push({
@@ -1880,8 +1937,7 @@ test "workspace sources load on workspace activation and refetch on every open o
   }
   let empty_sdlc : @app.WorkspaceSdlc = {
     workspace: w1.id,
-    rollup_score: 100,
-    rollup_grade: "A",
+    rollup_outcome: Unscored,
     workflow: {
       preset: "openspec-sdlc-v1",
       min_scorecard: 85,

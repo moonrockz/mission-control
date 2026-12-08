@@ -84,3 +84,51 @@ async fn[X] limited_folder(
   }
   answer.val.unwrap_or(folder)
 }
+
+///|
+/// Strictly resolves the canonical real path of an existing file or folder.
+/// Unlike `real_folder`, fails closed (`None`) on any error (`ENOENT`,
+/// `EACCES`, `ELOOP`, invalid path) or timeout, so security containment checks
+/// never accept an unverified fallback path.
+pub async fn[X] real_folder_strict(
+  folder : @core.FolderPath,
+  reads~ : @async.TaskGroup[X],
+) -> @core.FolderPath? noraise {
+  limited_folder_strict(folder, reads~, limit=state_limit, read=async fn(
+    f,
+  ) noraise {
+    Some(real_path(f)) catch {
+      _ => None
+    }
+  })
+}
+
+///|
+async fn[X] limited_folder_strict(
+  folder : @core.FolderPath,
+  reads~ : @async.TaskGroup[X],
+  limit~ : Duration,
+  read~ : async (@core.FolderPath) -> @core.FolderPath? noraise,
+) -> @core.FolderPath? noraise {
+  let done = Ref(false)
+  let answer : Ref[@core.FolderPath?] = Ref(None)
+  let end = @cond_var.Cond()
+  reads.spawn_bg(no_wait=true, () => {
+    answer.val = read(folder)
+    done.val = true
+    end.broadcast()
+  })
+  (@async.with_timeout_opt(limit.millis(), () => {
+    while !done.val {
+      end.wait()
+    }
+  })
+  |> ignore) catch {
+    _ => ()
+  }
+  if done.val {
+    answer.val
+  } else {
+    None
+  }
+}

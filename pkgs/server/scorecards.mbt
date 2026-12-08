@@ -1,0 +1,1215 @@
+// Server shell for workspace rule plans, policy-file checked reads,
+// `evaluate_workspace_sdlc`, `save_workspace_workflow`, and `read_scorecard`
+// (SRV-1, SRV-2, SCORE-5).
+
+///|
+priv enum PolicyFileRead {
+  PolicyMissing
+  PolicyRefused(String)
+  PolicyText(String)
+}
+
+///|
+priv enum PolicyFileInspect {
+  InspectMissing
+  InspectRefused(String)
+  InspectOk(real_path~ : String, size~ : Int64)
+}
+
+///|
+/// Joins a relative path string (possibly containing `.` or `..`) onto `base`
+/// without accessing the filesystem, using `@core.FolderPath::resolve` so
+/// Windows UNC roots are preserved and drive-relative paths (`C:a.yaml`) are
+/// rejected.
+fn resolve_candidate_path(
+  base : @core.FolderPath,
+  raw_text : String,
+) -> @core.FolderPath? {
+  if raw_text.is_empty() {
+    return None
+  }
+  Some(@core.FolderPath::resolve(raw_text, base)) catch {
+    _ => None
+  }
+}
+
+///|
+fn server_policy_path_style() -> @packs.PolicyPathStyle {
+  match @async.platform {
+    Windows => Windows
+    Linux | MacOS => Posix
+  }
+}
+
+///|
+/// Inspects a candidate policy file with `@packs.check_policy_file` (real-path
+/// containment inside `required_root`, regular file kind, and <= 2 MiB size)
+/// WITHOUT reading any byte of content. Checks unresolved containment before
+/// touching the filesystem so `../` paths cannot probe external file existence.
+async fn inspect_policy_file_checked(
+  display_path~ : String,
+  target : @core.FolderPath,
+  base_root : @core.FolderPath,
+  required_root : @core.FolderPath,
+) -> PolicyFileInspect noraise {
+  let path_style = server_policy_path_style()
+  let target_str = target.to_string()
+  let base_root_str = base_root.to_string()
+  let root_str = required_root.to_string()
+  if !@packs.policy_path_contained_in(
+      target_str,
+      base_root_str,
+      style=Some(path_style),
+    ) &&
+    !@packs.policy_path_contained_in(
+      target_str,
+      root_str,
+      style=Some(path_style),
+    ) {
+    return InspectRefused(
+      @packs.PolicyFileError::OutsideRoot(path=display_path, root=root_str).message(),
+    )
+  }
+  let _ = @fs.kind(target_str, follow_symlink=false) catch {
+    err if is_missing(err) => return InspectMissing
+    err =>
+      return InspectRefused(
+        "cannot inspect `\{display_path}`: \{reason_of(err)}",
+      )
+  }
+  let real = real_path(target) catch {
+    err if is_missing(err) =>
+      return InspectRefused(
+        "refused policy file `\{display_path}`: target does not exist",
+      )
+    err =>
+      return InspectRefused(
+        "cannot resolve real path of `\{display_path}`: \{reason_of(err)}",
+      )
+  }
+  let real_str = real.to_string()
+  // Check containment BEFORE opening or inspecting the target file so an
+  // escaping symlink never touches out-of-workspace files.
+  if !@packs.policy_path_contained_in(
+      real_str,
+      root_str,
+      style=Some(path_style),
+    ) {
+    return InspectRefused(
+      @packs.PolicyFileError::OutsideRoot(path=display_path, root=root_str).message(),
+    )
+  }
+  let fs_kind = @fs.kind(real_str, follow_symlink=true) catch {
+    err =>
+      return InspectRefused(
+        "cannot inspect `\{display_path}`: \{reason_of(err)}",
+      )
+  }
+  let kind : @packs.PolicyFileKind = match fs_kind {
+    Regular => Regular
+    Directory => Directory
+    SymLink => SymLink
+    _ => Other
+  }
+  if !(kind is Regular) {
+    return InspectRefused(
+      @packs.PolicyFileError::NotRegularFile(path=display_path, kind~).message(),
+    )
+  }
+  let size : Int64 = try {
+    let f = @fs.open(real_str, mode=ReadOnly)
+    defer f.close()
+    f.size()
+  } catch {
+    err =>
+      return InspectRefused(
+        "cannot read size of `\{display_path}`: \{reason_of(err)}",
+      )
+  }
+  match
+    @packs.check_policy_file(
+      display_path~,
+      real_path=real_str,
+      required_root=Some(root_str),
+      kind~,
+      size~,
+      style=Some(path_style),
+    ) {
+    Err(err) => InspectRefused(err.message())
+    Ok(_) => InspectOk(real_path=real_str, size~)
+  }
+}
+
+///|
+/// Reads UTF-8 text from an already-inspected policy file up to `limit_bytes`.
+async fn read_inspected_policy_file(
+  display_path~ : String,
+  real_path : String,
+  limit_bytes : Int64,
+) -> PolicyFileRead noraise {
+  let read = read_limited(real_path, limit_bytes) catch {
+    err =>
+      return PolicyRefused("cannot read `\{display_path}`: \{reason_of(err)}")
+  }
+  match read {
+    NoFile => PolicyMissing
+    OverLimit =>
+      PolicyRefused(
+        "refused policy file `\{display_path}`: exceeds \{limit_bytes} byte limit",
+      )
+    Content(bytes) => PolicyText(@utf8.decode_lossy(bytes[:]))
+  }
+}
+
+///|
+/// Checks a candidate configuration or policy file with `@packs.check_policy_file`
+/// (real-path containment inside `required_root`, regular file kind, and <= 2 MiB
+/// size) BEFORE reading any byte of content.
+async fn read_policy_file_checked(
+  display_path~ : String,
+  target : @core.FolderPath,
+  base_root : @core.FolderPath,
+  required_root : @core.FolderPath,
+) -> PolicyFileRead noraise {
+  match
+    inspect_policy_file_checked(display_path~, target, base_root, required_root) {
+    InspectMissing => PolicyMissing
+    InspectRefused(reason) => PolicyRefused(reason)
+    InspectOk(real_path~, ..) =>
+      read_inspected_policy_file(
+        display_path~,
+        real_path,
+        @packs.max_policy_file_bytes,
+      )
+  }
+}
+
+///|
+fn make_server_pack_origin(display_path : String) -> @packs.PackOrigin {
+  @packs.PackOrigin(display_path) catch {
+    _ =>
+      @packs.PackOrigin("pack") catch {
+        _ => abort("fallback pack origin is invalid")
+      }
+  }
+}
+
+///|
+fn make_server_source_size(bytes : Int64) -> @packs.SourceByteSize {
+  @packs.SourceByteSize(bytes) catch {
+    _ =>
+      @packs.SourceByteSize(0L) catch {
+        _ => abort("zero source byte size is valid")
+      }
+  }
+}
+
+///|
+/// Prepares one candidate rule pack or standalone `.rego` file for `ADMIT-1`
+/// admission-limited loading: runs containment/kind/2-MiB checks first, and
+/// reads bytes ONLY when the candidate fits within both the 256-source slot cap
+/// and the 262,144-byte admission cap.
+async fn prepare_server_candidate_source(
+  display_path : String,
+  base : @core.FolderPath,
+  required_root : @core.FolderPath,
+  slot_index : Int32,
+  on_policy_file_read : ((String) -> Unit)?,
+) -> @packs.CandidateSource noraise {
+  let origin = make_server_pack_origin(display_path)
+  let kind : @packs.CandidateSourceKind = if display_path.has_suffix(".rego") {
+    StandaloneRego
+  } else {
+    YamlPack
+  }
+  if slot_index >= @packs.admission_max_sources {
+    return @packs.CandidateSource(
+      origin~,
+      kind~,
+      size=make_server_source_size(0L),
+      read_text=() => Err("slot cap exceeded; source must not be opened"),
+    )
+  }
+  guard resolve_candidate_path(base, display_path) is Some(target) else {
+    return @packs.CandidateSource(
+      origin~,
+      kind~,
+      size=make_server_source_size(0L),
+      read_text=() => Err("invalid policy file path `\{display_path}`"),
+    )
+  }
+  match
+    inspect_policy_file_checked(display_path~, target, base, required_root) {
+    InspectMissing =>
+      @packs.CandidateSource(origin~, kind~, size=make_server_source_size(0L), read_text=() => {
+        Err("file not found: `\{display_path}`")
+      })
+    InspectRefused(reason) =>
+      @packs.CandidateSource(origin~, kind~, size=make_server_source_size(0L), read_text=() => {
+        Err(reason)
+      })
+    InspectOk(real_path~, size~) =>
+      if size > @packs.admission_max_source_bytes {
+        @packs.CandidateSource(
+          origin~,
+          kind~,
+          size=make_server_source_size(size),
+          read_text=() => Err("size cap exceeded; source must not be read"),
+        )
+      } else {
+        if on_policy_file_read is Some(hook) {
+          hook(display_path)
+        }
+        let read_result : Result[String, String] = match
+          read_inspected_policy_file(
+            display_path~,
+            real_path,
+            @packs.admission_max_source_bytes,
+          ) {
+          PolicyText(text) => Ok(text)
+          PolicyMissing => Err("file not found: `\{display_path}`")
+          PolicyRefused(reason) => Err(reason)
+        }
+        @packs.CandidateSource(
+          origin~,
+          kind~,
+          size=make_server_source_size(size),
+          read_text=() => read_result,
+        )
+      }
+  }
+}
+
+///|
+/// Loads ONLY the committed project configuration files in the workspace root
+/// (never local override, user, system, or environment settings).
+async fn load_committed_project_config(
+  paths : CommentsPaths,
+) -> @core.CommittedProjectKbConfig noraise {
+  let found : Array[(String, String)] = []
+  for rel in @core.committed_project_config_files {
+    let target = match resolve_candidate_path(paths.root, rel) {
+      Some(p) => p
+      None =>
+        return Failed(
+          file=rel,
+          reason="cannot resolve committed configuration path `\{rel}`",
+        )
+    }
+    match
+      read_policy_file_checked(
+        display_path=rel,
+        target,
+        paths.root,
+        paths.real_root,
+      ) {
+      PolicyMissing => ()
+      PolicyRefused(reason) => return Failed(file=rel, reason~)
+      PolicyText(content) => found.push((rel, content))
+    }
+  }
+  @core.parse_committed_project_kb_settings(found[:])
+}
+
+///|
+fn should_skip_walk_dir(name : String) -> Bool {
+  name == ".git" ||
+  name == "node_modules" ||
+  name == "_build" ||
+  name == ".mooncakes" ||
+  name == "target" ||
+  name == ".mission-control" ||
+  name == ".dev"
+}
+
+///|
+/// Walks the workspace tree to discover all OKF bundle directories (containing
+/// `index.md`) and whether an `openspec/` tree exists.
+async fn discover_workspace_bundles_for_scoring(
+  listings : Listings,
+) -> (Bool, Array[String]) noraise {
+  let okf_roots : Array[String] = []
+  let mut has_openspec = false
+  let queue : Array[(String, Int32)] = [("", 0)]
+  let mut head = 0
+  while head < queue.length() {
+    let (dir, depth) = queue[head]
+    head += 1
+    if depth > 16 {
+      continue
+    }
+    match listings.names_of(dir) {
+      Listed(names) => {
+        let sorted = names.copy()
+        sorted.sort_by((a, b) => a.lexical_compare(b))
+        if dir == "openspec" &&
+          (
+            sorted.contains("specs") ||
+            sorted.contains("changes") ||
+            sorted.contains("config.yaml")
+          ) {
+          has_openspec = true
+          // Do not descend into an OpenSpec tree; it is a single bundle root.
+          continue
+        } else if sorted.contains("index.md") {
+          okf_roots.push(dir)
+          // Do not split nested sub-indexes into separate bundles (matches kb validate).
+          continue
+        }
+        for name in sorted {
+          if should_skip_walk_dir(name) {
+            continue
+          }
+          let child = if dir.is_empty() { name } else { "\{dir}/\{name}" }
+          if listings.names_of(child) is Listed(_) {
+            queue.push((child, depth + 1))
+          }
+        }
+      }
+      OutsideRoot | Unlisted => ()
+    }
+  }
+  okf_roots.sort_by((a, b) => a.lexical_compare(b))
+  (has_openspec, okf_roots)
+}
+
+///|
+/// Default maximum number of Markdown files collected per bundle during scoring
+/// discovery.
+let default_max_bundle_markdown_files : Int32 = 1024
+
+///|
+/// Traverses a single subtree (depth-first, bounded by `max_files` and depth
+/// 16), returning `true` if any Markdown file or subdirectory was omitted by a
+/// limit.
+async fn walk_bundle_markdown_subtree(
+  paths : CommentsPaths,
+  listings : Listings,
+  root_dir : String,
+  start_dir : String,
+  start_depth : Int32,
+  skip_dirs : ArrayView[String],
+  max_files : Int32,
+  out : Array[(String, String)],
+  seen : Map[String, Bool],
+) -> Bool noraise {
+  let mut truncated = false
+  let stack : Array[(String, Int32)] = [(start_dir, start_depth)]
+  while !stack.is_empty() {
+    guard stack.pop() is Some((dir, depth)) else { break }
+    if seen.contains(dir) {
+      continue
+    }
+    if depth > 16 {
+      truncated = true
+      continue
+    }
+    if dir != root_dir && skip_dirs.contains(dir) {
+      continue
+    }
+    seen[dir] = true
+    match listings.names_of(dir) {
+      Listed(names) => {
+        let sorted = names.copy()
+        sorted.sort_by((a, b) => a.lexical_compare(b))
+        let subdirs : Array[(String, Int32)] = []
+        for name in sorted {
+          if should_skip_walk_dir(name) {
+            continue
+          }
+          let child = if dir.is_empty() { name } else { "\{dir}/\{name}" }
+          if name.has_suffix(".md") {
+            if out.length() >= max_files {
+              truncated = true
+              return true
+            }
+            if (Some(@resource.WorkspacePath(child)) catch { _ => None })
+              is Some(ws_p) {
+              if read_document_raw(paths, listings, ws_p) is RawOf(raw) {
+                out.push((child, raw))
+              }
+            }
+          } else if listings.names_of(child) is Listed(_) {
+            if !seen.contains(child) &&
+              !(child != root_dir && skip_dirs.contains(child)) {
+              subdirs.push((child, depth + 1))
+            }
+          }
+        }
+        // Push in reverse order so lexicographically earlier directories pop first.
+        let mut idx = subdirs.length() - 1
+        while idx >= 0 {
+          stack.push(subdirs[idx])
+          idx -= 1
+        }
+      }
+      OutsideRoot | Unlisted => ()
+    }
+  }
+  truncated
+}
+
+///|
+/// Collects Markdown files (`.md`) under `root_dir` (excluding nested bundle
+/// roots in `skip_dirs`) using bounded `read_document_raw`. For an OpenSpec
+/// tree (`root_dir == "openspec"`), visits live change packets under
+/// `openspec/changes/<id>` (excluding `archive`) before `openspec/specs` and
+/// `openspec/changes/archive`. Returns `(files, truncated)` where `truncated`
+/// is `true` if any Markdown file or subdirectory was omitted by the file or
+/// depth cap.
+async fn read_bundle_markdown_files(
+  paths : CommentsPaths,
+  listings : Listings,
+  root_dir : String,
+  skip_dirs : ArrayView[String],
+  max_files~ : Int32 = default_max_bundle_markdown_files,
+) -> (Array[(String, String)], Bool) noraise {
+  let out : Array[(String, String)] = []
+  let seen : Map[String, Bool] = Map([])
+  let mut truncated = false
+  if root_dir == "openspec" {
+    // Phase 1: prioritize live change packets under `openspec/changes/*`
+    // (excluding `archive`) so deep delta specs are never starved by main specs.
+    if listings.names_of("openspec/changes") is Listed(change_names) {
+      let sorted_changes = change_names.copy()
+      sorted_changes.sort_by((a, b) => a.lexical_compare(b))
+      for name in sorted_changes {
+        if name == "archive" || should_skip_walk_dir(name) {
+          continue
+        }
+        let child = "openspec/changes/\{name}"
+        if listings.names_of(child) is Listed(_) {
+          if walk_bundle_markdown_subtree(
+              paths, listings, root_dir, child, 2, skip_dirs, max_files, out, seen,
+            ) {
+            truncated = true
+          }
+        }
+      }
+    }
+  }
+  // Phase 2: walk remaining subtrees deterministically.
+  if walk_bundle_markdown_subtree(
+      paths, listings, root_dir, root_dir, 0, skip_dirs, max_files, out, seen,
+    ) {
+    truncated = true
+  }
+  (out, truncated)
+}
+
+///|
+fn okf_conformance_of(bundle : @okf.Bundle) -> @okf.RuleSet {
+  match bundle.okf_version() {
+    Some(V03) => @okf.okf_v03_conformance()
+    _ => @okf.okf_v02_conformance()
+  }
+}
+
+///|
+priv struct PreparedBundleMeta {
+  root_rel : String
+  label : @okf.BundleLabel
+  bundle : @okf.Bundle
+  own : @packs.KbSettings
+  index_failed : String?
+  truncated : Bool
+  extra_problems : Array[String]
+  bundle_folder : @core.FolderPath?
+  real_bundle_root : @core.FolderPath?
+  pack_paths : Array[String]
+}
+
+///|
+priv struct LoadedWorkspaceRulePlans {
+  root_plan : @packs.RulePlan
+  bundles : Array[@core.ScoringBundleInput]
+  root_extra_problems : Array[String]
+  lexicon : @ears.Lexicon?
+  lexicon_problems : Array[@app.WireViewProblem]
+  limits : @packs.RegoClassifierLimits
+  effective_settings : @packs.KbSettings
+  config_failure : (String, String)?
+  ordered_root_sources : ReadOnlyArray[@packs.RuleSource]
+  bundle_layers : Map[String, Array[@packs.Layer]]
+}
+
+///|
+/// Rebuilds the rule plans with an updated `dictionary` profile while reusing
+/// every already-loaded rule pack and policy file (no additional disk reads).
+fn LoadedWorkspaceRulePlans::with_dictionary(
+  self : LoadedWorkspaceRulePlans,
+  dictionary : @core.DictionaryProfile,
+) -> LoadedWorkspaceRulePlans {
+  let openspec = @openspec.OpenSpecProfile(lexicon?=self.lexicon)
+  let policy = @core.build_server_policy_layer(
+    self.effective_settings,
+    openspec~,
+    dictionary~,
+    ordered_root_sources=self.ordered_root_sources[:],
+  )
+  let mut root_plan = @packs.RulePlan::merge(
+    [@okf.okf_v03_conformance(), @okf.advisory()],
+    policy,
+    [],
+    limits=self.limits,
+  )
+  if self.config_failure is Some((file, reason)) {
+    root_plan = root_plan.with_configuration_problem(file, reason)
+  }
+  let bundles : Array[@core.ScoringBundleInput] = []
+  for b in self.bundles {
+    let layers : Array[@packs.Layer] = match
+      self.bundle_layers.get(b.root_rel) {
+      Some(l) => l
+      None => []
+    }
+    let mut b_plan = @packs.RulePlan::merge(
+      [okf_conformance_of(b.bundle), @okf.advisory()],
+      policy,
+      layers[:],
+      limits=self.limits,
+    )
+    if self.config_failure is Some((file, reason)) {
+      b_plan = b_plan.with_configuration_problem(file, reason)
+    }
+    bundles.push(
+      @core.ScoringBundleInput(
+        root_rel=b.root_rel,
+        bundle=b.bundle,
+        plan=b_plan,
+        extra_problems=b.extra_problems[:],
+      ),
+    )
+  }
+  { ..self, root_plan, bundles, }
+}
+
+///|
+/// Builds a prepared pure `@core.OpenSpecAdapterContext` from loaded workspace
+/// rule plans and an optional shared per-request view cache.
+fn make_server_intent_adapter_context(
+  workspace_id : @app.WorkspaceId,
+  loaded : LoadedWorkspaceRulePlans,
+  shared_views? : Map[String, (@text.DocumentText, @view.ResourceView)],
+) -> @core.OpenSpecAdapterContext {
+  let classifiers_for_path = (rel_path : String) => {
+    let (plan, _, bundle, doc) = loaded.plan_for_path(rel_path)
+    @core.extra_classifiers_from_plan(
+      plan,
+      bundle?,
+      doc?,
+      limits=loaded.limits,
+      include_openspec=@core.should_include_openspec_classifiers(
+        rel_path,
+        bundle?,
+      ),
+    )
+  }
+  let caller_facts_for_path = (rel_path : String) => {
+    match @core.live_intent_id_for_path(workspace_id, rel_path) {
+      Some(id) =>
+        match
+          (Some(@scoring.ContainerRef(id=Show::to_string(id))) catch {
+            _ => None
+          }) {
+          Some(container) => [@scoring.containment_fact(container)]
+          None => []
+        }
+      None => []
+    }
+  }
+  let precomputed_views : ((String) -> (@text.DocumentText, @view.ResourceView)?)? = match
+    shared_views {
+    Some(cache) => Some(rel_path => cache.get(rel_path))
+    None => None
+  }
+  @core.OpenSpecAdapterContext(
+    classifiers_for_path~,
+    lexicon?=loaded.lexicon,
+    limits=loaded.limits,
+    precomputed_views?,
+    caller_facts_for_path~,
+    classifier_mode=PlanOrdered,
+  )
+}
+
+///|
+/// Finds the rule plan, extra problems, and enclosing bundle/document for a
+/// specific workspace-relative path: the innermost enclosing bundle's plan, or
+/// the policy-root plan when the path is in no bundle.
+fn LoadedWorkspaceRulePlans::plan_for_path(
+  self : LoadedWorkspaceRulePlans,
+  rel_path : String,
+) -> (@packs.RulePlan, Array[String], @okf.Bundle?, @okf.Document?) {
+  let mut best : (Int32, @core.ScoringBundleInput)? = None
+  for b in self.bundles {
+    let matches = if b.root_rel.is_empty() {
+      true
+    } else {
+      rel_path == b.root_rel || rel_path.has_prefix(b.root_rel + "/")
+    }
+    if matches {
+      let depth = b.root_rel.length()
+      match best {
+        None => best = Some((depth, b))
+        Some((prev_depth, _)) if depth > prev_depth => best = Some((depth, b))
+        _ => ()
+      }
+    }
+  }
+  match best {
+    Some((_, b)) => {
+      let doc = b.bundle
+        .documents()
+        .iter()
+        .find_first(d => d.store_path().to_string() == rel_path)
+      (b.plan, b.extra_problems.iter().collect(), Some(b.bundle), doc)
+    }
+    None => (self.root_plan, self.root_extra_problems.copy(), None, None)
+  }
+}
+
+///|
+/// Loads committed project configuration, policy-root sources, optional OpenSpec
+/// lexicon, and every in-workspace bundle with its merged rule plan, enforcing
+/// `ADMIT-1` admission limits via `@packs.load_plan_sources` before reading or
+/// compiling pack or `.rego` policy files.
+async fn load_workspace_rule_plans(
+  paths : CommentsPaths,
+  listings : Listings,
+  dictionary~ : @core.DictionaryProfile,
+  limits~ : @packs.RegoClassifierLimits = @packs.RegoClassifierLimits::default(),
+  on_policy_file_read? : (String) -> Unit,
+  max_bundle_files~ : Int32 = default_max_bundle_markdown_files,
+) -> LoadedWorkspaceRulePlans noraise {
+  let lexicon_problems : Array[@app.WireViewProblem] = []
+  let lexicon = read_openspec_lexicon(paths, listings, lexicon_problems)
+  let openspec = @openspec.OpenSpecProfile(lexicon?)
+  let cfg = load_committed_project_config(paths)
+  let root_extra_problems : Array[String] = []
+  let root_pack_paths : Array[String] = []
+  let (effective_settings, config_failure) : (
+    @packs.KbSettings,
+    (String, String)?,
+  ) = match cfg {
+    Failed(file~, reason~) => (@packs.KbSettings::empty(), Some((file, reason)))
+    Loaded(settings~, problems~) => {
+      for p in problems {
+        let where_ = match p.origin {
+          Some(o) => " (\{o})"
+          None => ""
+        }
+        root_extra_problems.push("\{p.key}\{where_}: \{p.message}")
+      }
+      for src_ref in settings.uses {
+        if src_ref is PackPath(path) {
+          root_pack_paths.push(path)
+        }
+      }
+      (settings, None)
+    }
+  }
+
+  let (has_openspec, okf_roots) = discover_workspace_bundles_for_scoring(
+    listings,
+  )
+  let all_skip : Array[String] = okf_roots.copy()
+  if has_openspec {
+    all_skip.push("openspec")
+  }
+
+  // Discover OKF bundles and parse their `index.md` settings before opening any
+  // pack or `.rego` source so `ADMIT-1` runs in strict plan order:
+  // PolicyRoot -> BundleLayer (in bundle order).
+  let prepared_bundles : Array[PreparedBundleMeta] = []
+  for b_root in okf_roots {
+    let index_rel = if b_root.is_empty() {
+      "index.md"
+    } else {
+      "\{b_root}/index.md"
+    }
+    let b_extra : Array[String] = root_extra_problems.copy()
+    let index_read = match
+      (Some(@resource.WorkspacePath(index_rel)) catch { _ => None }) {
+      Some(wp) => read_document(paths, listings, wp)
+      None => Unreadable("invalid index path")
+    }
+    let index_failed : String? = match index_read {
+      DocumentOf(_, _) => None
+      Large =>
+        Some("\{index_rel}: file is larger than 2 MiB; bundle layer ignored")
+      Outside =>
+        Some("\{index_rel}: path escapes workspace; bundle layer ignored")
+      Unreadable(reason) =>
+        Some("\{index_rel}: \{reason}; bundle layer ignored")
+      NotThere => Some("\{index_rel}: file missing; bundle layer ignored")
+    }
+    let (b_files, b_truncated) = read_bundle_markdown_files(
+      paths,
+      listings,
+      b_root,
+      all_skip[:],
+      max_files=max_bundle_files,
+    )
+    if b_truncated {
+      let label_disp = if b_root.is_empty() { "." } else { b_root }
+      b_extra.push(
+        "bundle `\{label_disp}` reached the \{max_bundle_files}-file scan limit; scorecard is incomplete",
+      )
+    }
+    guard (Some(@okf.DocumentSet::of_texts(b_files[:])) catch { _ => None })
+      is Some(set) else {
+      continue
+    }
+    let label_text = if b_root.is_empty() { "." } else { b_root }
+    let label = @okf.BundleLabel(label_text) catch { _ => continue }
+    let store_dir = if b_root.is_empty() {
+      @okf.StoreDir::root()
+    } else {
+      @okf.StoreDir(b_root) catch {
+        _ => continue
+      }
+    }
+    let plain = @okf.load_bundle(set, root=store_dir, label~)
+    let (own, own_problems) = match index_failed {
+      Some(reason) => {
+        b_extra.push(reason)
+        (@packs.KbSettings::empty(), [])
+      }
+      None => @packs.KbSettings::of_bundle(plain)
+    }
+    for sp in own_problems {
+      b_extra.push("\{index_rel} (\{sp.key}): \{sp.message}")
+    }
+    let own_openspec = own.uses.iter().any(u => u is Builtin(OpenSpec))
+    let loaded_bundle = if own_openspec {
+      @okf.load_bundle(set, root=store_dir, label~, profiles=[openspec])
+    } else {
+      plain
+    }
+    let bundle_folder : @core.FolderPath? = if b_root.is_empty() {
+      Some(paths.root)
+    } else {
+      resolve_candidate_path(paths.root, b_root)
+    }
+    let real_bundle_root : @core.FolderPath? = match bundle_folder {
+      Some(bf) => Some(real_path(bf)) catch { _ => None }
+      None => None
+    }
+    let pack_paths : Array[String] = []
+    if index_failed is None {
+      for src_ref in own.uses {
+        if src_ref is PackPath(text) {
+          pack_paths.push(text)
+        }
+      }
+    }
+    prepared_bundles.push({
+      root_rel: b_root,
+      label,
+      bundle: loaded_bundle,
+      own,
+      index_failed,
+      truncated: b_truncated,
+      extra_problems: b_extra,
+      bundle_folder,
+      real_bundle_root,
+      pack_paths,
+    })
+  }
+
+  // Inspect and conditionally read PolicyRoot candidates once in strict ADMIT-1
+  // order, then evaluate each bundle's rule plan independently against
+  // PolicyRoot so separate bundles do not exhaust one another's 256-source or
+  // 128-classifier budgets (ADMIT-1).
+  let root_candidates : Array[@packs.CandidateSource] = []
+  for i, path in root_pack_paths {
+    let cand = prepare_server_candidate_source(
+      path,
+      paths.root,
+      paths.real_root,
+      i,
+      on_policy_file_read,
+    )
+    root_candidates.push(cand)
+  }
+  let root_only_load = @packs.load_plan_rule_sources(
+    @packs.PlanSourceCandidates(
+      root=ReadOnlyArray::from_array(root_candidates[:]),
+      bundles=[],
+      command_line=[],
+    ),
+  )
+  let ordered_root_arr : Array[@packs.RuleSource] = []
+  for entry in root_only_load.entries {
+    match entry {
+      Admitted(a) => ordered_root_arr.push(a.compiled)
+      Refused(r) => ordered_root_arr.push(r.to_rule_source())
+    }
+  }
+  let ordered_root_sources = ReadOnlyArray::from_array(ordered_root_arr[:])
+
+  let policy = @core.build_server_policy_layer(
+    effective_settings,
+    openspec~,
+    dictionary~,
+    ordered_root_sources=ordered_root_sources[:],
+  )
+  let mut root_plan = @packs.RulePlan::merge(
+    [@okf.okf_v03_conformance(), @okf.advisory()],
+    policy,
+    [],
+    limits~,
+  )
+  if config_failure is Some((file, reason)) {
+    root_plan = root_plan.with_configuration_problem(file, reason)
+  }
+
+  let bundles : Array[@core.ScoringBundleInput] = []
+  let bundle_layers : Map[String, Array[@packs.Layer]] = Map([])
+
+  if has_openspec {
+    let (os_files, os_truncated) = read_bundle_markdown_files(
+      paths,
+      listings,
+      "openspec",
+      okf_roots[:],
+      max_files=max_bundle_files,
+    )
+    let os_extra = root_extra_problems.copy()
+    if os_truncated {
+      let trunc_msg = "bundle `openspec` reached the \{max_bundle_files}-file scan limit; scorecard is incomplete"
+      os_extra.push(trunc_msg)
+      root_extra_problems.push(trunc_msg)
+      root_plan = root_plan.with_configuration_problem("openspec", trunc_msg)
+    }
+    if (Some(@okf.DocumentSet::of_texts(os_files[:])) catch { _ => None })
+      is Some(set) {
+      let label = @okf.BundleLabel("openspec") catch {
+        _ => abort("openspec is a valid BundleLabel")
+      }
+      if (Some(
+          @okf.load_bundle(set, root=@okf.StoreDir("openspec"), label~, profiles=[
+            openspec,
+          ]),
+        ) catch {
+          _ => None
+        })
+        is Some(os_bundle) {
+        let mut os_plan = @packs.RulePlan::merge(
+          [okf_conformance_of(os_bundle), @okf.advisory()],
+          policy,
+          [],
+          limits~,
+        )
+        if config_failure is Some((file, reason)) {
+          os_plan = os_plan.with_configuration_problem(file, reason)
+        }
+        if os_truncated {
+          os_plan = os_plan.with_configuration_problem(
+            "openspec",
+            "bundle `openspec` reached the \{max_bundle_files}-file scan limit; scorecard is incomplete",
+          )
+        }
+        bundles.push(
+          @core.ScoringBundleInput(
+            root_rel="openspec",
+            bundle=os_bundle,
+            plan=os_plan,
+            extra_problems=os_extra[:],
+          ),
+        )
+        bundle_layers["openspec"] = []
+      }
+    }
+  }
+
+  for meta in prepared_bundles {
+    let b_cands : Array[@packs.CandidateSource] = []
+    let mut b_slot = root_candidates.length()
+    for text in meta.pack_paths {
+      let cand = match (meta.bundle_folder, meta.real_bundle_root) {
+        (Some(bf), Some(rbr)) =>
+          prepare_server_candidate_source(
+            text, bf, rbr, b_slot, on_policy_file_read,
+          )
+        _ => {
+          let origin = make_server_pack_origin(text)
+          let kind : @packs.CandidateSourceKind = if text.has_suffix(".rego") {
+            StandaloneRego
+          } else {
+            YamlPack
+          }
+          @packs.CandidateSource(
+            origin~,
+            kind~,
+            size=make_server_source_size(0L),
+            read_text=() => {
+              Err(
+                "refused policy file `\{text}`: cannot resolve real path of bundle root `\{meta.root_rel}`",
+              )
+            },
+          )
+        }
+      }
+      b_cands.push(cand)
+      b_slot += 1
+    }
+    let b_sources : Array[@packs.RuleSource] = []
+    if !b_cands.is_empty() {
+      let b_load = @packs.load_plan_rule_sources(
+        @packs.PlanSourceCandidates(
+          root=ReadOnlyArray::from_array(root_candidates[:]),
+          bundles=[(meta.label, ReadOnlyArray::from_array(b_cands[:]))],
+          command_line=[],
+        ),
+      )
+      for entry in b_load.entries {
+        match entry {
+          Admitted(a) if a.layer == BundleLayer(meta.label) =>
+            b_sources.push(a.compiled)
+          Refused(r) if r.layer == BundleLayer(meta.label) =>
+            b_sources.push(r.to_rule_source())
+          _ => ()
+        }
+      }
+    }
+    let layers : Array[@packs.Layer] = if meta.index_failed is Some(_) ||
+      meta.own.is_empty() {
+      []
+    } else {
+      [
+        @packs.Layer::bundle(
+          meta.label,
+          sources=b_sources[:],
+          severities=meta.own.severities[:],
+          weights=meta.own.weights[:],
+          disabled=meta.own.disabled[:],
+        ),
+      ]
+    }
+    let mut b_plan = @packs.RulePlan::merge(
+      [okf_conformance_of(meta.bundle), @okf.advisory()],
+      policy,
+      layers[:],
+      limits~,
+    )
+    if config_failure is Some((file, reason)) {
+      b_plan = b_plan.with_configuration_problem(file, reason)
+    }
+    if meta.truncated {
+      let label_disp = if meta.root_rel.is_empty() {
+        "."
+      } else {
+        meta.root_rel
+      }
+      b_plan = b_plan.with_configuration_problem(
+        label_disp,
+        "bundle `\{label_disp}` reached the \{max_bundle_files}-file scan limit; scorecard is incomplete",
+      )
+    }
+    bundles.push(
+      @core.ScoringBundleInput(
+        root_rel=meta.root_rel,
+        bundle=meta.bundle,
+        plan=b_plan,
+        extra_problems=meta.extra_problems[:],
+      ),
+    )
+    bundle_layers[meta.root_rel] = layers
+  }
+  {
+    root_plan,
+    bundles,
+    root_extra_problems,
+    lexicon,
+    lexicon_problems,
+    limits,
+    effective_settings,
+    config_failure,
+    ordered_root_sources,
+    bundle_layers,
+  }
+}
+
+///|
+/// Reads `.mission-control/workflow.toml` via bounded workspace-confined read.
+async fn read_workspace_workflow_config(
+  paths : CommentsPaths,
+  listings : Listings,
+) -> (@app.WireWorkflowConfig, Array[String]) noraise {
+  let wf_path = @resource.WorkspacePath(".mission-control/workflow.toml") catch {
+    _ => abort(".mission-control/workflow.toml is valid")
+  }
+  match read_document(paths, listings, wf_path) {
+    DocumentOf(text, _) => @core.parse_workflow_toml(text.as_str())
+    NotThere | Outside | Large | Unreadable(_) =>
+      (@core.default_workflow_config(), [])
+  }
+}
+
+///|
+/// Builds the `ResourceView` for every bundle document once into a shared
+/// per-request map so both the OpenSpec intent adapter and scoring read the
+/// exact same view per document (ADP-1, SRV-1).
+fn prebuild_request_views(
+  workspace : @app.WorkspaceId,
+  loaded : LoadedWorkspaceRulePlans,
+) -> Map[String, (@text.DocumentText, @view.ResourceView)] {
+  let cache : Map[String, (@text.DocumentText, @view.ResourceView)] = Map([])
+  for b_in in loaded.bundles {
+    for doc in b_in.bundle.documents() {
+      let rel = doc.store_path().to_string()
+      if cache.contains(rel) {
+        continue
+      }
+      let text = @text.document_text(doc.text())
+      let wp = @resource.WorkspacePath(rel) catch {
+        _ =>
+          @resource.WorkspacePath("document.md") catch {
+            _ => abort("fallback workspace path is invalid")
+          }
+      }
+      let subject = @view.Subject::Unbound(
+        at=@resource.Location::InWorkspace(wp),
+      )
+      let caller_facts : Array[(@view.Fact, @view.FactOrigin)] = match
+        @core.live_intent_id_for_path(workspace, rel) {
+        Some(id) =>
+          match
+            (Some(@scoring.ContainerRef(id=Show::to_string(id))) catch {
+              _ => None
+            }) {
+            Some(container) => [@scoring.containment_fact(container)]
+            None => []
+          }
+        None => []
+      }
+      let extra_cls = @core.extra_classifiers_from_plan(
+        b_in.plan,
+        bundle=b_in.bundle,
+        doc~,
+        limits=loaded.limits,
+        include_openspec=@core.should_include_openspec_classifiers(
+          rel,
+          bundle=b_in.bundle,
+        ),
+      )
+      let ctx = @core.ViewContext(
+        subject~,
+        classifiers=extra_cls[:],
+        lexicon?=loaded.lexicon,
+        caller_facts=caller_facts[:],
+        limits=loaded.limits,
+        classifier_mode=PlanOrdered,
+      )
+      let view = match
+        (Some(@core.resource_view_of(text, ctx)) catch { _ => None }) {
+        Some(out) => out.view
+        None => {
+          let empty_ol = @view.Outline::empty_for(text)
+          @view.build_view(subject~, text~, outline=empty_ol) catch {
+            _ => abort("empty fallback view failed")
+          }
+        }
+      }
+      cache[rel] = (text, view)
+    }
+  }
+  cache
+}
+
+///|
+/// Evaluates the full workspace scorecards (used by `evaluate_workspace_sdlc`,
+/// `save_workspace_workflow`, and `read_scorecard`), sharing a single
+/// per-request view cache across intent projection and scoring.
+async fn App::evaluate_all_scorecards(
+  self : App,
+  target : @app.WorkspaceRef,
+  extra_stray? : (String, String),
+) -> @core.WorkspaceScorecards raise Refusal {
+  let ws_root = self.resolve_workspace_root(target)
+  let paths = CommentsPaths(ws_root)
+  let listings = Listings(paths)
+  let empty_dict = @core.DictionaryProfile(findings=[], audited_paths=[])
+  let loaded_base = load_workspace_rule_plans(
+    paths,
+    listings,
+    dictionary=empty_dict,
+    limits=self.classifier_limits.val,
+    on_policy_file_read?=self.on_policy_file_read.val,
+  )
+  let shared_views = prebuild_request_views(target.workspace, loaded_base)
+  let adapter_ctx = make_server_intent_adapter_context(
+    target.workspace,
+    loaded_base,
+    shared_views~,
+  )
+  let adapters : Array[&@intent.IntentAdapter] = [
+    @core.OpenSpecIntentAdapter(context=adapter_ctx) as &@intent.IntentAdapter,
+  ]
+  let intent = answer(
+    @core.inspect_workspace_intent(target.workspace, ws_root, adapters~),
+    self.machine,
+  )
+  let dict = self.list_workspace_dictionary_with_intent(target, intent)
+  let (workflow, wf_notes) = read_workspace_workflow_config(paths, listings)
+  let dictionary = @core.DictionaryProfile::of_workspace(dict, intent)
+  let loaded = loaded_base.with_dictionary(dictionary)
+  let stray_docs : Array[(String, String)] = match extra_stray {
+    Some(pair) => [pair]
+    None => []
+  }
+  @core.evaluate_workspace_scorecards(
+    workspace=target.workspace,
+    intent~,
+    dict~,
+    workflow~,
+    root_plan=loaded.root_plan,
+    bundles=loaded.bundles[:],
+    stray_docs=stray_docs[:],
+    lexicon?=loaded.lexicon,
+    precomputed_views=shared_views,
+    limits=loaded.limits,
+    root_extra_problems=loaded.root_extra_problems[:],
+    initial_notes=wf_notes,
+    inject_error?=self.scoring_error_hook.val,
+  ) catch {
+    err => raise Refusal("scoring failed: \{err}")
+  }
+}
+
+///|
+/// Read-only command `read_scorecard`: returns the scorecard of one workspace
+/// document, live intent item, or the workspace itself without writing any file.
+async fn App::read_scorecard(
+  self : App,
+  request : @app.ReadScorecardRequest,
+) -> @app.ScorecardReply raise Refusal {
+  match request.target {
+    Document(path~) => {
+      let ws_root = self.resolve_workspace_root(request.workspace)
+      let paths = CommentsPaths(ws_root)
+      let listings = Listings(paths)
+      let ws_path = request_path(path)
+      let raw = command_document_raw(paths, listings, ws_path)
+      let rel = ws_path.to_text()
+      let result = self.evaluate_all_scorecards(
+        request.workspace,
+        extra_stray=(rel, raw),
+      )
+      match result.doc_replies.get(rel) {
+        Some(reply) => reply
+        None => raise Refusal("No scorecard found for document '\{rel}'.")
+      }
+    }
+    Item(item_id~) => {
+      let result = self.evaluate_all_scorecards(request.workspace)
+      match result.item_replies.get(item_id) {
+        Some(reply) => reply
+        None => raise Refusal("Unknown intent item '\{item_id}' in workspace.")
+      }
+    }
+    Workspace => self.evaluate_all_scorecards(request.workspace).workspace_reply
+  }
+}

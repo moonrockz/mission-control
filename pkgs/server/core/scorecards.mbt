@@ -1,3 +1,7 @@
+// Pure workspace scoring pipeline, Rego transition gates, and explicit wire
+// mappers (SRV-1, SRV-2, GATE-1, CONT-1, SCORE-3, SCORE-5, SCORE-6).
+// Reads no files and imports no I/O packages.
+
 ///|
 /// Raised when saving a workspace workflow configuration fails validation.
 #derive(Eq, Debug)
@@ -115,218 +119,176 @@ pub fn parse_workflow_toml(
 }
 
 ///|
-/// Maps a numeric 0..100 score to a deterministic A..F letter grade.
-pub fn score_to_grade(score : Int32) -> String {
-  if score >= 90 {
-    "A"
-  } else if score >= 80 {
-    "B"
-  } else if score >= 70 {
-    "C"
-  } else if score >= 60 {
-    "D"
-  } else {
-    "F"
+/// Explicit mapper from domain `@scoring.Grade` to closed wire `WireGrade`.
+pub fn grade_to_wire(grade : @scoring.Grade) -> @app.WireGrade {
+  match grade {
+    A => A
+    B => B
+    C => C
+    D => D
+    F => F
   }
 }
 
 ///|
-/// Open-closed extension point for deterministic document quality scoring.
-/// Each scorer returns `(deduction, findings)` against a document and the
-/// workspace's loaded Data Dictionary.
-pub(open) trait DocumentScorer {
-  fn id(Self) -> String
-  fn evaluate(Self, @app.WirePacketDocument, @app.WorkspaceDictionary) -> (
-    Int32,
-    Array[@app.WireScoreFinding],
-  )
-}
-
-///|
-/// Built-in scorer checking document structural completeness (non-empty
-/// content, summary, requirements in spec deltas, tasks in task lists).
-pub struct StructuralCompletenessScorer {}
-
-///|
-pub fn StructuralCompletenessScorer::StructuralCompletenessScorer() -> StructuralCompletenessScorer {
-  StructuralCompletenessScorer::{ }
-}
-
-///|
-pub impl DocumentScorer for StructuralCompletenessScorer with fn id(_self) {
-  "structural"
-}
-
-///|
-pub impl DocumentScorer for StructuralCompletenessScorer with fn evaluate(
-  _self,
-  doc,
-  _dict,
-) {
-  let findings : Array[@app.WireScoreFinding] = []
-  let mut penalty = 0
-  if doc.source_lines.length() < 3 {
-    penalty += 15
-    findings.push({
-      scorer: "structural",
-      severity: "warning",
-      message: "Document has fewer than 3 lines of content.",
-      document_path: Some(doc.path),
-    })
+/// Explicit mapper from domain `@scoring.Outcome` to wire `WireScoreOutcome`.
+pub fn outcome_to_wire(outcome : @scoring.Outcome) -> @app.WireScoreOutcome {
+  match outcome {
+    Scored(score, grade) =>
+      Scored(score=score.to_decimal(), grade=grade_to_wire(grade))
+    Unscored => Unscored
   }
-  if doc.summary.trim().is_empty() {
-    penalty += 8
-    findings.push({
-      scorer: "structural",
-      severity: "warning",
-      message: "Document is missing a leading prose summary paragraph.",
-      document_path: Some(doc.path),
-    })
+}
+
+///|
+/// Explicit mapper from domain `@okf.Severity` to wire `WireFindingSeverity`.
+pub fn severity_to_wire(severity : @okf.Severity) -> @app.WireFindingSeverity {
+  match severity {
+    Error => Error
+    Warning => Warning
+    Info => Info
   }
-  match doc.role {
-    SpecDelta =>
-      if doc.requirements.is_empty() {
-        penalty += 25
-        findings.push({
-          scorer: "structural",
-          severity: "error",
-          message: "Spec delta declares no structured requirements.",
-          document_path: Some(doc.path),
-        })
-      }
-    Tasks =>
-      if doc.tasks.is_empty() {
-        penalty += 20
-        findings.push({
-          scorer: "structural",
-          severity: "warning",
-          message: "Tasks document contains no checklist items.",
-          document_path: Some(doc.path),
-        })
-      }
-    _ => ()
-  }
-  (penalty, findings)
 }
 
 ///|
-/// Built-in scorer checking EARS conformance (`SHALL` modal + scenarios) on
-/// specification documents.
-pub struct EarsConformanceScorer {}
-
-///|
-pub fn EarsConformanceScorer::EarsConformanceScorer() -> EarsConformanceScorer {
-  EarsConformanceScorer::{ }
-}
-
-///|
-pub impl DocumentScorer for EarsConformanceScorer with fn id(_self) {
-  "ears"
-}
-
-///|
-pub impl DocumentScorer for EarsConformanceScorer with fn evaluate(
-  _self,
-  doc,
-  _dict,
-) {
-  let findings : Array[@app.WireScoreFinding] = []
-  let mut penalty = 0
-  for req in doc.requirements {
-    if !req.text.contains("SHALL") {
-      penalty += 12
-      findings.push({
-        scorer: "ears",
-        severity: "warning",
-        message: "Requirement '\{req.title}' does not contain uppercase SHALL.",
-        document_path: Some(doc.path),
-      })
-    }
-    if req.scenarios.is_empty() {
-      penalty += 8
-      findings.push({
-        scorer: "ears",
-        severity: "warning",
-        message: "Requirement '\{req.title}' has no acceptance scenario.",
-        document_path: Some(doc.path),
-      })
-    }
-  }
-  (penalty, findings)
-}
-
-///|
-/// Built-in scorer deducting points for open Prose Term Audit findings on a
-/// document.
-pub struct DictionaryHygieneScorer {}
-
-///|
-pub fn DictionaryHygieneScorer::DictionaryHygieneScorer() -> DictionaryHygieneScorer {
-  DictionaryHygieneScorer::{ }
-}
-
-///|
-pub impl DocumentScorer for DictionaryHygieneScorer with fn id(_self) {
-  "dictionary-hygiene"
-}
-
-///|
-pub impl DocumentScorer for DictionaryHygieneScorer with fn evaluate(
-  _self,
-  doc,
-  dict,
-) {
-  let findings : Array[@app.WireScoreFinding] = []
-  let mut penalty = 0
-  for f in dict.findings {
-    if f.document_path == doc.path {
-      let ded = if f.kind == "deprecated_synonym" { 15 } else { 8 }
-      penalty += ded
-      findings.push({
-        scorer: "dictionary-hygiene",
-        severity: "warning",
-        message: "Prose uses '\{f.term}'; prefer '\{f.suggested_label}'.",
-        document_path: Some(doc.path),
-      })
-    }
-  }
-  (penalty, findings)
-}
-
-///|
-/// Default registered `DocumentScorer` chain.
-pub fn default_document_scorers() -> Array[&DocumentScorer] {
-  [
-    StructuralCompletenessScorer() as &DocumentScorer,
-    EarsConformanceScorer() as &DocumentScorer,
-    DictionaryHygieneScorer() as &DocumentScorer,
-  ]
-}
-
-///|
-/// Scores a single reading packet document across all registered scorers.
-pub fn score_document(
-  doc : @app.WirePacketDocument,
-  dict : @app.WorkspaceDictionary,
-  scorers~ : Array[&DocumentScorer] = default_document_scorers(),
-) -> @app.WireDocumentScorecard {
-  let mut total_penalty = 0
-  let findings : Array[@app.WireScoreFinding] = []
-  for scorer in scorers {
-    let (ded, fs) = scorer.evaluate(doc, dict)
-    total_penalty += ded
-    for f in fs {
-      findings.push(f)
-    }
-  }
-  let raw = 100 - total_penalty
-  let clamped = if raw < 0 { 0 } else if raw > 100 { 100 } else { raw }
+/// Explicit mapper from domain `@scoring.ScoredFinding` to wire `WireScoreFinding`.
+pub fn scored_finding_to_wire(
+  finding : @scoring.ScoredFinding,
+  document_path? : String,
+) -> @app.WireScoreFinding {
   {
-    document_path: doc.path,
-    score: clamped,
-    grade: score_to_grade(clamped),
-    findings: ReadOnlyArray::from_array(findings),
+    rule: finding.rule.to_string(),
+    severity: severity_to_wire(finding.severity),
+    points: finding.points.to_decimal(),
+    line: finding.line,
+    message: finding.message,
+    document_path,
   }
+}
+
+///|
+/// Explicit mapper from domain `@scoring.RuleProblem` to wire `WireRuleProblem`.
+pub fn rule_problem_to_wire(
+  problem : @scoring.RuleProblem,
+) -> @app.WireRuleProblem {
+  {
+    rule: problem.rule.map(r => r.to_string()),
+    subject: problem.subject,
+    message: problem.message,
+    count: problem.finding_count,
+  }
+}
+
+///|
+/// Explicit mapper from domain `@scoring.Rubric` to wire `WireRubric`.
+pub fn rubric_to_wire(rubric : @scoring.Rubric) -> @app.WireRubric {
+  {
+    digest: rubric.digest().to_string(),
+    base: rubric.base().to_decimal(),
+    bands: ReadOnlyArray::from_array(
+      rubric
+      .bands()
+      .iter()
+      .map(b => @app.WireGradeBand::{
+        grade: grade_to_wire(b.grade),
+        min_score: b.min_score.to_decimal(),
+      })
+      .collect(),
+    ),
+    formula: ReadOnlyArray::from_array(
+      rubric
+      .formula()
+      .iter()
+      .map(f => @app.WireFormulaLine::{
+        level: f.level.to_string(),
+        text: f.text,
+      })
+      .collect(),
+    ),
+    rules: ReadOnlyArray::from_array(
+      rubric
+      .rules()
+      .iter()
+      .map(r => @app.WireWeightedRule::{
+        rule: r.rule.to_string(),
+        weight: r.weight.to_decimal(),
+        default_weight: r.default_weight.to_decimal(),
+        source: r.source,
+        defined_in: r.defined_in.describe(),
+        weight_layer: r.weight_layer.map(l => l.describe()),
+      })
+      .collect(),
+    ),
+  }
+}
+
+///|
+/// Explicit mapper from a domain `@scoring.Scorecard` and its `@scoring.Rubric`
+/// to a wire `ScorecardReply`.
+pub fn scorecard_to_wire(
+  target~ : @app.ScorecardTarget,
+  card~ : @scoring.Scorecard,
+  rubric~ : @scoring.Rubric,
+  container? : @app.WireContainerSummary,
+  problems~ : ArrayView[String] = [],
+) -> @app.ScorecardReply {
+  let fingerprint = match target {
+    Document(_) => card.fingerprint.map(fp => fp.as_str())
+    Item(_) | Workspace => None
+  }
+  let entries = card.entries
+    .iter()
+    .map(e => @app.WireScorecardEntry::{
+      label: e.label,
+      line: e.line,
+      outcome: outcome_to_wire(e.outcome),
+      findings: ReadOnlyArray::from_array(
+        e.findings.iter().map(f => scored_finding_to_wire(f)).collect(),
+      ),
+    })
+    .collect()
+  let findings = card.findings
+    .iter()
+    .map(f => scored_finding_to_wire(f))
+    .collect()
+  let rule_problems = card.rule_problems
+    .iter()
+    .map(rule_problem_to_wire)
+    .collect()
+  {
+    target,
+    fingerprint,
+    outcome: outcome_to_wire(card.outcome),
+    lowest: card.lowest.map(l => @app.WireLowestEntry::{
+      label: l.label,
+      score: l.score.to_decimal(),
+    }),
+    scored_count: card.scored_count,
+    error_findings: card.error_findings,
+    entries: ReadOnlyArray::from_array(entries),
+    findings: ReadOnlyArray::from_array(findings),
+    container,
+    rule_problems: ReadOnlyArray::from_array(rule_problems),
+    problems: ReadOnlyArray::from_array(problems.to_owned()),
+    rubric: rubric_to_wire(rubric),
+  }
+}
+
+///|
+fn all_scored_findings_of_doc(
+  card : @scoring.Scorecard,
+  document_path : String,
+) -> ReadOnlyArray[@app.WireScoreFinding] {
+  let out : Array[@app.WireScoreFinding] = []
+  for entry in card.entries {
+    for f in entry.findings {
+      out.push(scored_finding_to_wire(f, document_path~))
+    }
+  }
+  for f in card.findings {
+    out.push(scored_finding_to_wire(f, document_path~))
+  }
+  ReadOnlyArray::from_array(out)
 }
 
 ///|
@@ -335,7 +297,16 @@ let default_rego_gate_policy : String =
   #|
   #|default score_floor_ok := false
   #|score_floor_ok if {
+  #|  not input.scored
+  #|}
+  #|score_floor_ok if {
+  #|  input.scored
   #|  input.score >= input.min_scorecard
+  #|}
+  #|
+  #|default error_findings_ok := false
+  #|error_findings_ok if {
+  #|  input.error_findings == 0
   #|}
   #|
   #|default artifacts_ok := false
@@ -362,6 +333,7 @@ let default_rego_gate_policy : String =
   #|default allow := false
   #|allow if {
   #|  score_floor_ok
+  #|  error_findings_ok
   #|  artifacts_ok
   #|  dictionary_clean
   #|  tasks_ok
@@ -400,16 +372,183 @@ fn next_stage_for(stage : String, require_security : Bool) -> String? {
 }
 
 ///|
-/// Pure evaluation of workspace document scorecards and live `moonrockz/rego`
-/// transition gates for all live intent items.
-pub fn evaluate_sdlc_pure(
-  workspace : @app.WorkspaceId,
-  intent : @app.WorkspaceIntent,
-  dict : @app.WorkspaceDictionary,
+/// Builds the Rego gate input object for one live intent item from its
+/// container scorecard, workflow configuration, and Prose Term Audit count.
+pub fn rego_gate_input_of(
+  item : @app.WireIntentItem,
+  card : @scoring.Scorecard,
   workflow : @app.WireWorkflowConfig,
-  scorers~ : Array[&DocumentScorer] = default_document_scorers(),
+  audit_findings : Int32,
+) -> @rego_value.Value {
+  let fields : Array[(String, @rego_value.Value)] = []
+  match card.outcome {
+    Scored(score, _) => {
+      fields.push(("score", Number(score.to_decimal())))
+      fields.push(("scored", Bool(true)))
+    }
+    Unscored => fields.push(("scored", Bool(false)))
+  }
+  if card.lowest is Some(low) {
+    fields.push(("lowest_member_score", Number(low.score.to_decimal())))
+  }
+  fields.push(
+    ("member_count", Number(@numerics.Decimal::from_int(card.scored_count))),
+  )
+  fields.push(
+    ("error_findings", Number(@numerics.Decimal::from_int(card.error_findings))),
+  )
+  fields.push(
+    (
+      "rule_problems",
+      Number(@numerics.Decimal::from_int(card.rule_problems.length())),
+    ),
+  )
+  fields.push(
+    (
+      "min_scorecard",
+      Number(@numerics.Decimal::from_int(workflow.min_scorecard)),
+    ),
+  )
+  fields.push(("stage", String(item.stage)))
+  fields.push(
+    (
+      "artifact_count",
+      Number(@numerics.Decimal::from_int(item.packet.documents.length())),
+    ),
+  )
+  fields.push(
+    (
+      "tasks_completed",
+      Number(@numerics.Decimal::from_int(item.task_progress.completed)),
+    ),
+  )
+  fields.push(
+    (
+      "tasks_total",
+      Number(@numerics.Decimal::from_int(item.task_progress.total)),
+    ),
+  )
+  fields.push(
+    ("audit_findings", Number(@numerics.Decimal::from_int(audit_findings))),
+  )
+  fields.push(("require_security_gate", Bool(workflow.require_security_gate)))
+  @rego_value.Value::Object(@rego_value.RegoObject::from_strings(fields))
+}
+
+///|
+/// One in-workspace OKF bundle prepared by the shell for scoring.
+pub struct ScoringBundleInput {
+  /// Workspace-relative directory of the bundle root (`""` for workspace root,
+  /// `"openspec"`, `"docs"`, etc.).
+  root_rel : String
+  /// Loaded OKF bundle (with OpenSpec profile when `root_rel == "openspec"` or
+  /// the bundle enables it).
+  bundle : @okf.Bundle
+  /// Merged rule plan for this bundle (policy root + optional bundle layer).
+  plan : @packs.RulePlan
+  /// Additional merge/index/settings problems to attach to replies for this
+  /// bundle.
+  extra_problems : ReadOnlyArray[String]
+}
+
+///|
+pub fn ScoringBundleInput::ScoringBundleInput(
+  root_rel~ : String,
+  bundle~ : @okf.Bundle,
+  plan~ : @packs.RulePlan,
+  extra_problems~ : ArrayView[String] = [],
+) -> ScoringBundleInput {
+  {
+    root_rel,
+    bundle,
+    plan,
+    extra_problems: ReadOnlyArray::from_array(extra_problems.to_owned()),
+  }
+}
+
+///|
+/// Complete pure evaluation result of a workspace: `WorkspaceSdlc` plus full
+/// `ScorecardReply` values for the workspace, every live intent item, and every
+/// scored document.
+pub struct WorkspaceScorecards {
+  sdlc : @app.WorkspaceSdlc
+  workspace_reply : @app.ScorecardReply
+  item_replies : Map[String, @app.ScorecardReply]
+  doc_replies : Map[String, @app.ScorecardReply]
+}
+
+///|
+fn make_unbound_subject(path : String) -> @view.Subject {
+  let wp = @resource.WorkspacePath(path) catch {
+    _ =>
+      @resource.WorkspacePath("document.md") catch {
+        _ => abort("fallback workspace path is invalid")
+      }
+  }
+  @view.Subject::Unbound(at=@resource.Location::InWorkspace(wp))
+}
+
+///|
+fn plan_rule_problems_of(plan : @packs.RulePlan) -> Array[@scoring.RuleProblem] {
+  plan
+  .plan_problems()
+  .iter()
+  .map(@scoring.RuleProblem::of_plan_problem)
+  .collect()
+}
+
+///|
+fn score_with_hook(
+  plan : @packs.RulePlan,
+  view : @view.ResourceView,
+  text : @text.DocumentText,
+  findings : ArrayView[@okf.Finding],
+  selections : ArrayView[@okf.RuleSelection],
+  target_path : String,
+  inject_error : ((String) -> @scoring.ScoringError?)?,
+) -> @scoring.Scorecard raise @scoring.ScoringError {
+  if inject_error is Some(hook) {
+    if hook(target_path) is Some(err) {
+      raise err
+    }
+  }
+  @scoring.score_resource(plan, view, text, findings, selections)
+}
+
+///|
+/// Evaluates all document, live-item, and workspace scorecards and Rego gates
+/// in SRV-1 order:
+/// 1. Map each workspace path to its live intent item via `live_intent_id_for_path`.
+/// 2. Build each document's `ResourceView` ONCE via `resource_view_of` with its
+///    plan's classifiers and built-in `member-of` caller fact (live changes only).
+/// 3. Validate each bundle with `RulePlan::validate_with_selections` reusing
+///    the single per-request view cache.
+/// 4. Score each document with `@scoring.score_resource`.
+/// 5. Resolve each live intent item's members via `@scoring.members_of` and
+///    score each item and the workspace via `@scoring.score_container`.
+/// 6. Evaluate Rego gates (`mc.gates`) and map to wire DTOs.
+///
+/// Raises `@scoring.ScoringError` on any scoring error so no partial score is
+/// returned.
+pub fn evaluate_workspace_scorecards(
+  workspace~ : @app.WorkspaceId,
+  intent~ : @app.WorkspaceIntent,
+  dict~ : @app.WorkspaceDictionary,
+  workflow~ : @app.WireWorkflowConfig,
+  root_plan~ : @packs.RulePlan,
+  bundles~ : ArrayView[ScoringBundleInput],
+  stray_docs~ : ArrayView[(String, String)] = [],
+  lexicon? : @ears.Lexicon,
+  subjects? : Map[String, @view.Subject],
+  precomputed_views? : Map[String, (@text.DocumentText, @view.ResourceView)],
+  limits~ : @packs.RegoClassifierLimits = @packs.RegoClassifierLimits::default(),
+  root_extra_problems~ : ArrayView[String] = [],
   initial_notes~ : Array[String] = [],
-) -> @app.WorkspaceSdlc {
+  clock~ : &@okf.Clock = @okf.FixedClock(
+    @okf.Instant::parse("2026-01-01T00:00:00Z").unwrap(),
+  ),
+  inject_error? : (String) -> @scoring.ScoringError?,
+) -> WorkspaceScorecards raise @scoring.ScoringError {
   let notes : Array[String] = []
   for n in initial_notes {
     notes.push(n)
@@ -426,22 +565,279 @@ pub fn evaluate_sdlc_pure(
     notes.push("Evaluated transition gates with Rego v1 package mc.gates.")
   }
 
+  // Step 1 & 2: Build each document's ResourceView ONCE for this request
+  // (reusing any precomputed views supplied by the caller).
+  let view_cache : Map[String, (@text.DocumentText, @view.ResourceView)] = Map([])
+  let all_views : Array[@view.ResourceView] = []
+  if precomputed_views is Some(pre) {
+    for rel, pair in pre {
+      view_cache[rel] = pair
+      all_views.push(pair.1)
+    }
+  }
+  let build_or_get_view = (
+    rel_path : String,
+    raw_text : String,
+    plan : @packs.RulePlan,
+    bundle : @okf.Bundle?,
+    doc : @okf.Document?,
+  ) => {
+    match view_cache.get(rel_path) {
+      Some(pair) => pair
+      None => {
+        let text = @text.document_text(raw_text)
+        let subject = match subjects.bind(m => m.get(rel_path)) {
+          Some(s) => s
+          None => make_unbound_subject(rel_path)
+        }
+        let caller_facts : Array[(@view.Fact, @view.FactOrigin)] = match
+          live_intent_id_for_path(workspace, rel_path) {
+          Some(id) =>
+            match
+              (Some(@scoring.ContainerRef(id=Show::to_string(id))) catch {
+                _ => None
+              }) {
+              Some(container) => [@scoring.containment_fact(container)]
+              None => []
+            }
+          None => []
+        }
+        let extra_cls = extra_classifiers_from_plan(
+          plan,
+          bundle?,
+          doc?,
+          limits~,
+          include_openspec=should_include_openspec_classifiers(
+            rel_path,
+            bundle?,
+          ),
+        )
+        let ctx = ViewContext(
+          subject~,
+          classifiers=extra_cls[:],
+          lexicon?,
+          caller_facts=caller_facts[:],
+          limits~,
+          classifier_mode=PlanOrdered,
+        )
+        let view = match
+          (Some(resource_view_of(text, ctx)) catch { _ => None }) {
+          Some(out) => out.view
+          None => {
+            let empty_ol = @view.Outline::empty_for(text)
+            @view.build_view(subject~, text~, outline=empty_ol) catch {
+              _ => abort("empty fallback view failed")
+            }
+          }
+        }
+        let entry = (text, view)
+        view_cache[rel_path] = entry
+        all_views.push(view)
+        entry
+      }
+    }
+  }
+
+  // Pre-build views for every bundle document and stray document once.
+  for b_in in bundles {
+    for doc in b_in.bundle.documents() {
+      let rel = doc.store_path().to_string()
+      build_or_get_view(
+        rel,
+        doc.text(),
+        b_in.plan,
+        Some(b_in.bundle),
+        Some(doc),
+      )
+      |> ignore
+    }
+  }
+  let stray_entries : Array[
+    (@okf.StorePath, @view.ResourceView, @text.DocumentText),
+  ] = []
+  for pair in stray_docs {
+    let (rel, raw_text) = pair
+    if !view_cache.contains(rel) {
+      let (text, view) = build_or_get_view(rel, raw_text, root_plan, None, None)
+      if (Some(@okf.StorePath(rel)) catch { _ => None }) is Some(sp) {
+        stray_entries.push((sp, view, text))
+      }
+    }
+  }
+
+  // Step 3 & 4: Validate each bundle with its plan (reusing cached views) and
+  // score every document.
+  let doc_cards : Map[
+    String,
+    (@scoring.Scorecard, @packs.RulePlan, Array[String]),
+  ] = Map([])
+  for b_in in bundles {
+    let knowledge = @okf.Knowledge([b_in.bundle])
+    let lookup_view = (b : @okf.Bundle, d : @okf.Document) => {
+      let rel = d.store_path().to_string()
+      build_or_get_view(rel, d.text(), b_in.plan, Some(b), Some(d)).1
+    }
+    let validation = b_in.plan.validate_with_selections(
+      knowledge,
+      clock,
+      views=lookup_view,
+    )
+    let all_findings = validation.report().findings()
+    let merge_probs = format_plan_merge_problems(b_in.plan)
+    for f in all_findings {
+      if f.rule == @packs.rule_pack_invalid() {
+        let where_ = match f.subject.path_text() {
+          Some(p) => " (\{p})"
+          None => ""
+        }
+        let msg = "\{f.rule}\{where_}: \{f.message}"
+        if !merge_probs.contains(msg) {
+          merge_probs.push(msg)
+        }
+      }
+    }
+    for ep in b_in.extra_problems {
+      merge_probs.push(ep)
+    }
+    for doc in b_in.bundle.documents() {
+      let rel = doc.store_path().to_string()
+      let (text, view) = build_or_get_view(
+        rel,
+        doc.text(),
+        b_in.plan,
+        Some(b_in.bundle),
+        Some(doc),
+      )
+      let key = @okf.DocKey::of(b_in.bundle, doc)
+      let selections = validation.selections_for(key)
+      let doc_findings = all_findings
+        .iter()
+        .filter(f => {
+          match f.subject {
+            InBundle(bl, bp) => bl == b_in.bundle.label() && bp == doc.path()
+            Stray(sp) => sp == doc.store_path()
+            ProfileSubject(_) | ConfigSubject | PackSubject(_) => true
+          }
+        })
+        .collect()
+      let card = score_with_hook(
+        b_in.plan,
+        view,
+        text,
+        doc_findings[:],
+        selections,
+        rel,
+        inject_error,
+      )
+      doc_cards[rel] = (card, b_in.plan, merge_probs)
+    }
+  }
+
+  // Validate and score stray documents (outside every bundle) with root_plan.
+  if !stray_entries.is_empty() {
+    let empty_knowledge = @okf.Knowledge([])
+    let stray_validation = root_plan.validate_with_selections(
+      empty_knowledge,
+      clock,
+      strays=stray_entries[:],
+    )
+    let stray_all_findings = stray_validation.report().findings()
+    let root_merge_probs = format_plan_merge_problems(root_plan)
+    for ep in root_extra_problems {
+      root_merge_probs.push(ep)
+    }
+    for entry in stray_entries {
+      let (sp, view, text) = entry
+      let rel = sp.to_string()
+      let selections = stray_validation.selections_for_stray(sp)
+      let doc_findings = stray_all_findings
+        .iter()
+        .filter(f => {
+          match f.subject {
+            Stray(p) => p == sp
+            ProfileSubject(_) | ConfigSubject | PackSubject(_) => true
+            InBundle(_, _) => false
+          }
+        })
+        .collect()
+      let card = score_with_hook(
+        root_plan,
+        view,
+        text,
+        doc_findings[:],
+        selections,
+        rel,
+        inject_error,
+      )
+      doc_cards[rel] = (card, root_plan, root_merge_probs)
+    }
+  }
+
+  // Step 5 & 6: Score live intent items (via members_of) and workspace container.
+  let root_rubric = @scoring.Rubric::of_plan(root_plan)
+  let root_plan_problems = plan_rule_problems_of(root_plan)
+  let root_merge_probs = format_plan_merge_problems(root_plan)
+  for ep in root_extra_problems {
+    root_merge_probs.push(ep)
+  }
+
   let evals : Array[@app.WireItemEvaluation] = []
-  let mut sum_score = 0
+  let item_cards : Array[@scoring.Scorecard] = []
+  let item_replies : Map[String, @app.ScorecardReply] = Map([])
+  let container_by_item : Map[String, @app.WireContainerSummary] = Map([])
+
   for item in intent.items {
-    let doc_cards : Array[@app.WireDocumentScorecard] = []
-    let mut doc_sum = 0
-    for doc in item.packet.documents {
-      let card = score_document(doc, dict, scorers~)
-      doc_sum += card.score
-      doc_cards.push(card)
+    let container = @scoring.ContainerRef(id=item.id, label=item.slug) catch {
+      err => raise @scoring.ScoringError::InvalidContainer(err)
     }
-    let item_score = if doc_cards.is_empty() {
-      100
-    } else {
-      doc_sum / doc_cards.length()
+    let member_views = @scoring.members_of(container, all_views[:])
+    let member_cards : Array[@scoring.Scorecard] = []
+    let scored_member_paths : Map[String, Bool] = Map([])
+    for mv in member_views {
+      let mpath = match mv.subject().location() {
+        InWorkspace(wp) => wp.to_text()
+      }
+      if doc_cards.get(mpath) is Some((mc, _, _)) {
+        member_cards.push(mc)
+        scored_member_paths[mpath] = true
+      }
     }
-    sum_score += item_score
+    let item_plan_problems = root_plan_problems.copy()
+    let item_merge_probs = root_merge_probs.copy()
+    for pdoc in item.packet.documents {
+      if pdoc.path.has_suffix(".md") && !scored_member_paths.contains(pdoc.path) {
+        let missing_msg = "reading packet document `\{pdoc.path}` was not loaded for scoring"
+        item_plan_problems.push(
+          @scoring.RuleProblem::of_plan_problem(
+            @packs.PlanProblem(file=pdoc.path, reason=missing_msg),
+          ),
+        )
+        if !item_merge_probs.contains(missing_msg) {
+          item_merge_probs.push(missing_msg)
+        }
+      }
+    }
+    let item_card = @scoring.score_container(
+      root_rubric,
+      container,
+      member_cards[:],
+      [],
+      item_plan_problems[:],
+    )
+    item_cards.push(item_card)
+    item_replies[item.id] = scorecard_to_wire(
+      target=Item(item_id=item.id),
+      card=item_card,
+      rubric=root_rubric,
+      problems=item_merge_probs[:],
+    )
+    container_by_item[item.id] = {
+      item_id: item.id,
+      label: item.slug,
+      outcome: outcome_to_wire(item_card.outcome),
+      member_count: item_card.scored_count,
+      lowest_member_score: item_card.lowest.map(l => l.score.to_decimal()),
+    }
 
     // Count Prose Term Audit findings affecting documents of this item.
     let mut item_audit_count = 0
@@ -451,40 +847,21 @@ pub fn evaluate_sdlc_pure(
       }
     }
 
-    let rego_input = @rego_value.Value::Object(
-      @rego_value.RegoObject::from_strings([
-        ("score", Number(@rego_value.Decimal::from_int(item_score))),
-        (
-          "min_scorecard",
-          Number(@rego_value.Decimal::from_int(workflow.min_scorecard)),
-        ),
-        ("stage", String(item.stage)),
-        (
-          "artifact_count",
-          Number(@rego_value.Decimal::from_int(item.packet.documents.length())),
-        ),
-        (
-          "tasks_completed",
-          Number(@rego_value.Decimal::from_int(item.task_progress.completed)),
-        ),
-        (
-          "tasks_total",
-          Number(@rego_value.Decimal::from_int(item.task_progress.total)),
-        ),
-        (
-          "audit_findings",
-          Number(@rego_value.Decimal::from_int(item_audit_count)),
-        ),
-        ("require_security_gate", Bool(workflow.require_security_gate)),
-      ]),
+    let rego_input = rego_gate_input_of(
+      item, item_card, workflow, item_audit_count,
     )
-
-    let (score_ok, art_ok, dict_ok, tasks_ok, allow_ok) = match compiled_opt {
+    let (score_ok, err_ok, art_ok, dict_ok, tasks_ok, allow_ok) = match
+      compiled_opt {
       Some(compiled) =>
         (
           eval_rego_bool(
             compiled,
             ["mc", "gates", "score_floor_ok"],
+            rego_input,
+          ),
+          eval_rego_bool(
+            compiled,
+            ["mc", "gates", "error_findings_ok"],
             rego_input,
           ),
           eval_rego_bool(compiled, ["mc", "gates", "artifacts_ok"], rego_input),
@@ -496,15 +873,29 @@ pub fn evaluate_sdlc_pure(
           eval_rego_bool(compiled, ["mc", "gates", "tasks_ok"], rego_input),
           eval_rego_bool(compiled, ["mc", "gates", "allow"], rego_input),
         )
-      None => (false, false, false, false, false)
+      None => (false, false, false, false, false, false)
     }
+
+    let floor_detail = match item_card.outcome {
+      Scored(score, _) => "\{score} vs floor >= \{workflow.min_scorecard}"
+      Unscored => "no score"
+    }
+    let err_count = item_card.error_findings
+    let rp_count = item_card.rule_problems.length()
+    let err_detail = "\{err_count} error finding(s), \{rp_count} rule problem(s)"
 
     let gates : Array[@app.WireGateCheck] = [
       {
         name: "Scorecard Floor",
         source: "Rego",
         passed: score_ok,
-        detail: "\{item_score} vs floor >= \{workflow.min_scorecard}",
+        detail: floor_detail,
+      },
+      {
+        name: "Error Findings",
+        source: "Rego",
+        passed: err_ok,
+        detail: err_detail,
       },
       {
         name: "Reading Packet Artifacts",
@@ -530,82 +921,183 @@ pub fn evaluate_sdlc_pure(
       },
     ]
 
+    let wire_docs : Array[@app.WireDocumentScorecard] = []
+    for doc in item.packet.documents {
+      match doc_cards.get(doc.path) {
+        Some((dc, _, _)) =>
+          wire_docs.push({
+            document_path: doc.path,
+            outcome: outcome_to_wire(dc.outcome),
+            findings: all_scored_findings_of_doc(dc, doc.path),
+          })
+        None =>
+          wire_docs.push({
+            document_path: doc.path,
+            outcome: Unscored,
+            findings: [],
+          })
+      }
+    }
+
     evals.push({
       item_id: item.id,
       slug: item.slug,
       stage: item.stage,
-      score: item_score,
-      grade: score_to_grade(item_score),
+      outcome: outcome_to_wire(item_card.outcome),
+      lowest_member_score: item_card.lowest.map(l => l.score.to_decimal()),
+      member_count: item_card.scored_count,
+      error_findings: item_card.error_findings,
+      rule_problems: item_card.rule_problems.length(),
+      rubric_digest: item_card.rubric_digest.to_string(),
       next_stage: next_stage_for(item.stage, workflow.require_security_gate),
       gates_passed: allow_ok,
       gates: ReadOnlyArray::from_array(gates),
-      documents: ReadOnlyArray::from_array(doc_cards),
+      documents: ReadOnlyArray::from_array(wire_docs),
     })
   }
 
-  let rollup_score = if evals.is_empty() {
-    100
-  } else {
-    sum_score / evals.length()
+  let ws_container = @scoring.ContainerRef(
+    id=workspace.to_string(),
+    label="Workspace",
+  ) catch {
+    _ => abort("workspace id is non-empty")
   }
-  {
+  let ws_card = @scoring.score_container(
+    root_rubric,
+    ws_container,
+    item_cards[:],
+    [],
+    root_plan_problems[:],
+  )
+  let workspace_reply = scorecard_to_wire(
+    target=Workspace,
+    card=ws_card,
+    rubric=root_rubric,
+    problems=root_merge_probs[:],
+  )
+
+  // Build document replies with container summaries where applicable.
+  let doc_replies : Map[String, @app.ScorecardReply] = Map([])
+  for rel, triple in doc_cards {
+    let (card, plan, probs) = triple
+    let container = match live_intent_id_for_path(workspace, rel) {
+      Some(id) => container_by_item.get(Show::to_string(id))
+      None => None
+    }
+    doc_replies[rel] = scorecard_to_wire(
+      target=Document(path=rel),
+      card~,
+      rubric=@scoring.Rubric::of_plan(plan),
+      container?,
+      problems=probs[:],
+    )
+  }
+
+  let sdlc : @app.WorkspaceSdlc = {
     workspace,
-    rollup_score,
-    rollup_grade: score_to_grade(rollup_score),
+    rollup_outcome: outcome_to_wire(ws_card.outcome),
     workflow,
     evaluations: ReadOnlyArray::from_array(evals),
     policy_notes: ReadOnlyArray::from_array(notes),
   }
+  { sdlc, workspace_reply, item_replies, doc_replies, }
 }
 
 ///|
-/// Pure `Inquiry` reading `.mission-control/workflow.toml` (if present and
-/// workspace-confined) and evaluating scorecards & Rego gates.
-pub fn inspect_workspace_sdlc(
-  workspace_id : @app.WorkspaceId,
-  workspace_root : FolderPath,
+/// Convenience wrapper for pure unit tests and default evaluations: builds an
+/// OpenSpec bundle from `docs` (or from `intent.items` packet documents when
+/// `docs` is omitted) and runs `evaluate_workspace_scorecards` with the default
+/// server policy root (`openspec`, `openspec-quality`, `dictionary`).
+pub fn evaluate_sdlc_pure(
+  workspace : @app.WorkspaceId,
   intent : @app.WorkspaceIntent,
   dict : @app.WorkspaceDictionary,
-) -> Inquiry[@app.WorkspaceSdlc] {
-  let wf_path = workspace_root.join([".mission-control", "workflow.toml"])
-  RealPath(workspace_root, root_ans => {
-    let evaluate_default = () => {
-      Done(
-        evaluate_sdlc_pure(
-          workspace_id,
-          intent,
-          dict,
-          default_workflow_config(),
-        ),
-      )
+  workflow : @app.WireWorkflowConfig,
+  docs~ : ArrayView[(String, String)] = [],
+  settings~ : @packs.KbSettings = @packs.KbSettings::empty(),
+  loaded_root_sources~ : Map[String, @packs.RuleSource] = Map([]),
+  config_failure? : (String, String),
+  lexicon? : @ears.Lexicon,
+  initial_notes~ : Array[String] = [],
+  inject_error? : (String) -> @scoring.ScoringError?,
+) -> WorkspaceScorecards raise @scoring.ScoringError {
+  let all_docs : Array[(String, String)] = []
+  let seen : Map[String, Bool] = Map([])
+  for pair in docs {
+    if !seen.contains(pair.0) {
+      seen[pair.0] = true
+      all_docs.push(pair)
     }
-    match root_ans {
-      Resolved(real_root) =>
-        RealPath(wf_path, wf_real => {
-          match wf_real {
-            Resolved(real_wf) if real_root.contains(real_wf) =>
-              ReadFile(wf_path, text => {
-                match text {
-                  Found(content) => {
-                    let (wf, notes) = parse_workflow_toml(content)
-                    Done(
-                      evaluate_sdlc_pure(
-                        workspace_id,
-                        intent,
-                        dict,
-                        wf,
-                        initial_notes=notes,
-                      ),
-                    )
-                  }
-                  Missing | TooLarge | TimedOut | Failed(_) =>
-                    evaluate_default()
-                }
-              })
-            _ => evaluate_default()
-          }
+  }
+  for item in intent.items {
+    for d in item.packet.documents {
+      if !seen.contains(d.path) {
+        seen[d.path] = true
+        all_docs.push((d.path, d.source_lines.iter().collect().join("\n")))
+      }
+    }
+  }
+  let openspec = @openspec.OpenSpecProfile(lexicon?)
+  let dictionary = DictionaryProfile::of_workspace(dict, intent)
+  let effective_settings = match config_failure {
+    Some(_) => @packs.KbSettings::empty()
+    None => settings
+  }
+  let policy = build_server_policy_layer(
+    effective_settings,
+    openspec~,
+    dictionary~,
+    loaded_root_sources~,
+  )
+  let mut root_plan = @packs.RulePlan::merge([], policy, [])
+  if config_failure is Some((file, reason)) {
+    root_plan = root_plan.with_configuration_problem(file, reason)
+  }
+  let bundles : Array[ScoringBundleInput] = []
+  let openspec_files = all_docs
+    .iter()
+    .filter(p => p.0.has_prefix("openspec/"))
+    .collect()
+  if !openspec_files.is_empty() {
+    if (Some(@okf.DocumentSet::of_texts(openspec_files[:])) catch { _ => None })
+      is Some(set) {
+      if (Some(
+          @okf.load_bundle(
+            set,
+            root=@okf.StoreDir("openspec"),
+            label=@okf.BundleLabel("openspec") catch {
+              _ => abort("openspec is a valid BundleLabel")
+            },
+            profiles=[openspec],
+          ),
+        ) catch {
+          _ => None
         })
-      Missing | TimedOut | Failed(_) => evaluate_default()
+        is Some(os_bundle) {
+        bundles.push(
+          ScoringBundleInput(
+            root_rel="openspec",
+            bundle=os_bundle,
+            plan=root_plan,
+          ),
+        )
+      }
     }
-  })
+  }
+  let stray_docs = all_docs
+    .iter()
+    .filter(p => !p.0.has_prefix("openspec/"))
+    .collect()
+  evaluate_workspace_scorecards(
+    workspace~,
+    intent~,
+    dict~,
+    workflow~,
+    root_plan~,
+    bundles=bundles[:],
+    stray_docs=stray_docs[:],
+    lexicon?,
+    initial_notes~,
+    inject_error?,
+  )
 }

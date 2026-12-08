@@ -79,6 +79,7 @@ async fn main {
       },
       log: (plan, work) => run_with_log(plan, work, path_platform, env_vars),
       real_folder: folder => @server.real_folder(folder, reads~),
+      real_folder_strict: folder => @server.real_folder_strict(folder, reads~),
       write: line => write_lines([line]),
       stderr_is_terminal: stderr_is_terminal(),
     }

@@ -114,3 +114,50 @@ test "enforces strict Rego v1 rejections and recovers losslessly across rules" {
   assert_eq(r3.to_source(), kw_var)
   assert_eq(r3.diagnostics()[0].kind(), @syntax.ReservedKeywordAsVar)
 }
+
+///|
+test "enforces parser nesting depth limit on exact boundary and nested some-template recursion" {
+  // Exact paren boundary: rule value call enters depth 1, so 127 nested parens
+  // reach depth 128 (accepted), and 128 nested parens hit depth > 128 (rejected).
+  let make_parens = (n : Int32) => {
+    let buf = StringBuilder(capacity=n * 2 + 32)
+    buf.write_string("package depth\nr := ")
+    for _ in 0..<n {
+      buf.write_char('(')
+    }
+    buf.write_char('1')
+    for _ in 0..<n {
+      buf.write_char(')')
+    }
+    buf.write_char('\n')
+    buf.to_string()
+  }
+  let ok_src = make_parens(127)
+  let ok_res = @syntax.parse_module_cst(ok_src)
+  assert_false(ok_res.has_errors())
+  assert_eq(ok_res.to_source(), ok_src)
+
+  let over_src = make_parens(128)
+  let over_res = @syntax.parse_module_cst(over_src)
+  assert_true(over_res.has_errors())
+  assert_eq(over_res.to_source(), over_src)
+  assert_true(over_res.diagnostics()[0].message().contains("nesting depth"))
+
+  // Mutually recursive `some $"{...}" in x` hits the nesting depth limit cleanly
+  // without stack overflow and keeps lossless source text.
+  let buf = StringBuilder(capacity=12000)
+  buf.write_string("package depth\nr if { ")
+  for _ in 0..<500 {
+    buf.write_string("some $\"{")
+  }
+  buf.write_char('1')
+  for _ in 0..<500 {
+    buf.write_string("}\" in x")
+  }
+  buf.write_string(" }\n")
+  let some_tpl = buf.to_string()
+  let tpl_res = @syntax.parse_module_cst(some_tpl)
+  assert_true(tpl_res.has_errors())
+  assert_eq(tpl_res.to_source(), some_tpl)
+  assert_true(tpl_res.diagnostics()[0].message().contains("nesting depth"))
+}

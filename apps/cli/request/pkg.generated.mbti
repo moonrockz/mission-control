@@ -7,10 +7,13 @@ import {
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-server/core",
   "moonrockz/okf",
+  "moonrockz/okf/packs",
 }
 
 // Values
-pub let builtin_profiles : ReadOnlyArray[BuiltinProfile]
+pub let builtin_profiles : ReadOnlyArray[@packs.BuiltinProfile]
+
+pub let builtin_rule_sets : ReadOnlyArray[@packs.BuiltinRuleSet]
 
 pub fn parse_instance(String, String) -> @app.InstanceName raise UsageError
 
@@ -39,15 +42,6 @@ pub(all) enum BrowserOption {
 pub fn BrowserOption::equal(Self, Self) -> Bool
 pub fn BrowserOption::not_equal(Self, Self) -> Bool
 pub fn BrowserOption::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) enum BuiltinProfile {
-  OpenSpec
-}
-pub fn BuiltinProfile::equal(Self, Self) -> Bool
-pub fn BuiltinProfile::name(Self) -> String
-pub fn BuiltinProfile::not_equal(Self, Self) -> Bool
-pub fn BuiltinProfile::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ClipboardOption {
@@ -188,23 +182,13 @@ pub fn Request::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct RuleOptions {
-  uses : ReadOnlyArray[RuleSourceRef]
+  uses : ReadOnlyArray[@packs.RuleSourceRef]
   severities : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]
   skips : ReadOnlyArray[@okf.RuleName]
 }
 pub fn RuleOptions::equal(Self, Self) -> Bool
 pub fn RuleOptions::not_equal(Self, Self) -> Bool
 pub fn RuleOptions::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) enum RuleSourceRef {
-  Builtin(BuiltinProfile)
-  PackPath(String)
-}
-pub fn RuleSourceRef::equal(Self, Self) -> Bool
-pub fn RuleSourceRef::not_equal(Self, Self) -> Bool
-pub fn RuleSourceRef::parse(String) -> Self raise UsageError
-pub fn RuleSourceRef::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ServeRequest {
@@ -323,5 +307,10 @@ pub fn WorkspaceResetRequest::not_equal(Self, Self) -> Bool
 pub fn WorkspaceResetRequest::to_repr(Self) -> @debug.Repr
 
 // Type aliases
+pub using @packs {type BuiltinProfile}
+
+pub using @packs {type BuiltinRuleSet}
+
+pub using @packs {type RuleSourceRef}
 
 // Traits

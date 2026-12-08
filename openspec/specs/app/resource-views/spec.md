@@ -47,7 +47,7 @@ WHEN the binding resolution of the workspace gives one or more resources for the
 - **THEN** the reply has an unbound subject, the parts and the facts of the document, and a problem that names `.mission-control/resources.jsonl`
 
 ### Requirement: Classifiers of the server
-The server SHALL make the view with the structure provider for the path, the facts from the metadata of the document, and its built-in classifiers. The server SHALL give the type `Purpose` to each section of level 2 of a Markdown document that has the title `Purpose`, without letter case. WHEN the document is in the `openspec/` tree of the workspace, the server SHALL also use the classifiers of the OpenSpec profile with the project lexicon of that tree.
+The server SHALL make the view with the structure provider, metadata facts, built-in classifiers, and each classifier of the rule plan of the document. The server SHALL give type `Purpose` to each level-2 Markdown section titled `Purpose`, without letter case. WHEN the document is in `openspec/`, the server SHALL also use the OpenSpec profile classifiers with the project lexicon.
 
 #### Scenario: Requirement of a main specification
 - **WHEN** a client invokes `read_resource_view` for `openspec/specs/app/gates/spec.md`, which has the requirement `Score floor`
@@ -60,6 +60,10 @@ The server SHALL make the view with the structure provider for the path, the fac
 #### Scenario: Purpose section of a guide
 - **WHEN** a client invokes `read_resource_view` for `docs/guide.md`, which has the heading `## purpose`
 - **THEN** the part of that section has the fact `type: Purpose`
+
+#### Scenario: Team classifier of the rule plan
+- **WHEN** the committed project configuration names a rule pack with a classifier rule that gives the fact `type: Step` to each list item, and a client invokes `read_resource_view` for `docs/runbook.md`
+- **THEN** the reply has the fact `type: Step` on each list item part with the origin of the policy root
 
 ### Requirement: Pure view function of the server
 The server SHALL make each resource view with one pure function that takes the text of a document and a prepared context: the subject, the classifiers with their origins, the project lexicon and the facts of the caller. The pure function SHALL read no file. The server SHALL call that function for `read_resource_view`, and for each other operation of the server that needs the view of a text that the operation already has.

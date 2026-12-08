@@ -121,11 +121,20 @@ fn shell_top_bar(
       let live_grade_chip : @html.Html = if model.has_perspectives() {
         match model.active_live_sdlc() {
           Some(sdlc) if !sdlc.evaluations.is_empty() =>
-            @html.span(
-              class=live_grade_class(sdlc.rollup_grade),
-              title="Workspace rollup scorecard: Grade \{sdlc.rollup_grade} (\{sdlc.rollup_score}/100)",
-              sdlc.rollup_grade,
-            )
+            match sdlc.rollup_outcome {
+              Scored(score~, grade~) =>
+                @html.span(
+                  class=live_grade_class(grade.to_string()),
+                  title="Workspace rollup scorecard: Grade \{grade} (\{@state.format_shown_score(score)}/100)",
+                  grade.to_string(),
+                )
+              Unscored =>
+                @html.span(
+                  class="mc-pill-muted",
+                  title="Workspace rollup scorecard: No score",
+                  "No score",
+                )
+            }
           _ => @html.nothing
         }
       } else {
@@ -253,11 +262,20 @@ fn project_header(
   if model.active_live_sdlc() is Some(sdlc) {
     if !sdlc.evaluations.is_empty() {
       chips.push(
-        @html.span(
-          class=live_grade_class(sdlc.rollup_grade),
-          title="Workspace rollup scorecard",
-          "Grade \{sdlc.rollup_grade} · \{sdlc.rollup_score}",
-        ),
+        match sdlc.rollup_outcome {
+          Scored(score~, grade~) =>
+            @html.span(
+              class=live_grade_class(grade.to_string()),
+              title="Workspace rollup scorecard",
+              "Grade \{grade} · \{@state.format_shown_score(score)}",
+            )
+          Unscored =>
+            @html.span(
+              class="mc-pill-muted",
+              title="Workspace rollup scorecard",
+              "No score",
+            )
+        },
       )
     }
     chips.push(
@@ -879,10 +897,14 @@ fn live_change_inspector(
   let (status_text, status_color) = live_status_label(item.status)
   let grade_pill = match eval {
     Some(ev) =>
-      @html.span(
-        class=live_grade_class(ev.grade),
-        "Grade \{ev.grade} · \{ev.score}",
-      )
+      match ev.outcome {
+        Scored(score~, grade~) =>
+          @html.span(
+            class=live_grade_class(grade.to_string()),
+            "Grade \{grade} · \{@state.format_shown_score(score)}",
+          )
+        Unscored => @html.span(class="mc-pill-muted", "No score")
+      }
     None => @html.span(class="mc-pill-good", "Live")
   }
   let artifact_buttons : Array[@html.Html] = []
@@ -993,7 +1015,7 @@ fn live_change_inspector(
       let finding_rows : Array[@html.Html] = []
       for doc_score in ev.documents {
         for f in doc_score.findings {
-          if (f.severity == "warning" || f.severity == "error") &&
+          if (f.severity is Warning || f.severity is Error) &&
             finding_rows.length() < 4 {
             finding_rows.push(
               @html.div(class="mc-gate-row fail", [

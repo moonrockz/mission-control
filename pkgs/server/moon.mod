@@ -16,6 +16,7 @@ import {
   "moonrockz/ears@0.10.0",
   "moonrockz/intent@0.10.0",
   "moonrockz/mdc@0.10.0",
+  "moonrockz/numerics@0.10.0",
   "moonrockz/okf@0.10.0",
   "moonrockz/rdf@0.10.0",
   "moonrockz/rego@0.10.0",

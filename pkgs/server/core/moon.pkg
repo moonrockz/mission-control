@@ -1,11 +1,12 @@
 import {
   "moonrockz/ears",
   "moonrockz/intent",
-  "moonrockz/mdc",
+  "moonrockz/numerics",
   "moonrockz/okf",
   "moonrockz/okf/markdown",
   "moonrockz/okf/openspec",
   "moonrockz/okf/packs",
+  "moonrockz/okf/scoring",
   "moonrockz/rdf",
   "moonrockz/rego",
   "moonrockz/rego/value" @rego_value,

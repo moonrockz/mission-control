@@ -69,7 +69,8 @@ Feature: Rule layers
     And the rule "link-broken" does not run
 
   Scenario: A bundle replaces an inherited rule
-    Given the "bundle" layer uses the rule pack ".rules/decisions.yaml":
+    Given the configuration marks "decision-needs-owner" as overridable
+    And the "bundle" layer uses the rule pack ".rules/decisions.yaml":
       """
       pack: design
       rules:

@@ -110,6 +110,31 @@ and pairs them only when their fingerprints match.
   clause. Any prose before the first requirement of a section stays in a section
   card above those requirement cards. The Knowledge Base reader renders the same
   file as section cards with tags only.
+- **One OpenSpec reader across Plan, Build, Review, and `kb validate`:** The
+  server OpenSpec adapter builds its requirement deltas, scenario clauses, task
+  items, and diagnostics from the same `ResourceView` projections (including
+  the built-in Rego classifiers `openspec-renames` and `openspec-tasks`) that
+  Review cards and `kb validate` read. A heading without a name (`### Requirement:`)
+  or a section tagged `type: Requirement` only by a workspace pack produces no
+  requirement card and is not counted. If a Rego classifier fails or exceeds a
+  host limit, the view records a `classifier-problem` fact and the intent
+  projection records a `ParseProblem` diagnostic for that document.
+
+  | Text | Before | After |
+  | --- | --- | --- |
+  | `## added requirements` in lower case | Not read | Read |
+  | `### Requirement:` before the first delta heading or under another level-2 heading | Not read | Read with kind `Added` |
+  | `### Requirement:` with no name | Card titled `Requirement` | No card and not counted |
+  | A requirement heading or task line in a fenced code block | Read | Not read |
+  | `- WHEN ...` without `**` marks | Read | Not read |
+  | `- **when** ...` in lower case or `- **GIVEN** ...` | Not read | Read as a WHEN clause |
+  | Two `- **WHEN**` clauses in one scenario | Joined with a space | Joined with ` AND ` |
+  | `* [x] 2.1 ...` and `- [~] 2.2 ...` | Not a task | Read as tasks (the second is not done) |
+  | `- [ ] 1. Write the docs` | Code `1.` | Empty code; label keeps `1.` |
+  | A spec delta with only renames | `EmptySpec` diagnostic | No `EmptySpec` diagnostic |
+
+  For the full table of intended differences from the removed line parsers, see
+  [OKF and OpenSpec](okf-and-openspec.md#one-reader-for-openspec-files).
 - **Documents without a view:** While the first view is loading, **Structured**
   mode shows untagged section cards from the document lines. Documents from a
   mounted folder outside the workspace tree also use those untagged section
@@ -174,6 +199,55 @@ save a new comment. Select **Convert** in the **Comments** tab, or in **Comments
 in Review. Mission Control adds the comments of the old file to
 `.mission-control/comments.jsonl` with their identifiers, and then removes the
 old file. Commit the two files together.
+
+## Scorecards, gates and the Scoring tab
+
+Mission Control scores documents, live intent items and workspaces from
+validation facts and rule weights, and evaluates SDLC workflow gates in Rego.
+
+- **The Scoring tab:** In both Review (`Metadata`, `Comments`, `Scoring`) and
+  the Knowledge Base reader (`Links`, `Comments`, `Scoring`), the **Scoring**
+  inspector tab appears after **Comments**. Its tab label shows the letter grade
+  of the open document (and no grade while loading or when unscored). When you
+  select **Scoring**, it stays selected as you open other documents in the same
+  perspective. Documents from a mounted folder outside the workspace tree show
+  that a score is not available.
+- **Exact scores and shown scores:** Inside the **Scoring** tab, every score
+  appears as the exact decimal text from the server (such as `97.17` or
+  `89.99`). Outside the tab (on the Plan board, Change & Gate Inspector,
+  **Metadata** gates card, and workspace summary), scores are cut to one decimal
+  place with no rounding up (so `89.99` displays as `B · 89.9` and `92` displays
+  as `92`). Unscored targets show `No score` and no grade letter.
+- **Rule problems and the Error Findings gate:** When a scoring rule cannot run
+  or a policy file fails to load, the **Scoring** tab lists the count and each
+  rule problem before the scored parts and states that the score is not
+  complete. The default workflow policy includes an **Error Findings** gate that
+  fails when an item has any error finding or rule problem. An unscored item
+  passes the score floor gate with `no score`.
+- **Jump to source:** Activating a finding or scored part that has a file line
+  switches the reader to **Source** mode, scrolls that line into view (including
+  lines normally collapsed in long files), and keeps the **Scoring** tab
+  selected. Controls are active only while the scorecard fingerprint matches the
+  loaded document text; if the file changed, the page reloads both once and
+  shows a notice if the fingerprints still differ. Findings do not add
+  highlights or pins to the prose; clicking a comment mark still opens the
+  **Comments** tab.
+- **Container drill-down and rubric:** When a document belongs to a live intent
+  item, the **Scoring** tab shows the item's score with a button to view the
+  item's scorecard (each member, the lowest member, and the count of scored
+  members) and return to the document. At the end of the tab, the rubric shows
+  the formula, the grade bands, each weighted rule with its source and layer,
+  and the digest (a label, not a proof of equal rules). Server scores read
+  configuration only from the committed project files of the workspace, and not
+  from `mission-control.local.*`, user or system files, or environment
+  variables, so a personal setting can make `mission-control kb validate` differ
+  from the **Scoring** tab. A rule pack or Rego policy of a bundle layer must
+  live inside the folder of that bundle.
+- **Upgrading the server (breaking contract change):** `evaluate_workspace_sdlc`
+  and `save_workspace_workflow` now return decimal outcomes instead of integer
+  scores, and `read_scorecard` is new. Load each open page of the web UI again
+  after upgrading a server; if an open page receives a reply it cannot decode,
+  it shows a notice naming the command and asking you to load the page again.
 
 ## See and stop the server
 

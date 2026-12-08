@@ -1,5 +1,6 @@
 import {
   "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/numerics",
   "moonbit-community/proton_contract",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",

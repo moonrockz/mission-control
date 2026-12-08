@@ -1,0 +1,287 @@
+// Pure server rule-plan assembly from committed project configuration files
+// and bundle layers (SRV-1). Performs no I/O.
+
+///|
+/// Committed project configuration files in the workspace root, ordered from
+/// lowest to highest precedence (YAML/YML before TOML in each directory).
+/// Local override files (`mission-control.local.*`), user files, system files,
+/// and environment variables are intentionally excluded from server scoring.
+pub let committed_project_config_files : ReadOnlyArray[String] = [
+  ".config/mission-control/config.yaml", ".config/mission-control/config.yml", ".config/mission-control/config.toml",
+  ".mission-control/mission-control.yaml", ".mission-control/mission-control.yml",
+  ".mission-control/mission-control.toml", "mission-control.yaml", "mission-control.yml",
+  "mission-control.toml",
+]
+
+///|
+/// Pure result of parsing committed project configuration files for `kb`.
+/// Either all committed files parsed (`Loaded`) or a file failed syntax
+/// parsing (`Failed`), making mixed partial settings + failure unrepresentable.
+#derive(Eq, Debug)
+pub(all) enum CommittedProjectKbConfig {
+  Loaded(
+    settings~ : @packs.KbSettings,
+    problems~ : ReadOnlyArray[@packs.SettingProblem],
+  )
+  Failed(file~ : String, reason~ : String)
+}
+
+///|
+fn kb_section_json(config : @config.Config) -> Json? {
+  let wrapped = Some(@config.get_json(config, "kb")) catch { _ => None }
+  match wrapped {
+    Some(Object(fields)) => fields.get("value")
+    other => other
+  }
+}
+
+///|
+fn kb_origin_of(config : @config.Config, key : String) -> String? {
+  let prefix = key.split(".").map(n => n.to_owned()).collect()
+  for entry in config.provenance() {
+    let (path, origins) = entry
+    let names = path.names()
+    guard names.length() >= prefix.length() &&
+      names[:prefix.length()].iter().zip(prefix.iter()).all(p => p.0 == p.1) &&
+      origins.length() > 0 else {
+      continue
+    }
+    let last = origins[origins.length() - 1]
+    return Some(last.location.unwrap_or(last.source))
+  }
+  None
+}
+
+///|
+/// Parses and merges the supplied committed project configuration files
+/// `(rel_path, content)` in precedence order and decodes their `kb` section.
+/// Reads no environment variables, user files, system files, or local overrides.
+///
+/// If any file fails syntax parsing, returns empty settings with
+/// `config_failure = Some((rel_path, reason))`.
+pub fn parse_committed_project_kb_settings(
+  files : ArrayView[(String, String)],
+) -> CommittedProjectKbConfig {
+  if files.is_empty() {
+    return Loaded(settings=@packs.KbSettings::empty(), problems=[])
+  }
+  let formats = mount_formats()
+  // Validate each file individually so any syntax error names that exact file.
+  for pair in files {
+    let (rel, raw_content) = pair
+    let content = match raw_content {
+      ['\u{feff}', .. rest] => rest.to_owned()
+      _ => raw_content
+    }
+    if content.trim().is_empty() {
+      continue
+    }
+    let _ = @config.parse_file(formats, "/" + rel, content) catch {
+      err => return Failed(file=rel, reason=err.message())
+    }
+  }
+  let mut builder = @config.builder()
+    |> @config.format(@config_toml.format())
+    |> @config.format(@config_yaml.format())
+  let by_path : Map[String, String] = Map([])
+  for pair in files {
+    let (rel, raw_content) = pair
+    let content = match raw_content {
+      ['\u{feff}', .. rest] => rest.to_owned()
+      _ => raw_content
+    }
+    let path_str = "/" + rel
+    by_path[path_str] = content
+    builder = builder |> @config.file(path_str)
+  }
+  let mut tree = @config.FileTree::new()
+  let mut loaded_cfg : Result[@config.Config, String] = Err("unloaded")
+  try {
+    while true {
+      match @config.load(builder, tree) {
+        Done(cfg) => {
+          loaded_cfg = Ok(cfg)
+          break
+        }
+        Need(requests) =>
+          for req in requests {
+            tree = match req {
+              ReadFile(p) =>
+                match by_path.get(p.to_string()) {
+                  Some(text) => tree.with_file(p, text)
+                  None => tree.with_missing(p)
+                }
+              ListDir(d) => tree.with_missing(d)
+            }
+          }
+      }
+    }
+  } catch {
+    err => loaded_cfg = Err(err.message())
+  }
+  match loaded_cfg {
+    Err(reason) => Failed(file=files[0].0, reason~)
+    Ok(cfg) =>
+      match kb_section_json(cfg) {
+        None => Loaded(settings=@packs.KbSettings::empty(), problems=[])
+        Some(json) => {
+          let (settings, probs) = @packs.KbSettings::of_json(
+            json,
+            scope=ConfigScope,
+            prefix="kb",
+            origin=key => {
+              kb_origin_of(cfg, key).map(loc => {
+                if loc.has_prefix("/") {
+                  loc[1:].to_owned()
+                } else {
+                  loc
+                }
+              })
+            },
+          )
+          Loaded(settings~, problems=ReadOnlyArray::from_array(probs))
+        }
+      }
+  }
+}
+
+///|
+/// Builds the server's policy-root layer from committed project `kb` settings,
+/// adding `openspec`, `openspec-quality`, and `dictionary` as policy-root
+/// sources (never built-in rule sets). Adds `openspec` and `openspec-quality`
+/// only when `settings.uses` does not already name them.
+pub fn build_server_policy_layer(
+  settings : @packs.KbSettings,
+  openspec~ : @openspec.OpenSpecProfile,
+  dictionary~ : DictionaryProfile,
+  loaded_root_sources~ : Map[String, @packs.RuleSource] = Map([]),
+  ordered_root_sources~ : ArrayView[@packs.RuleSource] = [],
+) -> @packs.PolicyLayer {
+  let sources : Array[@packs.RuleSource] = []
+  let mut has_openspec = false
+  let mut has_openspec_quality = false
+  let mut pack_idx = 0
+  for src_ref in settings.uses {
+    match src_ref {
+      Builtin(OpenSpec) => {
+        has_openspec = true
+        sources.push(ProfileSource(openspec))
+      }
+      BuiltinRuleSet(OpenSpecQuality) => {
+        has_openspec_quality = true
+        sources.push(
+          ProfileSource(@openspec.OpenSpecQualityProfile(profile=openspec)),
+        )
+      }
+      PackPath(path) => {
+        let resolved : @packs.RuleSource? = if pack_idx <
+          ordered_root_sources.length() {
+          let s = ordered_root_sources[pack_idx]
+          pack_idx += 1
+          Some(s)
+        } else {
+          loaded_root_sources.get(path)
+        }
+        match resolved {
+          Some(loaded) => sources.push(loaded)
+          None => {
+            let origin = @packs.PackOrigin(path) catch {
+              _ =>
+                @packs.PackOrigin("pack") catch {
+                  _ => abort("fallback pack origin is invalid")
+                }
+            }
+            let err = @packs.PackError(
+              line=1,
+              problem=Unreadable("file not loaded"),
+            )
+            if path.has_suffix(".rego") {
+              sources.push(RegoSource(Invalid(origin, err)))
+            } else {
+              sources.push(PackSource(Invalid(origin, err)))
+            }
+          }
+        }
+      }
+    }
+  }
+  if !has_openspec {
+    sources.push(ProfileSource(openspec))
+  }
+  if !has_openspec_quality {
+    sources.push(
+      ProfileSource(@openspec.OpenSpecQualityProfile(profile=openspec)),
+    )
+  }
+  sources.push(ProfileSource(dictionary))
+  @packs.PolicyLayer(
+    sources=sources[:],
+    severities=settings.severities[:],
+    weights=settings.weights[:],
+    disabled=settings.disabled[:],
+    overridable=settings.overridable[:],
+    trust_lower_facts=settings.trust_lower_facts[:],
+  )
+}
+
+///|
+/// True when a workspace document should run `OpenSpecProfile` classifiers:
+/// either it lives under `openspec/` or its enclosing bundle opts into the
+/// built-in `openspec` profile via `x-mission-control.use`.
+pub fn should_include_openspec_classifiers(
+  rel_path : String,
+  bundle? : @okf.Bundle,
+) -> Bool {
+  if rel_path.has_prefix("openspec/") {
+    return true
+  }
+  match bundle {
+    Some(b) =>
+      @packs.KbSettings::of_bundle(b).0.uses
+      .iter()
+      .any(u => u is Builtin(OpenSpec))
+    None => false
+  }
+}
+
+///|
+/// Returns the ordered classifiers of a rule plan for passing into `ViewContext`
+/// (with `classifier_mode=PlanOrdered`), preserving the plan's exact TIER-4
+/// order between `OpenSpecProfile` and `PolicyRoot`/bundle pack classifiers.
+/// When `include_openspec` is false, excludes `OpenSpecProfile`'s classifiers
+/// by profile name so non-OpenSpec Knowledge Base documents keep their views.
+pub fn extra_classifiers_from_plan(
+  plan : @packs.RulePlan,
+  bundle? : @okf.Bundle,
+  doc? : @okf.Document,
+  limits? : @packs.RegoClassifierLimits,
+  include_openspec~ : Bool = true,
+) -> Array[(&@view.Classifier, @view.FactOrigin)] {
+  if include_openspec {
+    plan.classifiers_for(bundle?, doc?, limits?)
+  } else {
+    plan.classifiers_for(bundle?, doc?, limits?, exclude_profiles=["openspec"])
+  }
+}
+
+///|
+/// Formats the merge issues of a rule plan as human-readable strings for
+/// `ScorecardReply.problems` and `ResourceViewReply.problems`.
+pub fn format_plan_merge_problems(plan : @packs.RulePlan) -> Array[String] {
+  let out : Array[String] = []
+  for pair in plan.issues() {
+    let (rule, issue) = pair
+    let where_ = match issue.subject.path_text() {
+      Some(p) => " (\{p})"
+      None => ""
+    }
+    out.push("\{rule}\{where_}: \{issue.message}")
+  }
+  out
+}
+
+///|
+pub extend CommittedProjectKbConfig with Eq::{not_equal, equal}
+
+///|
+pub extend CommittedProjectKbConfig with @debug.Debug::{to_repr}

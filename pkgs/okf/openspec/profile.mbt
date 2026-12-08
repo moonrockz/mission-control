@@ -163,6 +163,22 @@ pub impl @okf.Profile for OpenSpecProfile with fn classifiers(self) {
 }
 
 ///|
+pub impl @okf.Profile for OpenSpecProfile with fn classifiers_with_limits(
+  self,
+  limits,
+) {
+  let rego_limits = @packs.RegoClassifierLimits(
+    per_classifier_steps=limits.per_classifier_steps,
+    total_view_steps=limits.total_view_steps,
+    max_fact_objects_base=limits.max_fact_objects_base,
+    max_code_points_base=limits.max_code_points_base,
+  ) catch {
+    _ => @packs.RegoClassifierLimits::default()
+  }
+  openspec_classifiers(dialects=self.dialects()[:], limits=rego_limits)
+}
+
+///|
 fn link_to(target : String) -> @okf.Link {
   @okf.Link("", target)
 }
@@ -292,21 +308,28 @@ pub fn view(
   let specs = []
   for doc in of_type(bundle, Specification) {
     guard capability_of(doc) is Some(cap) else { continue }
-    let model = parse_spec(cap, doc.prose_lines(), dialects~)
+    let (doc_view, doc_text) = standalone_view_and_text(doc, dialects[:])
+    let model = SpecModel::of_view(
+      doc_view,
+      doc_text,
+      capability=cap,
+      dialects=dialects[:],
+    )
     let requirements = model.requirements.iter().collect()
     for r in requirement_docs {
       guard capability_of(r) == Some(cap) else { continue }
       guard requirement_of(r, "requirement") is Some(name) else { continue }
       // The requirement line is the line of its `requirement` key.
       guard r.metadata().line_of("requirement") is Some(line) else { continue }
-      let parsed = parse_spec(
-        cap,
-        [(line, "### Requirement: " + name.to_string())] + r.prose_lines(),
-        dialects~,
+      let (rv, rtext) = standalone_view_and_text(r, dialects[:])
+      let req = native_requirement_of_view(
+        rv,
+        rtext,
+        name~,
+        line~,
+        dialects=dialects[:],
       )
-      for req in parsed.requirements {
-        requirements.push(req)
-      }
+      requirements.push(req)
     }
     for s in scenario_docs {
       guard capability_of(s) == Some(cap) else { continue }
@@ -320,23 +343,12 @@ pub fn view(
         None => meta.line_of("requirement")
       }
       guard line is Some(line) else { continue }
-      let parsed = parse_spec(
-        cap,
-        [
-          (line, "### Requirement: " + req_name.to_string()),
-          (line, "#### Scenario: " + name),
-        ] +
-        s.prose_lines(),
-        dialects~,
-      )
+      let (sv, stext) = standalone_view_and_text(s, dialects[:])
+      let sc = native_scenario_of_view(sv, stext, name~, line~)
       match requirements.search_by(r => r.name == req_name) {
         Some(i) => {
           let scenarios = requirements[i].scenarios.iter().collect()
-          for req in parsed.requirements {
-            for sc in req.scenarios {
-              scenarios.push(sc)
-            }
-          }
+          scenarios.push(sc)
           requirements[i] = { ..requirements[i], scenarios: frozen(scenarios), }
         }
         None => ()
@@ -359,14 +371,20 @@ pub fn view(
       .find_first(same)
       .map(d => d.body())
     let task_groups = match of_type(bundle, TaskList).iter().find_first(same) {
-      Some(d) => parse_tasks(d.prose_lines())
+      Some(d) => {
+        let (tv, ttext) = standalone_view_and_text(d, dialects[:])
+        task_groups_of_view(tv, ttext)
+      }
       None => []
     }
     let deltas = []
     for d in of_type(bundle, SpecDelta) {
       guard same(d) else { continue }
       guard capability_of(d) is Some(cap) else { continue }
-      deltas.push(parse_spec(cap, d.prose_lines(), dialects~))
+      let (dv, dtext) = standalone_view_and_text(d, dialects[:])
+      deltas.push(
+        SpecModel::of_view(dv, dtext, capability=cap, dialects=dialects[:]),
+      )
     }
     deltas.sort_by((a, b) => a.capability.compare(b.capability))
     changes.push({
@@ -374,7 +392,7 @@ pub fn view(
       state,
       proposal: Some(doc.body()),
       design,
-      task_groups: frozen(task_groups),
+      task_groups,
       deltas: frozen(deltas),
     })
   }
@@ -477,4 +495,44 @@ pub extend OpenSpecProfile with @moonrockz/okf.Profile::{
 /// their extension is Markdown or their name starts with a dot.
 pub impl @okf.Profile for OpenSpecProfile with fn treats_as_asset(_, path) {
   path.segments().get(0) == Some("schemas") || path.name() == ".openspec.yaml"
+}
+
+///|
+/// Built-in rule source wrapper for the `openspec-quality` rule set.
+pub struct OpenSpecQualityProfile {
+  priv profile : OpenSpecProfile
+}
+
+///|
+pub fn OpenSpecQualityProfile::OpenSpecQualityProfile(
+  profile~ : OpenSpecProfile = OpenSpecProfile(),
+) -> OpenSpecQualityProfile {
+  { profile, }
+}
+
+///|
+pub impl @okf.Profile for OpenSpecQualityProfile with fn name(_) {
+  "openspec-quality"
+}
+
+///|
+pub impl @okf.Profile for OpenSpecQualityProfile with fn rule_sets(self) {
+  [openspec_quality(profile=self.profile)]
+}
+
+///|
+pub extend OpenSpecQualityProfile with @moonrockz/okf.Profile::{
+  name,
+  treats_as_asset,
+  options,
+  relations,
+  registers,
+  templates,
+  vocabulary,
+  severities,
+  reference_fields,
+  bundle_keys,
+  derive_metadata,
+  rule_sets,
+  classifiers,
 }

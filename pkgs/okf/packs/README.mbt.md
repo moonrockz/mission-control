@@ -18,10 +18,11 @@ rules:
   - name: decision-needs-owner   # kebab case, unique in the pack
     description: Each decision names its owner.
     severity: error              # error, warn or info; the default is warn
+    weight: 8                    # optional exact decimal points from 0 through 100 (up to 6 decimal places); default 0
     select: { type: Decision }   # type, status, tag, bundle, or any frontmatter key
     require: { fields: [owner] } # the check (exactly one, see below)
-    overridable: false           # in a configuration pack: bundles and flags may lower or turn it off
-    replaces: other-rule         # turns off that rule in the layers below
+    overridable: false           # in a configuration pack: bundles and flags may lower, replace, or turn it off
+    replaces: other-rule         # replaces an active earlier rule (bundles need `overridable: true` unless same layer)
 tests:
   - fixture: fixtures/missing-owner   # relative to the pack file
     expect:
@@ -224,3 +225,79 @@ test "classify parts and enforce layer trust" {
   assert_true(findings[0].message.contains("the bundle team-x"))
 }
 ```
+
+## Rego classifiers
+
+A classifier rule can also run a Rego v1 rule instead of a part pattern. It has
+two forms:
+
+1. **In a YAML rule pack (`classify:`):** set `rego:` to a Rego module text or
+   a mapping `{ module, rule, budget }` (default `rule: facts`, default
+   `budget: 100000`). A rule with `rego:` cannot combine `match`, `assert`,
+   `where`, or `ignore-case`.
+2. **In a standalone `.rego` policy:** annotate a rule with rule-scope
+   `# METADATA` containing `custom.okf.classifier: <kebab-case-name>` and
+   optional `custom.okf.budget`. A policy file that exports only classifiers is
+   valid. A classifier rule cannot declare `custom.okf.rule`, `severity`,
+   `overridable`, or `replaces`.
+
+### Input and output
+
+Each Rego classifier evaluates one document with a clock fixed at the Unix
+epoch (`time.now_ns() == 0`) and a fixed random seed. Its `input` has four keys:
+
+- `resource.facts`: full-resource metadata and caller facts trusted by the
+  classifier's rule layer (never includes `classifier-problem`).
+- `parts`: outline parts in document order (`key`, `kind`, `facts`, plus
+  optional `parent` when nested, `level` for sections/headings, `title` when
+  present, and `start`, `end`, `first_line`, `last_line` only when the part
+  selector is a text range).
+- `lines`: each line of the text once (`number`, `start`, `end`, `text`, plus
+  optional `part` for the deepest part whose range holds the full line).
+- `ranges`: text ranges with trusted facts (`part`, `start`, `end`, `facts`).
+
+Absent optional keys are omitted rather than set to `null`. The input has no
+path, identifier, origin, link, or second document.
+
+The target rule returns a set or array of fact objects
+`{"part": "...", "key": "...", "value": "..."}` (with optional `"start"` and
+`"end"` code-point offsets inside a text-range part). The library assigns each
+fact the `FactOrigin` of the classifier's rule layer (or `BuiltIn` for a
+built-in profile); an `"origin"` key in the output is rejected as invalid.
+
+### Failure, `classifier-problem`, and host limits
+
+A Rego classifier is all-or-nothing. On an `EvalError`, invalid output, or host
+limit violation, it emits zero normal facts and one full-resource fact with the
+reserved key `classifier-problem` (valued `<name> in <source>: <cause>`), and
+the pass continues. No classifier of any tier receives `classifier-problem` in
+its input. Validation reports each non-`OfResource` origin of
+`classifier-problem` under the built-in policy rule `rego-classifier-failed`
+(default severity `error`; only the policy root may change or disable it, and
+user checks named `rego-classifier-failed` are refused with
+`rule-override-refused`).
+
+Host defaults (`RegoClassifierLimits::default()`):
+
+| Limit | Default | Problem text |
+| --- | --- | --- |
+| Steps for one classifier | `1000000` | `step budget of <n> exceeded` or `host limit of <n> steps for one classifier exceeded` |
+| Total steps for one view (non-built-in classifiers) | `4000000` | `host limit of <n> steps for one view exceeded` |
+| Output fact objects | `max(10000, 4 * lines)` | `output has more than <n> fact objects` |
+| Output key + value code points | `max(1048576, 4 * text_code_points)` | `output has more than <n> code points` |
+
+Plan admission limits (`ADMIT-1`), checked before reading or compiling sources
+in plan order (`PolicyRoot`, bundle layers, then `CommandLine`): at most `256`
+rule packs and standalone policies, at most `262144` bytes per source, and at
+most `128` Rego classifiers.
+
+### Reserved key `custom.okf.classifier` (`FMT-1`)
+
+`custom.okf.classifier` is reserved starting with the `add-rego-classifier-tier`
+release of `moonrockz/okf` (development version `0.10.0`).
+
+| Policy file | Earlier reader | Current reader |
+| --- | --- | --- |
+| One rule with `custom.okf.rule` and `custom.okf.classifier` | Loads one check and ignores `custom.okf.classifier` | Refuses the file (`PackError` naming the rule and `custom.okf.classifier`) |
+| Separate check rule and classifier rule | Loads the check and ignores the classifier | Loads both the check and the classifier |
+| Only classifier rules | Refuses the file (no exported rules) | Loads the classifiers |

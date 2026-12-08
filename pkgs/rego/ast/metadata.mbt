@@ -467,12 +467,54 @@ fn parse_compile(
 }
 
 ///|
+/// Maximum YAML collection nesting depth permitted inside a `# METADATA` block.
+let max_metadata_yaml_depth : Int32 = 64
+
+///|
+/// Pre-pass receiver over `@yaml.Parser` events that rejects YAML aliases
+/// (preventing exponential "Billion Laughs" expansion) and caps collection
+/// nesting depth before `@yaml.Yaml::load_from_string` constructs the tree.
+priv struct MetadataYamlGuard {
+  mut depth : Int32
+}
+
+///|
+impl @yaml.MarkedEventReceiver for MetadataYamlGuard with fn on_event(
+  self,
+  event,
+  mark,
+) {
+  match event {
+    Alias(..) =>
+      raise @yaml.YamlError(
+        mark~,
+        info="METADATA block cannot use YAML aliases",
+      )
+    SequenceStart(..) | MappingStart(..) => {
+      if self.depth >= max_metadata_yaml_depth {
+        raise @yaml.YamlError(
+          mark~,
+          info="METADATA YAML nesting depth exceeds limit of \{max_metadata_yaml_depth}",
+        )
+      }
+      self.depth += 1
+    }
+    SequenceEnd | MappingEnd => if self.depth > 0 { self.depth -= 1 }
+    Scalar(..) | StreamStart | StreamEnd | DocumentStart | DocumentEnd => ()
+  }
+}
+
+///|
 /// Parses a stripped `# METADATA` YAML body into a typed `Annotation`.
 pub fn parse_metadata_yaml(
   yaml_text : String,
   default_scope~ : AnnotationScope,
   span~ : @syntax.SourceSpan,
 ) -> Annotation raise AnnotationError {
+  let guard_recv : MetadataYamlGuard = { depth: 0, }
+  @yaml.Parser::Parser(yaml_text[:]).load(guard_recv, true) catch {
+    @yaml.YamlError(info~, ..) => raise InvalidYaml(span~, message=info)
+  }
   let docs = @yaml.Yaml::load_from_string(yaml_text[:]) catch {
     @yaml.YamlError(info~, ..) => raise InvalidYaml(span~, message=info)
   }
