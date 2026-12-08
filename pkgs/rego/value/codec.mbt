@@ -120,7 +120,7 @@ fn sanitize_json_lone_surrogates(text : String) -> String {
 /// Parses a JSON string into an immutable Rego `Value`.
 pub fn Value::from_json_string(text : String) -> Value raise ValueError {
   let clean = sanitize_json_lone_surrogates(text)
-  let parsed = @json.parse(clean[:]) catch {
+  let parsed = @json.parse(clean[:], preserve_number_repr=true) catch {
     err => raise InvalidJson(message="\{err}")
   }
   Value::from_json(parsed)
@@ -194,6 +194,7 @@ pub fn Value::from_yaml(yaml : @yaml.Yaml) -> Value raise ValueError {
     Real(f, repr~) => {
       let d = if !repr.is_empty() {
         Decimal(repr) catch {
+          DecimalError::TooManyDigits(..) as err => raise InvalidNumber(err)
           _ => Decimal::from_double(f) catch { err => raise InvalidNumber(err) }
         }
       } else {

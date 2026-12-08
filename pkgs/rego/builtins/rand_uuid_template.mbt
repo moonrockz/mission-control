@@ -149,9 +149,12 @@ fn uuid_bytes_to_opa_object(bytes : Array[Int32]) -> @value.Value {
     let gsec_100ns = @bigint.BigInt::from_int64(122192928000000000L)
     let unix_ns = (@bigint.BigInt::from_int64(ticks_100ns) - gsec_100ns) *
       @bigint.BigInt::from_int(100)
-    fields.push(
-      ("time", @value.Value::Number(@value.Decimal::from_bigint(unix_ns))),
-    )
+    // `ticks_100ns` is a 60-bit count, so `unix_ns` has at most 20 digits and
+    // always fits within `max_digits`.
+    let time_dec = @value.Decimal::from_bigint(unix_ns) catch {
+      _ => @value.Decimal::zero()
+    }
+    fields.push(("time", @value.Value::Number(time_dec)))
     if version == 2 {
       let id_val : Int64 = (bytes[0].to_int64() << 24) |
         (bytes[1].to_int64() << 16) |

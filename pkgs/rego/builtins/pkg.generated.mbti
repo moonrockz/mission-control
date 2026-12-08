@@ -18,6 +18,7 @@ pub(all) suberror BuiltinError {
   WrongArity(name~ : String, expected~ : Int32, actual~ : Int32)
   EvalFailure(name~ : String, message~ : String)
   BudgetExceeded(limit~ : Int32)
+  DecimalLimit(name~ : String, digits~ : Int64)
 }
 pub impl Show for BuiltinError
 

@@ -30,7 +30,9 @@ fn DecimalCase::to_decimal(self : DecimalCase) -> @value.Decimal {
   let base = @value.Decimal::from_int(self.coeff)
   let exp_str = "1e\{self.scale}"
   let factor = @value.Decimal(exp_str) catch { _ => @value.Decimal::one() }
-  base.mul(factor)
+  base.mul(factor) catch {
+    _ => base
+  }
 }
 
 ///|

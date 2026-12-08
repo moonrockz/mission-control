@@ -153,6 +153,7 @@ priv enum CorpusErrorKind {
   EvalConflict(String)
   EvalBuiltin(String)
   BudgetExceeded(Int32)
+  DecimalLimit(String)
 }
 
 ///|
@@ -163,6 +164,7 @@ fn CorpusErrorKind::describe(self : CorpusErrorKind) -> String {
     EvalConflict(msg) => "eval_conflict_error: \{msg}"
     EvalBuiltin(msg) => "eval_builtin_error: \{msg}"
     BudgetExceeded(limit) => "budget_exceeded: \{limit}"
+    DecimalLimit(msg) => "decimal_limit: \{msg}"
   }
 }
 
@@ -287,6 +289,8 @@ test "OPA v1.23.0 active Tier-1 and Tier-2 evaluation compliance corpus passes 1
           @rego.Eval(@vm.BuiltinFailure(name~, message~)) =>
             Err(EvalBuiltin("\{name}: \{message}"))
           @rego.Eval(@vm.BudgetExceeded(limit~)) => Err(BudgetExceeded(limit))
+          @rego.Eval(@vm.DecimalLimit(name~, digits~)) =>
+            Err(DecimalLimit("\{name}: \{digits}"))
         }
 
         let mut ok = true

@@ -113,6 +113,8 @@ struct EngineWorld {
   mut random_seed : @builtins.RandomSeed
   mut last_result : @vm.EvalResult?
   mut last_error_kind : String?
+  mut last_error_name : String?
+  mut last_error_digits : Int64?
   mut last_report : @testing.TestReport?
 }
 
@@ -125,6 +127,8 @@ fn EngineWorld::EngineWorld() -> EngineWorld {
     random_seed: @builtins.RandomSeed::default(),
     last_result: None,
     last_error_kind: None,
+    last_error_name: None,
+    last_error_digits: None,
     last_report: None,
   }
 }
@@ -136,6 +140,17 @@ impl @moonspec.World for EngineWorld with fn configure(self, setup) {
   })
   setup.given1("the JSON input document:", (doc : @moonspec.DocString) => {
     self.input_doc = Some(@value.Value::from_json_string(doc.content))
+  })
+  setup.given2("an input field {string} with {int} digits of 9", (
+    field : String,
+    count : Int32,
+  ) => {
+    let buf = StringBuilder(capacity=count)
+    for _ in 0..<count {
+      buf.write_char('9')
+    }
+    let d = @value.Decimal(buf.to_string())
+    self.input_doc = Some(@value.Value::string_object([(field, Number(d))]))
   })
   setup.given2(
     "the engine clock is set to {string} nanoseconds and random seed {int}",
@@ -175,6 +190,8 @@ impl @moonspec.World for EngineWorld with fn configure(self, setup) {
   ) => {
     let policy = @rego.compile_sources(self.modules)
     self.last_result = None
+    self.last_error_name = None
+    self.last_error_digits = None
     try {
       let _ = @rego.eval_query_source(policy, query_src, input=self.input_doc)
       self.last_error_kind = Some("none")
@@ -182,8 +199,69 @@ impl @moonspec.World for EngineWorld with fn configure(self, setup) {
       @rego.Eval(@vm.Conflict(..)) => self.last_error_kind = Some("conflict")
       @rego.Eval(@vm.BudgetExceeded(..)) =>
         self.last_error_kind = Some("budget_exceeded")
-      @rego.Eval(@vm.BuiltinFailure(..)) =>
+      @rego.Eval(@vm.BuiltinFailure(name~, ..)) => {
         self.last_error_kind = Some("builtin_failure")
+        self.last_error_name = Some(name)
+      }
+      @rego.Eval(@vm.DecimalLimit(name~, digits~)) => {
+        self.last_error_kind = Some("decimal_limit")
+        self.last_error_name = Some(name)
+        self.last_error_digits = Some(digits)
+      }
+      _ => self.last_error_kind = Some("other")
+    }
+  })
+  setup.when1(
+    "evaluating the query {string} with strict built-in errors expecting an evaluation error",
+    (query_src : String) => {
+      let policy = @rego.compile_sources(self.modules)
+      let opts = @vm.EngineOptions::default().with_strict_builtin_errors(true)
+      self.last_result = None
+      self.last_error_name = None
+      self.last_error_digits = None
+      try {
+        let _ = @rego.eval_query_source(
+          policy,
+          query_src,
+          input=self.input_doc,
+          options=opts,
+        )
+        self.last_error_kind = Some("none")
+      } catch {
+        @rego.Eval(@vm.Conflict(..)) => self.last_error_kind = Some("conflict")
+        @rego.Eval(@vm.BudgetExceeded(..)) =>
+          self.last_error_kind = Some("budget_exceeded")
+        @rego.Eval(@vm.BuiltinFailure(name~, ..)) => {
+          self.last_error_kind = Some("builtin_failure")
+          self.last_error_name = Some(name)
+        }
+        @rego.Eval(@vm.DecimalLimit(name~, digits~)) => {
+          self.last_error_kind = Some("decimal_limit")
+          self.last_error_name = Some(name)
+          self.last_error_digits = Some(digits)
+        }
+        _ => self.last_error_kind = Some("other")
+      }
+    },
+  )
+  setup.when0("reading a YAML real with 0.5 followed by 9999998 zeros and 1", () => {
+    let buf = StringBuilder(capacity=10000003)
+    buf.write_string("0.5")
+    for _ in 0..<9999998 {
+      buf.write_char('0')
+    }
+    buf.write_char('1')
+    self.last_result = None
+    self.last_error_name = None
+    self.last_error_digits = None
+    try {
+      let _ = @value.Value::from_yaml_string(buf.to_string())
+      self.last_error_kind = Some("none")
+    } catch {
+      @value.InvalidNumber(@value.DecimalError::TooManyDigits(digits~)) => {
+        self.last_error_kind = Some("invalid_number_too_many_digits")
+        self.last_error_digits = Some(digits)
+      }
       _ => self.last_error_kind = Some("other")
     }
   })
@@ -220,6 +298,57 @@ impl @moonspec.World for EngineWorld with fn configure(self, setup) {
   })
   setup.then1("the evaluation error kind is {string}", (expected : String) => {
     @expect.expect(self.last_error_kind).to_equal(Some(expected))
+  })
+  setup.then0("the evaluation result is undefined", () => {
+    guard self.last_result is Some(res) else { fail("no result") }
+    @expect.expect(res.is_empty()).to_equal(true)
+  })
+  setup.then2(
+    "the decimal limit error names {string} with at least {int} digits",
+    (expected_name : String, min_digits : Int32) => {
+      @expect.expect_all(s => {
+        s.expect(self.last_error_kind).to_equal(Some("decimal_limit"))
+        s.expect(self.last_error_name).to_equal(Some(expected_name))
+        s
+        .expect(
+          match self.last_error_digits {
+            Some(d) => d >= min_digits.to_int64()
+            None => false
+          },
+        )
+        .to_equal(true)
+      })
+    },
+  )
+  setup.then2(
+    "the decimal limit error names {string} with exact {int} digits",
+    (expected_name : String, expected_digits : Int32) => {
+      @expect.expect_all(s => {
+        s.expect(self.last_error_kind).to_equal(Some("decimal_limit"))
+        s.expect(self.last_error_name).to_equal(Some(expected_name))
+        s
+        .expect(self.last_error_digits)
+        .to_equal(Some(expected_digits.to_int64()))
+      })
+    },
+  )
+  setup.then1("the built-in failure names {string}", (expected_name : String) => {
+    @expect.expect_all(s => {
+      s.expect(self.last_error_kind).to_equal(Some("builtin_failure"))
+      s.expect(self.last_error_name).to_equal(Some(expected_name))
+    })
+  })
+  setup.then1("the reader failed with TooManyDigits of {int} digits", (
+    expected_digits : Int32,
+  ) => {
+    @expect.expect_all(s => {
+      s
+      .expect(self.last_error_kind)
+      .to_equal(Some("invalid_number_too_many_digits"))
+      s
+      .expect(self.last_error_digits)
+      .to_equal(Some(expected_digits.to_int64()))
+    })
   })
   setup.then4(
     "the test report has {int} passed, {int} failed, {int} skipped and {int} error",

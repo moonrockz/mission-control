@@ -479,7 +479,15 @@ fn register_semver_units_builtins(list : Array[(String, BuiltinEntry)]) -> Unit 
       Err(msg) => Err(EvalFailure(name="units.parse", message=msg))
       Ok((num, suffix)) =>
         match unit_multiplier(suffix) {
-          Some(mult) => Ok(Some(@value.Value::Number(num.mul(mult))))
+          Some(mult) => {
+            let res = num.mul(mult) catch {
+              err =>
+                return Err(
+                  decimal_err_to_builtin("units.parse", err, "invalid unit"),
+                )
+            }
+            Ok(Some(@value.Value::Number(res)))
+          }
           None =>
             Err(
               EvalFailure(
@@ -504,7 +512,17 @@ fn register_semver_units_builtins(list : Array[(String, BuiltinEntry)]) -> Unit 
       Err(msg) => Err(EvalFailure(name="units.parse_bytes", message=msg))
       Ok((num, suffix)) =>
         match bytes_multiplier(suffix.to_lower()) {
-          Some(mult) => Ok(Some(@value.Value::Number(num.mul(mult).round())))
+          Some(mult) => {
+            let res = num.mul(mult) catch {
+              err =>
+                return Err(
+                  decimal_err_to_builtin(
+                    "units.parse_bytes", err, "invalid unit",
+                  ),
+                )
+            }
+            Ok(Some(@value.Value::Number(res.round())))
+          }
           None =>
             Err(
               EvalFailure(

@@ -27,7 +27,12 @@ test "BuiltinName and BuiltinRegistry enforce invariants and immutability" {
     _,
   ) => {
     match args[0] {
-      Number(d) => Ok(Some(Number(d.mul(@value.Decimal::from_int(2)))))
+      Number(d) => {
+        let doubled = d.mul(@value.Decimal::from_int(2)) catch {
+          _ => return Ok(None)
+        }
+        Ok(Some(Number(doubled)))
+      }
       _ => Ok(None)
     }
   })
@@ -585,4 +590,98 @@ test "Tier-2 time, rand, uuid, render_template and rego.parse_module built-ins" 
     fail("expected parsed module object")
   }
   assert_true(mod_obj.get_string("package") is Some(_))
+}
+
+///|
+test "built-ins enforce decimal digit limit and preserve TooManyDigits cause" {
+  let reg = @builtins.BuiltinRegistry::tier1()
+  let ctx = @builtins.BuiltinContext::empty()
+  fn call_raw(
+    name : String,
+    args : Array[@value.Value],
+  ) -> @value.Value? raise @builtins.BuiltinError {
+    guard reg.lookup(name) is Some(entry) else { abort("missing \{name}") }
+    entry.call(args, ctx)
+  }
+
+  let buf = StringBuilder(capacity=10000000)
+  for _ in 0..<10000000 {
+    buf.write_char('9')
+  }
+  let max_nines = @value.Value::Number(@value.Decimal(buf.to_string()))
+
+  // mul overflow
+  try call_raw("mul", [max_nines, @value.Value::int(2)]) catch {
+    @builtins.DecimalLimit(name~, digits~) => {
+      assert_eq(name, "mul")
+      assert_eq(digits, 10000001L)
+    }
+    other => fail("expected DecimalLimit for mul, got \{other}")
+  } noraise {
+    _ => fail("expected DecimalLimit for mul")
+  }
+
+  // div overflow with non-zero divisor must report DecimalLimit, not divide by zero
+  try
+    call_raw("div", [max_nines, @value.Value::Number(@value.Decimal("0.5"))])
+  catch {
+    @builtins.DecimalLimit(name~, digits~) => {
+      assert_eq(name, "div")
+      assert_eq(digits, 10000001L)
+    }
+    other => fail("expected DecimalLimit for div, got \{other}")
+  } noraise {
+    _ => fail("expected DecimalLimit for div")
+  }
+
+  // div by zero still reports EvalFailure("div", "divide by zero")
+  try call_raw("div", [@value.Value::int(1), @value.Value::int(0)]) catch {
+    @builtins.EvalFailure(name~, message~) => {
+      assert_eq(name, "div")
+      assert_eq(message, "divide by zero")
+    }
+    other => fail("expected EvalFailure for 1/0, got \{other}")
+  } noraise {
+    _ => fail("expected EvalFailure for 1/0")
+  }
+
+  // bits.lsh refuses huge shift before computing 2^40000000
+  try
+    call_raw("bits.lsh", [@value.Value::int(1), @value.Value::int(40000000)])
+  catch {
+    @builtins.DecimalLimit(name~, digits~) => {
+      assert_eq(name, "bits.lsh")
+      assert_true(digits > 10000000L)
+    }
+    other => fail("expected DecimalLimit for bits.lsh, got \{other}")
+  } noraise {
+    _ => fail("expected DecimalLimit for bits.lsh")
+  }
+
+  // bits.negate on 10000000 nines -> -(10^10000000) -> 10000001 digits
+  try call_raw("bits.negate", [max_nines]) catch {
+    @builtins.DecimalLimit(name~, digits~) => {
+      assert_eq(name, "bits.negate")
+      assert_eq(digits, 10000001L)
+    }
+    other => fail("expected DecimalLimit for bits.negate, got \{other}")
+  } noraise {
+    _ => fail("expected DecimalLimit for bits.negate")
+  }
+
+  // numbers.range checks oversized whole-number input before converting to BigInt
+  let mut huge_exp = @value.Decimal("1e32768")
+  for _ in 0..<14 {
+    huge_exp = huge_exp.mul(huge_exp)
+  }
+  let huge_val = @value.Value::Number(huge_exp)
+  try call_raw("numbers.range", [huge_val, huge_val]) catch {
+    @builtins.DecimalLimit(name~, digits~) => {
+      assert_eq(name, "numbers.range")
+      assert_eq(digits, 536870913L)
+    }
+    other => fail("expected DecimalLimit for numbers.range, got \{other}")
+  } noraise {
+    _ => fail("expected DecimalLimit for numbers.range")
+  }
 }

@@ -153,3 +153,31 @@ test "half of a surrogate pair becomes U+FFFD in JSON and Rego texts" {
     assert_eq(value.format_rego(), "\"a\u{FFFD}b\"")
   }
 }
+
+///|
+test "YAML and JSON readers reject numbers above max_digits with TooManyDigits and no Double fallback" {
+  // "0.5" + 9999998 zeros + "1" has 10000001 digits (above max_digits).
+  let buf = StringBuilder(capacity=10000003)
+  buf.write_string("0.5")
+  for _ in 0..<9999998 {
+    buf.write_char('0')
+  }
+  buf.write_char('1')
+  let oversized = buf.to_string()
+
+  try @value.Value::from_yaml_string(oversized) catch {
+    @value.InvalidNumber(@value.DecimalError::TooManyDigits(digits~)) =>
+      assert_eq(digits, 10000001L)
+    other => fail("expected InvalidNumber(TooManyDigits), got \{other}")
+  } noraise {
+    val => fail("expected YAML reader to reject oversized real, got \{val}")
+  }
+
+  try @value.Value::from_json_string(oversized) catch {
+    @value.InvalidNumber(@value.DecimalError::TooManyDigits(digits~)) =>
+      assert_eq(digits, 10000001L)
+    other => fail("expected InvalidNumber(TooManyDigits), got \{other}")
+  } noraise {
+    val => fail("expected JSON reader to reject oversized number, got \{val}")
+  }
+}

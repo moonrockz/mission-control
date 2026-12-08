@@ -25,6 +25,8 @@ pub(all) suberror EvalError {
   Conflict(path~ : String, message~ : String)
   /// A built-in raised an error while strict built-in errors were enabled.
   BuiltinFailure(name~ : String, message~ : String)
+  /// An arithmetic operation or built-in exceeded the decimal digit limit.
+  DecimalLimit(name~ : String, digits~ : Int64)
 }
 
 ///|
@@ -36,6 +38,10 @@ pub impl Show for EvalError with fn output(self, logger) {
       logger.write_string("eval conflict at `\{path}`: \{message}")
     BuiltinFailure(name~, message~) =>
       logger.write_string("built-in `\{name}` failed: \{message}")
+    DecimalLimit(name~, digits~) =>
+      logger.write_string(
+        "decimal digit limit exceeded in `\{name}` (needs at least \{digits} digits)",
+      )
   }
 }
 

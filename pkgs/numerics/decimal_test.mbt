@@ -41,6 +41,189 @@ test "Range of the power of ten" {
   }
   assert_eq(pos.mul(neg_exp), @numerics.Decimal("1"))
   assert_true(pos.compare(neg_exp) > 0)
+
+  // A sum in the range with too many digits
+  try pos.add(@numerics.Decimal("1")) catch {
+    @numerics.DecimalError::TooManyDigits(digits~) =>
+      assert_eq(digits, 536870913L)
+    other => fail("expected TooManyDigits, got \{other}")
+  } noraise {
+    _ => fail("expected TooManyDigits for 1e+536870912 + 1")
+  }
+}
+
+///|
+fn repeat_char(ch : Char, count : Int32) -> String {
+  let buf = StringBuilder(capacity=count)
+  for _ in 0..<count {
+    buf.write_char(ch)
+  }
+  buf.to_string()
+}
+
+///|
+fn decimal_1e10000000() -> @numerics.Decimal raise @numerics.DecimalError {
+  // 320 * 31250 = 10000000
+  let step = @numerics.Decimal("1e31250")
+  let mut acc = @numerics.Decimal::one()
+  for _ in 0..<320 {
+    acc = acc.mul(step)
+  }
+  acc
+}
+
+///|
+test "Limit on the digits of an integer: 10M-digit boundary, carry, rounding, and BigInt conversions" {
+  assert_eq(@numerics.max_digits, 10000000)
+
+  // Scenario: The limit and the error on each target
+  let p = decimal_1e10000000()
+  assert_eq(p.to_string(), "1e+10000000")
+  let p_tenth = p.mul(@numerics.Decimal("0.1")) // 10^9999999
+  let one = @numerics.Decimal::one()
+  let two = @numerics.Decimal("2")
+
+  let ok_sum = p_tenth.add(one) // 10^9999999 + 1 (10000000 digits)
+  assert_true(ok_sum.compare(p_tenth) > 0)
+  assert_true(ok_sum.compare(p) < 0)
+  assert_eq(ok_sum.sub(p_tenth), one)
+
+  try p.add(one) catch {
+    @numerics.DecimalError::TooManyDigits(digits~) =>
+      assert_eq(digits, 10000001L)
+    other => fail("expected TooManyDigits, got \{other}")
+  } noraise {
+    _ => fail("expected TooManyDigits for 1e+10000000 + 1")
+  }
+
+  // Scenario: A carry decides the limit
+  // d1 = 10^9999999 + 1 (10000000 digits), d2 = 10^10000000 - 1 (10000000 digits)
+  let d1 = ok_sum
+  let d2 = p.sub(one)
+  let d1_x2 = d1.mul(two)
+  let d1_plus_d1 = d1.add(d1)
+  assert_eq(d1_x2, d1_plus_d1)
+  assert_true(d1_x2.compare(p_tenth) > 0)
+  assert_true(d1_x2.compare(p) < 0)
+  assert_eq(d1_x2.sub(p_tenth.mul(two)), two)
+
+  try d2.mul(two) catch {
+    @numerics.DecimalError::TooManyDigits(digits~) =>
+      assert_eq(digits, 10000001L)
+    other => fail("expected TooManyDigits, got \{other}")
+  } noraise {
+    _ => fail("expected TooManyDigits for 2 * (10^10000000 - 1)")
+  }
+
+  try d2.add(d2) catch {
+    @numerics.DecimalError::TooManyDigits(digits~) =>
+      assert_eq(digits, 10000001L)
+    other => fail("expected TooManyDigits, got \{other}")
+  } noraise {
+    _ =>
+      fail("expected TooManyDigits for (10^10000000 - 1) + (10^10000000 - 1)")
+  }
+
+  // Scenario: Rounding of a coefficient with the most digits
+  let buf = StringBuilder(capacity=10000001)
+  buf.write_char('.')
+  for _ in 0..<10000000 {
+    buf.write_char('9')
+  }
+  let frac_nines = @numerics.Decimal(buf.to_string())
+  assert_eq(frac_nines.round(), @numerics.Decimal("1"))
+  assert_eq(frac_nines.ceil(), @numerics.Decimal("1"))
+  assert_eq(frac_nines.floor(), @numerics.Decimal("0"))
+  assert_eq(frac_nines.trunc(), @numerics.Decimal("0"))
+
+  // Scenario: A whole number of any size above the limit
+  guard p_tenth.to_bigint() is Some(big_10_9999999) else {
+    fail("expected Some(BigInt) for 10^9999999")
+  }
+  let big_ten = @bigint.BigInt::from_int(10)
+  let big_10_10000000 = big_10_9999999 * big_ten
+  let big_10_10000000_plus_1 = big_10_10000000 + @bigint.BigInt::from_int(1)
+
+  try @numerics.Decimal::from_bigint(big_10_10000000) catch {
+    @numerics.DecimalError::TooManyDigits(digits~) =>
+      assert_eq(digits, 10000001L)
+    other => fail("expected TooManyDigits, got \{other}")
+  } noraise {
+    _ => fail("expected TooManyDigits for from_bigint(10^10000000)")
+  }
+
+  try @numerics.Decimal::from_bigint(big_10_10000000_plus_1) catch {
+    @numerics.DecimalError::TooManyDigits(digits~) =>
+      assert_eq(digits, 10000001L)
+    other => fail("expected TooManyDigits, got \{other}")
+  } noraise {
+    _ => fail("expected TooManyDigits for from_bigint(10^10000000 + 1)")
+  }
+
+  let res = @numerics.Decimal::from_bigint(big_10_9999999)
+  assert_eq(res, p_tenth)
+  assert_eq(res.to_string(), "1e+9999999")
+
+  // Scenario: A parsed text with too many digits
+  let too_long = repeat_char('9', 10000001)
+  try @numerics.Decimal(too_long) catch {
+    @numerics.DecimalError::TooManyDigits(digits~) =>
+      assert_eq(digits, 10000001L)
+    other => fail("expected TooManyDigits, got \{other}")
+  } noraise {
+    _ => fail("expected TooManyDigits for 10000001 nines")
+  }
+
+  // Scenario: The canonical text has no limit (d2 * 10 = 10000000 '9's then '0')
+  let times_ten = d2.mul(@numerics.Decimal("10"))
+  let text = times_ten.to_string()
+  assert_eq(text.length(), 10000001)
+  assert_eq(text.code_unit_at(0).to_int(), 0x39)
+  assert_eq(text.code_unit_at(9999999).to_int(), 0x39)
+  assert_eq(text.code_unit_at(10000000).to_int(), 0x30)
+}
+
+///|
+test "Limit on the digits of an integer: huge exponent conversions and rem" {
+  let mut pos = @numerics.Decimal("1e32768")
+  for _ in 0..<14 {
+    pos = pos.mul(pos)
+  }
+
+  try pos.to_bigint() catch {
+    @numerics.DecimalError::TooManyDigits(digits~) =>
+      assert_eq(digits, 536870913L)
+    other => fail("expected TooManyDigits, got \{other}")
+  } noraise {
+    _ => fail("expected TooManyDigits for to_bigint")
+  }
+
+  try pos.rem(@numerics.Decimal("1")) catch {
+    @numerics.DecimalError::TooManyDigits(digits~) =>
+      assert_eq(digits, 536870913L)
+    other => fail("expected TooManyDigits, got \{other}")
+  } noraise {
+    _ => fail("expected TooManyDigits for rem")
+  }
+
+  // Small conversions need no large integer
+  assert_eq(pos.to_int(), None)
+  assert_eq(pos.to_int64(), None)
+
+  // A different error of the operation comes first
+  try pos.rem(@numerics.Decimal("0")) catch {
+    @numerics.DecimalError::DivisionByZero => ()
+    other => fail("expected DivisionByZero, got \{other}")
+  } noraise {
+    _ => fail("expected DivisionByZero")
+  }
+
+  try @numerics.Decimal("1.5").rem(pos) catch {
+    @numerics.DecimalError::NonIntegerModulo => ()
+    other => fail("expected NonIntegerModulo, got \{other}")
+  } noraise {
+    _ => fail("expected NonIntegerModulo")
+  }
 }
 
 ///|

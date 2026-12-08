@@ -138,7 +138,10 @@ fn pad_formatted(
 }
 
 ///|
-fn format_fixed_decimal(d : @value.Decimal, prec : Int32) -> String {
+fn format_fixed_decimal(
+  d : @value.Decimal,
+  prec : Int32,
+) -> String raise @value.DecimalError {
   let p = if prec < 0 { 6 } else { prec }
   let factor = @value.Decimal("1e\{p}") catch { _ => @value.Decimal::one() }
   let scaled = d.mul(factor).round()
@@ -213,7 +216,10 @@ fn format_bytes_hex(bytes : Array[Int32], prec : Int32, upper : Bool) -> String 
 }
 
 ///|
-fn eval_sprintf(fmt : String, args : ReadOnlyArray[@value.Value]) -> String? {
+fn eval_sprintf(
+  fmt : String,
+  args : ReadOnlyArray[@value.Value],
+) -> String? raise @value.DecimalError {
   let chars = string_to_chars(fmt)
   let n = chars.length()
   let buf = StringBuilder()
@@ -325,24 +331,39 @@ fn eval_sprintf(fmt : String, args : ReadOnlyArray[@value.Value]) -> String? {
         }
       'b' =>
         match val {
-          Number(d) if d.to_bigint() is Some(bi) => format_bigint_base(bi, 2)
+          Number(d) =>
+            match d.to_bigint() {
+              Some(bi) => format_bigint_base(bi, 2)
+              None => return None
+            }
           _ => return None
         }
       'o' =>
         match val {
-          Number(d) if d.to_bigint() is Some(bi) => format_bigint_base(bi, 8)
+          Number(d) =>
+            match d.to_bigint() {
+              Some(bi) => format_bigint_base(bi, 8)
+              None => return None
+            }
           _ => return None
         }
       'x' =>
         match val {
-          Number(d) if d.to_bigint() is Some(bi) => format_bigint_base(bi, 16)
+          Number(d) =>
+            match d.to_bigint() {
+              Some(bi) => format_bigint_base(bi, 16)
+              None => return None
+            }
           String(s) => format_bytes_hex(string_to_utf8_bytes(s), prec, false)
           _ => return None
         }
       'X' =>
         match val {
-          Number(d) if d.to_bigint() is Some(bi) =>
-            format_bigint_base(bi, 16).to_upper()
+          Number(d) =>
+            match d.to_bigint() {
+              Some(bi) => format_bigint_base(bi, 16).to_upper()
+              None => return None
+            }
           String(s) => format_bytes_hex(string_to_utf8_bytes(s), prec, true)
           _ => return None
         }
@@ -1535,7 +1556,15 @@ fn register_string_graph_builtins(list : Array[(String, BuiltinEntry)]) -> Unit 
   add_fn(list, "format_int", 2, (args, _) => {
     match (args[0], args[1]) {
       (Number(n), Number(b)) => {
-        guard (n.trunc().to_bigint(), b.to_int()) is (Some(bi), Some(base)) else {
+        let bi_opt = n.trunc().to_bigint() catch {
+            err =>
+              return Err(
+                decimal_err_to_builtin(
+                  "format_int", err, "invalid integer or base",
+                ),
+              )
+          }
+        guard (bi_opt, b.to_int()) is (Some(bi), Some(base)) else {
           return Err(eval_err("format_int", "invalid integer or base"))
         }
         if base != 2 && base != 8 && base != 10 && base != 16 {
@@ -1548,11 +1577,20 @@ fn register_string_graph_builtins(list : Array[(String, BuiltinEntry)]) -> Unit 
   })
   add_fn(list, "sprintf", 2, (args, _) => {
     match (args[0], args[1]) {
-      (String(fmt), Array(vals)) =>
-        match eval_sprintf(fmt, vals) {
+      (String(fmt), Array(vals)) => {
+        let formatted = eval_sprintf(fmt, vals) catch {
+          err =>
+            return Err(
+              decimal_err_to_builtin(
+                "sprintf", err, "invalid format or arguments",
+              ),
+            )
+        }
+        match formatted {
           Some(s) => Ok(Some(String(s)))
           None => Err(eval_err("sprintf", "invalid format or arguments"))
         }
+      }
       _ => Err(eval_err("sprintf", "operands must be format string and array"))
     }
   })

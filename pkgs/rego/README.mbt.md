@@ -49,7 +49,12 @@ test "register a custom built-in and evaluate with StepBudget" {
     @builtins.BuiltinArity::fixed(1),
     (args, _) => {
       match args[0] {
-        Number(d) => Ok(Some(Number(d.mul(@value.Decimal::from_int(2)))))
+        Number(d) => {
+          let doubled = d.mul(@value.Decimal::from_int(2)) catch {
+            _ => return Ok(None)
+          }
+          Ok(Some(Number(doubled)))
+        }
         _ => Ok(None)
       }
     },

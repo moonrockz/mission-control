@@ -1241,7 +1241,7 @@ fn register_time_builtins(list : Array[(String, BuiltinEntry)]) -> Unit {
     Ok(
       Some(
         @value.Value::Number(
-          @value.Decimal::from_bigint(ctx.clock().now().to_bigint()),
+          @value.Decimal::from_int64(ctx.clock().unix_nanos()),
         ),
       ),
     )

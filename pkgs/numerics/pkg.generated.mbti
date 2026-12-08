@@ -7,6 +7,7 @@ import {
 }
 
 // Values
+pub let max_digits : Int32
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -15,6 +16,7 @@ pub(all) suberror DecimalError {
   DivisionByZero
   NonIntegerModulo
   NonFiniteFloat
+  TooManyDigits(digits~ : Int64)
 }
 pub impl Show for DecimalError
 
@@ -23,25 +25,25 @@ pub impl Show for DecimalError
 type Decimal
 pub fn Decimal::Decimal(String) -> Self raise DecimalError
 pub fn Decimal::abs(Self) -> Self
-pub fn Decimal::add(Self, Self) -> Self
+pub fn Decimal::add(Self, Self) -> Self raise DecimalError
 pub fn Decimal::ceil(Self) -> Self
 pub fn Decimal::compare(Self, Self) -> Int32
 pub fn Decimal::div(Self, Self) -> Self raise DecimalError
 pub fn Decimal::floor(Self) -> Self
-pub fn Decimal::from_bigint(@bigint.BigInt) -> Self
+pub fn Decimal::from_bigint(@bigint.BigInt) -> Self raise DecimalError
 pub fn Decimal::from_double(Double) -> Self raise DecimalError
 pub fn Decimal::from_int(Int32) -> Self
 pub fn Decimal::from_int64(Int64) -> Self
 pub fn Decimal::is_integer(Self) -> Bool
 pub fn Decimal::is_negative(Self) -> Bool
 pub fn Decimal::is_zero(Self) -> Bool
-pub fn Decimal::mul(Self, Self) -> Self
+pub fn Decimal::mul(Self, Self) -> Self raise DecimalError
 pub fn Decimal::neg(Self) -> Self
 pub fn Decimal::one() -> Self
 pub fn Decimal::rem(Self, Self) -> Self raise DecimalError
 pub fn Decimal::round(Self) -> Self
-pub fn Decimal::sub(Self, Self) -> Self
-pub fn Decimal::to_bigint(Self) -> @bigint.BigInt?
+pub fn Decimal::sub(Self, Self) -> Self raise DecimalError
+pub fn Decimal::to_bigint(Self) -> @bigint.BigInt? raise DecimalError
 pub fn Decimal::to_double(Self) -> Double
 pub fn Decimal::to_int(Self) -> Int32?
 pub fn Decimal::to_int64(Self) -> Int64?

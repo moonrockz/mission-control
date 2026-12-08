@@ -1182,6 +1182,8 @@ fn VmState::eval_builtin(
   let res = entry.call(args, call_meta) catch {
     @builtins.BudgetExceeded(..) =>
       raise BudgetExceeded(limit=self.counter.limit)
+    @builtins.DecimalLimit(name=bn, digits~) =>
+      raise DecimalLimit(name=bn, digits~)
     @builtins.EvalFailure(name=bn, message~) =>
       if self.options.strict_builtin_errors {
         raise BuiltinFailure(name=bn, message~)
@@ -1439,7 +1441,7 @@ fn VmState::exec_stmts(
                     data_prefix.push(s)
                     consumed = i + 1
                   }
-                  Some(Number(d)) if d.to_bigint() is Some(_) =>
+                  Some(Number(d)) if d.is_integer() =>
                     // OPA `data` ref dereference: if `data.<prefix>` is an
                     // Object (not an Array) and has string key `"2"`, index
                     // `data[2]` / `data.nested[2]` resolves to `"2"`.
