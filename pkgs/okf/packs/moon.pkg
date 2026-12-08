@@ -18,5 +18,6 @@ import {
   "moonrockz/expect",
   "moonrockz/okf",
   "moonrockz/okf/packs",
+  "moonrockz/resource/text",
   "moonrockz/resource/view",
 } for "test"

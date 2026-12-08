@@ -7,6 +7,7 @@ import {
   "moonrockz/rego/compile",
   "moonrockz/rego/value",
   "moonrockz/rego/vm",
+  "moonrockz/resource/text",
   "moonrockz/resource/view",
 }
 
@@ -17,9 +18,15 @@ pub let admission_max_source_bytes : Int64
 
 pub let admission_max_sources : Int32
 
+pub fn build_rego_classifier_input(@view.ClassifierInput) -> @value.Value
+
+pub fn classifier_problem_key() -> @view.FactKey
+
 pub fn count_rego_policy_classifiers(String) -> Int32
 
 pub fn count_yaml_pack_rego_classifiers(String) -> Int32
+
+pub fn decode_rego_classifier_output(@value.Value, @view.Outline, @text.DocumentText, RegoClassifierLimits) -> ReadOnlyArray[@view.Fact] raise RegoClassifierDecodeError
 
 pub fn[T] load_plan_sources(PlanSourceCandidates, (CandidateSource, LayerOrigin, String) -> Result[T, String]) -> PlanLoadResult[T]
 
@@ -33,11 +40,57 @@ pub fn rule_pack_invalid() -> @okf.RuleName
 
 pub fn selector_filter(String, String) -> @okf.Filter?
 
+pub fn without_classifier_problems(&@view.Classifier) -> &@view.Classifier
+
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror PackError {
   PackError(line~ : Int32, problem~ : PackProblem)
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ProfileNameError {
+  BlankProfileName(String)
+  MultilineProfileName(String)
+}
+pub fn ProfileNameError::equal(Self, Self) -> Bool
+pub fn ProfileNameError::not_equal(Self, Self) -> Bool
+pub fn ProfileNameError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror RegoClassifierDecodeError {
+  NotCollection(actual_type~ : String)
+  TooManyFactObjects(limit~ : Int64)
+  TooManyCodePoints(limit~ : Int64)
+  EntryNotObject(index~ : Int32, actual_type~ : String)
+  NonStringFieldKey(index~ : Int32, actual_type~ : String)
+  UnknownField(index~ : Int32, key~ : String)
+  MissingField(index~ : Int32, key~ : String)
+  InvalidFieldType(index~ : Int32, key~ : String, expected~ : String, actual_type~ : String)
+  InvalidPartKey(index~ : Int32, value~ : String)
+  UnknownPart(index~ : Int32, part~ : String)
+  InvalidFactKey(index~ : Int32, value~ : String)
+  EmptyValue(index~ : Int32)
+  IncompleteRange(index~ : Int32, present~ : String, missing~ : String)
+  InvalidRangeBound(index~ : Int32, key~ : String)
+  InvalidRange(index~ : Int32, start~ : Int32, end~ : Int32)
+  PartHasNoTextRange(index~ : Int32, part~ : String)
+  RangeOutsidePart(index~ : Int32, part~ : String, start~ : Int32, end~ : Int32)
+}
+pub fn RegoClassifierDecodeError::equal(Self, Self) -> Bool
+pub fn RegoClassifierDecodeError::message(Self) -> String
+pub fn RegoClassifierDecodeError::not_equal(Self, Self) -> Bool
+pub fn RegoClassifierDecodeError::to_repr(Self) -> @debug.Repr
+pub impl Show for RegoClassifierDecodeError
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror RegoClassifierLimitsError {
+  NonPositiveLimit(field~ : RegoClassifierLimitField, value~ : Int64)
+}
+pub fn RegoClassifierLimitsError::equal(Self, Self) -> Bool
+pub fn RegoClassifierLimitsError::not_equal(Self, Self) -> Bool
+pub fn RegoClassifierLimitsError::to_repr(Self) -> @debug.Repr
+pub impl Show for RegoClassifierLimitsError
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror SourceByteSizeError {
@@ -103,6 +156,21 @@ pub fn ClassifierRule::pattern(Self) -> PartPattern
 pub fn ClassifierRule::to_classifier(Self, bundle? : @okf.Bundle, doc? : @okf.Document) -> &@view.Classifier
 pub fn ClassifierRule::to_repr(Self) -> @debug.Repr
 pub fn ClassifierRule::where_clauses(Self) -> ReadOnlyArray[(String, ReadOnlyArray[String])]
+
+pub struct CompiledRegoClassifier {
+  // private fields
+}
+pub fn CompiledRegoClassifier::compile(name~ : @okf.RuleName, source~ : RegoClassifierSource, module_source~ : String, target_rule? : String, own_budget? : Int32, line? : Int32) -> Self raise PackError
+pub fn CompiledRegoClassifier::for_view(Self, view_budget? : ViewStepBudget, matches_document? : (@view.ClassifierInput) -> Bool) -> RegoClassifier
+pub fn CompiledRegoClassifier::from_compiled(name~ : @okf.RuleName, source~ : RegoClassifierSource, policy~ : @compile.CompiledPolicy, rule_path~ : ArrayView[String], own_budget? : @vm.StepBudget, line? : Int32) -> Self raise PackError
+pub fn CompiledRegoClassifier::is_built_in(Self) -> Bool
+pub fn CompiledRegoClassifier::name(Self) -> @okf.RuleName
+pub fn CompiledRegoClassifier::own_budget(Self) -> @vm.StepBudget
+pub fn CompiledRegoClassifier::policy(Self) -> @compile.CompiledPolicy
+pub fn CompiledRegoClassifier::rule_path(Self) -> ReadOnlyArray[String]
+pub fn CompiledRegoClassifier::source(Self) -> RegoClassifierSource
+pub fn CompiledRegoClassifier::source_label(Self) -> String
+pub fn CompiledRegoClassifier::target_rule(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ExpectedFinding {
@@ -274,6 +342,63 @@ pub fn RegoCheck::source(Self) -> String
 pub impl Eq for RegoCheck
 pub impl @debug.Debug for RegoCheck
 
+pub struct RegoClassifier {
+  // private fields
+}
+pub fn RegoClassifier::RegoClassifier(CompiledRegoClassifier, view_budget? : ViewStepBudget, matches_document? : (@view.ClassifierInput) -> Bool) -> Self
+pub fn RegoClassifier::classify(Self, @view.ClassifierInput) -> ReadOnlyArray[@view.Fact]
+pub fn RegoClassifier::compiled(Self) -> CompiledRegoClassifier
+pub fn RegoClassifier::from_source(name~ : @okf.RuleName, source~ : RegoClassifierSource, module_source~ : String, target_rule? : String, own_budget? : Int32, view_budget? : ViewStepBudget, matches_document? : (@view.ClassifierInput) -> Bool) -> Self raise PackError
+pub fn RegoClassifier::is_built_in(Self) -> Bool
+pub fn RegoClassifier::limits(Self) -> RegoClassifierLimits
+pub fn RegoClassifier::name(Self) -> String
+pub fn RegoClassifier::own_budget(Self) -> @vm.StepBudget
+pub fn RegoClassifier::source(Self) -> RegoClassifierSource
+pub fn RegoClassifier::source_label(Self) -> String
+pub fn RegoClassifier::view_budget(Self) -> ViewStepBudget
+pub impl @view.Classifier for RegoClassifier
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RegoClassifierLimitField {
+  PerClassifierSteps
+  TotalViewSteps
+  MaxFactObjectsBase
+  MaxCodePointsBase
+}
+pub fn RegoClassifierLimitField::equal(Self, Self) -> Bool
+pub fn RegoClassifierLimitField::not_equal(Self, Self) -> Bool
+pub fn RegoClassifierLimitField::to_repr(Self) -> @debug.Repr
+pub impl Show for RegoClassifierLimitField
+
+#derive(Eq, @debug.Debug)
+pub struct RegoClassifierLimits {
+  // private fields
+}
+pub fn RegoClassifierLimits::RegoClassifierLimits(per_classifier_steps? : Int32, total_view_steps? : Int64, max_fact_objects_base? : Int32, max_code_points_base? : Int32) -> Self raise RegoClassifierLimitsError
+pub fn RegoClassifierLimits::code_point_limit(Self, Int32) -> Int64
+pub fn RegoClassifierLimits::default() -> Self
+pub fn RegoClassifierLimits::equal(Self, Self) -> Bool
+pub fn RegoClassifierLimits::fact_object_limit(Self, Int32) -> Int64
+pub fn RegoClassifierLimits::max_code_points_base(Self) -> Int32
+pub fn RegoClassifierLimits::max_fact_objects_base(Self) -> Int32
+pub fn RegoClassifierLimits::not_equal(Self, Self) -> Bool
+pub fn RegoClassifierLimits::per_classifier_steps(Self) -> Int32
+pub fn RegoClassifierLimits::to_repr(Self) -> @debug.Repr
+pub fn RegoClassifierLimits::total_view_steps(Self) -> Int64
+
+#derive(Eq, @debug.Debug)
+pub enum RegoClassifierSource {
+  RuleFile(PackOrigin)
+  BuiltInProfile(String)
+}
+pub fn RegoClassifierSource::built_in_profile(String) -> Self raise ProfileNameError
+pub fn RegoClassifierSource::equal(Self, Self) -> Bool
+pub fn RegoClassifierSource::is_built_in(Self) -> Bool
+pub fn RegoClassifierSource::label(Self) -> String
+pub fn RegoClassifierSource::not_equal(Self, Self) -> Bool
+pub fn RegoClassifierSource::rule_file(PackOrigin) -> Self
+pub fn RegoClassifierSource::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 type RegoExportedRule
 pub fn RegoExportedRule::budget(Self) -> @vm.StepBudget
@@ -361,6 +486,15 @@ pub(all) struct TestOutcome {
   unexpected : ReadOnlyArray[ExpectedFinding]
 }
 pub fn TestOutcome::passed(Self) -> Bool
+
+pub struct ViewStepBudget {
+  // private fields
+}
+pub fn ViewStepBudget::ViewStepBudget(RegoClassifierLimits) -> Self
+pub fn ViewStepBudget::limits(Self) -> RegoClassifierLimits
+pub fn ViewStepBudget::remaining(Self) -> Int64
+pub fn ViewStepBudget::total(Self) -> Int64
+pub fn ViewStepBudget::used(Self) -> Int64
 
 // Type aliases
 
