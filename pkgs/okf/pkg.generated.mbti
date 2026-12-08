@@ -4,6 +4,7 @@ package "moonrockz/okf"
 import {
   "moonbitlang/core/debug",
   "moonrockz/mdc",
+  "moonrockz/resource/view",
 }
 
 // Values
@@ -14,6 +15,8 @@ pub fn classify_destination(String) -> LinkKind
 pub fn detect_line_ending(String) -> LineEnding
 
 pub fn discover(DocumentSet, under? : StoreDir, options? : Options, profiles? : ArrayView[&Profile]) -> Knowledge
+
+pub fn document_view(Document, subject~ : @view.Subject, registry~ : @view.ProviderRegistry, caller_facts? : ArrayView[(@view.Fact, @view.FactOrigin)], classifiers? : ArrayView[(&@view.Classifier, @view.FactOrigin)]) -> DocumentViewOutcome raise @view.ViewError
 
 pub fn effective_options(ArrayView[&Profile], caller? : Options) -> Options
 
@@ -36,6 +39,10 @@ pub fn load_bundle(DocumentSet, root? : StoreDir, label? : BundleLabel, options?
 pub fn marker_comment(String) -> String
 
 pub let max_search_limit : Int32
+
+pub fn metadata_facts(Document) -> ReadOnlyArray[(@view.Fact, @view.FactOrigin)]
+
+pub fn metadata_facts_of(Metadata, origin~ : @view.FactOrigin) -> ReadOnlyArray[(@view.Fact, @view.FactOrigin)]
 
 pub fn normalize_description(String) -> String
 
@@ -442,6 +449,16 @@ pub(all) struct DocumentSetResolver {
 }
 pub fn DocumentSetResolver::exists(Self, StorePath) -> Bool
 pub impl LinkResolver for DocumentSetResolver
+
+#derive(Eq, @debug.Debug)
+pub struct DocumentViewOutcome {
+  // private fields
+}
+pub fn DocumentViewOutcome::equal(Self, Self) -> Bool
+pub fn DocumentViewOutcome::not_equal(Self, Self) -> Bool
+pub fn DocumentViewOutcome::problem(Self) -> String?
+pub fn DocumentViewOutcome::to_repr(Self) -> @debug.Repr
+pub fn DocumentViewOutcome::view(Self) -> @view.ResourceView
 
 pub(all) struct Drift {
   index : Document

@@ -1,0 +1,25 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/okf/markdown"
+
+import {
+  "moonrockz/resource/text",
+  "moonrockz/resource/view",
+}
+
+// Values
+pub fn default_registry() -> @view.ProviderRegistry
+
+// Errors
+
+// Types and methods
+pub struct MarkdownProvider {
+}
+pub fn MarkdownProvider::MarkdownProvider() -> Self
+pub fn MarkdownProvider::extensions(Self) -> ReadOnlyArray[String]
+pub fn MarkdownProvider::media_type(Self) -> @view.MediaType
+pub fn MarkdownProvider::outline(Self, @text.DocumentText) -> @view.Outline raise @view.StructureError
+pub impl @view.StructureProvider for MarkdownProvider
+
+// Type aliases
+
+// Traits

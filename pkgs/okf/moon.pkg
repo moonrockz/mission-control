@@ -1,5 +1,7 @@
 import {
   "moonrockz/mdc",
+  "moonrockz/resource/text",
+  "moonrockz/resource/view",
   "moonbit-community/cmark/cmark",
   "moonbit-community/cmark/cmark_base",
   "moonbit-community/yaml",
@@ -8,6 +10,10 @@ import {
 }
 
 import {
+  "moonrockz/expect",
   "moonrockz/okf",
+  "moonrockz/okf/markdown",
+  "moonrockz/resource",
+  "moonrockz/resource/view",
   "moonbitlang/core/debug",
 } for "test"

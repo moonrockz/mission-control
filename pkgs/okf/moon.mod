@@ -7,6 +7,7 @@ import {
   "moonrockz/ears@0.10.0",
   "moonrockz/rego@0.10.0",
   "moonrockz/resource@0.10.0",
+  "moonrockz/expect@0.7.0",
   "moonbit-community/cmark@0.4.17",
   "moonbit-community/yaml@0.0.10",
   "moonbitlang/async@0.22.10",
