@@ -282,7 +282,7 @@ The library SHALL take from its caller three host limits for the Rego classifier
 
 #### Scenario: Default values
 - **WHEN** a caller makes the classifiers of a rule plan and gives no host limit
-- **THEN** the limits are 1000000 steps for one classifier, 4000000 steps for one view, and an output of 10000 fact objects with 1048576 code points in their keys and values
+- **THEN** the limits are 1000000 steps for one classifier, 4000000 steps for one view, and an output of 10000 fact objects, or 4 fact objects for each line of the text when that is more, with 1048576 code points in their keys and values
 
 #### Scenario: Budget above the limit for one classifier
 - **WHEN** a Rego classifier has `budget: 5000000`, and the host limit for one classifier is 1000000 steps
@@ -338,15 +338,23 @@ The library SHALL NOT take the budget of a Rego classifier of a built-in profile
 - **THEN** the pattern rule gives its facts
 
 ### Requirement: Rego classifier output limit
-The library SHALL accept the output of a Rego classifier for one document only when the output has no more fact objects than the host limit, and the keys and the values of its fact objects have no more code points than the host limit. IF an output is above one of the two numbers, THEN the classifier SHALL fail for that document with a problem that names the number, and the library SHALL keep no fact of that output.
+The library SHALL accept the output of a Rego classifier for one document only when it has no more fact objects than the larger of the host limit of fact objects and 4 for each line of the text, and no more code points in the keys and the values of its fact objects than the host limit. IF an output is above one of the two numbers, THEN the classifier SHALL fail for that document with a problem that names the number, and the library SHALL keep no fact of that output.
 
 #### Scenario: Fact objects at the limit
-- **WHEN** the output of a Rego classifier has 10000 fact objects, and the host limit is 10000 fact objects
+- **WHEN** the output of a Rego classifier for a document of 2000 lines has 10000 fact objects, and the host limit is 10000 fact objects
 - **THEN** the view has the 10000 facts
 
 #### Scenario: One fact object above the limit
-- **WHEN** the output of a Rego classifier has 10001 fact objects, and the host limit is 10000 fact objects
+- **WHEN** the output of a Rego classifier for a document of 2000 lines has 10001 fact objects, and the host limit is 10000 fact objects
 - **THEN** the view has no fact from that classifier, and the value of the fact `classifier-problem` names the limit of 10000 fact objects
+
+#### Scenario: Task list of 5001 tasks
+- **WHEN** a `tasks.md` has 5001 lines `- [ ] Task` and no other line, and `openspec-tasks` gives one `task-done` fact and one `task-text` fact for each line
+- **THEN** the output of 10002 fact objects is below the object limit of 20004, and the view has the 5001 tasks
+
+#### Scenario: Fact objects above 4 for each line
+- **WHEN** the output of a Rego classifier for a document of 5001 lines has 20005 fact objects, and the host limit is 10000 fact objects
+- **THEN** the view has no fact from that classifier, and the value of the fact `classifier-problem` names the limit of 20004 fact objects
 
 #### Scenario: Code points at the limit
 - **WHEN** the keys and the values of the fact objects of an output have 1048576 code points, and the host limit is 1048576 code points
@@ -355,6 +363,33 @@ The library SHALL accept the output of a Rego classifier for one document only w
 #### Scenario: One code point above the limit
 - **WHEN** the keys and the values of the fact objects of an output have 1048577 code points, and the host limit is 1048576 code points
 - **THEN** the view has no fact from that classifier, and the value of the fact `classifier-problem` names the limit of 1048576 code points
+
+### Requirement: Rego classifier admission limits
+The library SHALL admit into one rule plan, in the order of the plan, at most 256 rule packs and standalone policies, each with a text of at most 262144 bytes, with at most 128 Rego classifiers in them. IF a source is above the size limit, or makes the plan go above the count of sources or of Rego classifiers, THEN the library SHALL refuse that source with a `rule-pack-invalid` finding that names the source and the limit, and SHALL keep each source before it.
+
+#### Scenario: Sources at the limit
+- **WHEN** a rule plan has 256 rule packs and standalone policies
+- **THEN** the plan has the rules and the classifiers of each of them
+
+#### Scenario: One source above the limit
+- **WHEN** a rule plan has 257 rule packs and standalone policies
+- **THEN** the library refuses the last source with a `rule-pack-invalid` finding that names the limit of 256 sources, and the plan has the rules of the other 256
+
+#### Scenario: Policy file at the size limit
+- **WHEN** a standalone policy has a text of 262144 bytes
+- **THEN** the library parses and compiles it
+
+#### Scenario: Policy file one byte above the size limit
+- **WHEN** a standalone policy has a text of 262145 bytes
+- **THEN** the library does not parse it, and reports a `rule-pack-invalid` finding that names the policy and the limit of 262144 bytes
+
+#### Scenario: Source that goes above the classifier limit
+- **WHEN** the sources before a policy file have 127 Rego classifiers, and that policy file has 2 Rego classifiers and 1 check
+- **THEN** the library refuses that policy file with its check and its 2 classifiers, and the plan keeps the 127 Rego classifiers before it
+
+#### Scenario: Refused source of the policy root
+- **WHEN** the library refuses a standalone policy of the policy root at an admission limit
+- **THEN** `RulePlan::failed_root_sources()` has that policy, as for a policy that does not compile
 
 ### Requirement: Rego classifier order
 The library SHALL run a Rego classifier rule of a pack at its place in the order of the classifier rules of that pack. The library SHALL run the Rego classifiers of a standalone policy at the place of that policy in the order of the rule sources, in the order of their lines in the file. A Rego classifier SHALL read only the facts of the classifiers that ran before it.

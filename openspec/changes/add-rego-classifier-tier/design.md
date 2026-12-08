@@ -51,6 +51,7 @@ Assumptions about `add-resource-read-model` and `score-resources-from-facts`, wh
 
 - A query language over views. A Rego classifier gives facts, and a rule about facts stays a check.
 - A faster Rego engine, and classifiers in the OPA Wasm form of a policy.
+- A memory limit for one evaluation of a Rego classifier. It needs a separate process, and issue `moonbase-t06` tracks it.
 
 ## Decisions
 
@@ -222,7 +223,7 @@ A policy sets its own budget, and a plan can have many classifiers for each docu
 | --- | --- | --- | --- | --- |
 | Steps for one classifier | 1000000 | An evaluation needs more steps than the effective budget, which is the lower of its own budget and the limit | `<name> in <source>: step budget of <n> exceeded`, or `<name> in <source>: host limit of <n> steps for one classifier exceeded` when the limit is the lower number | The pass |
 | Total steps for one view | 4000000 | The rest of the total is 0, or an evaluation needs more steps than the rest | `<name> in <source>: host limit of <n> steps for one view exceeded` | The pass. Each later Rego classifier of a pack or of a policy file fails in the same way |
-| Output of one classifier for one document | 10000 fact objects, and 1048576 code points in their keys and values | The decoder counts one more | `<name> in <source>: output has more than <n> fact objects`, or `<name> in <source>: output has more than <n> code points` | The pass |
+| Output of one classifier for one document | 10000 fact objects, or 4 for each line of the text when that is more, and 1048576 code points in their keys and values | The decoder counts one more | `<name> in <source>: output has more than <n> fact objects`, or `<name> in <source>: output has more than <n> code points` | The pass |
 
 The owner accepted the three defaults on 2026-12-07 as first values, with no measurement behind them. Task 3.4 measures the Rego classifiers of this repository and records the numbers before wave B lands. If the measurement shows that a limit is too low, the limit changes in this design, in the scenario "Default values" and in the code before wave B lands.
 
@@ -230,11 +231,30 @@ The owner accepted the three defaults on 2026-12-07 as first values, with no mea
 - A budget above the limit is not an error at the load. A pack that loads in `kb validate` must also load in the server.
 - The total counts the effective budget of each classifier, and not the steps that the classifier used, because the VM gives no count of used steps (Context). The bound is safe, and a classifier with a large budget takes more of the total than it uses. A classifier that fails also keeps its grant, so a later Rego classifier of a pack or of a policy file can fail at the limit for one view because of it. The isolation law of TEST-1 thus compares a failed classifier with a classifier that gives no fact and takes the same grant, and not with a plan without the classifier. With the defaults, 40 classifiers with the default budget run for one document. The owner accepted on 2026-12-07 that the total counts granted budgets, and not used steps.
 - The total is for the Rego classifiers of packs and of policy files. A Rego classifier of a built-in profile has the budget that its profile sets, up to the limit for one classifier, and takes nothing from the total. Without this rule, a classifier of a bundle that runs before the profile uses the total, `openspec-renames` fails, and facts that each layer trusts go (LAYER-1). The classifiers run in the order of the layers, so a classifier takes steps only from the classifiers after it, which are of its own layer or of a lower layer.
-- The output limit is a limit on what the library keeps, and the decoder stops at the limit. A step count does not bound the memory of one evaluation in the VM (Risks).
+- The output limit is a limit on what the library keeps, and the decoder stops at the limit. The owner decided on 2026-12-07 that the limit of fact objects grows with the text: 4 for each line, when that is more than 10000. The round 2 review showed that a task list of 5001 lines needs 10002 facts from `openspec-tasks`, and a flat limit erased the whole list. The two built-in classifiers give at most 2 facts for each line, so a supported document always passes. The limit of code points does not change.
+- A step count does not bound the memory of one evaluation in the VM. The owner decided on 2026-12-07 that a memory limit for one evaluation needs a separate process, and issue `moonbase-t06` tracks it. This campaign bounds the work before the evaluation with ADMIT-1 (Risks).
 
 - The limits start after the load. Each read of a rule pack or a standalone policy for a rule plan is the bounded read of `score-resources-from-facts`: inside the bundle or the workspace that owns the file, with a check of containment after symbolic links, of the file type and of the size (owner contract of 2026-12-07). This change reads no policy file in a different way.
 
 Alternative: count the used steps. It needs a new function of `moonrockz/rego`, which this change does not change. A later change can add it, and more classifiers then run with the same limits. Alternative: refuse a budget above the limit at the load. A pack is then valid for one host and not for a different host.
+
+### ADMIT-1. The library limits the sources and the classifiers that a plan admits
+
+The owner decided on 2026-12-07 that this campaign adds limits on admission, because the step limits start only after a policy is parsed and compiled, and the problem facts of a used total grow with the number of classifiers. The library sets these limits, and no caller, pack, policy file or layer changes them. It takes the sources in the order of the rule plan:
+
+| Limit | Value | At the limit |
+| --- | --- | --- |
+| Rule packs and standalone policies in one rule plan | 256 | The library refuses each later source with `rule-pack-invalid`, which names the limit |
+| Text of one rule pack or standalone policy | 262144 bytes | The library does not parse the source and refuses it with `rule-pack-invalid` |
+| Rego classifiers of rule packs and standalone policies in one rule plan | 128 | The library refuses the source that goes above the limit, with each rule and each classifier of that source |
+
+- A source is admitted with all of its rules or not at all, as a source that does not compile. The sources before it stay. A refused source of the policy root is in `RulePlan::failed_root_sources()` of `score-resources-from-facts`, so a scoring gate sees it.
+- The bounded read of a policy file of `score-resources-from-facts` reads no more than the size limit, so the server reads no larger text.
+- With 128 classifiers, the problem facts of a view are at most 128, also when the total steps are used.
+- A built-in profile is code, so its classifiers do not count.
+- The values are first values. On 2026-12-07 the project of this repository uses no rule pack and no policy file outside its tests: `git ls-files` finds 26 `.rego` files, all below `pkgs/` and `tests/`. The values are thus not from a measurement. Task 3.4 records the numbers with the step limits, and a limit that is too low changes before wave B lands, as for LIMIT-1.
+
+Alternative: a limit for the memory of one evaluation. It needs a separate process for the VM (`moonbase-t06`).
 
 ### LAYER-1. A layer adds classifiers and cannot take one away
 
@@ -423,7 +443,7 @@ A fenced block is thus no difference for `kb validate`: the comparison requires 
 | The default budget of 100000 steps is small for a long document | The key `budget`, up to the host limit. The failure is a finding, not silence. Each built-in classifier sets its budget, and a test runs it on a text ten times as long as the longest file below `openspec/` |
 | The defaults of LIMIT-1 are too low or too high | Task 3.4 finds the least budget with which each built-in classifier passes, for the longest file below `openspec/` and for the long text, and records the numbers in the issue of its group before wave B lands. A limit that the measurement shows as too low changes before wave B lands (LIMIT-1, owner decision of 2026-12-07) |
 | The total counts budgets and not used steps, so a pack with large budgets runs fewer classifiers than it could | The problem names the limit for one view. A later change can count the used steps (LIMIT-1) |
-| One evaluation uses much memory in the VM with few steps | Not bounded by this change. The text of a document has a read cap, and the output limit bounds what the library keeps |
+| One evaluation uses much memory in the VM with few steps | Not bounded by this change (issue `moonbase-t06`). ADMIT-1 bounds the sources and the classifiers, the text of a document has a read cap, and the output limit bounds what the library keeps |
 | A policy file that has the key `custom.okf.classifier` now changes its result | FMT-1 has each case, the guides name the key and the first version, and `pkgs/okf/README.md` names the breaking case |
 | A view for each spec file costs more than the line readers of the server, and the views now run the Rego classifiers of the workspace | Task 5.3 measures the load of this repository before and after and records the times. The server makes one view for a text and uses it for the payload and for the score (A9), and LIMIT-1 bounds the steps of each view |
 | A bundle layer adds a classifier whose facts satisfy a `parts` check of the policy root | TRUST-1 closes this way: the check does not count a fact with the origin of a bundle layer. LAYER-1 has the claim, its limit and what is left |
