@@ -324,6 +324,8 @@ fn palette_entry(
     | ToggleInspectorPane(_)
     | ToggleSecondarySidebar(_)
     | SetProjectHeader(_)
+    | ToggleSectionReadingTime(_)
+    | ToggleVoiceNarration(_)
     | StopApp => ()
   }
   @html.div(
@@ -466,6 +468,8 @@ fn palette_entry(
       | ToggleInspectorPane(_)
       | ToggleSecondarySidebar(_)
       | SetProjectHeader(_)
+      | ToggleSectionReadingTime(_)
+      | ToggleVoiceNarration(_)
       | StopApp => palette_command_label(action)
     },
   )

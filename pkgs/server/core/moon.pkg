@@ -1,6 +1,7 @@
 import {
   "moonrockz/ears",
   "moonrockz/intent",
+  "moonrockz/mdc",
   "moonrockz/okf",
   "moonrockz/okf/markdown",
   "moonrockz/okf/openspec",

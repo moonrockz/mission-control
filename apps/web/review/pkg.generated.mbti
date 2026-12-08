@@ -28,7 +28,7 @@ pub fn mockup_view(@state.Model, @state.MockupWorkspace, @state.ReviewDocId, @st
 
 pub fn read_mode_switch(@state.ReadMode, @cmd.Emit[@state.Msg]) -> @html.Html
 
-pub fn render_review_structured_from_pair(@state.ViewPair, String, @state.Model, @cmd.Emit[@state.Msg], @diagrams.DiagramHost) -> @html.Html
+pub fn render_review_structured_from_pair(@state.ViewPair, String, @state.Model, @cmd.Emit[@state.Msg], @diagrams.DiagramHost, reading? : @ui.DocumentReading?, narration? : @ui.SectionNarration) -> @html.Html
 
 // Errors
 

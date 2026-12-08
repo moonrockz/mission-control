@@ -12,6 +12,7 @@ test "settings overlay renders all tabs without JS FFI" {
       @state.SettingsTab::Workflow,
       Studio,
       Appearance,
+      Reading,
       Mounts,
       Adapters,
       Scorecards,

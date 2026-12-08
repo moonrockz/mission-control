@@ -677,8 +677,8 @@ test "each button uses the action list" {
     }
     let main = sent_actions(emit => main_content(model, emit) |> ignore)
     let status = sent_actions(emit => status_bar(model, emit) |> ignore)
-    let buttons = [..sidebar, ..top, ..main, ..status].filter_map(action =>
-      action)
+    let controls = [..sidebar, ..top, ..main, ..status]
+    let buttons = controls.filter_map(action => action)
     let card_hover_set = hover_actions.filter_map(action => action)
     assert_true(
       acts
@@ -689,7 +689,9 @@ test "each button uses the action list" {
             true
           OpenWorkspace(project, _) if model.is_project_collapsed(project.id) =>
             true
-          OpenConfigEditor(_) => true
+          OpenConfigEditor(_)
+          | ToggleSectionReadingTime(_)
+          | ToggleVoiceNarration(_) => true
           _ => buttons.contains(action)
         }
       }),

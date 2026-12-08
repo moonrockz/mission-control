@@ -174,6 +174,370 @@ const cardRemove = (page, name) =>
     .getByRole("group", { name: `Actions for ${name}`, exact: true })
     .getByRole("button", { name: "Remove project from list" });
 
+test("Test Voice replaces active speech and reports the browser error code", async ({ page, machine }) => {
+  await page.addInitScript(() => {
+    const calls = [];
+    let active;
+    let canceling = false;
+    const synthesis = {
+      paused: true,
+      getVoices: () => [],
+      resume() {
+        calls.push("resume");
+        this.paused = false;
+      },
+      speak(utterance) {
+        calls.push("speak");
+        if (canceling || this.paused) {
+          utterance.onerror({ error: "interrupted" });
+          return;
+        }
+        active = utterance;
+      },
+      cancel() {
+        calls.push("cancel");
+        if (!active) return;
+        const canceled = active;
+        active = undefined;
+        canceling = true;
+        canceled.onerror({ error: "interrupted" });
+        setTimeout(() => { canceling = false; }, 0);
+      },
+    };
+    Object.defineProperty(window, "speechSynthesis", { value: synthesis });
+    Object.defineProperty(window, "SpeechSynthesisUtterance", { value: class {} });
+    window.speechFixture = {
+      calls,
+      fail() {
+        const failed = active;
+        active = undefined;
+        failed.onerror({ error: "synthesis-failed" });
+      },
+    };
+  });
+  await open(page, machine.link("Speech"));
+  await page.getByRole("button", { name: "Open Settings" }).click();
+  await page.getByRole("button", { name: /Reading & Narration/ }).click();
+  const testVoice = page.getByRole("button", { name: "Test Voice" });
+  const calls = () => page.evaluate(() => window.speechFixture.calls);
+  await testVoice.click();
+  await expect.poll(calls).toEqual(["resume", "speak"]);
+  await testVoice.click();
+  await expect.poll(calls).toEqual(["resume", "speak", "cancel", "speak"]);
+  await page.evaluate(() => window.speechFixture.fail());
+  const error = page.getByRole("status").getByText(/browser speech error \(synthesis-failed\)/);
+  await expect(error).toBeVisible();
+  await testVoice.click();
+  await expect(error).toBeHidden();
+});
+
+test("Review reader shows reading time, toggles section times, narrates sections, and hides controls when disabled", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("reading-e2e");
+  const changeDir = path.join(repo, "openspec", "changes", "demo-reading");
+  fs.mkdirSync(changeDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(changeDir, "proposal.md"),
+    [
+      "---",
+      "title: Demo Reading Proposal",
+      "status: active",
+      "---",
+      "# Demo Reading Proposal",
+      "",
+      "## Why",
+      "",
+      "First section prose explains the goal clearly.",
+      "",
+      "## What Changes",
+      "",
+      "Second section prose describes the implementation.",
+      "",
+    ].join("\n"),
+  );
+  await page.addInitScript(() => {
+    const spoken = [];
+    let canceledCount = 0;
+    let active;
+    const synthesis = {
+      paused: false,
+      speaking: false,
+      getVoices: () => [
+        { voiceURI: "en-default", name: "English Default", lang: "en-US", default: true },
+      ],
+      resume() {
+        this.paused = false;
+      },
+      speak(utterance) {
+        active = utterance;
+        this.speaking = true;
+        spoken.push(utterance.text);
+        if (typeof utterance.onstart === "function") utterance.onstart();
+      },
+      cancel() {
+        canceledCount += 1;
+        this.speaking = false;
+        active = undefined;
+      },
+    };
+    Object.defineProperty(window, "speechSynthesis", { value: synthesis });
+    Object.defineProperty(window, "SpeechSynthesisUtterance", {
+      value: class {
+        constructor(text) {
+          this.text = text;
+        }
+      },
+    });
+    window.readingSpeechFixture = {
+      spoken,
+      canceledCount: () => canceledCount,
+    };
+  });
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("reading-e2e");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "reading-e2e");
+
+  await page.keyboard.press("3");
+  await page.getByRole("button", { name: /Resume: Demo Reading Proposal/ }).click();
+
+  // Document reading time is visible and per-section badges start hidden.
+  await expect(page.locator(".mc-reading-time-pill")).toContainText("min read");
+  await expect(page.locator(".mc-section-time-badge")).toHaveCount(0);
+
+  // Toggling Section times shows badges and aligns frontmatter sections at 0 and 1.
+  const sectionTimesBtn = page.getByRole("button", { name: "Section times" });
+  await sectionTimesBtn.click();
+  await expect(sectionTimesBtn).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".mc-section-time-badge")).toHaveCount(2);
+  await expect(page.locator('section[data-speech-section="0"]')).toContainText("Why");
+  await expect(page.locator('section[data-speech-section="1"]')).toContainText("What Changes");
+
+  // Reloading preserves the per-section reading time preference.
+  await page.reload();
+  await connected(page);
+  await page.keyboard.press("3");
+  await page.getByRole("button", { name: /Resume: Demo Reading Proposal/ }).click();
+  await expect(page.locator(".mc-section-time-badge")).toHaveCount(2);
+
+  // Listen speaks section 0 and Next section highlights section 1.
+  await page.getByRole("button", { name: "Read document aloud" }).click();
+  await expect(page.locator('section[data-speech-section="0"]')).toHaveAttribute("aria-current", "true");
+  await page.getByRole("button", { name: "Next section" }).click();
+  await expect(page.locator('section[data-speech-section="1"]')).toHaveAttribute("aria-current", "true");
+  await expect.poll(() => page.evaluate(() => window.readingSpeechFixture.spoken)).toContain("What Changes");
+
+  // Navigating away to Plan stops active speech immediately.
+  const beforeNavCancel = await page.evaluate(() => window.readingSpeechFixture.canceledCount());
+  await page.keyboard.press("1");
+  await expect.poll(() => page.evaluate(() => window.readingSpeechFixture.canceledCount())).toBeGreaterThan(beforeNavCancel);
+
+  // Return to Review reader, start Listen again, then disable Voice Narration in Settings
+  // and verify disable itself triggers a fresh cancellation and hides read controls.
+  await page.keyboard.press("3");
+  await page.getByRole("button", { name: "Read document aloud" }).click();
+  await expect(page.locator('section[data-speech-section="0"]')).toHaveAttribute("aria-current", "true");
+  await page.getByRole("button", { name: "Open Settings" }).click();
+  await page.getByRole("button", { name: /Reading & Narration/ }).click();
+  const beforeDisableCancel = await page.evaluate(() => window.readingSpeechFixture.canceledCount());
+  await page.getByRole("group", { name: "Voice narration" }).getByRole("button", { name: "Off" }).click();
+  await expect.poll(() => page.evaluate(() => window.readingSpeechFixture.canceledCount())).toBeGreaterThan(beforeDisableCancel);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Read document aloud" })).toHaveCount(0);
+  await expect(page.locator(".mc-section-speak-btn")).toHaveCount(0);
+});
+
+test("Speech start watchdog reports timeout without being overwritten by synchronous cancel", async ({ page, machine }) => {
+  await page.addInitScript(() => {
+    let active;
+    const synthesis = {
+      paused: false,
+      speaking: false,
+      getVoices: () => [],
+      resume() {
+        this.paused = false;
+      },
+      speak(utterance) {
+        active = utterance;
+        // Simulate a stuck browser engine that reports speaking=true without firing onstart.
+        this.speaking = true;
+      },
+      cancel() {
+        this.speaking = false;
+        if (!active) return;
+        const canceled = active;
+        active = undefined;
+        // Synchronous cancel fires onerror("interrupted"), which must not overwrite timeout.
+        if (typeof canceled.onerror === "function") {
+          canceled.onerror({ error: "interrupted" });
+        }
+      },
+    };
+    Object.defineProperty(window, "speechSynthesis", { value: synthesis });
+    Object.defineProperty(window, "SpeechSynthesisUtterance", {
+      value: class {
+        constructor(text) {
+          this.text = text;
+        }
+      },
+    });
+  });
+  await open(page, machine.link("SpeechTimeout"));
+  await page.getByRole("button", { name: "Open Settings" }).click();
+  await page.getByRole("button", { name: /Reading & Narration/ }).click();
+  await page.getByRole("button", { name: "Test Voice" }).click();
+  await expect(page.getByRole("status").getByText(/\(timeout\)/)).toBeVisible({ timeout: 9000 });
+});
+
+test("Speech completion watchdog reports completion-timeout when engine stalls after onstart", async ({ page, machine }) => {
+  await page.addInitScript(() => {
+    const synthesis = {
+      paused: false,
+      speaking: false,
+      getVoices: () => [],
+      resume() {
+        this.paused = false;
+      },
+      speak(utterance) {
+        this.speaking = true;
+        // Fire onstart immediately, then stall forever without onend or onerror.
+        if (typeof utterance.onstart === "function") {
+          utterance.onstart();
+        }
+      },
+      cancel() {
+        this.speaking = false;
+      },
+    };
+    Object.defineProperty(window, "speechSynthesis", { value: synthesis });
+    Object.defineProperty(window, "SpeechSynthesisUtterance", {
+      value: class {
+        constructor(text) {
+          this.text = text;
+        }
+      },
+    });
+  });
+  await open(page, machine.link("SpeechStall"));
+  await page.getByRole("button", { name: "Open Settings" }).click();
+  await page.getByRole("button", { name: /Reading & Narration/ }).click();
+  await page.clock.install();
+  await page.getByRole("button", { name: "Test Voice" }).click();
+  await page.clock.fastForward(35_000);
+  await expect(page.getByRole("status").getByText(/\(completion-timeout\)/)).toBeVisible({ timeout: 5000 });
+});
+
+test("Structured multi-requirements stay in source order with unique requirement comment composers", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("reading-align-review");
+  const specDir = path.join(repo, "openspec", "changes", "multi-req", "specs", "demo");
+  fs.mkdirSync(specDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(repo, "openspec", "changes", "multi-req", "proposal.md"),
+    "# Multi Req\n\n## Why\n\nVerify source order.\n",
+  );
+  fs.writeFileSync(
+    path.join(specDir, "spec.md"),
+    [
+      "## ADDED Requirements",
+      "",
+      "### Requirement: Alpha",
+      "The system SHALL emit alpha.",
+      "",
+      "## Notes",
+      "",
+      "Middle narrative section.",
+      "",
+      "## MODIFIED Requirements",
+      "",
+      "### Requirement: Beta",
+      "The system SHALL emit beta.",
+      "",
+    ].join("\n"),
+  );
+  await page.addInitScript(() => {
+    const synthesis = {
+      paused: false,
+      speaking: false,
+      getVoices: () => [{ voiceURI: "en", name: "English", lang: "en-US", default: true }],
+      resume() {},
+      speak(u) { if (typeof u.onstart === "function") u.onstart(); },
+      cancel() {},
+    };
+    Object.defineProperty(window, "speechSynthesis", { value: synthesis });
+    Object.defineProperty(window, "SpeechSynthesisUtterance", {
+      value: class { constructor(text) { this.text = text; } },
+    });
+  });
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("reading-align-review");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "reading-align-review");
+
+  await page.keyboard.press("3");
+  await page.getByRole("button", { name: /Resume: Multi Req/ }).click();
+  await page.locator(".mc-dock-navigation .mc-out-item", { hasText: "Demo" }).click();
+  await page.getByRole("button", { name: "Section times" }).click();
+  const order = await page.locator(".mc-spec-sheet > [data-speech-section], .mc-spec-sheet > .mc-struct-section").evaluateAll(
+    (els) => els.map((el) => el.getAttribute("data-speech-section")),
+  );
+  expect(order).toEqual(["0", "1", "2"]);
+  await expect(page.getByRole("button", { name: "Read ADDED Requirements aloud" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Read Notes aloud" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Read MODIFIED Requirements aloud" })).toBeVisible();
+
+  const modifiedCard = page.locator(".mc-spec-req", { hasText: "Beta" });
+  await modifiedCard.getByRole("button", { name: /comment/i }).click();
+  await expect(page.locator(".mc-spec-req .mc-card-composer")).toHaveCount(1);
+  await expect(modifiedCard.locator(".mc-card-composer")).toHaveCount(1);
+});
+
+test("KB outline aligns formatted and duplicate headings with distinct reading times", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("reading-align-kb");
+  fs.mkdirSync(path.join(repo, "kb", "ops"), { recursive: true });
+  fs.writeFileSync(path.join(repo, "kb", "ops", "index.md"), "---\nokf_version: \"0.1\"\n---\n# Ops\n");
+  const words = (count, word) => Array.from({ length: count }, () => word).join(" ");
+  fs.writeFileSync(
+    path.join(repo, "kb", "ops", "runbook.md"),
+    [
+      "---",
+      "title: Incident Runbook",
+      "---",
+      "# Incident Runbook",
+      "",
+      "## **Runbook**",
+      "",
+      words(420, "runbook"),
+      "",
+      "## Notes",
+      "",
+      words(210, "notes"),
+      "",
+      "## Notes",
+      "",
+      "Second notes prose.",
+      "",
+    ].join("\n"),
+  );
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("reading-align-kb");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "reading-align-kb");
+
+  await page.getByRole("tab", { name: /Switch to Knowledge/ }).click();
+  await page.getByRole("button", { name: /Knowledge Base/ }).click();
+  await page.getByRole("button", { name: /Incident Runbook/ }).click();
+  await page.getByRole("button", { name: "Section times" }).click();
+  await expect(page.locator(".mc-outline-time-chip")).toHaveText(["2 min", "1 min", "< 1 min"]);
+});
+
 // Opens the link of a server. The view then has the project of the address.
 async function open(page, link, hash = "") {
   // The error of Playwright has the address, and the address has a token.

@@ -81,6 +81,18 @@ fn main {
   let word_wrap = @ui.WordWrap::of_stored(
     @browser.stored_text(@ui.word_wrap_key),
   )
+  let section_reading_time = @ui.SectionReadingTime::of_stored(
+    @browser.stored_text(@ui.section_reading_time_key),
+  )
+  let voice_narration = @ui.VoiceNarration::of_stored(
+    @browser.stored_text(@ui.voice_narration_key),
+  )
+  let speech_rate = @ui.SpeechRate::of_stored(
+    @browser.stored_text(@ui.speech_rate_key),
+  )
+  let voice_choice = @ui.VoiceChoice::of_stored(
+    @browser.stored_text(@ui.voice_choice_key),
+  )
   let brand = @state.BrandConfig::of_stored(
     @browser.stored_text(@state.brand_key),
   )
@@ -105,6 +117,11 @@ fn main {
       color_scheme~,
       appearance~,
       word_wrap~,
+      section_reading_time~,
+      voice_narration~,
+      speech_rate~,
+      voice_choice~,
+      browser_lang=@browser.browser_language(),
       brand~,
     )
   }).mount("app")

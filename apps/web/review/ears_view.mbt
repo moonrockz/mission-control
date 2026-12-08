@@ -548,6 +548,8 @@ pub fn render_review_structured_from_pair(
   model : Model,
   emit : @cmd.Emit[Msg],
   diagram_host : @diagrams.DiagramHost,
+  reading~ : @ui.DocumentReading? = None,
+  narration~ : @ui.SectionNarration = Hidden,
 ) -> @html.Html {
   let cards = @ui.build_structured_cards(
     pair.text,
@@ -556,6 +558,16 @@ pub fn render_review_structured_from_pair(
   )
   let rendered_lines = ReadOnlyArray::from_array(pair.text.lines())
   let card_comments = review_card_comments(model, emit)
+  let prose_marks = review_prose_marks(model, emit, rendered_lines)
+  let est_by_idx : Map[Int32, @ui.SectionEstimate] = Map([])
+  match reading {
+    Some(r) =>
+      for est in r.estimate().sections() {
+        est_by_idx[est.index().as_int()] = est
+      }
+    None => ()
+  }
+  let speakable_set = narration.speakable_set()
   let nodes : Array[@html.Html] = []
   if pair.input_notice() is Some(notice) {
     nodes.push(@ui.render_view_notice(notice.message()))
@@ -568,10 +580,14 @@ pub fn render_review_structured_from_pair(
         let rendered = review_md_section_cards(
           [sec],
           "\{id_prefix}-sec-\{sec_idx}",
+          narration~,
+          section_estimate_map=est_by_idx,
+          speakable_section_set=speakable_set,
+          card_comments?,
+          marks?=prose_marks,
           model,
           emit,
           diagram_host,
-          rendered=rendered_lines,
         )
         for h in rendered {
           nodes.push(h)

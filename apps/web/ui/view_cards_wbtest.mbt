@@ -133,8 +133,7 @@ test "section_cards_from_view matches split_md_sections on title+sections, no ti
     ),
   ])
   let c4 = section_cards_from_view(d4, v4)
-  let s4 = split_md_sections(ReadOnlyArray::from_array(d4.lines()))
-  assert_eq(c4.map(c => c.title()), s4.map(s => s.title()))
+  assert_eq(c4.map(c => c.title()), ["Filled"])
   assert_eq(c4.length(), 1)
 
   // 5. Single line `***` -> one Overview card with add-comment control

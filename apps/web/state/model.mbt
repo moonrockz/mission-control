@@ -573,6 +573,24 @@ pub struct Model {
   appearance : Appearance
   /// Persisted word-wrap preference for code viewers and editors.
   word_wrap : WordWrap
+  /// Persisted toggle for per-section reading time badges.
+  section_reading_time : @ui.SectionReadingTime
+  /// Persisted master toggle for browser voice narration.
+  voice_narration : @ui.VoiceNarration
+  /// Persisted playback speed for voice narration.
+  speech_rate : @ui.SpeechRate
+  /// Persisted browser voice preference for voice narration.
+  voice_choice : @ui.VoiceChoice
+  /// Browser primary language tag used to prioritize voices in Settings.
+  browser_lang : @ui.LanguageTag
+  /// Filter search query in Settings -> Reading & Narration voice picker.
+  voice_query : String
+  /// Active language filter in Settings -> Reading & Narration voice picker.
+  voice_lang_filter : @ui.VoiceLangFilter
+  /// Active browser voice narration runtime state.
+  narration : NarrationState
+  /// Cached Markdown reading-time and narration analysis for the open document.
+  priv cached_reading : CachedDocumentReading?
   /// Per-diagram zoom levels keyed by diagram block ID (`Fit` when absent).
   diagram_zooms : ReadOnlyArray[(String, DiagramZoom)]
   /// Active full-viewport diagram lightbox overlay, if open.
@@ -650,6 +668,11 @@ pub fn Model::Model(
   color_scheme~ : ColorScheme = Moonrockz,
   appearance~ : Appearance = System,
   word_wrap~ : WordWrap = WordWrap::default(),
+  section_reading_time~ : @ui.SectionReadingTime = @ui.SectionReadingTime::default(),
+  voice_narration~ : @ui.VoiceNarration = @ui.VoiceNarration::default(),
+  speech_rate~ : @ui.SpeechRate = @ui.SpeechRate::default(),
+  voice_choice~ : @ui.VoiceChoice = @ui.VoiceChoice::default(),
+  browser_lang~ : @ui.LanguageTag = @ui.LanguageTag::default(),
   brand~ : BrandConfig = BrandConfig::default(),
 ) -> Model {
   let initial_target = NavTarget(
@@ -734,6 +757,15 @@ pub fn Model::Model(
     color_scheme,
     appearance,
     word_wrap,
+    section_reading_time,
+    voice_narration,
+    speech_rate,
+    voice_choice,
+    browser_lang,
+    voice_query: "",
+    voice_lang_filter: PreferredLanguage,
+    narration: NarrationState::initial(),
+    cached_reading: None,
     diagram_zooms: [],
     diagram_overlay: None,
     brand,
@@ -1795,6 +1827,30 @@ pub(all) enum Msg {
   WordWrapToggled
   /// Sets word wrap explicitly across all code viewers and editors and persists it.
   WordWrapChosen(WordWrap)
+  /// Selects a voice narration playback speed.
+  SpeechRateChosen(@ui.SpeechRate)
+  /// Selects a browser speech synthesis voice.
+  VoiceChoiceChosen(@ui.VoiceChoice)
+  /// Updates the voice picker search query in Settings -> Reading & Narration.
+  VoiceQueryChanged(String)
+  /// Switches between preferred-language and all-language voice filtering.
+  VoiceLangFilterChosen(@ui.VoiceLangFilter)
+  /// Browser adapter reported speech synthesis availability and voice list.
+  SpeechAvailabilityReported(@ui.SpeechAvailability)
+  /// Starts reading a document script aloud from `target`.
+  NarrationStartRequested(@ui.SpeechScript, NarrationStartTarget)
+  /// Pauses active voice narration.
+  NarrationPauseRequested
+  /// Resumes paused voice narration.
+  NarrationResumeRequested
+  /// Stops active voice narration.
+  NarrationStopRequested
+  /// Moves active narration backward or forward by one speakable section.
+  NarrationStepSection(@ui.SectionStep)
+  /// Browser adapter reported that a spoken chunk finished cleanly.
+  SpeechChunkEnded(@ui.SpeechSessionId, @ui.ChunkIndex)
+  /// Browser adapter reported a non-fatal speech synthesis failure for a chunk.
+  SpeechChunkFailed(@ui.SpeechSessionId, @ui.ChunkIndex, @ui.SpeechFailure)
   /// Updates the zoom level for a single rendered diagram card.
   DiagramZoomChanged(String, DiagramZoom)
   /// Opens the large lightbox overlay for a rendered diagram.
@@ -1965,6 +2021,8 @@ pub(all) enum FocusTarget {
   PerspectiveTab(Perspective)
   WorkflowItemTrigger(Perspective, PlanView, WorkflowItemId)
   LiveItemTrigger(String)
+  ReaderListenButton
+  SettingsTestVoiceButton
 }
 
 ///|
@@ -1981,6 +2039,8 @@ pub fn FocusTarget::id(self : FocusTarget) -> String {
     WorkflowItemTrigger(perspective, plan_view, item_id) =>
       workflow_item_trigger_id(perspective, plan_view, item_id)
     LiveItemTrigger(trigger_id) => trigger_id
+    ReaderListenButton => @ui.reader_listen_button_id
+    SettingsTestVoiceButton => @ui.settings_test_voice_button_id
   }
 }
 
@@ -2009,10 +2069,14 @@ pub(all) enum Effect {
   RedeemReconnect(ReconnectSubmission)
   /// Opens a validated local Mission Control launch URL in a new browser tab.
   OpenLocalTab(@app.InstanceName, LocalLaunchUrl)
-  /// Moves focus to a typed control target after render, falling back to `main_title_id`.
+  /// Moves focus to a typed control target after render, falling back to the
+  /// active visible surface.
   Focus(FocusTarget)
   /// Puts the focus in the title of the main area, if the control that had it is gone.
   KeepFocus
+  /// Puts the focus in a typed control target (or its visible surface fallback)
+  /// only if focus was lost or landed on an inert container.
+  KeepFocusOn(FocusTarget)
   /// Puts the focus in the control that the user sees in this state of the primary
   /// sidebar, if the control that had it is gone.
   FocusPrimarySidebarControl(PrimarySidebar)
@@ -2055,6 +2119,26 @@ pub(all) enum Effect {
   StoreAppearance(Appearance)
   /// Keeps the word-wrap preference for the next page of the same browser.
   StoreWordWrap(WordWrap)
+  /// Keeps the per-section reading time preference for the next page.
+  StoreSectionReadingTime(@ui.SectionReadingTime)
+  /// Keeps the master voice narration preference for the next page.
+  StoreVoiceNarration(@ui.VoiceNarration)
+  /// Keeps the voice narration playback speed for the next page.
+  StoreSpeechRate(@ui.SpeechRate)
+  /// Keeps the selected browser voice preference for the next page.
+  StoreVoiceChoice(@ui.VoiceChoice)
+  /// Speaks one validated chunk through the guarded browser Web Speech adapter.
+  SpeakChunk(
+    session_id~ : @ui.SpeechSessionId,
+    chunk_index~ : @ui.ChunkIndex,
+    chunk~ : @ui.SpeechChunk,
+    rate~ : @ui.SpeechRate,
+    voice~ : @ui.VoiceChoice,
+  )
+  /// Cancels any active browser speech synthesis utterance.
+  StopSpeech
+  /// Scrolls the currently spoken document section into view after render.
+  ScrollToSpeechSection(@ui.SectionIndex)
   /// Keeps the configurable brand identity for the next page of the same browser.
   StoreBrand(BrandConfig)
   /// Opens the browser file picker to upload a custom brand image.
@@ -3068,6 +3152,39 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
         [StoreProjectHeader(state), FocusProjectHeaderControl],
       )
     }
+    ToggleSectionReadingTime(section_reading_time) =>
+      if section_reading_time == self.section_reading_time {
+        (self, [])
+      } else {
+        (
+          { ..self, section_reading_time, },
+          [StoreSectionReadingTime(section_reading_time)],
+        )
+      }
+    ToggleVoiceNarration(voice_narration) =>
+      if voice_narration == self.voice_narration {
+        (self, [])
+      } else {
+        let updated = { ..self, voice_narration, }
+        if !voice_narration.is_enabled() {
+          let (stopped, stop_effects) = updated.stop_narration(clear_error=true)
+          let focus_effects : Array[Effect] = if stop_effects.is_empty() {
+            []
+          } else {
+            [stopped.narration_stop_keep_focus()]
+          }
+          (
+            stopped,
+            [
+              StoreVoiceNarration(voice_narration),
+              ..stop_effects,
+              ..focus_effects,
+            ],
+          )
+        } else {
+          (updated, [StoreVoiceNarration(voice_narration)])
+        }
+      }
     StopApp => self.open_dialog(ConfirmStop)
   }
 }
@@ -3204,6 +3321,7 @@ fn settings_tab_label(tab : SettingsTab) -> String {
     Scorecards => "Scorecards"
     Mounts => "Mounts"
     Appearance => "Appearance"
+    Reading => "Reading"
     Perspectives => "Perspectives"
   }
 }
@@ -3925,6 +4043,20 @@ fn record_client_diagnostic(
         "Changed code word wrap to \{next.word_wrap.label()}",
         true,
       )
+    SpeechChunkFailed(_, _, err) =>
+      if before.narration.is_active() &&
+        next.narration.playback.is_stopped() &&
+        next.narration.last_error == Some(err) {
+        rec(
+          ClientAction,
+          Warn,
+          "ui.voice_narration_error",
+          "Voice narration error: \{err.message()}",
+          false,
+        )
+      } else {
+        None
+      }
     BrandMarkChosen(_) =>
       rec(ClientAction, Info, "ui.brand_mark", "Updated brand mark", true)
     BrandImageSelected(_) =>
@@ -4089,8 +4221,9 @@ pub fn step(
   }
   let (next, effects) = step_alone(model, msg)
   let next = next.reconcile_open_resource_view()
+  let (next, speech_effects) = next.sync_narration_after_step(before=model)
   let (next, text_effects) = next.ensure_open_document_text()
-  let effects = [..effects, ..text_effects]
+  let effects = [..effects, ..speech_effects, ..text_effects]
   let next = record_client_diagnostic(model, next, effects, msg, at=now)
   let (next, show) = next.keep_selection(before=model)
   (next, ReadOnlyArray::from_array([..effects, ..show]))
@@ -5765,6 +5898,49 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       } else {
         ({ ..model, word_wrap, }, [StoreWordWrap(word_wrap)])
       }
+    SpeechRateChosen(speech_rate) =>
+      if speech_rate == model.speech_rate {
+        (model, [])
+      } else {
+        let updated = { ..model, speech_rate, }
+        updated.restart_speaking_if_active([StoreSpeechRate(speech_rate)])
+      }
+    VoiceChoiceChosen(voice_choice) =>
+      if voice_choice == model.voice_choice {
+        (model, [])
+      } else {
+        let updated = { ..model, voice_choice, }
+        updated.restart_speaking_if_active([StoreVoiceChoice(voice_choice)])
+      }
+    VoiceQueryChanged(voice_query) => ({ ..model, voice_query, }, [])
+    VoiceLangFilterChosen(voice_lang_filter) =>
+      ({ ..model, voice_lang_filter, }, [])
+    SpeechAvailabilityReported(availability) =>
+      model.apply_speech_availability(availability)
+    NarrationStartRequested(script, target) =>
+      model.start_narration(script, target)
+    NarrationPauseRequested => model.pause_narration()
+    NarrationResumeRequested => model.resume_narration()
+    NarrationStopRequested => {
+      let restore_target : FocusTarget? = if model.narration.is_active() {
+        match model.settings {
+          Open(Reading) => Some(SettingsTestVoiceButton)
+          _ => Some(ReaderListenButton)
+        }
+      } else {
+        None
+      }
+      let (next, effects) = model.stop_narration(clear_error=true)
+      match restore_target {
+        Some(target) => (next, [..effects, Focus(target)])
+        None => (next, effects)
+      }
+    }
+    NarrationStepSection(direction) => model.step_narration_section(direction)
+    SpeechChunkEnded(session_id, chunk_index) =>
+      model.advance_narration_chunk(session_id, chunk_index)
+    SpeechChunkFailed(session_id, chunk_index, message) =>
+      model.fail_narration(session_id, chunk_index, message)
     DiagramZoomChanged(diagram_id, zoom) => {
       let next : Array[(String, DiagramZoom)] = []
       for pair in model.diagram_zooms {

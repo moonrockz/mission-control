@@ -61,6 +61,95 @@ fn render_prose_spans(
 }
 
 ///|
+/// Renders section header tools (reading-time badge + Read aloud button) and
+/// active narration highlight wrapper for mockup Review sections while
+/// preserving clickable Data Dictionary terms and interactive clauses.
+fn mockup_section_wrapper(
+  est : @ui.SectionEstimate,
+  show_section_times : @ui.SectionReadingTime,
+  narration : @ui.SectionNarration,
+  children : Array[@html.Html],
+) -> @html.Html {
+  let sec_idx = est.index()
+  let is_speaking = match narration {
+    Ready(active_section=Some(active), ..) => active == sec_idx
+    _ => false
+  }
+  let badge_node : @html.Html = if show_section_times.is_shown() {
+    let lbl = est.duration().section_label()
+    if lbl.is_empty() {
+      @html.nothing
+    } else {
+      @html.span(class="mc-section-time-badge", [
+        @assets.decorative_icon(Clock, size=Xs),
+        @html.span(lbl),
+      ])
+    }
+  } else {
+    @html.nothing
+  }
+  let listen_btn : @html.Html = match narration {
+    Ready(on_read_section~, speakable_sections~, ..) if speakable_sections.contains(
+        sec_idx,
+      ) =>
+      @html.button(
+        type_="button",
+        class=if is_speaking {
+          "mc-section-speak-btn active"
+        } else {
+          "mc-section-speak-btn"
+        },
+        title=if is_speaking {
+          "Reading \"\{est.title()}\" aloud"
+        } else {
+          "Read \"\{est.title()}\" aloud"
+        },
+        attrs=@html.Attrs::build().aria_label(
+          if is_speaking {
+            "Reading \{est.title()} aloud"
+          } else {
+            "Read \{est.title()} aloud"
+          },
+        ),
+        on_click=on_read_section(sec_idx),
+        @assets.decorative_icon(
+          if is_speaking {
+            Volume2
+          } else {
+            Play
+          },
+          size=Xs,
+        ),
+      )
+    _ => @html.nothing
+  }
+  let base_attrs = @html.Attrs::build().data_set(
+    "speech-section",
+    "\{sec_idx.as_int()}",
+  )
+  let card_attrs = if is_speaking {
+    base_attrs.aria_current("true")
+  } else {
+    base_attrs
+  }
+  @html.div(
+    class=if is_speaking {
+      "mc-struct-section speaking"
+    } else {
+      "mc-struct-section"
+    },
+    attrs=card_attrs,
+    [
+      @html.div(class="mc-struct-heading", [
+        @html.h3(class="mc-struct-title", est.title()),
+        @html.span(class="mc-struct-heading-tools", [badge_node, listen_btn]),
+      ]),
+      ..children,
+    ],
+  )
+}
+
+///|
 /// Review perspective: reading packet outline, 68ch document reader, and
 /// Reading Companion.
 pub fn mockup_view(
@@ -148,6 +237,18 @@ pub fn mockup_view(
     })
     .to_array()
 
+  let mockup_reading = model.document_reading(
+    doc_key="review-mock:\{active_item.title}:\{doc.title}",
+    doc_title=doc.title,
+    lines=content.source_lines,
+    has_frontmatter=true,
+  )
+  let mockup_estimate = mockup_reading.estimate()
+  let mockup_sections = mockup_estimate.sections()
+  let mockup_reading_controls = review_reading_controls(
+    mockup_reading, model, emit,
+  )
+  let mockup_narration = review_section_narration(mockup_reading, model, emit)
   let doc_body = match read_mode {
     Source =>
       source_view(
@@ -161,129 +262,194 @@ pub fn mockup_view(
         emit,
         fill=true,
       )
-    Preview =>
-      @html.div(style=["display:flex;flex-direction:column;gap:1rem"], [
-        @html.p(
-          style=[
-            "margin:0;font-size:0.875rem;font-style:italic;color:var(--rui-muted-foreground)",
-          ],
-          content.summary,
-        ),
-        @html.fragment(
-          content.preview_paragraphs
-          .iter()
-          .map(spans => {
+    Preview => {
+      let body_nodes : Array[@html.Html] = []
+      if mockup_sections.length() == content.preview_paragraphs.length() {
+        for idx = 0; idx < mockup_sections.length(); idx = idx + 1 {
+          body_nodes.push(
+            mockup_section_wrapper(
+              mockup_sections[idx],
+              model.section_reading_time,
+              mockup_narration,
+              [
+                @html.p(
+                  style=[
+                    "margin:0;font-size:0.9375rem;line-height:1.8;color:var(--rui-foreground)",
+                  ],
+                  render_prose_spans(content.preview_paragraphs[idx], emit),
+                ),
+              ],
+            ),
+          )
+        }
+      } else if mockup_sections.get(0) is Some(sec0) {
+        body_nodes.push(
+          mockup_section_wrapper(
+            sec0,
+            model.section_reading_time,
+            mockup_narration,
+            content.preview_paragraphs
+            .iter()
+            .map(spans => {
+              @html.p(
+                style=[
+                  "margin:0;font-size:0.9375rem;line-height:1.8;color:var(--rui-foreground)",
+                ],
+                render_prose_spans(spans, emit),
+              )
+            })
+            .to_array(),
+          ),
+        )
+      } else {
+        for spans in content.preview_paragraphs {
+          body_nodes.push(
             @html.p(
               style=[
                 "margin:0;font-size:0.9375rem;line-height:1.8;color:var(--rui-foreground)",
               ],
               render_prose_spans(spans, emit),
-            )
-          })
-          .to_array(),
-        ),
-      ])
+            ),
+          )
+        }
+      }
+      @html.div(
+        style=["display:flex;flex-direction:column;gap:1rem"],
+        body_nodes,
+      )
+    }
     Structured =>
       match doc.id {
-        Spec =>
-          @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
+        Spec => {
+          let clause_nodes = content.clauses
+            .iter()
+            .map(clause => {
+              let block_class = match (clause.finding, clause.change) {
+                (DeprecatedTermOpen, _) => "mc-delta-block warn"
+                (_, Added) => "mc-delta-block added"
+                (_, Modified(..)) => "mc-delta-block"
+              }
+              let heading_color = match (clause.finding, clause.change) {
+                (DeprecatedTermOpen, _) => "var(--mc-wait-fg)"
+                (_, Added) => "var(--mc-good-fg)"
+                (_, Modified(..)) => "var(--mc-cobalt)"
+              }
+              let body_node = match clause.change {
+                Modified(previous~) =>
+                  @html.fragment([
+                    @html.div(class="mc-diff-old", previous),
+                    @html.div(
+                      class="mc-diff-new",
+                      render_prose_spans(clause.spans, emit),
+                    ),
+                  ])
+                Added =>
+                  @html.p(
+                    style=["margin:0;font-size:0.875rem;line-height:1.65"],
+                    render_prose_spans(clause.spans, emit),
+                  )
+              }
+              @html.div(class=block_class, [
+                @html.div(
+                  style=[
+                    "display:flex;justify-content:space-between;font-family:var(--mc-mono);font-size:0.6875rem",
+                  ],
+                  [
+                    @html.strong(
+                      style=["color:\{heading_color}"],
+                      "\{clause.change.label()} · \{clause.id}",
+                    ),
+                    @html.span(
+                      style=["color:var(--rui-muted-foreground)"],
+                      clause.ears_kind.label(),
+                    ),
+                  ],
+                ),
+                body_node,
+                match clause.finding {
+                  DeprecatedTermResolved =>
+                    @html.div(
+                      style=[
+                        "font-size:0.75rem;font-weight:600;color:var(--mc-good-fg)",
+                      ],
+                      "✓ Normalized & Rego passing — live state updated across Plan and Build.",
+                    )
+                  DeprecatedTermOpen =>
+                    @html.div(
+                      style=["font-size:0.75rem;color:var(--mc-wait-fg)"],
+                      "! \{active_item.warnings.count()} findings blocking Verify Gate — normalize CC# in the Reading Companion.",
+                    )
+                  NoFinding => @html.nothing
+                },
+              ])
+            })
+            .to_array()
+          let inner : Array[@html.Html] = [
             @html.p(
               style=[
                 "margin:0;font-size:0.875rem;line-height:1.7;color:var(--rui-foreground)",
               ],
               "This document belongs to \{active_item.title} (\{active_item.intent}). Select any underlined Data Dictionary term to inspect its RDF definition in the Reading Companion.",
             ),
-            @html.fragment(
-              content.clauses
-              .iter()
-              .map(clause => {
-                let block_class = match (clause.finding, clause.change) {
-                  (DeprecatedTermOpen, _) => "mc-delta-block warn"
-                  (_, Added) => "mc-delta-block added"
-                  (_, Modified(..)) => "mc-delta-block"
-                }
-                let heading_color = match (clause.finding, clause.change) {
-                  (DeprecatedTermOpen, _) => "var(--mc-wait-fg)"
-                  (_, Added) => "var(--mc-good-fg)"
-                  (_, Modified(..)) => "var(--mc-cobalt)"
-                }
-                let body_node = match clause.change {
-                  Modified(previous~) =>
-                    @html.fragment([
-                      @html.div(class="mc-diff-old", previous),
-                      @html.div(
-                        class="mc-diff-new",
-                        render_prose_spans(clause.spans, emit),
-                      ),
-                    ])
-                  Added =>
+            ..clause_nodes,
+          ]
+          match mockup_sections.get(0) {
+            Some(sec0) =>
+              mockup_section_wrapper(
+                sec0,
+                model.section_reading_time,
+                mockup_narration,
+                inner,
+              )
+            None =>
+              @html.div(
+                style=["display:flex;flex-direction:column;gap:0.875rem"],
+                inner,
+              )
+          }
+        }
+        Proposal | Design | Adr | Kb | Tasks => {
+          let section_nodes : Array[@html.Html] = []
+          if mockup_sections.length() == content.preview_paragraphs.length() {
+            for idx = 0; idx < mockup_sections.length(); idx = idx + 1 {
+              section_nodes.push(
+                mockup_section_wrapper(
+                  mockup_sections[idx],
+                  model.section_reading_time,
+                  mockup_narration,
+                  [
                     @html.p(
-                      style=["margin:0;font-size:0.875rem;line-height:1.65"],
-                      render_prose_spans(clause.spans, emit),
-                    )
-                }
-                @html.div(class=block_class, [
-                  @html.div(
-                    style=[
-                      "display:flex;justify-content:space-between;font-family:var(--mc-mono);font-size:0.6875rem",
-                    ],
-                    [
-                      @html.strong(
-                        style=["color:\{heading_color}"],
-                        "\{clause.change.label()} · \{clause.id}",
-                      ),
-                      @html.span(
-                        style=["color:var(--rui-muted-foreground)"],
-                        clause.ears_kind.label(),
-                      ),
-                    ],
-                  ),
-                  body_node,
-                  match clause.finding {
-                    DeprecatedTermResolved =>
-                      @html.div(
-                        style=[
-                          "font-size:0.75rem;font-weight:600;color:var(--mc-good-fg)",
-                        ],
-                        "✓ Normalized & Rego passing — live state updated across Plan and Build.",
-                      )
-                    DeprecatedTermOpen =>
-                      @html.div(
-                        style=["font-size:0.75rem;color:var(--mc-wait-fg)"],
-                        "! \{active_item.warnings.count()} findings blocking Verify Gate — normalize CC# in the Reading Companion.",
-                      )
-                    NoFinding => @html.nothing
-                  },
-                ])
-              })
-              .to_array(),
-            ),
-          ])
-        Proposal | Design | Adr | Kb | Tasks =>
-          @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
-            @html.div(
-              class="mc-surface-card",
-              style=[
-                "padding:0.75rem 1rem;display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;font-size:0.75rem",
-              ],
-              [
-                @html.strong("\{doc.kind.label()} · \{active_item.title}"),
-                @html.span(
-                  class=grade_class(doc.score.grade()),
-                  "Grade \{doc.score.grade().label()} · \{doc.score.value()}",
+                      style=[
+                        "margin:0;font-size:0.875rem;line-height:1.65;color:var(--rui-foreground)",
+                      ],
+                      render_prose_spans(content.preview_paragraphs[idx], emit),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            @html.p(
-              style=[
-                "margin:0;font-size:0.875rem;line-height:1.7;color:var(--rui-muted-foreground)",
-              ],
-              content.summary,
-            ),
-            @html.fragment(
-              content.preview_paragraphs
-              .iter()
-              .mapi((idx, spans) => {
+              )
+            }
+          } else if mockup_sections.get(0) is Some(sec0) {
+            section_nodes.push(
+              mockup_section_wrapper(
+                sec0,
+                model.section_reading_time,
+                mockup_narration,
+                content.preview_paragraphs
+                .iter()
+                .map(spans => {
+                  @html.p(
+                    style=[
+                      "margin:0;font-size:0.875rem;line-height:1.65;color:var(--rui-foreground)",
+                    ],
+                    render_prose_spans(spans, emit),
+                  )
+                })
+                .to_array(),
+              ),
+            )
+          } else {
+            for idx, spans in content.preview_paragraphs {
+              section_nodes.push(
                 @html.div(class="mc-delta-block added", [
                   @html.span(
                     style=[
@@ -297,11 +463,30 @@ pub fn mockup_view(
                     ],
                     render_prose_spans(spans, emit),
                   ),
-                ])
-              })
-              .to_array(),
-            ),
-          ])
+                ]),
+              )
+            }
+          }
+          @html.div(
+            style=["display:flex;flex-direction:column;gap:0.875rem"],
+            [
+              @html.div(
+                class="mc-surface-card",
+                style=[
+                  "padding:0.75rem 1rem;display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;font-size:0.75rem",
+                ],
+                [
+                  @html.strong("\{doc.kind.label()} · \{active_item.title}"),
+                  @html.span(
+                    class=grade_class(doc.score.grade()),
+                    "Grade \{doc.score.grade().label()} · \{doc.score.value()}",
+                  ),
+                ],
+              ),
+              ..section_nodes,
+            ],
+          )
+        }
       }
   }
 
@@ -490,6 +675,12 @@ pub fn mockup_view(
                   style=["margin:0;font-size:1.25rem;font-weight:700"],
                   doc.title,
                 ),
+                @html.p(
+                  style=[
+                    "margin:0;font-size:0.8125rem;font-style:italic;color:var(--rui-muted-foreground)",
+                  ],
+                  content.summary,
+                ),
               ],
             ),
             @rui.button(
@@ -505,6 +696,7 @@ pub fn mockup_view(
             ),
           ],
         ),
+        mockup_reading_controls,
         if ws.review_tab() == ConceptPeek {
           @html.div(
             class="mc-surface-card mc-mobile-peek",
@@ -606,7 +798,24 @@ pub fn mockup_view(
           ),
         ],
       ),
-      @html.div(style=["flex:1;overflow:auto;padding:0.75rem"], companion_body),
+      @html.div(style=["flex:1;overflow:auto;padding:0.75rem"], [
+        @html.div(
+          style=[
+            "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;padding-bottom:0.5rem;margin-bottom:0.5rem;border-bottom:1px solid var(--rui-border)",
+          ],
+          [
+            @html.span(class="mc-kicker", "Reading Time"),
+            @html.span(
+              style=[
+                "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--rui-muted-foreground)",
+              ],
+              title=mockup_estimate.detail_tooltip(),
+              mockup_estimate.duration().document_label(),
+            ),
+          ],
+        ),
+        companion_body,
+      ]),
       @html.div(
         style=[
           "padding:0.75rem;border-top:1px solid var(--rui-border);display:flex;flex-direction:column;gap:0.5rem",

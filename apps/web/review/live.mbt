@@ -273,6 +273,16 @@ fn live_main_specs_review(
     )
   }
   let spec_doc_key = sanitize_svg_id_prefix(doc.path)
+  let speech_doc_key = "review-spec:\{doc.path}"
+  let reading = model.document_reading(
+    doc_key=speech_doc_key,
+    doc_title=doc.title,
+    lines=doc.source_lines,
+    has_frontmatter=true,
+  )
+  let doc_estimate = reading.estimate()
+  let reading_controls = review_reading_controls(reading, model, emit)
+  let doc_narration = review_section_narration(reading, model, emit)
   let doc_body : @html.Html = match read_mode {
     Source =>
       source_view(
@@ -288,16 +298,20 @@ fn live_main_specs_review(
       )
     Preview =>
       review_md_preview(
+        reading,
         doc.source_lines,
         "mc-live-spec-prev-\{spec_doc_key}",
+        narration=doc_narration,
         model,
         emit,
         diagram_host,
       )
     Structured =>
       review_structured_doc(
+        reading,
         doc.source_lines,
         "mc-live-spec-struct-\{spec_doc_key}",
+        narration=doc_narration,
         model,
         emit,
         diagram_host,
@@ -394,6 +408,13 @@ fn live_main_specs_review(
               @html.strong("Lines: "),
               @html.span("\{doc.source_lines.length()}"),
             ]),
+            @html.div([
+              @html.strong("Reading time: "),
+              @html.span(
+                title=doc_estimate.detail_tooltip(),
+                doc_estimate.duration().document_label(),
+              ),
+            ]),
           ],
         ),
         match model.structured_view_state() {
@@ -448,6 +469,7 @@ fn live_main_specs_review(
         ],
         doc.title,
       ),
+      reading_controls,
       doc_body,
     ],
   )
@@ -753,6 +775,16 @@ pub fn live_view(
   }
 
   let review_doc_key = sanitize_svg_id_prefix(doc.path)
+  let speech_doc_key = "review-change:\{active_item.id}:\{doc.path}"
+  let reading = model.document_reading(
+    doc_key=speech_doc_key,
+    doc_title=doc.title,
+    lines=doc.source_lines,
+    has_frontmatter=true,
+  )
+  let doc_estimate = reading.estimate()
+  let reading_controls = review_reading_controls(reading, model, emit)
+  let doc_narration = review_section_narration(reading, model, emit)
   let doc_body : @html.Html = match read_mode {
     Source =>
       source_view(
@@ -768,63 +800,31 @@ pub fn live_view(
       )
     Preview =>
       review_md_preview(
+        reading,
         doc.source_lines,
         "mc-live-review-prev-\{review_doc_key}",
+        narration=doc_narration,
         model,
         emit,
         diagram_host,
       )
     Structured =>
       if !doc.tasks.is_empty() {
-        @html.div(style=["display:flex;flex-direction:column;gap:0.5rem"], [
-          @html.p(
-            style=[
-              "margin:0;font-size:0.8125rem;color:var(--rui-muted-foreground)",
-            ],
-            "\{active_item.task_progress.completed}/\{active_item.task_progress.total} tasks completed (\{active_item.task_progress.percent()}%)",
-          ),
-          @html.fragment(
-            doc.tasks
-            .iter()
-            .map(task => {
-              @html.div(
-                style=[
-                  "display:flex;align-items:center;gap:0.5rem;padding:0.5rem 0.75rem;border:1px solid var(--rui-border);border-radius:0.5rem;font-size:0.8125rem",
-                ],
-                [
-                  @html.span(
-                    class=if task.completed {
-                      "mc-pill-good"
-                    } else {
-                      "mc-pill-warn"
-                    },
-                    if task.completed {
-                      "Done"
-                    } else {
-                      "Open"
-                    },
-                  ),
-                  if !task.code.is_empty() {
-                    @html.span(
-                      style=[
-                        "font-family:var(--mc-mono);font-size:0.75rem;color:var(--rui-muted-foreground)",
-                      ],
-                      task.code,
-                    )
-                  } else {
-                    @html.nothing
-                  },
-                  @html.span(render_md_inline_text(task.label)),
-                ],
-              )
-            })
-            .to_array(),
-          ),
-        ])
+        render_structured_task_sheet(
+          reading,
+          doc.tasks,
+          active_item.task_progress,
+          copy_prefix="mc-live-review-tasks-\{review_doc_key}",
+          narration=doc_narration,
+          model,
+          emit,
+        )
       } else {
         review_structured_doc(
+          reading,
           doc.source_lines,
           "mc-live-review-struct-\{review_doc_key}",
+          narration=doc_narration,
           model,
           emit,
           diagram_host,
@@ -963,6 +963,13 @@ pub fn live_view(
               @html.strong("Main specs: "),
               @html.span("\{intent.specs.length()}"),
             ]),
+            @html.div([
+              @html.strong("Reading time: "),
+              @html.span(
+                title=doc_estimate.detail_tooltip(),
+                doc_estimate.duration().document_label(),
+              ),
+            ]),
           ],
         ),
         rego_gate_card,
@@ -1042,6 +1049,7 @@ pub fn live_view(
         ],
         doc.title,
       ),
+      reading_controls,
       doc_body,
     ],
   )

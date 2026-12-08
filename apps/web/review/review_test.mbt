@@ -484,3 +484,178 @@ test "a click on a highlight of Preview or Structured selects the Comments tab w
   }
   assert_eq(panel.id, @ui.comments_panel_id)
 }
+
+///|
+test "mixed ADDED Requirements and generic Requirements render each requirement once, and Preview marks implicit Overview section 0" {
+  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
+  let reqs : ReadOnlyArray[@app.WireRequirementDelta] = [
+    {
+      kind: Added,
+      title: "Alpha",
+      text: "The system SHALL enforce Alpha.",
+      scenarios: [],
+    },
+    {
+      kind: Added,
+      title: "Beta",
+      text: "The system SHALL enforce Beta.",
+      scenarios: [],
+    },
+  ]
+  let (model, intent) = commented_spec_model(
+    [
+      "Introductory overview paragraph.", "", "## ADDED Requirements", "", "### Requirement: Alpha",
+      "The system SHALL enforce Alpha.", "", "## Requirements", "", "### Requirement: Beta",
+      "The system SHALL enforce Beta.",
+    ],
+    reqs,
+    range={ exact: "Alpha", prefix: "", suffix: "", position: None, },
+  )
+  let (ready_model, _) = @state.step(
+    model,
+    SpeechAvailabilityReported(Available([])),
+  )
+  let struct_html = @review.live_view(ready_model, intent, Structured, emit).canvas.render_to_string()
+  guard struct_html.find("enforce Alpha.") is Some(first_alpha) else {
+    fail("expected Alpha requirement")
+  }
+  assert_eq(
+    struct_html[first_alpha + 1:].to_owned().find("enforce Alpha."),
+    None,
+  )
+  assert_true(struct_html.contains("enforce Beta."))
+  assert_true(struct_html.contains("ADDED Requirements"))
+  assert_true(struct_html.contains("Requirements"))
+
+  // Preview mode wraps the implicit leading Overview in `data-speech-section="0"`.
+  let preview_html = @review.live_view(ready_model, intent, Preview, emit).canvas.render_to_string()
+  assert_true(preview_html.contains("data-speech-section=\"0\""))
+  assert_true(preview_html.contains("mc-preview-overview"))
+}
+
+///|
+test "table immediately before pipe-containing requirement heading keeps requirements in their exact sections" {
+  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
+  let reqs : ReadOnlyArray[@app.WireRequirementDelta] = [
+    {
+      kind: Added,
+      title: "A | B",
+      text: "The system SHALL enforce A | B.",
+      scenarios: [],
+    },
+    {
+      kind: Added,
+      title: "C",
+      text: "The system SHALL enforce C.",
+      scenarios: [],
+    },
+  ]
+  let (model, intent) = commented_spec_model(
+    [
+      "## ADDED Requirements", "| Key | Value |", "| --- | --- |", "| x | y |", "### Requirement: A | B",
+      "The system SHALL enforce A | B.", "", "## Requirements", "### Requirement: C",
+      "The system SHALL enforce C.",
+    ],
+    reqs,
+    range={ exact: "enforce", prefix: "", suffix: "", position: None, },
+  )
+  let struct_html = @review.live_view(model, intent, Structured, emit).canvas.render_to_string()
+  guard struct_html.find(">ADDED Requirements<") is Some(added_pos) else {
+    fail("expected ADDED Requirements section")
+  }
+  guard struct_html.find("Requirement: A | B") is Some(ab_pos) else {
+    fail("expected Requirement: A | B heading")
+  }
+  guard struct_html.find(">Requirements<") is Some(req_pos) else {
+    fail("expected Requirements section")
+  }
+  guard struct_html.find("enforce C.") is Some(c_pos) else {
+    fail("expected C requirement")
+  }
+  assert_true(added_pos < ab_pos && ab_pos < req_pos && req_pos < c_pos)
+}
+
+///|
+test "structured checklist cards include Add comment controls with stable card IDs" {
+  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
+  let project = @app.ProjectId("urn:mc:proj:p-00000002")
+  let w1 : @app.Workspace = {
+    id: @app.WorkspaceId("urn:mc:ws:w-00000002"),
+    name: @app.WorkspaceName("main"),
+    path: "/code/demo",
+    position: OnLine(
+      line=@app.LineName("main"),
+      revision=@app.RevisionId("0123456789abcdef0123456789abcdef01234567"),
+    ),
+    backend: @app.BackendId::git(),
+    folder: Present,
+    opened: None,
+  }
+  let path = "openspec/changes/demo/tasks.md"
+  let task_doc : @app.WirePacketDocument = {
+    step: 0,
+    role: Tasks,
+    title: "Tasks",
+    path,
+    summary: "Checklist tasks",
+    source_lines: ["## Setup", "", "- [ ] 1.1 Configure workspace"],
+    requirements: [],
+    tasks: [{ code: "1.1", label: "Configure workspace", completed: false, }],
+  }
+  let item : @app.WireIntentItem = {
+    id: "urn:mc:intent:demo-22222222",
+    slug: "demo",
+    title: "Demo Change",
+    adapter: @app.AdapterId::openspec(),
+    stage: "apply",
+    status: Active,
+    origin_path: "openspec/changes/demo",
+    task_progress: { completed: 0, total: 1, },
+    packet: { documents: [task_doc], },
+  }
+  let intent : @app.WorkspaceIntent = {
+    workspace: w1.id,
+    items: [item],
+    specs: [],
+    diagnostics: [],
+  }
+  let comments : @app.WorkspaceComments = {
+    workspace: w1.id,
+    documents: [],
+    detached: [],
+    problems: [],
+    notes_log: @app.NoNotesLog,
+  }
+  let mut model = @state.Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+  for
+    msg in [
+      @state.Msg::ConnectionChanged(Connected),
+      HashChanged(ProjectRoute(project)),
+      WorkspacesListed(
+        project,
+        Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
+      ),
+      IntentListed(w1.id, intent),
+      CommentsListed(w1.id, comments),
+      LivePacketOpened(item.id, 0),
+    ] {
+    model = @state.step(model, msg).0
+  }
+  let canvas = @review.live_view(model, intent, Structured, emit).canvas.render_to_string()
+  let expected_card = "mc-live-review-tasks-openspec-changes-demo-tasks-md-card-0"
+  assert_true(canvas.contains("data-card=\"\{expected_card}\""))
+  assert_true(canvas.contains("Add a comment on the document from Setup"))
+  assert_false(canvas.contains("mc-card-composer"))
+  let (composing, _) = @state.step(
+    model,
+    CommentActionTaken(CardComposerOpened(expected_card)),
+  )
+  let composing_html = @review.live_view(composing, intent, Structured, emit).canvas.render_to_string()
+  assert_true(composing_html.contains("mc-card-composer"))
+  assert_true(composing_html.contains("aria-expanded=\"true\""))
+}

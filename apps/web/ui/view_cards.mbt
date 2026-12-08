@@ -324,12 +324,14 @@ pub fn build_structured_cards(
 
   let out : Array[StructuredCard] = []
   let mut ov_seq = 0
+  let mut sec_seq = 0
   for entry in entries {
     let (_, kind, idx) = entry
     if kind == 0 {
       let run_blocks = overview_runs[idx].1
       out.push(
         SectionCard({
+          index: SectionIndex::of_non_negative(sec_seq),
           card_id: Some("overview-\{ov_seq}"),
           title: "Overview",
           title_line: None,
@@ -337,12 +339,14 @@ pub fn build_structured_cards(
           blocks: run_blocks,
         }),
       )
+      sec_seq = sec_seq + 1
       ov_seq = ov_seq + 1
     } else if kind == 1 {
       let sec = secs[idx]
       if !sec.blocks.is_empty() {
         out.push(
           SectionCard({
+            index: SectionIndex::of_non_negative(sec_seq),
             card_id: Some("part-\{sec.part_key.as_str()}"),
             title: sec.title,
             title_line: Some(sec.span.first),
@@ -350,6 +354,7 @@ pub fn build_structured_cards(
             blocks: sec.blocks,
           }),
         )
+        sec_seq = sec_seq + 1
       }
       for r_idx in sec_reqs[idx] {
         let req = reqs[r_idx]

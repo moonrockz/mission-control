@@ -48,24 +48,7 @@ fn kb_read_limit() -> ReadLimit {
 
 ///|
 fn kb_split_lines(text : String) -> ReadOnlyArray[String] {
-  if text.is_empty() {
-    return []
-  }
-  let raw = text.split("\n").collect()
-  let out : Array[String] = []
-  for i, part in raw {
-    let s = part.to_owned()
-    // Drop a single trailing empty line produced by a final newline.
-    if i == raw.length() - 1 && s.is_empty() {
-      continue
-    }
-    let clean = match s.strip_suffix("\r") {
-      Some(v) => v.to_owned()
-      None => s
-    }
-    out.push(clean)
-  }
-  ReadOnlyArray::from_array(out)
+  ReadOnlyArray::from_array(@okf.split_lines(text).map(line => line.text))
 }
 
 ///|

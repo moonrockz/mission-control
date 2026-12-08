@@ -1050,15 +1050,7 @@ fn live_kb_ready_workbench(
     })
     .collect()
 
-  let active_doc : @app.WireKnowledgeDocument? = match
-    model.selected_live_kb_doc {
-    Some(id) =>
-      match kb.documents.iter().find_first(d => d.id == id) {
-        Some(found) => Some(found)
-        None => filtered.get(0)
-      }
-    None => filtered.get(0)
-  }
+  let active_doc : @app.WireKnowledgeDocument? = model.open_kb_document(kb)
   let active_doc_id = active_doc.map(d => d.id)
 
   let active_bundle : @app.WireKnowledgeBundle? = match active_doc {
@@ -1245,6 +1237,14 @@ fn live_kb_ready_workbench(
   )
 
   let rail_expand_bar = @html.nothing
+  let active_kb_reading = active_doc.map(doc => {
+    model.document_reading(
+      doc_key="kb:\{doc.id}",
+      doc_title=doc.title,
+      lines=doc.body_lines,
+      has_frontmatter=false,
+    )
+  })
 
   let main_canvas : @html.Html = match active_doc {
     None =>
@@ -1298,6 +1298,54 @@ fn live_kb_ready_workbench(
           emit(LiveKbDocSelected(target_id))
         })
       }
+      let kb_doc_key = "kb:\{doc.id}"
+      let kb_reading = match active_kb_reading {
+        Some(r) => r
+        None =>
+          model.document_reading(
+            doc_key=kb_doc_key,
+            doc_title=doc.title,
+            lines=doc.body_lines,
+            has_frontmatter=false,
+          )
+      }
+      let kb_estimate = kb_reading.estimate()
+      let kb_script = kb_reading.script()
+      let kb_narration : @ui.SectionNarration = if !model.voice_narration.is_enabled() ||
+        !model.narration.can_speak() ||
+        kb_script.is_empty() {
+        Hidden
+      } else {
+        Ready(
+          active_section=model.active_narration_section(kb_script.doc_key()),
+          speakable_sections=kb_script.speakable_sections(),
+          on_read_section=sec_idx => {
+            emit(NarrationStartRequested(kb_script, FromSection(sec_idx)))
+          },
+        )
+      }
+      let kb_reading_controls = @ui.reading_controls_bar(
+        kb_estimate,
+        show_section_times=model.section_reading_time,
+        on_toggle_section_times=emit(
+          ActionChosen(
+            ToggleSectionReadingTime(model.section_reading_time.other()),
+          ),
+        ),
+        voice_narration=model.voice_narration,
+        speech_availability=model.narration.availability,
+        narration_status=model.narration_view_status(kb_script.doc_key()),
+        narration_error=model.narration.last_error,
+        rate=model.speech_rate,
+        has_speakable_content=!kb_script.is_empty(),
+        on_start=emit(NarrationStartRequested(kb_script, FromDocument)),
+        on_pause=emit(NarrationPauseRequested),
+        on_resume=emit(NarrationResumeRequested),
+        on_stop=emit(NarrationStopRequested),
+        on_prev_section=emit(NarrationStepSection(Previous)),
+        on_next_section=emit(NarrationStepSection(Next)),
+        on_cycle_rate=emit(SpeechRateChosen(model.speech_rate.next())),
+      )
       let doc_body : @html.Html = match model.kb_read_mode {
         KbStructured => {
           let kb_card_comments = @ui.card_comments(
@@ -1306,8 +1354,8 @@ fn live_kb_ready_workbench(
             action => emit(CommentActionTaken(action)),
           )
           let fallback_structured = () => {
-            @ui.render_md_structured(
-              doc.body_lines,
+            @ui.render_md_structured_sections(
+              kb_reading.sections(),
               "kb-doc-\{doc.id}",
               word_wrap=model.word_wrap,
               on_toggle_wrap=emit(WordWrapToggled),
@@ -1320,6 +1368,9 @@ fn live_kb_ready_workbench(
               on_link~,
               marks?=kb_prose_marks(model, emit, doc),
               card_comments?=kb_card_comments,
+              show_section_times=model.section_reading_time,
+              narration=kb_narration,
+              section_estimates=kb_estimate.sections(),
             )
           }
           match model.structured_view_state() {
@@ -1354,6 +1405,9 @@ fn live_kb_ready_workbench(
                   on_link~,
                   marks?=kb_pair_prose_marks(model, emit, rendered_lines),
                   card_comments?=kb_card_comments,
+                  show_section_times=model.section_reading_time,
+                  narration=kb_narration,
+                  section_estimates=kb_estimate.sections(),
                 )
                 for c in cards {
                   nodes.push(c)
@@ -1384,8 +1438,8 @@ fn live_kb_ready_workbench(
               "This document has no body content.",
             )
           } else {
-            @ui.render_md_preview(
-              doc.body_lines,
+            @ui.render_md_preview_reading(
+              kb_reading,
               "kb-doc-\{doc.id}",
               word_wrap=model.word_wrap,
               on_toggle_wrap=emit(WordWrapToggled),
@@ -1397,6 +1451,8 @@ fn live_kb_ready_workbench(
               diagram_host~,
               on_link~,
               marks?=kb_prose_marks(model, emit, doc),
+              show_section_times=model.section_reading_time,
+              narration=kb_narration,
             )
           }
         KbSource =>
@@ -1545,6 +1601,7 @@ fn live_kb_ready_workbench(
                 read_toggle,
               ],
             ),
+            kb_reading_controls,
             doc_body,
             if model.kb_read_mode is (KbStructured | KbPreview) {
               pager
@@ -1678,35 +1735,110 @@ fn live_kb_ready_workbench(
         ]),
       )
 
-      // Document outline
-      if !doc.headings.is_empty() {
-        companion_body.push(
-          @html.div(style=["display:flex;flex-direction:column;gap:0.3rem"], [
-            @html.span(class="mc-kicker", "Outline"),
+      // Document reading summary & outline (reading time stays visible even without headings)
+      if active_kb_reading is Some(kb_reading) {
+        let kb_estimate = kb_reading.estimate()
+        if doc.headings.is_empty() {
+          companion_body.push(
             @html.div(
-              style=["display:flex;flex-direction:column;gap:0.2rem"],
-              doc.headings
-              .iter()
-              .map(h => {
-                let pad_rem = if h.level <= 1 {
-                  "0"
-                } else if h.level == 2 {
-                  "0.5rem"
-                } else {
-                  "1rem"
-                }
+              style=[
+                "display:flex;justify-content:space-between;align-items:center;gap:0.4rem",
+              ],
+              [
+                @html.span(class="mc-kicker", "Reading Time"),
                 @html.span(
-                  class="mc-cut",
                   style=[
-                    "padding-left:\{pad_rem};font-size:0.725rem;color:var(--rui-muted-foreground)",
+                    "font-family:var(--mc-mono);font-size:0.65rem;color:var(--rui-muted-foreground)",
                   ],
-                  h.text,
-                )
-              })
-              .to_array(),
+                  title=kb_estimate.detail_tooltip(),
+                  kb_estimate.duration().document_label(),
+                ),
+              ],
             ),
-          ]),
-        )
+          )
+        } else {
+          let body_line = @ui.closed_header_body_line(doc.source_lines)
+          let sec_by_line : Map[Int32, @ui.SectionEstimate] = Map([])
+          if model.section_reading_time.is_shown() {
+            for sec in kb_estimate.sections() {
+              if sec.title_line() is Some(line) {
+                sec_by_line[line] = sec
+              }
+            }
+          }
+          let outline_rows : Array[@html.Html] = []
+          for h in doc.headings {
+            let pad_rem = if h.level <= 1 {
+              "0"
+            } else if h.level == 2 {
+              "0.5rem"
+            } else {
+              "1rem"
+            }
+            let time_chip : @html.Html = if h.level == 2 &&
+              model.section_reading_time.is_shown() {
+              match sec_by_line.get(h.line - body_line) {
+                Some(sec) => {
+                  let lbl = sec.duration().section_label()
+                  if lbl.is_empty() {
+                    @html.nothing
+                  } else {
+                    @html.span(
+                      class="mc-outline-time-chip",
+                      style=[
+                        "font-family:var(--mc-mono);font-size:0.625rem;color:var(--rui-muted-foreground);flex-shrink:0",
+                      ],
+                      lbl,
+                    )
+                  }
+                }
+                None => @html.nothing
+              }
+            } else {
+              @html.nothing
+            }
+            outline_rows.push(
+              @html.div(
+                style=[
+                  "display:flex;justify-content:space-between;align-items:center;gap:0.375rem;padding-left:\{pad_rem}",
+                ],
+                [
+                  @html.span(
+                    class="mc-cut",
+                    style=[
+                      "font-size:0.725rem;color:var(--rui-muted-foreground)",
+                    ],
+                    h.text,
+                  ),
+                  time_chip,
+                ],
+              ),
+            )
+          }
+          companion_body.push(
+            @html.div(style=["display:flex;flex-direction:column;gap:0.3rem"], [
+              @html.div(
+                style=[
+                  "display:flex;justify-content:space-between;align-items:center;gap:0.4rem",
+                ],
+                [
+                  @html.span(class="mc-kicker", "Outline"),
+                  @html.span(
+                    style=[
+                      "font-family:var(--mc-mono);font-size:0.65rem;color:var(--rui-muted-foreground)",
+                    ],
+                    title=kb_estimate.detail_tooltip(),
+                    kb_estimate.duration().document_label(),
+                  ),
+                ],
+              ),
+              @html.div(
+                style=["display:flex;flex-direction:column;gap:0.2rem"],
+                outline_rows,
+              ),
+            ]),
+          )
+        }
       }
 
       if doc.stale_after is Some(stale) {

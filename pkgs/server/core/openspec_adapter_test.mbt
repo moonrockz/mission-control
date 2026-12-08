@@ -220,3 +220,277 @@ test "OpenSpecIntentAdapter replaces generic headings with slug/domain titles an
   assert_eq(packet_docs[3].role(), Tasks)
   assert_eq(packet_docs[3].title().as_str(), "Tasks: Add Extension Packages")
 }
+
+///|
+test "OpenSpecIntentAdapter ignores commented-out requirements and tasks" {
+  let adapter = @core.OpenSpecIntentAdapter()
+  let docs : ReadOnlyArray[(@intent.DocumentPath, String)] = [
+    (
+      @intent.DocumentPath("openspec/changes/comment-filter/proposal.md"),
+      "# Comment Filter\n\n## Why\nIgnore hidden items.\n",
+    ),
+    (
+      @intent.DocumentPath("openspec/changes/comment-filter/specs/demo/spec.md"),
+      "## ADDED Requirements\n\n### Requirement: Visible\nThe system SHALL work.\n\n<!--\n## MODIFIED Requirements\n\n### Requirement: Hidden\nThe system SHALL stay hidden.\n-->\n",
+    ),
+    (
+      @intent.DocumentPath("openspec/changes/comment-filter/tasks.md"),
+      "## 1. Tasks\n\n- [ ] 1.1 Real task\n<!--\n- [ ] 1.2 Hidden task\n-->\n",
+    ),
+  ]
+  let proj = adapter.project(workspace_urn="urn:mc:ws:demo-11223344", docs)
+  assert_eq(proj.items().length(), 1)
+  let item = proj.items()[0]
+  let packet_docs = item.packet().documents()
+  assert_eq(packet_docs.length(), 3)
+  let spec_doc = packet_docs[1]
+  assert_eq(spec_doc.role(), SpecDelta)
+  assert_eq(spec_doc.requirements().length(), 1)
+  assert_eq(spec_doc.requirements()[0].title().as_str(), "Visible")
+  let tasks_doc = packet_docs[2]
+  assert_eq(tasks_doc.role(), Tasks)
+  assert_eq(tasks_doc.tasks().length(), 1)
+  assert_eq(tasks_doc.tasks()[0].label().as_str(), "Real task")
+}
+
+///|
+test "OpenSpecIntentAdapter preserves requirements after multiline inline code span containing comment opener" {
+  let adapter = @core.OpenSpecIntentAdapter()
+  let docs : ReadOnlyArray[(@intent.DocumentPath, String)] = [
+    (
+      @intent.DocumentPath("openspec/changes/multiline-code/proposal.md"),
+      "# Multiline Code\n\n## Why\nKeep following requirements.\n",
+    ),
+    (
+      @intent.DocumentPath("openspec/changes/multiline-code/specs/demo/spec.md"),
+      "Before `literal\nmarker <!--` after\n\n## ADDED Requirements\n\n### Requirement: Kept\nThe system SHALL keep this requirement.\n",
+    ),
+  ]
+  let proj = adapter.project(workspace_urn="urn:mc:ws:demo-11223344", docs)
+  assert_eq(proj.items().length(), 1)
+  let spec_doc = proj.items()[0].packet().documents()[1]
+  assert_eq(spec_doc.requirements().length(), 1)
+  assert_eq(spec_doc.requirements()[0].title().as_str(), "Kept")
+}
+
+///|
+test "OpenSpecIntentAdapter isolates broken HTML quotes to their block and skips YAML frontmatter" {
+  let adapter = @core.OpenSpecIntentAdapter()
+  let docs : ReadOnlyArray[(@intent.DocumentPath, String)] = [
+    (
+      @intent.DocumentPath("openspec/changes/block-and-fm/proposal.md"),
+      "# Block And Frontmatter\n\n## Why\nEnsure HTML attributes and frontmatter stay scoped.\n",
+    ),
+    (
+      @intent.DocumentPath("openspec/changes/block-and-fm/specs/demo/spec.md"),
+      "<a title=\"unfinished\n\n<span title=\"<!--\">visible</span>\n\n## ADDED Requirements\n\n### Requirement: KeptAfterQuote\nThe system SHALL keep this requirement.\n",
+    ),
+    (
+      @intent.DocumentPath("openspec/changes/block-and-fm/tasks.md"),
+      "---\ntitle: Tasks\nnotes: |\n  - [ ] fake frontmatter task\n---\n\n## 1. Tasks\n\n- [x] 1.1 Real task\n",
+    ),
+  ]
+  let proj = adapter.project(workspace_urn="urn:mc:ws:demo-11223344", docs)
+  assert_eq(proj.items().length(), 1)
+  let packet_docs = proj.items()[0].packet().documents()
+  let spec_doc = packet_docs[1]
+  assert_eq(spec_doc.requirements().length(), 1)
+  assert_eq(spec_doc.requirements()[0].title().as_str(), "KeptAfterQuote")
+  let tasks_doc = packet_docs[2]
+  assert_eq(tasks_doc.tasks().length(), 1)
+  assert_eq(tasks_doc.tasks()[0].label().as_str(), "Real task")
+}
+
+///|
+test "OpenSpecIntentAdapter extracts requirements with multiple spaces after ATX heading hashes" {
+  let adapter = @core.OpenSpecIntentAdapter()
+  let docs : ReadOnlyArray[(@intent.DocumentPath, String)] = [
+    (
+      @intent.DocumentPath("openspec/changes/heading-spaces/proposal.md"),
+      "# Heading Spaces\n\n## Why\nMatch ATX heading grammar.\n",
+    ),
+    (
+      @intent.DocumentPath("openspec/changes/heading-spaces/specs/demo/spec.md"),
+      "## ADDED Requirements\n\n###  Requirement: A\nThe system SHALL handle A.\n\n## MODIFIED Requirements\n\n### Requirement: C\nThe system SHALL handle C.\n",
+    ),
+  ]
+  let proj = adapter.project(workspace_urn="urn:mc:ws:demo-11223344", docs)
+  assert_eq(proj.items().length(), 1)
+  let spec_doc = proj.items()[0].packet().documents()[1]
+  assert_eq(spec_doc.requirements().length(), 2)
+  assert_eq(spec_doc.requirements()[0].kind(), Added)
+  assert_eq(spec_doc.requirements()[0].title().as_str(), "A")
+  assert_eq(spec_doc.requirements()[1].kind(), Modified)
+  assert_eq(spec_doc.requirements()[1].title().as_str(), "C")
+
+  // Tab-separated headings establish block boundaries so backticks in an
+  // earlier heading cannot protect `<!-- ... -->` in the next heading.
+  let tab_docs : ReadOnlyArray[(@intent.DocumentPath, String)] = [
+    (
+      @intent.DocumentPath("openspec/changes/tab-headings/proposal.md"),
+      "# Tab Headings\n\n## Why\nMatch tab heading boundaries.\n",
+    ),
+    (
+      @intent.DocumentPath("openspec/changes/tab-headings/specs/demo/spec.md"),
+      "##\tADDED Requirements\n###\t`open\n###\tRequirement: A <!-- hidden -->\nThe system SHALL handle A.\nclose`\n",
+    ),
+  ]
+  let tab_proj = adapter.project(
+    workspace_urn="urn:mc:ws:demo-11223344",
+    tab_docs,
+  )
+  let tab_spec = tab_proj.items()[0].packet().documents()[1]
+  assert_eq(tab_spec.requirements().length(), 1)
+  assert_eq(tab_spec.requirements()[0].title().as_str(), "A")
+
+  // An HTML comment before an opening fence on the same line still hides
+  // example requirements inside the fence and extracts real ones after it.
+  let comment_fence_docs : ReadOnlyArray[(@intent.DocumentPath, String)] = [
+    (
+      @intent.DocumentPath("openspec/changes/comment-fence/proposal.md"),
+      "# Comment Fence\n\n## Why\nSkip fenced examples after inline comment.\n",
+    ),
+    (
+      @intent.DocumentPath("openspec/changes/comment-fence/specs/demo/spec.md"),
+      "## ADDED Requirements\n<!-- note -->```markdown\n### Requirement: Example\nThe system SHALL ignore examples.\n```\n### Requirement: Actual\nThe system SHALL extract actual requirements.\n",
+    ),
+  ]
+  let cf_proj = adapter.project(
+    workspace_urn="urn:mc:ws:demo-11223344",
+    comment_fence_docs,
+  )
+  let cf_spec = cf_proj.items()[0].packet().documents()[1]
+  assert_eq(cf_spec.requirements().length(), 1)
+  assert_eq(cf_spec.requirements()[0].title().as_str(), "Actual")
+
+  // A fence info string with a commented-out backtick (` ```markdown <!-- ` --> `)
+  // still pairs its fences cleanly and extracts requirements after the fence.
+  let info_comment_docs : ReadOnlyArray[(@intent.DocumentPath, String)] = [
+    (
+      @intent.DocumentPath("openspec/changes/info-comment/proposal.md"),
+      "# Info Comment\n\n## Why\nMatch UI fence opener normalization.\n",
+    ),
+    (
+      @intent.DocumentPath("openspec/changes/info-comment/specs/demo/spec.md"),
+      "## ADDED Requirements\n```markdown <!-- ` -->\n<!--\n### Requirement: Example\nThe system SHALL ignore examples.\n```\n### Requirement: Actual\nThe system SHALL extract actual requirements.\n",
+    ),
+  ]
+  let ic_proj = adapter.project(
+    workspace_urn="urn:mc:ws:demo-11223344",
+    info_comment_docs,
+  )
+  let ic_spec = ic_proj.items()[0].packet().documents()[1]
+  assert_eq(ic_spec.requirements().length(), 1)
+  assert_eq(ic_spec.requirements()[0].title().as_str(), "Actual")
+
+  // An unmatched backtick on the line immediately before a comment-normalized
+  // fence opener cannot pair across the boundary into the opener's comment, and
+  // triple backticks inside the fence body cannot consume the opener.
+  let pre_tick_fence_docs : ReadOnlyArray[(@intent.DocumentPath, String)] = [
+    (
+      @intent.DocumentPath("openspec/changes/pre-tick-fence/proposal.md"),
+      "# Pre Tick Fence\n\n## Why\nProtect normalized fence boundaries.\n",
+    ),
+    (
+      @intent.DocumentPath("openspec/changes/pre-tick-fence/specs/demo/spec.md"),
+      "## ADDED Requirements\nPreceding inline ` code\n```markdown <!-- ` -->\ninline ```code``` inside\n<!--\n### Requirement: Example\nThe system SHALL ignore examples.\n```\n### Requirement: Actual\nThe system SHALL extract actual requirements.\n",
+    ),
+  ]
+  let pt_proj = adapter.project(
+    workspace_urn="urn:mc:ws:demo-11223344",
+    pre_tick_fence_docs,
+  )
+  let pt_spec = pt_proj.items()[0].packet().documents()[1]
+  assert_eq(pt_spec.requirements().length(), 1)
+  assert_eq(pt_spec.requirements()[0].title().as_str(), "Actual")
+
+  // A literal `<!--` inside a four-space indented code example never swallows
+  // the rest of the document, and indented example requirements are ignored.
+  let indented_code_docs : ReadOnlyArray[(@intent.DocumentPath, String)] = [
+    (
+      @intent.DocumentPath("openspec/changes/indented-code/proposal.md"),
+      "# Indented Code\n\n## Why\nProtect indented code blocks.\n",
+    ),
+    (
+      @intent.DocumentPath("openspec/changes/indented-code/specs/demo/spec.md"),
+      "## ADDED Requirements\n\n    <!-- literal comment opener\n    ### Requirement: Example\n\n### Requirement: Actual\nThe system SHALL extract Actual after indented code.\n",
+    ),
+  ]
+  let ind_proj = adapter.project(
+    workspace_urn="urn:mc:ws:demo-11223344",
+    indented_code_docs,
+  )
+  let ind_spec = ind_proj.items()[0].packet().documents()[1]
+  assert_eq(ind_spec.requirements().length(), 1)
+  assert_eq(ind_spec.requirements()[0].title().as_str(), "Actual")
+
+  // Quoted indented code immediately after a paragraph (`>     <!-- literal`),
+  // top-level indented code containing a literal `>` (`    > <!-- literal`),
+  // and loose nested checklist subtasks after a blank line all preserve
+  // accurate requirement extraction, task progress, and change stage.
+  let quote_and_nested_task_docs : ReadOnlyArray[(@intent.DocumentPath, String)] = [
+    (
+      @intent.DocumentPath("openspec/changes/quote-indented/proposal.md"),
+      "# Quote Indented\n\n## Why\nProtect quote/indented boundaries and loose nested tasks.\n",
+    ),
+    (
+      @intent.DocumentPath("openspec/changes/quote-indented/specs/a/spec.md"),
+      "## ADDED Requirements\n\nProse line\n>     <!-- literal\n\n### Requirement: ActualAfterQuote\nThe system SHALL keep ActualAfterQuote.\n",
+    ),
+    (
+      @intent.DocumentPath("openspec/changes/quote-indented/specs/b/spec.md"),
+      "## ADDED Requirements\n\n    > <!-- literal\n\n### Requirement: ActualAfterLiteralGt\nThe system SHALL keep ActualAfterLiteralGt.\n",
+    ),
+    (
+      @intent.DocumentPath("openspec/changes/quote-indented/tasks.md"),
+      "## 1. Tasks\n\n- [x] 1.1 First done\n- [x] 1.2 Second done\n\n    - [ ] 1.2.1 Nested open subtask\n",
+    ),
+  ]
+  let qnt_proj = adapter.project(
+    workspace_urn="urn:mc:ws:demo-11223344",
+    quote_and_nested_task_docs,
+  )
+  let qnt_item = qnt_proj.items()[0]
+  assert_eq(qnt_item.stage().as_str(), "implement")
+  assert_eq(qnt_item.task_progress().completed(), 2)
+  assert_eq(qnt_item.task_progress().total(), 3)
+  let qnt_docs = qnt_item.packet().documents()
+  let mut found_after_quote = false
+  let mut found_after_gt = false
+  for d in qnt_docs {
+    for r in d.requirements() {
+      if r.title().as_str() == "ActualAfterQuote" {
+        found_after_quote = true
+      }
+      if r.title().as_str() == "ActualAfterLiteralGt" {
+        found_after_gt = true
+      }
+    }
+  }
+  assert_true(found_after_quote)
+  assert_true(found_after_gt)
+
+  // Review #8 container-stack regressions:
+  // 1) Quote nested inside a list item containing indented `<!-- literal`.
+  // 2) Unclosed HTML comment inside a block quote stops when the quote ends.
+  // 3) Four-space-indented ``` inside a fence does not close it early, and an
+  //    unclosed fence inside a list item closes when the next sibling starts.
+  let container_stack_docs : ReadOnlyArray[(@intent.DocumentPath, String)] = [
+    (
+      @intent.DocumentPath("openspec/changes/container-stack/proposal.md"),
+      "# Container Stack\n\n## Why\nVerify container-bounded comments, quotes, lists, and fences.\n",
+    ),
+    (
+      @intent.DocumentPath("openspec/changes/container-stack/tasks.md"),
+      "## 1. Nested Quote In List\n\n- [x] 1.1 Done\n\n    >     <!-- literal\n\n- [ ] 1.2 Open\n\n## 2. Unclosed Comment In Quote\n\n- [x] 2.1 Done\n\n> <!-- unclosed comment\n\n- [ ] 2.2 Open after quote comment\n\n## 3. Fence Indentation And Unclosed List Fence\n\n```\nline 1\n    ```\n- [x] 3.0 Example inside fence\n```\n\n- [x] 3.1 Done before unclosed fence\n\n  ```md\n  unclosed example\n- [ ] 3.2 Sibling open after unclosed fence\n",
+    ),
+  ]
+  let cs_proj = adapter.project(
+    workspace_urn="urn:mc:ws:demo-11223344",
+    container_stack_docs,
+  )
+  let cs_item = cs_proj.items()[0]
+  assert_eq(cs_item.stage().as_str(), "implement")
+  assert_eq(cs_item.task_progress().completed(), 3)
+  assert_eq(cs_item.task_progress().total(), 6)
+}
