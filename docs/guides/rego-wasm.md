@@ -245,6 +245,10 @@ policy has about 136 KB.
 
 The results are the same as those of OPA, with these differences:
 
+- OKF Rego classifiers (`classify:` rules with `rego:` and standalone `.rego`
+  rules with `custom.okf.classifier`) run only in the native OKF evaluator and
+  do not run in the OPA Wasm form of a policy.
+
 - The engine has its own set of builtins. `net.cidr_contains`,
   `net.cidr_intersects` and `net.cidr_overlap` are in an OPA module, but not in
   the engine. List them as host builtins and write them in the host. `hex.encode`

@@ -143,7 +143,13 @@ async fn App::read_resource_view(
     problems,
   )
   let empty_dict = @core.DictionaryProfile(findings=[], audited_paths=[])
-  let loaded = load_workspace_rule_plans(paths, listings, dictionary=empty_dict)
+  let loaded = load_workspace_rule_plans(
+    paths,
+    listings,
+    dictionary=empty_dict,
+    limits=self.classifier_limits.val,
+    on_policy_file_read?=self.on_policy_file_read.val,
+  )
   if path.to_text().has_prefix("openspec/") {
     for p in loaded.lexicon_problems {
       problems.push(p)
@@ -162,6 +168,7 @@ async fn App::read_resource_view(
     plan,
     bundle?=enclosing_bundle,
     doc?=enclosing_doc,
+    limits=loaded.limits,
   )
   let caller_facts : Array[(@view.Fact, @view.FactOrigin)] = match
     @core.live_intent_id_for_path(request.workspace.workspace, path.to_text()) {
@@ -185,6 +192,7 @@ async fn App::read_resource_view(
     classifiers=plan_classifiers[:],
     lexicon?,
     caller_facts=caller_facts[:],
+    limits=loaded.limits,
   )
   let outcome = @core.resource_view_of(text, ctx) catch {
     e => raise Refusal("could not build resource view: \{@debug.to_string(e)}")

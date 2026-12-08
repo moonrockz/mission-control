@@ -90,6 +90,11 @@ priv struct App {
   /// Optional white-box test hook to inject a `@scoring.ScoringError` for a
   /// specific workspace-relative document path.
   scoring_error_hook : Ref[((String) -> @scoring.ScoringError?)?]
+  /// Host limits for Rego classifiers in views built by this server instance.
+  classifier_limits : Ref[@packs.RegoClassifierLimits]
+  /// Optional white-box test hook invoked whenever a policy pack or standalone
+  /// `.rego` file's content bytes are opened and read from disk.
+  on_policy_file_read : Ref[((String) -> Unit)?]
 }
 
 ///|
@@ -181,6 +186,8 @@ fn App::App(
     waiting: @core.WaitingProject::none(),
     stopping: false,
     scoring_error_hook: Ref(None),
+    classifier_limits: Ref(@packs.RegoClassifierLimits::default()),
+    on_policy_file_read: Ref(None),
   }
 }
 
@@ -744,24 +751,40 @@ async fn App::list_workspace_sources(
 
 ///|
 /// Inspects the live OpenSpec intent items, main specifications, and
-/// diagnostics of one peer workspace.
+/// diagnostics of one peer workspace using the workspace's rule plans,
+/// optional OpenSpec lexicon, and Rego classifier host limits (ADP-1, LIMIT-1).
 async fn App::list_workspace_intent(
   self : App,
   target : @app.WorkspaceRef,
 ) -> @app.WorkspaceIntent raise Refusal {
   let ws_root = self.resolve_workspace_root(target)
+  let paths = CommentsPaths(ws_root)
+  let listings = Listings(paths)
+  let empty_dict = @core.DictionaryProfile(findings=[], audited_paths=[])
+  let loaded = load_workspace_rule_plans(
+    paths,
+    listings,
+    dictionary=empty_dict,
+    limits=self.classifier_limits.val,
+    on_policy_file_read?=self.on_policy_file_read.val,
+  )
+  let adapter_ctx = make_server_intent_adapter_context(target.workspace, loaded)
+  let adapters : Array[&@intent.IntentAdapter] = [
+    @core.OpenSpecIntentAdapter(context=adapter_ctx) as &@intent.IntentAdapter,
+  ]
   answer(
-    @core.inspect_workspace_intent(target.workspace, ws_root),
+    @core.inspect_workspace_intent(target.workspace, ws_root, adapters~),
     self.machine,
   )
 }
 
 ///|
-/// Composes and returns the live RDF/SKOS Data Dictionary (named graphs,
-/// concepts, and Prose Term Audit findings) for one peer workspace.
-async fn App::list_workspace_dictionary(
+/// Composes and returns the live RDF/SKOS Data Dictionary using an already
+/// projected `intent` so scoring requests never run the intent adapter twice.
+async fn App::list_workspace_dictionary_with_intent(
   self : App,
   target : @app.WorkspaceRef,
+  intent : @app.WorkspaceIntent,
 ) -> @app.WorkspaceDictionary raise Refusal {
   let ws_root = self.resolve_workspace_root(target)
   let cfg = answer(
@@ -784,10 +807,6 @@ async fn App::list_workspace_dictionary(
     ),
     self.machine,
   )
-  let intent = answer(
-    @core.inspect_workspace_intent(target.workspace, ws_root),
-    self.machine,
-  )
   answer(
     @core.inspect_workspace_dictionary(
       target.workspace,
@@ -797,6 +816,17 @@ async fn App::list_workspace_dictionary(
     ),
     self.machine,
   )
+}
+
+///|
+/// Composes and returns the live RDF/SKOS Data Dictionary (named graphs,
+/// concepts, and Prose Term Audit findings) for one peer workspace.
+async fn App::list_workspace_dictionary(
+  self : App,
+  target : @app.WorkspaceRef,
+) -> @app.WorkspaceDictionary raise Refusal {
+  let intent = self.list_workspace_intent(target)
+  self.list_workspace_dictionary_with_intent(target, intent)
 }
 
 ///|

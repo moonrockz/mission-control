@@ -262,6 +262,19 @@ pub fn RefusedSource::to_issue(self : RefusedSource) -> @okf.Issue {
 }
 
 ///|
+/// Converts this refused source into an invalid `RuleSource` carrying a typed
+/// `AdmissionRefused` `PackError`, so merging it into a `RulePlan` reports
+/// `rule-pack-invalid` and records policy-root refusals in
+/// `RulePlan::failed_root_sources()`.
+pub fn RefusedSource::to_rule_source(self : RefusedSource) -> RuleSource {
+  let err = PackError(line=1, problem=AdmissionRefused(self.message()))
+  match self.kind {
+    YamlPack => PackSource(Invalid(self.origin, err))
+    StandaloneRego => RegoSource(Invalid(self.origin, err))
+  }
+}
+
+///|
 /// A candidate source that passed every admission limit and compiled.
 #derive(Eq, Debug)
 pub struct AdmittedSource[T] {

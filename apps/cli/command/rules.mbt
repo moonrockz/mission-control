@@ -177,58 +177,201 @@ async fn read_pack(host : Host, path : String) -> @packs.PackLoad {
 }
 
 ///|
-async fn read_rego_policy(host : Host, path : String) -> @packs.RegoPolicyLoad {
-  let origin = @packs.PackOrigin(display_path(host.working_dir, path)) catch {
-    _ => panic()
-  }
-  let text = Ok(host.store.read_text(@okf.StorePath::StorePath(path))) catch {
-    e => Err(@debug.to_string(e))
-  }
-  match text {
-    Ok(t) => @packs.RegoPolicyLoad::read(origin, t)
-    Err(why) => Invalid(origin, PackError(line=1, problem=Unreadable(why)))
-  }
-}
-
-///|
 /// `kb rules check`: each problem of each pack or `.rego` policy as a
-/// `rule-pack-invalid` finding.
+/// `rule-pack-invalid` finding, loaded in `ADMIT-1` order through
+/// `@packs.load_plan_sources` after containment/kind checks.
 async fn rules_check(
   host : Host,
   paths : ReadOnlyArray[String],
   format : @request.OutputFormat,
 ) -> Outcome {
   let out = Writer::new(format)
-  let packs = pack_paths(host, paths) catch { stop => return out.stop(stop) }
-  let mut problems = 0
-  for path in packs {
-    let err_opt : (@packs.PackOrigin, @packs.PackError)? = if is_rego_path(path) {
-      match read_rego_policy(host, path) {
-        Loaded(_) => None
-        Invalid(origin, err) => Some((origin, err))
+  let root_cands : Array[@packs.CandidateSource] = []
+  let bundle_cands : Array[
+    (@okf.BundleLabel, ReadOnlyArray[@packs.CandidateSource]),
+  ] = []
+  let cli_cands : Array[@packs.CandidateSource] = []
+  let mut slot = 0
+  let mut total_checked = 0
+
+  if paths.length() > 0 {
+    for raw in paths {
+      let path = store_text(host.working_dir, raw)
+      let shown = display_path(host.working_dir, path)
+      let origin = @packs.PackOrigin(shown) catch {
+        _ => return out.stop(Stop("the rule pack path is empty"))
       }
-    } else {
-      match read_pack(host, path) {
-        Loaded(_) => None
-        Invalid(origin, err) => Some((origin, err))
+      let kind : @packs.CandidateSourceKind = if is_rego_path(path) {
+        StandaloneRego
+      } else {
+        YamlPack
+      }
+      let cand = prepare_cli_candidate(
+        host,
+        origin,
+        path,
+        raw,
+        kind,
+        false,
+        None,
+        slot,
+      ) catch {
+        stop => return out.stop(stop)
+      }
+      cli_cands.push(cand)
+      slot += 1
+      total_checked += 1
+    }
+  } else {
+    let config = load_config(host) catch {
+      e => return out.fail("cannot read the configuration: \{e.message()}")
+    }
+    let (settings, _) = @settings.kb_settings_of_config(config)
+    let base = config_base(config, host.working_dir)
+    let path_platform = host_core_platform(host)
+    let root_use_required_root : String? = match settings.origin_of("kb.use") {
+      Some(Setting(file~, ..)) if is_committed_project_config_origin(
+          file, base, path_platform,
+        ) => Some(base)
+      _ => None
+    }
+    let seen : Array[String] = []
+    for u in settings.uses {
+      guard u is PackPath(text) else { continue }
+      let path = store_text("/" + base, text)
+      if seen.contains(path) {
+        continue
+      }
+      seen.push(path)
+      let shown = display_path(host.working_dir, path)
+      let origin = @packs.PackOrigin(shown) catch { _ => continue }
+      let kind : @packs.CandidateSourceKind = if is_rego_path(path) {
+        StandaloneRego
+      } else {
+        YamlPack
+      }
+      let cand = prepare_cli_candidate(
+        host, origin, path, text, kind, false, root_use_required_root, slot,
+      ) catch {
+        stop => return out.stop(stop)
+      }
+      root_cands.push(cand)
+      slot += 1
+      total_checked += 1
+    }
+    let cwd = store_text("/", host.working_dir)
+    let roots = match enclosing_root(host.store, cwd) {
+      Some(root) => [root]
+      None => {
+        let set = @provider.load_set(host.store, under=store_dir(cwd)) catch {
+          e => return out.fail("cannot read '\{cwd}': \{@debug.to_string(e)}")
+        }
+        @okf.discover(set)
+        .bundles()
+        .iter()
+        .map(b => b.root().to_string())
+        .collect()
       }
     }
-    if err_opt is Some((origin, PackError(line~, problem~))) {
-      problems += 1
-      out.record(
-        Finding({
-          severity: Error,
-          rule: @packs.rule_pack_invalid(),
-          subject: Pack(origin.to_string()),
-          line: Some(line),
-          message: problem.message(),
-          hint: None,
-        }),
-        "\{origin.to_string()}:\{line}: error rule-pack-invalid: \{problem.message()}",
-      )
+    for root in roots {
+      let set = @provider.load_set(host.store, under=store_dir(root)) catch {
+        e =>
+          return out.fail(
+            "cannot read the bundle at '\{root}': \{@debug.to_string(e)}",
+          )
+      }
+      let dir = store_dir(root) catch { _ => continue }
+      let bundle = @okf.load_bundle(set, root=dir)
+      let b_cands : Array[@packs.CandidateSource] = []
+      for u in @settings.KbSettings::of_bundle(bundle).0.uses {
+        guard u is PackPath(text) else { continue }
+        let path = @settings.bundle_pack_path(bundle, text) catch {
+          _ => continue
+        }
+        let p = path.to_string()
+        if seen.contains(p) {
+          continue
+        }
+        seen.push(p)
+        let shown = display_path(host.working_dir, p)
+        let origin = @packs.PackOrigin(shown) catch { _ => continue }
+        let kind : @packs.CandidateSourceKind = if is_rego_path(p) {
+          StandaloneRego
+        } else {
+          YamlPack
+        }
+        let cand = prepare_cli_candidate(
+          host,
+          origin,
+          p,
+          text,
+          kind,
+          false,
+          Some(root),
+          slot,
+        ) catch {
+          stop => return out.stop(stop)
+        }
+        b_cands.push(cand)
+        slot += 1
+        total_checked += 1
+      }
+      if !b_cands.is_empty() {
+        bundle_cands.push(
+          (bundle.label(), ReadOnlyArray::from_array(b_cands[:])),
+        )
+      }
     }
   }
-  out.message("\{packs.length()} rule packs checked, \{problems} with problems")
+
+  let candidates = @packs.PlanSourceCandidates(
+    root=ReadOnlyArray::from_array(root_cands[:]),
+    bundles=ReadOnlyArray::from_array(bundle_cands[:]),
+    command_line=ReadOnlyArray::from_array(cli_cands[:]),
+  )
+  let loaded = @packs.load_plan_sources(candidates, compile_cli_candidate)
+
+  let mut problems = 0
+  let emit_error = (origin : @packs.PackOrigin, line : Int32?, message : String) => {
+    problems += 1
+    let text_line = match line {
+      Some(l) =>
+        "\{origin.to_string()}:\{l}: error rule-pack-invalid: \{message}"
+      None => "\{origin.to_string()}: error rule-pack-invalid: \{message}"
+    }
+    out.record(
+      Finding({
+        severity: Error,
+        rule: @packs.rule_pack_invalid(),
+        subject: Pack(origin.to_string()),
+        line,
+        message,
+        hint: None,
+      }),
+      text_line,
+    )
+  }
+
+  for admitted in loaded.admitted {
+    match admitted.compiled {
+      PackSource(Invalid(origin, PackError(line~, problem~)))
+      | RegoSource(Invalid(origin, PackError(line~, problem~))) =>
+        emit_error(origin, Some(line), problem.message())
+      _ => ()
+    }
+  }
+  for refused in loaded.refused {
+    match refused.refusal {
+      ReadFailed(why) =>
+        emit_error(
+          refused.origin,
+          Some(1),
+          "the pack file cannot be read: \{why}",
+        )
+      _ => emit_error(refused.origin, None, refused.message())
+    }
+  }
+  out.message("\{total_checked} rule packs checked, \{problems} with problems")
   out.done(if problems > 0 { ExitCode::failure() } else { ExitCode::success() })
 }
 

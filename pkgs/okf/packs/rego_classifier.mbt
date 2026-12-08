@@ -16,6 +16,30 @@ pub fn classifier_problem_key() -> @view.FactKey {
 }
 
 ///|
+/// Extracts every `(message, origin)` pair for full-resource `classifier-problem`
+/// facts in `view` whose origin is not `OfResource`, with no trust filtering
+/// (TIER-5, ADP-1).
+///
+/// One entry is returned per distinct non-`OfResource` origin of each distinct
+/// `classifier-problem` value, so a frontmatter field `classifier-problem` is
+/// ignored, a frontmatter field equal to a failure produces one entry, and
+/// identical problems from two rule layers produce two entries.
+pub fn classifier_problems_of_view(
+  view : @view.ResourceView,
+) -> ReadOnlyArray[(String, @view.FactOrigin)] {
+  let prob_key = classifier_problem_key()
+  let out : Array[(String, @view.FactOrigin)] = []
+  for val in view.values_of(Whole, prob_key) {
+    for origin in view.origins_of(Whole, prob_key, val) {
+      if origin != OfResource {
+        out.push((val, origin))
+      }
+    }
+  }
+  ReadOnlyArray::from_array(out[:])
+}
+
+///|
 /// Which field of `RegoClassifierLimits` broke its positive-value rule.
 #derive(Eq, Debug)
 pub(all) enum RegoClassifierLimitField {
@@ -1199,6 +1223,32 @@ pub struct CompiledRegoClassifier {
   priv target_rule : String
   priv own_budget : @vm.StepBudget
 }
+
+///|
+pub impl Eq for CompiledRegoClassifier with fn equal(self, other) {
+  self.name == other.name &&
+  self.source == other.source &&
+  self.rule_path == other.rule_path &&
+  self.target_rule == other.target_rule &&
+  self.own_budget == other.own_budget
+}
+
+///|
+pub impl @debug.Debug for CompiledRegoClassifier with fn to_repr(self) {
+  @debug.Repr::ctor("CompiledRegoClassifier", [
+    (Some("name"), @debug.Repr(self.name)),
+    (Some("source"), @debug.Repr(self.source)),
+    (Some("rule_path"), @debug.Repr(self.rule_path)),
+    (Some("target_rule"), @debug.Repr(self.target_rule)),
+    (Some("own_budget"), @debug.Repr(self.own_budget)),
+  ])
+}
+
+///|
+pub extend CompiledRegoClassifier with Eq::{equal, not_equal}
+
+///|
+pub extend CompiledRegoClassifier with @debug.Debug::{to_repr}
 
 ///|
 /// Parses, compiles, and verifies a Rego classifier module once (TIER-1).

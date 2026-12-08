@@ -5,13 +5,51 @@ let max_openspec_files : Int32 = 256
 let max_openspec_depth : Int32 = 6
 
 ///|
-/// Built-in canonical intent adapter for OpenSpec workspaces (`openspec/`).
-pub struct OpenSpecIntentAdapter {}
+/// Prepared pure context for `OpenSpecIntentAdapter` (ADP-1, LIMIT-1).
+/// Holds no file handles and performs no I/O.
+pub struct OpenSpecAdapterContext {
+  classifiers_for_path : (String) -> Array[
+    (&@view.Classifier, @view.FactOrigin),
+  ]
+  lexicon : @ears.Lexicon?
+  limits : @packs.RegoClassifierLimits
+  precomputed_views : ((String) -> (@text.DocumentText, @view.ResourceView)?)?
+  caller_facts_for_path : ((String) -> Array[(@view.Fact, @view.FactOrigin)])?
+}
 
 ///|
-/// Constructs an `OpenSpecIntentAdapter`.
-pub fn OpenSpecIntentAdapter::OpenSpecIntentAdapter() -> OpenSpecIntentAdapter {
-  OpenSpecIntentAdapter::{ }
+/// Constructs an `OpenSpecAdapterContext`.
+pub fn OpenSpecAdapterContext::OpenSpecAdapterContext(
+  classifiers_for_path~ : (String) -> Array[
+    (&@view.Classifier, @view.FactOrigin),
+  ] = _ => [],
+  lexicon? : @ears.Lexicon,
+  limits~ : @packs.RegoClassifierLimits = @packs.RegoClassifierLimits::default(),
+  precomputed_views? : (String) -> (@text.DocumentText, @view.ResourceView)?,
+  caller_facts_for_path? : (String) -> Array[(@view.Fact, @view.FactOrigin)],
+) -> OpenSpecAdapterContext {
+  {
+    classifiers_for_path,
+    lexicon,
+    limits,
+    precomputed_views,
+    caller_facts_for_path,
+  }
+}
+
+///|
+/// Built-in canonical intent adapter for OpenSpec workspaces (`openspec/`).
+pub struct OpenSpecIntentAdapter {
+  priv context : OpenSpecAdapterContext?
+}
+
+///|
+/// Constructs an `OpenSpecIntentAdapter`, optionally backed by a prepared
+/// pure `OpenSpecAdapterContext`.
+pub fn OpenSpecIntentAdapter::OpenSpecIntentAdapter(
+  context? : OpenSpecAdapterContext,
+) -> OpenSpecIntentAdapter {
+  OpenSpecIntentAdapter::{ context, }
 }
 
 ///|
@@ -225,259 +263,6 @@ fn extract_summary(lines : Array[String]) -> String {
 }
 
 ///|
-fn strip_scenario_marker(line : String, keyword : String) -> String? {
-  let trimmed = line.trim().to_owned()
-  let body = if trimmed.strip_prefix("- ") is Some(r) {
-    r.trim().to_owned()
-  } else if trimmed.strip_prefix("* ") is Some(r) {
-    r.trim().to_owned()
-  } else {
-    return None
-  }
-  let bold = "**\{keyword}**"
-  if body.strip_prefix(bold) is Some(r) {
-    return Some(r.trim().to_owned())
-  }
-  let plain = "\{keyword} "
-  if body.strip_prefix(plain) is Some(r) {
-    return Some(r.trim().to_owned())
-  }
-  None
-}
-
-///|
-
-///|
-/// Returns the zero-based closing delimiter line index of leading valid YAML
-/// frontmatter (matching `@mdc.Frontmatter` and `apps/web/ui`), or `None`.
-fn frontmatter_end_index(lines : Array[String]) -> Int32? {
-  guard lines.length() >= 2 else { return None }
-  let first_raw = match lines[0].strip_prefix("\u{FEFF}") {
-    Some(rest) => rest.to_owned()
-    None => lines[0]
-  }
-  guard first_raw.trim_end(chars=" \t") == "---" else { return None }
-  for i = 1; i < lines.length(); i = i + 1 {
-    let delimiter = lines[i].trim_end(chars=" \t")
-    if delimiter == "---" || delimiter == "..." {
-      let payload_lines : Array[String] = []
-      for k = 1; k < i; k = k + 1 {
-        payload_lines.push(lines[k])
-      }
-      let payload = payload_lines.join("\n")
-      let is_valid = try {
-        let _ = @mdc.Frontmatter::Frontmatter(payload)
-        true
-      } catch {
-        _ => false
-      }
-      return if is_valid { Some(i) } else { None }
-    }
-  }
-  None
-}
-
-///|
-/// Strips leading valid YAML frontmatter, fenced code blocks, and HTML comments
-/// (`<!-- ... -->`) outside matched inline code spans (including multiline
-/// spans within a paragraph) and quoted HTML tag attributes so commented-out
-/// or frontmatter-embedded requirements and tasks are never extracted as live
-
-///|
-/// Parses an ATX Markdown heading (`1..=6` `#` followed by space or tab) identically
-/// to the web UI parser so block boundaries and requirement extraction stay in sync.
-fn parse_atx_heading_line(trimmed : String) -> (Int32, String)? {
-  let mut level = 0
-  for ch in trimmed {
-    if ch == '#' && level < 6 {
-      level = level + 1
-    } else {
-      break
-    }
-  }
-  guard level > 0 else { return None }
-  let rest = trimmed[level:].to_owned()
-  guard rest.has_prefix(" ") || rest.has_prefix("\t") else { return None }
-  Some((level, rest.trim().to_owned()))
-}
-
-///|
-fn extract_requirements(
-  lines : Array[String],
-) -> Array[@intent.RequirementDelta] {
-  let visible_lines = visible_markdown_lines(lines)
-  let out : Array[@intent.RequirementDelta] = []
-  let mut current_kind : @intent.RequirementDeltaKind? = None
-  let mut req_title : @intent.IntentTitle? = None
-  let mut req_body : Array[String] = []
-  let mut req_scenarios : Array[@intent.ScenarioEntry] = []
-  let mut scen_title : @intent.IntentTitle? = None
-  let mut scen_when : Array[String] = []
-  let mut scen_then : Array[String] = []
-  let mut scen_phase = 0 // 0=none, 1=when, 2=then
-
-  fn flush_scenario() {
-    match scen_title {
-      Some(title) => {
-        req_scenarios.push(
-          @intent.ScenarioEntry(
-            title~,
-            when_text=scen_when.join(" "),
-            then_text=scen_then.join(" "),
-          ),
-        )
-        scen_title = None
-        scen_when = []
-        scen_then = []
-        scen_phase = 0
-      }
-      None => ()
-    }
-  }
-
-  fn flush_requirement() {
-    flush_scenario()
-    match (current_kind, req_title) {
-      (Some(kind), Some(title)) => {
-        out.push(
-          @intent.RequirementDelta(
-            kind~,
-            title~,
-            text=req_body.join(" ").trim().to_owned(),
-            scenarios=req_scenarios,
-          ),
-        )
-        req_title = None
-        req_body = []
-        req_scenarios = []
-      }
-      _ => {
-        req_title = None
-        req_body = []
-        req_scenarios = []
-      }
-    }
-  }
-
-  for line in visible_lines {
-    let trimmed = line.trim().to_owned()
-    match parse_atx_heading_line(trimmed) {
-      Some((2, h)) => {
-        flush_requirement()
-        current_kind = match h {
-          "ADDED Requirements" | "Requirements" => Some(Added)
-          "MODIFIED Requirements" => Some(Modified)
-          "REMOVED Requirements" => Some(Removed)
-          "RENAMED Requirements" => Some(Renamed)
-          _ => None
-        }
-        continue
-      }
-      Some((3, h)) => {
-        if current_kind is None {
-          continue
-        }
-        if h.strip_prefix("Requirement:") is Some(rest) {
-          flush_requirement()
-          req_title = Some(
-            sanitize_title_text(rest.trim().to_owned(), "Requirement"),
-          )
-          continue
-        }
-      }
-      Some((4, h)) => {
-        if current_kind is None {
-          continue
-        }
-        if h.strip_prefix("Scenario:") is Some(rest) {
-          flush_scenario()
-          scen_title = Some(
-            sanitize_title_text(rest.trim().to_owned(), "Scenario"),
-          )
-          continue
-        }
-      }
-      _ => ()
-    }
-    if current_kind is None {
-      continue
-    }
-    if scen_title is Some(_) {
-      if strip_scenario_marker(trimmed, "WHEN") is Some(w) {
-        scen_when.push(w)
-        scen_phase = 1
-      } else if strip_scenario_marker(trimmed, "THEN") is Some(t) {
-        scen_then.push(t)
-        scen_phase = 2
-      } else if strip_scenario_marker(trimmed, "AND") is Some(a) {
-        if scen_phase == 1 {
-          scen_when.push("AND " + a)
-        } else if scen_phase == 2 {
-          scen_then.push("AND " + a)
-        }
-      }
-      continue
-    }
-    if req_title is Some(_) && !trimmed.is_empty() && !trimmed.has_prefix("#") {
-      req_body.push(trimmed)
-    }
-  }
-  flush_requirement()
-  out
-}
-
-///|
-fn is_task_code(token : String) -> Bool {
-  if token.is_empty() {
-    return false
-  }
-  let mut has_digit = false
-  for c in token {
-    if c is ('0'..<='9') {
-      has_digit = true
-    } else if c != '.' {
-      return false
-    }
-  }
-  has_digit
-}
-
-///|
-fn extract_tasks(lines : Array[String]) -> Array[@intent.TaskItem] {
-  let out : Array[@intent.TaskItem] = []
-  for line in visible_markdown_lines(lines) {
-    let trimmed = line.trim().to_owned()
-    let (completed, rest) : (Bool, String) = if trimmed.strip_prefix("- [x] ")
-      is Some(r) {
-      (true, r.trim().to_owned())
-    } else if trimmed.strip_prefix("- [X] ") is Some(r) {
-      (true, r.trim().to_owned())
-    } else if trimmed.strip_prefix("- [ ] ") is Some(r) {
-      (false, r.trim().to_owned())
-    } else {
-      continue
-    }
-    if rest.is_empty() {
-      continue
-    }
-    let (code, label_text) = match rest.split_once(" ") {
-      Some((first, tail)) => {
-        let tok = first.to_owned()
-        if is_task_code(tok) {
-          (tok, tail.trim().to_owned())
-        } else {
-          ("", rest)
-        }
-      }
-      None => ("", rest)
-    }
-    let label = sanitize_title_text(label_text, "Task")
-    out.push(@intent.TaskItem(code~, label~, completed~))
-  }
-  out
-}
-
-///|
 fn infer_change_stage_and_status(
   has_design : Bool,
   has_spec : Bool,
@@ -557,12 +342,215 @@ pub fn live_intent_id_for_path(
 }
 
 ///|
+fn collapse_requirement_text(raw : String) -> String {
+  let parts : Array[String] = []
+  for seg in raw.split("\n") {
+    let line = seg.to_owned()
+    let clean = if line.has_suffix("\r") {
+      line[0:line.length() - 1].to_owned()
+    } else {
+      line
+    }
+    let trimmed = clean.trim(chars=" \t").to_owned()
+    if !trimmed.is_empty() {
+      parts.push(trimmed)
+    }
+  }
+  parts.join(" ")
+}
+
+///|
+fn map_delta_op(op : @openspec.DeltaOp) -> @intent.RequirementDeltaKind {
+  match op {
+    Added => Added
+    Modified => Modified
+    Removed => Removed
+    Renamed => Renamed
+  }
+}
+
+///|
+fn map_requirement_to_delta(
+  kind : @intent.RequirementDeltaKind,
+  req : @openspec.Requirement,
+) -> @intent.RequirementDelta {
+  let scenarios : Array[@intent.ScenarioEntry] = []
+  for s in req.scenarios {
+    scenarios.push(
+      @intent.ScenarioEntry(
+        title=sanitize_title_text(s.name, "Scenario"),
+        when_text=s.when_.iter().collect().join(" AND "),
+        then_text=s.then_.iter().collect().join(" AND "),
+      ),
+    )
+  }
+  @intent.RequirementDelta(
+    kind~,
+    title=sanitize_title_text(req.name.to_string(), "Requirement"),
+    text=collapse_requirement_text(req.text),
+    scenarios~,
+  )
+}
+
+///|
+fn project_requirements_from_view(
+  view : @view.ResourceView,
+  text : @text.DocumentText,
+  dialects : ArrayView[&@ears.Dialect],
+) -> (Array[@intent.RequirementDelta], Bool) {
+  let model = @openspec.SpecModel::of_view(view, text, dialects~)
+  let entries : Array[(Int32, @intent.RequirementDelta)] = []
+  for r in model.requirements {
+    entries.push((r.line, map_requirement_to_delta(Added, r)))
+  }
+  let mut has_renames = false
+  for d in model.deltas {
+    if !d.renames.is_empty() || !d.incomplete_renames.is_empty() {
+      has_renames = true
+    }
+    let kind = map_delta_op(d.op)
+    for r in d.requirements {
+      entries.push((r.line, map_requirement_to_delta(kind, r)))
+    }
+  }
+  entries.sort_by((a, b) => a.0.compare(b.0))
+  let reqs = entries.map(e => e.1)
+  let has_content = !reqs.is_empty() || has_renames
+  (reqs, has_content)
+}
+
+///|
+fn project_tasks_from_view(
+  view : @view.ResourceView,
+  text : @text.DocumentText,
+) -> Array[@intent.TaskItem] {
+  let out : Array[@intent.TaskItem] = []
+  for group in @openspec.task_groups_of_view(view, text) {
+    for t in group.tasks {
+      if t.text.trim().is_empty() {
+        continue
+      }
+      let code = match t.number {
+        Some(n) => n.to_string()
+        None => ""
+      }
+      let label = sanitize_title_text(t.text, "Task")
+      out.push(@intent.TaskItem(code~, label~, completed=t.done))
+    }
+  }
+  out
+}
+
+///|
+fn default_caller_facts_for_adapter(
+  workspace_urn : String,
+  path_str : String,
+) -> Array[(@view.Fact, @view.FactOrigin)] {
+  match (Some(@app.WorkspaceId(workspace_urn)) catch { _ => None }) {
+    Some(ws_id) =>
+      match live_intent_id_for_path(ws_id, path_str) {
+        Some(id) =>
+          match
+            (Some(@scoring.ContainerRef(id=Show::to_string(id))) catch {
+              _ => None
+            }) {
+            Some(container) => [@scoring.containment_fact(container)]
+            None => []
+          }
+        None => []
+      }
+    None => []
+  }
+}
+
+///|
+fn OpenSpecIntentAdapter::resolve_doc_view(
+  self : OpenSpecIntentAdapter,
+  workspace_urn : String,
+  path_str : String,
+  content : String,
+) -> (@text.DocumentText, @view.ResourceView) {
+  if self.context is Some(ctx) {
+    if ctx.precomputed_views is Some(lookup) {
+      if lookup(path_str) is Some(pair) {
+        return pair
+      }
+    }
+  }
+  let text = @text.document_text(content)
+  let subject = make_unbound_subject(path_str)
+  let classifiers : Array[(&@view.Classifier, @view.FactOrigin)] = match
+    self.context {
+    Some(ctx) => (ctx.classifiers_for_path)(path_str)
+    None => []
+  }
+  let lexicon : @ears.Lexicon? = match self.context {
+    Some(ctx) => ctx.lexicon
+    None => None
+  }
+  let limits = match self.context {
+    Some(ctx) => ctx.limits
+    None => @packs.RegoClassifierLimits::default()
+  }
+  let caller_facts : Array[(@view.Fact, @view.FactOrigin)] = match
+    self.context {
+    Some(ctx) =>
+      match ctx.caller_facts_for_path {
+        Some(f) => f(path_str)
+        None => default_caller_facts_for_adapter(workspace_urn, path_str)
+      }
+    None => default_caller_facts_for_adapter(workspace_urn, path_str)
+  }
+  let view_ctx = ViewContext(
+    subject~,
+    classifiers=classifiers[:],
+    lexicon?,
+    caller_facts=caller_facts[:],
+    limits~,
+  )
+  let view = match
+    (Some(resource_view_of(text, view_ctx)) catch { _ => None }) {
+    Some(out) => out.view
+    None => {
+      let empty_ol = @view.Outline::empty_for(text)
+      @view.build_view(subject~, text~, outline=empty_ol) catch {
+        _ => abort("empty fallback view failed")
+      }
+    }
+  }
+  (text, view)
+}
+
+///|
+fn append_classifier_problem_diagnostics(
+  view : @view.ResourceView,
+  doc_path : @intent.DocumentPath,
+  diagnostics : Array[@intent.IntentDiagnostic],
+) -> Unit {
+  for pair in @packs.classifier_problems_of_view(view) {
+    diagnostics.push(
+      @intent.IntentDiagnostic(
+        kind=ParseProblem("classifier_problem"),
+        path=Some(doc_path),
+        message=pair.0,
+      ),
+    )
+  }
+}
+
+///|
 pub impl @intent.IntentAdapter for OpenSpecIntentAdapter with fn project(
-  _self,
+  self,
   workspace_urn~,
   docs,
 ) {
   let adapter = @intent.AdapterId::openspec()
+  let lexicon : @ears.Lexicon? = match self.context {
+    Some(ctx) => ctx.lexicon
+    None => None
+  }
+  let profile = @openspec.OpenSpecProfile(lexicon?)
+  let dialects = profile.dialects()
   let change_inputs : Map[String, Array[(Int32, String, @intent.DocumentInput)]] = Map([],
   )
   let change_titles : Map[String, @intent.IntentTitle] = Map([])
@@ -587,12 +575,17 @@ pub impl @intent.IntentAdapter for OpenSpecIntentAdapter with fn project(
         _ => inner
       }
       let title = extract_heading_title(lines, fallback_title)
-      let requirements = match role {
-        SpecDelta => extract_requirements(lines)
-        _ => []
+      let (doc_text, doc_view) = self.resolve_doc_view(
+        workspace_urn, path_str, content,
+      )
+      append_classifier_problem_diagnostics(doc_view, doc_path, diagnostics)
+      let (requirements, has_spec_content) = match role {
+        SpecDelta =>
+          project_requirements_from_view(doc_view, doc_text, dialects[:])
+        _ => ([], true)
       }
       let tasks = match role {
-        Tasks => extract_tasks(lines)
+        Tasks => project_tasks_from_view(doc_view, doc_text)
         _ => []
       }
       let summary = match role {
@@ -631,7 +624,7 @@ pub impl @intent.IntentAdapter for OpenSpecIntentAdapter with fn project(
         prev_design || role is Design,
         prev_spec || role is SpecDelta,
       )
-      if role is SpecDelta && requirements.is_empty() {
+      if role is SpecDelta && !has_spec_content {
         diagnostics.push(
           @intent.IntentDiagnostic(
             kind=EmptySpec,
@@ -643,7 +636,15 @@ pub impl @intent.IntentAdapter for OpenSpecIntentAdapter with fn project(
     } else if path_str.strip_prefix("openspec/specs/") is Some(rel_view) {
       let rel = rel_view.to_owned()
       let title = extract_heading_title(lines, humanize_spec_domain(rel))
-      let requirements = extract_requirements(lines)
+      let (doc_text, doc_view) = self.resolve_doc_view(
+        workspace_urn, path_str, content,
+      )
+      append_classifier_problem_diagnostics(doc_view, doc_path, diagnostics)
+      let (requirements, _) = project_requirements_from_view(
+        doc_view,
+        doc_text,
+        dialects[:],
+      )
       let summary = extract_summary(lines)
       let doc = @intent.PacketDocument::standalone(
         @intent.DocumentInput(

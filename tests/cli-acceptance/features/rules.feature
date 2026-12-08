@@ -210,6 +210,41 @@ Feature: kb rules and kb profiles
     Then the findings are "error rule-pack-invalid rules/bad.rego"
     And the exit code is 1
 
+  Scenario: Standalone Rego policy with only classifiers
+    Given the file "rules/risk.rego":
+      """
+      package okf.risk
+
+      # METADATA
+      # custom:
+      #   okf:
+      #     classifier: decision-risk
+      facts contains {"part": p.key, "key": "type", "value": "Risk"} if {
+        some p in input.parts
+        p.kind == "quote"
+      }
+      """
+    When I run "mission-control kb rules check rules/risk.rego"
+    Then the exit code is 0
+    And standard output is empty
+
+  Scenario: Check and classifier on one rule
+    Given the file "rules/mixed.rego":
+      """
+      package okf.mixed
+
+      # METADATA
+      # custom:
+      #   okf:
+      #     rule: decision-needs-owner
+      #     classifier: decision-risk
+      deny contains "x" if { true }
+      """
+    When I run "mission-control kb rules check rules/mixed.rego --format jsonl"
+    Then the findings are "error rule-pack-invalid rules/mixed.rego"
+    And standard output mentions "custom.okf.classifier"
+    And the exit code is 1
+
   Scenario: Standalone Rego policy tests
     Given the file "rules/decisions.rego":
       """

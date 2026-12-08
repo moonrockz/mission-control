@@ -45,14 +45,12 @@ fn build_openspec_view(
 }
 
 ///|
-test "openspec classifier pack parses cleanly with four rules" {
-  let pack = @packs.RulePack(
-    @packs.PackOrigin("openspec-classifiers"),
-    @openspec.openspec_classifier_pack_yaml,
-  )
+test "openspec classifier pack parses cleanly with six rules" {
+  let pack = @openspec.openspec_classifier_pack()
   let names = pack.classifiers().map(r => r.name().to_string())
   @expect.expect(names).to_equal([
-    "openspec-purpose", "openspec-delta-section", "openspec-requirement", "openspec-scenario",
+    "openspec-purpose", "openspec-delta-section", "openspec-renames", "openspec-tasks",
+    "openspec-requirement", "openspec-scenario",
   ])
 }
 

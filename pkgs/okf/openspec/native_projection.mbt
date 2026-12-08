@@ -80,7 +80,7 @@ pub fn native_requirement_of_view(
   // embedded Scenario part (skipping YAML frontmatter, which has no part).
   let raw_lines : Array[(Int32, String)] = []
   for part in outline.parts() {
-    if is_scenario(part.key()) {
+    if is_scenario(part.key()) || part.kind() is CodeBlock {
       continue
     }
     guard part.selector() is TextSpan(pr) else { continue }
@@ -98,8 +98,11 @@ pub fn native_requirement_of_view(
     let u_start = text.utf16_offset(pr.start()) catch { _ => continue }
     let u_end = text.utf16_offset(end_cp) catch { _ => continue }
     if u_end > u_start {
+      let cb_ranges = code_block_line_ranges(text, part)
       for pair in slice_numbered_lines(text, u_start, u_end) {
-        raw_lines.push(pair)
+        if !line_in_ranges(pair.0, cb_ranges[:]) {
+          raw_lines.push(pair)
+        }
       }
     }
   }

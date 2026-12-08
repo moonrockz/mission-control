@@ -33,6 +33,8 @@ pub fn check_policy_file(display_path~ : String, real_path~ : String, required_r
 
 pub fn classifier_problem_key() -> @view.FactKey
 
+pub fn classifier_problems_of_view(@view.ResourceView) -> ReadOnlyArray[(String, @view.FactOrigin)]
+
 pub fn count_rego_policy_classifiers(String) -> Int32
 
 pub fn count_yaml_pack_rego_classifiers(String) -> Int32
@@ -191,6 +193,15 @@ pub enum Check {
   Rego(RegoCheck)
 }
 
+#derive(Eq, @debug.Debug)
+pub enum ClassifierBody {
+  Pattern(PatternClassifierBody)
+  Rego(CompiledRegoClassifier)
+}
+pub fn ClassifierBody::equal(Self, Self) -> Bool
+pub fn ClassifierBody::not_equal(Self, Self) -> Bool
+pub fn ClassifierBody::to_repr(Self) -> @debug.Repr
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 type ClassifierCount
 pub fn ClassifierCount::ClassifierCount(Int32) -> Self raise ClassifierCountError
@@ -201,32 +212,37 @@ pub fn ClassifierCount::zero() -> Self
 pub struct ClassifierRule {
   // private fields
 }
-pub fn ClassifierRule::assertions(Self) -> ReadOnlyArray[(@view.FactKey, Template)]
+pub fn ClassifierRule::body(Self) -> ClassifierBody
+pub fn ClassifierRule::compiled_rego(Self) -> CompiledRegoClassifier?
 pub fn ClassifierRule::equal(Self, Self) -> Bool
-pub fn ClassifierRule::ignore_case(Self) -> Bool
 pub fn ClassifierRule::in_selector(Self) -> Selector?
+pub fn ClassifierRule::is_rego(Self) -> Bool
 pub fn ClassifierRule::line(Self) -> Int32
 pub fn ClassifierRule::name(Self) -> @okf.RuleName
 pub fn ClassifierRule::not_equal(Self, Self) -> Bool
-pub fn ClassifierRule::pattern(Self) -> PartPattern
-pub fn ClassifierRule::to_classifier(Self, bundle? : @okf.Bundle, doc? : @okf.Document) -> &@view.Classifier
+pub fn ClassifierRule::pattern_body(Self) -> PatternClassifierBody?
+pub fn ClassifierRule::to_classifier(Self, bundle? : @okf.Bundle, doc? : @okf.Document, view_budget? : ViewStepBudget) -> &@view.Classifier
 pub fn ClassifierRule::to_repr(Self) -> @debug.Repr
-pub fn ClassifierRule::where_clauses(Self) -> ReadOnlyArray[(String, ReadOnlyArray[String])]
 
 pub struct CompiledRegoClassifier {
   // private fields
 }
 pub fn CompiledRegoClassifier::compile(name~ : @okf.RuleName, source~ : RegoClassifierSource, module_source~ : String, target_rule? : String, own_budget? : Int32, line? : Int32) -> Self raise PackError
+pub fn CompiledRegoClassifier::equal(Self, Self) -> Bool
 pub fn CompiledRegoClassifier::for_view(Self, view_budget? : ViewStepBudget, matches_document? : (@view.ClassifierInput) -> Bool) -> RegoClassifier
 pub fn CompiledRegoClassifier::from_compiled(name~ : @okf.RuleName, source~ : RegoClassifierSource, policy~ : @compile.CompiledPolicy, rule_path~ : ArrayView[String], own_budget? : @vm.StepBudget, line? : Int32) -> Self raise PackError
 pub fn CompiledRegoClassifier::is_built_in(Self) -> Bool
 pub fn CompiledRegoClassifier::name(Self) -> @okf.RuleName
+pub fn CompiledRegoClassifier::not_equal(Self, Self) -> Bool
 pub fn CompiledRegoClassifier::own_budget(Self) -> @vm.StepBudget
 pub fn CompiledRegoClassifier::policy(Self) -> @compile.CompiledPolicy
 pub fn CompiledRegoClassifier::rule_path(Self) -> ReadOnlyArray[String]
 pub fn CompiledRegoClassifier::source(Self) -> RegoClassifierSource
 pub fn CompiledRegoClassifier::source_label(Self) -> String
 pub fn CompiledRegoClassifier::target_rule(Self) -> String
+pub fn CompiledRegoClassifier::to_repr(Self) -> @debug.Repr
+pub impl Eq for CompiledRegoClassifier
+pub impl @debug.Debug for CompiledRegoClassifier
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ExpectedFinding {
@@ -326,6 +342,7 @@ pub(all) enum PackProblem {
   InvalidRuleKey(String, String, String)
   InvalidFactKey(String)
   Unreadable(String)
+  AdmissionRefused(String)
 }
 pub fn PackProblem::message(Self) -> String
 
@@ -363,6 +380,18 @@ pub fn PartPattern::not_equal(Self, Self) -> Bool
 pub fn PartPattern::text(Self) -> Template?
 pub fn PartPattern::title(Self) -> Template?
 pub fn PartPattern::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct PatternClassifierBody {
+  // private fields
+}
+pub fn PatternClassifierBody::assertions(Self) -> ReadOnlyArray[(@view.FactKey, Template)]
+pub fn PatternClassifierBody::equal(Self, Self) -> Bool
+pub fn PatternClassifierBody::ignore_case(Self) -> Bool
+pub fn PatternClassifierBody::not_equal(Self, Self) -> Bool
+pub fn PatternClassifierBody::pattern(Self) -> PartPattern
+pub fn PatternClassifierBody::to_repr(Self) -> @debug.Repr
+pub fn PatternClassifierBody::where_clauses(Self) -> ReadOnlyArray[(String, ReadOnlyArray[String])]
 
 #derive(Eq, @debug.Debug)
 pub struct PlanLoadResult[T] {
@@ -451,6 +480,7 @@ pub struct RefusedSource {
 }
 pub fn RefusedSource::message(Self) -> String
 pub fn RefusedSource::to_issue(Self) -> @okf.Issue
+pub fn RefusedSource::to_rule_source(Self) -> RuleSource
 
 type RegoCheck
 pub fn RegoCheck::budget(Self) -> @vm.StepBudget
@@ -560,22 +590,25 @@ pub fn RegoPolicyLoad::read(PackOrigin, String) -> Self
 
 #derive(Eq, @debug.Debug)
 type RulePack
-pub fn RulePack::RulePack(PackOrigin, String) -> Self raise PackError
+pub fn RulePack::RulePack(PackOrigin, String, classifier_source? : RegoClassifierSource) -> Self raise PackError
 pub fn RulePack::classifiers(Self) -> ReadOnlyArray[ClassifierRule]
 pub fn RulePack::description(Self) -> String?
 pub fn RulePack::name(Self) -> String
 pub fn RulePack::origin(Self) -> PackOrigin
 pub fn RulePack::profile(Self) -> &@okf.Profile
+pub fn RulePack::rego_classifier_count(Self) -> Int32
 pub fn RulePack::rules(Self) -> ReadOnlyArray[PackRule]
+pub fn RulePack::source_bytes(Self) -> Int64
 pub fn RulePack::tests(Self) -> ReadOnlyArray[PackTest]
 pub fn RulePack::vocabulary(Self) -> ReadOnlyArray[@okf.KeyDefinition]
 
 type RulePlan
-pub fn RulePlan::classifiers_for(Self, bundle? : @okf.Bundle, doc? : @okf.Document) -> Array[(&@view.Classifier, @view.FactOrigin)]
+pub fn RulePlan::classifiers_for(Self, bundle? : @okf.Bundle, doc? : @okf.Document, limits? : RegoClassifierLimits) -> Array[(&@view.Classifier, @view.FactOrigin)]
 pub fn RulePlan::config(Self) -> @okf.ValidationConfig
 pub fn RulePlan::failed_root_sources(Self) -> ReadOnlyArray[PlanProblem]
 pub fn RulePlan::issues(Self) -> ReadOnlyArray[(@okf.RuleName, @okf.Issue)]
-pub fn RulePlan::merge(ArrayView[@okf.RuleSet], PolicyLayer, ArrayView[Layer], registry? : @view.ProviderRegistry, caller_facts? : (@okf.Bundle, @okf.Document) -> ReadOnlyArray[(@view.Fact, @view.FactOrigin)]) -> Self
+pub fn RulePlan::limits(Self) -> RegoClassifierLimits
+pub fn RulePlan::merge(ArrayView[@okf.RuleSet], PolicyLayer, ArrayView[Layer], registry? : @view.ProviderRegistry, caller_facts? : (@okf.Bundle, @okf.Document) -> ReadOnlyArray[(@view.Fact, @view.FactOrigin)], limits? : RegoClassifierLimits) -> Self
 pub fn RulePlan::plan_problems(Self) -> ReadOnlyArray[PlanProblem]
 pub fn RulePlan::profiles(Self) -> Array[&@okf.Profile]
 pub fn RulePlan::rule(Self, @okf.RuleName) -> PlannedRule?
@@ -585,7 +618,7 @@ pub fn RulePlan::scoring_rules(Self) -> ReadOnlyArray[PlannedRule]
 pub fn RulePlan::selections_for_document(Self, @okf.Bundle, @okf.Document, @view.ResourceView, @text.DocumentText) -> ReadOnlyArray[@okf.RuleSelection]
 pub fn RulePlan::selections_for_stray(Self, @view.ResourceView, @text.DocumentText) -> ReadOnlyArray[@okf.RuleSelection]
 pub fn RulePlan::validate_with_selections(Self, @okf.Knowledge, &@okf.Clock, resolver? : &@okf.LinkResolver, views? : (@okf.Bundle, @okf.Document) -> @view.ResourceView, strays? : ArrayView[(@okf.StorePath, @view.ResourceView, @text.DocumentText)]) -> PlanValidation
-pub fn RulePlan::view_of(Self, @okf.Bundle, @okf.Document) -> @okf.DocumentViewOutcome
+pub fn RulePlan::view_of(Self, @okf.Bundle, @okf.Document, limits? : RegoClassifierLimits) -> @okf.DocumentViewOutcome
 pub fn RulePlan::with_configuration_problem(Self, String, String) -> Self
 
 pub(all) enum RuleSource {

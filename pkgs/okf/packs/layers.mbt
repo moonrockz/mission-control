@@ -258,6 +258,8 @@ struct RulePlan {
   classifiers : ReadOnlyArray[PlannedClassifier]
   /// Provider registry used to build document views for this plan.
   registry : @view.ProviderRegistry
+  /// Host limits governing Rego classifiers in views built by this plan.
+  limits : RegoClassifierLimits
   /// Optional extra caller facts per document.
   caller_facts : (@okf.Bundle, @okf.Document) -> ReadOnlyArray[
     (@view.Fact, @view.FactOrigin),
@@ -340,6 +342,7 @@ fn policy_rules() -> Array[(@okf.RuleName, @okf.Severity)] {
     (rule_override_refused(), Warning),
     (rule_disabled(), Info),
     (rule_pack_invalid(), Error),
+    (rule_rego_classifier_failed(), Error),
   ]
 }
 
@@ -456,6 +459,8 @@ priv struct Merge {
   passed_disabled : Array[@okf.RuleName]
   issues : Array[(@okf.RuleName, @okf.Issue)]
   failed_root_sources : Array[PlanProblem]
+  mut source_slots : Int32
+  mut total_rego_classifiers : Int32
 }
 
 ///|
@@ -497,6 +502,12 @@ fn Merge::add(
   pack~ : String? = None,
 ) -> Unit {
   let name = rule.name()
+  if is_policy_rule(name) {
+    self.refuse(
+      "\{layer.describe()} cannot define `\{name}` in \{source}: `\{name}` is a built-in policy rule",
+    )
+    return
+  }
   if self.find(name) is Some(existing) {
     self.refuse(
       "\{layer.describe()} defines the rule `\{name}` again in \{source}; \{existing.source} already defines it. Use `replaces` to replace a rule.",
@@ -595,6 +606,75 @@ fn Merge::add(
 }
 
 ///|
+fn Merge::record_admission_refusal(
+  self : Merge,
+  origin : PackOrigin,
+  layer : LayerOrigin,
+  refusal : AdmissionRefusal,
+) -> Unit {
+  let msg = refusal.message(origin)
+  let err = PackError(line=1, problem=AdmissionRefused(msg))
+  let prof : &@okf.Profile = ({ origin, error: err, } : InvalidPackProfile)
+  self.profiles.push(prof)
+  if layer is PolicyRoot {
+    self.failed_root_sources.push(
+      PlanProblem(file=origin.to_string(), reason=msg),
+    )
+  }
+}
+
+///|
+/// Checks `ADMIT-1` limits defensively for a `PackSource` or `RegoSource`
+/// passed directly to `RulePlan::merge`. Returns `true` when the source is
+/// admitted (and updates `total_rego_classifiers`).
+fn Merge::admit_loaded_source(
+  self : Merge,
+  origin : PackOrigin,
+  layer : LayerOrigin,
+  slot_index : Int32,
+  source_bytes : Int64,
+  classifier_count : Int32,
+) -> Bool {
+  if slot_index >= admission_max_sources {
+    self.record_admission_refusal(
+      origin,
+      layer,
+      TooManySources(limit=admission_max_sources),
+    )
+    return false
+  }
+  if source_bytes > admission_max_source_bytes {
+    let size : SourceByteSize = { bytes: source_bytes, }
+    self.record_admission_refusal(
+      origin,
+      layer,
+      SourceTooLarge(size~, limit_bytes=admission_max_source_bytes),
+    )
+    return false
+  }
+  let projected = self.total_rego_classifiers.to_int64() +
+    classifier_count.to_int64()
+  if projected > admission_max_rego_classifiers.to_int64() {
+    let reported = if projected > 2147483647L {
+      2147483647
+    } else {
+      projected.to_int()
+    }
+    self.record_admission_refusal(
+      origin,
+      layer,
+      TooManyRegoClassifiers(
+        count=reported,
+        limit=admission_max_rego_classifiers,
+      ),
+    )
+    return false
+  }
+  self.total_rego_classifiers += classifier_count
+  true
+}
+
+///|
 /// Adds the rules and classifiers of each source of a layer.
 fn Merge::add_sources(
   self : Merge,
@@ -637,6 +717,17 @@ fn Merge::add_sources(
         }
       }
       PackSource(Loaded(pack)) => {
+        let slot = self.source_slots
+        self.source_slots += 1
+        if !self.admit_loaded_source(
+            pack.origin,
+            layer,
+            slot,
+            pack.source_bytes,
+            pack.rego_classifier_count(),
+          ) {
+          continue
+        }
         let defs : &@okf.Profile = ({ inner: pack.profile(), } : DefinitionsOnly)
         self.profiles.push(defs)
         let fact_origin = layer.fact_origin()
@@ -671,18 +762,47 @@ fn Merge::add_sources(
       }
       // An invalid pack keeps its own rule, which reports the problem.
       PackSource(Invalid(origin, PackError(problem~, ..)) as load) => {
-        self.profiles.push(load.profile())
-        if layer is PolicyRoot {
-          self.failed_root_sources.push(
-            PlanProblem(file=origin.to_string(), reason=problem.message()),
+        let slot = self.source_slots
+        self.source_slots += 1
+        if slot >= admission_max_sources && !(problem is AdmissionRefused(_)) {
+          self.record_admission_refusal(
+            origin,
+            layer,
+            TooManySources(limit=admission_max_sources),
           )
+        } else {
+          self.profiles.push(load.profile())
+          if layer is PolicyRoot {
+            self.failed_root_sources.push(
+              PlanProblem(file=origin.to_string(), reason=problem.message()),
+            )
+          }
         }
       }
       RegoSource(Loaded(policy)) => {
+        let slot = self.source_slots
+        self.source_slots += 1
+        let source_bytes = loader_utf8_byte_len(policy.source)
+        let cls_count = policy.classifiers.length()
+        if !self.admit_loaded_source(
+            policy.origin,
+            layer,
+            slot,
+            source_bytes,
+            cls_count,
+          ) {
+          continue
+        }
         let defs : &@okf.Profile = (
           { inner: policy.profile(), } : DefinitionsOnly)
         self.profiles.push(defs)
-        self.vocab_sources.push((defs, layer.fact_origin()))
+        let fact_origin = layer.fact_origin()
+        self.vocab_sources.push((defs, fact_origin))
+        for compiled_cls in policy.compiled_classifiers() {
+          self.classifiers.push(
+            RegoPolicyClassifier(compiled_cls, fact_origin, bundle_scope),
+          )
+        }
         for rule in policy.rules {
           self.add(
             policy.rule_to_okf(rule, bundle_scope?),
@@ -699,11 +819,21 @@ fn Merge::add_sources(
         }
       }
       RegoSource(Invalid(origin, PackError(problem~, ..)) as load) => {
-        self.profiles.push(load.profile())
-        if layer is PolicyRoot {
-          self.failed_root_sources.push(
-            PlanProblem(file=origin.to_string(), reason=problem.message()),
+        let slot = self.source_slots
+        self.source_slots += 1
+        if slot >= admission_max_sources && !(problem is AdmissionRefused(_)) {
+          self.record_admission_refusal(
+            origin,
+            layer,
+            TooManySources(limit=admission_max_sources),
           )
+        } else {
+          self.profiles.push(load.profile())
+          if layer is PolicyRoot {
+            self.failed_root_sources.push(
+              PlanProblem(file=origin.to_string(), reason=problem.message()),
+            )
+          }
         }
       }
     }
@@ -820,6 +950,7 @@ pub fn RulePlan::merge(
   caller_facts~ : (@okf.Bundle, @okf.Document) -> ReadOnlyArray[
     (@view.Fact, @view.FactOrigin),
   ] = (_, _) => [],
+  limits~ : RegoClassifierLimits = RegoClassifierLimits::default(),
 ) -> RulePlan {
   let m : Merge = {
     drafts: [],
@@ -833,6 +964,8 @@ pub fn RulePlan::merge(
     passed_disabled: [],
     issues: [],
     failed_root_sources: [],
+    source_slots: 0,
+    total_rego_classifiers: 0,
   }
   for set in builtin {
     for rule in set.rules() {
@@ -926,6 +1059,7 @@ pub fn RulePlan::merge(
     profiles: ReadOnlyArray::from_array(m.profiles),
     classifiers,
     registry,
+    limits,
     caller_facts,
     passed_severities: ReadOnlyArray::from_array(m.passed_severities),
     passed_disabled: ReadOnlyArray::from_array(m.passed_disabled),
@@ -936,12 +1070,19 @@ pub fn RulePlan::merge(
 }
 
 ///|
+/// The host limits governing Rego classifiers in views built by this plan.
+pub fn RulePlan::limits(self : RulePlan) -> RegoClassifierLimits {
+  self.limits
+}
+
+///|
 /// Builds the resource view of `(bundle, doc)` using the ordered classifiers
-/// of this plan.
+/// of this plan and a fresh `ViewStepBudget` from `limits` (or `self.limits()`).
 pub fn RulePlan::view_of(
   self : RulePlan,
   bundle : @okf.Bundle,
   doc : @okf.Document,
+  limits? : RegoClassifierLimits,
 ) -> @okf.DocumentViewOutcome {
   build_document_view(
     bundle,
@@ -949,36 +1090,98 @@ pub fn RulePlan::view_of(
     self.classifiers[:],
     self.registry,
     self.caller_facts,
+    limits=limits.unwrap_or(self.limits),
   )
 }
 
 ///|
 /// Returns the ordered `(classifier, origin)` pairs of this plan that apply to
-/// `bundle` and `doc` (or all unscoped classifiers when `bundle` is `None`).
+/// `bundle` and `doc` (or all unscoped classifiers when `bundle` is `None`),
+/// each wrapped with `without_classifier_problems` and sharing one fresh
+/// `ViewStepBudget` from `limits` (or `self.limits()`).
 pub fn RulePlan::classifiers_for(
   self : RulePlan,
   bundle? : @okf.Bundle,
   doc? : @okf.Document,
+  limits? : RegoClassifierLimits,
 ) -> Array[(&@view.Classifier, @view.FactOrigin)] {
+  let view_budget = ViewStepBudget(limits.unwrap_or(self.limits))
   let out : Array[(&@view.Classifier, @view.FactOrigin)] = []
   for entry in self.classifiers {
     match entry {
       CodeClassifier(c, origin, scope) =>
         match (scope, bundle) {
-          (None, _) => out.push((c, origin))
-          (Some(lbl), Some(b)) if b.label() == lbl => out.push((c, origin))
+          (None, _) => out.push((without_classifier_problems(c), origin))
+          (Some(lbl), Some(b)) if b.label() == lbl =>
+            out.push((without_classifier_problems(c), origin))
           _ => ()
         }
       PackClassifierRule(rule, origin, scope) =>
         match (scope, bundle) {
-          (None, _) => out.push((rule.to_classifier(bundle?, doc?), origin))
+          (None, _) =>
+            out.push(
+              (
+                without_classifier_problems(
+                  rule.to_classifier(bundle?, doc?, view_budget~),
+                ),
+                origin,
+              ),
+            )
           (Some(lbl), Some(b)) if b.label() == lbl =>
-            out.push((rule.to_classifier(bundle?, doc?), origin))
+            out.push(
+              (
+                without_classifier_problems(
+                  rule.to_classifier(bundle?, doc?, view_budget~),
+                ),
+                origin,
+              ),
+            )
+          _ => ()
+        }
+      RegoPolicyClassifier(compiled, origin, scope) =>
+        match (scope, bundle) {
+          (None, _) =>
+            out.push(
+              (
+                without_classifier_problems(compiled.for_view(view_budget~)),
+                origin,
+              ),
+            )
+          (Some(lbl), Some(b)) if b.label() == lbl =>
+            out.push(
+              (
+                without_classifier_problems(compiled.for_view(view_budget~)),
+                origin,
+              ),
+            )
           _ => ()
         }
     }
   }
   out
+}
+
+///|
+/// True when `self` has any Rego classifier (from a pack or standalone policy)
+/// or built-in profile classifier scoped to `bundle`.
+fn RulePlan::has_rego_or_profile_classifier_for(
+  self : RulePlan,
+  bundle : @okf.Bundle,
+) -> Bool {
+  for entry in self.classifiers {
+    match entry {
+      PackClassifierRule(rule, _, scope) if rule.is_rego() =>
+        if scope is None || scope == Some(bundle.label()) {
+          return true
+        }
+      RegoPolicyClassifier(_, _, scope) | CodeClassifier(_, _, scope) =>
+        if scope is None || scope == Some(bundle.label()) {
+          return true
+        }
+      PackClassifierRule(_, _, _) => ()
+    }
+  }
+  false
 }
 
 ///|
@@ -1057,6 +1260,7 @@ pub fn RulePlan::issues(
 fn RulePlan::rule_sets_with_views(
   self : RulePlan,
   view_of : (@okf.Bundle, @okf.Document) -> @view.ResourceView,
+  cached_view : (@okf.Bundle, @okf.Document) -> @view.ResourceView?,
 ) -> Array[@okf.RuleSet] {
   let active = self.active_entries
     .iter()
@@ -1081,9 +1285,29 @@ fn RulePlan::rule_sets_with_views(
   let issues = self.issues
   let policy = policy_rules().map(pair => {
     let (name, severity) = pair
-    @okf.Rule::Rule(name, severity, _ => {
-      issues.iter().filter(p => p.0 == name).map(p => p.1).collect()
-    })
+    if name == rule_rego_classifier_failed() {
+      @okf.Rule::Rule(name, severity, ctx => {
+        let out : Array[@okf.Issue] = []
+        for doc_pair in ctx.knowledge.documents() {
+          let (bundle, doc) = doc_pair
+          let view_opt = if self.has_rego_or_profile_classifier_for(bundle) {
+            Some(view_of(bundle, doc))
+          } else {
+            cached_view(bundle, doc)
+          }
+          if view_opt is Some(view) {
+            for prob in classifier_problems_of_view(view) {
+              out.push(@okf.Issue::at(bundle, doc, prob.0))
+            }
+          }
+        }
+        out
+      })
+    } else {
+      @okf.Rule::Rule(name, severity, _ => {
+        issues.iter().filter(p => p.0 == name).map(p => p.1).collect()
+      })
+    }
   })
   [@okf.RuleSet("plan", active), @okf.RuleSet("policy", policy)]
 }
@@ -1105,7 +1329,10 @@ pub fn RulePlan::rule_sets(self : RulePlan) -> Array[@okf.RuleSet] {
       }
     }
   }
-  self.rule_sets_with_views(view_of)
+  let cached_view = (bundle : @okf.Bundle, doc : @okf.Document) => {
+    cache.get(@okf.DocKey::of(bundle, doc))
+  }
+  self.rule_sets_with_views(view_of, cached_view)
 }
 
 ///|
@@ -1223,9 +1450,12 @@ pub fn RulePlan::validate_with_selections(
       }
     }
   }
+  let cached_view = (bundle : @okf.Bundle, doc : @okf.Document) => {
+    cache.get(@okf.DocKey::of(bundle, doc))
+  }
   let report = @okf.validate(
     knowledge,
-    self.rule_sets_with_views(view_of),
+    self.rule_sets_with_views(view_of, cached_view),
     clock,
     config=self.config(),
     resolver?,

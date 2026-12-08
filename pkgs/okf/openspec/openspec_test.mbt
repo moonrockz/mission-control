@@ -463,6 +463,37 @@ test "OpenSpec names keep their rules" {
 }
 
 ///|
+fn openspec_test_view(
+  store_path : String,
+  bundle_path : String,
+  content : String,
+  profile~ : @openspec.OpenSpecProfile = @openspec.OpenSpecProfile(),
+) -> (@view.ResourceView, @text.DocumentText) raise {
+  let sp = @okf.StorePath(store_path)
+  let bp = @okf.BundlePath(bundle_path)
+  let mut doc = @okf.Document(bp, sp, content)
+  if @openspec.derived_fields(doc) is Some(fields) {
+    doc = doc.with_derived(fields)
+  }
+  let text = @text.document_text(content)
+  let ws_path = @resource.WorkspacePath(store_path)
+  let subject = @view.Subject::Unbound(
+    at=@resource.Location::InWorkspace(ws_path),
+  )
+  let cls : Array[(&@view.Classifier, @view.FactOrigin)] = []
+  for c in @openspec.openspec_classifiers(dialects=profile.dialects()[:]) {
+    cls.push((c, @view.FactOrigin::BuiltIn))
+  }
+  let out = @okf.document_view(
+    doc,
+    subject~,
+    registry=@markdown.default_registry(),
+    classifiers=cls[:],
+  )
+  (out.view(), text)
+}
+
+///|
 test "an archived change has the archived state, and a task without a number has none" {
   let v = @openspec.view(tree_bundle())
   let first = @openspec.ChangeName("2026-01-01-first")
@@ -470,7 +501,10 @@ test "an archived change has the archived state, and a task without a number has
     fail("no archived change")
   }
   assert_eq(change.state, Archived)
-  let groups = @openspec.parse_tasks([(1, "- [ ] Write the docs")])
+  let (tv, ttext) = openspec_test_view(
+    "openspec/changes/c/tasks.md", "/changes/c/tasks.md", "- [ ] Write the docs\n",
+  )
+  let groups = @openspec.task_groups_of_view(tv, ttext)
   assert_eq(groups[0].tasks[0].number, None)
   assert_eq(groups[0].tasks[0].text, "Write the docs")
 }
@@ -544,16 +578,25 @@ test "export refuses names that a Windows file system cannot hold" {
 
 ///|
 test "requirement headings keep backticks, and a heading without a name is no requirement" {
-  let model = @openspec.parse_spec(@openspec.CapabilityPath("a"), [
-    (1, "## Requirements"),
-    (2, "### Requirement: Parse `okf_version`"),
-    (3, "It SHALL parse."),
-    (4, "### Requirement:"),
-    (5, "Orphan text."),
-    (6, "#### Scenario: Orphan"),
-    (7, "- **WHEN** a"),
-    (8, "- **THEN** b"),
-  ])
+  let profile = @openspec.OpenSpecProfile()
+  let content = [
+      "## Requirements", "### Requirement: Parse `okf_version`", "It SHALL parse.",
+      "### Requirement:", "Orphan text.", "#### Scenario: Orphan", "- **WHEN** a",
+      "- **THEN** b",
+    ].join("\n") +
+    "\n"
+  let (v, text) = openspec_test_view(
+    "openspec/specs/a/spec.md",
+    "/specs/a/spec.md",
+    content,
+    profile~,
+  )
+  let model = @openspec.SpecModel::of_view(
+    v,
+    text,
+    capability=@openspec.CapabilityPath("a"),
+    dialects=profile.dialects()[:],
+  )
   assert_eq(
     model.requirements
     .iter()
@@ -657,11 +700,10 @@ test "task numbers are normalized, and tasks before a heading have no group head
   assert_eq(a, b)
   assert_eq(a.compare(b), 0)
   assert_eq(a.to_string(), "1.2")
-  let groups = @openspec.parse_tasks([
-    (1, "- [ ] 1.1 First"),
-    (2, "## 2. Later"),
-    (3, "- [ ] 2.1 Second"),
-  ])
+  let (tv, ttext) = openspec_test_view(
+    "openspec/changes/c/tasks.md", "/changes/c/tasks.md", "- [ ] 1.1 First\n## 2. Later\n- [ ] 2.1 Second\n",
+  )
+  let groups = @openspec.task_groups_of_view(tv, ttext)
   assert_eq(groups.map(g => g.heading), [None, Some("2. Later")])
 }
 
@@ -838,5 +880,169 @@ test "native Requirement concepts are checked as EARS at their own path and line
   assert_eq(ears, [
     (Some("/reqs/r1.md"), Some(6)),
     (Some("/reqs/r1.md"), Some(7)),
+  ])
+}
+
+///|
+test "Task 4.2: two-lexicon fixture gives distinct subjects across view, SpecModel::of_view, and check_not_ears" {
+  let sentence = "The store SHALL save."
+  let plain_profile = @openspec.OpenSpecProfile()
+  let lex_profile = @openspec.OpenSpecProfile(
+    lexicon=@ears.Lexicon(systems=[@ears.Phrase("The store")]),
+  )
+
+  // 1. SpecModel::of_view with the two lexicons
+  let spec_md = "## Requirements\n\n### Requirement: Save\n\{sentence}\n\n#### Scenario: Saved\n- **WHEN** saved\n- **THEN** stored\n"
+  let (v_plain, t_plain) = openspec_test_view(
+    "openspec/specs/a/spec.md",
+    "/specs/a/spec.md",
+    spec_md,
+    profile=plain_profile,
+  )
+  let (v_lex, t_lex) = openspec_test_view(
+    "openspec/specs/a/spec.md",
+    "/specs/a/spec.md",
+    spec_md,
+    profile=lex_profile,
+  )
+  let m_plain = @openspec.SpecModel::of_view(
+    v_plain,
+    t_plain,
+    capability=@openspec.CapabilityPath("a"),
+    dialects=plain_profile.dialects()[:],
+  )
+  let m_lex = @openspec.SpecModel::of_view(
+    v_lex,
+    t_lex,
+    capability=@openspec.CapabilityPath("a"),
+    dialects=lex_profile.dialects()[:],
+  )
+  let subj_plain = m_plain.requirements[0].sentences[0].requirement().subject()
+  let subj_lex = m_lex.requirements[0].sentences[0].requirement().subject()
+  assert_not_eq(subj_plain, subj_lex)
+
+  // 2. OpenSpec view() on specification, spec delta, and native Requirement concept
+  let tree_set = @okf.DocumentSet::of_texts([
+    ("openspec/specs/a/spec.md", spec_md),
+    ("openspec/changes/c/proposal.md", "# C\n\nA change.\n"),
+    (
+      "openspec/changes/c/specs/a/spec.md",
+      "## ADDED Requirements\n\n### Requirement: Delta Save\n\{sentence}\n\n#### Scenario: S\n- **WHEN** a\n- **THEN** b\n",
+    ),
+  ])
+  let b_plain = @okf.load_bundle(tree_set, root=@okf.StoreDir("openspec"), profiles=[
+    plain_profile,
+  ])
+  let b_lex = @okf.load_bundle(tree_set, root=@okf.StoreDir("openspec"), profiles=[
+    lex_profile,
+  ])
+  let view_plain = @openspec.view(b_plain, profile=plain_profile)
+  let view_lex = @openspec.view(b_lex, profile=lex_profile)
+  assert_not_eq(
+    view_plain.specs[0].requirements[0].sentences[0].requirement().subject(),
+    view_lex.specs[0].requirements[0].sentences[0].requirement().subject(),
+  )
+  assert_not_eq(
+    view_plain.changes[0].deltas[0].deltas[0].requirements[0].sentences[0]
+    .requirement()
+    .subject(),
+    view_lex.changes[0].deltas[0].deltas[0].requirements[0].sentences[0]
+    .requirement()
+    .subject(),
+  )
+
+  let native_set = @okf.DocumentSet::of_texts([
+    ("kb/index.md", "---\nokf_version: \"0.2\"\n---\n"),
+    ("kb/specs/a.md", "---\ntype: Specification\ncapability: a\n---\n# a\n"),
+    (
+      "kb/reqs/save.md",
+      "---\ntype: Requirement\ncapability: a\nrequirement: Save\n---\n\{sentence}\n",
+    ),
+  ])
+  let nb_plain = @okf.load_bundle(native_set, root=@okf.StoreDir("kb"), profiles=[
+    plain_profile,
+  ])
+  let nb_lex = @okf.load_bundle(native_set, root=@okf.StoreDir("kb"), profiles=[
+    lex_profile,
+  ])
+  assert_not_eq(
+    @openspec.view(nb_plain, profile=plain_profile).specs[0].requirements[0].sentences[0]
+    .requirement()
+    .subject(),
+    @openspec.view(nb_lex, profile=lex_profile).specs[0].requirements[0].sentences[0]
+    .requirement()
+    .subject(),
+  )
+
+  // 3. check_not_ears with and without a system phrase in the lexicon
+  let noun_set = ears_tree("Store SHALL save.")
+  let noun_plain = @openspec.OpenSpecProfile()
+  let noun_lex = @openspec.OpenSpecProfile(
+    lexicon=@ears.Lexicon(systems=[@ears.Phrase("Store")]),
+  )
+  assert_eq(ears_findings(noun_set, noun_plain).map(f => f.0), [
+    "openspec-requirement-not-ears",
+  ])
+  assert_eq(ears_findings(noun_set, noun_lex), [])
+}
+
+///|
+test "Task 4.3: check_scenario_headings inspects view parts and ignores indented code blocks" {
+  let spec =
+    #|# a Specification
+    #|
+    #|## Requirements
+    #|
+    #|### Requirement: Scenarios
+    #|The system SHALL check scenarios.
+    #|
+    #|### Scenario: Level three
+    #|- **WHEN** a
+    #|- **THEN** b
+    #|
+    #|- Scenario: Bullet item
+    #|
+    #|**Scenario: Bold paragraph**
+    #|
+    #|    ### Scenario: In indented code
+    #|
+    #|```markdown
+    #|### Scenario: In fenced code
+    #|```
+    #|
+    #|#### Scenario: Valid
+    #|- **WHEN** a
+    #|- **THEN** b
+    #|
+  let set = @okf.DocumentSet::of_texts([("openspec/specs/a/spec.md", spec)])
+  let profiles : Array[&@okf.Profile] = [@openspec.OpenSpecProfile()]
+  let b = @okf.load_bundle(set, root=@okf.StoreDir("openspec"), profiles~)
+  let findings = @okf.validate(
+    @okf.Knowledge([b]),
+    [],
+    @okf.FixedClock(@okf.Instant::of_millis(0L)),
+    profiles~,
+  ).findings()
+  let scenario_findings = findings
+    .iter()
+    .filter(f => f.rule.to_string() == "openspec-scenario-heading")
+    .map(f => (f.line, f.message, f.hint))
+    .collect()
+  assert_eq(scenario_findings, [
+    (
+      Some(8),
+      "a scenario must use a `####` heading",
+      Some("Write `#### Scenario: <name>`."),
+    ),
+    (
+      Some(12),
+      "a scenario must use a `####` heading",
+      Some("Write `#### Scenario: <name>`."),
+    ),
+    (
+      Some(14),
+      "a scenario must use a `####` heading",
+      Some("Write `#### Scenario: <name>`."),
+    ),
   ])
 }

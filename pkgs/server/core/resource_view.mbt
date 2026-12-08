@@ -37,6 +37,7 @@ pub struct ViewContext {
   classifiers : ReadOnlyArray[(&@view.Classifier, @view.FactOrigin)]
   lexicon : @ears.Lexicon?
   caller_facts : ReadOnlyArray[(@view.Fact, @view.FactOrigin)]
+  limits : @packs.RegoClassifierLimits
 }
 
 ///|
@@ -46,12 +47,14 @@ pub fn ViewContext::ViewContext(
   classifiers~ : ArrayView[(&@view.Classifier, @view.FactOrigin)] = [],
   lexicon? : @ears.Lexicon,
   caller_facts~ : ArrayView[(@view.Fact, @view.FactOrigin)] = [],
+  limits~ : @packs.RegoClassifierLimits = @packs.RegoClassifierLimits::default(),
 ) -> ViewContext {
   {
     subject,
     classifiers: ReadOnlyArray::from_array(classifiers),
     lexicon,
     caller_facts: ReadOnlyArray::from_array(caller_facts),
+    limits,
   }
 }
 
@@ -112,16 +115,22 @@ pub fn resource_view_of(
   let metadata = metadata_facts_for_text(raw_path, text.as_str(), is_openspec)
   let classifiers : Array[(&@view.Classifier, @view.FactOrigin)] = []
   for c in base_purpose_classifiers() {
-    classifiers.push((c, @view.FactOrigin::BuiltIn))
+    classifiers.push(
+      (@packs.without_classifier_problems(c), @view.FactOrigin::BuiltIn),
+    )
   }
   if is_openspec {
     let profile = @openspec.OpenSpecProfile(lexicon?=context.lexicon)
-    for c in @openspec.openspec_classifiers(dialects=profile.dialects()[:]) {
+    for
+      c in @openspec.openspec_classifiers(
+        dialects=profile.dialects()[:],
+        limits=context.limits,
+      ) {
       classifiers.push((c, @view.FactOrigin::BuiltIn))
     }
   }
   for pair in context.classifiers {
-    classifiers.push(pair)
+    classifiers.push((@packs.without_classifier_problems(pair.0), pair.1))
   }
   let (outline, problems) : (@view.Outline, Array[@app.WireViewProblem]) = try
     registry.outline_for_workspace_path(ws_path, text)

@@ -131,6 +131,45 @@ trust_lower_facts = ["requirement-needs-scenario"]
 Only the configuration accepts `trust_lower_facts`; setting it in a bundle's
 `x-mission-control` frontmatter is reported as an unknown setting.
 
+### Rego classifiers and host limits
+
+When a classifier needs to inspect multiple parts or lines in order, write a
+Rego classifier in a YAML pack (`classify:` with `rego:`) or in a standalone
+`.rego` policy with rule-scope `# METADATA` (`custom.okf.classifier`).
+
+- **Single-document input:** `input` provides `resource.facts`, `parts`
+  (omitting `parent`, `level`, `title`, and range keys when absent, with no
+  `null`), `lines` (omitting `part` when a line lies outside all parts), and
+  `ranges`, with only the facts that the classifier's layer trusts and no
+  `origin`, path, links, or other documents. `time.now_ns()` is fixed at `0`.
+- **Output and origin:** The target rule returns a set or array of
+  `{"part", "key", "value"}` objects (with optional `"start"` and `"end"` code
+  points). Each fact gets the origin of its rule layer (or `BuiltIn` for a
+  built-in profile); an `"origin"` key in the output is rejected.
+- **Failures and `classifier-problem`:** A failing Rego classifier gives none
+  of its facts and records one full-resource `classifier-problem` fact
+  (`<name> in <source>: <cause>`). No classifier of any tier sees
+  `classifier-problem` in its input. `kb validate` reports each non-frontmatter
+  origin under `rego-classifier-failed` (default `error`; only the policy root
+  can change or turn it off, and user checks named `rego-classifier-failed` are
+  refused with `rule-override-refused`).
+- **Host limits:** `1,000,000` steps per classifier, `4,000,000` granted steps
+  per view across non-built-in classifiers, `max(10,000, 4 * lines)` fact
+  objects, and `max(1,048,576, 4 * text_code_points)` code points.
+- **Admission limits (`ADMIT-1`):** `kb validate`, `kb rules check`, and the
+  server admit at most `256` rule packs and standalone policies per rule plan
+  (in order: policy root, bundle layers, command line), at most `262,144` bytes
+  per file, and at most `128` Rego classifiers, checked before reading or
+  compiling.
+- **Reserved metadata key (`FMT-1`):** Starting with the wave B release of
+  `moonrockz/okf` (development `0.10.0`), `custom.okf.classifier` is reserved:
+
+| Policy file | Earlier reader | Current reader |
+| --- | --- | --- |
+| One rule with `custom.okf.rule` and `custom.okf.classifier` | Loads one check | Refuses the file, naming the rule and `custom.okf.classifier` |
+| Separate check rule and classifier rule | Loads only the check | Loads both check and classifier |
+| Only classifier rules | Refuses the file | Loads the classifiers |
+
 ## Scoring rules, weights and the formula
 
 Any rule with a positive `weight` (`0` to `100`, up to 6 decimal places) is a

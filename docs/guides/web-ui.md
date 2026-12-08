@@ -110,6 +110,31 @@ and pairs them only when their fingerprints match.
   clause. Any prose before the first requirement of a section stays in a section
   card above those requirement cards. The Knowledge Base reader renders the same
   file as section cards with tags only.
+- **One OpenSpec reader across Plan, Build, Review, and `kb validate`:** The
+  server OpenSpec adapter builds its requirement deltas, scenario clauses, task
+  items, and diagnostics from the same `ResourceView` projections (including
+  the built-in Rego classifiers `openspec-renames` and `openspec-tasks`) that
+  Review cards and `kb validate` read. A heading without a name (`### Requirement:`)
+  or a section tagged `type: Requirement` only by a workspace pack produces no
+  requirement card and is not counted. If a Rego classifier fails or exceeds a
+  host limit, the view records a `classifier-problem` fact and the intent
+  projection records a `ParseProblem` diagnostic for that document.
+
+  | Text | Before | After |
+  | --- | --- | --- |
+  | `## added requirements` in lower case | Not read | Read |
+  | `### Requirement:` before the first delta heading or under another level-2 heading | Not read | Read with kind `Added` |
+  | `### Requirement:` with no name | Card titled `Requirement` | No card and not counted |
+  | A requirement heading or task line in a fenced code block | Read | Not read |
+  | `- WHEN ...` without `**` marks | Read | Not read |
+  | `- **when** ...` in lower case or `- **GIVEN** ...` | Not read | Read as a WHEN clause |
+  | Two `- **WHEN**` clauses in one scenario | Joined with a space | Joined with ` AND ` |
+  | `* [x] 2.1 ...` and `- [~] 2.2 ...` | Not a task | Read as tasks (the second is not done) |
+  | `- [ ] 1. Write the docs` | Code `1.` | Empty code; label keeps `1.` |
+  | A spec delta with only renames | `EmptySpec` diagnostic | No `EmptySpec` diagnostic |
+
+  For the full table of intended differences from the removed line parsers, see
+  [OKF and OpenSpec](okf-and-openspec.md#one-reader-for-openspec-files).
 - **Documents without a view:** While the first view is loading, **Structured**
   mode shows untagged section cards from the document lines. Documents from a
   mounted folder outside the workspace tree also use those untagged section
