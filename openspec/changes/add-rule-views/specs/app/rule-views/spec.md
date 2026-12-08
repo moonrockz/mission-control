@@ -51,7 +51,7 @@ The server SHALL give for each policy whether the plan of the policy root has it
 - **THEN** the reply says that the plan of the policy root does not have `okf-v0.3`, and gives the source IDs of `new` and `next`, in that order
 
 ### Requirement: Policies of a workspace
-The server SHALL give in each reply of `read_rule_plan` each policy of the workspace with a key, its name, its kind, its layer and its number of rules: the configuration, each source of the policy root, each built-in rule set of a plan of the workspace, the rules of the merge itself, the gate policy, and the settings and each source of each bundle layer with its actual kind. The key SHALL be the same for one policy in each reply of the workspace. The list SHALL be the same for each scope.
+The server SHALL give in each reply of `read_rule_plan` each policy of the workspace with a key, its name, its kind, its layer and the number of rules that it declares: the configuration, each source of the policy root, each built-in rule set of a plan, the rules of the merge itself, the gate policy, and the settings and each source of each bundle layer with its actual kind. The key SHALL be the same for one policy in each reply of the workspace. The list SHALL be the same for each scope.
 
 #### Scenario: Policies of the example
 - **WHEN** the configuration uses the `openspec` profile, `rules/decisions.yaml` with two rules and `policies/review.rego` with one rule, and the bundle layer of `design` uses `rules/team-design.yaml` with three rules
@@ -67,7 +67,11 @@ The server SHALL give in each reply of `read_rule_plan` each policy of the works
 
 #### Scenario: Profile of a bundle that the policy root also uses
 - **WHEN** the configuration uses the `openspec` profile and the bundle layer of `design` has `x-mission-control.use` with `openspec`
-- **THEN** the reply lists the profile `openspec` of the bundle layer of `design` with 0 rules, the profile `openspec` of the policy root keeps its rules, and the reply has a problem for each refused duplicate rule
+- **THEN** the reply lists the profile `openspec` of the bundle layer of `design` with the number of rules that it declares, the reply of the bundle `design` has no rule of that profile of the bundle layer, the profile `openspec` of the policy root keeps its rules, and the reply has a problem for each refused duplicate rule
+
+#### Scenario: Root pack that a built-in rule wins in one plan
+- **WHEN** a pack of the policy root defines only `log-has-frontmatter`, the bundle `old` uses OKF v0.2, and the bundle `new` uses OKF v0.3, which also defines `log-has-frontmatter`
+- **THEN** each reply lists the pack with 1 declared rule, the reply of `old` has the rule of the pack, and the reply of `new` has the rule of `okf-v0.3` and a duplicate definition problem that names the pack
 
 #### Scenario: Built-in rule sets of two OKF versions
 - **WHEN** the bundle `old` uses OKF v0.2 and the bundle `new` uses OKF v0.3
@@ -87,6 +91,13 @@ The server SHALL give for each rule pack and each standalone Rego policy the res
 #### Scenario: Built-in profile
 - **WHEN** a client invokes `read_rule_plan` for a workspace whose configuration uses the `openspec` profile
 - **THEN** the policy `openspec` has no check, no tests and no digest
+
+### Requirement: Policy file that is too large
+IF a rule pack or a standalone Rego policy is larger than 262144 bytes in the size that the file system gives, THEN the server SHALL read none of its text and SHALL give it the state too large with its path, its size and the limit, with no check, no tests, no digest and no line.
+
+#### Scenario: Pack that is too large
+- **WHEN** `rules/huge.yaml` of the policy root has 262145 bytes
+- **THEN** the server reads 0 bytes of its text, the reply gives the pack the state too large with the path, the size 262145 and the limit 262144, and no digest, and the reply of the policy root has the finding of `rule-pack-invalid` that names the limit
 
 ### Requirement: Tests of a rule pack
 The server SHALL run the tests of a rule pack with the fixture folder of each test, relative to the pack, read with the bounded reads of the policy files of a rule plan inside the bundle or the workspace that owns the pack. IF a fixture is absent, cannot be read, is outside that bundle or workspace, or breaks a bounded read, THEN the server SHALL give that test an error result and a problem that names the fixture.
@@ -123,7 +134,15 @@ The server SHALL find the tests of a standalone Rego policy in its own text and 
 - **THEN** the reply gives `policies/review.rego` a passed check, a suite error with the message of the compiler and no test case
 
 ### Requirement: Score note of a policy
-The server SHALL give for each policy whether its own rules have weights, and for a source of a bundle layer each scoring rule that one of its rules replaces in an applied step. A rule that a bundle layer defines SHALL have the weight zero, and the server SHALL NOT say that a source of a bundle layer cannot change a score.
+The server SHALL give for each policy whether its own rules can have a weight, and for a source of a bundle layer each scoring rule that one of its rules replaces in an applied step. A rule that a bundle layer defines SHALL have the weight zero. The server SHALL NOT say that a source of a bundle layer cannot change a score. WHERE a bundle layer names a profile of the product, the server SHALL say that the profile is product code that can change a score.
+
+#### Scenario: Pack of the policy root with no weighted rule
+- **WHEN** `rules/zero.yaml` of the policy root has one rule with the weight zero
+- **THEN** the reply says that the rules of `rules/zero.yaml` can have a weight, and gives that rule the effective weight 0
+
+#### Scenario: Profile of the product of a bundle
+- **WHEN** the bundle layer of `design` has `x-mission-control.use` with the profile `openspec`
+- **THEN** the reply says that the profile `openspec` of the bundle layer of `design` is product code that can change a score
 
 #### Scenario: Weight in a pack of a bundle
 - **WHEN** a rule of `rules/team-design.yaml` in the bundle layer of `design` has `weight: 2`
@@ -134,7 +153,7 @@ The server SHALL give for each policy whether its own rules have weights, and fo
 - **THEN** the reply gives `rules/team-design.yaml` the replaced scoring rule `decision-needs-owner` with the weight 5
 
 #### Scenario: Score that the replacement changes
-- **WHEN** a document of the bundle `design` has one finding of `decision-needs-owner` in the plan of the policy root, and the bundle layer of `design` applies the replacement of `decision-needs-owner`
+- **WHEN** `rules/decisions.yaml` gives `decision-needs-owner` the weight 5, the configuration marks it as overridable, `rules/team-design.yaml` of the bundle layer of `design` defines `design-decision-needs-owner` with `replaces: decision-needs-owner`, and a document of `design` has one finding of `decision-needs-owner` in the plan of the policy root
 - **THEN** the score of that document in the bundle `design` does not lose the 5 points of that finding, and the reply names `decision-needs-owner` as a scoring rule that `rules/team-design.yaml` replaces
 
 ### Requirement: Rules in a rule plan reply
@@ -179,8 +198,12 @@ The server SHALL give for each rule one step for the policy root, and, when the 
 - **THEN** in the reply for the bundle `design`, the step of the bundle layer of `design` of that rule names no change
 
 #### Scenario: Different decisions of two bundles
-- **WHEN** the configuration sets `link-broken` to `warning` and marks it as overridable, the bundle layer of `design` sets it to `error`, the bundle layer of `ops` asks no change, and a client invokes `read_rule_plan` with the scope of the policy root
-- **THEN** `link-broken` has the effective severity warning and only the step of the policy root
+- **WHEN** `kb.severity` of `mission-control.toml` sets `link-broken` to `warn` and the configuration marks it as overridable, the bundle layer of `design` sets it to `error`, the bundle layer of `ops` asks no change, and a client invokes `read_rule_plan` with the scope of the policy root
+- **THEN** `link-broken` has the effective severity warning and only the step of the policy root, which has the severity warning from `kb.severity` of `mission-control.toml`, applied
+
+#### Scenario: Rule that names itself
+- **WHEN** `rules/team-design.yaml` defines `self-check` with `replaces: self-check`
+- **THEN** in the reply for the bundle `design`, `self-check` is active, and its step of the bundle layer of `design` has one replacement of `self-check`, not applied because the rule names itself
 
 #### Scenario: Two sources of one permit
 - **WHEN** `rules/decisions.yaml` gives `decision-needs-owner` the key `trust-lower-facts: true`, and the configuration names the same rule in `kb.trust_lower_facts`
@@ -235,6 +258,13 @@ WHILE the scope is the policy root, the server SHALL NOT give a finding of a rul
 - **WHEN** `frontmatter-invalid` of `okf-v0.2` reports `old/index.md`, and `frontmatter-invalid` of `okf-v0.3` reports `new/index.md`
 - **THEN** the reply of the bundle `old` gives `old/index.md` to the row of `frontmatter-invalid` of `okf-v0.2`, and the reply of the bundle `new` gives `new/index.md` to the row of `frontmatter-invalid` of `okf-v0.3`
 
+### Requirement: Findings of the rules of the merge
+The server SHALL give each finding of a rule of the merge itself, `rego-classifier-failed` included, 0 points, also when a layer asks a weight for that rule. The server SHALL count each such finding with the severity error for the gate `Error Findings`.
+
+#### Scenario: Failed classifier with a weight of the configuration
+- **WHEN** the configuration gives `rego-classifier-failed` the weight 5, and a classifier of the bundle `design` fails for `design/adr-1.md` of the live change `add-status`
+- **THEN** the reply gives the finding of `rego-classifier-failed` for `design/adr-1.md` the severity error and 0 points, the rule the effective weight 0, and `add-status` as an item that fails `Error Findings`
+
 ### Requirement: Gates in a rule plan reply
 The server SHALL give for each gate of the gate policy its name, its description, whether `allow` needs it, and the IDs of the live intent items that fail it, from an evaluation with the same inputs as the plan of the reply. IF the server cannot evaluate the gates, THEN the reply SHALL say that the failing items are not available, with the reason.
 
@@ -244,7 +274,7 @@ The server SHALL give for each gate of the gate policy its name, its description
 
 #### Scenario: Item that starts to pass
 - **WHEN** the live change `add-status` fails the gate `Error Findings`, the error finding goes, and a client invokes `read_rule_plan` again
-- **THEN** the new reply gives no item that fails `Error Findings`
+- **THEN** the new reply does not give `add-status` as an item that fails `Error Findings`
 
 ### Requirement: Bounded reads for a rule plan
 The server SHALL read each committed project configuration file, rule pack, standalone Rego policy, Rego test file and fixture file with the bounded reads of the policy files of a rule plan, inside the bundle or the workspace that owns it. IF a file is outside that bundle or workspace after the symbolic links are resolved, is not a regular file or is larger than the limit of its read, THEN the server SHALL read no content of that file, and the reply SHALL have a problem that names the file.
@@ -254,14 +284,29 @@ The server SHALL read each committed project configuration file, rule pack, stan
 - **THEN** the server reads no content of that file, the reply gives `policies/review.rego` the result that its tests did not run, and the reply has a problem that names `policies/review_test.rego`
 
 ### Requirement: Work limits of a rule plan read
-The server SHALL apply to each `read_rule_plan` request a limit on the fixture files that it reads, a limit on the Rego steps of all tests, and a limit on the size of the reply. WHEN a limit stops work, the server SHALL give the tests that did not run as not run, and the reply SHALL say that it is incomplete and name the work that it omits.
+The server SHALL apply to each `read_rule_plan` request a limit on the fixture files that it reads, a limit on the Rego steps of all tests, and a limit on the size of the reply. WHEN a limit stops work, the server SHALL keep the result of each test that ran, SHALL give the number of tests of each policy that did not run with the reason, and the reply SHALL name the omitted work. The server SHALL give fewer than the first 50 findings of a rule only when the size limit omits findings.
 
-#### Scenario: Small limit of test steps
-- **WHEN** the limit of Rego steps of a request is smaller than the steps of the tests of `policies/review.rego`
-- **THEN** the reply gives `rules/decisions.yaml` its test results, gives `policies/review.rego` the result that its tests did not run because of the limit, and says that it is incomplete
+#### Scenario: Limit of test steps in a suite
+- **WHEN** `policies/review.rego` has two tests and no other policy has a Rego test, and the limit of Rego steps of a request is larger than the steps of the first test and smaller than the steps of the two tests
+- **THEN** the reply gives `policies/review.rego` one passed test and one test that did not run because of the limit, and names the tests of `policies/review.rego` as omitted work
+
+#### Scenario: Omitted tests and many findings
+- **WHEN** a limit omits the tests of `policies/review.rego`, the size limit omits no finding, and `link-broken` has 51 findings
+- **THEN** the reply gives `link-broken` the number 51 and 50 findings
+
+#### Scenario: Size limit that omits findings
+- **WHEN** the size limit of the reply stops the findings of `link-broken` after 49 of its 51 findings
+- **THEN** the reply gives `link-broken` the number 51 and 49 findings, and names findings as omitted work
+
+### Requirement: Rule plan larger than the reply limit
+IF the reply without findings and without test results is larger than the limit on the size of the reply, THEN the server SHALL reply with a result that gives that limit, the size of that reply and the numbers of policies and rules, and SHALL give no plan.
+
+#### Scenario: Rule texts larger than the limit
+- **WHEN** the limit on the size of the reply is 1000 bytes, and the check texts of the rules of the plan have 2000 bytes
+- **THEN** the server replies with the result that the plan is too large, with the limit 1000, the size and the numbers of policies and rules
 
 ### Requirement: Rule plan with settings that are not valid
-IF the configuration or a bundle layer cannot be read or has a setting that is not valid, THEN the reply of `read_rule_plan` SHALL have a problem that names the file and the key, and SHALL have the rules of the plan that the server uses for scores in the same state.
+IF the configuration cannot be read, or the configuration or a bundle layer has a setting that is not valid, THEN the reply of `read_rule_plan` SHALL have a problem that names the file and the key, and SHALL have the rules of the plan that the server uses for scores in the same state.
 
 #### Scenario: Severity that is not valid
 - **WHEN** the configuration has `kb.severity` with `link-broken = "loud"`
@@ -271,12 +316,27 @@ IF the configuration or a bundle layer cannot be read or has a setting that is n
 - **WHEN** `mission-control.toml` has a TOML syntax error
 - **THEN** the reply has a problem that names `mission-control.toml`, and the configuration policy shows the problem
 
+### Requirement: Rule plan of a bundle layer that cannot be read
+WHEN the server makes the plan of a bundle without its bundle layer under the requirement `Bundle layer that cannot be read` of `app/scorecards-and-sdlc`, the reply of `read_rule_plan` for the scope of that bundle SHALL have that same plan and the same problem, and SHALL have no group and no settings entry for that bundle layer.
+
+#### Scenario: Bundle index larger than the limit in the view
+- **WHEN** the root `index.md` of the bundle `design` is larger than 2 MiB, and a client invokes `read_rule_plan` with the scope of `design`
+- **THEN** the reply has the rules of the plan of the policy root, the bundle `design` in its bundles, no policy of the bundle layer of `design`, and the problem that `read_scorecard` gives for a document of `design`, which names `design/index.md` and the limit
+
 ### Requirement: Rule plan with a policy file that is not valid
-IF a rule pack or a standalone Rego policy does not pass its check, THEN the reply of `read_rule_plan` SHALL give that policy the failed check with its line and its message, no rule and no test result, SHALL give one finding of `rule-pack-invalid` of the rules of the merge for it, and SHALL give each other rule of the plan.
+IF a rule pack or a standalone Rego policy does not pass its check, THEN each reply of `read_rule_plan` SHALL give that policy the failed check with its line and its message, no rule, no test result and a problem that names the file, and SHALL give each other rule of the plan. The reply SHALL give a finding of `rule-pack-invalid` for that policy only when the evaluation of the scope reports it.
 
 #### Scenario: Rule name that is not valid
 - **WHEN** a rule of `rules/decisions.yaml` has the name `Decision_Owner`
-- **THEN** the reply gives `rules/decisions.yaml` a failed check with the line of that name and 0 rules, the rule `rule-pack-invalid` of the rules of the merge has one finding that names the pack, and the rule of `policies/review.rego` is in the reply
+- **THEN** the reply of the policy root gives `rules/decisions.yaml` a failed check with the line of that name and 0 rules, the rule `rule-pack-invalid` of the rules of the merge has one finding that names the pack, and the rule of `policies/review.rego` is in the reply
+
+#### Scenario: Replaced rule for packs that are not valid
+- **WHEN** `rules/own-invalid.yaml` of the policy root defines `team-pack-invalid` with `replaces: rule-pack-invalid`, and `rules/decisions.yaml` does not pass its check
+- **THEN** the reply gives `rules/decisions.yaml` the failed check and a problem that names it, and gives no finding of `rule-pack-invalid`
+
+#### Scenario: Pack of a sibling bundle that is not valid
+- **WHEN** `rules/ops.yaml` of the bundle layer of `ops` does not pass its check, and a client invokes `read_rule_plan` with the scope of the bundle `design`
+- **THEN** the reply lists `rules/ops.yaml` with the failed check, and gives no finding of `rule-pack-invalid` that names `rules/ops.yaml`
 
 ### Requirement: Rules view of the Knowledge perspective
 WHILE a project is open, the UI SHALL offer the view `Rules` in the Knowledge perspective after `Data Dictionary` and `Knowledge Base`. WHEN a user selects `Rules` for a live workspace, the UI SHALL show the policy list, the rule list and the rule detail. WHILE no live workspace is open, the view SHALL state that it needs a live workspace.
@@ -290,26 +350,44 @@ WHILE a project is open, the UI SHALL offer the view `Rules` in the Knowledge pe
 - **THEN** the view states that it needs a live workspace and calls no command
 
 ### Requirement: Policy list of the Rules view
-The UI SHALL show in the policy list the entry `All rules` first, then the group `Policy root`, then one group for each bundle with a bundle layer, and then the group `Gates`. Each entry SHALL show its name, its kind and its number of rules, and the configuration and the settings of a bundle layer SHALL show their number of changes.
+The UI SHALL show in the policy list the entry `All rules` first, then the group `Policy root`, then one group for each bundle with a bundle layer, and then the group `Gates`. Each entry SHALL show its name, its kind and the number of rules that it declares, or `too large`, and the configuration and the settings of a bundle layer SHALL show their number of changes.
 
 #### Scenario: Policy list of the example
 - **WHEN** the reply has the policies of the example
 - **THEN** the policy list shows `All rules`, the group `Policy root` with `mission-control.toml`, `openspec`, `advisory`, `merge`, `rules/decisions.yaml` with 2 rules and `policies/review.rego` with 1 rule, the group of the bundle `design` with `rules/team-design.yaml` with 3 rules, and the group `Gates`
 
 ### Requirement: Rule list and policy header
-WHEN a user selects a policy, the UI SHALL show a header with its kind, its layer, the result of its check and of its tests, its digest and its score note, and SHALL show the rules of that policy in the merge order. The score note of a source of a bundle layer SHALL say that its own rules have no weight, and SHALL name each scoring rule that one of its rules replaces.
+WHEN a user selects a policy, the UI SHALL show a header with its kind, its layer, the result of its check and of its tests, its digest and its score note, and SHALL show the rules of that policy in the merge order. The score note of a source of a bundle layer SHALL say that its own rules have no weight, and SHALL name each scoring rule that its rules replace. The score note of a profile of the product that a bundle layer names SHALL say that the profile is product code that can change a score.
 
 #### Scenario: Pack of the policy root
 - **WHEN** a user selects `rules/decisions.yaml`
-- **THEN** the header shows the kind rule pack, the policy root, a passed check, `6 of 6 tests pass`, the digest and the note that its rules can change a score, and the list shows `decision-needs-owner` and `requirement-scenario-limit`
+- **THEN** the header shows the kind rule pack, the policy root, a passed check, `6 of 6 tests pass`, the digest and the note that its rules can have a weight, and the list shows `decision-needs-owner` and `requirement-scenario-limit`
 
 #### Scenario: Pack of a bundle layer
 - **WHEN** a user selects `rules/team-design.yaml`
 - **THEN** the header shows the bundle layer of `design`, the note that the rules of the pack have no weight, and the note that the pack replaces the scoring rule `decision-needs-owner` with the weight 5
 
+#### Scenario: Profile of the product in a bundle
+- **WHEN** a user selects the profile `openspec` of the bundle layer of `design`
+- **THEN** the header says that the profile is product code and can change a score in the bundle `design`
+
 #### Scenario: Short digest
 - **WHEN** a user selects `rules/decisions.yaml`, whose digest is `fnv1a64:9f2c41e07b3d5a18`
 - **THEN** the header shows `9f2c41e`, and the full digest is the accessible name and the title of that text
+
+### Requirement: Policy that is too large
+WHEN a user selects a policy in the state too large, the UI SHALL show `too large`, its size and the limit in its header, and SHALL show no digest, no check result and no test result.
+
+#### Scenario: Header of a pack that is too large
+- **WHEN** the reply gives `rules/huge.yaml` the state too large with the size 262145 and the limit 262144, and a user selects it
+- **THEN** the header shows `too large`, 262145 bytes and the limit 262144 bytes, and no digest
+
+### Requirement: Rule list counts in the plan of the scope
+WHEN a selected policy has fewer rules in the plan of the scope than it declares, the UI SHALL show the two numbers in the header of the policy.
+
+#### Scenario: Declared rules of a bundle profile
+- **WHEN** the profile `openspec` of the bundle layer of `design` declares 7 rules, and the plan of `design` has none of them
+- **THEN** the header shows that the profile declares 7 rules and has 0 rules in this plan
 
 ### Requirement: Filters of the rule list
 The UI SHALL show the filter chips `All`, `Scoring`, `Changed` and `Not active`, each with the number of rules of the selected entry that it shows. The chip `Scoring` SHALL show each active rule with an effective weight above zero, the chip `Changed` each rule with a change from a setting or with a replacement, and the chip `Not active` each rule that is turned off or replaced. WHEN a filter hides the selected rule, the UI SHALL select the first rule that the filter shows.
@@ -346,18 +424,18 @@ WHEN a user selects `All rules`, the UI SHALL show each rule of the plan of the 
 - **THEN** `All rules` shows the rules of the plan of the policy root, and `decision-needs-owner` is active
 
 #### Scenario: Scope of a bundle without settings
-- **WHEN** the reply lists the bundle `notes` with no bundle layer, and a user opens the scope choice of `All rules`
+- **WHEN** the reply lists the bundle `design` with a bundle layer and the bundle `notes` with no bundle layer, and a user opens the scope choice of `All rules`
 - **THEN** the choice offers the policy root, `design` and `notes`
 
 ### Requirement: Policy outside the plan of the policy root
-WHEN a user selects a policy that the plan of the policy root does not have, the UI SHALL use the plan of the first bundle in the bundle list of the reply whose plan has that policy, and SHALL show that bundle in the scope choice.
+WHEN a user selects a policy that the plan of the policy root does not have, the UI SHALL use the plan of the first bundle in the bundle list of the reply whose plan has that policy, and SHALL show that bundle in a scope choice in the header of the policy.
 
 #### Scenario: Policy that only the plans of bundles have
 - **WHEN** the plan of the policy root does not have `okf-v0.3`, the reply gives the bundles `new` and `next` for it, and a user selects `okf-v0.3`
-- **THEN** the UI uses the plan of the bundle `new`, and the scope choice shows `new`
+- **THEN** the UI uses the plan of the bundle `new`, and the header of `okf-v0.3` has a scope choice whose visible value is `new`
 
 ### Requirement: Rule detail
-The UI SHALL show for the selected rule its name, the pills of its effective severity, of its weight or `no weight`, of its state when it is not active, `overridable` when the policy root marks it, and `replacement refused` when the merge refused its replacement, and the tabs `Rule`, `Layers` and `Findings` with the number of its findings.
+The UI SHALL show for the selected rule its name, the pills of its effective severity, of its weight, or `no weight`, or `no points` for a rule of the merge itself, of its state when it is not active, `overridable` when the policy root marks it, and `replacement refused` when the merge refused its replacement, and the tabs `Rule`, `Layers` and `Findings` with the number of its findings.
 
 #### Scenario: Weighted rule of the configuration
 - **WHEN** a user selects `requirement-scenario-limit`
@@ -387,11 +465,15 @@ The `Rule` tab SHALL show the description of the rule, a note for a rule that is
 - **THEN** the `Rule` tab of A in the plan of `design` shows that the merge refused the replacement by B, that A runs and that B does not run
 
 ### Requirement: Layers tab of the rule detail
-The `Layers` tab SHALL show what each layer of the reply did to the rule, in layer order: the policy that defines the rule with its default severity and weight, then each step of the reply, each with each change, the source of the request, and whether the merge applied it or refused it. WHILE the scope is the policy root, the tab SHALL show no step of a bundle layer, and SHALL show a hint to select the scope of a bundle.
+The `Layers` tab SHALL show what each layer of the reply did to the rule, in layer order: the policy that defines the rule with its default severity and weight, then each step of the reply, each with each change, the source of the request, and whether the merge applied it, refused it or did not apply it. WHILE the scope is the policy root, the tab SHALL show no step of a bundle layer, and SHALL show a hint to select the scope of a bundle.
 
 #### Scenario: Weight of the configuration
 - **WHEN** a user selects `requirement-scenario-limit` in the plan of the policy root
 - **THEN** the `Layers` tab shows `rules/decisions.yaml` with info and the weight 0.25, and the policy root with the weight 0.5 from `kb.weight` of `mission-control.toml`, and no bundle layer
+
+#### Scenario: Change that is not applied
+- **WHEN** a user selects `self-check`, which names itself in `replaces`, in the plan of the bundle `design`
+- **THEN** the `Layers` tab shows the replacement of `self-check` from `rules/team-design.yaml`, not applied because the rule names itself
 
 #### Scenario: Hint in the scope of the policy root
 - **WHEN** the bundle layer of `design` raises the weight of `requirement-scenario-limit`, and a user opens the `Layers` tab of that rule in the plan of the policy root
@@ -432,12 +514,12 @@ WHEN a user selects the configuration in the policy list, the UI SHALL show a he
 - **THEN** the configuration entry does not show `requirement-scenario-limit`, and does not count it as a change
 
 #### Scenario: Two files of the configuration
-- **WHEN** `mission-control.toml` sets the severity of `link-broken`, and `.config/mission-control/config.toml` turns off `frontmatter-unknown-key`
+- **WHEN** `mission-control.toml` sets the severity of `link-broken`, and `mission-control.yaml` beside it turns off `frontmatter-unknown-key`
 - **THEN** the header names the two files, and the `Layers` tab of each rule names the file of its setting
 
 #### Scenario: Setting of the local override file
-- **WHEN** `mission-control.local.toml` beside `mission-control.toml` gives `requirement-scenario-limit` the weight 3, and no committed project configuration file sets that weight
-- **THEN** the rule plan does not have the weight 3, and the view does not name `mission-control.local.toml`
+- **WHEN** `rules/decisions.yaml` gives `requirement-scenario-limit` the weight 0.25, no committed project configuration file sets that weight, and `mission-control.local.toml` beside `mission-control.toml` gives it the weight 3
+- **THEN** the rule has the effective weight 0.25 in the rule plan, and the view does not name `mission-control.local.toml`
 
 #### Scenario: Setting of the user file
 - **WHEN** the user configuration file gives `requirement-scenario-limit` the weight 3, and no committed project configuration file sets that weight
@@ -447,8 +529,12 @@ WHEN a user selects the configuration in the policy list, the UI SHALL show a he
 WHEN a user selects the entry `merge`, the UI SHALL show the rules of the merge itself from the reply: `rule-override-refused`, `rule-disabled`, `rule-pack-invalid` and `rego-classifier-failed`.
 
 #### Scenario: Pack that is not valid
-- **WHEN** `rules/decisions.yaml` does not pass its check, and a user selects `merge`
+- **WHEN** `rules/decisions.yaml` does not pass its check, and a user selects `merge` in the scope of the policy root
 - **THEN** the list shows `rule-pack-invalid` with one finding that names `rules/decisions.yaml`, and the entry `rules/decisions.yaml` shows 0 rules
+
+#### Scenario: Rule of the merge with no points
+- **WHEN** a user selects `rego-classifier-failed`, and the configuration gives it the weight 5
+- **THEN** the detail shows the pill `no points`, and the `Layers` tab shows the weight 5, refused because a rule of the merge takes no points
 
 ### Requirement: Gate policy entry of the policy list
 WHEN a user selects the gate policy, the UI SHALL show each gate of the reply in the rule list, and SHALL show for the selected gate its description, whether `allow` needs it, and each live intent item of the reply that fails it. WHEN the reply says that the failing items are not available, the UI SHALL say so and SHALL show no item.
@@ -481,7 +567,7 @@ The UI SHALL read the rule plan of a scope when the view opens or the scope chan
 - **THEN** the UI reads the plan of the policy root again
 
 ### Requirement: Replies in the order of the requests
-The UI SHALL keep a reply only when it is the reply of the last request for its workspace and scope, and SHALL drop a reply for a workspace that is not open. WHEN a new reply comes, the UI SHALL keep the selected policy by its key, and SHALL select `All rules` when the reply does not have that key.
+The UI SHALL keep a reply only when it is the reply of the last request for its workspace and scope, and SHALL drop a reply for a workspace that is not open. WHEN a new reply of the selected scope comes, the UI SHALL keep the selected policy by its key, and SHALL select `All rules` when the reply does not have that key. A reply of a different scope SHALL change no selection and no focus.
 
 #### Scenario: Replies in the reverse order
 - **WHEN** a user selects `Refresh` two times, and the reply of the second request comes before the reply of the first
@@ -491,6 +577,10 @@ The UI SHALL keep a reply only when it is the reply of the last request for its 
 - **WHEN** a read of the workspace `main` is open, and a user opens the workspace `review` before the reply comes
 - **THEN** the UI drops the reply of `main`
 
+#### Scenario: Late reply of a scope that is not selected
+- **WHEN** a user selects `Refresh` in the scope of the policy root, selects `rules/team-design.yaml` and the rule `design-diagram-needs-caption`, and then the reply of the policy root comes
+- **THEN** the UI keeps the reply of the policy root, and `design-diagram-needs-caption` stays selected and has focus
+
 #### Scenario: Policy added before the selection
 - **WHEN** `policies/review.rego` is selected, a user adds `rules/extra.yaml` before it in the configuration and selects `Refresh`
 - **THEN** `policies/review.rego` stays selected
@@ -498,6 +588,13 @@ The UI SHALL keep a reply only when it is the reply of the last request for its 
 #### Scenario: Policy removed
 - **WHEN** `policies/review.rego` is selected, a user removes it from the configuration and selects `Refresh`
 - **THEN** `All rules` is selected
+
+### Requirement: Rule plan that is too large for a reply
+WHEN the reply says that the plan of the scope is larger than the reply limit, the view SHALL show a notice with the limit, the size and the numbers of policies and rules, and SHALL show no pane of that plan.
+
+#### Scenario: Notice of a plan that is too large
+- **WHEN** the reply of the policy root says that the plan has 40 policies and 40 rules and is larger than the limit of 8388608 bytes
+- **THEN** the view shows a notice with the limit, the size, 40 policies and 40 rules, and no rule list
 
 ### Requirement: Kept tab of the rule detail
 WHEN a user selects a different rule, the UI SHALL keep the selected tab of the rule detail.

@@ -3,10 +3,22 @@
 ## ADDED Requirements
 
 ### Requirement: Rule plan commands
-The contracts SHALL give one typed definition of the command `read_rule_plan`, of its request with a workspace and a scope, and of its reply with the scope, the bundles of the workspace tree, the policies of the workspace, the rules of the plan with their steps and findings, the gate policy, the problems and whether the reply is complete. The contracts SHALL write each union of these types in the union encoding of the coding standards.
+The contracts SHALL give one typed definition of the command `read_rule_plan`, of its request with a workspace and a scope, and of its reply: the plan with the scope, the bundles, the policies, the rules with their steps and findings, the gate policy, the problems and whether the reply is complete, or a result that says that the plan is larger than the reply limit. The contracts SHALL write each union of these types in the union encoding of the coding standards.
 
 #### Scenario: Rule plan reply round-trip
 - **WHEN** the server encodes a reply with three policies, a rule with a refused replacement, a rule with two findings, a problem and an incomplete result, and the UI decodes it
+- **THEN** the decoded value is equal to the value that the server had
+
+#### Scenario: Suite that ran in part
+- **WHEN** the server encodes a policy whose tests have one passed test and one test that did not run because of the limit, and the UI decodes it
+- **THEN** the decoded tests have 1 passed test and 1 test that did not run with the reason of the limit
+
+#### Scenario: Policy that is too large on the wire
+- **WHEN** the server encodes `rules/huge.yaml` in the state too large with the size 262145 and the limit 262144, and the UI decodes it
+- **THEN** the decoded policy has the path, the size and the limit, and has no check, no tests and no digest
+
+#### Scenario: Plan that is too large on the wire
+- **WHEN** the server encodes the result that the plan is too large, with the limit 8388608, the size 9300000, 40 policies and 40 rules, and the UI decodes it
 - **THEN** the decoded value is equal to the value that the server had
 
 #### Scenario: Request for each scope
@@ -32,23 +44,35 @@ The contracts SHALL write each weight and each points value of a rule plan reply
 - **WHEN** the server encodes a step of the bundle layer of `design` with a refused lower severity of a rule that is not overridable
 - **THEN** the JSON of the step names the layer as `{"BundleLayer":{"label":"design"}}` and the result as `{"Refused":"NotOverridable"}`
 
+#### Scenario: Rule that names itself on the wire
+- **WHEN** the server encodes the step of `self-check` with its replacement of itself, and the UI decodes it
+- **THEN** the JSON of the result is `{"NotApplied":"TargetIsSelf"}`, and the decoded step is equal to the step that the server had
+
 ### Requirement: Rule plan references on the wire
-IF a rule of a rule plan reply names a policy key that is not the key of a policy of the reply, or two policies of the reply have the same key, THEN the decode SHALL fail with a validation error. IF the number of findings of a rule in a complete reply is not the smaller of its finding count and 50, or is larger than that number in an incomplete reply, THEN the decode SHALL fail with a validation error.
+IF a rule names a policy key that is not in the reply, two policies have the same key, or a policy names a bundle that is not in the bundles of the reply, THEN the decode SHALL fail with a validation error. IF the number of findings of a rule is not the smaller of its finding count and 50 in a reply that omits no findings, or is larger than that number in a reply that omits findings, THEN the decode SHALL fail with a validation error.
 
 #### Scenario: Policy key that is not in the reply
 - **WHEN** a caller decodes a reply with one policy whose key is `root:rules/decisions.yaml`, and a rule whose policy key is `root:rules/other.yaml`
 - **THEN** JSON decoding fails with a validation error
 
 #### Scenario: Finding counts
-- **WHEN** a caller decodes complete replies with a rule whose finding count is 0, 50 and 51, with 0, 50 and 50 findings
+- **WHEN** a caller decodes replies that omit no findings, one of them with omitted tests, with a rule whose finding count is 0, 50 and 51, with 0, 50 and 50 findings
 - **THEN** each reply decodes
 
 #### Scenario: Finding count lower than the findings
-- **WHEN** a caller decodes a complete reply with a rule whose finding count is 0 and which has one finding
+- **WHEN** a caller decodes a reply that omits no findings, with a rule whose finding count is 0 and which has one finding
 - **THEN** JSON decoding fails with a validation error
 
 #### Scenario: Findings that are missing
-- **WHEN** a caller decodes a complete reply with a rule whose finding count is 51 and which has 49 findings
+- **WHEN** a caller decodes a reply that omits tests and no findings, with a rule whose finding count is 51 and which has 49 findings
+- **THEN** JSON decoding fails with a validation error
+
+#### Scenario: Findings that the size limit omits
+- **WHEN** a caller decodes a reply that omits findings, with a rule whose finding count is 51 and which has 49 findings
+- **THEN** the reply decodes
+
+#### Scenario: Bundle of a policy that is not in the reply
+- **WHEN** a caller decodes a reply whose policy `okf-v0.3` names the bundle `urn:mc:src:new-00000001` in its plans, and the bundles of the reply do not have that ID
 - **THEN** JSON decoding fails with a validation error
 
 ### Requirement: Rule finding subjects on the wire

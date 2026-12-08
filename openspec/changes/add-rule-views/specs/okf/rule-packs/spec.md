@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Layer steps in merge results
-The library SHALL return from a merge, for each rule, each change that the policy root and each more specific layer asked for that rule, in layer order, with its source and its result. The changes SHALL be a severity, a weight, turning the rule off, the overridable mark, the permit for the facts of lower layers, and a replacement. The source SHALL be a setting with its file and key, a rule definition, or a default of a built-in policy. The same layers SHALL always give the same steps.
+The library SHALL return from a merge, for each rule, each change that the policy root and each more specific layer asked for that rule, in layer order, with its source and its result. The changes SHALL be a severity, a weight, turning the rule off, the overridable mark, the lower-facts permit, and a replacement. The source SHALL be a setting with its file and key, a command-line option, a rule definition, or a default of a built-in policy. The same layers SHALL always give the same steps.
 
 #### Scenario: Refused lower severity
 - **WHEN** the policy root sets `decision-needs-owner` to `error` without the overridable mark, and the bundle layer of `design` sets it to `warn`
@@ -12,6 +12,14 @@ The library SHALL return from a merge, for each rule, each change that the polic
 #### Scenario: Weight of the policy root
 - **WHEN** a pack gives `requirement-scenario-limit` the weight 0.25 and the policy root sets the weight 0.5 in `kb.weight` of `mission-control.toml`
 - **THEN** the merge result gives the rule a step of the policy root with the weight 0.5, applied, with the setting `kb.weight` of `mission-control.toml` as its source
+
+#### Scenario: Settings of two configuration files
+- **WHEN** `mission-control.toml` sets the severity of `link-broken` to `error`, and `mission-control.yaml` beside it turns off `frontmatter-unknown-key`
+- **THEN** the step of the policy root of `link-broken` has the setting `kb.severity` of `mission-control.toml` as its source, and that of `frontmatter-unknown-key` has the setting `kb.disable` of `mission-control.yaml`
+
+#### Scenario: Option of the command line
+- **WHEN** `kb validate` runs with `--severity link-broken=error`, and the policy root marks `link-broken` as overridable
+- **THEN** the step of the command-line layer of `link-broken` has the severity error, applied, with the option `--severity` as its source
 
 #### Scenario: Rule that no layer changes
 - **WHEN** no layer asks a change for `openspec-requirement-no-scenario` of the `openspec` profile, and no rule definition or built-in default gives it a mark
@@ -26,7 +34,7 @@ The library SHALL return from a merge, for each rule, each change that the polic
 - **THEN** the step of the bundle layer of `design` of that rule has the change turn off, not applied because the rule is not active
 
 ### Requirement: Replacement steps in merge results
-The library SHALL give a replacement in the merge result of the rule that asks for it, and of the rule that it names when the plan has a rule with that name, with the layer of the request and its result. IF the merge refuses a replacement for a permit, THEN the step SHALL give the reason: the rule is not overridable, or the rule is a rule of the merge itself. IF the named rule is absent, later in the merge order or not active, THEN the step SHALL say that the replacement is not applied and why.
+The library SHALL give a replacement in the merge result of the rule that asks for it, and of the named rule when the plan has a different rule with that name, with the layer of the request and its result. IF the merge refuses a replacement for a permit, THEN the step SHALL give the reason: the rule is not overridable, or it is a rule of the merge itself. IF the named rule is absent, is itself, is later in the merge order or is not active, THEN the step SHALL say that it is not applied and why.
 
 #### Scenario: Refused replacement
 - **WHEN** the policy root does not mark `openspec-requirement-no-shall` as overridable, and a pack of the bundle layer of `design` defines `design-requirement-wording` with `replaces: openspec-requirement-no-shall`
@@ -51,6 +59,17 @@ The library SHALL give a replacement in the merge result of the rule that asks f
 #### Scenario: Target that is not active
 - **WHEN** the policy root turns off `frontmatter-unknown-key`, and a pack of the bundle layer of `design` defines `design-keys` with `replaces: frontmatter-unknown-key`
 - **THEN** the merge result gives each of the two rules a step with the replacement, not applied because the named rule is not active
+
+#### Scenario: Rule that names itself
+- **WHEN** a pack of the bundle layer of `design` defines `self-check` with `replaces: self-check`
+- **THEN** `self-check` stays active, and the merge result gives it one step of the bundle layer of `design` with one replacement of `self-check`, not applied because the rule names itself
+
+### Requirement: Weight of a rule of the merge
+IF a layer asks a weight for a rule of the merge itself, THEN the library SHALL refuse that change with the reason that a rule of the merge takes no points, and the rule SHALL keep the weight zero.
+
+#### Scenario: Weight for a failed classifier
+- **WHEN** `kb.weight` of `mission-control.toml` gives `rego-classifier-failed` the weight 5
+- **THEN** the merge result gives `rego-classifier-failed` the effective weight 0 and a step of the policy root with the weight 5, refused because a rule of the merge takes no points
 
 ### Requirement: Merge problems in merge results
 WHEN the merge refuses a rule definition because a rule with that name is already defined, or a layer asks a change for a name that no rule has, the library SHALL return a typed merge problem with the rule name, the source and the kind of the problem, in addition to its issue.

@@ -2,7 +2,7 @@
 
 ## Why
 
-A user cannot see the policies and the rules of a workspace in Mission Control. After wave B, the server makes the rule plan of each workspace, and the plan decides each finding of `kb validate` and each point of a score. But the only place that shows a rule is the command line (`kb rules list`, `kb rules show`), and the `Scoring` tab shows only the rules that have a weight.
+A user cannot see the policies and the rules of a workspace in Mission Control. After wave B, the server makes the rule plan of each workspace from its committed project files. That plan decides each point of a score, and each finding of `kb validate` when the command line has no other source or setting, such as `mission-control.local.toml`. But the only place that shows a rule is the command line (`kb rules list`, `kb rules show`), and the `Scoring` tab shows only the rules that have a weight.
 
 Example: a configuration raises `link-broken` to `error`, turns off `frontmatter-unknown-key` and changes the weight of `requirement-scenario-limit` from 0.25 to 0.5. The bundle `design` has a pack whose rule `design-requirement-wording` asks to replace `openspec-requirement-no-shall`, and the merge refuses that replacement. Today the user must run three commands, read the configuration and the bundle index, and open the pack to find out why the two rules both run. With this change, the user opens `Knowledge`, then `Rules`, selects the pack, then the rule, and the `Layers` tab shows what each layer did.
 
