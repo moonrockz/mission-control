@@ -756,12 +756,40 @@ struct OpenPullRequest {
 }
 
 ///|
+/// A non-empty GraphQL pagination cursor.
+#derive(Eq, Debug)
+struct GraphQLCursor {
+  text : String
+}
+
+///|
+fn GraphQLCursor::GraphQLCursor(
+  text : String,
+) -> GraphQLCursor raise ParseError {
+  guard text.length() > 0 else {
+    raise InvalidField(
+      context="pageInfo",
+      field="endCursor",
+      reason="must be a non-empty string when hasNextPage is true",
+    )
+  }
+  { text, }
+}
+
+///|
+/// Pagination continuation of a GraphQL connection page.
+#derive(Eq, Debug)
+enum PageContinuation {
+  LastPage
+  NextPage(GraphQLCursor)
+}
+
+///|
 /// One page of open pull requests from GraphQL.
 #derive(Eq, Debug)
 struct OpenPullRequestsPage {
   total_count : TotalCount
-  has_next_page : Bool
-  end_cursor : String?
+  continuation : PageContinuation
   nodes : ReadOnlyArray[OpenPullRequest]
 }
 
@@ -793,8 +821,7 @@ struct PullRequestRecord {
 #derive(Eq, Debug)
 struct PullRequestsPage {
   total_count : TotalCount
-  has_next_page : Bool
-  end_cursor : String?
+  continuation : PageContinuation
   nodes : ReadOnlyArray[PullRequestRecord]
 }
 
@@ -1175,10 +1202,22 @@ fn parse_jobs_page(text : String) -> JobsPage raise ParseError {
 }
 
 ///|
+fn require_branch_name(
+  obj : Map[String, Json],
+  context : String,
+  field : String,
+) -> BranchName raise ParseError {
+  let raw = require_string(obj, context, field)
+  BranchName(raw) catch {
+    _ => raise InvalidField(context~, field~, reason="must not be empty")
+  }
+}
+
+///|
 fn extract_graphql_pull_requests(
   text : String,
   context : String,
-) -> (TotalCount, Bool, String?, Array[Json]) raise ParseError {
+) -> (TotalCount, PageContinuation, Array[Json]) raise ParseError {
   let root = parse_json_object(text, context)
   if root.get("errors") is Some(Array(errs)) && errs.length() > 0 {
     raise InvalidJson("\{context}: GraphQL returned errors")
@@ -1194,8 +1233,21 @@ fn extract_graphql_pull_requests(
   let page_info = require_object(prs, context, "pageInfo")
   let has_next_page = require_bool(page_info, "pageInfo", "hasNextPage")
   let end_cursor = require_nullable_string(page_info, "pageInfo", "endCursor")
+  let continuation : PageContinuation = if has_next_page {
+    match end_cursor {
+      Some(raw_cursor) => NextPage(GraphQLCursor(raw_cursor))
+      None =>
+        raise InvalidField(
+          context="pageInfo",
+          field="endCursor",
+          reason="must be a non-empty string when hasNextPage is true",
+        )
+    }
+  } else {
+    LastPage
+  }
   let nodes = require_array(prs, context, "nodes")
-  (total_count, has_next_page, end_cursor, nodes)
+  (total_count, continuation, nodes)
 }
 
 ///|
@@ -1203,7 +1255,7 @@ fn extract_graphql_pull_requests(
 fn parse_open_pull_requests_page(
   text : String,
 ) -> OpenPullRequestsPage raise ParseError {
-  let (total_count, has_next_page, end_cursor, raw_nodes) = extract_graphql_pull_requests(
+  let (total_count, continuation, raw_nodes) = extract_graphql_pull_requests(
     text, "open pull requests page",
   )
   let nodes : Array[OpenPullRequest] = []
@@ -1221,12 +1273,7 @@ fn parse_open_pull_requests_page(
     let created_at = require_instant(obj, ctx, "createdAt")
     nodes.push({ number, is_draft, created_at, })
   }
-  {
-    total_count,
-    has_next_page,
-    end_cursor,
-    nodes: ReadOnlyArray::from_array(nodes),
-  }
+  { total_count, continuation, nodes: ReadOnlyArray::from_array(nodes), }
 }
 
 ///|
@@ -1234,7 +1281,7 @@ fn parse_open_pull_requests_page(
 fn parse_all_pull_requests_page(
   text : String,
 ) -> PullRequestsPage raise ParseError {
-  let (total_count, has_next_page, end_cursor, raw_nodes) = extract_graphql_pull_requests(
+  let (total_count, continuation, raw_nodes) = extract_graphql_pull_requests(
     text, "pull requests page",
   )
   let nodes : Array[PullRequestRecord] = []
@@ -1250,8 +1297,8 @@ fn parse_all_pull_requests_page(
     let number = PullRequestNumber(require_int32(obj, ctx, "number"))
     let created_at = require_instant(obj, ctx, "createdAt")
     let closed_at = require_nullable_instant(obj, ctx, "closedAt")
-    let base_ref_name = BranchName(require_string(obj, ctx, "baseRefName"))
-    let head_ref_name = BranchName(require_string(obj, ctx, "headRefName"))
+    let base_ref_name = require_branch_name(obj, ctx, "baseRefName")
+    let head_ref_name = require_branch_name(obj, ctx, "headRefName")
     let head_repository = match require_field(obj, ctx, "headRepository") {
       Null => None
       Object(repo_obj) => {
@@ -1295,12 +1342,8 @@ fn parse_all_pull_requests_page(
       let ev_ctx = "base change event"
       base_changes.push({
         created_at: require_instant(ev, ev_ctx, "createdAt"),
-        previous_ref_name: BranchName(
-          require_string(ev, ev_ctx, "previousRefName"),
-        ),
-        current_ref_name: BranchName(
-          require_string(ev, ev_ctx, "currentRefName"),
-        ),
+        previous_ref_name: require_branch_name(ev, ev_ctx, "previousRefName"),
+        current_ref_name: require_branch_name(ev, ev_ctx, "currentRefName"),
       })
     }
     nodes.push({
@@ -1314,12 +1357,7 @@ fn parse_all_pull_requests_page(
       base_changes: ReadOnlyArray::from_array(base_changes),
     })
   }
-  {
-    total_count,
-    has_next_page,
-    end_cursor,
-    nodes: ReadOnlyArray::from_array(nodes),
-  }
+  { total_count, continuation, nodes: ReadOnlyArray::from_array(nodes), }
 }
 
 // ============================================================================
@@ -1505,7 +1543,7 @@ fn complete_all_pull_requests(
 enum JobClass {
   Skipped
   CarriedOver
-  Started(DurationSeconds)
+  Started(wait~ : DurationSeconds, started_at~ : UtcInstant)
   WithoutMachine(DurationSeconds)
   Waiting
   NotMeasured
@@ -1523,7 +1561,7 @@ fn classify_job(job : WorkflowJob, run_started_at : UtcInstant) -> JobClass {
   if job.runner_id is Assigned(_) &&
     job.started_at is Some(started) &&
     started.elapsed_since(job.created_at) is Some(wait) {
-    return Started(wait)
+    return Started(wait~, started_at=started)
   }
   if job.conclusion is Some(Cancelled) &&
     job.runner_id is Zero &&
@@ -1561,7 +1599,7 @@ fn classify_run_kind(
     let (job, cls) = entry
     match cls {
       Skipped => skipped += 1
-      Started(_) => if job.system is MacOS { started_macos = true }
+      Started(..) => if job.system is MacOS { started_macos = true }
       _ => ()
     }
   }
@@ -1595,10 +1633,21 @@ fn PullRequestRecord::base_at(
   guard self.base_changes_total.value <= self.base_changes.length() else {
     return Unknown
   }
-  let sorted = self.base_changes.iter().to_array()
-  sorted.sort_by((a, b) => Compare::compare(b.created_at, a.created_at))
+  let indexed : Array[(Int32, BaseChange)] = []
+  for i in 0..<self.base_changes.length() {
+    indexed.push((i, self.base_changes[i]))
+  }
+  indexed.sort_by((a, b) => {
+    let time_cmp = Compare::compare(b.1.created_at, a.1.created_at)
+    if time_cmp != 0 {
+      time_cmp
+    } else {
+      Compare::compare(b.0, a.0)
+    }
+  })
   let mut base = self.base_ref_name
-  for change in sorted {
+  for entry in indexed {
+    let change = entry.1
     if change.created_at == at {
       return Unknown
     }
@@ -1898,7 +1947,7 @@ fn measure(
         CarriedOver => job_carried_over += 1
         Waiting => job_waiting += 1
         NotMeasured => job_not_measured += 1
-        Started(wait) => {
+        Started(wait~, started_at~) => {
           job_wait_all.push(wait.seconds)
           match job.system {
             Linux => job_wait_linux.push(wait.seconds)
@@ -1906,11 +1955,10 @@ fn measure(
             MacOS => job_wait_macos.push(wait.seconds)
             Other => job_wait_other.push(wait.seconds)
           }
-          if job.started_at is Some(started) {
-            earliest_started = match earliest_started {
-              None => Some(started)
-              Some(prev) => Some(if started < prev { started } else { prev })
-            }
+          earliest_started = match earliest_started {
+            None => Some(started_at)
+            Some(prev) =>
+              Some(if started_at < prev { started_at } else { prev })
           }
         }
         WithoutMachine(wait) =>
@@ -2408,7 +2456,7 @@ async fn fetch_all_jobs(
 async fn fetch_graphql_page(
   query : String,
   repo : RepoName,
-  cursor : String?,
+  cursor : GraphQLCursor?,
   label : String,
 ) -> String {
   let args : Array[String] = [
@@ -2416,14 +2464,14 @@ async fn fetch_graphql_page(
     "graphql",
     "-f",
     "query=\{query}",
-    "-F",
+    "-f",
     "owner=\{repo.owner}",
-    "-F",
+    "-f",
     "name=\{repo.name}",
   ]
   if cursor is Some(c) {
-    args.push("-F")
-    args.push("cursor=\{c}")
+    args.push("-f")
+    args.push("cursor=\{c.text}")
   }
   interpret_gh_outcome(run_command("gh", args, "gh api graphql (\{label})"))
 }
@@ -2434,17 +2482,17 @@ async fn fetch_open_pull_requests(
   repo : RepoName,
 ) -> ReadOnlyArray[OpenPullRequest] {
   let pages : Array[OpenPullRequestsPage] = []
-  let mut cursor : String? = None
+  let mut cursor : GraphQLCursor? = None
   for ;; {
     let text = fetch_graphql_page(
       open_prs_graphql_query, repo, cursor, "open pull requests",
     )
     let page = parse_open_pull_requests_page(text)
     pages.push(page)
-    guard page.has_next_page && page.end_cursor is Some(next_cursor) else {
-      break
+    match page.continuation {
+      LastPage => break
+      NextPage(next_cursor) => cursor = Some(next_cursor)
     }
-    cursor = Some(next_cursor)
   }
   complete_open_pull_requests(pages)
 }
@@ -2455,17 +2503,17 @@ async fn fetch_all_pull_requests(
   repo : RepoName,
 ) -> ReadOnlyArray[PullRequestRecord] {
   let pages : Array[PullRequestsPage] = []
-  let mut cursor : String? = None
+  let mut cursor : GraphQLCursor? = None
   for ;; {
     let text = fetch_graphql_page(
       all_prs_graphql_query, repo, cursor, "all pull requests",
     )
     let page = parse_all_pull_requests_page(text)
     pages.push(page)
-    guard page.has_next_page && page.end_cursor is Some(next_cursor) else {
-      break
+    match page.continuation {
+      LastPage => break
+      NextPage(next_cursor) => cursor = Some(next_cursor)
     }
-    cursor = Some(next_cursor)
   }
   complete_all_pull_requests(pages)
 }
@@ -3042,14 +3090,12 @@ impl @moonspec.World for MetricsWorld with fn configure(self, setup) {
       }
       self.open_pr_pages.push({
         total_count: TotalCount(total, "open pull requests", "totalCount"),
-        has_next_page: true,
-        end_cursor: Some("c1"),
+        continuation: NextPage(GraphQLCursor("c1")),
         nodes: ReadOnlyArray::from_array(page1),
       })
       self.open_pr_pages.push({
         total_count: TotalCount(total, "open pull requests", "totalCount"),
-        has_next_page: false,
-        end_cursor: None,
+        continuation: LastPage,
         nodes: ReadOnlyArray::from_array(page2),
       })
     },
@@ -3148,11 +3194,10 @@ impl @moonspec.World for MetricsWorld with fn configure(self, setup) {
       for p in 0..<3 {
         self.all_pr_pages.push({
           total_count: TotalCount(total, "pull requests", "totalCount"),
-          has_next_page: p < 2,
-          end_cursor: if p < 2 {
-            Some("c\{p}")
+          continuation: if p < 2 {
+            NextPage(GraphQLCursor("c\{p}"))
           } else {
-            None
+            LastPage
           },
           nodes: ReadOnlyArray::from_array(pages[p]),
         })
@@ -3261,15 +3306,19 @@ impl @moonspec.World for MetricsWorld with fn configure(self, setup) {
     let text_report = rep.format(ReportForm::Text)
     let parsed = @json.parse(json_text)
     guard parsed is Object(map) else { fail("report JSON is not an object") }
-    @expect.expect(map.get("format")).to_equal(Some(Json::number(1.0)))
-    for key in all_measurement_keys {
-      let name = key.name()
-      @expect.expect(map.contains(name)).to_equal(true)
-      let has_line = text_report
-        .split("\n")
-        .any(line => line.has_prefix("\{name}:") || line.has_prefix("\{name}."))
-      @expect.expect(has_line).to_equal(true)
-    }
+    @expect.expect_all(s => {
+      s.expect(map.get("format")).to_equal(Some(Json::number(1.0)))
+      for key in all_measurement_keys {
+        let name = key.name()
+        s.expect(map.contains(name)).to_equal(true)
+        let has_line = text_report
+          .split("\n")
+          .any(line => {
+            line.has_prefix("\{name}:") || line.has_prefix("\{name}.")
+          })
+        s.expect(has_line).to_equal(true)
+      }
+    })
   })
   setup.then1("neither the text report nor the JSON report contains {string}", fn(
     forbidden : String,
@@ -3369,6 +3418,122 @@ test "UTC instant parsing and calendar round trip" {
     s
     .expect(catch_error(() => UtcInstant("2026-12-07T24:00:00Z")))
     .to_equal(Some(InvalidInstant("2026-12-07T24:00:00Z")))
+    s
+    .expect(catch_error(() => UtcInstant("1969-12-31T23:59:59Z")))
+    .to_equal(Some(InvalidInstant("1969-12-31T23:59:59Z")))
+    s
+    .expect(catch_error(() => UtcInstant("2026-00-01T00:00:00Z")))
+    .to_equal(Some(InvalidInstant("2026-00-01T00:00:00Z")))
+    s
+    .expect(catch_error(() => UtcInstant("2026-01-00T00:00:00Z")))
+    .to_equal(Some(InvalidInstant("2026-01-00T00:00:00Z")))
+    s
+    .expect(catch_error(() => UtcInstant("2026-01-01T00:60:00Z")))
+    .to_equal(Some(InvalidInstant("2026-01-01T00:60:00Z")))
+    s
+    .expect(catch_error(() => UtcInstant("2026-01-01T00:00:60Z")))
+    .to_equal(Some(InvalidInstant("2026-01-01T00:00:60Z")))
+  })
+}
+
+///|
+test "smart constructor boundary values and GraphQL boundary errors" {
+  let missing_cursor_page = "{\"data\":{\"repository\":{\"pullRequests\":{\"totalCount\":2,\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":null},\"nodes\":[]}}}}"
+  let empty_cursor_page = "{\"data\":{\"repository\":{\"pullRequests\":{\"totalCount\":2,\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":\"\"},\"nodes\":[]}}}}"
+  let empty_base_pr_page = "{\"data\":{\"repository\":{\"pullRequests\":{\"totalCount\":1,\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"nodes\":[{\"number\":1,\"createdAt\":\"2026-12-01T00:00:00Z\",\"closedAt\":null,\"baseRefName\":\"\",\"headRefName\":\"feat\",\"headRepository\":null,\"timelineItems\":{\"filteredCount\":0,\"nodes\":[]}}]}}}}"
+  let same_second = UtcInstant("2026-12-05T12:00:00Z")
+  let pr_same_second_changes : PullRequestRecord = {
+    number: PullRequestNumber(77),
+    created_at: UtcInstant("2026-12-01T00:00:00Z"),
+    closed_at: None,
+    base_ref_name: BranchName("branch-c"),
+    head_ref_name: BranchName("feat/same-sec"),
+    head_repository: None,
+    base_changes_total: TotalCount(2, "timelineItems", "filteredCount"),
+    base_changes: ReadOnlyArray::from_array([
+      {
+        created_at: same_second,
+        previous_ref_name: BranchName("branch-a"),
+        current_ref_name: BranchName("branch-b"),
+      },
+      {
+        created_at: same_second,
+        previous_ref_name: BranchName("branch-b"),
+        current_ref_name: BranchName("branch-c"),
+      },
+    ]),
+  }
+  @expect.expect_all(s => {
+    // RepoName boundaries
+    s.expect(RepoName("a/b").full_name()).to_equal("a/b")
+    s.expect(RepoName("acme/1234").full_name()).to_equal("acme/1234")
+    s.expect(catch_error(() => RepoName("")) is Some(_)).to_equal(true)
+    s.expect(catch_error(() => RepoName("a")) is Some(_)).to_equal(true)
+    s.expect(catch_error(() => RepoName("a/b/c")) is Some(_)).to_equal(true)
+    s.expect(catch_error(() => RepoName("./repo")) is Some(_)).to_equal(true)
+    s.expect(catch_error(() => RepoName("../repo")) is Some(_)).to_equal(true)
+    s.expect(catch_error(() => RepoName("owner/..")) is Some(_)).to_equal(true)
+    s.expect(catch_error(() => RepoName("a/b c")) is Some(_)).to_equal(true)
+    // BranchName boundaries
+    s.expect(BranchName("a").text).to_equal("a")
+    s.expect(catch_error(() => BranchName("")) is Some(_)).to_equal(true)
+    // RunId, JobId, PullRequestNumber, AttemptNumber, TotalCount boundaries
+    s.expect(RunId(1L).value).to_equal(1L)
+    s.expect(catch_error(() => RunId(0L)) is Some(_)).to_equal(true)
+    s.expect(catch_error(() => RunId(-1L)) is Some(_)).to_equal(true)
+    s.expect(JobId(1L).value).to_equal(1L)
+    s.expect(catch_error(() => JobId(0L)) is Some(_)).to_equal(true)
+    s.expect(PullRequestNumber(1).value).to_equal(1)
+    s.expect(catch_error(() => PullRequestNumber(0)) is Some(_)).to_equal(true)
+    s.expect(AttemptNumber(1).value).to_equal(1)
+    s.expect(catch_error(() => AttemptNumber(0)) is Some(_)).to_equal(true)
+    s.expect(TotalCount(0, "c", "f").value).to_equal(0)
+    s
+    .expect(catch_error(() => TotalCount(-1, "c", "f")) is Some(_))
+    .to_equal(true)
+    // GraphQLCursor and PageContinuation boundaries
+    s.expect(GraphQLCursor("c1").text).to_equal("c1")
+    s.expect(catch_error(() => GraphQLCursor("")) is Some(_)).to_equal(true)
+    s
+    .expect(
+      catch_error(() => parse_open_pull_requests_page(missing_cursor_page)),
+    )
+    .to_equal(
+      Some(
+        InvalidField(
+          context="pageInfo",
+          field="endCursor",
+          reason="must be a non-empty string when hasNextPage is true",
+        ),
+      ),
+    )
+    s
+    .expect(catch_error(() => parse_open_pull_requests_page(empty_cursor_page)))
+    .to_equal(
+      Some(
+        InvalidField(
+          context="pageInfo",
+          field="endCursor",
+          reason="must be a non-empty string when hasNextPage is true",
+        ),
+      ),
+    )
+    // Branch field name preservation at GraphQL JSON boundary
+    s
+    .expect(catch_error(() => parse_all_pull_requests_page(empty_base_pr_page)))
+    .to_equal(
+      Some(
+        InvalidField(
+          context="pull request",
+          field="baseRefName",
+          reason="must not be empty",
+        ),
+      ),
+    )
+    // Two base changes in the same second unwind newest-first (index descending)
+    s
+    .expect(pr_same_second_changes.base_at(UtcInstant("2026-12-04T00:00:00Z")))
+    .to_equal(Known(BranchName("branch-a")))
   })
 }
 
