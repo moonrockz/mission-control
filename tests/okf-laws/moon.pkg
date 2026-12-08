@@ -1,10 +1,13 @@
 import {
   "moonrockz/ears",
+  "moonrockz/numerics",
   "moonrockz/okf",
   "moonrockz/okf/edit",
   "moonrockz/okf/markdown",
   "moonrockz/okf/openspec",
   "moonrockz/okf/packs",
+  "moonrockz/okf/scoring",
+  "moonrockz/resource",
   "moonrockz/resource/text",
   "moonrockz/resource/view",
   "moonrockz/expect",

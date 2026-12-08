@@ -621,6 +621,7 @@ pub struct Finding {
   message : String
   hint : String?
 }
+pub fn Finding::Finding(severity~ : Severity, rule~ : RuleName, subject~ : FindingSubject, line? : Int32, part? : @view.PartKey, message~ : String, hint? : String) -> Self
 pub fn Finding::equal(Self, Self) -> Bool
 pub fn Finding::not_equal(Self, Self) -> Bool
 pub fn Finding::to_repr(Self) -> @debug.Repr

@@ -67,7 +67,7 @@ fn FindingSubject::sort_key(self : FindingSubject) -> (Int32, String, String) {
 }
 
 ///|
-/// One validation result. Only `validate` makes findings.
+/// One validation result.
 #derive(Eq, Debug)
 pub struct Finding {
   severity : Severity
@@ -77,6 +77,19 @@ pub struct Finding {
   part : @view.PartKey?
   message : String
   hint : String?
+}
+
+///|
+pub fn Finding::Finding(
+  severity~ : Severity,
+  rule~ : RuleName,
+  subject~ : FindingSubject,
+  line? : Int32,
+  part? : @view.PartKey,
+  message~ : String,
+  hint? : String,
+) -> Finding {
+  { severity, rule, subject, line, part, message, hint, }
 }
 
 ///|

@@ -142,7 +142,8 @@ Feature: Rego validation rules
     And the rule "rule-override-refused" reports a finding mentioning "decision-needs-owner"
 
   Scenario: Standalone Rego rule replaces an earlier rule
-    Given the "configuration" layer uses the rule pack "rules/base.yaml":
+    Given the configuration marks "decision-needs-owner" as overridable
+    And the "configuration" layer uses the rule pack "rules/base.yaml":
       """
       pack: base
       rules:
@@ -171,6 +172,37 @@ Feature: Rego validation rules
     Then the rule "decision-needs-owner" does not run
     And the rule "strict-decision-owner" replaces "decision-needs-owner"
     And the findings of the rule "strict-decision-owner" are "/decisions/0002.md"
+
+  Scenario: Standalone Rego rule cannot replace a non-overridable rule
+    Given the "configuration" layer uses the rule pack "rules/base.yaml":
+      """
+      pack: base
+      rules:
+        - name: decision-needs-owner
+          severity: warn
+          select: { type: Decision }
+          require: { fields: [owner] }
+      """
+    And the "bundle" layer uses the Rego policy "rules/strict.rego":
+      """
+      package okf.strict
+
+      # METADATA
+      # custom:
+      #   okf:
+      #     rule: strict-decision-owner
+      #     severity: error
+      #     replaces: decision-needs-owner
+      deny_strict contains {"path": doc.path, "message": "strict owner check"} if {
+        some doc in input.documents
+        doc.type == "Decision"
+        not doc.fields.owner
+      }
+      """
+    When the knowledge at "/docs" is validated with the rule layers
+    Then the rule "decision-needs-owner" runs
+    And the rule "strict-decision-owner" runs
+    And the rule "rule-override-refused" reports a finding mentioning "decision-needs-owner"
 
   Scenario: StepBudget exhaustion is contained as an error finding
     Given the "configuration" layer uses the Rego policy "rules/runaway.rego":

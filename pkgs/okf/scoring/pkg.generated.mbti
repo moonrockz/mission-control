@@ -4,17 +4,84 @@ package "moonrockz/okf/scoring"
 import {
   "moonbitlang/core/debug",
   "moonrockz/numerics",
+  "moonrockz/okf",
+  "moonrockz/okf/packs",
+  "moonrockz/resource/text",
   "moonrockz/resource/view",
 }
 
 // Values
 pub let base_score_value : @numerics.Decimal
 
+pub fn containment_fact(String) -> (@view.Fact, @view.FactOrigin)
+
 pub fn containment_fact_key() -> @view.FactKey
 
+pub fn default_formula_lines() -> ReadOnlyArray[FormulaLine]
+
+pub fn default_grade_bands() -> ReadOnlyArray[GradeBand]
+
+pub fn members_of(ContainerRef, ArrayView[@view.ResourceView]) -> Array[@view.ResourceView]
+
+pub fn score_container(Rubric, ContainerRef, ArrayView[Scorecard], ArrayView[@okf.Finding], ArrayView[RuleProblem]) -> Scorecard raise ScoringError
+
+pub fn score_resource(@packs.RulePlan, @view.ResourceView, @text.DocumentText, ArrayView[@okf.Finding], ArrayView[@okf.RuleSelection]) -> Scorecard raise ScoringError
+
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ContainerRefError {
+  BlankContainerId(String)
+}
+pub fn ContainerRefError::equal(Self, Self) -> Bool
+pub fn ContainerRefError::not_equal(Self, Self) -> Bool
+pub impl Show for ContainerRefError
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ScoringError {
+  StaleView(target~ : String, expected~ : @text.Fingerprint, actual~ : @text.Fingerprint)
+  Arithmetic(target~ : String, error~ : @numerics.DecimalError)
+}
+pub fn ScoringError::equal(Self, Self) -> Bool
+pub fn ScoringError::not_equal(Self, Self) -> Bool
+pub impl Show for ScoringError
 
 // Types and methods
+#derive(Compare, Eq, Hash, @debug.Debug)
+type ContainerRef
+pub fn ContainerRef::ContainerRef(id~ : String, label? : String) -> Self raise ContainerRefError
+pub fn ContainerRef::compare(Self, Self) -> Int32
+pub fn ContainerRef::equal(Self, Self) -> Bool
+pub fn ContainerRef::hash(Self) -> Int32
+pub fn ContainerRef::hash_combine(Self, Hasher) -> Unit
+pub fn ContainerRef::id(Self) -> String
+pub fn ContainerRef::label(Self) -> String
+pub fn ContainerRef::not_equal(Self, Self) -> Bool
+pub fn ContainerRef::op_ge(Self, Self) -> Bool
+pub fn ContainerRef::op_gt(Self, Self) -> Bool
+pub fn ContainerRef::op_le(Self, Self) -> Bool
+pub fn ContainerRef::op_lt(Self, Self) -> Bool
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum EntryKind {
+  PartEntry(@view.PartKey)
+  MemberEntry(ScoreTarget)
+}
+pub fn EntryKind::compare(Self, Self) -> Int32
+pub fn EntryKind::equal(Self, Self) -> Bool
+pub fn EntryKind::not_equal(Self, Self) -> Bool
+pub fn EntryKind::op_ge(Self, Self) -> Bool
+pub fn EntryKind::op_gt(Self, Self) -> Bool
+pub fn EntryKind::op_le(Self, Self) -> Bool
+pub fn EntryKind::op_lt(Self, Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub struct FormulaLine {
+  level : String
+  text : String
+}
+pub fn FormulaLine::equal(Self, Self) -> Bool
+pub fn FormulaLine::not_equal(Self, Self) -> Bool
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub(all) enum Grade {
   A
@@ -23,6 +90,166 @@ pub(all) enum Grade {
   D
   F
 }
+pub fn Grade::compare(Self, Self) -> Int32
+pub fn Grade::equal(Self, Self) -> Bool
+pub fn Grade::hash(Self) -> Int32
+pub fn Grade::hash_combine(Self, Hasher) -> Unit
+pub fn Grade::not_equal(Self, Self) -> Bool
+pub fn Grade::of_score(Score) -> Self
+pub fn Grade::op_ge(Self, Self) -> Bool
+pub fn Grade::op_gt(Self, Self) -> Bool
+pub fn Grade::op_le(Self, Self) -> Bool
+pub fn Grade::op_lt(Self, Self) -> Bool
+pub fn Grade::to_string(Self) -> String
+pub impl Show for Grade
+
+#derive(Eq, @debug.Debug)
+pub struct GradeBand {
+  grade : Grade
+  min_score : Score
+}
+pub fn GradeBand::equal(Self, Self) -> Bool
+pub fn GradeBand::not_equal(Self, Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub struct LowestEntry {
+  label : String
+  score : Score
+}
+pub fn LowestEntry::equal(Self, Self) -> Bool
+pub fn LowestEntry::not_equal(Self, Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Outcome {
+  Scored(Score, Grade)
+  Unscored
+}
+pub fn Outcome::equal(Self, Self) -> Bool
+pub fn Outcome::not_equal(Self, Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+type Rubric
+pub fn Rubric::bands(Self) -> ReadOnlyArray[GradeBand]
+pub fn Rubric::base(Self) -> Score
+pub fn Rubric::canonical_digest_text(Self) -> String
+pub fn Rubric::digest(Self) -> RubricDigest
+pub fn Rubric::equal(Self, Self) -> Bool
+pub fn Rubric::formula(Self) -> ReadOnlyArray[FormulaLine]
+pub fn Rubric::not_equal(Self, Self) -> Bool
+pub fn Rubric::of_plan(@packs.RulePlan) -> Self
+pub fn Rubric::rules(Self) -> ReadOnlyArray[WeightedRule]
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type RubricDigest
+pub fn RubricDigest::as_str(Self) -> String
+pub fn RubricDigest::compare(Self, Self) -> Int32
+pub fn RubricDigest::equal(Self, Self) -> Bool
+pub fn RubricDigest::hash(Self) -> Int32
+pub fn RubricDigest::hash_combine(Self, Hasher) -> Unit
+pub fn RubricDigest::not_equal(Self, Self) -> Bool
+pub fn RubricDigest::op_ge(Self, Self) -> Bool
+pub fn RubricDigest::op_gt(Self, Self) -> Bool
+pub fn RubricDigest::op_le(Self, Self) -> Bool
+pub fn RubricDigest::op_lt(Self, Self) -> Bool
+pub fn RubricDigest::to_string(Self) -> String
+pub impl Show for RubricDigest
+
+#derive(Eq, @debug.Debug)
+pub struct RuleProblem {
+  rule : @okf.RuleName?
+  subject : String
+  message : String
+  finding_count : Int32
+}
+pub fn RuleProblem::RuleProblem(rule? : @okf.RuleName, subject~ : String, message~ : String, finding_count? : Int32) -> Self
+pub fn RuleProblem::equal(Self, Self) -> Bool
+pub fn RuleProblem::not_equal(Self, Self) -> Bool
+pub fn RuleProblem::of_plan_problem(@packs.PlanProblem) -> Self
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type Score
+pub fn Score::base() -> Self
+pub fn Score::compare(Self, Self) -> Int32
+pub fn Score::equal(Self, Self) -> Bool
+pub fn Score::from_points(@okf.Points) -> Self
+pub fn Score::hash(Self) -> Int32
+pub fn Score::hash_combine(Self, Hasher) -> Unit
+pub fn Score::not_equal(Self, Self) -> Bool
+pub fn Score::op_ge(Self, Self) -> Bool
+pub fn Score::op_gt(Self, Self) -> Bool
+pub fn Score::op_le(Self, Self) -> Bool
+pub fn Score::op_lt(Self, Self) -> Bool
+pub fn Score::to_decimal(Self) -> @numerics.Decimal
+pub fn Score::to_string(Self) -> String
+pub fn Score::zero() -> Self
+pub impl Show for Score
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum ScoreTarget {
+  Resource(@view.Subject)
+  Container(ContainerRef)
+}
+pub fn ScoreTarget::compare(Self, Self) -> Int32
+pub fn ScoreTarget::equal(Self, Self) -> Bool
+pub fn ScoreTarget::hash(Self) -> Int32
+pub fn ScoreTarget::hash_combine(Self, Hasher) -> Unit
+pub fn ScoreTarget::not_equal(Self, Self) -> Bool
+pub fn ScoreTarget::op_ge(Self, Self) -> Bool
+pub fn ScoreTarget::op_gt(Self, Self) -> Bool
+pub fn ScoreTarget::op_le(Self, Self) -> Bool
+pub fn ScoreTarget::op_lt(Self, Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub struct Scorecard {
+  target : ScoreTarget
+  fingerprint : @text.Fingerprint?
+  outcome : Outcome
+  findings : ReadOnlyArray[ScoredFinding]
+  entries : ReadOnlyArray[ScorecardEntry]
+  lowest : LowestEntry?
+  scored_count : Int32
+  error_findings : Int32
+  rule_problems : ReadOnlyArray[RuleProblem]
+  rubric_digest : RubricDigest
+}
+pub fn Scorecard::equal(Self, Self) -> Bool
+pub fn Scorecard::is_complete(Self) -> Bool
+pub fn Scorecard::not_equal(Self, Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub struct ScorecardEntry {
+  kind : EntryKind
+  label : String
+  line : Int32?
+  outcome : Outcome
+  findings : ReadOnlyArray[ScoredFinding]
+}
+pub fn ScorecardEntry::equal(Self, Self) -> Bool
+pub fn ScorecardEntry::not_equal(Self, Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub struct ScoredFinding {
+  rule : @okf.RuleName
+  severity : @okf.Severity
+  points : @okf.Points
+  line : Int32?
+  part : @view.PartKey?
+  message : String
+}
+pub fn ScoredFinding::equal(Self, Self) -> Bool
+pub fn ScoredFinding::not_equal(Self, Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub struct WeightedRule {
+  rule : @okf.RuleName
+  weight : @okf.Points
+  default_weight : @okf.Points
+  source : String
+  defined_in : @packs.LayerOrigin
+  weight_layer : @packs.LayerOrigin?
+}
+pub fn WeightedRule::equal(Self, Self) -> Bool
+pub fn WeightedRule::not_equal(Self, Self) -> Bool
 
 // Type aliases
 

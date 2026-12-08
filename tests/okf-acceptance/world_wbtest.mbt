@@ -15,6 +15,7 @@ struct OkfWorld {
   mut failure : String?
   packs : Array[@packs.PackLoad]
   layers : LayerDrafts
+  scoring : ScoringState
 }
 
 ///|
@@ -34,6 +35,7 @@ fn OkfWorld::OkfWorld() -> OkfWorld {
     failure: None,
     packs: [],
     layers: LayerDrafts::empty(),
+    scoring: ScoringState::empty(),
   }
 }
 
@@ -167,6 +169,7 @@ impl @moonspec.World for OkfWorld with fn configure(self, setup) {
   configure_editing(self, setup)
   configure_rule_packs(self, setup)
   configure_rule_layers(self, setup)
+  configure_scoring(self, setup)
 }
 
 ///|
