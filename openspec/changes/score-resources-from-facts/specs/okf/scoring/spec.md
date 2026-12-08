@@ -35,6 +35,10 @@ The library SHALL accept a points value only when its text has one or more digit
 - **WHEN** a caller makes points from the texts `0.50` and `0.5`
 - **THEN** the two values are equal, and the library writes each of them as `0.5`
 
+#### Scenario: Text with too many digits
+- **WHEN** a caller makes points from a text of 10000001 digits `0`
+- **THEN** the library raises the typed error of a points value, and not an error of the decimal arithmetic
+
 ### Requirement: Scoring rules
 The library SHALL treat each active rule of a rule plan that has a weight of more than zero as a scoring rule, and SHALL give one function of the rule plan that gives these rules. The library SHALL give each finding of a scoring rule whose subject is a resource the weight of that rule as its points, and SHALL give each other finding zero points.
 
@@ -344,8 +348,12 @@ The library SHALL make a digest of each rubric from the base score, the grade ba
 - **THEN** the rubric has the same digest
 
 ### Requirement: Same scores on each target
-The library SHALL compute each score with exact decimal arithmetic and without I/O. The library SHALL give the same scorecards for the same rule plan, resource views and findings on the wasm, wasm-gc, js and native targets.
+The library SHALL compute each score with exact decimal arithmetic and without I/O. IF a decimal operation of a score raises an error, THEN the library SHALL raise a typed scoring error that names the target, and SHALL make no scorecard for that target. The library SHALL give the same scorecards for the same rule plan, resource views and findings on the wasm, wasm-gc, js and native targets.
 
 #### Scenario: Mean with a repeating fraction
 - **WHEN** a caller scores three parts with the scores 100, 92 and 99.5 on each of the four targets
 - **THEN** each target gives the score 97.17
+
+#### Scenario: Many findings with the largest points
+- **WHEN** a caller scores a part that has 1000000 findings of a rule with the weight 100
+- **THEN** the part has the score 0, and the library raises no error

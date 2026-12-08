@@ -12,3 +12,10 @@ WHEN the command validates a document of a live change of the OpenSpec tree, the
 #### Scenario: Document of an archived change
 - **WHEN** the command validates a document of an archived change with the same pack
 - **THEN** the rule does not select the document
+
+### Requirement: Profile definitions in validation
+WHEN the command validates a bundle, the command SHALL give each rule only the profile definitions that the library gives it for its permit (`Profile definitions that a rule counts` of `okf/rule-packs`). The command SHALL report a field that only a bundle pack defines for a rule of the policy root without the permit for the facts of lower layers.
+
+#### Scenario: Root rule that used a bundle vocabulary
+- **WHEN** `guide.md` of the bundle `team-x` has the key `audience`, only a pack of the bundle layer of `team-x` defines `audience` in its vocabulary, and a user runs `mission-control kb validate team-x`
+- **THEN** the command reports `frontmatter-unknown-key` for `audience` on `guide.md`, which the release before this change did not report

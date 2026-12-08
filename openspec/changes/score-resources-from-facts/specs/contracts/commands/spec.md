@@ -22,7 +22,7 @@ The contracts SHALL give one typed definition of the command `read_scorecard`, o
 - **THEN** the JSON of the entry has no line, and the UI decodes an entry without a line
 
 ### Requirement: Scorecard values on the wire
-The contracts SHALL write each score, each points value and each weight as a JSON string with the plain notation of the value, which has no exponent. The contracts SHALL write an outcome as a union with a scored case, which has the score and the grade, and an unscored case. IF a score, a points value or a weight is not from zero through 100, or has more than 6 decimal places, THEN the decode SHALL fail with a validation error.
+The contracts SHALL write each score, each points value and each weight as a JSON string with the canonical text of the decimal, which has no exponent for such a value. The contracts SHALL write an outcome as a union of a scored case, with the score and the grade, and an unscored case. IF a score, a points value or a weight is not from zero through 100, has more than 6 decimal places, or is a text that the decimal reader refuses, THEN the decode SHALL fail with a validation error.
 
 #### Scenario: Decimal score as text
 - **WHEN** the server encodes an outcome with the score 97.17 and the grade A
@@ -43,6 +43,10 @@ The contracts SHALL write each score, each points value and each weight as a JSO
 #### Scenario: Score with seven decimal places refused on decode
 - **WHEN** a caller decodes an outcome with the score text `97.1234567`
 - **THEN** JSON decoding fails with a validation error
+
+#### Scenario: Score text with too many digits refused on decode
+- **WHEN** a caller decodes an outcome whose score text has 10000001 digits `9`
+- **THEN** JSON decoding fails with a validation error, and the caller gets no outcome
 
 #### Scenario: Evaluation reply with decimal scores
 - **WHEN** the server encodes a `WorkspaceSdlc` reply whose item has the score 95.54, the lowest member score 85, four scored members and one error finding

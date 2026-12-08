@@ -97,6 +97,21 @@ The policy root SHALL have the permit to replace each rule. A more specific laye
 - **WHEN** the policy root marks `requirement-scenario-limit`, which has the weight 0.5, as overridable, and a bundle pack defines `team-scenario-limit` with `replaces: requirement-scenario-limit` and `weight: 2`
 - **THEN** only `team-scenario-limit` runs for that bundle, and it has the weight zero
 
+### Requirement: Profile definitions that a rule counts
+WHERE a rule does not have the permit for the facts of lower layers, the library SHALL give its checks only the profile definitions of the layers that the rule trusts, such as the vocabulary of the fields. WHERE a rule has the permit, the library SHALL give its checks the profile definitions of each layer of the rule plan.
+
+#### Scenario: Bundle vocabulary and a rule of the policy root
+- **WHEN** the configuration gives `frontmatter-unknown-key` the weight 8, `guide.md` of the bundle `team-x` has the key `audience`, and a pack of the bundle layer of `team-x` has only a vocabulary that defines `audience`
+- **THEN** the rule reports `audience` on `guide.md`, and `guide.md` has the score 92
+
+#### Scenario: Bundle vocabulary and a rule with the permit
+- **WHEN** the same workspace has the policy root that names `frontmatter-unknown-key` in its list of rules that trust the facts of lower layers
+- **THEN** the rule reports no finding on `guide.md`, and `guide.md` has the score 100
+
+#### Scenario: Rule of a bundle layer and the vocabulary of its layer
+- **WHEN** a pack of the bundle layer of `team-x` has a vocabulary that defines `audience` and a rule that requires the field `audience`, and `guide.md` of `team-x` has no field `audience`
+- **THEN** the rule reports the missing field on `guide.md`
+
 ## MODIFIED Requirements
 
 ### Requirement: Rule replacement
