@@ -326,8 +326,10 @@ fn[T] Section::checked(self : Section, settings : T) -> Checked[T] {
 
 ///|
 fn Raw::text(self : Raw, rule : String) -> String raise BrokenRule {
-  guard self is Text(text) else { raise BrokenRule(rule) }
-  text
+  match self {
+    Text(text) | Num(_, text) => text
+    _ => raise BrokenRule(rule)
+  }
 }
 
 ///|

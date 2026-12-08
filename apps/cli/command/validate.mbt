@@ -544,6 +544,7 @@ async fn prepare(
   let policy = @packs.PolicyLayer(
     sources=root_sources,
     severities=loaded.config_settings.severities,
+    weights=loaded.config_settings.weights,
     disabled=loaded.config_settings.disabled,
     overridable=loaded.config_settings.overridable,
     trust_lower_facts=loaded.config_settings.trust_lower_facts,
@@ -605,6 +606,7 @@ async fn prepare(
       bundle.label(),
       sources~,
       severities=own.severities,
+      weights=own.weights,
       disabled=own.disabled,
     )
     let plan = @packs.RulePlan::merge(

@@ -7,10 +7,13 @@ import {
   "moonrockz/rego/compile",
   "moonrockz/rego/value",
   "moonrockz/rego/vm",
+  "moonrockz/resource/text",
   "moonrockz/resource/view",
 }
 
 // Values
+pub fn is_merge_rule(@okf.RuleName) -> Bool
+
 pub fn rego_input_of_context(@okf.ValidationContext, bundle_scope? : @okf.BundleLabel) -> @value.Value
 
 pub fn rule_disabled() -> @okf.RuleName
@@ -18,6 +21,8 @@ pub fn rule_disabled() -> @okf.RuleName
 pub fn rule_override_refused() -> @okf.RuleName
 
 pub fn rule_pack_invalid() -> @okf.RuleName
+
+pub fn rule_rego_classifier_failed() -> @okf.RuleName
 
 pub fn selector_filter(String, String) -> @okf.Filter?
 
@@ -79,8 +84,8 @@ pub fn KindPattern::not_equal(Self, Self) -> Bool
 pub fn KindPattern::to_repr(Self) -> @debug.Repr
 
 type Layer
-pub fn Layer::bundle(@okf.BundleLabel, sources? : ArrayView[RuleSource], severities? : ArrayView[(@okf.RuleName, @okf.Severity)], disabled? : ArrayView[@okf.RuleName]) -> Self
-pub fn Layer::command_line(sources? : ArrayView[RuleSource], severities? : ArrayView[(@okf.RuleName, @okf.Severity)], disabled? : ArrayView[@okf.RuleName]) -> Self
+pub fn Layer::bundle(@okf.BundleLabel, sources? : ArrayView[RuleSource], severities? : ArrayView[(@okf.RuleName, @okf.Severity)], weights? : ArrayView[(@okf.RuleName, @okf.Points)], disabled? : ArrayView[@okf.RuleName]) -> Self
+pub fn Layer::command_line(sources? : ArrayView[RuleSource], severities? : ArrayView[(@okf.RuleName, @okf.Severity)], weights? : ArrayView[(@okf.RuleName, @okf.Points)], disabled? : ArrayView[@okf.RuleName]) -> Self
 pub fn Layer::origin(Self) -> LayerOrigin
 
 #derive(Eq, @debug.Debug)
@@ -149,6 +154,7 @@ pub fn PackRule::selector(Self) -> Selector
 pub fn PackRule::severity(Self) -> @okf.Severity
 pub fn PackRule::to_rule(Self) -> @okf.Rule
 pub fn PackRule::trust_lower_facts(Self) -> Bool
+pub fn PackRule::weight(Self) -> @okf.Points
 
 #derive(Eq, @debug.Debug)
 type PackTest
@@ -170,6 +176,21 @@ pub fn PartPattern::text(Self) -> Template?
 pub fn PartPattern::title(Self) -> Template?
 pub fn PartPattern::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub struct PlanProblem {
+  file : String
+  reason : String
+}
+pub fn PlanProblem::PlanProblem(file~ : String, reason~ : String) -> Self
+pub fn PlanProblem::equal(Self, Self) -> Bool
+pub fn PlanProblem::not_equal(Self, Self) -> Bool
+pub fn PlanProblem::to_repr(Self) -> @debug.Repr
+
+type PlanValidation
+pub fn PlanValidation::report(Self) -> @okf.Report
+pub fn PlanValidation::selections_for(Self, @okf.DocKey) -> ReadOnlyArray[@okf.RuleSelection]
+pub fn PlanValidation::selections_for_stray(Self, @okf.StorePath) -> ReadOnlyArray[@okf.RuleSelection]
+
 #derive(@debug.Debug)
 pub struct PlannedRule {
   name : @okf.RuleName
@@ -177,6 +198,9 @@ pub struct PlannedRule {
   default_severity : @okf.Severity
   severity : @okf.Severity
   severity_layer : LayerOrigin?
+  default_weight : @okf.Points
+  weight : @okf.Points
+  weight_layer : LayerOrigin?
   source : String
   defined_in : LayerOrigin
   overridable : Bool
@@ -190,7 +214,7 @@ pub fn PlannedRule::counted_facts(Self, @view.ResourceView) -> @view.ResourceVie
 pub fn PlannedRule::to_repr(Self) -> @debug.Repr
 
 type PolicyLayer
-pub fn PolicyLayer::PolicyLayer(sources? : ArrayView[RuleSource], severities? : ArrayView[(@okf.RuleName, @okf.Severity)], disabled? : ArrayView[@okf.RuleName], overridable? : ArrayView[@okf.RuleName], trust_lower_facts? : ArrayView[@okf.RuleName]) -> Self
+pub fn PolicyLayer::PolicyLayer(sources? : ArrayView[RuleSource], severities? : ArrayView[(@okf.RuleName, @okf.Severity)], weights? : ArrayView[(@okf.RuleName, @okf.Points)], disabled? : ArrayView[@okf.RuleName], overridable? : ArrayView[@okf.RuleName], trust_lower_facts? : ArrayView[@okf.RuleName]) -> Self
 
 type RegoCheck
 pub fn RegoCheck::budget(Self) -> @vm.StepBudget
@@ -242,14 +266,22 @@ pub fn RulePack::tests(Self) -> ReadOnlyArray[PackTest]
 pub fn RulePack::vocabulary(Self) -> ReadOnlyArray[@okf.KeyDefinition]
 
 type RulePlan
+pub fn RulePlan::classifiers_for(Self, bundle? : @okf.Bundle, doc? : @okf.Document) -> Array[(&@view.Classifier, @view.FactOrigin)]
 pub fn RulePlan::config(Self) -> @okf.ValidationConfig
+pub fn RulePlan::failed_root_sources(Self) -> ReadOnlyArray[PlanProblem]
 pub fn RulePlan::issues(Self) -> ReadOnlyArray[(@okf.RuleName, @okf.Issue)]
 pub fn RulePlan::merge(ArrayView[@okf.RuleSet], PolicyLayer, ArrayView[Layer], registry? : @view.ProviderRegistry, caller_facts? : (@okf.Bundle, @okf.Document) -> ReadOnlyArray[(@view.Fact, @view.FactOrigin)]) -> Self
+pub fn RulePlan::plan_problems(Self) -> ReadOnlyArray[PlanProblem]
 pub fn RulePlan::profiles(Self) -> Array[&@okf.Profile]
 pub fn RulePlan::rule(Self, @okf.RuleName) -> PlannedRule?
 pub fn RulePlan::rule_sets(Self) -> Array[@okf.RuleSet]
 pub fn RulePlan::rules(Self) -> ReadOnlyArray[PlannedRule]
+pub fn RulePlan::scoring_rules(Self) -> ReadOnlyArray[PlannedRule]
+pub fn RulePlan::selections_for_document(Self, @okf.Bundle, @okf.Document, @view.ResourceView, @text.DocumentText) -> ReadOnlyArray[@okf.RuleSelection]
+pub fn RulePlan::selections_for_stray(Self, @view.ResourceView, @text.DocumentText) -> ReadOnlyArray[@okf.RuleSelection]
+pub fn RulePlan::validate_with_selections(Self, @okf.Knowledge, &@okf.Clock, resolver? : &@okf.LinkResolver, views? : (@okf.Bundle, @okf.Document) -> @view.ResourceView, strays? : ArrayView[(@okf.StorePath, @view.ResourceView, @text.DocumentText)]) -> PlanValidation
 pub fn RulePlan::view_of(Self, @okf.Bundle, @okf.Document) -> @okf.DocumentViewOutcome
+pub fn RulePlan::with_configuration_problem(Self, String, String) -> Self
 
 pub(all) enum RuleSource {
   ProfileSource(&@okf.Profile)

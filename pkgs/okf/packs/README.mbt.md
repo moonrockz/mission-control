@@ -18,10 +18,11 @@ rules:
   - name: decision-needs-owner   # kebab case, unique in the pack
     description: Each decision names its owner.
     severity: error              # error, warn or info; the default is warn
+    weight: 8                    # optional exact decimal points from 0 through 100 (up to 6 decimal places); default 0
     select: { type: Decision }   # type, status, tag, bundle, or any frontmatter key
     require: { fields: [owner] } # the check (exactly one, see below)
-    overridable: false           # in a configuration pack: bundles and flags may lower or turn it off
-    replaces: other-rule         # turns off that rule in the layers below
+    overridable: false           # in a configuration pack: bundles and flags may lower, replace, or turn it off
+    replaces: other-rule         # replaces an active earlier rule (bundles need `overridable: true` unless same layer)
 tests:
   - fixture: fixtures/missing-owner   # relative to the pack file
     expect:

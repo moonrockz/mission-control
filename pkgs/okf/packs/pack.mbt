@@ -292,6 +292,7 @@ pub enum Check {
 struct PackRule {
   name : @okf.RuleName
   severity : @okf.Severity
+  weight : @okf.Points
   /// Free text for people.
   description : String?
   selector : Selector
@@ -310,6 +311,12 @@ pub fn PackRule::name(self : PackRule) -> @okf.RuleName {
 ///|
 pub fn PackRule::severity(self : PackRule) -> @okf.Severity {
   self.severity
+}
+
+///|
+/// The default weight of this rule in points (zero when the pack gives no `weight`).
+pub fn PackRule::weight(self : PackRule) -> @okf.Points {
+  self.weight
 }
 
 ///|
@@ -654,7 +661,7 @@ fn selector(node : Node, key : String) -> Selector raise PackError {
 
 ///|
 let rule_keys : Array[String] = [
-  "name", "description", "severity", "select", "overridable", "trust-lower-facts",
+  "name", "description", "severity", "weight", "select", "overridable", "trust-lower-facts",
   "replaces", "require", "field", "one-of", "links", "unique", "section", "parts",
   "rego",
 ]
@@ -829,12 +836,32 @@ fn pack_rule(node : Node) -> PackRule raise PackError {
       }
     None => false
   }
+  let weight = match get(entries, "weight") {
+    Some(n) =>
+      match n {
+        Scalar(t, _, w_line) =>
+          @okf.Points::Points(t) catch {
+            err =>
+              raise problem_at(
+                w_line,
+                InvalidRuleKey(name_str, "weight", "\{err}"),
+              )
+          }
+        _ =>
+          raise problem_at(
+            n.line(),
+            InvalidRuleKey(name_str, "weight", "must be a points value"),
+          )
+      }
+    None => @okf.Points::zero()
+  }
   {
     name,
     severity: match get(entries, "severity") {
       Some(n) => severity(n)
       None => Warning
     },
+    weight,
     description: match get(entries, "description") {
       Some(n) => Some(text(n, "description"))
       None => None

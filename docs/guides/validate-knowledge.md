@@ -62,6 +62,9 @@ its root `index.md`:
 [kb]
 use = ["openspec", "./rules/decisions.yaml"]
 overridable = ["accepted-decision-cites-intent"]
+
+[kb.weight]
+decision-needs-owner = "8"
 ```
 
 ```yaml
@@ -69,12 +72,13 @@ overridable = ["accepted-decision-cites-intent"]
 x-mission-control:
   use: [.rules/design.yaml]
   disable: [accepted-decision-cites-intent]
+  weight:
+    decision-needs-owner: "12"
 ```
 
-A bundle and the command line can add rules, raise a severity and replace a
-rule (`replaces:`). They can lower a severity or turn off a rule only when the
-configuration marks it as overridable. Each refused change is a
-`rule-override-refused` finding, so a copied bundle cannot hide a house rule.
+Write each weight as text (for example `"0.125"`) so every decimal digit stays exact; a TOML number is read through IEEE-754 floating point before conversion to the shortest plain decimal text.
+
+A bundle and the command line can add rules, raise a severity, raise the weight of a rule that already has a positive weight at the configuration, and replace a rule defined in the same layer (`replaces:`). They can lower a severity, lower a weight, turn off a rule, or replace an inherited rule only when the configuration marks it as overridable. They can never give a weight to a rule whose configuration weight is zero, and never replace a policy rule of the merge itself. Each refused change is a `rule-override-refused` finding, so a copied bundle cannot hide or weaken a house rule.
 
 The [rule pack format](../../pkgs/okf/packs/README.mbt.md) lists every check:
 `require`, `field` with `one-of`, `links`, `unique`, `section`, `parts`, and `rego`. The

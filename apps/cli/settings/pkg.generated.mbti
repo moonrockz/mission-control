@@ -90,6 +90,7 @@ pub fn DownloadSettings::to_repr(Self) -> @debug.Repr
 pub(all) struct KbSettings {
   uses : ReadOnlyArray[@request.RuleSourceRef]
   severities : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]
+  weights : ReadOnlyArray[(@okf.RuleName, @okf.Points)]
   disabled : ReadOnlyArray[@okf.RuleName]
   overridable : ReadOnlyArray[@okf.RuleName]
   trust_lower_facts : ReadOnlyArray[@okf.RuleName]

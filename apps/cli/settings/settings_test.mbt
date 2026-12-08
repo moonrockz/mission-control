@@ -230,3 +230,59 @@ test "bundle pack paths resolve from the bundle root and stay inside it" {
   }
   assert_true(escaped)
 }
+
+///|
+test "kb.weight decodes texts and numbers and reports invalid weights with key and file" {
+  let toml =
+    #|[kb]
+    #|trust_lower_facts = ["requirement-needs-scenario"]
+    #|
+    #|[kb.weight]
+    #|rule-text = "0.125"
+    #|rule-tenth = 0.1
+    #|rule-too-big = 250
+    #|rule-seven = 0.1234567
+    #|rule-num-approx = 100.00000000000000001
+    #|rule-text-approx = "100.00000000000000001"
+    #|Bad_Rule = "5"
+    #|
+  let (settings, problems) = settings_at("/w", {
+    "/w/mission-control.toml": toml,
+  })
+  assert_eq(settings.trust_lower_facts.map(n => n.to_string()), [
+    "requirement-needs-scenario",
+  ])
+  let weight_pairs = settings.weights.map(p => {
+    (p.0.to_string(), p.1.to_string())
+  })
+  assert_eq(weight_pairs, [
+    ("rule-text", "0.125"),
+    ("rule-tenth", "0.1"),
+    ("rule-num-approx", "100"),
+  ])
+  let problem_keys = problems.map(p => (p.key, p.origin))
+  assert_eq(problem_keys, [
+    ("kb.weight.rule-too-big", Some("/w/mission-control.toml")),
+    ("kb.weight.rule-seven", Some("/w/mission-control.toml")),
+    ("kb.weight.rule-text-approx", Some("/w/mission-control.toml")),
+    ("kb.weight.Bad_Rule", Some("/w/mission-control.toml")),
+  ])
+}
+
+///|
+test "bundle layer accepts weight key in x-mission-control" {
+  let knowledge = @okf.discover(
+    @okf.DocumentSet::of_texts([
+      (
+        "design/index.md", "---\nokf_version: \"0.3\"\nx-mission-control:\n  weight:\n    decision-needs-owner: 12\n---\n",
+      ),
+    ]),
+  )
+  let (settings, problems) = @settings.KbSettings::of_bundle(
+    knowledge.bundles()[0],
+  )
+  assert_eq(problems, [])
+  assert_eq(settings.weights.map(p => (p.0.to_string(), p.1.to_string())), [
+    ("decision-needs-owner", "12"),
+  ])
+}

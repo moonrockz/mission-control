@@ -298,3 +298,186 @@ test "law: an empty layer changes nothing for Rego sources" {
     seed=2206,
   )
 }
+
+///|
+let weight_texts : Array[String] = ["0", "0.5", "4", "8", "12", "25"]
+
+///|
+fn weight_of_index(i : Int32) -> @okf.Points {
+  @okf.Points(weight_texts[i % weight_texts.length()]) catch {
+    _ => panic()
+  }
+}
+
+///|
+fn MergeCase::weighted_root(
+  self : MergeCase,
+  overridable : Bool,
+) -> (@packs.PolicyLayer, Array[@okf.Points]) {
+  let root_weights : Array[@okf.Points] = []
+  let rules = Array::makei(4, i => {
+    let w = weight_of_index(self.pick(i + 50, weight_texts.length()))
+    root_weights.push(w)
+    let flag = if overridable && self.pick(i + 40, 2) == 0 {
+      "    overridable: true\n"
+    } else {
+      ""
+    }
+    "  - name: rule-\{i}\n    severity: \{severity_texts[self.pick(i, 3)]}\n    weight: \{w}\n\{flag}    section: S\{i}\n"
+  })
+  let text = "pack: root\nrules:\n" + rules.join("")
+  let origin = @packs.PackOrigin("rules/root.yaml") catch { _ => panic() }
+  (
+    @packs.PolicyLayer(sources=[PackSource(@packs.PackLoad::read(origin, text))]),
+    root_weights,
+  )
+}
+
+///|
+fn MergeCase::weighted_layers(self : MergeCase) -> Array[@packs.Layer] {
+  let label = @okf.BundleLabel("design") catch { _ => panic() }
+  Array::makei(self.pick(10, 4), j => {
+    let base = 11 + j * 13
+    let weights = Array::makei(self.pick(base, 3), k => {
+      (
+        rule_name_of(self.pick(base + 1 + k, 5)),
+        weight_of_index(self.pick(base + 4 + k, weight_texts.length())),
+      )
+    })
+    let disabled = Array::makei(self.pick(base + 7, 2), k => {
+      rule_name_of(self.pick(base + 8 + k, 5))
+    })
+    let bundle_pack_sources : Array[@packs.RuleSource] = if self.pick(
+        base + 10,
+        2,
+      ) ==
+      0 {
+      let target_idx = self.pick(base + 11, 5)
+      let repl_line = if target_idx < 4 {
+        "    replaces: rule-\{target_idx}\n"
+      } else {
+        ""
+      }
+      let w_text = weight_texts[self.pick(base + 12, weight_texts.length())]
+      let pack_yaml = "pack: layer-\{j}\nrules:\n  - name: layer-\{j}-rule\n    weight: \{w_text}\n\{repl_line}    section: L\{j}\n"
+      let origin = @packs.PackOrigin("design/.rules/layer-\{j}.yaml") catch {
+        _ => panic()
+      }
+      [PackSource(@packs.PackLoad::read(origin, pack_yaml))]
+    } else {
+      []
+    }
+    if self.pick(base + 2, 2) == 0 {
+      @packs.Layer::bundle(
+        label,
+        sources=bundle_pack_sources,
+        weights~,
+        disabled~,
+      )
+    } else {
+      @packs.Layer::command_line(
+        sources=bundle_pack_sources,
+        weights~,
+        disabled~,
+      )
+    }
+  })
+}
+
+///|
+test "law: merged weights are deterministic, never below non-overridable root, and positive only if root is positive" {
+  @expect.for_all(
+    (input : MergeCase) => {
+      let (root_layer, root_weights) = input.weighted_root(true)
+      let layers = input.weighted_layers()
+      let a = @packs.RulePlan::merge([], root_layer, layers)
+      let b = @packs.RulePlan::merge([], root_layer, layers)
+      @expect.expect_all(s => {
+        s
+        .expect(
+          a.rules().iter().map(r => (r.name, r.weight, r.active())).collect(),
+          label="deterministic weights",
+        )
+        .to_equal(
+          b.rules().iter().map(r => (r.name, r.weight, r.active())).collect(),
+        )
+        for i in 0..<4 {
+          let rw = root_weights[i]
+          guard a.rule(rule_name_of(i)) is Some(r) else {
+            s.expect(i, label="missing rule").to_equal(-1)
+            continue
+          }
+          if !r.overridable {
+            s
+            .expect(r.weight >= rw, label="non-overridable weight >= root")
+            .to_equal(true)
+          }
+          if rw.is_zero() {
+            s
+            .expect(r.weight.is_zero(), label="root zero stays zero")
+            .to_equal(true)
+          }
+        }
+        // Any rule defined in a lower layer has merged weight zero.
+        for r in a.rules() {
+          if !(r.defined_in is PolicyRoot) {
+            s
+            .expect(r.weight.is_zero(), label="lower-layer rule weight is zero")
+            .to_equal(true)
+          }
+        }
+      })
+    },
+    count=250,
+    max_size=40,
+    max_shrinks=200,
+    seed=2207,
+  )
+}
+
+///|
+test "law: replacement permit keeps non-overridable earlier rules active" {
+  @expect.for_all(
+    (input : MergeCase) => {
+      let (root_layer, _) = input.weighted_root(false)
+      let layers = input.weighted_layers()
+      let plan = @packs.RulePlan::merge([], root_layer, layers)
+      @expect.expect_all(s => {
+        // Without overridable marks, no lower-layer replacement may turn off a root rule.
+        for i in 0..<4 {
+          guard plan.rule(rule_name_of(i)) is Some(r) else {
+            s.expect(i, label="missing root rule").to_equal(-1)
+            continue
+          }
+          s.expect(r.active(), label="root rule stays active").to_equal(true)
+          s.expect(r.replaced_by, label="root rule not replaced").to_equal(None)
+        }
+        // Any recorded replacement in a lower layer must target an overridable rule or a same-layer earlier rule.
+        for idx, r in plan.rules() {
+          if r.replaces is Some(target_name) && !(r.defined_in is PolicyRoot) {
+            let mut found_earlier = false
+            for j in 0..<idx {
+              let earlier = plan.rules()[j]
+              if earlier.name == target_name {
+                found_earlier = true
+                s
+                .expect(
+                  earlier.overridable || earlier.defined_in == r.defined_in,
+                  label="lower layer replacement permitted",
+                )
+                .to_equal(true)
+              }
+            }
+            s
+            .expect(found_earlier, label="replaced target is earlier")
+            .to_equal(true)
+          }
+        }
+      })
+    },
+    count=250,
+    max_size=40,
+    max_shrinks=200,
+    seed=2208,
+  )
+}

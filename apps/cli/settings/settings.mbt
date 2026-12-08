@@ -3,6 +3,7 @@
 /// configuration files and the `x-mission-control` frontmatter key give.
 priv enum Raw {
   Text(String)
+  Num(Double, String)
   List(Array[Raw])
   Map(Array[(String, Raw)])
   Other
@@ -12,7 +13,7 @@ priv enum Raw {
 fn Raw::of_json(json : Json) -> Raw {
   match json {
     String(s) => Text(s)
-    Number(_, repr~) => Text(repr.unwrap_or(json.stringify()))
+    Number(d, repr~) => Num(d, repr.unwrap_or(json.stringify()))
     True => Text("true")
     False => Text("false")
     Array(items) => List(items.map(Raw::of_json))
@@ -61,6 +62,7 @@ pub(all) struct SettingProblem {
 pub(all) struct KbSettings {
   uses : ReadOnlyArray[@request.RuleSourceRef]
   severities : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]
+  weights : ReadOnlyArray[(@okf.RuleName, @okf.Points)]
   disabled : ReadOnlyArray[@okf.RuleName]
   /// Always empty in the bundle scope.
   overridable : ReadOnlyArray[@okf.RuleName]
@@ -74,6 +76,7 @@ pub fn KbSettings::empty() -> KbSettings {
   {
     uses: [],
     severities: [],
+    weights: [],
     disabled: [],
     overridable: [],
     trust_lower_facts: [],
@@ -85,8 +88,10 @@ pub fn KbSettings::empty() -> KbSettings {
 fn allowed_keys(scope : SettingsScope) -> Array[String] {
   match scope {
     ConfigScope =>
-      ["use", "severity", "disable", "overridable", "trust_lower_facts"]
-    BundleScope => ["use", "severity", "disable"]
+      [
+        "use", "severity", "weight", "disable", "overridable", "trust_lower_facts",
+      ]
+    BundleScope => ["use", "severity", "weight", "disable"]
   }
 }
 
@@ -146,6 +151,7 @@ fn decode(
   }
   let uses = []
   let severities = []
+  let weights = []
   let disabled = []
   let overridable = []
   let trust_lower_facts = []
@@ -193,6 +199,50 @@ fn decode(
             }
           _ => problem(key, "`\{key}` must map rule names to severities")
         }
+      "weight" =>
+        match value {
+          Map(items) =>
+            for item in items {
+              let (rule, raw_pts) = item
+              let item_key = "\{key}.\{rule}"
+              let parsed_pts : @okf.Points? = match raw_pts {
+                Text(s) =>
+                  Some(@okf.Points::Points(s)) catch {
+                    err => {
+                      problem(item_key, "`\{item_key}`: \{err}")
+                      None
+                    }
+                  }
+                Num(d, _) =>
+                  Some(@okf.Points::from_double(d)) catch {
+                    err => {
+                      problem(item_key, "`\{item_key}`: \{err}")
+                      None
+                    }
+                  }
+                _ => {
+                  problem(
+                    item_key,
+                    "`\{item_key}` must be a points value (text or number)",
+                  )
+                  None
+                }
+              }
+              let name = Some(@okf.RuleName::RuleName(rule)) catch {
+                _ => {
+                  problem(
+                    item_key,
+                    "`\{rule}` is not a rule name in kebab case",
+                  )
+                  None
+                }
+              }
+              if (name, parsed_pts) is (Some(n), Some(p)) {
+                weights.push((n, p))
+              }
+            }
+          _ => problem(key, "`\{key}` must map rule names to points values")
+        }
       "disable" => disabled.append(rule_names(key, value))
       "overridable" => overridable.append(rule_names(key, value))
       _ => trust_lower_facts.append(rule_names(key, value))
@@ -202,6 +252,7 @@ fn decode(
     {
       uses: ReadOnlyArray::from_array(uses),
       severities: ReadOnlyArray::from_array(severities),
+      weights: ReadOnlyArray::from_array(weights),
       disabled: ReadOnlyArray::from_array(disabled),
       overridable: ReadOnlyArray::from_array(overridable),
       trust_lower_facts: ReadOnlyArray::from_array(trust_lower_facts),

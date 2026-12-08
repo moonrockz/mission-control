@@ -525,11 +525,11 @@ fn standalone_view_of(
 }
 
 ///|
-/// The pack rule as an okf rule with its default severity.
+/// The pack rule as an okf rule with its default severity and weight.
 pub fn PackRule::to_rule(self : PackRule) -> @okf.Rule {
   @okf.Rule::Rule(self.name, self.severity, ctx => {
     run_check(ctx, self, standalone_view_of(ctx, []))
-  })
+  }).with_weight(self.weight)
 }
 
 ///|
@@ -546,7 +546,7 @@ fn PackRule::to_rule_with_origin(
       origin_path=path,
       standalone_view_of(ctx, pack_classifiers),
     )
-  })
+  }).with_weight(self.weight)
 }
 
 ///|
@@ -567,7 +567,7 @@ fn PackRule::to_planned_rule(
       origin_path=path,
       view_of,
     )
-  })
+  }).with_weight(self.weight)
 }
 
 ///|

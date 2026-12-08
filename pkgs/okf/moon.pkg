@@ -1,6 +1,7 @@
 import {
   "moonrockz/ears",
   "moonrockz/mdc",
+  "moonrockz/numerics",
   "moonrockz/resource/text",
   "moonrockz/resource/view",
   "moonbit-community/cmark/cmark",
