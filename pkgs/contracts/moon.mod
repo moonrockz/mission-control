@@ -13,5 +13,6 @@ keywords = [ "mission-control", "contract", "cli" ]
 readme = "README.md"
 
 import {
+  "moonrockz/numerics@0.10.0",
   "moonbit-community/proton_contract@0.11.1",
 }

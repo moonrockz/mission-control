@@ -1,0 +1,29 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/okf/scoring"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/numerics",
+  "moonrockz/resource/view",
+}
+
+// Values
+pub let base_score_value : @numerics.Decimal
+
+pub fn containment_fact_key() -> @view.FactKey
+
+// Errors
+
+// Types and methods
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum Grade {
+  A
+  B
+  C
+  D
+  F
+}
+
+// Type aliases
+
+// Traits
