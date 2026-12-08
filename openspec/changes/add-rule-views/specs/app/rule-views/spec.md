@@ -247,7 +247,7 @@ The server SHALL give for each gate of the gate policy its name, its description
 - **THEN** the new reply gives no item that fails `Error Findings`
 
 ### Requirement: Bounded reads for a rule plan
-The server SHALL read each project configuration file, rule pack, standalone Rego policy, Rego test file and fixture file with the bounded reads of the policy files of a rule plan, inside the bundle or the workspace that owns it. IF a file is outside that bundle or workspace after the symbolic links are resolved, is not a regular file or is larger than the limit of its read, THEN the server SHALL read no content of that file, and the reply SHALL have a problem that names the file.
+The server SHALL read each committed project configuration file, rule pack, standalone Rego policy, Rego test file and fixture file with the bounded reads of the policy files of a rule plan, inside the bundle or the workspace that owns it. IF a file is outside that bundle or workspace after the symbolic links are resolved, is not a regular file or is larger than the limit of its read, THEN the server SHALL read no content of that file, and the reply SHALL have a problem that names the file.
 
 #### Scenario: Test file that is a link out of the workspace
 - **WHEN** `policies/review_test.rego` is a symbolic link to a file outside the workspace
@@ -421,7 +421,7 @@ The `Findings` tab SHALL show each finding of the reply for the rule with its su
 - **THEN** the tab shows `mission-control.toml` as its subject, and no document link
 
 ### Requirement: Configuration entry of the policy list
-WHEN a user selects the configuration in the policy list, the UI SHALL show a header with each project configuration file of the workspace root that has a setting, the number of changes and each problem of the settings, and SHALL show each rule with a change whose source is a setting of the policy root. The number of changes SHALL count only these rules.
+WHEN a user selects the configuration in the policy list, the UI SHALL show a header with each committed project configuration file of the workspace root that has a setting, the number of changes and each problem of the settings, and SHALL show each rule with a change whose source is a setting of the policy root. The number of changes SHALL count only these rules.
 
 #### Scenario: Changes of the configuration
 - **WHEN** the configuration raises `link-broken`, turns off `frontmatter-unknown-key`, marks `decision-needs-owner` as overridable and changes the weight of `requirement-scenario-limit`, and a user selects `mission-control.toml`
@@ -432,11 +432,15 @@ WHEN a user selects the configuration in the policy list, the UI SHALL show a he
 - **THEN** the configuration entry does not show `requirement-scenario-limit`, and does not count it as a change
 
 #### Scenario: Two files of the configuration
-- **WHEN** `mission-control.toml` sets the severity of `link-broken`, and `mission-control.local.toml` beside it turns off `frontmatter-unknown-key`
+- **WHEN** `mission-control.toml` sets the severity of `link-broken`, and `.config/mission-control/config.toml` turns off `frontmatter-unknown-key`
 - **THEN** the header names the two files, and the `Layers` tab of each rule names the file of its setting
 
+#### Scenario: Setting of the local override file
+- **WHEN** `mission-control.local.toml` beside `mission-control.toml` gives `requirement-scenario-limit` the weight 3, and no committed project configuration file sets that weight
+- **THEN** the rule plan does not have the weight 3, and the view does not name `mission-control.local.toml`
+
 #### Scenario: Setting of the user file
-- **WHEN** the user configuration file gives `requirement-scenario-limit` the weight 3, and no project configuration file sets that weight
+- **WHEN** the user configuration file gives `requirement-scenario-limit` the weight 3, and no committed project configuration file sets that weight
 - **THEN** the header does not name the user file, and the rule has its weight from the plan of the server
 
 ### Requirement: Merge entry of the policy list
