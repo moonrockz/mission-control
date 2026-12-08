@@ -29,7 +29,7 @@ pub let bundle_key : String
 
 pub fn bundle_pack_path(@okf.Bundle, String) -> @okf.StorePath raise @okf.PathError
 
-pub fn check_policy_file(display_path~ : String, real_path~ : String, required_root? : String?, kind~ : PolicyFileKind, size~ : Int64, limit? : Int64) -> Result[Unit, PolicyFileError]
+pub fn check_policy_file(display_path~ : String, real_path~ : String, required_root? : String?, kind~ : PolicyFileKind, size~ : Int64, limit? : Int64, style? : PolicyPathStyle?) -> Result[Unit, PolicyFileError]
 
 pub fn classifier_problem_key() -> @view.FactKey
 
@@ -49,7 +49,7 @@ pub fn[T] load_plan_sources(PlanSourceCandidates, (CandidateSource, LayerOrigin,
 
 pub let max_policy_file_bytes : Int64
 
-pub fn policy_path_contained_in(String, String) -> Bool
+pub fn policy_path_contained_in(String, String, style? : PolicyPathStyle?) -> Bool
 
 pub fn rego_input_of_context(@okf.ValidationContext, bundle_scope? : @okf.BundleLabel) -> @value.Value
 
@@ -480,6 +480,15 @@ pub fn PolicyFileKind::to_repr(Self) -> @debug.Repr
 
 type PolicyLayer
 pub fn PolicyLayer::PolicyLayer(sources? : ArrayView[RuleSource], severities? : ArrayView[(@okf.RuleName, @okf.Severity)], weights? : ArrayView[(@okf.RuleName, @okf.Points)], disabled? : ArrayView[@okf.RuleName], overridable? : ArrayView[@okf.RuleName], trust_lower_facts? : ArrayView[@okf.RuleName]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PolicyPathStyle {
+  Posix
+  Windows
+}
+pub fn PolicyPathStyle::equal(Self, Self) -> Bool
+pub fn PolicyPathStyle::not_equal(Self, Self) -> Bool
+pub fn PolicyPathStyle::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct RefusedSource {
