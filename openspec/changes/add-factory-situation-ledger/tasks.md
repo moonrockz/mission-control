@@ -1,0 +1,54 @@
+# Tasks
+
+## 1. Module scaffold and portable domain types (`pkgs/factory`)
+
+- [ ] 1.1 Scaffold `pkgs/factory` (`moonrockz/mission-control-factory`) with `moonrockz/eventing@0.1.0`, register `./pkgs/factory` in `moon.work`, and verify `mise run validate:packages` and `mise run validate:versions` pass.
+- [ ] 1.2 Implement parsed domain value types and smart constructors (`ChangeId`, `ReviewId`, `ReviewScopeId`, `FindingId`, `SituationId`, `EvidenceId`, `ObligationId`, `OwnerIdentity`, `Revision`, `InputDigest`, `CheckName`, `LoopThreshold`) with typed `suberror` diagnostics; verify boundary and portability tests covering case aliases, dot components, path separators, Windows reserved names, and length limits across all four targets (`moon test pkgs/factory --target all --deny-warn`, closes **P2-4** domain part).
+
+## 2. Event model, Decider invariants, atomic loop escalation, and property laws
+
+- [ ] 2.1 Implement the 10-event model, `ChangeState`, and pure `Decider` enforcing lifecycle finality, scope-bound single-use review authorizations with owner attestation boundary (**P1-6**), concrete finding-closure targets (`addresses_findings`, `expected_check`, discharged `Proof(obligation)`) and stale-closure readiness blocking (**P1-5**), blocker resolution rules, required-check & latest-evidence content-addressed freshness including `Missing`, `UnknownInputs`, `d1 -> d2 -> d1` revert, and pass-then-fail supersession (**P1-4**); verify with Given-When-Then BDD scenarios covering every requirement in `specs/tooling/situation-ledger/spec.md` across all four targets.
+- [ ] 2.2 Implement atomic `[AttemptRecorded, SituationEscalated(NonConvergingLoop)]` emission in `Decider::decide` at `LoopThreshold` (default `2`), pure pre-flight `can_attempt`, and stateless `@eventing.Reactor[FactoryEvent, FactoryReaction]` (**P1-7**); verify identical attempt payloads against 0-prior vs. 1-prior failure histories, causation/correlation metadata, and immediate reload blocking across all four targets.
+- [ ] 2.3 Add QuickCheck property-based laws under `tests/factory-laws/` verifying decider replay determinism, terminal immutability, latest-evidence precedence and content-addressed digest freshness (including `d1 -> d2 -> d1` revert and pass-then-fail supersession), scope-bound review limits, and atomic loop-breaker invariants across all four targets (`moon test tests/factory-laws --target all --deny-warn`).
+
+## 3. Versioned codecs, upcasting, and projected Views (`ResumeBrief`, `PrSummary`, `FactoryHealth`)
+
+- [ ] 3.1 Implement persistence DTOs, externally tagged JSON `EventCodec` with versioned wire `EventType` names (`.v1`), and `@eventing.Upcaster` pipeline rejecting unknown future versions (`UnknownEventType`) without mutating input bytes (**P2-3**); verify round-trip, real `v1 -> v2` migration, and unsupported-future-version tests in `tests/factory-laws/` across all four targets.
+- [ ] 3.2 Implement pure `ResumeBrief` (text and JSON), `PrSummary` (Markdown surfacing overrides/waivers), and stream-faithful `FactoryHealth` (cross-change fold of stored events only, closing **P2-2** domain part) `View`s plus `pkgs/factory/README.mbt.md`; verify fresh-process determinism for identical streams after different rejected/read calls and confirm `ResumeBrief` for a PR #96-scale fixture stays under 2 KB and 35 lines.
+
+## 4. Portable CLI, `versions.mbtx` fixture, and per-change JSONL storage (`apps/tools`)
+
+*(Entry gate per **P2-5**: requires a pinned, published `moonrockz/eventing-jsonl` release demonstrating `SingleLog` locking and recovery on `wasm+native`.)*
+
+- [ ] 4.1 Add `pkgs/factory` and pinned `moonrockz/eventing-jsonl` to `apps/tools/moon.mod`, update `scripts/versions.mbtx` (`set-tools` fixture) to include `pkgs/factory` or derive copied workspace members from `apps/tools`'s dependency graph (**P1-1**), add the `factory` command parser and exit codes (`0`/`1`/`2`), and verify `mise exec -- moon test versions.mbtx --target wasm -f 'set-tools to a new version keeps the tools tests green'` and `apps/tools` unit tests pass.
+- [ ] 4.2 Wire `apps/tools` write commands, pre-flight check, independent `CurrentInputs` resolution (Git tree/index + pinned toolchain/config files + optional `--input-digest` overrides, closing **P1-4** CLI part), and read commands (`brief`, `summary`, `health` in text and `--json`) to `moonrockz/eventing-jsonl` `SingleLog` (`changes/<change-id>/events.jsonl`) with `local` and `in-tree` modes and symlink containment verification (**P2-4** storage part); verify end-to-end tests in `tests/factory-acceptance/`.
+
+## 5. Dedicated `factory-ledger` branch, locked 4-phase sync, and Decider-validated merge
+
+- [ ] 5.1 Implement `branch` mode (default) resolving absolute `git-common-dir`, checking out `factory-ledger` once per clone with empty portable `core.hooksPath` directory (**P2-1** hooks part) and stripped repository-local `GIT_*` env vars, plus Git version/capability probe; verify sibling worktree sharing, untouched product `HEAD`/status, hostile `GIT_DIR`/`GIT_INDEX_FILE` isolation, and installed-hook non-execution in `tests/factory-acceptance/`.
+- [ ] 5.2 Implement the shared `<abs-git-common-dir>/factory-ledger.lock` 4-phase `factory sync` protocol (`lock->commit`, `fetch`, `lock->merge->commit`, `push` explicit SHA) with first-publication bootstrap, fresh-clone adoption, unrelated-history handling (**P2-1**), and Decider-validated same-change merge reassigning monotonic stream versions via the adapter while preserving competing closes/reviews as recoverable conflicts (**P1-2**, **P1-3**); verify paused two-worktree merge-boundary append, rejected push recovery, competing closes/reviews, identical-event retry, and valid independent append in `tests/factory-acceptance/`.
+
+## 6. Repository integration, cross-platform smoke checks, and trial measurements
+
+- [ ] 6.1 Add thin `factory:*` mise tasks in `.config/mise/config.toml`, update `apps/tools/README.md`, add the ledger to `SOFTWARE_FACTORY.md`, and extend `.github/workflows/release-tools.yml` smoke checks to run a real-binary `mission-control-tools factory` write, reopen, and sync round-trip on Linux, macOS, and Windows (**P2-5**); verify documented commands run and `mise run validate:factory` passes.
+- [ ] 6.2 Run the full `Strict` verification gate (`mise run check`) and record the initial trial baseline measurement for `ResumeBrief` size vs. `tighten-factory-verification/tasks.md` (426 lines, 28,120 bytes, 10 checkboxes; **P3-1**).
+
+## Review record
+
+### Adversarial review (completed — 1 of 1)
+
+- **Kind:** `adversarial-review`
+- **Reviewer:** Codex (`gpt-6.2-sol`, `reasoningEffort: high`, fresh context)
+- **Checked base revision:** `f698f58` (`feat/factory-situation-ledger` uncommitted OpenSpec artifacts)
+- **Verdict on initial draft:** `does not hold` (0 P0, 7 P1, 5 P2, 1 P3; proposal structurally validated, behavioral claims require implementation closure)
+- **Closure tracking (no second adversarial review per `.agents/skills/adversarial-review/SKILL.md`):**
+  - **P3-1 (Closed — verified directly):** Verified `wc -lc` = `426 lines, 28120 bytes` and `rg -c '^- \[[ xX]\]'` = `10` on `openspec/changes/archive/2026-12-08-tighten-factory-verification/tasks.md`; updated `proposal.md`, `design.md`, and `tasks.md`.
+  - **P1-4, P1-5, P1-6, P1-7, P2-2, P2-3, P2-4 (Spec/design revised; behavioral closure pending Stage 1 Tasks 1.2–3.2):** Updated requirements and design for required-check/latest-evidence freshness (`d1 -> d2 -> d1` revert, pass-then-fail supersession), concrete finding-closure targets & stale-closure blocking, scope-bound single-use review overrides & attestation trust boundary, atomic Decider batch escalation & `can_attempt`, stream-faithful `FactoryHealth`, versioned wire `EventType` upcasting, and lowercase kebab-case `ChangeId` portability. Remain **unresolved** until Stage 1 executable tests pass.
+  - **P1-1, P1-2, P1-3, P2-1, P2-5 (Spec/design revised; behavioral closure gated on `moonrockz/eventing-jsonl` in Stage 2 Tasks 4.1–6.1):** Updated design and tasks for `scripts/versions.mbtx` fixture, Decider-validated merge & conflict preservation, shared worktree lock + 4-phase sync, bootstrap/unrelated-history & empty `core.hooksPath`, and cross-platform real-binary smoke checks. Remain **unresolved** until Stage 2 executable tests pass.
+
+## Workflow follow-up
+
+- Complete Stage 1 (`pkgs/factory` + `tests/factory-laws/`), run the required `code-review`, and pass workspace checks.
+- Complete Stage 2 (`apps/tools` + `eventing-jsonl` + `factory-ledger` sync + platform smoke checks) once `moonrockz/eventing-jsonl` publishes, run `code-review` on the added Stage 2 scope, and pass `Strict` + `ci-ok`.
+- Archive `add-factory-situation-ledger` with `openspec-archive-change` once all tasks and closure conditions are verified.
+- Track opt-in trial metrics across 3–5 real changes before proposing mandatory adoption in `tooling/change-verification` or Phase 2 actor/UI hosting.
