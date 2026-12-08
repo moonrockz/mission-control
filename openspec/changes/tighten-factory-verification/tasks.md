@@ -1,0 +1,202 @@
+# Tasks
+
+The adversarial review precedes these tasks. Record it in the verification evidence section of `tasks.md`. Tick tasks only after the Strict gate and the code review pass.
+
+## 1. Finding closure and local verification
+
+Beads issue: `moonbase-psw`.
+
+- [ ] 1.1 Update the adversarial review skill with concrete closure conditions, scoped evidence, and persistent review records. Link the code review skill to that method and give each review kind its own one-review limit. Verify the parser, resumed-context, added-scope, and unresolved-blocker scenarios against the resulting guidance, and record the locations in the verification evidence section of `tasks.md`.
+- [ ] 1.2 Remove the duplicate preliminary lint and validate commands from the Strict gate and route both graduation checklists to it. Compare all three entry points with `scripts/check.mbtx` and verify that conditional checks, mode-specific requirements, hooks, and `ci-ok` remain in effect; record the result in the verification evidence section of `tasks.md`.
+- [ ] 1.3 Run the full Strict gate, including OpenSpec validation, and one code review of the diff. Record commands, results, scope, review findings, and their closure evidence in the verification evidence section of `tasks.md`; leave any unmet condition unresolved.
+
+## 2. Compiler contracts and proof selection
+
+Beads issue: `moonbase-psw`. The owner added this scope after the initial reviews.
+Its first adversarial review precedes task 2.1; the original scope is not reviewed again.
+
+- [ ] 2.1 Add a concise selection rule to the coding standards and an on-demand testing reference for `declare` and `moon prove`. Route it from testing and review guidance. Verify missing and mismatched declarations, a passing proof, and an unproved false postcondition against the pinned compiler; document the model limits and proof toolchain requirements.
+- [ ] 2.2 Run the first code review of the added scope and validate the updated OpenSpec tree. Record proof probe commands and outcomes, review closure evidence, and the unchanged Strict blocker here.
+
+## Workflow follow-up
+
+- Open one pull request through the standard flow after the gate passes. Merge and deployment need separate authorization.
+- Archive through the normal OpenSpec workflow after review and verification.
+
+## Verification evidence
+
+### Scope
+
+Date: 2026-12-08. Base: `d5c03aab819baafc7286a28cbcf9023a7620d3da`.
+The original scope changes the two review skills, the Strict reference, the two
+graduation checklists, and this OpenSpec change. The added proof scope also
+changes the coding standards, testing skill routing, and its new contracts and
+proofs reference. No published module or executable changes.
+Beads issue: `moonbase-psw`.
+
+### Adversarial review
+
+Completed once, before implementation, by the fresh-context agent
+`factory_adversarial`, using `gpt-6.2-astra`. The author used `gpt-6-astra`.
+The review covered the original four planning artifacts above the base commit.
+Their Git blob hashes, in proposal, design, tasks, and spec order, were:
+
+```text
+90de79efe0425477227a84a1a3c18878457c5fd4
+7518478266dc447058631d5acfe6a534ac23eeb8
+92fdc084a26cbc541f68d7368afecd0e0207b241
+937bb94435dd8f506ca9b8cc732d1ad7d09bb033
+```
+
+Verdict: holds with conditions. The reviewer confirmed the structural validation,
+the tasks already included in `check`, and the proposed behavioral closure rule.
+It did not test future agent compliance or measure time or token savings.
+
+| Finding | Closure condition | Evidence and status |
+| --- | --- | --- |
+| P1: Added work could escape review after the one-review limit | Distinguish a correction within reviewed scope from added work needing its first review | Closed by document inspection. `adversarial-review/SKILL.md:150` requires the first applicable review of added work and its effects, while lines 152–153 keep a correction within the completed review. The code review skill links to this rule. The delta includes both resumed-context and added-scope scenarios. |
+| P2: Both graduation checklists still duplicate lint and validate | All three entry points use the shared gate and preserve mode-specific requirements | Closed by document inspection. Both graduation checklists now link to `strict-mode.md#pre-push-and-pre-pr-gate`. The Rapid checklist retains its boundary, law, and acceptance test requirements. Both retain the graduation report. The Strict gate invokes `check` without separate preliminary lint and validate commands. |
+
+These findings concern guidance. Inspection of the corrected text closes them;
+it does not demonstrate future agent compliance. No second adversarial review
+was run.
+
+### Guidance checks
+
+Paths in this section are relative to `.agents/skills/`.
+
+| Scenario | Evidence |
+| --- | --- |
+| A parser finding stays unresolved after proposal validation | `adversarial-review/SKILL.md:162` separates structural validation from behavior; lines 166–170 require evidence for the defect. |
+| A fresh context does not restart the same review | `adversarial-review/SKILL.md:145` requires a persistent review record and a read before review. `code-review/SKILL.md`, Report, uses the same record. |
+| A task or review limit does not close a blocker | `adversarial-review/SKILL.md:175` keeps an implementation-dependent finding unresolved and prohibits completion or landing with the blocker. |
+| Changed inputs invalidate affected evidence | `adversarial-review/SKILL.md:171` names the revision, check, result, environment, and the relevant inputs. |
+| The local gate keeps all constituent tasks | `test-director/references/strict-mode.md:71` invokes `mise run check`; `scripts/check.mbtx:50`, from the repository root, includes lint, validate, test, test:launch, test:rego-wasm, and build. |
+
+`git diff --check` passed. Inspection of the diff confirms no changes to
+`scripts/check.mbtx`, `lefthook.yml`, `.config/mise/config.toml`, or the CI
+workflows. The pre-push hook still runs lint, validate, and test. `ci-ok` keeps
+its existing dependencies. No inner-loop rule or campaign exception changes.
+
+### Executable checks
+
+Environment: macOS ARM64, mise-pinned MoonBit `1.0.0-rc1+3c0520448`,
+OpenSpec `2.3.0`. The five guidance files at the start of the full check have
+these Git blob hashes, in adversarial review, code review, Strict, Focused,
+and Rapid Prototyping order:
+
+```text
+b8d2dddf7e0a270500385287538b3c02a9085e1d
+00816516d4d1f3a462bb5398376ef6f12554dc3d
+653ecddd69a3cdf7a4ab4e93d68c3c0d74d32a99
+c5e85458f8eb28ac6139fa8299bcfb9577a36274
+8911f95b0bc89f573cb5883372206f2c2dd9c6fb
+```
+
+| Command | Result |
+| --- | --- |
+| `mise exec -- openspec validate tighten-factory-verification --strict` | Passed for the original proposal. This is structural validation only. |
+| `mise run format` | Passed; no MoonBit source changed. |
+| `mise run check` | Failed with exit 1 in the wasm tests. Lint and validate passed, including 72 OpenSpec items and 4 OpenSpec acceptance tests. Full output is local at `.dev/out/factory-verification/check.log`. |
+| `mise run validate:openspec` | The OpenSpec CLI passed 72 items, but 2 of 4 acceptance tests failed because the added `evidence.md` was imported as a concept without frontmatter. Moving this record into the supported `tasks.md` artifact closed the finding: the same command passed 72 items and all 4 tests. Local output: `.dev/out/factory-verification/openspec-record-fix.log`. |
+
+The active failing test was
+`pkgs/rdf/nesting_wbtest.mbt:267`, "JSON-LD context processing deeper than the
+limit is refused". It reported `RangeError: Maximum call stack size exceeded`
+in `JsonLdProcessor::process_context.inner` and `define_term`.
+
+The isolated command reproduced the same failure in a fresh target directory:
+
+```shell
+mise exec -- moon test pkgs/rdf/nesting_wbtest.mbt --target wasm --deny-warn -f 'JSON-LD context processing deeper than the limit is refused' --target-dir .dev/out/factory-verification/rdf-repro
+```
+
+It exited with 255. Output is local at
+`.dev/out/factory-verification/rdf-repro.log`. `git diff HEAD -- pkgs apps tests
+moon.mod moon.work .config/mise/config.toml scripts .github lefthook.yml`
+was empty. The failure is in unchanged executable inputs; no test, assertion,
+runtime setting, or supported depth was modified to make it pass.
+
+The full gate stopped at the first target of `test`. The remaining test targets,
+launch tests, Rego SDK tests, and build did not run. This is an unresolved
+Strict blocker, not a pass or a narrowed verification mode. Beads issue
+`moonbase-mkj` records its reproduction and closure condition and blocks
+`moonbase-psw`. Repair of the RDF behavior is outside this guidance change.
+
+The diff does not trigger `test:browser`, `test:scripts`, or `test:site`.
+Live agent evaluations, elapsed-time measurements, token measurements, and
+evidence reuse infrastructure are deferred in the proposal.
+
+### Code review
+
+Completed once by the fresh-context agent `factory_code_review`, using
+`gpt-6-astra`. Scope: the five guidance blobs recorded above and the full new
+OpenSpec change against base `d5c03aa`, including this evidence record before
+the final check results were appended. Result: no findings. The reviewer
+confirmed the separate adversarial review was complete and that the RDF
+failure still blocks the Strict gate.
+
+Tasks remain unticked. No pull request is pushed while the gate is unresolved.
+
+### Added proof scope: adversarial review
+
+The owner requested proof and declaration guidance after the original reviews.
+The fresh-context agent `proof_scope_adversarial`, using `gpt-6.2-astra`, reviewed
+VER-4, task group 2, the two new requirements, and their interaction with finding
+closure. This was the first review of that added scope. It did not repeat the
+original review.
+
+Verdict: holds with conditions. One P2 finding required explicit activation of
+warning 68. In the reviewer's isolated fixture, `warnings = "-68"` let an
+unimplemented declaration pass `moon check --deny-warn`. Adding
+`--warn-list '+68'` rejected it. The author repeated that negative probe in
+`.dev/out/factory-verification/declaration-probe` and observed the same results.
+The new reference now uses the explicit flag; VER-4 and the declaration
+scenario state that condition. This closes the finding without another review.
+
+The reviewer also verified that an axiomatized false contract can report
+success with zero proved goals, and an impossible precondition can make a false
+postcondition prove. The reference requires checking required goals and the
+intended input domain, and the delta includes a vacuous-precondition scenario.
+
+### Compiler and proof probe results
+
+The author ran a local fixture in
+`.dev/out/factory-verification/contracts-probe`, using the executable returned
+by `mise which moon`, version `1.0.0-rc1+3c0520448`. It declared
+`next(value : Int32) -> Int32`. The behavioral contract required inputs from
+0 through 10 and a result equal to the input plus one.
+
+| Probe | Result |
+| --- | --- |
+| Declaration without implementation, `moon check --deny-warn` | Exit 1, E0068, `declaration_unimplemented`. |
+| Implementation returns String instead of Int32, same check | Exit 1, E4161, signature mismatch. |
+| Matching signature and body adds one, same check | Exit 0. |
+| Matching body, `proof_enabled = true`, `moon prove` | Exit 0, 1 goal proved. |
+| Body adds two while the postcondition still requires plus one | Compiler check passed. `moon prove` exited 1, 0 goals proved and 1 timeout. The obligation is unproved; this was not a solver counterexample. |
+| Restore body to plus one, `moon prove -v` | Exit 0, 1 goal proved. |
+| Suppress warning 68 and remove implementation in a second fixture | `moon check --deny-warn` passed; adding `--warn-list '+68'` failed with E0068. |
+| Supply a matching implementation in that second fixture | `moon check --deny-warn --warn-list '+68'` passed. |
+
+The generated configuration used Why3 support bundled with the pinned MoonBit
+installation and Homebrew Z3 `5.5.0`. The repository does not pin that solver.
+These probes establish local capability, not a portable production proof gate.
+The source and additional notes remain local under `.dev/out/factory-verification/`.
+
+Official references checked on 2026-12-08:
+
+- [MoonBit declarations](https://docs.moonbitlang.com/en/stable/language/fundamentals.html#functions).
+- [Formal verification](https://docs.moonbitlang.com/en/stable/language/verification.html).
+
+### Added proof scope: code review
+
+Completed once by the fresh-context agent `proof_scope_code_review`, using
+`gpt-6-astra`. Scope: VER-4, task group 2, the last two requirements, the new
+contracts and proofs reference, its standards and skill routing, and the move
+of the evidence record into `tasks.md`. Result: no findings. The review did
+not repeat the earlier reviews or validation.
+
+`mise run validate:openspec` passed after these guidance changes: 72 items and
+all 4 acceptance tests. Local output is
+`.dev/out/factory-verification/openspec-proof-guidance.log`. The full Strict
+gate still has the recorded RDF blocker; all task boxes remain unticked.

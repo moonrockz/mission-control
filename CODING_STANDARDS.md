@@ -89,6 +89,7 @@ Write task and automation scripts in MoonBit as standalone `.mbtx` files under `
 - **Acceptance tests:** Write Gherkin acceptance tests with `moonrockz/moonspec` under `tests/<area>-acceptance/`. Exercise public APIs, describe observable behavior, and keep scenario state local to each `World`.
 - **Workspace layout:** Acceptance and law suites belong to the unpublished `tests` module. Declare target restrictions per package in `moon.pkg`; `scripts/test.mbtx` discovers packages recursively and respects `supported_targets`.
 - **Verification modes and test execution:** Follow [.agents/skills/test-director/SKILL.md](.agents/skills/test-director/SKILL.md) for mode-based testing workflows (`Strict` default vs. opt-in `Focused` and `Rapid Prototyping`) and on-demand testing references.
+- **Compiler contracts and formal proofs:** When defining an API contract or a pure invariant, assess whether `declare` or `moon prove` adds a useful check and record the choice briefly. Use them when they add material verification value. Follow the testing skill's [contracts and proofs reference](.agents/skills/test-director/references/contracts-and-proofs.md) for selection, proof evidence, toolchain integration, and the runtime tests that remain necessary.
 
 ## 6. Cross-Platform Rules
 
