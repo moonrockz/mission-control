@@ -340,6 +340,107 @@ let default_rego_gate_policy : String =
   #|}
 
 ///|
+/// Static metadata for one Rego gate declared in `default_rego_gate_policy`.
+#derive(Eq, Debug)
+pub struct GateSpec {
+  /// Rego rule name under `package mc.gates`.
+  rego_rule : String
+  /// Display name reported in wire gate checks and rule plan replies.
+  name : String
+  /// Human-readable description of the requirement enforced by this gate.
+  description : String
+  /// True when `mc.gates.allow` requires this gate to pass.
+  in_allow : Bool
+}
+
+///|
+pub extend GateSpec with Eq::{not_equal, equal}
+
+///|
+pub extend GateSpec with @debug.Debug::{to_repr}
+
+///|
+/// Ordered catalog of every gate rule in `default_rego_gate_policy`.
+pub let default_gate_specs : ReadOnlyArray[GateSpec] = [
+  {
+    rego_rule: "score_floor_ok",
+    name: "Scorecard Floor",
+    description: "Every scored item must meet or exceed the workspace minimum scorecard floor.",
+    in_allow: true,
+  },
+  {
+    rego_rule: "error_findings_ok",
+    name: "Error Findings",
+    description: "An item must have zero error findings, including error findings from rules of the merge.",
+    in_allow: true,
+  },
+  {
+    rego_rule: "artifacts_ok",
+    name: "Reading Packet Artifacts",
+    description: "An item must have at least two reading packet artifacts.",
+    in_allow: true,
+  },
+  {
+    rego_rule: "dictionary_clean",
+    name: "Data Dictionary Hygiene",
+    description: "An item must have zero open Prose Term Audit findings.",
+    in_allow: true,
+  },
+  {
+    rego_rule: "tasks_ok",
+    name: "Task Completion",
+    description: "An item in the verify stage must have all tasks completed.",
+    in_allow: true,
+  },
+]
+
+///|
+/// Returns the Rego v1 source text of the built-in `mc.gates` policy.
+pub fn default_gate_policy_text() -> String {
+  default_rego_gate_policy
+}
+
+///|
+/// Returns the `read_document_text`-compatible FNV-1a 64-bit digest of the
+/// built-in `mc.gates` policy text.
+pub fn default_gate_policy_digest() -> String {
+  @text.fingerprint(@text.document_text(default_rego_gate_policy)).as_str()
+}
+
+///|
+/// Builds the `WireGatePolicy` summary from either a completed workspace
+/// scorecard evaluation (`Ok`) or an evaluation failure reason (`Err`).
+pub fn wire_gate_policy_of(
+  evaluation : Result[WorkspaceScorecards, String],
+) -> @app.WireGatePolicy {
+  let gates : Array[@app.WireGateEntry] = []
+  for spec in default_gate_specs {
+    let failing : @app.WireGateFailures = match evaluation {
+      Err(reason) => Unavailable(reason~)
+      Ok(ws_sc) => {
+        let failing_ids : Array[String] = []
+        for item_eval in ws_sc.sdlc.evaluations {
+          if item_eval.gates.iter().any(g => g.name == spec.name && !g.passed) {
+            failing_ids.push(item_eval.item_id)
+          }
+        }
+        Evaluated(ReadOnlyArray::from_array(failing_ids))
+      }
+    }
+    gates.push({
+      name: spec.name,
+      description: spec.description,
+      in_allow: spec.in_allow,
+      failing,
+    })
+  }
+  {
+    digest: default_gate_policy_digest(),
+    gates: ReadOnlyArray::from_array(gates),
+  }
+}
+
+///|
 fn eval_rego_bool(
   compiled : @rego.CompiledPolicy,
   rule : Array[String],

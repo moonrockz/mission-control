@@ -95,6 +95,8 @@ priv struct App {
   /// Optional white-box test hook invoked whenever a policy pack or standalone
   /// `.rego` file's content bytes are opened and read from disk.
   on_policy_file_read : Ref[((String) -> Unit)?]
+  /// Request work limits for `read_rule_plan` (SRV-6); configurable in tests.
+  rule_plan_limits : Ref[@core.RulePlanLimits]
 }
 
 ///|
@@ -188,6 +190,7 @@ fn App::App(
     scoring_error_hook: Ref(None),
     classifier_limits: Ref(@packs.RegoClassifierLimits::default()),
     on_policy_file_read: Ref(None),
+    rule_plan_limits: Ref(@core.RulePlanLimits::default()),
   }
 }
 
@@ -243,6 +246,7 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.read_document_text, App::read_document_text),
   on(@app.read_resource_view, App::read_resource_view),
   on(@app.read_scorecard, App::read_scorecard),
+  on(@app.read_rule_plan, App::read_rule_plan),
   on(@app.add_comment, App::add_comment),
   on(@app.set_thread_state, App::set_thread_state),
   on(@app.attach_resource, App::attach_resource),

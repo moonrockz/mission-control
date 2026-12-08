@@ -1426,6 +1426,8 @@ async test "POSIX backslash directory symlink is refused by inspect_policy_file_
     match res {
       InspectRefused(msg) => assert_true(msg.contains("escapes"), msg~)
       InspectMissing => fail("expected InspectRefused, got InspectMissing")
+      InspectTooLarge(..) =>
+        fail("expected InspectRefused, got InspectTooLarge")
       InspectOk(..) => fail("expected InspectRefused, got InspectOk")
     }
   })
