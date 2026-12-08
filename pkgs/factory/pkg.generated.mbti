@@ -1,0 +1,564 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-factory"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonrockz/eventing",
+}
+
+// Values
+pub fn can_attempt(ChangeState, SituationId, InputDigest) -> AttemptDecision
+
+pub fn change_state_view() -> @eventing.View[ChangeState, FactoryEvent]
+
+pub fn escalation_reactor() -> @eventing.Reactor[FactoryEvent, FactoryReaction]
+
+pub fn evaluate_check(ChangeState, CheckName, CurrentInputs) -> CheckFreshness
+
+pub fn evaluate_readiness(ChangeState, CurrentInputs, extra_required_checks? : RequiredCheckSet) -> LandingReadiness
+
+pub let event_type_additional_review_authorized_v1 : @eventing.EventType
+
+pub let event_type_attempt_recorded_v1 : @eventing.EventType
+
+pub let event_type_change_closed_v1 : @eventing.EventType
+
+pub let event_type_change_opened_v1 : @eventing.EventType
+
+pub let event_type_evidence_recorded_v1 : @eventing.EventType
+
+pub let event_type_evidence_recorded_v2 : @eventing.EventType
+
+pub let event_type_finding_closed_v1 : @eventing.EventType
+
+pub let event_type_review_recorded_v1 : @eventing.EventType
+
+pub let event_type_situation_escalated_v1 : @eventing.EventType
+
+pub let event_type_situation_opened_v1 : @eventing.EventType
+
+pub let event_type_situation_resolved_v1 : @eventing.EventType
+
+pub fn factory_decider(owner_policy? : OwnerPolicy) -> @eventing.Decider[FactoryCommand, ChangeState, FactoryEvent, FactoryRejection]
+
+pub fn factory_event_codec(upcaster? : @eventing.Upcaster) -> @eventing.EventCodec[FactoryEvent]
+
+pub fn factory_health_view() -> @eventing.View[FactoryHealth, FactoryEvent]
+
+pub fn factory_upcaster() -> @eventing.Upcaster
+
+pub fn fold_factory_health(ReadOnlyArray[ReadOnlyArray[FactoryEvent]]) -> FactoryHealth
+
+pub fn project_pr_summary(ChangeState, CurrentInputs, extra_required_checks? : RequiredCheckSet) -> PrSummary
+
+pub fn project_resume_brief(ChangeState, CurrentInputs, extra_required_checks? : RequiredCheckSet) -> ResumeBrief
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror ChangeIdError {
+  Empty(input~ : String)
+  TooLong(input~ : String, max_length~ : Int32, actual_length~ : Int32)
+  InvalidCharacter(input~ : String, position~ : Int32)
+  MustStartWithLowerAsciiLetter(input~ : String)
+  TrailingHyphen(input~ : String)
+  ConsecutiveHyphens(input~ : String)
+  ReservedDeviceName(input~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub suberror IdentifierError {
+  Empty(field~ : String, input~ : String)
+  SurroundingWhitespace(field~ : String, input~ : String)
+  ControlCharacter(field~ : String, input~ : String)
+  TooLong(field~ : String, input~ : String, max_length~ : Int32, actual_length~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub suberror LoopThresholdError {
+  NonPositive(value~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub suberror NonEmptyTextError {
+  Blank(field~ : String, input~ : String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct ActiveChange {
+  // private fields
+}
+pub fn ActiveChange::authorizations(Self) -> ReadOnlyArray[ReviewAuthorization]
+pub fn ActiveChange::base_branch(Self) -> BranchName
+pub fn ActiveChange::change_id(Self) -> ChangeId
+pub fn ActiveChange::event_count(Self) -> Int32
+pub fn ActiveChange::evidences(Self) -> ReadOnlyArray[RecordedEvidence]
+pub fn ActiveChange::findings(Self) -> ReadOnlyArray[TrackedFinding]
+pub fn ActiveChange::loop_escalation_count(Self) -> Int32
+pub fn ActiveChange::loop_threshold(Self) -> LoopThreshold
+pub fn ActiveChange::openspec_change(Self) -> ChangeId?
+pub fn ActiveChange::required_checks(Self) -> RequiredCheckSet
+pub fn ActiveChange::reviews(Self) -> ReadOnlyArray[RecordedReview]
+pub fn ActiveChange::situations(Self) -> ReadOnlyArray[TrackedSituation]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AttemptDecision {
+  Allowed
+  Blocked(reason~ : FactoryRejection)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AttemptOutcome {
+  Failed(detail~ : String)
+  Progress(detail~ : String)
+  Passed(evidence_id~ : EvidenceId)
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct BranchName {
+  // private fields
+}
+pub fn BranchName::BranchName(String) -> Self raise IdentifierError
+pub fn BranchName::as_string(Self) -> String
+pub impl Show for BranchName
+
+#derive(Eq, @debug.Debug)
+pub struct BriefCheckStatus {
+  // private fields
+}
+pub fn BriefCheckStatus::check_name(Self) -> CheckName
+pub fn BriefCheckStatus::freshness(Self) -> CheckFreshness
+pub fn BriefCheckStatus::is_required(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ChangeCloseOutcome {
+  Merged(commit~ : Revision, pr_url~ : String?)
+  Abandoned(reason~ : NonEmptyText)
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ChangeId {
+  // private fields
+}
+pub fn ChangeId::ChangeId(String) -> Self raise ChangeIdError
+pub fn ChangeId::as_string(Self) -> String
+pub fn ChangeId::to_stream_id(Self) -> @eventing.StreamId
+pub impl Show for ChangeId
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ChangeState {
+  Unopened
+  Open(ActiveChange)
+  Closed(ActiveChange, ChangeCloseOutcome)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CheckFreshness {
+  Missing
+  Failed(evidence_id~ : EvidenceId, detail~ : String)
+  Unresolved(evidence_id~ : EvidenceId, reason~ : String)
+  UnknownInputs(evidence_id~ : EvidenceId)
+  Stale(evidence_id~ : EvidenceId, recorded_digest~ : InputDigest, current_digest~ : InputDigest)
+  Fresh(evidence_id~ : EvidenceId, digest~ : InputDigest)
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct CheckName {
+  // private fields
+}
+pub fn CheckName::CheckName(String) -> Self raise IdentifierError
+pub fn CheckName::as_string(Self) -> String
+pub impl Show for CheckName
+
+#derive(Eq, @debug.Debug)
+pub struct CurrentInputs {
+  // private fields
+}
+pub fn CurrentInputs::CurrentInputs(ReadOnlyArray[(CheckName, InputDigest)]) -> Self
+pub fn CurrentInputs::empty() -> Self
+pub fn CurrentInputs::entries(Self) -> ReadOnlyArray[(CheckName, InputDigest)]
+pub fn CurrentInputs::get(Self, CheckName) -> InputDigest?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EscalationReason {
+  NonConvergingLoop(failures~ : Int32, input_digest~ : InputDigest)
+  OwnerDecisionNeeded(question~ : NonEmptyText)
+  ExternalBlocked(detail~ : NonEmptyText)
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct EvidenceId {
+  // private fields
+}
+pub fn EvidenceId::EvidenceId(String) -> Self raise IdentifierError
+pub fn EvidenceId::as_string(Self) -> String
+pub impl Show for EvidenceId
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EvidenceOutcome {
+  Passed
+  Failed(detail~ : String)
+  Unresolved(reason~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FactoryCommand {
+  OpenChange(change_id~ : ChangeId, base_branch~ : BranchName, openspec_change~ : ChangeId?, required_checks~ : RequiredCheckSet, loop_threshold~ : LoopThreshold)
+  CloseChange(outcome~ : ChangeCloseOutcome)
+  RecordReview(review_id~ : ReviewId, kind~ : ReviewKind, scope_id~ : ReviewScopeId, revision~ : Revision, reviewer~ : ReviewerIdentity, findings~ : ReadOnlyArray[FindingOpened])
+  AuthorizeAdditionalReview(kind~ : ReviewKind, scope_id~ : ReviewScopeId, authorized_by~ : OwnerIdentity, reason~ : NonEmptyText)
+  CloseFinding(finding_id~ : FindingId, evidence_id~ : EvidenceId, current_inputs~ : CurrentInputs, note~ : String)
+  RecordEvidence(evidence_id~ : EvidenceId, check_name~ : CheckName, kind~ : RecordedEvidenceKind, revision~ : Revision, input_digest~ : InputDigest, target_env~ : String, command_or_location~ : String, addresses_findings~ : ReadOnlyArray[FindingId], addresses_situations~ : ReadOnlyArray[SituationId], outcome~ : EvidenceOutcome)
+  OpenSituation(situation_id~ : SituationId, kind~ : SituationKind, summary~ : NonEmptyText, input_digest~ : InputDigest, check_name~ : CheckName?)
+  RecordAttempt(situation_id~ : SituationId, input_digest~ : InputDigest, outcome~ : AttemptOutcome)
+  EscalateSituation(situation_id~ : SituationId, reason~ : EscalationReason)
+  ResolveSituation(situation_id~ : SituationId, resolution~ : SituationResolution, current_inputs~ : CurrentInputs)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FactoryEvent {
+  ChangeOpened(change_id~ : ChangeId, base_branch~ : BranchName, openspec_change~ : ChangeId?, required_checks~ : RequiredCheckSet, loop_threshold~ : LoopThreshold)
+  ChangeClosed(outcome~ : ChangeCloseOutcome)
+  ReviewRecorded(review_id~ : ReviewId, kind~ : ReviewKind, scope_id~ : ReviewScopeId, revision~ : Revision, reviewer~ : ReviewerIdentity, findings~ : ReadOnlyArray[FindingOpened])
+  AdditionalReviewAuthorized(kind~ : ReviewKind, scope_id~ : ReviewScopeId, authorized_by~ : OwnerIdentity, reason~ : NonEmptyText)
+  FindingClosed(finding_id~ : FindingId, evidence_id~ : EvidenceId, note~ : String)
+  EvidenceRecorded(evidence_id~ : EvidenceId, check_name~ : CheckName, kind~ : RecordedEvidenceKind, revision~ : Revision, input_digest~ : InputDigest, target_env~ : String, command_or_location~ : String, addresses_findings~ : ReadOnlyArray[FindingId], addresses_situations~ : ReadOnlyArray[SituationId], outcome~ : EvidenceOutcome)
+  SituationOpened(situation_id~ : SituationId, kind~ : SituationKind, summary~ : NonEmptyText, input_digest~ : InputDigest, check_name~ : CheckName?)
+  AttemptRecorded(situation_id~ : SituationId, input_digest~ : InputDigest, outcome~ : AttemptOutcome)
+  SituationEscalated(situation_id~ : SituationId, reason~ : EscalationReason)
+  SituationResolved(situation_id~ : SituationId, resolution~ : SituationResolution)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct FactoryHealth {
+  // private fields
+}
+pub fn FactoryHealth::abandoned_changes(Self) -> Int32
+pub fn FactoryHealth::adversarial_reviews(Self) -> Int32
+pub fn FactoryHealth::blocker_findings(Self) -> Int32
+pub fn FactoryHealth::closed_findings(Self) -> Int32
+pub fn FactoryHealth::code_reviews(Self) -> Int32
+pub fn FactoryHealth::empty() -> Self
+pub fn FactoryHealth::findings_from_adversarial(Self) -> Int32
+pub fn FactoryHealth::findings_from_code(Self) -> Int32
+pub fn FactoryHealth::merged_changes(Self) -> Int32
+pub fn FactoryHealth::non_converging_loop_escalations(Self) -> Int32
+pub fn FactoryHealth::normal_findings(Self) -> Int32
+pub fn FactoryHealth::open_changes(Self) -> Int32
+pub fn FactoryHealth::open_findings(Self) -> Int32
+pub fn FactoryHealth::owner_waivers(Self) -> Int32
+pub fn FactoryHealth::recorded_events(Self) -> Int32
+pub fn FactoryHealth::review_authorizations(Self) -> Int32
+pub fn FactoryHealth::situations_blocker(Self) -> Int32
+pub fn FactoryHealth::situations_environment_fault(Self) -> Int32
+pub fn FactoryHealth::situations_external_wait(Self) -> Int32
+pub fn FactoryHealth::situations_flaky_check(Self) -> Int32
+pub fn FactoryHealth::situations_scope_conflict(Self) -> Int32
+pub fn FactoryHealth::to_json(Self) -> @json.Json
+pub fn FactoryHealth::total_changes(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FactoryReaction {
+  PauseAndNotifyOwner(situation_id~ : SituationId, reason~ : EscalationReason)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FactoryRejection {
+  ChangeNotOpen
+  ChangeAlreadyOpen
+  ChangeAlreadyClosed
+  DuplicateReviewId(review_id~ : ReviewId)
+  DuplicateFindingId(finding_id~ : FindingId)
+  DuplicateEvidenceId(evidence_id~ : EvidenceId)
+  DuplicateSituationId(situation_id~ : SituationId)
+  ReviewBudgetReached(kind~ : ReviewKind, scope_id~ : ReviewScopeId)
+  UnauthorizedOwner(owner~ : OwnerIdentity)
+  FindingNotFound(finding_id~ : FindingId)
+  FindingAlreadyClosed(finding_id~ : FindingId)
+  EvidenceNotFound(evidence_id~ : EvidenceId)
+  EvidenceDidNotPass(evidence_id~ : EvidenceId)
+  EvidenceDoesNotAddressFinding(finding_id~ : FindingId, evidence_id~ : EvidenceId)
+  EvidenceDoesNotAddressSituation(situation_id~ : SituationId, evidence_id~ : EvidenceId)
+  CheckMismatch(expected~ : CheckName, actual~ : CheckName)
+  InsufficientEvidenceKind(finding_id~ : FindingId, evidence_id~ : EvidenceId)
+  MissingReproductionReference(finding_id~ : FindingId, evidence_id~ : EvidenceId)
+  InvalidReproductionReference(reproduction_id~ : EvidenceId)
+  StaleEvidence(evidence_id~ : EvidenceId, check_name~ : CheckName, recorded_digest~ : InputDigest, current_digest~ : InputDigest)
+  SupersededEvidence(evidence_id~ : EvidenceId, check_name~ : CheckName)
+  UnknownCurrentInputs(check_name~ : CheckName)
+  SituationNotFound(situation_id~ : SituationId)
+  SituationAlreadyResolved(situation_id~ : SituationId)
+  ManualLoopEscalationNotAllowed(situation_id~ : SituationId)
+  LoopBlockedUntilInputsChange(situation_id~ : SituationId, input_digest~ : InputDigest)
+  BlockerRequiresEvidenceOrWaiver(situation_id~ : SituationId)
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct FindingId {
+  // private fields
+}
+pub fn FindingId::FindingId(String) -> Self raise IdentifierError
+pub fn FindingId::as_string(Self) -> String
+pub impl Show for FindingId
+
+#derive(Eq, @debug.Debug)
+pub struct FindingOpened {
+  // private fields
+}
+pub fn FindingOpened::FindingOpened(finding_id~ : FindingId, severity~ : FindingSeverity, required_evidence~ : RequiredEvidenceKind, expected_check? : CheckName?, closure_condition~ : NonEmptyText, summary~ : NonEmptyText) -> Self
+pub fn FindingOpened::closure_condition(Self) -> NonEmptyText
+pub fn FindingOpened::expected_check(Self) -> CheckName?
+pub fn FindingOpened::finding_id(Self) -> FindingId
+pub fn FindingOpened::required_evidence(Self) -> RequiredEvidenceKind
+pub fn FindingOpened::severity(Self) -> FindingSeverity
+pub fn FindingOpened::summary(Self) -> NonEmptyText
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum FindingSeverity {
+  Blocker
+  Normal
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FindingStatus {
+  Open
+  Closed(evidence_id~ : EvidenceId, note~ : String)
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct InputDigest {
+  // private fields
+}
+pub fn InputDigest::InputDigest(String) -> Self raise IdentifierError
+pub fn InputDigest::as_string(Self) -> String
+pub impl Show for InputDigest
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LandingBlockReason {
+  ChangeNotOpen
+  OpenBlockerFinding(finding_id~ : FindingId, closure_condition~ : NonEmptyText)
+  StaleClosureEvidence(finding_id~ : FindingId, evidence_id~ : EvidenceId, check_name~ : CheckName)
+  OpenBlockerSituation(situation_id~ : SituationId, summary~ : NonEmptyText)
+  EscalatedSituation(situation_id~ : SituationId, reason~ : EscalationReason)
+  RequiredCheckNotFresh(check_name~ : CheckName, status~ : CheckFreshness)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LandingReadiness {
+  Ready
+  Blocked(reasons~ : ReadOnlyArray[LandingBlockReason])
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct LoopThreshold {
+  // private fields
+}
+pub fn LoopThreshold::LoopThreshold(Int32) -> Self raise LoopThresholdError
+pub fn LoopThreshold::default() -> Self
+pub fn LoopThreshold::to_int(Self) -> Int32
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct NonEmptyText {
+  // private fields
+}
+pub fn NonEmptyText::NonEmptyText(String, field? : String) -> Self raise NonEmptyTextError
+pub fn NonEmptyText::as_string(Self) -> String
+pub impl Show for NonEmptyText
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ObligationId {
+  // private fields
+}
+pub fn ObligationId::ObligationId(String) -> Self raise IdentifierError
+pub fn ObligationId::as_string(Self) -> String
+pub impl Show for ObligationId
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct OwnerIdentity {
+  // private fields
+}
+pub fn OwnerIdentity::OwnerIdentity(String) -> Self raise IdentifierError
+pub fn OwnerIdentity::as_string(Self) -> String
+pub impl Show for OwnerIdentity
+
+#derive(Eq, @debug.Debug)
+pub(all) enum OwnerPolicy {
+  AnyParsedOwner
+  AllowList(owners~ : ReadOnlyArray[OwnerIdentity])
+}
+pub fn OwnerPolicy::permits(Self, OwnerIdentity) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub struct PrSummary {
+  // private fields
+}
+pub fn PrSummary::to_markdown(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct RecordedEvidence {
+  // private fields
+}
+pub fn RecordedEvidence::addresses_findings(Self) -> ReadOnlyArray[FindingId]
+pub fn RecordedEvidence::addresses_situations(Self) -> ReadOnlyArray[SituationId]
+pub fn RecordedEvidence::check_name(Self) -> CheckName
+pub fn RecordedEvidence::command_or_location(Self) -> String
+pub fn RecordedEvidence::evidence_id(Self) -> EvidenceId
+pub fn RecordedEvidence::input_digest(Self) -> InputDigest
+pub fn RecordedEvidence::kind(Self) -> RecordedEvidenceKind
+pub fn RecordedEvidence::outcome(Self) -> EvidenceOutcome
+pub fn RecordedEvidence::revision(Self) -> Revision
+pub fn RecordedEvidence::target_env(Self) -> String
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum RecordedEvidenceKind {
+  Structural
+  Behavioral(reproduced_before_fix~ : EvidenceId?)
+  Proof(obligation~ : ObligationId)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct RecordedReview {
+  // private fields
+}
+pub fn RecordedReview::finding_ids(Self) -> ReadOnlyArray[FindingId]
+pub fn RecordedReview::kind(Self) -> ReviewKind
+pub fn RecordedReview::review_id(Self) -> ReviewId
+pub fn RecordedReview::reviewer(Self) -> ReviewerIdentity
+pub fn RecordedReview::revision(Self) -> Revision
+pub fn RecordedReview::scope_id(Self) -> ReviewScopeId
+
+#derive(Eq, @debug.Debug)
+pub struct RequiredCheckSet {
+  // private fields
+}
+pub fn RequiredCheckSet::RequiredCheckSet(ReadOnlyArray[CheckName]) -> Self
+pub fn RequiredCheckSet::checks(Self) -> ReadOnlyArray[CheckName]
+pub fn RequiredCheckSet::contains(Self, CheckName) -> Bool
+pub fn RequiredCheckSet::empty() -> Self
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum RequiredEvidenceKind {
+  Structural
+  Behavioral(require_reproduction~ : Bool)
+  Proof(obligation~ : ObligationId)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct ResumeBrief {
+  // private fields
+}
+pub fn ResumeBrief::active_situations(Self) -> ReadOnlyArray[TrackedSituation]
+pub fn ResumeBrief::change_id(Self) -> ChangeId?
+pub fn ResumeBrief::checks(Self) -> ReadOnlyArray[BriefCheckStatus]
+pub fn ResumeBrief::open_findings(Self) -> ReadOnlyArray[TrackedFinding]
+pub fn ResumeBrief::owner_attestations(Self) -> ReadOnlyArray[String]
+pub fn ResumeBrief::readiness(Self) -> LandingReadiness
+pub fn ResumeBrief::reviews(Self) -> ReadOnlyArray[RecordedReview]
+pub fn ResumeBrief::state_label(Self) -> String
+pub fn ResumeBrief::to_json(Self) -> @json.Json
+pub fn ResumeBrief::to_text(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct ReviewAuthorization {
+  // private fields
+}
+pub fn ReviewAuthorization::authorized_by(Self) -> OwnerIdentity
+pub fn ReviewAuthorization::is_consumed(Self) -> Bool
+pub fn ReviewAuthorization::kind(Self) -> ReviewKind
+pub fn ReviewAuthorization::reason(Self) -> NonEmptyText
+pub fn ReviewAuthorization::scope_id(Self) -> ReviewScopeId
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ReviewId {
+  // private fields
+}
+pub fn ReviewId::ReviewId(String) -> Self raise IdentifierError
+pub fn ReviewId::as_string(Self) -> String
+pub impl Show for ReviewId
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum ReviewKind {
+  Adversarial
+  Code
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ReviewScopeId {
+  // private fields
+}
+pub fn ReviewScopeId::ReviewScopeId(String) -> Self raise IdentifierError
+pub fn ReviewScopeId::as_string(Self) -> String
+pub impl Show for ReviewScopeId
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ReviewerIdentity {
+  // private fields
+}
+pub fn ReviewerIdentity::ReviewerIdentity(String) -> Self raise IdentifierError
+pub fn ReviewerIdentity::as_string(Self) -> String
+pub impl Show for ReviewerIdentity
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct Revision {
+  // private fields
+}
+pub fn Revision::Revision(String) -> Self raise IdentifierError
+pub fn Revision::as_string(Self) -> String
+pub impl Show for Revision
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct SituationId {
+  // private fields
+}
+pub fn SituationId::SituationId(String) -> Self raise IdentifierError
+pub fn SituationId::as_string(Self) -> String
+pub impl Show for SituationId
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum SituationKind {
+  Blocker
+  FlakyCheck
+  EnvironmentFault
+  ExternalWait
+  ScopeConflict
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SituationResolution {
+  ClosedByEvidence(evidence_id~ : EvidenceId)
+  Mitigated(note~ : NonEmptyText)
+  WaivedByOwner(authorized_by~ : OwnerIdentity, reason~ : NonEmptyText)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SituationStatus {
+  Open
+  Escalated(reason~ : EscalationReason)
+  Resolved(resolution~ : SituationResolution)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct TrackedFinding {
+  // private fields
+}
+pub fn TrackedFinding::opened(Self) -> FindingOpened
+pub fn TrackedFinding::source_review(Self) -> ReviewKind
+pub fn TrackedFinding::status(Self) -> FindingStatus
+
+#derive(Eq, @debug.Debug)
+pub struct TrackedSituation {
+  // private fields
+}
+pub fn TrackedSituation::check_name(Self) -> CheckName?
+pub fn TrackedSituation::consecutive_failures_on(Self, InputDigest) -> Int32
+pub fn TrackedSituation::input_digest(Self) -> InputDigest
+pub fn TrackedSituation::kind(Self) -> SituationKind
+pub fn TrackedSituation::loop_blocked_digest(Self) -> InputDigest?
+pub fn TrackedSituation::situation_id(Self) -> SituationId
+pub fn TrackedSituation::status(Self) -> SituationStatus
+pub fn TrackedSituation::summary(Self) -> NonEmptyText
+
+// Type aliases
+
+// Traits

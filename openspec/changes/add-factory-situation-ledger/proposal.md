@@ -44,7 +44,7 @@ None.
 
 ## Tracking
 
-No Beads issue exists yet. Create the tracking issue and group issues after adversarial review findings are recorded and before Task 1.1 starts.
+Beads issue `moonbase-1kw` tracks this change, with `moonbase-1kw.1` for Stage 1 (`pkgs/factory` pure domain and laws) and `moonbase-1kw.2` for Stage 2 (`apps/tools` CLI, `eventing-jsonl` storage, `factory-ledger` sync, and platform smoke checks).
 
 ## Impact
 

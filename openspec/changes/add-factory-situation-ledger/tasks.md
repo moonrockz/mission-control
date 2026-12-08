@@ -1,6 +1,6 @@
 # Tasks
 
-## 1. Module scaffold and portable domain types (`pkgs/factory`)
+## 1. Module scaffold and portable domain types (`pkgs/factory`) — `moonbase-1kw.1`
 
 - [ ] 1.1 Scaffold `pkgs/factory` (`moonrockz/mission-control-factory`) with `moonrockz/eventing@0.1.0`, register `./pkgs/factory` in `moon.work`, and verify `mise run validate:packages` and `mise run validate:versions` pass.
 - [ ] 1.2 Implement parsed domain value types and smart constructors (`ChangeId`, `ReviewId`, `ReviewScopeId`, `FindingId`, `SituationId`, `EvidenceId`, `ObligationId`, `OwnerIdentity`, `Revision`, `InputDigest`, `CheckName`, `LoopThreshold`) with typed `suberror` diagnostics; verify boundary and portability tests covering case aliases, dot components, path separators, Windows reserved names, and length limits across all four targets (`moon test pkgs/factory --target all --deny-warn`, closes **P2-4** domain part).
@@ -16,7 +16,7 @@
 - [ ] 3.1 Implement persistence DTOs, externally tagged JSON `EventCodec` with versioned wire `EventType` names (`.v1`), and `@eventing.Upcaster` pipeline rejecting unknown future versions (`UnknownEventType`) without mutating input bytes (**P2-3**); verify round-trip, real `v1 -> v2` migration, and unsupported-future-version tests in `tests/factory-laws/` across all four targets.
 - [ ] 3.2 Implement pure `ResumeBrief` (text and JSON), `PrSummary` (Markdown surfacing overrides/waivers), and stream-faithful `FactoryHealth` (cross-change fold of stored events only, closing **P2-2** domain part) `View`s plus `pkgs/factory/README.mbt.md`; verify fresh-process determinism for identical streams after different rejected/read calls and confirm `ResumeBrief` for a PR #96-scale fixture stays under 2 KB and 35 lines.
 
-## 4. Portable CLI, `versions.mbtx` fixture, and per-change JSONL storage (`apps/tools`)
+## 4. Portable CLI, `versions.mbtx` fixture, and per-change JSONL storage (`apps/tools`) — `moonbase-1kw.2`
 
 *(Entry gate per **P2-5**: requires a pinned, published `moonrockz/eventing-jsonl` release demonstrating `SingleLog` locking and recovery on `wasm+native`.)*
 
@@ -43,8 +43,26 @@
 - **Verdict on initial draft:** `does not hold` (0 P0, 7 P1, 5 P2, 1 P3; proposal structurally validated, behavioral claims require implementation closure)
 - **Closure tracking (no second adversarial review per `.agents/skills/adversarial-review/SKILL.md`):**
   - **P3-1 (Closed — verified directly):** Verified `wc -lc` = `426 lines, 28120 bytes` and `rg -c '^- \[[ xX]\]'` = `10` on `openspec/changes/archive/2026-12-08-tighten-factory-verification/tasks.md`; updated `proposal.md`, `design.md`, and `tasks.md`.
-  - **P1-4, P1-5, P1-6, P1-7, P2-2, P2-3, P2-4 (Spec/design revised; behavioral closure pending Stage 1 Tasks 1.2–3.2):** Updated requirements and design for required-check/latest-evidence freshness (`d1 -> d2 -> d1` revert, pass-then-fail supersession), concrete finding-closure targets & stale-closure blocking, scope-bound single-use review overrides & attestation trust boundary, atomic Decider batch escalation & `can_attempt`, stream-faithful `FactoryHealth`, versioned wire `EventType` upcasting, and lowercase kebab-case `ChangeId` portability. Remain **unresolved** until Stage 1 executable tests pass.
-  - **P1-1, P1-2, P1-3, P2-1, P2-5 (Spec/design revised; behavioral closure gated on `moonrockz/eventing-jsonl` in Stage 2 Tasks 4.1–6.1):** Updated design and tasks for `scripts/versions.mbtx` fixture, Decider-validated merge & conflict preservation, shared worktree lock + 4-phase sync, bootstrap/unrelated-history & empty `core.hooksPath`, and cross-platform real-binary smoke checks. Remain **unresolved** until Stage 2 executable tests pass.
+  - **P1-4, P1-5, P1-6, P1-7, P2-2, P2-3, P2-4 (Stage 1 domain closures — behavior verified on macOS ARM64 across `wasm`, `wasm-gc`, `js`, `native`):** Verified via `moon test pkgs/factory tests/factory-laws --target all --deny-warn` (**21/21 passed on all four targets**), `mise run lint`, `mise run validate:packages`, and `mise run validate:versions` on MoonBit `1.0.0-rc1+3c0520448`. CLI/storage portions of P1-4 and P2-4 remain gated on Stage 2 (`moonbase-1kw.2`).
+  - **P1-1, P1-2, P1-3, P2-1, P2-5 (Spec/design revised; behavioral closure gated on `moonrockz/eventing-jsonl` in Stage 2 Tasks 4.1–6.1 / `moonbase-1kw.2`):** Updated design and tasks for `scripts/versions.mbtx` fixture, Decider-validated merge & conflict preservation, shared worktree lock + 4-phase sync, bootstrap/unrelated-history & empty `core.hooksPath`, and cross-platform real-binary smoke checks. Remain **unresolved** until Stage 2 executable tests pass.
+
+### Code review — Stage 1 (`pkgs/factory` and `tests/factory-laws/`, completed — 1 of 1)
+
+- **Kind:** `code-review`
+- **Reviewer:** Codex (`gpt-6.2-sol`, `reasoningEffort: high`, fresh context)
+- **Scope:** `pkgs/factory/`, `tests/factory-laws/`, `moon.work`, `tests/moon.mod` (Stage 1 Tasks 1–3)
+- **Findings and verified closures (no second review round run):**
+  - **CR-1 (P1 — Closed):** Added stale-closure refresh in `evaluate_readiness` (`has_fresh_closure_evidence`) and `CloseFinding`; verified `Ready -> StaleClosureEvidence -> Ready` and confirmed unrelated fresh pass leaves finding blocked (`decider_test.mbt`).
+  - **CR-2 (P1 — Closed):** Added `addresses_situations` to `EvidenceRecorded` (wire `v2`) and enforced `EvidenceDoesNotAddressSituation` on `Blocker` resolutions; verified unrelated `lint` pass rejected and addressed evidence or owner waiver resolves (`decider_test.mbt`).
+  - **CR-3 (P1 — Closed):** Tracked `loop_blocked_digest` independently of `SituationStatus` and rejected manual `NonConvergingLoop` escalations (`ManualLoopEscalationNotAllowed`); verified loop block survives `OwnerDecisionNeeded` after replay and clears on new digest `d4` (`decider_test.mbt`).
+  - **CR-4 (P1 — Closed):** Verified behavioral reproduction references must be `Behavioral`, `Failed`, address the same finding, and match the expected check; verified unrelated failure rejected (`InvalidReproductionReference`) and matching failure/pass closes finding (`decider_test.mbt`).
+  - **CR-5 (P2 — Closed):** Added parsed `NonEmptyText` domain type at command and codec decode boundaries; verified empty and whitespace-only inputs raise `NonEmptyTextError::Blank` / `CodecError::MalformedPayload` (`identifiers_test.mbt`, `views_and_codec_test.mbt`).
+  - **CR-6 (P2 — Closed):** Unified finding check mismatch under `EvidenceDoesNotAddressFinding` and removed contradictory `discharged: Bool` from `RecordedEvidenceKind::Proof` so unresolved or wrong-obligation proofs return `InsufficientEvidenceKind` (`decider_test.mbt`).
+  - **CR-7 (P2 — Closed):** Shipped default `factory_upcaster()` migrating `factory.evidence.recorded.v1` -> `.v2` and dispatched wire event types before payload kind checks; verified `v1 -> v2` upgrade preserves source JSON and `v99` returns `UnknownEventType` for both `Json` and `Binary` payloads (`views_and_codec_test.mbt`, `tests/factory-laws/factory_laws_wbtest.mbt`).
+  - **CR-8 (P2 — Closed):** Rendered typed closure requirements (`Behavioral(repro) on <check>`, `Proof(<obligation>)`) in `ResumeBrief::to_text()` while keeping the PR #96-scale fixture under 2 KB and 35 lines (`views_and_codec_test.mbt`).
+  - **CR-9 (P2 — Closed):** Added correlation/causation metadata assertions on both persisted atomic loop events in `DeciderRunner`, `UnknownInputs` and non-blocker `Mitigated` tests, and two-store fresh `FactoryHealth` invariance tests across differing rejections and reads (`decider_test.mbt`, `views_and_codec_test.mbt`).
+  - **CR-10 (P3 — Closed):** Documented all exported `event_type_*` constants and `FactoryHealth::*` accessors and recorded the `declare` / `moon prove` assessment in `pkgs/factory/README.mbt.md`.
+- **Open follow-up before landing:** Full `Strict` gate (`mise run check`) and task ticks wait until Stage 2 completes (or if landing Stage 1 separately, an explicit `Strict` run and separate adversarial coverage of the wire format / owner-attestation boundary before merge).
 
 ## Workflow follow-up
 
