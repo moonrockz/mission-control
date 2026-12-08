@@ -57,7 +57,7 @@ fn settings_at(
   disk : Map[String, String],
 ) -> (@settings.KbSettings, Array[@settings.SettingProblem]) raise {
   let builder = linux(working_dir).all_files()
-  @settings.KbSettings::of_config(load_from(builder, disk))
+  @settings.kb_settings_of_config(load_from(builder, disk))
 }
 
 ///|
@@ -117,7 +117,7 @@ test "TOML overrides YAML at the same directory without ambiguity" {
     "/w/mission-control.yaml": "kb:\n  severity: { concept-missing-title: warn }\n  disable: [stale-after-passed]\n",
     "/w/mission-control.toml": "[kb.severity]\nconcept-missing-title = \"error\"\n",
   })
-  let (settings, problems) = @settings.KbSettings::of_config(config)
+  let (settings, problems) = @settings.kb_settings_of_config(config)
   assert_eq(problems, [])
   assert_eq(settings.severities.map(p => p.1), [Error])
   assert_eq(settings.disabled.map(n => n.to_string()), ["stale-after-passed"])
@@ -202,7 +202,7 @@ async test "the configuration search reads from a document store" {
     @settings.StoreFiles(store),
     linux("/w/docs").all_files(),
   )
-  let (settings, problems) = @settings.KbSettings::of_config(config)
+  let (settings, problems) = @settings.kb_settings_of_config(config)
   assert_eq(problems, [])
   assert_eq(settings.uses.length(), 2)
 }

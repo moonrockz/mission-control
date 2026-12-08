@@ -3,6 +3,7 @@ package "moonrockz/okf/packs"
 
 import {
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
   "moonrockz/okf",
   "moonrockz/rego/compile",
   "moonrockz/rego/value",
@@ -12,7 +13,21 @@ import {
 }
 
 // Values
+pub let builtin_profiles : ReadOnlyArray[BuiltinProfile]
+
+pub let builtin_rule_sets : ReadOnlyArray[BuiltinRuleSet]
+
+pub let bundle_key : String
+
+pub fn bundle_pack_path(@okf.Bundle, String) -> @okf.StorePath raise @okf.PathError
+
+pub fn check_policy_file(display_path~ : String, real_path~ : String, required_root? : String?, kind~ : PolicyFileKind, size~ : Int64, limit? : Int64) -> Result[Unit, PolicyFileError]
+
 pub fn is_merge_rule(@okf.RuleName) -> Bool
+
+pub let max_policy_file_bytes : Int64
+
+pub fn policy_path_contained_in(String, String) -> Bool
 
 pub fn rego_input_of_context(@okf.ValidationContext, bundle_scope? : @okf.BundleLabel) -> @value.Value
 
@@ -32,7 +47,33 @@ pub(all) suberror PackError {
   PackError(line~ : Int32, problem~ : PackProblem)
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror RuleSourceRefError {
+  EmptyRuleSourceRef
+}
+pub fn RuleSourceRefError::equal(Self, Self) -> Bool
+pub fn RuleSourceRefError::not_equal(Self, Self) -> Bool
+pub fn RuleSourceRefError::to_repr(Self) -> @debug.Repr
+
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum BuiltinProfile {
+  OpenSpec
+}
+pub fn BuiltinProfile::equal(Self, Self) -> Bool
+pub fn BuiltinProfile::name(Self) -> String
+pub fn BuiltinProfile::not_equal(Self, Self) -> Bool
+pub fn BuiltinProfile::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BuiltinRuleSet {
+  OpenSpecQuality
+}
+pub fn BuiltinRuleSet::equal(Self, Self) -> Bool
+pub fn BuiltinRuleSet::name(Self) -> String
+pub fn BuiltinRuleSet::not_equal(Self, Self) -> Bool
+pub fn BuiltinRuleSet::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub enum Check {
   Require(ReadOnlyArray[@okf.FieldKey])
@@ -66,6 +107,26 @@ pub(all) struct ExpectedFinding {
   path : @okf.BundlePath
   line : Int32?
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KbSettings {
+  uses : ReadOnlyArray[RuleSourceRef]
+  severities : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]
+  weights : ReadOnlyArray[(@okf.RuleName, @okf.Points)]
+  disabled : ReadOnlyArray[@okf.RuleName]
+  overridable : ReadOnlyArray[@okf.RuleName]
+  trust_lower_facts : ReadOnlyArray[@okf.RuleName]
+  origins : ReadOnlyArray[(String, SettingOrigin)]
+}
+pub fn KbSettings::empty() -> Self
+pub fn KbSettings::equal(Self, Self) -> Bool
+pub fn KbSettings::from_command_line(uses? : ArrayView[RuleSourceRef], severities? : ArrayView[(@okf.RuleName, @okf.Severity)], weights? : ArrayView[(@okf.RuleName, @okf.Points)], disabled? : ArrayView[@okf.RuleName]) -> Self
+pub fn KbSettings::is_empty(Self) -> Bool
+pub fn KbSettings::not_equal(Self, Self) -> Bool
+pub fn KbSettings::of_bundle(@okf.Bundle) -> (Self, Array[SettingProblem])
+pub fn KbSettings::of_json(@json.Json, scope? : SettingsScope, prefix? : String, origin? : (String) -> String?) -> (Self, Array[SettingProblem])
+pub fn KbSettings::origin_of(Self, String) -> SettingOrigin?
+pub fn KbSettings::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum KindPattern {
@@ -213,6 +274,28 @@ pub fn PlannedRule::active(Self) -> Bool
 pub fn PlannedRule::counted_facts(Self, @view.ResourceView) -> @view.ResourceView
 pub fn PlannedRule::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) enum PolicyFileError {
+  OutsideRoot(path~ : String, root~ : String)
+  NotRegularFile(path~ : String, kind~ : PolicyFileKind)
+  TooLarge(path~ : String, size~ : Int64, limit~ : Int64)
+}
+pub fn PolicyFileError::equal(Self, Self) -> Bool
+pub fn PolicyFileError::message(Self) -> String
+pub fn PolicyFileError::not_equal(Self, Self) -> Bool
+pub fn PolicyFileError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PolicyFileKind {
+  Regular
+  Directory
+  SymLink
+  Other
+}
+pub fn PolicyFileKind::equal(Self, Self) -> Bool
+pub fn PolicyFileKind::not_equal(Self, Self) -> Bool
+pub fn PolicyFileKind::to_repr(Self) -> @debug.Repr
+
 type PolicyLayer
 pub fn PolicyLayer::PolicyLayer(sources? : ArrayView[RuleSource], severities? : ArrayView[(@okf.RuleName, @okf.Severity)], weights? : ArrayView[(@okf.RuleName, @okf.Points)], disabled? : ArrayView[@okf.RuleName], overridable? : ArrayView[@okf.RuleName], trust_lower_facts? : ArrayView[@okf.RuleName]) -> Self
 
@@ -290,11 +373,50 @@ pub(all) enum RuleSource {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum RuleSourceRef {
+  Builtin(BuiltinProfile)
+  BuiltinRuleSet(BuiltinRuleSet)
+  PackPath(String)
+}
+pub fn RuleSourceRef::equal(Self, Self) -> Bool
+pub fn RuleSourceRef::not_equal(Self, Self) -> Bool
+pub fn RuleSourceRef::parse(String) -> Self raise RuleSourceRefError
+pub fn RuleSourceRef::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 type Selector
 pub fn Selector::filters(Self) -> ReadOnlyArray[@okf.Filter]
 pub fn Selector::matches(Self, @okf.Bundle, @okf.Document) -> Bool
 pub fn Selector::matches_with_view(Self, @okf.Bundle, @okf.Document, @view.ResourceView) -> Bool
 pub fn Selector::part(Self) -> ReadOnlyArray[(@view.FactKey, String)]?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SettingOrigin {
+  Setting(file~ : String, key~ : String)
+  CommandLineOption(option~ : String)
+}
+pub fn SettingOrigin::equal(Self, Self) -> Bool
+pub fn SettingOrigin::not_equal(Self, Self) -> Bool
+pub fn SettingOrigin::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SettingProblem {
+  key : String
+  origin : String?
+  message : String
+}
+pub fn SettingProblem::equal(Self, Self) -> Bool
+pub fn SettingProblem::not_equal(Self, Self) -> Bool
+pub fn SettingProblem::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SettingsScope {
+  ConfigScope
+  BundleScope
+}
+pub fn SettingsScope::equal(Self, Self) -> Bool
+pub fn SettingsScope::not_equal(Self, Self) -> Bool
+pub fn SettingsScope::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct Template {

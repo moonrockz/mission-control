@@ -115,7 +115,7 @@ async fn pack_paths(
   let config = load_config(host) catch {
     e => raise Failure("cannot read the configuration: \{e.message()}")
   }
-  let (settings, _) = @settings.KbSettings::of_config(config)
+  let (settings, _) = @settings.kb_settings_of_config(config)
   let base = config_base(config, host.working_dir)
   let out = []
   for u in settings.uses {

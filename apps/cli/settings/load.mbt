@@ -20,8 +20,26 @@ fn store_names(path : @config.FileTreePath) -> String {
 
 ///|
 pub impl ConfigFiles for StoreFiles with fn read(self, path) {
-  Some(self.0.read_text(@okf.StorePath::StorePath(store_names(path)))) catch {
+  let names = store_names(path)
+  let text = Some(self.0.read_text(@okf.StorePath::StorePath(names))) catch {
     _ => None
+  }
+  match text {
+    Some(t) => {
+      let size = @utf8.encode(t).length().to_int64()
+      match
+        @packs.check_policy_file(
+          display_path=names,
+          real_path=names,
+          required_root=None,
+          kind=Regular,
+          size~,
+        ) {
+        Ok(_) => Some(t)
+        Err(_) => None
+      }
+    }
+    None => None
   }
 }
 

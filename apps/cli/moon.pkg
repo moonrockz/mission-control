@@ -13,6 +13,7 @@ import {
   "moonrockz/mission-control-server/core",
   "moonrockz/okf",
   "moonrockz/okf/fs" @okf_fs,
+  "moonrockz/okf/packs",
   "moonrockz/okf/provider",
   "moonrockz/moon-lander-config" @config,
   "moonrockz/moon-lander-core" @lander_core,

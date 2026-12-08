@@ -133,7 +133,7 @@ async test "the kb section of a project file" {
     @settings.StoreFiles(store),
     place.all_files(),
   )
-  let (settings, problems) = @settings.KbSettings::of_config(config)
+  let (settings, problems) = @settings.kb_settings_of_config(config)
   assert_eq(problems, [])
   assert_eq(settings.uses.length(), 2)
   assert_eq(settings.severities.length(), 1)

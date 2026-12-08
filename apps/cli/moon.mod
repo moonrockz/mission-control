@@ -20,6 +20,7 @@ import {
   "moonrockz/mission-control-desktop@0.10.0",
   "moonrockz/okf@0.10.0",
   "moonrockz/rego@0.10.0",
+  "moonrockz/resource@0.10.0",
   "moonrockz/moon-lander-config@0.17.0",
   "moonrockz/moon-lander-core@0.17.0",
   "moonrockz/moon-lander-logging@0.17.0",

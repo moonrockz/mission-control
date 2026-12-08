@@ -8,6 +8,8 @@ import {
   "moonrockz/okf/provider",
   "moonrockz/okf/packs",
   "moonrockz/okf/openspec",
+  "moonrockz/okf/scoring",
+  "moonrockz/resource/view",
   "moonrockz/rego",
   "moonrockz/rego/builtins",
   "moonrockz/rego/vm",
@@ -17,6 +19,7 @@ import {
   "moonrockz/mission-control-desktop" @desktop,
   "moonbit-community/proton_contract",
   "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
 }
 

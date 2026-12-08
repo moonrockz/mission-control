@@ -6,10 +6,40 @@ priv struct MachineFiles {
 
 ///|
 impl @settings.ConfigFiles for MachineFiles with fn read(self, path) {
-  let text = Some(@fs.read_file(path.to_native(self.platform)).text()) catch {
+  let native = path.to_native(self.platform)
+  let fs_kind = @fs.kind(native, follow_symlink=true) catch { _ => return None }
+  let kind : @packs.PolicyFileKind = match fs_kind {
+    Regular => Regular
+    Directory => Directory
+    SymLink => SymLink
+    _ => Other
+  }
+  let size : Int64 = if kind is Regular {
+    try {
+      let f = @fs.open(native, mode=ReadOnly)
+      let s = f.size()
+      f.close()
+      s
+    } catch {
+      _ => return None
+    }
+  } else {
+    0L
+  }
+  match
+    @packs.check_policy_file(
+      display_path=native,
+      real_path=native,
+      required_root=None,
+      kind~,
+      size~,
+    ) {
+    Err(_) => return None
+    Ok(_) => ()
+  }
+  Some(@fs.read_file(native).text()) catch {
     _ => None
   }
-  text
 }
 
 ///|
