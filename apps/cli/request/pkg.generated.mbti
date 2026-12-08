@@ -12,6 +12,8 @@ import {
 // Values
 pub let builtin_profiles : ReadOnlyArray[BuiltinProfile]
 
+pub let builtin_rule_sets : ReadOnlyArray[BuiltinRuleSet]
+
 pub fn parse_instance(String, String) -> @app.InstanceName raise UsageError
 
 // Errors
@@ -48,6 +50,12 @@ pub fn BuiltinProfile::equal(Self, Self) -> Bool
 pub fn BuiltinProfile::name(Self) -> String
 pub fn BuiltinProfile::not_equal(Self, Self) -> Bool
 pub fn BuiltinProfile::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BuiltinRuleSet {
+  OpenSpecQuality
+}
+pub fn BuiltinRuleSet::name(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ClipboardOption {
@@ -199,6 +207,7 @@ pub fn RuleOptions::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum RuleSourceRef {
   Builtin(BuiltinProfile)
+  BuiltinRuleSet(BuiltinRuleSet)
   PackPath(String)
 }
 pub fn RuleSourceRef::equal(Self, Self) -> Bool

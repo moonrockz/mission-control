@@ -1667,7 +1667,10 @@ pub struct ValidationContext {
   options : Options
   vocabulary : Vocabulary
   profiles : ReadOnlyArray[&Profile]
+  // private fields
 }
+pub fn ValidationContext::view_of(Self, Bundle, Document) -> @view.ResourceView?
+pub fn ValidationContext::with_views(Self, (Bundle, Document) -> @view.ResourceView) -> Self
 pub fn ValidationContext::with_vocabulary(Self, Vocabulary) -> Self
 
 #derive(Eq, @debug.Debug)

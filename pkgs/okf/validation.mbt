@@ -198,6 +198,7 @@ pub struct ValidationContext {
   options : Options
   vocabulary : Vocabulary
   profiles : ReadOnlyArray[&Profile]
+  priv views : ((Bundle, Document) -> @view.ResourceView)?
 }
 
 ///|
@@ -207,6 +208,29 @@ pub fn ValidationContext::with_vocabulary(
   vocabulary : Vocabulary,
 ) -> ValidationContext {
   { ..self, vocabulary, }
+}
+
+///|
+/// Returns a copy of this context with a cached view lookup for documents.
+pub fn ValidationContext::with_views(
+  self : ValidationContext,
+  views : (Bundle, Document) -> @view.ResourceView,
+) -> ValidationContext {
+  { ..self, views: Some(views), }
+}
+
+///|
+/// Looks up the cached resource view for `doc` in `bundle`, when the caller
+/// supplied a view lookup.
+pub fn ValidationContext::view_of(
+  self : ValidationContext,
+  bundle : Bundle,
+  doc : Document,
+) -> @view.ResourceView? {
+  match self.views {
+    Some(lookup) => Some(lookup(bundle, doc))
+    None => None
+  }
 }
 
 ///|
@@ -528,6 +552,7 @@ pub fn validate(
     options: knowledge.options(),
     vocabulary: Vocabulary::of_profiles(profiles),
     profiles: ReadOnlyArray::from_array(profiles.to_owned()),
+    views: None,
   }
   let findings : Array[Finding] = []
   // The findings of the built-in rules, before the config applies.

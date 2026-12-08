@@ -1072,7 +1072,7 @@ fn RulePlan::rule_sets_with_views(
       base
       .with_severity(entry.severity)
       .with_weight(entry.weight)
-      .map_context(ctx => ctx.with_vocabulary(vocab))
+      .map_context(ctx => ctx.with_vocabulary(vocab).with_views(view_of))
     })
     .collect()
   let issues = self.issues

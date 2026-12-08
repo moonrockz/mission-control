@@ -224,7 +224,7 @@ fn config_base(config : @config.Config, working_dir : String) -> String {
 fn openspec_profile(
   set : @okf.DocumentSet,
   roots : Array[String],
-) -> &@okf.Profile {
+) -> @openspec.OpenSpecProfile {
   for root in roots {
     let lexicon = if root == "" { "ears.yaml" } else { root + "/ears.yaml" }
     let path = @okf.StorePath::StorePath(lexicon) catch { _ => continue }
@@ -253,11 +253,13 @@ async fn rule_source(
   host : Host,
   source : @request.RuleSourceRef,
   base : String,
-  openspec : &@okf.Profile,
+  openspec : @openspec.OpenSpecProfile,
   strict_file~ : Bool,
 ) -> @packs.RuleSource raise Stop {
   match source {
     Builtin(OpenSpec) => ProfileSource(openspec)
+    BuiltinRuleSet(OpenSpecQuality) =>
+      ProfileSource(@openspec.OpenSpecQualityProfile(profile=openspec))
     PackPath(text) => {
       let path = store_text("/" + base, text)
       let origin = @packs.PackOrigin(display_path(host.working_dir, path)) catch {
@@ -597,7 +599,7 @@ async fn prepare(
               continue
             }
           }
-        Builtin(_) => source
+        Builtin(_) | BuiltinRuleSet(_) => source
       }
       let base = bundle.root().to_string()
       sources.push(rule_source(host, source, base, openspec, strict_file=false))

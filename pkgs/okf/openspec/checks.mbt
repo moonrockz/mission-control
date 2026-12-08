@@ -40,14 +40,131 @@ fn model_of(
 }
 
 ///|
+fn view_and_text_of(
+  ctx : @okf.ValidationContext,
+  bundle : @okf.Bundle,
+  doc : @okf.Document,
+  dialects : ArrayView[&@ears.Dialect],
+) -> (@view.ResourceView, @text.DocumentText) {
+  let text = @text.document_text(doc.text())
+  match ctx.view_of(bundle, doc) {
+    Some(view) => (view, text)
+    None => {
+      let ws_path = @resource.WorkspacePath(doc.store_path().to_string()) catch {
+        _ =>
+          @resource.WorkspacePath("openspec/spec.md") catch {
+            _ => abort("fallback workspace path is invalid")
+          }
+      }
+      let subject = @view.Subject::Unbound(
+        at=@resource.Location::InWorkspace(ws_path),
+      )
+      let classifiers : Array[(&@view.Classifier, @view.FactOrigin)] = []
+      for c in openspec_classifiers(dialects~) {
+        classifiers.push((c, @view.FactOrigin::BuiltIn))
+      }
+      let view = (@okf.document_view(
+        doc,
+        subject~,
+        registry=@markdown.default_registry(),
+        classifiers=classifiers[:],
+      ) catch {
+        _ => {
+          let empty_outline = @view.Outline::empty_for(text)
+          let empty_view = @view.build_view(
+            subject~,
+            text~,
+            outline=empty_outline,
+          ) catch {
+            _ => abort("empty resource view failed")
+          }
+          @okf.DocumentViewOutcome(view=empty_view)
+        }
+      }).view()
+      (view, text)
+    }
+  }
+}
+
+///|
+fn requirement_parts_of(
+  view : @view.ResourceView,
+  text : @text.DocumentText,
+  capability? : CapabilityPath,
+  dialects : ArrayView[&@ears.Dialect],
+) -> Array[(Requirement, @view.PartKey)] {
+  let trusted = view.trusted_by(BuiltIn)
+  let type_key = @view.FactKey::type_key()
+  match trusted.value_of(Whole, type_key) {
+    Some(t) => {
+      let parsed_type = (Some(@okf.ConceptType(t)) catch { _ => None }).bind(
+        OpenSpecType::of_concept_type,
+      )
+      guard parsed_type is Some(Specification | SpecDelta) else { return [] }
+    }
+    None => return []
+  }
+  let cap : CapabilityPath = match capability {
+    Some(c) => c
+    None =>
+      match trusted.value_of(Whole, openspec_fact_key("capability")) {
+        Some(s) =>
+          try CapabilityPath(s) catch {
+            _ => return []
+          } noraise {
+            c => c
+          }
+        None => return []
+      }
+  }
+  let model = SpecModel::of_view(view, text, capability=cap, dialects~)
+  let by_line : Map[Int32, @view.PartKey] = Map([])
+  for part in trusted.outline().all_parts() {
+    if trusted.has_fact(Part(part.key()), type_key, "Requirement") {
+      let line = part_start_line(text, part)
+      if !by_line.contains(line) {
+        by_line[line] = part.key()
+      }
+    }
+  }
+  let out : Array[(Requirement, @view.PartKey)] = []
+  for r in all_requirements(model) {
+    if by_line.get(r.line) is Some(pk) {
+      out.push((r, pk))
+    }
+  }
+  out
+}
+
+///|
+fn openspec_requirement_scored_parts(
+  dialects : ArrayView[&@ears.Dialect],
+) -> (@view.ResourceView, @text.DocumentText) -> @okf.Selection {
+  (view, text) => {
+    let pairs = requirement_parts_of(view, text, dialects)
+    if pairs.is_empty() {
+      NotSelected
+    } else {
+      let rest : Array[@view.PartKey] = []
+      for i in 1..<pairs.length() {
+        rest.push(pairs[i].1)
+      }
+      Parts(@okf.PartKeys(pairs[0].1, rest=rest[:]))
+    }
+  }
+}
+
+///|
 fn check_no_scenario(
   ctx : @okf.ValidationContext,
   dialects : ArrayView[&@ears.Dialect],
 ) -> Array[@okf.Issue] {
   let out = []
   for pair in spec_docs(ctx) {
-    guard model_of(pair.1, dialects) is Some(model) else { continue }
-    for r in all_requirements(model) {
+    guard capability_of(pair.1) is Some(cap) else { continue }
+    let (view, text) = view_and_text_of(ctx, pair.0, pair.1, dialects)
+    for item in requirement_parts_of(view, text, capability=cap, dialects) {
+      let (r, part_key) = item
       if r.scenarios.is_empty() {
         out.push(
           @okf.Issue::at(
@@ -55,6 +172,7 @@ fn check_no_scenario(
             pair.1,
             "the requirement `\{r.name}` has no scenario",
             line=r.line,
+            part=part_key,
           ),
         )
       }
@@ -70,8 +188,10 @@ fn check_no_shall(
 ) -> Array[@okf.Issue] {
   let out = []
   for pair in spec_docs(ctx) {
-    guard model_of(pair.1, dialects) is Some(model) else { continue }
-    for r in all_requirements(model) {
+    guard capability_of(pair.1) is Some(cap) else { continue }
+    let (view, text) = view_and_text_of(ctx, pair.0, pair.1, dialects)
+    for item in requirement_parts_of(view, text, capability=cap, dialects) {
+      let (r, part_key) = item
       if !r.text.contains("SHALL") && !r.text.contains("MUST") {
         out.push(
           @okf.Issue::at(
@@ -79,6 +199,7 @@ fn check_no_shall(
             pair.1,
             "the requirement `\{r.name}` has no SHALL or MUST",
             line=r.line,
+            part=part_key,
           ),
         )
       }
@@ -290,16 +411,28 @@ fn check_invalid_names(
 }
 
 ///|
+fn points_literal(text : String) -> @okf.Points {
+  @okf.Points(text) catch {
+    _ => abort("an OpenSpec default weight is invalid: \{text}")
+  }
+}
+
+///|
 /// A rule with a name that this package writes in code.
 fn rule(
   name : String,
   check : (@okf.ValidationContext) -> Array[@okf.Issue],
   severity~ : @okf.Severity = Error,
+  weight? : String,
 ) -> @okf.Rule {
   let name = @okf.RuleName(name) catch {
     _ => abort("an OpenSpec rule name is not kebab case: \{name}")
   }
-  @okf.Rule(name, severity, check)
+  let base = @okf.Rule(name, severity, check)
+  match weight {
+    Some(w) => base.with_weight(points_literal(w))
+    None => base
+  }
 }
 
 ///|
@@ -313,11 +446,18 @@ pub fn openspec_checks(
   profile~ : OpenSpecProfile = OpenSpecProfile(),
 ) -> @okf.RuleSet {
   let dialects = profile.dialects()
+  let req_parts = openspec_requirement_scored_parts(dialects)
   @okf.RuleSet("openspec", [
-    rule("openspec-requirement-no-scenario", ctx => {
-      check_no_scenario(ctx, dialects)
-    }),
-    rule("openspec-requirement-no-shall", ctx => check_no_shall(ctx, dialects)),
+    rule(
+      "openspec-requirement-no-scenario",
+      ctx => check_no_scenario(ctx, dialects),
+      weight="8",
+    ).with_scored_parts(req_parts),
+    rule(
+      "openspec-requirement-no-shall",
+      ctx => check_no_shall(ctx, dialects),
+      weight="12",
+    ).with_scored_parts(req_parts),
     rule("openspec-scenario-heading", check_scenario_headings),
     rule("openspec-modified-unknown", ctx => {
       check_modified_unknown(ctx, dialects)
@@ -335,5 +475,222 @@ pub fn openspec_checks(
       severity=Warning,
     ),
     rule("openspec-lexicon-invalid", ctx => check_lexicon(ctx, profile)),
+  ])
+}
+
+///|
+fn active_openspec_docs(
+  ctx : @okf.ValidationContext,
+) -> Array[(@okf.Bundle, @okf.Document)] {
+  ctx.knowledge
+  .concepts()
+  .iter()
+  .filter(p => type_of(p.1) is Some(_) && !in_archived_change(p.1))
+  .collect()
+}
+
+///|
+fn view_openspec_type(view : @view.ResourceView) -> (OpenSpecType, Bool)? {
+  let trusted = view.trusted_by(BuiltIn)
+  let type_key = @view.FactKey::type_key()
+  let doc_type = match trusted.value_of(Whole, type_key) {
+    Some(t) =>
+      (Some(@okf.ConceptType(t)) catch { _ => None }).bind(
+        OpenSpecType::of_concept_type,
+      )
+    None => None
+  }
+  match doc_type {
+    Some(t) => {
+      let archived = trusted
+        .value_of(Whole, openspec_fact_key("state"))
+        .bind(ChangeState::parse)
+        is Some(Archived)
+      Some((t, archived))
+    }
+    None => None
+  }
+}
+
+///|
+fn select_active_openspec_doc(
+  view : @view.ResourceView,
+  _text : @text.DocumentText,
+) -> @okf.Selection {
+  match view_openspec_type(view) {
+    Some((_, false)) => Resource
+    _ => NotSelected
+  }
+}
+
+///|
+fn select_active_spec_delta(
+  view : @view.ResourceView,
+  _text : @text.DocumentText,
+) -> @okf.Selection {
+  match view_openspec_type(view) {
+    Some((SpecDelta, false)) => Resource
+    _ => NotSelected
+  }
+}
+
+///|
+fn select_active_tasks(
+  view : @view.ResourceView,
+  _text : @text.DocumentText,
+) -> @okf.Selection {
+  match view_openspec_type(view) {
+    Some((TaskList, false)) => Resource
+    _ => NotSelected
+  }
+}
+
+///|
+fn has_prose_paragraph(lines : ArrayView[(Int32, String)]) -> Bool {
+  for pair in lines {
+    let trimmed = pair.1.trim().to_owned()
+    if trimmed.is_empty() {
+      continue
+    }
+    if trimmed.has_prefix("#") ||
+      trimmed.has_prefix("- ") ||
+      trimmed.has_prefix("* ") ||
+      trimmed.has_prefix(">") ||
+      trimmed.has_prefix("|") {
+      continue
+    }
+    return true
+  }
+  false
+}
+
+///|
+fn check_document_too_short(ctx : @okf.ValidationContext) -> Array[@okf.Issue] {
+  let out : Array[@okf.Issue] = []
+  for pair in active_openspec_docs(ctx) {
+    let text = @text.document_text(pair.1.text())
+    let lines = slice_numbered_lines(text, 0, text.as_str().length())
+    if lines.length() < 3 {
+      out.push(
+        @okf.Issue::at(
+          pair.0,
+          pair.1,
+          "Document has fewer than 3 lines of content.",
+        ),
+      )
+    }
+  }
+  out
+}
+
+///|
+fn check_document_no_summary(ctx : @okf.ValidationContext) -> Array[@okf.Issue] {
+  let out : Array[@okf.Issue] = []
+  for pair in active_openspec_docs(ctx) {
+    if !has_prose_paragraph(pair.1.prose_lines()[:]) {
+      out.push(
+        @okf.Issue::at(
+          pair.0,
+          pair.1,
+          "Document is missing a leading prose summary paragraph.",
+        ),
+      )
+    }
+  }
+  out
+}
+
+///|
+fn is_empty_spec_delta(model : SpecModel) -> Bool {
+  model.requirements.is_empty() &&
+  model.deltas
+  .iter()
+  .all(d => {
+    d.requirements.is_empty() &&
+    d.renames.is_empty() &&
+    d.incomplete_renames.is_empty()
+  })
+}
+
+///|
+fn check_spec_no_requirements(
+  ctx : @okf.ValidationContext,
+  dialects : ArrayView[&@ears.Dialect],
+) -> Array[@okf.Issue] {
+  let out : Array[@okf.Issue] = []
+  for pair in active_openspec_docs(ctx) {
+    guard type_of(pair.1) is Some(SpecDelta) else { continue }
+    let (view, text) = view_and_text_of(ctx, pair.0, pair.1, dialects)
+    let model = SpecModel::of_view(
+      view,
+      text,
+      capability?=capability_of(pair.1),
+      dialects~,
+    )
+    if is_empty_spec_delta(model) {
+      out.push(
+        @okf.Issue::at(
+          pair.0,
+          pair.1,
+          "Spec delta declares no structured requirements.",
+        ),
+      )
+    }
+  }
+  out
+}
+
+///|
+fn check_tasks_no_items(ctx : @okf.ValidationContext) -> Array[@okf.Issue] {
+  let out : Array[@okf.Issue] = []
+  for pair in active_openspec_docs(ctx) {
+    guard type_of(pair.1) is Some(TaskList) else { continue }
+    let groups = parse_tasks(pair.1.prose_lines()[:])
+    if groups.iter().all(g => g.tasks.is_empty()) {
+      out.push(
+        @okf.Issue::at(
+          pair.0,
+          pair.1,
+          "Tasks document contains no checklist items.",
+        ),
+      )
+    }
+  }
+  out
+}
+
+///|
+/// The OpenSpec quality rule set: structural completeness checks on non-archived
+/// OpenSpec documents. Kept separate from `openspec_checks` so `kb validate`
+/// without `openspec-quality` keeps the archive-time and EARS checks only.
+pub fn openspec_quality(
+  profile~ : OpenSpecProfile = OpenSpecProfile(),
+) -> @okf.RuleSet {
+  let dialects = profile.dialects()
+  @okf.RuleSet("openspec-quality", [
+    rule(
+      "openspec-document-too-short",
+      check_document_too_short,
+      severity=Warning,
+      weight="15",
+    ).with_scored_parts(select_active_openspec_doc),
+    rule(
+      "openspec-document-no-summary",
+      check_document_no_summary,
+      severity=Warning,
+      weight="8",
+    ).with_scored_parts(select_active_openspec_doc),
+    rule(
+      "openspec-spec-no-requirements",
+      ctx => check_spec_no_requirements(ctx, dialects),
+      severity=Error,
+      weight="25",
+    ).with_scored_parts(select_active_spec_delta),
+    rule(
+      "openspec-tasks-no-items",
+      check_tasks_no_items,
+      severity=Warning,
+      weight="20",
+    ).with_scored_parts(select_active_tasks),
   ])
 }

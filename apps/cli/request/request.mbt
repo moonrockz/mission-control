@@ -110,24 +110,48 @@ pub fn BuiltinProfile::name(self : BuiltinProfile) -> String {
 }
 
 ///|
-/// What `--use` names: a built-in profile, or the path of a rule pack. The
-/// shell checks that the pack file exists.
+/// A built-in rule set that `--use` or `kb.use` can name without activating
+/// a full profile.
+#derive(Eq, Debug)
+pub(all) enum BuiltinRuleSet {
+  OpenSpecQuality
+}
+
+///|
+/// Every built-in rule set.
+pub let builtin_rule_sets : ReadOnlyArray[BuiltinRuleSet] = [OpenSpecQuality]
+
+///|
+pub fn BuiltinRuleSet::name(self : BuiltinRuleSet) -> String {
+  match self {
+    OpenSpecQuality => "openspec-quality"
+  }
+}
+
+///|
+/// What `--use` names: a built-in profile, a built-in rule set, or the path of
+/// a rule pack. The shell checks that the pack file exists.
 #derive(Eq, Debug)
 pub(all) enum RuleSourceRef {
   Builtin(BuiltinProfile)
+  BuiltinRuleSet(BuiltinRuleSet)
   PackPath(String)
 }
 
 ///|
-/// A `--use` value: a built-in profile name wins, any other text is a pack
-/// path.
+/// A `--use` value: a built-in profile or rule set name wins, any other text is
+/// a pack path.
 pub fn RuleSourceRef::parse(text : String) -> RuleSourceRef raise UsageError {
   guard text.length() > 0 else {
     raise InvalidValue("--use", text, "give a profile name or a rule pack path")
   }
   match builtin_profiles.iter().find_first(p => p.name() == text) {
     Some(p) => Builtin(p)
-    None => PackPath(text)
+    None =>
+      match builtin_rule_sets.iter().find_first(r => r.name() == text) {
+        Some(r) => BuiltinRuleSet(r)
+        None => PackPath(text)
+      }
   }
 }
 
