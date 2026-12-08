@@ -34,6 +34,14 @@ fn resolve_candidate_path(
 }
 
 ///|
+fn server_policy_path_style() -> @packs.PolicyPathStyle {
+  match @async.platform {
+    Windows => Windows
+    Linux | MacOS => Posix
+  }
+}
+
+///|
 /// Inspects a candidate policy file with `@packs.check_policy_file` (real-path
 /// containment inside `required_root`, regular file kind, and <= 2 MiB size)
 /// WITHOUT reading any byte of content. Checks unresolved containment before
@@ -44,11 +52,20 @@ async fn inspect_policy_file_checked(
   base_root : @core.FolderPath,
   required_root : @core.FolderPath,
 ) -> PolicyFileInspect noraise {
+  let path_style = server_policy_path_style()
   let target_str = target.to_string()
   let base_root_str = base_root.to_string()
   let root_str = required_root.to_string()
-  if !@packs.policy_path_contained_in(target_str, base_root_str) &&
-    !@packs.policy_path_contained_in(target_str, root_str) {
+  if !@packs.policy_path_contained_in(
+      target_str,
+      base_root_str,
+      style=Some(path_style),
+    ) &&
+    !@packs.policy_path_contained_in(
+      target_str,
+      root_str,
+      style=Some(path_style),
+    ) {
     return InspectRefused(
       @packs.PolicyFileError::OutsideRoot(path=display_path, root=root_str).message(),
     )
@@ -73,7 +90,11 @@ async fn inspect_policy_file_checked(
   let real_str = real.to_string()
   // Check containment BEFORE opening or inspecting the target file so an
   // escaping symlink never touches out-of-workspace files.
-  if !@packs.policy_path_contained_in(real_str, root_str) {
+  if !@packs.policy_path_contained_in(
+      real_str,
+      root_str,
+      style=Some(path_style),
+    ) {
     return InspectRefused(
       @packs.PolicyFileError::OutsideRoot(path=display_path, root=root_str).message(),
     )
@@ -112,6 +133,7 @@ async fn inspect_policy_file_checked(
       required_root=Some(root_str),
       kind~,
       size~,
+      style=Some(path_style),
     ) {
     Err(err) => InspectRefused(err.message())
     Ok(_) => InspectOk(real_path=real_str, size~)
@@ -352,36 +374,55 @@ async fn discover_workspace_bundles_for_scoring(
 }
 
 ///|
-/// Collects all Markdown files (`.md`) under `root_dir` (excluding nested
-/// bundle roots in `skip_dirs`) using bounded `read_document`.
-async fn read_bundle_markdown_files(
+/// Default maximum number of Markdown files collected per bundle during scoring
+/// discovery.
+let default_max_bundle_markdown_files : Int32 = 1024
+
+///|
+/// Traverses a single subtree (depth-first, bounded by `max_files` and depth
+/// 16), returning `true` if any Markdown file or subdirectory was omitted by a
+/// limit.
+async fn walk_bundle_markdown_subtree(
   paths : CommentsPaths,
   listings : Listings,
   root_dir : String,
+  start_dir : String,
+  start_depth : Int32,
   skip_dirs : ArrayView[String],
-) -> Array[(String, String)] noraise {
-  let out : Array[(String, String)] = []
-  let queue : Array[(String, Int32)] = [(root_dir, 0)]
-  let mut head = 0
-  while head < queue.length() && out.length() < 1024 {
-    let (dir, depth) = queue[head]
-    head += 1
+  max_files : Int32,
+  out : Array[(String, String)],
+  seen : Map[String, Bool],
+) -> Bool noraise {
+  let mut truncated = false
+  let stack : Array[(String, Int32)] = [(start_dir, start_depth)]
+  while !stack.is_empty() {
+    guard stack.pop() is Some((dir, depth)) else { break }
+    if seen.contains(dir) {
+      continue
+    }
     if depth > 16 {
+      truncated = true
       continue
     }
     if dir != root_dir && skip_dirs.contains(dir) {
       continue
     }
+    seen[dir] = true
     match listings.names_of(dir) {
       Listed(names) => {
         let sorted = names.copy()
         sorted.sort_by((a, b) => a.lexical_compare(b))
+        let subdirs : Array[(String, Int32)] = []
         for name in sorted {
           if should_skip_walk_dir(name) {
             continue
           }
           let child = if dir.is_empty() { name } else { "\{dir}/\{name}" }
           if name.has_suffix(".md") {
+            if out.length() >= max_files {
+              truncated = true
+              return true
+            }
             if (Some(@resource.WorkspacePath(child)) catch { _ => None })
               is Some(ws_p) {
               if read_document_raw(paths, listings, ws_p) is RawOf(raw) {
@@ -389,14 +430,71 @@ async fn read_bundle_markdown_files(
               }
             }
           } else if listings.names_of(child) is Listed(_) {
-            queue.push((child, depth + 1))
+            if !seen.contains(child) &&
+              !(child != root_dir && skip_dirs.contains(child)) {
+              subdirs.push((child, depth + 1))
+            }
           }
+        }
+        // Push in reverse order so lexicographically earlier directories pop first.
+        let mut idx = subdirs.length() - 1
+        while idx >= 0 {
+          stack.push(subdirs[idx])
+          idx -= 1
         }
       }
       OutsideRoot | Unlisted => ()
     }
   }
-  out
+  truncated
+}
+
+///|
+/// Collects Markdown files (`.md`) under `root_dir` (excluding nested bundle
+/// roots in `skip_dirs`) using bounded `read_document_raw`. For an OpenSpec
+/// tree (`root_dir == "openspec"`), visits live change packets under
+/// `openspec/changes/<id>` (excluding `archive`) before `openspec/specs` and
+/// `openspec/changes/archive`. Returns `(files, truncated)` where `truncated`
+/// is `true` if any Markdown file or subdirectory was omitted by the file or
+/// depth cap.
+async fn read_bundle_markdown_files(
+  paths : CommentsPaths,
+  listings : Listings,
+  root_dir : String,
+  skip_dirs : ArrayView[String],
+  max_files~ : Int32 = default_max_bundle_markdown_files,
+) -> (Array[(String, String)], Bool) noraise {
+  let out : Array[(String, String)] = []
+  let seen : Map[String, Bool] = Map([])
+  let mut truncated = false
+  if root_dir == "openspec" {
+    // Phase 1: prioritize live change packets under `openspec/changes/*`
+    // (excluding `archive`) so deep delta specs are never starved by main specs.
+    if listings.names_of("openspec/changes") is Listed(change_names) {
+      let sorted_changes = change_names.copy()
+      sorted_changes.sort_by((a, b) => a.lexical_compare(b))
+      for name in sorted_changes {
+        if name == "archive" || should_skip_walk_dir(name) {
+          continue
+        }
+        let child = "openspec/changes/\{name}"
+        if listings.names_of(child) is Listed(_) {
+          if walk_bundle_markdown_subtree(
+              paths, listings, root_dir, child, 2, skip_dirs, max_files, out, seen,
+            ) {
+            truncated = true
+          }
+        }
+      }
+    }
+  }
+  // Phase 2: walk remaining subtrees deterministically.
+  if walk_bundle_markdown_subtree(
+      paths, listings, root_dir, root_dir, 0, skip_dirs, max_files, out, seen,
+    ) {
+    truncated = true
+  }
+  (out, truncated)
 }
 
 ///|
@@ -414,6 +512,7 @@ priv struct PreparedBundleMeta {
   bundle : @okf.Bundle
   own : @packs.KbSettings
   index_failed : String?
+  truncated : Bool
   extra_problems : Array[String]
   bundle_folder : @core.FolderPath?
   real_bundle_root : @core.FolderPath?
@@ -581,6 +680,7 @@ async fn load_workspace_rule_plans(
   dictionary~ : @core.DictionaryProfile,
   limits~ : @packs.RegoClassifierLimits = @packs.RegoClassifierLimits::default(),
   on_policy_file_read? : (String) -> Unit,
+  max_bundle_files~ : Int32 = default_max_bundle_markdown_files,
 ) -> LoadedWorkspaceRulePlans noraise {
   let lexicon_problems : Array[@app.WireViewProblem] = []
   let lexicon = read_openspec_lexicon(paths, listings, lexicon_problems)
@@ -644,12 +744,19 @@ async fn load_workspace_rule_plans(
         Some("\{index_rel}: \{reason}; bundle layer ignored")
       NotThere => Some("\{index_rel}: file missing; bundle layer ignored")
     }
-    let b_files = read_bundle_markdown_files(
+    let (b_files, b_truncated) = read_bundle_markdown_files(
       paths,
       listings,
       b_root,
       all_skip[:],
+      max_files=max_bundle_files,
     )
+    if b_truncated {
+      let label_disp = if b_root.is_empty() { "." } else { b_root }
+      b_extra.push(
+        "bundle `\{label_disp}` reached the \{max_bundle_files}-file scan limit; scorecard is incomplete",
+      )
+    }
     guard (Some(@okf.DocumentSet::of_texts(b_files[:])) catch { _ => None })
       is Some(set) else {
       continue
@@ -703,6 +810,7 @@ async fn load_workspace_rule_plans(
       bundle: loaded_bundle,
       own,
       index_failed,
+      truncated: b_truncated,
       extra_problems: b_extra,
       bundle_folder,
       real_bundle_root,
@@ -761,12 +869,20 @@ async fn load_workspace_rule_plans(
   let bundle_layers : Map[String, Array[@packs.Layer]] = Map([])
 
   if has_openspec {
-    let os_files = read_bundle_markdown_files(
+    let (os_files, os_truncated) = read_bundle_markdown_files(
       paths,
       listings,
       "openspec",
       okf_roots[:],
+      max_files=max_bundle_files,
     )
+    let os_extra = root_extra_problems.copy()
+    if os_truncated {
+      let trunc_msg = "bundle `openspec` reached the \{max_bundle_files}-file scan limit; scorecard is incomplete"
+      os_extra.push(trunc_msg)
+      root_extra_problems.push(trunc_msg)
+      root_plan = root_plan.with_configuration_problem("openspec", trunc_msg)
+    }
     if (Some(@okf.DocumentSet::of_texts(os_files[:])) catch { _ => None })
       is Some(set) {
       let label = @okf.BundleLabel("openspec") catch {
@@ -789,12 +905,18 @@ async fn load_workspace_rule_plans(
         if config_failure is Some((file, reason)) {
           os_plan = os_plan.with_configuration_problem(file, reason)
         }
+        if os_truncated {
+          os_plan = os_plan.with_configuration_problem(
+            "openspec",
+            "bundle `openspec` reached the \{max_bundle_files}-file scan limit; scorecard is incomplete",
+          )
+        }
         bundles.push(
           @core.ScoringBundleInput(
             root_rel="openspec",
             bundle=os_bundle,
             plan=os_plan,
-            extra_problems=root_extra_problems[:],
+            extra_problems=os_extra[:],
           ),
         )
         bundle_layers["openspec"] = []
@@ -874,6 +996,17 @@ async fn load_workspace_rule_plans(
     )
     if config_failure is Some((file, reason)) {
       b_plan = b_plan.with_configuration_problem(file, reason)
+    }
+    if meta.truncated {
+      let label_disp = if meta.root_rel.is_empty() {
+        "."
+      } else {
+        meta.root_rel
+      }
+      b_plan = b_plan.with_configuration_problem(
+        label_disp,
+        "bundle `\{label_disp}` reached the \{max_bundle_files}-file scan limit; scorecard is incomplete",
+      )
     }
     bundles.push(
       @core.ScoringBundleInput(

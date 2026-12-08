@@ -792,12 +792,29 @@ pub fn evaluate_workspace_scorecards(
     }
     let member_views = @scoring.members_of(container, all_views[:])
     let member_cards : Array[@scoring.Scorecard] = []
+    let scored_member_paths : Map[String, Bool] = Map([])
     for mv in member_views {
       let mpath = match mv.subject().location() {
         InWorkspace(wp) => wp.to_text()
       }
       if doc_cards.get(mpath) is Some((mc, _, _)) {
         member_cards.push(mc)
+        scored_member_paths[mpath] = true
+      }
+    }
+    let item_plan_problems = root_plan_problems.copy()
+    let item_merge_probs = root_merge_probs.copy()
+    for pdoc in item.packet.documents {
+      if pdoc.path.has_suffix(".md") && !scored_member_paths.contains(pdoc.path) {
+        let missing_msg = "reading packet document `\{pdoc.path}` was not loaded for scoring"
+        item_plan_problems.push(
+          @scoring.RuleProblem::of_plan_problem(
+            @packs.PlanProblem(file=pdoc.path, reason=missing_msg),
+          ),
+        )
+        if !item_merge_probs.contains(missing_msg) {
+          item_merge_probs.push(missing_msg)
+        }
       }
     }
     let item_card = @scoring.score_container(
@@ -805,14 +822,14 @@ pub fn evaluate_workspace_scorecards(
       container,
       member_cards[:],
       [],
-      root_plan_problems[:],
+      item_plan_problems[:],
     )
     item_cards.push(item_card)
     item_replies[item.id] = scorecard_to_wire(
       target=Item(item_id=item.id),
       card=item_card,
       rubric=root_rubric,
-      problems=root_merge_probs[:],
+      problems=item_merge_probs[:],
     )
     container_by_item[item.id] = {
       item_id: item.id,

@@ -1393,3 +1393,156 @@ async test "review fixes: per-bundle ADMIT-1 budgets, native OpenSpec bundle out
     },
   )
 }
+
+///|
+async test "POSIX backslash directory symlink is refused by inspect_policy_file_checked" {
+  // Backslashes are literal filename characters only on POSIX systems.
+  if @async.platform is Windows {
+    return
+  }
+  with_case(async fn(case) {
+    let base = case.make("sc-posix-backslash")
+    let ws_parent = below(base, "a")
+    let ws_dir = below(ws_parent, "b")
+    let evil_dir = below(base, "a\\b")
+    mkdir_p(ws_parent)
+    mkdir_p(ws_dir)
+    mkdir_p(below(ws_dir, "rules"))
+    mkdir_p(evil_dir)
+    let evil_policy = below(evil_dir, "policy.yaml")
+    @fs.write_file(evil_policy, "pack: evil\nrules: []\n")
+    let link_path = below(below(ws_dir, "rules"), "escape.yaml")
+    let code = @process.run("ln", ["-s", evil_policy, link_path])
+    assert_eq(code, 0)
+    let ws_folder = @core.FolderPath::FolderPath(ws_dir, test_platform())
+    let real_ws = real_path(ws_folder)
+    let target_fp = @core.FolderPath::FolderPath(link_path, test_platform())
+    let res = inspect_policy_file_checked(
+      display_path="rules/escape.yaml",
+      target_fp,
+      ws_folder,
+      real_ws,
+    )
+    match res {
+      InspectRefused(msg) => assert_true(msg.contains("escapes"), msg~)
+      InspectMissing => fail("expected InspectRefused, got InspectMissing")
+      InspectOk(..) => fail("expected InspectRefused, got InspectOk")
+    }
+  })
+}
+
+///|
+async test "truncated openspec bundle discovery prioritizes live change deltas and reports truncation instead of complete score" {
+  with_workspace_app(
+    "sc-bundle-trunc-eval",
+    async fn(ws_dir) {
+      let os_dir = below(ws_dir, "openspec")
+      let specs_dir = below(os_dir, "specs")
+      let changes_dir = below(os_dir, "changes")
+      let chg = below(changes_dir, "add-widget")
+      let chg_specs = below(chg, "specs")
+      let chg_cap = below(chg_specs, "widget")
+      mkdir_p(os_dir)
+      mkdir_p(specs_dir)
+      mkdir_p(changes_dir)
+      mkdir_p(chg)
+      mkdir_p(chg_specs)
+      mkdir_p(chg_cap)
+      // Create shallower main specs that would fill a 4-file BFS cap before depth-4 delta spec.
+      for i in 1..<=6 {
+        let cap_dir = below(specs_dir, "cap0\{i}")
+        mkdir_p(cap_dir)
+        @fs.write_file(
+          below(cap_dir, "spec.md"),
+          "# Spec \{i}\n\n## Purpose\n\nCap \{i}.\n\n## Requirements\n\n### Requirement: R\{i}\n\nThe system SHALL work.\n\n#### Scenario: S\{i}\n\n- **WHEN** called\n- **THEN** works\n",
+        )
+      }
+      @fs.write_file(below(chg, "proposal.md"), "# Proposal\n\nAdd widget.\n")
+      @fs.write_file(below(chg, "design.md"), "# Design\n\nWidget design.\n")
+      @fs.write_file(
+        below(chg_cap, "spec.md"),
+        "# Delta\n\n## ADDED Requirements\n\n### Requirement: Broken\n\nNo modal verb here.\n",
+      )
+    },
+    async fn(app, ws_ref, ws_dir) {
+      let ws_folder = @core.FolderPath::FolderPath(ws_dir, test_platform())
+      let paths = CommentsPaths(ws_folder)
+      let listings = Listings(paths)
+      let empty_dict = @core.DictionaryProfile(findings=[], audited_paths=[])
+      // 1. Cap at 4 files: Phase 1 loads live change files first (3 files including depth-4 delta),
+      // then Phase 2 truncates on openspec/specs and reports truncation.
+      let loaded4 = load_workspace_rule_plans(
+        paths,
+        listings,
+        dictionary=empty_dict,
+        max_bundle_files=4,
+      )
+      assert_true(loaded4.bundles.length() == 1)
+      let os_bundle = loaded4.bundles[0].bundle
+      assert_true(
+        os_bundle
+        .documents()
+        .iter()
+        .any(d => {
+          d.store_path().to_string() ==
+          "openspec/changes/add-widget/specs/widget/spec.md"
+        }),
+      )
+      assert_true(
+        loaded4.root_extra_problems.iter().any(p => p.contains("scan limit")),
+      )
+      assert_true(
+        loaded4.root_plan
+        .plan_problems()
+        .iter()
+        .any(p => p.reason.contains("scan limit")),
+      )
+
+      // 2. Cap at 2 files so even the 3rd live packet doc (`specs/widget/spec.md`) is truncated:
+      // evaluate_workspace_scorecards must return Unscored and fail allow/Error Findings gates.
+      let trunc_loaded = load_workspace_rule_plans(
+        paths,
+        listings,
+        dictionary=empty_dict,
+        max_bundle_files=2,
+      )
+      let intent = answer(
+        @core.inspect_workspace_intent(ws_ref.workspace, ws_folder),
+        app.machine,
+      )
+      let dict = app.list_workspace_dictionary_with_intent(ws_ref, intent)
+      let (workflow, _) = read_workspace_workflow_config(paths, listings)
+      let scored = @core.evaluate_workspace_scorecards(
+        workspace=ws_ref.workspace,
+        intent~,
+        dict~,
+        workflow~,
+        root_plan=trunc_loaded.root_plan,
+        bundles=trunc_loaded.bundles[:],
+        root_extra_problems=trunc_loaded.root_extra_problems[:],
+      )
+      assert_true(scored.sdlc.evaluations.length() == 1)
+      let ev = scored.sdlc.evaluations[0]
+      assert_false(ev.gates_passed)
+      assert_true(
+        ev.gates.iter().any(g => g.name == "Error Findings" && !g.passed),
+      )
+      let item_card = scored.item_replies.get(ev.item_id).unwrap()
+      assert_true(ev.rule_problems > 0)
+      assert_true(ev.error_findings > 0)
+      assert_true(item_card.rule_problems.length() > 0)
+      assert_true(
+        item_card.rule_problems
+        .iter()
+        .any(rp => {
+          rp.message.contains("scan limit") || rp.message.contains("not loaded")
+        }),
+      )
+      assert_true(
+        item_card.problems
+        .iter()
+        .any(prob => prob.contains("scan limit") || prob.contains("not loaded")),
+      )
+    },
+  )
+}

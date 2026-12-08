@@ -344,7 +344,15 @@ async fn check_cli_policy_file_size(
       let target_real_str = resolved_target.to_string()
       // Check containment BEFORE probing/opening the file so out-of-root
       // symlink targets are never opened.
-      if !@packs.policy_path_contained_in(target_real_str, root_real_str) {
+      let path_style : @packs.PolicyPathStyle = match platform {
+        Windows => Windows
+        Linux | MacOs => Posix
+      }
+      if !@packs.policy_path_contained_in(
+          target_real_str,
+          root_real_str,
+          style=Some(path_style),
+        ) {
         return Err(
           @packs.PolicyFileError::OutsideRoot(
             path=display_path,
@@ -388,6 +396,10 @@ async fn check_cli_policy_file_size(
       )
     }
   }
+  let check_style : @packs.PolicyPathStyle = match platform {
+    Windows => Windows
+    Linux | MacOs => Posix
+  }
   match
     @packs.check_policy_file(
       display_path~,
@@ -395,6 +407,7 @@ async fn check_cli_policy_file_size(
       required_root=root_real,
       kind~,
       size~,
+      style=Some(check_style),
     ) {
     Ok(_) => Ok(probed_size)
     Err(e) => Err(e.message())

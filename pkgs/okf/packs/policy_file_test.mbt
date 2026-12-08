@@ -49,8 +49,31 @@ test "policy_path_contained_in rejects empty paths and unresolved parent segment
       ),
     )
     .to_be_false()
-    // POSIX paths stay case-sensitive.
+    // POSIX paths stay case-sensitive and treat backslashes as literal filename characters.
     s.expect(@packs.policy_path_contained_in("/WS/a.yaml", "/ws")).to_be_false()
+    s
+    .expect(
+      @packs.policy_path_contained_in(
+        "/tmp/a\\b/policy.yaml",
+        "/tmp/a/b",
+        style=Some(Posix),
+      ),
+    )
+    .to_be_false()
+    s
+    .expect(
+      @packs.policy_path_contained_in("/tmp/a\\b/policy.yaml", "/tmp/a/b"),
+    )
+    .to_be_false()
+    s
+    .expect(
+      @packs.policy_path_contained_in(
+        "/tmp/a/b/sub\\dir/policy.yaml",
+        "/tmp/a/b",
+        style=Some(Posix),
+      ),
+    )
+    .to_be_true()
   })
 }
 

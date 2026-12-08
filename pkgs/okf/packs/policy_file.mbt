@@ -77,41 +77,79 @@ fn is_valid_unc_path(slash : String) -> Bool {
 }
 
 ///|
-fn normalize_policy_path(path : String) -> String? {
-  let slash = path.replace_all(old="\\", new="/")
-  if slash.is_empty() {
+/// Platform path syntax rules for policy file containment checks.
+#derive(Eq, Debug)
+pub(all) enum PolicyPathStyle {
+  /// POSIX paths: `/` is the sole separator, `\` is an ordinary filename
+  /// character, and comparison is case-sensitive.
+  Posix
+  /// Windows paths: `/` and `\` are separators, and drive (`C:\...`) and UNC
+  /// (`\\server\share\...`) paths are compared case-insensitively.
+  Windows
+}
+
+///|
+/// Infers `PolicyPathStyle` from a canonical root path string when a caller
+/// does not pass an explicit platform style.
+fn PolicyPathStyle::infer(root : String) -> PolicyPathStyle {
+  if root.has_prefix("\\\\") || root.has_prefix("//") {
+    return Windows
+  }
+  if root.length() >= 2 &&
+    is_ascii_letter(root.code_unit_at(0)) &&
+    root.code_unit_at(1) == 58 {
+    return Windows
+  }
+  Posix
+}
+
+///|
+fn normalize_policy_path(path : String, style : PolicyPathStyle) -> String? {
+  if path.is_empty() {
     return None
   }
-  if slash.has_prefix("//") {
-    if !is_valid_unc_path(slash) {
-      return None
+  match style {
+    Posix => {
+      // Preserve backslashes as ordinary POSIX filename characters.
+      if !path.has_prefix("/") || path.has_prefix("//") {
+        return None
+      }
+      let mut end = path.length()
+      while end > 1 && path.code_unit_at(end - 1) == 47 {
+        end -= 1
+      }
+      Some(path[:end].to_owned())
     }
-    let lowered = slash.to_lower()
-    let mut end = lowered.length()
-    while end > 2 && lowered.code_unit_at(end - 1) == 47 {
-      end -= 1
+    Windows => {
+      let slash = path.replace_all(old="\\", new="/")
+      if slash.has_prefix("//") {
+        if !is_valid_unc_path(slash) {
+          return None
+        }
+        let lowered = slash.to_lower()
+        let mut end = lowered.length()
+        while end > 2 && lowered.code_unit_at(end - 1) == 47 {
+          end -= 1
+        }
+        return Some(lowered[:end].to_owned())
+      }
+      if slash.length() >= 2 &&
+        is_ascii_letter(slash.code_unit_at(0)) &&
+        slash.code_unit_at(1) == 58 {
+        // Reject drive-relative paths like "C:" or "C:a.yaml".
+        if slash.length() < 3 || slash.code_unit_at(2) != 47 {
+          return None
+        }
+        let lowered = slash.to_lower()
+        let mut end = lowered.length()
+        while end > 3 && lowered.code_unit_at(end - 1) == 47 {
+          end -= 1
+        }
+        return Some(lowered[:end].to_owned())
+      }
+      None
     }
-    return Some(lowered[:end].to_owned())
   }
-  if slash.length() >= 2 &&
-    is_ascii_letter(slash.code_unit_at(0)) &&
-    slash.code_unit_at(1) == 58 {
-    // Reject drive-relative paths like "C:" or "C:a.yaml".
-    if slash.length() < 3 || slash.code_unit_at(2) != 47 {
-      return None
-    }
-    let lowered = slash.to_lower()
-    let mut end = lowered.length()
-    while end > 3 && lowered.code_unit_at(end - 1) == 47 {
-      end -= 1
-    }
-    return Some(lowered[:end].to_owned())
-  }
-  let mut end = slash.length()
-  while end > 1 && slash.code_unit_at(end - 1) == 47 {
-    end -= 1
-  }
-  Some(slash[:end].to_owned())
 }
 
 ///|
@@ -127,10 +165,24 @@ fn has_parent_segment(path : String) -> Bool {
 ///|
 /// True when canonical `real_path` is equal to or strictly inside `root`.
 /// Rejects empty paths, bare `//` / `\\` roots, drive-relative Windows paths,
-/// and any unresolved `..` path segments.
-pub fn policy_path_contained_in(real_path : String, root : String) -> Bool {
-  guard normalize_policy_path(real_path) is Some(p) else { return false }
-  guard normalize_policy_path(root) is Some(r) else { return false }
+/// and any unresolved `..` path segments. When `style` is `Posix`, backslashes
+/// are preserved as ordinary filename characters rather than treated as path
+/// separators.
+pub fn policy_path_contained_in(
+  real_path : String,
+  root : String,
+  style~ : PolicyPathStyle? = None,
+) -> Bool {
+  let effective_style = match style {
+    Some(s) => s
+    None => PolicyPathStyle::infer(root)
+  }
+  guard normalize_policy_path(real_path, effective_style) is Some(p) else {
+    return false
+  }
+  guard normalize_policy_path(root, effective_style) is Some(r) else {
+    return false
+  }
   if has_parent_segment(p) || has_parent_segment(r) {
     return false
   }
@@ -160,9 +212,10 @@ pub fn check_policy_file(
   kind~ : PolicyFileKind,
   size~ : Int64,
   limit~ : Int64 = max_policy_file_bytes,
+  style~ : PolicyPathStyle? = None,
 ) -> Result[Unit, PolicyFileError] {
   if required_root is Some(root) {
-    if !policy_path_contained_in(real_path, root) {
+    if !policy_path_contained_in(real_path, root, style~) {
       return Err(OutsideRoot(path=display_path, root~))
     }
   }
@@ -174,6 +227,12 @@ pub fn check_policy_file(
   }
   Ok(())
 }
+
+///|
+pub extend PolicyPathStyle with Eq::{not_equal, equal}
+
+///|
+pub extend PolicyPathStyle with @debug.Debug::{to_repr}
 
 ///|
 pub extend PolicyFileKind with Eq::{not_equal, equal}
