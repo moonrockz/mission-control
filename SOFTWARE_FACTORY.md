@@ -69,8 +69,10 @@ flowchart LR
 | Pull request | Contents | Cost in CI |
 | --- | --- | --- |
 | Requirements, one | The OpenSpec changes of the campaign: proposals, designs, delta specs and tasks | A light run of lint and validate for each push, when the pull request changes only `openspec/changes/`, `openspec/specs/` or `openspec/ears.yaml`. When it also changes a different file, the same runs as an integration pull request |
-| Integration, one for each wave | The code of the changes of the wave, from the integration branch of the wave. Each complete change is archived | A full run for the first push. A later push gets a full run when it changes code, and a light run when the same code already passed in this pull request |
+| Integration, one for each wave | The code of the changes of the wave, from the integration branch of the wave. Each complete change is archived | A full run for the first push. A later push gets a light run only when the pull request comes from a branch of this repository and the same code already passed in this pull request. The code of a run includes `main`, so a move of `main` gives a full run. A pull request from a fork always gets a full run |
 | Release, one | The release pull request, with the document updates and the archive of each change that no wave archived | The same as an integration pull request |
+
+CI keeps a separate record for the macOS smoke tests. A later push with code that passed can thus still run them, until they passed for that code. Such a run skips most jobs and still takes minutes.
 
 Each merge also starts one run for the push to `main`. That run is a full run when the merge has code, and a light run when the merge has only requirement files. CI keeps the record of the code that passed only for a pull request, so the run for `main` does not use it.
 
@@ -102,7 +104,7 @@ A file of the factory is code for CI. A requirements pull request that also chan
 - The landing is strict. The integration branch of a wave graduates to `Strict` mode before its pull request opens. It passes the [pre-push and pre-PR gate](.agents/skills/test-director/references/strict-mode.md), which includes `mise run check`. The same rule applies to each later push.
 - Tick a task in `tasks.md` after its code passes `Strict`. Put the ticks into the first push of the integration pull request of its wave, because a later push cancels a run that is in progress.
 - A task must not need text in the description of a pull request, because the description does not exist before the first push. Record a measurement or other evidence of a task in the issue of the campaign, and verify it there. The description of the pull request then copies it.
-- Look at `smoke-tests-macos` before you merge an integration pull request. Its failure does not stop the merge, but it stops the next release.
+- Look at `smoke-tests-macos` before you merge an integration pull request. Its failure does not stop the merge. The Release workflow runs the smoke tests for macOS and Windows again on the release commit, and the publication needs them to pass. A fault that the pull request showed thus stops the release until it is corrected.
 
 #### Reviews
 
@@ -136,7 +138,7 @@ Some users have a shared environment for agents, such as Rex, Orca, T3 Code or H
 - In the campaign flow, a run on a different system is an option and not a gate. Use it when a change touches code that is different on each system, or when the queue for a macOS machine is long. See the [cross-platform rules](CODING_STANDARDS.md#6-cross-platform-rules).
 - The run becomes a gate when the user asks for strict checks on each system.
 - Say in the pull request which systems you used, and for which commit.
-- Such a run is evidence for the pull request. It does not replace a CI job. `ci-ok` stays the gate for a merge, and the macOS smoke tests stay the gate for a release.
+- Such a run is evidence for the pull request. It does not replace a CI job. `ci-ok` stays the gate for a merge, and the smoke tests of the Release workflow for macOS and Windows stay the gate for a publication.
 - The machines of one user are not a resource of the project. Ask the user which systems are available. Do not write the name of a machine into this file, a requirement or a script.
 
 ## Metrics
@@ -152,5 +154,6 @@ An agent that works without a user needs facts to select a flow. The facts come 
 ## Changes to the factory
 
 - Change a rule only in its source of truth. This file points to the rule and does not copy it.
+- Some rules of the delivery flows are also in a requirement or a scenario of `tooling/software-factory` in `openspec/specs/`. When you change such a rule, change the requirement in the same pull request.
 - When you add a part, such as a skill, an agent, a group of tasks or a workflow, add it to the table of parts.
 - A new skill or agent also needs a wrapper for each tool. The agent tables in [AGENTS.md](AGENTS.md) list the wrappers.

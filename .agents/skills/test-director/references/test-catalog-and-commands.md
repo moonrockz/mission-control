@@ -102,9 +102,10 @@ Use these commands after the user explicitly opts into `Focused` mode for a sele
 
 ```shell
 # Verify a multi-target library capability (example: OKF + EARS)
+# `moon test <path>` tests only the package at that path. Add each touched OKF sub-package, such as pkgs/okf/openspec.
 for target in wasm wasm-gc js native; do
-  mise exec -- moon check pkgs/ears pkgs/okf/core --deny-warn --target "$target"
-  mise exec -- moon test pkgs/ears pkgs/okf/core tests/ears-laws tests/okf-laws --target "$target"
+  mise exec -- moon check pkgs/ears pkgs/okf --deny-warn --target "$target"
+  mise exec -- moon test pkgs/ears pkgs/okf tests/ears-laws tests/okf-laws --target "$target"
 done
 for target in js native; do
   mise exec -- moon test tests/ears-acceptance tests/okf-acceptance --target "$target"

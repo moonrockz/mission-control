@@ -13,7 +13,7 @@ Mission Control uses three testing modes:
 
 | Mode | Activation | Scope | Full integration & E2E |
 | --- | --- | --- | --- |
-| **`Strict`** | **Default** (always active unless user opts out) | Whole workspace, all 4 targets, laws, acceptance, lint, validate | Required (`test:launch`, `test:browser`, `test:rego-wasm`, `check`) |
+| **`Strict`** | **Default** (always active unless user opts out) | Whole workspace, all 4 targets, laws, acceptance, lint, validate | Required: `check` (which runs `test:launch` and `test:rego-wasm`). `test:browser` and `test:scripts` when the change touches what the pre-push and pre-PR gate of `strict-mode.md` names for them |
 | **`Focused`** | **Opt-in** on explicit user signal + capability set | Full unit, boundary, multi-target law, and in-process acceptance rigor for the selected capability set | Deferred until graduation |
 | **`Rapid Prototyping`** | **Opt-in** on explicit user signal | Fast inner loop on one thin vertical slice, single target, filtered tests, optional Chromium-only check | Deferred until graduation |
 
