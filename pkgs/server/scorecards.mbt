@@ -10,6 +10,13 @@ priv enum PolicyFileRead {
 }
 
 ///|
+priv enum PolicyFileInspect {
+  InspectMissing
+  InspectRefused(String)
+  InspectOk(real_path~ : String, size~ : Int64)
+}
+
+///|
 fn normalize_joined_path(raw : String) -> String {
   let slash = raw.replace_all(old="\\", new="/")
   let is_abs = slash.has_prefix("/")
@@ -80,29 +87,29 @@ fn resolve_candidate_path(
 }
 
 ///|
-/// Checks a candidate policy file with `@packs.check_policy_file` (real-path
+/// Inspects a candidate policy file with `@packs.check_policy_file` (real-path
 /// containment inside `required_root`, regular file kind, and <= 2 MiB size)
-/// BEFORE reading any byte of content.
-async fn read_policy_file_checked(
+/// WITHOUT reading any byte of content.
+async fn inspect_policy_file_checked(
   display_path~ : String,
   target : @core.FolderPath,
   required_root : @core.FolderPath,
-) -> PolicyFileRead noraise {
+) -> PolicyFileInspect noraise {
   let target_str = target.to_string()
   let _ = @fs.kind(target_str, follow_symlink=false) catch {
-    err if is_missing(err) => return PolicyMissing
+    err if is_missing(err) => return InspectMissing
     err =>
-      return PolicyRefused(
+      return InspectRefused(
         "cannot inspect `\{display_path}`: \{reason_of(err)}",
       )
   }
   let real = real_path(target) catch {
     err if is_missing(err) =>
-      return PolicyRefused(
+      return InspectRefused(
         "refused policy file `\{display_path}`: target does not exist",
       )
     err =>
-      return PolicyRefused(
+      return InspectRefused(
         "cannot resolve real path of `\{display_path}`: \{reason_of(err)}",
       )
   }
@@ -111,13 +118,13 @@ async fn read_policy_file_checked(
   // Check containment BEFORE opening or inspecting the target file so an
   // escaping symlink never touches out-of-workspace files.
   if !@packs.policy_path_contained_in(real_str, root_str) {
-    return PolicyRefused(
+    return InspectRefused(
       @packs.PolicyFileError::OutsideRoot(path=display_path, root=root_str).message(),
     )
   }
   let fs_kind = @fs.kind(real_str, follow_symlink=true) catch {
     err =>
-      return PolicyRefused(
+      return InspectRefused(
         "cannot inspect `\{display_path}`: \{reason_of(err)}",
       )
   }
@@ -128,7 +135,7 @@ async fn read_policy_file_checked(
     _ => Other
   }
   if !(kind is Regular) {
-    return PolicyRefused(
+    return InspectRefused(
       @packs.PolicyFileError::NotRegularFile(path=display_path, kind~).message(),
     )
   }
@@ -138,7 +145,7 @@ async fn read_policy_file_checked(
     f.size()
   } catch {
     err =>
-      return PolicyRefused(
+      return InspectRefused(
         "cannot read size of `\{display_path}`: \{reason_of(err)}",
       )
   }
@@ -150,61 +157,178 @@ async fn read_policy_file_checked(
       kind~,
       size~,
     ) {
-    Err(err) => PolicyRefused(err.message())
-    Ok(_) => {
-      let read = read_limited(real_str, @packs.max_policy_file_bytes) catch {
-        err =>
-          return PolicyRefused(
-            "cannot read `\{display_path}`: \{reason_of(err)}",
-          )
-      }
-      match read {
-        NoFile => PolicyMissing
-        OverLimit =>
-          PolicyRefused(
-            "refused policy file `\{display_path}`: exceeds 2 MiB limit",
-          )
-        Content(bytes) => PolicyText(@utf8.decode_lossy(bytes[:]))
-      }
-    }
+    Err(err) => InspectRefused(err.message())
+    Ok(_) => InspectOk(real_path=real_str, size~)
   }
 }
 
 ///|
-/// Loads a single pack or standalone Rego policy file after running
-/// `read_policy_file_checked` against `required_root`.
-async fn load_server_pack_or_rego(
-  display_path : String,
-  base : @core.FolderPath,
+/// Reads UTF-8 text from an already-inspected policy file up to `limit_bytes`.
+async fn read_inspected_policy_file(
+  display_path~ : String,
+  real_path : String,
+  limit_bytes : Int64,
+) -> PolicyFileRead noraise {
+  let read = read_limited(real_path, limit_bytes) catch {
+    err =>
+      return PolicyRefused("cannot read `\{display_path}`: \{reason_of(err)}")
+  }
+  match read {
+    NoFile => PolicyMissing
+    OverLimit =>
+      PolicyRefused(
+        "refused policy file `\{display_path}`: exceeds \{limit_bytes} byte limit",
+      )
+    Content(bytes) => PolicyText(@utf8.decode_lossy(bytes[:]))
+  }
+}
+
+///|
+/// Checks a candidate configuration or policy file with `@packs.check_policy_file`
+/// (real-path containment inside `required_root`, regular file kind, and <= 2 MiB
+/// size) BEFORE reading any byte of content.
+async fn read_policy_file_checked(
+  display_path~ : String,
+  target : @core.FolderPath,
   required_root : @core.FolderPath,
-) -> @packs.RuleSource noraise {
-  let origin = @packs.PackOrigin(display_path) catch {
+) -> PolicyFileRead noraise {
+  match inspect_policy_file_checked(display_path~, target, required_root) {
+    InspectMissing => PolicyMissing
+    InspectRefused(reason) => PolicyRefused(reason)
+    InspectOk(real_path~, ..) =>
+      read_inspected_policy_file(
+        display_path~,
+        real_path,
+        @packs.max_policy_file_bytes,
+      )
+  }
+}
+
+///|
+fn make_server_pack_origin(display_path : String) -> @packs.PackOrigin {
+  @packs.PackOrigin(display_path) catch {
     _ =>
       @packs.PackOrigin("pack") catch {
         _ => abort("fallback pack origin is invalid")
       }
   }
-  let is_rego = display_path.has_suffix(".rego")
-  let make_invalid = (reason : String) => {
-    let err = @packs.PackError(line=1, problem=Unreadable(reason))
-    if is_rego {
-      @packs.RuleSource::RegoSource(Invalid(origin, err))
-    } else {
-      @packs.RuleSource::PackSource(Invalid(origin, err))
-    }
+}
+
+///|
+fn make_server_source_size(bytes : Int64) -> @packs.SourceByteSize {
+  @packs.SourceByteSize(bytes) catch {
+    _ =>
+      @packs.SourceByteSize(0L) catch {
+        _ => abort("zero source byte size is valid")
+      }
+  }
+}
+
+///|
+/// Prepares one candidate rule pack or standalone `.rego` file for `ADMIT-1`
+/// admission-limited loading: runs containment/kind/2-MiB checks first, and
+/// reads bytes ONLY when the candidate fits within both the 256-source slot cap
+/// and the 262,144-byte admission cap.
+async fn prepare_server_candidate_source(
+  display_path : String,
+  base : @core.FolderPath,
+  required_root : @core.FolderPath,
+  slot_index : Int32,
+  on_policy_file_read : ((String) -> Unit)?,
+) -> @packs.CandidateSource noraise {
+  let origin = make_server_pack_origin(display_path)
+  let kind : @packs.CandidateSourceKind = if display_path.has_suffix(".rego") {
+    StandaloneRego
+  } else {
+    YamlPack
+  }
+  if slot_index >= @packs.admission_max_sources {
+    return @packs.CandidateSource(
+      origin~,
+      kind~,
+      size=make_server_source_size(0L),
+      read_text=() => Err("slot cap exceeded; source must not be opened"),
+    )
   }
   guard resolve_candidate_path(base, display_path) is Some(target) else {
-    return make_invalid("invalid policy file path `\{display_path}`")
+    return @packs.CandidateSource(
+      origin~,
+      kind~,
+      size=make_server_source_size(0L),
+      read_text=() => Err("invalid policy file path `\{display_path}`"),
+    )
   }
-  match read_policy_file_checked(display_path~, target, required_root) {
-    PolicyMissing => make_invalid("file not found: `\{display_path}`")
-    PolicyRefused(reason) => make_invalid(reason)
-    PolicyText(content) =>
-      if is_rego {
-        RegoSource(@packs.RegoPolicyLoad::read(origin, content))
+  match inspect_policy_file_checked(display_path~, target, required_root) {
+    InspectMissing =>
+      @packs.CandidateSource(origin~, kind~, size=make_server_source_size(0L), read_text=() => {
+        Err("file not found: `\{display_path}`")
+      })
+    InspectRefused(reason) =>
+      @packs.CandidateSource(origin~, kind~, size=make_server_source_size(0L), read_text=() => {
+        Err(reason)
+      })
+    InspectOk(real_path~, size~) =>
+      if size > @packs.admission_max_source_bytes {
+        @packs.CandidateSource(
+          origin~,
+          kind~,
+          size=make_server_source_size(size),
+          read_text=() => Err("size cap exceeded; source must not be read"),
+        )
       } else {
-        PackSource(@packs.PackLoad::read(origin, content))
+        if on_policy_file_read is Some(hook) {
+          hook(display_path)
+        }
+        let read_result : Result[String, String] = match
+          read_inspected_policy_file(
+            display_path~,
+            real_path,
+            @packs.admission_max_source_bytes,
+          ) {
+          PolicyText(text) => Ok(text)
+          PolicyMissing => Err("file not found: `\{display_path}`")
+          PolicyRefused(reason) => Err(reason)
+        }
+        @packs.CandidateSource(
+          origin~,
+          kind~,
+          size=make_server_source_size(size),
+          read_text=() => read_result,
+        )
       }
+  }
+}
+
+///|
+fn compile_server_candidate_source(
+  candidate : @packs.CandidateSource,
+  _layer : @packs.LayerOrigin,
+  text : String,
+) -> Result[(@packs.RuleSource, @packs.ClassifierCount), String] {
+  let origin = candidate.origin()
+  match candidate.kind() {
+    StandaloneRego => {
+      let load = @packs.RegoPolicyLoad::read(origin, text)
+      let count = match load {
+        Loaded(policy) => policy.compiled_classifiers().length()
+        Invalid(_, _) => 0
+      }
+      let cc = @packs.ClassifierCount(count) catch {
+        _ => @packs.ClassifierCount::zero()
+      }
+      Ok((@packs.RuleSource::RegoSource(load), cc))
+    }
+    YamlPack => {
+      let load = @packs.PackLoad::read(origin, text)
+      let count = match load {
+        Loaded(pack) => pack.rego_classifier_count()
+        Invalid(_, _) => 0
+      }
+      let cc = @packs.ClassifierCount(count) catch {
+        _ => @packs.ClassifierCount::zero()
+      }
+      Ok((@packs.RuleSource::PackSource(load), cc))
+    }
   }
 }
 
@@ -344,12 +468,120 @@ fn okf_conformance_of(bundle : @okf.Bundle) -> @okf.RuleSet {
 }
 
 ///|
+priv struct PreparedBundleMeta {
+  root_rel : String
+  label : @okf.BundleLabel
+  bundle : @okf.Bundle
+  own : @packs.KbSettings
+  index_failed : String?
+  extra_problems : Array[String]
+  bundle_folder : @core.FolderPath
+  real_bundle_root : @core.FolderPath
+  pack_paths : Array[String]
+}
+
+///|
 priv struct LoadedWorkspaceRulePlans {
   root_plan : @packs.RulePlan
   bundles : Array[@core.ScoringBundleInput]
   root_extra_problems : Array[String]
   lexicon : @ears.Lexicon?
   lexicon_problems : Array[@app.WireViewProblem]
+  limits : @packs.RegoClassifierLimits
+  effective_settings : @packs.KbSettings
+  config_failure : (String, String)?
+  loaded_root_sources : Map[String, @packs.RuleSource]
+  bundle_layers : Map[String, Array[@packs.Layer]]
+}
+
+///|
+/// Rebuilds the rule plans with an updated `dictionary` profile while reusing
+/// every already-loaded rule pack and policy file (no additional disk reads).
+fn LoadedWorkspaceRulePlans::with_dictionary(
+  self : LoadedWorkspaceRulePlans,
+  dictionary : @core.DictionaryProfile,
+) -> LoadedWorkspaceRulePlans {
+  let openspec = @openspec.OpenSpecProfile(lexicon?=self.lexicon)
+  let policy = @core.build_server_policy_layer(
+    self.effective_settings,
+    openspec~,
+    dictionary~,
+    loaded_root_sources=self.loaded_root_sources,
+  )
+  let mut root_plan = @packs.RulePlan::merge(
+    [@okf.okf_v03_conformance(), @okf.advisory()],
+    policy,
+    [],
+    limits=self.limits,
+  )
+  if self.config_failure is Some((file, reason)) {
+    root_plan = root_plan.with_configuration_problem(file, reason)
+  }
+  let bundles : Array[@core.ScoringBundleInput] = []
+  for b in self.bundles {
+    let layers : Array[@packs.Layer] = match
+      self.bundle_layers.get(b.root_rel) {
+      Some(l) => l
+      None => []
+    }
+    let mut b_plan = @packs.RulePlan::merge(
+      [okf_conformance_of(b.bundle), @okf.advisory()],
+      policy,
+      layers[:],
+      limits=self.limits,
+    )
+    if self.config_failure is Some((file, reason)) {
+      b_plan = b_plan.with_configuration_problem(file, reason)
+    }
+    bundles.push(
+      @core.ScoringBundleInput(
+        root_rel=b.root_rel,
+        bundle=b.bundle,
+        plan=b_plan,
+        extra_problems=b.extra_problems[:],
+      ),
+    )
+  }
+  { ..self, root_plan, bundles, }
+}
+
+///|
+/// Builds a prepared pure `@core.OpenSpecAdapterContext` from loaded workspace
+/// rule plans and an optional shared per-request view cache.
+fn make_server_intent_adapter_context(
+  workspace_id : @app.WorkspaceId,
+  loaded : LoadedWorkspaceRulePlans,
+  shared_views? : Map[String, (@text.DocumentText, @view.ResourceView)],
+) -> @core.OpenSpecAdapterContext {
+  let classifiers_for_path = (rel_path : String) => {
+    let (plan, _, bundle, doc) = loaded.plan_for_path(rel_path)
+    @core.extra_classifiers_from_plan(plan, bundle?, doc?, limits=loaded.limits)
+  }
+  let caller_facts_for_path = (rel_path : String) => {
+    match @core.live_intent_id_for_path(workspace_id, rel_path) {
+      Some(id) =>
+        match
+          (Some(@scoring.ContainerRef(id=Show::to_string(id))) catch {
+            _ => None
+          }) {
+          Some(container) => [@scoring.containment_fact(container)]
+          None => []
+        }
+      None => []
+    }
+  }
+  let precomputed_views : ((String) -> (@text.DocumentText, @view.ResourceView)?)? = match
+    shared_views {
+    Some(cache) => Some(rel_path => cache.get(rel_path))
+    None => None
+  }
+  @core.OpenSpecAdapterContext(
+    classifiers_for_path~,
+    lexicon?=loaded.lexicon,
+    limits=loaded.limits,
+    precomputed_views?,
+    caller_facts_for_path~,
+  )
 }
 
 ///|
@@ -390,18 +622,23 @@ fn LoadedWorkspaceRulePlans::plan_for_path(
 
 ///|
 /// Loads committed project configuration, policy-root sources, optional OpenSpec
-/// lexicon, and every in-workspace bundle with its merged rule plan.
+/// lexicon, and every in-workspace bundle with its merged rule plan, enforcing
+/// `ADMIT-1` admission limits via `@packs.load_plan_sources` before reading or
+/// compiling pack or `.rego` policy files.
 async fn load_workspace_rule_plans(
   paths : CommentsPaths,
   listings : Listings,
   dictionary~ : @core.DictionaryProfile,
+  limits~ : @packs.RegoClassifierLimits = @packs.RegoClassifierLimits::default(),
+  on_policy_file_read? : (String) -> Unit,
 ) -> LoadedWorkspaceRulePlans noraise {
   let lexicon_problems : Array[@app.WireViewProblem] = []
   let lexicon = read_openspec_lexicon(paths, listings, lexicon_problems)
   let openspec = @openspec.OpenSpecProfile(lexicon?)
   let cfg = load_committed_project_config(paths)
   let root_extra_problems : Array[String] = []
-  let loaded_root_sources : Map[String, @packs.RuleSource] = Map([])
+  let root_pack_paths : Array[String] = []
+  let seen_root_paths : Map[String, Bool] = Map([])
   let (effective_settings, config_failure) : (
     @packs.KbSettings,
     (String, String)?,
@@ -416,79 +653,27 @@ async fn load_workspace_rule_plans(
         root_extra_problems.push("\{p.key}\{where_}: \{p.message}")
       }
       for src_ref in settings.uses {
-        if src_ref is PackPath(path) && !loaded_root_sources.contains(path) {
-          loaded_root_sources[path] = load_server_pack_or_rego(
-            path,
-            paths.root,
-            paths.real_root,
-          )
+        if src_ref is PackPath(path) && !seen_root_paths.contains(path) {
+          seen_root_paths[path] = true
+          root_pack_paths.push(path)
         }
       }
       (settings, None)
     }
   }
-  let policy = @core.build_server_policy_layer(
-    effective_settings,
-    openspec~,
-    dictionary~,
-    loaded_root_sources~,
-  )
-  let mut root_plan = @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance(), @okf.advisory()],
-    policy,
-    [],
-  )
-  if config_failure is Some((file, reason)) {
-    root_plan = root_plan.with_configuration_problem(file, reason)
-  }
 
   let (has_openspec, okf_roots) = discover_workspace_bundles_for_scoring(
     listings,
   )
-  let bundles : Array[@core.ScoringBundleInput] = []
-
-  if has_openspec {
-    let os_files = read_bundle_markdown_files(
-      paths,
-      listings,
-      "openspec",
-      okf_roots[:],
-    )
-    if (Some(@okf.DocumentSet::of_texts(os_files[:])) catch { _ => None })
-      is Some(set) {
-      let label = @okf.BundleLabel("openspec") catch { _ => panic() }
-      if (Some(
-          @okf.load_bundle(set, root=@okf.StoreDir("openspec"), label~, profiles=[
-            openspec,
-          ]),
-        ) catch {
-          _ => None
-        })
-        is Some(os_bundle) {
-        let mut os_plan = @packs.RulePlan::merge(
-          [okf_conformance_of(os_bundle), @okf.advisory()],
-          policy,
-          [],
-        )
-        if config_failure is Some((file, reason)) {
-          os_plan = os_plan.with_configuration_problem(file, reason)
-        }
-        bundles.push(
-          @core.ScoringBundleInput(
-            root_rel="openspec",
-            bundle=os_bundle,
-            plan=os_plan,
-            extra_problems=root_extra_problems[:],
-          ),
-        )
-      }
-    }
-  }
-
   let all_skip : Array[String] = okf_roots.copy()
   if has_openspec {
     all_skip.push("openspec")
   }
+
+  // Discover OKF bundles and parse their `index.md` settings before opening any
+  // pack or `.rego` source so `ADMIT-1` runs in strict plan order:
+  // PolicyRoot -> BundleLayer (in bundle order).
+  let prepared_bundles : Array[PreparedBundleMeta] = []
   for b_root in okf_roots {
     let index_rel = if b_root.is_empty() {
       "index.md"
@@ -558,51 +743,220 @@ async fn load_workspace_rule_plans(
     let real_bundle_root = real_path(bundle_folder) catch {
       _ => paths.real_root
     }
-    let b_sources : Array[@packs.RuleSource] = []
-    for src_ref in own.uses {
-      match src_ref {
-        // `policy` at PolicyRoot already includes `openspec` and
-        // `openspec-quality`; adding them again on a bundle layer causes
-        // duplicate-rule `rule-override-refused` findings.
-        Builtin(OpenSpec) | BuiltinRuleSet(OpenSpecQuality) => ()
-        PackPath(text) =>
-          b_sources.push(
-            load_server_pack_or_rego(text, bundle_folder, real_bundle_root),
-          )
+    let pack_paths : Array[String] = []
+    if index_failed is None {
+      for src_ref in own.uses {
+        if src_ref is PackPath(text) {
+          pack_paths.push(text)
+        }
       }
     }
-    let layers : Array[@packs.Layer] = if index_failed is Some(_) ||
-      own.is_empty() {
+    prepared_bundles.push({
+      root_rel: b_root,
+      label,
+      bundle: loaded_bundle,
+      own,
+      index_failed,
+      extra_problems: b_extra,
+      bundle_folder,
+      real_bundle_root,
+      pack_paths,
+    })
+  }
+
+  // Inspect and conditionally read candidates in strict ADMIT-1 plan order.
+  let mut slot_index = 0
+  let root_candidates : Array[@packs.CandidateSource] = []
+  for path in root_pack_paths {
+    let cand = prepare_server_candidate_source(
+      path,
+      paths.root,
+      paths.real_root,
+      slot_index,
+      on_policy_file_read,
+    )
+    root_candidates.push(cand)
+    slot_index += 1
+  }
+  let bundle_candidates : Array[
+    (@okf.BundleLabel, ReadOnlyArray[@packs.CandidateSource]),
+  ] = []
+  for meta in prepared_bundles {
+    let list : Array[@packs.CandidateSource] = []
+    for text in meta.pack_paths {
+      let cand = prepare_server_candidate_source(
+        text,
+        meta.bundle_folder,
+        meta.real_bundle_root,
+        slot_index,
+        on_policy_file_read,
+      )
+      list.push(cand)
+      slot_index += 1
+    }
+    if !list.is_empty() {
+      bundle_candidates.push((meta.label, ReadOnlyArray::from_array(list[:])))
+    }
+  }
+
+  let plan_load = @packs.load_plan_sources(
+    @packs.PlanSourceCandidates(
+      root=ReadOnlyArray::from_array(root_candidates[:]),
+      bundles=ReadOnlyArray::from_array(bundle_candidates[:]),
+      command_line=[],
+    ),
+    compile_server_candidate_source,
+  )
+
+  let loaded_root_sources : Map[String, @packs.RuleSource] = Map([])
+  let bundle_sources_by_label : Map[
+    @okf.BundleLabel,
+    Map[String, @packs.RuleSource],
+  ] = Map([])
+  let record_source = (
+    layer : @packs.LayerOrigin,
+    origin_text : String,
+    src : @packs.RuleSource,
+  ) => {
+    match layer {
+      PolicyRoot => loaded_root_sources[origin_text] = src
+      BundleLayer(lbl) =>
+        match bundle_sources_by_label.get(lbl) {
+          Some(m) => m[origin_text] = src
+          None => {
+            let m : Map[String, @packs.RuleSource] = Map([])
+            m[origin_text] = src
+            bundle_sources_by_label[lbl] = m
+          }
+        }
+      CommandLine => ()
+    }
+  }
+  for adm in plan_load.admitted {
+    record_source(adm.layer, adm.origin.to_string(), adm.compiled)
+  }
+  for ref_src in plan_load.refused {
+    record_source(
+      ref_src.layer,
+      ref_src.origin.to_string(),
+      ref_src.to_rule_source(),
+    )
+  }
+
+  let policy = @core.build_server_policy_layer(
+    effective_settings,
+    openspec~,
+    dictionary~,
+    loaded_root_sources~,
+  )
+  let mut root_plan = @packs.RulePlan::merge(
+    [@okf.okf_v03_conformance(), @okf.advisory()],
+    policy,
+    [],
+    limits~,
+  )
+  if config_failure is Some((file, reason)) {
+    root_plan = root_plan.with_configuration_problem(file, reason)
+  }
+
+  let bundles : Array[@core.ScoringBundleInput] = []
+  let bundle_layers : Map[String, Array[@packs.Layer]] = Map([])
+
+  if has_openspec {
+    let os_files = read_bundle_markdown_files(
+      paths,
+      listings,
+      "openspec",
+      okf_roots[:],
+    )
+    if (Some(@okf.DocumentSet::of_texts(os_files[:])) catch { _ => None })
+      is Some(set) {
+      let label = @okf.BundleLabel("openspec") catch { _ => panic() }
+      if (Some(
+          @okf.load_bundle(set, root=@okf.StoreDir("openspec"), label~, profiles=[
+            openspec,
+          ]),
+        ) catch {
+          _ => None
+        })
+        is Some(os_bundle) {
+        let mut os_plan = @packs.RulePlan::merge(
+          [okf_conformance_of(os_bundle), @okf.advisory()],
+          policy,
+          [],
+          limits~,
+        )
+        if config_failure is Some((file, reason)) {
+          os_plan = os_plan.with_configuration_problem(file, reason)
+        }
+        bundles.push(
+          @core.ScoringBundleInput(
+            root_rel="openspec",
+            bundle=os_bundle,
+            plan=os_plan,
+            extra_problems=root_extra_problems[:],
+          ),
+        )
+        bundle_layers["openspec"] = []
+      }
+    }
+  }
+
+  for meta in prepared_bundles {
+    let b_sources : Array[@packs.RuleSource] = []
+    let by_origin = bundle_sources_by_label.get(meta.label)
+    for text in meta.pack_paths {
+      let key = make_server_pack_origin(text).to_string()
+      match by_origin.bind(m => m.get(key)) {
+        Some(src) => b_sources.push(src)
+        None => ()
+      }
+    }
+    let layers : Array[@packs.Layer] = if meta.index_failed is Some(_) ||
+      meta.own.is_empty() {
       []
     } else {
       [
         @packs.Layer::bundle(
-          label,
+          meta.label,
           sources=b_sources[:],
-          severities=own.severities[:],
-          weights=own.weights[:],
-          disabled=own.disabled[:],
+          severities=meta.own.severities[:],
+          weights=meta.own.weights[:],
+          disabled=meta.own.disabled[:],
         ),
       ]
     }
     let mut b_plan = @packs.RulePlan::merge(
-      [okf_conformance_of(loaded_bundle), @okf.advisory()],
+      [okf_conformance_of(meta.bundle), @okf.advisory()],
       policy,
       layers[:],
+      limits~,
     )
     if config_failure is Some((file, reason)) {
       b_plan = b_plan.with_configuration_problem(file, reason)
     }
     bundles.push(
       @core.ScoringBundleInput(
-        root_rel=b_root,
-        bundle=loaded_bundle,
+        root_rel=meta.root_rel,
+        bundle=meta.bundle,
         plan=b_plan,
-        extra_problems=b_extra[:],
+        extra_problems=meta.extra_problems[:],
       ),
     )
+    bundle_layers[meta.root_rel] = layers
   }
-  { root_plan, bundles, root_extra_problems, lexicon, lexicon_problems, }
+  {
+    root_plan,
+    bundles,
+    root_extra_problems,
+    lexicon,
+    lexicon_problems,
+    limits,
+    effective_settings,
+    config_failure,
+    loaded_root_sources,
+    bundle_layers,
+  }
 }
 
 ///|
@@ -622,8 +976,75 @@ async fn read_workspace_workflow_config(
 }
 
 ///|
+/// Builds the `ResourceView` for every bundle document once into a shared
+/// per-request map so both the OpenSpec intent adapter and scoring read the
+/// exact same view per document (ADP-1, SRV-1).
+fn prebuild_request_views(
+  workspace : @app.WorkspaceId,
+  loaded : LoadedWorkspaceRulePlans,
+) -> Map[String, (@text.DocumentText, @view.ResourceView)] {
+  let cache : Map[String, (@text.DocumentText, @view.ResourceView)] = Map([])
+  for b_in in loaded.bundles {
+    for doc in b_in.bundle.documents() {
+      let rel = doc.store_path().to_string()
+      if cache.contains(rel) {
+        continue
+      }
+      let text = @text.document_text(doc.text())
+      let wp = @resource.WorkspacePath(rel) catch {
+        _ =>
+          @resource.WorkspacePath("document.md") catch {
+            _ => abort("fallback workspace path is invalid")
+          }
+      }
+      let subject = @view.Subject::Unbound(
+        at=@resource.Location::InWorkspace(wp),
+      )
+      let caller_facts : Array[(@view.Fact, @view.FactOrigin)] = match
+        @core.live_intent_id_for_path(workspace, rel) {
+        Some(id) =>
+          match
+            (Some(@scoring.ContainerRef(id=Show::to_string(id))) catch {
+              _ => None
+            }) {
+            Some(container) => [@scoring.containment_fact(container)]
+            None => []
+          }
+        None => []
+      }
+      let extra_cls = @core.extra_classifiers_from_plan(
+        b_in.plan,
+        bundle=b_in.bundle,
+        doc~,
+        limits=loaded.limits,
+      )
+      let ctx = @core.ViewContext(
+        subject~,
+        classifiers=extra_cls[:],
+        lexicon?=loaded.lexicon,
+        caller_facts=caller_facts[:],
+        limits=loaded.limits,
+      )
+      let view = match
+        (Some(@core.resource_view_of(text, ctx)) catch { _ => None }) {
+        Some(out) => out.view
+        None => {
+          let empty_ol = @view.Outline::empty_for(text)
+          @view.build_view(subject~, text~, outline=empty_ol) catch {
+            _ => abort("empty fallback view failed")
+          }
+        }
+      }
+      cache[rel] = (text, view)
+    }
+  }
+  cache
+}
+
+///|
 /// Evaluates the full workspace scorecards (used by `evaluate_workspace_sdlc`,
-/// `save_workspace_workflow`, and `read_scorecard`).
+/// `save_workspace_workflow`, and `read_scorecard`), sharing a single
+/// per-request view cache across intent projection and scoring.
 async fn App::evaluate_all_scorecards(
   self : App,
   target : @app.WorkspaceRef,
@@ -632,14 +1053,31 @@ async fn App::evaluate_all_scorecards(
   let ws_root = self.resolve_workspace_root(target)
   let paths = CommentsPaths(ws_root)
   let listings = Listings(paths)
+  let empty_dict = @core.DictionaryProfile(findings=[], audited_paths=[])
+  let loaded_base = load_workspace_rule_plans(
+    paths,
+    listings,
+    dictionary=empty_dict,
+    limits=self.classifier_limits.val,
+    on_policy_file_read?=self.on_policy_file_read.val,
+  )
+  let shared_views = prebuild_request_views(target.workspace, loaded_base)
+  let adapter_ctx = make_server_intent_adapter_context(
+    target.workspace,
+    loaded_base,
+    shared_views~,
+  )
+  let adapters : Array[&@intent.IntentAdapter] = [
+    @core.OpenSpecIntentAdapter(context=adapter_ctx) as &@intent.IntentAdapter,
+  ]
   let intent = answer(
-    @core.inspect_workspace_intent(target.workspace, ws_root),
+    @core.inspect_workspace_intent(target.workspace, ws_root, adapters~),
     self.machine,
   )
-  let dict = self.list_workspace_dictionary(target)
+  let dict = self.list_workspace_dictionary_with_intent(target, intent)
   let (workflow, wf_notes) = read_workspace_workflow_config(paths, listings)
   let dictionary = @core.DictionaryProfile::of_workspace(dict, intent)
-  let loaded = load_workspace_rule_plans(paths, listings, dictionary~)
+  let loaded = loaded_base.with_dictionary(dictionary)
   let stray_docs : Array[(String, String)] = match extra_stray {
     Some(pair) => [pair]
     None => []
@@ -653,6 +1091,8 @@ async fn App::evaluate_all_scorecards(
     bundles=loaded.bundles[:],
     stray_docs=stray_docs[:],
     lexicon?=loaded.lexicon,
+    precomputed_views=shared_views,
+    limits=loaded.limits,
     root_extra_problems=loaded.root_extra_problems[:],
     initial_notes=wf_notes,
     inject_error?=self.scoring_error_hook.val,

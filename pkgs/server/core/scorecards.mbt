@@ -540,6 +540,8 @@ pub fn evaluate_workspace_scorecards(
   stray_docs~ : ArrayView[(String, String)] = [],
   lexicon? : @ears.Lexicon,
   subjects? : Map[String, @view.Subject],
+  precomputed_views? : Map[String, (@text.DocumentText, @view.ResourceView)],
+  limits~ : @packs.RegoClassifierLimits = @packs.RegoClassifierLimits::default(),
   root_extra_problems~ : ArrayView[String] = [],
   initial_notes~ : Array[String] = [],
   clock~ : &@okf.Clock = @okf.FixedClock(
@@ -563,9 +565,16 @@ pub fn evaluate_workspace_scorecards(
     notes.push("Evaluated transition gates with Rego v1 package mc.gates.")
   }
 
-  // Step 1 & 2: Build each document's ResourceView ONCE for this request.
+  // Step 1 & 2: Build each document's ResourceView ONCE for this request
+  // (reusing any precomputed views supplied by the caller).
   let view_cache : Map[String, (@text.DocumentText, @view.ResourceView)] = Map([])
   let all_views : Array[@view.ResourceView] = []
+  if precomputed_views is Some(pre) {
+    for rel, pair in pre {
+      view_cache[rel] = pair
+      all_views.push(pair.1)
+    }
+  }
   let build_or_get_view = (
     rel_path : String,
     raw_text : String,
@@ -593,12 +602,18 @@ pub fn evaluate_workspace_scorecards(
             }
           None => []
         }
-        let extra_cls = extra_classifiers_from_plan(plan, bundle?, doc?)
+        let extra_cls = extra_classifiers_from_plan(
+          plan,
+          bundle?,
+          doc?,
+          limits~,
+        )
         let ctx = ViewContext(
           subject~,
           classifiers=extra_cls[:],
           lexicon?,
           caller_facts=caller_facts[:],
+          limits~,
         )
         let view = match
           (Some(resource_view_of(text, ctx)) catch { _ => None }) {

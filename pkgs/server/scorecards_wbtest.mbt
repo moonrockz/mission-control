@@ -579,3 +579,605 @@ async test "late scoring error refuses evaluate_workspace_sdlc, read_scorecard, 
     },
   )
 }
+
+///|
+async test "Task 5.4: server plan enforces Rego classifier host limits across read_resource_view and list_workspace_intent" {
+  let delta_path = "openspec/changes/add-lim/specs/demo/spec.md"
+  let delta_md =
+    #|## ADDED Requirements
+    #|
+    #|### Requirement: Score floor
+    #|The gate SHALL check the floor.
+    #|
+    #|#### Scenario: Pass
+    #|- **WHEN** checked
+    #|- **THEN** passes
+    #|
+  let pack_yaml =
+    #|pack: lim-pack
+    #|classify:
+    #|  - name: tag-delta
+    #|    rego:
+    #|      module: |
+    #|        package lim.tag
+    #|        facts := [
+    #|          {"part": p.key, "key": "lim-tag", "value": "ok"}
+    #|          | some p in input.parts; p.kind == "section"; p.level == 2
+    #|        ]
+    #|
+  with_workspace_app(
+    "sc-limits",
+    async fn(ws_dir) {
+      mkdir_p(below(ws_dir, "rules"))
+      @fs.write_file(below(below(ws_dir, "rules"), "lim.yaml"), pack_yaml)
+      @fs.write_file(
+        below(ws_dir, "mission-control.toml"),
+        "[kb]\nuse = [\"./rules/lim.yaml\"]\n",
+      )
+      mkdir_p(below(ws_dir, "openspec"))
+      mkdir_p(below(below(ws_dir, "openspec"), "changes"))
+      let chg = below(below(below(ws_dir, "openspec"), "changes"), "add-lim")
+      mkdir_p(chg)
+      mkdir_p(below(chg, "specs"))
+      mkdir_p(below(below(chg, "specs"), "demo"))
+      @fs.write_file(
+        below(chg, "proposal.md"),
+        "# Add Lim\n\nSummary.\n\nDetail.\n",
+      )
+      @fs.write_file(
+        below(below(below(chg, "specs"), "demo"), "spec.md"),
+        delta_md,
+      )
+    },
+    async fn(app, ws_ref, _ws_dir) {
+      // Helper to test whether `tag-delta` passes at given RegoClassifierLimits.
+      let passes_at = async fn(limits : @packs.RegoClassifierLimits) -> Bool {
+        app.classifier_limits.val = limits
+        let rv : @app.ResourceViewReply = @json.from_json(
+          app.call(
+            @app.read_resource_view.name(),
+            @app.ReadResourceView::{ workspace: ws_ref, path: delta_path, }.to_json(),
+          ),
+        )
+        !rv.facts
+        .iter()
+        .any(f => f.key == "classifier-problem" && f.value.contains("tag-delta"))
+      }
+
+      // 1. Find exact least step budget `n` for `tag-delta`.
+      let mut lo = 1
+      let mut hi = 5000
+      while lo < hi {
+        let mid = lo + (hi - lo) / 2
+        let ok = passes_at(
+          @packs.RegoClassifierLimits(per_classifier_steps=mid),
+        )
+        if ok {
+          hi = mid
+        } else {
+          lo = mid + 1
+        }
+      }
+      let min_steps = lo
+      assert_true(min_steps > 1)
+
+      // At per_classifier_steps = n -> passes in both read_resource_view and list_workspace_intent.
+      app.classifier_limits.val = @packs.RegoClassifierLimits(
+        per_classifier_steps=min_steps,
+      )
+      let rv_ok : @app.ResourceViewReply = @json.from_json(
+        app.call(
+          @app.read_resource_view.name(),
+          @app.ReadResourceView::{ workspace: ws_ref, path: delta_path, }.to_json(),
+        ),
+      )
+      assert_false(
+        rv_ok.facts
+        .iter()
+        .any(f => f.key == "classifier-problem" && f.value.contains("tag-delta")),
+      )
+      assert_true(
+        rv_ok.facts.iter().any(f => f.key == "lim-tag" && f.value == "ok"),
+      )
+      let intent_ok : @app.WorkspaceIntent = @json.from_json(
+        app.call(@app.list_workspace_intent.name(), ws_ref.to_json()),
+      )
+      assert_false(
+        intent_ok.diagnostics
+        .iter()
+        .any(d => {
+          d.kind.has_prefix("parse_problem:") &&
+          d.path == Some(delta_path) &&
+          d.message.contains("tag-delta")
+        }),
+      )
+
+      // At per_classifier_steps = n - 1 -> classifier-problem in view & ParseProblem in intent.
+      app.classifier_limits.val = @packs.RegoClassifierLimits(
+        per_classifier_steps=min_steps - 1,
+      )
+      let rv_fail : @app.ResourceViewReply = @json.from_json(
+        app.call(
+          @app.read_resource_view.name(),
+          @app.ReadResourceView::{ workspace: ws_ref, path: delta_path, }.to_json(),
+        ),
+      )
+      assert_true(
+        rv_fail.facts
+        .iter()
+        .any(f => f.key == "classifier-problem" && f.value.contains("tag-delta")),
+      )
+      let intent_fail : @app.WorkspaceIntent = @json.from_json(
+        app.call(@app.list_workspace_intent.name(), ws_ref.to_json()),
+      )
+      assert_true(
+        intent_fail.diagnostics
+        .iter()
+        .any(d => {
+          d.kind.has_prefix("parse_problem:") &&
+          d.path == Some(delta_path) &&
+          d.message.contains("tag-delta")
+        }),
+      )
+
+      // 2. total_view_steps boundary: n passes, n - 1 fails in both commands.
+      app.classifier_limits.val = @packs.RegoClassifierLimits(
+        total_view_steps=min_steps.to_int64(),
+      )
+      let rv_tot_ok : @app.ResourceViewReply = @json.from_json(
+        app.call(
+          @app.read_resource_view.name(),
+          @app.ReadResourceView::{ workspace: ws_ref, path: delta_path, }.to_json(),
+        ),
+      )
+      assert_false(
+        rv_tot_ok.facts.iter().any(f => f.key == "classifier-problem"),
+      )
+      app.classifier_limits.val = @packs.RegoClassifierLimits(
+        total_view_steps=(min_steps - 1).to_int64(),
+      )
+      let rv_tot_fail : @app.ResourceViewReply = @json.from_json(
+        app.call(
+          @app.read_resource_view.name(),
+          @app.ReadResourceView::{ workspace: ws_ref, path: delta_path, }.to_json(),
+        ),
+      )
+      assert_true(
+        rv_tot_fail.facts
+        .iter()
+        .any(f => f.key == "classifier-problem" && f.value.contains("tag-delta")),
+      )
+      let intent_tot_fail : @app.WorkspaceIntent = @json.from_json(
+        app.call(@app.list_workspace_intent.name(), ws_ref.to_json()),
+      )
+      assert_true(
+        intent_tot_fail.diagnostics
+        .iter()
+        .any(d => {
+          d.kind.has_prefix("parse_problem:") &&
+          d.path == Some(delta_path) &&
+          d.message.contains("tag-delta")
+        }),
+      )
+    },
+  )
+
+  // 3. Output object-count and code-point limits at boundary and 1 above.
+  // Use a 1-line document ("# A\n", 4 code points) with tight output bases so
+  // the effective object limit is max(base, 4*1) and code-point limit is max(base, 4*4).
+  with_workspace_app(
+    "sc-output-limits",
+    async fn(ws_dir) {
+      mkdir_p(below(ws_dir, "rules"))
+      @fs.write_file(
+        below(below(ws_dir, "rules"), "outlim.yaml"),
+        (
+          #|pack: outlim
+          #|classify:
+          #|  - name: emit-five
+          #|    rego:
+          #|      module: |
+          #|        package outlim.emit
+          #|        facts := [
+          #|          {"part": p.key, "key": sprintf("k%d", [i]), "value": "abcd"}
+          #|          | some p in input.parts; p.kind == "section"; some i in numbers.range(1, 5)
+          #|        ]
+          #|
+        ),
+      )
+      @fs.write_file(
+        below(ws_dir, "mission-control.toml"),
+        "[kb]\nuse = [\"./rules/outlim.yaml\"]\n",
+      )
+      mkdir_p(below(ws_dir, "openspec"))
+      mkdir_p(below(below(ws_dir, "openspec"), "changes"))
+      let chg = below(below(below(ws_dir, "openspec"), "changes"), "add-o")
+      mkdir_p(chg)
+      mkdir_p(below(chg, "specs"))
+      mkdir_p(below(below(chg, "specs"), "s"))
+      @fs.write_file(below(chg, "proposal.md"), "# P\n")
+      // 1 line, 4 code points -> 4*lines = 4, 4*cps = 16.
+      // `emit-five` produces 5 fact objects, each with key "k1" (2 cps) + value "abcd" (4 cps) = 30 cps total.
+      @fs.write_file(below(below(below(chg, "specs"), "s"), "spec.md"), "# A\n")
+    },
+    async fn(app, ws_ref, _ws_dir) {
+      let sp = "openspec/changes/add-o/specs/s/spec.md"
+      // Object limit: max(5, 4) = 5 -> passes; max(4, 4) = 4 -> 5 > 4 fails!
+      app.classifier_limits.val = @packs.RegoClassifierLimits(
+        max_fact_objects_base=5,
+        max_code_points_base=100,
+      )
+      let rv_obj_ok : @app.ResourceViewReply = @json.from_json(
+        app.call(
+          @app.read_resource_view.name(),
+          @app.ReadResourceView::{ workspace: ws_ref, path: sp, }.to_json(),
+        ),
+      )
+      assert_false(
+        rv_obj_ok.facts
+        .iter()
+        .any(f => f.key == "classifier-problem" && f.value.contains("emit-five")),
+      )
+      app.classifier_limits.val = @packs.RegoClassifierLimits(
+        max_fact_objects_base=4,
+        max_code_points_base=100,
+      )
+      let rv_obj_fail : @app.ResourceViewReply = @json.from_json(
+        app.call(
+          @app.read_resource_view.name(),
+          @app.ReadResourceView::{ workspace: ws_ref, path: sp, }.to_json(),
+        ),
+      )
+      assert_true(
+        rv_obj_fail.facts
+        .iter()
+        .any(f => f.key == "classifier-problem" && f.value.contains("emit-five")),
+      )
+      let intent_obj_fail : @app.WorkspaceIntent = @json.from_json(
+        app.call(@app.list_workspace_intent.name(), ws_ref.to_json()),
+      )
+      assert_true(
+        intent_obj_fail.diagnostics
+        .iter()
+        .any(d => {
+          d.kind.has_prefix("parse_problem:") &&
+          d.path == Some(sp) &&
+          d.message.contains("emit-five")
+        }),
+      )
+
+      // Code point limit: 5 * (2 + 4) = 30 code points -> base=30 passes, base=29 fails!
+      app.classifier_limits.val = @packs.RegoClassifierLimits(
+        max_fact_objects_base=100,
+        max_code_points_base=30,
+      )
+      let rv_cp_ok : @app.ResourceViewReply = @json.from_json(
+        app.call(
+          @app.read_resource_view.name(),
+          @app.ReadResourceView::{ workspace: ws_ref, path: sp, }.to_json(),
+        ),
+      )
+      assert_false(
+        rv_cp_ok.facts
+        .iter()
+        .any(f => f.key == "classifier-problem" && f.value.contains("emit-five")),
+      )
+      app.classifier_limits.val = @packs.RegoClassifierLimits(
+        max_fact_objects_base=100,
+        max_code_points_base=29,
+      )
+      let rv_cp_fail : @app.ResourceViewReply = @json.from_json(
+        app.call(
+          @app.read_resource_view.name(),
+          @app.ReadResourceView::{ workspace: ws_ref, path: sp, }.to_json(),
+        ),
+      )
+      assert_true(
+        rv_cp_fail.facts
+        .iter()
+        .any(f => f.key == "classifier-problem" && f.value.contains("emit-five")),
+      )
+      let intent_cp_fail : @app.WorkspaceIntent = @json.from_json(
+        app.call(@app.list_workspace_intent.name(), ws_ref.to_json()),
+      )
+      assert_true(
+        intent_cp_fail.diagnostics
+        .iter()
+        .any(d => {
+          d.kind.has_prefix("parse_problem:") &&
+          d.path == Some(sp) &&
+          d.message.contains("emit-five")
+        }),
+      )
+    },
+  )
+}
+
+///|
+async test "Task 5.4: shared Rego classifier fact and member-of containment fact agree across kb validate, read_resource_view, and read_scorecard" {
+  let pack_yaml =
+    #|pack: shared-facts
+    #|classify:
+    #|  - name: tag-shared
+    #|    rego:
+    #|      module: |
+    #|        package shared.facts
+    #|        facts := [
+    #|          {"part": p.key, "key": "shared-tag", "value": "present"}
+    #|          | some p in input.parts; p.kind == "section"; p.level == 2
+    #|        ]
+    #|  - name: tag-member
+    #|    rego:
+    #|      module: |
+    #|        package shared.member
+    #|        has_member if {
+    #|          some _ in input.resource.facts["member-of"]
+    #|        }
+    #|        facts := [
+    #|          {"part": p.key, "key": "member-tagged", "value": "yes"}
+    #|          | has_member; some p in input.parts; p.kind == "section"; p.level == 2
+    #|        ]
+    #|rules:
+    #|  - name: check-shared-tag
+    #|    severity: error
+    #|    weight: 10
+    #|    select:
+    #|      part:
+    #|        shared-tag: present
+    #|    parts:
+    #|      of:
+    #|        type: RequiredEvidence
+    #|      min: 1
+    #|    description: "shared tag section is missing required evidence"
+    #|  - name: check-member-tag
+    #|    severity: error
+    #|    weight: 10
+    #|    select:
+    #|      part:
+    #|        member-tagged: yes
+    #|    parts:
+    #|      of:
+    #|        type: RequiredEvidence
+    #|      min: 1
+    #|    description: "member tagged section is missing required evidence"
+    #|
+  let live_path = "openspec/changes/add-shared/proposal.md"
+  let live_md = "# Add Shared\n\nSummary.\n\n## Overview\n\nFORBIDDEN_SHARED and FORBIDDEN_MEMBER\n"
+  let main_path = "openspec/specs/demo/spec.md"
+  let main_md = "# Demo\n\n## Purpose\n\nFORBIDDEN_SHARED and FORBIDDEN_MEMBER\n"
+  with_workspace_app(
+    "sc-shared-facts",
+    async fn(ws_dir) {
+      mkdir_p(below(ws_dir, "rules"))
+      @fs.write_file(below(below(ws_dir, "rules"), "shared.yaml"), pack_yaml)
+      @fs.write_file(
+        below(ws_dir, "mission-control.toml"),
+        "[kb]\nuse = [\"./rules/shared.yaml\"]\n",
+      )
+      mkdir_p(below(ws_dir, "openspec"))
+      mkdir_p(below(below(ws_dir, "openspec"), "changes"))
+      let chg = below(below(below(ws_dir, "openspec"), "changes"), "add-shared")
+      mkdir_p(chg)
+      @fs.write_file(below(chg, "proposal.md"), live_md)
+      mkdir_p(below(below(ws_dir, "openspec"), "specs"))
+      let sp = below(below(below(ws_dir, "openspec"), "specs"), "demo")
+      mkdir_p(sp)
+      @fs.write_file(below(sp, "spec.md"), main_md)
+    },
+    async fn(app, ws_ref, ws_dir) {
+      // 1. read_resource_view: live doc has BOTH shared-tag and member-tagged; main spec has ONLY shared-tag.
+      let live_rv : @app.ResourceViewReply = @json.from_json(
+        app.call(
+          @app.read_resource_view.name(),
+          @app.ReadResourceView::{ workspace: ws_ref, path: live_path, }.to_json(),
+        ),
+      )
+      assert_true(
+        live_rv.facts
+        .iter()
+        .any(f => f.key == "shared-tag" && f.value == "present"),
+      )
+      assert_true(
+        live_rv.facts
+        .iter()
+        .any(f => f.key == "member-tagged" && f.value == "yes"),
+      )
+
+      let main_rv : @app.ResourceViewReply = @json.from_json(
+        app.call(
+          @app.read_resource_view.name(),
+          @app.ReadResourceView::{ workspace: ws_ref, path: main_path, }.to_json(),
+        ),
+      )
+      assert_true(
+        main_rv.facts
+        .iter()
+        .any(f => f.key == "shared-tag" && f.value == "present"),
+      )
+      assert_false(main_rv.facts.iter().any(f => f.key == "member-tagged"))
+
+      // 2. read_scorecard: live doc triggers BOTH check-shared-tag and check-member-tag!
+      let live_sc : @app.ScorecardReply = @json.from_json(
+        app.call(
+          @app.read_scorecard.name(),
+          @app.ReadScorecardRequest::{
+            workspace: ws_ref,
+            target: Document(path=live_path),
+          }.to_json(),
+        ),
+      )
+      let sc_rules : Array[String] = []
+      for e in live_sc.entries {
+        for f in e.findings {
+          sc_rules.push(f.rule)
+        }
+      }
+      assert_true(sc_rules.contains("check-shared-tag"))
+      assert_true(sc_rules.contains("check-member-tag"))
+
+      // 3. kb validate path (RulePlan::validate_with_selections with the same caller member-of fact):
+      let ws_folder = @core.FolderPath::FolderPath(ws_dir, test_platform())
+      let paths = CommentsPaths(ws_folder)
+      let listings = Listings(paths)
+      let loaded = load_workspace_rule_plans(
+        paths,
+        listings,
+        dictionary=@core.DictionaryProfile(findings=[], audited_paths=[]),
+      )
+      let os_b = loaded.bundles
+        .iter()
+        .find_first(b => b.root_rel == "openspec")
+        .unwrap()
+      let shared_views = prebuild_request_views(ws_ref.workspace, loaded)
+      let val = os_b.plan.validate_with_selections(
+        @okf.Knowledge([os_b.bundle]),
+        @okf.FixedClock(@okf.Instant::of_millis(0L)),
+        views=(_b, d) => shared_views.get(d.store_path().to_string()).unwrap().1,
+      )
+      let val_live_rules = val
+        .report()
+        .findings()
+        .iter()
+        .filter(f => {
+          f.subject.path_text() == Some("/changes/add-shared/proposal.md")
+        })
+        .map(f => f.rule.to_string())
+        .collect()
+      assert_true(val_live_rules.contains("check-shared-tag"))
+      assert_true(val_live_rules.contains("check-member-tag"))
+      let val_main_rules = val
+        .report()
+        .findings()
+        .iter()
+        .filter(f => f.subject.path_text() == Some("/specs/demo/spec.md"))
+        .map(f => f.rule.to_string())
+        .collect()
+      assert_true(val_main_rules.contains("check-shared-tag"))
+      assert_false(val_main_rules.contains("check-member-tag"))
+    },
+  )
+}
+
+///|
+async test "Task 5.5: server plan enforces ADMIT-1 before reading 262145-byte policy file or 257th source while keeping 2 MiB config limit" {
+  // 1. Policy file of 262,145 bytes is refused WITHOUT reading, produces the
+  //    exact same rule-pack-invalid message as kb validate, and lands in failed_root_sources().
+  let big_bytes = "pack: big\nrules: []\n" + String::make(262145 - 20, '#')
+  assert_eq(big_bytes.length(), 262145)
+  // Committed project config file of 300,000 bytes (above 262,144, below 2 MiB) still loads!
+  let big_toml = "[kb]\nuse = [\"./rules/big.yaml\"]\n" +
+    String::make(300000, '#') +
+    "\n"
+  with_workspace_app(
+    "sc-admit-size",
+    async fn(ws_dir) {
+      mkdir_p(below(ws_dir, "rules"))
+      @fs.write_file(below(below(ws_dir, "rules"), "big.yaml"), big_bytes)
+      @fs.write_file(below(ws_dir, "mission-control.toml"), big_toml)
+      mkdir_p(below(ws_dir, "openspec"))
+      mkdir_p(below(below(ws_dir, "openspec"), "changes"))
+      let chg = below(below(below(ws_dir, "openspec"), "changes"), "add-a")
+      mkdir_p(chg)
+      @fs.write_file(
+        below(chg, "proposal.md"),
+        "# Add A\n\nSummary.\n\nDetail.\n",
+      )
+    },
+    async fn(app, ws_ref, ws_dir) {
+      let read_paths : Array[String] = []
+      app.on_policy_file_read.val = Some(p => read_paths.push(p))
+      let ws_folder = @core.FolderPath::FolderPath(ws_dir, test_platform())
+      let paths = CommentsPaths(ws_folder)
+      let listings = Listings(paths)
+      let loaded = load_workspace_rule_plans(
+        paths,
+        listings,
+        dictionary=@core.DictionaryProfile(findings=[], audited_paths=[]),
+        on_policy_file_read=p => read_paths.push(p),
+      )
+      // 262,145-byte policy file was NEVER opened/read!
+      assert_eq(read_paths, [])
+      // Recorded in failed_root_sources()!
+      assert_true(
+        loaded.root_plan
+        .failed_root_sources()
+        .iter()
+        .any(s => s.file == "./rules/big.yaml"),
+      )
+      // Exact same refusal message as @packs.load_plan_sources / kb validate!
+      let direct_load : @packs.PlanLoadResult[Unit] = @packs.load_plan_sources(
+        @packs.PlanSourceCandidates(root=[
+          @packs.CandidateSource(
+            origin=@packs.PackOrigin("./rules/big.yaml"),
+            kind=YamlPack,
+            size=@packs.SourceByteSize(262145L),
+            read_text=() => Err("never read"),
+          ),
+        ]),
+        (_, _, _) => Err("never compiled"),
+      )
+      let expected_msg = direct_load.refused[0].message()
+      let sc : @app.ScorecardReply = @json.from_json(
+        app.call(
+          @app.read_scorecard.name(),
+          @app.ReadScorecardRequest::{
+            workspace: ws_ref,
+            target: Document(path="openspec/changes/add-a/proposal.md"),
+          }.to_json(),
+        ),
+      )
+      assert_true(
+        sc.problems.iter().any(p => p.contains(expected_msg)) ||
+        sc.rule_problems.iter().any(rp => rp.message.contains(expected_msg)),
+      )
+      assert_eq(read_paths, [])
+    },
+  )
+
+  // 2. 257 policy-root sources: 256 read, 257th NOT read, recorded in failed_root_sources().
+  with_workspace_app(
+    "sc-admit-257",
+    async fn(ws_dir) {
+      let rules_dir = below(ws_dir, "rules")
+      mkdir_p(rules_dir)
+      let use_entries : Array[String] = []
+      for i in 1..<=257 {
+        let name = "p\{i}.yaml"
+        @fs.write_file(below(rules_dir, name), "pack: p\{i}\nrules: []\n")
+        use_entries.push("\"./rules/\{name}\"")
+      }
+      @fs.write_file(
+        below(ws_dir, "mission-control.toml"),
+        "[kb]\nuse = [" + use_entries.join(", ") + "]\n",
+      )
+      mkdir_p(below(ws_dir, "openspec"))
+      mkdir_p(below(below(ws_dir, "openspec"), "changes"))
+      let chg = below(below(below(ws_dir, "openspec"), "changes"), "add-b")
+      mkdir_p(chg)
+      @fs.write_file(
+        below(chg, "proposal.md"),
+        "# Add B\n\nSummary.\n\nDetail.\n",
+      )
+    },
+    async fn(_app, _ws_ref, ws_dir) {
+      let read_paths : Array[String] = []
+      let ws_folder = @core.FolderPath::FolderPath(ws_dir, test_platform())
+      let paths = CommentsPaths(ws_folder)
+      let listings = Listings(paths)
+      let loaded = load_workspace_rule_plans(
+        paths,
+        listings,
+        dictionary=@core.DictionaryProfile(findings=[], audited_paths=[]),
+        on_policy_file_read=p => read_paths.push(p),
+      )
+      assert_eq(read_paths.length(), 256)
+      assert_false(read_paths.contains("./rules/p257.yaml"))
+      assert_true(
+        loaded.root_plan
+        .failed_root_sources()
+        .iter()
+        .any(s => s.file == "./rules/p257.yaml"),
+      )
+    },
+  )
+}

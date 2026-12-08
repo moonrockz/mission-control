@@ -222,7 +222,12 @@ fn is_openspec_builtin_classifier(name : String) -> Bool {
   name == "openspec-requirement" ||
   name == "openspec-scenario" ||
   name == "openspec-clause" ||
-  name == "openspec-ears"
+  name == "openspec-ears" ||
+  name == "openspec-renames" ||
+  name == "openspec-tasks" ||
+  name == "openspec-native-scenario" ||
+  name == "openspec-native-clause" ||
+  name == "openspec-native-ears"
 }
 
 ///|
@@ -238,9 +243,10 @@ pub fn extra_classifiers_from_plan(
   plan : @packs.RulePlan,
   bundle? : @okf.Bundle,
   doc? : @okf.Document,
+  limits? : @packs.RegoClassifierLimits,
 ) -> Array[(&@view.Classifier, @view.FactOrigin)] {
   let out : Array[(&@view.Classifier, @view.FactOrigin)] = []
-  for pair in plan.classifiers_for(bundle?, doc?) {
+  for pair in plan.classifiers_for(bundle?, doc?, limits?) {
     let (cls, origin) = pair
     if origin is @view.FactOrigin::BuiltIn &&
       is_openspec_builtin_classifier(cls.name()) {
