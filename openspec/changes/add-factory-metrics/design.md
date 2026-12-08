@@ -4,22 +4,31 @@
 
 See [proposal.md](proposal.md) for the motivation and the scope. The requirements are in [specs/tooling/software-factory/spec.md](specs/tooling/software-factory/spec.md).
 
-Observed in the repository and on GitHub on 2026-12-07, with `gh` 2.106.1:
+Observed in the repository on 2026-12-07:
 
-- `SOFTWARE_FACTORY.md` and the `Software factory` section of `AGENTS.md` exist. The `Metrics` section of the guide says that the script is not in the repository.
-- `.github/workflows/ci.yml` runs for a pull request to `main`, for a push to `main`, for the merge queue and for a start by hand. A new push to a pull request cancels the older run of that pull request.
-- A run has no wait of its own in the data of GitHub. In six of six runs, `created_at` and `run_started_at` were equal. The wait is in the jobs: a job has `created_at`, `started_at` and `completed_at`.
-- A job gets its `created_at` when the jobs that it needs are complete. In one run, the lint job ended at 18:44:25 and each job that needs it had `created_at` 18:44:25.
-- A job that got no machine has `runner_id` 0, no steps, and a `started_at` equal to its `created_at`. Two macOS jobs of one run had this form: ready at 18:37:11 and cancelled at 18:42:57.
-- A skipped job has the conclusion `skipped` and no `runner_id`.
-- A light run had 14 skipped jobs of 16. A full run had no skipped job of 25.
-- The field `pull_requests` of a run was empty for each merged pull request. Only the run of the one open pull request had a number there.
-- The CI workflow had 158 runs in 14 days. 112 came from pull requests and 20 were cancelled.
-- mise does not pin `gh`. `scripts/release.mbtx` and `scripts/release-tools.mbtx` start it and read its JSON.
+- `SOFTWARE_FACTORY.md` and the `Software factory` section of `AGENTS.md` exist. The `Metrics` section of the guide says that the script is not in the repository. Section 6 of `.agents/skills/test-director/references/non-negotiables.md` has the exception for the campaign flow.
+- `.github/workflows/ci.yml` runs for a pull request to `main`, for a push to `main`, for the merge queue and for a start by hand. A new push to a pull request cancels the older run of that pull request. Only a run of a pull request looks for an earlier run that passed with the same code (`.github/actions/scope`).
+- Each job of `ci.yml`, except `lint` and `ci-ok`, has a condition on one of the two scopes that the `lint` job gives. A job is also skipped when a job that it needs failed. A run that passed has no failed job, so each skipped job of such a run comes from a condition.
+- The scope of a run is an output of the `lint` job. The GitHub API does not give it. Only the log of the job has it.
+- mise does not pin `gh`. `scripts/release.mbtx` and `scripts/release-tools.mbtx` start it and read its JSON. `@async.all` of the pinned `moonbitlang/async` 0.22.10 runs tasks with a limit (`max_concurrent`).
 - `scripts/test-scripts.mbtx` tests a script when it declares tests or when `scripts/features/<stem>.feature` exists. One of its tests fails when a script has no equal copy of the `ExitCode` block. The tests of a script run in the folder `scripts/`, so `scripts/ci-scope.mbtx` reads `../.github/workflows/`.
 - No script reads the clock. `@env.now()` of `moonbitlang/core/env` gives the time, and `pkgs/server/serve.mbt` uses it.
 
-Assumption, from the documentation of the GitHub REST API and not tested here: a list of runs with a `created` filter returns at most 1000 runs, and its `total_count` gives the real number.
+Observed on GitHub on 2026-12-07 with `gh` 2.106.1, for the 14 days that end at 19:10 UTC. The adversarial review found the facts that name a run or a job, and a trial with a scratch program read each run and each job of the window again:
+
+- The window has 158 runs of `ci.yml` with 3194 jobs. 112 runs come from pull requests and 46 from pushes to `main`. 20 runs were cancelled. A run has at most 25 jobs.
+- A run with one attempt has equal `created_at` and `run_started_at`. Six runs have more than one attempt. For run `47402576247`, `created_at` is 18:53:52 and `run_started_at` is 21:27:01, the start of attempt 2.
+- A job that did not run again in a later attempt gets a new `created_at` and keeps `started_at`, `completed_at` and the runner of the earlier attempt. In attempt 2 of that run, the lint job has `created_at` 21:27:04 and `started_at` 18:53:54. The window has 108 such jobs, and each of them has a `started_at` before the `run_started_at` of its run.
+- A job gets its `created_at` when the jobs that it needs are complete.
+- 29 cancelled jobs have the `runner_id` 0, an empty `runner_name` and no step: 15 on Linux, 2 on Windows and 12 on macOS. Two macOS jobs of run `47892527156` have this form, with 346 seconds from `created_at` to `completed_at`.
+- 73 cancelled jobs have no `runner_id` (`null`) and no step, and at most one second from `created_at` to `completed_at`. Job `146891157427` has a `completed_at` one second before its `created_at`.
+- A skipped job has the conclusion `skipped` and no `runner_id`. Some skipped jobs have no label.
+- A run that passed has 0 or 1 skipped jobs (98 runs), or it has 10 of 15, 12 of 14 or 14 of 16 skipped jobs (12 runs). Six runs failed with more than half of their jobs skipped. Run `47780469834` is one of them: its log gives the scope `full`, its lint job failed after 62 seconds, and 14 of its 16 jobs were skipped.
+- The field `pull_requests` of a run was empty for each of the 112 runs, because each pull request was closed.
+- `gh pr list` returns 30 pull requests when the caller gives no limit. The list of the jobs of a run returns 30 jobs when the caller gives no `per_page`.
+- 158 reads of jobs, one after the other, took 377 seconds. With 8 reads at the same time, they took 29 seconds. The trial used a shell and not the script.
+
+From the documentation of GitHub and from the review, not tested again here: a list of runs with a `created` filter returns at most 1000 runs. Its `total_count` can be a limited number: for a different repository, GitHub gave 2500 for an interval and for each of its two halves. A page after the last page has no rows.
 
 The worked example: an agent starts a campaign of three changes at night. No user is available. It runs `mise run factory:metrics -- --json`, reads the numbers, and records them in the issue of the campaign.
 
@@ -28,13 +37,14 @@ The worked example: an agent starts a campaign of three changes at night. No use
 **Goals:**
 
 - Each measurement has one definition, in pure code that a test can run without GitHub.
+- No measurement gets a value that the record of GitHub cannot support. A run or a job with an unclear record has a count of its own.
 - An agent reads the report without a parser for text.
-- A report never comes from a part of the runs of its window.
+- A report never comes from a part of the runs, the jobs or the open pull requests.
 - The guide and the script cannot name different measurements.
 
 **Non-Goals:**
 
-- The proposal lists the scope. This design adds one limit: the script keeps no state between two runs.
+- The proposal lists the scope. This design adds two limits: the script keeps no state between two runs, and it reads no log of a job.
 
 ## Decisions
 
@@ -56,18 +66,32 @@ In the worked example, the agent uses the standard flow for the three changes an
 
 Alternative: the agent decides from the numbers by its own judgment. Two agents then decide differently from the same numbers.
 
+### FLOW-3. One exception in the testing skill, and the cost from the rules of CI
+
+The owner decided on 2026-12-07 that, in the campaign flow, a merge of a working branch into the integration branch of its wave is not the merge that needs `Strict`. The rule is in section 6 of `.agents/skills/test-director/references/non-negotiables.md`, which is the source of truth for testing. The other files of the skill and the `Checks` part of the guide point to it. A push of a working branch still runs the pre-push hook of `lefthook.yml`.
+
+The guide gives the cost of a pull request from the requirements of `tooling/ci`: the runs for its pushes, and one run for the push to `main` after its merge. A wave with code thus has a minimum of two full runs.
+
+The guide, the `Software factory` section of `AGENTS.md` and the exception of the testing skill land with the requirements pull request of this campaign. This is the plan of the coordinator of the campaign. These files are code for CI, so that pull request gets a full run, and its merge gets a full run for `main`.
+
+A task must not need text in the description of a pull request, because the first push of that pull request already has the ticks. The baseline of [tasks.md](tasks.md) thus goes into the issue of the campaign.
+
 ### MET-1. One read-only script that uses `gh`
 
 `scripts/factory-metrics.mbtx` follows section 4 of `CODING_STANDARDS.md`. The mise task is `factory:metrics`, and task arguments go after `--`.
 
 The script reads GitHub only through `gh`, as the release scripts do. It needs no token of its own, and a person who can run `gh` can run the script. The reads are:
 
-1. `gh repo view --json nameWithOwner`, for the name in the report.
-2. `gh api` on the runs of the workflow `ci.yml` with a `created` filter, page by page.
-3. `gh api` on the jobs of each completed run of the window.
-4. `gh pr list --state open --json number,isDraft`.
+1. `gh repo view --json nameWithOwner`, for the name in the report and in the other reads.
+2. The runs of the workflow `ci.yml`: `gh api` on `actions/workflows/ci.yml/runs` with `created=<from>..<to>`, `per_page=100` and the number of the page.
+3. The jobs of each run of the window, also of a run that is queued or in progress: `gh api` on `actions/runs/<id>/attempts/<attempt>/jobs` with `per_page=100` and the number of the page. The attempt is the `run_attempt` that the list of the runs gave.
+4. The pull requests: `gh api graphql`, with a cursor for each page of 100. One list has the open pull requests and their `totalCount`. One list has the closed and merged pull requests, with the newest change first. The script reads this list until a pull request has its last change before the window.
 
-The script sends no write request and writes no file.
+Each pull request gives its number, `isDraft`, `createdAt`, `closedAt`, `updatedAt` for its last change, the name of its head branch and the name of its head repository. The trial on 2026-12-07 read these fields with one query.
+
+The script does at most 8 reads of step 3 at the same time. It sends no write request and writes no file.
+
+Alternative: `gh pr list` and the default page of the jobs. Each of them returns 30 rows, so the number of open pull requests stops at 30 when the queue grows.
 
 Alternative: a workflow that stores the measurements of each run. It needs a store and a change to CI, and both are out of scope.
 
@@ -76,9 +100,10 @@ Alternative: a workflow that stores the measurements of each run. It needs a sto
 ```mermaid
 flowchart LR
   A["Arguments"] --> W["Window: days, now"]
-  G["gh: runs, jobs, open pull requests"] --> P["Parse JSON text into typed runs and jobs"]
+  G["gh: runs, jobs, pull requests"] --> P["Parse JSON text into typed pages"]
+  P --> C["Complete lists, or a typed error"]
   W --> M["Measure"]
-  P --> M
+  C --> M
   M --> R["Report value"]
   R --> T["Text report"]
   R --> J["JSON document"]
@@ -88,33 +113,75 @@ The shell part of the script is the two boxes `Arguments` and `gh`, and the prin
 
 ### MET-2. Each measurement has one definition
 
-A run is a run of the workflow `ci.yml`, from each event. The script measures the last attempt of a run. The moment GitHub queued a run is `run_started_at`.
+A run is a run of the workflow `ci.yml`, from each event. The moment GitHub queued a run is its `run_started_at`. A run passed when its conclusion is `success`.
+
+**Attempts.** The script measures the last attempt of a run. A run with more than one attempt gives no `run_wait` and no `run_time`, because its last attempt can run only a part of the jobs. Its jobs that ran in the last attempt still give a wait.
+
+**Class of a job.** Each job has exactly one class. It is a closed `enum`, and the first rule that applies gives the class:
+
+| Class | Rule | In the report |
+| --- | --- | --- |
+| Skipped | The conclusion is `skipped` | `jobs.skipped` |
+| Result of an earlier attempt | `started_at` is before the `run_started_at` of the run | `jobs.carried_over` |
+| Started | `runner_id` is larger than 0, and `created_at` is not after `started_at` | One value of `job_wait` |
+| Without a machine | The conclusion is `cancelled`, `runner_id` is 0, the job has no step, and `created_at` is not after `completed_at` | One value of `jobs_without_machine` |
+| Waits | The status is not `completed` | `jobs.waiting` |
+| Not measured | Each other job | `jobs.not_measured` |
+
+A cancelled job with no `runner_id` is thus not measured. GitHub cancelled it before it waited for a runner, and its record cannot show a wait.
+
+**Kind of a run.** A completed run with one attempt that was not cancelled has one kind:
+
+- Full: at most half of its jobs are skipped.
+- Light: more than half of its jobs are skipped, and the run passed.
+- Unknown scope: more than half of its jobs are skipped, and the run did not pass. A failure of the first job skips the other jobs, so the jobs cannot show the scope.
+
+The rule uses no name of a job, so a new job in `ci.yml` needs no change to the script.
+
+**Pull request of a run.** A run of the event `pull_request` belongs to a pull request when the head repository and the head branch are equal, and the `created_at` of the run is from the `createdAt` of the pull request through its `closedAt`. An open pull request has no `closedAt`. A run that belongs to exactly one pull request counts for the number of that pull request. In the trial, each of the 112 runs got exactly one of 47 pull requests.
 
 | Name in the report | Definition | Runs and jobs that count |
 | --- | --- | --- |
-| `runs` | `total`, `cancelled`, and `active` for the runs that are queued or in progress | All runs of the window |
-| `run_wait` | Start of the first job minus the moment GitHub queued the run | Completed runs with a job that got a machine |
-| `run_time` | End of the run (`updated_at`) minus the moment GitHub queued it, for `full` and for `light` | Completed runs that were not cancelled |
-| `job_wait` | `started_at` minus `created_at`, for `all` and for each system | Jobs with a `runner_id` larger than 0 |
-| `jobs_without_machine` | `completed_at` minus `created_at`, for each system | Cancelled jobs with no `runner_id` larger than 0 and no step |
-| `runs_per_pull_request` | Number of runs with the same head repository and head branch | Runs of the event `pull_request` |
+| `runs` | `total`, `cancelled`, `active` for the status that is not `completed`, `rerun` for more than one attempt, and `scope_unknown` | All runs of the window |
+| `run_wait` | The earliest `started_at` of its started jobs minus the moment GitHub queued the run | Runs with one attempt and a started job |
+| `run_time` | `updated_at` minus the moment GitHub queued the run, for `full` and for `light` | Completed runs with one attempt that were not cancelled |
+| `job_wait` | `started_at` minus `created_at`, for `all` and for each system | Started jobs |
+| `jobs_without_machine` | `completed_at` minus `created_at`, for each system | Jobs without a machine |
+| `jobs` | `total`, `skipped`, `carried_over`, `waiting` and `not_measured` | All jobs that the script read |
+| `runs_per_pull_request` | The number of runs of each pull request number | Runs of the event `pull_request` with exactly one pull request |
+| `runs_without_pull_request` | The number of these runs | Runs of the event `pull_request` with no pull request or with more than one |
 | `open_pull_requests` | `total` and `draft` | Open pull requests at the time of the read |
 
-- A run is light when more than half of its jobs are skipped. The rule uses no name of a job, so a new job in `ci.yml` needs no change to the script.
-- The system of a runner comes from the first label of the job: `ubuntu` gives `linux`, `windows` gives `windows`, `macos` gives `macos`, and each other label gives `other`. It is a closed `enum`.
-- The key of a pull request is the head repository and the head branch, because `pull_requests` is empty for a closed pull request. Two pull requests from one branch count as one.
+- The system of a runner comes from the first label of the job: `ubuntu` gives `linux`, `windows` gives `windows`, `macos` gives `macos`, and each other label, or no label, gives `other`. It is a closed `enum`.
 - A wait of a job without a machine is a lower limit. The job did not start, so its real wait is unknown.
-- A skipped job is in no measurement.
+- No time is below 0, because each rule compares the two moments before it subtracts them.
+
+Three sums hold for each report, and each has a test: the classes of the jobs add up to `jobs.total`; the full runs, the light runs and `runs.scope_unknown` add up to the completed runs with one attempt that were not cancelled; the runs of all pull requests and `runs_without_pull_request` add up to the runs of the event `pull_request`.
 
 In the worked example, the report shows a `job_wait` for `macos` that is much larger than for `linux`, and some `jobs_without_machine` for `macos`. These are the two numbers that the campaign flow is for.
 
-### MET-3. A window of days, and no report from a part of the runs
+Alternative for the kind of a run: the scope from the log of the lint job. It needs one more read of a large text for each run, the text of a log is not a contract, and GitHub removes old logs.
 
-`--days <n>` selects the window, from 1 to 90. The default is 14 days. The window ends at the time of the start of the script, and the pure code gets that time as a value.
+Alternative for the pull request of a run: the head repository and the head branch only. Two pull requests from one branch then count as one, and the median and the largest value are wrong.
 
-The script fails with the exit code 1 and prints no report when a read fails, or when `total_count` is larger than the number of runs that it read. A report from a part of the runs gives wrong medians, and a reader cannot see that. The script does not try a failed read a second time. A person or an agent starts it again.
+Alternative for a run with more attempts: the time of its last attempt. A rerun of the failed jobs only is shorter than a full run, and it has no skipped job that shows this.
 
-The cost is one read for each completed run. For the 158 runs of the default window, this is an estimate of about one minute.
+### MET-3. A window of days, and no report from a part of a list
+
+`--days <n>` selects the window, from 1 to 90. The default is 14 days. The window ends at the time of the start of the script, and the pure code gets that time as a value. The `created` filter has both ends, so a run that GitHub makes during the reads is not in the list.
+
+A list is complete when the script has as many different identifiers as the first page of the list gives:
+
+- Runs: the `total_count` of the first page. A number larger than 1000 stops the script before the next page, because GitHub returns at most 1000 runs for this filter. The script tells the caller to select fewer days.
+- Jobs of a run: the `total_count` of the first page.
+- Open pull requests: the `totalCount` of the first page.
+- Closed pull requests: this list has no number for the window. It is complete when a pull request has its last change before the window, or the list has no next page.
+
+The script uses the number of the first page only. A later page can give the number 0 with no rows. When a list is not complete, or a read fails, the script prints no report and ends with the exit code 1. A report from a part of a list gives wrong medians, and a reader cannot see that. The script does not try a failed read a second time. A person or an agent starts it again.
+
+The cost is one read for each run, for a run with at most 100 jobs. For the 158 runs of the default window, the trial took 29 seconds with 8 reads at the same time.
+
+Assumption: an event that starts a run of a pull request also sets the last change of that pull request. The closed list then has each pull request with a run in the window. A run that gets no pull request shows in `runs_without_pull_request`.
 
 Alternative: the retry of `scripts/release.mbtx`. A rule that two scripts need must be one shared block with a test of equal copies. That is more than this script needs for a read that a caller can repeat.
 
@@ -137,35 +204,37 @@ The pure code makes one report value. Two functions print it: text by default an
   "format": 1,
   "repository": "moonrockz/mission-control",
   "window": { "days": 14, "from": "2026-11-23T19:10:00Z", "to": "2026-12-07T19:10:00Z" },
-  "runs": { "total": 158, "cancelled": 20, "active": 1 },
-  "run_wait": { "count": 150, "median": 25, "p90": 40, "max": 120 },
+  "runs": { "total": 158, "cancelled": 20, "active": 0, "rerun": 6, "scope_unknown": 6 },
+  "run_wait": { "count": 151, "median": 2, "p90": 25, "max": 338 },
   "run_time": {
-    "full": { "count": 90, "median": 900, "p90": 1270, "max": 1500 },
-    "light": { "count": 40, "median": 56, "p90": 70, "max": 90 }
+    "full": { "count": 114, "median": 854, "p90": 1270, "max": 1613 },
+    "light": { "count": 12, "median": 61, "p90": 157, "max": 355 }
   },
   "job_wait": {
-    "all": { "count": 2000, "median": 2, "p90": 180, "max": 900 },
-    "linux": { "count": 1500, "median": 2, "p90": 150, "max": 300 },
-    "windows": { "count": 250, "median": 2, "p90": 80, "max": 200 },
-    "macos": { "count": 250, "median": 100, "p90": 663, "max": 900 },
+    "all": { "count": 2721, "median": 2, "p90": 191, "max": 855 },
+    "linux": { "count": 2226, "median": 2, "p90": 179, "max": 855 },
+    "windows": { "count": 313, "median": 4, "p90": 189, "max": 751 },
+    "macos": { "count": 182, "median": 54, "p90": 332, "max": 844 },
     "other": { "count": 0 }
   },
   "jobs_without_machine": {
-    "linux": { "count": 0 },
-    "windows": { "count": 0 },
-    "macos": { "count": 6, "median": 346, "p90": 900, "max": 900 },
+    "linux": { "count": 15, "median": 286, "p90": 416, "max": 416 },
+    "windows": { "count": 2, "median": 286, "p90": 416, "max": 416 },
+    "macos": { "count": 12, "median": 901, "p90": 957, "max": 1033 },
     "other": { "count": 0 }
   },
-  "runs_per_pull_request": { "count": 30, "median": 3, "p90": 8, "max": 12 },
-  "open_pull_requests": { "total": 1, "draft": 0 }
+  "jobs": { "total": 3194, "skipped": 263, "carried_over": 108, "waiting": 0, "not_measured": 73 },
+  "runs_per_pull_request": { "count": 47, "median": 2, "p90": 4, "max": 9 },
+  "runs_without_pull_request": 0,
+  "open_pull_requests": { "total": 0, "draft": 0 }
 }
 ```
 
-The values of this example are not measurements, except `total` and `cancelled` of `runs`.
+The values of this example come from the trial of 2026-12-07, with a scratch program that is not in the repository and with the definitions of MET-2. They show the form and the size of the numbers. They are not the baseline, because the script did not make them.
 
 - `format` is 1. A change that removes or renames a field gives a new number. A new field does not.
 - The text report has the same names, one line for each group.
-- A report has no author, no name of a branch and no title of a pull request. The script does not ask GitHub for an author. It reads the head branch only to group the runs, and prints the number of groups.
+- A report has no author, no name of a branch, no number and no title of a pull request. The script does not ask GitHub for an author. It reads the head branch and the number of a pull request only to count the runs.
 - The report has the name of the repository. A person can thus see when `GH_REPO` or a remote of the checkout selects a different repository. For a fork, this name contains the login of its owner. That is the one name that the report needs.
 - With `--json`, standard output has the document and nothing else. Each message for a person goes to standard error.
 
@@ -173,19 +242,43 @@ Alternative: a list of the pull requests with their runs. It adds names of branc
 
 ### MET-6. A pure core, and tests that start no tool
 
-The script parses each input one time into a typed value: the arguments into a window and a form, each GitHub time into an instant, each JSON text into runs and jobs. A text that has not the UTC form `YYYY-MM-DDTHH:MM:SSZ`, or a JSON object without a field that a measurement needs, gives a typed error that names the field. The exit codes come from the shared `ExitCode` block.
+The script parses each input one time into a typed value: the arguments into a window and a form, each GitHub time into an instant, each JSON text into a page of runs, jobs or pull requests. A text that has not the UTC form `YYYY-MM-DDTHH:MM:SSZ`, or a JSON object without a field that a measurement needs, gives a typed error that names the field. A `runner_id` has three typed cases: no value, 0, and a number larger than 0. The exit codes come from the shared `ExitCode` block.
 
-`scripts/features/factory_metrics.feature` has the scenarios of the specification, with the JSON of GitHub as text in the feature file. `mise run test:scripts` finds the file by the name of the script. No test starts `gh` or reads the network, so a setting of the machine cannot change a result. The tests are in `scripts/features/` and not in `tests/<area>-acceptance/`, because a `.mbtx` script is not a package and `moon test` of the workspace does not include it.
+`scripts/features/factory_metrics.feature` has the scenarios of the specification, with the JSON of GitHub as text in the feature file. Each fixture keeps only the fields that the script reads. Each counterexample of the adversarial review is a fixture:
+
+| Fixture | From | It shows |
+| --- | --- | --- |
+| Attempt 2 with a carried lint job and a macOS job that ran again | Run `47402576247` | No wait below 0, `jobs.carried_over`, a wait of 305 seconds, `runs.rerun` |
+| macOS job with the runner number 0 | Run `47892527156` | 346 seconds in `jobs_without_machine` for `macos` |
+| Linux job with no runner number and an end before its creation | Job `146891157427` | `jobs.not_measured`, and no value for `linux` |
+| Failed run with 14 of 16 jobs skipped | Run `47780469834` | `runs.scope_unknown`, and no value of 62 seconds in `light` |
+| Two pull requests from one branch, one run each | Made for the test | The values 1 and 1 |
+| Run of a pull request event with no pull request | Made for the test | `runs_without_pull_request` |
+| Run in progress: lint complete, a test in progress, a macOS job queued | Made for the test | Two values of `job_wait`, `jobs.waiting`, a `run_wait`, no `run_time` |
+| Second page of open pull requests with the one draft | Made for the test | `draft` is 1 |
+| Second page of jobs with the one macOS job | Made for the test | A value of `job_wait` for `macos` |
+| First page with the number 1400; first page with the number 2500 | Made for the test | No report, and the text about fewer days |
+| First page with 158 and 100 rows, second page with 0 and no rows | Made for the test | No report |
+| Two pages with one run two times | Made for the test | No report |
+
+`mise run test:scripts` finds the feature file by the name of the script. No test starts `gh` or reads the network, so a setting of the machine cannot change a result. The tests are in `scripts/features/` and not in `tests/<area>-acceptance/`, because a `.mbtx` script is not a package and `moon test` of the workspace does not include it.
 
 The shell part has no test of its own. A task runs the script one time against GitHub on the system of the developer ([tasks.md](tasks.md)).
 
 ### DOC-1. A test keeps the guide and the script in agreement
 
-The names of the first column in [MET-2](#met-2-each-measurement-has-one-definition) are one list in the script. The JSON document, the text report and one test use that list.
+The names of the first column of the last table in [MET-2](#met-2-each-measurement-has-one-definition) are one list in the script. The JSON document, the text report and one test use that list.
 
-The test reads `../AGENTS.md` and `../SOFTWARE_FACTORY.md`. It fails when `AGENTS.md` has no link to `SOFTWARE_FACTORY.md`, when the file is missing, when the guide does not have the text `factory:metrics`, or when the guide does not have one of the names in backticks. The failure names the missing text.
+The test reads `../AGENTS.md` and `../SOFTWARE_FACTORY.md`, and it looks only in the part that must have the text:
+
+- In `AGENTS.md`: the rows of the table below the heading that starts with `## Read on demand`, to the next heading of level 2. One row must have a link to `SOFTWARE_FACTORY.md`, and the file must exist.
+- In the guide: the text from the heading `## Metrics` to the next heading of level 2. It must have the text `factory:metrics` and each name of the list in backticks.
+
+The failure names the missing text, or the missing heading. One pure function finds a part of a text, and its tests use text that the test makes: a table without the row while a different section has the link, and a guide with a name only in a different section. Each of them must fail.
 
 `scripts/ci-scope.mbtx` has the precedent: its tests read `ci.yml` to check the list of `ci-ok`.
+
+Alternative: a search in the full files. `AGENTS.md` has a second link to the guide in its section `Software factory`, so the test passes when the row of the table is missing.
 
 Alternative: a check of the full text of the guide. Each edit of the guide then breaks a test.
 
@@ -194,14 +287,17 @@ Alternative: a check of the full text of the guide. Each edit of the guide then 
 | Risk | Mitigation |
 | --- | --- |
 | GitHub changes or removes a field | The parser gives a typed error that names the field, and the script ends with the exit code 1. The feature file has the JSON form that the script expects. |
-| The assumption about `created_at` of a job is wrong for some jobs | The adversarial review checks the claims of MET-2 against more runs before the first code task. |
-| The rule for a light run gives a wrong class after a change to `ci.yml` | The rule is one pure function with a scenario for a light run and for a full run. |
-| One branch has two pull requests | They count as one. The number of groups is a little too small, and the runs for each group a little too large. |
+| GitHub gives a job a form that no rule knows | The job is not measured and has a count. A large `jobs.not_measured` shows that the rules need a new class. |
+| The rule for a light run gives a wrong kind after a change to `ci.yml` | The rule is one pure function. A run that did not pass never becomes light. A workflow in which a full run skips more than half of its jobs needs a new rule. |
+| Two open pull requests have the same head branch, with different base branches | A run of that branch belongs to more than one pull request. It shows in `runs_without_pull_request`, and no pull request gets a wrong number of runs. |
 | A period with few runs gives numbers that mean little | Each group has its `count`. The later thresholds must give a minimum count. |
-| A read fails in a window with many runs | The script prints the failed command. The caller starts it again or selects fewer days. |
+| One of about 165 reads fails | The script prints the failed command and no report. The caller starts it again or selects fewer days. |
+| GitHub limits the rate of the reads | 8 reads at the same time, and one read for each run. The limit of a login is 5000 reads in an hour, and a report of the default window uses about 165. |
+| A window of many days has more than 1000 runs | The script stops and tells the caller to select fewer days. At the rate of 158 runs in 14 days, a window of 90 days has about 1000 runs. |
 | A person runs the script in a fork | The report has the name of the repository. |
 
 ## Open Questions
 
 - Which measurements get a threshold, and which values. A later change decides this from the reports in the issues of the first campaigns.
 - If the thresholds need a minimum number of runs in the window. The same later change decides this.
+- If a report needs a second try for a failed read. One report of the default window now has about 165 reads, and one failure stops it. The proposal keeps the second try out of scope.

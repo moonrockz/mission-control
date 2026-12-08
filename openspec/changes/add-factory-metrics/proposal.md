@@ -8,12 +8,14 @@ Example: an agent starts three related changes at night and cannot ask the owner
 
 ## What Changes
 
-- A new capability, `tooling/software-factory`, has the requirements for the guide of the software factory and for its delivery flows. `SOFTWARE_FACTORY.md` and the `Software factory` section of `AGENTS.md` exist before this change. The requirements record what a review or a test can check in them.
-- A new task script, `scripts/factory-metrics.mbtx`, with the mise task `factory:metrics`, reads the runs of the CI workflow and the open pull requests from GitHub and reports measurements for a window of days. It changes nothing in the repository and on GitHub.
-- The measurements are: the wait of a run before its first job starts, the time of a full run and of a light run, the wait of a job for a machine for each system of a runner, the jobs that got no machine, the number of runs for each pull request, the cancelled runs, the runs that are queued or in progress, and the open pull requests.
+- A new capability, `tooling/software-factory`, has the requirements for the guide of the software factory and for its delivery flows. `SOFTWARE_FACTORY.md`, the `Software factory` section of `AGENTS.md`, and the exception for the campaign flow in the testing skill (`.agents/skills/test-director/`) exist before this change. The requirements record what a review or a test can check in them: the flows, the wave plan, the checks of a working branch and of an integration branch, the evidence of a task, and the cost of a pull request in CI.
+- A new task script, `scripts/factory-metrics.mbtx`, with the mise task `factory:metrics`, reads the runs and the jobs of the CI workflow and the pull requests from GitHub and reports measurements for a window of days. It changes nothing in the repository and on GitHub.
+- The measurements are: the wait of a run before its first job starts, the time of a full run and of a light run, the wait of a job for a machine for each system of a runner, the jobs that got no machine, the number of runs for each pull request by its number, the cancelled runs, the runs that are queued or in progress, and the open pull requests.
+- A run or a job whose record cannot support a time has a count of its own, and no time: a run with more than one attempt, a failed run whose scope the jobs do not show, a job with the result of an earlier attempt, a job that GitHub cancelled before it waited, and a run of a pull request event that the script cannot give to one pull request.
+- The script reads each page of each list. It prints no report when a list is not complete.
 - The script prints a text report for a person and, with `--json`, one JSON document for an agent. A report has numbers only. It has no name of a person and no name of a branch.
-- A test of the script reads `AGENTS.md` and `SOFTWARE_FACTORY.md`. It fails when the link to the guide is missing, or when the guide does not name the task and each measurement that the script reports.
-- The `Metrics` section of `SOFTWARE_FACTORY.md` changes: it names the task and each measurement, and it gives the rule for an agent without a user while the guide has no thresholds.
+- A test of the script reads the table `Read on demand` of `AGENTS.md` and the `Metrics` section of `SOFTWARE_FACTORY.md`. It fails when the link to the guide is missing there, or when the section does not name the task and each measurement that the script reports.
+- The `Metrics` section of `SOFTWARE_FACTORY.md` changes: it names the task and each measurement. It keeps the rule for an agent without a user while the guide has no thresholds.
 
 Out of scope:
 
@@ -24,6 +26,8 @@ Out of scope:
 - Measurements of the Release, Site and other workflows.
 - Measurements of the cost in tokens of an agent.
 - A second try after a failed read from GitHub.
+- A read of the log of a job. The scope of a failed run is only there, so such a run has a count and no time.
+- A change to the pre-push hook of `lefthook.yml`.
 
 ## Capabilities
 
@@ -44,8 +48,9 @@ Beads issue `moonbase-1g5.6` tracks the planning artifacts of this change. Its e
 - No published module changes. The change adds no package and no dependency to a module.
 - New files: `scripts/factory-metrics.mbtx` and `scripts/features/factory_metrics.feature`.
 - `.config/mise/config.toml`: the new task `factory:metrics`.
-- `SOFTWARE_FACTORY.md`: the `Metrics` section. `AGENTS.md` does not change.
+- `SOFTWARE_FACTORY.md`: the `Metrics` section. `AGENTS.md` and the testing skill do not change in this change. Their text for the campaign flow lands with the requirements pull request of the campaign.
 - The script needs the GitHub CLI `gh` with a login that can read the repository. mise does not pin `gh`. `scripts/release.mbtx` and `scripts/release-tools.mbtx` already use it in the same way.
 - CI: no new job. The job `test-scripts` runs `mise run test:scripts`, which finds the tests of the new script by its name. No job runs the script against GitHub.
+- A report of the default window needs about 165 reads from GitHub. A trial on 2026-12-07 took 29 seconds for the reads of the jobs, with 8 reads at the same time.
 - The new files are code files for the scope of a CI run, so a pull request with them gets a full run.
 - No breaking change.
