@@ -25,6 +25,7 @@ pub(all) suberror EvalError {
   BudgetExceeded(limit~ : Int32)
   Conflict(path~ : String, message~ : String)
   BuiltinFailure(name~ : String, message~ : String)
+  DecimalLimit(name~ : String, digits~ : Int64)
 }
 pub impl Show for EvalError
 

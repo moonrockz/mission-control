@@ -1,4 +1,5 @@
 import {
+  "moonrockz/numerics",
   "moonrockz/rego/ast",
   "moonrockz/rego/syntax",
   "moonrockz/rego/value",

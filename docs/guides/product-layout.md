@@ -60,6 +60,13 @@ the binding log and the repair of a binding after a move, comments as W3C Web
 Annotations, threads, text range anchoring, and comment stores. The package
 `text` has no dependency, so the web UI can use `anchor`.
 
+### `pkgs/numerics` (`moonrockz/numerics`)
+
+Pure four-target exact arbitrary-precision decimal arithmetic (`Decimal`,
+`DecimalError`), with canonical text, plain notation, rounding and division to
+decimal places, JSON string codecs, and QuickCheck generators. It has no
+dependency outside the MoonBit core library.
+
 ### `pkgs/rego` (`moonrockz/rego`)
 
 The Rego v1 policy engine, without I/O.

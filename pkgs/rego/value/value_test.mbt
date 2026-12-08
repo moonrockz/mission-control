@@ -35,7 +35,7 @@ test "Decimal exact arithmetic and normalization match OPA v1.23.0" {
   try {
     let _ = @value.Decimal("1").div(@value.Decimal::zero())
   } catch {
-    @value.DivisionByZero => div0 = true
+    @value.DecimalError::DivisionByZero => div0 = true
     _ => fail("unexpected")
   }
   assert_true(div0)
@@ -44,7 +44,7 @@ test "Decimal exact arithmetic and normalization match OPA v1.23.0" {
   try {
     let _ = @value.Decimal("1.5").rem(@value.Decimal("1"))
   } catch {
-    @value.NonIntegerModulo => non_int_mod = true
+    @value.DecimalError::NonIntegerModulo => non_int_mod = true
     _ => fail("unexpected")
   }
   assert_true(non_int_mod)
@@ -53,7 +53,7 @@ test "Decimal exact arithmetic and normalization match OPA v1.23.0" {
   try {
     let _ = @value.Decimal("abc")
   } catch {
-    @value.InvalidDecimal(text="abc") => bad = true
+    @value.DecimalError::InvalidDecimal(text="abc") => bad = true
     _ => fail("unexpected")
   }
   assert_true(bad)
@@ -152,4 +152,40 @@ test "half of a surrogate pair becomes U+FFFD in JSON and Rego texts" {
     assert_eq(value.to_json_string(), "\"a\u{FFFD}b\"")
     assert_eq(value.format_rego(), "\"a\u{FFFD}b\"")
   }
+}
+
+///|
+test "YAML and JSON readers reject numbers above max_digits with TooManyDigits and no Double fallback" {
+  // "0.5" + 9999998 zeros + "1" has 10000001 digits (above max_digits).
+  let buf = StringBuilder(capacity=10000003)
+  buf.write_string("0.5")
+  for _ in 0..<9999998 {
+    buf.write_char('0')
+  }
+  buf.write_char('1')
+  let oversized = buf.to_string()
+
+  try @value.Value::from_yaml_string(oversized) catch {
+    @value.InvalidNumber(@value.DecimalError::TooManyDigits(digits~)) =>
+      assert_eq(digits, 10000001L)
+    other => fail("expected InvalidNumber(TooManyDigits), got \{other}")
+  } noraise {
+    val => fail("expected YAML reader to reject oversized real, got \{val}")
+  }
+
+  try @value.Value::from_json_string(oversized) catch {
+    @value.InvalidNumber(@value.DecimalError::TooManyDigits(digits~)) =>
+      assert_eq(digits, 10000001L)
+    other => fail("expected InvalidNumber(TooManyDigits), got \{other}")
+  } noraise {
+    val => fail("expected JSON reader to reject oversized number, got \{val}")
+  }
+}
+
+///|
+test "Rego value JSON keeps bare JSON numbers apart from numerics JSON strings" {
+  let score = @numerics.Decimal("95.67")
+  let rego_obj = @value.Value::string_object([("score", Number(score))])
+  assert_eq(rego_obj.to_json_string(), "{\"score\":95.67}")
+  assert_eq(score.to_json().stringify(), "\"95.67\"")
 }

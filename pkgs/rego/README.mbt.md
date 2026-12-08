@@ -49,7 +49,12 @@ test "register a custom built-in and evaluate with StepBudget" {
     @builtins.BuiltinArity::fixed(1),
     (args, _) => {
       match args[0] {
-        Number(d) => Ok(Some(Number(d.mul(@value.Decimal::from_int(2)))))
+        Number(d) => {
+          let doubled = d.mul(@value.Decimal::from_int(2)) catch {
+            _ => return Ok(None)
+          }
+          Ok(Some(Number(doubled)))
+        }
         _ => Ok(None)
       }
     },
@@ -177,5 +182,23 @@ test "walk a parsed CST with SyntaxCursor" {
   assert_eq(pkg.node().kind(), @syntax.PackageDecl)
   guard pkg.next_sibling() is Some(rule) else { fail("missing rule") }
   assert_eq(rule.node().kind(), @syntax.Rule)
+}
+```
+
+## Pass a `moonrockz/numerics` decimal into a Rego policy with no conversion
+
+```mbt check
+///|
+test "pass a moonrockz/numerics Decimal directly into a Rego Number" {
+  let mean = @numerics.Decimal("287").div_round(
+    @numerics.Decimal("3"),
+    places=2,
+  )
+  let input = @value.Value::string_object([("score", Number(mean))])
+  let policy = @rego.compile_sources([
+    "package gate\npass if { input.score == 95.67 }\n",
+  ])
+  let res = @rego.eval_rule(policy, ["gate", "pass"], input=Some(input))
+  assert_eq(res, Some(@value.Value::Bool(true)))
 }
 ```

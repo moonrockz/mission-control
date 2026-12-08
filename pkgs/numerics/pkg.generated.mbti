@@ -1,0 +1,69 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/numerics"
+
+import {
+  "moonbitlang/core/bigint",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonbitlang/core/quickcheck",
+  "moonbitlang/core/quickcheck/shrink",
+  "moonbitlang/core/quickcheck/splitmix",
+}
+
+// Values
+pub let max_digits : Int32
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror DecimalError {
+  InvalidDecimal(text~ : String)
+  DivisionByZero
+  NonIntegerModulo
+  NonFiniteFloat
+  TooManyDigits(digits~ : Int64)
+}
+pub impl Show for DecimalError
+
+// Types and methods
+#derive(Eq, Hash, @debug.Debug)
+type Decimal
+pub fn Decimal::Decimal(String) -> Self raise DecimalError
+pub fn Decimal::abs(Self) -> Self
+pub fn Decimal::add(Self, Self) -> Self raise DecimalError
+pub fn Decimal::ceil(Self) -> Self
+pub fn Decimal::compare(Self, Self) -> Int32
+pub fn Decimal::div(Self, Self) -> Self raise DecimalError
+pub fn Decimal::div_round(Self, Self, places~ : Int32) -> Self raise DecimalError
+pub fn Decimal::floor(Self) -> Self
+pub fn Decimal::from_bigint(@bigint.BigInt) -> Self raise DecimalError
+pub fn Decimal::from_double(Double) -> Self raise DecimalError
+pub fn Decimal::from_int(Int32) -> Self
+pub fn Decimal::from_int64(Int64) -> Self
+pub fn Decimal::is_integer(Self) -> Bool
+pub fn Decimal::is_negative(Self) -> Bool
+pub fn Decimal::is_zero(Self) -> Bool
+pub fn Decimal::mul(Self, Self) -> Self raise DecimalError
+pub fn Decimal::neg(Self) -> Self
+pub fn Decimal::one() -> Self
+pub fn Decimal::rem(Self, Self) -> Self raise DecimalError
+pub fn Decimal::round(Self, places? : Int32) -> Self
+pub fn Decimal::sub(Self, Self) -> Self raise DecimalError
+pub fn Decimal::to_bigint(Self) -> @bigint.BigInt? raise DecimalError
+pub fn Decimal::to_double(Self) -> Double
+pub fn Decimal::to_int(Self) -> Int32?
+pub fn Decimal::to_int64(Self) -> Int64?
+pub fn Decimal::to_json(Self) -> @json.Json
+pub fn Decimal::to_plain_string(Self) -> String raise DecimalError
+pub fn Decimal::to_string(Self) -> String
+pub fn Decimal::trunc(Self, places? : Int32) -> Self
+pub fn Decimal::zero() -> Self
+pub impl Compare for Decimal
+pub impl Show for Decimal
+pub impl @json.FromJson for Decimal
+pub impl @json.ToJson for Decimal
+pub impl @quickcheck.Arbitrary for Decimal
+pub impl @shrink.Shrink for Decimal
+
+// Type aliases
+
+// Traits

@@ -46,6 +46,7 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 /// The packages to publish, with their module names, in dependency order. Add a line for each public
 /// module. `scripts/release.mbtx` keeps the same list, and a scenario checks that the two are equal.
 let publish_list : Array[(String, String)] = [
+  ("pkgs/numerics", "moonrockz/numerics"),
   ("pkgs/contracts", "moonrockz/mission-control-contracts"),
   ("pkgs/intent", "moonrockz/intent"),
   ("pkgs/rdf", "moonrockz/rdf"),
@@ -276,6 +277,99 @@ async fn main {
 }
 
 ///|
+/// A workspace module read from its `moon.mod`: its name and the module names that it imports.
+struct WorkspaceModule {
+  name : String
+  imports : Array[String]
+}
+
+///|
+/// Reads the module name and imported module names from the text of a `moon.mod`.
+fn WorkspaceModule::WorkspaceModule(moon_mod : String) -> WorkspaceModule {
+  let mut name = ""
+  let imports = []
+  let mut in_import = false
+  fn collect_imports_from_slice(slice : StringView) -> Unit {
+    let mut rest = slice
+    while rest.find("\"") is Some(q1) {
+      let after_q1 = rest[q1 + 1:]
+      guard after_q1.find("\"") is Some(q2) else { break }
+      let spec = after_q1[:q2]
+      if spec.find("@") is Some(at) {
+        imports.push(spec[:at].to_owned())
+      }
+      rest = after_q1[q2 + 1:]
+    }
+  }
+
+  for line in moon_mod.split("\n") {
+    let entry = line.trim(chars=" \t\r").to_owned()
+    if !in_import && entry.has_prefix("name = \"") {
+      let rest = entry["name = \"".length():]
+      if rest.find("\"") is Some(end) {
+        name = rest[:end].to_owned()
+      }
+    } else if !in_import && entry.has_prefix("import") && entry.contains("{") {
+      if entry.find("{") is Some(open_idx) {
+        let after_open = entry[open_idx + 1:]
+        if after_open.find("}") is Some(close_idx) {
+          collect_imports_from_slice(after_open[:close_idx])
+        } else {
+          collect_imports_from_slice(after_open)
+          in_import = true
+        }
+      }
+    } else if in_import {
+      if entry.find("}") is Some(close_idx) {
+        collect_imports_from_slice(entry[:close_idx])
+        in_import = false
+      } else {
+        collect_imports_from_slice(entry[:])
+      }
+    }
+  }
+  { name, imports, }
+}
+
+///|
+/// Reports each violation of the publish-list dependency rule: each member of `workspace_mods`
+/// that a module of `list` imports must appear in `list` before the importing module.
+fn publish_order_problems(
+  list : Array[String],
+  workspace_mods : Array[WorkspaceModule],
+) -> Array[String] {
+  let workspace_names = workspace_mods.map(m => m.name)
+  let by_name : Map[String, WorkspaceModule] = Map([])
+  for m in workspace_mods {
+    if !m.name.is_empty() {
+      by_name[m.name] = m
+    }
+  }
+  let index_of : Map[String, Int32] = Map([])
+  for i, name in list {
+    index_of[name] = i
+  }
+  let problems = []
+  for i, name in list {
+    guard by_name.get(name) is Some(mod_info) else {
+      problems.push("\{name} is not a workspace module")
+      continue
+    }
+    for imported in mod_info.imports {
+      guard workspace_names.contains(imported) else { continue }
+      match index_of.get(imported) {
+        None =>
+          problems.push("\{name} imports \{imported}, which is not in the list")
+        Some(j) if j >= i =>
+          problems.push("\{name} imports \{imported}, which comes later")
+        Some(_) => ()
+      }
+    }
+  }
+  problems
+}
+
+///|
 /// Scenario state for `features/publish.feature`.
 struct PublishWorld {
   moon_work : String
@@ -283,8 +377,13 @@ struct PublishWorld {
   release_source : String
   /// The text of the `moon.mod` of each module of `publish_list`, in the same order.
   mod_texts : Array[String]
+  /// The parsed `moon.mod` of every member listed in `moon.work`.
+  workspace_mods : Array[WorkspaceModule]
   mut exit_code : Int32
   mut output : String
+  fixture_mods : Array[WorkspaceModule]
+  mut fixture_list : Array[String]
+  mut order_problems : Array[String]
 }
 
 ///|
@@ -296,14 +395,19 @@ fn PublishWorld::new(
   own_source : String,
   release_source : String,
   mod_texts : Array[String],
+  workspace_mods : Array[WorkspaceModule],
 ) -> PublishWorld {
   {
     moon_work,
     own_source,
     release_source,
     mod_texts,
+    workspace_mods,
     exit_code: 0,
     output: "",
+    fixture_mods: [],
+    fixture_list: [],
+    order_problems: [],
   }
 }
 
@@ -416,6 +520,33 @@ impl @moonspec.World for PublishWorld with fn configure(self, setup) {
       Some(own),
     )
   })
+  setup.given1("a workspace module with moon.mod:", fn(
+    doc : @moonspec.DocString,
+  ) {
+    self.fixture_mods.push(WorkspaceModule(doc.content))
+  })
+  setup.given1("the fixture publish list {string}", fn(names : String) {
+    self.fixture_list = names
+      .split(",")
+      .map(s => s.trim().to_owned())
+      .filter(s => !s.is_empty())
+      .collect()
+  })
+  setup.when0("I check the publish order of the fixture", fn() {
+    self.order_problems = publish_order_problems(
+      self.fixture_list,
+      self.fixture_mods,
+    )
+  })
+  setup.when0("I check the publish order of the repository", fn() {
+    let list = publish_list.map(entry => entry.1)
+    self.order_problems = publish_order_problems(list, self.workspace_mods)
+  })
+  setup.then1("the publish order problems are {string}", fn(
+    expected : String,
+  ) raise {
+    @expect.expect(self.order_problems.join("|")).to_equal(expected)
+  })
   setup.then0("the publish list is the one in release.mbtx", fn() raise {
     let release = self.release_source
     guard release.find("let publish_list") is Some(start) else {
@@ -446,8 +577,17 @@ async test "publish feature" {
   for entry in publish_list {
     mod_texts.push(@fs.read_file("../\{entry.0}/moon.mod").text())
   }
+  let workspace_mods = []
+  for dir in work_members(moon_work) {
+    let path = if dir == "." { "../moon.mod" } else { "../\{dir}/moon.mod" }
+    workspace_mods.push(WorkspaceModule(@fs.read_file(path).text()))
+  }
   @moonspec.run_or_fail(
-    () => PublishWorld::new(moon_work, own_source, release_source, mod_texts),
+    () => {
+      PublishWorld::new(
+        moon_work, own_source, release_source, mod_texts, workspace_mods,
+      )
+    },
     @moonspec.RunOptions::RunOptions([
       @moonspec.FeatureSource::File("features/publish.feature"),
     ]),

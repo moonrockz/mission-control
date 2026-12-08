@@ -4,6 +4,7 @@ import {
   "moonbitlang/async",
   "moonbitlang/x/fs",
   "moonbit-community/yaml",
+  "moonrockz/numerics",
   "moonrockz/rego",
   "moonrockz/rego/syntax",
   "moonrockz/rego/ast",
