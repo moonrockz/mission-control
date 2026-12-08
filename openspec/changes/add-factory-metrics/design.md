@@ -137,10 +137,11 @@ A cancelled job with no `runner_id` is thus not measured. GitHub cancelled it be
 **Kind of a run.** A completed run with one attempt that was not cancelled has one kind:
 
 - Full: at most half of its jobs are skipped.
-- Light: more than half of its jobs are skipped, and the run passed. A light run is not always a run of lint and validate only. CI keeps a separate record for the macOS smoke tests, so a light run can also run them. Run `47451590127` passed in 355 seconds with 10 of 15 jobs skipped, and two of the jobs that ran were macOS smoke tests. The text report and the guide say this for `run_time.light`.
+- Light with the macOS smoke tests: more than half of its jobs are skipped, the run passed, and a job of the class Started has the system `macos`. CI keeps a separate record for the macOS smoke tests, so a light run can also run them. Run `47451590127` passed in 355 seconds with 10 of 15 jobs skipped, and two of the jobs that ran were macOS smoke tests.
+- Light: more than half of its jobs are skipped, the run passed, and no job of the class Started has the system `macos`. This is the time of a run of lint and validate, which an agent compares with a full run.
 - Unknown scope: more than half of its jobs are skipped, and the run did not pass. A failure of the first job skips the other jobs, so the jobs cannot show the scope.
 
-The rule uses no name of a job, so a new job in `ci.yml` needs no change to the script.
+The rule uses no name of a job, so a new job in `ci.yml` needs no change to the script. The owner decided on 2026-12-07 that a light run with the macOS smoke tests has its own group, `run_time.light_with_macos`.
 
 **Pull request of a run.** The script finds the pull request of a run of the event `pull_request` in two steps:
 
@@ -151,13 +152,13 @@ The base branch is `main` because `ci.yml` runs only for a pull request to `main
 
 A run that belongs to exactly one pull request counts for the number of that pull request. In the trial, each of the 112 runs got exactly one of 47 pull requests.
 
-`runs_per_pull_request` has one value for each pull request with at least one run in the window. A pull request that was open in the window and had no run gives no value. In the review, pull request 49 was open on 2026-12-04 and had no run that day. The open question below asks if the owner wants a value 0 for such a pull request.
+`runs_per_pull_request` has one value for each pull request with at least one run in the window. The owner decided on 2026-12-07 that a pull request with no run in the window is not in this measure, and does not count as 0 runs. In the review, pull request 49 was open on 2026-12-04 and had no run that day. Its `count` is thus the number of pull requests with at least one run. The report does not show the number of pull requests that it left out.
 
 | Name in the report | Definition | Runs and jobs that count |
 | --- | --- | --- |
 | `runs` | `total`, `cancelled`, `active` for the status that is not `completed`, `rerun` for more than one attempt, and `scope_unknown` | All runs of the window |
 | `run_wait` | The earliest `started_at` of its started jobs minus the moment GitHub queued the run | Runs with one attempt and a started job |
-| `run_time` | `updated_at` minus the moment GitHub queued the run, for `full` and for `light` | Completed runs with one attempt that were not cancelled |
+| `run_time` | `updated_at` minus the moment GitHub queued the run, for `full`, `light` and `light_with_macos` | Completed runs with one attempt that were not cancelled |
 | `job_wait` | `started_at` minus `created_at`, for `all` and for each system | Started jobs |
 | `jobs_without_machine` | `completed_at` minus `created_at`, for each system | Jobs without a machine |
 | `jobs` | `total`, `skipped`, `carried_over`, `waiting` and `not_measured` | All jobs that the script read |
@@ -169,7 +170,7 @@ A run that belongs to exactly one pull request counts for the number of that pul
 - A wait of a job without a machine is a lower limit. The job did not start, so its real wait is unknown.
 - No time is below 0, because each rule compares the two moments before it subtracts them.
 
-Three sums hold for each report, and each has a test: the classes of the jobs add up to `jobs.total`; the full runs, the light runs and `runs.scope_unknown` add up to the completed runs with one attempt that were not cancelled; the runs of all pull requests and `runs_without_pull_request` add up to the runs of the event `pull_request`.
+Three sums hold for each report, and each has a test: the classes of the jobs add up to `jobs.total`; the full runs, the two groups of light runs and `runs.scope_unknown` add up to the completed runs with one attempt that were not cancelled; the runs of all pull requests and `runs_without_pull_request` add up to the runs of the event `pull_request`.
 
 In the worked example, the report shows a `job_wait` for `macos` that is much larger than for `linux`, and some `jobs_without_machine` for `macos`. These are the two numbers that the campaign flow is for.
 
@@ -221,7 +222,8 @@ The pure code makes one report value. Two functions print it: text by default an
   "run_wait": { "count": 151, "median": 2, "p90": 25, "max": 338 },
   "run_time": {
     "full": { "count": 114, "median": 854, "p90": 1270, "max": 1613 },
-    "light": { "count": 12, "median": 61, "p90": 157, "max": 355 }
+    "light": { "count": 11, "median": 61, "p90": 118, "max": 157 },
+    "light_with_macos": { "count": 1, "median": 355, "p90": 355, "max": 355 }
   },
   "job_wait": {
     "all": { "count": 2721, "median": 2, "p90": 191, "max": 855 },
@@ -273,7 +275,7 @@ The script parses each input one time into a typed value: the arguments into a w
 | First page with the number 1400; first page with the number 2500 | Made for the test | No report, and the text about fewer days |
 | First page with 158 and 100 rows, second page with 0 and no rows | Made for the test | No report |
 | Two pages with one run two times | Made for the test | No report |
-| Light run that passed in 355 seconds with 10 of 15 jobs skipped and two macOS smoke jobs | Run `47451590127` | A value of 355 in `run_time.light` |
+| Light run that passed in 355 seconds with 10 of 15 jobs skipped and two macOS smoke jobs | Run `47451590127` | A value of 355 in `run_time.light_with_macos`, and none in `run_time.light` |
 | Run in the second of the start of the script | Made for the test | The run is not in the window |
 | A pull request that changes between the first and the second page of pull requests | Made for the test | The pull request gets its runs |
 | An open draft pull request with `"headRepository": null` | Made for the test | It is in `open_pull_requests.total` and `draft`, and the script does not stop |
@@ -324,5 +326,3 @@ Alternative: a check of the full text of the guide. Each edit of the guide then 
 
 - Which measurements get a threshold, and which values. A later change decides this from the reports in the issues of the first campaigns.
 - If the thresholds need a minimum number of runs in the window. The same later change decides this.
-- Owner decision: does `runs_per_pull_request` include a value 0 for a pull request that was open in the window and had no run? This design gives no value for it. Recommendation: keep this. The measurement is the number of runs that one pull request causes, and a value 0 lowers the median without CI load. A count of such pull requests can come later.
-- Owner decision: does a light run with a macOS smoke job get a group of its own? This design keeps one group and says that it can include the macOS smoke tests. Recommendation: add the group `run_time.light_with_macos`, found from a started job with a `macos` label. It needs no name of a job, and it gives the cost of a run of lint and validate alone, which an agent compares with a full run.

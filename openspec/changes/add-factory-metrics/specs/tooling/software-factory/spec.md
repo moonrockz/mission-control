@@ -238,7 +238,7 @@ The metrics script SHALL report, for each system of a runner, the cancelled jobs
 - **THEN** the numbers of the started jobs, the jobs without a machine, the skipped jobs, the results of an earlier attempt, the jobs that wait and the jobs that are not measured add up to 3194
 
 ### Requirement: Time of a run
-The metrics script SHALL report, for each run with one attempt and a started job, the time from the moment GitHub queued the run to the start of its first job. The metrics script SHALL report, for each completed run with one attempt that was not cancelled, the time from the moment GitHub queued the run to its end, for the full runs and for the light runs apart.
+The metrics script SHALL report, for each run with one attempt and a started job, the time from the moment GitHub queued the run to the start of its first job. The metrics script SHALL report, for each completed run with one attempt that was not cancelled, the time from the moment GitHub queued the run to its end, for each kind of a run apart.
 
 #### Scenario: Full run
 - **WHEN** GitHub queues a run at 18:42:56, its first job starts at 18:43:21, the run passes at 19:04:06, and none of its 25 jobs is skipped
@@ -253,7 +253,7 @@ The metrics script SHALL report, for each run with one attempt and a started job
 - **THEN** the wait of the run is 3 seconds, and the run adds no time of a run
 
 ### Requirement: Light and full runs
-The metrics script SHALL class a run as a light run when the run passed and more than half of its jobs were skipped, and as a full run when at most half of its jobs were skipped. IF a run did not pass and more than half of its jobs were skipped, THEN the metrics script SHALL count the run as a run with an unknown scope, and SHALL NOT put its time in the light runs or in the full runs.
+The metrics script SHALL class a run as a full run when at most half of its jobs were skipped. WHEN a run passed and more than half of its jobs were skipped, the metrics script SHALL class it as a light run with the macOS smoke tests if a macOS job started in it, else as a light run. IF a run did not pass and more than half of its jobs were skipped, THEN the metrics script SHALL count the run as a run with an unknown scope, and SHALL NOT give it a time.
 
 #### Scenario: Light run
 - **WHEN** GitHub queues a run at 02:35:42, the run passes at 02:36:38, and 14 of its 16 jobs are skipped
@@ -261,7 +261,11 @@ The metrics script SHALL class a run as a light run when the run passed and more
 
 #### Scenario: Light run with the macOS smoke tests
 - **WHEN** a run passes in 355 seconds, 10 of its 15 jobs are skipped, and two of the jobs that ran are macOS smoke tests
-- **THEN** its time is in the measurements for the light runs, and the text report says that a light run can include the macOS smoke tests
+- **THEN** its time is in `run_time.light_with_macos`, and not in `run_time.light`
+
+#### Scenario: Light run without a macOS job
+- **WHEN** a run passes, 10 of its 15 jobs are skipped, and no job on a macOS runner started in it
+- **THEN** its time is in `run_time.light`, and not in `run_time.light_with_macos`
 
 #### Scenario: Full run that fails in its first job
 - **WHEN** a run with 125 changed code files fails in its lint job after 62 seconds, and GitHub skips 14 of its 16 jobs
@@ -291,11 +295,11 @@ The metrics script SHALL report the number of runs of the window, the number of 
 - **THEN** the report gives 130 open pull requests and one draft
 
 ### Requirement: Runs for each pull request
-The metrics script SHALL report, for each pull request with at least one run in the window, the number of its runs, where the number of the pull request identifies it. IF a run of a pull request event belongs to no pull request, or to more than one pull request, THEN the metrics script SHALL count the run as a run without a pull request, and SHALL NOT add it to a pull request.
+The metrics script SHALL report, for each pull request with at least one run in the window, the number of its runs, where the number of the pull request identifies it. The metrics script SHALL NOT give a pull request without a run in the window the value 0. IF a run of a pull request event belongs to no pull request, or to more than one pull request, THEN the metrics script SHALL count the run as a run without a pull request, and SHALL NOT add it to a pull request.
 
 #### Scenario: Pull request without a run
 - **WHEN** pull request 49 is open during a window of one day, and it has no run in that window
-- **THEN** pull request 49 adds no value to the runs for each pull request
+- **THEN** pull request 49 adds no value to the runs for each pull request, and `runs_per_pull_request.count` is the number of pull requests with at least one run
 
 #### Scenario: Three pushes to one pull request
 - **WHEN** one pull request has three runs in the window, and later pushes cancelled two of them
