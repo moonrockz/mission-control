@@ -22,11 +22,15 @@ The OpenSpec adapter SHALL make the requirement deltas of a spec delta and of a 
 - **THEN** the document has no requirement delta with the title `Extra`
 
 ### Requirement: OpenSpec adapter views from text snapshots
-The OpenSpec adapter SHALL make the view of each document from the text snapshot that it gets for that document, with the pure view function of the server and a prepared context. The OpenSpec adapter SHALL read no file and SHALL NOT call the command `read_resource_view`. The prepared context SHALL have the classifiers of the rule plan of the bundle of the document and the host limits for Rego classifiers.
+The OpenSpec adapter SHALL use the view that the request made from the text snapshot of a document. WHEN the request has no such view, the OpenSpec adapter SHALL make the view from that text snapshot with the pure view function of the server and a prepared context. The OpenSpec adapter SHALL read no file and SHALL NOT call the command `read_resource_view`. The prepared context SHALL have the classifiers of the rule plan of the bundle of the document and the host limits for Rego classifiers.
 
 #### Scenario: File that changes after the snapshot
 - **WHEN** the server collects the text of a spec delta that has the requirement `Score floor`, and the file loses that requirement before the projection runs
 - **THEN** the document of the projection has the requirement delta `Score floor`
+
+#### Scenario: One evaluation for each document in a scoring request
+- **WHEN** a request projects the intent of a workspace and scores its live items, and a Rego classifier of a rule pack of the workspace that counts its evaluations applies to a spec delta
+- **THEN** the classifier runs one time for that spec delta in that request, and the projection and the scorecard read the same view
 
 #### Scenario: Rego classifier of a workspace pack at a host limit
 - **WHEN** an evaluation of a Rego classifier of a rule pack of the workspace needs as many steps for a spec delta as the host limit for one classifier
@@ -96,7 +100,7 @@ IF a spec delta has no requirement, no rename and no incomplete rename in its st
 - **THEN** the projection has one `EmptySpec` diagnostic for that document
 
 ### Requirement: Classifier problems as diagnostics
-IF the resource view of an OpenSpec document has a fact with the key `classifier-problem` about the full resource, and the origin of that fact is not the resource itself, THEN the OpenSpec adapter SHALL record, for each such fact, one diagnostic of the kind `ParseProblem` for the document, with the value of the fact as its message. The OpenSpec adapter SHALL record that diagnostic with no test of the trust of a rule layer and with no test of the settings of the rule `rego-classifier-failed`.
+IF the resource view of an OpenSpec document has a fact with the key `classifier-problem` about the full resource, THEN the OpenSpec adapter SHALL record one diagnostic of the kind `ParseProblem` for the document for each origin of that fact that is not the resource itself, with the value of the fact as its message. The OpenSpec adapter SHALL record that diagnostic with no test of the trust of a rule layer and with no test of the settings of the rule `rego-classifier-failed`.
 
 #### Scenario: Rename classifier that fails
 - **WHEN** the classifier `openspec-renames` fails for a spec delta that has the requirement `Score floor`
@@ -105,6 +109,10 @@ IF the resource view of an OpenSpec document has a fact with the key `classifier
 #### Scenario: Frontmatter field with the key
 - **WHEN** a main specification has the frontmatter field `classifier-problem: none`, and no classifier fails for that document
 - **THEN** the document has no `ParseProblem` diagnostic
+
+#### Scenario: Frontmatter field equal to a failure
+- **WHEN** the classifier `openspec-renames` fails for a spec delta, and the frontmatter of that document has the field `classifier-problem` with the same value as the problem
+- **THEN** the projection has one `ParseProblem` diagnostic for the document that names `openspec-renames`
 
 #### Scenario: Policy root that turns off the finding
 - **WHEN** the policy root of the workspace turns off the rule `rego-classifier-failed`, and the classifier `openspec-renames` fails for a spec delta

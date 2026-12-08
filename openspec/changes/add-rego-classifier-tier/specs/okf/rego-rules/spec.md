@@ -110,9 +110,13 @@ The input of a Rego classifier SHALL NOT have a field for the path or the identi
 - **WHEN** a Rego classifier calls `time.now_ns()` in two validations that have different instants
 - **THEN** the call gives 0 in the two validations, and the two views of the document are equal
 
-#### Scenario: Change of a different document
-- **WHEN** a caller makes the view of a document, changes a different document of the same bundle and makes the view again
-- **THEN** the two views are equal
+#### Scenario: Change of an unrelated document
+- **WHEN** a caller makes the view of a document, changes the text of a different document of the same bundle, keeps the rule plan, the structure provider, the lexicon, the facts of the caller and the host limits, and makes the view again
+- **THEN** the input of each Rego classifier and the two views are equal
+
+#### Scenario: Change of the lexicon
+- **WHEN** a caller makes the view of a specification, adds to the lexicon a system noun that a requirement of the specification uses, and makes the view again
+- **THEN** the EARS facts in the input of a Rego classifier that runs after the EARS classifier can be different, and the two views can be different
 
 #### Scenario: Document that moves to a different change
 - **WHEN** a caller makes the view of a `tasks.md` of the change `add-thing`, moves the file to the change `add-gate` with no change to its text and makes the view again
@@ -126,8 +130,12 @@ The library SHALL read the value of the target rule of a Rego classifier as a se
 - **THEN** the view has the fact `type: Warning` about the part `0.1`
 
 #### Scenario: Fact about a range
-- **WHEN** the rule gives `{"part": "0.1.0.0", "start": 437, "end": 453, "key": "rename-from", "value": "Old name"}`
-- **THEN** the view has the fact `rename-from: Old name` about the range 437 to 453 in the part `0.1.0.0`
+- **WHEN** the rule gives `{"part": "0.1", "start": 437, "end": 453, "key": "rename-from", "value": "Old name"}`, and the range of the section `0.1` is 413 to 492
+- **THEN** the view has the fact `rename-from: Old name` about the range 437 to 453 in the part `0.1`
+
+#### Scenario: Full line that starts with a list marker
+- **WHEN** the rule gives a fact about the range 437 to 453 of the line `- FROM: Old name` in the list item `0.1.0.0`, whose range starts at 439 after the marker `- `
+- **THEN** the view has no fact from that classifier
 
 #### Scenario: Fact about a part with a selector in a named scheme
 - **WHEN** the rule gives `{"part": "2", "key": "type", "value": "Slide"}`, and the selector of the part `2` is in a named scheme
@@ -180,7 +188,7 @@ IF a Rego classifier raises `EvalError`, gives an output that is not valid or fa
 
 #### Scenario: Step budget
 - **WHEN** the Rego classifier `runbook-warning` exceeds its step budget for a document, and an earlier classifier gave the fact `type: Step` about the part `0.1`
-- **THEN** the view has the fact `type: Step` about the part `0.1`, and the full resource has one fact `classifier-problem` whose value starts with `runbook-warning:`
+- **THEN** the view has the fact `type: Step` about the part `0.1`, and the full resource has one fact `classifier-problem` whose value starts with `runbook-warning in rules/team.yaml:`, where `rules/team.yaml` is the pack of the classifier
 
 #### Scenario: Classifier after a failure
 - **WHEN** the first Rego classifier of a pack fails for a document, and the second Rego classifier gives `type: Warning` about the part `0.1`
@@ -189,6 +197,17 @@ IF a Rego classifier raises `EvalError`, gives an output that is not valid or fa
 #### Scenario: Origin of the problem fact
 - **WHEN** the Rego classifier `decision-risk` of a policy file of the bundle `design` fails for a document
 - **THEN** the fact `classifier-problem` of that document has the origin of the bundle layer of `design`
+
+### Requirement: Rego classifier problem value
+The value of a fact `classifier-problem` SHALL start with the name of the classifier, the word `in` and its rule source, which is the path of its rule pack or standalone policy as the rule plan names it, or the word `profile` and the name of its built-in profile. The value SHALL then have a colon, a space and the cause.
+
+#### Scenario: Two classifiers with one name in two sources
+- **WHEN** the policy files `rules/a.rego` and `rules/b.rego` of the bundle `design` each have the Rego classifier `decision-risk`, and the two classifiers exceed their step budgets for `/decisions/adr-1.md`
+- **THEN** the view has two facts `classifier-problem`, one with a value that starts with `decision-risk in rules/a.rego:` and one with a value that starts with `decision-risk in rules/b.rego:`
+
+#### Scenario: Classifier of a built-in profile
+- **WHEN** the classifier `openspec-renames` exceeds its step budget for a spec delta
+- **THEN** the value of the fact `classifier-problem` starts with `openspec-renames in profile openspec:`
 
 ### Requirement: Rego classifier problem fact and other classifiers
 The library SHALL give no classifier, of each tier, a fact with the key `classifier-problem` in its input. A classifier rule SHALL NOT read a fact with the key `classifier-problem` for its keys `in` and `inside`. The view SHALL keep each fact with the key `classifier-problem` for the readers of diagnostics.
@@ -207,10 +226,10 @@ The library SHALL give no classifier, of each tier, a fact with the key `classif
 
 #### Scenario: Sequence of the three tiers
 - **WHEN** a Rego classifier, then a pattern classifier rule, then a classifier in code run for a document, and the Rego classifier fails
-- **THEN** the view is equal to the view without the Rego classifier, plus the fact `classifier-problem` of that classifier
+- **THEN** the view is equal to the view in which the Rego classifier gives no fact and takes the same steps from the total for one view, plus the fact `classifier-problem` of that classifier
 
 ### Requirement: Rego classifier failure finding
-WHEN a caller validates with a rule plan, the library SHALL make the view of each document that a Rego classifier of a rule pack or of a standalone policy applies to. WHEN the view of a document has a fact with the key `classifier-problem` about the full resource, and the origin of that fact is not the resource itself, the library SHALL report, for each such fact, one finding with the rule `rego-classifier-failed` at the path of that document, with the value of the fact in its message.
+WHEN a caller validates with a rule plan, the library SHALL make the view of each document that a Rego classifier of a rule pack or of a standalone policy applies to. WHEN the view of a document has a fact with the key `classifier-problem` about the full resource, the library SHALL report one finding with the rule `rego-classifier-failed` at the path of that document for each origin of that fact that is not the resource itself, with the value of the fact in its message.
 
 #### Scenario: Finding for a failed classifier
 - **WHEN** a caller validates a bundle in which the classifier `runbook-warning` exceeds its step budget for `/runbooks/restart.md`
@@ -223,6 +242,14 @@ WHEN a caller validates with a rule plan, the library SHALL make the view of eac
 #### Scenario: Frontmatter field with the key
 - **WHEN** a document has the frontmatter field `classifier-problem: none`, and no classifier fails for that document
 - **THEN** the report has no finding with the rule `rego-classifier-failed` for that document
+
+#### Scenario: Frontmatter field equal to a failure
+- **WHEN** the classifier `runbook-warning` of a pack of the policy root fails for `/runbooks/restart.md`, and the frontmatter of that document has the field `classifier-problem` with the same value as the problem
+- **THEN** the report has one finding with the rule `rego-classifier-failed` for `/runbooks/restart.md`
+
+#### Scenario: Equal problem from two rule layers
+- **WHEN** the policy root and the bundle `ops` each use a pack at the path `rules/team.yaml` with the Rego classifier `runbook-warning`, and the two classifiers fail with the same cause for `/runbooks/restart.md`
+- **THEN** the report has two findings with the rule `rego-classifier-failed` for `/runbooks/restart.md`
 
 ### Requirement: Rego classifier failure finding without a trust test
 The library SHALL report the finding `rego-classifier-failed` for a failed Rego classifier of each rule layer and of a built-in profile, with no test of the trust of a rule layer. IF a rule layer below the policy root turns off the rule `rego-classifier-failed` or changes its severity, THEN the rule plan SHALL keep the rule and its severity and SHALL report a `rule-override-refused` finding.
@@ -290,6 +317,10 @@ The library SHALL take the effective budget of each Rego classifier of a rule pa
 #### Scenario: No rest
 - **WHEN** the total for one view is 5000 steps, and the first Rego classifier has the budget 5000
 - **THEN** the library does not evaluate the second Rego classifier, and the second classifier fails with a problem that names the host limit of 5000 steps for one view
+
+#### Scenario: Failed classifier that used the total
+- **WHEN** the total for one view is 5000 steps, the first Rego classifier of a pack has the budget 5000 and gives an output that is not valid, and the second Rego classifier of that pack gives its facts when it runs alone
+- **THEN** the second classifier fails with a problem that names the host limit of 5000 steps for one view, and the view is equal to the view in which the first classifier gives no fact with the same budget, plus the two facts `classifier-problem`
 
 #### Scenario: View of the next document
 - **WHEN** the Rego classifiers use the total for the view of one document
