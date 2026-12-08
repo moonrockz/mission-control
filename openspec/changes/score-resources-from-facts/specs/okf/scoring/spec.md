@@ -21,18 +21,22 @@ change add-status
 ## ADDED Requirements
 
 ### Requirement: Points values
-The library SHALL accept a points value only when its text is a decimal number in plain notation that is zero or more and 100 or less. IF the text has a sign, an exponent or a character that is not a digit or the decimal point, THEN the library SHALL raise a typed error that names the text.
+The library SHALL accept a points value only when its text has one or more digits and then, optionally, a decimal point with one to six digits, and its value is 100 or less. IF a text is not such a text, THEN the library SHALL raise a typed error that names the text. The library SHALL give equal values for two texts of one number.
 
 #### Scenario: Decimal points
-- **WHEN** a caller makes points from the texts `8`, `0.5` and `0.125`
+- **WHEN** a caller makes points from the texts `8`, `0.5`, `0.125` and `0.000001`
 - **THEN** the library accepts each text and keeps its exact value
 
 #### Scenario: Refused texts
-- **WHEN** a caller makes points from the texts `-1`, `1e2`, `101` and the empty text
+- **WHEN** a caller makes points from the texts `-1`, `1e2`, `101`, `0.1234567`, `.5`, `5.` and the empty text
 - **THEN** the library raises a typed error for each text
 
+#### Scenario: Two texts of one number
+- **WHEN** a caller makes points from the texts `0.50` and `0.5`
+- **THEN** the two values are equal, and the library writes each of them as `0.5`
+
 ### Requirement: Scoring rules
-The library SHALL treat each active rule of a rule plan that has a weight of more than zero as a scoring rule. The library SHALL give each finding of a scoring rule the weight of that rule as its points, and SHALL give each other finding zero points.
+The library SHALL treat each active rule of a rule plan that has a weight of more than zero as a scoring rule. The library SHALL give each finding of a scoring rule whose subject is a resource the weight of that rule as its points, and SHALL give each other finding zero points.
 
 #### Scenario: Rule without a weight
 - **WHEN** a rule plan has the rule `concept-missing-title` with the weight zero and that rule reports a finding
@@ -54,14 +58,14 @@ The library SHALL find the selected targets of each scoring rule in a resource v
 - **THEN** the rule has `proposal.md` as its one selected target
 
 ### Requirement: Part selection of a scoring rule
-The library SHALL take the selected parts of a pack rule from the key `part` of its selector. The library SHALL take the selected parts of a rule in profile code from the document types and the part facts that the rule declares. The library SHALL give no selected part to a pack rule without the key `part` and to a standalone Rego policy.
+The library SHALL take the selected parts of a pack rule from the key `part` of its selector. The library SHALL take the selected parts of a rule in profile code from the function that the rule declares for its scored parts. The library SHALL give no selected part to a pack rule without the key `part` and to a standalone Rego policy.
 
 #### Scenario: Pack rule with a part selector
 - **WHEN** the pack rule `requirement-scenario-limit` has `select: { type: Spec Delta, part: { type: Requirement } }`, the check `parts: { of: { type: Scenario }, min: 0, max: 3 }` and a weight
 - **THEN** the rule has the three requirement parts of `spec.md` as its selected targets
 
 #### Scenario: Rule in profile code
-- **WHEN** a rule in profile code declares the parts with the fact `type: Requirement` in documents of the type `Spec Delta`
+- **WHEN** a rule in profile code declares a function that gives the parts with the fact `type: Requirement` of a spec delta, and no part of a different document
 - **THEN** the rule has the three requirement parts of `spec.md` as its selected targets, and no part of `proposal.md`
 
 #### Scenario: Pack rule with a Rego check
@@ -69,19 +73,27 @@ The library SHALL take the selected parts of a pack rule from the key `part` of 
 - **THEN** the runbook is the one selected target of the rule in that resource, and the finding takes 2 points from the resource and from no part
 
 ### Requirement: Scoring parts from trusted facts
-The library SHALL select the scored parts of each scoring rule with only the facts that the layer of the rule trusts: the facts of that layer, of a higher layer, of the resource itself and of built-in code. The library SHALL apply this rule to a pack rule with a part selector and to a rule in profile code that declares its scored parts.
+The library SHALL select the scored parts of each scoring rule with only the facts that the rule counts: the facts that the layer of the rule trusts, and each fact when the rule has the permit for the facts of lower layers. The library SHALL use, for the scored parts of a rule, the facts that validation uses for the selector and the check of that rule.
 
 #### Scenario: Sections that a bundle names requirements
-- **WHEN** a classifier of the bundle layer gives the fact `type: Requirement` to each section of `spec.md` of the running example, and the rule `openspec-requirement-no-scenario` of the policy root declares the parts with that fact
-- **THEN** the rule has the three requirements as its scored parts, and the resource has the score 97.17
+- **WHEN** a classifier of the bundle layer gives the fact `type: Requirement` to each section of `spec.md` of the running example
+- **THEN** the rule `openspec-requirement-no-scenario` of the policy root has the three requirements as its scored parts, and the resource has the score 97.17
 
 #### Scenario: Lists that a bundle names scenarios
-- **WHEN** a classifier of the bundle layer gives the fact `type: Scenario` to each list, `Hide status` has a list and no scenario, and a pack rule of the policy root has `select: { type: Spec Delta, part: { type: Requirement } }`, `parts: { of: { type: Scenario } }` and the weight 8
-- **THEN** the rule reports `Hide status`, and the part of `Hide status` stays a scored part with the score 92
+- **WHEN** a classifier of the bundle layer gives the fact `type: Scenario` to each list, `Hide status` has a list and no scenario, the configuration turns off `openspec-requirement-no-scenario`, and a pack rule of the policy root has `select: { type: Spec Delta, part: { type: Requirement } }`, `parts: { of: { type: Scenario } }` and the weight 8
+- **THEN** the pack rule reports `Hide status`, and the part of `Hide status` stays a scored part with the score 92
 
 #### Scenario: Fact of the policy root
 - **WHEN** a classifier of a pack that the configuration names gives the fact `type: Step` to the list items of a runbook, and a scoring rule of the same pack selects the parts with that fact
 - **THEN** each such list item is a scored part of the rule
+
+#### Scenario: Rule with the permit for the facts of lower layers
+- **WHEN** a pack rule of the policy root has `select: { type: Runbook, part: { type: Step } }`, a weight and the permit for the facts of lower layers, and only a classifier of the bundle layer gives the fact `type: Step` to the list items of a runbook
+- **THEN** each such list item is a target of the rule in validation and a scored part of the rule, and a finding of the rule on such a list item takes its points from that part
+
+#### Scenario: Same rule without the permit
+- **WHEN** the same pack rule of the policy root does not have the permit, and only a classifier of the bundle layer gives the fact `type: Step`
+- **THEN** the rule has no target in the runbook in validation and no scored part, and the runbook is the one selected target of the rule
 
 ### Requirement: Findings on targets
 The library SHALL attribute each finding of a scoring rule to the innermost selected part of that rule that has the part or the line of the finding. IF no selected part of that rule has the finding, THEN the library SHALL attribute the finding to the resource.
@@ -166,11 +178,15 @@ WHEN a container has a scored member, the library SHALL give the container the m
 - **THEN** the container has the score 94.5
 
 ### Requirement: Rounding of a mean
-The library SHALL round each mean to two decimal places, with a tie away from zero. The library SHALL NOT round the result of a subtraction of points.
+The library SHALL round each mean to two decimal places in one operation, from the exact sum of the scores and their number, with a tie away from zero. The library SHALL NOT round the result of a subtraction of points.
 
 #### Scenario: Mean exactly between two results
 - **WHEN** the scored parts of a resource have the scores 100 and 94.25
 - **THEN** the mean 97.125 gives the score 97.13
+
+#### Scenario: Mean just below a tie
+- **WHEN** the library computes the mean of thirty values of 90 and one value that is `1e-60` less than 89.845
+- **THEN** the mean is 89.99, and the grade of that score is B
 
 #### Scenario: Subtraction after a mean
 - **WHEN** the mean of the scored parts of a resource is 97.17 and the resource itself has one finding with 0.125 points
@@ -210,11 +226,53 @@ The library SHALL give in the scorecard of a resource the lowest score of its sc
 - **THEN** the scorecard of the container names `proposal.md` with the score 85 as the lowest member and has four scored members
 
 ### Requirement: Error findings in a scorecard
-The library SHALL give in each scorecard the number of the findings with the severity error on the target, on its parts and on its members. The library SHALL count a finding with zero points in that number.
+The library SHALL give in each scorecard the number of the findings with the severity error on the target, on its parts and on its members, plus the number of the rule problems of that scorecard. The library SHALL count a finding with zero points in that number.
 
 #### Scenario: Error finding of a rule without a weight
 - **WHEN** a member of a container has one error finding of a rule with the weight zero
 - **THEN** the scorecard of the member and the scorecard of the container each have one error finding
+
+#### Scenario: Rule problem and an error finding
+- **WHEN** a scorecard has one error finding on a part and one rule problem
+- **THEN** the scorecard has two error findings
+
+### Requirement: Rule problems in a scorecard
+IF a scoring rule reports a finding whose subject is not a resource, THEN the library SHALL give that finding no points and SHALL put one rule problem, with the name of the rule, the subject and the message, in each scorecard that it makes with the rule plan of that rule. The library SHALL keep one rule problem for each pair of a rule and a subject, and SHALL give a container each rule problem of its members one time.
+
+#### Scenario: Rego rule that reaches its step limit
+- **WHEN** the standalone Rego rule `runbook-has-owner` has the weight 5, and its evaluation reaches its step limit and reports one error finding on its policy file
+- **THEN** no target loses points, and the scorecard of each document of that rule plan has one rule problem that names `runbook-has-owner` and its policy file
+
+#### Scenario: Message with no path
+- **WHEN** a standalone Rego rule with the weight 5 and the severity warning reports a message with no path
+- **THEN** no target loses points, and the scorecard has one rule problem for the rule, which it counts as one error finding
+
+#### Scenario: Ten findings of one rule on one policy file
+- **WHEN** an embedded Rego check of a pack rule with a weight fails for each of ten documents, and each failure is a finding on the pack
+- **THEN** the scorecard has one rule problem for that rule and that pack
+
+#### Scenario: Same rule problem in four members
+- **WHEN** the scorecards of the four documents of `add-status` each have the same rule problem, and no target has an error finding
+- **THEN** the scorecard of the container has one rule problem and one error finding
+
+#### Scenario: Rule without a weight
+- **WHEN** a rule with the weight zero reports a finding on its policy file
+- **THEN** the scorecard has no rule problem
+
+### Requirement: Fingerprint and lines in a scorecard
+The library SHALL give in the scorecard of a resource the fingerprint of the text that it scored. The library SHALL give the line where a scored part starts only for a part whose selector is a range of text. IF the text that a caller gives is not the text of the resource view, THEN the library SHALL raise a typed error and SHALL make no scorecard.
+
+#### Scenario: Line of a requirement
+- **WHEN** the part of `Hide status` starts on line 14 of the text of `spec.md`
+- **THEN** the entry of that part has the line 14, and the scorecard has the fingerprint of that text
+
+#### Scenario: Part with a selector in a named scheme
+- **WHEN** a scoring rule selects a part whose selector is a value in a named scheme
+- **THEN** the entry of that part has no line, and a finding with a line is not on that part
+
+#### Scenario: Text of a different revision
+- **WHEN** a caller gives the view of one text of a document and a different text of that document
+- **THEN** the library raises a typed error
 
 ### Requirement: Rubric
 The library SHALL make a rubric from a rule plan. The rubric SHALL have the base score 100, the grade bands, the text of the formula for a part, a resource and a container, and each scoring rule with its weight, its default weight, its source, the layer that defines the rule and the layer that set the weight.
@@ -228,7 +286,7 @@ The library SHALL make a rubric from a rule plan. The rubric SHALL have the base
 - **THEN** the rubric does not list the rule
 
 ### Requirement: Rubric digest
-The library SHALL make a digest of each rubric from the base score, the grade bands, the formula and the weight of each scoring rule in the order of the rule names. Each scorecard SHALL name the digest of the rubric that made its score.
+The library SHALL make a digest of each rubric from the base score, the grade bands, the formula and the name and the weight of each scoring rule in the order of the rule names. Each scorecard SHALL name the digest of the rubric that made its score.
 
 #### Scenario: Same rules in another order
 - **WHEN** two rule plans have the same scoring rules with the same weights and define them in a different order
@@ -237,6 +295,10 @@ The library SHALL make a digest of each rubric from the base score, the grade ba
 #### Scenario: Changed weight
 - **WHEN** the weight of one scoring rule changes from 8 to 12
 - **THEN** the rubric has a different digest
+
+#### Scenario: Changed selector with the same name and weight
+- **WHEN** one scoring rule gets a different selector and keeps its name and its weight
+- **THEN** the rubric has the same digest
 
 ### Requirement: Same scores on each target
 The library SHALL compute each score with exact decimal arithmetic and without I/O. The library SHALL give the same scorecards for the same rule plan, resource views and findings on the wasm, wasm-gc, js and native targets.

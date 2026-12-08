@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Default weights of the OpenSpec rules
-The OpenSpec profile SHALL give the rule `openspec-requirement-no-shall` the default weight 12 and the rule `openspec-requirement-no-scenario` the default weight 8. The profile SHALL declare, as the scored parts of these two rules, the parts with the fact `type: Requirement` in each specification and in each spec delta. The profile SHALL give each other rule of the OpenSpec checks the default weight zero.
+The OpenSpec profile SHALL give the rule `openspec-requirement-no-shall` the default weight 12, the rule `openspec-requirement-no-scenario` the default weight 8, and each other rule of the OpenSpec checks the default weight zero. The profile SHALL declare, as the scored parts of these two rules, the parts of the requirements that the two checks read: each requirement of a specification, and each requirement of the `ADDED` and `MODIFIED` sections of a spec delta.
 
 #### Scenario: Requirement without a scenario
 - **WHEN** a spec of a live change has the requirement `Hide status` with no scenario
@@ -21,12 +21,20 @@ The OpenSpec profile SHALL give the rule `openspec-requirement-no-shall` the def
 - **WHEN** `openspec-requirement-no-shall` reports the requirement `Hide status` on its heading line
 - **THEN** the line is the line where the part of `Hide status` starts, and the finding is on that part
 
+#### Scenario: Removed requirement is not a scored part
+- **WHEN** a spec delta has the requirement `Hide status` with `SHALL` and no scenario in its section `ADDED Requirements` and the requirement `Old status` in its section `REMOVED Requirements`, and only the two requirement rules are scoring rules
+- **THEN** the spec delta has one scored part, the part of `Hide status` with the score 92, and the spec delta has the score 92
+
+#### Scenario: Section that a pack names a requirement
+- **WHEN** a classifier rule of a pack that the configuration names gives the fact `type: Requirement` to the section `Notes` of a spec delta
+- **THEN** the section `Notes` is not a scored part of the two rules, because the two checks do not read it
+
 #### Scenario: Check without a weight
 - **WHEN** `openspec-requirement-not-ears` reports a sentence
 - **THEN** the finding has zero points
 
 ### Requirement: OpenSpec quality rules
-The OpenSpec profile SHALL give a rule set `openspec-quality` that reports each OpenSpec document with fewer than three lines of text, each OpenSpec document without a paragraph of prose, each spec delta without a requirement, and each tasks document without a task. The profile SHALL keep the rule set out of the OpenSpec checks. The rule set SHALL NOT select a document of an archived change.
+The OpenSpec profile SHALL give a rule set `openspec-quality` that reports each OpenSpec document with fewer than three lines of text, each OpenSpec document without a paragraph of prose, each spec delta that has no requirement, no rename and no incomplete rename, and each tasks document without a task. The profile SHALL keep the rule set out of the OpenSpec checks. The rule set SHALL NOT select a document of an archived change.
 
 #### Scenario: Short document
 - **WHEN** a document of a live change has fewer than three lines of text
@@ -37,8 +45,16 @@ The OpenSpec profile SHALL give a rule set `openspec-quality` that reports each 
 - **THEN** `openspec-document-no-summary` reports one finding on the document
 
 #### Scenario: Spec delta without a requirement
-- **WHEN** a spec delta of a live change has no requirement
+- **WHEN** a spec delta of a live change has only the heading `## ADDED Requirements`
 - **THEN** `openspec-spec-no-requirements` reports one finding on the document
+
+#### Scenario: Spec delta with only a rename
+- **WHEN** a spec delta of a live change has only a section `RENAMED Requirements` with one complete pair of a `FROM:` line and a `TO:` line
+- **THEN** `openspec-spec-no-requirements` reports no finding on the document
+
+#### Scenario: Spec delta with only an incomplete rename
+- **WHEN** a spec delta of a live change has only a section `RENAMED Requirements` with a `FROM:` line and no `TO:` line
+- **THEN** `openspec-spec-no-requirements` reports no finding on the document, and the OpenSpec check `openspec-rename-incomplete` reports the rename
 
 #### Scenario: Tasks document without a task
 - **WHEN** the tasks document of a live change has no checklist item

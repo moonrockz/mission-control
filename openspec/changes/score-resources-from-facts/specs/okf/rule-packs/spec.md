@@ -3,11 +3,15 @@
 ## ADDED Requirements
 
 ### Requirement: Rule weight in packs
-The library SHALL accept the key `weight` for a pack rule, with a points value that is zero or more and 100 or less, and SHALL use the weight zero when a rule gives no weight. IF the value of `weight` is not such a points value, THEN the parse SHALL raise an error that names the rule and the line.
+The library SHALL accept the key `weight` for a pack rule, SHALL read its points value from the text of the YAML value, and SHALL use the weight zero when a rule gives no weight. IF the text of `weight` is not a points value, THEN the parse SHALL raise an error that names the rule and the line.
 
 #### Scenario: Decimal weight
 - **WHEN** a pack rule has `weight: 0.5`
 - **THEN** the rule has the weight 0.5 as an exact value
+
+#### Scenario: Weight that a floating-point number does not hold
+- **WHEN** a pack rule has `weight: 0.1`
+- **THEN** the rule has the weight 0.1 as an exact value
 
 #### Scenario: Default weight
 - **WHEN** a pack rule has no `weight` key
@@ -16,6 +20,10 @@ The library SHALL accept the key `weight` for a pack rule, with a points value t
 #### Scenario: Negative weight
 - **WHEN** a pack rule has `weight: -3`
 - **THEN** the parse raises an error that names the rule and the line of the key
+
+#### Scenario: Weight with an exponent or with too many decimal places
+- **WHEN** one pack rule has `weight: 1e0` and a second pack rule has `weight: 100.00000000000000001`
+- **THEN** the parse raises an error for each of the two rules
 
 #### Scenario: Weight of a rule that selects parts
 - **WHEN** a pack rule has `select: { type: Spec Delta, part: { type: Requirement } }`, `parts: { of: { type: Scenario }, min: 0, max: 3 }` and `weight: 0.25`
@@ -55,8 +63,15 @@ The library SHALL return from a merge the default weight and the effective weigh
 - **WHEN** a pack gives `requirement-scenario-limit` the weight 0.25 and the policy root sets the weight 0.5
 - **THEN** the merge gives the rule the default weight 0.25, the effective weight 0.5 and the policy root as the layer that set the weight
 
+### Requirement: Merge order of rules
+The library SHALL order the rules of a merge as follows: the rules of the merge itself, the rules of the built-in rule sets, the rules of the sources of the policy root, and then the rules of the sources of each more specific layer. The library SHALL keep the order of the sources of a layer and the order of the rules of a source.
+
+#### Scenario: Two packs of one bundle layer
+- **WHEN** the bundle layer of the bundle `design` names the packs `dates.yaml` and `iso-dates.yaml` in that order
+- **THEN** each rule of `dates.yaml` is earlier in the merge order than each rule of `iso-dates.yaml`, and each rule of the policy root is earlier than the rules of the two packs
+
 ### Requirement: Rule replacement permit
-The policy root SHALL have the permit to replace each rule. A more specific layer SHALL have the permit to replace a rule only when the policy root marks the rule as overridable or the same layer defines the rule. IF a pack rule has `replaces: RULE` and its layer does not have the permit, THEN the library SHALL keep the named rule active, SHALL run the new rule, and SHALL report a `rule-override-refused` finding that names both rules.
+The policy root SHALL have the permit to replace each rule. A more specific layer SHALL have the permit only for a rule that the policy root marks as overridable or that the same layer defines, and never for a rule of the merge itself. IF a rule replaces an active rule that is earlier in the merge order, and its layer does not have the permit, THEN the library SHALL keep the named rule active, SHALL run the new rule, and SHALL report a `rule-override-refused` finding that names both rules.
 
 #### Scenario: Replacement of a rule that is not overridable
 - **WHEN** the policy root defines `decision-needs-owner` without the overridable mark, and a bundle pack defines `design-decision-needs-owner` with `replaces: decision-needs-owner`
@@ -67,12 +82,16 @@ The policy root SHALL have the permit to replace each rule. A more specific laye
 - **THEN** only `design-decision-needs-owner` runs
 
 #### Scenario: Replacement of a rule of the same layer
-- **WHEN** the first pack of the bundle `design` defines `decision-needs-date`, and the second pack of that bundle defines `decision-needs-iso-date` with `replaces: decision-needs-date`
-- **THEN** only `decision-needs-iso-date` runs for that bundle, and the merge reports no `rule-override-refused` finding
+- **WHEN** the first pack of the bundle `design` defines `decision-needs-date`, the second pack of that bundle defines `decision-needs-iso-date` with `replaces: decision-needs-date`, and the policy root does not mark `decision-needs-date` as overridable
+- **THEN** only `decision-needs-iso-date` runs for that bundle, and the merge reports no `rule-override-refused` finding and no `rule-pack-invalid` finding
 
-#### Scenario: Replacement of a rule of the merge
-- **WHEN** a bundle pack defines a rule with `replaces: rule-override-refused`
-- **THEN** the merge still reports each refused change as a `rule-override-refused` finding, and it reports a finding that names the pack rule
+#### Scenario: Replacement of a rule of the merge by a bundle
+- **WHEN** a bundle pack defines `team-refusals` with `replaces: rule-override-refused`
+- **THEN** the merge still reports each refused change as a `rule-override-refused` finding, `team-refusals` runs, and the merge reports a `rule-override-refused` finding that names `team-refusals` and `rule-override-refused`
+
+#### Scenario: Replacement of a rule of the merge by the policy root
+- **WHEN** a pack of the configuration defines `team-disabled-report` with `replaces: rule-disabled`
+- **THEN** the merge reports no `rule-disabled` finding, as when the configuration turns `rule-disabled` off, and `team-disabled-report` runs
 
 #### Scenario: Replaced scoring rule that is overridable
 - **WHEN** the policy root marks `requirement-scenario-limit`, which has the weight 0.5, as overridable, and a bundle pack defines `team-scenario-limit` with `replaces: requirement-scenario-limit` and `weight: 2`
@@ -81,14 +100,18 @@ The policy root SHALL have the permit to replace each rule. A more specific laye
 ## MODIFIED Requirements
 
 ### Requirement: Rule replacement
-WHEN a pack rule has `replaces: RULE` and its layer has the permit to replace the named rule, the library SHALL turn off the named rule in the layers below the pack and SHALL run the new rule in its place. IF no rule in a layer below has that name, THEN the library SHALL report a `rule-pack-invalid` finding that names both rules.
+WHEN a pack rule has `replaces: RULE`, the named rule is an active rule that is earlier in the merge order, and the layer of the pack has the permit to replace it, the library SHALL turn off the named rule and SHALL run the new rule in its place. IF no active rule that is earlier in the merge order has that name, THEN the library SHALL report a `rule-pack-invalid` finding that names both rules.
 
 #### Scenario: Replace an inherited rule
 - **WHEN** the policy root marks `decision-needs-owner` as overridable, and a bundle pack defines `design-decision-needs-owner` with `replaces: decision-needs-owner`
 - **THEN** only `design-decision-needs-owner` runs for that bundle
 
+#### Scenario: Target that is later in the merge order
+- **WHEN** the first pack of the bundle `design` defines `decision-needs-iso-date` with `replaces: decision-needs-date`, and the second pack of that bundle defines `decision-needs-date`
+- **THEN** the two rules run for that bundle, and the merge reports a `rule-pack-invalid` finding that names both rules
+
 ### Requirement: Rule layers
-The library SHALL merge rule layers in order from the policy root to the most specific layer. A more specific layer SHALL be able to add a rule and raise a severity. A more specific layer SHALL be able to lower a severity, turn off a rule or replace a rule only when the policy root marks the rule as overridable.
+The library SHALL merge rule layers in order from the policy root to the most specific layer. A more specific layer SHALL be able to add a rule and raise a severity. A more specific layer SHALL be able to lower a severity or turn off a rule only when the policy root marks the rule as overridable, and to replace a rule only when the policy root marks the rule as overridable or the same layer defines the rule.
 
 #### Scenario: Lowered severity refused
 - **WHEN** the policy root sets `decision-needs-owner` to `error` without marking it overridable, and a more specific layer sets it to `warn`

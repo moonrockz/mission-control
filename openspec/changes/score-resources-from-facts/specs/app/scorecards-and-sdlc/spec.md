@@ -9,15 +9,15 @@
 ## ADDED Requirements
 
 ### Requirement: Gate input from the scorecard
-WHEN the server evaluates the gates of a live intent item, the server SHALL give the policy the exact score of the item, the lowest score of its scored members, the number of its scored members and the number of its error findings.
+WHEN the server evaluates the gates of a live intent item, the server SHALL give the policy the exact score of the item, the lowest score of its scored members, the number of its scored members, the number of its error findings and the number of its rule problems.
 
 #### Scenario: Decimal score just below the floor
 - **WHEN** a workspace configures `min_scorecard = 95` and an intent item scores 94.99
 - **THEN** the Rego scorecard floor gate fails
 
 #### Scenario: Input of the worked example
-- **WHEN** the live change `add-status` has the score 95.54, the lowest member score 85, four scored members and one error finding
-- **THEN** the policy input has `score` 95.54, `lowest_member_score` 85, `member_count` 4 and `error_findings` 1
+- **WHEN** the live change `add-status` has the score 95.54, the lowest member score 85, four scored members, one error finding and no rule problem
+- **THEN** the policy input has `score` 95.54, `lowest_member_score` 85, `member_count` 4, `error_findings` 1 and `rule_problems` 0
 
 ### Requirement: Default gate policy for error findings and unscored items
 The default policy SHALL fail the gates of an item that has an error finding. WHEN an item has no score, the default policy SHALL pass the scorecard floor gate with the detail `no score`.
@@ -30,8 +30,23 @@ The default policy SHALL fail the gates of an item that has an error finding. WH
 - **WHEN** no scoring rule selects a document of an intent item or a part of such a document
 - **THEN** the item has no score and the scorecard floor gate passes with the detail `no score`
 
+#### Scenario: Spec delta with only a rename
+- **WHEN** the one spec delta of a live change has only one complete rename, and no document of the change has a finding with the severity error
+- **THEN** the item has no error finding, and the error findings gate passes
+
+### Requirement: Scoring rules that did not run
+WHEN a scoring rule of a rule plan of the workspace has a rule problem, the server SHALL give the rule problem in the reply of `read_scorecard` for each target of that plan, and SHALL count it one time in the error findings of each live intent item that has a document of that plan.
+
+#### Scenario: Rego rule that reaches its step limit
+- **WHEN** a standalone Rego rule that the configuration names has the weight 5 and reaches its step limit for the OpenSpec tree, and the live change `add-status` has no other finding
+- **THEN** `evaluate_workspace_sdlc` gives the item one error finding and one rule problem, the error findings gate fails, and the reply of `read_scorecard` for the item names the rule and its policy file one time
+
+#### Scenario: Message with no path
+- **WHEN** a standalone Rego rule that the configuration names has the weight 5 and reports a message with no path
+- **THEN** no document loses points for that message, each live intent item of that plan has one rule problem, and the error findings gate of each such item fails
+
 ### Requirement: Rule plan of a workspace
-The server SHALL make the rule plan for each bundle of a workspace from the `kb` section of the configuration and from the bundle layer of that bundle, with the same merge as `kb validate`. The server SHALL add the rule set `openspec-quality` and the dictionary hygiene rules to the policy root.
+The server SHALL make the rule plan for each bundle of a workspace from the `kb` section of the configuration and from the bundle layer of that bundle, with the same merge as `kb validate`. The server SHALL add the `openspec` profile, the rule set `openspec-quality` and the dictionary hygiene rules to the sources of the policy root, each only when the configuration does not name that source.
 
 #### Scenario: Weight from the project configuration
 - **WHEN** the project configuration of a workspace has `kb.weight` with the entry `openspec-requirement-no-scenario` and the value `20`
@@ -41,6 +56,10 @@ The server SHALL make the rule plan for each bundle of a workspace from the `kb`
 - **WHEN** the project configuration has `kb.disable` with `openspec-document-too-short`
 - **THEN** the rule reports no finding and is not in the rubric
 
+#### Scenario: Configuration that names the OpenSpec profile
+- **WHEN** the project configuration has `kb.use = ["openspec", "./rules/decisions.yaml"]`
+- **THEN** the rule plan has each rule of the `openspec` profile one time, and the merge reports no finding for a rule that is defined two times
+
 #### Scenario: Weighted rule of a bundle layer
 - **WHEN** a pack of the bundle layer of a Knowledge Base bundle defines a rule with a weight, and the configuration gives that rule no weight
 - **THEN** a finding of that rule has zero points, the rule is not in the rubric, and the reply of `read_scorecard` for a document of that bundle names the refused weight in its problems
@@ -49,27 +68,50 @@ The server SHALL make the rule plan for each bundle of a workspace from the `kb`
 - **WHEN** a bundle layer lowers the weight of a rule that the configuration does not mark as overridable
 - **THEN** the weight stays as the configuration sets it, and the reply of `read_scorecard` for a document of that bundle names the refused change in its problems
 
+### Requirement: Rule plan of a document outside each bundle
+WHEN a document of the workspace tree is in no bundle, the server SHALL make the resource view and the scorecard of that document with the rule plan of the policy root and with no more specific layer.
+
+#### Scenario: Markdown file outside each bundle
+- **WHEN** a client invokes `read_resource_view` and `read_scorecard` for `notes/todo.md`, which is in the workspace tree and in no bundle, and no scoring rule of the policy root selects that document
+- **THEN** the view has the facts of the classifiers of the plan of the policy root, and the scorecard has no score and the rubric of that plan
+
 ### Requirement: Classifier rules of the workspace in the server
-The server SHALL make each resource view with the classifiers of the rule plan of the bundle of the document, which are the classifiers of the built-in profiles and the classifier rules of the packs of the workspace. The server SHALL use the same view of a document for the reply of `read_resource_view` and for the score of that document.
+The server SHALL make each resource view with each classifier of the rule plan of the bundle of the document, which includes the classifiers of the built-in profiles and the classifier rules of the packs of the workspace. The server SHALL use the same view of a document for the reply of `read_resource_view` and for the score of that document.
 
 #### Scenario: Team classifier and team scoring rule
 - **WHEN** a pack that the configuration of the workspace names has a classifier rule that gives the fact `type: Step` to the list items of a runbook, and a weighted rule with `select: { type: Runbook, part: { type: Step } }`
-- **THEN** the reply of `read_resource_view` for a runbook has the fact `type: Step` on each such part, and the scorecard of that runbook has one scored part for each such part
+- **THEN** the reply of `read_resource_view` for a runbook has the fact `type: Step` on each such part, the scorecard of that runbook has one scored part for each such part, and `mission-control kb validate` gives that rule the same parts as its targets
+
+#### Scenario: Fact of a team pack only
+- **WHEN** a pack that the configuration names gives the fact `type: Step` to a list item of `docs/runbook.md`, and no other classifier gives that fact
+- **THEN** the reply of `read_resource_view` gives the fact with the origin of the policy root, and without the built-in origin
+
+#### Scenario: Fact of a team pack and of built-in code
+- **WHEN** a pack that the configuration names gives the fact `type: Purpose` to the section `Purpose` of `docs/guide.md`, and the built-in classifier of the server gives the same fact
+- **THEN** the reply of `read_resource_view` gives the fact one time, with the built-in origin and with the origin of the policy root
+
+#### Scenario: Fact of a pack of a bundle layer
+- **WHEN** a pack of the bundle layer of the bundle `team-x` gives the fact `type: Step` to a section of a document of that bundle, and no other classifier gives that fact
+- **THEN** the reply of `read_resource_view` gives the fact with the origin of the bundle layer of `team-x` only
 
 #### Scenario: Workspace without a pack
-- **WHEN** the configuration of a workspace names no pack
-- **THEN** the views have the facts of the built-in profiles only, as before this change
+- **WHEN** the configuration of a workspace names no pack, and no bundle layer names a pack
+- **THEN** each view has the facts of the metadata of its document, the facts of the built-in classifiers and, for a document of a live intent item, the containment fact of the server, and no fact from a pack
 
 ### Requirement: Containment facts of live intent items
-The server SHALL state, for each document of a live intent item, one containment fact on the view of that document, with the identifier of the item as its value. The server SHALL state no containment fact for a document of an archived change. The server SHALL give the scoring library the views, and the library SHALL take the members of each item from these facts.
+The server SHALL find the live intent item of each document from the path of the document, before the server makes a resource view. The server SHALL state, for each document of a live intent item, one containment fact on the view of that document, with the identifier of the item as its value and with the built-in origin. The server SHALL state no containment fact for a document of an archived change.
 
 #### Scenario: Document of a live change
 - **WHEN** a client invokes `read_resource_view` for `proposal.md` of the live change `add-status`
-- **THEN** the reply has a fact about the full resource with the key `member-of` and the identifier of the item `add-status` as its value
+- **THEN** the reply has a fact about the full resource with the key `member-of`, the identifier of the item `add-status` as its value, and the built-in origin
 
 #### Scenario: Document of an archived change
 - **WHEN** a client invokes `read_resource_view` for a document of an archived change
-- **THEN** the reply has no fact with the key `member-of`
+- **THEN** the reply has no fact with the key `member-of` that has the built-in origin
+
+#### Scenario: Archived document with the frontmatter field
+- **WHEN** a document of an archived change has the frontmatter field `member-of` with the identifier of the live change `add-status`
+- **THEN** the reply of `read_resource_view` has that fact with the origin of the resource itself only, and the document is not a member of `add-status`
 
 #### Scenario: Live item without a document
 - **WHEN** a live intent item has no document
@@ -94,7 +136,7 @@ WHEN a client invokes `evaluate_workspace_sdlc`, the server SHALL give each live
 - **THEN** the rollup of the workspace has no score
 
 ### Requirement: Scorecard of one target
-WHEN a client invokes `read_scorecard` for a document, a live intent item or the workspace, the server SHALL return the scorecard of that target with its entries, its findings with their points, and the rubric of its rule plan. The command SHALL write nothing and SHALL make no binding for a resource. IF the target is not in the workspace, THEN the server SHALL refuse the command with a message that names the target.
+WHEN a client invokes `read_scorecard` for a document, a live intent item or the workspace, the server SHALL return the scorecard of that target with its entries, its findings with their points, its rule problems, and the rubric of its rule plan. The command SHALL write nothing and SHALL make no binding for a resource. IF the target is not in the workspace, THEN the server SHALL refuse the command with a message that names the target.
 
 #### Scenario: Scorecard of a spec
 - **WHEN** a client invokes `read_scorecard` for `spec.md` of the change `add-status`
@@ -111,6 +153,21 @@ WHEN a client invokes `read_scorecard` for a document, a live intent item or the
 #### Scenario: No write for a read
 - **WHEN** a client invokes `read_scorecard` for a document that has no binding
 - **THEN** `.mission-control/resources.jsonl` does not change
+
+### Requirement: Fingerprint and lines of a document scorecard
+The server SHALL give, in the reply of `read_scorecard` for a document, the fingerprint that `read_document_text` gives for the same content of the file. The server SHALL give the file line where a scored part starts only for a part that has a range of text, and SHALL give the file line of a finding only when the finding has a line.
+
+#### Scenario: Text and scorecard of one file
+- **WHEN** a client invokes `read_document_text` and `read_scorecard` for one file that does not change between the two commands
+- **THEN** the two replies have equal fingerprints
+
+#### Scenario: Scored part without a range of text
+- **WHEN** a scoring rule selects a part whose selector is a value in a named scheme
+- **THEN** the entry of that part in the reply of `read_scorecard` has a score and no line
+
+#### Scenario: Scorecard of an item
+- **WHEN** a client invokes `read_scorecard` for a live intent item
+- **THEN** the reply has no fingerprint
 
 ### Requirement: Scoring inspector tab in the Knowledge Base reader and Review
 WHILE a user views a document in the Knowledge Base reader or Review, the UI SHALL show a `Scoring` inspector tab after the `Comments` tab, with the score and the grade of the document, each scored part with its score, the lowest part, and each finding with its rule, its severity, its message and its points. WHILE viewing a mounted document outside the workspace, the tab SHALL state that a score is not available and SHALL show no scorecard.
@@ -150,8 +207,15 @@ WHILE the inspector shows the `Scoring` tab, the UI SHALL show the grade of the 
 - **WHEN** a user selects the `Scoring` tab while reading `docs/guide.md` and then follows a link to `docs/setup.md` in the Knowledge Base reader
 - **THEN** the inspector shows the `Scoring` tab of `docs/setup.md`
 
+### Requirement: Rule problems in the Scoring tab
+WHEN the scorecard of the open target has a rule problem, the UI SHALL show in the `Scoring` tab, before the scored parts, each rule problem one time with the name of the rule, its subject and its message, and SHALL state that the score is not complete.
+
+#### Scenario: Rego rule that did not run
+- **WHEN** the scorecard of the open document has one rule problem for the rule `runbook-has-owner` and the policy file `rules/runbooks.rego`
+- **THEN** the `Scoring` tab shows, before the scored parts, one line with `runbook-has-owner`, `rules/runbooks.rego` and the message, and the words that the score is not complete
+
 ### Requirement: Finding and part links in the Scoring tab
-WHEN a user activates a finding that has a line, or a scored part, in the `Scoring` tab of an in-workspace document, the UI SHALL select the `Source` mode of the reader, SHALL move the Source view to that line, and SHALL keep the `Scoring` tab selected. The UI SHALL show a finding without a line as text with no control. The UI SHALL show no highlight and no pin in the document for a finding.
+WHEN a user activates a finding that has a line, or a scored part that has a line, in the `Scoring` tab of an in-workspace document, the UI SHALL select the `Source` mode of the reader, SHALL move the Source view to that line, and SHALL keep the `Scoring` tab selected. The UI SHALL show a finding or a part without a line as text with no control. The UI SHALL show no highlight and no pin in the document for a finding.
 
 #### Scenario: Finding on a requirement
 - **WHEN** a user reads `spec.md` of the change `add-status` in Review's Structured mode and activates, in the `Scoring` tab, the finding of `openspec-requirement-no-scenario` on line 14
@@ -169,9 +233,28 @@ WHEN a user activates a finding that has a line, or a scored part, in the `Scori
 - **WHEN** the finding of `dictionary-deprecated-synonym` for `proposal.md` has no line
 - **THEN** the `Scoring` tab shows the finding as text with no control
 
+#### Scenario: Scored part without a line
+- **WHEN** the entry of a scored part has no line, because the part has no range of text
+- **THEN** the `Scoring` tab shows the part with its score as text with no control
+
 #### Scenario: No mark for a finding in the document
 - **WHEN** a user reads `spec.md` of the change `add-status` in Preview mode, and `Hide status` has a finding
 - **THEN** the rendered document has no highlight and no pin for the finding, and a click on the mark of a comment thread still selects the `Comments` tab
+
+### Requirement: Scorecard and text of one fingerprint
+The UI SHALL make a finding or a scored part of the `Scoring` tab a control only while the fingerprint of the scorecard is equal to the fingerprint of the text of the reader. IF the two fingerprints are different, THEN the UI SHALL show each finding and each part as text with no control and SHALL load the text and the scorecard again one time. IF the two are different after that load, THEN the UI SHALL show a notice that the document changed.
+
+#### Scenario: Paragraph that a user adds after the scorecard was read
+- **WHEN** the UI has the scorecard of a document, a user adds a paragraph before the requirement `Hide status` in the file, and the reader loads the new text
+- **THEN** the `Scoring` tab shows no control for the finding on `Hide status`, the UI reads the scorecard again, and the finding of the new scorecard goes to the heading line of `Hide status` in the new text
+
+#### Scenario: Text of the reader is not loaded
+- **WHEN** the UI has the scorecard of a document and the reader has no text of that document
+- **THEN** the `Scoring` tab shows each finding and each part as text with no control
+
+#### Scenario: Fingerprints that stay different
+- **WHEN** the text and the scorecard have different fingerprints also after the UI loaded them again
+- **THEN** the `Scoring` tab shows the scorecard with no control and a notice that the document changed
 
 ### Requirement: Rubric in the Scoring tab
 The UI SHALL show the rubric at the end of the `Scoring` tab, with the formula for a part, a document and a container, the grade bands, and each scoring rule with its weight, its source and the layer that set the weight. The UI SHALL show the rubric also when the target has no score.
@@ -212,3 +295,14 @@ WHEN a target has no score, the UI SHALL show the words `No score` in place of a
 #### Scenario: Item without a score on the Plan board
 - **WHEN** a live intent item has no score
 - **THEN** its card on the `Plan` board shows `No score` and no grade letter
+
+### Requirement: Reply that the UI cannot decode
+IF the UI cannot decode the reply of `evaluate_workspace_sdlc`, of `save_workspace_workflow` or of `read_scorecard`, THEN the UI SHALL show a notice that names the command and that says to load the page again. The UI SHALL NOT state in that notice that a save failed.
+
+#### Scenario: Evaluation reply in a different form
+- **WHEN** the UI gets a reply of `evaluate_workspace_sdlc` that it cannot decode, because the server is of a different release
+- **THEN** the UI shows a notice that names `evaluate_workspace_sdlc` and says to load the page again
+
+#### Scenario: Save reply in a different form
+- **WHEN** the server saves the workflow settings, and the UI cannot decode the reply of `save_workspace_workflow`
+- **THEN** the UI shows a notice that says to load the page again, and the notice does not say that the settings were not saved

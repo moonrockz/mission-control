@@ -17,28 +17,29 @@ The read model of the change `add-resource-read-model` gives each resource its p
 
 ## What Changes
 
-- A rule gets a weight in points. A weight is an exact decimal number from 0 through 100, such as `8`, `0.5` or `0.125`. A rule with a weight of more than zero is a scoring rule.
-- A weight follows the rule layers, as a severity does. The configuration sets a weight for each rule. Only the configuration makes a scoring rule. A bundle layer can raise the weight of a scoring rule. A bundle layer can lower a weight only when the configuration marks the rule as overridable. Thus a bundle layer does not raise a score.
+- A rule gets a weight in points. A weight is an exact decimal number from 0 through 100 with at most 6 decimal places, such as `8`, `0.5` or `0.125`. A rule with a weight of more than zero is a scoring rule.
+- A weight follows the rule layers, as a severity does. The configuration sets a weight for each rule. Only the configuration makes a scoring rule. A bundle layer can raise the weight of a scoring rule. A bundle layer can lower a weight only when the configuration marks the rule as overridable. Thus a bundle layer does not raise a score, unless the configuration marks a scoring rule as overridable or gives a scoring rule the permit for the facts of lower layers.
 - A new package of `moonrockz/okf` computes scores without I/O:
   - A part that a scoring rule selects has a score of 100 minus the points of its findings.
   - A resource has the mean of its scored parts minus the points of its own findings.
   - A container has the mean of its scored members minus the points of its own findings.
   - A target that no scoring rule selects, and that has no scored part or member, has no score. It does not get 100.
-- A mean is rounded to two decimal places, with a tie away from zero. A grade uses the exact score.
-- A containment fact, `member-of`, says that a resource is in a container. It uses the classification vocabulary of the change `add-resource-read-model`. The server states it for each document of a live intent item, and the scoring package takes the members of a container from it.
-- A rule selects its scored parts, and a container gets its members, only from facts that are trusted (the decision TRUST-1 of the change `add-resource-read-model`). A classifier of a bundle does not add a scored part to a rule of the configuration, and a frontmatter field does not put a document into a container.
-- A pack rule that selects parts scores those parts. A rule in profile code declares the parts that it scores. A rule with a Rego check scores the full resource.
-- A scorecard has the lowest part or member, the number of scored parts or members, and the number of error findings.
-- A rubric says how a score was made: the base, the grade bands, the formula and each scoring rule with its weight, its source and its layer. A digest names the rubric that made a score.
+- A mean is rounded to two decimal places in one operation from the exact sum, with a tie away from zero. A grade uses the exact score.
+- A containment fact, `member-of`, says that a resource is in a container. It uses the classification vocabulary of the change `add-resource-read-model`. The server finds the live intent item of a document from the path of the document, and it states the fact before it makes the view. The scoring package takes the members of a container from the fact.
+- A rule selects its scored parts with the facts that the rule counts (the decision TRUST-1 of the change `add-resource-read-model`): the facts that its layer trusts, and each fact when the rule has the permit for the facts of lower layers. Validation and the score use the same facts for one rule. Without the permit, a classifier of a bundle does not add a scored part to a rule of the configuration. A container gets its members only from a `member-of` fact with the built-in origin, so a frontmatter field does not put a document into a container.
+- A pack rule that selects parts scores those parts. A rule in profile code declares, with a function, the parts that it scores. The two requirement rules of the OpenSpec profile score the requirements that their checks read, and never a requirement of a `REMOVED` section. A rule with a Rego check scores the full resource.
+- A scoring rule that cannot run, or that reports a finding with no document, makes a rule problem. A rule problem takes no points. It is one time in each scorecard of its rule plan, it counts as an error finding, and the scorecard says that the score is not complete.
+- A scorecard has the lowest part or member, the number of scored parts or members, the number of error findings and the rule problems. The scorecard of a resource has the fingerprint of the scored text.
+- A rubric says how a score was made: the base, the grade bands, the formula and each scoring rule with its weight, its source and its layer. A digest is a label of the rubric for people. It changes with the formula, the bands, and the name and the weight of a scoring rule. It is not a key of a cache.
 - The three scorers of the server become rules. Two of them are rules that the OpenSpec profile has now, with default weights. The others are a new rule set of the OpenSpec profile and two rules of the server for the Prose Term Audit.
-- The gate input gets the exact score, the lowest member, the number of members and the number of error findings. The default gate policy fails an item that has an error finding.
-- The server gets the rule plan of a workspace, with the same merge as `kb validate`. The settings of the plan move out of the CLI packages. With the plan, `read_resource_view` and the scores use the classifier rules of the packs of the workspace.
+- The gate input gets the exact score, the lowest member, the number of members, the number of error findings and the number of rule problems. The default gate policy fails an item that has an error finding or a rule problem.
+- The server gets the rule plan of a workspace, with the same merge as `kb validate`. The settings of the plan move out of the CLI packages. The server adds a built-in profile only when the configuration does not name it, and a document in no bundle uses the plan of the policy root. With the plan, the server has one view of a document, made with each classifier of the plan. `read_resource_view`, the reader and the scores use that view.
 - A new command, `read_scorecard`, gives the scorecard of a document, of a live intent item or of the workspace, with the rubric.
-- The web UI gets a `Scoring` tab in the inspector, after the `Comments` tab, in Review and in the Knowledge Base reader. It shows the score, the scored parts, each finding with its points and, at the end, the rubric and the formula. A click on a finding or on a part goes to its line in Source mode. A document from a mount outside the workspace tree has no score, and the tab says so. The UI cuts a shown score to one decimal place and never rounds it up. The UI computes no score and no grade.
-- **BREAKING**: `moonrockz/mission-control-contracts`. The scores of `WorkspaceSdlc`, `WireItemEvaluation` and `WireDocumentScorecard` change from an integer to an outcome with a decimal score as text. `WireScoreFinding` gets the rule name and the points, and loses the field `scorer`.
+- The web UI gets a `Scoring` tab in the inspector, after the `Comments` tab, in Review and in the Knowledge Base reader. It shows the score, the scored parts, each finding with its points and, at the end, the rubric and the formula. A click on a finding or on a part that has a line goes to that line in Source mode, while the scorecard and the text of the reader have the same fingerprint. A document from a mount outside the workspace tree has no score, and the tab says so. The UI cuts a shown score to one decimal place and never rounds it up. The UI computes no score and no grade.
+- **BREAKING**: `moonrockz/mission-control-contracts`. The scores of `WorkspaceSdlc`, `WireItemEvaluation` and `WireDocumentScorecard` change from an integer to an outcome with a decimal score as text. `WireScoreFinding` gets the rule name and the points, and loses the field `scorer`. The commands `evaluate_workspace_sdlc` and `save_workspace_workflow` return the changed types. A page of the web UI that is open during an upgrade of the server cannot decode them, so a user must load each open page again. From this release, the UI shows a notice to load the page again when it cannot decode such a reply.
 - **BREAKING**: `moonrockz/mission-control-server`. The trait `DocumentScorer`, its three implementations, `default_document_scorers`, `score_document` and `score_to_grade` go.
-- **BREAKING**: `moonrockz/okf`. A rule of a bundle layer or of the command line replaces a rule with `replaces` only when the policy root marks that rule as overridable, or when the same layer defines it. Without the mark, the two rules run and the merge reports a `rule-override-refused` finding. Today a bundle can turn off a rule of the configuration in this way, with its points and its error finding.
-- Scores change for a user. A long document gets a higher score than today, and a floor in `.mission-control/workflow.toml` can need a new value. An item with an error finding fails its gates.
+- **BREAKING**: `moonrockz/okf`. A rule of a bundle layer or of the command line replaces a rule with `replaces` only when the policy root marks that rule as overridable, or when the same layer defines it. Without the mark, the two rules run and the merge reports a `rule-override-refused` finding. Today a bundle can turn off a rule of the configuration in this way, with its points and its error finding. A replacement names a rule that is earlier in the merge order. The policy root can replace each such rule, also a rule of the merge itself, which the merge refuses today.
+- Scores change for a user. A long document gets a higher score than today, and a floor in `.mission-control/workflow.toml` can need a new value. An item with an error finding or a rule problem fails its gates.
 
 Out of scope:
 
@@ -56,22 +57,24 @@ Out of scope:
 - A new kind of check in a rule pack. This change adds a weight to a rule and adds no check.
 - A highlight or a pin in the document for a finding. The marks of a document stay the marks of comment threads.
 - A score for a document from a mount outside the workspace tree.
+- A version handshake between the web UI and the server (owner decision of 2026-12-07).
+- A cache of scorecards.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `okf/scoring`: Points, scoring rules, the scores of a part, a resource and a container, grades, scorecards and the rubric.
+- `okf/scoring`: Points, scoring rules, the scores of a part, a resource and a container, grades, scorecards, rule problems and the rubric.
 
 ### Modified Capabilities
 
-- `app/scorecards-and-sdlc`: The scorer pipeline goes. The server scores from the rule plan of the workspace, uses the classifier rules of its packs, states the containment facts of the live intent items, gives the gates more input, has the command `read_scorecard`, and the UI has the `Scoring` inspector tab.
-- `okf/rule-packs`: A pack rule has a weight, and the layers merge weights. A replacement of a rule by a more specific layer needs the overridable mark.
-- `okf/openspec`: Two OpenSpec checks get default weights, and the profile gets the rule set `openspec-quality`.
-- `cli/configuration`: The `kb` section and the bundle layer accept the key `weight`. A replacement is one of the changes that the stricter-only layers refuse.
+- `app/scorecards-and-sdlc`: The scorer pipeline goes. The server scores from the rule plan of the workspace, uses the classifier rules of its packs, states the containment facts of the live intent items from their paths, reports each scoring rule that did not run, gives the gates more input, has the command `read_scorecard`, and the UI has the `Scoring` inspector tab.
+- `okf/rule-packs`: A pack rule has a weight, and the layers merge weights. The rules of a merge have an order. A replacement names a rule that is earlier in that order, and a more specific layer needs the overridable mark for it, unless the same layer defines the rule.
+- `okf/openspec`: Two OpenSpec checks get default weights and their scored parts, and the profile gets the rule set `openspec-quality`.
+- `cli/configuration`: The `kb` section and the bundle layer accept the key `weight`, as a text or as a number. A replacement is one of the changes that the stricter-only layers refuse.
 - `okf/rego-rules`: A standalone Rego rule replaces a rule only with the same permit.
 - `cli/kb-rules`: `kb rules show` prints no replaced rule for a refused replacement.
-- `contracts/commands`: The command `read_scorecard`, and the wire form of scores and points.
+- `contracts/commands`: The command `read_scorecard`, with the fingerprint and the rule problems, and the wire form of scores and points.
 
 ## Tracking
 
@@ -81,13 +84,13 @@ Out of scope:
 
 ## Impact
 
-- `moonrockz/okf`: a new package `pkgs/okf/scoring`, on four targets, without I/O. The root package gets the type for points. A new dependency on `moonrockz/numerics`. The dependency on `moonrockz/resource` comes from the change `add-resource-read-model`. `pkgs/okf/packs` gets the weight of a rule in the pack format and in the merge. `pkgs/okf/openspec` gets default weights, the scored parts of two checks and the rule set `openspec-quality`. `pkgs/okf/packs` also gets the decoder of the `kb` settings and the type `RuleSourceRef`, which move from the CLI packages.
+- `moonrockz/okf`: a new package `pkgs/okf/scoring`, on four targets, without I/O. The root package gets the type for points. A new dependency on `moonrockz/numerics`. The dependency on `moonrockz/resource` comes from the change `add-resource-read-model`. `pkgs/okf/packs` gets the weight of a rule in the pack format and in the merge. `pkgs/okf/openspec` gets default weights, the function for the scored parts of two checks and the rule set `openspec-quality`. `pkgs/okf/packs` also gets the decoder of the `kb` settings and the type `RuleSourceRef`, which move from the CLI packages.
 - `moonrockz/mission-control-contracts`: a new dependency on `moonrockz/numerics`, the command `read_scorecard`, and the breaking change to the SDLC wire types.
-- `moonrockz/mission-control-server`: the rule plan of a workspace, the classifier rules of its packs in each resource view, the containment facts, the dictionary hygiene rules, the new gate input, the operation for `read_scorecard`, and the removal of the scorer pipeline.
+- `moonrockz/mission-control-server`: the rule plan of a workspace, each classifier of the plan in each resource view, the function that gives the live intent item of a path, the containment facts, the dictionary hygiene rules, the rule problems, the new gate input, the operation for `read_scorecard`, and the removal of the scorer pipeline.
 - `moonrockz/mission-control-cli`: the key `weight` in the `kb` settings. The settings of the rule plan move to `pkgs/okf/packs`, so the server can also use them. The behavior of the CLI does not change.
-- `moonrockz/mission-control-web`: a new dependency on `moonrockz/numerics`, the `Scoring` inspector tab, the new wire types in each place that shows a score, and the removal of the grade bands. `pkgs/server/ui/bundle.mbt` changes with it.
-- `moonrockz/mission-control-tests`: laws for points, the merge of weights, the scores and the digest, and acceptance scenarios for the worked example.
-- `moonrockz/numerics` and `moonrockz/resource`: used. No change to their API.
+- `moonrockz/mission-control-web`: a new dependency on `moonrockz/numerics`, the `Scoring` inspector tab, the new wire types in each place that shows a score, the notice for a reply that the UI cannot decode, and the removal of the grade bands. `pkgs/server/ui/bundle.mbt` changes with it.
+- `moonrockz/mission-control-tests`: laws for points, the merge of weights, the replacements, the scores, the rule problems and the digest, and acceptance scenarios for the worked example and for each case of the adversarial review.
+- `moonrockz/numerics` and `moonrockz/resource`: used, with the API that `add-numerics-decimal` and `add-resource-read-model` give them. No change to their API.
 - `moonrockz/rego`: used for the gates. No change to its API.
 - Dependencies between changes: this change needs `add-numerics-decimal` and `add-resource-read-model`. The requirement `Classifiers of the server` of `app/resource-views` gets a MODIFIED block in this change on the integration branch of wave B, after the pull request of wave A archives `add-resource-read-model`, because that change creates the capability.
 - No file in a workspace changes its format. `.mission-control/workflow.toml` keeps its integer floor.
