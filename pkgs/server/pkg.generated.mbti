@@ -30,6 +30,8 @@ pub fn machine_platform() -> @core.Platform
 
 pub async fn[X] real_folder(@core.FolderPath, reads~ : @async.TaskGroup[X]) -> @core.FolderPath noraise
 
+pub async fn[X] real_folder_strict(@core.FolderPath, reads~ : @async.TaskGroup[X]) -> @core.FolderPath? noraise
+
 pub async fn remove_tree(@core.FolderPath) -> Unit nocancel
 
 pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X]) -> Unit raise ServeError

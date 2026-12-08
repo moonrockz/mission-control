@@ -246,6 +246,35 @@ async test "the real path of a folder is the one that the server saves" {
 }
 
 ///|
+async test "real_folder_strict fails closed on missing path and timeout" {
+  with_folder("mc-files-real-strict-", async fn(folder) {
+    let docs = below(folder, "docs")
+    @fs.mkdir(docs)
+    let link = below(folder, "link")
+    @fs.symlink(target=docs, link)
+    @async.with_task_group(async fn(group) {
+      let strict = async fn(text : String) -> String? {
+        let path = @core.FolderPath(text, test_platform())
+        real_folder_strict(path, reads=group).map(p => p.to_string())
+      }
+      assert_eq(strict(link), Some(canonical_folder(docs).to_string()))
+      assert_eq(strict(below(folder, "missing")), None)
+      let timeout_path = @core.FolderPath(docs, test_platform())
+      let timed_out = limited_folder_strict(
+        timeout_path,
+        reads=group,
+        limit=Duration(20),
+        read=async fn(_) noraise {
+          @async.sleep(200)
+          Some(timeout_path)
+        },
+      )
+      assert_eq(timed_out, None)
+    })
+  })
+}
+
+///|
 async test "a folder that does not answer keeps its path" {
   @async.with_timeout(5000, () => {
     @async.with_task_group(async fn(group) {
