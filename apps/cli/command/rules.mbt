@@ -228,13 +228,7 @@ async fn rules_check(
     }
     let (settings, _) = @settings.kb_settings_of_config(config)
     let base = config_base(config, host.working_dir)
-    let path_platform = host_core_platform(host)
-    let root_use_required_root : String? = match settings.origin_of("kb.use") {
-      Some(Setting(file~, ..)) if is_committed_project_config_origin(
-          file, base, path_platform,
-        ) => Some(base)
-      _ => None
-    }
+    let root_use_required_root = config_use_required_root(config, base)
     let seen : Array[String] = []
     for u in settings.uses {
       guard u is PackPath(text) else { continue }

@@ -17,71 +17,18 @@ priv enum PolicyFileInspect {
 }
 
 ///|
-fn normalize_joined_path(raw : String) -> String {
-  let slash = raw.replace_all(old="\\", new="/")
-  let is_abs = slash.has_prefix("/")
-  let has_drive = slash.length() >= 2 && slash.code_unit_at(1) == 58
-  let prefix = if has_drive {
-    slash[:2].to_owned() + "/"
-  } else if is_abs {
-    "/"
-  } else {
-    ""
-  }
-  let body = if has_drive {
-    let rest = slash[2:].to_owned()
-    if rest.has_prefix("/") {
-      rest[1:].to_owned()
-    } else {
-      rest
-    }
-  } else if is_abs {
-    slash[1:].to_owned()
-  } else {
-    slash
-  }
-  let stack : Array[String] = []
-  for seg_v in body.split("/") {
-    let seg = seg_v.to_owned()
-    if seg.is_empty() || seg == "." {
-      continue
-    }
-    if seg == ".." {
-      if !stack.is_empty() {
-        stack.pop() |> ignore
-      }
-      continue
-    }
-    stack.push(seg)
-  }
-  prefix + stack.join("/")
-}
-
-///|
 /// Joins a relative path string (possibly containing `.` or `..`) onto `base`
-/// without accessing the filesystem. Absolute paths outside `base` are parsed
-/// directly so `check_policy_file` can reject them uniformly.
+/// without accessing the filesystem, using `@core.FolderPath::resolve` so
+/// Windows UNC roots are preserved and drive-relative paths (`C:a.yaml`) are
+/// rejected.
 fn resolve_candidate_path(
   base : @core.FolderPath,
   raw_text : String,
 ) -> @core.FolderPath? {
-  let cleaned = raw_text.replace_all(old="\\", new="/")
-  if cleaned.is_empty() {
+  if raw_text.is_empty() {
     return None
   }
-  let joined = if cleaned.has_prefix("/") ||
-    (cleaned.length() >= 2 && cleaned.code_unit_at(1) == 58) {
-    normalize_joined_path(cleaned)
-  } else {
-    let base_str = base.to_string().replace_all(old="\\", new="/")
-    let combined = if base_str.has_suffix("/") {
-      base_str + cleaned
-    } else {
-      base_str + "/" + cleaned
-    }
-    normalize_joined_path(combined)
-  }
-  Some(@core.FolderPath(joined, base.platform())) catch {
+  Some(@core.FolderPath::resolve(raw_text, base)) catch {
     _ => None
   }
 }
@@ -89,13 +36,23 @@ fn resolve_candidate_path(
 ///|
 /// Inspects a candidate policy file with `@packs.check_policy_file` (real-path
 /// containment inside `required_root`, regular file kind, and <= 2 MiB size)
-/// WITHOUT reading any byte of content.
+/// WITHOUT reading any byte of content. Checks unresolved containment before
+/// touching the filesystem so `../` paths cannot probe external file existence.
 async fn inspect_policy_file_checked(
   display_path~ : String,
   target : @core.FolderPath,
+  base_root : @core.FolderPath,
   required_root : @core.FolderPath,
 ) -> PolicyFileInspect noraise {
   let target_str = target.to_string()
+  let base_root_str = base_root.to_string()
+  let root_str = required_root.to_string()
+  if !@packs.policy_path_contained_in(target_str, base_root_str) &&
+    !@packs.policy_path_contained_in(target_str, root_str) {
+    return InspectRefused(
+      @packs.PolicyFileError::OutsideRoot(path=display_path, root=root_str).message(),
+    )
+  }
   let _ = @fs.kind(target_str, follow_symlink=false) catch {
     err if is_missing(err) => return InspectMissing
     err =>
@@ -114,7 +71,6 @@ async fn inspect_policy_file_checked(
       )
   }
   let real_str = real.to_string()
-  let root_str = required_root.to_string()
   // Check containment BEFORE opening or inspecting the target file so an
   // escaping symlink never touches out-of-workspace files.
   if !@packs.policy_path_contained_in(real_str, root_str) {
@@ -190,9 +146,11 @@ async fn read_inspected_policy_file(
 async fn read_policy_file_checked(
   display_path~ : String,
   target : @core.FolderPath,
+  base_root : @core.FolderPath,
   required_root : @core.FolderPath,
 ) -> PolicyFileRead noraise {
-  match inspect_policy_file_checked(display_path~, target, required_root) {
+  match
+    inspect_policy_file_checked(display_path~, target, base_root, required_root) {
     InspectMissing => PolicyMissing
     InspectRefused(reason) => PolicyRefused(reason)
     InspectOk(real_path~, ..) =>
@@ -258,7 +216,8 @@ async fn prepare_server_candidate_source(
       read_text=() => Err("invalid policy file path `\{display_path}`"),
     )
   }
-  match inspect_policy_file_checked(display_path~, target, required_root) {
+  match
+    inspect_policy_file_checked(display_path~, target, base, required_root) {
     InspectMissing =>
       @packs.CandidateSource(origin~, kind~, size=make_server_source_size(0L), read_text=() => {
         Err("file not found: `\{display_path}`")
@@ -342,9 +301,19 @@ async fn load_committed_project_config(
   for rel in @core.committed_project_config_files {
     let target = match resolve_candidate_path(paths.root, rel) {
       Some(p) => p
-      None => continue
+      None =>
+        return Failed(
+          file=rel,
+          reason="cannot resolve committed configuration path `\{rel}`",
+        )
     }
-    match read_policy_file_checked(display_path=rel, target, paths.real_root) {
+    match
+      read_policy_file_checked(
+        display_path=rel,
+        target,
+        paths.root,
+        paths.real_root,
+      ) {
       PolicyMissing => ()
       PolicyRefused(reason) => return Failed(file=rel, reason~)
       PolicyText(content) => found.push((rel, content))
@@ -391,8 +360,12 @@ async fn discover_workspace_bundles_for_scoring(
             sorted.contains("config.yaml")
           ) {
           has_openspec = true
+          // Do not descend into an OpenSpec tree; it is a single bundle root.
+          continue
         } else if sorted.contains("index.md") {
           okf_roots.push(dir)
+          // Do not split nested sub-indexes into separate bundles (matches kb validate).
+          continue
         }
         for name in sorted {
           if should_skip_walk_dir(name) {
@@ -444,8 +417,8 @@ async fn read_bundle_markdown_files(
           if name.has_suffix(".md") {
             if (Some(@resource.WorkspacePath(child)) catch { _ => None })
               is Some(ws_p) {
-              if read_document(paths, listings, ws_p) is DocumentOf(text, _) {
-                out.push((child, text.as_str()))
+              if read_document_raw(paths, listings, ws_p) is RawOf(raw) {
+                out.push((child, raw))
               }
             }
           } else if listings.names_of(child) is Listed(_) {
@@ -475,8 +448,8 @@ priv struct PreparedBundleMeta {
   own : @packs.KbSettings
   index_failed : String?
   extra_problems : Array[String]
-  bundle_folder : @core.FolderPath
-  real_bundle_root : @core.FolderPath
+  bundle_folder : @core.FolderPath?
+  real_bundle_root : @core.FolderPath?
   pack_paths : Array[String]
 }
 
@@ -732,16 +705,14 @@ async fn load_workspace_rule_plans(
     } else {
       plain
     }
-    let bundle_folder = if b_root.is_empty() {
-      paths.root
+    let bundle_folder : @core.FolderPath? = if b_root.is_empty() {
+      Some(paths.root)
     } else {
-      match resolve_candidate_path(paths.root, b_root) {
-        Some(f) => f
-        None => paths.root
-      }
+      resolve_candidate_path(paths.root, b_root)
     }
-    let real_bundle_root = real_path(bundle_folder) catch {
-      _ => paths.real_root
+    let real_bundle_root : @core.FolderPath? = match bundle_folder {
+      Some(bf) => Some(real_path(bf)) catch { _ => None }
+      None => None
     }
     let pack_paths : Array[String] = []
     if index_failed is None {
@@ -784,13 +755,30 @@ async fn load_workspace_rule_plans(
   for meta in prepared_bundles {
     let list : Array[@packs.CandidateSource] = []
     for text in meta.pack_paths {
-      let cand = prepare_server_candidate_source(
-        text,
-        meta.bundle_folder,
-        meta.real_bundle_root,
-        slot_index,
-        on_policy_file_read,
-      )
+      let cand = match (meta.bundle_folder, meta.real_bundle_root) {
+        (Some(bf), Some(rbr)) =>
+          prepare_server_candidate_source(
+            text, bf, rbr, slot_index, on_policy_file_read,
+          )
+        _ => {
+          let origin = make_server_pack_origin(text)
+          let kind : @packs.CandidateSourceKind = if text.has_suffix(".rego") {
+            StandaloneRego
+          } else {
+            YamlPack
+          }
+          @packs.CandidateSource(
+            origin~,
+            kind~,
+            size=make_server_source_size(0L),
+            read_text=() => {
+              Err(
+                "refused policy file `\{text}`: cannot resolve real path of bundle root `\{meta.root_rel}`",
+              )
+            },
+          )
+        }
+      }
       list.push(cand)
       slot_index += 1
     }
@@ -1114,11 +1102,11 @@ async fn App::read_scorecard(
       let paths = CommentsPaths(ws_root)
       let listings = Listings(paths)
       let ws_path = request_path(path)
-      let (text, _) = command_document(paths, listings, ws_path)
+      let raw = command_document_raw(paths, listings, ws_path)
       let rel = ws_path.to_text()
       let result = self.evaluate_all_scorecards(
         request.workspace,
-        extra_stray=(rel, text.as_str()),
+        extra_stray=(rel, raw),
       )
       match result.doc_replies.get(rel) {
         Some(reply) => reply

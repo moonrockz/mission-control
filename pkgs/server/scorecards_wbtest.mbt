@@ -1181,3 +1181,78 @@ async test "Task 5.5: server plan enforces ADMIT-1 before reading 262145-byte po
     },
   )
 }
+
+///|
+async test "adversarial fixes: double-BOM fingerprint equality, nested index bundle non-splitting, unresolved traversal refusal, and Windows UNC/drive paths" {
+  // Finding #3: resolve_candidate_path preserves Windows UNC and rejects drive-relative paths.
+  let unc_base = @core.FolderPath("\\\\server\\share\\repo", Windows)
+  assert_eq(
+    resolve_candidate_path(unc_base, "rules/a.yaml").map(p => p.to_string()),
+    Some("\\\\server\\share\\repo\\rules\\a.yaml"),
+  )
+  let win_base = @core.FolderPath("C:\\repo", Windows)
+  assert_eq(resolve_candidate_path(win_base, "C:a.yaml"), None)
+
+  with_workspace_app(
+    "sc-adv-fixes",
+    async fn(ws_dir) {
+      let docs = below(ws_dir, "docs")
+      mkdir_p(docs)
+      let sub = below(docs, "sub")
+      mkdir_p(sub)
+      @fs.write_file(
+        below(docs, "index.md"),
+        "---\nokf_version: \"0.3\"\ntitle: Docs\n---\n",
+      )
+      // Finding #8: nested sub/index.md must stay inside outer `docs` bundle.
+      @fs.write_file(
+        below(sub, "index.md"),
+        "---\nokf_version: \"0.3\"\ntitle: Nested\n---\n",
+      )
+      // Finding #4: double BOM + \r\r\n must yield identical fingerprints in read_document_text and read_scorecard.
+      @fs.write_file(
+        below(docs, "bom.md"),
+        "\u{FEFF}\u{FEFF}# Title\r\r\nBody\r\n",
+      )
+    },
+    async fn(app, ws_ref, ws_dir) {
+      let ws_folder = @core.FolderPath::FolderPath(ws_dir, test_platform())
+      let paths = CommentsPaths(ws_folder)
+      let listings = Listings(paths)
+      // Finding #8: only outer `docs` bundle discovered, NOT `docs/sub`.
+      let (_, okf_roots) = discover_workspace_bundles_for_scoring(listings)
+      assert_eq(okf_roots, ["docs"])
+
+      // Finding #9: unresolved traversal refuses as OutsideRoot (never InspectMissing).
+      let escaped = resolve_candidate_path(
+        paths.root,
+        "../../../../nonexistent-outside-policy.yaml",
+      ).unwrap()
+      let insp = inspect_policy_file_checked(
+        display_path="../../../../nonexistent-outside-policy.yaml",
+        escaped,
+        paths.root,
+        paths.real_root,
+      )
+      assert_true(insp is InspectRefused(_))
+
+      // Finding #4: read_document_text and read_scorecard agree on fingerprint.
+      let doc_req : @app.ReadDocumentText = {
+        workspace: ws_ref,
+        path: "docs/bom.md",
+      }
+      let doc_reply : @app.DocumentText = @json.from_json(
+        app.call(@app.read_document_text.name(), doc_req.to_json()),
+      )
+      let sc_json = app.call(
+        @app.read_scorecard.name(),
+        @app.ReadScorecardRequest::{
+          workspace: ws_ref,
+          target: @app.ScorecardTarget::Document(path="docs/bom.md"),
+        }.to_json(),
+      )
+      let sc_reply : @app.ScorecardReply = @json.from_json(sc_json)
+      assert_eq(sc_reply.fingerprint, Some(doc_reply.fingerprint))
+    },
+  )
+}

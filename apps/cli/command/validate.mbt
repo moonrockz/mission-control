@@ -300,9 +300,10 @@ fn to_file_tree_path(
 
 ///|
 /// Probes and checks a policy file (rule pack or standalone Rego policy) in the
-/// CLI before reading its content. Uses `host.config_files.probe` so real OS
-/// size and kind (Regular / Directory / SymLink / Other) are checked before
-/// `read_text`, and refuses files > 2 MiB or leaving `required_root`.
+/// CLI before reading its content. When `required_root` is set, strictly
+/// canonicalizes both paths and verifies containment BEFORE calling
+/// `host.config_files.probe`, failing closed if canonicalization fails so
+/// out-of-root symlink targets are never opened.
 /// Returns `Ok(probed_size)` when allowed (`None` if the backend cannot probe).
 async fn check_cli_policy_file_size(
   host : Host,
@@ -313,22 +314,57 @@ async fn check_cli_policy_file_size(
 ) -> Result[Int64?, String] noraise {
   let platform = host_core_platform(host)
   let os_path = to_os_path_str(store_path, platform)
-  let real_str = match
-    (Some(@core.FolderPath(os_path, platform)) catch { _ => None }) {
-    Some(fp) => (host.real_folder)(fp).to_string()
-    None => os_path
-  }
-  let root_real = match required_root {
+  let (real_str, root_real) : (String, String?) = match required_root {
     Some(r) => {
       let r_os = to_os_path_str(r, platform)
-      match (Some(@core.FolderPath(r_os, platform)) catch { _ => None }) {
-        Some(fp) => Some((host.real_folder)(fp).to_string())
-        None => Some(r_os)
+      let root_fp = @core.FolderPath(r_os, platform) catch {
+        _ =>
+          return Err(
+            "refused policy file `\{display_path}`: invalid root path `\{r}`",
+          )
       }
+      guard (host.real_folder_strict)(root_fp) is Some(resolved_root) else {
+        return Err(
+          "refused policy file `\{display_path}`: cannot resolve real path of root `\{r}`",
+        )
+      }
+      let root_real_str = resolved_root.to_string()
+      let target_fp = @core.FolderPath(os_path, platform) catch {
+        _ =>
+          return Err(
+            @packs.PolicyFileError::OutsideRoot(
+              path=display_path,
+              root=root_real_str,
+            ).message(),
+          )
+      }
+      guard (host.real_folder_strict)(target_fp) is Some(resolved_target) else {
+        return Err("cannot resolve real path of policy file `\{display_path}`")
+      }
+      let target_real_str = resolved_target.to_string()
+      // Check containment BEFORE probing/opening the file so out-of-root
+      // symlink targets are never opened.
+      if !@packs.policy_path_contained_in(target_real_str, root_real_str) {
+        return Err(
+          @packs.PolicyFileError::OutsideRoot(
+            path=display_path,
+            root=root_real_str,
+          ).message(),
+        )
+      }
+      (target_real_str, Some(root_real_str))
     }
-    None => None
+    None => {
+      let resolved = match
+        (Some(@core.FolderPath(os_path, platform)) catch { _ => None }) {
+        Some(fp) => (host.real_folder)(fp).to_string()
+        None => os_path
+      }
+      (resolved, None)
+    }
   }
-  let probed = match to_file_tree_path(os_path, host.platform) {
+  let probe_target = if root_real is Some(_) { real_str } else { os_path }
+  let probed = match to_file_tree_path(probe_target, host.platform) {
     Some(ftp) => host.config_files.probe(ftp)
     None => None
   }
@@ -366,20 +402,20 @@ async fn check_cli_policy_file_size(
 }
 
 ///|
-/// True when `file` is a committed project configuration file (not a local
-/// override, user, or system file).
-fn is_committed_project_config_origin(
-  file : String,
-  config_base : String,
-  platform : @core.Platform,
-) -> Bool {
-  let lower = file.to_lower()
-  if lower.contains(".local.") || lower.contains(".user.") {
-    return false
+/// Returns `Some(config_base)` when `kb.use` came from a committed project
+/// configuration file (`Workspace`, `Member`, or `Legacy`), and `None` when it
+/// came from system, user/global, local override, explicit, or environment
+/// sources.
+fn config_use_required_root(config : @config.Config, base : String) -> String? {
+  let path = @config.KeyPath::parse("kb.use") catch { _ => return None }
+  match config.origins(path) {
+    [] => None
+    list =>
+      match list[list.length() - 1].kind {
+        File(Workspace | Member | Legacy) => Some(base)
+        _ => None
+      }
   }
-  let norm_file = to_os_path_str(file, platform)
-  let norm_base = to_os_path_str(config_base, platform)
-  @packs.policy_path_contained_in(norm_file, norm_base)
 }
 
 ///|
@@ -791,6 +827,7 @@ fn finding_text(
 priv struct Loaded {
   config_settings : @settings.KbSettings
   config_base : String
+  config_use_required_root : String?
   problems : Array[@settings.SettingProblem]
   knowledge : @okf.Knowledge
   set : @okf.DocumentSet
@@ -880,9 +917,11 @@ async fn load_inputs(
     )
   }
   let knowledge = @okf.Knowledge(bundles)
+  let base = config_base(config, host.working_dir)
   {
     config_settings,
-    config_base: config_base(config, host.working_dir),
+    config_base: base,
+    config_use_required_root: config_use_required_root(config, base),
     problems,
     knowledge,
     set,
@@ -1029,15 +1068,7 @@ async fn prepare(
   let caller_facts = cli_containment_caller_facts(workspace_by_bundle_root)
   // Determine whether `kb.use` came from a committed project file (which
   // requires workspace-root containment) or from user/system/local override.
-  let root_use_required_root : String? = match
-    loaded.config_settings.origin_of("kb.use") {
-    Some(Setting(file~, ..)) if is_committed_project_config_origin(
-        file,
-        loaded.config_base,
-        path_platform,
-      ) => Some(loaded.config_base)
-    _ => None
-  }
+  let root_use_required_root = loaded.config_use_required_root
   // Prepare source specs without reading or compiling yet; `load_cli_plan_sources`
   // evaluates PolicyRoot -> BundleLayer -> CommandLine in strict ADMIT-1 order.
   let root_specs : Array[CliSourceSpec] = []

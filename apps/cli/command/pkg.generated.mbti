@@ -114,6 +114,7 @@ pub(all) struct Host {
   desktop_app : async (AppSource, &@moon-lander-logging.Logger) -> &@mission-control-desktop.DesktopProvider raise @mission-control-desktop.ProviderError
   log : async (LogPlan, async (&@moon-lander-logging.Logger) -> Outcome noraise) -> (Outcome, LogEnd) noraise
   real_folder : async (@core.FolderPath) -> @core.FolderPath noraise
+  real_folder_strict : async (@core.FolderPath) -> @core.FolderPath? noraise
   write : async (Out) -> Unit noraise
   stderr_is_terminal : Bool
 }

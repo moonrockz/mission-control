@@ -550,3 +550,48 @@ async test "ADMIT-1 Task 2.9: CLI kb validate and kb rules check enforce plan or
   assert_false(ord_f.contains("cli-rule /a.md"))
   assert_true(ord_f.contains("rule-pack-invalid rules/cli-extra.yaml"))
 }
+
+///|
+async test "adversarial fixes: .local.-named ancestor enforces workspace containment and real_folder_strict fails closed" {
+  // Finding #1: workspace under a folder containing `.local.` still treats
+  // workspace `mission-control.yaml` as committed project config (`File(Workspace)`).
+  let files = [
+    (
+      "tmp.local.work/repo/mission-control.yaml", "kb:\n  use: [../escape.yaml]\n",
+    ),
+    ("tmp.local.work/escape.yaml", owner_pack),
+    ("tmp.local.work/repo/docs/index.md", "---\nokf_version: \"0.3\"\n---\n"),
+    ("tmp.local.work/repo/docs/a.md", "---\ntype: Decision\n---\n# A\n"),
+  ]
+  let base_host : @command.Host = {
+    ..host(files~),
+    working_dir: "/tmp.local.work/repo",
+  }
+  let escaped_out = @command.execute(
+    ["kb", "validate", "--format", "jsonl", "docs"],
+    base_host,
+  )
+  let escaped_f = findings(escaped_out)
+  assert_true(escaped_f.iter().any(f => f.has_prefix("rule-pack-invalid ")))
+  assert_false(escaped_f.contains("decision-needs-owner /a.md"))
+
+  // Finding #2: when `real_folder_strict` returns None under a required root,
+  // containment fails closed without probing or reading the pack.
+  let strict_files = [
+    ("w/mission-control.yaml", "kb:\n  use: [./rules/house.yaml]\n"),
+    ("w/rules/house.yaml", owner_pack),
+    ("w/docs/index.md", "---\nokf_version: \"0.3\"\n---\n"),
+    ("w/docs/a.md", "---\ntype: Decision\n---\n# A\n"),
+  ]
+  let fail_closed_host : @command.Host = {
+    ..host(files=strict_files),
+    real_folder_strict: fn(_) noraise { None },
+  }
+  let fc_out = @command.execute(
+    ["kb", "validate", "--format", "jsonl", "docs"],
+    fail_closed_host,
+  )
+  let fc_f = findings(fc_out)
+  assert_true(fc_f.iter().any(f => f.has_prefix("rule-pack-invalid ")))
+  assert_false(fc_f.contains("decision-needs-owner /a.md"))
+}
