@@ -39,11 +39,27 @@ WHILE the power of ten of each operand of an operation, and of the result that t
 - **THEN** the module raises the digit-limit error, because the exact sum has 536870913 digits
 
 ### Requirement: Limit on the digits of an integer
-The numerics module SHALL have one public limit, `max_digits`, of 10000000 decimal digits for an integer, with the same value on each target. IF an operation needs an integer with more decimal digits than `max_digits`, as an intermediate value, a coefficient of its result, the digits of its text or the digits of a parsed text, THEN the numerics module SHALL raise the digit-limit error `TooManyDigits` with that number of digits before it makes the integer, in place of each other result.
+The numerics module SHALL have one public limit, `max_digits`, of 10000000 decimal digits, the same on each target, and SHALL make no integer of more than 2 times `max_digits` plus 2 digits. IF the coefficient of a result, a parsed text, a converted whole number or a plain notation has more than `max_digits` digits, THEN the numerics module SHALL raise the digit-limit error `TooManyDigits`, with a number of digits above `max_digits` that the value has at least, in place of each other result.
 
 #### Scenario: The limit and the error on each target
 - **WHEN** a test on `wasm`, `wasm-gc`, `js` and `native` multiplies 320 decimals of `1e31250` to get the decimal of `1e+10000000`, and adds the decimal of `1` to that product times `0.1` and to that product
 - **THEN** the first sum has 10000000 digits on each target, and the second addition raises `TooManyDigits` with the number 10000001 on each target
+
+#### Scenario: A carry decides the limit
+- **WHEN** a caller multiplies by `2`, and adds to itself, the decimal of `10^9999999 + 1` and the decimal of `10^10000000 - 1`, each with 10000000 digits
+- **THEN** the two results of the first decimal have 10000000 digits, and each operation on the second decimal raises `TooManyDigits` with the number 10000001
+
+#### Scenario: Rounding of a coefficient with the most digits
+- **WHEN** a caller parses a point followed by 10000000 digits `9`, and asks for its value rounded, its ceiling, its floor and its value truncated, each with no number of places
+- **THEN** the results are `1`, `1`, `0` and `0`, and the module raises no error
+
+#### Scenario: A divisor that grows when it is scaled
+- **WHEN** a caller takes `u` as the decimal of `10^9999999`, and divides `9u + 1` by `u + 1` with -1 places
+- **THEN** the result is the decimal of `10`, and the module raises no error
+
+#### Scenario: A whole number of any size above the limit
+- **WHEN** a caller makes a decimal from the whole numbers `10^10000000`, which ends in a zero, and `10^10000000 + 1`, and from the whole number `10^9999999`
+- **THEN** the module raises `TooManyDigits` for the first two, before a normalization, and gives the decimal of `1e9999999` for the third
 
 #### Scenario: A whole number that is too large for the limit
 - **WHEN** a caller asks for the fourteenth square of `1e32768` as a whole number of any size, and for its remainder by the decimal of `1`
@@ -57,12 +73,16 @@ The numerics module SHALL have one public limit, `max_digits`, of 10000000 decim
 - **WHEN** a caller parses a text of 10000001 digits `9`
 - **THEN** the module raises `TooManyDigits` with the number 10000001
 
+#### Scenario: The canonical text has no limit, and the plain notation has
+- **WHEN** a caller multiplies the decimal of 10000000 digits `9` by `10`, and writes the result as canonical text and in plain notation
+- **THEN** the canonical text has 10000000 digits `9` and then `0`, and the plain notation raises `TooManyDigits` with the number 10000001
+
 #### Scenario: A different error of the operation comes first
 - **WHEN** a caller asks for the remainder of the fourteenth square of `1e32768` and the decimal of `0`, and of the decimal of `1.5` and the fourteenth square
 - **THEN** the module raises the division-by-zero error for the first, and the error for a remainder that is not of whole numbers for the second
 
 ### Requirement: Decimal text parsing
-WHEN a caller parses text that has an optional sign `+` or `-`, ASCII digits on each side of an optional decimal point with at least one digit in total, and an optional exponent of a magnitude of at most 32768, the numerics module SHALL give the decimal with the value of the text. IF the text does not have this form, THEN the numerics module SHALL raise a typed error that holds the text.
+WHEN a caller parses text that has an optional sign `+` or `-`, ASCII digits on each side of an optional decimal point with at least one digit in total, and an optional exponent of a magnitude of at most 32768, the numerics module SHALL give the decimal with the value of the text, or SHALL raise the digit-limit error. IF the text does not have this form, THEN the numerics module SHALL raise a typed error that holds the text.
 
 #### Scenario: Text with a sign, a fraction and an exponent
 - **WHEN** a caller parses the text `-12.50`, `+.5` and `1e3`
@@ -104,7 +124,7 @@ The numerics module SHALL write each decimal as one canonical text, which is the
 - **THEN** the first parse gives a decimal, and the second parse raises the invalid-decimal error
 
 ### Requirement: Plain notation
-The numerics module SHALL write each decimal in plain notation, which has an optional minus sign, digits and an optional fraction, and has no exponent, or SHALL raise the digit-limit error. WHEN a caller parses the plain notation of a decimal, the numerics module SHALL give an equal decimal. WHILE the power of ten of a decimal is from -7 through 20, the numerics module SHALL give the same text for the plain notation and for the canonical text of that decimal.
+The numerics module SHALL write each decimal in plain notation, which has an optional minus sign, digits and an optional fraction, and has no exponent, or SHALL raise the digit-limit error. WHEN a caller parses the plain notation of a decimal, the numerics module SHALL give an equal decimal. WHILE the power of ten of a decimal is from -7 through 20, and the plain notation does not raise, the numerics module SHALL give the same text for the plain notation and for the canonical text.
 
 #### Scenario: Plain notation has no exponent
 - **WHEN** the module writes the decimals of the text `1e21`, `1e-8` and `-1e-8` in plain notation
@@ -188,7 +208,7 @@ WHEN a caller divides a decimal by a decimal that is not zero and gives a number
 - **THEN** the module raises the division-by-zero error
 
 ### Requirement: Remainder of whole numbers
-WHEN a caller asks for the remainder of two decimals that are whole numbers, and the divisor is not zero, the numerics module SHALL give the remainder as a whole-number decimal. IF the divisor is zero, THEN the numerics module SHALL raise the typed division-by-zero error. IF the divisor is not zero and one of the two decimals has a fraction, THEN the numerics module SHALL raise a typed error for a remainder that is not of whole numbers.
+WHEN a caller asks for the remainder of two decimals that are whole numbers, and the divisor is not zero, the numerics module SHALL give the remainder as a whole-number decimal, or SHALL raise the digit-limit error. IF the divisor is zero, THEN the numerics module SHALL raise the typed division-by-zero error. IF the divisor is not zero and one of the two decimals has a fraction, THEN the numerics module SHALL raise a typed error for a remainder that is not of whole numbers.
 
 #### Scenario: Remainder of two whole numbers
 - **WHEN** a caller asks for the remainder of the decimal of `7` and the decimal of `3`
@@ -254,8 +274,19 @@ The numerics module SHALL give the floor of a decimal as the largest whole-numbe
 - **WHEN** a caller asks for the floor and the ceiling of the decimal of `-1.5`
 - **THEN** the floor is `-2` and the ceiling is `-1`
 
-### Requirement: Conversion to and from machine numbers
-The numerics module SHALL make an exact decimal from a 32-bit integer, a 64-bit integer and a whole number of any size. WHEN a caller asks for a decimal as an integer of one of these three kinds, the numerics module SHALL give the integer only for a whole-number decimal in the range of that kind, and no value for each other decimal. IF a caller makes a decimal from a floating-point value that is not finite, THEN the numerics module SHALL raise a typed error.
+### Requirement: Conversion from machine numbers
+The numerics module SHALL make an exact decimal from a 32-bit integer and from a 64-bit integer. WHEN a caller makes a decimal from a whole number of any size, the numerics module SHALL give the exact decimal, or SHALL raise the digit-limit error. IF a caller makes a decimal from a floating-point value that is not finite, THEN the numerics module SHALL raise a typed error.
+
+#### Scenario: Whole numbers convert exactly
+- **WHEN** a caller makes decimals from the 64-bit integer `-9223372036854775808` and from the whole number `123456789012345678901234567890`
+- **THEN** the canonical texts are `-9223372036854775808` and `123456789012345678901234567890`
+
+#### Scenario: A floating-point value that is not a number
+- **WHEN** a caller makes a decimal from the floating-point value NaN or from an infinity
+- **THEN** the module raises the error for a floating-point value that is not finite
+
+### Requirement: Conversion to machine numbers
+WHEN a caller asks for a decimal as a 32-bit integer or as a 64-bit integer, the numerics module SHALL give the integer for a whole-number decimal in the range of that kind, and no value for each other decimal. WHEN a caller asks for a decimal as a whole number of any size, the numerics module SHALL give the whole number for a whole-number decimal, or SHALL raise the digit-limit error, and SHALL give no value for a decimal with a fraction.
 
 #### Scenario: A whole number converts and a fraction does not
 - **WHEN** a caller asks for the decimals of `42` and `42.5` as 32-bit integers
@@ -265,9 +296,9 @@ The numerics module SHALL make an exact decimal from a 32-bit integer, a 64-bit 
 - **WHEN** a caller asks for the decimal of `2147483648` as a 32-bit integer and as a 64-bit integer
 - **THEN** the module gives no value for the 32-bit integer and `2147483648` for the 64-bit integer
 
-#### Scenario: A floating-point value that is not a number
-- **WHEN** a caller makes a decimal from the floating-point value NaN or from an infinity
-- **THEN** the module raises the error for a floating-point value that is not finite
+#### Scenario: Two values with the same number of digits
+- **WHEN** a caller asks for the decimals of `2147483647` and `2147483648` as 32-bit integers
+- **THEN** the module gives `2147483647` for the first decimal and no value for the second decimal
 
 ### Requirement: JSON form of a decimal
 WHEN the numerics module writes a decimal as JSON, the numerics module SHALL write a JSON string that holds the canonical text of the decimal. WHEN the numerics module reads a JSON string that holds text that the decimal parser accepts, the numerics module SHALL give the decimal of that text. IF the JSON value is not a string, or the parser refuses its text, THEN the numerics module SHALL fail with a decode error that names the JSON path of the value.

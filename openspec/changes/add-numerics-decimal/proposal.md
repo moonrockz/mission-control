@@ -8,7 +8,7 @@ The repository already has an exact decimal number. It is in the Rego library (`
 
 Example: a document has three scored parts with the scores `99.5`, `100` and `87.5`. The mean is `287 / 3`, which is `95.666...`. The scorecard needs `95.67`, the gate policy needs the same number as a Rego value, and the web UI needs it from JSON with no loss. One decimal type must do the three.
 
-This change is the first of the campaign for the resource read model and scoring (epic `moonbase-1g5`). It has no behavior that a user sees. The change `score-resources-from-facts` uses it.
+This change is the first of the campaign for the resource read model and scoring (epic `moonbase-1g5`). It has one behavior that a user sees: a Rego policy that needs an integer of more than 10000000 digits fails with the new evaluation error `DecimalLimit`, in place of a value. The change `score-resources-from-facts` uses it.
 
 ## What Changes
 
@@ -25,7 +25,7 @@ This change is the first of the campaign for the resource read model and scoring
 - The tests of the publish script fail when a module of the publish list imports a workspace module that the list does not have. Today they pass when `moonrockz/numerics` is absent from the two copies of the list.
 - **BREAKING**: a constructor of `DecimalError` that is written with the package name of Rego, such as `@value.DivisionByZero`, is no longer valid. Write `@value.DecimalError::DivisionByZero`, or import `moonrockz/numerics`. The repository has three such lines, all in one test file.
 - **BREAKING**: `Decimal::round` and `Decimal::trunc` are no longer valid as function values, such as the argument of `map`, because each gets an optional argument (compiler error 4117). Write `d => d.round()` and `d => d.trunc()`. The repository has no such use.
-- **BREAKING**: `Decimal::add`, `Decimal::sub`, `Decimal::mul` and `Decimal::to_bigint` now raise `DecimalError` (the digit limit). A caller handles the error or adds `raise` to its signature. The callers in Rego change in this change. A Rego policy that needs an integer of more than 10000000 digits gets an evaluation error.
+- **BREAKING**: `Decimal::add`, `Decimal::sub`, `Decimal::mul`, `Decimal::to_bigint` and `Decimal::from_bigint` now raise `DecimalError` (the digit limit). A caller handles the error or adds `raise` to its signature. The callers in Rego change in this change. A Rego policy that needs an integer of more than 10000000 digits fails with the new evaluation error `DecimalLimit` in the default mode and in the strict mode, and not with an undefined result.
 
 Out of scope:
 
@@ -48,7 +48,7 @@ Out of scope:
 
 ### Modified Capabilities
 
-- `rego/engine`: A new requirement. A Rego number is the decimal of `moonrockz/numerics`, and a Rego value keeps its JSON number.
+- `rego/engine`: Three new requirements. A Rego number is the decimal of `moonrockz/numerics`, and a Rego value keeps its JSON number. The digit limit gives the evaluation error `DecimalLimit` in each mode. The integer built-ins check their inputs, and the JSON and YAML readers do not read a number above the limit as a `Double`.
 - `tooling/release`: A new requirement. The publish list has each workspace module that a module of the list imports, before that module.
 
 ## Tracking

@@ -99,6 +99,7 @@ pub fn Decimal::add(self : Decimal, other : Decimal) -> Decimal raise DecimalErr
 pub fn Decimal::sub(self : Decimal, other : Decimal) -> Decimal raise DecimalError
 pub fn Decimal::mul(self : Decimal, other : Decimal) -> Decimal raise DecimalError
 pub fn Decimal::to_bigint(self : Decimal) -> @bigint.BigInt? raise DecimalError
+pub fn Decimal::from_bigint(n : @bigint.BigInt) -> Decimal raise DecimalError
 pub let max_digits : Int = 10000000
 ```
 
@@ -108,24 +109,36 @@ pub let max_digits : Int = 10000000
 
 Owner decision of 2026-12-07 (third batch): one limit on the size of an intermediate integer applies, the same on each target. Above it, an operation raises a typed `DecimalError`. Each result is exact, or a typed error.
 
-The limit is `max_digits`, 10000000 decimal digits. It applies to each integer that an operation of the module makes: an intermediate value, the coefficient of a result, the digits of a parsed text, and the digit characters of a plain notation. Before it makes an integer, the function computes the number of digits that the integer needs, in 64 bits, from the numbers of digits and the powers of ten of its operands. Above the limit it raises `TooManyDigits` with that number, and makes no integer. The test and the error are the same on `wasm`, `wasm-gc`, `js` and `native`, so a result never depends on the target.
+Owner decision 20 of 2026-12-08 (fourth batch): the inputs of an operation are at most `max_digits`, so an intermediate integer has a known upper limit. The operation makes that intermediate, then checks the result. `from_bigint` raises the error. The Rego integer built-ins check their inputs first. The VM gets its own error case in both modes. The YAML reader does not fall back to a `Double`.
 
-The value is far below the smallest limit of a target (about 323 million digits for a `BigInt` on `js`), and far above each value of a score or of a Rego policy in this repository. A coefficient of 10000000 digits uses about 4 MB. The parser gives at most 32768 plus the number of digits of its text to a power of ten, so the sum of two parsed decimals has at most about 65537 digits more than their texts.
+The limit is `max_digits`, 10000000 decimal digits. Each coefficient of a decimal has at most `max_digits` digits, because each function that makes a decimal checks the coefficient of its result, and `from_bigint` checks its input. With inputs of at most `max_digits` digits, the module makes no integer of more than `2 * max_digits + 2` digits. The test and the error are the same on `wasm`, `wasm-gc`, `js` and `native`, so a result never depends on the target.
 
-The functions that make a large integer get the test, and the others get a change only where they make an integer that they do not need:
+A function decides in one of two ways, and each way is exact:
 
-- `add`, `sub` and `mul` raise `TooManyDigits`. Their signature changes. The callers in Rego map the error to an evaluation error, as the call of `div` in `pkgs/rego/builtins/core.mbt` does today.
+- From the lengths alone, when the lengths show that the result is above the limit. The sum of `1e+536870912` and `1` has the coefficient `10^536870912 + 1`, so it has at least 536870913 digits, and the function raises before it makes a power of ten. The same test protects each scale by a power of ten that comes from a power of ten or from `places`: the scaled operand of `add` and `sub`, the dividend of `div` and `div_round`, the whole number of `to_bigint` and `rem`, and the digit characters of `to_plain_string`. The error holds that lower bound.
+- From the value, in each other case. The function makes the intermediate, which has at most `2 * max_digits + 2` digits, and then counts the digits of the coefficient of the result. Lengths alone cannot decide `2 * (10^9999999 + 1)`, which has 10000000 digits, and `2 * (10^10000000 - 1)`, which has 10000001 (from the adversarial review of round 3). The error holds the exact number.
+
+What changes in each function:
+
+- `add`, `sub` and `mul` raise `TooManyDigits`. Their signatures change.
+- `from_bigint` raises `TooManyDigits` for an input of more than `max_digits` digits, before the normalization. `10^10000000` has 10000001 digits and is refused, although its decimal would be `1e+10000000`. Its signature changes.
 - `to_bigint` raises `TooManyDigits` for a whole number of more digits. Its signature changes.
-- `to_int` and `to_int64` give no value from the number of digits and the power of ten alone, with no large integer. Their signature does not change, and they raise no error.
-- `rem` checks the zero divisor, then a fraction, then the digits. `div` and `div_round` test the scaled dividend. `to_plain_string` tests the number of its digit characters. The parser tests the number of digits of its text.
+- `to_int` and `to_int64` give no value from the number of digits and the power of ten when these show that the value is out of range. When the number of digits is equal to that of the bound, they compare the values: `2147483647` gives a 32-bit integer, and `2147483648` gives none. Their signatures do not change, and they raise no error.
+- `rem` checks the zero divisor, then a fraction, then the digits.
+- `round`, `trunc`, `floor` and `ceil` (with and without places) may make `10^n` for a coefficient of `n` digits, which has `n + 1` digits and is inside the bound. Their results have no more digits than the operand plus one, and the result is checked. A point followed by 10000000 digits `9` rounds to `1`, with no error.
+- `div_round` checks each scaled operand, the dividend and also the divisor, which grows for a negative number of places. It compares the remainder with the divisor minus the remainder for a tie, so it does not double the remainder.
 - `Compare` makes no integer with more digits than its operands. It computes the number of digits plus the power of ten in 64 bits, so a large coefficient cannot wrap the sum.
-- `round`, `trunc`, `floor`, `ceil`, `neg`, `abs` and `to_string` make no integer with more digits than the operand. They do not raise.
+- `neg`, `abs` and `to_string` make no new digits. `to_string` writes a coefficient of 10000000 digits with power `1` as 10000001 characters: the canonical text has no limit, and the plain notation of the same decimal raises.
 
-`from_bigint` stays total, and it accepts a `BigInt` with more digits than the limit. An operation on that decimal that needs a new integer above the limit raises.
+The policy engine of Rego (see the `rego/engine` delta):
+
+- Each Rego built-in that computes a whole number checks its inputs before the computation. `bits.lsh` refuses a shift whose result has more than `max_digits` digits before it shifts. `bits.and`, `bits.or`, `bits.xor`, `bits.negate`, `bits.rsh`, `numbers.range` and `numbers.range_step` make a result of at most one digit more than their inputs, and `from_bigint` checks it.
+- A built-in that gets `TooManyDigits` raises a new built-in failure that keeps the cause, and not the message `divide by zero`. The VM maps it to the new evaluation error `EvalError::DecimalLimit(name~ : String, digits~ : Int64)`, in the default mode and in the strict mode. In the default mode, each other built-in failure still gives an undefined result, as OPA does: `1 / 0` stays undefined.
+- The YAML reader of a Rego value (`Value::from_yaml`) and the JSON reader raise `ValueError::InvalidNumber` with the cause `TooManyDigits`, and do not read the number as a `Double`. Today the YAML reader catches each parser error and reads the `Double`, so a real of 10000001 digits would become `0.5` (from the adversarial review of round 3).
 
 The limit is not the exponent fault of RANGE-1. A product of two compact decimals, such as `1e+536870912` times `1e-536870912`, makes no large integer and gives `1`. The sum `1e+536870912 + 1` needs 536870913 digits and raises.
 
-This is a third breaking item for a caller of `moonrockz/rego`: `add`, `sub`, `mul` and `to_bigint` now raise `DecimalError`. A caller handles the error, or adds `raise` to its own signature.
+This is a third breaking item for a caller of `moonrockz/rego`: `add`, `sub`, `mul`, `to_bigint` and `from_bigint` now raise `DecimalError`, and a policy can fail with `EvalError::DecimalLimit`. A caller handles the error, or adds `raise` to its own signature.
 
 Alternative: a limit for each target, at the size where that target fails. A result then depends on the target, and `js` fails with a `RangeError` that is not typed.
 
@@ -173,7 +186,7 @@ The scorer has the sum `287` and divides it by `3`: `sum.div_round(count, places
 
 `div` gives at least 50 significant digits. A rounding of that result is a second rounding, and it can go the wrong way. Thirty scores of `90` and one of `89.845 - 1e-60` have the sum `2789.845 - 1e-60`. The exact mean is below `89.995`, so its value with two places is `89.99`. `div` gives exactly `89.995`, and a rounding of that gives `90`. In the change `score-resources-from-facts`, the two values are in different grade bands. A scratch copy of the type with both functions gave `89.99` and `90` on four targets.
 
-`div_round` first uses the exact quotient when it has a finite number of digits: the test of `div` for a divisor with only the factors 2 and 5 left after a reduction. When that quotient has at most `places` decimal places, it is the result, and the function makes no power of ten for `places`: `1` divided by `4` with 2147483647 places is `0.25`. When it has more places, the function rounds it one time with `round`. For each other quotient, `div_round` makes two whole numbers from the two coefficients, the two powers of ten and `places`. It divides them with a remainder, and adds one to the magnitude of the quotient when two times the remainder is not less than the divisor. It does not call `div`. It raises `DivisionByZero` for a zero divisor, as `div` does. `div` does not change, so no result of Rego changes.
+`div_round` first uses the exact quotient when it has a finite number of digits: the test of `div` for a divisor with only the factors 2 and 5 left after a reduction. When that quotient has at most `places` decimal places, it is the result, and the function makes no power of ten for `places`: `1` divided by `4` with 2147483647 places is `0.25`. When it has more places, the function rounds it one time with `round`. For each other quotient, `div_round` makes two whole numbers from the two coefficients, the two powers of ten and `places`. It divides them with a remainder, and adds one to the magnitude of the quotient when the remainder is not less than the divisor minus the remainder. It checks each scaled operand against the bound of LIMIT-1 before it makes it: the dividend for a positive shift, and the divisor for a negative shift. It does not call `div`. It raises `DivisionByZero` for a zero divisor, as `div` does. `div` does not change, so no result of Rego changes.
 
 `places` has a label and no default, so each call says how many places it wants. A negative number is valid: `12345` divided by `1` with `-2` gives `12300`. The function computes the shift of the dividend in 64 bits, and returns zero with no large power when the quotient is below half of a unit. For a quotient without an end, the dividend gets about `places` more digits: `1` divided by `3` with 10000000 places raises `TooManyDigits` (LIMIT-1). The scorer gives `2`. The laws of `div_round` take `places` from -30 through 30.
 
@@ -236,7 +249,7 @@ The generator takes a `BigInt` coefficient from the core generator and an expone
 - `pkgs/rego/value/value_test.mbt` keeps the test that compares the decimal with OPA v1.23.0, because the comparison is a promise of Rego. Three of its lines change (MOD-2).
 - The example of a decimal in a Rego number is in `pkgs/rego/README.mbt.md` and in `tests/rego-acceptance/`. `moonrockz/numerics` cannot have it, because the module must not import `moonrockz/rego`.
 - The case with sixteen squarings is not a test (RANGE-1).
-- No acceptance suite for the module. It has no behavior that a user sees; the scenarios of the spec are unit tests and laws.
+- No acceptance suite for the module. Its only behavior that a user sees is the error `DecimalLimit` of a policy, which `tests/rego-acceptance/` tests; the scenarios of the module are unit tests and laws.
 
 ## Risks / Trade-offs
 
@@ -249,8 +262,8 @@ The generator takes a `BigInt` coefficient from the core generator and an expone
 | A decimal whose canonical text has an exponent of more than 32768 does not read back from that text or from its JSON | The reader fails with an error and gives no wrong value. The plain notation of the decimal reads back. A points value has at most 6 decimal places. The limit is not new. |
 | A caller divides with `div` and then rounds, and gets a result that was rounded two times | `div_round` exists, and the doc comments of `div` and `round` name it. The change `score-resources-from-facts` uses it for each mean. The case with thirty-one scores is a unit test. |
 | `div_round` with a large number of places, or `to_plain_string` for a large power of ten, needs much memory | LIMIT-1: above 10000000 digits each operation raises `TooManyDigits`, the same on each target. An exact quotient that has fewer places than the caller asked for makes no large integer. |
-| A caller of `add`, `sub`, `mul` or `to_bigint` does not build after the change, because the functions now raise | The breaking change note names the four functions. The callers in this repository handle the error in the task of the limit. |
-| A Rego policy that used an integer of more than 10000000 digits now gets an evaluation error | The value is about 150 times the largest sum of two parsed numbers of short text. No policy or fixture of this repository comes near it. |
+| A caller of `add`, `sub`, `mul`, `to_bigint` or `from_bigint` does not build after the change, because the functions now raise | The breaking change note names the five functions. The callers in this repository handle the error in the task of the limit. |
+| A Rego policy that used an integer of more than 10000000 digits now gets the evaluation error `DecimalLimit`, also in the default mode | The value is about 150 times the largest sum of two parsed numbers of short text. No policy or fixture of this repository comes near it. The breaking change note names the error. |
 | The canonical text with an exponent is not text that `moonbitlang/x` reads | No code in this repository gives a decimal to `moonbitlang/x`. Conversion functions are out of scope. |
 | On macOS, the native check of the full workspace stops at a TLS warning of `tests/cli-downloads/servers_test.mbt` that the base commit also gives (from the adversarial review) | The task of the move compares the result with the base commit and records it as a fault of the base. |
 
