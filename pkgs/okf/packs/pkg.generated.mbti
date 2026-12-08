@@ -186,6 +186,27 @@ pub(all) enum CandidateSourceKind {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ChangeResult {
+  Applied
+  Refused(RefusalReason)
+  NotApplied(NotAppliedReason)
+}
+pub fn ChangeResult::equal(Self, Self) -> Bool
+pub fn ChangeResult::not_equal(Self, Self) -> Bool
+pub fn ChangeResult::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ChangeSource {
+  Setting(file~ : String, key~ : String)
+  CommandLineOption(option~ : String)
+  RuleDefinition(source~ : String)
+  Default(source~ : String)
+}
+pub fn ChangeSource::equal(Self, Self) -> Bool
+pub fn ChangeSource::not_equal(Self, Self) -> Bool
+pub fn ChangeSource::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub enum Check {
   Require(ReadOnlyArray[@okf.FieldKey])
   OneOf(@okf.FieldKey, ReadOnlyArray[String])
@@ -248,6 +269,17 @@ pub impl Eq for CompiledRegoClassifier
 pub impl @debug.Debug for CompiledRegoClassifier
 
 #derive(Eq, @debug.Debug)
+pub(all) enum CountedFacts {
+  TrustedBy(LayerOrigin)
+  EachFact
+  ClassifierProblems
+  MergeDecisions
+}
+pub fn CountedFacts::equal(Self, Self) -> Bool
+pub fn CountedFacts::not_equal(Self, Self) -> Bool
+pub fn CountedFacts::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ExpectedFinding {
   rule : @okf.RuleName
   path : @okf.BundlePath
@@ -291,8 +323,8 @@ pub fn KindPattern::not_equal(Self, Self) -> Bool
 pub fn KindPattern::to_repr(Self) -> @debug.Repr
 
 type Layer
-pub fn Layer::bundle(@okf.BundleLabel, sources? : ArrayView[RuleSource], severities? : ArrayView[(@okf.RuleName, @okf.Severity)], weights? : ArrayView[(@okf.RuleName, @okf.Points)], disabled? : ArrayView[@okf.RuleName]) -> Self
-pub fn Layer::command_line(sources? : ArrayView[RuleSource], severities? : ArrayView[(@okf.RuleName, @okf.Severity)], weights? : ArrayView[(@okf.RuleName, @okf.Points)], disabled? : ArrayView[@okf.RuleName]) -> Self
+pub fn Layer::bundle(@okf.BundleLabel, sources? : ArrayView[RuleSource], severities? : ArrayView[(@okf.RuleName, @okf.Severity)], weights? : ArrayView[(@okf.RuleName, @okf.Points)], disabled? : ArrayView[@okf.RuleName], provenance? : ArrayView[(String, SettingOrigin)]) -> Self
+pub fn Layer::command_line(sources? : ArrayView[RuleSource], severities? : ArrayView[(@okf.RuleName, @okf.Severity)], weights? : ArrayView[(@okf.RuleName, @okf.Points)], disabled? : ArrayView[@okf.RuleName], provenance? : ArrayView[(String, SettingOrigin)]) -> Self
 pub fn Layer::origin(Self) -> LayerOrigin
 
 #derive(Eq, @debug.Debug)
@@ -308,10 +340,41 @@ pub fn LayerOrigin::not_equal(Self, Self) -> Bool
 pub fn LayerOrigin::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct LayerStep {
+  layer : LayerOrigin
+  changes : ReadOnlyArray[StepChange]
+}
+pub fn LayerStep::LayerStep(layer~ : LayerOrigin, changes? : ArrayView[StepChange]) -> Self
+pub fn LayerStep::equal(Self, Self) -> Bool
+pub fn LayerStep::not_equal(Self, Self) -> Bool
+pub fn LayerStep::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum LoadedCandidate[T] {
   Admitted(AdmittedSource[T])
   Refused(RefusedSource)
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MergeProblem {
+  DuplicateDefinition(rule~ : @okf.RuleName, source~ : String, layer~ : LayerOrigin)
+  UnknownRule(rule~ : @okf.RuleName, source~ : ChangeSource, layer~ : LayerOrigin)
+}
+pub fn MergeProblem::equal(Self, Self) -> Bool
+pub fn MergeProblem::not_equal(Self, Self) -> Bool
+pub fn MergeProblem::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NotAppliedReason {
+  TargetAbsent
+  TargetIsSelf
+  TargetLater
+  TargetNotActive
+  RuleNotActive
+}
+pub fn NotAppliedReason::equal(Self, Self) -> Bool
+pub fn NotAppliedReason::not_equal(Self, Self) -> Bool
+pub fn NotAppliedReason::to_repr(Self) -> @debug.Repr
 
 pub(all) enum PackLoad {
   Loaded(RulePack)
@@ -451,9 +514,14 @@ pub struct PlannedRule {
   replaces : @okf.RuleName?
   replaced_by : @okf.RuleName?
   disabled_by : LayerOrigin?
+  // private fields
 }
 pub fn PlannedRule::active(Self) -> Bool
+pub fn PlannedRule::check_text(Self) -> String
+pub fn PlannedRule::counted(Self) -> CountedFacts
 pub fn PlannedRule::counted_facts(Self, @view.ResourceView) -> @view.ResourceView
+pub fn PlannedRule::selector_text(Self) -> String?
+pub fn PlannedRule::steps(Self) -> ReadOnlyArray[LayerStep]
 pub fn PlannedRule::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
@@ -479,7 +547,7 @@ pub fn PolicyFileKind::not_equal(Self, Self) -> Bool
 pub fn PolicyFileKind::to_repr(Self) -> @debug.Repr
 
 type PolicyLayer
-pub fn PolicyLayer::PolicyLayer(sources? : ArrayView[RuleSource], severities? : ArrayView[(@okf.RuleName, @okf.Severity)], weights? : ArrayView[(@okf.RuleName, @okf.Points)], disabled? : ArrayView[@okf.RuleName], overridable? : ArrayView[@okf.RuleName], trust_lower_facts? : ArrayView[@okf.RuleName]) -> Self
+pub fn PolicyLayer::PolicyLayer(sources? : ArrayView[RuleSource], severities? : ArrayView[(@okf.RuleName, @okf.Severity)], weights? : ArrayView[(@okf.RuleName, @okf.Points)], disabled? : ArrayView[@okf.RuleName], overridable? : ArrayView[@okf.RuleName], trust_lower_facts? : ArrayView[@okf.RuleName], provenance? : ArrayView[(String, SettingOrigin)]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PolicyPathStyle {
@@ -489,6 +557,17 @@ pub(all) enum PolicyPathStyle {
 pub fn PolicyPathStyle::equal(Self, Self) -> Bool
 pub fn PolicyPathStyle::not_equal(Self, Self) -> Bool
 pub fn PolicyPathStyle::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RefusalReason {
+  NotOverridable
+  RuleOfTheMerge
+  NoWeightAtRoot
+  MergeRuleTakesNoPoints
+}
+pub fn RefusalReason::equal(Self, Self) -> Bool
+pub fn RefusalReason::not_equal(Self, Self) -> Bool
+pub fn RefusalReason::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct RefusedSource {
@@ -608,6 +687,20 @@ pub fn RegoPolicyLoad::profile(Self) -> &@okf.Profile
 pub fn RegoPolicyLoad::read(PackOrigin, String) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) enum RuleChange {
+  SetSeverity(@okf.Severity)
+  SetWeight(@okf.Points)
+  TurnOff
+  MarkOverridable
+  PermitLowerFacts
+  ReplacedBy(@okf.RuleName)
+  Replaces(@okf.RuleName)
+}
+pub fn RuleChange::equal(Self, Self) -> Bool
+pub fn RuleChange::not_equal(Self, Self) -> Bool
+pub fn RuleChange::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 type RulePack
 pub fn RulePack::RulePack(PackOrigin, String, classifier_source? : RegoClassifierSource) -> Self raise PackError
 pub fn RulePack::classifiers(Self) -> ReadOnlyArray[ClassifierRule]
@@ -625,10 +718,14 @@ type RulePlan
 pub fn RulePlan::classifiers_for(Self, bundle? : @okf.Bundle, doc? : @okf.Document, limits? : RegoClassifierLimits, exclude_profiles? : ArrayView[String]) -> Array[(&@view.Classifier, @view.FactOrigin)]
 pub fn RulePlan::config(Self) -> @okf.ValidationConfig
 pub fn RulePlan::failed_root_sources(Self) -> ReadOnlyArray[PlanProblem]
+pub fn RulePlan::issue_file(Self, Int32) -> String?
+pub fn RulePlan::issue_files(Self) -> ReadOnlyArray[String?]
 pub fn RulePlan::issues(Self) -> ReadOnlyArray[(@okf.RuleName, @okf.Issue)]
 pub fn RulePlan::limits(Self) -> RegoClassifierLimits
 pub fn RulePlan::merge(ArrayView[@okf.RuleSet], PolicyLayer, ArrayView[Layer], registry? : @view.ProviderRegistry, caller_facts? : (@okf.Bundle, @okf.Document) -> ReadOnlyArray[(@view.Fact, @view.FactOrigin)], limits? : RegoClassifierLimits) -> Self
+pub fn RulePlan::merge_rules(Self) -> ReadOnlyArray[PlannedRule]
 pub fn RulePlan::plan_problems(Self) -> ReadOnlyArray[PlanProblem]
+pub fn RulePlan::problems(Self) -> ReadOnlyArray[MergeProblem]
 pub fn RulePlan::profiles(Self) -> Array[&@okf.Profile]
 pub fn RulePlan::rule(Self, @okf.RuleName) -> PlannedRule?
 pub fn RulePlan::rule_sets(Self) -> Array[@okf.RuleSet]
@@ -696,6 +793,17 @@ pub fn SettingsScope::to_repr(Self) -> @debug.Repr
 type SourceByteSize
 pub fn SourceByteSize::SourceByteSize(Int64) -> Self raise SourceByteSizeError
 pub fn SourceByteSize::bytes(Self) -> Int64
+
+#derive(Eq, @debug.Debug)
+pub struct StepChange {
+  change : RuleChange
+  source : ChangeSource
+  result : ChangeResult
+}
+pub fn StepChange::StepChange(change~ : RuleChange, source~ : ChangeSource, result~ : ChangeResult) -> Self
+pub fn StepChange::equal(Self, Self) -> Bool
+pub fn StepChange::not_equal(Self, Self) -> Bool
+pub fn StepChange::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct Template {

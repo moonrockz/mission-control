@@ -78,6 +78,7 @@ struct PolicyLayer {
   disabled : ReadOnlyArray[@okf.RuleName]
   overridable : ReadOnlyArray[@okf.RuleName]
   trust_lower_facts : ReadOnlyArray[@okf.RuleName]
+  provenance : ReadOnlyArray[(String, SettingOrigin)]
 }
 
 ///|
@@ -88,6 +89,7 @@ pub fn PolicyLayer::PolicyLayer(
   disabled~ : ArrayView[@okf.RuleName] = [],
   overridable~ : ArrayView[@okf.RuleName] = [],
   trust_lower_facts~ : ArrayView[@okf.RuleName] = [],
+  provenance~ : ArrayView[(String, SettingOrigin)] = [],
 ) -> PolicyLayer {
   {
     sources: ReadOnlyArray::from_array(sources.to_owned()),
@@ -96,6 +98,7 @@ pub fn PolicyLayer::PolicyLayer(
     disabled: ReadOnlyArray::from_array(disabled.to_owned()),
     overridable: ReadOnlyArray::from_array(overridable.to_owned()),
     trust_lower_facts: ReadOnlyArray::from_array(trust_lower_facts.to_owned()),
+    provenance: ReadOnlyArray::from_array(provenance.to_owned()),
   }
 }
 
@@ -111,6 +114,7 @@ struct Layer {
   severities : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]
   weights : ReadOnlyArray[(@okf.RuleName, @okf.Points)]
   disabled : ReadOnlyArray[@okf.RuleName]
+  provenance : ReadOnlyArray[(String, SettingOrigin)]
 }
 
 ///|
@@ -121,6 +125,7 @@ pub fn Layer::bundle(
   severities~ : ArrayView[(@okf.RuleName, @okf.Severity)] = [],
   weights~ : ArrayView[(@okf.RuleName, @okf.Points)] = [],
   disabled~ : ArrayView[@okf.RuleName] = [],
+  provenance~ : ArrayView[(String, SettingOrigin)] = [],
 ) -> Layer {
   {
     origin: BundleLayer(label),
@@ -128,6 +133,7 @@ pub fn Layer::bundle(
     severities: ReadOnlyArray::from_array(severities.to_owned()),
     weights: ReadOnlyArray::from_array(weights.to_owned()),
     disabled: ReadOnlyArray::from_array(disabled.to_owned()),
+    provenance: ReadOnlyArray::from_array(provenance.to_owned()),
   }
 }
 
@@ -138,6 +144,7 @@ pub fn Layer::command_line(
   severities~ : ArrayView[(@okf.RuleName, @okf.Severity)] = [],
   weights~ : ArrayView[(@okf.RuleName, @okf.Points)] = [],
   disabled~ : ArrayView[@okf.RuleName] = [],
+  provenance~ : ArrayView[(String, SettingOrigin)] = [],
 ) -> Layer {
   {
     origin: CommandLine,
@@ -145,12 +152,153 @@ pub fn Layer::command_line(
     severities: ReadOnlyArray::from_array(severities.to_owned()),
     weights: ReadOnlyArray::from_array(weights.to_owned()),
     disabled: ReadOnlyArray::from_array(disabled.to_owned()),
+    provenance: ReadOnlyArray::from_array(provenance.to_owned()),
   }
 }
 
 ///|
 pub fn Layer::origin(self : Layer) -> LayerOrigin {
   self.origin
+}
+
+///|
+/// One change that a layer asked for one rule.
+#derive(Eq, Debug)
+pub(all) enum RuleChange {
+  SetSeverity(@okf.Severity)
+  SetWeight(@okf.Points)
+  TurnOff
+  MarkOverridable
+  PermitLowerFacts
+  /// A rule of this layer asked to replace this rule.
+  ReplacedBy(@okf.RuleName)
+  /// This rule asked to replace the named rule.
+  Replaces(@okf.RuleName)
+}
+
+///|
+/// Who asked for a rule change.
+#derive(Eq, Debug)
+pub(all) enum ChangeSource {
+  /// A key of a settings file, such as `kb.weight` of `mission-control.toml`.
+  Setting(file~ : String, key~ : String)
+  /// An option of the command line of the CLI, such as `--severity`.
+  CommandLineOption(option~ : String)
+  /// A key of the rule definition in a pack or a policy, such as
+  /// `overridable: true`, `trust-lower-facts: true`, or `replaces:`.
+  RuleDefinition(source~ : String)
+  /// A default of a built-in policy, such as the overridable mark that
+  /// `RulePlan::merge` gives each rule of a built-in rule set.
+  Default(source~ : String)
+}
+
+///|
+/// Why a layer was not permitted to make a change.
+#derive(Eq, Debug)
+pub(all) enum RefusalReason {
+  /// The policy root does not mark the rule as overridable.
+  NotOverridable
+  /// Only the policy root changes a rule of the merge itself.
+  RuleOfTheMerge
+  /// A lower layer cannot give a weight to a rule whose root weight is zero.
+  NoWeightAtRoot
+  /// A rule of the merge itself keeps the weight zero.
+  MergeRuleTakesNoPoints
+}
+
+///|
+/// Why a change could not be applied to a rule.
+#derive(Eq, Debug)
+pub(all) enum NotAppliedReason {
+  /// No rule in the plan has the name that `replaces` gives.
+  TargetAbsent
+  /// `replaces` names the rule that asks.
+  TargetIsSelf
+  /// The named rule is later in the merge order.
+  TargetLater
+  /// The named rule is turned off or replaced.
+  TargetNotActive
+  /// The change is for a rule that is turned off or replaced.
+  RuleNotActive
+}
+
+///|
+/// Outcome of one requested change in a layer step.
+#derive(Eq, Debug)
+pub(all) enum ChangeResult {
+  Applied
+  /// The layer does not have the permit.
+  Refused(RefusalReason)
+  /// The change names no rule that it can act on.
+  NotApplied(NotAppliedReason)
+}
+
+///|
+/// One recorded change of a layer step, with its source and outcome.
+#derive(Eq, Debug)
+pub struct StepChange {
+  change : RuleChange
+  source : ChangeSource
+  result : ChangeResult
+}
+
+///|
+/// Constructs a `StepChange`.
+pub fn StepChange::StepChange(
+  change~ : RuleChange,
+  source~ : ChangeSource,
+  result~ : ChangeResult,
+) -> StepChange {
+  { change, source, result, }
+}
+
+///|
+/// All changes requested for one rule by one layer in the merge.
+#derive(Eq, Debug)
+pub struct LayerStep {
+  layer : LayerOrigin
+  changes : ReadOnlyArray[StepChange]
+}
+
+///|
+/// Constructs a `LayerStep`.
+pub fn LayerStep::LayerStep(
+  layer~ : LayerOrigin,
+  changes~ : ArrayView[StepChange] = [],
+) -> LayerStep {
+  { layer, changes: ReadOnlyArray::from_array(changes.to_owned()), }
+}
+
+///|
+/// A decision of the merge that has no planned rule to own its step.
+#derive(Eq, Debug)
+pub(all) enum MergeProblem {
+  DuplicateDefinition(
+    rule~ : @okf.RuleName,
+    source~ : String,
+    layer~ : LayerOrigin,
+  )
+  UnknownRule(
+    rule~ : @okf.RuleName,
+    source~ : ChangeSource,
+    layer~ : LayerOrigin,
+  )
+}
+
+///|
+/// The facts that a planned rule counts.
+#derive(Eq, Debug)
+pub(all) enum CountedFacts {
+  /// The facts that this layer trusts: the resource, built-in code, this
+  /// layer, and each layer above it.
+  TrustedBy(LayerOrigin)
+  /// Each fact of the view, for a rule with the lower-facts permit.
+  EachFact
+  /// The `classifier-problem` facts of each origin that is not the resource,
+  /// with no test of trust, for `rego-classifier-failed`.
+  ClassifierProblems
+  /// The decisions of the merge, for each other rule of the merge itself.
+  MergeDecisions
 }
 
 ///|
@@ -184,12 +332,43 @@ pub struct PlannedRule {
   replaced_by : @okf.RuleName?
   /// The layer that turned the rule off; it then does not run.
   disabled_by : LayerOrigin?
+  priv steps : ReadOnlyArray[LayerStep]
+  priv counted : CountedFacts
+  priv selector_text : String?
+  priv check_text : String
 }
 
 ///|
 /// True when the rule runs: no layer turned it off and no rule replaces it.
 pub fn PlannedRule::active(self : PlannedRule) -> Bool {
   self.replaced_by is None && self.disabled_by is None
+}
+
+///|
+/// The steps of the rule: one for the policy root and one for each more
+/// specific layer of this merge, in layer order.
+pub fn PlannedRule::steps(self : PlannedRule) -> ReadOnlyArray[LayerStep] {
+  self.steps
+}
+
+///|
+/// The kind of facts that this planned rule counts.
+pub fn PlannedRule::counted(self : PlannedRule) -> CountedFacts {
+  self.counted
+}
+
+///|
+/// Canonical YAML flow form of a pack rule's selector, or `None` for a
+/// non-pack rule.
+pub fn PlannedRule::selector_text(self : PlannedRule) -> String? {
+  self.selector_text
+}
+
+///|
+/// Canonical YAML flow form of a pack rule's check, or a human-readable
+/// description of the check kind for non-pack rules.
+pub fn PlannedRule::check_text(self : PlannedRule) -> String {
+  self.check_text
 }
 
 ///|
@@ -219,16 +398,107 @@ priv struct Draft {
   mut weight_layer : LayerOrigin?
   source : String
   defined_in : LayerOrigin
-  overridable : Bool
-  trusts_lower_facts : Bool
+  mut overridable : Bool
+  mut trusts_lower_facts : Bool
   replaces : @okf.RuleName?
   mut replaced_by : @okf.RuleName?
   mut disabled_by : LayerOrigin?
+  step_changes : Array[Array[StepChange]]
+  selector_text : String?
+  check_text : String
 }
 
 ///|
 fn Draft::active(self : Draft) -> Bool {
   self.replaced_by is None && self.disabled_by is None
+}
+
+///|
+/// Mutable state for one of the four built-in merge rules during a merge.
+/// Merge rules never carry a weight above zero, are never overridable by lower
+/// layers, and never trust lower document facts.
+priv struct MergeRuleDraft {
+  name : @okf.RuleName
+  description : String?
+  default_severity : @okf.Severity
+  mut severity : @okf.Severity
+  mut severity_layer : LayerOrigin?
+  mut replaced_by : @okf.RuleName?
+  mut disabled_by : LayerOrigin?
+  step_changes : Array[Array[StepChange]]
+}
+
+///|
+fn MergeRuleDraft::active(self : MergeRuleDraft) -> Bool {
+  self.replaced_by is None && self.disabled_by is None
+}
+
+///|
+fn build_layer_steps(
+  layer_origins : Array[LayerOrigin],
+  step_changes : Array[Array[StepChange]],
+) -> ReadOnlyArray[LayerStep] {
+  let out : Array[LayerStep] = Array::makei(layer_origins.length(), i => {
+    layer: layer_origins[i],
+    changes: ReadOnlyArray::from_array(step_changes[i]),
+  })
+  ReadOnlyArray::from_array(out)
+}
+
+///|
+fn MergeRuleDraft::to_planned_rule(
+  self : MergeRuleDraft,
+  layer_origins : Array[LayerOrigin],
+) -> PlannedRule {
+  let counted : CountedFacts = if self.name == rule_rego_classifier_failed() {
+    ClassifierProblems
+  } else {
+    MergeDecisions
+  }
+  {
+    name: self.name,
+    description: self.description,
+    default_severity: self.default_severity,
+    severity: self.severity,
+    severity_layer: self.severity_layer,
+    default_weight: @okf.Points::zero(),
+    weight: @okf.Points::zero(),
+    weight_layer: None,
+    source: "merge",
+    defined_in: PolicyRoot,
+    overridable: false,
+    trusts_lower_facts: false,
+    replaces: None,
+    replaced_by: self.replaced_by,
+    disabled_by: self.disabled_by,
+    steps: build_layer_steps(layer_origins, self.step_changes),
+    counted,
+    selector_text: None,
+    check_text: "Check in the code of merge",
+  }
+}
+
+///|
+/// A replacement whose target rule was not yet defined when the asking rule
+/// was added; resolved to `TargetLater` if a later rule defines that name,
+/// otherwise stays `TargetAbsent`.
+priv struct PendingReplacement {
+  asker_idx : Int32
+  asker_name : @okf.RuleName
+  target_name : @okf.RuleName
+  step_idx : Int32
+  change_idx : Int32
+  source : ChangeSource
+}
+
+///|
+/// A policy-root `overridable` or `trust_lower_facts` entry whose named rule
+/// has not yet been defined; resolved if a lower layer defines the rule, or
+/// reported as `UnknownRule` at the end of the merge.
+priv struct PendingRootFlag {
+  rule : @okf.RuleName
+  source : ChangeSource
+  mut resolved : Bool
 }
 
 ///|
@@ -251,6 +521,10 @@ priv struct ActiveEntry {
 /// definitions, and the findings of the merge.
 struct RulePlan {
   rules : ReadOnlyArray[PlannedRule]
+  /// The four rules of the merge itself, in merge order, with their steps.
+  merge_rules : ReadOnlyArray[PlannedRule]
+  /// Typed merge problems that have no planned rule to own a step.
+  problems : ReadOnlyArray[MergeProblem]
   /// Active rule entries with effective severity, weight, and trusted vocabulary.
   active_entries : ReadOnlyArray[ActiveEntry]
   profiles : ReadOnlyArray[&@okf.Profile]
@@ -270,6 +544,8 @@ struct RulePlan {
   passed_disabled : ReadOnlyArray[@okf.RuleName]
   /// The merge findings, by rule name.
   issues : ReadOnlyArray[(@okf.RuleName, @okf.Issue)]
+  /// Known setting file origin for each entry in `issues` (1-to-1 with `issues`).
+  issue_files : ReadOnlyArray[String?]
   /// Policy-root rule packs or standalone Rego policies that did not load.
   failed_root_sources : ReadOnlyArray[PlanProblem]
   /// Configuration files that could not be read or parsed.
@@ -444,20 +720,119 @@ impl @okf.Profile for DefinitionsOnly with fn severities(self) {
 }
 
 ///|
+fn merge_rule_description(name : @okf.RuleName) -> String? {
+  if name == rule_override_refused() {
+    Some("Reports a change that a layer is not permitted to make.")
+  } else if name == rule_disabled() {
+    Some("Reports a rule that a layer turned off.")
+  } else if name == rule_pack_invalid() {
+    Some("Reports a rule pack or policy file that is not valid.")
+  } else if name == rule_rego_classifier_failed() {
+    Some("Reports a Rego classifier that failed to run.")
+  } else {
+    None
+  }
+}
+
+///|
+fn normalize_setting_key(key : String) -> String {
+  for
+    section in [
+      "kb.severity", "kb.weight", "kb.disable", "kb.overridable", "kb.trust_lower_facts",
+      "x-mission-control.severity", "x-mission-control.weight", "x-mission-control.disable",
+    ] {
+    if key == section || key.has_prefix(section + ".") {
+      return section
+    }
+  }
+  key
+}
+
+///|
+fn setting_origin_to_change_source(origin : SettingOrigin) -> ChangeSource {
+  match origin {
+    Setting(file~, key~) =>
+      ChangeSource::Setting(file~, key=normalize_setting_key(key))
+    CommandLineOption(option~) => ChangeSource::CommandLineOption(option~)
+  }
+}
+
+///|
+fn lookup_provenance(
+  provenance : ReadOnlyArray[(String, SettingOrigin)],
+  section : String,
+  rule : @okf.RuleName,
+) -> SettingOrigin? {
+  let rule_str = rule.to_string()
+  let candidates = [
+    "kb.\{section}.\{rule_str}",
+    "x-mission-control.\{section}.\{rule_str}",
+    "kb.\{section}",
+    "x-mission-control.\{section}",
+  ]
+  for key in candidates {
+    if provenance.iter().find_first(p => p.0 == key) is Some(found) {
+      return Some(found.1)
+    }
+  }
+  None
+}
+
+///|
+fn change_source_for(
+  origin : LayerOrigin,
+  provenance : ReadOnlyArray[(String, SettingOrigin)],
+  section : String,
+  rule : @okf.RuleName,
+) -> ChangeSource {
+  match lookup_provenance(provenance, section, rule) {
+    Some(found) => setting_origin_to_change_source(found)
+    None =>
+      match origin {
+        PolicyRoot => Setting(file="mission-control.toml", key="kb.\{section}")
+        BundleLayer(label) =>
+          Setting(file="\{label}:/index.md", key="x-mission-control.\{section}")
+        CommandLine => {
+          let option = match section {
+            "severity" => "--severity"
+            "weight" => "--weight"
+            "disable" => "--skip"
+            _ => "--\{section}"
+          }
+          CommandLineOption(option~)
+        }
+      }
+  }
+}
+
+///|
+fn setting_file_of(source : ChangeSource) -> String? {
+  match source {
+    Setting(file~, ..) => Some(file)
+    CommandLineOption(_) | RuleDefinition(_) | Default(_) => None
+  }
+}
+
+///|
 /// The state of a merge.
 priv struct Merge {
+  layer_count : Int32
   drafts : Array[Draft]
+  merge_drafts : Array[MergeRuleDraft]
   profiles : Array[&@okf.Profile]
   /// Vocabulary sources tagged with their trust origin (`BuiltIn` for product
   /// profiles; `layer.fact_origin()` for rule packs and standalone Rego).
   vocab_sources : Array[(&@okf.Profile, @view.FactOrigin)]
   classifiers : Array[PlannedClassifier]
-  overridable : Array[@okf.RuleName]
-  trust_lower_facts : Array[@okf.RuleName]
+  pending_root_overridable : Array[PendingRootFlag]
+  pending_root_trust_lower_facts : Array[PendingRootFlag]
+  pending_replacements : Array[PendingReplacement]
   replaced_policy_rules : Array[@okf.RuleName]
   passed_severities : Array[(@okf.RuleName, @okf.Severity)]
   passed_disabled : Array[@okf.RuleName]
   issues : Array[(@okf.RuleName, @okf.Issue)]
+  issue_files : Array[String?]
+  problems : Array[MergeProblem]
   failed_root_sources : Array[PlanProblem]
   mut source_slots : Int32
   mut total_rego_classifiers : Int32
@@ -469,8 +844,58 @@ fn Merge::find(self : Merge, name : @okf.RuleName) -> Draft? {
 }
 
 ///|
-fn Merge::refuse(self : Merge, message : String) -> Unit {
-  self.issues.push((rule_override_refused(), @okf.Issue::config(message)))
+fn Merge::find_merge_rule(
+  self : Merge,
+  name : @okf.RuleName,
+) -> MergeRuleDraft? {
+  self.merge_drafts.iter().find_first(d => d.name == name)
+}
+
+///|
+fn Merge::push_issue(
+  self : Merge,
+  rule : @okf.RuleName,
+  issue : @okf.Issue,
+  file~ : String? = None,
+) -> Unit {
+  self.issues.push((rule, issue))
+  self.issue_files.push(file)
+}
+
+///|
+fn Merge::refuse(
+  self : Merge,
+  message : String,
+  file~ : String? = None,
+) -> Unit {
+  self.push_issue(rule_override_refused(), @okf.Issue::config(message), file~)
+}
+
+///|
+fn Merge::resolve_pending_replacements(self : Merge) -> Unit {
+  let remaining : Array[PendingReplacement] = []
+  for pending in self.pending_replacements {
+    match self.find(pending.target_name) {
+      Some(target) => {
+        let asker = self.drafts[pending.asker_idx]
+        asker.step_changes[pending.step_idx][pending.change_idx] = {
+          change: Replaces(pending.target_name),
+          source: pending.source,
+          result: NotApplied(TargetLater),
+        }
+        target.step_changes[pending.step_idx].push({
+          change: ReplacedBy(pending.asker_name),
+          source: pending.source,
+          result: NotApplied(TargetLater),
+        })
+      }
+      None => remaining.push(pending)
+    }
+  }
+  self.pending_replacements.clear()
+  for p in remaining {
+    self.pending_replacements.push(p)
+  }
 }
 
 ///|
@@ -489,7 +914,10 @@ fn Merge::add(
   self : Merge,
   rule : @okf.Rule,
   layer : LayerOrigin,
+  step_idx : Int32,
   source : String,
+  selector_text~ : String? = None,
+  check_text~ : String,
   pack_rule~ : (PackRule, PackOrigin)? = None,
   is_rego~ : Bool = false,
   rego_bundle_scope~ : @okf.BundleLabel? = None,
@@ -497,67 +925,216 @@ fn Merge::add(
   default_weight~ : @okf.Points = rule.weight(),
   description~ : String? = None,
   overridable~ : Bool = false,
+  overridable_default~ : Bool = false,
   trust_lower_facts~ : Bool = false,
   replaces~ : @okf.RuleName? = None,
   pack~ : String? = None,
 ) -> Unit {
   let name = rule.name()
   if is_policy_rule(name) {
+    self.problems.push(DuplicateDefinition(rule=name, source~, layer~))
     self.refuse(
       "\{layer.describe()} cannot define `\{name}` in \{source}: `\{name}` is a built-in policy rule",
     )
     return
   }
   if self.find(name) is Some(existing) {
+    self.problems.push(DuplicateDefinition(rule=name, source~, layer~))
     self.refuse(
       "\{layer.describe()} defines the rule `\{name}` again in \{source}; \{existing.source} already defines it. Use `replaces` to replace a rule.",
     )
     return
   }
+  let step_changes : Array[Array[StepChange]] = Array::makei(self.layer_count, _ => {
+    []
+  })
+  let mut is_overridable = overridable
+  if overridable {
+    let mark_source : ChangeSource = if overridable_default {
+      Default(source~)
+    } else {
+      RuleDefinition(source~)
+    }
+    step_changes[step_idx].push({
+      change: MarkOverridable,
+      source: mark_source,
+      result: Applied,
+    })
+  }
+  for pending in self.pending_root_overridable {
+    if pending.rule == name {
+      is_overridable = true
+      pending.resolved = true
+      step_changes[0].push({
+        change: MarkOverridable,
+        source: pending.source,
+        result: Applied,
+      })
+    }
+  }
+  let mut is_trust_lower = trust_lower_facts
+  if trust_lower_facts {
+    step_changes[step_idx].push({
+      change: PermitLowerFacts,
+      source: RuleDefinition(source~),
+      result: Applied,
+    })
+  }
+  for pending in self.pending_root_trust_lower_facts {
+    if pending.rule == name {
+      is_trust_lower = true
+      pending.resolved = true
+      step_changes[0].push({
+        change: PermitLowerFacts,
+        source: pending.source,
+        result: Applied,
+      })
+    }
+  }
+  let asker_idx = self.drafts.length()
   let mut effective_replaces : @okf.RuleName? = None
   if replaces is Some(old) {
-    if is_policy_rule(old) {
-      if self.replaced_policy_rules.contains(old) ||
-        self.passed_disabled.contains(old) {
-        let message = "the rule `\{name}` replaces `\{old}`, but no active rule earlier in the merge order has that name"
-        let issue = match pack {
-          Some(path) => @okf.Issue::pack(path, message)
-          None => @okf.Issue::config(message)
-        }
-        self.issues.push((rule_pack_invalid(), issue))
-      } else if layer is PolicyRoot {
-        self.replaced_policy_rules.push(old)
-        if !self.passed_disabled.contains(old) {
-          self.passed_disabled.push(old)
-        }
-        effective_replaces = Some(old)
-      } else {
-        self.refuse(
-          "\{layer.describe()} cannot replace `\{old}` with `\{name}`: only the configuration can replace a policy rule",
-        )
+    let rep_source : ChangeSource = RuleDefinition(source~)
+    if old == name {
+      let message = "the rule `\{name}` replaces `\{old}`, but no active rule earlier in the merge order has that name"
+      let issue = match pack {
+        Some(path) => @okf.Issue::pack(path, message)
+        None => @okf.Issue::config(message)
+      }
+      self.push_issue(rule_pack_invalid(), issue)
+      step_changes[step_idx].push({
+        change: Replaces(old),
+        source: rep_source,
+        result: NotApplied(TargetIsSelf),
+      })
+    } else if is_policy_rule(old) {
+      match self.find_merge_rule(old) {
+        Some(md) =>
+          if !md.active() {
+            let message = "the rule `\{name}` replaces `\{old}`, but no active rule earlier in the merge order has that name"
+            let issue = match pack {
+              Some(path) => @okf.Issue::pack(path, message)
+              None => @okf.Issue::config(message)
+            }
+            self.push_issue(rule_pack_invalid(), issue)
+            step_changes[step_idx].push({
+              change: Replaces(old),
+              source: rep_source,
+              result: NotApplied(TargetNotActive),
+            })
+            md.step_changes[step_idx].push({
+              change: ReplacedBy(name),
+              source: rep_source,
+              result: NotApplied(TargetNotActive),
+            })
+          } else if layer is PolicyRoot {
+            md.replaced_by = Some(name)
+            self.replaced_policy_rules.push(old)
+            if !self.passed_disabled.contains(old) {
+              self.passed_disabled.push(old)
+            }
+            effective_replaces = Some(old)
+            step_changes[step_idx].push({
+              change: Replaces(old),
+              source: rep_source,
+              result: Applied,
+            })
+            md.step_changes[step_idx].push({
+              change: ReplacedBy(name),
+              source: rep_source,
+              result: Applied,
+            })
+          } else {
+            self.refuse(
+              "\{layer.describe()} cannot replace `\{old}` with `\{name}`: only the configuration can replace a policy rule",
+            )
+            step_changes[step_idx].push({
+              change: Replaces(old),
+              source: rep_source,
+              result: Refused(RuleOfTheMerge),
+            })
+            md.step_changes[step_idx].push({
+              change: ReplacedBy(name),
+              source: rep_source,
+              result: Refused(RuleOfTheMerge),
+            })
+          }
+        None => ()
       }
     } else {
       match self.find(old) {
-        Some(target) if target.active() => {
-          let permitted = layer is PolicyRoot ||
-            target.overridable ||
-            target.defined_in == layer
-          if permitted {
-            target.replaced_by = Some(name)
-            effective_replaces = Some(old)
+        Some(target) =>
+          if target.active() {
+            let permitted = layer is PolicyRoot ||
+              target.overridable ||
+              target.defined_in == layer
+            if permitted {
+              target.replaced_by = Some(name)
+              effective_replaces = Some(old)
+              step_changes[step_idx].push({
+                change: Replaces(old),
+                source: rep_source,
+                result: Applied,
+              })
+              target.step_changes[step_idx].push({
+                change: ReplacedBy(name),
+                source: rep_source,
+                result: Applied,
+              })
+            } else {
+              self.refuse(
+                "\{layer.describe()} cannot replace `\{old}` with `\{name}`: the configuration does not mark `\{old}` as overridable",
+              )
+              step_changes[step_idx].push({
+                change: Replaces(old),
+                source: rep_source,
+                result: Refused(NotOverridable),
+              })
+              target.step_changes[step_idx].push({
+                change: ReplacedBy(name),
+                source: rep_source,
+                result: Refused(NotOverridable),
+              })
+            }
           } else {
-            self.refuse(
-              "\{layer.describe()} cannot replace `\{old}` with `\{name}`: the configuration does not mark `\{old}` as overridable",
-            )
+            let message = "the rule `\{name}` replaces `\{old}`, but no active rule earlier in the merge order has that name"
+            let issue = match pack {
+              Some(path) => @okf.Issue::pack(path, message)
+              None => @okf.Issue::config(message)
+            }
+            self.push_issue(rule_pack_invalid(), issue)
+            step_changes[step_idx].push({
+              change: Replaces(old),
+              source: rep_source,
+              result: NotApplied(TargetNotActive),
+            })
+            target.step_changes[step_idx].push({
+              change: ReplacedBy(name),
+              source: rep_source,
+              result: NotApplied(TargetNotActive),
+            })
           }
-        }
-        _ => {
+        None => {
           let message = "the rule `\{name}` replaces `\{old}`, but no active rule earlier in the merge order has that name"
           let issue = match pack {
             Some(path) => @okf.Issue::pack(path, message)
             None => @okf.Issue::config(message)
           }
-          self.issues.push((rule_pack_invalid(), issue))
+          self.push_issue(rule_pack_invalid(), issue)
+          let change_idx = step_changes[step_idx].length()
+          step_changes[step_idx].push({
+            change: Replaces(old),
+            source: rep_source,
+            result: NotApplied(TargetAbsent),
+          })
+          self.pending_replacements.push({
+            asker_idx,
+            asker_name: name,
+            target_name: old,
+            step_idx,
+            change_idx,
+            source: rep_source,
+          })
         }
       }
     }
@@ -577,6 +1154,11 @@ fn Merge::add(
         self.refuse(
           "\{layer.describe()} cannot give `\{name}` a weight of \{default_weight}: only the configuration can make a scoring rule",
         )
+        step_changes[step_idx].push({
+          change: SetWeight(default_weight),
+          source: RuleDefinition(source~),
+          result: Refused(NoWeightAtRoot),
+        })
       }
       @okf.Points::zero()
     }
@@ -596,12 +1178,14 @@ fn Merge::add(
     weight_layer: None,
     source,
     defined_in: layer,
-    overridable: overridable || self.overridable.contains(name),
-    trusts_lower_facts: trust_lower_facts ||
-    self.trust_lower_facts.contains(name),
+    overridable: is_overridable,
+    trusts_lower_facts: is_trust_lower,
     replaces: effective_replaces,
     replaced_by: None,
     disabled_by: None,
+    step_changes,
+    selector_text,
+    check_text,
   })
 }
 
@@ -680,6 +1264,7 @@ fn Merge::add_sources(
   self : Merge,
   sources : ReadOnlyArray[RuleSource],
   layer : LayerOrigin,
+  step_idx : Int32,
 ) -> Unit {
   let bundle_scope : @okf.BundleLabel? = match layer {
     BundleLayer(label) => Some(label)
@@ -699,6 +1284,7 @@ fn Merge::add_sources(
         // A profile that raises here is reported as invalid by validation.
         let sets = profile.rule_sets() catch { _ => [] }
         let preferred = profile.severities() catch { _ => [] }
+        let prof_name = profile.name()
         for set in sets {
           for rule in set.rules() {
             let default_severity = preferred
@@ -709,7 +1295,10 @@ fn Merge::add_sources(
             self.add(
               rule,
               layer,
-              profile.name(),
+              step_idx,
+              prof_name,
+              selector_text=None,
+              check_text="Check in the code of the profile \{prof_name}",
               default_severity~,
               default_weight=rule.weight(),
             )
@@ -746,7 +1335,10 @@ fn Merge::add_sources(
           self.add(
             scoped.to_rule_with_origin(pack.origin, pack.classifiers),
             layer,
+            step_idx,
             pack.origin.to_string(),
+            selector_text=Some(selector_flow_text(rule.selector)),
+            check_text=check_flow_text(rule.check),
             pack_rule=Some((scoped, pack.origin)),
             default_weight=scoped.weight,
             description=scoped.description,
@@ -807,7 +1399,10 @@ fn Merge::add_sources(
           self.add(
             policy.rule_to_okf(rule, bundle_scope?),
             layer,
+            step_idx,
             policy.origin.to_string(),
+            selector_text=None,
+            check_text=rego_policy_check_text(policy, rule),
             is_rego=true,
             rego_bundle_scope=bundle_scope,
             default_weight=@okf.Points::zero(),
@@ -843,78 +1438,206 @@ fn Merge::add_sources(
 ///|
 /// Applies the severity changes, weight changes, and disabled rules of a layer
 /// below the policy root.
-fn Merge::apply_layer(self : Merge, layer : Layer) -> Unit {
+fn Merge::apply_layer(self : Merge, layer : Layer, step_idx : Int32) -> Unit {
   let who = layer.origin.describe()
   for pair in layer.severities {
     let (name, severity) = pair
+    let src = change_source_for(
+      layer.origin,
+      layer.provenance,
+      "severity",
+      name,
+    )
+    let file = setting_file_of(src)
     if is_policy_rule(name) {
-      self.refuse("\{who} cannot change `\{name}`; only the configuration can")
-      continue
-    }
-    guard self.find(name) is Some(draft) else {
-      self.refuse("\{who} changes `\{name}`, but no active rule has that name")
-      continue
-    }
-    if rank(severity) <= rank(draft.severity) || draft.overridable {
-      draft.severity = severity
-      draft.severity_layer = Some(layer.origin)
-    } else {
+      if self.find_merge_rule(name) is Some(md) {
+        md.step_changes[step_idx].push({
+          change: SetSeverity(severity),
+          source: src,
+          result: Refused(RuleOfTheMerge),
+        })
+      }
       self.refuse(
-        "\{who} cannot lower `\{name}` from \{draft.severity.to_string()} to \{severity.to_string()}: the configuration does not mark it as overridable",
+        "\{who} cannot change `\{name}`; only the configuration can",
+        file~,
       )
+      continue
+    }
+    match self.find(name) {
+      None => {
+        self.problems.push(
+          UnknownRule(rule=name, source=src, layer=layer.origin),
+        )
+        self.refuse(
+          "\{who} changes `\{name}`, but no active rule has that name",
+          file~,
+        )
+      }
+      Some(draft) =>
+        if !draft.active() {
+          draft.step_changes[step_idx].push({
+            change: SetSeverity(severity),
+            source: src,
+            result: NotApplied(RuleNotActive),
+          })
+          self.refuse(
+            "\{who} changes `\{name}`, but no active rule has that name",
+            file~,
+          )
+        } else if rank(severity) <= rank(draft.severity) || draft.overridable {
+          draft.severity = severity
+          draft.severity_layer = Some(layer.origin)
+          draft.step_changes[step_idx].push({
+            change: SetSeverity(severity),
+            source: src,
+            result: Applied,
+          })
+        } else {
+          draft.step_changes[step_idx].push({
+            change: SetSeverity(severity),
+            source: src,
+            result: Refused(NotOverridable),
+          })
+          self.refuse(
+            "\{who} cannot lower `\{name}` from \{draft.severity.to_string()} to \{severity.to_string()}: the configuration does not mark it as overridable",
+            file~,
+          )
+        }
     }
   }
   for pair in layer.weights {
     let (name, weight) = pair
+    let src = change_source_for(layer.origin, layer.provenance, "weight", name)
+    let file = setting_file_of(src)
     if is_policy_rule(name) {
-      self.refuse("\{who} cannot change `\{name}`; only the configuration can")
-      continue
-    }
-    guard self.find(name) is Some(draft) && draft.active() else {
+      if self.find_merge_rule(name) is Some(md) {
+        md.step_changes[step_idx].push({
+          change: SetWeight(weight),
+          source: src,
+          result: Refused(MergeRuleTakesNoPoints),
+        })
+      }
       self.refuse(
-        "\{who} sets the weight of `\{name}`, but no active rule has that name",
+        "\{who} cannot change `\{name}`; only the configuration can",
+        file~,
       )
       continue
     }
-    if draft.root_weight.is_zero() {
-      if weight.is_positive() {
+    match self.find(name) {
+      None => {
+        self.problems.push(
+          UnknownRule(rule=name, source=src, layer=layer.origin),
+        )
         self.refuse(
-          "\{who} cannot give `\{name}` a weight of \{weight}: the configuration gives it weight 0",
+          "\{who} sets the weight of `\{name}`, but no active rule has that name",
+          file~,
         )
       }
-      continue
-    }
-    if weight >= draft.weight || draft.overridable {
-      draft.weight = weight
-      draft.weight_layer = Some(layer.origin)
-    } else {
-      self.refuse(
-        "\{who} cannot lower the weight of `\{name}` from \{draft.weight} to \{weight}: the configuration does not mark it as overridable",
-      )
+      Some(draft) =>
+        if !draft.active() {
+          draft.step_changes[step_idx].push({
+            change: SetWeight(weight),
+            source: src,
+            result: NotApplied(RuleNotActive),
+          })
+          self.refuse(
+            "\{who} sets the weight of `\{name}`, but no active rule has that name",
+            file~,
+          )
+        } else if draft.root_weight.is_zero() {
+          draft.step_changes[step_idx].push({
+            change: SetWeight(weight),
+            source: src,
+            result: Refused(NoWeightAtRoot),
+          })
+          if weight.is_positive() {
+            self.refuse(
+              "\{who} cannot give `\{name}` a weight of \{weight}: the configuration gives it weight 0",
+              file~,
+            )
+          }
+        } else if weight >= draft.weight || draft.overridable {
+          draft.weight = weight
+          draft.weight_layer = Some(layer.origin)
+          draft.step_changes[step_idx].push({
+            change: SetWeight(weight),
+            source: src,
+            result: Applied,
+          })
+        } else {
+          draft.step_changes[step_idx].push({
+            change: SetWeight(weight),
+            source: src,
+            result: Refused(NotOverridable),
+          })
+          self.refuse(
+            "\{who} cannot lower the weight of `\{name}` from \{draft.weight} to \{weight}: the configuration does not mark it as overridable",
+            file~,
+          )
+        }
     }
   }
   for name in layer.disabled {
+    let src = change_source_for(layer.origin, layer.provenance, "disable", name)
+    let file = setting_file_of(src)
     if is_policy_rule(name) {
+      if self.find_merge_rule(name) is Some(md) {
+        md.step_changes[step_idx].push({
+          change: TurnOff,
+          source: src,
+          result: Refused(RuleOfTheMerge),
+        })
+      }
       self.refuse(
         "\{who} cannot turn off `\{name}`; only the configuration can",
+        file~,
       )
       continue
     }
-    guard self.find(name) is Some(draft) && draft.active() else {
-      self.refuse(
-        "\{who} turns off `\{name}`, but no active rule has that name",
-      )
-      continue
-    }
-    if draft.overridable {
-      draft.disabled_by = Some(layer.origin)
-      self.issues.push(
-        (rule_disabled(), @okf.Issue::config("\{who} turns off `\{name}`")),
-      )
-    } else {
-      self.refuse(
-        "\{who} cannot turn off `\{name}`: the configuration does not mark it as overridable",
-      )
+    match self.find(name) {
+      None => {
+        self.problems.push(
+          UnknownRule(rule=name, source=src, layer=layer.origin),
+        )
+        self.refuse(
+          "\{who} turns off `\{name}`, but no active rule has that name",
+          file~,
+        )
+      }
+      Some(draft) =>
+        if !draft.active() {
+          draft.step_changes[step_idx].push({
+            change: TurnOff,
+            source: src,
+            result: NotApplied(RuleNotActive),
+          })
+          self.refuse(
+            "\{who} turns off `\{name}`, but no active rule has that name",
+            file~,
+          )
+        } else if draft.overridable {
+          draft.disabled_by = Some(layer.origin)
+          draft.step_changes[step_idx].push({
+            change: TurnOff,
+            source: src,
+            result: Applied,
+          })
+          self.push_issue(
+            rule_disabled(),
+            @okf.Issue::config("\{who} turns off `\{name}`"),
+            file~,
+          )
+        } else {
+          draft.step_changes[step_idx].push({
+            change: TurnOff,
+            source: src,
+            result: Refused(NotOverridable),
+          })
+          self.refuse(
+            "\{who} cannot turn off `\{name}`: the configuration does not mark it as overridable",
+            file~,
+          )
+        }
     }
   }
 }
@@ -952,85 +1675,304 @@ pub fn RulePlan::merge(
   ] = (_, _) => [],
   limits~ : RegoClassifierLimits = RegoClassifierLimits::default(),
 ) -> RulePlan {
+  let layer_origins : Array[LayerOrigin] = [PolicyRoot]
+  for layer in layers {
+    layer_origins.push(layer.origin)
+  }
+  let layer_count = layer_origins.length()
+  let merge_drafts : Array[MergeRuleDraft] = policy_rules().map(pair => {
+    let (name, sev) = pair
+    {
+      name,
+      description: merge_rule_description(name),
+      default_severity: sev,
+      severity: sev,
+      severity_layer: None,
+      replaced_by: None,
+      disabled_by: None,
+      step_changes: Array::makei(layer_count, _ => []),
+    }
+  })
   let m : Merge = {
+    layer_count,
     drafts: [],
+    merge_drafts,
     profiles: [],
     vocab_sources: [],
     classifiers: [],
-    overridable: root.overridable.iter().collect(),
-    trust_lower_facts: root.trust_lower_facts.iter().collect(),
+    pending_root_overridable: [],
+    pending_root_trust_lower_facts: [],
+    pending_replacements: [],
     replaced_policy_rules: [],
     passed_severities: [],
     passed_disabled: [],
     issues: [],
+    issue_files: [],
+    problems: [],
     failed_root_sources: [],
     source_slots: 0,
     total_rego_classifiers: 0,
   }
   for set in builtin {
+    let set_name = set.name()
     for rule in set.rules() {
       m.add(
         rule,
         PolicyRoot,
-        set.name(),
+        0,
+        set_name,
+        selector_text=None,
+        check_text="Check in the code of \{set_name}",
         default_weight=rule.weight(),
         overridable=true,
+        overridable_default=true,
       )
     }
   }
-  m.add_sources(root.sources, PolicyRoot)
+  m.add_sources(root.sources, PolicyRoot, 0)
+  m.resolve_pending_replacements()
+  // Policy-root overridable marks and lower-facts permits.
+  for rname in root.overridable {
+    let src = change_source_for(
+      PolicyRoot,
+      root.provenance,
+      "overridable",
+      rname,
+    )
+    if is_policy_rule(rname) {
+      if m.find_merge_rule(rname) is Some(md) {
+        md.step_changes[0].push({
+          change: MarkOverridable,
+          source: src,
+          result: Refused(RuleOfTheMerge),
+        })
+      }
+    } else if m.find(rname) is Some(draft) {
+      draft.overridable = true
+      draft.step_changes[0].push({
+        change: MarkOverridable,
+        source: src,
+        result: Applied,
+      })
+    } else {
+      m.pending_root_overridable.push({
+        rule: rname,
+        source: src,
+        resolved: false,
+      })
+    }
+  }
+  for rname in root.trust_lower_facts {
+    let src = change_source_for(
+      PolicyRoot,
+      root.provenance,
+      "trust_lower_facts",
+      rname,
+    )
+    if is_policy_rule(rname) {
+      if m.find_merge_rule(rname) is Some(md) {
+        md.step_changes[0].push({
+          change: PermitLowerFacts,
+          source: src,
+          result: Refused(RuleOfTheMerge),
+        })
+      }
+    } else if m.find(rname) is Some(draft) {
+      draft.trusts_lower_facts = true
+      draft.step_changes[0].push({
+        change: PermitLowerFacts,
+        source: src,
+        result: Applied,
+      })
+    } else {
+      m.pending_root_trust_lower_facts.push({
+        rule: rname,
+        source: src,
+        resolved: false,
+      })
+    }
+  }
   // The policy root can change any rule.
   for pair in root.severities {
-    match m.find(pair.0) {
-      Some(draft) => {
-        draft.severity = pair.1
-        draft.severity_layer = Some(PolicyRoot)
+    let (rname, sev) = pair
+    let src = change_source_for(PolicyRoot, root.provenance, "severity", rname)
+    if is_policy_rule(rname) {
+      if m.find_merge_rule(rname) is Some(md) {
+        if md.active() {
+          md.severity = sev
+          md.severity_layer = Some(PolicyRoot)
+          m.passed_severities.push(pair)
+          md.step_changes[0].push({
+            change: SetSeverity(sev),
+            source: src,
+            result: Applied,
+          })
+        } else {
+          md.step_changes[0].push({
+            change: SetSeverity(sev),
+            source: src,
+            result: NotApplied(RuleNotActive),
+          })
+        }
       }
-      None => m.passed_severities.push(pair)
+    } else {
+      match m.find(rname) {
+        Some(draft) =>
+          if draft.active() {
+            draft.severity = sev
+            draft.severity_layer = Some(PolicyRoot)
+            draft.step_changes[0].push({
+              change: SetSeverity(sev),
+              source: src,
+              result: Applied,
+            })
+          } else {
+            draft.step_changes[0].push({
+              change: SetSeverity(sev),
+              source: src,
+              result: NotApplied(RuleNotActive),
+            })
+          }
+        None => {
+          m.passed_severities.push(pair)
+          m.problems.push(UnknownRule(rule=rname, source=src, layer=PolicyRoot))
+        }
+      }
     }
   }
   for pair in root.weights {
     let (rname, w) = pair
+    let src = change_source_for(PolicyRoot, root.provenance, "weight", rname)
     if is_policy_rule(rname) {
+      if m.find_merge_rule(rname) is Some(md) {
+        md.step_changes[0].push({
+          change: SetWeight(w),
+          source: src,
+          result: Refused(MergeRuleTakesNoPoints),
+        })
+      }
       continue
     }
-    if m.find(rname) is Some(draft) {
-      draft.weight = w
-      draft.root_weight = w
-      draft.weight_layer = Some(PolicyRoot)
+    match m.find(rname) {
+      Some(draft) =>
+        if draft.active() {
+          draft.weight = w
+          draft.root_weight = w
+          draft.weight_layer = Some(PolicyRoot)
+          draft.step_changes[0].push({
+            change: SetWeight(w),
+            source: src,
+            result: Applied,
+          })
+        } else {
+          draft.step_changes[0].push({
+            change: SetWeight(w),
+            source: src,
+            result: NotApplied(RuleNotActive),
+          })
+        }
+      None =>
+        m.problems.push(UnknownRule(rule=rname, source=src, layer=PolicyRoot))
     }
   }
   for name in root.disabled {
-    match m.find(name) {
-      Some(draft) => draft.disabled_by = Some(PolicyRoot)
-      None =>
-        if !m.passed_disabled.contains(name) {
-          m.passed_disabled.push(name)
+    let src = change_source_for(PolicyRoot, root.provenance, "disable", name)
+    if is_policy_rule(name) {
+      if m.find_merge_rule(name) is Some(md) {
+        if md.active() {
+          md.disabled_by = Some(PolicyRoot)
+          if !m.passed_disabled.contains(name) {
+            m.passed_disabled.push(name)
+          }
+          md.step_changes[0].push({
+            change: TurnOff,
+            source: src,
+            result: Applied,
+          })
+        } else {
+          md.step_changes[0].push({
+            change: TurnOff,
+            source: src,
+            result: NotApplied(RuleNotActive),
+          })
         }
+      }
+    } else {
+      match m.find(name) {
+        Some(draft) =>
+          if draft.active() {
+            draft.disabled_by = Some(PolicyRoot)
+            draft.step_changes[0].push({
+              change: TurnOff,
+              source: src,
+              result: Applied,
+            })
+          } else {
+            draft.step_changes[0].push({
+              change: TurnOff,
+              source: src,
+              result: NotApplied(RuleNotActive),
+            })
+          }
+        None => {
+          if !m.passed_disabled.contains(name) {
+            m.passed_disabled.push(name)
+          }
+          m.problems.push(UnknownRule(rule=name, source=src, layer=PolicyRoot))
+        }
+      }
     }
   }
-  for layer in layers {
-    m.add_sources(layer.sources, layer.origin)
-    m.apply_layer(layer)
+  for idx, layer in layers {
+    let step_idx = idx + 1
+    m.add_sources(layer.sources, layer.origin, step_idx)
+    m.resolve_pending_replacements()
+    m.apply_layer(layer, step_idx)
+  }
+  for pending in m.pending_root_overridable {
+    if !pending.resolved {
+      m.problems.push(
+        UnknownRule(rule=pending.rule, source=pending.source, layer=PolicyRoot),
+      )
+    }
+  }
+  for pending in m.pending_root_trust_lower_facts {
+    if !pending.resolved {
+      m.problems.push(
+        UnknownRule(rule=pending.rule, source=pending.source, layer=PolicyRoot),
+      )
+    }
   }
   let classifiers = ReadOnlyArray::from_array(m.classifiers[:])
   let rules = m.drafts.map(d => {
-    name: d.rule.name(),
-    description: d.description,
-    default_severity: d.default_severity,
-    severity: d.severity,
-    severity_layer: d.severity_layer,
-    default_weight: d.default_weight,
-    weight: d.weight,
-    weight_layer: d.weight_layer,
-    source: d.source,
-    defined_in: d.defined_in,
-    overridable: d.overridable,
-    trusts_lower_facts: d.trusts_lower_facts,
-    replaces: d.replaces,
-    replaced_by: d.replaced_by,
-    disabled_by: d.disabled_by,
+    let counted : CountedFacts = if d.trusts_lower_facts {
+      EachFact
+    } else {
+      TrustedBy(d.defined_in)
+    }
+    {
+      name: d.rule.name(),
+      description: d.description,
+      default_severity: d.default_severity,
+      severity: d.severity,
+      severity_layer: d.severity_layer,
+      default_weight: d.default_weight,
+      weight: d.weight,
+      weight_layer: d.weight_layer,
+      source: d.source,
+      defined_in: d.defined_in,
+      overridable: d.overridable,
+      trusts_lower_facts: d.trusts_lower_facts,
+      replaces: d.replaces,
+      replaced_by: d.replaced_by,
+      disabled_by: d.disabled_by,
+      steps: build_layer_steps(layer_origins, d.step_changes),
+      counted,
+      selector_text: d.selector_text,
+      check_text: d.check_text,
+    }
   })
+  let merge_rules = m.merge_drafts.map(md => md.to_planned_rule(layer_origins))
   let active_entries = m.drafts
     .iter()
     .filter(d => d.active())
@@ -1055,6 +1997,8 @@ pub fn RulePlan::merge(
     .collect()
   {
     rules: ReadOnlyArray::from_array(rules),
+    merge_rules: ReadOnlyArray::from_array(merge_rules),
+    problems: ReadOnlyArray::from_array(m.problems),
     active_entries: ReadOnlyArray::from_array(active_entries),
     profiles: ReadOnlyArray::from_array(m.profiles),
     classifiers,
@@ -1064,6 +2008,7 @@ pub fn RulePlan::merge(
     passed_severities: ReadOnlyArray::from_array(m.passed_severities),
     passed_disabled: ReadOnlyArray::from_array(m.passed_disabled),
     issues: ReadOnlyArray::from_array(m.issues),
+    issue_files: ReadOnlyArray::from_array(m.issue_files),
     failed_root_sources: ReadOnlyArray::from_array(m.failed_root_sources),
     config_problems: [],
   }
@@ -1197,9 +2142,25 @@ fn RulePlan::has_rego_or_profile_classifier_for(
 
 ///|
 /// Every rule of the plan, in the order the layers defined them, with the
-/// rules that do not run.
+/// rules that do not run. Does not include the four rules of the merge itself
+/// (see `RulePlan::merge_rules`).
 pub fn RulePlan::rules(self : RulePlan) -> ReadOnlyArray[PlannedRule] {
   self.rules
+}
+
+///|
+/// The four rules of the merge itself (`rule-override-refused`,
+/// `rule-disabled`, `rule-pack-invalid`, and `rego-classifier-failed`), in
+/// merge order, with their policy-root and lower-layer steps.
+pub fn RulePlan::merge_rules(self : RulePlan) -> ReadOnlyArray[PlannedRule] {
+  self.merge_rules
+}
+
+///|
+/// Typed merge problems that have no planned rule to own a step (duplicate
+/// rule definitions and changes naming unknown rules).
+pub fn RulePlan::problems(self : RulePlan) -> ReadOnlyArray[MergeProblem] {
+  self.problems
 }
 
 ///|
@@ -1265,6 +2226,20 @@ pub fn RulePlan::issues(
   self : RulePlan,
 ) -> ReadOnlyArray[(@okf.RuleName, @okf.Issue)] {
   self.issues
+}
+
+///|
+/// Known setting file origin for each entry in `RulePlan::issues()` (1-to-1
+/// with `issues()`), or `None` when the issue did not come from a named
+/// setting file.
+pub fn RulePlan::issue_files(self : RulePlan) -> ReadOnlyArray[String?] {
+  self.issue_files
+}
+
+///|
+/// Known setting file origin for the merge issue at `index`, if any.
+pub fn RulePlan::issue_file(self : RulePlan, index : Int32) -> String? {
+  self.issue_files.get(index).unwrap_or(None)
 }
 
 ///|
@@ -1520,6 +2495,60 @@ pub extend PlanProblem with Eq::{not_equal, equal}
 
 ///|
 pub extend PlanProblem with @debug.Debug::{to_repr}
+
+///|
+pub extend RuleChange with Eq::{not_equal, equal}
+
+///|
+pub extend RuleChange with @debug.Debug::{to_repr}
+
+///|
+pub extend ChangeSource with Eq::{not_equal, equal}
+
+///|
+pub extend ChangeSource with @debug.Debug::{to_repr}
+
+///|
+pub extend RefusalReason with Eq::{not_equal, equal}
+
+///|
+pub extend RefusalReason with @debug.Debug::{to_repr}
+
+///|
+pub extend NotAppliedReason with Eq::{not_equal, equal}
+
+///|
+pub extend NotAppliedReason with @debug.Debug::{to_repr}
+
+///|
+pub extend ChangeResult with Eq::{not_equal, equal}
+
+///|
+pub extend ChangeResult with @debug.Debug::{to_repr}
+
+///|
+pub extend StepChange with Eq::{not_equal, equal}
+
+///|
+pub extend StepChange with @debug.Debug::{to_repr}
+
+///|
+pub extend LayerStep with Eq::{not_equal, equal}
+
+///|
+pub extend LayerStep with @debug.Debug::{to_repr}
+
+///|
+pub extend MergeProblem with Eq::{not_equal, equal}
+
+///|
+pub extend MergeProblem with @debug.Debug::{to_repr}
+
+///|
+pub extend CountedFacts with Eq::{not_equal, equal}
+
+///|
+pub extend CountedFacts with @debug.Debug::{to_repr}
 
 ///|
 pub extend PlannedRule with @debug.Debug::{to_repr}

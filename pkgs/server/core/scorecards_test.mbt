@@ -505,3 +505,80 @@ test "evaluate_workspace_scorecards returns InvalidContainer on blank item id in
   }
   assert_true(res is Err(@scoring.ScoringError::InvalidContainer(_)))
 }
+
+///|
+test "parse_committed_project_kb_settings preserves per-file provenance across TOML and YAML into RulePlan" {
+  let cfg = @core.parse_committed_project_kb_settings([
+    (
+      "mission-control.yaml",
+      (
+        #|kb:
+        #|  disable: [frontmatter-unknown-key]
+        #|  severity:
+        #|    concept-missing-title: info
+        #|
+      ),
+    ),
+    (
+      "mission-control.toml",
+      (
+        #|[kb.severity]
+        #|link-broken = "error"
+        #|
+      ),
+    ),
+  ])
+  guard cfg is Loaded(settings~, problems~) else { fail("expected Loaded") }
+  assert_eq(problems.length(), 0)
+  let dict_prof = @core.DictionaryProfile(findings=[], audited_paths=[])
+  let openspec = @openspec.OpenSpecProfile()
+  let policy = @core.build_server_policy_layer(
+    settings,
+    openspec~,
+    dictionary=dict_prof,
+  )
+  let plan = @packs.RulePlan::merge(
+    [@okf.okf_v03_conformance(), @okf.advisory()],
+    policy,
+    [],
+  )
+  let link_broken = plan.rule(@okf.RuleName("link-broken")).unwrap()
+  let missing_title = plan.rule(@okf.RuleName("concept-missing-title")).unwrap()
+  let unknown_key = plan.rule(@okf.RuleName("frontmatter-unknown-key")).unwrap()
+  assert_true(
+    link_broken.steps()[0].changes
+    .iter()
+    .any(c => {
+      c ==
+      @packs.StepChange(
+        change=SetSeverity(Error),
+        source=Setting(file="mission-control.toml", key="kb.severity"),
+        result=Applied,
+      )
+    }),
+  )
+  assert_true(
+    missing_title.steps()[0].changes
+    .iter()
+    .any(c => {
+      c ==
+      @packs.StepChange(
+        change=SetSeverity(Info),
+        source=Setting(file="mission-control.yaml", key="kb.severity"),
+        result=Applied,
+      )
+    }),
+  )
+  assert_true(
+    unknown_key.steps()[0].changes
+    .iter()
+    .any(c => {
+      c ==
+      @packs.StepChange(
+        change=TurnOff,
+        source=Setting(file="mission-control.yaml", key="kb.disable"),
+        result=Applied,
+      )
+    }),
+  )
+}

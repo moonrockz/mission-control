@@ -985,6 +985,7 @@ async fn load_workspace_rule_plans(
           severities=meta.own.severities[:],
           weights=meta.own.weights[:],
           disabled=meta.own.disabled[:],
+          provenance=meta.own.origins[:],
         ),
       ]
     }
