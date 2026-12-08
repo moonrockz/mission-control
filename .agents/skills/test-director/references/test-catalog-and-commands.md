@@ -34,6 +34,7 @@ This reference catalogs Mission Control's test suites, package target rules, git
 | `tests/intent-laws` | Intent domain model invariants | All 4 | `mise run test` / `moon test` |
 | `tests/launch-laws` | Project list invariants across Windows, macOS, and Linux paths | All 4 | `mise run test` / `moon test` |
 | `tests/mdc-laws` | Frontmatter, exports, walk/visitor/fold/reduce, cursors, trait laws | All 4 | `mise run test` / `moon test` |
+| `tests/numerics-laws` | Exact `Decimal` ring axioms, total order, text/plain/JSON round-trips, `round`/`trunc`/`div_round`, generator/shrinker | All 4 | `mise run test` / `moon test` |
 | `tests/okf-laws` | Frontmatter, concept IDs, backlinks, edits, indexes, walks, rule layer merges | All 4 | `mise run test` / `moon test` |
 | `tests/rdf-laws` | RDF model and codec invariants | All 4 | `mise run test` / `moon test` |
 | `tests/rego-laws` | CST round-trip, AST lowering, cursors, exact Decimal, Value ordering, stdlib, RE2 | All 4 | `mise run test` / `moon test` |

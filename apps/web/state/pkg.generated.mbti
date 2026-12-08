@@ -9,6 +9,7 @@ import {
   "moonrockz/mission-control-web/theme",
   "moonrockz/mission-control-web/ui",
   "moonrockz/resource/text",
+  "moonrockz/resource/view",
 }
 
 // Values
@@ -184,6 +185,8 @@ pub fn thread_place(@text.DocumentText?, @app.WireCommentThread) -> @ui.ThreadPl
 
 pub fn token_command(@app.InstanceName) -> String
 
+pub fn view_from_wire(@app.ResourceViewReply, Int32) -> @view.ResourceView raise WireViewError
+
 pub let word_wrap_key : String
 
 pub fn workflow_item_trigger_id(Perspective, PlanView, WorkflowItemId) -> String
@@ -271,6 +274,14 @@ pub suberror WarningCountError {
 pub fn WarningCountError::equal(Self, Self) -> Bool
 pub fn WarningCountError::not_equal(Self, Self) -> Bool
 pub fn WarningCountError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror WireViewError {
+  InvalidWireView(String)
+}
+pub fn WireViewError::equal(Self, Self) -> Bool
+pub fn WireViewError::not_equal(Self, Self) -> Bool
+pub fn WireViewError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 #derive(Eq, @debug.Debug)
@@ -1509,6 +1520,7 @@ pub struct Model {
   sidebar_hover : SidebarHoverPopover?
   next_mutation_id : Int64
   comments : CommentsState
+  resource_views : ResourceViewsState
   // private fields
 }
 pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, origin? : String, default_icon_url? : String?, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, navigation_pane? : NavigationPane, navigation_pane_width? : NavigationPaneWidth, secondary_sidebar? : SecondarySidebar, secondary_panel? : SecondaryPanel, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, inspector_width? : InspectorWidth, project_header? : ProjectHeader, window~ : WindowSize, color_scheme? : @theme.ColorScheme, appearance? : @theme.Appearance, word_wrap? : @ui.WordWrap, section_reading_time? : @ui.SectionReadingTime, voice_narration? : @ui.VoiceNarration, speech_rate? : @ui.SpeechRate, voice_choice? : @ui.VoiceChoice, browser_lang? : @ui.LanguageTag, brand? : BrandConfig) -> Self
@@ -1570,6 +1582,7 @@ pub fn Model::other_instance(Self) -> String?
 pub fn Model::prose_marks(Self, ReadOnlyArray[String], offset? : Int32) -> ReadOnlyArray[@ui.ProseMark]
 pub fn Model::range_composer(Self) -> (@text.TextRange, @ui.ComposerView)?
 pub fn Model::resolves_main_specs_review(Self, @app.WorkspaceIntent) -> Bool
+pub fn Model::resource_view_load(Self, CommentDocKey) -> ResourceViewLoad?
 pub fn Model::results(Self, String) -> Array[Action]
 pub fn Model::sdlc_load(Self, @app.WorkspaceId) -> SdlcLoad
 pub fn Model::selected_inspector_panel(Self, ReadOnlyArray[@ui.DockPanel]) -> @ui.DockPanel?
@@ -1577,9 +1590,11 @@ pub fn Model::selected_live_intent_item(Self, @app.WorkspaceIntent) -> @app.Wire
 pub fn Model::shortcut_msg(Self, Shortcut) -> Msg?
 pub fn Model::shown_project_header(Self) -> ProjectHeader
 pub fn Model::shows_source(Self) -> Bool
+pub fn Model::shows_structured(Self) -> Bool
 pub fn Model::slot_active_role(Self, @app.DockSlot) -> DockPanelRole?
 pub fn Model::source_comments(Self) -> SourceComments
 pub fn Model::sources_load(Self, @app.WorkspaceId) -> SourcesLoad
+pub fn Model::structured_view_state(Self) -> StructuredViewState
 pub fn Model::to_repr(Self) -> @debug.Repr
 pub fn Model::workspace_load(Self, @app.ProjectId) -> WorkspaceLoad?
 pub fn Model::workspace_loading_stages(Self, @app.WorkspaceId) -> ReadOnlyArray[@ui.LoadingStage]
@@ -1803,6 +1818,9 @@ pub(all) enum Msg {
   CommentWriteFailed(@app.WorkspaceId, CommentWrite, String)
   DocumentTextRead(CommentDocKey, @app.DocumentText)
   DocumentTextFailed(CommentDocKey, String)
+  ResourceViewRead(CommentDocKey, @app.ResourceViewReply)
+  ResourceViewFailed(CommentDocKey, String)
+  ResourceViewDecodeFailed(CommentDocKey, String)
   CommentActionTaken(@ui.CommentAction)
   SourceSelectionRead(@ui.SourceSelectionPoints?)
   LiveKbDocOpened(String)
@@ -2074,6 +2092,29 @@ pub fn RequirementClause::plain_text(Self) -> String
 pub fn RequirementClause::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ResourceViewLoad {
+  ViewLoading
+  ViewReply(@app.ResourceViewReply)
+  ViewRefused(String)
+  ViewDecodeFailed(String)
+}
+pub fn ResourceViewLoad::equal(Self, Self) -> Bool
+pub fn ResourceViewLoad::not_equal(Self, Self) -> Bool
+pub fn ResourceViewLoad::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ResourceViewsState {
+  loads : ReadOnlyArray[(CommentDocKey, ResourceViewLoad)]
+  active_pair : ViewPair?
+  notice : (CommentDocKey, StructuredNotice)?
+  retried_key : CommentDocKey?
+  // private fields
+}
+pub fn ResourceViewsState::equal(Self, Self) -> Bool
+pub fn ResourceViewsState::not_equal(Self, Self) -> Bool
+pub fn ResourceViewsState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ReviewDecision {
   Pending
   Approved(StageId)
@@ -2233,6 +2274,7 @@ pub(all) enum ServerCall {
   SaveConfigFile(@app.SaveConfigFileRequest)
   ReadWorkspaceComments(@app.WorkspaceRef)
   ReadDocumentText(@app.ReadDocumentText)
+  ReadResourceView(@app.ReadResourceView)
   AddComment(@app.AddComment, CommentWrite)
   SetThreadState(@app.SetThreadState)
   AttachResource(@app.AttachResource)
@@ -2317,6 +2359,15 @@ pub fn SidebarWidth::pixels(Self) -> Int32
 pub fn SidebarWidth::step_by(Self, Int32) -> Self
 pub fn SidebarWidth::stored(Self) -> String
 pub fn SidebarWidth::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct SkippedInput {
+  path : String
+  reason : String
+}
+pub fn SkippedInput::equal(Self, Self) -> Bool
+pub fn SkippedInput::not_equal(Self, Self) -> Bool
+pub fn SkippedInput::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SlotRoleAssignment {
@@ -2410,6 +2461,29 @@ pub fn StepNumber::to_repr(Self) -> @debug.Repr
 pub fn StepNumber::value(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
+pub(all) enum StructuredNotice {
+  ViewUnavailable(String)
+  OutlineUnavailable(String)
+  ReloadRequired(String)
+  ClassificationUnavailable(String)
+  InputProblems(SkippedInput, ReadOnlyArray[SkippedInput])
+}
+pub fn StructuredNotice::equal(Self, Self) -> Bool
+pub fn StructuredNotice::message(Self) -> String
+pub fn StructuredNotice::not_equal(Self, Self) -> Bool
+pub fn StructuredNotice::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StructuredViewState {
+  FallbackOnly
+  FallbackWithNotice(StructuredNotice)
+  Paired(ViewPair)
+}
+pub fn StructuredViewState::equal(Self, Self) -> Bool
+pub fn StructuredViewState::not_equal(Self, Self) -> Bool
+pub fn StructuredViewState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum StudioDiagramKind {
   MermaidState
   BpmnFlow
@@ -2486,6 +2560,18 @@ pub(all) enum UiConfigSaveState {
 pub fn UiConfigSaveState::equal(Self, Self) -> Bool
 pub fn UiConfigSaveState::not_equal(Self, Self) -> Bool
 pub fn UiConfigSaveState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ViewPair {
+  key : CommentDocKey
+  text : @text.DocumentText
+  view : @view.ResourceView
+  problems : ReadOnlyArray[SkippedInput]
+}
+pub fn ViewPair::equal(Self, Self) -> Bool
+pub fn ViewPair::input_notice(Self) -> StructuredNotice?
+pub fn ViewPair::not_equal(Self, Self) -> Bool
+pub fn ViewPair::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct WarningCount {

@@ -49,6 +49,8 @@ pub(open) trait Profile {
   fn relations(Self, Bundle, Document) -> Array[Link] = _
   /// Rule severities that this profile prefers. The caller's config wins.
   fn severities(Self) -> Array[(RuleName, Severity)] raise ValueError = _
+  /// Classifiers that this profile provides for resource views.
+  fn classifiers(Self) -> Array[&@view.Classifier] = _
 }
 
 ///|
@@ -254,5 +256,10 @@ pub extend ProfileConflict with @debug.Debug::{to_repr}
 
 ///|
 impl Profile with fn severities(_) {
+  []
+}
+
+///|
+impl Profile with fn classifiers(_) {
   []
 }

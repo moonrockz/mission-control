@@ -786,3 +786,405 @@ test "live knowledge base renders navigable bundles, folders, inline links, and 
   assert_false(collapsed_html.contains("mc-kb-bundle-grid"))
   assert_false(collapsed_html.contains("mc-kb-entry-list"))
 }
+
+///|
+test "KB Structured mode from paired view places range mark with 4-line frontmatter, puts pin on card title, and shows symlinked binding log notice with Purpose tag" {
+  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
+  let project_id = @app.ProjectId("urn:mc:proj:p-00000001")
+  let ws_id = @app.WorkspaceId("urn:mc:ws:w-00000001")
+  let w1 : @app.Workspace = {
+    id: ws_id,
+    name: @app.WorkspaceName("main"),
+    path: "/code/docs",
+    position: OnLine(
+      line=@app.LineName("main"),
+      revision=@app.RevisionId("0123456789abcdef0123456789abcdef01234567"),
+    ),
+    backend: @app.BackendId::git(),
+    folder: Present,
+    opened: None,
+  }
+  let raw_doc = "---\ntype: Guide\ntitle: Guide\n---\n# Guide\n\n## Purpose\n\nCalm goals.\n\n## Definition\n\nDelivered revenue amount.\n"
+  let doc_text = @text.document_text(raw_doc)
+  let doc_lines = ReadOnlyArray::from_array(doc_text.lines())
+  let body_lines : ReadOnlyArray[String] = [
+    "# Guide", "", "## Purpose", "", "Calm goals.", "", "## Definition", "", "Delivered revenue amount.",
+  ]
+  let bundle_id = @app.SourceId("urn:mc:src:docs-11111111")
+  let bundle_name = @app.SourceName("docs")
+  let doc_id = "urn:mc:src:docs-11111111:/guide.md"
+  let doc_rel_path = "docs/guide.md"
+  let wire_doc : @app.WireKnowledgeDocument = {
+    id: doc_id,
+    bundle_id,
+    bundle_name,
+    bundle_path: "/guide.md",
+    title: "Guide",
+    summary: "Calm goals.",
+    kind: Concept,
+    concept_type: Some("Guide"),
+    status: None,
+    trust_tier: Unverified,
+    tags: [],
+    stale_after: None,
+    body_lines,
+    source_lines: doc_lines,
+    headings: [
+      { level: 1, text: "Guide", slug: "guide", line: 5, },
+      { level: 2, text: "Purpose", slug: "purpose", line: 7, },
+      { level: 2, text: "Definition", slug: "definition", line: 11, },
+    ],
+    outgoing_links: [],
+    incoming_links: [],
+  }
+  let kb : @app.WorkspaceKnowledge = {
+    workspace: ws_id,
+    bundles: [
+      {
+        source: {
+          id: bundle_id,
+          name: bundle_name,
+          kind: Okf(version="0.3"),
+          container: Workspace,
+          location: Subpath(@app.TreePath("docs")),
+          path: "/code/docs/docs",
+          access: ReadWrite,
+          status: Available,
+          found_by: [@app.StrategyId::okf_scan()],
+        },
+        title: "Docs",
+        description: "Documentation bundle.",
+        document_count: 1,
+      },
+    ],
+    documents: [wire_doc],
+    problems: [],
+  }
+  let def_word_start = raw_doc.find("revenue").unwrap()
+  let def_heading_start = raw_doc.find("Definition").unwrap()
+  let t1 : @app.WireCommentThread = {
+    state: Open,
+    range: Some({
+      exact: "revenue",
+      prefix: "Delivered ",
+      suffix: " amount.",
+      position: Some({ start: def_word_start, end: def_word_start + 7, }),
+    }),
+    root: {
+      id: @app.CommentId("urn:mc:comment:00000000000000000000000001"),
+      by: "human:ana",
+      at: "2026-12-07T00:00:00Z",
+      text: "Check metric.",
+    },
+    replies: [],
+  }
+  let t2 : @app.WireCommentThread = {
+    state: Open,
+    range: Some({
+      exact: "Definition",
+      prefix: "## ",
+      suffix: "\n",
+      position: Some({ start: def_heading_start, end: def_heading_start + 10, }),
+    }),
+    root: {
+      id: @app.CommentId("urn:mc:comment:00000000000000000000000002"),
+      by: "human:ben",
+      at: "2026-12-07T00:01:00Z",
+      text: "Rename heading?",
+    },
+    replies: [],
+  }
+  let comments_reply : @app.WorkspaceComments = {
+    workspace: ws_id,
+    documents: [{ path: doc_rel_path, threads: [t1, t2], }],
+    detached: [],
+    problems: [],
+    notes_log: @app.NoNotesLog,
+  }
+  let h1_off = raw_doc.find("# Guide").unwrap()
+  let purp_off = raw_doc.find("## Purpose").unwrap()
+  let def_off = raw_doc.find("## Definition").unwrap()
+  let view_reply : @app.ResourceViewReply = {
+    subject: Unbound(at=InWorkspace(path=doc_rel_path)),
+    fingerprint: @text.fingerprint(doc_text).as_str(),
+    parts: [
+      {
+        key: "0",
+        kind: Section(level=1),
+        title: Some("Guide"),
+        selector: TextSpan(start=h1_off, end=doc_text.length()),
+      },
+      {
+        key: "0.0",
+        kind: Section(level=2),
+        title: Some("Purpose"),
+        selector: TextSpan(start=purp_off, end=def_off),
+      },
+      {
+        key: "0.1",
+        kind: Section(level=2),
+        title: Some("Definition"),
+        selector: TextSpan(start=def_off, end=doc_text.length()),
+      },
+    ],
+    facts: [
+      {
+        target: Part(key="0.0"),
+        key: "type",
+        value: "Purpose",
+        origins: [BuiltIn],
+        asserted: [],
+      },
+    ],
+    problems: [
+      InputNotUsed(
+        path=".mission-control/resources.jsonl",
+        reason="it is a link",
+      ),
+    ],
+  }
+  let key : @state.CommentDocKey = { workspace: ws_id, path: doc_rel_path, }
+  let mut m = @state.Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+  for
+    msg in [
+      @state.Msg::ConnectionChanged(Connected),
+      HashChanged(ProjectRoute(project_id)),
+      WorkspacesListed(
+        project_id,
+        Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
+      ),
+      KnowledgeListed(ws_id, kb),
+      KnowledgeViewChosen(KnowledgeBase),
+      LiveKbDocOpened(doc_id),
+      CommentsListed(ws_id, comments_reply),
+      DocumentTextRead(key, {
+        text: raw_doc,
+        fingerprint: @text.fingerprint(doc_text).as_str(),
+      }),
+      ResourceViewRead(key, view_reply),
+    ] {
+    m = @state.step(m, msg).0
+  }
+  let canvas = @knowledge.view(m, @state.MockupWorkspace::seed(), emit).canvas.render_to_string()
+  // Notice names `.mission-control/resources.jsonl`, Purpose card has tag `Purpose`,
+  // Definition card highlights `revenue`, and Definition title has a pin!
+  assert_true(canvas.contains(".mission-control/resources.jsonl"))
+  assert_true(canvas.contains("data-card=\"part-0.0\""))
+  assert_true(canvas.contains("data-card=\"part-0.1\""))
+  assert_true(canvas.contains(">Purpose<"))
+  assert_true(
+    canvas.contains(
+      "data-mark-id=\"urn:mc:comment:00000000000000000000000001\"",
+    ),
+  )
+  assert_true(canvas.contains("mc-prose-pin"))
+  // Mark is inside part-0.1 (Definition), NOT inside part-0.0 (Purpose).
+  let p0 = canvas.find("data-card=\"part-0.0\"").unwrap()
+  let p1 = canvas.find("data-card=\"part-0.1\"").unwrap()
+  let mark_pos = canvas
+    .find("data-mark-id=\"urn:mc:comment:00000000000000000000000001\"")
+    .unwrap()
+  assert_true(p0 < p1 && p1 < mark_pos)
+}
+
+///|
+test "KB Structured mode renders a spec delta as section cards with Delta Section tag and mounted doc without comment control or notice" {
+  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
+  let project_id = @app.ProjectId("urn:mc:proj:p-00000001")
+  let ws_id = @app.WorkspaceId("urn:mc:ws:w-00000001")
+  let w1 : @app.Workspace = {
+    id: ws_id,
+    name: @app.WorkspaceName("main"),
+    path: "/code/docs",
+    position: OnLine(
+      line=@app.LineName("main"),
+      revision=@app.RevisionId("0123456789abcdef0123456789abcdef01234567"),
+    ),
+    backend: @app.BackendId::git(),
+    folder: Present,
+    opened: None,
+  }
+  let delta_raw = "# Delta\n\n## ADDED Requirements\n\n### Requirement: Score floor\nThe gate SHALL fail.\n"
+  let delta_doc = @text.document_text(delta_raw)
+  let delta_lines = ReadOnlyArray::from_array(delta_doc.lines())
+  let ws_bundle_id = @app.SourceId("urn:mc:src:spec-11111111")
+  let mount_bundle_id = @app.SourceId("urn:mc:src:mnt-22222222")
+  let delta_id = "urn:mc:src:spec-11111111:/spec.md"
+  let mount_doc_id = "urn:mc:src:mnt-22222222:/remote.md"
+  let delta_rel = "openspec/changes/c/specs/a/spec.md"
+  let kb : @app.WorkspaceKnowledge = {
+    workspace: ws_id,
+    bundles: [
+      {
+        source: {
+          id: ws_bundle_id,
+          name: @app.SourceName("spec"),
+          kind: Folder,
+          container: Workspace,
+          location: Subpath(@app.TreePath("openspec/changes/c/specs/a")),
+          path: "/code/docs/openspec/changes/c/specs/a",
+          access: ReadWrite,
+          status: Available,
+          found_by: [@app.StrategyId::declared()],
+        },
+        title: "Spec",
+        description: "",
+        document_count: 1,
+      },
+      {
+        source: {
+          id: mount_bundle_id,
+          name: @app.SourceName("shared"),
+          kind: Folder,
+          container: Mount(mount_bundle_id),
+          location: Root,
+          path: "/mnt/shared",
+          access: ReadOnly,
+          status: Available,
+          found_by: [@app.StrategyId::declared()],
+        },
+        title: "Shared",
+        description: "",
+        document_count: 1,
+      },
+    ],
+    documents: [
+      {
+        id: delta_id,
+        bundle_id: ws_bundle_id,
+        bundle_name: @app.SourceName("spec"),
+        bundle_path: "/spec.md",
+        title: "Delta",
+        summary: "",
+        kind: Document,
+        concept_type: None,
+        status: None,
+        trust_tier: Unverified,
+        tags: [],
+        stale_after: None,
+        body_lines: delta_lines,
+        source_lines: delta_lines,
+        headings: [],
+        outgoing_links: [],
+        incoming_links: [],
+      },
+      {
+        id: mount_doc_id,
+        bundle_id: mount_bundle_id,
+        bundle_name: @app.SourceName("shared"),
+        bundle_path: "/remote.md",
+        title: "Remote",
+        summary: "",
+        kind: Document,
+        concept_type: None,
+        status: None,
+        trust_tier: Unverified,
+        tags: [],
+        stale_after: None,
+        body_lines: ["# Remote", "", "## Overview", "", "Read-only guide."],
+        source_lines: ["# Remote", "", "## Overview", "", "Read-only guide."],
+        headings: [],
+        outgoing_links: [],
+        incoming_links: [],
+      },
+    ],
+    problems: [],
+  }
+  let added_off = delta_raw.find("## ADDED").unwrap()
+  let req_off = delta_raw.find("### Requirement: Score floor").unwrap()
+  let view_reply : @app.ResourceViewReply = {
+    subject: Unbound(at=InWorkspace(path=delta_rel)),
+    fingerprint: @text.fingerprint(delta_doc).as_str(),
+    parts: [
+      {
+        key: "0",
+        kind: Section(level=1),
+        title: Some("Delta"),
+        selector: TextSpan(start=0, end=delta_doc.length()),
+      },
+      {
+        key: "0.0",
+        kind: Section(level=2),
+        title: Some("ADDED Requirements"),
+        selector: TextSpan(start=added_off, end=delta_doc.length()),
+      },
+      {
+        key: "0.0.0",
+        kind: Section(level=3),
+        title: Some("Requirement: Score floor"),
+        selector: TextSpan(start=req_off, end=delta_doc.length()),
+      },
+    ],
+    facts: [
+      {
+        target: Part(key="0.0"),
+        key: "type",
+        value: "Delta Section",
+        origins: [BuiltIn],
+        asserted: [],
+      },
+      {
+        target: Part(key="0.0.0"),
+        key: "type",
+        value: "Requirement",
+        origins: [BuiltIn],
+        asserted: [],
+      },
+      {
+        target: Part(key="0.0.0"),
+        key: "name",
+        value: "Score floor",
+        origins: [BuiltIn],
+        asserted: [],
+      },
+    ],
+    problems: [],
+  }
+  let key : @state.CommentDocKey = { workspace: ws_id, path: delta_rel, }
+  let mut m = @state.Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+  for
+    msg in [
+      @state.Msg::ConnectionChanged(Connected),
+      HashChanged(ProjectRoute(project_id)),
+      WorkspacesListed(
+        project_id,
+        Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
+      ),
+      KnowledgeListed(ws_id, kb),
+      KnowledgeViewChosen(KnowledgeBase),
+      LiveKbDocOpened(delta_id),
+      DocumentTextRead(key, {
+        text: delta_raw,
+        fingerprint: @text.fingerprint(delta_doc).as_str(),
+      }),
+      ResourceViewRead(key, view_reply),
+    ] {
+    m = @state.step(m, msg).0
+  }
+  let delta_canvas = @knowledge.view(m, @state.MockupWorkspace::seed(), emit).canvas.render_to_string()
+  // KB renders section cards with Delta Section tag, NOT Review requirement cards!
+  assert_true(delta_canvas.contains("data-card=\"part-0.0\""))
+  assert_true(delta_canvas.contains(">Delta Section<"))
+  assert_false(delta_canvas.contains("mc-spec-req"))
+  assert_false(delta_canvas.contains("data-card=\"part-0.0.0\""))
+
+  // Mounted document: no add-comment button, no view notice.
+  let (mounted_m, _) = @state.step(m, LiveKbDocOpened(mount_doc_id))
+  let mounted_canvas = @knowledge.view(
+    mounted_m,
+    @state.MockupWorkspace::seed(),
+    emit,
+  ).canvas.render_to_string()
+  assert_false(mounted_canvas.contains("mc-card-comment-btn"))
+  assert_false(mounted_canvas.contains("mc-view-notice"))
+}

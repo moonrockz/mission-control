@@ -83,3 +83,37 @@ Feature: Rego v1 HIR compiler and Plan VM evaluation
       """
     When evaluating the query "data.budget.big" with step budget 5 expecting an evaluation error
     Then the evaluation error kind is "budget_exceeded"
+
+  Scenario: An oversized product fails with DecimalLimit in the default mode
+    Given an input field "n" with 10000000 digits of 9
+    When evaluating the query "input.n * 2" expecting an evaluation error
+    Then the decimal limit error names "mul" with exact 10000001 digits
+
+  Scenario: An oversized quotient fails with DecimalLimit in the strict mode
+    Given an input field "n" with 10000000 digits of 9
+    When evaluating the query "input.n / 0.5" with strict built-in errors expecting an evaluation error
+    Then the decimal limit error names "div" with exact 10000001 digits
+
+  Scenario: Division by zero keeps its behavior in default and strict modes
+    When the query "1 / 0" is evaluated
+    Then the evaluation result is undefined
+    When evaluating the query "1 / 0" with strict built-in errors expecting an evaluation error
+    Then the built-in failure names "div"
+
+  Scenario: A left shift above the digit limit is refused before shifting
+    When evaluating the query "bits.lsh(1, 40000000)" expecting an evaluation error
+    Then the decimal limit error names "bits.lsh" with at least 10000001 digits
+
+  Scenario: A bitwise negation above the digit limit fails with DecimalLimit
+    Given an input field "n" with 10000000 digits of 9
+    When evaluating the query "bits.negate(input.n)" expecting an evaluation error
+    Then the decimal limit error names "bits.negate" with exact 10000001 digits
+
+  Scenario: A YAML real above the digit limit fails with TooManyDigits and no Double fallback
+    When reading a YAML real with 0.5 followed by 9999998 zeros and 1
+    Then the reader failed with TooManyDigits of 10000001 digits
+
+  Scenario: A host passes a moonrockz/numerics decimal into a policy with no conversion
+    Given a numerics decimal "95.67" in input field "score"
+    When the query "input.score == 95.67" is evaluated
+    Then the first result JSON equals "true"

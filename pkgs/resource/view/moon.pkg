@@ -1,0 +1,11 @@
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/utf8",
+  "moonrockz/rdf",
+  "moonrockz/resource",
+  "moonrockz/resource/text",
+}
+
+import {
+  "moonrockz/expect",
+} for "test"

@@ -45,6 +45,59 @@ Feature: Publish to mooncakes.io
   Scenario: Each module comes after the modules that it imports
     Then each module in the publish list comes after the modules that it imports
 
+  Scenario: An imported workspace module is not in the publish list
+    Given a workspace module with moon.mod:
+      """
+      name = "moonrockz/numerics"
+      version = "0.10.0"
+      """
+    And a workspace module with moon.mod:
+      """
+      name = "moonrockz/rego"
+      version = "0.10.0"
+      import {
+        "moonrockz/numerics@0.10.0",
+      }
+      """
+    And the fixture publish list "moonrockz/rego"
+    When I check the publish order of the fixture
+    Then the publish order problems are "moonrockz/rego imports moonrockz/numerics, which is not in the list"
+
+  Scenario: An imported workspace module comes later in the publish list
+    Given a workspace module with moon.mod:
+      """
+      name = "moonrockz/numerics"
+      version = "0.10.0"
+      """
+    And a workspace module with moon.mod:
+      """
+      name = "moonrockz/rego"
+      version = "0.10.0"
+      import {
+        "moonrockz/numerics@0.10.0",
+      }
+      """
+    And the fixture publish list "moonrockz/rego, moonrockz/numerics"
+    When I check the publish order of the fixture
+    Then the publish order problems are "moonrockz/rego imports moonrockz/numerics, which comes later"
+
+  Scenario: A module outside the workspace is not necessary in the publish list
+    Given a workspace module with moon.mod:
+      """
+      name = "moonrockz/rego"
+      version = "0.10.0"
+      import {
+        "moonbitlang/x@0.5.9",
+      }
+      """
+    And the fixture publish list "moonrockz/rego"
+    When I check the publish order of the fixture
+    Then the publish order problems are ""
+
+  Scenario: The publish list of the repository has every imported workspace module in order
+    When I check the publish order of the repository
+    Then the publish order problems are ""
+
   Scenario: The two copies of the publish list agree
     Then the publish list is the one in release.mbtx
 

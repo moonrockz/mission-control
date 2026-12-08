@@ -10,6 +10,7 @@ release in `CHANGELOG.md`.
 
 The published modules, in the order that the release publishes them, are:
 
+- `moonrockz/numerics`
 - `moonrockz/mission-control-contracts`
 - `moonrockz/intent`
 - `moonrockz/rdf`

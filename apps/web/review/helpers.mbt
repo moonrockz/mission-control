@@ -172,156 +172,6 @@ fn review_md_section_cards(
 }
 
 ///|
-/// Renders a specification or spec-delta document in exact source section
-/// order, pairing each requirements section (`Requirements`, `ADDED`,
-/// `MODIFIED`, `REMOVED`, `RENAMED`) with its own typed section index,
-/// reading-time badge, and narration control.
-fn render_structured_spec_sheet(
-  reading : @ui.DocumentReading,
-  reqs : ReadOnlyArray[@app.WireRequirementDelta],
-  is_delta~ : Bool,
-  rendered~ : ReadOnlyArray[String],
-  copy_prefix~ : String,
-  narration~ : @ui.SectionNarration,
-  model : Model,
-  emit : @cmd.Emit[Msg],
-  diagram_host : @diagrams.DiagramHost,
-) -> @html.Html {
-  let estimates = reading.estimate().sections()
-  let est_by_idx : Map[Int32, @ui.SectionEstimate] = Map([])
-  for est in estimates {
-    est_by_idx[est.index().as_int()] = est
-  }
-  let speakable_set = narration.speakable_set()
-  let card_comments = review_card_comments(model, emit)
-  let prose_marks = review_prose_marks(model, emit, rendered)
-  let parts : Array[@html.Html] = []
-  let used : Array[Bool] = Array::make(reqs.length(), false)
-  let indices_by_title : Map[String, Array[Int32]] = Map([])
-  for idx = 0; idx < reqs.length(); idx = idx + 1 {
-    match indices_by_title.get(reqs[idx].title) {
-      Some(list) => list.push(idx)
-      None => indices_by_title[reqs[idx].title] = [idx]
-    }
-  }
-  let mut req_card_offset = 0
-  let total_parsed_reqs = reading
-    .sections()
-    .iter()
-    .filter(s => @ui.is_requirements_section_heading(s.title()))
-    .fold(init=0, (acc, s) => acc + s.requirement_count())
-  let mut narrative_group = 0
-  let mut pending_narrative : Array[MdSection] = []
-  fn flush_narrative() -> Unit {
-    if !pending_narrative.is_empty() {
-      let cards = review_md_section_cards(
-        ReadOnlyArray::from_array(pending_narrative),
-        "\{copy_prefix}-narr-\{narrative_group}",
-        narration~,
-        section_estimate_map=est_by_idx,
-        speakable_section_set=speakable_set,
-        card_comments?,
-        marks?=prose_marks,
-        model,
-        emit,
-        diagram_host,
-      )
-      parts.push(@html.fragment(cards))
-      narrative_group = narrative_group + 1
-      pending_narrative = []
-    }
-  }
-  fn take_for_section(
-    sec : MdSection,
-  ) -> ReadOnlyArray[@app.WireRequirementDelta] {
-    let expected_kind = @ui.requirements_heading_delta_kind(sec.title())
-    let titles = sec.requirement_titles()
-    if !titles.is_empty() {
-      let required_kind : @app.WireRequirementDeltaKind = expected_kind.unwrap_or(
-        Added,
-      )
-      let slice : Array[@app.WireRequirementDelta] = []
-      for title in titles {
-        if indices_by_title.get(title) is Some(candidates) {
-          for idx in candidates {
-            if !used[idx] && reqs[idx].kind == required_kind {
-              used[idx] = true
-              slice.push(reqs[idx])
-              break
-            }
-          }
-        }
-      }
-      return ReadOnlyArray::from_array(slice)
-    }
-    if total_parsed_reqs > 0 {
-      return []
-    }
-    let slice : Array[@app.WireRequirementDelta] = []
-    for idx = 0; idx < reqs.length(); idx = idx + 1 {
-      if !used[idx] {
-        let matches = match expected_kind {
-          Some(k) => reqs[idx].kind == k
-          None => true
-        }
-        if matches {
-          used[idx] = true
-          slice.push(reqs[idx])
-        }
-      }
-    }
-    ReadOnlyArray::from_array(slice)
-  }
-  for sec in reading.sections() {
-    if @ui.is_requirements_section_heading(sec.title()) {
-      flush_narrative()
-      let sec_duration = match est_by_idx.get(sec.index().as_int()) {
-        Some(est) => est.duration()
-        None => @ui.ReadingDuration::zero()
-      }
-      let matching_reqs = take_for_section(sec)
-      parts.push(
-        render_structured_spec_requirements(
-          matching_reqs,
-          heading_title=sec.title(),
-          is_delta~,
-          card_offset=req_card_offset,
-          card_comments?,
-          show_section_times=model.section_reading_time,
-          req_duration=sec_duration,
-          narration~,
-          section_index=sec.index(),
-          is_speakable=speakable_set.contains(sec.index().as_int()),
-        ),
-      )
-      req_card_offset = req_card_offset + matching_reqs.length()
-    } else {
-      pending_narrative.push(sec)
-    }
-  }
-  flush_narrative()
-  let remaining : Array[@app.WireRequirementDelta] = []
-  for idx = 0; idx < reqs.length(); idx = idx + 1 {
-    if !used[idx] {
-      remaining.push(reqs[idx])
-    }
-  }
-  if !remaining.is_empty() {
-    parts.push(
-      render_structured_spec_requirements(
-        ReadOnlyArray::from_array(remaining),
-        is_delta~,
-        card_offset=req_card_offset,
-        card_comments?,
-        show_section_times=model.section_reading_time,
-        narration=Hidden,
-      ),
-    )
-  }
-  @html.div(class="mc-spec-sheet", parts)
-}
-
-///|
 /// Renders one checklist task row (`Done`/`Open` pill, optional code, inline label).
 fn render_checklist_task_row(task : @app.WireTaskItem) -> @html.Html {
   @html.div(
@@ -557,6 +407,55 @@ fn review_md_structured(
     narration~,
     section_estimates=reading.estimate().sections(),
   )
+}
+
+///|
+/// Renders Structured mode of Review from the paired `(text, view)` when
+/// available, or from the payload lines with any UI-5 notice when unavailable.
+fn review_structured_doc(
+  reading : @ui.DocumentReading,
+  source_lines : ReadOnlyArray[String],
+  id_prefix : String,
+  narration~ : @ui.SectionNarration,
+  model : Model,
+  emit : @cmd.Emit[Msg],
+  diagram_host : @diagrams.DiagramHost,
+) -> @html.Html {
+  match model.structured_view_state() {
+    Paired(pair) =>
+      render_review_structured_from_pair(
+        pair,
+        id_prefix,
+        model,
+        emit,
+        diagram_host,
+        reading=Some(reading),
+        narration~,
+      )
+    FallbackWithNotice(notice) =>
+      @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
+        @ui.render_view_notice(notice.message()),
+        review_md_structured(
+          reading,
+          source_lines,
+          id_prefix,
+          narration~,
+          model,
+          emit,
+          diagram_host,
+        ),
+      ])
+    FallbackOnly =>
+      review_md_structured(
+        reading,
+        source_lines,
+        id_prefix,
+        narration~,
+        model,
+        emit,
+        diagram_host,
+      )
+  }
 }
 
 ///|

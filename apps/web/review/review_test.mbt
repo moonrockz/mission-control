@@ -351,28 +351,94 @@ test "each card of a Review spec has a Comment button that opens the composer in
     text: "The UI SHALL switch perspectives cleanly.",
     scenarios: [],
   }
-  let (model, intent) = commented_spec_model(
-    [
-      "# Workspace Shell", "", "## Purpose", "Calm adaptive workspace shell.", "",
-      "## Requirements", "", "### Requirement: Activity perspectives", "The UI SHALL switch perspectives cleanly.",
+  let lines : ReadOnlyArray[String] = [
+    "# Workspace Shell", "", "## Purpose", "Calm adaptive workspace shell.", "",
+    "## Requirements", "", "### Requirement: Activity perspectives", "The UI SHALL switch perspectives cleanly.",
+  ]
+  let (model, intent) = commented_spec_model(lines, [requirement])
+  let raw = lines.iter().join("\n")
+  let doc = @text.document_text(raw)
+  let fp = @text.fingerprint(doc).as_str()
+  let path = "openspec/specs/app/workspace-shell/spec.md"
+  let key : @state.CommentDocKey = { workspace: intent.workspace, path, }
+  let purpose_start = raw.find("## Purpose").unwrap()
+  let reqs_start = raw.find("## Requirements").unwrap()
+  let req_start = raw.find("### Requirement:").unwrap()
+  let reply : @app.ResourceViewReply = {
+    subject: Unbound(at=InWorkspace(path~)),
+    fingerprint: fp,
+    parts: [
+      {
+        key: "0",
+        kind: Section(level=1),
+        title: Some("Workspace Shell"),
+        selector: TextSpan(start=0, end=doc.length()),
+      },
+      {
+        key: "0.0",
+        kind: Section(level=2),
+        title: Some("Purpose"),
+        selector: TextSpan(start=purpose_start, end=reqs_start),
+      },
+      {
+        key: "0.1",
+        kind: Section(level=2),
+        title: Some("Requirements"),
+        selector: TextSpan(start=reqs_start, end=doc.length()),
+      },
+      {
+        key: "0.1.0",
+        kind: Section(level=3),
+        title: Some("Requirement: Activity perspectives"),
+        selector: TextSpan(start=req_start, end=doc.length()),
+      },
     ],
-    [requirement],
+    facts: [
+      {
+        target: Part(key="0.0"),
+        key: "type",
+        value: "Purpose",
+        origins: [BuiltIn],
+        asserted: [],
+      },
+      {
+        target: Part(key="0.1.0"),
+        key: "type",
+        value: "Requirement",
+        origins: [BuiltIn],
+        asserted: [],
+      },
+      {
+        target: Part(key="0.1.0"),
+        key: "name",
+        value: "Activity perspectives",
+        origins: [BuiltIn],
+        asserted: [],
+      },
+    ],
+    problems: [],
+  }
+  let (model, _) = @state.step(
+    model,
+    DocumentTextRead(key, { text: raw, fingerprint: fp, }),
   )
+  let (model, _) = @state.step(model, ResourceViewRead(key, reply))
   let canvas = @review.live_view(model, intent, Structured, emit).canvas.render_to_string()
   // The Purpose section card and the requirement card each have a button.
   assert_true(canvas.contains("Add a comment on the document from Purpose"))
   assert_true(
     canvas.contains("Add a comment on the document from Activity perspectives"),
   )
-  assert_true(canvas.contains("data-card=\"requirement-0\""))
+  assert_true(canvas.contains("data-card=\"part-0.0\""))
+  assert_true(canvas.contains("data-card=\"part-0.1.0\""))
   assert_false(canvas.contains("mc-card-composer"))
   // The button of the requirement opens the composer at the end of its card.
   let (composing, _) = @state.step(
     model,
-    CommentActionTaken(CardComposerOpened("requirement-0")),
+    CommentActionTaken(CardComposerOpened("part-0.1.0")),
   )
   let canvas = @review.live_view(composing, intent, Structured, emit).canvas.render_to_string()
-  guard canvas.find("data-card=\"requirement-0\"") is Some(card) else {
+  guard canvas.find("data-card=\"part-0.1.0\"") is Some(card) else {
     fail("no requirement card")
   }
   guard canvas.find("mc-card-composer") is Some(composer) else {
@@ -458,8 +524,8 @@ test "mixed ADDED Requirements and generic Requirements render each requirement 
     None,
   )
   assert_true(struct_html.contains("enforce Beta."))
-  assert_true(struct_html.contains("data-card=\"requirement-0\""))
-  assert_true(struct_html.contains("data-card=\"requirement-1\""))
+  assert_true(struct_html.contains("ADDED Requirements"))
+  assert_true(struct_html.contains("Requirements"))
 
   // Preview mode wraps the implicit leading Overview in `data-speech-section="0"`.
   let preview_html = @review.live_view(ready_model, intent, Preview, emit).canvas.render_to_string()
@@ -494,81 +560,19 @@ test "table immediately before pipe-containing requirement heading keeps require
     range={ exact: "enforce", prefix: "", suffix: "", position: None, },
   )
   let struct_html = @review.live_view(model, intent, Structured, emit).canvas.render_to_string()
-  assert_true(struct_html.contains("ADDED Requirements (1)"))
-  assert_true(struct_html.contains("Requirements (1)"))
-  assert_false(struct_html.contains("ADDED Requirements (0)"))
-  guard struct_html.find("ADDED Requirements (1)") is Some(added_pos) else {
-    fail("expected ADDED Requirements (1)")
+  guard struct_html.find(">ADDED Requirements<") is Some(added_pos) else {
+    fail("expected ADDED Requirements section")
   }
-  guard struct_html.find("enforce A | B.") is Some(ab_pos) else {
-    fail("expected A | B requirement")
+  guard struct_html.find("Requirement: A | B") is Some(ab_pos) else {
+    fail("expected Requirement: A | B heading")
   }
-  let after_added = added_pos + "ADDED Requirements (1)".length()
-  guard struct_html[after_added:].to_owned().find("Requirements (1)")
-    is Some(req_rel) else {
-    fail("expected Requirements (1)")
+  guard struct_html.find(">Requirements<") is Some(req_pos) else {
+    fail("expected Requirements section")
   }
-  let req_pos = after_added + req_rel
   guard struct_html.find("enforce C.") is Some(c_pos) else {
     fail("expected C requirement")
   }
   assert_true(added_pos < ab_pos && ab_pos < req_pos && req_pos < c_pos)
-
-  // Even when a heading in ADDED has no matching wire requirement, matching by
-  // `(kind, title)` never steals a MODIFIED requirement into ADDED.
-  let mod_only_reqs : ReadOnlyArray[@app.WireRequirementDelta] = [
-    {
-      kind: Modified,
-      title: "C",
-      text: "The system SHALL enforce C.",
-      scenarios: [],
-    },
-  ]
-  let (mod_model, mod_intent) = commented_spec_model(
-    [
-      "## ADDED Requirements", "###  Requirement: A", "The system SHALL enforce A.",
-      "", "## MODIFIED Requirements", "### Requirement: C", "The system SHALL enforce C.",
-    ],
-    mod_only_reqs,
-    range={ exact: "enforce", prefix: "", suffix: "", position: None, },
-  )
-  let mod_html = @review.live_view(mod_model, mod_intent, Structured, emit).canvas.render_to_string()
-  assert_true(mod_html.contains("ADDED Requirements (0)"))
-  assert_true(mod_html.contains("MODIFIED Requirements (1)"))
-  guard mod_html.find("MODIFIED Requirements (1)") is Some(mod_pos) else {
-    fail("expected MODIFIED Requirements (1)")
-  }
-  guard mod_html.find("enforce C.") is Some(mod_c_pos) else {
-    fail("expected C in MODIFIED")
-  }
-  assert_true(mod_pos < mod_c_pos)
-
-  // Plain `## Requirements` maps to Added, so a colliding title `C` under both
-  // `## Requirements` and `## MODIFIED Requirements` with only the Modified
-  // wire item keeps `Requirements (0)` and renders `C` in `MODIFIED Requirements (1)`.
-  let (plain_mod_model, plain_mod_intent) = commented_spec_model(
-    [
-      "## Requirements", "### Requirement: C", "The system SHALL enforce C.", "",
-      "## MODIFIED Requirements", "### Requirement: C", "The system SHALL enforce C.",
-    ],
-    mod_only_reqs,
-    range={ exact: "enforce", prefix: "", suffix: "", position: None, },
-  )
-  let plain_mod_html = @review.live_view(
-    plain_mod_model,
-    plain_mod_intent,
-    Structured,
-    emit,
-  ).canvas.render_to_string()
-  assert_true(plain_mod_html.contains("Requirements (0)"))
-  assert_true(plain_mod_html.contains("MODIFIED Requirements (1)"))
-  guard plain_mod_html.find("MODIFIED Requirements (1)") is Some(pm_pos) else {
-    fail("expected MODIFIED Requirements (1)")
-  }
-  guard plain_mod_html.find("enforce C.") is Some(pm_c_pos) else {
-    fail("expected C in MODIFIED")
-  }
-  assert_true(pm_pos < pm_c_pos)
 }
 
 ///|

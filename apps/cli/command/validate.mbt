@@ -546,6 +546,7 @@ async fn prepare(
     severities=loaded.config_settings.severities,
     disabled=loaded.config_settings.disabled,
     overridable=loaded.config_settings.overridable,
+    trust_lower_facts=loaded.config_settings.trust_lower_facts,
   )
   let cwd = store_text("/", host.working_dir)
   let cli_sources = []

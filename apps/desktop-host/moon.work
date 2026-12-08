@@ -5,6 +5,7 @@ members = [
   "../../pkgs/ears",
   "../../pkgs/intent",
   "../../pkgs/mdc",
+  "../../pkgs/numerics",
   "../../pkgs/okf",
   "../../pkgs/rdf",
   "../../pkgs/rego",

@@ -179,14 +179,22 @@ fn SemVer::compare(self : SemVer, other : SemVer) -> Int32 {
 let units_max_exp : Int32 = 32768
 
 ///|
+
+///|
+priv enum UnitParseError {
+  Message(String)
+  DigitLimit(Int64)
+}
+
+///|
 fn parse_unit_number_and_suffix(
   raw : String,
   bytes_mode : Bool,
-) -> Result[(@value.Decimal, String), String] {
+) -> Result[(@value.Decimal, String), UnitParseError] {
   // Reject spaces anywhere in the resource string.
   for ch in raw {
     if ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' {
-      return Err("spaces not allowed in resource strings")
+      return Err(Message("spaces not allowed in resource strings"))
     }
   }
   // Strip surrounding double quotes matching OPA's `strings.Trim(s, "\"")`.
@@ -202,11 +210,13 @@ fn parse_unit_number_and_suffix(
   let n = s.length()
   if n == 0 {
     return Err(
-      if bytes_mode {
-        "no byte amount provided"
-      } else {
-        "no amount provided"
-      },
+      Message(
+        if bytes_mode {
+          "no byte amount provided"
+        } else {
+          "no amount provided"
+        },
+      ),
     )
   }
   // Scan numeric prefix: optional sign, digits/dots, optional scientific `e`/`E`
@@ -230,11 +240,13 @@ fn parse_unit_number_and_suffix(
   }
   if !has_digit {
     return Err(
-      if bytes_mode {
-        "no byte amount provided"
-      } else {
-        "no amount provided"
-      },
+      Message(
+        if bytes_mode {
+          "no byte amount provided"
+        } else {
+          "no amount provided"
+        },
+      ),
     )
   }
   // Check for scientific notation exponent (`e`/`E` followed by optional +/- and digits).
@@ -313,17 +325,19 @@ fn parse_unit_number_and_suffix(
       p += 1
     }
     if overflow || e_acc > units_max_exp.to_int64() {
-      return Err("exponent too large")
+      return Err(Message("exponent too large"))
     }
     exp_val = if exp_neg { -e_acc } else { e_acc }
   }
   if p != num_len || (int_part.is_empty() && frac_part.is_empty()) {
     return Err(
-      if bytes_mode {
-        "could not parse byte amount to a number"
-      } else {
-        "could not parse amount to a number"
-      },
+      Message(
+        if bytes_mode {
+          "could not parse byte amount to a number"
+        } else {
+          "could not parse amount to a number"
+        },
+      ),
     )
   }
   // Trim leading zeros from int_part and trailing zeros from frac_part to
@@ -354,7 +368,7 @@ fn parse_unit_number_and_suffix(
     -(lz + 1).to_int64() + exp_val
   }
   if eff_exp > units_max_exp.to_int64() || eff_exp < -units_max_exp.to_int64() {
-    return Err("exponent too large")
+    return Err(Message("exponent too large"))
   }
   // Build canonical Decimal text from trimmed components (leading "0" for `.5`).
   let norm = StringBuilder()
@@ -375,13 +389,17 @@ fn parse_unit_number_and_suffix(
     norm.write_string(exp_val.to_string())
   }
   let dec = @value.Decimal(norm.to_string()) catch {
+    @value.DecimalError::TooManyDigits(digits~) =>
+      return Err(DigitLimit(digits))
     _ =>
       return Err(
-        if bytes_mode {
-          "could not parse byte amount to a number"
-        } else {
-          "could not parse amount to a number"
-        },
+        Message(
+          if bytes_mode {
+            "could not parse byte amount to a number"
+          } else {
+            "could not parse amount to a number"
+          },
+        ),
       )
   }
   Ok((dec, suffix))
@@ -476,10 +494,19 @@ fn register_semver_units_builtins(list : Array[(String, BuiltinEntry)]) -> Unit 
       )
     }
     match parse_unit_number_and_suffix(s, false) {
-      Err(msg) => Err(EvalFailure(name="units.parse", message=msg))
+      Err(Message(msg)) => Err(EvalFailure(name="units.parse", message=msg))
+      Err(DigitLimit(digits)) => Err(DecimalLimit(name="units.parse", digits~))
       Ok((num, suffix)) =>
         match unit_multiplier(suffix) {
-          Some(mult) => Ok(Some(@value.Value::Number(num.mul(mult))))
+          Some(mult) => {
+            let res = num.mul(mult) catch {
+              err =>
+                return Err(
+                  decimal_err_to_builtin("units.parse", err, "invalid unit"),
+                )
+            }
+            Ok(Some(@value.Value::Number(res)))
+          }
           None =>
             Err(
               EvalFailure(
@@ -501,10 +528,23 @@ fn register_semver_units_builtins(list : Array[(String, BuiltinEntry)]) -> Unit 
       )
     }
     match parse_unit_number_and_suffix(s, true) {
-      Err(msg) => Err(EvalFailure(name="units.parse_bytes", message=msg))
+      Err(Message(msg)) =>
+        Err(EvalFailure(name="units.parse_bytes", message=msg))
+      Err(DigitLimit(digits)) =>
+        Err(DecimalLimit(name="units.parse_bytes", digits~))
       Ok((num, suffix)) =>
         match bytes_multiplier(suffix.to_lower()) {
-          Some(mult) => Ok(Some(@value.Value::Number(num.mul(mult).round())))
+          Some(mult) => {
+            let res = num.mul(mult) catch {
+              err =>
+                return Err(
+                  decimal_err_to_builtin(
+                    "units.parse_bytes", err, "invalid unit",
+                  ),
+                )
+            }
+            Ok(Some(@value.Value::Number(res.round())))
+          }
           None =>
             Err(
               EvalFailure(

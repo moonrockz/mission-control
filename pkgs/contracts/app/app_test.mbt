@@ -690,11 +690,11 @@ test "names of the commands and events" {
     "show_project", "list_workspaces", "open_workspace", "list_workspace_sources",
     "list_workspace_intent", "list_workspace_dictionary", "list_workspace_knowledge",
     "add_dictionary_concept", "evaluate_workspace_sdlc", "save_workspace_workflow",
-    "list_workspace_comments", "read_document_text", "add_comment", "set_thread_state",
-    "attach_resource", "convert_notes_log", "create_workspace", "rename_workspace",
-    "reset_workspace", "delete_workspace", "list_diagnostics", "list_activity", "stop_instance",
-    "instance_launch_link", "get_ui_config", "save_ui_config", "list_config_files",
-    "save_config_file", "stop_app",
+    "list_workspace_comments", "read_document_text", "read_resource_view", "add_comment",
+    "set_thread_state", "attach_resource", "convert_notes_log", "create_workspace",
+    "rename_workspace", "reset_workspace", "delete_workspace", "list_diagnostics",
+    "list_activity", "stop_instance", "instance_launch_link", "get_ui_config", "save_ui_config",
+    "list_config_files", "save_config_file", "stop_app",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")
@@ -2167,4 +2167,190 @@ test "the comments types refuse input that is not valid" {
       (_ : @app.AttachResource) => (),
     ),
   )
+}
+
+///|
+test "read_resource_view command is listed in server_commands" {
+  assert_eq(@app.read_resource_view.name(), "read_resource_view")
+  assert_true(@app.server_commands.contains("read_resource_view"))
+}
+
+///|
+test "resource view DTO round-trips with bound subject, parts, multi-origin facts, and problems" {
+  let req : @app.ReadResourceView = {
+    workspace: { project: research_id(), workspace: main_ws_id(), },
+    path: "openspec/changes/add-thing/specs/app/gates/spec.md",
+  }
+  let req_json = @json.to_json(req).stringify()
+  let req_decoded : @app.ReadResourceView = @json.from_json(
+    @json.parse(req_json),
+  )
+  assert_eq(req_decoded, req)
+
+  let res_id = @app.ResourceId::ResourceId(
+    "urn:mc:res:01jf2k00000000000000000001",
+  )
+  let reply : @app.ResourceViewReply = {
+    subject: Bound(
+      id=res_id,
+      at=InWorkspace(path="openspec/changes/add-thing/specs/app/gates/spec.md"),
+    ),
+    fingerprint: "fnv1a64:4e1809f53124bf07",
+    parts: [
+      {
+        key: "0",
+        kind: Section(level=1),
+        title: Some("Spec Delta"),
+        selector: TextSpan(start=0, end=217),
+      },
+      {
+        key: "0.0",
+        kind: Section(level=2),
+        title: Some("ADDED Requirements"),
+        selector: TextSpan(start=14, end=217),
+      },
+      {
+        key: "0.0.0",
+        kind: Paragraph,
+        title: None,
+        selector: TextSpan(start=66, end=119),
+      },
+    ],
+    facts: [
+      {
+        target: Whole,
+        key: "type",
+        value: "Spec Delta",
+        origins: [BuiltIn],
+        asserted: [],
+      },
+      {
+        target: Part(key="0.0"),
+        key: "type",
+        value: "Delta Section",
+        origins: [PolicyRoot, BundleLayer(label="team-x")],
+        asserted: [],
+      },
+      {
+        target: Within(key="0.0.0", start=66, end=97),
+        key: "ears-role",
+        value: "trigger",
+        origins: [BuiltIn],
+        asserted: [],
+      },
+    ],
+    problems: [],
+  }
+  let text = @json.to_json(reply).stringify()
+  let decoded : @app.ResourceViewReply = @json.from_json(@json.parse(text))
+  assert_eq(decoded, reply)
+  // Verify exact union encoding of key shapes.
+  assert_true(
+    text.contains("\"Bound\":{\"id\":\"urn:mc:res:01jf2k00000000000000000001\""),
+  )
+  assert_true(text.contains("\"Section\":{\"level\":1}"))
+  assert_true(text.contains("\"Paragraph\""))
+  assert_true(text.contains("\"target\":\"Whole\""))
+  assert_true(text.contains("\"asserted\":[]"))
+  assert_true(
+    text.contains(
+      "\"origins\":[\"PolicyRoot\",{\"BundleLayer\":{\"label\":\"team-x\"}}]",
+    ),
+  )
+}
+
+///|
+test "resource view problems round-trip for NoOutline and InputNotUsed" {
+  let no_outline : @app.WireViewProblem = NoOutline(
+    reason="invalid frontmatter YAML",
+  )
+  assert_json(
+    no_outline, "{\"NoOutline\":{\"reason\":\"invalid frontmatter YAML\"}}",
+  )
+  let input_not_used : @app.WireViewProblem = InputNotUsed(
+    path="openspec/ears.yaml",
+    reason="invalid lexicon YAML",
+  )
+  assert_json(
+    input_not_used, "{\"InputNotUsed\":{\"path\":\"openspec/ears.yaml\",\"reason\":\"invalid lexicon YAML\"}}",
+  )
+}
+
+///|
+test "resource view DTO distinguishes metadata-only derived field from equal caller assertion across round-trip" {
+  let derived_only : @app.WireFact = {
+    target: Whole,
+    key: "bundle",
+    value: "design",
+    origins: [BuiltIn],
+    asserted: [],
+  }
+  let derived_and_asserted : @app.WireFact = {
+    target: Whole,
+    key: "bundle",
+    value: "design",
+    origins: [BuiltIn],
+    asserted: [BuiltIn],
+  }
+  let d1 : @app.WireFact = @json.from_json(
+    @json.parse(@json.to_json(derived_only).stringify()),
+  )
+  let d2 : @app.WireFact = @json.from_json(
+    @json.parse(@json.to_json(derived_and_asserted).stringify()),
+  )
+  assert_eq(d1, derived_only)
+  assert_eq(d2, derived_and_asserted)
+  // Under PolicyRoot trust (OfResource, BuiltIn, PolicyRoot):
+  let policy_root_trusts = (o : @app.WireFactOrigin) => {
+    match o {
+      OfResource | BuiltIn | PolicyRoot => true
+      BundleLayer(_) | CommandLine => false
+    }
+  }
+  let asserted_values = (f : @app.WireFact) => {
+    if f.asserted.iter().any(policy_root_trusts) {
+      [f.value]
+    } else {
+      []
+    }
+  }
+  assert_eq(asserted_values(d1), [])
+  assert_eq(asserted_values(d2), ["design"])
+}
+
+///|
+test "resource view DTO refuses invalid part keys, empty origins, invalid asserted origins, and unknown problem kinds" {
+  // Invalid part key `0..1`
+  assert_true(
+    refuses(
+      "{\"key\":\"0..1\",\"kind\":\"Paragraph\",\"selector\":{\"TextSpan\":{\"start\":0,\"end\":1}}}",
+      (_ : @app.WirePart) => (),
+    ),
+  )
+  // Empty origins list
+  assert_true(
+    refuses(
+      "{\"target\":\"Whole\",\"key\":\"type\",\"value\":\"Guide\",\"origins\":[],\"asserted\":[]}",
+      (_ : @app.WireFact) => (),
+    ),
+  )
+  // Asserted origin not in origins
+  assert_true(
+    refuses(
+      "{\"target\":\"Whole\",\"key\":\"bundle\",\"value\":\"design\",\"origins\":[\"BuiltIn\"],\"asserted\":[\"PolicyRoot\"]}",
+      (_ : @app.WireFact) => (),
+    ),
+  )
+  // Asserted list on non-Whole target
+  assert_true(
+    refuses(
+      "{\"target\":{\"Part\":{\"key\":\"0\"}},\"key\":\"type\",\"value\":\"Purpose\",\"origins\":[\"BuiltIn\"],\"asserted\":[]}",
+      (_ : @app.WireFact) => (),
+    ),
+  )
+  // Unknown problem kind `Other`
+  assert_true(
+    refuses("{\"Other\":{\"reason\":\"bad\"}}", (_ : @app.WireViewProblem) => ()),
+  )
+  assert_true(refuses("\"Other\"", (_ : @app.WireViewProblem) => ()))
 }

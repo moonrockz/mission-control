@@ -89,6 +89,37 @@ mode above the document:
 The cards of the Knowledge Base do not show the frontmatter of the document.
 **Source** shows it.
 
+### Resource views, cards and tags
+
+In **Structured** mode, the server builds a resource view for a document in the
+workspace tree: an outline of its parts and the facts that classifiers attach to
+each part or text range. The page loads the document text and the view together
+and pairs them only when their fingerprints match.
+
+- **Cards from parts:** Each level-2 section part with body text below its
+  heading becomes a section card. Consecutive blocks that sit outside any
+  section part (such as an introduction before the first heading) form an
+  **Overview** card. Frontmatter and the document title heading do not make
+  cards.
+- **Tags:** A section card shows one tag for each `type` fact attached to its
+  part (for example, `Purpose` or `Delta Section`).
+- **Requirements in Review:** For an OpenSpec specification or delta in Review,
+  each trusted `Requirement` part with a `name` renders as a requirement card
+  with its delta badge, EARS pattern badge, highlighted EARS role spans, marks
+  for sentences that do not parse as EARS, and scenario cards with one row per
+  clause. Any prose before the first requirement of a section stays in a section
+  card above those requirement cards. The Knowledge Base reader renders the same
+  file as section cards with tags only.
+- **Documents without a view:** While the first view is loading, **Structured**
+  mode shows untagged section cards from the document lines. Documents from a
+  mounted folder outside the workspace tree also use those untagged section
+  cards and show no notice. If the server cannot build a view or an outline, or
+  the page cannot decode the reply, a notice explains why above the fallback
+  cards. If the view is built with a partial input problem (such as an invalid
+  `openspec/ears.yaml` lexicon or a symlinked `.mission-control/resources.jsonl`),
+  the cards, tags and highlights of the view still appear below a notice that
+  names each skipped input.
+
 ## Comments on documents
 
 A comment is a remark on a document of a project, or on a range of its text. A

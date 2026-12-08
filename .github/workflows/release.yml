@@ -60,6 +60,7 @@ on:
       - pkgs/server/**
       - pkgs/mdc/**
       - pkgs/ears/**
+      - pkgs/numerics/**
       - pkgs/rego/**
       - pkgs/okf/**
       - .config/mise/config.toml

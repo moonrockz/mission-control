@@ -307,29 +307,15 @@ fn live_main_specs_review(
         diagram_host,
       )
     Structured =>
-      if !doc.requirements.is_empty() {
-        render_structured_spec_sheet(
-          reading,
-          doc.requirements,
-          is_delta=false,
-          rendered=doc.source_lines,
-          copy_prefix="mc-live-spec-\{spec_doc_key}",
-          narration=doc_narration,
-          model,
-          emit,
-          diagram_host,
-        )
-      } else {
-        review_md_structured(
-          reading,
-          doc.source_lines,
-          "mc-live-spec-struct-\{spec_doc_key}",
-          narration=doc_narration,
-          model,
-          emit,
-          diagram_host,
-        )
-      }
+      review_structured_doc(
+        reading,
+        doc.source_lines,
+        "mc-live-spec-struct-\{spec_doc_key}",
+        narration=doc_narration,
+        model,
+        emit,
+        diagram_host,
+      )
   }
   // Navigation dock panel for live main specifications.
   let navigation : DockPanel = {
@@ -431,7 +417,10 @@ fn live_main_specs_review(
             ]),
           ],
         ),
-        render_ears_pattern_breakdown(doc.requirements),
+        match model.structured_view_state() {
+          Paired(pair) => render_ears_pattern_breakdown_from_view(pair.view)
+          _ => @html.nothing
+        },
       ]),
     ],
   }
@@ -820,19 +809,7 @@ pub fn live_view(
         diagram_host,
       )
     Structured =>
-      if !doc.requirements.is_empty() {
-        render_structured_spec_sheet(
-          reading,
-          doc.requirements,
-          is_delta=true,
-          rendered=doc.source_lines,
-          copy_prefix="mc-live-review-\{review_doc_key}",
-          narration=doc_narration,
-          model,
-          emit,
-          diagram_host,
-        )
-      } else if !doc.tasks.is_empty() {
+      if !doc.tasks.is_empty() {
         render_structured_task_sheet(
           reading,
           doc.tasks,
@@ -843,7 +820,7 @@ pub fn live_view(
           emit,
         )
       } else {
-        review_md_structured(
+        review_structured_doc(
           reading,
           doc.source_lines,
           "mc-live-review-struct-\{review_doc_key}",
@@ -996,7 +973,10 @@ pub fn live_view(
           ],
         ),
         rego_gate_card,
-        render_ears_pattern_breakdown(doc.requirements),
+        match model.structured_view_state() {
+          Paired(pair) => render_ears_pattern_breakdown_from_view(pair.view)
+          _ => @html.nothing
+        },
         if !intent.diagnostics.is_empty() {
           @html.div(
             class="mc-surface-card",

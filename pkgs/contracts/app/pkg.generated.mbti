@@ -71,6 +71,8 @@ pub let projects_changed : @proton_contract.Event[Array[Project]]
 
 pub let read_document_text : @proton_contract.Command[ReadDocumentText, DocumentText]
 
+pub let read_resource_view : @proton_contract.Command[ReadResourceView, ResourceViewReply]
+
 pub let remove_project : @proton_contract.Command[ProjectId, Project]
 
 pub let rename_workspace : @proton_contract.Command[RenameWorkspace, WorkspaceMutation]
@@ -1379,6 +1381,17 @@ pub fn ReadDocumentText::not_equal(Self, Self) -> Bool
 pub fn ReadDocumentText::to_json(Self) -> @json.Json
 pub fn ReadDocumentText::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ReadResourceView {
+  workspace : WorkspaceRef
+  path : String
+}
+pub fn ReadResourceView::equal(Self, Self) -> Bool
+pub fn ReadResourceView::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ReadResourceView::not_equal(Self, Self) -> Bool
+pub fn ReadResourceView::to_json(Self) -> @json.Json
+pub fn ReadResourceView::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct RefusedMount {
   id : SourceId
@@ -1488,6 +1501,22 @@ pub fn ResourceId::to_string(Self) -> String
 pub impl Show for ResourceId
 pub impl @json.FromJson for ResourceId
 pub impl @json.ToJson for ResourceId
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ResourceViewReply {
+  subject : WireSubject
+  fingerprint : String
+  parts : ReadOnlyArray[WirePart]
+  facts : ReadOnlyArray[WireFact]
+  problems : ReadOnlyArray[WireViewProblem]
+}
+pub fn ResourceViewReply::equal(Self, Self) -> Bool
+pub fn ResourceViewReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ResourceViewReply::not_equal(Self, Self) -> Bool
+pub fn ResourceViewReply::to_json(Self) -> @json.Json
+pub fn ResourceViewReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ResourceViewReply
+pub impl @json.ToJson for ResourceViewReply
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 type RevisionId
@@ -2154,6 +2183,52 @@ pub fn WireDocumentScorecard::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireDocumentScorecard
 pub impl @json.ToJson for WireDocumentScorecard
 
+#derive(Eq, @debug.Debug)
+pub(all) struct WireFact {
+  target : WireFactTarget
+  key : String
+  value : String
+  origins : ReadOnlyArray[WireFactOrigin]
+  asserted : ReadOnlyArray[WireFactOrigin]
+}
+pub fn WireFact::equal(Self, Self) -> Bool
+pub fn WireFact::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireFact::not_equal(Self, Self) -> Bool
+pub fn WireFact::to_json(Self) -> @json.Json
+pub fn WireFact::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireFact
+pub impl @json.ToJson for WireFact
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireFactOrigin {
+  OfResource
+  BuiltIn
+  PolicyRoot
+  BundleLayer(label~ : String)
+  CommandLine
+}
+pub fn WireFactOrigin::equal(Self, Self) -> Bool
+pub fn WireFactOrigin::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireFactOrigin::not_equal(Self, Self) -> Bool
+pub fn WireFactOrigin::to_json(Self) -> @json.Json
+pub fn WireFactOrigin::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireFactOrigin
+pub impl @json.ToJson for WireFactOrigin
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireFactTarget {
+  Whole
+  Part(key~ : String)
+  Within(key~ : String, start~ : Int32, end~ : Int32)
+}
+pub fn WireFactTarget::equal(Self, Self) -> Bool
+pub fn WireFactTarget::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireFactTarget::not_equal(Self, Self) -> Bool
+pub fn WireFactTarget::to_json(Self) -> @json.Json
+pub fn WireFactTarget::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireFactTarget
+pub impl @json.ToJson for WireFactTarget
+
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct WireGateCheck {
   name : String
@@ -2354,6 +2429,18 @@ pub impl @json.FromJson for WireKnowledgeTrustTier
 pub impl @json.ToJson for WireKnowledgeTrustTier
 
 #derive(Eq, @debug.Debug)
+pub(all) enum WireLocation {
+  InWorkspace(path~ : String)
+}
+pub fn WireLocation::equal(Self, Self) -> Bool
+pub fn WireLocation::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireLocation::not_equal(Self, Self) -> Bool
+pub fn WireLocation::to_json(Self) -> @json.Json
+pub fn WireLocation::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireLocation
+pub impl @json.ToJson for WireLocation
+
+#derive(Eq, @debug.Debug)
 pub(all) struct WirePacketDocument {
   step : Int32
   role : WireArtifactRole
@@ -2371,6 +2458,41 @@ pub fn WirePacketDocument::to_json(Self) -> @json.Json
 pub fn WirePacketDocument::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WirePacketDocument
 pub impl @json.ToJson for WirePacketDocument
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WirePart {
+  key : String
+  kind : WirePartKind
+  title : String?
+  selector : WireSelector
+}
+pub fn WirePart::equal(Self, Self) -> Bool
+pub fn WirePart::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WirePart::not_equal(Self, Self) -> Bool
+pub fn WirePart::to_json(Self) -> @json.Json
+pub fn WirePart::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WirePart
+pub impl @json.ToJson for WirePart
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WirePartKind {
+  Section(level~ : Int32)
+  Heading(level~ : Int32)
+  Paragraph
+  List
+  ListItem
+  Table
+  CodeBlock
+  Quote
+  Custom(name~ : String)
+}
+pub fn WirePartKind::equal(Self, Self) -> Bool
+pub fn WirePartKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WirePartKind::not_equal(Self, Self) -> Bool
+pub fn WirePartKind::to_json(Self) -> @json.Json
+pub fn WirePartKind::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WirePartKind
+pub impl @json.ToJson for WirePartKind
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct WireRangeSelectors {
@@ -2454,6 +2576,32 @@ pub fn WireScoreFinding::to_json(Self) -> @json.Json
 pub fn WireScoreFinding::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireScoreFinding
 
+#derive(Eq, @debug.Debug)
+pub(all) enum WireSelector {
+  TextSpan(start~ : Int32, end~ : Int32)
+  Scheme(scheme~ : String, value~ : String)
+}
+pub fn WireSelector::equal(Self, Self) -> Bool
+pub fn WireSelector::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireSelector::not_equal(Self, Self) -> Bool
+pub fn WireSelector::to_json(Self) -> @json.Json
+pub fn WireSelector::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireSelector
+pub impl @json.ToJson for WireSelector
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireSubject {
+  Bound(id~ : ResourceId, at~ : WireLocation)
+  Unbound(at~ : WireLocation)
+}
+pub fn WireSubject::equal(Self, Self) -> Bool
+pub fn WireSubject::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireSubject::not_equal(Self, Self) -> Bool
+pub fn WireSubject::to_json(Self) -> @json.Json
+pub fn WireSubject::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireSubject
+pub impl @json.ToJson for WireSubject
+
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct WireTaskItem {
   code : String
@@ -2504,6 +2652,19 @@ pub fn WireTextPosition::from_json(@json.Json, @json.DecodeContext) -> Self rais
 pub fn WireTextPosition::not_equal(Self, Self) -> Bool
 pub fn WireTextPosition::to_json(Self) -> @json.Json
 pub fn WireTextPosition::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireViewProblem {
+  NoOutline(reason~ : String)
+  InputNotUsed(path~ : String, reason~ : String)
+}
+pub fn WireViewProblem::equal(Self, Self) -> Bool
+pub fn WireViewProblem::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireViewProblem::not_equal(Self, Self) -> Bool
+pub fn WireViewProblem::to_json(Self) -> @json.Json
+pub fn WireViewProblem::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireViewProblem
+pub impl @json.ToJson for WireViewProblem
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct WireWorkflowConfig {

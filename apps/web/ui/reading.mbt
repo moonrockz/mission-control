@@ -1308,35 +1308,6 @@ pub fn DocumentEstimate::sections(
 }
 
 ///|
-/// Returns the combined duration of all OpenSpec requirements sections in this
-/// document so Structured requirement headers agree with the document total.
-pub fn DocumentEstimate::requirements_duration(
-  self : DocumentEstimate,
-) -> ReadingDuration {
-  let mut total = ReadingDuration::zero()
-  for sec in self.sections {
-    if is_requirements_section_heading(sec.title) {
-      total = total.add(sec.duration)
-    }
-  }
-  total
-}
-
-///|
-/// Returns the section indices of all OpenSpec requirements sections in order.
-pub fn DocumentEstimate::requirements_sections(
-  self : DocumentEstimate,
-) -> ReadOnlyArray[SectionIndex] {
-  let out : Array[SectionIndex] = []
-  for sec in self.sections {
-    if is_requirements_section_heading(sec.title) {
-      out.push(sec.index)
-    }
-  }
-  ReadOnlyArray::from_array(out)
-}
-
-///|
 /// Detailed tooltip summary of the document word, code, and diagram counts.
 pub fn DocumentEstimate::detail_tooltip(self : DocumentEstimate) -> String {
   let parts : Array[String] = []

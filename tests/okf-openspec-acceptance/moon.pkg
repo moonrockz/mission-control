@@ -1,7 +1,15 @@
 import {
+  "moonbitlang/core/debug",
   "moonbitlang/x/fs",
+  "moonrockz/ears",
+  "moonrockz/expect",
   "moonrockz/okf",
+  "moonrockz/okf/markdown",
   "moonrockz/okf/openspec",
+  "moonrockz/okf/packs",
+  "moonrockz/resource",
+  "moonrockz/resource/text",
+  "moonrockz/resource/view",
 } for "wbtest"
 
 supported_targets = "js+native"

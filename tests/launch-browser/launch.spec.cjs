@@ -1871,9 +1871,9 @@ test("Spec structured view includes Purpose and renders fenced diagrams in Struc
   await page.getByRole("tab", { name: "Switch to Review" }).click();
   await page.getByRole("button", { name: /Payments Specification/ }).first().click();
   await page.getByRole("button", { name: "Structured", exact: true }).click();
-  const purposeCard = canvas.locator(".mc-struct-section.purpose");
+  const purposeCard = canvas.locator(".mc-struct-section", { hasText: "Purpose" });
   await expect(purposeCard).toBeVisible();
-  await expect(purposeCard).toContainText("PURPOSE");
+  await expect(purposeCard.locator(".mc-pill-brand", { hasText: "Purpose" })).toBeVisible();
   await expect(purposeCard).toContainText("Guarantee deterministic settlement and auditability for every payment intent.");
   const purposeImg = purposeCard.locator('.mc-diagram-card[data-diagram-kind="mermaid"] img.mc-diagram-img');
   await expect(purposeImg).toBeVisible();

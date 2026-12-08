@@ -13,6 +13,8 @@ pub(all) suberror BuiltinError {
   EvalFailure(name~ : String, message~ : String)
   /// Built-in work exceeded the remaining VM step budget.
   BudgetExceeded(limit~ : Int32)
+  /// Built-in exceeded the decimal digit limit (`max_digits`).
+  DecimalLimit(name~ : String, digits~ : Int64)
 }
 
 ///|
@@ -29,6 +31,10 @@ pub impl Show for BuiltinError with fn output(self, logger) {
       logger.write_string("built-in `\{name}` failed: \{message}")
     BudgetExceeded(limit~) =>
       logger.write_string("built-in exceeded remaining step budget of \{limit}")
+    DecimalLimit(name~, digits~) =>
+      logger.write_string(
+        "built-in `\{name}` exceeded decimal digit limit (needs at least \{digits} digits)",
+      )
   }
 }
 

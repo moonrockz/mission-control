@@ -1347,29 +1347,91 @@ fn live_kb_ready_workbench(
         on_cycle_rate=emit(SpeechRateChosen(model.speech_rate.next())),
       )
       let doc_body : @html.Html = match model.kb_read_mode {
-        KbStructured =>
-          @ui.render_md_structured_sections(
-            kb_reading.sections(),
-            "kb-doc-\{doc.id}",
-            word_wrap=model.word_wrap,
-            on_toggle_wrap=emit(WordWrapToggled),
-            on_copy=(src, btn_id) => emit(CopyCodeRequested(src, btn_id)),
-            appearance=model.appearance,
-            diagram_zoom=id => model.diagram_zoom(id),
-            on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
-            on_diagram_overlay=ov => emit(DiagramOverlayOpened(ov)),
-            diagram_host~,
-            on_link~,
-            marks?=kb_prose_marks(model, emit, doc),
-            card_comments?=@ui.card_comments(
-              model.card_composer(),
-              enabled=model.open_document_has_comments(),
-              action => emit(CommentActionTaken(action)),
-            ),
-            show_section_times=model.section_reading_time,
-            narration=kb_narration,
-            section_estimates=kb_estimate.sections(),
+        KbStructured => {
+          let kb_card_comments = @ui.card_comments(
+            model.card_composer(),
+            enabled=model.open_document_has_comments(),
+            action => emit(CommentActionTaken(action)),
           )
+          let fallback_structured = () => {
+            @ui.render_md_structured_sections(
+              kb_reading.sections(),
+              "kb-doc-\{doc.id}",
+              word_wrap=model.word_wrap,
+              on_toggle_wrap=emit(WordWrapToggled),
+              on_copy=(src, btn_id) => emit(CopyCodeRequested(src, btn_id)),
+              appearance=model.appearance,
+              diagram_zoom=id => model.diagram_zoom(id),
+              on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
+              on_diagram_overlay=ov => emit(DiagramOverlayOpened(ov)),
+              diagram_host~,
+              on_link~,
+              marks?=kb_prose_marks(model, emit, doc),
+              card_comments?=kb_card_comments,
+              show_section_times=model.section_reading_time,
+              narration=kb_narration,
+              section_estimates=kb_estimate.sections(),
+            )
+          }
+          match model.structured_view_state() {
+            Paired(pair) => {
+              let sections = @ui.align_md_sections_to_reading(
+                @ui.section_cards_from_view(pair.text, pair.view),
+                kb_reading,
+              )
+              let rendered_lines = ReadOnlyArray::from_array(pair.text.lines())
+              let nodes : Array[@html.Html] = []
+              if pair.input_notice() is Some(notice) {
+                nodes.push(@ui.render_view_notice(notice.message()))
+              }
+              if sections.is_empty() {
+                nodes.push(
+                  @html.p(
+                    style=[
+                      "margin:0;font-size:0.875rem;color:var(--rui-muted-foreground)",
+                    ],
+                    "This document has no readable content.",
+                  ),
+                )
+              } else {
+                let cards = @ui.render_md_section_cards(
+                  sections,
+                  "kb-doc-\{doc.id}",
+                  word_wrap=model.word_wrap,
+                  on_toggle_wrap=emit(WordWrapToggled),
+                  on_copy=(src, btn_id) => emit(CopyCodeRequested(src, btn_id)),
+                  appearance=model.appearance,
+                  diagram_zoom=id => model.diagram_zoom(id),
+                  on_diagram_zoom=(id, z) => emit(DiagramZoomChanged(id, z)),
+                  on_diagram_overlay=ov => emit(DiagramOverlayOpened(ov)),
+                  diagram_host~,
+                  on_link~,
+                  marks?=kb_pair_prose_marks(model, emit, rendered_lines),
+                  card_comments?=kb_card_comments,
+                  show_section_times=model.section_reading_time,
+                  narration=kb_narration,
+                  section_estimates=kb_estimate.sections(),
+                )
+                for c in cards {
+                  nodes.push(c)
+                }
+              }
+              @html.div(
+                style=["display:flex;flex-direction:column;gap:0.875rem"],
+                nodes,
+              )
+            }
+            FallbackWithNotice(notice) =>
+              @html.div(
+                style=["display:flex;flex-direction:column;gap:0.875rem"],
+                [
+                  @ui.render_view_notice(notice.message()),
+                  fallback_structured(),
+                ],
+              )
+            FallbackOnly => fallback_structured()
+          }
+        }
         KbPreview =>
           if doc.body_lines.is_empty() {
             @html.p(

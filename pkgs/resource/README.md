@@ -9,6 +9,7 @@ Pure, zero-I/O, four-target (`wasm`, `wasm-gc`, `js`, `native`) resources for Mi
 | `moonrockz/resource/text` | `document_text`, `fingerprint`, ranges of text, selectors, `select`, `anchor`, lines and columns | Only the core library |
 | `moonrockz/resource` | Identifiers, `Actor`, events, bindings, `resolve_bindings`, `fold_threads`, `merge_logs`, `select_store`, `to_dataset` | `text`, `moonrockz/rdf` |
 | `moonrockz/resource/store` | `CommentStore`, `BindingLog`, the in-memory implementations | The root package. `moonbitlang/async` only for its tests |
+| `moonrockz/resource/view` | `Outline`, `Part`, `PartKey`, `Selector`, `StructureProvider`, `ProviderRegistry`, `Subject`, `Fact`, `FactOrigin`, `Classification`, `ResourceView`, `Classifier`, `build_view` | Root package, `text`, `moonrockz/rdf` |
 
 A user of one part does not get the dependencies of the others. The web UI imports only `text`.
 
@@ -47,3 +48,12 @@ let threads = @resource.fold_threads(store.read_now().events())
 The in-memory implementations have `read_now` and `append_now`, which are not `async`, so that the laws run on `wasm-gc` too. The server has the file implementations.
 
 `to_dataset` projects a comment event into an `@rdf.Dataset` with no blank node. `web_annotation_context` is the JSON-LD context of the W3C vocabulary, for a JSON-LD reader.
+
+## Resource views, outlines and facts
+
+`moonrockz/resource/view` is the single read model for a resource text snapshot:
+
+- A `StructureProvider` turns normalized `DocumentText` into an immutable `Outline`: an ordered tree of `Part` nodes, each with a `PartKey` (`0`, `0.0`, ...), `PartKind`, optional section title, and `Selector` (`TextSpan` in code points or an opaque `Scheme`). `ProviderRegistry` maps one provider per `MediaType` and unique ASCII lower-case extensions.
+- A `Classification` holds facts about `Whole`, `Part(PartKey)`, or `Within(PartKey, TextRange)` as RDF quads in named origin graphs (`FactOrigin`: `OfResource`, `BuiltIn`, `PolicyRoot`, `BundleLayer(LayerLabel)`, `CommandLine`), with no blank nodes and no statements in the default graph. `Classification::merge` is an associative, commutative, idempotent monoid for one subject, fingerprint, and `OutlineDigest`.
+- `ResourceView` pairs a `Subject` (`Bound` or `Unbound`, never creating a binding on read), a text `Fingerprint`, an `Outline`, and a validated `Classification`. `view.trusted_by(origin)` filters each origin statement to only the origins that `origin` trusts.
+- `build_view` runs `Classifier` implementations in one pass in caller order, giving each classifier a `ClassifierInput` containing only the facts so far that its origin trusts, and attaching the classifier's origin to every fact it emits without modifying the outline.

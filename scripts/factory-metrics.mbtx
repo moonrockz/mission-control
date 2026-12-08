@@ -1,0 +1,4285 @@
+----
+import {
+  "moonbit-community/yaml@0.0.10",
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonrockz/moonspec@0.12.0/async" @moonspec,
+  "moonrockz/expect@0.7.0",
+}
+----
+
+///|
+/// Measure the CI load of this repository from GitHub.
+///
+/// The script reads the runs and the jobs of `.github/workflows/ci.yml` and the
+/// pull requests of the repository from GitHub through `gh`. It changes no file
+/// in the repository and sends only read requests to GitHub.
+///
+/// Usage: `mise run factory:metrics [-- --days <1..90>] [--json]`
+///   or `moonx scripts/factory-metrics.mbtx [--days <1..90>] [--json]`.
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+let usage : String = "Usage: mise run factory:metrics [-- --days <1..90>] [--json]"
+
+///|
+let max_runs_per_window : Int32 = 1000
+
+///|
+let report_format_version : Int32 = 1
+
+///|
+/// The numeric exit code for a command outcome.
+fn ExitCode::code(self : ExitCode) -> Int32 {
+  match self {
+    Failure => 1
+    Usage => 2
+  }
+}
+
+///|
+/// The command-line arguments did not parse into valid options.
+#derive(Eq, Debug)
+suberror ArgError {
+  UnknownArgument(String)
+  MissingDaysValue
+  InvalidDays(String)
+}
+
+///|
+fn ArgError::message(self : ArgError) -> String {
+  match self {
+    UnknownArgument(arg) => "Unknown argument: \{arg}"
+    MissingDaysValue => "`--days` requires a whole number from 1 to 90."
+    InvalidDays(value) =>
+      "`--days` must be a whole number from 1 to 90, got: \{value}"
+  }
+}
+
+///|
+/// A window length in days, from 1 to 90 inclusive.
+#derive(Eq, Debug)
+struct Days {
+  value : Int32
+}
+
+///|
+let default_days : Days = { value: 14, }
+
+///|
+/// Parses a whole number from 1 to 90.
+fn Days::Days(text : String) -> Days raise ArgError {
+  guard text.length() > 0 && text.length() <= 9 else { raise InvalidDays(text) }
+  let mut n = 0
+  for c in text {
+    guard c >= '0' && c <= '9' else { raise InvalidDays(text) }
+    n = n * 10 + (c.to_int() - '0'.to_int())
+  }
+  guard n >= 1 && n <= 90 else { raise InvalidDays(text) }
+  { value: n, }
+}
+
+///|
+/// The output form of a report.
+#derive(Eq, Debug)
+enum ReportForm {
+  Text
+  Json
+}
+
+///|
+/// Parsed command-line options for the metrics script.
+#derive(Eq, Debug)
+struct Options {
+  days : Days
+  form : ReportForm
+}
+
+///|
+/// Parses command-line arguments after the script path.
+fn Options::Options(args : ArrayView[String]) -> Options raise ArgError {
+  let mut days = default_days
+  let mut form = ReportForm::Text
+  let mut i = 0
+  while i < args.length() {
+    match args[i] {
+      "--json" => {
+        form = ReportForm::Json
+        i += 1
+      }
+      "--days" => {
+        guard i + 1 < args.length() else { raise MissingDaysValue }
+        days = Days(args[i + 1])
+        i += 2
+      }
+      other => raise UnknownArgument(other)
+    }
+  }
+  { days, form, }
+}
+
+///|
+/// Formats the usage error written to standard error.
+fn usage_stderr(error : ArgError) -> String {
+  "\{error.message()}\n\{usage}"
+}
+
+// ============================================================================
+// Domain types: time, identifiers, repositories, runners, and parse errors
+// ============================================================================
+
+///|
+/// A raw input from GitHub or git failed parsing.
+#derive(Eq, Debug)
+suberror ParseError {
+  InvalidJson(String)
+  MissingField(context~ : String, field~ : String)
+  InvalidField(context~ : String, field~ : String, reason~ : String)
+  InvalidInstant(String)
+  InvalidRepoName(String)
+  InvalidOriginUrl(String)
+}
+
+///|
+fn ParseError::message(self : ParseError) -> String {
+  match self {
+    InvalidJson(reason) => "Invalid JSON response: \{reason}"
+    MissingField(context~, field~) => "\{context}: missing field `\{field}`."
+    InvalidField(context~, field~, reason~) =>
+      "\{context}: invalid field `\{field}`: \{reason}."
+    InvalidInstant(text) =>
+      "Invalid UTC timestamp (expected YYYY-MM-DDTHH:MM:SSZ): \{text}"
+    InvalidRepoName(text) => "Invalid GitHub repository name: \{text}"
+    InvalidOriginUrl(url) =>
+      "Remote `origin` does not point to a repository on github.com: \{url}"
+  }
+}
+
+///|
+/// A point in time in full UTC seconds since 1970-01-01T00:00:00Z.
+#derive(Eq, Compare, Debug)
+struct UtcInstant {
+  epoch_seconds : Int64
+}
+
+///|
+fn is_leap_year(year : Int32) -> Bool {
+  (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+}
+
+///|
+fn days_in_month(year : Int32, month : Int32) -> Int32 {
+  match month {
+    1 | 3 | 5 | 7 | 8 | 10 | 12 => 31
+    4 | 6 | 9 | 11 => 30
+    2 => if is_leap_year(year) { 29 } else { 28 }
+    _ => 0
+  }
+}
+
+///|
+fn parse_fixed_digits(text : StringView) -> Int32? {
+  let mut n = 0
+  for c in text {
+    guard c >= '0' && c <= '9' else { return None }
+    n = n * 10 + (c.to_int() - '0'.to_int())
+  }
+  Some(n)
+}
+
+///|
+/// Converts a proleptic Gregorian civil date to days since 1970-01-01.
+/// Algorithm by Howard Hinnant.
+fn days_from_civil(year : Int32, month : Int32, day : Int32) -> Int64 {
+  let y = year.to_int64() - (if month <= 2 { 1L } else { 0L })
+  let era = (if y >= 0L { y } else { y - 399L }) / 400L
+  let yoe = y - era * 400L
+  let m = month.to_int64()
+  let doy = (153L * (m + (if m > 2L { -3L } else { 9L })) + 2L) / 5L +
+    day.to_int64() -
+    1L
+  let doe = yoe * 365L + yoe / 4L - yoe / 100L + doy
+  era * 146097L + doe - 719468L
+}
+
+///|
+/// Converts days since 1970-01-01 back to `(year, month, day)`.
+/// Algorithm by Howard Hinnant.
+fn civil_from_days(z : Int64) -> (Int32, Int32, Int32) {
+  let z = z + 719468L
+  let era = (if z >= 0L { z } else { z - 146096L }) / 146097L
+  let doe = z - era * 146097L
+  let yoe = (doe - doe / 1460L + doe / 36524L - doe / 146096L) / 365L
+  let y = yoe + era * 400L
+  let doy = doe - (365L * yoe + yoe / 4L - yoe / 100L)
+  let mp = (5L * doy + 2L) / 153L
+  let d = doy - (153L * mp + 2L) / 5L + 1L
+  let m = mp + (if mp < 10L { 3L } else { -9L })
+  let year = y + (if m <= 2L { 1L } else { 0L })
+  (year.to_int(), m.to_int(), d.to_int())
+}
+
+///|
+/// Parses a UTC timestamp in the exact form `YYYY-MM-DDTHH:MM:SSZ`.
+fn UtcInstant::UtcInstant(text : String) -> UtcInstant raise ParseError {
+  guard text.length() == 20 else { raise InvalidInstant(text) }
+  guard text[4:5] == "-" &&
+    text[7:8] == "-" &&
+    text[10:11] == "T" &&
+    text[13:14] == ":" &&
+    text[16:17] == ":" &&
+    text[19:20] == "Z" else {
+    raise InvalidInstant(text)
+  }
+  guard parse_fixed_digits(text[0:4]) is Some(year) &&
+    parse_fixed_digits(text[5:7]) is Some(month) &&
+    parse_fixed_digits(text[8:10]) is Some(day) &&
+    parse_fixed_digits(text[11:13]) is Some(hour) &&
+    parse_fixed_digits(text[14:16]) is Some(minute) &&
+    parse_fixed_digits(text[17:19]) is Some(second) else {
+    raise InvalidInstant(text)
+  }
+  guard year >= 1970 &&
+    month >= 1 &&
+    month <= 12 &&
+    day >= 1 &&
+    day <= days_in_month(year, month) &&
+    hour >= 0 &&
+    hour <= 23 &&
+    minute >= 0 &&
+    minute <= 59 &&
+    second >= 0 &&
+    second <= 59 else {
+    raise InvalidInstant(text)
+  }
+  let days = days_from_civil(year, month, day)
+  let secs = days * 86400L +
+    hour.to_int64() * 3600L +
+    minute.to_int64() * 60L +
+    second.to_int64()
+  { epoch_seconds: secs, }
+}
+
+///|
+/// Truncates a Unix millisecond timestamp to the start of its UTC second.
+fn UtcInstant::from_unix_millis(millis : Int64) -> UtcInstant {
+  let secs = if millis >= 0L { millis / 1000L } else { (millis - 999L) / 1000L }
+  { epoch_seconds: secs, }
+}
+
+///|
+/// Returns the instant `seconds` earlier than `self`.
+fn UtcInstant::minus_seconds(self : UtcInstant, seconds : Int64) -> UtcInstant {
+  { epoch_seconds: self.epoch_seconds - seconds, }
+}
+
+///|
+/// Non-negative elapsed time in full seconds.
+#derive(Eq, Compare, Debug)
+struct DurationSeconds {
+  seconds : Int64
+}
+
+///|
+/// Computes `self - earlier` when `self` is not before `earlier`.
+fn UtcInstant::elapsed_since(
+  self : UtcInstant,
+  earlier : UtcInstant,
+) -> DurationSeconds? {
+  if self.epoch_seconds >= earlier.epoch_seconds {
+    Some({ seconds: self.epoch_seconds - earlier.epoch_seconds, })
+  } else {
+    None
+  }
+}
+
+///|
+fn pad2(n : Int32) -> String {
+  if n < 10 {
+    "0\{n}"
+  } else {
+    "\{n}"
+  }
+}
+
+///|
+fn pad4(n : Int32) -> String {
+  if n < 10 {
+    "000\{n}"
+  } else if n < 100 {
+    "00\{n}"
+  } else if n < 1000 {
+    "0\{n}"
+  } else {
+    "\{n}"
+  }
+}
+
+///|
+/// Formats this instant as `YYYY-MM-DDTHH:MM:SSZ`.
+fn UtcInstant::to_iso(self : UtcInstant) -> String {
+  let rem = self.epoch_seconds % 86400L
+  let day_secs = if rem < 0L { rem + 86400L } else { rem }
+  let days = (self.epoch_seconds - day_secs) / 86400L
+  let (year, month, day) = civil_from_days(days)
+  let hour = (day_secs / 3600L).to_int()
+  let minute = (day_secs % 3600L / 60L).to_int()
+  let second = (day_secs % 60L).to_int()
+  "\{pad4(year)}-\{pad2(month)}-\{pad2(day)}T\{pad2(hour)}:\{pad2(minute)}:\{pad2(second)}Z"
+}
+
+///|
+/// A reporting window of full UTC seconds `[from, to_exclusive)`.
+#derive(Eq, Debug)
+struct Window {
+  days : Days
+  from : UtcInstant
+  to_exclusive : UtcInstant
+}
+
+///|
+/// Builds the window of `days` ending at the start of the second of `started_at_ms`.
+fn Window::Window(days : Days, started_at_ms : Int64) -> Window {
+  let to_exclusive = UtcInstant::from_unix_millis(started_at_ms)
+  let from = to_exclusive.minus_seconds(days.value.to_int64() * 86400L)
+  { days, from, to_exclusive, }
+}
+
+///|
+/// The inclusive upper second sent in the GitHub `created` filter.
+fn Window::last_inclusive(self : Window) -> UtcInstant {
+  self.to_exclusive.minus_seconds(1L)
+}
+
+///|
+/// The `created=<from>..<last>` query filter for GitHub workflow runs.
+fn Window::created_filter(self : Window) -> String {
+  "\{self.from.to_iso()}..\{self.last_inclusive().to_iso()}"
+}
+
+///|
+/// True when `instant` lies inside `[from, to_exclusive)`.
+fn Window::contains(self : Window, instant : UtcInstant) -> Bool {
+  instant >= self.from && instant < self.to_exclusive
+}
+
+///|
+/// A validated GitHub repository identifier `<owner>/<name>`.
+#derive(Eq, Debug)
+struct RepoName {
+  owner : String
+  name : String
+}
+
+///|
+fn is_valid_repo_segment(segment : StringView) -> Bool {
+  guard segment.length() > 0 && segment != "." && segment != ".." else {
+    return false
+  }
+  segment
+  .iter()
+  .all(c => c is ('a'..<='z' | 'A'..<='Z' | '0'..<='9' | '-' | '_' | '.'))
+}
+
+///|
+/// Parses `<owner>/<name>` into a `RepoName`.
+fn RepoName::RepoName(text : String) -> RepoName raise ParseError {
+  let parts = text.split("/").collect()
+  guard parts.length() == 2 &&
+    is_valid_repo_segment(parts[0]) &&
+    is_valid_repo_segment(parts[1]) else {
+    raise InvalidRepoName(text)
+  }
+  { owner: parts[0].to_owned(), name: parts[1].to_owned(), }
+}
+
+///|
+/// Formats `<owner>/<name>`.
+fn RepoName::full_name(self : RepoName) -> String {
+  "\{self.owner}/\{self.name}"
+}
+
+///|
+/// Compares two repository names case-insensitively as GitHub does.
+fn RepoName::same_as(self : RepoName, other : RepoName) -> Bool {
+  self.owner.to_lower() == other.owner.to_lower() &&
+  self.name.to_lower() == other.name.to_lower()
+}
+
+///|
+/// Extracts `<owner>/<name>` from a `github.com` remote `origin` URL.
+fn RepoName::from_origin_url(url : String) -> RepoName raise ParseError {
+  let trimmed = url.trim().to_owned()
+  let path = if trimmed.has_prefix("https://github.com/") {
+    trimmed[19:].to_owned()
+  } else if trimmed.has_prefix("git@github.com:") {
+    trimmed[15:].to_owned()
+  } else if trimmed.has_prefix("ssh://git@github.com/") {
+    trimmed[21:].to_owned()
+  } else {
+    raise InvalidOriginUrl(trimmed)
+  }
+  let stripped = if path.has_suffix(".git") {
+    path[:path.length() - 4].to_owned()
+  } else {
+    path
+  }
+  RepoName(stripped) catch {
+    _ => raise InvalidOriginUrl(trimmed)
+  }
+}
+
+///|
+/// A non-empty Git branch name.
+#derive(Eq, Debug)
+struct BranchName {
+  text : String
+}
+
+///|
+fn BranchName::BranchName(text : String) -> BranchName raise ParseError {
+  guard text.length() > 0 else {
+    raise InvalidField(
+      context="branch",
+      field="name",
+      reason="must not be empty",
+    )
+  }
+  { text, }
+}
+
+///|
+let main_branch : BranchName = { text: "main", }
+
+///|
+/// A positive workflow run identifier.
+#derive(Eq, Compare, Hash, Debug)
+struct RunId {
+  value : Int64
+}
+
+///|
+fn RunId::RunId(value : Int64) -> RunId raise ParseError {
+  guard value > 0L else {
+    raise InvalidField(
+      context="workflow run",
+      field="id",
+      reason="must be positive",
+    )
+  }
+  { value, }
+}
+
+///|
+/// A positive workflow job identifier.
+#derive(Eq, Compare, Hash, Debug)
+struct JobId {
+  value : Int64
+}
+
+///|
+fn JobId::JobId(value : Int64) -> JobId raise ParseError {
+  guard value > 0L else {
+    raise InvalidField(context="job", field="id", reason="must be positive")
+  }
+  { value, }
+}
+
+///|
+/// A positive pull request number.
+#derive(Eq, Compare, Hash, Debug)
+struct PullRequestNumber {
+  value : Int32
+}
+
+///|
+fn PullRequestNumber::PullRequestNumber(
+  value : Int32,
+) -> PullRequestNumber raise ParseError {
+  guard value > 0 else {
+    raise InvalidField(
+      context="pull request",
+      field="number",
+      reason="must be positive",
+    )
+  }
+  { value, }
+}
+
+///|
+/// A workflow run attempt number (`>= 1`).
+#derive(Eq, Compare, Debug)
+struct AttemptNumber {
+  value : Int32
+}
+
+///|
+fn AttemptNumber::AttemptNumber(
+  value : Int32,
+) -> AttemptNumber raise ParseError {
+  guard value >= 1 else {
+    raise InvalidField(
+      context="workflow run",
+      field="run_attempt",
+      reason="must be at least 1",
+    )
+  }
+  { value, }
+}
+
+///|
+/// A non-negative total count reported by a paginated GitHub endpoint.
+#derive(Eq, Compare, Debug)
+struct TotalCount {
+  value : Int32
+}
+
+///|
+fn TotalCount::TotalCount(
+  value : Int32,
+  context : String,
+  field : String,
+) -> TotalCount raise ParseError {
+  guard value >= 0 else {
+    raise InvalidField(context~, field~, reason="must not be negative")
+  }
+  { value, }
+}
+
+///|
+/// The three typed cases of a job's `runner_id`.
+#derive(Eq, Debug)
+enum RunnerId {
+  /// `null`: no runner number was assigned.
+  Missing
+  /// `0`: the job waited for a runner and did not receive one.
+  Zero
+  /// Positive runner identifier assigned to the job.
+  Assigned(Int64)
+}
+
+///|
+/// The runner operating system derived from the first label of a job.
+#derive(Eq, Debug)
+enum RunnerSystem {
+  Linux
+  Windows
+  MacOS
+  Other
+}
+
+///|
+fn RunnerSystem::from_labels(labels : ArrayView[String]) -> RunnerSystem {
+  guard labels.length() > 0 else { return Other }
+  let first = labels[0].to_lower()
+  if first.has_prefix("ubuntu") {
+    Linux
+  } else if first.has_prefix("windows") {
+    Windows
+  } else if first.has_prefix("macos") {
+    MacOS
+  } else {
+    Other
+  }
+}
+
+///|
+/// Execution status of a workflow run or job.
+#derive(Eq, Debug)
+enum WorkStatus {
+  Completed
+  Active(String)
+}
+
+///|
+fn WorkStatus::parse(
+  text : String,
+  context : String,
+) -> WorkStatus raise ParseError {
+  guard text.length() > 0 else {
+    raise InvalidField(context~, field="status", reason="must not be empty")
+  }
+  if text == "completed" {
+    Completed
+  } else {
+    Active(text)
+  }
+}
+
+///|
+/// Conclusion of a workflow run.
+#derive(Eq, Debug)
+enum RunConclusion {
+  Success
+  Cancelled
+  Other(String)
+}
+
+///|
+fn RunConclusion::from_string(text : String) -> RunConclusion {
+  if text == "success" {
+    Success
+  } else if text == "cancelled" {
+    Cancelled
+  } else {
+    Other(text)
+  }
+}
+
+///|
+/// Conclusion of a workflow job.
+#derive(Eq, Debug)
+enum JobConclusion {
+  Skipped
+  Cancelled
+  Other(String)
+}
+
+///|
+fn JobConclusion::from_string(text : String) -> JobConclusion {
+  if text == "skipped" {
+    Skipped
+  } else if text == "cancelled" {
+    Cancelled
+  } else {
+    Other(text)
+  }
+}
+
+///|
+/// Event that triggered a workflow run.
+#derive(Eq, Debug)
+enum WorkflowEvent {
+  PullRequest
+  Other(String)
+}
+
+///|
+fn WorkflowEvent::parse(text : String) -> WorkflowEvent raise ParseError {
+  guard text.length() > 0 else {
+    raise InvalidField(
+      context="workflow run",
+      field="event",
+      reason="must not be empty",
+    )
+  }
+  if text == "pull_request" {
+    PullRequest
+  } else {
+    Other(text)
+  }
+}
+
+// ============================================================================
+// Typed records and pages parsed from GitHub JSON
+// ============================================================================
+
+///|
+/// One workflow run of `ci.yml`.
+#derive(Eq, Debug)
+struct WorkflowRun {
+  id : RunId
+  event : WorkflowEvent
+  status : WorkStatus
+  conclusion : RunConclusion?
+  run_attempt : AttemptNumber
+  created_at : UtcInstant
+  run_started_at : UtcInstant
+  updated_at : UtcInstant
+  head_branch : BranchName?
+  head_repository : RepoName?
+  pull_requests : ReadOnlyArray[PullRequestNumber]
+}
+
+///|
+/// One page of workflow runs from the GitHub REST API.
+#derive(Eq, Debug)
+struct RunsPage {
+  total_count : TotalCount
+  runs : ReadOnlyArray[WorkflowRun]
+}
+
+///|
+/// One job of a workflow run attempt.
+#derive(Eq, Debug)
+struct WorkflowJob {
+  id : JobId
+  status : WorkStatus
+  conclusion : JobConclusion?
+  created_at : UtcInstant
+  started_at : UtcInstant?
+  completed_at : UtcInstant?
+  runner_id : RunnerId
+  system : RunnerSystem
+  has_steps : Bool
+}
+
+///|
+/// One page of jobs from the GitHub REST API.
+#derive(Eq, Debug)
+struct JobsPage {
+  total_count : TotalCount
+  jobs : ReadOnlyArray[WorkflowJob]
+}
+
+///|
+/// One open pull request node from GraphQL.
+#derive(Eq, Debug)
+struct OpenPullRequest {
+  number : PullRequestNumber
+  is_draft : Bool
+  created_at : UtcInstant
+}
+
+///|
+/// A non-empty GraphQL pagination cursor.
+#derive(Eq, Debug)
+struct GraphQLCursor {
+  text : String
+}
+
+///|
+fn GraphQLCursor::GraphQLCursor(
+  text : String,
+) -> GraphQLCursor raise ParseError {
+  guard text.length() > 0 else {
+    raise InvalidField(
+      context="pageInfo",
+      field="endCursor",
+      reason="must be a non-empty string when hasNextPage is true",
+    )
+  }
+  { text, }
+}
+
+///|
+/// Pagination continuation of a GraphQL connection page.
+#derive(Eq, Debug)
+enum PageContinuation {
+  LastPage
+  NextPage(GraphQLCursor)
+}
+
+///|
+/// One page of open pull requests from GraphQL.
+#derive(Eq, Debug)
+struct OpenPullRequestsPage {
+  total_count : TotalCount
+  continuation : PageContinuation
+  nodes : ReadOnlyArray[OpenPullRequest]
+}
+
+///|
+/// One `BaseRefChangedEvent` on a pull request timeline.
+#derive(Eq, Debug)
+struct BaseChange {
+  created_at : UtcInstant
+  previous_ref_name : BranchName
+  current_ref_name : BranchName
+}
+
+///|
+/// One pull request node (any state) from GraphQL.
+#derive(Eq, Debug)
+struct PullRequestRecord {
+  number : PullRequestNumber
+  created_at : UtcInstant
+  closed_at : UtcInstant?
+  base_ref_name : BranchName
+  head_ref_name : BranchName
+  head_repository : RepoName?
+  base_changes_total : TotalCount
+  base_changes : ReadOnlyArray[BaseChange]
+}
+
+///|
+/// One page of pull requests (any state) from GraphQL.
+#derive(Eq, Debug)
+struct PullRequestsPage {
+  total_count : TotalCount
+  continuation : PageContinuation
+  nodes : ReadOnlyArray[PullRequestRecord]
+}
+
+// ============================================================================
+// JSON parsing helpers (strict typed errors naming missing or wrong fields)
+// ============================================================================
+
+///|
+fn parse_json_object(
+  text : String,
+  context : String,
+) -> Map[String, Json] raise ParseError {
+  let value = @json.parse(text) catch { err => raise InvalidJson("\{err}") }
+  match value {
+    Object(map) => map
+    _ => raise InvalidJson("\{context}: expected JSON object")
+  }
+}
+
+///|
+fn require_field(
+  obj : Map[String, Json],
+  context : String,
+  field : String,
+) -> Json raise ParseError {
+  match obj.get(field) {
+    Some(value) => value
+    None => raise MissingField(context~, field~)
+  }
+}
+
+///|
+fn require_object(
+  obj : Map[String, Json],
+  context : String,
+  field : String,
+) -> Map[String, Json] raise ParseError {
+  match require_field(obj, context, field) {
+    Object(map) => map
+    _ => raise InvalidField(context~, field~, reason="expected object")
+  }
+}
+
+///|
+fn require_array(
+  obj : Map[String, Json],
+  context : String,
+  field : String,
+) -> Array[Json] raise ParseError {
+  match require_field(obj, context, field) {
+    Array(items) => items
+    _ => raise InvalidField(context~, field~, reason="expected array")
+  }
+}
+
+///|
+fn require_string(
+  obj : Map[String, Json],
+  context : String,
+  field : String,
+) -> String raise ParseError {
+  match require_field(obj, context, field) {
+    String(text) => text
+    _ => raise InvalidField(context~, field~, reason="expected string")
+  }
+}
+
+///|
+fn require_nullable_string(
+  obj : Map[String, Json],
+  context : String,
+  field : String,
+) -> String? raise ParseError {
+  match require_field(obj, context, field) {
+    Null => None
+    String(text) => Some(text)
+    _ => raise InvalidField(context~, field~, reason="expected string or null")
+  }
+}
+
+///|
+fn require_bool(
+  obj : Map[String, Json],
+  context : String,
+  field : String,
+) -> Bool raise ParseError {
+  match require_field(obj, context, field) {
+    True => true
+    False => false
+    _ => raise InvalidField(context~, field~, reason="expected boolean")
+  }
+}
+
+///|
+fn parse_int64_text(text : String) -> Int64? {
+  guard text.length() > 0 else { return None }
+  let (neg, digits) = if text.has_prefix("-") {
+    (true, text[1:])
+  } else {
+    (false, text[:])
+  }
+  guard digits.length() > 0 && digits.length() <= 18 else { return None }
+  let mut acc = 0L
+  for c in digits {
+    guard c >= '0' && c <= '9' else { return None }
+    acc = acc * 10L + (c.to_int() - '0'.to_int()).to_int64()
+  }
+  Some(if neg { -acc } else { acc })
+}
+
+///|
+fn json_to_int64(
+  value : Json,
+  context : String,
+  field : String,
+) -> Int64 raise ParseError {
+  match value {
+    Number(num, repr~) =>
+      match repr {
+        Some(text) =>
+          match parse_int64_text(text) {
+            Some(n) => n
+            None =>
+              raise InvalidField(context~, field~, reason="expected integer")
+          }
+        None =>
+          if num.floor() == num {
+            num.to_int64()
+          } else {
+            raise InvalidField(context~, field~, reason="expected integer")
+          }
+      }
+    _ => raise InvalidField(context~, field~, reason="expected integer")
+  }
+}
+
+///|
+fn require_int64(
+  obj : Map[String, Json],
+  context : String,
+  field : String,
+) -> Int64 raise ParseError {
+  json_to_int64(require_field(obj, context, field), context, field)
+}
+
+///|
+fn require_int32(
+  obj : Map[String, Json],
+  context : String,
+  field : String,
+) -> Int32 raise ParseError {
+  let n = require_int64(obj, context, field)
+  guard n >= -2147483648L && n <= 2147483647L else {
+    raise InvalidField(context~, field~, reason="out of 32-bit integer range")
+  }
+  n.to_int()
+}
+
+///|
+fn require_instant(
+  obj : Map[String, Json],
+  context : String,
+  field : String,
+) -> UtcInstant raise ParseError {
+  let text = require_string(obj, context, field)
+  UtcInstant(text) catch {
+    InvalidInstant(bad) =>
+      raise InvalidField(
+        context~,
+        field~,
+        reason="invalid UTC timestamp `\{bad}`",
+      )
+    err => raise err
+  }
+}
+
+///|
+fn require_nullable_instant(
+  obj : Map[String, Json],
+  context : String,
+  field : String,
+) -> UtcInstant? raise ParseError {
+  match require_nullable_string(obj, context, field) {
+    None => None
+    Some(text) => {
+      let instant = UtcInstant(text) catch {
+        InvalidInstant(bad) =>
+          raise InvalidField(
+            context~,
+            field~,
+            reason="invalid UTC timestamp `\{bad}`",
+          )
+        err => raise err
+      }
+      Some(instant)
+    }
+  }
+}
+
+///|
+fn parse_runner_id(
+  obj : Map[String, Json],
+  context : String,
+) -> RunnerId raise ParseError {
+  match require_field(obj, context, "runner_id") {
+    Null => Missing
+    value => {
+      let n = json_to_int64(value, context, "runner_id")
+      if n == 0L {
+        Zero
+      } else if n > 0L {
+        Assigned(n)
+      } else {
+        raise InvalidField(
+          context~,
+          field="runner_id",
+          reason="must be null, 0, or positive",
+        )
+      }
+    }
+  }
+}
+
+///|
+/// Parses a GitHub REST workflow runs page JSON string.
+fn parse_runs_page(text : String) -> RunsPage raise ParseError {
+  let root = parse_json_object(text, "runs page")
+  let total_count = TotalCount(
+    require_int32(root, "runs page", "total_count"),
+    "runs page",
+    "total_count",
+  )
+  let raw_runs = require_array(root, "runs page", "workflow_runs")
+  let runs : Array[WorkflowRun] = []
+  for item in raw_runs {
+    guard item is Object(obj) else {
+      raise InvalidField(
+        context="runs page",
+        field="workflow_runs",
+        reason="expected array of objects",
+      )
+    }
+    let ctx = "workflow run"
+    let id = RunId(require_int64(obj, ctx, "id"))
+    let event = WorkflowEvent::parse(require_string(obj, ctx, "event"))
+    let status = WorkStatus::parse(require_string(obj, ctx, "status"), ctx)
+    let conclusion = require_nullable_string(obj, ctx, "conclusion").map(
+      RunConclusion::from_string,
+    )
+    let run_attempt = AttemptNumber(require_int32(obj, ctx, "run_attempt"))
+    let created_at = require_instant(obj, ctx, "created_at")
+    let run_started_at = require_instant(obj, ctx, "run_started_at")
+    let updated_at = require_instant(obj, ctx, "updated_at")
+    let head_branch = match require_nullable_string(obj, ctx, "head_branch") {
+      None => None
+      Some(b) if b == "" => None
+      Some(b) => Some(BranchName(b))
+    }
+    let head_repository = match require_field(obj, ctx, "head_repository") {
+      Null => None
+      Object(repo_obj) => {
+        let full = require_string(repo_obj, "head_repository", "full_name")
+        Some(
+          RepoName(full) catch {
+            _ =>
+              raise InvalidField(
+                context="head_repository",
+                field="full_name",
+                reason="invalid repository name `\{full}`",
+              )
+          },
+        )
+      }
+      _ =>
+        raise InvalidField(
+          context=ctx,
+          field="head_repository",
+          reason="expected object or null",
+        )
+    }
+    let raw_prs = require_array(obj, ctx, "pull_requests")
+    let pull_requests : Array[PullRequestNumber] = []
+    for raw_pr in raw_prs {
+      guard raw_pr is Object(pr_obj) else {
+        raise InvalidField(
+          context=ctx,
+          field="pull_requests",
+          reason="expected array of objects",
+        )
+      }
+      let num = PullRequestNumber(
+        require_int32(pr_obj, "workflow run pull_request", "number"),
+      )
+      pull_requests.push(num)
+    }
+    runs.push({
+      id,
+      event,
+      status,
+      conclusion,
+      run_attempt,
+      created_at,
+      run_started_at,
+      updated_at,
+      head_branch,
+      head_repository,
+      pull_requests: ReadOnlyArray::from_array(pull_requests),
+    })
+  }
+  { total_count, runs: ReadOnlyArray::from_array(runs), }
+}
+
+///|
+/// Parses a GitHub REST jobs page JSON string.
+fn parse_jobs_page(text : String) -> JobsPage raise ParseError {
+  let root = parse_json_object(text, "jobs page")
+  let total_count = TotalCount(
+    require_int32(root, "jobs page", "total_count"),
+    "jobs page",
+    "total_count",
+  )
+  let raw_jobs = require_array(root, "jobs page", "jobs")
+  let jobs : Array[WorkflowJob] = []
+  for item in raw_jobs {
+    guard item is Object(obj) else {
+      raise InvalidField(
+        context="jobs page",
+        field="jobs",
+        reason="expected array of objects",
+      )
+    }
+    let ctx = "job"
+    let id = JobId(require_int64(obj, ctx, "id"))
+    let status = WorkStatus::parse(require_string(obj, ctx, "status"), ctx)
+    let conclusion = require_nullable_string(obj, ctx, "conclusion").map(
+      JobConclusion::from_string,
+    )
+    let created_at = require_instant(obj, ctx, "created_at")
+    let started_at = require_nullable_instant(obj, ctx, "started_at")
+    let completed_at = require_nullable_instant(obj, ctx, "completed_at")
+    let runner_id = parse_runner_id(obj, ctx)
+    let raw_labels = require_array(obj, ctx, "labels")
+    let labels : Array[String] = []
+    for raw_label in raw_labels {
+      guard raw_label is String(label) else {
+        raise InvalidField(
+          context=ctx,
+          field="labels",
+          reason="expected array of strings",
+        )
+      }
+      labels.push(label)
+    }
+    let system = RunnerSystem::from_labels(labels)
+    let has_steps = match require_field(obj, ctx, "steps") {
+      Null => false
+      Array(steps) => steps.length() > 0
+      _ =>
+        raise InvalidField(
+          context=ctx,
+          field="steps",
+          reason="expected array or null",
+        )
+    }
+    jobs.push({
+      id,
+      status,
+      conclusion,
+      created_at,
+      started_at,
+      completed_at,
+      runner_id,
+      system,
+      has_steps,
+    })
+  }
+  { total_count, jobs: ReadOnlyArray::from_array(jobs), }
+}
+
+///|
+fn require_branch_name(
+  obj : Map[String, Json],
+  context : String,
+  field : String,
+) -> BranchName raise ParseError {
+  let raw = require_string(obj, context, field)
+  BranchName(raw) catch {
+    _ => raise InvalidField(context~, field~, reason="must not be empty")
+  }
+}
+
+///|
+fn extract_graphql_pull_requests(
+  text : String,
+  context : String,
+) -> (TotalCount, PageContinuation, Array[Json]) raise ParseError {
+  let root = parse_json_object(text, context)
+  if root.get("errors") is Some(Array(errs)) && errs.length() > 0 {
+    raise InvalidJson("\{context}: GraphQL returned errors")
+  }
+  let data = require_object(root, context, "data")
+  let repo = require_object(data, context, "repository")
+  let prs = require_object(repo, context, "pullRequests")
+  let total_count = TotalCount(
+    require_int32(prs, context, "totalCount"),
+    context,
+    "totalCount",
+  )
+  let page_info = require_object(prs, context, "pageInfo")
+  let has_next_page = require_bool(page_info, "pageInfo", "hasNextPage")
+  let end_cursor = require_nullable_string(page_info, "pageInfo", "endCursor")
+  let continuation : PageContinuation = if has_next_page {
+    match end_cursor {
+      Some(raw_cursor) => NextPage(GraphQLCursor(raw_cursor))
+      None =>
+        raise InvalidField(
+          context="pageInfo",
+          field="endCursor",
+          reason="must be a non-empty string when hasNextPage is true",
+        )
+    }
+  } else {
+    LastPage
+  }
+  let nodes = require_array(prs, context, "nodes")
+  (total_count, continuation, nodes)
+}
+
+///|
+/// Parses a GraphQL page of open pull requests.
+fn parse_open_pull_requests_page(
+  text : String,
+) -> OpenPullRequestsPage raise ParseError {
+  let (total_count, continuation, raw_nodes) = extract_graphql_pull_requests(
+    text, "open pull requests page",
+  )
+  let nodes : Array[OpenPullRequest] = []
+  for item in raw_nodes {
+    guard item is Object(obj) else {
+      raise InvalidField(
+        context="open pull requests page",
+        field="nodes",
+        reason="expected array of objects",
+      )
+    }
+    let ctx = "open pull request"
+    let number = PullRequestNumber(require_int32(obj, ctx, "number"))
+    let is_draft = require_bool(obj, ctx, "isDraft")
+    let created_at = require_instant(obj, ctx, "createdAt")
+    nodes.push({ number, is_draft, created_at, })
+  }
+  { total_count, continuation, nodes: ReadOnlyArray::from_array(nodes), }
+}
+
+///|
+/// Parses a GraphQL page of pull requests of all states.
+fn parse_all_pull_requests_page(
+  text : String,
+) -> PullRequestsPage raise ParseError {
+  let (total_count, continuation, raw_nodes) = extract_graphql_pull_requests(
+    text, "pull requests page",
+  )
+  let nodes : Array[PullRequestRecord] = []
+  for item in raw_nodes {
+    guard item is Object(obj) else {
+      raise InvalidField(
+        context="pull requests page",
+        field="nodes",
+        reason="expected array of objects",
+      )
+    }
+    let ctx = "pull request"
+    let number = PullRequestNumber(require_int32(obj, ctx, "number"))
+    let created_at = require_instant(obj, ctx, "createdAt")
+    let closed_at = require_nullable_instant(obj, ctx, "closedAt")
+    let base_ref_name = require_branch_name(obj, ctx, "baseRefName")
+    let head_ref_name = require_branch_name(obj, ctx, "headRefName")
+    let head_repository = match require_field(obj, ctx, "headRepository") {
+      Null => None
+      Object(repo_obj) => {
+        let full = require_string(repo_obj, "headRepository", "nameWithOwner")
+        Some(
+          RepoName(full) catch {
+            _ =>
+              raise InvalidField(
+                context="headRepository",
+                field="nameWithOwner",
+                reason="invalid repository name `\{full}`",
+              )
+          },
+        )
+      }
+      _ =>
+        raise InvalidField(
+          context=ctx,
+          field="headRepository",
+          reason="expected object or null",
+        )
+    }
+    let timeline = require_object(obj, ctx, "timelineItems")
+    // GitHub's `PullRequestTimelineItemsConnection.totalCount` counts all item types;
+    // `filteredCount` is the exact count after `itemTypes: [BASE_REF_CHANGED_EVENT]`.
+    let base_changes_total = TotalCount(
+      require_int32(timeline, "timelineItems", "filteredCount"),
+      "timelineItems",
+      "filteredCount",
+    )
+    let raw_events = require_array(timeline, "timelineItems", "nodes")
+    let base_changes : Array[BaseChange] = []
+    for raw_event in raw_events {
+      guard raw_event is Object(ev) else {
+        raise InvalidField(
+          context="timelineItems",
+          field="nodes",
+          reason="expected array of objects",
+        )
+      }
+      let ev_ctx = "base change event"
+      base_changes.push({
+        created_at: require_instant(ev, ev_ctx, "createdAt"),
+        previous_ref_name: require_branch_name(ev, ev_ctx, "previousRefName"),
+        current_ref_name: require_branch_name(ev, ev_ctx, "currentRefName"),
+      })
+    }
+    nodes.push({
+      number,
+      created_at,
+      closed_at,
+      base_ref_name,
+      head_ref_name,
+      head_repository,
+      base_changes_total,
+      base_changes: ReadOnlyArray::from_array(base_changes),
+    })
+  }
+  { total_count, continuation, nodes: ReadOnlyArray::from_array(nodes), }
+}
+
+// ============================================================================
+// Completeness verification across pages (MET-3)
+// ============================================================================
+
+///|
+/// A paginated list was incomplete or exceeded GitHub's run limit.
+#derive(Eq, Debug)
+suberror CollectionError {
+  TooManyRuns(Int32)
+  IncompleteList(kind~ : String, expected~ : Int32, actual~ : Int32)
+  EmptyPages(String)
+}
+
+///|
+fn CollectionError::message(self : CollectionError) -> String {
+  match self {
+    TooManyRuns(count) =>
+      "The window has \{count} runs, which exceeds the GitHub limit of \{max_runs_per_window}. Select fewer days with `--days`."
+    IncompleteList(kind~, expected~, actual~) =>
+      "Incomplete \{kind} list: expected \{expected} unique items from the first page, got \{actual}. Start the script again."
+    EmptyPages(kind) => "No pages received for \{kind}. Start the script again."
+  }
+}
+
+///|
+/// Checks that the first page of runs does not exceed the GitHub 1000-run limit.
+fn check_runs_limit(first_page : RunsPage) -> Unit raise CollectionError {
+  if first_page.total_count.value > max_runs_per_window {
+    raise TooManyRuns(first_page.total_count.value)
+  }
+}
+
+///|
+/// Assembles a complete list of unique runs from all fetched pages.
+fn complete_runs(
+  pages : ArrayView[RunsPage],
+) -> ReadOnlyArray[WorkflowRun] raise CollectionError {
+  guard pages.length() > 0 else { raise EmptyPages("runs") }
+  check_runs_limit(pages[0])
+  let expected = pages[0].total_count.value
+  let seen : Map[RunId, Unit] = Map([])
+  let out : Array[WorkflowRun] = []
+  for page in pages {
+    for run in page.runs {
+      if !seen.contains(run.id) {
+        seen[run.id] = ()
+        out.push(run)
+      }
+    }
+  }
+  guard out.length() == expected else {
+    raise IncompleteList(kind="runs", expected~, actual=out.length())
+  }
+  ReadOnlyArray::from_array(out)
+}
+
+///|
+/// Assembles a complete list of unique jobs for a run from all fetched pages.
+fn complete_jobs(
+  pages : ArrayView[JobsPage],
+) -> ReadOnlyArray[WorkflowJob] raise CollectionError {
+  guard pages.length() > 0 else { raise EmptyPages("jobs") }
+  let expected = pages[0].total_count.value
+  let seen : Map[JobId, Unit] = Map([])
+  let out : Array[WorkflowJob] = []
+  for page in pages {
+    for job in page.jobs {
+      if !seen.contains(job.id) {
+        seen[job.id] = ()
+        out.push(job)
+      }
+    }
+  }
+  guard out.length() == expected else {
+    raise IncompleteList(kind="jobs", expected~, actual=out.length())
+  }
+  ReadOnlyArray::from_array(out)
+}
+
+///|
+/// True when `(created_at, number)` is not newer than the watermark `(first_created, first_number)`.
+fn is_not_newer_than(
+  created_at : UtcInstant,
+  number : PullRequestNumber,
+  first_created : UtcInstant,
+  first_number : PullRequestNumber,
+) -> Bool {
+  created_at < first_created ||
+  (created_at == first_created && number <= first_number)
+}
+
+///|
+/// Assembles a complete list of open pull requests from GraphQL pages ordered newest-first.
+fn complete_open_pull_requests(
+  pages : ArrayView[OpenPullRequestsPage],
+) -> ReadOnlyArray[OpenPullRequest] raise CollectionError {
+  guard pages.length() > 0 else { raise EmptyPages("open pull requests") }
+  let expected = pages[0].total_count.value
+  if expected == 0 {
+    return ReadOnlyArray::from_array([])
+  }
+  guard pages[0].nodes.length() > 0 else {
+    raise IncompleteList(kind="open pull requests", expected~, actual=0)
+  }
+  let watermark_time = pages[0].nodes[0].created_at
+  let watermark_num = pages[0].nodes[0].number
+  let seen : Map[PullRequestNumber, Unit] = Map([])
+  let out : Array[OpenPullRequest] = []
+  for page in pages {
+    for pr in page.nodes {
+      guard is_not_newer_than(
+        pr.created_at,
+        pr.number,
+        watermark_time,
+        watermark_num,
+      ) else {
+        continue
+      }
+      if !seen.contains(pr.number) {
+        seen[pr.number] = ()
+        out.push(pr)
+      }
+    }
+  }
+  guard out.length() == expected else {
+    raise IncompleteList(
+      kind="open pull requests",
+      expected~,
+      actual=out.length(),
+    )
+  }
+  ReadOnlyArray::from_array(out)
+}
+
+///|
+/// Assembles a complete list of all pull requests from GraphQL pages ordered newest-first.
+fn complete_all_pull_requests(
+  pages : ArrayView[PullRequestsPage],
+) -> ReadOnlyArray[PullRequestRecord] raise CollectionError {
+  guard pages.length() > 0 else { raise EmptyPages("pull requests") }
+  let expected = pages[0].total_count.value
+  if expected == 0 {
+    return ReadOnlyArray::from_array([])
+  }
+  guard pages[0].nodes.length() > 0 else {
+    raise IncompleteList(kind="pull requests", expected~, actual=0)
+  }
+  let watermark_time = pages[0].nodes[0].created_at
+  let watermark_num = pages[0].nodes[0].number
+  let seen : Map[PullRequestNumber, Unit] = Map([])
+  let out : Array[PullRequestRecord] = []
+  for page in pages {
+    for pr in page.nodes {
+      guard is_not_newer_than(
+        pr.created_at,
+        pr.number,
+        watermark_time,
+        watermark_num,
+      ) else {
+        continue
+      }
+      if !seen.contains(pr.number) {
+        seen[pr.number] = ()
+        out.push(pr)
+      }
+    }
+  }
+  guard out.length() == expected else {
+    raise IncompleteList(kind="pull requests", expected~, actual=out.length())
+  }
+  ReadOnlyArray::from_array(out)
+}
+
+// ============================================================================
+// Pure measurements: job class, run kind, PR matching, summaries, and report
+// ============================================================================
+
+///|
+/// The mutually exclusive class of a job (MET-2, first matching rule wins).
+#derive(Eq, Debug)
+enum JobClass {
+  Skipped
+  CarriedOver
+  Started(wait~ : DurationSeconds, started_at~ : UtcInstant)
+  WithoutMachine(DurationSeconds)
+  Waiting
+  NotMeasured
+}
+
+///|
+/// Classifies a single job against the start time of its workflow run attempt.
+fn classify_job(job : WorkflowJob, run_started_at : UtcInstant) -> JobClass {
+  if job.conclusion is Some(Skipped) {
+    return Skipped
+  }
+  if job.started_at is Some(started) && started < run_started_at {
+    return CarriedOver
+  }
+  if job.runner_id is Assigned(_) &&
+    job.started_at is Some(started) &&
+    started.elapsed_since(job.created_at) is Some(wait) {
+    return Started(wait~, started_at=started)
+  }
+  if job.conclusion is Some(Cancelled) &&
+    job.runner_id is Zero &&
+    !job.has_steps &&
+    job.completed_at is Some(completed) &&
+    completed.elapsed_since(job.created_at) is Some(wait) {
+    return WithoutMachine(wait)
+  }
+  if job.status is Active(_) {
+    return Waiting
+  }
+  NotMeasured
+}
+
+///|
+/// The kind of a completed, single-attempt, non-cancelled workflow run (MET-2).
+#derive(Eq, Debug)
+enum RunKind {
+  Full
+  Light
+  LightWithMacOS
+  UnknownScope
+}
+
+///|
+/// Classifies a completed, single-attempt, non-cancelled run from its classified jobs.
+fn classify_run_kind(
+  run : WorkflowRun,
+  classified_jobs : ArrayView[(WorkflowJob, JobClass)],
+) -> RunKind {
+  let total = classified_jobs.length()
+  let mut skipped = 0
+  let mut started_macos = false
+  for entry in classified_jobs {
+    let (job, cls) = entry
+    match cls {
+      Skipped => skipped += 1
+      Started(..) => if job.system is MacOS { started_macos = true }
+      _ => ()
+    }
+  }
+  if skipped * 2 <= total {
+    Full
+  } else if run.conclusion is Some(Success) {
+    if started_macos {
+      LightWithMacOS
+    } else {
+      Light
+    }
+  } else {
+    UnknownScope
+  }
+}
+
+///|
+/// Base branch of a pull request at a point in time.
+#derive(Eq, Debug)
+enum BaseAtTime {
+  Known(BranchName)
+  Unknown
+}
+
+///|
+/// Reconstructs the base branch of `pr` at instant `at` from its current base and timeline events.
+fn PullRequestRecord::base_at(
+  self : PullRequestRecord,
+  at : UtcInstant,
+) -> BaseAtTime {
+  guard self.base_changes_total.value <= self.base_changes.length() else {
+    return Unknown
+  }
+  let indexed : Array[(Int32, BaseChange)] = []
+  for i in 0..<self.base_changes.length() {
+    indexed.push((i, self.base_changes[i]))
+  }
+  indexed.sort_by((a, b) => {
+    let time_cmp = Compare::compare(b.1.created_at, a.1.created_at)
+    if time_cmp != 0 {
+      time_cmp
+    } else {
+      Compare::compare(b.0, a.0)
+    }
+  })
+  let mut base = self.base_ref_name
+  for entry in indexed {
+    let change = entry.1
+    if change.created_at == at {
+      return Unknown
+    }
+    if change.created_at > at {
+      base = change.previous_ref_name
+    }
+  }
+  Known(base)
+}
+
+///|
+/// Determines which pull request owns a `pull_request` event run (MET-2 two-step rule).
+fn pull_request_of_run(
+  run : WorkflowRun,
+  all_pull_requests : ArrayView[PullRequestRecord],
+  window : Window,
+) -> PullRequestNumber? {
+  // Step 1: GitHub explicitly named exactly one pull request on the run.
+  if run.pull_requests.length() == 1 {
+    return Some(run.pull_requests[0])
+  }
+  // Step 2: Unique candidate open at run creation with matching head repo, head branch, and base `main`.
+  guard run.head_repository is Some(run_repo) &&
+    run.head_branch is Some(run_branch) else {
+    return None
+  }
+  let mut matched : PullRequestNumber? = None
+  for pr in all_pull_requests {
+    guard pr.created_at < window.to_exclusive else { continue }
+    guard pr.head_repository is Some(pr_repo) && pr_repo.same_as(run_repo) else {
+      continue
+    }
+    guard pr.head_branch_matches(run_branch) else { continue }
+    guard pr.created_at <= run.created_at else { continue }
+    let still_open_at_run = match pr.closed_at {
+      None => true
+      Some(closed) => closed >= run.created_at
+    }
+    guard still_open_at_run else { continue }
+    guard pr.base_at(run.created_at) == Known(main_branch) else { continue }
+    match matched {
+      None => matched = Some(pr.number)
+      Some(_) => return None
+    }
+  }
+  matched
+}
+
+///|
+fn PullRequestRecord::head_branch_matches(
+  self : PullRequestRecord,
+  branch : BranchName,
+) -> Bool {
+  self.head_ref_name == branch
+}
+
+///|
+/// Summary statistics computed by the nearest-rank method (MET-4).
+#derive(Eq, Debug)
+enum Summary {
+  Empty
+  NonEmpty(count~ : Int32, median~ : Int64, p90~ : Int64, max~ : Int64)
+}
+
+///|
+fn Summary::count(self : Summary) -> Int32 {
+  match self {
+    Empty => 0
+    NonEmpty(count~, ..) => count
+  }
+}
+
+///|
+/// Computes nearest-rank summary values for a sequence of whole numbers.
+fn Summary::of_values(values : ArrayView[Int64]) -> Summary {
+  let count = values.length()
+  guard count > 0 else { return Empty }
+  let sorted = values.iter().to_array()
+  sorted.sort()
+  let median_idx = (count - 1) / 2
+  let p90_idx = (9 * count - 1) / 10
+  NonEmpty(
+    count~,
+    median=sorted[median_idx],
+    p90=sorted[p90_idx],
+    max=sorted[count - 1],
+  )
+}
+
+///|
+fn Summary::to_json(self : Summary) -> Json {
+  match self {
+    Empty => Json::object({ "count": Json::number(0.0) })
+    NonEmpty(count~, median~, p90~, max~) =>
+      Json::object({
+        "count": Json::number(count.to_double()),
+        "median": Json::number(median.to_double()),
+        "p90": Json::number(p90.to_double()),
+        "max": Json::number(max.to_double()),
+      })
+  }
+}
+
+///|
+fn Summary::to_text(self : Summary, unit : String) -> String {
+  match self {
+    Empty => "count=0"
+    NonEmpty(count~, median~, p90~, max~) =>
+      "count=\{count} median=\{median}\{unit} p90=\{p90}\{unit} max=\{max}\{unit}"
+  }
+}
+
+///|
+/// Counts of workflow runs in the window.
+#derive(Eq, Debug)
+struct RunCounts {
+  total : Int32
+  cancelled : Int32
+  active : Int32
+  rerun : Int32
+  scope_unknown : Int32
+}
+
+///|
+/// Run duration summaries by run kind.
+#derive(Eq, Debug)
+struct RunTimeMetrics {
+  full : Summary
+  light : Summary
+  light_with_macos : Summary
+}
+
+///|
+/// Job queue-wait summaries across all runners and per runner system.
+#derive(Eq, Debug)
+struct JobWaitMetrics {
+  all : Summary
+  linux : Summary
+  windows : Summary
+  macos : Summary
+  other : Summary
+}
+
+///|
+/// Lower-bound wait summaries for cancelled jobs that received no runner.
+#derive(Eq, Debug)
+struct JobsWithoutMachineMetrics {
+  linux : Summary
+  windows : Summary
+  macos : Summary
+  other : Summary
+}
+
+///|
+/// Counts of all jobs across their non-measured and summary classes.
+#derive(Eq, Debug)
+struct JobCounts {
+  total : Int32
+  skipped : Int32
+  carried_over : Int32
+  waiting : Int32
+  not_measured : Int32
+}
+
+///|
+/// Open pull request gauge.
+#derive(Eq, Debug)
+struct OpenPullRequestCounts {
+  total : Int32
+  draft : Int32
+}
+
+///|
+/// A workflow run paired with its complete list of jobs.
+#derive(Eq, Debug)
+struct RunWithJobs {
+  run : WorkflowRun
+  jobs : ReadOnlyArray[WorkflowJob]
+}
+
+///|
+/// Complete measurements report value (MET-5).
+#derive(Eq, Debug)
+struct Report {
+  repository : RepoName
+  window : Window
+  runs : RunCounts
+  run_wait : Summary
+  run_time : RunTimeMetrics
+  job_wait : JobWaitMetrics
+  jobs_without_machine : JobsWithoutMachineMetrics
+  jobs : JobCounts
+  runs_per_pull_request : Summary
+  runs_without_pull_request : Int32
+  open_pull_requests : OpenPullRequestCounts
+}
+
+///|
+/// Closed list of top-level measurement keys shared by JSON output, text output,
+/// and the guide agreement test (DOC-1).
+#derive(Eq, Debug)
+enum MeasurementKey {
+  Runs
+  RunWait
+  RunTime
+  JobWait
+  JobsWithoutMachine
+  Jobs
+  RunsPerPullRequest
+  RunsWithoutPullRequest
+  OpenPullRequests
+}
+
+///|
+fn MeasurementKey::name(self : MeasurementKey) -> String {
+  match self {
+    Runs => "runs"
+    RunWait => "run_wait"
+    RunTime => "run_time"
+    JobWait => "job_wait"
+    JobsWithoutMachine => "jobs_without_machine"
+    Jobs => "jobs"
+    RunsPerPullRequest => "runs_per_pull_request"
+    RunsWithoutPullRequest => "runs_without_pull_request"
+    OpenPullRequests => "open_pull_requests"
+  }
+}
+
+///|
+let all_measurement_keys : ReadOnlyArray[MeasurementKey] = [
+  Runs,
+  RunWait,
+  RunTime,
+  JobWait,
+  JobsWithoutMachine,
+  Jobs,
+  RunsPerPullRequest,
+  RunsWithoutPullRequest,
+  OpenPullRequests,
+]
+
+///|
+/// Computes the complete report from verified complete input lists (MET-2, MET-4, MET-5).
+fn measure(
+  repository : RepoName,
+  window : Window,
+  runs_with_jobs : ArrayView[RunWithJobs],
+  open_pull_requests : ArrayView[OpenPullRequest],
+  all_pull_requests : ArrayView[PullRequestRecord],
+) -> Report {
+  let mut run_total = 0
+  let mut run_cancelled = 0
+  let mut run_active = 0
+  let mut run_rerun = 0
+  let mut run_scope_unknown = 0
+  let run_waits : Array[Int64] = []
+  let full_times : Array[Int64] = []
+  let light_times : Array[Int64] = []
+  let light_macos_times : Array[Int64] = []
+  let job_wait_all : Array[Int64] = []
+  let job_wait_linux : Array[Int64] = []
+  let job_wait_windows : Array[Int64] = []
+  let job_wait_macos : Array[Int64] = []
+  let job_wait_other : Array[Int64] = []
+  let no_machine_linux : Array[Int64] = []
+  let no_machine_windows : Array[Int64] = []
+  let no_machine_macos : Array[Int64] = []
+  let no_machine_other : Array[Int64] = []
+  let mut job_total = 0
+  let mut job_skipped = 0
+  let mut job_carried_over = 0
+  let mut job_waiting = 0
+  let mut job_not_measured = 0
+  let pr_run_counts : Map[PullRequestNumber, Int64] = Map([])
+  let mut runs_without_pr = 0
+  for entry in runs_with_jobs {
+    let run = entry.run
+    guard window.contains(run.created_at) else { continue }
+    run_total += 1
+    if run.conclusion is Some(Cancelled) {
+      run_cancelled += 1
+    }
+    if run.status is Active(_) {
+      run_active += 1
+    }
+    if run.run_attempt.value > 1 {
+      run_rerun += 1
+    }
+    let classified : Array[(WorkflowJob, JobClass)] = []
+    let mut earliest_started : UtcInstant? = None
+    for job in entry.jobs {
+      let cls = classify_job(job, run.run_started_at)
+      classified.push((job, cls))
+      job_total += 1
+      match cls {
+        Skipped => job_skipped += 1
+        CarriedOver => job_carried_over += 1
+        Waiting => job_waiting += 1
+        NotMeasured => job_not_measured += 1
+        Started(wait~, started_at~) => {
+          job_wait_all.push(wait.seconds)
+          match job.system {
+            Linux => job_wait_linux.push(wait.seconds)
+            Windows => job_wait_windows.push(wait.seconds)
+            MacOS => job_wait_macos.push(wait.seconds)
+            Other => job_wait_other.push(wait.seconds)
+          }
+          earliest_started = match earliest_started {
+            None => Some(started_at)
+            Some(prev) =>
+              Some(if started_at < prev { started_at } else { prev })
+          }
+        }
+        WithoutMachine(wait) =>
+          match job.system {
+            Linux => no_machine_linux.push(wait.seconds)
+            Windows => no_machine_windows.push(wait.seconds)
+            MacOS => no_machine_macos.push(wait.seconds)
+            Other => no_machine_other.push(wait.seconds)
+          }
+      }
+    }
+    if run.run_attempt.value == 1 {
+      if earliest_started is Some(first_start) &&
+        first_start.elapsed_since(run.run_started_at) is Some(wait) {
+        run_waits.push(wait.seconds)
+      }
+      if run.status is Completed && !(run.conclusion is Some(Cancelled)) {
+        match classify_run_kind(run, classified) {
+          Full =>
+            if run.updated_at.elapsed_since(run.run_started_at) is Some(dur) {
+              full_times.push(dur.seconds)
+            }
+          Light =>
+            if run.updated_at.elapsed_since(run.run_started_at) is Some(dur) {
+              light_times.push(dur.seconds)
+            }
+          LightWithMacOS =>
+            if run.updated_at.elapsed_since(run.run_started_at) is Some(dur) {
+              light_macos_times.push(dur.seconds)
+            }
+          UnknownScope => run_scope_unknown += 1
+        }
+      }
+    }
+    if run.event is PullRequest {
+      match pull_request_of_run(run, all_pull_requests, window) {
+        Some(pr_num) =>
+          pr_run_counts[pr_num] = pr_run_counts.get(pr_num).unwrap_or(0L) + 1L
+        None => runs_without_pr += 1
+      }
+    }
+  }
+  let pr_counts_array : Array[Int64] = []
+  for _, count in pr_run_counts {
+    pr_counts_array.push(count)
+  }
+  let mut open_total = 0
+  let mut open_draft = 0
+  for pr in open_pull_requests {
+    guard pr.created_at < window.to_exclusive else { continue }
+    open_total += 1
+    if pr.is_draft {
+      open_draft += 1
+    }
+  }
+  {
+    repository,
+    window,
+    runs: {
+      total: run_total,
+      cancelled: run_cancelled,
+      active: run_active,
+      rerun: run_rerun,
+      scope_unknown: run_scope_unknown,
+    },
+    run_wait: Summary::of_values(run_waits),
+    run_time: {
+      full: Summary::of_values(full_times),
+      light: Summary::of_values(light_times),
+      light_with_macos: Summary::of_values(light_macos_times),
+    },
+    job_wait: {
+      all: Summary::of_values(job_wait_all),
+      linux: Summary::of_values(job_wait_linux),
+      windows: Summary::of_values(job_wait_windows),
+      macos: Summary::of_values(job_wait_macos),
+      other: Summary::of_values(job_wait_other),
+    },
+    jobs_without_machine: {
+      linux: Summary::of_values(no_machine_linux),
+      windows: Summary::of_values(no_machine_windows),
+      macos: Summary::of_values(no_machine_macos),
+      other: Summary::of_values(no_machine_other),
+    },
+    jobs: {
+      total: job_total,
+      skipped: job_skipped,
+      carried_over: job_carried_over,
+      waiting: job_waiting,
+      not_measured: job_not_measured,
+    },
+    runs_per_pull_request: Summary::of_values(pr_counts_array),
+    runs_without_pull_request: runs_without_pr,
+    open_pull_requests: { total: open_total, draft: open_draft, },
+  }
+}
+
+///|
+fn Report::measurement_json(self : Report, key : MeasurementKey) -> Json {
+  match key {
+    Runs =>
+      Json::object({
+        "total": Json::number(self.runs.total.to_double()),
+        "cancelled": Json::number(self.runs.cancelled.to_double()),
+        "active": Json::number(self.runs.active.to_double()),
+        "rerun": Json::number(self.runs.rerun.to_double()),
+        "scope_unknown": Json::number(self.runs.scope_unknown.to_double()),
+      })
+    RunWait => self.run_wait.to_json()
+    RunTime =>
+      Json::object({
+        "full": self.run_time.full.to_json(),
+        "light": self.run_time.light.to_json(),
+        "light_with_macos": self.run_time.light_with_macos.to_json(),
+      })
+    JobWait =>
+      Json::object({
+        "all": self.job_wait.all.to_json(),
+        "linux": self.job_wait.linux.to_json(),
+        "windows": self.job_wait.windows.to_json(),
+        "macos": self.job_wait.macos.to_json(),
+        "other": self.job_wait.other.to_json(),
+      })
+    JobsWithoutMachine =>
+      Json::object({
+        "linux": self.jobs_without_machine.linux.to_json(),
+        "windows": self.jobs_without_machine.windows.to_json(),
+        "macos": self.jobs_without_machine.macos.to_json(),
+        "other": self.jobs_without_machine.other.to_json(),
+      })
+    Jobs =>
+      Json::object({
+        "total": Json::number(self.jobs.total.to_double()),
+        "skipped": Json::number(self.jobs.skipped.to_double()),
+        "carried_over": Json::number(self.jobs.carried_over.to_double()),
+        "waiting": Json::number(self.jobs.waiting.to_double()),
+        "not_measured": Json::number(self.jobs.not_measured.to_double()),
+      })
+    RunsPerPullRequest => self.runs_per_pull_request.to_json()
+    RunsWithoutPullRequest =>
+      Json::number(self.runs_without_pull_request.to_double())
+    OpenPullRequests =>
+      Json::object({
+        "total": Json::number(self.open_pull_requests.total.to_double()),
+        "draft": Json::number(self.open_pull_requests.draft.to_double()),
+      })
+  }
+}
+
+///|
+/// Serializes this report as one JSON document (MET-5).
+fn Report::to_json(self : Report) -> Json {
+  let map : Map[String, Json] = Map([])
+  map["format"] = Json::number(report_format_version.to_double())
+  map["repository"] = Json::string(self.repository.full_name())
+  map["window"] = Json::object({
+    "days": Json::number(self.window.days.value.to_double()),
+    "from": Json::string(self.window.from.to_iso()),
+    "to_exclusive": Json::string(self.window.to_exclusive.to_iso()),
+  })
+  for key in all_measurement_keys {
+    map[key.name()] = self.measurement_json(key)
+  }
+  Json::object(map)
+}
+
+///|
+fn Report::measurement_lines(
+  self : Report,
+  key : MeasurementKey,
+) -> Array[String] {
+  let name = key.name()
+  match key {
+    Runs =>
+      [
+        "\{name}: total=\{self.runs.total} cancelled=\{self.runs.cancelled} active=\{self.runs.active} rerun=\{self.runs.rerun} scope_unknown=\{self.runs.scope_unknown}",
+      ]
+    RunWait => ["\{name}: " + self.run_wait.to_text("s")]
+    RunTime =>
+      [
+        "\{name}.full: " + self.run_time.full.to_text("s"),
+        "\{name}.light: " + self.run_time.light.to_text("s"),
+        "\{name}.light_with_macos: " +
+        self.run_time.light_with_macos.to_text("s"),
+      ]
+    JobWait =>
+      [
+        "\{name}.all: " + self.job_wait.all.to_text("s"),
+        "\{name}.linux: " + self.job_wait.linux.to_text("s"),
+        "\{name}.windows: " + self.job_wait.windows.to_text("s"),
+        "\{name}.macos: " + self.job_wait.macos.to_text("s"),
+        "\{name}.other: " + self.job_wait.other.to_text("s"),
+      ]
+    JobsWithoutMachine =>
+      [
+        "\{name}.linux: " + self.jobs_without_machine.linux.to_text("s"),
+        "\{name}.windows: " + self.jobs_without_machine.windows.to_text("s"),
+        "\{name}.macos: " + self.jobs_without_machine.macos.to_text("s"),
+        "\{name}.other: " + self.jobs_without_machine.other.to_text("s"),
+      ]
+    Jobs =>
+      [
+        "\{name}: total=\{self.jobs.total} skipped=\{self.jobs.skipped} carried_over=\{self.jobs.carried_over} waiting=\{self.jobs.waiting} not_measured=\{self.jobs.not_measured}",
+      ]
+    RunsPerPullRequest => ["\{name}: " + self.runs_per_pull_request.to_text("")]
+    RunsWithoutPullRequest => ["\{name}: \{self.runs_without_pull_request}"]
+    OpenPullRequests =>
+      [
+        "\{name}: total=\{self.open_pull_requests.total} draft=\{self.open_pull_requests.draft}",
+      ]
+  }
+}
+
+///|
+/// Formats this report as plain text for a person (MET-5).
+fn Report::to_text(self : Report) -> String {
+  let lines : Array[String] = [
+    "repository: \{self.repository.full_name()}",
+    "window: \{self.window.days.value} days (\{self.window.from.to_iso()} .. \{self.window.to_exclusive.to_iso()} exclusive)",
+  ]
+  for key in all_measurement_keys {
+    for line in self.measurement_lines(key) {
+      lines.push(line)
+    }
+  }
+  lines.join("\n")
+}
+
+///|
+/// Formats the report according to `form`.
+fn Report::format(self : Report, form : ReportForm) -> String {
+  match form {
+    Text => self.to_text()
+    Json => self.to_json().stringify(indent=2)
+  }
+}
+
+// ============================================================================
+// Pure external-command outcome interpretation (MET-1, MET-3)
+// ============================================================================
+
+///|
+/// Raw result of invoking an external tool (`git` or `gh`).
+#derive(Eq, Debug)
+enum CommandOutcome {
+  Succeeded(String)
+  Failed(command~ : String, exit_code~ : Int32, stderr~ : String)
+  SpawnFailed(command~ : String, reason~ : String)
+}
+
+///|
+/// A typed failure while reading repository metadata or GitHub data.
+#derive(Eq, Debug)
+suberror ReadError {
+  MissingOrigin(String)
+  NotLoggedIn(command~ : String, detail~ : String)
+  CommandFailed(command~ : String, exit_code~ : Int32, detail~ : String)
+  CommandStartFailed(command~ : String, detail~ : String)
+}
+
+///|
+fn ReadError::message(self : ReadError) -> String {
+  match self {
+    MissingOrigin(detail) =>
+      "This script needs the remote `origin` pointing to a repository on github.com: \{detail}"
+    NotLoggedIn(command~, detail~) =>
+      "GitHub CLI is not logged in while running `\{command}`. Run `gh auth login` and try again. Details: \{detail}"
+    CommandFailed(command~, exit_code~, detail~) =>
+      "Command `\{command}` failed with exit code \{exit_code}: \{detail}"
+    CommandStartFailed(command~, detail~) =>
+      "Failed to start `\{command}`: \{detail}"
+  }
+}
+
+///|
+fn looks_like_auth_error(stderr : String) -> Bool {
+  let lower = stderr.to_lower()
+  lower.contains("gh auth login") ||
+  lower.contains("not logged into") ||
+  lower.contains("to get started with github cli, please run") ||
+  lower.contains("authentication") ||
+  lower.contains("bad credentials") ||
+  lower.contains("http 401")
+}
+
+///|
+/// Interprets the outcome of a `gh` command into its stdout or a typed `ReadError`.
+fn interpret_gh_outcome(outcome : CommandOutcome) -> String raise ReadError {
+  match outcome {
+    Succeeded(out) => out
+    SpawnFailed(command~, reason~) =>
+      raise CommandStartFailed(command~, detail=reason)
+    Failed(command~, exit_code~, stderr~) => {
+      let detail = stderr.trim().to_owned()
+      if looks_like_auth_error(detail) {
+        raise NotLoggedIn(command~, detail~)
+      }
+      raise CommandFailed(command~, exit_code~, detail~)
+    }
+  }
+}
+
+///|
+/// Interprets the outcome of `git remote get-url origin` into a `RepoName`.
+fn interpret_origin_outcome(
+  outcome : CommandOutcome,
+) -> RepoName raise ReadError {
+  match outcome {
+    Succeeded(out) =>
+      RepoName::from_origin_url(out) catch {
+        err => raise MissingOrigin(err.message())
+      }
+    SpawnFailed(command~, reason~) =>
+      raise CommandStartFailed(command~, detail=reason)
+    Failed(stderr~, ..) => raise MissingOrigin(stderr.trim().to_owned())
+  }
+}
+
+///|
+/// Verifies that every command in a batch succeeded; one failed read fails the batch.
+fn require_all_gh_outcomes(
+  outcomes : ArrayView[CommandOutcome],
+) -> Array[String] raise ReadError {
+  let texts : Array[String] = []
+  for outcome in outcomes {
+    texts.push(interpret_gh_outcome(outcome))
+  }
+  texts
+}
+
+///|
+/// Parses `gh repo view <owner>/<name> --json nameWithOwner`.
+fn parse_repo_view(text : String) -> RepoName raise ParseError {
+  let root = parse_json_object(text, "repo view")
+  let full = require_string(root, "repo view", "nameWithOwner")
+  RepoName(full)
+}
+
+// ============================================================================
+// Imperative shell: git remote lookup and read-only GitHub CLI reads (MET-1)
+// ============================================================================
+
+///|
+let max_concurrent_job_reads : Int32 = 8
+
+///|
+let open_prs_graphql_query : String = "query($owner: String!, $name: String!, $cursor: String) { repository(owner: $owner, name: $name) { pullRequests(first: 100, after: $cursor, states: [OPEN], orderBy: {field: CREATED_AT, direction: DESC}) { totalCount pageInfo { hasNextPage endCursor } nodes { number isDraft createdAt } } } }"
+
+///|
+let all_prs_graphql_query : String = "query($owner: String!, $name: String!, $cursor: String) { repository(owner: $owner, name: $name) { pullRequests(first: 100, after: $cursor, orderBy: {field: CREATED_AT, direction: DESC}) { totalCount pageInfo { hasNextPage endCursor } nodes { number createdAt closedAt baseRefName headRefName headRepository { nameWithOwner } timelineItems(itemTypes: [BASE_REF_CHANGED_EVENT], first: 20) { filteredCount nodes { ... on BaseRefChangedEvent { createdAt previousRefName currentRefName } } } } } } }"
+
+///|
+async fn run_command(
+  program : String,
+  args : Array[String],
+  display : String,
+  extra_env~ : Map[String, String] = {},
+) -> CommandOutcome {
+  try
+    @process.collect_output(program, args, extra_env~, no_console_window=true)
+  catch {
+    err => SpawnFailed(command=display, reason="\{err}")
+  } noraise {
+    (code, out, err) =>
+      if code == 0 {
+        Succeeded(out.text())
+      } else {
+        Failed(command=display, exit_code=code, stderr=err.text())
+      }
+  }
+}
+
+///|
+/// Reads the remote `origin` URL with no Git settings of the user or the system.
+async fn read_origin_repo() -> RepoName {
+  let tmp = @fs.tmpdir(prefix="factory-metrics-git-")
+  let empty_config = "\{tmp}/gitconfig"
+  defer @async.protect_from_cancel(() => {
+    @fs.remove(empty_config) catch {
+      _ => ()
+    }
+    @fs.rmdir(tmp, recursive=true, allow_missing=true) catch {
+      _ => ()
+    }
+  })
+  @fs.write_file(empty_config, "", create_mode=CreateOrTruncate)
+  let outcome = run_command(
+    "git",
+    ["remote", "get-url", "origin"],
+    "git remote get-url origin",
+    extra_env={
+      "GIT_CONFIG_NOSYSTEM": "1",
+      "GIT_CONFIG_GLOBAL": empty_config,
+      "GIT_ATTR_NOSYSTEM": "1",
+    },
+  )
+  interpret_origin_outcome(outcome)
+}
+
+///|
+/// Resolves the canonical GitHub repository name (`owner/name`) from `gh repo view`.
+async fn read_canonical_repo(origin : RepoName) -> RepoName {
+  let spec = origin.full_name()
+  let args = ["repo", "view", spec, "--json", "nameWithOwner"]
+  let out = interpret_gh_outcome(
+    run_command("gh", args, "gh repo view \{spec} --json nameWithOwner"),
+  )
+  parse_repo_view(out)
+}
+
+///|
+/// Reads all pages of `ci.yml` runs for `window`, stopping immediately if > 1000 runs.
+async fn fetch_runs(
+  repo : RepoName,
+  window : Window,
+) -> ReadOnlyArray[WorkflowRun] {
+  let filter = window.created_filter()
+  let pages : Array[RunsPage] = []
+  let first_path = "repos/\{repo.owner}/\{repo.name}/actions/workflows/ci.yml/runs?created=\{filter}&per_page=100&page=1"
+  let first_text = interpret_gh_outcome(
+    run_command("gh", ["api", first_path], "gh api \{first_path}"),
+  )
+  let first_page = parse_runs_page(first_text)
+  check_runs_limit(first_page)
+  pages.push(first_page)
+  let expected = first_page.total_count.value
+  let mut fetched = first_page.runs.length()
+  let mut page_num = 2
+  let max_pages = expected / 100 + 2
+  while fetched < expected &&
+        first_page.runs.length() > 0 &&
+        page_num <= max_pages {
+    let path = "repos/\{repo.owner}/\{repo.name}/actions/workflows/ci.yml/runs?created=\{filter}&per_page=100&page=\{page_num}"
+    let text = interpret_gh_outcome(
+      run_command("gh", ["api", path], "gh api \{path}"),
+    )
+    let page = parse_runs_page(text)
+    pages.push(page)
+    if page.runs.length() == 0 {
+      break
+    }
+    fetched += page.runs.length()
+    page_num += 1
+  }
+  complete_runs(pages)
+}
+
+///|
+/// Reads all pages of jobs for one run's last attempt.
+async fn fetch_jobs_for_run(repo : RepoName, run : WorkflowRun) -> RunWithJobs {
+  let pages : Array[JobsPage] = []
+  let base = "repos/\{repo.owner}/\{repo.name}/actions/runs/\{run.id.value}/attempts/\{run.run_attempt.value}/jobs"
+  let first_path = "\{base}?per_page=100&page=1"
+  let first_text = interpret_gh_outcome(
+    run_command("gh", ["api", first_path], "gh api \{first_path}"),
+  )
+  let first_page = parse_jobs_page(first_text)
+  pages.push(first_page)
+  let expected = first_page.total_count.value
+  let mut fetched = first_page.jobs.length()
+  let mut page_num = 2
+  let max_pages = expected / 100 + 2
+  while fetched < expected &&
+        first_page.jobs.length() > 0 &&
+        page_num <= max_pages {
+    let path = "\{base}?per_page=100&page=\{page_num}"
+    let text = interpret_gh_outcome(
+      run_command("gh", ["api", path], "gh api \{path}"),
+    )
+    let page = parse_jobs_page(text)
+    pages.push(page)
+    if page.jobs.length() == 0 {
+      break
+    }
+    fetched += page.jobs.length()
+    page_num += 1
+  }
+  { run, jobs: complete_jobs(pages), }
+}
+
+///|
+/// Reads all jobs for all runs with bounded concurrency (`max_concurrent=8`).
+async fn fetch_all_jobs(
+  repo : RepoName,
+  runs : ArrayView[WorkflowRun],
+) -> Array[RunWithJobs] {
+  let tasks : Array[async () -> RunWithJobs] = []
+  for run in runs {
+    tasks.push(() => fetch_jobs_for_run(repo, run))
+  }
+  @async.all(tasks, max_concurrent=max_concurrent_job_reads)
+}
+
+///|
+async fn fetch_graphql_page(
+  query : String,
+  repo : RepoName,
+  cursor : GraphQLCursor?,
+  label : String,
+) -> String {
+  let args : Array[String] = [
+    "api",
+    "graphql",
+    "-f",
+    "query=\{query}",
+    "-f",
+    "owner=\{repo.owner}",
+    "-f",
+    "name=\{repo.name}",
+  ]
+  if cursor is Some(c) {
+    args.push("-f")
+    args.push("cursor=\{c.text}")
+  }
+  interpret_gh_outcome(run_command("gh", args, "gh api graphql (\{label})"))
+}
+
+///|
+/// Reads all pages of open pull requests ordered newest-first by creation time.
+async fn fetch_open_pull_requests(
+  repo : RepoName,
+) -> ReadOnlyArray[OpenPullRequest] {
+  let pages : Array[OpenPullRequestsPage] = []
+  let mut cursor : GraphQLCursor? = None
+  for ;; {
+    let text = fetch_graphql_page(
+      open_prs_graphql_query, repo, cursor, "open pull requests",
+    )
+    let page = parse_open_pull_requests_page(text)
+    pages.push(page)
+    match page.continuation {
+      LastPage => break
+      NextPage(next_cursor) => cursor = Some(next_cursor)
+    }
+  }
+  complete_open_pull_requests(pages)
+}
+
+///|
+/// Reads all pages of pull requests in all states ordered newest-first by creation time.
+async fn fetch_all_pull_requests(
+  repo : RepoName,
+) -> ReadOnlyArray[PullRequestRecord] {
+  let pages : Array[PullRequestsPage] = []
+  let mut cursor : GraphQLCursor? = None
+  for ;; {
+    let text = fetch_graphql_page(
+      all_prs_graphql_query, repo, cursor, "all pull requests",
+    )
+    let page = parse_all_pull_requests_page(text)
+    pages.push(page)
+    match page.continuation {
+      LastPage => break
+      NextPage(next_cursor) => cursor = Some(next_cursor)
+    }
+  }
+  complete_all_pull_requests(pages)
+}
+
+///|
+async fn run_metrics(opts : Options) -> Report {
+  let started_at_ms = @env.now().reinterpret_as_int64()
+  let window = Window(opts.days, started_at_ms)
+  let origin_repo = read_origin_repo()
+  let repo = read_canonical_repo(origin_repo)
+  let runs = fetch_runs(repo, window)
+  let runs_with_jobs = fetch_all_jobs(repo, runs)
+  let open_prs = fetch_open_pull_requests(repo)
+  let all_prs = fetch_all_pull_requests(repo)
+  measure(repo, window, runs_with_jobs, open_prs, all_prs)
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  let opts = Options(args[1:]) catch {
+    error => {
+      eprintln(usage_stderr(error))
+      ExitCode::Usage.exit()
+      return
+    }
+  }
+  let report = run_metrics(opts) catch {
+    ReadError::MissingOrigin(_) as err => {
+      eprintln("❌ \{err.message()}")
+      ExitCode::Failure.exit()
+      return
+    }
+    ReadError::NotLoggedIn(..) as err => {
+      eprintln("❌ \{err.message()}")
+      ExitCode::Failure.exit()
+      return
+    }
+    ReadError::CommandFailed(..) as err => {
+      eprintln("❌ \{err.message()}")
+      ExitCode::Failure.exit()
+      return
+    }
+    ReadError::CommandStartFailed(..) as err => {
+      eprintln("❌ \{err.message()}")
+      ExitCode::Failure.exit()
+      return
+    }
+    ParseError::InvalidJson(_) as err => {
+      eprintln("❌ \{err.message()}")
+      ExitCode::Failure.exit()
+      return
+    }
+    ParseError::MissingField(..) as err => {
+      eprintln("❌ \{err.message()}")
+      ExitCode::Failure.exit()
+      return
+    }
+    ParseError::InvalidField(..) as err => {
+      eprintln("❌ \{err.message()}")
+      ExitCode::Failure.exit()
+      return
+    }
+    ParseError::InvalidInstant(_) as err => {
+      eprintln("❌ \{err.message()}")
+      ExitCode::Failure.exit()
+      return
+    }
+    ParseError::InvalidRepoName(_) as err => {
+      eprintln("❌ \{err.message()}")
+      ExitCode::Failure.exit()
+      return
+    }
+    ParseError::InvalidOriginUrl(_) as err => {
+      eprintln("❌ \{err.message()}")
+      ExitCode::Failure.exit()
+      return
+    }
+    CollectionError::TooManyRuns(_) as err => {
+      eprintln("❌ \{err.message()}")
+      ExitCode::Failure.exit()
+      return
+    }
+    CollectionError::IncompleteList(..) as err => {
+      eprintln("❌ \{err.message()}")
+      ExitCode::Failure.exit()
+      return
+    }
+    CollectionError::EmptyPages(_) as err => {
+      eprintln("❌ \{err.message()}")
+      ExitCode::Failure.exit()
+      return
+    }
+    other => {
+      eprintln("❌ Unexpected failure while reading factory metrics: \{other}")
+      ExitCode::Failure.exit()
+      return
+    }
+  }
+  println(report.format(opts.form))
+}
+
+// ============================================================================
+// Tests and Gherkin step definitions
+// ============================================================================
+
+///|
+/// Scenario state for `features/factory_metrics.feature`.
+struct MetricsWorld {
+  mut repository : RepoName
+  mut started_at_ms : Int64
+  mut days : Days
+  runs_pages : Array[RunsPage]
+  jobs_pages_by_run : Map[Int64, Array[JobsPage]]
+  open_pr_pages : Array[OpenPullRequestsPage]
+  all_pr_pages : Array[PullRequestsPage]
+  mut report : Report?
+  mut exit_code : Int32?
+  mut stderr_text : String
+  mut stdout_text : String
+  mut summary_result : Summary?
+}
+
+///|
+fn MetricsWorld::MetricsWorld() -> MetricsWorld {
+  {
+    repository: { owner: "moonrockz", name: "mission-control", },
+    started_at_ms: 1796670600400L, // 2026-12-07T19:10:00.400Z
+    days: default_days,
+    runs_pages: [],
+    jobs_pages_by_run: Map([]),
+    open_pr_pages: [],
+    all_pr_pages: [],
+    report: None,
+    exit_code: None,
+    stderr_text: "",
+    stdout_text: "",
+    summary_result: None,
+  }
+}
+
+///|
+/// Parses `YYYY-MM-DDTHH:MM:SS.mmmZ` or `YYYY-MM-DDTHH:MM:SSZ` to epoch milliseconds for test fixtures.
+fn parse_test_start_ms(text : String) -> Int64 raise {
+  if text.length() == 20 {
+    return UtcInstant(text).epoch_seconds * 1000L
+  }
+  guard text.length() == 24 && text[19:20] == "." && text[23:24] == "Z" else {
+    fail("invalid test start timestamp: \{text}")
+  }
+  let base = UtcInstant(text[0:19].to_owned() + "Z")
+  guard parse_fixed_digits(text[20:23]) is Some(ms) else {
+    fail("invalid millis in test start timestamp: \{text}")
+  }
+  base.epoch_seconds * 1000L + ms.to_int64()
+}
+
+///|
+fn MetricsWorld::compute_report(self : MetricsWorld, form : ReportForm) -> Unit {
+  self.report = None
+  self.stdout_text = ""
+  self.stderr_text = ""
+  let window = Window(self.days, self.started_at_ms)
+  let runs = if self.runs_pages.length() == 0 {
+    ReadOnlyArray::from_array([])
+  } else {
+    complete_runs(self.runs_pages) catch {
+      err => {
+        self.exit_code = Some(ExitCode::Failure.code())
+        self.stderr_text = err.message()
+        return
+      }
+    }
+  }
+  let runs_with_jobs : Array[RunWithJobs] = []
+  for run in runs {
+    let jobs = match self.jobs_pages_by_run.get(run.id.value) {
+      None => ReadOnlyArray::from_array([])
+      Some(pages) =>
+        complete_jobs(pages) catch {
+          err => {
+            self.exit_code = Some(ExitCode::Failure.code())
+            self.stderr_text = err.message()
+            return
+          }
+        }
+    }
+    runs_with_jobs.push({ run, jobs, })
+  }
+  let open_prs = if self.open_pr_pages.length() == 0 {
+    ReadOnlyArray::from_array([])
+  } else {
+    complete_open_pull_requests(self.open_pr_pages) catch {
+      err => {
+        self.exit_code = Some(ExitCode::Failure.code())
+        self.stderr_text = err.message()
+        return
+      }
+    }
+  }
+  let all_prs = if self.all_pr_pages.length() == 0 {
+    ReadOnlyArray::from_array([])
+  } else {
+    complete_all_pull_requests(self.all_pr_pages) catch {
+      err => {
+        self.exit_code = Some(ExitCode::Failure.code())
+        self.stderr_text = err.message()
+        return
+      }
+    }
+  }
+  let rep = measure(self.repository, window, runs_with_jobs, open_prs, all_prs)
+  self.report = Some(rep)
+  self.exit_code = Some(0)
+  self.stdout_text = rep.format(form)
+}
+
+///|
+fn MetricsWorld::require_report(self : MetricsWorld) -> Report raise {
+  guard self.report is Some(rep) else {
+    fail("expected a report, stderr was: \{self.stderr_text}")
+  }
+  rep
+}
+
+///|
+fn lookup_summary(report : Report, name : String) -> Summary raise {
+  match name {
+    "run_wait" => report.run_wait
+    "run_time.full" => report.run_time.full
+    "run_time.light" => report.run_time.light
+    "run_time.light_with_macos" => report.run_time.light_with_macos
+    "job_wait.all" => report.job_wait.all
+    "job_wait.linux" => report.job_wait.linux
+    "job_wait.windows" => report.job_wait.windows
+    "job_wait.macos" => report.job_wait.macos
+    "job_wait.other" => report.job_wait.other
+    "jobs_without_machine.linux" => report.jobs_without_machine.linux
+    "jobs_without_machine.windows" => report.jobs_without_machine.windows
+    "jobs_without_machine.macos" => report.jobs_without_machine.macos
+    "jobs_without_machine.other" => report.jobs_without_machine.other
+    "runs_per_pull_request" => report.runs_per_pull_request
+    _ => fail("unknown summary group: \{name}")
+  }
+}
+
+///|
+fn lookup_count(report : Report, name : String) -> Int32 raise {
+  match name {
+    "runs.total" => report.runs.total
+    "runs.cancelled" => report.runs.cancelled
+    "runs.active" => report.runs.active
+    "runs.rerun" => report.runs.rerun
+    "runs.scope_unknown" => report.runs.scope_unknown
+    "jobs.total" => report.jobs.total
+    "jobs.skipped" => report.jobs.skipped
+    "jobs.carried_over" => report.jobs.carried_over
+    "jobs.waiting" => report.jobs.waiting
+    "jobs.not_measured" => report.jobs.not_measured
+    "runs_without_pull_request" => report.runs_without_pull_request
+    "open_pull_requests.total" => report.open_pull_requests.total
+    "open_pull_requests.draft" => report.open_pull_requests.draft
+    _ => fail("unknown count field: \{name}")
+  }
+}
+
+///|
+impl @moonspec.World for MetricsWorld with fn configure(self, setup) {
+  // Arguments
+  setup.when1("the caller passes the arguments {string}", fn(raw : String) {
+    let args = raw
+      .split(" ")
+      .filter(part => part != "")
+      .map(part => part.to_owned())
+      .to_array()
+    try Options(args) catch {
+      error => {
+        self.exit_code = Some(ExitCode::Usage.code())
+        self.stderr_text = usage_stderr(error)
+        self.stdout_text = ""
+      }
+    } noraise {
+      opts => {
+        self.days = opts.days
+        self.exit_code = Some(0)
+        self.stderr_text = ""
+      }
+    }
+  })
+  // Clock & window
+  setup.given1("the script starts at {string}", fn(ts : String) raise {
+    self.started_at_ms = parse_test_start_ms(ts)
+  })
+  setup.given1("the window is {int} days", fn(n : Int32) raise {
+    self.days = Days("\{n}")
+  })
+  // Origin URL parsing and pure read-error decisions
+  setup.when1("the script parses the origin URL {string}", fn(url : String) {
+    try RepoName::from_origin_url(url) catch {
+      err => {
+        self.exit_code = Some(ExitCode::Failure.code())
+        self.stderr_text = err.message()
+        self.stdout_text = ""
+      }
+    } noraise {
+      repo => {
+        self.repository = repo
+        self.exit_code = Some(0)
+        self.stderr_text = ""
+      }
+    }
+  })
+  setup.when1("reading remote origin fails with {string}", fn(reason : String) {
+    let outcome = CommandOutcome::Failed(
+      command="git remote get-url origin",
+      exit_code=2,
+      stderr=reason,
+    )
+    try interpret_origin_outcome(outcome) catch {
+      err => {
+        self.exit_code = Some(ExitCode::Failure.code())
+        self.stderr_text = err.message()
+        self.stdout_text = ""
+      }
+    } noraise {
+      _ => self.exit_code = Some(0)
+    }
+  })
+  setup.when2("running {string} fails with stderr {string}", fn(
+    command : String,
+    stderr : String,
+  ) {
+    let outcome = CommandOutcome::Failed(command~, exit_code=1, stderr~)
+    try interpret_gh_outcome(outcome) catch {
+      err => {
+        self.exit_code = Some(ExitCode::Failure.code())
+        self.stderr_text = err.message()
+        self.stdout_text = ""
+      }
+    } noraise {
+      _ => self.exit_code = Some(0)
+    }
+  })
+  setup.when0("one job read of three fails", fn() {
+    let outcomes : Array[CommandOutcome] = [
+      Succeeded("{\"total_count\":0,\"jobs\":[]}"),
+      Failed(
+        command="gh api repos/moonrockz/mission-control/actions/runs/2/attempts/1/jobs",
+        exit_code=1,
+        stderr="HTTP 502: Bad Gateway",
+      ),
+      Succeeded("{\"total_count\":0,\"jobs\":[]}"),
+    ]
+    try require_all_gh_outcomes(outcomes) catch {
+      err => {
+        self.exit_code = Some(ExitCode::Failure.code())
+        self.stderr_text = err.message()
+        self.stdout_text = ""
+      }
+    } noraise {
+      _ => self.exit_code = Some(0)
+    }
+  })
+  setup.then1("the repository name is {string}", fn(expected : String) raise {
+    @expect.expect(self.repository.full_name()).to_equal(expected)
+  })
+  // Raw JSON pages
+  setup.given1("a runs page JSON:", fn(doc : @moonspec.DocString) raise {
+    self.runs_pages.push(parse_runs_page(doc.content))
+  })
+  setup.given2("a jobs page JSON for run {word}:", fn(
+    run_id_text : String,
+    doc : @moonspec.DocString,
+  ) raise {
+    guard parse_int64_text(run_id_text) is Some(key) else {
+      fail("invalid run id: \{run_id_text}")
+    }
+    let page = parse_jobs_page(doc.content)
+    match self.jobs_pages_by_run.get(key) {
+      Some(pages) => pages.push(page)
+      None => self.jobs_pages_by_run[key] = [page]
+    }
+  })
+  setup.given1("an open pull requests page JSON:", fn(
+    doc : @moonspec.DocString,
+  ) raise {
+    self.open_pr_pages.push(parse_open_pull_requests_page(doc.content))
+  })
+  setup.given1("an all pull requests page JSON:", fn(
+    doc : @moonspec.DocString,
+  ) raise {
+    self.all_pr_pages.push(parse_all_pull_requests_page(doc.content))
+  })
+  // Parser failure testing
+  setup.when1("the script parses a runs page JSON:", fn(
+    doc : @moonspec.DocString,
+  ) {
+    try parse_runs_page(doc.content) catch {
+      err => {
+        self.exit_code = Some(ExitCode::Failure.code())
+        self.stderr_text = err.message()
+      }
+    } noraise {
+      _ => self.exit_code = Some(0)
+    }
+  })
+  setup.when1("the script parses a jobs page JSON:", fn(
+    doc : @moonspec.DocString,
+  ) {
+    try parse_jobs_page(doc.content) catch {
+      err => {
+        self.exit_code = Some(ExitCode::Failure.code())
+        self.stderr_text = err.message()
+      }
+    } noraise {
+      _ => self.exit_code = Some(0)
+    }
+  })
+  setup.when1("the script parses an all pull requests page JSON:", fn(
+    doc : @moonspec.DocString,
+  ) {
+    try parse_all_pull_requests_page(doc.content) catch {
+      err => {
+        self.exit_code = Some(ExitCode::Failure.code())
+        self.stderr_text = err.message()
+      }
+    } noraise {
+      _ => self.exit_code = Some(0)
+    }
+  })
+  // Synthetic multi-page builders for large pagination scenarios (1000 runs, 158 runs, 130 open PRs, 101 jobs, 230 PRs)
+  setup.given3(
+    "{int} runs pages with total {int} and {int} distinct runs in the window",
+    fn(page_count : Int32, total : Int32, distinct : Int32) raise {
+      let window = Window(self.days, self.started_at_ms)
+      let run_time = window.from.to_iso()
+      let per_page = if page_count > 0 {
+        (distinct + page_count - 1) / page_count
+      } else {
+        0
+      }
+      let mut next_id = 1000L
+      let mut remaining = distinct
+      for p in 0..<page_count {
+        let take = if remaining > per_page { per_page } else { remaining }
+        remaining -= take
+        let runs : Array[WorkflowRun] = []
+        for _ in 0..<take {
+          runs.push({
+            id: RunId(next_id),
+            event: Other("push"),
+            status: Completed,
+            conclusion: Some(Success),
+            run_attempt: AttemptNumber(1),
+            created_at: UtcInstant(run_time),
+            run_started_at: UtcInstant(run_time),
+            updated_at: UtcInstant(run_time),
+            head_branch: Some(main_branch),
+            head_repository: Some(self.repository),
+            pull_requests: ReadOnlyArray::from_array([]),
+          })
+          next_id += 1L
+        }
+        let page_total = if p == 0 { total } else { total }
+        self.runs_pages.push({
+          total_count: TotalCount(page_total, "runs page", "total_count"),
+          runs: ReadOnlyArray::from_array(runs),
+        })
+      }
+    },
+  )
+  setup.given2(
+    "a first runs page with total {int} and {int} runs and a second page with total 0 and no runs",
+    fn(total : Int32, first_count : Int32) raise {
+      let window = Window(self.days, self.started_at_ms)
+      let t = window.from
+      let runs : Array[WorkflowRun] = []
+      for i in 0..<first_count {
+        runs.push({
+          id: RunId(2000L + i.to_int64()),
+          event: Other("push"),
+          status: Completed,
+          conclusion: Some(Success),
+          run_attempt: AttemptNumber(1),
+          created_at: t,
+          run_started_at: t,
+          updated_at: t,
+          head_branch: Some(main_branch),
+          head_repository: Some(self.repository),
+          pull_requests: ReadOnlyArray::from_array([]),
+        })
+      }
+      self.runs_pages.push({
+        total_count: TotalCount(total, "runs page", "total_count"),
+        runs: ReadOnlyArray::from_array(runs),
+      })
+      self.runs_pages.push({
+        total_count: TotalCount(0, "runs page", "total_count"),
+        runs: ReadOnlyArray::from_array([]),
+      })
+    },
+  )
+  setup.given1("two runs pages with total {int} and one duplicate run", fn(
+    total : Int32,
+  ) raise {
+    let window = Window(self.days, self.started_at_ms)
+    let t = window.from
+    let first : Array[WorkflowRun] = []
+    let first_count = if total > 100 { 100 } else { total - 1 }
+    for i in 0..<first_count {
+      first.push({
+        id: RunId(3000L + i.to_int64()),
+        event: Other("push"),
+        status: Completed,
+        conclusion: Some(Success),
+        run_attempt: AttemptNumber(1),
+        created_at: t,
+        run_started_at: t,
+        updated_at: t,
+        head_branch: Some(main_branch),
+        head_repository: Some(self.repository),
+        pull_requests: ReadOnlyArray::from_array([]),
+      })
+    }
+    let second : Array[WorkflowRun] = [first[0]]
+    let rest = total - first_count - 1
+    for i in 0..<rest {
+      second.push({
+        id: RunId(4000L + i.to_int64()),
+        event: Other("push"),
+        status: Completed,
+        conclusion: Some(Success),
+        run_attempt: AttemptNumber(1),
+        created_at: t,
+        run_started_at: t,
+        updated_at: t,
+        head_branch: Some(main_branch),
+        head_repository: Some(self.repository),
+        pull_requests: ReadOnlyArray::from_array([]),
+      })
+    }
+    self.runs_pages.push({
+      total_count: TotalCount(total, "runs page", "total_count"),
+      runs: ReadOnlyArray::from_array(first),
+    })
+    self.runs_pages.push({
+      total_count: TotalCount(total, "runs page", "total_count"),
+      runs: ReadOnlyArray::from_array(second),
+    })
+  })
+  setup.given1(
+    "two open pull requests pages with {int} open pull requests and 1 draft on the second page",
+    fn(total : Int32) raise {
+      let first_size = 100
+      let base = UtcInstant::from_unix_millis(self.started_at_ms).minus_seconds(
+        1000L,
+      )
+      let page1 : Array[OpenPullRequest] = []
+      let page2 : Array[OpenPullRequest] = []
+      for i in 0..<total {
+        let num = PullRequestNumber(total - i)
+        let created = base.minus_seconds(i.to_int64() * 10L)
+        let is_draft = i == total - 1
+        let pr : OpenPullRequest = {
+          number: num,
+          is_draft,
+          created_at: created,
+        }
+        if i < first_size {
+          page1.push(pr)
+        } else {
+          page2.push(pr)
+        }
+      }
+      self.open_pr_pages.push({
+        total_count: TotalCount(total, "open pull requests", "totalCount"),
+        continuation: NextPage(GraphQLCursor("c1")),
+        nodes: ReadOnlyArray::from_array(page1),
+      })
+      self.open_pr_pages.push({
+        total_count: TotalCount(total, "open pull requests", "totalCount"),
+        continuation: LastPage,
+        nodes: ReadOnlyArray::from_array(page2),
+      })
+    },
+  )
+  setup.given2(
+    "a run {int} with 100 linux jobs on page 1 and 1 macOS job waiting {int} seconds on page 2",
+    fn(run_id : Int32, mac_wait : Int32) raise {
+      let start = UtcInstant("2026-12-07T10:00:00Z")
+      let end = UtcInstant("2026-12-07T10:15:00Z")
+      let run : WorkflowRun = {
+        id: RunId(run_id.to_int64()),
+        event: Other("push"),
+        status: Completed,
+        conclusion: Some(Success),
+        run_attempt: AttemptNumber(1),
+        created_at: start,
+        run_started_at: start,
+        updated_at: end,
+        head_branch: Some(main_branch),
+        head_repository: Some(self.repository),
+        pull_requests: ReadOnlyArray::from_array([]),
+      }
+      self.runs_pages.push({
+        total_count: TotalCount(1, "runs", "total_count"),
+        runs: ReadOnlyArray::from_array([run]),
+      })
+      let page1 : Array[WorkflowJob] = []
+      for i in 0..<100 {
+        page1.push({
+          id: JobId(10000L + i.to_int64()),
+          status: Completed,
+          conclusion: Some(Other("success")),
+          created_at: start,
+          started_at: Some(UtcInstant("2026-12-07T10:00:02Z")),
+          completed_at: Some(UtcInstant("2026-12-07T10:01:00Z")),
+          runner_id: Assigned(10L),
+          system: Linux,
+          has_steps: true,
+        })
+      }
+      let mac_started : UtcInstant = {
+        epoch_seconds: start.epoch_seconds + mac_wait.to_int64(),
+      }
+      let page2 : Array[WorkflowJob] = [
+        {
+          id: JobId(20001L),
+          status: Completed,
+          conclusion: Some(Other("success")),
+          created_at: start,
+          started_at: Some(mac_started),
+          completed_at: Some(end),
+          runner_id: Assigned(20L),
+          system: MacOS,
+          has_steps: true,
+        },
+      ]
+      self.jobs_pages_by_run[run_id.to_int64()] = [
+        {
+          total_count: TotalCount(101, "jobs", "total_count"),
+          jobs: ReadOnlyArray::from_array(page1),
+        },
+        {
+          total_count: TotalCount(101, "jobs", "total_count"),
+          jobs: ReadOnlyArray::from_array(page2),
+        },
+      ]
+    },
+  )
+  setup.given3(
+    "three pages of {int} pull requests where PR {int} on page 3 has branch {string}",
+    fn(total : Int32, target_pr : Int32, branch : String) raise {
+      let base = UtcInstant("2026-12-07T12:00:00Z")
+      let pages : Array[Array[PullRequestRecord]] = [[], [], []]
+      for i in 0..<total {
+        let num = total - i
+        let created = base.minus_seconds((i + 1).to_int64() * 60L)
+        let pr : PullRequestRecord = {
+          number: PullRequestNumber(num),
+          created_at: created,
+          closed_at: None,
+          base_ref_name: main_branch,
+          head_ref_name: BranchName(
+            if num == target_pr {
+              branch
+            } else {
+              "branch-\{num}"
+            },
+          ),
+          head_repository: Some(self.repository),
+          base_changes_total: TotalCount(0, "timelineItems", "filteredCount"),
+          base_changes: ReadOnlyArray::from_array([]),
+        }
+        let page_idx = if i < 100 { 0 } else if i < 200 { 1 } else { 2 }
+        pages[page_idx].push(pr)
+      }
+      for p in 0..<3 {
+        self.all_pr_pages.push({
+          total_count: TotalCount(total, "pull requests", "totalCount"),
+          continuation: if p < 2 {
+            NextPage(GraphQLCursor("c\{p}"))
+          } else {
+            LastPage
+          },
+          nodes: ReadOnlyArray::from_array(pages[p]),
+        })
+      }
+    },
+  )
+  // Summary direct test
+  setup.when1("the script summarizes the values {string}", fn(
+    raw : String,
+  ) raise {
+    let vals : Array[Int64] = []
+    for part in raw.split(",") {
+      let trimmed = part.trim().to_owned()
+      guard trimmed != "" else { continue }
+      match parse_int64_text(trimmed) {
+        Some(n) => vals.push(n)
+        None => fail("invalid number in summary test: \{trimmed}")
+      }
+    }
+    self.summary_result = Some(Summary::of_values(vals))
+  })
+  setup.then4(
+    "the summary has count {int}, median {int}, p90 {int} and max {int}",
+    fn(count : Int32, median : Int32, p90 : Int32, max : Int32) raise {
+      @expect.expect(self.summary_result).to_equal(
+        Some(
+          NonEmpty(
+            count~,
+            median=median.to_int64(),
+            p90=p90.to_int64(),
+            max=max.to_int64(),
+          ),
+        ),
+      )
+    },
+  )
+  setup.then0("the summary is empty", fn() raise {
+    @expect.expect(self.summary_result).to_equal(Some(Empty))
+  })
+  // Measure actions
+  setup.when0("the script measures the data", fn() {
+    self.compute_report(ReportForm::Text)
+  })
+  setup.when0("the script measures the data as JSON", fn() {
+    self.compute_report(ReportForm::Json)
+  })
+  // Assertions
+  setup.then1("the exit code is {int}", fn(expected : Int32) raise {
+    @expect.expect(self.exit_code).to_equal(Some(expected))
+  })
+  setup.then0("standard error has the usage", fn() raise {
+    @expect.expect(self.stderr_text.contains(usage)).to_equal(true)
+  })
+  setup.then1("standard error contains {string}", fn(needle : String) raise {
+    @expect.expect(self.stderr_text.contains(needle)).to_equal(true)
+  })
+  setup.then0("standard output is empty", fn() raise {
+    @expect.expect(self.stdout_text).to_equal("")
+  })
+  setup.then3(
+    "the window has from {string}, last {string} and to_exclusive {string}",
+    fn(from : String, last : String, to_excl : String) raise {
+      let window = Window(self.days, self.started_at_ms)
+      @expect.expect_all(s => {
+        s.expect(window.from.to_iso()).to_equal(from)
+        s.expect(window.last_inclusive().to_iso()).to_equal(last)
+        s.expect(window.to_exclusive.to_iso()).to_equal(to_excl)
+        s.expect(window.created_filter()).to_equal("\{from}..\{last}")
+      })
+    },
+  )
+  setup.then2("the count {string} is {int}", fn(
+    field : String,
+    expected : Int32,
+  ) raise {
+    let rep = self.require_report()
+    @expect.expect(lookup_count(rep, field)).to_equal(expected)
+  })
+  setup.then5(
+    "the group {string} has count {int}, median {int}, p90 {int} and max {int}",
+    fn(
+      group : String,
+      count : Int32,
+      median : Int32,
+      p90 : Int32,
+      max : Int32,
+    ) raise {
+      let rep = self.require_report()
+      @expect.expect(lookup_summary(rep, group)).to_equal(
+        NonEmpty(
+          count~,
+          median=median.to_int64(),
+          p90=p90.to_int64(),
+          max=max.to_int64(),
+        ),
+      )
+    },
+  )
+  setup.then1("the group {string} is empty", fn(group : String) raise {
+    let rep = self.require_report()
+    @expect.expect(lookup_summary(rep, group)).to_equal(Empty)
+  })
+  setup.then0("the JSON and text reports share the exact measurement names", fn() raise {
+    let rep = self.require_report()
+    let json_text = rep.format(ReportForm::Json)
+    let text_report = rep.format(ReportForm::Text)
+    let parsed = @json.parse(json_text)
+    guard parsed is Object(map) else { fail("report JSON is not an object") }
+    @expect.expect_all(s => {
+      s.expect(map.get("format")).to_equal(Some(Json::number(1.0)))
+      for key in all_measurement_keys {
+        let name = key.name()
+        s.expect(map.contains(name)).to_equal(true)
+        let has_line = text_report
+          .split("\n")
+          .any(line => {
+            line.has_prefix("\{name}:") || line.has_prefix("\{name}.")
+          })
+        s.expect(has_line).to_equal(true)
+      }
+    })
+  })
+  setup.then1("neither the text report nor the JSON report contains {string}", fn(
+    forbidden : String,
+  ) raise {
+    let rep = self.require_report()
+    @expect.expect_all(s => {
+      s.expect(rep.format(ReportForm::Text).contains(forbidden)).to_equal(false)
+      s.expect(rep.format(ReportForm::Json).contains(forbidden)).to_equal(false)
+    })
+  })
+  setup.then1("the JSON report group {string} has only the field count", fn(
+    path : String,
+  ) raise {
+    let rep = self.require_report()
+    let parsed = @json.parse(rep.format(ReportForm::Json))
+    let parts = path.split(".").collect()
+    let mut cur = parsed
+    for part in parts {
+      guard cur is Object(map) else { fail("expected object at \{part}") }
+      guard map.get(part.to_owned()) is Some(next) else {
+        fail("missing field \{part}")
+      }
+      cur = next
+    }
+    guard cur is Object(leaf) else { fail("expected summary object") }
+    @expect.expect_all(s => {
+      s.expect(leaf.length()).to_equal(1)
+      s.expect(leaf.get("count")).to_equal(Some(Json::number(0.0)))
+    })
+  })
+}
+
+///|
+async test "factory metrics feature" {
+  @moonspec.run_or_fail(
+    () => MetricsWorld(),
+    @moonspec.RunOptions::RunOptions([
+      @moonspec.FeatureSource::File("features/factory_metrics.feature"),
+    ]),
+  )
+  |> ignore
+}
+
+///|
+fn[T, E : Error] catch_error(f : () -> T raise E) -> E? {
+  try {
+    ignore(f())
+    None
+  } catch {
+    err => Some(err)
+  }
+}
+
+///|
+test "days boundary values and option parsing" {
+  @expect.expect_all(s => {
+    s.expect(Days("1").value).to_equal(1)
+    s.expect(Days("14").value).to_equal(14)
+    s.expect(Days("90").value).to_equal(90)
+    s.expect(catch_error(() => Days("0"))).to_equal(Some(InvalidDays("0")))
+    s.expect(catch_error(() => Days("91"))).to_equal(Some(InvalidDays("91")))
+    s.expect(catch_error(() => Days("-1"))).to_equal(Some(InvalidDays("-1")))
+    s.expect(catch_error(() => Days("1.5"))).to_equal(Some(InvalidDays("1.5")))
+    s.expect(catch_error(() => Days(""))).to_equal(Some(InvalidDays("")))
+    s
+    .expect(catch_error(() => Options(["--days"])))
+    .to_equal(Some(MissingDaysValue))
+    s
+    .expect(Options(["--days", "7", "--json"]))
+    .to_equal({ days: { value: 7, }, form: Json, })
+    s.expect(Options([])).to_equal({ days: default_days, form: Text, })
+  })
+}
+
+///|
+test "UTC instant parsing and calendar round trip" {
+  @expect.expect_all(s => {
+    let leap = UtcInstant("2024-02-29T23:59:59Z")
+    s.expect(leap.to_iso()).to_equal("2024-02-29T23:59:59Z")
+    let epoch = UtcInstant("1970-01-01T00:00:00Z")
+    s.expect(epoch.epoch_seconds).to_equal(0L)
+    s.expect(epoch.to_iso()).to_equal("1970-01-01T00:00:00Z")
+    let dec = UtcInstant("2026-12-07T19:10:00Z")
+    s.expect(dec.to_iso()).to_equal("2026-12-07T19:10:00Z")
+    s
+    .expect(catch_error(() => UtcInstant("2026-02-29T00:00:00Z")))
+    .to_equal(Some(InvalidInstant("2026-02-29T00:00:00Z")))
+    s
+    .expect(catch_error(() => UtcInstant("2026-12-07T19:10:00+00:00")))
+    .to_equal(Some(InvalidInstant("2026-12-07T19:10:00+00:00")))
+    s
+    .expect(catch_error(() => UtcInstant("2026-12-07T19:10:00.000Z")))
+    .to_equal(Some(InvalidInstant("2026-12-07T19:10:00.000Z")))
+    s
+    .expect(catch_error(() => UtcInstant("2026-13-01T00:00:00Z")))
+    .to_equal(Some(InvalidInstant("2026-13-01T00:00:00Z")))
+    s
+    .expect(catch_error(() => UtcInstant("2026-12-07T24:00:00Z")))
+    .to_equal(Some(InvalidInstant("2026-12-07T24:00:00Z")))
+    s
+    .expect(catch_error(() => UtcInstant("1969-12-31T23:59:59Z")))
+    .to_equal(Some(InvalidInstant("1969-12-31T23:59:59Z")))
+    s
+    .expect(catch_error(() => UtcInstant("2026-00-01T00:00:00Z")))
+    .to_equal(Some(InvalidInstant("2026-00-01T00:00:00Z")))
+    s
+    .expect(catch_error(() => UtcInstant("2026-01-00T00:00:00Z")))
+    .to_equal(Some(InvalidInstant("2026-01-00T00:00:00Z")))
+    s
+    .expect(catch_error(() => UtcInstant("2026-01-01T00:60:00Z")))
+    .to_equal(Some(InvalidInstant("2026-01-01T00:60:00Z")))
+    s
+    .expect(catch_error(() => UtcInstant("2026-01-01T00:00:60Z")))
+    .to_equal(Some(InvalidInstant("2026-01-01T00:00:60Z")))
+  })
+}
+
+///|
+test "smart constructor boundary values and GraphQL boundary errors" {
+  let missing_cursor_page = "{\"data\":{\"repository\":{\"pullRequests\":{\"totalCount\":2,\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":null},\"nodes\":[]}}}}"
+  let empty_cursor_page = "{\"data\":{\"repository\":{\"pullRequests\":{\"totalCount\":2,\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":\"\"},\"nodes\":[]}}}}"
+  let empty_base_pr_page = "{\"data\":{\"repository\":{\"pullRequests\":{\"totalCount\":1,\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"nodes\":[{\"number\":1,\"createdAt\":\"2026-12-01T00:00:00Z\",\"closedAt\":null,\"baseRefName\":\"\",\"headRefName\":\"feat\",\"headRepository\":null,\"timelineItems\":{\"filteredCount\":0,\"nodes\":[]}}]}}}}"
+  let same_second = UtcInstant("2026-12-05T12:00:00Z")
+  let pr_same_second_changes : PullRequestRecord = {
+    number: PullRequestNumber(77),
+    created_at: UtcInstant("2026-12-01T00:00:00Z"),
+    closed_at: None,
+    base_ref_name: BranchName("branch-c"),
+    head_ref_name: BranchName("feat/same-sec"),
+    head_repository: None,
+    base_changes_total: TotalCount(2, "timelineItems", "filteredCount"),
+    base_changes: ReadOnlyArray::from_array([
+      {
+        created_at: same_second,
+        previous_ref_name: BranchName("branch-a"),
+        current_ref_name: BranchName("branch-b"),
+      },
+      {
+        created_at: same_second,
+        previous_ref_name: BranchName("branch-b"),
+        current_ref_name: BranchName("branch-c"),
+      },
+    ]),
+  }
+  @expect.expect_all(s => {
+    // RepoName boundaries
+    s.expect(RepoName("a/b").full_name()).to_equal("a/b")
+    s.expect(RepoName("acme/1234").full_name()).to_equal("acme/1234")
+    s.expect(catch_error(() => RepoName("")) is Some(_)).to_equal(true)
+    s.expect(catch_error(() => RepoName("a")) is Some(_)).to_equal(true)
+    s.expect(catch_error(() => RepoName("a/b/c")) is Some(_)).to_equal(true)
+    s.expect(catch_error(() => RepoName("./repo")) is Some(_)).to_equal(true)
+    s.expect(catch_error(() => RepoName("../repo")) is Some(_)).to_equal(true)
+    s.expect(catch_error(() => RepoName("owner/..")) is Some(_)).to_equal(true)
+    s.expect(catch_error(() => RepoName("a/b c")) is Some(_)).to_equal(true)
+    // BranchName boundaries
+    s.expect(BranchName("a").text).to_equal("a")
+    s.expect(catch_error(() => BranchName("")) is Some(_)).to_equal(true)
+    // RunId, JobId, PullRequestNumber, AttemptNumber, TotalCount boundaries
+    s.expect(RunId(1L).value).to_equal(1L)
+    s.expect(catch_error(() => RunId(0L)) is Some(_)).to_equal(true)
+    s.expect(catch_error(() => RunId(-1L)) is Some(_)).to_equal(true)
+    s.expect(JobId(1L).value).to_equal(1L)
+    s.expect(catch_error(() => JobId(0L)) is Some(_)).to_equal(true)
+    s.expect(PullRequestNumber(1).value).to_equal(1)
+    s.expect(catch_error(() => PullRequestNumber(0)) is Some(_)).to_equal(true)
+    s.expect(AttemptNumber(1).value).to_equal(1)
+    s.expect(catch_error(() => AttemptNumber(0)) is Some(_)).to_equal(true)
+    s.expect(TotalCount(0, "c", "f").value).to_equal(0)
+    s
+    .expect(catch_error(() => TotalCount(-1, "c", "f")) is Some(_))
+    .to_equal(true)
+    // GraphQLCursor and PageContinuation boundaries
+    s.expect(GraphQLCursor("c1").text).to_equal("c1")
+    s.expect(catch_error(() => GraphQLCursor("")) is Some(_)).to_equal(true)
+    s
+    .expect(
+      catch_error(() => parse_open_pull_requests_page(missing_cursor_page)),
+    )
+    .to_equal(
+      Some(
+        InvalidField(
+          context="pageInfo",
+          field="endCursor",
+          reason="must be a non-empty string when hasNextPage is true",
+        ),
+      ),
+    )
+    s
+    .expect(catch_error(() => parse_open_pull_requests_page(empty_cursor_page)))
+    .to_equal(
+      Some(
+        InvalidField(
+          context="pageInfo",
+          field="endCursor",
+          reason="must be a non-empty string when hasNextPage is true",
+        ),
+      ),
+    )
+    // Branch field name preservation at GraphQL JSON boundary
+    s
+    .expect(catch_error(() => parse_all_pull_requests_page(empty_base_pr_page)))
+    .to_equal(
+      Some(
+        InvalidField(
+          context="pull request",
+          field="baseRefName",
+          reason="must not be empty",
+        ),
+      ),
+    )
+    // Two base changes in the same second unwind newest-first (index descending)
+    s
+    .expect(pr_same_second_changes.base_at(UtcInstant("2026-12-04T00:00:00Z")))
+    .to_equal(Known(BranchName("branch-a")))
+  })
+}
+
+///|
+test "runner system classification from first label" {
+  @expect.expect_all(s => {
+    s.expect(RunnerSystem::from_labels(["ubuntu-latest"])).to_equal(Linux)
+    s
+    .expect(RunnerSystem::from_labels(["ubuntu-24.04", "macos-latest"]))
+    .to_equal(Linux)
+    s.expect(RunnerSystem::from_labels(["windows-latest"])).to_equal(Windows)
+    s.expect(RunnerSystem::from_labels(["macos-latest"])).to_equal(MacOS)
+    s.expect(RunnerSystem::from_labels(["self-hosted"])).to_equal(Other)
+    s.expect(RunnerSystem::from_labels([])).to_equal(Other)
+  })
+}
+
+///|
+test "report sum invariants hold across all job, run, and pull request classes" {
+  let repo = RepoName("moonrockz/mission-control")
+  let window = Window(
+    default_days,
+    parse_test_start_ms("2026-12-07T19:10:00.400Z"),
+  )
+  let t0 = UtcInstant("2026-12-07T10:00:00Z")
+  let t1 = UtcInstant("2026-12-07T10:00:05Z")
+  let t2 = UtcInstant("2026-12-07T10:05:00Z")
+  let pr1 : PullRequestRecord = {
+    number: PullRequestNumber(10),
+    created_at: UtcInstant("2026-12-06T00:00:00Z"),
+    closed_at: None,
+    base_ref_name: main_branch,
+    head_ref_name: BranchName("feat/a"),
+    head_repository: Some(repo),
+    base_changes_total: TotalCount(0, "timelineItems", "filteredCount"),
+    base_changes: ReadOnlyArray::from_array([]),
+  }
+  let make_job = fn(
+    id : Int64,
+    status : WorkStatus,
+    conclusion : JobConclusion?,
+    created : UtcInstant,
+    started : UtcInstant?,
+    completed : UtcInstant?,
+    runner_id : RunnerId,
+    system : RunnerSystem,
+    has_steps : Bool,
+  ) -> WorkflowJob {
+    {
+      id: { value: id, },
+      status,
+      conclusion,
+      created_at: created,
+      started_at: started,
+      completed_at: completed,
+      runner_id,
+      system,
+      has_steps,
+    }
+  }
+  let runs_with_jobs : Array[RunWithJobs] = [
+    // 1. Completed single-attempt Full run (PR 10) with 6 jobs covering every JobClass
+    {
+      run: {
+        id: RunId(1L),
+        event: PullRequest,
+        status: Completed,
+        conclusion: Some(Success),
+        run_attempt: AttemptNumber(1),
+        created_at: t0,
+        run_started_at: t0,
+        updated_at: t2,
+        head_branch: Some(BranchName("feat/a")),
+        head_repository: Some(repo),
+        pull_requests: ReadOnlyArray::from_array([]),
+      },
+      jobs: ReadOnlyArray::from_array([
+        make_job(
+          11L,
+          Completed,
+          Some(Other("success")),
+          t0,
+          Some(t1),
+          Some(t2),
+          Assigned(1L),
+          Linux,
+          true,
+        ),
+        make_job(
+          12L,
+          Completed,
+          Some(Skipped),
+          t0,
+          None,
+          None,
+          Missing,
+          Other,
+          false,
+        ),
+        make_job(
+          13L,
+          Completed,
+          Some(Other("success")),
+          t0,
+          Some(UtcInstant("2026-12-07T09:00:00Z")),
+          Some(t0),
+          Assigned(2L),
+          Linux,
+          true,
+        ),
+        make_job(
+          14L,
+          Completed,
+          Some(Cancelled),
+          t0,
+          None,
+          Some(t1),
+          Zero,
+          MacOS,
+          false,
+        ),
+        make_job(
+          15L,
+          Active("queued"),
+          None,
+          t0,
+          None,
+          None,
+          Missing,
+          Windows,
+          false,
+        ),
+        make_job(
+          16L,
+          Completed,
+          Some(Cancelled),
+          t1,
+          None,
+          Some(t0),
+          Missing,
+          Linux,
+          false,
+        ),
+      ]),
+    },
+    // 2. Completed single-attempt Light run (PR event without matching PR)
+    {
+      run: {
+        id: RunId(2L),
+        event: PullRequest,
+        status: Completed,
+        conclusion: Some(Success),
+        run_attempt: AttemptNumber(1),
+        created_at: t0,
+        run_started_at: t0,
+        updated_at: t2,
+        head_branch: Some(BranchName("unknown-branch")),
+        head_repository: Some(repo),
+        pull_requests: ReadOnlyArray::from_array([]),
+      },
+      jobs: ReadOnlyArray::from_array([
+        make_job(
+          21L,
+          Completed,
+          Some(Other("success")),
+          t0,
+          Some(t1),
+          Some(t2),
+          Assigned(3L),
+          Linux,
+          true,
+        ),
+        make_job(
+          22L,
+          Completed,
+          Some(Skipped),
+          t0,
+          None,
+          None,
+          Missing,
+          MacOS,
+          false,
+        ),
+        make_job(
+          23L,
+          Completed,
+          Some(Skipped),
+          t0,
+          None,
+          None,
+          Missing,
+          Windows,
+          false,
+        ),
+      ]),
+    },
+    // 3. Completed single-attempt LightWithMacOS run (push)
+    {
+      run: {
+        id: RunId(3L),
+        event: Other("push"),
+        status: Completed,
+        conclusion: Some(Success),
+        run_attempt: AttemptNumber(1),
+        created_at: t0,
+        run_started_at: t0,
+        updated_at: t2,
+        head_branch: Some(main_branch),
+        head_repository: Some(repo),
+        pull_requests: ReadOnlyArray::from_array([]),
+      },
+      jobs: ReadOnlyArray::from_array([
+        make_job(
+          31L,
+          Completed,
+          Some(Other("success")),
+          t0,
+          Some(t1),
+          Some(t2),
+          Assigned(4L),
+          MacOS,
+          true,
+        ),
+        make_job(
+          32L,
+          Completed,
+          Some(Skipped),
+          t0,
+          None,
+          None,
+          Missing,
+          Linux,
+          false,
+        ),
+        make_job(
+          33L,
+          Completed,
+          Some(Skipped),
+          t0,
+          None,
+          None,
+          Missing,
+          Windows,
+          false,
+        ),
+      ]),
+    },
+    // 4. Completed single-attempt UnknownScope run (PR 10)
+    {
+      run: {
+        id: RunId(4L),
+        event: PullRequest,
+        status: Completed,
+        conclusion: Some(Other("failure")),
+        run_attempt: AttemptNumber(1),
+        created_at: t0,
+        run_started_at: t0,
+        updated_at: t2,
+        head_branch: Some(BranchName("feat/a")),
+        head_repository: Some(repo),
+        pull_requests: ReadOnlyArray::from_array([]),
+      },
+      jobs: ReadOnlyArray::from_array([
+        make_job(
+          41L,
+          Completed,
+          Some(Other("failure")),
+          t0,
+          Some(t1),
+          Some(t2),
+          Assigned(5L),
+          Linux,
+          true,
+        ),
+        make_job(
+          42L,
+          Completed,
+          Some(Skipped),
+          t0,
+          None,
+          None,
+          Missing,
+          Linux,
+          false,
+        ),
+        make_job(
+          43L,
+          Completed,
+          Some(Skipped),
+          t0,
+          None,
+          None,
+          Missing,
+          Linux,
+          false,
+        ),
+      ]),
+    },
+    // 5. Cancelled run, 6. Rerun, 7. Active run (excluded from RunKind sum)
+    {
+      run: {
+        id: RunId(5L),
+        event: PullRequest,
+        status: Completed,
+        conclusion: Some(Cancelled),
+        run_attempt: AttemptNumber(1),
+        created_at: t0,
+        run_started_at: t0,
+        updated_at: t1,
+        head_branch: Some(BranchName("feat/a")),
+        head_repository: Some(repo),
+        pull_requests: ReadOnlyArray::from_array([]),
+      },
+      jobs: ReadOnlyArray::from_array([]),
+    },
+    {
+      run: {
+        id: RunId(6L),
+        event: Other("push"),
+        status: Completed,
+        conclusion: Some(Success),
+        run_attempt: AttemptNumber(2),
+        created_at: t0,
+        run_started_at: t1,
+        updated_at: t2,
+        head_branch: Some(main_branch),
+        head_repository: Some(repo),
+        pull_requests: ReadOnlyArray::from_array([]),
+      },
+      jobs: ReadOnlyArray::from_array([]),
+    },
+    {
+      run: {
+        id: RunId(7L),
+        event: Other("push"),
+        status: Active("in_progress"),
+        conclusion: None,
+        run_attempt: AttemptNumber(1),
+        created_at: t0,
+        run_started_at: t0,
+        updated_at: t1,
+        head_branch: Some(main_branch),
+        head_repository: Some(repo),
+        pull_requests: ReadOnlyArray::from_array([]),
+      },
+      jobs: ReadOnlyArray::from_array([]),
+    },
+  ]
+  let rep = measure(repo, window, runs_with_jobs, [], [pr1])
+  // Sum 1: job classes add up to jobs.total
+  let without_machine_total = rep.jobs_without_machine.linux.count() +
+    rep.jobs_without_machine.windows.count() +
+    rep.jobs_without_machine.macos.count() +
+    rep.jobs_without_machine.other.count()
+  let job_class_sum = rep.job_wait.all.count() +
+    without_machine_total +
+    rep.jobs.skipped +
+    rep.jobs.carried_over +
+    rep.jobs.waiting +
+    rep.jobs.not_measured
+  // Sum 2: run kinds + scope_unknown == completed single-attempt non-cancelled runs
+  let run_kind_sum = rep.run_time.full.count() +
+    rep.run_time.light.count() +
+    rep.run_time.light_with_macos.count() +
+    rep.runs.scope_unknown
+  // Sum 3: PR runs + runs_without_pull_request == pull_request event runs
+  let pr_runs_assigned = match rep.runs_per_pull_request {
+    Empty => 0
+    NonEmpty(count=1, max~, ..) => max.to_int()
+    _ => fail("expected 1 PR with runs")
+  }
+  let pr_event_sum = pr_runs_assigned + rep.runs_without_pull_request
+  @expect.expect_all(s => {
+    s.expect(job_class_sum).to_equal(rep.jobs.total)
+    s.expect(rep.jobs.total).to_equal(15)
+    s.expect(run_kind_sum).to_equal(4)
+    s.expect(pr_event_sum).to_equal(4)
+  })
+}
+
+///|
+/// Checks that `.github/workflows/ci.yml` triggers `pull_request` only for `[main]`,
+/// which is the base-branch invariant assumed by `pull_request_of_run` (MET-2).
+async test "ci.yml pull_request trigger targets only main" {
+  let text = @fs.read_file("../.github/workflows/ci.yml").text()
+  let docs = @yaml.Yaml::load_from_string(text)
+  guard docs is [Map(root)] else { fail("ci.yml did not parse as a map") }
+  let on_map = match root.get("on") {
+    Some(Map(m)) => m
+    _ => fail("ci.yml has no `on` mapping")
+  }
+  let pr_map = match on_map.get("pull_request") {
+    Some(Map(m)) => m
+    _ => fail("ci.yml has no `on.pull_request` mapping")
+  }
+  let branches = match pr_map.get("branches") {
+    Some(Array(items)) =>
+      items.map(item => {
+        match item {
+          String(name) => name
+          _ => ""
+        }
+      })
+    _ => fail("ci.yml `on.pull_request` has no `branches` list")
+  }
+  @expect.expect(branches).to_equal(["main"])
+}
+
+// ============================================================================
+// Pure guide-and-script agreement checks (DOC-1)
+// ============================================================================
+
+///|
+/// Typed failure when `AGENTS.md` or `SOFTWARE_FACTORY.md` disagrees with the script.
+#derive(Eq, Debug)
+suberror DocAgreementError {
+  MissingHeading(file~ : String, heading~ : String)
+  MissingGuideLink(String)
+  MissingGuideFile(String)
+  MissingTaskName(String)
+  MissingMeasurementsTable(String)
+  MeasurementMismatch(
+    missing~ : ReadOnlyArray[String],
+    extra~ : ReadOnlyArray[String],
+  )
+}
+
+///|
+fn DocAgreementError::message(self : DocAgreementError) -> String {
+  match self {
+    MissingHeading(file~, heading~) =>
+      "\{file} is missing heading `\{heading}`."
+    MissingGuideLink(detail) => detail
+    MissingGuideFile(path) => "Guide file does not exist: \{path}"
+    MissingTaskName(detail) => detail
+    MissingMeasurementsTable(detail) => detail
+    MeasurementMismatch(missing~, extra~) => {
+      let parts : Array[String] = []
+      if missing.length() > 0 {
+        let names = missing.iter().to_array().join(", ")
+        parts.push("missing from SOFTWARE_FACTORY.md Metrics table: \{names}")
+      }
+      if extra.length() > 0 {
+        let names = extra.iter().to_array().join(", ")
+        parts.push("extra in SOFTWARE_FACTORY.md Metrics table: \{names}")
+      }
+      parts.join("; ")
+    }
+  }
+}
+
+///|
+/// Extracts the body of the first level-2 Markdown section whose heading starts
+/// with `heading_prefix` (or equals it when `exact` is true), up to the next `## ` heading.
+fn extract_h2_section(
+  markdown : String,
+  heading_prefix : String,
+  exact~ : Bool,
+) -> String? {
+  let lines : Array[String] = []
+  let mut in_section = false
+  for raw_line in markdown.split("\n") {
+    let line = raw_line.trim_end().to_owned()
+    if !in_section {
+      let matches = if exact {
+        line == heading_prefix
+      } else {
+        line.has_prefix(heading_prefix)
+      }
+      if matches {
+        in_section = true
+      }
+    } else if line.has_prefix("## ") {
+      break
+    } else {
+      lines.push(line)
+    }
+  }
+  if in_section {
+    Some(lines.join("\n"))
+  } else {
+    None
+  }
+}
+
+///|
+fn is_table_separator_row(cells : ArrayView[String]) -> Bool {
+  guard cells.length() > 0 else { return false }
+  cells
+  .iter()
+  .all(cell => {
+    let trimmed = cell.trim()
+    trimmed.length() > 0 &&
+    trimmed.iter().all(c => c == '-' || c == ':' || c == ' ')
+  })
+}
+
+///|
+fn split_markdown_table_row(line : String) -> Array[String]? {
+  let trimmed = line.trim().to_owned()
+  guard trimmed.has_prefix("|") &&
+    trimmed.has_suffix("|") &&
+    trimmed.length() >= 2 else {
+    return None
+  }
+  let inner = trimmed[1:trimmed.length() - 1]
+  let cells : Array[String] = []
+  for part in inner.split("|") {
+    cells.push(part.trim().to_owned())
+  }
+  Some(cells)
+}
+
+///|
+/// Extracts data rows (skipping header and separator rows) from Markdown pipe tables in `section`.
+fn markdown_table_data_rows(section : String) -> Array[Array[String]] {
+  let rows : Array[Array[String]] = []
+  let mut in_table = false
+  let mut saw_separator = false
+  for raw_line in section.split("\n") {
+    let line = raw_line.trim_end().to_owned()
+    match split_markdown_table_row(line) {
+      Some(cells) =>
+        if !in_table {
+          in_table = true
+          saw_separator = false
+        } else if !saw_separator && is_table_separator_row(cells) {
+          saw_separator = true
+        } else if saw_separator {
+          rows.push(cells)
+        }
+      None => {
+        in_table = false
+        saw_separator = false
+      }
+    }
+  }
+  rows
+}
+
+///|
+fn unwrap_backticks(cell : String) -> String? {
+  let trimmed = cell.trim().to_owned()
+  guard trimmed.length() >= 3 &&
+    trimmed.has_prefix("`") &&
+    trimmed.has_suffix("`") else {
+    return None
+  }
+  let inner = trimmed[1:trimmed.length() - 1].to_owned()
+  guard !inner.contains("`") else { return None }
+  Some(inner)
+}
+
+///|
+/// Verifies that the `Read on demand` table of `AGENTS.md` links to `SOFTWARE_FACTORY.md`
+/// and that the guide file exists (DOC-1).
+fn check_agents_read_on_demand(
+  agents_md : String,
+  guide_exists : Bool,
+) -> Unit raise DocAgreementError {
+  guard extract_h2_section(agents_md, "## Read on demand", exact=false)
+    is Some(section) else {
+    raise MissingHeading(file="AGENTS.md", heading="## Read on demand")
+  }
+  let rows = markdown_table_data_rows(section)
+  let has_link = rows
+    .iter()
+    .any(row => row.iter().any(cell => cell.contains("(SOFTWARE_FACTORY.md)")))
+  guard has_link else {
+    raise MissingGuideLink(
+      "AGENTS.md table `Read on demand` is missing a link to `SOFTWARE_FACTORY.md`.",
+    )
+  }
+  guard guide_exists else { raise MissingGuideFile("SOFTWARE_FACTORY.md") }
+}
+
+///|
+/// Verifies that `SOFTWARE_FACTORY.md`'s `## Metrics` section names `factory:metrics`
+/// and lists the exact set of measurement names reported by the script (DOC-1).
+fn check_factory_guide_metrics(
+  guide_md : String,
+  expected_names : ArrayView[String],
+) -> Unit raise DocAgreementError {
+  guard extract_h2_section(guide_md, "## Metrics", exact=true) is Some(section) else {
+    raise MissingHeading(file="SOFTWARE_FACTORY.md", heading="## Metrics")
+  }
+  guard section.contains("factory:metrics") else {
+    raise MissingTaskName(
+      "SOFTWARE_FACTORY.md section `## Metrics` does not name `factory:metrics`.",
+    )
+  }
+  let rows = markdown_table_data_rows(section)
+  let documented : Array[String] = []
+  for row in rows {
+    if row.length() > 0 && unwrap_backticks(row[0]) is Some(name) {
+      documented.push(name)
+    }
+  }
+  guard documented.length() > 0 else {
+    raise MissingMeasurementsTable(
+      "SOFTWARE_FACTORY.md section `## Metrics` has no measurements table.",
+    )
+  }
+  let missing : Array[String] = []
+  for name in expected_names {
+    if !documented.contains(name) {
+      missing.push(name)
+    }
+  }
+  let extra : Array[String] = []
+  for name in documented {
+    if !expected_names.contains(name) {
+      extra.push(name)
+    }
+  }
+  if missing.length() > 0 || extra.length() > 0 {
+    raise MeasurementMismatch(
+      missing=ReadOnlyArray::from_array(missing),
+      extra=ReadOnlyArray::from_array(extra),
+    )
+  }
+}
+
+///|
+fn expected_measurement_names() -> Array[String] {
+  all_measurement_keys.iter().map(MeasurementKey::name).to_array()
+}
+
+///|
+async test "AGENTS.md and SOFTWARE_FACTORY.md agree with the metrics script" {
+  let agents_md = @fs.read_file("../AGENTS.md").text()
+  let guide_exists = @fs.exists("../SOFTWARE_FACTORY.md")
+  check_agents_read_on_demand(agents_md, guide_exists) catch {
+    err => fail(err.message())
+  }
+  let guide_md = @fs.read_file("../SOFTWARE_FACTORY.md").text()
+  check_factory_guide_metrics(guide_md, expected_measurement_names()) catch {
+    err => fail(err.message())
+  }
+}
+
+///|
+test "DOC-1 negative cases fail and name the missing or extra text" {
+  let names = expected_measurement_names()
+  // 1. Read on demand table lacks the link even though another section has it.
+  let agents_without_row =
+    #|## Read on demand (progressive disclosure)
+    #|
+    #| | When your task involves | Read |
+    #| | --- | --- |
+    #| | Coding | [CODING_STANDARDS.md](CODING_STANDARDS.md) |
+    #|
+    #|## Software factory
+    #|
+    #|See [SOFTWARE_FACTORY.md](SOFTWARE_FACTORY.md).
+  let link_err = catch_error(() => {
+    check_agents_read_on_demand(agents_without_row, true)
+  })
+  // 2. Guide has one measurement name moved into a different section.
+  let guide_moved_name =
+    #|## Metrics
+    #|
+    #|Run `mise run factory:metrics`.
+    #|
+    #|| Measurement | Meaning |
+    #|| --- | --- |
+    #|| `runs` | Run counts |
+    #|| `run_wait` | Wait |
+    #|| `run_time` | Duration |
+    #|| `job_wait` | Job wait |
+    #|| `jobs_without_machine` | No machine |
+    #|| `jobs` | Job counts |
+    #|| `runs_per_pull_request` | PR runs |
+    #|| `runs_without_pull_request` | Unmatched PR runs |
+    #|
+    #|## Other section
+    #|
+    #|| `open_pull_requests` | Moved out of Metrics |
+  let moved_err = catch_error(() => {
+    check_factory_guide_metrics(guide_moved_name, names)
+  })
+  // 3. Guide has an extra measurement name not reported by the script.
+  let guide_extra_name =
+    #|## Metrics
+    #|
+    #|Run `mise run factory:metrics`.
+    #|
+    #|| Measurement | Meaning |
+    #|| --- | --- |
+    #|| `runs` | Run counts |
+    #|| `run_wait` | Wait |
+    #|| `run_time` | Duration |
+    #|| `job_wait` | Job wait |
+    #|| `jobs_without_machine` | No machine |
+    #|| `jobs` | Job counts |
+    #|| `runs_per_pull_request` | PR runs |
+    #|| `runs_without_pull_request` | Unmatched PR runs |
+    #|| `open_pull_requests` | Open PRs |
+    #|| `legacy_metric` | Removed from script |
+  let extra_err = catch_error(() => {
+    check_factory_guide_metrics(guide_extra_name, names)
+  })
+  @expect.expect_all(s => {
+    s
+    .expect(
+      link_err
+      .map(DocAgreementError::message)
+      .unwrap_or("")
+      .contains("SOFTWARE_FACTORY.md"),
+    )
+    .to_equal(true)
+    s
+    .expect(moved_err)
+    .to_equal(
+      Some(
+        MeasurementMismatch(
+          missing=ReadOnlyArray::from_array(["open_pull_requests"]),
+          extra=ReadOnlyArray::from_array([]),
+        ),
+      ),
+    )
+    s
+    .expect(
+      moved_err
+      .map(DocAgreementError::message)
+      .unwrap_or("")
+      .contains("open_pull_requests"),
+    )
+    .to_equal(true)
+    s
+    .expect(extra_err)
+    .to_equal(
+      Some(
+        MeasurementMismatch(
+          missing=ReadOnlyArray::from_array([]),
+          extra=ReadOnlyArray::from_array(["legacy_metric"]),
+        ),
+      ),
+    )
+    s
+    .expect(
+      extra_err
+      .map(DocAgreementError::message)
+      .unwrap_or("")
+      .contains("legacy_metric"),
+    )
+    .to_equal(true)
+  })
+}

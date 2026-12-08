@@ -70,7 +70,7 @@ flowchart LR
 | Pull request | Contents | Cost in CI |
 | --- | --- | --- |
 | Requirements, one | The OpenSpec changes of the campaign: proposals, designs, delta specs and tasks | A light run of lint and validate for each push, when the pull request changes only `openspec/changes/`, `openspec/specs/` or `openspec/ears.yaml`. When it also changes a different file, the same runs as an integration pull request |
-| Integration, one for each wave | The code of the changes of the wave, from the integration branch of the wave. Each complete change is archived | A full run for the first push. A later push gets a light run only when the pull request comes from a branch of this repository and the same code already passed in this pull request. The code of a run includes `main`, so a move of `main` gives a full run. A pull request from a fork always gets a full run |
+| Integration, one for each wave | The code of the changes of the wave, from the integration branch of the wave. Each complete change is archived | A full run for the first push. A later push gets a light run only when the pull request comes from a branch of this repository and the same code already passed in this pull request (CI has a record of that passed code). The code of a run is the code files of the merge with `main`, so other code that merges into `main` gives a full run, while a change of only requirement files on `main` keeps the same code and can still get a light run. A pull request from a fork with code always gets a full run; a pull request from a fork that changes only requirement files gets a light run for each push |
 | Release, one | The release pull request, with the document updates and the archive of each change that no wave archived | The same as an integration pull request |
 
 CI keeps a separate record for the macOS smoke tests. A later push with code that passed can thus still run them, until they passed for that code. Such a run skips most jobs and still takes minutes.
@@ -175,10 +175,25 @@ Some users have a shared environment for agents, such as Rex, Orca, T3 Code or H
 
 An agent that works without a user needs facts to select a flow. The facts come from one script that the team maintains. An estimate is not sufficient.
 
-- The script is `scripts/factory-metrics.mbtx`, with a mise task. It is not in the repository at this time. It comes with the first campaign.
-- It measures the time that a run waits before it starts, the time that a run takes, the number of runs for each pull request, the number of open pull requests, and the wait for a macOS machine.
+- Run `mise run factory:metrics` (`scripts/factory-metrics.mbtx`) to measure the CI load of this repository from GitHub. It accepts two optional arguments after `--`: `--days <1..90>` (default `14`) and `--json` (one JSON document on standard output). It changes nothing in the repository and sends only read requests to GitHub.
+- The script reports these measurements:
+
+| Measurement | Meaning |
+| --- | --- |
+| `runs` | Counts of workflow runs in the window: `total`, `cancelled`, `active` (queued or in progress), `rerun` (more than one attempt), and `scope_unknown` |
+| `run_wait` | Seconds from when GitHub queued a single-attempt run to when its first job started (`count`, `median`, `p90`, `max`) |
+| `run_time` | Seconds from queue to end for completed single-attempt non-cancelled runs in three groups: `full`, `light`, and `light_with_macos` |
+| `job_wait` | Seconds from when a job was ready to when a runner started it, for `all` and for each runner system (`linux`, `windows`, `macos`, `other`) |
+| `jobs_without_machine` | Lower-bound wait in seconds for cancelled jobs that waited with runner number 0 and no steps, for each runner system |
+| `jobs` | Counts of all read jobs: `total`, `skipped`, `carried_over` (result of an earlier attempt), `waiting`, and `not_measured` |
+| `runs_per_pull_request` | Number of `pull_request` runs for each pull request that had at least one run in the window (`count`, `median`, `p90`, `max`) |
+| `runs_without_pull_request` | Number of `pull_request` runs that could not be matched to a single pull request |
+| `open_pull_requests` | Open pull requests at the time of the read: `total` and `draft` |
+
+- For light runs that passed, `run_time.light_with_macos` holds the runs in which at least one job started on a macOS runner, and `run_time.light` holds the other light runs. A skipped macOS job does not move a run into `light_with_macos`: for example, run `47599030270` passed in 56 seconds with a skipped macOS job, so it is in `run_time.light`.
+- A pull request without a run in the window is not in `runs_per_pull_request` and does not add a 0 value.
 - This file has no thresholds at this time. The first results of the script give the baseline, and the thresholds come after that.
-- While this file has no thresholds, an agent without a user uses the standard flow. The exception is a campaign for which the owner already selected the campaign flow. When the script is in the repository, the agent also runs it and records the report in the issue of the campaign.
+- While this file has no thresholds, an agent without a user uses the standard flow. The exception is a campaign for which the owner already selected the campaign flow. The agent runs `mise run factory:metrics` and records the report in the issue of the campaign.
 - When a campaign shows that a rule in this file is incorrect or missing, change the rule in the release pull request of that campaign. When a new measurement is necessary, add it to the script.
 
 ## Changes to the factory

@@ -1,11 +1,11 @@
 import {
-  "moonbitlang/core/bigint",
+  "moonrockz/numerics",
   "moonbitlang/core/json",
-  "moonbitlang/core/string",
   "moonbit-community/yaml",
 }
 
 import {
+  "moonrockz/numerics",
   "moonrockz/rego/value",
   "moonbitlang/core/bigint",
 } for "test"

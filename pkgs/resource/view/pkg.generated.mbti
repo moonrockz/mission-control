@@ -1,0 +1,539 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/resource/view"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/rdf",
+  "moonrockz/resource",
+  "moonrockz/resource/text",
+}
+
+// Values
+pub fn build_view(subject~ : Subject, text~ : @text.DocumentText, outline~ : Outline, metadata_facts? : ArrayView[(Fact, FactOrigin)], caller_facts? : ArrayView[(Fact, FactOrigin)], classifiers? : ArrayView[(&Classifier, FactOrigin)]) -> ResourceView raise ViewError
+
+pub fn type_iri(String) -> @rdf.Iri
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ClassificationError {
+  SubjectMismatch(left~ : Subject, right~ : Subject)
+  FingerprintMismatch(left~ : @text.Fingerprint, right~ : @text.Fingerprint)
+  OutlineDigestMismatch(left~ : OutlineDigest, right~ : OutlineDigest)
+}
+pub fn ClassificationError::equal(Self, Self) -> Bool
+pub fn ClassificationError::not_equal(Self, Self) -> Bool
+pub fn ClassificationError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror FactKeyError {
+  InvalidFactKey(input~ : String, rule~ : FactKeyRule)
+}
+pub fn FactKeyError::equal(Self, Self) -> Bool
+pub fn FactKeyError::not_equal(Self, Self) -> Bool
+pub fn FactKeyError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror LayerLabelError {
+  InvalidLayerLabel(input~ : String, rule~ : LayerLabelRule)
+}
+pub fn LayerLabelError::equal(Self, Self) -> Bool
+pub fn LayerLabelError::not_equal(Self, Self) -> Bool
+pub fn LayerLabelError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror MediaTypeError {
+  InvalidMediaType(input~ : String, rule~ : MediaTypeRule)
+}
+pub fn MediaTypeError::equal(Self, Self) -> Bool
+pub fn MediaTypeError::not_equal(Self, Self) -> Bool
+pub fn MediaTypeError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror OutlineError {
+  NegativeTextLength(text_length~ : Int32)
+  InvalidLevel(key~ : PartKey, level~ : Int32)
+  EmptyCustomKind(key~ : PartKey)
+  MissingSectionTitle(key~ : PartKey)
+  UnexpectedTitle(key~ : PartKey)
+  UnexpectedPartKey(expected~ : PartKey, actual~ : PartKey)
+  RangePastTextEnd(key~ : PartKey, range~ : @text.TextRange, text_length~ : Int32)
+  RangeOutsideParent(key~ : PartKey, range~ : @text.TextRange, parent~ : @text.TextRange)
+  RangeOutOfOrder(key~ : PartKey, range~ : @text.TextRange, previous~ : @text.TextRange)
+}
+pub fn OutlineError::equal(Self, Self) -> Bool
+pub fn OutlineError::not_equal(Self, Self) -> Bool
+pub fn OutlineError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror PartKeyError {
+  InvalidPartKey(input~ : String, rule~ : PartKeyRule)
+}
+pub fn PartKeyError::equal(Self, Self) -> Bool
+pub fn PartKeyError::not_equal(Self, Self) -> Bool
+pub fn PartKeyError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror RegistryError {
+  DuplicateMediaType(media_type~ : MediaType)
+  DuplicateExtension(extension~ : String, existing~ : MediaType, added~ : MediaType)
+  EmptyExtension(media_type~ : MediaType)
+}
+pub fn RegistryError::equal(Self, Self) -> Bool
+pub fn RegistryError::not_equal(Self, Self) -> Bool
+pub fn RegistryError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror SelectorSchemeError {
+  InvalidSelectorScheme(input~ : String, rule~ : SelectorSchemeRule)
+}
+pub fn SelectorSchemeError::equal(Self, Self) -> Bool
+pub fn SelectorSchemeError::not_equal(Self, Self) -> Bool
+pub fn SelectorSchemeError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror StructureError {
+  ParseFailed(media_type~ : MediaType, message~ : String)
+  InvalidOutline(OutlineError)
+}
+pub fn StructureError::equal(Self, Self) -> Bool
+pub fn StructureError::not_equal(Self, Self) -> Bool
+pub fn StructureError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ViewError {
+  SubjectMismatch(expected~ : Subject, actual~ : Subject)
+  FingerprintMismatch(expected~ : @text.Fingerprint, actual~ : @text.Fingerprint)
+  OutlineDigestMismatch(expected~ : OutlineDigest, actual~ : OutlineDigest)
+  TextLengthMismatch(expected~ : Int32, actual~ : Int32)
+  UnknownPart(target~ : Target)
+  RangeOutsidePart(target~ : Target)
+}
+pub fn ViewError::equal(Self, Self) -> Bool
+pub fn ViewError::not_equal(Self, Self) -> Bool
+pub fn ViewError::to_repr(Self) -> @debug.Repr
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct Classification {
+  // private fields
+}
+pub fn Classification::asserted_dataset(Self) -> @rdf.Dataset
+pub fn Classification::asserted_values(Self, FactKey) -> ReadOnlyArray[String]
+pub fn Classification::dataset(Self) -> @rdf.Dataset
+pub fn Classification::empty(subject~ : Subject, fingerprint~ : @text.Fingerprint, outline~ : OutlineDigest) -> Self
+pub fn Classification::equal(Self, Self) -> Bool
+pub fn Classification::fact_entries(Self) -> ReadOnlyArray[FactEntry]
+pub fn Classification::facts(Self) -> ReadOnlyArray[Fact]
+pub fn Classification::fingerprint(Self) -> @text.Fingerprint
+pub fn Classification::has_fact(Self, Target, FactKey, String) -> Bool
+pub fn Classification::is_empty(Self) -> Bool
+pub fn Classification::merge(Self, Self) -> Self raise ClassificationError
+pub fn Classification::not_equal(Self, Self) -> Bool
+pub fn Classification::of_facts(subject~ : Subject, fingerprint~ : @text.Fingerprint, outline~ : OutlineDigest, metadata_facts? : ArrayView[(Fact, FactOrigin)], asserted_facts? : ArrayView[(Fact, FactOrigin)]) -> Self
+pub fn Classification::origins_of(Self, Target, FactKey, String) -> ReadOnlyArray[FactOrigin]
+pub fn Classification::outline(Self) -> OutlineDigest
+pub fn Classification::ranges_in(Self, PartKey, FactKey) -> ReadOnlyArray[(@text.TextRange, String)]
+pub fn Classification::subject(Self) -> Subject
+pub fn Classification::to_repr(Self) -> @debug.Repr
+pub fn Classification::trusted_by(Self, FactOrigin) -> Self
+pub fn Classification::value_of(Self, Target, FactKey) -> String?
+pub fn Classification::values_of(Self, Target, FactKey) -> ReadOnlyArray[String]
+pub fn Classification::with_fact(Self, Fact, FactOrigin, asserted? : Bool) -> Self
+pub fn Classification::without_key(Self, FactKey) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct ClassifierInput {
+  // private fields
+}
+pub fn ClassifierInput::ClassifierInput(subject~ : Subject, text~ : @text.DocumentText, outline~ : Outline, classification~ : Classification) -> Self raise ViewError
+pub fn ClassifierInput::asserted_values(Self, FactKey) -> ReadOnlyArray[String]
+pub fn ClassifierInput::classification(Self) -> Classification
+pub fn ClassifierInput::equal(Self, Self) -> Bool
+pub fn ClassifierInput::facts(Self) -> ReadOnlyArray[Fact]
+pub fn ClassifierInput::has_fact(Self, Target, FactKey, String) -> Bool
+pub fn ClassifierInput::not_equal(Self, Self) -> Bool
+pub fn ClassifierInput::outline(Self) -> Outline
+pub fn ClassifierInput::parts_with(Self, type_~ : String) -> ReadOnlyArray[Part]
+pub fn ClassifierInput::ranges_in(Self, PartKey, FactKey) -> ReadOnlyArray[(@text.TextRange, String)]
+pub fn ClassifierInput::subject(Self) -> Subject
+pub fn ClassifierInput::text(Self) -> @text.DocumentText
+pub fn ClassifierInput::to_repr(Self) -> @debug.Repr
+pub fn ClassifierInput::value_of(Self, Target, FactKey) -> String?
+pub fn ClassifierInput::values_of(Self, Target, FactKey) -> ReadOnlyArray[String]
+pub fn ClassifierInput::without_key(Self, FactKey) -> Self
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct Fact {
+  // private fields
+}
+pub fn Fact::Fact(target~ : Target, key~ : FactKey, value~ : String) -> Self
+pub fn Fact::compare(Self, Self) -> Int32
+pub fn Fact::equal(Self, Self) -> Bool
+pub fn Fact::hash_combine(Self, Hasher) -> Unit
+pub fn Fact::key(Self) -> FactKey
+pub fn Fact::not_equal(Self, Self) -> Bool
+pub fn Fact::object_term(Self) -> @rdf.ObjectTerm
+pub fn Fact::target(Self) -> Target
+pub fn Fact::to_repr(Self) -> @debug.Repr
+pub fn Fact::value(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct FactEntry {
+  // private fields
+}
+pub fn FactEntry::asserted_origins(Self) -> ReadOnlyArray[FactOrigin]
+pub fn FactEntry::equal(Self, Self) -> Bool
+pub fn FactEntry::fact(Self) -> Fact
+pub fn FactEntry::not_equal(Self, Self) -> Bool
+pub fn FactEntry::origins(Self) -> ReadOnlyArray[FactOrigin]
+pub fn FactEntry::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct FactKey {
+  // private fields
+}
+pub fn FactKey::FactKey(String) -> Self raise FactKeyError
+pub fn FactKey::as_str(Self) -> String
+pub fn FactKey::compare(Self, Self) -> Int32
+pub fn FactKey::equal(Self, Self) -> Bool
+pub fn FactKey::hash_combine(Self, Hasher) -> Unit
+pub fn FactKey::is_type(Self) -> Bool
+pub fn FactKey::not_equal(Self, Self) -> Bool
+pub fn FactKey::predicate_iri(Self) -> @rdf.Iri
+pub fn FactKey::to_repr(Self) -> @debug.Repr
+pub fn FactKey::type_key() -> Self
+pub impl Show for FactKey
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FactKeyRule {
+  Empty
+  SurroundingWhitespace
+  InvalidCharacter
+}
+pub fn FactKeyRule::equal(Self, Self) -> Bool
+pub fn FactKeyRule::not_equal(Self, Self) -> Bool
+pub fn FactKeyRule::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum FactOrigin {
+  OfResource
+  BuiltIn
+  PolicyRoot
+  BundleLayer(LayerLabel)
+  CommandLine
+}
+pub fn FactOrigin::compare(Self, Self) -> Int32
+pub fn FactOrigin::equal(Self, Self) -> Bool
+pub fn FactOrigin::graph_iri(Self) -> @rdf.Iri
+pub fn FactOrigin::graph_name(Self) -> @rdf.GraphName
+pub fn FactOrigin::hash_combine(Self, Hasher) -> Unit
+pub fn FactOrigin::not_equal(Self, Self) -> Bool
+pub fn FactOrigin::to_repr(Self) -> @debug.Repr
+pub fn FactOrigin::trusts(Self, Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub struct FlatPart {
+  key : PartKey
+  kind : PartKind
+  title : String?
+  selector : Selector
+}
+pub fn FlatPart::FlatPart(key~ : PartKey, kind~ : PartKind, title? : String, selector~ : Selector) -> Self
+pub fn FlatPart::equal(Self, Self) -> Bool
+pub fn FlatPart::not_equal(Self, Self) -> Bool
+pub fn FlatPart::to_repr(Self) -> @debug.Repr
+
+pub struct FnClassifier {
+  // private fields
+}
+pub fn FnClassifier::FnClassifier(name~ : String, run~ : (ClassifierInput) -> ReadOnlyArray[Fact]) -> Self
+pub fn FnClassifier::classify(Self, ClassifierInput) -> ReadOnlyArray[Fact]
+pub fn FnClassifier::name(Self) -> String
+pub impl Classifier for FnClassifier
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct LayerLabel {
+  // private fields
+}
+pub fn LayerLabel::LayerLabel(String) -> Self raise LayerLabelError
+pub fn LayerLabel::as_str(Self) -> String
+pub fn LayerLabel::compare(Self, Self) -> Int32
+pub fn LayerLabel::equal(Self, Self) -> Bool
+pub fn LayerLabel::hash_combine(Self, Hasher) -> Unit
+pub fn LayerLabel::not_equal(Self, Self) -> Bool
+pub fn LayerLabel::to_repr(Self) -> @debug.Repr
+pub impl Show for LayerLabel
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LayerLabelRule {
+  Empty
+  ContainsLineBreak
+}
+pub fn LayerLabelRule::equal(Self, Self) -> Bool
+pub fn LayerLabelRule::not_equal(Self, Self) -> Bool
+pub fn LayerLabelRule::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct MediaType {
+  // private fields
+}
+pub fn MediaType::MediaType(String) -> Self raise MediaTypeError
+pub fn MediaType::as_str(Self) -> String
+pub fn MediaType::compare(Self, Self) -> Int32
+pub fn MediaType::equal(Self, Self) -> Bool
+pub fn MediaType::hash_combine(Self, Hasher) -> Unit
+pub fn MediaType::markdown() -> Self
+pub fn MediaType::not_equal(Self, Self) -> Bool
+pub fn MediaType::to_repr(Self) -> @debug.Repr
+pub impl Show for MediaType
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MediaTypeRule {
+  Empty
+  MissingSeparator
+  ExtraSeparator
+  EmptyType
+  EmptySubtype
+  InvalidCharacter
+}
+pub fn MediaTypeRule::equal(Self, Self) -> Bool
+pub fn MediaTypeRule::not_equal(Self, Self) -> Bool
+pub fn MediaTypeRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct Outline {
+  // private fields
+}
+pub fn Outline::Outline(text_length~ : Int32, parts~ : ArrayView[Part]) -> Self raise OutlineError
+pub fn Outline::all_parts(Self) -> ReadOnlyArray[Part]
+pub fn Outline::ancestors_of(Self, PartKey) -> ReadOnlyArray[Part]
+pub fn Outline::digest(Self) -> OutlineDigest
+pub fn Outline::empty(text_length~ : Int32) -> Self raise OutlineError
+pub fn Outline::empty_for(@text.DocumentText) -> Self
+pub fn Outline::equal(Self, Self) -> Bool
+pub fn Outline::from_drafts(text_length~ : Int32, drafts~ : ArrayView[PartDraft]) -> Self raise OutlineError
+pub fn Outline::from_flat(text_length~ : Int32, flat_parts~ : ArrayView[FlatPart]) -> Self raise OutlineError
+pub fn Outline::is_empty(Self) -> Bool
+pub fn Outline::not_equal(Self, Self) -> Bool
+pub fn Outline::part(Self, PartKey) -> Part?
+pub fn Outline::parts(Self) -> ReadOnlyArray[Part]
+pub fn Outline::text_length(Self) -> Int32
+pub fn Outline::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct OutlineDigest {
+  // private fields
+}
+pub fn OutlineDigest::as_str(Self) -> String
+pub fn OutlineDigest::compare(Self, Self) -> Int32
+pub fn OutlineDigest::equal(Self, Self) -> Bool
+pub fn OutlineDigest::hash_combine(Self, Hasher) -> Unit
+pub fn OutlineDigest::not_equal(Self, Self) -> Bool
+pub fn OutlineDigest::to_repr(Self) -> @debug.Repr
+pub impl Show for OutlineDigest
+
+#derive(Eq, @debug.Debug)
+pub struct Part {
+  // private fields
+}
+pub fn Part::Part(key~ : PartKey, kind~ : PartKind, title? : String, selector~ : Selector, parts? : ArrayView[Self]) -> Self raise OutlineError
+pub fn Part::equal(Self, Self) -> Bool
+pub fn Part::key(Self) -> PartKey
+pub fn Part::kind(Self) -> PartKind
+pub fn Part::not_equal(Self, Self) -> Bool
+pub fn Part::parts(Self) -> ReadOnlyArray[Self]
+pub fn Part::selector(Self) -> Selector
+pub fn Part::title(Self) -> String?
+pub fn Part::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct PartDraft {
+  kind : PartKind
+  title : String?
+  selector : Selector
+  parts : ReadOnlyArray[PartDraft]
+}
+pub fn PartDraft::PartDraft(kind~ : PartKind, title? : String, selector~ : Selector, parts? : ArrayView[Self]) -> Self
+pub fn PartDraft::equal(Self, Self) -> Bool
+pub fn PartDraft::not_equal(Self, Self) -> Bool
+pub fn PartDraft::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct PartKey {
+  // private fields
+}
+pub fn PartKey::PartKey(String) -> Self raise PartKeyError
+pub fn PartKey::as_str(Self) -> String
+pub fn PartKey::child(Self, Int32) -> Self raise PartKeyError
+pub fn PartKey::compare(Self, Self) -> Int32
+pub fn PartKey::depth(Self) -> Int32
+pub fn PartKey::equal(Self, Self) -> Bool
+pub fn PartKey::hash_combine(Self, Hasher) -> Unit
+pub fn PartKey::is_ancestor_of(Self, Self) -> Bool
+pub fn PartKey::not_equal(Self, Self) -> Bool
+pub fn PartKey::of_segments(ArrayView[Int32]) -> Self raise PartKeyError
+pub fn PartKey::op_ge(Self, Self) -> Bool
+pub fn PartKey::op_gt(Self, Self) -> Bool
+pub fn PartKey::op_le(Self, Self) -> Bool
+pub fn PartKey::op_lt(Self, Self) -> Bool
+pub fn PartKey::parent(Self) -> Self?
+pub fn PartKey::root(Int32) -> Self raise PartKeyError
+pub fn PartKey::segments(Self) -> ReadOnlyArray[Int32]
+pub fn PartKey::to_repr(Self) -> @debug.Repr
+pub impl Compare for PartKey
+pub impl Show for PartKey
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PartKeyRule {
+  Empty
+  EmptySegment
+  InvalidSegment
+  NegativeIndex
+}
+pub fn PartKeyRule::equal(Self, Self) -> Bool
+pub fn PartKeyRule::not_equal(Self, Self) -> Bool
+pub fn PartKeyRule::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum PartKind {
+  Section(level~ : Int32)
+  Heading(level~ : Int32)
+  Paragraph
+  List
+  ListItem
+  Table
+  CodeBlock
+  Quote
+  Custom(String)
+}
+pub fn PartKind::compare(Self, Self) -> Int32
+pub fn PartKind::equal(Self, Self) -> Bool
+pub fn PartKind::hash_combine(Self, Hasher) -> Unit
+pub fn PartKind::kind_name(Self) -> String
+pub fn PartKind::not_equal(Self, Self) -> Bool
+pub fn PartKind::to_repr(Self) -> @debug.Repr
+
+pub struct ProviderRegistry {
+  // private fields
+}
+pub fn ProviderRegistry::empty() -> Self
+pub fn ProviderRegistry::outline_for_path(Self, String, @text.DocumentText) -> Outline raise StructureError
+pub fn ProviderRegistry::outline_for_workspace_path(Self, @resource.WorkspacePath, @text.DocumentText) -> Outline raise StructureError
+pub fn ProviderRegistry::provider_for_media_type(Self, MediaType) -> &StructureProvider?
+pub fn ProviderRegistry::provider_for_path(Self, String) -> &StructureProvider?
+pub fn ProviderRegistry::provider_for_workspace_path(Self, @resource.WorkspacePath) -> &StructureProvider?
+pub fn ProviderRegistry::with_provider(Self, &StructureProvider) -> Self raise RegistryError
+
+#derive(Eq, @debug.Debug)
+pub struct ResourceView {
+  // private fields
+}
+pub fn ResourceView::ResourceView(subject~ : Subject, fingerprint~ : @text.Fingerprint, outline~ : Outline, classification~ : Classification) -> Self raise ViewError
+pub fn ResourceView::asserted_values(Self, FactKey) -> ReadOnlyArray[String]
+pub fn ResourceView::classification(Self) -> Classification
+pub fn ResourceView::equal(Self, Self) -> Bool
+pub fn ResourceView::fact_entries(Self) -> ReadOnlyArray[FactEntry]
+pub fn ResourceView::facts(Self) -> ReadOnlyArray[Fact]
+pub fn ResourceView::fingerprint(Self) -> @text.Fingerprint
+pub fn ResourceView::has_fact(Self, Target, FactKey, String) -> Bool
+pub fn ResourceView::identity(Self) -> ViewIdentity
+pub fn ResourceView::is_current(Self, @text.Fingerprint) -> Bool
+pub fn ResourceView::not_equal(Self, Self) -> Bool
+pub fn ResourceView::origins_of(Self, Target, FactKey, String) -> ReadOnlyArray[FactOrigin]
+pub fn ResourceView::outline(Self) -> Outline
+pub fn ResourceView::parts_matching(Self, ArrayView[(FactKey, String)]) -> ReadOnlyArray[Part]
+pub fn ResourceView::parts_with(Self, type_~ : String) -> ReadOnlyArray[Part]
+pub fn ResourceView::ranges_in(Self, PartKey, FactKey) -> ReadOnlyArray[(@text.TextRange, String)]
+pub fn ResourceView::resource_id(Self) -> @resource.ResourceId?
+pub fn ResourceView::subject(Self) -> Subject
+pub fn ResourceView::to_repr(Self) -> @debug.Repr
+pub fn ResourceView::trusted_by(Self, FactOrigin) -> Self
+pub fn ResourceView::value_of(Self, Target, FactKey) -> String?
+pub fn ResourceView::values_of(Self, Target, FactKey) -> ReadOnlyArray[String]
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum Selector {
+  TextSpan(@text.TextRange)
+  Scheme(SelectorScheme, String)
+}
+pub fn Selector::compare(Self, Self) -> Int32
+pub fn Selector::equal(Self, Self) -> Bool
+pub fn Selector::hash_combine(Self, Hasher) -> Unit
+pub fn Selector::not_equal(Self, Self) -> Bool
+pub fn Selector::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct SelectorScheme {
+  // private fields
+}
+pub fn SelectorScheme::SelectorScheme(String) -> Self raise SelectorSchemeError
+pub fn SelectorScheme::as_str(Self) -> String
+pub fn SelectorScheme::compare(Self, Self) -> Int32
+pub fn SelectorScheme::equal(Self, Self) -> Bool
+pub fn SelectorScheme::hash_combine(Self, Hasher) -> Unit
+pub fn SelectorScheme::not_equal(Self, Self) -> Bool
+pub fn SelectorScheme::to_repr(Self) -> @debug.Repr
+pub impl Show for SelectorScheme
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SelectorSchemeRule {
+  Empty
+  InvalidCharacter
+}
+pub fn SelectorSchemeRule::equal(Self, Self) -> Bool
+pub fn SelectorSchemeRule::not_equal(Self, Self) -> Bool
+pub fn SelectorSchemeRule::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum Subject {
+  Bound(id~ : @resource.ResourceId, at~ : @resource.Location)
+  Unbound(at~ : @resource.Location)
+}
+pub fn Subject::compare(Self, Self) -> Int32
+pub fn Subject::equal(Self, Self) -> Bool
+pub fn Subject::hash_combine(Self, Hasher) -> Unit
+pub fn Subject::iri(Self) -> @rdf.Iri
+pub fn Subject::location(Self) -> @resource.Location
+pub fn Subject::not_equal(Self, Self) -> Bool
+pub fn Subject::resource_id(Self) -> @resource.ResourceId?
+pub fn Subject::to_repr(Self) -> @debug.Repr
+pub fn Subject::workspace_path(Self) -> @resource.WorkspacePath
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum Target {
+  Whole
+  Part(PartKey)
+  Within(PartKey, @text.TextRange)
+}
+pub fn Target::compare(Self, Self) -> Int32
+pub fn Target::equal(Self, Self) -> Bool
+pub fn Target::hash_combine(Self, Hasher) -> Unit
+pub fn Target::iri(Self, Subject) -> @rdf.Iri
+pub fn Target::not_equal(Self, Self) -> Bool
+pub fn Target::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ViewIdentity {
+  // private fields
+}
+pub fn ViewIdentity::compare(Self, Self) -> Int32
+pub fn ViewIdentity::equal(Self, Self) -> Bool
+pub fn ViewIdentity::fingerprint(Self) -> @text.Fingerprint
+pub fn ViewIdentity::hash_combine(Self, Hasher) -> Unit
+pub fn ViewIdentity::not_equal(Self, Self) -> Bool
+pub fn ViewIdentity::subject(Self) -> Subject
+pub fn ViewIdentity::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+
+// Traits
+pub(open) trait Classifier {
+  fn name(Self) -> String
+  fn classify(Self, ClassifierInput) -> ReadOnlyArray[Fact]
+}
+
+pub(open) trait StructureProvider {
+  fn media_type(Self) -> MediaType
+  fn extensions(Self) -> ReadOnlyArray[String]
+  fn outline(Self, @text.DocumentText) -> Outline raise StructureError
+}

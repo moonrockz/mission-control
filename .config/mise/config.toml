@@ -239,6 +239,10 @@ run = "moonx scripts/test-rdf-conformance.mbtx"
 description = "Run the tests of the task scripts (scripts/*.mbtx that have a scripts/features/*.feature)"
 run = "moonx scripts/test-scripts.mbtx"
 
+[tasks."factory:metrics"]
+description = "Measure the CI load of this repository from GitHub (args: --days <1..90>, --json)"
+run = "moonx scripts/factory-metrics.mbtx"
+
 [tasks.check]
 description = "Run lint, validate, test, test:launch, test:rego-wasm and build"
 run = "moonx scripts/check.mbtx"

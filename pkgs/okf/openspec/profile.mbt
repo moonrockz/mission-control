@@ -158,6 +158,11 @@ pub impl @okf.Profile for OpenSpecProfile with fn rule_sets(self) {
 }
 
 ///|
+pub impl @okf.Profile for OpenSpecProfile with fn classifiers(self) {
+  openspec_classifiers(dialects=self.dialects()[:])
+}
+
+///|
 fn link_to(target : String) -> @okf.Link {
   @okf.Link("", target)
 }
@@ -464,6 +469,7 @@ pub extend OpenSpecProfile with @moonrockz/okf.Profile::{
   bundle_keys,
   derive_metadata,
   rule_sets,
+  classifiers,
 }
 
 ///|

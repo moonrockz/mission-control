@@ -124,7 +124,8 @@ pub enum Subject {
 ///|
 /// A validated EARS sentence. Only the parser can construct a requirement.
 /// Free-text clauses retain their case and punctuation, with whitespace folded.
-#derive(Eq, Debug)
+/// Equality compares semantic meaning (not source offsets).
+#derive(Debug)
 struct Requirement {
   lead_in : String?
   feature : String?
@@ -133,6 +134,18 @@ struct Requirement {
   subject : Subject
   modal : Modal
   response : String
+  roles : RoleRanges
+}
+
+///|
+pub impl Eq for Requirement with fn equal(self, other) {
+  self.lead_in == other.lead_in &&
+  self.feature == other.feature &&
+  self.preconditions == other.preconditions &&
+  self.trigger == other.trigger &&
+  self.subject == other.subject &&
+  self.modal == other.modal &&
+  self.response == other.response
 }
 
 ///|
@@ -200,6 +213,13 @@ pub fn Requirement::modal(self : Requirement) -> Modal {
 ///|
 pub fn Requirement::response(self : Requirement) -> String {
   self.response
+}
+
+///|
+/// The UTF-16 input ranges of every role in this requirement, relative to the
+/// sentence text passed to the parser.
+pub fn Requirement::role_ranges(self : Requirement) -> RoleRanges {
+  self.roles
 }
 
 ///|

@@ -338,3 +338,68 @@ test "numbers.range and numbers.range_step honor StepBudget without huge allocat
     ),
   )
 }
+
+///|
+test "VM raises DecimalLimit in both default and strict modes while preserving division-by-zero behavior" {
+  let buf = StringBuilder(capacity=10000000)
+  for _ in 0..<10000000 {
+    buf.write_char('9')
+  }
+  let n_val = @value.Value::Number(@value.Decimal(buf.to_string()))
+  let inp = Some(@value.Value::string_object([("n", n_val)]))
+  let strict = @vm.EngineOptions::default().with_strict_builtin_errors(true)
+
+  // Oversized product in default mode -> DecimalLimit (not undefined)
+  try eval_policy_query([], "input.n * 2", input=inp) catch {
+    @vm.DecimalLimit(name~, digits~) => {
+      assert_eq(name, "mul")
+      assert_eq(digits, 10000001L)
+    }
+    other => fail("expected DecimalLimit, got \{other}")
+  } noraise {
+    _ => fail("expected DecimalLimit for input.n * 2")
+  }
+
+  // Oversized quotient with non-zero divisor in strict mode -> DecimalLimit (not BuiltinFailure)
+  try eval_policy_query([], "input.n / 0.5", input=inp, options=strict) catch {
+    @vm.DecimalLimit(name~, digits~) => {
+      assert_eq(name, "div")
+      assert_eq(digits, 10000001L)
+    }
+    other => fail("expected DecimalLimit, got \{other}")
+  } noraise {
+    _ => fail("expected DecimalLimit for input.n / 0.5")
+  }
+
+  // Division by zero keeps its behavior in default and strict modes
+  let div0_default = eval_policy_query([], "1 / 0")
+  assert_true(div0_default.is_empty())
+  try eval_policy_query([], "1 / 0", options=strict) catch {
+    @vm.BuiltinFailure(name~, ..) => assert_eq(name, "div")
+    other => fail("expected BuiltinFailure for 1 / 0, got \{other}")
+  } noraise {
+    _ => fail("expected BuiltinFailure for 1 / 0 in strict mode")
+  }
+
+  // bits.lsh refuses oversized shift before computing
+  try eval_policy_query([], "bits.lsh(1, 40000000)") catch {
+    @vm.DecimalLimit(name~, digits~) => {
+      assert_eq(name, "bits.lsh")
+      assert_true(digits > 10000000L)
+    }
+    other => fail("expected DecimalLimit for bits.lsh, got \{other}")
+  } noraise {
+    _ => fail("expected DecimalLimit for bits.lsh")
+  }
+
+  // bits.negate on 10000000 nines -> DecimalLimit
+  try eval_policy_query([], "bits.negate(input.n)", input=inp) catch {
+    @vm.DecimalLimit(name~, digits~) => {
+      assert_eq(name, "bits.negate")
+      assert_eq(digits, 10000001L)
+    }
+    other => fail("expected DecimalLimit for bits.negate, got \{other}")
+  } noraise {
+    _ => fail("expected DecimalLimit for bits.negate")
+  }
+}

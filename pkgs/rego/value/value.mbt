@@ -1,4 +1,7 @@
 ///|
+pub using @numerics {type Decimal, type DecimalError}
+
+///|
 /// Raised when a runtime `Value` conversion or construction fails.
 #derive(Eq, Debug)
 pub(all) suberror ValueError {
