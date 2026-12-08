@@ -17,6 +17,8 @@ import {
 }
 
 // Values
+pub fn align_md_sections_to_reading(ReadOnlyArray[MdSection], DocumentReading) -> ReadOnlyArray[MdSection]
+
 pub fn analyze_markdown(doc_key~ : String, doc_title~ : String, lines~ : ReadOnlyArray[String], has_frontmatter? : Bool) -> DocumentReading
 
 pub fn brand_emblem_view(BrandEmblemKind) -> @html.Html
@@ -110,6 +112,8 @@ pub fn prose_term_button(String, deprecated~ : Bool, on_click~ : @cmd.Cmd) -> @h
 pub let reader_listen_button_id : String
 
 pub fn reading_controls_bar(DocumentEstimate, show_section_times~ : SectionReadingTime, on_toggle_section_times~ : @cmd.Cmd, voice_narration~ : VoiceNarration, speech_availability~ : SpeechAvailability, narration_status~ : NarrationViewStatus, narration_error~ : SpeechFailure?, rate~ : SpeechRate, has_speakable_content~ : Bool, on_start~ : @cmd.Cmd, on_pause~ : @cmd.Cmd, on_resume~ : @cmd.Cmd, on_stop~ : @cmd.Cmd, on_prev_section~ : @cmd.Cmd, on_next_section~ : @cmd.Cmd, on_cycle_rate~ : @cmd.Cmd) -> @html.Html
+
+pub fn reading_section_index_for(DocumentReading, Int32?) -> SectionIndex?
 
 pub fn render_md_inline_text(String) -> @html.Html
 
@@ -434,6 +438,7 @@ pub fn MdSection::tags(Self) -> ReadOnlyArray[String]
 pub fn MdSection::title(Self) -> String
 pub fn MdSection::title_line(Self) -> Int32?
 pub fn MdSection::to_repr(Self) -> @debug.Repr
+pub fn MdSection::with_index(Self, SectionIndex) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum NarrationViewStatus {
