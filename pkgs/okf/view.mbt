@@ -16,6 +16,16 @@ pub extend DocumentViewOutcome with Eq::{equal, not_equal}
 pub extend DocumentViewOutcome with @debug.Debug::{to_repr}
 
 ///|
+/// Constructs a `DocumentViewOutcome` from a validated view and optional
+/// structure or view problem message.
+pub fn DocumentViewOutcome::DocumentViewOutcome(
+  view~ : @view.ResourceView,
+  problem~ : String? = None,
+) -> DocumentViewOutcome {
+  { view, problem, }
+}
+
+///|
 /// The resource view produced for the document.
 pub fn DocumentViewOutcome::view(
   self : DocumentViewOutcome,

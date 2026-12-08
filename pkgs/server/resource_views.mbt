@@ -146,6 +146,8 @@ async fn App::read_resource_view(
     None
   }
   let ctx = @core.ViewContext(subject~, lexicon?)
-  let outcome = @core.resource_view_of(text, ctx)
+  let outcome = @core.resource_view_of(text, ctx) catch {
+    e => raise Refusal("could not build resource view: \{@debug.to_string(e)}")
+  }
   @core.resource_view_to_wire(outcome, extra_problems=problems[:])
 }

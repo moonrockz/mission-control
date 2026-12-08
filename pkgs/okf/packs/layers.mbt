@@ -591,23 +591,8 @@ pub fn RulePlan::merge(
     m.apply_layer(layer)
   }
   let classifiers = ReadOnlyArray::from_array(m.classifiers[:])
-  let cache : Map[@okf.DocKey, @view.ResourceView] = Map([])
   let view_of = (bundle : @okf.Bundle, doc : @okf.Document) => {
-    let key = @okf.DocKey::of(bundle, doc)
-    match cache.get(key) {
-      Some(v) => v
-      None => {
-        let v = build_document_view(
-          bundle,
-          doc,
-          classifiers[:],
-          registry,
-          caller_facts,
-        ).view()
-        cache[key] = v
-        v
-      }
-    }
+    build_document_view(bundle, doc, classifiers[:], registry, caller_facts).view()
   }
   let rules = m.drafts.map(d => {
     name: d.rule.name(),

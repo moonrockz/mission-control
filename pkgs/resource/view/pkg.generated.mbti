@@ -145,7 +145,7 @@ pub fn Classification::without_key(Self, FactKey) -> Self
 pub struct ClassifierInput {
   // private fields
 }
-pub fn ClassifierInput::ClassifierInput(subject~ : Subject, text~ : @text.DocumentText, outline~ : Outline, classification~ : Classification) -> Self
+pub fn ClassifierInput::ClassifierInput(subject~ : Subject, text~ : @text.DocumentText, outline~ : Outline, classification~ : Classification) -> Self raise ViewError
 pub fn ClassifierInput::asserted_values(Self, FactKey) -> ReadOnlyArray[String]
 pub fn ClassifierInput::classification(Self) -> Classification
 pub fn ClassifierInput::equal(Self, Self) -> Bool
@@ -418,6 +418,7 @@ pub struct ProviderRegistry {
 }
 pub fn ProviderRegistry::empty() -> Self
 pub fn ProviderRegistry::outline_for_path(Self, String, @text.DocumentText) -> Outline raise StructureError
+pub fn ProviderRegistry::outline_for_workspace_path(Self, @resource.WorkspacePath, @text.DocumentText) -> Outline raise StructureError
 pub fn ProviderRegistry::provider_for_media_type(Self, MediaType) -> &StructureProvider?
 pub fn ProviderRegistry::provider_for_path(Self, String) -> &StructureProvider?
 pub fn ProviderRegistry::provider_for_workspace_path(Self, @resource.WorkspacePath) -> &StructureProvider?

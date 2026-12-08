@@ -56,7 +56,7 @@ fn build_document_view(
     caller_facts=extra[:],
     classifiers=active_classifiers[:],
   ) catch {
-    _ => {
+    err => {
       let text = @text.document_text(doc.text())
       let outline = @view.Outline::empty_for(text)
       let fallback = @view.build_view(
@@ -67,15 +67,10 @@ fn build_document_view(
       ) catch {
         _ => abort("empty outline fallback view is valid by construction")
       }
-      // Wrap fallback without losing compilation; errors cannot happen for valid outline.
-      let _ = fallback
-      @okf.document_view(
-        doc,
-        subject~,
-        registry=@view.ProviderRegistry::empty(),
-      ) catch {
-        _ => abort("empty registry fallback view is valid by construction")
-      }
+      @okf.DocumentViewOutcome(
+        view=fallback,
+        problem=Some("invalid view: \{@debug.to_string(err)}"),
+      )
     }
   }
 }

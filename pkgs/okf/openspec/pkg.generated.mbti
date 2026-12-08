@@ -165,6 +165,7 @@ pub fn Kind::to_repr(Self) -> @debug.Repr
 type OpenSpecProfile
 pub fn OpenSpecProfile::OpenSpecProfile(lexicon? : @ears.Lexicon) -> Self
 pub fn OpenSpecProfile::bundle_keys(Self) -> Array[@okf.KeyDefinition] raise @okf.ValueError
+pub fn OpenSpecProfile::classifiers(Self) -> Array[&@view.Classifier]
 pub fn OpenSpecProfile::derive_metadata(Self, @okf.Document) -> @okf.Fields?
 pub fn OpenSpecProfile::dialects(Self) -> Array[&@ears.Dialect]
 pub fn OpenSpecProfile::lexicon_error(Self) -> @ears.LexiconError?

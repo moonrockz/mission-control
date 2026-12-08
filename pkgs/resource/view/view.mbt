@@ -333,14 +333,33 @@ pub extend ClassifierInput with Eq::{equal, not_equal}
 pub extend ClassifierInput with @debug.Debug::{to_repr}
 
 ///|
-/// Constructs a `ClassifierInput` directly (useful for wrapper classifiers and
-/// unit tests).
+/// Constructs a validated `ClassifierInput` (useful for wrapper classifiers
+/// and unit tests), refusing mismatched subject, fingerprint, text length, or
+/// outline digest.
 pub fn ClassifierInput::ClassifierInput(
   subject~ : Subject,
   text~ : @text.DocumentText,
   outline~ : Outline,
   classification~ : Classification,
-) -> ClassifierInput {
+) -> ClassifierInput raise ViewError {
+  let text_len = text.length()
+  if outline.text_length() != text_len {
+    raise TextLengthMismatch(expected=text_len, actual=outline.text_length())
+  }
+  let fp = @text.fingerprint(text)
+  if classification.subject() != subject {
+    raise SubjectMismatch(expected=subject, actual=classification.subject())
+  }
+  if classification.fingerprint() != fp {
+    raise FingerprintMismatch(expected=fp, actual=classification.fingerprint())
+  }
+  let digest = outline.digest()
+  if classification.outline() != digest {
+    raise OutlineDigestMismatch(
+      expected=digest,
+      actual=classification.outline(),
+    )
+  }
   { subject, text, outline, classification, }
 }
 

@@ -104,7 +104,7 @@ fn metadata_facts_for_text(
 pub fn resource_view_of(
   text : @text.DocumentText,
   context : ViewContext,
-) -> ViewOutcome {
+) -> ViewOutcome raise @view.ViewError {
   let ws_path = workspace_path_of(context.subject)
   let raw_path = ws_path.to_text()
   let is_openspec = raw_path.has_prefix("openspec/")
@@ -124,7 +124,7 @@ pub fn resource_view_of(
     classifiers.push(pair)
   }
   let (outline, problems) : (@view.Outline, Array[@app.WireViewProblem]) = try
-    registry.outline_for_path(raw_path, text)
+    registry.outline_for_workspace_path(ws_path, text)
   catch {
     ParseFailed(message~, ..) =>
       (@view.Outline::empty_for(text), [NoOutline(reason=message)])
@@ -141,19 +141,22 @@ pub fn resource_view_of(
   } else {
     []
   }
+  let effective_caller_facts : Array[(@view.Fact, @view.FactOrigin)] = if problems.is_empty() {
+    context.caller_facts.iter().collect()
+  } else {
+    context.caller_facts
+    .iter()
+    .filter(pair => pair.0.target() is Whole)
+    .collect()
+  }
   let view = @view.build_view(
     subject=context.subject,
     text~,
     outline~,
     metadata_facts=metadata[:],
-    caller_facts=context.caller_facts[:],
+    caller_facts=effective_caller_facts[:],
     classifiers=active_classifiers[:],
-  ) catch {
-    e =>
-      abort(
-        "built-in resource_view_of violated view invariant: \{@debug.to_string(e)}",
-      )
-  }
+  )
   { view, problems: ReadOnlyArray::from_array(problems[:]), }
 }
 
@@ -362,6 +365,21 @@ pub fn resource_view_from_wire(
     outline=outline.digest(),
   )
   for wf in reply.facts {
+    if wf.origins.is_empty() {
+      raise InvalidWireView(reason="fact must have at least one origin")
+    }
+    if !(wf.target is Whole) && !wf.asserted.is_empty() {
+      raise InvalidWireView(
+        reason="asserted origins are only allowed for Whole facts",
+      )
+    }
+    for ao in wf.asserted {
+      if !wf.origins.contains(ao) {
+        raise InvalidWireView(
+          reason="asserted origin must also appear in origins",
+        )
+      }
+    }
     let target : @view.Target = match wf.target {
       Whole => Whole
       Part(key~) => {

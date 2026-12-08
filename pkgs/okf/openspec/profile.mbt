@@ -469,6 +469,7 @@ pub extend OpenSpecProfile with @moonrockz/okf.Profile::{
   bundle_keys,
   derive_metadata,
   rule_sets,
+  classifiers,
 }
 
 ///|

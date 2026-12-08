@@ -116,7 +116,7 @@ pub fn resolve_ui_config(FolderPath?, HostEnv) -> Inquiry[UiConfigResolution]
 
 pub fn resource_view_from_wire(@app.ResourceViewReply, Int32) -> @view.ResourceView raise WireViewError
 
-pub fn resource_view_of(@text.DocumentText, ViewContext) -> ViewOutcome
+pub fn resource_view_of(@text.DocumentText, ViewContext) -> ViewOutcome raise @view.ViewError
 
 pub fn resource_view_to_wire(ViewOutcome, extra_problems? : ArrayView[@app.WireViewProblem]) -> @app.ResourceViewReply
 

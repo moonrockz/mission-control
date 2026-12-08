@@ -169,19 +169,15 @@ pub impl @json.FromJson for WirePartKind with fn from_json(json, path) {
       match name {
         "Section" => {
           let level : Int32 = required_field(payload, at, "level")
-          if level < 1 || level > 6 {
-            raise at
-              .add_key("level")
-              .error("section level must be between 1 and 6")
+          if level < 1 {
+            raise at.add_key("level").error("section level must be at least 1")
           }
           Section(level~)
         }
         "Heading" => {
           let level : Int32 = required_field(payload, at, "level")
-          if level < 1 || level > 6 {
-            raise at
-              .add_key("level")
-              .error("heading level must be between 1 and 6")
+          if level < 1 {
+            raise at.add_key("level").error("heading level must be at least 1")
           }
           Heading(level~)
         }

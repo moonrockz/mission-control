@@ -462,6 +462,7 @@ pub impl LinkResolver for DocumentSetResolver
 pub struct DocumentViewOutcome {
   // private fields
 }
+pub fn DocumentViewOutcome::DocumentViewOutcome(view~ : @view.ResourceView, problem? : String?) -> Self
 pub fn DocumentViewOutcome::equal(Self, Self) -> Bool
 pub fn DocumentViewOutcome::not_equal(Self, Self) -> Bool
 pub fn DocumentViewOutcome::problem(Self) -> String?

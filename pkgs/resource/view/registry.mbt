@@ -165,12 +165,37 @@ pub fn ProviderRegistry::provider_for_path(
 }
 
 ///|
-/// Looks up the provider registered for a `WorkspacePath`.
+/// Looks up the provider registered for a `WorkspacePath`, using its typed
+/// ASCII lower-case extension key.
 pub fn ProviderRegistry::provider_for_workspace_path(
   self : ProviderRegistry,
   path : @resource.WorkspacePath,
 ) -> &StructureProvider? {
-  self.provider_for_path(path.to_text())
+  let ext_key = path.extension_key()
+  if !ext_key.has_prefix(".") || ext_key.length() <= 1 {
+    return None
+  }
+  let ext = ext_key.unsafe_substring(start=1, end=ext_key.length())
+  for entry in self.entries {
+    if entry.2.contains(ext) {
+      return Some(entry.0)
+    }
+  }
+  None
+}
+
+///|
+/// Computes the outline for `text` using the provider matching `path`, or an
+/// empty outline with no error when no provider matches.
+pub fn ProviderRegistry::outline_for_workspace_path(
+  self : ProviderRegistry,
+  path : @resource.WorkspacePath,
+  text : @text.DocumentText,
+) -> Outline raise StructureError {
+  match self.provider_for_workspace_path(path) {
+    Some(provider) => provider.outline(text)
+    None => Outline::empty_for(text)
+  }
 }
 
 ///|

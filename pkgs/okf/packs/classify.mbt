@@ -48,14 +48,13 @@ fn parse_template(
 ) -> Template raise PackError {
   let literals : Array[String] = []
   let captures : Array[String] = []
-  let buf = StringBuilder()
   let len = raw.length()
   let mut i = 0
+  let mut lit_start = 0
   while i < len {
     let ch = raw.code_unit_at(i)
     if ch == '{' {
-      literals.push(buf.to_string())
-      buf.reset()
+      literals.push(raw[lit_start:i].to_owned())
       let start = i + 1
       let mut end = start
       while end < len && raw.code_unit_at(end) != '}' {
@@ -85,17 +84,17 @@ fn parse_template(
       }
       captures.push(name)
       i = end + 1
+      lit_start = i
     } else if ch == '}' {
       raise problem_at(
         line,
         InvalidTemplate(rule_name, "unexpected `}` in template `\{raw}`"),
       )
     } else {
-      buf.write_char(ch.to_int().unsafe_to_char())
       i += 1
     }
   }
-  literals.push(buf.to_string())
+  literals.push(raw[lit_start:len].to_owned())
   {
     raw,
     literals: ReadOnlyArray::from_array(literals[:]),
@@ -308,26 +307,31 @@ pub extend PartPattern with Eq::{equal, not_equal}
 pub extend PartPattern with @debug.Debug::{to_repr}
 
 ///|
+/// Required part kind for the pattern, if any.
 pub fn PartPattern::kind(self : PartPattern) -> KindPattern? {
   self.kind
 }
 
 ///|
+/// Required section or heading level for the pattern, if any.
 pub fn PartPattern::level(self : PartPattern) -> Int32? {
   self.level
 }
 
 ///|
+/// Template that must match the part title, if any.
 pub fn PartPattern::title(self : PartPattern) -> Template? {
   self.title
 }
 
 ///|
+/// Template that must match the part source text, if any.
 pub fn PartPattern::text(self : PartPattern) -> Template? {
   self.text
 }
 
 ///|
+/// Enclosing ancestor facts required by the `inside` clause.
 pub fn PartPattern::inside(
   self : PartPattern,
 ) -> ReadOnlyArray[(@view.FactKey, String)] {
@@ -354,26 +358,31 @@ pub extend ClassifierRule with Eq::{equal, not_equal}
 pub extend ClassifierRule with @debug.Debug::{to_repr}
 
 ///|
+/// The unique kebab-case name of this classifier rule.
 pub fn ClassifierRule::name(self : ClassifierRule) -> @okf.RuleName {
   self.name
 }
 
 ///|
+/// Document selector restricting which resources this rule runs on, if any.
 pub fn ClassifierRule::in_selector(self : ClassifierRule) -> Selector? {
   self.in_selector
 }
 
 ///|
+/// Part pattern matched against parts of the document outline.
 pub fn ClassifierRule::pattern(self : ClassifierRule) -> PartPattern {
   self.pattern
 }
 
 ///|
+/// Whether template matching ignores ASCII letter case.
 pub fn ClassifierRule::ignore_case(self : ClassifierRule) -> Bool {
   self.ignore_case
 }
 
 ///|
+/// Allowed values for named captures declared under `where`.
 pub fn ClassifierRule::where_clauses(
   self : ClassifierRule,
 ) -> ReadOnlyArray[(String, ReadOnlyArray[String])] {
@@ -381,6 +390,7 @@ pub fn ClassifierRule::where_clauses(
 }
 
 ///|
+/// Fact key and template pairs asserted for each matching part.
 pub fn ClassifierRule::assertions(
   self : ClassifierRule,
 ) -> ReadOnlyArray[(@view.FactKey, Template)] {
@@ -388,6 +398,7 @@ pub fn ClassifierRule::assertions(
 }
 
 ///|
+/// One-based source line where this classifier rule is declared in its pack.
 pub fn ClassifierRule::line(self : ClassifierRule) -> Int32 {
   self.line
 }
