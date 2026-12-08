@@ -36,10 +36,6 @@ pub fn openspec_quality(profile? : OpenSpecProfile) -> @okf.RuleSet
 
 pub let openspec_types : ReadOnlyArray[OpenSpecType]
 
-pub fn parse_spec(CapabilityPath, ArrayView[(Int32, String)], dialects? : ArrayView[&@ears.Dialect]) -> SpecModel
-
-pub fn parse_tasks(ArrayView[(Int32, String)]) -> Array[TaskGroup]
-
 pub fn task_groups_of_view(@view.ResourceView, @text.DocumentText) -> ReadOnlyArray[TaskGroup]
 
 pub fn view(@okf.Bundle, profile? : OpenSpecProfile) -> OpenSpecView

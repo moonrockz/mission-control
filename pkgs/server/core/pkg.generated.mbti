@@ -33,8 +33,6 @@ pub fn comments_actor(FolderPath) -> Inquiry[@resource.Actor]
 
 pub let committed_project_config_files : ReadOnlyArray[String]
 
-pub fn compare_openspec_doc_legacy_vs_view(String, String) -> (Array[@intent.RequirementDelta], Array[@intent.RequirementDelta], Array[@intent.TaskItem], Array[@intent.TaskItem], Bool, Bool)
-
 pub fn compose_workspace_sources(@app.WorkspaceId, FolderPath, SourceAdapters, MountProviders, ReadOnlyArray[EvaluatedMount], ReadOnlyArray[@app.SourceProblem], strategies? : BundleDiscoveryStrategies, plan? : DiscoveryPlan) -> Inquiry[DomainWorkspaceSources]
 
 pub fn default_bundle_strategies() -> BundleDiscoveryStrategies
