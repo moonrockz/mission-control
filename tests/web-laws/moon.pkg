@@ -6,10 +6,13 @@ import {
   "moonrockz/mission-control-web/assets",
   "moonrockz/mission-control-web/diagrams",
   "moonrockz/mission-control-web/reconnect",
+  "moonrockz/mission-control-web/review",
   "moonrockz/mission-control-web/state",
   "moonrockz/mission-control-web/theme",
   "moonrockz/mission-control-web/ui",
+  "moonrockz/resource",
   "moonrockz/resource/text",
+  "moonrockz/resource/view",
 } for "wbtest"
 
 // `apps/web/moon.mod` restricts the web UI module to JavaScript.

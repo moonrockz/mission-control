@@ -38,6 +38,16 @@ pub(all) enum PackProblem {
   InvalidBundlePath(String)
   /// A Rego check or policy is not valid: the rule or policy name and the diagnostic.
   InvalidRego(String, String)
+  /// A template in a classifier rule is not valid: the rule name and the detail.
+  InvalidTemplate(String, String)
+  /// A classifier rule references an undeclared capture: the rule name and capture name.
+  UnknownCapture(String, String)
+  /// A rule with a part selector uses a check that cannot read parts: rule name and check key.
+  UnsupportedPartCheck(String, String)
+  /// A rule key has an invalid value: rule name, key name, and detail.
+  InvalidRuleKey(String, String, String)
+  /// A fact key is not valid.
+  InvalidFactKey(String)
   /// The pack file cannot be read. The text says why.
   Unreadable(String)
 }
@@ -58,7 +68,7 @@ pub fn PackProblem::message(self : PackProblem) -> String {
     InvalidFieldKey(key) => "`\{key}` is not a frontmatter key"
     InvalidSelectorValue(key, value) => "`\{value}` is not a valid `\{key}`"
     NoCheck(name) =>
-      "the rule `\{name}` has no check (require, one-of, links, unique, section or rego)"
+      "the rule `\{name}` has no check (require, one-of, links, unique, section, parts or rego)"
     SeveralChecks(name, keys) =>
       "the rule `\{name}` has more than one check: \{keys.join(", ")}"
     IncompleteOneOf(name) =>
@@ -68,6 +78,15 @@ pub fn PackProblem::message(self : PackProblem) -> String {
     InvalidRange(name) => "the rule `\{name}` has `min` greater than `max`"
     InvalidBundlePath(text) => "`\{text}` is not a bundle path"
     InvalidRego(name, detail) => "rego rule `\{name}` is not valid: \{detail}"
+    InvalidTemplate(name, detail) =>
+      "classifier rule `\{name}` has an invalid template: \{detail}"
+    UnknownCapture(name, cap) =>
+      "classifier rule `\{name}` references unknown capture `\{cap}`"
+    UnsupportedPartCheck(name, check_key) =>
+      "the rule `\{name}` has a part selector, which check `\{check_key}` does not support"
+    InvalidRuleKey(name, key, detail) =>
+      "the rule `\{name}` has an invalid `\{key}`: \{detail}"
+    InvalidFactKey(key) => "`\{key}` is not a valid fact key"
     Unreadable(why) => "the pack file cannot be read: \{why}"
   }
 }
@@ -102,11 +121,13 @@ pub fn PackOrigin::to_string(self : PackOrigin) -> String {
 }
 
 ///|
-/// Documents that a pack rule applies to: those that match every filter. An
-/// empty selector matches every concept.
+/// Documents (and optionally parts) that a pack rule applies to: documents
+/// that match every filter, and when `part` is present, parts that carry every
+/// listed fact. An empty selector matches every concept.
 #derive(Eq, Debug)
 struct Selector {
   filters : ReadOnlyArray[@okf.Filter]
+  part : ReadOnlyArray[(@view.FactKey, String)]?
 }
 
 ///|
@@ -115,13 +136,35 @@ pub fn Selector::filters(self : Selector) -> ReadOnlyArray[@okf.Filter] {
 }
 
 ///|
-/// True when the concept matches every filter of the selector.
+/// The part-level fact requirements when the selector has a `part:` mapping.
+pub fn Selector::part(
+  self : Selector,
+) -> ReadOnlyArray[(@view.FactKey, String)]? {
+  self.part
+}
+
+///|
+/// True when the concept matches every document filter of the selector.
 pub fn Selector::matches(
   self : Selector,
   bundle : @okf.Bundle,
   doc : @okf.Document,
 ) -> Bool {
   doc.is_concept() && self.filters.iter().all(f => f.matches(bundle, doc))
+}
+
+///|
+/// True when the concept matches every document filter via `Filter::matches`
+/// OR via an asserted full-resource fact in `counted_view` (RULE-1).
+pub fn Selector::matches_with_view(
+  self : Selector,
+  bundle : @okf.Bundle,
+  doc : @okf.Document,
+  counted_view : @view.ResourceView,
+) -> Bool {
+  selector_matches_with_asserted(self, bundle, doc, k => {
+    counted_view.asserted_values(k)
+  })
 }
 
 ///|
@@ -232,6 +275,13 @@ pub enum Check {
   Unique(@okf.FieldKey)
   /// The document has a heading with this text.
   Section(String)
+  /// The number of matching parts inside the target (document or part) is from
+  /// `min` to `max` (no limit when `max` is `None`).
+  Parts(
+    of~ : ReadOnlyArray[(@view.FactKey, String)],
+    min~ : Int32,
+    max~ : Int32?,
+  )
   /// A compiled inline Rego v1 policy check evaluated for each selected document.
   Rego(RegoCheck)
 }
@@ -247,6 +297,7 @@ struct PackRule {
   selector : Selector
   check : Check
   overridable : Bool
+  trust_lower_facts : Bool
   replaces : @okf.RuleName?
   line : Int32
 }
@@ -280,6 +331,12 @@ pub fn PackRule::check(self : PackRule) -> Check {
 /// True when the pack lets a more specific layer lower or turn off the rule.
 pub fn PackRule::overridable(self : PackRule) -> Bool {
   self.overridable
+}
+
+///|
+/// True when the rule counts facts from layers below its own layer.
+pub fn PackRule::trust_lower_facts(self : PackRule) -> Bool {
+  self.trust_lower_facts
 }
 
 ///|
@@ -338,6 +395,7 @@ struct RulePack {
   /// Free text for people.
   description : String?
   vocabulary : ReadOnlyArray[@okf.KeyDefinition]
+  classifiers : ReadOnlyArray[ClassifierRule]
   rules : ReadOnlyArray[PackRule]
   tests : ReadOnlyArray[PackTest]
 }
@@ -363,6 +421,12 @@ pub fn RulePack::vocabulary(
   self : RulePack,
 ) -> ReadOnlyArray[@okf.KeyDefinition] {
   self.vocabulary
+}
+
+///|
+/// The classifier rules declared under `classify`, in pack order.
+pub fn RulePack::classifiers(self : RulePack) -> ReadOnlyArray[ClassifierRule] {
+  self.classifiers
 }
 
 ///|
@@ -542,8 +606,9 @@ pub fn selector_filter(key : String, value : String) -> @okf.Filter? {
 }
 
 ///|
-/// A selector from a mapping of filter keys.
-fn selector(node : Node, key : String) -> Selector raise PackError {
+/// A document-only selector (for `links.to` and classifier `in`), where `part`
+/// with a mapping value is not allowed.
+fn selector_doc_only(node : Node, key : String) -> Selector raise PackError {
   let filters = []
   for entry in mapping(node, key) {
     let (k, line, value) = entry
@@ -558,18 +623,45 @@ fn selector(node : Node, key : String) -> Selector raise PackError {
         }
     }
   }
-  { filters: ReadOnlyArray::from_array(filters), }
+  { filters: ReadOnlyArray::from_array(filters), part: None, }
+}
+
+///|
+/// A rule selector from a mapping of filter keys and an optional `part:`
+/// mapping of required part facts. A scalar `part:` stays a frontmatter field.
+fn selector(node : Node, key : String) -> Selector raise PackError {
+  let filters = []
+  let mut part : ReadOnlyArray[(@view.FactKey, String)]? = None
+  for entry in mapping(node, key) {
+    let (k, line, value) = entry
+    if k == "part" && value is Mapping(_, _) {
+      part = Some(parse_fact_mapping(value, "part"))
+      continue
+    }
+    let v = text(value, k)
+    match selector_filter(k, v) {
+      Some(filter) => filters.push(filter)
+      None =>
+        if ["type", "status", "tag", "bundle"].contains(k) {
+          raise problem_at(line, InvalidSelectorValue(k, v))
+        } else {
+          raise problem_at(line, InvalidFieldKey(k))
+        }
+    }
+  }
+  { filters: ReadOnlyArray::from_array(filters), part, }
 }
 
 ///|
 let rule_keys : Array[String] = [
-  "name", "description", "severity", "select", "overridable", "replaces", "require",
-  "field", "one-of", "links", "unique", "section", "rego",
+  "name", "description", "severity", "select", "overridable", "trust-lower-facts",
+  "replaces", "require", "field", "one-of", "links", "unique", "section", "parts",
+  "rego",
 ]
 
 ///|
 let check_keys : Array[String] = [
-  "require", "one-of", "links", "unique", "section", "rego",
+  "require", "one-of", "links", "unique", "section", "parts", "rego",
 ]
 
 ///|
@@ -621,7 +713,7 @@ fn check(
       let node = require(entries, "links", line)
       let spec = mapping(node, "links")
       only_keys(spec, ["to", "min", "max"])
-      let to = selector(require(spec, "to", node.line()), "to")
+      let to = selector_doc_only(require(spec, "to", node.line()), "to")
       let min = match get(spec, "min") {
         Some(n) => count(n, "min")
         None => 1
@@ -637,6 +729,24 @@ fn check(
     }
     ["unique"] => Unique(field_key(require(entries, "unique", line), "unique"))
     ["section"] => Section(text(require(entries, "section", line), "section"))
+    ["parts"] => {
+      let node = require(entries, "parts", line)
+      let spec = mapping(node, "parts")
+      only_keys(spec, ["of", "min", "max"])
+      let of = parse_fact_mapping(require(spec, "of", node.line()), "of")
+      let min = match get(spec, "min") {
+        Some(n) => count(n, "min")
+        None => 1
+      }
+      let max = match get(spec, "max") {
+        Some(n) => Some(count(n, "max"))
+        None => None
+      }
+      if max is Some(m) && m < min {
+        raise problem_at(node.line(), InvalidRange(name))
+      }
+      Parts(of~, min~, max~)
+    }
     ["rego"] => {
       let node = require(entries, "rego", line)
       let (source, target_rule, budget) : (String, String, @vm.StepBudget) = match
@@ -674,11 +784,51 @@ fn check(
 }
 
 ///|
+fn check_key_name(c : Check) -> String {
+  match c {
+    Require(_) => "require"
+    OneOf(_, _) => "one-of"
+    Links(..) => "links"
+    Unique(_) => "unique"
+    Section(_) => "section"
+    Parts(..) => "parts"
+    Rego(_) => "rego"
+  }
+}
+
+///|
 fn pack_rule(node : Node) -> PackRule raise PackError {
   let line = node.line()
   let entries = mapping(node, "rules")
   only_keys(entries, rule_keys)
   let name = rule_name(require(entries, "name", line), "name")
+  let name_str = name.to_string()
+  let sel : Selector = match get(entries, "select") {
+    Some(n) => selector(n, "select")
+    None => { filters: [], part: None, }
+  }
+  let rule_check = check(name_str, entries, line)
+  if sel.part is Some(_) && !(rule_check is Parts(..)) {
+    raise problem_at(
+      line,
+      UnsupportedPartCheck(name_str, check_key_name(rule_check)),
+    )
+  }
+  let trust_lower_facts = match get(entries, "trust-lower-facts") {
+    Some(n) =>
+      match n {
+        Scalar("true", true, _) => true
+        Scalar("false", true, _) => false
+        _ =>
+          raise problem_at(
+            n.line(),
+            InvalidRuleKey(
+              name_str, "trust-lower-facts", "must be true or false",
+            ),
+          )
+      }
+    None => false
+  }
   {
     name,
     severity: match get(entries, "severity") {
@@ -689,15 +839,13 @@ fn pack_rule(node : Node) -> PackRule raise PackError {
       Some(n) => Some(text(n, "description"))
       None => None
     },
-    selector: match get(entries, "select") {
-      Some(n) => selector(n, "select")
-      None => { filters: [], }
-    },
-    check: check(name.to_string(), entries, line),
+    selector: sel,
+    check: rule_check,
     overridable: match get(entries, "overridable") {
       Some(n) => boolean(n, "overridable")
       None => false
     },
+    trust_lower_facts,
     replaces: match get(entries, "replaces") {
       Some(n) => Some(rule_name(n, "replaces"))
       None => None
@@ -770,15 +918,30 @@ pub fn RulePack::RulePack(
   guard root is Mapping(entries, _) else {
     raise problem_at(root.line(), WrongShape("the pack", "a mapping"))
   }
-  only_keys(entries, ["pack", "description", "vocabulary", "rules", "tests"])
+  only_keys(entries, [
+    "pack", "description", "vocabulary", "classify", "rules", "tests",
+  ])
   let name = text(require(entries, "pack", root.line()), "pack")
+  let seen_names : Array[@okf.RuleName] = []
+  let classifiers : Array[ClassifierRule] = []
+  if get(entries, "classify") is Some(node) {
+    for item in sequence(node, "classify") {
+      let cr = parse_classifier_rule(item)
+      if seen_names.contains(cr.name) {
+        raise problem_at(cr.line, DuplicateRule(cr.name.to_string()))
+      }
+      seen_names.push(cr.name)
+      classifiers.push(cr)
+    }
+  }
   let rules : Array[PackRule] = []
   if get(entries, "rules") is Some(node) {
     for item in sequence(node, "rules") {
       let rule = pack_rule(item)
-      if rules.iter().any(r => r.name == rule.name) {
+      if seen_names.contains(rule.name) {
         raise problem_at(rule.line, DuplicateRule(rule.name.to_string()))
       }
+      seen_names.push(rule.name)
       rules.push(rule)
     }
   }
@@ -798,6 +961,7 @@ pub fn RulePack::RulePack(
       None => None
     },
     vocabulary: ReadOnlyArray::from_array(vocabulary),
+    classifiers: ReadOnlyArray::from_array(classifiers),
     rules: ReadOnlyArray::from_array(rules),
     tests: ReadOnlyArray::from_array(tests),
   }

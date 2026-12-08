@@ -3,7 +3,10 @@ package "moonrockz/okf"
 
 import {
   "moonbitlang/core/debug",
+  "moonrockz/ears",
   "moonrockz/mdc",
+  "moonrockz/resource/text",
+  "moonrockz/resource/view",
 }
 
 // Values
@@ -11,9 +14,17 @@ pub fn advisory() -> RuleSet
 
 pub fn classify_destination(String) -> LinkKind
 
+pub fn classify_ears_range(@text.DocumentText, @view.PartKey, @text.TextRange, ArrayView[&@ears.Dialect], outline? : @view.Outline) -> ReadOnlyArray[@view.Fact]
+
 pub fn detect_line_ending(String) -> LineEnding
 
 pub fn discover(DocumentSet, under? : StoreDir, options? : Options, profiles? : ArrayView[&Profile]) -> Knowledge
+
+pub fn document_view(Document, subject~ : @view.Subject, registry~ : @view.ProviderRegistry, caller_facts? : ArrayView[(@view.Fact, @view.FactOrigin)], classifiers? : ArrayView[(&@view.Classifier, @view.FactOrigin)]) -> DocumentViewOutcome raise @view.ViewError
+
+pub fn ears_pattern_name(@ears.Pattern) -> String
+
+pub fn ears_problem_name(@ears.ParseError) -> String
 
 pub fn effective_options(ArrayView[&Profile], caller? : Options) -> Options
 
@@ -36,6 +47,10 @@ pub fn load_bundle(DocumentSet, root? : StoreDir, label? : BundleLabel, options?
 pub fn marker_comment(String) -> String
 
 pub let max_search_limit : Int32
+
+pub fn metadata_facts(Document) -> ReadOnlyArray[(@view.Fact, @view.FactOrigin)]
+
+pub fn metadata_facts_of(Metadata, origin~ : @view.FactOrigin) -> ReadOnlyArray[(@view.Fact, @view.FactOrigin)]
 
 pub fn normalize_description(String) -> String
 
@@ -443,12 +458,29 @@ pub(all) struct DocumentSetResolver {
 pub fn DocumentSetResolver::exists(Self, StorePath) -> Bool
 pub impl LinkResolver for DocumentSetResolver
 
+#derive(Eq, @debug.Debug)
+pub struct DocumentViewOutcome {
+  // private fields
+}
+pub fn DocumentViewOutcome::DocumentViewOutcome(view~ : @view.ResourceView, problem? : String?) -> Self
+pub fn DocumentViewOutcome::equal(Self, Self) -> Bool
+pub fn DocumentViewOutcome::not_equal(Self, Self) -> Bool
+pub fn DocumentViewOutcome::problem(Self) -> String?
+pub fn DocumentViewOutcome::to_repr(Self) -> @debug.Repr
+pub fn DocumentViewOutcome::view(Self) -> @view.ResourceView
+
 pub(all) struct Drift {
   index : Document
   entry : IndexEntry
   concept : Document
   expected : String
 }
+
+pub struct EarsClassifier {
+  // private fields
+}
+pub fn EarsClassifier::EarsClassifier(name? : String, ArrayView[&@ears.Dialect], (@view.ClassifierInput) -> Array[(@view.PartKey, @text.TextRange)]) -> Self
+pub impl @view.Classifier for EarsClassifier
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Edge {
@@ -575,6 +607,7 @@ pub struct Finding {
   rule : RuleName
   subject : FindingSubject
   line : Int32?
+  part : @view.PartKey?
   message : String
   hint : String?
 }
@@ -770,14 +803,15 @@ pub fn Instant::to_repr(Self) -> @debug.Repr
 pub struct Issue {
   subject : FindingSubject
   line : Int32?
+  part : @view.PartKey?
   message : String
   hint : String?
   severity : Severity?
 }
-pub fn Issue::at(Bundle, Document, String, line? : Int32, hint? : String) -> Self
+pub fn Issue::at(Bundle, Document, String, line? : Int32, part? : @view.PartKey, hint? : String) -> Self
 pub fn Issue::config(String, hint? : String) -> Self
 pub fn Issue::equal(Self, Self) -> Bool
-pub fn Issue::in_bundle(DocKey, String, line? : Int32, hint? : String) -> Self
+pub fn Issue::in_bundle(DocKey, String, line? : Int32, part? : @view.PartKey, hint? : String) -> Self
 pub fn Issue::not_equal(Self, Self) -> Bool
 pub fn Issue::pack(String, String, line? : Int32, hint? : String, severity? : Severity) -> Self
 pub fn Issue::stray(StorePath, String, hint? : String) -> Self
@@ -1604,4 +1638,5 @@ pub(open) trait Profile {
   fn options(Self) -> Options? = _
   fn relations(Self, Bundle, Document) -> Array[Link] = _
   fn severities(Self) -> Array[(RuleName, Severity)] raise ValueError = _
+  fn classifiers(Self) -> Array[&@view.Classifier] = _
 }

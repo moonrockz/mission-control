@@ -245,3 +245,114 @@ Feature: Configuration
     Then the exit code is 1
     And standard error mentions "workspace.mounts.shared.role"
     And standard error mentions "/w/mission-control.toml"
+
+  Scenario: Permit key in the project file lets a configuration rule count bundle classifier facts
+    Given the file "rules/specs.yaml":
+      """
+      pack: specs
+      classify:
+        - name: req
+          match: { kind: section, level: 3, title: "Requirement:{name}" }
+          assert: { type: Requirement, name: "{name}" }
+      rules:
+        - name: requirement-needs-scenario
+          severity: error
+          select: { part: { type: Requirement } }
+          parts: { of: { type: Scenario }, min: 1 }
+      """
+    And the file "team-x/index.md":
+      """
+      ---
+      okf_version: "0.3"
+      title: Team X
+      description: Team X specs
+      x-mission-control:
+        use: [.rules/team-x.yaml]
+      ---
+      * [Score](/spec.md) - Score
+      """
+    And the file "team-x/.rules/team-x.yaml":
+      """
+      pack: team-x
+      classify:
+        - name: each-list-is-a-scenario
+          match: { kind: list, inside: { type: Requirement } }
+          assert: { type: Scenario }
+      """
+    And the file "team-x/spec.md":
+      """
+      ---
+      type: Spec
+      title: Score
+      description: Score
+      ---
+      ### Requirement: Score floor
+      The gate SHALL fail.
+
+      - a bullet list
+      """
+    And the file "mission-control.toml":
+      """
+      [kb]
+      use = ["./rules/specs.yaml"]
+      trust_lower_facts = ["requirement-needs-scenario"]
+      """
+    When I run "mission-control kb validate team-x --format jsonl"
+    Then the findings do not include "error requirement-needs-scenario /spec.md"
+    And the findings do not include "warn config-invalid config"
+
+  Scenario: Permit key in x-mission-control of a bundle is refused
+    Given the file "rules/specs.yaml":
+      """
+      pack: specs
+      classify:
+        - name: req
+          match: { kind: section, level: 3, title: "Requirement:{name}" }
+          assert: { type: Requirement, name: "{name}" }
+      rules:
+        - name: requirement-needs-scenario
+          severity: error
+          select: { part: { type: Requirement } }
+          parts: { of: { type: Scenario }, min: 1 }
+      """
+    And the file "team-x/index.md":
+      """
+      ---
+      okf_version: "0.3"
+      title: Team X
+      description: Team X specs
+      x-mission-control:
+        use: [.rules/team-x.yaml]
+        trust_lower_facts: [requirement-needs-scenario]
+      ---
+      * [Score](/spec.md) - Score
+      """
+    And the file "team-x/.rules/team-x.yaml":
+      """
+      pack: team-x
+      classify:
+        - name: each-list-is-a-scenario
+          match: { kind: list, inside: { type: Requirement } }
+          assert: { type: Scenario }
+      """
+    And the file "team-x/spec.md":
+      """
+      ---
+      type: Spec
+      title: Score
+      description: Score
+      ---
+      ### Requirement: Score floor
+      The gate SHALL fail.
+
+      - a bullet list
+      """
+    And the file "mission-control.toml":
+      """
+      [kb]
+      use = ["./rules/specs.yaml"]
+      """
+    When I run "mission-control kb validate team-x --format jsonl"
+    Then the findings include "warn config-invalid config"
+    And the findings include "error requirement-needs-scenario /spec.md"
+    And standard output mentions "x-mission-control.trust_lower_facts"

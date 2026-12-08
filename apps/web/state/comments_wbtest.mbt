@@ -221,14 +221,12 @@ test "a thread on a range of the open document reads the text of the document in
 }
 
 ///|
-test "a document with no range threads reads its text only in Source mode" {
+test "a document with no range threads reads its text in Structured and Source mode, not in Preview mode" {
   let (view, _) = comments_view(threads=[document_thread(3)])
-  assert_eq(
-    view.waiting().contains(@app.wire_name("read_document_text")),
-    false,
-  )
-  view.send(ReadModeChosen(Source))
+  // Structured mode requests both text and resource view (UI-2).
   assert_eq(view.waiting().contains(@app.wire_name("read_document_text")), true)
+  assert_eq(view.waiting().contains(@app.wire_name("read_resource_view")), true)
+  view.send(ReadModeChosen(Source))
   assert_eq(view.model.source_comments(), LinesOnly)
 }
 

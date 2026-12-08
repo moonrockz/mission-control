@@ -55,13 +55,40 @@ priv struct SpannedBlock {
 }
 
 ///|
-/// A parsed semantic Markdown section grouped under a `##` heading.
+/// A parsed semantic Markdown section card, either split from lines or derived
+/// from a resource view outline part / overview run.
 pub struct MdSection {
+  priv card_id : String?
   priv title : String
-  /// The line of the `##` heading, or `None` for the section before the first
-  /// heading.
+  /// The 0-based line of the heading, or `None` for an `Overview` card.
   priv title_line : Int32?
+  priv tags : ReadOnlyArray[String]
   priv blocks : Array[SpannedBlock]
+}
+
+///|
+/// Returns the card identifier (`part-<key>` or `overview-<n>`) when this
+/// section was built from a resource view.
+pub fn MdSection::card_id(self : MdSection) -> String? {
+  self.card_id
+}
+
+///|
+/// Returns the zero-based source line of the section heading, if any.
+pub fn MdSection::title_line(self : MdSection) -> Int32? {
+  self.title_line
+}
+
+///|
+/// Returns the deduplicated type tags rendered on this section card.
+pub fn MdSection::tags(self : MdSection) -> ReadOnlyArray[String] {
+  self.tags
+}
+
+///|
+/// Returns the source line span of each rendered block inside this section.
+pub fn MdSection::block_spans(self : MdSection) -> ReadOnlyArray[MdLineSpan] {
+  ReadOnlyArray::from_array(self.blocks.map(b => b.span))
 }
 
 ///|
@@ -439,8 +466,10 @@ pub fn split_md_sections(
       Heading(level=2, text~) => {
         if !cur_blocks.is_empty() {
           sections.push({
+            card_id: None,
             title: cur_title,
             title_line: cur_title_line,
+            tags: [],
             blocks: cur_blocks,
           })
         }
@@ -453,48 +482,14 @@ pub fn split_md_sections(
   }
   if !cur_blocks.is_empty() {
     sections.push({
+      card_id: None,
       title: cur_title,
       title_line: cur_title_line,
+      tags: [],
       blocks: cur_blocks,
     })
   }
   ReadOnlyArray::from_array(sections)
-}
-
-///|
-/// Returns `true` when a `##` heading opens a requirements list rendered by
-/// dedicated structured requirement cards.
-pub fn is_requirements_section_heading(title : String) -> Bool {
-  match title.trim().to_lower() {
-    "requirements"
-    | "added requirements"
-    | "modified requirements"
-    | "removed requirements"
-    | "renamed requirements" => true
-    _ => false
-  }
-}
-
-///|
-/// Splits non-requirement narrative sections of a spec document into sections
-/// appearing before the requirements block and sections after it.
-pub fn split_spec_narrative_sections(
-  lines : ReadOnlyArray[String],
-) -> (ReadOnlyArray[MdSection], ReadOnlyArray[MdSection]) {
-  let sections = split_md_sections(lines)
-  let before : Array[MdSection] = []
-  let after : Array[MdSection] = []
-  let mut seen_requirements = false
-  for sec in sections {
-    if is_requirements_section_heading(sec.title) {
-      seen_requirements = true
-    } else if seen_requirements {
-      after.push(sec)
-    } else {
-      before.push(sec)
-    }
-  }
-  (ReadOnlyArray::from_array(before), ReadOnlyArray::from_array(after))
 }
 
 ///|
@@ -707,8 +702,8 @@ fn render_md_block(
 }
 
 ///|
-/// Renders parsed `MdSection` entries as structured semantic section cards,
-/// highlighting `Purpose` sections so spec goals stand out cleanly.
+/// Renders parsed `MdSection` entries as structured section cards, showing one
+/// tag badge for each entry of `sec.tags`.
 pub fn render_md_section_cards(
   sections : ReadOnlyArray[MdSection],
   copy_prefix : String,
@@ -734,7 +729,7 @@ pub fn render_md_section_cards(
   }
   let mut block_seq = 0
   for index, sec in sections {
-    let card = "\{copy_prefix}-card-\{index}"
+    let card = sec.card_id.unwrap_or("\{copy_prefix}-card-\{index}")
     let comment_button = match card_comments {
       Some(comments) => card_comment_button(comments, card, sec.title)
       None => @html.nothing
@@ -768,41 +763,34 @@ pub fn render_md_section_cards(
       )
       block_seq = block_seq + 1
     }
-    let is_purpose = sec.title.trim().to_lower() == "purpose"
     let title_pin = match marks {
       Some(marks) =>
         prose_pin(title_marks(sec.title_line, all_marks), marks.on_click)
       None => @html.nothing
     }
     let has_title_pin = title_marks(sec.title_line, all_marks).length() > 0
-    let heading : @html.Html = if is_purpose ||
+    let tag_nodes : Array[@html.Html] = sec.tags
+      .iter()
+      .map(tag => @html.span(class="mc-pill-brand", tag))
+      .collect()
+    let has_tags = !tag_nodes.is_empty()
+    let heading : @html.Html = if has_tags ||
       card_comments is Some(_) ||
       has_title_pin {
+      let tools : Array[@html.Html] = [..tag_nodes, title_pin, comment_button]
       @html.div(class="mc-struct-heading-row", [
         @html.h3(
           class="mc-struct-heading-title",
           render_md_inline_text(sec.title),
         ),
-        @html.span(class="mc-struct-heading-tools", [
-          if is_purpose {
-            @html.span(class="mc-pill-brand", "PURPOSE")
-          } else {
-            @html.nothing
-          },
-          title_pin,
-          comment_button,
-        ]),
+        @html.span(class="mc-struct-heading-tools", tools),
       ])
     } else {
       @html.h3(class="mc-struct-heading", render_md_inline_text(sec.title))
     }
     cards.push(
       @html.section(
-        class=if is_purpose {
-          "mc-struct-section purpose"
-        } else {
-          "mc-struct-section"
-        },
+        class="mc-struct-section",
         attrs=@html.Attrs::build().data_set("card", card),
         [
           heading,

@@ -4,23 +4,66 @@ fn is_space(unit : UInt16) -> Bool {
 }
 
 ///|
-fn normalize(source : String) -> String {
+/// Normalized text with a map from every UTF-16 code unit index in `text` back
+/// to its `[start, end)` UTF-16 span in the original `source` string.
+priv struct Normalized {
+  text : String
+  src_start : Array[Int32]
+  src_end : Array[Int32]
+}
+
+///|
+fn normalize_with_map(source : String) -> Normalized {
   let out = StringBuilder()
+  let src_start : Array[Int32] = []
+  let src_end : Array[Int32] = []
   let mut start = 0
+  let mut last_token_end = 0
   let mut pending_space = false
   for i = 0; i <= source.length(); i = i + 1 {
     if i == source.length() || is_space(source.code_unit_at(i)) {
       if i > start {
         if pending_space {
           out.write_string(" ")
+          src_start.push(last_token_end)
+          src_end.push(start)
         }
         out.write_string(source[start:i].to_owned())
+        for k in start..<i {
+          src_start.push(k)
+          src_end.push(k + 1)
+        }
+        last_token_end = i
         pending_space = true
       }
       start = i + 1
     }
   }
-  out.to_string()
+  { text: out.to_string(), src_start, src_end, }
+}
+
+///|
+fn Normalized::source_range(
+  self : Normalized,
+  norm_start : Int32,
+  norm_end : Int32,
+) -> RoleRange {
+  if norm_start >= norm_end {
+    let at = if norm_start < self.src_start.length() {
+      self.src_start[norm_start]
+    } else if !self.src_end.is_empty() {
+      self.src_end[self.src_end.length() - 1]
+    } else {
+      0
+    }
+    return role_range_unchecked(at, at)
+  }
+  role_range_unchecked(self.src_start[norm_start], self.src_end[norm_end - 1])
+}
+
+///|
+fn normalize(source : String) -> String {
+  normalize_with_map(source).text
 }
 
 ///|
@@ -191,7 +234,8 @@ fn parse_sentence(
   source : String,
   vocabulary : Vocabulary,
 ) -> Parsed raise ParseError {
-  let text = normalize(source)
+  let norm = normalize_with_map(source)
+  let text = norm.text
   guard !text.is_empty() else { raise EmptyRequirement }
   // Each remaining text is a suffix of `text`, so its start is a position.
   let position_of = (rest : String) => {
@@ -201,8 +245,11 @@ fn parse_sentence(
   let (lead_in, after_lead_in) = take_lead_in(text, vocabulary)
   let mut rest = after_lead_in
   let mut feature = None
+  let mut feature_range : RoleRange? = None
   let states = []
+  let state_ranges : Array[RoleRange] = []
   let mut trigger = None
+  let mut trigger_range : RoleRange? = None
   while !vocabulary.starts_subject(rest) {
     let at = position_of(rest)
     let keyword = match clause_word(rest, vocabulary) {
@@ -216,13 +263,30 @@ fn parse_sentence(
     }
     guard in_order else { raise InvalidClauseOrder(at~) }
     let payload = rest[keyword.word().length():].trim_start().to_owned()
+    let payload_start = position_of(payload).offset()
     let (clause, next) = take_clause(payload, keyword == If, vocabulary, at~)
     guard !clause.is_empty() else { raise EmptyClause(keyword~, at~) }
+    let clause_range = norm.source_range(
+      at.offset(),
+      payload_start + clause.length(),
+    )
     match keyword {
-      Where => feature = Some(clause)
-      While => states.push(clause)
-      When => trigger = Some(Event(clause))
-      If => trigger = Some(Unwanted(clause))
+      Where => {
+        feature = Some(clause)
+        feature_range = Some(clause_range)
+      }
+      While => {
+        states.push(clause)
+        state_ranges.push(clause_range)
+      }
+      When => {
+        trigger = Some(Event(clause))
+        trigger_range = Some(clause_range)
+      }
+      If => {
+        trigger = Some(Unwanted(clause))
+        trigger_range = Some(clause_range)
+      }
     }
     rest = if keyword == If {
       guard starts_word(next, "then") else { raise MissingThen(at~) }
@@ -236,25 +300,30 @@ fn parse_sentence(
     }
   }
   let subject_at = position_of(rest)
-  // The subject, and the text from its modal verb on.
-  let (subject, from_modal) : (Subject, String) = match
+  // The subject, its end in `text`, and the text from its modal verb on.
+  let (subject, subject_end, from_modal) : (Subject, Int32, String) = match
     vocabulary.subject_at_start(rest) {
     Some(StartsNoun(n)) => {
       let after = rest[n:].trim_start().to_owned()
       guard vocabulary.modal_at(after, 0) is Some(_) else {
         raise MissingShall(at=position_of(after))
       }
-      (Noun(rest[:n].to_owned()), after)
+      (Noun(rest[:n].to_owned()), subject_at.offset() + n, after)
     }
     Some(StartsPronoun(n)) => {
       let after = rest[n:].trim_start().to_owned()
       guard vocabulary.modal_at(after, 0) is Some(_) else {
         raise MissingShall(at=position_of(after))
       }
-      (Pronoun(opener={ text: rest[:n].to_owned(), }, resolved=None), after)
+      (
+        Pronoun(opener={ text: rest[:n].to_owned(), }, resolved=None),
+        subject_at.offset() + n,
+        after,
+      )
     }
     Some(StartsDeterminer(n)) => {
       let body = rest[n:].trim_start().to_owned()
+      let body_start = position_of(body).offset()
       let mut modal_at = None
       for i = 0; i < body.length(); i = i + 1 {
         if (i == 0 || body.code_unit_at(i - 1) == 32) &&
@@ -272,16 +341,25 @@ fn parse_sentence(
       }
       (
         Determined(opener={ text: rest[:n].to_owned(), }, system~),
+        body_start + system.length(),
         body[at:].to_owned(),
       )
     }
     None => raise ExpectedSystem(at=subject_at)
   }
+  let system_range = norm.source_range(subject_at.offset(), subject_end)
+  let modal_start = position_of(from_modal).offset()
   let verb_length = vocabulary.modal_at(from_modal, 0).unwrap_or(0)
   let verb : Word = { text: from_modal[:verb_length].to_owned(), }
   // Strict EARS keeps `not` in the response, as before dialects.
   let negated = vocabulary.extended &&
     starts_word_at(from_modal, verb_length + 1, "not")
+  let modal_end = if negated {
+    modal_start + verb_length + 4
+  } else {
+    modal_start + verb_length
+  }
+  let modal_range = norm.source_range(modal_start, modal_end)
   let after_modal = if negated {
     from_modal[verb_length + 4:].to_owned()
   } else {
@@ -290,6 +368,16 @@ fn parse_sentence(
   let response = after_modal.trim_start().to_owned()
   guard !response.is_empty() && response != "." else {
     raise MissingResponse(at=position_of(after_modal))
+  }
+  let response_start = position_of(response).offset()
+  let response_range = norm.source_range(response_start, text.length())
+  let roles : RoleRanges = {
+    feature: feature_range,
+    preconditions: ReadOnlyArray::from_array(state_ranges[:]),
+    trigger: trigger_range,
+    system: system_range,
+    modal: modal_range,
+    response: response_range,
   }
   {
     requirement: {
@@ -300,6 +388,7 @@ fn parse_sentence(
       subject,
       modal: { verb, negated, },
       response,
+      roles,
     },
     subject_at,
   }

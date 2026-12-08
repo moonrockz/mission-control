@@ -22,7 +22,12 @@ import {
   "moonrockz/mission-control-web/diagrams",
   "moonrockz/mission-control-web/theme",
   "moonrockz/resource/text",
+  "moonrockz/resource/view",
 }
+
+import {
+  "moonrockz/resource",
+} for "wbtest"
 
 // `apps/web/moon.mod` restricts the web UI module to JavaScript.
 

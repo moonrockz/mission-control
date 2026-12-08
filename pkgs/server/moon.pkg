@@ -1,4 +1,5 @@
 import {
+  "moonrockz/ears",
   "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-server/core",
@@ -7,6 +8,7 @@ import {
   "moonrockz/resource",
   "moonrockz/resource/store",
   "moonrockz/resource/text",
+  "moonrockz/resource/view",
   "moonbit-community/proton_contract",
   "moonrockz/signalr",
   "moonrockz/signalr/server" @signalr_server,

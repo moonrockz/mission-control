@@ -351,28 +351,94 @@ test "each card of a Review spec has a Comment button that opens the composer in
     text: "The UI SHALL switch perspectives cleanly.",
     scenarios: [],
   }
-  let (model, intent) = commented_spec_model(
-    [
-      "# Workspace Shell", "", "## Purpose", "Calm adaptive workspace shell.", "",
-      "## Requirements", "", "### Requirement: Activity perspectives", "The UI SHALL switch perspectives cleanly.",
+  let lines : ReadOnlyArray[String] = [
+    "# Workspace Shell", "", "## Purpose", "Calm adaptive workspace shell.", "",
+    "## Requirements", "", "### Requirement: Activity perspectives", "The UI SHALL switch perspectives cleanly.",
+  ]
+  let (model, intent) = commented_spec_model(lines, [requirement])
+  let raw = lines.iter().join("\n")
+  let doc = @text.document_text(raw)
+  let fp = @text.fingerprint(doc).as_str()
+  let path = "openspec/specs/app/workspace-shell/spec.md"
+  let key : @state.CommentDocKey = { workspace: intent.workspace, path, }
+  let purpose_start = raw.find("## Purpose").unwrap()
+  let reqs_start = raw.find("## Requirements").unwrap()
+  let req_start = raw.find("### Requirement:").unwrap()
+  let reply : @app.ResourceViewReply = {
+    subject: Unbound(at=InWorkspace(path~)),
+    fingerprint: fp,
+    parts: [
+      {
+        key: "0",
+        kind: Section(level=1),
+        title: Some("Workspace Shell"),
+        selector: TextSpan(start=0, end=doc.length()),
+      },
+      {
+        key: "0.0",
+        kind: Section(level=2),
+        title: Some("Purpose"),
+        selector: TextSpan(start=purpose_start, end=reqs_start),
+      },
+      {
+        key: "0.1",
+        kind: Section(level=2),
+        title: Some("Requirements"),
+        selector: TextSpan(start=reqs_start, end=doc.length()),
+      },
+      {
+        key: "0.1.0",
+        kind: Section(level=3),
+        title: Some("Requirement: Activity perspectives"),
+        selector: TextSpan(start=req_start, end=doc.length()),
+      },
     ],
-    [requirement],
+    facts: [
+      {
+        target: Part(key="0.0"),
+        key: "type",
+        value: "Purpose",
+        origins: [BuiltIn],
+        asserted: [],
+      },
+      {
+        target: Part(key="0.1.0"),
+        key: "type",
+        value: "Requirement",
+        origins: [BuiltIn],
+        asserted: [],
+      },
+      {
+        target: Part(key="0.1.0"),
+        key: "name",
+        value: "Activity perspectives",
+        origins: [BuiltIn],
+        asserted: [],
+      },
+    ],
+    problems: [],
+  }
+  let (model, _) = @state.step(
+    model,
+    DocumentTextRead(key, { text: raw, fingerprint: fp, }),
   )
+  let (model, _) = @state.step(model, ResourceViewRead(key, reply))
   let canvas = @review.live_view(model, intent, Structured, emit).canvas.render_to_string()
   // The Purpose section card and the requirement card each have a button.
   assert_true(canvas.contains("Add a comment on the document from Purpose"))
   assert_true(
     canvas.contains("Add a comment on the document from Activity perspectives"),
   )
-  assert_true(canvas.contains("data-card=\"requirement-0\""))
+  assert_true(canvas.contains("data-card=\"part-0.0\""))
+  assert_true(canvas.contains("data-card=\"part-0.1.0\""))
   assert_false(canvas.contains("mc-card-composer"))
   // The button of the requirement opens the composer at the end of its card.
   let (composing, _) = @state.step(
     model,
-    CommentActionTaken(CardComposerOpened("requirement-0")),
+    CommentActionTaken(CardComposerOpened("part-0.1.0")),
   )
   let canvas = @review.live_view(composing, intent, Structured, emit).canvas.render_to_string()
-  guard canvas.find("data-card=\"requirement-0\"") is Some(card) else {
+  guard canvas.find("data-card=\"part-0.1.0\"") is Some(card) else {
     fail("no requirement card")
   }
   guard canvas.find("mc-card-composer") is Some(composer) else {

@@ -77,9 +77,55 @@ configuration marks it as overridable. Each refused change is a
 `rule-override-refused` finding, so a copied bundle cannot hide a house rule.
 
 The [rule pack format](../../pkgs/okf/packs/README.mbt.md) lists every check:
-`require`, `field` with `one-of`, `links`, `unique` and `section`. The
+`require`, `field` with `one-of`, `links`, `unique`, `section`, `parts`, and `rego`. The
 [configuration guide](../../apps/cli/settings/README.mbt.md) lists every file
 that the command reads.
+
+## Classify document parts and control fact trust
+
+A rule pack can add a `classify:` section that matches outline parts (sections,
+lists, code blocks, paragraphs, tables) and attaches facts to them. Rules can
+select parts with `select: { part: { ... } }` and count matching parts inside a
+document or part with `parts: { of: { ... }, min, max }`.
+
+```yaml
+pack: team-runbooks
+classify:
+  - name: runbook-step
+    in: { type: Runbook }
+    match: { kind: section, level: 2, title: "Step {number}: {name}" }
+    assert: { type: Step, number: "{number}", name: "{name}" }
+  - name: runbook-command
+    match: { kind: code-block, inside: { type: Step } }
+    assert: { type: Command }
+rules:
+  - name: runbook-needs-step
+    select: { type: Runbook }
+    parts: { of: { type: Step }, min: 1 }
+```
+
+Every fact keeps the origin that stated it: the resource itself (frontmatter),
+built-in code and profiles, the configuration (`PolicyRoot`), one bundle layer
+(`BundleLayer`), or the command line (`CommandLine`). A rule counts only facts
+from the resource, built-in code, its own layer, and higher layers. A bundle
+layer (`team-x`) therefore cannot bypass a configuration rule such as
+`requirement-needs-scenario` by classifying ordinary lists as `Scenario`: the
+configuration rule still reports the requirement and notes how many untrusted
+parts came from `the bundle team-x`.
+
+To let a rule count facts from lower layers, either set `trust-lower-facts: true`
+on the rule in its pack or list the rule name under `kb.trust_lower_facts` in
+the configuration file:
+
+```toml
+# .config/mission-control/config.toml
+[kb]
+use = ["./rules/specs.yaml"]
+trust_lower_facts = ["requirement-needs-scenario"]
+```
+
+Only the configuration accepts `trust_lower_facts`; setting it in a bundle's
+`x-mission-control` frontmatter is reported as an unknown setting.
 
 ## Use the output in a pipeline
 

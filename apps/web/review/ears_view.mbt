@@ -1,536 +1,465 @@
-// Pure EARS analysis and Structured Specification Sheet rendering for OpenSpec
-// Main Specifications and Change Spec Deltas.
-// Uses `moonrockz/ears` (`@ears.parse_block` with `@ears.openspec_dialect`) as
-// the primary grammar analyzer, with a lossless lexical fallback for custom
-// project system nouns or explanatory prose sentences.
+// Pure Structured Specification Sheet and EARS highlight rendering driven
+// solely by validated `@view.ResourceView` facts (UI-1, UI-3, UI-4).
+// Zero EARS grammar parsing happens in the web UI.
 
 ///|
-/// One ordered sentence inside a specification requirement block.
-priv enum AnalyzedSentence {
-  ParsedEars(@ears.Requirement)
-  LexicalFallback(String)
+/// One ordered, non-overlapping segment inside a sentence range, either plain
+/// text (`role: None`) or a highlighted EARS role (`role: Some(role_name)`).
+#derive(Eq, Debug)
+pub(all) struct HighlightSegment {
+  range : @text.TextRange
+  role : String?
 }
 
 ///|
-/// Display metadata for an EARS pattern classification.
+pub extend HighlightSegment with Eq::{equal, not_equal}
+
+///|
+pub extend HighlightSegment with @debug.Debug::{to_repr}
+
+///|
+/// Partitions `sent_range` into contiguous, ordered, non-overlapping plain and
+/// role-highlighted segments covering `[sent_range.start(), sent_range.end())`.
+pub fn build_sentence_segments(
+  sent_range : @text.TextRange,
+  roles : ArrayView[(@text.TextRange, String)],
+) -> ReadOnlyArray[HighlightSegment] {
+  let valid : Array[(@text.TextRange, String)] = []
+  for pair in roles {
+    let (r, role) = pair
+    if r.start() >= sent_range.start() &&
+      r.end() <= sent_range.end() &&
+      r.start() < r.end() {
+      valid.push((r, role))
+    }
+  }
+  valid.sort_by((a, b) => {
+    let c = a.0.start().compare(b.0.start())
+    if c != 0 {
+      c
+    } else {
+      a.0.end().compare(b.0.end())
+    }
+  })
+  let out : Array[HighlightSegment] = []
+  let mut cursor = sent_range.start()
+  for pair in valid {
+    let (r, role) = pair
+    if r.start() < cursor {
+      continue
+    }
+    if r.start() > cursor {
+      if (Some(@text.TextRange(start=cursor, end=r.start())) catch {
+          _ => None
+        })
+        is Some(gap) {
+        out.push({ range: gap, role: None, })
+      }
+    }
+    out.push({ range: r, role: Some(role), })
+    cursor = r.end()
+  }
+  if cursor < sent_range.end() {
+    if (Some(@text.TextRange(start=cursor, end=sent_range.end())) catch {
+        _ => None
+      })
+      is Some(tail) {
+      out.push({ range: tail, role: None, })
+    }
+  }
+  ReadOnlyArray::from_array(out[:])
+}
+
+///|
+/// Extracted scenario data from a view's built-in trusted facts.
+#derive(Eq, Debug)
+pub(all) struct ViewScenario {
+  name : String
+  clauses : ReadOnlyArray[(String, String)]
+}
+
+///|
+pub extend ViewScenario with Eq::{equal, not_equal}
+
+///|
+pub extend ViewScenario with @debug.Debug::{to_repr}
+
+///|
+/// Extracted requirement data from a view's built-in trusted facts.
+#derive(Eq, Debug)
+pub(all) struct ViewRequirement {
+  part_key : @view.PartKey
+  name : String
+  delta_op : String?
+  pattern : String?
+  scenarios : ReadOnlyArray[ViewScenario]
+}
+
+///|
+pub extend ViewRequirement with Eq::{equal, not_equal}
+
+///|
+pub extend ViewRequirement with @debug.Debug::{to_repr}
+
+///|
+fn review_fact_key(name : String) -> @view.FactKey {
+  @view.FactKey(name) catch {
+    _ => abort("invalid built-in fact key: \{name}")
+  }
+}
+
+///|
+fn collect_descendant_parts(
+  part : @view.Part,
+  pred : (@view.Part) -> Bool,
+) -> Array[@view.Part] {
+  let out : Array[@view.Part] = []
+  fn walk(p : @view.Part) -> Unit {
+    for child in p.parts() {
+      if pred(child) {
+        out.push(child)
+      }
+      walk(child)
+    }
+  }
+  walk(part)
+  out
+}
+
+///|
+/// Collects all part keys inside `req_part` that are NOT inside any `Scenario`
+/// part, including `req_part` itself.
+fn non_scenario_part_keys(
+  req_part : @view.Part,
+  trusted : @view.ResourceView,
+  type_key : @view.FactKey,
+) -> Array[@view.PartKey] {
+  let out : Array[@view.PartKey] = [req_part.key()]
+  fn walk(p : @view.Part) -> Unit {
+    for child in p.parts() {
+      if trusted.has_fact(Part(child.key()), type_key, "Scenario") {
+        continue
+      }
+      out.push(child.key())
+      walk(child)
+    }
+  }
+  walk(req_part)
+  out
+}
+
+///|
+/// Extracts all built-in trusted requirements and their scenarios/clauses from
+/// `(text, view)` (matching OSP-2 / UI-1).
+pub fn extract_view_requirements(
+  text : @text.DocumentText,
+  view : @view.ResourceView,
+) -> ReadOnlyArray[ViewRequirement] {
+  let trusted = view.trusted_by(BuiltIn)
+  let type_key = @view.FactKey::type_key()
+  let name_key = review_fact_key("name")
+  let op_key = review_fact_key("operation")
+  let pattern_key = review_fact_key("ears-pattern")
+  let out : Array[ViewRequirement] = []
+  for part in trusted.outline().all_parts() {
+    let target = @view.Target::Part(part.key())
+    guard trusted.has_fact(target, type_key, "Requirement") else { continue }
+    guard trusted.value_of(target, name_key) is Some(req_name) &&
+      !req_name.trim().is_empty() else {
+      continue
+    }
+    let mut delta_op : String? = None
+    for anc in trusted.outline().ancestors_of(part.key()) {
+      let at = @view.Target::Part(anc.key())
+      if trusted.has_fact(at, type_key, "Delta Section") {
+        if trusted.value_of(at, op_key) is Some(op) {
+          delta_op = Some(op.to_upper())
+        }
+      }
+    }
+    let pattern = trusted.value_of(target, pattern_key)
+    let scenarios = extract_part_scenarios(text, trusted, part)
+    out.push({
+      part_key: part.key(),
+      name: req_name,
+      delta_op,
+      pattern,
+      scenarios,
+    })
+  }
+  ReadOnlyArray::from_array(out[:])
+}
+
+///|
+fn extract_part_scenarios(
+  text : @text.DocumentText,
+  trusted : @view.ResourceView,
+  req_part : @view.Part,
+) -> ReadOnlyArray[ViewScenario] {
+  let type_key = @view.FactKey::type_key()
+  let name_key = review_fact_key("name")
+  let kw_key = review_fact_key("keyword")
+  let clause_role_key = review_fact_key("clause-role")
+  let scen_parts = collect_descendant_parts(req_part, p => {
+    trusted.has_fact(Part(p.key()), type_key, "Scenario")
+  })
+  let scenarios : Array[ViewScenario] = []
+  for sp in scen_parts {
+    let s_name = trusted.value_of(Part(sp.key()), name_key).unwrap_or("")
+    let clause_parts = collect_descendant_parts(sp, p => {
+      trusted.has_fact(Part(p.key()), type_key, "Clause")
+    })
+    let clauses : Array[(String, String)] = []
+    for cp in clause_parts {
+      let kw = trusted.value_of(Part(cp.key()), kw_key).unwrap_or("").to_upper()
+      let mut clause_text = ""
+      for entry in trusted.ranges_in(cp.key(), clause_role_key) {
+        if entry.1 == "text" {
+          clause_text = text.slice(entry.0) catch { _ => "" }
+          break
+        }
+      }
+      clauses.push((kw, clause_text))
+    }
+    scenarios.push({
+      name: s_name,
+      clauses: ReadOnlyArray::from_array(clauses[:]),
+    })
+  }
+  ReadOnlyArray::from_array(scenarios[:])
+}
+
+///|
 priv struct EarsPatternInfo {
   label : String
   css_mod : String
 }
 
 ///|
-fn ears_pattern_info(pattern : @ears.Pattern) -> EarsPatternInfo {
-  match pattern {
-    Ubiquitous => { label: "Ubiquitous", css_mod: "pattern-ubiquitous", }
-    EventDriven => { label: "Event-driven", css_mod: "pattern-event", }
-    StateDriven => { label: "State-driven", css_mod: "pattern-state", }
-    OptionalFeature => { label: "Optional", css_mod: "pattern-optional", }
-    UnwantedBehaviour => { label: "Unwanted", css_mod: "pattern-unwanted", }
-    Complex => { label: "Complex", css_mod: "pattern-complex", }
+fn ears_pattern_info_of_name(name : String) -> EarsPatternInfo? {
+  match name.to_lower() {
+    "ubiquitous" =>
+      Some({ label: "Ubiquitous", css_mod: "pattern-ubiquitous", })
+    "event-driven" => Some({ label: "Event-driven", css_mod: "pattern-event", })
+    "state-driven" => Some({ label: "State-driven", css_mod: "pattern-state", })
+    "optional-feature" =>
+      Some({ label: "Optional", css_mod: "pattern-optional", })
+    "unwanted-behaviour" =>
+      Some({ label: "Unwanted", css_mod: "pattern-unwanted", })
+    "complex" => Some({ label: "Complex", css_mod: "pattern-complex", })
+    _ => None
   }
 }
 
 ///|
-/// Infers an EARS pattern for a fallback sentence that used a custom system
-/// noun outside `openspec_dialect()`.
-fn infer_fallback_pattern(text : String) -> @ears.Pattern? {
-  let upper = text.trim().to_owned().to_upper()
-  let has_modal = upper.contains(" SHALL ") ||
-    upper.contains(" SHALL.") ||
-    upper.contains(" MUST ") ||
-    upper.contains(" MUST.")
-  guard has_modal else { return None }
-  let has_where = upper.has_prefix("WHERE ") || upper.contains(", WHERE ")
-  let has_while = upper.has_prefix("WHILE ") || upper.contains(", WHILE ")
-  let has_when = upper.has_prefix("WHEN ") || upper.contains(", WHEN ")
-  let has_if = upper.has_prefix("IF ") || upper.contains(", IF ")
-  let count = (if has_where { 1 } else { 0 }) +
-    (if has_while { 1 } else { 0 }) +
-    (if has_when { 1 } else { 0 }) +
-    (if has_if { 1 } else { 0 })
-  if count > 1 {
-    Some(Complex)
-  } else if has_where {
-    Some(OptionalFeature)
-  } else if has_while {
-    Some(StateDriven)
-  } else if has_when {
-    Some(EventDriven)
-  } else if has_if {
-    Some(UnwantedBehaviour)
-  } else {
-    Some(Ubiquitous)
-  }
+priv enum ViewSentenceFact {
+  ValidSentence(@text.TextRange)
+  ProblemSentence(@text.TextRange, String)
 }
 
 ///|
-fn origin_start(origin : @ears.Origin) -> Int32 {
-  match origin {
-    Text(range) => range.start_offset()
-    Markdown(span=Some(range), ..) => range.start_offset()
-    Markdown(span=None, ..) => 0
-  }
-}
-
-///|
-/// Analyzes a requirement paragraph into ordered EARS sentences and derives
-/// the requirement's dominant EARS pattern.
-fn analyze_requirement_text(
-  text : String,
-) -> (ReadOnlyArray[AnalyzedSentence], @ears.Pattern?) {
-  let spec = @ears.parse_block(text, dialects=[@ears.openspec_dialect()])
-  let items : Array[(Int32, AnalyzedSentence)] = []
-  for occ in spec.requirements() {
-    items.push((origin_start(occ.origin()), ParsedEars(occ.requirement())))
-  }
-  for diag in spec.diagnostics() {
-    let trimmed = diag.text().trim().to_owned()
-    if !trimmed.is_empty() {
-      items.push((origin_start(diag.origin()), LexicalFallback(trimmed)))
-    }
-  }
-  items.sort_by((a, b) => a.0.compare(b.0))
-  let sentences : Array[AnalyzedSentence] = items.map(pair => pair.1)
-  if sentences.is_empty() {
-    let trimmed = text.trim().to_owned()
-    if !trimmed.is_empty() {
-      sentences.push(LexicalFallback(trimmed))
-    }
-  }
-  // Pick the most specific pattern across the requirement's sentences so a
-  // requirement with a `WHEN ...` lead sentence and a ubiquitous follow-up
-  // classifies as `Event-driven` rather than collapsing to `Ubiquitous`.
-  let mut dominant : @ears.Pattern? = None
-  for sent in sentences {
-    let pat : @ears.Pattern? = match sent {
-      ParsedEars(r) => Some(r.pattern())
-      LexicalFallback(raw) => infer_fallback_pattern(raw)
-    }
-    match (dominant, pat) {
-      (None, Some(p)) => dominant = Some(p)
-      (Some(Ubiquitous), Some(p)) if p != Ubiquitous => dominant = Some(p)
-      (_, Some(Complex)) => dominant = Some(Complex)
-      _ => ()
-    }
-  }
-  (ReadOnlyArray::from_array(sentences), dominant)
-}
-
-///|
-fn is_word_boundary_char(c : Char) -> Bool {
-  !((c >= 'a' && c <= 'z') ||
-  (c >= 'A' && c <= 'Z') ||
-  (c >= '0' && c <= '9') ||
-  c == '_' ||
-  c == '-')
-}
-
-///|
-/// Matches an uppercase/case-insensitive EARS token (`SHALL NOT`, `SHALL`,
-/// `MUST NOT`, `MUST`, `WHEN`, `WHILE`, `WHERE`, `IF`, `THEN`) at `pos` outside
-/// backtick code spans, respecting word boundaries.
-fn match_ears_token_at(
-  chars : Array[Char],
-  pos : Int32,
-  token : String,
-  require_upper~ : Bool,
-) -> Int32? {
-  let len = chars.length()
-  let tok_chars = token.iter().to_array()
-  let tlen = tok_chars.length()
-  if pos + tlen > len {
-    return None
-  }
-  if pos > 0 && !is_word_boundary_char(chars[pos - 1]) {
-    return None
-  }
-  if pos + tlen < len && !is_word_boundary_char(chars[pos + tlen]) {
-    return None
-  }
-  for j = 0; j < tlen; j = j + 1 {
-    let actual = chars[pos + j]
-    let expected = tok_chars[j]
-    if require_upper {
-      if actual != expected {
-        return None
+fn render_role_span(role : String, slice : String) -> @html.Html {
+  let rendered = render_md_inline_text(slice)
+  let attrs = @html.Attrs::build().data_set("ears-role", role)
+  match role {
+    "feature" => @html.span(class="mc-ears-clause feature", attrs~, rendered)
+    "precondition" => @html.span(class="mc-ears-clause state", attrs~, rendered)
+    "trigger" => @html.span(class="mc-ears-clause event", attrs~, rendered)
+    "system" => @html.span(class="mc-ears-subject", attrs~, rendered)
+    "modal" => {
+      let cls = if slice.to_upper().contains("NOT") {
+        "mc-ears-modal negated"
+      } else {
+        "mc-ears-modal positive"
       }
-    } else if actual.to_string().to_upper() != expected.to_string().to_upper() {
-      return None
+      @html.span(class=cls, attrs~, rendered)
     }
-  }
-  Some(pos + tlen)
-}
-
-///|
-fn chars_slice(chars : Array[Char], start : Int32, end : Int32) -> String {
-  let buf = StringBuilder()
-  for i = start; i < end; i = i + 1 {
-    buf.write_char(chars[i])
-  }
-  buf.to_string()
-}
-
-///|
-/// Highlights secondary RFC 2119 modals (`SHALL NOT`, `SHALL`, `MUST NOT`,
-/// `MUST`) inside an EARS response string while preserving backtick code spans
-/// and inline Markdown.
-fn render_ears_response_inline(text : String) -> @html.Html {
-  let chars = text.iter().to_array()
-  let len = chars.length()
-  let nodes : Array[@html.Html] = []
-  let mut plain_start = 0
-  let mut i = 0
-  let mut in_code = false
-  let flush_plain = (end_idx : Int32) => {
-    if end_idx > plain_start {
-      nodes.push(
-        render_md_inline_text(chars_slice(chars, plain_start, end_idx)),
-      )
-    }
-  }
-  while i < len {
-    if chars[i] == '`' {
-      in_code = !in_code
-      i += 1
-      continue
-    }
-    if !in_code {
-      if match_ears_token_at(chars, i, "SHALL NOT", require_upper=true)
-        is Some(next_i) {
-        flush_plain(i)
-        nodes.push(@html.span(class="mc-ears-modal negated", "SHALL NOT"))
-        i = next_i
-        plain_start = i
-        continue
-      }
-      if match_ears_token_at(chars, i, "MUST NOT", require_upper=true)
-        is Some(next_i) {
-        flush_plain(i)
-        nodes.push(@html.span(class="mc-ears-modal negated", "MUST NOT"))
-        i = next_i
-        plain_start = i
-        continue
-      }
-      if match_ears_token_at(chars, i, "SHALL", require_upper=true)
-        is Some(next_i) {
-        flush_plain(i)
-        nodes.push(@html.span(class="mc-ears-modal positive", "SHALL"))
-        i = next_i
-        plain_start = i
-        continue
-      }
-      if match_ears_token_at(chars, i, "MUST", require_upper=true)
-        is Some(next_i) {
-        flush_plain(i)
-        nodes.push(@html.span(class="mc-ears-modal positive", "MUST"))
-        i = next_i
-        plain_start = i
-        continue
-      }
-    }
-    i += 1
-  }
-  flush_plain(len)
-  @html.fragment(nodes)
-}
-
-///|
-/// Highlights EARS keywords (`WHERE`, `WHILE`, `WHEN`, `IF`, `THEN`, `SHALL NOT`,
-/// `SHALL`, `MUST NOT`, `MUST`) in a fallback sentence while preserving backtick
-/// code spans and inline Markdown.
-fn render_lexical_ears_sentence(text : String) -> @html.Html {
-  let chars = text.iter().to_array()
-  let len = chars.length()
-  let nodes : Array[@html.Html] = []
-  let mut plain_start = 0
-  let mut i = 0
-  let mut in_code = false
-  let flush_plain = (end_idx : Int32) => {
-    if end_idx > plain_start {
-      nodes.push(
-        render_md_inline_text(chars_slice(chars, plain_start, end_idx)),
-      )
-    }
-  }
-  let keywords : ReadOnlyArray[(String, String, Bool)] = [
-    ("SHALL NOT", "mc-ears-modal negated", true),
-    ("MUST NOT", "mc-ears-modal negated", true),
-    ("SHALL", "mc-ears-modal positive", true),
-    ("MUST", "mc-ears-modal positive", true),
-    ("WHERE", "mc-ears-kw-chip feature", true),
-    ("WHILE", "mc-ears-kw-chip state", true),
-    ("WHEN", "mc-ears-kw-chip event", true),
-    ("IF", "mc-ears-kw-chip unwanted", true),
-    ("THEN", "mc-ears-kw-chip unwanted", true),
-  ]
-  while i < len {
-    if chars[i] == '`' {
-      in_code = !in_code
-      i += 1
-      continue
-    }
-    if !in_code {
-      let mut matched = false
-      for spec in keywords {
-        let (tok, cls, upper_only) = spec
-        if match_ears_token_at(chars, i, tok, require_upper=upper_only)
-          is Some(next_i) {
-          flush_plain(i)
-          nodes.push(@html.span(class=cls, tok))
-          i = next_i
-          plain_start = i
-          matched = true
-          break
-        }
-      }
-      if matched {
-        continue
-      }
-    }
-    i += 1
-  }
-  flush_plain(len)
-  @html.p(class="mc-ears-sentence", nodes)
-}
-
-///|
-fn cap_word(word : String, at_start : Bool) -> String {
-  let lower = word.to_lower()
-  if at_start && lower.length() > 0 {
-    lower[0:1].to_owned().to_upper() + lower[1:].to_owned()
-  } else {
-    lower
+    "response" => @html.span(class="mc-ears-response", attrs~, rendered)
+    _ => @html.span(attrs~, rendered)
   }
 }
 
 ///|
-/// Renders one parsed `@ears.Requirement` as a fluid, clause-highlighted
-/// sentence where trigger/state/feature clauses, system subject, and RFC 2119
-/// modal (`SHALL` / `SHALL NOT`) are visually distinct while reading naturally.
-fn render_parsed_ears_sentence(req : @ears.Requirement) -> @html.Html {
-  let nodes : Array[@html.Html] = []
-  let mut has_leading_clause = false
-  let push_comma = () => nodes.push(@html.span(class="mc-ears-punct", ", "))
-  match req.lead_in() {
-    Some(lead) => {
-      nodes.push(@html.span(class="mc-ears-kw-chip lead", lead.to_upper()))
-      push_comma()
-      has_leading_clause = true
+fn render_view_scenario_card(sc : ViewScenario) -> @html.Html {
+  let rows : Array[@html.Html] = []
+  for pair in sc.clauses {
+    let (kw, body) = pair
+    let chip_cls = match kw {
+      "WHEN" | "GIVEN" => "mc-ears-kw-chip event"
+      "THEN" => "mc-ears-kw-chip then"
+      _ => "mc-ears-kw-chip lead"
     }
-    None => ()
-  }
-  match req.feature() {
-    Some(feature) => {
-      nodes.push(
-        @html.span(class="mc-ears-clause feature", [
-          @html.span(class="mc-ears-kw-chip feature", "WHERE"),
-          render_md_inline_text(feature),
-        ]),
-      )
-      push_comma()
-      has_leading_clause = true
-    }
-    None => ()
-  }
-  for state in req.preconditions() {
-    nodes.push(
-      @html.span(class="mc-ears-clause state", [
-        @html.span(class="mc-ears-kw-chip state", "WHILE"),
-        render_md_inline_text(state),
-      ]),
+    rows.push(
+      @html.span(class="mc-scenario-kw-cell", [@html.span(class=chip_cls, kw)]),
     )
-    push_comma()
-    has_leading_clause = true
+    rows.push(@html.span(class="mc-scenario-body", render_md_inline_text(body)))
   }
-  let mut unwanted = false
-  match req.trigger() {
-    Some(Event(event)) => {
-      nodes.push(
-        @html.span(class="mc-ears-clause event", [
-          @html.span(class="mc-ears-kw-chip event", "WHEN"),
-          render_md_inline_text(event),
-        ]),
-      )
-      push_comma()
-      has_leading_clause = true
-    }
-    Some(Unwanted(cond)) => {
-      nodes.push(
-        @html.span(class="mc-ears-clause unwanted", [
-          @html.span(class="mc-ears-kw-chip unwanted", "IF"),
-          render_md_inline_text(cond),
-        ]),
-      )
-      push_comma()
-      nodes.push(@html.span(class="mc-ears-kw-chip unwanted", "THEN"))
-      has_leading_clause = true
-      unwanted = true
-    }
-    None => ()
-  }
-  let at_start = !has_leading_clause
-  let (subject_text, subject_title) : (String, String?) = match req.subject() {
-    Determined(opener~, system~) =>
-      ("\{cap_word(opener.to_string(), at_start && !unwanted)} \{system}", None)
-    Noun(system) => (system, None)
-    Pronoun(opener~, resolved~) =>
-      (
-        cap_word(opener.to_string(), at_start && !unwanted),
-        resolved.map(sys => "Refers to \{sys}"),
-      )
-  }
-  let subject_node : @html.Html = match subject_title {
-    Some(title) => @html.span(class="mc-ears-subject", title~, subject_text)
-    None => @html.span(class="mc-ears-subject", subject_text)
-  }
-  nodes.push(subject_node)
-  let modal = req.modal()
-  let modal_text = modal.verb.to_string().to_upper() +
-    (if modal.negated { " NOT" } else { "" })
-  let modal_cls = if modal.negated {
-    "mc-ears-modal negated"
-  } else {
-    "mc-ears-modal positive"
-  }
-  nodes.push(@html.text(" "))
-  nodes.push(@html.span(class=modal_cls, modal_text))
-  nodes.push(@html.text(" "))
-  nodes.push(render_ears_response_inline(req.response()))
-  @html.p(class="mc-ears-sentence", nodes)
-}
-
-///|
-fn render_scenario_card(sc : @app.WireScenario) -> @html.Html {
   @html.div(class="mc-scenario-card", [
-    @html.div(class="mc-scenario-title", render_md_inline_text(sc.title)),
-    @html.div(class="mc-scenario-grid", [
-      @html.span(class="mc-scenario-kw-cell", [
-        @html.span(class="mc-ears-kw-chip event", "WHEN"),
-      ]),
-      @html.span(class="mc-scenario-body", render_md_inline_text(sc.when_text)),
-      @html.span(class="mc-scenario-kw-cell", [
-        @html.span(class="mc-ears-kw-chip then", "THEN"),
-      ]),
-      @html.span(class="mc-scenario-body", render_md_inline_text(sc.then_text)),
-    ]),
+    @html.div(class="mc-scenario-title", render_md_inline_text(sc.name)),
+    @html.div(class="mc-scenario-grid", rows),
   ])
 }
 
 ///|
-/// Renders all requirements of a Main Specification or Change Spec Delta as a
-/// structured Engineering Specification Sheet with EARS clause highlighting
-/// and aligned `WHEN` / `THEN` verification scenario cards.
-fn render_structured_spec_requirements(
-  reqs : ReadOnlyArray[@app.WireRequirementDelta],
-  is_delta~ : Bool,
+/// Renders one requirement card directly from `(text, view)` facts with
+/// `data-card="part-<key>"`, delta badge, EARS pattern badge, role highlights,
+/// problem marks, scenarios, and add-comment control (no range marks/pins).
+fn render_requirement_card_from_view(
+  idx : Int32,
+  part_key : @view.PartKey,
+  name : String,
+  delta_op : String?,
+  text : @text.DocumentText,
+  view : @view.ResourceView,
   card_comments? : @ui.CardComments,
 ) -> @html.Html {
-  let cards : Array[@html.Html] = []
-  for idx = 0; idx < reqs.length(); idx = idx + 1 {
-    let req = reqs[idx]
-    let (sentences, dominant_pattern) = analyze_requirement_text(req.text)
-    let pattern_info = dominant_pattern.map(ears_pattern_info)
-    let rail_cls = if is_delta {
-      match req.kind {
-        Added => "mc-spec-req delta-added"
-        Modified => "mc-spec-req delta-modified"
-        Removed => "mc-spec-req delta-removed"
-        Renamed => "mc-spec-req delta-renamed"
-      }
-    } else {
-      match pattern_info {
+  let trusted = view.trusted_by(BuiltIn)
+  let type_key = @view.FactKey::type_key()
+  let pattern_key = review_fact_key("ears-pattern")
+  let problem_key = review_fact_key("ears-problem")
+  let role_key = review_fact_key("ears-role")
+  let part_pattern = trusted
+    .value_of(@view.Target::Part(part_key), pattern_key)
+    .bind(ears_pattern_info_of_name)
+  let op_upper = delta_op.map(op => op.to_upper())
+  let rail_cls = match op_upper {
+    Some("ADDED") => "mc-spec-req delta-added"
+    Some("MODIFIED") => "mc-spec-req delta-modified"
+    Some("REMOVED") => "mc-spec-req delta-removed"
+    Some("RENAMED") => "mc-spec-req delta-renamed"
+    _ =>
+      match part_pattern {
         Some(info) => "mc-spec-req \{info.css_mod}"
         None => "mc-spec-req"
       }
-    }
-    let meta_badges : Array[@html.Html] = []
-    if is_delta {
-      let (delta_label, delta_cls) = match req.kind {
-        Added => ("Added", "mc-pill-good")
-        Modified => ("Modified", "mc-pill-brand")
-        Removed => ("Removed", "mc-pill-warn")
-        Renamed => ("Renamed", "mc-pill-brand")
-      }
-      meta_badges.push(@html.span(class=delta_cls, delta_label))
-    }
-    match pattern_info {
-      Some(info) =>
-        meta_badges.push(
-          @html.span(class="mc-ears-pattern \{info.css_mod}", info.label),
-        )
-      None => ()
-    }
-    let sc_count = req.scenarios.length()
-    if sc_count > 0 {
-      let sc_label = if sc_count == 1 {
-        "1 scenario"
-      } else {
-        "\{sc_count} scenarios"
-      }
-      meta_badges.push(@html.span(class="mc-spec-req-count", sc_label))
-    }
-    let sentence_nodes = sentences
-      .iter()
-      .map(s => {
-        match s {
-          ParsedEars(r) => render_parsed_ears_sentence(r)
-          LexicalFallback(raw) => render_lexical_ears_sentence(raw)
-        }
-      })
-      .to_array()
-    let scenarios_block : @html.Html = if sc_count > 0 {
-      @html.div(class="mc-spec-scenarios", [
-        @html.div(class="mc-spec-scenarios-head", [
-          @html.span(
-            if sc_count == 1 {
-              "Verification scenario"
-            } else {
-              "Verification scenarios (\{sc_count})"
-            },
-          ),
-        ]),
-        @html.fragment(
-          req.scenarios.iter().map(render_scenario_card).to_array(),
-        ),
-      ])
-    } else {
-      @html.nothing
-    }
-    let card = "requirement-\{idx}"
-    if card_comments is Some(comments) {
-      meta_badges.push(@ui.card_comment_button(comments, card, req.title))
-    }
-    cards.push(
-      @html.article(
-        class=rail_cls,
-        attrs=@html.Attrs::build().data_set("card", card),
-        [
-          @html.header(class="mc-spec-req-head", [
-            @html.div(class="mc-spec-req-head-left", [
-              @html.span(class="mc-spec-req-num", "R\{idx + 1}"),
-              @html.h3(
-                class="mc-spec-req-title",
-                render_md_inline_text(req.title),
-              ),
-            ]),
-            @html.div(class="mc-spec-req-meta", meta_badges),
-          ]),
-          @html.div(class="mc-ears-sentences", sentence_nodes),
-          scenarios_block,
-          match card_comments {
-            Some(comments) => @ui.card_composer(comments, card)
-            None => @html.nothing
-          },
-        ],
-      ),
-    )
   }
-  @html.fragment(cards)
+  let meta_badges : Array[@html.Html] = []
+  match op_upper {
+    Some("ADDED") => meta_badges.push(@html.span(class="mc-pill-good", "ADDED"))
+    Some("MODIFIED") =>
+      meta_badges.push(@html.span(class="mc-pill-brand", "MODIFIED"))
+    Some("REMOVED") =>
+      meta_badges.push(@html.span(class="mc-pill-warn", "REMOVED"))
+    Some("RENAMED") =>
+      meta_badges.push(@html.span(class="mc-pill-brand", "RENAMED"))
+    _ => ()
+  }
+  match part_pattern {
+    Some(info) =>
+      meta_badges.push(
+        @html.span(class="mc-ears-pattern \{info.css_mod}", info.label),
+      )
+    None => ()
+  }
+
+  // Collect sentence facts, role facts, and scenarios from the requirement part.
+  let sentence_items : Array[(Int32, ViewSentenceFact)] = []
+  let role_items : Array[(@text.TextRange, String)] = []
+  let scenarios : ReadOnlyArray[ViewScenario] = match
+    trusted.outline().part(part_key) {
+    Some(req_part) => {
+      for k in non_scenario_part_keys(req_part, trusted, type_key) {
+        for pair in trusted.ranges_in(k, pattern_key) {
+          sentence_items.push((pair.0.start(), ValidSentence(pair.0)))
+        }
+        for pair in trusted.ranges_in(k, problem_key) {
+          sentence_items.push((pair.0.start(), ProblemSentence(pair.0, pair.1)))
+        }
+        for pair in trusted.ranges_in(k, role_key) {
+          role_items.push(pair)
+        }
+      }
+      extract_part_scenarios(text, trusted, req_part)
+    }
+    None => []
+  }
+  sentence_items.sort_by((a, b) => a.0.compare(b.0))
+
+  let sc_count = scenarios.length()
+  if sc_count > 0 {
+    let sc_label = if sc_count == 1 {
+      "1 scenario"
+    } else {
+      "\{sc_count} scenarios"
+    }
+    meta_badges.push(@html.span(class="mc-spec-req-count", sc_label))
+  }
+
+  let sentence_nodes : Array[@html.Html] = []
+  for pair in sentence_items {
+    match pair.1 {
+      ValidSentence(sent_range) => {
+        let segs = build_sentence_segments(sent_range, role_items[:])
+        let nodes : Array[@html.Html] = []
+        for seg in segs {
+          let slice = text.slice(seg.range) catch { _ => "" }
+          match seg.role {
+            Some(role) => nodes.push(render_role_span(role, slice))
+            None => nodes.push(render_md_inline_text(slice))
+          }
+        }
+        sentence_nodes.push(@html.p(class="mc-ears-sentence", nodes))
+      }
+      ProblemSentence(sent_range, problem) => {
+        let slice = text.slice(sent_range) catch { _ => "" }
+        sentence_nodes.push(
+          @html.p(
+            class="mc-ears-sentence mc-ears-problem",
+            attrs=@html.Attrs::build().data_set("ears-problem", problem),
+            [
+              @html.span(class="mc-ears-problem-tag", "Not EARS: \{problem}"),
+              render_md_inline_text(slice),
+            ],
+          ),
+        )
+      }
+    }
+  }
+
+  let scenarios_block : @html.Html = if sc_count > 0 {
+    @html.div(class="mc-spec-scenarios", [
+      @html.div(class="mc-spec-scenarios-head", [
+        @html.span(
+          if sc_count == 1 {
+            "Verification scenario"
+          } else {
+            "Verification scenarios (\{sc_count})"
+          },
+        ),
+      ]),
+      @html.fragment(scenarios.iter().map(render_view_scenario_card).collect()),
+    ])
+  } else {
+    @html.nothing
+  }
+
+  let card = "part-\{part_key.as_str()}"
+  if card_comments is Some(comments) {
+    meta_badges.push(@ui.card_comment_button(comments, card, name))
+  }
+  @html.article(
+    class=rail_cls,
+    attrs=@html.Attrs::build().data_set("card", card),
+    [
+      @html.header(class="mc-spec-req-head", [
+        @html.div(class="mc-spec-req-head-left", [
+          @html.span(class="mc-spec-req-num", "R\{idx + 1}"),
+          @html.h3(class="mc-spec-req-title", render_md_inline_text(name)),
+        ]),
+        @html.div(class="mc-spec-req-meta", meta_badges),
+      ]),
+      @html.div(class="mc-ears-sentences", sentence_nodes),
+      scenarios_block,
+      match card_comments {
+        Some(comments) => @ui.card_composer(comments, card)
+        None => @html.nothing
+      },
+    ],
+  )
 }
 
 ///|
-/// Counts total scenarios and EARS pattern distribution across a specification
-/// document for the Reading Companion panel.
+/// Counts total scenarios across payload requirements for summary chips.
 fn count_spec_scenarios(
   reqs : ReadOnlyArray[@app.WireRequirementDelta],
 ) -> Int32 {
@@ -542,50 +471,56 @@ fn count_spec_scenarios(
 }
 
 ///|
-/// Renders an EARS Pattern Breakdown card in the Reading Companion panel when
-/// a specification has parsed requirements.
-fn render_ears_pattern_breakdown(
-  reqs : ReadOnlyArray[@app.WireRequirementDelta],
+/// Renders the Reading Companion EARS Pattern Breakdown card strictly from
+/// `ears-pattern` facts of built-in trusted requirements in `view`.
+fn render_ears_pattern_breakdown_from_view(
+  view : @view.ResourceView,
 ) -> @html.Html {
-  if reqs.is_empty() {
-    return @html.nothing
-  }
+  let trusted = view.trusted_by(BuiltIn)
+  let type_key = @view.FactKey::type_key()
+  let name_key = review_fact_key("name")
+  let pattern_key = review_fact_key("ears-pattern")
   let mut ubiquitous = 0
   let mut event_driven = 0
   let mut state_driven = 0
   let mut optional_feat = 0
   let mut unwanted = 0
   let mut complex = 0
-  for req in reqs {
-    let (_, pat) = analyze_requirement_text(req.text)
-    match pat {
-      Some(Ubiquitous) => ubiquitous += 1
-      Some(EventDriven) => event_driven += 1
-      Some(StateDriven) => state_driven += 1
-      Some(OptionalFeature) => optional_feat += 1
-      Some(UnwantedBehaviour) => unwanted += 1
-      Some(Complex) => complex += 1
-      None => ()
+  for part in trusted.outline().all_parts() {
+    let target = @view.Target::Part(part.key())
+    if trusted.has_fact(target, type_key, "Requirement") &&
+      trusted.value_of(target, name_key) is Some(n) &&
+      !n.trim().is_empty() {
+      match trusted.value_of(target, pattern_key).map(String::to_lower) {
+        Some("ubiquitous") => ubiquitous += 1
+        Some("event-driven") => event_driven += 1
+        Some("state-driven") => state_driven += 1
+        Some("optional-feature") => optional_feat += 1
+        Some("unwanted-behaviour") => unwanted += 1
+        Some("complex") => complex += 1
+        _ => ()
+      }
     }
   }
   let rows : Array[@html.Html] = []
-  let add_row = (pat : @ears.Pattern, count : Int32) => {
+  let add_row = (name : String, count : Int32) => {
     if count > 0 {
-      let info = ears_pattern_info(pat)
-      rows.push(
-        @html.div(class="mc-spec-pattern-row", [
-          @html.span(class="mc-ears-pattern \{info.css_mod}", info.label),
-          @html.span(class="mc-spec-pattern-count", "\{count}"),
-        ]),
-      )
+      if ears_pattern_info_of_name(name) is Some(info) {
+        rows.push(
+          @html.div(class="mc-spec-pattern-row", [
+            @html.span(class="mc-ears-pattern \{info.css_mod}", info.label),
+            @html.span(class="mc-spec-pattern-count", "\{count}"),
+          ]),
+        )
+      }
     }
   }
-  add_row(EventDriven, event_driven)
-  add_row(Ubiquitous, ubiquitous)
-  add_row(StateDriven, state_driven)
-  add_row(OptionalFeature, optional_feat)
-  add_row(UnwantedBehaviour, unwanted)
-  add_row(Complex, complex)
+  add_row("event-driven", event_driven)
+  add_row("ubiquitous", ubiquitous)
+  add_row("state-driven", state_driven)
+  add_row("optional-feature", optional_feat)
+  add_row("unwanted-behaviour", unwanted)
+  add_row("complex", complex)
   if rows.is_empty() {
     return @html.nothing
   }
@@ -599,4 +534,71 @@ fn render_ears_pattern_breakdown(
       @html.div(class="mc-spec-pattern-list", rows),
     ],
   )
+}
+
+///|
+/// Renders Structured mode of Review from a paired `(text, view)`:
+/// interleaves section cards (with tags and prose marks) and requirement cards
+/// (with EARS badges, role highlights, problem marks, scenarios, and comment
+/// controls, with no prose marks) in document order, preceded by any
+/// `InputNotUsed` notice.
+pub fn render_review_structured_from_pair(
+  pair : @state.ViewPair,
+  id_prefix : String,
+  model : Model,
+  emit : @cmd.Emit[Msg],
+  diagram_host : @diagrams.DiagramHost,
+) -> @html.Html {
+  let cards = @ui.build_structured_cards(
+    pair.text,
+    pair.view,
+    include_requirements=true,
+  )
+  let rendered_lines = ReadOnlyArray::from_array(pair.text.lines())
+  let card_comments = review_card_comments(model, emit)
+  let nodes : Array[@html.Html] = []
+  if pair.input_notice() is Some(notice) {
+    nodes.push(@ui.render_view_notice(notice.message()))
+  }
+  let mut req_idx = 0
+  let mut sec_idx = 0
+  for item in cards {
+    match item {
+      SectionCard(sec) => {
+        let rendered = review_md_section_cards(
+          [sec],
+          "\{id_prefix}-sec-\{sec_idx}",
+          model,
+          emit,
+          diagram_host,
+          rendered=rendered_lines,
+        )
+        for h in rendered {
+          nodes.push(h)
+        }
+        sec_idx += 1
+      }
+      RequirementCard(part_key~, name~, delta_op~) => {
+        nodes.push(
+          render_requirement_card_from_view(
+            req_idx,
+            part_key,
+            name,
+            delta_op,
+            pair.text,
+            pair.view,
+            card_comments?,
+          ),
+        )
+        req_idx += 1
+      }
+    }
+  }
+  if nodes.is_empty() {
+    return @html.p(
+      style=["margin:0;font-size:0.875rem;color:var(--rui-muted-foreground)"],
+      "This document has no readable content.",
+    )
+  }
+  @html.div(class="mc-spec-sheet", nodes)
 }

@@ -304,3 +304,131 @@ test "law: dialect sentences render and parse to an equal requirement" {
     seed=2105,
   )
 }
+
+///|
+fn collapse_spaces(text : String) -> String {
+  let out = StringBuilder()
+  let mut in_space = false
+  let mut started = false
+  for ch in text {
+    if ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' {
+      if started {
+        in_space = true
+      }
+    } else {
+      if in_space {
+        out.write_char(' ')
+        in_space = false
+      }
+      out.write_char(ch)
+      started = true
+    }
+  }
+  out.to_string()
+}
+
+///|
+fn check_occurrence_role_ranges(
+  block : String,
+  occ : @ears.Occurrence,
+) -> Unit raise {
+  guard occ.origin() is Text(span) else { fail("expected Text origin") }
+  let req = occ.requirement()
+  let roles = occ.role_ranges()
+  let spans = roles.spans()
+  @expect.expect_all(s => {
+    // Inside source range, ordered, and non-overlapping.
+    for i in 0..<spans.length() {
+      let r = spans[i].range()
+      s.expect(r.start() >= span.start_offset()).to_equal(true)
+      s.expect(r.end() <= span.end_offset()).to_equal(true)
+      s.expect(r.start() < r.end()).to_equal(true)
+      if i + 1 < spans.length() {
+        s.expect(r.end() <= spans[i + 1].range().start()).to_equal(true)
+      }
+    }
+    // Feature ends with feature text.
+    match (req.feature(), roles.feature()) {
+      (Some(f), Some(r)) =>
+        s
+        .expect(
+          collapse_spaces(block[r.start():r.end()].to_owned()).has_suffix(f),
+        )
+        .to_equal(true)
+      (None, None) => ()
+      _ => s.expect(true).to_equal(false)
+    }
+    // Preconditions end with each precondition text.
+    s
+    .expect(roles.preconditions().length())
+    .to_equal(req.preconditions().length())
+    for i in 0..<req.preconditions().length() {
+      let r = roles.preconditions()[i]
+      s
+      .expect(
+        collapse_spaces(block[r.start():r.end()].to_owned()).has_suffix(
+          req.preconditions()[i],
+        ),
+      )
+      .to_equal(true)
+    }
+    // Trigger ends with trigger condition text.
+    match (req.trigger(), roles.trigger()) {
+      (Some(Event(t)), Some(r)) | (Some(Unwanted(t)), Some(r)) =>
+        s
+        .expect(
+          collapse_spaces(block[r.start():r.end()].to_owned()).has_suffix(t),
+        )
+        .to_equal(true)
+      (None, None) => ()
+      _ => s.expect(true).to_equal(false)
+    }
+    // System: ends with system for Determined/Noun; equals written pronoun for Pronoun
+    // with resolved_system checked separately.
+    let sys_text = collapse_spaces(
+      block[roles.system().start():roles.system().end()].to_owned(),
+    )
+    match req.subject() {
+      Determined(system~, ..) | Noun(system) =>
+        s.expect(sys_text.has_suffix(system)).to_equal(true)
+      Pronoun(opener~, resolved~) => {
+        s.expect(sys_text).to_equal(opener.to_string())
+        s.expect(req.resolved_system()).to_equal(resolved)
+        s.expect(req.system()).to_equal(resolved)
+      }
+    }
+    // Modal starts with the modal verb.
+    let modal_text = collapse_spaces(
+      block[roles.modal().start():roles.modal().end()].to_owned(),
+    )
+    s.expect(modal_text.has_prefix(req.modal().verb.to_string())).to_equal(true)
+    // Response equals the requirement response.
+    let resp_text = collapse_spaces(
+      block[roles.response().start():roles.response().end()].to_owned(),
+    )
+    s.expect(resp_text).to_equal(req.response())
+  })
+}
+
+///|
+test "law: role ranges lie inside source range, stay ordered without overlap, and match each role text" {
+  let dialects : Array[&@ears.Dialect] = [law_lexicon()]
+  @expect.for_all(
+    (input : DialectCase) => {
+      // Prepend a concrete sentence so pronoun subjects resolve cleanly.
+      let lead = "The store SHALL list files."
+      let raw = input.source()
+      let nl = input.base.newline()
+      let spaced = raw.replace(old=" ", new=nl + "  ")
+      let block = "  " + lead + "  " + spaced + "  "
+      let spec = @ears.parse_block(block, dialects~)
+      @expect.expect(spec.requirements().length()).to_equal(2)
+      check_occurrence_role_ranges(block, spec.requirements()[0])
+      check_occurrence_role_ranges(block, spec.requirements()[1])
+    },
+    count=200,
+    max_size=12,
+    max_shrinks=200,
+    seed=2106,
+  )
+}

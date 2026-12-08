@@ -38,6 +38,7 @@ check:
 | `links: { to: SELECTOR, min: 1, max: 2 }` | links to fewer than `min` or more than `max` documents that match `to` (`min` defaults to 1, `max` to no limit) |
 | `unique: title` | shares a value of the field with another selected concept, without letter case |
 | `section: Consequences` | has no heading with that text |
+| `parts: { of: FACTS, min: 1, max: 9 }` | has fewer than `min` or more than `max` matching parts inside the target (`min` defaults to 1, `max` to no limit); works on document targets and `select: { part: FACTS }` targets |
 | `rego: \| ...` or `rego: { module: ..., rule: deny, budget: 50000 }` | triggers a Rego v1 rule against `input.document` and the projected knowledge graph |
 
 ## Use a pack
@@ -142,5 +143,84 @@ test "validate a decision with an embedded rego check" {
     .collect()
   assert_eq(found.length(), 1)
   assert_eq(found[0].subject.path_text(), Some("/decisions/0001.md"))
+}
+```
+
+## Classifier rules, part selectors, and layer trust
+
+A pack can declare classifier rules under `classify:` to attach facts to outline
+parts (such as sections or code blocks) using templates with named captures,
+without writing MoonBit code. Rules can then select parts with `select: { part: { ... } }`
+and count matching descendant parts with `parts: { of: { ... }, min, max }`.
+
+Each fact carries its `FactOrigin`: frontmatter (`OfResource`), built-in code
+and profiles (`BuiltIn`), the configuration (`PolicyRoot`), a bundle layer
+(`BundleLayer`), or the command line (`CommandLine`). A rule counts only facts
+from origins that its defining layer trusts (`OfResource`, `BuiltIn`, its own
+layer, and higher layers) unless the rule has `trust-lower-facts: true` or the
+configuration lists it in `kb.trust_lower_facts`.
+
+For example, if the configuration defines `requirement-needs-scenario` without
+the permit and bundle `team-x` adds a classifier naming every list a `Scenario`,
+the configuration rule still reports requirements without real scenarios and
+notes how many extra parts were untrusted from `the bundle team-x`.
+
+```mbt check
+///|
+test "classify parts and enforce layer trust" {
+  let root_pack = @packs.PackLoad::read(
+    @packs.PackOrigin("rules/specs.yaml"),
+    (
+      #|pack: root-specs
+      #|classify:
+      #|  - name: req
+      #|    match: { kind: section, level: 3, title: "Requirement:{name}" }
+      #|    assert: { type: Requirement, name: "{name}" }
+      #|rules:
+      #|  - name: requirement-needs-scenario
+      #|    severity: error
+      #|    select: { part: { type: Requirement } }
+      #|    parts: { of: { type: Scenario }, min: 1 }
+      #|
+    ),
+  )
+  let team_x_pack = @packs.PackLoad::read(
+    @packs.PackOrigin("team-x/.rules/pack.yaml"),
+    (
+      #|pack: team-x
+      #|classify:
+      #|  - name: each-list-is-a-scenario
+      #|    match: { kind: list, inside: { type: Requirement } }
+      #|    assert: { type: Scenario }
+      #|
+    ),
+  )
+  let knowledge = @okf.discover(
+    @okf.DocumentSet::of_texts([
+      ("team-x/index.md", "---\nokf_version: \"0.3\"\n---\n"),
+      (
+        "team-x/spec.md", "---\ntype: Spec\n---\n### Requirement: Score floor\nThe gate SHALL fail.\n\n- bullet\n",
+      ),
+    ]),
+  )
+  let plan = @packs.RulePlan::merge(
+    [],
+    @packs.PolicyLayer(sources=[PackSource(root_pack)]),
+    [
+      @packs.Layer::bundle(@okf.BundleLabel("team-x"), sources=[
+        PackSource(team_x_pack),
+      ]),
+    ],
+  )
+  let report = @okf.validate(
+    knowledge,
+    plan.rule_sets(),
+    @okf.FixedClock(@okf.Instant::of_millis(0L)),
+    config=plan.config(),
+    profiles=plan.profiles(),
+  )
+  let findings = report.of_rule(@okf.RuleName("requirement-needs-scenario"))
+  assert_eq(findings.length(), 1)
+  assert_true(findings[0].message.contains("the bundle team-x"))
 }
 ```

@@ -1,0 +1,153 @@
+// Shell operation for `read_resource_view` (SRV-1, VIEW-2, TRUST-1).
+// Performs bounded, read-only file reads (document, binding log, and optional
+// project lexicon `openspec/ears.yaml`) and delegates view construction to
+// `@core.resource_view_of`. Writes nothing to the workspace.
+
+///|
+let binding_log_rel_path : String = ".mission-control/resources.jsonl"
+
+///|
+let openspec_lexicon_rel_path : String = "openspec/ears.yaml"
+
+///|
+/// Resolves the read-only `Subject` of `path` from `.mission-control/resources.jsonl`,
+/// without appending any binding event. When the binding log cannot be checked
+/// or read (for example, it is a link or exceeds 16 MiB), returns an unbound
+/// subject and records an `InputNotUsed` problem naming `.mission-control/resources.jsonl`.
+async fn resolve_view_subject(
+  paths : CommentsPaths,
+  listings : Listings,
+  path : @resource.WorkspacePath,
+  limits~ : SearchLimits,
+  problems : Array[@app.WireViewProblem],
+) -> @view.Subject noraise {
+  let at = @resource.Location::InWorkspace(path)
+  let folder_ok = paths.check_kind(paths.folder, WantFolder) catch {
+    Refusal(reason) => {
+      problems.push(InputNotUsed(path=binding_log_rel_path, reason~))
+      return Unbound(at~)
+    }
+  }
+  if !folder_ok {
+    return Unbound(at~)
+  }
+  let log_ok = paths.check_kind(paths.resources, WantFile) catch {
+    Refusal(reason) => {
+      problems.push(InputNotUsed(path=binding_log_rel_path, reason~))
+      return Unbound(at~)
+    }
+  }
+  if !log_ok {
+    return Unbound(at~)
+  }
+  let log : &@store.BindingLog = FileBindingLog::{ paths, }
+  let bindings = try log.read() catch {
+    error => {
+      problems.push(
+        InputNotUsed(path=binding_log_rel_path, reason=store_error_text(error)),
+      )
+      return Unbound(at~)
+    }
+  } noraise {
+    read => read.events()
+  }
+  let current = @resource.current_bindings(bindings)
+  let facts = binding_facts(
+    paths,
+    listings,
+    current,
+    comments_relocators[:],
+    limits~,
+  )
+  let resolutions = @resource.resolve_bindings(current, facts)
+  match @resource.resource_at(resolutions, path) {
+    Some(id) => Bound(id~, at~)
+    None => Unbound(at~)
+  }
+}
+
+///|
+/// Reads the optional OpenSpec project lexicon `openspec/ears.yaml` via the
+/// bounded `read_document` path. Absent files produce `None` and no problem;
+/// unreadable, escaping, oversized, or invalid lexicon files produce `None`
+/// and an `InputNotUsed` problem naming `openspec/ears.yaml`.
+async fn read_openspec_lexicon(
+  paths : CommentsPaths,
+  listings : Listings,
+  problems : Array[@app.WireViewProblem],
+) -> @ears.Lexicon? noraise {
+  let lexicon_path = @resource.WorkspacePath(openspec_lexicon_rel_path) catch {
+    _ => abort("openspec lexicon path is invalid")
+  }
+  match read_document(paths, listings, lexicon_path) {
+    NotThere => None
+    Outside => {
+      problems.push(
+        InputNotUsed(
+          path=openspec_lexicon_rel_path,
+          reason="Refused to access outside workspace root: \{openspec_lexicon_rel_path} escapes workspace.",
+        ),
+      )
+      None
+    }
+    Large => {
+      problems.push(
+        InputNotUsed(
+          path=openspec_lexicon_rel_path,
+          reason="\{openspec_lexicon_rel_path} is larger than 2 MiB.",
+        ),
+      )
+      None
+    }
+    Unreadable(reason) => {
+      problems.push(InputNotUsed(path=openspec_lexicon_rel_path, reason~))
+      None
+    }
+    DocumentOf(text, _) =>
+      try @ears.Lexicon::from_yaml(text.as_str()) catch {
+        err => {
+          problems.push(
+            InputNotUsed(
+              path=openspec_lexicon_rel_path,
+              reason="invalid lexicon: \{@debug.to_string(err)}",
+            ),
+          )
+          None
+        }
+      } noraise {
+        lex => Some(lex)
+      }
+  }
+}
+
+///|
+/// Read-only command `read_resource_view`: builds the resource view of one
+/// workspace document without modifying any workspace file.
+async fn App::read_resource_view(
+  self : App,
+  request : @app.ReadResourceView,
+) -> @app.ResourceViewReply raise Refusal {
+  let root = self.resolve_workspace_root(request.workspace)
+  let paths = CommentsPaths(root)
+  let listings = Listings(paths)
+  let path = request_path(request.path)
+  let (text, _) = command_document(paths, listings, path)
+  let problems : Array[@app.WireViewProblem] = []
+  let subject = resolve_view_subject(
+    paths,
+    listings,
+    path,
+    limits=self.search_limits,
+    problems,
+  )
+  let lexicon = if path.to_text().has_prefix("openspec/") {
+    read_openspec_lexicon(paths, listings, problems)
+  } else {
+    None
+  }
+  let ctx = @core.ViewContext(subject~, lexicon?)
+  let outcome = @core.resource_view_of(text, ctx) catch {
+    e => raise Refusal("could not build resource view: \{@debug.to_string(e)}")
+  }
+  @core.resource_view_to_wire(outcome, extra_problems=problems[:])
+}

@@ -92,6 +92,7 @@ pub(all) struct KbSettings {
   severities : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]
   disabled : ReadOnlyArray[@okf.RuleName]
   overridable : ReadOnlyArray[@okf.RuleName]
+  trust_lower_facts : ReadOnlyArray[@okf.RuleName]
 }
 pub fn KbSettings::empty() -> Self
 pub fn KbSettings::equal(Self, Self) -> Bool

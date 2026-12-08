@@ -64,18 +64,28 @@ pub(all) struct KbSettings {
   disabled : ReadOnlyArray[@okf.RuleName]
   /// Always empty in the bundle scope.
   overridable : ReadOnlyArray[@okf.RuleName]
+  /// Rules permitted to count facts from lower layers. Always empty in the
+  /// bundle scope.
+  trust_lower_facts : ReadOnlyArray[@okf.RuleName]
 }
 
 ///|
 pub fn KbSettings::empty() -> KbSettings {
-  { uses: [], severities: [], disabled: [], overridable: [], }
+  {
+    uses: [],
+    severities: [],
+    disabled: [],
+    overridable: [],
+    trust_lower_facts: [],
+  }
 }
 
 ///|
 /// The keys of the `kb` section.
 fn allowed_keys(scope : SettingsScope) -> Array[String] {
   match scope {
-    ConfigScope => ["use", "severity", "disable", "overridable"]
+    ConfigScope =>
+      ["use", "severity", "disable", "overridable", "trust_lower_facts"]
     BundleScope => ["use", "severity", "disable"]
   }
 }
@@ -138,6 +148,7 @@ fn decode(
   let severities = []
   let disabled = []
   let overridable = []
+  let trust_lower_facts = []
   for entry in entries {
     let (name, value) = entry
     let key = "\{prefix}.\{name}"
@@ -183,7 +194,8 @@ fn decode(
           _ => problem(key, "`\{key}` must map rule names to severities")
         }
       "disable" => disabled.append(rule_names(key, value))
-      _ => overridable.append(rule_names(key, value))
+      "overridable" => overridable.append(rule_names(key, value))
+      _ => trust_lower_facts.append(rule_names(key, value))
     }
   }
   (
@@ -192,6 +204,7 @@ fn decode(
       severities: ReadOnlyArray::from_array(severities),
       disabled: ReadOnlyArray::from_array(disabled),
       overridable: ReadOnlyArray::from_array(overridable),
+      trust_lower_facts: ReadOnlyArray::from_array(trust_lower_facts),
     },
     problems,
   )

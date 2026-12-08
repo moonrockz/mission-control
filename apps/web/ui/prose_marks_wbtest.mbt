@@ -157,19 +157,83 @@ test "a quote in a section title gets a pin on the card title" {
 
 ///|
 test "a thread on the title of the document or in an EARS requirement gets no mark" {
-  let lines : ReadOnlyArray[String] = [
-    "# Shell", "", "## Purpose", "Calm.", "", "## Requirements", "", "### Requirement: Switch",
-    "The UI SHALL switch.",
-  ]
+  let content = "# Shell\n\n## Purpose\nCalm.\n\n## Requirements\n\n### Requirement: Switch\nThe UI SHALL switch.\n"
+  let doc = @text.document_text(content)
   let marks = prose_marks([
     prose_mark("t1", 0, "Shell"),
     prose_mark("t2", 8, "SHALL switch"),
   ])
-  let (before, after) = split_spec_narrative_sections(lines)
-  let html = [
-      ..render_md_section_cards(before, "pre", marks~),
-      ..render_md_section_cards(after, "post", marks~),
-    ]
+  let subject = @view.Subject::Unbound(
+    at=@resource.Location::InWorkspace(
+      @resource.WorkspacePath("openspec/specs/app/shell/spec.md"),
+    ),
+  )
+  let fp = @text.fingerprint(doc)
+  let outline = @view.Outline::from_drafts(text_length=doc.length(), drafts=[
+    @view.PartDraft(
+      kind=Section(level=1),
+      title="Shell",
+      selector=TextSpan(@text.TextRange(start=0, end=doc.length())),
+      parts=[
+        @view.PartDraft(
+          kind=Section(level=2),
+          title="Purpose",
+          selector=TextSpan(@text.TextRange(start=9, end=27)),
+        ),
+        @view.PartDraft(
+          kind=Section(level=2),
+          title="Requirements",
+          selector=TextSpan(@text.TextRange(start=27, end=doc.length())),
+          parts=[
+            @view.PartDraft(
+              kind=Section(level=3),
+              title="Requirement: Switch",
+              selector=TextSpan(@text.TextRange(start=44, end=doc.length())),
+            ),
+          ],
+        ),
+      ],
+    ),
+  ])
+  let req_key = @view.PartKey("0.1.0")
+  let cls = @view.Classification::empty(
+      subject~,
+      fingerprint=fp,
+      outline=outline.digest(),
+    )
+    .with_fact(
+      @view.Fact(
+        target=@view.Target::Part(req_key),
+        key=@view.FactKey::type_key(),
+        value="Requirement",
+      ),
+      BuiltIn,
+    )
+    .with_fact(
+      @view.Fact(
+        target=@view.Target::Part(req_key),
+        key=@view.FactKey("name"),
+        value="Switch",
+      ),
+      BuiltIn,
+    )
+  let view = @view.ResourceView(
+    subject~,
+    fingerprint=fp,
+    outline~,
+    classification=cls,
+  )
+  let sections : Array[MdSection] = []
+  for card in build_structured_cards(doc, view, include_requirements=true) {
+    if card is SectionCard(s) {
+      sections.push(s)
+    }
+  }
+  let html = render_md_section_cards(
+      ReadOnlyArray::from_array(sections[:]),
+      "spec",
+      marks~,
+    )
     .map(card => card.render_to_string())
     .join("")
   assert_true(html.contains("Calm."))

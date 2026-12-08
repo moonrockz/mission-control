@@ -257,6 +257,26 @@ pub fn start_server_call(
         error => send(@state.DocumentTextFailed(key, failure_text(error))),
       )
     }
+    ReadResourceView(req) => {
+      let key : @state.CommentDocKey = {
+        workspace: req.workspace.workspace,
+        path: req.path,
+      }
+      client.invoke_with_callbacks(
+        @app.read_resource_view,
+        req,
+        reply => send(@state.ResourceViewRead(key, reply)),
+        error => {
+          match error {
+            ResponseDecode(message~)
+            | InvalidContract(message~)
+            | EventDecode(message~) =>
+              send(@state.ResourceViewDecodeFailed(key, message))
+            other => send(@state.ResourceViewFailed(key, failure_text(other)))
+          }
+        },
+      )
+    }
     AddComment(req, write) => {
       let ws = req.workspace.workspace
       client.invoke_with_callbacks(

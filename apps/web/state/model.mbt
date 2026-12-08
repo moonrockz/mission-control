@@ -619,6 +619,8 @@ pub struct Model {
   /// The comments of the workspaces, the text of the open document and the
   /// drafts of comments.
   comments : CommentsState
+  /// Resource views of workspace documents for Structured mode (UI-2, UI-5).
+  resource_views : ResourceViewsState
 }
 
 ///|
@@ -754,6 +756,7 @@ pub fn Model::Model(
     sidebar_hover: None,
     next_mutation_id: 1L,
     comments: CommentsState::initial(),
+    resource_views: ResourceViewsState::initial(),
   }
 }
 
@@ -1087,6 +1090,7 @@ fn Model::clear_in_flight_loads(self : Model) -> Model {
     sdlc: self.sdlc.filter(pair => !(pair.1 is Loading)),
     diagnostics: self.diagnostics.clear_in_flight(),
     comments: self.comments.clear_in_flight(),
+    resource_views: self.resource_views.clear_in_flight(),
   }
 }
 
@@ -1891,6 +1895,12 @@ pub(all) enum Msg {
   DocumentTextRead(CommentDocKey, @app.DocumentText)
   /// The server refused `read_document_text` for a document.
   DocumentTextFailed(CommentDocKey, String)
+  /// The server returned the resource view of a document (`read_resource_view`).
+  ResourceViewRead(CommentDocKey, @app.ResourceViewReply)
+  /// The server refused `read_resource_view` for a document.
+  ResourceViewFailed(CommentDocKey, String)
+  /// The UI could not decode the reply to `read_resource_view`.
+  ResourceViewDecodeFailed(CommentDocKey, String)
   /// The person did something with the comments.
   CommentActionTaken(@ui.CommentAction)
   /// The browser read the selection of the Source view.
@@ -1934,6 +1944,7 @@ pub(all) enum ServerCall {
   SaveConfigFile(@app.SaveConfigFileRequest)
   ReadWorkspaceComments(@app.WorkspaceRef)
   ReadDocumentText(@app.ReadDocumentText)
+  ReadResourceView(@app.ReadResourceView)
   AddComment(@app.AddComment, CommentWrite)
   SetThreadState(@app.SetThreadState)
   AttachResource(@app.AttachResource)
@@ -4077,6 +4088,7 @@ pub fn step(
     (model, [])
   }
   let (next, effects) = step_alone(model, msg)
+  let next = next.reconcile_open_resource_view()
   let (next, text_effects) = next.ensure_open_document_text()
   let effects = [..effects, ..text_effects]
   let next = record_client_diagnostic(model, next, effects, msg, at=now)
@@ -4212,7 +4224,16 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       let comments = next.comments.without_texts((key, _) => {
         key.workspace == workspace
       })
-      ({ ..next, comments, }, [])
+      let resource_views = {
+        ..next.resource_views.without_loads((key, _) => {
+          key.workspace == workspace
+        }),
+        retried_key: match next.resource_views.retried_key {
+          Some(k) if k.workspace == workspace => None
+          other => other
+        },
+      }
+      ({ ..next, comments, resource_views, }, [])
     }
     IntentFailed(workspace, message) =>
       if model.connection is Connected {
@@ -4379,7 +4400,16 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       let comments = next.comments.without_texts((key, _) => {
         key.workspace == workspace
       })
-      ({ ..next, comments, }, [])
+      let resource_views = {
+        ..next.resource_views.without_loads((key, _) => {
+          key.workspace == workspace
+        }),
+        retried_key: match next.resource_views.retried_key {
+          Some(k) if k.workspace == workspace => None
+          other => other
+        },
+      }
+      ({ ..next, comments, resource_views, }, [])
     }
     KnowledgeFailed(workspace, message) =>
       if model.connection is Connected {
@@ -4497,6 +4527,44 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
           {
             ..model,
             comments: model.comments.with_text(key, TextRefused(message)),
+          },
+          [],
+        )
+      } else {
+        (model, [])
+      }
+    ResourceViewRead(key, reply) =>
+      (
+        {
+          ..model,
+          resource_views: model.resource_views.with_load(key, ViewReply(reply)),
+        },
+        [],
+      )
+    ResourceViewFailed(key, message) =>
+      if model.connection is Connected {
+        (
+          {
+            ..model,
+            resource_views: model.resource_views.with_load(
+              key,
+              ViewRefused(message),
+            ),
+          },
+          [],
+        )
+      } else {
+        (model, [])
+      }
+    ResourceViewDecodeFailed(key, message) =>
+      if model.connection is Connected {
+        (
+          {
+            ..model,
+            resource_views: model.resource_views.with_load(
+              key,
+              ViewDecodeFailed(message),
+            ),
           },
           [],
         )
