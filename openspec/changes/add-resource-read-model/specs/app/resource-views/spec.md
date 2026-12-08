@@ -121,7 +121,7 @@ IF the structure provider returns an error for the document, THEN the server SHA
 - **THEN** the problem of the first reply has the kind no outline, and the problem of the second reply has the kind of an input that the server did not use, with the path `openspec/ears.yaml`
 
 ### Requirement: Structured mode from the resource view
-WHILE a user views a document of the workspace tree in the Structured mode of Review or of the Knowledge Base reader, the UI SHALL make the section cards of the document from the parts of its resource view: one card for each section of level 2 that has a line with text below its heading, and one card with the title `Overview` for each run of lines with text that are in no card of a part. The UI SHALL draw each card from the lines of the text that `read_document_text` returned.
+WHILE a user views a workspace document in the Structured mode of Review or of the Knowledge Base reader, the UI SHALL make its section cards from the parts of its view: one card for each section of level 2 that has a line with text below its heading, and one card with the title `Overview` for each run of consecutive rendered blocks in no card of a part, other than the frontmatter and a title heading. The UI SHALL draw each card from the lines of the text that `read_document_text` returned.
 
 #### Scenario: Design document in Review
 - **WHEN** a user opens `design.md` of a change in the Structured mode of Review
@@ -134,6 +134,10 @@ WHILE a user views a document of the workspace tree in the Structured mode of Re
 #### Scenario: Section without text
 - **WHEN** a document ends with the heading `## Open items` and has no line with text below that heading
 - **THEN** the UI shows no card for the section `Open items`
+
+#### Scenario: Two paragraphs without a heading
+- **WHEN** a user opens, in Structured mode, a document with the paragraph `First.`, an empty line and the paragraph `Second.`
+- **THEN** the UI shows one card `Overview` with the two paragraphs, and its add-comment control opens one composer
 
 #### Scenario: Thematic break only
 - **WHEN** a user opens, in Structured mode, a document whose only line is `***`

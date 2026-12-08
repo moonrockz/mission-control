@@ -42,6 +42,10 @@ The OpenSpec profile SHALL give the structured content of a specification or a s
 - **WHEN** a specification has a `#` line in a fenced code block of its Purpose section and an ordinary requirement later in the file, and the projection drops that requirement
 - **THEN** the test fails and names the text
 
+#### Scenario: Named difference and a rename
+- **WHEN** a spec delta has a `#` line in a fenced code block of its Purpose section and a complete rename in its `RENAMED Requirements` section, and the projection drops that rename
+- **THEN** the test fails and names the text
+
 #### Scenario: Renamed requirements
 - **WHEN** a spec delta has a `RENAMED Requirements` section with one `FROM:` line and one `TO:` line
 - **THEN** the structured content from the view has the same rename as the structured content from the lines
@@ -51,14 +55,18 @@ The OpenSpec profile SHALL give the structured content of a specification or a s
 - **THEN** the test fails and names the text
 
 ### Requirement: Conditions of the comparison
-WHEN each heading line of the line parser is a Markdown heading that is a direct child of the document, each such Markdown heading is such a line, each clause line of the line parser is the first line of a list item, and each other heading that the line parser reads in a requirement has a level of 4 or more, or of 5 or more in a scenario, the comparison SHALL count the text as a text that meets its conditions.
+WHEN each heading line of the line parser is a Markdown heading that is a direct child of the document and the reverse, each clause line of the line parser starts a list item, each other heading in a requirement has a level of 4 or more, or of 5 or more in a scenario, and no heading of level 1 comes after the first heading of level 2, the comparison SHALL count the text as a text that meets its conditions.
 
 #### Scenario: Heading of level 5 in a scenario
 - **WHEN** the scenario `Low score` has the heading `##### Note` below its clauses, and the text has no other difference
 - **THEN** the comparison counts the text as a text that meets its conditions
 
+#### Scenario: Heading of level 1 in a delta section
+- **WHEN** a spec delta has `## ADDED Requirements`, then `# Appendix`, then `### Requirement: Save`
+- **THEN** the comparison does not count the text as a text that meets its conditions, and it names the difference `level-one-heading`
+
 ### Requirement: Intended differences from the line parser
-WHEN a text has a heading line in a code block, a clause line in a code block, a heading line in a list item, a heading with a line of `=` or `-` marks below it, or a heading in a requirement or a scenario with the level of that section or a smaller level, the OpenSpec profile SHALL give the structured content from the view by the Markdown structure of the text, and not by the rules of the line parser.
+WHEN a text has a heading line in a code block, a clause line in a code block, a heading line in a list item, a heading with a line of `=` or `-` marks below it, a heading in a requirement or a scenario with its level or a smaller level, or a heading of level 1 after a heading of level 2, the OpenSpec profile SHALL give the structured content from the view by the Markdown structure of the text, and not by the rules of the line parser.
 
 #### Scenario: Comment line in a code block
 - **WHEN** the Purpose section of a specification has a fenced code block with the line `# METADATA`
@@ -79,6 +87,14 @@ WHEN a text has a heading line in a code block, a clause line in a code block, a
 #### Scenario: Heading that ends a requirement
 - **WHEN** the requirement `Save` has the sentence `The store SHALL save.`, then the heading `### Notes`, the line `Keep this.` and the scenario `Example`
 - **THEN** the requirement `Save` from the view has the text `The store SHALL save.` and no scenario, and the line parser gives `Save` the text with `### Notes` and `Keep this.` and the scenario `Example`
+
+#### Scenario: Heading of level 1 after a delta section
+- **WHEN** a spec delta has `## ADDED Requirements`, then `# Appendix`, then `### Requirement: Save`
+- **THEN** the structured content from the view has no requirement `Save` in the delta section `ADDED`, and the line parser gives `Save` to that delta section
+
+#### Scenario: Heading of level 1 after the Purpose section
+- **WHEN** a specification has `## Purpose`, the paragraph `Goals.`, then `# Appendix` and the paragraph `Unrelated.`
+- **THEN** the purpose from the view is `Goals.`, and the purpose from the line parser has `Goals.` and `Unrelated.`
 
 ### Requirement: Trusted facts of the structured content
 The OpenSpec profile SHALL make the structured content of a specification or a spec delta only from the facts that the built-in origin trusts.

@@ -119,7 +119,7 @@ The library SHALL collect the classifiers of each rule source in the order of th
 - **THEN** the classifier rules give no fact about a document of the bundle `ops`
 
 ### Requirement: Fact origin of a classifier
-The library SHALL give each fact of a classifier rule of a rule pack the origin of the layer that uses the pack: the policy root, the bundle layer of the bundle, or the command line. The library SHALL give each fact of a classifier of a profile the built-in origin, in each layer that uses the profile.
+The library SHALL give each fact of a classifier rule of a rule pack the origin of the layer that uses the pack: the policy root, the bundle layer of the bundle, or the command line. The library SHALL give each fact of a classifier of a profile of the product the built-in origin, in each layer that uses the profile, also when only a bundle layer names the profile.
 
 #### Scenario: Pack of a bundle
 - **WHEN** the bundle `team-x` uses a pack with the classifier rule `each-list-is-a-scenario`, and the rule matches a list
@@ -133,8 +133,16 @@ The library SHALL give each fact of a classifier rule of a rule pack the origin 
 - **WHEN** the root `index.md` of the bundle `design` has `x-mission-control: { use: [openspec] }`
 - **THEN** each fact of the classifiers of the OpenSpec profile has the built-in origin
 
+#### Scenario: Profile of a bundle and a rule of the policy root
+- **WHEN** only the bundle `design` names a profile of the product whose classifier gives the type `Step` to a section, and a rule of the policy root without the permit has `parts: { of: { type: Step } }`
+- **THEN** the rule of the policy root counts that section, as it does when the policy root names the profile
+
 ### Requirement: Trusted facts of a classifier rule
-A classifier rule SHALL read, for the keys `in` and `inside`, only the facts that the origin of the rule trusts.
+A classifier rule SHALL read, for the keys `in` and `inside`, only the facts that the origin of the rule trusts. WHEN a classifier rule matches its key `in`, the classifier rule SHALL read the asserted facts about the full resource so far, and SHALL NOT match a key only by an equal fact from the metadata.
+
+#### Scenario: Derived field and an earlier assertion
+- **WHEN** a classifier rule has `in: { bundle: design }`, a concept of the bundle `ops` has the derived field `bundle: design`, and a caller runs the rule one time alone and one time after a classifier in code that asserts `bundle: design` with the built-in origin
+- **THEN** the rule gives no fact in the first run and gives its facts in the second run
 
 #### Scenario: Rule of the configuration and a part that a bundle named
 - **WHEN** a classifier rule of the bundle `team-x` gives the type `Step` to a section, and a classifier rule of the configuration has `kind: code-block` and `inside: { type: Step }`
