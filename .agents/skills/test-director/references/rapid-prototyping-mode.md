@@ -15,6 +15,8 @@ Enter `Rapid Prototyping` mode **only** when the user explicitly requests it, fo
 
 Never infer this mode from urgency, task size, or time pressure. If the user has not explicitly asked for `Rapid Prototyping`, remain in `Strict` mode.
 
+In the campaign flow of `SOFTWARE_FACTORY.md`, the yes of the user to the question at the start of the campaign is this signal for the working branches of the campaign. See the campaign flow exception in section 6 of `.agents/skills/test-director/references/non-negotiables.md`.
+
 ## Mandatory disclosure
 
 In every status update or handoff while in `Rapid Prototyping` mode, state:
@@ -82,7 +84,7 @@ While iterating inside the inner loop, defer:
 
 ## Graduation checklist (`Rapid Prototyping` -> `Strict`)
 
-Complete every applicable item before pushing to a pull request, merging, or ticking an OpenSpec task complete:
+Complete every applicable item before pushing to a pull request, merging, or ticking an OpenSpec task complete. In the campaign flow, the integration branch of the landing wave completes this checklist, and a merge of a working branch into it is not such a merge (section 6 of `non-negotiables.md`).
 
 - [ ] Expand prototype tests to cover both sides of every smart-constructor limit.
 - [ ] Add or update `tests/<area>-laws/` properties (valid-by-construction generators, validity-preserving shrinkers, explicit seeds, case counts, size limits) and `tests/<area>-acceptance/` Gherkin scenarios where required.

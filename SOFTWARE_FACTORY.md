@@ -68,11 +68,15 @@ flowchart LR
 
 | Pull request | Contents | Cost in CI |
 | --- | --- | --- |
-| Requirements, one | The OpenSpec changes of the campaign: proposals, designs, delta specs and tasks | A light run of lint and validate, when it changes only `openspec/changes/`, `openspec/specs/` or `openspec/ears.yaml` |
-| Integration, one for each wave | The code of the changes of the wave, from the integration branch of the wave. Each complete change is archived | One full run for each push |
-| Release, one | The release pull request, with the document updates and the archive of each change that no wave archived | One full run for each push |
+| Requirements, one | The OpenSpec changes of the campaign: proposals, designs, delta specs and tasks | A light run of lint and validate for each push, when the pull request changes only `openspec/changes/`, `openspec/specs/` or `openspec/ears.yaml`. When it also changes a different file, the same runs as an integration pull request |
+| Integration, one for each wave | The code of the changes of the wave, from the integration branch of the wave. Each complete change is archived | A full run for the first push. A later push gets a full run when it changes code, and a light run when the same code already passed in this pull request |
+| Release, one | The release pull request, with the document updates and the archive of each change that no wave archived | The same as an integration pull request |
 
-A campaign with one wave has three pull requests. Each more wave adds one pull request and one full CI run. A fix that is not related to the campaign uses the standard flow.
+Each merge also starts one run for the push to `main`. That run is a full run when the merge has code, and a light run when the merge has only requirement files. CI keeps the record of the code that passed only for a pull request, so the run for `main` does not use it.
+
+A campaign with one wave has three pull requests. Each more wave adds one pull request, and thus a minimum of two full CI runs: one for the pull request and one for the push to `main`. A fix that is not related to the campaign uses the standard flow.
+
+A file of the factory is code for CI. A requirements pull request that also changes `SOFTWARE_FACTORY.md`, `AGENTS.md`, a skill, or a different file outside `openspec/changes/`, `openspec/specs/` and `openspec/ears.yaml` gets a full run, and its merge gets a full run for `main`. Estimate the cost of a campaign from the files that its pull requests change.
 
 #### Wave plan
 
@@ -93,8 +97,11 @@ A campaign with one wave has three pull requests. Each more wave adds one pull r
 #### Checks
 
 - A yes to the question at the start of a campaign is the explicit signal that [test-director](.agents/skills/test-director/SKILL.md) needs. After a yes, a working branch can use `Focused` mode for the capabilities of its change, or `Rapid Prototyping` mode. Report the mode and each check that you defer, as that skill tells you.
+- A merge of a working branch into the integration branch of its wave is not the merge that needs `Strict`. The testing skill has this exception for the campaign flow, in section 6 of its [invariants](.agents/skills/test-director/references/non-negotiables.md). Each other invariant of that file applies to a working branch.
+- A push of a working branch to a remote still runs the pre-push hook of `lefthook.yml`: lint, validate and test. The campaign flow does not change the hook. No CI run starts for that push, because the branch has no pull request to `main`.
 - The landing is strict. The integration branch of a wave graduates to `Strict` mode before its pull request opens. It passes the [pre-push and pre-PR gate](.agents/skills/test-director/references/strict-mode.md), which includes `mise run check`. The same rule applies to each later push.
 - Tick a task in `tasks.md` after its code passes `Strict`. Put the ticks into the first push of the integration pull request of its wave, because a later push cancels a run that is in progress.
+- A task must not need text in the description of a pull request, because the description does not exist before the first push. Record a measurement or other evidence of a task in the issue of the campaign, and verify it there. The description of the pull request then copies it.
 - Look at `smoke-tests-macos` before you merge an integration pull request. Its failure does not stop the merge, but it stops the next release.
 
 #### Reviews
@@ -139,7 +146,7 @@ An agent that works without a user needs facts to select a flow. The facts come 
 - The script is `scripts/factory-metrics.mbtx`, with a mise task. It is not in the repository at this time. It comes with the first campaign.
 - It measures the time that a run waits before it starts, the time that a run takes, the number of runs for each pull request, the number of open pull requests, and the wait for a macOS machine.
 - This file has no thresholds at this time. The first results of the script give the baseline, and the thresholds come after that.
-- Until the script is in the repository, an agent without a user uses the standard flow. The exception is a campaign for which the owner already selected the campaign flow.
+- While this file has no thresholds, an agent without a user uses the standard flow. The exception is a campaign for which the owner already selected the campaign flow. When the script is in the repository, the agent also runs it and records the report in the issue of the campaign.
 - When a campaign shows that a rule in this file is incorrect or missing, change the rule in the release pull request of that campaign. When a new measurement is necessary, add it to the script.
 
 ## Changes to the factory

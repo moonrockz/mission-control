@@ -14,6 +14,8 @@ Enter `Focused` mode **only** when the user explicitly requests it and identifie
 
 Never infer this mode silently. If the user has not explicitly asked for `Focused` (or `Rapid Prototyping`), remain in `Strict` mode.
 
+In the campaign flow of `SOFTWARE_FACTORY.md`, the yes of the user to the question at the start of the campaign is this signal for the working branches of the campaign. The capability set of a working branch is the capabilities of its change. See the campaign flow exception in section 6 of `.agents/skills/test-director/references/non-negotiables.md`.
+
 ## Mandatory disclosure
 
 In every status update or handoff while in `Focused` mode, state:
@@ -81,7 +83,7 @@ Unlike `Rapid Prototyping`, `Focused` mode does **not** cut corners on domain ri
 
 ## Graduation checklist (`Focused` -> `Strict`)
 
-Because unit, boundary, law, and in-process acceptance rigor for the selected capability is already in place, graduating from `Focused` to `Strict` focuses on full integration, E2E, and workspace-wide parity before pushing to a pull request, merging, or ticking an OpenSpec task complete:
+Because unit, boundary, law, and in-process acceptance rigor for the selected capability is already in place, graduating from `Focused` to `Strict` focuses on full integration, E2E, and workspace-wide parity before pushing to a pull request, merging, or ticking an OpenSpec task complete. In the campaign flow, the integration branch of the landing wave completes this checklist, and a merge of a working branch into it is not such a merge (section 6 of `non-negotiables.md`).
 
 - [ ] Regenerate embedded assets and bundle with `mise run web:bundle` if `apps/web/` or its dependencies changed.
 - [ ] Format all MoonBit files with `mise run format`.
