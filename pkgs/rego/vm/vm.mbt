@@ -1967,3 +1967,28 @@ pub fn eval_rule(
   }
   state.eval_data_path(path, WithScope::root(input))
 }
+
+///|
+/// Directly evaluates a `data.<path...>` rule or package document in `policy`
+/// and returns both the evaluation result (`Ok(value)` or `Err(error)`) and the
+/// exact number of VM steps consumed.
+pub fn eval_rule_counted(
+  policy : @compile.CompiledPolicy,
+  path : ArrayView[String],
+  input~ : @value.Value? = None,
+  data~ : @value.Value = @value.Value::Object(@value.RegoObject::empty()),
+  options~ : EngineOptions = EngineOptions::default(),
+) -> (Result[@value.Value?, EvalError], Int32) {
+  let state : VmState = {
+    policy,
+    static_data: data,
+    options,
+    counter: { steps: 0, limit: options.step_budget().limit(), },
+  }
+  let result : Result[@value.Value?, EvalError] = Ok(
+    state.eval_data_path(path, WithScope::root(input)),
+  ) catch {
+    err => Err(err)
+  }
+  (result, state.counter.steps)
+}

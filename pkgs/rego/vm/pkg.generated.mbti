@@ -13,6 +13,8 @@ pub fn eval_query(@compile.CompiledPolicy, @compile.CompiledQuery, input? : @val
 
 pub fn eval_rule(@compile.CompiledPolicy, ArrayView[String], input? : @value.Value?, data? : @value.Value, options? : EngineOptions) -> @value.Value? raise EvalError
 
+pub fn eval_rule_counted(@compile.CompiledPolicy, ArrayView[String], input? : @value.Value?, data? : @value.Value, options? : EngineOptions) -> (Result[@value.Value?, EvalError], Int32)
+
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror EngineError {
