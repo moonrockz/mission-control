@@ -297,6 +297,8 @@ pub(all) enum Action {
   ToggleInspectorPane(CompanionPanel)
   ToggleSecondarySidebar(SecondarySidebar)
   SetProjectHeader(ProjectHeader)
+  ToggleSectionReadingTime(@ui.SectionReadingTime)
+  ToggleVoiceNarration(@ui.VoiceNarration)
   StopApp
 }
 pub fn Action::category(Self) -> ActionCategory?
@@ -364,6 +366,8 @@ pub(all) enum ActionId {
   InspectorPaneId
   SecondarySidebarId
   ProjectHeaderId
+  SectionReadingTimeId
+  VoiceNarrationId
   StopId
 }
 pub fn ActionId::element(Self) -> String
@@ -1010,6 +1014,7 @@ pub(all) enum Effect {
   OpenLocalTab(@app.InstanceName, @reconnect.LocalLaunchUrl)
   Focus(FocusTarget)
   KeepFocus
+  KeepFocusOn(FocusTarget)
   FocusPrimarySidebarControl(PrimarySidebar)
   FocusProjectHeaderControl
   StorePrimarySidebar(PrimarySidebar)
@@ -1029,6 +1034,13 @@ pub(all) enum Effect {
   StoreColorScheme(@theme.ColorScheme)
   StoreAppearance(@theme.Appearance)
   StoreWordWrap(@ui.WordWrap)
+  StoreSectionReadingTime(@ui.SectionReadingTime)
+  StoreVoiceNarration(@ui.VoiceNarration)
+  StoreSpeechRate(@ui.SpeechRate)
+  StoreVoiceChoice(@ui.VoiceChoice)
+  SpeakChunk(session_id~ : @ui.SpeechSessionId, chunk_index~ : @ui.ChunkIndex, chunk~ : @ui.SpeechChunk, rate~ : @ui.SpeechRate, voice~ : @ui.VoiceChoice)
+  StopSpeech
+  ScrollToSpeechSection(@ui.SectionIndex)
   StoreBrand(BrandConfig)
   PickBrandImage
   CopyText(String, String)
@@ -1057,6 +1069,8 @@ pub(all) enum FocusTarget {
   PerspectiveTab(Perspective)
   WorkflowItemTrigger(Perspective, PlanView, WorkflowItemId)
   LiveItemTrigger(String)
+  ReaderListenButton
+  SettingsTestVoiceButton
 }
 pub fn FocusTarget::equal(Self, Self) -> Bool
 pub fn FocusTarget::id(Self) -> String
@@ -1465,6 +1479,14 @@ pub struct Model {
   color_scheme : @theme.ColorScheme
   appearance : @theme.Appearance
   word_wrap : @ui.WordWrap
+  section_reading_time : @ui.SectionReadingTime
+  voice_narration : @ui.VoiceNarration
+  speech_rate : @ui.SpeechRate
+  voice_choice : @ui.VoiceChoice
+  browser_lang : @ui.LanguageTag
+  voice_query : String
+  voice_lang_filter : @ui.VoiceLangFilter
+  narration : NarrationState
   diagram_zooms : ReadOnlyArray[(String, @diagrams.DiagramZoom)]
   diagram_overlay : @diagrams.DiagramOverlay?
   brand : BrandConfig
@@ -1487,8 +1509,9 @@ pub struct Model {
   sidebar_hover : SidebarHoverPopover?
   next_mutation_id : Int64
   comments : CommentsState
+  // private fields
 }
-pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, origin? : String, default_icon_url? : String?, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, navigation_pane? : NavigationPane, navigation_pane_width? : NavigationPaneWidth, secondary_sidebar? : SecondarySidebar, secondary_panel? : SecondaryPanel, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, inspector_width? : InspectorWidth, project_header? : ProjectHeader, window~ : WindowSize, color_scheme? : @theme.ColorScheme, appearance? : @theme.Appearance, word_wrap? : @ui.WordWrap, brand? : BrandConfig) -> Self
+pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, origin? : String, default_icon_url? : String?, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, navigation_pane? : NavigationPane, navigation_pane_width? : NavigationPaneWidth, secondary_sidebar? : SecondarySidebar, secondary_panel? : SecondaryPanel, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, inspector_width? : InspectorWidth, project_header? : ProjectHeader, window~ : WindowSize, color_scheme? : @theme.ColorScheme, appearance? : @theme.Appearance, word_wrap? : @ui.WordWrap, section_reading_time? : @ui.SectionReadingTime, voice_narration? : @ui.VoiceNarration, speech_rate? : @ui.SpeechRate, voice_choice? : @ui.VoiceChoice, browser_lang? : @ui.LanguageTag, brand? : BrandConfig) -> Self
 pub fn Model::active_comments_load(Self) -> CommentsLoad
 pub fn Model::active_dictionary_load(Self) -> DictionaryLoad
 pub fn Model::active_intent_load(Self) -> IntentLoad
@@ -1498,6 +1521,7 @@ pub fn Model::active_live_intent(Self) -> @app.WorkspaceIntent?
 pub fn Model::active_live_knowledge(Self) -> @app.WorkspaceKnowledge?
 pub fn Model::active_live_sdlc(Self) -> @app.WorkspaceSdlc?
 pub fn Model::active_mockup(Self) -> MockupWorkspace
+pub fn Model::active_narration_section(Self, @ui.DocumentKey) -> @ui.SectionIndex?
 pub fn Model::active_sdlc_load(Self) -> SdlcLoad
 pub fn Model::active_sources_load(Self) -> SourcesLoad
 pub fn Model::active_workspace_id(Self) -> @app.WorkspaceId?
@@ -1515,6 +1539,7 @@ pub fn Model::config_editor_text(Self, @app.ConfigFileScope) -> String
 pub fn Model::config_file_entry(Self, @app.ConfigFileScope) -> @app.ConfigFileEntry?
 pub fn Model::diagram_zoom(Self, String) -> @diagrams.DiagramZoom
 pub fn Model::dictionary_load(Self, @app.WorkspaceId) -> DictionaryLoad
+pub fn Model::document_reading(Self, doc_key~ : String, doc_title~ : String, lines~ : ReadOnlyArray[String], has_frontmatter? : Bool) -> @ui.DocumentReading
 pub fn Model::document_text_load(Self, CommentDocKey) -> DocumentTextLoad?
 pub fn Model::equal(Self, Self) -> Bool
 pub fn Model::has_perspectives(Self) -> Bool
@@ -1529,6 +1554,7 @@ pub fn Model::is_over(Self) -> Bool
 pub fn Model::is_project_collapsed(Self, @app.ProjectId) -> Bool
 pub fn Model::knowledge_load(Self, @app.WorkspaceId) -> KnowledgeLoad
 pub fn Model::live_inspector_item_id(Self) -> String?
+pub fn Model::narration_view_status(Self, @ui.DocumentKey) -> @ui.NarrationViewStatus
 pub fn Model::not_equal(Self, Self) -> Bool
 pub fn Model::open_comment_document(Self) -> OpenCommentDocument?
 pub fn Model::open_document_has_comments(Self) -> Bool
@@ -1715,6 +1741,18 @@ pub(all) enum Msg {
   CompanionPanelToggled
   WordWrapToggled
   WordWrapChosen(@ui.WordWrap)
+  SpeechRateChosen(@ui.SpeechRate)
+  VoiceChoiceChosen(@ui.VoiceChoice)
+  VoiceQueryChanged(String)
+  VoiceLangFilterChosen(@ui.VoiceLangFilter)
+  SpeechAvailabilityReported(@ui.SpeechAvailability)
+  NarrationStartRequested(@ui.SpeechScript, NarrationStartTarget)
+  NarrationPauseRequested
+  NarrationResumeRequested
+  NarrationStopRequested
+  NarrationStepSection(@ui.SectionStep)
+  SpeechChunkEnded(@ui.SpeechSessionId, @ui.ChunkIndex)
+  SpeechChunkFailed(@ui.SpeechSessionId, @ui.ChunkIndex, @ui.SpeechFailure)
   DiagramZoomChanged(String, @diagrams.DiagramZoom)
   DiagramOverlayOpened(@diagrams.DiagramOverlay)
   DiagramOverlayClosed
@@ -1792,6 +1830,57 @@ pub fn NamedGraphFilter::label(Self) -> String
 pub fn NamedGraphFilter::matches(Self, NamedGraph) -> Bool
 pub fn NamedGraphFilter::not_equal(Self, Self) -> Bool
 pub fn NamedGraphFilter::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub enum NarrationOwner {
+  DocumentReader
+  SettingsPreview
+}
+pub fn NarrationOwner::equal(Self, Self) -> Bool
+pub fn NarrationOwner::not_equal(Self, Self) -> Bool
+pub fn NarrationOwner::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub enum NarrationPlayback {
+  Stopped
+  Speaking(session_id~ : @ui.SpeechSessionId, script~ : @ui.SpeechScript, chunk_index~ : @ui.ChunkIndex, owner~ : NarrationOwner)
+  Paused(session_id~ : @ui.SpeechSessionId, script~ : @ui.SpeechScript, chunk_index~ : @ui.ChunkIndex, owner~ : NarrationOwner)
+}
+pub fn NarrationPlayback::chunk_index(Self) -> @ui.ChunkIndex?
+pub fn NarrationPlayback::equal(Self, Self) -> Bool
+pub fn NarrationPlayback::is_paused(Self) -> Bool
+pub fn NarrationPlayback::is_speaking(Self) -> Bool
+pub fn NarrationPlayback::is_stopped(Self) -> Bool
+pub fn NarrationPlayback::not_equal(Self, Self) -> Bool
+pub fn NarrationPlayback::owner(Self) -> NarrationOwner?
+pub fn NarrationPlayback::script(Self) -> @ui.SpeechScript?
+pub fn NarrationPlayback::session_id(Self) -> @ui.SpeechSessionId?
+pub fn NarrationPlayback::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NarrationStartTarget {
+  FromDocument
+  FromSection(@ui.SectionIndex)
+  VoicePreview
+}
+pub fn NarrationStartTarget::equal(Self, Self) -> Bool
+pub fn NarrationStartTarget::not_equal(Self, Self) -> Bool
+pub fn NarrationStartTarget::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct NarrationState {
+  next_session : @ui.SpeechSessionId
+  availability : @ui.SpeechAvailability
+  playback : NarrationPlayback
+  last_error : @ui.SpeechFailure?
+}
+pub fn NarrationState::can_speak(Self) -> Bool
+pub fn NarrationState::equal(Self, Self) -> Bool
+pub fn NarrationState::initial() -> Self
+pub fn NarrationState::is_active(Self) -> Bool
+pub fn NarrationState::not_equal(Self, Self) -> Bool
+pub fn NarrationState::to_repr(Self) -> @debug.Repr
+pub fn NarrationState::voices(Self) -> ReadOnlyArray[@ui.SpeechVoiceInfo]
 
 #derive(Eq, @debug.Debug)
 pub struct NavHistory {
@@ -2171,6 +2260,7 @@ pub(all) enum SettingsTab {
   Scorecards
   Mounts
   Appearance
+  Reading
   Perspectives
 }
 pub fn SettingsTab::equal(Self, Self) -> Bool

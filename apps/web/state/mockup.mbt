@@ -2188,17 +2188,21 @@ pub fn kb_documents() -> ReadOnlyArray[KbDocument] {
     {
       id: KbSddPolicy,
       title: "Org SDD & Rego Policy Pack",
-      path: "mounts/org-policy/pci-dict.rego",
+      path: "mounts/org-policy/pci-dict.md",
       kind: KbPolicy,
       source: MountedRo,
       trust_tier: "Mounted Policy (RO)",
       summary: "Enforces EARS compliance, Scorecard floor >= 85, and canonical SKOS dictionary terms.",
       paragraphs: [policy_p1],
       source_lines: [
-        "package org.pci_dict",
+        "---",
+        "id: POLICY-PCI-DICT",
+        "source: urn:acme:pci:v2",
+        "trust: mounted-readonly",
+        "---",
+        "# Org SDD & Rego Policy Pack",
         "",
-        "# \{spans_plain_text(policy_p1)}",
-        "deny[msg] { contains(input.text, \"CC#\") }",
+        spans_plain_text(policy_p1),
       ],
       links: [KbPciRunbook, KbLedgerSpec],
       concepts: [DeprecatedCc, Pan],
@@ -2440,9 +2444,11 @@ pub fn doc_content(doc_id : ReviewDocId, item : WorkflowItem) -> DocContent {
         source_lines: [
           "# Design: \{item.title}",
           "",
-          "## Decisions",
-          "- \{spans_plain_text(p1)}",
-          "- \{spans_plain_text(p2)}",
+          "## Architecture Boundary",
+          spans_plain_text(p1),
+          "",
+          "## Audit Telemetry",
+          spans_plain_text(p2),
         ],
       }
     }
@@ -2492,8 +2498,11 @@ pub fn doc_content(doc_id : ReviewDocId, item : WorkflowItem) -> DocContent {
         source_lines: [
           "# ADR for \{item.title}",
           "",
-          "Status: Accepted",
-          "Decision: \{spans_plain_text(p1)}",
+          "## Decision",
+          spans_plain_text(p1),
+          "",
+          "## Rejected Alternatives",
+          spans_plain_text(p2),
         ],
       }
     }
@@ -2516,8 +2525,11 @@ pub fn doc_content(doc_id : ReviewDocId, item : WorkflowItem) -> DocContent {
         source_lines: [
           "# Platform Runbook (\{item.title})",
           "",
-          "1. \{spans_plain_text(p1)}",
-          "2. \{spans_plain_text(p2)}",
+          "## Telemetry Verification",
+          spans_plain_text(p1),
+          "",
+          "## Security Audit",
+          spans_plain_text(p2),
         ],
       }
     }
@@ -2540,13 +2552,11 @@ pub fn doc_content(doc_id : ReviewDocId, item : WorkflowItem) -> DocContent {
         source_lines: [
           "# Tasks: \{item.title}",
           "",
-          "- [x] 1.1 Implement pure boundary rules",
-          "- [x] 1.2 Record structured audit telemetry",
-          if item.progress.is_complete() {
-            "- [x] 1.3 Run verification suite"
-          } else {
-            "- [ ] 1.3 Run verification suite"
-          },
+          "## Checklist Status",
+          spans_plain_text(p1),
+          "",
+          "## Gate Readiness",
+          spans_plain_text(p2),
         ],
       }
     }

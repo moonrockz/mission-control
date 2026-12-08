@@ -1336,6 +1336,7 @@ pub(all) enum SettingsTab {
   Scorecards
   Mounts
   Appearance
+  Reading
   Perspectives
 }
 

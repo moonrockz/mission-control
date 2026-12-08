@@ -12,7 +12,6 @@ using @state {
   type Model,
   type Msg,
   type NamedGraphFilter,
-  type ProseSpan,
   concept_matches_filter,
   default_concept_card,
   kb_doc_matches_filter,
@@ -28,8 +27,6 @@ using @ui {
   type DockPanel,
   type PerspectiveView,
   type WordWrap,
-  ears_keyword_span,
-  prose_term_button,
   side_panel_header,
   status_notice_card,
 }
@@ -37,24 +34,6 @@ using @ui {
 ///|
 fn live_intent_status_view(title : String, detail : String) -> @html.Html {
   status_notice_card(title, detail)
-}
-
-///|
-fn render_prose_spans_with(
-  spans : ReadOnlyArray[ProseSpan],
-  on_term : (ConceptId) -> @cmd.Cmd,
-) -> Array[@html.Html] {
-  spans
-  .iter()
-  .map(span => {
-    match span {
-      Plain(text) => @html.text(text)
-      Keyword(kw) => ears_keyword_span(kw)
-      Term(concept, label, deprecated~) =>
-        prose_term_button(label, deprecated~, on_click=on_term(concept))
-    }
-  })
-  .to_array()
 }
 
 ///|
@@ -156,23 +135,6 @@ fn with_comments_panel(
       ]
     None => [first]
   }
-}
-
-///|
-/// The lines of a Markdown document after its YAML frontmatter: the lines after
-/// the second `---` line when the first line is `---`, or else all lines.
-fn body_after_frontmatter(
-  lines : ReadOnlyArray[String],
-) -> ReadOnlyArray[String] {
-  guard lines.get(0).map(line => line.trim()) == Some("---") else {
-    return lines
-  }
-  for index in 1..<lines.length() {
-    if lines[index].trim() == "---" {
-      return ReadOnlyArray::from_array(lines.iter().drop(index + 1).collect())
-    }
-  }
-  lines
 }
 
 ///|

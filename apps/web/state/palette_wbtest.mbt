@@ -344,6 +344,8 @@ test "the arrow keys go through the results and around" {
     ConfigEditorId(Global),
     DiagnosticsId,
     PrimarySidebarId,
+    SectionReadingTimeId,
+    VoiceNarrationId,
     StopId,
     OpenId(id(1)),
   ]
@@ -569,7 +571,7 @@ test "each entry has its own element" {
     "palette-nav-forward", "palette-settings", "palette-config-project", "palette-config-local-override",
     "palette-config-user", "palette-config-global", "palette-diagnostics", "palette-primary-sidebar",
     "palette-navigation-pane", "palette-inspector-pane", "palette-secondary-sidebar",
-    "palette-stop",
+    "palette-section-reading-time", "palette-voice-narration", "palette-stop",
   ])
 }
 
@@ -627,7 +629,8 @@ test "command palette parses mode and category prefixes and filters accurately" 
   assert_eq(pref_titles, [
     "Preferences: Open Settings (UI)", "Preferences: Open Project Config (TOML)",
     "Preferences: Open Local Override Config (TOML)", "Preferences: Open User Config (TOML)",
-    "Preferences: Open Global Config (TOML)",
+    "Preferences: Open Global Config (TOML)", "Preferences: Show per-section reading times",
+    "Preferences: Disable voice narration",
   ])
   let user_cfg = view.model.results("> user config")
   assert_eq(user_cfg.map(Action::display_title), [

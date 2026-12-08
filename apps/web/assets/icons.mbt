@@ -113,6 +113,14 @@ pub(all) enum Icon {
   Columns
   /// A speech bubble, for the comments of a document.
   MessageSquare
+  /// A clock face, for estimated reading time.
+  Clock
+  /// A speaker with sound waves, for voice narration.
+  Volume2
+  /// A muted speaker, for disabled or unavailable voice narration.
+  VolumeX
+  /// A square stop mark, for stopping playback.
+  Square
 }
 
 ///|
@@ -174,6 +182,10 @@ pub fn Icon::all() -> ReadOnlyArray[Icon] {
     List,
     Columns,
     MessageSquare,
+    Clock,
+    Volume2,
+    VolumeX,
+    Square,
   ]
 }
 
@@ -231,6 +243,10 @@ pub fn Icon::svg_source(self : Icon) -> String {
     List => svg.icons.list_svg
     Columns => svg.icons.columns_svg
     MessageSquare => svg.icons.message_square_svg
+    Clock => svg.icons.clock_svg
+    Volume2 => svg.icons.volume_2_svg
+    VolumeX => svg.icons.volume_x_svg
+    Square => svg.icons.square_svg
   }
 }
 

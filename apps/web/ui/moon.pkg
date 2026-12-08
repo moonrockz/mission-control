@@ -17,6 +17,7 @@ import {
   "moonbitlang/editor/viewer/common/model" @ed_model,
   "moonbitlang/editor/viewer/common/services" @ed_services,
   "moonbitlang/editor/viewer/html" @ed_html,
+  "moonrockz/mdc",
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-web/assets",
   "moonrockz/mission-control-web/diagrams",

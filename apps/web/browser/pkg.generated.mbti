@@ -12,6 +12,8 @@ import {
 }
 
 // Values
+pub fn browser_language() -> @ui.LanguageTag
+
 pub fn copy_code_text(String, String) -> Unit
 
 pub fn diagram_host() -> @diagrams.DiagramHost
@@ -22,11 +24,15 @@ pub fn focus_element_or_fallback_cmd(String, String) -> @cmd.Cmd
 
 pub fn hide_dialog_cmd(String) -> @cmd.Cmd
 
+pub fn init_speech_cmd(saved_voice? : @ui.VoiceChoice, @cmd.Emit[@state.Msg]) -> @cmd.Cmd
+
 pub fn instance_mark() -> String
 
 pub fn is_mac() -> Bool
 
 pub fn keep_focus_cmd(String) -> @cmd.Cmd
+
+pub fn keep_focus_or_fallback_cmd(String, String) -> @cmd.Cmd
 
 pub fn navigate_to_local_url_cmd(@reconnect.LocalLaunchUrl) -> @cmd.Cmd
 
@@ -52,11 +58,17 @@ pub fn redeem_token_js(String, (String) -> Unit) -> Unit
 
 pub fn replace_hash_cmd(String) -> @cmd.Cmd
 
+pub fn scroll_to_speech_section_cmd(@ui.SectionIndex) -> @cmd.Cmd
+
 pub fn show_dialog_cmd(String) -> @cmd.Cmd
 
 pub fn show_element_cmd(String) -> @cmd.Cmd
 
 pub fn show_source_mark_cmd(String, String) -> @cmd.Cmd
+
+pub fn speak_chunk_cmd(session_id~ : @ui.SpeechSessionId, chunk_index~ : @ui.ChunkIndex, chunk~ : @ui.SpeechChunk, rate~ : @ui.SpeechRate, voice~ : @ui.VoiceChoice, @cmd.Emit[@state.Msg]) -> @cmd.Cmd
+
+pub fn stop_speech_cmd() -> @cmd.Cmd
 
 pub fn store_text(String, String) -> Unit
 
@@ -71,6 +83,8 @@ pub fn sync_config_editor_cmd(@state.Model, @cmd.Emit[@state.Msg]) -> @cmd.Cmd
 pub fn sync_diagnostics_splitter_cmd(@cmd.Emit[@state.Msg]) -> @cmd.Cmd
 
 pub fn sync_diagram_pan_cmd() -> @cmd.Cmd
+
+pub fn sync_saved_voice(@ui.VoiceChoice) -> Unit
 
 pub fn sync_sidebar_hover_cmd(@cmd.Emit[@state.Msg], hover_active? : Bool) -> @cmd.Cmd
 

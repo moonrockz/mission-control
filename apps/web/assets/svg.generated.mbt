@@ -87,6 +87,14 @@ let _embed_check_svg : String =
   #|
 
 ///|
+let _embed_clock_svg : String =
+  #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  #|  <path d="M12 6v6l4 2" />
+  #|  <circle cx="12" cy="12" r="10" />
+  #|</svg>
+  #|
+
+///|
 let _embed_close_svg : String =
   #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   #|  <path d="M6 6l12 12M18 6L6 18" />
@@ -164,6 +172,13 @@ let _embed_shield_svg : String =
   #|
 
 ///|
+let _embed_square_svg : String =
+  #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  #|  <path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />
+  #|</svg>
+  #|
+
+///|
 let _embed_wrench_svg : String =
   #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   #|  <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
@@ -237,6 +252,24 @@ let _embed_settings_svg : String =
 let _embed_terminal_svg : String =
   #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   #|  <path d="M4 17l6-6-6-6M12 19h8" />
+  #|</svg>
+  #|
+
+///|
+let _embed_volume_2_svg : String =
+  #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  #|  <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z" />
+  #|  <path d="M16 9a5 5 0 0 1 0 6" />
+  #|  <path d="M19.364 18.364a9 9 0 0 0 0-12.728" />
+  #|</svg>
+  #|
+
+///|
+let _embed_volume_x_svg : String =
+  #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  #|  <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z" />
+  #|  <path d="M22 9l-6 6" />
+  #|  <path d="M16 9l6 6" />
   #|</svg>
   #|
 
@@ -376,6 +409,7 @@ pub struct IconsFixture {
   plus_svg : String
   repo_svg : String
   check_svg : String
+  clock_svg : String
   close_svg : String
   pause_svg : String
   power_svg : String
@@ -387,6 +421,7 @@ pub struct IconsFixture {
   pencil_svg : String
   search_svg : String
   shield_svg : String
+  square_svg : String
   wrench_svg : String
   columns_svg : String
   monitor_svg : String
@@ -398,6 +433,8 @@ pub struct IconsFixture {
   minimize_svg : String
   settings_svg : String
   terminal_svg : String
+  volume_2_svg : String
+  volume_x_svg : String
   book_open_svg : String
   file_text_svg : String
   wrap_text_svg : String
@@ -431,6 +468,7 @@ pub let svg : SvgFixture = {
     plus_svg: _embed_plus_svg,
     repo_svg: _embed_repo_svg,
     check_svg: _embed_check_svg,
+    clock_svg: _embed_clock_svg,
     close_svg: _embed_close_svg,
     pause_svg: _embed_pause_svg,
     power_svg: _embed_power_svg,
@@ -442,6 +480,7 @@ pub let svg : SvgFixture = {
     pencil_svg: _embed_pencil_svg,
     search_svg: _embed_search_svg,
     shield_svg: _embed_shield_svg,
+    square_svg: _embed_square_svg,
     wrench_svg: _embed_wrench_svg,
     columns_svg: _embed_columns_svg,
     monitor_svg: _embed_monitor_svg,
@@ -453,6 +492,8 @@ pub let svg : SvgFixture = {
     minimize_svg: _embed_minimize_svg,
     settings_svg: _embed_settings_svg,
     terminal_svg: _embed_terminal_svg,
+    volume_2_svg: _embed_volume_2_svg,
+    volume_x_svg: _embed_volume_x_svg,
     book_open_svg: _embed_book_open_svg,
     file_text_svg: _embed_file_text_svg,
     wrap_text_svg: _embed_wrap_text_svg,

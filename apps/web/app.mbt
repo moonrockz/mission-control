@@ -38,9 +38,19 @@ fn effect_command(
       @browser.navigate_to_local_url_cmd(url)
     OpenLocalTab(instance, url) =>
       @browser.open_local_tab_cmd(instance, url, emit)
+    Focus(SettingsTestVoiceButton) =>
+      @browser.focus_element_or_fallback_cmd(
+        @ui.settings_test_voice_button_id, @state.settings_back_id,
+      )
     Focus(target) =>
       @browser.focus_element_or_fallback_cmd(target.id(), @state.main_title_id)
     KeepFocus => @browser.keep_focus_cmd(@state.main_title_id)
+    KeepFocusOn(SettingsTestVoiceButton) =>
+      @browser.keep_focus_or_fallback_cmd(
+        @ui.settings_test_voice_button_id, @state.settings_back_id,
+      )
+    KeepFocusOn(target) =>
+      @browser.keep_focus_or_fallback_cmd(target.id(), @state.main_title_id)
     FocusPrimarySidebarControl(state) =>
       @browser.keep_focus_cmd(state.control_id())
     FocusProjectHeaderControl =>
@@ -105,6 +115,38 @@ fn effect_command(
       @cmd.custom_cmd(_ => {
         @browser.store_text(@ui.word_wrap_key, word_wrap.stored())
       })
+    StoreSectionReadingTime(section_reading_time) =>
+      @cmd.custom_cmd(_ => {
+        @browser.store_text(
+          @ui.section_reading_time_key,
+          section_reading_time.stored(),
+        )
+      })
+    StoreVoiceNarration(voice_narration) =>
+      @cmd.custom_cmd(_ => {
+        @browser.store_text(@ui.voice_narration_key, voice_narration.stored())
+      })
+    StoreSpeechRate(speech_rate) =>
+      @cmd.custom_cmd(_ => {
+        @browser.store_text(@ui.speech_rate_key, speech_rate.stored())
+      })
+    StoreVoiceChoice(voice_choice) =>
+      @cmd.custom_cmd(_ => {
+        @browser.store_text(@ui.voice_choice_key, voice_choice.stored())
+        @browser.sync_saved_voice(voice_choice)
+      })
+    SpeakChunk(session_id~, chunk_index~, chunk~, rate~, voice~) =>
+      @browser.speak_chunk_cmd(
+        session_id~,
+        chunk_index~,
+        chunk~,
+        rate~,
+        voice~,
+        emit,
+      )
+    StopSpeech => @browser.stop_speech_cmd()
+    ScrollToSpeechSection(section_index) =>
+      @browser.scroll_to_speech_section_cmd(section_index)
     StoreBrand(brand) =>
       @cmd.custom_cmd(_ => @browser.store_text(@state.brand_key, brand.stored()))
     PickBrandImage =>
@@ -294,6 +336,11 @@ pub fn app(
   color_scheme~ : @theme.ColorScheme = Moonrockz,
   appearance~ : @theme.Appearance = System,
   word_wrap~ : @ui.WordWrap = @ui.WordWrap::default(),
+  section_reading_time~ : @ui.SectionReadingTime = @ui.SectionReadingTime::default(),
+  voice_narration~ : @ui.VoiceNarration = @ui.VoiceNarration::default(),
+  speech_rate~ : @ui.SpeechRate = @ui.SpeechRate::default(),
+  voice_choice~ : @ui.VoiceChoice = @ui.VoiceChoice::default(),
+  browser_lang~ : @ui.LanguageTag = @ui.LanguageTag::default(),
   brand~ : @state.BrandConfig = @state.BrandConfig::default(),
 ) -> @rabbita.Val[@html.Html] {
   let host = @browser.diagram_host()
@@ -321,10 +368,16 @@ pub fn app(
           color_scheme~,
           appearance~,
           word_wrap~,
+          section_reading_time~,
+          voice_narration~,
+          speech_rate~,
+          voice_choice~,
+          browser_lang~,
           brand~,
         ),
         @cmd.batch([
           @connection.run_connection_cmd(connection, emit),
+          @browser.init_speech_cmd(saved_voice=voice_choice, emit),
           @browser.sync_sidebar_splitter_cmd(emit),
           @browser.sync_diagnostics_splitter_cmd(emit),
           @browser.sync_sidebar_hover_cmd(emit),
