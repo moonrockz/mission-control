@@ -389,7 +389,7 @@ fn policies_dock_panel(
       id=@state.rules_policy_option_id(AllRules),
       type_="button",
       class="mc-rules-policy-opt",
-      attrs=policy_keydown(AllRules)
+      attrs=policy_keydown(selected)
         .role("option")
         .aria_selected(all_selected.to_string())
         .tabindex(if all_selected { 0 } else { -1 })
@@ -422,7 +422,7 @@ fn policies_dock_panel(
           id=@state.rules_policy_option_id(choice),
           type_="button",
           class="mc-rules-policy-opt",
-          attrs=policy_keydown(choice)
+          attrs=policy_keydown(selected)
             .role("option")
             .aria_selected(is_sel.to_string())
             .tabindex(if is_sel { 0 } else { -1 })
@@ -1361,7 +1361,7 @@ fn rule_detail_pane(
                 alt=event.alt_key(),
                 meta=event.meta_key(),
                 shift=event.shift_key(),
-                t,
+                tab,
               ) {
               Some(msg) => {
                 event.prevent_default()

@@ -2374,10 +2374,8 @@ test("Rules view opens from the palette, navigates a refused replacement with ke
   await title(page, "rules-view-demo");
 
   // Open Rules from the command palette using the keyboard.
-  await page.keyboard.press("Control+k");
-  const paletteInput = page.getByRole("combobox", { name: /Command palette|Search/i }).or(page.locator(".mc-palette-input")).first();
-  await expect(paletteInput).toBeVisible();
-  await paletteInput.fill("rules");
+  await openPalette(page);
+  await palette(page).fill("Open Rules");
   await page.keyboard.press("Enter");
 
   // Wait for Policies listbox and navigate to rules/team-design.yaml with keyboard.
@@ -2389,7 +2387,9 @@ test("Rules view opens from the palette, navigates a refused replacement with ke
   await expect(teamDesignOpt).toBeVisible();
   for (let i = 0; i < 20; i++) {
     if ((await teamDesignOpt.getAttribute("aria-selected")) === "true") break;
+    const prevId = await policyListbox.locator('[role="option"][aria-selected="true"]').getAttribute("id");
     await page.keyboard.press("ArrowDown");
+    await expect(policyListbox.locator('[role="option"][aria-selected="true"]')).not.toHaveAttribute("id", prevId);
   }
   await expect(teamDesignOpt).toHaveAttribute("aria-selected", "true");
 
@@ -2401,7 +2401,9 @@ test("Rules view opens from the palette, navigates a refused replacement with ke
   await ruleListbox.locator('[role="option"][tabindex="0"]').focus();
   for (let i = 0; i < 10; i++) {
     if ((await targetRuleOpt.getAttribute("aria-selected")) === "true") break;
+    const prevId = await ruleListbox.locator('[role="option"][aria-selected="true"]').getAttribute("id");
     await page.keyboard.press("ArrowDown");
+    await expect(ruleListbox.locator('[role="option"][aria-selected="true"]')).not.toHaveAttribute("id", prevId);
   }
   await expect(targetRuleOpt).toHaveAttribute("aria-selected", "true");
 
@@ -2411,8 +2413,9 @@ test("Rules view opens from the palette, navigates a refused replacement with ke
   await page.keyboard.press("ArrowRight");
   const layersTab = page.getByRole("tab", { name: "Layers", exact: true });
   await expect(layersTab).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("tabpanel")).toContainText(/Refused/i);
-  await expect(page.getByRole("tabpanel")).toContainText("openspec-requirement-no-shall");
+  const layersPanel = page.getByRole("tabpanel", { name: "Layers" });
+  await expect(layersPanel).toContainText(/Refused/i);
+  await expect(layersPanel).toContainText("openspec-requirement-no-shall");
 
   // At a 40rem (640px) viewport, the listbox hides and the native <select> picker selects the pack.
   await page.setViewportSize({ width: 640, height: 800 });
