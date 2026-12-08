@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Default weights of the OpenSpec rules
-The OpenSpec profile SHALL give the rule `openspec-requirement-no-shall` the default weight 12, the rule `openspec-requirement-no-scenario` the default weight 8, and each other rule of the OpenSpec checks the default weight zero. The profile SHALL declare, as the scored parts of these two rules, the parts of the requirements that the two checks read: each requirement of a specification, and each requirement of the `ADDED` and `MODIFIED` sections of a spec delta.
+The OpenSpec profile SHALL give the rule `openspec-requirement-no-shall` the default weight 12, the rule `openspec-requirement-no-scenario` the default weight 8, and each other rule of the OpenSpec checks the default weight zero. The two checks SHALL read the requirements from the projection of the resource view. The profile SHALL declare, as their scored parts, the parts of the requirements that the checks read: of a specification, and of the `ADDED` and `MODIFIED` sections of a spec delta.
 
 #### Scenario: Requirement without a scenario
 - **WHEN** a spec of a live change has the requirement `Hide status` with no scenario
@@ -28,6 +28,10 @@ The OpenSpec profile SHALL give the rule `openspec-requirement-no-shall` the def
 #### Scenario: Section that a pack names a requirement
 - **WHEN** a classifier rule of a pack that the configuration names gives the fact `type: Requirement` to the section `Notes` of a spec delta
 - **THEN** the section `Notes` is not a scored part of the two rules, because the two checks do not read it
+
+#### Scenario: Requirement heading inside a list item
+- **WHEN** a specification has the heading `### Requirement: Example` inside a list item, and no scenario for it
+- **THEN** neither rule reports `Example`, and the specification has no scored part for it
 
 #### Scenario: Check without a weight
 - **WHEN** `openspec-requirement-not-ears` reports a sentence

@@ -25,7 +25,7 @@ See [proposal.md](proposal.md) for the motivation. This section has only the fac
 | `add-resource-read-model` | `ResourceView` with its `Subject`, its fingerprint, its `Outline` of `Part` values with a `PartKey`, and its classification facts (its VIEW-1, FACT-1 and FACT-2) | The parts that a rule selects, the fingerprint of a scorecard, and the form of a containment fact |
 | `add-resource-read-model` | The selector key `part` with a mapping of facts, and the check `parts` (its RULE-1) | The selected parts of a scoring rule in a pack |
 | `add-resource-read-model` | The origin of each fact, and the facts that a rule counts (its TRUST-1): the facts that the layer of the rule trusts, or each fact when the rule has the permit for the facts of lower layers. `PlannedRule::counted_facts(view)` gives the view with these facts, and the selector and the checks of one rule read only that view. | The scored parts of a rule (SCORE-2), the members of a container (CONT-1), and the rule that a lower layer makes no scoring rule (RULE-2) |
-| `add-resource-read-model` | `SpecModel::of_view(view, text)`, which reads only the facts that built-in code trusts (its OSP-2) | The scored parts of the two requirement rules (SCORE-2) |
+| `add-resource-read-model` | `SpecModel::of_view(view, text, dialects?)`, which reads only the facts that built-in code trusts and parses the requirement text again with the dialects of the caller (its OSP-2) | The scored parts of the two requirement rules (SCORE-2) |
 | `add-resource-read-model` | The pure function of the server that makes a view, `resource_view_of(text, context)` in `pkgs/server/core`. Its `ViewContext` has the classifiers and the facts of the caller (its SRV-1) | The containment facts (CONT-1) and the classifiers of the plan (SRV-1) |
 | `add-resource-read-model` | The requirement that the reply of `read_resource_view` gives each fact with each origin that its producers have | The origin of a fact of a workspace pack (SRV-1) |
 | `add-rego-classifier-tier` | The definition of an empty spec delta of the OpenSpec adapter (`Empty spec delta diagnostic` of `app/openspec-adapter`), and the limits that the host sets for a Rego classifier | `openspec-spec-no-requirements` (RULE-3), and the views of the server (SRV-1) |
@@ -89,7 +89,7 @@ The selector and the check have the form of RULE-1 of the change `add-resource-r
 
 ### RULE-1. A scoring rule is a rule of the plan that has a weight
 
-A rule gets one new property, its weight in points. A rule with a weight of more than zero is a scoring rule. A rule with the weight zero reports findings as before, takes no points, and makes no target a scored target.
+A rule gets one new property, its weight in points. An active rule of a plan with an effective weight of more than zero is a scoring rule. A rule with the weight zero, and a rule that a layer turned off or replaced, reports no finding that takes points and makes no target a scored target. `RulePlan::scoring_rules()` gives the scoring rules of a plan. The rubric, the scoring core and the Rules view of `add-rule-views` use this one function, so a disabled or a replaced rule with a weight is in none of them (round 2 review of `add-rule-views`).
 
 The weight is the points that one finding of the rule costs. In the example, the finding of `openspec-requirement-no-scenario` on `Hide status` costs 8 points.
 
@@ -126,6 +126,19 @@ The settings get one new key, `weight`, in the `kb` section and in the bundle la
 One consequence of that decision is not a separate decision. The adversarial review showed that the TOML reader gives one value for `100.00000000000000001` and for `100.0`. The shortest text that gives that number is `100`, so the number `100.00000000000000001` is the weight 100, and the settings report no problem. The text `"100.00000000000000001"` has more than 6 decimal places, so the settings refuse it. The guide says to use a text when each digit matters.
 
 The weight of a pack rule is read from the text of the YAML value, not through a `Double`. The adversarial review verified that the pack reader keeps the text of a number as it is written: with `moonbit-community/yaml@0.0.10`, the texts `0.10000000000000001`, `100.00000000000000001` and `1e0` came back with no change. The points grammar then refuses each of these three texts (SCORE-1). Task 2.2 keeps a test for this.
+
+A rule of the merge itself (`rule-override-refused`, `rule-disabled`, `rule-pack-invalid`) reports about the plan: its subject is the configuration, a pack or a policy file. The round 2 review showed that a weight on such a rule made each refusal a rule problem (SCORE-6), so one refused change of a bundle failed the gates of each item. A finding of a rule of the merge itself takes no points and makes no rule problem, also when the configuration gives the rule a weight. A source of the policy root that does not load has its own rule problem, which does not need these findings (SCORE-6). A finding about a document, such as a finding of a classifier rule that failed in `add-rego-classifier-tier`, takes points as each other finding does.
+
+#### What a bundle pack can do to a score
+
+The owner gave this law to this change on 2026-12-07 (the text of the Rules view belongs to `add-rule-views`). A pack of a bundle layer changes a score in two ways only:
+
+- A replacement that the policy root permits: the policy root marks a scoring rule as overridable, and a rule of the bundle replaces it (RULE-4). The new rule has the weight zero, so the points of the old rule go.
+- Facts that a rule with the permit counts: the policy root gives a scoring rule the permit for the facts of lower layers, and a classifier of the bundle changes its targets (SCORE-2).
+
+The rules of the bundle pack have the weight zero, so their own findings take no points. The round 2 review of `add-rule-views` showed that a view that says "the rules of this pack cannot change a score" is false for the first way. The Rules view describes an applied replacement on each rule that it changes.
+
+The round 2 review found a third way that this design did not close. Validation gives each check the profile definitions of each profile of the plan, such as the vocabulary of the fields (`pkgs/okf/packs/layers.mbt:385`). A bundle pack with only a vocabulary changed the result of a profile rule of the policy root from one finding to none, with no permit and no replacement. With the weight 8, the document went from 92 to 100. Open question 1 asks the owner to close this way. Until the owner answers, the law of TEST-1 does not have this input.
 
 Alternative: a weight only in the rule source, with no key in the layers. A team must then copy a rule to change one number, and the rubric cannot say who changed a weight.
 
@@ -183,7 +196,7 @@ A rule of the merge itself goes through the same two steps. On `main`, `Merge::a
 
 A rule of a built-in rule set has the mark from the merge (`RulePlan::merge`, `layers.mbt:501`, and `Overridable rules` of `cli/configuration`), so a bundle layer can replace an OKF conformance rule or an advisory rule, as before. A rule from a source of the policy root has the mark only when the configuration says so. The scoring rules of the server are such rules (SRV-1).
 
-A replacement that this rule permits can remove points, because the new rule is a rule of a lower layer and has the weight zero (RULE-2). That is the meaning of the mark: the policy root lets a lower layer weaken the rule.
+A replacement that this rule permits can remove points, because the new rule is a rule of a lower layer and has the weight zero (RULE-2). That is the meaning of the mark: the policy root lets a lower layer weaken the rule. It is one of the two ways in which a bundle pack changes a score (RULE-2, "What a bundle pack can do to a score").
 
 A standalone Rego policy gets the same test, because `RegoSource` uses the same `Merge::add` (`layers.mbt:421`).
 
@@ -222,36 +235,57 @@ Alternative: a fixed scale of two decimal places in an integer. It refuses `0.12
 
 ### SCORE-2. A finding takes points from the selected target that has it
 
-A scoring rule has selected targets in a resource view: the resource, or parts of it. The source of the rule says which parts it selects:
+A scoring rule has selected targets in a resource view: the resource, or parts of it. The validation run decides them and records them, and the scoring core reads that record (see "The selection comes from validation" below). The source of the rule says which parts it selects:
 
 | Source of the rule | Selected parts | Why the rule is valid |
 | --- | --- | --- |
 | A pack rule with the key `part` in its selector | The parts that the selector selects, as in `select: { type: Spec Delta, part: { type: Requirement } }` | The pack parser of `add-resource-read-model` refuses such a rule unless its check is `parts`. A weight does not change that rule of the parser. |
 | A pack rule without the key `part`, with each check that the pack format has, also `rego` | None. The resource is the one target. | The targets of the rule are documents, as today. |
 | A standalone Rego policy | None. The resource is the one target. | A policy has no selector. |
-| A rule in profile code | The parts that the function of the rule gives for the view | No pack text exists, so the rule of the parser does not apply. The function does not change what the check reads. It says which parts the check looks at, for the score. |
+| A rule in profile code | The selection that the function of the rule gives for the view: none, the resource, or parts | No pack text exists, so the rule of the parser does not apply. The function does not change what the check reads. It says which targets the check looks at, for the score. |
 
 A rule in code declares its scored parts with a function, next to its default weight:
 
 ```moonbit
-/// The parts that a rule in code looks at, for a score. The scoring core
-/// gives the function the view with only the facts that the rule counts, and
-/// the text of that view.
+/// What a rule looks at in one resource.
+pub(all) enum Selection {
+  NotSelected
+  Resource
+  Parts(Array[PartKey]) // at least one key
+}
+
+/// The targets that a rule in code looks at, for a score. Validation gives
+/// the function the view with only the facts that the rule counts, and the
+/// text of that view.
 pub fn Rule::with_scored_parts(
   self : Rule,
-  parts : (ResourceView, @text.DocumentText) -> Array[PartKey],
+  parts : (ResourceView, @text.DocumentText) -> Selection,
 ) -> Rule
 ```
 
+The round 2 review showed that an array of part keys is not sufficient: an empty array can say that the rule looked at the full document, or that the rule did not apply. The two dictionary rules apply only to a document that the Prose Term Audit read. Their function gives `NotSelected` for each other document, so such a document gets no 100 from them. A rule in code without a function gives `Resource` for each document that its rule set applies to.
+
 This is a proposed interface. An earlier version of this design declared a document type and a mapping of part facts. The adversarial review showed that this is not sufficient for the two requirement rules. Their checks read the requirements of a specification and of the `ADDED` and `MODIFIED` sections of a spec delta (`all_requirements`, `pkgs/okf/openspec/checks.mbt:21`), and not a requirement of a `REMOVED` section. A mapping of facts about one part cannot say in which delta section the part is. A delta with one added requirement without a scenario and one removed requirement got 96, because the removed requirement was a scored part with 100 that no check looked at. The correct score is 92.
 
-The two requirement rules declare one function. It gives the parts of the requirements that the two checks read: it makes the model of the document with `SpecModel::of_view(view, text)` of `add-resource-read-model`, takes the requirements of `all_requirements`, and gives, for each requirement, the part that starts on its heading line. The checks report one finding for a requirement on that line, so each finding is in a declared part. That projection reads only the facts that built-in code trusts (OSP-2 of that change). Thus a classifier rule of a pack, in each layer and with each permit, adds no scored part to these two rules.
+The two requirement rules declare one function. It gives the parts of the requirements that the two checks read: it makes the model of the document with `SpecModel::of_view(view, text, dialects?)` of `add-resource-read-model`, with the OpenSpec dialect and the project lexicon, takes the requirements of `all_requirements`, and gives, for each requirement, the part that starts on its heading line. The checks report one finding for a requirement on that line, so each finding is in a declared part. That projection reads only the facts that built-in code trusts (OSP-2 of that change). Thus a classifier rule of a pack, in each layer and with each permit, adds no scored part to these two rules.
 
-In this change the two checks still read `parse_spec`, and the function reads the projection. OSP-2 of `add-resource-read-model` compares the two, and `add-rego-classifier-tier` moves the checks to the projection. Until then, a finding of a check on a requirement that the projection does not have goes to the resource (see below), so no points are lost.
+In this change the two checks move from `parse_spec` to the same projection, in the same task that gives them their weights (task 4.1). An earlier version of this design kept `parse_spec` for the checks until `add-rego-classifier-tier`. The round 2 review showed the fault: a heading `### Requirement: Example` inside a list item gave a finding of the check, and the projection has no requirement for it, because a heading in a list item starts no section (decision 1). The finding went to the resource, and the law that each finding of the two rules is in a declared part was false. With one model for the checks and for the parts, the check does not report that heading, which is the behavior that decision 1 gives. `add-rego-classifier-tier` then moves the other OpenSpec checks.
 
 Assumption: the root package of `moonrockz/okf` can import the packages of `moonrockz/resource` that have `ResourceView`, `PartKey` and `DocumentText`. `moonrockz/resource` does not depend on `moonrockz/okf` (TRUST-1 of that change says so), so no import cycle is possible. Task 1.2 checks this.
 
 A later change that lets a second check read a part, such as a Rego check, gives that rule its parts as targets with no change to the formula.
+
+#### The selection comes from validation
+
+The validation run records, for each scoring rule and each document, the `Selection` of the rule, and it gives the record next to its findings. The scoring core reads that record and does not compute a selection again. The round 2 review showed that it cannot: the document keys of a selector use the effective status with the default status of the bundle, and the name of the bundle (decision 2, `Filter::matches`, `pkgs/okf/query.mbt:21`). A concept with no status, in a bundle that changes its default status from `stable` to none, has the same view, the same text and the same findings (none) in the two cases. A rule that selects `status: stable` selects the concept in the first case only, so the score is 100 in the first case and no score in the second. Only validation has the bundle.
+
+The record has the same selection that validation used for the checks of the rule:
+
+- For a pack rule, the document keys of its selector with the bundle, and its part selector with the facts that the rule counts.
+- For a rule in profile code, the result of its function.
+- For a standalone Rego policy, and for a pack rule without the key `part`, `Resource` for each document that the rule applies to.
+
+A selection `Parts` with no key is not a value: a rule that applies to a document and selects no part of it has `Resource`.
 
 #### The facts that a rule counts
 
@@ -272,11 +306,15 @@ When the configuration gives `requirement-needs-scenario` the permit, the rule c
 
 #### The target of a finding
 
-A finding belongs to the innermost selected part of its rule that has the part or the line of the finding. A finding in no selected part belongs to the resource. A rule with no selected part in a resource has the resource as its one selected target, so its findings belong to the resource.
+A finding belongs to the selected part of its rule that it names with its part key. A finding with no part key belongs to the innermost selected part of its rule that has the line of the finding. A finding in no selected part belongs to the resource. A rule with no selected part in a resource has the resource as its one selected target, so its findings belong to the resource.
+
+`add-resource-read-model` gives `Finding` and `Issue` (`pkgs/okf/validation.mbt:72`) the field `part : PartKey?`, and a finding has a line only for a part that has a range of text. The check `parts` of that change gives the key of the part that it reports. In this change the two requirement rules give the key of the part of the requirement, and the scoring core reads the key first. The round 2 review showed why the line is not sufficient: a list and its first list item start on one line. A rule with the weight 80 that selects the two parts and reports each of them one time charged the list item two times with the line only: the scores were 100 and 0, with the mean 50. With the part key, each part has 20, and the mean is 20. A part whose selector is a value in a named scheme has no line, and it gets its finding by the key.
+
+A finding of a scoring rule can name a document that the rule did not select. The round 2 review ran an embedded Rego check that selected a Decision and returned a finding for a Guide (`pkgs/okf/packs/rego_input.mbt:382`). That document then gets the resource as a selected target of the rule, so the finding takes its points from the Guide, and the Guide has a score. Open question 2 asks the owner to confirm this choice.
 
 In the example of the Decisions, `openspec-requirement-no-scenario` selects the three requirement parts. It reports one finding on the heading line of `Hide status`. That line is in the part of `Hide status`, so the part loses 8 points and the resource loses none directly.
 
-This rule lets a rule that reports only a path and a line score a part. `Finding` (`pkgs/okf/validation.mbt:72`) has a subject and an optional line, the outline gives each part its range of text, and the text of the document gives the lines of that range. The view keeps no copy of the text (VIEW-1 of `add-resource-read-model`), so the scoring core takes the text with the view (SCORE-3). A part whose selector is a value in a named scheme has no range of text. A finding with a line is never in such a part, and the part has no line in a scorecard. No rule source must learn a new way to report.
+The line rule lets a rule that reports only a path and a line score a part. `Finding` has a subject and an optional line, the outline gives each part its range of text, and the text of the document gives the lines of that range. The view keeps no copy of the text (VIEW-1 of `add-resource-read-model`), so the scoring core takes the text with the view (SCORE-3). A part whose selector is a value in a named scheme has no range of text. A finding with a line and no part key is never in such a part, and the part has no line in a scorecard. A rule source that does not give a part key keeps its way to report. A line after the last line of the text is in no part, so such a finding belongs to the resource.
 
 A finding of a scoring rule whose subject is not a document has no target. SCORE-6 says what the scoring core does with it.
 
@@ -321,6 +359,7 @@ pub fn score_resource(
   view : ResourceView,
   text : @text.DocumentText,
   findings : ArrayView[@okf.Finding],
+  selections : ArrayView[RuleSelection],
 ) -> Scorecard raise ScoringError
 
 pub fn score_container(
@@ -337,7 +376,7 @@ pub fn members_of(
 ) -> Array[ResourceView]
 ```
 
-These are proposed interfaces. `score_resource` gets the text of the view, for the lines of the parts (SCORE-2). It raises a typed error when the text is not the text of the view (`view.is_current` of `add-resource-read-model`), and it makes no scorecard then. Its findings are the findings of the validation run that are about the resource, and each finding of that run whose subject is not a document (SCORE-6).
+These are proposed interfaces. `score_resource` gets the text of the view, for the lines of the parts (SCORE-2). It raises a typed error when the text is not the text of the view (`view.is_current` of `add-resource-read-model`), and it makes no scorecard then. Its findings are the findings of the validation run that are about the resource, and each finding of that run whose subject is not a document (SCORE-6). Its selections are the records of that run for the resource: one `RuleSelection` (the name of the rule and its `Selection`) for each scoring rule (SCORE-2).
 
 A `Scorecard` has its target, its outcome, the findings on the target itself with their points, one entry for each part or member, the lowest entry, the number of scored entries, the number of error findings, its rule problems (SCORE-6) and the digest of the rubric. The scorecard of a resource also has the fingerprint of the scored text, and each entry of a part has the line where the part starts, when the part has a range of text. The link from the `Scoring` tab to the Source view uses the two (UI-3).
 
@@ -355,7 +394,7 @@ flowchart LR
   PLAN --> CORE["Scoring core"]
   DOC -->|"text"| CORE
   VIEW --> CORE
-  VAL --> CORE
+  VAL -->|"findings and selections"| CORE
   CORE --> CARD["Scorecards and the rubric"]
   CARD --> GATE["Rego gates"]
   CARD --> WIRE["Wire replies"]
@@ -380,7 +419,9 @@ The scoring package owns the key. It gives the function that makes the fact for 
 
 The server makes the facts, and it finds the membership from the paths of the workspace files, before it makes a view. The intent adapter of the server decides the documents of a change from their paths only: `proposal.md`, `design.md`, `tasks.md` and each `specs/**/spec.md` below `openspec/changes/<slug>/`, and nothing below `openspec/changes/archive/` (`pkgs/server/core/openspec_adapter.mbt:453`). It makes the identifier of the item from the slug (`IntentId::for_origin`, `:595`). This change puts these two rules into one pure function, which gives the identifier of the live intent item of a path, or none. The adapter and the scoring both call it, so the two cannot disagree. The server has one intent adapter, for OpenSpec. A later adapter gives its own function of this kind.
 
-For each document of a live intent item, the server gives the pure view function of `add-resource-read-model`, `resource_view_of(text, context)`, one `member-of` fact, as a fact of the caller in its `ViewContext` (SRV-1 of that change). The fact has the built-in origin of TRUST-1, so each layer trusts it. The view of a document is thus the same for `read_resource_view` and for a score, and the fact is in both. The server states no such fact for a document of an archived change and for a Knowledge Base document. No classifier and no pack states containment in this change. `kb validate` states no containment fact, and it computes no score.
+For each document of a live intent item, the server gives the pure view function of `add-resource-read-model`, `resource_view_of(text, context)`, one `member-of` fact, as a fact of the caller in its `ViewContext` (SRV-1 of that change). The fact has the built-in origin of TRUST-1, so each layer trusts it. The view of a document is thus the same for `read_resource_view` and for a score, and the fact is in both. The server states no such fact for a document of an archived change and for a Knowledge Base document. No classifier and no pack states containment in this change.
+
+`kb validate` states the same fact. The owner gave this contract to this change on 2026-12-07: scoring and `kb validate` give the same inputs to a classifier and a rule, the containment fact included. The round 2 reviews showed the fault of the earlier version, in which only the server stated the fact: a pack rule that selects `member-of` selected a document in the server and not in `kb validate`, so the score had a finding that `kb validate` could not show, and a classifier that reads the fact gave the reader a part that validation did not have. When `kb validate` reads the OpenSpec tree, it calls the same pure function with the path of each document in the folder that contains `openspec/`, and it gives the fact of a live intent item to the view of that document. The CLI already imports `pkgs/server/core`. `kb validate` computes no score.
 
 An earlier version of this design took the membership from the reading packets of the items (`item.packet.documents`, `pkgs/server/core/scorecards.mbt:434`). After `add-rego-classifier-tier`, the adapter makes the packets from the views, and a view needs the fact before a packet exists. The owner decided the order on 2026-12-07: the paths, then the views, then the packets and the scores (SRV-1).
 
@@ -428,7 +469,7 @@ A finding of a scoring rule takes points from a target. In two cases a finding h
 
 In an earlier version of this design, the scorecard counted only the findings on the item, its documents and their parts. The points and the error of such a finding were lost: an item with a weighted rule that did not run had 100 and passed the `Error Findings` gate.
 
-A **rule problem** is a finding of a scoring rule whose subject is not a document: a rule pack or a policy file, a profile, or the configuration (`FindingSubject`, `pkgs/okf/validation.mbt:23`).
+A **rule problem** is a finding of a scoring rule whose subject is not a document: a rule pack or a policy file, a profile, or the configuration (`FindingSubject`, `pkgs/okf/validation.mbt:23`). A finding of a rule of the merge itself is not a rule problem (RULE-2).
 
 | Question | Answer |
 | --- | --- |
@@ -444,7 +485,19 @@ A rule can report more than one such finding for one subject: an embedded Rego c
 
 A finding of a rule with the weight zero whose subject is not a document is not a rule problem. It stays a finding of validation, as today.
 
-The rule problems show in three places. The `Scoring` tab shows them before the scored parts, with the rule, the file and the message (UI-1). The detail of the `Error Findings` gate names their number (GATE-1). The reply of `evaluate_workspace_sdlc` has their number for each item (SRV-2). The report of `kb validate` does not change.
+#### A source or a configuration that does not load
+
+This is a consequence of decision 6, which the coordinator stated on 2026-12-07. The round 2 review showed a gap: when a standalone Rego policy of the policy root does not compile, the merge adds no planned rule for it (`RegoSource(Invalid)`, `pkgs/okf/packs/layers.mbt:425`), and validation reports `rule-pack-invalid` on the file. That rule has the weight zero, so the scorecard had no rule problem, and an item with no other finding passed with a score that looked complete. The same is true for a pack of the policy root that does not parse, and for a configuration that the server cannot read or parse. A rule that does not exist cannot run, so the case is the case of decision 6.
+
+| Case | What the scorecard has |
+| --- | --- |
+| A source of the policy root (a rule pack or a standalone Rego policy that the configuration names) is absent, cannot be read, is refused by the bounded read (SRV-1), does not parse or does not compile | One rule problem that names the file and the reason, and no rule. The rules of the file are not known, so the problem names none. |
+| A configuration file of the workspace cannot be read, is refused by the bounded read, or does not parse | One rule problem that names the file and the reason. The plan of SRV-1 for this case gives the scores. |
+| A source of a bundle layer has the same fault | No rule problem. Validation reports `rule-pack-invalid` as today. A rule of a bundle layer has the weight zero, so the score cannot be too high. |
+
+Each such rule problem is in each scorecard of the plan and is one error finding, as each other rule problem is. The merge records the sources of the policy root that did not load in the rule plan, and the scoring core reads them from the plan (`RulePlan::failed_root_sources()`, a proposed name).
+
+The rule problems show in three places. The `Scoring` tab shows them before the scored parts, with the rule when the problem has one, the file and the message (UI-1). The detail of the `Error Findings` gate names their number as the number of rule problems (GATE-1). The words do not say that a rule did not run, because a standalone policy that reports a message with no path did run (round 2 review), and one rule can have a problem for two subjects. The reply of `evaluate_workspace_sdlc` has their number for each item (SRV-2). The report of `kb validate` does not change.
 
 Alternative: the rule takes its weight from each target that it selects. The scoring core does not know for which target the rule failed, and a standalone policy has no selector. Alternative: a target of a plan with a rule problem has no score. The item then passes the floor gate with `no score`, and the `Scoring` tab can show no number for the faults that are known.
 
@@ -484,7 +537,7 @@ The gate input gets these values from the scorecard of the item:
 | `error_findings` | The number of findings with the severity error on the item, its documents and their parts, plus the number of rule problems (SCORE-6). |
 | `rule_problems` | The number of rule problems of the item. |
 
-The default policy gets one new gate, `Error Findings`, which passes when `error_findings` is 0, and `allow` needs it. Its detail names the number of error findings and, when it is not zero, the number of scoring rules that did not run. The floor gate passes for an item that has no score, with the detail `no score`: the configuration scores nothing for that item, and a gate that can never pass helps nobody.
+The default policy gets one new gate, `Error Findings`, which passes when `error_findings` is 0, and `allow` needs it. Its detail names the number of error findings and, when it is not zero, the number of rule problems. The floor gate passes for an item that has no score, with the detail `no score`: the configuration scores nothing for that item, and a gate that can never pass helps nobody.
 
 In the example, the score 95.54 passes the floor of 95. The finding on `Hide status` has the severity error, so `error_findings` is 1 and the gates of `add-status` do not pass. Today the same change fails the floor with 94, and the missing scenario alone never stops a transition.
 
@@ -506,6 +559,32 @@ The server adds `openspec` and `openspec-quality` only when the configuration do
 
 The decoder of the `kb` settings and the function that makes the layers move out of the CLI packages, to a package that the server and the CLI both import. The reading of files stays in the shell of each side. The proposed home is `pkgs/okf/packs`, which already owns the layers. The type `RuleSourceRef` of the CLI request package moves with them.
 
+#### The reads of the policy files
+
+The owner gave this contract to this change on 2026-12-07. The round 2 reviews showed that a score request reads more files than the document: the configuration, the bundle layer and each pack or Rego policy that they name. The CLI reads a source with a plain read (`apps/cli/command/validate.mbt:262`), and the bounded reads of `add-resource-read-model` name only the document, the lexicon and the binding log.
+
+The server reads each policy file of a plan with one checked read, which does these checks before it reads the content:
+
+| File | Its real path must be in | Other checks |
+| --- | --- | --- |
+| A configuration file | The workspace root | A regular file, at most 2 MiB |
+| A rule pack or a standalone Rego policy that the configuration names | The workspace root | A regular file, at most 2 MiB |
+| A rule pack or a standalone Rego policy that a bundle layer names | The root of that bundle | A regular file, at most 2 MiB |
+
+The limit is the limit of a document of `add-resource-read-model`. The real path is the path after each symbolic link is resolved. `read_scorecard`, `evaluate_workspace_sdlc`, `save_workspace_workflow` and `read_resource_view` use this read, and the Rules view of `add-rule-views` uses the same read.
+
+The server reads the configuration only from the project files in the workspace root: `mission-control.toml`, `.mission-control/mission-control.toml`, `.config/mission-control/config.toml`, their YAML forms and the local override. It does not read the system file, the user file or the environment, which `kb validate` also reads (`Configuration files` of `cli/configuration`). A system file and a user file are outside the workspace, so the owner decision of 2026-12-07 about the reads of policy files does not permit their read. The environment of a server process is not a part of the workspace, and two users of one server would get different plans. So a user setting can make a `kb validate` result different from a score. The guide says so.
+
+| The file | The plan | The scorecards |
+| --- | --- | --- |
+| Is absent | A configuration that is absent is no configuration. A source that is absent has no rules. | For a source of the policy root, a rule problem (SCORE-6) |
+| Cannot be read, or is refused: outside its root, not a regular file, or larger than 2 MiB | As for an absent file | A rule problem that names the file and the reason, for a configuration file or a source of the policy root. For a source of a bundle layer, the finding `rule-pack-invalid` of validation. |
+| Does not parse or compile | As for an absent file | As in the row above |
+
+When a configuration file cannot be read or parsed, the server makes the plan without the settings of the configuration: the three sources that it always adds, and the bundle layers. Each scorecard of the workspace has the rule problem of that file, so the `Error Findings` gate of each item fails (SCORE-6). The scores are the scores of that plan, and the `Scoring` tab says that they are not complete.
+
+The CLI gets one part of this rule: a rule pack or a standalone Rego policy that a bundle layer names must have its real path in the root of that bundle, or `kb validate` refuses the source (`Bundle rules` of `cli/configuration`). The round 2 review of `add-rego-classifier-tier` showed that a bundle could name a file outside its folder. This is a breaking change for a bundle that names a pack outside its folder; the configuration can name such a pack. A source that the configuration of the CLI names keeps the read of today, because a user file of the CLI can name a file of the user.
+
 This change owns the move. SRV-1 of `add-resource-read-model` says that its server uses only the built-in classifiers and reads no rule pack, because it has no rule plan, and that the server gets the plan when a later change needs it for scores. This is that change.
 
 With the plan, the server makes each resource view with each classifier of the rule plan of the bundle of the document: the classifiers of the built-in profiles and the classifier rules of the packs of the workspace. After `add-rego-classifier-tier`, the Rego classifiers of the packs and of the policy files of the workspace are also classifiers of the plan, with the limits that the host sets in that change. The owner decided this on 2026-12-07: the server has one model, and `kb validate`, the reader and the score use the same view. The reason is the goal that one rule gives the finding of `kb validate` and the points of a score. A team rule that selects parts by a fact of a team classifier selects those parts in `kb validate`. With only the built-in classifiers, the same rule selects no part in the server, and the report and the score disagree. A second view only for the scores would let the `Scoring` tab name a part that the reader cannot show.
@@ -515,14 +594,16 @@ The server does the work of one request in this order:
 1. It collects the paths and the texts of the workspace files.
 2. It finds the live intent item of each document from its path (CONT-1).
 3. It makes the rule plans.
-4. It makes each view with `resource_view_of(text, context)` of `add-resource-read-model`, from the text, the classifiers of the plan of the document and the facts of the caller.
-5. The intent adapter makes the packets from the views (`add-rego-classifier-tier`), and the scoring core makes the scorecards from the same views, their texts and the findings of validation.
+4. It makes each view one time with `resource_view_of(text, context)` of `add-resource-read-model`, from the text, the classifiers of the plan of the document and the facts of the caller.
+5. It gives the views to the intent adapter and to validation through a lookup that lives for this request only. The intent adapter makes the packets from the views (`add-rego-classifier-tier`), and the scoring core makes the scorecards from the same views, their texts, and the findings and the selections of validation.
+
+The round 2 review of `add-rego-classifier-tier` showed that the two changes made the views two times: this design made each view in step 4, and that change let the adapter make the views from the raw texts. The adapter keeps its pure interface of paths and texts, and it gets the views of the request from the lookup. A test with a counting classifier verifies one evaluation for each document in one scoring request.
 
 Cost: `read_resource_view` reads the configuration and the packs for each read, and a problem of the plan is in the problems of its reply. The requirement `Classifiers of the server` of `app/resource-views` names only the built-in profiles, so its text is not complete after this change. A delta is not possible now, because `add-resource-read-model` creates that capability and is not archived. The requirement `Classifier rules of the workspace in the server` of `app/scorecards-and-sdlc` states the behavior from the scoring side. The text of `app/resource-views` gets its update in wave B: after the pull request of wave A archives `add-resource-read-model`, this change gets a MODIFIED block for that requirement (task 6.5).
 
 The requirement of `app/resource-views` for the origin of a fact in the reply needs no MODIFIED block. After the owner decisions of 2026-12-07, it says that the reply gives each fact with each origin that its producers have. That each fact of the server of wave A is of the resource or built-in is a scenario of wave A, and not a rule. This change adds the scenarios for a fact that only a pack gives and for a fact that a pack and built-in code both give (`Classifier rules of the workspace in the server`). The UI shows one tag for a fact of each origin (`Tags from facts` of `app/resource-views`), and this change does not change that: a tag says what the classifiers found, and the `Scoring` tab says which parts each scoring rule scores.
 
-A problem of the merge, such as a refused change, is in the reply of each scoring command, in a list of problems. This list is not the list of rule problems (SCORE-6): a problem of the merge does not change the gates.
+A problem of the merge, such as a refused change, is in the reply of each scoring command, in a list of problems. This list is not the list of rule problems (SCORE-6): a problem of the merge does not change the gates, also when the configuration gives a rule of the merge a weight (RULE-2). A source of the policy root that does not load is a rule problem, and not a problem of the merge.
 
 Alternative: a second, simpler plan in the server, with only the built-in rules. A weight in the configuration then changes `kb validate` and not the score.
 
@@ -571,7 +652,7 @@ An entry of a part has the file line where the part starts, counted from 1, as t
 
 The reply for a document has the fingerprint of the text that the server scored, in the form of the fingerprint of `read_document_text`. The reply for an item or for the workspace has none. The link of UI-3 uses the fingerprint and the lines.
 
-A rule problem has the name of the rule, the subject as display text, the message and the number of findings that it stands for (SCORE-6).
+A rule problem has the name of the rule when it has one, the subject as display text, the message and the number of findings that it stands for (SCORE-6). A rule problem of a file that did not load has no rule name.
 
 `read_scorecard` is a read. It writes nothing and makes no binding: the subject of the view is bound or unbound as the read model found it. A scorecard does not go into a store, so an unbound subject is sufficient.
 
@@ -663,7 +744,7 @@ A scorecard with a rule problem shows each problem one time, before the scored p
 ```text
 Scoring                                                      A · 97.17
 
-  The score is not complete. 1 scoring rule did not run.
+  The score is not complete. 1 rule problem.
     runbook-has-owner     rules/runbooks.rego     evaluation reached its step limit
 
   3 scored parts, lowest 92
@@ -695,6 +776,7 @@ This change uses the second of these two behaviors and adds no mark:
 - A click on a finding that has a line, or on an entry of a scored part that has a line, selects the Source mode of the reader and moves the Source view to that line. The `Scoring` tab stays selected.
 - The document gets no highlight and no pin for a finding, in each reading mode. Thus no click in the document selects the `Scoring` tab, and each mark and each pin still selects the `Comments` tab.
 - A finding or an entry without a line is text with no control. This applies also to each finding and each entry while the text of the document is not loaded.
+- A finding or an entry whose line is after the last line of the text is text with no control. It keeps its points and shows its line. The round 2 review gave a Rego finding the line 99 in a document of three lines (`pkgs/okf/packs/rego_input.mbt:362`), and the Source view makes an element only for a line that exists (`apps/web/ui/source_view.mbt:529`).
 
 A line is correct only for the text that the server scored. The scorecard of a document has the fingerprint of that text, and the reply of `read_document_text` has the fingerprint of the text that the reader shows (SRV-2). A finding or an entry is a control only while the two fingerprints are equal. An earlier version of this design had no such test: after a user added a paragraph to the file, a click moved the Source view to a line of the old text (adversarial review).
 
@@ -719,21 +801,22 @@ The laws in `tests/okf-laws/` are:
 - The order of the parts, the members and the findings does not change a scorecard.
 - The rounded mean of a resource or a container, before its own points, is not below the lowest of its entries rounded to two decimal places and not above the highest of them rounded in the same way. An earlier version said that the mean is not above its highest entry. That is false after rounding: one entry of 99.875 gives the mean 99.88 (adversarial review).
 - A higher score never has a lower grade.
-- An unscored member does not change the score of its container.
+- An unscored member does not change the outcome of its container and the number of its scored members. It is in the entries of the container, and its error findings are in the error findings of the container. An earlier version said that such a member does not change its container, which is false for the entries and the gate (round 2 review).
 - A view without a `member-of` fact for a container is not a member of it, and the order of the views does not change the members.
 - Each finding of the two requirement rules of the OpenSpec profile is in a part that the function of the rule gives, and no such part is a requirement of a `REMOVED` section, for each fixture and for each generated spec delta.
 - A merged weight is not below the weight of the policy root, unless the rule is overridable.
 - A merged weight is above zero only when the weight of the policy root is above zero.
-- A bundle layer never raises the score of a resource, for a plan in which no scoring rule is overridable and no scoring rule has the permit for the facts of lower layers (`trust-lower-facts`): its classifiers, its rules, its replacements and its weights give a score that is not above the score of the policy root alone. The law names the scoring rules, because the merge marks each rule of a built-in rule set as overridable. The generator makes also the replacements that RULE-4 refuses.
+- A bundle layer never raises the score of a resource, for a plan in which no scoring rule is overridable and no scoring rule has the permit for the facts of lower layers (`trust-lower-facts`): its classifiers, its rules, its replacements and its weights give a score that is not above the score of the policy root alone. The law names the scoring rules, because the merge marks each rule of a built-in rule set as overridable. The generator makes also the replacements that RULE-4 refuses. This is the law of "What a bundle pack can do to a score" (RULE-2). The generator makes a bundle pack with only profile definitions after the owner answers open question 1.
 - For a scoring rule without the permit, a classifier of a bundle layer does not change the targets that the rule selects, its scored parts and the points of its findings.
 - For a scoring rule with the permit, each part that the rule selects for validation is a scored part of the rule.
 - A replacement names a rule that is active and earlier in the merge order, and a layer below the policy root turns off a rule only when the policy root marks the rule as overridable or the same layer defines it. A refused replacement leaves each earlier rule active (RULE-4).
 - A `member-of` fact that does not have the built-in origin does not change the members of a container.
-- The digest does not depend on the order in which the rules are defined. It changes when a weight or the name of a scoring rule changes, and it does not change when only the selector or the check of a rule changes.
+- The digest does not depend on the order in which the rules are defined. A change of a weight or of the name of a scoring rule changes the text that the digest hashes, and a change of only the selector or the check of a rule does not change that text. The law tests the text, and not the digest: a 64-bit digest has fewer values than the names of one rule, so two names can give one digest (round 2 review). Fixed test vectors check the digest of known texts.
+- The selections that the scoring core reads are the selections of the validation run. A scoring rule with no finding on a document that validation did not select gives that document no score.
 - A rule problem does not change a score. A scorecard has each pair of a rule and a subject at most one time, and each rule problem is one error finding of the scorecard.
 - The JSON text of each score, each points value and each weight has no exponent.
 
-Each case of the adversarial review is a test with its numbers: the mean of thirty values of 90 and one value just below 89.845 (a test of the mean function inside the scoring package, because no input of the public interface has 60 decimal places), the spec delta with one added and one removed requirement, the Rego rule that reaches its step limit, the message with no path, the TOML numbers, the replacement of a rule of the same layer, and the reply in the form of the release before this change.
+Each case of the adversarial review is a test with its numbers: the mean of thirty values of 90 and one value just below 89.845 (a test of the mean function inside the scoring package, because no input of the public interface has 60 decimal places), the spec delta with one added and one removed requirement, the Rego rule that reaches its step limit, the message with no path, the TOML numbers, the replacement of a rule of the same layer, and the reply in the form of the release before this change. The cases of the round 2 review are tests too: the bundle that changes its default status, the list and its first list item on one line, the heading in a list item, the Rego finding on a document that the rule did not select, the weight on a refusal of the merge, the line after the end of the text, the Rego policy of the policy root that does not compile, the configuration that does not parse, and the pack rule that selects `member-of` in `kb validate` and in the server.
 
 A law in `tests/web-laws/` says that a shown score is never above the exact score and never in a higher band.
 
@@ -745,7 +828,7 @@ A law in `tests/web-laws/` says that a shown score is never above the exact scor
 | The `Error Findings` gate stops an item that passed before, such as a draft spec with a requirement without a scenario. | The configuration can lower the severity of a rule or turn it off. The gate detail names the number of error findings, and the `Scoring` tab names each one. |
 | One scoring rule that cannot run fails the `Error Findings` gate of each live item of its rule plan (SCORE-6). | The owner decided this on 2026-12-07: a score that is not complete does not pass. The `Scoring` tab and the gate detail name the rule and its file. The configuration can turn the rule off or give it the weight zero. |
 | A Prose Term Audit finding has no range, so it stays on the document, and many such findings still cost a document many points. | The lower limit is 0. A range for an audit finding is a later change, and the rule then selects parts with no change to the formula. |
-| This design uses names and forms of changes that are not code yet: `div_round`, `to_plain_string` and `trunc` with `places` of `moonrockz/numerics`, the selector key `part`, the check `parts`, `SpecModel::of_view`, `view.is_current`, `PlannedRule::counted_facts`, `resource_view_of` with the facts of the caller in its `ViewContext`, and the vocabulary of facts. | Each name agrees with the planning artifacts of those changes at the time of the owner decisions of 2026-12-07. Task 1.2 compares them with the code on the integration branch and stops when one does not hold. |
+| This design uses names and forms of changes that are not code yet: `div_round`, `to_plain_string` and `trunc` with `places` of `moonrockz/numerics`, the selector key `part`, the check `parts`, `SpecModel::of_view(view, text, dialects?)`, `Finding::part`, `view.is_current`, `PlannedRule::counted_facts`, `resource_view_of` with the facts of the caller in its `ViewContext`, and the vocabulary of facts. | Each name agrees with the planning artifacts of those changes at the time of the owner decisions of 2026-12-07. Task 1.2 compares them with the code on the integration branch and stops when one does not hold. |
 | This change has a MODIFIED block for a requirement that a change of wave A also modifies: `Knowledge settings` of `cli/configuration`, which `add-resource-read-model` modifies. An archive in the wrong order, or a block that does not have each scenario of that time, removes a scenario. | The copy of `Knowledge settings` has the scenario of wave A word for word. Task 8.3 archives the changes in their order in a copy of the repository and compares the result. Task 6.5 reads the requirement again before it adds its block. |
 | The membership of a document in an item is a fact, and the membership of an item in the workspace is a list of the server (CONT-1). | An item is not a resource, so a fact about it needs a second kind of subject in the read model. The scoring core takes both as members, so a later fact changes no formula. The owner confirmed this on 2026-12-07. |
 | `read_resource_view` gets the cost of the rule plan, and the text of `app/resource-views` is not complete until wave B (SRV-1). | The server makes the plan one time for a request. Task 6.5 adds the MODIFIED block after the archive of `add-resource-read-model`. |
@@ -755,6 +838,10 @@ A law in `tests/web-laws/` says that a shown score is never above the exact scor
 | A team uses `replaces` to put a stricter rule of its bundle in the place of a rule of the policy root. After RULE-4, the two rules run, and one fault gives two findings. | The `rule-override-refused` finding names both rules and says that the configuration does not mark the rule as overridable. The guide says how to add the mark. No strictness is lost. |
 | The policy root can replace a rule of the merge itself, which `main` refuses as `rule-pack-invalid` (RULE-4). | The owner decided this on 2026-12-07. `kb.disable` of the policy root already turns off such a rule. The requirement `Rule replacement permit` has a scenario for the policy root and one for a bundle layer, which stays refused. |
 | A person reads an equal digest as "the same rules" (RUB-1). | The digest is a label of the formula, the bands and the rule names with their weights. This design and the guide say so, and no code uses it as a key. |
+| A pack with the key `weight` does not load in a release before this change: the old pack reader refuses an unknown key of a rule and drops the full pack, also its rules without a weight (`pkgs/okf/packs/pack.mbt:456`). | The release notes say that the pack format gets a key. Before a rollback to an older release, a team removes each key `weight` from its packs (Migration Plan). |
+| `kb validate` no longer reports a requirement heading inside a list item or a quote, because the two requirement rules read the projection (SCORE-2). | Decision 1 says that such a heading starts no section. The release notes name the change. |
+| A bundle layer that names a pack outside its folder gets the source refused (SRV-1). | The configuration can name the pack. The finding names the path and the reason. |
+| A user setting of the CLI is not in the plan of the server (SRV-1). | The guide says that the server reads only the project files of the workspace. |
 | A mean hides a weak part. | The scorecard has the lowest entry, the `Scoring` tab shows it, and the gate reads the error findings. |
 | Two rules about `SHALL` stay: `openspec-requirement-no-shall` and `openspec-requirement-not-ears`. | Only the first has a default weight. The change `add-rego-classifier-tier` puts both on the facts of the read model. |
 | The contracts change breaks a client that reads the integer score. A page that is open during the upgrade is such a client, and it shows an error for a save that the server did (WIRE-1). | The change is marked as breaking. The release notes name `evaluate_workspace_sdlc` and `save_workspace_workflow` and say to load each open page again. From this release, the UI shows a notice to load the page again when it cannot decode such a reply. The page of the release before does not have that notice. |
@@ -766,9 +853,12 @@ A law in `tests/web-laws/` says that a shown score is never above the exact scor
 3. The scoring core, the default weights and `openspec-quality` land next. Nothing calls them yet.
 4. The contracts, the server and the web UI change in one group of commits, because the wire form breaks.
 5. After the upgrade of a server, a user loads each open page of the web UI again, because a page of the release before cannot decode the new replies (WIRE-1).
-6. No file of a workspace changes its format, so no data moves. A rollback is a revert of the commits of step 4.
+6. No data moves. The pack format and the `kb` settings get the key `weight`, which a file of a workspace can use after the upgrade. A rollback is a revert of the commits of step 4. Before a rollback, a team removes each key `weight` from its packs, because the pack reader of an older release refuses the pack. A key `weight` in the configuration gives an unknown-key finding in an older release and stops nothing.
 
 ## Open Questions
+
+1. The profile definitions of a bundle layer (RULE-2). Recommendation: validation gives each rule without the permit for the facts of lower layers only the profile definitions of the layers that it trusts, as it does for the facts. Cost: `kb validate` changes for a rule of the policy root whose result depended on a vocabulary of a bundle; such a rule then reports the field that the bundle names. The alternative is to keep the input and to say in the law and in the Rules view that a bundle vocabulary can change a score.
+2. A finding on a document that the rule did not select (SCORE-2). Recommendation, and the text of this design: the document becomes a selected target of the rule, so the finding takes its points from that document. The alternative is a rule problem, which fails the gates of each item of the plan.
 
 - Does `openspec-requirement-not-ears` get a default weight when the change `add-rego-classifier-tier` puts the EARS answer on the facts? The answer changes no interface of this change.
 - Does `kb rules` show the weight of a rule? The merge result has it. The command is out of scope here.

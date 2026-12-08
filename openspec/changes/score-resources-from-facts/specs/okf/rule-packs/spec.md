@@ -22,8 +22,8 @@ The library SHALL accept the key `weight` for a pack rule, SHALL read its points
 - **THEN** the parse raises an error that names the rule and the line of the key
 
 #### Scenario: Weight with an exponent or with too many decimal places
-- **WHEN** one pack rule has `weight: 1e0` and a second pack rule has `weight: 100.00000000000000001`
-- **THEN** the parse raises an error for each of the two rules
+- **WHEN** a pack with one rule has `weight: 1e0`, and a second pack with one rule has `weight: 100.00000000000000001`
+- **THEN** the parse of each pack raises an error that names its rule and the line of the key
 
 #### Scenario: Weight of a rule that selects parts
 - **WHEN** a pack rule has `select: { type: Spec Delta, part: { type: Requirement } }`, `parts: { of: { type: Scenario }, min: 0, max: 3 }` and `weight: 0.25`

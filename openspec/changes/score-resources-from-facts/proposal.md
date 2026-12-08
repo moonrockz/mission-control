@@ -39,6 +39,12 @@ The read model of the change `add-resource-read-model` gives each resource its p
 - **BREAKING**: `moonrockz/mission-control-contracts`. The scores of `WorkspaceSdlc`, `WireItemEvaluation` and `WireDocumentScorecard` change from an integer to an outcome with a decimal score as text. `WireScoreFinding` gets the rule name and the points, and loses the field `scorer`. The commands `evaluate_workspace_sdlc` and `save_workspace_workflow` return the changed types. A page of the web UI that is open during an upgrade of the server cannot decode them, so a user must load each open page again. From this release, the UI shows a notice to load the page again when it cannot decode such a reply.
 - **BREAKING**: `moonrockz/mission-control-server`. The trait `DocumentScorer`, its three implementations, `default_document_scorers`, `score_document` and `score_to_grade` go.
 - **BREAKING**: `moonrockz/okf`. A rule of a bundle layer or of the command line replaces a rule with `replaces` only when the policy root marks that rule as overridable, or when the same layer defines it. Without the mark, the two rules run and the merge reports a `rule-override-refused` finding. Today a bundle can turn off a rule of the configuration in this way, with its points and its error finding. A replacement names a rule that is earlier in the merge order. The policy root can replace each such rule, also a rule of the merge itself, which the merge refuses today.
+- The validation run records which targets each scoring rule selected, and the scores read that record. A finding names its part when it has one (`add-resource-read-model`), and a score takes the points from that part.
+- `kb validate` gives a document of a live change the same containment fact as the server, so a rule that selects `member-of` gives the same result in the two places.
+- A source of the policy root that does not load, and a configuration that the server cannot read or parse, make a rule problem, and the `Error Findings` gate fails.
+- The server reads each configuration file, rule pack and Rego policy of a plan with a bounded read: inside the workspace root, or inside the bundle root for a file that a bundle layer names, a regular file, at most 2 MiB. The server reads only the project configuration files of the workspace.
+- **BREAKING**: `mission-control kb validate` refuses a rule pack or a Rego policy of a bundle layer whose real path is outside the bundle root. The two requirement checks read the requirements of the resource view, so a requirement heading inside a list item or a quote gets no finding.
+- **BREAKING** for a rollback: a pack with the key `weight` does not load in an older release, which drops all the rules of that pack.
 - Scores change for a user. A long document gets a higher score than today, and a floor in `.mission-control/workflow.toml` can need a new value. An item with an error finding or a rule problem fails its gates.
 
 Out of scope:
@@ -71,8 +77,9 @@ Out of scope:
 - `app/scorecards-and-sdlc`: The scorer pipeline goes. The server scores from the rule plan of the workspace, uses the classifier rules of its packs, states the containment facts of the live intent items from their paths, reports each scoring rule that did not run, gives the gates more input, has the command `read_scorecard`, and the UI has the `Scoring` inspector tab.
 - `okf/rule-packs`: A pack rule has a weight, and the layers merge weights. The rules of a merge have an order. A replacement names a rule that is earlier in that order, and a more specific layer needs the overridable mark for it, unless the same layer defines the rule.
 - `okf/openspec`: Two OpenSpec checks get default weights and their scored parts, and the profile gets the rule set `openspec-quality`.
-- `cli/configuration`: The `kb` section and the bundle layer accept the key `weight`, as a text or as a number. A replacement is one of the changes that the stricter-only layers refuse.
+- `cli/configuration`: The `kb` section and the bundle layer accept the key `weight`, as a text or as a number. A bundle layer source must be in the bundle root. A replacement is one of the changes that the stricter-only layers refuse.
 - `okf/rego-rules`: A standalone Rego rule replaces a rule only with the same permit.
+- `cli/kb-validate`: `kb validate` gives a document of a live change the containment fact.
 - `cli/kb-rules`: `kb rules show` prints no replaced rule for a refused replacement.
 - `contracts/commands`: The command `read_scorecard`, with the fingerprint and the rule problems, and the wire form of scores and points.
 
@@ -93,4 +100,4 @@ Out of scope:
 - `moonrockz/numerics` and `moonrockz/resource`: used, with the API that `add-numerics-decimal` and `add-resource-read-model` give them. No change to their API.
 - `moonrockz/rego`: used for the gates. No change to its API.
 - Dependencies between changes: this change needs `add-numerics-decimal` and `add-resource-read-model`. The requirement `Classifiers of the server` of `app/resource-views` gets a MODIFIED block in this change on the integration branch of wave B, after the pull request of wave A archives `add-resource-read-model`, because that change creates the capability.
-- No file in a workspace changes its format. `.mission-control/workflow.toml` keeps its integer floor.
+- The pack format and the `kb` settings get the key `weight`. No data moves. `.mission-control/workflow.toml` keeps its integer floor.

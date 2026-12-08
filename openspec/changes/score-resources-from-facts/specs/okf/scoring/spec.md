@@ -36,7 +36,7 @@ The library SHALL accept a points value only when its text has one or more digit
 - **THEN** the two values are equal, and the library writes each of them as `0.5`
 
 ### Requirement: Scoring rules
-The library SHALL treat each active rule of a rule plan that has a weight of more than zero as a scoring rule. The library SHALL give each finding of a scoring rule whose subject is a resource the weight of that rule as its points, and SHALL give each other finding zero points.
+The library SHALL treat each active rule of a rule plan that has a weight of more than zero as a scoring rule, and SHALL give one function of the rule plan that gives these rules. The library SHALL give each finding of a scoring rule whose subject is a resource the weight of that rule as its points, and SHALL give each other finding zero points.
 
 #### Scenario: Rule without a weight
 - **WHEN** a rule plan has the rule `concept-missing-title` with the weight zero and that rule reports a finding
@@ -46,8 +46,12 @@ The library SHALL treat each active rule of a rule plan that has a weight of mor
 - **WHEN** a rule in profile code with the weight 0.5 reports two findings on one part
 - **THEN** each finding has 0.5 points and the part loses 1 point
 
+#### Scenario: Rule with a weight that the configuration turns off
+- **WHEN** the configuration gives `decision-needs-owner` the weight 8 and turns the rule off
+- **THEN** the function of the rule plan does not give `decision-needs-owner`, and the rubric does not list it
+
 ### Requirement: Targets of a scoring rule
-The library SHALL find the selected targets of each scoring rule in a resource view. A selected target SHALL be the resource or one part of the resource. WHEN a scoring rule that applies to a resource selects no part of that resource, the library SHALL give the rule the resource as its one selected target.
+The library SHALL record in each validation run, for each scoring rule and each resource, the selection that validation used: no selection, the resource, or one or more parts. The library SHALL take the selected targets of a scoring rule for a score only from that record. WHEN a scoring rule that applies to a resource selects no part of that resource, the library SHALL record the resource as its one selected target.
 
 #### Scenario: Rule that selects requirement parts
 - **WHEN** the rule `openspec-requirement-no-scenario` selects the requirement parts of `spec.md` of the running example
@@ -57,8 +61,12 @@ The library SHALL find the selected targets of each scoring rule in a resource v
 - **WHEN** a rule from a profile declares no scored part and its rule set applies to `proposal.md`
 - **THEN** the rule has `proposal.md` as its one selected target
 
+#### Scenario: Selection that depends on the default status of a bundle
+- **WHEN** a pack rule of the policy root with the weight 5 selects `status: stable` and reports no finding, a concept has no status, and its bundle first has the default status `stable` and then has no default status
+- **THEN** the concept has the score 100 in the first case and no score in the second case, with the same view and the same text
+
 ### Requirement: Part selection of a scoring rule
-The library SHALL take the selected parts of a pack rule from the key `part` of its selector. The library SHALL take the selected parts of a rule in profile code from the function that the rule declares for its scored parts. The library SHALL give no selected part to a pack rule without the key `part` and to a standalone Rego policy.
+The library SHALL take the selected parts of a pack rule from the key `part` of its selector. The library SHALL take the selection of a rule in profile code from the function that the rule declares, which gives for each resource no selection, the resource, or one or more parts. The library SHALL give no selected part to a pack rule without the key `part` and to a standalone Rego policy.
 
 #### Scenario: Pack rule with a part selector
 - **WHEN** the pack rule `requirement-scenario-limit` has `select: { type: Spec Delta, part: { type: Requirement } }`, the check `parts: { of: { type: Scenario }, min: 0, max: 3 }` and a weight
@@ -67,6 +75,10 @@ The library SHALL take the selected parts of a pack rule from the key `part` of 
 #### Scenario: Rule in profile code
 - **WHEN** a rule in profile code declares a function that gives the parts with the fact `type: Requirement` of a spec delta, and no part of a different document
 - **THEN** the rule has the three requirement parts of `spec.md` as its selected targets, and no part of `proposal.md`
+
+#### Scenario: Dictionary rule on a document that the audit did not read
+- **WHEN** the Prose Term Audit did not read `notes.md`, and the function of `dictionary-deprecated-synonym` gives no selection for it
+- **THEN** the rule does not select `notes.md`, and `notes.md` gets no score from that rule
 
 #### Scenario: Pack rule with a Rego check
 - **WHEN** a pack rule has `select: { type: Runbook }`, an embedded Rego check and the weight 2, and the rule reports one finding with a line in a runbook
@@ -96,7 +108,7 @@ The library SHALL select the scored parts of each scoring rule with only the fac
 - **THEN** the rule has no target in the runbook in validation and no scored part, and the runbook is the one selected target of the rule
 
 ### Requirement: Findings on targets
-The library SHALL attribute each finding of a scoring rule to the innermost selected part of that rule that has the part or the line of the finding. IF no selected part of that rule has the finding, THEN the library SHALL attribute the finding to the resource.
+The library SHALL attribute each finding of a scoring rule to the selected part of that rule whose key the finding has. IF the finding has no such key, THEN the library SHALL attribute it to the innermost selected part of that rule that has its line, and else to the resource. IF a finding of a scoring rule is on a resource that the rule did not select, THEN the library SHALL give the rule that resource as a selected target.
 
 #### Scenario: Finding with a line in a requirement
 - **WHEN** `openspec-requirement-no-scenario` reports a finding on the heading line of `Hide status`
@@ -105,6 +117,22 @@ The library SHALL attribute each finding of a scoring rule to the innermost sele
 #### Scenario: Finding without a line
 - **WHEN** a scoring rule reports a finding for `proposal.md` with no line and no part
 - **THEN** the finding is on the resource `proposal.md`
+
+#### Scenario: Two selected parts that start on one line
+- **WHEN** a scoring rule with the weight 80 selects a list and its first list item, which start on one line, and reports one finding with the key of each part
+- **THEN** each of the two parts has the score 20, and the mean of the two parts is 20
+
+#### Scenario: Finding on a part without a line
+- **WHEN** a scoring rule reports a finding with the key of a part whose selector is a value in a named scheme
+- **THEN** the finding is on that part
+
+#### Scenario: Finding on a resource that the rule did not select
+- **WHEN** a pack rule with the weight 8, the selector `type: Decision` and an embedded Rego check reports a finding on `guide.md`, and no other scoring rule selects `guide.md`
+- **THEN** `guide.md` has the score 92, and the Decision that the rule selected has the score 100
+
+#### Scenario: Line after the end of the text
+- **WHEN** a scoring rule reports a finding with no part key on line 99 of a document of three lines
+- **THEN** the finding is on the resource
 
 ### Requirement: Score of a part
 The library SHALL give each part that at least one scoring rule selects a score of 100 minus the sum of the points of the findings on that part. IF the result is less than zero, THEN the library SHALL give the part the score zero.
@@ -237,7 +265,7 @@ The library SHALL give in each scorecard the number of the findings with the sev
 - **THEN** the scorecard has two error findings
 
 ### Requirement: Rule problems in a scorecard
-IF a scoring rule reports a finding whose subject is not a resource, THEN the library SHALL give that finding no points and SHALL put one rule problem, with the name of the rule, the subject and the message, in each scorecard that it makes with the rule plan of that rule. The library SHALL keep one rule problem for each pair of a rule and a subject, and SHALL give a container each rule problem of its members one time.
+IF a scoring rule reports a finding whose subject is not a resource, THEN the library SHALL give it no points and SHALL put one rule problem, with the rule, the subject and the message, in each scorecard that it makes with the plan of that rule. The library SHALL keep one rule problem for each pair of a rule and a subject, and SHALL give a container each rule problem of its members one time. The library SHALL make no rule problem for a finding of a rule of the merge itself.
 
 #### Scenario: Rego rule that reaches its step limit
 - **WHEN** the standalone Rego rule `runbook-has-owner` has the weight 5, and its evaluation reaches its step limit and reports one error finding on its policy file
@@ -258,6 +286,21 @@ IF a scoring rule reports a finding whose subject is not a resource, THEN the li
 #### Scenario: Rule without a weight
 - **WHEN** a rule with the weight zero reports a finding on its policy file
 - **THEN** the scorecard has no rule problem
+
+#### Scenario: Weight on a refusal of the merge
+- **WHEN** the configuration gives `rule-override-refused` the weight 1, and the merge refuses one change of a bundle layer
+- **THEN** the finding of the refusal has zero points, and no scorecard has a rule problem
+
+### Requirement: Sources of the policy root that did not load
+IF a rule pack or a standalone Rego policy that the policy root names is absent, cannot be read, does not parse or does not compile, THEN the library SHALL record the file in the rule plan, and SHALL put one rule problem, which names the file and the reason and names no rule, in each scorecard that it makes with that plan.
+
+#### Scenario: Rego policy that does not compile
+- **WHEN** the standalone Rego policy `rules/runbooks.rego` that the configuration names does not compile, and no document has a finding
+- **THEN** each scorecard of that plan has one rule problem that names `rules/runbooks.rego` and the compile error and names no rule, and has one error finding
+
+#### Scenario: Pack of a bundle layer that does not parse
+- **WHEN** a rule pack that a bundle layer names does not parse
+- **THEN** no scorecard has a rule problem for that pack, and validation reports `rule-pack-invalid` for it
 
 ### Requirement: Fingerprint and lines in a scorecard
 The library SHALL give in the scorecard of a resource the fingerprint of the text that it scored. The library SHALL give the line where a scored part starts only for a part whose selector is a range of text. IF the text that a caller gives is not the text of the resource view, THEN the library SHALL raise a typed error and SHALL make no scorecard.

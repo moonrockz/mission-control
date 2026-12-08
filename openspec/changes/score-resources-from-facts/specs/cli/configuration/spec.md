@@ -18,11 +18,15 @@ The command SHALL read the `kb` section of the configuration. The section SHALL 
 - **THEN** the policy root sets the weight of `requirement-scenario-limit` to 0.5
 
 ### Requirement: Bundle rules
-WHEN the frontmatter of the root `index.md` of a bundle has the key `x-mission-control`, the command SHALL read its `use`, `severity`, `disable` and `weight` keys as the bundle layer for that bundle only. The command SHALL resolve a rule pack path in the bundle layer from the bundle root.
+WHEN the frontmatter of the root `index.md` of a bundle has the key `x-mission-control`, the command SHALL read its `use`, `severity`, `disable` and `weight` keys as the bundle layer for that bundle only. The command SHALL resolve a rule pack path in the bundle layer from the bundle root. IF the real path of a rule pack or a policy file that the bundle layer names is outside the bundle root, THEN the command SHALL NOT read the file and SHALL report a finding that names the path.
 
 #### Scenario: Pack in the bundle
 - **WHEN** the root `index.md` of the bundle `design` has `x-mission-control: { use: [.rules/decisions.yaml] }`
 - **THEN** the command runs the rules of that pack for the bundle `design` and not for other bundles
+
+#### Scenario: Pack outside the bundle
+- **WHEN** the root `index.md` of the bundle `design` has `x-mission-control: { use: [../shared/rules.yaml] }`, or names a symbolic link to a file outside the bundle root
+- **THEN** the command reads no content of that file and reports a finding that names the path
 
 #### Scenario: Weight in the bundle
 - **WHEN** the configuration gives `decision-needs-owner` the weight 8, and the root `index.md` of the bundle `design` has `x-mission-control: { weight: { decision-needs-owner: 12 } }`

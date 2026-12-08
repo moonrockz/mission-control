@@ -13,6 +13,10 @@ The contracts SHALL give one typed definition of the command `read_scorecard`, o
 - **WHEN** a caller encodes a request for the document `openspec/changes/add-status/proposal.md`, a request for a live intent item and a request for the workspace
 - **THEN** each request decodes to the value that the caller encoded
 
+#### Scenario: Rule problem without a rule
+- **WHEN** the server encodes a rule problem for a policy file that did not load, with no rule name
+- **THEN** the JSON of the rule problem has no rule name, and the UI decodes a rule problem without a rule name
+
 #### Scenario: Entry of a part without a line
 - **WHEN** the server encodes an entry of a scored part that has no line
 - **THEN** the JSON of the entry has no line, and the UI decodes an entry without a line

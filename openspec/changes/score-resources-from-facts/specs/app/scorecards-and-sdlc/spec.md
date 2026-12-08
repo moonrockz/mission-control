@@ -34,8 +34,8 @@ The default policy SHALL fail the gates of an item that has an error finding. WH
 - **WHEN** the one spec delta of a live change has only one complete rename, and no document of the change has a finding with the severity error
 - **THEN** the item has no error finding, and the error findings gate passes
 
-### Requirement: Scoring rules that did not run
-WHEN a scoring rule of a rule plan of the workspace has a rule problem, the server SHALL give the rule problem in the reply of `read_scorecard` for each target of that plan, and SHALL count it one time in the error findings of each live intent item that has a document of that plan.
+### Requirement: Rule problems in the replies of the server
+WHEN a rule plan of the workspace has a rule problem, the server SHALL give the rule problem in the reply of `read_scorecard` for each target of that plan, and SHALL count it one time in the error findings of each live intent item that has a document of that plan.
 
 #### Scenario: Rego rule that reaches its step limit
 - **WHEN** a standalone Rego rule that the configuration names has the weight 5 and reaches its step limit for the OpenSpec tree, and the live change `add-status` has no other finding
@@ -44,6 +44,40 @@ WHEN a scoring rule of a rule plan of the workspace has a rule problem, the serv
 #### Scenario: Message with no path
 - **WHEN** a standalone Rego rule that the configuration names has the weight 5 and reports a message with no path
 - **THEN** no document loses points for that message, each live intent item of that plan has one rule problem, and the error findings gate of each such item fails
+
+#### Scenario: Policy file of the policy root that does not compile
+- **WHEN** the standalone Rego policy that the configuration names does not compile, and the live change `add-status` has no finding
+- **THEN** the item has one rule problem that names the policy file, the error findings gate fails, and the gate detail names one rule problem
+
+### Requirement: Rule plan when the configuration does not load
+IF a configuration file in the workspace root cannot be read, is refused by the read of a policy file, or does not parse, THEN the server SHALL make each rule plan of the workspace without the settings of the configuration, from the sources that it always adds and the bundle layers, and SHALL put one rule problem that names the file in each scorecard of the workspace.
+
+#### Scenario: Configuration that does not parse
+- **WHEN** the project file `.mission-control/mission-control.toml` has a TOML syntax error, and the live change `add-status` has no finding
+- **THEN** the scorecards use the plan of the sources that the server always adds, each scorecard has one rule problem that names that file, and the error findings gate of `add-status` fails
+
+### Requirement: Reads of the policy files of a rule plan
+The server SHALL read each configuration file, rule pack and standalone Rego policy of a rule plan with a read that checks, before it reads the content, that the real path is in the workspace root, or in the bundle root for a file that a bundle layer names, that the file is a regular file, and that it is at most 2 MiB. The server SHALL read the configuration only from the project files in the workspace root.
+
+#### Scenario: Pack that is a link out of the workspace
+- **WHEN** the configuration names `rules/team.yaml`, which is a symbolic link to a file outside the workspace
+- **THEN** the server reads no content of that file, and each scorecard of the plan has a rule problem that names `rules/team.yaml`
+
+#### Scenario: Pack that is not a regular file
+- **WHEN** the configuration names `rules/team.yaml`, and that path is a folder
+- **THEN** the server reads no content, and each scorecard of the plan has a rule problem that names `rules/team.yaml`
+
+#### Scenario: Policy file larger than the limit
+- **WHEN** the configuration names a standalone Rego policy of 3 MiB
+- **THEN** the server reads no content of that file, and each scorecard of the plan has a rule problem that names the file and the limit
+
+#### Scenario: Bundle pack outside its bundle
+- **WHEN** the bundle layer of the bundle `design` names `../shared/rules.yaml`, which is in the workspace and outside the bundle root
+- **THEN** the server reads no content of that file, validation reports `rule-pack-invalid` for it, and no scorecard has a rule problem for it
+
+#### Scenario: User configuration file
+- **WHEN** the user configuration file of the person who runs the server sets `kb.weight` for `decision-needs-owner`, and the project files do not
+- **THEN** the rule plan of the server does not have that weight
 
 ### Requirement: Rule plan of a workspace
 The server SHALL make the rule plan for each bundle of a workspace from the `kb` section of the configuration and from the bundle layer of that bundle, with the same merge as `kb validate`. The server SHALL add the `openspec` profile, the rule set `openspec-quality` and the dictionary hygiene rules to the sources of the policy root, each only when the configuration does not name that source.
@@ -76,7 +110,7 @@ WHEN a document of the workspace tree is in no bundle, the server SHALL make the
 - **THEN** the view has the facts of the classifiers of the plan of the policy root, and the scorecard has no score and the rubric of that plan
 
 ### Requirement: Classifier rules of the workspace in the server
-The server SHALL make each resource view with each classifier of the rule plan of the bundle of the document, which includes the classifiers of the built-in profiles and the classifier rules of the packs of the workspace. The server SHALL use the same view of a document for the reply of `read_resource_view` and for the score of that document.
+The server SHALL make each resource view with each classifier of the rule plan of the bundle of the document, which includes the classifiers of the built-in profiles and the classifier rules of the packs of the workspace. The server SHALL use the same view of a document for the reply of `read_resource_view` and for the score of that document, and SHALL make the view of each document one time in a request.
 
 #### Scenario: Team classifier and team scoring rule
 - **WHEN** a pack that the configuration of the workspace names has a classifier rule that gives the fact `type: Step` to the list items of a runbook, and a weighted rule with `select: { type: Runbook, part: { type: Step } }`
@@ -93,6 +127,10 @@ The server SHALL make each resource view with each classifier of the rule plan o
 #### Scenario: Fact of a pack of a bundle layer
 - **WHEN** a pack of the bundle layer of the bundle `team-x` gives the fact `type: Step` to a section of a document of that bundle, and no other classifier gives that fact
 - **THEN** the reply of `read_resource_view` gives the fact with the origin of the bundle layer of `team-x` only
+
+#### Scenario: One view for each document of a request
+- **WHEN** a client invokes `evaluate_workspace_sdlc` for a workspace with a classifier rule that counts its evaluations
+- **THEN** the classifier runs one time for each document, and the intent adapter and the scoring use the same views
 
 #### Scenario: Workspace without a pack
 - **WHEN** the configuration of a workspace names no pack, and no bundle layer names a pack
@@ -208,11 +246,15 @@ WHILE the inspector shows the `Scoring` tab, the UI SHALL show the grade of the 
 - **THEN** the inspector shows the `Scoring` tab of `docs/setup.md`
 
 ### Requirement: Rule problems in the Scoring tab
-WHEN the scorecard of the open target has a rule problem, the UI SHALL show in the `Scoring` tab, before the scored parts, each rule problem one time with the name of the rule, its subject and its message, and SHALL state that the score is not complete.
+WHEN the scorecard of the open target has a rule problem, the UI SHALL show in the `Scoring` tab, before the scored parts, the number of rule problems and each rule problem one time with the name of its rule when it has one, its subject and its message, and SHALL state that the score is not complete.
 
 #### Scenario: Rego rule that did not run
 - **WHEN** the scorecard of the open document has one rule problem for the rule `runbook-has-owner` and the policy file `rules/runbooks.rego`
 - **THEN** the `Scoring` tab shows, before the scored parts, one line with `runbook-has-owner`, `rules/runbooks.rego` and the message, and the words that the score is not complete
+
+#### Scenario: Policy file that did not load
+- **WHEN** the scorecard of the open document has one rule problem for the policy file `rules/runbooks.rego` with no rule
+- **THEN** the `Scoring` tab shows one line with `rules/runbooks.rego` and the message, and does not say that a rule did not run
 
 ### Requirement: Finding and part links in the Scoring tab
 WHEN a user activates a finding that has a line, or a scored part that has a line, in the `Scoring` tab of an in-workspace document, the UI SHALL select the `Source` mode of the reader, SHALL move the Source view to that line, and SHALL keep the `Scoring` tab selected. The UI SHALL show a finding or a part without a line as text with no control. The UI SHALL show no highlight and no pin in the document for a finding.
@@ -240,6 +282,13 @@ WHEN a user activates a finding that has a line, or a scored part that has a lin
 #### Scenario: No mark for a finding in the document
 - **WHEN** a user reads `spec.md` of the change `add-status` in Preview mode, and `Hide status` has a finding
 - **THEN** the rendered document has no highlight and no pin for the finding, and a click on the mark of a comment thread still selects the `Comments` tab
+
+### Requirement: Line after the end of the text
+IF the line of a finding or of a scored part is after the last line of the text of the reader, THEN the UI SHALL show the finding or the part as text with no control, with its points and its line.
+
+#### Scenario: Finding on line 99 of a document of three lines
+- **WHEN** the `Scoring` tab of a document of three lines has a finding on line 99, and the scorecard and the text have equal fingerprints
+- **THEN** the tab shows the finding with its points and the line 99 as text with no control
 
 ### Requirement: Scorecard and text of one fingerprint
 The UI SHALL make a finding or a scored part of the `Scoring` tab a control only while the fingerprint of the scorecard is equal to the fingerprint of the text of the reader. IF the two fingerprints are different, THEN the UI SHALL show each finding and each part as text with no control and SHALL load the text and the scorecard again one time. IF the two are different after that load, THEN the UI SHALL show a notice that the document changed.
