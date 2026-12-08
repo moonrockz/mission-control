@@ -190,6 +190,10 @@ IF a Rego classifier raises `EvalError`, gives an output that is not valid or fa
 - **WHEN** the Rego classifier `runbook-warning` exceeds its step budget for a document, and an earlier classifier gave the fact `type: Step` about the part `0.1`
 - **THEN** the view has the fact `type: Step` about the part `0.1`, and the full resource has one fact `classifier-problem` whose value starts with `runbook-warning in rules/team.yaml:`, where `rules/team.yaml` is the pack of the classifier
 
+#### Scenario: Digit limit in a classifier
+- **WHEN** the Rego classifier `runbook-size` of the pack `rules/team.yaml` multiplies a number of 10000000 digits for `/runbooks/restart.md`, and the engine raises `DecimalLimit` for the multiplication with 10000001 digits
+- **THEN** the view has no fact of that classifier and has one fact `classifier-problem` whose value starts with `runbook-size in rules/team.yaml:` and names the multiplication and the number 10000001, and validation reports one finding `rego-classifier-failed` with that value
+
 #### Scenario: Classifier after a failure
 - **WHEN** the first Rego classifier of a pack fails for a document, and the second Rego classifier gives `type: Warning` about the part `0.1`
 - **THEN** the view has the fact `type: Warning` about the part `0.1`
@@ -278,11 +282,15 @@ The rule `rego-classifier-failed` SHALL have the severity error by default. WHER
 - **THEN** the report has one warning finding with the rule `rego-classifier-failed` for `/runbooks/restart.md`
 
 ### Requirement: Rego classifier host limits
-The library SHALL take from its caller three host limits for the Rego classifiers of a rule plan: the steps for one classifier, the total steps for one view, and the size of the output of one classifier. The library SHALL use its default values when the caller gives no limit. A rule pack, a standalone policy and a rule layer SHALL NOT change a host limit.
+The library SHALL take from its caller the host limits for the Rego classifiers of a rule plan: the steps for one classifier, the total steps for one view, and the base of fact objects and the base of code points for the output of one classifier. The library SHALL use its default values when the caller gives no limit. A rule pack, a standalone policy and a rule layer SHALL NOT change a host limit.
 
 #### Scenario: Default values
 - **WHEN** a caller makes the classifiers of a rule plan and gives no host limit
-- **THEN** the limits are 1000000 steps for one classifier, 4000000 steps for one view, and an output of 10000 fact objects, or 4 fact objects for each line of the text when that is more, with 1048576 code points in their keys and values
+- **THEN** the limits are 1000000 steps for one classifier, 4000000 steps for one view, a base of 10000 fact objects and a base of 1048576 code points
+
+#### Scenario: Low base of fact objects from the caller
+- **WHEN** a caller gives a base of 4 fact objects, and a Rego classifier gives an output for a document of 2 lines
+- **THEN** the object limit is 8, an output of 8 fact objects passes, and an output of 9 fact objects fails with a problem that names the limit of 8 fact objects
 
 #### Scenario: Budget above the limit for one classifier
 - **WHEN** a Rego classifier has `budget: 5000000`, and the host limit for one classifier is 1000000 steps
@@ -338,7 +346,7 @@ The library SHALL NOT take the budget of a Rego classifier of a built-in profile
 - **THEN** the pattern rule gives its facts
 
 ### Requirement: Rego classifier output limit
-The library SHALL accept the output of a Rego classifier for one document only when it has no more fact objects than the larger of the host limit of fact objects and 4 for each line of the text, and no more code points in the keys and the values of its fact objects than the host limit. IF an output is above one of the two numbers, THEN the classifier SHALL fail for that document with a problem that names the number, and the library SHALL keep no fact of that output.
+The library SHALL accept the output of a Rego classifier for one document only when it has no more fact objects than the larger of the base of fact objects and 4 for each line of the text, and no more code points in the keys and values of its fact objects than the larger of the base of code points and 4 for each code point of the text. IF an output is above one of the two limits, THEN the classifier SHALL fail for that document with a problem that names the limit, and SHALL give no fact.
 
 #### Scenario: Fact objects at the limit
 - **WHEN** the output of a Rego classifier for a document of 2000 lines has 10000 fact objects, and the host limit is 10000 fact objects
@@ -357,15 +365,27 @@ The library SHALL accept the output of a Rego classifier for one document only w
 - **THEN** the view has no fact from that classifier, and the value of the fact `classifier-problem` names the limit of 20004 fact objects
 
 #### Scenario: Code points at the limit
-- **WHEN** the keys and the values of the fact objects of an output have 1048576 code points, and the host limit is 1048576 code points
+- **WHEN** the keys and the values of the fact objects of an output for a text of 100000 code points have 1048576 code points, and the base of code points is 1048576
 - **THEN** the view has the facts of that output
 
 #### Scenario: One code point above the limit
-- **WHEN** the keys and the values of the fact objects of an output have 1048577 code points, and the host limit is 1048576 code points
+- **WHEN** the keys and the values of the fact objects of an output for a text of 100000 code points have 1048577 code points, and the base of code points is 1048576
 - **THEN** the view has no fact from that classifier, and the value of the fact `classifier-problem` names the limit of 1048576 code points
+
+#### Scenario: Task list with long labels
+- **WHEN** a `tasks.md` of 1035207 bytes has 5001 lines, each with `- [ ] `, a label of 200 ASCII characters and a line feed, and `openspec-tasks` gives a `task-done` fact and a `task-text` fact for each line
+- **THEN** the code point limit is 4140828, the output of at least 1115223 code points passes, and the view has the 5001 tasks with their labels
+
+#### Scenario: Code points above 4 for each code point of the text
+- **WHEN** the keys and the values of the fact objects of an output for a text of 300000 code points have 1200001 code points, and the base of code points is 1048576
+- **THEN** the view has no fact from that classifier, and the value of the fact `classifier-problem` names the limit of 1200000 code points
 
 ### Requirement: Rego classifier admission limits
 The library SHALL admit into one rule plan, in the order of the plan, at most 256 rule packs and standalone policies, each with a text of at most 262144 bytes, with at most 128 Rego classifiers in them. IF a source is above the size limit, or makes the plan go above the count of sources or of Rego classifiers, THEN the library SHALL refuse that source with a `rule-pack-invalid` finding that names the source and the limit, and SHALL keep each source before it.
+
+#### Scenario: Pack with only checks above the size limit
+- **WHEN** a rule pack of 262145 bytes has only check rules, with no classifier and no reserved key or rule name
+- **THEN** the library refuses the pack with a `rule-pack-invalid` finding that names the limit of 262144 bytes, and its checks do not run
 
 #### Scenario: Sources at the limit
 - **WHEN** a rule plan has 256 rule packs and standalone policies
@@ -390,6 +410,40 @@ The library SHALL admit into one rule plan, in the order of the plan, at most 25
 #### Scenario: Refused source of the policy root
 - **WHEN** the library refuses a standalone policy of the policy root at an admission limit
 - **THEN** `RulePlan::failed_root_sources()` has that policy, as for a policy that does not compile
+
+### Requirement: Rego classifier admission before reads
+The loader of a rule plan SHALL take the sources in the order of the plan: the policy root, each bundle layer, then the command line. The loader SHALL count each source as one of the 256 sources, also a refused source. The loader SHALL check the count before it opens a source, SHALL check the size that the file system gives before it reads the text, and SHALL count the classifiers of a source from its metadata before it compiles that source. The CLI and the server SHALL use this loader.
+
+#### Scenario: Last slot and the command line
+- **WHEN** the policy root has 255 policy files, the bundle has 1 policy file, and the command line names 1 policy file
+- **THEN** the plan admits the 255 files of the policy root and the file of the bundle, the loader does not open the file of the command line, and the loader reads and compiles 256 files
+
+#### Scenario: File above the size limit is not read
+- **WHEN** a policy file of the policy root has 262145 bytes
+- **THEN** the loader reads none of its text, compiles nothing of it, and the plan reports a `rule-pack-invalid` finding that names the limit of 262144 bytes
+
+#### Scenario: Refused sources use slots
+- **WHEN** the sources before them have 128 Rego classifiers, and the policy root then has 200 policy files with one Rego classifier each
+- **THEN** the loader compiles none of the 200 files, and it opens no source after the 256th source of the plan
+
+#### Scenario: Same limits in the CLI and the server
+- **WHEN** `kb validate` and the server make the rule plan of one bundle that has a policy file of 262145 bytes
+- **THEN** the two plans refuse that file with the same finding, and neither reads its text
+
+### Requirement: Rego classifier input and profile metadata
+The input of a Rego classifier SHALL have the metadata and the types that a profile of the product derives for the document, also when only a bundle turns on that profile. The input of a Rego classifier SHALL have a type that the vocabulary of a rule pack defines only when the rule layer of the classifier trusts the rule layer of that pack.
+
+#### Scenario: Profile of the product that a bundle turns on
+- **WHEN** only the bundle `product` turns on the `openspec` profile, the profile derives `type: Spec Delta` for a document of that bundle, and a Rego classifier of the policy root reads `input.resource.facts.type`
+- **THEN** that input has `Spec Delta`
+
+#### Scenario: Type from the vocabulary of a bundle pack
+- **WHEN** a rule pack of the bundle `ops` defines the type `Runbook` for a document, and a Rego classifier of the policy root reads `input.resource.facts.type`
+- **THEN** that input has no `Runbook`
+
+#### Scenario: Root check and a type of a bundle pack
+- **WHEN** a Rego classifier of the policy root marks a part when the document has the type `Runbook`, a check of the policy root reads that part fact, and only a rule pack of the bundle `ops` defines `Runbook`
+- **THEN** the check gives the same result with and without that rule pack of the bundle
 
 ### Requirement: Rego classifier order
 The library SHALL run a Rego classifier rule of a pack at its place in the order of the classifier rules of that pack. The library SHALL run the Rego classifiers of a standalone policy at the place of that policy in the order of the rule sources, in the order of their lines in the file. A Rego classifier SHALL read only the facts of the classifiers that ran before it.
