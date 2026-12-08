@@ -112,3 +112,8 @@ Feature: Rego v1 HIR compiler and Plan VM evaluation
   Scenario: A YAML real above the digit limit fails with TooManyDigits and no Double fallback
     When reading a YAML real with 0.5 followed by 9999998 zeros and 1
     Then the reader failed with TooManyDigits of 10000001 digits
+
+  Scenario: A host passes a moonrockz/numerics decimal into a policy with no conversion
+    Given a numerics decimal "95.67" in input field "score"
+    When the query "input.score == 95.67" is evaluated
+    Then the first result JSON equals "true"

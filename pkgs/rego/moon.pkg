@@ -9,6 +9,7 @@ import {
 }
 
 import {
+  "moonrockz/numerics",
   "moonrockz/rego",
   "moonrockz/rego/ast",
   "moonrockz/rego/syntax",

@@ -744,3 +744,27 @@ test "JSON form of a decimal" {
     _ => fail("expected JsonDecodeError for \"1e-32769\"")
   }
 }
+
+///|
+test "Generator and shrinker produce 200 canonical decimals that read back from canonical text" {
+  let gen : @quickcheck.Generator[@numerics.Decimal] = @quickcheck.spawn()
+  let samples = gen.samples(count=200, size=30, seed=20261208UL)
+  assert_eq(samples.length(), 200)
+  for d in samples {
+    let text = d.to_string()
+    let reparsed = @numerics.Decimal(text)
+    assert_eq(reparsed, d)
+    assert_eq(reparsed.to_string(), text)
+    let mut shrink_count = 0
+    for s in @shrink.Shrink::shrink(d) {
+      let s_text = s.to_string()
+      let s_reparsed = @numerics.Decimal(s_text)
+      assert_eq(s_reparsed, s)
+      assert_eq(s_reparsed.to_string(), s_text)
+      shrink_count += 1
+      if shrink_count >= 16 {
+        break
+      }
+    }
+  }
+}

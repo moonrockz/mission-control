@@ -181,3 +181,11 @@ test "YAML and JSON readers reject numbers above max_digits with TooManyDigits a
     val => fail("expected JSON reader to reject oversized number, got \{val}")
   }
 }
+
+///|
+test "Rego value JSON keeps bare JSON numbers apart from numerics JSON strings" {
+  let score = @numerics.Decimal("95.67")
+  let rego_obj = @value.Value::string_object([("score", Number(score))])
+  assert_eq(rego_obj.to_json_string(), "{\"score\":95.67}")
+  assert_eq(score.to_json().stringify(), "\"95.67\"")
+}

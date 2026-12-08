@@ -12,6 +12,7 @@ import {
   "moonrockz/mission-control-desktop@0.10.0",
   "moonrockz/mission-control-web@0.10.0",
   "moonrockz/mdc@0.10.0",
+  "moonrockz/numerics@0.10.0",
   "moonrockz/ears@0.10.0",
   "moonrockz/intent@0.10.0",
   "moonrockz/okf@0.10.0",

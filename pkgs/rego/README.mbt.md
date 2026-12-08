@@ -184,3 +184,21 @@ test "walk a parsed CST with SyntaxCursor" {
   assert_eq(rule.node().kind(), @syntax.Rule)
 }
 ```
+
+## Pass a `moonrockz/numerics` decimal into a Rego policy with no conversion
+
+```mbt check
+///|
+test "pass a moonrockz/numerics Decimal directly into a Rego Number" {
+  let mean = @numerics.Decimal("287").div_round(
+    @numerics.Decimal("3"),
+    places=2,
+  )
+  let input = @value.Value::string_object([("score", Number(mean))])
+  let policy = @rego.compile_sources([
+    "package gate\npass if { input.score == 95.67 }\n",
+  ])
+  let res = @rego.eval_rule(policy, ["gate", "pass"], input=Some(input))
+  assert_eq(res, Some(@value.Value::Bool(true)))
+}
+```

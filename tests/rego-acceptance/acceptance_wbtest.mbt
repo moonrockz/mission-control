@@ -152,6 +152,13 @@ impl @moonspec.World for EngineWorld with fn configure(self, setup) {
     let d = @value.Decimal(buf.to_string())
     self.input_doc = Some(@value.Value::string_object([(field, Number(d))]))
   })
+  setup.given2("a numerics decimal {string} in input field {string}", (
+    text : String,
+    field : String,
+  ) => {
+    let d : @numerics.Decimal = @numerics.Decimal(text)
+    self.input_doc = Some(@value.Value::string_object([(field, Number(d))]))
+  })
   setup.given2(
     "the engine clock is set to {string} nanoseconds and random seed {int}",
     (nanos_str : String, seed : Int32) => {

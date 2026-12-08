@@ -5,6 +5,7 @@ import {
 }
 
 import {
+  "moonrockz/numerics",
   "moonrockz/rego/value",
   "moonbitlang/core/bigint",
 } for "test"

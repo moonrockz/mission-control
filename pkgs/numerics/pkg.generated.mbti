@@ -5,6 +5,9 @@ import {
   "moonbitlang/core/bigint",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
+  "moonbitlang/core/quickcheck",
+  "moonbitlang/core/quickcheck/shrink",
+  "moonbitlang/core/quickcheck/splitmix",
 }
 
 // Values
@@ -58,6 +61,8 @@ pub impl Compare for Decimal
 pub impl Show for Decimal
 pub impl @json.FromJson for Decimal
 pub impl @json.ToJson for Decimal
+pub impl @quickcheck.Arbitrary for Decimal
+pub impl @shrink.Shrink for Decimal
 
 // Type aliases
 
