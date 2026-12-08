@@ -421,7 +421,7 @@ fn live_plan_card(
       match ev.outcome {
         Scored(score~, grade~) =>
           @html.span(
-            class=@ui.grade_badge_class(grade),
+            class=@ui.grade_badge_class(grade.to_string()),
             "\{grade} · \{@state.format_shown_score(score)}",
           )
         Unscored => @html.span(class="mc-pill-muted", "No score")
@@ -854,7 +854,7 @@ fn live_intents_view(
         match ev.outcome {
           Scored(score~, grade~) =>
             @html.span(
-              class=@ui.grade_badge_class(grade),
+              class=@ui.grade_badge_class(grade.to_string()),
               "\{grade} · \{@state.format_shown_score(score)}",
             )
           Unscored => @html.span(class="mc-pill-muted", "No score")

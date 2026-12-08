@@ -507,7 +507,7 @@ test "law: unscored member preserves container outcome and scored_count while ke
 test "law: containment membership ignores non-BuiltIn origins and is order-independent" {
   let cid = "urn:mc:intent:demo-1"
   let container = @scoring.ContainerRef(id=cid) catch { _ => panic() }
-  let (fact, builtin) = @scoring.containment_fact(cid)
+  let (fact, builtin) = @scoring.containment_fact(container)
   let (v_in1, _, _) = make_part_view("docs/a.md", 1, caller_facts=[
     (fact, builtin),
   ])

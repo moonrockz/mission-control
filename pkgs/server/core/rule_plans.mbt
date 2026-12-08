@@ -15,11 +15,15 @@ pub let committed_project_config_files : ReadOnlyArray[String] = [
 
 ///|
 /// Pure result of parsing committed project configuration files for `kb`.
+/// Either all committed files parsed (`Loaded`) or a file failed syntax
+/// parsing (`Failed`), making mixed partial settings + failure unrepresentable.
 #derive(Eq, Debug)
-pub(all) struct CommittedProjectKbConfig {
-  settings : @packs.KbSettings
-  problems : ReadOnlyArray[@packs.SettingProblem]
-  config_failure : (String, String)?
+pub(all) enum CommittedProjectKbConfig {
+  Loaded(
+    settings~ : @packs.KbSettings,
+    problems~ : ReadOnlyArray[@packs.SettingProblem],
+  )
+  Failed(file~ : String, reason~ : String)
 }
 
 ///|
@@ -59,11 +63,7 @@ pub fn parse_committed_project_kb_settings(
   files : ArrayView[(String, String)],
 ) -> CommittedProjectKbConfig {
   if files.is_empty() {
-    return {
-      settings: @packs.KbSettings::empty(),
-      problems: [],
-      config_failure: None,
-    }
+    return Loaded(settings=@packs.KbSettings::empty(), problems=[])
   }
   let formats = mount_formats()
   // Validate each file individually so any syntax error names that exact file.
@@ -77,12 +77,7 @@ pub fn parse_committed_project_kb_settings(
       continue
     }
     let _ = @config.parse_file(formats, "/" + rel, content) catch {
-      err =>
-        return {
-          settings: @packs.KbSettings::empty(),
-          problems: [],
-          config_failure: Some((rel, err.message())),
-        }
+      err => return Failed(file=rel, reason=err.message())
     }
   }
   let mut builder = @config.builder()
@@ -125,22 +120,10 @@ pub fn parse_committed_project_kb_settings(
     err => loaded_cfg = Err(err.message())
   }
   match loaded_cfg {
-    Err(reason) => {
-      let failing_file = files[0].0
-      {
-        settings: @packs.KbSettings::empty(),
-        problems: [],
-        config_failure: Some((failing_file, reason)),
-      }
-    }
+    Err(reason) => Failed(file=files[0].0, reason~)
     Ok(cfg) =>
       match kb_section_json(cfg) {
-        None =>
-          {
-            settings: @packs.KbSettings::empty(),
-            problems: [],
-            config_failure: None,
-          }
+        None => Loaded(settings=@packs.KbSettings::empty(), problems=[])
         Some(json) => {
           let (settings, probs) = @packs.KbSettings::of_json(
             json,
@@ -156,11 +139,7 @@ pub fn parse_committed_project_kb_settings(
               })
             },
           )
-          {
-            settings,
-            problems: ReadOnlyArray::from_array(probs),
-            config_failure: None,
-          }
+          Loaded(settings~, problems=ReadOnlyArray::from_array(probs))
         }
       }
   }
@@ -252,11 +231,16 @@ fn is_openspec_builtin_classifier(name : String) -> Bool {
 /// bundle-layer, and command-line pack/Rego classifiers) and any custom
 /// `BuiltIn` classifier other than the OpenSpec built-in classifiers that
 /// `resource_view_of` already manages per path.
+///
+/// Forwarding `bundle` and `doc` ensures bundle-layer pack classifiers run and
+/// `in:` selectors honor bundle default status and label matching.
 pub fn extra_classifiers_from_plan(
   plan : @packs.RulePlan,
+  bundle? : @okf.Bundle,
+  doc? : @okf.Document,
 ) -> Array[(&@view.Classifier, @view.FactOrigin)] {
   let out : Array[(&@view.Classifier, @view.FactOrigin)] = []
-  for pair in plan.classifiers_for() {
+  for pair in plan.classifiers_for(bundle?, doc?) {
     let (cls, origin) = pair
     if origin is @view.FactOrigin::BuiltIn &&
       is_openspec_builtin_classifier(cls.name()) {

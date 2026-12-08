@@ -115,7 +115,10 @@ fn configure_scoring(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
         ),
       ]),
       [],
-      caller_facts=(_, _) => [@scoring.containment_fact(change_id)],
+      caller_facts=(_, _) => {
+        let c = @scoring.ContainerRef(id=change_id) catch { _ => panic() }
+        [@scoring.containment_fact(c)]
+      },
     )
     let clock = @okf.FixedClock(@okf.Instant::of_millis(0L))
     let validated = plan_with_facts.validate_with_selections(kb, clock)

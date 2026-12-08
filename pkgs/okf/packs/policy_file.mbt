@@ -73,10 +73,27 @@ fn normalize_policy_path(path : String) -> String {
 }
 
 ///|
+fn has_parent_segment(path : String) -> Bool {
+  for seg in path.split("/") {
+    if seg == ".." {
+      return true
+    }
+  }
+  false
+}
+
+///|
 /// True when canonical `real_path` is equal to or strictly inside `root`.
+/// Rejects empty paths and any unresolved `..` path segments.
 pub fn policy_path_contained_in(real_path : String, root : String) -> Bool {
   let p = normalize_policy_path(real_path)
   let r = normalize_policy_path(root)
+  if p.is_empty() || r.is_empty() {
+    return false
+  }
+  if has_parent_segment(p) || has_parent_segment(r) {
+    return false
+  }
   if p == r {
     return true
   }

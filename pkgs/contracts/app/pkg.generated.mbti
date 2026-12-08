@@ -2334,8 +2334,26 @@ pub fn WireGateCheck::to_json(Self) -> @json.Json
 pub fn WireGateCheck::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum WireGrade {
+  A
+  B
+  C
+  D
+  F
+}
+pub fn WireGrade::equal(Self, Self) -> Bool
+pub fn WireGrade::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireGrade::not_equal(Self, Self) -> Bool
+pub fn WireGrade::to_json(Self) -> @json.Json
+pub fn WireGrade::to_repr(Self) -> @debug.Repr
+pub fn WireGrade::to_string(Self) -> String
+pub impl Show for WireGrade
+pub impl @json.FromJson for WireGrade
+pub impl @json.ToJson for WireGrade
+
+#derive(Eq, @debug.Debug)
 pub(all) struct WireGradeBand {
-  grade : String
+  grade : WireGrade
   min_score : @numerics.Decimal
 }
 pub fn WireGradeBand::equal(Self, Self) -> Bool
@@ -2733,7 +2751,7 @@ pub impl @json.ToJson for WireScoreFinding
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WireScoreOutcome {
-  Scored(score~ : @numerics.Decimal, grade~ : String)
+  Scored(score~ : @numerics.Decimal, grade~ : WireGrade)
   Unscored
 }
 pub fn WireScoreOutcome::equal(Self, Self) -> Bool

@@ -1162,7 +1162,7 @@ test "workspace sdlc reply and save workflow request round-trip through JSON" {
   let d = (s : String) => @numerics.Decimal(s) catch { _ => panic() }
   let reply : @app.WorkspaceSdlc = {
     workspace: main_ws_id(),
-    rollup_outcome: Scored(score=d("95.54"), grade="A"),
+    rollup_outcome: Scored(score=d("95.54"), grade=A),
     workflow: {
       preset: "openspec-sdlc-v1",
       min_scorecard: 85,
@@ -1174,7 +1174,7 @@ test "workspace sdlc reply and save workflow request round-trip through JSON" {
         item_id: "urn:mc:intent:audit-11111111",
         slug: "audit",
         stage: "implement",
-        outcome: Scored(score=d("95.54"), grade="A"),
+        outcome: Scored(score=d("95.54"), grade=A),
         lowest_member_score: Some(d("85")),
         member_count: 4,
         error_findings: 1,
@@ -1193,7 +1193,7 @@ test "workspace sdlc reply and save workflow request round-trip through JSON" {
         documents: [
           {
             document_path: "openspec/changes/audit/proposal.md",
-            outcome: Scored(score=d("85"), grade="B"),
+            outcome: Scored(score=d("85"), grade=B),
             findings: [
               {
                 rule: "openspec-document-too-short",
@@ -2388,14 +2388,14 @@ test "read_scorecard command and request targets round-trip" {
 ///|
 test "scorecard outcome union encoding, smallest score 0.000001, and no-exponent check" {
   let d = (s : String) => @numerics.Decimal(s) catch { _ => panic() }
-  let scored : @app.WireScoreOutcome = Scored(score=d("97.17"), grade="A")
+  let scored : @app.WireScoreOutcome = Scored(score=d("97.17"), grade=A)
   assert_eq(
     scored.to_json().stringify(),
     "{\"Scored\":{\"score\":\"97.17\",\"grade\":\"A\"}}",
   )
   let unscored : @app.WireScoreOutcome = Unscored
   assert_eq(unscored.to_json().stringify(), "\"Unscored\"")
-  let smallest : @app.WireScoreOutcome = Scored(score=d("0.000001"), grade="F")
+  let smallest : @app.WireScoreOutcome = Scored(score=d("0.000001"), grade=F)
   let smallest_json = smallest.to_json().stringify()
   assert_eq(
     smallest_json, "{\"Scored\":{\"score\":\"0.000001\",\"grade\":\"F\"}}",
@@ -2414,7 +2414,7 @@ test "scorecard outcome union encoding, smallest score 0.000001, and no-exponent
   assert_eq(trailing, scored)
   // Every encoded decimal value in 0..100 with <=6 decimal places has no exponent.
   for s in ["0", "0.000001", "0.0001", "0.125", "97.17", "99.999999", "100"] {
-    let out = @app.WireScoreOutcome::Scored(score=d(s), grade="A")
+    let out = @app.WireScoreOutcome::Scored(score=d(s), grade=A)
       .to_json()
       .stringify()
     assert_true(out.contains("\"score\":\"\{s}\""))
@@ -2430,7 +2430,7 @@ test "scorecard reply round-trip with entries, missing line, rule problem withou
       path="openspec/changes/add-status/specs/app/status/spec.md",
     ),
     fingerprint: Some("fnv1a64:0123456789abcdef"),
-    outcome: Scored(score=d("97.17"), grade="A"),
+    outcome: Scored(score=d("97.17"), grade=A),
     lowest: Some({ label: "Requirement: Hide status", score: d("92"), }),
     scored_count: 3,
     error_findings: 2,
@@ -2438,13 +2438,13 @@ test "scorecard reply round-trip with entries, missing line, rule problem withou
       {
         label: "Requirement: Show status",
         line: Some(5),
-        outcome: Scored(score=d("100"), grade="A"),
+        outcome: Scored(score=d("100"), grade=A),
         findings: [],
       },
       {
         label: "Requirement: Hide status",
         line: Some(14),
-        outcome: Scored(score=d("92"), grade="A"),
+        outcome: Scored(score=d("92"), grade=A),
         findings: [
           {
             rule: "openspec-requirement-no-scenario",
@@ -2459,7 +2459,7 @@ test "scorecard reply round-trip with entries, missing line, rule problem withou
       {
         label: "Scheme part without line",
         line: None,
-        outcome: Scored(score=d("99.5"), grade="A"),
+        outcome: Scored(score=d("99.5"), grade=A),
         findings: [],
       },
     ],
@@ -2467,7 +2467,7 @@ test "scorecard reply round-trip with entries, missing line, rule problem withou
     container: Some({
       item_id: "urn:mc:intent:add-status-11111111",
       label: "add-status",
-      outcome: Scored(score=d("95.54"), grade="A"),
+      outcome: Scored(score=d("95.54"), grade=A),
       member_count: 4,
       lowest_member_score: Some(d("85")),
     }),
@@ -2484,11 +2484,11 @@ test "scorecard reply round-trip with entries, missing line, rule problem withou
       digest: "fnv1a64:5d0c9a1b7e3f2a44",
       base: d("100"),
       bands: [
-        { grade: "A", min_score: d("90"), },
-        { grade: "B", min_score: d("80"), },
-        { grade: "C", min_score: d("70"), },
-        { grade: "D", min_score: d("60"), },
-        { grade: "F", min_score: d("0"), },
+        { grade: A, min_score: d("90"), },
+        { grade: B, min_score: d("80"), },
+        { grade: C, min_score: d("70"), },
+        { grade: D, min_score: d("60"), },
+        { grade: F, min_score: d("0"), },
       ],
       formula: [
         {
@@ -2522,6 +2522,17 @@ test "scorecard contracts refuse invalid decimals, 10000001 digits, and previous
     refuses("{\"Scored\":{\"score\":\"120\",\"grade\":\"A\"}}", (
       _ : @app.WireScoreOutcome,
     ) => ()),
+  )
+  // Invalid wire grades outside A..F
+  assert_true(
+    refuses("{\"Scored\":{\"score\":\"97.17\",\"grade\":\"Z\"}}", (
+      _ : @app.WireScoreOutcome,
+    ) => ()),
+  )
+  assert_true(
+    refuses("{\"grade\":\"\",\"min_score\":\"90\"}", (_ : @app.WireGradeBand) => {
+      ()
+    }),
   )
   assert_true(
     refuses("{\"Scored\":{\"score\":\"-1\",\"grade\":\"F\"}}", (

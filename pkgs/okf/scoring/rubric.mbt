@@ -1,9 +1,33 @@
 ///|
+/// Scoring hierarchy level for one rubric formula line.
+#derive(Eq, Debug)
+pub(all) enum FormulaLevel {
+  Part
+  Document
+  Container
+}
+
+///|
+/// Returns the display label for this scoring level (`Part`, `Document`, or `Container`).
+pub fn FormulaLevel::to_string(self : FormulaLevel) -> String {
+  match self {
+    Part => "Part"
+    Document => "Document"
+    Container => "Container"
+  }
+}
+
+///|
+pub impl Show for FormulaLevel with fn output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
 /// One line describing the scoring formula at a given level (Part, Document,
 /// or Container).
 #derive(Eq, Debug)
 pub struct FormulaLine {
-  level : String
+  level : FormulaLevel
   text : String
 }
 
@@ -11,16 +35,13 @@ pub struct FormulaLine {
 /// The canonical formula lines of Mission Control scoring (RUB-1).
 pub fn default_formula_lines() -> ReadOnlyArray[FormulaLine] {
   [
+    { level: Part, text: "100 minus the points of its findings, not below 0", },
     {
-      level: "Part",
-      text: "100 minus the points of its findings, not below 0",
-    },
-    {
-      level: "Document",
+      level: Document,
       text: "mean of its scored parts, to two decimal places, minus the points of its own findings, not below 0",
     },
     {
-      level: "Container",
+      level: Container,
       text: "mean of its scored members, to two decimal places, minus the points of its own findings, not below 0",
     },
   ]

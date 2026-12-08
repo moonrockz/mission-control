@@ -274,7 +274,7 @@ test "plan Board truncates 89.99 to B · 89.9 and shows No score for unscored it
   }
   let sdlc : @app.WorkspaceSdlc = {
     workspace: ws_id,
-    rollup_outcome: Scored(score=try! @numerics.Decimal("89.99"), grade="B"),
+    rollup_outcome: Scored(score=try! @numerics.Decimal("89.99"), grade=B),
     workflow: {
       preset: "openspec-sdlc-v1",
       min_scorecard: 85,
@@ -287,7 +287,7 @@ test "plan Board truncates 89.99 to B · 89.9 and shows No score for unscored it
         slug: "workbench-dock",
         stage: "implement",
         next_stage: Some("verify-gate"),
-        outcome: Scored(score=try! @numerics.Decimal("89.99"), grade="B"),
+        outcome: Scored(score=try! @numerics.Decimal("89.99"), grade=B),
         lowest_member_score: Some(try! @numerics.Decimal("89.99")),
         member_count: 1,
         error_findings: 0,

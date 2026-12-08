@@ -449,13 +449,13 @@ fn live_available_mounts(sources : SourcesLoad) -> Int32? {
 }
 
 ///|
-fn parse_live_grade(label : String) -> Grade {
-  match label {
-    "A" => A
-    "B" => B
-    "C" => C
-    "D" => D
-    _ => F
+fn parse_live_grade(grade : @app.WireGrade) -> Grade {
+  match grade {
+    A => A
+    B => B
+    C => C
+    D => D
+    F => F
   }
 }
 

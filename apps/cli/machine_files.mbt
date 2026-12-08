@@ -5,7 +5,7 @@ priv struct MachineFiles {
 }
 
 ///|
-impl @settings.ConfigFiles for MachineFiles with fn read(self, path) {
+impl @settings.ConfigFiles for MachineFiles with fn probe(self, path) {
   let native = path.to_native(self.platform)
   let fs_kind = @fs.kind(native, follow_symlink=true) catch { _ => return None }
   let kind : @packs.PolicyFileKind = match fs_kind {
@@ -17,25 +17,34 @@ impl @settings.ConfigFiles for MachineFiles with fn read(self, path) {
   let size : Int64 = if kind is Regular {
     try {
       let f = @fs.open(native, mode=ReadOnly)
-      let s = f.size()
-      f.close()
-      s
+      defer f.close()
+      f.size()
     } catch {
       _ => return None
     }
   } else {
     0L
   }
-  match
-    @packs.check_policy_file(
-      display_path=native,
-      real_path=native,
-      required_root=None,
-      kind~,
-      size~,
-    ) {
-    Err(_) => return None
-    Ok(_) => ()
+  Some((kind, size))
+}
+
+///|
+impl @settings.ConfigFiles for MachineFiles with fn read(self, path) {
+  let native = path.to_native(self.platform)
+  if @settings.ConfigFiles::probe(self, path) is Some((kind, size)) {
+    match
+      @packs.check_policy_file(
+        display_path=native,
+        real_path=native,
+        required_root=None,
+        kind~,
+        size~,
+      ) {
+      Err(_) => return None
+      Ok(_) => ()
+    }
+  } else {
+    return None
   }
   Some(@fs.read_file(native).text()) catch {
     _ => None

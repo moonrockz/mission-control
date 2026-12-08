@@ -119,11 +119,23 @@ pub fn parse_workflow_toml(
 }
 
 ///|
+/// Explicit mapper from domain `@scoring.Grade` to closed wire `WireGrade`.
+pub fn grade_to_wire(grade : @scoring.Grade) -> @app.WireGrade {
+  match grade {
+    A => A
+    B => B
+    C => C
+    D => D
+    F => F
+  }
+}
+
+///|
 /// Explicit mapper from domain `@scoring.Outcome` to wire `WireScoreOutcome`.
 pub fn outcome_to_wire(outcome : @scoring.Outcome) -> @app.WireScoreOutcome {
   match outcome {
     Scored(score, grade) =>
-      Scored(score=score.to_decimal(), grade=grade.to_string())
+      Scored(score=score.to_decimal(), grade=grade_to_wire(grade))
     Unscored => Unscored
   }
 }
@@ -178,7 +190,7 @@ pub fn rubric_to_wire(rubric : @scoring.Rubric) -> @app.WireRubric {
       .bands()
       .iter()
       .map(b => @app.WireGradeBand::{
-        grade: b.grade.to_string(),
+        grade: grade_to_wire(b.grade),
         min_score: b.min_score.to_decimal(),
       })
       .collect(),
@@ -187,7 +199,10 @@ pub fn rubric_to_wire(rubric : @scoring.Rubric) -> @app.WireRubric {
       rubric
       .formula()
       .iter()
-      .map(f => @app.WireFormulaLine::{ level: f.level, text: f.text, })
+      .map(f => @app.WireFormulaLine::{
+        level: f.level.to_string(),
+        text: f.text,
+      })
       .collect(),
     ),
     rules: ReadOnlyArray::from_array(
@@ -555,6 +570,8 @@ pub fn evaluate_workspace_scorecards(
     rel_path : String,
     raw_text : String,
     plan : @packs.RulePlan,
+    bundle : @okf.Bundle?,
+    doc : @okf.Document?,
   ) => {
     match view_cache.get(rel_path) {
       Some(pair) => pair
@@ -566,10 +583,17 @@ pub fn evaluate_workspace_scorecards(
         }
         let caller_facts : Array[(@view.Fact, @view.FactOrigin)] = match
           live_intent_id_for_path(workspace, rel_path) {
-          Some(id) => [@scoring.containment_fact(Show::to_string(id))]
+          Some(id) =>
+            match
+              (Some(@scoring.ContainerRef(id=Show::to_string(id))) catch {
+                _ => None
+              }) {
+              Some(container) => [@scoring.containment_fact(container)]
+              None => []
+            }
           None => []
         }
-        let extra_cls = extra_classifiers_from_plan(plan)
+        let extra_cls = extra_classifiers_from_plan(plan, bundle?, doc?)
         let ctx = ViewContext(
           subject~,
           classifiers=extra_cls[:],
@@ -598,7 +622,14 @@ pub fn evaluate_workspace_scorecards(
   for b_in in bundles {
     for doc in b_in.bundle.documents() {
       let rel = doc.store_path().to_string()
-      build_or_get_view(rel, doc.text(), b_in.plan) |> ignore
+      build_or_get_view(
+        rel,
+        doc.text(),
+        b_in.plan,
+        Some(b_in.bundle),
+        Some(doc),
+      )
+      |> ignore
     }
   }
   let stray_entries : Array[
@@ -607,7 +638,7 @@ pub fn evaluate_workspace_scorecards(
   for pair in stray_docs {
     let (rel, raw_text) = pair
     if !view_cache.contains(rel) {
-      let (text, view) = build_or_get_view(rel, raw_text, root_plan)
+      let (text, view) = build_or_get_view(rel, raw_text, root_plan, None, None)
       if (Some(@okf.StorePath(rel)) catch { _ => None }) is Some(sp) {
         stray_entries.push((sp, view, text))
       }
@@ -622,9 +653,9 @@ pub fn evaluate_workspace_scorecards(
   ] = Map([])
   for b_in in bundles {
     let knowledge = @okf.Knowledge([b_in.bundle])
-    let lookup_view = (_b : @okf.Bundle, d : @okf.Document) => {
+    let lookup_view = (b : @okf.Bundle, d : @okf.Document) => {
       let rel = d.store_path().to_string()
-      build_or_get_view(rel, d.text(), b_in.plan).1
+      build_or_get_view(rel, d.text(), b_in.plan, Some(b), Some(d)).1
     }
     let validation = b_in.plan.validate_with_selections(
       knowledge,
@@ -650,7 +681,13 @@ pub fn evaluate_workspace_scorecards(
     }
     for doc in b_in.bundle.documents() {
       let rel = doc.store_path().to_string()
-      let (text, view) = build_or_get_view(rel, doc.text(), b_in.plan)
+      let (text, view) = build_or_get_view(
+        rel,
+        doc.text(),
+        b_in.plan,
+        Some(b_in.bundle),
+        Some(doc),
+      )
       let key = @okf.DocKey::of(b_in.bundle, doc)
       let selections = validation.selections_for(key)
       let doc_findings = all_findings
@@ -731,7 +768,7 @@ pub fn evaluate_workspace_scorecards(
 
   for item in intent.items {
     let container = @scoring.ContainerRef(id=item.id, label=item.slug) catch {
-      _ => abort("intent item id is non-empty")
+      err => raise @scoring.ScoringError::InvalidContainer(err)
     }
     let member_views = @scoring.members_of(container, all_views[:])
     let member_cards : Array[@scoring.Scorecard] = []

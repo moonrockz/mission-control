@@ -107,6 +107,14 @@ async fn read_policy_file_checked(
       )
   }
   let real_str = real.to_string()
+  let root_str = required_root.to_string()
+  // Check containment BEFORE opening or inspecting the target file so an
+  // escaping symlink never touches out-of-workspace files.
+  if !@packs.policy_path_contained_in(real_str, root_str) {
+    return PolicyRefused(
+      @packs.PolicyFileError::OutsideRoot(path=display_path, root=root_str).message(),
+    )
+  }
   let fs_kind = @fs.kind(real_str, follow_symlink=true) catch {
     err =>
       return PolicyRefused(
@@ -119,26 +127,26 @@ async fn read_policy_file_checked(
     SymLink => SymLink
     _ => Other
   }
-  let size : Int64 = if kind is Regular {
-    try {
-      let f = @fs.open(real_str, mode=ReadOnly)
-      let s = f.size()
-      f.close()
-      s
-    } catch {
-      err =>
-        return PolicyRefused(
-          "cannot read size of `\{display_path}`: \{reason_of(err)}",
-        )
-    }
-  } else {
-    0L
+  if !(kind is Regular) {
+    return PolicyRefused(
+      @packs.PolicyFileError::NotRegularFile(path=display_path, kind~).message(),
+    )
+  }
+  let size : Int64 = try {
+    let f = @fs.open(real_str, mode=ReadOnly)
+    defer f.close()
+    f.size()
+  } catch {
+    err =>
+      return PolicyRefused(
+        "cannot read size of `\{display_path}`: \{reason_of(err)}",
+      )
   }
   match
     @packs.check_policy_file(
       display_path~,
       real_path=real_str,
-      required_root=Some(required_root.to_string()),
+      required_root=Some(root_str),
       kind~,
       size~,
     ) {
@@ -214,12 +222,7 @@ async fn load_committed_project_config(
     }
     match read_policy_file_checked(display_path=rel, target, paths.real_root) {
       PolicyMissing => ()
-      PolicyRefused(reason) =>
-        return {
-          settings: @packs.KbSettings::empty(),
-          problems: [],
-          config_failure: Some((rel, reason)),
-        }
+      PolicyRefused(reason) => return Failed(file=rel, reason~)
       PolicyText(content) => found.push((rel, content))
     }
   }
@@ -350,14 +353,14 @@ priv struct LoadedWorkspaceRulePlans {
 }
 
 ///|
-/// Finds the rule plan and extra problems for a specific workspace-relative
-/// path: the innermost enclosing bundle's plan, or the policy-root plan when
-/// the path is in no bundle.
+/// Finds the rule plan, extra problems, and enclosing bundle/document for a
+/// specific workspace-relative path: the innermost enclosing bundle's plan, or
+/// the policy-root plan when the path is in no bundle.
 fn LoadedWorkspaceRulePlans::plan_for_path(
   self : LoadedWorkspaceRulePlans,
   rel_path : String,
-) -> (@packs.RulePlan, Array[String]) {
-  let mut best : (Int32, @packs.RulePlan, Array[String])? = None
+) -> (@packs.RulePlan, Array[String], @okf.Bundle?, @okf.Document?) {
+  let mut best : (Int32, @core.ScoringBundleInput)? = None
   for b in self.bundles {
     let matches = if b.root_rel.is_empty() {
       true
@@ -367,16 +370,21 @@ fn LoadedWorkspaceRulePlans::plan_for_path(
     if matches {
       let depth = b.root_rel.length()
       match best {
-        None => best = Some((depth, b.plan, b.extra_problems.iter().collect()))
-        Some((prev_depth, _, _)) if depth > prev_depth =>
-          best = Some((depth, b.plan, b.extra_problems.iter().collect()))
+        None => best = Some((depth, b))
+        Some((prev_depth, _)) if depth > prev_depth => best = Some((depth, b))
         _ => ()
       }
     }
   }
   match best {
-    Some((_, plan, probs)) => (plan, probs)
-    None => (self.root_plan, self.root_extra_problems.copy())
+    Some((_, b)) => {
+      let doc = b.bundle
+        .documents()
+        .iter()
+        .find_first(d => d.store_path().to_string() == rel_path)
+      (b.plan, b.extra_problems.iter().collect(), Some(b.bundle), doc)
+    }
+    None => (self.root_plan, self.root_extra_problems.copy(), None, None)
   }
 }
 
@@ -394,17 +402,20 @@ async fn load_workspace_rule_plans(
   let cfg = load_committed_project_config(paths)
   let root_extra_problems : Array[String] = []
   let loaded_root_sources : Map[String, @packs.RuleSource] = Map([])
-  let effective_settings = match cfg.config_failure {
-    Some(_) => @packs.KbSettings::empty()
-    None => {
-      for p in cfg.problems {
+  let (effective_settings, config_failure) : (
+    @packs.KbSettings,
+    (String, String)?,
+  ) = match cfg {
+    Failed(file~, reason~) => (@packs.KbSettings::empty(), Some((file, reason)))
+    Loaded(settings~, problems~) => {
+      for p in problems {
         let where_ = match p.origin {
           Some(o) => " (\{o})"
           None => ""
         }
         root_extra_problems.push("\{p.key}\{where_}: \{p.message}")
       }
-      for src_ref in cfg.settings.uses {
+      for src_ref in settings.uses {
         if src_ref is PackPath(path) && !loaded_root_sources.contains(path) {
           loaded_root_sources[path] = load_server_pack_or_rego(
             path,
@@ -413,7 +424,7 @@ async fn load_workspace_rule_plans(
           )
         }
       }
-      cfg.settings
+      (settings, None)
     }
   }
   let policy = @core.build_server_policy_layer(
@@ -422,8 +433,12 @@ async fn load_workspace_rule_plans(
     dictionary~,
     loaded_root_sources~,
   )
-  let mut root_plan = @packs.RulePlan::merge([], policy, [])
-  if cfg.config_failure is Some((file, reason)) {
+  let mut root_plan = @packs.RulePlan::merge(
+    [@okf.okf_v03_conformance(), @okf.advisory()],
+    policy,
+    [],
+  )
+  if config_failure is Some((file, reason)) {
     root_plan = root_plan.with_configuration_problem(file, reason)
   }
 
@@ -455,7 +470,7 @@ async fn load_workspace_rule_plans(
           policy,
           [],
         )
-        if cfg.config_failure is Some((file, reason)) {
+        if config_failure is Some((file, reason)) {
           os_plan = os_plan.with_configuration_problem(file, reason)
         }
         bundles.push(
@@ -546,11 +561,10 @@ async fn load_workspace_rule_plans(
     let b_sources : Array[@packs.RuleSource] = []
     for src_ref in own.uses {
       match src_ref {
-        Builtin(OpenSpec) => b_sources.push(ProfileSource(openspec))
-        BuiltinRuleSet(OpenSpecQuality) =>
-          b_sources.push(
-            ProfileSource(@openspec.OpenSpecQualityProfile(profile=openspec)),
-          )
+        // `policy` at PolicyRoot already includes `openspec` and
+        // `openspec-quality`; adding them again on a bundle layer causes
+        // duplicate-rule `rule-override-refused` findings.
+        Builtin(OpenSpec) | BuiltinRuleSet(OpenSpecQuality) => ()
         PackPath(text) =>
           b_sources.push(
             load_server_pack_or_rego(text, bundle_folder, real_bundle_root),
@@ -576,7 +590,7 @@ async fn load_workspace_rule_plans(
       policy,
       layers[:],
     )
-    if cfg.config_failure is Some((file, reason)) {
+    if config_failure is Some((file, reason)) {
       b_plan = b_plan.with_configuration_problem(file, reason)
     }
     bundles.push(

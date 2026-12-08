@@ -436,7 +436,7 @@ pub fn Model::scoring_section(self : Model) -> @ui.ScoringSection? {
       let document_grade : String? = match doc_load {
         Some(ScorecardReady(reply)) =>
           match reply.outcome {
-            Scored(grade~, ..) => Some(grade)
+            Scored(grade~, ..) => Some(grade.to_string())
             Unscored => None
           }
         _ => None

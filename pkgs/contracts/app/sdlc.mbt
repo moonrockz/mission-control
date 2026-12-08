@@ -74,11 +74,71 @@ pub impl @json.FromJson for WireFindingSeverity with fn from_json(json, path) {
 }
 
 ///|
+/// Closed letter grade on the wire (`"A"`, `"B"`, `"C"`, `"D"`, or `"F"`).
+#derive(Eq, Debug)
+pub(all) enum WireGrade {
+  A
+  B
+  C
+  D
+  F
+}
+
+///|
+/// Returns the canonical uppercase letter for this wire grade.
+pub fn WireGrade::to_string(self : WireGrade) -> String {
+  match self {
+    A => "A"
+    B => "B"
+    C => "C"
+    D => "D"
+    F => "F"
+  }
+}
+
+///|
+pub impl Show for WireGrade with fn output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub impl ToJson for WireGrade with fn to_json(self) {
+  Json::string(self.to_string())
+}
+
+///|
+pub extend WireGrade with Eq::{not_equal, equal}
+
+///|
+pub extend WireGrade with @debug.Debug::{to_repr}
+
+///|
+pub extend WireGrade with ToJson::{to_json}
+
+///|
+pub extend WireGrade with @json.FromJson::{from_json}
+
+///|
+pub impl @json.FromJson for WireGrade with fn from_json(json, path) {
+  match json {
+    String("A") => A
+    String("B") => B
+    String("C") => C
+    String("D") => D
+    String("F") => F
+    _ =>
+      raise path.error(
+        "expected WireGrade \"A\", \"B\", \"C\", \"D\", or \"F\"",
+      )
+  }
+}
+
+///|
 /// Outcome of scoring a target on the wire:
 /// `{"Scored":{"score":"97.17","grade":"A"}}` or `"Unscored"`.
 #derive(Eq, Debug)
 pub(all) enum WireScoreOutcome {
-  Scored(score~ : @numerics.Decimal, grade~ : String)
+  Scored(score~ : @numerics.Decimal, grade~ : WireGrade)
   Unscored
 }
 
@@ -89,7 +149,7 @@ pub impl ToJson for WireScoreOutcome with fn to_json(self) {
       Json::object({
         "Scored": Json::object({
           "score": score.to_json(),
-          "grade": Json::string(grade),
+          "grade": grade.to_json(),
         }),
       })
     Unscored => Json::string("Unscored")
@@ -534,14 +594,14 @@ pub impl @json.FromJson for WireRuleProblem with fn from_json(json, path) {
 /// Wire DTO for one grade band of a rubric.
 #derive(Eq, Debug)
 pub(all) struct WireGradeBand {
-  grade : String
+  grade : WireGrade
   min_score : @numerics.Decimal
 }
 
 ///|
 pub impl ToJson for WireGradeBand with fn to_json(self) {
   Json::object({
-    "grade": Json::string(self.grade),
+    "grade": self.grade.to_json(),
     "min_score": self.min_score.to_json(),
   })
 }

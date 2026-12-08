@@ -149,17 +149,30 @@ async fn App::read_resource_view(
       problems.push(p)
     }
   }
-  let (plan, extra_plan_probs) = loaded.plan_for_path(path.to_text())
+  let (plan, extra_plan_probs, enclosing_bundle, enclosing_doc) = loaded.plan_for_path(
+    path.to_text(),
+  )
   for pp in plan.plan_problems() {
     problems.push(InputNotUsed(path=pp.file, reason=pp.reason))
   }
   for ep in extra_plan_probs {
     problems.push(InputNotUsed(path=path.to_text(), reason=ep))
   }
-  let plan_classifiers = @core.extra_classifiers_from_plan(plan)
+  let plan_classifiers = @core.extra_classifiers_from_plan(
+    plan,
+    bundle?=enclosing_bundle,
+    doc?=enclosing_doc,
+  )
   let caller_facts : Array[(@view.Fact, @view.FactOrigin)] = match
     @core.live_intent_id_for_path(request.workspace.workspace, path.to_text()) {
-    Some(id) => [@scoring.containment_fact(Show::to_string(id))]
+    Some(id) =>
+      match
+        (Some(@scoring.ContainerRef(id=Show::to_string(id))) catch {
+          _ => None
+        }) {
+        Some(container) => [@scoring.containment_fact(container)]
+        None => []
+      }
     None => []
   }
   let lexicon = if path.to_text().has_prefix("openspec/") {

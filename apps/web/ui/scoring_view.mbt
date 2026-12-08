@@ -323,7 +323,7 @@ fn render_rubric(rubric : @app.WireRubric) -> @html.Html {
     .iter()
     .map(b => {
       @html.span(
-        class=grade_badge_class(b.grade),
+        class=grade_badge_class(b.grade.to_string()),
         style=["font-size:0.7rem"],
         "\{b.grade} ≥ \{b.min_score.to_string()}",
       )
@@ -448,7 +448,7 @@ pub fn scoring_section(
       let outcome_badge : @html.Html = match reply.outcome {
         Scored(score~, grade~) =>
           @html.span(
-            class=grade_badge_class(grade),
+            class=grade_badge_class(grade.to_string()),
             "\{grade} · \{score.to_string()}",
           )
         Unscored => @html.span(class="mc-pill-muted", "No score")

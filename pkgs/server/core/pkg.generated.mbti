@@ -61,7 +61,7 @@ pub fn evaluate_sdlc_pure(@app.WorkspaceId, @app.WorkspaceIntent, @app.Workspace
 
 pub fn evaluate_workspace_scorecards(workspace~ : @app.WorkspaceId, intent~ : @app.WorkspaceIntent, dict~ : @app.WorkspaceDictionary, workflow~ : @app.WireWorkflowConfig, root_plan~ : @packs.RulePlan, bundles~ : ArrayView[ScoringBundleInput], stray_docs? : ArrayView[(String, String)], lexicon? : @ears.Lexicon, subjects? : Map[String, @view.Subject], root_extra_problems? : ArrayView[String], initial_notes? : Array[String], clock? : &@okf.Clock, inject_error? : (String) -> @scoring.ScoringError?) -> WorkspaceScorecards raise @scoring.ScoringError
 
-pub fn extra_classifiers_from_plan(@packs.RulePlan) -> Array[(&@view.Classifier, @view.FactOrigin)]
+pub fn extra_classifiers_from_plan(@packs.RulePlan, bundle? : @okf.Bundle, doc? : @okf.Document) -> Array[(&@view.Classifier, @view.FactOrigin)]
 
 pub fn fnv1a_32_hex(String) -> String
 
@@ -76,6 +76,8 @@ pub fn git_delete_worktree(FolderPath, FolderPath, force? : Bool) -> Inquiry[Lif
 pub fn git_rename_worktree(FolderPath, String) -> Inquiry[LifecycleOutcome]
 
 pub fn git_reset_worktree(FolderPath, target? : String?, hard? : Bool) -> Inquiry[LifecycleOutcome]
+
+pub fn grade_to_wire(@scoring.Grade) -> @app.WireGrade
 
 pub fn index_okf_version(String) -> String?
 
@@ -477,10 +479,9 @@ pub fn Checkout::not_equal(Self, Self) -> Bool
 pub fn Checkout::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub(all) struct CommittedProjectKbConfig {
-  settings : @packs.KbSettings
-  problems : ReadOnlyArray[@packs.SettingProblem]
-  config_failure : (String, String)?
+pub(all) enum CommittedProjectKbConfig {
+  Loaded(settings~ : @packs.KbSettings, problems~ : ReadOnlyArray[@packs.SettingProblem])
+  Failed(file~ : String, reason~ : String)
 }
 pub fn CommittedProjectKbConfig::equal(Self, Self) -> Bool
 pub fn CommittedProjectKbConfig::not_equal(Self, Self) -> Bool

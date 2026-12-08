@@ -183,7 +183,8 @@ test "worked example scores parts, resource, container, tie rounding, and resour
     )
   }
   let change_id = "urn:mc:intent:add-status-5f0c9a1b"
-  req_facts.push(@scoring.containment_fact(change_id))
+  let change_container = @scoring.ContainerRef(id=change_id, label="add-status")
+  req_facts.push(@scoring.containment_fact(change_container))
   let spec_view = @view.build_view(
     subject=subj("openspec/changes/add-status/specs/app/status/spec.md"),
     text=spec_text,
@@ -282,7 +283,7 @@ test "worked example scores parts, resource, container, tie rounding, and resour
     let o = reg.outline_for_path(path, t)
     (
       @view.build_view(subject=subj(path), text=t, outline=o, caller_facts=[
-        @scoring.containment_fact(change_id),
+        @scoring.containment_fact(change_container),
       ]),
       t,
     )
@@ -568,7 +569,8 @@ test "part key attribution for same-line list/list-item, named scheme parts, Reg
 ///|
 test "containment facts ignore frontmatter member-of and verify RDF predicate" {
   let change_id = "urn:mc:intent:add-status-5f0c9a1b"
-  let (fact, origin) = @scoring.containment_fact(change_id)
+  let change_container = @scoring.ContainerRef(id=change_id)
+  let (fact, origin) = @scoring.containment_fact(change_container)
   @expect.expect_all(s => {
     s.expect(origin).to_equal(@view.FactOrigin::BuiltIn)
     s
@@ -781,5 +783,35 @@ test "rule problems, merge rules, failed root sources, empty containers, and rub
     s.expect(d1.as_str().length()).to_equal(24)
     s.expect(d1).to_equal(d2)
     s.expect(d1 == d3).to_equal(false)
+  })
+}
+
+///|
+test "RuleProblem smart constructor rejects blank subject and non-positive finding_count" {
+  let blank_subj : Result[@scoring.RuleProblem, @scoring.RuleProblemError] = Ok(
+    @scoring.RuleProblem(subject="   ", message="err"),
+  ) catch {
+    e => Err(e)
+  }
+  let zero_cnt : Result[@scoring.RuleProblem, @scoring.RuleProblemError] = Ok(
+    @scoring.RuleProblem(subject="pack.yaml", message="err", finding_count=0),
+  ) catch {
+    e => Err(e)
+  }
+  let neg_cnt : Result[@scoring.RuleProblem, @scoring.RuleProblemError] = Ok(
+    @scoring.RuleProblem(subject="pack.yaml", message="err", finding_count=-1),
+  ) catch {
+    e => Err(e)
+  }
+  let valid = @scoring.RuleProblem(
+    subject="pack.yaml",
+    message="err",
+    finding_count=1,
+  )
+  @expect.expect_all(s => {
+    s.expect(blank_subj).to_equal(Err(BlankRuleProblemSubject("   ")))
+    s.expect(zero_cnt).to_equal(Err(NonPositiveFindingCount(0)))
+    s.expect(neg_cnt).to_equal(Err(NonPositiveFindingCount(-1)))
+    s.expect(valid.finding_count).to_equal(1)
   })
 }

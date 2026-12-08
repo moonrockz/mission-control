@@ -46,6 +46,8 @@ pub(all) suberror ScoringError {
   )
   /// A decimal arithmetic operation failed (for example `TooManyDigits`).
   Arithmetic(target~ : String, error~ : @numerics.DecimalError)
+  /// A container identifier was invalid (for example blank).
+  InvalidContainer(ContainerRefError)
 }
 
 ///|
@@ -57,6 +59,8 @@ pub impl Show for ScoringError with fn output(self, logger) {
       )
     Arithmetic(target~, error~) =>
       logger.write_string("cannot score `\{target}`: \{error}")
+    InvalidContainer(err) =>
+      logger.write_string("cannot score container: \{err}")
   }
 }
 
@@ -294,15 +298,15 @@ pub fn containment_fact_key() -> @view.FactKey {
 
 ///|
 /// Creates the built-in `member-of` containment fact on the full resource for
-/// `container_id` (CONT-1).
+/// `container` (CONT-1).
 pub fn containment_fact(
-  container_id : String,
+  container : ContainerRef,
 ) -> (@view.Fact, @view.FactOrigin) {
   (
     @view.Fact(
       target=@view.Target::Whole,
       key=containment_fact_key(),
-      value=container_id,
+      value=container.id,
     ),
     @view.FactOrigin::BuiltIn,
   )
@@ -425,12 +429,39 @@ pub struct RuleProblem {
 }
 
 ///|
+/// Raised when constructing a `RuleProblem` with a blank subject or a
+/// non-positive finding count.
+#derive(Eq, Debug)
+pub(all) suberror RuleProblemError {
+  BlankRuleProblemSubject(String)
+  NonPositiveFindingCount(Int32)
+}
+
+///|
+pub impl Show for RuleProblemError with fn output(self, logger) {
+  match self {
+    BlankRuleProblemSubject(raw) =>
+      logger.write_string("rule problem subject `\{raw}` must not be blank")
+    NonPositiveFindingCount(n) =>
+      logger.write_string(
+        "rule problem finding count must be positive, got \{n}",
+      )
+  }
+}
+
+///|
+/// Constructs a validated `RuleProblem` requiring a non-blank `subject` and
+/// `finding_count >= 1`.
 pub fn RuleProblem::RuleProblem(
   rule? : @okf.RuleName,
   subject~ : String,
   message~ : String,
   finding_count~ : Int32 = 1,
-) -> RuleProblem {
+) -> RuleProblem raise RuleProblemError {
+  guard !subject.trim(chars=" \t\r\n").is_empty() else {
+    raise BlankRuleProblemSubject(subject)
+  }
+  guard finding_count >= 1 else { raise NonPositiveFindingCount(finding_count) }
   { rule, subject, message, finding_count, }
 }
 

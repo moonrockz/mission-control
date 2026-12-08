@@ -559,7 +559,10 @@ fn Merge::add(
         default_weight
       }
     BundleLayer(_) | CommandLine => {
-      if default_weight.is_positive() {
+      // Built-in profile rules carry default weights for when the policy root
+      // activates them; activating a built-in profile from a lower layer must
+      // not emit spurious `rule-override-refused` findings (keep weight 0).
+      if default_weight.is_positive() && pack_rule is Some(_) {
         self.refuse(
           "\{layer.describe()} cannot give `\{name}` a weight of \{default_weight}: only the configuration can make a scoring rule",
         )

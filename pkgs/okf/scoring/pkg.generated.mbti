@@ -13,7 +13,7 @@ import {
 // Values
 pub let base_score_value : @numerics.Decimal
 
-pub fn containment_fact(String) -> (@view.Fact, @view.FactOrigin)
+pub fn containment_fact(ContainerRef) -> (@view.Fact, @view.FactOrigin)
 
 pub fn containment_fact_key() -> @view.FactKey
 
@@ -37,9 +37,17 @@ pub fn ContainerRefError::not_equal(Self, Self) -> Bool
 pub impl Show for ContainerRefError
 
 #derive(Eq, @debug.Debug)
+pub(all) suberror RuleProblemError {
+  BlankRuleProblemSubject(String)
+  NonPositiveFindingCount(Int32)
+}
+pub impl Show for RuleProblemError
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror ScoringError {
   StaleView(target~ : String, expected~ : @text.Fingerprint, actual~ : @text.Fingerprint)
   Arithmetic(target~ : String, error~ : @numerics.DecimalError)
+  InvalidContainer(ContainerRefError)
 }
 pub fn ScoringError::equal(Self, Self) -> Bool
 pub fn ScoringError::not_equal(Self, Self) -> Bool
@@ -75,8 +83,17 @@ pub fn EntryKind::op_le(Self, Self) -> Bool
 pub fn EntryKind::op_lt(Self, Self) -> Bool
 
 #derive(Eq, @debug.Debug)
+pub(all) enum FormulaLevel {
+  Part
+  Document
+  Container
+}
+pub fn FormulaLevel::to_string(Self) -> String
+pub impl Show for FormulaLevel
+
+#derive(Eq, @debug.Debug)
 pub struct FormulaLine {
-  level : String
+  level : FormulaLevel
   text : String
 }
 pub fn FormulaLine::equal(Self, Self) -> Bool
@@ -161,7 +178,7 @@ pub struct RuleProblem {
   message : String
   finding_count : Int32
 }
-pub fn RuleProblem::RuleProblem(rule? : @okf.RuleName, subject~ : String, message~ : String, finding_count? : Int32) -> Self
+pub fn RuleProblem::RuleProblem(rule? : @okf.RuleName, subject~ : String, message~ : String, finding_count? : Int32) -> Self raise RuleProblemError
 pub fn RuleProblem::equal(Self, Self) -> Bool
 pub fn RuleProblem::not_equal(Self, Self) -> Bool
 pub fn RuleProblem::of_plan_problem(@packs.PlanProblem) -> Self

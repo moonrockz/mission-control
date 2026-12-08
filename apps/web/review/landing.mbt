@@ -250,7 +250,10 @@ fn live_review_landing_view(
         Some(ev) =>
           match ev.outcome {
             Scored(grade~, ..) =>
-              @html.span(class=live_grade_class(grade), grade)
+              @html.span(
+                class=live_grade_class(grade.to_string()),
+                grade.to_string(),
+              )
             Unscored => @html.span(class="mc-pill-muted", "No score")
           }
         None => @html.nothing

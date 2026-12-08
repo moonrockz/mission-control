@@ -505,7 +505,7 @@ fn project_panel_content(
             match sdlc.rollup_outcome {
               Scored(score~, grade~) =>
                 @html.span(
-                  class=live_grade_class(grade),
+                  class=live_grade_class(grade.to_string()),
                   "Grade \{grade} · \{@state.format_shown_score(score)}",
                 )
               Unscored => @html.span(class="mc-pill-muted", "No score")

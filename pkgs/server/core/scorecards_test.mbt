@@ -83,7 +83,7 @@ test "dictionary profile reports deprecated synonym (15) and normalization (8) o
     .get("openspec/changes/mask-logs/proposal.md")
     .unwrap()
   // 100 - 15 - 8 = 77 (C)
-  assert_eq(prop_reply.outcome, Scored(score=dec("77"), grade="C"))
+  assert_eq(prop_reply.outcome, Scored(score=dec("77"), grade=C))
   assert_eq(prop_reply.findings.length(), 2)
   assert_true(
     prop_reply.findings
@@ -210,7 +210,7 @@ test "Rego v1 gates evaluate scorecards, decimal floor 94.99 vs 95, error findin
   // proposal 85, spec 100 -> mean 92.5 < 95
   assert_eq(
     failed_eval.sdlc.evaluations[0].outcome,
-    Scored(score=dec("92.5"), grade="A"),
+    Scored(score=dec("92.5"), grade=A),
   )
 
   let clean_dict : @app.WorkspaceDictionary = {
@@ -229,10 +229,7 @@ test "Rego v1 gates evaluate scorecards, decimal floor 94.99 vs 95, error findin
   let passed_eval = @core.evaluate_sdlc_pure(
     ws_id, intent, clean_dict, wf_relaxed,
   )
-  assert_eq(
-    passed_eval.sdlc.rollup_outcome,
-    Scored(score=dec("100"), grade="A"),
-  )
+  assert_eq(passed_eval.sdlc.rollup_outcome, Scored(score=dec("100"), grade=A))
   assert_true(passed_eval.sdlc.evaluations[0].gates_passed)
 
   // Decimal score 94.99 fails floor 95.
@@ -241,17 +238,21 @@ test "Rego v1 gates evaluate scorecards, decimal floor 94.99 vs 95, error findin
       "mission-control.toml", "[kb.weight]\ndictionary-deprecated-synonym = \"10.02\"\n",
     ),
   ])
+  let settings_9499 = match cfg_9499 {
+    Loaded(settings~, ..) => settings
+    Failed(reason~, ..) => fail("expected loaded config: \{reason}")
+  }
   let eval_9499 = @core.evaluate_sdlc_pure(
     ws_id,
     intent,
     dict_with_finding,
     wf_strict,
-    settings=cfg_9499.settings,
+    settings=settings_9499,
   )
   // proposal = 100 - 10.02 = 89.98, spec = 100 -> mean = 94.99 < 95
   assert_eq(
     eval_9499.sdlc.evaluations[0].outcome,
-    Scored(score=dec("94.99"), grade="A"),
+    Scored(score=dec("94.99"), grade=A),
   )
   let floor_gate = eval_9499.sdlc.evaluations[0].gates
     .iter()
@@ -388,17 +389,21 @@ test "worked example: add-status scores 95.54, lowest 85, 4 members, 1 error fin
   let loaded_sources : Map[String, @packs.RuleSource] = Map([
     ("./rules/team.yaml", PackSource(team_pack)),
   ])
+  let loaded_settings = match cfg {
+    Loaded(settings~, ..) => settings
+    Failed(reason~, ..) => fail("expected loaded config: \{reason}")
+  }
   let res = @core.evaluate_sdlc_pure(
     ws_id,
     intent,
     dict,
     wf,
     docs=docs[:],
-    settings=cfg.settings,
+    settings=loaded_settings,
     loaded_root_sources=loaded_sources,
   )
   let ev = res.sdlc.evaluations[0]
-  assert_eq(ev.outcome, Scored(score=dec("95.54"), grade="A"))
+  assert_eq(ev.outcome, Scored(score=dec("95.54"), grade=A))
   assert_eq(ev.lowest_member_score, Some(dec("85")))
   assert_eq(ev.member_count, 4)
   assert_eq(ev.error_findings, 1)
@@ -441,4 +446,62 @@ test "workflow TOML round-trips and validates preset and scorecard floor" {
     _ => false
   }
   assert_true(bad_score)
+}
+
+///|
+test "evaluate_workspace_scorecards returns InvalidContainer on blank item id instead of aborting" {
+  let ws_id = @core.workspace_id_of(
+    @core.FolderPath("/tmp/ws-blank-item", Linux),
+  )
+  let intent : @app.WorkspaceIntent = {
+    workspace: ws_id,
+    items: [
+      {
+        id: "   ",
+        slug: "blank",
+        title: "Blank",
+        adapter: @app.AdapterId::openspec(),
+        stage: "propose",
+        status: Active,
+        origin_path: "openspec/changes/blank",
+        task_progress: { completed: 0, total: 0, },
+        packet: { documents: [], },
+      },
+    ],
+    specs: [],
+    diagnostics: [],
+  }
+  let dict : @app.WorkspaceDictionary = {
+    workspace: ws_id,
+    graphs: [],
+    concepts: [],
+    findings: [],
+    problems: [],
+  }
+  let dict_prof = @core.DictionaryProfile(findings=[], audited_paths=[])
+  let openspec = @openspec.OpenSpecProfile()
+  let policy = @core.build_server_policy_layer(
+    @packs.KbSettings::empty(),
+    openspec~,
+    dictionary=dict_prof,
+  )
+  let root_plan = @packs.RulePlan::merge(
+    [@okf.okf_v03_conformance(), @okf.advisory()],
+    policy,
+    [],
+  )
+  let res : Result[@core.WorkspaceScorecards, @scoring.ScoringError] = Ok(
+    @core.evaluate_workspace_scorecards(
+      workspace=ws_id,
+      intent~,
+      dict~,
+      workflow=@core.default_workflow_config(),
+      root_plan~,
+      bundles=[],
+      stray_docs=[],
+    ),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(res is Err(@scoring.ScoringError::InvalidContainer(_)))
 }

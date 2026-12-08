@@ -124,9 +124,9 @@ fn shell_top_bar(
             match sdlc.rollup_outcome {
               Scored(score~, grade~) =>
                 @html.span(
-                  class=live_grade_class(grade),
+                  class=live_grade_class(grade.to_string()),
                   title="Workspace rollup scorecard: Grade \{grade} (\{@state.format_shown_score(score)}/100)",
-                  grade,
+                  grade.to_string(),
                 )
               Unscored =>
                 @html.span(
@@ -265,7 +265,7 @@ fn project_header(
         match sdlc.rollup_outcome {
           Scored(score~, grade~) =>
             @html.span(
-              class=live_grade_class(grade),
+              class=live_grade_class(grade.to_string()),
               title="Workspace rollup scorecard",
               "Grade \{grade} · \{@state.format_shown_score(score)}",
             )
@@ -900,7 +900,7 @@ fn live_change_inspector(
       match ev.outcome {
         Scored(score~, grade~) =>
           @html.span(
-            class=live_grade_class(grade),
+            class=live_grade_class(grade.to_string()),
             "Grade \{grade} · \{@state.format_shown_score(score)}",
           )
         Unscored => @html.span(class="mc-pill-muted", "No score")

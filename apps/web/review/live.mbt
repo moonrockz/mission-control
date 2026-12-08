@@ -554,7 +554,11 @@ pub fn live_view(
   let active_grade_badge = match item_eval {
     Some(ev) =>
       match ev.outcome {
-        Scored(grade~, ..) => @html.span(class=live_grade_class(grade), grade)
+        Scored(grade~, ..) =>
+          @html.span(
+            class=live_grade_class(grade.to_string()),
+            grade.to_string(),
+          )
         Unscored => @html.span(class="mc-pill-muted", "No score")
       }
     None => @html.nothing
@@ -636,7 +640,10 @@ pub fn live_view(
         Some(ev) =>
           match ev.outcome {
             Scored(grade~, ..) =>
-              @html.span(class=live_grade_class(grade), grade)
+              @html.span(
+                class=live_grade_class(grade.to_string()),
+                grade.to_string(),
+              )
             Unscored => @html.span(class="mc-pill-muted", "No score")
           }
         None => @html.nothing
@@ -903,7 +910,7 @@ pub fn live_view(
               match ev.outcome {
                 Scored(score~, grade~) =>
                   @html.span(
-                    class=live_grade_class(grade),
+                    class=live_grade_class(grade.to_string()),
                     "\{grade} · \{@state.format_shown_score(score)}",
                   )
                 Unscored => @html.span(class="mc-pill-muted", "No score")

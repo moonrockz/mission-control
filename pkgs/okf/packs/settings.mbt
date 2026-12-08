@@ -162,16 +162,18 @@ pub fn KbSettings::from_command_line(
 ) -> KbSettings {
   let origins : Array[(String, SettingOrigin)] = []
   if !uses.is_empty() {
-    origins.push(("use", CommandLineOption(option="--use")))
+    origins.push(("kb.use", CommandLineOption(option="--use")))
   }
   for pair in severities {
-    origins.push(("severity.\{pair.0}", CommandLineOption(option="--severity")))
+    origins.push(
+      ("kb.severity.\{pair.0}", CommandLineOption(option="--severity")),
+    )
   }
   for pair in weights {
-    origins.push(("weight.\{pair.0}", CommandLineOption(option="--weight")))
+    origins.push(("kb.weight.\{pair.0}", CommandLineOption(option="--weight")))
   }
   for name in disabled {
-    origins.push(("disable.\{name}", CommandLineOption(option="--skip")))
+    origins.push(("kb.disable.\{name}", CommandLineOption(option="--skip")))
   }
   {
     uses: ReadOnlyArray::from_array(uses.to_owned()),

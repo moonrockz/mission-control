@@ -108,7 +108,7 @@ async test "read_scorecard is read-only, matches read_document_text fingerprint,
         app.call(@app.read_scorecard.name(), sc_req.to_json()),
       )
       assert_eq(sc_reply.fingerprint, Some(txt_reply.fingerprint))
-      assert_eq(sc_reply.outcome, Scored(score=dec_wb("100"), grade="A"))
+      assert_eq(sc_reply.outcome, Scored(score=dec_wb("100"), grade=A))
       assert_true(sc_reply.container is Some(_))
       assert_false(@fs.exists(res_log))
 
@@ -221,7 +221,7 @@ async test "committed project config only: local override ignored, project weigh
         app.call(@app.read_scorecard.name(), spec_req.to_json()),
       )
       // Weight 20 from committed mission-control.toml, NOT 50 from local override.
-      assert_eq(spec_reply.outcome, Scored(score=dec_wb("80"), grade="B"))
+      assert_eq(spec_reply.outcome, Scored(score=dec_wb("80"), grade=B))
       // No rule-override-refused for openspec in kb.use!
       assert_false(
         spec_reply.problems.iter().any(p => p.contains("rule-override-refused")),
@@ -239,7 +239,7 @@ async test "committed project config only: local override ignored, project weigh
         app.call(@app.read_scorecard.name(), spec_req.to_json()),
       )
       // Falls back to default weight 8 -> score 92, plus 1 rule problem naming mission-control.toml!
-      assert_eq(broken_reply.outcome, Scored(score=dec_wb("92"), grade="A"))
+      assert_eq(broken_reply.outcome, Scored(score=dec_wb("92"), grade=A))
       assert_true(
         broken_reply.rule_problems
         .iter()

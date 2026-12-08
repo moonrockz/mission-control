@@ -11,11 +11,11 @@ fn sample_rubric() -> @app.WireRubric {
   {
     base: dec("100"),
     bands: [
-      { grade: "A", min_score: dec("90"), },
-      { grade: "B", min_score: dec("80"), },
-      { grade: "C", min_score: dec("70"), },
-      { grade: "D", min_score: dec("60"), },
-      { grade: "F", min_score: dec("0"), },
+      { grade: A, min_score: dec("90"), },
+      { grade: B, min_score: dec("80"), },
+      { grade: C, min_score: dec("70"), },
+      { grade: D, min_score: dec("60"), },
+      { grade: F, min_score: dec("0"), },
     ],
     formula: [
       {
@@ -57,18 +57,18 @@ fn sample_rubric() -> @app.WireRubric {
 fn worked_spec_reply(fingerprint : String) -> @app.ScorecardReply {
   {
     target: Document(path="openspec/changes/add-status/specs/status/spec.md"),
-    outcome: Scored(score=dec("97.17"), grade="A"),
+    outcome: Scored(score=dec("97.17"), grade=A),
     fingerprint: Some(fingerprint),
     entries: [
       {
         label: "Requirement: Show status",
-        outcome: Scored(score=dec("100"), grade="A"),
+        outcome: Scored(score=dec("100"), grade=A),
         line: Some(5),
         findings: [],
       },
       {
         label: "Requirement: Hide status",
-        outcome: Scored(score=dec("92"), grade="A"),
+        outcome: Scored(score=dec("92"), grade=A),
         line: Some(14),
         findings: [
           {
@@ -85,7 +85,7 @@ fn worked_spec_reply(fingerprint : String) -> @app.ScorecardReply {
       },
       {
         label: "Requirement: Refresh status",
-        outcome: Scored(score=dec("99.5"), grade="A"),
+        outcome: Scored(score=dec("99.5"), grade=A),
         line: Some(20),
         findings: [
           {
@@ -108,7 +108,7 @@ fn worked_spec_reply(fingerprint : String) -> @app.ScorecardReply {
     container: Some({
       item_id: "add-status",
       label: "add-status",
-      outcome: Scored(score=dec("95.54"), grade="A"),
+      outcome: Scored(score=dec("95.54"), grade=A),
       member_count: 4,
       lowest_member_score: Some(dec("85")),
     }),
@@ -252,30 +252,30 @@ test "Scoring tab handles unscored document, container view, mounted document, r
   // Container view shows members, lowest member, count, and back control.
   let container_reply : @app.ScorecardReply = {
     target: Item(item_id="add-status"),
-    outcome: Scored(score=dec("95.54"), grade="A"),
+    outcome: Scored(score=dec("95.54"), grade=A),
     fingerprint: None,
     entries: [
       {
         label: "proposal.md",
-        outcome: Scored(score=dec("85"), grade="B"),
+        outcome: Scored(score=dec("85"), grade=B),
         line: None,
         findings: [],
       },
       {
         label: "design.md",
-        outcome: Scored(score=dec("100"), grade="A"),
+        outcome: Scored(score=dec("100"), grade=A),
         line: None,
         findings: [],
       },
       {
         label: "spec.md",
-        outcome: Scored(score=dec("97.17"), grade="A"),
+        outcome: Scored(score=dec("97.17"), grade=A),
         line: None,
         findings: [],
       },
       {
         label: "tasks.md",
-        outcome: Scored(score=dec("100"), grade="A"),
+        outcome: Scored(score=dec("100"), grade=A),
         line: None,
         findings: [],
       },
@@ -336,12 +336,12 @@ test "Scoring tab handles unscored document, container view, mounted document, r
 test "Scoring tab linkability enforces fingerprint equality, presence of line, and line bounds" {
   let no_line_reply : @app.ScorecardReply = {
     target: Document(path="proposal.md"),
-    outcome: Scored(score=dec("85"), grade="B"),
+    outcome: Scored(score=dec("85"), grade=B),
     fingerprint: Some("fp-p"),
     entries: [
       {
         label: "Scheme part",
-        outcome: Scored(score=dec("100"), grade="A"),
+        outcome: Scored(score=dec("100"), grade=A),
         line: None,
         findings: [],
       },

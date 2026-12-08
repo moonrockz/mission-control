@@ -13,11 +13,11 @@ fn test_rubric() -> @app.WireRubric {
   {
     base: sc_dec("100"),
     bands: [
-      { grade: "A", min_score: sc_dec("90"), },
-      { grade: "B", min_score: sc_dec("80"), },
-      { grade: "C", min_score: sc_dec("70"), },
-      { grade: "D", min_score: sc_dec("60"), },
-      { grade: "F", min_score: sc_dec("0"), },
+      { grade: A, min_score: sc_dec("90"), },
+      { grade: B, min_score: sc_dec("80"), },
+      { grade: C, min_score: sc_dec("70"), },
+      { grade: D, min_score: sc_dec("60"), },
+      { grade: F, min_score: sc_dec("0"), },
     ],
     formula: [{ level: "Document", text: "mean of scored parts", }],
     rules: [],
@@ -34,12 +34,12 @@ fn test_doc_scorecard(
   let fp = @text.fingerprint(@text.document_text(text)).as_str()
   {
     target: Document(path~),
-    outcome: Scored(score=sc_dec("97.17"), grade="A"),
+    outcome: Scored(score=sc_dec("97.17"), grade=A),
     fingerprint: Some(fp),
     entries: [
       {
         label: "Requirement: Hide status",
-        outcome: Scored(score=sc_dec("92"), grade="A"),
+        outcome: Scored(score=sc_dec("92"), grade=A),
         line: Some(line),
         findings: [
           {
@@ -60,7 +60,7 @@ fn test_doc_scorecard(
     container: Some({
       item_id: "add-status",
       label: "add-status",
-      outcome: Scored(score=sc_dec("95.54"), grade="A"),
+      outcome: Scored(score=sc_dec("95.54"), grade=A),
       member_count: 4,
       lowest_member_score: Some(sc_dec("85")),
     }),
@@ -222,12 +222,12 @@ test "container toggle opens item scorecard and back returns to document scoreca
   assert_true(view.waiting().contains(@app.wire_name("read_scorecard")))
   let container_reply : @app.ScorecardReply = {
     target: Item(item_id="add-status"),
-    outcome: Scored(score=sc_dec("95.54"), grade="A"),
+    outcome: Scored(score=sc_dec("95.54"), grade=A),
     fingerprint: None,
     entries: [
       {
         label: "proposal.md",
-        outcome: Scored(score=sc_dec("85"), grade="B"),
+        outcome: Scored(score=sc_dec("85"), grade=B),
         line: None,
         findings: [],
       },
