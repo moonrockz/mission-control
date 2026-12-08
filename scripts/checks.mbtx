@@ -1,0 +1,483 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/async@0.22.10/stdio",
+  "moonbitlang/core/env",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonrockz/expect@0.7.0",
+}
+----
+
+///|
+/// Run baseline factory checks, or trial one draft. See checks/README.md.
+/// Run from the repository root: mise run checks [-- draft <id>].
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+#derive(Debug)
+suberror CheckError {
+  InvalidId(String)
+  Usage
+  InvalidPackage(String)
+}
+
+///|
+/// A lowercase kebab-case directory name, starting with a letter.
+#derive(Eq, Debug)
+struct CheckId {
+  text : String
+}
+
+///|
+fn CheckId::CheckId(text : String) -> CheckId raise CheckError {
+  guard text.length() > 0 &&
+    text[0] is ('a'..<='z') &&
+    text
+    .split("-")
+    .all(part => {
+      !part.is_empty() && part.iter().all(c => c is ('a'..<='z' | '0'..<='9'))
+    }) else {
+    raise InvalidId(text)
+  }
+  { text, }
+}
+
+///|
+/// Paths are derived only from a parsed ID and a fixed stage.
+struct RepoPath {
+  text : String
+}
+
+///|
+#derive(Eq, Debug)
+enum Selection {
+  Baseline
+  Draft(CheckId)
+}
+
+///|
+fn Selection::parse(args : Array[String]) -> Selection raise CheckError {
+  match args[:] {
+    [] => Baseline
+    ["draft", id] => Draft(CheckId(id))
+    _ => raise Usage
+  }
+}
+
+///|
+fn Selection::stage(self : Selection) -> RepoPath {
+  {
+    text: match self {
+      Baseline => "checks/baseline"
+      Draft(_) => "checks/drafts"
+    },
+  }
+}
+
+///|
+enum Candidate {
+  Check(CheckId)
+  Invalid(CheckError)
+}
+
+///|
+fn Selection::candidates(
+  self : Selection,
+  entries : Array[String],
+) -> Array[Candidate] raise CheckError {
+  match self {
+    Draft(id) => {
+      guard entries.contains(id.text) else {
+        raise InvalidPackage("missing draft \{id.text}")
+      }
+      [Check(id)]
+    }
+    Baseline => {
+      let names = entries.filter(name => name != ".gitkeep")
+      names.sort()
+      names.map(name => Check(CheckId(name)) catch { error => Invalid(error) })
+    }
+  }
+}
+
+///|
+#derive(Eq, Debug)
+enum Phase {
+  Format
+  Tests
+  Execute
+}
+
+///|
+fn Phase::name(self : Phase) -> String {
+  match self {
+    Format => "Format"
+    Tests => "Tests"
+    Execute => "Execute"
+  }
+}
+
+///|
+fn Phase::command(
+  self : Phase,
+  directory : RepoPath,
+) -> (String, Array[String]) {
+  let file = directory.text + "/check.mbtx"
+  match self {
+    Format => ("moon", ["fmt", "--check", file])
+    Tests => ("moon", ["test", "--deny-warn", "--target", "wasm", file])
+    Execute => ("moonx", [file])
+  }
+}
+
+///|
+struct Report {
+  selected : Int32
+  failures : ReadOnlyArray[String]
+}
+
+///|
+/// I/O is supplied by the caller; each check has sequential prerequisites.
+async fn run_checks(
+  selection : Selection,
+  list : async (RepoPath) -> Array[String],
+  prepare : async (RepoPath) -> Unit,
+  execute : async (RepoPath, Phase) -> Bool,
+) -> Report {
+  let stage = selection.stage()
+  let candidates = selection.candidates(list(stage))
+  let failures = []
+  for candidate in candidates {
+    let id = match candidate {
+      Check(id) => id
+      Invalid(error) => {
+        failures.push("\{stage.text}: \{@debug.to_string(error)}")
+        continue
+      }
+    }
+    let path = RepoPath::{ text: stage.text + "/" + id.text, }
+    try {
+      prepare(path)
+      for phase in [Format, Tests, Execute] {
+        if !execute(path, phase) {
+          failures.push("\{path.text}: \{phase.name()} failed")
+          break
+        }
+      }
+    } catch {
+      error => failures.push("\{path.text}: \{@debug.to_string(error)}")
+    }
+  }
+  {
+    selected: candidates.length(),
+    failures: ReadOnlyArray::from_array(failures),
+  }
+}
+
+///|
+fn exit_block(source : String) -> String raise CheckError {
+  let source = source.replace_all(old="\r\n", new="\n")
+  let start = "/// The exit codes of the task scripts"
+  let end = "// End of the exit codes."
+  guard source.find(start) is Some(from) else {
+    raise InvalidPackage("missing ExitCode block")
+  }
+  guard source[from:].find(end) is Some(length) else {
+    raise InvalidPackage("incomplete ExitCode block")
+  }
+  source[from:from + length + end.length()].to_owned()
+}
+
+///|
+async fn require_kind(path : RepoPath, expected : @fs.FileKind) -> Unit {
+  guard @fs.kind(path.text, follow_symlink=false) == expected else {
+    raise InvalidPackage(
+      "\{path.text}: expected \{@debug.to_string(expected)}, symbolic links are not supported",
+    )
+  }
+}
+
+///|
+async fn prepare_check(path : RepoPath, own : String) -> Unit {
+  require_kind(path, Directory)
+  for
+    (name, kind) in [
+      ("check.mbtx", @fs.FileKind::Regular),
+      ("README.md", @fs.FileKind::Regular),
+      ("fixtures", Directory),
+    ] {
+    require_kind({ text: path.text + "/" + name, }, kind)
+  }
+  let source = @fs.read_file(path.text + "/check.mbtx").text()
+  guard exit_block(source) == own else {
+    raise InvalidPackage("ExitCode differs from scripts/checks.mbtx")
+  }
+}
+
+///|
+async fn main {
+  let selection = Selection::parse(@env.args()[1:].to_owned()) catch {
+    error => {
+      eprintln(
+        "\{@debug.to_string(error)}\nUsage: mise run checks [-- draft <id>]",
+      )
+      ExitCode::Usage.exit()
+      return
+    }
+  }
+  try {
+    require_kind({ text: "checks", }, Directory)
+    let own = exit_block(@fs.read_file("scripts/checks.mbtx").text())
+    let report = run_checks(
+      selection,
+      async fn(stage) {
+        require_kind(stage, Directory)
+        @fs.readdir(stage.text, sort=true)
+      },
+      path => prepare_check(path, own),
+      async fn(path, phase) {
+        let (program, args) = phase.command(path)
+        println("\{path.text}: \{phase.name()}")
+        @process.run(program, args, stdout=@stdio.stdout, stderr=@stdio.stderr) ==
+        0
+      },
+    )
+    for failure in report.failures {
+      eprintln(failure)
+    }
+    println(
+      "\{selection.stage().text}: \{report.selected} checks, \{report.failures.length()} failures",
+    )
+    if !report.failures.is_empty() {
+      ExitCode::Failure.exit()
+    }
+  } catch {
+    error => {
+      eprintln(@debug.to_string(error))
+      ExitCode::Failure.exit()
+    }
+  }
+}
+
+///|
+/// Boundary DTO for the runner fixtures; paths here are literal test inputs.
+#derive(FromJson)
+struct RunFixture {
+  name : String
+  args : Array[String]
+  stages : Map[String, Array[String]]
+  faults : Map[String, String]
+  events : Array[String]
+  result : Array[Int32]
+}
+
+///|
+async test "factory check lifecycle" {
+  let fixtures : Array[RunFixture] = @json.from_json(
+    @json.parse(@fs.read_file("../checks/fixtures/runner.json").text()),
+  )
+  let results = []
+  for fixture in fixtures {
+    let events = []
+    let result = try {
+      let report = run_checks(
+        Selection::parse(fixture.args),
+        fn(stage) raise {
+          events.push("list " + stage.text)
+          guard fixture.stages.get(stage.text) is Some(names) else {
+            raise InvalidPackage("missing stage")
+          }
+          names
+        },
+        fn(path) raise {
+          events.push("prepare " + path.text)
+          if fixture.faults.get(path.text) == Some("prepare") {
+            raise InvalidPackage("fixture")
+          }
+        },
+        fn(path, phase) {
+          events.push("\{phase.name()} \{path.text}")
+          fixture.faults.get(path.text) != Some(phase.name())
+        },
+      )
+      [report.selected, report.failures.length()]
+    } catch {
+      _ => []
+    }
+    results.push((fixture, result, events))
+  }
+  @expect.expect_all(s => {
+    for (fixture, result, events) in results {
+      s.expect(result, label=fixture.name).to_equal(fixture.result)
+      s.expect(events, label=fixture.name).to_equal(fixture.events)
+    }
+  })
+}
+
+///|
+test "check ID boundaries and command usage" {
+  @expect.expect_all(s => {
+    for id in ["a", "agent-routing", "a0", "a-0"] {
+      s
+      .expect((Some(CheckId(id)) catch { _ => None }) is Some(_), label=id)
+      .to_equal(true)
+    }
+    for
+      id in [
+        "", "A", "0a", "-a", "a-", "a--b", "a_b", "../a", "a/b", "a\\b", "C:a", "/a",
+        "é",
+      ] {
+      s
+      .expect((Some(CheckId(id)) catch { _ => None }) is None, label=id)
+      .to_equal(true)
+    }
+    for args in [["baseline"], ["draft"], ["draft", "a", "extra"]] {
+      s
+      .expect((Some(Selection::parse(args)) catch { _ => None }) is None)
+      .to_equal(true)
+    }
+  })
+}
+
+///|
+async test "package prerequisites reject absent or inconsistent files" {
+  let folder = @fs.tmpdir(prefix="factory checks-")
+  defer @async.protect_from_cancel(() => @fs.rmdir(folder, recursive=true))
+  let path = RepoPath::{ text: folder, }
+  let source = @fs.read_file("checks.mbtx").text()
+  let own = exit_block(source)
+  @expect.expect(
+    try {
+      prepare_check(path, own)
+      false
+    } catch {
+      _ => true
+    },
+  ).to_equal(true)
+  @fs.write_file(folder + "/check.mbtx", source, create_mode=CreateOrTruncate)
+  @fs.write_file(folder + "/README.md", "purpose", create_mode=CreateOrTruncate)
+  @fs.mkdir(folder + "/fixtures")
+  prepare_check(path, own)
+  @fs.write_file(
+    folder + "/check.mbtx",
+    source.replace(old="Failure => 1", new="Failure => 9"),
+    create_mode=CreateOrTruncate,
+  )
+  @expect.expect(
+    try {
+      prepare_check(path, own)
+      false
+    } catch {
+      _ => true
+    },
+  ).to_equal(true)
+}
+
+///|
+async test "CLI isolates drafts and returns failure without running a failed check" {
+  let root = @fs.tmpdir(prefix="factory CLI-")
+  defer @async.protect_from_cancel(() => @fs.rmdir(root, recursive=true))
+  let source = @fs.read_file("checks.mbtx").text()
+  @fs.mkdir(root + "/scripts")
+  @fs.write_file(
+    root + "/scripts/checks.mbtx",
+    source,
+    create_mode=CreateOrTruncate,
+  )
+  @fs.mkdir(root + "/checks/baseline", recursive=true)
+  @fs.write_file(
+    root + "/checks/baseline/.gitkeep",
+    "",
+    create_mode=CreateOrTruncate,
+  )
+  @fs.mkdir(root + "/checks/drafts/INVALID", recursive=true)
+  @fs.write_file(
+    root + "/checks/drafts/INVALID/check.mbtx",
+    "unfinished MoonBit",
+    create_mode=CreateOrTruncate,
+  )
+  let (empty_code, empty_out, _) = @process.collect_output(
+    "moonx",
+    ["scripts/checks.mbtx"],
+    cwd=root,
+  )
+  @expect.expect_all(s => {
+    s.expect(empty_code).to_equal(0)
+    s.expect(empty_out.text().contains("0 checks, 0 failures")).to_equal(true)
+  })
+  @fs.rmdir(root + "/checks/baseline", recursive=true)
+  let (missing_code, _, _) = @process.collect_output(
+    "moonx",
+    ["scripts/checks.mbtx"],
+    cwd=root,
+  )
+  let (usage_code, _, _) = @process.collect_output(
+    "moonx",
+    ["scripts/checks.mbtx", "draft", "../bad"],
+    cwd=root,
+  )
+  @expect.expect_all(s => {
+    s.expect(missing_code).to_equal(1)
+    s.expect(usage_code).to_equal(2)
+  })
+  let fixture = @fs.read_file("../checks/fixtures/failing-check.txt").text()
+  let check = fixture.replace(old="EXIT_CODE_BLOCK", new=exit_block(source))
+  for id in ["a", "b"] {
+    let folder = root + "/checks/baseline/" + id
+    @fs.mkdir(folder + "/fixtures", recursive=true)
+    @fs.write_file(
+      folder + "/README.md",
+      "Deliberately failing test fixture.",
+      create_mode=CreateOrTruncate,
+    )
+    @fs.write_file(folder + "/check.mbtx", check, create_mode=CreateOrTruncate)
+    let (code, _, err) = @process.collect_output("moon", [
+      "fmt",
+      folder + "/check.mbtx",
+    ])
+    @expect.expect(code, label=err.text()).to_equal(0)
+  }
+  @fs.mkdir(root + "/checks/baseline/bad_name")
+  let (code, out, err) = @process.collect_output(
+    "moonx",
+    ["scripts/checks.mbtx"],
+    cwd=root,
+  )
+  @expect.expect_all(s => {
+    s.expect(code, label=err.text()).to_equal(1)
+    s.expect(out.text().contains("3 checks, 3 failures")).to_equal(true)
+    s.expect(err.text().contains("InvalidId(\"bad_name\")")).to_equal(true)
+    s.expect(out.text().contains(": Execute")).to_equal(false)
+    s.expect(out.text().contains("UNEXPECTED_MAIN")).to_equal(false)
+    s
+    .expect(err.text().contains("checks/baseline/a: Tests failed"))
+    .to_equal(true)
+    s
+    .expect(err.text().contains("checks/baseline/b: Tests failed"))
+    .to_equal(true)
+  })
+}

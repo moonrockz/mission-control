@@ -292,13 +292,14 @@ async test "stop returns when another server started after the end" {
     ] {
     with_place(async fn(place) {
       let options = place.options()
-      with_next_server(options, start_next => {
+      // No look sees a free lock. The replacement record, including its new
+      // secret, is the observable evidence that the old server has ended.
+      with_lock(options, () => {
         with_fake(Some(reply), fake => {
           let server = write_record(options, fake.port)
           @async.with_task_group(group => {
             let stopping = group.spawn(() => server.stop_in(Duration(3000)))
             fake.wait_for_request()
-            start_next()
             ignore(write_record(options, fake.port))
             let start = @async.now()
             stopping.wait()

@@ -33,6 +33,7 @@ Keep context focused by reading only the reference files your task needs:
 | Opt-in Focused mode for a selected capability set (full unit/boundary/law/in-process rigor, no full integration or E2E) | `.agents/skills/test-director/references/focused-mode.md` |
 | Opt-in Rapid Prototyping thin-slice rules, single-target / single-browser loops, and graduation checklist | `.agents/skills/test-director/references/rapid-prototyping-mode.md` |
 | Workspace test suites, target restrictions, and exact inner-loop, focused, and strict commands | `.agents/skills/test-director/references/test-catalog-and-commands.md` |
+| Selecting `declare` interface contracts or formal proofs for pure invariants, or verifying changes that use them | `.agents/skills/test-director/references/contracts-and-proofs.md` |
 | MoonBit architecture, DMMF, smart constructors, testing style, and `.mbtx` rules | `CODING_STANDARDS.md` |
 | Monorepo workflow, bundle freshness, CI scope, and pre-push checks | `AGENTS.md` |
 | Pre-PR code review checklist | `.agents/skills/code-review/SKILL.md` |

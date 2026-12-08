@@ -17,6 +17,7 @@ Keep context focused by reading these references when your task enters their are
 | Designing, implementing, or reviewing Mission Control web UI in Rabbita and `rui` | [.agents/skills/ui-design/SKILL.md](.agents/skills/ui-design/SKILL.md) |
 | Visual direction, typography, and aesthetic craft for web UI | [.agents/skills/frontend-design/SKILL.md](.agents/skills/frontend-design/SKILL.md) |
 | Planning a campaign of more than one change, selecting a delivery flow, or changing how the guidance, skills, agents and automation fit together | [SOFTWARE_FACTORY.md](SOFTWARE_FACTORY.md) |
+| Adding, trialing, or promoting an executable factory check | [checks/README.md](checks/README.md) and the lifecycle in [SOFTWARE_FACTORY.md](SOFTWARE_FACTORY.md#factory-check-lifecycle) |
 | Repository layout and module overview | [README.md](README.md) |
 | Module responsibilities, target rules, ports, and workspace boundaries | [docs/guides/product-layout.md](docs/guides/product-layout.md) |
 | Releases, versioning, publish lists, and tools CLI releases | [docs/guides/release-process.md](docs/guides/release-process.md) |
@@ -35,7 +36,7 @@ Keep context focused by reading these references when your task enters their are
 All MoonBit architecture, domain modeling, error handling, testing, property-based law, and `.mbtx` script rules live in [CODING_STANDARDS.md](CODING_STANDARDS.md). Read it before designing or writing code.
 
 - **Core principles (summary):** Functional core / imperative shell; Domain Modeling Made Functional (no primitive obsession; parse, do not validate; smart constructors; discriminated unions and typestate; keep serializable wire/persistence DTOs distinct from core business types; open-closed traits); MoonBit custom constructors (`fn Foo::Foo(...)`); immutable value graphs; property-based laws under `tests/<area>-laws/` and Gherkin acceptance tests under `tests/<area>-acceptance/`.
-- **Task scripts:** Write task and automation scripts in MoonBit as standalone `.mbtx` files under `scripts/` (never bash or PowerShell), run via `moonx scripts/<name>.mbtx`, and declared in `.config/mise/config.toml`. Follow the `.mbtx` rules in [CODING_STANDARDS.md](CODING_STANDARDS.md#4-task-scripts).
+- **Task scripts:** Write task and automation scripts in MoonBit as standalone `.mbtx` files under `scripts/` (never bash or PowerShell), run via `moonx scripts/<name>.mbtx`, and declared in `.config/mise/config.toml`. Executable factory checks and their fixtures live under `checks/`, with `scripts/` keeping the mise entrypoints. Follow the `.mbtx` rules in [CODING_STANDARDS.md](CODING_STANDARDS.md#4-task-scripts).
 - **Cross-platform rules:** The code runs on Linux, macOS and Windows, and most CI jobs run only on Linux. Follow the [cross-platform rules](CODING_STANDARDS.md#6-cross-platform-rules): a platform is a value, a path has a type, a generated file is the same on each system, a capability is verified, an external tool reads no settings of the machine, and `remove_tree` removes a folder tree that Git wrote.
 
 ## Pre-push checks

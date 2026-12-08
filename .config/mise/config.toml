@@ -146,7 +146,15 @@ run = "moonx scripts/lint-yaml.mbtx"
 
 [tasks.validate]
 description = "Run all validation checks"
-depends = ["validate:packages", "validate:versions", "validate:web-assets", "validate:web-bundle", "validate:openspec", "validate:rdf-tests", "openspec:check"]
+depends = ["validate:packages", "validate:versions", "validate:web-assets", "validate:web-bundle", "validate:openspec", "validate:rdf-tests", "validate:factory", "openspec:check"]
+
+[tasks.checks]
+description = "Run baseline factory checks (args: draft <id> for one candidate)"
+run = "moonx scripts/checks.mbtx"
+
+[tasks."validate:factory"]
+description = "Test and run baseline factory checks"
+run = "moonx scripts/checks.mbtx"
 
 [tasks."validate:packages"]
 description = "Verify the workspace package structure against moon.work"

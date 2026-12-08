@@ -85,11 +85,5 @@ Unlike `Rapid Prototyping`, `Focused` mode does **not** cut corners on domain ri
 
 Because unit, boundary, law, and in-process acceptance rigor for the selected capability is already in place, graduating from `Focused` to `Strict` focuses on full integration, E2E, and workspace-wide parity before pushing to a pull request, merging, or ticking an OpenSpec task complete. In the campaign flow, the integration branch of the landing wave completes this checklist, and a merge of a working branch into it is not such a merge (section 6 of `non-negotiables.md`).
 
-- [ ] Regenerate embedded assets and bundle with `mise run web:bundle` if `apps/web/` or its dependencies changed.
-- [ ] Format all MoonBit files with `mise run format`.
-- [ ] Pass `mise run lint` and `mise run validate`.
-- [ ] Pass `mise run check` (full workspace `test` across all 4 targets, `test:launch` on `native` and `wasm`, `test:rego-wasm`, and `build`).
-- [ ] Pass `mise run test:browser` (Chromium, WebKit, Firefox) if UI, server web UI, OKF browser store, or Rego browser modules changed.
-- [ ] Pass `mise run test:scripts` if any `.mbtx` task script or `scripts/features/*.feature` changed.
-- [ ] Review the full diff against `.agents/skills/code-review/SKILL.md`.
+- [ ] Pass the [Strict pre-push and pre-PR gate](strict-mode.md#pre-push-and-pre-pr-gate), including its conditional checks and review of the full diff.
 - [ ] State explicitly in your report that verification has graduated to `Strict` mode with no deferred checks remaining.

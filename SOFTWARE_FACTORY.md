@@ -17,6 +17,7 @@ This file is the map of the parts. It is the source of truth for one subject, th
 | Working documents | Specs, plans and scratch output that nobody commits | `.dev/` |
 | Work tracking | The issues of the work in progress, with their dependencies | `.beads/` and the `bd` command |
 | Tasks | Each check and each build as one command, the same on your machine and in CI | `.config/mise/config.toml` and `scripts/*.mbtx` |
+| Executable factory checks | Draft candidates and the accepted baseline, with fixtures | [checks/README.md](checks/README.md); lifecycle below |
 | Git hooks | Run the checks before a commit and before a push | `lefthook.yml` |
 | CI | Runs the checks for a pull request and for `main`. `ci-ok` is the gate for a merge | `.github/workflows/`, and "CI checks" in [AGENTS.md](AGENTS.md) |
 | Releases | The version, the changelog and the publication | [docs/guides/release-process.md](docs/guides/release-process.md) |
@@ -127,6 +128,35 @@ When the work has more than one change, ask the user before the first task:
 When the answer is yes, propose the wave plan and ask the owner to approve it. Record the answer and the plan in the issue that tracks the campaign.
 
 Do not select the campaign flow without an answer. An agent that works without a user decides with the metrics below.
+
+## Factory check lifecycle
+
+The check's directory is its stage. Keep candidates in `checks/drafts/<id>/`
+and checks selected by validation in `checks/baseline/<id>/`. Each check owns
+`check.mbtx`, a `README.md` with its purpose and limits, and `fixtures/` with
+valid and defective inputs. `scripts/checks.mbtx` is the mise entrypoint.
+See [checks/README.md](checks/README.md) for commands and execution order.
+
+- **Draft:** Run it explicitly with `mise run checks -- draft <id>`. Default
+  validation does not load drafts. To revise an accepted check, copy it to a
+  draft with the same ID; the baseline version continues to run.
+- **Promotion:** Record evidence that the candidate accepts valid fixtures,
+  rejects defect fixtures, and passes a trial against the repository. Complete
+  the applicable design and code reviews under the shared review skills. Then
+  propose its move into `baseline/` in the normal Git change. A replacement
+  retains the same ID and is reviewed against the previous baseline version.
+- **Acceptance:** The baseline change becomes accepted when it lands on `main`
+  through the normal Strict and `ci-ok` gates. A proposed move on a branch does
+  not waive a known blocker. Record the reviewed scope and relevant checked
+  inputs; changed source, dependencies, configuration, toolchain or targets
+  invalidate the affected evidence.
+- **Removal or rollback:** Use a reviewed Git change and record why the check
+  is removed or restored. Keep one version of each ID in the baseline.
+
+Keep tracked `.gitkeep` files in both stage directories. Discovery ignores only
+that marker. A missing stage fails; an existing empty baseline reports zero
+checks. Do not infer promotion from a draft passing once, a review budget, or
+a status field. There is no separate promotion service or evidence cache.
 
 ## Execution environments
 
