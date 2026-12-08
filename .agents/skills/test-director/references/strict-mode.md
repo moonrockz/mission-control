@@ -48,6 +48,7 @@ All rules in `.agents/skills/test-director/references/non-negotiables.md` apply 
 ### 7. Task script tests and OpenSpec validation
 
 - Run `mise run test:scripts` whenever you change `scripts/*.mbtx` or `scripts/features/*.feature`. Package-wide `moon test` excludes standalone `.mbtx` scripts, so `mise run test:scripts` is their test runner (on the `wasm` backend) and verifies shared script copies such as `ExitCode`.
+- Per section 6 of `CODING_STANDARDS.md`, CI runs `mise run test`, `mise run validate`, `mise run test:scripts`, `mise run test:browser`, and `mise run test:rego-wasm` only on Linux. Whenever a change touches the shell, a script, a generator, or a test harness, run those checks locally on your system before pushing and record which systems ran them (in the campaign issue and pull request description).
 - Run `mise run validate:openspec` (included in `mise run validate`) whenever you touch `openspec/` or OpenSpec checks. It runs `openspec validate --all --strict` and `moon test tests/okf-openspec-acceptance --deny-warn --target js`.
 
 ### 8. Docs site tests
@@ -83,9 +84,10 @@ In the campaign flow of `SOFTWARE_FACTORY.md`, this gate applies to the integrat
    ```shell
    mise run test:browser
    ```
-6. **Run task script tests when scripts changed:**
+6. **Run task script tests when scripts changed (and local cross-platform checks when touching shell, scripts, generators, or test harnesses):**
    ```shell
    mise run test:scripts
    ```
+   When the change touches the shell, a script, a generator, or a test harness, also run `mise run test`, `mise run validate`, `mise run test:scripts`, `mise run test:browser`, and `mise run test:rego-wasm` on your system before pushing (section 6 of `CODING_STANDARDS.md`) and record which systems ran them.
 7. **Review the diff** against `.agents/skills/code-review/SKILL.md`.
 8. **CI note:** Push a tick in `openspec/changes/<name>/tasks.md` only after the code checks pass, because a new push cancels an in-flight CI run.
