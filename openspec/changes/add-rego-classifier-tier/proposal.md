@@ -48,6 +48,7 @@ None.
 
 ### Modified Capabilities
 
+- `okf/classifiers`: The requirement `Classifier rules in packs` changes: a classifier rule in a pack has either a part pattern with `assert` or a Rego module under `rego`.
 - `okf/rego-rules`: A classifier rule in Rego, in a YAML rule pack and in a standalone policy file, with its input, its output, the origin of its facts, its order, its failure rule, its host limits and its layers. The requirement `Standalone Rego policy rule source via METADATA` changes: a policy file that exports only classifiers is valid.
 - `cli/kb-rules`: The requirement `Rule pack check` changes: a policy file with only classifiers is valid, and a rule that is a check and a classifier is an error.
 - `okf/openspec`: The structured view is a projection of the resource view, with no line parser, also for native concepts. The profile gets the Rego classifiers `openspec-renames` and `openspec-tasks`. The projection reads only the facts with the built-in origin and the facts of the resource itself.

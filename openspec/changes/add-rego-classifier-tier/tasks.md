@@ -2,7 +2,7 @@
 
 ## 1. Adversarial review and check of the assumptions
 
-<!-- Add the beads issue ID here once tracker items are created. -->
+Beads: `moonbase-1g5.4.1`
 
 - [ ] 1.1 Run an independent adversarial review of `openspec/changes/add-rego-classifier-tier/` (`proposal.md`, `design.md`, spec deltas, and `tasks.md`) in a new agent context using a different model per `.agents/skills/adversarial-review/SKILL.md`, with attention to the trust claim and the points of attack of LAYER-1, the origin of the fact `classifier-problem` and the filter of TIER-5, the host limits of LIMIT-1, the format change of FMT-1 and the assumptions A7 to A10, and verify the verdict holds or resolve all findings before any code task starts. The review of 2026-12-07 gave 16 findings, and this change has the correction of each, so this run reads the corrected change.
 - [ ] 1.2 Check the assumptions A1 to A11 of `design.md` against the code of `add-resource-read-model` and of `score-resources-from-facts` on the integration branch: the classifier contract and `ClassifierInput::without_key(key)`, which copies a classifier input without the facts of that key and does not change the input (A1), the method `classifiers` of a profile, the rule pack of the `openspec` profile, `SpecModel::of_view`, the pure view function of the server with its prepared context, the functions that the web UI keeps and the source of the cards of Review, the form of a range, the origin of a fact and the trust rule of TRUST-1, the facts that a built-in classifier and a projection of a profile get, the rule plan of each bundle in the server, the outline cases of A10 with the context facts, the range of a list part (A11), the rule of `score-resources-from-facts` that `kb validate` and the server give the same facts of the caller, and its bounded reads of rule packs and policy files. When an assumption is false, update this change with `openspec-update-change` before the next task; verify that each assumption has a result with a `path:line` in the issue of this group.
@@ -10,7 +10,7 @@
 
 ## 2. Rego classifier tier (`pkgs/okf/packs`)
 
-<!-- Add the beads issue ID here once tracker items are created. -->
+Beads: `moonbase-1g5.4.2`
 
 - [ ] 2.1 Read the key `rego` of a classifier rule in a YAML rule pack (the text of a module, or a mapping with `module`, `rule` with the default `facts`, and `budget`), compile the module one time at the parse, and raise a typed `PackError` for `rego` together with `match`, `assert`, `where` or `ignore-case`, for a module that does not compile and for a module without its target rule, with unit tests (TIER-1); verify `moon test pkgs/okf/packs --deny-warn` passes on all four targets.
 - [ ] 2.2 Before the reader changes, add a test that records what the reader of `main` gives for three policy files: one rule with `custom.okf.rule` and `custom.okf.classifier`, a check rule and a separate classifier rule, and only classifier rules (the middle column of FMT-1). Then read `custom.okf.classifier` and `custom.okf.budget` in the rule-scope `# METADATA` of a standalone `.rego` policy, apply the name rule, raise a typed `PackError` that names the rule and the key for a classifier with `custom.okf.rule`, `severity`, `overridable` or `replaces`, accept a policy that exports only classifiers, and change the test to the right column of FMT-1, with unit tests that include the changed scenario "no exported rules" and the scenarios of `Rule pack check` in `apps/cli/command/rules_test.mbt` and `tests/cli-acceptance/features/rules.feature` (TIER-1, FMT-1, LAYER-1); verify `moon test pkgs/okf/packs --deny-warn` passes on all four targets and `moon test apps/cli/command tests/cli-acceptance --deny-warn` passes on `js` and `native`.
@@ -24,7 +24,7 @@
 
 ## 3. OpenSpec Rego classifiers and projections (`pkgs/okf/openspec`)
 
-<!-- Add the beads issue ID here once tracker items are created. -->
+Beads: `moonbase-1g5.4.3`
 
 - [ ] 3.1 Add the Rego classifier rule `openspec-renames` to the rule pack of the `openspec` profile, after the pattern rule for delta sections, with one rule of the module that compares the operation of a delta section with no letter case; make the renames and the incomplete renames of `SpecModel::of_view` from the facts `rename-from` and `rename-to`, and remove the code of `SpecModel::of_view` that reads the rename lines from the text, with unit tests for each scenario of the rename requirements, which include `## renamed requirements` in lower case, a pair on two sides of a heading of level 1 and a rename line in a code block, for the built-in origin of the two facts, for a `rename-from` fact of a rule pack that the projection does not read, and for a view in which the Rego classifiers of a rule pack of the bundle use the total steps and `openspec-renames` still gives its facts (REN-1, PROJ-1, LIMIT-1); verify `moon test pkgs/okf/openspec --deny-warn` passes on all four targets.
 - [ ] 3.2 Add the Rego classifier rule `openspec-tasks` for task lists, which counts each code point as one character, and the projection `task_groups_of_view`, which takes the number with `TaskNumber` from the first word, up to the first space or tab, and the group from the last section of level 2 before the task, with unit tests for each scenario of the task requirements, which include an emoji in the check box, one emoji after the check box, a tab after the number and a task line in a code block, and for a `task-done` fact of a rule pack that the projection does not read (TASK-1, PROJ-1); verify `moon test pkgs/okf/openspec --deny-warn` passes on all four targets.
@@ -33,7 +33,7 @@
 
 ## 4. Callers of the parsers in `pkgs/okf/openspec`
 
-<!-- Add the beads issue ID here once tracker items are created. -->
+Beads: `moonbase-1g5.4.4`
 
 - [ ] 4.1 Move `view` in `profile.mbt` (specifications, spec deltas, native concepts and tasks), `model_of` in `checks.mbt` for `main_specs` and the checks `openspec-modified-unknown`, `openspec-delta-unknown-capability`, `openspec-rename-incomplete` and `openspec-invalid-name`, and `check_not_ears` in `ears.mbt` to the projection, and leave `check_no_scenario` and `check_no_shall` to task 4.1 of `score-resources-from-facts`, which moves them first, so that no code of the package outside `model.mbt` calls `parse_spec` or `parse_tasks` (PROJ-1); verify that `grep -n 'parse_spec\|parse_tasks' pkgs/okf/openspec/profile.mbt pkgs/okf/openspec/checks.mbt pkgs/okf/openspec/ears.mbt` finds nothing, that the comparison of findings of task 3.4 passes, and that `moon test pkgs/okf/openspec tests/okf-openspec-acceptance --deny-warn --target js` passes.
 - [ ] 4.2 Move the tests of `pkgs/okf/openspec/openspec_test.mbt` that call the parsers to a view of the same text and the projection `SpecModel::of_view(view, text, dialects)` with the dialects of the profile, and add a test of each moved caller with the two-lexicon fixture of `add-resource-read-model` (`The store SHALL save.` with and without `systems: [The store]`, which gives two different subjects), and record the time of `kb validate` for this repository before and after task 4.1 in the issue of this group (PROJ-1); verify `moon test pkgs/okf/openspec --deny-warn` passes on all four targets and the two times are in the issue.
@@ -41,7 +41,7 @@
 
 ## 5. OpenSpec adapter of the server (`pkgs/server/core`)
 
-<!-- Add the beads issue ID here once tracker items are created. -->
+Beads: `moonbase-1g5.4.5`
 
 - [ ] 5.1 Make the requirement deltas, the scenario entries, the task items, the `EmptySpec` diagnostic and the `ParseProblem` diagnostic for a fact `classifier-problem` whose origin is not the resource itself in `openspec_adapter.mbt` from the projection of the view of each document. Make each view from the text snapshot that `project` gets, with the pure view function of the server and a prepared context that the shell makes one time (the classifiers of the rule plan of each bundle, the lexicon and the host limits), with no read of a file and no call of `read_resource_view` in the adapter. In a request that also scores, give the adapter value a lookup of the views that the request made with `score-resources-from-facts`, and make a view in the adapter only for a document with no view in the lookup. Keep `sanitize_title_text` for titles and labels, the cap of 1 MiB of the walk, the trait `IntentAdapter` and the wire types, with unit tests for each scenario of the `app/openspec-adapter` delta, which include a file that changes after the snapshot, a `### Requirement:` with no name (no delta and no count), a `type: Requirement` fact of a workspace pack (no delta and no count), a policy root that turns off `rego-classifier-failed` (the diagnostic stays), a frontmatter field equal to a problem (one diagnostic), and a counting test classifier that runs one time for each document in a request that projects and scores (ADP-1); verify `moon test pkgs/server pkgs/server/core --deny-warn --target native` passes.
 - [ ] 5.2 Add a test in `pkgs/server/core` that compares the new result with `extract_requirements` and `extract_tasks` for the fixtures and accepts only the differences of the table of ADP-1, run the two on the `openspec/` tree of this repository, and add each difference that the table does not have to `design.md` with `openspec-update-change` before task 6.2 starts (ADP-1, TEST-1); verify the test passes with `moon test pkgs/server/core --deny-warn --target native` and the report of the run is in the issue of this group.
@@ -51,21 +51,21 @@
 
 ## 6. Removal of the parsers
 
-<!-- Add the beads issue ID here once tracker items are created. -->
+Beads: `moonbase-1g5.4.6`
 
 - [ ] 6.1 Start this task only when the comparisons of tasks 3.4 and 5.2 pass and no difference is open. Remove `parse_spec`, `parse_tasks` and each private function of `pkgs/okf/openspec/model.mbt` that has no caller, replace the comparison with the recorded views of the fixtures, update `pkg.generated.mbti`, and name the **BREAKING** change of `moonrockz/okf/openspec` in `pkgs/okf/README.md`; verify that `grep -rn 'parse_spec\|parse_tasks' pkgs apps tests scripts` finds nothing, that `moon check --deny-warn` passes on all four targets, and that `mise run validate:openspec` passes.
 - [ ] 6.2 Remove `extract_requirements`, `extract_tasks`, `strip_scenario_marker`, `is_task_code` and the comparison test of task 5.2 from `pkgs/server/core`, and keep one unit test for each row of the table of ADP-1; verify that `grep -rn 'extract_requirements\|extract_tasks' pkgs apps tests` finds nothing and that `moon test pkgs/server/core --deny-warn --target native` passes.
 
 ## 7. Web UI cleanup, bundle and documents
 
-<!-- Add the beads issue ID here once tracker items are created. -->
+Beads: `moonbase-1g5.4.7`
 
 - [ ] 7.1 Verify that `apps/web` has no reader of an OpenSpec file after `add-resource-read-model`: no `is_requirements_section_heading`, no `split_spec_narrative_sections` with its callers and its tests, no `analyze_requirement_text`, no `infer_fallback_pattern` and no import of `moonrockz/ears`. Remove each one that is left. Keep `split_md_sections`, the add-comment control, the composer, the marks and the pins of each section card, and the add-comment control of each requirement card. Add unit tests, when they are not there, for a specification with a view, for a specification without a view (one card for each section of level 2 through `render_md_structured`), and for a composer and a mark on a section card of a specification (UI-1); verify that `grep -rn 'is_requirements_section_heading\|split_spec_narrative_sections\|"added requirements"\|analyze_requirement_text\|infer_fallback_pattern' apps/web` finds nothing and that `moon test apps/web/ui apps/web/review --deny-warn --target js` passes.
 - [ ] 7.2 Document the one reader of an OpenSpec file, the built-in classifiers `openspec-renames` and `openspec-tasks`, the table of the results that change and the table of intended differences in `docs/guides/okf-and-openspec.md` and `docs/guides/web-ui.md`, name the breaking cases of FMT-1 and of ADMIT-1 (a rule pack or a policy file of more than 262144 bytes, and a source after the 256th, also with only checks) with the **BREAKING** change of task 6.1 in `pkgs/okf/README.md`, and run `mise run web:bundle` to update `pkgs/server/ui/bundle.mbt`; verify `mise run validate:web-bundle` passes.
 
 ## 8. Final checks
 
-<!-- Add the beads issue ID here once tracker items are created. -->
+Beads: `moonbase-1g5.4.8`
 
 - [ ] 8.1 Run the browser checks (`mise run test:browser`) and open a spec delta with the worked example of `design.md` in Review, with one `### Requirement:` heading with no name added; verify that the count of requirements, the cards and the findings of `kb validate` for that file agree, that the heading with no name has no card and is not in the count, that the add-comment control of a section card opens its composer, and that a range comment has its mark or its pin in Structured mode.
 - [ ] 8.2 Run the code review against `CODING_STANDARDS.md` and `.agents/skills/code-review/SKILL.md`, and the pre-push and pre-PR gate of `.agents/skills/test-director/references/strict-mode.md` (`mise run check`). In the campaign flow of `SOFTWARE_FACTORY.md`, this gate runs on the integration branch of the wave of this change before its pull request opens.

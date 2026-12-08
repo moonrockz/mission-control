@@ -175,3 +175,32 @@ The OpenSpec profile SHALL make its renames, its tasks and its native concepts o
 #### Scenario: Rename fact of a rule pack
 - **WHEN** a Rego classifier of a rule pack of a bundle gives the fact `rename-from: Old name` about a range of a spec delta that has no rename line
 - **THEN** the projection of that spec delta has no rename and no incomplete rename
+
+## MODIFIED Requirements
+
+### Requirement: Structured content from the resource view
+The OpenSpec profile SHALL give the structured content of a specification or a spec delta from its resource view, its text and the dialects of the caller, and SHALL parse the requirement text that the view marks with those dialects.
+
+#### Scenario: Specifications of this repository
+- **WHEN** a test makes the structured content of each specification and each spec delta below `openspec/` from its resource view
+- **THEN** the structured content matches the recorded expectations for the fixtures and passes every OpenSpec check of this repository
+
+#### Scenario: Two lexicons
+- **WHEN** the requirement `Save` has the sentence `The store SHALL save.`, and a test makes the structured content with the OpenSpec dialect and then with the lexicon `systems: [The store]`
+- **THEN** the subject of the sentence is `Determined(opener="The", system="store")` in the first result and `Noun("The store")` in the second
+
+#### Scenario: Named difference and an ordinary requirement
+- **WHEN** a specification has a `#` line in a fenced code block of its Purpose section and an ordinary requirement later in the file
+- **THEN** the structured content from the view keeps both the `#` line in the purpose and the ordinary requirement
+
+#### Scenario: Named difference and a rename
+- **WHEN** a spec delta has a `#` line in a fenced code block of its Purpose section and a complete rename in its `RENAMED Requirements` section
+- **THEN** the structured content from the view keeps both the `#` line in the purpose and the complete rename
+
+#### Scenario: Renamed requirements
+- **WHEN** a spec delta has a `RENAMED Requirements` section with one `FROM:` line and one `TO:` line
+- **THEN** the structured content from the view has that rename from the facts `rename-from` and `rename-to`
+
+#### Scenario: Different results for a text that meets the condition
+- **WHEN** the structured content from the view differs from the recorded expectation for a fixture that meets the condition
+- **THEN** the test fails and names the text
