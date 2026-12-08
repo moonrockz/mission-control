@@ -4,6 +4,7 @@ members = [
   "./pkgs/server",
   "./pkgs/mdc",
   "./pkgs/numerics",
+  "./pkgs/agents",
   "./pkgs/ears",
   "./pkgs/intent",
   "./pkgs/okf",

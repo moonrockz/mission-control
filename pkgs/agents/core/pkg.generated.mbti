@@ -1,0 +1,584 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-agents/core"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonrockz/eventing",
+  "moonrockz/numerics",
+}
+
+// Values
+pub fn agent_session_decider() -> @eventing.Decider[SessionCommand, SessionState, SessionEvent, SessionRejection]
+
+pub fn session_event_codec() -> @eventing.EventCodec[SessionEvent]
+
+pub fn session_summary_view() -> @eventing.View[SessionSummaryView, SequencedSessionEvent]
+
+pub fn session_transcript_view() -> @eventing.View[SessionTranscriptView, SequencedSessionEvent]
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ContextPackError {
+  UnsupportedTarget(String)
+  ContextBudgetExceeded(required_bytes~ : Int32, budget_bytes~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror IdentifierError {
+  Empty(field~ : String)
+  TooLong(field~ : String, max_length~ : Int32, actual_length~ : Int32)
+  SurroundingWhitespace(field~ : String, input~ : String)
+  ControlCharacter(field~ : String, input~ : String)
+  InvalidCharacter(field~ : String, input~ : String)
+  ValueOutOfRange(field~ : String, value~ : Int64)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror UsageError {
+  NegativeTokens(field~ : String, value~ : Int64)
+  CachedExceedsInput(cached~ : Int64, input~ : Int64)
+  NegativeCost(cost~ : @numerics.Decimal)
+}
+
+// Types and methods
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ActionId {
+  // private fields
+}
+pub fn ActionId::ActionId(String) -> Self raise IdentifierError
+pub fn ActionId::as_string(Self) -> String
+pub fn ActionId::general() -> Self
+pub impl Show for ActionId
+
+#derive(Eq, @debug.Debug)
+pub struct ActionInput {
+  // private fields
+}
+pub fn ActionInput::ActionInput(target~ : SubjectRef, prompt~ : PromptText, max_bytes? : ByteBudget) -> Self
+pub fn ActionInput::max_bytes(Self) -> ByteBudget
+pub fn ActionInput::prompt(Self) -> PromptText
+pub fn ActionInput::target(Self) -> SubjectRef
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AgentStreamItem {
+  TextDelta(String)
+  ReasoningDelta(String)
+  ToolActivity(name~ : String, status~ : ToolActivityStatus, detail~ : String)
+  ExternalHandleObserved(ExternalSessionHandle)
+  WorktreeObserved(WorktreeBinding)
+  DiagnosticNotice(String)
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ByteBudget {
+  // private fields
+}
+pub fn ByteBudget::ByteBudget(Int32) -> Self raise IdentifierError
+pub fn ByteBudget::default() -> Self
+pub fn ByteBudget::to_int(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub struct CapabilitySet {
+  // private fields
+}
+pub fn CapabilitySet::CapabilitySet(stream_granularity~ : StreamGranularity, can_resume~ : Bool, structured_output~ : Bool, allowed_mutations~ : ReadOnlyArray[MutationPolicy], transport~ : ProviderTransport) -> Self
+pub fn CapabilitySet::allowed_mutations(Self) -> ReadOnlyArray[MutationPolicy]
+pub fn CapabilitySet::effective_allowed_mutations(Self, MutationPolicy) -> ReadOnlyArray[MutationPolicy]
+pub fn CapabilitySet::stream_granularity(Self) -> StreamGranularity
+pub fn CapabilitySet::supports_mutation(Self, MutationPolicy) -> Bool
+pub fn CapabilitySet::supports_resume(Self) -> Bool
+pub fn CapabilitySet::supports_structured_output(Self) -> Bool
+pub fn CapabilitySet::transport(Self) -> ProviderTransport
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ClientRequestId {
+  // private fields
+}
+pub fn ClientRequestId::ClientRequestId(String) -> Self raise IdentifierError
+pub fn ClientRequestId::as_string(Self) -> String
+pub impl Show for ClientRequestId
+
+#derive(Eq, @debug.Debug)
+pub struct ContextPacket {
+  // private fields
+}
+pub fn ContextPacket::ContextPacket(action_id~ : ActionId, target~ : SubjectRef, prompt~ : PromptText, system_context? : String, output_schema? : @json.Json?, omitted_sections? : ReadOnlyArray[String], serialized_bytes? : Int32) -> Self
+pub fn ContextPacket::action_id(Self) -> ActionId
+pub fn ContextPacket::omitted_sections(Self) -> ReadOnlyArray[String]
+pub fn ContextPacket::output_schema(Self) -> @json.Json?
+pub fn ContextPacket::prompt(Self) -> PromptText
+pub fn ContextPacket::serialized_bytes(Self) -> Int32
+pub fn ContextPacket::system_context(Self) -> String
+pub fn ContextPacket::target(Self) -> SubjectRef
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ExternalSessionHandle {
+  // private fields
+}
+pub fn ExternalSessionHandle::ExternalSessionHandle(String) -> Self raise IdentifierError
+pub fn ExternalSessionHandle::as_string(Self) -> String
+pub impl Show for ExternalSessionHandle
+
+#derive(Eq, @debug.Debug)
+pub struct GeneralAction {
+  // private fields
+}
+pub fn GeneralAction::GeneralAction() -> Self
+pub impl AgentAction for GeneralAction
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ModelName {
+  // private fields
+}
+pub fn ModelName::ModelName(String) -> Self raise IdentifierError
+pub fn ModelName::as_string(Self) -> String
+pub impl Show for ModelName
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum MutationPolicy {
+  ReadOnly
+  WorkspaceWrite
+  IsolatedWorktree
+}
+pub fn MutationPolicy::default() -> Self
+pub fn MutationPolicy::is_within_ceiling(Self, Self) -> Bool
+pub fn MutationPolicy::rank(Self) -> Int32
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct NonNegCount {
+  // private fields
+}
+pub fn NonNegCount::NonNegCount(Int32) -> Self raise IdentifierError
+pub fn NonNegCount::to_int(Self) -> Int32
+pub fn NonNegCount::zero() -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct ProjectedTurn {
+  // private fields
+}
+pub fn ProjectedTurn::answer(Self) -> String
+pub fn ProjectedTurn::prompt(Self) -> PromptText
+pub fn ProjectedTurn::proposals(Self) -> ReadOnlyArray[Proposal]
+pub fn ProjectedTurn::reasoning_text(Self) -> String
+pub fn ProjectedTurn::status(Self) -> ProjectedTurnStatus
+pub fn ProjectedTurn::streamed_text(Self) -> String
+pub fn ProjectedTurn::structured_output(Self) -> @json.Json?
+pub fn ProjectedTurn::tool_activities(Self) -> ReadOnlyArray[ToolActivityEntry]
+pub fn ProjectedTurn::turn_id(Self) -> TurnId
+pub fn ProjectedTurn::usage(Self) -> Usage?
+pub fn ProjectedTurn::verification_report(Self) -> VerificationReport?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProjectedTurnStatus {
+  Active
+  Cancelling
+  Completed
+  Failed(String)
+  Cancelled
+  Interrupted(String)
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct PromptText {
+  // private fields
+}
+pub fn PromptText::PromptText(String) -> Self raise IdentifierError
+pub fn PromptText::as_string(Self) -> String
+pub impl Show for PromptText
+
+#derive(Eq, @debug.Debug)
+pub struct Proposal {
+  // private fields
+}
+pub fn Proposal::Proposal(proposal_id~ : ProposalId, turn_id~ : TurnId, target_path~ : String, base_fingerprint~ : String?, content_digest~ : String, summary~ : String, proposed_content~ : String, admission? : ProposalAdmissionState) -> Self raise IdentifierError
+pub fn Proposal::admission(Self) -> ProposalAdmissionState
+pub fn Proposal::base_fingerprint(Self) -> String?
+pub fn Proposal::content_digest(Self) -> String
+pub fn Proposal::proposal_id(Self) -> ProposalId
+pub fn Proposal::proposed_content(Self) -> String
+pub fn Proposal::summary(Self) -> String
+pub fn Proposal::target_path(Self) -> String
+pub fn Proposal::turn_id(Self) -> TurnId
+pub fn Proposal::with_admission(Self, ProposalAdmissionState) -> Self
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum ProposalAdmissionState {
+  PendingVerification
+  Eligible
+  BlockedByVerification(String)
+  Applying
+  Applied
+  Stale
+  Superseded
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ProposalId {
+  // private fields
+}
+pub fn ProposalId::ProposalId(String) -> Self raise IdentifierError
+pub fn ProposalId::as_string(Self) -> String
+pub impl Show for ProposalId
+
+#derive(Eq, @debug.Debug)
+pub struct ProviderDescriptor {
+  // private fields
+}
+pub fn ProviderDescriptor::ProviderDescriptor(id~ : ProviderId, display_name~ : String, capabilities~ : CapabilitySet) -> Self raise IdentifierError
+pub fn ProviderDescriptor::capabilities(Self) -> CapabilitySet
+pub fn ProviderDescriptor::display_name(Self) -> String
+pub fn ProviderDescriptor::id(Self) -> ProviderId
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ProviderId {
+  // private fields
+}
+pub fn ProviderId::ProviderId(String) -> Self raise IdentifierError
+pub fn ProviderId::as_string(Self) -> String
+pub fn ProviderId::claude() -> Self
+pub fn ProviderId::codex() -> Self
+pub impl Show for ProviderId
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum ProviderTransport {
+  LocalCli
+  LocalServer
+  RemoteApi
+  Custom(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct ScoreDelta {
+  // private fields
+}
+pub fn ScoreDelta::ScoreDelta(before~ : @numerics.Decimal, after~ : @numerics.Decimal, resolved_findings~ : NonNegCount, new_findings~ : NonNegCount) -> Self raise @numerics.DecimalError
+pub fn ScoreDelta::after(Self) -> @numerics.Decimal
+pub fn ScoreDelta::before(Self) -> @numerics.Decimal
+pub fn ScoreDelta::delta(Self) -> @numerics.Decimal
+pub fn ScoreDelta::new_findings(Self) -> NonNegCount
+pub fn ScoreDelta::resolved_findings(Self) -> NonNegCount
+
+#derive(Eq, @debug.Debug)
+pub struct SequencedSessionEvent {
+  // private fields
+}
+pub fn SequencedSessionEvent::SequencedSessionEvent(sequence~ : SessionSequence, event~ : SessionEvent) -> Self
+pub fn SequencedSessionEvent::event(Self) -> SessionEvent
+pub fn SequencedSessionEvent::sequence(Self) -> SessionSequence
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SessionCommand {
+  StartSession(session_id~ : SessionId, provider_id~ : ProviderId, capabilities~ : CapabilitySet, policy_ceiling~ : MutationPolicy, mutation_policy~ : MutationPolicy, action_id~ : ActionId, target~ : SubjectRef, client_request_id~ : ClientRequestId?)
+  SubmitTurn(turn_id~ : TurnId, prompt~ : PromptText, owner~ : TurnOwner, client_request_id~ : ClientRequestId?)
+  RecordStreamChunk(turn_id~ : TurnId, text~ : String)
+  RecordReasoningChunk(turn_id~ : TurnId, text~ : String)
+  RecordToolActivity(turn_id~ : TurnId, name~ : String, status~ : ToolActivityStatus, detail~ : String)
+  CaptureExternalHandle(turn_id~ : TurnId, handle~ : ExternalSessionHandle)
+  BindWorktree(turn_id~ : TurnId, binding~ : WorktreeBinding)
+  RecordProposal(turn_id~ : TurnId, proposal~ : Proposal)
+  CompleteTurn(turn_id~ : TurnId, answer~ : String, structured_output~ : @json.Json?, usage~ : Usage?)
+  FailTurn(turn_id~ : TurnId, reason~ : String, usage~ : Usage?)
+  RequestCancel(turn_id~ : TurnId)
+  CompleteCancel(turn_id~ : TurnId, usage~ : Usage?)
+  RecoverOrphanedTurn(turn_id~ : TurnId, expected_owner~ : TurnOwner, reason~ : String, usage~ : Usage?)
+  AttachVerification(turn_id~ : TurnId, proposal_id~ : ProposalId?, report~ : VerificationReport, admission~ : ProposalAdmissionState?)
+  StartProposalApply(turn_id~ : TurnId, proposal_id~ : ProposalId, target_path~ : String, content_digest~ : String)
+  CompleteProposalApply(turn_id~ : TurnId, proposal_id~ : ProposalId, applied_fingerprint~ : String)
+  CloseSession
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SessionEvent {
+  SessionStarted(session_id~ : SessionId, provider_id~ : ProviderId, mutation_policy~ : MutationPolicy, action_id~ : ActionId, target~ : SubjectRef, client_request_id~ : ClientRequestId?)
+  TurnSubmitted(turn_id~ : TurnId, prompt~ : PromptText, owner~ : TurnOwner, client_request_id~ : ClientRequestId?)
+  TextChunkRecorded(turn_id~ : TurnId, text~ : String)
+  ReasoningChunkRecorded(turn_id~ : TurnId, text~ : String)
+  ToolActivityRecorded(turn_id~ : TurnId, name~ : String, status~ : ToolActivityStatus, detail~ : String)
+  ExternalHandleCaptured(turn_id~ : TurnId, handle~ : ExternalSessionHandle)
+  WorktreeBound(turn_id~ : TurnId, binding~ : WorktreeBinding)
+  ProposalRecorded(turn_id~ : TurnId, proposal~ : Proposal)
+  TurnCompleted(turn_id~ : TurnId, answer~ : String, structured_output~ : @json.Json?, usage~ : Usage?, cumulative_baseline~ : Usage?)
+  TurnFailed(turn_id~ : TurnId, reason~ : String, usage~ : Usage?, cumulative_baseline~ : Usage?)
+  CancelRequested(turn_id~ : TurnId)
+  TurnCancelled(turn_id~ : TurnId, usage~ : Usage?, cumulative_baseline~ : Usage?)
+  TurnInterrupted(turn_id~ : TurnId, reason~ : String, usage~ : Usage?, cumulative_baseline~ : Usage?)
+  VerificationAttached(turn_id~ : TurnId, proposal_id~ : ProposalId?, report~ : VerificationReport, admission~ : ProposalAdmissionState?)
+  ProposalApplyStarted(turn_id~ : TurnId, proposal_id~ : ProposalId, target_path~ : String, content_digest~ : String)
+  ProposalApplied(turn_id~ : TurnId, proposal_id~ : ProposalId, applied_fingerprint~ : String)
+  SessionClosed
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct SessionId {
+  // private fields
+}
+pub fn SessionId::SessionId(String) -> Self raise IdentifierError
+pub fn SessionId::as_string(Self) -> String
+pub impl Show for SessionId
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SessionRejection {
+  SessionNotStarted
+  SessionAlreadyStarted
+  SessionAlreadyClosed
+  UnsupportedMutationPolicy(provider~ : ProviderId, policy~ : MutationPolicy)
+  PolicyCeilingExceeded(requested~ : MutationPolicy, ceiling~ : MutationPolicy)
+  TurnAlreadyActive(active_turn_id~ : TurnId)
+  NoActiveTurn
+  StaleTurn(turn_id~ : TurnId)
+  OwnerMismatch(expected~ : TurnOwner, actual~ : TurnOwner?)
+  ProposalNotFound(turn_id~ : TurnId, proposal_id~ : ProposalId)
+  ProposalNotEligible(proposal_id~ : ProposalId, admission~ : ProposalAdmissionState)
+  ProposalTurnMismatch(expected_turn_id~ : TurnId, proposal_turn_id~ : TurnId)
+  DuplicateProposal(turn_id~ : TurnId, proposal_id~ : ProposalId)
+  ProposalTargetMismatch(proposal_id~ : ProposalId, expected_path~ : String, actual_path~ : String)
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct SessionSequence {
+  // private fields
+}
+pub fn SessionSequence::SessionSequence(Int64) -> Self raise IdentifierError
+pub fn SessionSequence::to_int64(Self) -> Int64
+
+#derive(Eq, @debug.Debug)
+pub struct SessionState {
+  // private fields
+}
+pub fn SessionState::action_id(Self) -> ActionId
+pub fn SessionState::active_owner(Self) -> TurnOwner?
+pub fn SessionState::active_turn_id(Self) -> TurnId?
+pub fn SessionState::cumulative_usage_baseline(Self) -> Usage?
+pub fn SessionState::external_handle(Self) -> ExternalSessionHandle?
+pub fn SessionState::find_proposal(Self, TurnId, ProposalId) -> Proposal?
+pub fn SessionState::initial() -> Self
+pub fn SessionState::mutation_policy(Self) -> MutationPolicy
+pub fn SessionState::provider_id(Self) -> ProviderId?
+pub fn SessionState::session_id(Self) -> SessionId?
+pub fn SessionState::status(Self) -> SessionStatus
+pub fn SessionState::target(Self) -> SubjectRef?
+pub fn SessionState::total_usage(Self) -> Usage
+pub fn SessionState::turn_count(Self) -> Int32
+pub fn SessionState::turn_id_for_request(Self, ClientRequestId) -> TurnId?
+pub fn SessionState::worktree_binding(Self) -> WorktreeBinding?
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum SessionStatus {
+  Uninitialized
+  Ready
+  Running
+  Cancelling
+  Failed
+  Closed
+}
+
+#derive(Eq, @debug.Debug)
+pub struct SessionSummaryView {
+  // private fields
+}
+pub fn SessionSummaryView::action_id(Self) -> ActionId
+pub fn SessionSummaryView::active_owner(Self) -> TurnOwner?
+pub fn SessionSummaryView::active_turn_id(Self) -> TurnId?
+pub fn SessionSummaryView::external_handle(Self) -> ExternalSessionHandle?
+pub fn SessionSummaryView::initial() -> Self
+pub fn SessionSummaryView::last_committed_sequence(Self) -> Int64
+pub fn SessionSummaryView::mutation_policy(Self) -> MutationPolicy
+pub fn SessionSummaryView::provider_id(Self) -> ProviderId?
+pub fn SessionSummaryView::session_id(Self) -> SessionId?
+pub fn SessionSummaryView::status(Self) -> SessionStatus
+pub fn SessionSummaryView::target(Self) -> SubjectRef?
+pub fn SessionSummaryView::total_usage(Self) -> Usage
+pub fn SessionSummaryView::turn_count(Self) -> Int32
+pub fn SessionSummaryView::worktree_binding(Self) -> WorktreeBinding?
+
+#derive(Eq, @debug.Debug)
+pub struct SessionTranscriptView {
+  // private fields
+}
+pub fn SessionTranscriptView::initial() -> Self
+pub fn SessionTranscriptView::last_committed_sequence(Self) -> Int64
+pub fn SessionTranscriptView::total_usage(Self) -> Usage
+pub fn SessionTranscriptView::turns(Self) -> ReadOnlyArray[ProjectedTurn]
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum StreamGranularity {
+  TokenDeltas
+  ItemUpdates
+  CompletedOnly
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum SubjectRef {
+  Workspace(workspace_id~ : String)
+  DocumentPath(workspace_id~ : String, path~ : String)
+  ResourceId(workspace_id~ : String, resource_id~ : String)
+  PartRange(workspace_id~ : String, path~ : String, part_id~ : String)
+  FindingRef(workspace_id~ : String, document_path~ : String, document_fingerprint~ : String, rule_id~ : String, part_id_or_ordinal~ : String, occurrence_index~ : NonNegCount)
+  DictionaryTarget(workspace_id~ : String, graph_id~ : String?)
+  RulePackTarget(workspace_id~ : String, pack_path~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct ToolActivityEntry {
+  // private fields
+}
+pub fn ToolActivityEntry::detail(Self) -> String
+pub fn ToolActivityEntry::name(Self) -> String
+pub fn ToolActivityEntry::status(Self) -> ToolActivityStatus
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum ToolActivityStatus {
+  Started
+  Invoked
+  InProgress
+  Updated
+  Completed
+  Failed
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct TurnId {
+  // private fields
+}
+pub fn TurnId::TurnId(String) -> Self raise IdentifierError
+pub fn TurnId::as_string(Self) -> String
+pub impl Show for TurnId
+
+#derive(Eq, @debug.Debug)
+pub struct TurnOutcome {
+  // private fields
+}
+pub fn TurnOutcome::TurnOutcome(status~ : TurnTerminalStatus, answer? : String, structured_output? : @json.Json?, external_handle? : ExternalSessionHandle?, worktree_binding? : WorktreeBinding?, effective_working_dir? : WorkingDir?, usage? : Usage?, proposal? : Proposal?) -> Self
+pub fn TurnOutcome::answer(Self) -> String
+pub fn TurnOutcome::effective_working_dir(Self) -> WorkingDir?
+pub fn TurnOutcome::external_handle(Self) -> ExternalSessionHandle?
+pub fn TurnOutcome::proposal(Self) -> Proposal?
+pub fn TurnOutcome::status(Self) -> TurnTerminalStatus
+pub fn TurnOutcome::structured_output(Self) -> @json.Json?
+pub fn TurnOutcome::usage(Self) -> Usage?
+pub fn TurnOutcome::worktree_binding(Self) -> WorktreeBinding?
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct TurnOwner {
+  // private fields
+}
+pub fn TurnOwner::TurnOwner(instance_id~ : String, run_nonce~ : String) -> Self raise IdentifierError
+pub fn TurnOwner::instance_id(Self) -> String
+pub fn TurnOwner::run_nonce(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct TurnRequest {
+  // private fields
+}
+pub fn TurnRequest::TurnRequest(turn_id~ : TurnId, context~ : ContextPacket, mutation_policy~ : MutationPolicy, working_dir~ : WorkingDir, model? : ModelName?, external_handle? : ExternalSessionHandle?, worktree_binding? : WorktreeBinding?) -> Self
+pub fn TurnRequest::context(Self) -> ContextPacket
+pub fn TurnRequest::external_handle(Self) -> ExternalSessionHandle?
+pub fn TurnRequest::model(Self) -> ModelName?
+pub fn TurnRequest::mutation_policy(Self) -> MutationPolicy
+pub fn TurnRequest::turn_id(Self) -> TurnId
+pub fn TurnRequest::working_dir(Self) -> WorkingDir
+pub fn TurnRequest::worktree_binding(Self) -> WorktreeBinding?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TurnTerminalStatus {
+  Completed
+  Failed(String)
+  Cancelled
+  Interrupted(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Usage {
+  // private fields
+}
+pub fn Usage::Usage(input_tokens~ : Int64, cached_input_tokens? : Int64, output_tokens~ : Int64, cost_usd? : @numerics.Decimal?, scope? : UsageReportScope, note? : UsageNote?) -> Self raise UsageError
+pub fn Usage::add(Self, Self) -> Self
+pub fn Usage::cached_input_tokens(Self) -> Int64
+pub fn Usage::cost_usd(Self) -> @numerics.Decimal?
+pub fn Usage::input_tokens(Self) -> Int64
+pub fn Usage::normalize_against_baseline(Self, Self?) -> (Self, Self?, Bool)
+pub fn Usage::note(Self) -> UsageNote?
+pub fn Usage::output_tokens(Self) -> Int64
+pub fn Usage::scope(Self) -> UsageReportScope
+pub fn Usage::zero() -> Self
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum UsageNote {
+  BaselineReset
+  DecimalPrecisionExceeded
+  ProviderNote(String)
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum UsageReportScope {
+  TurnDelta
+  CumulativeSessionSnapshot
+}
+
+#derive(Eq, @debug.Debug)
+pub struct VerificationCheck {
+  // private fields
+}
+pub fn VerificationCheck::VerificationCheck(id~ : String, domain~ : VerificationDomain, status~ : VerificationStatus, message~ : String, path? : String?) -> Self raise IdentifierError
+pub fn VerificationCheck::domain(Self) -> VerificationDomain
+pub fn VerificationCheck::id(Self) -> String
+pub fn VerificationCheck::message(Self) -> String
+pub fn VerificationCheck::path(Self) -> String?
+pub fn VerificationCheck::status(Self) -> VerificationStatus
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum VerificationDomain {
+  Okf
+  Ears
+  Rdf
+  Rego
+  Rubric
+}
+
+#derive(Eq, @debug.Debug)
+pub struct VerificationReport {
+  // private fields
+}
+pub fn VerificationReport::VerificationReport(status~ : VerificationStatus, checks~ : ReadOnlyArray[VerificationCheck], score_delta? : ScoreDelta?) -> Self
+pub fn VerificationReport::checks(Self) -> ReadOnlyArray[VerificationCheck]
+pub fn VerificationReport::score_delta(Self) -> ScoreDelta?
+pub fn VerificationReport::status(Self) -> VerificationStatus
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum VerificationStatus {
+  Passed
+  PassedWithWarnings
+  Failed
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct WorkingDir {
+  // private fields
+}
+pub fn WorkingDir::WorkingDir(String) -> Self raise IdentifierError
+pub fn WorkingDir::as_string(Self) -> String
+pub impl Show for WorkingDir
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct WorktreeBinding {
+  // private fields
+}
+pub fn WorktreeBinding::WorktreeBinding(checkout_root~ : String, base_workspace~ : String) -> Self raise IdentifierError
+pub fn WorktreeBinding::base_workspace(Self) -> String
+pub fn WorktreeBinding::checkout_root(Self) -> String
+
+// Type aliases
+
+// Traits
+pub(open) trait AgentAction {
+  fn id(Self) -> ActionId
+  fn title(Self) -> String
+  fn default_mutation_policy(Self) -> MutationPolicy
+  fn build_context(Self, ActionInput) -> ContextPacket raise ContextPackError
+}
+
+pub(open) trait AgentProvider {
+  fn descriptor(Self) -> ProviderDescriptor
+  async fn run_turn(Self, TurnRequest, (AgentStreamItem) -> Unit) -> TurnOutcome
+}
