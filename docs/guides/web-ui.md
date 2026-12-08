@@ -175,6 +175,55 @@ in Review. Mission Control adds the comments of the old file to
 `.mission-control/comments.jsonl` with their identifiers, and then removes the
 old file. Commit the two files together.
 
+## Scorecards, gates and the Scoring tab
+
+Mission Control scores documents, live intent items and workspaces from
+validation facts and rule weights, and evaluates SDLC workflow gates in Rego.
+
+- **The Scoring tab:** In both Review (`Metadata`, `Comments`, `Scoring`) and
+  the Knowledge Base reader (`Links`, `Comments`, `Scoring`), the **Scoring**
+  inspector tab appears after **Comments**. Its tab label shows the letter grade
+  of the open document (and no grade while loading or when unscored). When you
+  select **Scoring**, it stays selected as you open other documents in the same
+  perspective. Documents from a mounted folder outside the workspace tree show
+  that a score is not available.
+- **Exact scores and shown scores:** Inside the **Scoring** tab, every score
+  appears as the exact decimal text from the server (such as `97.17` or
+  `89.99`). Outside the tab (on the Plan board, Change & Gate Inspector,
+  **Metadata** gates card, and workspace summary), scores are cut to one decimal
+  place with no rounding up (so `89.99` displays as `B · 89.9` and `92` displays
+  as `92`). Unscored targets show `No score` and no grade letter.
+- **Rule problems and the Error Findings gate:** When a scoring rule cannot run
+  or a policy file fails to load, the **Scoring** tab lists the count and each
+  rule problem before the scored parts and states that the score is not
+  complete. The default workflow policy includes an **Error Findings** gate that
+  fails when an item has any error finding or rule problem. An unscored item
+  passes the score floor gate with `no score`.
+- **Jump to source:** Activating a finding or scored part that has a file line
+  switches the reader to **Source** mode, scrolls that line into view (including
+  lines normally collapsed in long files), and keeps the **Scoring** tab
+  selected. Controls are active only while the scorecard fingerprint matches the
+  loaded document text; if the file changed, the page reloads both once and
+  shows a notice if the fingerprints still differ. Findings do not add
+  highlights or pins to the prose; clicking a comment mark still opens the
+  **Comments** tab.
+- **Container drill-down and rubric:** When a document belongs to a live intent
+  item, the **Scoring** tab shows the item's score with a button to view the
+  item's scorecard (each member, the lowest member, and the count of scored
+  members) and return to the document. At the end of the tab, the rubric shows
+  the formula, the grade bands, each weighted rule with its source and layer,
+  and the digest (a label, not a proof of equal rules). Server scores read
+  configuration only from the committed project files of the workspace, and not
+  from `mission-control.local.*`, user or system files, or environment
+  variables, so a personal setting can make `mission-control kb validate` differ
+  from the **Scoring** tab. A rule pack or Rego policy of a bundle layer must
+  live inside the folder of that bundle.
+- **Upgrading the server (breaking contract change):** `evaluate_workspace_sdlc`
+  and `save_workspace_workflow` now return decimal outcomes instead of integer
+  scores, and `read_scorecard` is new. Load each open page of the web UI again
+  after upgrading a server; if an open page receives a reply it cannot decode,
+  it shows a notice naming the command and asking you to load the page again.
+
 ## See and stop the server
 
 ```shell

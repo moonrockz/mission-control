@@ -131,6 +131,99 @@ trust_lower_facts = ["requirement-needs-scenario"]
 Only the configuration accepts `trust_lower_facts`; setting it in a bundle's
 `x-mission-control` frontmatter is reported as an unknown setting.
 
+## Scoring rules, weights and the formula
+
+Any rule with a positive `weight` (`0` to `100`, up to 6 decimal places) is a
+scoring rule. A rule with weight `0` still reports findings, but deducts no
+points and does not make a document scored.
+
+| Rule set | Rule | Default weight | Severity |
+| --- | --- | --- | --- |
+| `openspec` | `openspec-requirement-no-shall` | `12` | warning |
+| `openspec` | `openspec-requirement-no-scenario` | `8` | warning |
+| `openspec-quality` | `openspec-document-too-short` | `15` | warning |
+| `openspec-quality` | `openspec-document-no-summary` | `8` | warning |
+| `openspec-quality` | `openspec-spec-no-requirements` | `25` | error |
+| `openspec-quality` | `openspec-tasks-no-items` | `20` | warning |
+| Dictionary profile (server) | `dictionary-deprecated-synonym` | `15` | warning |
+| Dictionary profile (server) | `dictionary-synonym-normalization` | `8` | warning |
+
+The server builds a scorecard for each document, live intent item and workspace
+using exact decimal arithmetic:
+
+- **Part score:** `max(0, 100 - sum of weights of findings on the part)`.
+- **Document score:** When the document has scored parts, the mean of its part
+  scores (rounded to 2 decimal places, half away from zero), minus the weights
+  of findings on the document itself, clamped to `0`. When the document has no
+  scored parts and at least one scoring rule selects it, `max(0, 100 - sum of
+  weights of document findings)`. When no scoring rule selects the document, it
+  has no score (`Unscored`).
+- **Container score (item or workspace):** The mean of its scored members,
+  rounded to 2 decimal places. When no member has a score, the container has no
+  score.
+- **Grade bands:** `A` ≥ `90`, `B` ≥ `80`, `C` ≥ `70`, `D` ≥ `60`, `F` < `60`.
+- **Rule problems and the `Error Findings` gate:** When a scoring rule cannot
+  run (for example, a Rego policy fails to compile or hits its step limit), the
+  scorecard records a rule problem, marks the score incomplete, and counts the
+  problem in `error_findings`. The default Rego workflow policy includes an
+  **Error Findings** gate that fails when `error_findings > 0`. An unscored
+  item passes the score floor gate with the detail `no score`.
+- **Rubric and digest:** Every scorecard carries its rubric: the formula lines,
+  the grade bands, each weighted rule with its source and the layer that set its
+  weight, and a SHA-256 digest. The digest is a human label and not a proof of
+  equal rules.
+
+### Old scores and new scores
+
+Because requirement findings are now averaged per requirement part instead of
+subtracted flat from one document total, and unscored documents no longer
+default to `100`, existing scores can shift:
+
+| Case | Old score | New score |
+| --- | --- | --- |
+| Spec with 3 requirements, 1 missing a scenario (`-8`) | `92` (flat deduction) | `97.33` (mean of `100`, `92`, `100`) |
+| Proposal with 1 deprecated synonym (`-15`) | `85` | `85` |
+| Change with 4 documents (`85`, `100`, `97.17`, `100`) | `95` (integer truncation) | `95.54` (exact decimal mean) |
+| Knowledge Base document selected by no scoring rule | `100` (default) | `No score` (`Unscored`) |
+| Spec delta with no requirements (`-25`, error) | `75` | `75`, and **Error Findings** gate fails |
+
+Review the `min_scorecard` floor in `.mission-control/workflow.toml` after
+upgrading, because per-part averaging raises scores on specs with many clean
+requirements while the **Error Findings** gate now blocks error findings and
+rule problems.
+
+### Configuration scope and file limits
+
+- The server reads configuration only from the committed project files of the
+  workspace (such as `mission-control.toml` or
+  `.config/mission-control/config.toml`), and not from
+  `mission-control.local.*`, the user file, the system file, or environment
+  variables. A setting in those local or personal places can make a
+  `mission-control kb validate` result different from the `Scoring` tab.
+- A rule pack or standalone Rego policy of a bundle layer must be inside the
+  folder of that bundle. Both `kb validate` and the server refuse a
+  configuration file or source that is not a regular file or is larger than
+  2 MiB (256 KiB for a rule pack), and refuse a source that a project file names
+  outside the workspace root, before reading it.
+
+### Upgrade and compatibility notes
+
+- **Pack `weight` key and rollback:** Rule packs now accept `weight` on rules.
+  An older release refuses any pack with `weight` and drops all its rules, so
+  remove every `weight` key from your packs before rolling back to an older
+  release.
+- **Requirement headings:** `kb validate` no longer reports a requirement
+  heading inside a list item or a block quote.
+- **Bundle pack vocabulary trust:** A rule of the policy root without
+  `trust-lower-facts` no longer uses the vocabulary of a bundle pack, so
+  `kb validate` reports a field that only a bundle pack defines.
+- **Bundle-layer product profiles:** A built-in profile of the product named by
+  a bundle layer now applies to the documents of that bundle for each rule.
+- **File safety limits:** `kb validate` refuses a configuration file or a source
+  that is not a regular file or is larger than 2 MiB, a pack larger than
+  256 KiB, and a source that a project file names outside the workspace, before
+  reading it.
+
 ## Use the output in a pipeline
 
 With `--format jsonl`, each line of standard output is one record: the version
