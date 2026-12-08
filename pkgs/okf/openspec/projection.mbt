@@ -293,7 +293,6 @@ pub fn SpecModel::of_view(
           requirements: [],
           renames: [],
           incomplete: [],
-          pending_from: None,
         }
         if op is Renamed {
           project_renames_of_section(trusted, text, part, builder)

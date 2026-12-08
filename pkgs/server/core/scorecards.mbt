@@ -607,6 +607,10 @@ pub fn evaluate_workspace_scorecards(
           bundle?,
           doc?,
           limits~,
+          include_openspec=should_include_openspec_classifiers(
+            rel_path,
+            bundle?,
+          ),
         )
         let ctx = ViewContext(
           subject~,
@@ -614,6 +618,7 @@ pub fn evaluate_workspace_scorecards(
           lexicon?,
           caller_facts=caller_facts[:],
           limits~,
+          classifier_mode=PlanOrdered,
         )
         let view = match
           (Some(resource_view_of(text, ctx)) catch { _ => None }) {
@@ -1043,7 +1048,9 @@ pub fn evaluate_sdlc_pure(
           @okf.load_bundle(
             set,
             root=@okf.StoreDir("openspec"),
-            label=@okf.BundleLabel("openspec") catch { _ => panic() },
+            label=@okf.BundleLabel("openspec") catch {
+              _ => abort("openspec is a valid BundleLabel")
+            },
             profiles=[openspec],
           ),
         ) catch {

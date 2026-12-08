@@ -693,9 +693,9 @@ fn Merge::add_sources(
         // A profile of the product always provides BuiltIn vocabulary and facts,
         // even when named only by a bundle layer (RULE-2, TRUST-1).
         self.vocab_sources.push((defs, @view.FactOrigin::BuiltIn))
-        for c in profile.classifiers() {
-          self.classifiers.push(CodeClassifier(c, BuiltIn, bundle_scope))
-        }
+        self.classifiers.push(
+          ProfileClassifiers(profile, BuiltIn, bundle_scope),
+        )
         // A profile that raises here is reported as invalid by validation.
         let sets = profile.rule_sets() catch { _ => [] }
         let preferred = profile.severities() catch { _ => [] }
@@ -1104,18 +1104,29 @@ pub fn RulePlan::classifiers_for(
   bundle? : @okf.Bundle,
   doc? : @okf.Document,
   limits? : RegoClassifierLimits,
+  exclude_profiles~ : ArrayView[String] = [],
 ) -> Array[(&@view.Classifier, @view.FactOrigin)] {
-  let view_budget = ViewStepBudget(limits.unwrap_or(self.limits))
+  let effective_limits = limits.unwrap_or(self.limits)
+  let okf_limits = to_okf_host_limits(effective_limits)
+  let view_budget = ViewStepBudget(effective_limits)
   let out : Array[(&@view.Classifier, @view.FactOrigin)] = []
   for entry in self.classifiers {
     match entry {
-      CodeClassifier(c, origin, scope) =>
-        match (scope, bundle) {
-          (None, _) => out.push((without_classifier_problems(c), origin))
-          (Some(lbl), Some(b)) if b.label() == lbl =>
-            out.push((without_classifier_problems(c), origin))
-          _ => ()
+      ProfileClassifiers(profile, origin, scope) => {
+        if exclude_profiles.contains(profile.name()) {
+          continue
         }
+        let matches = match (scope, bundle) {
+          (None, _) => true
+          (Some(lbl), Some(b)) if b.label() == lbl => true
+          _ => false
+        }
+        if matches {
+          for c in profile.classifiers_with_limits(okf_limits) {
+            out.push((without_classifier_problems(c), origin))
+          }
+        }
+      }
       PackClassifierRule(rule, origin, scope) =>
         match (scope, bundle) {
           (None, _) =>
@@ -1174,7 +1185,7 @@ fn RulePlan::has_rego_or_profile_classifier_for(
         if scope is None || scope == Some(bundle.label()) {
           return true
         }
-      RegoPolicyClassifier(_, _, scope) | CodeClassifier(_, _, scope) =>
+      RegoPolicyClassifier(_, _, scope) | ProfileClassifiers(_, _, scope) =>
         if scope is None || scope == Some(bundle.label()) {
           return true
         }

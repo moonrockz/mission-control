@@ -25,6 +25,13 @@ fn rcl_label(name : String) -> @okf.BundleLabel {
 }
 
 ///|
+fn rcl_budget(n : Int32) -> @vm.StepBudget {
+  @vm.StepBudget(n) catch {
+    _ => abort("valid positive step budget: \{n}")
+  }
+}
+
+///|
 fn rcl_fkey(name : String) -> @view.FactKey {
   @view.FactKey(name) catch {
     _ => abort("valid fact key")
@@ -297,19 +304,19 @@ test "law: failed Rego classifier equals no-op with same grant plus classifier-p
     name=rcl_rule("bad-rego"),
     source=@packs.RegoClassifierSource::rule_file(rcl_origin("rules/bad.yaml")),
     module_source="package bad\nfacts := 123\n",
-    own_budget=250,
+    own_budget=rcl_budget(250),
   )
   let noop_compiled = @packs.CompiledRegoClassifier::compile(
     name=rcl_rule("bad-rego"),
     source=@packs.RegoClassifierSource::rule_file(rcl_origin("rules/bad.yaml")),
     module_source="package noop\nfacts := []\n",
-    own_budget=250,
+    own_budget=rcl_budget(250),
   )
   let tail_compiled = @packs.CompiledRegoClassifier::compile(
     name=rcl_rule("tail-rego"),
     source=@packs.RegoClassifierSource::rule_file(rcl_origin("rules/tail.yaml")),
     module_source="package tail\nfacts := [{\"part\": \"0\", \"key\": \"tail\", \"value\": \"ok\"}]\n",
-    own_budget=250,
+    own_budget=rcl_budget(250),
   )
   let limits = @packs.RegoClassifierLimits(total_view_steps=500L)
   let text = @text.document_text("# Root\n\n## One\n\nBody.\n")
@@ -632,8 +639,34 @@ test "law: Rego classifier input hides untrusted facts, origins, and classifier-
         per_classifier_steps=1500,
         total_view_steps=total,
       )
-      let vb = @packs.ViewStepBudget(limits)
-      let clss : Array[(&@view.Classifier, @view.FactOrigin)] = []
+      let vb_root_only = @packs.ViewStepBudget(limits)
+      let vb_with_bundle = @packs.ViewStepBudget(limits)
+      let root_clss : Array[(&@view.Classifier, @view.FactOrigin)] = []
+      let full_clss : Array[(&@view.Classifier, @view.FactOrigin)] = []
+      let root_seed = @packs.CompiledRegoClassifier::compile(
+        name=rcl_rule("root-seed"),
+        source=@packs.RegoClassifierSource::rule_file(
+          rcl_origin("rules/root.yaml"),
+        ),
+        module_source="package rseed\nfacts := [{\"part\": \"0\", \"key\": \"root-ok\", \"value\": \"yes\"}]\n",
+        own_budget=rcl_budget(200),
+      )
+      root_clss.push(
+        (
+          @packs.without_classifier_problems(
+            root_seed.for_view(view_budget=vb_root_only),
+          ),
+          PolicyRoot,
+        ),
+      )
+      full_clss.push(
+        (
+          @packs.without_classifier_problems(
+            root_seed.for_view(view_budget=vb_with_bundle),
+          ),
+          PolicyRoot,
+        ),
+      )
       for i, sp in c.specs {
         let (b_raw, is_bi) = sp
         let b = 200 + (b_raw % 2000U).reinterpret_as_int()
@@ -648,23 +681,80 @@ test "law: Rego classifier input hides untrusted facts, origins, and classifier-
           name=rcl_rule("c-\{i}"),
           source=src,
           module_source="package p\{i}\nfacts := []\n",
-          own_budget=b,
+          own_budget=rcl_budget(b),
         )
-        let origin : @view.FactOrigin = if is_bi { BuiltIn } else { PolicyRoot }
-        clss.push(
+        let origin : @view.FactOrigin = if is_bi {
+          BuiltIn
+        } else if i % 2 == 0 {
+          PolicyRoot
+        } else {
+          BundleLayer(@view.LayerLabel("ops"))
+        }
+        if !(origin is BundleLayer(_)) {
+          root_clss.push(
+            (
+              @packs.without_classifier_problems(
+                compiled.for_view(view_budget=vb_root_only),
+              ),
+              origin,
+            ),
+          )
+        }
+        full_clss.push(
           (
             @packs.without_classifier_problems(
-              compiled.for_view(view_budget=vb),
+              compiled.for_view(view_budget=vb_with_bundle),
             ),
             origin,
           ),
         )
       }
-      let _ = @view.build_view(subject~, text~, outline~, classifiers=clss[:])
+      // Also attach a heavy BundleLayer classifier that exhausts any remaining budget.
+      let heavy_bundle = @packs.CompiledRegoClassifier::compile(
+        name=rcl_rule("bundle-exhaust"),
+        source=@packs.RegoClassifierSource::rule_file(
+          rcl_origin("docs/heavy.yaml"),
+        ),
+        module_source="package bheavy\nfacts := [{\"part\": \"0\", \"key\": \"b\", \"value\": \"x\"} | some x in numbers.range(1, 500)]\n",
+        own_budget=rcl_budget(1500),
+      )
+      full_clss.push(
+        (
+          @packs.without_classifier_problems(
+            heavy_bundle.for_view(view_budget=vb_with_bundle),
+          ),
+          BundleLayer(@view.LayerLabel("ops")),
+        ),
+      )
+      let v_root_only = @view.build_view(
+        subject~,
+        text~,
+        outline~,
+        classifiers=root_clss[:],
+      )
+      let v_with_bundle = @view.build_view(
+        subject~,
+        text~,
+        outline~,
+        classifiers=full_clss[:],
+      )
       @expect.expect_all(s => {
-        s.expect(vb.used() <= total).to_equal(true)
-        s.expect(vb.remaining() >= 0L).to_equal(true)
-        s.expect(vb.used() + vb.remaining()).to_equal(total)
+        s.expect(vb_with_bundle.used() <= total).to_equal(true)
+        s.expect(vb_with_bundle.remaining() >= 0L).to_equal(true)
+        s
+        .expect(vb_with_bundle.used() + vb_with_bundle.remaining())
+        .to_equal(total)
+        s
+        .expect(
+          v_with_bundle
+          .trusted_by(PolicyRoot)
+          .values_of(Part(pk0), rcl_fkey("root-ok")),
+        )
+        .to_equal(
+          v_root_only
+          .trusted_by(PolicyRoot)
+          .values_of(Part(pk0), rcl_fkey("root-ok")),
+        )
       })
     },
     seed=2026120804UL,

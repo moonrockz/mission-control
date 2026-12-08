@@ -30,6 +30,26 @@ pub fn base_purpose_classifiers() -> Array[&@view.Classifier] {
 }
 
 ///|
+/// How `resource_view_of` assembles OpenSpec classifiers relative to
+/// `ViewContext.classifiers`:
+/// - `DefaultForPath`: prepends built-in OpenSpec classifiers for `openspec/`
+///   paths before `context.classifiers` (default for callers without a plan).
+/// - `PlanOrdered`: runs `context.classifiers` in the exact order produced by
+///   `RulePlan::classifiers_for`, matching `kb validate` (TIER-4) and enabling
+///   native OpenSpec bundles outside `openspec/`.
+#derive(Eq, Debug)
+pub(all) enum ViewClassifierMode {
+  DefaultForPath
+  PlanOrdered
+}
+
+///|
+pub extend ViewClassifierMode with Eq::{not_equal, equal}
+
+///|
+pub extend ViewClassifierMode with @debug.Debug::{to_repr}
+
+///|
 /// Prepared inputs for `resource_view_of`. Holds no file handles and performs
 /// no I/O.
 pub struct ViewContext {
@@ -38,6 +58,7 @@ pub struct ViewContext {
   lexicon : @ears.Lexicon?
   caller_facts : ReadOnlyArray[(@view.Fact, @view.FactOrigin)]
   limits : @packs.RegoClassifierLimits
+  classifier_mode : ViewClassifierMode
 }
 
 ///|
@@ -48,6 +69,7 @@ pub fn ViewContext::ViewContext(
   lexicon? : @ears.Lexicon,
   caller_facts~ : ArrayView[(@view.Fact, @view.FactOrigin)] = [],
   limits~ : @packs.RegoClassifierLimits = @packs.RegoClassifierLimits::default(),
+  classifier_mode~ : ViewClassifierMode = DefaultForPath,
 ) -> ViewContext {
   {
     subject,
@@ -55,6 +77,7 @@ pub fn ViewContext::ViewContext(
     lexicon,
     caller_facts: ReadOnlyArray::from_array(caller_facts),
     limits,
+    classifier_mode,
   }
 }
 
@@ -119,7 +142,7 @@ pub fn resource_view_of(
       (@packs.without_classifier_problems(c), @view.FactOrigin::BuiltIn),
     )
   }
-  if is_openspec {
+  if context.classifier_mode is DefaultForPath && is_openspec {
     let profile = @openspec.OpenSpecProfile(lexicon?=context.lexicon)
     for
       c in @openspec.openspec_classifiers(

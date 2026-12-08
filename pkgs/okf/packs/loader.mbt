@@ -209,6 +209,9 @@ pub enum AdmissionRefusal {
   /// Parsing or compiling the candidate text failed. Free text states the
   /// cause.
   ParseOrCompileFailed(String)
+  /// Parsing or compiling a YAML rule pack or standalone `.rego` policy failed
+  /// with a structured `PackError` (preserving its exact line and problem).
+  PackOrRegoError(PackError)
 }
 
 ///|
@@ -228,6 +231,8 @@ pub fn AdmissionRefusal::message(
       "\{path}: rule plan would have \{count} Rego classifiers, which exceeds the limit of \{limit} Rego classifiers"
     ReadFailed(reason) => "\{path}: source cannot be read: \{reason}"
     ParseOrCompileFailed(reason) => "\{path}: \{reason}"
+    PackOrRegoError(PackError(line~, problem~)) =>
+      "\{path}:\{line}: \{problem.message()}"
   }
 }
 
@@ -267,7 +272,10 @@ pub fn RefusedSource::to_issue(self : RefusedSource) -> @okf.Issue {
 /// `rule-pack-invalid` and records policy-root refusals in
 /// `RulePlan::failed_root_sources()`.
 pub fn RefusedSource::to_rule_source(self : RefusedSource) -> RuleSource {
-  let err = PackError(line=1, problem=AdmissionRefused(self.message()))
+  let err = match self.refusal {
+    PackOrRegoError(pe) => pe
+    _ => PackError(line=1, problem=AdmissionRefused(self.message()))
+  }
   match self.kind {
     YamlPack => PackSource(Invalid(self.origin, err))
     StandaloneRego => RegoSource(Invalid(self.origin, err))
@@ -291,6 +299,14 @@ pub struct AdmittedSource[T] {
 }
 
 ///|
+/// One per-slot outcome in exact rule-plan order (`Admitted` or `Refused`).
+#derive(Eq, Debug)
+pub(all) enum LoadedCandidate[T] {
+  Admitted(AdmittedSource[T])
+  Refused(RefusedSource)
+}
+
+///|
 /// Outcome of loading all candidate sources of a rule plan under `ADMIT-1`
 /// admission limits.
 #derive(Eq, Debug)
@@ -303,6 +319,9 @@ pub struct PlanLoadResult[T] {
   /// Refused sources whose layer is `PolicyRoot`, for
   /// `RulePlan::failed_root_sources()`.
   failed_root_sources : ReadOnlyArray[RefusedSource]
+  /// Every candidate's outcome (`Admitted` or `Refused`) in exact slot order,
+  /// allowing callers to preserve layer ordering even with duplicate origins.
+  entries : ReadOnlyArray[LoadedCandidate[T]]
 }
 
 ///|
@@ -378,12 +397,13 @@ fn loader_count_classifiers(
 }
 
 ///|
-fn loader_record_refusal(
+fn[T] loader_record_refusal(
   candidate : CandidateSource,
   layer : LayerOrigin,
   refusal : AdmissionRefusal,
   refused : Array[RefusedSource],
   failed_root_sources : Array[RefusedSource],
+  entries : Array[LoadedCandidate[T]],
 ) -> Unit {
   let entry : RefusedSource = {
     origin: candidate.origin,
@@ -392,6 +412,7 @@ fn loader_record_refusal(
     refusal,
   }
   refused.push(entry)
+  entries.push(Refused(entry))
   if layer == PolicyRoot {
     failed_root_sources.push(entry)
   }
@@ -405,11 +426,12 @@ fn[T] loader_admit_one(
   total_classifiers : Int32,
   compile : (CandidateSource, LayerOrigin, String) -> Result[
     (T, ClassifierCount),
-    String,
+    AdmissionRefusal,
   ],
   admitted : Array[AdmittedSource[T]],
   refused : Array[RefusedSource],
   failed_root_sources : Array[RefusedSource],
+  entries : Array[LoadedCandidate[T]],
 ) -> Int32 {
   // Rule 1: 256 source slots; every candidate consumes a slot.
   if slot_index >= admission_max_sources {
@@ -419,6 +441,7 @@ fn[T] loader_admit_one(
       TooManySources(limit=admission_max_sources),
       refused,
       failed_root_sources,
+      entries,
     )
     return total_classifiers
   }
@@ -433,6 +456,7 @@ fn[T] loader_admit_one(
       ),
       refused,
       failed_root_sources,
+      entries,
     )
     return total_classifiers
   }
@@ -446,6 +470,7 @@ fn[T] loader_admit_one(
         ReadFailed(msg),
         refused,
         failed_root_sources,
+        entries,
       )
       return total_classifiers
     }
@@ -459,6 +484,7 @@ fn[T] loader_admit_one(
       SourceTooLarge(size=actual_size, limit_bytes=admission_max_source_bytes),
       refused,
       failed_root_sources,
+      entries,
     )
     return total_classifiers
   }
@@ -480,6 +506,7 @@ fn[T] loader_admit_one(
       ),
       refused,
       failed_root_sources,
+      entries,
     )
     return total_classifiers
   }
@@ -510,28 +537,88 @@ fn[T] loader_admit_one(
           ),
           refused,
           failed_root_sources,
+          entries,
         )
         return total_classifiers
       }
-      admitted.push({
+      let adm : AdmittedSource[T] = {
         origin: candidate.origin,
         layer,
         kind: candidate.kind,
         compiled,
         classifier_count: { count: effective_count, },
-      })
+      }
+      admitted.push(adm)
+      entries.push(Admitted(adm))
       total_classifiers + effective_count
     }
-    Err(msg) => {
+    Err(refusal) => {
       loader_record_refusal(
-        candidate,
-        layer,
-        ParseOrCompileFailed(msg),
-        refused,
-        failed_root_sources,
+        candidate, layer, refusal, refused, failed_root_sources, entries,
       )
       total_classifiers
     }
+  }
+}
+
+///|
+fn[T] load_plan_sources_core(
+  candidates : PlanSourceCandidates,
+  compile : (CandidateSource, LayerOrigin, String) -> Result[
+    (T, ClassifierCount),
+    AdmissionRefusal,
+  ],
+) -> PlanLoadResult[T] {
+  let admitted : Array[AdmittedSource[T]] = []
+  let refused : Array[RefusedSource] = []
+  let failed_root_sources : Array[RefusedSource] = []
+  let entries : Array[LoadedCandidate[T]] = []
+  let mut slot_index = 0
+  let mut total_classifiers = 0
+  for candidate in candidates.root {
+    total_classifiers = loader_admit_one(
+      candidate,
+      LayerOrigin::PolicyRoot,
+      slot_index,
+      total_classifiers,
+      compile,
+      admitted,
+      refused,
+      failed_root_sources,
+      entries,
+    )
+    slot_index += 1
+  }
+  for bundle_entry in candidates.bundles {
+    let (label, sources) = bundle_entry
+    let layer = LayerOrigin::BundleLayer(label)
+    for candidate in sources {
+      total_classifiers = loader_admit_one(
+        candidate, layer, slot_index, total_classifiers, compile, admitted, refused,
+        failed_root_sources, entries,
+      )
+      slot_index += 1
+    }
+  }
+  for candidate in candidates.command_line {
+    total_classifiers = loader_admit_one(
+      candidate,
+      LayerOrigin::CommandLine,
+      slot_index,
+      total_classifiers,
+      compile,
+      admitted,
+      refused,
+      failed_root_sources,
+      entries,
+    )
+    slot_index += 1
+  }
+  {
+    admitted: ReadOnlyArray::from_array(admitted),
+    refused: ReadOnlyArray::from_array(refused),
+    failed_root_sources: ReadOnlyArray::from_array(failed_root_sources),
+    entries: ReadOnlyArray::from_array(entries),
   }
 }
 
@@ -560,51 +647,45 @@ pub fn[T] load_plan_sources(
     String,
   ],
 ) -> PlanLoadResult[T] {
-  let admitted : Array[AdmittedSource[T]] = []
-  let refused : Array[RefusedSource] = []
-  let failed_root_sources : Array[RefusedSource] = []
-  let mut slot_index = 0
-  let mut total_classifiers = 0
-  for candidate in candidates.root {
-    total_classifiers = loader_admit_one(
-      candidate,
-      LayerOrigin::PolicyRoot,
-      slot_index,
-      total_classifiers,
-      compile,
-      admitted,
-      refused,
-      failed_root_sources,
-    )
-    slot_index += 1
-  }
-  for bundle_entry in candidates.bundles {
-    let (label, sources) = bundle_entry
-    let layer = LayerOrigin::BundleLayer(label)
-    for candidate in sources {
-      total_classifiers = loader_admit_one(
-        candidate, layer, slot_index, total_classifiers, compile, admitted, refused,
-        failed_root_sources,
-      )
-      slot_index += 1
+  load_plan_sources_core(candidates, (cand, layer, text) => {
+    match compile(cand, layer, text) {
+      Ok(pair) => Ok(pair)
+      Err(msg) => Err(ParseOrCompileFailed(msg))
     }
-  }
-  for candidate in candidates.command_line {
-    total_classifiers = loader_admit_one(
-      candidate,
-      LayerOrigin::CommandLine,
-      slot_index,
-      total_classifiers,
-      compile,
-      admitted,
-      refused,
-      failed_root_sources,
-    )
-    slot_index += 1
-  }
-  {
-    admitted: ReadOnlyArray::from_array(admitted),
-    refused: ReadOnlyArray::from_array(refused),
-    failed_root_sources: ReadOnlyArray::from_array(failed_root_sources),
-  }
+  })
+}
+
+///|
+/// Loads YAML rule packs and standalone `.rego` policies directly into
+/// `RuleSource` values under `ADMIT-1`. Parse/compile failures return
+/// `PackOrRegoError(err)` (preserving exact `PackError` line numbers) and never
+/// consume the 128-classifier budget.
+pub fn load_plan_rule_sources(
+  candidates : PlanSourceCandidates,
+) -> PlanLoadResult[RuleSource] {
+  load_plan_sources_core(candidates, (cand, _layer, text) => {
+    let origin = cand.origin()
+    match cand.kind() {
+      YamlPack =>
+        match PackLoad::read(origin, text) {
+          Loaded(pack) => {
+            let cc = ClassifierCount(pack.rego_classifier_count()) catch {
+              _ => ClassifierCount::zero()
+            }
+            Ok((PackSource(Loaded(pack)), cc))
+          }
+          Invalid(_, err) => Err(PackOrRegoError(err))
+        }
+      StandaloneRego =>
+        match RegoPolicyLoad::read(origin, text) {
+          Loaded(policy) => {
+            let cc = ClassifierCount(policy.compiled_classifiers().length()) catch {
+              _ => ClassifierCount::zero()
+            }
+            Ok((RegoSource(Loaded(policy)), cc))
+          }
+          Invalid(_, err) => Err(PackOrRegoError(err))
+        }
+    }
+  })
 }

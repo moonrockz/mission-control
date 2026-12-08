@@ -595,3 +595,39 @@ async test "adversarial fixes: .local.-named ancestor enforces workspace contain
   assert_true(fc_f.iter().any(f => f.has_prefix("rule-pack-invalid ")))
   assert_false(fc_f.contains("decision-needs-owner /a.md"))
 }
+
+///|
+async test "review fix: broken policy-root pack with 128 pre-counted Rego classifiers charges 0 to budget" {
+  let broken_cls : Array[String] = []
+  for i in 1..<=128 {
+    broken_cls.push(
+      "  - name: broken-\{i}\n    rego: \"package b\{i}\\nfacts := [\"\n",
+    )
+  }
+  let broken_yaml = "pack: broken-128\nclassify:\n" + broken_cls.join("")
+  let good_yaml =
+    #|pack: good-1
+    #|classify:
+    #|  - name: good-tag
+    #|    rego: |
+    #|      package goodtag
+    #|      facts := [{"part": "0", "key": "good-tag", "value": "yes"}]
+    #|rules:
+    #|  - name: check-good-tag
+    #|    select: { part: { good-tag: yes } }
+    #|    parts: { of: { type: NeverPresent }, min: 1 }
+    #|
+  let files = [
+    (
+      "w/mission-control.yaml", "kb:\n  use: [./rules/broken.yaml, ./rules/good.yaml]\n",
+    ),
+    ("w/rules/broken.yaml", broken_yaml),
+    ("w/rules/good.yaml", good_yaml),
+    ("w/docs/index.md", "---\nokf_version: \"0.3\"\n---\n"),
+    ("w/docs/a.md", "---\ntype: Note\n---\n# A\n"),
+  ]
+  let out = validate(["docs"], files~)
+  let f = findings(out)
+  assert_true(f.contains("rule-pack-invalid rules/broken.yaml"))
+  assert_true(f.contains("check-good-tag /a.md"))
+}

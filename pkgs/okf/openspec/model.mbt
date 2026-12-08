@@ -174,21 +174,10 @@ priv struct DeltaBuilder {
   requirements : Array[Requirement]
   renames : Array[Rename]
   incomplete : Array[IncompleteRename]
-  mut pending_from : (RequirementName, Int32)?
-}
-
-///|
-fn DeltaBuilder::close_rename(self : DeltaBuilder) -> Unit {
-  match self.pending_from {
-    Some((from, line)) => self.incomplete.push(MissingTo(from~, line~))
-    None => ()
-  }
-  self.pending_from = None
 }
 
 ///|
 fn DeltaBuilder::build(self : DeltaBuilder) -> DeltaSection {
-  self.close_rename()
   {
     op: self.op,
     requirements: frozen(self.requirements),

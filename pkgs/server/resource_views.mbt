@@ -169,6 +169,10 @@ async fn App::read_resource_view(
     bundle?=enclosing_bundle,
     doc?=enclosing_doc,
     limits=loaded.limits,
+    include_openspec=@core.should_include_openspec_classifiers(
+      path.to_text(),
+      bundle?=enclosing_bundle,
+    ),
   )
   let caller_facts : Array[(@view.Fact, @view.FactOrigin)] = match
     @core.live_intent_id_for_path(request.workspace.workspace, path.to_text()) {
@@ -182,7 +186,10 @@ async fn App::read_resource_view(
       }
     None => []
   }
-  let lexicon = if path.to_text().has_prefix("openspec/") {
+  let lexicon = if @core.should_include_openspec_classifiers(
+      path.to_text(),
+      bundle?=enclosing_bundle,
+    ) {
     loaded.lexicon
   } else {
     None
@@ -193,6 +200,7 @@ async fn App::read_resource_view(
     lexicon?,
     caller_facts=caller_facts[:],
     limits=loaded.limits,
+    classifier_mode=PlanOrdered,
   )
   let outcome = @core.resource_view_of(text, ctx) catch {
     e => raise Refusal("could not build resource view: \{@debug.to_string(e)}")

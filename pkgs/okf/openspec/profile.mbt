@@ -163,6 +163,22 @@ pub impl @okf.Profile for OpenSpecProfile with fn classifiers(self) {
 }
 
 ///|
+pub impl @okf.Profile for OpenSpecProfile with fn classifiers_with_limits(
+  self,
+  limits,
+) {
+  let rego_limits = @packs.RegoClassifierLimits(
+    per_classifier_steps=limits.per_classifier_steps,
+    total_view_steps=limits.total_view_steps,
+    max_fact_objects_base=limits.max_fact_objects_base,
+    max_code_points_base=limits.max_code_points_base,
+  ) catch {
+    _ => @packs.RegoClassifierLimits::default()
+  }
+  openspec_classifiers(dialects=self.dialects()[:], limits=rego_limits)
+}
+
+///|
 fn link_to(target : String) -> @okf.Link {
   @okf.Link("", target)
 }

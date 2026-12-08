@@ -308,6 +308,17 @@ pub fn Citation::not_equal(Self, Self) -> Bool
 pub fn Citation::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ClassifierHostLimits {
+  per_classifier_steps : Int32
+  total_view_steps : Int64
+  max_fact_objects_base : Int32
+  max_code_points_base : Int32
+}
+pub fn ClassifierHostLimits::equal(Self, Self) -> Bool
+pub fn ClassifierHostLimits::not_equal(Self, Self) -> Bool
+pub fn ClassifierHostLimits::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct CodeBlock {
   language : String?
   code : String
@@ -1728,4 +1739,5 @@ pub(open) trait Profile {
   fn relations(Self, Bundle, Document) -> Array[Link] = _
   fn severities(Self) -> Array[(RuleName, Severity)] raise ValueError = _
   fn classifiers(Self) -> Array[&@view.Classifier] = _
+  fn classifiers_with_limits(Self, ClassifierHostLimits) -> Array[&@view.Classifier] = _
 }

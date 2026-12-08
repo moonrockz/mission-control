@@ -541,6 +541,23 @@ async fn prepare_cli_candidate(
       }
     Ok(src) => {
       let actual_bytes = @utf8.encode(src).length().to_int64()
+      if actual_bytes > @packs.max_policy_file_bytes {
+        let why = @packs.PolicyFileError::TooLarge(
+          path=shown,
+          size=actual_bytes,
+          limit=@packs.max_policy_file_bytes,
+        ).message()
+        if strict_file {
+          raise Stop(why)
+        } else {
+          return @packs.CandidateSource(
+            origin~,
+            kind~,
+            size=byte_size_of(actual_bytes),
+            read_text=() => Err(why),
+          )
+        }
+      }
       match
         check_cli_policy_file_size(
           host,
@@ -566,43 +583,6 @@ async fn prepare_cli_candidate(
           )
       }
     }
-  }
-}
-
-///|
-/// Compiles one admitted candidate source into a `@packs.RuleSource` and its
-/// Rego classifier count, preserving exact `PackError` line numbers on syntax
-/// or schema failures while letting `load_plan_sources` enforce `ADMIT-1`
-/// limits before calling this callback.
-fn compile_cli_candidate(
-  candidate : @packs.CandidateSource,
-  _layer : @packs.LayerOrigin,
-  text : String,
-) -> Result[(@packs.RuleSource, @packs.ClassifierCount), String] {
-  let origin = candidate.origin()
-  match candidate.kind() {
-    YamlPack =>
-      match @packs.PackLoad::read(origin, text) {
-        Loaded(pack) => {
-          let cnt = @packs.ClassifierCount(pack.rego_classifier_count()) catch {
-            _ => @packs.ClassifierCount::zero()
-          }
-          Ok((PackSource(Loaded(pack)), cnt))
-        }
-        Invalid(_, err) =>
-          Ok((PackSource(Invalid(origin, err)), @packs.ClassifierCount::zero()))
-      }
-    StandaloneRego =>
-      match @packs.RegoPolicyLoad::read(origin, text) {
-        Loaded(policy) => {
-          let cnt = @packs.ClassifierCount(policy.classifiers().length()) catch {
-            _ => @packs.ClassifierCount::zero()
-          }
-          Ok((RegoSource(Loaded(policy)), cnt))
-        }
-        Invalid(_, err) =>
-          Ok((RegoSource(Invalid(origin, err)), @packs.ClassifierCount::zero()))
-      }
   }
 }
 
@@ -683,51 +663,28 @@ async fn load_cli_plan_sources(
     bundles=[(bundle_label, ReadOnlyArray::from_array(bundle_cands[:]))],
     command_line=ReadOnlyArray::from_array(cli_cands[:]),
   )
-  let loaded = @packs.load_plan_sources(candidates, compile_cli_candidate)
+  let loaded = @packs.load_plan_rule_sources(candidates)
 
   let root_loaded : Array[@packs.RuleSource] = []
   let bundle_loaded : Array[@packs.RuleSource] = []
   let cli_loaded : Array[@packs.RuleSource] = []
 
-  // Rebuild each layer's file-backed outcomes in exact candidate order by
-  // matching admitted and refused queues per layer.
-  let collect_layer_files = (
-    layer : @packs.LayerOrigin,
-    cands : Array[@packs.CandidateSource],
-  ) => {
-    let admitted_q : Array[@packs.AdmittedSource[@packs.RuleSource]] = []
-    for a in loaded.admitted {
-      if a.layer == layer {
-        admitted_q.push(a)
-      }
+  // Rebuild each layer's file-backed outcomes in exact per-slot order from
+  // `loaded.entries` without matching origin strings across queues.
+  let root_files : Array[@packs.RuleSource] = []
+  let bundle_files : Array[@packs.RuleSource] = []
+  let cli_files : Array[@packs.RuleSource] = []
+  for entry in loaded.entries {
+    let (layer, src) = match entry {
+      Admitted(a) => (a.layer, a.compiled)
+      Refused(r) => (r.layer, r.to_rule_source())
     }
-    let refused_q : Array[@packs.RefusedSource] = []
-    for r in loaded.refused {
-      if r.layer == layer {
-        refused_q.push(r)
-      }
+    match layer {
+      PolicyRoot => root_files.push(src)
+      BundleLayer(_) => bundle_files.push(src)
+      CommandLine => cli_files.push(src)
     }
-    let mut ai = 0
-    let mut ri = 0
-    let out : Array[@packs.RuleSource] = []
-    for cand in cands {
-      if ai < admitted_q.length() && admitted_q[ai].origin == cand.origin() {
-        out.push(admitted_q[ai].compiled)
-        ai += 1
-      } else if ri < refused_q.length() && refused_q[ri].origin == cand.origin() {
-        out.push(refused_q[ri].to_rule_source())
-        ri += 1
-      }
-    }
-    out
   }
-
-  let root_files = collect_layer_files(PolicyRoot, root_cands)
-  let bundle_files = collect_layer_files(
-    BundleLayer(bundle_label),
-    bundle_cands,
-  )
-  let cli_files = collect_layer_files(CommandLine, cli_cands)
 
   let interleave = (
     specs : Array[CliSourceSpec],

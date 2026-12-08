@@ -2,13 +2,25 @@
 /// A classifier entry in a plan or pack, with its origin and optional bundle
 /// restriction (bundle-layer classifiers apply only to documents of that bundle).
 priv enum PlannedClassifier {
-  CodeClassifier(&@view.Classifier, @view.FactOrigin, @okf.BundleLabel?)
+  ProfileClassifiers(&@okf.Profile, @view.FactOrigin, @okf.BundleLabel?)
   PackClassifierRule(ClassifierRule, @view.FactOrigin, @okf.BundleLabel?)
   RegoPolicyClassifier(
     CompiledRegoClassifier,
     @view.FactOrigin,
     @okf.BundleLabel?,
   )
+}
+
+///|
+fn to_okf_host_limits(
+  limits : RegoClassifierLimits,
+) -> @okf.ClassifierHostLimits {
+  {
+    per_classifier_steps: limits.per_classifier_steps,
+    total_view_steps: limits.total_view_steps,
+    max_fact_objects_base: limits.max_fact_objects_base,
+    max_code_points_base: limits.max_code_points_base,
+  }
 }
 
 ///|
@@ -42,12 +54,15 @@ fn build_document_view(
 ) -> @okf.DocumentViewOutcome {
   let subject = subject_of_doc(bundle, doc)
   let view_budget = ViewStepBudget(limits)
+  let okf_limits = to_okf_host_limits(limits)
   let active_classifiers : Array[(&@view.Classifier, @view.FactOrigin)] = []
   for entry in classifiers {
     match entry {
-      CodeClassifier(c, origin, scope) =>
+      ProfileClassifiers(profile, origin, scope) =>
         if scope is None || scope == Some(bundle.label()) {
-          active_classifiers.push((without_classifier_problems(c), origin))
+          for c in profile.classifiers_with_limits(okf_limits) {
+            active_classifiers.push((without_classifier_problems(c), origin))
+          }
         }
       PackClassifierRule(rule, origin, scope) =>
         if scope is None || scope == Some(bundle.label()) {
@@ -523,9 +538,7 @@ fn standalone_view_of(
   let registry = @markdown.default_registry()
   let all_classifiers : Array[PlannedClassifier] = []
   for profile in ctx.profiles {
-    for c in profile.classifiers() {
-      all_classifiers.push(CodeClassifier(c, BuiltIn, None))
-    }
+    all_classifiers.push(ProfileClassifiers(profile, BuiltIn, None))
   }
   for cr in pack_classifiers {
     all_classifiers.push(PackClassifierRule(cr, PolicyRoot, None))

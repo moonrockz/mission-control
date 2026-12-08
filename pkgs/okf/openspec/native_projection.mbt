@@ -76,11 +76,16 @@ pub fn native_requirement_of_view(
     }
   }
 
-  // Collect requirement text lines from top-level body parts before the first
-  // embedded Scenario part (skipping YAML frontmatter, which has no part).
+  // Collect requirement text lines across one contiguous span from the first
+  // non-scenario, non-code-block body part to `first_scen` (or the last body
+  // part before `first_scen`), matching `SpecModel::of_view` so blank lines
+  // separating paragraphs are preserved while code blocks are skipped.
   let raw_lines : Array[(Int32, String)] = []
+  let mut body_start : Int32? = None
+  let mut body_end : Int32 = 0
+  let cb_ranges : Array[(Int32, Int32)] = []
   for part in outline.parts() {
-    if is_scenario(part.key()) || part.kind() is CodeBlock {
+    if is_scenario(part.key()) {
       continue
     }
     guard part.selector() is TextSpan(pr) else { continue }
@@ -95,10 +100,36 @@ pub fn native_requirement_of_view(
         }
       None => pr.end()
     }
-    let u_start = text.utf16_offset(pr.start()) catch { _ => continue }
-    let u_end = text.utf16_offset(end_cp) catch { _ => continue }
-    if u_end > u_start {
-      let cb_ranges = code_block_line_ranges(text, part)
+    if part.kind() is CodeBlock {
+      if (Some(text.line_column_of(pr.start())) catch { _ => None })
+        is Some(slc) {
+        let last_cp = if end_cp > pr.start() { end_cp - 1 } else { pr.start() }
+        let elc = text.line_column_of(last_cp) catch { _ => slc }
+        cb_ranges.push((slc.line + 1, elc.line + 1))
+      }
+      continue
+    }
+    for r in code_block_line_ranges(text, part) {
+      cb_ranges.push(r)
+    }
+    if body_start is None {
+      body_start = Some(pr.start())
+    }
+    if end_cp > body_end {
+      body_end = end_cp
+    }
+  }
+  if body_start is Some(bs) && body_end > bs {
+    if (
+        Some(text.utf16_offset(bs)) catch {
+          _ => None
+        },
+        Some(text.utf16_offset(body_end)) catch {
+          _ => None
+        },
+      )
+      is (Some(u_start), Some(u_end)) &&
+      u_end > u_start {
       for pair in slice_numbered_lines(text, u_start, u_end) {
         if !line_in_ranges(pair.0, cb_ranges[:]) {
           raw_lines.push(pair)

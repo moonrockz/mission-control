@@ -518,9 +518,12 @@ fn parse_classifier_rule(
         )
       }
     }
-    let (module_source, target_rule, own_budget) : (String, String, Int32) = match
-      rego_node {
-      Scalar(_) => (text(rego_node, "rego"), "facts", 100000)
+    let (module_source, target_rule, own_budget) : (
+      String,
+      String,
+      @vm.StepBudget,
+    ) = match rego_node {
+      Scalar(_) => (text(rego_node, "rego"), "facts", @vm.StepBudget::default())
       Mapping(_) => {
         let spec = mapping(rego_node, "rego")
         only_keys(spec, ["module", "rule", "budget"])
@@ -532,13 +535,12 @@ fn parse_classifier_rule(
         let b = match get(spec, "budget") {
           Some(bn) => {
             let raw_n = count(bn, "budget")
-            let sb = @vm.StepBudget(raw_n) catch {
+            @vm.StepBudget(raw_n) catch {
               err =>
                 raise problem_at(bn.line(), InvalidRego(name_str, "\{err}"))
             }
-            sb.limit()
           }
-          None => 100000
+          None => @vm.StepBudget::default()
         }
         (src, r_name, b)
       }

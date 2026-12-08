@@ -259,39 +259,6 @@ async fn prepare_server_candidate_source(
 }
 
 ///|
-fn compile_server_candidate_source(
-  candidate : @packs.CandidateSource,
-  _layer : @packs.LayerOrigin,
-  text : String,
-) -> Result[(@packs.RuleSource, @packs.ClassifierCount), String] {
-  let origin = candidate.origin()
-  match candidate.kind() {
-    StandaloneRego => {
-      let load = @packs.RegoPolicyLoad::read(origin, text)
-      let count = match load {
-        Loaded(policy) => policy.compiled_classifiers().length()
-        Invalid(_, _) => 0
-      }
-      let cc = @packs.ClassifierCount(count) catch {
-        _ => @packs.ClassifierCount::zero()
-      }
-      Ok((@packs.RuleSource::RegoSource(load), cc))
-    }
-    YamlPack => {
-      let load = @packs.PackLoad::read(origin, text)
-      let count = match load {
-        Loaded(pack) => pack.rego_classifier_count()
-        Invalid(_, _) => 0
-      }
-      let cc = @packs.ClassifierCount(count) catch {
-        _ => @packs.ClassifierCount::zero()
-      }
-      Ok((@packs.RuleSource::PackSource(load), cc))
-    }
-  }
-}
-
-///|
 /// Loads ONLY the committed project configuration files in the workspace root
 /// (never local override, user, system, or environment settings).
 async fn load_committed_project_config(
@@ -463,7 +430,7 @@ priv struct LoadedWorkspaceRulePlans {
   limits : @packs.RegoClassifierLimits
   effective_settings : @packs.KbSettings
   config_failure : (String, String)?
-  loaded_root_sources : Map[String, @packs.RuleSource]
+  ordered_root_sources : ReadOnlyArray[@packs.RuleSource]
   bundle_layers : Map[String, Array[@packs.Layer]]
 }
 
@@ -479,7 +446,7 @@ fn LoadedWorkspaceRulePlans::with_dictionary(
     self.effective_settings,
     openspec~,
     dictionary~,
-    loaded_root_sources=self.loaded_root_sources,
+    ordered_root_sources=self.ordered_root_sources[:],
   )
   let mut root_plan = @packs.RulePlan::merge(
     [@okf.okf_v03_conformance(), @okf.advisory()],
@@ -528,7 +495,16 @@ fn make_server_intent_adapter_context(
 ) -> @core.OpenSpecAdapterContext {
   let classifiers_for_path = (rel_path : String) => {
     let (plan, _, bundle, doc) = loaded.plan_for_path(rel_path)
-    @core.extra_classifiers_from_plan(plan, bundle?, doc?, limits=loaded.limits)
+    @core.extra_classifiers_from_plan(
+      plan,
+      bundle?,
+      doc?,
+      limits=loaded.limits,
+      include_openspec=@core.should_include_openspec_classifiers(
+        rel_path,
+        bundle?,
+      ),
+    )
   }
   let caller_facts_for_path = (rel_path : String) => {
     match @core.live_intent_id_for_path(workspace_id, rel_path) {
@@ -554,6 +530,7 @@ fn make_server_intent_adapter_context(
     limits=loaded.limits,
     precomputed_views?,
     caller_facts_for_path~,
+    classifier_mode=PlanOrdered,
   )
 }
 
@@ -611,7 +588,6 @@ async fn load_workspace_rule_plans(
   let cfg = load_committed_project_config(paths)
   let root_extra_problems : Array[String] = []
   let root_pack_paths : Array[String] = []
-  let seen_root_paths : Map[String, Bool] = Map([])
   let (effective_settings, config_failure) : (
     @packs.KbSettings,
     (String, String)?,
@@ -626,8 +602,7 @@ async fn load_workspace_rule_plans(
         root_extra_problems.push("\{p.key}\{where_}: \{p.message}")
       }
       for src_ref in settings.uses {
-        if src_ref is PackPath(path) && !seen_root_paths.contains(path) {
-          seen_root_paths[path] = true
+        if src_ref is PackPath(path) {
           root_pack_paths.push(path)
         }
       }
@@ -735,107 +710,42 @@ async fn load_workspace_rule_plans(
     })
   }
 
-  // Inspect and conditionally read candidates in strict ADMIT-1 plan order.
-  let mut slot_index = 0
+  // Inspect and conditionally read PolicyRoot candidates once in strict ADMIT-1
+  // order, then evaluate each bundle's rule plan independently against
+  // PolicyRoot so separate bundles do not exhaust one another's 256-source or
+  // 128-classifier budgets (ADMIT-1).
   let root_candidates : Array[@packs.CandidateSource] = []
-  for path in root_pack_paths {
+  for i, path in root_pack_paths {
     let cand = prepare_server_candidate_source(
       path,
       paths.root,
       paths.real_root,
-      slot_index,
+      i,
       on_policy_file_read,
     )
     root_candidates.push(cand)
-    slot_index += 1
   }
-  let bundle_candidates : Array[
-    (@okf.BundleLabel, ReadOnlyArray[@packs.CandidateSource]),
-  ] = []
-  for meta in prepared_bundles {
-    let list : Array[@packs.CandidateSource] = []
-    for text in meta.pack_paths {
-      let cand = match (meta.bundle_folder, meta.real_bundle_root) {
-        (Some(bf), Some(rbr)) =>
-          prepare_server_candidate_source(
-            text, bf, rbr, slot_index, on_policy_file_read,
-          )
-        _ => {
-          let origin = make_server_pack_origin(text)
-          let kind : @packs.CandidateSourceKind = if text.has_suffix(".rego") {
-            StandaloneRego
-          } else {
-            YamlPack
-          }
-          @packs.CandidateSource(
-            origin~,
-            kind~,
-            size=make_server_source_size(0L),
-            read_text=() => {
-              Err(
-                "refused policy file `\{text}`: cannot resolve real path of bundle root `\{meta.root_rel}`",
-              )
-            },
-          )
-        }
-      }
-      list.push(cand)
-      slot_index += 1
-    }
-    if !list.is_empty() {
-      bundle_candidates.push((meta.label, ReadOnlyArray::from_array(list[:])))
-    }
-  }
-
-  let plan_load = @packs.load_plan_sources(
+  let root_only_load = @packs.load_plan_rule_sources(
     @packs.PlanSourceCandidates(
       root=ReadOnlyArray::from_array(root_candidates[:]),
-      bundles=ReadOnlyArray::from_array(bundle_candidates[:]),
+      bundles=[],
       command_line=[],
     ),
-    compile_server_candidate_source,
   )
-
-  let loaded_root_sources : Map[String, @packs.RuleSource] = Map([])
-  let bundle_sources_by_label : Map[
-    @okf.BundleLabel,
-    Map[String, @packs.RuleSource],
-  ] = Map([])
-  let record_source = (
-    layer : @packs.LayerOrigin,
-    origin_text : String,
-    src : @packs.RuleSource,
-  ) => {
-    match layer {
-      PolicyRoot => loaded_root_sources[origin_text] = src
-      BundleLayer(lbl) =>
-        match bundle_sources_by_label.get(lbl) {
-          Some(m) => m[origin_text] = src
-          None => {
-            let m : Map[String, @packs.RuleSource] = Map([])
-            m[origin_text] = src
-            bundle_sources_by_label[lbl] = m
-          }
-        }
-      CommandLine => ()
+  let ordered_root_arr : Array[@packs.RuleSource] = []
+  for entry in root_only_load.entries {
+    match entry {
+      Admitted(a) => ordered_root_arr.push(a.compiled)
+      Refused(r) => ordered_root_arr.push(r.to_rule_source())
     }
   }
-  for adm in plan_load.admitted {
-    record_source(adm.layer, adm.origin.to_string(), adm.compiled)
-  }
-  for ref_src in plan_load.refused {
-    record_source(
-      ref_src.layer,
-      ref_src.origin.to_string(),
-      ref_src.to_rule_source(),
-    )
-  }
+  let ordered_root_sources = ReadOnlyArray::from_array(ordered_root_arr[:])
 
   let policy = @core.build_server_policy_layer(
     effective_settings,
     openspec~,
     dictionary~,
-    loaded_root_sources~,
+    ordered_root_sources=ordered_root_sources[:],
   )
   let mut root_plan = @packs.RulePlan::merge(
     [@okf.okf_v03_conformance(), @okf.advisory()],
@@ -859,7 +769,9 @@ async fn load_workspace_rule_plans(
     )
     if (Some(@okf.DocumentSet::of_texts(os_files[:])) catch { _ => None })
       is Some(set) {
-      let label = @okf.BundleLabel("openspec") catch { _ => panic() }
+      let label = @okf.BundleLabel("openspec") catch {
+        _ => abort("openspec is a valid BundleLabel")
+      }
       if (Some(
           @okf.load_bundle(set, root=@okf.StoreDir("openspec"), label~, profiles=[
             openspec,
@@ -891,13 +803,53 @@ async fn load_workspace_rule_plans(
   }
 
   for meta in prepared_bundles {
-    let b_sources : Array[@packs.RuleSource] = []
-    let by_origin = bundle_sources_by_label.get(meta.label)
+    let b_cands : Array[@packs.CandidateSource] = []
+    let mut b_slot = root_candidates.length()
     for text in meta.pack_paths {
-      let key = make_server_pack_origin(text).to_string()
-      match by_origin.bind(m => m.get(key)) {
-        Some(src) => b_sources.push(src)
-        None => ()
+      let cand = match (meta.bundle_folder, meta.real_bundle_root) {
+        (Some(bf), Some(rbr)) =>
+          prepare_server_candidate_source(
+            text, bf, rbr, b_slot, on_policy_file_read,
+          )
+        _ => {
+          let origin = make_server_pack_origin(text)
+          let kind : @packs.CandidateSourceKind = if text.has_suffix(".rego") {
+            StandaloneRego
+          } else {
+            YamlPack
+          }
+          @packs.CandidateSource(
+            origin~,
+            kind~,
+            size=make_server_source_size(0L),
+            read_text=() => {
+              Err(
+                "refused policy file `\{text}`: cannot resolve real path of bundle root `\{meta.root_rel}`",
+              )
+            },
+          )
+        }
+      }
+      b_cands.push(cand)
+      b_slot += 1
+    }
+    let b_sources : Array[@packs.RuleSource] = []
+    if !b_cands.is_empty() {
+      let b_load = @packs.load_plan_rule_sources(
+        @packs.PlanSourceCandidates(
+          root=ReadOnlyArray::from_array(root_candidates[:]),
+          bundles=[(meta.label, ReadOnlyArray::from_array(b_cands[:]))],
+          command_line=[],
+        ),
+      )
+      for entry in b_load.entries {
+        match entry {
+          Admitted(a) if a.layer == BundleLayer(meta.label) =>
+            b_sources.push(a.compiled)
+          Refused(r) if r.layer == BundleLayer(meta.label) =>
+            b_sources.push(r.to_rule_source())
+          _ => ()
+        }
       }
     }
     let layers : Array[@packs.Layer] = if meta.index_failed is Some(_) ||
@@ -942,7 +894,7 @@ async fn load_workspace_rule_plans(
     limits,
     effective_settings,
     config_failure,
-    loaded_root_sources,
+    ordered_root_sources,
     bundle_layers,
   }
 }
@@ -1005,6 +957,10 @@ fn prebuild_request_views(
         bundle=b_in.bundle,
         doc~,
         limits=loaded.limits,
+        include_openspec=@core.should_include_openspec_classifiers(
+          rel,
+          bundle=b_in.bundle,
+        ),
       )
       let ctx = @core.ViewContext(
         subject~,
@@ -1012,6 +968,7 @@ fn prebuild_request_views(
         lexicon?=loaded.lexicon,
         caller_facts=caller_facts[:],
         limits=loaded.limits,
+        classifier_mode=PlanOrdered,
       )
       let view = match
         (Some(@core.resource_view_of(text, ctx)) catch { _ => None }) {

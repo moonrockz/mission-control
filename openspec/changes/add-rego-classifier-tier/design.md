@@ -390,6 +390,8 @@ Results that change for a user of Plan, Build and Review. After the change, each
 | `* [x] 2.1 ...`, and `- [~] 2.2 ...` | Not a task | A task. The second is not done |
 | `- [ ] 1. Write the docs` | Code `1.` | No code, and the label has `1.` |
 | A spec delta with only renames | `EmptySpec` diagnostic | No diagnostic |
+| A task line inside an HTML comment (`<!-- ... -->`) | Ignored | Read (agrees with `kb validate`) |
+| An inline HTML comment inside a requirement heading | Stripped from title | Kept in title (agrees with `kb validate`) |
 
 The owner decided on 2026-12-07 that only the bold form `- **WHEN** ...` is a scenario clause. On that date, the `spec.md` files below `openspec/` in the working tree of the campaign branch had 7070 clause lines with the bold form, of which 3535 are `WHEN` lines, and no line with the plain form. The command for the bold form is `grep -rihE '^\s*[-*]\s+\*\*(when|then|given|and)\*\*' --include=spec.md openspec | wc -l`.
 

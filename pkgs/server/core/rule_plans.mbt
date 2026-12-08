@@ -155,10 +155,12 @@ pub fn build_server_policy_layer(
   openspec~ : @openspec.OpenSpecProfile,
   dictionary~ : DictionaryProfile,
   loaded_root_sources~ : Map[String, @packs.RuleSource] = Map([]),
+  ordered_root_sources~ : ArrayView[@packs.RuleSource] = [],
 ) -> @packs.PolicyLayer {
   let sources : Array[@packs.RuleSource] = []
   let mut has_openspec = false
   let mut has_openspec_quality = false
+  let mut pack_idx = 0
   for src_ref in settings.uses {
     match src_ref {
       Builtin(OpenSpec) => {
@@ -171,8 +173,16 @@ pub fn build_server_policy_layer(
           ProfileSource(@openspec.OpenSpecQualityProfile(profile=openspec)),
         )
       }
-      PackPath(path) =>
-        match loaded_root_sources.get(path) {
+      PackPath(path) => {
+        let resolved : @packs.RuleSource? = if pack_idx <
+          ordered_root_sources.length() {
+          let s = ordered_root_sources[pack_idx]
+          pack_idx += 1
+          Some(s)
+        } else {
+          loaded_root_sources.get(path)
+        }
+        match resolved {
           Some(loaded) => sources.push(loaded)
           None => {
             let origin = @packs.PackOrigin(path) catch {
@@ -192,6 +202,7 @@ pub fn build_server_policy_layer(
             }
           }
         }
+      }
     }
   }
   if !has_openspec {
@@ -214,47 +225,43 @@ pub fn build_server_policy_layer(
 }
 
 ///|
-/// Built-in OpenSpec classifier names that `resource_view_of` already attaches
-/// for documents inside `openspec/` (and must not run outside `openspec/`).
-fn is_openspec_builtin_classifier(name : String) -> Bool {
-  name == "openspec-purpose" ||
-  name == "openspec-delta-section" ||
-  name == "openspec-requirement" ||
-  name == "openspec-scenario" ||
-  name == "openspec-clause" ||
-  name == "openspec-ears" ||
-  name == "openspec-renames" ||
-  name == "openspec-tasks" ||
-  name == "openspec-native-scenario" ||
-  name == "openspec-native-clause" ||
-  name == "openspec-native-ears"
+/// True when a workspace document should run `OpenSpecProfile` classifiers:
+/// either it lives under `openspec/` or its enclosing bundle opts into the
+/// built-in `openspec` profile via `x-mission-control.use`.
+pub fn should_include_openspec_classifiers(
+  rel_path : String,
+  bundle? : @okf.Bundle,
+) -> Bool {
+  if rel_path.has_prefix("openspec/") {
+    return true
+  }
+  match bundle {
+    Some(b) =>
+      @packs.KbSettings::of_bundle(b).0.uses
+      .iter()
+      .any(u => u is Builtin(OpenSpec))
+    None => false
+  }
 }
 
 ///|
-/// Filters a rule plan's classifiers for passing into `ViewContext` of
-/// `resource_view_of`: keeps every non-`BuiltIn` classifier (policy-root,
-/// bundle-layer, and command-line pack/Rego classifiers) and any custom
-/// `BuiltIn` classifier other than the OpenSpec built-in classifiers that
-/// `resource_view_of` already manages per path.
-///
-/// Forwarding `bundle` and `doc` ensures bundle-layer pack classifiers run and
-/// `in:` selectors honor bundle default status and label matching.
+/// Returns the ordered classifiers of a rule plan for passing into `ViewContext`
+/// (with `classifier_mode=PlanOrdered`), preserving the plan's exact TIER-4
+/// order between `OpenSpecProfile` and `PolicyRoot`/bundle pack classifiers.
+/// When `include_openspec` is false, excludes `OpenSpecProfile`'s classifiers
+/// by profile name so non-OpenSpec Knowledge Base documents keep their views.
 pub fn extra_classifiers_from_plan(
   plan : @packs.RulePlan,
   bundle? : @okf.Bundle,
   doc? : @okf.Document,
   limits? : @packs.RegoClassifierLimits,
+  include_openspec~ : Bool = true,
 ) -> Array[(&@view.Classifier, @view.FactOrigin)] {
-  let out : Array[(&@view.Classifier, @view.FactOrigin)] = []
-  for pair in plan.classifiers_for(bundle?, doc?, limits?) {
-    let (cls, origin) = pair
-    if origin is @view.FactOrigin::BuiltIn &&
-      is_openspec_builtin_classifier(cls.name()) {
-      continue
-    }
-    out.push((cls, origin))
+  if include_openspec {
+    plan.classifiers_for(bundle?, doc?, limits?)
+  } else {
+    plan.classifiers_for(bundle?, doc?, limits?, exclude_profiles=["openspec"])
   }
-  out
 }
 
 ///|

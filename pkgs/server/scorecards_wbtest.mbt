@@ -1015,7 +1015,7 @@ async test "Task 5.4: shared Rego classifier fact and member-of containment fact
       assert_true(sc_rules.contains("check-shared-tag"))
       assert_true(sc_rules.contains("check-member-tag"))
 
-      // 3. kb validate path (RulePlan::validate_with_selections with the same caller member-of fact):
+      // 3. kb validate path (RulePlan::validate_with_selections exercising RulePlan::view_of directly with caller_facts):
       let ws_folder = @core.FolderPath::FolderPath(ws_dir, test_platform())
       let paths = CommentsPaths(ws_folder)
       let listings = Listings(paths)
@@ -1028,11 +1028,38 @@ async test "Task 5.4: shared Rego classifier fact and member-of containment fact
         .iter()
         .find_first(b => b.root_rel == "openspec")
         .unwrap()
-      let shared_views = prebuild_request_views(ws_ref.workspace, loaded)
-      let val = os_b.plan.validate_with_selections(
+      let kb_policy = @core.build_server_policy_layer(
+        loaded.effective_settings,
+        openspec=@openspec.OpenSpecProfile(lexicon?=loaded.lexicon),
+        dictionary=@core.DictionaryProfile(findings=[], audited_paths=[]),
+        ordered_root_sources=loaded.ordered_root_sources[:],
+      )
+      let kb_plan = @packs.RulePlan::merge(
+        [okf_conformance_of(os_b.bundle), @okf.advisory()],
+        kb_policy,
+        [],
+        caller_facts=(_b, d) => {
+          match
+            @core.live_intent_id_for_path(
+              ws_ref.workspace,
+              d.store_path().to_string(),
+            ) {
+            Some(id) =>
+              match
+                (Some(@scoring.ContainerRef(id=Show::to_string(id))) catch {
+                  _ => None
+                }) {
+                Some(container) => [@scoring.containment_fact(container)]
+                None => []
+              }
+            None => []
+          }
+        },
+        limits=loaded.limits,
+      )
+      let val = kb_plan.validate_with_selections(
         @okf.Knowledge([os_b.bundle]),
         @okf.FixedClock(@okf.Instant::of_millis(0L)),
-        views=(_b, d) => shared_views.get(d.store_path().to_string()).unwrap().1,
       )
       let val_live_rules = val
         .report()
@@ -1253,6 +1280,116 @@ async test "adversarial fixes: double-BOM fingerprint equality, nested index bun
       )
       let sc_reply : @app.ScorecardReply = @json.from_json(sc_json)
       assert_eq(sc_reply.fingerprint, Some(doc_reply.fingerprint))
+    },
+  )
+}
+
+///|
+async test "review fixes: per-bundle ADMIT-1 budgets, native OpenSpec bundle outside openspec/, and stale precomputed_views text guard" {
+  // 1. Stale precomputed_views entry with mismatched text is ignored by OpenSpecIntentAdapter.
+  let stale_text = @text.document_text(
+    "## ADDED Requirements\n\n### Requirement: Old\nThe system SHALL old.\n",
+  )
+  let stale_outline = @view.Outline::empty_for(stale_text)
+  let stale_view = @view.build_view(
+    subject=@view.Subject::Unbound(
+      at=@resource.Location::InWorkspace(
+        @resource.WorkspacePath("openspec/changes/c/specs/cap/spec.md"),
+      ),
+    ),
+    text=stale_text,
+    outline=stale_outline,
+  )
+  let adapter = @core.OpenSpecIntentAdapter(
+    context=@core.OpenSpecAdapterContext(precomputed_views=p => {
+      if p == "openspec/changes/c/specs/cap/spec.md" {
+        Some((stale_text, stale_view))
+      } else {
+        None
+      }
+    }),
+  )
+  let proj = adapter.project(workspace_urn="urn:mc:ws:stale-11223344", [
+    (
+      @intent.DocumentPath("openspec/changes/c/proposal.md"),
+      "# C\n\n## Why\nWhy.\n",
+    ),
+    (
+      @intent.DocumentPath("openspec/changes/c/specs/cap/spec.md"),
+      "## ADDED Requirements\n\n### Requirement: Fresh\nThe system SHALL refresh.\n",
+    ),
+  ])
+  assert_eq(proj.items().length(), 1)
+  let spec_doc = proj.items()[0].packet().documents()[1]
+  assert_eq(spec_doc.requirements().length(), 1)
+  assert_eq(spec_doc.requirements()[0].title().as_str(), "Fresh")
+
+  // 2. Native OpenSpec bundle outside `openspec/` gets OpenSpec classifiers in read_resource_view,
+  //    and two bundles with >256 combined packs get independent ADMIT-1 budgets.
+  with_workspace_app(
+    "sc-per-bundle-admit",
+    async fn(ws_dir) {
+      let b1 = below(ws_dir, "bundle-a")
+      let b2 = below(ws_dir, "bundle-b")
+      mkdir_p(b1)
+      mkdir_p(b2)
+      mkdir_p(below(b1, "rules"))
+      mkdir_p(below(b2, "rules"))
+      let u1 : Array[String] = ["openspec"]
+      let u2 : Array[String] = []
+      for i in 1..<=130 {
+        @fs.write_file(
+          below(below(b1, "rules"), "p\{i}.yaml"),
+          "pack: a\{i}\nrules: []\n",
+        )
+        u1.push("./rules/p\{i}.yaml")
+        @fs.write_file(
+          below(below(b2, "rules"), "p\{i}.yaml"),
+          "pack: b\{i}\nrules: []\n",
+        )
+        u2.push("./rules/p\{i}.yaml")
+      }
+      @fs.write_file(
+        below(b1, "index.md"),
+        "---\nokf_version: \"0.3\"\ntitle: Bundle A\nx-mission-control:\n  use: [\{u1.join(", ")}]\n---\n",
+      )
+      @fs.write_file(
+        below(b1, "req.md"),
+        "---\ntype: Requirement\ntitle: Native Req\n---\n\nThe system SHALL work.\n\n#### Scenario: Ok\n\n- **WHEN** run\n- **THEN** ok\n",
+      )
+      @fs.write_file(
+        below(b2, "index.md"),
+        "---\nokf_version: \"0.3\"\ntitle: Bundle B\nx-mission-control:\n  use: [\{u2.join(", ")}]\n---\n",
+      )
+      @fs.write_file(below(b2, "doc.md"), "---\ntype: Note\n---\n# Doc\n")
+    },
+    async fn(app, ws_ref, ws_dir) {
+      let ws_folder = @core.FolderPath::FolderPath(ws_dir, test_platform())
+      let paths = CommentsPaths(ws_folder)
+      let listings = Listings(paths)
+      let loaded = load_workspace_rule_plans(
+        paths,
+        listings,
+        dictionary=@core.DictionaryProfile(findings=[], audited_paths=[]),
+      )
+      // Neither bundle-a nor bundle-b should have ADMIT-1 source-limit refusals (130 < 256 each).
+      for b in loaded.bundles {
+        assert_false(
+          b.plan
+          .issues()
+          .iter()
+          .any(p => p.1.message.contains("exceeds the limit of 256")),
+        )
+      }
+      // Native OpenSpec document in `bundle-a/req.md` gets Scenario/EARS facts in read_resource_view.
+      let rv_json = app.call(
+        @app.read_resource_view.name(),
+        @app.ReadResourceView::{ workspace: ws_ref, path: "bundle-a/req.md", }.to_json(),
+      )
+      let rv : @app.ResourceViewReply = @json.from_json(rv_json)
+      assert_true(
+        rv.facts.iter().any(f => f.key == "type" && f.value == "Scenario"),
+      )
     },
   )
 }

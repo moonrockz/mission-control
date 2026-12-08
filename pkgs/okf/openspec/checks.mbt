@@ -707,7 +707,7 @@ fn check_tasks_no_items(
     guard type_of(pair.1) is Some(TaskList) else { continue }
     let (view, text) = view_and_text_of(ctx, pair.0, pair.1, dialects)
     let groups = task_groups_of_view(view, text)
-    if groups.iter().all(g => g.tasks.is_empty()) {
+    if groups.iter().all(g => g.tasks.iter().all(t => t.text.is_empty())) {
       out.push(
         @okf.Issue::at(
           pair.0,

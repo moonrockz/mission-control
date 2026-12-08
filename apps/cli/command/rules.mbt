@@ -277,16 +277,14 @@ async fn rules_check(
       let dir = store_dir(root) catch { _ => continue }
       let bundle = @okf.load_bundle(set, root=dir)
       let b_cands : Array[@packs.CandidateSource] = []
+      // Each bundle gets its own independent ADMIT-1 slot budget starting after PolicyRoot.
+      let mut b_slot = root_cands.length()
       for u in @settings.KbSettings::of_bundle(bundle).0.uses {
         guard u is PackPath(text) else { continue }
         let path = @settings.bundle_pack_path(bundle, text) catch {
           _ => continue
         }
         let p = path.to_string()
-        if seen.contains(p) {
-          continue
-        }
-        seen.push(p)
         let shown = display_path(host.working_dir, p)
         let origin = @packs.PackOrigin(shown) catch { _ => continue }
         let kind : @packs.CandidateSourceKind = if is_rego_path(p) {
@@ -302,12 +300,12 @@ async fn rules_check(
           kind,
           false,
           Some(root),
-          slot,
+          b_slot,
         ) catch {
           stop => return out.stop(stop)
         }
         b_cands.push(cand)
-        slot += 1
+        b_slot += 1
         total_checked += 1
       }
       if !b_cands.is_empty() {
@@ -317,13 +315,6 @@ async fn rules_check(
       }
     }
   }
-
-  let candidates = @packs.PlanSourceCandidates(
-    root=ReadOnlyArray::from_array(root_cands[:]),
-    bundles=ReadOnlyArray::from_array(bundle_cands[:]),
-    command_line=ReadOnlyArray::from_array(cli_cands[:]),
-  )
-  let loaded = @packs.load_plan_sources(candidates, compile_cli_candidate)
 
   let mut problems = 0
   let emit_error = (origin : @packs.PackOrigin, line : Int32?, message : String) => {
@@ -345,17 +336,10 @@ async fn rules_check(
       text_line,
     )
   }
-
-  for admitted in loaded.admitted {
-    match admitted.compiled {
-      PackSource(Invalid(origin, PackError(line~, problem~)))
-      | RegoSource(Invalid(origin, PackError(line~, problem~))) =>
-        emit_error(origin, Some(line), problem.message())
-      _ => ()
-    }
-  }
-  for refused in loaded.refused {
+  let emit_refused = (refused : @packs.RefusedSource) => {
     match refused.refusal {
+      PackOrRegoError(PackError(line~, problem~)) =>
+        emit_error(refused.origin, Some(line), problem.message())
       ReadFailed(why) =>
         emit_error(
           refused.origin,
@@ -363,6 +347,34 @@ async fn rules_check(
           "the pack file cannot be read: \{why}",
         )
       _ => emit_error(refused.origin, None, refused.message())
+    }
+  }
+
+  // Check PolicyRoot + CommandLine once, then each bundle plan independently
+  // against PolicyRoot so independent bundles do not exhaust one another's
+  // 256-source / 128-classifier ADMIT-1 budget.
+  let root_and_cli = @packs.load_plan_rule_sources(
+    @packs.PlanSourceCandidates(
+      root=ReadOnlyArray::from_array(root_cands[:]),
+      bundles=[],
+      command_line=ReadOnlyArray::from_array(cli_cands[:]),
+    ),
+  )
+  for refused in root_and_cli.refused {
+    emit_refused(refused)
+  }
+  for b_entry in bundle_cands {
+    let b_loaded = @packs.load_plan_rule_sources(
+      @packs.PlanSourceCandidates(
+        root=ReadOnlyArray::from_array(root_cands[:]),
+        bundles=[b_entry],
+        command_line=[],
+      ),
+    )
+    for refused in b_loaded.refused {
+      if refused.layer is BundleLayer(_) {
+        emit_refused(refused)
+      }
     }
   }
   out.message("\{total_checked} rule packs checked, \{problems} with problems")

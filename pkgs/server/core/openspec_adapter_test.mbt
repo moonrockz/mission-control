@@ -222,7 +222,7 @@ test "OpenSpecIntentAdapter replaces generic headings with slug/domain titles an
 }
 
 ///|
-test "OpenSpecIntentAdapter ignores commented-out requirements and tasks" {
+test "OpenSpecIntentAdapter ignores commented-out requirements and keeps HTML-commented tasks per ADP-1" {
   let adapter = @core.OpenSpecIntentAdapter()
   let docs : ReadOnlyArray[(@intent.DocumentPath, String)] = [
     (

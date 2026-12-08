@@ -1253,25 +1253,18 @@ pub extend CompiledRegoClassifier with @debug.Debug::{to_repr}
 ///|
 /// Parses, compiles, and verifies a Rego classifier module once (TIER-1).
 ///
-/// Raises `PackError` with `InvalidRego` if `own_budget` is not positive, if
-/// the module fails parsing or compilation, or if `target_rule` is missing or
-/// is a parameterized function.
+/// Raises `PackError` with `InvalidRego` if the module fails parsing or
+/// compilation, or if `target_rule` is missing or is a parameterized function.
 pub fn CompiledRegoClassifier::compile(
   name~ : @okf.RuleName,
   source~ : RegoClassifierSource,
   module_source~ : String,
   target_rule~ : String = "facts",
-  own_budget~ : Int32 = 100000,
+  own_budget~ : @vm.StepBudget = @vm.StepBudget::default(),
   line~ : Int32 = 1,
 ) -> CompiledRegoClassifier raise PackError {
   let name_str = name.to_string()
-  let step_budget = @vm.StepBudget(own_budget) catch {
-    _ =>
-      raise problem_at(
-        line,
-        InvalidRego(name_str, "step budget must be positive, got \{own_budget}"),
-      )
-  }
+  let step_budget = own_budget
   if target_rule.trim(chars=" \t\r\n").is_empty() {
     raise problem_at(
       line,
@@ -1450,7 +1443,7 @@ pub fn RegoClassifier::from_source(
   source~ : RegoClassifierSource,
   module_source~ : String,
   target_rule~ : String = "facts",
-  own_budget~ : Int32 = 100000,
+  own_budget~ : @vm.StepBudget = @vm.StepBudget::default(),
   view_budget~ : ViewStepBudget = ViewStepBudget(
     RegoClassifierLimits::default(),
   ),

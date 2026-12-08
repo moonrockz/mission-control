@@ -18,6 +18,13 @@ fn rc_builtin(name : String) -> @packs.RegoClassifierSource {
 }
 
 ///|
+fn rc_budget(n : Int32) -> @vm.StepBudget {
+  @vm.StepBudget(n) catch {
+    _ => abort("valid positive step budget: \{n}")
+  }
+}
+
+///|
 fn rc_rule_name(name : String) -> @okf.RuleName {
   @okf.RuleName(name) catch {
     _ => abort("valid rule name: \{name}")
@@ -314,7 +321,7 @@ test "LIMIT-1 & ADMIT-1: RegoClassifierLimits defaults, validation, scaling, Vie
     name=rc_rule_name("big-budget"),
     source=rc_file("rules/team.yaml"),
     module_source="package p\nfacts := []\n",
-    own_budget=5000000,
+    own_budget=rc_budget(5000000),
   )
   @expect.expect_all(s => {
     s.expect(high_budget.own_budget().limit()).to_equal(5000000)
@@ -351,14 +358,7 @@ test "LIMIT-1 & ADMIT-1: RegoClassifierLimits defaults, validation, scaling, Vie
   ) catch {
     e => Err(e)
   }
-  let bad_budget_zero : Result[@packs.CompiledRegoClassifier, @packs.PackError] = Ok(
-    @packs.CompiledRegoClassifier::compile(
-      name=rc_rule_name("zero-budget"),
-      source=rc_file("rules/team.yaml"),
-      module_source="package p\nfacts := []\n",
-      own_budget=0,
-    ),
-  ) catch {
+  let bad_budget_zero : Result[@vm.StepBudget, Error] = Ok(@vm.StepBudget(0)) catch {
     e => Err(e)
   }
   // CompiledRegoClassifier::from_compiled validates empty path, missing rule, and function target.
@@ -403,12 +403,7 @@ test "LIMIT-1 & ADMIT-1: RegoClassifierLimits defaults, validation, scaling, Vie
       missing_rule is Err(PackError(problem=InvalidRego("no-facts", _), ..)),
     )
     .to_equal(true)
-    s
-    .expect(
-      bad_budget_zero
-      is Err(PackError(problem=InvalidRego("zero-budget", _), ..)),
-    )
-    .to_equal(true)
+    s.expect(bad_budget_zero is Err(_)).to_equal(true)
     s
     .expect(
       from_empty is Err(PackError(problem=InvalidRego("empty-path", _), ..)),
@@ -1245,7 +1240,7 @@ test "LIMIT-1: output fact-object and code-point limits at exact boundaries (low
         $|facts := [{"part": "0", "key": "k", "value": "v"} | some _ in numbers.range(1, \{n})]
         $|
       ),
-      own_budget=500000,
+      own_budget=rc_budget(500000),
       view_budget=@packs.ViewStepBudget(lim),
     )
     cls.classify(inp)
@@ -1407,7 +1402,7 @@ test "LIMIT-1: step budgets at exact n and n - 1 for own budget, per-classifier 
     name=rc_rule_name("work-rule"),
     source=rc_file("rules/team.yaml"),
     module_source=work_src,
-    own_budget=100000,
+    own_budget=rc_budget(100000),
   )
   let min_n = find_min_passing_budget(work_compiled, inp)
   @expect.expect(min_n > 1).to_equal(true)
@@ -1445,13 +1440,13 @@ test "LIMIT-1: step budgets at exact n and n - 1 for own budget, per-classifier 
     name=rc_rule_name("work-rule"),
     source=rc_file("rules/team.yaml"),
     module_source=work_src,
-    own_budget=min_n,
+    own_budget=rc_budget(min_n),
   ).classify(inp)
   let own_fail = @packs.RegoClassifier::from_source(
     name=rc_rule_name("work-rule"),
     source=rc_file("rules/team.yaml"),
     module_source=work_src,
-    own_budget=min_n - 1,
+    own_budget=rc_budget(min_n - 1),
   ).classify(inp)
   @expect.expect_all(s => {
     s.expect(own_ok.length()).to_equal(1)
@@ -1475,7 +1470,7 @@ test "LIMIT-1: step budgets at exact n and n - 1 for own budget, per-classifier 
     name=rc_rule_name("first-rule"),
     source=rc_file("rules/a.rego"),
     module_source="package a\nfacts := [{\"part\": \"0\", \"key\": \"first\", \"value\": \"ok\"}]\n",
-    own_budget=grant1,
+    own_budget=rc_budget(grant1),
   )
 
   // 3a. total = grant1 + min_n -> rest is min_n -> second classifier PASSES.
@@ -1534,7 +1529,7 @@ test "LIMIT-1: step budgets at exact n and n - 1 for own budget, per-classifier 
     name=rc_rule_name("bad-first"),
     source=rc_file("rules/a.rego"),
     module_source="package bad\nfacts := [{\"part\": \"0\", \"key\": \"k\", \"value\": \"v\", \"origin\": \"x\"}]\n",
-    own_budget=grant1,
+    own_budget=rc_budget(grant1),
   )
   let vb_fail_keep = @packs.ViewStepBudget(lim_tot_zero)
   let bf_res = bad_first.for_view(view_budget=vb_fail_keep).classify(inp)
@@ -1572,7 +1567,7 @@ test "LIMIT-1: step budgets at exact n and n - 1 for own budget, per-classifier 
     name=rc_rule_name("openspec-renames"),
     source=rc_builtin("openspec"),
     module_source="package os\nfacts := [{\"part\": \"0\", \"key\": \"builtin-ok\", \"value\": \"yes\"}]\n",
-    own_budget=10000,
+    own_budget=rc_budget(10000),
   )
   let vb_exhausted = @packs.ViewStepBudget(lim_tot_zero)
   let pat_pack = @packs.RulePack(
@@ -1632,7 +1627,7 @@ test "LIMIT-1: step budgets at exact n and n - 1 for own budget, per-classifier 
     name=rc_rule_name("openspec-renames"),
     source=rc_builtin("openspec"),
     module_source=work_src,
-    own_budget=min_n - 1,
+    own_budget=rc_budget(min_n - 1),
   ).classify(inp)
   @expect.expect_all(s => {
     s.expect(builtin_fail.length()).to_equal(1)
@@ -1817,7 +1812,7 @@ test "TIER-5 & LIMIT-1: inside classifier-problem hidden, mul DecimalLimit, and 
         $|facts := [{"part": "0", "key": "k", "value": "v"} | some _ in numbers.range(1, \{n})]
         $|
       ),
-      own_budget=500000,
+      own_budget=rc_budget(500000),
       view_budget=@packs.ViewStepBudget(defs),
     ).classify(inp)
   }

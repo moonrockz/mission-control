@@ -15,6 +15,7 @@ pub struct OpenSpecAdapterContext {
   limits : @packs.RegoClassifierLimits
   precomputed_views : ((String) -> (@text.DocumentText, @view.ResourceView)?)?
   caller_facts_for_path : ((String) -> Array[(@view.Fact, @view.FactOrigin)])?
+  classifier_mode : ViewClassifierMode
 }
 
 ///|
@@ -27,6 +28,7 @@ pub fn OpenSpecAdapterContext::OpenSpecAdapterContext(
   limits~ : @packs.RegoClassifierLimits = @packs.RegoClassifierLimits::default(),
   precomputed_views? : (String) -> (@text.DocumentText, @view.ResourceView)?,
   caller_facts_for_path? : (String) -> Array[(@view.Fact, @view.FactOrigin)],
+  classifier_mode~ : ViewClassifierMode = DefaultForPath,
 ) -> OpenSpecAdapterContext {
   {
     classifiers_for_path,
@@ -34,6 +36,7 @@ pub fn OpenSpecAdapterContext::OpenSpecAdapterContext(
     limits,
     precomputed_views,
     caller_facts_for_path,
+    classifier_mode,
   }
 }
 
@@ -470,14 +473,14 @@ fn OpenSpecIntentAdapter::resolve_doc_view(
   path_str : String,
   content : String,
 ) -> (@text.DocumentText, @view.ResourceView) {
+  let text = @text.document_text(content)
   if self.context is Some(ctx) {
     if ctx.precomputed_views is Some(lookup) {
-      if lookup(path_str) is Some(pair) {
+      if lookup(path_str) is Some(pair) && pair.0.as_str() == text.as_str() {
         return pair
       }
     }
   }
-  let text = @text.document_text(content)
   let subject = make_unbound_subject(path_str)
   let classifiers : Array[(&@view.Classifier, @view.FactOrigin)] = match
     self.context {
@@ -491,6 +494,10 @@ fn OpenSpecIntentAdapter::resolve_doc_view(
   let limits = match self.context {
     Some(ctx) => ctx.limits
     None => @packs.RegoClassifierLimits::default()
+  }
+  let classifier_mode = match self.context {
+    Some(ctx) => ctx.classifier_mode
+    None => ViewClassifierMode::DefaultForPath
   }
   let caller_facts : Array[(@view.Fact, @view.FactOrigin)] = match
     self.context {
@@ -507,6 +514,7 @@ fn OpenSpecIntentAdapter::resolve_doc_view(
     lexicon?,
     caller_facts=caller_facts[:],
     limits~,
+    classifier_mode~,
   )
   let view = match
     (Some(resource_view_of(text, view_ctx)) catch { _ => None }) {

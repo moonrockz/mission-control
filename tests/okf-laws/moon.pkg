@@ -7,6 +7,7 @@ import {
   "moonrockz/okf/openspec",
   "moonrockz/okf/packs",
   "moonrockz/okf/scoring",
+  "moonrockz/rego/vm",
   "moonrockz/resource",
   "moonrockz/resource/text",
   "moonrockz/resource/view",

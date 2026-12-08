@@ -360,3 +360,87 @@ test "Task 3.2 TASK-1: openspec-tasks classifies emojis, tabs, stars, spaces, co
     s.expect(g2[0].tasks[0].done).to_equal(false)
   })
 }
+
+///|
+test "review fixes: RulePlan limits govern openspec-renames/tasks, native_requirement_of_view preserves blank lines, and empty checkboxes fail openspec-tasks-no-items" {
+  // 1. Caller host limits on RulePlan govern built-in OpenSpec Rego classifiers.
+  let set = @okf.DocumentSet::of_texts([
+    (
+      "openspec/changes/c1/tasks.md", "# Tasks\n\n## 1. Work\n\n- [ ] 1.1 Item\n",
+    ),
+    ("openspec/config.yaml", "schema: spec-driven\n"),
+  ])
+  let profile = @openspec.OpenSpecProfile()
+  let bundle = @okf.load_bundle(
+    set,
+    root=@okf.StoreDir("openspec"),
+    label=@okf.BundleLabel("openspec"),
+    profiles=[profile],
+  )
+  let tight = @packs.RegoClassifierLimits(per_classifier_steps=10)
+  let plan = @packs.RulePlan::merge(
+    [],
+    @packs.PolicyLayer(sources=[ProfileSource(profile)]),
+    [],
+    limits=tight,
+  )
+  let tasks_doc = bundle
+    .documents()
+    .iter()
+    .find_first(d => d.path().to_string() == "/changes/c1/tasks.md")
+    .unwrap()
+  let view = plan.view_of(bundle, tasks_doc).view()
+  let probs = view.values_of(Whole, @packs.classifier_problem_key())
+  @expect.expect(
+    probs
+    .iter()
+    .any(m => m.contains("host limit of 10 steps for one classifier")),
+  ).to_equal(true)
+
+  // 2. native_requirement_of_view preserves blank lines between paragraphs (matching SpecModel::of_view).
+  let body = "The system SHALL save.\n\nThe system SHALL flush.\n\n#### Scenario: Saved\n\n- **WHEN** saved\n- **THEN** flushed\n"
+  let spec_md = "## Requirements\n\n### Requirement: Save\n\n" + body
+  let (st, sv) = rc_osp_view("specs/cap/spec.md", spec_md)
+  let spec_req = @openspec.SpecModel::of_view(sv, st).requirements[0]
+  let native_md = "---\ntype: Requirement\ntitle: Save\n---\n\n" + body
+  let (nt, nv) = rc_osp_view("specs/cap/req.md", native_md)
+  let native_req = @openspec.native_requirement_of_view(
+    nv,
+    nt,
+    name=@openspec.RequirementName("Save"),
+    line=1,
+  )
+  @expect.expect(native_req.text).to_equal(spec_req.text)
+
+  // 3. Whitespace-only `- [ ]   ` fails openspec-tasks-no-items.
+  let empty_set = @okf.DocumentSet::of_texts([
+    ("openspec/changes/c2/tasks.md", "# Tasks\n\n## 1. Empty\n\n- [ ]   \n"),
+    ("openspec/config.yaml", "schema: spec-driven\n"),
+  ])
+  let empty_bundle = @okf.load_bundle(
+    empty_set,
+    root=@okf.StoreDir("openspec"),
+    label=@okf.BundleLabel("openspec"),
+    profiles=[profile],
+  )
+  let q_plan = @packs.RulePlan::merge(
+    [],
+    @packs.PolicyLayer(sources=[
+      ProfileSource(profile),
+      ProfileSource(@openspec.OpenSpecQualityProfile(profile~)),
+    ]),
+    [],
+  )
+  let rep = q_plan
+    .validate_with_selections(
+      @okf.Knowledge([empty_bundle]),
+      @okf.FixedClock(@okf.Instant::of_millis(0L)),
+    )
+    .report()
+  @expect.expect(
+    rep
+    .findings()
+    .iter()
+    .any(f => f.rule.to_string() == "openspec-tasks-no-items"),
+  ).to_equal(true)
+}
