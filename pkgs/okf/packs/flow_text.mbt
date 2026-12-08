@@ -25,6 +25,7 @@ fn needs_yaml_flow_quotes(text : String) -> Bool {
   }
   for c in text {
     if c < ' ' ||
+      c == '\u{7f}' ||
       c == ',' ||
       c == '[' ||
       c == ']' ||
@@ -45,6 +46,16 @@ fn needs_yaml_flow_quotes(text : String) -> Bool {
 }
 
 ///|
+fn hex_nibble(n : Int32) -> Char {
+  let d = n & 0xf
+  if d < 10 {
+    Int32::unsafe_to_char(48 + d)
+  } else {
+    Int32::unsafe_to_char(87 + d)
+  }
+}
+
+///|
 fn yaml_flow_scalar(text : String) -> String {
   if !needs_yaml_flow_quotes(text) {
     return text
@@ -58,6 +69,12 @@ fn yaml_flow_scalar(text : String) -> String {
       '\n' => buf.write_string("\\n")
       '\r' => buf.write_string("\\r")
       '\t' => buf.write_string("\\t")
+      _ if c < ' ' || c == '\u{7f}' => {
+        let code = c.to_int()
+        buf.write_string("\\x")
+        buf.write_char(hex_nibble(code >> 4))
+        buf.write_char(hex_nibble(code))
+      }
       _ => buf.write_char(c)
     }
   }

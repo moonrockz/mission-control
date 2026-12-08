@@ -59,6 +59,50 @@ fn optional_non_negative_int32(
 }
 
 ///|
+fn required_positive_int32(
+  json : Json,
+  path : @json.DecodeContext,
+  key : String,
+) -> Int32 raise @json.JsonDecodeError {
+  let value : Int32 = required_field(json, path, key)
+  if value < 1 {
+    raise path.add_key(key).error("the field \"\{key}\" must be at least 1")
+  }
+  value
+}
+
+///|
+fn optional_positive_int32(
+  json : Json,
+  path : @json.DecodeContext,
+  key : String,
+) -> Int32? raise @json.JsonDecodeError {
+  let value : Int32? = optional_field(json, path, key)
+  match value {
+    Some(n) => {
+      if n < 1 {
+        raise path.add_key(key).error("the field \"\{key}\" must be at least 1")
+      }
+      Some(n)
+    }
+    None => None
+  }
+}
+
+///|
+fn is_valid_policy_key_text(key : String) -> Bool {
+  if key.is_empty() || key.trim().to_owned() != key {
+    return false
+  }
+  for c in key {
+    if c < ' ' || c == '\u{7f}' {
+      return false
+    }
+  }
+  true
+}
+
+///|
 fn required_non_negative_int64(
   json : Json,
   path : @json.DecodeContext,
@@ -289,7 +333,7 @@ pub impl @json.FromJson for WirePolicyCheck with fn from_json(json, path) {
       match name {
         "Failed" =>
           Failed(
-            line=required_non_negative_int32(payload, at, "line"),
+            line=required_positive_int32(payload, at, "line"),
             message=required_field(payload, at, "message"),
           )
         _ => raise at.error("unknown WirePolicyCheck variant \"\{name}\"")
@@ -354,7 +398,7 @@ pub impl ToJson for WireTestsNotRun with fn to_json(self) {
 ///|
 pub impl @json.FromJson for WireTestsNotRun with fn from_json(json, path) {
   {
-    count: required_non_negative_int32(json, path, "count"),
+    count: required_positive_int32(json, path, "count"),
     reason: required_field(json, path, "reason"),
   }
 }
@@ -1022,7 +1066,7 @@ pub impl ToJson for WireRuleFinding with fn to_json(self) {
 pub impl @json.FromJson for WireRuleFinding with fn from_json(json, path) {
   {
     subject: required_field(json, path, "subject"),
-    line: optional_non_negative_int32(json, path, "line"),
+    line: optional_positive_int32(json, path, "line"),
     evaluated_in: required_field(json, path, "evaluated_in"),
     severity: required_field(json, path, "severity"),
     message: required_field(json, path, "message"),
@@ -1331,6 +1375,9 @@ pub impl @json.FromJson for WireOmittedWork with fn from_json(json, path) {
       match name {
         "Tests" => {
           let keys : Array[String] = @json.from_json(payload, path=at)
+          if keys.is_empty() {
+            raise at.error("omitted Tests policy key list must not be empty")
+          }
           Tests(ReadOnlyArray::from_array(keys))
         }
         _ => raise at.error("unknown WireOmittedWork variant \"\{name}\"")
@@ -1441,12 +1488,32 @@ pub impl @json.FromJson for WorkspaceRulePlan with fn from_json(json, path) {
   )
 
   let bundle_ids : Map[SourceId, Bool] = Map([])
-  for bundle in bundles {
+  for i, bundle in bundles {
+    if bundle_ids.contains(bundle.source) {
+      raise path
+        .add_key("bundles")
+        .add_index(i)
+        .add_key("source")
+        .error("duplicate bundle source \"\{bundle.source}\"")
+    }
     bundle_ids[bundle.source] = true
+  }
+
+  if scope is Bundle(source~) && !bundle_ids.contains(source) {
+    raise path
+      .add_key("scope")
+      .error("scope bundle source \"\{source}\" is not in bundles")
   }
 
   let policy_keys : Map[String, Bool] = Map([])
   for i, policy in policies {
+    if !is_valid_policy_key_text(policy.key) {
+      raise path
+        .add_key("policies")
+        .add_index(i)
+        .add_key("key")
+        .error("invalid policy key \"\{policy.key}\"")
+    }
     if policy_keys.contains(policy.key) {
       raise path
         .add_key("policies")
@@ -1469,7 +1536,25 @@ pub impl @json.FromJson for WorkspaceRulePlan with fn from_json(json, path) {
 
   let findings_omitted = match completeness {
     Complete => false
-    Incomplete(omitted~) => omitted.iter().any(o => o is Findings)
+    Incomplete(omitted~) => {
+      for i, item in omitted {
+        if item is Tests(keys) {
+          for j, k in keys {
+            if !policy_keys.contains(k) {
+              raise path
+                .add_key("completeness")
+                .add_key("Incomplete")
+                .add_key("omitted")
+                .add_index(i)
+                .add_key("Tests")
+                .add_index(j)
+                .error("unknown policy key \"\{k}\" in omitted tests")
+            }
+          }
+        }
+      }
+      omitted.iter().any(o => o is Findings)
+    }
   }
 
   for i, rule in rules {
@@ -1479,6 +1564,17 @@ pub impl @json.FromJson for WorkspaceRulePlan with fn from_json(json, path) {
         .add_index(i)
         .add_key("policy")
         .error("unknown policy key \"\{rule.policy}\"")
+    }
+    for j, finding in rule.findings {
+      if finding.evaluated_in is Bundle(source~) && !bundle_ids.contains(source) {
+        raise path
+          .add_key("rules")
+          .add_index(i)
+          .add_key("findings")
+          .add_index(j)
+          .add_key("evaluated_in")
+          .error("unknown bundle source \"\{source}\" in finding evaluated_in")
+      }
     }
     let expected = if rule.finding_count < max_rule_findings {
       rule.finding_count

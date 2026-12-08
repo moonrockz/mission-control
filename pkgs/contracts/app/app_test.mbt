@@ -3743,3 +3743,100 @@ test "rule finding subjects and optional lines round-trip on the wire" {
   )
   assert_true(refuses(bad_points, (_ : @app.WireRuleFinding) => ()))
 }
+
+///|
+test "read_rule_plan wire hardening: strict decimals, 1-based lines, TooLarge string sizes, and cross-references" {
+  // Exact JSON string encoding for Int64 byte sizes in TooLarge variants.
+  let too_large_reply : @app.WireRulePlanReply = TooLarge(
+    limit_bytes=8388608L,
+    size_bytes=9300000L,
+    policies=40,
+    rules=40,
+  )
+  let tl_json = too_large_reply.to_json().stringify()
+  assert_true(tl_json.contains("\"limit_bytes\":\"8388608\""))
+  assert_true(tl_json.contains("\"size_bytes\":\"9300000\""))
+  let too_large_file : @app.WirePolicyFile = TooLarge(
+    path="rules/huge.yaml",
+    size_bytes=262145L,
+    limit_bytes=262144L,
+  )
+  let tlf_json = too_large_file.to_json().stringify()
+  assert_true(tlf_json.contains("\"size_bytes\":\"262145\""))
+  assert_true(tlf_json.contains("\"limit_bytes\":\"262144\""))
+
+  // Reject 0 for 1-based line numbers and not_run.count.
+  assert_true(
+    refuses("{\"Failed\":{\"line\":0,\"message\":\"bad\"}}", (
+      _ : @app.WirePolicyCheck,
+    ) => ()),
+  )
+  assert_true(
+    refuses("{\"count\":0,\"reason\":\"LimitReached\"}", (
+      _ : @app.WireTestsNotRun,
+    ) => ()),
+  )
+  let finding_zero_line =
+    #|{"subject":{"PolicyFile":{"path":"rules/a.yaml"}},"line":0,"evaluated_in":"PolicyRoot","severity":"Error","message":"bad","points":"0"}
+  assert_true(refuses(finding_zero_line, (_ : @app.WireRuleFinding) => ()))
+
+  // Reject non-plain decimal forms (exponent, sign, leading zeros, >6 fractional digits).
+  for bad_dec in ["5e1", "+5", "-0", "005", "1.5000000"] {
+    let raw = "{\"subject\":{\"Document\":{\"path\":\"a.md\"}},\"evaluated_in\":\"PolicyRoot\",\"severity\":\"Error\",\"message\":\"m\",\"points\":\"\{bad_dec}\"}"
+    assert_true(refuses(raw, (_ : @app.WireRuleFinding) => ()))
+  }
+
+  // Reject empty omitted Tests list.
+  assert_true(refuses("{\"Tests\":[]}", (_ : @app.WireOmittedWork) => ()))
+
+  // Reject unknown Tests key, duplicate bundle ID, unknown scope bundle ID, unknown evaluated_in bundle ID, and blank policy key.
+  let b1 = @app.SourceId::SourceId("urn:mc:src:design-00000001")
+  let b_missing = @app.SourceId::SourceId("urn:mc:src:missing-00000002")
+  let base_plan : @app.WorkspaceRulePlan = {
+    scope: PolicyRoot,
+    bundles: [
+      { source: b1, location: "design", label: "design", has_layer: false, },
+    ],
+    policies: [
+      {
+        key: "root:set:advisory",
+        name: "advisory",
+        kind: BuiltInRuleSet,
+        layer: PolicyRoot,
+        declared_rule_count: 1,
+        change_count: None,
+        files: None,
+        rules_can_have_weight: true,
+        replaces_scoring: [],
+        in_root_plan: true,
+        in_bundle_plans: [b1],
+        file: None,
+      },
+    ],
+    rules: [],
+    gates: { digest: "fnv1a64:0000000000000001", gates: [], },
+    problems: [],
+    completeness: Complete,
+  }
+  let base_str = base_plan.to_json().stringify()
+  let bad_omitted_key = base_str.replace(
+    old="\"completeness\":\"Complete\"",
+    new="\"completeness\":{\"Incomplete\":{\"omitted\":[{\"Tests\":[\"no-such-policy\"]}]}}",
+  )
+  assert_true(refuses(bad_omitted_key, (_ : @app.WorkspaceRulePlan) => ()))
+  let bad_scope = base_str.replace(
+    old="\"scope\":\"PolicyRoot\"",
+    new="\"scope\":{\"Bundle\":{\"source\":\"\{b_missing}\"}}",
+  )
+  assert_true(refuses(bad_scope, (_ : @app.WorkspaceRulePlan) => ()))
+  let blank_key = base_str.replace(
+    old="\"key\":\"root:set:advisory\"",
+    new="\"key\":\"\"",
+  )
+  assert_true(refuses(blank_key, (_ : @app.WorkspaceRulePlan) => ()))
+  let dup_bundle = base_str.replace(
+    old="\"bundles\":[{\"source\":\"\{b1}\",\"location\":\"design\",\"label\":\"design\",\"has_layer\":false}]",
+    new="\"bundles\":[{\"source\":\"\{b1}\",\"location\":\"design\",\"label\":\"design\",\"has_layer\":false},{\"source\":\"\{b1}\",\"location\":\"design\",\"label\":\"design\",\"has_layer\":false}]",
+  )
+  assert_true(refuses(dup_bundle, (_ : @app.WorkspaceRulePlan) => ()))
+}

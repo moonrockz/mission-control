@@ -1437,3 +1437,24 @@ test "LIB-2: check text for all pack check kinds and non-pack rules (profile, bu
     s.expect(merge_r.check_text()).to_equal("Check in the code of merge")
   })
 }
+
+///|
+test "LIB-2 yaml_flow_scalar escapes control characters and DEL" {
+  let pack_yaml =
+    #|pack: ctrl-escape
+    #|rules:
+    #|  - name: ctrl-heading
+    #|    select: { type: Note }
+    #|    section: "Title\x1bEnd\x7f"
+  let pack = @packs.PackLoad::read(
+    @packs.PackOrigin("rules/ctrl.yaml"),
+    pack_yaml,
+  )
+  let plan = @packs.RulePlan::merge(
+    [],
+    @packs.PolicyLayer(sources=[PackSource(pack)]),
+    [],
+  )
+  let rule = plan.rule(name("ctrl-heading")).unwrap()
+  assert_eq(rule.check_text(), "section: \"Title\\x1bEnd\\x7f\"")
+}

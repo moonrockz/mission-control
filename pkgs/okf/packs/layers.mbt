@@ -157,6 +157,7 @@ pub fn Layer::command_line(
 }
 
 ///|
+/// The origin of this rule layer.
 pub fn Layer::origin(self : Layer) -> LayerOrigin {
   self.origin
 }

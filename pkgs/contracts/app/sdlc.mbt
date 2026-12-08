@@ -6,6 +6,57 @@
 // `{"Variant":{...}}` for payload variants and `"Variant"` for unit variants.
 
 ///|
+fn is_plain_score_decimal_text(raw : String) -> Bool {
+  if raw.is_empty() {
+    return false
+  }
+  let n = raw.length()
+  let mut dot = -1
+  for i = 0; i < n; i = i + 1 {
+    let cu = raw.code_unit_at(i)
+    if cu == 46 {
+      if dot >= 0 {
+        return false
+      }
+      dot = i
+    } else if cu < 48 || cu > 57 {
+      return false
+    }
+  }
+  let int_len = if dot >= 0 { dot } else { n }
+  if int_len == 0 {
+    return false
+  }
+  // Reject leading zeros such as "00" or "005".
+  if int_len > 1 && raw.code_unit_at(0) == 48 {
+    return false
+  }
+  if dot >= 0 {
+    let frac_len = n - dot - 1
+    if frac_len == 0 || frac_len > 6 {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn parse_plain_score_decimal(
+  raw : String,
+  path : @json.JsonPath,
+) -> @numerics.Decimal raise @json.JsonDecodeError {
+  if !is_plain_score_decimal_text(raw) {
+    raise path.error(
+      "decimal value \"\{raw}\" must use plain notation in 0..100 with at most 6 decimal places",
+    )
+  }
+  let d = @numerics.Decimal::Decimal(raw) catch {
+    err => raise path.error("invalid decimal value \"\{raw}\": \{err}")
+  }
+  require_score_decimal(d, path)
+}
+
+///|
 fn require_score_decimal(
   d : @numerics.Decimal,
   path : @json.JsonPath,
@@ -25,8 +76,8 @@ fn required_score_decimal(
   path : @json.JsonPath,
   key : String,
 ) -> @numerics.Decimal raise @json.JsonDecodeError {
-  let d : @numerics.Decimal = required_field(json, path, key)
-  require_score_decimal(d, path.add_key(key))
+  let raw : String = required_field(json, path, key)
+  parse_plain_score_decimal(raw, path.add_key(key))
 }
 
 ///|
@@ -36,7 +87,7 @@ fn optional_score_decimal(
   key : String,
 ) -> @numerics.Decimal? raise @json.JsonDecodeError {
   match optional_field(json, path, key) {
-    Some(d) => Some(require_score_decimal(d, path.add_key(key)))
+    Some(raw) => Some(parse_plain_score_decimal(raw, path.add_key(key)))
     None => None
   }
 }
