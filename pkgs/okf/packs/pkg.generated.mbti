@@ -400,6 +400,14 @@ pub fn RegoClassifierSource::rule_file(PackOrigin) -> Self
 pub fn RegoClassifierSource::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+type RegoExportedClassifier
+pub fn RegoExportedClassifier::budget(Self) -> @vm.StepBudget
+pub fn RegoExportedClassifier::description(Self) -> String?
+pub fn RegoExportedClassifier::line(Self) -> Int32
+pub fn RegoExportedClassifier::name(Self) -> @okf.RuleName
+pub fn RegoExportedClassifier::rego_path(Self) -> ReadOnlyArray[String]
+
+#derive(Eq, @debug.Debug)
 type RegoExportedRule
 pub fn RegoExportedRule::budget(Self) -> @vm.StepBudget
 pub fn RegoExportedRule::description(Self) -> String?
@@ -411,6 +419,8 @@ pub fn RegoExportedRule::severity(Self) -> @okf.Severity
 
 type RegoPolicy
 pub fn RegoPolicy::RegoPolicy(PackOrigin, String) -> Self raise PackError
+pub fn RegoPolicy::classifier_to_compiled(Self, RegoExportedClassifier) -> CompiledRegoClassifier
+pub fn RegoPolicy::classifiers(Self) -> ReadOnlyArray[RegoExportedClassifier]
 pub fn RegoPolicy::compiled(Self) -> @compile.CompiledPolicy
 pub fn RegoPolicy::origin(Self) -> PackOrigin
 pub fn RegoPolicy::package_name(Self) -> String
