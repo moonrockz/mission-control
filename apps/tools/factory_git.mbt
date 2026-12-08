@@ -59,6 +59,7 @@ pub struct LedgerWorktree {
   priv hooks_dir : String
   priv lock_file : String
   priv pending_file : String
+  priv branch_suffix : String
   priv branch_name : @factory.BranchName
 }
 
@@ -238,15 +239,23 @@ pub async fn resolve_ledger_worktree_paths(
     fail("failed to resolve git-common-dir for '\{repo_root}': \{err.trim()}")
   }
   let common_dir = out.trim().to_owned()
-  let suffix = sanitize_branch_dir_suffix(branch_name)
-  let worktree_dir = "\{common_dir}/\{suffix}"
-  let hooks_dir = "\{common_dir}/\{suffix}-hooks"
-  let lock_file = "\{common_dir}/\{suffix}.lock"
-  let pending_file = "\{common_dir}/\{suffix}.sync-pending"
+  let branch_suffix = sanitize_branch_dir_suffix(branch_name)
+  let worktree_dir = "\{common_dir}/\{branch_suffix}"
+  let hooks_dir = "\{common_dir}/\{branch_suffix}-hooks"
+  let lock_file = "\{common_dir}/\{branch_suffix}.lock"
+  let pending_file = "\{common_dir}/\{branch_suffix}.sync-pending"
   verify_empty_hooks_dir(hooks_dir)
   verify_metadata_regular_or_missing(lock_file, "ledger lock file")
   verify_metadata_regular_or_missing(pending_file, "sync pending sentinel")
-  { common_dir, worktree_dir, hooks_dir, lock_file, pending_file, branch_name, }
+  {
+    common_dir,
+    worktree_dir,
+    hooks_dir,
+    lock_file,
+    pending_file,
+    branch_suffix,
+    branch_name,
+  }
 }
 
 ///|
@@ -307,9 +316,12 @@ async fn verify_existing_worktree_identity(
 }
 
 ///|
-/// Sweep leftover `sync-stage-*` / `sync-index-*` artifacts in `wt.common_dir`
-/// left behind by hard-terminated (`SIGKILL`) Phase C invocations (HAR-9).
-/// Safe only while holding the exclusive `wt.lock_file`.
+/// Sweep leftover `sync-stage.<branch_suffix>.*` / `sync-index.<branch_suffix>.*`
+/// artifacts in `wt.common_dir` left behind by hard-terminated (`SIGKILL`)
+/// invocations for this ledger branch only (HAR-9).
+/// Dot-delimited prefixes prevent `factory-ledger` from colliding with
+/// `factory-ledger-<hash>` when two branches run concurrently under separate
+/// lock files. Safe only while holding the exclusive `wt.lock_file`.
 async fn sweep_stale_sync_artifacts_locked(wt : LedgerWorktree) -> Unit {
   let entries = @async_fs.readdir(
     wt.common_dir,
@@ -318,12 +330,14 @@ async fn sweep_stale_sync_artifacts_locked(wt : LedgerWorktree) -> Unit {
   ) catch {
     _ => return
   }
+  let stage_prefix = "sync-stage.\{wt.branch_suffix}."
+  let index_prefix = "sync-index.\{wt.branch_suffix}."
   for name in entries {
-    if name.has_prefix("sync-stage-") {
+    if name.has_prefix(stage_prefix) {
       @async_fs.rmdir("\{wt.common_dir}/\{name}", recursive=true) catch {
         _ => ()
       }
-    } else if name.has_prefix("sync-index-") {
+    } else if name.has_prefix(index_prefix) {
       @async_fs.remove("\{wt.common_dir}/\{name}") catch {
         _ => ()
       }
@@ -540,6 +554,7 @@ async fn validate_commit_ledger_streams(
   branch_label : String,
   owner_policy : @factory.OwnerPolicy,
   clean_env : Map[String, String],
+  source_label~ : String = "remote",
 ) -> Result[
   Map[@factory.ChangeId, ReadOnlyArray[@factory.IdentifiedEvent]],
   String,
@@ -566,7 +581,7 @@ async fn validate_commit_ledger_streams(
       match validate_manifest_bytes(man_bytes) {
         Err(msg) =>
           return Err(
-            "remote change '\{cid}' has incompatible store metadata (aborted): \{msg}",
+            "\{source_label} change '\{cid}' has incompatible store metadata (aborted): \{msg}",
           )
         Ok(_) => ()
       }
@@ -582,12 +597,14 @@ async fn validate_commit_ledger_streams(
       let events = match decode_jsonl_bytes_to_identified(cid, bytes) {
         Ok(evs) => evs
         Err(msg) =>
-          return Err("remote change '\{cid}' decode failed (aborted): \{msg}")
+          return Err(
+            "\{source_label} change '\{cid}' decode failed (aborted): \{msg}",
+          )
       }
       match @factory.validate_change_stream(events, owner_policy~) {
         Err(conflict) =>
           return Err(
-            "remote change '\{cid}' rejected by policy/invariants (aborted; local preserved): \{format_merge_conflict(conflict)}",
+            "\{source_label} change '\{cid}' rejected by policy/invariants (aborted; local preserved): \{format_merge_conflict(conflict)}",
           )
         Ok(_) => streams[cid] = events
       }
@@ -652,8 +669,8 @@ async fn create_initial_orphan_commit(
   clean_env : Map[String, String],
 ) -> String {
   let token = next_sync_token("orphan-init")
-  let stage_dir = "\{wt.common_dir}/sync-stage-\{token}"
-  let temp_index = "\{wt.common_dir}/sync-index-\{token}"
+  let stage_dir = "\{wt.common_dir}/sync-stage.\{wt.branch_suffix}.\{token}"
+  let temp_index = "\{wt.common_dir}/sync-index.\{wt.branch_suffix}.\{token}"
   @async_fs.mkdir(stage_dir, recursive=true, allow_exist=true)
   defer (@async_fs.rmdir(stage_dir, recursive=true) catch { _ => () })
   defer (@async_fs.remove(temp_index) catch { _ => () })
@@ -1108,8 +1125,8 @@ async fn build_merged_commit_isolated(
   clean_env : Map[String, String],
 ) -> String {
   let token = next_sync_token("merge")
-  let stage_dir = "\{wt.common_dir}/sync-stage-\{token}"
-  let temp_index = "\{wt.common_dir}/sync-index-\{token}"
+  let stage_dir = "\{wt.common_dir}/sync-stage.\{wt.branch_suffix}.\{token}"
+  let temp_index = "\{wt.common_dir}/sync-index.\{wt.branch_suffix}.\{token}"
   @async_fs.mkdir(stage_dir, recursive=true, allow_exist=true)
   defer (@async_fs.rmdir(stage_dir, recursive=true) catch { _ => () })
   defer (@async_fs.remove(temp_index) catch { _ => () })
@@ -1440,6 +1457,19 @@ async fn sync_factory_ledger_with_hooks(
                 create_if_absent=true,
               )
               let head = commit_pending_ledger_changes_locked(wt, clean_env)
+              match
+                validate_commit_ledger_streams(
+                  repo_root,
+                  wt.hooks_dir,
+                  head,
+                  branch,
+                  owner_policy,
+                  clean_env,
+                  source_label="local",
+                ) {
+                Err(msg) => return Err(msg)
+                Ok(_) => ()
+              }
               return Ok((head, true, "published"))
             }
           }
@@ -1454,7 +1484,22 @@ async fn sync_factory_ledger_with_hooks(
         )
         let local_head = commit_pending_ledger_changes_locked(wt, clean_env)
         let remote_head = match fetched_remote_sha {
-          None => return Ok((local_head, true, "published"))
+          None => {
+            match
+              validate_commit_ledger_streams(
+                repo_root,
+                wt.hooks_dir,
+                local_head,
+                branch,
+                owner_policy,
+                clean_env,
+                source_label="local",
+              ) {
+              Err(msg) => return Err(msg)
+              Ok(_) => ()
+            }
+            return Ok((local_head, true, "published"))
+          }
           Some(sha) => sha
         }
         if local_head == remote_head {
@@ -1478,6 +1523,7 @@ async fn sync_factory_ledger_with_hooks(
               branch,
               owner_policy,
               clean_env,
+              source_label="local",
             ) {
             Err(msg) => return Err(msg)
             Ok(m) => m
@@ -1523,6 +1569,19 @@ async fn sync_factory_ledger_with_hooks(
           clean_env,
         )
         if remote_anc == 0 {
+          match
+            validate_commit_ledger_streams(
+              repo_root,
+              wt.hooks_dir,
+              local_head,
+              branch,
+              owner_policy,
+              clean_env,
+              source_label="local",
+            ) {
+            Err(msg) => return Err(msg)
+            Ok(_) => ()
+          }
           return Ok((local_head, true, "pushed"))
         }
 
@@ -1536,6 +1595,7 @@ async fn sync_factory_ledger_with_hooks(
             branch,
             owner_policy,
             clean_env,
+            source_label="local",
           ) {
           Err(msg) => return Err(msg)
           Ok(m) => m

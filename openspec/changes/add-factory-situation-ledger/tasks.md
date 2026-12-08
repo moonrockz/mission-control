@@ -101,6 +101,10 @@
   - **HAR-8 (P2 — Closed):** Canonicalized `exclude_rel_path` (`./ledger` == `ledger`), switched committed tree hashing to filtered `git ls-tree -r -z HEAD` plus `:(literal,exclude)<rel>`, and verified ledger-only commits preserve `Fresh` (`factory_env.mbt`, `factory_inputs.mbt`, `factory_host_wbtest.mbt`).
   - **HAR-9 (P2 — Closed):** Added OS-unique `tmpdir` entropy to sync tokens, required `git clean -fd` exit 0 before removing `.sync-pending`, and swept stale `sync-stage-*` / `sync-index-*` artifacts under lock during recovery (`factory_git.mbt`, `factory_host_wbtest.mbt`).
   - **HAR-10 (P2 — Closed):** Updated `scripts/smoke-tools.mbtx` to clone `repo-b` with `--single-branch`, run `factory sync` first asserting `adopted`, and verify `ev-1`, `Fresh`, and `Ready` in `brief --json`.
+- **PR #102 Automated Review (Codex PR Connector):**
+  - Returned 2 P2 findings; both closed with executable regression tests:
+  - **PR-P2-1 (Closed):** Validated `local_head` via `validate_commit_ledger_streams(..., source_label="local")` before returning on first-publish (`fetched_remote_sha is None`) and push-ahead (`remote_anc == 0`) paths in `sync_factory_ledger_with_hooks` so corrupt or unauthorized local streams can never be published to remote (`factory_git.mbt`, `factory_host_wbtest.mbt`).
+  - **PR-P2-2 (Closed):** Namespaced isolated sync staging dirs/indexes with dot-delimited branch suffixes (`sync-stage.<branch_suffix>.<token>` / `sync-index.<branch_suffix>.<token>`) and scoped `sweep_stale_sync_artifacts_locked` strictly to the locked branch so concurrent `--branch` runs never delete each other's active staging artifacts (`factory_git.mbt`, `factory_host_wbtest.mbt`).
 - **Verification & Strict Gate (`Strict` mode — Passed):**
   - `mise run check` (lint, validate, 4-target workspace test, `test:launch`, `test:rego-wasm`, build) exited `0` (10m10s).
   - `mise run test:scripts` passed all **30/30** task scripts (including `smoke-tools.mbtx`, `versions.mbtx`, `test-scripts.mbtx`).

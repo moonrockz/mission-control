@@ -1194,9 +1194,15 @@ async test "host (HAR-1..HAR-9): ignore-proof staging, single-lock recovery, app
     "\{bad_wt.worktree_dir()}/changes/sample/manifest.json",
     "{\"format_version\":1,\"layout\":\"per_stream\"}\n",
   )
-  assert_true(
-    run_factory_args(["factory", "sync", "--repo", bad_a]).exit_code()
-    is Success,
+  // Local pre-publish validation refuses to push incompatible manifest.json!
+  let bad_pub = run_factory_args(["factory", "sync", "--repo", bad_a])
+  assert_true(bad_pub.exit_code() is Failure)
+  assert_true(bad_pub.stderr()[0].contains("incompatible store metadata"))
+  // Simulate a malicious or legacy remote pushing that commit directly via raw Git,
+  // and verify fresh-clone adoption on bad_b still rejects it!
+  assert_eq(
+    run_ledger_git(bad_wt, ["push", "origin", "factory-ledger"], clean_env).0,
+    0,
   )
   assert_eq(
     run_git(
@@ -1284,21 +1290,49 @@ async test "host (HAR-1..HAR-9): ignore-proof staging, single-lock recovery, app
   assert_true(rogue.stderr()[0].contains("hooks dir"))
   @async_fs.remove("\{sec_wt.hooks_dir()}/rogue-hook")
 
-  // HAR-9: stale sync-stage-* and sync-index-* artifacts are swept on next recovery!
+  // HAR-9 & PR-review P2: stale staging artifacts are swept strictly for the
+  // locked branch, preserving active staging artifacts of other --branch ledgers
+  // in both directions (including factory-ledger vs factory-ledger-<hash>).
   assert_true(
     run_factory_args(["factory", "open", "sample", "--repo", sec_repo]).exit_code()
     is Success,
   )
-  let stale_stage = "\{sec_wt.common_dir}/sync-stage-leftover"
-  let stale_idx = "\{sec_wt.common_dir}/sync-index-leftover"
+  let other_wt = resolve_ledger_worktree_paths(
+    sec_repo,
+    @factory.BranchName("other-ledger"),
+    clean_env,
+  )
+  let stale_stage = "\{sec_wt.common_dir}/sync-stage.\{sec_wt.branch_suffix}.leftover"
+  let stale_idx = "\{sec_wt.common_dir}/sync-index.\{sec_wt.branch_suffix}.leftover"
+  let other_active_stage = "\{sec_wt.common_dir}/sync-stage.\{other_wt.branch_suffix}.active"
+  let other_active_idx = "\{sec_wt.common_dir}/sync-index.\{other_wt.branch_suffix}.active"
   @async_fs.mkdir(stale_stage, recursive=true, allow_exist=true)
   @async_fs.write_file(stale_idx, "stale")
+  @async_fs.mkdir(other_active_stage, recursive=true, allow_exist=true)
+  @async_fs.write_file(other_active_idx, "active-other")
   assert_true(
     run_factory_args(["factory", "brief", "sample", "--repo", sec_repo]).exit_code()
     is Success,
   )
   assert_false(@async_fs.exists(stale_stage))
   assert_false(@async_fs.exists(stale_idx))
+  assert_true(@async_fs.exists(other_active_stage))
+  assert_true(@async_fs.exists(other_active_idx))
+
+  let default_active_stage = "\{sec_wt.common_dir}/sync-stage.\{sec_wt.branch_suffix}.active"
+  let default_active_idx = "\{sec_wt.common_dir}/sync-index.\{sec_wt.branch_suffix}.active"
+  @async_fs.mkdir(default_active_stage, recursive=true, allow_exist=true)
+  @async_fs.write_file(default_active_idx, "active-default")
+  assert_true(
+    run_factory_args([
+      "factory", "open", "sample-other", "--repo", sec_repo, "--branch", "other-ledger",
+    ]).exit_code()
+    is Success,
+  )
+  assert_false(@async_fs.exists(other_active_stage))
+  assert_false(@async_fs.exists(other_active_idx))
+  assert_true(@async_fs.exists(default_active_stage))
+  assert_true(@async_fs.exists(default_active_idx))
 
   // HAR-4: mismatched worktree HEAD (detached or wrong branch) rejected without touching product ref!
   assert_eq(run_ledger_git(sec_wt, ["checkout", "--detach"], clean_env).0, 0)
@@ -1307,4 +1341,95 @@ async test "host (HAR-1..HAR-9): ignore-proof staging, single-lock recovery, app
   ])
   assert_true(mismatched.exit_code() is Failure)
   assert_true(mismatched.stderr()[0].contains("ledger checkout mismatch"))
+}
+
+///|
+async test "PR-review P2: sync validates local streams before first publish and push-ahead" {
+  let clean_env = clean_git_environment()
+  let tmp = @async_fs.tmpdir(prefix="mc-factory-local-validate")
+  defer (@async_fs.rmdir(tmp, recursive=true) catch { _ => () })
+
+  // Case 1: first publish (remote branch absent) rejects corrupt local events.jsonl
+  let origin1 = "\{tmp}/origin1.git"
+  let repo1 = "\{tmp}/repo1"
+  @async_fs.mkdir(origin1, recursive=true, allow_exist=true)
+  assert_eq(run_git(["-C", origin1, "init", "--bare"], clean_env).0, 0)
+  init_temp_git_repo(repo1, clean_env)
+  assert_eq(
+    run_git(["-C", repo1, "remote", "add", "origin", origin1], clean_env).0,
+    0,
+  )
+  assert_true(
+    run_factory_args(["factory", "open", "corrupt-first", "--repo", repo1]).exit_code()
+    is Success,
+  )
+  let wt1 = resolve_ledger_worktree_paths(
+    repo1,
+    @factory.BranchName("factory-ledger"),
+    clean_env,
+  )
+  @async_fs.write_file(
+    "\{wt1.worktree_dir()}/changes/corrupt-first/events.jsonl",
+    "{not valid jsonl\n",
+  )
+  let pub_fail = run_factory_args(["factory", "sync", "--repo", repo1])
+  assert_true(pub_fail.exit_code() is Failure)
+  assert_true(pub_fail.stderr()[0].contains("local change 'corrupt-first'"))
+  let (ls1_code, ls1_out, _) = run_git(
+    ["-C", repo1, "ls-remote", "--heads", "origin", "factory-ledger"],
+    clean_env,
+  )
+  assert_eq(ls1_code, 0)
+  assert_eq(ls1_out.trim().to_owned(), "")
+
+  // Case 2: push-ahead (remote_anc == 0) rejects unauthorized owner grant under policy
+  let origin2 = "\{tmp}/origin2.git"
+  let repo2 = "\{tmp}/repo2"
+  @async_fs.mkdir(origin2, recursive=true, allow_exist=true)
+  assert_eq(run_git(["-C", origin2, "init", "--bare"], clean_env).0, 0)
+  init_temp_git_repo(repo2, clean_env)
+  assert_eq(
+    run_git(["-C", repo2, "remote", "add", "origin", origin2], clean_env).0,
+    0,
+  )
+  assert_true(
+    run_factory_args(["factory", "open", "policy-ahead", "--repo", repo2]).exit_code()
+    is Success,
+  )
+  assert_true(
+    run_factory_args(["factory", "sync", "--repo", repo2]).exit_code()
+    is Success,
+  )
+  let (before_code, before_out, _) = run_git(
+    ["-C", origin2, "rev-parse", "refs/heads/factory-ledger"],
+    clean_env,
+  )
+  assert_eq(before_code, 0)
+  let remote_sha_before = before_out.trim().to_owned()
+
+  // Record an owner grant while no allowlist is configured, then add a strict
+  // allowlist that excludes `intruder` before syncing.
+  assert_true(
+    run_factory_args([
+      "factory", "authorize-review", "policy-ahead", "--kind", "code", "--scope",
+      "s1", "--authorized-by", "intruder", "--reason", "self-granted", "--repo",
+      repo2,
+    ]).exit_code()
+    is Success,
+  )
+  @async_fs.mkdir("\{repo2}/.config", recursive=true, allow_exist=true)
+  @async_fs.write_file(
+    "\{repo2}/.config/factory-owners.json",
+    "{\"owners\":[\"damian\"]}\n",
+  )
+  let push_fail = run_factory_args(["factory", "sync", "--repo", repo2])
+  assert_true(push_fail.exit_code() is Failure)
+  assert_true(push_fail.stderr()[0].contains("local change 'policy-ahead'"))
+  assert_true(push_fail.stderr()[0].contains("UnauthorizedOwner"))
+  let (after_code, after_out, _) = run_git(
+    ["-C", origin2, "rev-parse", "refs/heads/factory-ledger"],
+    clean_env,
+  )
+  assert_eq(after_code, 0)
+  assert_eq(after_out.trim().to_owned(), remote_sha_before)
 }
