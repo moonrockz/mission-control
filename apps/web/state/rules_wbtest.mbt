@@ -1028,3 +1028,93 @@ test "RulePlanReady clears stale rule_plan_decode_notice after decode failure re
   )
   assert_eq(view.model.notice, None)
 }
+
+///|
+test "workspace switch A -> B -> A preserves rule plan generations and ignores delayed reply from first visit" {
+  let view = connected_view()
+  let ws_a_id = @app.WorkspaceId("urn:mc:ws:w-00000001")
+  let ws_b_id = @app.WorkspaceId("urn:mc:ws:w-00000002")
+  let ws_a = rules_test_workspace(view, ws_a_id, "main")
+  let ws_b = rules_test_workspace(view, ws_b_id, "feature")
+  view.send(HashChanged(WorkspaceRoute(id(1), ws_a_id)))
+  view.reply(
+    "list_workspaces",
+    @app.ProjectWorkspaces::Populated(
+      @app.WorkspaceSet([ws_a, ws_b], default_id=ws_a_id),
+    ),
+  )
+  view.app.calls.clear()
+  view.take_page() |> ignore
+
+  // Visit Rules in workspace A; leave its first read_rule_plan request pending.
+  view.send(ActionChosen(SetKnowledgeView(Rules)))
+  let call_a1 = view.take("read_rule_plan")
+
+  // Switch to workspace B while A's request is still in flight.
+  view.send(HashChanged(WorkspaceRoute(id(1), ws_b_id)))
+  let _call_b1 = view.take("read_rule_plan")
+  view.app.calls.clear()
+
+  // Switch back to workspace A; A must receive a strictly newer generation.
+  view.send(HashChanged(WorkspaceRoute(id(1), ws_a_id)))
+  let call_a2 = view.take("read_rule_plan")
+
+  let p_stale : @app.WirePolicy = {
+    key: "root:rules/stale.yaml",
+    name: "rules/stale.yaml",
+    kind: RulePack,
+    layer: PolicyRoot,
+    declared_rule_count: 1,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: true,
+    replaces_scoring: [],
+    in_root_plan: true,
+    in_bundle_plans: [],
+    file: None,
+  }
+  let p_fresh : @app.WirePolicy = {
+    key: "root:rules/fresh.yaml",
+    name: "rules/fresh.yaml",
+    kind: RulePack,
+    layer: PolicyRoot,
+    declared_rule_count: 1,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: true,
+    replaces_scoring: [],
+    in_root_plan: true,
+    in_bundle_plans: [],
+    file: None,
+  }
+  let stale_plan = sample_plan(scope=PolicyRoot, policies=[p_stale], rules=[
+    sample_rule(name="stale-rule", policy=p_stale.key),
+  ])
+  let fresh_plan = sample_plan(scope=PolicyRoot, policies=[p_fresh], rules=[
+    sample_rule(name="fresh-rule", policy=p_fresh.key),
+  ])
+
+  // Deliver the newer reply first, then the original delayed reply last.
+  (call_a2.success)(
+    @app.WireRulePlanReply::Plan(fresh_plan).to_json().stringify(),
+  )
+  assert_eq(
+    view.model.rule_plan_load(ws_a_id, PolicyRoot),
+    Some(RulePlanReady(fresh_plan)),
+  )
+
+  (call_a1.success)(
+    @app.WireRulePlanReply::Plan(stale_plan).to_json().stringify(),
+  )
+  assert_eq(
+    view.model.rule_plan_load(ws_a_id, PolicyRoot),
+    Some(RulePlanReady(fresh_plan)),
+  )
+
+  // Delayed failure from the original visit is also ignored.
+  (call_a1.failure)("stale network timeout")
+  assert_eq(
+    view.model.rule_plan_load(ws_a_id, PolicyRoot),
+    Some(RulePlanReady(fresh_plan)),
+  )
+}

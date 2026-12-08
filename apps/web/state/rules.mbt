@@ -915,8 +915,14 @@ fn RulePlansState::initial() -> RulePlansState {
 }
 
 ///|
-fn RulePlansState::for_workspace(ws : @app.WorkspaceId) -> RulePlansState {
-  { ..RulePlansState::initial(), workspace: Some(ws), }
+/// Resets cached loads and selection when switching or closing workspaces while
+/// preserving per-`(workspace, scope)` request generations so delayed replies
+/// from an earlier visit cannot reuse a generation and overwrite newer state.
+fn RulePlansState::reset_for_workspace(
+  self : RulePlansState,
+  workspace : @app.WorkspaceId?,
+) -> RulePlansState {
+  { ..RulePlansState::initial(), workspace, generations: self.generations, }
 }
 
 ///|
@@ -1153,12 +1159,18 @@ fn Model::start_rule_plan_read(
 fn Model::sync_rule_plan_after_step(self : Model) -> (Model, Array[Effect]) {
   guard self.active_workspace_ref() is Some(ws_ref) else {
     if self.rule_plans.workspace is Some(_) || !self.rule_plans.loads.is_empty() {
-      return ({ ..self, rule_plans: RulePlansState::initial(), }, [])
+      return (
+        { ..self, rule_plans: self.rule_plans.reset_for_workspace(None), },
+        [],
+      )
     }
     return (self, [])
   }
   let base = if self.rule_plans.workspace != Some(ws_ref.workspace) {
-    { ..self, rule_plans: RulePlansState::for_workspace(ws_ref.workspace), }
+    {
+      ..self,
+      rule_plans: self.rule_plans.reset_for_workspace(Some(ws_ref.workspace)),
+    }
   } else {
     self
   }
