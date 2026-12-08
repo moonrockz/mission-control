@@ -6,17 +6,17 @@ The adversarial review precedes these tasks. Record it in the verification evide
 
 Beads issue: `moonbase-psw`.
 
-- [ ] 1.1 Update the adversarial review skill with concrete closure conditions, scoped evidence, and persistent review records. Link the code review skill to that method and give each review kind its own one-review limit. Verify the parser, resumed-context, added-scope, and unresolved-blocker scenarios against the resulting guidance, and record the locations in the verification evidence section of `tasks.md`.
-- [ ] 1.2 Remove the duplicate preliminary lint and validate commands from the Strict gate and route both graduation checklists to it. Compare all three entry points with `scripts/check.mbtx` and verify that conditional checks, mode-specific requirements, hooks, and `ci-ok` remain in effect; record the result in the verification evidence section of `tasks.md`.
-- [ ] 1.3 Run the full Strict gate, including OpenSpec validation, and one code review of the diff. Record commands, results, scope, review findings, and their closure evidence in the verification evidence section of `tasks.md`; leave any unmet condition unresolved.
+- [x] 1.1 Update the adversarial review skill with concrete closure conditions, scoped evidence, and persistent review records. Link the code review skill to that method and give each review kind its own one-review limit. Verify the parser, resumed-context, added-scope, and unresolved-blocker scenarios against the resulting guidance, and record the locations in the verification evidence section of `tasks.md`.
+- [x] 1.2 Remove the duplicate preliminary lint and validate commands from the Strict gate and route both graduation checklists to it. Compare all three entry points with `scripts/check.mbtx` and verify that conditional checks, mode-specific requirements, hooks, and `ci-ok` remain in effect; record the result in the verification evidence section of `tasks.md`.
+- [x] 1.3 Run the full Strict gate, including OpenSpec validation, and one code review of the diff. Record commands, results, scope, review findings, and their closure evidence in the verification evidence section of `tasks.md`; leave any unmet condition unresolved.
 
 ## 2. Compiler contracts and proof selection
 
 Beads issue: `moonbase-psw`. The owner added this scope after the initial reviews.
 Its first adversarial review precedes task 2.1; the original scope is not reviewed again.
 
-- [ ] 2.1 Add a concise selection rule to the coding standards and an on-demand testing reference for `declare` and `moon prove`. Route it from testing and review guidance. Verify missing and mismatched declarations, a passing proof, and an unproved false postcondition against the pinned compiler; document the model limits and proof toolchain requirements.
-- [ ] 2.2 Run the first code review of the added scope and validate the updated OpenSpec tree. Record proof probe commands and outcomes, review closure evidence, and the unchanged Strict blocker here.
+- [x] 2.1 Add a concise selection rule to the coding standards and an on-demand testing reference for `declare` and `moon prove`. Route it from testing and review guidance. Verify missing and mismatched declarations, a passing proof, and an unproved false postcondition against the pinned compiler; document the model limits and proof toolchain requirements.
+- [x] 2.2 Run the first code review of the added scope and validate the updated OpenSpec tree. Record proof probe commands and outcomes, review closure evidence, and the unchanged Strict blocker here.
 
 ## 3. Executable factory checks and promotion
 
@@ -24,17 +24,17 @@ Beads issue: `moonbase-psw`. The owner requested an executable check home with
 distinct drafts and baseline. This scope gets its first adversarial review
 before implementation; completed reviews are not restarted.
 
-- [ ] 3.1 Establish the `checks/drafts` and `checks/baseline` lifecycle and the typed `scripts/checks.mbtx` entrypoint, with runner fixtures proving draft isolation, same-ID replacement, prerequisite handling, and failure aggregation. Document promotion in `SOFTWARE_FACTORY.md` and the commands in `checks/README.md`.
-- [ ] 3.2 Implement the agent-routing candidate with valid and defective fixtures, including missing and crossed routes, metadata-only references, malformed maps, case-sensitive resolution, and Markdown/TOML instruction bodies. Run its explicit draft trial against the repository and record the actual results.
-- [ ] 3.3 Run the first code review of the added scope, close findings with executable checks, and propose the tested candidate as the baseline check. Wire baseline execution into validation, run script tests, lint and validation, and record the full-gate blocker without ticking tasks prematurely.
+- [x] 3.1 Establish the `checks/drafts` and `checks/baseline` lifecycle and the typed `scripts/checks.mbtx` entrypoint, with runner fixtures proving draft isolation, same-ID replacement, prerequisite handling, and failure aggregation. Document promotion in `SOFTWARE_FACTORY.md` and the commands in `checks/README.md`.
+- [x] 3.2 Implement the agent-routing candidate with valid and defective fixtures, including missing and crossed routes, metadata-only references, malformed maps, case-sensitive resolution, and Markdown/TOML instruction bodies. Run its explicit draft trial against the repository and record the actual results.
+- [x] 3.3 Run the first code review of the added scope, close findings with executable checks, and propose the tested candidate as the baseline check. Wire baseline execution into validation, run script tests, lint and validation, and record the full-gate blocker without ticking tasks prematurely.
 
 ## 4. Delivery prerequisite
 
 The owner requested delivery as a merged PR. The bounded correction below
 resolves `moonbase-mkj` without changing the existing RDF nesting contract.
 
-- [ ] 4.1 Extract context preparation from the recursive JSON-LD frame, verify the existing failing wasm regression and the supported depth boundary, run RDF and relevant conformance checks, and record first reviews of this correction.
-- [ ] 4.2 Correct the server replacement fixtures, complete their first code review and the remaining Strict checks, and record closure evidence for delivery. The owner authorized merge on 2026-12-08; deployment is not requested.
+- [x] 4.1 Extract context preparation from the recursive JSON-LD frame, verify the existing failing wasm regression and the supported depth boundary, run RDF and relevant conformance checks, and record first reviews of this correction.
+- [x] 4.2 Correct the server replacement fixtures, complete their first code review and the remaining Strict checks, and record closure evidence for delivery. The owner authorized merge on 2026-12-08; deployment is not requested.
 
 ## Workflow follow-up
 
@@ -45,6 +45,49 @@ resolves `moonbase-mkj` without changing the existing RDF nesting contract.
 
 These records retain the outcomes of each checkpoint. Later delivery evidence
 supersedes earlier unresolved status only for the checks and findings it closes.
+
+### Final local delivery gate
+
+Date: 2026-12-08. Code revision: `0252fdd9799d249ecc13e3f8d55a08f0cb03288f`.
+Base: `d5c03aab819baafc7286a28cbcf9023a7620d3da`. Platform: macOS ARM64.
+Toolchain: mise-pinned MoonBit `1.0.0-rc1+3c0520448`.
+
+The initial `mise run check` failed in the server fixture. It is not recorded as
+a pass. After the correction, its affected test step and all downstream steps
+passed. Lint and validation were refreshed for the corrected source and
+planning artifacts. Together these complete the Strict gate for this revision.
+
+| Check | Result |
+| --- | --- |
+| `mise run format`, `mise run lint` | Passed. Pre-commit format and compiler checks also passed. |
+| `mise run validate` | Passed, including 72 OpenSpec items, 4 OpenSpec acceptance tests, and the baseline routing check. |
+| `mise run test` | Passed: wasm 1,623; wasm-gc 1,102; JavaScript 1,719; native 1,683. |
+| `mise run test:launch` | Passed all 3 test blocks on each of native and wasm. |
+| `mise run test:rego-wasm` | Passed all selected SDK and OPA oracle suites. |
+| `mise run build` | Passed all four targets. |
+| `mise run test:browser` | Passed 3 store, 84 launch/UI, and 39 Rego browser cases across the three engines. |
+| `mise run test:scripts` | All 28 script suites passed after the factory corrections. Later RDF and server fixture edits do not affect their inputs. |
+
+Logs are in the local `.dev/out/factory-verification/` directory:
+`lint-lock-correction.log`, `validate-delivery.log`,
+`test-lock-correction.log`, `launch-delivery.log`, `rego-delivery.log`,
+`build-delivery.log`, `browser-delivery.log`, and `scripts-checks.log`.
+The browser run preceded the server test-only correction; browser source,
+dependencies, configuration, toolchain and targets did not change afterward.
+All first reviews and closure evidence are recorded below. No review was
+restarted for a correction.
+
+Measured scope: the Strict instructions remove two redundant manual command
+invocations, one lint and one validate. The routing pilot checks 36 registered
+routes and 48 files, with 25 routing scenarios and eight runner lifecycle
+fixtures plus real CLI failure tests. Compiler/prover probes distinguish
+declarations from implementations and proved obligations. This change does not
+measure end-to-end time or token savings, or prove future agent compliance.
+
+All implementation tasks are complete. The RDF blocker is closed by the
+regression, boundary, conformance and full-target evidence. Archive and spec
+sync are prepared for the same PR. Merge remains subject to CI on its actual
+head; the merged SHA will be recorded in the implementation tracker.
 
 ### Server replacement fixture correction
 
