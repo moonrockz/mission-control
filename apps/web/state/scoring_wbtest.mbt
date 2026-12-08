@@ -101,7 +101,9 @@ test "decode failures of evaluate_workspace_sdlc, save_workspace_workflow, and r
   assert_false(save_notice.to_lower().contains("not saved"))
   assert_eq(view.model.notice, Some(save_notice))
 
-  // 3. Malformed reply to read_scorecard.
+  // 3. Malformed reply to read_scorecard (loaded lazily when Scoring tab is selected).
+  assert_false(view.waiting().contains(@app.wire_name("read_scorecard")))
+  view.send(InspectorPanelChosen(Inspector, @ui.scoring_panel_id))
   assert_true(view.waiting().contains(@app.wire_name("read_scorecard")))
   (view.take("read_scorecard").success)("{\"invalid\":true}")
   guard view.model.scoring_section()
@@ -152,9 +154,10 @@ test "save_workspace_workflow decode failure preserves existing Ready SDLC state
 test "line chosen in Scoring tab switches Structured mode to Source, keeps Scoring tab, focuses line, and scrolls; comment mark still switches to Comments" {
   let (view, _ws) = comments_view()
   view.reply_text(proposal_text)
-  view.reply("read_scorecard", test_doc_scorecard(proposal_path, proposal_text))
-  // Select the Scoring inspector tab while in Structured mode.
+  // Select the Scoring inspector tab while in Structured mode -> loads read_scorecard lazily.
+  assert_false(view.waiting().contains(@app.wire_name("read_scorecard")))
   view.send(InspectorPanelChosen(Inspector, @ui.scoring_panel_id))
+  view.reply("read_scorecard", test_doc_scorecard(proposal_path, proposal_text))
   assert_eq(view.model.read_mode, Structured)
   assert_eq(view.model.inspector_panel_id(), Some(@ui.scoring_panel_id))
 
@@ -185,6 +188,7 @@ test "fingerprint mismatch after text change disables controls, reloads once, th
   let original_text = "# Spec\n\n### Requirement: Hide status\n"
   let updated_text = "# Spec\n\nAdded intro paragraph.\n\n### Requirement: Hide status\n"
   view.reply_text(original_text)
+  view.send(InspectorPanelChosen(Inspector, @ui.scoring_panel_id))
   view.reply(
     "read_scorecard",
     test_doc_scorecard(proposal_path, original_text, line=3),
@@ -267,6 +271,7 @@ test "dropping and restoring WebSocket during fingerprint retry retries once on 
   let text_v1 = "# Spec\n\nFirst revision.\n"
   let text_v2 = "# Spec\n\nSecond revision.\n"
   view.reply_text(text_v1)
+  view.send(InspectorPanelChosen(Inspector, @ui.scoring_panel_id))
   view.reply(
     "read_scorecard",
     test_doc_scorecard(proposal_path, text_v1, line=3),
@@ -322,6 +327,7 @@ test "dropping and restoring WebSocket during fingerprint retry retries once on 
 test "container toggle opens item scorecard and back returns to document scorecard" {
   let (view, _ws) = comments_view()
   view.reply_text(proposal_text)
+  view.send(InspectorPanelChosen(Inspector, @ui.scoring_panel_id))
   view.reply("read_scorecard", test_doc_scorecard(proposal_path, proposal_text))
 
   // Open container scorecard for add-status -> Loading preserves document grade and container target.
@@ -428,26 +434,25 @@ test "Preview and KbPreview without range comments load document text when Scori
     (v, w1.id)
   }
   assert_eq(preview_view.model.read_mode, Preview)
-  // Without range comments and without Scoring tab selected, text is not loaded yet.
+  // Without range comments and without Scoring tab selected, neither text nor scorecard is loaded yet.
   assert_false(
     preview_view.waiting().contains(@app.wire_name("read_document_text")),
   )
-  preview_view.reply(
-    "read_scorecard",
-    test_doc_scorecard(proposal_path, proposal_text, line=3),
+  assert_false(
+    preview_view.waiting().contains(@app.wire_name("read_scorecard")),
   )
-  // Plain text while text is not loaded.
-  guard preview_view.model.scoring_section() is Some(ScoringReady(before_text)) else {
-    fail("expected ScoringReady before text loads")
-  }
-  assert_eq(@ui.linkable_scoring_line(before_text, Some(3)), None)
 
-  // Switch to Scoring tab -> issues read_document_text!
+  // Switch to Scoring tab -> issues both read_document_text and read_scorecard!
   preview_view.send(InspectorPanelChosen(Inspector, @ui.scoring_panel_id))
   assert_true(
     preview_view.waiting().contains(@app.wire_name("read_document_text")),
   )
-  // Still plain text while loading.
+  assert_true(preview_view.waiting().contains(@app.wire_name("read_scorecard")))
+  preview_view.reply(
+    "read_scorecard",
+    test_doc_scorecard(proposal_path, proposal_text, line=3),
+  )
+  // Still plain text while text is loading.
   guard preview_view.model.scoring_section()
     is Some(ScoringReady(while_loading)) else {
     fail("expected ScoringReady while text loads")
@@ -488,14 +493,16 @@ test "Preview and KbPreview without range comments load document text when Scori
   view.send(LiveKbDocOpened("intro"))
   assert_eq(view.model.kb_read_mode, KbPreview)
   assert_false(view.waiting().contains(@app.wire_name("read_document_text")))
+  assert_false(view.waiting().contains(@app.wire_name("read_scorecard")))
+
+  // Switch to Scoring tab -> issues both read_document_text and read_scorecard!
+  view.send(InspectorPanelChosen(Inspector, @ui.scoring_panel_id))
+  assert_true(view.waiting().contains(@app.wire_name("read_document_text")))
+  assert_true(view.waiting().contains(@app.wire_name("read_scorecard")))
   view.reply(
     "read_scorecard",
     test_doc_scorecard("kb/intro.md", kb_text, line=3),
   )
-
-  // Switch to Scoring tab -> issues read_document_text!
-  view.send(InspectorPanelChosen(Inspector, @ui.scoring_panel_id))
-  assert_true(view.waiting().contains(@app.wire_name("read_document_text")))
   // If text load is refused, findings stay plain text.
   view.refuse("read_document_text", "File too large")
   guard view.model.scoring_section() is Some(ScoringReady(after_refuse)) else {
@@ -541,15 +548,19 @@ test "mounted KB document emits no read_scorecard call, and selected Scoring tab
   }
   view.reply("list_workspace_knowledge", kb)
 
-  // Open local intro.md and select Scoring tab.
+  // Open local intro.md while Links tab is active -> NO read_scorecard yet!
   view.send(LiveKbDocOpened("intro"))
-  assert_true(view.waiting().contains(@app.wire_name("read_scorecard")))
+  assert_false(view.waiting().contains(@app.wire_name("read_scorecard")))
+  // Select Scoring tab -> read_scorecard is now issued!
   view.send(InspectorPanelChosen(Inspector, @ui.scoring_panel_id))
+  assert_true(view.waiting().contains(@app.wire_name("read_scorecard")))
   assert_eq(view.model.inspector_panel_id(), Some(@ui.scoring_panel_id))
 
-  // Navigate to setup.md -> Scoring tab stays selected!
+  // Navigate to setup.md -> Scoring tab stays selected and issues read_scorecard!
+  view.app.calls.clear()
   view.send(LiveKbDocSelected("setup"))
   assert_eq(view.model.inspector_panel_id(), Some(@ui.scoring_panel_id))
+  assert_true(view.waiting().contains(@app.wire_name("read_scorecard")))
 
   // Drain pending calls, then open mounted document -> NO read_scorecard emitted!
   view.app.calls.clear()

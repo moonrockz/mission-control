@@ -133,7 +133,7 @@ test "Scoring tab renders worked example with exact scores, lowest part, finding
   let panel = scoring_dock_panel(section, _ => @cmd.none)
   assert_eq(panel.id, "scoring")
   assert_eq(panel.label, "Scoring")
-  assert_eq(panel.count, "A")
+  assert_eq(panel.count, "")
   let html = @html.div(panel.content).render_to_string()
   assert_true(html.contains("A · 97.17"))
   assert_true(html.contains("Requirement: Show status"))
@@ -344,7 +344,7 @@ test "Scoring tab handles unscored document, container view, mounted document, r
     }),
     _ => @cmd.none,
   )
-  assert_eq(container_panel.count, "A")
+  assert_eq(container_panel.count, "")
   let container_html = @html.div(container_panel.content).render_to_string()
   assert_true(container_html.contains("← Back to document"))
   assert_true(container_html.contains("4 scored members"))
@@ -366,7 +366,7 @@ test "Scoring tab handles unscored document, container view, mounted document, r
       ),
     ] {
     let p = scoring_dock_panel(section, _ => @cmd.none)
-    assert_eq(p.count, "B")
+    assert_eq(p.count, "")
     let h = @html.div(p.content).render_to_string()
     assert_true(h.contains("← Back to document"))
   }

@@ -221,21 +221,6 @@ pub extend ScoringSection with Eq::{equal, not_equal}
 pub extend ScoringSection with @debug.Debug::{to_repr}
 
 ///|
-fn scoring_tab_badge(section : ScoringSection) -> String {
-  match section {
-    ScoringReady(panel) => panel.document_grade.unwrap_or("")
-    ScoringLoading(target=ViewingContainer(document_grade~))
-    | ScoringRefused(_, target=ViewingContainer(document_grade~))
-    | ScoringDecodeFailed(_, target=ViewingContainer(document_grade~)) =>
-      document_grade.unwrap_or("")
-    ScoringUnavailableMount
-    | ScoringLoading(target=ViewingDocument)
-    | ScoringRefused(_, target=ViewingDocument)
-    | ScoringDecodeFailed(_, target=ViewingDocument) => ""
-  }
-}
-
-///|
 fn severity_label(sev : @app.WireFindingSeverity) -> String {
   match sev {
     Error => "error"
@@ -811,7 +796,7 @@ pub fn scoring_dock_panel(
     icon: Gauge,
     label: "Scoring",
     title: "Scorecard of the document",
-    count: scoring_tab_badge(section),
+    count: "",
     content: [
       @html.div(class="mc-companion-body", [scoring_section(section, on)]),
     ],

@@ -265,19 +265,19 @@ WHILE a user views a document in the Knowledge Base reader or Review, the UI SHA
 - **THEN** the `Scoring` tab shows the message of the server and no score
 
 ### Requirement: Scoring tab badge and kept tab selection
-WHILE the inspector shows the `Scoring` tab, the UI SHALL show the grade of the open document on the tab label, and SHALL show no grade there for a document that has no score. WHEN a user selects the `Scoring` tab, the UI SHALL keep that tab selected when the user opens another document in the same perspective, until the page is closed.
+WHILE the inspector shows the `Scoring` tab, the UI SHALL show no grade badge on the tab label, and SHALL read the scorecard of an open in-workspace document only when the `Scoring` tab is selected. WHEN a user selects the `Scoring` tab, the UI SHALL keep that tab selected when the user opens another document in the same perspective, until the page is closed.
 
-#### Scenario: Tab label shows the grade of the open document
-- **WHEN** `spec.md` of the change `add-status` has the score 97.17 and the grade A, and a user opens it in Review
-- **THEN** the label of the `Scoring` tab shows `A`
+#### Scenario: Scorecard is not read while another inspector tab is selected
+- **WHEN** a user opens `spec.md` of the change `add-status` in Review while the `Metadata` tab is selected
+- **THEN** the UI does not call `read_scorecard`, and the label of the `Scoring` tab shows no grade badge
 
-#### Scenario: Tab label of a document without a score
-- **WHEN** a user opens a Knowledge Base document that no scoring rule selects
-- **THEN** the label of the `Scoring` tab shows no grade
+#### Scenario: Scorecard is read when the Scoring tab is selected
+- **WHEN** a user selects the `Scoring` tab while viewing `spec.md` of the change `add-status`
+- **THEN** the UI calls `read_scorecard` for that document and shows the scorecard in the `Scoring` tab, and the tab label shows no grade badge
 
 #### Scenario: Selected Scoring tab stays selected for the next document
 - **WHEN** a user selects the `Scoring` tab while reading `docs/guide.md` and then follows a link to `docs/setup.md` in the Knowledge Base reader
-- **THEN** the inspector shows the `Scoring` tab of `docs/setup.md`
+- **THEN** the inspector shows the `Scoring` tab of `docs/setup.md` and calls `read_scorecard` for `docs/setup.md`
 
 ### Requirement: Rule problems in the Scoring tab
 WHEN the scorecard of the open target has a rule problem, the UI SHALL show in the `Scoring` tab, before the scored parts, the number of rule problems and each rule problem one time with the name of its rule when it has one, its subject and its message, and SHALL state that the score is not complete.

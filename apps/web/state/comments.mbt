@@ -834,7 +834,8 @@ fn Model::ensure_open_document_text(self : Model) -> (Model, Array[Effect]) {
       ),
     )
   }
-  if scorecards.doc_load(key) is None {
+  let scoring_selected = self.inspector_panel_id() == Some(@ui.scoring_panel_id)
+  if scoring_selected && scorecards.doc_load(key) is None {
     scorecards = scorecards.with_doc_load(key, ScorecardLoading)
     effects.push(
       Call(
