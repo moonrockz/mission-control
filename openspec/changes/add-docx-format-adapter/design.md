@@ -252,7 +252,7 @@ Three laws, in `tests/okf-docx-laws/`, with a generator of portable Markdown doc
 
 - `import(export(m))` to a new path, then a second `export` of that result, gives the bytes of the first export.
 - For a document `c` that the import wrote, `import(export(c))` gives the text of `c`.
-- For each generated Markdown document, also with content that is not portable, the export gives a plan and does not fail, and the text of the Word tree has each word of the Markdown text.
+- For each generated Markdown document, also with content that is not portable, the export gives a plan and does not fail, and the text of the Word tree has each word of the Markdown text that the export keeps. The export leaves out raw HTML, thematic breaks and the frontmatter (the requirements of `okf/docx`), so the law does not look for their words.
 
 A round trip of content that is not portable is not exact. A code block comes back as a paragraph. A Word file that came from a person comes back without its styles. The losses tell the person before the file is written.
 
