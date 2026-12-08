@@ -597,10 +597,10 @@ pub fn Decimal::mul(
 }
 
 ///|
-/// Exact decimal division when terminating, else rounded to 50 significant
-/// digits (half away from zero). Raises `DivisionByZero` when `other` is zero,
-/// or `TooManyDigits` when the result coefficient would exceed `max_digits`
-/// decimal digits.
+/// Exact decimal division when terminating, else rounded to at least 50
+/// significant digits (half away from zero). Raises `DivisionByZero` when
+/// `other` is zero, or `TooManyDigits` when the result coefficient would
+/// exceed `max_digits` decimal digits.
 ///
 /// To divide and round directly to a fixed number of decimal places without
 /// double rounding, use `Decimal::div_round`.

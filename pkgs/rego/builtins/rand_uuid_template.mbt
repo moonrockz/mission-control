@@ -429,7 +429,7 @@ fn eval_tmpl_expr(
   dot : @value.Value?,
   root : @value.Value,
   vars : Map[String, @value.Value],
-) -> @value.Value? {
+) -> @value.Value? raise BuiltinError {
   let e = expr.trim().to_owned()
   if e == "." {
     return dot
@@ -496,6 +496,8 @@ fn eval_tmpl_expr(
     )
   }
   Some(@value.Value::Number(@value.Decimal(e))) catch {
+    @value.DecimalError::TooManyDigits(digits~) =>
+      raise DecimalLimit(name="strings.render_template", digits~)
     _ => None
   }
 }
@@ -533,7 +535,7 @@ fn render_tmpl_nodes(
   root : @value.Value,
   vars : Map[String, @value.Value],
   out : StringBuilder,
-) -> Unit {
+) -> Unit raise BuiltinError {
   for node in nodes {
     match node {
       Text(t) => out.write_string(t)
@@ -607,26 +609,26 @@ fn render_tmpl_nodes(
 fn render_go_template(
   tmpl : String,
   vars_val : @value.Value,
-) -> Result[String, String] {
+) -> String raise BuiltinError {
   let toks = match tokenize_go_template(tmpl) {
     Ok(t) => t
-    Err(e) => return Err(e)
+    Err(e) => raise EvalFailure(name="strings.render_template", message=e)
   }
   let idx : Ref[Int32] = { val: 0, }
   let (nodes, _) = match parse_tmpl_block(toks, idx, false) {
     Ok(v) => v
-    Err(e) => return Err(e)
+    Err(e) => raise EvalFailure(name="strings.render_template", message=e)
   }
   let buf = StringBuilder()
   let vars : Map[String, @value.Value] = Map([])
   render_tmpl_nodes(nodes, Some(vars_val), vars_val, vars, buf)
-  Ok(buf.to_string())
+  buf.to_string()
 }
 
 ///|
 // ---- OPA JSON AST serialization for rego.parse_module ----
 
-fn ast_term_to_json_value(term : @ast.Term) -> @value.Value {
+fn ast_term_to_json_value(term : @ast.Term) -> @value.Value raise BuiltinError {
   match term.kind() {
     Null =>
       @value.Value::string_object([
@@ -640,6 +642,8 @@ fn ast_term_to_json_value(term : @ast.Term) -> @value.Value {
       ])
     Number(nl) => {
       let num_v = @value.Value::Number(@value.Decimal(nl.raw())) catch {
+        @value.DecimalError::TooManyDigits(digits~) =>
+          raise DecimalLimit(name="rego.parse_module", digits~)
         _ => @value.Value::String(nl.raw())
       }
       @value.Value::string_object([
@@ -716,7 +720,7 @@ fn ast_term_to_json_value(term : @ast.Term) -> @value.Value {
 }
 
 ///|
-fn ast_ref_to_value_array(r : @ast.Ref) -> @value.Value {
+fn ast_ref_to_value_array(r : @ast.Ref) -> @value.Value raise BuiltinError {
   let out : Array[@value.Value] = [ast_term_to_json_value(r.base())]
   for seg in r.segments() {
     match seg {
@@ -734,7 +738,7 @@ fn ast_ref_to_value_array(r : @ast.Ref) -> @value.Value {
 }
 
 ///|
-fn ast_module_to_opa_json(m : @ast.Module) -> @value.Value {
+fn ast_module_to_opa_json(m : @ast.Module) -> @value.Value raise BuiltinError {
   let pkg_path : Array[@value.Value] = [
     @value.Value::string_object([
       ("type", @value.Value::String("var")),
@@ -898,10 +902,10 @@ fn register_rand_uuid_template_ast_builtins(
         ),
       )
     }
-    match render_go_template(tmpl, args[1]) {
-      Ok(rendered) => Ok(Some(@value.Value::String(rendered)))
-      Err(msg) => Err(EvalFailure(name="strings.render_template", message=msg))
+    let rendered = render_go_template(tmpl, args[1]) catch {
+      err => return Err(err)
     }
+    Ok(Some(@value.Value::String(rendered)))
   })
 
   add_fn(list, "rego.parse_module", 2, fn(args, _) {
@@ -931,6 +935,9 @@ fn register_rand_uuid_template_ast_builtins(
           ),
         )
     }
-    Ok(Some(ast_module_to_opa_json(lowered)))
+    let opa_json = ast_module_to_opa_json(lowered) catch {
+      err => return Err(err)
+    }
+    Ok(Some(opa_json))
   })
 }

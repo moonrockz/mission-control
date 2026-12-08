@@ -607,25 +607,33 @@ fn register_core_builtins(list : Array[(String, BuiltinEntry)]) -> Unit {
   add_fn(list, "bits.lsh", 2, (args, _) => {
     match (args[0], args[1]) {
       (Number(a), Number(b)) => {
-        if !a.is_integer() {
+        if !a.is_integer() || !b.is_integer() || b.is_negative() {
           return Err(
             eval_err("bits.lsh", "operands must be non-negative shift ints"),
           )
-        }
-        let s = match b.to_int() {
-          Some(v) if v >= 0 => v
-          _ =>
-            return Err(
-              eval_err("bits.lsh", "operands must be non-negative shift ints"),
-            )
         }
         let x = require_bigint(
           "bits.lsh", a, "operands must be non-negative shift ints",
         ) catch {
           err => return Err(err)
         }
-        if x.is_zero() || s == 0 {
+        if x.is_zero() || b.is_zero() {
           return Ok(Some(Number(a)))
+        }
+        let s = match b.to_int() {
+          Some(v) => v
+          None => {
+            let abs_bits = x.abs().bit_length().to_int64()
+            let shift_bits = match b.to_int64() {
+              Some(v64) if v64 <= 3_000_000_000_000L => v64
+              _ => 3_000_000_000_000L
+            }
+            let min_digits = (abs_bits + shift_bits - 1L) *
+              301029995L /
+              1000000000L +
+              1L
+            return Err(DecimalLimit(name="bits.lsh", digits=min_digits))
+          }
         }
         let abs_bits = x.abs().bit_length().to_int64()
         let result_bits = abs_bits + s.to_int64()

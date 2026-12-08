@@ -1745,6 +1745,8 @@ fn register_string_graph_builtins(list : Array[(String, BuiltinEntry)]) -> Unit 
       return Err(eval_err("json.unmarshal", "operand must be a string"))
     }
     let v = @value.Value::from_json_string(s) catch {
+      @value.InvalidNumber(@value.DecimalError::TooManyDigits(digits~)) =>
+        return Err(DecimalLimit(name="json.unmarshal", digits~))
       _ => return Err(eval_err("json.unmarshal", "invalid JSON input"))
     }
     Ok(Some(v))
@@ -1755,6 +1757,8 @@ fn register_string_graph_builtins(list : Array[(String, BuiltinEntry)]) -> Unit 
       let _ = @value.Value::from_json_string(s)
       true
     } catch {
+      @value.InvalidNumber(@value.DecimalError::TooManyDigits(digits~)) =>
+        return Err(DecimalLimit(name="json.is_valid", digits~))
       _ => false
     }
     Ok(Some(Bool(ok)))
@@ -1820,6 +1824,8 @@ fn register_string_graph_builtins(list : Array[(String, BuiltinEntry)]) -> Unit 
       return Err(eval_err("yaml.unmarshal", "operand must be a string"))
     }
     let v = @value.Value::from_yaml_string(s) catch {
+      @value.InvalidNumber(@value.DecimalError::TooManyDigits(digits~)) =>
+        return Err(DecimalLimit(name="yaml.unmarshal", digits~))
       _ => return Err(eval_err("yaml.unmarshal", "invalid YAML input"))
     }
     Ok(Some(v))
@@ -1837,6 +1843,8 @@ fn register_string_graph_builtins(list : Array[(String, BuiltinEntry)]) -> Unit 
       true
     } catch {
       @value.MultipleYamlDocuments(_) => true
+      @value.InvalidNumber(@value.DecimalError::TooManyDigits(digits~)) =>
+        return Err(DecimalLimit(name="yaml.is_valid", digits~))
       _ => false
     }
     Ok(Some(Bool(ok)))

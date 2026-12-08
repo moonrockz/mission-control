@@ -288,15 +288,44 @@ struct WorkspaceModule {
 fn WorkspaceModule::WorkspaceModule(moon_mod : String) -> WorkspaceModule {
   let mut name = ""
   let imports = []
+  let mut in_import = false
+  fn collect_imports_from_slice(slice : StringView) -> Unit {
+    let mut rest = slice
+    while rest.find("\"") is Some(q1) {
+      let after_q1 = rest[q1 + 1:]
+      guard after_q1.find("\"") is Some(q2) else { break }
+      let spec = after_q1[:q2]
+      if spec.find("@") is Some(at) {
+        imports.push(spec[:at].to_owned())
+      }
+      rest = after_q1[q2 + 1:]
+    }
+  }
+
   for line in moon_mod.split("\n") {
     let entry = line.trim(chars=" \t\r").to_owned()
-    if entry.has_prefix("name = \"") {
+    if !in_import && entry.has_prefix("name = \"") {
       let rest = entry["name = \"".length():]
       if rest.find("\"") is Some(end) {
         name = rest[:end].to_owned()
       }
-    } else if entry.has_prefix("\"") && entry[1:].find("@") is Some(at) {
-      imports.push(entry[1:1 + at].to_owned())
+    } else if !in_import && entry.has_prefix("import") && entry.contains("{") {
+      if entry.find("{") is Some(open_idx) {
+        let after_open = entry[open_idx + 1:]
+        if after_open.find("}") is Some(close_idx) {
+          collect_imports_from_slice(after_open[:close_idx])
+        } else {
+          collect_imports_from_slice(after_open)
+          in_import = true
+        }
+      }
+    } else if in_import {
+      if entry.find("}") is Some(close_idx) {
+        collect_imports_from_slice(entry[:close_idx])
+        in_import = false
+      } else {
+        collect_imports_from_slice(entry[:])
+      }
     }
   }
   { name, imports, }
@@ -322,7 +351,10 @@ fn publish_order_problems(
   }
   let problems = []
   for i, name in list {
-    guard by_name.get(name) is Some(mod_info) else { continue }
+    guard by_name.get(name) is Some(mod_info) else {
+      problems.push("\{name} is not a workspace module")
+      continue
+    }
     for imported in mod_info.imports {
       guard workspace_names.contains(imported) else { continue }
       match index_of.get(imported) {

@@ -51,7 +51,7 @@ test "BuiltinName and BuiltinRegistry enforce invariants and immutability" {
 
 ///|
 test "Tier-1 aggregates, numbers, bitwise, objects, arrays and sets" {
-  let reg = @builtins.BuiltinRegistry::tier1()
+  let reg = @builtins.BuiltinRegistry::standard()
   let ctx = @builtins.BuiltinContext::empty()
   let call = fn(
     name : String,
@@ -108,7 +108,7 @@ test "Tier-1 aggregates, numbers, bitwise, objects, arrays and sets" {
 
 ///|
 test "Tier-1 strings, sprintf, graph.reachable, walk, json/yaml and metadata" {
-  let reg = @builtins.BuiltinRegistry::tier1()
+  let reg = @builtins.BuiltinRegistry::standard()
   let meta = @value.Value::string_object([
     ("scope", @value.Value::String("rule")),
     ("title", @value.Value::String("Check owner")),
@@ -594,13 +594,15 @@ test "Tier-2 time, rand, uuid, render_template and rego.parse_module built-ins" 
 
 ///|
 test "built-ins enforce decimal digit limit and preserve TooManyDigits cause" {
-  let reg = @builtins.BuiltinRegistry::tier1()
+  let reg = @builtins.BuiltinRegistry::standard()
   let ctx = @builtins.BuiltinContext::empty()
   fn call_raw(
     name : String,
     args : Array[@value.Value],
   ) -> @value.Value? raise @builtins.BuiltinError {
-    guard reg.lookup(name) is Some(entry) else { abort("missing \{name}") }
+    guard reg.lookup(name) is Some(entry) else {
+      raise @builtins.EvalFailure(name~, message="missing builtin \{name}")
+    }
     entry.call(args, ctx)
   }
 
@@ -683,5 +685,90 @@ test "built-ins enforce decimal digit limit and preserve TooManyDigits cause" {
     other => fail("expected DecimalLimit for numbers.range, got \{other}")
   } noraise {
     _ => fail("expected DecimalLimit for numbers.range")
+  }
+
+  // bits.lsh with shift above Int32::max_value raises DecimalLimit for non-zero x, returns 0 for 0
+  let huge_shift = @value.Value::Number(@value.Decimal("3000000000"))
+  assert_eq(
+    call_raw("bits.lsh", [@value.Value::int(0), huge_shift]),
+    Some(@value.Value::int(0)),
+  )
+  try call_raw("bits.lsh", [@value.Value::int(1), huge_shift]) catch {
+    @builtins.DecimalLimit(name~, digits~) => {
+      assert_eq(name, "bits.lsh")
+      assert_true(digits > 10000000L)
+    }
+    other =>
+      fail("expected DecimalLimit for bits.lsh(1, 3000000000), got \{other}")
+  } noraise {
+    _ => fail("expected DecimalLimit for bits.lsh(1, 3000000000)")
+  }
+
+  // json.unmarshal, json.is_valid, yaml.unmarshal, yaml.is_valid propagate DecimalLimit
+  let over_buf = StringBuilder(capacity=10000003)
+  over_buf.write_string("0.5")
+  for _ in 0..<9999998 {
+    over_buf.write_char('0')
+  }
+  over_buf.write_char('1')
+  let over_num_str = over_buf.to_string()
+  for
+    bname in [
+      "json.unmarshal", "json.is_valid", "yaml.unmarshal", "yaml.is_valid",
+    ] {
+    try call_raw(bname, [@value.Value::String(over_num_str)]) catch {
+      @builtins.DecimalLimit(name~, digits~) => {
+        assert_eq(name, bname)
+        assert_eq(digits, 10000001L)
+      }
+      other => fail("expected DecimalLimit for \{bname}, got \{other}")
+    } noraise {
+      _ => fail("expected DecimalLimit for \{bname}")
+    }
+  }
+
+  // units.parse and units.parse_bytes propagate DecimalLimit
+  let over_unit = @value.Value::String(over_num_str + "K")
+  for bname in ["units.parse", "units.parse_bytes"] {
+    try call_raw(bname, [over_unit]) catch {
+      @builtins.DecimalLimit(name~, digits~) => {
+        assert_eq(name, bname)
+        assert_eq(digits, 10000001L)
+      }
+      other => fail("expected DecimalLimit for \{bname}, got \{other}")
+    } noraise {
+      _ => fail("expected DecimalLimit for \{bname}")
+    }
+  }
+
+  // strings.render_template and rego.parse_module propagate DecimalLimit
+  try
+    call_raw("strings.render_template", [
+      @value.Value::String("{{ " + over_num_str + " }}"),
+      @value.Value::object([]),
+    ])
+  catch {
+    @builtins.DecimalLimit(name~, digits~) => {
+      assert_eq(name, "strings.render_template")
+      assert_eq(digits, 10000001L)
+    }
+    other =>
+      fail("expected DecimalLimit for strings.render_template, got \{other}")
+  } noraise {
+    _ => fail("expected DecimalLimit for strings.render_template")
+  }
+  try
+    call_raw("rego.parse_module", [
+      @value.Value::String("x.rego"),
+      @value.Value::String("package p\nx := " + over_num_str + "\n"),
+    ])
+  catch {
+    @builtins.DecimalLimit(name~, digits~) => {
+      assert_eq(name, "rego.parse_module")
+      assert_eq(digits, 10000001L)
+    }
+    other => fail("expected DecimalLimit for rego.parse_module, got \{other}")
+  } noraise {
+    _ => fail("expected DecimalLimit for rego.parse_module")
   }
 }
