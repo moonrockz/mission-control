@@ -30,7 +30,7 @@ pub fn openspec_classifier_pack() -> @packs.RulePack
 
 pub let openspec_classifier_pack_yaml : String
 
-pub fn openspec_classifiers(dialects? : ArrayView[&@ears.Dialect]) -> Array[&@view.Classifier]
+pub fn openspec_classifiers(dialects? : ArrayView[&@ears.Dialect], limits? : @packs.RegoClassifierLimits) -> Array[&@view.Classifier]
 
 pub fn openspec_quality(profile? : OpenSpecProfile) -> @okf.RuleSet
 

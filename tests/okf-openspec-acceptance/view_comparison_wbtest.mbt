@@ -641,7 +641,20 @@ fn make_spec_view(
   dialects : ArrayView[&@ears.Dialect],
   extra_classifiers? : Array[(&@view.Classifier, @view.FactOrigin)],
 ) -> (@text.DocumentText, @view.ResourceView) raise {
-  let text = @text.document_text(content)
+  let profile = @openspec.OpenSpecProfile()
+  let rel = if path.has_prefix("openspec/") {
+    path["openspec/".length():].to_owned()
+  } else {
+    path
+  }
+  let bp = @okf.BundlePath("/" + rel)
+  let sp = @okf.StorePath(path)
+  let raw_doc = @okf.Document(bp, sp, content)
+  let doc = match profile.derive_metadata(raw_doc) {
+    Some(fields) => raw_doc.with_derived(fields)
+    None => raw_doc
+  }
+  let text = @text.document_text(doc.text())
   let outline = @markdown.MarkdownProvider().outline(text)
   let subject = @view.Subject::Unbound(
     at=@resource.Location::InWorkspace(@resource.WorkspacePath(path)),
@@ -658,6 +671,7 @@ fn make_spec_view(
     subject~,
     text~,
     outline~,
+    metadata_facts=@okf.metadata_facts(doc)[:],
     classifiers=classifiers[:],
   )
   (text, view)
@@ -1171,5 +1185,383 @@ test "TRUST-1: bundle-layer Requirement classifier adds no requirement to SpecMo
     )
     .to_equal([@view.FactOrigin::BundleLayer(label)])
     check.expect(model.requirements.length()).to_equal(0)
+  })
+}
+
+///|
+fn find_min_budget(
+  doc_type : String,
+  content : String,
+  classifier_name : String,
+) -> (Int32, Int32, Int32) raise {
+  let pack = @openspec.openspec_classifier_pack()
+  let mut target_compiled : @packs.CompiledRegoClassifier? = None
+  for cr in pack.classifiers() {
+    if cr.name().to_string() == classifier_name {
+      target_compiled = cr.compiled_rego()
+    }
+  }
+  let compiled = target_compiled.unwrap()
+  let text = @text.document_text(content)
+  let outline = @markdown.MarkdownProvider().outline(text)
+  let subject = @view.Subject::Unbound(
+    at=@resource.Location::InWorkspace(
+      @resource.WorkspacePath("openspec/doc.md"),
+    ),
+  )
+  let meta_facts : Array[(@view.Fact, @view.FactOrigin)] = [
+    (
+      @view.Fact(target=Whole, key=@view.FactKey::type_key(), value=doc_type),
+      BuiltIn,
+    ),
+  ]
+  // Pre-run earlier pattern rules (for openspec-renames, openspec-delta-section must run first).
+  let prefix_clss : Array[(&@view.Classifier, @view.FactOrigin)] = []
+  for cr in pack.classifiers() {
+    if cr.name().to_string() == classifier_name {
+      break
+    }
+    if !cr.is_rego() {
+      prefix_clss.push((cr.to_classifier(), BuiltIn))
+    }
+  }
+  fn run_with_budget(b : Int32) -> (Bool, Int32, Int32) raise {
+    let lim = @packs.RegoClassifierLimits(per_classifier_steps=b)
+    let vb = @packs.ViewStepBudget(lim)
+    let clss = prefix_clss.copy()
+    clss.push((compiled.for_view(view_budget=vb), BuiltIn))
+    let v = @view.build_view(
+      subject~,
+      text~,
+      outline~,
+      metadata_facts=meta_facts[:],
+      classifiers=clss[:],
+    )
+    let failed = !v.values_of(Whole, @packs.classifier_problem_key()).is_empty()
+    let mut objs = 0
+    let mut cps = 0
+    for f in v.facts() {
+      let k = f.key().as_str()
+      if k == "rename-from" ||
+        k == "rename-to" ||
+        k == "task-done" ||
+        k == "task-text" {
+        objs += 1
+        cps += k.iter().count() + f.value().iter().count()
+      }
+    }
+    (!failed, objs, cps)
+  }
+  let mut lo = 1
+  let mut hi = 1000000
+  let (ok_hi, objs_hi, cps_hi) = run_with_budget(hi)
+  if !ok_hi {
+    fail("\{classifier_name} failed even at budget \{hi}")
+  }
+  while lo < hi {
+    let mid = lo + (hi - lo) / 2
+    let (ok, _, _) = run_with_budget(mid)
+    if ok {
+      hi = mid
+    } else {
+      lo = mid + 1
+    }
+  }
+  (lo, objs_hi, cps_hi)
+}
+
+///|
+test "Task 3.4: full tasks.md comparison across openspec/, native bundle, TEST-1 fixtures, and budget measurements" {
+  let tree = repository_tree()
+  let profile = @openspec.OpenSpecProfile::of_tree(
+    tree,
+    @okf.StoreDir("openspec"),
+  )
+  let bundle = @okf.load_bundle(tree, root=@okf.StoreDir("openspec"), profiles=[
+    profile,
+  ])
+  let dialects = profile.dialects()
+  let mut tasks_checked = 0
+  let mut tasks_diffs = 0
+  let mut longest_spec = ""
+  let mut longest_spec_path = ""
+  let mut longest_tasks = ""
+  let mut longest_tasks_path = ""
+  let mut longest_delta = ""
+  let mut longest_delta_path = ""
+
+  for doc in bundle.documents() {
+    let bp = doc.path()
+    let raw_text = doc.text()
+    match @openspec.classify(bp) {
+      Some(SpecFile(_)) =>
+        if raw_text.length() > longest_spec.length() {
+          longest_spec = raw_text
+          longest_spec_path = bp.to_string()
+        }
+      Some(DeltaFile(..)) =>
+        if raw_text.length() > longest_delta.length() {
+          longest_delta = raw_text
+          longest_delta_path = bp.to_string()
+        }
+      Some(TasksFile(_)) => {
+        if raw_text.length() > longest_tasks.length() {
+          longest_tasks = raw_text
+          longest_tasks_path = bp.to_string()
+        }
+        let text = @text.document_text(raw_text)
+        let (_, view) = make_spec_view(
+          "openspec" + bp.to_string(),
+          raw_text,
+          dialects[:],
+        )
+        let projected = @openspec.task_groups_of_view(view, text)
+        let parsed = ReadOnlyArray::from_array(
+          @openspec.parse_tasks(doc.prose_lines()),
+        )
+        tasks_checked += 1
+        if projected != parsed {
+          tasks_diffs += 1
+          println(
+            "TASK-1 diff on \{bp}: projected=\{projected.length()} groups vs parsed=\{parsed.length()} groups",
+          )
+        }
+      }
+      _ => ()
+    }
+  }
+  println(
+    "TASK-1 comparison checked \{tasks_checked} tasks.md files; \{tasks_diffs} differences",
+  )
+  @expect.expect(tasks_checked > 0).to_be_true()
+  @expect.expect(tasks_diffs).to_equal(0)
+
+  // Measure least passing budgets on longest files and 10x long text!
+  let (ren_budget_1x, ren_objs_1x, ren_cps_1x) = find_min_budget(
+    "Spec Delta", longest_delta, "openspec-renames",
+  )
+  let (tsk_budget_1x, tsk_objs_1x, tsk_cps_1x) = find_min_budget(
+    "Tasks", longest_tasks, "openspec-tasks",
+  )
+  let ten_x_delta_buf = StringBuilder()
+  for _ in 0..<10 {
+    ten_x_delta_buf.write_string(longest_delta)
+    ten_x_delta_buf.write_string("\n")
+  }
+  let ten_x_tasks_buf = StringBuilder()
+  for _ in 0..<10 {
+    ten_x_tasks_buf.write_string(longest_tasks)
+    ten_x_tasks_buf.write_string("\n")
+  }
+  let (ren_budget_10x, ren_objs_10x, ren_cps_10x) = find_min_budget(
+    "Spec Delta",
+    ten_x_delta_buf.to_string(),
+    "openspec-renames",
+  )
+  let (tsk_budget_10x, tsk_objs_10x, tsk_cps_10x) = find_min_budget(
+    "Tasks",
+    ten_x_tasks_buf.to_string(),
+    "openspec-tasks",
+  )
+  println(
+    "MEASURE openspec-renames 1x (\{longest_delta_path}, \{longest_delta.length()} chars): min_budget=\{ren_budget_1x}, objs=\{ren_objs_1x}, cps=\{ren_cps_1x}",
+  )
+  println(
+    "MEASURE openspec-renames 10x (\{ten_x_delta_buf.to_string().length()} chars): min_budget=\{ren_budget_10x}, objs=\{ren_objs_10x}, cps=\{ren_cps_10x}",
+  )
+  println(
+    "MEASURE openspec-tasks 1x (\{longest_tasks_path}, \{longest_tasks.length()} chars): min_budget=\{tsk_budget_1x}, objs=\{tsk_objs_1x}, cps=\{tsk_cps_1x}",
+  )
+  println(
+    "MEASURE openspec-tasks 10x (\{ten_x_tasks_buf.to_string().length()} chars): min_budget=\{tsk_budget_10x}, objs=\{tsk_objs_10x}, cps=\{tsk_cps_10x}",
+  )
+  println(
+    "MEASURE longest spec: \{longest_spec_path} (\{longest_spec.length()} chars)",
+  )
+  @expect.expect_all(s => {
+    s.expect(ren_budget_10x <= 1000000).to_be_true()
+    s.expect(tsk_budget_10x <= 1000000).to_be_true()
+  })
+
+  // TEST-1 intended difference fixtures: fenced vs indented code blocks,
+  // lowercase `## renamed requirements`, emoji in/after checkbox, tab after number,
+  // FROM/TO across level-1 heading.
+  let cap = @openspec.CapabilityPath("app/demo")
+  let rename_fenced =
+    #|# Delta
+    #|
+    #|## RENAMED Requirements
+    #|
+    #|```markdown
+    #|- FROM: Old
+    #|- TO: New
+    #|```
+    #|
+  let rf_doc = @okf.Document(
+    @okf.BundlePath("/changes/c/specs/app/demo/spec.md"),
+    @okf.StorePath("openspec/changes/c/specs/app/demo/spec.md"),
+    rename_fenced,
+  )
+  let rf_direct = @openspec.parse_spec(cap, raw_prose_lines(rename_fenced)[:])
+  let rf_public = @openspec.parse_spec(cap, rf_doc.prose_lines())
+  let (rf_t, rf_v) = make_spec_view(
+    "openspec/changes/c/specs/app/demo/spec.md",
+    rename_fenced,
+    dialects[:],
+  )
+  let rf_proj = @openspec.SpecModel::of_view(rf_v, rf_t, capability=cap)
+
+  let rename_indented =
+    #|# Delta
+    #|
+    #|## RENAMED Requirements
+    #|
+    #|    - FROM: Old
+    #|    - TO: New
+    #|
+  let ri_doc = @okf.Document(
+    @okf.BundlePath("/changes/c/specs/app/demo/spec.md"),
+    @okf.StorePath("openspec/changes/c/specs/app/demo/spec.md"),
+    rename_indented,
+  )
+  let ri_direct = @openspec.parse_spec(cap, raw_prose_lines(rename_indented)[:])
+  let ri_public = @openspec.parse_spec(cap, ri_doc.prose_lines())
+  let (ri_t, ri_v) = make_spec_view(
+    "openspec/changes/c/specs/app/demo/spec.md",
+    rename_indented,
+    dialects[:],
+  )
+  let ri_proj = @openspec.SpecModel::of_view(ri_v, ri_t, capability=cap)
+
+  let task_fenced = "# Tasks\n\n## 1. G\n\n```md\n- [ ] 1.1 Fenced\n```\n"
+  let tf_doc = @okf.Document(
+    @okf.BundlePath("/changes/c/tasks.md"),
+    @okf.StorePath("openspec/changes/c/tasks.md"),
+    task_fenced,
+  )
+  let tf_direct = @openspec.parse_tasks(raw_prose_lines(task_fenced)[:])
+  let tf_public = @openspec.parse_tasks(tf_doc.prose_lines())
+  let (tf_t, tf_v) = make_spec_view(
+    "openspec/changes/c/tasks.md",
+    task_fenced,
+    dialects[:],
+  )
+  let tf_proj = @openspec.task_groups_of_view(tf_v, tf_t)
+
+  let task_indented = "# Tasks\n\n## 1. G\n\n    - [ ] 1.1 Indented\n"
+  let ti_doc = @okf.Document(
+    @okf.BundlePath("/changes/c/tasks.md"),
+    @okf.StorePath("openspec/changes/c/tasks.md"),
+    task_indented,
+  )
+  let ti_direct = @openspec.parse_tasks(raw_prose_lines(task_indented)[:])
+  let ti_public = @openspec.parse_tasks(ti_doc.prose_lines())
+  let (ti_t, ti_v) = make_spec_view(
+    "openspec/changes/c/tasks.md",
+    task_indented,
+    dialects[:],
+  )
+  let ti_proj = @openspec.task_groups_of_view(ti_v, ti_t)
+
+  let lowercase_ren = "# Delta\n\n## renamed requirements\n\n- FROM: A\n- TO: B\n"
+  let (lr_t, lr_v) = make_spec_view(
+    "openspec/changes/c/specs/app/demo/spec.md",
+    lowercase_ren,
+    dialects[:],
+  )
+  let lr_proj = @openspec.SpecModel::of_view(lr_v, lr_t, capability=cap)
+  let lr_ref = @openspec.parse_spec(cap, raw_prose_lines(lowercase_ren)[:])
+
+  let l1_split = "# Delta\n\n## RENAMED Requirements\n\n- FROM: A\n\n# Appendix\n\n- TO: B\n"
+  let (l1_t, l1_v) = make_spec_view(
+    "openspec/changes/c/specs/app/demo/spec.md",
+    l1_split,
+    dialects[:],
+  )
+  let l1_proj = @openspec.SpecModel::of_view(l1_v, l1_t, capability=cap)
+  let l1_ref = @openspec.parse_spec(cap, raw_prose_lines(l1_split)[:])
+
+  let emoji_tab_tasks = "# Tasks\n\n## 1. G\n\n- [😀] ab\n- [ ]😀\n- [ ] 1.1\tTask\n"
+  let (et_t, et_v) = make_spec_view(
+    "openspec/changes/c/tasks.md",
+    emoji_tab_tasks,
+    dialects[:],
+  )
+  let et_proj = @openspec.task_groups_of_view(et_v, et_t)
+  let et_ref = @openspec.parse_tasks(raw_prose_lines(emoji_tab_tasks)[:])
+
+  @expect.expect_all(s => {
+    // Fenced rename: direct parses 1 rename; public & projection both have 0.
+    s.expect(rf_direct.deltas[0].renames.length()).to_equal(1)
+    s.expect(rf_public.deltas[0].renames.length()).to_equal(0)
+    s.expect(rf_proj.deltas[0].renames.length()).to_equal(0)
+    // Indented rename: direct & public parse 1 rename; projection has 0.
+    s.expect(ri_direct.deltas[0].renames.length()).to_equal(1)
+    s.expect(ri_public.deltas[0].renames.length()).to_equal(1)
+    s.expect(ri_proj.deltas[0].renames.length()).to_equal(0)
+    // Fenced task: direct has 1; public & projection have 0.
+    s.expect(tf_direct[0].tasks.length()).to_equal(1)
+    s.expect(tf_public[0].tasks.length()).to_equal(0)
+    s.expect(tf_proj[0].tasks.length()).to_equal(0)
+    // Indented task: direct & public have 1; projection has 0.
+    s.expect(ti_direct[0].tasks.length()).to_equal(1)
+    s.expect(ti_public[0].tasks.length()).to_equal(1)
+    s.expect(ti_proj[0].tasks.length()).to_equal(0)
+    // Lowercase renamed requirements: equal!
+    s.expect(lr_proj).to_equal(lr_ref)
+    // L1 heading split: ref has 1 complete rename; proj has 1 incomplete MissingTo.
+    s.expect(l1_ref.deltas[0].renames.length()).to_equal(1)
+    s.expect(l1_proj.deltas[0].renames.length()).to_equal(0)
+    s.expect(l1_proj.deltas[0].incomplete_renames.length()).to_equal(1)
+    // Emoji + tab differences:
+    // parse_tasks: ignores `- [😀] ab`, reads `- [ ]😀`, misses tab on `1.1\tTask`.
+    s.expect(et_ref[0].tasks.length()).to_equal(2)
+    s.expect(et_ref[0].tasks[0].text).to_equal("😀")
+    s.expect(et_ref[0].tasks[1].number).to_equal(None)
+    // projection: reads `- [😀] ab`, ignores `- [ ]😀`, reads number `1.1` + `Task` on tab.
+    s.expect(et_proj[0].tasks.length()).to_equal(2)
+    s.expect(et_proj[0].tasks[0].text).to_equal("ab")
+    s
+    .expect(et_proj[0].tasks[1].number.map(n => n.to_string()))
+    .to_equal(Some("1.1"))
+    s.expect(et_proj[0].tasks[1].text).to_equal("Task")
+  })
+
+  // Hand-authored native bundle fixture (PROJ-2): 1 Specification, 1 Requirement concept,
+  // 2 Scenario concepts (one `reqs/fallback.md` without `scenario` field).
+  let native_files : Array[(String, String)] = [
+    ("index.md", "---\nokf_version: \"0.3\"\n---\n"),
+    (
+      "specs/demo.md", "---\ntype: Specification\ncapability: app/demo\n---\n# Demo\n\n## Purpose\nDemo purpose.\n",
+    ),
+    (
+      "reqs/save.md", "---\ntype: Requirement\ncapability: app/demo\nrequirement: Save\n---\nThe store SHALL save.\n",
+    ),
+    (
+      "reqs/named.md", "---\ntype: Scenario\ncapability: app/demo\nrequirement: Save\nscenario: Named case\n---\n- **WHEN** saving\n- **THEN** saved\n",
+    ),
+    (
+      "reqs/fallback.md", "---\ntype: Scenario\ncapability: app/demo\nrequirement: Save\n---\n- **WHEN** fallback\n- **THEN** works\n",
+    ),
+  ]
+  let native_bundle = @okf.load_bundle(
+    @okf.DocumentSet::of_texts(native_files),
+    profiles=[profile],
+  )
+  let native_view = @openspec.view(native_bundle, profile~)
+  @expect.expect_all(s => {
+    s.expect(native_view.specs.length()).to_equal(1)
+    s.expect(native_view.specs[0].requirements.length()).to_equal(1)
+    let r = native_view.specs[0].requirements[0]
+    s.expect(r.name.to_string()).to_equal("Save")
+    s.expect(r.scenarios.length()).to_equal(2)
+    s
+    .expect(
+      r.scenarios.iter().any(sc => sc.name == "Named case" && sc.line == 5),
+    )
+    .to_be_true()
+    s
+    .expect(r.scenarios.iter().any(sc => sc.name == "fallback" && sc.line == 4))
+    .to_be_true()
   })
 }

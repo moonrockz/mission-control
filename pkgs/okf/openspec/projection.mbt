@@ -121,43 +121,86 @@ fn collect_descendants(
 }
 
 ///|
-/// Parses `FROM:` and `TO:` lines from a `RENAMED Requirements` section using
-/// the same rules as `parse_spec`.
-fn parse_renamed_lines(
-  lines : ArrayView[(Int32, String)],
+/// Projects renames and incomplete renames of a `RENAMED Requirements` section
+/// solely from built-in trusted `rename-from` and `rename-to` range facts in
+/// `trusted` (REN-1, PROJ-1).
+fn project_renames_of_section(
+  trusted : @view.ResourceView,
+  text : @text.DocumentText,
+  section_part : @view.Part,
   builder : DeltaBuilder,
 ) -> Unit {
-  for pair in lines {
-    let (number, line) = pair
-    let t = line.trim(chars=" \t-").to_owned()
-    match after_prefix(t, "FROM:") {
-      Some(from) =>
-        match requirement_name(from) {
-          Some(name) => {
-            builder.close_rename()
-            builder.pending_from = Some((name, number))
-          }
-          None => ()
+  let from_key = openspec_fact_key("rename-from")
+  let to_key = openspec_fact_key("rename-to")
+  let subtree : Array[@view.Part] = [section_part]
+  for child in collect_descendants(section_part, _ => true) {
+    subtree.push(child)
+  }
+  let entries : Array[(Int32, String?, String?)] = []
+  for part in subtree {
+    let key = part.key()
+    let from_ranges = trusted.ranges_in(key, from_key)
+    let to_ranges = trusted.ranges_in(key, to_key)
+    if from_ranges.is_empty() && to_ranges.is_empty() {
+      continue
+    }
+    let from_by_range : Map[@text.TextRange, String] = Map([])
+    let to_by_range : Map[@text.TextRange, String] = Map([])
+    let all_ranges : Array[@text.TextRange] = []
+    for pair in from_ranges {
+      if !from_by_range.contains(pair.0) {
+        from_by_range[pair.0] = pair.1
+        all_ranges.push(pair.0)
+      }
+    }
+    for pair in to_ranges {
+      if !to_by_range.contains(pair.0) {
+        to_by_range[pair.0] = pair.1
+        if !from_by_range.contains(pair.0) {
+          all_ranges.push(pair.0)
         }
-      None =>
-        match after_prefix(t, "TO:").bind(requirement_name) {
-          Some(to) =>
-            match builder.pending_from {
-              Some((from, from_line)) => {
-                builder.renames.push({ from, to, line: from_line, })
-                builder.pending_from = None
-              }
-              None => builder.incomplete.push(MissingFrom(to~, line=number))
-            }
-          None => ()
+      }
+    }
+    for range in all_ranges {
+      entries.push(
+        (range.start(), from_by_range.get(range), to_by_range.get(range)),
+      )
+    }
+  }
+  entries.sort_by((a, b) => a.0.compare(b.0))
+  for entry in entries {
+    let (start_cp, from_opt, to_opt) = entry
+    let line = (text.line_column_of(start_cp).line catch { _ => 0 }) + 1
+    match (from_opt, to_opt) {
+      (Some(f_raw), Some(t_raw)) => {
+        let f_name = try RequirementName(f_raw) catch {
+          _ => continue
+        } noraise {
+          n => n
         }
+        let t_name = try RequirementName(t_raw) catch {
+          _ => continue
+        } noraise {
+          n => n
+        }
+        builder.renames.push({ from: f_name, to: t_name, line, })
+      }
+      (Some(f_raw), None) =>
+        if (Some(RequirementName(f_raw)) catch { _ => None }) is Some(from) {
+          builder.incomplete.push(MissingTo(from~, line~))
+        }
+      (None, Some(t_raw)) =>
+        if (Some(RequirementName(t_raw)) catch { _ => None }) is Some(to) {
+          builder.incomplete.push(MissingFrom(to~, line~))
+        }
+      (None, None) => ()
     }
   }
 }
 
 ///|
 /// Projects a `SpecModel` from a resource view, its text, and caller EARS
-/// dialects (defaulting to the OpenSpec dialect, matching `parse_spec`).
+/// dialects (defaulting to the OpenSpec dialect).
 ///
 /// Reads only facts trusted by `BuiltIn` (`view.trusted_by(BuiltIn)`), so
 /// classifier rules of lower layers cannot alter the structured content.
@@ -218,14 +261,8 @@ pub fn SpecModel::of_view(
           incomplete: [],
           pending_from: None,
         }
-        if op is Renamed && part.selector() is TextSpan(r) {
-          let u_start = text.utf16_offset(r.start()) catch { _ => 0 }
-          let u_end = text.utf16_offset(r.end()) catch { _ => 0 }
-          if u_end > u_start {
-            let body_start = section_body_utf16_start(raw, u_start, u_end)
-            let lines = slice_numbered_lines(text, body_start, u_end)
-            parse_renamed_lines(lines[:], builder)
-          }
+        if op is Renamed {
+          project_renames_of_section(trusted, text, part, builder)
         }
         delta_by_key[part.key()] = deltas.length()
         deltas.push(builder)
