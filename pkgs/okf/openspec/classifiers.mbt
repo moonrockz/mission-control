@@ -160,7 +160,8 @@ impl @view.Classifier for ClauseClassifier with fn classify(_, input) {
   for part in input.outline().all_parts() {
     guard part.kind() == ListItem else { continue }
     guard part.selector() is TextSpan(item_range) else { continue }
-    let in_scenario = input
+    let in_scenario = input.has_fact(Whole, type_key, "Scenario") ||
+      input
       .outline()
       .ancestors_of(part.key())
       .iter()
@@ -321,6 +322,33 @@ pub fn openspec_classifiers(
     let text = input.text()
     let is_scenario = (k : @view.PartKey) => {
       input.has_fact(Part(k), type_key, "Scenario")
+    }
+    if input.has_fact(Whole, type_key, "Requirement") {
+      // Native Requirement concept: collect non-scenario top-level parts
+      // before the first Scenario part.
+      let mut first_scen : Int32? = None
+      for part in input.outline().all_parts() {
+        if is_scenario(part.key()) && part.selector() is TextSpan(sr) {
+          match first_scen {
+            None => first_scen = Some(sr.start())
+            Some(cur) => if sr.start() < cur { first_scen = Some(sr.start()) }
+          }
+        }
+      }
+      for part in input.outline().parts() {
+        if is_scenario(part.key()) {
+          continue
+        }
+        if part.selector() is TextSpan(pr) {
+          let before_scen = match first_scen {
+            Some(s) => pr.end() <= s
+            None => true
+          }
+          if before_scen {
+            ranges.push((part.key(), pr))
+          }
+        }
+      }
     }
     for part in input.outline().all_parts() {
       let target = @view.Target::Part(part.key())

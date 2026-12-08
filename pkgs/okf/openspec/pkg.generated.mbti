@@ -20,6 +20,10 @@ pub fn export_openspec(@okf.DocumentSet, @okf.StoreDir, @okf.StoreDir) -> @edit.
 
 pub fn import_openspec(@okf.DocumentSet, @okf.StoreDir, @okf.StoreDir, @okf.LogDate) -> @edit.EditPlan raise ConvertError
 
+pub fn native_requirement_of_view(@view.ResourceView, @text.DocumentText, name~ : RequirementName, line~ : Int32, dialects? : ArrayView[&@ears.Dialect]) -> Requirement
+
+pub fn native_scenario_of_view(@view.ResourceView, @text.DocumentText, name~ : String, line~ : Int32) -> Scenario
+
 pub fn openspec_checks(profile? : OpenSpecProfile) -> @okf.RuleSet
 
 pub fn openspec_classifier_pack() -> @packs.RulePack
