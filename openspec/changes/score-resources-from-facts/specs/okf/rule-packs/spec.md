@@ -98,7 +98,7 @@ The policy root SHALL have the permit to replace each rule. A more specific laye
 - **THEN** only `team-scenario-limit` runs for that bundle, and it has the weight zero
 
 ### Requirement: Profile definitions that a rule counts
-WHERE a rule does not have the permit for the facts of lower layers, the library SHALL give its checks only the profile definitions of the layers that the rule trusts, such as the vocabulary of the fields. WHERE a rule has the permit, the library SHALL give its checks the profile definitions of each layer of the rule plan.
+WHERE a rule does not have the permit for the facts of lower layers, the library SHALL give its checks only the profile definitions of the layers that the rule trusts, such as the vocabulary of the fields, and only the documents, the derived metadata and the links that those definitions give. WHERE a rule has the permit, the library SHALL give its checks the profile definitions, the documents and the links of each layer of the rule plan.
 
 #### Scenario: Bundle vocabulary and a rule of the policy root
 - **WHEN** the configuration gives `frontmatter-unknown-key` the weight 8, `guide.md` of the bundle `team-x` has the key `audience`, and a pack of the bundle layer of `team-x` has only a vocabulary that defines `audience`
@@ -111,6 +111,10 @@ WHERE a rule does not have the permit for the facts of lower layers, the library
 #### Scenario: Rule of a bundle layer and the vocabulary of its layer
 - **WHEN** a pack of the bundle layer of `team-x` has a vocabulary that defines `audience` and a rule that requires the field `audience`, and `guide.md` of `team-x` has no field `audience`
 - **THEN** the rule reports the missing field on `guide.md`
+
+#### Scenario: Document type that a bundle profile derives
+- **WHEN** the bundle layer of `team-x` names a profile that derives the type `Spec Delta` for `notes/spec.md`, the policy root names no such profile, and a pack rule of the policy root with the weight 8 selects `type: Spec Delta` and requires the field `owner`
+- **THEN** the rule does not select `notes/spec.md`, reports no finding on it, and takes no points from it
 
 ## MODIFIED Requirements
 

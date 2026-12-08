@@ -57,7 +57,7 @@ IF a configuration file in the workspace root cannot be read, is refused by the 
 - **THEN** the scorecards use the plan of the sources that the server always adds, each scorecard has one rule problem that names that file, and the error findings gate of `add-status` fails
 
 ### Requirement: Reads of the policy files of a rule plan
-The server SHALL read each configuration file, rule pack and standalone Rego policy of a rule plan with a read that checks, before it reads the content, that the real path is in the workspace root, or in the bundle root for a file that a bundle layer names, that the file is a regular file, and that it is at most 2 MiB. The server SHALL read the configuration only from the project files in the workspace root, and not from a user file, a system file or the environment.
+The server SHALL read each configuration file, rule pack and standalone Rego policy of a rule plan with a read that checks, before it reads the content, that the real path is in the workspace root, or in the bundle root for a file that a bundle layer names, that the file is a regular file of at most 2 MiB. The server SHALL read the configuration only from the committed project files in the workspace root, and not from the local override file, a user file, a system file or the environment.
 
 #### Scenario: Pack that is a link out of the workspace
 - **WHEN** the configuration names `rules/team.yaml`, which is a symbolic link to a file outside the workspace
@@ -82,6 +82,10 @@ The server SHALL read each configuration file, rule pack and standalone Rego pol
 #### Scenario: Variable of the environment
 - **WHEN** a variable of the environment of the server process with the prefix `MISSION_CONTROL__KB__` sets a `kb` setting, and the project files do not
 - **THEN** the rule plan of the server does not have that setting
+
+#### Scenario: Weight in the local override file
+- **WHEN** `mission-control.toml` gives `openspec-requirement-no-scenario` the weight 8, and `mission-control.local.toml` next to it gives the rule the weight 20
+- **THEN** the rule plan that `kb validate` makes has the weight 20, a finding of that rule in a scorecard of the server has 8 points, and the rubric shows the rule with `8`
 
 ### Requirement: Rule plan of a workspace
 The server SHALL make the rule plan for each bundle of a workspace from the `kb` section of the configuration and from the bundle layer of that bundle, with the same merge as `kb validate`. The server SHALL add the `openspec` profile, the rule set `openspec-quality` and the dictionary hygiene rules to the sources of the policy root, each only when the configuration does not name that source.
@@ -310,7 +314,7 @@ The UI SHALL make a finding or a scored part of the `Scoring` tab a control only
 - **THEN** the `Scoring` tab shows the scorecard with no control and a notice that the document changed
 
 ### Requirement: Rubric in the Scoring tab
-The UI SHALL show the rubric at the end of the `Scoring` tab, with the formula for a part, a document and a container, the grade bands, and each scoring rule with its weight, its source and the layer that set the weight. The UI SHALL show the rubric also when the target has no score. The UI SHALL state in the rubric that the score uses only the project configuration files of the workspace.
+The UI SHALL show the rubric at the end of the `Scoring` tab, with the formula for a part, a document and a container, the grade bands, and each scoring rule with its weight, its source and the layer that set the weight. The UI SHALL show the rubric also when the target has no score. The UI SHALL state in the rubric that the score uses only the committed project configuration files, and not the local override file or a personal setting.
 
 #### Scenario: Weight that a layer changed
 - **WHEN** the rubric has `requirement-scenario-limit` with the weight 0.5, the default weight 0.25 and the configuration as the layer that set the weight
@@ -322,7 +326,7 @@ The UI SHALL show the rubric at the end of the `Scoring` tab, with the formula f
 
 #### Scenario: Personal setting that the score does not use
 - **WHEN** the user file of a person has `kb.disable` with `openspec-requirement-no-scenario`, the person runs `mission-control kb validate openspec`, and the person opens `spec.md` of the change `add-status` in the `Scoring` tab
-- **THEN** `kb validate` reports no finding of that rule, the tab shows the finding `-8 openspec-requirement-no-scenario`, and the rubric shows the rule with `8` and the sentence that the score uses only the project configuration files
+- **THEN** `kb validate` reports no finding of that rule, the tab shows the finding `-8 openspec-requirement-no-scenario`, and the rubric shows the rule with `8` and the sentence that the score uses only the committed project configuration files
 
 ### Requirement: Container in the Scoring tab
 WHEN the open document is a member of a live intent item, the UI SHALL show in the `Scoring` tab the score and the grade of the item and SHALL let the user open the scorecard of the item. The UI SHALL show in the scorecard of an item each member with its score, the lowest member and the number of scored members.
