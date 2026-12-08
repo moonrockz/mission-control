@@ -4,6 +4,11 @@
 priv enum PlannedClassifier {
   CodeClassifier(&@view.Classifier, @view.FactOrigin, @okf.BundleLabel?)
   PackClassifierRule(ClassifierRule, @view.FactOrigin, @okf.BundleLabel?)
+  RegoPolicyClassifier(
+    CompiledRegoClassifier,
+    @view.FactOrigin,
+    @okf.BundleLabel?,
+  )
 }
 
 ///|
@@ -33,18 +38,36 @@ fn build_document_view(
   caller_facts : (@okf.Bundle, @okf.Document) -> ReadOnlyArray[
     (@view.Fact, @view.FactOrigin),
   ],
+  limits~ : RegoClassifierLimits = RegoClassifierLimits::default(),
 ) -> @okf.DocumentViewOutcome {
   let subject = subject_of_doc(bundle, doc)
+  let view_budget = ViewStepBudget(limits)
   let active_classifiers : Array[(&@view.Classifier, @view.FactOrigin)] = []
   for entry in classifiers {
     match entry {
       CodeClassifier(c, origin, scope) =>
         if scope is None || scope == Some(bundle.label()) {
-          active_classifiers.push((c, origin))
+          active_classifiers.push((without_classifier_problems(c), origin))
         }
       PackClassifierRule(rule, origin, scope) =>
         if scope is None || scope == Some(bundle.label()) {
-          active_classifiers.push((rule.to_classifier(bundle~, doc~), origin))
+          active_classifiers.push(
+            (
+              without_classifier_problems(
+                rule.to_classifier(bundle~, doc~, view_budget~),
+              ),
+              origin,
+            ),
+          )
+        }
+      RegoPolicyClassifier(compiled, origin, scope) =>
+        if scope is None || scope == Some(bundle.label()) {
+          active_classifiers.push(
+            (
+              without_classifier_problems(compiled.for_view(view_budget~)),
+              origin,
+            ),
+          )
         }
     }
   }
@@ -653,7 +676,10 @@ impl @okf.Profile for InvalidPackProfile with fn rule_sets(self) {
   let PackError(line~, problem~) = self.error
   let path = self.origin.to_string()
   let rule = @okf.Rule::Rule(rule_pack_invalid(), Error, _ => {
-    [@okf.Issue::pack(path, problem.message(), line~)]
+    match problem {
+      AdmissionRefused(_) => [@okf.Issue::pack(path, problem.message())]
+      _ => [@okf.Issue::pack(path, problem.message(), line~)]
+    }
   })
   [@okf.RuleSet(path, [rule])]
 }

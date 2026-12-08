@@ -363,3 +363,190 @@ async test "validate supports standalone .rego policy via --use and config" {
   assert_eq(bad_cfg.exit.to_int(), 1)
   assert_true(findings(bad_cfg).contains("rule-pack-invalid rules/broken.rego"))
 }
+
+///|
+/// Counting DocumentStore wrapper to verify `ADMIT-1` pre-read guards in CLI.
+struct CountingStore {
+  inner : @memory.MemoryStore
+  reads : Ref[Array[String]]
+}
+
+///|
+impl @provider.DocumentStore for CountingStore with fn list(self, dir) {
+  self.inner.list(dir)
+}
+
+///|
+impl @provider.DocumentStore for CountingStore with fn read_bytes(self, path) {
+  self.inner.read_bytes(path)
+}
+
+///|
+impl @provider.DocumentStore for CountingStore with fn read_text(self, path) {
+  self.reads.val.push(path.to_string())
+  self.inner.read_text(path)
+}
+
+///|
+impl @provider.DocumentStore for CountingStore with fn write_text(
+  self,
+  path,
+  text,
+) {
+  self.inner.write_text(path, text)
+}
+
+///|
+impl @provider.DocumentStore for CountingStore with fn write_bytes(
+  self,
+  path,
+  bytes,
+) {
+  self.inner.write_bytes(path, bytes)
+}
+
+///|
+impl @provider.DocumentStore for CountingStore with fn modified(self, path) {
+  self.inner.modified(path)
+}
+
+///|
+impl @provider.DocumentStore for CountingStore with fn delete(self, path) {
+  self.inner.delete(path)
+}
+
+///|
+struct ProbedConfigFiles {
+  inner : @settings.StoreFiles
+  sizes : Map[String, Int64]
+}
+
+///|
+impl @settings.ConfigFiles for ProbedConfigFiles with fn read(self, path) {
+  self.inner.read(path)
+}
+
+///|
+impl @settings.ConfigFiles for ProbedConfigFiles with fn list(self, path) {
+  self.inner.list(path)
+}
+
+///|
+impl @settings.ConfigFiles for ProbedConfigFiles with fn probe(self, path) {
+  let key = path.names().join("/")
+  match self.sizes.get(key) {
+    Some(sz) => Some((@packs.PolicyFileKind::Regular, sz))
+    None => self.inner.probe(path)
+  }
+}
+
+///|
+async test "ADMIT-1 Task 2.9: CLI kb validate and kb rules check enforce plan order and pre-read limits" {
+  // 1. Check-only 262,145-byte pack is refused BEFORE reading in both kb validate and kb rules check.
+  let big_store = @memory.MemoryStore()
+  let base_pack = "pack: big-only\nrules:\n  - name: big-check\n    section: Missing\n#"
+  let big_text = base_pack + String::make(262145 - base_pack.length(), 'a')
+  for pair in decisions {
+    big_store.put(@okf.StorePath(pair.0) catch { _ => panic() }, pair.1)
+  }
+  big_store.put(
+    @okf.StorePath("w/mission-control.yaml") catch {
+      _ => panic()
+    },
+    "kb:\n  use: [./rules/big.yaml]\n",
+  )
+  big_store.put(
+    @okf.StorePath("w/rules/big.yaml") catch {
+      _ => panic()
+    },
+    big_text,
+  )
+  let big_reads : Ref[Array[String]] = { val: [], }
+  let big_host : @command.Host = {
+    ..host(),
+    store: CountingStore::{ inner: big_store, reads: big_reads, },
+    config_files: ProbedConfigFiles::{
+      inner: @settings.StoreFiles(big_store),
+      sizes: Map([("w/rules/big.yaml", 262145L)]),
+    },
+  }
+  let val_big = @command.execute(
+    ["kb", "validate", "--format", "jsonl", "docs"],
+    big_host,
+  )
+  let chk_big = @command.execute(
+    ["kb", "rules", "check", "--format", "jsonl", "rules/big.yaml"],
+    big_host,
+  )
+  assert_eq(val_big.exit.to_int(), 1)
+  assert_eq(chk_big.exit.to_int(), 1)
+  assert_false(big_reads.val.contains("w/rules/big.yaml"))
+  assert_true(findings(val_big).contains("rule-pack-invalid rules/big.yaml"))
+  assert_true(findings(chk_big).contains("rule-pack-invalid rules/big.yaml"))
+  // Ensure `big-check` did NOT run.
+  assert_false(findings(val_big).iter().any(f => f.has_prefix("big-check")))
+
+  // 2. Plan order: 255 policy-root packs + 1 bundle pack + 1 CLI pack ->
+  //    255 root + 1 bundle admitted, CLI pack at slot 256 is NOT opened or read!
+  let ord_store = @memory.MemoryStore()
+  let root_uses : Array[String] = []
+  for i in 0..<255 {
+    let rel = "./rules/r-\{i}.yaml"
+    root_uses.push(rel)
+    ord_store.put(
+      @okf.StorePath("w/rules/r-\{i}.yaml") catch {
+        _ => panic()
+      },
+      "pack: r-\{i}\nrules:\n  - name: rr-\{i}\n    section: Missing\n",
+    )
+  }
+  ord_store.put(
+    @okf.StorePath("w/mission-control.yaml") catch {
+      _ => panic()
+    },
+    "kb:\n  use: [\{root_uses.join(", ")}]\n",
+  )
+  ord_store.put(
+    @okf.StorePath("w/docs/index.md") catch {
+      _ => panic()
+    },
+    "---\nokf_version: \"0.3\"\nx-mission-control:\n  use: [.rules/bundle.yaml]\n---\n",
+  )
+  ord_store.put(
+    @okf.StorePath("w/docs/.rules/bundle.yaml") catch {
+      _ => panic()
+    },
+    "pack: bundle-pack\nrules:\n  - name: bundle-rule\n    section: Missing\n",
+  )
+  ord_store.put(
+    @okf.StorePath("w/docs/a.md") catch {
+      _ => panic()
+    },
+    "---\ntype: Note\n---\n# A\n",
+  )
+  ord_store.put(
+    @okf.StorePath("w/rules/cli-extra.yaml") catch {
+      _ => panic()
+    },
+    "pack: cli-extra\nrules:\n  - name: cli-rule\n    section: Missing\n",
+  )
+  let ord_reads : Ref[Array[String]] = { val: [], }
+  let ord_host : @command.Host = {
+    ..host(),
+    store: CountingStore::{ inner: ord_store, reads: ord_reads, },
+    config_files: @settings.StoreFiles(ord_store),
+  }
+  let ord_out = @command.execute(
+    [
+      "kb", "validate", "--format", "jsonl", "docs", "--use", "rules/cli-extra.yaml",
+    ],
+    ord_host,
+  )
+  let ord_f = findings(ord_out)
+  // CLI file at slot 256 was NEVER read, refused with `rule-pack-invalid`,
+  // while the bundle pack at slot 255 WAS admitted and ran!
+  assert_false(ord_reads.val.contains("w/rules/cli-extra.yaml"))
+  assert_true(ord_f.contains("bundle-rule /a.md"))
+  assert_false(ord_f.contains("cli-rule /a.md"))
+  assert_true(ord_f.contains("rule-pack-invalid rules/cli-extra.yaml"))
+}

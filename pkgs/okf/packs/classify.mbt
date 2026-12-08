@@ -339,15 +339,74 @@ pub fn PartPattern::inside(
 }
 
 ///|
+/// The pattern-matching body of a pattern classifier rule (`match`, `assert`,
+/// `where`, `ignore-case`).
+#derive(Eq, Debug)
+pub struct PatternClassifierBody {
+  priv pattern : PartPattern
+  priv ignore_case : Bool
+  priv where_clauses : ReadOnlyArray[(String, ReadOnlyArray[String])]
+  priv assertions : ReadOnlyArray[(@view.FactKey, Template)]
+}
+
+///|
+pub extend PatternClassifierBody with Eq::{equal, not_equal}
+
+///|
+pub extend PatternClassifierBody with @debug.Debug::{to_repr}
+
+///|
+/// Part pattern matched against parts of the document outline.
+pub fn PatternClassifierBody::pattern(
+  self : PatternClassifierBody,
+) -> PartPattern {
+  self.pattern
+}
+
+///|
+/// Whether template matching ignores ASCII letter case.
+pub fn PatternClassifierBody::ignore_case(self : PatternClassifierBody) -> Bool {
+  self.ignore_case
+}
+
+///|
+/// Allowed values for named captures declared under `where`.
+pub fn PatternClassifierBody::where_clauses(
+  self : PatternClassifierBody,
+) -> ReadOnlyArray[(String, ReadOnlyArray[String])] {
+  self.where_clauses
+}
+
+///|
+/// Fact key and template pairs asserted for each matching part.
+pub fn PatternClassifierBody::assertions(
+  self : PatternClassifierBody,
+) -> ReadOnlyArray[(@view.FactKey, Template)] {
+  self.assertions
+}
+
+///|
+/// The body of a YAML `classify` rule: either a part pattern with assertions or
+/// a compiled Rego classifier module (TIER-1).
+#derive(Eq, Debug)
+pub enum ClassifierBody {
+  Pattern(PatternClassifierBody)
+  Rego(CompiledRegoClassifier)
+}
+
+///|
+pub extend ClassifierBody with Eq::{equal, not_equal}
+
+///|
+pub extend ClassifierBody with @debug.Debug::{to_repr}
+
+///|
 /// One classifier rule parsed from the `classify` section of a YAML rule pack.
 #derive(Eq, Debug)
 pub struct ClassifierRule {
   priv name : @okf.RuleName
   priv in_selector : Selector?
-  priv pattern : PartPattern
-  priv ignore_case : Bool
-  priv where_clauses : ReadOnlyArray[(String, ReadOnlyArray[String])]
-  priv assertions : ReadOnlyArray[(@view.FactKey, Template)]
+  priv body : ClassifierBody
   priv line : Int32
 }
 
@@ -370,31 +429,37 @@ pub fn ClassifierRule::in_selector(self : ClassifierRule) -> Selector? {
 }
 
 ///|
-/// Part pattern matched against parts of the document outline.
-pub fn ClassifierRule::pattern(self : ClassifierRule) -> PartPattern {
-  self.pattern
+/// The classifier body: either a part pattern or a compiled Rego classifier.
+pub fn ClassifierRule::body(self : ClassifierRule) -> ClassifierBody {
+  self.body
 }
 
 ///|
-/// Whether template matching ignores ASCII letter case.
-pub fn ClassifierRule::ignore_case(self : ClassifierRule) -> Bool {
-  self.ignore_case
+/// True when this classifier rule uses a Rego module (`rego:`).
+pub fn ClassifierRule::is_rego(self : ClassifierRule) -> Bool {
+  self.body is Rego(_)
 }
 
 ///|
-/// Allowed values for named captures declared under `where`.
-pub fn ClassifierRule::where_clauses(
+/// The compiled Rego classifier when this rule uses `rego:`, else `None`.
+pub fn ClassifierRule::compiled_rego(
   self : ClassifierRule,
-) -> ReadOnlyArray[(String, ReadOnlyArray[String])] {
-  self.where_clauses
+) -> CompiledRegoClassifier? {
+  match self.body {
+    Rego(compiled) => Some(compiled)
+    Pattern(_) => None
+  }
 }
 
 ///|
-/// Fact key and template pairs asserted for each matching part.
-pub fn ClassifierRule::assertions(
+/// The pattern classifier body when this rule uses `match`/`assert`, else `None`.
+pub fn ClassifierRule::pattern_body(
   self : ClassifierRule,
-) -> ReadOnlyArray[(@view.FactKey, Template)] {
-  self.assertions
+) -> PatternClassifierBody? {
+  match self.body {
+    Pattern(b) => Some(b)
+    Rego(_) => None
+  }
 }
 
 ///|
@@ -425,15 +490,73 @@ fn parse_fact_mapping(
 }
 
 ///|
-fn parse_classifier_rule(node : Node) -> ClassifierRule raise PackError {
+fn parse_classifier_rule(
+  node : Node,
+  classifier_source : RegoClassifierSource,
+) -> ClassifierRule raise PackError {
   let line = node.line()
   let entries = mapping(node, "classify")
-  only_keys(entries, ["name", "in", "match", "where", "ignore-case", "assert"])
+  only_keys(entries, [
+    "name", "in", "match", "where", "ignore-case", "assert", "rego",
+  ])
   let name = rule_name(require(entries, "name", line), "name")
   let name_str = name.to_string()
   let in_selector = match get(entries, "in") {
     Some(n) => Some(selector_doc_only(n, "in"))
     None => None
+  }
+  if get_with_line(entries, "rego") is Some((rego_line, rego_node)) {
+    for conflict in ["match", "assert", "where", "ignore-case"] {
+      if get(entries, conflict) is Some(_) {
+        raise problem_at(
+          rego_line,
+          InvalidRuleKey(
+            name_str,
+            "rego",
+            "cannot be combined with `\{conflict}`",
+          ),
+        )
+      }
+    }
+    let (module_source, target_rule, own_budget) : (String, String, Int32) = match
+      rego_node {
+      Scalar(_) => (text(rego_node, "rego"), "facts", 100000)
+      Mapping(_) => {
+        let spec = mapping(rego_node, "rego")
+        only_keys(spec, ["module", "rule", "budget"])
+        let src = text(require(spec, "module", rego_node.line()), "module")
+        let r_name = match get(spec, "rule") {
+          Some(rn) => text(rn, "rule")
+          None => "facts"
+        }
+        let b = match get(spec, "budget") {
+          Some(bn) => {
+            let raw_n = count(bn, "budget")
+            let sb = @vm.StepBudget(raw_n) catch {
+              err =>
+                raise problem_at(bn.line(), InvalidRego(name_str, "\{err}"))
+            }
+            sb.limit()
+          }
+          None => 100000
+        }
+        (src, r_name, b)
+      }
+      _ =>
+        raise problem_at(
+          rego_node.line(),
+          WrongShape("rego", "a Rego source string or a mapping"),
+        )
+    }
+    let compiled = CompiledRegoClassifier::compile(
+      name~,
+      source=classifier_source,
+      module_source~,
+      target_rule~,
+      own_budget~,
+      line=rego_line,
+    )
+    return { name, in_selector, body: Rego(compiled), line, }
   }
   let match_node = require(entries, "match", line)
   let match_entries = mapping(match_node, "match")
@@ -526,10 +649,12 @@ fn parse_classifier_rule(node : Node) -> ClassifierRule raise PackError {
   {
     name,
     in_selector,
-    pattern: { kind, level, title, text: text_tpl, inside, },
-    ignore_case,
-    where_clauses: ReadOnlyArray::from_array(where_clauses[:]),
-    assertions: ReadOnlyArray::from_array(assertions[:]),
+    body: Pattern({
+      pattern: { kind, level, title, text: text_tpl, inside, },
+      ignore_case,
+      where_clauses: ReadOnlyArray::from_array(where_clauses[:]),
+      assertions: ReadOnlyArray::from_array(assertions[:]),
+    }),
     line,
   }
 }
@@ -672,33 +797,57 @@ fn selector_matches_input_only(
 }
 
 ///|
-/// Runtime `@view.Classifier` backed by one YAML `ClassifierRule`.
+fn selector_targets_classifier_problem(selector : Selector) -> Bool {
+  for filter in selector.filters {
+    if filter is @okf.Filter::FieldIs(fk, _) &&
+      fk.to_string() == classifier_problem_key_name {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn selector_matches_for_classifier(
+  selector : Selector,
+  doc_context : (@okf.Bundle, @okf.Document)?,
+  input : @view.ClassifierInput,
+) -> Bool {
+  if selector_targets_classifier_problem(selector) {
+    return false
+  }
+  match doc_context {
+    Some((bundle, doc)) =>
+      selector_matches_with_asserted(selector, bundle, doc, k => {
+        input.asserted_values(k)
+      })
+    None => selector_matches_input_only(selector, input)
+  }
+}
+
+///|
+/// Runtime `@view.Classifier` backed by one YAML pattern `ClassifierRule`.
 priv struct PackClassifier {
-  rule : ClassifierRule
+  name : @okf.RuleName
+  in_selector : Selector?
+  body : PatternClassifierBody
   doc_context : (@okf.Bundle, @okf.Document)?
 }
 
 ///|
 impl @view.Classifier for PackClassifier with fn name(self) {
-  self.rule.name.to_string()
+  self.name.to_string()
 }
 
 ///|
 impl @view.Classifier for PackClassifier with fn classify(self, input) {
-  if self.rule.in_selector is Some(sel) {
-    let doc_ok = match self.doc_context {
-      Some((bundle, doc)) =>
-        selector_matches_with_asserted(sel, bundle, doc, k => {
-          input.asserted_values(k)
-        })
-      None => selector_matches_input_only(sel, input)
-    }
-    if !doc_ok {
+  if self.in_selector is Some(sel) {
+    if !selector_matches_for_classifier(sel, self.doc_context, input) {
       return []
     }
   }
   let out : Array[@view.Fact] = []
-  let pattern = self.rule.pattern
+  let pattern = self.body.pattern
   for part in input.outline().all_parts() {
     if pattern.kind is Some(kp) && !kp.matches(part.kind()) {
       continue
@@ -712,7 +861,7 @@ impl @view.Classifier for PackClassifier with fn classify(self, input) {
     let captures : Map[String, String] = Map([])
     if pattern.title is Some(title_tpl) {
       guard part.title() is Some(part_title) else { continue }
-      guard title_tpl.match_text(part_title, ignore_case=self.rule.ignore_case)
+      guard title_tpl.match_text(part_title, ignore_case=self.body.ignore_case)
         is Some(caps) else {
         continue
       }
@@ -723,7 +872,7 @@ impl @view.Classifier for PackClassifier with fn classify(self, input) {
     if pattern.text is Some(text_tpl) {
       guard part.selector() is TextSpan(range) else { continue }
       let part_text = input.text().slice(range) catch { _ => continue }
-      guard text_tpl.match_text(part_text, ignore_case=self.rule.ignore_case)
+      guard text_tpl.match_text(part_text, ignore_case=self.body.ignore_case)
         is Some(caps) else {
         continue
       }
@@ -731,11 +880,11 @@ impl @view.Classifier for PackClassifier with fn classify(self, input) {
         captures[k] = v
       }
     }
-    if !where_matches(self.rule.where_clauses, captures, self.rule.ignore_case) {
+    if !where_matches(self.body.where_clauses, captures, self.body.ignore_case) {
       continue
     }
     let target = @view.Target::Part(part.key())
-    for assertion in self.rule.assertions {
+    for assertion in self.body.assertions {
       if assertion.1.render(captures) is Some(val) {
         out.push(@view.Fact(target~, key=assertion.0, value=val))
       }
@@ -747,15 +896,39 @@ impl @view.Classifier for PackClassifier with fn classify(self, input) {
 ///|
 /// Converts this classifier rule into a `@view.Classifier`, optionally bound
 /// to `(bundle, doc)` for `in:` document selection with effective status,
-/// bundle label, and asserted full-resource facts.
+/// bundle label, and asserted full-resource facts, and to `view_budget` when
+/// this rule is a Rego classifier.
 pub fn ClassifierRule::to_classifier(
   self : ClassifierRule,
   bundle? : @okf.Bundle,
   doc? : @okf.Document,
+  view_budget~ : ViewStepBudget = ViewStepBudget(
+    RegoClassifierLimits::default(),
+  ),
 ) -> &@view.Classifier {
   let doc_context = match (bundle, doc) {
     (Some(b), Some(d)) => Some((b, d))
     _ => None
   }
-  ({ rule: self, doc_context, } : PackClassifier)
+  match self.body {
+    Pattern(body) => {
+      let c : PackClassifier = {
+        name: self.name,
+        in_selector: self.in_selector,
+        body,
+        doc_context,
+      }
+      (c : &@view.Classifier)
+    }
+    Rego(compiled) => {
+      let c : RegoClassifier = match self.in_selector {
+        Some(sel) =>
+          compiled.for_view(view_budget~, matches_document=input => {
+            selector_matches_for_classifier(sel, doc_context, input)
+          })
+        None => compiled.for_view(view_budget~)
+      }
+      (c : &@view.Classifier)
+    }
+  }
 }
