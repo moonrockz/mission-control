@@ -22,7 +22,7 @@ import {
   "moonrockz/rego@0.11.0",
   "moonrockz/resource@0.11.0",
   "moonrockz/mission-control-contracts@0.11.0",
-  "moonrockz/moon-lander-config@0.17.0",
+  "moonrockz/moon-lander-config@0.20.0",
   "moonbit-community/proton_contract@0.11.1",
   "moonbit-community/toml@0.5.2",
   "moonbitlang/async@0.22.10",

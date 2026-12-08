@@ -1,0 +1,30 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-agents/dialects/claude"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-agents/core",
+}
+
+// Values
+pub fn build_args(@core.TurnRequest) -> ReadOnlyArray[String] raise ClaudeDialectError
+
+pub fn claude_provider_descriptor() -> @core.ProviderDescriptor
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ClaudeDialectError {
+  UnsupportedMutationPolicy(@core.MutationPolicy)
+}
+
+// Types and methods
+pub struct ClaudeStreamClassifier {
+  // private fields
+}
+pub fn ClaudeStreamClassifier::ClaudeStreamClassifier() -> Self
+pub fn ClaudeStreamClassifier::feed_line(Self, String) -> ReadOnlyArray[@core.AgentStreamItem]
+pub fn ClaudeStreamClassifier::finish(Self, exit_code? : Int32, stderr_summary? : String) -> @core.TurnOutcome
+
+// Type aliases
+
+// Traits

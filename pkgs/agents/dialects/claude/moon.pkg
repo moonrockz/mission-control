@@ -1,0 +1,11 @@
+import {
+  "moonbitlang/core/json",
+  "moonrockz/numerics",
+  "moonrockz/mission-control-agents/core",
+}
+
+import {
+  "moonrockz/expect",
+} for "test"
+
+supported_targets = "wasm+wasm-gc+js+native"

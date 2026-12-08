@@ -1,0 +1,554 @@
+///|
+fn non_neg_mod(x : Int32, m : Int32) -> Int32 {
+  let r = x % m
+  if r < 0 {
+    r + m
+  } else {
+    r
+  }
+}
+
+///|
+#derive(Debug)
+priv struct ValidSlug {
+  value : String
+}
+
+///|
+impl @quickcheck.Arbitrary for ValidSlug with fn arbitrary(size, state) {
+  let n : Int32 = @quickcheck.Arbitrary::arbitrary(size, state)
+  let suffix = non_neg_mod(n, 10000)
+  let prefix = match suffix % 3 {
+    0 => "claude"
+    1 => "codex"
+    _ => "prov"
+  }
+  { value: "\{prefix}-\{suffix}", }
+}
+
+///|
+impl @shrink.Shrink for ValidSlug with fn shrink(self) {
+  if self.value == "a" {
+    Iter::empty()
+  } else {
+    Iter::singleton({ value: "a", })
+  }
+}
+
+///|
+#derive(Debug)
+priv struct ArbitraryPrompt {
+  value : String
+}
+
+///|
+impl @quickcheck.Arbitrary for ArbitraryPrompt with fn arbitrary(size, state) {
+  let n : Int32 = @quickcheck.Arbitrary::arbitrary(size, state)
+  let mag = non_neg_mod(n, 1000)
+  let value = match mag % 4 {
+    0 => "-flag-like prompt \{mag} with spaces"
+    1 => "--double-dash \{mag}"
+    2 => "plain prompt \{mag}"
+    _ => "  leading spaces -x \{mag}  "
+  }
+  { value, }
+}
+
+///|
+impl @shrink.Shrink for ArbitraryPrompt with fn shrink(self) {
+  if self.value == "-a" {
+    Iter::empty()
+  } else {
+    Iter::singleton({ value: "-a", })
+  }
+}
+
+///|
+#derive(Debug)
+priv struct NonNegTriple {
+  a : Int64
+  b : Int64
+  c : Int64
+}
+
+///|
+impl @quickcheck.Arbitrary for NonNegTriple with fn arbitrary(size, state) {
+  let x : Int32 = @quickcheck.Arbitrary::arbitrary(size, state)
+  let y : Int32 = @quickcheck.Arbitrary::arbitrary(size, state)
+  let z : Int32 = @quickcheck.Arbitrary::arbitrary(size, state)
+  let a = non_neg_mod(x, 10000).to_int64()
+  let b = non_neg_mod(y, 10000).to_int64()
+  let c = non_neg_mod(z, 10000).to_int64()
+  { a, b, c, }
+}
+
+///|
+impl @shrink.Shrink for NonNegTriple with fn shrink(self) {
+  @shrink.Shrink::shrink((self.a, self.b, self.c))
+  .filter(t => t.0 >= 0L && t.1 >= 0L && t.2 >= 0L)
+  .map(t => { a: t.0, b: t.1, c: t.2, })
+}
+
+///|
+test "law: validated identifiers round-trip losslessly" {
+  @expect.for_all(count=60, max_size=20, seed=2026120810, (slug : ValidSlug) => {
+    let pid = @agents_core.ProviderId(slug.value)
+    let sid = @agents_core.SessionId("sess-\{slug.value}")
+    let tid = @agents_core.TurnId("turn-\{slug.value}")
+    let aid = @agents_core.ActionId("action-\{slug.value}")
+    let cid = @agents_core.ClientRequestId("req-\{slug.value}")
+    let handle = @agents_core.ExternalSessionHandle("ext-\{slug.value}")
+    let model = @agents_core.ModelName("m-\{slug.value}")
+    let wd = @agents_core.WorkingDir("/ws/\{slug.value}")
+    @expect.expect_all(s => {
+      s.expect(pid.as_string()).to_equal(slug.value)
+      s.expect(@agents_core.ProviderId(pid.as_string())).to_equal(pid)
+      s.expect(@agents_core.SessionId(sid.as_string())).to_equal(sid)
+      s.expect(@agents_core.TurnId(tid.as_string())).to_equal(tid)
+      s.expect(@agents_core.ActionId(aid.as_string())).to_equal(aid)
+      s.expect(@agents_core.ClientRequestId(cid.as_string())).to_equal(cid)
+      s
+      .expect(@agents_core.ExternalSessionHandle(handle.as_string()))
+      .to_equal(handle)
+      s.expect(@agents_core.ModelName(model.as_string())).to_equal(model)
+      s.expect(@agents_core.WorkingDir(wd.as_string())).to_equal(wd)
+    })
+  })
+}
+
+///|
+test "law: CapabilitySet ceiling intersection never exceeds trusted ceiling" {
+  let all_policies : Array[@agents_core.MutationPolicy] = [
+    ReadOnly,
+    WorkspaceWrite,
+    IsolatedWorktree,
+  ]
+  @expect.for_all(count=60, max_size=20, seed=2026120811, (
+    bits : (Bool, Bool, Bool, Int32),
+  ) => {
+    let allowed : Array[@agents_core.MutationPolicy] = []
+    if bits.0 {
+      allowed.push(ReadOnly)
+    }
+    if bits.1 {
+      allowed.push(WorkspaceWrite)
+    }
+    if bits.2 {
+      allowed.push(IsolatedWorktree)
+    }
+    let idx = non_neg_mod(bits.3, 3)
+    let ceiling = all_policies[idx]
+    let caps = @agents_core.CapabilitySet(
+      stream_granularity=TokenDeltas,
+      can_resume=true,
+      structured_output=true,
+      allowed_mutations=ReadOnlyArray::from_array(allowed),
+      transport=LocalCli,
+    )
+    let effective = caps.effective_allowed_mutations(ceiling)
+    for p in effective {
+      @expect.expect(p.is_within_ceiling(ceiling)).to_be_true()
+      @expect.expect(caps.supports_mutation(p)).to_be_true()
+    }
+    if ceiling == ReadOnly {
+      @expect.expect(effective.contains(WorkspaceWrite)).to_be_false()
+      @expect.expect(effective.contains(IsolatedWorktree)).to_be_false()
+    }
+  })
+}
+
+///|
+test "law: monotonic cumulative Usage snapshots telescope and regressions emit BaselineReset" {
+  @expect.for_all(count=60, max_size=20, seed=2026120812, (
+    pair : (NonNegTriple, NonNegTriple),
+  ) => {
+    let (d1, d2) = pair
+    let in1 = d1.a + d1.b + 1L
+    let cache1 = d1.b + 1L
+    let out1 = d1.c + 1L
+    let in2 = in1 + d2.a + d2.b
+    let cache2 = cache1 + d2.b
+    let out2 = out1 + d2.c
+    let snap1 = @agents_core.Usage(
+      input_tokens=in1,
+      cached_input_tokens=cache1,
+      output_tokens=out1,
+      scope=CumulativeSessionSnapshot,
+    )
+    let snap2 = @agents_core.Usage(
+      input_tokens=in2,
+      cached_input_tokens=cache2,
+      output_tokens=out2,
+      scope=CumulativeSessionSnapshot,
+    )
+    let (delta1, base1, reset1) = snap1.normalize_against_baseline(None)
+    let (delta2, base2, reset2) = snap2.normalize_against_baseline(base1)
+    let summed = delta1.add(delta2)
+    // Regressing cached_input_tokens below snap1 must trigger BaselineReset
+    let regressed = @agents_core.Usage(
+      input_tokens=in2,
+      cached_input_tokens=cache1 - 1L,
+      output_tokens=out2,
+      scope=CumulativeSessionSnapshot,
+    )
+    let (reg_delta, _, reg_flag) = regressed.normalize_against_baseline(base1)
+    @expect.expect_all(s => {
+      s.expect(reset1).to_be_false()
+      s.expect(reset2).to_be_false()
+      s
+      .expect(delta1.cached_input_tokens() <= delta1.input_tokens())
+      .to_be_true()
+      s
+      .expect(delta2.cached_input_tokens() <= delta2.input_tokens())
+      .to_be_true()
+      s.expect(summed.input_tokens()).to_equal(in2)
+      s.expect(summed.cached_input_tokens()).to_equal(cache2)
+      s.expect(summed.output_tokens()).to_equal(out2)
+      s.expect(base2).to_equal(Some(snap2))
+      s.expect(reg_flag).to_be_true()
+      s.expect(reg_delta.note()).to_equal(Some(@agents_core.BaselineReset))
+    })
+  })
+}
+
+///|
+test "law: watermarked session projections are idempotent under overlapping replays" {
+  let sid = @agents_core.SessionId("sess-law")
+  let pid = @agents_core.ProviderId::codex()
+  let t1 = @agents_core.TurnId("turn-1")
+  let owner = @agents_core.TurnOwner(instance_id="inst", run_nonce="n1")
+  let handle = @agents_core.ExternalSessionHandle("ext-1")
+  let usage = @agents_core.Usage(
+    input_tokens=50L,
+    cached_input_tokens=10L,
+    output_tokens=20L,
+  )
+  let seq_events : Array[@agents_core.SequencedSessionEvent] = [
+    @agents_core.SequencedSessionEvent(
+      sequence=@agents_core.SessionSequence(1L),
+      event=@agents_core.SessionStarted(
+        session_id=sid,
+        provider_id=pid,
+        mutation_policy=ReadOnly,
+        action_id=@agents_core.ActionId::general(),
+        target=@agents_core.Workspace(workspace_id="ws"),
+        client_request_id=None,
+      ),
+    ),
+    @agents_core.SequencedSessionEvent(
+      sequence=@agents_core.SessionSequence(2L),
+      event=@agents_core.TurnSubmitted(
+        turn_id=t1,
+        prompt=@agents_core.PromptText("hello"),
+        owner~,
+        client_request_id=None,
+      ),
+    ),
+    @agents_core.SequencedSessionEvent(
+      sequence=@agents_core.SessionSequence(3L),
+      event=@agents_core.ExternalHandleCaptured(turn_id=t1, handle~),
+    ),
+    @agents_core.SequencedSessionEvent(
+      sequence=@agents_core.SessionSequence(4L),
+      event=@agents_core.TextChunkRecorded(turn_id=t1, text="abc"),
+    ),
+    @agents_core.SequencedSessionEvent(
+      sequence=@agents_core.SessionSequence(5L),
+      event=@agents_core.TextChunkRecorded(turn_id=t1, text="def"),
+    ),
+    @agents_core.SequencedSessionEvent(
+      sequence=@agents_core.SessionSequence(6L),
+      event=@agents_core.TurnCompleted(
+        turn_id=t1,
+        answer="abcdef",
+        structured_output=None,
+        usage=Some(usage),
+        cumulative_baseline=None,
+      ),
+    ),
+  ]
+  let summary_proj = @agents_core.session_summary_view()
+  let transcript_proj = @agents_core.session_transcript_view()
+  let full_summary = seq_events.fold(init=summary_proj.initial(), (st, ev) => {
+    summary_proj.evolve(st, ev)
+  })
+  let full_transcript = seq_events.fold(init=transcript_proj.initial(), (st, ev) => {
+    transcript_proj.evolve(st, ev)
+  })
+  @expect.for_all(count=40, max_size=20, seed=2026120813, (split_raw : Int32) => {
+    let split = non_neg_mod(split_raw, seq_events.length()) + 1
+    let mut sum_st = summary_proj.initial()
+    let mut tr_st = transcript_proj.initial()
+    for i = 0; i < split; i = i + 1 {
+      sum_st = summary_proj.evolve(sum_st, seq_events[i])
+      tr_st = transcript_proj.evolve(tr_st, seq_events[i])
+    }
+    for ev in seq_events {
+      sum_st = summary_proj.evolve(sum_st, ev)
+      tr_st = transcript_proj.evolve(tr_st, ev)
+    }
+    @expect.expect_all(s => {
+      s.expect(sum_st).to_equal(full_summary)
+      s.expect(tr_st).to_equal(full_transcript)
+    })
+  })
+}
+
+///|
+test "law: session_event_codec round-trips all 17 SessionEvent variants losslessly" {
+  let codec = @agents_core.session_event_codec()
+  @expect.for_all(count=30, max_size=20, seed=2026120814, (
+    pair : (NonNegTriple, ValidSlug),
+  ) => {
+    let (t, slug) = pair
+    let sid = @agents_core.SessionId("s-\{slug.value}")
+    let pid = @agents_core.ProviderId(slug.value)
+    let tid = @agents_core.TurnId("t-\{slug.value}")
+    let prop_id = @agents_core.ProposalId("p-\{slug.value}")
+    let owner = @agents_core.TurnOwner(instance_id="srv", run_nonce="r1")
+    let handle = @agents_core.ExternalSessionHandle("h-\{slug.value}")
+    let binding = @agents_core.WorktreeBinding(
+      checkout_root="/wt/\{slug.value}",
+      base_workspace="/repo",
+    )
+    let input = t.a + t.b
+    let cost = @numerics.Decimal("\{t.c % 100}.0025")
+    let usage = @agents_core.Usage(
+      input_tokens=input,
+      cached_input_tokens=t.b,
+      output_tokens=t.c,
+      cost_usd=Some(cost),
+      scope=TurnDelta,
+      note=Some(BaselineReset),
+    )
+    let proposal = @agents_core.Proposal(
+      proposal_id=prop_id,
+      turn_id=tid,
+      target_path="docs/a.md",
+      base_fingerprint=Some("fp0"),
+      content_digest="sha256:abc",
+      summary="fix",
+      proposed_content="body",
+    )
+    let report = @agents_core.VerificationReport(
+      status=Passed,
+      checks=[
+        @agents_core.VerificationCheck(
+          id="c1",
+          domain=Okf,
+          status=Passed,
+          message="ok",
+        ),
+      ],
+      score_delta=Some(
+        @agents_core.ScoreDelta(
+          before=@numerics.Decimal("70.0"),
+          after=@numerics.Decimal("90.5"),
+          resolved_findings=@agents_core.NonNegCount(1),
+          new_findings=@agents_core.NonNegCount(0),
+        ),
+      ),
+    )
+    let all_events : Array[@agents_core.SessionEvent] = [
+      @agents_core.SessionStarted(
+        session_id=sid,
+        provider_id=pid,
+        mutation_policy=ReadOnly,
+        action_id=@agents_core.ActionId::general(),
+        target=@agents_core.DocumentPath(workspace_id="ws", path="docs/a.md"),
+        client_request_id=Some(@agents_core.ClientRequestId("req-1")),
+      ),
+      @agents_core.TurnSubmitted(
+        turn_id=tid,
+        prompt=@agents_core.PromptText("prompt-\{slug.value}"),
+        owner~,
+        client_request_id=None,
+      ),
+      @agents_core.TextChunkRecorded(turn_id=tid, text="chunk"),
+      @agents_core.ReasoningChunkRecorded(turn_id=tid, text="think"),
+      @agents_core.ToolActivityRecorded(
+        turn_id=tid,
+        name="Read",
+        status=Completed,
+        detail="README.md",
+      ),
+      @agents_core.ExternalHandleCaptured(turn_id=tid, handle~),
+      @agents_core.WorktreeBound(turn_id=tid, binding~),
+      @agents_core.ProposalRecorded(turn_id=tid, proposal~),
+      @agents_core.TurnCompleted(
+        turn_id=tid,
+        answer="ans-\{slug.value}",
+        structured_output=Some({ "ok": true }),
+        usage=Some(usage),
+        cumulative_baseline=None,
+      ),
+      @agents_core.TurnFailed(
+        turn_id=tid,
+        reason="boom",
+        usage=None,
+        cumulative_baseline=None,
+      ),
+      @agents_core.CancelRequested(turn_id=tid),
+      @agents_core.TurnCancelled(
+        turn_id=tid,
+        usage=None,
+        cumulative_baseline=None,
+      ),
+      @agents_core.TurnInterrupted(
+        turn_id=tid,
+        reason="orphan",
+        usage=None,
+        cumulative_baseline=None,
+      ),
+      @agents_core.VerificationAttached(
+        turn_id=tid,
+        proposal_id=Some(prop_id),
+        report~,
+        admission=Some(Eligible),
+      ),
+      @agents_core.ProposalApplyStarted(
+        turn_id=tid,
+        proposal_id=prop_id,
+        target_path="docs/a.md",
+        content_digest="sha256:abc",
+      ),
+      @agents_core.ProposalApplied(
+        turn_id=tid,
+        proposal_id=prop_id,
+        applied_fingerprint="fp1",
+      ),
+      @agents_core.SessionClosed,
+    ]
+    for ev in all_events {
+      let encoded = codec.encode(ev)
+      let decoded = codec.decode_encoded(encoded)
+      @expect.expect(decoded).to_equal(ev)
+    }
+  })
+}
+
+///|
+test "law: Claude and Codex argument builders preserve prompt separator, worktree rules, and fail-closed flags" {
+  @expect.for_all(count=50, max_size=20, seed=2026120815, (
+    tuple : (ArbitraryPrompt, ValidSlug, Int32, Bool),
+  ) => {
+    let (prompt, slug, policy_raw, with_resume) = tuple
+    let policy : @agents_core.MutationPolicy = match
+      non_neg_mod(policy_raw, 3) {
+      0 => ReadOnly
+      1 => WorkspaceWrite
+      _ => IsolatedWorktree
+    }
+    let handle : @agents_core.ExternalSessionHandle? = if with_resume {
+      Some(@agents_core.ExternalSessionHandle("h-\{slug.value}"))
+    } else {
+      None
+    }
+    let binding = @agents_core.WorktreeBinding(
+      checkout_root="/tmp/wt-\{slug.value}",
+      base_workspace="/repo",
+    )
+    let ctx = @agents_core.ContextPacket(
+      action_id=@agents_core.ActionId::general(),
+      target=@agents_core.Workspace(workspace_id="ws"),
+      prompt=@agents_core.PromptText(prompt.value),
+    )
+    let req = @agents_core.TurnRequest(
+      turn_id=@agents_core.TurnId("turn-1"),
+      context=ctx,
+      mutation_policy=policy,
+      working_dir=@agents_core.WorkingDir("/repo"),
+      external_handle=handle,
+      worktree_binding=if policy == IsolatedWorktree && with_resume {
+        Some(binding)
+      } else {
+        None
+      },
+    )
+    match policy {
+      IsolatedWorktree => {
+        let claude_rejected = try {
+          let _ = @claude.build_args(req)
+          false
+        } catch {
+          @claude.UnsupportedMutationPolicy(IsolatedWorktree) => true
+          @claude.UnsupportedMutationPolicy(_) => false
+        }
+        @expect.expect(claude_rejected).to_be_true()
+      }
+      ReadOnly | WorkspaceWrite => {
+        let c_args = @claude.build_args(req).iter().collect()
+        let c_len = c_args.length()
+        guard c_len >= 2 else { fail("claude args too short") }
+        @expect.expect_all(s => {
+          s.expect(c_args.contains("--restricted")).to_be_true()
+          s.expect(c_args.contains("--strict-mcp-config")).to_be_true()
+          s.expect(c_args.contains("--disable-slash-commands")).to_be_true()
+          s.expect(c_args.contains("--include-partial-messages")).to_be_true()
+          s.expect(c_args[c_len - 2]).to_equal("--")
+          s.expect(c_args[c_len - 1]).to_equal(prompt.value)
+        })
+      }
+    }
+    let x_args = @codex.build_args(req).iter().collect()
+    let x_len = x_args.length()
+    guard x_len >= 6 else { fail("codex args too short") }
+    let mut json_idx = -1
+    let mut resume_idx = -1
+    for i = 0; i < x_len; i = i + 1 {
+      if x_args[i] == "--json" {
+        json_idx = i
+      }
+      if x_args[i] == "resume" {
+        resume_idx = i
+      }
+    }
+    @expect.expect_all(s => {
+      s.expect(x_args[0]).to_equal("exec")
+      s.expect(x_args[1]).to_equal("-s")
+      s.expect(x_args[3]).to_equal("-C")
+      s.expect(x_args.contains("--skip-git-repo-check")).to_be_true()
+      s.expect(x_args.contains("--ignore-rules")).to_be_true()
+      if policy == IsolatedWorktree && !with_resume {
+        s.expect(x_args.contains("--worktree")).to_be_true()
+      } else {
+        s.expect(x_args.contains("--worktree")).to_be_false()
+      }
+      if policy == IsolatedWorktree && with_resume {
+        s.expect(x_args[4]).to_equal(binding.checkout_root())
+      }
+      s.expect(x_args[x_len - 2]).to_equal("--")
+      s.expect(x_args[x_len - 1]).to_equal(prompt.value)
+      if with_resume {
+        s.expect(json_idx >= 0 && resume_idx > json_idx).to_be_true()
+      }
+    })
+  })
+}
+
+///|
+test "law: Codex classifier always caps cached_input_tokens at input_tokens and tolerates unknown events" {
+  @expect.for_all(count=50, max_size=20, seed=2026120816, (
+    pair : (NonNegTriple, ValidSlug),
+  ) => {
+    let (t, slug) = pair
+    let clf = @codex.CodexStreamClassifier()
+    let unknown_line = "{\"type\":\"future.\{slug.value}\",\"v\":1}"
+    let _ = clf.feed_line(unknown_line)
+    let _ = clf.feed_line(
+      "{\"type\":\"item.completed\",\"item\":{\"id\":\"m1\",\"type\":\"agent_message\",\"text\":\"ok\"}}",
+    )
+    let _ = clf.feed_line(
+      "{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":\{t.a},\"cached_input_tokens\":\{t.b},\"output_tokens\":\{t.c}}}",
+    )
+    let outcome = clf.finish(exit_code=0)
+    @expect.expect(outcome.status()).to_equal(@agents_core.Completed)
+    guard outcome.usage() is Some(u) else { fail("expected usage") }
+    @expect.expect_all(s => {
+      s.expect(u.scope()).to_equal(@agents_core.CumulativeSessionSnapshot)
+      s.expect(u.cached_input_tokens() <= u.input_tokens()).to_be_true()
+      s.expect(u.input_tokens()).to_equal(t.a)
+      s.expect(u.output_tokens()).to_equal(t.c)
+    })
+  })
+}

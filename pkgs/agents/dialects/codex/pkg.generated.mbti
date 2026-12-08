@@ -1,0 +1,30 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-agents/dialects/codex"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-agents/core",
+}
+
+// Values
+pub fn build_args(@core.TurnRequest, output_schema_path? : @core.WorkingDir?) -> ReadOnlyArray[String] raise CodexDialectError
+
+pub fn codex_provider_descriptor() -> @core.ProviderDescriptor
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror CodexDialectError {
+  WorktreeBindingUnavailable
+}
+
+// Types and methods
+pub struct CodexStreamClassifier {
+  // private fields
+}
+pub fn CodexStreamClassifier::CodexStreamClassifier(base_workspace? : @core.WorkingDir?, expect_structured_output? : Bool) -> Self
+pub fn CodexStreamClassifier::feed_line(Self, String) -> ReadOnlyArray[@core.AgentStreamItem]
+pub fn CodexStreamClassifier::finish(Self, exit_code? : Int32, stderr_summary? : String) -> @core.TurnOutcome
+
+// Type aliases
+
+// Traits
