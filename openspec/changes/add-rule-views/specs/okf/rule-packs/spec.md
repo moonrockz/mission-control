@@ -3,22 +3,30 @@
 ## ADDED Requirements
 
 ### Requirement: Layer steps in merge results
-The library SHALL return from a merge, for each rule, each change that the policy root and each more specific layer asked for that rule, in layer order, with the result of each change: applied, or refused with its reason. The changes SHALL be a severity, a weight, turning the rule off, the overridable mark, the permit for the facts of lower layers, and a replacement. The same layers SHALL always give the same steps.
+The library SHALL return from a merge, for each rule, each change that the policy root and each more specific layer asked for that rule, in layer order, with its source and its result. The changes SHALL be a severity, a weight, turning the rule off, the overridable mark, the permit for the facts of lower layers, and a replacement. The source SHALL be a setting with its file and key, a rule definition, or a default of a built-in policy. The same layers SHALL always give the same steps.
 
 #### Scenario: Refused lower severity
 - **WHEN** the policy root sets `decision-needs-owner` to `error` without the overridable mark, and the bundle layer of `design` sets it to `warn`
 - **THEN** the merge result gives the rule a step of the policy root with the severity error, applied, and a step of the bundle layer of `design` with the severity warning, refused because the rule is not overridable
 
 #### Scenario: Weight of the policy root
-- **WHEN** a pack gives `requirement-scenario-limit` the weight 0.25 and the policy root sets the weight 0.5
-- **THEN** the merge result gives the rule a step of the policy root with the weight 0.5, applied
+- **WHEN** a pack gives `requirement-scenario-limit` the weight 0.25 and the policy root sets the weight 0.5 in `kb.weight` of `mission-control.toml`
+- **THEN** the merge result gives the rule a step of the policy root with the weight 0.5, applied, with the setting `kb.weight` of `mission-control.toml` as its source
 
 #### Scenario: Rule that no layer changes
-- **WHEN** no layer asks a change for `concept-missing-title`
+- **WHEN** no layer asks a change for `openspec-requirement-no-scenario` of the `openspec` profile, and no rule definition or built-in default gives it a mark
 - **THEN** the merge result gives the rule no step with a change
 
+#### Scenario: Overridable mark of a pack and of a built-in set
+- **WHEN** `rules/decisions.yaml` gives `requirement-scenario-limit` the key `overridable: true`, and the built-in rule set `advisory` marks its rule `link-broken` as overridable
+- **THEN** the step of the policy root of `requirement-scenario-limit` has the mark with the rule definition of `rules/decisions.yaml` as its source, and that of `link-broken` has the mark with the default of `advisory` as its source
+
+#### Scenario: Change of a rule that is not active
+- **WHEN** the policy root turns off `frontmatter-unknown-key` and marks it as overridable, and the bundle layer of `design` turns it off
+- **THEN** the step of the bundle layer of `design` of that rule has the change turn off, not applied because the rule is not active
+
 ### Requirement: Replacement steps in merge results
-The library SHALL give a replacement in the merge result of the rule that asks for it and of the rule that it names, with the layer of the request and its result. IF the merge refuses a replacement, THEN the step SHALL give the reason: the rule is not overridable, or the rule is a rule of the merge itself.
+The library SHALL give a replacement in the merge result of the rule that asks for it, and of the rule that it names when the plan has a rule with that name, with the layer of the request and its result. IF the merge refuses a replacement for a permit, THEN the step SHALL give the reason: the rule is not overridable, or the rule is a rule of the merge itself. IF the named rule is absent, later in the merge order or not active, THEN the step SHALL say that the replacement is not applied and why.
 
 #### Scenario: Refused replacement
 - **WHEN** the policy root does not mark `openspec-requirement-no-shall` as overridable, and a pack of the bundle layer of `design` defines `design-requirement-wording` with `replaces: openspec-requirement-no-shall`
@@ -27,6 +35,44 @@ The library SHALL give a replacement in the merge result of the rule that asks f
 #### Scenario: Applied replacement
 - **WHEN** the policy root marks `decision-needs-owner` as overridable, and a pack of the bundle layer of `design` defines `design-decision-needs-owner` with `replaces: decision-needs-owner`
 - **THEN** the merge result gives each of the two rules a step of the bundle layer of `design` with the replacement, applied
+
+#### Scenario: Replacement of a rule of the same layer
+- **WHEN** the first pack of the bundle `design` defines `decision-needs-date`, and the second pack defines `decision-needs-iso-date` with `replaces: decision-needs-date`
+- **THEN** the merge result gives each of the two rules a step of the bundle layer of `design` with the replacement, applied
+
+#### Scenario: Target that does not exist
+- **WHEN** a pack of the bundle layer of `design` defines `design-check` with `replaces: no-such-rule`
+- **THEN** the merge result gives `design-check` a step with the replacement, not applied because no rule has that name, and gives no step to a rule `no-such-rule`
+
+#### Scenario: Target that is later in the merge order
+- **WHEN** the first pack of the bundle `design` defines `decision-needs-iso-date` with `replaces: decision-needs-date`, and the second pack defines `decision-needs-date`
+- **THEN** the merge result gives each of the two rules a step with the replacement, not applied because the named rule is later in the merge order
+
+#### Scenario: Target that is not active
+- **WHEN** the policy root turns off `frontmatter-unknown-key`, and a pack of the bundle layer of `design` defines `design-keys` with `replaces: frontmatter-unknown-key`
+- **THEN** the merge result gives each of the two rules a step with the replacement, not applied because the named rule is not active
+
+### Requirement: Merge problems in merge results
+WHEN the merge refuses a rule definition because a rule with that name is already defined, or a layer asks a change for a name that no rule has, the library SHALL return a typed merge problem with the rule name, the source and the kind of the problem, in addition to its issue.
+
+#### Scenario: Duplicate definition
+- **WHEN** `rules/team-design.yaml` of the bundle layer of `design` defines `decision-needs-owner`, which `rules/decisions.yaml` of the policy root defines
+- **THEN** the merge result has one planned rule `decision-needs-owner` from `rules/decisions.yaml`, and a merge problem of the kind duplicate definition that names the rule and `rules/team-design.yaml`
+
+#### Scenario: Setting for an unknown rule
+- **WHEN** the bundle layer of `design` sets the severity of `no-such-rule`
+- **THEN** the merge result has a merge problem of the kind unknown rule that names `no-such-rule` and the settings of the bundle layer of `design`
+
+### Requirement: Counted facts in merge results
+The library SHALL return from a merge, for each planned rule, the kind of facts that it counts: the facts that the layer of the rule trusts, each fact for a rule with the permit, the `classifier-problem` facts of each origin that is not the resource for `rego-classifier-failed`, or the decisions of the merge for each other rule of the merge itself.
+
+#### Scenario: Rule with the permit of a pack
+- **WHEN** a pack of the policy root gives `requirement-needs-scenario` the key `trust-lower-facts: true`
+- **THEN** the merge result says that the rule counts each fact
+
+#### Scenario: Rule of the merge
+- **WHEN** a caller merges any policy root
+- **THEN** the merge result says that `rego-classifier-failed` counts the `classifier-problem` facts of each origin that is not the resource, and that `rule-disabled` counts the decisions of the merge
 
 ### Requirement: Selector and check text in merge results
 The library SHALL return from a merge, for each pack rule, the text of its selector and of its check in the YAML flow form with the keys in a fixed order, and, for each rule of a profile or of a standalone Rego policy, a text that names the kind of its check. The library SHALL give the same texts for two pack rules with the same selector and check.

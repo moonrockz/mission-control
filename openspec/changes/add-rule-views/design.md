@@ -12,7 +12,11 @@ See [proposal.md](proposal.md) for the motivation. This section has only the fac
 - `KnowledgeView` (`apps/web/state/shell_types.mbt:39`) has two cases, `Dictionary` and `KnowledgeBase`. `view_switch` (`apps/web/knowledge/knowledge.mbt:6`) shows them as a group of two buttons with `aria-pressed`, and each button sends the message `KnowledgeViewChosen`. No `@state.Action` opens a Knowledge view, so the palette has no entry for one.
 - The live Data Dictionary (`apps/web/knowledge/dictionary.mbt:41`) is a three-pane view in the four-slot shell: a navigation dock panel with the list, the canvas with the detail, and an inspector panel (`Audit`). A `PerspectiveView` (`apps/web/ui/components.mbt:377`) has these three parts.
 - In a main area of at most 48rem, the dock slots stack in one column, with the navigation slot first and a height limit of 11rem (`apps/web/theme/styles/page.css:223`). Rabbita has `select`, `optgroup` and `option`.
-- The gate policy is a constant Rego text, the package `mc.gates` (`pkgs/server/core/scorecards.mbt:333`). Its gates are `Scorecard Floor`, `Reading Packet Artifacts`, `Data Dictionary Hygiene` and `Task Completion`. The UI already has the result of each gate for each live item (`WireGateCheck`, `pkgs/contracts/app/sdlc.mbt`).
+- The gate policy is a constant Rego text, the package `mc.gates` (`pkgs/server/core/scorecards.mbt:333`). Its gates are `Scorecard Floor`, `Reading Packet Artifacts`, `Data Dictionary Hygiene` and `Task Completion`. The UI has the result of each gate for each live item from an earlier `evaluate_workspace_sdlc` (`WireGateCheck`, `pkgs/contracts/app/sdlc.mbt`), but that result can be older than a rule plan reply.
+- `Merge::add` (`pkgs/okf/packs/layers.mbt:314`) refuses a second definition of a name before a second planned rule exists. A replacement whose target is absent, later in the merge order or not active gives `rule-pack-invalid`, and the new rule still runs. `Merge::apply_layer` (`:434`) refuses a change for a name with no active rule with the text "no active rule has that name". These outcomes are only issue text today.
+- `RulePlan::merge` adds each rule of a built-in rule set with the overridable mark (`:501`), so a rule can be overridable with no setting.
+- `kb rules test` runs each test of a YAML pack on a fixture folder relative to the pack (`run_fixture`, `apps/cli/command/rules.mbt:237`). For a standalone Rego policy, it compiles the policy with `<stem>_test.rego` when it can read that file, ignores a test file that it cannot read, and counts the tests of the policy itself. A compile error stops the suite before a test runs.
+- `source_id_bundle` (`pkgs/server/core/urn.mbt:168`) gives a bundle a `SourceId` from the container and the location, so a bundle of the workspace tree and a bundle of a mount at the same location have different IDs. A location key alone does not.
 
 **What this design takes from the changes of wave B:**
 
@@ -26,8 +30,8 @@ See [proposal.md](proposal.md) for the motivation. This section has only the fac
 | `score-resources-from-facts` | `Scoring rules that did not run` of `app/scorecards-and-sdlc`, and `Default gate policy for error findings and unscored items` | A finding without a document (SRV-2), and the gate `Error Findings` (UI-6) |
 | `score-resources-from-facts` | `Scorecard values on the wire` of `contracts/commands` | The text form and the limits of a weight and of points (WIRE-1) |
 | `score-resources-from-facts` | `Reply that the UI cannot decode` of `app/scorecards-and-sdlc` | The notice to load the page again (UI-2) |
-| `add-resource-read-model` | `Trusted facts in merge results` and `Trusted facts of a rule` of `okf/rule-packs` | The line "Counts facts of" (UI-1) |
-| `add-rego-classifier-tier` | `Rule pack check` of `cli/kb-rules`, and `Rego classifier failure finding` of `okf/rego-rules` | The check of a pack (SRV-3), and the rule `rego-classifier-failed` of the merge itself (UI-6) |
+| `add-resource-read-model` | `Trusted facts in merge results`, `Trusted facts of a rule` and `Trusted facts permit of a rule` of `okf/rule-packs` | The counted facts of a rule (LIB-1), and the two sources of a permit (LIB-1) |
+| `add-rego-classifier-tier` | `Rule pack check` of `cli/kb-rules`, and `Rego classifier failure finding` and `Rego classifier failure finding without a trust test` of `okf/rego-rules` | The check of a pack (SRV-3), and the rule `rego-classifier-failed` of the merge itself, with the facts that it counts (LIB-1, UI-6) |
 
 The owner decided on 2026-12-07 that this design names a type or a function of a different change only when that change gives the name. Each such name in this design is from those changes: `PlannedRule::counted_facts`, the fields `default_weight`, `weight`, `weight_layer` and `trusts_lower_facts` of `PlannedRule`, and `read_scorecard`. The function of the server that makes the plans of a workspace is not named in `score-resources-from-facts`, so this design calls it "the plan function of SRV-1 of `score-resources-from-facts`". Task 1.2 compares each row with the code.
 
@@ -76,6 +80,8 @@ requirement-scenario-limit = "0.5"
 
 The configuration has four changes. The merge applies the replacement of `decision-needs-owner`, because the configuration marks it as overridable. It refuses the replacement of `openspec-requirement-no-shall` (RULE-4 of `score-resources-from-facts`), so both rules run in the bundle `design`.
 
+The applied replacement changes scores. `decision-needs-owner` has the weight 5, and `design-decision-needs-owner` has the weight zero, because a bundle layer defines it (RULE-2 of `score-resources-from-facts`). A document of `design` with a finding of `decision-needs-owner` in the plan of the policy root does not lose those 5 points in the plan of `design`. The view says this on each affected rule and in the header of the pack (SRV-3, C15 of the owner decisions of 2026-12-07).
+
 ### PLACE-1. `Rules` is the third view of Knowledge
 
 The owner decided this on 2026-12-07. `KnowledgeView` gets the case `Rules`, with the label `Rules`, after `Dictionary` and `KnowledgeBase`. `view_switch` shows three buttons.
@@ -94,10 +100,10 @@ Its requirements are all `ADDED`, so the archive order needs no copy of a requir
 
 ```json
 {"workspace": {"project": "<ProjectId>", "workspace": "<WorkspaceId>"}, "scope": "PolicyRoot"}
-{"workspace": {"project": "<ProjectId>", "workspace": "<WorkspaceId>"}, "scope": {"Bundle": {"root": "design"}}}
+{"workspace": {"project": "<ProjectId>", "workspace": "<WorkspaceId>"}, "scope": {"Bundle": {"source": "urn:mc:src:design-3f9a12c0"}}}
 ```
 
-`read_rule_plan` takes a workspace and a scope. The scope is the policy root, or one bundle of the workspace tree, named by the location key of the bundle (`BundleLocation::key`: `.` for the root of the tree, else the tree path). A bundle of a mount has no plan in the server (SRV-1 of `score-resources-from-facts`), so the command refuses it, and it refuses a key that names no bundle.
+`read_rule_plan` takes a workspace and a scope. The scope is the policy root, or one bundle of the workspace tree, named by its `SourceId` (`source_id_bundle`). The ID has the container, so a bundle of a mount at the same location as a bundle of the workspace tree has a different ID. A bundle of a mount has no plan in the server (SRV-1 of `score-resources-from-facts`), so the command refuses its ID, and it refuses an ID that names no bundle.
 
 The server calls the plan function of SRV-1 of `score-resources-from-facts`. For the policy root, that is the plan with no more specific layer, which a document in no bundle uses. For a bundle, it is the plan with the bundle layer of that bundle. The settings, the sources that the server adds, the order and the merge are the same as for a score, so the `Rules` view and the `Scoring` tab cannot disagree on a weight.
 
@@ -106,16 +112,20 @@ The reply has:
 | Part | Content |
 | --- | --- |
 | `scope` | The scope of the request |
-| `policies` | Each policy of the workspace, the same for each scope (SRV-3) |
+| `bundles` | Each bundle of the workspace tree with its `SourceId`, its location, its label and whether it has a bundle layer, also a bundle with no settings. The UI makes the scope choice from this list. The same for each scope |
+| `policies` | Each policy of the workspace with its key, the same for each scope (SRV-3) |
 | `rules` | Each planned rule of the scope, in the merge order, with its steps (LIB-1) and its findings (SRV-2) |
-| `gates` | The gate policy: its digest and each gate with its name, its description and whether `allow` needs it (UI-6) |
-| `problems` | The problems of the settings and of the files (SRV-4), and the issues of the merge |
+| `gates` | The gate policy: its digest and each gate with its name, its description, whether `allow` needs it and its failing items (SRV-5) |
+| `problems` | The problems of the settings and of the files (SRV-4), the typed merge problems (LIB-1), and the issues of the merge |
+| `completeness` | `Complete`, or `Incomplete` with the work that a limit omitted (SRV-6) |
+
+The steps of a rule are the steps of the merge of the scope: the step of the policy root, and for a bundle scope the step of its bundle layer. The reply of the policy root has no step of a bundle layer, because the merge of the policy root has no bundle layer. A step of a sibling bundle would say a change that the plan of the policy root did not make. Open Question A asks how the view shows the results of the bundles in the scope of the policy root.
 
 The policy list is in each reply, so the first read fills all three panes. The UI then reads a second scope only when the user selects a policy of a different scope.
 
 The command writes nothing. It makes no binding and no scorecard.
 
-Alternative: one command for the whole workspace, with each plan. The reply then has each rule of the policy root one time for each bundle. Alternative: two commands, one for the policy list and one for the rules. The first view then needs two reads, and the owner asked for one command for a scope.
+Alternative: the location key as the scope. The third review showed that a bundle of the workspace tree and a bundle of a mount can have the same key. Alternative: one command for the whole workspace, with each plan. The reply then has each rule of the policy root one time for each bundle. Alternative: two commands, one for the policy list and one for the rules. The first view then needs two reads, and the owner asked for one command for a scope.
 
 ### SRV-2. The findings now come from the validation of the scores
 
@@ -126,40 +136,44 @@ The server already runs validation with each plan for the scores (SRV-1 of `scor
 | The policy root | Each bundle of the workspace tree, with the plan of its bundle, and each document in no bundle, with the plan of the policy root |
 | A bundle | Each document of that bundle |
 
-A rule of the policy root runs in each plan, so its findings for the policy root come from each bundle. A finding has the points that its own plan gives it: a bundle layer can raise the weight of a scoring rule, so two findings of one rule can have different points. A finding of a rule with the weight zero has 0 points.
+The server groups the findings by the identity of the rule: the key of the policy that defines it and its name. A name alone is not enough: two bundles with different OKF versions can each have a rule `frontmatter-invalid`, one of `okf-v0.2` and one of `okf-v0.3`. A rule of the policy root runs in each plan, so its findings for the policy root come from each bundle. A finding has the scope of its evaluation (the policy root or a bundle) and the points that its own plan gives it: a bundle layer can raise the weight of a scoring rule, so two findings of one rule can have different points. A finding of a rule with the weight zero has 0 points.
 
-A finding whose subject is not a document, such as a Rego rule that reaches its step limit, has its subject as display text, no line and 0 points. This is the rule problem of `Scoring rules that did not run`, seen from the rule.
+The reply of the policy root has only the rules of the plan of the policy root. A finding of a rule that only the plan of a bundle has, such as a rule of one OKF version, is in the reply of that bundle, and not in the reply of the policy root. Open Question B asks which scope the view opens when a user selects such a set.
 
-Each rule has the number of its findings and at most 50 findings, in the order of path, line and message. The limit keeps a reply small for a rule such as `openspec-requirement-not-ears`, which can report each requirement of a tree. The number tells the user how many the list does not show. `kb validate` gives each finding.
+A finding has a subject and an optional line. The subject is a document with its path relative to the workspace, a policy file with its path, a configuration file with its path, or a different subject with a label. The line does not depend on the kind of subject: a document finding can have no line, and a parse error of a pack has the pack as its subject and a line. A Rego rule that reaches its step limit gives a finding with the policy file as its subject, no line and 0 points. This is the rule problem of `Scoring rules that did not run`, seen from the rule.
 
-Guess: the cost of one read is near the cost of one `evaluate_workspace_sdlc`, plus the tests of SRV-3. Task 4.5 measures it.
+Each rule has the number of its findings and the first 50 findings, in the order of path, line and message. The limit keeps a reply small for a rule such as `openspec-requirement-not-ears`, which can report each requirement of a tree. The number tells the user how many the list does not show. `kb validate` gives each finding.
+
+Guess: the cost of one read is near the cost of one `evaluate_workspace_sdlc`, plus the tests of SRV-3. Task 4.5 measures it. The limits of SRV-6 stop the worst case.
 
 ### SRV-3. A policy summary has a check, tests, a digest and a score note
 
-Each entry of `policies` has a name, a kind, a layer, a number of rules, a number of changes for a settings entry, and a score note.
+Each entry of `policies` has a key, a name, a kind, a layer, a number of rules, a number of changes for a settings entry, and a score note. The key is a text that the server makes from the kind, the layer and the name, such as `root:rules/decisions.yaml` or `bundle:urn:mc:src:design-3f9a12c0:rules/team-design.yaml`. It is the same for one policy in each reply of the workspace, so the UI keeps a selection by its key and not by its index (UI-2). A rule names its policy by the key.
 
 | Kind | Name | Rules |
 | --- | --- | --- |
 | `Configuration` | The path of the configuration file | None. It has a number of changes |
-| `Profile` | The name of the profile, such as `openspec` | The rules of its rule sets |
-| `BuiltInRuleSet` | The name of the set, such as `advisory` | The rules of the set |
-| `MergeRules` | `merge` | `rule-override-refused`, `rule-disabled` and, after wave B, `rego-classifier-failed` |
+| `Profile` | The name of the profile, such as `openspec` | The rules that the merge accepted from its rule sets. A profile of a bundle layer that the policy root also uses has 0 rules, and the reply has a problem for each refused duplicate |
+| `BuiltInRuleSet` | The name of the set, such as `advisory`, `okf-v0.2` or `okf-v0.3` | The rules of the set. Each set of a plan of the workspace has an entry, also a set that only the plan of a bundle has |
+| `MergeRules` | `merge` | Each rule of the catalog of the merge itself: `rule-override-refused`, `rule-disabled`, `rule-pack-invalid` and, after `add-rego-classifier-tier`, `rego-classifier-failed`. The server takes the list from the catalog of the library, not from a list in the server |
 | `RulePack` | The path of the pack | The rules of the pack |
 | `RegoPolicy` | The path of the policy | The rules of the policy |
 | `BundleSettings` | The path of the `index.md` of the bundle | None. It has a number of changes |
 | `GatePolicy` | `mc.gates` | None. It has gates |
 
-A number of changes is the number of rules that the settings ask to change.
+A number of changes is the number of rules with a change whose source is a setting of that settings entry (LIB-1). A pack rule with `overridable: true` or a default mark of a built-in set is not a change of the configuration. A source of a bundle layer has its actual kind: a bundle can name a profile in `x-mission-control.use`, as well as a pack or a policy.
 
 For a rule pack and a standalone Rego policy, the summary also has:
 
 - **The check**: the result of `PackLoad::read` or `RegoPolicyLoad::read` for the text of the file, which is the check of `kb rules check`. After `add-rego-classifier-tier`, that check also compiles the Rego classifiers (`Rule pack check` of `cli/kb-rules`). A failed check gives the line and the message of the `PackError`.
-- **The tests**: the fixtures of the pack with `PackTest::compare`, and the `test_` and `todo_test_` rules of `<stem>_test.rego` for a policy, with the pure runners of `kb rules test`. The result is the number of passed, failed, skipped and erroneous tests, or "no tests", or "not run" for a file that did not pass its check or whose test file the server did not read.
+- **The tests of a pack**: each test with `PackTest::compare`, on the findings of a run on its fixture folder. The shell collects each fixture folder relative to the pack with the bounded reads of C14 of the owner decisions of 2026-12-07 (inside the bundle or the workspace that owns the pack, with a check of containment after the symbolic links are resolved, of the file type and of the size), and gives the snapshot to the pure runner. A fixture that is absent, cannot be read, is outside that bundle or workspace, or breaks a read gives that test an error and a problem that names the fixture. The CLI loader of `run_fixture` has no such checks, so the server does not copy it.
+- **The tests of a standalone Rego policy**: the `test_` and `todo_test_` rules of the policy text and of `<stem>_test.rego` when that file is present, with the pure runner of `kb rules test`. An absent test file is not an error: the tests of the policy itself run. A test file that breaks a bounded read gives "not run" and a problem that names it, because a run without it can hide its tests. A test file that does not compile with the policy gives a suite error with the message of the compiler and no test case.
+- **The result of the tests**: `NoTests`, `Ran` with the number of passed, failed, skipped and erroneous tests, `SuiteError` with a message, or `NotRun` with the reason: the check failed, an input is not available, or a limit of SRV-6 stopped the work.
 - **The digest**: the fingerprint of the text of the file, in the form of the fingerprint of `read_document_text` (`fnv1a64:<16 hexadecimal digits>`).
 
 A built-in policy has no check, no tests and no digest. The gate policy has a digest of its Rego text, so a user can see that it changed after an upgrade.
 
-The score note says whether the rules of a policy can change a score. A policy of the policy root can: its rules can have a weight. A pack or a policy of a bundle layer cannot: a rule that a lower layer adds has the weight zero (RULE-2 of `score-resources-from-facts`). The UI writes the note from this value.
+The score note has two values. The first says whether the own rules of the policy can have a weight: yes for a source of the policy root, no for a source of a bundle layer, because a rule that a lower layer defines has the weight zero (RULE-2 of `score-resources-from-facts`). The second is, for a source of a bundle layer, each scoring rule that one of its rules replaces in an applied step, with the weight of that rule. The UI writes the note from these values. The note says that the own findings of the rules of a bundle source cost no points, and names each replaced scoring rule. It does not say that a bundle source cannot change a score: an applied replacement removes the points of the rule that it replaces, and a rule with the permit can count the facts of a bundle classifier (C15 of the owner decisions of 2026-12-07). This change owns the text of the view, and `score-resources-from-facts` owns the law.
 
 Guess: the runners of `kb rules test` take a step budget for each Rego test. The server uses the same budget. Task 1.2 checks it.
 
@@ -169,19 +183,42 @@ Guess: the runners of `kb rules test` take a step budget for each Rego test. The
 | --- | --- |
 | A setting that is not valid, such as `link-broken = "loud"` | A problem that names the file and the key. The plan leaves out that setting, as `kb validate` does (`KbSettings::of_config`) |
 | A configuration file that does not parse | A problem that names the file. The rules are the rules of the plan that the server uses for scores in the same state. The configuration entry shows the problem |
-| A pack or a policy that does not pass its check | Its entry with the failed check, 0 rules and tests "not run". The rule `rule-pack-invalid` has its finding. Each other rule stays |
+| A pack or a policy that does not pass its check | Its entry with the failed check, 0 rules and tests "not run". The rule `rule-pack-invalid` of the entry `merge` has one finding for it. Each other rule stays |
 | A file that breaks a bounded read | A problem that names the file, and no content of the file is read |
-| A scope that is not a bundle of the workspace tree | A refusal that names the bundle |
+| A fixture that is absent, cannot be read or is outside its bundle or workspace | An error for that test, and a problem that names the fixture |
+| A second definition of a rule name, or a change for a name that no rule has | A typed merge problem with the rule, the source and the kind (LIB-1) |
+| A limit of SRV-6 | The tests that did not run are "not run", and `completeness` names the omitted work |
+| A scope that is not a bundle of the workspace tree | A refusal that names the source ID |
 | A workspace that is not open | A refusal, as for each other workspace command |
 
-The server reads each file with the bounded reads of the plan of a score (`Rule plan of a workspace`, and the bounded reads of C10 of the owner decisions). The test file beside a standalone Rego policy is the one new file, and it gets the same read as the policy. A configuration that does not parse is the case of SRV-1 of `score-resources-from-facts`, so this change does not decide a second behavior for it.
+The server reads each file with the bounded reads of the policy files of a rule plan. C14 of the owner decisions of 2026-12-07 gives `score-resources-from-facts` that contract: a bounded read inside the bundle or the workspace that owns the file, with a check of containment after the symbolic links are resolved, of the file type and of the size, and a result for an absent, unreadable, refused or invalid file. The test file beside a standalone Rego policy and the files of a fixture folder are the new files, and they get the same reads, in the same form. A configuration that does not parse is the case of SRV-1 of `score-resources-from-facts`, so this change does not decide a second behavior for it.
+
+### SRV-5. The failing items of a gate come from the same inputs
+
+The detail of a gate shows the live items that fail it now. The earlier `WireGateCheck` results of the UI can be older than the reply, or absent. Thus the server evaluates the gate policy for each live intent item with the same snapshot as the plan of the reply, and gives each gate the IDs of the items that fail it. When the server cannot evaluate the gates, for example when the evaluation of an item fails, the gate has `Unavailable` with the reason, and the UI shows that the failing items are not available.
+
+The server gives a description for each gate in a table next to the Rego text, with a test that each gate of the text has one row.
+
+Alternative: the UI reads `evaluate_workspace_sdlc` again on `Refresh` and shows the failures only when the two replies have the same snapshot. That needs a snapshot ID in two replies and two reads for one view.
+
+### SRV-6. Limits of one read
+
+One read runs the tests of each policy file, and each Rego test has its own step budget. A workspace with many tests or many rules can make a read slow or a reply large. Thus each request has three limits:
+
+| Limit | Value (guess) |
+| --- | --- |
+| Fixture files read | 2,000 files and 16 MiB in all |
+| Rego steps of all tests | 10,000,000 |
+| Size of the reply | 8 MiB |
+
+When a limit stops work, the server gives each test that did not run `NotRun` with the reason of the limit, and the reply has `{"Incomplete":{"omitted":[...]}}` with each kind of omitted work: `Tests` with the keys of the policies, or `Findings` when the server stopped adding findings for the size of the reply. A test that ran keeps its result. The values are a guess. Task 4.5 measures one read and sets them.
 
 ### LIB-1. The merge gives the steps of each layer
 
-The UI must say what each layer did to a rule, also when the merge refused it. The merge result has only the last layer that set a severity, and a refusal is text. Thus the merge records a step where it decides.
+The UI must say what each layer did to a rule, who asked for it, and also when the merge refused it or could not apply it. The merge result has only the last layer that set a severity, and a refusal is text. Thus the merge records a step where it decides.
 
 ```moonbit
-/// One change that a layer asked for one rule, and what the merge did.
+/// One change that a layer asked for one rule.
 pub(all) enum RuleChange {
   SetSeverity(@okf.Severity)
   SetWeight(@okf.Points)
@@ -194,9 +231,24 @@ pub(all) enum RuleChange {
   Replaces(@okf.RuleName)
 }
 
+/// Who asked for the change.
+pub(all) enum ChangeSource {
+  /// A key of a settings file, such as `kb.weight` of `mission-control.toml`.
+  Setting(file~ : String, key~ : String)
+  /// A key of the rule definition in a pack or a policy, such as
+  /// `overridable: true`, `trust-lower-facts: true` or `replaces:`.
+  RuleDefinition(source~ : String)
+  /// A default of a built-in policy, such as the overridable mark that
+  /// `RulePlan::merge` gives each rule of a built-in rule set.
+  Default(source~ : String)
+}
+
 pub(all) enum ChangeResult {
   Applied
+  /// The layer does not have the permit.
   Refused(RefusalReason)
+  /// The change names no rule that it can act on.
+  NotApplied(NotAppliedReason)
 }
 
 pub(all) enum RefusalReason {
@@ -205,27 +257,66 @@ pub(all) enum RefusalReason {
   NoWeightAtRoot   // a lower layer cannot give a weight to a rule without one
 }
 
+pub(all) enum NotAppliedReason {
+  TargetAbsent     // no rule has the name that `replaces` gives
+  TargetLater      // the named rule is later in the merge order
+  TargetNotActive  // the named rule is turned off or replaced
+  RuleNotActive    // the change is for a rule that is turned off or replaced
+}
+
+pub struct StepChange {
+  change : RuleChange
+  source : ChangeSource
+  result : ChangeResult
+}
+
 pub struct LayerStep {
   layer : LayerOrigin
-  changes : ReadOnlyArray[(RuleChange, ChangeResult)]
+  changes : ReadOnlyArray[StepChange]
+}
+
+/// A decision of the merge that has no planned rule to own its step.
+pub(all) enum MergeProblem {
+  DuplicateDefinition(rule~ : @okf.RuleName, source~ : String, layer~ : LayerOrigin)
+  UnknownRule(rule~ : @okf.RuleName, source~ : ChangeSource, layer~ : LayerOrigin)
+}
+
+/// The facts that a planned rule counts.
+pub(all) enum CountedFacts {
+  /// The facts that this layer trusts: the resource, built-in code, this
+  /// layer and each layer above it.
+  TrustedBy(LayerOrigin)
+  /// Each fact of the view, for a rule with the permit.
+  EachFact
+  /// The `classifier-problem` facts of each origin that is not the resource,
+  /// with no test of trust, for `rego-classifier-failed`.
+  ClassifierProblems
+  /// The decisions of the merge, for each other rule of the merge itself.
+  MergeDecisions
 }
 
 /// The steps of the rule: one for the policy root and one for each more
-/// specific layer of the merge, in layer order.
+/// specific layer of this merge, in layer order.
 pub fn PlannedRule::steps(self : PlannedRule) -> ReadOnlyArray[LayerStep]
+pub fn PlannedRule::counted(self : PlannedRule) -> CountedFacts
+pub fn RulePlan::problems(self : RulePlan) -> ReadOnlyArray[MergeProblem]
 ```
 
-These are proposed interfaces of this change. `@okf.Points` is the type of `score-resources-from-facts`. `RefusalReason` has one case for each refusal of the merge after wave B: a lower severity, `disable`, a lower weight and a replacement need the overridable mark, a rule of the merge itself is refused for each layer below the policy root, and a weight for a rule with the weight zero at the policy root is refused (RULE-2 of that change).
+These are proposed interfaces of this change. `@okf.Points` is the type of `score-resources-from-facts`. `RefusalReason` has one case for each refusal for a permit after wave B: a lower severity, `disable`, a lower weight and a replacement need the overridable mark, a rule of the merge itself is refused for each layer below the policy root, and a weight for a rule with the weight zero at the policy root is refused (RULE-2 of that change). `NotAppliedReason` has one case for each change that the merge cannot apply to a rule that exists: today these give `rule-pack-invalid` or a `rule-override-refused` with the text "no active rule has that name" (Context). A program can now tell a refused permit from a target that is not valid.
 
-The merge adds a step where it applies or refuses a change: in the loop over the settings of the policy root, in `Merge::apply_layer` and in `Merge::add` for a replacement. A replacement gives a step to both rules, in the layer of the rule that asks for it. The step of the policy root is there also when it has no change, so each rule has the same number of steps for one merge. The issue `rule-override-refused` stays as it is, so `kb validate` does not change.
+The merge adds a step where it applies, refuses or cannot apply a change: in the loop over the settings and the sources of the policy root, in `Merge::apply_layer`, in `Merge::add` for a replacement, and where a built-in set gives its default mark. A replacement gives a step to the rule that asks for it, and to the named rule only when the plan has a rule with that name, in the layer of the request. A definition with a name that is already defined, and a change for a name that no rule has, have no planned rule to own the step, so they are a `MergeProblem`. The step of the policy root is there also when it has no change, so each rule has the same number of steps for one merge. The issues `rule-override-refused` and `rule-pack-invalid` stay as they are, so `kb validate` does not change.
 
-The rules of the merge itself become planned rules of the kind `MergeRules` in the result, the first rules of the merge order (`Merge order of rules`). Guess: RULE-4 of `score-resources-from-facts` already makes them planned rules, because it gives them a place in the order. Task 1.2 checks it, and task 2.1 adds them when it is not so.
+The steps are those of one merge. The merge of the policy root has no bundle layer, so its rules have only the step of the policy root. The merge of a bundle has the step of its bundle layer too. The server shows no step of a layer that is not in the merge of the scope (SRV-1).
 
-Example: `openspec-requirement-no-shall` in the plan of the bundle `design` has a step of the policy root with no change and a step of the bundle layer of `design` with `(ReplacedBy(design-requirement-wording), Refused(NotOverridable))`. `design-requirement-wording` has a step of the policy root with no change and a step of the bundle layer with `(Replaces(openspec-requirement-no-shall), Refused(NotOverridable))`.
+`CountedFacts` comes from `defined_in` and `trusts_lower_facts` of `PlannedRule` (TRUST-1 of `add-resource-read-model`) for a rule that reads document facts. `rego-classifier-failed` reads the `classifier-problem` facts of each origin that is not the resource, with no test of trust (`Rego classifier failure finding` of `add-rego-classifier-tier`), and the other rules of the merge read the decisions of the merge. One label for all rules was not true for these two kinds. Two sources can give one permit, a pack key `trust-lower-facts: true` and the list `kb.trust_lower_facts` of the policy root (`Trusted facts permit of a rule`). The step of the policy root has one change for each source, so the view can show both.
+
+The rules of the merge itself become planned rules of the kind `MergeRules` in the result, the first rules of the merge order (`Merge order of rules`). The list is the catalog of the merge in the library: `rule-override-refused`, `rule-disabled`, `rule-pack-invalid` and `rego-classifier-failed`. Guess: RULE-4 of `score-resources-from-facts` already makes them planned rules, because it gives them a place in the order. Task 1.2 checks it, and task 2.1 adds them when it is not so.
+
+Example: `openspec-requirement-no-shall` in the plan of the bundle `design` has a step of the policy root with no change and a step of the bundle layer of `design` with `ReplacedBy(design-requirement-wording)`, the source `RuleDefinition(rules/team-design.yaml)` and `Refused(NotOverridable)`. `design-requirement-wording` has a step of the policy root with no change and a step of the bundle layer with `Replaces(openspec-requirement-no-shall)`, the same source and the same result. `decision-needs-owner` has a step of the policy root with `MarkOverridable`, the source `Setting(mission-control.toml, kb.overridable)` and `Applied`.
 
 Alternative: the server finds the steps from the inputs of the merge. It must then repeat each rule of the merge, and two copies of the stricter-only rule can disagree. Alternative: the server reads the messages of `rule-override-refused`. A program must not read the text of a message.
 
-`PlannedRule` is a `pub struct` that only the library makes, so a new field breaks no caller. A law of `tests/okf-laws/` says that the steps agree with the result: the effective severity is the severity of the last applied `SetSeverity`, or the default; a rule is turned off only when a step has `(TurnOff, Applied)`; and a refused step changes no value.
+`PlannedRule` is a `pub struct` that only the library makes, so a new field breaks no caller. A law of `tests/okf-laws/` says that the steps agree with the result: the effective severity is the severity of the last applied `SetSeverity`, or the default; a rule is turned off only when a step has an applied `TurnOff`; a refused or not applied change changes no value; and a target-side step exists only when the plan has the target.
 
 ### LIB-2. The merge gives the text of a selector and of a check
 
@@ -247,35 +338,44 @@ The contracts get `pkgs/contracts/app/rules.mbt` with these types. They are prop
 | Wire type | Fields |
 | --- | --- |
 | `ReadRulePlan` | `workspace : WorkspaceRef`, `scope : WireRuleScope` |
-| `WireRuleScope` | `"PolicyRoot"` or `{"Bundle":{"root":"<location key>"}}` |
-| `WorkspaceRulePlan` | `scope`, `policies`, `rules`, `gates`, `problems` |
-| `WirePolicy` | `name`, `kind : WirePolicyKind`, `layer : WireRuleLayer`, `rule_count`, `change_count?`, `can_score : Bool`, `check : WirePolicyCheck?`, `tests : WirePolicyTests?`, `digest?` |
+| `WireRuleScope` | `"PolicyRoot"` or `{"Bundle":{"source":"<SourceId>"}}` |
+| `WorkspaceRulePlan` | `scope`, `bundles`, `policies`, `rules`, `gates`, `problems`, `completeness` |
+| `WireRuleBundle` | `source : SourceId`, `location`, `label`, `has_layer : Bool` |
+| `WirePolicy` | `key`, `name`, `kind : WirePolicyKind`, `layer : WireRuleLayer`, `rule_count`, `change_count?`, `files?` (the files of a settings entry), `own_rules_weighted : Bool`, `replaces_scoring : [{"rule":"...","weight":"5"}]`, `check : WirePolicyCheck?`, `tests : WirePolicyTests?`, `digest?` |
 | `WirePolicyCheck` | `"Passed"` or `{"Failed":{"line":12,"message":"..."}}` |
-| `WirePolicyTests` | `"NoTests"`, `"NotRun"` or `{"Ran":{"passed":6,"failed":0,"skipped":0,"errors":0}}` |
-| `WirePlannedRule` | `name`, `description?`, `policy` (the index of its entry in `policies`), `defined_in : WireRuleLayer`, `default_severity`, `severity`, `severity_layer?`, `default_weight`, `weight`, `weight_layer?`, `state : WireRuleState`, `overridable`, `trusts_lower_facts`, `selector_text?`, `check_text`, `steps`, `finding_count`, `findings` |
+| `WirePolicyTests` | `"NoTests"`, `{"Ran":{"passed":6,"failed":0,"skipped":0,"errors":0}}`, `{"SuiteError":{"message":"..."}}` or `{"NotRun":"CheckFailed"}`, `{"NotRun":"InputUnavailable"}`, `{"NotRun":"LimitReached"}` |
+| `WirePlannedRule` | `name`, `description?`, `policy` (the key of its entry in `policies`), `defined_in : WireRuleLayer`, `default_severity`, `severity`, `severity_layer?`, `default_weight`, `weight`, `weight_layer?`, `state : WireRuleState`, `overridable`, `counted : WireCountedFacts`, `selector_text?`, `check_text`, `steps`, `finding_count`, `findings` |
 | `WireRuleState` | `"Active"`, `{"TurnedOff":{"by":<layer>}}` or `{"Replaced":{"by":"<rule>"}}` |
-| `WireLayerStep` | `layer : WireRuleLayer`, `changes : [{"change": <WireRuleChange>, "result": "Applied" or {"Refused":"NotOverridable"}}]` |
-| `WireRuleFinding` | `subject` (`{"Document":{"path":"...","line":14}}` or `{"Other":{"text":"policies/review.rego"}}`), `severity`, `message`, `points` |
-| `WireGatePolicy` | `digest`, `gates : [{"name":"Error Findings","description":"...","in_allow":true}]` |
-| `WireRulePlanProblem` | `{"Setting":{"path":"mission-control.toml","key":"kb.severity.link-broken","message":"..."}}`, `{"File":{"path":"...","reason":"..."}}` or `{"Merge":{"rule":"rule-override-refused","message":"..."}}` |
+| `WireCountedFacts` | `{"TrustedBy":<layer>}`, `"EachFact"`, `"ClassifierProblems"` or `"MergeDecisions"` |
+| `WireLayerStep` | `layer : WireRuleLayer`, `changes : [{"change": <WireRuleChange>, "source": <WireChangeSource>, "result": <WireChangeResult>}]` |
+| `WireChangeSource` | `{"Setting":{"file":"mission-control.toml","key":"kb.weight"}}`, `{"RuleDefinition":{"source":"rules/team-design.yaml"}}` or `{"Default":{"source":"advisory"}}` |
+| `WireChangeResult` | `"Applied"`, `{"Refused":"NotOverridable"}` (or `RuleOfTheMerge`, `NoWeightAtRoot`) or `{"NotApplied":"TargetAbsent"}` (or `TargetLater`, `TargetNotActive`, `RuleNotActive`) |
+| `WireRuleFinding` | `subject : WireFindingSubject`, `line?`, `evaluated_in : WireRuleScope`, `severity`, `message`, `points` |
+| `WireFindingSubject` | `{"Document":{"path":"..."}}`, `{"PolicyFile":{"path":"..."}}`, `{"Configuration":{"path":"..."}}` or `{"Other":{"label":"..."}}` |
+| `WireGatePolicy` | `digest`, `gates : [{"name":"Error Findings","description":"...","in_allow":true,"failing":<WireGateFailures>}]` |
+| `WireGateFailures` | `{"Evaluated":["<item id>", ...]}` or `{"Unavailable":{"reason":"..."}}` |
+| `WireRulePlanProblem` | `{"Setting":{"path":"mission-control.toml","key":"kb.severity.link-broken","message":"..."}}`, `{"File":{"path":"...","reason":"..."}}`, `{"DuplicateDefinition":{"rule":"...","source":"...","layer":<layer>}}`, `{"UnknownRule":{"rule":"...","source":<WireChangeSource>,"layer":<layer>}}` or `{"Merge":{"rule":"rule-override-refused","message":"..."}}` |
+| `WireCompleteness` | `"Complete"` or `{"Incomplete":{"omitted":[{"Tests":["<policy key>", ...]}, "Findings"]}}` |
 
 A layer is `"PolicyRoot"` or `{"BundleLayer":{"label":"design"}}`, which is the form of the origin of a fact in the reply of `read_resource_view`. A severity is `"Error"`, `"Warning"` or `"Info"`, and a weight or a points value is a decimal text with the limits of `Scorecard values on the wire`. An optional field is absent when it has no value.
+
+The decoder checks the references before it makes the decoded plan: each policy key is unique, each rule names a key of `policies`, and the number of findings of a rule is `min(finding_count, 50)` in a complete reply, and at most that number in a reply whose `completeness` omits `Findings`. Each index into an array is local to one decoded reply, so no index goes into the model (UI-2).
 
 The rule of the example, shortened:
 
 ```json
-{"name": "requirement-scenario-limit", "policy": 6, "defined_in": "PolicyRoot",
+{"name": "requirement-scenario-limit", "policy": "root:rules/decisions.yaml", "defined_in": "PolicyRoot",
  "default_severity": "Info", "severity": "Info",
  "default_weight": "0.25", "weight": "0.5", "weight_layer": "PolicyRoot",
- "state": "Active", "overridable": false, "trusts_lower_facts": false,
+ "state": "Active", "overridable": false, "counted": {"TrustedBy": "PolicyRoot"},
  "selector_text": "{ type: Spec Delta, part: { type: Requirement } }",
  "check_text": "parts: { of: { type: Scenario }, min: 0, max: 3 }",
  "steps": [
-   {"layer": "PolicyRoot", "changes": [{"change": {"SetWeight": {"weight": "0.5"}}, "result": "Applied"}]},
-   {"layer": {"BundleLayer": {"label": "design"}}, "changes": []}],
+   {"layer": "PolicyRoot", "changes": [{"change": {"SetWeight": {"weight": "0.5"}},
+     "source": {"Setting": {"file": "mission-control.toml", "key": "kb.weight"}}, "result": "Applied"}]}],
  "finding_count": 4,
- "findings": [{"subject": {"Document": {"path": "openspec/specs/okf/rule-packs/spec.md", "line": 102}},
-               "severity": "Info", "message": "...", "points": "0.5"}]}
+ "findings": [{"subject": {"Document": {"path": "openspec/specs/okf/rule-packs/spec.md"}}, "line": 102,
+               "evaluated_in": "PolicyRoot", "severity": "Info", "message": "...", "points": "0.5"}]}
 ```
 
 Explicit mappers in `pkgs/server` make the wire types from `PlannedRule`, `LayerStep` and the findings. The core types have no `ToJson`. The change is additive: no existing type or command changes.
@@ -306,17 +406,18 @@ Severity         info (default)
 Weight           0.5 for each finding, default 0.25
 ```
 
-"Counts facts of" comes from `defined_in` and `trusts_lower_facts` (TRUST-1 of `add-resource-read-model`): a rule of the policy root counts the facts of the document, of built-in code and of the policy root; a rule of a bundle layer also counts the facts of its bundle; a rule with the permit counts each fact.
+"Counts facts of" comes from `counted` (LIB-1): `TrustedBy(PolicyRoot)` gives "The document, built-in code and the policy root", `TrustedBy` of a bundle layer adds that bundle, `EachFact` gives "Each fact, with the permit for the facts of lower layers", `ClassifierProblems` gives "The classifier problems of each origin that is not the document", and `MergeDecisions` gives "The decisions of the merge".
 
 The `Layers` tab of the same rule:
 
 ```text
 o  Rule pack rules/decisions.yaml   Defines the rule: info, weight 0.25
-*  Policy root                      Weight 0.5
-o  Bundle design                    No change
+*  Policy root                      Weight 0.5 (kb.weight of mission-control.toml)
 ```
 
-A refused change shows as "Asked for the severity warning. Refused: the configuration does not mark the rule as overridable."
+The plan of the policy root has no bundle layer, so the tab has no line for a bundle (SRV-1). Each change names its source. A refused change shows as "Asked for the severity warning (bundle settings of design). Refused: the policy root does not mark the rule as overridable." A change that the merge cannot apply shows as "Asked to replace no-such-rule. Not applied: no rule has that name."
+
+The note of a refused replacement gives the result of the step, and then says which of the two named rules run, from their final states. In the example, both rules are active, so the note says that the two rules run. When a later rule C of the same bundle replaces the rule B that asked to replace a protected rule A, the note of A says that the merge refused the replacement by B, that A runs, and that B does not run.
 
 Alternative: the detail in the inspector, with `Rule`, `Layers` and `Findings` as three inspector panels. It reuses the tabs of the dock. But the inspector is a narrow slot, and the `Layers` tab and the findings with long paths need the width.
 
@@ -334,7 +435,7 @@ pub(all) enum RulePlanLoad {
 
 pub(all) enum PolicyChoice {
   AllRules
-  Policy(Int)       // the index in `policies`
+  Policy(PolicyKey) // the key of the policy, the same in each reply
 }
 
 pub(all) enum RuleFilter {
@@ -351,14 +452,16 @@ pub(all) enum RuleTab {
 }
 ```
 
-These are proposed names of this change. The selection has the scope, the policy choice, the selected rule name, the filter and the tab. One pure function gives the rows of the rule list and the count of each chip from a reply, a choice and a filter, so the chips and the rows cannot disagree.
+These are proposed names of this change. The selection has the scope, the policy choice, the selected rule (the policy key and the name), the filter and the tab. One pure function gives the rows of the rule list and the count of each chip from a reply, a choice and a filter, so the chips and the rows cannot disagree. The chip `Scoring` uses the predicate of the rubric of `score-resources-from-facts`: an active rule with an effective weight above zero. A rule that is turned off or replaced is not a scoring rule, also with a weight.
+
+Each read has a generation number. The model keeps, for each workspace and scope, the generation of the last request, and keeps a reply only when its generation is that number. A reply for a workspace that is not open goes.
 
 | Event | Transition |
 | --- | --- |
-| The view opens | Read the scope of the selection, the policy root by default, unless the model has its reply |
-| A policy of another scope | Change the scope, read it unless the model has its reply |
-| `Refresh` | Read the scope again |
-| A reply | Keep it for its scope. Keep the selected rule when the reply has it, else select the first row |
+| The view opens | Read the scope of the selection, the policy root by default, only when the model has no reply of that scope |
+| A policy of another scope | Change the scope, and read it only when the model has no reply of that scope |
+| `Refresh` | Read the scope again, with a new generation, also when the model has its reply |
+| A reply | Keep it only when its generation is the last of its workspace and scope. Keep the selected policy by its key, else select `All rules`. Keep the selected rule when the reply has it, else select the first row |
 | A filter | Keep the selected rule when the filter shows it, else select the first row |
 | A rule | Keep the tab |
 | A different workspace | Drop the loads of the old workspace |
@@ -394,10 +497,10 @@ Cost: the view switch of the two existing views changes its message. The diagnos
 
 The mockup shows the configuration and the gate policy as entries that a user cannot select. The owner decided these entries on 2026-12-07 (VIEW-2 to VIEW-5).
 
-- **The configuration**: the header names the files of the configuration, the number of changes and each problem of the settings. The rule list shows each rule with a change in the step of the policy root, applied or refused.
-- **The settings of a bundle layer**: the same, for the step of that bundle layer, in the plan of that bundle. The group of a bundle layer has this entry when the layer has settings.
-- **The rules of the merge itself**: an entry `merge` of the group `Policy root`. Its header says that only the configuration can change these rules.
-- **The gate policy**: the rule list shows each gate. The detail of a gate has its description, whether `allow` needs it, and each live intent item that fails it now, from the `WireGateCheck` results of `evaluate_workspace_sdlc` that the UI has. The server gives a description for each gate in a table next to the Rego text, with a test that each gate of the text has one row. The UI matches a gate by its name.
+- **The configuration**: the header names each file of the configuration that has a setting (`files`), such as the project file and a local file, the number of changes and each problem of the settings. The rule list shows each rule with a change whose source is a `Setting` of the policy root, applied or refused. A pack key `overridable: true` and a default of a built-in set are not settings, so the entry does not show or count them. The `Layers` tab shows them with their source.
+- **The settings of a bundle layer**: the same, for the `Setting` changes of that bundle layer, in the plan of that bundle. The group of a bundle layer has this entry when the layer has settings.
+- **The rules of the merge itself**: an entry `merge` of the group `Policy root`, with the rules of the catalog of the merge (SRV-3). The header has no sentence about who can change these rules: a pack of the policy root can replace a rule of the merge (RULE-4 of `score-resources-from-facts`), and the `Layers` tab of each rule shows what each layer did. A pack that does not pass its check gives one finding of `rule-pack-invalid` here, and its own entry has 0 rules.
+- **The gate policy**: the rule list shows each gate of the reply. The detail of a gate has its description, whether `allow` needs it, and each live intent item of `failing` (SRV-5). When `failing` is `Unavailable`, the detail says that the failing items are not available, and shows no item.
 
 ### VIEW-1 to VIEW-9. Owner decisions on the choices of the mockup
 
@@ -415,27 +518,62 @@ The owner decided each of these on 2026-12-07. Each was a choice of the mockup o
 | VIEW-8 | The header shows the first 7 hexadecimal digits of the digest, with the full text as the accessible name and the title. | A user cannot read the full digest without the title or a screen reader. |
 | VIEW-9 | The view has a `Refresh` control. It does not read the plan again on each change of a file of the workspace. | The view can show an old plan until the user selects `Refresh`. A read on each change can come later, when its cost is measured (task 4.5). |
 
+The third review changed how three of these decisions are made, not the decisions. VIEW-3: the failing items of a gate come from the reply (SRV-5), and the UI does not match a gate of the earlier `WireGateCheck` results by its name. VIEW-2 and VIEW-4: a settings entry shows only the changes whose source is a setting (UI-6).
+
+### Corrections that change a screenshot
+
+The screenshots of the proposal stay as they are. These corrections change what they show:
+
+| Screenshot | Correction |
+| --- | --- |
+| `3-layers.png` | The step `Policy root` names the source of the mark, `kb.overridable` of `mission-control.toml` (LIB-1). The chip counts can change: `Scoring` does not count the replaced `decision-needs-owner` (UI-2), and `Changed` depends on Open Question C. |
+| `2-all-rules.png` | The chip counts can change for the same reasons. The note of the refused replacement stays true for this example. Its words differ only when a later rule replaces the rule that asked (UI-1). |
+| `1-policy-and-rule.png` | No change. The pack is a source of the policy root, so its note says that its rules can change a score. |
+
+No screenshot shows the scope of the policy root with a bundle, the header of a bundle pack, or the failing items of a gate.
+
 ### TEST-1. Tests
 
-- `pkgs/okf/packs`: a test for each scenario of `Layer steps in merge results`, `Replacement steps in merge results` and `Selector and check text in merge results`.
-- `tests/okf-laws`: the steps agree with the result (LIB-1); the same layers give the same steps; a refused step changes no value; each rule has one step for the policy root and one for each more specific layer.
-- `pkgs/contracts/app`: a round trip of a reply with each case of each union, and the decode failures of `Rule plan values on the wire`.
-- `pkgs/server` and `pkgs/server/core`: the example as an operation test, with each scenario of `app/rule-views` for the server.
-- `apps/web/state`, `apps/web/knowledge`, `apps/web/chrome`: the transitions of UI-2, the key handlers of UI-3, the views of each state, and the palette.
-- `tests/web-laws`: the count of a chip is the number of rows that the chip shows; the selected rule is a row of the list, or the list is empty; the order of the rows is the merge order.
+- `pkgs/okf/packs`: a test for each scenario of `Layer steps in merge results`, `Replacement steps in merge results`, `Merge problems in merge results`, `Counted facts in merge results` and `Selector and check text in merge results`, with targets that are later, absent and not active next to a replacement of the same layer and a protected replacement.
+- `tests/okf-laws`: the steps agree with the result (LIB-1); the same layers give the same steps; a refused or not applied change changes no value; each rule has one step for the policy root and one for each more specific layer of the merge; a target-side step exists only when the plan has the target.
+- `pkgs/contracts/app`: a round trip of a reply with each case of each union, and the decode failures of `Rule plan values on the wire` and `Rule plan references on the wire`, with the finding counts 0, 50 and 51.
+- `pkgs/server` and `pkgs/server/core`: the example as an operation test, with each scenario of `app/rule-views` for the server; two siblings with different decisions and a document in no bundle (SRV-1); equal locations in two containers; a bundle without settings; two OKF versions; fixtures that pass, are absent, cannot be read or are outside; a Rego policy with tests in its own text, a test file that is refused and a test file that does not compile, compared with `kb rules test`; gates from pass to fail and from fail to pass; a small limit of SRV-6.
+- `apps/web/state`, `apps/web/knowledge`, `apps/web/chrome`: the transitions of UI-2, with a policy added and removed before the selection, replies in the reverse order and a reply after a change of workspace; the key handlers of UI-3; the views of each state; and the palette.
+- `tests/web-laws`: the count of a chip is the number of rows that the chip shows; the rows of `Scoring` are the scoring rules of the rubric predicate; the selected rule is a row of the list, or the list is empty; the order of the rows is the merge order.
 - `tests/launch-browser/launch.spec.cjs`: a workspace with the packs of the example; open `Rules` with the keyboard, select `rules/team-design.yaml`, select `design-requirement-wording`, open `Layers`, and see the refused replacement; at 40rem, select the pack in the picker.
 
 ## Risks / Trade-offs
 
 | Risk | Mitigation |
 | --- | --- |
-| One read runs validation for the scope and the tests of each policy file, so it can be slow for a large tree. | The read is only for the open view, and the UI keeps the reply of each scope. Task 4.5 measures one read of the policy root on this repository and records it in the issue of the campaign. A cache is a later change, measured first. |
+| One read runs validation for the scope, the tests of each policy file and the gates, so it can be slow for a large tree. | The read is only for the open view, and the UI keeps the reply of each scope. The limits of SRV-6 stop the worst case with a typed incomplete reply. Task 4.5 measures one read of the policy root on this repository, records it in the issue of the campaign and sets the limits. A cache is a later change, measured first. |
+| The limits of SRV-6 are a guess. | Task 4.5 sets them from a measurement. A test with small limits checks the incomplete reply. |
 | The names and the forms of wave B in this design are from its planning artifacts, not from code. | Task 1.2 compares each row of the table in Context with the code on `main` after wave B and stops when one does not hold. |
 | The steps add a record to each merge. | A merge has tens of rules and at most a few layers. The steps are values that the merge already decides. |
 | The limit of 50 findings hides findings. | The tab shows the number of each finding and the number that it does not show. `kb validate` gives each finding. |
-| A reply of the policy root has a step for each bundle layer for each rule. For a workspace with many bundles, the reply is large. | Guess: a workspace has few bundles with a bundle layer. A step without a change is short. |
-| A finding of a rule of the policy root can have different points in two bundles. | Each finding has its own points, so the list shows what each finding costs. |
+| In the scope of the policy root, the view does not show what each bundle layer did to a rule. | The scope choice opens the plan of a bundle. Open Question A asks for more. |
+| A finding of a rule of the policy root can have different points in two bundles. | Each finding has its own points and its scope of evaluation, so the list shows what each finding costs and where. |
+| The fixture reads and the gate evaluation are new reads of the server. | They use the bounded reads of C14 and the inputs of the plan, with tests on Linux, macOS and Windows in CI. |
 | `KnowledgeViewChosen` goes, and a test or a saved navigation step can use it. | Navigation history keeps the view, not the message. The tests change with the action. |
+
+## Open Questions
+
+These choices change what a user sees, so this design does not decide them.
+
+**A. The results of the bundles in the scope of the policy root.** The reply of the policy root now has only the step of the policy root (SRV-1). Should the `Layers` tab of a rule of the policy root also show what each bundle does to it?
+
+- Recommendation: no section for the bundles. The tab shows the step of the policy root and a line "Select the scope of a bundle to see its layer", and each finding of the `Findings` tab names its scope of evaluation. Cost: to compare bundles, a user changes the scope one bundle at a time.
+- Option: a labelled section "In the bundles", with the result of the rule in the plan of each bundle. Cost: the reply of the policy root has a merge result for each bundle, and the view needs a second kind of line.
+
+**B. A set that only the plan of a bundle has.** The policy list has a built-in rule set such as `okf-v0.3` that the plan of the policy root does not have (SRV-3). Which scope opens when a user selects it?
+
+- Recommendation: the first bundle in the order of `bundles` whose plan has the set, with the scope choice to change it. Cost: the reply must say, for each policy, the bundles whose plan has it.
+- Option: the plan of the policy root, with the text that it has no rule of that set. Cost: the user must find a bundle with the scope choice.
+
+**C. The sources that the chip `Changed` counts.** Each step change now has its source (LIB-1). A rule of a built-in set has the overridable mark as a default, and a pack rule can have `overridable: true` or `trust-lower-facts: true` in its definition. VIEW-6 says that `Changed` counts a change of the policy root or of the bundle layer of the scope.
+
+- Recommendation: `Changed` counts a change whose source is a setting, and a replacement. It does not count a mark that the definition of the rule or a built-in default gives it. Cost: a rule with only such a mark is not in `Changed`, but its `Layers` tab shows the mark.
+- Option: `Changed` counts each step change. Cost: each rule of a built-in set is in `Changed`, also when no one changed it.
 
 ## Migration Plan
 
