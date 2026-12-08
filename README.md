@@ -20,6 +20,7 @@ Mission Control is an app for your projects, in the browser or in a desktop wind
 | `pkgs/okf` | `moonrockz/okf` | Open Knowledge Format (OKF v0.3, with v0.2 compatibility) bundles: model, links, indexes, queries, validation, edits, stores and profiles |
 | `pkgs/ears` | `moonrockz/ears` | Typed EARS requirements, plain-text parsing and Markdown/MDC extraction |
 | `pkgs/mdc` | `moonrockz/mdc` | Markdown with YAML frontmatter, cursors, visitors, folds and reduction |
+| `pkgs/numerics` | `moonrockz/numerics` | Pure four-target exact arbitrary-precision decimal arithmetic with no dependency outside the MoonBit core library |
 | `pkgs/rego` | `moonrockz/rego` | Rego v1 policy engine without I/O: parser, compiler, evaluation, test runner and policy modules for OPA Wasm hosts |
 | `pkgs/resource` | `moonrockz/resource` | Resources without I/O: identifiers of documents that do not come from their paths, the binding log, the repair of a binding after a move, and comments on a document or a range of its text as W3C Web Annotations |
 | `pkgs/contracts` | `moonrockz/mission-control-contracts` | Commands shared by the CLI, the web UI and the desktop shell |
@@ -161,6 +162,7 @@ mission-control/
 ├── pkgs/mdc/                  # Markdown with frontmatter (moonrockz/mdc)
 ├── pkgs/ears/                 # EARS specifications (moonrockz/ears)
 ├── pkgs/okf/                  # Open Knowledge Format (moonrockz/okf)
+├── pkgs/numerics/             # Exact decimal arithmetic (moonrockz/numerics)
 ├── pkgs/rego/                 # Rego v1 policy engine (moonrockz/rego)
 ├── tests/                     # acceptance suites and domain laws, unpublished
 ├── openspec/                  # requirements and change proposals (OpenSpec)
