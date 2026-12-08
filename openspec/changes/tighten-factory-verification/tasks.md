@@ -18,6 +18,16 @@ Its first adversarial review precedes task 2.1; the original scope is not review
 - [ ] 2.1 Add a concise selection rule to the coding standards and an on-demand testing reference for `declare` and `moon prove`. Route it from testing and review guidance. Verify missing and mismatched declarations, a passing proof, and an unproved false postcondition against the pinned compiler; document the model limits and proof toolchain requirements.
 - [ ] 2.2 Run the first code review of the added scope and validate the updated OpenSpec tree. Record proof probe commands and outcomes, review closure evidence, and the unchanged Strict blocker here.
 
+## 3. Executable factory checks and promotion
+
+Beads issue: `moonbase-psw`. The owner requested an executable check home with
+distinct drafts and baseline. This scope gets its first adversarial review
+before implementation; completed reviews are not restarted.
+
+- [ ] 3.1 Establish the `checks/drafts` and `checks/baseline` lifecycle and the typed `scripts/checks.mbtx` entrypoint, with runner fixtures proving draft isolation, same-ID replacement, prerequisite handling, and failure aggregation. Document promotion in `SOFTWARE_FACTORY.md` and the commands in `checks/README.md`.
+- [ ] 3.2 Implement the agent-routing candidate with valid and defective fixtures, including missing and crossed routes, metadata-only references, malformed maps, case-sensitive resolution, and Markdown/TOML instruction bodies. Run its explicit draft trial against the repository and record the actual results.
+- [ ] 3.3 Run the first code review of the added scope, close findings with executable checks, and propose the tested candidate as the baseline check. Wire baseline execution into validation, run script tests, lint and validation, and record the full-gate blocker without ticking tasks prematurely.
+
 ## Workflow follow-up
 
 - Open one pull request through the standard flow after the gate passes. Merge and deployment need separate authorization.
@@ -33,6 +43,88 @@ graduation checklists, and this OpenSpec change. The added proof scope also
 changes the coding standards, testing skill routing, and its new contracts and
 proofs reference. No published module or executable changes.
 Beads issue: `moonbase-psw`.
+
+The later executable-check scope adds the draft/baseline lifecycle, a standalone
+runner, its fixtures, and an agent-routing pilot. It updates the task wiring,
+factory map, standards location exception, and testing references. It does not
+change product modules, hooks, CI jobs, or the separate metrics campaign.
+
+### Check lifecycle adversarial review
+
+Completed once before implementation by fresh-context `checks_lifecycle_adversarial`
+using `gpt-6.2-astra`. Scope: VER-5/VER-6, task group 3, and their proposal and
+requirement deltas above `f3645b2`. Reviewed planning blobs in proposal, design,
+tasks and spec order: `0422a159`, `a659c7bb`, `189cdfd4`, `340588ad`.
+Verdict: holds with conditions. No implementation or cross-platform runtime
+claim was verified by this review.
+
+- P2: Git drops empty stage directories. Closure requires a tracked marker,
+  marker-only zero-check evidence, and failure for a missing stage. Both stages
+  now contain `.gitkeep`; the runner fixture covers marker-only and missing
+  stages. The fixture tests passed on the pinned wasm runner on macOS ARM64.
+- P2: A crossed skill-only invocation could pass the proposed path checks.
+  Closure requires binding the invocation ID to the table skill and rejecting
+  a single-cell mutation. `fixtures/routes.feature` changes `review` to
+  `ui-design` with all paths unchanged; it requires the line and expected ID
+  in the failure. The test passed on the pinned wasm runner on macOS ARM64.
+
+Initial draft trial: `mise run checks -- draft agent-routing` passed formatting,
+all three test blocks (including 16 routing scenarios and filesystem spelling
+checks), then reported 36 registered routes, 48 files, and zero failures.
+Runner tests: three test blocks passed, including seven JSON lifecycle fixtures.
+These establish the pilot's stated behavior, not agent compliance or token savings.
+
+### Check lifecycle code review and corrections
+
+Completed once by fresh-context `checks_lifecycle_code_review` on the working
+diff above `f3645b2`, including the new `checks/` files, runner, fixtures and
+intended baseline move. Three confirmed P2 findings blocked promotion:
+
+| Finding | Closure condition | Executable evidence |
+| --- | --- | --- |
+| CRLF normalization and its fixture changed only the first newline | Fully CRLF frontmatter passes; a CRLF metadata-only reference fails | Changed fixture conversion to `replace_all` first. The valid CRLF scenario failed. Corrected both production normalizations; the valid and metadata-only CRLF scenarios now pass. |
+| A row without its leading pipe silently ended the table | Defects in that middle row and a later row still give located failures | New optional-pipe scenarios failed before the correction. Parsing now supports optional outer pipes; fixtures verify missing files in a middle row and a crossed skill in the following row. |
+| An invalid baseline ID stopped independent valid checks | Report the invalid entry, execute valid entries, and fail overall | Runner regression failed before the correction. Candidate parsing now preserves invalid entries as failures. The mixed-entry fixture checks valid execution; the real CLI test checks the invalid-ID diagnostic and both independent test failures. |
+
+Local logs under `.dev/out/factory-verification/`: `runner-review-red.log`,
+`routing-review-red.log`, `runner-review-green.log`, and
+`routing-review-green.log`. The corrected runner has four passing test blocks
+(eight lifecycle fixtures plus real CLI checks). The routing check has three
+passing test blocks, including 25 Gherkin scenarios and filesystem spelling
+tests. The explicit draft trial passed again with 36 routes and 48 files.
+No second review was run.
+
+The tested candidate has moved to `checks/baseline/agent-routing/` as the
+proposed baseline for this branch. It is not accepted on main. The previously
+recorded RDF wasm failure still blocks the Strict landing gate and task ticks.
+
+### Integrated check verification
+
+Pinned MoonBit `1.0.0-rc1+3c0520448`, macOS ARM64, wasm for standalone checks.
+The checked source blobs are `badc6d4e` (runner), `f184993f` (routing check),
+`026cc97f` (runner fixtures), and `b9e11685` (routing scenarios).
+
+- `mise run format` passed. Explicit `moon fmt --check` passed for both
+  standalone files; baseline validation also checks its implementation.
+- `mise run lint` passed. `mise run test:scripts` passed all 28 scripts after
+  the corrections, including the runner's real CLI integration tests.
+- `mise run validate` passed every task except the OpenSpec acceptance check,
+  which caught an unbound `it` in the new route requirement. The requirement
+  now names its system explicitly. Rerunning the affected `validate:openspec`
+  task passed 72 OpenSpec items and all four acceptance tests. Other validation
+  inputs did not change. Logs: `validate-checks.log` and
+  `openspec-checks-final.log` in the local evidence directory.
+- The integrated baseline task passed its tests and checked 36 routes and 48
+  files. Hooks, CI jobs and `ci-ok` are unchanged. Both stage markers are part
+  of the proposed Git change, so a clean checkout preserves the empty draft
+  stage.
+
+The full Strict gate is **unresolved** because of `moonbase-mkj`, the previously
+reproduced RDF wasm stack overflow. Its source and toolchain inputs have not
+changed. This work does not claim a full-gate pass, Windows/Linux runtime
+verification, or acceptance on main. No PR push, merge, deployment, archive,
+or task tick is included. Browser and Rego SDK reruns remain landing work under
+the cross-platform script rule; this local checkpoint does not waive them.
 
 ### Adversarial review
 

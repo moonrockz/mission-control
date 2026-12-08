@@ -82,3 +82,67 @@ WHEN an author relies on a formal proof, the verification guidance SHALL require
 #### Scenario: Production proof integration
 - **WHEN** a production change introduces proof obligations
 - **THEN** the change pins and runs its required proof toolchain through repository tasks and CI, proves affected repository dependency contracts, records trusted external contracts, and keeps runtime boundary and target tests
+
+### Requirement: Draft and baseline factory checks
+The factory SHALL keep executable checks and their fixtures under `checks/drafts/<id>/` and `checks/baseline/<id>/`, with task entrypoints under `scripts/`. WHEN validation selects baseline checks, the factory SHALL run only baseline checks. WHEN an author explicitly selects a draft ID, the factory SHALL trial that draft without changing the baseline.
+
+#### Scenario: Incomplete draft beside an active baseline
+- **WHEN** a draft is incomplete or fails, and baseline validation runs
+- **THEN** the draft is not loaded or executed and does not change the baseline result
+
+#### Scenario: Draft of an existing check
+- **WHEN** a draft has the same ID as a baseline check
+- **THEN** default validation runs the baseline version and an explicit trial runs the draft version
+
+### Requirement: Check promotion and replacement
+WHEN an author promotes or replaces a baseline check, the factory guidance SHALL require a reviewed Git change with passing and failing fixture evidence and a repository trial for the candidate. The guidance SHALL retain the check ID for replacement and SHALL require the normal landing gates before accepting the baseline change on main.
+
+#### Scenario: Candidate ready for baseline
+- **WHEN** the candidate accepts its valid fixtures, rejects its defect fixtures, and passes its repository trial and required reviews
+- **THEN** the author can propose its move into the baseline in the normal pull request, with the evidence recorded
+
+#### Scenario: Failed candidate
+- **WHEN** the candidate misses a defect fixture or rejects a valid fixture
+- **THEN** it remains a draft and the existing baseline continues to run
+
+### Requirement: Factory check execution
+WHEN the factory runs selected checks, the runner SHALL check their required files and shared exit-code convention, validate formatting, and run their tests before executing them in sorted ID order. The runner SHALL report a failure for every selected check that fails and exit nonzero on any failure. The runner SHALL reject invalid IDs, missing stage directories, and malformed selected check packages.
+
+#### Scenario: Test failure before execution
+- **WHEN** a selected check's tests fail
+- **THEN** that check's main function is not run, other independent selected checks are checked, and the overall result fails
+
+#### Scenario: Invalid baseline entry beside a valid check
+- **WHEN** a baseline entry has an invalid ID and another entry is valid
+- **THEN** the runner reports the invalid entry, runs the valid check, and returns failure overall
+
+#### Scenario: Empty baseline
+- **WHEN** the baseline directory exists and contains no check packages
+- **THEN** the runner reports zero baseline checks without claiming that any draft was checked
+
+#### Scenario: Empty stage after checkout
+- **WHEN** a clean checkout contains an empty check stage
+- **THEN** a tracked marker preserves the directory and discovery ignores that marker, while a missing stage still fails
+
+### Requirement: Registered agent routes
+WHEN the agent-routing check runs, the agent-routing check SHALL derive routes from the routing tables in `AGENTS.md`, require their files to exist with exact path spelling, and require each wrapper's instruction content to reference its table's canonical skill. The check SHALL reject malformed or empty route maps and report source locations for failures.
+
+#### Scenario: Wrong canonical route
+- **WHEN** a wrapper references a different skill from the one registered in its routing table
+- **THEN** the check fails with the wrapper path, expected canonical path, and originating AGENTS line
+
+#### Scenario: Metadata-only reference
+- **WHEN** a wrapper's metadata names the correct skill but its instruction content does not
+- **THEN** the check fails for the missing instruction reference
+
+#### Scenario: Wrong skill-only invocation
+- **WHEN** a registered skill-only invocation names a different ID from its table's canonical skill
+- **THEN** the check fails with the originating AGENTS line and expected skill ID
+
+#### Scenario: Portable Markdown formatting
+- **WHEN** a route table omits an outer pipe or a wrapper uses CRLF line endings
+- **THEN** the check still examines all registered rows and distinguishes instruction content from frontmatter
+
+#### Scenario: Missing or mis-cased file
+- **WHEN** a registered wrapper or canonical skill file is missing or differs in path spelling
+- **THEN** the check fails on each platform without accepting a case-insensitive filesystem match

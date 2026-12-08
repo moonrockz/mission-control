@@ -2,7 +2,7 @@
 
 ## Context
 
-See [the proposal](proposal.md) for the two faults. `scripts/check.mbtx` already runs the full local gate. Provider wrappers already route to the shared skills. The `tooling/software-factory` requirements belong to the separate, unimplemented metrics change; no rule of its delivery flows changes here.
+See [the proposal](proposal.md) for the guidance faults and executable pilot. `scripts/check.mbtx` already runs the full local gate. Provider wrappers already route to the shared skills. The `tooling/software-factory` requirements belong to the separate, unimplemented metrics change; its existing delivery flows stay unchanged. This change adds the check lifecycle to the factory map and its requirements to `tooling/change-verification`.
 
 ## Goals / Non-Goals
 
@@ -38,6 +38,88 @@ The current proof model uses unbounded integers. Keep runtime boundary, overflow
 
 The alternative, making `moon prove` mandatory for the whole workspace now, adds a gate without any production obligations. Blanket `declare` stubs likewise duplicate APIs without finding a new fault. The chosen rule targets checks with a concrete purpose.
 
+### VER-5. Keep draft checks separate from the baseline
+
+The owner selected `checks/` as the home of executable checks and fixtures,
+with mise entrypoints under `scripts/`. Each check has a stable directory ID,
+`check.mbtx`, `README.md` describing its purpose and limits, and `fixtures/`.
+Use `checks/drafts/<id>/` for candidates and `checks/baseline/<id>/` for the
+checks selected by validation. The directory determines the stage; do not
+store a second status field. Drafts can contain the same ID as a baseline
+check when proposing a replacement, and the baseline remains active.
+Track `.gitkeep` in both stage directories so an empty stage survives a clean
+checkout. Discovery ignores only that marker; other entries must be check
+directories with valid IDs.
+
+`scripts/checks.mbtx` accepts no arguments for the baseline, or `draft <id>`
+for an explicit trial. Parse IDs before building paths. For each selected
+check, run formatting validation, `moon test --deny-warn --target wasm`, and
+then `moonx` on the check. Do not execute a check whose prerequisites failed.
+Report failures for each independent selected check and exit nonzero if any
+failed. Run in sorted ID order. Default discovery does not parse, format, test,
+or execute draft scripts. An empty baseline reports zero checks, not a claim
+that a named draft passed. Missing stage directories or malformed selected
+packages fail, so a missing baseline cannot silently pass as empty.
+An invalid baseline entry is a reported failure; it does not prevent valid
+independent entries from running.
+
+Promotion is a normal Git change that moves the candidate into the baseline
+after its passing and failing fixtures, repository trial, and applicable
+reviews are recorded. For replacement, review the delta against the existing
+baseline, retain its ID, and replace it with the tested candidate. Do not keep
+two copies in the baseline. Acceptance occurs when that change lands on main;
+a proposed baseline change still needs the normal Strict gate and `ci-ok`.
+Deletion and rollback use reviewed Git changes with a reason. No promotion
+daemon, receipt cache, or automatic overwrite command is needed for this pilot.
+
+Standalone `.mbtx` checks avoid another workspace module and allow an incomplete
+draft to stay outside package-wide builds. The coding standards get a narrow
+location exception for check implementations. The entrypoint remains under
+`scripts/`. The runner checks each selected implementation's shared `ExitCode`
+block against its own before execution; draft bodies are not read by default.
+That keeps the shared script rule without enrolling drafts in mandatory checks.
+
+### VER-6. Check the registered agent routes
+
+The first candidate is `agent-routing`. Read the three-column routing tables
+in `AGENTS.md` whose first header is `Agent` and whose last header ends in
+`skill`, ignoring fenced examples. Within each table, require one canonical
+skill identity across its rows. Each skill cell has one backticked repository
+path of the form `<provider>/skills/<id>/SKILL.md`; derive the canonical path
+`.agents/skills/<id>/SKILL.md` from it. An agent cell can name a backticked
+wrapper file or a skill-only invocation. Reject malformed routing rows and a
+document with no routing tables rather than reporting success with no routes.
+For a skill-only invocation, require its backticked ID to match the table's
+canonical skill ID. Reject symbolic links in selected check paths and registered
+file paths; these paths refer to files in this checkout.
+Support optional outer table pipes, and normalize all CRLF line endings before
+parsing rows or Markdown frontmatter.
+
+Resolve registered files with exact path-component spelling on each platform.
+Reject absolute paths, traversal segments, and invalid check or skill IDs at
+the boundary. For a provider skill or agent wrapper, check an exact backticked
+canonical reference in its instructions. In Markdown, omit YAML frontmatter;
+in Codex TOML, parse `developer_instructions` with the pinned TOML parser.
+A correct path in metadata alone is not a route. Canonical skill files need
+to exist, but do not need a reference to themselves. Report the originating
+AGENTS line and the relevant path for each failure. This checks declared
+references; it does not prove that an agent follows their meaning.
+
+The pure core takes document contents and file-presence results as inputs.
+The filesystem and process calls stay in the two standalone entrypoints.
+Runner orchestration takes explicit boundary callbacks; its JSON fixtures under
+`checks/fixtures/` assert selection, ordering and skipped calls. The routing
+check's Gherkin fixtures stay beside its implementation.
+Fixtures exercise missing wrappers and targets, crossed routes, metadata-only
+references, malformed or empty maps, case differences, both instruction
+formats, and CRLF. Runner tests cover draft isolation, same-ID replacement,
+invalid IDs and prerequisites, and failure aggregation. A trial of the real
+repository confirms the wiring. Ordinary types and regression fixtures fit
+these finite parsing and selection rules; a formal proof adds no needed
+coverage in this pilot. The standalone implementation has no separate API
+handoff that needs a `declare` contract; the compiler and fixture expectations
+check its interface and behavior directly.
+
 ## Risks / Trade-offs
 
 | Risk | Mitigation |
@@ -46,6 +128,8 @@ The alternative, making `moon prove` mandatory for the whole workspace now, adds
 | A record is mistaken for fresh evidence | Name the checked revision or diff and relevant environment; rerun affected checks after source, dependency, configuration, toolchain, or target changes. |
 | Hooks still repeat some local checks | Keep them. This change removes only the duplicate manual instructions and makes no elapsed-time claim. |
 | A successful proof is mistaken for unrestricted runtime correctness | Record the model, assumptions, and discharged goals; retain tests for behavior outside that model. |
+| A candidate check starts blocking unrelated work | Baseline selection never reads draft scripts; an explicit draft ID is required for a trial. |
+| The route parser is mistaken for a general Markdown checker | Define its routing-table contract and reject malformed selected tables; do not inspect prompt wording or claim instruction compliance. |
 
 ## Verification
 
@@ -53,6 +137,15 @@ Run one independent adversarial review before implementation and one code review
 
 The added proof scope gets its first applicable reviews without repeating the completed reviews of the original scope. Use small local compiler and prover probes for the outside-tool claims. The observed probe results and their limitations belong in `tasks.md`; the local fixtures stay in `.dev/out/`.
 
+The check lifecycle and routing pilot get their first applicable reviews. Run
+the candidate's fixtures and explicit trial before proposing its baseline
+move. Run `mise run test:scripts`, the new baseline validation task, lint and
+validation after integration. Preserve the recorded unrelated RDF blocker
+unless evidence shows its relevant inputs changed. Do not rerun it to obtain
+the same failure or mark the full Strict gate as passed.
+
 ## Migration Plan
 
-The guidance takes effect with the normal pull request. No runtime migration is needed. Reverting these guidance and requirement files rolls back the change.
+The guidance and baseline check take effect with the normal pull request. No
+product runtime migration is needed. Revert the factory-check wiring and
+baseline move together to roll back the pilot; drafts remain opt-in.

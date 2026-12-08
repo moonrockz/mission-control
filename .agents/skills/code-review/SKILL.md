@@ -81,7 +81,7 @@ validate; make invalid states unrepresentable.
 
 ### 2. Purity, boundaries and immutability
 
-- I/O outside boundary code (`scripts/`, `apps/` entrypoints, OKF store packages,
+- I/O outside boundary code (`scripts/`, standalone `checks/` entrypoints, `apps/` entrypoints, OKF store packages,
   `pkgs/server` excluding `core` and `backends/*`, and `tests/`). Library cores
   and pure sub-packages must stay pure.
 - Domain functions that read hidden state (process environment, clock, working
@@ -121,7 +121,7 @@ validate; make invalid states unrepresentable.
 ### 5. Task scripts (`.mbtx`)
 
 - New automation written in bash or PowerShell instead of a `.mbtx` script under
-  `scripts/`.
+  `scripts/`, or under `checks/` for a factory check as the standards permit.
 - Unfenced `import { ... }` blocks outside frontmatter `----`, unpinned import
   versions, shebang lines, raw CLI argument handling without parsing into types,
   or exit codes that bypass `ExitCode` (1 for failure, 2 for usage error).

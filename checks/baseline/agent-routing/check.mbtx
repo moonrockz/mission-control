@@ -1,0 +1,491 @@
+----
+import {
+  "moonbit-community/toml@0.5.2",
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/core/env",
+  "moonbitlang/core/debug",
+  "moonrockz/moonspec@0.12.0/async" @moonspec,
+  "moonrockz/expect@0.7.0",
+}
+----
+
+///|
+/// Check the agent routes declared in AGENTS.md. Run from the repository root.
+/// Fixtures check references, not whether an agent follows the instructions.
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+#derive(Debug)
+suberror RouteError {
+  InvalidRoute(Int32, String)
+  InvalidPath(String)
+  InvalidInstructions(String)
+}
+
+///|
+/// A portable, exact repository-relative file path with no traversal segments.
+#derive(Eq, Debug)
+struct RepoPath {
+  text : String
+}
+
+///|
+fn RepoPath::RepoPath(text : String) -> RepoPath raise RouteError {
+  guard !text.is_empty() &&
+    text
+    .split("/")
+    .all(part => {
+      !part.is_empty() &&
+      part != "." &&
+      part != ".." &&
+      part
+      .iter()
+      .all(c => c is ('a'..<='z' | 'A'..<='Z' | '0'..<='9' | '.' | '-' | '_'))
+    }) else {
+    raise InvalidPath(text)
+  }
+  { text, }
+}
+
+///|
+/// A skill ID is one lowercase directory component, with hyphen-separated words.
+#derive(Eq, Debug)
+struct SkillId {
+  text : String
+}
+
+///|
+fn SkillId::from_path(path : RepoPath) -> SkillId raise RouteError {
+  match path.text.split("/").collect()[:] {
+    [provider, "skills", id, "SKILL.md"] if provider.has_prefix(".") &&
+      provider.length() > 1 => {
+      guard !id.is_empty() &&
+        id[0] is ('a'..<='z') &&
+        id
+        .split("-")
+        .all(word => {
+          !word.is_empty() &&
+          word.iter().all(c => c is ('a'..<='z' | '0'..<='9'))
+        }) else {
+        raise InvalidPath(path.text)
+      }
+      { text: id.to_owned(), }
+    }
+    _ => raise InvalidPath(path.text)
+  }
+}
+
+///|
+fn SkillId::canonical(self : SkillId) -> RepoPath {
+  { text: ".agents/skills/\{self.text}/SKILL.md", }
+}
+
+///|
+enum AgentRoute {
+  Wrapper(RepoPath)
+  SkillOnly
+}
+
+///|
+struct Route {
+  line : Int32
+  skill : SkillId
+  provider : RepoPath
+  agent : AgentRoute
+}
+
+///|
+fn Route::paths(self : Route) -> Array[RepoPath] {
+  let paths = [self.skill.canonical(), self.provider]
+  if self.agent is Wrapper(path) {
+    paths.push(path)
+  }
+  paths
+}
+
+///|
+/// Cells contain exactly one backticked value; text after it describes invocation.
+fn code_cell(
+  text : StringView,
+  line : Int32,
+) -> (String, String) raise RouteError {
+  guard text.has_prefix("`") &&
+    text[1:].split("`").collect()[:] is [value, after] else {
+    raise InvalidRoute(line, "expected one backticked path or skill ID")
+  }
+  (value.to_owned(), after.trim().to_owned())
+}
+
+///|
+fn cells(line : StringView) -> Array[StringView] {
+  let line = line.trim()
+  let start = if line.has_prefix("|") { 1 } else { 0 }
+  let end = if line.length() > start && line.has_suffix("|") {
+    line.length() - 1
+  } else {
+    line.length()
+  }
+  line[start:end].split("|").map(cell => cell.trim()).collect()
+}
+
+///|
+fn route_row(row : StringView, line : Int32) -> Route raise RouteError {
+  guard cells(row)[:] is [label, agent, skill_cell] && !label.is_empty() else {
+    raise InvalidRoute(line, "expected three nonempty routing cells")
+  }
+  let (path_text, rest) = code_cell(skill_cell, line)
+  guard rest.is_empty() else {
+    raise InvalidRoute(line, "unexpected text after skill path")
+  }
+  let provider = RepoPath(path_text)
+  let skill = SkillId::from_path(provider)
+  let (agent_text, invocation) = code_cell(agent, line)
+  let agent = if invocation.is_empty() {
+    let path = RepoPath(agent_text)
+    guard path.text.has_suffix(".md") || path.text.has_suffix(".toml") else {
+      raise InvalidRoute(line, "expected a Markdown or TOML wrapper")
+    }
+    Wrapper(path)
+  } else {
+    guard invocation == "skill" ||
+      (invocation.has_prefix("skill (") && invocation.has_suffix(")")) else {
+      raise InvalidRoute(line, "expected a skill invocation")
+    }
+    guard agent_text == skill.text else {
+      raise InvalidRoute(
+        line,
+        "expected skill invocation `\{skill.text}`, got `\{agent_text}`",
+      )
+    }
+    SkillOnly
+  }
+  { line, skill, provider, agent, }
+}
+
+///|
+/// Only AGENTS routing tables are a contract here, not arbitrary Markdown.
+fn parse_routes(document : String) -> Array[Route] raise RouteError {
+  let lines = document.replace_all(old="\r\n", new="\n").split("\n").collect()
+  let routes = []
+  let mut fence : String? = None
+  let mut i = 0
+  while i < lines.length() {
+    let line = lines[i].trim()
+    i += 1
+    if fence is Some(marker) {
+      if line.has_prefix(marker) && line.trim(chars=marker[:1]).is_empty() {
+        fence = None
+      }
+      continue
+    }
+    if line.has_prefix("```") || line.has_prefix("~~~") {
+      let mut length = 3
+      while length < line.length() && line[length] == line[0] {
+        length += 1
+      }
+      let marker = line[:length].to_owned()
+      fence = Some(marker)
+      continue
+    }
+    guard line.contains("|") else { continue }
+    let header = cells(line)
+    guard header.get(0) == Some("Agent") &&
+      header.last().map(s => s.has_suffix("skill")).unwrap_or(false) else {
+      continue
+    }
+    guard header.length() == 3 else {
+      raise InvalidRoute(i, "routing header needs three cells")
+    }
+    guard i < lines.length() &&
+      cells(lines[i])[:] is [a, b, c] &&
+      [a, b, c].all(cell => {
+        cell.trim(chars=":").length() >= 3 &&
+        cell.trim(chars=":").iter().all(ch => ch == '-')
+      }) else {
+      raise InvalidRoute(i + 1, "missing routing table separator")
+    }
+    i += 1
+    let mut table_skill : SkillId? = None
+    while i < lines.length() && lines[i].contains("|") {
+      let route = route_row(lines[i].trim(), i + 1) catch {
+        InvalidPath(path) =>
+          raise InvalidRoute(i + 1, "invalid repository route: \{path}")
+        error => raise error
+      }
+      if table_skill is Some(expected) {
+        guard expected == route.skill else {
+          raise InvalidRoute(
+            i + 1,
+            "expected canonical skill \{expected.canonical().text}",
+          )
+        }
+      } else {
+        table_skill = Some(route.skill)
+      }
+      routes.push(route)
+      i += 1
+    }
+    guard table_skill is Some(_) else {
+      raise InvalidRoute(i, "routing table has no rows")
+    }
+  }
+  guard !routes.is_empty() else {
+    raise InvalidRoute(1, "no agent routing tables")
+  }
+  routes
+}
+
+///|
+/// Instruction text is free text. Metadata is deliberately excluded.
+fn instructions(path : RepoPath, document : String) -> String raise {
+  if path.text.has_suffix(".toml") {
+    match @toml.parse(document) {
+      TomlTable({ "developer_instructions": TomlString(body), .. }) => body
+      _ => raise InvalidInstructions("missing TOML developer_instructions")
+    }
+  } else {
+    let text = document.replace_all(old="\r\n", new="\n")
+    guard text.has_prefix("---\n") else { return text }
+    let lines = text.split("\n").collect()
+    for i = 1; i < lines.length(); i = i + 1 {
+      if lines[i] == "---" {
+        return lines[i + 1:].join("\n")
+      }
+    }
+    raise InvalidInstructions("unclosed Markdown frontmatter")
+  }
+}
+
+///|
+enum Source {
+  Loaded(String)
+  Unavailable(String)
+}
+
+///|
+fn route_failures(
+  routes : Array[Route],
+  sources : Map[String, Source],
+) -> Array[String] {
+  let failures = []
+  for route in routes {
+    let canonical = route.skill.canonical()
+    for path in route.paths() {
+      let origin = "AGENTS.md:\{route.line}: \{path.text} (expected \{canonical.text})"
+      match sources.get(path.text) {
+        Some(Loaded(document)) =>
+          if path != canonical {
+            try {
+              let body = instructions(path, document)
+              if !body.contains("`" + canonical.text + "`") {
+                failures.push(
+                  origin + ": missing canonical reference in instructions",
+                )
+              }
+            } catch {
+              error => failures.push(origin + ": \{@debug.to_string(error)}")
+            }
+          }
+        Some(Unavailable(reason)) => failures.push(origin + ": " + reason)
+        None =>
+          failures.push(origin + ": missing file with exact path spelling")
+      }
+    }
+  }
+  failures
+}
+
+///|
+/// Boundary: match directory entries before opening, even on a case-insensitive FS.
+async fn read_exact(root : String, path : RepoPath) -> String {
+  let parts = path.text.split("/").collect()
+  let mut directory = root
+  for i, part in parts {
+    guard @fs.readdir(directory).contains(part.to_owned()) else {
+      raise InvalidPath(path.text)
+    }
+    directory += "/" + part.to_owned()
+    let expected = if i == parts.length() - 1 {
+      @fs.FileKind::Regular
+    } else {
+      Directory
+    }
+    guard @fs.kind(directory, follow_symlink=false) == expected else {
+      raise InvalidPath(path.text)
+    }
+  }
+  @fs.read_file(directory).text()
+}
+
+///|
+async fn main {
+  guard @env.args().length() == 1 else {
+    eprintln("Usage: moonx checks/<stage>/agent-routing/check.mbtx")
+    ExitCode::Usage.exit()
+    return
+  }
+  try {
+    let routes = parse_routes(read_exact(".", RepoPath("AGENTS.md")))
+    let sources : Map[String, Source] = Map([])
+    for route in routes {
+      for path in route.paths() {
+        if !sources.contains(path.text) {
+          sources[path.text] = Loaded(read_exact(".", path)) catch {
+            error => Unavailable(@debug.to_string(error))
+          }
+        }
+      }
+    }
+    let failures = route_failures(routes, sources)
+    for failure in failures {
+      eprintln(failure)
+    }
+    println(
+      "agent-routing: \{routes.length()} registered routes, \{sources.length()} files, \{failures.length()} failures",
+    )
+    if !failures.is_empty() {
+      ExitCode::Failure.exit()
+    }
+  } catch {
+    error => {
+      eprintln(@debug.to_string(error))
+      ExitCode::Failure.exit()
+    }
+  }
+}
+
+///|
+struct RouteWorld {
+  mut registry : String
+  sources : Map[String, Source]
+  mut failures : Array[String]
+}
+
+///|
+impl @moonspec.World for RouteWorld with fn configure(self, setup) {
+  setup.given1("file {string} is missing", fn(path : String) {
+    self.sources.remove(path) |> ignore
+  })
+  setup.given2("file {string} contains:", fn(
+    path : String,
+    doc : @moonspec.DocString,
+  ) {
+    if path == "AGENTS.md" {
+      self.registry = doc.content
+    } else {
+      self.sources[path] = Loaded(doc.content)
+    }
+  })
+  setup.given2("registry text {string} becomes {string}", fn(
+    before : String,
+    after : String,
+  ) {
+    self.registry = self.registry.replace(old=before, new=after)
+  })
+  setup.given0("documents use CRLF", fn() {
+    self.registry = self.registry.replace_all(old="\n", new="\r\n")
+    for path, source in self.sources {
+      if source is Loaded(text) {
+        self.sources[path] = Loaded(text.replace_all(old="\n", new="\r\n"))
+      }
+    }
+  })
+  setup.when0("routes are checked", fn() {
+    self.failures = route_failures(parse_routes(self.registry), self.sources) catch {
+      error => ["AGENTS.md: " + @debug.to_string(error)]
+    }
+  })
+  setup.then0("all routes pass", fn() raise {
+    @expect.expect(self.failures).to_equal([])
+  })
+  setup.then1("a failure contains {string}", fn(text : String) raise {
+    @expect.expect(
+      self.failures.any(message => message.contains(text)),
+      label=self.failures.join("\n"),
+    ).to_equal(true)
+  })
+}
+
+///|
+async test "agent routes feature" {
+  let registry = @fs.read_file("fixtures/AGENTS.md").text()
+  let provider = @fs.read_file("fixtures/skill.md").text()
+  let agent = @fs.read_file("fixtures/agent.toml").text()
+  @moonspec.run_or_fail(
+    () => RouteWorld::{
+      registry,
+      sources: {
+        ".agents/skills/review/SKILL.md": Loaded("# Canonical review skill"),
+        ".claude/skills/review/SKILL.md": Loaded(provider),
+        ".claude/agents/reviewer.md": Loaded(provider),
+        ".codex/agents/reviewer.toml": Loaded(agent),
+      },
+      failures: [],
+    },
+    @moonspec.RunOptions::RunOptions([
+      @moonspec.FeatureSource::File("fixtures/routes.feature"),
+    ]),
+  )
+  |> ignore
+}
+
+///|
+test "repository path boundaries" {
+  @expect.expect_all(s => {
+    for text in ["AGENTS.md", ".codex/agents/code-reviewer.toml"] {
+      s
+      .expect((Some(RepoPath(text)) catch { _ => None }) is Some(_), label=text)
+      .to_equal(true)
+    }
+    for
+      text in [
+        "", "/a", "../a", "a/../b", "a//b", "./a", "C:/a", "a\\b", "a b", "a/", "a\n",
+      ] {
+      s
+      .expect((Some(RepoPath(text)) catch { _ => None }) is None, label=text)
+      .to_equal(true)
+    }
+  })
+}
+
+///|
+async test "exact spelling is required on the host filesystem" {
+  let root = @fs.tmpdir(prefix="agent routes-")
+  defer @async.protect_from_cancel(() => @fs.rmdir(root, recursive=true))
+  @fs.mkdir(root + "/Upper")
+  @fs.write_file(root + "/Upper/FILE.md", "ok", create_mode=CreateOrTruncate)
+  @expect.expect(read_exact(root, RepoPath("Upper/FILE.md"))).to_equal("ok")
+  for path in ["upper/FILE.md", "Upper/file.md", "Upper/missing.md"] {
+    @expect.expect(
+      try {
+        read_exact(root, RepoPath(path)) |> ignore
+        false
+      } catch {
+        _ => true
+      },
+      label=path,
+    ).to_equal(true)
+  }
+}

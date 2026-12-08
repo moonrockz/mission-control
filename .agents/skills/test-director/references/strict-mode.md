@@ -49,6 +49,7 @@ All rules in `.agents/skills/test-director/references/non-negotiables.md` apply 
 
 - Run `mise run test:scripts` whenever you change `scripts/*.mbtx` or `scripts/features/*.feature`. Package-wide `moon test` excludes standalone `.mbtx` scripts, so `mise run test:scripts` is their test runner (on the `wasm` backend) and verifies shared script copies such as `ExitCode`.
 - Run `mise run validate:openspec` (included in `mise run validate`) whenever you touch `openspec/` or OpenSpec checks. It runs `openspec validate --all --strict` and `moon test tests/okf-openspec-acceptance --deny-warn --target js`.
+- Factory checks and fixtures live under `checks/`. Baseline validation (`validate:factory`, included in `validate`) checks their formatting, tests and repository behavior. Trial a draft explicitly with `mise run checks -- draft <id>`. See the [factory lifecycle](../../../../SOFTWARE_FACTORY.md#factory-check-lifecycle); a draft trial does not replace the Strict gate.
 
 ### 8. Docs site tests
 

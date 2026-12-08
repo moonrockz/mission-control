@@ -1,0 +1,21 @@
+----
+import {
+  "moonbitlang/core/env",
+}
+----
+
+///|
+EXIT_CODE_BLOCK
+
+///|
+fn main {
+  if @env.args().length() != 1 {
+    ExitCode::Usage.exit()
+  }
+  println("UNEXPECTED_MAIN")
+}
+
+///|
+test "known defect" {
+  assert_eq(1, 2)
+}
