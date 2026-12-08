@@ -28,9 +28,17 @@ before implementation; completed reviews are not restarted.
 - [ ] 3.2 Implement the agent-routing candidate with valid and defective fixtures, including missing and crossed routes, metadata-only references, malformed maps, case-sensitive resolution, and Markdown/TOML instruction bodies. Run its explicit draft trial against the repository and record the actual results.
 - [ ] 3.3 Run the first code review of the added scope, close findings with executable checks, and propose the tested candidate as the baseline check. Wire baseline execution into validation, run script tests, lint and validation, and record the full-gate blocker without ticking tasks prematurely.
 
+## 4. Delivery prerequisite
+
+The owner requested delivery as a merged PR. The bounded correction below
+resolves `moonbase-mkj` without changing the existing RDF nesting contract.
+
+- [ ] 4.1 Extract context preparation from the recursive JSON-LD frame, verify the existing failing wasm regression and the supported depth boundary, run RDF and relevant conformance checks, and record first reviews of this correction.
+- [ ] 4.2 Complete the remaining Strict checks, publish the reviewed factory PR, and merge after the required checks pass. Record the merged SHA and close the implementation tracker. The owner authorized merge on 2026-12-08; deployment is not requested.
+
 ## Workflow follow-up
 
-- Open one pull request through the standard flow after the gate passes. Merge and deployment need separate authorization.
+- Open one pull request through the standard flow after the gate passes. The owner authorized merging it on 2026-12-08. Deployment is outside this request.
 - Archive through the normal OpenSpec workflow after review and verification.
 
 ## Verification evidence
@@ -127,6 +135,37 @@ or task tick is included. Browser and Rego SDK reruns remain landing work under
 the cross-platform script rule; this local checkpoint does not waive them.
 
 ### Adversarial review
+
+### Delivery prerequisite review and focused evidence
+
+The owner authorized merge on 2026-12-08. The guidance-splitting idea was
+measured but not implemented; it is deferred to keep this delivery bounded.
+
+The first adversarial review of the prerequisite was completed by fresh-context
+`rdf_gate_adversarial` (`gpt-6.2-astra`), against `d723db9` and the prerequisite
+plan diff. It found no design defect and required default-wasm evidence for
+exactly 128 open context calls and rejection of the 129th. The first code
+review, `rdf_gate_code_review`, found no issues in the resulting correction.
+The earlier factory reviews were not repeated.
+
+The original failing regression and the new 128/129 boundary test both trapped
+before extraction. After extraction, all five nesting tests, all 140 RDF tests,
+and 21 RDF conformance test blocks passed on default wasm on macOS ARM64.
+The boundary fixture counts both remote and property-scoped entries. The error
+code and line remain `invalid scoped context`, line 1. The depth limit, work
+budget, algorithm order and public API are unchanged.
+
+Commands: `moon test pkgs/rdf/nesting_wbtest.mbt --target wasm --deny-warn`,
+`moon test pkgs/rdf --target wasm --deny-warn`, and
+`moon test tests/rdf-conformance --target wasm --deny-warn`, each through
+`mise exec --`. Local logs: `rdf-current-red.log`, `rdf-boundary-red.log`,
+`rdf-nesting-green.log`, `rdf-suite-green.log`, and
+`rdf-conformance-green.log` in `.dev/out/factory-verification/`.
+`mise run web:bundle` confirmed that the bundle is unchanged, and
+`mise run format` passed. Full Strict and browser checks are in progress;
+tasks remain unticked until that evidence is complete.
+
+### Original guidance adversarial review
 
 Completed once, before implementation, by the fresh-context agent
 `factory_adversarial`, using `gpt-6.2-astra`. The author used `gpt-6-astra`.

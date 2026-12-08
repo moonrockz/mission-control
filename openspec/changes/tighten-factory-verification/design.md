@@ -122,6 +122,29 @@ check its interface and behavior directly.
 
 ## Risks / Trade-offs
 
+### Delivery prerequisite: JSON-LD recursion frame
+
+The owner requested a merged PR on 2026-12-08. `moonbase-mkj` blocks that
+delivery: the existing nesting regression exhausts the default wasm call stack
+before the existing 128-call guard can return its typed error. A focused probe
+reached depth 112 with monotonically increasing depth and work; the smaller
+valid case returned to depth zero. It did not show leaked depth or a remote
+context cycle. The source and toolchain match the previously reproduced failure.
+
+Keep the 128-call limit, work budget, algorithm order, and error mapping.
+Extract object-context preparation (imports, base, vocabulary, default values,
+and term-scope construction) into a helper that returns before recursive term
+definition starts. This removes those preparation locals from the recursive
+frame without changing the algorithm. Verify that this actually fixes the
+default-runtime regression; if it does not, do not claim closure from extraction
+alone. Extend the fixture to exercise the supported context-processing boundary
+and one call beyond it. Run RDF tests and relevant conformance tests, refresh
+the web bundle if its dependency output changes, and complete Strict.
+
+This corrective scope receives its first applicable adversarial and code
+reviews. Existing factory reviews stay complete. No guidance splitting or
+additional factory feature is part of this delivery checkpoint.
+
 | Risk | Mitigation |
 | --- | --- |
 | Clearer guidance does not guarantee agent compliance | Describe this as guidance, not runtime enforcement. Defer live agent trials and grade actual artifacts and tool events when a later change adds them. |

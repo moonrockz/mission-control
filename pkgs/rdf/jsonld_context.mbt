@@ -459,123 +459,15 @@ fn JsonLdProcessor::process_context(
       _ => raise self.error("invalid local context")
     }
     guard item is JObj(original) else { continue }
-    self.at(original.line)
-    let mut ctx = original
-    let imported_keys : @set.Set[String] = @set.Set([])
-    let mut term_remote_contexts = remote_contexts
-    if ctx.get("@version") is Some(v) {
-      self.at(ctx.line_of("@version"))
-      guard v is JNum(n) && n == 1.1 else {
-        raise self.error("invalid @version value")
-      }
-    }
-    if ctx.get("@import") is Some(import_value) {
-      self.at(ctx.line_of("@import"))
-      guard import_value is JStr(import_ref) else {
-        raise self.error("invalid @import value")
-      }
-      let import_url = resolve_context_url(import_ref, base_url)
-      if validate_scoped || !remote_contexts.contains(import_url) {
-        if remote_contexts.length() >= max_remote_contexts {
-          raise self.error("context overflow")
-        }
-        let import_line = ctx.line_of("@import")
-        let doc = self.load_document(import_url)
-        guard doc.get("@context") is Some(JObj(import_ctx)) else {
-          raise self.error("invalid remote context")
-        }
-        if import_ctx.contains("@import") {
-          raise self.error("invalid context entry")
-        }
-        let merged = import_ctx.copy()
-        for key in import_ctx.keys() {
-          merged.lines[key] = import_line
-          if !original.contains(key) {
-            imported_keys.insert(key)
-          }
-        }
-        for key in ctx.keys() {
-          merged.set(key, ctx.get(key).unwrap_or(JNull))
-          merged.lines[key] = ctx.line_of(key)
-        }
-        ctx = merged
-        term_remote_contexts = remote_contexts.copy()
-        term_remote_contexts.push(import_url)
-      }
-    }
-    if ctx.get("@base") is Some(value) && remote_contexts.is_empty() {
-      self.at(ctx.line_of("@base"))
-      match value {
-        JNull => {
-          result.base = None
-          result.base_nulled = true
-        }
-        JStr(text) if is_absolute_iri(text) => {
-          result.base = Some(text)
-          result.base_nulled = false
-        }
-        JStr(text) if result.base is Some(current) =>
-          result.base = Some(resolve_iri_text(current, text))
-        _ => raise self.error("invalid base IRI")
-      }
-    }
-    if ctx.get("@vocab") is Some(value) {
-      self.at(ctx.line_of("@vocab"))
-      match value {
-        JNull => result.vocab = None
-        JStr(text) => {
-          let expanded = self.expand_iri(
-            result,
-            text,
-            document_relative=true,
-            vocab=true,
-          )
-          match expanded {
-            Some(iri) if is_absolute_iri(iri) || is_blank_node_text(iri) =>
-              result.vocab = Some(iri)
-            _ => raise self.error("invalid vocab mapping")
-          }
-        }
-        _ => raise self.error("invalid vocab mapping")
-      }
-    }
-    if ctx.get("@language") is Some(value) {
-      self.at(ctx.line_of("@language"))
-      match value {
-        JNull => result.default_language = None
-        JStr(text) => result.default_language = Some(text)
-        _ => raise self.error("invalid default language")
-      }
-    }
-    if ctx.get("@direction") is Some(value) {
-      self.at(ctx.line_of("@direction"))
-      match value {
-        JNull => result.default_direction = None
-        JStr("ltr" | "rtl" as text) => result.default_direction = Some(text)
-        _ => raise self.error("invalid base direction")
-      }
-    }
-    if ctx.get("@propagate") is Some(value) {
-      self.at(ctx.line_of("@propagate"))
-      guard value is JBool(_) else {
-        raise self.error("invalid @propagate value")
-      }
-    }
-    if ctx.get("@protected") is Some(value) {
-      self.at(ctx.line_of("@protected"))
-      guard value is JBool(_) else {
-        raise self.error("invalid @protected value")
-      }
-    }
-    let scope : TermScope = {
-      local_ctx: ctx,
-      defined: Map([]),
+    let scope = self.prepare_context_terms(
+      result,
+      original,
       base_url,
-      override_protected,
-      remote_contexts: term_remote_contexts,
-      imported_keys,
-    }
-    for key in ctx.keys() {
+      remote_contexts,
+      override_protected~,
+      validate_scoped~,
+    )
+    for key in scope.local_ctx.keys() {
       match key {
         "@base"
         | "@direction"
@@ -1120,4 +1012,136 @@ fn JsonLdProcessor::expand_iri(
     }
   }
   Some(value)
+}
+
+///|
+/// Prepare an object context before defining its terms. This helper returns
+/// before scoped contexts recurse, so its locals do not occupy each recursive
+/// processing frame.
+fn JsonLdProcessor::prepare_context_terms(
+  self : JsonLdProcessor,
+  result : ActiveContext,
+  original : JMap,
+  base_url : String?,
+  remote_contexts : Array[String],
+  override_protected~ : Bool,
+  validate_scoped~ : Bool,
+) -> TermScope raise JsonLdParseError {
+  self.at(original.line)
+  let mut ctx = original
+  let imported_keys : @set.Set[String] = @set.Set([])
+  let mut term_remote_contexts = remote_contexts
+  if ctx.get("@version") is Some(v) {
+    self.at(ctx.line_of("@version"))
+    guard v is JNum(n) && n == 1.1 else {
+      raise self.error("invalid @version value")
+    }
+  }
+  if ctx.get("@import") is Some(import_value) {
+    self.at(ctx.line_of("@import"))
+    guard import_value is JStr(import_ref) else {
+      raise self.error("invalid @import value")
+    }
+    let import_url = resolve_context_url(import_ref, base_url)
+    if validate_scoped || !remote_contexts.contains(import_url) {
+      if remote_contexts.length() >= max_remote_contexts {
+        raise self.error("context overflow")
+      }
+      let import_line = ctx.line_of("@import")
+      let doc = self.load_document(import_url)
+      guard doc.get("@context") is Some(JObj(import_ctx)) else {
+        raise self.error("invalid remote context")
+      }
+      if import_ctx.contains("@import") {
+        raise self.error("invalid context entry")
+      }
+      let merged = import_ctx.copy()
+      for key in import_ctx.keys() {
+        merged.lines[key] = import_line
+        if !original.contains(key) {
+          imported_keys.insert(key)
+        }
+      }
+      for key in ctx.keys() {
+        merged.set(key, ctx.get(key).unwrap_or(JNull))
+        merged.lines[key] = ctx.line_of(key)
+      }
+      ctx = merged
+      term_remote_contexts = remote_contexts.copy()
+      term_remote_contexts.push(import_url)
+    }
+  }
+  if ctx.get("@base") is Some(value) && remote_contexts.is_empty() {
+    self.at(ctx.line_of("@base"))
+    match value {
+      JNull => {
+        result.base = None
+        result.base_nulled = true
+      }
+      JStr(text) if is_absolute_iri(text) => {
+        result.base = Some(text)
+        result.base_nulled = false
+      }
+      JStr(text) if result.base is Some(current) =>
+        result.base = Some(resolve_iri_text(current, text))
+      _ => raise self.error("invalid base IRI")
+    }
+  }
+  if ctx.get("@vocab") is Some(value) {
+    self.at(ctx.line_of("@vocab"))
+    match value {
+      JNull => result.vocab = None
+      JStr(text) => {
+        let expanded = self.expand_iri(
+          result,
+          text,
+          document_relative=true,
+          vocab=true,
+        )
+        match expanded {
+          Some(iri) if is_absolute_iri(iri) || is_blank_node_text(iri) =>
+            result.vocab = Some(iri)
+          _ => raise self.error("invalid vocab mapping")
+        }
+      }
+      _ => raise self.error("invalid vocab mapping")
+    }
+  }
+  if ctx.get("@language") is Some(value) {
+    self.at(ctx.line_of("@language"))
+    match value {
+      JNull => result.default_language = None
+      JStr(text) => result.default_language = Some(text)
+      _ => raise self.error("invalid default language")
+    }
+  }
+  if ctx.get("@direction") is Some(value) {
+    self.at(ctx.line_of("@direction"))
+    match value {
+      JNull => result.default_direction = None
+      JStr("ltr" | "rtl" as text) => result.default_direction = Some(text)
+      _ => raise self.error("invalid base direction")
+    }
+  }
+  if ctx.get("@propagate") is Some(value) {
+    self.at(ctx.line_of("@propagate"))
+    guard value is JBool(_) else {
+      raise self.error("invalid @propagate value")
+    }
+  }
+  if ctx.get("@protected") is Some(value) {
+    self.at(ctx.line_of("@protected"))
+    guard value is JBool(_) else {
+      raise self.error("invalid @protected value")
+    }
+  }
+  let scope : TermScope = {
+    local_ctx: ctx,
+    defined: Map([]),
+    base_url,
+    override_protected,
+    remote_contexts: term_remote_contexts,
+    imported_keys,
+  }
+  scope
 }
