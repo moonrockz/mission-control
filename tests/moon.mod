@@ -14,7 +14,7 @@ import {
   "moonrockz/mdc@0.11.0",
   "moonrockz/numerics@0.11.0",
   "moonrockz/mission-control-agents@0.11.0",
-  "moonrockz/eventing@0.1.0",
+  "moonrockz/eventing@0.2.0",
   "moonrockz/moon-lander-runtime@0.20.0",
   "moonrockz/moon-lander-eventing@0.20.0",
   "moonrockz/ears@0.11.0",

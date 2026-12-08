@@ -4,4 +4,5 @@ import {
   "moonbit-community/proton_contract",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
+  "moonbitlang/core/string",
 }

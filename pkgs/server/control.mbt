@@ -95,6 +95,12 @@ async fn Site::control_call(self : Site, request : Request) -> Reply {
   }
   try self.call(name, json) catch {
     Refusal(text) => Reply::error(Refused, text)
+    AgentOwnedByOtherInstance(instance_id~, message~) =>
+      Reply::json(Refused, {
+        "error": Json::string(message),
+        "code": Json::string("owned_by_other_instance"),
+        "owner": Json::string(instance_id),
+      })
     UnknownCommand(_) =>
       Reply::error(NotFound, "The server does not have this command.")
     BadRequest(text) =>

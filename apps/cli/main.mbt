@@ -11,13 +11,17 @@ async fn write_lines(lines : ArrayView[@command.Out]) -> Unit noraise {
   for start = 0; start < lines.length(); {
     // One write for the lines that go to the same place.
     let text = StringBuilder()
-    let is_error = !(lines[start] is Stdout(_))
+    let is_error = match lines[start] {
+      Stdout(_) | StdoutText(_) => false
+      Stderr(_) | StderrText(_) => true
+    }
     let mut end = start
     while end < lines.length() {
       match lines[end] {
         Stderr(line) if is_error => text.write_string("\{line}\n")
         StderrText(part) if is_error => text.write_string(part)
         Stdout(line) if !is_error => text.write_string("\{line}\n")
+        StdoutText(part) if !is_error => text.write_string(part)
         _ => break
       }
       end += 1

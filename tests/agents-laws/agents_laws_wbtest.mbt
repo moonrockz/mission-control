@@ -552,3 +552,52 @@ test "law: Codex classifier always caps cached_input_tokens at input_tokens and 
     })
   })
 }
+
+///|
+test "law: agent CLI JSONL v0.1.0 records round-trip as single lines with constructor-wrapper unions" {
+  @expect.for_all(count=50, max_size=20, seed=2026120817, (
+    pair : (NonNegTriple, ValidSlug),
+  ) => {
+    let (t, slug) = pair
+    let text = "line1-\{slug.value}\n世界-\{t.a}"
+    let ev_rec = @app_contracts.AgentEventRecord({
+      session_id: "s-\{slug.value}",
+      sequence: t.a + 1L,
+      turn_id: Some("t-\{slug.value}"),
+      payload: TextDelta(turn_id="t-\{slug.value}", text~),
+    })
+    let res_rec = @app_contracts.AgentTurnResultRecord(
+      session_id="s-\{slug.value}",
+      turn_id="t-\{slug.value}",
+      status=match t.b % 4L {
+        0L => Completed
+        1L => Cancelled
+        2L => Failed(reason="err-\{slug.value}")
+        _ => Interrupted(reason="crash-\{slug.value}")
+      },
+      usage=Some({
+        input_tokens: t.a + t.b,
+        cached_input_tokens: t.b,
+        output_tokens: t.c,
+        cost_usd: None,
+        note: Some(BaselineReset),
+      }),
+    )
+    let line1 = @app_contracts.encode_agent_cli_record(ev_rec)
+    let line2 = @app_contracts.encode_agent_cli_record(res_rec)
+    let decoded_stream = @app_contracts.decode_agent_cli_turn_stream([
+      line1, line2,
+    ])
+    guard decoded_stream.length() == 2 else { fail("expected 2 records") }
+    @expect.expect_all(s => {
+      s.expect(line1.contains("\n")).to_be_false()
+      s.expect(line2.contains("\n")).to_be_false()
+      s.expect(line1.contains("\"kind\"")).to_be_false()
+      s.expect(line1.contains("\"type\"")).to_be_false()
+      s.expect(line2.contains("\"kind\"")).to_be_false()
+      s.expect(line2.contains("\"type\"")).to_be_false()
+      s.expect(decoded_stream[0]).to_equal(ev_rec)
+      s.expect(decoded_stream[1]).to_equal(res_rec)
+    })
+  })
+}

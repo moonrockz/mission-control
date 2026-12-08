@@ -7,6 +7,13 @@ pub(all) suberror Refusal {
 }
 
 ///|
+/// Raised when a mutating agent command targets a session actively owned by
+/// another live Mission Control server instance.
+priv suberror AgentOwnershipConflict {
+  AgentOwnedByOtherInstance(instance_id~ : String, message~ : String)
+}
+
+///|
 /// A call that is not correct. The client has an error, and not the user.
 priv suberror CallError {
   /// The app has no command with this name.
@@ -97,6 +104,8 @@ priv struct App {
   on_policy_file_read : Ref[((String) -> Unit)?]
   /// Request work limits for `read_rule_plan` (SRV-6); configurable in tests.
   rule_plan_limits : Ref[@core.RulePlanLimits]
+  /// Durable AI agent session runtime, provider prober, and stream fan-out.
+  agents : AgentService
 }
 
 ///|
@@ -191,6 +200,7 @@ fn App::App(
     classifier_limits: Ref(@packs.RegoClassifierLimits::default()),
     on_policy_file_read: Ref(None),
     rule_plan_limits: Ref(@core.RulePlanLimits::default()),
+    agents: AgentService::new(folder, host_env, now, publish, random),
   }
 }
 
@@ -208,6 +218,27 @@ priv struct Operation {
 fn[Req : @json.FromJson, Res : ToJson] on(
   command : @proton_contract.Command[Req, Res],
   handler : async (App, Req) -> Res raise Refusal,
+) -> Operation {
+  {
+    name: command.name(),
+    run: async fn(app, json) {
+      let request : Req = @json.from_json(json) catch {
+        JsonDecodeError((path, message)) =>
+          match path.to_string() {
+            "" => raise BadRequest(message)
+            place => raise BadRequest("\{place}: \{message}")
+          }
+      }
+      handler(app, request).to_json()
+    },
+  }
+}
+
+///|
+/// Connects an agent command that may raise `Refusal` or `AgentOwnershipConflict`.
+fn[Req : @json.FromJson, Res : ToJson] on_agent(
+  command : @proton_contract.Command[Req, Res],
+  handler : async (App, Req) -> Res,
 ) -> Operation {
   {
     name: command.name(),
@@ -263,6 +294,12 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.save_ui_config, App::save_ui_config),
   on(@app.list_config_files, App::list_config_files),
   on(@app.save_config_file, App::save_config_file),
+  on(@app.list_agent_providers, App::list_agent_providers),
+  on(@app.list_agent_sessions, App::list_agent_sessions),
+  on(@app.read_agent_session, App::read_agent_session),
+  on(@app.start_agent_session, App::start_agent_session),
+  on_agent(@app.send_agent_turn, App::send_agent_turn),
+  on_agent(@app.cancel_agent_session, App::cancel_agent_session),
   on(@app.stop_app, (app, _) => app.stop_app()),
 ]
 

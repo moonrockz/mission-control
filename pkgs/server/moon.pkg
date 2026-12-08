@@ -1,6 +1,12 @@
 import {
   "moonrockz/ears",
+  "moonrockz/eventing",
+  "moonrockz/eventing-jsonl/core" @jsonl_core,
   "moonrockz/intent",
+  "moonrockz/mission-control-agents/core" @agents_core,
+  "moonrockz/mission-control-agents/providers/claude" @agent_claude,
+  "moonrockz/mission-control-agents/providers/codex" @agent_codex,
+  "moonrockz/mission-control-agents/providers/common" @agent_common,
   "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-server/core",
@@ -34,12 +40,12 @@ import {
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
+  "moonbitlang/core/string",
 }
 
 import {
   "moonrockz/numerics",
   "moonbitlang/async/websocket",
-  "moonbitlang/core/string",
 } for "wbtest"
 
 // Native and wasm only: the server reads and writes files with

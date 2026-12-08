@@ -32,6 +32,24 @@ Mission Control.
   on resume, and refusing `IsolatedWorktree` resume without a binding) and
   stateful `--json` classifier with retryable `error` buffering,
   `CumulativeSessionSnapshot` usage tagging, and `cached_input_tokens` capping.
+- `providers/common` (`native+wasm`): Fail-closed executable discovery
+  (`AbsoluteExecutable`, rejecting relative/empty `PATH` segments and Windows
+  CWD lookups), explicit child environment allowlist (`inherit_env=false`,
+  never forwarding `MISSION_CONTROL_*`), trusted `extra_args` security-flag
+  sanitizer, bounded 1 MiB pre-parse stdout line framer (`StreamLineTooLarge`,
+  `StreamInvalidUtf8`, `StreamMalformedJson`), bounded 16 KiB stderr buffer,
+  closed child stdin, and cross-platform process-tree teardown (3s POSIX
+  `SIGTERM` / Windows `SIGBREAK` grace window followed by descendant process-tree
+  termination).
+- `providers/claude` (`native+wasm`): `ClaudeCliProvider` implementing
+  `AgentProvider` + `run_turn_with_cancel`, probing `--version` and `--help`
+  for all 6 isolation/streaming flags (`--restricted`, `--strict-mcp-config`,
+  `--disable-slash-commands`, `--tools`, `--output-format`,
+  `--include-partial-messages`) before launching.
+- `providers/codex` (`native+wasm`): `CodexCliProvider` implementing
+  `AgentProvider` + `run_turn_with_cancel`, probing `exec`/`--help` flags,
+  gating `IsolatedWorktree` on `--worktree`, capturing `WorktreeBinding`, and
+  cleaning up private temporary JSON output-schema files unconditionally.
 
 ## Verification
 
@@ -44,4 +62,14 @@ moon test \
   tests/agents-laws \
   tests/agents-acceptance \
   --target all --deny-warn
+moon test \
+  pkgs/agents/providers/common \
+  pkgs/agents/providers/claude \
+  pkgs/agents/providers/codex \
+  --target native --deny-warn
+moon test \
+  pkgs/agents/providers/common \
+  pkgs/agents/providers/claude \
+  pkgs/agents/providers/codex \
+  --target wasm --deny-warn
 ```

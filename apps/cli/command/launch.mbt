@@ -585,7 +585,10 @@ fn failure_text(failure : LaunchFailure) -> String {
   match failure {
     PortInUse(port) => "another program uses port \{port.to_int()}"
     NotStarted(reason~, ..) => "the server did not start. \{reason}"
-    Refused(text) | NotReachable(text) | NoRuntime(text) => text
+    Refused(text)
+    | OwnedByOtherInstance(message=text, ..)
+    | NotReachable(text)
+    | NoRuntime(text) => text
     AlreadyRunning(server) =>
       "the instance \{server.instance.to_string()} already runs at \{server.port.address().to_string()}"
     Ended(reason) => "the server ended. \{reason}"

@@ -380,8 +380,13 @@ pub fn Request::parse(
   command : @contracts.Command,
   args : ArrayView[String],
 ) -> Request raise UsageError {
-  if args.iter().any(a => a == "--help" || a == "-h") {
-    return CommandHelp(command)
+  for a in args {
+    if a == "--" {
+      break
+    }
+    if a == "--help" || a == "-h" {
+      return CommandHelp(command)
+    }
   }
   match command {
     Help => Help
@@ -431,5 +436,11 @@ pub fn Request::parse(
     Stop => Stop(parse_instance_only(args))
     Serve => Serve(parse_serve(args))
     Doctor => parse_doctor(args)
+    Agent(Providers) => parse_agent_providers(args)
+    Agent(Start) => parse_agent_start(args)
+    Agent(Send) => parse_agent_send(args)
+    Agent(Sessions) => parse_agent_sessions(args)
+    Agent(Show) => parse_agent_show(args)
+    Agent(Cancel) => parse_agent_cancel(args)
   }
 }
