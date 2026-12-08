@@ -1,14 +1,121 @@
 ///|
-/// The concepts that a selector picks, in a fixed order.
-fn selected(
+/// A classifier entry in a plan or pack, with its origin and optional bundle
+/// restriction (bundle-layer classifiers apply only to documents of that bundle).
+priv enum PlannedClassifier {
+  CodeClassifier(&@view.Classifier, @view.FactOrigin, @okf.BundleLabel?)
+  PackClassifierRule(ClassifierRule, @view.FactOrigin, @okf.BundleLabel?)
+}
+
+///|
+fn subject_of_doc(bundle : @okf.Bundle, doc : @okf.Document) -> @view.Subject {
+  let raw = doc.store_path().to_string()
+  let trimmed = if raw.has_prefix("/") { raw[1:].to_owned() } else { raw }
+  let path = @resource.WorkspacePath(trimmed) catch {
+    _ => {
+      let fallback = "\{bundle.label()}/\{doc.path()}"
+      @resource.WorkspacePath(fallback) catch {
+        _ =>
+          @resource.WorkspacePath("doc.md") catch {
+            _ => abort("doc.md is a valid workspace path")
+          }
+      }
+    }
+  }
+  Unbound(at=InWorkspace(path))
+}
+
+///|
+fn build_document_view(
+  bundle : @okf.Bundle,
+  doc : @okf.Document,
+  classifiers : ArrayView[PlannedClassifier],
+  registry : @view.ProviderRegistry,
+  caller_facts : (@okf.Bundle, @okf.Document) -> ReadOnlyArray[
+    (@view.Fact, @view.FactOrigin),
+  ],
+) -> @okf.DocumentViewOutcome {
+  let subject = subject_of_doc(bundle, doc)
+  let active_classifiers : Array[(&@view.Classifier, @view.FactOrigin)] = []
+  for entry in classifiers {
+    match entry {
+      CodeClassifier(c, origin, scope) =>
+        if scope is None || scope == Some(bundle.label()) {
+          active_classifiers.push((c, origin))
+        }
+      PackClassifierRule(rule, origin, scope) =>
+        if scope is None || scope == Some(bundle.label()) {
+          active_classifiers.push((rule.to_classifier(bundle~, doc~), origin))
+        }
+    }
+  }
+  let extra = caller_facts(bundle, doc)
+  @okf.document_view(
+    doc,
+    subject~,
+    registry~,
+    caller_facts=extra[:],
+    classifiers=active_classifiers[:],
+  ) catch {
+    _ => {
+      let text = @text.document_text(doc.text())
+      let outline = @view.Outline::empty_for(text)
+      let fallback = @view.build_view(
+        subject~,
+        text~,
+        outline~,
+        metadata_facts=@okf.metadata_facts(doc)[:],
+      ) catch {
+        _ => abort("empty outline fallback view is valid by construction")
+      }
+      // Wrap fallback without losing compilation; errors cannot happen for valid outline.
+      let _ = fallback
+      @okf.document_view(
+        doc,
+        subject~,
+        registry=@view.ProviderRegistry::empty(),
+      ) catch {
+        _ => abort("empty registry fallback view is valid by construction")
+      }
+    }
+  }
+}
+
+///|
+/// The single effective trust filter for a rule: full view when
+/// `trusts_lower_facts` is true, else `view.trusted_by(defined_in.fact_origin())`.
+fn counted_facts_for(
+  defined_in : LayerOrigin,
+  trusts_lower_facts : Bool,
+  view : @view.ResourceView,
+) -> @view.ResourceView {
+  if trusts_lower_facts {
+    view
+  } else {
+    view.trusted_by(defined_in.fact_origin())
+  }
+}
+
+///|
+/// The concepts that a selector picks using `counted_view`, in a fixed order.
+fn selected_with_views(
   ctx : @okf.ValidationContext,
   selector : Selector,
-) -> Array[(@okf.Bundle, @okf.Document)] {
-  ctx.knowledge
-  .concepts()
-  .iter()
-  .filter(pair => selector.matches(pair.0, pair.1))
-  .collect()
+  defined_in : LayerOrigin,
+  trusts_lower_facts : Bool,
+  view_of : (@okf.Bundle, @okf.Document) -> @view.ResourceView,
+) -> Array[(@okf.Bundle, @okf.Document, @view.ResourceView, @view.ResourceView)] {
+  let out : Array[
+    (@okf.Bundle, @okf.Document, @view.ResourceView, @view.ResourceView),
+  ] = []
+  for pair in ctx.knowledge.concepts() {
+    let (bundle, doc) = pair
+    let full = view_of(bundle, doc)
+    let counted = counted_facts_for(defined_in, trusts_lower_facts, full)
+    if selector.matches_with_view(bundle, doc, counted) {
+      out.push((bundle, doc, full, counted))
+    }
+  }
+  out
 }
 
 ///|
@@ -45,17 +152,130 @@ fn selector_bundle_scope(selector : Selector) -> @okf.BundleLabel? {
 }
 
 ///|
+fn part_matches_all(
+  view : @view.ResourceView,
+  part_key : @view.PartKey,
+  required : ReadOnlyArray[(@view.FactKey, String)],
+) -> Bool {
+  let target = @view.Target::Part(part_key)
+  for pair in required {
+    if !view.has_fact(target, pair.0, pair.1) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn describe_fact_origin(origin : @view.FactOrigin) -> String {
+  match origin {
+    OfResource => "the resource"
+    BuiltIn => "built-in code"
+    PolicyRoot => "the configuration"
+    BundleLayer(label) => "the bundle \{label}"
+    CommandLine => "the command line"
+  }
+}
+
+///|
+/// Formats the untrusted-parts note AFTER the `parts` check has already
+/// decided to report a target. Reads the full view only to explain why extra
+/// parts were not counted; never affects the decision.
+fn untrusted_parts_note(
+  full_view : @view.ResourceView,
+  counted_view : @view.ResourceView,
+  parent_key : @view.PartKey?,
+  of : ReadOnlyArray[(@view.FactKey, String)],
+) -> String {
+  let mut extra = 0
+  let origins : Array[@view.FactOrigin] = []
+  for part in full_view.outline().all_parts() {
+    if parent_key is Some(pk) && !pk.is_ancestor_of(part.key()) {
+      continue
+    }
+    if part_matches_all(full_view, part.key(), of) &&
+      !part_matches_all(counted_view, part.key(), of) {
+      extra += 1
+      let target = @view.Target::Part(part.key())
+      for pair in of {
+        if !counted_view.has_fact(target, pair.0, pair.1) {
+          for o in full_view.origins_of(target, pair.0, pair.1) {
+            if !origins.contains(o) {
+              origins.push(o)
+            }
+          }
+        }
+      }
+    }
+  }
+  if extra == 0 {
+    return ""
+  }
+  origins.sort_by((a, b) => a.compare(b))
+  let noun = if extra == 1 { "part has" } else { "parts have" }
+  let from_list = origins.map(describe_fact_origin).join(", ")
+  "; \{extra} more \{noun} these facts from \{from_list}, which this rule does not trust"
+}
+
+///|
+fn format_count_range(min : Int32, max : Int32?) -> String {
+  match max {
+    Some(m) => if m == min { "\{min}" } else { "\{min} to \{m}" }
+    None => "at least \{min}"
+  }
+}
+
+///|
+fn part_start_line(doc : @okf.Document, part : @view.Part) -> Int32? {
+  match part.selector() {
+    TextSpan(range) => {
+      let text = @text.document_text(doc.text())
+      try text.line_column_of(range.start()) catch {
+        _ => None
+      } noraise {
+        lc => Some(lc.line + 1)
+      }
+    }
+    Scheme(_, _) => None
+  }
+}
+
+///|
+fn part_display_name(view : @view.ResourceView, part : @view.Part) -> String {
+  let name_key = @view.FactKey("name") catch {
+    _ => abort("'name' is a valid fact key")
+  }
+  match view.value_of(Part(part.key()), name_key) {
+    Some(n) => "`\{n}`"
+    None =>
+      match part.title() {
+        Some(t) if !t.is_empty() => "`\{t}`"
+        _ => "part `\{part.key()}`"
+      }
+  }
+}
+
+///|
 fn run_check(
   ctx : @okf.ValidationContext,
   rule : PackRule,
+  defined_in~ : LayerOrigin = PolicyRoot,
+  trusts_lower_facts~ : Bool = rule.trust_lower_facts,
   origin_path~ : String = "rule-pack",
+  view_of : (@okf.Bundle, @okf.Document) -> @view.ResourceView,
 ) -> Array[@okf.Issue] {
   let out = []
-  let docs = selected(ctx, rule.selector)
+  let docs = selected_with_views(
+    ctx,
+    rule.selector,
+    defined_in,
+    trusts_lower_facts,
+    view_of,
+  )
   match rule.check {
     Require(fields) =>
-      for pair in docs {
-        let (bundle, doc) = pair
+      for entry in docs {
+        let (bundle, doc, _, _) = entry
         for key in fields {
           if !has_value(doc, key) {
             out.push(
@@ -71,8 +291,8 @@ fn run_check(
       }
     OneOf(key, allowed) => {
       let lower = allowed.iter().map(v => v.to_lower()).collect()
-      for pair in docs {
-        let (bundle, doc) = pair
+      for entry in docs {
+        let (bundle, doc, _, _) = entry
         let meta = doc.metadata()
         for value in meta.texts(key.to_string()) {
           if !lower.contains(value.to_lower()) {
@@ -90,13 +310,14 @@ fn run_check(
       }
     }
     Links(to~, min~, max~) =>
-      for pair in docs {
-        let (bundle, doc) = pair
+      for entry in docs {
+        let (bundle, doc, _, _) = entry
         let targets : Array[@okf.DocKey] = []
         for edge in ctx.graph.outbound(@okf.DocKey::of(bundle, doc)) {
           guard edge.target is Doc(key) && !targets.contains(key) else {
             continue
           }
+          // `links.to` keeps Filter::matches on the destination document (RULE-1).
           if document_of(ctx, key) is Some((b, d)) && to.matches(b, d) {
             targets.push(key)
           }
@@ -107,10 +328,7 @@ fn run_check(
           None => false
         }
         if n < min || too_many {
-          let range = match max {
-            Some(m) => if m == min { "\{min}" } else { "\{min} to \{m}" }
-            None => "at least \{min}"
-          }
+          let range = format_count_range(min, max)
           out.push(
             @okf.Issue::at(
               bundle,
@@ -121,14 +339,13 @@ fn run_check(
         }
       }
     Unique(key) => {
-      // Each value, without letter case, and the documents that have it. A
-      // document is in a group one time, whatever its own list repeats.
       let groups : Map[String, Array[(@okf.Bundle, @okf.Document)]] = Map([])
       let same = (
         a : (@okf.Bundle, @okf.Document),
         b : (@okf.Bundle, @okf.Document),
       ) => a.0.label() == b.0.label() && a.1.path() == b.1.path()
-      for pair in docs {
+      for entry in docs {
+        let pair = (entry.0, entry.1)
         for value in pair.1.metadata().texts(key.to_string()) {
           let v = value.to_lower()
           match groups.get(v) {
@@ -167,8 +384,8 @@ fn run_check(
       }
     }
     Section(heading) =>
-      for pair in docs {
-        let (bundle, doc) = pair
+      for entry in docs {
+        let (bundle, doc, _, _) = entry
         if doc.section(heading) is None {
           out.push(
             @okf.Issue::at(
@@ -180,14 +397,77 @@ fn run_check(
           )
         }
       }
+    Parts(of~, min~, max~) => {
+      let range = format_count_range(min, max)
+      for entry in docs {
+        let (bundle, doc, full_view, counted) = entry
+        match rule.selector.part {
+          None => {
+            let mut n = 0
+            for p in counted.outline().all_parts() {
+              if part_matches_all(counted, p.key(), of) {
+                n += 1
+              }
+            }
+            let too_many = match max {
+              Some(m) => n > m
+              None => false
+            }
+            if n < min || too_many {
+              let note = untrusted_parts_note(full_view, counted, None, of)
+              out.push(
+                @okf.Issue::at(
+                  bundle,
+                  doc,
+                  "the concept has \{n} matching parts, and the rule needs \{range}\{note}",
+                ),
+              )
+            }
+          }
+          Some(part_facts) =>
+            for target_part in counted.parts_matching(part_facts[:]) {
+              let mut n = 0
+              for p in counted.outline().all_parts() {
+                if target_part.key().is_ancestor_of(p.key()) &&
+                  part_matches_all(counted, p.key(), of) {
+                  n += 1
+                }
+              }
+              let too_many = match max {
+                Some(m) => n > m
+                None => false
+              }
+              if n < min || too_many {
+                let label = part_display_name(counted, target_part)
+                let note = untrusted_parts_note(
+                  full_view,
+                  counted,
+                  Some(target_part.key()),
+                  of,
+                )
+                let line = part_start_line(doc, target_part)
+                out.push(
+                  @okf.Issue::at(
+                    bundle,
+                    doc,
+                    "\{label} has \{n} matching parts, and the rule needs \{range}\{note}",
+                    line?,
+                    part=target_part.key(),
+                  ),
+                )
+              }
+            }
+        }
+      }
+    }
     Rego(rc) => {
       let bundle_scope = selector_bundle_scope(rule.selector)
       let (documents, bundles, links) = project_knowledge(ctx, bundle_scope?)
       let default_msg = rule.description.unwrap_or(
         "rego rule `\{rule.name}` failed",
       )
-      for pair in docs {
-        let (bundle, doc) = pair
+      for entry in docs {
+        let (bundle, doc, _, _) = entry
         let input = embedded_rego_input(
           bundle,
           doc,
@@ -218,19 +498,80 @@ fn run_check(
 }
 
 ///|
+fn standalone_view_of(
+  ctx : @okf.ValidationContext,
+  pack_classifiers : ReadOnlyArray[ClassifierRule],
+) -> (@okf.Bundle, @okf.Document) -> @view.ResourceView {
+  let registry = @markdown.default_registry()
+  let all_classifiers : Array[PlannedClassifier] = []
+  for profile in ctx.profiles {
+    for c in profile.classifiers() {
+      all_classifiers.push(CodeClassifier(c, BuiltIn, None))
+    }
+  }
+  for cr in pack_classifiers {
+    all_classifiers.push(PackClassifierRule(cr, PolicyRoot, None))
+  }
+  let cache : Map[@okf.DocKey, @view.ResourceView] = Map([])
+  (bundle, doc) => {
+    let key = @okf.DocKey::of(bundle, doc)
+    match cache.get(key) {
+      Some(v) => v
+      None => {
+        let v = build_document_view(bundle, doc, all_classifiers[:], registry, (
+          _,
+          _,
+        ) => []).view()
+        cache[key] = v
+        v
+      }
+    }
+  }
+}
+
+///|
 /// The pack rule as an okf rule with its default severity.
 pub fn PackRule::to_rule(self : PackRule) -> @okf.Rule {
-  @okf.Rule::Rule(self.name, self.severity, ctx => run_check(ctx, self))
+  @okf.Rule::Rule(self.name, self.severity, ctx => {
+    run_check(ctx, self, standalone_view_of(ctx, []))
+  })
 }
 
 ///|
 fn PackRule::to_rule_with_origin(
   self : PackRule,
   origin : PackOrigin,
+  pack_classifiers : ReadOnlyArray[ClassifierRule],
 ) -> @okf.Rule {
   let path = origin.to_string()
   @okf.Rule::Rule(self.name, self.severity, ctx => {
-    run_check(ctx, self, origin_path=path)
+    run_check(
+      ctx,
+      self,
+      origin_path=path,
+      standalone_view_of(ctx, pack_classifiers),
+    )
+  })
+}
+
+///|
+fn PackRule::to_planned_rule(
+  self : PackRule,
+  origin : PackOrigin,
+  defined_in : LayerOrigin,
+  trusts_lower_facts : Bool,
+  view_of : (@okf.Bundle, @okf.Document) -> @view.ResourceView,
+) -> @okf.Rule {
+  let path = origin.to_string()
+  @okf.Rule::Rule(self.name, self.severity, ctx => {
+    run_check(
+      ctx,
+      self,
+      defined_in~,
+      trusts_lower_facts~,
+      origin_path=path,
+      view_of,
+    )
   })
 }
 
@@ -243,7 +584,13 @@ pub fn PackRule::in_bundle(
 ) -> PackRule {
   let filters = self.selector.filters.iter().collect()
   filters.push(@okf.Filter::InBundle(label))
-  { ..self, selector: { filters: ReadOnlyArray::from_array(filters), }, }
+  {
+    ..self,
+    selector: {
+      filters: ReadOnlyArray::from_array(filters),
+      part: self.selector.part,
+    },
+  }
 }
 
 ///|
@@ -265,10 +612,14 @@ impl @okf.Profile for PackProfile with fn vocabulary(self) {
 ///|
 impl @okf.Profile for PackProfile with fn rule_sets(self) {
   let origin = self.pack.origin
+  let classifiers = self.pack.classifiers
   [
     @okf.RuleSet(
       self.pack.name,
-      self.pack.rules.iter().map(r => r.to_rule_with_origin(origin)).collect(),
+      self.pack.rules
+      .iter()
+      .map(r => r.to_rule_with_origin(origin, classifiers))
+      .collect(),
     ),
   ]
 }

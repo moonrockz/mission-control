@@ -74,6 +74,7 @@ pub struct Finding {
   rule : RuleName
   subject : FindingSubject
   line : Int32?
+  part : @view.PartKey?
   message : String
   hint : String?
 }
@@ -86,23 +87,26 @@ pub struct Finding {
 pub struct Issue {
   subject : FindingSubject
   line : Int32?
+  part : @view.PartKey?
   message : String
   hint : String?
   severity : Severity?
 }
 
 ///|
-/// An issue about one document of a bundle.
+/// An issue about one document of a bundle (or one part of that document).
 pub fn Issue::at(
   bundle : Bundle,
   doc : Document,
   message : String,
   line? : Int32,
+  part? : @view.PartKey,
   hint? : String,
 ) -> Issue {
   {
     subject: InBundle(bundle.label(), doc.path()),
     line,
+    part,
     message,
     hint,
     severity: None,
@@ -115,11 +119,13 @@ pub fn Issue::in_bundle(
   key : DocKey,
   message : String,
   line? : Int32,
+  part? : @view.PartKey,
   hint? : String,
 ) -> Issue {
   {
     subject: InBundle(key.bundle, key.path),
     line,
+    part,
     message,
     hint,
     severity: None,
@@ -133,13 +139,27 @@ pub fn Issue::stray(
   message : String,
   hint? : String,
 ) -> Issue {
-  { subject: Stray(path), line: None, message, hint, severity: None, }
+  {
+    subject: Stray(path),
+    line: None,
+    part: None,
+    message,
+    hint,
+    severity: None,
+  }
 }
 
 ///|
 /// An issue about the validation config.
 pub fn Issue::config(message : String, hint? : String) -> Issue {
-  { subject: ConfigSubject, line: None, message, hint, severity: None, }
+  {
+    subject: ConfigSubject,
+    line: None,
+    part: None,
+    message,
+    hint,
+    severity: None,
+  }
 }
 
 ///|
@@ -153,7 +173,7 @@ pub fn Issue::pack(
   hint? : String,
   severity? : Severity,
 ) -> Issue {
-  { subject: PackSubject(path), line, message, hint, severity, }
+  { subject: PackSubject(path), line, part: None, message, hint, severity, }
 }
 
 ///|
@@ -306,6 +326,15 @@ fn compare_findings(a : Finding, b : Finding) -> Int32 {
     return c
   }
   let c = a.line.unwrap_or(0).compare(b.line.unwrap_or(0))
+  if c != 0 {
+    return c
+  }
+  let c = match (a.part, b.part) {
+    (None, None) => 0
+    (None, Some(_)) => -1
+    (Some(_), None) => 1
+    (Some(pa), Some(pb)) => pa.compare(pb)
+  }
   if c != 0 {
     return c
   }
@@ -476,6 +505,7 @@ pub fn validate(
           rule: rule.name,
           subject: issue.subject,
           line: issue.line,
+          part: issue.part,
           message: issue.message,
           hint: issue.hint,
         })
@@ -509,7 +539,15 @@ pub fn validate(
         .map(p => p.1)
         .unwrap_or(Error)
     }
-    findings.push({ severity, rule, subject, line: None, message, hint: None, })
+    findings.push({
+      severity,
+      rule,
+      subject,
+      line: None,
+      part: None,
+      message,
+      hint: None,
+    })
   }
   Report::of_findings(findings)
 }

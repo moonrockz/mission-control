@@ -16,6 +16,7 @@ fn LayerDraft::empty() -> LayerDraft {
 struct LayerDrafts {
   root : LayerDraft
   overridable : Array[@okf.RuleName]
+  trust_lower_facts : Array[@okf.RuleName]
   bundle : LayerDraft
   command_line : LayerDraft
   mut plan : @packs.RulePlan?
@@ -26,6 +27,7 @@ fn LayerDrafts::empty() -> LayerDrafts {
   {
     root: LayerDraft::empty(),
     overridable: [],
+    trust_lower_facts: [],
     bundle: LayerDraft::empty(),
     command_line: LayerDraft::empty(),
     plan: None,
@@ -64,6 +66,7 @@ fn LayerDrafts::merge(
       severities=self.root.severities,
       disabled=self.root.disabled,
       overridable=self.overridable,
+      trust_lower_facts=self.trust_lower_facts,
     ),
     [
       @packs.Layer::bundle(
@@ -127,6 +130,9 @@ fn configure_rule_layers(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
   setup.given1("the configuration marks {string} as overridable", (
     rule : String,
   ) => world.layers.overridable.push(@okf.RuleName(rule)))
+  setup.given1("the configuration trusts lower facts for {string}", (
+    rule : String,
+  ) => world.layers.trust_lower_facts.push(@okf.RuleName(rule)))
   setup.when1("the knowledge at {string} is validated with the rule layers", (
     root : String,
   ) => {
@@ -183,6 +189,20 @@ fn configure_rule_layers(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
       .of_rule(@okf.RuleName(rule))
       .map(f => f.message)
     @expect.expect(messages).to_equal([message])
+  })
+  setup.then1("the rule {string} reports no finding", (rule : String) => {
+    @expect.expect(world.validated().of_rule(@okf.RuleName(rule)).length()).to_equal(
+      0,
+    )
+  })
+  setup.then2("the rule {string} reports a finding not mentioning {string}", (
+    rule : String,
+    fragment : String,
+  ) => {
+    let findings = world.validated().of_rule(@okf.RuleName(rule))
+    @expect.expect(findings.length() > 0).to_equal(true)
+    let matched = findings.any(f => f.message.contains(fragment))
+    @expect.expect(matched).to_equal(false)
   })
   setup.then2("the rule {string} reports a finding mentioning {string}", (
     rule : String,

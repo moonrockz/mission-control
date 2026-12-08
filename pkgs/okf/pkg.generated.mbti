@@ -592,6 +592,7 @@ pub struct Finding {
   rule : RuleName
   subject : FindingSubject
   line : Int32?
+  part : @view.PartKey?
   message : String
   hint : String?
 }
@@ -787,14 +788,15 @@ pub fn Instant::to_repr(Self) -> @debug.Repr
 pub struct Issue {
   subject : FindingSubject
   line : Int32?
+  part : @view.PartKey?
   message : String
   hint : String?
   severity : Severity?
 }
-pub fn Issue::at(Bundle, Document, String, line? : Int32, hint? : String) -> Self
+pub fn Issue::at(Bundle, Document, String, line? : Int32, part? : @view.PartKey, hint? : String) -> Self
 pub fn Issue::config(String, hint? : String) -> Self
 pub fn Issue::equal(Self, Self) -> Bool
-pub fn Issue::in_bundle(DocKey, String, line? : Int32, hint? : String) -> Self
+pub fn Issue::in_bundle(DocKey, String, line? : Int32, part? : @view.PartKey, hint? : String) -> Self
 pub fn Issue::not_equal(Self, Self) -> Bool
 pub fn Issue::pack(String, String, line? : Int32, hint? : String, severity? : Severity) -> Self
 pub fn Issue::stray(StorePath, String, hint? : String) -> Self
@@ -1621,4 +1623,5 @@ pub(open) trait Profile {
   fn options(Self) -> Options? = _
   fn relations(Self, Bundle, Document) -> Array[Link] = _
   fn severities(Self) -> Array[(RuleName, Severity)] raise ValueError = _
+  fn classifiers(Self) -> Array[&@view.Classifier] = _
 }
