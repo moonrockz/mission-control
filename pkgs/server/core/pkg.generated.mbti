@@ -3,17 +3,24 @@ package "moonrockz/mission-control-server/core"
 
 import {
   "moonbitlang/core/debug",
+  "moonrockz/ears",
   "moonrockz/intent",
   "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-contracts/app",
   "moonrockz/moon-lander-config",
   "moonrockz/resource",
+  "moonrockz/resource/text",
+  "moonrockz/resource/view",
 }
 
 // Values
 pub let access_code_life_seconds : Int32
 
 pub fn audit_intent_prose(ReadOnlyArray[@app.WireDictionaryConcept], @app.WorkspaceIntent) -> ReadOnlyArray[@app.WireTermAuditFinding]
+
+pub fn base_purpose_classifiers() -> Array[&@view.Classifier]
+
+pub let base_purpose_pack_yaml : String
 
 pub fn comments_actor(FolderPath) -> Inquiry[@resource.Actor]
 
@@ -106,6 +113,12 @@ pub fn project_id_of(Anchor) -> @app.ProjectId
 pub fn resolve_config_files(FolderPath?, HostEnv) -> Inquiry[ConfigFilesResolution]
 
 pub fn resolve_ui_config(FolderPath?, HostEnv) -> Inquiry[UiConfigResolution]
+
+pub fn resource_view_from_wire(@app.ResourceViewReply, Int32) -> @view.ResourceView raise WireViewError
+
+pub fn resource_view_of(@text.DocumentText, ViewContext) -> ViewOutcome
+
+pub fn resource_view_to_wire(ViewOutcome, extra_problems? : ArrayView[@app.WireViewProblem]) -> @app.ResourceViewReply
 
 pub fn score_document(@app.WirePacketDocument, @app.WorkspaceDictionary, scorers? : Array[&DocumentScorer]) -> @app.WireDocumentScorecard
 
@@ -308,6 +321,14 @@ pub suberror UnknownProject {
 pub fn UnknownProject::equal(Self, Self) -> Bool
 pub fn UnknownProject::not_equal(Self, Self) -> Bool
 pub fn UnknownProject::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror WireViewError {
+  InvalidWireView(reason~ : String)
+}
+pub fn WireViewError::equal(Self, Self) -> Bool
+pub fn WireViewError::not_equal(Self, Self) -> Bool
+pub fn WireViewError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror WorkflowConfigError {
@@ -1258,6 +1279,23 @@ pub fn ValidatedFolder::not_equal(Self, Self) -> Bool
 pub fn ValidatedFolder::of_path(FolderPath) -> Self
 pub fn ValidatedFolder::path(Self) -> FolderPath
 pub fn ValidatedFolder::to_repr(Self) -> @debug.Repr
+
+pub struct ViewContext {
+  subject : @view.Subject
+  classifiers : ReadOnlyArray[(&@view.Classifier, @view.FactOrigin)]
+  lexicon : @ears.Lexicon?
+  caller_facts : ReadOnlyArray[(@view.Fact, @view.FactOrigin)]
+}
+pub fn ViewContext::ViewContext(subject~ : @view.Subject, classifiers? : ArrayView[(&@view.Classifier, @view.FactOrigin)], lexicon? : @ears.Lexicon, caller_facts? : ArrayView[(@view.Fact, @view.FactOrigin)]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct ViewOutcome {
+  view : @view.ResourceView
+  problems : ReadOnlyArray[@app.WireViewProblem]
+}
+pub fn ViewOutcome::equal(Self, Self) -> Bool
+pub fn ViewOutcome::not_equal(Self, Self) -> Bool
+pub fn ViewOutcome::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 type WaitingProject

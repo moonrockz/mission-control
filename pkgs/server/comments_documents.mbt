@@ -201,7 +201,7 @@ async fn command_document(
       )
     Large =>
       raise Refusal(
-        "\{shown} is larger than 2 MiB. Comments are only for files of at most 2 MiB.",
+        "\{shown} is larger than 2 MiB. Only files of at most 2 MiB can be read.",
       )
     Unreadable(reason) => raise Refusal("Cannot read \{shown}: \{reason}.")
   }
