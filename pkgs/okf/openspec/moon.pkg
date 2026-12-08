@@ -1,12 +1,21 @@
 import {
   "moonrockz/okf",
   "moonrockz/okf/edit",
+  "moonrockz/okf/packs",
   "moonrockz/ears",
+  "moonrockz/resource/text",
+  "moonrockz/resource/view",
   "moonbitlang/core/debug",
 }
 
 import {
+  "moonrockz/expect",
   "moonrockz/okf",
+  "moonrockz/okf/markdown",
   "moonrockz/okf/openspec",
+  "moonrockz/okf/packs",
   "moonrockz/ears",
+  "moonrockz/resource",
+  "moonrockz/resource/text",
+  "moonrockz/resource/view",
 } for "test"

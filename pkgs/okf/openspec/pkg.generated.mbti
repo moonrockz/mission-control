@@ -6,6 +6,9 @@ import {
   "moonrockz/ears",
   "moonrockz/okf",
   "moonrockz/okf/edit",
+  "moonrockz/okf/packs",
+  "moonrockz/resource/text",
+  "moonrockz/resource/view",
 }
 
 // Values
@@ -18,6 +21,12 @@ pub fn export_openspec(@okf.DocumentSet, @okf.StoreDir, @okf.StoreDir) -> @edit.
 pub fn import_openspec(@okf.DocumentSet, @okf.StoreDir, @okf.StoreDir, @okf.LogDate) -> @edit.EditPlan raise ConvertError
 
 pub fn openspec_checks(profile? : OpenSpecProfile) -> @okf.RuleSet
+
+pub fn openspec_classifier_pack() -> @packs.RulePack
+
+pub let openspec_classifier_pack_yaml : String
+
+pub fn openspec_classifiers(dialects? : ArrayView[&@ears.Dialect]) -> Array[&@view.Classifier]
 
 pub let openspec_types : ReadOnlyArray[OpenSpecType]
 
@@ -260,6 +269,7 @@ pub struct SpecModel {
 }
 pub fn SpecModel::equal(Self, Self) -> Bool
 pub fn SpecModel::not_equal(Self, Self) -> Bool
+pub fn SpecModel::of_view(@view.ResourceView, @text.DocumentText, capability? : CapabilityPath, dialects? : ArrayView[&@ears.Dialect]) -> Self
 pub fn SpecModel::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
