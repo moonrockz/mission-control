@@ -49,7 +49,10 @@ fn start_failure(error : @server.StartError) -> AppFailure {
 ///|
 /// The text for a request that the server did not do.
 fn call_text(error : @server.ServerCallError) -> String {
-  let Refused(text) | NotReachable(text) | BadReply(text) = error
+  let Refused(text)
+  | OwnedByOtherInstance(message=text, ..)
+  | NotReachable(text)
+  | BadReply(text) = error
   text
 }
 
