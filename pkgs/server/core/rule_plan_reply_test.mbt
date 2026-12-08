@@ -307,7 +307,7 @@ test "Bundles of a rule plan reply: code-point order and bundle without settings
     @core.build_workspace_rule_plan(
       workspace=ws_id,
       scope=PolicyRoot,
-      root_plan~,
+      root=@core.RulePlanRootInput(plan=root_plan),
       bundles=[
         @core.RulePlanBundleInput(
           root_rel="ops",
@@ -469,10 +469,12 @@ test "Plans of a policy and Policies of a workspace: OKF v0.2 vs v0.3, bundle op
     @core.build_workspace_rule_plan(
       workspace=ws_id,
       scope=PolicyRoot,
-      root_plan~,
-      root_settings~,
-      root_file_inputs=root_file_inputs[:],
-      bundles=bundle_inputs[:],
+      root=@core.RulePlanRootInput(
+        plan=root_plan,
+        settings=root_settings,
+        file_inputs=ReadOnlyArray::from_array(root_file_inputs),
+      ),
+      bundles=ReadOnlyArray::from_array(bundle_inputs),
       gates=rp_empty_gates(),
     ),
   )
@@ -480,10 +482,12 @@ test "Plans of a policy and Policies of a workspace: OKF v0.2 vs v0.3, bundle op
     @core.build_workspace_rule_plan(
       workspace=ws_id,
       scope=Bundle(source=old_sid),
-      root_plan~,
-      root_settings~,
-      root_file_inputs=root_file_inputs[:],
-      bundles=bundle_inputs[:],
+      root=@core.RulePlanRootInput(
+        plan=root_plan,
+        settings=root_settings,
+        file_inputs=ReadOnlyArray::from_array(root_file_inputs),
+      ),
+      bundles=ReadOnlyArray::from_array(bundle_inputs),
       gates=rp_empty_gates(),
     ),
   )
@@ -491,10 +495,12 @@ test "Plans of a policy and Policies of a workspace: OKF v0.2 vs v0.3, bundle op
     @core.build_workspace_rule_plan(
       workspace=ws_id,
       scope=Bundle(source=new_sid),
-      root_plan~,
-      root_settings~,
-      root_file_inputs=root_file_inputs[:],
-      bundles=bundle_inputs[:],
+      root=@core.RulePlanRootInput(
+        plan=root_plan,
+        settings=root_settings,
+        file_inputs=ReadOnlyArray::from_array(root_file_inputs),
+      ),
+      bundles=ReadOnlyArray::from_array(bundle_inputs),
       gates=rp_empty_gates(),
     ),
   )
@@ -651,9 +657,11 @@ test "Policies of the design.md example: change count, score notes, counted fact
     @core.build_workspace_rule_plan(
       workspace=ws_id,
       scope=PolicyRoot,
-      root_plan~,
-      root_settings~,
-      root_file_inputs=root_file_inputs[:],
+      root=@core.RulePlanRootInput(
+        plan=root_plan,
+        settings=root_settings,
+        file_inputs=ReadOnlyArray::from_array(root_file_inputs),
+      ),
       bundles=[
         @core.RulePlanBundleInput(
           root_rel="design",
@@ -903,8 +911,10 @@ test "Summary of a policy file, TooLarge, pack tests, and Rego tests compared wi
     @core.build_workspace_rule_plan(
       workspace=ws_id,
       scope=PolicyRoot,
-      root_plan~,
-      root_file_inputs=root_file_inputs[:],
+      root=@core.RulePlanRootInput(
+        plan=root_plan,
+        file_inputs=ReadOnlyArray::from_array(root_file_inputs),
+      ),
       gates=rp_empty_gates(),
     ),
   )
@@ -1115,11 +1125,15 @@ test "Work limits: Rego test step limit mid-suite, omitted tests with 51 finding
     @core.build_workspace_rule_plan(
       workspace=ws_id,
       scope=PolicyRoot,
-      root_plan~,
-      root_file_inputs=file_inputs[:],
-      bundles=bundle_inputs[:],
+      root=@core.RulePlanRootInput(
+        plan=root_plan,
+        file_inputs=ReadOnlyArray::from_array(file_inputs),
+      ),
+      bundles=ReadOnlyArray::from_array(bundle_inputs),
       gates=rp_empty_gates(),
-      limits=@core.RulePlanLimits(max_rego_test_steps=mid_steps),
+      options=@core.RulePlanEvalOptions(
+        limits=@core.RulePlanLimits(max_rego_test_steps=mid_steps),
+      ),
     ),
   )
   let rev_pol = rp_find_policy(step_limited, "root:rego:policies/review.rego")
@@ -1157,13 +1171,17 @@ test "Work limits: Rego test step limit mid-suite, omitted tests with 51 finding
     @core.build_workspace_rule_plan(
       workspace=ws_id,
       scope=PolicyRoot,
-      root_plan~,
-      root_file_inputs=file_inputs[:],
-      bundles=bundle_inputs[:],
+      root=@core.RulePlanRootInput(
+        plan=root_plan,
+        file_inputs=ReadOnlyArray::from_array(file_inputs),
+      ),
+      bundles=ReadOnlyArray::from_array(bundle_inputs),
       gates=rp_empty_gates(),
-      limits=@core.RulePlanLimits(
-        max_rego_test_steps=mid_steps,
-        max_reply_bytes=full_bytes - 500L,
+      options=@core.RulePlanEvalOptions(
+        limits=@core.RulePlanLimits(
+          max_rego_test_steps=mid_steps,
+          max_reply_bytes=full_bytes - 500L,
+        ),
       ),
     ),
   )
@@ -1181,11 +1199,15 @@ test "Work limits: Rego test step limit mid-suite, omitted tests with 51 finding
   let tl_reply = @core.build_workspace_rule_plan(
     workspace=ws_id,
     scope=PolicyRoot,
-    root_plan~,
-    root_file_inputs=file_inputs[:],
-    bundles=bundle_inputs[:],
+    root=@core.RulePlanRootInput(
+      plan=root_plan,
+      file_inputs=ReadOnlyArray::from_array(file_inputs),
+    ),
+    bundles=ReadOnlyArray::from_array(bundle_inputs),
     gates=rp_empty_gates(),
-    limits=@core.RulePlanLimits(max_reply_bytes=500L),
+    options=@core.RulePlanEvalOptions(
+      limits=@core.RulePlanLimits(max_reply_bytes=500L),
+    ),
   )
   guard rp_roundtrip(tl_reply)
     is TooLarge(limit_bytes=500L, size_bytes~, policies~, rules~) else {
@@ -1390,10 +1412,12 @@ test "Task 4.2 Findings: 120 findings capped to 50 sorted, bundle weight overrid
     @core.build_workspace_rule_plan(
       workspace=ws_id,
       scope=PolicyRoot,
-      root_plan~,
-      root_settings~,
-      root_file_inputs=root_files[:],
-      bundles=bundle_inputs[:],
+      root=@core.RulePlanRootInput(
+        plan=root_plan,
+        settings=root_settings,
+        file_inputs=ReadOnlyArray::from_array(root_files),
+      ),
+      bundles=ReadOnlyArray::from_array(bundle_inputs),
       gates=rp_empty_gates(),
     ),
   )
@@ -1449,10 +1473,12 @@ test "Task 4.2 Findings: 120 findings capped to 50 sorted, bundle weight overrid
     @core.build_workspace_rule_plan(
       workspace=ws_id,
       scope=Bundle(source=new_sid),
-      root_plan~,
-      root_settings~,
-      root_file_inputs=root_files[:],
-      bundles=bundle_inputs[:],
+      root=@core.RulePlanRootInput(
+        plan=root_plan,
+        settings=root_settings,
+        file_inputs=ReadOnlyArray::from_array(root_files),
+      ),
+      bundles=ReadOnlyArray::from_array(bundle_inputs),
       gates=rp_empty_gates(),
     ),
   )
@@ -1467,10 +1493,12 @@ test "Task 4.2 Findings: 120 findings capped to 50 sorted, bundle weight overrid
     @core.build_workspace_rule_plan(
       workspace=ws_id,
       scope=Bundle(source=old_sid),
-      root_plan~,
-      root_settings~,
-      root_file_inputs=root_files[:],
-      bundles=bundle_inputs[:],
+      root=@core.RulePlanRootInput(
+        plan=root_plan,
+        settings=root_settings,
+        file_inputs=ReadOnlyArray::from_array(root_files),
+      ),
+      bundles=ReadOnlyArray::from_array(bundle_inputs),
       gates=rp_empty_gates(),
     ),
   )
@@ -1632,9 +1660,7 @@ test "Task 4.2 Findings of merge rules: rego-classifier-failed weight refused, 0
     @core.build_workspace_rule_plan(
       workspace=ws_id,
       scope=PolicyRoot,
-      root_plan~,
-      root_settings~,
-      root_file_inputs=[
+      root=@core.RulePlanRootInput(plan=root_plan, settings=root_settings, file_inputs=[
         Read(
           path="rules/bad-cls.yaml",
           is_rego=false,
@@ -1659,7 +1685,7 @@ test "Task 4.2 Findings of merge rules: rego-classifier-failed weight refused, 0
           fixtures=[],
           companion_rego_test=Absent,
         ),
-      ],
+      ]),
       bundles=[
         @core.RulePlanBundleInput(
           root_rel="openspec",
@@ -1733,7 +1759,7 @@ test "workspace_bundle_source_id raises TreePathError on >256 chars and build_wo
     @core.build_workspace_rule_plan(
       workspace=ws_id,
       scope=Bundle(source=missing_sid),
-      root_plan=empty_plan,
+      root=@core.RulePlanRootInput(plan=empty_plan),
       gates=rp_empty_gates(),
     ),
   ) catch {
@@ -1801,10 +1827,11 @@ test "SRV-6 max_rego_test_steps caps YAML pack rego rule checks and records Limi
     @core.build_workspace_rule_plan(
       workspace=ws_id,
       scope=PolicyRoot,
-      root_plan~,
-      root_file_inputs=[file_input],
+      root=@core.RulePlanRootInput(plan=root_plan, file_inputs=[file_input]),
       gates=rp_empty_gates(),
-      limits=@core.RulePlanLimits(max_rego_test_steps=50L),
+      options=@core.RulePlanEvalOptions(
+        limits=@core.RulePlanLimits(max_rego_test_steps=50L),
+      ),
     ),
   )
   let pol0 = rp_find_policy(capped_first, "root:pack:rules/rego-steps.yaml")
@@ -1821,8 +1848,7 @@ test "SRV-6 max_rego_test_steps caps YAML pack rego rule checks and records Limi
     @core.build_workspace_rule_plan(
       workspace=ws_id,
       scope=PolicyRoot,
-      root_plan~,
-      root_file_inputs=[file_input],
+      root=@core.RulePlanRootInput(plan=root_plan, file_inputs=[file_input]),
       gates=rp_empty_gates(),
     ),
   )
@@ -1846,10 +1872,11 @@ test "SRV-6 max_rego_test_steps caps YAML pack rego rule checks and records Limi
     @core.build_workspace_rule_plan(
       workspace=ws_id,
       scope=PolicyRoot,
-      root_plan~,
-      root_file_inputs=[file_input],
+      root=@core.RulePlanRootInput(plan=root_plan, file_inputs=[file_input]),
       gates=rp_empty_gates(),
-      limits=@core.RulePlanLimits(max_rego_test_steps=350L),
+      options=@core.RulePlanEvalOptions(
+        limits=@core.RulePlanLimits(max_rego_test_steps=350L),
+      ),
     ),
   )
   let pol_part = rp_find_policy(partial, "root:pack:rules/rego-steps.yaml")
@@ -1930,8 +1957,7 @@ test "SRV-6 stripping tests on a 0-finding plan does not falsely list Findings i
     @core.build_workspace_rule_plan(
       workspace=ws_id,
       scope=PolicyRoot,
-      root_plan~,
-      root_file_inputs=[file_input],
+      root=@core.RulePlanRootInput(plan=root_plan, file_inputs=[file_input]),
       gates=rp_empty_gates(),
     ),
   )
@@ -1946,10 +1972,11 @@ test "SRV-6 stripping tests on a 0-finding plan does not falsely list Findings i
     @core.build_workspace_rule_plan(
       workspace=ws_id,
       scope=PolicyRoot,
-      root_plan~,
-      root_file_inputs=[file_input],
+      root=@core.RulePlanRootInput(plan=root_plan, file_inputs=[file_input]),
       gates=rp_empty_gates(),
-      limits=@core.RulePlanLimits(max_reply_bytes=full_bytes - 1L),
+      options=@core.RulePlanEvalOptions(
+        limits=@core.RulePlanLimits(max_reply_bytes=full_bytes - 1L),
+      ),
     ),
   )
   let pol = rp_find_policy(stripped, "root:rego:policies/clean.rego")
@@ -2005,8 +2032,7 @@ test "PolicyRoot non-document deduplication preserves bundle's own failing pack 
     @core.build_workspace_rule_plan(
       workspace=ws_id,
       scope=PolicyRoot,
-      root_plan~,
-      root_file_inputs=[fin],
+      root=@core.RulePlanRootInput(plan=root_plan, file_inputs=[fin]),
       bundles=[
         @core.RulePlanBundleInput(
           root_rel="design",

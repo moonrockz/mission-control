@@ -604,19 +604,23 @@ async fn App::read_rule_plan(
   @core.build_workspace_rule_plan(
     workspace=request.workspace.workspace,
     scope=request.scope,
-    root_plan=loaded.root_plan,
-    root_settings=loaded.effective_settings,
-    root_setting_problems=loaded.root_setting_problems[:],
-    config_failure?=loaded.config_failure,
-    extra_problems=extra_problems[:],
-    root_file_inputs=root_file_inputs[:],
-    bundles=bundle_inputs[:],
-    stray_docs=stray_docs[:],
+    root=@core.RulePlanRootInput(
+      plan=loaded.root_plan,
+      settings=loaded.effective_settings,
+      setting_problems=ReadOnlyArray::from_array(loaded.root_setting_problems),
+      config_failure?=loaded.config_failure,
+      extra_problems=ReadOnlyArray::from_array(extra_problems),
+      file_inputs=ReadOnlyArray::from_array(root_file_inputs),
+    ),
     gates~,
-    lexicon?=loaded.lexicon,
-    precomputed_views=shared_views,
-    classifier_limits=loaded.limits,
-    limits~,
+    bundles=ReadOnlyArray::from_array(bundle_inputs),
+    stray_docs=ReadOnlyArray::from_array(stray_docs),
+    options=@core.RulePlanEvalOptions(
+      lexicon?=loaded.lexicon,
+      precomputed_views=shared_views,
+      classifier_limits=loaded.limits,
+      limits~,
+    ),
   ) catch {
     err => raise Refusal(err.message())
   }

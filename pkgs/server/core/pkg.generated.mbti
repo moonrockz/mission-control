@@ -29,7 +29,7 @@ pub let base_purpose_pack_yaml : String
 
 pub fn build_server_policy_layer(@packs.KbSettings, openspec~ : @openspec.OpenSpecProfile, dictionary~ : DictionaryProfile, loaded_root_sources? : Map[String, @packs.RuleSource], ordered_root_sources? : ArrayView[@packs.RuleSource]) -> @packs.PolicyLayer
 
-pub fn build_workspace_rule_plan(workspace~ : @app.WorkspaceId, scope~ : @app.WireRuleScope, root_plan~ : @packs.RulePlan, root_settings? : @packs.KbSettings, root_setting_problems? : ArrayView[@packs.SettingProblem], config_failure? : (String, String), extra_problems? : ArrayView[@app.WireRulePlanProblem], root_file_inputs? : ArrayView[PolicyFileInput], bundles? : ArrayView[RulePlanBundleInput], stray_docs? : ArrayView[(String, String)], gates~ : @app.WireGatePolicy, lexicon? : @ears.Lexicon, precomputed_views? : Map[String, (@text.DocumentText, @view.ResourceView)], classifier_limits? : @packs.RegoClassifierLimits, limits? : RulePlanLimits, clock? : &@okf.Clock) -> @app.WireRulePlanReply raise RulePlanScopeError
+pub fn build_workspace_rule_plan(workspace~ : @app.WorkspaceId, scope~ : @app.WireRuleScope, root~ : RulePlanRootInput, gates~ : @app.WireGatePolicy, bundles? : ReadOnlyArray[RulePlanBundleInput], stray_docs? : ReadOnlyArray[(String, String)], options? : RulePlanEvalOptions) -> @app.WireRulePlanReply raise RulePlanScopeError
 
 pub fn bundle_location_key(String) -> String
 
@@ -1272,6 +1272,15 @@ pub struct RulePlanBundleInput {
 }
 pub fn RulePlanBundleInput::RulePlanBundleInput(root_rel~ : String, source~ : @app.SourceId, bundle~ : @okf.Bundle, plan~ : @packs.RulePlan, has_layer? : Bool, index_rel? : String, own_settings? : @packs.KbSettings, own_problems? : ArrayView[@packs.SettingProblem], index_failed? : String, file_inputs? : ArrayView[PolicyFileInput]) -> Self
 
+pub struct RulePlanEvalOptions {
+  lexicon : @ears.Lexicon?
+  precomputed_views : Map[String, (@text.DocumentText, @view.ResourceView)]?
+  classifier_limits : @packs.RegoClassifierLimits
+  limits : RulePlanLimits
+  clock : &@okf.Clock
+}
+pub fn RulePlanEvalOptions::RulePlanEvalOptions(lexicon? : @ears.Lexicon, precomputed_views? : Map[String, (@text.DocumentText, @view.ResourceView)], classifier_limits? : @packs.RegoClassifierLimits, limits? : RulePlanLimits, clock? : &@okf.Clock) -> Self
+
 #derive(Eq, @debug.Debug)
 pub(all) enum RulePlanLimitField {
   MaxFixtureFiles
@@ -1296,6 +1305,16 @@ pub fn RulePlanLimits::max_rego_test_steps(Self) -> Int64
 pub fn RulePlanLimits::max_reply_bytes(Self) -> Int64
 pub fn RulePlanLimits::not_equal(Self, Self) -> Bool
 pub fn RulePlanLimits::to_repr(Self) -> @debug.Repr
+
+pub struct RulePlanRootInput {
+  plan : @packs.RulePlan
+  settings : @packs.KbSettings
+  setting_problems : ReadOnlyArray[@packs.SettingProblem]
+  config_failure : (String, String)?
+  extra_problems : ReadOnlyArray[@app.WireRulePlanProblem]
+  file_inputs : ReadOnlyArray[PolicyFileInput]
+}
+pub fn RulePlanRootInput::RulePlanRootInput(plan~ : @packs.RulePlan, settings? : @packs.KbSettings, setting_problems? : ReadOnlyArray[@packs.SettingProblem], config_failure? : (String, String), extra_problems? : ReadOnlyArray[@app.WireRulePlanProblem], file_inputs? : ReadOnlyArray[PolicyFileInput]) -> Self
 
 pub struct ScoringBundleInput {
   root_rel : String

@@ -2210,6 +2210,63 @@ fn push_wire_planned_rule(
 }
 
 ///|
+/// Policy-root inputs for `build_workspace_rule_plan`: the root plan,
+/// committed settings, root setting/config problems, extra shell problems,
+/// and policy file snapshots.
+pub struct RulePlanRootInput {
+  plan : @packs.RulePlan
+  settings : @packs.KbSettings
+  setting_problems : ReadOnlyArray[@packs.SettingProblem]
+  config_failure : (String, String)?
+  extra_problems : ReadOnlyArray[@app.WireRulePlanProblem]
+  file_inputs : ReadOnlyArray[PolicyFileInput]
+}
+
+///|
+/// Constructs a `RulePlanRootInput`.
+pub fn RulePlanRootInput::RulePlanRootInput(
+  plan~ : @packs.RulePlan,
+  settings~ : @packs.KbSettings = @packs.KbSettings::empty(),
+  setting_problems~ : ReadOnlyArray[@packs.SettingProblem] = [],
+  config_failure? : (String, String),
+  extra_problems~ : ReadOnlyArray[@app.WireRulePlanProblem] = [],
+  file_inputs~ : ReadOnlyArray[PolicyFileInput] = [],
+) -> RulePlanRootInput {
+  {
+    plan,
+    settings,
+    setting_problems,
+    config_failure,
+    extra_problems,
+    file_inputs,
+  }
+}
+
+///|
+/// Optional evaluation inputs and limits for `build_workspace_rule_plan`.
+pub struct RulePlanEvalOptions {
+  lexicon : @ears.Lexicon?
+  precomputed_views : Map[String, (@text.DocumentText, @view.ResourceView)]?
+  classifier_limits : @packs.RegoClassifierLimits
+  limits : RulePlanLimits
+  clock : &@okf.Clock
+}
+
+///|
+/// Constructs a `RulePlanEvalOptions`.
+pub fn RulePlanEvalOptions::RulePlanEvalOptions(
+  lexicon? : @ears.Lexicon,
+  precomputed_views? : Map[String, (@text.DocumentText, @view.ResourceView)],
+  classifier_limits~ : @packs.RegoClassifierLimits = @packs.RegoClassifierLimits::default(),
+  limits~ : RulePlanLimits = RulePlanLimits::default(),
+  clock~ : &@okf.Clock = @okf.FixedClock(
+    @okf.Instant::parse("2026-01-01T00:00:00Z").unwrap(),
+  ),
+) -> RulePlanEvalOptions {
+  { lexicon, precomputed_views, classifier_limits, limits, clock, }
+}
+
+///|
 /// Pure core assembly of `read_rule_plan` for one scope (`PolicyRoot` or one
 /// workspace-tree `Bundle`) from pre-loaded rule plans, policy file snapshots,
 /// live gate policy, and work limits (SRV-1 through SRV-6).
@@ -2219,25 +2276,14 @@ fn push_wire_planned_rule(
 pub fn build_workspace_rule_plan(
   workspace~ : @app.WorkspaceId,
   scope~ : @app.WireRuleScope,
-  root_plan~ : @packs.RulePlan,
-  root_settings~ : @packs.KbSettings = @packs.KbSettings::empty(),
-  root_setting_problems~ : ArrayView[@packs.SettingProblem] = [],
-  config_failure? : (String, String),
-  extra_problems~ : ArrayView[@app.WireRulePlanProblem] = [],
-  root_file_inputs~ : ArrayView[PolicyFileInput] = [],
-  bundles~ : ArrayView[RulePlanBundleInput] = [],
-  stray_docs~ : ArrayView[(String, String)] = [],
+  root~ : RulePlanRootInput,
   gates~ : @app.WireGatePolicy,
-  lexicon? : @ears.Lexicon,
-  precomputed_views? : Map[String, (@text.DocumentText, @view.ResourceView)],
-  classifier_limits~ : @packs.RegoClassifierLimits = @packs.RegoClassifierLimits::default(),
-  limits~ : RulePlanLimits = RulePlanLimits::default(),
-  clock~ : &@okf.Clock = @okf.FixedClock(
-    @okf.Instant::parse("2026-01-01T00:00:00Z").unwrap(),
-  ),
+  bundles~ : ReadOnlyArray[RulePlanBundleInput] = [],
+  stray_docs~ : ReadOnlyArray[(String, String)] = [],
+  options~ : RulePlanEvalOptions = RulePlanEvalOptions(),
 ) -> @app.WireRulePlanReply raise RulePlanScopeError {
   // 1. Sort workspace-tree bundles by location key in code point order (SRV-1).
-  let sorted_bundles : Array[RulePlanBundleInput] = bundles.to_owned()
+  let sorted_bundles : Array[RulePlanBundleInput] = bundles.iter().collect()
   sorted_bundles.sort_by((a, b) => {
     code_point_compare(
       bundle_location_key(a.root_rel),
@@ -2262,11 +2308,10 @@ pub fn build_workspace_rule_plan(
   for b in sorted_bundles {
     bundle_source_ids[b.bundle.label().to_string()] = b.source
   }
-  let root_setting_probs_ro = ReadOnlyArray::from_array(
-    root_setting_problems.to_owned(),
-  )
   let config_files = committed_config_files_with_settings(
-    root_settings, root_setting_probs_ro, config_failure,
+    root.settings,
+    root.setting_problems,
+    root.config_failure,
   )
   let default_config_name = if config_files.is_empty() {
     "mission-control.toml"
@@ -2276,26 +2321,31 @@ pub fn build_workspace_rule_plan(
   let env : RulePlanEvalEnv = {
     workspace,
     scope,
-    root_plan,
+    root_plan: root.plan,
     sorted_bundles,
-    lexicon,
-    classifier_limits,
-    clock,
+    lexicon: options.lexicon,
+    classifier_limits: options.classifier_limits,
+    clock: options.clock,
   }
   let state = RulePlanBuildState::new(
     ReadOnlyArray::from_array(wire_bundles.map(b => b.source)),
     bundle_source_ids,
     default_config_name,
-    limits.max_rego_test_steps(),
+    options.limits.max_rego_test_steps(),
   )
   let ctx : RulePlanBuildCtx = { env, state, }
 
   // 2. Collect problems and assemble the workspace-wide policy list (SRV-3, SRV-4).
   collect_scope_problems(
-    ctx, config_failure, extra_problems, root_setting_problems,
+    ctx,
+    root.config_failure,
+    root.extra_problems[:],
+    root.setting_problems[:],
   )
   let (openspec_declared, openspec_quality_declared) = assemble_root_policies(
-    ctx, config_files, root_file_inputs,
+    ctx,
+    config_files,
+    root.file_inputs[:],
   )
   assemble_bundle_and_gate_policies(
     ctx, openspec_declared, openspec_quality_declared,
@@ -2304,7 +2354,7 @@ pub fn build_workspace_rule_plan(
   // 3. Scope plan merge problems and merge issues (SRV-4, LIB-1).
   let scope_plan : @packs.RulePlan = match target_bundle {
     Some(b) => b.plan
-    None => root_plan
+    None => root.plan
   }
   for mp in scope_plan.problems() {
     push_unique_problem(ctx.state.problems, merge_problem_to_wire(mp))
@@ -2318,7 +2368,10 @@ pub fn build_workspace_rule_plan(
 
   // 4. Evaluate live findings for the requested scope (Task 4.2, SRV-2).
   let findings_by_rule = evaluate_scope_findings(
-    ctx, target_bundle, stray_docs, precomputed_views,
+    ctx,
+    target_bundle,
+    stray_docs[:],
+    options.precomputed_views,
   )
 
   // 5. Assemble rules in merge order: merge_rules FIRST, then plan rules.
@@ -2342,6 +2395,6 @@ pub fn build_workspace_rule_plan(
   enforce_reply_size_limit(
     base_plan,
     ctx.state.omitted_test_keys,
-    limits.max_reply_bytes(),
+    options.limits.max_reply_bytes(),
   )
 }
