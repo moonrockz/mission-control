@@ -155,6 +155,23 @@ stop test still checks all five reply cases and the replacement secret transitio
 This fixture correction changes no production locking behavior. It receives its
 first code review and verification on both supported server targets.
 
+The first push exposed a further execution-boundary defect. Git exports its
+repository environment to the pre-push hook. Those variables override `git -C`
+in test fixtures, so their Git commands changed the parent repository metadata.
+The test runner now asks Git for its repository-local variable names and removes
+them from the complete environment passed to `moon test`. Windows comparisons
+ignore case; retained names and values stay unchanged. A failed or empty Git
+response stops preparation before any workspace test runs. The hook commands,
+test targets and required gates stay unchanged.
+
+The regression uses two minimal fixture repositories and read-only Git commands.
+It checks both worktree and index selection, preserves an unrelated author
+environment value, and checks that sentinel HEAD, config and index files stay
+unchanged. The fixture supplies its own global/system configuration boundary.
+The test runner continues to preserve normal host settings outside Git's local
+repository selection. Runtime tests are required for this process boundary;
+a proof of the map filter alone would not establish Git's behavior.
+
 | Risk | Mitigation |
 | --- | --- |
 | Clearer guidance does not guarantee agent compliance | Describe this as guidance, not runtime enforcement. Defer live agent trials and grade actual artifacts and tool events when a later change adds them. |

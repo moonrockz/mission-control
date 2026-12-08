@@ -95,6 +95,85 @@ fn parse_backends(args : ArrayView[String]) -> Result[Array[Backend], String] {
 // End of the backends.
 
 ///|
+/// Git environment names are case-insensitive on Windows.
+enum EnvironmentHost {
+  Posix
+  Windows
+}
+
+///|
+fn EnvironmentHost::of_machine() -> EnvironmentHost {
+  if @async.platform is Windows {
+    Windows
+  } else {
+    Posix
+  }
+}
+
+///|
+/// A child environment without Git's inherited repository selection. Other
+/// host variables, including PATH and toolchain settings, keep their values.
+struct TestEnvironment {
+  values : Map[String, String]
+}
+
+///|
+fn TestEnvironment::TestEnvironment(
+  inherited : Map[String, String],
+  local_names : Array[String],
+  host : EnvironmentHost,
+) -> TestEnvironment {
+  let names = match host {
+    Posix => local_names
+    Windows => local_names.map(s => s.to_upper())
+  }
+  let values = Map([])
+  for key, value in inherited {
+    let name = match host {
+      Posix => key
+      Windows => key.to_upper()
+    }
+    if !names.contains(name) {
+      values[key] = value
+    }
+  }
+  { values, }
+}
+
+///|
+suberror EnvironmentError {
+  GitNamesUnavailable
+}
+
+///|
+fn git_local_names(
+  code : Int32,
+  output : String,
+) -> Array[String] raise EnvironmentError {
+  let names = output
+    .split("\n")
+    .map(s => s.trim().to_owned())
+    .filter(s => !s.is_empty())
+    .collect()
+  guard code == 0 && !names.is_empty() else { raise GitNamesUnavailable }
+  names
+}
+
+///|
+/// Git hooks export repository selection that overrides `git -C` in fixtures.
+/// Ask Git for its own list instead of maintaining a partial list here.
+async fn test_environment(inherited : Map[String, String]) -> TestEnvironment {
+  let (code, output, _) = @process.collect_output(
+    "git",
+    ["rev-parse", "--local-env-vars"],
+    inherit_env=false,
+    extra_env=inherited,
+  )
+  let names = git_local_names(code, output.text())
+  TestEnvironment(inherited, names, EnvironmentHost::of_machine())
+}
+
+///|
 /// Active workspace members, excluding the package-less workspace root.
 fn members(work : String) -> Array[String] {
   let paths = []
@@ -153,12 +232,23 @@ async fn packages(dir : String, target : Backend, out : Array[String]) -> Unit {
 }
 
 ///|
-async fn moon_test(paths : Array[String], target : Backend) -> Int32 {
+async fn moon_test(
+  paths : Array[String],
+  target : Backend,
+  environment : TestEnvironment,
+) -> Int32 {
   let args = ["test"]
   args.append(paths)
   args.push("--target")
   args.push(target.name())
-  @process.run("moon", args, stdout=@stdio.stdout, stderr=@stdio.stderr)
+  @process.run(
+    "moon",
+    args,
+    inherit_env=false,
+    extra_env=environment.values,
+    stdout=@stdio.stdout,
+    stderr=@stdio.stderr,
+  )
 }
 
 ///|
@@ -168,6 +258,15 @@ async fn main {
     Err(arg) => {
       eprintln("❌ \{arg} is not a target.\n\{usage}")
       ExitCode::Usage.exit()
+      return
+    }
+  }
+  let environment = test_environment(@env.get_env_vars()) catch {
+    _ => {
+      eprintln(
+        "Cannot read Git's repository-local environment names; no tests ran.",
+      )
+      ExitCode::Failure.exit()
       return
     }
   }
@@ -181,7 +280,7 @@ async fn main {
       println("No test packages for \{target.name()}")
       ExitCode::Failure.exit()
     }
-    let code = moon_test(paths, target)
+    let code = moon_test(paths, target, environment)
     if code != 0 {
       println("❌ Tests failed for \{target.name()}")
       ExitCode::Failure.exit()
@@ -221,4 +320,120 @@ test "a misspelled target is refused before any test runs" {
   assert_eq(parse_backends(["js", "jss"]), Err("jss"))
   assert_eq(parse_backends(["wasm-gc", "native"]), Ok([WasmGc, Native]))
   assert_eq(parse_backends([]), Ok(all_backends))
+}
+
+///|
+/// These minimal repositories are written by the fixture, not by Git. No Git
+/// command in this regression writes objects, changes refs or updates an index.
+async fn read_only_repository(path : String) -> Unit {
+  @fs.mkdir("\{path}/.git/objects", recursive=true)
+  @fs.mkdir("\{path}/.git/refs")
+  @fs.write_file("\{path}/.git/HEAD", "ref: refs/heads/main\n")
+  @fs.write_file(
+    "\{path}/.git/config",
+    "[core]\nrepositoryformatversion = 0\nbare = false\n",
+  )
+}
+
+///|
+/// Git for Windows reports slash-separated paths and may use CRLF output.
+fn git_paths(text : String) -> String {
+  text
+  .replace_all(old="\r\n", new="\n")
+  .replace_all(old="\\", new="/")
+  .trim()
+  .to_owned()
+}
+
+///|
+async test "a hook environment cannot redirect fixture Git to the parent repository" {
+  let dir = @fs.realpath(@fs.tmpdir(prefix="test-git-env-"))
+  defer @async.protect_from_cancel(() => @fs.rmdir(dir, recursive=true))
+  let parent = "\{dir}/parent"
+  let fixture = "\{dir}/fixture"
+  read_only_repository(parent)
+  read_only_repository(fixture)
+  let index = "\{parent}/sentinel-index"
+  @fs.write_file(index, "unchanged index")
+  let config = "\{dir}/empty-config"
+  @fs.write_file(config, "")
+  let fixture_env = @env.get_env_vars()
+  fixture_env["GIT_CONFIG_NOSYSTEM"] = "1"
+  fixture_env["GIT_ATTR_NOSYSTEM"] = "1"
+  fixture_env["GIT_CONFIG_GLOBAL"] = config
+  let inherited = test_environment(fixture_env).values
+  inherited["GIT_DIR"] = "\{parent}/.git"
+  inherited["GIT_WORK_TREE"] = parent
+  inherited["GIT_INDEX_FILE"] = index
+  inherited["GIT_AUTHOR_NAME"] = "Factory Environment Sentinel"
+  inherited["GIT_AUTHOR_EMAIL"] = "factory@example.invalid"
+  let args = [
+    "-C", fixture, "rev-parse", "--show-toplevel", "--git-path", "index",
+  ]
+  let (before_code, before, _) = @process.collect_output(
+    "git",
+    args,
+    inherit_env=false,
+    extra_env=inherited,
+  )
+  assert_eq(before_code, 0)
+  assert_eq(git_paths(before.text()), git_paths("\{parent}\n\{index}"))
+  let clean = test_environment(inherited)
+  let (after_code, after, _) = @process.collect_output(
+    "git",
+    args,
+    inherit_env=false,
+    extra_env=clean.values,
+  )
+  assert_eq(after_code, 0)
+  assert_eq(git_paths(after.text()), git_paths("\{fixture}\n.git/index"))
+  let (identity_code, identity, _) = @process.collect_output(
+    "git",
+    ["-C", fixture, "var", "GIT_AUTHOR_IDENT"],
+    inherit_env=false,
+    extra_env=clean.values,
+  )
+  assert_eq(identity_code, 0)
+  assert_true(
+    identity
+    .text()
+    .has_prefix("Factory Environment Sentinel <factory@example.invalid> "),
+  )
+  assert_eq(
+    @fs.read_file("\{parent}/.git/HEAD").text(),
+    "ref: refs/heads/main\n",
+  )
+  assert_eq(
+    @fs.read_file("\{parent}/.git/config").text(),
+    "[core]\nrepositoryformatversion = 0\nbare = false\n",
+  )
+  assert_eq(@fs.read_file(index).text(), "unchanged index")
+}
+
+///|
+test "Windows Git environment names are removed without changing retained names or values" {
+  let clean = TestEnvironment(
+    {
+      "Git_Dir": "parent",
+      "git_index_file": "index",
+      "Path": "toolchain",
+      "OTHER": "value",
+    },
+    ["GIT_DIR", "GIT_INDEX_FILE"],
+    Windows,
+  )
+  assert_eq(clean.values, { "Path": "toolchain", "OTHER": "value" })
+}
+
+///|
+test "a failed or empty Git response cannot prepare a test environment" {
+  for response in [(1, "GIT_DIR\n"), (0, "\r\n")] {
+    let failed = try {
+      ignore(git_local_names(response.0, response.1))
+      false
+    } catch {
+      GitNamesUnavailable => true
+    }
+    assert_true(failed)
+  }
 }

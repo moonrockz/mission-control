@@ -46,7 +46,32 @@ resolves `moonbase-mkj` without changing the existing RDF nesting contract.
 These records retain the outcomes of each checkpoint. Later delivery evidence
 supersedes earlier unresolved status only for the checks and findings it closes.
 
-### Final local delivery gate
+### Subsequent pre-push isolation correction
+
+The first publication attempt failed before a remote branch was created. The
+hook's inherited Git environment redirected temporary fixture commands into
+this worktree's Git metadata. The original branch and index were restored at
+`d3ea6c7`, injected test configuration was removed, and the temporary fixture
+worktree registration was removed. The working files were preserved. The local
+recovery record is `hook-metadata-recovery.log`.
+
+The first adversarial review, fresh-context `hook_env_adversarial` using
+`gpt-6.2-astra`, required Windows case-insensitive environment filtering and
+separate worktree and index assertions. Both regressions failed without the
+filter and pass with it. The first code review, `hook_env_code_review`, found
+that the regression read host Git configuration. A malformed global config
+reproduced that failure. A fixture-owned empty config and disabled system config
+closed it. No second review was run.
+
+All seven `scripts/test.mbtx` tests pass, including the hostile-config run.
+`mise run format` and all 28 script suites pass after the correction. Logs:
+`hook-env-red.log`, `hook-env-green.log`, `hook-env-review-red.log`,
+`hook-env-review-green.log`, and `scripts-hook-env.log` in the local evidence
+directory. Production modules and the ordinary test inputs did not change.
+The actual pre-push hook must also pass before publication; its result belongs
+in the PR receipt. This correction does not waive any hook or CI check.
+
+### Gate before the publication attempt
 
 Date: 2026-12-08. Code revision: `0252fdd9799d249ecc13e3f8d55a08f0cb03288f`.
 Base: `d5c03aab819baafc7286a28cbcf9023a7620d3da`. Platform: macOS ARM64.

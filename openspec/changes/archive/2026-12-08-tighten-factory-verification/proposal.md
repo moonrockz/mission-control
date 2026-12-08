@@ -18,6 +18,7 @@ and declared canonical references can be tested without another inference review
 - Pilot the lifecycle with an agent-routing check derived from the tables in `AGENTS.md`. It catches missing files and wrappers that do not reference the expected canonical skill in their instruction content.
 - Unblock delivery by extracting JSON-LD context preparation from the recursive processing frame. Preserve the existing depth limit and errors, and verify the reproduced wasm failure and the supported boundary. This is a prerequisite correction, not a new RDF capability.
 - Make the two server-replacement fixtures hold the instance lock continuously while the record changes. This models their existing no-free-lock scenario without an unreliable close-and-reacquire step.
+- Isolate workspace test processes from Git's inherited repository selection. A pre-push hook must not redirect temporary Git fixture commands into the author's repository.
 
 Out of scope: evidence caches, new agent orchestration or agents, live agent evaluations, token and CI metrics, campaign changes, inner-loop mode policy, and automatic changes to review budgets. These are deferred ideas, not tasks of this change. The `add-factory-metrics` change and the document scoring campaign remain independent.
 
