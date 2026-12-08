@@ -11,6 +11,18 @@ import {
 }
 
 // Values
+pub let admission_max_rego_classifiers : Int32
+
+pub let admission_max_source_bytes : Int64
+
+pub let admission_max_sources : Int32
+
+pub fn count_rego_policy_classifiers(String) -> Int32
+
+pub fn count_yaml_pack_rego_classifiers(String) -> Int32
+
+pub fn[T] load_plan_sources(ReadOnlyArray[CandidateSource], (CandidateSource, String) -> Result[T, String], count_classifiers? : (CandidateSource, String) -> Int32) -> PlanLoadResult[T]
+
 pub fn rego_input_of_context(@okf.ValidationContext, bundle_scope? : @okf.BundleLabel) -> @value.Value
 
 pub fn rule_disabled() -> @okf.RuleName
@@ -28,6 +40,41 @@ pub(all) suberror PackError {
 }
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum AdmissionRefusal {
+  TooManySources(limit~ : Int32)
+  SourceTooLarge(size_bytes~ : Int64, limit_bytes~ : Int64)
+  TooManyRegoClassifiers(count~ : Int32, limit~ : Int32)
+  ReadFailed(String)
+  ParseOrCompileFailed(String)
+}
+pub fn AdmissionRefusal::message(Self, String) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct AdmittedSource[T] {
+  path : String
+  layer : LayerOrigin
+  kind : CandidateSourceKind
+  compiled : T
+  classifier_count : Int32
+}
+
+pub(all) struct CandidateSource {
+  path : String
+  layer : LayerOrigin
+  kind : CandidateSourceKind
+  size_bytes : Int64
+  read_text : () -> Result[String, String]
+}
+pub fn CandidateSource::CandidateSource(path~ : String, layer~ : LayerOrigin, kind~ : CandidateSourceKind, size_bytes~ : Int64, read_text~ : () -> Result[String, String]) -> Self
+pub impl @debug.Debug for CandidateSource
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CandidateSourceKind {
+  YamlPack
+  StandaloneRego
+}
+
 #derive(Eq, @debug.Debug)
 pub enum Check {
   Require(ReadOnlyArray[@okf.FieldKey])
@@ -170,6 +217,13 @@ pub fn PartPattern::text(Self) -> Template?
 pub fn PartPattern::title(Self) -> Template?
 pub fn PartPattern::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub struct PlanLoadResult[T] {
+  admitted : ReadOnlyArray[AdmittedSource[T]]
+  refused : ReadOnlyArray[RefusedSource]
+  failed_root_sources : ReadOnlyArray[RefusedSource]
+}
+
 #derive(@debug.Debug)
 pub struct PlannedRule {
   name : @okf.RuleName
@@ -191,6 +245,16 @@ pub fn PlannedRule::to_repr(Self) -> @debug.Repr
 
 type PolicyLayer
 pub fn PolicyLayer::PolicyLayer(sources? : ArrayView[RuleSource], severities? : ArrayView[(@okf.RuleName, @okf.Severity)], disabled? : ArrayView[@okf.RuleName], overridable? : ArrayView[@okf.RuleName], trust_lower_facts? : ArrayView[@okf.RuleName]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct RefusedSource {
+  path : String
+  layer : LayerOrigin
+  kind : CandidateSourceKind
+  refusal : AdmissionRefusal
+}
+pub fn RefusedSource::message(Self) -> String
+pub fn RefusedSource::to_issue(Self) -> @okf.Issue
 
 type RegoCheck
 pub fn RegoCheck::budget(Self) -> @vm.StepBudget
