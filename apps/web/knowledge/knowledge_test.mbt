@@ -15,18 +15,37 @@ fn whole_html(view : @ui.PerspectiveView) -> String {
 }
 
 ///|
-test "knowledge view_switch and view render dictionary and knowledge base" {
+fn kb_test_project(id : @app.ProjectId) -> @app.Project raise {
+  {
+    id,
+    name: "payments",
+    title: @app.ProjectTitle("payments"),
+    caption: None,
+    parent: None,
+    path: "/code/payments",
+    folder: Present,
+    backend: @app.BackendId::git(),
+    added: @app.UnixMillis::zero(),
+    opened: None,
+  }
+}
+
+///|
+test "knowledge view_switch and view render dictionary, knowledge base, and rules" {
   let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
   let ws = @state.MockupWorkspace::seed()
-  let base = @state.Model(
+  let pid = @app.ProjectId("urn:mc:proj:p-00000001")
+  let base0 = @state.Model(
     surface=Browser,
     instance=@app.InstanceName::of_channel(Stable),
     primary_sidebar=Shown,
     window=Wide,
   )
-  for kv in [@state.KnowledgeView::Dictionary, KnowledgeBase] {
+  let base1 = @state.step(base0, ProjectsListed([kb_test_project(pid)])).0
+  let base = @state.step(base1, HashChanged(ProjectRoute(pid))).0
+  for kv in [@state.KnowledgeView::Dictionary, KnowledgeBase, Rules] {
     @knowledge.view_switch(kv, emit) |> ignore
-    let (m, _) = @state.step(base, KnowledgeViewChosen(kv))
+    let (m, _) = @state.step(base, ActionChosen(SetKnowledgeView(kv)))
     @knowledge.view(m, ws, emit) |> ignore
   }
 }
@@ -35,13 +54,19 @@ test "knowledge view_switch and view render dictionary and knowledge base" {
 test "the mockup Knowledge Base reader opens in Structured mode with section cards" {
   let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
   let ws = @state.MockupWorkspace::seed()
-  let base = @state.Model(
+  let pid = @app.ProjectId("urn:mc:proj:p-00000001")
+  let base0 = @state.Model(
     surface=Browser,
     instance=@app.InstanceName::of_channel(Stable),
     primary_sidebar=Shown,
     window=Wide,
   )
-  let (model, _) = @state.step(base, KnowledgeViewChosen(KnowledgeBase))
+  let base1 = @state.step(base0, ProjectsListed([kb_test_project(pid)])).0
+  let base = @state.step(base1, HashChanged(ProjectRoute(pid))).0
+  let (model, _) = @state.step(
+    base,
+    ActionChosen(SetKnowledgeView(KnowledgeBase)),
+  )
   let canvas = @knowledge.view(model, ws, emit).canvas.render_to_string()
   guard canvas.find(">Structured<") is Some(structured_at) &&
     canvas.find(">Preview<") is Some(preview_at) &&
@@ -121,7 +146,8 @@ test "knowledge base cards show kind and strategies" {
         Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
       ),
       SourcesListed(w1.id, sources),
-      KnowledgeViewChosen(KnowledgeBase),
+      ProjectsListed([kb_test_project(project)]),
+      ActionChosen(SetKnowledgeView(KnowledgeBase)),
     ] {
     model = @state.step(model, msg).0
   }
@@ -170,7 +196,8 @@ fn live_kb_html(entries : ReadOnlyArray[@app.WorkspaceSource]) -> String raise {
         Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
       ),
       SourcesListed(w1.id, sources),
-      KnowledgeViewChosen(KnowledgeBase),
+      ProjectsListed([kb_test_project(project)]),
+      ActionChosen(SetKnowledgeView(KnowledgeBase)),
     ] {
     model = @state.step(model, msg).0
   }
@@ -302,13 +329,14 @@ fn live_dict_html(
   }
   let msgs : Array[@state.Msg] = [
     ConnectionChanged(Connected),
+    ProjectsListed([kb_test_project(project)]),
     HashChanged(ProjectRoute(project)),
     WorkspacesListed(
       project,
       Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
     ),
     DictionaryListed(w1.id, dict),
-    KnowledgeViewChosen(Dictionary),
+    ActionChosen(SetKnowledgeView(Dictionary)),
   ]
   match selected {
     Some(iri) => msgs.push(LiveConceptSelected(iri))
@@ -477,13 +505,14 @@ test "live knowledge base renders navigable bundles, folders, inline links, and 
   for
     msg in [
       @state.Msg::ConnectionChanged(Connected),
+      ProjectsListed([kb_test_project(project)]),
       HashChanged(ProjectRoute(project)),
       WorkspacesListed(
         project,
         Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
       ),
       KnowledgeListed(w1.id, kb),
-      KnowledgeViewChosen(KnowledgeBase),
+      ActionChosen(SetKnowledgeView(KnowledgeBase)),
     ] {
     model = @state.step(model, msg).0
   }
@@ -683,7 +712,7 @@ test "live knowledge base renders navigable bundles, folders, inline links, and 
   assert_false(canvas.contains("type: Metric"))
   // Each section card of a document of the workspace has an add-comment
   // control, and the control opens the composer at the end of its card.
-  assert_false(canvas.contains("mc-card-comment-btn"))
+  assert_true(canvas.contains("mc-card-comment-btn"))
   let opened = @state.step(model2, LiveKbDocOpened(rev_id)).0
   let canvas = @knowledge.view(opened, @state.MockupWorkspace::seed(), emit).canvas.render_to_string()
   assert_true(canvas.contains("mc-card-comment-btn"))
@@ -956,13 +985,14 @@ test "KB Structured mode from paired view places range mark with 4-line frontmat
   for
     msg in [
       @state.Msg::ConnectionChanged(Connected),
+      ProjectsListed([kb_test_project(project_id)]),
       HashChanged(ProjectRoute(project_id)),
       WorkspacesListed(
         project_id,
         Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
       ),
       KnowledgeListed(ws_id, kb),
-      KnowledgeViewChosen(KnowledgeBase),
+      ActionChosen(SetKnowledgeView(KnowledgeBase)),
       LiveKbDocOpened(doc_id),
       CommentsListed(ws_id, comments_reply),
       DocumentTextRead(key, {
@@ -1158,13 +1188,14 @@ test "KB Structured mode renders a spec delta as section cards with Delta Sectio
   for
     msg in [
       @state.Msg::ConnectionChanged(Connected),
+      ProjectsListed([kb_test_project(project_id)]),
       HashChanged(ProjectRoute(project_id)),
       WorkspacesListed(
         project_id,
         Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
       ),
       KnowledgeListed(ws_id, kb),
-      KnowledgeViewChosen(KnowledgeBase),
+      ActionChosen(SetKnowledgeView(KnowledgeBase)),
       LiveKbDocOpened(delta_id),
       DocumentTextRead(key, {
         text: delta_raw,
@@ -1264,13 +1295,14 @@ test "Knowledge Base inspector tab order is Links, Comments, Scoring with Links 
   for
     msg in [
       @state.Msg::ConnectionChanged(Connected),
+      ProjectsListed([kb_test_project(project)]),
       HashChanged(ProjectRoute(project)),
       WorkspacesListed(
         project,
         Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
       ),
       KnowledgeListed(ws_id, kb),
-      KnowledgeViewChosen(KnowledgeBase),
+      ActionChosen(SetKnowledgeView(KnowledgeBase)),
       LiveKbDocOpened(doc_id),
     ] {
     model = @state.step(model, msg).0

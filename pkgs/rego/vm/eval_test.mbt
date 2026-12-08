@@ -403,3 +403,63 @@ test "VM raises DecimalLimit in both default and strict modes while preserving d
     _ => fail("expected DecimalLimit for bits.negate")
   }
 }
+
+///|
+test "eval_rule_counted returns exact step counts on success and BudgetExceeded" {
+  let src =
+    #|package counted
+    #|ok if {
+    #|  xs := [i | some i in [1, 2, 3, 4]]
+    #|  count(xs) == 4
+    #|}
+    #|
+  let parsed = @syntax.parse_module_cst(src)
+  let mod = @ast.lower_module(parsed)
+  let compiled = @compile.compile_modules(
+    [mod],
+    @vm.EngineOptions::default().builtins(),
+  )
+  let (res_ok, steps_ok) = @vm.eval_rule_counted(compiled, ["counted", "ok"])
+  assert_eq(res_ok, Ok(Some(@value.Value::Bool(true))))
+  assert_true(steps_ok > 0)
+  let tight = @vm.EngineOptions::default().with_step_budget(@vm.StepBudget(2))
+  let (res_lim, steps_lim) = @vm.eval_rule_counted(
+    compiled,
+    ["counted", "ok"],
+    options=tight,
+  )
+  assert_eq(res_lim, Err(@vm.BudgetExceeded(limit=2)))
+  assert_eq(steps_lim, 2)
+}
+
+///|
+test "bits.lsh honors StepBudget without computing oversized shift" {
+  let opts = @vm.EngineOptions::default().with_step_budget(@vm.StepBudget(50))
+  // 1 << 100000 has ~30,103 digits (below Decimal max_digits) but exceeds 50 steps.
+  let huge_lsh : Result[@vm.EvalResult, @vm.EvalError] = Ok(
+    eval_policy_query([], "x := bits.lsh(1, 100000)", options=opts),
+  ) catch {
+    @vm.BudgetExceeded(limit~) => Err(@vm.BudgetExceeded(limit~))
+    other => fail("expected BudgetExceeded for bits.lsh, got \{other}")
+  }
+  assert_eq(huge_lsh, Err(@vm.BudgetExceeded(limit=50)))
+  // Moderate shift within budget still succeeds and charges proportional steps.
+  let src =
+    #|package lsh_budget
+    #|ok := bits.lsh(1, 100)
+    #|
+  let parsed = @syntax.parse_module_cst(src)
+  let mod = @ast.lower_module(parsed)
+  let compiled = @compile.compile_modules(
+    [mod],
+    @vm.EngineOptions::default().builtins(),
+  )
+  let (res_ok, used) = @vm.eval_rule_counted(
+    compiled,
+    ["lsh_budget", "ok"],
+    options=opts,
+  )
+  assert_true(res_ok is Ok(Some(_)))
+  // 100 * log10(2) == 30 digits charged on top of VM steps.
+  assert_true(used >= 30)
+}

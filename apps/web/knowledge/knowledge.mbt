@@ -2,7 +2,8 @@
 // Audit, and OKF Knowledge Base browser.
 
 ///|
-/// Segmented switch between Data Dictionary and Knowledge Base in the project strip.
+/// Segmented switch between Data Dictionary, Knowledge Base, and Rules in the
+/// project strip. Uses the shared `SetKnowledgeView` action (UI-5).
 pub fn view_switch(
   current : KnowledgeView,
   emit : @cmd.Emit[Msg],
@@ -10,16 +11,17 @@ pub fn view_switch(
   let item = (view : KnowledgeView) => {
     let active = current == view
     @html.button(
+      type_="button",
       class=if active { "mc-seg-btn active" } else { "mc-seg-btn" },
       attrs=@html.Attrs::build().aria_pressed(active.to_string()),
-      on_click=emit(KnowledgeViewChosen(view)),
+      on_click=emit(ActionChosen(SetKnowledgeView(view))),
       view.label(),
     )
   }
   @html.div(
     class="mc-seg",
     attrs=@html.Attrs::build().role("group").aria_label("Knowledge view"),
-    [item(Dictionary), item(KnowledgeBase)],
+    [item(Dictionary), item(KnowledgeBase), item(Rules)],
   )
 }
 
@@ -287,6 +289,7 @@ pub fn view(
         Some(live) => live_kb_workbench(model, live, emit, diagram_host)
         None => kb_workbench(model, ws, emit)
       }
+    Rules => rules_workbench(model, emit)
   }
 }
 

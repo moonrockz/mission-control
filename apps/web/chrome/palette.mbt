@@ -317,6 +317,7 @@ fn palette_entry(
     | DeleteWorkspaceAction(_, _)
     | RemoveProject(_)
     | AddProject
+    | SetKnowledgeView(_)
     | OpenSettings
     | OpenConfigEditor(_)
     | ToggleDiagnostics(_)
@@ -462,6 +463,7 @@ fn palette_entry(
       | RenameWorkspaceAction(_, _)
       | ResetWorkspaceAction(_, _)
       | DeleteWorkspaceAction(_, _)
+      | SetKnowledgeView(_)
       | OpenSettings
       | ToggleDiagnostics(_)
       | ToggleNavigationPane(_)

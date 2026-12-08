@@ -39,6 +39,7 @@ pub fn Perspective::label(self : Perspective) -> String {
 pub(all) enum KnowledgeView {
   Dictionary
   KnowledgeBase
+  Rules
 }
 
 ///|
@@ -53,6 +54,7 @@ pub fn KnowledgeView::label(self : KnowledgeView) -> String {
   match self {
     Dictionary => "Data Dictionary"
     KnowledgeBase => "Knowledge Base"
+    Rules => "Rules"
   }
 }
 

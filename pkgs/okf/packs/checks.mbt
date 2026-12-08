@@ -51,6 +51,7 @@ fn build_document_view(
     (@view.Fact, @view.FactOrigin),
   ],
   limits~ : RegoClassifierLimits = RegoClassifierLimits::default(),
+  step_budget? : PackStepBudget,
 ) -> @okf.DocumentViewOutcome {
   let subject = subject_of_doc(bundle, doc)
   let view_budget = ViewStepBudget(limits)
@@ -69,7 +70,12 @@ fn build_document_view(
           active_classifiers.push(
             (
               without_classifier_problems(
-                rule.to_classifier(bundle~, doc~, view_budget~),
+                rule.to_classifier_with_step_budget(
+                  bundle~,
+                  doc~,
+                  view_budget~,
+                  step_budget?,
+                ),
               ),
               origin,
             ),
@@ -79,7 +85,9 @@ fn build_document_view(
         if scope is None || scope == Some(bundle.label()) {
           active_classifiers.push(
             (
-              without_classifier_problems(compiled.for_view(view_budget~)),
+              without_classifier_problems(
+                compiled.for_view(view_budget~).with_pack_budget(step_budget),
+              ),
               origin,
             ),
           )
@@ -295,6 +303,7 @@ fn run_check(
   defined_in~ : LayerOrigin = PolicyRoot,
   trusts_lower_facts~ : Bool = rule.trust_lower_facts,
   origin_path~ : String = "rule-pack",
+  step_budget? : PackStepBudget,
   view_of : (@okf.Bundle, @okf.Document) -> @view.ResourceView,
 ) -> Array[@okf.Issue] {
   let out = []
@@ -500,6 +509,9 @@ fn run_check(
         "rego rule `\{rule.name}` failed",
       )
       for entry in docs {
+        if step_budget is Some(sb) && sb.limit_reached {
+          break
+        }
         let (bundle, doc, _, _) = entry
         let input = embedded_rego_input(
           bundle,
@@ -520,6 +532,7 @@ fn run_check(
           Some((bundle, doc)),
           default_msg,
           bundle_scope?,
+          step_budget?,
         )
         for issue in issues {
           out.push(issue)
@@ -534,6 +547,7 @@ fn run_check(
 fn standalone_view_of(
   ctx : @okf.ValidationContext,
   pack_classifiers : ReadOnlyArray[ClassifierRule],
+  step_budget? : PackStepBudget,
 ) -> (@okf.Bundle, @okf.Document) -> @view.ResourceView {
   let registry = @markdown.default_registry()
   let all_classifiers : Array[PlannedClassifier] = []
@@ -549,14 +563,101 @@ fn standalone_view_of(
     match cache.get(key) {
       Some(v) => v
       None => {
-        let v = build_document_view(bundle, doc, all_classifiers[:], registry, (
-          _,
-          _,
-        ) => []).view()
+        let v = build_document_view(
+          bundle,
+          doc,
+          all_classifiers[:],
+          registry,
+          (_, _) => [],
+          step_budget?,
+        ).view()
         cache[key] = v
         v
       }
     }
+  }
+}
+
+///|
+/// Raised when constructing a `PackStepBudget` with a negative step limit.
+#derive(Eq, Debug)
+pub(all) suberror PackStepBudgetError {
+  NegativeSteps(value~ : Int64)
+}
+
+///|
+pub extend PackStepBudgetError with Eq::{not_equal, equal}
+
+///|
+pub extend PackStepBudgetError with @debug.Debug::{to_repr}
+
+///|
+/// Shared remaining Rego VM step budget for running a YAML `RulePack`'s tests
+/// under a request-wide step cap (SRV-6).
+///
+/// Tracks steps consumed across embedded Rego rule checks and Rego classifiers,
+/// capping each Rego evaluation to `min(declared_budget, remaining)` and
+/// recording `limit_reached` when the outer budget stops evaluation.
+pub struct PackStepBudget {
+  priv mut remaining : Int64
+  priv mut limit_reached : Bool
+}
+
+///|
+/// Constructs a validated `PackStepBudget`, rejecting negative step counts.
+pub fn PackStepBudget::PackStepBudget(
+  remaining : Int64,
+) -> PackStepBudget raise PackStepBudgetError {
+  guard remaining >= 0L else { raise NegativeSteps(value=remaining) }
+  { remaining, limit_reached: false, }
+}
+
+///|
+/// Returns the remaining Rego VM steps available in this budget.
+pub fn PackStepBudget::remaining(self : PackStepBudget) -> Int64 {
+  self.remaining
+}
+
+///|
+/// Returns true when any Rego evaluation was halted by this outer step cap.
+pub fn PackStepBudget::limit_reached(self : PackStepBudget) -> Bool {
+  self.limit_reached
+}
+
+///|
+fn PackStepBudget::effective_cap(
+  self : PackStepBudget,
+  declared : @vm.StepBudget,
+) -> (@vm.StepBudget, Bool)? {
+  if self.limit_reached || self.remaining <= 0L {
+    self.limit_reached = true
+    return None
+  }
+  let dec = declared.limit()
+  if self.remaining < dec.to_int64() {
+    let cap = self.remaining.to_int()
+    let capped = @vm.StepBudget(cap) catch { _ => declared }
+    Some((capped, true))
+  } else {
+    Some((declared, false))
+  }
+}
+
+///|
+fn PackStepBudget::record_usage(
+  self : PackStepBudget,
+  used : Int32,
+  hit_budget : Bool,
+  capped_by_outer : Bool,
+) -> Bool {
+  let next = self.remaining - used.to_int64()
+  self.remaining = if next < 0L { 0L } else { next }
+  if hit_budget && capped_by_outer {
+    self.remaining = 0L
+    self.limit_reached = true
+    true
+  } else {
+    false
   }
 }
 
@@ -573,6 +674,7 @@ fn PackRule::to_rule_with_origin(
   self : PackRule,
   origin : PackOrigin,
   pack_classifiers : ReadOnlyArray[ClassifierRule],
+  step_budget? : PackStepBudget,
 ) -> @okf.Rule {
   let path = origin.to_string()
   @okf.Rule::Rule(self.name, self.severity, ctx => {
@@ -580,7 +682,8 @@ fn PackRule::to_rule_with_origin(
       ctx,
       self,
       origin_path=path,
-      standalone_view_of(ctx, pack_classifiers),
+      step_budget?,
+      standalone_view_of(ctx, pack_classifiers, step_budget?),
     )
   }).with_weight(self.weight)
 }
@@ -628,6 +731,7 @@ pub fn PackRule::in_bundle(
 /// A rule pack as an okf profile.
 priv struct PackProfile {
   pack : RulePack
+  step_budget : PackStepBudget?
 }
 
 ///|
@@ -644,15 +748,24 @@ impl @okf.Profile for PackProfile with fn vocabulary(self) {
 impl @okf.Profile for PackProfile with fn rule_sets(self) {
   let origin = self.pack.origin
   let classifiers = self.pack.classifiers
+  let step_budget = self.step_budget
   [
     @okf.RuleSet(
       self.pack.name,
       self.pack.rules
       .iter()
-      .map(r => r.to_rule_with_origin(origin, classifiers))
+      .map(r => r.to_rule_with_origin(origin, classifiers, step_budget?))
       .collect(),
     ),
   ]
+}
+
+///|
+/// Returns whether this rule pack defines any embedded Rego rule check or Rego
+/// classifier.
+pub fn RulePack::has_rego(self : RulePack) -> Bool {
+  self.rules.iter().any(r => r.check is Rego(_)) ||
+  self.classifiers.iter().any(c => c.is_rego())
 }
 
 ///|
@@ -660,7 +773,17 @@ impl @okf.Profile for PackProfile with fn rule_sets(self) {
 /// its rules at their default severities. Validation runs it like any other
 /// profile.
 pub fn RulePack::profile(self : RulePack) -> &@okf.Profile {
-  ({ pack: self, } : PackProfile)
+  ({ pack: self, step_budget: None, } : PackProfile)
+}
+
+///|
+/// The pack as an okf profile whose embedded Rego rule checks and Rego
+/// classifiers share and decrement `budget` (SRV-6).
+pub fn RulePack::profile_with_step_budget(
+  self : RulePack,
+  budget : PackStepBudget,
+) -> &@okf.Profile {
+  ({ pack: self, step_budget: Some(budget), } : PackProfile)
 }
 
 ///|

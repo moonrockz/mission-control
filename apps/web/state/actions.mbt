@@ -84,6 +84,8 @@ pub(all) enum Action {
   RemoveProject(@app.Project)
   /// Switches the active workspace perspective.
   SetPerspective(Perspective)
+  /// Opens the Knowledge perspective directly on a specific sub-view.
+  SetKnowledgeView(KnowledgeView)
   /// Moves one step backward in shell navigation history.
   NavigateBack
   /// Moves one step forward in shell navigation history.
@@ -135,6 +137,7 @@ pub(all) enum ActionId {
   AddId
   RemoveId(@app.ProjectId)
   PerspectiveId(Perspective)
+  KnowledgeViewId(KnowledgeView)
   NavigateBackId
   NavigateForwardId
   SettingsId
@@ -176,6 +179,7 @@ pub fn Action::id(self : Action) -> ActionId {
     AddProject => AddId
     RemoveProject(project) => RemoveId(project.id)
     SetPerspective(perspective) => PerspectiveId(perspective)
+    SetKnowledgeView(view) => KnowledgeViewId(view)
     NavigateBack => NavigateBackId
     NavigateForward => NavigateForwardId
     OpenSettings => SettingsId
@@ -257,6 +261,9 @@ pub fn ActionId::key(self : ActionId) -> String {
     PerspectiveId(Build) => "perspective-build"
     PerspectiveId(Review) => "perspective-review"
     PerspectiveId(Knowledge) => "perspective-knowledge"
+    KnowledgeViewId(Dictionary) => "knowledge-dictionary"
+    KnowledgeViewId(KnowledgeBase) => "knowledge-kb"
+    KnowledgeViewId(Rules) => "knowledge-rules"
     NavigateBackId => "nav-back"
     NavigateForwardId => "nav-forward"
     SettingsId => "settings"
@@ -311,6 +318,7 @@ fn look_same(
       | JumpToSpec(..)
       | JumpToKbDoc(..)
       | SetPerspective(_)
+      | SetKnowledgeView(_)
       | NavigateBack
       | NavigateForward
       | OpenSettings
@@ -382,6 +390,9 @@ pub fn actions(model : Model) -> ReadOnlyArray[Action] {
       commands.push(SetPerspective(Build))
       commands.push(SetPerspective(Review))
       commands.push(SetPerspective(Knowledge))
+      commands.push(SetKnowledgeView(Dictionary))
+      commands.push(SetKnowledgeView(KnowledgeBase))
+      commands.push(SetKnowledgeView(Rules))
     }
     if model.can_change_project_header() {
       commands.push(SetProjectHeader(model.project_header.other()))
@@ -445,7 +456,8 @@ pub fn Action::category(self : Action) -> ActionCategory? {
     | ToggleInspectorPane(_)
     | ToggleSecondarySidebar(_)
     | SetProjectHeader(_) => Some(View)
-    SetPerspective(_) | NavigateBack | NavigateForward => Some(Navigation)
+    SetPerspective(_) | SetKnowledgeView(_) | NavigateBack | NavigateForward =>
+      Some(Navigation)
     AddProject
     | RemoveProject(_)
     | CreateWorkspaceAction(_)
@@ -476,6 +488,9 @@ pub fn Action::title(self : Action) -> String {
     SetPerspective(Build) => "Switch to Build"
     SetPerspective(Review) => "Switch to Review"
     SetPerspective(Knowledge) => "Switch to Knowledge"
+    SetKnowledgeView(Dictionary) => "Open Data Dictionary"
+    SetKnowledgeView(KnowledgeBase) => "Open Knowledge Base"
+    SetKnowledgeView(Rules) => "Open Rules"
     NavigateBack => "Navigate Back"
     NavigateForward => "Navigate Forward"
     OpenSettings => "Open Settings (UI)"
@@ -541,6 +556,7 @@ pub fn Action::group(self : Action) -> ActionGroup {
     | DeleteWorkspaceAction(_, _)
     | RemoveProject(_)
     | SetPerspective(_)
+    | SetKnowledgeView(_)
     | NavigateBack
     | NavigateForward
     | OpenSettings
@@ -629,6 +645,14 @@ pub fn Action::search_words(self : Action) -> Array[String] {
       [
         "dictionary", "rdf", "skos", "knowledge", "kb", "ontology", "perspective",
       ]
+    SetKnowledgeView(Dictionary) =>
+      ["knowledge", "dictionary", "rdf", "skos", "concepts", "ontology"]
+    SetKnowledgeView(KnowledgeBase) =>
+      ["knowledge", "kb", "documents", "bundles", "runbooks"]
+    SetKnowledgeView(Rules) =>
+      [
+        "knowledge", "rules", "policies", "packs", "rego", "gates", "layers", "findings",
+      ]
     NavigateBack => ["history", "previous", "back"]
     NavigateForward => ["history", "next", "forward"]
     OpenSettings =>
@@ -701,7 +725,7 @@ pub fn Action::enabled(self : Action, model : Model) -> Bool {
     | JumpToSymbol(..)
     | JumpToSpec(..)
     | JumpToKbDoc(..) => true
-    SetPerspective(_) => model.has_perspectives()
+    SetPerspective(_) | SetKnowledgeView(_) => model.has_perspectives()
     NavigateBack => model.history.can_go_back()
     NavigateForward => model.history.can_go_forward()
     OpenSettings => true

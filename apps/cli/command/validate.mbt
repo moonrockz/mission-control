@@ -1150,11 +1150,17 @@ async fn prepare(
       disabled=loaded.config_settings.disabled,
       overridable=loaded.config_settings.overridable,
       trust_lower_facts=loaded.config_settings.trust_lower_facts,
+      provenance=loaded.config_settings.origins,
+    )
+    let cli_settings = @packs.KbSettings::from_command_line(
+      severities=request.rules.severities,
+      disabled=request.rules.skips,
     )
     let command_line = @packs.Layer::command_line(
       sources=cli_sources,
       severities=request.rules.severities,
       disabled=request.rules.skips,
+      provenance=cli_settings.origins,
     )
     let layer = @packs.Layer::bundle(
       bundle.label(),
@@ -1162,6 +1168,7 @@ async fn prepare(
       severities=own.severities,
       weights=own.weights,
       disabled=own.disabled,
+      provenance=own.origins,
     )
     let plan = @packs.RulePlan::merge(
       [conformance_of(bundle), @okf.advisory()],

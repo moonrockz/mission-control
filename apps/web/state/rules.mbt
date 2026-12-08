@@ -1,0 +1,1409 @@
+// Pure state, projection, selection reconciliation, and keyboard navigation
+// for the `Rules` view of the Knowledge perspective (`read_rule_plan`,
+// UI-1 to UI-6, VIEW-1 to VIEW-12).
+
+///|
+/// Error raised when a raw string cannot form a `PolicyKey`.
+#derive(Eq, Debug)
+pub suberror PolicyKeyError {
+  Empty
+  ContainsControlChar(String)
+}
+
+///|
+pub extend PolicyKeyError with Eq::{equal, not_equal}
+
+///|
+pub extend PolicyKeyError with @debug.Debug::{to_repr}
+
+///|
+/// Stable key identifying one policy entry across all scopes of a workspace
+/// rule plan reply (SRV-3, UI-2).
+#derive(Eq, Debug)
+pub struct PolicyKey {
+  priv value : String
+}
+
+///|
+pub extend PolicyKey with Eq::{equal, not_equal}
+
+///|
+pub extend PolicyKey with @debug.Debug::{to_repr}
+
+///|
+/// Parses a non-empty policy key without control characters.
+pub fn PolicyKey::PolicyKey(raw : String) -> PolicyKey raise PolicyKeyError {
+  guard !raw.trim().is_empty() else { raise Empty }
+  guard !has_control_char(raw) else { raise ContainsControlChar(raw) }
+  { value: raw, }
+}
+
+///|
+/// Parses a `PolicyKey` from a decoded wire value, returning `None` when blank
+/// or containing control characters.
+pub fn PolicyKey::of_wire(raw : String) -> PolicyKey? {
+  Some(PolicyKey(raw)) catch {
+    _ => None
+  }
+}
+
+///|
+/// Returns the raw policy key string.
+pub fn PolicyKey::as_str(self : PolicyKey) -> String {
+  self.value
+}
+
+///|
+/// Error raised when a raw string cannot form a `RuleName`.
+#derive(Eq, Debug)
+pub suberror RuleNameError {
+  Empty
+  ContainsControlChar(String)
+}
+
+///|
+pub extend RuleNameError with Eq::{equal, not_equal}
+
+///|
+pub extend RuleNameError with @debug.Debug::{to_repr}
+
+///|
+/// Validated name identifying one rule in a rule plan (UI-2).
+#derive(Eq, Debug)
+pub struct RuleName {
+  priv value : String
+}
+
+///|
+pub extend RuleName with Eq::{equal, not_equal}
+
+///|
+pub extend RuleName with @debug.Debug::{to_repr}
+
+///|
+/// Parses a non-empty rule name without control characters.
+pub fn RuleName::RuleName(raw : String) -> RuleName raise RuleNameError {
+  guard !raw.trim().is_empty() else { raise Empty }
+  guard !has_control_char(raw) else { raise ContainsControlChar(raw) }
+  { value: raw, }
+}
+
+///|
+/// Parses a `RuleName` from a decoded wire value, returning `None` when blank
+/// or containing control characters.
+pub fn RuleName::of_wire(raw : String) -> RuleName? {
+  Some(RuleName(raw)) catch {
+    _ => None
+  }
+}
+
+///|
+/// Returns the raw rule name string.
+pub fn RuleName::as_str(self : RuleName) -> String {
+  self.value
+}
+
+///|
+/// Error raised when a raw string cannot form a `GateName`.
+#derive(Eq, Debug)
+pub suberror GateNameError {
+  Empty
+  ContainsControlChar(String)
+}
+
+///|
+pub extend GateNameError with Eq::{equal, not_equal}
+
+///|
+pub extend GateNameError with @debug.Debug::{to_repr}
+
+///|
+/// Validated name identifying one gate in a gate policy (UI-2).
+#derive(Eq, Debug)
+pub struct GateName {
+  priv value : String
+}
+
+///|
+pub extend GateName with Eq::{equal, not_equal}
+
+///|
+pub extend GateName with @debug.Debug::{to_repr}
+
+///|
+/// Parses a non-empty gate name without control characters.
+pub fn GateName::GateName(raw : String) -> GateName raise GateNameError {
+  guard !raw.trim().is_empty() else { raise Empty }
+  guard !has_control_char(raw) else { raise ContainsControlChar(raw) }
+  { value: raw, }
+}
+
+///|
+/// Parses a `GateName` from a decoded wire value, returning `None` when blank
+/// or containing control characters.
+pub fn GateName::of_wire(raw : String) -> GateName? {
+  Some(GateName(raw)) catch {
+    _ => None
+  }
+}
+
+///|
+/// Returns the raw gate name string.
+pub fn GateName::as_str(self : GateName) -> String {
+  self.value
+}
+
+///|
+/// Plain-English notice shown when the UI cannot decode a `read_rule_plan`
+/// reply (UI-2). Names the command and asks the user to load the page again.
+pub fn rule_plan_decode_notice() -> String {
+  "Could not read the reply of read_rule_plan. Load the page again."
+}
+
+///|
+/// Loading state of `read_rule_plan` for one `(workspace, scope)` pair (UI-2).
+#derive(Eq, Debug)
+pub(all) enum RulePlanLoad {
+  RulePlanLoading
+  RulePlanReady(@app.WorkspaceRulePlan)
+  RulePlanTooLarge(
+    limit_bytes~ : Int64,
+    size_bytes~ : Int64,
+    policies~ : Int32,
+    rules~ : Int32,
+  )
+  RulePlanRefused(String)
+  RulePlanUndecodable
+}
+
+///|
+pub extend RulePlanLoad with Eq::{equal, not_equal}
+
+///|
+pub extend RulePlanLoad with @debug.Debug::{to_repr}
+
+///|
+/// Selected policy entry in the `Rules` view policy list (UI-2).
+#derive(Eq, Debug)
+pub(all) enum PolicyChoice {
+  AllRules
+  Policy(PolicyKey)
+}
+
+///|
+pub extend PolicyChoice with Eq::{equal, not_equal}
+
+///|
+pub extend PolicyChoice with @debug.Debug::{to_repr}
+
+///|
+/// Active filter chip in the `Rules` view rule list (UI-2, VIEW-12).
+#derive(Eq, Debug)
+pub(all) enum RuleFilter {
+  AnyRule
+  ScoringRules
+  ChangedRules
+  InactiveRules
+}
+
+///|
+pub extend RuleFilter with Eq::{equal, not_equal}
+
+///|
+pub extend RuleFilter with @debug.Debug::{to_repr}
+
+///|
+/// Returns all four rule filter chips in display order.
+pub fn RuleFilter::all() -> ReadOnlyArray[RuleFilter] {
+  [AnyRule, ScoringRules, ChangedRules, InactiveRules]
+}
+
+///|
+/// Returns the visible chip label for a rule filter.
+pub fn RuleFilter::label(self : RuleFilter) -> String {
+  match self {
+    AnyRule => "All"
+    ScoringRules => "Scoring"
+    ChangedRules => "Changed"
+    InactiveRules => "Not active"
+  }
+}
+
+///|
+/// Active detail tab in the `Rules` view rule detail pane (UI-2).
+#derive(Eq, Debug)
+pub(all) enum RuleTab {
+  RuleTab
+  LayersTab
+  FindingsTab
+}
+
+///|
+pub extend RuleTab with Eq::{equal, not_equal}
+
+///|
+pub extend RuleTab with @debug.Debug::{to_repr}
+
+///|
+/// Returns all three rule detail tabs in display order.
+pub fn RuleTab::all() -> ReadOnlyArray[RuleTab] {
+  [RuleTab, LayersTab, FindingsTab]
+}
+
+///|
+/// Returns the base label for a rule detail tab.
+pub fn RuleTab::label(self : RuleTab) -> String {
+  match self {
+    RuleTab => "Rule"
+    LayersTab => "Layers"
+    FindingsTab => "Findings"
+  }
+}
+
+///|
+/// Returns the next tab when pressing an arrow, Home, or End key in the detail
+/// tab list (UI-3).
+pub fn RuleTab::move_tab(self : RuleTab, key : String) -> RuleTab? {
+  match key {
+    "ArrowRight" =>
+      Some(
+        match self {
+          RuleTab => LayersTab
+          LayersTab => FindingsTab
+          FindingsTab => RuleTab
+        },
+      )
+    "ArrowLeft" =>
+      Some(
+        match self {
+          RuleTab => FindingsTab
+          LayersTab => RuleTab
+          FindingsTab => LayersTab
+        },
+      )
+    "Home" => Some(RuleTab)
+    "End" => Some(FindingsTab)
+    _ => None
+  }
+}
+
+///|
+/// Identity of one selected rule in a rule plan (policy key and rule name).
+#derive(Eq, Debug)
+pub struct SelectedRule {
+  policy : PolicyKey
+  name : RuleName
+}
+
+///|
+pub extend SelectedRule with Eq::{equal, not_equal}
+
+///|
+pub extend SelectedRule with @debug.Debug::{to_repr}
+
+///|
+/// Constructs a `SelectedRule` from a policy key and rule name.
+pub fn SelectedRule::SelectedRule(
+  policy~ : PolicyKey,
+  name~ : RuleName,
+) -> SelectedRule {
+  { policy, name, }
+}
+
+///|
+/// Parses a `SelectedRule` from a planned wire rule, returning `None` when
+/// either the policy key or rule name is invalid.
+pub fn SelectedRule::of_rule(rule : @app.WirePlannedRule) -> SelectedRule? {
+  match (PolicyKey::of_wire(rule.policy), RuleName::of_wire(rule.name)) {
+    (Some(policy), Some(name)) => Some({ policy, name, })
+    _ => None
+  }
+}
+
+///|
+/// Reports whether this identity refers to `rule`.
+pub fn SelectedRule::matches(
+  self : SelectedRule,
+  rule : @app.WirePlannedRule,
+) -> Bool {
+  self.policy.as_str() == rule.policy && self.name.as_str() == rule.name
+}
+
+///|
+/// Which listbox in the `Rules` view currently holds keyboard focus (UI-3).
+#derive(Eq, Debug)
+pub(all) enum RulesListFocus {
+  NoRulesListFocus
+  PolicyListFocus
+  RuleListFocus
+}
+
+///|
+pub extend RulesListFocus with Eq::{equal, not_equal}
+
+///|
+pub extend RulesListFocus with @debug.Debug::{to_repr}
+
+///|
+/// Key identifying one cached `(workspace, scope)` rule plan entry.
+#derive(Eq, Debug)
+pub struct RulePlanScopeKey {
+  workspace : @app.WorkspaceId
+  scope : @app.WireRuleScope
+}
+
+///|
+pub extend RulePlanScopeKey with Eq::{equal, not_equal}
+
+///|
+pub extend RulePlanScopeKey with @debug.Debug::{to_repr}
+
+///|
+/// Counts shown on the four filter chips of the `Rules` view rule list.
+#derive(Eq, Debug)
+pub struct RuleChipCounts {
+  all : Int32
+  scoring : Int32
+  changed : Int32
+  inactive : Int32
+}
+
+///|
+pub extend RuleChipCounts with Eq::{equal, not_equal}
+
+///|
+pub extend RuleChipCounts with @debug.Debug::{to_repr}
+
+///|
+/// Returns the count corresponding to `filter`.
+pub fn RuleChipCounts::for_filter(
+  self : RuleChipCounts,
+  filter : RuleFilter,
+) -> Int32 {
+  match filter {
+    AnyRule => self.all
+    ScoringRules => self.scoring
+    ChangedRules => self.changed
+    InactiveRules => self.inactive
+  }
+}
+
+///|
+/// Result of projecting a workspace rule plan through a `PolicyChoice` and
+/// `RuleFilter`: visible rows in merge order and the matching chip counts.
+#derive(Eq, Debug)
+pub struct RuleListProjection {
+  rows : ReadOnlyArray[@app.WirePlannedRule]
+  counts : RuleChipCounts
+}
+
+///|
+pub extend RuleListProjection with Eq::{equal, not_equal}
+
+///|
+pub extend RuleListProjection with @debug.Debug::{to_repr}
+
+///|
+/// One named section group in the `Rules` view policy list and narrow picker.
+#derive(Eq, Debug)
+pub struct PolicyGroup {
+  id : String
+  label : String
+  policies : ReadOnlyArray[@app.WirePolicy]
+}
+
+///|
+pub extend PolicyGroup with Eq::{equal, not_equal}
+
+///|
+pub extend PolicyGroup with @debug.Debug::{to_repr}
+
+///|
+/// Reports whether `rule` is a scoring rule under the rubric predicate: active
+/// with an effective weight above zero (UI-2).
+pub fn is_scoring_rule(rule : @app.WirePlannedRule) -> Bool {
+  rule.state is Active && rule.weight > @numerics.Decimal::zero()
+}
+
+///|
+/// Reports whether `rule` belongs in the `Changed` chip: at least one step
+/// change came from a `Setting` (applied or refused) or is a `Replaces` /
+/// `ReplacedBy` change (applied, refused, or not applied). `RuleDefinition`
+/// marks (`overridable`, `trust-lower-facts`) and `Default` marks do not count
+/// (VIEW-12).
+pub fn is_changed_rule(rule : @app.WirePlannedRule) -> Bool {
+  for step in rule.steps {
+    for sc in step.changes {
+      if sc.source is Setting(..) ||
+        sc.change is (Replaces(..) | ReplacedBy(..)) {
+        return true
+      }
+    }
+  }
+  false
+}
+
+///|
+/// Reports whether `rule` is turned off or replaced (not active).
+pub fn is_inactive_rule(rule : @app.WirePlannedRule) -> Bool {
+  !(rule.state is Active)
+}
+
+///|
+/// Reports whether the merge refused a replacement involving `rule`.
+pub fn rule_has_refused_replacement(rule : @app.WirePlannedRule) -> Bool {
+  for step in rule.steps {
+    for sc in step.changes {
+      if sc.change is (Replaces(..) | ReplacedBy(..)) && sc.result is Refused(_) {
+        return true
+      }
+    }
+  }
+  false
+}
+
+///|
+/// Reports whether `rule` has a `Setting` change in `layer`.
+fn rule_has_setting_in_layer(
+  rule : @app.WirePlannedRule,
+  layer : @app.WireRuleLayer,
+) -> Bool {
+  for step in rule.steps {
+    if step.layer == layer {
+      for sc in step.changes {
+        if sc.source is Setting(..) {
+          return true
+        }
+      }
+    }
+  }
+  false
+}
+
+///|
+/// Reports whether `filter` matches `rule`.
+pub fn RuleFilter::matches(
+  self : RuleFilter,
+  rule : @app.WirePlannedRule,
+) -> Bool {
+  match self {
+    AnyRule => true
+    ScoringRules => is_scoring_rule(rule)
+    ChangedRules => is_changed_rule(rule)
+    InactiveRules => is_inactive_rule(rule)
+  }
+}
+
+///|
+/// Returns the base rules (in merge order) that belong to `choice` in `plan`.
+fn base_rules_for_choice(
+  plan : @app.WorkspaceRulePlan,
+  choice : PolicyChoice,
+) -> Array[@app.WirePlannedRule] {
+  match choice {
+    AllRules => plan.rules.iter().collect()
+    Policy(key) =>
+      match plan.policies.iter().find_first(p => p.key == key.as_str()) {
+        None => []
+        Some(policy) =>
+          match policy.kind {
+            Configuration =>
+              plan.rules
+              .iter()
+              .filter(r => rule_has_setting_in_layer(r, PolicyRoot))
+              .collect()
+            BundleSettings =>
+              plan.rules
+              .iter()
+              .filter(r => rule_has_setting_in_layer(r, policy.layer))
+              .collect()
+            GatePolicy => []
+            Profile | BuiltInRuleSet | MergeRules | RulePack | RegoPolicy =>
+              plan.rules.iter().filter(r => r.policy == policy.key).collect()
+          }
+      }
+  }
+}
+
+///|
+/// Computes the visible rule rows and all four filter chip counts in a single
+/// pure pass so counts and rows can never disagree (UI-2, VIEW-12).
+pub fn project_rule_list(
+  plan : @app.WorkspaceRulePlan,
+  choice : PolicyChoice,
+  filter : RuleFilter,
+) -> RuleListProjection {
+  let base = base_rules_for_choice(plan, choice)
+  let rows : Array[@app.WirePlannedRule] = []
+  let mut all = 0
+  let mut scoring = 0
+  let mut changed = 0
+  let mut inactive = 0
+  for rule in base {
+    all += 1
+    if is_scoring_rule(rule) {
+      scoring += 1
+    }
+    if is_changed_rule(rule) {
+      changed += 1
+    }
+    if is_inactive_rule(rule) {
+      inactive += 1
+    }
+    if filter.matches(rule) {
+      rows.push(rule)
+    }
+  }
+  {
+    rows: ReadOnlyArray::from_array(rows[:]),
+    counts: { all, scoring, changed, inactive, },
+  }
+}
+
+///|
+/// Groups the policies of `plan` in canonical display order: `Policy root`,
+/// one group per bundle with a bundle layer (in `plan.bundles` order), and
+/// `Gates` (UI-1, UI-4).
+pub fn policy_groups(
+  plan : @app.WorkspaceRulePlan,
+) -> ReadOnlyArray[PolicyGroup] {
+  let groups : Array[PolicyGroup] = []
+  let root_policies : Array[@app.WirePolicy] = []
+  let gate_policies : Array[@app.WirePolicy] = []
+  let bundle_policies : Array[@app.WirePolicy] = []
+  for p in plan.policies {
+    if p.kind is GatePolicy {
+      gate_policies.push(p)
+    } else if p.layer is PolicyRoot {
+      root_policies.push(p)
+    } else {
+      bundle_policies.push(p)
+    }
+  }
+  if !root_policies.is_empty() {
+    groups.push({
+      id: "policy-root",
+      label: "Policy root",
+      policies: ReadOnlyArray::from_array(root_policies[:]),
+    })
+  }
+  let assigned : Array[String] = []
+  for bundle in plan.bundles {
+    let items : Array[@app.WirePolicy] = []
+    for p in bundle_policies {
+      if assigned.contains(p.key) {
+        continue
+      }
+      let matches_bundle = match p.layer {
+        BundleLayer(label~) =>
+          p.in_bundle_plans.contains(bundle.source) ||
+          p.key.contains(bundle.source.to_string()) ||
+          label == bundle.label
+        PolicyRoot => false
+      }
+      if matches_bundle {
+        items.push(p)
+        assigned.push(p.key)
+      }
+    }
+    if !items.is_empty() {
+      groups.push({
+        id: "bundle-\{sanitize_action_key(bundle.source.to_string())}",
+        label: bundle.label,
+        policies: ReadOnlyArray::from_array(items[:]),
+      })
+    }
+  }
+  // Preserve any bundle-layer policies whose bundle label did not appear in `bundles`.
+  let leftover_labels : Array[String] = []
+  for p in bundle_policies {
+    if !assigned.contains(p.key) {
+      if p.layer is BundleLayer(label~) && !leftover_labels.contains(label) {
+        leftover_labels.push(label)
+      }
+    }
+  }
+  for label in leftover_labels {
+    let items = bundle_policies
+      .iter()
+      .filter(p => !assigned.contains(p.key) && p.layer == BundleLayer(label~))
+      .collect()
+    if !items.is_empty() {
+      groups.push({
+        id: "bundle-\{sanitize_action_key(label)}",
+        label,
+        policies: ReadOnlyArray::from_array(items[:]),
+      })
+    }
+  }
+  if !gate_policies.is_empty() {
+    groups.push({
+      id: "gates",
+      label: "Gates",
+      policies: ReadOnlyArray::from_array(gate_policies[:]),
+    })
+  }
+  ReadOnlyArray::from_array(groups[:])
+}
+
+///|
+/// Returns every selectable policy option of `plan` in display order, starting
+/// with `AllRules`.
+pub fn policy_options(
+  plan : @app.WorkspaceRulePlan,
+) -> ReadOnlyArray[PolicyChoice] {
+  let opts : Array[PolicyChoice] = [AllRules]
+  for group in policy_groups(plan) {
+    for p in group.policies {
+      if PolicyKey::of_wire(p.key) is Some(pk) {
+        opts.push(Policy(pk))
+      }
+    }
+  }
+  ReadOnlyArray::from_array(opts[:])
+}
+
+///|
+/// Resolves the target `WireRuleScope` to read when a user selects `policy`
+/// while currently viewing `current_scope` (UI-2, VIEW-11).
+pub fn target_scope_for_policy(
+  plan : @app.WorkspaceRulePlan,
+  policy : @app.WirePolicy,
+  current_scope : @app.WireRuleScope,
+) -> @app.WireRuleScope {
+  match policy.layer {
+    BundleLayer(label~) => {
+      for b in plan.bundles {
+        if policy.in_bundle_plans.contains(b.source) {
+          return Bundle(source=b.source)
+        }
+      }
+      match policy.in_bundle_plans.get(0) {
+        Some(source) => Bundle(source~)
+        None => {
+          // Match by source ID embedded in key first, then by bundle label.
+          for b in plan.bundles {
+            if policy.key.contains(b.source.to_string()) {
+              return Bundle(source=b.source)
+            }
+          }
+          for b in plan.bundles {
+            if b.label == label {
+              return Bundle(source=b.source)
+            }
+          }
+          current_scope
+        }
+      }
+    }
+    PolicyRoot =>
+      if policy.in_root_plan || policy.kind is (Configuration | GatePolicy) {
+        PolicyRoot
+      } else {
+        // VIEW-11: policy is absent from the root plan (e.g. `okf-v0.2`).
+        // Open the first bundle in `plan.bundles` order whose plan has this
+        // policy, falling back to `in_bundle_plans[0]` and then `PolicyRoot`.
+        for b in plan.bundles {
+          if policy.in_bundle_plans.contains(b.source) {
+            return Bundle(source=b.source)
+          }
+        }
+        match policy.in_bundle_plans.get(0) {
+          Some(first) => Bundle(source=first)
+          None => PolicyRoot
+        }
+      }
+  }
+}
+
+///|
+/// Returns the deterministic DOM element ID for a policy option in the listbox.
+pub fn rules_policy_option_id(choice : PolicyChoice) -> String {
+  match choice {
+    AllRules => "mc-rules-policy-all"
+    Policy(key) => "mc-rules-policy-\{sanitize_action_key(key.as_str())}"
+  }
+}
+
+///|
+/// Returns the deterministic DOM element ID for a rule option in the listbox.
+pub fn rules_rule_option_id(selected : SelectedRule) -> String {
+  "mc-rules-rule-\{sanitize_action_key(selected.policy.as_str() + "::" + selected.name.as_str())}"
+}
+
+///|
+/// Returns the deterministic DOM element ID for a gate option in the listbox.
+pub fn rules_gate_option_id(name : GateName) -> String {
+  "mc-rules-gate-\{sanitize_action_key(name.as_str())}"
+}
+
+///|
+/// Returns the deterministic DOM element ID for a rule detail tab.
+pub fn rules_detail_tab_id(tab : RuleTab) -> String {
+  match tab {
+    RuleTab => "mc-rules-tab-rule"
+    LayersTab => "mc-rules-tab-layers"
+    FindingsTab => "mc-rules-tab-findings"
+  }
+}
+
+///|
+/// Returns the deterministic DOM element ID for a rule detail tabpanel.
+pub fn rules_detail_panel_id(tab : RuleTab) -> String {
+  match tab {
+    RuleTab => "mc-rules-panel-rule"
+    LayersTab => "mc-rules-panel-layers"
+    FindingsTab => "mc-rules-panel-findings"
+  }
+}
+
+///|
+/// DOM ID of the rule list heading, focused when a filter or reply empties the
+/// focused list (UI-3).
+pub let rules_list_heading_id : String = "mc-rules-list-heading"
+
+///|
+/// DOM ID of the rule (or gate) detail heading (`tabindex="-1"`), focused when
+/// the user presses Enter on a rule row (UI-3).
+pub let rules_detail_heading_id : String = "mc-rules-detail-heading"
+
+///|
+/// Pure key handler for the `Rules` view policy listbox (UI-3).
+pub fn rules_policy_key_msg(
+  key~ : String,
+  composing~ : Bool,
+  ctrl~ : Bool,
+  alt~ : Bool,
+  meta~ : Bool,
+  shift~ : Bool,
+  options : ReadOnlyArray[PolicyChoice],
+  current : PolicyChoice,
+) -> Msg? {
+  guard !composing && !ctrl && !alt && !meta && !shift else { return None }
+  guard !options.is_empty() else { return None }
+  let len = options.length()
+  let idx = options.search(current).unwrap_or(0)
+  let next_idx = match key {
+    "ArrowDown" => if idx + 1 < len { idx + 1 } else { len - 1 }
+    "ArrowUp" => if idx > 0 { idx - 1 } else { 0 }
+    "Home" => 0
+    "End" => len - 1
+    _ => return None
+  }
+  Some(RulesPolicyKeyMoved(options[next_idx]))
+}
+
+///|
+/// Pure key handler for the `Rules` view rule listbox (UI-3).
+pub fn rules_rule_key_msg(
+  key~ : String,
+  composing~ : Bool,
+  ctrl~ : Bool,
+  alt~ : Bool,
+  meta~ : Bool,
+  shift~ : Bool,
+  options : ReadOnlyArray[SelectedRule],
+  current : SelectedRule?,
+) -> Msg? {
+  guard !composing && !ctrl && !alt && !meta && !shift else { return None }
+  guard !options.is_empty() else { return None }
+  if key == "Enter" {
+    return Some(RulesDetailFocused)
+  }
+  let len = options.length()
+  let idx = match current {
+    Some(cur) => options.search(cur).unwrap_or(0)
+    None => 0
+  }
+  let next_idx = match key {
+    "ArrowDown" => if idx + 1 < len { idx + 1 } else { len - 1 }
+    "ArrowUp" => if idx > 0 { idx - 1 } else { 0 }
+    "Home" => 0
+    "End" => len - 1
+    _ => return None
+  }
+  Some(RulesRuleKeyMoved(options[next_idx]))
+}
+
+///|
+/// Pure key handler for the `Rules` view gate listbox (UI-3).
+pub fn rules_gate_key_msg(
+  key~ : String,
+  composing~ : Bool,
+  ctrl~ : Bool,
+  alt~ : Bool,
+  meta~ : Bool,
+  shift~ : Bool,
+  options : ReadOnlyArray[GateName],
+  current : GateName?,
+) -> Msg? {
+  guard !composing && !ctrl && !alt && !meta && !shift else { return None }
+  guard !options.is_empty() else { return None }
+  if key == "Enter" {
+    return Some(RulesDetailFocused)
+  }
+  let len = options.length()
+  let idx = match current {
+    Some(cur) => options.search(cur).unwrap_or(0)
+    None => 0
+  }
+  let next_idx = match key {
+    "ArrowDown" => if idx + 1 < len { idx + 1 } else { len - 1 }
+    "ArrowUp" => if idx > 0 { idx - 1 } else { 0 }
+    "Home" => 0
+    "End" => len - 1
+    _ => return None
+  }
+  Some(RulesGateKeyMoved(options[next_idx]))
+}
+
+///|
+/// Pure key handler for the `Rules` view detail tablist (UI-3).
+pub fn rules_tab_key_msg(
+  key~ : String,
+  composing~ : Bool,
+  ctrl~ : Bool,
+  alt~ : Bool,
+  meta~ : Bool,
+  shift~ : Bool,
+  current : RuleTab,
+) -> Msg? {
+  guard !composing && !ctrl && !alt && !meta && !shift else { return None }
+  current.move_tab(key).map(next => RulesTabKeyMoved(next))
+}
+
+///|
+/// Complete pure sub-state for the `Rules` view of the active workspace (UI-2).
+#derive(Eq, Debug)
+pub struct RulePlansState {
+  workspace : @app.WorkspaceId?
+  loads : ReadOnlyArray[(RulePlanScopeKey, RulePlanLoad)]
+  generations : ReadOnlyArray[(RulePlanScopeKey, Int32)]
+  /// Most recent decoded plan for the active workspace, kept so the policy
+  /// list remains interactive while another scope loads or refreshes.
+  known_plan : @app.WorkspaceRulePlan?
+  scope : @app.WireRuleScope
+  policy : PolicyChoice
+  selected_rule : SelectedRule?
+  selected_gate : GateName?
+  filter : RuleFilter
+  tab : RuleTab
+  focused_list : RulesListFocus
+}
+
+///|
+pub extend RulePlansState with Eq::{equal, not_equal}
+
+///|
+pub extend RulePlansState with @debug.Debug::{to_repr}
+
+///|
+fn RulePlansState::initial() -> RulePlansState {
+  {
+    workspace: None,
+    loads: [],
+    generations: [],
+    known_plan: None,
+    scope: PolicyRoot,
+    policy: AllRules,
+    selected_rule: None,
+    selected_gate: None,
+    filter: AnyRule,
+    tab: RuleTab,
+    focused_list: NoRulesListFocus,
+  }
+}
+
+///|
+/// Resets cached loads and selection when switching or closing workspaces while
+/// preserving per-`(workspace, scope)` request generations so delayed replies
+/// from an earlier visit cannot reuse a generation and overwrite newer state.
+fn RulePlansState::reset_for_workspace(
+  self : RulePlansState,
+  workspace : @app.WorkspaceId?,
+) -> RulePlansState {
+  { ..RulePlansState::initial(), workspace, generations: self.generations, }
+}
+
+///|
+fn RulePlansState::load_of(
+  self : RulePlansState,
+  key : RulePlanScopeKey,
+) -> RulePlanLoad? {
+  self.loads.iter().find_first(pair => pair.0 == key).map(pair => pair.1)
+}
+
+///|
+fn RulePlansState::generation_of(
+  self : RulePlansState,
+  key : RulePlanScopeKey,
+) -> Int32 {
+  self.generations
+  .iter()
+  .find_first(pair => pair.0 == key)
+  .map(pair => pair.1)
+  .unwrap_or(0)
+}
+
+///|
+fn RulePlansState::with_load(
+  self : RulePlansState,
+  key : RulePlanScopeKey,
+  load : RulePlanLoad,
+) -> RulePlansState {
+  let next : Array[(RulePlanScopeKey, RulePlanLoad)] = []
+  let mut replaced = false
+  for pair in self.loads {
+    if pair.0 == key {
+      next.push((key, load))
+      replaced = true
+    } else {
+      next.push(pair)
+    }
+  }
+  if !replaced {
+    next.push((key, load))
+  }
+  let known_plan = match load {
+    RulePlanReady(plan) => Some(plan)
+    _ => self.known_plan
+  }
+  { ..self, loads: ReadOnlyArray::from_array(next[:]), known_plan, }
+}
+
+///|
+fn RulePlansState::bump_generation(
+  self : RulePlansState,
+  key : RulePlanScopeKey,
+) -> (RulePlansState, Int32) {
+  let next_gen = self.generation_of(key) + 1
+  let next : Array[(RulePlanScopeKey, Int32)] = []
+  let mut replaced = false
+  for pair in self.generations {
+    if pair.0 == key {
+      next.push((key, next_gen))
+      replaced = true
+    } else {
+      next.push(pair)
+    }
+  }
+  if !replaced {
+    next.push((key, next_gen))
+  }
+  ({ ..self, generations: ReadOnlyArray::from_array(next[:]), }, next_gen)
+}
+
+///|
+fn RulePlansState::clear_in_flight(self : RulePlansState) -> RulePlansState {
+  let kept = self.loads
+    .iter()
+    .filter(pair => !(pair.1 is RulePlanLoading))
+    .collect()
+  { ..self, loads: ReadOnlyArray::from_array(kept[:]), }
+}
+
+///|
+/// Returns the current `RulePlanLoad` for the active workspace and selected
+/// scope, if any.
+pub fn Model::active_rule_plan_load(self : Model) -> RulePlanLoad? {
+  guard self.active_workspace_ref() is Some(ws_ref) else { return None }
+  self.rule_plans.load_of({
+    workspace: ws_ref.workspace,
+    scope: self.rule_plans.scope,
+  })
+}
+
+///|
+/// Returns the cached `RulePlanLoad` for a specific `(workspace, scope)` pair.
+pub fn Model::rule_plan_load(
+  self : Model,
+  workspace : @app.WorkspaceId,
+  scope : @app.WireRuleScope,
+) -> RulePlanLoad? {
+  self.rule_plans.load_of({ workspace, scope, })
+}
+
+///|
+/// Returns the most recent known `WorkspaceRulePlan` for the active workspace,
+/// used to keep the policy list interactive while another scope loads.
+pub fn Model::known_rule_plan(self : Model) -> @app.WorkspaceRulePlan? {
+  guard self.active_workspace_ref() is Some(ws_ref) else { return None }
+  match
+    self.rule_plans.load_of({
+      workspace: ws_ref.workspace,
+      scope: self.rule_plans.scope,
+    }) {
+    Some(RulePlanReady(plan)) => Some(plan)
+    _ => self.rule_plans.known_plan
+  }
+}
+
+///|
+/// Returns the currently selected `WirePolicy` entry in `plan`, if a specific
+/// policy (not `AllRules`) is selected and present in `plan`.
+pub fn selected_policy_entry(
+  plan : @app.WorkspaceRulePlan,
+  choice : PolicyChoice,
+) -> @app.WirePolicy? {
+  match choice {
+    AllRules => None
+    Policy(key) => plan.policies.iter().find_first(p => p.key == key.as_str())
+  }
+}
+
+///|
+/// Returns the currently selected `WirePlannedRule` from `rows` (falling back
+/// to the first row when absent).
+pub fn selected_rule_entry(
+  rows : ReadOnlyArray[@app.WirePlannedRule],
+  selected : SelectedRule?,
+) -> @app.WirePlannedRule? {
+  match selected {
+    Some(sel) =>
+      match rows.iter().find_first(r => sel.matches(r)) {
+        Some(found) => Some(found)
+        None => rows.get(0)
+      }
+    None => rows.get(0)
+  }
+}
+
+///|
+/// Reconciles `selected_rule` and `selected_gate` against `plan` for `policy`
+/// and `filter`, returning the updated `RulePlansState` and whether the
+/// previously selected rule or gate disappeared.
+fn reconcile_selection_with_plan(
+  state : RulePlansState,
+  plan : @app.WorkspaceRulePlan,
+  policy : PolicyChoice,
+  filter : RuleFilter,
+) -> (RulePlansState, Bool, Bool) {
+  let (next_policy, policy_removed) : (PolicyChoice, Bool) = match policy {
+    AllRules => (AllRules, false)
+    Policy(pk) =>
+      if plan.policies.iter().any(p => p.key == pk.as_str()) {
+        (Policy(pk), false)
+      } else {
+        (AllRules, true)
+      }
+  }
+  let is_gate_policy = match selected_policy_entry(plan, next_policy) {
+    Some(p) => p.kind is GatePolicy
+    None => false
+  }
+  if is_gate_policy {
+    let had_gate = state.selected_gate is Some(_)
+    let next_gate : GateName? = match state.selected_gate {
+      Some(name) if plan.gates.gates.iter().any(g => g.name == name.as_str()) =>
+        Some(name)
+      _ => {
+        let mut first : GateName? = None
+        for g in plan.gates.gates {
+          if GateName::of_wire(g.name) is Some(gn) {
+            first = Some(gn)
+            break
+          }
+        }
+        first
+      }
+    }
+    let gate_removed = had_gate && next_gate != state.selected_gate
+    (
+      { ..state, policy: next_policy, filter, selected_gate: next_gate, },
+      policy_removed,
+      gate_removed,
+    )
+  } else {
+    let proj = project_rule_list(plan, next_policy, filter)
+    let had_rule = state.selected_rule is Some(_)
+    let next_rule : SelectedRule? = match state.selected_rule {
+      Some(sr) if proj.rows.iter().any(r => sr.matches(r)) => Some(sr)
+      _ => {
+        let mut first : SelectedRule? = None
+        for r in proj.rows {
+          if SelectedRule::of_rule(r) is Some(sr) {
+            first = Some(sr)
+            break
+          }
+        }
+        first
+      }
+    }
+    let rule_removed = had_rule && next_rule != state.selected_rule
+    (
+      { ..state, policy: next_policy, filter, selected_rule: next_rule, },
+      policy_removed,
+      rule_removed,
+    )
+  }
+}
+
+///|
+/// Starts a `read_rule_plan` RPC for `(ws_ref, scope)` with a fresh
+/// generation number.
+fn Model::start_rule_plan_read(
+  self : Model,
+  ws_ref : @app.WorkspaceRef,
+  scope : @app.WireRuleScope,
+) -> (Model, Array[Effect]) {
+  let key : RulePlanScopeKey = { workspace: ws_ref.workspace, scope, }
+  let (rp, gen) = self.rule_plans.bump_generation(key)
+  let rp = rp.with_load(key, RulePlanLoading)
+  ({ ..self, rule_plans: rp, }, [Call(ReadRulePlan(ws_ref, scope, gen))])
+}
+
+///|
+/// Synchronizes `rule_plans` after any state transition: drops cached loads
+/// when the active workspace changes, and issues `read_rule_plan` when the
+/// `Rules` view is visible for a live workspace whose active scope has no load.
+fn Model::sync_rule_plan_after_step(self : Model) -> (Model, Array[Effect]) {
+  guard self.active_workspace_ref() is Some(ws_ref) else {
+    if self.rule_plans.workspace is Some(_) || !self.rule_plans.loads.is_empty() {
+      return (
+        { ..self, rule_plans: self.rule_plans.reset_for_workspace(None), },
+        [],
+      )
+    }
+    return (self, [])
+  }
+  let base = if self.rule_plans.workspace != Some(ws_ref.workspace) {
+    {
+      ..self,
+      rule_plans: self.rule_plans.reset_for_workspace(Some(ws_ref.workspace)),
+    }
+  } else {
+    self
+  }
+  let rules_open = base.perspective is Knowledge &&
+    base.knowledge_view is Rules &&
+    base.main_surface is PerspectiveSurface
+  guard rules_open && base.connection is Connected else { return (base, []) }
+  let key : RulePlanScopeKey = {
+    workspace: ws_ref.workspace,
+    scope: base.rule_plans.scope,
+  }
+  match base.rule_plans.load_of(key) {
+    None => base.start_rule_plan_read(ws_ref, base.rule_plans.scope)
+    Some(_) => (base, [])
+  }
+}
+
+///|
+/// Handles selecting a policy choice (from click, picker, or keyboard).
+fn Model::choose_rule_policy(
+  self : Model,
+  choice : PolicyChoice,
+  move_focus~ : Bool,
+) -> (Model, Array[Effect]) {
+  let rp = self.rule_plans
+  if choice == rp.policy {
+    if move_focus {
+      return (
+        { ..self, rule_plans: { ..rp, focused_list: PolicyListFocus, }, },
+        [Focus(RulesPolicyOption(choice))],
+      )
+    }
+    return (self, [])
+  }
+  let target_scope : @app.WireRuleScope = match choice {
+    AllRules => rp.scope
+    Policy(pk) =>
+      match self.known_rule_plan() {
+        Some(plan) =>
+          match plan.policies.iter().find_first(p => p.key == pk.as_str()) {
+            Some(p) => target_scope_for_policy(plan, p, rp.scope)
+            None => rp.scope
+          }
+        None => rp.scope
+      }
+  }
+  let scope_changed = target_scope != rp.scope
+  let next_rp_base : RulePlansState = {
+    ..rp,
+    scope: target_scope,
+    policy: choice,
+    selected_rule: if scope_changed {
+      None
+    } else {
+      rp.selected_rule
+    },
+    selected_gate: if scope_changed {
+      None
+    } else {
+      rp.selected_gate
+    },
+    focused_list: if move_focus {
+      PolicyListFocus
+    } else {
+      rp.focused_list
+    },
+  }
+  let target_load = match self.active_workspace_ref() {
+    Some(ws_ref) =>
+      next_rp_base.load_of({ workspace: ws_ref.workspace, scope: target_scope, })
+    None => None
+  }
+  let final_rp = match target_load {
+    Some(RulePlanReady(plan)) => {
+      let (reconciled, _, _) = reconcile_selection_with_plan(
+        next_rp_base,
+        plan,
+        choice,
+        next_rp_base.filter,
+      )
+      reconciled
+    }
+    _ => next_rp_base
+  }
+  let effects : Array[Effect] = if move_focus {
+    [Focus(RulesPolicyOption(choice))]
+  } else {
+    []
+  }
+  ({ ..self, rule_plans: final_rp, }, effects)
+}
+
+///|
+/// Handles changing the scope from the header scope picker.
+fn Model::choose_rule_scope(
+  self : Model,
+  scope : @app.WireRuleScope,
+) -> (Model, Array[Effect]) {
+  let rp = self.rule_plans
+  if scope == rp.scope {
+    return (self, [])
+  }
+  let next_rp_base : RulePlansState = {
+    ..rp,
+    scope,
+    selected_rule: None,
+    selected_gate: None,
+  }
+  let target_load = match self.active_workspace_ref() {
+    Some(ws_ref) =>
+      next_rp_base.load_of({ workspace: ws_ref.workspace, scope, })
+    None => None
+  }
+  let final_rp = match target_load {
+    Some(RulePlanReady(plan)) => {
+      let (reconciled, _, _) = reconcile_selection_with_plan(
+        next_rp_base,
+        plan,
+        next_rp_base.policy,
+        next_rp_base.filter,
+      )
+      reconciled
+    }
+    _ => next_rp_base
+  }
+  ({ ..self, rule_plans: final_rp, }, [])
+}
+
+///|
+/// Handles changing the filter chip in the rule list.
+fn Model::choose_rule_filter(
+  self : Model,
+  filter : RuleFilter,
+) -> (Model, Array[Effect]) {
+  let rp = self.rule_plans
+  match self.active_rule_plan_load() {
+    Some(RulePlanReady(plan)) => {
+      let (reconciled, _, item_removed) = reconcile_selection_with_plan(
+        rp,
+        plan,
+        rp.policy,
+        filter,
+      )
+      let effects : Array[Effect] = if item_removed {
+        match reconciled.selected_rule {
+          Some(sr) => [Focus(RulesRuleOption(sr))]
+          None => [Focus(RulesListHeading)]
+        }
+      } else {
+        []
+      }
+      ({ ..self, rule_plans: reconciled, }, effects)
+    }
+    _ => ({ ..self, rule_plans: { ..rp, filter, }, }, [])
+  }
+}
+
+///|
+/// Handles an incoming `read_rule_plan` reply (Plan, TooLarge, Refused, or
+/// Undecodable) for `(workspace, scope, generation)` (UI-2, UI-3).
+fn Model::apply_rule_plan_reply(
+  self : Model,
+  workspace : @app.WorkspaceId,
+  scope : @app.WireRuleScope,
+  generation : Int32,
+  load : RulePlanLoad,
+) -> (Model, Array[Effect]) {
+  guard self.active_workspace_ref() is Some(ws_ref) &&
+    ws_ref.workspace == workspace else {
+    return (self, [])
+  }
+  let key : RulePlanScopeKey = { workspace, scope, }
+  guard generation == self.rule_plans.generation_of(key) else {
+    return (self, [])
+  }
+  let stored = self.rule_plans.with_load(key, load)
+  // A reply for a non-selected scope stores in cache without changing
+  // selection or focus (UI-2).
+  guard scope == self.rule_plans.scope else {
+    return ({ ..self, rule_plans: stored, }, [])
+  }
+  let notice = match load {
+    RulePlanUndecodable => Some(rule_plan_decode_notice())
+    RulePlanReady(_) =>
+      if self.notice == Some(rule_plan_decode_notice()) {
+        None
+      } else {
+        self.notice
+      }
+    _ => self.notice
+  }
+  match load {
+    RulePlanReady(plan) => {
+      let (reconciled, policy_removed, item_removed) = reconcile_selection_with_plan(
+        stored,
+        plan,
+        stored.policy,
+        stored.filter,
+      )
+      let effects : Array[Effect] = []
+      let is_gate_policy = match
+        selected_policy_entry(plan, reconciled.policy) {
+        Some(p) => p.kind is GatePolicy
+        None => false
+      }
+      match stored.focused_list {
+        PolicyListFocus =>
+          if policy_removed {
+            effects.push(Focus(RulesPolicyOption(reconciled.policy)))
+          }
+        RuleListFocus | NoRulesListFocus =>
+          if item_removed {
+            if is_gate_policy {
+              match reconciled.selected_gate {
+                Some(gate_name) =>
+                  effects.push(Focus(RulesGateOption(gate_name)))
+                None => effects.push(Focus(RulesListHeading))
+              }
+            } else {
+              match reconciled.selected_rule {
+                Some(sr) => effects.push(Focus(RulesRuleOption(sr)))
+                None => effects.push(Focus(RulesListHeading))
+              }
+            }
+          } else if policy_removed {
+            effects.push(Focus(RulesPolicyOption(reconciled.policy)))
+          }
+      }
+      ({ ..self, rule_plans: reconciled, notice, }, effects)
+    }
+    RulePlanTooLarge(..)
+    | RulePlanRefused(_)
+    | RulePlanUndecodable
+    | RulePlanLoading => ({ ..self, rule_plans: stored, notice, }, [])
+  }
+}

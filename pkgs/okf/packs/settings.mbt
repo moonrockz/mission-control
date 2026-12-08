@@ -251,6 +251,16 @@ fn decode_raw_kb(
       origins.push((key, Setting(file~, key~)))
     }
   }
+  let record_rule_origin = (section_key : String, rule : @okf.RuleName) => {
+    let item_key = "\{section_key}.\{rule}"
+    let file_opt = match origin(item_key) {
+      Some(file) => Some(file)
+      None => origin(section_key)
+    }
+    if file_opt is Some(file) {
+      origins.push((item_key, Setting(file~, key=section_key)))
+    }
+  }
   let problem = (key : String, message : String) => {
     problems.push({ key, origin: origin(key), message, })
   }
@@ -348,7 +358,7 @@ fn decode_raw_kb(
               }
               if (name, level) is (Some(n), Some(l)) {
                 severities.push((n, l))
-                record_origin(item_key)
+                record_rule_origin(key, n)
               }
             }
           _ => problem(key, "`\{key}` must map rule names to severities")
@@ -393,7 +403,7 @@ fn decode_raw_kb(
               }
               if (name, parsed_pts) is (Some(n), Some(p)) {
                 weights.push((n, p))
-                record_origin(item_key)
+                record_rule_origin(key, n)
               }
             }
           _ => problem(key, "`\{key}` must map rule names to points values")
@@ -402,6 +412,9 @@ fn decode_raw_kb(
         let names = rule_names(key, value)
         if !names.is_empty() {
           record_origin(key)
+          for n in names {
+            record_rule_origin(key, n)
+          }
         }
         disabled.append(names)
       }
@@ -409,6 +422,9 @@ fn decode_raw_kb(
         let names = rule_names(key, value)
         if !names.is_empty() {
           record_origin(key)
+          for n in names {
+            record_rule_origin(key, n)
+          }
         }
         overridable.append(names)
       }
@@ -416,6 +432,9 @@ fn decode_raw_kb(
         let names = rule_names(key, value)
         if !names.is_empty() {
           record_origin(key)
+          for n in names {
+            record_rule_origin(key, n)
+          }
         }
         trust_lower_facts.append(names)
       }

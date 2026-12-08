@@ -2245,3 +2245,185 @@ test("the inline composer row of Source mode does not change the offsets of a se
   await expect(addComment).toHaveCount(0);
   await expect(inspector).toHaveAttribute("data-panel-id", "metadata");
 });
+
+test("Rules view opens from the palette, navigates a refused replacement with keyboard, and switches to a picker at 40rem", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("rules-view-demo");
+  fs.mkdirSync(path.join(repo, "rules"), { recursive: true });
+  fs.mkdirSync(path.join(repo, "policies"), { recursive: true });
+  fs.mkdirSync(path.join(repo, "design", "rules"), { recursive: true });
+  fs.writeFileSync(
+    path.join(repo, "mission-control.toml"),
+    [
+      "[kb]",
+      'use = ["openspec", "rules/decisions.yaml", "policies/review.rego"]',
+      'overridable = ["decision-needs-owner"]',
+      'disable = ["frontmatter-unknown-key"]',
+      "",
+      "[kb.severity]",
+      'link-broken = "error"',
+      "",
+      "[kb.weight]",
+      'requirement-scenario-limit = "0.5"',
+      "",
+    ].join("\n"),
+  );
+  fs.writeFileSync(
+    path.join(repo, "rules", "decisions.yaml"),
+    [
+      "pack: decisions",
+      "vocabulary:",
+      "  - key: owner",
+      "rules:",
+      "  - name: decision-needs-owner",
+      "    description: Every decision names an owner.",
+      "    severity: warn",
+      '    weight: "5"',
+      "    select: { type: Decision }",
+      "    require: { fields: [owner] }",
+      "  - name: requirement-scenario-limit",
+      "    description: A requirement has at most three scenarios.",
+      "    severity: info",
+      '    weight: "0.25"',
+      "    select: { type: Spec Delta, part: { type: Requirement } }",
+      "    parts: { of: { type: Scenario }, min: 0, max: 3 }",
+      "",
+    ].join("\n"),
+  );
+  fs.writeFileSync(
+    path.join(repo, "policies", "review.rego"),
+    [
+      "package mc.review",
+      "",
+      "# METADATA",
+      "# custom:",
+      "#   okf:",
+      "#     rule: review-open-question",
+      "#     severity: warn",
+      "#     weight: \"4\"",
+      "deny contains msg if {",
+      "  some doc in input.documents",
+      "  contains(doc.text, \"TBD\")",
+      "  msg := sprintf(\"%s still has TBD\", [doc.path])",
+      "}",
+      "",
+    ].join("\n"),
+  );
+  fs.writeFileSync(
+    path.join(repo, "design", "index.md"),
+    [
+      "---",
+      'okf_version: "0.3"',
+      "type: Index",
+      "title: Design",
+      "x-mission-control:",
+      "  use:",
+      "    - rules/team-design.yaml",
+      "---",
+      "",
+      "# Design",
+      "",
+      "- [Storage](storage.md)",
+      "",
+    ].join("\n"),
+  );
+  fs.writeFileSync(
+    path.join(repo, "design", "rules", "team-design.yaml"),
+    [
+      "pack: team-design",
+      "vocabulary:",
+      "  - key: owner",
+      "rules:",
+      "  - name: design-decision-needs-owner",
+      "    replaces: decision-needs-owner",
+      "    severity: warn",
+      "    select: { type: Decision }",
+      "    require: { fields: [owner] }",
+      "  - name: design-diagram-needs-caption",
+      "    severity: info",
+      "    select: { type: Decision }",
+      "    require: { fields: [owner] }",
+      "  - name: design-requirement-wording",
+      "    replaces: openspec-requirement-no-shall",
+      "    severity: warn",
+      "    select: { type: Decision }",
+      "    require: { fields: [owner] }",
+      "",
+    ].join("\n"),
+  );
+  fs.writeFileSync(
+    path.join(repo, "design", "storage.md"),
+    [
+      "---",
+      "type: Decision",
+      "title: Storage",
+      "---",
+      "",
+      "# Storage",
+      "",
+      "Storage decision body. TBD.",
+      "",
+    ].join("\n"),
+  );
+
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("rules-view-demo");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "rules-view-demo");
+
+  // Open Rules from the command palette using the keyboard.
+  await openPalette(page);
+  await palette(page).fill("Open Rules");
+  await page.keyboard.press("Enter");
+
+  // Wait for Policies listbox and navigate to rules/team-design.yaml with keyboard.
+  const policyListbox = page.getByRole("listbox", { name: "Policies" });
+  await expect(policyListbox).toBeVisible();
+  const activePolicy = policyListbox.locator('[role="option"][tabindex="0"]');
+  await activePolicy.focus();
+  const teamDesignOpt = policyListbox.getByRole("option", { name: /team-design\.yaml/ });
+  await expect(teamDesignOpt).toBeVisible();
+  for (let i = 0; i < 20; i++) {
+    if ((await teamDesignOpt.getAttribute("aria-selected")) === "true") break;
+    const prevId = await policyListbox.locator('[role="option"][aria-selected="true"]').getAttribute("id");
+    await page.keyboard.press("ArrowDown");
+    await expect(policyListbox.locator('[role="option"][aria-selected="true"]')).not.toHaveAttribute("id", prevId);
+  }
+  await expect(teamDesignOpt).toHaveAttribute("aria-selected", "true");
+
+  // Navigate the rule list with the keyboard to design-requirement-wording.
+  const ruleListbox = page.getByRole("listbox", { name: "Rules" });
+  await expect(ruleListbox).toBeVisible();
+  const targetRuleOpt = ruleListbox.getByRole("option", { name: /design-requirement-wording/ });
+  await expect(targetRuleOpt).toBeVisible();
+  await ruleListbox.locator('[role="option"][tabindex="0"]').focus();
+  for (let i = 0; i < 10; i++) {
+    if ((await targetRuleOpt.getAttribute("aria-selected")) === "true") break;
+    const prevId = await ruleListbox.locator('[role="option"][aria-selected="true"]').getAttribute("id");
+    await page.keyboard.press("ArrowDown");
+    await expect(ruleListbox.locator('[role="option"][aria-selected="true"]')).not.toHaveAttribute("id", prevId);
+  }
+  await expect(targetRuleOpt).toHaveAttribute("aria-selected", "true");
+
+  // Open the Layers tab with keyboard and verify the refused replacement is visible.
+  const ruleTab = page.getByRole("tab", { name: "Rule", exact: true });
+  await ruleTab.focus();
+  await page.keyboard.press("ArrowRight");
+  const layersTab = page.getByRole("tab", { name: "Layers", exact: true });
+  await expect(layersTab).toHaveAttribute("aria-selected", "true");
+  const layersPanel = page.getByRole("tabpanel", { name: "Layers" });
+  await expect(layersPanel).toContainText(/Refused/i);
+  await expect(layersPanel).toContainText("openspec-requirement-no-shall");
+
+  // At a 40rem (640px) viewport, the listbox hides and the native <select> picker selects the pack.
+  await page.setViewportSize({ width: 640, height: 800 });
+  const picker = page.locator("#mc-rules-policy-picker");
+  await expect(picker).toBeVisible();
+  await expect(policyListbox).toBeHidden();
+  await picker.selectOption({ label: await picker.locator("option", { hasText: "rules/decisions.yaml" }).first().textContent() });
+  await expect(ruleListbox.getByRole("option", { name: /decision-needs-owner/ })).toBeVisible();
+  await picker.selectOption({ label: await picker.locator("option", { hasText: "team-design.yaml" }).first().textContent() });
+  await expect(ruleListbox.getByRole("option", { name: /design-requirement-wording/ })).toBeVisible();
+});

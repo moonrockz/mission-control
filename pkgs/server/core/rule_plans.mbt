@@ -221,6 +221,7 @@ pub fn build_server_policy_layer(
     disabled=settings.disabled[:],
     overridable=settings.overridable[:],
     trust_lower_facts=settings.trust_lower_facts[:],
+    provenance=settings.origins[:],
   )
 }
 

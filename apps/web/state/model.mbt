@@ -545,7 +545,7 @@ pub struct Model {
   read_mode : ReadMode
   /// Active document ID inside the Review reading packet.
   review_doc : ReviewDocId
-  /// Active view inside the Knowledge perspective (`Dictionary` or `KnowledgeBase`).
+  /// Active view inside the Knowledge perspective (`Dictionary`, `KnowledgeBase`, or `Rules`).
   knowledge_view : KnowledgeView
   /// Active named graph filter in Data Dictionary.
   dict_graph : NamedGraphFilter
@@ -641,6 +641,8 @@ pub struct Model {
   resource_views : ResourceViewsState
   /// Scorecards and `Scoring` tab state for workspace documents and items.
   scorecards : ScorecardsState
+  /// Rule plans, selection, and filter state for the `Rules` view (UI-2).
+  rule_plans : RulePlansState
 }
 
 ///|
@@ -792,6 +794,7 @@ pub fn Model::Model(
     comments: CommentsState::initial(),
     resource_views: ResourceViewsState::initial(),
     scorecards: ScorecardsState::initial(),
+    rule_plans: RulePlansState::initial(),
   }
 }
 
@@ -1127,6 +1130,7 @@ fn Model::clear_in_flight_loads(self : Model) -> Model {
     comments: self.comments.clear_in_flight(),
     resource_views: self.resource_views.clear_in_flight(),
     scorecards: self.scorecards.clear_in_flight(),
+    rule_plans: self.rule_plans.clear_in_flight(),
   }
 }
 
@@ -1675,8 +1679,6 @@ pub(all) enum Msg {
   ReadModeChosen(ReadMode)
   /// Selects a document in the Review reading packet.
   ReviewDocChosen(ReviewDocId)
-  /// Switches between Data Dictionary and Knowledge Base inside Knowledge.
-  KnowledgeViewChosen(KnowledgeView)
   /// Filters Data Dictionary concepts by named graph.
   DictGraphChosen(NamedGraphFilter)
   /// Switches Data Dictionary reader format (`Structured`, `Turtle`, `JSON-LD`).
@@ -1985,6 +1987,43 @@ pub(all) enum Msg {
   /// Opens a Knowledge Base document in the Knowledge Base reader, also from
   /// another perspective.
   LiveKbDocOpened(String)
+  /// The server returned a `read_rule_plan` reply for `(workspace, scope, generation)`.
+  RulePlanRead(
+    @app.WorkspaceId,
+    @app.WireRuleScope,
+    Int32,
+    @app.WireRulePlanReply,
+  )
+  /// The server refused `read_rule_plan` for `(workspace, scope, generation)`.
+  RulePlanFailed(@app.WorkspaceId, @app.WireRuleScope, Int32, String)
+  /// The UI could not decode the reply to `read_rule_plan`.
+  RulePlanDecodeFailed(@app.WorkspaceId, @app.WireRuleScope, Int32, String)
+  /// Selected a policy (or `All rules`) in the `Rules` view list or picker.
+  RulesPolicyChosen(PolicyChoice)
+  /// Selected a scope in the `Rules` view header scope picker.
+  RulesScopeChosen(@app.WireRuleScope)
+  /// Requested a fresh `read_rule_plan` for the active scope of the `Rules` view.
+  RulesRefreshRequested
+  /// Selected a filter chip in the `Rules` view rule list.
+  RulesFilterChosen(RuleFilter)
+  /// Selected a rule row in the `Rules` view rule list.
+  RulesRuleSelected(SelectedRule)
+  /// Selected a gate row in the `Rules` view gate list.
+  RulesGateSelected(GateName)
+  /// Selected a detail tab (`Rule`, `Layers`, `Findings`) in the `Rules` view.
+  RulesTabChosen(RuleTab)
+  /// Moved selection and focus in the `Rules` view policy listbox via keyboard.
+  RulesPolicyKeyMoved(PolicyChoice)
+  /// Moved selection and focus in the `Rules` view rule listbox via keyboard.
+  RulesRuleKeyMoved(SelectedRule)
+  /// Moved selection and focus in the `Rules` view gate listbox via keyboard.
+  RulesGateKeyMoved(GateName)
+  /// Pressed Enter on a rule or gate row to focus the detail heading.
+  RulesDetailFocused
+  /// Moved selection and focus in the `Rules` view detail tablist via keyboard.
+  RulesTabKeyMoved(RuleTab)
+  /// Tracked which listbox in the `Rules` view currently holds keyboard focus.
+  RulesListFocused(RulesListFocus)
 }
 
 ///|
@@ -2023,6 +2062,7 @@ pub(all) enum ServerCall {
   ReadDocumentText(@app.ReadDocumentText)
   ReadResourceView(@app.ReadResourceView)
   ReadScorecard(@app.ReadScorecardRequest)
+  ReadRulePlan(@app.WorkspaceRef, @app.WireRuleScope, Int32)
   AddComment(@app.AddComment, CommentWrite)
   SetThreadState(@app.SetThreadState)
   AttachResource(@app.AttachResource)
@@ -2045,6 +2085,12 @@ pub(all) enum FocusTarget {
   LiveItemTrigger(String)
   ReaderListenButton
   SettingsTestVoiceButton
+  RulesPolicyOption(PolicyChoice)
+  RulesRuleOption(SelectedRule)
+  RulesGateOption(GateName)
+  RulesListHeading
+  RulesDetailHeading
+  RulesDetailTab(RuleTab)
 }
 
 ///|
@@ -2063,6 +2109,12 @@ pub fn FocusTarget::id(self : FocusTarget) -> String {
     LiveItemTrigger(trigger_id) => trigger_id
     ReaderListenButton => @ui.reader_listen_button_id
     SettingsTestVoiceButton => @ui.settings_test_voice_button_id
+    RulesPolicyOption(choice) => rules_policy_option_id(choice)
+    RulesRuleOption(selected) => rules_rule_option_id(selected)
+    RulesGateOption(name) => rules_gate_option_id(name)
+    RulesListHeading => rules_list_heading_id
+    RulesDetailHeading => rules_detail_heading_id
+    RulesDetailTab(tab) => rules_detail_tab_id(tab)
   }
 }
 
@@ -3061,6 +3113,28 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
         [],
       )
     }
+    SetKnowledgeView(knowledge_view) => {
+      let base = self.update_active_mockup(ws => ws.close_inspector())
+      let target : NavTarget = {
+        ..base.nav_target(),
+        perspective: Knowledge,
+        knowledge_view,
+      }
+      let history = base.history.push(target)
+      (
+        {
+          ..base,
+          perspective: Knowledge,
+          knowledge_view,
+          main_surface: PerspectiveSurface,
+          settings: Closed,
+          sidebar_hover: None,
+          live_inspector: LiveInspectorClosed,
+          history,
+        },
+        [],
+      )
+    }
     NavigateBack =>
       match self.history.go_back() {
         Some((history, target)) => self.apply_history(history, target)
@@ -3440,6 +3514,19 @@ fn record_client_diagnostic(
         "Mission Control server is stopping",
         true,
       )
+    ActionChosen(SetKnowledgeView(knowledge_view)) =>
+      if Action::SetKnowledgeView(knowledge_view).enabled(before) &&
+        before.dialog is (NoDialog | Palette(..)) {
+        rec(
+          ClientAction,
+          Info,
+          "ui.knowledge_view",
+          "Switched Knowledge view to \{knowledge_view.label()}",
+          true,
+        )
+      } else {
+        None
+      }
     ActionChosen(action) =>
       if action.enabled(before) && before.dialog is (NoDialog | Palette(..)) {
         rec(
@@ -3837,14 +3924,6 @@ fn record_client_diagnostic(
         Info,
         "ui.review_doc",
         "Selected Review document \{review_doc_label(review_doc)}",
-        true,
-      )
-    KnowledgeViewChosen(knowledge_view) =>
-      rec(
-        ClientAction,
-        Info,
-        "ui.knowledge_view",
-        "Switched Knowledge view to \{knowledge_view.label()}",
         true,
       )
     LiveConceptSelected(iri) =>
@@ -4255,8 +4334,9 @@ pub fn step(
   let (next, scorecard_effects) = next.reconcile_open_scorecard()
   let (next, speech_effects) = next.sync_narration_after_step(before=model)
   let (next, text_effects) = next.ensure_open_document_text()
+  let (next, rule_plan_effects) = next.sync_rule_plan_after_step()
   let effects = [
-    ..effects, ..scorecard_effects, ..speech_effects, ..text_effects,
+    ..effects, ..scorecard_effects, ..speech_effects, ..text_effects, ..rule_plan_effects,
   ]
   let next = record_client_diagnostic(model, next, effects, msg, at=now)
   let (next, show) = next.keep_selection(before=model)
@@ -4814,6 +4894,98 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         (model, [])
       }
     ScoringActionTaken(action) => model.take_scoring_action(action)
+    RulePlanRead(workspace, scope, generation, reply) => {
+      let load : RulePlanLoad = match reply {
+        Plan(plan) => RulePlanReady(plan)
+        TooLarge(limit_bytes~, size_bytes~, policies~, rules~) =>
+          RulePlanTooLarge(limit_bytes~, size_bytes~, policies~, rules~)
+      }
+      model.apply_rule_plan_reply(workspace, scope, generation, load)
+    }
+    RulePlanFailed(workspace, scope, generation, message) =>
+      if model.connection is Connected {
+        model.apply_rule_plan_reply(
+          workspace,
+          scope,
+          generation,
+          RulePlanRefused(message),
+        )
+      } else {
+        (model, [])
+      }
+    RulePlanDecodeFailed(workspace, scope, generation, _message) =>
+      if model.connection is Connected {
+        model.apply_rule_plan_reply(
+          workspace,
+          scope,
+          generation,
+          RulePlanUndecodable,
+        )
+      } else {
+        (model, [])
+      }
+    RulesPolicyChosen(choice) =>
+      model.choose_rule_policy(choice, move_focus=false)
+    RulesPolicyKeyMoved(choice) =>
+      model.choose_rule_policy(choice, move_focus=true)
+    RulesScopeChosen(scope) => model.choose_rule_scope(scope)
+    RulesRefreshRequested =>
+      match model.active_workspace_ref() {
+        Some(ws_ref) if model.connection is Connected =>
+          model.start_rule_plan_read(ws_ref, model.rule_plans.scope)
+        _ => (model, [])
+      }
+    RulesFilterChosen(filter) => model.choose_rule_filter(filter)
+    RulesRuleSelected(selected) =>
+      (
+        {
+          ..model,
+          rule_plans: { ..model.rule_plans, selected_rule: Some(selected), },
+        },
+        [],
+      )
+    RulesRuleKeyMoved(selected) =>
+      (
+        {
+          ..model,
+          rule_plans: {
+            ..model.rule_plans,
+            selected_rule: Some(selected),
+            focused_list: RuleListFocus,
+          },
+        },
+        [Focus(RulesRuleOption(selected))],
+      )
+    RulesGateSelected(name) =>
+      (
+        {
+          ..model,
+          rule_plans: { ..model.rule_plans, selected_gate: Some(name), },
+        },
+        [],
+      )
+    RulesGateKeyMoved(name) =>
+      (
+        {
+          ..model,
+          rule_plans: {
+            ..model.rule_plans,
+            selected_gate: Some(name),
+            focused_list: RuleListFocus,
+          },
+        },
+        [Focus(RulesGateOption(name))],
+      )
+    RulesDetailFocused => (model, [Focus(RulesDetailHeading)])
+    RulesTabChosen(tab) =>
+      ({ ..model, rule_plans: { ..model.rule_plans, tab, }, }, [])
+    RulesTabKeyMoved(tab) =>
+      (
+        { ..model, rule_plans: { ..model.rule_plans, tab, }, },
+        [Focus(RulesDetailTab(tab))],
+      )
+    RulesListFocused(focused_list) =>
+      ({ ..model, rule_plans: { ..model.rule_plans, focused_list, }, }, [])
     CommentActionTaken(action) => model.take_comment_action(action)
     SourceSelectionRead(points) => model.take_source_selection(points)
     LiveKbDocSelected(doc_id) => {
@@ -5306,11 +5478,6 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       let target : NavTarget = { ..model.nav_target(), review_doc, }
       let history = model.history.push(target)
       ({ ..model, review_doc, history, }, [])
-    }
-    KnowledgeViewChosen(knowledge_view) => {
-      let target : NavTarget = { ..model.nav_target(), knowledge_view, }
-      let history = model.history.push(target)
-      ({ ..model, knowledge_view, history, }, [])
     }
     DictGraphChosen(dict_graph) => ({ ..model, dict_graph, }, [])
     DictFormatChosen(dict_format) => ({ ..model, dict_format, }, [])

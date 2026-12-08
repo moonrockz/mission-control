@@ -84,6 +84,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: moon test tests/resource-acceptance --deny-warn --target native -f 'conversion of a v0.9.0 notes log'
 
+      - name: Test rule plan fixture reads, policy file reads and gate evaluation
+        if: ${{ !cancelled() }}
+        run: moon test pkgs/server/rule_plan_wbtest.mbt --deny-warn --target native
+
   # The desktop app has its own moon.work, so only this job sees it on macOS and Windows. The
   # job checks the types and the C files, and builds no app: with PROTON_CEF_SETUP_BOOTSTRAP the
   # prebuild of Proton needs no CEF SDK. Each system has its own part of message_box.c.

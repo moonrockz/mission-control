@@ -17,6 +17,10 @@ The contracts SHALL give one typed definition of the command `read_rule_plan`, o
 - **WHEN** the server encodes `rules/huge.yaml` in the state too large with the size 262145 and the limit 262144, and the UI decodes it
 - **THEN** the decoded policy has the path, the size and the limit, and has no check, no tests and no digest
 
+#### Scenario: Policy that is unreadable on the wire
+- **WHEN** the server encodes `rules/missing.yaml` in the state unreadable with a reason, and the UI decodes it
+- **THEN** the decoded policy has the path and the reason, and has no check, no tests and no digest
+
 #### Scenario: Plan that is too large on the wire
 - **WHEN** the server encodes the result that the plan is too large, with the limit 8388608, the size 9300000, 40 policies and 40 rules, and the UI decodes it
 - **THEN** the decoded value is equal to the value that the server had
@@ -72,7 +76,7 @@ IF a rule names a policy key that is not in the reply, two policies have the sam
 - **THEN** the reply decodes
 
 #### Scenario: Bundle of a policy that is not in the reply
-- **WHEN** a caller decodes a reply whose policy `okf-v0.3` names the bundle `urn:mc:src:new-00000001` in its plans, and the bundles of the reply do not have that ID
+- **WHEN** a caller decodes a reply whose policy `okf-v0.2` names the bundle `urn:mc:src:old-00000001` in its plans, and the bundles of the reply do not have that ID
 - **THEN** JSON decoding fails with a validation error
 
 ### Requirement: Rule finding subjects on the wire

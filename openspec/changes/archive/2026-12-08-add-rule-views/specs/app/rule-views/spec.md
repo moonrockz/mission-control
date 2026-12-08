@@ -47,15 +47,15 @@ The server SHALL give in each reply of `read_rule_plan` each bundle of the works
 The server SHALL give for each policy whether the plan of the policy root has it, and the source ID of each bundle whose plan has it, in the order of the bundles of the reply.
 
 #### Scenario: Built-in rule set of one OKF version
-- **WHEN** the plan of the policy root does not have `okf-v0.3`, and the plans of the bundles `new` and `next` have it
-- **THEN** the reply says that the plan of the policy root does not have `okf-v0.3`, and gives the source IDs of `new` and `next`, in that order
+- **WHEN** the plan of the policy root does not have `okf-v0.2`, and the plans of the bundles `old` and `older` have it
+- **THEN** the reply says that the plan of the policy root does not have `okf-v0.2`, and gives the source IDs of `old` and `older`, in that order
 
 ### Requirement: Policies of a workspace
 The server SHALL give in each reply of `read_rule_plan` each policy of the workspace with a key, its name, its kind, its layer and the number of rules that it declares: the configuration, each source of the policy root, each built-in rule set of a plan, the rules of the merge itself, the gate policy, and the settings and each source of each bundle layer with its actual kind. The key SHALL be the same for one policy in each reply of the workspace. The list SHALL be the same for each scope.
 
 #### Scenario: Policies of the example
 - **WHEN** the configuration uses the `openspec` profile, `rules/decisions.yaml` with two rules and `policies/review.rego` with one rule, and the bundle layer of `design` uses `rules/team-design.yaml` with three rules
-- **THEN** the reply lists the configuration, the profile `openspec`, the built-in rule set `advisory` and the rules of the merge with the policy root as their layer, `rules/decisions.yaml` with 2 rules, `policies/review.rego` with 1 rule, `rules/team-design.yaml` with 3 rules and the bundle layer of `design` as its layer, and the gate policy
+- **THEN** the reply lists the configuration, the profile `openspec`, the built-in rule set `openspec-quality`, the profile `dictionary`, the built-in rule sets `okf-v0.3` and `advisory` and the rules of the merge with the policy root as their layer, `rules/decisions.yaml` with 2 rules, `policies/review.rego` with 1 rule, `rules/team-design.yaml` with 3 rules and the bundle layer of `design` as its layer, and the gate policy
 
 #### Scenario: Same policies for two scopes
 - **WHEN** a client invokes `read_rule_plan` one time with the scope of the policy root and one time with the scope of the bundle `design`
@@ -67,18 +67,18 @@ The server SHALL give in each reply of `read_rule_plan` each policy of the works
 
 #### Scenario: Profile of a bundle that the policy root also uses
 - **WHEN** the configuration uses the `openspec` profile and the bundle layer of `design` has `x-mission-control.use` with `openspec`
-- **THEN** the reply lists the profile `openspec` of the bundle layer of `design` with the number of rules that it declares, the reply of the bundle `design` has no rule of that profile of the bundle layer, the profile `openspec` of the policy root keeps its rules, and the reply has a problem for each refused duplicate rule
+- **THEN** the reply lists the profile `openspec` of the bundle layer of `design` with the number of rules that it declares, the reply of the bundle `design` has no rule of that profile of the bundle layer, and the profile `openspec` of the policy root keeps its rules
 
 #### Scenario: Root pack that a built-in rule wins in one plan
-- **WHEN** a pack of the policy root defines only `log-has-frontmatter`, the bundle `old` uses OKF v0.2, and the bundle `new` uses OKF v0.3, which also defines `log-has-frontmatter`
-- **THEN** each reply lists the pack with 1 declared rule, the reply of `old` has the rule of the pack, and the reply of `new` has the rule of `okf-v0.3` and a duplicate definition problem that names the pack
+- **WHEN** a pack of the policy root defines only `concept-no-frontmatter`, the bundle `new` uses OKF v0.3, and the bundle `old` uses OKF v0.2, which also defines `concept-no-frontmatter`
+- **THEN** each reply lists the pack with 1 declared rule, the reply of `new` has the rule of the pack, and the reply of `old` has the rule of `okf-v0.2` and a duplicate definition problem that names the pack
 
 #### Scenario: Built-in rule sets of two OKF versions
 - **WHEN** the bundle `old` uses OKF v0.2 and the bundle `new` uses OKF v0.3
 - **THEN** the reply lists the built-in rule sets `okf-v0.2` and `okf-v0.3` as two policies
 
 ### Requirement: Summary of a policy file
-The server SHALL give for each rule pack and each standalone Rego policy the result of its check, the result of its tests and the digest of its text. The check SHALL be the check of `kb rules check`. The digest SHALL be the fingerprint that `read_document_text` gives for that file. The server SHALL give no check, no tests and no digest for a built-in policy.
+The server SHALL give each readable rule pack or standalone Rego policy its check result (`kb rules check`), test result, and `read_document_text` digest, and SHALL give an unreadable or refused file the state unreadable with its path and reason, with no check, tests or digest. The server SHALL give no check, tests or digest for a built-in policy.
 
 #### Scenario: Pack with passing tests
 - **WHEN** `rules/decisions.yaml` is valid and has six test cases that pass with their fixtures
@@ -251,8 +251,8 @@ The server SHALL give for each rule the number of its findings in the scope now 
 WHILE the scope is the policy root, the server SHALL NOT give a finding of a rule that the plan of the policy root does not have. WHEN the scope is a bundle whose plan has that rule, the server SHALL give its findings in that bundle.
 
 #### Scenario: Rule of one OKF version
-- **WHEN** the plan of the policy root does not have `log-has-frontmatter`, the bundle `new` uses OKF v0.3, and that rule reports one document of `new`
-- **THEN** the reply of the policy root has no row of `okf-v0.3` for that rule, and the reply of the bundle `new` gives the rule one finding
+- **WHEN** the plan of the policy root does not have `concept-no-frontmatter`, the bundle `old` uses OKF v0.2, and that rule reports one document of `old`
+- **THEN** the reply of the policy root has no row of `okf-v0.2` for that rule, and the reply of the bundle `old` gives the rule one finding
 
 #### Scenario: Same rule name in two OKF versions
 - **WHEN** `frontmatter-invalid` of `okf-v0.2` reports `old/index.md`, and `frontmatter-invalid` of `okf-v0.3` reports `new/index.md`
@@ -354,7 +354,7 @@ The UI SHALL show in the policy list the entry `All rules` first, then the group
 
 #### Scenario: Policy list of the example
 - **WHEN** the reply has the policies of the example
-- **THEN** the policy list shows `All rules`, the group `Policy root` with `mission-control.toml`, `openspec`, `advisory`, `merge`, `rules/decisions.yaml` with 2 rules and `policies/review.rego` with 1 rule, the group of the bundle `design` with `rules/team-design.yaml` with 3 rules, and the group `Gates`
+- **THEN** the policy list shows `All rules`, the group `Policy root` with `mission-control.toml`, `openspec`, `openspec-quality`, `dictionary`, `okf-v0.3`, `advisory`, `merge`, `rules/decisions.yaml` with 2 rules and `policies/review.rego` with 1 rule, the group of the bundle `design` with `rules/team-design.yaml` with 3 rules, and the group `Gates`
 
 ### Requirement: Rule list and policy header
 WHEN a user selects a policy, the UI SHALL show a header with its kind, its layer, the result of its check and of its tests, its digest and its score note, and SHALL show the rules of that policy in the merge order. The score note of a source of a bundle layer SHALL say that its own rules have no weight, and SHALL name each scoring rule that its rules replace. The score note of a profile of the product that a bundle layer names SHALL say that the profile is product code that can change a score.
@@ -386,8 +386,8 @@ WHEN a user selects a policy in the state too large, the UI SHALL show `too larg
 WHEN a selected policy has fewer rules in the plan of the scope than it declares, the UI SHALL show the two numbers in the header of the policy.
 
 #### Scenario: Declared rules of a bundle profile
-- **WHEN** the profile `openspec` of the bundle layer of `design` declares 7 rules, and the plan of `design` has none of them
-- **THEN** the header shows that the profile declares 7 rules and has 0 rules in this plan
+- **WHEN** the profile `openspec` of the bundle layer of `design` declares 3 rules, and the plan of `design` has none of them
+- **THEN** the header shows that the profile declares 3 rules and has 0 rules in this plan
 
 ### Requirement: Filters of the rule list
 The UI SHALL show the filter chips `All`, `Scoring`, `Changed` and `Not active`, each with the number of rules of the selected entry that it shows. The chip `Scoring` SHALL show each active rule with an effective weight above zero, the chip `Changed` each rule with a change from a setting or with a replacement, and the chip `Not active` each rule that is turned off or replaced. WHEN a filter hides the selected rule, the UI SHALL select the first rule that the filter shows.
@@ -431,8 +431,8 @@ WHEN a user selects `All rules`, the UI SHALL show each rule of the plan of the 
 WHEN a user selects a policy that the plan of the policy root does not have, the UI SHALL use the plan of the first bundle in the bundle list of the reply whose plan has that policy, and SHALL show that bundle in a scope choice in the header of the policy.
 
 #### Scenario: Policy that only the plans of bundles have
-- **WHEN** the plan of the policy root does not have `okf-v0.3`, the reply gives the bundles `new` and `next` for it, and a user selects `okf-v0.3`
-- **THEN** the UI uses the plan of the bundle `new`, and the header of `okf-v0.3` has a scope choice whose visible value is `new`
+- **WHEN** the plan of the policy root does not have `okf-v0.2`, the reply gives the bundles `old` and `older` for it, and a user selects `okf-v0.2`
+- **THEN** the UI uses the plan of the bundle `old`, and the header of `okf-v0.2` has a scope choice whose visible value is `old`
 
 ### Requirement: Rule detail
 The UI SHALL show for the selected rule its name, the pills of its effective severity, of its weight, or `no weight`, or `no points` for a rule of the merge itself, of its state when it is not active, `overridable` when the policy root marks it, and `replacement refused` when the merge refused its replacement, and the tabs `Rule`, `Layers` and `Findings` with the number of its findings.

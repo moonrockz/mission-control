@@ -67,12 +67,12 @@ test "the actions are the projects of the list and then the commands" {
   view.send(HashChanged(ProjectRoute(id(2))))
   assert_eq(titles(view), [
     "research", "docs", "Add project…", "Remove project from list", "Switch to Plan",
-    "Switch to Build", "Switch to Review", "Switch to Knowledge", "Collapse project header",
-    "-Navigate Back", "-Navigate Forward", "Open Settings (UI)", "-Open Project Config (TOML)",
-    "-Open Local Override Config (TOML)", "Open User Config (TOML)", "Open Global Config (TOML)",
-    "Open Diagnostics", "Hide primary sidebar", "Hide navigation pane", "Hide inspector",
-    "Show secondary sidebar", "Show per-section reading times", "Disable voice narration",
-    "Stop Mission Control",
+    "Switch to Build", "Switch to Review", "Switch to Knowledge", "Open Data Dictionary",
+    "Open Knowledge Base", "Open Rules", "Collapse project header", "-Navigate Back",
+    "-Navigate Forward", "Open Settings (UI)", "-Open Project Config (TOML)", "-Open Local Override Config (TOML)",
+    "Open User Config (TOML)", "Open Global Config (TOML)", "Open Diagnostics", "Hide primary sidebar",
+    "Hide navigation pane", "Hide inspector", "Show secondary sidebar", "Show per-section reading times",
+    "Disable voice narration", "Stop Mission Control",
   ])
   assert_eq(actions(view.model)[3], RemoveProject(project(2, "/work/docs")))
   view.send(HashChanged(ProjectRoute(id(99))))
@@ -87,24 +87,24 @@ test "an action that needs the server is disabled with no connection" {
     view.send(ConnectionChanged(state))
     assert_eq(titles(view), [
       "research", "docs", "-Add project…", "-Remove project from list", "Switch to Plan",
-      "Switch to Build", "Switch to Review", "Switch to Knowledge", "Collapse project header",
-      "-Navigate Back", "-Navigate Forward", "Open Settings (UI)", "-Open Project Config (TOML)",
-      "-Open Local Override Config (TOML)", "-Open User Config (TOML)", "-Open Global Config (TOML)",
-      "Open Diagnostics", "Hide primary sidebar", "Hide navigation pane", "Hide inspector",
-      "Show secondary sidebar", "Show per-section reading times", "Disable voice narration",
-      "-Stop Mission Control",
+      "Switch to Build", "Switch to Review", "Switch to Knowledge", "Open Data Dictionary",
+      "Open Knowledge Base", "Open Rules", "Collapse project header", "-Navigate Back",
+      "-Navigate Forward", "Open Settings (UI)", "-Open Project Config (TOML)", "-Open Local Override Config (TOML)",
+      "-Open User Config (TOML)", "-Open Global Config (TOML)", "Open Diagnostics",
+      "Hide primary sidebar", "Hide navigation pane", "Hide inspector", "Show secondary sidebar",
+      "Show per-section reading times", "Disable voice narration", "-Stop Mission Control",
     ])
   }
   view.send(ConnectionChanged(Connected))
   // Back and Forward stay disabled until navigation history has entries.
   assert_eq(titles(view), [
     "research", "docs", "Add project…", "Remove project from list", "Switch to Plan",
-    "Switch to Build", "Switch to Review", "Switch to Knowledge", "Collapse project header",
-    "-Navigate Back", "-Navigate Forward", "Open Settings (UI)", "-Open Project Config (TOML)",
-    "-Open Local Override Config (TOML)", "Open User Config (TOML)", "Open Global Config (TOML)",
-    "Open Diagnostics", "Hide primary sidebar", "Hide navigation pane", "Hide inspector",
-    "Show secondary sidebar", "Show per-section reading times", "Disable voice narration",
-    "Stop Mission Control",
+    "Switch to Build", "Switch to Review", "Switch to Knowledge", "Open Data Dictionary",
+    "Open Knowledge Base", "Open Rules", "Collapse project header", "-Navigate Back",
+    "-Navigate Forward", "Open Settings (UI)", "-Open Project Config (TOML)", "-Open Local Override Config (TOML)",
+    "Open User Config (TOML)", "Open Global Config (TOML)", "Open Diagnostics", "Hide primary sidebar",
+    "Hide navigation pane", "Hide inspector", "Show secondary sidebar", "Show per-section reading times",
+    "Disable voice narration", "Stop Mission Control",
   ])
 }
 

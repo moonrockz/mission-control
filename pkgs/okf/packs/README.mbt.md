@@ -301,3 +301,91 @@ release of `moonrockz/okf` (development version `0.10.0`).
 | One rule with `custom.okf.rule` and `custom.okf.classifier` | Loads one check and ignores `custom.okf.classifier` | Refuses the file (`PackError` naming the rule and `custom.okf.classifier`) |
 | Separate check rule and classifier rule | Loads the check and ignores the classifier | Loads both the check and the classifier |
 | Only classifier rules | Refuses the file (no exported rules) | Loads the classifiers |
+
+## Layer steps, merge rules, and selector/check text
+
+`RulePlan::merge` records what each layer asked to do to every rule, with its
+source (`Setting`, `CommandLineOption`, `RuleDefinition`, or `Default`) and its
+outcome (`Applied`, `Refused`, or `NotApplied`):
+
+- `PlannedRule::steps()` returns one `LayerStep` for `PolicyRoot` and one for
+  each more specific layer in the merge, in layer order.
+- `PlannedRule::counted()` reports which facts the rule counts (`TrustedBy`,
+  `EachFact`, `ClassifierProblems`, or `MergeDecisions`).
+- `PlannedRule::selector_text()` returns the canonical YAML flow form of a pack
+  rule's `select` (document keys in fixed order, then `part`), or `None` for
+  non-pack rules.
+- `PlannedRule::check_text()` returns the canonical YAML flow form of a pack
+  rule's check, or a check description for profile, built-in rule set,
+  standalone Rego, and merge rules.
+- `RulePlan::merge_rules()` returns the four rules of the merge itself
+  (`rule-override-refused`, `rule-disabled`, `rule-pack-invalid`, and
+  `rego-classifier-failed`) in merge order, without adding them to
+  `RulePlan::rules()`. Merge rules always keep effective weight zero.
+- `RulePlan::problems()` returns typed `MergeProblem` values for duplicate rule
+  definitions and settings that name unknown rules.
+
+```mbt check
+///|
+test "inspect layer steps, merge rules, and selector/check text" {
+  let root_pack = @packs.PackLoad::read(
+    @packs.PackOrigin("rules/decisions.yaml"),
+    (
+      #|pack: decisions
+      #|rules:
+      #|  - name: requirement-scenario-limit
+      #|    severity: info
+      #|    weight: 0.25
+      #|    select: { part: { type: Requirement }, type: Spec Delta }
+      #|    parts: { of: { type: Scenario }, min: 0, max: 3 }
+      #|
+    ),
+  )
+  let plan = @packs.RulePlan::merge(
+    [],
+    @packs.PolicyLayer(
+      sources=[PackSource(root_pack)],
+      weights=[
+        (@okf.RuleName("requirement-scenario-limit"), @okf.Points("0.5")),
+        (@packs.rule_rego_classifier_failed(), @okf.Points("5")),
+      ],
+      provenance=[
+        (
+          "kb.weight.requirement-scenario-limit",
+          Setting(file="mission-control.toml", key="kb.weight"),
+        ),
+        (
+          "kb.weight.rego-classifier-failed",
+          Setting(file="mission-control.toml", key="kb.weight"),
+        ),
+      ],
+    ),
+    [],
+  )
+  let rule = plan.rule(@okf.RuleName("requirement-scenario-limit")).unwrap()
+  assert_eq(
+    rule.selector_text(),
+    Some("{ type: Spec Delta, part: { type: Requirement } }"),
+  )
+  assert_eq(
+    rule.check_text(),
+    "parts: { of: { type: Scenario }, min: 0, max: 3 }",
+  )
+  assert_eq(rule.steps().length(), 1)
+  assert_eq(
+    rule.steps()[0].changes[0],
+    @packs.StepChange(
+      change=SetWeight(@okf.Points("0.5")),
+      source=Setting(file="mission-control.toml", key="kb.weight"),
+      result=Applied,
+    ),
+  )
+  let rego_failed = plan.merge_rules()[3]
+  assert_eq(rego_failed.weight, @okf.Points::zero())
+  assert_eq(rego_failed.counted(), ClassifierProblems)
+  assert_eq(
+    rego_failed.steps()[0].changes[0].result,
+    Refused(MergeRuleTakesNoPoints),
+  )
+}
+```

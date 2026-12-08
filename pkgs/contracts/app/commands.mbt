@@ -230,6 +230,15 @@ pub let read_scorecard : @proton_contract.Command[
 ] = @proton_contract.command("read_scorecard")
 
 ///|
+/// Gives the rule plan (bundles, policies, rules with their layer steps and
+/// findings, gate policy, problems, and completeness) for the policy root or
+/// one bundle of a peer workspace. It writes nothing.
+pub let read_rule_plan : @proton_contract.Command[
+  ReadRulePlan,
+  WireRulePlanReply,
+] = @proton_contract.command("read_rule_plan")
+
+///|
 /// Adds a comment on a document, on a range of its text or as a reply, and returns
 /// the refreshed `WorkspaceComments`.
 pub let add_comment : @proton_contract.Command[AddComment, WorkspaceComments] = @proton_contract.command(
@@ -418,6 +427,7 @@ pub let server_commands : ReadOnlyArray[String] = [
   read_document_text.name(),
   read_resource_view.name(),
   read_scorecard.name(),
+  read_rule_plan.name(),
   add_comment.name(),
   set_thread_state.name(),
   attach_resource.name(),

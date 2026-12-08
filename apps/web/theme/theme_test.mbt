@@ -86,3 +86,17 @@ test "theme tokens and page styles emit CSS variables and scheme overrides" {
   assert_true(@theme.page_styles.contains("data-scheme=\"warm-editorial\""))
   assert_true(@theme.page_styles.contains("scrollbar-gutter:auto !important"))
 }
+
+///|
+test "Rules view narrow main area uses named container query on mc-shell-main" {
+  assert_true(@theme.page_styles.contains("container-name:mc-shell-main"))
+  assert_true(
+    @theme.page_styles.contains("@container mc-shell-main (max-width:48rem)"),
+  )
+  assert_true(
+    @theme.page_styles.contains(".mc-rules-policy-listbox { display:none; }"),
+  )
+  assert_true(
+    @theme.page_styles.contains(".mc-rules-canvas { grid-template-columns:1fr;"),
+  )
+}

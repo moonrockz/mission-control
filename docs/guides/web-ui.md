@@ -207,11 +207,10 @@ validation facts and rule weights, and evaluates SDLC workflow gates in Rego.
 
 - **The Scoring tab:** In both Review (`Metadata`, `Comments`, `Scoring`) and
   the Knowledge Base reader (`Links`, `Comments`, `Scoring`), the **Scoring**
-  inspector tab appears after **Comments**. Its tab label shows the letter grade
-  of the open document (and no grade while loading or when unscored). When you
-  select **Scoring**, it stays selected as you open other documents in the same
-  perspective. Documents from a mounted folder outside the workspace tree show
-  that a score is not available.
+  inspector tab appears after **Comments**. It loads the open document's
+  scorecard on demand when you select the tab, and stays selected as you open
+  other documents in the same perspective. Documents from a mounted folder
+  outside the workspace tree show that a score is not available.
 - **Exact scores and shown scores:** Inside the **Scoring** tab, every score
   appears as the exact decimal text from the server (such as `97.17` or
   `89.99`). Outside the tab (on the Plan board, Change & Gate Inspector,
@@ -245,9 +244,74 @@ validation facts and rule weights, and evaluates SDLC workflow gates in Rego.
   live inside the folder of that bundle.
 - **Upgrading the server (breaking contract change):** `evaluate_workspace_sdlc`
   and `save_workspace_workflow` now return decimal outcomes instead of integer
-  scores, and `read_scorecard` is new. Load each open page of the web UI again
-  after upgrading a server; if an open page receives a reply it cannot decode,
-  it shows a notice naming the command and asking you to load the page again.
+  scores, and `read_scorecard` and `read_rule_plan` are new. Load each open
+  page of the web UI again after upgrading a server; if an open page receives a
+  reply it cannot decode, it shows a notice naming the command and asking you
+  to load the page again.
+
+## Inspect rules in the Rules view
+
+In the **Knowledge** perspective, select **Rules** after **Data Dictionary** and
+**Knowledge Base** (or open the command palette with Ctrl+K / Cmd+K and run
+`Navigation: Open Rules`) to inspect the exact rule plan that the server uses
+for validation and scoring in a live workspace.
+
+### Three panes
+
+- **Policy list (navigation dock):** Lists **All rules** first, then the
+  **Policy root** group (committed project configuration, built-in profiles and
+  rule sets, `merge`, and policy-root rule packs and Rego policies), one group
+  for each bundle that declares a bundle layer, and **Gates** (`mc.gates`).
+- **Rule list (first canvas column):** Shows the header of the selected policy
+  (kind, layer, check result, test counts, short 7-hex digest with the full
+  `fnv1a64:...` fingerprint as accessible name and tooltip, score note, and
+  declared vs. in-plan rule counts when they differ), the **Refresh** button,
+  a scope selector when viewing **All rules** or a bundle-only policy, filter
+  chips, and the rules in merge order.
+- **Rule detail (second canvas column):** Shows the selected rule's name, pills
+  (effective severity, weight or `no weight` / `no points`, inactive state,
+  `overridable`, `replacement refused`), and three tabs:
+  - **Rule:** Description, inactive or refused-replacement note based on final
+    rule states, canonical YAML flow selector and check text, defining policy
+    and layer, counted facts, severity with default, and weight with default.
+  - **Layers:** The defining policy's defaults followed by each layer step in
+    the current scope, naming every requested change, its source (`<key> of
+    <file>`, `definition in <path>`, `default of <policy>`, or `option`), and
+    whether the merge applied it, refused it, or did not apply it. In the
+    policy root scope, no bundle steps appear and a hint prompts you to select a
+    bundle scope to inspect its layer.
+  - **Findings N:** The rule's current findings (up to 50, ordered by path,
+    line, and message, with `and N more` when more exist), each showing its
+    subject, optional line, scope of evaluation in the policy root scope, and
+    points (or severity for unweighted rules).
+
+### Filters, refused changes, and bundle score notes
+
+- **Filter chips:** **All** shows every rule of the selection; **Scoring**
+  shows active rules with effective weight above zero; **Changed** shows rules
+  with a change from a `Setting` or a `Replaces`/`ReplacedBy` request (applied,
+  refused, or not applied — pack `overridable: true` and built-in default marks
+  alone do not count); **Not active** shows rules that are turned off or
+  replaced.
+- **Refused vs. not applied:** A **refused** change means the layer lacked
+  permission (for example, lowering a severity or replacing a rule that the
+  policy root did not mark as overridable, giving weight to an unweighted rule
+  from a bundle layer, or assigning points to a rule of the merge itself). A
+  **not applied** change means the request could not act on a target (target
+  absent, target is the rule itself, target is later in merge order, or rule or
+  target is already not active).
+- **Score note of a bundle source:** Rules defined by a bundle layer always
+  have effective weight zero (`no weight`). However, a bundle layer can still
+  affect scores by replacing an overridable scoring rule from the policy root
+  (the header lists each replaced scoring rule and its weight) or by naming a
+  built-in product profile (whose facts keep built-in trust). The header states
+  this directly and never claims that a bundle source cannot change a score.
+
+### Narrow view
+
+When the main area is at most `48rem` wide, the policy list switches to a native
+grouped picker (`<select>` with one `<optgroup>` per group) and the rule list
+stacks above the rule detail in a single column.
 
 ## See and stop the server
 

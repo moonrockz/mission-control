@@ -245,6 +245,29 @@ rule problems.
   2 MiB (256 KiB for a rule pack), and refuse a source that a project file names
   outside the workspace root, before reading it.
 
+### Comparing the web UI Rules view with `kb rules list` and `kb validate`
+
+The **Rules** view in the Knowledge perspective (`read_rule_plan`) shows the
+exact rule plan that the server builds for scores of the same scope and
+committed files. Comparing it with `mission-control kb rules list` or
+`mission-control kb validate` can differ for four reasons:
+
+- **Command-line options:** `kb rules list` and `kb validate` accept
+  command-line sources and overrides (`--use`, `--severity`, `--skip`) that the
+  server never reads.
+- **Server-added product profiles:** The server automatically adds the
+  `openspec` profile, `openspec-quality`, and the workspace `dictionary` rules
+  to the policy root when the configuration does not already name them.
+- **Configuration files:** `kb validate` reads the system file, the user file,
+  `mission-control.local.toml`, and environment variables, whereas the server
+  reads only the committed project configuration files in the workspace root.
+  As a result, `kb validate` reproduces findings past the **Rules** view's
+  50-finding-per-rule display cap only when it builds the same plan from the
+  same committed sources, settings, and scope.
+- **Inactive rules:** `kb rules list` omits rules that are turned off or
+  replaced, whereas the **Rules** view shows them (under **All** and **Not
+  active**) together with the layer step that disabled or replaced them.
+
 ### Upgrade and compatibility notes
 
 - **Pack `weight` key and rollback:** Rule packs now accept `weight` on rules.

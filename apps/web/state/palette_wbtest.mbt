@@ -567,8 +567,9 @@ test "each entry has its own element" {
   assert_eq(actions(view.model).map(action => action.id().element()), [
     "palette-open-p-00000001", "palette-open-p-00000002", "palette-add", "palette-remove-p-00000001",
     "palette-perspective-plan", "palette-perspective-build", "palette-perspective-review",
-    "palette-perspective-knowledge", "palette-project-header", "palette-nav-back",
-    "palette-nav-forward", "palette-settings", "palette-config-project", "palette-config-local-override",
+    "palette-perspective-knowledge", "palette-knowledge-dictionary", "palette-knowledge-kb",
+    "palette-knowledge-rules", "palette-project-header", "palette-nav-back", "palette-nav-forward",
+    "palette-settings", "palette-config-project", "palette-config-local-override",
     "palette-config-user", "palette-config-global", "palette-diagnostics", "palette-primary-sidebar",
     "palette-navigation-pane", "palette-inspector-pane", "palette-secondary-sidebar",
     "palette-section-reading-time", "palette-voice-narration", "palette-stop",

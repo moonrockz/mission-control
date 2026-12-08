@@ -297,7 +297,7 @@ test "switching mockup Review or KB documents stops narration even from Landing 
   let kb = connected_view()
   kb.send(HashChanged(ProjectRoute(id(1))))
   kb.send(ActionChosen(SetPerspective(Knowledge)))
-  kb.send(KnowledgeViewChosen(KnowledgeBase))
+  kb.send(ActionChosen(SetKnowledgeView(KnowledgeBase)))
   assert_true(kb.model.kb_surface is KbLanding)
   kb.send(NarrationStartRequested(script, FromDocument))
   assert_true(kb.model.narration.is_active())

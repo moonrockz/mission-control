@@ -13,7 +13,36 @@ priv enum PolicyFileRead {
 priv enum PolicyFileInspect {
   InspectMissing
   InspectRefused(String)
+  InspectTooLarge(size~ : Int64)
   InspectOk(real_path~ : String, size~ : Int64)
+}
+
+///|
+priv enum PreparedPolicyFileMeta {
+  PreparedRead(
+    path~ : String,
+    is_rego~ : Bool,
+    raw_text~ : String,
+    base_root~ : @core.FolderPath,
+    required_root~ : @core.FolderPath,
+  )
+  PreparedTooLarge(
+    path~ : String,
+    is_rego~ : Bool,
+    size_bytes~ : Int64,
+    limit_bytes~ : Int64,
+  )
+  PreparedUnreadable(path~ : String, is_rego~ : Bool, reason~ : String)
+}
+
+///|
+priv struct LoadedBundleRuleMeta {
+  has_layer : Bool
+  index_rel : String
+  own_settings : @packs.KbSettings
+  own_problems : ReadOnlyArray[@packs.SettingProblem]
+  index_failed : String?
+  file_metas : ReadOnlyArray[(PreparedPolicyFileMeta, String?)]
 }
 
 ///|
@@ -35,10 +64,130 @@ fn resolve_candidate_path(
 
 ///|
 fn server_policy_path_style() -> @packs.PolicyPathStyle {
-  match @async.platform {
+  match machine_platform() {
     Windows => Windows
-    Linux | MacOS => Posix
+    Linux | MacOs => Posix
   }
+}
+
+///|
+priv enum ContainedPathCheck {
+  PathMissing
+  PathContained(real~ : @core.FolderPath)
+  PathOutsideRoot
+  PathError(String)
+}
+
+///|
+/// Walks upward from `target.parent()` to the nearest existing ancestor
+/// inside `base_root`/`required_root` and returns `true` when that ancestor
+/// resolves outside `required_root` or cannot be proven contained (such as a
+/// dangling ancestor symlink).
+async fn ancestors_escape_root(
+  target : @core.FolderPath,
+  base_root : @core.FolderPath,
+  required_root : @core.FolderPath,
+  path_style : @packs.PolicyPathStyle,
+) -> Bool noraise {
+  let root_str = required_root.to_string()
+  let mut cur_opt = target.parent()
+  while cur_opt is Some(cur) {
+    if cur.same_folder(required_root) {
+      return false
+    }
+    let cur_str = cur.to_string()
+    let lkind_res : Result[@fs.FileKind, Error] = Ok(
+      @fs.kind(cur_str, follow_symlink=false),
+    ) catch {
+      err => Err(err)
+    }
+    match lkind_res {
+      Err(err) if is_missing(err) => {
+        if cur.same_folder(base_root) {
+          return false
+        }
+        cur_opt = cur.parent()
+      }
+      Err(_) => return true
+      Ok(_) => {
+        let real_res : Result[@core.FolderPath, Error] = Ok(real_path(cur)) catch {
+          err => Err(err)
+        }
+        match real_res {
+          Ok(real_anc) =>
+            return !@packs.policy_path_contained_in(
+              real_anc.to_string(),
+              root_str,
+              style=Some(path_style),
+            )
+          Err(_) => return true
+        }
+      }
+    }
+  }
+  false
+}
+
+///|
+/// Verifies unresolved containment, ancestor symlink containment, and real-path
+/// containment of `target` inside `required_root` without leaking whether an
+/// out-of-root target exists (uniform `PathOutsideRoot` for both existing and
+/// dangling symlink escapes and for missing paths beneath escaping ancestor
+/// symlinks).
+async fn resolve_contained_path(
+  target : @core.FolderPath,
+  base_root : @core.FolderPath,
+  required_root : @core.FolderPath,
+  path_style : @packs.PolicyPathStyle,
+) -> ContainedPathCheck noraise {
+  let target_str = target.to_string()
+  let base_root_str = base_root.to_string()
+  let root_str = required_root.to_string()
+  if !@packs.policy_path_contained_in(
+      target_str,
+      base_root_str,
+      style=Some(path_style),
+    ) &&
+    !@packs.policy_path_contained_in(
+      target_str,
+      root_str,
+      style=Some(path_style),
+    ) {
+    return PathOutsideRoot
+  }
+  let lkind = @fs.kind(target_str, follow_symlink=false) catch {
+    err if is_missing(err) =>
+      if ancestors_escape_root(target, base_root, required_root, path_style) {
+        return PathOutsideRoot
+      } else {
+        return PathMissing
+      }
+    err =>
+      if ancestors_escape_root(target, base_root, required_root, path_style) {
+        return PathOutsideRoot
+      } else {
+        return PathError(reason_of(err))
+      }
+  }
+  let real = real_path(target) catch {
+    err =>
+      if lkind is SymLink ||
+        ancestors_escape_root(target, base_root, required_root, path_style) {
+        return PathOutsideRoot
+      } else if is_missing(err) {
+        return PathMissing
+      } else {
+        return PathError(reason_of(err))
+      }
+  }
+  if !@packs.policy_path_contained_in(
+      real.to_string(),
+      root_str,
+      style=Some(path_style),
+    ) {
+    return PathOutsideRoot
+  }
+  PathContained(real~)
 }
 
 ///|
@@ -53,52 +202,19 @@ async fn inspect_policy_file_checked(
   required_root : @core.FolderPath,
 ) -> PolicyFileInspect noraise {
   let path_style = server_policy_path_style()
-  let target_str = target.to_string()
-  let base_root_str = base_root.to_string()
   let root_str = required_root.to_string()
-  if !@packs.policy_path_contained_in(
-      target_str,
-      base_root_str,
-      style=Some(path_style),
-    ) &&
-    !@packs.policy_path_contained_in(
-      target_str,
-      root_str,
-      style=Some(path_style),
-    ) {
-    return InspectRefused(
-      @packs.PolicyFileError::OutsideRoot(path=display_path, root=root_str).message(),
-    )
-  }
-  let _ = @fs.kind(target_str, follow_symlink=false) catch {
-    err if is_missing(err) => return InspectMissing
-    err =>
+  let real = match
+    resolve_contained_path(target, base_root, required_root, path_style) {
+    PathMissing => return InspectMissing
+    PathOutsideRoot =>
       return InspectRefused(
-        "cannot inspect `\{display_path}`: \{reason_of(err)}",
+        @packs.PolicyFileError::OutsideRoot(path=display_path, root=root_str).message(),
       )
-  }
-  let real = real_path(target) catch {
-    err if is_missing(err) =>
-      return InspectRefused(
-        "refused policy file `\{display_path}`: target does not exist",
-      )
-    err =>
-      return InspectRefused(
-        "cannot resolve real path of `\{display_path}`: \{reason_of(err)}",
-      )
+    PathError(msg) =>
+      return InspectRefused("cannot inspect `\{display_path}`: \{msg}")
+    PathContained(real~) => real
   }
   let real_str = real.to_string()
-  // Check containment BEFORE opening or inspecting the target file so an
-  // escaping symlink never touches out-of-workspace files.
-  if !@packs.policy_path_contained_in(
-      real_str,
-      root_str,
-      style=Some(path_style),
-    ) {
-    return InspectRefused(
-      @packs.PolicyFileError::OutsideRoot(path=display_path, root=root_str).message(),
-    )
-  }
   let fs_kind = @fs.kind(real_str, follow_symlink=true) catch {
     err =>
       return InspectRefused(
@@ -135,6 +251,8 @@ async fn inspect_policy_file_checked(
       size~,
       style=Some(path_style),
     ) {
+    Err(@packs.PolicyFileError::TooLarge(size=sz, ..)) =>
+      InspectTooLarge(size=sz)
     Err(err) => InspectRefused(err.message())
     Ok(_) => InspectOk(real_path=real_str, size~)
   }
@@ -175,6 +293,14 @@ async fn read_policy_file_checked(
     inspect_policy_file_checked(display_path~, target, base_root, required_root) {
     InspectMissing => PolicyMissing
     InspectRefused(reason) => PolicyRefused(reason)
+    InspectTooLarge(size~) =>
+      PolicyRefused(
+        @packs.PolicyFileError::TooLarge(
+          path=display_path,
+          size~,
+          limit=@packs.max_policy_file_bytes,
+        ).message(),
+      )
     InspectOk(real_path~, ..) =>
       read_inspected_policy_file(
         display_path~,
@@ -206,76 +332,146 @@ fn make_server_source_size(bytes : Int64) -> @packs.SourceByteSize {
 
 ///|
 /// Prepares one candidate rule pack or standalone `.rego` file for `ADMIT-1`
-/// admission-limited loading: runs containment/kind/2-MiB checks first, and
+/// admission-limited loading: runs containment/kind/size checks first, and
 /// reads bytes ONLY when the candidate fits within both the 256-source slot cap
-/// and the 262,144-byte admission cap.
+/// and the 262,144-byte admission cap. Also returns `PreparedPolicyFileMeta`
+/// so `read_rule_plan` never re-reads policy files from disk.
 async fn prepare_server_candidate_source(
   display_path : String,
   base : @core.FolderPath,
   required_root : @core.FolderPath,
   slot_index : Int32,
   on_policy_file_read : ((String) -> Unit)?,
-) -> @packs.CandidateSource noraise {
+) -> (@packs.CandidateSource, PreparedPolicyFileMeta) noraise {
   let origin = make_server_pack_origin(display_path)
-  let kind : @packs.CandidateSourceKind = if display_path.has_suffix(".rego") {
+  let is_rego = display_path.has_suffix(".rego")
+  let kind : @packs.CandidateSourceKind = if is_rego {
     StandaloneRego
   } else {
     YamlPack
   }
   if slot_index >= @packs.admission_max_sources {
-    return @packs.CandidateSource(
-      origin~,
-      kind~,
-      size=make_server_source_size(0L),
-      read_text=() => Err("slot cap exceeded; source must not be opened"),
+    let reason = "rule plan exceeds the limit of \{@packs.admission_max_sources} sources"
+    return (
+      @packs.CandidateSource(origin~, kind~, size=make_server_source_size(0L), read_text=() => {
+        Err("slot cap exceeded; source must not be opened")
+      }),
+      PreparedUnreadable(path=display_path, is_rego~, reason~),
     )
   }
   guard resolve_candidate_path(base, display_path) is Some(target) else {
-    return @packs.CandidateSource(
-      origin~,
-      kind~,
-      size=make_server_source_size(0L),
-      read_text=() => Err("invalid policy file path `\{display_path}`"),
+    let reason = "invalid policy file path `\{display_path}`"
+    return (
+      @packs.CandidateSource(origin~, kind~, size=make_server_source_size(0L), read_text=() => {
+        Err(reason)
+      }),
+      PreparedUnreadable(path=display_path, is_rego~, reason~),
     )
   }
   match
     inspect_policy_file_checked(display_path~, target, base, required_root) {
-    InspectMissing =>
-      @packs.CandidateSource(origin~, kind~, size=make_server_source_size(0L), read_text=() => {
-        Err("file not found: `\{display_path}`")
-      })
+    InspectMissing => {
+      let reason = "file not found: `\{display_path}`"
+      (
+        @packs.CandidateSource(
+          origin~,
+          kind~,
+          size=make_server_source_size(0L),
+          read_text=() => Err(reason),
+        ),
+        PreparedUnreadable(path=display_path, is_rego~, reason~),
+      )
+    }
     InspectRefused(reason) =>
-      @packs.CandidateSource(origin~, kind~, size=make_server_source_size(0L), read_text=() => {
-        Err(reason)
-      })
-    InspectOk(real_path~, size~) =>
-      if size > @packs.admission_max_source_bytes {
+      (
+        @packs.CandidateSource(
+          origin~,
+          kind~,
+          size=make_server_source_size(0L),
+          read_text=() => Err(reason),
+        ),
+        PreparedUnreadable(path=display_path, is_rego~, reason~),
+      )
+    InspectTooLarge(size~) =>
+      (
         @packs.CandidateSource(
           origin~,
           kind~,
           size=make_server_source_size(size),
           read_text=() => Err("size cap exceeded; source must not be read"),
+        ),
+        PreparedTooLarge(
+          path=display_path,
+          is_rego~,
+          size_bytes=size,
+          limit_bytes=@packs.admission_max_source_bytes,
+        ),
+      )
+    InspectOk(real_path~, size~) =>
+      if size > @packs.admission_max_source_bytes {
+        (
+          @packs.CandidateSource(
+            origin~,
+            kind~,
+            size=make_server_source_size(size),
+            read_text=() => Err("size cap exceeded; source must not be read"),
+          ),
+          PreparedTooLarge(
+            path=display_path,
+            is_rego~,
+            size_bytes=size,
+            limit_bytes=@packs.admission_max_source_bytes,
+          ),
         )
       } else {
         if on_policy_file_read is Some(hook) {
           hook(display_path)
         }
-        let read_result : Result[String, String] = match
+        match
           read_inspected_policy_file(
             display_path~,
             real_path,
             @packs.admission_max_source_bytes,
           ) {
-          PolicyText(text) => Ok(text)
-          PolicyMissing => Err("file not found: `\{display_path}`")
-          PolicyRefused(reason) => Err(reason)
+          PolicyText(text) =>
+            (
+              @packs.CandidateSource(
+                origin~,
+                kind~,
+                size=make_server_source_size(size),
+                read_text=() => Ok(text),
+              ),
+              PreparedRead(
+                path=display_path,
+                is_rego~,
+                raw_text=text,
+                base_root=base,
+                required_root~,
+              ),
+            )
+          PolicyMissing => {
+            let reason = "file not found: `\{display_path}`"
+            (
+              @packs.CandidateSource(
+                origin~,
+                kind~,
+                size=make_server_source_size(size),
+                read_text=() => Err(reason),
+              ),
+              PreparedUnreadable(path=display_path, is_rego~, reason~),
+            )
+          }
+          PolicyRefused(reason) =>
+            (
+              @packs.CandidateSource(
+                origin~,
+                kind~,
+                size=make_server_source_size(size),
+                read_text=() => Err(reason),
+              ),
+              PreparedUnreadable(path=display_path, is_rego~, reason~),
+            )
         }
-        @packs.CandidateSource(
-          origin~,
-          kind~,
-          size=make_server_source_size(size),
-          read_text=() => read_result,
-        )
       }
   }
 }
@@ -508,9 +704,11 @@ fn okf_conformance_of(bundle : @okf.Bundle) -> @okf.RuleSet {
 ///|
 priv struct PreparedBundleMeta {
   root_rel : String
+  index_rel : String
   label : @okf.BundleLabel
   bundle : @okf.Bundle
   own : @packs.KbSettings
+  own_problems : ReadOnlyArray[@packs.SettingProblem]
   index_failed : String?
   truncated : Bool
   extra_problems : Array[String]
@@ -524,6 +722,10 @@ priv struct LoadedWorkspaceRulePlans {
   root_plan : @packs.RulePlan
   bundles : Array[@core.ScoringBundleInput]
   root_extra_problems : Array[String]
+  root_setting_problems : ReadOnlyArray[@packs.SettingProblem]
+  root_file_metas : ReadOnlyArray[(PreparedPolicyFileMeta, String?)]
+  bundle_rule_metas : Map[String, LoadedBundleRuleMeta]
+  all_skip_dirs : ReadOnlyArray[String]
   lexicon : @ears.Lexicon?
   lexicon_problems : Array[@app.WireViewProblem]
   limits : @packs.RegoClassifierLimits
@@ -687,6 +889,7 @@ async fn load_workspace_rule_plans(
   let openspec = @openspec.OpenSpecProfile(lexicon?)
   let cfg = load_committed_project_config(paths)
   let root_extra_problems : Array[String] = []
+  let root_setting_problems_arr : Array[@packs.SettingProblem] = []
   let root_pack_paths : Array[String] = []
   let (effective_settings, config_failure) : (
     @packs.KbSettings,
@@ -695,6 +898,7 @@ async fn load_workspace_rule_plans(
     Failed(file~, reason~) => (@packs.KbSettings::empty(), Some((file, reason)))
     Loaded(settings~, problems~) => {
       for p in problems {
+        root_setting_problems_arr.push(p)
         let where_ = match p.origin {
           Some(o) => " (\{o})"
           None => ""
@@ -806,9 +1010,11 @@ async fn load_workspace_rule_plans(
     }
     prepared_bundles.push({
       root_rel: b_root,
+      index_rel,
       label,
       bundle: loaded_bundle,
       own,
+      own_problems: ReadOnlyArray::from_array(own_problems),
       index_failed,
       truncated: b_truncated,
       extra_problems: b_extra,
@@ -823,8 +1029,9 @@ async fn load_workspace_rule_plans(
   // PolicyRoot so separate bundles do not exhaust one another's 256-source or
   // 128-classifier budgets (ADMIT-1).
   let root_candidates : Array[@packs.CandidateSource] = []
+  let raw_root_metas : Array[PreparedPolicyFileMeta] = []
   for i, path in root_pack_paths {
-    let cand = prepare_server_candidate_source(
+    let (cand, meta) = prepare_server_candidate_source(
       path,
       paths.root,
       paths.real_root,
@@ -832,6 +1039,7 @@ async fn load_workspace_rule_plans(
       on_policy_file_read,
     )
     root_candidates.push(cand)
+    raw_root_metas.push(meta)
   }
   let root_only_load = @packs.load_plan_rule_sources(
     @packs.PlanSourceCandidates(
@@ -841,10 +1049,35 @@ async fn load_workspace_rule_plans(
     ),
   )
   let ordered_root_arr : Array[@packs.RuleSource] = []
-  for entry in root_only_load.entries {
+  let root_file_metas_arr : Array[(PreparedPolicyFileMeta, String?)] = []
+  for i, entry in root_only_load.entries {
+    let meta = raw_root_metas[i]
     match entry {
-      Admitted(a) => ordered_root_arr.push(a.compiled)
-      Refused(r) => ordered_root_arr.push(r.to_rule_source())
+      Admitted(a) => {
+        ordered_root_arr.push(a.compiled)
+        root_file_metas_arr.push((meta, None))
+      }
+      Refused(r) => {
+        ordered_root_arr.push(r.to_rule_source())
+        let (final_meta, adm_err) : (PreparedPolicyFileMeta, String?) = match
+          r.refusal {
+          SourceTooLarge(size~, limit_bytes~) =>
+            (
+              PreparedTooLarge(
+                path=r.origin.to_string(),
+                is_rego=r.kind is StandaloneRego,
+                size_bytes=size.bytes(),
+                limit_bytes~,
+              ),
+              None,
+            )
+          TooManySources(_) | TooManyRegoClassifiers(..) =>
+            (meta, Some(r.message()))
+          PackOrRegoError(_) | ReadFailed(_) | ParseOrCompileFailed(_) =>
+            (meta, None)
+        }
+        root_file_metas_arr.push((final_meta, adm_err))
+      }
     }
   }
   let ordered_root_sources = ReadOnlyArray::from_array(ordered_root_arr[:])
@@ -867,6 +1100,7 @@ async fn load_workspace_rule_plans(
 
   let bundles : Array[@core.ScoringBundleInput] = []
   let bundle_layers : Map[String, Array[@packs.Layer]] = Map([])
+  let bundle_rule_metas : Map[String, LoadedBundleRuleMeta] = Map([])
 
   if has_openspec {
     let (os_files, os_truncated) = read_bundle_markdown_files(
@@ -920,42 +1154,54 @@ async fn load_workspace_rule_plans(
           ),
         )
         bundle_layers["openspec"] = []
+        bundle_rule_metas["openspec"] = {
+          has_layer: false,
+          index_rel: "openspec/index.md",
+          own_settings: @packs.KbSettings::empty(),
+          own_problems: [],
+          index_failed: None,
+          file_metas: [],
+        }
       }
     }
   }
 
   for meta in prepared_bundles {
     let b_cands : Array[@packs.CandidateSource] = []
+    let raw_b_metas : Array[PreparedPolicyFileMeta] = []
     let mut b_slot = root_candidates.length()
     for text in meta.pack_paths {
-      let cand = match (meta.bundle_folder, meta.real_bundle_root) {
+      let (cand, fmeta) = match (meta.bundle_folder, meta.real_bundle_root) {
         (Some(bf), Some(rbr)) =>
           prepare_server_candidate_source(
             text, bf, rbr, b_slot, on_policy_file_read,
           )
         _ => {
           let origin = make_server_pack_origin(text)
-          let kind : @packs.CandidateSourceKind = if text.has_suffix(".rego") {
+          let is_rego = text.has_suffix(".rego")
+          let kind : @packs.CandidateSourceKind = if is_rego {
             StandaloneRego
           } else {
             YamlPack
           }
-          @packs.CandidateSource(
-            origin~,
-            kind~,
-            size=make_server_source_size(0L),
-            read_text=() => {
-              Err(
-                "refused policy file `\{text}`: cannot resolve real path of bundle root `\{meta.root_rel}`",
-              )
-            },
+          let reason = "refused policy file `\{text}`: cannot resolve real path of bundle root `\{meta.root_rel}`"
+          (
+            @packs.CandidateSource(
+              origin~,
+              kind~,
+              size=make_server_source_size(0L),
+              read_text=() => Err(reason),
+            ),
+            PreparedUnreadable(path=text, is_rego~, reason~),
           )
         }
       }
       b_cands.push(cand)
+      raw_b_metas.push(fmeta)
       b_slot += 1
     }
     let b_sources : Array[@packs.RuleSource] = []
+    let b_file_metas_arr : Array[(PreparedPolicyFileMeta, String?)] = []
     if !b_cands.is_empty() {
       let b_load = @packs.load_plan_rule_sources(
         @packs.PlanSourceCandidates(
@@ -964,18 +1210,47 @@ async fn load_workspace_rule_plans(
           command_line=[],
         ),
       )
+      let mut b_meta_idx = 0
       for entry in b_load.entries {
         match entry {
-          Admitted(a) if a.layer == BundleLayer(meta.label) =>
+          Admitted(a) if a.layer == BundleLayer(meta.label) => {
             b_sources.push(a.compiled)
-          Refused(r) if r.layer == BundleLayer(meta.label) =>
+            if b_meta_idx < raw_b_metas.length() {
+              b_file_metas_arr.push((raw_b_metas[b_meta_idx], None))
+              b_meta_idx += 1
+            }
+          }
+          Refused(r) if r.layer == BundleLayer(meta.label) => {
             b_sources.push(r.to_rule_source())
+            if b_meta_idx < raw_b_metas.length() {
+              let fmeta = raw_b_metas[b_meta_idx]
+              b_meta_idx += 1
+              let (final_meta, adm_err) : (PreparedPolicyFileMeta, String?) = match
+                r.refusal {
+                SourceTooLarge(size~, limit_bytes~) =>
+                  (
+                    PreparedTooLarge(
+                      path=r.origin.to_string(),
+                      is_rego=r.kind is StandaloneRego,
+                      size_bytes=size.bytes(),
+                      limit_bytes~,
+                    ),
+                    None,
+                  )
+                TooManySources(_) | TooManyRegoClassifiers(..) =>
+                  (fmeta, Some(r.message()))
+                PackOrRegoError(_) | ReadFailed(_) | ParseOrCompileFailed(_) =>
+                  (fmeta, None)
+              }
+              b_file_metas_arr.push((final_meta, adm_err))
+            }
+          }
           _ => ()
         }
       }
     }
-    let layers : Array[@packs.Layer] = if meta.index_failed is Some(_) ||
-      meta.own.is_empty() {
+    let has_layer = meta.index_failed is None && !meta.own.is_empty()
+    let layers : Array[@packs.Layer] = if !has_layer {
       []
     } else {
       [
@@ -985,6 +1260,7 @@ async fn load_workspace_rule_plans(
           severities=meta.own.severities[:],
           weights=meta.own.weights[:],
           disabled=meta.own.disabled[:],
+          provenance=meta.own.origins[:],
         ),
       ]
     }
@@ -1017,11 +1293,23 @@ async fn load_workspace_rule_plans(
       ),
     )
     bundle_layers[meta.root_rel] = layers
+    bundle_rule_metas[meta.root_rel] = {
+      has_layer,
+      index_rel: meta.index_rel,
+      own_settings: meta.own,
+      own_problems: meta.own_problems,
+      index_failed: meta.index_failed,
+      file_metas: ReadOnlyArray::from_array(b_file_metas_arr),
+    }
   }
   {
     root_plan,
     bundles,
     root_extra_problems,
+    root_setting_problems: ReadOnlyArray::from_array(root_setting_problems_arr),
+    root_file_metas: ReadOnlyArray::from_array(root_file_metas_arr),
+    bundle_rule_metas,
+    all_skip_dirs: ReadOnlyArray::from_array(all_skip),
     lexicon,
     lexicon_problems,
     limits,

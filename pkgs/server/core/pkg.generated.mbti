@@ -29,15 +29,41 @@ pub let base_purpose_pack_yaml : String
 
 pub fn build_server_policy_layer(@packs.KbSettings, openspec~ : @openspec.OpenSpecProfile, dictionary~ : DictionaryProfile, loaded_root_sources? : Map[String, @packs.RuleSource], ordered_root_sources? : ArrayView[@packs.RuleSource]) -> @packs.PolicyLayer
 
+pub fn build_workspace_rule_plan(workspace~ : @app.WorkspaceId, scope~ : @app.WireRuleScope, root~ : RulePlanRootInput, gates~ : @app.WireGatePolicy, bundles? : ReadOnlyArray[RulePlanBundleInput], stray_docs? : ReadOnlyArray[(String, String)], options? : RulePlanEvalOptions) -> @app.WireRulePlanReply raise RulePlanScopeError
+
+pub fn bundle_location_key(String) -> String
+
+pub fn change_result_to_wire(@packs.ChangeResult) -> @app.WireChangeResult
+
+pub fn change_source_to_wire(@packs.ChangeSource) -> @app.WireChangeSource
+
+pub fn code_point_compare(String, String) -> Int32
+
 pub fn comments_actor(FolderPath) -> Inquiry[@resource.Actor]
 
 pub let committed_project_config_files : ReadOnlyArray[String]
 
 pub fn compose_workspace_sources(@app.WorkspaceId, FolderPath, SourceAdapters, MountProviders, ReadOnlyArray[EvaluatedMount], ReadOnlyArray[@app.SourceProblem], strategies? : BundleDiscoveryStrategies, plan? : DiscoveryPlan) -> Inquiry[DomainWorkspaceSources]
 
+pub fn counted_facts_to_wire(@packs.CountedFacts) -> @app.WireCountedFacts
+
 pub fn default_bundle_strategies() -> BundleDiscoveryStrategies
 
+pub fn default_gate_policy_digest() -> String
+
+pub fn default_gate_policy_text() -> String
+
+pub let default_gate_specs : ReadOnlyArray[GateSpec]
+
 pub fn default_intent_adapters() -> Array[&@intent.IntentAdapter]
+
+pub let default_max_fixture_bytes : Int64
+
+pub let default_max_fixture_files : Int32
+
+pub let default_max_rego_test_steps : Int64
+
+pub let default_max_reply_bytes : Int64
 
 pub fn default_mount_providers() -> MountProviders
 
@@ -101,6 +127,8 @@ pub let jsonl_attributes_line : String
 
 pub fn last_opened(ArrayView[@app.Project]) -> @app.Project?
 
+pub fn layer_step_to_wire(@packs.LayerStep) -> @app.WireLayerStep
+
 pub fn lines_to_append(String, ArrayView[String]) -> Array[String]
 
 pub fn linux_data_folder(Map[String, String]) -> FolderPath raise BaseFolderError
@@ -115,9 +143,13 @@ pub let max_diagnostic_summary_chars : Int32
 
 pub fn merge_local_concept_turtle(String, pref_label~ : String, definition~ : String, alt_labels? : ReadOnlyArray[String]) -> String raise DictionaryConceptError
 
+pub fn merge_problem_to_wire(@packs.MergeProblem) -> @app.WireRulePlanProblem
+
 pub fn mount_refusal_summary(@app.MountRefusalReason) -> String
 
 pub fn nearest_project(ArrayView[@app.Project], FolderPath) -> @app.Project?
+
+pub fn not_applied_reason_to_wire(@packs.NotAppliedReason) -> @app.WireNotAppliedReason
 
 pub fn notes_log_lines(String) -> Array[String]
 
@@ -129,7 +161,11 @@ pub fn parse_offset_datetime(String) -> @app.UnixMillis raise TimestampError
 
 pub fn parse_workflow_toml(String, origin? : String) -> (@app.WireWorkflowConfig, Array[String])
 
+pub fn planned_rule_to_wire(@packs.PlannedRule, policy_key~ : String, finding_count~ : Int32, findings~ : ReadOnlyArray[@app.WireRuleFinding]) -> @app.WirePlannedRule
+
 pub fn project_id_of(Anchor) -> @app.ProjectId
+
+pub fn refusal_reason_to_wire(@packs.RefusalReason) -> @app.WireRefusalReason
 
 pub fn rego_gate_input_of(@app.WireIntentItem, @scoring.Scorecard, @app.WireWorkflowConfig, Int32) -> @value.Value
 
@@ -145,7 +181,13 @@ pub fn resource_view_to_wire(ViewOutcome, extra_problems? : ArrayView[@app.WireV
 
 pub fn rubric_to_wire(@scoring.Rubric) -> @app.WireRubric
 
+pub fn rule_change_to_wire(@packs.RuleChange) -> @app.WireRuleChange
+
+pub fn rule_layer_to_wire(@packs.LayerOrigin) -> @app.WireRuleLayer
+
 pub fn rule_problem_to_wire(@scoring.RuleProblem) -> @app.WireRuleProblem
+
+pub fn rule_severity_to_wire(@okf.Severity) -> @app.WireRuleSeverity
 
 pub fn scorecard_to_wire(target~ : @app.ScorecardTarget, card~ : @scoring.Scorecard, rubric~ : @scoring.Rubric, container? : @app.WireContainerSummary, problems? : ArrayView[String]) -> @app.ScorecardReply
 
@@ -167,6 +209,8 @@ pub fn source_id_in_tree(@app.WorkspaceId, @app.AdapterId, @app.SourceName, @app
 
 pub fn source_id_mounted(@app.WorkspaceId, @app.TrustTier, @app.MountKind?, @app.SourceName) -> @app.SourceId
 
+pub fn step_change_to_wire(@packs.StepChange) -> @app.WireStepChange
+
 pub fn trust_tier_of_file_role(@moon-lander-config.FileRole) -> @app.TrustTier
 
 pub fn unlock_call(FolderPath) -> UnlockCall raise TreeRemovalError
@@ -177,7 +221,11 @@ pub fn upsert_ui_panels_toml(String, @app.PanelDockConfig) -> String
 
 pub fn validate_config_file_content(FolderPath, String) -> Unit raise ConfigFileSyntaxError
 
+pub fn wire_gate_policy_of(Result[WorkspaceScorecards, String]) -> @app.WireGatePolicy
+
 pub fn with_jsonl_attributes(String) -> String?
+
+pub fn workspace_bundle_source_id(@app.WorkspaceId, String) -> @app.SourceId raise @app.TreePathError
 
 pub fn workspace_id_of(FolderPath) -> @app.WorkspaceId
 
@@ -294,6 +342,24 @@ pub fn ProjectRefError::to_repr(Self) -> @debug.Repr
 pub(all) suberror ReadLimitError {
   InvalidReadLimit(value~ : Int32)
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror RulePlanLimitsError {
+  NegativeLimit(field~ : RulePlanLimitField, value~ : Int64)
+  NonPositiveReplyLimit(value~ : Int64)
+}
+pub fn RulePlanLimitsError::equal(Self, Self) -> Bool
+pub fn RulePlanLimitsError::not_equal(Self, Self) -> Bool
+pub fn RulePlanLimitsError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror RulePlanScopeError {
+  UnknownBundleScope(source~ : @app.SourceId)
+}
+pub fn RulePlanScopeError::equal(Self, Self) -> Bool
+pub fn RulePlanScopeError::message(Self) -> String
+pub fn RulePlanScopeError::not_equal(Self, Self) -> Bool
+pub fn RulePlanScopeError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror SecretError {
@@ -488,6 +554,16 @@ pub(all) enum CommittedProjectKbConfig {
 pub fn CommittedProjectKbConfig::equal(Self, Self) -> Bool
 pub fn CommittedProjectKbConfig::not_equal(Self, Self) -> Bool
 pub fn CommittedProjectKbConfig::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CompanionRegoTest {
+  Absent
+  Loaded(path~ : String, raw_text~ : String)
+  Refused(path~ : String, reason~ : String)
+}
+pub fn CompanionRegoTest::equal(Self, Self) -> Bool
+pub fn CompanionRegoTest::not_equal(Self, Self) -> Bool
+pub fn CompanionRegoTest::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ConfigFilesResolution {
@@ -828,6 +904,17 @@ pub fn FolderPathDeriver::infer(Self, Located) -> Inquiry[DerivedMetadata]
 pub impl MetadataDeriver for FolderPathDeriver
 
 #derive(Eq, @debug.Debug)
+pub struct GateSpec {
+  rego_rule : String
+  name : String
+  description : String
+  in_allow : Bool
+}
+pub fn GateSpec::equal(Self, Self) -> Bool
+pub fn GateSpec::not_equal(Self, Self) -> Bool
+pub fn GateSpec::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct GitSetting {
   name : String
   value : String
@@ -1067,11 +1154,31 @@ pub fn OpenSpecSourceAdapter::id(Self) -> @app.AdapterId
 pub impl SourceAdapter for OpenSpecSourceAdapter
 
 #derive(Eq, @debug.Debug)
+pub(all) enum PackFixtureSnapshot {
+  Loaded(ReadOnlyArray[(String, String)])
+  Failed(path~ : String, reason~ : String)
+  LimitReached
+}
+pub fn PackFixtureSnapshot::equal(Self, Self) -> Bool
+pub fn PackFixtureSnapshot::not_equal(Self, Self) -> Bool
+pub fn PackFixtureSnapshot::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Platform {
   Windows
   MacOs
   Linux
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PolicyFileInput {
+  Read(path~ : String, is_rego~ : Bool, raw_text~ : String, admission_refusal~ : String?, fixtures~ : ReadOnlyArray[(String, PackFixtureSnapshot)], companion_rego_test~ : CompanionRegoTest)
+  TooLarge(path~ : String, is_rego~ : Bool, size_bytes~ : Int64, limit_bytes~ : Int64)
+  Unreadable(path~ : String, is_rego~ : Bool, reason~ : String)
+}
+pub fn PolicyFileInput::equal(Self, Self) -> Bool
+pub fn PolicyFileInput::not_equal(Self, Self) -> Bool
+pub fn PolicyFileInput::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 type Port
@@ -1150,6 +1257,64 @@ pub(all) enum RecordDamage {
 pub fn RecordDamage::equal(Self, Self) -> Bool
 pub fn RecordDamage::not_equal(Self, Self) -> Bool
 pub fn RecordDamage::to_repr(Self) -> @debug.Repr
+
+pub struct RulePlanBundleInput {
+  root_rel : String
+  source : @app.SourceId
+  bundle : @okf.Bundle
+  plan : @packs.RulePlan
+  has_layer : Bool
+  index_rel : String
+  own_settings : @packs.KbSettings
+  own_problems : ReadOnlyArray[@packs.SettingProblem]
+  index_failed : String?
+  file_inputs : ReadOnlyArray[PolicyFileInput]
+}
+pub fn RulePlanBundleInput::RulePlanBundleInput(root_rel~ : String, source~ : @app.SourceId, bundle~ : @okf.Bundle, plan~ : @packs.RulePlan, has_layer? : Bool, index_rel? : String, own_settings? : @packs.KbSettings, own_problems? : ArrayView[@packs.SettingProblem], index_failed? : String, file_inputs? : ArrayView[PolicyFileInput]) -> Self
+
+pub struct RulePlanEvalOptions {
+  lexicon : @ears.Lexicon?
+  precomputed_views : Map[String, (@text.DocumentText, @view.ResourceView)]?
+  classifier_limits : @packs.RegoClassifierLimits
+  limits : RulePlanLimits
+  clock : &@okf.Clock
+}
+pub fn RulePlanEvalOptions::RulePlanEvalOptions(lexicon? : @ears.Lexicon, precomputed_views? : Map[String, (@text.DocumentText, @view.ResourceView)], classifier_limits? : @packs.RegoClassifierLimits, limits? : RulePlanLimits, clock? : &@okf.Clock) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RulePlanLimitField {
+  MaxFixtureFiles
+  MaxFixtureBytes
+  MaxRegoTestSteps
+  MaxReplyBytes
+}
+pub fn RulePlanLimitField::equal(Self, Self) -> Bool
+pub fn RulePlanLimitField::not_equal(Self, Self) -> Bool
+pub fn RulePlanLimitField::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct RulePlanLimits {
+  // private fields
+}
+pub fn RulePlanLimits::RulePlanLimits(max_fixture_files? : Int32, max_fixture_bytes? : Int64, max_rego_test_steps? : Int64, max_reply_bytes? : Int64) -> Self raise RulePlanLimitsError
+pub fn RulePlanLimits::default() -> Self
+pub fn RulePlanLimits::equal(Self, Self) -> Bool
+pub fn RulePlanLimits::max_fixture_bytes(Self) -> Int64
+pub fn RulePlanLimits::max_fixture_files(Self) -> Int32
+pub fn RulePlanLimits::max_rego_test_steps(Self) -> Int64
+pub fn RulePlanLimits::max_reply_bytes(Self) -> Int64
+pub fn RulePlanLimits::not_equal(Self, Self) -> Bool
+pub fn RulePlanLimits::to_repr(Self) -> @debug.Repr
+
+pub struct RulePlanRootInput {
+  plan : @packs.RulePlan
+  settings : @packs.KbSettings
+  setting_problems : ReadOnlyArray[@packs.SettingProblem]
+  config_failure : (String, String)?
+  extra_problems : ReadOnlyArray[@app.WireRulePlanProblem]
+  file_inputs : ReadOnlyArray[PolicyFileInput]
+}
+pub fn RulePlanRootInput::RulePlanRootInput(plan~ : @packs.RulePlan, settings? : @packs.KbSettings, setting_problems? : ReadOnlyArray[@packs.SettingProblem], config_failure? : (String, String), extra_problems? : ReadOnlyArray[@app.WireRulePlanProblem], file_inputs? : ReadOnlyArray[PolicyFileInput]) -> Self
 
 pub struct ScoringBundleInput {
   root_rel : String

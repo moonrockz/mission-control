@@ -310,7 +310,7 @@ async test "policy file checks refuse folder, 3 MiB Rego file, bundle pack outsi
         .any(rp => {
           rp.rule == None &&
           rp.subject.contains("rules/big.rego") &&
-          rp.message.contains("2 MiB")
+          rp.message.contains("262144")
         }),
       )
 
@@ -1426,6 +1426,8 @@ async test "POSIX backslash directory symlink is refused by inspect_policy_file_
     match res {
       InspectRefused(msg) => assert_true(msg.contains("escapes"), msg~)
       InspectMissing => fail("expected InspectRefused, got InspectMissing")
+      InspectTooLarge(..) =>
+        fail("expected InspectRefused, got InspectTooLarge")
       InspectOk(..) => fail("expected InspectRefused, got InspectOk")
     }
   })
