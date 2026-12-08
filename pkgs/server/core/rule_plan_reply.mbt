@@ -1507,6 +1507,710 @@ fn committed_config_files_with_settings(
 
 ///|
 /// Pure assembly of a `WireRulePlanReply` for `scope` (`PolicyRoot` or a
+
+///|
+/// Immutable evaluation inputs shared across the phases of
+/// `build_workspace_rule_plan`.
+priv struct RulePlanEvalEnv {
+  workspace : @app.WorkspaceId
+  scope : @app.WireRuleScope
+  root_plan : @packs.RulePlan
+  sorted_bundles : Array[RulePlanBundleInput]
+  lexicon : @ears.Lexicon?
+  classifier_limits : @packs.RegoClassifierLimits
+  clock : &@okf.Clock
+}
+
+///|
+/// Mutable accumulators threaded across the phases of
+/// `build_workspace_rule_plan`. Keeping `env` and `state` separate keeps
+/// struct-construction and call-site register pressure low on all native
+/// targets (including Windows x86_64 debug).
+priv struct RulePlanBuildState {
+  all_bundle_ids : ReadOnlyArray[@app.SourceId]
+  bundle_source_ids : Map[String, @app.SourceId]
+  default_config_name : String
+  problems : Array[@app.WireRulePlanProblem]
+  omitted_test_keys : Array[String]
+  remaining_rego_steps : Ref[Int64]
+  policies : Array[@app.WirePolicy]
+  seen_policy_keys : Map[String, Bool]
+  root_source_keys : Map[String, String]
+  bundle_source_keys : Map[String, String]
+}
+
+///|
+fn RulePlanBuildState::new(
+  all_bundle_ids : ReadOnlyArray[@app.SourceId],
+  bundle_source_ids : Map[String, @app.SourceId],
+  default_config_name : String,
+  max_rego_test_steps : Int64,
+) -> RulePlanBuildState {
+  {
+    all_bundle_ids,
+    bundle_source_ids,
+    default_config_name,
+    problems: [],
+    omitted_test_keys: [],
+    remaining_rego_steps: Ref(max_rego_test_steps),
+    policies: [],
+    seen_policy_keys: Map([]),
+    root_source_keys: Map([]),
+    bundle_source_keys: Map([]),
+  }
+}
+
+///|
+priv struct RulePlanBuildCtx {
+  env : RulePlanEvalEnv
+  state : RulePlanBuildState
+}
+
+///|
+fn RulePlanBuildCtx::bundle_plans_having(
+  self : RulePlanBuildCtx,
+  source_name : String,
+) -> ReadOnlyArray[@app.SourceId] {
+  let ids : Array[@app.SourceId] = []
+  for b in self.env.sorted_bundles {
+    if plan_has_source(b.plan, source_name) {
+      ids.push(b.source)
+    }
+  }
+  ReadOnlyArray::from_array(ids)
+}
+
+///|
+fn collect_scope_problems(
+  ctx : RulePlanBuildCtx,
+  config_failure : (String, String)?,
+  extra_problems : ArrayView[@app.WireRulePlanProblem],
+  root_setting_problems : ArrayView[@packs.SettingProblem],
+) -> Unit {
+  if config_failure is Some((file, reason)) {
+    push_unique_problem(ctx.state.problems, File(path=file, reason~))
+  }
+  for ep in extra_problems {
+    push_unique_problem(ctx.state.problems, ep)
+  }
+  for sp in root_setting_problems {
+    push_unique_problem(
+      ctx.state.problems,
+      Setting(
+        path=sp.origin.unwrap_or(ctx.state.default_config_name),
+        key=sp.key,
+        message=sp.message,
+      ),
+    )
+  }
+  for b in ctx.env.sorted_bundles {
+    let in_scope = match ctx.env.scope {
+      PolicyRoot => true
+      Bundle(source~) => b.source == source
+    }
+    if in_scope {
+      if b.index_failed is Some(reason) {
+        push_unique_problem(ctx.state.problems, File(path=b.index_rel, reason~))
+      }
+      for sp in b.own_problems {
+        push_unique_problem(
+          ctx.state.problems,
+          Setting(path=b.index_rel, key=sp.key, message=sp.message),
+        )
+      }
+    }
+  }
+}
+
+///|
+fn push_root_builtin_policy(
+  ctx : RulePlanBuildCtx,
+  base_key : String,
+  name : String,
+  kind : @app.WirePolicyKind,
+  declared_rule_count : Int32,
+  in_root_plan : Bool,
+  in_bundle_plans : ReadOnlyArray[@app.SourceId],
+) -> Unit {
+  guard in_root_plan || !in_bundle_plans.is_empty() else { return }
+  let key = unique_policy_key(ctx.state.seen_policy_keys, base_key)
+  ctx.state.policies.push({
+    key,
+    name,
+    kind,
+    layer: PolicyRoot,
+    declared_rule_count,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: true,
+    replaces_scoring: [],
+    in_root_plan,
+    in_bundle_plans,
+    file: None,
+  })
+}
+
+///|
+fn assemble_root_policies(
+  ctx : RulePlanBuildCtx,
+  config_files : Array[String],
+  root_file_inputs : ArrayView[PolicyFileInput],
+) -> (Int32, Int32) {
+  // 2a. Policy root: Configuration
+  let config_key = unique_policy_key(ctx.state.seen_policy_keys, "root:config")
+  ctx.state.policies.push({
+    key: config_key,
+    name: ctx.state.default_config_name,
+    kind: Configuration,
+    layer: PolicyRoot,
+    declared_rule_count: 0,
+    change_count: Some(
+      count_setting_changes_for_layer(ctx.env.root_plan, PolicyRoot),
+    ),
+    files: Some(ReadOnlyArray::from_array(config_files)),
+    rules_can_have_weight: true,
+    replaces_scoring: [],
+    in_root_plan: true,
+    in_bundle_plans: ctx.state.all_bundle_ids,
+    file: None,
+  })
+
+  let openspec_profile = @openspec.OpenSpecProfile(lexicon?=ctx.env.lexicon)
+  let openspec_declared = profile_declared_rule_count(openspec_profile)
+  let openspec_quality_declared = profile_declared_rule_count(
+    @openspec.OpenSpecQualityProfile(profile=openspec_profile),
+  )
+  let dict_declared = profile_declared_rule_count(
+    DictionaryProfile(findings=[], audited_paths=[]),
+  )
+
+  // 2b. Policy root: openspec, openspec-quality, dictionary
+  push_root_builtin_policy(
+    ctx,
+    "root:profile:openspec",
+    "openspec",
+    Profile,
+    openspec_declared,
+    plan_has_source(ctx.env.root_plan, "openspec"),
+    ctx.bundle_plans_having("openspec"),
+  )
+  push_root_builtin_policy(
+    ctx,
+    "root:set:openspec-quality",
+    "openspec-quality",
+    BuiltInRuleSet,
+    openspec_quality_declared,
+    plan_has_source(ctx.env.root_plan, "openspec-quality"),
+    ctx.bundle_plans_having("openspec-quality"),
+  )
+  push_root_builtin_policy(
+    ctx,
+    "root:profile:dictionary",
+    "dictionary",
+    Profile,
+    dict_declared,
+    plan_has_source(ctx.env.root_plan, "dictionary"),
+    ctx.bundle_plans_having("dictionary"),
+  )
+
+  // 2c. Built-in OKF rule sets present in any plan of the workspace.
+  push_root_builtin_policy(
+    ctx,
+    "root:set:okf-v0.3",
+    "okf-v0.3",
+    BuiltInRuleSet,
+    @okf.okf_v03_conformance().rules().length(),
+    plan_has_source(ctx.env.root_plan, "okf-v0.3"),
+    ctx.bundle_plans_having("okf-v0.3"),
+  )
+  push_root_builtin_policy(
+    ctx,
+    "root:set:okf-v0.2",
+    "okf-v0.2",
+    BuiltInRuleSet,
+    @okf.okf_v02_conformance().rules().length(),
+    plan_has_source(ctx.env.root_plan, "okf-v0.2"),
+    ctx.bundle_plans_having("okf-v0.2"),
+  )
+
+  let adv_in_root = plan_has_source(ctx.env.root_plan, "okf-advisory") ||
+    plan_has_source(ctx.env.root_plan, "advisory")
+  let adv_in_bundles_arr : Array[@app.SourceId] = []
+  for b in ctx.env.sorted_bundles {
+    if plan_has_source(b.plan, "okf-advisory") ||
+      plan_has_source(b.plan, "advisory") {
+      adv_in_bundles_arr.push(b.source)
+    }
+  }
+  push_root_builtin_policy(
+    ctx,
+    "root:set:advisory",
+    "advisory",
+    BuiltInRuleSet,
+    @okf.advisory().rules().length(),
+    adv_in_root,
+    ReadOnlyArray::from_array(adv_in_bundles_arr),
+  )
+
+  // 2d. Policy root: Merge rules (from RulePlan::merge_rules()).
+  let merge_key = unique_policy_key(ctx.state.seen_policy_keys, "root:merge")
+  ctx.state.policies.push({
+    key: merge_key,
+    name: "merge",
+    kind: MergeRules,
+    layer: PolicyRoot,
+    declared_rule_count: ctx.env.root_plan.merge_rules().length(),
+    change_count: None,
+    files: None,
+    rules_can_have_weight: false,
+    replaces_scoring: [],
+    in_root_plan: true,
+    in_bundle_plans: ctx.state.all_bundle_ids,
+    file: None,
+  })
+
+  // 2e. Policy root: YAML rule packs and standalone Rego policies.
+  for fin in root_file_inputs {
+    let path = fin.path()
+    let is_rego = fin.is_rego()
+    let base_key = if is_rego {
+      "root:rego:\{path}"
+    } else {
+      "root:pack:\{path}"
+    }
+    let key = unique_policy_key(ctx.state.seen_policy_keys, base_key)
+    if !ctx.state.root_source_keys.contains(path) {
+      ctx.state.root_source_keys[path] = key
+    }
+    let (declared_rule_count, wire_file) = evaluate_policy_file_input(
+      key,
+      fin,
+      ctx.env.clock,
+      ctx.state.remaining_rego_steps,
+      ctx.state.problems,
+      ctx.state.omitted_test_keys,
+    )
+    let kind : @app.WirePolicyKind = if is_rego { RegoPolicy } else { RulePack }
+    ctx.state.policies.push({
+      key,
+      name: path,
+      kind,
+      layer: PolicyRoot,
+      declared_rule_count,
+      change_count: None,
+      files: None,
+      rules_can_have_weight: true,
+      replaces_scoring: [],
+      in_root_plan: true,
+      in_bundle_plans: ctx.state.all_bundle_ids,
+      file: Some(wire_file),
+    })
+  }
+  (openspec_declared, openspec_quality_declared)
+}
+
+///|
+fn assemble_bundle_and_gate_policies(
+  ctx : RulePlanBuildCtx,
+  openspec_declared : Int32,
+  openspec_quality_declared : Int32,
+) -> Unit {
+  // 2f. Bundle layers (only bundles with `has_layer == true`, in `bundles` order).
+  for b in ctx.env.sorted_bundles {
+    if !b.has_layer {
+      continue
+    }
+    let label_str = b.bundle.label().to_string()
+    let bundle_layer = @packs.LayerOrigin::BundleLayer(b.bundle.label())
+    let wire_layer : @app.WireRuleLayer = BundleLayer(label=label_str)
+    let sid_str = b.source.to_string()
+    let has_own_rule_settings = !b.own_settings.severities.is_empty() ||
+      !b.own_settings.weights.is_empty() ||
+      !b.own_settings.disabled.is_empty()
+    if has_own_rule_settings {
+      let key = unique_policy_key(
+        ctx.state.seen_policy_keys,
+        "bundle:\{sid_str}:settings",
+      )
+      ctx.state.policies.push({
+        key,
+        name: b.index_rel,
+        kind: BundleSettings,
+        layer: wire_layer,
+        declared_rule_count: 0,
+        change_count: Some(
+          count_setting_changes_for_layer(b.plan, bundle_layer),
+        ),
+        files: Some([b.index_rel]),
+        rules_can_have_weight: false,
+        replaces_scoring: [],
+        in_root_plan: false,
+        in_bundle_plans: [b.source],
+        file: None,
+      })
+    }
+    let mut file_idx = 0
+    for src_ref in b.own_settings.uses {
+      match src_ref {
+        Builtin(OpenSpec) => {
+          let key = unique_policy_key(
+            ctx.state.seen_policy_keys,
+            "bundle:\{sid_str}:profile:openspec",
+          )
+          let lookup = "\{label_str}\u{0}openspec"
+          if !ctx.state.bundle_source_keys.contains(lookup) {
+            ctx.state.bundle_source_keys[lookup] = key
+          }
+          ctx.state.policies.push({
+            key,
+            name: "openspec",
+            kind: Profile,
+            layer: wire_layer,
+            declared_rule_count: openspec_declared,
+            change_count: None,
+            files: None,
+            rules_can_have_weight: false,
+            replaces_scoring: [],
+            in_root_plan: false,
+            in_bundle_plans: [b.source],
+            file: None,
+          })
+        }
+        BuiltinRuleSet(OpenSpecQuality) => {
+          let key = unique_policy_key(
+            ctx.state.seen_policy_keys,
+            "bundle:\{sid_str}:set:openspec-quality",
+          )
+          let lookup = "\{label_str}\u{0}openspec-quality"
+          if !ctx.state.bundle_source_keys.contains(lookup) {
+            ctx.state.bundle_source_keys[lookup] = key
+          }
+          ctx.state.policies.push({
+            key,
+            name: "openspec-quality",
+            kind: BuiltInRuleSet,
+            layer: wire_layer,
+            declared_rule_count: openspec_quality_declared,
+            change_count: None,
+            files: None,
+            rules_can_have_weight: false,
+            replaces_scoring: [],
+            in_root_plan: false,
+            in_bundle_plans: [b.source],
+            file: None,
+          })
+        }
+        PackPath(path) => {
+          let fin : PolicyFileInput = if file_idx < b.file_inputs.length() {
+            let f = b.file_inputs[file_idx]
+            file_idx += 1
+            f
+          } else {
+            match b.file_inputs.iter().find_first(f => f.path() == path) {
+              Some(f) => f
+              None =>
+                Unreadable(
+                  path~,
+                  is_rego=path.has_suffix(".rego"),
+                  reason="file not loaded",
+                )
+            }
+          }
+          let is_rego = fin.is_rego()
+          let base_key = if is_rego {
+            "bundle:\{sid_str}:rego:\{path}"
+          } else {
+            "bundle:\{sid_str}:pack:\{path}"
+          }
+          let key = unique_policy_key(ctx.state.seen_policy_keys, base_key)
+          let lookup = "\{label_str}\u{0}\{path}"
+          if !ctx.state.bundle_source_keys.contains(lookup) {
+            ctx.state.bundle_source_keys[lookup] = key
+          }
+          let (declared_rule_count, wire_file) = evaluate_policy_file_input(
+            key,
+            fin,
+            ctx.env.clock,
+            ctx.state.remaining_rego_steps,
+            ctx.state.problems,
+            ctx.state.omitted_test_keys,
+          )
+          let kind : @app.WirePolicyKind = if is_rego {
+            RegoPolicy
+          } else {
+            RulePack
+          }
+          let replaces_scoring = replaced_scoring_for_bundle_source(
+            b.plan,
+            bundle_layer,
+            path,
+          )
+          ctx.state.policies.push({
+            key,
+            name: path,
+            kind,
+            layer: wire_layer,
+            declared_rule_count,
+            change_count: None,
+            files: None,
+            rules_can_have_weight: false,
+            replaces_scoring,
+            in_root_plan: false,
+            in_bundle_plans: [b.source],
+            file: Some(wire_file),
+          })
+        }
+      }
+    }
+  }
+
+  // 2g. Gate policy
+  let gates_key = unique_policy_key(ctx.state.seen_policy_keys, "root:gates")
+  ctx.state.policies.push({
+    key: gates_key,
+    name: "mc.gates",
+    kind: GatePolicy,
+    layer: PolicyRoot,
+    declared_rule_count: 0,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: false,
+    replaces_scoring: [],
+    in_root_plan: true,
+    in_bundle_plans: ctx.state.all_bundle_ids,
+    file: None,
+  })
+}
+
+///|
+fn record_scope_finding(
+  ctx : RulePlanBuildCtx,
+  findings_by_rule : Map[String, Array[@app.WireRuleFinding]],
+  eval_plan : @packs.RulePlan,
+  bundle_opt : @okf.Bundle?,
+  evaluated_in : @app.WireRuleScope,
+  fallback_cfg : String,
+  f : @okf.Finding,
+) -> Unit {
+  guard lookup_planned_rule_in(eval_plan, f.rule) is Some(planned) else {
+    return
+  }
+  let pkey = policy_key_for_planned_rule(
+    planned,
+    ctx.state.root_source_keys,
+    ctx.state.bundle_source_ids,
+    ctx.state.bundle_source_keys,
+  )
+  let group_key = "\{pkey}\u{0}\{planned.name.to_string()}"
+  let wire_f : @app.WireRuleFinding = {
+    subject: finding_subject_to_wire(f, bundle_opt, eval_plan, fallback_cfg),
+    line: f.line,
+    evaluated_in,
+    severity: rule_severity_to_wire(f.severity),
+    message: f.message,
+    points: finding_points_in(planned, f.subject),
+  }
+  match findings_by_rule.get(group_key) {
+    Some(arr) => arr.push(wire_f)
+    None => findings_by_rule[group_key] = [wire_f]
+  }
+}
+
+///|
+fn evaluate_bundle_scope_findings(
+  ctx : RulePlanBuildCtx,
+  b : RulePlanBundleInput,
+  view_cache : Map[String, (@text.DocumentText, @view.ResourceView)],
+  findings_by_rule : Map[String, Array[@app.WireRuleFinding]],
+  root_non_doc_counts : Map[String, Int32]?,
+) -> Unit {
+  let lookup_view = (bnd : @okf.Bundle, doc : @okf.Document) => {
+    let rel = doc.store_path().to_string()
+    build_or_get_rule_plan_view(
+      ctx.env.workspace,
+      rel,
+      doc.text(),
+      b.plan,
+      Some(bnd),
+      Some(doc),
+      ctx.env.lexicon,
+      ctx.env.classifier_limits,
+      view_cache,
+    ).1
+  }
+  let b_val = b.plan.validate_with_selections(
+    @okf.Knowledge([b.bundle]),
+    ctx.env.clock,
+    views=lookup_view,
+  )
+  let eval_scope : @app.WireRuleScope = Bundle(source=b.source)
+  let remaining_root_skip = root_non_doc_counts.map(m => m.copy())
+  for f in b_val.report().findings() {
+    if remaining_root_skip is Some(skip_map) &&
+      is_non_document_subject(f.subject) {
+      let k = non_doc_dedup_key(f)
+      let rem = skip_map.get(k).unwrap_or(0)
+      if rem > 0 {
+        skip_map[k] = rem - 1
+        continue
+      }
+    }
+    record_scope_finding(
+      ctx,
+      findings_by_rule,
+      b.plan,
+      Some(b.bundle),
+      eval_scope,
+      b.index_rel,
+      f,
+    )
+  }
+}
+
+///|
+fn evaluate_scope_findings(
+  ctx : RulePlanBuildCtx,
+  target_bundle : RulePlanBundleInput?,
+  stray_docs : ArrayView[(String, String)],
+  precomputed_views : Map[String, (@text.DocumentText, @view.ResourceView)]?,
+) -> Map[String, Array[@app.WireRuleFinding]] {
+  let view_cache : Map[String, (@text.DocumentText, @view.ResourceView)] = Map([])
+  if precomputed_views is Some(pre) {
+    for rel, pair in pre {
+      view_cache[rel] = pair
+    }
+  }
+  let findings_by_rule : Map[String, Array[@app.WireRuleFinding]] = Map([])
+  match target_bundle {
+    None => {
+      // PolicyRoot scope: evaluate root_plan once against stray documents plus
+      // deduplicated root_plan non-document findings, then each bundle plan.
+      let stray_paths : Array[@okf.StorePath] = []
+      let stray_entries : Array[
+        (@okf.StorePath, @view.ResourceView, @text.DocumentText),
+      ] = []
+      for pair in stray_docs {
+        let (rel, raw_text) = pair
+        let (text, view) = build_or_get_rule_plan_view(
+          ctx.env.workspace,
+          rel,
+          raw_text,
+          ctx.env.root_plan,
+          None,
+          None,
+          ctx.env.lexicon,
+          ctx.env.classifier_limits,
+          view_cache,
+        )
+        if (Some(@okf.StorePath(rel)) catch { _ => None }) is Some(sp) {
+          stray_paths.push(sp)
+          stray_entries.push((sp, view, text))
+        }
+      }
+      let root_knowledge = @okf.Knowledge([], strays=stray_paths[:])
+      let root_val = ctx.env.root_plan.validate_with_selections(
+        root_knowledge,
+        ctx.env.clock,
+        strays=stray_entries[:],
+      )
+      let root_non_doc_counts : Map[String, Int32] = Map([])
+      for f in root_val.report().findings() {
+        if is_non_document_subject(f.subject) {
+          let k = non_doc_dedup_key(f)
+          root_non_doc_counts[k] = root_non_doc_counts.get(k).unwrap_or(0) + 1
+        }
+        record_scope_finding(
+          ctx,
+          findings_by_rule,
+          ctx.env.root_plan,
+          None,
+          PolicyRoot,
+          ctx.state.default_config_name,
+          f,
+        )
+      }
+      for b in ctx.env.sorted_bundles {
+        evaluate_bundle_scope_findings(
+          ctx,
+          b,
+          view_cache,
+          findings_by_rule,
+          Some(root_non_doc_counts),
+        )
+      }
+    }
+    Some(b) =>
+      evaluate_bundle_scope_findings(ctx, b, view_cache, findings_by_rule, None)
+  }
+  findings_by_rule
+}
+
+///|
+fn push_wire_planned_rule(
+  ctx : RulePlanBuildCtx,
+  findings_by_rule : Map[String, Array[@app.WireRuleFinding]],
+  wire_rules : Array[@app.WirePlannedRule],
+  rule : @packs.PlannedRule,
+) -> Unit {
+  let pkey = policy_key_for_planned_rule(
+    rule,
+    ctx.state.root_source_keys,
+    ctx.state.bundle_source_ids,
+    ctx.state.bundle_source_keys,
+  )
+  // Ensure policy key exists in `policies` (defensive fallback for custom
+  // unit-test plans that pass an ad-hoc built-in RuleSet).
+  if !ctx.state.seen_policy_keys.contains(pkey) {
+    ctx.state.seen_policy_keys[pkey] = true
+    ctx.state.policies.push({
+      key: pkey,
+      name: rule.source,
+      kind: BuiltInRuleSet,
+      layer: rule_layer_to_wire(rule.defined_in),
+      declared_rule_count: 1,
+      change_count: None,
+      files: None,
+      rules_can_have_weight: rule.defined_in is PolicyRoot,
+      replaces_scoring: [],
+      in_root_plan: ctx.env.scope is PolicyRoot,
+      in_bundle_plans: match ctx.env.scope {
+        PolicyRoot => []
+        Bundle(source~) => [source]
+      },
+      file: None,
+    })
+  }
+  let group_key = "\{pkey}\u{0}\{rule.name.to_string()}"
+  let all_findings = match findings_by_rule.get(group_key) {
+    Some(arr) => {
+      let sorted = arr.copy()
+      sorted.sort_by(compare_wire_finding)
+      sorted
+    }
+    None => []
+  }
+  let finding_count = all_findings.length()
+  let cap = if finding_count < @app.max_rule_findings {
+    finding_count
+  } else {
+    @app.max_rule_findings
+  }
+  let capped : Array[@app.WireRuleFinding] = []
+  for i in 0..<cap {
+    capped.push(all_findings[i])
+  }
+  wire_rules.push(
+    planned_rule_to_wire(
+      rule,
+      policy_key=pkey,
+      finding_count~,
+      findings=ReadOnlyArray::from_array(capped),
+    ),
+  )
+}
+
+///|
+/// Pure core assembly of `read_rule_plan` for one scope (`PolicyRoot` or one
 /// workspace-tree `Bundle`) from pre-loaded rule plans, policy file snapshots,
 /// live gate policy, and work limits (SRV-1 through SRV-6).
 ///
@@ -1548,27 +2252,16 @@ pub fn build_workspace_rule_plan(
         None => raise UnknownBundleScope(source~)
       }
   }
-
   let wire_bundles : Array[@app.WireRuleBundle] = sorted_bundles.map(b => {
     source: b.source,
     location: bundle_location_key(b.root_rel),
     label: b.bundle.label().to_string(),
     has_layer: b.has_layer,
   })
-  let all_bundle_ids : ReadOnlyArray[@app.SourceId] = ReadOnlyArray::from_array(
-    wire_bundles.map(b => b.source),
-  )
-
   let bundle_source_ids : Map[String, @app.SourceId] = Map([])
   for b in sorted_bundles {
     bundle_source_ids[b.bundle.label().to_string()] = b.source
   }
-
-  // 2. Collect problems and assemble the workspace-wide policy list (SRV-3, SRV-4).
-  let problems : Array[@app.WireRulePlanProblem] = []
-  let omitted_test_keys : Array[String] = []
-  let remaining_rego_steps : Ref[Int64] = Ref(limits.max_rego_test_steps())
-
   let root_setting_probs_ro = ReadOnlyArray::from_array(
     root_setting_problems.to_owned(),
   )
@@ -1580,424 +2273,33 @@ pub fn build_workspace_rule_plan(
   } else {
     config_files[config_files.length() - 1]
   }
-  if config_failure is Some((file, reason)) {
-    push_unique_problem(problems, File(path=file, reason~))
+  let env : RulePlanEvalEnv = {
+    workspace,
+    scope,
+    root_plan,
+    sorted_bundles,
+    lexicon,
+    classifier_limits,
+    clock,
   }
-  for ep in extra_problems {
-    push_unique_problem(problems, ep)
-  }
-  for sp in root_setting_problems {
-    push_unique_problem(
-      problems,
-      Setting(
-        path=sp.origin.unwrap_or(default_config_name),
-        key=sp.key,
-        message=sp.message,
-      ),
-    )
-  }
-
-  // Bundle index failures and bundle setting problems relevant to this scope.
-  for b in sorted_bundles {
-    let in_scope = match scope {
-      PolicyRoot => true
-      Bundle(source~) => b.source == source
-    }
-    if in_scope {
-      if b.index_failed is Some(reason) {
-        push_unique_problem(problems, File(path=b.index_rel, reason~))
-      }
-      for sp in b.own_problems {
-        push_unique_problem(
-          problems,
-          Setting(path=b.index_rel, key=sp.key, message=sp.message),
-        )
-      }
-    }
-  }
-
-  let policies : Array[@app.WirePolicy] = []
-  let seen_policy_keys : Map[String, Bool] = Map([])
-  let root_source_keys : Map[String, String] = Map([])
-  let bundle_source_keys : Map[String, String] = Map([])
-
-  // 2a. Policy root: Configuration
-  let config_key = unique_policy_key(seen_policy_keys, "root:config")
-  policies.push({
-    key: config_key,
-    name: default_config_name,
-    kind: Configuration,
-    layer: PolicyRoot,
-    declared_rule_count: 0,
-    change_count: Some(count_setting_changes_for_layer(root_plan, PolicyRoot)),
-    files: Some(ReadOnlyArray::from_array(config_files)),
-    rules_can_have_weight: true,
-    replaces_scoring: [],
-    in_root_plan: true,
-    in_bundle_plans: all_bundle_ids,
-    file: None,
-  })
-
-  // Helper for built-in policy root profiles & rule sets.
-  let bundle_plans_having = (source_name : String) => {
-    let ids : Array[@app.SourceId] = []
-    for b in sorted_bundles {
-      if plan_has_source(b.plan, source_name) {
-        ids.push(b.source)
-      }
-    }
-    ReadOnlyArray::from_array(ids)
-  }
-
-  let openspec_profile = @openspec.OpenSpecProfile(lexicon?)
-  let openspec_declared = profile_declared_rule_count(openspec_profile)
-  let openspec_quality_declared = profile_declared_rule_count(
-    @openspec.OpenSpecQualityProfile(profile=openspec_profile),
+  let state = RulePlanBuildState::new(
+    ReadOnlyArray::from_array(wire_bundles.map(b => b.source)),
+    bundle_source_ids,
+    default_config_name,
+    limits.max_rego_test_steps(),
   )
-  let dict_declared = profile_declared_rule_count(
-    DictionaryProfile(findings=[], audited_paths=[]),
+  let ctx : RulePlanBuildCtx = { env, state, }
+
+  // 2. Collect problems and assemble the workspace-wide policy list (SRV-3, SRV-4).
+  collect_scope_problems(
+    ctx, config_failure, extra_problems, root_setting_problems,
   )
-
-  // 2b. Policy root: openspec, openspec-quality, dictionary
-  let os_in_root = plan_has_source(root_plan, "openspec")
-  let os_in_bundles = bundle_plans_having("openspec")
-  if os_in_root || !os_in_bundles.is_empty() {
-    let key = unique_policy_key(seen_policy_keys, "root:profile:openspec")
-    policies.push({
-      key,
-      name: "openspec",
-      kind: Profile,
-      layer: PolicyRoot,
-      declared_rule_count: openspec_declared,
-      change_count: None,
-      files: None,
-      rules_can_have_weight: true,
-      replaces_scoring: [],
-      in_root_plan: os_in_root,
-      in_bundle_plans: os_in_bundles,
-      file: None,
-    })
-  }
-
-  let osq_in_root = plan_has_source(root_plan, "openspec-quality")
-  let osq_in_bundles = bundle_plans_having("openspec-quality")
-  if osq_in_root || !osq_in_bundles.is_empty() {
-    let key = unique_policy_key(seen_policy_keys, "root:set:openspec-quality")
-    policies.push({
-      key,
-      name: "openspec-quality",
-      kind: BuiltInRuleSet,
-      layer: PolicyRoot,
-      declared_rule_count: openspec_quality_declared,
-      change_count: None,
-      files: None,
-      rules_can_have_weight: true,
-      replaces_scoring: [],
-      in_root_plan: osq_in_root,
-      in_bundle_plans: osq_in_bundles,
-      file: None,
-    })
-  }
-
-  let dict_in_root = plan_has_source(root_plan, "dictionary")
-  let dict_in_bundles = bundle_plans_having("dictionary")
-  if dict_in_root || !dict_in_bundles.is_empty() {
-    let key = unique_policy_key(seen_policy_keys, "root:profile:dictionary")
-    policies.push({
-      key,
-      name: "dictionary",
-      kind: Profile,
-      layer: PolicyRoot,
-      declared_rule_count: dict_declared,
-      change_count: None,
-      files: None,
-      rules_can_have_weight: true,
-      replaces_scoring: [],
-      in_root_plan: dict_in_root,
-      in_bundle_plans: dict_in_bundles,
-      file: None,
-    })
-  }
-
-  // 2c. Built-in OKF rule sets present in any plan of the workspace.
-  let v03_in_root = plan_has_source(root_plan, "okf-v0.3")
-  let v03_in_bundles = bundle_plans_having("okf-v0.3")
-  if v03_in_root || !v03_in_bundles.is_empty() {
-    let key = unique_policy_key(seen_policy_keys, "root:set:okf-v0.3")
-    policies.push({
-      key,
-      name: "okf-v0.3",
-      kind: BuiltInRuleSet,
-      layer: PolicyRoot,
-      declared_rule_count: @okf.okf_v03_conformance().rules().length(),
-      change_count: None,
-      files: None,
-      rules_can_have_weight: true,
-      replaces_scoring: [],
-      in_root_plan: v03_in_root,
-      in_bundle_plans: v03_in_bundles,
-      file: None,
-    })
-  }
-
-  let v02_in_root = plan_has_source(root_plan, "okf-v0.2")
-  let v02_in_bundles = bundle_plans_having("okf-v0.2")
-  if v02_in_root || !v02_in_bundles.is_empty() {
-    let key = unique_policy_key(seen_policy_keys, "root:set:okf-v0.2")
-    policies.push({
-      key,
-      name: "okf-v0.2",
-      kind: BuiltInRuleSet,
-      layer: PolicyRoot,
-      declared_rule_count: @okf.okf_v02_conformance().rules().length(),
-      change_count: None,
-      files: None,
-      rules_can_have_weight: true,
-      replaces_scoring: [],
-      in_root_plan: v02_in_root,
-      in_bundle_plans: v02_in_bundles,
-      file: None,
-    })
-  }
-
-  let adv_in_root = plan_has_source(root_plan, "okf-advisory") ||
-    plan_has_source(root_plan, "advisory")
-  let adv_in_bundles_arr : Array[@app.SourceId] = []
-  for b in sorted_bundles {
-    if plan_has_source(b.plan, "okf-advisory") ||
-      plan_has_source(b.plan, "advisory") {
-      adv_in_bundles_arr.push(b.source)
-    }
-  }
-  let adv_in_bundles = ReadOnlyArray::from_array(adv_in_bundles_arr)
-  if adv_in_root || !adv_in_bundles.is_empty() {
-    let key = unique_policy_key(seen_policy_keys, "root:set:advisory")
-    policies.push({
-      key,
-      name: "advisory",
-      kind: BuiltInRuleSet,
-      layer: PolicyRoot,
-      declared_rule_count: @okf.advisory().rules().length(),
-      change_count: None,
-      files: None,
-      rules_can_have_weight: true,
-      replaces_scoring: [],
-      in_root_plan: adv_in_root,
-      in_bundle_plans: adv_in_bundles,
-      file: None,
-    })
-  }
-
-  // 2d. Policy root: Merge rules (from RulePlan::merge_rules()).
-  let merge_key = unique_policy_key(seen_policy_keys, "root:merge")
-  policies.push({
-    key: merge_key,
-    name: "merge",
-    kind: MergeRules,
-    layer: PolicyRoot,
-    declared_rule_count: root_plan.merge_rules().length(),
-    change_count: None,
-    files: None,
-    rules_can_have_weight: false,
-    replaces_scoring: [],
-    in_root_plan: true,
-    in_bundle_plans: all_bundle_ids,
-    file: None,
-  })
-
-  // 2e. Policy root: YAML rule packs and standalone Rego policies.
-  for fin in root_file_inputs {
-    let path = fin.path()
-    let is_rego = fin.is_rego()
-    let base_key = if is_rego {
-      "root:rego:\{path}"
-    } else {
-      "root:pack:\{path}"
-    }
-    let key = unique_policy_key(seen_policy_keys, base_key)
-    if !root_source_keys.contains(path) {
-      root_source_keys[path] = key
-    }
-    let (declared_rule_count, wire_file) = evaluate_policy_file_input(
-      key, fin, clock, remaining_rego_steps, problems, omitted_test_keys,
-    )
-    let kind : @app.WirePolicyKind = if is_rego { RegoPolicy } else { RulePack }
-    policies.push({
-      key,
-      name: path,
-      kind,
-      layer: PolicyRoot,
-      declared_rule_count,
-      change_count: None,
-      files: None,
-      rules_can_have_weight: true,
-      replaces_scoring: [],
-      in_root_plan: true,
-      in_bundle_plans: all_bundle_ids,
-      file: Some(wire_file),
-    })
-  }
-
-  // 2f. Bundle layers (only bundles with `has_layer == true`, in `bundles` order).
-  for b in sorted_bundles {
-    if !b.has_layer {
-      continue
-    }
-    let label_str = b.bundle.label().to_string()
-    let bundle_layer = @packs.LayerOrigin::BundleLayer(b.bundle.label())
-    let wire_layer : @app.WireRuleLayer = BundleLayer(label=label_str)
-    let sid_str = b.source.to_string()
-    let has_own_rule_settings = !b.own_settings.severities.is_empty() ||
-      !b.own_settings.weights.is_empty() ||
-      !b.own_settings.disabled.is_empty()
-    if has_own_rule_settings {
-      let key = unique_policy_key(
-        seen_policy_keys,
-        "bundle:\{sid_str}:settings",
-      )
-      policies.push({
-        key,
-        name: b.index_rel,
-        kind: BundleSettings,
-        layer: wire_layer,
-        declared_rule_count: 0,
-        change_count: Some(
-          count_setting_changes_for_layer(b.plan, bundle_layer),
-        ),
-        files: Some([b.index_rel]),
-        rules_can_have_weight: false,
-        replaces_scoring: [],
-        in_root_plan: false,
-        in_bundle_plans: [b.source],
-        file: None,
-      })
-    }
-    let mut file_idx = 0
-    for src_ref in b.own_settings.uses {
-      match src_ref {
-        Builtin(OpenSpec) => {
-          let key = unique_policy_key(
-            seen_policy_keys,
-            "bundle:\{sid_str}:profile:openspec",
-          )
-          let lookup = "\{label_str}\u{0}openspec"
-          if !bundle_source_keys.contains(lookup) {
-            bundle_source_keys[lookup] = key
-          }
-          policies.push({
-            key,
-            name: "openspec",
-            kind: Profile,
-            layer: wire_layer,
-            declared_rule_count: openspec_declared,
-            change_count: None,
-            files: None,
-            rules_can_have_weight: false,
-            replaces_scoring: [],
-            in_root_plan: false,
-            in_bundle_plans: [b.source],
-            file: None,
-          })
-        }
-        BuiltinRuleSet(OpenSpecQuality) => {
-          let key = unique_policy_key(
-            seen_policy_keys,
-            "bundle:\{sid_str}:set:openspec-quality",
-          )
-          let lookup = "\{label_str}\u{0}openspec-quality"
-          if !bundle_source_keys.contains(lookup) {
-            bundle_source_keys[lookup] = key
-          }
-          policies.push({
-            key,
-            name: "openspec-quality",
-            kind: BuiltInRuleSet,
-            layer: wire_layer,
-            declared_rule_count: openspec_quality_declared,
-            change_count: None,
-            files: None,
-            rules_can_have_weight: false,
-            replaces_scoring: [],
-            in_root_plan: false,
-            in_bundle_plans: [b.source],
-            file: None,
-          })
-        }
-        PackPath(path) => {
-          let fin : PolicyFileInput = if file_idx < b.file_inputs.length() {
-            let f = b.file_inputs[file_idx]
-            file_idx += 1
-            f
-          } else {
-            match b.file_inputs.iter().find_first(f => f.path() == path) {
-              Some(f) => f
-              None =>
-                Unreadable(
-                  path~,
-                  is_rego=path.has_suffix(".rego"),
-                  reason="file not loaded",
-                )
-            }
-          }
-          let is_rego = fin.is_rego()
-          let base_key = if is_rego {
-            "bundle:\{sid_str}:rego:\{path}"
-          } else {
-            "bundle:\{sid_str}:pack:\{path}"
-          }
-          let key = unique_policy_key(seen_policy_keys, base_key)
-          let lookup = "\{label_str}\u{0}\{path}"
-          if !bundle_source_keys.contains(lookup) {
-            bundle_source_keys[lookup] = key
-          }
-          let (declared_rule_count, wire_file) = evaluate_policy_file_input(
-            key, fin, clock, remaining_rego_steps, problems, omitted_test_keys,
-          )
-          let kind : @app.WirePolicyKind = if is_rego {
-            RegoPolicy
-          } else {
-            RulePack
-          }
-          let replaces_scoring = replaced_scoring_for_bundle_source(
-            b.plan,
-            bundle_layer,
-            path,
-          )
-          policies.push({
-            key,
-            name: path,
-            kind,
-            layer: wire_layer,
-            declared_rule_count,
-            change_count: None,
-            files: None,
-            rules_can_have_weight: false,
-            replaces_scoring,
-            in_root_plan: false,
-            in_bundle_plans: [b.source],
-            file: Some(wire_file),
-          })
-        }
-      }
-    }
-  }
-
-  // 2g. Gate policy
-  let gates_key = unique_policy_key(seen_policy_keys, "root:gates")
-  policies.push({
-    key: gates_key,
-    name: "mc.gates",
-    kind: GatePolicy,
-    layer: PolicyRoot,
-    declared_rule_count: 0,
-    change_count: None,
-    files: None,
-    rules_can_have_weight: false,
-    replaces_scoring: [],
-    in_root_plan: true,
-    in_bundle_plans: all_bundle_ids,
-    file: None,
-  })
+  let (openspec_declared, openspec_quality_declared) = assemble_root_policies(
+    ctx, config_files, root_file_inputs,
+  )
+  assemble_bundle_and_gate_policies(
+    ctx, openspec_declared, openspec_quality_declared,
+  )
 
   // 3. Scope plan merge problems and merge issues (SRV-4, LIB-1).
   let scope_plan : @packs.RulePlan = match target_bundle {
@@ -2005,238 +2307,41 @@ pub fn build_workspace_rule_plan(
     None => root_plan
   }
   for mp in scope_plan.problems() {
-    push_unique_problem(problems, merge_problem_to_wire(mp))
+    push_unique_problem(ctx.state.problems, merge_problem_to_wire(mp))
   }
   for pair in scope_plan.issues() {
     push_unique_problem(
-      problems,
+      ctx.state.problems,
       Merge(rule=pair.0.to_string(), message=pair.1.message),
     )
   }
 
   // 4. Evaluate live findings for the requested scope (Task 4.2, SRV-2).
-  let view_cache : Map[String, (@text.DocumentText, @view.ResourceView)] = Map([])
-  if precomputed_views is Some(pre) {
-    for rel, pair in pre {
-      view_cache[rel] = pair
-    }
-  }
-
-  // Grouped by `(policy_key, rule_name)` encoded as `"\{policy_key}\u{0}\{rule_name}"`.
-  let findings_by_rule : Map[String, Array[@app.WireRuleFinding]] = Map([])
-  let record_finding = (
-    eval_plan : @packs.RulePlan,
-    bundle_opt : @okf.Bundle?,
-    evaluated_in : @app.WireRuleScope,
-    fallback_cfg : String,
-    f : @okf.Finding,
-  ) => {
-    guard lookup_planned_rule_in(eval_plan, f.rule) is Some(planned) else {
-      return
-    }
-    let pkey = policy_key_for_planned_rule(
-      planned, root_source_keys, bundle_source_ids, bundle_source_keys,
-    )
-    let group_key = "\{pkey}\u{0}\{planned.name.to_string()}"
-    let wire_f : @app.WireRuleFinding = {
-      subject: finding_subject_to_wire(f, bundle_opt, eval_plan, fallback_cfg),
-      line: f.line,
-      evaluated_in,
-      severity: rule_severity_to_wire(f.severity),
-      message: f.message,
-      points: finding_points_in(planned, f.subject),
-    }
-    match findings_by_rule.get(group_key) {
-      Some(arr) => arr.push(wire_f)
-      None => findings_by_rule[group_key] = [wire_f]
-    }
-  }
-
-  match target_bundle {
-    None => {
-      // PolicyRoot scope:
-      // a) Evaluate root_plan once against stray documents (plus empty
-      //    knowledge) to capture all stray findings and deduplicated root_plan
-      //    non-document findings with `evaluated_in: PolicyRoot`.
-      let stray_paths : Array[@okf.StorePath] = []
-      let stray_entries : Array[
-        (@okf.StorePath, @view.ResourceView, @text.DocumentText),
-      ] = []
-      for pair in stray_docs {
-        let (rel, raw_text) = pair
-        let (text, view) = build_or_get_rule_plan_view(
-          workspace,
-          rel,
-          raw_text,
-          root_plan,
-          None,
-          None,
-          lexicon,
-          classifier_limits,
-          view_cache,
-        )
-        if (Some(@okf.StorePath(rel)) catch { _ => None }) is Some(sp) {
-          stray_paths.push(sp)
-          stray_entries.push((sp, view, text))
-        }
-      }
-      let root_knowledge = @okf.Knowledge([], strays=stray_paths[:])
-      let root_val = root_plan.validate_with_selections(
-        root_knowledge,
-        clock,
-        strays=stray_entries[:],
-      )
-      let root_non_doc_counts : Map[String, Int32] = Map([])
-      for f in root_val.report().findings() {
-        if is_non_document_subject(f.subject) {
-          let k = non_doc_dedup_key(f)
-          root_non_doc_counts[k] = root_non_doc_counts.get(k).unwrap_or(0) + 1
-        }
-        record_finding(root_plan, None, PolicyRoot, default_config_name, f)
-      }
-
-      // b) Evaluate each workspace-tree bundle with its own bundle plan.
-      for b in sorted_bundles {
-        let lookup_view = (bnd : @okf.Bundle, doc : @okf.Document) => {
-          let rel = doc.store_path().to_string()
-          build_or_get_rule_plan_view(
-            workspace,
-            rel,
-            doc.text(),
-            b.plan,
-            Some(bnd),
-            Some(doc),
-            lexicon,
-            classifier_limits,
-            view_cache,
-          ).1
-        }
-        let b_val = b.plan.validate_with_selections(
-          @okf.Knowledge([b.bundle]),
-          clock,
-          views=lookup_view,
-        )
-        let eval_scope : @app.WireRuleScope = Bundle(source=b.source)
-        let remaining_root_skip = root_non_doc_counts.copy()
-        for f in b_val.report().findings() {
-          if is_non_document_subject(f.subject) {
-            let k = non_doc_dedup_key(f)
-            let rem = remaining_root_skip.get(k).unwrap_or(0)
-            if rem > 0 {
-              remaining_root_skip[k] = rem - 1
-              continue
-            }
-          }
-          record_finding(b.plan, Some(b.bundle), eval_scope, b.index_rel, f)
-        }
-      }
-    }
-    Some(b) => {
-      // Bundle scope: evaluate ONLY this bundle's documents and non-document
-      // findings with its bundle plan.
-      let lookup_view = (bnd : @okf.Bundle, doc : @okf.Document) => {
-        let rel = doc.store_path().to_string()
-        build_or_get_rule_plan_view(
-          workspace,
-          rel,
-          doc.text(),
-          b.plan,
-          Some(bnd),
-          Some(doc),
-          lexicon,
-          classifier_limits,
-          view_cache,
-        ).1
-      }
-      let b_val = b.plan.validate_with_selections(
-        @okf.Knowledge([b.bundle]),
-        clock,
-        views=lookup_view,
-      )
-      let eval_scope : @app.WireRuleScope = Bundle(source=b.source)
-      for f in b_val.report().findings() {
-        record_finding(b.plan, Some(b.bundle), eval_scope, b.index_rel, f)
-      }
-    }
-  }
+  let findings_by_rule = evaluate_scope_findings(
+    ctx, target_bundle, stray_docs, precomputed_views,
+  )
 
   // 5. Assemble rules in merge order: merge_rules FIRST, then plan rules.
   let wire_rules : Array[@app.WirePlannedRule] = []
-  let push_rule = (rule : @packs.PlannedRule) => {
-    let pkey = policy_key_for_planned_rule(
-      rule, root_source_keys, bundle_source_ids, bundle_source_keys,
-    )
-    // Ensure policy key exists in `policies` (defensive fallback for custom
-    // unit-test plans that pass an ad-hoc built-in RuleSet).
-    if !seen_policy_keys.contains(pkey) {
-      seen_policy_keys[pkey] = true
-      policies.push({
-        key: pkey,
-        name: rule.source,
-        kind: BuiltInRuleSet,
-        layer: rule_layer_to_wire(rule.defined_in),
-        declared_rule_count: 1,
-        change_count: None,
-        files: None,
-        rules_can_have_weight: rule.defined_in is PolicyRoot,
-        replaces_scoring: [],
-        in_root_plan: scope is PolicyRoot,
-        in_bundle_plans: match scope {
-          PolicyRoot => []
-          Bundle(source~) => [source]
-        },
-        file: None,
-      })
-    }
-    let group_key = "\{pkey}\u{0}\{rule.name.to_string()}"
-    let all_findings = match findings_by_rule.get(group_key) {
-      Some(arr) => {
-        let sorted = arr.copy()
-        sorted.sort_by(compare_wire_finding)
-        sorted
-      }
-      None => []
-    }
-    let finding_count = all_findings.length()
-    let cap = if finding_count < @app.max_rule_findings {
-      finding_count
-    } else {
-      @app.max_rule_findings
-    }
-    let capped : Array[@app.WireRuleFinding] = []
-    for i in 0..<cap {
-      capped.push(all_findings[i])
-    }
-    wire_rules.push(
-      planned_rule_to_wire(
-        rule,
-        policy_key=pkey,
-        finding_count~,
-        findings=ReadOnlyArray::from_array(capped),
-      ),
-    )
-  }
-
   for mr in scope_plan.merge_rules() {
-    push_rule(mr)
+    push_wire_planned_rule(ctx, findings_by_rule, wire_rules, mr)
   }
   for r in scope_plan.rules() {
-    push_rule(r)
+    push_wire_planned_rule(ctx, findings_by_rule, wire_rules, r)
   }
 
   let base_plan : @app.WorkspaceRulePlan = {
     scope,
     bundles: ReadOnlyArray::from_array(wire_bundles),
-    policies: ReadOnlyArray::from_array(policies),
+    policies: ReadOnlyArray::from_array(ctx.state.policies),
     rules: ReadOnlyArray::from_array(wire_rules),
     gates,
-    problems: ReadOnlyArray::from_array(problems),
-    completeness: make_completeness(omitted_test_keys, false),
+    problems: ReadOnlyArray::from_array(ctx.state.problems),
+    completeness: make_completeness(ctx.state.omitted_test_keys, false),
   }
-
   enforce_reply_size_limit(
     base_plan,
-    omitted_test_keys,
+    ctx.state.omitted_test_keys,
     limits.max_reply_bytes(),
   )
 }
