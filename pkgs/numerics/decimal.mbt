@@ -27,6 +27,10 @@ pub impl Show for DecimalError with fn output(self, logger) {
 /// `coeff * 10^exp`. Invariant: if `coeff == 0`, then `exp == 0`; otherwise
 /// `coeff` is not divisible by 10. Structural equality therefore equals
 /// mathematical equality (`1 == 1.0 == 1e0`).
+///
+/// Results are exact while the power of ten of each operand and of the result
+/// has a magnitude of at most 1000000000. Outside that range, `exp` can wrap
+/// silently in 32-bit arithmetic (tracked by issue `moonbase-4of`).
 #derive(Eq, Hash, Debug)
 struct Decimal {
   coeff : @bigint.BigInt
