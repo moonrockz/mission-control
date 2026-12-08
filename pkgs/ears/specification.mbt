@@ -28,6 +28,19 @@ pub fn Occurrence::origin(self : Occurrence) -> Origin {
 }
 
 ///|
+/// The UTF-16 input ranges of every role in this occurrence.
+///
+/// For `Origin::Text(span)`, each range is shifted into the coordinates of the
+/// block or text input (inside `[span.start_offset(), span.end_offset()]`).
+/// For `Origin::Markdown(..)`, ranges are relative to the flattened sentence.
+pub fn Occurrence::role_ranges(self : Occurrence) -> RoleRanges {
+  match self.origin {
+    Text(span) => self.requirement.role_ranges().shift(span.start_offset())
+    Markdown(..) => self.requirement.role_ranges()
+  }
+}
+
+///|
 #derive(Eq, Debug)
 struct Diagnostic {
   text : String
