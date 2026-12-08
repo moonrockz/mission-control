@@ -216,11 +216,13 @@ Alternative: the UI reads `evaluate_workspace_sdlc` again on `Refresh` and shows
 
 One read runs the tests of each policy file, and each Rego test has its own step budget. A workspace with many tests or many rules can make a read slow or a reply large. Thus each request has three limits:
 
-| Limit | Value (guess) |
+| Limit | Value (confirmed by Task 4.5 measurement) |
 | --- | --- |
 | Fixture files read | 2,000 files and 16 MiB in all |
 | Rego steps of all tests | 10,000,000 |
-| Size of the reply | 8 MiB |
+| Size of the reply | 8 MiB (8,388,608 bytes) |
+
+Task 4.5 measurement on this repository (`d289793`, macOS Darwin arm64 native release CLI, 5 runs of `read_rule_plan` with `scope: "PolicyRoot"`): median `23,837.2 ms` (`[23665.1, 23837.2, 23828.1, 23865.0, 23922.2]` ms), reply size `90,844` bytes (~1.08% of 8 MiB), `0` fixture files read, `0` Rego test steps. The confirmed limits remain `2,000` fixture files / `16 MiB`, `10,000,000` Rego test steps, and `8 MiB` reply size.
 
 When a limit stops work, a test that ran keeps its result, and the server counts each test that did not run with the reason of the limit: a suite that ran in part is `Ran` with `not_run`, and a suite that did not start is `NotRun`. The reply has `{"Incomplete":{"omitted":[...]}}` with each kind of omitted work: `Tests` with the keys of the policies, or `Findings` when the server stopped adding findings for the size of the reply. A rule has fewer than `min(finding_count, 50)` findings only when `Findings` is omitted; a reply that omits only tests has all of them.
 
