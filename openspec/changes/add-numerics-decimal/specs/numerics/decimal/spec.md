@@ -24,7 +24,7 @@ The numerics module SHALL represent a decimal number exactly, as a whole-number 
 - **THEN** the result is the decimal of `1`
 
 ### Requirement: Range of the power of ten
-WHILE the power of ten of each operand of an operation, and of the result that this specification states for the operation, has a magnitude of at most 1000000000, the numerics module SHALL give that result.
+WHILE the power of ten of each operand of an operation, and of the result that this specification states for the operation, has a magnitude of at most 1000000000, the numerics module SHALL give that result exactly, or SHALL raise the digit-limit error.
 
 #### Scenario: A product with a large power of ten
 - **WHEN** a caller makes the decimal of `1e32768` and squares the result fourteen times
@@ -33,6 +33,33 @@ WHILE the power of ten of each operand of an operation, and of the result that t
 #### Scenario: Two decimals at opposite sides of the range
 - **WHEN** a caller multiplies the fourteenth square of `1e32768` by the fourteenth square of `1e-32768`, and compares the two squares
 - **THEN** the product is the decimal of `1`, and the first square is greater than the second square
+
+#### Scenario: A sum in the range with too many digits
+- **WHEN** a caller adds the decimal of `1` to the fourteenth square of `1e32768`
+- **THEN** the module raises the digit-limit error, because the exact sum has 536870913 digits
+
+### Requirement: Limit on the digits of an integer
+The numerics module SHALL have one public limit, `max_digits`, of 10000000 decimal digits for an integer, with the same value on each target. IF an operation needs an integer with more decimal digits than `max_digits`, as an intermediate value, a coefficient of its result, the digits of its text or the digits of a parsed text, THEN the numerics module SHALL raise the digit-limit error `TooManyDigits` with that number of digits before it makes the integer, in place of each other result.
+
+#### Scenario: The limit and the error on each target
+- **WHEN** a test on `wasm`, `wasm-gc`, `js` and `native` multiplies 320 decimals of `1e31250` to get the decimal of `1e+10000000`, and adds the decimal of `1` to that product times `0.1` and to that product
+- **THEN** the first sum has 10000000 digits on each target, and the second addition raises `TooManyDigits` with the number 10000001 on each target
+
+#### Scenario: A whole number that is too large for the limit
+- **WHEN** a caller asks for the fourteenth square of `1e32768` as a whole number of any size, and for its remainder by the decimal of `1`
+- **THEN** the module raises `TooManyDigits` for each of the two, and makes no integer of 536870913 digits
+
+#### Scenario: A small conversion needs no large integer
+- **WHEN** a caller asks for the fourteenth square of `1e32768` as a 32-bit integer and as a 64-bit integer
+- **THEN** the module gives no value for each of the two, and raises no error
+
+#### Scenario: A parsed text with too many digits
+- **WHEN** a caller parses a text of 10000001 digits `9`
+- **THEN** the module raises `TooManyDigits` with the number 10000001
+
+#### Scenario: A different error of the operation comes first
+- **WHEN** a caller asks for the remainder of the fourteenth square of `1e32768` and the decimal of `0`, and of the decimal of `1.5` and the fourteenth square
+- **THEN** the module raises the division-by-zero error for the first, and the error for a remainder that is not of whole numbers for the second
 
 ### Requirement: Decimal text parsing
 WHEN a caller parses text that has an optional sign `+` or `-`, ASCII digits on each side of an optional decimal point with at least one digit in total, and an optional exponent of a magnitude of at most 32768, the numerics module SHALL give the decimal with the value of the text. IF the text does not have this form, THEN the numerics module SHALL raise a typed error that holds the text.
@@ -77,7 +104,7 @@ The numerics module SHALL write each decimal as one canonical text, which is the
 - **THEN** the first parse gives a decimal, and the second parse raises the invalid-decimal error
 
 ### Requirement: Plain notation
-The numerics module SHALL write each decimal in plain notation, which has an optional minus sign, digits and an optional fraction, and has no exponent. WHEN a caller parses the plain notation of a decimal, the numerics module SHALL give an equal decimal. WHILE the power of ten of a decimal is from -7 through 20, the numerics module SHALL give the same text for the plain notation and for the canonical text of that decimal.
+The numerics module SHALL write each decimal in plain notation, which has an optional minus sign, digits and an optional fraction, and has no exponent, or SHALL raise the digit-limit error. WHEN a caller parses the plain notation of a decimal, the numerics module SHALL give an equal decimal. WHILE the power of ten of a decimal is from -7 through 20, the numerics module SHALL give the same text for the plain notation and for the canonical text of that decimal.
 
 #### Scenario: Plain notation has no exponent
 - **WHEN** the module writes the decimals of the text `1e21`, `1e-8` and `-1e-8` in plain notation
@@ -95,15 +122,19 @@ The numerics module SHALL write each decimal in plain notation, which has an opt
 - **WHEN** the module writes the decimals of the text `0.000001`, `95.67` and `100` in plain notation and as canonical text
 - **THEN** the two texts of each decimal are equal: `0.000001`, `95.67` and `100`
 
+#### Scenario: Plain notation with too many digits
+- **WHEN** a caller writes the fourteenth square of `1e32768` in plain notation
+- **THEN** the module raises `TooManyDigits` with the number 536870913, and makes no text
+
 ### Requirement: Exact arithmetic
-WHILE the power of ten of each operand and of the exact result has a magnitude of at most 1000000000, the numerics module SHALL give the exact result for the addition, the subtraction and the multiplication of two decimals.
+WHILE the power of ten of each operand and of the exact result has a magnitude of at most 1000000000, the numerics module SHALL give the exact result for the addition, the subtraction and the multiplication of two decimals, or SHALL raise the digit-limit error.
 
 #### Scenario: A difference and a product are exact
 - **WHEN** a caller subtracts the decimal of `2.75` from the decimal of `1.5`, and multiplies the decimal of `9007199254740993` by itself
 - **THEN** the results are the decimals of `-1.25` and `81129638414606699710187514626049`
 
 ### Requirement: Division
-WHEN a caller divides a decimal by a decimal that is not zero, and the power of ten of each operand and of the result has a magnitude of at most 1000000000, the numerics module SHALL give the exact quotient for a quotient with a finite number of digits, and for each other quotient SHALL give the quotient rounded to at least 50 significant digits, with a tie away from zero. IF the divisor is zero, THEN the numerics module SHALL raise a typed division-by-zero error.
+WHEN a caller divides a decimal by a decimal that is not zero, and the power of ten of each operand and of the result has a magnitude of at most 1000000000, the numerics module SHALL give the exact quotient when it has a finite number of digits, else the quotient rounded to at least 50 significant digits with a tie away from zero, or SHALL raise the digit-limit error. IF the divisor is zero, THEN the numerics module SHALL raise a typed division-by-zero error.
 
 #### Scenario: A quotient with a finite number of digits is exact
 - **WHEN** a caller divides the decimal of `1` by the decimal of `4`
@@ -118,7 +149,7 @@ WHEN a caller divides a decimal by a decimal that is not zero, and the power of 
 - **THEN** the module raises the division-by-zero error
 
 ### Requirement: Division rounded to decimal places
-WHEN a caller divides a decimal by a decimal that is not zero and gives a number of decimal places, the numerics module SHALL give the multiple of ten to the power of minus that number that is nearest to the exact quotient, and SHALL round a tie away from zero. IF the divisor is zero, THEN the numerics module SHALL raise the typed division-by-zero error.
+WHEN a caller divides a decimal by a decimal that is not zero and gives a number of decimal places, the numerics module SHALL give the multiple of ten to the power of minus that number that is nearest to the exact quotient, with a tie away from zero, or SHALL raise the digit-limit error. IF the divisor is zero, THEN the numerics module SHALL raise the typed division-by-zero error.
 
 #### Scenario: A mean of three scores
 - **WHEN** a caller divides the decimal of `287` by the decimal of `3` with 2 places
@@ -143,6 +174,14 @@ WHEN a caller divides a decimal by a decimal that is not zero and gives a number
 #### Scenario: The result can be greater than the dividend of a division by one
 - **WHEN** a caller divides the decimal of `97.045` by the decimal of `1` with 2 places
 - **THEN** the result is `97.05`, which is equal to the decimal of `97.045` rounded to 2 places
+
+#### Scenario: An exact quotient with a very large number of places
+- **WHEN** a caller divides the decimal of `1` by the decimal of `4` with 2147483647 places
+- **THEN** the result is the decimal of `0.25`, and the module raises no error
+
+#### Scenario: A quotient without an end with too many places
+- **WHEN** a caller divides the decimal of `1` by the decimal of `3` with 10000000 places
+- **THEN** the module raises `TooManyDigits`
 
 #### Scenario: Division by zero with places
 - **WHEN** a caller divides the decimal of `1` by the decimal of `0` with 2 places

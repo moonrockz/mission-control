@@ -17,6 +17,8 @@ Observed in the code at the time of this design:
 - The publish list starts with `moonrockz/mission-control-contracts`. A script test checks that each module comes after the modules of the list that it imports. It does not see an import of a workspace module that is not in the list: with `moonrockz/numerics` absent from the two copies, the test passes (from the adversarial review). Today each workspace module that a module of the list imports is in the list.
 - `moon test <folder>` runs the tests of the package in that folder, and not the tests of the packages below it.
 - `Int` and `Int32` are one type in the pinned toolchain. The file writes `Int32`.
+- The targets have different limits for a large integer and a long text (from the adversarial review of round 2, Node 24.14.1). On `js`, `1n << 1610612736n` gives `RangeError: Maximum BigInt size exceeded`, so a `BigInt` holds about 323 million decimal digits at most, and a string holds at most 536870888 characters. `native` and the two Wasm targets fail at different sizes, or only when memory is used up.
+- Some functions make an integer that is much larger than their operands and their result. `1e+536870912 + 1` needs a coefficient of 536870913 digits. `to_int`, `to_int64` and `rem` make the full integer before they check its range. `div` scales its dividend by a power of ten. `Compare` adds the number of digits and the power of ten in 32 bits.
 
 The worked example in this design: a document has three scored parts with the scores `99.5`, `100` and `87.5`. The scorer adds them, divides the sum by `3` with a rounding to two places, gives the mean to a gate policy as a Rego number, and sends it to the web UI as JSON.
 
@@ -26,7 +28,7 @@ The worked example in this design: a document has three scored parts with the sc
 
 - A library gets the exact decimal with no dependency on the policy engine.
 - Rego and the scores use one decimal type, so a value goes from one to the other with no conversion.
-- No result of Rego changes.
+- No result of Rego changes, except that an operation above the digit limit of LIMIT-1 raises an error in place of a value.
 - Each requirement is true for the code: where the code has a limit, the requirement states it.
 
 **Non-Goals:**
@@ -92,10 +94,42 @@ The `pull_request` paths of the Release workflow (`.github/workflows/release.yml
 pub fn Decimal::round(self : Decimal, places? : Int = 0) -> Decimal
 pub fn Decimal::trunc(self : Decimal, places? : Int = 0) -> Decimal
 pub fn Decimal::div_round(self : Decimal, other : Decimal, places~ : Int) -> Decimal raise DecimalError
-pub fn Decimal::to_plain_string(self : Decimal) -> String
+pub fn Decimal::to_plain_string(self : Decimal) -> String raise DecimalError
+pub fn Decimal::add(self : Decimal, other : Decimal) -> Decimal raise DecimalError
+pub fn Decimal::sub(self : Decimal, other : Decimal) -> Decimal raise DecimalError
+pub fn Decimal::mul(self : Decimal, other : Decimal) -> Decimal raise DecimalError
+pub fn Decimal::to_bigint(self : Decimal) -> @bigint.BigInt? raise DecimalError
+pub let max_digits : Int = 10000000
 ```
 
-`Decimal` also gets `ToJson`, `@json.FromJson`, `@quickcheck.Arbitrary` and `@quickcheck.Shrink`. Each other function keeps its name, its signature and its results.
+`DecimalError` gets the case `TooManyDigits(digits~ : Int64)` (LIMIT-1). `Decimal` also gets `ToJson`, `@json.FromJson`, `@quickcheck.Arbitrary` and `@quickcheck.Shrink`. Each other function keeps its name and its signature, and its results below the digit limit. `Decimal::Decimal`, `div` and `rem` already raise `DecimalError`, and they can now also raise `TooManyDigits`.
+
+### LIMIT-1. One limit on the digits of an integer, the same on each target
+
+Owner decision of 2026-12-07 (third batch): one limit on the size of an intermediate integer applies, the same on each target. Above it, an operation raises a typed `DecimalError`. Each result is exact, or a typed error.
+
+The limit is `max_digits`, 10000000 decimal digits. It applies to each integer that an operation of the module makes: an intermediate value, the coefficient of a result, the digits of a parsed text, and the digit characters of a plain notation. Before it makes an integer, the function computes the number of digits that the integer needs, in 64 bits, from the numbers of digits and the powers of ten of its operands. Above the limit it raises `TooManyDigits` with that number, and makes no integer. The test and the error are the same on `wasm`, `wasm-gc`, `js` and `native`, so a result never depends on the target.
+
+The value is far below the smallest limit of a target (about 323 million digits for a `BigInt` on `js`), and far above each value of a score or of a Rego policy in this repository. A coefficient of 10000000 digits uses about 4 MB. The parser gives at most 32768 plus the number of digits of its text to a power of ten, so the sum of two parsed decimals has at most about 65537 digits more than their texts.
+
+The functions that make a large integer get the test, and the others get a change only where they make an integer that they do not need:
+
+- `add`, `sub` and `mul` raise `TooManyDigits`. Their signature changes. The callers in Rego map the error to an evaluation error, as the call of `div` in `pkgs/rego/builtins/core.mbt` does today.
+- `to_bigint` raises `TooManyDigits` for a whole number of more digits. Its signature changes.
+- `to_int` and `to_int64` give no value from the number of digits and the power of ten alone, with no large integer. Their signature does not change, and they raise no error.
+- `rem` checks the zero divisor, then a fraction, then the digits. `div` and `div_round` test the scaled dividend. `to_plain_string` tests the number of its digit characters. The parser tests the number of digits of its text.
+- `Compare` makes no integer with more digits than its operands. It computes the number of digits plus the power of ten in 64 bits, so a large coefficient cannot wrap the sum.
+- `round`, `trunc`, `floor`, `ceil`, `neg`, `abs` and `to_string` make no integer with more digits than the operand. They do not raise.
+
+`from_bigint` stays total, and it accepts a `BigInt` with more digits than the limit. An operation on that decimal that needs a new integer above the limit raises.
+
+The limit is not the exponent fault of RANGE-1. A product of two compact decimals, such as `1e+536870912` times `1e-536870912`, makes no large integer and gives `1`. The sum `1e+536870912 + 1` needs 536870913 digits and raises.
+
+This is a third breaking item for a caller of `moonrockz/rego`: `add`, `sub`, `mul` and `to_bigint` now raise `DecimalError`. A caller handles the error, or adds `raise` to its own signature.
+
+Alternative: a limit for each target, at the size where that target fails. A result then depends on the target, and `js` fails with a `RangeError` that is not typed.
+
+Alternative: no limit, and a note in the requirements. A request for an integer that is too large then stops the process on `js`, and can use up the memory of a host on the other targets.
 
 ### RANGE-1. The requirements state the range of the power of ten, and the fault stays
 
@@ -103,7 +137,7 @@ The power of ten is an `Int32`, and the arithmetic adds and subtracts two of the
 
 Owner decision of 2026-12-07: the range of exact arithmetic is a power of ten with a magnitude of at most `1000000000`. This replaces the words "fits in an `Int32`" of the earlier decision of the same day.
 
-The requirements are true in this range: each power of ten, of the operands and of the result, has a magnitude of at most `1000000000`. The sum and the difference of two such powers fit in 32 bits. The margin of more than 147 million is for the digits that a canonical form or a division moves.
+The requirements are true in this range: each power of ten, of the operands and of the result, has a magnitude of at most `1000000000`. In the range, each result is exact, or the digit-limit error of LIMIT-1. The sum and the difference of two such powers fit in 32 bits. The margin of more than 147 million is for the digits that a canonical form or a division moves.
 
 The range is not "each power of ten that fits in 32 bits". The sum of `1e+1073741824` and `1e-1073741824` is wrong, and each of the three powers of ten fits. Inside the range, fourteen squarings of `1e32768` give `1e+536870912`, each square is greater than the square before it, and the product with the fourteenth square of `1e-32768` is `1`.
 
@@ -139,9 +173,9 @@ The scorer has the sum `287` and divides it by `3`: `sum.div_round(count, places
 
 `div` gives at least 50 significant digits. A rounding of that result is a second rounding, and it can go the wrong way. Thirty scores of `90` and one of `89.845 - 1e-60` have the sum `2789.845 - 1e-60`. The exact mean is below `89.995`, so its value with two places is `89.99`. `div` gives exactly `89.995`, and a rounding of that gives `90`. In the change `score-resources-from-facts`, the two values are in different grade bands. A scratch copy of the type with both functions gave `89.99` and `90` on four targets.
 
-`div_round` makes two whole numbers from the two coefficients, the two powers of ten and `places`. It divides them with a remainder, and adds one to the magnitude of the quotient when two times the remainder is not less than the divisor. It does not call `div`. It raises `DivisionByZero` for a zero divisor, as `div` does. `div` does not change, so no result of Rego changes.
+`div_round` first uses the exact quotient when it has a finite number of digits: the test of `div` for a divisor with only the factors 2 and 5 left after a reduction. When that quotient has at most `places` decimal places, it is the result, and the function makes no power of ten for `places`: `1` divided by `4` with 2147483647 places is `0.25`. When it has more places, the function rounds it one time with `round`. For each other quotient, `div_round` makes two whole numbers from the two coefficients, the two powers of ten and `places`. It divides them with a remainder, and adds one to the magnitude of the quotient when two times the remainder is not less than the divisor. It does not call `div`. It raises `DivisionByZero` for a zero divisor, as `div` does. `div` does not change, so no result of Rego changes.
 
-`places` has a label and no default, so each call says how many places it wants. A negative number is valid: `12345` divided by `1` with `-2` gives `12300`. The function computes the shift of the dividend in 64 bits, and returns zero with no large power when the quotient is below half of a unit. The work grows with `places`, because the dividend gets that number of digits: a quotient without an end with a million places is a number with a million digits. The module sets no limit. The scorer gives `2`.
+`places` has a label and no default, so each call says how many places it wants. A negative number is valid: `12345` divided by `1` with `-2` gives `12300`. The function computes the shift of the dividend in 64 bits, and returns zero with no large power when the quotient is below half of a unit. For a quotient without an end, the dividend gets about `places` more digits: `1` divided by `3` with 10000000 places raises `TooManyDigits` (LIMIT-1). The scorer gives `2`. The laws of `div_round` take `places` from -30 through 30.
 
 A rounded mean can be outside the interval of its exact entries, by at most half of a unit of the last place: one entry of `97.045` has the mean `97.05`. The rounding is monotonic. The mean with places is thus from the least entry, rounded, through the greatest entry, rounded. `tests/numerics-laws` has this law, and a law of a consumer must compare with the rounded entries.
 
@@ -157,7 +191,7 @@ For a power of ten from -7 through 20, the plain notation and the canonical text
 
 A decimal keeps no spelling. `0.50` and `0.5` are one decimal, and each text form gives `0.5`. A consumer law about text thus compares the decimals, and not the texts.
 
-The length of the plain notation grows with the magnitude of the power of ten. A caller with a decimal of unknown origin uses the canonical text, which is short for each decimal.
+The length of the plain notation grows with the magnitude of the power of ten. Above `max_digits` digit characters, `to_plain_string` raises `TooManyDigits` (LIMIT-1), so its signature has `raise DecimalError`. The plain notation of `1e+536870912` needs 536870913 characters, which is more than a string on `js` can hold. A caller with a decimal of unknown origin uses the canonical text, which is short for each decimal and does not raise. A points value of `score-resources-from-facts` has at most 9 digit characters, so its plain notation never raises.
 
 The name follows `toPlainString` of the Java `BigDecimal`. `to_string` and `Show` do not change, because Rego writes its numbers with the canonical text.
 
@@ -214,7 +248,9 @@ The generator takes a `BigInt` coefficient from the core generator and an expone
 | A decimal outside the range of RANGE-1 gives a wrong result with no error | Not corrected in this change (`moonbase-4of`). The requirements and the doc comment state the range. The code of Rego has the same fault today, so the move adds no fault. A score is between 0 and 100. |
 | A decimal whose canonical text has an exponent of more than 32768 does not read back from that text or from its JSON | The reader fails with an error and gives no wrong value. The plain notation of the decimal reads back. A points value has at most 6 decimal places. The limit is not new. |
 | A caller divides with `div` and then rounds, and gets a result that was rounded two times | `div_round` exists, and the doc comments of `div` and `round` name it. The change `score-resources-from-facts` uses it for each mean. The case with thirty-one scores is a unit test. |
-| `div_round` with a large number of places, or `to_plain_string` for a large power of ten, needs much memory | The memory is the size of the result that the caller asked for. The callers of this campaign give 2 places and values from 0 through 100. |
+| `div_round` with a large number of places, or `to_plain_string` for a large power of ten, needs much memory | LIMIT-1: above 10000000 digits each operation raises `TooManyDigits`, the same on each target. An exact quotient that has fewer places than the caller asked for makes no large integer. |
+| A caller of `add`, `sub`, `mul` or `to_bigint` does not build after the change, because the functions now raise | The breaking change note names the four functions. The callers in this repository handle the error in the task of the limit. |
+| A Rego policy that used an integer of more than 10000000 digits now gets an evaluation error | The value is about 150 times the largest sum of two parsed numbers of short text. No policy or fixture of this repository comes near it. |
 | The canonical text with an exponent is not text that `moonbitlang/x` reads | No code in this repository gives a decimal to `moonbitlang/x`. Conversion functions are out of scope. |
 | On macOS, the native check of the full workspace stops at a TLS warning of `tests/cli-downloads/servers_test.mbt` that the base commit also gives (from the adversarial review) | The task of the move compares the result with the base commit and records it as a fault of the base. |
 
@@ -222,7 +258,7 @@ The generator takes a `BigInt` coefficient from the core generator and an expone
 
 1. Add the module, add it to `moon.work`, and move the file. Rego gets the dependency and the re-export. Each dependent module builds with no source change, except the three test lines.
 2. Add the module to the other workspace file, the publish list and the documents, with the new check of the publish list.
-3. Add the rounding to places, the division with places, the plain notation, the JSON traits, the generator and the laws.
+3. Add the digit limit, with the changes to the callers in Rego. Then add the rounding to places, the division with places, the plain notation, the JSON traits, the generator and the laws.
 
 No file format and no command changes, so a rollback is a revert of the commits.
 
