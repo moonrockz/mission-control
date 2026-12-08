@@ -691,10 +691,10 @@ test "names of the commands and events" {
     "list_workspace_intent", "list_workspace_dictionary", "list_workspace_knowledge",
     "add_dictionary_concept", "evaluate_workspace_sdlc", "save_workspace_workflow",
     "list_workspace_comments", "read_document_text", "read_resource_view", "read_scorecard",
-    "add_comment", "set_thread_state", "attach_resource", "convert_notes_log", "create_workspace",
-    "rename_workspace", "reset_workspace", "delete_workspace", "list_diagnostics",
-    "list_activity", "stop_instance", "instance_launch_link", "get_ui_config", "save_ui_config",
-    "list_config_files", "save_config_file", "stop_app",
+    "read_rule_plan", "add_comment", "set_thread_state", "attach_resource", "convert_notes_log",
+    "create_workspace", "rename_workspace", "reset_workspace", "delete_workspace",
+    "list_diagnostics", "list_activity", "stop_instance", "instance_launch_link",
+    "get_ui_config", "save_ui_config", "list_config_files", "save_config_file", "stop_app",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")
@@ -2592,4 +2592,1154 @@ test "scorecard contracts refuse invalid decimals, 10000001 digits, and previous
     #|  "policy_notes": []
     #|}
   assert_true(refuses(old_release_sdlc, (_ : @app.WorkspaceSdlc) => ()))
+}
+
+///|
+fn rule_plan_dec(text : String) -> @numerics.Decimal {
+  @numerics.Decimal(text) catch {
+    _ => panic()
+  }
+}
+
+///|
+fn rule_plan_sample_finding(
+  subject : @app.WireFindingSubject,
+  line : Int32?,
+  scope : @app.WireRuleScope,
+  points : String,
+) -> @app.WireRuleFinding {
+  {
+    subject,
+    line,
+    evaluated_in: scope,
+    severity: Info,
+    message: "sample finding",
+    points: rule_plan_dec(points),
+  }
+}
+
+///|
+fn rule_plan_minimal_policy(
+  key : String,
+  bundles : ReadOnlyArray[@app.SourceId],
+) -> @app.WirePolicy {
+  {
+    key,
+    name: "rules/decisions.yaml",
+    kind: RulePack,
+    layer: PolicyRoot,
+    declared_rule_count: 1,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: true,
+    replaces_scoring: [],
+    in_root_plan: true,
+    in_bundle_plans: bundles,
+    file: None,
+  }
+}
+
+///|
+fn rule_plan_minimal_rule(
+  policy : String,
+  finding_count : Int32,
+  findings : ReadOnlyArray[@app.WireRuleFinding],
+) -> @app.WirePlannedRule {
+  {
+    name: "requirement-scenario-limit",
+    description: None,
+    policy,
+    defined_in: PolicyRoot,
+    default_severity: Info,
+    severity: Info,
+    severity_layer: None,
+    default_weight: rule_plan_dec("0.25"),
+    weight: rule_plan_dec("0.5"),
+    weight_layer: Some(PolicyRoot),
+    state: Active,
+    overridable: false,
+    counted: TrustedBy(PolicyRoot),
+    selector_text: Some("{ type: Spec Delta, part: { type: Requirement } }"),
+    check_text: "parts: { of: { type: Scenario }, min: 0, max: 3 }",
+    steps: [],
+    finding_count,
+    findings,
+  }
+}
+
+///|
+test "read_rule_plan command registration and request scopes round-trip" {
+  assert_eq(@app.read_rule_plan.name(), "read_rule_plan")
+  assert_true(@app.server_commands.contains("read_rule_plan"))
+  let _ : @proton_contract.Command[@app.ReadRulePlan, @app.WireRulePlanReply] = @app.read_rule_plan
+
+  let design_id = @app.SourceId::SourceId("urn:mc:src:design-3f9a12c0")
+  assert_json(@app.WireRuleScope::PolicyRoot, "\"PolicyRoot\"")
+  assert_json(
+    @app.WireRuleScope::Bundle(source=design_id),
+    "{\"Bundle\":{\"source\":\"urn:mc:src:design-3f9a12c0\"}}",
+  )
+
+  let ws : @app.WorkspaceRef = {
+    project: research_id(),
+    workspace: main_ws_id(),
+  }
+  for scope in [@app.WireRuleScope::PolicyRoot, Bundle(source=design_id)] {
+    let req : @app.ReadRulePlan = { workspace: ws, scope, }
+    let text = req.to_json().stringify()
+    let decoded : @app.ReadRulePlan = @json.from_json(@json.parse(text))
+    assert_eq(decoded, req)
+  }
+}
+
+///|
+test "rule plan reply round-trip covers every union case, partial tests, TooLarge, and Unreadable" {
+  let design_id = @app.SourceId::SourceId("urn:mc:src:design-3f9a12c0")
+  let ops_id = @app.SourceId::SourceId("urn:mc:src:ops-99887766")
+
+  let policies : ReadOnlyArray[@app.WirePolicy] = [
+    {
+      key: "root:config",
+      name: "mission-control.toml",
+      kind: Configuration,
+      layer: PolicyRoot,
+      declared_rule_count: 0,
+      change_count: Some(4),
+      files: Some(["mission-control.toml", "mission-control.yaml"]),
+      rules_can_have_weight: false,
+      replaces_scoring: [],
+      in_root_plan: true,
+      in_bundle_plans: [design_id, ops_id],
+      file: None,
+    },
+    {
+      key: "root:profile:openspec",
+      name: "openspec",
+      kind: Profile,
+      layer: PolicyRoot,
+      declared_rule_count: 3,
+      change_count: None,
+      files: None,
+      rules_can_have_weight: true,
+      replaces_scoring: [],
+      in_root_plan: true,
+      in_bundle_plans: [design_id],
+      file: None,
+    },
+    {
+      key: "root:builtin:advisory",
+      name: "advisory",
+      kind: BuiltInRuleSet,
+      layer: PolicyRoot,
+      declared_rule_count: 3,
+      change_count: None,
+      files: None,
+      rules_can_have_weight: true,
+      replaces_scoring: [],
+      in_root_plan: true,
+      in_bundle_plans: [design_id, ops_id],
+      file: None,
+    },
+    {
+      key: "root:merge",
+      name: "merge",
+      kind: MergeRules,
+      layer: PolicyRoot,
+      declared_rule_count: 4,
+      change_count: None,
+      files: None,
+      rules_can_have_weight: false,
+      replaces_scoring: [],
+      in_root_plan: true,
+      in_bundle_plans: [design_id, ops_id],
+      file: None,
+    },
+    {
+      key: "root:rules/decisions.yaml",
+      name: "rules/decisions.yaml",
+      kind: RulePack,
+      layer: PolicyRoot,
+      declared_rule_count: 2,
+      change_count: None,
+      files: None,
+      rules_can_have_weight: true,
+      replaces_scoring: [],
+      in_root_plan: true,
+      in_bundle_plans: [design_id],
+      file: Some(
+        Read(
+          check=Passed,
+          tests=Ran(
+            passed=1,
+            failed=0,
+            skipped=0,
+            errors=0,
+            not_run=Some({ count: 1, reason: LimitReached, }),
+          ),
+          digest="fnv1a64:0123456789abcdef",
+        ),
+      ),
+    },
+    {
+      key: "root:policies/review.rego",
+      name: "policies/review.rego",
+      kind: RegoPolicy,
+      layer: PolicyRoot,
+      declared_rule_count: 1,
+      change_count: None,
+      files: None,
+      rules_can_have_weight: true,
+      replaces_scoring: [],
+      in_root_plan: true,
+      in_bundle_plans: [design_id],
+      file: Some(
+        Read(
+          check=Failed(line=12, message="parse error"),
+          tests=NotRun(CheckFailed),
+          digest="fnv1a64:fedcba9876543210",
+        ),
+      ),
+    },
+    {
+      key: "bundle:urn:mc:src:design-3f9a12c0:settings",
+      name: "design/index.md",
+      kind: BundleSettings,
+      layer: BundleLayer(label="design"),
+      declared_rule_count: 0,
+      change_count: Some(1),
+      files: Some(["design/index.md"]),
+      rules_can_have_weight: false,
+      replaces_scoring: [],
+      in_root_plan: false,
+      in_bundle_plans: [design_id],
+      file: None,
+    },
+    {
+      key: "bundle:urn:mc:src:design-3f9a12c0:rules/team-design.yaml",
+      name: "rules/team-design.yaml",
+      kind: RulePack,
+      layer: BundleLayer(label="design"),
+      declared_rule_count: 3,
+      change_count: None,
+      files: None,
+      rules_can_have_weight: false,
+      replaces_scoring: [
+        { rule: "decision-needs-owner", weight: rule_plan_dec("5"), },
+      ],
+      in_root_plan: false,
+      in_bundle_plans: [design_id],
+      file: Some(
+        Read(
+          check=Passed,
+          tests=Ran(passed=2, failed=1, skipped=1, errors=0, not_run=None),
+          digest="fnv1a64:1122334455667788",
+        ),
+      ),
+    },
+    {
+      key: "root:rules/huge.yaml",
+      name: "rules/huge.yaml",
+      kind: RulePack,
+      layer: PolicyRoot,
+      declared_rule_count: 0,
+      change_count: None,
+      files: None,
+      rules_can_have_weight: true,
+      replaces_scoring: [],
+      in_root_plan: true,
+      in_bundle_plans: [],
+      file: Some(
+        TooLarge(
+          path="rules/huge.yaml",
+          size_bytes=262145L,
+          limit_bytes=262144L,
+        ),
+      ),
+    },
+    {
+      key: "root:rules/missing.yaml",
+      name: "rules/missing.yaml",
+      kind: RulePack,
+      layer: PolicyRoot,
+      declared_rule_count: 0,
+      change_count: None,
+      files: None,
+      rules_can_have_weight: true,
+      replaces_scoring: [],
+      in_root_plan: true,
+      in_bundle_plans: [],
+      file: Some(
+        Unreadable(path="rules/missing.yaml", reason="file does not exist"),
+      ),
+    },
+    {
+      key: "root:gates",
+      name: "mc.gates",
+      kind: GatePolicy,
+      layer: PolicyRoot,
+      declared_rule_count: 0,
+      change_count: None,
+      files: None,
+      rules_can_have_weight: false,
+      replaces_scoring: [],
+      in_root_plan: true,
+      in_bundle_plans: [],
+      file: None,
+    },
+  ]
+
+  let rules : ReadOnlyArray[@app.WirePlannedRule] = [
+    {
+      name: "openspec-requirement-no-shall",
+      description: Some("Every requirement must use SHALL."),
+      policy: "root:profile:openspec",
+      defined_in: PolicyRoot,
+      default_severity: Error,
+      severity: Error,
+      severity_layer: None,
+      default_weight: rule_plan_dec("12"),
+      weight: rule_plan_dec("12"),
+      weight_layer: None,
+      state: Active,
+      overridable: false,
+      counted: TrustedBy(PolicyRoot),
+      selector_text: None,
+      check_text: "Check in the code of the profile openspec",
+      steps: [
+        { layer: PolicyRoot, changes: [], },
+        {
+          layer: BundleLayer(label="design"),
+          changes: [
+            {
+              change: ReplacedBy(rule="design-requirement-wording"),
+              source: RuleDefinition(source="rules/team-design.yaml"),
+              result: Refused(NotOverridable),
+            },
+          ],
+        },
+      ],
+      finding_count: 2,
+      findings: [
+        rule_plan_sample_finding(
+          Document(path="openspec/specs/app/rules/spec.md"),
+          None,
+          PolicyRoot,
+          "12",
+        ),
+        rule_plan_sample_finding(
+          PolicyFile(path="rules/team-design.yaml"),
+          Some(3),
+          Bundle(source=design_id),
+          "0",
+        ),
+      ],
+    },
+    {
+      name: "requirement-scenario-limit",
+      description: Some("A requirement has more than three scenarios."),
+      policy: "root:rules/decisions.yaml",
+      defined_in: PolicyRoot,
+      default_severity: Info,
+      severity: Info,
+      severity_layer: None,
+      default_weight: rule_plan_dec("0.25"),
+      weight: rule_plan_dec("0.5"),
+      weight_layer: Some(PolicyRoot),
+      state: Replaced(by="design-requirement-limit"),
+      overridable: true,
+      counted: EachFact,
+      selector_text: Some("{ type: Spec Delta, part: { type: Requirement } }"),
+      check_text: "parts: { of: { type: Scenario }, min: 0, max: 3 }",
+      steps: [
+        {
+          layer: PolicyRoot,
+          changes: [
+            {
+              change: SetWeight(weight=rule_plan_dec("0.5")),
+              source: Setting(file="mission-control.toml", key="kb.weight"),
+              result: Applied,
+            },
+            {
+              change: MarkOverridable,
+              source: Default(source="advisory"),
+              result: Applied,
+            },
+            {
+              change: PermitLowerFacts,
+              source: RuleDefinition(source="rules/decisions.yaml"),
+              result: Applied,
+            },
+          ],
+        },
+      ],
+      finding_count: 0,
+      findings: [],
+    },
+    {
+      name: "frontmatter-unknown-key",
+      description: None,
+      policy: "root:builtin:advisory",
+      defined_in: PolicyRoot,
+      default_severity: Warning,
+      severity: Error,
+      severity_layer: Some(PolicyRoot),
+      default_weight: rule_plan_dec("0"),
+      weight: rule_plan_dec("0"),
+      weight_layer: None,
+      state: TurnedOff(by=PolicyRoot),
+      overridable: true,
+      counted: TrustedBy(BundleLayer(label="design")),
+      selector_text: None,
+      check_text: "Check in the code of advisory",
+      steps: [
+        {
+          layer: PolicyRoot,
+          changes: [
+            {
+              change: SetSeverity(severity=Error),
+              source: CommandLineOption(option="--severity"),
+              result: Applied,
+            },
+            {
+              change: TurnOff,
+              source: Setting(file="mission-control.toml", key="kb.disable"),
+              result: Applied,
+            },
+          ],
+        },
+      ],
+      finding_count: 0,
+      findings: [],
+    },
+    {
+      name: "rego-classifier-failed",
+      description: None,
+      policy: "root:merge",
+      defined_in: PolicyRoot,
+      default_severity: Error,
+      severity: Error,
+      severity_layer: None,
+      default_weight: rule_plan_dec("0"),
+      weight: rule_plan_dec("0"),
+      weight_layer: None,
+      state: Active,
+      overridable: false,
+      counted: ClassifierProblems,
+      selector_text: None,
+      check_text: "Check in the code of merge",
+      steps: [
+        {
+          layer: PolicyRoot,
+          changes: [
+            {
+              change: SetWeight(weight=rule_plan_dec("5")),
+              source: Setting(file="mission-control.toml", key="kb.weight"),
+              result: Refused(MergeRuleTakesNoPoints),
+            },
+          ],
+        },
+      ],
+      finding_count: 0,
+      findings: [],
+    },
+    {
+      name: "rule-override-refused",
+      description: None,
+      policy: "root:merge",
+      defined_in: PolicyRoot,
+      default_severity: Warning,
+      severity: Warning,
+      severity_layer: None,
+      default_weight: rule_plan_dec("0"),
+      weight: rule_plan_dec("0"),
+      weight_layer: None,
+      state: Active,
+      overridable: false,
+      counted: MergeDecisions,
+      selector_text: None,
+      check_text: "Check in the code of merge",
+      steps: [],
+      finding_count: 0,
+      findings: [],
+    },
+  ]
+
+  let plan : @app.WorkspaceRulePlan = {
+    scope: Bundle(source=design_id),
+    bundles: [
+      {
+        source: design_id,
+        location: "design",
+        label: "design",
+        has_layer: true,
+      },
+      { source: ops_id, location: "ops", label: "ops", has_layer: false, },
+    ],
+    policies,
+    rules,
+    gates: {
+      digest: "fnv1a64:abcdef0123456789",
+      gates: [
+        {
+          name: "Error Findings",
+          description: "No error findings on live items.",
+          in_allow: true,
+          failing: Evaluated(["urn:mc:intent:add-status-11111111"]),
+        },
+        {
+          name: "Scorecard Floor",
+          description: "Every item meets the score floor.",
+          in_allow: false,
+          failing: Unavailable(reason="item evaluation failed"),
+        },
+      ],
+    },
+    problems: [
+      Setting(
+        path="mission-control.toml",
+        key="kb.severity.link-broken",
+        message="invalid severity loud",
+      ),
+      File(path="rules/missing.yaml", reason="file does not exist"),
+      DuplicateDefinition(
+        rule="decision-needs-owner",
+        source="rules/dup.yaml",
+        layer=BundleLayer(label="design"),
+      ),
+      UnknownRule(
+        rule="no-such-rule",
+        source=Setting(file="mission-control.toml", key="kb.disable"),
+        layer=PolicyRoot,
+      ),
+      Merge(
+        rule="rule-override-refused",
+        message="replacement of openspec-requirement-no-shall refused",
+      ),
+    ],
+    completeness: Incomplete(omitted=[
+      Tests(["root:rules/decisions.yaml"]),
+      Findings,
+    ]),
+  }
+
+  let reply : @app.WireRulePlanReply = Plan(plan)
+  let raw = reply.to_json().stringify()
+  let decoded : @app.WireRulePlanReply = @json.from_json(@json.parse(raw))
+  assert_eq(decoded, reply)
+
+  // Verify partial test suite counts on decoded policy.
+  match decoded {
+    Plan(p) => {
+      assert_eq(
+        p.policies[4].file,
+        Some(
+          Read(
+            check=Passed,
+            tests=Ran(
+              passed=1,
+              failed=0,
+              skipped=0,
+              errors=0,
+              not_run=Some({ count: 1, reason: LimitReached, }),
+            ),
+            digest="fnv1a64:0123456789abcdef",
+          ),
+        ),
+      )
+      // Policy that is too large has path, size, limit and no check/tests/digest.
+      assert_eq(
+        p.policies[8].file,
+        Some(
+          TooLarge(
+            path="rules/huge.yaml",
+            size_bytes=262145L,
+            limit_bytes=262144L,
+          ),
+        ),
+      )
+      // Policy that is unreadable has path and reason and no check/tests/digest.
+      assert_eq(
+        p.policies[9].file,
+        Some(
+          Unreadable(path="rules/missing.yaml", reason="file does not exist"),
+        ),
+      )
+    }
+    TooLarge(..) => fail("expected Plan reply")
+  }
+
+  // Verify TooLarge policy omits check/tests/digest and handles > Int32::max_value sizes cleanly.
+  let huge_file : @app.WirePolicyFile = TooLarge(
+    path="rules/huge.yaml",
+    size_bytes=5_368_709_120L,
+    limit_bytes=262144L,
+  )
+  let huge_file_json = huge_file.to_json().stringify()
+  assert_false(huge_file_json.contains("\"check\""))
+  assert_false(huge_file_json.contains("\"tests\""))
+  assert_false(huge_file_json.contains("\"digest\""))
+  let decoded_huge_file : @app.WirePolicyFile = @json.from_json(
+    @json.parse(huge_file_json),
+  )
+  assert_eq(decoded_huge_file, huge_file)
+
+  // Verify Unreadable policy omits check/tests/digest.
+  let unreadable_file : @app.WirePolicyFile = Unreadable(
+    path="rules/missing.yaml",
+    reason="permission denied",
+  )
+  let unreadable_json = unreadable_file.to_json().stringify()
+  assert_false(unreadable_json.contains("\"check\""))
+  assert_false(unreadable_json.contains("\"tests\""))
+  assert_false(unreadable_json.contains("\"digest\""))
+  let decoded_unreadable : @app.WirePolicyFile = @json.from_json(
+    @json.parse(unreadable_json),
+  )
+  assert_eq(decoded_unreadable, unreadable_file)
+
+  // Verify remaining WirePolicyTests cases round-trip with exact union encoding.
+  assert_json(@app.WirePolicyTests::NoTests, "\"NoTests\"")
+  assert_json(
+    @app.WirePolicyTests::Ran(
+      passed=3,
+      failed=0,
+      skipped=0,
+      errors=0,
+      not_run=None,
+    ),
+    "{\"Ran\":{\"passed\":3,\"failed\":0,\"skipped\":0,\"errors\":0}}",
+  )
+  assert_json(
+    @app.WirePolicyTests::SuiteError(message="compile failed"),
+    "{\"SuiteError\":{\"message\":\"compile failed\"}}",
+  )
+  assert_json(
+    @app.WirePolicyTests::NotRun(CheckFailed),
+    "{\"NotRun\":\"CheckFailed\"}",
+  )
+  assert_json(
+    @app.WirePolicyTests::NotRun(InputUnavailable),
+    "{\"NotRun\":\"InputUnavailable\"}",
+  )
+  assert_json(
+    @app.WirePolicyTests::NotRun(LimitReached),
+    "{\"NotRun\":\"LimitReached\"}",
+  )
+
+  // Verify Plan that is too large on the wire round-trips.
+  let too_large : @app.WireRulePlanReply = TooLarge(
+    limit_bytes=8388608L,
+    size_bytes=9300000L,
+    policies=40,
+    rules=40,
+  )
+  let too_large_raw = too_large.to_json().stringify()
+  let decoded_too_large : @app.WireRulePlanReply = @json.from_json(
+    @json.parse(too_large_raw),
+  )
+  assert_eq(decoded_too_large, too_large)
+  assert_json(@app.WireCompleteness::Complete, "\"Complete\"")
+}
+
+///|
+test "rule plan values on the wire: weights, steps, refusal reasons, and self-replacement" {
+  // Weight as text: default_weight "0.25", weight "0.5"
+  let rule = rule_plan_minimal_rule("root:rules/decisions.yaml", 0, [])
+  let rule_json = rule.to_json().stringify()
+  assert_true(rule_json.contains("\"default_weight\":\"0.25\""))
+  assert_true(rule_json.contains("\"weight\":\"0.5\""))
+  assert_false(rule_json.contains("\"description\""))
+  assert_false(rule_json.contains("\"severity_layer\""))
+
+  // Refused change on the wire: bundle layer design + NotOverridable
+  let refused_step : @app.WireLayerStep = {
+    layer: BundleLayer(label="design"),
+    changes: [
+      {
+        change: SetSeverity(severity=Warning),
+        source: Setting(file="design/index.md", key="kb.severity"),
+        result: Refused(NotOverridable),
+      },
+    ],
+  }
+  let refused_json = refused_step.to_json().stringify()
+  assert_true(
+    refused_json.contains("\"layer\":{\"BundleLayer\":{\"label\":\"design\"}}"),
+  )
+  assert_true(
+    refused_json.contains("\"result\":{\"Refused\":\"NotOverridable\"}"),
+  )
+  let decoded_refused : @app.WireLayerStep = @json.from_json(
+    @json.parse(refused_json),
+  )
+  assert_eq(decoded_refused, refused_step)
+
+  // Rule that names itself on the wire: NotApplied(TargetIsSelf)
+  let self_step : @app.WireLayerStep = {
+    layer: PolicyRoot,
+    changes: [
+      {
+        change: Replaces(rule="self-check"),
+        source: RuleDefinition(source="rules/self.yaml"),
+        result: NotApplied(TargetIsSelf),
+      },
+    ],
+  }
+  let self_json = self_step.to_json().stringify()
+  assert_true(
+    self_json.contains("\"result\":{\"NotApplied\":\"TargetIsSelf\"}"),
+  )
+  let decoded_self : @app.WireLayerStep = @json.from_json(
+    @json.parse(self_json),
+  )
+  assert_eq(decoded_self, self_step)
+
+  // Every WireRefusalReason and WireNotAppliedReason round-trips cleanly.
+  for
+    pair in [
+      (@app.WireChangeResult::Applied, "\"Applied\""),
+      (Refused(NotOverridable), "{\"Refused\":\"NotOverridable\"}"),
+      (Refused(RuleOfTheMerge), "{\"Refused\":\"RuleOfTheMerge\"}"),
+      (Refused(NoWeightAtRoot), "{\"Refused\":\"NoWeightAtRoot\"}"),
+      (
+        Refused(MergeRuleTakesNoPoints),
+        "{\"Refused\":\"MergeRuleTakesNoPoints\"}",
+      ),
+      (NotApplied(TargetAbsent), "{\"NotApplied\":\"TargetAbsent\"}"),
+      (NotApplied(TargetIsSelf), "{\"NotApplied\":\"TargetIsSelf\"}"),
+      (NotApplied(TargetLater), "{\"NotApplied\":\"TargetLater\"}"),
+      (NotApplied(TargetNotActive), "{\"NotApplied\":\"TargetNotActive\"}"),
+      (NotApplied(RuleNotActive), "{\"NotApplied\":\"RuleNotActive\"}"),
+    ] {
+    let (res, expected) = pair
+    assert_json(res, expected)
+  }
+
+  // Weight out of range ("120", "-1", >6 decimal places, JSON number) refused on decode.
+  let bad_weight_rule_120 = rule_json.replace(
+    old="\"weight\":\"0.5\"",
+    new="\"weight\":\"120\"",
+  )
+  assert_true(refuses(bad_weight_rule_120, (_ : @app.WirePlannedRule) => ()))
+  let bad_weight_rule_neg = rule_json.replace(
+    old="\"weight\":\"0.5\"",
+    new="\"weight\":\"-1\"",
+  )
+  assert_true(refuses(bad_weight_rule_neg, (_ : @app.WirePlannedRule) => ()))
+  let bad_weight_rule_7dp = rule_json.replace(
+    old="\"weight\":\"0.5\"",
+    new="\"weight\":\"0.1234567\"",
+  )
+  assert_true(refuses(bad_weight_rule_7dp, (_ : @app.WirePlannedRule) => ()))
+  let bad_weight_rule_num = rule_json.replace(
+    old="\"weight\":\"0.5\"",
+    new="\"weight\":0.5",
+  )
+  assert_true(refuses(bad_weight_rule_num, (_ : @app.WirePlannedRule) => ()))
+  assert_true(
+    refuses("{\"SetWeight\":{\"weight\":\"120\"}}", (_ : @app.WireRuleChange) => {
+      ()
+    }),
+  )
+  assert_true(
+    refuses("{\"rule\":\"x\",\"weight\":\"101\"}", (
+      _ : @app.WireReplacedScoring,
+    ) => ()),
+  )
+
+  // Step that is not known ("Rename") refused on decode.
+  assert_true(refuses("\"Rename\"", (_ : @app.WireRuleChange) => ()))
+  assert_true(refuses("{\"Rename\":{}}", (_ : @app.WireRuleChange) => ()))
+  assert_true(
+    refuses(
+      "{\"change\":\"Rename\",\"source\":{\"Default\":{\"source\":\"a\"}},\"result\":\"Applied\"}",
+      (_ : @app.WireStepChange) => (),
+    ),
+  )
+
+  // Unknown severity, state, layer, policy kind, subject, scope, negative finding_count refused.
+  assert_true(refuses("\"Fatal\"", (_ : @app.WireRuleSeverity) => ()))
+  assert_true(refuses("\"Disabled\"", (_ : @app.WireRuleState) => ()))
+  assert_true(refuses("\"UserLayer\"", (_ : @app.WireRuleLayer) => ()))
+  assert_true(
+    refuses("{\"BundleLayer\":{\"label\":\"   \"}}", (_ : @app.WireRuleLayer) => {
+      ()
+    }),
+  )
+  assert_true(refuses("\"UnknownKind\"", (_ : @app.WirePolicyKind) => ()))
+  assert_true(
+    refuses("{\"OtherThing\":{\"path\":\"x\"}}", (_ : @app.WireFindingSubject) => {
+      ()
+    }),
+  )
+  assert_true(refuses("\"Global\"", (_ : @app.WireRuleScope) => ()))
+  assert_true(
+    refuses("{\"Incomplete\":{\"omitted\":[]}}", (_ : @app.WireCompleteness) => {
+      ()
+    }),
+  )
+
+  let neg_findings_rule = rule_json.replace(
+    old="\"finding_count\":0",
+    new="\"finding_count\":-1",
+  )
+  assert_true(refuses(neg_findings_rule, (_ : @app.WirePlannedRule) => ()))
+  assert_true(
+    refuses(
+      "{\"TooLarge\":{\"limit_bytes\":\"-1\",\"size_bytes\":\"10\",\"policies\":1,\"rules\":1}}",
+      (_ : @app.WireRulePlanReply) => (),
+    ),
+  )
+  assert_true(
+    refuses(
+      "{\"TooLarge\":{\"limit_bytes\":\"10\",\"size_bytes\":\"10\",\"policies\":-1,\"rules\":1}}",
+      (_ : @app.WireRulePlanReply) => (),
+    ),
+  )
+  assert_true(
+    refuses(
+      "{\"Ran\":{\"passed\":-1,\"failed\":0,\"skipped\":0,\"errors\":0}}",
+      (_ : @app.WirePolicyTests) => (),
+    ),
+  )
+  assert_true(
+    refuses(
+      "{\"TooLarge\":{\"path\":\"x\",\"size_bytes\":\"-1\",\"limit_bytes\":\"262144\"}}",
+      (_ : @app.WirePolicyFile) => (),
+    ),
+  )
+  assert_true(
+    refuses("{\"Failed\":{\"line\":-1,\"message\":\"bad\"}}", (
+      _ : @app.WirePolicyCheck,
+    ) => ()),
+  )
+  assert_true(
+    refuses(
+      "{\"TooLarge\":{\"limit_bytes\":\"10\",\"size_bytes\":\"-1\",\"policies\":1,\"rules\":1}}",
+      (_ : @app.WireRulePlanReply) => (),
+    ),
+  )
+  assert_true(
+    refuses(
+      "{\"TooLarge\":{\"limit_bytes\":\"10\",\"size_bytes\":\"10\",\"policies\":1,\"rules\":-1}}",
+      (_ : @app.WireRulePlanReply) => (),
+    ),
+  )
+  assert_true(
+    refuses(
+      "{\"TooLarge\":{\"path\":\"x\",\"size_bytes\":\"10\",\"limit_bytes\":\"-1\"}}",
+      (_ : @app.WirePolicyFile) => (),
+    ),
+  )
+  assert_true(
+    refuses(
+      "{\"Ran\":{\"passed\":0,\"failed\":-1,\"skipped\":0,\"errors\":0}}",
+      (_ : @app.WirePolicyTests) => (),
+    ),
+  )
+  assert_true(
+    refuses(
+      "{\"Ran\":{\"passed\":0,\"failed\":0,\"skipped\":-1,\"errors\":0}}",
+      (_ : @app.WirePolicyTests) => (),
+    ),
+  )
+  assert_true(
+    refuses(
+      "{\"Ran\":{\"passed\":0,\"failed\":0,\"skipped\":0,\"errors\":-1}}",
+      (_ : @app.WirePolicyTests) => (),
+    ),
+  )
+  assert_true(
+    refuses("{\"count\":-1,\"reason\":\"LimitReached\"}", (
+      _ : @app.WireTestsNotRun,
+    ) => ()),
+  )
+  let base_policy_json = rule_plan_minimal_policy("root:rules/a.yaml", [])
+    .to_json()
+    .stringify()
+  assert_true(
+    refuses(
+      base_policy_json.replace(
+        old="\"declared_rule_count\":1",
+        new="\"declared_rule_count\":-1",
+      ),
+      (_ : @app.WirePolicy) => (),
+    ),
+  )
+  let cfg_policy_json = @app.WirePolicy::{
+      ..rule_plan_minimal_policy("root:config", []),
+      kind: Configuration,
+      change_count: Some(1),
+    }
+    .to_json()
+    .stringify()
+  assert_true(
+    refuses(
+      cfg_policy_json.replace(
+        old="\"change_count\":1",
+        new="\"change_count\":-1",
+      ),
+      (_ : @app.WirePolicy) => (),
+    ),
+  )
+  assert_true(
+    refuses(
+      "{\"subject\":{\"Document\":{\"path\":\"a.md\"}},\"line\":-1,\"evaluated_in\":\"PolicyRoot\",\"severity\":\"Error\",\"message\":\"m\",\"points\":\"1\"}",
+      (_ : @app.WireRuleFinding) => (),
+    ),
+  )
+}
+
+///|
+test "rule plan references and finding count invariants on decode" {
+  let design_id = @app.SourceId::SourceId("urn:mc:src:design-3f9a12c0")
+  let old_id = @app.SourceId::SourceId("urn:mc:src:old-00000001")
+  let empty_gates : @app.WireGatePolicy = {
+    digest: "fnv1a64:0000000000000000",
+    gates: [],
+  }
+  let mk_findings = (count : Int32) => {
+    let arr : Array[@app.WireRuleFinding] = []
+    for i in 0..<count {
+      arr.push(
+        rule_plan_sample_finding(
+          Document(path="docs/doc-\{i}.md"),
+          Some(i + 1),
+          PolicyRoot,
+          "0.5",
+        ),
+      )
+    }
+    ReadOnlyArray::from_array(arr)
+  }
+
+  let mk_plan = (
+    bundles : ReadOnlyArray[@app.WireRuleBundle],
+    policies : ReadOnlyArray[@app.WirePolicy],
+    rules : ReadOnlyArray[@app.WirePlannedRule],
+    completeness : @app.WireCompleteness,
+  ) => {
+    let plan : @app.WorkspaceRulePlan = {
+      scope: PolicyRoot,
+      bundles,
+      policies,
+      rules,
+      gates: empty_gates,
+      problems: [],
+      completeness,
+    }
+    plan
+  }
+
+  // Finding counts 0, 50, and 51 with 0, 50, and 50 findings decode when
+  // Complete and when only Tests are omitted.
+  let policy = rule_plan_minimal_policy("root:rules/decisions.yaml", [])
+  for
+    completeness in [
+      @app.WireCompleteness::Complete,
+      Incomplete(omitted=[Tests(["root:rules/decisions.yaml"])]),
+    ] {
+    for pair in [(0, 0), (50, 50), (51, 50)] {
+      let (count, len) = pair
+      let plan = mk_plan(
+        [],
+        [policy],
+        [
+          rule_plan_minimal_rule(
+            "root:rules/decisions.yaml",
+            count,
+            mk_findings(len),
+          ),
+        ],
+        completeness,
+      )
+      let decoded : @app.WorkspaceRulePlan = @json.from_json(
+        @json.parse(plan.to_json().stringify()),
+      )
+      assert_eq(decoded, plan)
+    }
+  }
+
+  // Policy key that is not in the reply is refused.
+  let bad_policy_ref = mk_plan(
+    [],
+    [policy],
+    [rule_plan_minimal_rule("root:rules/other.yaml", 0, [])],
+    Complete,
+  )
+  assert_true(
+    refuses(bad_policy_ref.to_json().stringify(), (_ : @app.WorkspaceRulePlan) => {
+      ()
+    }),
+  )
+
+  // Duplicate policy keys are refused.
+  let dup_policy = mk_plan([], [policy, policy], [], Complete)
+  assert_true(
+    refuses(dup_policy.to_json().stringify(), (_ : @app.WorkspaceRulePlan) => ()),
+  )
+
+  // Finding count 0 with 1 finding is refused (even when Findings omitted).
+  let too_many_findings = mk_plan(
+    [],
+    [policy],
+    [rule_plan_minimal_rule("root:rules/decisions.yaml", 0, mk_findings(1))],
+    Complete,
+  )
+  assert_true(
+    refuses(too_many_findings.to_json().stringify(), (
+      _ : @app.WorkspaceRulePlan,
+    ) => ()),
+  )
+  let too_many_omitted = mk_plan(
+    [],
+    [policy],
+    [rule_plan_minimal_rule("root:rules/decisions.yaml", 0, mk_findings(1))],
+    Incomplete(omitted=[Findings]),
+  )
+  assert_true(
+    refuses(too_many_omitted.to_json().stringify(), (_ : @app.WorkspaceRulePlan) => {
+      ()
+    }),
+  )
+
+  // Findings that are missing when only Tests are omitted (count 51, 49 findings) -> refused.
+  let missing_findings = mk_plan(
+    [],
+    [policy],
+    [rule_plan_minimal_rule("root:rules/decisions.yaml", 51, mk_findings(49))],
+    Incomplete(omitted=[Tests(["root:rules/decisions.yaml"])]),
+  )
+  assert_true(
+    refuses(missing_findings.to_json().stringify(), (_ : @app.WorkspaceRulePlan) => {
+      ()
+    }),
+  )
+
+  // Findings that the size limit omits (count 51, 49 findings, Findings omitted) -> decodes.
+  let omitted_findings = mk_plan(
+    [],
+    [policy],
+    [rule_plan_minimal_rule("root:rules/decisions.yaml", 51, mk_findings(49))],
+    Incomplete(omitted=[Findings]),
+  )
+  let decoded_omitted : @app.WorkspaceRulePlan = @json.from_json(
+    @json.parse(omitted_findings.to_json().stringify()),
+  )
+  assert_eq(decoded_omitted, omitted_findings)
+
+  // Findings exceeding cap 50 (count 51, 51 findings) even with Findings omitted -> refused.
+  let over_cap = mk_plan(
+    [],
+    [policy],
+    [rule_plan_minimal_rule("root:rules/decisions.yaml", 51, mk_findings(51))],
+    Incomplete(omitted=[Findings]),
+  )
+  assert_true(
+    refuses(over_cap.to_json().stringify(), (_ : @app.WorkspaceRulePlan) => ()),
+  )
+
+  // Bundle of a policy that is not in bundles -> refused.
+  let bad_bundle_policy : @app.WirePolicy = {
+    ..rule_plan_minimal_policy("root:builtin:okf-v0.2", [old_id]),
+    name: "okf-v0.2",
+    kind: BuiltInRuleSet,
+    in_root_plan: false,
+  }
+  let bad_bundle_plan = mk_plan(
+    [
+      {
+        source: design_id,
+        location: "design",
+        label: "design",
+        has_layer: true,
+      },
+    ],
+    [bad_bundle_policy],
+    [],
+    Complete,
+  )
+  assert_true(
+    refuses(bad_bundle_plan.to_json().stringify(), (_ : @app.WorkspaceRulePlan) => {
+      ()
+    }),
+  )
+}
+
+///|
+test "rule finding subjects and optional lines round-trip on the wire" {
+  let design_id = @app.SourceId::SourceId("urn:mc:src:design-3f9a12c0")
+  let doc_finding : @app.WireRuleFinding = {
+    subject: Document(path="docs/guide.md"),
+    line: None,
+    evaluated_in: PolicyRoot,
+    severity: Warning,
+    message: "missing frontmatter",
+    points: rule_plan_dec("2"),
+  }
+  let pack_finding : @app.WireRuleFinding = {
+    subject: PolicyFile(path="rules/team-design.yaml"),
+    line: Some(3),
+    evaluated_in: Bundle(source=design_id),
+    severity: Error,
+    message: "invalid selector",
+    points: rule_plan_dec("0"),
+  }
+  let config_finding : @app.WireRuleFinding = {
+    subject: Configuration(path="mission-control.toml"),
+    line: None,
+    evaluated_in: PolicyRoot,
+    severity: Error,
+    message: "unknown key",
+    points: rule_plan_dec("0"),
+  }
+  let other_finding : @app.WireRuleFinding = {
+    subject: Other(label="workspace"),
+    line: Some(1),
+    evaluated_in: PolicyRoot,
+    severity: Info,
+    message: "note",
+    points: rule_plan_dec("0.25"),
+  }
+
+  let doc_json = doc_finding.to_json().stringify()
+  assert_false(doc_json.contains("\"line\""))
+  assert_true(doc_json.contains("\"Document\":{\"path\":\"docs/guide.md\"}"))
+
+  let pack_json = pack_finding.to_json().stringify()
+  assert_true(pack_json.contains("\"line\":3"))
+  assert_true(
+    pack_json.contains("\"PolicyFile\":{\"path\":\"rules/team-design.yaml\"}"),
+  )
+
+  let config_json = config_finding.to_json().stringify()
+  assert_false(config_json.contains("\"line\""))
+  assert_true(
+    config_json.contains(
+      "\"Configuration\":{\"path\":\"mission-control.toml\"}",
+    ),
+  )
+
+  let other_json = other_finding.to_json().stringify()
+  assert_true(other_json.contains("\"line\":1"))
+  assert_true(other_json.contains("\"Other\":{\"label\":\"workspace\"}"))
+
+  let findings : Array[@app.WireRuleFinding] = [
+    doc_finding, pack_finding, config_finding, other_finding,
+  ]
+  let decoded : Array[@app.WireRuleFinding] = @json.from_json(
+    @json.parse(@json.to_json(findings).stringify()),
+  )
+  assert_eq(decoded, findings)
+  assert_eq(decoded[0].line, None)
+  assert_eq(decoded[1].line, Some(3))
+  assert_eq(decoded[2].line, None)
+  assert_eq(decoded[3].line, Some(1))
+
+  // Out-of-range finding points refused on decode.
+  let bad_points = doc_json.replace(
+    old="\"points\":\"2\"",
+    new="\"points\":\"120\"",
+  )
+  assert_true(refuses(bad_points, (_ : @app.WireRuleFinding) => ()))
 }
