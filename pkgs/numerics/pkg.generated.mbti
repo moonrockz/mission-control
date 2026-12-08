@@ -1,0 +1,56 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/numerics"
+
+import {
+  "moonbitlang/core/bigint",
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror DecimalError {
+  InvalidDecimal(text~ : String)
+  DivisionByZero
+  NonIntegerModulo
+  NonFiniteFloat
+}
+pub impl Show for DecimalError
+
+// Types and methods
+#derive(Eq, Hash, @debug.Debug)
+type Decimal
+pub fn Decimal::Decimal(String) -> Self raise DecimalError
+pub fn Decimal::abs(Self) -> Self
+pub fn Decimal::add(Self, Self) -> Self
+pub fn Decimal::ceil(Self) -> Self
+pub fn Decimal::compare(Self, Self) -> Int32
+pub fn Decimal::div(Self, Self) -> Self raise DecimalError
+pub fn Decimal::floor(Self) -> Self
+pub fn Decimal::from_bigint(@bigint.BigInt) -> Self
+pub fn Decimal::from_double(Double) -> Self raise DecimalError
+pub fn Decimal::from_int(Int32) -> Self
+pub fn Decimal::from_int64(Int64) -> Self
+pub fn Decimal::is_integer(Self) -> Bool
+pub fn Decimal::is_negative(Self) -> Bool
+pub fn Decimal::is_zero(Self) -> Bool
+pub fn Decimal::mul(Self, Self) -> Self
+pub fn Decimal::neg(Self) -> Self
+pub fn Decimal::one() -> Self
+pub fn Decimal::rem(Self, Self) -> Self raise DecimalError
+pub fn Decimal::round(Self) -> Self
+pub fn Decimal::sub(Self, Self) -> Self
+pub fn Decimal::to_bigint(Self) -> @bigint.BigInt?
+pub fn Decimal::to_double(Self) -> Double
+pub fn Decimal::to_int(Self) -> Int32?
+pub fn Decimal::to_int64(Self) -> Int64?
+pub fn Decimal::to_string(Self) -> String
+pub fn Decimal::trunc(Self) -> Self
+pub fn Decimal::zero() -> Self
+pub impl Compare for Decimal
+pub impl Show for Decimal
+
+// Type aliases
+
+// Traits

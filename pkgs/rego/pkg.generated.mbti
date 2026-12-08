@@ -3,6 +3,7 @@ package "moonrockz/rego"
 
 import {
   "moonbitlang/core/debug",
+  "moonrockz/numerics",
   "moonrockz/rego/ast",
   "moonrockz/rego/builtins",
   "moonrockz/rego/compile",
@@ -77,7 +78,7 @@ pub using @compile {type CompiledPolicy}
 
 pub using @compile {type CompiledQuery}
 
-pub using @value {type Decimal}
+pub using @numerics {type Decimal}
 
 pub using @vm {type EngineError}
 

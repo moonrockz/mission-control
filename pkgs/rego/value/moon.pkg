@@ -1,7 +1,6 @@
 import {
-  "moonbitlang/core/bigint",
+  "moonrockz/numerics",
   "moonbitlang/core/json",
-  "moonbitlang/core/string",
   "moonbit-community/yaml",
 }
 

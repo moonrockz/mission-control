@@ -35,7 +35,7 @@ test "Decimal exact arithmetic and normalization match OPA v1.23.0" {
   try {
     let _ = @value.Decimal("1").div(@value.Decimal::zero())
   } catch {
-    @value.DivisionByZero => div0 = true
+    @value.DecimalError::DivisionByZero => div0 = true
     _ => fail("unexpected")
   }
   assert_true(div0)
@@ -44,7 +44,7 @@ test "Decimal exact arithmetic and normalization match OPA v1.23.0" {
   try {
     let _ = @value.Decimal("1.5").rem(@value.Decimal("1"))
   } catch {
-    @value.NonIntegerModulo => non_int_mod = true
+    @value.DecimalError::NonIntegerModulo => non_int_mod = true
     _ => fail("unexpected")
   }
   assert_true(non_int_mod)
@@ -53,7 +53,7 @@ test "Decimal exact arithmetic and normalization match OPA v1.23.0" {
   try {
     let _ = @value.Decimal("abc")
   } catch {
-    @value.InvalidDecimal(text="abc") => bad = true
+    @value.DecimalError::InvalidDecimal(text="abc") => bad = true
     _ => fail("unexpected")
   }
   assert_true(bad)
