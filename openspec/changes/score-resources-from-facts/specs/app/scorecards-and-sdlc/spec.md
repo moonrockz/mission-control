@@ -56,6 +56,14 @@ IF a configuration file in the workspace root cannot be read, is refused by the 
 - **WHEN** the project file `.mission-control/mission-control.toml` has a TOML syntax error, and the live change `add-status` has no finding
 - **THEN** the scorecards use the plan of the sources that the server always adds, each scorecard has one rule problem that names that file, and the error findings gate of `add-status` fails
 
+#### Scenario: Configuration that does not parse in a workspace with no live item
+- **WHEN** the project file has a TOML syntax error, the workspace has only archived changes, and a client invokes `read_scorecard` for the workspace
+- **THEN** the reply has no score, one rule problem that names that file, and one error finding
+
+#### Scenario: Configuration that does not parse and a live item with no document
+- **WHEN** the project file has a TOML syntax error, and the live change `add-status` has no document that the intent adapter reads
+- **THEN** the item has no score, one rule problem that names that file and one error finding, and its error findings gate fails
+
 ### Requirement: Reads of the policy files of a rule plan
 The server SHALL read each configuration file, rule pack and standalone Rego policy of a rule plan with a read that checks, before it reads the content, that the real path is in the workspace root, or in the bundle root for a file that a bundle layer names, that the file is a regular file of at most 2 MiB. The server SHALL read the configuration only from the committed project files in the workspace root, and not from the local override file, a user file, a system file or the environment.
 
@@ -86,6 +94,24 @@ The server SHALL read each configuration file, rule pack and standalone Rego pol
 #### Scenario: Weight in the local override file
 - **WHEN** `mission-control.toml` gives `openspec-requirement-no-scenario` the weight 8, and `mission-control.local.toml` next to it gives the rule the weight 20
 - **THEN** the rule plan that `kb validate` makes has the weight 20, a finding of that rule in a scorecard of the server has 8 points, and the rubric shows the rule with `8`
+
+### Requirement: Bundle layer that cannot be read
+IF the root `index.md` of a bundle cannot be read, is refused by the read of a document, or has a bundle layer that does not decode, THEN the server SHALL make the plan of that bundle without its bundle layer, SHALL put no rule problem in a scorecard for it, and SHALL give in each reply for a document of that bundle a problem that names the index and the reason.
+
+#### Scenario: Bundle index larger than the limit
+- **WHEN** the root `index.md` of the bundle `design` is larger than 2 MiB, and a client invokes `read_scorecard` for a document of `design`
+- **THEN** the reply uses the plan of the policy root, has no rule problem for the index, and has a problem that names `design/index.md` and the limit, and `mission-control kb validate design` reports the same problem
+
+### Requirement: Scoring errors in the replies of the server
+IF the scoring core raises a scoring error for a target or for a member of it, THEN the server SHALL refuse `read_scorecard` and `evaluate_workspace_sdlc` with the message of the error and SHALL return no score. IF this occurs in `save_workspace_workflow`, THEN the server SHALL keep the saved settings and SHALL refuse the reply with a message that says that the settings are saved and the scores are not available.
+
+#### Scenario: Late scoring error in a container
+- **WHEN** a test makes the scoring core raise a scoring error for the third of the four documents of `add-status`, and a client invokes `read_scorecard` for the item
+- **THEN** the server refuses the command with the message of the error, and the reply has no score of the item and no score of a document
+
+#### Scenario: Late scoring error in a save
+- **WHEN** the same error occurs when a client invokes `save_workspace_workflow`
+- **THEN** the settings are saved, and the reply is a refusal that says so and has no `WorkspaceSdlc` value
 
 ### Requirement: Rule plan of a workspace
 The server SHALL make the rule plan for each bundle of a workspace from the `kb` section of the configuration and from the bundle layer of that bundle, with the same merge as `kb validate`. The server SHALL add the `openspec` profile, the rule set `openspec-quality` and the dictionary hygiene rules to the sources of the policy root, each only when the configuration does not name that source.

@@ -97,8 +97,8 @@ The policy root SHALL have the permit to replace each rule. A more specific laye
 - **WHEN** the policy root marks `requirement-scenario-limit`, which has the weight 0.5, as overridable, and a bundle pack defines `team-scenario-limit` with `replaces: requirement-scenario-limit` and `weight: 2`
 - **THEN** only `team-scenario-limit` runs for that bundle, and it has the weight zero
 
-### Requirement: Profile definitions that a rule counts
-WHERE a rule does not have the permit for the facts of lower layers, the library SHALL give its checks only the profile definitions of the layers that the rule trusts, such as the vocabulary of the fields, and only the documents, the derived metadata and the links that those definitions give. WHERE a rule has the permit, the library SHALL give its checks the profile definitions, the documents and the links of each layer of the rule plan.
+### Requirement: Pack vocabulary that a rule counts
+WHERE a rule does not have the permit for the facts of lower layers, the library SHALL give its checks the vocabulary of a rule pack or a standalone Rego policy only from the layers that the rule trusts. The library SHALL give each rule the vocabulary, the documents, the derived metadata and the links of each profile of the product that a layer of the plan names, as product code, with the origin `BuiltIn` for its facts.
 
 #### Scenario: Bundle vocabulary and a rule of the policy root
 - **WHEN** the configuration gives `frontmatter-unknown-key` the weight 8, `guide.md` of the bundle `team-x` has the key `audience`, and a pack of the bundle layer of `team-x` has only a vocabulary that defines `audience`
@@ -112,9 +112,9 @@ WHERE a rule does not have the permit for the facts of lower layers, the library
 - **WHEN** a pack of the bundle layer of `team-x` has a vocabulary that defines `audience` and a rule that requires the field `audience`, and `guide.md` of `team-x` has no field `audience`
 - **THEN** the rule reports the missing field on `guide.md`
 
-#### Scenario: Document type that a bundle profile derives
-- **WHEN** the bundle layer of `team-x` names a profile that derives the type `Spec Delta` for `notes/spec.md`, the policy root names no such profile, and a pack rule of the policy root with the weight 8 selects `type: Spec Delta` and requires the field `owner`
-- **THEN** the rule does not select `notes/spec.md`, reports no finding on it, and takes no points from it
+#### Scenario: Profile of the product that a bundle names
+- **WHEN** the bundle layer of `team-x` has `use: [openspec]`, the configuration does not name `openspec`, a pack rule of the policy root with the weight 8 selects `type: Change` and requires the field `owner`, and `changes/add-status/proposal.md` of `team-x` has no field `owner`
+- **THEN** the rule selects that proposal and reports the missing field, and the proposal loses 8 points
 
 ## MODIFIED Requirements
 

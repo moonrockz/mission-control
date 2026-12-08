@@ -55,7 +55,7 @@ The library SHALL treat each active rule of a rule plan that has a weight of mor
 - **THEN** the function of the rule plan does not give `decision-needs-owner`, and the rubric does not list it
 
 ### Requirement: Targets of a scoring rule
-The library SHALL record in each validation run, for each scoring rule and each resource, the selection that validation used: no selection, the resource, or one or more parts. The library SHALL take the selected targets of a scoring rule for a score only from that record. WHEN a scoring rule that applies to a resource selects no part of that resource, the library SHALL record the resource as its one selected target.
+The library SHALL record in each validation run, for each scoring rule and each resource, the selection that validation used: no selection, the resource, or one or more parts. The library SHALL take the selected targets of a scoring rule for a score first from that record. WHEN a rule without a part selector applies to a resource, the library SHALL record the resource. WHEN a rule with a part selector selects no part of a resource, the library SHALL record no selection.
 
 #### Scenario: Rule that selects requirement parts
 - **WHEN** the rule `openspec-requirement-no-scenario` selects the requirement parts of `spec.md` of the running example
@@ -109,10 +109,10 @@ The library SHALL select the scored parts of each scoring rule with only the fac
 
 #### Scenario: Same rule without the permit
 - **WHEN** the same pack rule of the policy root does not have the permit, and only a classifier of the bundle layer gives the fact `type: Step`
-- **THEN** the rule has no target in the runbook in validation and no scored part, and the runbook is the one selected target of the rule
+- **THEN** the rule has no target in the runbook in validation, validation records no selection of the rule for the runbook, and with no finding and no other scoring rule the runbook has no score
 
 ### Requirement: Findings on targets
-The library SHALL attribute each finding of a scoring rule to the selected part of that rule whose key the finding has. IF the finding has no such key, THEN the library SHALL attribute it to the innermost selected part of that rule that has its line, and else to the resource. IF a finding of a scoring rule is on a resource that the rule did not select, THEN the library SHALL give the rule that resource as a selected target.
+The library SHALL attribute each finding of a scoring rule to the selected part of that rule whose key the finding has. IF the finding has no such key, THEN the library SHALL attribute it to the innermost selected part of that rule that has its line, and else to the resource. IF a finding of a scoring rule is on a resource that the record does not select for that rule, THEN the library SHALL add that resource to the targets of the rule after it reads the record.
 
 #### Scenario: Finding with a line in a requirement
 - **WHEN** `openspec-requirement-no-scenario` reports a finding on the heading line of `Hide status`
@@ -258,7 +258,7 @@ The library SHALL give in the scorecard of a resource the lowest score of its sc
 - **THEN** the scorecard of the container names `proposal.md` with the score 85 as the lowest member and has four scored members
 
 ### Requirement: Error findings in a scorecard
-The library SHALL give in each scorecard the number of the findings with the severity error on the target, on its parts and on its members, plus the number of the rule problems of that scorecard. The library SHALL count a finding with zero points in that number.
+The library SHALL give in each scorecard the number of the findings with the severity error on the target, on its parts and on its members, plus the number of the rule problems of that scorecard. The library SHALL count a finding with zero points in that number. The library SHALL count an error finding of a rule of the merge itself, such as `rego-classifier-failed`, in the number of its resource, and SHALL give it no points and no target, whatever its weight.
 
 #### Scenario: Error finding of a rule without a weight
 - **WHEN** a member of a container has one error finding of a rule with the weight zero
@@ -267,6 +267,10 @@ The library SHALL give in each scorecard the number of the findings with the sev
 #### Scenario: Rule problem and an error finding
 - **WHEN** a scorecard has one error finding on a part and one rule problem
 - **THEN** the scorecard has two error findings
+
+#### Scenario: Failed classifier with a weight
+- **WHEN** the configuration gives `rego-classifier-failed` the weight 8, a Rego classifier of a pack of the bundle layer of `team-x` fails on `guide.md`, and a scoring rule of the policy root selects `guide.md` and reports no finding
+- **THEN** `guide.md` has the score 100 and one error finding, and the rubric does not list `rego-classifier-failed`
 
 ### Requirement: Rule problems in a scorecard
 IF a scoring rule reports a finding whose subject is not a resource, THEN the library SHALL give it no points and SHALL put one rule problem, with the rule, the subject and the message, in each scorecard that it makes with the plan of that rule. The library SHALL keep one rule problem for each pair of a rule and a subject, and SHALL give a container each rule problem of its members one time. The library SHALL make no rule problem for a finding of a rule of the merge itself.
@@ -301,6 +305,10 @@ IF a rule pack or a standalone Rego policy that the policy root names is absent,
 #### Scenario: Rego policy that does not compile
 - **WHEN** the standalone Rego policy `rules/runbooks.rego` that the configuration names does not compile, and no document has a finding
 - **THEN** each scorecard of that plan has one rule problem that names `rules/runbooks.rego` and the compile error and names no rule, and has one error finding
+
+#### Scenario: Failed root source in a container with no member
+- **WHEN** the plan has that problem, and the library scores a container with no member and the problems of the plan
+- **THEN** the container has no score, one rule problem and one error finding
 
 #### Scenario: Pack of a bundle layer that does not parse
 - **WHEN** a rule pack that a bundle layer names does not parse
@@ -348,7 +356,7 @@ The library SHALL make a digest of each rubric from the base score, the grade ba
 - **THEN** the rubric has the same digest
 
 ### Requirement: Same scores on each target
-The library SHALL compute each score with exact decimal arithmetic and without I/O. IF a decimal operation of a score raises an error, THEN the library SHALL raise a typed scoring error that names the target, and SHALL make no scorecard for that target. The library SHALL give the same scorecards for the same rule plan, resource views and findings on the wasm, wasm-gc, js and native targets.
+The library SHALL compute each score with exact decimal arithmetic and without I/O. IF a decimal operation of a score raises an error, THEN the library SHALL raise a typed scoring error that names the target, and SHALL make no scorecard for that target. The library SHALL give the same scorecards for the same rule plan, resource views, texts, findings and selections on the wasm, wasm-gc, js and native targets.
 
 #### Scenario: Mean with a repeating fraction
 - **WHEN** a caller scores three parts with the scores 100, 92 and 99.5 on each of the four targets
