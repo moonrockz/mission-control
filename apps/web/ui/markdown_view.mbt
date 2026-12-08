@@ -121,6 +121,16 @@ pub fn MdSection::index(self : MdSection) -> SectionIndex {
 }
 
 ///|
+/// Returns a copy of this section with its `SectionIndex` set to `index` so
+/// view-derived cards align with `DocumentReading` estimates and narration.
+pub fn MdSection::with_index(
+  self : MdSection,
+  index : SectionIndex,
+) -> MdSection {
+  { ..self, index, }
+}
+
+///|
 /// Returns the card identifier (`part-<key>` or `overview-<n>`) when this
 /// section was built from a resource view.
 pub fn MdSection::card_id(self : MdSection) -> String? {

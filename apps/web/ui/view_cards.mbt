@@ -398,6 +398,56 @@ pub fn section_cards_from_view(
 }
 
 ///|
+/// Looks up the `DocumentReading` `SectionIndex` matching a heading's 0-based
+/// `title_line` (or `None` for the implicit leading `Overview` section).
+pub fn reading_section_index_for(
+  reading : DocumentReading,
+  title_line : Int32?,
+) -> SectionIndex? {
+  for sec in reading.sections() {
+    if sec.title_line() == title_line {
+      return Some(sec.index())
+    }
+  }
+  None
+}
+
+///|
+/// Aligns each section card's `SectionIndex` to the matching `DocumentReading`
+/// section (by 0-based `title_line`) so reading-time badges and read-aloud
+/// controls address the exact same section even when empty or requirements-only
+/// sections are omitted from section cards.
+pub fn align_md_sections_to_reading(
+  sections : ReadOnlyArray[MdSection],
+  reading : DocumentReading,
+) -> ReadOnlyArray[MdSection] {
+  let by_line : Map[Int32, SectionIndex] = Map([])
+  let mut overview_idx : SectionIndex? = None
+  for rsec in reading.sections() {
+    match rsec.title_line() {
+      Some(line) => by_line[line] = rsec.index()
+      None => if overview_idx is None { overview_idx = Some(rsec.index()) }
+    }
+  }
+  let mut matched_overview = false
+  let aligned : Array[MdSection] = []
+  for sec in sections {
+    let idx = match sec.title_line() {
+      Some(line) => by_line.get(line).unwrap_or(sec.index())
+      None =>
+        if !matched_overview {
+          matched_overview = true
+          overview_idx.unwrap_or(sec.index())
+        } else {
+          sec.index()
+        }
+    }
+    aligned.push(sec.with_index(idx))
+  }
+  ReadOnlyArray::from_array(aligned[:])
+}
+
+///|
 /// Returns the rendered block line spans of `text` (excluding frontmatter and
 /// any leading H1 / section heading lines) for property-law testing.
 pub fn rendered_body_block_spans_for_view(

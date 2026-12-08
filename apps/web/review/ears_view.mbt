@@ -537,6 +537,122 @@ fn render_ears_pattern_breakdown_from_view(
 }
 
 ///|
+/// Finds the enclosing level-2 section part for `part_key` in `outline`, if any.
+fn enclosing_level2_section(
+  outline : @view.Outline,
+  part_key : @view.PartKey,
+) -> @view.Part? {
+  for anc in outline.ancestors_of(part_key) {
+    if anc.kind() == Section(level=2) {
+      return Some(anc)
+    }
+  }
+  None
+}
+
+///|
+/// Renders the lightweight specification requirement-group header strip for a
+/// level-2 requirements section that has no prose section card of its own, so
+/// per-section reading time and read-aloud controls remain aligned with
+/// `DocumentReading` without rendering a `.mc-struct-section` card.
+fn render_view_reqs_group_header(
+  heading_title : String,
+  req_count : Int32,
+  section_index : @ui.SectionIndex?,
+  show_section_times : @ui.SectionReadingTime,
+  est_by_idx : Map[Int32, @ui.SectionEstimate],
+  speakable_set : Map[Int32, Unit],
+  narration : @ui.SectionNarration,
+) -> @html.Html {
+  let label_title = if !heading_title.trim().is_empty() {
+    heading_title.trim().to_owned()
+  } else {
+    "Requirements"
+  }
+  let req_time_label = match (show_section_times.is_shown(), section_index) {
+    (true, Some(sidx)) =>
+      match est_by_idx.get(sidx.as_int()) {
+        Some(est) => est.duration().section_label()
+        None => ""
+      }
+    _ => ""
+  }
+  let is_speaking = match (narration, section_index) {
+    (Ready(active_section=Some(active), ..), Some(sidx)) => active == sidx
+    _ => false
+  }
+  let can_read = match section_index {
+    Some(sidx) => speakable_set.contains(sidx.as_int())
+    None => false
+  }
+  let listen_btn : @html.Html = match (narration, section_index) {
+    (Ready(on_read_section~, ..), Some(sidx)) if can_read =>
+      @html.button(
+        type_="button",
+        class=if is_speaking {
+          "mc-section-speak-btn active"
+        } else {
+          "mc-section-speak-btn"
+        },
+        title=if is_speaking {
+          "Reading \"\{label_title}\" aloud"
+        } else {
+          "Read \"\{label_title}\" aloud"
+        },
+        attrs=@html.Attrs::build().aria_label(
+          if is_speaking {
+            "Reading \{label_title} aloud"
+          } else {
+            "Read \{label_title} aloud"
+          },
+        ),
+        on_click=on_read_section(sidx),
+        @assets.decorative_icon(
+          if is_speaking {
+            Volume2
+          } else {
+            Play
+          },
+          size=Xs,
+        ),
+      )
+    _ => @html.nothing
+  }
+  let base_attrs = match section_index {
+    Some(sidx) =>
+      @html.Attrs::build().data_set("speech-section", "\{sidx.as_int()}")
+    None => @html.Attrs::build()
+  }
+  let hdr_attrs = if is_speaking {
+    base_attrs.aria_current("true")
+  } else {
+    base_attrs
+  }
+  @html.div(
+    class=if is_speaking {
+      "mc-spec-reqs-header speaking"
+    } else {
+      "mc-spec-reqs-header"
+    },
+    attrs=hdr_attrs,
+    [
+      @html.span(class="mc-kicker", "\{label_title} (\{req_count})"),
+      @html.span(class="mc-struct-heading-tools", [
+        if !req_time_label.is_empty() {
+          @html.span(class="mc-section-time-badge", [
+            @assets.decorative_icon(Clock, size=Xs),
+            @html.span(req_time_label),
+          ])
+        } else {
+          @html.nothing
+        },
+        listen_btn,
+      ]),
+    ],
+  )
+}
+
+///|
 /// Renders Structured mode of Review from a paired `(text, view)`:
 /// interleaves section cards (with tags and prose marks) and requirement cards
 /// (with EARS badges, role highlights, problem marks, scenarios, and comment
@@ -560,25 +676,74 @@ pub fn render_review_structured_from_pair(
   let card_comments = review_card_comments(model, emit)
   let prose_marks = review_prose_marks(model, emit, rendered_lines)
   let est_by_idx : Map[Int32, @ui.SectionEstimate] = Map([])
+  let line_to_speech_idx : Map[Int32, @ui.SectionIndex] = Map([])
+  let mut overview_speech_idx : @ui.SectionIndex? = None
   match reading {
-    Some(r) =>
+    Some(r) => {
       for est in r.estimate().sections() {
         est_by_idx[est.index().as_int()] = est
       }
+      for rsec in r.sections() {
+        match rsec.title_line() {
+          Some(line) => line_to_speech_idx[line] = rsec.index()
+          None =>
+            if overview_speech_idx is None {
+              overview_speech_idx = Some(rsec.index())
+            }
+        }
+      }
+    }
     None => ()
   }
   let speakable_set = narration.speakable_set()
+  // Track which level-2 sections already render a SectionCard and count how
+  // many RequirementCards belong to each level-2 section so requirements-only
+  // sections receive one `.mc-spec-reqs-header` strip aligned with `reading`.
+  let rendered_section_lines : Map[Int32, Unit] = Map([])
+  let req_count_by_sec_key : Map[String, Int32] = Map([])
+  for item in cards {
+    match item {
+      SectionCard(sec) =>
+        if sec.title_line() is Some(line) {
+          rendered_section_lines[line] = ()
+        }
+      RequirementCard(part_key~, ..) =>
+        if enclosing_level2_section(pair.view.outline(), part_key) is Some(anc) {
+          let k = anc.key().as_str()
+          req_count_by_sec_key[k] = req_count_by_sec_key.get(k).unwrap_or(0) + 1
+        }
+    }
+  }
+  let emitted_req_header : Map[String, Unit] = Map([])
   let nodes : Array[@html.Html] = []
   if pair.input_notice() is Some(notice) {
     nodes.push(@ui.render_view_notice(notice.message()))
   }
   let mut req_idx = 0
   let mut sec_idx = 0
+  let mut matched_overview = false
   for item in cards {
     match item {
       SectionCard(sec) => {
+        let aligned_sec = match sec.title_line() {
+          Some(line) =>
+            match line_to_speech_idx.get(line) {
+              Some(sidx) => sec.with_index(sidx)
+              None => sec
+            }
+          None =>
+            if !matched_overview {
+              matched_overview = true
+              match overview_speech_idx {
+                Some(sidx) => sec.with_index(sidx)
+                None => sec
+              }
+            } else {
+              sec
+            }
+        }
         let rendered = review_md_section_cards(
-          [sec],
+          [aligned_sec],
           "\{id_prefix}-sec-\{sec_idx}",
           narration~,
           section_estimate_map=est_by_idx,
@@ -595,6 +760,34 @@ pub fn render_review_structured_from_pair(
         sec_idx += 1
       }
       RequirementCard(part_key~, name~, delta_op~) => {
+        if enclosing_level2_section(pair.view.outline(), part_key) is Some(anc) {
+          let sec_key = anc.key().as_str()
+          if !emitted_req_header.contains(sec_key) {
+            emitted_req_header[sec_key] = ()
+            let sec_line = @ui.part_line_span(pair.text, anc).map(s => s.first)
+            let already_has_card = match sec_line {
+              Some(line) => rendered_section_lines.contains(line)
+              None => false
+            }
+            if !already_has_card {
+              let speech_idx = sec_line.bind(line => {
+                line_to_speech_idx.get(line)
+              })
+              let group_count = req_count_by_sec_key.get(sec_key).unwrap_or(1)
+              nodes.push(
+                render_view_reqs_group_header(
+                  anc.title().unwrap_or("Requirements"),
+                  group_count,
+                  speech_idx,
+                  model.section_reading_time,
+                  est_by_idx,
+                  speakable_set,
+                  narration,
+                ),
+              )
+            }
+          }
+        }
         nodes.push(
           render_requirement_card_from_view(
             req_idx,

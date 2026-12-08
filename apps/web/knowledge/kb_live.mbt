@@ -1375,7 +1375,10 @@ fn live_kb_ready_workbench(
           }
           match model.structured_view_state() {
             Paired(pair) => {
-              let sections = @ui.section_cards_from_view(pair.text, pair.view)
+              let sections = @ui.align_md_sections_to_reading(
+                @ui.section_cards_from_view(pair.text, pair.view),
+                kb_reading,
+              )
               let rendered_lines = ReadOnlyArray::from_array(pair.text.lines())
               let nodes : Array[@html.Html] = []
               if pair.input_notice() is Some(notice) {
