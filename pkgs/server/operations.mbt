@@ -823,6 +823,39 @@ async fn App::list_workspace_dictionary_with_intent(
 }
 
 ///|
+/// Composes and returns the live RDF/SKOS Data Dictionary using ONLY committed
+/// in-workspace sources (`.mission-control/dictionary` and workspace-tree
+/// bundles), without reading `mission-control.local.toml`, user config, system
+/// config, or `host_env.env_vars` (SRV-1, SRV-5).
+async fn App::list_workspace_dictionary_committed_only(
+  self : App,
+  target : @app.WorkspaceRef,
+  intent : @app.WorkspaceIntent,
+) -> @app.WorkspaceDictionary raise Refusal {
+  let ws_root = self.resolve_workspace_root(target)
+  let composed = answer(
+    @core.compose_workspace_sources(
+      target.workspace,
+      ws_root,
+      self.source_adapters,
+      self.mount_providers,
+      ReadOnlyArray::from_array([]),
+      ReadOnlyArray::from_array([]),
+    ),
+    self.machine,
+  )
+  answer(
+    @core.inspect_workspace_dictionary(
+      target.workspace,
+      ws_root,
+      composed,
+      intent,
+    ),
+    self.machine,
+  )
+}
+
+///|
 /// Composes and returns the live RDF/SKOS Data Dictionary (named graphs,
 /// concepts, and Prose Term Audit findings) for one peer workspace.
 async fn App::list_workspace_dictionary(

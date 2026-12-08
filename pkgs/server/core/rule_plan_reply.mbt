@@ -112,21 +112,51 @@ pub fn RulePlanLimits::default() -> RulePlanLimits {
 }
 
 ///|
+/// Raised when `build_workspace_rule_plan` receives a `Bundle(source~)` scope
+/// that does not match any workspace-tree bundle in `bundles`.
+#derive(Eq, Debug)
+pub(all) suberror RulePlanScopeError {
+  UnknownBundleScope(source~ : @app.SourceId)
+}
+
+///|
+pub extend RulePlanScopeError with Eq::{not_equal, equal}
+
+///|
+pub extend RulePlanScopeError with @debug.Debug::{to_repr}
+
+///|
+/// Formats the refusal message for a `RulePlanScopeError`.
+pub fn RulePlanScopeError::message(self : RulePlanScopeError) -> String {
+  match self {
+    UnknownBundleScope(source~) =>
+      "Unknown workspace bundle source `\{source.to_string()}`: only bundles of the workspace tree have a rule plan."
+  }
+}
+
+///|
+/// Returns the maximum cumulative fixture files read during one `read_rule_plan`
+/// request.
 pub fn RulePlanLimits::max_fixture_files(self : RulePlanLimits) -> Int32 {
   self.max_fixture_files
 }
 
 ///|
+/// Returns the maximum cumulative fixture bytes read during one `read_rule_plan`
+/// request.
 pub fn RulePlanLimits::max_fixture_bytes(self : RulePlanLimits) -> Int64 {
   self.max_fixture_bytes
 }
 
 ///|
+/// Returns the maximum total Rego VM steps across all policy tests during one
+/// `read_rule_plan` request.
 pub fn RulePlanLimits::max_rego_test_steps(self : RulePlanLimits) -> Int64 {
   self.max_rego_test_steps
 }
 
 ///|
+/// Returns the maximum encoded JSON byte length of a `read_rule_plan` reply.
 pub fn RulePlanLimits::max_reply_bytes(self : RulePlanLimits) -> Int64 {
   self.max_reply_bytes
 }
@@ -294,17 +324,16 @@ pub fn bundle_location_key(root_rel : String) -> String {
 ///|
 /// Derives the deterministic workspace-tree bundle `SourceId` matching
 /// `list_workspace_sources` and `list_workspace_knowledge`
-/// (`container = Workspace`).
+/// (`container = Workspace`). Raises `@app.TreePathError` when a non-empty
+/// `root_rel` violates `@app.TreePath` rules (such as exceeding 256 chars).
 pub fn workspace_bundle_source_id(
   workspace_id : @app.WorkspaceId,
   root_rel : String,
-) -> @app.SourceId {
+) -> @app.SourceId raise @app.TreePathError {
   let (location, name) = if root_rel.is_empty() {
     (@app.BundleLocation::Root, source_name_of_slug("kb-root", "kb"))
   } else {
-    let tp = @app.TreePath::TreePath(root_rel) catch {
-      _ => abort("invalid workspace bundle root_rel: \{root_rel}")
-    }
+    let tp = @app.TreePath::TreePath(root_rel)
     let last_seg = tp.segments().last().unwrap_or(root_rel)
     (@app.BundleLocation::Subpath(tp), source_name_of_slug(last_seg, "kb"))
   }
@@ -318,7 +347,7 @@ pub fn workspace_bundle_source_id(
 
 ///|
 /// Compares two strings in strict Unicode code point order.
-fn code_point_compare(a : String, b : String) -> Int32 {
+pub fn code_point_compare(a : String, b : String) -> Int32 {
   let ia = a.iter()
   let ib = b.iter()
   while true {
@@ -565,12 +594,14 @@ fn push_unique_string(items : Array[String], value : String) -> Unit {
 
 ///|
 /// Runs all fixture test cases of a loaded YAML `RulePack` using the shell's
-/// pre-read `PackFixtureSnapshot` entries (SRV-3, SRV-4, SRV-6).
+/// pre-read `PackFixtureSnapshot` entries and the shared SRV-6 Rego step
+/// budget (SRV-3, SRV-4, SRV-6).
 fn run_pack_tests_pure(
   policy_key : String,
   pack : @packs.RulePack,
   fixtures : ReadOnlyArray[(String, PackFixtureSnapshot)],
   clock : &@okf.Clock,
+  remaining_steps : Ref[Int64],
   problems : Array[@app.WireRulePlanProblem],
   omitted_test_keys : Array[String],
 ) -> @app.WirePolicyTests {
@@ -578,11 +609,20 @@ fn run_pack_tests_pure(
   if tests.is_empty() {
     return NoTests
   }
+  let uses_rego = pack.has_rego()
   let mut passed = 0
   let mut failed = 0
   let mut errors = 0
   let mut not_run : @app.WireTestsNotRun? = None
   for idx, test_case in tests {
+    if uses_rego && remaining_steps.val <= 0L {
+      push_unique_string(omitted_test_keys, policy_key)
+      if idx == 0 {
+        return NotRun(LimitReached)
+      }
+      not_run = Some({ count: tests.length() - idx, reason: LimitReached, })
+      break
+    }
     let fixture_name = test_case.fixture()
     let snapshot : PackFixtureSnapshot = match
       fixtures.iter().find_first(p => p.0 == fixture_name) {
@@ -623,6 +663,47 @@ fn run_pack_tests_pure(
               let reason = "the fixture `\{fixture_name}` has no OKF bundle"
               errors += 1
               push_unique_problem(problems, File(path=fixture_name, reason~))
+            } else if uses_rego {
+              let start_steps = if remaining_steps.val < 0L {
+                0L
+              } else {
+                remaining_steps.val
+              }
+              let pack_budget = @packs.PackStepBudget(start_steps) catch {
+                _ => {
+                  push_unique_string(omitted_test_keys, policy_key)
+                  if idx == 0 {
+                    return NotRun(LimitReached)
+                  }
+                  not_run = Some({
+                    count: tests.length() - idx,
+                    reason: LimitReached,
+                  })
+                  break
+                }
+              }
+              let report = @okf.validate(knowledge, [], clock, profiles=[
+                pack.profile_with_step_budget(pack_budget),
+              ])
+              remaining_steps.val = pack_budget.remaining()
+              if pack_budget.limit_reached() {
+                remaining_steps.val = 0L
+                push_unique_string(omitted_test_keys, policy_key)
+                if idx == 0 {
+                  return NotRun(LimitReached)
+                }
+                not_run = Some({
+                  count: tests.length() - idx,
+                  reason: LimitReached,
+                })
+                break
+              }
+              let outcome = test_case.compare(pack, report.findings()[:])
+              if outcome.passed() {
+                passed += 1
+              } else {
+                failed += 1
+              }
             } else {
               let report = @okf.validate(knowledge, [], clock, profiles=[
                 pack.profile(),
@@ -839,7 +920,7 @@ fn evaluate_policy_file_input(
         match @packs.PackLoad::read(origin, raw_text) {
           Loaded(pack) => {
             let tests = run_pack_tests_pure(
-              policy_key, pack, fixtures, clock, problems, omitted_test_keys,
+              policy_key, pack, fixtures, clock, remaining_steps, problems, omitted_test_keys,
             )
             (pack.rules().length(), Read(check=Passed, tests~, digest~))
           }
@@ -1296,6 +1377,7 @@ fn plan_with_finding_budget(
 fn plan_without_findings_or_tests(
   base : @app.WorkspaceRulePlan,
   omitted_test_keys : Array[String],
+  had_findings : Bool,
 ) -> @app.WorkspaceRulePlan {
   let keys = omitted_test_keys.copy()
   let next_policies : Array[@app.WirePolicy] = []
@@ -1321,7 +1403,7 @@ fn plan_without_findings_or_tests(
     ..base,
     policies: ReadOnlyArray::from_array(next_policies),
     rules: ReadOnlyArray::from_array(next_rules),
-    completeness: make_completeness(keys, true),
+    completeness: make_completeness(keys, had_findings),
   }
 }
 
@@ -1363,7 +1445,11 @@ fn enforce_reply_size_limit(
       return Plan(best_plan)
     }
   }
-  let stripped = plan_without_findings_or_tests(plan, omitted_test_keys)
+  let stripped = plan_without_findings_or_tests(
+    plan,
+    omitted_test_keys,
+    total_findings > 0,
+  )
   let stripped_size = encoded_reply_bytes(Plan(stripped))
   if stripped_size <= max_reply_bytes {
     return Plan(stripped)
@@ -1424,8 +1510,8 @@ fn committed_config_files_with_settings(
 /// workspace-tree `Bundle`) from pre-loaded rule plans, policy file snapshots,
 /// live gate policy, and work limits (SRV-1 through SRV-6).
 ///
-/// Raises nothing; callers must validate that a `Bundle(source~)` scope matches
-/// one of `bundles` before calling (or check the returned `Result`).
+/// Raises `RulePlanScopeError::UnknownBundleScope` when a `Bundle(source~)`
+/// scope does not match any entry in `bundles`.
 pub fn build_workspace_rule_plan(
   workspace~ : @app.WorkspaceId,
   scope~ : @app.WireRuleScope,
@@ -1433,6 +1519,7 @@ pub fn build_workspace_rule_plan(
   root_settings~ : @packs.KbSettings = @packs.KbSettings::empty(),
   root_setting_problems~ : ArrayView[@packs.SettingProblem] = [],
   config_failure? : (String, String),
+  extra_problems~ : ArrayView[@app.WireRulePlanProblem] = [],
   root_file_inputs~ : ArrayView[PolicyFileInput] = [],
   bundles~ : ArrayView[RulePlanBundleInput] = [],
   stray_docs~ : ArrayView[(String, String)] = [],
@@ -1444,7 +1531,7 @@ pub fn build_workspace_rule_plan(
   clock~ : &@okf.Clock = @okf.FixedClock(
     @okf.Instant::parse("2026-01-01T00:00:00Z").unwrap(),
   ),
-) -> Result[@app.WireRulePlanReply, String] {
+) -> @app.WireRulePlanReply raise RulePlanScopeError {
   // 1. Sort workspace-tree bundles by location key in code point order (SRV-1).
   let sorted_bundles : Array[RulePlanBundleInput] = bundles.to_owned()
   sorted_bundles.sort_by((a, b) => {
@@ -1458,10 +1545,7 @@ pub fn build_workspace_rule_plan(
     Bundle(source~) =>
       match sorted_bundles.iter().find_first(b => b.source == source) {
         Some(b) => Some(b)
-        None =>
-          return Err(
-            "Unknown workspace bundle source `\{source.to_string()}`: only bundles of the workspace tree have a rule plan.",
-          )
+        None => raise UnknownBundleScope(source~)
       }
   }
 
@@ -1498,6 +1582,9 @@ pub fn build_workspace_rule_plan(
   }
   if config_failure is Some((file, reason)) {
     push_unique_problem(problems, File(path=file, reason~))
+  }
+  for ep in extra_problems {
+    push_unique_problem(problems, ep)
   }
   for sp in root_setting_problems {
     push_unique_problem(
@@ -1999,10 +2086,11 @@ pub fn build_workspace_rule_plan(
         clock,
         strays=stray_entries[:],
       )
-      let root_non_doc_seen : Map[String, Bool] = Map([])
+      let root_non_doc_counts : Map[String, Int32] = Map([])
       for f in root_val.report().findings() {
         if is_non_document_subject(f.subject) {
-          root_non_doc_seen[non_doc_dedup_key(f)] = true
+          let k = non_doc_dedup_key(f)
+          root_non_doc_counts[k] = root_non_doc_counts.get(k).unwrap_or(0) + 1
         }
         record_finding(root_plan, None, PolicyRoot, default_config_name, f)
       }
@@ -2029,10 +2117,15 @@ pub fn build_workspace_rule_plan(
           views=lookup_view,
         )
         let eval_scope : @app.WireRuleScope = Bundle(source=b.source)
+        let remaining_root_skip = root_non_doc_counts.copy()
         for f in b_val.report().findings() {
-          if is_non_document_subject(f.subject) &&
-            root_non_doc_seen.contains(non_doc_dedup_key(f)) {
-            continue
+          if is_non_document_subject(f.subject) {
+            let k = non_doc_dedup_key(f)
+            let rem = remaining_root_skip.get(k).unwrap_or(0)
+            if rem > 0 {
+              remaining_root_skip[k] = rem - 1
+              continue
+            }
           }
           record_finding(b.plan, Some(b.bundle), eval_scope, b.index_rel, f)
         }
@@ -2141,11 +2234,9 @@ pub fn build_workspace_rule_plan(
     completeness: make_completeness(omitted_test_keys, false),
   }
 
-  Ok(
-    enforce_reply_size_limit(
-      base_plan,
-      omitted_test_keys,
-      limits.max_reply_bytes(),
-    ),
+  enforce_reply_size_limit(
+    base_plan,
+    omitted_test_keys,
+    limits.max_reply_bytes(),
   )
 }

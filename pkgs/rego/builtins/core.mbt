@@ -604,7 +604,7 @@ fn register_core_builtins(list : Array[(String, BuiltinEntry)]) -> Unit {
       _ => Err(eval_err("bits.negate", "operand must be an integer"))
     }
   })
-  add_fn(list, "bits.lsh", 2, (args, _) => {
+  add_fn(list, "bits.lsh", 2, (args, ctx) => {
     match (args[0], args[1]) {
       (Number(a), Number(b)) => {
         if !a.is_integer() || !b.is_integer() || b.is_negative() {
@@ -640,6 +640,15 @@ fn register_core_builtins(list : Array[(String, BuiltinEntry)]) -> Unit {
         let min_digits = (result_bits - 1L) * 301029995L / 1000000000L + 1L
         if min_digits > @numerics.max_digits.to_int64() {
           return Err(DecimalLimit(name="bits.lsh", digits=min_digits))
+        }
+        if ctx.remaining_steps() is Some(rem) {
+          let max_steps = if rem < 0 { 0L } else { rem.to_int64() }
+          // Charge work proportional to decimal digits produced so a large
+          // shift below `max_digits` cannot spend unbounded BigInt/Decimal CPU
+          // in a single VM step.
+          if min_digits > max_steps {
+            return Err(BudgetExceeded(limit=if rem < 0 { 0 } else { rem }))
+          }
         }
         Ok(bigint_to_decimal_value("bits.lsh", x << s)) catch {
           err => Err(err)

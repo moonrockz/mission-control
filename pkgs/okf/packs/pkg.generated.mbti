@@ -77,6 +77,14 @@ pub(all) suberror PackError {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) suberror PackStepBudgetError {
+  NegativeSteps(value~ : Int64)
+}
+pub fn PackStepBudgetError::equal(Self, Self) -> Bool
+pub fn PackStepBudgetError::not_equal(Self, Self) -> Bool
+pub fn PackStepBudgetError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror ProfileNameError {
   BlankProfileName(String)
   MultilineProfileName(String)
@@ -433,6 +441,13 @@ pub fn PackRule::to_rule(Self) -> @okf.Rule
 pub fn PackRule::trust_lower_facts(Self) -> Bool
 pub fn PackRule::weight(Self) -> @okf.Points
 
+pub struct PackStepBudget {
+  // private fields
+}
+pub fn PackStepBudget::PackStepBudget(Int64) -> Self raise PackStepBudgetError
+pub fn PackStepBudget::limit_reached(Self) -> Bool
+pub fn PackStepBudget::remaining(Self) -> Int64
+
 #derive(Eq, @debug.Debug)
 type PackTest
 pub fn PackTest::compare(Self, RulePack, ArrayView[@okf.Finding]) -> TestOutcome
@@ -705,9 +720,11 @@ type RulePack
 pub fn RulePack::RulePack(PackOrigin, String, classifier_source? : RegoClassifierSource) -> Self raise PackError
 pub fn RulePack::classifiers(Self) -> ReadOnlyArray[ClassifierRule]
 pub fn RulePack::description(Self) -> String?
+pub fn RulePack::has_rego(Self) -> Bool
 pub fn RulePack::name(Self) -> String
 pub fn RulePack::origin(Self) -> PackOrigin
 pub fn RulePack::profile(Self) -> &@okf.Profile
+pub fn RulePack::profile_with_step_budget(Self, PackStepBudget) -> &@okf.Profile
 pub fn RulePack::rego_classifier_count(Self) -> Int32
 pub fn RulePack::rules(Self) -> ReadOnlyArray[PackRule]
 pub fn RulePack::source_bytes(Self) -> Int64

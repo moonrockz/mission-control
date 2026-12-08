@@ -33,11 +33,8 @@ fn rp_roundtrip(reply : @app.WireRulePlanReply) -> @app.WireRulePlanReply raise 
 
 ///|
 fn rp_expect_plan(
-  res : Result[@app.WireRulePlanReply, String],
+  reply : @app.WireRulePlanReply,
 ) -> @app.WorkspaceRulePlan raise {
-  guard res is Ok(reply) else {
-    fail("expected Ok reply, got \{@debug.to_string(res)}")
-  }
   guard rp_roundtrip(reply) is Plan(plan) else {
     fail("expected Plan reply, got \{@debug.to_string(reply)}")
   }
@@ -1181,7 +1178,7 @@ test "Work limits: Rego test step limit mid-suite, omitted tests with 51 finding
   )
 
   // 3. Reply limit smaller than the structural plan -> TooLarge reply.
-  let too_large_res = @core.build_workspace_rule_plan(
+  let tl_reply = @core.build_workspace_rule_plan(
     workspace=ws_id,
     scope=PolicyRoot,
     root_plan~,
@@ -1190,7 +1187,6 @@ test "Work limits: Rego test step limit mid-suite, omitted tests with 51 finding
     gates=rp_empty_gates(),
     limits=@core.RulePlanLimits(max_reply_bytes=500L),
   )
-  guard too_large_res is Ok(tl_reply) else { fail("expected Ok TooLarge") }
   guard rp_roundtrip(tl_reply)
     is TooLarge(limit_bytes=500L, size_bytes~, policies~, rules~) else {
     fail("expected TooLarge, got \{@debug.to_string(tl_reply)}")
@@ -1712,5 +1708,335 @@ test "Task 4.2 Findings of merge rules: rego-classifier-failed weight refused, 0
   )
   assert_true(
     reply.problems.iter().any(p => p is File(path="rules/broken.yaml", ..)),
+  )
+}
+
+///|
+test "workspace_bundle_source_id raises TreePathError on >256 chars and build_workspace_rule_plan raises RulePlanScopeError on unknown bundle" {
+  let ws_id = rp_ws()
+  let long_rel = "\{"a".repeat(130)}/\{"b".repeat(130)}"
+  assert_eq(long_rel.length(), 261)
+  let bad_sid : Result[@app.SourceId, @app.TreePathError] = Ok(
+    @core.workspace_bundle_source_id(ws_id, long_rel),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(bad_sid is Err(_))
+
+  let missing_sid = @core.workspace_bundle_source_id(ws_id, "missing")
+  let empty_plan = @packs.RulePlan::merge(
+    [@okf.okf_v03_conformance()],
+    @packs.PolicyLayer(),
+    [],
+  )
+  let scope_res : Result[@app.WireRulePlanReply, @core.RulePlanScopeError] = Ok(
+    @core.build_workspace_rule_plan(
+      workspace=ws_id,
+      scope=Bundle(source=missing_sid),
+      root_plan=empty_plan,
+      gates=rp_empty_gates(),
+    ),
+  ) catch {
+    err => Err(err)
+  }
+  assert_eq(scope_res, Err(UnknownBundleScope(source=missing_sid)))
+}
+
+///|
+test "SRV-6 max_rego_test_steps caps YAML pack rego rule checks and records LimitReached" {
+  let ws_id = rp_ws()
+  let rego_pack_yaml =
+    #|pack: rego-steps
+    #|rules:
+    #|  - name: heavy-rego-check
+    #|    description: Expensive embedded Rego check.
+    #|    severity: warn
+    #|    select: { type: Decision }
+    #|    rego: |
+    #|      package pack.heavy
+    #|      deny contains msg if {
+    #|        xs := [i | some i in numbers.range(1, 50)]
+    #|        count(xs) == 50
+    #|        msg := "heavy hit"
+    #|      }
+    #|tests:
+    #|  - fixture: tests/one
+    #|    expect:
+    #|      - rule: heavy-rego-check
+    #|        path: /a.md
+    #|  - fixture: tests/two
+    #|    expect:
+    #|      - rule: heavy-rego-check
+    #|        path: /a.md
+    #|
+  let fixture_files : ReadOnlyArray[(String, String)] = ReadOnlyArray::from_array([
+      ("index.md", "---\nokf_version: \"0.3\"\n---\n# Fixture\n"),
+      ("a.md", "---\ntype: Decision\n---\n# Decision\n"),
+    ],
+  )
+  let pack_load = @packs.PackLoad::read(
+    rp_origin("rules/rego-steps.yaml"),
+    rego_pack_yaml,
+  )
+  let policy_layer = @packs.PolicyLayer(sources=[PackSource(pack_load)])
+  let root_plan = @packs.RulePlan::merge(
+    [@okf.okf_v03_conformance()],
+    policy_layer,
+    [],
+  )
+  let file_input : @core.PolicyFileInput = Read(
+    path="rules/rego-steps.yaml",
+    is_rego=false,
+    raw_text=rego_pack_yaml,
+    admission_refusal=None,
+    fixtures=[
+      ("tests/one", Loaded(fixture_files)),
+      ("tests/two", Loaded(fixture_files)),
+    ],
+    companion_rego_test=Absent,
+  )
+
+  // 1. Tiny budget (50 steps) halts test 0 -> NotRun(LimitReached) + Incomplete(Tests).
+  let capped_first = rp_expect_plan(
+    @core.build_workspace_rule_plan(
+      workspace=ws_id,
+      scope=PolicyRoot,
+      root_plan~,
+      root_file_inputs=[file_input],
+      gates=rp_empty_gates(),
+      limits=@core.RulePlanLimits(max_rego_test_steps=50L),
+    ),
+  )
+  let pol0 = rp_find_policy(capped_first, "root:pack:rules/rego-steps.yaml")
+  guard pol0.file is Some(Read(check=Passed, tests=NotRun(LimitReached), ..)) else {
+    fail("expected NotRun(LimitReached), got \{@debug.to_string(pol0.file)}")
+  }
+  assert_eq(
+    capped_first.completeness,
+    Incomplete(omitted=[Tests(["root:pack:rules/rego-steps.yaml"])]),
+  )
+
+  // 2. Generous budget passes both tests with Complete reply.
+  let full = rp_expect_plan(
+    @core.build_workspace_rule_plan(
+      workspace=ws_id,
+      scope=PolicyRoot,
+      root_plan~,
+      root_file_inputs=[file_input],
+      gates=rp_empty_gates(),
+    ),
+  )
+  let pol_full = rp_find_policy(full, "root:pack:rules/rego-steps.yaml")
+  guard pol_full.file
+    is Some(
+      Read(
+        check=Passed,
+        tests=Ran(passed=2, failed=0, skipped=0, errors=0, not_run=None),
+        ..
+      ),
+    ) else {
+    fail(
+      "expected 2 passing pack rego tests, got \{@debug.to_string(pol_full.file)}",
+    )
+  }
+  assert_eq(full.completeness, Complete)
+
+  // 3. Mid-sized budget (enough for test 0, not test 1) passes test 0 and marks test 1 LimitReached.
+  let partial = rp_expect_plan(
+    @core.build_workspace_rule_plan(
+      workspace=ws_id,
+      scope=PolicyRoot,
+      root_plan~,
+      root_file_inputs=[file_input],
+      gates=rp_empty_gates(),
+      limits=@core.RulePlanLimits(max_rego_test_steps=350L),
+    ),
+  )
+  let pol_part = rp_find_policy(partial, "root:pack:rules/rego-steps.yaml")
+  guard pol_part.file
+    is Some(
+      Read(
+        check=Passed,
+        tests=Ran(
+          passed=1,
+          failed=0,
+          skipped=0,
+          errors=0,
+          not_run=Some({ count: 1, reason: LimitReached, }),
+        ),
+        ..
+      ),
+    ) else {
+    fail(
+      "expected 1 passed + 1 not_run(LimitReached), got \{@debug.to_string(pol_part.file)}",
+    )
+  }
+  assert_eq(
+    partial.completeness,
+    Incomplete(omitted=[Tests(["root:pack:rules/rego-steps.yaml"])]),
+  )
+}
+
+///|
+test "SRV-6 stripping tests on a 0-finding plan does not falsely list Findings in completeness" {
+  let ws_id = rp_ws()
+  let rego_with_test =
+    #|package mc.clean
+    #|
+    #|# METADATA
+    #|# scope: rule
+    #|# description: Never fires on clean workspace.
+    #|# custom:
+    #|#   okf:
+    #|#     rule: clean-check
+    #|#     severity: warn
+    #|deny contains msg if {
+    #|  false
+    #|  msg := "never"
+    #|}
+    #|test_clean_pass if {
+    #|  true
+    #|}
+    #|
+  let rego_load = @packs.RegoPolicyLoad::read(
+    rp_origin("policies/clean.rego"),
+    rego_with_test,
+  )
+  let policy_layer = @packs.PolicyLayer(sources=[RegoSource(rego_load)])
+  let root_plan = @packs.RulePlan::merge(
+    [@okf.okf_v03_conformance()],
+    policy_layer,
+    [],
+  )
+  // Companion test fails compilation with a long SuiteError message (naming an
+  // undefined 200-char function) so stripping test results strictly shrinks the
+  // encoded reply size even after adding `completeness: Incomplete(omitted=[Tests(...)])`.
+  let long_bad_companion = "package mc.clean\ntest_x if {\n  unknown_fn_" +
+    "x".repeat(200) +
+    "(1)\n}\n"
+  let file_input : @core.PolicyFileInput = Read(
+    path="policies/clean.rego",
+    is_rego=true,
+    raw_text=rego_with_test,
+    admission_refusal=None,
+    fixtures=[],
+    companion_rego_test=Loaded(
+      path="policies/clean_test.rego",
+      raw_text=long_bad_companion,
+    ),
+  )
+  // Full reply has 0 findings and SuiteError(..), which encodes larger than NotRun(LimitReached).
+  let full = rp_expect_plan(
+    @core.build_workspace_rule_plan(
+      workspace=ws_id,
+      scope=PolicyRoot,
+      root_plan~,
+      root_file_inputs=[file_input],
+      gates=rp_empty_gates(),
+    ),
+  )
+  assert_true(full.rules.iter().all(r => r.finding_count == 0))
+  let full_bytes = @utf8.encode(
+      @app.WireRulePlanReply::Plan(full).to_json().stringify(),
+    )
+    .length()
+    .to_int64()
+  // Set max_reply_bytes 1 byte smaller than the full reply so tests are stripped while structural plan fits.
+  let stripped = rp_expect_plan(
+    @core.build_workspace_rule_plan(
+      workspace=ws_id,
+      scope=PolicyRoot,
+      root_plan~,
+      root_file_inputs=[file_input],
+      gates=rp_empty_gates(),
+      limits=@core.RulePlanLimits(max_reply_bytes=full_bytes - 1L),
+    ),
+  )
+  let pol = rp_find_policy(stripped, "root:rego:policies/clean.rego")
+  guard pol.file is Some(Read(check=Passed, tests=NotRun(LimitReached), ..)) else {
+    fail(
+      "expected stripped tests=NotRun(LimitReached), got \{@debug.to_string(pol.file)}",
+    )
+  }
+  // Must list ONLY Tests and NOT Findings because the plan had 0 findings!
+  assert_eq(
+    stripped.completeness,
+    Incomplete(omitted=[Tests(["root:rego:policies/clean.rego"])]),
+  )
+}
+
+///|
+test "PolicyRoot non-document deduplication preserves bundle's own failing pack with same relative path" {
+  let ws_id = rp_ws()
+  let bad_yaml = "pack: dup\nrules:\n  - name: Bad_Name\n"
+  let root_load = @packs.PackLoad::read(rp_origin("rules/bad.yaml"), bad_yaml)
+  let bundle_load = @packs.PackLoad::read(rp_origin("rules/bad.yaml"), bad_yaml)
+  let policy_layer = @packs.PolicyLayer(sources=[PackSource(root_load)])
+  let root_plan = @packs.RulePlan::merge(
+    [@okf.okf_v03_conformance()],
+    policy_layer,
+    [],
+  )
+  let design_bundle = rp_load_bundle("design", [
+    ("design/index.md", "---\nokf_version: \"0.3\"\n---\n# Design\n"),
+  ])
+  let design_layer = @packs.Layer::bundle(design_bundle.label(), sources=[
+    PackSource(bundle_load),
+  ])
+  let design_plan = @packs.RulePlan::merge(
+    [@okf.okf_v03_conformance()],
+    policy_layer,
+    [design_layer],
+  )
+  let design_sid = @core.workspace_bundle_source_id(ws_id, "design")
+  let design_own : @packs.KbSettings = {
+    ..@packs.KbSettings::empty(),
+    uses: [PackPath("rules/bad.yaml")],
+  }
+  let fin : @core.PolicyFileInput = Read(
+    path="rules/bad.yaml",
+    is_rego=false,
+    raw_text=bad_yaml,
+    admission_refusal=None,
+    fixtures=[],
+    companion_rego_test=Absent,
+  )
+  let reply = rp_expect_plan(
+    @core.build_workspace_rule_plan(
+      workspace=ws_id,
+      scope=PolicyRoot,
+      root_plan~,
+      root_file_inputs=[fin],
+      bundles=[
+        @core.RulePlanBundleInput(
+          root_rel="design",
+          source=design_sid,
+          bundle=design_bundle,
+          plan=design_plan,
+          has_layer=true,
+          own_settings=design_own,
+          file_inputs=[fin],
+        ),
+      ],
+      gates=rp_empty_gates(),
+    ),
+  )
+  let rpi = rp_find_rule(reply, "rule-pack-invalid")
+  assert_eq(rpi.finding_count, 2)
+  assert_true(
+    rpi.findings
+    .iter()
+    .any(f => {
+      f.subject == PolicyFile(path="rules/bad.yaml") &&
+      f.evaluated_in == PolicyRoot
+    }),
+  )
+  assert_true(
+    rpi.findings
+    .iter()
+    .any(f => {
+      f.subject == PolicyFile(path="rules/bad.yaml") &&
+      f.evaluated_in == Bundle(source=design_sid)
+    }),
   )
 }

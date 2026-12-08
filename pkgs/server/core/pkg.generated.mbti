@@ -29,13 +29,15 @@ pub let base_purpose_pack_yaml : String
 
 pub fn build_server_policy_layer(@packs.KbSettings, openspec~ : @openspec.OpenSpecProfile, dictionary~ : DictionaryProfile, loaded_root_sources? : Map[String, @packs.RuleSource], ordered_root_sources? : ArrayView[@packs.RuleSource]) -> @packs.PolicyLayer
 
-pub fn build_workspace_rule_plan(workspace~ : @app.WorkspaceId, scope~ : @app.WireRuleScope, root_plan~ : @packs.RulePlan, root_settings? : @packs.KbSettings, root_setting_problems? : ArrayView[@packs.SettingProblem], config_failure? : (String, String), root_file_inputs? : ArrayView[PolicyFileInput], bundles? : ArrayView[RulePlanBundleInput], stray_docs? : ArrayView[(String, String)], gates~ : @app.WireGatePolicy, lexicon? : @ears.Lexicon, precomputed_views? : Map[String, (@text.DocumentText, @view.ResourceView)], classifier_limits? : @packs.RegoClassifierLimits, limits? : RulePlanLimits, clock? : &@okf.Clock) -> Result[@app.WireRulePlanReply, String]
+pub fn build_workspace_rule_plan(workspace~ : @app.WorkspaceId, scope~ : @app.WireRuleScope, root_plan~ : @packs.RulePlan, root_settings? : @packs.KbSettings, root_setting_problems? : ArrayView[@packs.SettingProblem], config_failure? : (String, String), extra_problems? : ArrayView[@app.WireRulePlanProblem], root_file_inputs? : ArrayView[PolicyFileInput], bundles? : ArrayView[RulePlanBundleInput], stray_docs? : ArrayView[(String, String)], gates~ : @app.WireGatePolicy, lexicon? : @ears.Lexicon, precomputed_views? : Map[String, (@text.DocumentText, @view.ResourceView)], classifier_limits? : @packs.RegoClassifierLimits, limits? : RulePlanLimits, clock? : &@okf.Clock) -> @app.WireRulePlanReply raise RulePlanScopeError
 
 pub fn bundle_location_key(String) -> String
 
 pub fn change_result_to_wire(@packs.ChangeResult) -> @app.WireChangeResult
 
 pub fn change_source_to_wire(@packs.ChangeSource) -> @app.WireChangeSource
+
+pub fn code_point_compare(String, String) -> Int32
 
 pub fn comments_actor(FolderPath) -> Inquiry[@resource.Actor]
 
@@ -223,7 +225,7 @@ pub fn wire_gate_policy_of(Result[WorkspaceScorecards, String]) -> @app.WireGate
 
 pub fn with_jsonl_attributes(String) -> String?
 
-pub fn workspace_bundle_source_id(@app.WorkspaceId, String) -> @app.SourceId
+pub fn workspace_bundle_source_id(@app.WorkspaceId, String) -> @app.SourceId raise @app.TreePathError
 
 pub fn workspace_id_of(FolderPath) -> @app.WorkspaceId
 
@@ -349,6 +351,15 @@ pub(all) suberror RulePlanLimitsError {
 pub fn RulePlanLimitsError::equal(Self, Self) -> Bool
 pub fn RulePlanLimitsError::not_equal(Self, Self) -> Bool
 pub fn RulePlanLimitsError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror RulePlanScopeError {
+  UnknownBundleScope(source~ : @app.SourceId)
+}
+pub fn RulePlanScopeError::equal(Self, Self) -> Bool
+pub fn RulePlanScopeError::message(Self) -> String
+pub fn RulePlanScopeError::not_equal(Self, Self) -> Bool
+pub fn RulePlanScopeError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror SecretError {

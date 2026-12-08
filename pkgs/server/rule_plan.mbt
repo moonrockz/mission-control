@@ -6,6 +6,7 @@
 ///|
 priv struct FixtureReadBudget {
   mut files_read : Int32
+  mut dirs_scanned : Int32
   mut bytes_read : Int64
 }
 
@@ -14,11 +15,7 @@ fn parent_folder_of_pack(
   base_root : @core.FolderPath,
   pack_path : String,
 ) -> @core.FolderPath? {
-  match pack_path.rev_split_once("/") {
-    Some((parent_rel, _)) if !parent_rel.is_empty() =>
-      resolve_candidate_path(base_root, parent_rel.to_owned())
-    _ => Some(base_root)
-  }
+  resolve_candidate_path(base_root, pack_path).bind(p => p.parent())
 }
 
 ///|
@@ -110,7 +107,6 @@ async fn read_fixture_directory_bounded(
   budget : FixtureReadBudget,
 ) -> @core.PackFixtureSnapshot noraise {
   let path_style = server_policy_path_style()
-  let base_root_str = base_root.to_string()
   let root_str = required_root.to_string()
   guard resolve_candidate_path(pack_parent, fixture_name) is Some(target_dir) else {
     return Failed(
@@ -118,63 +114,29 @@ async fn read_fixture_directory_bounded(
       reason="invalid fixture path `\{fixture_name}`",
     )
   }
-  let target_str = target_dir.to_string()
-  if !@packs.policy_path_contained_in(
-      target_str,
-      base_root_str,
-      style=Some(path_style),
-    ) &&
-    !@packs.policy_path_contained_in(
-      target_str,
-      root_str,
-      style=Some(path_style),
-    ) {
-    return Failed(
-      path=fixture_name,
-      reason=@packs.PolicyFileError::OutsideRoot(
-        path=fixture_name,
-        root=root_str,
-      ).message(),
-    )
-  }
-  let _ = @fs.kind(target_str, follow_symlink=false) catch {
-    err if is_missing(err) =>
+  let real_dir = match
+    resolve_contained_path(target_dir, base_root, required_root, path_style) {
+    PathMissing =>
       return Failed(
         path=fixture_name,
         reason="fixture folder not found: `\{fixture_name}`",
       )
-    err =>
+    PathOutsideRoot =>
       return Failed(
         path=fixture_name,
-        reason="cannot inspect fixture `\{fixture_name}`: \{reason_of(err)}",
+        reason=@packs.PolicyFileError::OutsideRoot(
+          path=fixture_name,
+          root=root_str,
+        ).message(),
       )
-  }
-  let real_dir = real_path(target_dir) catch {
-    err if is_missing(err) =>
+    PathError(msg) =>
       return Failed(
         path=fixture_name,
-        reason="fixture folder not found: `\{fixture_name}`",
+        reason="cannot inspect fixture `\{fixture_name}`: \{msg}",
       )
-    err =>
-      return Failed(
-        path=fixture_name,
-        reason="cannot resolve fixture `\{fixture_name}`: \{reason_of(err)}",
-      )
+    PathContained(real~) => real
   }
   let real_dir_str = real_dir.to_string()
-  if !@packs.policy_path_contained_in(
-      real_dir_str,
-      root_str,
-      style=Some(path_style),
-    ) {
-    return Failed(
-      path=fixture_name,
-      reason=@packs.PolicyFileError::OutsideRoot(
-        path=fixture_name,
-        root=root_str,
-      ).message(),
-    )
-  }
   let dir_kind = @fs.kind(real_dir_str, follow_symlink=true) catch {
     err =>
       return Failed(
@@ -189,6 +151,10 @@ async fn read_fixture_directory_bounded(
     )
   }
 
+  if budget.dirs_scanned + 1 > limits.max_fixture_files() {
+    return LimitReached
+  }
+  budget.dirs_scanned += 1
   let files : Array[(String, String)] = []
   let visited_dirs : Map[String, Bool] = Map([])
   let queue : Array[(@core.FolderPath, String, Int32)] = [(real_dir, "", 0)]
@@ -234,32 +200,29 @@ async fn read_fixture_directory_bounded(
           reason="invalid fixture entry path `\{entry_display}`",
         )
       }
-      let child_real = real_path(child_path) catch {
-        err if is_missing(err) =>
+      let child_real = match
+        resolve_contained_path(child_path, base_root, required_root, path_style) {
+        PathMissing =>
           return Failed(
             path=entry_display,
-            reason="refused fixture file `\{entry_display}`: target does not exist",
+            reason="fixture file not found: `\{entry_display}`",
           )
-        err =>
+        PathOutsideRoot =>
           return Failed(
             path=entry_display,
-            reason="cannot resolve `\{entry_display}`: \{reason_of(err)}",
+            reason=@packs.PolicyFileError::OutsideRoot(
+              path=entry_display,
+              root=root_str,
+            ).message(),
           )
+        PathError(msg) =>
+          return Failed(
+            path=entry_display,
+            reason="cannot resolve `\{entry_display}`: \{msg}",
+          )
+        PathContained(real~) => real
       }
       let child_real_str = child_real.to_string()
-      if !@packs.policy_path_contained_in(
-          child_real_str,
-          root_str,
-          style=Some(path_style),
-        ) {
-        return Failed(
-          path=entry_display,
-          reason=@packs.PolicyFileError::OutsideRoot(
-            path=entry_display,
-            root=root_str,
-          ).message(),
-        )
-      }
       let fs_kind = @fs.kind(child_real_str, follow_symlink=true) catch {
         err =>
           return Failed(
@@ -268,7 +231,13 @@ async fn read_fixture_directory_bounded(
           )
       }
       match fs_kind {
-        Directory => queue.push((child_real, entry_rel, depth + 1))
+        Directory => {
+          if budget.dirs_scanned + 1 > limits.max_fixture_files() {
+            return LimitReached
+          }
+          budget.dirs_scanned += 1
+          queue.push((child_real, entry_rel, depth + 1))
+        }
         Regular => {
           let size : Int64 = try {
             let f = @fs.open(child_real_str, mode=ReadOnly)
@@ -410,6 +379,9 @@ async fn hydrate_policy_file_input(
                   )
               }
               fixtures_arr.push((fname, snap))
+              if snap is LimitReached {
+                break
+              }
             }
           }
         }
@@ -452,11 +424,15 @@ async fn App::read_rule_plan(
     let found = loaded_base.bundles
       .iter()
       .any(b => {
-        @core.workspace_bundle_source_id(
-          request.workspace.workspace,
-          b.root_rel,
-        ) ==
-        source
+        (Some(
+          @core.workspace_bundle_source_id(
+            request.workspace.workspace,
+            b.root_rel,
+          ),
+        ) catch {
+          _ => None
+        }) ==
+        Some(source)
       })
     if !found {
       raise Refusal(
@@ -485,7 +461,7 @@ async fn App::read_rule_plan(
     ),
     self.machine,
   )
-  let dict = self.list_workspace_dictionary_with_intent(
+  let dict = self.list_workspace_dictionary_committed_only(
     request.workspace,
     intent,
   )
@@ -534,7 +510,11 @@ async fn App::read_rule_plan(
   // Hydrate policy file fixtures and companion Rego tests in deterministic
   // PolicyRoot -> sorted bundle order under SRV-6 limits.
   let limits = self.rule_plan_limits.val
-  let fixture_budget : FixtureReadBudget = { files_read: 0, bytes_read: 0L, }
+  let fixture_budget : FixtureReadBudget = {
+    files_read: 0,
+    dirs_scanned: 0,
+    bytes_read: 0L,
+  }
   let root_file_inputs : Array[@core.PolicyFileInput] = []
   for pair in loaded.root_file_metas {
     root_file_inputs.push(
@@ -544,16 +524,35 @@ async fn App::read_rule_plan(
 
   let ordered_bundles = loaded.bundles.copy()
   ordered_bundles.sort_by((a, b) => {
-    @core.bundle_location_key(a.root_rel).lexical_compare(
+    @core.code_point_compare(
+      @core.bundle_location_key(a.root_rel),
       @core.bundle_location_key(b.root_rel),
     )
   })
   let bundle_inputs : Array[@core.RulePlanBundleInput] = []
+  let extra_problems : Array[@app.WireRulePlanProblem] = []
   for b in ordered_bundles {
     let source = @core.workspace_bundle_source_id(
       request.workspace.workspace,
       b.root_rel,
-    )
+    ) catch {
+      err => {
+        if request.scope is PolicyRoot {
+          let index_path = if b.root_rel.is_empty() {
+            "index.md"
+          } else {
+            "\{b.root_rel}/index.md"
+          }
+          extra_problems.push(
+            File(
+              path=index_path,
+              reason="bundle path `\{b.root_rel}` cannot form a workspace bundle source ID: \{@debug.to_string(err)}",
+            ),
+          )
+        }
+        continue
+      }
+    }
     let meta_opt = loaded.bundle_rule_metas.get(b.root_rel)
     let (has_layer, index_rel, own_settings, own_problems, index_failed, fmetas) = match
       meta_opt {
@@ -602,24 +601,23 @@ async fn App::read_rule_plan(
     )
   }
 
-  match
-    @core.build_workspace_rule_plan(
-      workspace=request.workspace.workspace,
-      scope=request.scope,
-      root_plan=loaded.root_plan,
-      root_settings=loaded.effective_settings,
-      root_setting_problems=loaded.root_setting_problems[:],
-      config_failure?=loaded.config_failure,
-      root_file_inputs=root_file_inputs[:],
-      bundles=bundle_inputs[:],
-      stray_docs=stray_docs[:],
-      gates~,
-      lexicon?=loaded.lexicon,
-      precomputed_views=shared_views,
-      classifier_limits=loaded.limits,
-      limits~,
-    ) {
-    Ok(reply) => reply
-    Err(msg) => raise Refusal(msg)
+  @core.build_workspace_rule_plan(
+    workspace=request.workspace.workspace,
+    scope=request.scope,
+    root_plan=loaded.root_plan,
+    root_settings=loaded.effective_settings,
+    root_setting_problems=loaded.root_setting_problems[:],
+    config_failure?=loaded.config_failure,
+    extra_problems=extra_problems[:],
+    root_file_inputs=root_file_inputs[:],
+    bundles=bundle_inputs[:],
+    stray_docs=stray_docs[:],
+    gates~,
+    lexicon?=loaded.lexicon,
+    precomputed_views=shared_views,
+    classifier_limits=loaded.limits,
+    limits~,
+  ) catch {
+    err => raise Refusal(err.message())
   }
 }
