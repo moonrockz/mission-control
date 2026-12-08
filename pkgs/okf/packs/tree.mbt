@@ -66,6 +66,12 @@ fn TreeBuilder::push_node(
 }
 
 ///|
+
+///|
+/// Maximum YAML collection nesting depth permitted for a rule pack.
+let max_yaml_nesting_depth : Int32 = 64
+
+///|
 impl @yaml.MarkedEventReceiver for TreeBuilder with fn on_event(
   self,
   event,
@@ -76,9 +82,24 @@ impl @yaml.MarkedEventReceiver for TreeBuilder with fn on_event(
   match event {
     Scalar(value~, style~, ..) =>
       self.push_node(Scalar(value, style is Plain, line), mark)
-    SequenceStart(..) => self.stack.push(SeqFrame([], line))
-    MappingStart(..) =>
+    SequenceStart(..) => {
+      if self.stack.length() >= max_yaml_nesting_depth {
+        raise @yaml.YamlError(
+          mark~,
+          info="YAML nesting depth exceeds limit of \{max_yaml_nesting_depth}",
+        )
+      }
+      self.stack.push(SeqFrame([], line))
+    }
+    MappingStart(..) => {
+      if self.stack.length() >= max_yaml_nesting_depth {
+        raise @yaml.YamlError(
+          mark~,
+          info="YAML nesting depth exceeds limit of \{max_yaml_nesting_depth}",
+        )
+      }
       self.stack.push(MapFrame({ entries: [], line, key: None, }))
+    }
     SequenceEnd =>
       match self.stack.pop() {
         Some(SeqFrame(items, start)) => self.push_node(Seq(items, start), mark)

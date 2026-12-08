@@ -146,7 +146,7 @@ test "loader enforces 256 source slot limit strictly in policy root, bundle, and
   let result = @packs.load_plan_sources(candidates, (candidate, _layer, _text) => {
     let path = candidate.origin().to_string()
     compiled_paths.push(path)
-    Ok(path)
+    Ok((path, 0))
   })
 
   @expect.expect(result.admitted.length()).to_equal(256)
@@ -202,7 +202,7 @@ test "loader admits exact 262144 byte file and refuses 262145 byte file without 
     text,
   ) => {
     exact_compiles.push(candidate.origin().to_string())
-    Ok(text.length())
+    Ok((text.length(), 0))
   })
 
   @expect.expect(exact_result.admitted.length()).to_equal(1)
@@ -231,7 +231,7 @@ test "loader admits exact 262144 byte file and refuses 262145 byte file without 
     _text,
   ) => {
     over_compiles.push(candidate.origin().to_string())
-    Ok(())
+    Ok(((), 0))
   })
 
   @expect.expect(over_result.refused.length()).to_equal(1)
@@ -312,7 +312,7 @@ test "loader re-checks UTF-8 byte length on exact and over-limit 2-byte, 3-byte,
   let result = @packs.load_plan_sources(candidates, (candidate, _layer, _text) => {
     let path = candidate.origin().to_string()
     compile_paths.push(path)
-    Ok(path)
+    Ok((path, 0))
   })
 
   @expect.expect(result.admitted.length()).to_equal(2)
@@ -365,7 +365,7 @@ test "loader refuses check-only YAML pack of 262145 bytes without reading" {
 
   let result = @packs.load_plan_sources(candidates, (candidate, _layer, _text) => {
     compile_paths.push(candidate.origin().to_string())
-    Ok(())
+    Ok(((), 0))
   })
 
   @expect.expect(result.refused.length()).to_equal(1)
@@ -414,7 +414,7 @@ test "loader refuses 200 single-classifier files after 128 classifiers without c
     (candidate, _layer, _text) => {
       let path = candidate.origin().to_string()
       compile_paths.push(path)
-      Ok(path)
+      Ok((path, 1))
     },
   )
 
@@ -506,7 +506,7 @@ test "loader refuses whole source when classifier count jumps from 127 to 129 an
   let result = @packs.load_plan_sources(candidates, (candidate, _layer, _text) => {
     let path = candidate.origin().to_string()
     compile_paths.push(path)
-    Ok(path)
+    Ok((path, 0))
   })
 
   @expect.expect(result.admitted.length()).to_equal(3)
@@ -600,7 +600,7 @@ test "loader evaluates policy root, bundles, then command line and tracks only p
     if path.has_suffix("broken.rego") {
       Err("syntax error")
     } else {
-      Ok(path)
+      Ok((path, 128))
     }
   })
 
@@ -898,7 +898,7 @@ test "loader combines real standalone Rego and YAML pack metadata classifier cou
     (candidate, _layer, _text) => {
       let path = candidate.origin().to_string()
       compile_paths.push(path)
-      Ok(path)
+      Ok((path, 1))
     },
   )
 
@@ -911,6 +911,116 @@ test "loader combines real standalone Rego and YAML pack metadata classifier cou
     s.expect(result.refused[0].origin.to_string()).to_equal("packs/two.yaml")
     s
     .expect(result.refused[0].refusal)
+    .to_equal(
+      @packs.AdmissionRefusal::TooManyRegoClassifiers(count=129, limit=128),
+    )
+  })
+}
+
+///|
+test "ADMIT-1 adversarial hardening: METADATA alias bomb, deep Rego/YAML nesting, and post-compile count cap" {
+  // 1. YAML alias bomb ("Billion Laughs") inside # METADATA fails cleanly in linear time.
+  let alias_bomb_rego =
+    #|package p
+    #|# METADATA
+    #|# custom:
+    #|#   a: &a [1,1,1,1,1,1,1,1,1,1]
+    #|#   b: &b [*a,*a,*a,*a,*a,*a,*a,*a,*a,*a]
+    #|#   c: &c [*b,*b,*b,*b,*b,*b,*b,*b,*b,*b]
+    #|#   d: &d [*c,*c,*c,*c,*c,*c,*c,*c,*c,*c]
+    #|#   e: &e [*d,*d,*d,*d,*d,*d,*d,*d,*d,*d]
+    #|#   f: &f [*e,*e,*e,*e,*e,*e,*e,*e,*e,*e]
+    #|#   g: &g [*f,*f,*f,*f,*f,*f,*f,*f,*f,*f]
+    #|#   h: &h [*g,*g,*g,*g,*g,*g,*g,*g,*g,*g]
+    #|#   i: &i [*h,*h,*h,*h,*h,*h,*h,*h,*h,*h]
+    #|r := []
+    #|
+  let alias_policy_err : Result[@packs.RegoPolicy, @packs.PackError] = Ok(
+    @packs.RegoPolicy(loader_origin("rules/bomb.rego"), alias_bomb_rego),
+  ) catch {
+    e => Err(e)
+  }
+
+  // 2. Deeply nested Rego (4,000 parens within 262 KiB) does not stack-overflow.
+  let deep_rego_buf = StringBuilder(capacity=8100)
+  deep_rego_buf.write_string("package deep\nr := ")
+  for _ in 0..<4000 {
+    deep_rego_buf.write_char('(')
+  }
+  deep_rego_buf.write_char('1')
+  for _ in 0..<4000 {
+    deep_rego_buf.write_char(')')
+  }
+  deep_rego_buf.write_char('\n')
+  let deep_rego = deep_rego_buf.to_string()
+  let deep_rego_err : Result[@packs.RegoPolicy, @packs.PackError] = Ok(
+    @packs.RegoPolicy(loader_origin("rules/deep.rego"), deep_rego),
+  ) catch {
+    e => Err(e)
+  }
+
+  // 3. Deeply nested YAML (10,000 brackets within 262 KiB) does not stack-overflow.
+  let deep_yaml_buf = StringBuilder(capacity=20100)
+  for _ in 0..<10000 {
+    deep_yaml_buf.write_char('[')
+  }
+  for _ in 0..<10000 {
+    deep_yaml_buf.write_char(']')
+  }
+  let deep_yaml = deep_yaml_buf.to_string()
+  let deep_yaml_err : Result[@packs.RulePack, @packs.PackError] = Ok(
+    @packs.RulePack(loader_origin("packs/deep.yaml"), deep_yaml),
+  ) catch {
+    e => Err(e)
+  }
+
+  // 4. Post-compile classifier count cap: if compile reports more classifiers
+  //    than pre-compile counting (pushing total > 128), load_plan_sources refuses it.
+  let read_paths : Array[String] = []
+  let base_127 = loader_rego_with_classifiers("okf.base", 127)
+  let sneaky_zero = "package okf.sneaky\n"
+  let cap_result = @packs.load_plan_sources(
+    @packs.PlanSourceCandidates(root=[
+      loader_make_candidate(
+        "rules/base.rego",
+        @packs.CandidateSourceKind::StandaloneRego,
+        base_127.length().to_int64(),
+        base_127,
+        read_paths,
+      ),
+      loader_make_candidate(
+        "rules/sneaky.rego",
+        @packs.CandidateSourceKind::StandaloneRego,
+        sneaky_zero.length().to_int64(),
+        sneaky_zero,
+        read_paths,
+      ),
+    ]),
+    (candidate, _layer, _text) => {
+      let path = candidate.origin().to_string()
+      if path == "rules/base.rego" {
+        Ok((path, 127))
+      } else {
+        // Compiler claims 2 actual classifiers even though pre-compile count was 0.
+        Ok((path, 2))
+      }
+    },
+  )
+
+  @expect.expect_all(s => {
+    s.expect(@packs.count_rego_policy_classifiers(alias_bomb_rego)).to_equal(0)
+    s.expect(alias_policy_err is Err(_)).to_be_true()
+    s.expect(@packs.count_rego_policy_classifiers(deep_rego)).to_equal(0)
+    s.expect(deep_rego_err is Err(_)).to_be_true()
+    s.expect(@packs.count_yaml_pack_rego_classifiers(deep_yaml)).to_equal(0)
+    s.expect(deep_yaml_err is Err(_)).to_be_true()
+    s.expect(cap_result.admitted.length()).to_equal(1)
+    s.expect(cap_result.refused.length()).to_equal(1)
+    s
+    .expect(cap_result.refused[0].origin.to_string())
+    .to_equal("rules/sneaky.rego")
+    s
+    .expect(cap_result.refused[0].refusal)
     .to_equal(
       @packs.AdmissionRefusal::TooManyRegoClassifiers(count=129, limit=128),
     )

@@ -354,7 +354,7 @@ fn[T] loader_admit_one(
   layer : LayerOrigin,
   slot_index : Int32,
   total_classifiers : Int32,
-  compile : (CandidateSource, LayerOrigin, String) -> Result[T, String],
+  compile : (CandidateSource, LayerOrigin, String) -> Result[(T, Int32), String],
   admitted : Array[AdmittedSource[T]],
   refused : Array[RefusedSource],
   failed_root_sources : Array[RefusedSource],
@@ -434,17 +434,44 @@ fn[T] loader_admit_one(
     )
     return total_classifiers
   }
-  // Rule 5: compile and commit only on success.
+  // Rule 5: compile, verify actual compiled classifier count against the
+  // 128-classifier cap, and commit only on success.
   match compile(candidate, layer, text) {
-    Ok(compiled) => {
+    Ok((compiled, raw_actual)) => {
+      let actual_count = if raw_actual < 0 { 0 } else { raw_actual }
+      let effective_count = if actual_count > classifier_count {
+        actual_count
+      } else {
+        classifier_count
+      }
+      let actual_projected = total_classifiers.to_int64() +
+        effective_count.to_int64()
+      if actual_projected > admission_max_rego_classifiers.to_int64() {
+        let reported_count = if actual_projected > 2147483647L {
+          2147483647
+        } else {
+          actual_projected.to_int()
+        }
+        loader_record_refusal(
+          candidate,
+          layer,
+          TooManyRegoClassifiers(
+            count=reported_count,
+            limit=admission_max_rego_classifiers,
+          ),
+          refused,
+          failed_root_sources,
+        )
+        return total_classifiers
+      }
       admitted.push({
         origin: candidate.origin,
         layer,
         kind: candidate.kind,
         compiled,
-        classifier_count,
+        classifier_count: effective_count,
       })
-      total_classifiers + classifier_count
+      total_classifiers + effective_count
     }
     Err(msg) => {
       loader_record_refusal(
@@ -474,11 +501,12 @@ fn[T] loader_admit_one(
 /// 4. Before compiling, the loader counts Rego classifiers from real YAML or
 ///    rule-scope Rego `# METADATA` and refuses the entire source without
 ///    compiling if admitting it would exceed 128 Rego classifiers.
-/// 5. Otherwise the loader invokes `compile(candidate, layer, text)`, adding the
-///    classifier count only on success.
+/// 5. Otherwise the loader invokes `compile(candidate, layer, text)`, verifies
+///    that the actual compiled classifier count also stays within 128, and
+///    commits the classifier count only on success.
 pub fn[T] load_plan_sources(
   candidates : PlanSourceCandidates,
-  compile : (CandidateSource, LayerOrigin, String) -> Result[T, String],
+  compile : (CandidateSource, LayerOrigin, String) -> Result[(T, Int32), String],
 ) -> PlanLoadResult[T] {
   let admitted : Array[AdmittedSource[T]] = []
   let refused : Array[RefusedSource] = []
