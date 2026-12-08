@@ -1420,6 +1420,7 @@ pub struct RegoClassifier {
   priv compiled : CompiledRegoClassifier
   priv view_budget : ViewStepBudget
   priv matches_document : ((@view.ClassifierInput) -> Bool)?
+  priv pack_budget : PackStepBudget?
 }
 
 ///|
@@ -1433,7 +1434,15 @@ pub fn RegoClassifier::RegoClassifier(
   ),
   matches_document? : (@view.ClassifierInput) -> Bool,
 ) -> RegoClassifier {
-  { compiled, view_budget, matches_document, }
+  { compiled, view_budget, matches_document, pack_budget: None, }
+}
+
+///|
+fn RegoClassifier::with_pack_budget(
+  self : RegoClassifier,
+  pack_budget : PackStepBudget?,
+) -> RegoClassifier {
+  { ..self, pack_budget, }
 }
 
 ///|
@@ -1572,21 +1581,48 @@ pub impl @view.Classifier for RegoClassifier with fn classify(self, input) {
   let vm_budget = @vm.StepBudget(granted) catch {
     _ => abort("granted step budget is positive")
   }
+  let (eff_budget, capped_by_pack) = match self.pack_budget {
+    Some(sb) =>
+      match sb.effective_cap(vm_budget) {
+        Some(pair) => pair
+        None => return []
+      }
+    None => (vm_budget, false)
+  }
   let rego_input = build_rego_classifier_input(input)
   let opts = @vm.EngineOptions::default()
     .with_clock(@builtins.Clock::epoch())
     .with_random_seed(@builtins.RandomSeed::default())
-    .with_step_budget(vm_budget)
+    .with_step_budget(eff_budget)
 
-  let eval_res : Result[@value.Value?, @vm.EvalError] = Ok(
-    @vm.eval_rule(
-      self.compiled.policy,
-      self.compiled.rule_path[:],
-      input=Some(rego_input),
-      options=opts,
-    ),
-  ) catch {
-    err => Err(err)
+  let eval_res : Result[@value.Value?, @vm.EvalError] = match self.pack_budget {
+    Some(sb) => {
+      let (res, used) = @vm.eval_rule_counted(
+        self.compiled.policy,
+        self.compiled.rule_path[:],
+        input=Some(rego_input),
+        options=opts,
+      )
+      if sb.record_usage(
+          used,
+          res is Err(@vm.BudgetExceeded(_)),
+          capped_by_pack,
+        ) {
+        return []
+      }
+      res
+    }
+    None =>
+      Ok(
+        @vm.eval_rule(
+          self.compiled.policy,
+          self.compiled.rule_path[:],
+          input=Some(rego_input),
+          options=opts,
+        ),
+      ) catch {
+        err => Err(err)
+      }
   }
 
   match eval_res {

@@ -310,7 +310,7 @@ async test "policy file checks refuse folder, 3 MiB Rego file, bundle pack outsi
         .any(rp => {
           rp.rule == None &&
           rp.subject.contains("rules/big.rego") &&
-          rp.message.contains("2 MiB")
+          rp.message.contains("262144")
         }),
       )
 

@@ -826,6 +826,8 @@ async test "Bounded reads: fixtures (pass, missing, escaping symlink, unreadable
       )
       created_rego_link = true
     } catch {
+      // Windows raises ERROR_PRIVILEGE_NOT_HELD (1314) when file symlinks
+      // require Developer Mode or elevated privileges; skip only that check.
       @os_error.OSError(1314, ..) if @async.platform is Windows => ()
       err => raise err
     }
@@ -1184,6 +1186,568 @@ async test "Invalid settings, ignored local/user config, broken config TOML, bun
       let rpi = rpw_find_rule(design_plan, "rule-pack-invalid")
       assert_eq(rpi.state, Replaced(by="team-pack-invalid"))
       assert_eq(rpi.finding_count, 0)
+    },
+  )
+}
+
+///|
+test "parent_folder_of_pack resolves both POSIX slash and Windows backslash pack paths" {
+  let posix_root = @core.FolderPath("/ws", @core.Platform::Linux)
+  assert_eq(
+    parent_folder_of_pack(posix_root, "rules/decisions.yaml").map(p => {
+      p.to_string()
+    }),
+    Some("/ws/rules"),
+  )
+  assert_eq(
+    parent_folder_of_pack(posix_root, "decisions.yaml").map(p => p.to_string()),
+    Some("/ws"),
+  )
+  let win_root = @core.FolderPath("C:\\ws", @core.Platform::Windows)
+  assert_eq(
+    parent_folder_of_pack(win_root, "rules\\decisions.yaml").map(p => {
+      p.to_string()
+    }),
+    Some("C:\\ws\\rules"),
+  )
+  assert_eq(
+    parent_folder_of_pack(win_root, "rules/sub/decisions.yaml").map(p => {
+      p.to_string()
+    }),
+    Some("C:\\ws\\rules\\sub"),
+  )
+  assert_eq(
+    parent_folder_of_pack(win_root, "decisions.yaml").map(p => p.to_string()),
+    Some("C:\\ws"),
+  )
+}
+
+///|
+async test "read_rule_plan handles >256-char nested bundle root_rel without aborting" {
+  // On Windows without long-path support, creating a >260-char nested directory
+  // may fail at OS level; the pure TreePathError path is also covered in
+  // `pkgs/server/core/rule_plan_reply_test.mbt`.
+  let seg_a = "a".repeat(130)
+  let seg_b = "b".repeat(130)
+  let long_rel = "\{seg_a}/\{seg_b}"
+  assert_eq(long_rel.length(), 261)
+  let created_long = Ref(false)
+  with_workspace_app(
+    "rp-long-bundle",
+    async fn(ws_dir) {
+      let valid_dir = below(ws_dir, "docs")
+      mkdir_p(valid_dir)
+      @fs.write_file(
+        below(valid_dir, "index.md"),
+        "---\nokf_version: \"0.3\"\n---\n# Docs\n",
+      )
+      let dir_a = below(ws_dir, seg_a)
+      let dir_b = below(dir_a, seg_b)
+      try {
+        mkdir_p(dir_a)
+        mkdir_p(dir_b)
+        @fs.write_file(
+          below(dir_b, "index.md"),
+          "---\nokf_version: \"0.3\"\n---\n# Deep\n",
+        )
+        created_long.val = true
+      } catch {
+        _ if @async.platform is Windows => ()
+        err => raise err
+      }
+    },
+    async fn(app, ws_ref, _ws_dir) {
+      let plan = expect_rule_plan(app, ws_ref, PolicyRoot)
+      // Valid bundle is still present and `read_rule_plan` did not abort.
+      assert_true(plan.bundles.iter().any(b => b.location == "docs"))
+      if created_long.val {
+        assert_false(plan.bundles.iter().any(b => b.location == long_rel))
+        assert_true(
+          plan.problems
+          .iter()
+          .any(p => p is File(path~, ..) && path == "\{long_rel}/index.md"),
+        )
+      }
+    },
+  )
+}
+
+///|
+async test "read_rule_plan confines dictionary auditing to committed in-workspace sources only" {
+  with_case(async fn(case) {
+    let platform = test_platform()
+    let ws_dir = case.make("rp-dict-committed")
+    let local_dict = below(ws_dir, "local-glossary")
+    mkdir_p(local_dict)
+    @fs.write_file(
+      below(local_dict, "local.ttl"),
+      (
+        #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+        #|@prefix owl: <http://www.w3.org/2002/07/owl#> .
+        #|@prefix loc: <https://local.example/dict/> .
+        #|loc:pan a skos:Concept ;
+        #|  skos:prefLabel "Primary Account Number" .
+        #|loc:cc-old a skos:Concept ;
+        #|  skos:prefLabel "LOCAL_OLD_TERM" ;
+        #|  owl:deprecated true ;
+        #|  skos:related loc:pan .
+      ),
+    )
+    let user_dict = case.make("user-dict")
+    @fs.write_file(
+      below(user_dict, "org.ttl"),
+      (
+        #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+        #|@prefix owl: <http://www.w3.org/2002/07/owl#> .
+        #|@prefix org: <https://org.example/dict/> .
+        #|org:pan a skos:Concept ;
+        #|  skos:prefLabel "Account Number" .
+        #|org:legacy a skos:Concept ;
+        #|  skos:prefLabel "USER_OLD_TERM" ;
+        #|  owl:deprecated true ;
+        #|  skos:related org:pan .
+      ),
+    )
+    // Committed project config has no dictionary mounts; local override and user
+    // config add dictionary mounts that must NOT affect `read_rule_plan`!
+    @fs.write_file(below(ws_dir, "mission-control.toml"), "[kb]\n")
+    let local_mount_toml =
+      #|[workspace.mounts.local-dict]
+      #|kind = "folder"
+      #|role = "dictionary"
+      #|path = "local-glossary"
+      #|
+    @fs.write_file(
+      below(ws_dir, "mission-control.local.toml"),
+      local_mount_toml,
+    )
+    @fs.write_file(below(ws_dir, "mission-control.user.toml"), local_mount_toml)
+    let user_cfg_dir = case.make("rp-user-cfg")
+    @fs.write_file(
+      below(user_cfg_dir, "mission-control.toml"),
+      (
+        $|[workspace.mounts.user-dict]
+        $|kind = "folder"
+        $|role = "dictionary"
+        $|path = "\{user_dict.replace_all(old="\\", new="\\\\")}"
+        $|
+      ),
+    )
+    let os_dir = below(ws_dir, "openspec")
+    let changes_dir = below(os_dir, "changes")
+    let chg_dir = below(changes_dir, "audit")
+    mkdir_p(os_dir)
+    mkdir_p(changes_dir)
+    mkdir_p(chg_dir)
+    @fs.write_file(
+      below(chg_dir, "proposal.md"),
+      "# Audit\n\nMentions LOCAL_OLD_TERM and USER_OLD_TERM in prose.\n",
+    )
+    @fs.write_file(below(chg_dir, "design.md"), "# Design\n\nDesign details.\n")
+    let ws_path = @core.FolderPath::FolderPath(ws_dir, platform)
+    let ws_id = @core.workspace_id_of(ws_path)
+    let (list1, admission, _) = @core.ProjectList::empty().admit(
+      PlainFolder(@core.ValidatedFolder::of_path(ws_path)),
+      title=@app.ProjectTitle::ProjectTitle("rp-dict-committed"),
+      caption=None,
+      millis(1000L),
+    )
+    let proj_id = match admission {
+      Added(entry, _) | Existing(entry, _) => entry.id
+    }
+    let host_env : @core.HostEnv = {
+      platform,
+      system_config_dir: None,
+      user_config_dir: Some(
+        @core.FolderPath::FolderPath(user_cfg_dir, platform),
+      ),
+      env_vars: [],
+    }
+    @async.with_task_group(async fn(group) {
+      let app = App(
+        case.app.folder,
+        case.app.version,
+        list1,
+        states=FolderStates(group, check=folder_state),
+        machine=RealMachine::RealMachine(group) as &Machine,
+        host_env~,
+        publish=(_, _) => (),
+        has_view=_ => false,
+        stop=() => (),
+        now=case.app.now,
+      )
+      let ws_ref : @app.WorkspaceRef = { project: proj_id, workspace: ws_id, }
+      // Sanity check: the interactive dictionary view DOES see both mounted dictionaries.
+      let full_dict : @app.WorkspaceDictionary = @json.from_json(
+        app.call(@app.list_workspace_dictionary.name(), ws_ref.to_json()),
+      )
+      guard full_dict.findings.length() >= 2 else {
+        fail(
+          "expected >= 2 findings in full_dict, got \{@debug.to_string(full_dict)}",
+        )
+      }
+
+      // `read_rule_plan` MUST ignore both local and user mounts!
+      let plan = expect_rule_plan(app, ws_ref, PolicyRoot)
+      let dep_rule = rpw_find_rule(plan, "dictionary-deprecated-synonym")
+      assert_eq(dep_rule.finding_count, 0)
+      let dict_gate = plan.gates.gates
+        .iter()
+        .find_first(g => g.name == "Data Dictionary Hygiene")
+        .unwrap()
+      assert_eq(dict_gate.failing, Evaluated([]))
+    })
+  })
+}
+
+///|
+async test "Symlink existence oracle eliminated across policy, companion Rego, and fixture readers" {
+  with_case(async fn(case) {
+    let platform = test_platform()
+    let ws_dir = case.make("rp-symlink-oracle")
+    let outside_dir = case.make("rp-outside-oracle")
+    @fs.write_file(
+      below(outside_dir, "exists.yaml"),
+      "pack: secret\nrules: []\n",
+    )
+    @fs.write_file(
+      below(outside_dir, "exists_test.rego"),
+      "package mc.review\ntest_x if { true }\n",
+    )
+    let outside_fixture = below(outside_dir, "exists_dir")
+    mkdir_p(outside_fixture)
+    @fs.write_file(
+      below(outside_fixture, "index.md"),
+      "---\nokf_version: \"0.3\"\n---\n# Outside\n",
+    )
+
+    let rules_dir = below(ws_dir, "rules")
+    let tests_dir = below(rules_dir, "tests")
+    let pol_dir = below(ws_dir, "policies")
+    let fix_inside = below(tests_dir, "inside")
+    mkdir_p(rules_dir)
+    mkdir_p(tests_dir)
+    mkdir_p(pol_dir)
+    mkdir_p(fix_inside)
+    @fs.write_file(
+      below(fix_inside, "index.md"),
+      "---\nokf_version: \"0.3\"\n---\n# Inside\n",
+    )
+
+    // Directory symlink -> outside_dir (junction on Windows, needs no privilege).
+    @fs.symlink(target=outside_dir, below(ws_dir, "sym_dir"))
+
+    // File symlinks (may require elevated privilege on Windows).
+    let mut created_file_links = false
+    try {
+      @fs.symlink(
+        target=below(outside_dir, "exists.yaml"),
+        below(rules_dir, "link_exists.yaml"),
+        force_symlink=true,
+      )
+      @fs.symlink(
+        target=below(outside_dir, "missing.yaml"),
+        below(rules_dir, "link_missing.yaml"),
+        force_symlink=true,
+      )
+      @fs.symlink(
+        target=below(outside_dir, "exists_test.rego"),
+        below(pol_dir, "p1_test.rego"),
+        force_symlink=true,
+      )
+      @fs.symlink(
+        target=below(outside_dir, "missing_test.rego"),
+        below(pol_dir, "p2_test.rego"),
+        force_symlink=true,
+      )
+      @fs.symlink(
+        target=outside_fixture,
+        below(rules_dir, "tests/dir_exists"),
+        force_symlink=true,
+      )
+      @fs.symlink(
+        target=below(outside_dir, "missing_dir"),
+        below(rules_dir, "tests/dir_missing"),
+        force_symlink=true,
+      )
+      @fs.symlink(
+        target=below(outside_dir, "exists.yaml"),
+        below(fix_inside, "entry_exists.md"),
+        force_symlink=true,
+      )
+      @fs.symlink(
+        target=below(outside_dir, "missing.yaml"),
+        below(fix_inside, "entry_missing.md"),
+        force_symlink=true,
+      )
+      created_file_links = true
+    } catch {
+      // Windows raises ERROR_PRIVILEGE_NOT_HELD (1314) when file symlinks
+      // require Developer Mode or elevated privileges; skip only file-link checks.
+      @os_error.OSError(1314, ..) if @async.platform is Windows => ()
+      err => raise err
+    }
+
+    let ws_path = @core.FolderPath::FolderPath(ws_dir, platform)
+    let real_ws = real_path(ws_path)
+    let rules_path = @core.FolderPath::resolve("rules", ws_path)
+    let limits = @core.RulePlanLimits::default()
+
+    // 1. Ancestor symlink_dir/exists vs symlink_dir/missing -> uniform OutsideRoot!
+    let anc_exists = inspect_policy_file_checked(
+      display_path="sym_dir/probe.yaml",
+      @core.FolderPath::resolve("sym_dir/exists.yaml", ws_path),
+      ws_path,
+      real_ws,
+    )
+    let anc_missing = inspect_policy_file_checked(
+      display_path="sym_dir/probe.yaml",
+      @core.FolderPath::resolve("sym_dir/missing.yaml", ws_path),
+      ws_path,
+      real_ws,
+    )
+    guard anc_exists is InspectRefused(r_anc_e) else {
+      fail("expected InspectRefused for sym_dir/exists.yaml")
+    }
+    guard anc_missing is InspectRefused(r_anc_m) else {
+      fail("expected InspectRefused for sym_dir/missing.yaml")
+    }
+    assert_true(r_anc_e.contains("escapes"))
+    assert_eq(r_anc_e, r_anc_m)
+
+    // 2. Companion Rego test under escaping symlink_dir/missing MUST return Refused (NOT Absent)!
+    let comp_anc_exists = read_companion_rego_test_bounded(
+      "sym_dir/exists.rego", ws_path, real_ws,
+    )
+    let comp_anc_missing = read_companion_rego_test_bounded(
+      "sym_dir/nonexistent.rego", ws_path, real_ws,
+    )
+    guard comp_anc_exists is Refused(reason=r_ae, ..) else {
+      fail("expected Refused for sym_dir/exists_test.rego")
+    }
+    guard comp_anc_missing is Refused(reason=r_am, ..) else {
+      fail(
+        "expected Refused (not Absent) for sym_dir/nonexistent_test.rego, got \{@debug.to_string(comp_anc_missing)}",
+      )
+    }
+    assert_true(r_ae.contains("escapes"))
+    assert_true(r_am.contains("escapes"))
+
+    // 3. Fixture directory under escaping ancestor symlink_dir/exists_dir vs symlink_dir/missing_dir -> uniform OutsideRoot!
+    let fix_anc_exists = read_fixture_directory_bounded(
+      "../sym_dir/exists_dir",
+      rules_path,
+      ws_path,
+      real_ws,
+      limits,
+      { files_read: 0, dirs_scanned: 0, bytes_read: 0L, },
+    )
+    let fix_anc_missing = read_fixture_directory_bounded(
+      "../sym_dir/missing_dir",
+      rules_path,
+      ws_path,
+      real_ws,
+      limits,
+      { files_read: 0, dirs_scanned: 0, bytes_read: 0L, },
+    )
+    guard fix_anc_exists is Failed(reason=f_ae, ..) else {
+      fail("expected Failed for ../sym_dir/exists_dir")
+    }
+    guard fix_anc_missing is Failed(reason=f_am, ..) else {
+      fail("expected Failed for ../sym_dir/missing_dir")
+    }
+    assert_true(f_ae.contains("escapes"))
+    assert_true(f_am.contains("escapes"))
+    assert_false(f_am.contains("not found"))
+
+    if created_file_links {
+      // 4. Leaf policy symlink -> /outside/exists vs -> /outside/missing: identical OutsideRoot!
+      let leaf_exists = inspect_policy_file_checked(
+        display_path="rules/probe.yaml",
+        @core.FolderPath::resolve("rules/link_exists.yaml", ws_path),
+        ws_path,
+        real_ws,
+      )
+      let leaf_missing = inspect_policy_file_checked(
+        display_path="rules/probe.yaml",
+        @core.FolderPath::resolve("rules/link_missing.yaml", ws_path),
+        ws_path,
+        real_ws,
+      )
+      guard leaf_exists is InspectRefused(r_le) else {
+        fail("expected InspectRefused for rules/link_exists.yaml")
+      }
+      guard leaf_missing is InspectRefused(r_lm) else {
+        fail("expected InspectRefused for rules/link_missing.yaml")
+      }
+      assert_true(r_le.contains("escapes"))
+      assert_eq(r_le, r_lm)
+
+      // 5. Companion Rego symlink -> /outside/exists vs -> /outside/missing: both Refused with OutsideRoot!
+      let comp_exists = read_companion_rego_test_bounded(
+        "policies/p1.rego", ws_path, real_ws,
+      )
+      let comp_missing = read_companion_rego_test_bounded(
+        "policies/p2.rego", ws_path, real_ws,
+      )
+      guard comp_exists is Refused(reason=r_ce, ..) else {
+        fail("expected Refused for policies/p1_test.rego")
+      }
+      guard comp_missing is Refused(reason=r_cm, ..) else {
+        fail("expected Refused for policies/p2_test.rego")
+      }
+      assert_true(r_ce.contains("escapes"))
+      assert_true(r_cm.contains("escapes"))
+      assert_false(r_cm.contains("does not exist"))
+
+      // 6. Fixture dir symlink -> /outside/exists_dir vs -> /outside/missing_dir: both Failed with OutsideRoot!
+      let fix_leaf_exists = read_fixture_directory_bounded(
+        "tests/dir_exists",
+        rules_path,
+        ws_path,
+        real_ws,
+        limits,
+        { files_read: 0, dirs_scanned: 0, bytes_read: 0L, },
+      )
+      let fix_leaf_missing = read_fixture_directory_bounded(
+        "tests/dir_missing",
+        rules_path,
+        ws_path,
+        real_ws,
+        limits,
+        { files_read: 0, dirs_scanned: 0, bytes_read: 0L, },
+      )
+      guard fix_leaf_exists is Failed(reason=r_fle, ..) else {
+        fail("expected Failed for tests/dir_exists")
+      }
+      guard fix_leaf_missing is Failed(reason=r_flm, ..) else {
+        fail("expected Failed for tests/dir_missing")
+      }
+      assert_true(r_fle.contains("escapes"))
+      assert_true(r_flm.contains("escapes"))
+      assert_false(r_flm.contains("not found"))
+
+      // 7. Fixture entry symlink -> /outside/missing.yaml returns OutsideRoot (never "does not exist")!
+      @fs.remove(below(fix_inside, "entry_exists.md"))
+      let fix_entry_missing = read_fixture_directory_bounded(
+        "tests/inside",
+        rules_path,
+        ws_path,
+        real_ws,
+        limits,
+        { files_read: 0, dirs_scanned: 0, bytes_read: 0L, },
+      )
+      guard fix_entry_missing is Failed(reason=r_em, ..) else {
+        fail("expected Failed for fixture with dangling escaping entry")
+      }
+      assert_true(r_em.contains("escapes"))
+      assert_false(r_em.contains("does not exist"))
+    }
+  })
+}
+
+///|
+async test "Policy file > 2 MiB emits ADMIT-1 262144-byte SourceTooLarge and reads 0 bytes" {
+  with_workspace_app(
+    "rp-over-2mib",
+    async fn(ws_dir) {
+      @fs.write_file(
+        below(ws_dir, "mission-control.toml"),
+        "[kb]\nuse = [\"rules/giant.yaml\"]\n",
+      )
+      let rules_dir = below(ws_dir, "rules")
+      mkdir_p(rules_dir)
+      let target_size = 2_097_153
+      let header = "pack: giant\nrules: []\n# "
+      let pad = "a".repeat(target_size - header.length())
+      let giant_text = header + pad
+      assert_eq(giant_text.length(), target_size)
+      @fs.write_file(below(rules_dir, "giant.yaml"), giant_text)
+    },
+    async fn(app, ws_ref, _ws_dir) {
+      let opened : Array[String] = []
+      app.on_policy_file_read.val = Some(p => opened.push(p))
+      let plan = expect_rule_plan(app, ws_ref, PolicyRoot)
+      assert_false(opened.contains("rules/giant.yaml"))
+      let giant_pol = rpw_find_policy(plan, "root:pack:rules/giant.yaml")
+      assert_eq(
+        giant_pol.file,
+        Some(
+          TooLarge(
+            path="rules/giant.yaml",
+            size_bytes=2_097_153L,
+            limit_bytes=262_144L,
+          ),
+        ),
+      )
+      let rpi = rpw_find_rule(plan, "rule-pack-invalid")
+      assert_true(
+        rpi.findings
+        .iter()
+        .any(f => {
+          f.subject == PolicyFile(path="rules/giant.yaml") &&
+          f.line is None &&
+          f.message.contains("262144") &&
+          !f.message.contains("2097152")
+        }),
+      )
+    },
+  )
+}
+
+///|
+async test "read_fixture_directory_bounded bounds empty subdirectories with LimitReached" {
+  with_workspace_app(
+    "rp-empty-subdirs",
+    async fn(ws_dir) {
+      @fs.write_file(
+        below(ws_dir, "mission-control.toml"),
+        "[kb]\nuse = [\"rules/dirs.yaml\"]\n",
+      )
+      let rules_dir = below(ws_dir, "rules")
+      let tests_dir = below(rules_dir, "tests")
+      let fix_one = below(tests_dir, "empty_dirs")
+      let fix_two = below(tests_dir, "later")
+      mkdir_p(rules_dir)
+      mkdir_p(tests_dir)
+      mkdir_p(fix_one)
+      mkdir_p(fix_two)
+      for i in 0..<8 {
+        mkdir_p(below(fix_one, "d\{i}"))
+      }
+      @fs.write_file(
+        below(fix_two, "index.md"),
+        "---\nokf_version: \"0.3\"\n---\n# Later\n",
+      )
+      @fs.write_file(
+        below(rules_dir, "dirs.yaml"),
+        (
+          #|pack: dirs
+          #|rules:
+          #|  - name: decision-needs-owner
+          #|    severity: warn
+          #|    select: { type: Decision }
+          #|    require: { fields: [owner] }
+          #|tests:
+          #|  - fixture: tests/empty_dirs
+          #|    expect: []
+          #|  - fixture: tests/later
+          #|    expect: []
+          #|
+        ),
+      )
+    },
+    async fn(app, ws_ref, _ws_dir) {
+      app.rule_plan_limits.val = @core.RulePlanLimits(max_fixture_files=3)
+      let plan = expect_rule_plan(app, ws_ref, PolicyRoot)
+      let pol = rpw_find_policy(plan, "root:pack:rules/dirs.yaml")
+      guard pol.file is Some(Read(check=Passed, tests=NotRun(LimitReached), ..)) else {
+        fail("expected NotRun(LimitReached), got \{@debug.to_string(pol.file)}")
+      }
+      assert_eq(
+        plan.completeness,
+        Incomplete(omitted=[Tests(["root:pack:rules/dirs.yaml"])]),
+      )
     },
   )
 }

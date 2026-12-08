@@ -64,10 +64,130 @@ fn resolve_candidate_path(
 
 ///|
 fn server_policy_path_style() -> @packs.PolicyPathStyle {
-  match @async.platform {
+  match machine_platform() {
     Windows => Windows
-    Linux | MacOS => Posix
+    Linux | MacOs => Posix
   }
+}
+
+///|
+priv enum ContainedPathCheck {
+  PathMissing
+  PathContained(real~ : @core.FolderPath)
+  PathOutsideRoot
+  PathError(String)
+}
+
+///|
+/// Walks upward from `target.parent()` to the nearest existing ancestor
+/// inside `base_root`/`required_root` and returns `true` when that ancestor
+/// resolves outside `required_root` or cannot be proven contained (such as a
+/// dangling ancestor symlink).
+async fn ancestors_escape_root(
+  target : @core.FolderPath,
+  base_root : @core.FolderPath,
+  required_root : @core.FolderPath,
+  path_style : @packs.PolicyPathStyle,
+) -> Bool noraise {
+  let root_str = required_root.to_string()
+  let mut cur_opt = target.parent()
+  while cur_opt is Some(cur) {
+    if cur.same_folder(required_root) {
+      return false
+    }
+    let cur_str = cur.to_string()
+    let lkind_res : Result[@fs.FileKind, Error] = Ok(
+      @fs.kind(cur_str, follow_symlink=false),
+    ) catch {
+      err => Err(err)
+    }
+    match lkind_res {
+      Err(err) if is_missing(err) => {
+        if cur.same_folder(base_root) {
+          return false
+        }
+        cur_opt = cur.parent()
+      }
+      Err(_) => return true
+      Ok(_) => {
+        let real_res : Result[@core.FolderPath, Error] = Ok(real_path(cur)) catch {
+          err => Err(err)
+        }
+        match real_res {
+          Ok(real_anc) =>
+            return !@packs.policy_path_contained_in(
+              real_anc.to_string(),
+              root_str,
+              style=Some(path_style),
+            )
+          Err(_) => return true
+        }
+      }
+    }
+  }
+  false
+}
+
+///|
+/// Verifies unresolved containment, ancestor symlink containment, and real-path
+/// containment of `target` inside `required_root` without leaking whether an
+/// out-of-root target exists (uniform `PathOutsideRoot` for both existing and
+/// dangling symlink escapes and for missing paths beneath escaping ancestor
+/// symlinks).
+async fn resolve_contained_path(
+  target : @core.FolderPath,
+  base_root : @core.FolderPath,
+  required_root : @core.FolderPath,
+  path_style : @packs.PolicyPathStyle,
+) -> ContainedPathCheck noraise {
+  let target_str = target.to_string()
+  let base_root_str = base_root.to_string()
+  let root_str = required_root.to_string()
+  if !@packs.policy_path_contained_in(
+      target_str,
+      base_root_str,
+      style=Some(path_style),
+    ) &&
+    !@packs.policy_path_contained_in(
+      target_str,
+      root_str,
+      style=Some(path_style),
+    ) {
+    return PathOutsideRoot
+  }
+  let lkind = @fs.kind(target_str, follow_symlink=false) catch {
+    err if is_missing(err) =>
+      if ancestors_escape_root(target, base_root, required_root, path_style) {
+        return PathOutsideRoot
+      } else {
+        return PathMissing
+      }
+    err =>
+      if ancestors_escape_root(target, base_root, required_root, path_style) {
+        return PathOutsideRoot
+      } else {
+        return PathError(reason_of(err))
+      }
+  }
+  let real = real_path(target) catch {
+    err =>
+      if lkind is SymLink ||
+        ancestors_escape_root(target, base_root, required_root, path_style) {
+        return PathOutsideRoot
+      } else if is_missing(err) {
+        return PathMissing
+      } else {
+        return PathError(reason_of(err))
+      }
+  }
+  if !@packs.policy_path_contained_in(
+      real.to_string(),
+      root_str,
+      style=Some(path_style),
+    ) {
+    return PathOutsideRoot
+  }
+  PathContained(real~)
 }
 
 ///|
@@ -82,52 +202,19 @@ async fn inspect_policy_file_checked(
   required_root : @core.FolderPath,
 ) -> PolicyFileInspect noraise {
   let path_style = server_policy_path_style()
-  let target_str = target.to_string()
-  let base_root_str = base_root.to_string()
   let root_str = required_root.to_string()
-  if !@packs.policy_path_contained_in(
-      target_str,
-      base_root_str,
-      style=Some(path_style),
-    ) &&
-    !@packs.policy_path_contained_in(
-      target_str,
-      root_str,
-      style=Some(path_style),
-    ) {
-    return InspectRefused(
-      @packs.PolicyFileError::OutsideRoot(path=display_path, root=root_str).message(),
-    )
-  }
-  let _ = @fs.kind(target_str, follow_symlink=false) catch {
-    err if is_missing(err) => return InspectMissing
-    err =>
+  let real = match
+    resolve_contained_path(target, base_root, required_root, path_style) {
+    PathMissing => return InspectMissing
+    PathOutsideRoot =>
       return InspectRefused(
-        "cannot inspect `\{display_path}`: \{reason_of(err)}",
+        @packs.PolicyFileError::OutsideRoot(path=display_path, root=root_str).message(),
       )
-  }
-  let real = real_path(target) catch {
-    err if is_missing(err) =>
-      return InspectRefused(
-        "refused policy file `\{display_path}`: target does not exist",
-      )
-    err =>
-      return InspectRefused(
-        "cannot resolve real path of `\{display_path}`: \{reason_of(err)}",
-      )
+    PathError(msg) =>
+      return InspectRefused("cannot inspect `\{display_path}`: \{msg}")
+    PathContained(real~) => real
   }
   let real_str = real.to_string()
-  // Check containment BEFORE opening or inspecting the target file so an
-  // escaping symlink never touches out-of-workspace files.
-  if !@packs.policy_path_contained_in(
-      real_str,
-      root_str,
-      style=Some(path_style),
-    ) {
-    return InspectRefused(
-      @packs.PolicyFileError::OutsideRoot(path=display_path, root=root_str).message(),
-    )
-  }
   let fs_kind = @fs.kind(real_str, follow_symlink=true) catch {
     err =>
       return InspectRefused(
@@ -305,18 +392,13 @@ async fn prepare_server_candidate_source(
         ),
         PreparedUnreadable(path=display_path, is_rego~, reason~),
       )
-    InspectTooLarge(size~) => {
-      let reason = @packs.PolicyFileError::TooLarge(
-        path=display_path,
-        size~,
-        limit=@packs.max_policy_file_bytes,
-      ).message()
+    InspectTooLarge(size~) =>
       (
         @packs.CandidateSource(
           origin~,
           kind~,
-          size=make_server_source_size(0L),
-          read_text=() => Err(reason),
+          size=make_server_source_size(size),
+          read_text=() => Err("size cap exceeded; source must not be read"),
         ),
         PreparedTooLarge(
           path=display_path,
@@ -325,7 +407,6 @@ async fn prepare_server_candidate_source(
           limit_bytes=@packs.admission_max_source_bytes,
         ),
       )
-    }
     InspectOk(real_path~, size~) =>
       if size > @packs.admission_max_source_bytes {
         (

@@ -1180,8 +1180,10 @@ fn VmState::eval_builtin(
   guard self.policy.builtins().get(name) is Some(entry) else { return None }
   let call_meta = meta.with_remaining_steps(self.counter.remaining())
   let res = entry.call(args, call_meta) catch {
-    @builtins.BudgetExceeded(..) =>
+    @builtins.BudgetExceeded(..) => {
+      self.counter.steps = self.counter.limit
       raise BudgetExceeded(limit=self.counter.limit)
+    }
     @builtins.DecimalLimit(name=bn, digits~) =>
       raise DecimalLimit(name=bn, digits~)
     @builtins.EvalFailure(name=bn, message~) =>
@@ -1197,6 +1199,17 @@ fn VmState::eval_builtin(
   if (name_text == "numbers.range" || name_text == "numbers.range_step") &&
     res is Some(@value.Array(items)) {
     self.counter.charge(items.length())
+  } else if name_text == "bits.lsh" &&
+    res is Some(@value.Number(d)) &&
+    !d.is_zero() &&
+    args.length() == 2 &&
+    args[1] is @value.Number(b) &&
+    b.to_int() is Some(s) &&
+    s > 0 {
+    let shift_steps = (s.to_int64() * 301029995L / 1000000000L).to_int()
+    if shift_steps > 0 {
+      self.counter.charge(shift_steps)
+    }
   }
   res
 }

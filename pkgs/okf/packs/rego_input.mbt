@@ -411,14 +411,40 @@ fn eval_rego_rule_issues(
   default_doc : (@okf.Bundle, @okf.Document)?,
   default_message : String,
   bundle_scope? : @okf.BundleLabel,
+  step_budget? : PackStepBudget,
 ) -> Array[@okf.Issue] {
+  let (eff_budget, capped_by_outer) = match step_budget {
+    Some(sb) =>
+      match sb.effective_cap(budget) {
+        Some(pair) => pair
+        None => return []
+      }
+    None => (budget, false)
+  }
   let opts = @vm.EngineOptions::default()
     .with_clock(clock_of_instant(ctx.now))
-    .with_step_budget(budget)
-  let eval_res : Result[@value.Value?, @vm.EvalError] = Ok(
-    @vm.eval_rule(policy, rule_path, input=Some(input), options=opts),
-  ) catch {
-    err => Err(err)
+    .with_step_budget(eff_budget)
+  let eval_res : Result[@value.Value?, @vm.EvalError] = match step_budget {
+    Some(sb) => {
+      let (res, used) = @vm.eval_rule_counted(
+        policy,
+        rule_path,
+        input=Some(input),
+        options=opts,
+      )
+      if sb.record_usage(
+          used,
+          res is Err(@vm.BudgetExceeded(_)),
+          capped_by_outer,
+        ) {
+        return []
+      }
+      res
+    }
+    None =>
+      Ok(@vm.eval_rule(policy, rule_path, input=Some(input), options=opts)) catch {
+        err => Err(err)
+      }
   }
   let out : Array[@okf.Issue] = []
   match eval_res {

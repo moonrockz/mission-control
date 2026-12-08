@@ -908,6 +908,19 @@ pub fn ClassifierRule::to_classifier(
     RegoClassifierLimits::default(),
   ),
 ) -> &@view.Classifier {
+  self.to_classifier_with_step_budget(bundle?, doc?, view_budget~)
+}
+
+///|
+fn ClassifierRule::to_classifier_with_step_budget(
+  self : ClassifierRule,
+  bundle? : @okf.Bundle,
+  doc? : @okf.Document,
+  view_budget~ : ViewStepBudget = ViewStepBudget(
+    RegoClassifierLimits::default(),
+  ),
+  step_budget? : PackStepBudget,
+) -> &@view.Classifier {
   let doc_context = match (bundle, doc) {
     (Some(b), Some(d)) => Some((b, d))
     _ => None
@@ -930,7 +943,7 @@ pub fn ClassifierRule::to_classifier(
           })
         None => compiled.for_view(view_budget~)
       }
-      (c : &@view.Classifier)
+      (c.with_pack_budget(step_budget) : &@view.Classifier)
     }
   }
 }
