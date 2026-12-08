@@ -35,6 +35,65 @@ pub fn UsageError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 #derive(Eq, @debug.Debug)
+pub(all) struct AgentCancelRequest {
+  session_id : String
+  instance : InstanceRequest
+}
+pub fn AgentCancelRequest::equal(Self, Self) -> Bool
+pub fn AgentCancelRequest::not_equal(Self, Self) -> Bool
+pub fn AgentCancelRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AgentProvidersRequest {
+  workspace : String?
+  instance : InstanceRequest
+}
+pub fn AgentProvidersRequest::equal(Self, Self) -> Bool
+pub fn AgentProvidersRequest::not_equal(Self, Self) -> Bool
+pub fn AgentProvidersRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AgentSendRequest {
+  session_id : String
+  prompt : String
+  instance : InstanceRequest
+}
+pub fn AgentSendRequest::equal(Self, Self) -> Bool
+pub fn AgentSendRequest::not_equal(Self, Self) -> Bool
+pub fn AgentSendRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AgentSessionsRequest {
+  workspace : String?
+  instance : InstanceRequest
+}
+pub fn AgentSessionsRequest::equal(Self, Self) -> Bool
+pub fn AgentSessionsRequest::not_equal(Self, Self) -> Bool
+pub fn AgentSessionsRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AgentShowRequest {
+  session_id : String
+  instance : InstanceRequest
+}
+pub fn AgentShowRequest::equal(Self, Self) -> Bool
+pub fn AgentShowRequest::not_equal(Self, Self) -> Bool
+pub fn AgentShowRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AgentStartRequest {
+  provider : String?
+  workspace : String?
+  mutation_policy : @app.AgentMutationPolicyDto?
+  model : String?
+  prompt : String
+  instance : InstanceRequest
+}
+pub fn AgentStartRequest::equal(Self, Self) -> Bool
+pub fn AgentStartRequest::not_equal(Self, Self) -> Bool
+pub fn AgentStartRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum BrowserOption {
   OpenBrowser
   NoBrowser
@@ -173,6 +232,12 @@ pub(all) enum Request {
   Stop(InstanceRequest)
   Serve(ServeRequest)
   Doctor(DoctorRequest)
+  AgentProviders(AgentProvidersRequest)
+  AgentStart(AgentStartRequest)
+  AgentSend(AgentSendRequest)
+  AgentSessions(AgentSessionsRequest)
+  AgentShow(AgentShowRequest)
+  AgentCancel(AgentCancelRequest)
 }
 pub fn Request::equal(Self, Self) -> Bool
 pub fn Request::format(Self) -> OutputFormat

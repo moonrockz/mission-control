@@ -212,6 +212,7 @@ test "nouns list their commands in help order" {
     Noun::Config,
     Noun::Project,
     Noun::Workspace,
+    Noun::Agent,
   ])
   assert_eq(Noun::Kb.commands().length(), 7)
   assert_eq(Noun::KbRules.commands(), [
@@ -300,4 +301,49 @@ test "the JSON of a version is its text" {
     }
     assert_true(refused, msg=json.stringify())
   }
+}
+
+///|
+test "agent is a noun with six verbs" {
+  let verbs : Array[Command] = [
+    Agent(Providers),
+    Agent(Start),
+    Agent(Send),
+    Agent(Sessions),
+    Agent(Show),
+    Agent(Cancel),
+  ]
+  assert_eq(Noun::Agent.commands(), verbs)
+  assert_eq(verbs.map(command => command.path_text()), [
+    "agent providers", "agent start", "agent send", "agent sessions", "agent show",
+    "agent cancel",
+  ])
+  for verb in verbs {
+    assert_eq(verb.noun(), Some(Agent))
+  }
+  inspect(
+    Command::Command("agent providers").proton_id(),
+    content="mission-control.agent.providers",
+  )
+  inspect(
+    Command::Command("agent start").proton_id(),
+    content="mission-control.agent.start",
+  )
+  inspect(
+    Command::Command("agent send").proton_id(),
+    content="mission-control.agent.send",
+  )
+  inspect(
+    Command::Command("agent sessions").proton_id(),
+    content="mission-control.agent.sessions",
+  )
+  inspect(
+    Command::Command("agent show").proton_id(),
+    content="mission-control.agent.show",
+  )
+  inspect(
+    Command::Command("agent cancel").proton_id(),
+    content="mission-control.agent.cancel",
+  )
+  assert_eq(refusal("agent"), Some(MissingVerb(Agent)))
 }

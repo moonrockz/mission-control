@@ -63,6 +63,8 @@ pub(all) enum AppSource {
 pub(all) enum Out {
   /// A line.
   Stdout(String)
+  /// Text without the end of a line, for live streaming deltas.
+  StdoutText(String)
   /// A line.
   Stderr(String)
   /// Text without the end of a line, for a line that changes in a terminal.

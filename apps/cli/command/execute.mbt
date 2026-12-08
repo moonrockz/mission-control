@@ -107,6 +107,24 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
     Serve(r) => serve(host, r) catch { e => usage_failure(command, e) }
     Status(r) => status(host, r)
     Doctor(r) => doctor_run(host, r)
+    AgentProviders(r) =>
+      agent_providers(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    AgentStart(r) =>
+      agent_start(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    AgentSend(r) => agent_send(host, r) catch { e => usage_failure(command, e) }
+    AgentSessions(r) =>
+      agent_sessions(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    AgentShow(r) => agent_show(host, r) catch { e => usage_failure(command, e) }
+    AgentCancel(r) =>
+      agent_cancel(host, r) catch {
+        e => usage_failure(command, e)
+      }
   }
 }
 

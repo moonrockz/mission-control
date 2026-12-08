@@ -62,6 +62,7 @@ fn SearchPlace::builder(
     self.env_vars
   }
   let builder = @config.builder()
+    |> @config.secret_syntax(@config.SecretSyntax::none())
     |> @config.format(@config_toml.format())
     |> @config.format(@config_yaml.format())
     |> @config.env_vars(env_vars)

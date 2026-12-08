@@ -4,6 +4,8 @@
 pub(all) suberror ServerCallError {
   /// The server does not do the command, such as `/code/nope does not exist`.
   Refused(String)
+  /// The agent session is actively owned by another live server instance.
+  OwnedByOtherInstance(instance_id~ : String, message~ : String)
   /// The server did not answer, it stops now, or only a newer version can use it. The
   /// server possibly did the command.
   NotReachable(String)
@@ -195,6 +197,71 @@ pub async fn[Req : ToJson, Res : @json.FromJson] RunningServer::call(
 }
 
 ///|
+/// Streams cursor-ordered committed `AgentSessionEvent` records from the
+/// server's authenticated local HTTP NDJSON endpoint
+/// `GET /api/agents/sessions/<session_id>/stream?after=<after>`.
+pub async fn RunningServer::stream_agent_session(
+  self : RunningServer,
+  session_id : String,
+  after~ : Int64,
+  turn_id~ : String? = None,
+  on_event : async (@app.AgentSessionEvent) -> Unit noraise,
+) -> Unit raise ServerCallError {
+  let encoded_id = @percent.encode(session_id)
+  let turn_query = match turn_id {
+    Some(tid) => "&turn_id=\{@percent.encode(tid)}"
+    None => ""
+  }
+  let path = "/api/agents/sessions/\{encoded_id}/stream?after=\{after}\{turn_query}"
+  let client = @http.Client(self.address(), headers={
+    "X-Mission-Control-Secret": self.secret.to_text(),
+  }) catch {
+    @os_error.OSError(_) as error => raise NotReachable(reason_of(error))
+    _ => raise NotReachable("Could not connect to agent session stream.")
+  }
+  defer client.close()
+  client.request(Get, path) catch {
+    _ => raise NotReachable("Failed to send agent stream request.")
+  }
+  let response = client.end_request() catch {
+    _ =>
+      raise NotReachable("The connection ended before stream headers arrived.")
+  }
+  if response.code != 200 {
+    let body = @utf8.decode_lossy(client.read_all().binary()) catch { _ => "" }
+    let msg = match (@json.parse(body) catch { _ => Json::null() }) {
+      { "error": String(text), .. } => text
+      _ => "Agent stream returned HTTP \{response.code}."
+    }
+    if response.code == 404 || response.code == 422 || response.code == 400 {
+      raise Refused(msg)
+    }
+    raise NotReachable(msg)
+  }
+  for ;; {
+    let maybe_line = client.read_until("\n") catch {
+      _ => raise NotReachable("The agent stream connection ended unexpectedly.")
+    }
+    match maybe_line {
+      None => break
+      Some(raw_line) => {
+        let trimmed = raw_line.trim().to_owned()
+        if trimmed.is_empty() {
+          continue
+        }
+        let parsed = @json.parse(trimmed) catch {
+          _ => raise BadReply("Invalid JSON line in agent session stream.")
+        }
+        let event : @app.AgentSessionEvent = @json.from_json(parsed) catch {
+          _ => raise BadReply("Unexpected agent session event shape in stream.")
+        }
+        on_event(event)
+      }
+    }
+  }
+}
+
+///|
 /// Stops the server, and returns when it has ended. A new server of the instance can
 /// then start on the same port, and this function does not wait for that one.
 ///
@@ -312,6 +379,22 @@ fn ControlAnswer::success(self : ControlAnswer) -> Json raise ServerCallError {
   match (self.status, json) {
     (200 | 202, Some(json)) => json
     (200 | 202, None) => raise BadReply("The answer is not JSON.")
+    (
+      422,
+      Some(
+        {
+          "code": String("owned_by_other_instance"),
+          "owner": String(owner),
+          ..
+        },
+      ),
+    ) =>
+      raise OwnedByOtherInstance(
+        instance_id=owner,
+        message=text.unwrap_or(
+          "The session is owned by running instance '\{owner}'.",
+        ),
+      )
     (422, _) => raise Refused(text.unwrap_or("The server refused the command."))
     (503, _) => raise NotReachable(text.unwrap_or("The server stops now."))
     // A server of Mission Control that started later, or of another instance.

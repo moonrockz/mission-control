@@ -126,7 +126,7 @@ async fn FakeProvider::run(
   let early = fake.written.filter_map(line => {
     match line {
       Stderr(text) => Some(text)
-      StderrText(_) | Stdout(_) => None
+      StderrText(_) | Stdout(_) | StdoutText(_) => None
     }
   })
   (stdout(outcome), [..early, ..stderr(outcome)], outcome.exit.to_int())
@@ -392,7 +392,7 @@ async test "an archive has one line that changes in a terminal" {
         match line {
           Stderr(text) => "\{text}\n"
           StderrText(text) => text
-          Stdout(_) => fail("a line of the standard output")
+          Stdout(_) | StdoutText(_) => fail("a line of the standard output")
         }
       }),
       item.1,

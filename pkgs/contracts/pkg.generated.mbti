@@ -33,6 +33,19 @@ pub fn VersionError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 #derive(Eq, @debug.Debug)
+pub(all) enum AgentCommand {
+  Providers
+  Start
+  Send
+  Sessions
+  Show
+  Cancel
+}
+pub fn AgentCommand::equal(Self, Self) -> Bool
+pub fn AgentCommand::not_equal(Self, Self) -> Bool
+pub fn AgentCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Channel {
   Stable
   Insiders
@@ -56,6 +69,7 @@ pub(all) enum Command {
   Config(ConfigCommand)
   Project(ProjectCommand)
   Workspace(WorkspaceCommand)
+  Agent(AgentCommand)
   Web
   Token
   Desktop(DesktopCommand)
@@ -111,6 +125,7 @@ pub(all) enum Noun {
   Config
   Project
   Workspace
+  Agent
 }
 pub fn Noun::commands(Self) -> Array[Command]
 pub fn Noun::description(Self) -> String

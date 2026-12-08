@@ -1,0 +1,150 @@
+///|
+test "agent DTOs round-trip with constructor-wrapper union encoding and no kind/type discriminators" {
+  let provider : @app.AgentProviderStatus = {
+    id: "claude",
+    display_name: "Claude Code",
+    availability: Available(version="2.1.339"),
+    declared_capabilities: {
+      stream_granularity: TokenDeltas,
+      can_resume: true,
+      structured_output: true,
+      allowed_mutations: [ReadOnly, WorkspaceWrite],
+    },
+    effective_allowed_mutations: [ReadOnly],
+    is_default: true,
+    is_preferred: false,
+  }
+  let p_json = provider.to_json()
+  let p_decoded : @app.AgentProviderStatus = @json.from_json(p_json)
+  assert_eq(p_decoded, provider)
+  // Verify constructor-wrapper encoding (no "kind" or "type" discriminator)
+  let p_str = p_json.stringify()
+  assert_true(p_str.contains("\"Available\":{\"version\":\"2.1.339\"}"))
+  assert_false(p_str.contains("\"kind\""))
+  assert_false(p_str.contains("\"type\""))
+
+  let summary : @app.AgentSessionSummaryDto = {
+    session_id: "sess-1",
+    provider_id: "claude",
+    status: Ready,
+    mutation_policy: ReadOnly,
+    action_id: "general",
+    workspace_id: "ws-1",
+    turn_count: 1,
+    active_turn_id: None,
+    external_handle: Some("ext-1"),
+    total_usage: {
+      input_tokens: 120L,
+      cached_input_tokens: 40L,
+      output_tokens: 30L,
+      cost_usd: Some(@numerics.Decimal("0.0125")),
+      note: Some(BaselineReset),
+    },
+    last_committed_sequence: 6L,
+  }
+  let detail : @app.AgentSessionDetailDto = {
+    summary,
+    turns: [
+      {
+        turn_id: "turn-1",
+        prompt: "Review docs",
+        status: Completed,
+        streamed_text: "All good",
+        reasoning_text: "",
+        answer: "All good",
+        structured_output: Some({ "ok": true }),
+        tool_activities: [
+          { name: "Read", status: Completed, detail: "README.md", },
+        ],
+        usage: Some(summary.total_usage),
+      },
+    ],
+    last_committed_sequence: 6L,
+    events: [
+      {
+        session_id: "sess-1",
+        sequence: 1L,
+        turn_id: None,
+        payload: SessionStarted(
+          provider_id="claude",
+          mutation_policy=ReadOnly,
+          action_id="general",
+          workspace_id="ws-1",
+        ),
+      },
+      {
+        session_id: "sess-1",
+        sequence: 2L,
+        turn_id: Some("turn-1"),
+        payload: TextDelta(turn_id="turn-1", text="Hello\n世界"),
+      },
+    ],
+  }
+  let d_decoded : @app.AgentSessionDetailDto = @json.from_json(detail.to_json())
+  assert_eq(d_decoded, detail)
+}
+
+///|
+test "independent literal v0.1.0 agent CLI JSONL fixtures decode identically and detect truncation" {
+  // Literal JSONL fixtures (independent of encoder): non-ASCII, embedded newline,
+  // unknown future record type, and cancellation result.
+  let lit_event = "{\"v\":\"0.1.0\",\"record\":\"agent.event\",\"session_id\":\"s-lit\",\"sequence\":\"2\",\"turn_id\":\"t-1\",\"event\":{\"TextDelta\":{\"turn_id\":\"t-1\",\"text\":\"Héllo\\n世界 🚀\"}}}"
+  let lit_unknown = "{\"v\":\"0.1.0\",\"record\":\"agent.future.metric\",\"metric\":42}"
+  let lit_cancel = "{\"v\":\"0.1.0\",\"record\":\"agent.turn.result\",\"session_id\":\"s-lit\",\"turn_id\":\"t-1\",\"status\":\"Cancelled\",\"usage\":{\"input_tokens\":\"10\",\"cached_input_tokens\":\"0\",\"output_tokens\":\"2\",\"cost_usd\":null,\"note\":null}}"
+  let records = @app.decode_agent_cli_turn_stream([
+    lit_event, lit_unknown, lit_cancel,
+  ])
+  assert_eq(records.length(), 3)
+  assert_eq(
+    records[0],
+    @app.AgentEventRecord({
+      session_id: "s-lit",
+      sequence: 2L,
+      turn_id: Some("t-1"),
+      payload: TextDelta(turn_id="t-1", text="Héllo\n世界 🚀"),
+    }),
+  )
+  assert_true(
+    records[1] is @app.UnknownAgentRecord(record_type="agent.future.metric", ..),
+  )
+  assert_eq(
+    records[2],
+    @app.AgentTurnResultRecord(
+      session_id="s-lit",
+      turn_id="t-1",
+      status=Cancelled,
+      usage=Some({
+        input_tokens: 10L,
+        cached_input_tokens: 0L,
+        output_tokens: 2L,
+        cost_usd: None,
+        note: None,
+      }),
+    ),
+  )
+  assert_eq(@app.AgentTurnTerminalStatusDto::Completed.exit_code(), 0)
+  assert_eq(
+    @app.AgentTurnTerminalStatusDto::Failed(reason="err").exit_code(),
+    1,
+  )
+  assert_eq(
+    @app.AgentTurnTerminalStatusDto::Interrupted(reason="crash").exit_code(),
+    1,
+  )
+  assert_eq(@app.AgentTurnTerminalStatusDto::Cancelled.exit_code(), 130)
+
+  // Truncated stream without agent.turn.result MUST fail with IncompleteAgentStream
+  let truncated = try {
+    let _ = @app.decode_agent_cli_turn_stream([lit_event])
+    false
+  } catch {
+    @app.IncompleteAgentStream(records_seen=1) => true
+    _ => false
+  }
+  assert_true(truncated)
+
+  // Round-trip encoded record preserves single-line JSONL invariant with embedded newlines
+  let encoded = @app.encode_agent_cli_record(records[0])
+  assert_false(encoded.contains("\n"))
+  assert_eq(@app.decode_agent_cli_record(encoded), records[0])
+}

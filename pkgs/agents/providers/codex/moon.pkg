@@ -1,0 +1,21 @@
+import {
+  "moonbitlang/async/fs",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/utf8",
+  "moonrockz/mission-control-agents/core",
+  "moonrockz/mission-control-agents/dialects/codex" @codex_dialect,
+  "moonrockz/mission-control-agents/providers/common",
+}
+
+import {
+  "moonbitlang/async",
+  "moonbitlang/core/env",
+  "moonrockz/expect",
+  "moonrockz/mission-control-agents/dialects/codex" @codex_dialect,
+} for "test"
+
+// Native and wasm only: CodexCliProvider spawns local `codex` subprocesses and
+// writes temporary output schema files via `moonbitlang/async/{fs,process}`,
+// which has no js or wasm-gc backend.
+
+supported_targets = "native+wasm"

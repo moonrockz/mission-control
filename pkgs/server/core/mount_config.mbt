@@ -95,6 +95,7 @@ fn base_mount_builder(
   // Never call `@config.env(...)`: workspace.mounts is file-only so
   // `MISSION_CONTROL__WORKSPACE__MOUNTS__*` environment variables are ignored.
   let builder = @config.builder()
+    |> @config.secret_syntax(@config.SecretSyntax::none())
     |> @config.format(@config_toml.format())
     |> @config.format(@config_yaml.format())
     |> @config.env_vars(host_env_map(host_env))
@@ -480,7 +481,13 @@ fn parse_single_file_config(
   role : @config.FileRole,
 ) -> @config.Config raise @config.ConfigError {
   let value = @config.parse_file(mount_formats(), raw_path, text)
-  @config.build([@config.ConfigSource::parsed_file(raw_path, value, role~)])
+  let builder = @config.builder()
+    |> @config.secret_syntax(@config.SecretSyntax::none())
+    |> @config.add(@config.ConfigSource::parsed_file(raw_path, value, role~))
+  match @config.load(builder, @config.FileTree::new()) {
+    Done(cfg) => cfg
+    Need(_) => abort("parsed_file source never requests files")
+  }
 }
 
 ///|

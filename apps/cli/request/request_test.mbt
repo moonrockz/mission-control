@@ -499,3 +499,20 @@ test "each project and workspace command refuses what it does not know" {
     content="the argument FOLDER is missing",
   )
 }
+
+///|
+test "agent start treats --help and -h after -- as literal prompt text" {
+  guard @request.Request::parse(Agent(Start), ["--", "--help"])
+    is AgentStart(req1) else {
+    fail("expected AgentStart after --")
+  }
+  assert_eq(req1.prompt, "--help")
+  guard @request.Request::parse(Agent(Start), ["--", "-h"]) is AgentStart(req2) else {
+    fail("expected AgentStart after -- for -h")
+  }
+  assert_eq(req2.prompt, "-h")
+  assert_true(
+    @request.Request::parse(Agent(Start), ["--help"])
+    is CommandHelp(Agent(Start)),
+  )
+}

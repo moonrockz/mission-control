@@ -1,0 +1,41 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-agents/providers/codex"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-agents/core",
+  "moonrockz/mission-control-agents/providers/common",
+}
+
+// Values
+pub async fn probe_codex(CodexProviderConfig, Map[String, String], @common.HostPlatform) -> @common.ProviderAvailability
+
+pub fn temp_dir_from_env(Map[String, String], @common.HostPlatform) -> String
+
+// Errors
+
+// Types and methods
+pub struct CodexCliProvider {
+  // private fields
+}
+pub fn CodexCliProvider::CodexCliProvider(availability~ : @common.ProviderAvailability, config~ : CodexProviderConfig, env_vars~ : Map[String, String], platform~ : @common.HostPlatform) -> Self raise @common.ProviderLaunchError
+pub fn CodexCliProvider::executable(Self) -> @common.AbsoluteExecutable
+pub async fn CodexCliProvider::run_turn_with_cancel(Self, @core.TurnRequest, (@core.AgentStreamItem) -> Unit, cancel_signal? : async () -> Unit) -> @core.TurnOutcome
+pub fn CodexCliProvider::version(Self) -> String
+pub impl @core.AgentProvider for CodexCliProvider
+
+#derive(Eq, @debug.Debug)
+pub struct CodexProviderConfig {
+  // private fields
+}
+pub fn CodexProviderConfig::CodexProviderConfig(enabled? : Bool, executable_override? : String?, extra_args? : ReadOnlyArray[String], env_passthrough? : ReadOnlyArray[String], grace_ms? : Int32, probe_timeout_ms? : Int32) -> Self
+pub fn CodexProviderConfig::enabled(Self) -> Bool
+pub fn CodexProviderConfig::env_passthrough(Self) -> ReadOnlyArray[String]
+pub fn CodexProviderConfig::executable_override(Self) -> String?
+pub fn CodexProviderConfig::extra_args(Self) -> ReadOnlyArray[String]
+pub fn CodexProviderConfig::grace_ms(Self) -> Int32
+pub fn CodexProviderConfig::probe_timeout_ms(Self) -> Int32
+
+// Type aliases
+
+// Traits

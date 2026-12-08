@@ -40,6 +40,12 @@ pub fn ExitCode::usage() -> ExitCode {
 }
 
 ///|
+/// 130: the operation was cancelled.
+pub fn ExitCode::cancelled() -> ExitCode {
+  { value: 130, }
+}
+
+///|
 pub fn ExitCode::to_int(self : ExitCode) -> Int32 {
   self.value
 }

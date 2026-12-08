@@ -71,13 +71,64 @@ async fn desktop(instance : String, args : Array[String]) -> Unit {
 }
 
 ///|
+/// Extracts the lower-cased filename from an executable path (POSIX or Windows).
+fn program_basename_lower(path : String) -> String {
+  let mut start = 0
+  let chars = path.to_array()
+  for i = 0; i < chars.length(); i = i + 1 {
+    if chars[i] == '/' || chars[i] == '\\' {
+      start = i + 1
+    }
+  }
+  path[start:].to_owned().to_lower()
+}
+
+///|
+/// Acts as a real compiled native planted `claude` CLI binary when invoked via
+/// a copy named `claude` or `claude.exe` (used by Windows launch acceptance
+/// tests where `.cmd` wrappers cannot be spawned directly).
+async fn run_planted_claude(args : ArrayView[String]) -> Unit {
+  match args {
+    ["--version", ..] => {
+      @stdio.stdout.write("claude 2.1.339-win\n")
+      @env.exit(0)
+    }
+    ["--help", ..] => {
+      @stdio.stdout.write(
+        "Usage: claude --restricted --strict-mcp-config --disable-slash-commands --tools --output-format --include-partial-messages\n",
+      )
+      @env.exit(0)
+    }
+    _ => {
+      @stdio.stdout.write(
+        "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"ext-win-1\"}\n",
+      )
+      @stdio.stdout.write(
+        "{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"Hello from Windows\"}}}\n",
+      )
+      @stdio.stdout.write(
+        "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Hello from Windows\",\"session_id\":\"ext-win-1\",\"usage\":{\"input_tokens\":6,\"output_tokens\":4},\"total_cost_usd\":0.001}\n",
+      )
+      @env.exit(0)
+    }
+  }
+}
+
+///|
 async fn main {
   @async.with_task_group(group => {
     group.spawn_bg(no_wait=true, () => {
       @async.sleep(longest_run)
       @env.exit(9)
     })
-    match @env.args()[1:] {
+    let raw_args = @env.args()
+    if raw_args.length() > 0 {
+      let base = program_basename_lower(raw_args[0])
+      if base == "claude" || base == "claude.exe" {
+        run_planted_claude(raw_args[1:])
+      }
+    }
+    match raw_args[1:] {
       ["serve", home, instance, port] => {
         let name = @app.InstanceName::InstanceName(instance)
         serve(base_of(home).instance(name), @string.parse_int(port))

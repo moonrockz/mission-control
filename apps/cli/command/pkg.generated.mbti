@@ -39,6 +39,7 @@ pub(all) suberror LaunchFailure {
   PortInUse(@core.Port)
   NotStarted(reason~ : String, log~ : ServerLog?)
   Refused(String)
+  OwnedByOtherInstance(instance_id~ : String, message~ : String)
   NotReachable(String)
   AlreadyRunning(ServerInfo)
   Ended(String)
@@ -85,6 +86,7 @@ pub fn ClipboardOutcome::to_repr(Self) -> @debug.Repr
 #derive(Eq, Hash, @debug.Debug)
 type ExitCode
 pub fn ExitCode::ExitCode(Int32) -> Self raise ExitCodeError
+pub fn ExitCode::cancelled() -> Self
 pub fn ExitCode::equal(Self, Self) -> Bool
 pub fn ExitCode::failure() -> Self
 pub fn ExitCode::not_equal(Self, Self) -> Bool
@@ -150,6 +152,7 @@ pub fn LogPlan::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum Out {
   Stdout(String)
+  StdoutText(String)
   Stderr(String)
   StderrText(String)
 }
@@ -214,6 +217,8 @@ pub(open) trait Launcher {
   async fn link(Self, ServerInfo, @app.Surface, @app.ProjectId?) -> String raise LaunchFailure
   async fn code(Self, ServerInfo, @app.Surface) -> IssuedCode raise LaunchFailure
   async fn call(Self, ServerInfo, String, @json.Json) -> @json.Json raise LaunchFailure
+  async fn stream_agent_session(Self, ServerInfo, session_id~ : String, after~ : Int64, turn_id~ : String?, on_event~ : async (@app.AgentSessionEvent) -> Unit noraise) -> Unit raise LaunchFailure
+  async fn probe_agent_providers(Self, @core.AgentsConfigResult) -> Array[@app.AgentProviderStatus] noraise
   async fn stop(Self, @app.InstanceName) -> StopOutcome raise LaunchFailure
   async fn serve(Self, @app.InstanceName, @core.PortChoice, ready~ : async (ServerInfo) -> Unit noraise) -> Unit raise LaunchFailure
   async fn open_browser(Self, String) -> BrowserOutcome noraise

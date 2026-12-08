@@ -78,12 +78,17 @@ pub fn shown_settings(
     .iter()
     .filter(entry => !@core.is_workspace_mount_key(entry.0.to_string()))
     .map(entry => {
-      let key = entry.0.to_string()
+      let raw_key = entry.0.to_string()
       let origin = entry.1
         .last()
         .map(last => last.location.unwrap_or(last.source))
         .unwrap_or("")
-      (key, section_json(config, key).unwrap_or(Json::null()), origin)
+      if raw_key == "download.proxy_login.env" {
+        let env_val = section_json(config, raw_key).unwrap_or(Json::null())
+        ("download.proxy_login", Json::object({ "env": env_val }), origin)
+      } else {
+        (raw_key, section_json(config, raw_key).unwrap_or(Json::null()), origin)
+      }
     }),
   )
 }

@@ -264,6 +264,42 @@ impl @command.Launcher for AcceptanceLauncher with fn stop(_, _) {
 }
 
 ///|
+impl @command.Launcher for AcceptanceLauncher with fn stream_agent_session(
+  _,
+  _,
+  session_id~,
+  after~,
+  turn_id~,
+  on_event~,
+) {
+  ignore((session_id, after, turn_id, on_event))
+  raise no_launcher
+}
+
+///|
+impl @command.Launcher for AcceptanceLauncher with fn probe_agent_providers(
+  _,
+  _,
+) {
+  [
+    {
+      id: "claude",
+      display_name: "Claude Code",
+      availability: Available(version="2.1.339"),
+      declared_capabilities: {
+        stream_granularity: TokenDeltas,
+        can_resume: true,
+        structured_output: true,
+        allowed_mutations: [ReadOnly, WorkspaceWrite],
+      },
+      effective_allowed_mutations: [ReadOnly, WorkspaceWrite],
+      is_default: false,
+      is_preferred: false,
+    },
+  ]
+}
+
+///|
 impl @command.Launcher for AcceptanceLauncher with fn serve(_, _, _, ready~) {
   ignore(ready)
   raise no_launcher

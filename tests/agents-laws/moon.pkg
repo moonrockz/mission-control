@@ -3,6 +3,7 @@ import {
   "moonbitlang/core/quickcheck/shrink",
   "moonrockz/numerics",
   "moonrockz/expect",
+  "moonrockz/mission-control-contracts/app" @app_contracts,
   "moonrockz/mission-control-agents/core" @agents_core,
   "moonrockz/mission-control-agents/dialects/claude",
   "moonrockz/mission-control-agents/dialects/codex",

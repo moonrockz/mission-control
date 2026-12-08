@@ -10,6 +10,7 @@ pub(all) enum Command {
   Config(ConfigCommand)
   Project(ProjectCommand)
   Workspace(WorkspaceCommand)
+  Agent(AgentCommand)
   /// Opens Mission Control in the browser.
   Web
   /// Issues a short-lived access code to reconnect a browser view.
@@ -86,6 +87,19 @@ pub(all) enum WorkspaceCommand {
 }
 
 ///|
+/// A verb of the `agent` noun, which lists providers and runs interactive AI
+/// agent sessions.
+#derive(Eq, Debug)
+pub(all) enum AgentCommand {
+  Providers
+  Start
+  Send
+  Sessions
+  Show
+  Cancel
+}
+
+///|
 /// What the `desktop` command does with the desktop app.
 #derive(Eq, Debug)
 pub(all) enum DesktopCommand {
@@ -106,6 +120,7 @@ pub(all) enum Noun {
   Config
   Project
   Workspace
+  Agent
 }
 
 ///|
@@ -141,6 +156,12 @@ pub let commands : ReadOnlyArray[Command] = [
   Workspace(Rename),
   Workspace(Reset),
   Workspace(Delete),
+  Agent(Providers),
+  Agent(Start),
+  Agent(Send),
+  Agent(Sessions),
+  Agent(Show),
+  Agent(Cancel),
   Web,
   Token,
   Desktop(Open),
@@ -156,7 +177,7 @@ pub let commands : ReadOnlyArray[Command] = [
 
 ///|
 /// The nouns at the top of the command tree, in help order.
-pub let nouns : ReadOnlyArray[Noun] = [Kb, Config, Project, Workspace]
+pub let nouns : ReadOnlyArray[Noun] = [Kb, Config, Project, Workspace, Agent]
 
 ///|
 /// Reads a command path, such as `kb validate` or `version`. Words are
@@ -256,6 +277,17 @@ pub fn Command::parse(
         Some("delete") => (Workspace(Delete), args[2:])
         Some(_) => raise unknown(2)
       }
+    Some("agent") =>
+      match verb(1) {
+        None => raise MissingVerb(Agent)
+        Some("providers") => (Agent(Providers), args[2:])
+        Some("start") => (Agent(Start), args[2:])
+        Some("send") => (Agent(Send), args[2:])
+        Some("sessions") => (Agent(Sessions), args[2:])
+        Some("show") => (Agent(Show), args[2:])
+        Some("cancel") => (Agent(Cancel), args[2:])
+        Some(_) => raise unknown(2)
+      }
     Some(_) => raise unknown(1)
   }
 }
@@ -311,6 +343,18 @@ pub fn Command::path(self : Command) -> Array[String] {
           Delete => "delete"
         },
       ]
+    Agent(verb) =>
+      [
+        "agent",
+        match verb {
+          Providers => "providers"
+          Start => "start"
+          Send => "send"
+          Sessions => "sessions"
+          Show => "show"
+          Cancel => "cancel"
+        },
+      ]
     Web => ["web"]
     Token => ["token"]
     Desktop(Open) => ["desktop"]
@@ -349,6 +393,7 @@ pub fn Command::noun(self : Command) -> Noun? {
     Config(_) => Some(Config)
     Project(_) => Some(Project)
     Workspace(_) => Some(Workspace)
+    Agent(_) => Some(Agent)
   }
 }
 
@@ -386,6 +431,12 @@ pub fn Command::description(self : Command) -> String {
     Workspace(Rename) => "Rename the active branch of a Git workspace"
     Workspace(Reset) => "Reset a Git workspace to a target commit or HEAD"
     Workspace(Delete) => "Remove a non-default Git worktree workspace"
+    Agent(Providers) => "List discovered AI agent providers and capabilities"
+    Agent(Start) => "Start a new AI agent session and stream the first turn"
+    Agent(Send) => "Send a follow-up turn to an existing AI agent session"
+    Agent(Sessions) => "List AI agent sessions"
+    Agent(Show) => "Show the transcript and status of one AI agent session"
+    Agent(Cancel) => "Cancel the active turn of an AI agent session"
     Web => "Open Mission Control in the browser"
     Token => "Issue an access code to reconnect a browser view"
     Desktop(Open) => "Open Mission Control in a window"
@@ -408,6 +459,7 @@ pub fn Noun::path(self : Noun) -> Array[String] {
     Config => ["config"]
     Project => ["project"]
     Workspace => ["workspace"]
+    Agent => ["agent"]
   }
 }
 
@@ -427,6 +479,7 @@ pub fn Noun::description(self : Noun) -> String {
     Config => "Show the configuration"
     Project => "Add, remove, list and show projects"
     Workspace => "List and show peer workspaces"
+    Agent => "List providers and run AI agent sessions"
   }
 }
 
@@ -631,6 +684,12 @@ pub extend WorkspaceCommand with Eq::{not_equal, equal}
 
 ///|
 pub extend WorkspaceCommand with @debug.Debug::{to_repr}
+
+///|
+pub extend AgentCommand with Eq::{not_equal, equal}
+
+///|
+pub extend AgentCommand with @debug.Debug::{to_repr}
 
 ///|
 pub extend DesktopCommand with Eq::{not_equal, equal}
