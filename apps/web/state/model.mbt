@@ -2009,7 +2009,7 @@ pub(all) enum Msg {
   /// Selected a rule row in the `Rules` view rule list.
   RulesRuleSelected(SelectedRule)
   /// Selected a gate row in the `Rules` view gate list.
-  RulesGateSelected(String)
+  RulesGateSelected(GateName)
   /// Selected a detail tab (`Rule`, `Layers`, `Findings`) in the `Rules` view.
   RulesTabChosen(RuleTab)
   /// Moved selection and focus in the `Rules` view policy listbox via keyboard.
@@ -2017,7 +2017,7 @@ pub(all) enum Msg {
   /// Moved selection and focus in the `Rules` view rule listbox via keyboard.
   RulesRuleKeyMoved(SelectedRule)
   /// Moved selection and focus in the `Rules` view gate listbox via keyboard.
-  RulesGateKeyMoved(String)
+  RulesGateKeyMoved(GateName)
   /// Pressed Enter on a rule or gate row to focus the detail heading.
   RulesDetailFocused
   /// Moved selection and focus in the `Rules` view detail tablist via keyboard.
@@ -2087,7 +2087,7 @@ pub(all) enum FocusTarget {
   SettingsTestVoiceButton
   RulesPolicyOption(PolicyChoice)
   RulesRuleOption(SelectedRule)
-  RulesGateOption(String)
+  RulesGateOption(GateName)
   RulesListHeading
   RulesDetailHeading
   RulesDetailTab(RuleTab)

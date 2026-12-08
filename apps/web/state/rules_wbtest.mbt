@@ -108,9 +108,18 @@ fn open_live_rules_view() -> (TestView, @app.WorkspaceId) raise {
 }
 
 ///|
-test "PolicyKey smart constructor validates empty and control chars" {
+fn sel_of_rule(rule : @app.WirePlannedRule) -> SelectedRule {
+  SelectedRule::of_rule(rule).unwrap()
+}
+
+///|
+test "PolicyKey, RuleName, and GateName smart constructors reject blank and control chars without sentinels" {
   let ok = try! PolicyKey("root:rules/decisions.yaml")
   assert_eq(ok.as_str(), "root:rules/decisions.yaml")
+  assert_eq(PolicyKey::of_wire("root:rules/decisions.yaml"), Some(ok))
+  assert_eq(PolicyKey::of_wire(""), None)
+  assert_eq(PolicyKey::of_wire("   "), None)
+  assert_eq(PolicyKey::of_wire("root:\npack"), None)
   let empty_err = try {
     ignore(PolicyKey("   "))
     None
@@ -125,6 +134,32 @@ test "PolicyKey smart constructor validates empty and control chars" {
     e => Some(e)
   }
   assert_true(ctrl_err is Some(ContainsControlChar(_)))
+
+  let r_ok = try! RuleName("decision-needs-owner")
+  assert_eq(r_ok.as_str(), "decision-needs-owner")
+  assert_eq(RuleName::of_wire("decision-needs-owner"), Some(r_ok))
+  assert_eq(RuleName::of_wire("   "), None)
+  assert_eq(RuleName::of_wire("bad\trule"), None)
+  let r_empty = try {
+    ignore(RuleName(""))
+    None
+  } catch {
+    e => Some(e)
+  }
+  assert_eq(r_empty, Some(Empty))
+
+  let g_ok = try! GateName("Error Findings")
+  assert_eq(g_ok.as_str(), "Error Findings")
+  assert_eq(GateName::of_wire("Error Findings"), Some(g_ok))
+  assert_eq(GateName::of_wire("   "), None)
+  assert_eq(GateName::of_wire("gate\n1"), None)
+  let g_ctrl = try {
+    ignore(GateName("gate\n1"))
+    None
+  } catch {
+    e => Some(e)
+  }
+  assert_true(g_ctrl is Some(ContainsControlChar(_)))
 }
 
 ///|
@@ -486,21 +521,16 @@ test "scope caching, VIEW-11 bundle fallback, refresh, generation ordering, work
   assert_eq(view.model.rule_plans.scope, PolicyRoot)
 
   // Scenario: Filter that hides the selected rule -> selects first visible rule & focuses it.
-  view.send(RulesRuleSelected(SelectedRule::of_rule(r_root_dec)))
+  view.send(RulesRuleSelected(sel_of_rule(r_root_dec)))
   view.take_page() |> ignore
   view.send(RulesFilterChosen(InactiveRules))
-  assert_eq(
-    view.model.rule_plans.selected_rule,
-    Some(SelectedRule::of_rule(r_root_off)),
-  )
-  assert_eq(view.take_page(), [
-    Focus(RulesRuleOption(SelectedRule::of_rule(r_root_off))),
-  ])
+  assert_eq(view.model.rule_plans.selected_rule, Some(sel_of_rule(r_root_off)))
+  assert_eq(view.take_page(), [Focus(RulesRuleOption(sel_of_rule(r_root_off)))])
   view.send(RulesFilterChosen(AnyRule))
 
   // Scenario: Kept tab of the rule detail when selecting a different rule.
   view.send(RulesTabChosen(LayersTab))
-  view.send(RulesRuleSelected(SelectedRule::of_rule(r_root_rev)))
+  view.send(RulesRuleSelected(sel_of_rule(r_root_rev)))
   assert_eq(view.model.rule_plans.tab, LayersTab)
 
   // Scenario: Scope that was read before (`rules/team-design.yaml` -> `rules/decisions.yaml` -> `rules/team-design.yaml`).
@@ -531,7 +561,7 @@ test "scope caching, VIEW-11 bundle fallback, refresh, generation ordering, work
   let root_refresh_call = view.take("read_rule_plan")
   // User switches to design pack & selects `design-diagram-needs-caption`.
   view.send(RulesPolicyChosen(Policy(try! PolicyKey(p_design.key))))
-  let cap_sel = SelectedRule::of_rule(r_design_2)
+  let cap_sel = sel_of_rule(r_design_2)
   view.send(RulesRuleSelected(cap_sel))
   view.take_page() |> ignore
   // Now the PolicyRoot refresh reply arrives late!
@@ -566,13 +596,8 @@ test "scope caching, VIEW-11 bundle fallback, refresh, generation ordering, work
   (design_refresh.success)(
     @app.WireRulePlanReply::Plan(design_without_cap).to_json().stringify(),
   )
-  assert_eq(
-    view.model.rule_plans.selected_rule,
-    Some(SelectedRule::of_rule(r_design_1)),
-  )
-  assert_eq(view.take_page(), [
-    Focus(RulesRuleOption(SelectedRule::of_rule(r_design_1))),
-  ])
+  assert_eq(view.model.rule_plans.selected_rule, Some(sel_of_rule(r_design_1)))
+  assert_eq(view.take_page(), [Focus(RulesRuleOption(sel_of_rule(r_design_1)))])
 
   // Scenario: Policy added before selection keeps selection by key; Policy removed falls back to AllRules.
   view.send(RulesPolicyChosen(Policy(try! PolicyKey(p_rev.key))))
@@ -774,8 +799,11 @@ test "pure keyboard handlers for policy list, rule list, gate list, and detail t
     is None,
   )
 
-  let r1 = SelectedRule(policy=k1, name="decision-needs-owner")
-  let r2 = SelectedRule(policy=k1, name="requirement-scenario-limit")
+  let r1 = SelectedRule(policy=k1, name=try! RuleName("decision-needs-owner"))
+  let r2 = SelectedRule(
+    policy=k1,
+    name=try! RuleName("requirement-scenario-limit"),
+  )
   let r_opts : ReadOnlyArray[SelectedRule] = [r1, r2]
   assert_true(
     rules_rule_key_msg(
@@ -803,6 +831,24 @@ test "pure keyboard handlers for policy list, rule list, gate list, and detail t
       Some(r1),
     )
     is Some(RulesDetailFocused),
+  )
+
+  let g1 = try! GateName("Error Findings")
+  let g2 = try! GateName("Score Threshold")
+  let g_opts : ReadOnlyArray[GateName] = [g1, g2]
+  assert_true(
+    rules_gate_key_msg(
+      key="ArrowDown",
+      composing=false,
+      ctrl=false,
+      alt=false,
+      meta=false,
+      shift=false,
+      g_opts,
+      Some(g1),
+    )
+    is Some(RulesGateKeyMoved(gn)) &&
+    gn == g2,
   )
 
   assert_true(
@@ -850,4 +896,135 @@ test "pure keyboard handlers for policy list, rule list, gate list, and detail t
   view.send(RulesTabKeyMoved(LayersTab))
   assert_eq(view.model.rule_plans.tab, LayersTab)
   assert_eq(view.take_page(), [Focus(RulesDetailTab(LayersTab))])
+}
+
+///|
+test "selecting okf-v0.2 while current scope is Bundle(older) switches to first bundle Bundle(old)" {
+  let (view, _) = open_live_rules_view()
+  let old_src = src("urn:mc:src:old-11111111")
+  let older_src = src("urn:mc:src:older-22222222")
+  let bundles : ReadOnlyArray[@app.WireRuleBundle] = [
+    { source: old_src, location: "old", label: "old", has_layer: false, },
+    { source: older_src, location: "older", label: "older", has_layer: false, },
+  ]
+  // Note: `in_bundle_plans` intentionally lists `older_src` before `old_src` to
+  // verify `plan.bundles` order governs the first matching bundle.
+  let p_v02 : @app.WirePolicy = {
+    key: "root:okf-v0.2",
+    name: "okf-v0.2",
+    kind: BuiltInRuleSet,
+    layer: PolicyRoot,
+    declared_rule_count: 1,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: true,
+    replaces_scoring: [],
+    in_root_plan: false,
+    in_bundle_plans: [older_src, old_src],
+    file: None,
+  }
+  let root_plan = sample_plan(
+    scope=PolicyRoot,
+    policies=[p_v02],
+    rules=[],
+    bundles~,
+  )
+  let older_plan = sample_plan(
+    scope=Bundle(source=older_src),
+    policies=[p_v02],
+    rules=[],
+    bundles~,
+  )
+  view.reply("read_rule_plan", @app.WireRulePlanReply::Plan(root_plan))
+  // Switch to `Bundle(older)` while on `AllRules`.
+  view.send(RulesScopeChosen(Bundle(source=older_src)))
+  view.reply("read_rule_plan", @app.WireRulePlanReply::Plan(older_plan))
+  assert_eq(view.model.rule_plans.scope, Bundle(source=older_src))
+  assert_eq(view.model.rule_plans.policy, AllRules)
+
+  // Selecting `okf-v0.2` must switch to `Bundle(old)` (first bundle in `plan.bundles`).
+  let v02_key = try! PolicyKey("root:okf-v0.2")
+  view.send(RulesPolicyChosen(Policy(v02_key)))
+  assert_eq(view.model.rule_plans.scope, Bundle(source=old_src))
+  assert_eq(view.model.rule_plans.policy, Policy(v02_key))
+
+  // While already on `okf-v0.2`, switching scope via the header scope picker to
+  // `Bundle(older)` and re-clicking `okf-v0.2` is a no-op that preserves `Bundle(older)`.
+  view.send(RulesScopeChosen(Bundle(source=older_src)))
+  assert_eq(view.model.rule_plans.scope, Bundle(source=older_src))
+  view.send(RulesPolicyChosen(Policy(v02_key)))
+  assert_eq(view.model.rule_plans.scope, Bundle(source=older_src))
+}
+
+///|
+test "PolicyListFocus does not move focus to rule list or heading when reply drops selected rule" {
+  let (view, _) = open_live_rules_view()
+  let p_dec : @app.WirePolicy = {
+    key: "root:rules/decisions.yaml",
+    name: "rules/decisions.yaml",
+    kind: RulePack,
+    layer: PolicyRoot,
+    declared_rule_count: 2,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: true,
+    replaces_scoring: [],
+    in_root_plan: true,
+    in_bundle_plans: [],
+    file: None,
+  }
+  let r1 = sample_rule(name="rule-a", policy=p_dec.key)
+  let r2 = sample_rule(name="rule-b", policy=p_dec.key)
+  let plan1 = sample_plan(scope=PolicyRoot, policies=[p_dec], rules=[r1, r2])
+  view.reply("read_rule_plan", @app.WireRulePlanReply::Plan(plan1))
+
+  let dec_key = try! PolicyKey(p_dec.key)
+  view.send(RulesPolicyChosen(Policy(dec_key)))
+  view.send(RulesRuleSelected(sel_of_rule(r2)))
+  view.send(RulesListFocused(PolicyListFocus))
+  view.take_page() |> ignore
+
+  // Refresh with a plan that keeps `p_dec` but drops its selected rule `r2`.
+  view.send(RulesRefreshRequested)
+  let plan2 = sample_plan(scope=PolicyRoot, policies=[p_dec], rules=[r1])
+  view.reply("read_rule_plan", @app.WireRulePlanReply::Plan(plan2))
+  assert_eq(view.model.rule_plans.policy, Policy(dec_key))
+  assert_eq(view.model.rule_plans.selected_rule, Some(sel_of_rule(r1)))
+  assert_eq(view.take_page(), [])
+
+  // Refresh again dropping all rules of `p_dec` (still keeping `p_dec`): still no focus steal.
+  view.send(RulesRefreshRequested)
+  let plan3 = sample_plan(scope=PolicyRoot, policies=[p_dec], rules=[])
+  view.reply("read_rule_plan", @app.WireRulePlanReply::Plan(plan3))
+  assert_eq(view.model.rule_plans.selected_rule, None)
+  assert_eq(view.take_page(), [])
+
+  // Refresh dropping `p_dec` itself under PolicyListFocus: moves focus to `AllRules` option.
+  view.send(RulesRefreshRequested)
+  let plan4 = sample_plan(scope=PolicyRoot, policies=[], rules=[])
+  view.reply("read_rule_plan", @app.WireRulePlanReply::Plan(plan4))
+  assert_eq(view.model.rule_plans.policy, AllRules)
+  assert_eq(view.take_page(), [Focus(RulesPolicyOption(AllRules))])
+}
+
+///|
+test "RulePlanReady clears stale rule_plan_decode_notice after decode failure recovery" {
+  let (view, ws_id) = open_live_rules_view()
+  let bad_call = view.take("read_rule_plan")
+  (bad_call.success)("{\"Plan\":{\"not\":\"valid\"}}")
+  assert_eq(
+    view.model.rule_plan_load(ws_id, PolicyRoot),
+    Some(RulePlanUndecodable),
+  )
+  assert_eq(view.model.notice, Some(rule_plan_decode_notice()))
+
+  // Recover via Refresh + valid Plan reply -> notice cleared to None.
+  view.send(RulesRefreshRequested)
+  let good_plan = sample_plan(scope=PolicyRoot, policies=[], rules=[])
+  view.reply("read_rule_plan", @app.WireRulePlanReply::Plan(good_plan))
+  assert_eq(
+    view.model.rule_plan_load(ws_id, PolicyRoot),
+    Some(RulePlanReady(good_plan)),
+  )
+  assert_eq(view.model.notice, None)
 }

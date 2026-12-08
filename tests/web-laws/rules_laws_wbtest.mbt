@@ -18,8 +18,9 @@ priv struct GeneratedPlanSample {
   choice_index : Int32 // 0 = AllRules, 1..=N = policy index
   filter_index : Int32 // 0..=3
   select_index : Int32 // index into plan rules before filter/reply
-  gen_current : Int32 // 1..=6
-  gen_stale_delta : Int32 // 1..=5 (reply generation = gen_current - gen_stale_delta)
+  gen_current : Int32 // 2..=6 so 1..<gen_current is always non-empty
+  gen_stale_delta : Int32 // offset into 1..<gen_current
+  use_bundle_scope : Bool // false = PolicyRoot, true = Bundle(design)
 }
 
 ///|
@@ -51,8 +52,9 @@ impl @quickcheck.Arbitrary for GeneratedPlanSample with fn arbitrary(size, rs) {
     choice_index: (r1 % 7UL).to_int(),
     filter_index: ((r1 >> 8) % 4UL).to_int(),
     select_index: ((r1 >> 16) % 16UL).to_int(),
-    gen_current: (r2 % 6UL + 1UL).to_int(),
-    gen_stale_delta: ((r2 >> 8) % 5UL + 1UL).to_int(),
+    gen_current: (r2 % 5UL + 2UL).to_int(),
+    gen_stale_delta: ((r2 >> 8) % 5UL).to_int(),
+    use_bundle_scope: ((r2 >> 16) & 1UL) == 1UL,
   }
 }
 
@@ -323,7 +325,7 @@ fn law_build_plan(
   }
   let choice : @state.PolicyChoice = match sample.choice_index % 7 {
     0 => AllRules
-    i => Policy(@state.PolicyKey::of_wire(policies[i - 1].key))
+    i => Policy(try! @state.PolicyKey(policies[i - 1].key))
   }
   (plan, choice)
 }
@@ -468,51 +470,101 @@ test "law: selected rule is always a visible row or list is empty, and older gen
   @expect.for_all(
     (sample : GeneratedPlanSample) => {
       let (plan, choice) = law_build_plan(sample)
-      let root_plan : @app.WorkspaceRulePlan = { ..plan, scope: PolicyRoot, }
+      let bundle_src = try! @app.SourceId("urn:mc:src:design-11111111")
+      let target_scope : @app.WireRuleScope = if sample.use_bundle_scope {
+        Bundle(source=bundle_src)
+      } else {
+        PolicyRoot
+      }
+      let scoped_plan : @app.WorkspaceRulePlan = {
+        ..plan,
+        scope: target_scope,
+      }
       let (base, ws_id) = open_rules_model_for_law()
-      // Drive generation to `sample.gen_current` via Refresh requests.
-      let mut model = base
+      // Move to `target_scope` (starts generation 1 for that scope) and drive
+      // generation to `sample.gen_current` via Refresh requests.
+      let mut model = if sample.use_bundle_scope {
+        @state.step(base, RulesScopeChosen(target_scope)).0
+      } else {
+        base
+      }
       for _ in 1..<sample.gen_current {
         model = @state.step(model, RulesRefreshRequested).0
       }
-      // Deliver current generation reply for PolicyRoot.
+      // Deliver current generation reply for `target_scope`.
       let (after_reply, _) = @state.step(
         model,
-        RulePlanRead(ws_id, PolicyRoot, sample.gen_current, Plan(root_plan)),
+        RulePlanRead(ws_id, target_scope, sample.gen_current, Plan(scoped_plan)),
       )
-      // Select policy choice (only root-scoped policies stay in PolicyRoot) and filter.
-      let root_choice : @state.PolicyChoice = match choice {
+      // Select a policy choice that stays in `target_scope`.
+      let bundle_pack_key = try! @state.PolicyKey(
+        "bundle:urn:mc:src:design-11111111:rules/team-design.yaml",
+      )
+      let scoped_choice : @state.PolicyChoice = match choice {
         Policy(pk) =>
           match
-            root_plan.policies.iter().find_first(p => p.key == pk.as_str()) {
-            Some(p) if p.in_root_plan => Policy(pk)
-            _ => AllRules
+            scoped_plan.policies.iter().find_first(p => p.key == pk.as_str()) {
+            Some(p) if @state.target_scope_for_policy(
+                scoped_plan, p, target_scope,
+              ) ==
+              target_scope => Policy(pk)
+            _ =>
+              if sample.use_bundle_scope && sample.choice_index % 2 == 1 {
+                Policy(bundle_pack_key)
+              } else {
+                AllRules
+              }
           }
         AllRules => AllRules
       }
       let (after_policy, _) = @state.step(
         after_reply,
-        RulesPolicyChosen(root_choice),
+        RulesPolicyChosen(scoped_choice),
       )
+      // Exercise `sample.select_index` via `RulesRuleSelected` before filtering.
+      let unfiltered = @state.project_rule_list(
+        scoped_plan,
+        scoped_choice,
+        AnyRule,
+      )
+      let (after_select, picked_rule) : (@state.Model, @state.SelectedRule?) = if !unfiltered.rows.is_empty() {
+        let pick_idx = sample.select_index % unfiltered.rows.length()
+        match @state.SelectedRule::of_rule(unfiltered.rows[pick_idx]) {
+          Some(sel) =>
+            (@state.step(after_policy, RulesRuleSelected(sel)).0, Some(sel))
+          None => (after_policy, None)
+        }
+      } else {
+        (after_policy, None)
+      }
       let filter = law_filter(sample.filter_index)
       let (after_filter, _) = @state.step(
-        after_policy,
+        after_select,
         RulesFilterChosen(filter),
       )
-      let proj = @state.project_rule_list(root_plan, root_choice, filter)
-      // Now send a stale reply with generation < sample.gen_current.
-      let stale_gen = sample.gen_current - sample.gen_stale_delta
+      let proj = @state.project_rule_list(scoped_plan, scoped_choice, filter)
+      // Now send a stale reply with positive generation strictly in `1..<sample.gen_current`.
+      let stale_gen = if sample.gen_current <= 1 {
+        0
+      } else {
+        1 + sample.gen_stale_delta % (sample.gen_current - 1)
+      }
       let stale_plan : @app.WorkspaceRulePlan = {
-        ..root_plan,
+        ..scoped_plan,
         rules: [],
         problems: [File(path="stale.yaml", reason="stale")],
       }
       let (after_stale, stale_fx) = @state.step(
         after_filter,
-        RulePlanRead(ws_id, PolicyRoot, stale_gen, Plan(stale_plan)),
+        RulePlanRead(ws_id, target_scope, stale_gen, Plan(stale_plan)),
       )
       @expect.expect_all(s => {
-        // 4. Selected rule is a row of the visible list, or the list is empty.
+        s.expect(after_filter.rule_plans.scope).to_equal(target_scope)
+        s
+        .expect(stale_gen >= 1 && stale_gen < sample.gen_current)
+        .to_equal(true)
+        // 4. Selected rule is a row of the visible list, or the list is empty;
+        //    and if the pre-filter selected rule survived the filter, it stays selected.
         if proj.rows.is_empty() {
           s.expect(after_filter.rule_plans.selected_rule).to_equal(None)
         } else {
@@ -521,6 +573,12 @@ test "law: selected rule is always a visible row or list is empty, and older gen
             None => false
           }
           s.expect(is_member).to_equal(true)
+          if picked_rule is Some(picked) &&
+            proj.rows.iter().any(r => picked.matches(r)) {
+            s
+            .expect(after_filter.rule_plans.selected_rule)
+            .to_equal(Some(picked))
+          }
         }
         // 5. Older generation reply changes no model and emits no effects.
         s.expect(after_stale).to_equal(after_filter)

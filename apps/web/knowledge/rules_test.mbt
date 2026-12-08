@@ -700,7 +700,10 @@ test "Rules view renders 3 panes, policy header, short digest, chips, rule/layer
   let (m_scen, _) = @state.step(
     m_dec,
     RulesRuleSelected(
-      @state.SelectedRule(policy=dec_key, name="requirement-scenario-limit"),
+      @state.SelectedRule(
+        policy=dec_key,
+        name=try! @state.RuleName("requirement-scenario-limit"),
+      ),
     ),
   )
   let scen_html = @knowledge.view(m_scen, ws, emit).canvas.render_to_string()
@@ -708,7 +711,11 @@ test "Rules view renders 3 panes, policy header, short digest, chips, rule/layer
   assert_true(scen_html.contains("6 of 6 tests pass"))
   assert_true(scen_html.contains("9f2c41e"))
   assert_true(scen_html.contains("fnv1a64:9f2c41e07b3d5a18"))
-  assert_true(scen_html.contains("can have a weight"))
+  assert_true(
+    scen_html.contains(
+      "The policy root names this rule pack, so its rules can have a weight.",
+    ),
+  )
   assert_true(scen_html.contains("0.5 points"))
   assert_true(scen_html.contains("Findings 4"))
   assert_true(
@@ -744,7 +751,10 @@ test "Rules view renders 3 panes, policy header, short digest, chips, rule/layer
   let (m_ears, _) = @state.step(
     m_os,
     RulesRuleSelected(
-      @state.SelectedRule(policy=os_key, name="openspec-requirement-not-ears"),
+      @state.SelectedRule(
+        policy=os_key,
+        name=try! @state.RuleName("openspec-requirement-not-ears"),
+      ),
     ),
   )
   let ears_html = @knowledge.view(m_ears, ws, emit).canvas.render_to_string()
@@ -791,7 +801,10 @@ test "Rules view renders 3 panes, policy header, short digest, chips, rule/layer
   let (m_off, _) = @state.step(
     m_adv,
     RulesRuleSelected(
-      @state.SelectedRule(policy=adv_key, name="frontmatter-unknown-key"),
+      @state.SelectedRule(
+        policy=adv_key,
+        name=try! @state.RuleName("frontmatter-unknown-key"),
+      ),
     ),
   )
   let off_html = @knowledge.view(m_off, ws, emit).canvas.render_to_string()
@@ -799,7 +812,12 @@ test "Rules view renders 3 panes, policy header, short digest, chips, rule/layer
   assert_true(off_html.contains("does not run"))
   let (m_link, _) = @state.step(
     m_adv,
-    RulesRuleSelected(@state.SelectedRule(policy=adv_key, name="link-broken")),
+    RulesRuleSelected(
+      @state.SelectedRule(
+        policy=adv_key,
+        name=try! @state.RuleName("link-broken"),
+      ),
+    ),
   )
   let link_html = @knowledge.view(m_link, ws, emit).canvas.render_to_string()
   assert_true(link_html.contains("error, default warning"))
@@ -841,7 +859,10 @@ test "Rules view renders 3 panes, policy header, short digest, chips, rule/layer
   let (m_a, _) = @state.step(
     m_all_d,
     RulesRuleSelected(
-      @state.SelectedRule(policy=os_key, name="openspec-requirement-no-shall"),
+      @state.SelectedRule(
+        policy=os_key,
+        name=try! @state.RuleName("openspec-requirement-no-shall"),
+      ),
     ),
   )
   let a_html = @knowledge.view(m_a, ws, emit).canvas.render_to_string()
@@ -855,7 +876,10 @@ test "Rules view renders 3 panes, policy header, short digest, chips, rule/layer
   let (m_sc, _) = @state.step(
     m_d,
     RulesRuleSelected(
-      @state.SelectedRule(policy=design_pack_key, name="self-check"),
+      @state.SelectedRule(
+        policy=design_pack_key,
+        name=try! @state.RuleName("self-check"),
+      ),
     ),
   )
   let (m_sc_l, _) = @state.step(m_sc, RulesTabChosen(LayersTab))
@@ -901,6 +925,11 @@ test "Rules view renders 3 panes, policy header, short digest, chips, rule/layer
   )
   assert_true(v02_html.contains(">old<"))
   assert_true(v02_html.contains(">older<"))
+  // Policy absent from root plan uses neutral score wording (not "The policy root names this ...").
+  assert_true(
+    v02_html.contains("The rules of this built-in rule set can have a weight."),
+  )
+  assert_false(v02_html.contains("The policy root names this"))
 }
 
 ///|
@@ -960,4 +989,188 @@ test "TooLarge reply, Refused reply, Undecodable reply, and rendered Refresh but
   let ready_html = @knowledge.view(m_ready, ws, emit).canvas.render_to_string()
   assert_true(ready_html.contains("id=\"mc-rules-refresh\""))
   assert_true(saw_refresh)
+}
+
+///|
+test "Configuration and BundleSettings headers show only their own files' Setting problems" {
+  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
+  let ws = @state.MockupWorkspace::seed()
+  let (model0, ws_id) = open_rules_live_model()
+  let design_src = rules_src("urn:mc:src:design-3f9a12c0")
+  let cfg_policy : @app.WirePolicy = {
+    key: "root:mission-control.toml",
+    name: "mission-control.toml",
+    kind: Configuration,
+    layer: PolicyRoot,
+    declared_rule_count: 0,
+    change_count: Some(1),
+    files: Some(["mission-control.toml"]),
+    rules_can_have_weight: false,
+    replaces_scoring: [],
+    in_root_plan: true,
+    in_bundle_plans: [design_src],
+    file: None,
+  }
+  let bundle_cfg_policy : @app.WirePolicy = {
+    key: "bundle:design:design/index.md",
+    name: "design/index.md",
+    kind: BundleSettings,
+    layer: BundleLayer(label="design"),
+    declared_rule_count: 0,
+    change_count: Some(1),
+    files: Some(["design/index.md"]),
+    rules_can_have_weight: false,
+    replaces_scoring: [],
+    in_root_plan: false,
+    in_bundle_plans: [design_src],
+    file: None,
+  }
+  let problems : ReadOnlyArray[@app.WireRulePlanProblem] = [
+    Setting(
+      path="mission-control.toml",
+      key="kb.severity.root",
+      message="root setting fault",
+    ),
+    Setting(
+      path="design/index.md",
+      key="x-mission-control.severity.bundle",
+      message="bundle setting fault",
+    ),
+  ]
+  let plan : @app.WorkspaceRulePlan = {
+    scope: Bundle(source=design_src),
+    bundles: [
+      {
+        source: design_src,
+        location: "design",
+        label: "design",
+        has_layer: true,
+      },
+    ],
+    policies: [cfg_policy, bundle_cfg_policy],
+    rules: [],
+    gates: { digest: "fnv1a64:0123456789abcdef", gates: [], },
+    problems,
+    completeness: Complete,
+  }
+  let root_plan : @app.WorkspaceRulePlan = { ..plan, scope: PolicyRoot, }
+  let (m1, _) = @state.step(
+    model0,
+    RulePlanRead(ws_id, PolicyRoot, 1, Plan(root_plan)),
+  )
+  let extract_header = (canvas_html : String) => {
+    guard canvas_html.find("class=\"mc-rules-policy-header\"") is Some(start) else {
+      return ""
+    }
+    let tail = canvas_html[start:].to_owned()
+    match tail.find("class=\"mc-rules-chips\"") {
+      Some(end) => tail[:end].to_owned()
+      None => tail
+    }
+  }
+
+  // Configuration header renders only the `mission-control.toml` Setting problem.
+  let (m_cfg, _) = @state.step(
+    m1,
+    RulesPolicyChosen(Policy(try! @state.PolicyKey(cfg_policy.key))),
+  )
+  let cfg_header = extract_header(
+    @knowledge.view(m_cfg, ws, emit).canvas.render_to_string(),
+  )
+  assert_true(cfg_header.contains("root setting fault"))
+  assert_false(cfg_header.contains("bundle setting fault"))
+
+  // BundleSettings header renders only the `design/index.md` Setting problem.
+  let (m_b0, _) = @state.step(
+    m1,
+    RulesPolicyChosen(Policy(try! @state.PolicyKey(bundle_cfg_policy.key))),
+  )
+  let (m_b, _) = @state.step(
+    m_b0,
+    RulePlanRead(ws_id, Bundle(source=design_src), 1, Plan(plan)),
+  )
+  let bundle_header = extract_header(
+    @knowledge.view(m_b, ws, emit).canvas.render_to_string(),
+  )
+  assert_true(bundle_header.contains("bundle setting fault"))
+  assert_false(bundle_header.contains("root setting fault"))
+}
+
+///|
+test "RulePlanRefused and RulePlanUndecodable preserve Policies navigation; bundle RulePlanTooLarge offers Policy root recovery" {
+  let ws = @state.MockupWorkspace::seed()
+  let (model0, ws_id) = open_rules_live_model()
+  let (root_plan, _, design_src, _, _) = example_rule_plans()
+  let (m_root, _) = @state.step(
+    model0,
+    RulePlanRead(ws_id, PolicyRoot, 1, Plan(root_plan)),
+  )
+
+  // Switch to bundle `design` and fail with `RulePlanRefused`: navigation stays visible.
+  let (m_b_loading, _) = @state.step(
+    m_root,
+    RulesScopeChosen(Bundle(source=design_src)),
+  )
+  let (m_refused, _) = @state.step(
+    m_b_loading,
+    RulePlanFailed(ws_id, Bundle(source=design_src), 1, "bundle unavailable"),
+  )
+  let pv_refused = @knowledge.view(m_refused, ws, @cmd.Emit(_ => @cmd.none))
+  assert_true(pv_refused.navigation is Some(_))
+  assert_true(
+    pv_refused.canvas.render_to_string().contains("bundle unavailable"),
+  )
+
+  // Refresh bundle `design` and fail with `RulePlanUndecodable`: navigation stays visible.
+  let (m_b_ref, _) = @state.step(m_refused, RulesRefreshRequested)
+  let (m_undec, _) = @state.step(
+    m_b_ref,
+    RulePlanDecodeFailed(ws_id, Bundle(source=design_src), 2, "bad json"),
+  )
+  let pv_undec = @knowledge.view(m_undec, ws, @cmd.Emit(_ => @cmd.none))
+  assert_true(pv_undec.navigation is Some(_))
+  assert_true(pv_undec.canvas.render_to_string().contains("read_rule_plan"))
+
+  // Refresh bundle `design` and receive `RulePlanTooLarge`: no navigation pane,
+  // but a "Policy root" recovery button dispatching `RulesScopeChosen(PolicyRoot)`.
+  let (m_b_ref2, _) = @state.step(m_undec, RulesRefreshRequested)
+  let (m_large, _) = @state.step(
+    m_b_ref2,
+    RulePlanRead(
+      ws_id,
+      Bundle(source=design_src),
+      3,
+      TooLarge(limit_bytes=8388608L, size_bytes=9100000L, policies=12, rules=50),
+    ),
+  )
+  let mut saw_policy_root = false
+  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(msg => {
+    if msg is RulesScopeChosen(PolicyRoot) {
+      saw_policy_root = true
+    }
+    @cmd.none
+  })
+  let pv_large = @knowledge.view(m_large, ws, emit)
+  assert_true(pv_large.navigation is None)
+  let large_html = pv_large.canvas.render_to_string()
+  assert_true(large_html.contains("Policy root"))
+  assert_true(saw_policy_root)
+
+  // Contrast: `RulePlanTooLarge` on `PolicyRoot` does not render the "Policy root" button.
+  let (m_root_ref, _) = @state.step(m_root, RulesRefreshRequested)
+  let (m_root_large, _) = @state.step(
+    m_root_ref,
+    RulePlanRead(
+      ws_id,
+      PolicyRoot,
+      2,
+      TooLarge(limit_bytes=8388608L, size_bytes=9100000L, policies=12, rules=50),
+    ),
+  )
+  let root_large_html = @knowledge.view(
+    m_root_large,
+    ws,
+    @cmd.Emit(_ => @cmd.none),
+  ).canvas.render_to_string()
+  assert_false(root_large_html.contains("mc-rules-back-to-root"))
 }
