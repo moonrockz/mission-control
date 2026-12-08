@@ -6,6 +6,31 @@ is 0.x, a minor release can contain breaking changes.
 
 <!-- git-cliff: end of header -->
 
+## [0.11.0] - 2026-12-08
+
+Mission Control 0.11.0 computes document, change, and workspace scores from one shared resource read model and fact-driven rule engine, adds a Knowledge **Rules** view to inspect active rule plans and merge layer decisions, introduces document reading time and browser voice narration, and publishes the pure `moonrockz/numerics` module for exact decimal arithmetic.
+
+In Review and the Knowledge Base, documents now show estimated reading times (200 wpm prose, 100 wpm code, 15s per diagram, omitting frontmatter) with optional per-section badges and section-aware browser speech synthesis (**Listen**, playback controls, voice curation in Settings, and safe fallback when speech synthesis is unavailable). Structured mode is now driven directly by `read_resource_view` using Markdown structure providers and layered YAML/Rego classifiers with fact-origin trust (`TRUST-1`). Rule packs accept exact decimal `weight` values, `openspec-quality` and dictionary rules replace ad-hoc `DocumentScorer` classes, an `Error Findings` gate fails on error findings by default, and a new **Scoring** inspector tab displays grades, scored parts, findings, jump-to-source links, and the active rubric. Standalone `.rego` policies and YAML rule packs support Rego classifiers (`custom.okf.classifier` / `rego`), unifying OpenSpec parsing on `ResourceView` projections. A new **Knowledge → Rules** view (`read_rule_plan`) shows workspace policies, layer steps, refused replacements, live findings, and gates in both desktop and narrow layouts. Software factory automation also gains `mise run factory:metrics` and baseline executable checks (`validate:factory`).
+
+### ⚠️ Breaking changes
+
+- *(numerics,resource,okf,web,factory)* `DecimalError` constructors matched through `moonrockz/rego/value` must now be qualified as `@value.DecimalError::<Constructor>`. `Decimal::round` and `Decimal::trunc` take an optional `places` argument (`d => d.round()` / `d => d.trunc()`), `Decimal::add`, `sub`, `mul`, `to_bigint`, and `from_bigint` raise `DecimalError`, and Rego policies exceeding 10,000,000 digits fail with `EvalError::DecimalLimit` in both default and strict modes. ([#97](https://github.com/moonrockz/mission-control/pull/97))
+- *(okf,server,web)* `evaluate_workspace_sdlc` and `save_workspace_workflow` now return decimal `WireScoreOutcome` values (`{"Scored":{"score":"97.17","grade":"A"}}` or `"Unscored"`) instead of integer scores, `read_scorecard` is new, and `DocumentScorer` and its helpers are removed from `moonrockz/mission-control-server`; **reload each open web UI page after upgrading a server**. Rule packs accept the `weight` key; **remove every `weight` key from rule packs before rolling back to an older release**. `kb validate` no longer reports requirement headings inside list items or block quotes, filters bundle pack vocabulary for root rules without `trust-lower-facts`, applies bundle-layer product profiles to that bundle's documents, and refuses non-regular or oversized policy files (> 2 MiB; packs/policies > 256 KiB), sources past the 256th plan source, and project-file sources outside the workspace root before reading. In `moonrockz/okf/openspec`, `parse_spec` and `parse_tasks` are removed from the public API, `custom.okf.classifier` is reserved in standalone `.rego` metadata, and `rego-classifier-failed` is a reserved merge-rule name. ([#98](https://github.com/moonrockz/mission-control/pull/98))
+
+### 🚀 Features
+
+- *(web)* Add document reading time and browser voice narration ([#95](https://github.com/moonrockz/mission-control/pull/95)) by @DamianReeves
+- *(factory)* Add executable check baseline and evidence-based reviews ([#96](https://github.com/moonrockz/mission-control/pull/96)) by @DamianReeves
+- *(numerics,resource,okf,web,factory)* [**breaking**] Add shared decimals, resource read model, and factory metrics ([#97](https://github.com/moonrockz/mission-control/pull/97)) by @DamianReeves
+- *(okf,server,web)* [**breaking**] Score resources from facts and add Rego classifier tier (Wave B) ([#98](https://github.com/moonrockz/mission-control/pull/98)) by @DamianReeves
+- *(okf,contracts,server,web)* Add Rules view and merge layer steps ([#99](https://github.com/moonrockz/mission-control/pull/99)) by @DamianReeves
+
+### 📚 Documentation
+
+- *(openspec)* Requirements for the document scoring campaign ([#94](https://github.com/moonrockz/mission-control/pull/94)) by @DamianReeves
+
+**Full changelog**: https://github.com/moonrockz/mission-control/compare/v0.10.0...v0.11.0
+
 ## [0.10.0] - 2026-12-07
 
 Notes are now comments, in every layer: the commands, the log `.mission-control/comments.jsonl`, the identifiers and the web UI. This is a breaking change for each client of the commands. A workspace that still has a 0.9.0 `notes.jsonl` shows a **Convert** control in the new Comments tab. The server refuses each comment write until the log is converted. The Comments tab is a separate inspector tab in Review and in the Knowledge Base. You can write a comment where you read: below the selected lines in Source mode, or on a section card in Structured mode. Highlights and margin pins in Structured and Preview mode open the thread. The Knowledge Base reader has a Structured mode, which is the default. When the server refuses a comment write, the reason now shows next to the control that sent the write.

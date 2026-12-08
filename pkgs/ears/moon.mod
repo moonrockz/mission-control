@@ -1,9 +1,9 @@
 name = "moonrockz/ears"
 
-version = "0.10.0"
+version = "0.11.0"
 
 import {
-  "moonrockz/mdc@0.10.0",
+  "moonrockz/mdc@0.11.0",
   "moonbit-community/yaml@0.0.10",
   "moonrockz/expect@0.7.0",
 }

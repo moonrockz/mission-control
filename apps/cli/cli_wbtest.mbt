@@ -1,6 +1,6 @@
 ///|
 test "version prints the contract version" {
-  inspect(@contracts.version(), content="0.10.0")
+  inspect(@contracts.version(), content="0.11.0")
 }
 
 ///|
