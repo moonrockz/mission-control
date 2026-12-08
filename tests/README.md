@@ -231,6 +231,26 @@ mise exec -- moon test tests/launch-laws --target js
 mise exec -- moon test tests/launch-laws --target native
 ```
 
+## Numerics laws
+
+`numerics-laws/` runs eight QuickCheck properties on all four targets (`wasm`, `wasm-gc`, `js` and `native`) using `Decimal`'s `Arbitrary` and `Shrink` implementations through `@expect.for_all`:
+
+- Addition and multiplication are commutative and associative, multiplication distributes over addition, `a + (-a)` is zero, and `(a + b) - b` equals `a`.
+- Ordering is total and agrees with equality.
+- Canonical text, plain notation and JSON round-trip to an equal decimal; plain notation has no exponent and matches canonical text when canonical text has no exponent.
+- `round(places=p)` returns a multiple of `10^(-p)` within half a unit with ties away from zero, is idempotent and monotonic, and matches `round()` at `places=0`.
+- `trunc(places=p)` returns a multiple of `10^(-p)` no larger in magnitude and within one unit, is idempotent, and matches `trunc()` at `places=0`.
+- `div_round(b, places=p)` for non-zero `b` and `places` from `-30` through `30` satisfies `2 * |r * b - a| <= |b| * 10^(-p)`, `(a * b).div_round(b, places=p) == a.round(places=p)`, sign symmetry `(-a).div_round(b, places=p) == -a.div_round(b, places=p)`, and monotonicity in `a` for positive `b`.
+- The rounded mean of a non-empty list lies between the rounded minimum and rounded maximum entries.
+- Generated and shrunk decimals always stay canonical and round-trip through canonical text.
+
+```shell
+mise exec -- moon test tests/numerics-laws --target wasm
+mise exec -- moon test tests/numerics-laws --target wasm-gc
+mise exec -- moon test tests/numerics-laws --target js
+mise exec -- moon test tests/numerics-laws --target native
+```
+
 ## Rego syntax, engine and stdlib tests
 
 `rego-acceptance/features/rego_syntax.feature` holds the Gherkin scenarios for
