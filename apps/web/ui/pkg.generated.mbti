@@ -12,6 +12,7 @@ import {
   "moonrockz/mission-control-web/assets",
   "moonrockz/mission-control-web/diagrams",
   "moonrockz/mission-control-web/theme",
+  "moonrockz/numerics",
   "moonrockz/resource/text",
   "moonrockz/resource/view",
 }
@@ -79,6 +80,12 @@ pub fn estimate_md_section(MdSection) -> SectionEstimate
 
 pub fn filter_speech_voices(ReadOnlyArray[SpeechVoiceInfo], browser_lang~ : LanguageTag, lang_filter~ : VoiceLangFilter, query~ : String, selected~ : VoiceChoice, limit? : Int32) -> (ReadOnlyArray[SpeechVoiceInfo], Int32)
 
+pub fn format_outcome_badge(@app.WireScoreOutcome) -> String
+
+pub fn format_outcome_exact(@app.WireScoreOutcome) -> String
+
+pub fn format_shown_score(@numerics.Decimal) -> String
+
 pub fn frontmatter_body_line(ReadOnlyArray[String]) -> Int32
 
 pub fn grade_badge_class(String) -> String
@@ -90,6 +97,8 @@ pub fn highlighted_numbered_source(String, CodeLanguage) -> @html.Html
 pub fn horizontal_splitter(id~ : String, extra_class? : String, title~ : String, aria_label~ : String, min_px~ : Int32, max_px~ : Int32, now_px~ : Int32, on_keydown~ : (@common.Keyboard) -> @cmd.Cmd) -> @html.Html
 
 pub fn inline_composer(ComposerView, (CommentAction) -> @cmd.Cmd) -> @html.Html
+
+pub fn is_scoring_line_linkable(ScoringPanelData, Int32?) -> Bool
 
 pub fn landing_section_header(String, expanded~ : Bool, on_toggle~ : @cmd.Cmd, trailing? : @html.Html) -> @html.Html
 
@@ -131,6 +140,14 @@ pub fn render_view_notice(String) -> @html.Html
 
 pub fn rendered_body_block_spans_for_view(@text.DocumentText, @view.ResourceView) -> ReadOnlyArray[MdLineSpan]
 
+pub fn scoring_dock_panel(ScoringSection, (ScoringAction) -> @cmd.Cmd) -> DockPanel
+
+pub let scoring_panel_id : String
+
+pub fn scoring_section(ScoringSection, (ScoringAction) -> @cmd.Cmd) -> @html.Html
+
+pub fn sdlc_decode_notice(String) -> String
+
 pub fn section_cards_from_view(@text.DocumentText, @view.ResourceView) -> ReadOnlyArray[MdSection]
 
 pub let section_reading_time_key : String
@@ -149,7 +166,7 @@ pub fn source_ranges_unavailable_notice(String) -> @html.Html
 
 pub fn source_selection_range(@text.DocumentText, SourceSelectionPoints) -> @text.TextRange?
 
-pub fn source_view(@text.DocumentText, lang~ : CodeLanguage, label~ : String, copy_id~ : String, word_wrap~ : WordWrap, on_toggle_wrap~ : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, compact? : Bool, fill? : Bool, root_id? : String, marks? : ReadOnlyArray[SourceMark], on_mark_click? : (SourceMarkId) -> @cmd.Cmd, on_selection_change? : @cmd.Cmd, selection? : @text.TextRange, on_add_comment? : (@text.TextRange) -> @cmd.Cmd, composer? : (@text.TextRange, @html.Html)) -> @html.Html
+pub fn source_view(@text.DocumentText, lang~ : CodeLanguage, label~ : String, copy_id~ : String, word_wrap~ : WordWrap, on_toggle_wrap~ : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, compact? : Bool, fill? : Bool, root_id? : String, marks? : ReadOnlyArray[SourceMark], on_mark_click? : (SourceMarkId) -> @cmd.Cmd, on_selection_change? : @cmd.Cmd, selection? : @text.TextRange, on_add_comment? : (@text.TextRange) -> @cmd.Cmd, composer? : (@text.TextRange, @html.Html), focused_line? : Int32) -> @html.Html
 
 pub let speech_rate_key : String
 
@@ -500,6 +517,41 @@ pub fn ReadingDuration::section_label(Self) -> String
 pub fn ReadingDuration::tenths(Self) -> Int32
 pub fn ReadingDuration::to_repr(Self) -> @debug.Repr
 pub fn ReadingDuration::zero() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ScoringAction {
+  LineChosen(Int32)
+  ContainerChosen(String)
+  BackToDocumentChosen
+}
+pub fn ScoringAction::equal(Self, Self) -> Bool
+pub fn ScoringAction::not_equal(Self, Self) -> Bool
+pub fn ScoringAction::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScoringPanelData {
+  reply : @app.ScorecardReply
+  document_grade : String?
+  text_fingerprint : String?
+  text_line_count : Int32?
+  fingerprint_stale : Bool
+  viewing_container : Bool
+}
+pub fn ScoringPanelData::equal(Self, Self) -> Bool
+pub fn ScoringPanelData::not_equal(Self, Self) -> Bool
+pub fn ScoringPanelData::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ScoringSection {
+  ScoringUnavailableMount
+  ScoringLoading
+  ScoringRefused(String)
+  ScoringDecodeFailed(String)
+  ScoringReady(ScoringPanelData)
+}
+pub fn ScoringSection::equal(Self, Self) -> Bool
+pub fn ScoringSection::not_equal(Self, Self) -> Bool
+pub fn ScoringSection::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct SectionEstimate {

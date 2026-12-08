@@ -147,6 +147,8 @@ fn effect_command(
     StopSpeech => @browser.stop_speech_cmd()
     ScrollToSpeechSection(section_index) =>
       @browser.scroll_to_speech_section_cmd(section_index)
+    ScrollToSourceLine(line_index) =>
+      @browser.scroll_to_source_line_cmd(line_index)
     StoreBrand(brand) =>
       @cmd.custom_cmd(_ => @browser.store_text(@state.brand_key, brand.stored()))
     PickBrandImage =>

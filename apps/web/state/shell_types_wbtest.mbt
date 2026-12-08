@@ -3,13 +3,7 @@ test "bounded score smart constructor checks both boundaries" {
   let below : Result[Score, ScoreError] = Ok(Score(-1)) catch { e => Err(e) }
   assert_eq(below, Err(BelowZero(-1)))
   assert_eq((try! Score(0)).value(), 0)
-  assert_eq((try! Score(0)).grade(), F)
-  assert_eq((try! Score(60)).grade(), D)
-  assert_eq((try! Score(70)).grade(), C)
-  assert_eq((try! Score(80)).grade(), B)
-  assert_eq((try! Score(90)).grade(), A)
   assert_eq((try! Score(100)).value(), 100)
-  assert_eq((try! Score(100)).grade(), A)
   let above : Result[Score, ScoreError] = Ok(Score(101)) catch { e => Err(e) }
   assert_eq(above, Err(AboveMax(101)))
   assert_eq(Score::clamped(-5).value(), 0)

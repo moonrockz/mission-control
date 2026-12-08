@@ -805,6 +805,7 @@ fn Model::ensure_open_document_text(self : Model) -> (Model, Array[Effect]) {
   }
   let mut comments = self.comments
   let mut resource_views = self.resource_views
+  let mut scorecards = self.scorecards
   let effects : Array[Effect] = []
   let text_needed = self.shows_source() ||
     self.shows_structured() ||
@@ -831,10 +832,38 @@ fn Model::ensure_open_document_text(self : Model) -> (Model, Array[Effect]) {
       ),
     )
   }
+  if scorecards.doc_load(key) is None {
+    scorecards = scorecards.with_doc_load(key, ScorecardLoading)
+    effects.push(
+      Call(
+        ReadScorecard({
+          workspace: { project, workspace: key.workspace, },
+          target: Document(path=key.path),
+        }),
+      ),
+    )
+  }
+  match scorecards.viewing_container {
+    Some((ck, item_id)) if ck == key => {
+      let item_key : ScorecardItemKey = { workspace: key.workspace, item_id, }
+      if scorecards.item_load(item_key) is None {
+        scorecards = scorecards.with_item_load(item_key, ScorecardLoading)
+        effects.push(
+          Call(
+            ReadScorecard({
+              workspace: { project, workspace: key.workspace, },
+              target: Item(item_id~),
+            }),
+          ),
+        )
+      }
+    }
+    _ => ()
+  }
   if effects.is_empty() {
     (self, [])
   } else {
-    ({ ..self, comments, resource_views, }, effects)
+    ({ ..self, comments, resource_views, scorecards, }, effects)
   }
 }
 
@@ -1180,7 +1209,10 @@ fn Model::take_comment_write_failed(
       other => other
     },
   }
-  ({ ..self, comments, resource_views, }, [])
+  let scorecards = self.scorecards.without_doc_loads((key, _) => {
+    Some(key) == open
+  })
+  ({ ..self, comments, resource_views, scorecards, }, [])
 }
 
 ///|

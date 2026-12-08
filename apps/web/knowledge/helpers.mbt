@@ -78,6 +78,7 @@ fn source_view(
 ) -> @html.Html {
   let on_copy = (src, btn_id) => emit(CopyCodeRequested(src, btn_id))
   let comment = (action : @ui.CommentAction) => emit(CommentActionTaken(action))
+  let focused_line = model.focused_source_line()
   let plain = () => {
     @ui.source_view(
       @text.document_text(lines),
@@ -88,6 +89,7 @@ fn source_view(
       on_toggle_wrap~,
       on_copy~,
       fill~,
+      focused_line?,
     )
   }
   match model.source_comments() {
@@ -110,6 +112,7 @@ fn source_view(
         composer?=model
           .range_composer()
           .map(pair => (pair.0, @ui.inline_composer(pair.1, comment))),
+        focused_line?,
       )
     RangesUnavailable(reason) =>
       @html.fragment([@ui.source_ranges_unavailable_notice(reason), plain()])
@@ -118,23 +121,27 @@ fn source_view(
 }
 
 ///|
-/// The panels of the inspector: `first`, and the `Comments` panel when a
-/// document is open.
+/// The panels of the inspector: `first`, `Comments`, and `Scoring` when a
+/// document is open (UI-1).
 fn with_comments_panel(
   model : Model,
   emit : @cmd.Emit[Msg],
   first : DockPanel,
 ) -> ReadOnlyArray[DockPanel] {
-  match model.comments_section() {
-    Some(section) =>
-      [
-        first,
-        @ui.comments_dock_panel(section, action => {
-          emit(CommentActionTaken(action))
-        }),
-      ]
-    None => [first]
+  let panels : Array[DockPanel] = [first]
+  if model.comments_section() is Some(section) {
+    panels.push(
+      @ui.comments_dock_panel(section, action => {
+        emit(CommentActionTaken(action))
+      }),
+    )
   }
+  if model.scoring_section() is Some(section) {
+    panels.push(
+      @ui.scoring_dock_panel(section, action => emit(ScoringActionTaken(action))),
+    )
+  }
+  ReadOnlyArray::from_array(panels[:])
 }
 
 ///|

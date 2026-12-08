@@ -425,6 +425,7 @@ pub struct WorkflowItem {
   intent : String
   stage : StageId
   score : Score
+  grade : Grade
   progress : TaskProgress
   warnings : WarningCount
   artifacts : ReadOnlyArray[WorkflowArtifact]
@@ -439,7 +440,7 @@ pub extend WorkflowItem with @debug.Debug::{to_repr}
 ///|
 /// Returns the letter grade of this workflow item's scorecard score.
 pub fn WorkflowItem::grade(self : WorkflowItem) -> Grade {
-  self.score.grade()
+  self.grade
 }
 
 ///|
@@ -730,6 +731,7 @@ pub struct ReadDoc {
   kind : DocKind
   file : String
   score : Score
+  grade : Grade
   read : Bool
 }
 
@@ -948,6 +950,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
         intent: "INT-004 · Zero Raw PAN",
         stage: Implement,
         score: Score::clamped(83),
+        grade: B,
         progress: seed_progress(3, 5),
         warnings: seed_warnings(2),
         artifacts: [
@@ -966,6 +969,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
         intent: "INT-007 · Exactly-Once",
         stage: VerifyGate,
         score: Score::clamped(94),
+        grade: A,
         progress: seed_progress(6, 6),
         warnings: WarningCount::zero(),
         artifacts: [
@@ -983,6 +987,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
         intent: "INT-009 · PSD2 SCA",
         stage: Propose,
         score: Score::clamped(86),
+        grade: B,
         progress: seed_progress(0, 4),
         warnings: WarningCount::zero(),
         artifacts: [
@@ -1000,6 +1005,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
         intent: "INT-011 · SDD Portability",
         stage: Explore,
         score: Score::clamped(74),
+        grade: C,
         progress: seed_progress(0, 0),
         warnings: WarningCount::zero(),
         artifacts: [{ kind: ExploreMd, status: Clean, }],
@@ -1012,6 +1018,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
         intent: "INT-004 · Zero Raw PAN",
         stage: Archived,
         score: Score::clamped(96),
+        grade: A,
         progress: seed_progress(8, 8),
         warnings: WarningCount::zero(),
         artifacts: [
@@ -1031,6 +1038,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
             kind: ProposalDoc,
             file: "openspec/changes/mask-card-numbers-in-logs/proposal.md",
             score: Score::clamped(92),
+            grade: A,
             read: true,
           },
           {
@@ -1040,6 +1048,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
             kind: DesignDoc,
             file: "openspec/changes/mask-card-numbers-in-logs/design.md",
             score: Score::clamped(88),
+            grade: B,
             read: true,
           },
           {
@@ -1049,6 +1058,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
             kind: SpecDeltaDoc,
             file: "openspec/changes/mask-card-numbers-in-logs/specs/logging/spec.md",
             score: Score::clamped(74),
+            grade: C,
             read: false,
           },
           {
@@ -1058,6 +1068,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
             kind: AdrDoc,
             file: "intent/decisions/ADR-0015-tokenize-before-log.md",
             score: Score::clamped(95),
+            grade: A,
             read: false,
           },
           {
@@ -1067,6 +1078,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
             kind: MountedKbDoc,
             file: "mounted://platform-runbooks/pci-logging.md",
             score: Score::clamped(91),
+            grade: A,
             read: false,
           },
           {
@@ -1076,6 +1088,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
             kind: TasksDoc,
             file: "openspec/changes/mask-card-numbers-in-logs/tasks.md",
             score: Score::clamped(82),
+            grade: B,
             read: false,
           },
         ],
@@ -1090,6 +1103,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
             kind: ProposalDoc,
             file: "openspec/changes/idempotent-refund-posting/proposal.md",
             score: Score::clamped(95),
+            grade: A,
             read: true,
           },
           {
@@ -1099,6 +1113,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
             kind: DesignDoc,
             file: "openspec/changes/idempotent-refund-posting/design.md",
             score: Score::clamped(94),
+            grade: A,
             read: true,
           },
           {
@@ -1108,6 +1123,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
             kind: SpecDeltaDoc,
             file: "openspec/changes/idempotent-refund-posting/specs/refunds/spec.md",
             score: Score::clamped(94),
+            grade: A,
             read: true,
           },
           {
@@ -1117,6 +1133,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
             kind: AdrDoc,
             file: "intent/decisions/ADR-0018-deterministic-refund-keys.md",
             score: Score::clamped(93),
+            grade: A,
             read: false,
           },
           {
@@ -1126,6 +1143,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
             kind: MountedKbDoc,
             file: "mounted://platform-runbooks/ledger-reconciliation.md",
             score: Score::clamped(92),
+            grade: A,
             read: false,
           },
           {
@@ -1135,6 +1153,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
             kind: TasksDoc,
             file: "openspec/changes/idempotent-refund-posting/tasks.md",
             score: Score::clamped(96),
+            grade: A,
             read: true,
           },
         ],
@@ -1149,6 +1168,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
             kind: ProposalDoc,
             file: "intent/3ds2-challenge-orchestration/proposal.md",
             score: Score::clamped(89),
+            grade: B,
             read: true,
           },
           {
@@ -1158,6 +1178,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
             kind: DesignDoc,
             file: "intent/3ds2-challenge-orchestration/design.md",
             score: Score::clamped(86),
+            grade: B,
             read: false,
           },
           {
@@ -1167,6 +1188,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
             kind: SpecDeltaDoc,
             file: "intent/3ds2-challenge-orchestration/specs/sca/spec.md",
             score: Score::clamped(84),
+            grade: B,
             read: false,
           },
           {
@@ -1176,6 +1198,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
             kind: TasksDoc,
             file: "intent/3ds2-challenge-orchestration/tasks.md",
             score: Score::clamped(82),
+            grade: B,
             read: false,
           },
         ],
@@ -1190,6 +1213,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
             kind: ProposalDoc,
             file: "intent/q3-bmad-migration-spike/explore.md",
             score: Score::clamped(76),
+            grade: C,
             read: false,
           },
           {
@@ -1199,6 +1223,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
             kind: SpecDeltaDoc,
             file: "intent/q3-bmad-migration-spike/specs/portability/spec.md",
             score: Score::clamped(72),
+            grade: C,
             read: false,
           },
           {
@@ -1208,6 +1233,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
             kind: TasksDoc,
             file: "intent/q3-bmad-migration-spike/tasks.md",
             score: Score::clamped(74),
+            grade: C,
             read: false,
           },
         ],
@@ -1222,6 +1248,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
             kind: ProposalDoc,
             file: "openspec/changes/archive/pci-vault-bootstrap/proposal.md",
             score: Score::clamped(97),
+            grade: A,
             read: true,
           },
           {
@@ -1231,6 +1258,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
             kind: SpecDeltaDoc,
             file: "openspec/specs/vault/spec.md",
             score: Score::clamped(96),
+            grade: A,
             read: true,
           },
           {
@@ -1240,6 +1268,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
             kind: AdrDoc,
             file: "intent/decisions/ADR-0014-isolated-vault-keys.md",
             score: Score::clamped(96),
+            grade: A,
             read: true,
           },
           {
@@ -1249,6 +1278,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
             kind: TasksDoc,
             file: "openspec/changes/archive/pci-vault-bootstrap/tasks.md",
             score: Score::clamped(96),
+            grade: A,
             read: true,
           },
         ],
@@ -1535,9 +1565,10 @@ pub fn MockupWorkspace::rollup_score(self : MockupWorkspace) -> Score {
 }
 
 ///|
-/// Computes the letter grade for the workspace rollup score.
+/// Returns the sample letter grade for the workspace rollup score.
 pub fn MockupWorkspace::rollup_grade(self : MockupWorkspace) -> Grade {
-  self.rollup_score().grade()
+  ignore(self)
+  B
 }
 
 ///|
@@ -2949,6 +2980,7 @@ pub fn MockupWorkspace::resolve_open_gates(
         progress: next_progress,
         warnings: WarningCount::zero(),
         score: next_score,
+        grade: A,
         artifacts: ensure_clean_stage_artifacts(item.stage, item.artifacts),
       }
     }
@@ -2960,7 +2992,7 @@ pub fn MockupWorkspace::resolve_open_gates(
       } else {
         doc.score
       }
-      { ..doc, score: next_doc_score, read: true, }
+      { ..doc, score: next_doc_score, grade: A, read: true, }
     } else {
       doc
     }
@@ -2988,6 +3020,7 @@ fn MockupWorkspace::normalize_deprecated_term_for(
         ..item,
         warnings: WarningCount::zero(),
         score: next_score,
+        grade: A,
         progress: item.progress.complete_all(),
         artifacts: ensure_clean_stage_artifacts(item.stage, item.artifacts),
       }
@@ -2995,7 +3028,7 @@ fn MockupWorkspace::normalize_deprecated_term_for(
   })
   let docs_by_item = self.update_item_docs(target, doc => {
     if doc.id == Spec {
-      { ..doc, score: Score::clamped(94), read: true, }
+      { ..doc, score: Score::clamped(94), grade: A, read: true, }
     } else {
       doc
     }

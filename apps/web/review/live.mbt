@@ -552,7 +552,11 @@ pub fn live_view(
     @html.nothing
   }
   let active_grade_badge = match item_eval {
-    Some(ev) => @html.span(class=live_grade_class(ev.grade), "\{ev.grade}")
+    Some(ev) =>
+      match ev.outcome {
+        Scored(grade~, ..) => @html.span(class=live_grade_class(grade), grade)
+        Unscored => @html.span(class="mc-pill-muted", "No score")
+      }
     None => @html.nothing
   }
   let trigger_content = [
@@ -629,7 +633,12 @@ pub fn live_view(
       }
       let is_cur = item.id == active_item.id
       let opt_grade = match live_eval_for(live_sdlc, item.id) {
-        Some(ev) => @html.span(class=live_grade_class(ev.grade), "\{ev.grade}")
+        Some(ev) =>
+          match ev.outcome {
+            Scored(grade~, ..) =>
+              @html.span(class=live_grade_class(grade), grade)
+            Unscored => @html.span(class="mc-pill-muted", "No score")
+          }
         None => @html.nothing
       }
       options.push(
@@ -891,10 +900,14 @@ pub fn live_view(
             ],
             [
               @html.span(class="mc-kicker", "Scorecard & Rego Gates"),
-              @html.span(
-                class=live_grade_class(ev.grade),
-                "\{ev.grade} · \{ev.score}",
-              ),
+              match ev.outcome {
+                Scored(score~, grade~) =>
+                  @html.span(
+                    class=live_grade_class(grade),
+                    "\{grade} · \{@state.format_shown_score(score)}",
+                  )
+                Unscored => @html.span(class="mc-pill-muted", "No score")
+              },
             ],
           ),
           @html.fragment(

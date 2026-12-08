@@ -679,22 +679,6 @@ pub fn Score::value(self : Score) -> Int32 {
 }
 
 ///|
-/// Computes the letter grade for this score.
-pub fn Score::grade(self : Score) -> Grade {
-  if self.value >= 90 {
-    A
-  } else if self.value >= 80 {
-    B
-  } else if self.value >= 70 {
-    C
-  } else if self.value >= 60 {
-    D
-  } else {
-    F
-  }
-}
-
-///|
 /// Error returned when task progress counts violate `0 <= done <= total`.
 #derive(Eq, Debug)
 pub suberror TaskProgressError {

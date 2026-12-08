@@ -118,6 +118,7 @@ pub(all) enum Icon {
   Volume2
   VolumeX
   Square
+  Gauge
 }
 pub fn Icon::all() -> ReadOnlyArray[Self]
 pub fn Icon::equal(Self, Self) -> Bool
@@ -180,6 +181,7 @@ pub struct IconsFixture {
   check_svg : String
   clock_svg : String
   close_svg : String
+  gauge_svg : String
   pause_svg : String
   power_svg : String
   trash_svg : String

@@ -252,3 +252,91 @@ test "plan Board links active changes to Intents and renders SmallCards, DataGri
   assert_true(filtered_html.contains("Audit Trail Governance"))
   assert_false(filtered_html.contains("Workbench Dock Layout"))
 }
+
+///|
+test "plan Board truncates 89.99 to B · 89.9 and shows No score for unscored items" {
+  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
+  let project = sample_project()
+  let ws_mock = @state.MockupWorkspace::seed()
+  let intent = sample_active_intents()
+  let ws_id = intent.workspace
+  let ws_summary : @app.Workspace = {
+    id: ws_id,
+    name: try! @app.WorkspaceName("main"),
+    path: "/tmp/demo",
+    position: OnLine(
+      line=try! @app.LineName("main"),
+      revision=try! @app.RevisionId("0123456789abcdef0123456789abcdef01234567"),
+    ),
+    backend: @app.BackendId::git(),
+    folder: Present,
+    opened: None,
+  }
+  let sdlc : @app.WorkspaceSdlc = {
+    workspace: ws_id,
+    rollup_outcome: Scored(score=try! @numerics.Decimal("89.99"), grade="B"),
+    workflow: {
+      preset: "openspec-sdlc-v1",
+      min_scorecard: 85,
+      require_security_gate: false,
+      source_origin: "default",
+    },
+    evaluations: [
+      {
+        item_id: "urn:mc:intent:dock-1",
+        slug: "workbench-dock",
+        stage: "implement",
+        next_stage: Some("verify-gate"),
+        outcome: Scored(score=try! @numerics.Decimal("89.99"), grade="B"),
+        lowest_member_score: Some(try! @numerics.Decimal("89.99")),
+        member_count: 1,
+        error_findings: 0,
+        rule_problems: 0,
+        rubric_digest: "sha256:test",
+        documents: [],
+        gates: [],
+        gates_passed: true,
+      },
+      {
+        item_id: "urn:mc:intent:audit-2",
+        slug: "audit-trail",
+        stage: "verify-gate",
+        next_stage: Some("archived"),
+        outcome: Unscored,
+        lowest_member_score: None,
+        member_count: 0,
+        error_findings: 0,
+        rule_problems: 0,
+        rubric_digest: "sha256:test",
+        documents: [],
+        gates: [],
+        gates_passed: true,
+      },
+    ],
+    policy_notes: [],
+  }
+  let mut model = @state.Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+  model = @state.step(model, ProjectsListed([project])).0
+  model = @state.step(
+      model,
+      WorkspacesListed(
+        project.id,
+        Populated(try! @app.WorkspaceSet([ws_summary], default_id=ws_id)),
+      ),
+    ).0
+  model = @state.step(
+      model,
+      HashChanged(@state.WorkspaceRoute(project.id, ws_id)),
+    ).0
+  model = @state.step(model, SdlcEvaluated(ws_id, sdlc)).0
+  let board_html = @plan.live_view(project, ws_mock, intent, model, Board, emit).render_to_string()
+  assert_true(board_html.contains("B · 89.9"))
+  assert_false(board_html.contains("89.99"))
+  assert_false(board_html.contains("90"))
+  assert_true(board_html.contains("No score"))
+}
