@@ -6,6 +6,20 @@ fn loader_bundle_label(name : String) -> @okf.BundleLabel {
 }
 
 ///|
+fn loader_origin(path : String) -> @packs.PackOrigin {
+  @packs.PackOrigin(path) catch {
+    _ => abort("valid pack origin: \{path}")
+  }
+}
+
+///|
+fn loader_size(bytes : Int64) -> @packs.SourceByteSize {
+  @packs.SourceByteSize(bytes) catch {
+    _ => abort("valid byte size: \{bytes}")
+  }
+}
+
+///|
 fn loader_repeat_ascii(byte_count : Int32) -> String {
   let buf = StringBuilder(capacity=byte_count)
   for _ in 0..<byte_count {
@@ -24,32 +38,74 @@ fn loader_repeat_char(ch : Char, count : Int32) -> String {
 }
 
 ///|
+fn loader_rego_with_classifiers(pkg : String, count : Int32) -> String {
+  let buf = StringBuilder()
+  buf.write_string("package \{pkg}\n")
+  for i in 0..<count {
+    buf.write_string(
+      "# METADATA\n# custom:\n#   okf:\n#     classifier: c-\{i}\nrule_\{i} := []\n",
+    )
+  }
+  buf.to_string()
+}
+
+///|
 fn loader_make_candidate(
   path : String,
-  layer : @packs.LayerOrigin,
   kind : @packs.CandidateSourceKind,
   size_bytes : Int64,
   text : String,
   read_paths : Array[String],
 ) -> @packs.CandidateSource {
-  @packs.CandidateSource(path~, layer~, kind~, size_bytes~, read_text=() => {
-    read_paths.push(path)
-    Ok(text)
+  @packs.CandidateSource(
+    origin=loader_origin(path),
+    kind~,
+    size=loader_size(size_bytes),
+    read_text=() => {
+      read_paths.push(path)
+      Ok(text)
+    },
+  )
+}
+
+///|
+test "SourceByteSize and PackOrigin reject invalid inputs at construction" {
+  let neg_err : Result[@packs.SourceByteSize, @packs.SourceByteSizeError] = Ok(
+    @packs.SourceByteSize(-1L),
+  ) catch {
+    e => Err(e)
+  }
+  let zero_ok : Result[@packs.SourceByteSize, @packs.SourceByteSizeError] = Ok(
+    @packs.SourceByteSize(0L),
+  ) catch {
+    e => Err(e)
+  }
+  let blank_origin : Result[@packs.PackOrigin, @okf.ValueError] = Ok(
+    @packs.PackOrigin("   "),
+  ) catch {
+    e => Err(e)
+  }
+
+  @expect.expect_all(s => {
+    s
+    .expect(neg_err)
+    .to_equal(Err(@packs.SourceByteSizeError::NegativeByteSize(-1L)))
+    s.expect(zero_ok.map(sz => sz.bytes())).to_equal(Ok(0L))
+    s.expect(blank_origin is Err(_)).to_be_true()
   })
 }
 
 ///|
-test "loader enforces 256 source slot limit across policy root, bundle, and command line" {
+test "loader enforces 256 source slot limit strictly in policy root, bundle, and command line order" {
   let read_paths : Array[String] = []
   let compiled_paths : Array[String] = []
-  let candidates : Array[@packs.CandidateSource] = []
+  let root_candidates : Array[@packs.CandidateSource] = []
 
   // 255 policy-root files
   for i in 0..<255 {
-    candidates.push(
+    root_candidates.push(
       loader_make_candidate(
         "root/p-\{i}.rego",
-        @packs.LayerOrigin::PolicyRoot,
         @packs.CandidateSourceKind::StandaloneRego,
         64L,
         "package p\{i}\n",
@@ -59,36 +115,39 @@ test "loader enforces 256 source slot limit across policy root, bundle, and comm
   }
   // 1 bundle-layer file (slot 256, index 255)
   let ops = loader_bundle_label("ops")
-  candidates.push(
+  let bundle_candidates : ReadOnlyArray[@packs.CandidateSource] = [
     loader_make_candidate(
       "bundle/ops.rego",
-      @packs.LayerOrigin::BundleLayer(ops),
       @packs.CandidateSourceKind::StandaloneRego,
       64L,
       "package ops\n",
       read_paths,
     ),
-  )
+  ]
   // 1 command-line file (slot 257, index 256 -> refused without opening)
-  candidates.push(
+  let cli_candidates : ReadOnlyArray[@packs.CandidateSource] = [
     loader_make_candidate(
       "cli/extra.rego",
-      @packs.LayerOrigin::CommandLine,
       @packs.CandidateSourceKind::StandaloneRego,
       64L,
       "package cli\n",
       read_paths,
     ),
+  ]
+
+  // Pass labelled arguments out of order to prove PlanSourceCandidates always
+  // evaluates root -> bundles -> command_line.
+  let candidates = @packs.PlanSourceCandidates(
+    command_line=cli_candidates,
+    bundles=[(ops, bundle_candidates)],
+    root=ReadOnlyArray::from_array(root_candidates),
   )
 
-  let result = @packs.load_plan_sources(
-    ReadOnlyArray::from_array(candidates),
-    (candidate, _text) => {
-      compiled_paths.push(candidate.path)
-      Ok(candidate.path)
-    },
-    count_classifiers=(_, _) => 0,
-  )
+  let result = @packs.load_plan_sources(candidates, (candidate, _layer, _text) => {
+    let path = candidate.origin().to_string()
+    compiled_paths.push(path)
+    Ok(path)
+  })
 
   @expect.expect(result.admitted.length()).to_equal(256)
   @expect.expect(result.refused.length()).to_equal(1)
@@ -98,13 +157,17 @@ test "loader enforces 256 source slot limit across policy root, bundle, and comm
     s.expect(read_paths.length()).to_equal(256)
     s.expect(compiled_paths.length()).to_equal(256)
     s.expect(read_paths.contains("cli/extra.rego")).to_be_false()
-    s.expect(result.admitted[0].path).to_equal("root/p-0.rego")
-    s.expect(result.admitted[254].path).to_equal("root/p-254.rego")
-    s.expect(result.admitted[255].path).to_equal("bundle/ops.rego")
+    s.expect(result.admitted[0].origin.to_string()).to_equal("root/p-0.rego")
+    s
+    .expect(result.admitted[254].origin.to_string())
+    .to_equal("root/p-254.rego")
+    s
+    .expect(result.admitted[255].origin.to_string())
+    .to_equal("bundle/ops.rego")
     s
     .expect(result.admitted[255].layer)
     .to_equal(@packs.LayerOrigin::BundleLayer(ops))
-    s.expect(refused.path).to_equal("cli/extra.rego")
+    s.expect(refused.origin.to_string()).to_equal("cli/extra.rego")
     s.expect(refused.layer).to_equal(@packs.LayerOrigin::CommandLine)
     s
     .expect(refused.refusal)
@@ -124,24 +187,23 @@ test "loader admits exact 262144 byte file and refuses 262145 byte file without 
   let exact_reads : Array[String] = []
   let exact_compiles : Array[String] = []
   let exact_text = loader_repeat_ascii(262144)
-  let exact_candidates : ReadOnlyArray[@packs.CandidateSource] = [
+  let exact_candidates = @packs.PlanSourceCandidates(root=[
     loader_make_candidate(
       "rules/exact.rego",
-      @packs.LayerOrigin::PolicyRoot,
       @packs.CandidateSourceKind::StandaloneRego,
       262144L,
       exact_text,
       exact_reads,
     ),
-  ]
-  let exact_result = @packs.load_plan_sources(
-    exact_candidates,
-    (candidate, text) => {
-      exact_compiles.push(candidate.path)
-      Ok(text.length())
-    },
-    count_classifiers=(_, _) => 0,
-  )
+  ])
+  let exact_result = @packs.load_plan_sources(exact_candidates, (
+    candidate,
+    _layer,
+    text,
+  ) => {
+    exact_compiles.push(candidate.origin().to_string())
+    Ok(text.length())
+  })
 
   @expect.expect(exact_result.admitted.length()).to_equal(1)
   @expect.expect_all(s => {
@@ -154,24 +216,23 @@ test "loader admits exact 262144 byte file and refuses 262145 byte file without 
 
   let over_reads : Array[String] = []
   let over_compiles : Array[String] = []
-  let over_candidates : ReadOnlyArray[@packs.CandidateSource] = [
+  let over_candidates = @packs.PlanSourceCandidates(root=[
     loader_make_candidate(
       "rules/too-big.rego",
-      @packs.LayerOrigin::PolicyRoot,
       @packs.CandidateSourceKind::StandaloneRego,
       262145L,
       "should never be read",
       over_reads,
     ),
-  ]
-  let over_result = @packs.load_plan_sources(
-    over_candidates,
-    (candidate, _text) => {
-      over_compiles.push(candidate.path)
-      Ok(())
-    },
-    count_classifiers=(_, _) => 0,
-  )
+  ])
+  let over_result = @packs.load_plan_sources(over_candidates, (
+    candidate,
+    _layer,
+    _text,
+  ) => {
+    over_compiles.push(candidate.origin().to_string())
+    Ok(())
+  })
 
   @expect.expect(over_result.refused.length()).to_equal(1)
   let refused = over_result.refused[0]
@@ -180,7 +241,7 @@ test "loader admits exact 262144 byte file and refuses 262145 byte file without 
     s.expect(over_compiles.length()).to_equal(0)
     s.expect(over_result.admitted.length()).to_equal(0)
     s.expect(over_result.failed_root_sources.length()).to_equal(1)
-    s.expect(refused.path).to_equal("rules/too-big.rego")
+    s.expect(refused.origin.to_string()).to_equal("rules/too-big.rego")
     s
     .expect(refused.refusal)
     .to_equal(
@@ -196,48 +257,71 @@ test "loader admits exact 262144 byte file and refuses 262145 byte file without 
 }
 
 ///|
-test "loader re-checks UTF-8 byte length after read when file grows or uses multibyte chars" {
-  // 87382 copies of 'あ' (U+3042, 3 UTF-8 bytes each) = 262146 UTF-8 bytes,
-  // even though UTF-16 code unit length is only 87382 (< 262144).
-  let multibyte_text = loader_repeat_char('あ', 87382)
-  // 65537 copies of '🤣' (U+1F923, 4 UTF-8 bytes each) = 262148 UTF-8 bytes,
-  // even though UTF-16 code unit length is 131074 (< 262144).
-  let emoji_text = loader_repeat_char('🤣', 65537)
+test "loader re-checks UTF-8 byte length on exact and over-limit 2-byte, 3-byte, and 4-byte texts" {
+  // 2-byte UTF-8 ('é', U+00E9): 131072 * 2 = 262144 (exact -> admitted),
+  // 131073 * 2 = 262146 (over -> refused).
+  let exact_2byte = loader_repeat_char('é', 131072)
+  let over_2byte = loader_repeat_char('é', 131073)
+  // 3-byte UTF-8 ('あ', U+3042): 87382 * 3 = 262146 (over -> refused).
+  let over_3byte = loader_repeat_char('あ', 87382)
+  // 4-byte UTF-8 ('🤣', U+1F923): 65536 * 4 = 262144 (exact -> admitted),
+  // 65537 * 4 = 262148 (over -> refused).
+  let exact_4byte = loader_repeat_char('🤣', 65536)
+  let over_4byte = loader_repeat_char('🤣', 65537)
+
   let read_paths : Array[String] = []
   let compile_paths : Array[String] = []
-  let candidates : ReadOnlyArray[@packs.CandidateSource] = [
+  let candidates = @packs.PlanSourceCandidates(root=[
     loader_make_candidate(
-      "rules/grew-cjk.rego",
-      @packs.LayerOrigin::PolicyRoot,
+      "rules/exact-latin.rego",
       @packs.CandidateSourceKind::StandaloneRego,
       100L,
-      multibyte_text,
+      exact_2byte,
       read_paths,
     ),
     loader_make_candidate(
-      "rules/grew-emoji.rego",
-      @packs.LayerOrigin::PolicyRoot,
+      "rules/over-latin.rego",
       @packs.CandidateSourceKind::StandaloneRego,
       100L,
-      emoji_text,
+      over_2byte,
       read_paths,
     ),
-  ]
+    loader_make_candidate(
+      "rules/over-cjk.rego",
+      @packs.CandidateSourceKind::StandaloneRego,
+      100L,
+      over_3byte,
+      read_paths,
+    ),
+    loader_make_candidate(
+      "rules/exact-emoji.rego",
+      @packs.CandidateSourceKind::StandaloneRego,
+      100L,
+      exact_4byte,
+      read_paths,
+    ),
+    loader_make_candidate(
+      "rules/over-emoji.rego",
+      @packs.CandidateSourceKind::StandaloneRego,
+      100L,
+      over_4byte,
+      read_paths,
+    ),
+  ])
 
-  let result = @packs.load_plan_sources(
-    candidates,
-    (candidate, _text) => {
-      compile_paths.push(candidate.path)
-      Ok(())
-    },
-    count_classifiers=(_, _) => 0,
-  )
+  let result = @packs.load_plan_sources(candidates, (candidate, _layer, _text) => {
+    let path = candidate.origin().to_string()
+    compile_paths.push(path)
+    Ok(path)
+  })
 
-  @expect.expect(result.refused.length()).to_equal(2)
+  @expect.expect(result.admitted.length()).to_equal(2)
+  @expect.expect(result.refused.length()).to_equal(3)
   @expect.expect_all(s => {
-    s.expect(read_paths.length()).to_equal(2)
-    s.expect(compile_paths.length()).to_equal(0)
-    s.expect(result.admitted.length()).to_equal(0)
+    s.expect(read_paths.length()).to_equal(5)
+    s
+    .expect(compile_paths)
+    .to_equal(["rules/exact-latin.rego", "rules/exact-emoji.rego"])
     s
     .expect(result.refused[0].refusal)
     .to_equal(
@@ -248,6 +332,14 @@ test "loader re-checks UTF-8 byte length after read when file grows or uses mult
     )
     s
     .expect(result.refused[1].refusal)
+    .to_equal(
+      @packs.AdmissionRefusal::SourceTooLarge(
+        size_bytes=262146L,
+        limit_bytes=262144L,
+      ),
+    )
+    s
+    .expect(result.refused[2].refusal)
     .to_equal(
       @packs.AdmissionRefusal::SourceTooLarge(
         size_bytes=262148L,
@@ -261,19 +353,18 @@ test "loader re-checks UTF-8 byte length after read when file grows or uses mult
 test "loader refuses check-only YAML pack of 262145 bytes without reading" {
   let read_paths : Array[String] = []
   let compile_paths : Array[String] = []
-  let candidates : ReadOnlyArray[@packs.CandidateSource] = [
+  let candidates = @packs.PlanSourceCandidates(root=[
     loader_make_candidate(
       "packs/checks-only.yaml",
-      @packs.LayerOrigin::PolicyRoot,
       @packs.CandidateSourceKind::YamlPack,
       262145L,
       "pack: checks-only\nrules: []\n",
       read_paths,
     ),
-  ]
+  ])
 
-  let result = @packs.load_plan_sources(candidates, (candidate, _text) => {
-    compile_paths.push(candidate.path)
+  let result = @packs.load_plan_sources(candidates, (candidate, _layer, _text) => {
+    compile_paths.push(candidate.origin().to_string())
     Ok(())
   })
 
@@ -301,29 +392,30 @@ test "loader refuses check-only YAML pack of 262145 bytes without reading" {
 test "loader refuses 200 single-classifier files after 128 classifiers without compiling and stops opening after 256th" {
   let read_paths : Array[String] = []
   let compile_paths : Array[String] = []
-  let candidates : Array[@packs.CandidateSource] = []
+  let root_candidates : Array[@packs.CandidateSource] = []
 
-  // 128 + 200 = 328 files, each with 1 Rego classifier
+  // 128 + 200 = 328 files, each with 1 real Rego METADATA classifier
+  let single_classifier_text = loader_rego_with_classifiers("okf.single", 1)
+  let single_size = single_classifier_text.length().to_int64()
   for i in 0..<328 {
-    candidates.push(
+    root_candidates.push(
       loader_make_candidate(
         "rules/c-\{i}.rego",
-        @packs.LayerOrigin::PolicyRoot,
         @packs.CandidateSourceKind::StandaloneRego,
-        128L,
-        "package c\{i}\n",
+        single_size,
+        single_classifier_text,
         read_paths,
       ),
     )
   }
 
   let result = @packs.load_plan_sources(
-    ReadOnlyArray::from_array(candidates),
-    (candidate, _text) => {
-      compile_paths.push(candidate.path)
-      Ok(candidate.path)
+    @packs.PlanSourceCandidates(root=ReadOnlyArray::from_array(root_candidates)),
+    (candidate, _layer, _text) => {
+      let path = candidate.origin().to_string()
+      compile_paths.push(path)
+      Ok(path)
     },
-    count_classifiers=(_, _) => 1,
   )
 
   @expect.expect(result.admitted.length()).to_equal(128)
@@ -341,7 +433,9 @@ test "loader refuses 200 single-classifier files after 128 classifiers without c
     s.expect(compile_paths.length()).to_equal(128)
     s.expect(read_paths.length()).to_equal(256)
     s.expect(result.failed_root_sources.length()).to_equal(200)
-    s.expect(first_classifier_refusal.path).to_equal("rules/c-128.rego")
+    s
+    .expect(first_classifier_refusal.origin.to_string())
+    .to_equal("rules/c-128.rego")
     s
     .expect(first_classifier_refusal.refusal)
     .to_equal(
@@ -349,17 +443,19 @@ test "loader refuses 200 single-classifier files after 128 classifiers without c
     )
     s.expect(first_classifier_refusal.message()).to_contain("rules/c-128.rego")
     s.expect(first_classifier_refusal.message()).to_contain("128")
-    s.expect(last_classifier_refusal.path).to_equal("rules/c-255.rego")
+    s
+    .expect(last_classifier_refusal.origin.to_string())
+    .to_equal("rules/c-255.rego")
     s
     .expect(last_classifier_refusal.refusal)
     .to_equal(
       @packs.AdmissionRefusal::TooManyRegoClassifiers(count=129, limit=128),
     )
-    s.expect(first_slot_refusal.path).to_equal("rules/c-256.rego")
+    s.expect(first_slot_refusal.origin.to_string()).to_equal("rules/c-256.rego")
     s
     .expect(first_slot_refusal.refusal)
     .to_equal(@packs.AdmissionRefusal::TooManySources(limit=256))
-    s.expect(last_slot_refusal.path).to_equal("rules/c-327.rego")
+    s.expect(last_slot_refusal.origin.to_string()).to_equal("rules/c-327.rego")
     s
     .expect(last_slot_refusal.refusal)
     .to_equal(@packs.AdmissionRefusal::TooManySources(limit=256))
@@ -371,55 +467,47 @@ test "loader refuses 200 single-classifier files after 128 classifiers without c
 test "loader refuses whole source when classifier count jumps from 127 to 129 and keeps prior 127" {
   let read_paths : Array[String] = []
   let compile_paths : Array[String] = []
-  let counts : Map[String, Int32] = {
-    "rules/base.rego": 127,
-    "rules/overflow.rego": 2,
-    "rules/fits.rego": 1,
-    "rules/checks.yaml": 0,
-  }
-  let candidates : ReadOnlyArray[@packs.CandidateSource] = [
+  let base_text = loader_rego_with_classifiers("okf.base", 127)
+  let overflow_text = loader_rego_with_classifiers("okf.overflow", 2)
+  let fits_text = loader_rego_with_classifiers("okf.fits", 1)
+  let checks_yaml = "pack: checks\nrules: []\n"
+
+  let candidates = @packs.PlanSourceCandidates(root=[
     loader_make_candidate(
       "rules/base.rego",
-      @packs.LayerOrigin::PolicyRoot,
       @packs.CandidateSourceKind::StandaloneRego,
-      64L,
-      "base",
+      base_text.length().to_int64(),
+      base_text,
       read_paths,
     ),
     loader_make_candidate(
       "rules/overflow.rego",
-      @packs.LayerOrigin::PolicyRoot,
       @packs.CandidateSourceKind::StandaloneRego,
-      64L,
-      "overflow",
+      overflow_text.length().to_int64(),
+      overflow_text,
       read_paths,
     ),
     loader_make_candidate(
       "rules/fits.rego",
-      @packs.LayerOrigin::PolicyRoot,
       @packs.CandidateSourceKind::StandaloneRego,
-      64L,
-      "fits",
+      fits_text.length().to_int64(),
+      fits_text,
       read_paths,
     ),
     loader_make_candidate(
       "rules/checks.yaml",
-      @packs.LayerOrigin::PolicyRoot,
       @packs.CandidateSourceKind::YamlPack,
-      64L,
-      "checks",
+      checks_yaml.length().to_int64(),
+      checks_yaml,
       read_paths,
     ),
-  ]
+  ])
 
-  let result = @packs.load_plan_sources(
-    candidates,
-    (candidate, _text) => {
-      compile_paths.push(candidate.path)
-      Ok(candidate.path)
-    },
-    count_classifiers=(candidate, _) => counts.get(candidate.path).unwrap_or(0),
-  )
+  let result = @packs.load_plan_sources(candidates, (candidate, _layer, _text) => {
+    let path = candidate.origin().to_string()
+    compile_paths.push(path)
+    Ok(path)
+  })
 
   @expect.expect(result.admitted.length()).to_equal(3)
   @expect.expect(result.refused.length()).to_equal(1)
@@ -430,7 +518,9 @@ test "loader refuses whole source when classifier count jumps from 127 to 129 an
     s.expect(result.admitted[0].classifier_count).to_equal(127)
     s.expect(result.admitted[1].classifier_count).to_equal(1)
     s.expect(result.admitted[2].classifier_count).to_equal(0)
-    s.expect(result.refused[0].path).to_equal("rules/overflow.rego")
+    s
+    .expect(result.refused[0].origin.to_string())
+    .to_equal("rules/overflow.rego")
     s
     .expect(result.refused[0].refusal)
     .to_equal(
@@ -440,81 +530,79 @@ test "loader refuses whole source when classifier count jumps from 127 to 129 an
 }
 
 ///|
-test "loader tracks only policy-root refusals in failed_root_sources and handles read/compile failures" {
+test "loader evaluates policy root, bundles, then command line and tracks only policy-root refusals" {
   let ops = loader_bundle_label("ops")
-  let compile_paths : Array[String] = []
-  let candidates : ReadOnlyArray[@packs.CandidateSource] = [
-    // Policy root: too large -> in failed_root_sources
-    @packs.CandidateSource(
-      path="root/big.yaml",
-      layer=@packs.LayerOrigin::PolicyRoot,
-      kind=@packs.CandidateSourceKind::YamlPack,
-      size_bytes=300000L,
-      read_text=() => Ok(""),
-    ),
-    // Policy root: read fails -> in failed_root_sources, compile not called
-    @packs.CandidateSource(
-      path="root/unreadable.rego",
-      layer=@packs.LayerOrigin::PolicyRoot,
-      kind=@packs.CandidateSourceKind::StandaloneRego,
-      size_bytes=32L,
-      read_text=() => Err("permission denied"),
-    ),
-    // Policy root: compile fails with 128 classifiers -> in failed_root_sources,
-    // and its 128 classifiers are NOT charged against the budget
-    @packs.CandidateSource(
-      path="root/broken.rego",
-      layer=@packs.LayerOrigin::PolicyRoot,
-      kind=@packs.CandidateSourceKind::StandaloneRego,
-      size_bytes=32L,
-      read_text=() => Ok("broken"),
-    ),
-    // Bundle layer: too large -> in refused, NOT in failed_root_sources
-    @packs.CandidateSource(
-      path="bundle/big.yaml",
-      layer=@packs.LayerOrigin::BundleLayer(ops),
-      kind=@packs.CandidateSourceKind::YamlPack,
-      size_bytes=300000L,
-      read_text=() => Ok(""),
-    ),
-    // Command line: compile fails -> in refused, NOT in failed_root_sources
-    @packs.CandidateSource(
-      path="cli/broken.rego",
-      layer=@packs.LayerOrigin::CommandLine,
-      kind=@packs.CandidateSourceKind::StandaloneRego,
-      size_bytes=32L,
-      read_text=() => Ok("broken"),
-    ),
-    // Bundle layer: succeeds with 128 classifiers (proves broken root source
-    // did not consume classifier budget)
-    @packs.CandidateSource(
-      path="bundle/ok.rego",
-      layer=@packs.LayerOrigin::BundleLayer(ops),
-      kind=@packs.CandidateSourceKind::StandaloneRego,
-      size_bytes=32L,
-      read_text=() => Ok("ok"),
-    ),
-  ]
+  let compile_order : Array[(String, @packs.LayerOrigin)] = []
+  let full_budget_rego = loader_rego_with_classifiers("okf.full", 128)
+  let zero_classifier_rego = "package okf.cli\n"
 
-  let result = @packs.load_plan_sources(
-    candidates,
-    (candidate, text) => {
-      compile_paths.push(candidate.path)
-      if text == "broken" {
-        Err("syntax error")
-      } else {
-        Ok(candidate.path)
-      }
-    },
-    count_classifiers=(candidate, _) => {
-      if candidate.path == "root/broken.rego" ||
-        candidate.path == "bundle/ok.rego" {
-        128
-      } else {
-        0
-      }
-    },
+  let candidates = @packs.PlanSourceCandidates(
+    root=[
+      // Policy root: too large -> in failed_root_sources
+      @packs.CandidateSource(
+        origin=loader_origin("root/big.yaml"),
+        kind=@packs.CandidateSourceKind::YamlPack,
+        size=loader_size(300000L),
+        read_text=() => Ok(""),
+      ),
+      // Policy root: read fails -> in failed_root_sources, compile not called
+      @packs.CandidateSource(
+        origin=loader_origin("root/unreadable.rego"),
+        kind=@packs.CandidateSourceKind::StandaloneRego,
+        size=loader_size(32L),
+        read_text=() => Err("permission denied"),
+      ),
+      // Policy root: compile fails with 128 classifiers -> in failed_root_sources,
+      // and its 128 classifiers are NOT charged against the budget
+      @packs.CandidateSource(
+        origin=loader_origin("root/broken.rego"),
+        kind=@packs.CandidateSourceKind::StandaloneRego,
+        size=loader_size(full_budget_rego.length().to_int64()),
+        read_text=() => Ok(full_budget_rego),
+      ),
+    ],
+    bundles=[
+      (
+        ops,
+        [
+          // Bundle layer: too large -> in refused, NOT in failed_root_sources
+          @packs.CandidateSource(
+            origin=loader_origin("bundle/big.yaml"),
+            kind=@packs.CandidateSourceKind::YamlPack,
+            size=loader_size(300000L),
+            read_text=() => Ok(""),
+          ),
+          // Bundle layer: succeeds with 128 classifiers (proves broken root source
+          // did not consume classifier budget, and bundle runs before command line)
+          @packs.CandidateSource(
+            origin=loader_origin("bundle/ok.rego"),
+            kind=@packs.CandidateSourceKind::StandaloneRego,
+            size=loader_size(full_budget_rego.length().to_int64()),
+            read_text=() => Ok(full_budget_rego),
+          ),
+        ],
+      ),
+    ],
+    command_line=[
+      // Command line: compile fails -> runs AFTER bundle layer, NOT in failed_root_sources
+      @packs.CandidateSource(
+        origin=loader_origin("cli/broken.rego"),
+        kind=@packs.CandidateSourceKind::StandaloneRego,
+        size=loader_size(zero_classifier_rego.length().to_int64()),
+        read_text=() => Ok(zero_classifier_rego),
+      ),
+    ],
   )
+
+  let result = @packs.load_plan_sources(candidates, (candidate, layer, _text) => {
+    let path = candidate.origin().to_string()
+    compile_order.push((path, layer))
+    if path.has_suffix("broken.rego") {
+      Err("syntax error")
+    } else {
+      Ok(path)
+    }
+  })
 
   @expect.expect(result.admitted.length()).to_equal(1)
   @expect.expect(result.refused.length()).to_equal(5)
@@ -523,12 +611,16 @@ test "loader tracks only policy-root refusals in failed_root_sources and handles
   let root_issue = result.failed_root_sources[0].to_issue()
   @expect.expect_all(s => {
     s
-    .expect(compile_paths)
-    .to_equal(["root/broken.rego", "cli/broken.rego", "bundle/ok.rego"])
-    s.expect(result.admitted[0].path).to_equal("bundle/ok.rego")
+    .expect(compile_order)
+    .to_equal([
+      ("root/broken.rego", @packs.LayerOrigin::PolicyRoot),
+      ("bundle/ok.rego", @packs.LayerOrigin::BundleLayer(ops)),
+      ("cli/broken.rego", @packs.LayerOrigin::CommandLine),
+    ])
+    s.expect(result.admitted[0].origin.to_string()).to_equal("bundle/ok.rego")
     s.expect(result.admitted[0].classifier_count).to_equal(128)
     s
-    .expect(result.failed_root_sources.map(r => r.path))
+    .expect(result.failed_root_sources.map(r => r.origin.to_string()))
     .to_equal(["root/big.yaml", "root/unreadable.rego", "root/broken.rego"])
     s
     .expect(result.failed_root_sources[1].refusal)
@@ -594,6 +686,23 @@ test "count_yaml_pack_rego_classifiers counts only classify entries with rego ke
     #|      package checks.rego
     #|      deny if { false }
     #|
+  // Block scalars and comments containing "classify:" / "rego:" must not be counted.
+  let decoy_yaml_pack =
+    #|pack: decoy
+    #|# classify:
+    #|#   - name: commented-out
+    #|#     rego: "package x"
+    #|description: |
+    #|  classify:
+    #|    - name: inside-scalar
+    #|      rego: "package y"
+    #|classify:
+    #|  - name: declarative-only
+    #|    in: { type: Runbook }
+    #|    match: { kind: section, level: 2 }
+    #|    assert: { type: Step }
+    #|    # rego: not a key
+    #|
   // Invalid Rego inside classify: rego: is still counted without compiling Rego.
   let uncompilable_rego_pack =
     #|pack: bad-rego
@@ -610,6 +719,9 @@ test "count_yaml_pack_rego_classifiers counts only classify entries with rego ke
     .expect(@packs.count_yaml_pack_rego_classifiers(checks_only_pack))
     .to_equal(0)
     s
+    .expect(@packs.count_yaml_pack_rego_classifiers(decoy_yaml_pack))
+    .to_equal(0)
+    s
     .expect(@packs.count_yaml_pack_rego_classifiers(uncompilable_rego_pack))
     .to_equal(1)
     s.expect(@packs.count_yaml_pack_rego_classifiers(invalid_yaml)).to_equal(0)
@@ -621,7 +733,7 @@ test "count_yaml_pack_rego_classifiers counts only classify entries with rego ke
 }
 
 ///|
-test "count_rego_policy_classifiers counts METADATA custom.okf.classifier rules without compiling" {
+test "count_rego_policy_classifiers counts only rule-scope METADATA custom.okf.classifier rules" {
   let mixed_policy =
     #|# METADATA
     #|# scope: package
@@ -652,6 +764,7 @@ test "count_rego_policy_classifiers counts METADATA custom.okf.classifier rules 
     #|}
     #|
     #|# METADATA
+    #|# scope: rule
     #|# custom:
     #|#   okf:
     #|#     classifier: decision-impact
@@ -660,6 +773,33 @@ test "count_rego_policy_classifiers counts METADATA custom.okf.classifier rules 
     #|  some p in input.parts
     #|  fact := {"part": p.key, "key": "type", "value": "Impact"}
     #|}
+    #|
+  // Non-rule scope METADATA blocks attached to a rule (document, package,
+  // subpackages) and METADATA text inside string literals must NOT be counted.
+  let non_rule_scope_and_literal =
+    #|package okf.scopes
+    #|import rego.v1
+    #|
+    #|# METADATA
+    #|# scope: document
+    #|# custom:
+    #|#   okf:
+    #|#     classifier: doc-scoped-ignored
+    #|doc_scoped := []
+    #|
+    #|# METADATA
+    #|# scope: package
+    #|# custom:
+    #|#   okf:
+    #|#     classifier: pkg-scoped-ignored
+    #|pkg_scoped := "# METADATA\n# custom:\n#   okf:\n#     classifier: in-string\n"
+    #|
+    #|# METADATA
+    #|# scope: subpackages
+    #|# custom:
+    #|#   okf:
+    #|#     classifier: subpkg-scoped-ignored
+    #|subpkg_scoped := []
     #|
   let check_only_policy =
     #|package okf.checks
@@ -693,6 +833,9 @@ test "count_rego_policy_classifiers counts METADATA custom.okf.classifier rules 
   @expect.expect_all(s => {
     s.expect(@packs.count_rego_policy_classifiers(mixed_policy)).to_equal(2)
     s
+    .expect(@packs.count_rego_policy_classifiers(non_rule_scope_and_literal))
+    .to_equal(0)
+    s
     .expect(@packs.count_rego_policy_classifiers(check_only_policy))
     .to_equal(0)
     s
@@ -706,7 +849,7 @@ test "count_rego_policy_classifiers counts METADATA custom.okf.classifier rules 
 }
 
 ///|
-test "loader uses default YAML and Rego metadata classifier counters when omitted" {
+test "loader combines real standalone Rego and YAML pack metadata classifier counts" {
   let rego_one_classifier =
     #|package okf.one
     #|# METADATA
@@ -725,14 +868,13 @@ test "loader uses default YAML and Rego metadata classifier counters when omitte
     #|
   let read_paths : Array[String] = []
   let compile_paths : Array[String] = []
-  let candidates : Array[@packs.CandidateSource] = []
+  let root_candidates : Array[@packs.CandidateSource] = []
 
   // 127 standalone policies (1 classifier each = 127 classifiers)
   for i in 0..<127 {
-    candidates.push(
+    root_candidates.push(
       loader_make_candidate(
         "rules/r-\{i}.rego",
-        @packs.LayerOrigin::PolicyRoot,
         @packs.CandidateSourceKind::StandaloneRego,
         rego_one_classifier.length().to_int64(),
         rego_one_classifier,
@@ -741,10 +883,9 @@ test "loader uses default YAML and Rego metadata classifier counters when omitte
     )
   }
   // 1 YAML pack with 2 Rego classifiers -> 127 + 2 = 129 > 128 -> refused without compile
-  candidates.push(
+  root_candidates.push(
     loader_make_candidate(
       "packs/two.yaml",
-      @packs.LayerOrigin::PolicyRoot,
       @packs.CandidateSourceKind::YamlPack,
       yaml_two_classifiers.length().to_int64(),
       yaml_two_classifiers,
@@ -752,13 +893,14 @@ test "loader uses default YAML and Rego metadata classifier counters when omitte
     ),
   )
 
-  let result = @packs.load_plan_sources(ReadOnlyArray::from_array(candidates), (
-    candidate,
-    _text,
-  ) => {
-    compile_paths.push(candidate.path)
-    Ok(candidate.path)
-  })
+  let result = @packs.load_plan_sources(
+    @packs.PlanSourceCandidates(root=ReadOnlyArray::from_array(root_candidates)),
+    (candidate, _layer, _text) => {
+      let path = candidate.origin().to_string()
+      compile_paths.push(path)
+      Ok(path)
+    },
+  )
 
   @expect.expect(result.admitted.length()).to_equal(127)
   @expect.expect(result.refused.length()).to_equal(1)
@@ -766,7 +908,7 @@ test "loader uses default YAML and Rego metadata classifier counters when omitte
     s.expect(read_paths.length()).to_equal(128)
     s.expect(compile_paths.length()).to_equal(127)
     s.expect(compile_paths.contains("packs/two.yaml")).to_be_false()
-    s.expect(result.refused[0].path).to_equal("packs/two.yaml")
+    s.expect(result.refused[0].origin.to_string()).to_equal("packs/two.yaml")
     s
     .expect(result.refused[0].refusal)
     .to_equal(

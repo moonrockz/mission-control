@@ -21,7 +21,7 @@ pub fn count_rego_policy_classifiers(String) -> Int32
 
 pub fn count_yaml_pack_rego_classifiers(String) -> Int32
 
-pub fn[T] load_plan_sources(ReadOnlyArray[CandidateSource], (CandidateSource, String) -> Result[T, String], count_classifiers? : (CandidateSource, String) -> Int32) -> PlanLoadResult[T]
+pub fn[T] load_plan_sources(PlanSourceCandidates, (CandidateSource, LayerOrigin, String) -> Result[T, String]) -> PlanLoadResult[T]
 
 pub fn rego_input_of_context(@okf.ValidationContext, bundle_scope? : @okf.BundleLabel) -> @value.Value
 
@@ -39,6 +39,11 @@ pub(all) suberror PackError {
   PackError(line~ : Int32, problem~ : PackProblem)
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror SourceByteSizeError {
+  NegativeByteSize(Int64)
+}
+
 // Types and methods
 #derive(Eq, @debug.Debug)
 pub(all) enum AdmissionRefusal {
@@ -48,25 +53,22 @@ pub(all) enum AdmissionRefusal {
   ReadFailed(String)
   ParseOrCompileFailed(String)
 }
-pub fn AdmissionRefusal::message(Self, String) -> String
+pub fn AdmissionRefusal::message(Self, PackOrigin) -> String
 
 #derive(Eq, @debug.Debug)
 pub struct AdmittedSource[T] {
-  path : String
+  origin : PackOrigin
   layer : LayerOrigin
   kind : CandidateSourceKind
   compiled : T
   classifier_count : Int32
 }
 
-pub(all) struct CandidateSource {
-  path : String
-  layer : LayerOrigin
-  kind : CandidateSourceKind
-  size_bytes : Int64
-  read_text : () -> Result[String, String]
-}
-pub fn CandidateSource::CandidateSource(path~ : String, layer~ : LayerOrigin, kind~ : CandidateSourceKind, size_bytes~ : Int64, read_text~ : () -> Result[String, String]) -> Self
+type CandidateSource
+pub fn CandidateSource::CandidateSource(origin~ : PackOrigin, kind~ : CandidateSourceKind, size~ : SourceByteSize, read_text~ : () -> Result[String, String]) -> Self
+pub fn CandidateSource::kind(Self) -> CandidateSourceKind
+pub fn CandidateSource::origin(Self) -> PackOrigin
+pub fn CandidateSource::size(Self) -> SourceByteSize
 pub impl @debug.Debug for CandidateSource
 
 #derive(Eq, @debug.Debug)
@@ -225,6 +227,15 @@ pub struct PlanLoadResult[T] {
 }
 
 #derive(@debug.Debug)
+pub struct PlanSourceCandidates {
+  // private fields
+}
+pub fn PlanSourceCandidates::PlanSourceCandidates(root? : ReadOnlyArray[CandidateSource], bundles? : ReadOnlyArray[(@okf.BundleLabel, ReadOnlyArray[CandidateSource])], command_line? : ReadOnlyArray[CandidateSource]) -> Self
+pub fn PlanSourceCandidates::bundles(Self) -> ReadOnlyArray[(@okf.BundleLabel, ReadOnlyArray[CandidateSource])]
+pub fn PlanSourceCandidates::command_line(Self) -> ReadOnlyArray[CandidateSource]
+pub fn PlanSourceCandidates::root(Self) -> ReadOnlyArray[CandidateSource]
+
+#derive(@debug.Debug)
 pub struct PlannedRule {
   name : @okf.RuleName
   description : String?
@@ -248,7 +259,7 @@ pub fn PolicyLayer::PolicyLayer(sources? : ArrayView[RuleSource], severities? : 
 
 #derive(Eq, @debug.Debug)
 pub struct RefusedSource {
-  path : String
+  origin : PackOrigin
   layer : LayerOrigin
   kind : CandidateSourceKind
   refusal : AdmissionRefusal
@@ -327,6 +338,11 @@ pub fn Selector::filters(Self) -> ReadOnlyArray[@okf.Filter]
 pub fn Selector::matches(Self, @okf.Bundle, @okf.Document) -> Bool
 pub fn Selector::matches_with_view(Self, @okf.Bundle, @okf.Document, @view.ResourceView) -> Bool
 pub fn Selector::part(Self) -> ReadOnlyArray[(@view.FactKey, String)]?
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type SourceByteSize
+pub fn SourceByteSize::SourceByteSize(Int64) -> Self raise SourceByteSizeError
+pub fn SourceByteSize::bytes(Self) -> Int64
 
 #derive(Eq, @debug.Debug)
 pub struct Template {

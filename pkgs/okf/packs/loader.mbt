@@ -14,6 +14,37 @@ pub let admission_max_source_bytes : Int64 = 262144L
 pub let admission_max_rego_classifiers : Int32 = 128
 
 ///|
+/// Raised when constructing a `SourceByteSize` with a negative byte count.
+#derive(Eq, Debug)
+pub(all) suberror SourceByteSizeError {
+  NegativeByteSize(Int64)
+}
+
+///|
+/// Non-negative byte size reported for a candidate rule source before reading
+/// its text.
+#derive(Eq, Compare, Hash, Debug)
+struct SourceByteSize {
+  bytes : Int64
+}
+
+///|
+/// Creates a non-negative `SourceByteSize`. Raises `NegativeByteSize` when
+/// `bytes < 0L`.
+pub fn SourceByteSize::SourceByteSize(
+  bytes : Int64,
+) -> SourceByteSize raise SourceByteSizeError {
+  guard bytes >= 0L else { raise NegativeByteSize(bytes) }
+  { bytes, }
+}
+
+///|
+/// Returns the non-negative byte count.
+pub fn SourceByteSize::bytes(self : SourceByteSize) -> Int64 {
+  self.bytes
+}
+
+///|
 /// The kind of rule source offered to the admission-limited plan loader.
 #derive(Eq, Debug)
 pub(all) enum CandidateSourceKind {
@@ -25,17 +56,17 @@ pub(all) enum CandidateSourceKind {
 
 ///|
 /// A candidate rule pack or standalone `.rego` policy offered to the plan
-/// loader before reading or compiling its text.
-pub(all) struct CandidateSource {
-  /// Display path of the source, as named by the configuration, bundle, or
-  /// command line. Free display text for diagnostics.
-  path : String
-  /// The rule layer that owns this source.
-  layer : LayerOrigin
+/// loader before reading or compiling its text. Its layer is determined by
+/// its position in `PlanSourceCandidates`, making out-of-order layers
+/// unrepresentable.
+struct CandidateSource {
+  /// Non-blank display path of the source, as named by configuration, a
+  /// bundle, or the command line.
+  origin : PackOrigin
   /// Whether this source is a YAML rule pack or a standalone `.rego` policy.
   kind : CandidateSourceKind
-  /// Byte size reported by the file system before reading the text.
-  size_bytes : Int64
+  /// Non-negative byte size reported by the file system before reading.
+  size : SourceByteSize
   /// Lazy reader that returns the UTF-8 source text when opened.
   read_text : () -> Result[String, String]
 }
@@ -43,23 +74,87 @@ pub(all) struct CandidateSource {
 ///|
 /// Creates a candidate rule source for admission-limited plan loading.
 pub fn CandidateSource::CandidateSource(
-  path~ : String,
-  layer~ : LayerOrigin,
+  origin~ : PackOrigin,
   kind~ : CandidateSourceKind,
-  size_bytes~ : Int64,
+  size~ : SourceByteSize,
   read_text~ : () -> Result[String, String],
 ) -> CandidateSource {
-  { path, layer, kind, size_bytes, read_text, }
+  { origin, kind, size, read_text, }
+}
+
+///|
+/// Returns the display origin of this candidate source.
+pub fn CandidateSource::origin(self : CandidateSource) -> PackOrigin {
+  self.origin
+}
+
+///|
+/// Returns whether this candidate source is a YAML rule pack or standalone
+/// `.rego` policy.
+pub fn CandidateSource::kind(self : CandidateSource) -> CandidateSourceKind {
+  self.kind
+}
+
+///|
+/// Returns the pre-read byte size reported for this candidate source.
+pub fn CandidateSource::size(self : CandidateSource) -> SourceByteSize {
+  self.size
 }
 
 ///|
 pub impl @debug.Debug for CandidateSource with fn to_repr(self) {
   @debug.Repr::ctor("CandidateSource", [
-    (Some("path"), @debug.Repr(self.path)),
-    (Some("layer"), @debug.Repr(self.layer)),
+    (Some("origin"), @debug.Repr(self.origin)),
     (Some("kind"), @debug.Repr(self.kind)),
-    (Some("size_bytes"), @debug.Repr(self.size_bytes)),
+    (Some("size"), @debug.Repr(self.size)),
   ])
+}
+
+///|
+/// Candidate rule sources grouped strictly by layer so `load_plan_sources`
+/// always evaluates the policy root, then each bundle layer in order, then the
+/// command line (`ADMIT-1`).
+#derive(Debug)
+pub struct PlanSourceCandidates {
+  priv root : ReadOnlyArray[CandidateSource]
+  priv bundles : ReadOnlyArray[
+    (@okf.BundleLabel, ReadOnlyArray[CandidateSource]),
+  ]
+  priv command_line : ReadOnlyArray[CandidateSource]
+}
+
+///|
+/// Creates a per-layer candidate set for admission-limited plan loading.
+pub fn PlanSourceCandidates::PlanSourceCandidates(
+  root~ : ReadOnlyArray[CandidateSource] = [],
+  bundles~ : ReadOnlyArray[(@okf.BundleLabel, ReadOnlyArray[CandidateSource])] = [],
+  command_line~ : ReadOnlyArray[CandidateSource] = [],
+) -> PlanSourceCandidates {
+  { root, bundles, command_line, }
+}
+
+///|
+/// Candidate sources from the policy root.
+pub fn PlanSourceCandidates::root(
+  self : PlanSourceCandidates,
+) -> ReadOnlyArray[CandidateSource] {
+  self.root
+}
+
+///|
+/// Candidate sources from each bundle layer, in plan order.
+pub fn PlanSourceCandidates::bundles(
+  self : PlanSourceCandidates,
+) -> ReadOnlyArray[(@okf.BundleLabel, ReadOnlyArray[CandidateSource])] {
+  self.bundles
+}
+
+///|
+/// Candidate sources from the command line.
+pub fn PlanSourceCandidates::command_line(
+  self : PlanSourceCandidates,
+) -> ReadOnlyArray[CandidateSource] {
+  self.command_line
 }
 
 ///|
@@ -81,12 +176,13 @@ pub(all) enum AdmissionRefusal {
 }
 
 ///|
-/// Formats a human-readable refusal message that names the source path and
+/// Formats a human-readable refusal message that names the source origin and
 /// the exact limit or failure cause.
 pub fn AdmissionRefusal::message(
   self : AdmissionRefusal,
-  path : String,
+  origin : PackOrigin,
 ) -> String {
+  let path = origin.to_string()
   match self {
     TooManySources(limit~) =>
       "\{path}: rule plan exceeds the limit of \{limit} sources"
@@ -104,8 +200,8 @@ pub fn AdmissionRefusal::message(
 /// compilation time.
 #derive(Eq, Debug)
 pub struct RefusedSource {
-  /// Display path of the refused source.
-  path : String
+  /// Display origin of the refused source.
+  origin : PackOrigin
   /// The rule layer that owned the refused source.
   layer : LayerOrigin
   /// Whether the refused source was a YAML rule pack or standalone `.rego`
@@ -116,25 +212,25 @@ pub struct RefusedSource {
 }
 
 ///|
-/// Returns the human-readable refusal message for this source, naming its path
-/// and exact limit or cause.
+/// Returns the human-readable refusal message for this source, naming its
+/// origin and exact limit or cause.
 pub fn RefusedSource::message(self : RefusedSource) -> String {
-  self.refusal.message(self.path)
+  self.refusal.message(self.origin)
 }
 
 ///|
 /// Converts this refused source into an OKF pack issue for reporting under
 /// `rule-pack-invalid`.
 pub fn RefusedSource::to_issue(self : RefusedSource) -> @okf.Issue {
-  @okf.Issue::pack(self.path, self.message())
+  @okf.Issue::pack(self.origin.to_string(), self.message())
 }
 
 ///|
 /// A candidate source that passed every admission limit and compiled.
 #derive(Eq, Debug)
 pub struct AdmittedSource[T] {
-  /// Display path of the admitted source.
-  path : String
+  /// Display origin of the admitted source.
+  origin : PackOrigin
   /// The rule layer that owns this source.
   layer : LayerOrigin
   /// Whether this source is a YAML rule pack or standalone `.rego` policy.
@@ -179,34 +275,6 @@ fn loader_utf8_byte_len(text : String) -> Int64 {
 }
 
 ///|
-fn loader_metadata_get(
-  mv : @ast.MetadataValue?,
-  key : String,
-) -> @ast.MetadataValue? {
-  match mv {
-    Some(@ast.Mapping(entries)) =>
-      entries.iter().find_first(e => e.0 == key).map(e => e.1)
-    _ => None
-  }
-}
-
-///|
-fn loader_mapping_get(
-  entries : Array[(String, Int32, Node)],
-  key : String,
-) -> Node? {
-  entries.iter().find_first(e => e.0 == key).map(e => e.2)
-}
-
-///|
-fn loader_mapping_has_key(
-  entries : Array[(String, Int32, Node)],
-  key : String,
-) -> Bool {
-  entries.iter().any(e => e.0 == key)
-}
-
-///|
 /// Counts `classify:` entries in a YAML rule pack that declare a `rego:` key,
 /// without compiling any Rego module. Returns `0` when the YAML cannot be
 /// parsed or does not have a valid `classify:` sequence so that normal pack
@@ -214,13 +282,10 @@ fn loader_mapping_has_key(
 pub fn count_yaml_pack_rego_classifiers(text : String) -> Int32 {
   let tree = parse_tree(text) catch { _ => return 0 }
   guard tree is Some(Mapping(entries, _)) else { return 0 }
-  guard loader_mapping_get(entries, "classify") is Some(Seq(items, _)) else {
-    return 0
-  }
+  guard get(entries, "classify") is Some(Seq(items, _)) else { return 0 }
   let mut count = 0
   for item in items {
-    if item is Mapping(rule_entries, _) &&
-      loader_mapping_has_key(rule_entries, "rego") {
+    if item is Mapping(rule_entries, _) && get(rule_entries, "rego") is Some(_) {
       count += 1
     }
   }
@@ -229,9 +294,9 @@ pub fn count_yaml_pack_rego_classifiers(text : String) -> Int32 {
 
 ///|
 /// Counts rules in a standalone `.rego` policy that declare
-/// `custom.okf.classifier` in `# METADATA`, without compiling the Rego module.
-/// Returns `0` when the module cannot be parsed so that normal policy loading
-/// reports the syntax error.
+/// `custom.okf.classifier` in rule-scope `# METADATA`, without compiling the
+/// Rego module. Returns `0` when the module cannot be parsed so that normal
+/// policy loading reports the syntax error.
 pub fn count_rego_policy_classifiers(text : String) -> Int32 {
   if text.trim(chars=" \t\r\n").is_empty() {
     return 0
@@ -240,8 +305,11 @@ pub fn count_rego_policy_classifiers(text : String) -> Int32 {
   let mut count = 0
   for ast_rule in mod.rules() {
     for ann in ast_rule.annotations() {
-      let okf_meta = loader_metadata_get(ann.custom(), "okf")
-      if loader_metadata_get(okf_meta, "classifier") is Some(_) {
+      if ann.scope() != @ast.AnnotationScope::Rule {
+        continue
+      }
+      let okf_meta = metadata_map_get(ann.custom(), "okf")
+      if metadata_map_get(okf_meta, "classifier") is Some(_) {
         count += 1
       }
     }
@@ -250,7 +318,7 @@ pub fn count_rego_policy_classifiers(text : String) -> Int32 {
 }
 
 ///|
-fn loader_default_classifier_count(
+fn loader_count_classifiers(
   candidate : CandidateSource,
   text : String,
 ) -> Int32 {
@@ -263,143 +331,196 @@ fn loader_default_classifier_count(
 ///|
 fn loader_record_refusal(
   candidate : CandidateSource,
+  layer : LayerOrigin,
   refusal : AdmissionRefusal,
   refused : Array[RefusedSource],
   failed_root_sources : Array[RefusedSource],
 ) -> Unit {
   let entry : RefusedSource = {
-    path: candidate.path,
-    layer: candidate.layer,
+    origin: candidate.origin,
+    layer,
     kind: candidate.kind,
     refusal,
   }
   refused.push(entry)
-  if candidate.layer == PolicyRoot {
+  if layer == PolicyRoot {
     failed_root_sources.push(entry)
   }
 }
 
 ///|
-/// Loads candidate rule sources strictly in plan order under the fixed
-/// `ADMIT-1` admission limits:
+fn[T] loader_admit_one(
+  candidate : CandidateSource,
+  layer : LayerOrigin,
+  slot_index : Int32,
+  total_classifiers : Int32,
+  compile : (CandidateSource, LayerOrigin, String) -> Result[T, String],
+  admitted : Array[AdmittedSource[T]],
+  refused : Array[RefusedSource],
+  failed_root_sources : Array[RefusedSource],
+) -> Int32 {
+  // Rule 1: 256 source slots; every candidate consumes a slot.
+  if slot_index >= admission_max_sources {
+    loader_record_refusal(
+      candidate,
+      layer,
+      TooManySources(limit=admission_max_sources),
+      refused,
+      failed_root_sources,
+    )
+    return total_classifiers
+  }
+  // Rule 2: 262,144 byte limit checked before opening/reading.
+  let reported_bytes = candidate.size.bytes()
+  if reported_bytes > admission_max_source_bytes {
+    loader_record_refusal(
+      candidate,
+      layer,
+      SourceTooLarge(
+        size_bytes=reported_bytes,
+        limit_bytes=admission_max_source_bytes,
+      ),
+      refused,
+      failed_root_sources,
+    )
+    return total_classifiers
+  }
+  // Rule 3: read text and re-check UTF-8 byte length defensively.
+  let text = match (candidate.read_text)() {
+    Ok(s) => s
+    Err(msg) => {
+      loader_record_refusal(
+        candidate,
+        layer,
+        ReadFailed(msg),
+        refused,
+        failed_root_sources,
+      )
+      return total_classifiers
+    }
+  }
+  let actual_bytes = loader_utf8_byte_len(text)
+  if actual_bytes > admission_max_source_bytes {
+    loader_record_refusal(
+      candidate,
+      layer,
+      SourceTooLarge(
+        size_bytes=actual_bytes,
+        limit_bytes=admission_max_source_bytes,
+      ),
+      refused,
+      failed_root_sources,
+    )
+    return total_classifiers
+  }
+  // Rule 4: count Rego classifiers from real YAML/Rego metadata before compiling.
+  let classifier_count = loader_count_classifiers(candidate, text)
+  let projected = total_classifiers.to_int64() + classifier_count.to_int64()
+  if projected > admission_max_rego_classifiers.to_int64() {
+    let reported_count = if projected > 2147483647L {
+      2147483647
+    } else {
+      projected.to_int()
+    }
+    loader_record_refusal(
+      candidate,
+      layer,
+      TooManyRegoClassifiers(
+        count=reported_count,
+        limit=admission_max_rego_classifiers,
+      ),
+      refused,
+      failed_root_sources,
+    )
+    return total_classifiers
+  }
+  // Rule 5: compile and commit only on success.
+  match compile(candidate, layer, text) {
+    Ok(compiled) => {
+      admitted.push({
+        origin: candidate.origin,
+        layer,
+        kind: candidate.kind,
+        compiled,
+        classifier_count,
+      })
+      total_classifiers + classifier_count
+    }
+    Err(msg) => {
+      loader_record_refusal(
+        candidate,
+        layer,
+        ParseOrCompileFailed(msg),
+        refused,
+        failed_root_sources,
+      )
+      total_classifiers
+    }
+  }
+}
+
+///|
+/// Loads candidate rule sources strictly in rule-plan order (`PolicyRoot`, then
+/// each `BundleLayer` in order, then `CommandLine`) under the fixed `ADMIT-1`
+/// admission limits:
 ///
 /// 1. Every candidate consumes one of the 256 source slots, including refused
 ///    candidates; candidates at slot index 256 or greater are refused without
 ///    opening or compiling.
-/// 2. Candidates with `size_bytes > 262144` are refused without reading or
+/// 2. Candidates with `size.bytes() > 262144` are refused without reading or
 ///    compiling.
 /// 3. After reading, the loader re-checks the UTF-8 byte length defensively
 ///    and refuses texts larger than 262144 bytes without compiling.
-/// 4. Before compiling, the loader counts Rego classifiers in the text and
-///    refuses the entire source without compiling if admitting it would exceed
-///    128 Rego classifiers.
-/// 5. Otherwise the loader invokes `compile(candidate, text)`, adding the
+/// 4. Before compiling, the loader counts Rego classifiers from real YAML or
+///    rule-scope Rego `# METADATA` and refuses the entire source without
+///    compiling if admitting it would exceed 128 Rego classifiers.
+/// 5. Otherwise the loader invokes `compile(candidate, layer, text)`, adding the
 ///    classifier count only on success.
 pub fn[T] load_plan_sources(
-  candidates : ReadOnlyArray[CandidateSource],
-  compile : (CandidateSource, String) -> Result[T, String],
-  count_classifiers? : (CandidateSource, String) -> Int32,
+  candidates : PlanSourceCandidates,
+  compile : (CandidateSource, LayerOrigin, String) -> Result[T, String],
 ) -> PlanLoadResult[T] {
-  let counter = match count_classifiers {
-    Some(f) => f
-    None => loader_default_classifier_count
-  }
   let admitted : Array[AdmittedSource[T]] = []
   let refused : Array[RefusedSource] = []
   let failed_root_sources : Array[RefusedSource] = []
+  let mut slot_index = 0
   let mut total_classifiers = 0
-  for slot_index in 0..<candidates.length() {
-    let candidate = candidates[slot_index]
-    // Rule 1: 256 source slots; every candidate consumes a slot.
-    if slot_index >= admission_max_sources {
-      loader_record_refusal(
-        candidate,
-        TooManySources(limit=admission_max_sources),
-        refused,
+  for candidate in candidates.root {
+    total_classifiers = loader_admit_one(
+      candidate,
+      LayerOrigin::PolicyRoot,
+      slot_index,
+      total_classifiers,
+      compile,
+      admitted,
+      refused,
+      failed_root_sources,
+    )
+    slot_index += 1
+  }
+  for bundle_entry in candidates.bundles {
+    let (label, sources) = bundle_entry
+    let layer = LayerOrigin::BundleLayer(label)
+    for candidate in sources {
+      total_classifiers = loader_admit_one(
+        candidate, layer, slot_index, total_classifiers, compile, admitted, refused,
         failed_root_sources,
       )
-      continue
+      slot_index += 1
     }
-    // Rule 2: 262,144 byte limit checked before opening/reading.
-    if candidate.size_bytes > admission_max_source_bytes {
-      loader_record_refusal(
-        candidate,
-        SourceTooLarge(
-          size_bytes=candidate.size_bytes,
-          limit_bytes=admission_max_source_bytes,
-        ),
-        refused,
-        failed_root_sources,
-      )
-      continue
-    }
-    // Rule 3: read text and re-check UTF-8 byte length defensively.
-    let text = match (candidate.read_text)() {
-      Ok(s) => s
-      Err(msg) => {
-        loader_record_refusal(
-          candidate,
-          ReadFailed(msg),
-          refused,
-          failed_root_sources,
-        )
-        continue
-      }
-    }
-    let actual_bytes = loader_utf8_byte_len(text)
-    if actual_bytes > admission_max_source_bytes {
-      loader_record_refusal(
-        candidate,
-        SourceTooLarge(
-          size_bytes=actual_bytes,
-          limit_bytes=admission_max_source_bytes,
-        ),
-        refused,
-        failed_root_sources,
-      )
-      continue
-    }
-    // Rule 4: count Rego classifiers before compiling.
-    let raw_count = counter(candidate, text)
-    let classifier_count = if raw_count < 0 { 0 } else { raw_count }
-    let projected = total_classifiers.to_int64() + classifier_count.to_int64()
-    if projected > admission_max_rego_classifiers.to_int64() {
-      let reported_count = if projected > 2147483647L {
-        2147483647
-      } else {
-        projected.to_int()
-      }
-      loader_record_refusal(
-        candidate,
-        TooManyRegoClassifiers(
-          count=reported_count,
-          limit=admission_max_rego_classifiers,
-        ),
-        refused,
-        failed_root_sources,
-      )
-      continue
-    }
-    // Rule 5: compile and commit only on success.
-    match compile(candidate, text) {
-      Ok(compiled) => {
-        total_classifiers += classifier_count
-        admitted.push({
-          path: candidate.path,
-          layer: candidate.layer,
-          kind: candidate.kind,
-          compiled,
-          classifier_count,
-        })
-      }
-      Err(msg) =>
-        loader_record_refusal(
-          candidate,
-          ParseOrCompileFailed(msg),
-          refused,
-          failed_root_sources,
-        )
-    }
+  }
+  for candidate in candidates.command_line {
+    total_classifiers = loader_admit_one(
+      candidate,
+      LayerOrigin::CommandLine,
+      slot_index,
+      total_classifiers,
+      compile,
+      admitted,
+      refused,
+      failed_root_sources,
+    )
+    slot_index += 1
   }
   {
     admitted: ReadOnlyArray::from_array(admitted),
