@@ -40,7 +40,7 @@ The worked example: an agent starts a campaign of three changes at night. No use
 - No measurement gets a value that the record of GitHub cannot support. A run or a job with an unclear record has a count of its own.
 - An agent reads the report without a parser for text.
 - A report never comes from a part of the runs, the jobs or the open pull requests.
-- The guide and the script cannot name different measurements.
+- The guide and the script cannot name different measurements: a test compares the two lists of names in both directions.
 
 **Non-Goals:**
 
@@ -50,7 +50,7 @@ The worked example: an agent starts a campaign of three changes at night. No use
 
 ### FLOW-1. The requirements describe the guide, and the guide keeps the rules
 
-`SOFTWARE_FACTORY.md` is the source of truth for the delivery flows. The requirements of `tooling/software-factory` say what the guide must contain, in the style of `tooling/ui-design-agent`. They do not copy the rules of a flow. A change to a rule of the campaign flow thus needs no change to a requirement, unless it removes one of the points that the requirements name.
+`SOFTWARE_FACTORY.md` is the source of truth for the delivery flows. The requirements of `tooling/software-factory` say what the guide must contain, in the style of `tooling/ui-design-agent`. They do not copy the details of a flow. Some requirements and scenarios still state a rule, such as the push that has the ticks of the tasks. A change to such a rule changes the guide and the requirement in the same pull request, and the guide says so in `Changes to the factory`. A change to a detail that no requirement states changes only the guide.
 
 A review checks most of these requirements. One test checks the points that drift without a signal (DOC-1).
 
@@ -82,14 +82,18 @@ A task must not need text in the description of a pull request, because the firs
 
 The script reads GitHub only through `gh`, as the release scripts do. It needs no token of its own, and a person who can run `gh` can run the script. The reads are:
 
-1. `gh repo view --json nameWithOwner`, for the name in the report and in the other reads.
+1. `gh repo view --json nameWithOwner`, for the name in the report and in the other reads. This command takes the repository of the checkout, and it does not read `GH_REPO` (trial with `gh` 2.106.1 on 2026-12-07). The script thus measures the repository of the checkout, and each later read uses the owner and the name of that answer, not `{owner}` and `{repo}` of `gh api`.
 2. The runs of the workflow `ci.yml`: `gh api` on `actions/workflows/ci.yml/runs` with `created=<from>..<to>`, `per_page=100` and the number of the page.
 3. The jobs of each run of the window, also of a run that is queued or in progress: `gh api` on `actions/runs/<id>/attempts/<attempt>/jobs` with `per_page=100` and the number of the page. The attempt is the `run_attempt` that the list of the runs gave.
-4. The pull requests: `gh api graphql`, with a cursor for each page of 100. One list has the open pull requests and their `totalCount`. One list has the closed and merged pull requests, with the newest change first. The script reads this list until a pull request has its last change before the window.
+4. The pull requests: `gh api graphql`, with a cursor for each page of 100. One list has the open pull requests and their `totalCount`, for the gauge of open pull requests. One list has the pull requests of all states in the order of their creation, oldest first, with their `totalCount`. The script reads this list to its last page.
 
-Each pull request gives its number, `isDraft`, `createdAt`, `closedAt`, `updatedAt` for its last change, the name of its head branch and the name of its head repository. The trial on 2026-12-07 read these fields with one query.
+Each pull request gives its number, `isDraft`, `createdAt`, `closedAt`, the name of its base branch, the name of its head branch and its head repository. The head repository can be `null` in GraphQL, for example after a fork was removed, so the script parses it as optional. The trial on 2026-12-07 read these fields with one query.
+
+The creation time of a pull request does not change, so a change to a pull request during the read does not move it to a different page. A pull request made during the read comes after the last row that the first page counted, and the script ignores each pull request made in the second of the start of the script or later. An order by the last change does not have this property: in the review, a pull request that changed between two pages moved in front of the cursor, and the list then ended without it.
 
 The script does at most 8 reads of step 3 at the same time. It sends no write request and writes no file.
+
+Alternative: the closed pull requests with the newest change first, read until a change before the window. It reads fewer pages, but a change between two pages can hide a pull request (see above).
 
 Alternative: `gh pr list` and the default page of the jobs. Each of them returns 30 rows, so the number of open pull requests stops at 30 when the queue grows.
 
@@ -133,12 +137,21 @@ A cancelled job with no `runner_id` is thus not measured. GitHub cancelled it be
 **Kind of a run.** A completed run with one attempt that was not cancelled has one kind:
 
 - Full: at most half of its jobs are skipped.
-- Light: more than half of its jobs are skipped, and the run passed.
+- Light: more than half of its jobs are skipped, and the run passed. A light run is not always a run of lint and validate only. CI keeps a separate record for the macOS smoke tests, so a light run can also run them. Run `47451590127` passed in 355 seconds with 10 of 15 jobs skipped, and two of the jobs that ran were macOS smoke tests. The text report and the guide say this for `run_time.light`.
 - Unknown scope: more than half of its jobs are skipped, and the run did not pass. A failure of the first job skips the other jobs, so the jobs cannot show the scope.
 
 The rule uses no name of a job, so a new job in `ci.yml` needs no change to the script.
 
-**Pull request of a run.** A run of the event `pull_request` belongs to a pull request when the head repository and the head branch are equal, and the `created_at` of the run is from the `createdAt` of the pull request through its `closedAt`. An open pull request has no `closedAt`. A run that belongs to exactly one pull request counts for the number of that pull request. In the trial, each of the 112 runs got exactly one of 47 pull requests.
+**Pull request of a run.** The script finds the pull request of a run of the event `pull_request` in two steps:
+
+1. The field `pull_requests` of the run. When it names exactly one pull request, the run belongs to it. In the trial, this field was empty for each of the 112 runs, because each pull request was closed at the time of the read. A fixture tests the step.
+2. Else a match by name: each pull request with the base branch `main`, the head repository and the head branch of the run, whose `createdAt` is not after the `created_at` of the run and whose `closedAt` is not before it. An open pull request has no `closedAt`. A pull request with no head repository gets no run by this step.
+
+The base branch is `main` because `ci.yml` runs only for a pull request to `main`. A test of the script reads `../.github/workflows/ci.yml` and fails when the branches of the `pull_request` event are not `[main]`. The base branch is its current value, because GitHub gives no history of it in this query.
+
+A run that belongs to exactly one pull request counts for the number of that pull request. In the trial, each of the 112 runs got exactly one of 47 pull requests.
+
+`runs_per_pull_request` has one value for each pull request with at least one run in the window. A pull request that was open in the window and had no run gives no value. In the review, pull request 49 was open on 2026-12-04 and had no run that day. The open question below asks if the owner wants a value 0 for such a pull request.
 
 | Name in the report | Definition | Runs and jobs that count |
 | --- | --- | --- |
@@ -148,7 +161,7 @@ The rule uses no name of a job, so a new job in `ci.yml` needs no change to the 
 | `job_wait` | `started_at` minus `created_at`, for `all` and for each system | Started jobs |
 | `jobs_without_machine` | `completed_at` minus `created_at`, for each system | Jobs without a machine |
 | `jobs` | `total`, `skipped`, `carried_over`, `waiting` and `not_measured` | All jobs that the script read |
-| `runs_per_pull_request` | The number of runs of each pull request number | Runs of the event `pull_request` with exactly one pull request |
+| `runs_per_pull_request` | The number of runs of each pull request number | Pull requests with at least one run of the event `pull_request` that belongs only to them |
 | `runs_without_pull_request` | The number of these runs | Runs of the event `pull_request` with no pull request or with more than one |
 | `open_pull_requests` | `total` and `draft` | Open pull requests at the time of the read |
 
@@ -168,22 +181,20 @@ Alternative for a run with more attempts: the time of its last attempt. A rerun 
 
 ### MET-3. A window of days, and no report from a part of a list
 
-`--days <n>` selects the window, from 1 to 90. The default is 14 days. The window ends at the time of the start of the script, and the pure code gets that time as a value. The `created` filter has both ends, so a run that GitHub makes during the reads is not in the list.
+`--days <n>` selects the window, from 1 to 90. The default is 14 days. GitHub gives each time in full seconds, and a `created` filter includes both of its limits. The window is thus a set of full UTC seconds: it ends at the start of the second in which the script started, and does not include that second. The read of the runs gives the first second of the window and the second before its end as the two limits. A run that GitHub makes in the second of the start, or later, is not in the list. In the review, a filter with the same second at both limits returned the run of that second. The pure code gets the start of the script as a value.
 
 A list is complete when the script has as many different identifiers as the first page of the list gives:
 
 - Runs: the `total_count` of the first page. A number larger than 1000 stops the script before the next page, because GitHub returns at most 1000 runs for this filter. The script tells the caller to select fewer days.
 - Jobs of a run: the `total_count` of the first page.
 - Open pull requests: the `totalCount` of the first page.
-- Closed pull requests: this list has no number for the window. It is complete when a pull request has its last change before the window, or the list has no next page.
+- Pull requests of all states: the `totalCount` of the first page. A pull request made during the read can add a row. The script reads to the last page and needs at least that number of different pull requests.
 
 The script uses the number of the first page only. A later page can give the number 0 with no rows. When a list is not complete, or a read fails, the script prints no report and ends with the exit code 1. A report from a part of a list gives wrong medians, and a reader cannot see that.
 
 The owner decided on 2026-12-07 that a report stops at one failed read, with no second try. The person or the agent runs the script again. A report of the default window has about 165 reads, so one failed read stops it.
 
-The cost is one read for each run, for a run with at most 100 jobs. For the 158 runs of the default window, the trial took 29 seconds with 8 reads at the same time.
-
-Assumption: an event that starts a run of a pull request also sets the last change of that pull request. The closed list then has each pull request with a run in the window. A run that gets no pull request shows in `runs_without_pull_request`.
+The cost is one read for each run, for a run with at most 100 jobs, and one read for each 100 pull requests of the repository. For the 158 runs of the default window, the trial took 29 seconds with 8 reads at the same time. The list of all pull requests grows with the history of the repository; at about 90 pull requests on 2026-12-07, it is one page.
 
 Alternative: the retry of `scripts/release.mbtx`. A rule that two scripts need must be one shared block with a test of equal copies. That is more than this script needs for a read that a caller can repeat.
 
@@ -237,7 +248,7 @@ The values of this example come from the trial of 2026-12-07, with a scratch pro
 - `format` is 1. A change that removes or renames a field gives a new number. A new field does not.
 - The text report has the same names, one line for each group.
 - A report has no author, no name of a branch, no number and no title of a pull request. The script does not ask GitHub for an author. It reads the head branch and the number of a pull request only to count the runs.
-- The report has the name of the repository. A person can thus see when `GH_REPO` or a remote of the checkout selects a different repository. For a fork, this name contains the login of its owner. That is the one name that the report needs.
+- The report has the name of the repository. A person can thus see which repository the checkout selected. For a fork, this name contains the login of its owner. That is the one name of a person that a report can have, and the proposal says so.
 - With `--json`, standard output has the document and nothing else. Each message for a person goes to standard error.
 
 Alternative: a list of the pull requests with their runs. It adds names of branches to the report, and the selection of a flow does not need them.
@@ -262,8 +273,17 @@ The script parses each input one time into a typed value: the arguments into a w
 | First page with the number 1400; first page with the number 2500 | Made for the test | No report, and the text about fewer days |
 | First page with 158 and 100 rows, second page with 0 and no rows | Made for the test | No report |
 | Two pages with one run two times | Made for the test | No report |
+| Light run that passed in 355 seconds with 10 of 15 jobs skipped and two macOS smoke jobs | Run `47451590127` | A value of 355 in `run_time.light` |
+| Run in the second of the start of the script | Made for the test | The run is not in the window |
+| A pull request that changes between the first and the second page of pull requests | Made for the test | The pull request gets its runs |
+| An open draft pull request with `"headRepository": null` | Made for the test | It is in `open_pull_requests.total` and `draft`, and the script does not stop |
+| A run that names one pull request in `pull_requests`, and a second pull request with the same head branch | Made for the test | The run belongs to the named pull request |
+| Two open pull requests with one head branch, to `main` and to `release/0.9` | Made for the test | The run belongs to the pull request to `main` |
+| Pull request 49, open on 2026-12-04 with no run that day | Review of round 2 | No value in `runs_per_pull_request` |
 
-`mise run test:scripts` finds the feature file by the name of the script. No test starts `gh` or reads the network, so a setting of the machine cannot change a result. The tests are in `scripts/features/` and not in `tests/<area>-acceptance/`, because a `.mbtx` script is not a package and `moon test` of the workspace does not include it.
+`mise run test:scripts` finds the feature file by the name of the script, and then runs `moon test` on the script. That runs only the tests that the script declares. The review showed that a script with a feature file and no test that runs it passes with 0 tests (issue `moonbase-uyx` tracks this fault of the runner). The script thus has a named test, `factory metrics feature`, that runs `features/factory_metrics.feature` with `@moonspec.run_or_fail`, as `scripts/ci-scope.mbtx` does. Task 2.1 proves that this test runs: in a local copy, one expected exit code of a scenario is inverted, and the test must fail.
+
+No test starts `gh` or reads the network, so a setting of the machine cannot change a result. The tests are in `scripts/features/` and not in `tests/<area>-acceptance/`, because a `.mbtx` script is not a package and `moon test` of the workspace does not include it.
 
 The shell part has no test of its own. A task runs the script one time against GitHub on the system of the developer ([tasks.md](tasks.md)).
 
@@ -274,9 +294,9 @@ The names of the first column of the last table in [MET-2](#met-2-each-measureme
 The test reads `../AGENTS.md` and `../SOFTWARE_FACTORY.md`, and it looks only in the part that must have the text:
 
 - In `AGENTS.md`: the rows of the table below the heading that starts with `## Read on demand`, to the next heading of level 2. One row must have a link to `SOFTWARE_FACTORY.md`, and the file must exist.
-- In the guide: the text from the heading `## Metrics` to the next heading of level 2. It must have the text `factory:metrics` and each name of the list in backticks.
+- In the guide: the text from the heading `## Metrics` to the next heading of level 2. It must have the text `factory:metrics` and one table of the measurements. The first column of that table has each name in backticks. The test compares the names of that column with the list of the script in both directions, and names each missing and each extra name.
 
-The failure names the missing text, or the missing heading. One pure function finds a part of a text, and its tests use text that the test makes: a table without the row while a different section has the link, and a guide with a name only in a different section. Each of them must fail.
+The failure names the missing text, or the missing heading. One pure function finds a part of a text, and its tests use text that the test makes: a table without the row while a different section has the link, a guide with a name only in a different section, and a guide with an extra name that the script does not report. Each of them must fail.
 
 `scripts/ci-scope.mbtx` has the precedent: its tests read `ci.yml` to check the list of `ci-ok`.
 
@@ -291,14 +311,18 @@ Alternative: a check of the full text of the guide. Each edit of the guide then 
 | GitHub changes or removes a field | The parser gives a typed error that names the field, and the script ends with the exit code 1. The feature file has the JSON form that the script expects. |
 | GitHub gives a job a form that no rule knows | The job is not measured and has a count. A large `jobs.not_measured` shows that the rules need a new class. |
 | The rule for a light run gives a wrong kind after a change to `ci.yml` | The rule is one pure function. A run that did not pass never becomes light. A workflow in which a full run skips more than half of its jobs needs a new rule. |
-| Two open pull requests have the same head branch, with different base branches | A run of that branch belongs to more than one pull request. It shows in `runs_without_pull_request`, and no pull request gets a wrong number of runs. |
+| Two open pull requests to `main` have the same head branch | A run of that branch belongs to more than one pull request. It shows in `runs_without_pull_request`, and no pull request gets a wrong number of runs. |
+| The base branch of a pull request changed after its runs | The match by name uses the current base branch. A run can then get no pull request, and it shows in `runs_without_pull_request`. |
+| The list of all pull requests grows | One more read for each 100 pull requests. |
 | A period with few runs gives numbers that mean little | Each group has its `count`. The later thresholds must give a minimum count. |
 | One of about 165 reads fails | The script prints the failed command and no report. The caller starts it again or selects fewer days. |
 | GitHub limits the rate of the reads | 8 reads at the same time, and one read for each run. The limit of a login is 5000 reads in an hour, and a report of the default window uses about 165. |
 | A window of many days has more than 1000 runs | The script stops and tells the caller to select fewer days. At the rate of 158 runs in 14 days, a window of 90 days has about 1000 runs. |
-| A person runs the script in a fork | The report has the name of the repository. |
+| A person runs the script in a fork | The report has the name of the repository of the checkout. `GH_REPO` does not change it. |
 
 ## Open Questions
 
 - Which measurements get a threshold, and which values. A later change decides this from the reports in the issues of the first campaigns.
 - If the thresholds need a minimum number of runs in the window. The same later change decides this.
+- Owner decision: does `runs_per_pull_request` include a value 0 for a pull request that was open in the window and had no run? This design gives no value for it. Recommendation: keep this. The measurement is the number of runs that one pull request causes, and a value 0 lowers the median without CI load. A count of such pull requests can come later.
+- Owner decision: does a light run with a macOS smoke job get a group of its own? This design keeps one group and says that it can include the macOS smoke tests. Recommendation: add the group `run_time.light_with_macos`, found from a started job with a `macos` label. It needs no name of a job, and it gives the cost of a run of lint and validate alone, which an agent compares with a full run.

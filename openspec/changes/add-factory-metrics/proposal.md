@@ -12,9 +12,9 @@ Example: an agent starts three related changes at night and cannot ask the owner
 - A new task script, `scripts/factory-metrics.mbtx`, with the mise task `factory:metrics`, reads the runs and the jobs of the CI workflow and the pull requests from GitHub and reports measurements for a window of days. It changes nothing in the repository and on GitHub.
 - The measurements are: the wait of a run before its first job starts, the time of a full run and of a light run, the wait of a job for a machine for each system of a runner, the jobs that got no machine, the number of runs for each pull request by its number, the cancelled runs, the runs that are queued or in progress, and the open pull requests.
 - A run or a job whose record cannot support a time has a count of its own, and no time: a run with more than one attempt, a failed run whose scope the jobs do not show, a job with the result of an earlier attempt, a job that GitHub cancelled before it waited, and a run of a pull request event that the script cannot give to one pull request.
-- The script reads each page of each list. It prints no report when a list is not complete.
-- The script prints a text report for a person and, with `--json`, one JSON document for an agent. A report has numbers only. It has no name of a person and no name of a branch.
-- A test of the script reads the table `Read on demand` of `AGENTS.md` and the `Metrics` section of `SOFTWARE_FACTORY.md`. It fails when the link to the guide is missing there, or when the section does not name the task and each measurement that the script reports.
+- The script reads each page of each list. It reads the pull requests of all states in the order of their creation, so a change during the read cannot hide one. It prints no report when a list is not complete.
+- The script prints a text report for a person and, with `--json`, one JSON document for an agent. A report has numbers and the name of the repository. It has no author of a run or of a pull request, no name of a branch, and no number or title of a pull request. The name of the repository can contain a login: for a fork that a person owns, it is `<login>/<name>`.
+- A test of the script reads the table `Read on demand` of `AGENTS.md` and the `Metrics` section of `SOFTWARE_FACTORY.md`. It fails when the link to the guide is missing there, when the section does not name the task, or when the table of measurements in the section and the script do not have the same names.
 - The `Metrics` section of `SOFTWARE_FACTORY.md` changes: it names the task and each measurement. It keeps the rule for an agent without a user while the guide has no thresholds.
 
 Out of scope:
@@ -26,7 +26,7 @@ Out of scope:
 - Measurements of the Release, Site and other workflows.
 - Measurements of the cost in tokens of an agent.
 - A second try after a failed read from GitHub.
-- A read of the log of a job. The scope of a failed run is only there, so such a run has a count and no time.
+- A read of the log of a job. The scope of a failed run in which more than half of the jobs were skipped is only there, so such a run has a count and no time. A failed run with at most half of its jobs skipped is a full run and has its time.
 - A change to the pre-push hook of `lefthook.yml`.
 
 ## Capabilities

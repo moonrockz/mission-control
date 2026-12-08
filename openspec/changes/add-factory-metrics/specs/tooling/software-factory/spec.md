@@ -19,6 +19,13 @@ The repository SHALL have one guide, `SOFTWARE_FACTORY.md`, that lists the parts
 - **WHEN** a reader looks in the guide for the rules of the code review
 - **THEN** the guide names the skill `code-review` and the place of the file of a skill, `.agents/skills/<name>/SKILL.md`
 
+### Requirement: Rules in a guide and in a requirement
+WHEN a requirement or a scenario of this capability states a rule of a delivery flow, the guide SHALL tell a contributor to change the requirement in the same pull request as the rule in the guide.
+
+#### Scenario: Time of the ticks
+- **WHEN** a contributor changes the push of the integration pull request that has the ticks of the tasks
+- **THEN** the same pull request changes the guide and the requirement `Evidence of a task`
+
 ### Requirement: Delivery flows
 The guide SHALL define the standard flow, with one pull request for one change, as the default flow. The guide SHALL define the campaign flow, which delivers a group of related changes in one requirements pull request, one integration pull request for each landing wave, and one release pull request. The guide SHALL state that the integration branch of a wave passes the `Strict` gate before its pull request opens.
 
@@ -121,8 +128,16 @@ The guide SHALL state the CI runs that each pull request of the campaign flow ca
 - **THEN** the guide gives two full runs for it: one for the pull request and one for the push to `main`
 
 #### Scenario: Later push with the same code
-- **WHEN** the full run of an integration pull request passed, and a later push changes only a tick in `tasks.md`
+- **WHEN** an integration pull request comes from a branch of this repository, its full run passed, `main` did not move, and a later push changes only a tick in `tasks.md`
 - **THEN** the guide gives a light run for that push
+
+#### Scenario: Later push after main moved
+- **WHEN** the full run of an integration pull request passed, other code merged into `main`, and a later push changes only a tick in `tasks.md`
+- **THEN** the guide gives a full run for that push
+
+#### Scenario: Pull request from a fork
+- **WHEN** a pull request with code comes from a fork, and a later push changes only a tick in `tasks.md`
+- **THEN** the guide gives a full run for that push
 
 #### Scenario: Requirements pull request with a guide
 - **WHEN** a requirements pull request changes `openspec/changes/` and `SOFTWARE_FACTORY.md`
@@ -141,30 +156,37 @@ The guide SHALL state that, in the campaign flow, a run of a check on a system o
 
 #### Scenario: Evidence and not a gate
 - **WHEN** such a run passes on a macOS machine of a user
-- **THEN** `ci-ok` is still the gate for the merge, and the macOS smoke tests of CI are still the gate for the release
+- **THEN** `ci-ok` is still the gate for the merge, and the smoke tests of the Release workflow for macOS and Windows are still the gate for the publication
 
 #### Scenario: No name of a machine
 - **WHEN** a contributor adds a system of one user to the guide
 - **THEN** the text names the system, such as macOS, and not the machine
 
 ### Requirement: Metrics script
-The repository SHALL provide one task script, `scripts/factory-metrics.mbtx`, declared as the mise task `factory:metrics`, that reads the runs and the jobs of the CI workflow and the pull requests of this repository from GitHub and reports the measurements for a window of days. The metrics script SHALL use a window of 14 days when the caller gives no number of days. The metrics script SHALL change no file of the repository and nothing on GitHub.
-
-#### Scenario: Default window
-- **WHEN** a person runs `mise run factory:metrics`
-- **THEN** the script reports the measurements for the runs that GitHub made in the 14 days before the start of the script
-
-#### Scenario: Selected window
-- **WHEN** a person runs `mise run factory:metrics -- --days 7`
-- **THEN** the script reports the measurements for the runs of the last 7 days
-
-#### Scenario: Run made after the start of the script
-- **WHEN** GitHub makes a run after the script started
-- **THEN** the run is not in the window, and it does not change the report
+The repository SHALL provide one task script, `scripts/factory-metrics.mbtx`, declared as the mise task `factory:metrics`, that reads the runs and the jobs of the CI workflow and the pull requests of this repository from GitHub and reports the measurements for a window of days. The metrics script SHALL change no file of the repository and nothing on GitHub.
 
 #### Scenario: Read only
 - **WHEN** the script ends
 - **THEN** `git status --porcelain` shows the same files as before the run, and the script sent only read requests to GitHub
+
+### Requirement: Window of a report
+The metrics script SHALL use a window of full UTC seconds that ends at the start of the second in which the script started, and that does not include that second. The metrics script SHALL use a window of 14 days when the caller gives no number of days.
+
+#### Scenario: Default window
+- **WHEN** a person starts `mise run factory:metrics` at 19:10:00.400 UTC on 2026-12-07
+- **THEN** the window is from 19:10:00 on 2026-11-23 through 19:09:59 on 2026-12-07, and the read of the runs gives these two times as its limits
+
+#### Scenario: Selected window
+- **WHEN** a person runs `mise run factory:metrics -- --days 7`
+- **THEN** the script reports the measurements for the runs of the 7 days before the second in which it started
+
+#### Scenario: Run in the second of the start
+- **WHEN** the script starts at 18:35:58.200, and GitHub makes a run at 18:35:58.900 that has the creation time 18:35:58
+- **THEN** the run is not in the window, and it does not change the report
+
+#### Scenario: Run made after the start of the script
+- **WHEN** GitHub makes a run in a later second than the start of the script
+- **THEN** the run is not in the window, and it does not change the report
 
 ### Requirement: Attempt of a run
 The metrics script SHALL read the jobs of the last attempt of each run of the window, with the number of the attempt in the request. The metrics script SHALL report the number of runs with more than one attempt, and SHALL NOT give such a run a wait or a time of a run. The metrics script SHALL NOT measure a job whose start is before the start of the attempt, and SHALL count it as a result of an earlier attempt.
@@ -237,6 +259,10 @@ The metrics script SHALL class a run as a light run when the run passed and more
 - **WHEN** GitHub queues a run at 02:35:42, the run passes at 02:36:38, and 14 of its 16 jobs are skipped
 - **THEN** its time of 56 seconds is in the measurements for the light runs
 
+#### Scenario: Light run with the macOS smoke tests
+- **WHEN** a run passes in 355 seconds, 10 of its 15 jobs are skipped, and two of the jobs that ran are macOS smoke tests
+- **THEN** its time is in the measurements for the light runs, and the text report says that a light run can include the macOS smoke tests
+
 #### Scenario: Full run that fails in its first job
 - **WHEN** a run with 125 changed code files fails in its lint job after 62 seconds, and GitHub skips 14 of its 16 jobs
 - **THEN** the run is in the count of the runs with an unknown scope, and its 62 seconds are not in the light runs and not in the full runs
@@ -265,7 +291,11 @@ The metrics script SHALL report the number of runs of the window, the number of 
 - **THEN** the report gives 130 open pull requests and one draft
 
 ### Requirement: Runs for each pull request
-The metrics script SHALL report the number of runs that each pull request had in the window, where the number of the pull request identifies it. IF a run of a pull request event belongs to no pull request, or to more than one pull request, of the pull requests that the script read, THEN the metrics script SHALL count the run as a run without a pull request, and SHALL NOT add it to a pull request.
+The metrics script SHALL report, for each pull request with at least one run in the window, the number of its runs, where the number of the pull request identifies it. IF a run of a pull request event belongs to no pull request, or to more than one pull request, THEN the metrics script SHALL count the run as a run without a pull request, and SHALL NOT add it to a pull request.
+
+#### Scenario: Pull request without a run
+- **WHEN** pull request 49 is open during a window of one day, and it has no run in that window
+- **THEN** pull request 49 adds no value to the runs for each pull request
 
 #### Scenario: Three pushes to one pull request
 - **WHEN** one pull request has three runs in the window, and later pushes cancelled two of them
@@ -282,6 +312,21 @@ The metrics script SHALL report the number of runs that each pull request had in
 #### Scenario: Run without a pull request
 - **WHEN** a run of a pull request event has a branch, and no pull request that the script read has that branch at the time of the run
 - **THEN** the run is in the count of the runs without a pull request, and it adds nothing to the runs for each pull request
+
+### Requirement: Pull request of a run
+WHEN GitHub names exactly one pull request in a run, the metrics script SHALL give the run to it. IF GitHub names none or more, THEN the metrics script SHALL give the run to each pull request with the base branch `main`, the head repository and the head branch of the run, that was open at the time of the run. IF a pull request has no head repository, THEN the metrics script SHALL count it in the open pull requests and SHALL NOT give it a run by name.
+
+#### Scenario: Pull request that GitHub names
+- **WHEN** a run names pull request 52 in its list of pull requests, and pull request 53 has the same head branch
+- **THEN** the run belongs to pull request 52
+
+#### Scenario: One head branch and two base branches
+- **WHEN** a run names no pull request, and two open pull requests have its head branch, one with the base `main` and one with the base `release/0.9`
+- **THEN** the run belongs to the pull request with the base `main`
+
+#### Scenario: Pull request without a head repository
+- **WHEN** GitHub gives an open draft pull request with no head repository, because its fork was removed
+- **THEN** the report counts it in the open pull requests and the drafts, the script gives it no run by name, and the script does not stop
 
 ### Requirement: Summary values
 The metrics script SHALL give each group of times or counts as the number of its values, the median and the 90th percentile, both by the nearest-rank method, and the largest value, with each time in full seconds. IF a group has no value, THEN the metrics script SHALL give the number 0 for the group and no other value.
@@ -325,7 +370,7 @@ IF `gh` cannot start, has no login for GitHub, or a read from GitHub fails, THEN
 - **THEN** the script prints no report, and the exit code is 1
 
 ### Requirement: Complete reads
-The metrics script SHALL read each page of the runs, of the jobs of each run, and of the pull requests. IF the script read fewer different runs, jobs of a run, or open pull requests than the first page of that list gives, THEN the metrics script SHALL print no report, SHALL tell the caller to start the script again, and SHALL end with the exit code 1.
+The metrics script SHALL read each page of the runs, of the jobs of each run, and of the pull requests. IF the script read fewer different runs, jobs of a run, open pull requests or pull requests than the first page of that list gives, THEN the metrics script SHALL print no report, SHALL tell the caller to start the script again, and SHALL end with the exit code 1.
 
 #### Scenario: Two pages of runs
 - **WHEN** the first page of the runs gives 158 runs, and the two pages have 158 different runs
@@ -339,9 +384,17 @@ The metrics script SHALL read each page of the runs, of the jobs of each run, an
 - **WHEN** the first page gives 158 runs, and the two pages have 158 rows with one run two times
 - **THEN** the script has 157 different runs, prints no report, tells the caller to start the script again, and ends with the exit code 1
 
-#### Scenario: Closed pull requests on two pages
-- **WHEN** 130 closed pull requests changed in the window
-- **THEN** the script reads the pages of the closed pull requests until a pull request has its last change before the window, and each of the 130 pull requests can get its runs
+#### Scenario: Pull requests on three pages
+- **WHEN** the repository has 230 pull requests in all states
+- **THEN** the script reads three pages of pull requests in the order of their creation, to the last page, and each pull request that was open in the window can get its runs
+
+#### Scenario: Pull request that changes during the read
+- **WHEN** the script read the first page of pull requests, and then pull request C on the second page gets a change
+- **THEN** the second page still has C, and C gets its runs
+
+#### Scenario: Pull request made during the read
+- **WHEN** a new pull request opens after the script started
+- **THEN** the script ignores it for the runs of the window
 
 ### Requirement: Limit of the runs of a window
 IF the first page of the runs gives more than 1000 runs for the window, THEN the metrics script SHALL read no more page of the runs, SHALL print no report, SHALL tell the caller to select fewer days, and SHALL end with the exit code 1.
@@ -370,11 +423,15 @@ IF an argument is unknown, or the number of days is not a full number from 1 to 
 - **THEN** the script prints its usage and ends with the exit code 2
 
 ### Requirement: Guide and script agree
-IF the table `Read on demand` of `AGENTS.md` has no link to `SOFTWARE_FACTORY.md`, or the file of the link does not exist, THEN the tests of the task scripts SHALL fail. IF the `Metrics` section of the guide does not name the task `factory:metrics`, or does not name a measurement that the metrics script reports, THEN the tests of the task scripts SHALL fail and SHALL name the missing text.
+IF the table `Read on demand` of `AGENTS.md` has no link to `SOFTWARE_FACTORY.md`, or the file of the link does not exist, THEN the tests of the task scripts SHALL fail. IF the `Metrics` section of the guide does not name the task `factory:metrics`, or the names of its table of measurements are not the names that the metrics script reports, THEN the tests of the task scripts SHALL fail and SHALL name each missing or extra name.
 
 #### Scenario: New measurement without a line in the guide
 - **WHEN** a contributor adds a measurement to the script and does not name it in the `Metrics` section of the guide
 - **THEN** `mise run test:scripts` fails and names the measurement
+
+#### Scenario: Measurement that the script no longer reports
+- **WHEN** a contributor removes a measurement from the script and keeps its row in the table of the guide
+- **THEN** `mise run test:scripts` fails and names the extra measurement
 
 #### Scenario: Link removed from the table
 - **WHEN** a contributor removes the row with the link to `SOFTWARE_FACTORY.md` from the table `Read on demand`, and the section `Software factory` of `AGENTS.md` still has a link to the guide
