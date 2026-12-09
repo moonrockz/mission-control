@@ -1,6 +1,6 @@
 ---
 title: Extensions
-summary: Declare a WebAssembly module as an extension of Mission Control, give the permit for the extensions of a project, make an extension the structure provider of a file format, set the limits of a module, and find the cause of an extension that is unavailable.
+summary: Declare a WebAssembly module as an extension of Mission Control, give the permit for the extensions of a project, make an extension the structure provider of a file format or the classifier of a rule pack, set the limits of a module, and find the cause of an extension that is unavailable.
 order: 10
 ---
 # Extensions
@@ -225,6 +225,130 @@ This version has these limits:
 `tests/extension-guests/team_notes` is the module of the example, in MoonBit. In its
 format, the first line of a block is the title of a section, the lines after it are
 one paragraph, and an empty line ends the block.
+
+## A classifier
+
+A classifier rule of a rule pack gives facts to the parts of a document. An extension
+can be the classifier, so a team can write it in its own language and with its own
+libraries. The key `extension` of the classifier rule names the extension:
+
+```yaml
+# rules/notes.yaml
+pack: team-notes
+classify:
+  - name: release-note-fixes
+    in: { type: Release Note }
+    extension: team-facts
+rules:
+  - name: note-needs-fix
+    severity: error
+    select: { type: Release Note }
+    parts: { of: { type: Fix }, min: 1 }
+```
+
+```toml
+# mission-control.toml
+[kb]
+use = ["./rules/notes.yaml"]
+
+[kb.extensions.team-facts]
+file = "extensions/team-facts.wasm"
+```
+
+A classifier rule with the key `extension` has the key `name`, and it can have the key
+`in`. It has none of the keys `match`, `where`, `ignore-case`, `assert` and `rego`.
+The value is the name of a declared extension. A rule pack of the configuration, of a
+bundle or of the command line can have such a rule.
+
+The module exports `classify_v1`. Mission Control calls it one time for each document
+that the rule is in. The request is a JSON object with two keys:
+
+| Key | Value |
+| --- | --- |
+| `classifier` | the name of the classifier rule |
+| `view` | the document, as a Rego classifier at the same place of the same rule pack gets it as its input: `resource.facts`, `parts`, `lines` and `ranges`. [Rego classifiers and host limits](validate-knowledge.md#rego-classifiers-and-host-limits) describes it |
+
+The reply is a JSON object with the one key `facts`. Each fact object has the keys
+`part`, `key` and `value`, and it can have `start` and `end`, in code points of the
+text, for a fact about a range of a part. These are the fact objects of the output of
+a Rego classifier, and an `origin` key is refused. Each fact gets the origin of the
+rule layer of its rule pack.
+
+For this release note, the module of the example gives the fact `type: Fix` about the
+paragraph and the fact `ticket` about the range of the ticket:
+
+```markdown
+---
+type: Release Note
+---
+## Fixes
+
+PAY-1042 No crash on start.
+```
+
+```json
+{
+  "facts": [
+    { "part": "0.0", "key": "type", "value": "Fix" },
+    { "part": "0.0", "start": 37, "end": 45, "key": "ticket", "value": "PAY-1042" }
+  ]
+}
+```
+
+The rule `note-needs-fix` then finds one part with the type `Fix`, and `kb validate`
+reports nothing for the note. A release note without a ticket gets no fact, and the
+rule reports it.
+
+These rules apply:
+
+- **An export is a function of its request.** Write the module so that an equal
+  request gives an equal reply. Mission Control gives an equal request for an equal
+  rule name, an equal document and equal trusted facts of the classifiers before it.
+  A module that keeps state between its calls gives facts that depend on the order
+  and on the number of the documents.
+- **The order of the calls is fixed.** A validation calls the extension classifiers
+  before its first rule runs: the bundles in the order of their labels, the documents
+  of a bundle in the order of their paths, and the classifiers of one document in the
+  order of the rule plan.
+- **Each bundle has its own rule plan.** `kb validate` and the server make one rule
+  plan for each bundle when a rule source names an extension, and a rule plan calls
+  the extension only for the documents of its bundle. The two programs give the
+  extension equal requests in an equal order.
+- **A reply is used as a whole or not at all.** When one fact object is not valid,
+  the classifier gives no fact for that document.
+- **A rule plan has at most 32 extension classifiers.** The rule pack that goes above
+  the count is refused with the finding `rule-pack-invalid`, and the classifiers
+  before it run.
+- **The reply has the limits of a Rego classifier and at most 4194304 bytes.** The
+  call has the limits of the declaration.
+
+When the classifier fails for a document, the other classifiers still give their
+facts, and the document gets one fact `classifier-problem`. `kb validate` reports it
+with the error finding `rego-classifier-failed`, which is the finding of a failed Rego
+classifier. The message names the rule, the rule pack, the extension and the cause:
+
+| Cause | Example of the message |
+| --- | --- |
+| The call reached a limit | `release-note-fixes in rules/notes.yaml: extension team-facts: the call reached the instruction limit` |
+| The module reports an error | `... extension team-facts: it reported the error: bad ticket table` |
+| The module has no export `classify_v1` | ``... extension team-facts: it has no export `classify_v1` `` |
+| A fact object names no part of the document | ``... extension team-facts: unknown part `9` `` |
+| A range is outside its part | ``... extension team-facts: range 6..99 is outside part `0.0` `` |
+| The reply has a key that the contract does not have | ``... extension team-facts: the reply has the key `more`, which the contract does not have`` |
+
+An extension that is unavailable gives no fact and no `classifier-problem`: the rule
+plan has the one finding `extension-unavailable`. After the host stops a call port,
+the classifier gives no fact for each later document, and the rule plan has the one
+finding `extension-stopped`. The facts of the documents before the stop stay.
+
+The time of the calls of one call port together has the limit `total_ms`, with the
+default of 120000 milliseconds. A call port is for one extension in one rule layer of
+one rule plan. With 17 milliseconds for a call of a module with a JavaScript engine,
+the default lets about 7000 calls through one call port. A project with more
+documents in one bundle, or with a slower module, sets `total_ms` in the declaration
+of the extension, up to 3600000.
+
+`tests/extension-guests/team_facts` is the module of the example, in MoonBit.
 
 ## The limits
 
