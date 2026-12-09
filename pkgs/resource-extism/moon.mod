@@ -1,9 +1,9 @@
 name = "moonrockz/resource-extism"
 
-version = "0.12.0"
+version = "0.13.0"
 
 import {
-  "moonrockz/resource@0.12.0",
+  "moonrockz/resource@0.13.0",
   "moonrockz/expect@0.7.0",
   "moonrockz/extism@0.3.1",
   "moonbitlang/x@0.5.8",

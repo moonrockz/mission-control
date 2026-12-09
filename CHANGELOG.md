@@ -6,6 +6,37 @@ is 0.x, a minor release can contain breaking changes.
 
 <!-- git-cliff: end of header -->
 
+## [0.13.0] - 2026-12-09
+
+Mission Control 0.13.0 restores the load time of a large workspace. Since the fact-driven scoring of 0.11.0 ([#98](https://github.com/moonrockz/mission-control/pull/98)), the server did the same work again for each rule and each position in a document, and it answered no other request while it built the views of a workspace. On a workspace of 573 documents on Windows, 0.12.0 needed about 81 seconds to load the five workspace sections together, and the browser lost its connection before the last one arrived. 0.13.0 loads them in about 10 seconds, and the server answers a small request in about 2 seconds during that time. Scores, classifications, findings and freshness are the same as in 0.12.0.
+
+One request at a time now builds resource views, and the build gives other requests a turn after each document. The load of the rule plans and the steps after the build still run without a turn, so a workspace with very large documents can still hold the server for a while.
+
+The release also has the first wave of extensions. A WebAssembly module can now give Mission Control the outline of a file format that it does not know. A project declares the module under `kb.extensions.<name>` with a `structure` key, and the server command `read_resource_view` gives the parts of a file of that format, so a classifier rule gives its facts to these parts as for a Markdown file. A module gets no file, no network, no clock and no random source, and a call has limits for memory, instructions and time. A project loads its own module only with the permit `extensions.project = "allow"`. The host is the new module `moonrockz/resource-extism`, and the six native binaries have its engine. This wave has limits: rules and scores read only Markdown documents, no screen of the app opens a file of a declared format, and the wasm form of the command and the desktop shell have no extension host. The guide is `docs/guides/extensions.md`.
+
+For this repository's software factory, the release adds the delivery manager: an agent and a skill that run the `delivery-convergence` draft check at each delivery checkpoint and give one verdict (continue, cut the scope, or ask the owner one question).
+
+### 🚀 Features
+
+- *(factory)* Add the delivery manager ([#110](https://github.com/moonrockz/mission-control/pull/110)) by @DamianReeves
+- *(extensions)* Run WebAssembly extensions and use them as structure providers ([#123](https://github.com/moonrockz/mission-control/pull/123)) by @DamianReeves
+
+### 🐛 Bug fixes
+
+- *(server)* Restore the load time of a large workspace ([#112](https://github.com/moonrockz/mission-control/pull/112)) by @DamianReeves
+
+### 📚 Documentation
+
+- *(openspec)* Propose the extensions campaign ([#108](https://github.com/moonrockz/mission-control/pull/108)) by @DamianReeves
+- *(openspec)* Archive the delivery manager change ([#111](https://github.com/moonrockz/mission-control/pull/111)) by @DamianReeves
+- *(openspec)* Archive the situation ledger change ([#124](https://github.com/moonrockz/mission-control/pull/124)) by @DamianReeves
+
+### 🏗️ Build and CI
+
+- Provide unzip on the new Windows runner image ([#122](https://github.com/moonrockz/mission-control/pull/122)) by @DamianReeves
+
+**Full changelog**: https://github.com/moonrockz/mission-control/compare/v0.12.0...v0.13.0
+
 ## [0.12.0] - 2026-12-09
 
 Mission Control 0.12.0 introduces **AI Agent Enlistment** across the core runtime, CLI, server, and web UI, alongside the opt-in **Factory Situation and Verification Ledger**.
