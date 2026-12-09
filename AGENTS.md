@@ -17,6 +17,7 @@ Keep context focused by reading these references when your task enters their are
 | Designing, implementing, or reviewing Mission Control web UI in Rabbita and `rui` | [.agents/skills/ui-design/SKILL.md](.agents/skills/ui-design/SKILL.md) |
 | Visual direction, typography, and aesthetic craft for web UI | [.agents/skills/frontend-design/SKILL.md](.agents/skills/frontend-design/SKILL.md) |
 | Planning a campaign of more than one change, selecting a delivery flow, or changing how the guidance, skills, agents and automation fit together | [SOFTWARE_FACTORY.md](SOFTWARE_FACTORY.md) |
+| Working without a user, running a campaign, or reaching a delivery checkpoint: requirements written, review corrected, before a pull request, or before an unattended turn ends | [.agents/skills/delivery-manager/SKILL.md](.agents/skills/delivery-manager/SKILL.md) |
 | Adding, trialing, or promoting an executable factory check | [checks/README.md](checks/README.md) and the lifecycle in [SOFTWARE_FACTORY.md](SOFTWARE_FACTORY.md#factory-check-lifecycle) |
 | Repository layout and module overview | [README.md](README.md) |
 | Module responsibilities, target rules, ports, and workspace boundaries | [docs/guides/product-layout.md](docs/guides/product-layout.md) |
@@ -117,6 +118,25 @@ An adversarial review tries to prove a piece of work wrong, with evidence. It is
 | Grok Build | `adversarial-review` skill | `.grok/skills/adversarial-review/SKILL.md` |
 | OpenCode | `.opencode/agents/adversarial-reviewer.md` | `.opencode/skills/adversarial-review/SKILL.md` |
 | Muse | `adversarial-review` skill | `.agents/skills/adversarial-review/SKILL.md` |
+
+## Delivery manager agent
+
+The delivery manager keeps a change or a campaign converging on delivered files. At each delivery checkpoint (requirements written, review corrected, before a pull request, and before an unattended turn ends) the agent that does the work runs it with a new context. It runs the draft check `checks/drafts/delivery-convergence/`, compares the facts with the approved plan, and gives one verdict: continue, cut the scope, or ask the owner one question. [.agents/skills/delivery-manager/SKILL.md](.agents/skills/delivery-manager/SKILL.md) is the single source of truth for the method. Every agent wrapper and per-tool skill only points to it; change rules only in that file.
+
+- While CI, a review or a merge runs, start the next task that does not need it. Without a user, end the turn only when no task can start, and name the step that blocks each remaining task.
+- The delivery manager changes no file. The agent that does the work records the verdict in the issue and follows it.
+
+| Agent | Delivery manager agent | Delivery manager skill |
+| --- | --- | --- |
+| Claude Code | `.claude/agents/delivery-manager.md` | `.claude/skills/delivery-manager/SKILL.md` |
+| Codex | `.codex/agents/delivery-manager.toml` | `.agents/skills/delivery-manager/SKILL.md` |
+| Cursor | `.cursor/agents/delivery-manager.md` | `.cursor/skills/delivery-manager/SKILL.md` |
+| GitHub Copilot | `.github/agents/delivery-manager.agent.md` | `.github/skills/delivery-manager/SKILL.md` |
+| Antigravity | `delivery-manager` skill (separate subagent) | `.agents/skills/delivery-manager/SKILL.md` |
+| Gemini CLI | `delivery-manager` skill | `.gemini/skills/delivery-manager/SKILL.md` |
+| Grok Build | `delivery-manager` skill | `.grok/skills/delivery-manager/SKILL.md` |
+| OpenCode | `.opencode/agents/delivery-manager.md` | `.opencode/skills/delivery-manager/SKILL.md` |
+| Muse | `delivery-manager` skill | `.agents/skills/delivery-manager/SKILL.md` |
 
 ## UI design agent
 
