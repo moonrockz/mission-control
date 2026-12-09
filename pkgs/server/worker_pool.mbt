@@ -82,6 +82,7 @@ priv struct WorkerSlot {
   pending : Map[@core.CallId, PendingWorkerCall]
   mut supervisor : @core.WorkerSupervisor
   mut session : &WorkerSession?
+  mut spawn_in_flight : Bool
   mut session_gen : Int64
   mut idle_gen : Int64
   mut backoff_gen : Int64
@@ -110,6 +111,7 @@ fn WorkerSlot::WorkerSlot(
     pending: Map([]),
     supervisor: @core.WorkerSupervisor(spec~),
     session: None,
+    spawn_in_flight: false,
     session_gen: 0L,
     idle_gen: 0L,
     backoff_gen: 0L,
@@ -179,6 +181,7 @@ async fn WorkerSlot::apply_actions(
     match action {
       SpawnWorker => {
         self.session_gen += 1L
+        self.spawn_in_flight = true
         let gen = self.session_gen
         let slot_index = self.slot_index
         let driver = self.driver
@@ -195,6 +198,12 @@ async fn WorkerSlot::apply_actions(
             Err(err) =>
               self.push(HandshakeFailed(session_gen=gen, reason=err.message()))
             Ok(session) => {
+              let mut handed_off = false
+              defer (if !handed_off {
+                @async.protect_from_cancel(() => {
+                  ignore(teardown_session(session, stop_grace_ms))
+                })
+              })
               let hs : Result[Unit, String] = try {
                 let ok = @async.with_timeout_opt(call_timeout_ms, () => {
                   try {
@@ -212,9 +221,15 @@ async fn WorkerSlot::apply_actions(
                 error => Err(reason_of(error))
               }
               match hs {
-                Ok(_) => self.push(HandshakeOk(session_gen=gen, session~))
+                Ok(_) => {
+                  handed_off = true
+                  self.push(HandshakeOk(session_gen=gen, session~))
+                }
                 Err(reason) => {
-                  ignore(teardown_session(session, stop_grace_ms))
+                  handed_off = true
+                  @async.protect_from_cancel(() => {
+                    ignore(teardown_session(session, stop_grace_ms))
+                  })
                   self.push(HandshakeFailed(session_gen=gen, reason~))
                 }
               }
@@ -237,21 +252,25 @@ async fn WorkerSlot::apply_actions(
         guard self.pending.get(call_id) is Some(call) else { continue }
         let gen = self.session_gen
         let timeout_ms = self.spec.call_timeout().to_millis()
-        let envelope : @core.WorkerRequestEnvelope = {
-          id: call_id.to_int64(),
-          message: Call(call.request),
-        }
+        let envelope : @core.WorkerRequestEnvelope = Call(
+          id=call_id,
+          request=call.request,
+        )
         group.spawn_bg(no_wait=true, () => {
           let outcome = @async.with_timeout_opt(timeout_ms, () => {
             try {
               session.send_request(envelope)
-              let reply_env = session.recv_reply()
-              if reply_env.id != call_id.to_int64() {
-                Err(
-                  "worker replied with mismatched call id \{reply_env.id} (expected \{call_id.to_int64()})",
-                )
-              } else {
-                Ok(reply_env.reply)
+              match session.recv_reply() {
+                Reply(id~, reply~) =>
+                  if id != call_id {
+                    Err(
+                      "worker replied with mismatched call id \{id.to_int64()} (expected \{call_id.to_int64()})",
+                    )
+                  } else {
+                    Ok(reply)
+                  }
+                HelloAck(..) =>
+                  Err("worker replied with unexpected HelloAck for call")
               }
             } catch {
               err => Err(err.message())
@@ -290,21 +309,25 @@ async fn WorkerSlot::apply_actions(
             let gen = self.session_gen
             let grace_ms = self.spec.stop_grace().to_millis()
             group.spawn_bg(no_wait=true, () => {
-              let code = teardown_session(session, grace_ms)
+              let code = @async.protect_from_cancel(() => {
+                teardown_session(session, grace_ms)
+              })
               self.push(ProcessExited(session_gen=gen, code~))
             })
           }
-          None => {
-            // Spawning child not yet attached; signal exit so Stopping finishes.
-            let gen = self.session_gen
-            self.push(ProcessExited(session_gen=gen, code=0))
-          }
+          None =>
+            if !self.spawn_in_flight {
+              let gen = self.session_gen
+              self.push(ProcessExited(session_gen=gen, code=0))
+            }
         }
       KillWorker =>
         if self.session is Some(session) {
           self.session = None
           session.kill()
-          group.spawn_bg(no_wait=true, () => ignore(session.wait_exit()))
+          group.spawn_bg(no_wait=true, () => {
+            @async.protect_from_cancel(() => ignore(session.wait_exit()))
+          })
         }
       RecordUnexpectedExit(reason~) =>
         (self.log)(
@@ -327,17 +350,39 @@ async fn WorkerSlot::apply_actions(
           self.push(BackoffTick(backoff_gen=bgen))
         })
       }
+      ScheduleIdleCheck(until~) => {
+        self.idle_gen += 1L
+        let igen = self.idle_gen
+        let now_ms = (self.now)().to_int64()
+        let wait_ms = until.to_int64() - now_ms
+        let clamped_ms = if wait_ms <= 0L {
+          1
+        } else if wait_ms > 60_000L {
+          60_000
+        } else {
+          wait_ms.to_int()
+        }
+        group.spawn_bg(no_wait=true, () => {
+          @async.sleep(clamped_ms)
+          self.push(IdleTick(idle_gen=igen))
+        })
+      }
     }
   }
-  // If we transitioned to Ready, schedule an idle-retirement timer.
+  // If we transitioned to Ready without an explicit ScheduleIdleCheck, schedule
+  // an idle-retirement timer.
+  let has_explicit_idle = actions.iter().any(a => a is ScheduleIdleCheck(..))
   if self.supervisor.state() is Ready(..) {
-    self.idle_gen += 1L
-    let igen = self.idle_gen
-    let idle_ms = self.spec.idle_timeout().to_millis()
-    group.spawn_bg(no_wait=true, () => {
-      @async.sleep(idle_ms)
-      self.push(IdleTick(idle_gen=igen))
-    })
+    if !has_explicit_idle {
+      self.idle_gen += 1L
+      let igen = self.idle_gen
+      let idle_ms = self.spec.idle_timeout().to_millis()
+      let clamped_ms = if idle_ms > 60_000 { 60_000 } else { idle_ms }
+      group.spawn_bg(no_wait=true, () => {
+        @async.sleep(clamped_ms)
+        self.push(IdleTick(idle_gen=igen))
+      })
+    }
   } else {
     // Invalidate any pending idle timer when leaving Ready.
     self.idle_gen += 1L
@@ -346,6 +391,24 @@ async fn WorkerSlot::apply_actions(
 
 ///|
 async fn WorkerSlot::run(self : WorkerSlot) -> Unit noraise {
+  let grace_ms = self.spec.stop_grace().to_millis()
+  defer (@async.protect_from_cancel(() => {
+    if self.session is Some(session) {
+      self.session = None
+      ignore(teardown_session(session, grace_ms))
+    }
+    for entry in self.pending {
+      entry.1.resolve(Err(Stopping))
+    }
+    self.pending.clear()
+    self.stopped_flag.val = true
+    self.stopped_cond.broadcast()
+  }) catch {
+    _ => {
+      self.stopped_flag.val = true
+      self.stopped_cond.broadcast()
+    }
+  })
   @async.with_task_group(group => {
     for ;; {
       let cmd = self.events.get() catch { _ => break }
@@ -365,7 +428,7 @@ async fn WorkerSlot::run(self : WorkerSlot) -> Unit noraise {
           // Only resolve cancelled if it was still queued (not active).
           let is_active = match self.supervisor.state() {
             Busy(active_call~, ..) => active_call == call_id
-            Stopping(active_call=Some(id), ..) => id == call_id
+            ShuttingDown(active_call=Some(id)) => id == call_id
             _ => false
           }
           if !is_active {
@@ -373,12 +436,21 @@ async fn WorkerSlot::run(self : WorkerSlot) -> Unit noraise {
           }
           self.apply_actions(group, actions)
         }
-        HandshakeOk(session_gen~, session~) =>
+        HandshakeOk(session_gen~, session~) => {
+          if session_gen == self.session_gen {
+            self.spawn_in_flight = false
+          }
           if session_gen != self.session_gen ||
             !(self.supervisor.state() is Starting) {
-            let grace = self.spec.stop_grace().to_millis()
+            let gen = self.session_gen
+            let is_shutting_down = self.supervisor.state() is ShuttingDown(..)
             group.spawn_bg(no_wait=true, () => {
-              ignore(teardown_session(session, grace))
+              let code = @async.protect_from_cancel(() => {
+                teardown_session(session, grace_ms)
+              })
+              if is_shutting_down && session_gen == gen {
+                self.push(ProcessExited(session_gen=gen, code~))
+              }
             })
           } else {
             self.session = Some(session)
@@ -392,13 +464,26 @@ async fn WorkerSlot::run(self : WorkerSlot) -> Unit noraise {
             self.supervisor = next_sup
             self.apply_actions(group, actions)
           }
+        }
         HandshakeFailed(session_gen~, reason~) =>
           if session_gen == self.session_gen {
-            let (next_sup, actions) = self.supervisor.step(
-              SpawnOrHandshakeFailed(reason~, now~),
-            )
-            self.supervisor = next_sup
-            self.apply_actions(group, actions)
+            self.spawn_in_flight = false
+            match self.supervisor.state() {
+              ShuttingDown(..) => {
+                let (next_sup, actions) = self.supervisor.step(
+                  ChildExitedOrKilled(now~),
+                )
+                self.supervisor = next_sup
+                self.apply_actions(group, actions)
+              }
+              _ => {
+                let (next_sup, actions) = self.supervisor.step(
+                  SpawnOrHandshakeFailed(reason~, now~),
+                )
+                self.supervisor = next_sup
+                self.apply_actions(group, actions)
+              }
+            }
           }
         CallReply(session_gen~, call_id~, reply~) =>
           if session_gen == self.session_gen {
@@ -415,7 +500,9 @@ async fn WorkerSlot::run(self : WorkerSlot) -> Unit noraise {
               if self.session is Some(session) {
                 self.session = None
                 session.kill()
-                group.spawn_bg(no_wait=true, () => ignore(session.wait_exit()))
+                group.spawn_bg(no_wait=true, () => {
+                  @async.protect_from_cancel(() => ignore(session.wait_exit()))
+                })
               }
             }
             if timed_out {
@@ -443,7 +530,7 @@ async fn WorkerSlot::run(self : WorkerSlot) -> Unit noraise {
                 self.supervisor = next_sup
                 self.apply_actions(group, actions)
               }
-              Stopping(..) => {
+              IdleRetiring | ShuttingDown(..) => {
                 let (next_sup, actions) = self.supervisor.step(
                   ChildExitedOrKilled(now~),
                 )
@@ -475,18 +562,8 @@ async fn WorkerSlot::run(self : WorkerSlot) -> Unit noraise {
         break
       }
     }
-    // Fail any lingering callers cleanly before exiting the slot loop.
-    for entry in self.pending {
-      entry.1.resolve(Err(Stopping))
-    }
-    self.pending.clear()
-    self.stopped_flag.val = true
-    self.stopped_cond.broadcast()
   }) catch {
-    _ => {
-      self.stopped_flag.val = true
-      self.stopped_cond.broadcast()
-    }
+    _ => ()
   }
 }
 

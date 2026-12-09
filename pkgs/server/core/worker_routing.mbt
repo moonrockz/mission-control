@@ -2,6 +2,15 @@
 // (SUP-2, P2-4). Performs no I/O.
 
 ///|
+/// Closed set of directory-walk limit fields in `WorkerSearchLimits`.
+#derive(Eq, Debug)
+pub(all) enum SearchLimitField {
+  Levels
+  Folders
+  Files
+}
+
+///|
 /// Raised when constructing a worker configuration or identity domain value
 /// with an invalid input.
 #derive(Eq, Debug)
@@ -13,7 +22,32 @@ pub(all) suberror WorkerConfigError {
   InvalidWorkerGeneration(Int64)
   InvalidProtocolVersion(Int32)
   InvalidCallId(Int64)
-  InvalidSearchLimit(field~ : String, value~ : Int32)
+  InvalidSearchLimit(field~ : SearchLimitField, value~ : Int32)
+  InvalidMaxBundleFiles(Int32)
+}
+
+///|
+/// Validated positive limit on Markdown files loaded per workspace bundle (`>= 1`).
+#derive(Eq, Hash, Compare, Debug)
+pub struct MaxBundleFiles {
+  priv value : Int32
+}
+
+///|
+/// Constructs a validated `MaxBundleFiles` (`>= 1`).
+pub fn MaxBundleFiles::MaxBundleFiles(
+  value : Int32,
+) -> MaxBundleFiles raise WorkerConfigError {
+  if value < 1 {
+    raise InvalidMaxBundleFiles(value)
+  }
+  { value, }
+}
+
+///|
+/// Returns the numeric maximum bundle file count.
+pub fn MaxBundleFiles::to_int(self : MaxBundleFiles) -> Int32 {
+  self.value
 }
 
 ///|
@@ -166,14 +200,17 @@ pub fn fnv1a_64_string(input : String) -> UInt64 {
 }
 
 ///|
-/// Deterministically maps a workspace identifier string to a worker slot index
+/// Deterministically maps a typed workspace identifier to a worker slot index
 /// in `0..<pool_size.to_int()` (SUP-2).
-pub fn slot_for_workspace(workspace_id : String, pool_size : PoolSize) -> Int32 {
+pub fn slot_for_workspace(
+  workspace_id : @app.WorkspaceId,
+  pool_size : PoolSize,
+) -> Int32 {
   let n = pool_size.to_int()
   if n <= 1 {
     0
   } else {
-    (fnv1a_64_string(workspace_id) % n.to_uint64()).to_int()
+    (fnv1a_64_string(Show::to_string(workspace_id)) % n.to_uint64()).to_int()
   }
 }
 
@@ -310,6 +347,24 @@ pub fn PriorityCallQueue::drain_all(
   }
   (ReadOnlyArray::from_array(out), PriorityCallQueue::empty())
 }
+
+///|
+pub extend SearchLimitField with Eq::{not_equal, equal}
+
+///|
+pub extend SearchLimitField with @debug.Debug::{to_repr}
+
+///|
+pub extend MaxBundleFiles with Eq::{not_equal, equal}
+
+///|
+pub extend MaxBundleFiles with Compare::{compare}
+
+///|
+pub extend MaxBundleFiles with Hash::{hash, hash_combine}
+
+///|
+pub extend MaxBundleFiles with @debug.Debug::{to_repr}
 
 ///|
 pub extend WorkerConfigError with Eq::{not_equal, equal}

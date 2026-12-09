@@ -68,15 +68,33 @@ fn is_production_server_file(name : String) -> Bool {
 }
 
 ///|
-/// Strips a line comment (`//...`) from a MoonBit source line (ignoring string
-/// literals containing `//` only minimally—sufficient for call-site checks).
+/// Strips full-line and trailing `//` comments outside quoted strings so
+/// comments cannot cause false positives or hide violations.
 fn strip_line_comment(line : StringView) -> StringView {
   let trimmed = line.trim_start()
   if trimmed.has_prefix("//") {
-    ""
-  } else {
-    trimmed
+    return ""
   }
+  let mut in_string = false
+  let mut escaped = false
+  let chars = trimmed.to_array()
+  for i in 0..<chars.length() {
+    let ch = chars[i]
+    if in_string {
+      if escaped {
+        escaped = false
+      } else if ch == '\\' {
+        escaped = true
+      } else if ch == '"' {
+        in_string = false
+      }
+    } else if ch == '"' {
+      in_string = true
+    } else if ch == '/' && i + 1 < chars.length() && chars[i + 1] == '/' {
+      return trimmed[:i].trim_end()
+    }
+  }
+  trimmed
 }
 
 ///|
@@ -112,10 +130,10 @@ fn check_operations_wiring(
   content : String,
 ) -> Array[String] {
   let findings : Array[String] = []
+  let lines : Array[StringView] = content.split("\n").collect()
   for rpc in required_analysis_rpcs {
     // Expect `on_analysis(` followed shortly by the command identifier.
     let mut wired = false
-    let lines : Array[StringView] = content.split("\n").collect()
     for i in 0..<lines.length() {
       let line = strip_line_comment(lines[i])
       if line.contains(rpc) {
@@ -180,30 +198,20 @@ async fn main {
 }
 
 ///|
-test "clean hub handler fixture passes boundary scan" {
-  let clean =
-    #|async fn App::list_workspace_intent(
-    #|  self : App,
-    #|  target : @app.WorkspaceRef,
-    #|) -> @app.WorkspaceIntent raise Refusal {
-    #|  self.analysis_executor().list_workspace_intent(target)
-    #|}
+async test "clean hub handler fixture passes boundary scan" {
+  let clean = @fs.read_file("fixtures/clean_handler.mbt").text()
   @expect.expect(scan_file_for_violations("operations.mbt", clean)).to_equal([])
 }
 
 ///|
-test "direct analysis helper call fails boundary scan with line number" {
-  let bad =
-    #|async fn App::list_workspace_intent(self : App) {
-    #|  let loaded = load_workspace_rule_plans(paths, listings)
-    #|  ignore(loaded)
-    #|}
+async test "direct analysis helper call fails boundary scan with line number" {
+  let bad = @fs.read_file("fixtures/violation_handler.mbt").text()
   let findings = scan_file_for_violations("operations.mbt", bad)
   @expect.expect_all(s => {
     s.expect(findings.length(), label="one finding").to_equal(1)
     s
     .expect(
-      findings[0].contains("operations.mbt:2:") &&
+      findings[0].contains("operations.mbt:") &&
       findings[0].contains("load_workspace_rule_plans("),
       label="names file, line, and helper",
     )

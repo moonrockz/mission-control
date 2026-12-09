@@ -207,20 +207,29 @@ pub fn RestartBudget::backoff(
 }
 
 ///|
-/// Backoff duration for failure number `failure_count` (1-indexed, clamped to
-/// the last configured backoff step).
+/// Backoff duration for failure number `failure_count` (`>= 1`, clamped to the
+/// last configured backoff step).
 pub fn RestartBudget::backoff_for(
   self : RestartBudget,
-  failure_count : Int32,
+  failure_count : RestartCount,
 ) -> @lander_core.TimeLimit {
-  let idx = if failure_count <= 1 {
-    0
-  } else if failure_count - 1 >= self.backoff.length() {
+  let raw = failure_count.to_int()
+  let idx = if raw - 1 >= self.backoff.length() {
     self.backoff.length() - 1
   } else {
-    failure_count - 1
+    raw - 1
   }
   self.backoff[idx]
+}
+
+///|
+/// Environment variable inheritance policy for spawned analysis workers.
+#derive(Eq, Debug)
+pub(all) enum WorkerEnvPolicy {
+  /// Inherit the full parent process environment.
+  InheritAll
+  /// Pass only the named environment variables from the parent environment.
+  Allowlist(ReadOnlyArray[String])
 }
 
 ///|
@@ -233,7 +242,7 @@ pub struct WorkerSpec {
   priv idle_timeout : @lander_core.TimeLimit
   priv stop_grace : @lander_core.TimeLimit
   priv frame_byte_limit : FrameByteLimit
-  priv env_allowlist : ReadOnlyArray[String]
+  priv env_policy : WorkerEnvPolicy
 }
 
 ///|
@@ -245,7 +254,7 @@ pub fn WorkerSpec::WorkerSpec(
   idle_timeout? : @lander_core.TimeLimit,
   stop_grace? : @lander_core.TimeLimit,
   frame_byte_limit~ : FrameByteLimit = FrameByteLimit::default(),
-  env_allowlist~ : ReadOnlyArray[String] = [],
+  env_policy~ : WorkerEnvPolicy = InheritAll,
 ) -> WorkerSpec {
   let default_call = @lander_core.TimeLimit::seconds(60) catch { _ => panic() }
   let default_idle = @lander_core.TimeLimit::seconds(300) catch { _ => panic() }
@@ -257,50 +266,57 @@ pub fn WorkerSpec::WorkerSpec(
     idle_timeout: idle_timeout.unwrap_or(default_idle),
     stop_grace: stop_grace.unwrap_or(default_stop),
     frame_byte_limit,
-    env_allowlist,
+    env_policy,
   }
 }
 
 ///|
 /// Default worker specification (Transient, 60 s call timeout, 300 s idle
-/// timeout, 2 s stop grace, 16 MiB frame limit).
+/// timeout, 2 s stop grace, 16 MiB frame limit, inherit environment).
 pub fn WorkerSpec::default() -> WorkerSpec {
   WorkerSpec()
 }
 
 ///|
+/// Restart policy applied when the worker crashes or times out.
 pub fn WorkerSpec::restart_policy(self : WorkerSpec) -> RestartPolicy {
   self.restart_policy
 }
 
 ///|
+/// Sliding-window restart budget and backoff schedule.
 pub fn WorkerSpec::restart_budget(self : WorkerSpec) -> RestartBudget {
   self.restart_budget
 }
 
 ///|
+/// Maximum duration allowed for one in-flight worker call.
 pub fn WorkerSpec::call_timeout(self : WorkerSpec) -> @lander_core.TimeLimit {
   self.call_timeout
 }
 
 ///|
+/// Idle duration after which a quiet `Ready` worker is retired.
 pub fn WorkerSpec::idle_timeout(self : WorkerSpec) -> @lander_core.TimeLimit {
   self.idle_timeout
 }
 
 ///|
+/// Grace period allowed for a worker to exit after stdin closes.
 pub fn WorkerSpec::stop_grace(self : WorkerSpec) -> @lander_core.TimeLimit {
   self.stop_grace
 }
 
 ///|
+/// Maximum allowed wire frame payload size in bytes.
 pub fn WorkerSpec::frame_byte_limit(self : WorkerSpec) -> FrameByteLimit {
   self.frame_byte_limit
 }
 
 ///|
-pub fn WorkerSpec::env_allowlist(self : WorkerSpec) -> ReadOnlyArray[String] {
-  self.env_allowlist
+/// Environment variable inheritance policy for spawned worker processes.
+pub fn WorkerSpec::env_policy(self : WorkerSpec) -> WorkerEnvPolicy {
+  self.env_policy
 }
 
 ///|
@@ -319,9 +335,12 @@ pub(all) enum SupervisorState {
   Backoff(until~ : @app.UnixMillis)
   /// Restart budget is exhausted inside the current sliding window.
   Escalated
-  /// Closing or killing the child process (either for server stop or idle
-  /// retirement).
-  Stopping(server_stop~ : Bool, active_call~ : CallId?)
+  /// Retiring a quiet `Ready` child process after its idle timeout elapsed
+  /// (never carries an active call).
+  IdleRetiring
+  /// Shutting down the child process on server stop (optionally aborting an
+  /// in-flight `active_call`).
+  ShuttingDown(active_call~ : CallId?)
   /// Terminal state after server stop completes.
   Stopped
 }
@@ -384,6 +403,8 @@ pub(all) enum SupervisorAction {
   RecordUnexpectedExit(reason~ : String)
   /// Schedule a wakeup at `until` to emit `BackoffElapsed`.
   ScheduleBackoffRetry(until~ : @app.UnixMillis)
+  /// Schedule a wakeup at `until` to emit `IdleExpired`.
+  ScheduleIdleCheck(until~ : @app.UnixMillis)
 }
 
 ///|
@@ -410,21 +431,25 @@ pub fn WorkerSupervisor::WorkerSupervisor(
 }
 
 ///|
+/// Returns the immutable `WorkerSpec` governing this supervisor.
 pub fn WorkerSupervisor::spec(self : WorkerSupervisor) -> WorkerSpec {
   self.spec
 }
 
 ///|
+/// Returns the current `SupervisorState`.
 pub fn WorkerSupervisor::state(self : WorkerSupervisor) -> SupervisorState {
   self.state
 }
 
 ///|
+/// Returns the current two-tier `PriorityCallQueue`.
 pub fn WorkerSupervisor::queue(self : WorkerSupervisor) -> PriorityCallQueue {
   self.queue
 }
 
 ///|
+/// Returns the recorded failure timestamps inside the sliding restart window.
 pub fn WorkerSupervisor::restart_timestamps(
   self : WorkerSupervisor,
 ) -> ReadOnlyArray[@app.UnixMillis] {
@@ -432,7 +457,9 @@ pub fn WorkerSupervisor::restart_timestamps(
 }
 
 ///|
-/// Prunes restart timestamps strictly outside the sliding window ending at `now`.
+/// Prunes restart timestamps strictly older than the sliding window ending at
+/// `now`. Timestamps ahead of `now` (e.g. after a backward wall-clock step) are
+/// retained so a clock adjustment cannot wipe an active crash loop.
 fn prune_restarts(
   timestamps : ReadOnlyArray[@app.UnixMillis],
   window : @lander_core.TimeLimit,
@@ -443,7 +470,7 @@ fn prune_restarts(
   let kept : Array[@app.UnixMillis] = []
   for ts in timestamps {
     let age = now_ms - ts.to_int64()
-    if age >= 0L && age < window_ms {
+    if age < window_ms {
       kept.push(ts)
     }
   }
@@ -507,7 +534,10 @@ fn WorkerSupervisor::record_failure(
           ReadOnlyArray::from_array(actions),
         )
       } else {
-        let delay = budget.backoff_for(next_restarts.length())
+        let count = RestartCount(next_restarts.length()) catch {
+          _ => { value: 1, }
+        }
+        let delay = budget.backoff_for(count)
         let until = add_millis(now, delay.to_millis().to_int64())
         let next_queue = if fail_queued_on_backoff {
           let (drained, empty_q) = self.queue.drain_all()
@@ -580,11 +610,7 @@ pub fn WorkerSupervisor::step(
         actions.push(FailStopping(call_id=item.call_id))
       }
       (
-        {
-          ..self,
-          state: Stopping(server_stop=true, active_call=None),
-          queue: empty_q,
-        },
+        { ..self, state: ShuttingDown(active_call=None), queue: empty_q, },
         ReadOnlyArray::from_array(actions),
       )
     }
@@ -597,21 +623,17 @@ pub fn WorkerSupervisor::step(
     (Ready(..), WorkerExitedUnexpectedly(reason~, ..)) =>
       ({ ..self, state: Idle, }, [RecordUnexpectedExit(reason~)])
     (Ready(idle_since~), IdleExpired(now~)) => {
+      let idle_timeout_ms = self.spec.idle_timeout.to_millis().to_int64()
       let idle_ms = now.to_int64() - idle_since.to_int64()
-      if idle_ms >= self.spec.idle_timeout.to_millis().to_int64() {
-        (
-          { ..self, state: Stopping(server_stop=false, active_call=None), },
-          [CloseWorkerInput],
-        )
+      if idle_ms >= idle_timeout_ms {
+        ({ ..self, state: IdleRetiring, }, [CloseWorkerInput])
       } else {
-        (self, [])
+        let until = add_millis(idle_since, idle_timeout_ms)
+        (self, [ScheduleIdleCheck(until~)])
       }
     }
     (Ready(..), StopRequested(..)) =>
-      (
-        { ..self, state: Stopping(server_stop=true, active_call=None), },
-        [CloseWorkerInput],
-      )
+      ({ ..self, state: ShuttingDown(active_call=None), }, [CloseWorkerInput])
     // --- Busy ---
     (Busy(..), CallArrived(call_id~, priority~, ..)) =>
       ({ ..self, queue: self.queue.enqueue(call_id, priority), }, [])
@@ -651,7 +673,7 @@ pub fn WorkerSupervisor::step(
       (
         {
           ..self,
-          state: Stopping(server_stop=true, active_call=Some(active_call)),
+          state: ShuttingDown(active_call=Some(active_call)),
           queue: empty_q,
         },
         ReadOnlyArray::from_array(actions),
@@ -671,7 +693,11 @@ pub fn WorkerSupervisor::step(
     }
     (Backoff(until~), BackoffElapsed(now~)) =>
       if now.to_int64() < until.to_int64() {
-        (self, [])
+        if self.queue.is_empty() {
+          (self, [])
+        } else {
+          (self, [ScheduleBackoffRetry(until~)])
+        }
       } else if self.queue.is_empty() {
         ({ ..self, state: Idle, }, [])
       } else {
@@ -722,57 +748,44 @@ pub fn WorkerSupervisor::step(
         ReadOnlyArray::from_array(actions),
       )
     }
-    // --- Stopping ---
-    (Stopping(server_stop~, active_call~), CallArrived(call_id~, priority~, ..)) =>
-      if server_stop {
-        (self, [FailStopping(call_id~)])
-      } else {
-        (
-          {
-            ..self,
-            state: Stopping(server_stop=false, active_call~),
-            queue: self.queue.enqueue(call_id, priority),
-          },
-          [],
-        )
-      }
-    (Stopping(server_stop=false, active_call~), StopRequested(..)) => {
+    // --- IdleRetiring ---
+    (IdleRetiring, CallArrived(call_id~, priority~, ..)) =>
+      ({ ..self, queue: self.queue.enqueue(call_id, priority), }, [])
+    (IdleRetiring, StopRequested(..)) => {
       let actions : Array[SupervisorAction] = []
       let (drained, empty_q) = self.queue.drain_all()
       for item in drained {
         actions.push(FailStopping(call_id=item.call_id))
       }
       (
-        {
-          ..self,
-          state: Stopping(server_stop=true, active_call~),
-          queue: empty_q,
-        },
+        { ..self, state: ShuttingDown(active_call=None), queue: empty_q, },
         ReadOnlyArray::from_array(actions),
       )
     }
-    (Stopping(server_stop~, active_call~), ChildExitedOrKilled(..)) => {
+    (IdleRetiring, ChildExitedOrKilled(..)) =>
+      if !self.queue.is_empty() {
+        ({ ..self, state: Starting, }, [SpawnWorker])
+      } else {
+        ({ ..self, state: Idle, }, [])
+      }
+    // --- ShuttingDown ---
+    (ShuttingDown(..), CallArrived(call_id~, ..)) =>
+      (self, [FailStopping(call_id~)])
+    (ShuttingDown(active_call~), ChildExitedOrKilled(..)) => {
       let actions : Array[SupervisorAction] = []
       if active_call is Some(id) {
         actions.push(
           FailCall(call_id=id, reason="Worker stopped before call completed"),
         )
       }
-      if server_stop {
-        let (drained, empty_q) = self.queue.drain_all()
-        for item in drained {
-          actions.push(FailStopping(call_id=item.call_id))
-        }
-        (
-          { ..self, state: Stopped, queue: empty_q, },
-          ReadOnlyArray::from_array(actions),
-        )
-      } else if !self.queue.is_empty() {
-        actions.push(SpawnWorker)
-        ({ ..self, state: Starting, }, ReadOnlyArray::from_array(actions))
-      } else {
-        ({ ..self, state: Idle, }, ReadOnlyArray::from_array(actions))
+      let (drained, empty_q) = self.queue.drain_all()
+      for item in drained {
+        actions.push(FailStopping(call_id=item.call_id))
       }
+      (
+        { ..self, state: Stopped, queue: empty_q, },
+        ReadOnlyArray::from_array(actions),
+      )
     }
     // --- Stopped ---
     (Stopped, CallArrived(call_id~, ..)) => (self, [FailStopping(call_id~)])
@@ -840,6 +853,12 @@ pub extend RestartBudget with Eq::{not_equal, equal}
 
 ///|
 pub extend RestartBudget with @debug.Debug::{to_repr}
+
+///|
+pub extend WorkerEnvPolicy with Eq::{not_equal, equal}
+
+///|
+pub extend WorkerEnvPolicy with @debug.Debug::{to_repr}
 
 ///|
 pub extend WorkerSpec with Eq::{not_equal, equal}

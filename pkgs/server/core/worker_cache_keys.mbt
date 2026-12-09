@@ -7,12 +7,20 @@
 pub let racy_clean_window_ms : Int64 = 2_000L
 
 ///|
+/// Closed set of nanosecond timestamp fields validated by `FileStamp`.
+#derive(Eq, Debug)
+pub(all) enum FileStampField {
+  MtimeNsec
+  CtimeNsec
+}
+
+///|
 /// Raised when constructing a `FileStamp` with invalid size or nanosecond
 /// components.
 #derive(Eq, Debug)
 pub(all) suberror FileStampError {
   NegativeSize(Int64)
-  InvalidNanoseconds(field~ : String, value~ : Int32)
+  InvalidNanoseconds(field~ : FileStampField, value~ : Int32)
 }
 
 ///|
@@ -41,35 +49,40 @@ pub fn FileStamp::FileStamp(
     raise NegativeSize(size)
   }
   if mtime_nsec < 0 || mtime_nsec >= 1_000_000_000 {
-    raise InvalidNanoseconds(field="mtime_nsec", value=mtime_nsec)
+    raise InvalidNanoseconds(field=MtimeNsec, value=mtime_nsec)
   }
   if ctime_nsec < 0 || ctime_nsec >= 1_000_000_000 {
-    raise InvalidNanoseconds(field="ctime_nsec", value=ctime_nsec)
+    raise InvalidNanoseconds(field=CtimeNsec, value=ctime_nsec)
   }
   { size, mtime_sec, mtime_nsec, ctime_sec, ctime_nsec, }
 }
 
 ///|
+/// File size in bytes.
 pub fn FileStamp::size(self : FileStamp) -> Int64 {
   self.size
 }
 
 ///|
+/// Modification time whole seconds since the Unix epoch.
 pub fn FileStamp::mtime_sec(self : FileStamp) -> Int64 {
   self.mtime_sec
 }
 
 ///|
+/// Modification time sub-second nanoseconds (`0..<1_000_000_000`).
 pub fn FileStamp::mtime_nsec(self : FileStamp) -> Int32 {
   self.mtime_nsec
 }
 
 ///|
+/// Status-change time whole seconds since the Unix epoch.
 pub fn FileStamp::ctime_sec(self : FileStamp) -> Int64 {
   self.ctime_sec
 }
 
 ///|
+/// Status-change time sub-second nanoseconds (`0..<1_000_000_000`).
 pub fn FileStamp::ctime_nsec(self : FileStamp) -> Int32 {
   self.ctime_nsec
 }
@@ -132,14 +145,17 @@ pub struct PolicySignature {
 
 ///|
 /// Builds a `PolicySignature` deterministically from ordered `(label, hash)`
-/// pairs of policy inputs.
+/// pairs of policy inputs using length-prefixed framing to prevent delimiter
+/// collisions.
 pub fn PolicySignature::from_entries(
   entries : ArrayView[(String, String)],
 ) -> PolicySignature {
   let sb = StringBuilder()
   for entry in entries {
+    sb.write_string("\{entry.0.length()}:")
     sb.write_string(entry.0)
     sb.write_char('=')
+    sb.write_string("\{entry.1.length()}:")
     sb.write_string(entry.1)
     sb.write_char('\n')
   }
@@ -156,11 +172,11 @@ pub fn PolicySignature::as_str(self : PolicySignature) -> String {
 /// Layer 1 workspace cache key (CACHE-1).
 #derive(Eq, Hash, Debug)
 pub(all) struct WorkspaceCacheKey {
-  workspace_id : String
-  real_root : String
+  workspace_id : @app.WorkspaceId
+  real_root : FolderPath
   project_extensions : ProjectExtensions
   classifier_limits_digest : String
-  max_bundle_files : Int32
+  max_bundle_files : MaxBundleFiles
   policy_signature : PolicySignature
 }
 
@@ -175,7 +191,7 @@ pub fn classifier_limits_key(limits : @packs.RegoClassifierLimits) -> String {
 /// Layer 2 per-document `ResourceView` cache key (CACHE-1).
 #derive(Eq, Hash, Debug)
 pub(all) struct ViewCacheKey {
-  workspace_id : String
+  workspace_id : @app.WorkspaceId
   rel_path : String
   doc_hash : String
   bundle_classifier_signature : String
@@ -184,6 +200,12 @@ pub(all) struct ViewCacheKey {
   subject_key : String
   live_intent_container : Bool
 }
+
+///|
+pub extend FileStampField with Eq::{not_equal, equal}
+
+///|
+pub extend FileStampField with @debug.Debug::{to_repr}
 
 ///|
 pub extend FileStampError with Eq::{not_equal, equal}

@@ -19,13 +19,13 @@ pub fn WorkerSearchLimits::WorkerSearchLimits(
   files~ : Int32 = 4_096,
 ) -> WorkerSearchLimits raise WorkerConfigError {
   if levels < 0 {
-    raise InvalidSearchLimit(field="levels", value=levels)
+    raise InvalidSearchLimit(field=Levels, value=levels)
   }
   if folders < 0 {
-    raise InvalidSearchLimit(field="folders", value=folders)
+    raise InvalidSearchLimit(field=Folders, value=folders)
   }
   if files < 0 {
-    raise InvalidSearchLimit(field="files", value=files)
+    raise InvalidSearchLimit(field=Files, value=files)
   }
   { levels, folders, files, }
 }
@@ -37,16 +37,19 @@ pub fn WorkerSearchLimits::default() -> WorkerSearchLimits {
 }
 
 ///|
+/// Maximum directory depth allowed during workspace walks.
 pub fn WorkerSearchLimits::levels(self : WorkerSearchLimits) -> Int32 {
   self.levels
 }
 
 ///|
+/// Maximum folder count allowed during workspace walks.
 pub fn WorkerSearchLimits::folders(self : WorkerSearchLimits) -> Int32 {
   self.folders
 }
 
 ///|
+/// Maximum file count allowed during workspace walks.
 pub fn WorkerSearchLimits::files(self : WorkerSearchLimits) -> Int32 {
   self.files
 }
@@ -56,8 +59,8 @@ pub fn WorkerSearchLimits::files(self : WorkerSearchLimits) -> Int32 {
 #derive(Eq, Debug)
 pub(all) struct WorkerCallRequest {
   op : WorkerOp
-  workspace_id : String
-  real_root : String
+  workspace_id : @app.WorkspaceId
+  real_root : FolderPath
   host_env : HostEnv
   project_extensions : ProjectExtensions
   classifier_limits : @packs.RegoClassifierLimits
@@ -69,38 +72,30 @@ pub(all) struct WorkerCallRequest {
 }
 
 ///|
-/// Message sent from the hub to a worker (single-key constructor JSON union).
+/// Framed hub-to-worker request envelope (`Hello` always carries wire `id = 0`;
+/// `Call` carries a validated positive `CallId`).
 #derive(Eq, Debug)
-pub(all) enum WorkerMessage {
+pub(all) enum WorkerRequestEnvelope {
   Hello(protocol_version~ : ProtocolVersion, app_version~ : String)
-  Call(WorkerCallRequest)
+  Call(id~ : CallId, request~ : WorkerCallRequest)
 }
 
 ///|
-/// Framed hub-to-worker request envelope (`id = 0` for `Hello`, `id >= 1` for
-/// `Call`).
-#derive(Eq, Debug)
-pub(all) struct WorkerRequestEnvelope {
-  id : Int64
-  message : WorkerMessage
-}
-
-///|
-/// Reply sent from a worker to the hub (single-key constructor JSON union).
+/// Reply payload for a worker analysis call (`Ok`, `Refusal`, or `Error`).
 #derive(Eq, Debug)
 pub(all) enum WorkerReply {
-  HelloAck(protocol_version~ : ProtocolVersion, app_version~ : String)
   Ok(Json)
   Refusal(String)
   Error(String)
 }
 
 ///|
-/// Framed worker-to-hub reply envelope matching the request `id`.
+/// Framed worker-to-hub reply envelope (`HelloAck` always carries wire `id = 0`;
+/// `Reply` carries the matching positive `CallId`).
 #derive(Eq, Debug)
-pub(all) struct WorkerReplyEnvelope {
-  id : Int64
-  reply : WorkerReply
+pub(all) enum WorkerReplyEnvelope {
+  HelloAck(protocol_version~ : ProtocolVersion, app_version~ : String)
+  Reply(id~ : CallId, reply~ : WorkerReply)
 }
 
 ///|
@@ -237,14 +232,14 @@ pub fn extract_frames(
 }
 
 ///|
-/// Verifies that a worker's `HelloAck` reply matches the hub's protocol version
-/// and application version (IPC-1, P3-3).
+/// Verifies that a worker's `HelloAck` reply envelope matches the hub's
+/// protocol version and application version (IPC-1, P3-3).
 pub fn verify_hello_ack(
   expected_protocol : ProtocolVersion,
   expected_app_version : String,
-  reply : WorkerReply,
+  envelope : WorkerReplyEnvelope,
 ) -> Unit raise WorkerHandshakeError {
-  match reply {
+  match envelope {
     HelloAck(protocol_version~, app_version~) => {
       if protocol_version != expected_protocol {
         raise ProtocolVersionMismatch(
@@ -259,9 +254,9 @@ pub fn verify_hello_ack(
         )
       }
     }
-    Ok(_) => raise UnexpectedReply("Ok")
-    Refusal(msg) => raise UnexpectedReply("Refusal: \{msg}")
-    Error(msg) => raise UnexpectedReply("Error: \{msg}")
+    Reply(reply=Ok(_), ..) => raise UnexpectedReply("Ok")
+    Reply(reply=Refusal(msg), ..) => raise UnexpectedReply("Refusal: \{msg}")
+    Reply(reply=Error(msg), ..) => raise UnexpectedReply("Error: \{msg}")
   }
 }
 
@@ -591,62 +586,71 @@ fn search_limits_from_json(
 /// Encodes a `WorkerRequestEnvelope` as JSON using single-key constructor
 /// wrappers (`{"Hello": {...}}`, `{"Call": {...}}`).
 pub fn worker_request_to_json(envelope : WorkerRequestEnvelope) -> Json {
-  let msg_json = match envelope.message {
+  let (id_val, msg_json) = match envelope {
     Hello(protocol_version~, app_version~) =>
-      Json::object(
-        Map([
-          (
-            "Hello",
-            Json::object(
-              Map([
-                (
-                  "protocol_version",
-                  Json::number(protocol_version.to_int().to_double()),
-                ),
-                ("app_version", Json::string(app_version)),
-              ]),
+      (
+        0L,
+        Json::object(
+          Map([
+            (
+              "Hello",
+              Json::object(
+                Map([
+                  (
+                    "protocol_version",
+                    Json::number(protocol_version.to_int().to_double()),
+                  ),
+                  ("app_version", Json::string(app_version)),
+                ]),
+              ),
             ),
-          ),
-        ]),
+          ]),
+        ),
       )
-    Call(req) =>
-      Json::object(
-        Map([
-          (
-            "Call",
-            Json::object(
-              Map([
-                ("op", Json::string(req.op.wire_name())),
-                ("workspace_id", Json::string(req.workspace_id)),
-                ("real_root", Json::string(req.real_root)),
-                ("host_env", host_env_to_json(req.host_env)),
-                (
-                  "project_extensions",
-                  project_extensions_to_json(req.project_extensions),
-                ),
-                (
-                  "classifier_limits",
-                  classifier_limits_to_json(req.classifier_limits),
-                ),
-                (
-                  "rule_plan_limits",
-                  rule_plan_limits_to_json(req.rule_plan_limits),
-                ),
-                ("search_limits", search_limits_to_json(req.search_limits)),
-                (
-                  "generation",
-                  Json::number(req.generation.to_int64().to_double()),
-                ),
-                ("force_rehash", Json::boolean(req.force_rehash)),
-                ("payload", req.payload),
-              ]),
+    Call(id~, request=req) =>
+      (
+        id.to_int64(),
+        Json::object(
+          Map([
+            (
+              "Call",
+              Json::object(
+                Map([
+                  ("op", Json::string(req.op.wire_name())),
+                  (
+                    "workspace_id",
+                    Json::string(Show::to_string(req.workspace_id)),
+                  ),
+                  ("real_root", Json::string(req.real_root.to_string())),
+                  ("host_env", host_env_to_json(req.host_env)),
+                  (
+                    "project_extensions",
+                    project_extensions_to_json(req.project_extensions),
+                  ),
+                  (
+                    "classifier_limits",
+                    classifier_limits_to_json(req.classifier_limits),
+                  ),
+                  (
+                    "rule_plan_limits",
+                    rule_plan_limits_to_json(req.rule_plan_limits),
+                  ),
+                  ("search_limits", search_limits_to_json(req.search_limits)),
+                  (
+                    "generation",
+                    Json::number(req.generation.to_int64().to_double()),
+                  ),
+                  ("force_rehash", Json::boolean(req.force_rehash)),
+                  ("payload", req.payload),
+                ]),
+              ),
             ),
-          ),
-        ]),
+          ]),
+        ),
       )
   }
   Json::object(
-    Map([("id", Json::number(envelope.id.to_double())), ("message", msg_json)]),
+    Map([("id", Json::number(id_val.to_double())), ("message", msg_json)]),
   )
 }
 
@@ -656,7 +660,7 @@ pub fn worker_request_from_json(
   json : Json,
 ) -> WorkerRequestEnvelope raise WorkerCodecError {
   let root = require_object(json, "request envelope")
-  let id = require_int64(root, "id", "request envelope")
+  let id_val = require_int64(root, "id", "request envelope")
   let msg_obj = require_object(
     require_field(root, "message", "request envelope"),
     "request message union",
@@ -664,7 +668,10 @@ pub fn worker_request_from_json(
   guard msg_obj.length() == 1 else {
     raise InvalidEnvelope("expected single-key constructor wrapper in message")
   }
-  let message : WorkerMessage = if msg_obj.get("Hello") is Some(body) {
+  if msg_obj.get("Hello") is Some(body) {
+    if id_val != 0L {
+      raise InvalidEnvelope("Hello envelope must carry id 0")
+    }
     let m = require_object(body, "Hello")
     let raw_ver = require_int32(m, "protocol_version", "Hello")
     let protocol_version = ProtocolVersion(raw_ver) catch {
@@ -673,15 +680,30 @@ pub fn worker_request_from_json(
     let app_version = require_json_string(m, "app_version", "Hello")
     Hello(protocol_version~, app_version~)
   } else if msg_obj.get("Call") is Some(body) {
+    let id = CallId(id_val) catch {
+      _ => raise InvalidEnvelope("Call envelope id must be >= 1")
+    }
     let m = require_object(body, "Call")
     let op_name = require_json_string(m, "op", "Call")
     let op = match WorkerOp::parse(op_name) {
       Some(v) => v
       None => raise InvalidEnvelope("unknown worker op `\{op_name}`")
     }
-    let workspace_id = require_json_string(m, "workspace_id", "Call")
-    let real_root = require_json_string(m, "real_root", "Call")
+    let raw_ws_id = require_json_string(m, "workspace_id", "Call")
+    let workspace_id = @app.WorkspaceId(raw_ws_id) catch {
+      err =>
+        raise InvalidEnvelope(
+          "invalid workspace_id in Call: \{@debug.to_string(err)}",
+        )
+    }
     let host_env = host_env_from_json(require_field(m, "host_env", "Call"))
+    let raw_real_root = require_json_string(m, "real_root", "Call")
+    let real_root = FolderPath(raw_real_root, host_env.platform) catch {
+      err =>
+        raise InvalidEnvelope(
+          "invalid real_root in Call: \{@debug.to_string(err)}",
+        )
+    }
     let project_extensions = project_extensions_from_json(
       require_field(m, "project_extensions", "Call"),
     )
@@ -700,7 +722,7 @@ pub fn worker_request_from_json(
     }
     let force_rehash = require_bool(m, "force_rehash", "Call")
     let payload = require_field(m, "payload", "Call")
-    Call({
+    Call(id~, request={
       op,
       workspace_id,
       real_root,
@@ -716,7 +738,6 @@ pub fn worker_request_from_json(
   } else {
     raise InvalidEnvelope("unknown request message constructor")
   }
-  { id, message, }
 }
 
 ///|
@@ -724,30 +745,38 @@ pub fn worker_request_from_json(
 /// wrappers (`{"HelloAck": {...}}`, `{"Ok": ...}`, `{"Refusal": "..."}`,
 /// `{"Error": "..."}`).
 pub fn worker_reply_to_json(envelope : WorkerReplyEnvelope) -> Json {
-  let reply_json = match envelope.reply {
+  let (id_val, reply_json) = match envelope {
     HelloAck(protocol_version~, app_version~) =>
-      Json::object(
-        Map([
-          (
-            "HelloAck",
-            Json::object(
-              Map([
-                (
-                  "protocol_version",
-                  Json::number(protocol_version.to_int().to_double()),
-                ),
-                ("app_version", Json::string(app_version)),
-              ]),
+      (
+        0L,
+        Json::object(
+          Map([
+            (
+              "HelloAck",
+              Json::object(
+                Map([
+                  (
+                    "protocol_version",
+                    Json::number(protocol_version.to_int().to_double()),
+                  ),
+                  ("app_version", Json::string(app_version)),
+                ]),
+              ),
             ),
-          ),
-        ]),
+          ]),
+        ),
       )
-    Ok(payload) => Json::object(Map([("Ok", payload)]))
-    Refusal(msg) => Json::object(Map([("Refusal", Json::string(msg))]))
-    Error(msg) => Json::object(Map([("Error", Json::string(msg))]))
+    Reply(id~, reply~) => {
+      let body = match reply {
+        Ok(payload) => Json::object(Map([("Ok", payload)]))
+        Refusal(msg) => Json::object(Map([("Refusal", Json::string(msg))]))
+        Error(msg) => Json::object(Map([("Error", Json::string(msg))]))
+      }
+      (id.to_int64(), body)
+    }
   }
   Json::object(
-    Map([("id", Json::number(envelope.id.to_double())), ("reply", reply_json)]),
+    Map([("id", Json::number(id_val.to_double())), ("reply", reply_json)]),
   )
 }
 
@@ -757,7 +786,7 @@ pub fn worker_reply_from_json(
   json : Json,
 ) -> WorkerReplyEnvelope raise WorkerCodecError {
   let root = require_object(json, "reply envelope")
-  let id = require_int64(root, "id", "reply envelope")
+  let id_val = require_int64(root, "id", "reply envelope")
   let reply_obj = require_object(
     require_field(root, "reply", "reply envelope"),
     "reply union",
@@ -765,7 +794,10 @@ pub fn worker_reply_from_json(
   guard reply_obj.length() == 1 else {
     raise InvalidEnvelope("expected single-key constructor wrapper in reply")
   }
-  let reply : WorkerReply = if reply_obj.get("HelloAck") is Some(body) {
+  if reply_obj.get("HelloAck") is Some(body) {
+    if id_val != 0L {
+      raise InvalidEnvelope("HelloAck envelope must carry id 0")
+    }
     let m = require_object(body, "HelloAck")
     let raw_ver = require_int32(m, "protocol_version", "HelloAck")
     let protocol_version = ProtocolVersion(raw_ver) catch {
@@ -773,16 +805,21 @@ pub fn worker_reply_from_json(
     }
     let app_version = require_json_string(m, "app_version", "HelloAck")
     HelloAck(protocol_version~, app_version~)
-  } else if reply_obj.get("Ok") is Some(payload) {
-    Ok(payload)
-  } else if reply_obj.get("Refusal") is Some(String(msg)) {
-    Refusal(msg)
-  } else if reply_obj.get("Error") is Some(String(msg)) {
-    Error(msg)
   } else {
-    raise InvalidEnvelope("unknown reply constructor or invalid payload")
+    let id = CallId(id_val) catch {
+      _ => raise InvalidEnvelope("reply envelope id must be >= 1")
+    }
+    let reply : WorkerReply = if reply_obj.get("Ok") is Some(payload) {
+      Ok(payload)
+    } else if reply_obj.get("Refusal") is Some(String(msg)) {
+      Refusal(msg)
+    } else if reply_obj.get("Error") is Some(String(msg)) {
+      Error(msg)
+    } else {
+      raise InvalidEnvelope("unknown reply constructor or invalid payload")
+    }
+    Reply(id~, reply~)
   }
-  { id, reply, }
 }
 
 ///|
@@ -834,12 +871,6 @@ pub extend WorkerCallRequest with Eq::{not_equal, equal}
 
 ///|
 pub extend WorkerCallRequest with @debug.Debug::{to_repr}
-
-///|
-pub extend WorkerMessage with Eq::{not_equal, equal}
-
-///|
-pub extend WorkerMessage with @debug.Debug::{to_repr}
 
 ///|
 pub extend WorkerRequestEnvelope with Eq::{not_equal, equal}

@@ -357,7 +357,8 @@ async test "PooledWorkerExecutor and InProcessAnalysisExecutor return identical 
       let wk_knowledge2 = app.list_workspace_knowledge(ws_ref)
       assert_true(wk_knowledge2 != wk_knowledge)
 
-      // 4. Direct target-file read guarantees exact fnv1a64 agreement with read_document_text
+      // 4. Direct target-file read guarantees exact fnv1a64 agreement with
+      // read_document_text for BOTH read_resource_view and read_scorecard(Document) (CACHE-2, Finding #6).
       @fs.write_file(
         "\{ws_dir}/kb/doc-0.md",
         "---\ntype: Concept\ntitle: Fresh Fingerprint\n---\n# Fresh Fingerprint\n",
@@ -371,7 +372,26 @@ async test "PooledWorkerExecutor and InProcessAnalysisExecutor return identical 
         workspace: ws_ref,
         path: "kb/doc-0.md",
       })
+      let doc_scorecard = app.read_scorecard({
+        workspace: ws_ref,
+        target: Document(path="kb/doc-0.md"),
+      })
       assert_eq(doc_view.fingerprint, doc_text.fingerprint)
+      assert_eq(doc_scorecard.fingerprint, Some(doc_text.fingerprint))
+
+      // 5. Mutation generation survives an intervening list_workspace_knowledge
+      // call so the next evaluate_workspace_sdlc still forces rehash (Finding #3).
+      ignore(
+        app.save_workspace_workflow({
+          workspace: ws_ref,
+          preset: "openspec-sdlc-v1",
+          min_scorecard: 80,
+          require_security_gate: false,
+        }),
+      )
+      ignore(app.list_workspace_knowledge(ws_ref))
+      let sdlc_after_wf = app.evaluate_workspace_sdlc(ws_ref)
+      assert_eq(sdlc_after_wf.workflow.preset, "openspec-sdlc-v1")
 
       pool.shutdown()
     })
@@ -393,8 +413,11 @@ async test "Wasm extension declaration bypasses Layer 2 cache and reloads per re
     async fn(app, ws_ref, _) {
       ignore(app.evaluate_workspace_sdlc(ws_ref))
       let loads_after_1 = app.in_process_cache.stats.rule_plan_loads
+      let views_after_1 = app.in_process_cache.stats.views_built
       ignore(app.evaluate_workspace_sdlc(ws_ref))
       assert_eq(app.in_process_cache.stats.rule_plan_loads, loads_after_1 + 1)
+      // Structure-provider / declared Wasm extensions also bypass Layer 2 views (Finding #4).
+      assert_true(app.in_process_cache.stats.views_built > views_after_1)
     },
   )
 }

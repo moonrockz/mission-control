@@ -6,6 +6,7 @@ priv enum FakeBehavior {
   WrongHandshakeVersion
   OversizedReplyError
   SlowEcho(Int32)
+  SlowHandshake(Int32)
 }
 
 ///|
@@ -30,33 +31,42 @@ impl WorkerSession for FakeWorkerSession with fn pid(self) {
 
 ///|
 impl WorkerSession for FakeWorkerSession with fn send_request(self, envelope) {
-  match envelope.message {
+  match envelope {
     Hello(protocol_version~, app_version~) =>
       match self.behavior.val {
         WrongHandshakeVersion =>
           ignore(
             self.pending_replies.try_put(
-              Ok({
-                id: 0L,
-                reply: HelloAck(
+              Ok(
+                HelloAck(
                   protocol_version=try! @core.ProtocolVersion(99),
                   app_version~,
                 ),
-              }),
+              ),
             ) catch {
               _ => false
             },
           )
+        SlowHandshake(delay_ms) => {
+          @async.sleep(delay_ms)
+          ignore(
+            self.pending_replies.try_put(
+              Ok(HelloAck(protocol_version~, app_version~)),
+            ) catch {
+              _ => false
+            },
+          )
+        }
         _ =>
           ignore(
             self.pending_replies.try_put(
-              Ok({ id: 0L, reply: HelloAck(protocol_version~, app_version~), }),
+              Ok(HelloAck(protocol_version~, app_version~)),
             ) catch {
               _ => false
             },
           )
       }
-    Call(req) => {
+    Call(id~, request=req) => {
       self.dispatch_log.push((self.slot_index, req.op))
       match self.behavior.val {
         AlwaysCrash => {
@@ -77,17 +87,19 @@ impl WorkerSession for FakeWorkerSession with fn send_request(self, envelope) {
           } else {
             ignore(
               self.pending_replies.try_put(
-                Ok({
-                  id: envelope.id,
-                  reply: Ok(
-                    Json::object(
-                      Map([
-                        ("op", Json::string(req.op.wire_name())),
-                        ("pid", Json::number(self.pid_val.to_double())),
-                      ]),
+                Ok(
+                  Reply(
+                    id~,
+                    reply=Ok(
+                      Json::object(
+                        Map([
+                          ("op", Json::string(req.op.wire_name())),
+                          ("pid", Json::number(self.pid_val.to_double())),
+                        ]),
+                      ),
                     ),
                   ),
-                }),
+                ),
               ) catch {
                 _ => false
               },
@@ -96,12 +108,14 @@ impl WorkerSession for FakeWorkerSession with fn send_request(self, envelope) {
         OversizedReplyError =>
           ignore(
             self.pending_replies.try_put(
-              Ok({
-                id: envelope.id,
-                reply: Error(
-                  "Analysis reply exceeded frame limit of 16777216 bytes",
+              Ok(
+                Reply(
+                  id~,
+                  reply=Error(
+                    "Analysis reply exceeded frame limit of 16777216 bytes",
+                  ),
                 ),
-              }),
+              ),
             ) catch {
               _ => false
             },
@@ -110,36 +124,40 @@ impl WorkerSession for FakeWorkerSession with fn send_request(self, envelope) {
           @async.sleep(delay_ms)
           ignore(
             self.pending_replies.try_put(
-              Ok({
-                id: envelope.id,
-                reply: Ok(
-                  Json::object(
-                    Map([
-                      ("op", Json::string(req.op.wire_name())),
-                      ("pid", Json::number(self.pid_val.to_double())),
-                    ]),
+              Ok(
+                Reply(
+                  id~,
+                  reply=Ok(
+                    Json::object(
+                      Map([
+                        ("op", Json::string(req.op.wire_name())),
+                        ("pid", Json::number(self.pid_val.to_double())),
+                      ]),
+                    ),
                   ),
                 ),
-              }),
+              ),
             ) catch {
               _ => false
             },
           )
         }
-        EchoOk | WrongHandshakeVersion =>
+        EchoOk | WrongHandshakeVersion | SlowHandshake(_) =>
           ignore(
             self.pending_replies.try_put(
-              Ok({
-                id: envelope.id,
-                reply: Ok(
-                  Json::object(
-                    Map([
-                      ("op", Json::string(req.op.wire_name())),
-                      ("pid", Json::number(self.pid_val.to_double())),
-                    ]),
+              Ok(
+                Reply(
+                  id~,
+                  reply=Ok(
+                    Json::object(
+                      Map([
+                        ("op", Json::string(req.op.wire_name())),
+                        ("pid", Json::number(self.pid_val.to_double())),
+                      ]),
+                    ),
                   ),
                 ),
-              }),
+              ),
             ) catch {
               _ => false
             },
@@ -187,6 +205,18 @@ priv struct FakeWorkerDriver {
   spawn_count : Ref[Int32]
   dispatch_log : Array[(Int32, @core.WorkerOp)]
   crashed_once : Ref[Bool]
+  sessions : Array[FakeWorkerSession]
+}
+
+///|
+fn FakeWorkerDriver::new(behavior : FakeBehavior) -> FakeWorkerDriver {
+  {
+    behavior: Ref(behavior),
+    spawn_count: Ref(0),
+    dispatch_log: [],
+    crashed_once: Ref(false),
+    sessions: [],
+  }
 }
 
 ///|
@@ -204,18 +234,26 @@ impl WorkerDriver for FakeWorkerDriver with fn spawn(self, slot~) {
     exited: Ref(false),
     killed: Ref(false),
   }
+  self.sessions.push(session)
   session as &WorkerSession
 }
 
 ///|
+fn pool_test_workspace(name : String) -> (@app.WorkspaceId, @core.FolderPath) {
+  let root = try! @core.FolderPath("/tmp/\{name}", Linux)
+  (@core.workspace_id_of(root), root)
+}
+
+///|
 fn pool_test_request(
-  workspace_id : String,
+  name : String,
   op : @core.WorkerOp,
 ) -> @core.WorkerCallRequest {
+  let (workspace_id, real_root) = pool_test_workspace(name)
   {
     op,
     workspace_id,
-    real_root: "/tmp/ws",
+    real_root,
     host_env: @core.HostEnv::empty(Linux),
     project_extensions: Deny,
     classifier_limits: @packs.RegoClassifierLimits::default(),
@@ -229,12 +267,7 @@ fn pool_test_request(
 
 ///|
 async test "WorkerPool lazy start, crash recovery, and oversized reply without recycling" {
-  let driver = FakeWorkerDriver::{
-    behavior: Ref(CrashOnceThenOk),
-    spawn_count: Ref(0),
-    dispatch_log: [],
-    crashed_once: Ref(false),
-  }
+  let driver = FakeWorkerDriver::new(CrashOnceThenOk)
   let budget = try! @core.RestartBudget(
     max_restarts=try! @core.RestartCount(3),
     window=try! @lander_core.TimeLimit::seconds(10),
@@ -276,12 +309,7 @@ async test "WorkerPool lazy start, crash recovery, and oversized reply without r
 
 ///|
 async test "WorkerPool Interactive priority preempts queued Batch board calls" {
-  let driver = FakeWorkerDriver::{
-    behavior: Ref(SlowEcho(80)),
-    spawn_count: Ref(0),
-    dispatch_log: [],
-    crashed_once: Ref(false),
-  }
+  let driver = FakeWorkerDriver::new(SlowEcho(80))
   @async.with_task_group(group => {
     let pool = WorkerPool(group, driver as &WorkerDriver, app_version="0.12.0")
     let order : Array[@core.WorkerOp] = []
@@ -327,27 +355,25 @@ async test "WorkerPool Interactive priority preempts queued Batch board calls" {
 ///|
 async test "WorkerPool routes two workspaces with different slots to two separate workers concurrently" {
   let pool2 = try! @core.PoolSize(2)
-  // Find two deterministic workspace IDs that map to slot 0 and slot 1.
+  // Find two deterministic workspace names that map to slot 0 and slot 1.
   let mut ws_a = "ws-a"
   let mut ws_b = "ws-b"
   for i in 0..<64 {
-    let candidate = "urn:mc:ws:slot-\{i}"
-    if @core.slot_for_workspace(candidate, pool2) == 0 {
+    let candidate = "slot-\{i}"
+    let (id, _) = pool_test_workspace(candidate)
+    if @core.slot_for_workspace(id, pool2) == 0 {
       ws_a = candidate
     } else {
       ws_b = candidate
     }
   }
+  let (id_a, _) = pool_test_workspace(ws_a)
+  let (id_b, _) = pool_test_workspace(ws_b)
   assert_true(
-    @core.slot_for_workspace(ws_a, pool2) !=
-    @core.slot_for_workspace(ws_b, pool2),
+    @core.slot_for_workspace(id_a, pool2) !=
+    @core.slot_for_workspace(id_b, pool2),
   )
-  let driver = FakeWorkerDriver::{
-    behavior: Ref(SlowEcho(50)),
-    spawn_count: Ref(0),
-    dispatch_log: [],
-    crashed_once: Ref(false),
-  }
+  let driver = FakeWorkerDriver::new(SlowEcho(50))
   @async.with_task_group(group => {
     let pool = WorkerPool(
       group,
@@ -372,12 +398,7 @@ async test "WorkerPool routes two workspaces with different slots to two separat
 async test "WorkerPool Escalated recovers automatically once sliding window elapses" {
   let clock = Ref(10_000L)
   let now = () => @app.UnixMillis::UnixMillis(clock.val) catch { _ => panic() }
-  let driver = FakeWorkerDriver::{
-    behavior: Ref(AlwaysCrash),
-    spawn_count: Ref(0),
-    dispatch_log: [],
-    crashed_once: Ref(false),
-  }
+  let driver = FakeWorkerDriver::new(AlwaysCrash)
   let budget = try! @core.RestartBudget(
     max_restarts=try! @core.RestartCount(2),
     window=try! @lander_core.TimeLimit::millis(500),
@@ -429,12 +450,7 @@ async test "WorkerPool Escalated recovers automatically once sliding window elap
 
 ///|
 async test "WorkerPool rejects version mismatch during Hello handshake" {
-  let driver = FakeWorkerDriver::{
-    behavior: Ref(WrongHandshakeVersion),
-    spawn_count: Ref(0),
-    dispatch_log: [],
-    crashed_once: Ref(false),
-  }
+  let driver = FakeWorkerDriver::new(WrongHandshakeVersion)
   let budget = try! @core.RestartBudget(
     max_restarts=try! @core.RestartCount(2),
     window=try! @lander_core.TimeLimit::seconds(10),
@@ -465,12 +481,7 @@ async test "WorkerPool rejects version mismatch during Hello handshake" {
 
 ///|
 async test "WorkerPool retires idle workers and kills hung workers after call timeout" {
-  let driver = FakeWorkerDriver::{
-    behavior: Ref(EchoOk),
-    spawn_count: Ref(0),
-    dispatch_log: [],
-    crashed_once: Ref(false),
-  }
+  let driver = FakeWorkerDriver::new(EchoOk)
   let spec = @core.WorkerSpec(
     restart_policy=Transient,
     call_timeout=try! @lander_core.TimeLimit::millis(80),
@@ -500,4 +511,51 @@ async test "WorkerPool retires idle workers and kills hung workers after call ti
     assert_true(r3 is Err(TimedOut(_)))
     pool.shutdown()
   })
+}
+
+///|
+async test "WorkerPool tears down child cleanly on shutdown during Starting and outer TaskGroup cancel" {
+  // (a) Shutdown while Hello handshake is still in-flight must tear down the spawned session.
+  let driver1 = FakeWorkerDriver::new(SlowHandshake(150))
+  @async.with_task_group(group => {
+    let pool = WorkerPool(
+      group,
+      driver1 as &WorkerDriver,
+      app_version="0.12.0",
+      spec=@core.WorkerSpec(stop_grace=try! @lander_core.TimeLimit::millis(50)),
+    )
+    let call_res : Ref[Result[@core.WorkerReply, WorkerPoolError]?] = Ref(None)
+    group.spawn_bg(() => {
+      call_res.val = Some(
+        Ok(pool.call(Batch, pool_test_request("ws-start", ListWorkspaceIntent))) catch {
+          err => Err(err)
+        },
+      )
+    })
+    @async.sleep(20)
+    pool.shutdown()
+    assert_eq(driver1.sessions.length(), 1)
+    assert_eq(driver1.sessions[0].exited.val, true)
+    assert_true(call_res.val is Some(Err(Stopping)))
+  })
+
+  // (b) Cancelling the outer TaskGroup while a worker is Ready must tear down the session cleanly.
+  let driver2 = FakeWorkerDriver::new(EchoOk)
+  @async.with_task_group(outer => {
+    let pool = WorkerPool(
+      outer,
+      driver2 as &WorkerDriver,
+      app_version="0.12.0",
+      spec=@core.WorkerSpec(stop_grace=try! @lander_core.TimeLimit::millis(50)),
+    )
+    let r = pool.call(
+      Batch,
+      pool_test_request("ws-cancel", ListWorkspaceIntent),
+    )
+    assert_true(r is Ok(_))
+    assert_eq(driver2.sessions.length(), 1)
+    assert_eq(driver2.sessions[0].exited.val, false)
+    outer.return_immediately(())
+  })
+  assert_eq(driver2.sessions[0].exited.val, true)
 }

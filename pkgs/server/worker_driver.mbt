@@ -146,24 +146,16 @@ pub async fn run_hello_handshake(
   session : &WorkerSession,
   app_version : String,
 ) -> Unit raise WorkerTransportError {
-  let req : @core.WorkerRequestEnvelope = {
-    id: 0L,
-    message: Hello(
-      protocol_version=@core.ProtocolVersion::current(),
-      app_version~,
-    ),
-  }
+  let req : @core.WorkerRequestEnvelope = Hello(
+    protocol_version=@core.ProtocolVersion::current(),
+    app_version~,
+  )
   session.send_request(req)
   let reply_env = session.recv_reply()
-  if reply_env.id != 0L {
-    raise HandshakeError(
-      UnexpectedReply("expected handshake id 0, got \{reply_env.id}"),
-    )
-  }
   @core.verify_hello_ack(
     @core.ProtocolVersion::current(),
     app_version,
-    reply_env.reply,
+    reply_env,
   ) catch {
     err => raise HandshakeError(err)
   }
@@ -290,12 +282,29 @@ impl[X] WorkerDriver for ProcessWorkerDriver[X] with fn spawn(self, slot~) {
       raise SpawnFailed(reason_of(error))
     }
   }
+  let (inherit_env, child_env) : (Bool, Map[String, String]) = match
+    self.spec.env_policy() {
+    InheritAll => (true, self.extra_env)
+    Allowlist(names) => {
+      let env : Map[String, String] = Map([])
+      let host_vars = @env.get_env_vars()
+      for name in names {
+        if host_vars.get(name) is Some(v) {
+          env[name] = v
+        }
+      }
+      for k, v in self.extra_env {
+        env[k] = v
+      }
+      (false, env)
+    }
+  }
   let proc = @process.spawn(
     self.group,
     self.starter.program,
     self.starter.args[:],
-    extra_env=self.extra_env,
-    inherit_env=true,
+    extra_env=child_env,
+    inherit_env~,
     stdin=stdin_in,
     stdout=stdout_out,
     stderr=stderr_out,

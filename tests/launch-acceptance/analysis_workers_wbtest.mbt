@@ -140,11 +140,10 @@ async fn is_pid_alive(pid : Int32) -> Bool {
     Windows => {
       let (_, stdout, _) = @process.collect_output(
         "tasklist",
-        ["/FI", "PID eq \{pid}", "/NH"],
+        ["/FI", "PID eq \{pid}", "/FO", "CSV", "/NH"],
         no_console_window=true,
       )
-      let text = stdout.text()
-      text.contains("\{pid}") && !text.contains("No tasks")
+      stdout.text().contains(",\"\{pid}\",")
     }
     Linux | MacOs => {
       let (code, _, _) = @process.collect_output(
@@ -255,18 +254,19 @@ fn analysis_worker_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
       guard place.analysis_metrics is Some(metrics) else {
         fail("no board-load responsiveness metrics were recorded")
       }
-      @expect.expect(metrics.disconnected, label="SignalR disconnected").to_equal(
-        false,
-      )
-      @expect.expect(metrics.ping_count > 0, label="ping_count > 0").to_equal(
-        true,
-      )
       let limit_ms : Int64 = if command_is_wasm() { 1000L } else { 500L }
-      if metrics.max_hub_ping_ms > limit_ms {
-        fail(
-          "max hub ping was \{metrics.max_hub_ping_ms} ms (limit \{limit_ms} ms across \{metrics.ping_count} pings)",
+      @expect.expect_all(s => {
+        s
+        .expect(metrics.disconnected, label="SignalR disconnected")
+        .to_equal(false)
+        s.expect(metrics.ping_count > 0, label="ping_count > 0").to_equal(true)
+        s
+        .expect(
+          metrics.max_hub_ping_ms <= limit_ms,
+          label="max_hub_ping_ms=\{metrics.max_hub_ping_ms} <= \{limit_ms} ms (pings=\{metrics.ping_count})",
         )
-      }
+        .to_equal(true)
+      })
     })
   })
   setup.when2("the view {string} reloads the warm board for {string}", (

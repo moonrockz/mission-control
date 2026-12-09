@@ -32,6 +32,7 @@ priv struct AnalysisRuntime {
   scoring_error_hook : ((String) -> @scoring.ScoringError?)?
   on_policy_file_read : ((String) -> Unit)?
   in_process_yield : Bool
+  generation : @core.WorkerGeneration
   force_rehash : Bool
   cache : AnalysisCache
 }
@@ -63,11 +64,12 @@ async fn exec_list_workspace_intent(
   let paths = CommentsPaths(ws_root)
   let listings = Listings(paths)
   let (loaded, ws_state) = rt.cache.load_or_refresh_workspace(
-    workspace_id=workspace.to_string(),
+    workspace_id=workspace,
     paths,
     listings,
     limits=rt.classifier_limits,
     extensions=rt.extensions,
+    generation=rt.generation,
     force_rehash=rt.force_rehash,
     on_policy_file_read?=rt.on_policy_file_read,
   )
@@ -231,11 +233,12 @@ async fn exec_evaluate_all_scorecards(
   let paths = CommentsPaths(ws_root)
   let listings = Listings(paths)
   let (loaded_base, ws_state) = rt.cache.load_or_refresh_workspace(
-    workspace_id=workspace.to_string(),
+    workspace_id=workspace,
     paths,
     listings,
     limits=rt.classifier_limits,
     extensions=rt.extensions,
+    generation=rt.generation,
     force_rehash=rt.force_rehash,
     on_policy_file_read?=rt.on_policy_file_read,
   )
@@ -418,11 +421,13 @@ async fn exec_read_scorecard(
       let paths = CommentsPaths(ws_root)
       let listings = Listings(paths)
       let ws_path = request_path(path)
-      // Direct read guarantees exact fnv1a64 fingerprint agreement with read_document_text.
+      // Direct read + force_rehash guarantees exact fnv1a64 fingerprint
+      // agreement with read_document_text even for cached bundle documents (CACHE-2).
       let raw = command_document_raw(paths, listings, ws_path)
       let rel = ws_path.to_text()
+      let doc_rt : AnalysisRuntime = { ..rt, force_rehash: true, }
       let result = exec_evaluate_all_scorecards(
-        rt,
+        doc_rt,
         request.workspace.workspace,
         ws_root,
         extra_stray=(rel, raw),
@@ -471,12 +476,13 @@ async fn exec_read_resource_view(
     problems,
   )
   let (loaded, _) = rt.cache.load_or_refresh_workspace(
-    workspace_id=request.workspace.workspace.to_string(),
+    workspace_id=request.workspace.workspace,
     paths,
     listings,
     limits=rt.classifier_limits,
     extensions=rt.extensions,
-    force_rehash=rt.force_rehash,
+    generation=rt.generation,
+    force_rehash=true,
     on_policy_file_read?=rt.on_policy_file_read,
   )
   if path.to_text().has_prefix("openspec/") {
@@ -566,11 +572,12 @@ async fn exec_read_rule_plan(
   let paths = CommentsPaths(ws_root)
   let listings = Listings(paths)
   let (loaded_base, ws_state) = rt.cache.load_or_refresh_workspace(
-    workspace_id=request.workspace.workspace.to_string(),
+    workspace_id=request.workspace.workspace,
     paths,
     listings,
     limits=rt.classifier_limits,
     extensions=rt.extensions,
+    generation=rt.generation,
     force_rehash=rt.force_rehash,
     on_policy_file_read?=rt.on_policy_file_read,
   )
@@ -781,7 +788,7 @@ fn App::in_process_analysis_runtime(
   self : App,
   workspace : @app.WorkspaceId,
 ) -> AnalysisRuntime {
-  let force_rehash = self.consume_workspace_force_rehash(workspace)
+  let (generation, force_rehash) = self.take_workspace_generation(workspace)
   {
     machine: self.machine,
     source_adapters: self.source_adapters,
@@ -795,6 +802,7 @@ fn App::in_process_analysis_runtime(
     scoring_error_hook: self.scoring_error_hook.val,
     on_policy_file_read: self.on_policy_file_read.val,
     in_process_yield: true,
+    generation,
     force_rehash,
     cache: self.in_process_cache,
   }
@@ -897,7 +905,7 @@ async fn PooledWorkerExecutor::dispatch_raw(
 ) -> Json raise Refusal {
   let ws_root = self.app.resolve_workspace_root(workspace_ref)
   let real_root = match self.app.machine.real_path(ws_root) {
-    Resolved(r) => r.to_string()
+    Resolved(r) => r
     Missing =>
       raise Refusal("Workspace folder is missing: \{ws_root.to_string()}.")
     TimedOut =>
@@ -912,7 +920,7 @@ async fn PooledWorkerExecutor::dispatch_raw(
   )
   let call_req : @core.WorkerCallRequest = {
     op,
-    workspace_id: workspace_ref.workspace.to_string(),
+    workspace_id: workspace_ref.workspace,
     real_root,
     host_env: self.app.host_env,
     project_extensions: self.app.extensions.permit,
@@ -930,8 +938,6 @@ async fn PooledWorkerExecutor::dispatch_raw(
     Ok(json) => json
     Refusal(msg) => raise Refusal(msg)
     Error(msg) => raise Refusal(msg)
-    HelloAck(..) =>
-      raise Refusal("Unexpected HelloAck reply for analysis call.")
   }
 }
 
@@ -1053,13 +1059,7 @@ async fn dispatch_worker_call(
   cache : AnalysisCache,
   extension_host : &@extension.ExtensionHost?,
 ) -> @core.WorkerReply noraise {
-  let ws_root = @core.FolderPath::FolderPath(
-    req.real_root,
-    req.host_env.platform,
-  ) catch {
-    error =>
-      return Error("Invalid workspace real_root: \{@debug.to_string(error)}")
-  }
+  let ws_root = req.real_root
   let rt : AnalysisRuntime = {
     machine,
     source_adapters: @core.default_source_adapters(),
@@ -1076,6 +1076,7 @@ async fn dispatch_worker_call(
     scoring_error_hook: None,
     on_policy_file_read: None,
     in_process_yield: false,
+    generation: req.generation,
     force_rehash: req.force_rehash,
     cache,
   }
@@ -1148,49 +1149,53 @@ async fn[R : @io.Reader, W : @io.Writer, X] run_analysis_worker_io(
     }
     let req_env = codec.decode_request(raw_frame[:]) catch {
       err => {
-        let err_reply : @core.WorkerReplyEnvelope = {
-          id: 0L,
-          reply: Error("invalid request envelope: \{@debug.to_string(err)}"),
-        }
-        let encoded = codec.encode_reply(err_reply) catch { _ => break }
-        write_length_prefixed_frame(writer, encoded, frame_limit) catch {
-          _ => break
-        }
-        continue
+        write_log("worker invalid request envelope: \{@debug.to_string(err)}")
+        break
       }
     }
-    let reply : @core.WorkerReply = match req_env.message {
+    let reply_env : @core.WorkerReplyEnvelope = match req_env {
       Hello(..) =>
         HelloAck(
           protocol_version=@core.ProtocolVersion::current(),
           app_version~,
         )
-      Call(call_req) =>
-        dispatch_worker_call(call_req, machine, cache, extension_host)
+      Call(id~, request=call_req) =>
+        Reply(
+          id~,
+          reply=dispatch_worker_call(call_req, machine, cache, extension_host),
+        )
     }
-    let reply_env : @core.WorkerReplyEnvelope = { id: req_env.id, reply, }
     let encoded = codec.encode_reply(reply_env) catch {
-      err => {
-        let fallback : @core.WorkerReplyEnvelope = {
-          id: req_env.id,
-          reply: Error("failed to encode reply: \{@debug.to_string(err)}"),
+      err =>
+        match req_env {
+          Call(id~, ..) => {
+            let fallback : @core.WorkerReplyEnvelope = Reply(
+              id~,
+              reply=Error("failed to encode reply: \{@debug.to_string(err)}"),
+            )
+            codec.encode_reply(fallback) catch {
+              _ => break
+            }
+          }
+          Hello(..) => break
         }
-        codec.encode_reply(fallback) catch {
-          _ => break
-        }
-      }
     }
     // Check reply byte length against FrameByteLimit before writing (P2-3):
     // send Error envelope and remain Ready without recycling the worker.
     let to_send = if encoded.length() > frame_limit.to_int() {
-      let err_env : @core.WorkerReplyEnvelope = {
-        id: req_env.id,
-        reply: Error(
-          "Analysis reply exceeded frame limit of \{frame_limit.to_int()} bytes (\{encoded.length()} bytes).",
-        ),
-      }
-      codec.encode_reply(err_env) catch {
-        _ => break
+      match req_env {
+        Call(id~, ..) => {
+          let err_env : @core.WorkerReplyEnvelope = Reply(
+            id~,
+            reply=Error(
+              "Analysis reply exceeded frame limit of \{frame_limit.to_int()} bytes (\{encoded.length()} bytes).",
+            ),
+          )
+          codec.encode_reply(err_env) catch {
+            _ => break
+          }
+        }
+        Hello(..) => break
       }
     } else {
       encoded
@@ -1198,6 +1203,9 @@ async fn[R : @io.Reader, W : @io.Writer, X] run_analysis_worker_io(
     write_length_prefixed_frame(writer, to_send, frame_limit) catch {
       _ => break
     }
+  }
+  if cache.stats.rule_plan_loads > 0 {
+    write_log(cache.stats.summary())
   }
 }
 

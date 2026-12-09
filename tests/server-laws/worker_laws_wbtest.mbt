@@ -19,24 +19,38 @@ fn law_cid(id : Int64) -> @core.CallId {
 /// restart budget invariants across every reachable state.
 #derive(Debug)
 priv struct EventTrace {
+  policy_pick : UInt32
   event_kinds : ReadOnlyArray[UInt32]
   deltas_ms : ReadOnlyArray[UInt32]
 }
 
 ///|
 impl @quickcheck.Arbitrary for EventTrace with fn arbitrary(size, state) {
-  let (event_kinds, deltas_ms) : (ReadOnlyArray[UInt32], ReadOnlyArray[UInt32]) = @quickcheck.Arbitrary::arbitrary(
-    size, state,
-  )
-  { event_kinds, deltas_ms, }
+  let (policy_pick, event_kinds, deltas_ms) : (
+    UInt32,
+    ReadOnlyArray[UInt32],
+    ReadOnlyArray[UInt32],
+  ) = @quickcheck.Arbitrary::arbitrary(size, state)
+  { policy_pick, event_kinds, deltas_ms, }
 }
 
 ///|
 impl @shrink.Shrink for EventTrace with fn shrink(self) {
-  @shrink.Shrink::shrink((self.event_kinds, self.deltas_ms)).map(p => {
-    event_kinds: p.0,
-    deltas_ms: p.1,
-  })
+  @shrink.Shrink::shrink((self.policy_pick, self.event_kinds, self.deltas_ms)).map(p => {
+      policy_pick: p.0,
+      event_kinds: p.1,
+      deltas_ms: p.2,
+    },
+  )
+}
+
+///|
+fn policy_from_code(code : UInt32) -> @core.RestartPolicy {
+  match (code % 3U).reinterpret_as_int() {
+    0 => Transient
+    1 => Permanent
+    _ => Temporary
+  }
 }
 
 ///|
@@ -46,7 +60,7 @@ fn event_from_code(
   active_hint : Int64,
   now : @app.UnixMillis,
 ) -> @core.SupervisorEvent {
-  match (code % 11U).reinterpret_as_int() {
+  match (code % 13U).reinterpret_as_int() {
     0 => CallArrived(call_id=law_cid(next_call_id), priority=Batch, now~)
     1 => CallArrived(call_id=law_cid(next_call_id), priority=Interactive, now~)
     2 => CancelQueued(call_id=law_cid(active_hint))
@@ -57,7 +71,9 @@ fn event_from_code(
     7 => WorkerCrashedOrTimedOut(reason="crash", timed_out=false, now~)
     8 => WorkerCrashedOrTimedOut(reason="timeout", timed_out=true, now~)
     9 => BackoffElapsed(now~)
-    _ => IdleExpired(now~)
+    10 => IdleExpired(now~)
+    11 => ChildExitedOrKilled(now~)
+    _ => StopRequested(now~)
   }
 }
 
@@ -71,18 +87,20 @@ test "law: WorkerSupervisor::step is total across every (state, event) pair and 
       try! @lander_core.TimeLimit::millis(300),
     ],
   )
-  let spec = @core.WorkerSpec(
-    restart_policy=Transient,
-    restart_budget=budget,
-    idle_timeout=try! @lander_core.TimeLimit::seconds(2),
-  )
   @expect.for_all(
     (trace : EventTrace) => {
+      let policy = policy_from_code(trace.policy_pick)
+      let spec = @core.WorkerSpec(
+        restart_policy=policy,
+        restart_budget=budget,
+        idle_timeout=try! @lander_core.TimeLimit::seconds(2),
+      )
       let mut sup = @core.WorkerSupervisor(spec~)
       let mut now_ms = 1_000L
       let mut next_id = 1L
       let mut saw_stopped_escape = false
       let mut max_restarts_exceeded = false
+      let mut early_backoff_stalled = false
       for i, kind in trace.event_kinds {
         let delta = if i < trace.deltas_ms.length() {
           (trace.deltas_ms[i] % 3_000U).to_int64()
@@ -99,11 +117,21 @@ test "law: WorkerSupervisor::step is total across every (state, event) pair and 
           next_id += 1L
         }
         let was_stopped = sup.state() is Stopped
-        let (next_sup, _) = sup.step(ev)
+        let prev_state = sup.state()
+        let prev_has_queue = !sup.queue().is_empty()
+        let (next_sup, actions) = sup.step(ev)
         if was_stopped && !(next_sup.state() is Stopped) {
           saw_stopped_escape = true
         }
-        if next_sup.restart_timestamps().length() >
+        if prev_state is Backoff(until~) &&
+          ev is BackoffElapsed(now~) &&
+          now.to_int64() < until.to_int64() &&
+          prev_has_queue &&
+          actions != [ScheduleBackoffRetry(until~)] {
+          early_backoff_stalled = true
+        }
+        if !(policy is Temporary) &&
+          next_sup.restart_timestamps().length() >
           budget.max_restarts().to_int() {
           max_restarts_exceeded = true
         }
@@ -121,6 +149,9 @@ test "law: WorkerSupervisor::step is total across every (state, event) pair and 
         .to_equal(false)
         s
         .expect(max_restarts_exceeded, label="restart window bounded")
+        .to_equal(false)
+        s
+        .expect(early_backoff_stalled, label="early backoff re-arms retry")
         .to_equal(false)
         s
         .expect(stopped.state() is Stopped, label="reaches Stopped")
@@ -253,12 +284,13 @@ test "law: single-key wrapper JSON codec and length-prefixed framing round-trip 
   let limit = @core.FrameByteLimit::default()
   @expect.for_all(
     (fc : FrameCase) => {
-      let req : @core.WorkerRequestEnvelope = {
-        id: 1L + fc.workspace_suffix.to_int64(),
-        message: Call({
+      let root = try! @core.FolderPath("/tmp/ws-\{fc.workspace_suffix}", Linux)
+      let req : @core.WorkerRequestEnvelope = Call(
+        id=law_cid(1L + fc.workspace_suffix.to_int64()),
+        request={
           op: op_of_index(fc.op_idx),
-          workspace_id: "urn:mc:ws:case-\{fc.workspace_suffix}",
-          real_root: "/tmp/ws-\{fc.workspace_suffix}",
+          workspace_id: @core.workspace_id_of(root),
+          real_root: root,
           host_env: @core.HostEnv::empty(Linux),
           project_extensions: if fc.allow_ext {
             Allow
@@ -273,8 +305,8 @@ test "law: single-key wrapper JSON codec and length-prefixed framing round-trip 
           payload: Json::object(
             Map([("idx", Json::number(fc.op_idx.to_double()))]),
           ),
-        }),
-      }
+        },
+      )
       let payload = try! codec.encode_request(req)
       let framed = try! @core.encode_frame(payload, limit)
       let step = 1 + (fc.chunk_size % 37U).reinterpret_as_int()

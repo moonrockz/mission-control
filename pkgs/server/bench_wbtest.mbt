@@ -102,11 +102,12 @@ async test "bench server phases" {
       }
       ignore(
         warm_rt.cache.load_or_refresh_workspace(
-          workspace_id=Show::to_string(ws_ref.workspace),
+          workspace_id=ws_ref.workspace,
           paths,
           listings,
           limits=warm_rt.classifier_limits,
           extensions=warm_rt.extensions,
+          generation=warm_rt.generation,
           force_rehash=false,
         ),
       )

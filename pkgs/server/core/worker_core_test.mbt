@@ -14,10 +14,11 @@ fn cid(id : Int64) -> @core.CallId {
 
 ///|
 fn sample_call_request() -> @core.WorkerCallRequest {
+  let root = try! @core.FolderPath("/workspaces/demo", Linux)
   {
     op: ListWorkspaceIntent,
-    workspace_id: "urn:mc:ws:demo-00112233",
-    real_root: "/workspaces/demo",
+    workspace_id: @core.workspace_id_of(root),
+    real_root: root,
     host_env: @core.HostEnv::empty(Linux),
     project_extensions: Allow,
     classifier_limits: @packs.RegoClassifierLimits::default(),
@@ -56,7 +57,14 @@ test "smart constructors validate boundaries on each side" {
     is Err(InvalidFrameByteLimit(67_108_865)),
   )
   assert_eq((try! @core.FrameByteLimit(1024)).to_int(), 1024)
+  assert_eq((try! @core.FrameByteLimit(67_108_864)).to_int(), 67_108_864)
   assert_eq(@core.FrameByteLimit::default().to_int(), 16_777_216)
+  // MaxBundleFiles: >= 1
+  assert_true(
+    (Ok(@core.MaxBundleFiles(0)) catch { e => Err(e) })
+    is Err(InvalidMaxBundleFiles(0)),
+  )
+  assert_eq((try! @core.MaxBundleFiles(1)).to_int(), 1)
   // RestartBudget: non-empty backoff
   let win = try! @lander_core.TimeLimit::seconds(60)
   assert_true(
@@ -87,16 +95,101 @@ test "smart constructors validate boundaries on each side" {
   // WorkerSearchLimits: >= 0
   assert_true(
     (Ok(@core.WorkerSearchLimits(levels=-1)) catch { e => Err(e) })
-    is Err(InvalidSearchLimit(field="levels", value=-1)),
+    is Err(InvalidSearchLimit(field=Levels, value=-1)),
   )
   assert_true(
     (Ok(@core.WorkerSearchLimits(folders=-1)) catch { e => Err(e) })
-    is Err(InvalidSearchLimit(field="folders", value=-1)),
+    is Err(InvalidSearchLimit(field=Folders, value=-1)),
   )
   assert_true(
     (Ok(@core.WorkerSearchLimits(files=-1)) catch { e => Err(e) })
-    is Err(InvalidSearchLimit(field="files", value=-1)),
+    is Err(InvalidSearchLimit(field=Files, value=-1)),
   )
+  let zero_limits = try! @core.WorkerSearchLimits(levels=0, folders=0, files=0)
+  assert_eq(zero_limits.levels(), 0)
+  assert_eq(zero_limits.folders(), 0)
+  assert_eq(zero_limits.files(), 0)
+  // FileStamp boundaries: size >= 0, nsec in 0..<1_000_000_000
+  assert_true(
+    (Ok(
+      @core.FileStamp(
+        size=-1L,
+        mtime_sec=0L,
+        mtime_nsec=0,
+        ctime_sec=0L,
+        ctime_nsec=0,
+      ),
+    ) catch {
+      e => Err(e)
+    })
+    is Err(NegativeSize(-1L)),
+  )
+  assert_true(
+    (Ok(
+      @core.FileStamp(
+        size=0L,
+        mtime_sec=0L,
+        mtime_nsec=-1,
+        ctime_sec=0L,
+        ctime_nsec=0,
+      ),
+    ) catch {
+      e => Err(e)
+    })
+    is Err(InvalidNanoseconds(field=MtimeNsec, value=-1)),
+  )
+  assert_true(
+    (Ok(
+      @core.FileStamp(
+        size=0L,
+        mtime_sec=0L,
+        mtime_nsec=1_000_000_000,
+        ctime_sec=0L,
+        ctime_nsec=0,
+      ),
+    ) catch {
+      e => Err(e)
+    })
+    is Err(InvalidNanoseconds(field=MtimeNsec, value=1_000_000_000)),
+  )
+  assert_true(
+    (Ok(
+      @core.FileStamp(
+        size=0L,
+        mtime_sec=0L,
+        mtime_nsec=0,
+        ctime_sec=0L,
+        ctime_nsec=-1,
+      ),
+    ) catch {
+      e => Err(e)
+    })
+    is Err(InvalidNanoseconds(field=CtimeNsec, value=-1)),
+  )
+  assert_true(
+    (Ok(
+      @core.FileStamp(
+        size=0L,
+        mtime_sec=0L,
+        mtime_nsec=0,
+        ctime_sec=0L,
+        ctime_nsec=1_000_000_000,
+      ),
+    ) catch {
+      e => Err(e)
+    })
+    is Err(InvalidNanoseconds(field=CtimeNsec, value=1_000_000_000)),
+  )
+  let edge_stamp = try! @core.FileStamp(
+    size=0L,
+    mtime_sec=10L,
+    mtime_nsec=999_999_999,
+    ctime_sec=10L,
+    ctime_nsec=0,
+  )
+  assert_eq(edge_stamp.size(), 0L)
+  assert_eq(edge_stamp.mtime_nsec(), 999_999_999)
+  assert_eq(edge_stamp.ctime_nsec(), 0)
 }
 
 ///|
@@ -155,6 +248,11 @@ test "WorkerSupervisor handles full lifecycle, crash backoff, Escalated recovery
   assert_eq(s6.state(), Backoff(until=ts(1300L)))
   assert_eq(a6, [ScheduleBackoffRetry(until=ts(1300L))])
 
+  // Early backoff wake before `until` with queued call re-arms backoff timer
+  let (s6_early, a6_early) = s6.step(BackoffElapsed(now=ts(1299L)))
+  assert_eq(s6_early.state(), Backoff(until=ts(1300L)))
+  assert_eq(a6_early, [ScheduleBackoffRetry(until=ts(1300L))])
+
   // Backoff elapsed spawns replacement
   let (s7, a7) = s6.step(BackoffElapsed(now=ts(1300L)))
   assert_eq(s7.state(), Starting)
@@ -166,6 +264,13 @@ test "WorkerSupervisor handles full lifecycle, crash backoff, Escalated recovery
   )
   assert_eq(s8.state(), Escalated)
   assert_eq(a8, [FailRestartBudgetExhausted(call_id=cid(3L))])
+
+  // Backward wall-clock jump (t=900 < 1200) must NOT wipe recent crashes
+  let (s8_back, a8_back) = s8.step(
+    CallArrived(call_id=cid(40L), priority=Batch, now=ts(900L)),
+  )
+  assert_eq(s8_back.state(), Escalated)
+  assert_eq(a8_back, [FailRestartBudgetExhausted(call_id=cid(40L))])
 
   // While within window (t=5000 < 1200+10000), calls are refused with budget error
   let (s9, a9) = s8.step(
@@ -186,6 +291,11 @@ test "WorkerSupervisor handles full lifecycle, crash backoff, Escalated recovery
   let (s12, _) = s11.step(CallFinished(call_id=cid(5L), now=ts(12100L)))
   assert_eq(s12.state(), Ready(idle_since=ts(12100L)))
 
+  // Early IdleExpired wake re-arms idle check at idle_since + idle_timeout
+  let (s12_early, a12_early) = s12.step(IdleExpired(now=ts(17099L)))
+  assert_eq(s12_early.state(), Ready(idle_since=ts(12100L)))
+  assert_eq(a12_early, [ScheduleIdleCheck(until=ts(17100L))])
+
   // Ready unexpected exit returns to Idle and records exit
   let (s13, a13) = s12.step(
     WorkerExitedUnexpectedly(reason="eof", now=ts(12200L)),
@@ -193,9 +303,9 @@ test "WorkerSupervisor handles full lifecycle, crash backoff, Escalated recovery
   assert_eq(s13.state(), Idle)
   assert_eq(a13, [RecordUnexpectedExit(reason="eof")])
 
-  // Idle retirement -> Stopping(server_stop=false) -> Idle on ChildExitedOrKilled
+  // Idle retirement -> IdleRetiring -> Idle on ChildExitedOrKilled
   let (r1, _) = s12.step(IdleExpired(now=ts(17100L)))
-  assert_eq(r1.state(), Stopping(server_stop=false, active_call=None))
+  assert_eq(r1.state(), IdleRetiring)
   let (r2, _) = r1.step(ChildExitedOrKilled(now=ts(17200L)))
   assert_eq(r2.state(), Idle)
 
@@ -204,7 +314,7 @@ test "WorkerSupervisor handles full lifecycle, crash backoff, Escalated recovery
     CallArrived(call_id=cid(6L), priority=Batch, now=ts(12060L)),
   )
   let (b2, ba2) = b1.step(StopRequested(now=ts(12070L)))
-  assert_eq(b2.state(), Stopping(server_stop=true, active_call=Some(cid(5L))))
+  assert_eq(b2.state(), ShuttingDown(active_call=Some(cid(5L))))
   assert_eq(ba2, [FailStopping(call_id=cid(6L)), CloseWorkerInput])
   let (b3, ba3) = b2.step(ChildExitedOrKilled(now=ts(12090L)))
   assert_eq(b3.state(), Stopped)
@@ -217,30 +327,27 @@ test "WorkerSupervisor handles full lifecycle, crash backoff, Escalated recovery
 test "JSON codec uses single-key constructor wrappers and round-trips frames" {
   let codec = @core.JsonWorkerCodec()
   let limit = @core.FrameByteLimit::default()
-  let hello_env : @core.WorkerRequestEnvelope = {
-    id: 0L,
-    message: Hello(
-      protocol_version=@core.ProtocolVersion::current(),
-      app_version="0.12.0",
-    ),
-  }
+  let hello_env : @core.WorkerRequestEnvelope = Hello(
+    protocol_version=@core.ProtocolVersion::current(),
+    app_version="0.12.0",
+  )
   let hello_json = @core.worker_request_to_json(hello_env).stringify()
   assert_true(hello_json.contains("\"Hello\":{"))
   assert_false(hello_json.contains("\"kind\""))
   let hello_bytes = try! codec.encode_request(hello_env)
   assert_eq(try! codec.decode_request(hello_bytes[:]), hello_env)
 
-  let call_env : @core.WorkerRequestEnvelope = {
-    id: 7L,
-    message: Call(sample_call_request()),
-  }
+  let call_env : @core.WorkerRequestEnvelope = Call(
+    id=cid(7L),
+    request=sample_call_request(),
+  )
   let call_bytes = try! codec.encode_request(call_env)
   assert_eq(try! codec.decode_request(call_bytes[:]), call_env)
 
-  let ok_env : @core.WorkerReplyEnvelope = {
-    id: 7L,
-    reply: Ok(Json::object(Map([("items", Json::array([]))]))),
-  }
+  let ok_env : @core.WorkerReplyEnvelope = Reply(
+    id=cid(7L),
+    reply=Ok(Json::object(Map([("items", Json::array([]))]))),
+  )
   let ok_bytes = try! codec.encode_reply(ok_env)
   assert_eq(try! codec.decode_reply(ok_bytes[:]), ok_env)
 
@@ -362,13 +469,20 @@ test "FileStamp and hashed_at racy-clean rule catches same-tick overwrite on lat
     ("b.yaml", "h3"),
   ])
   assert_true(p1 != p2)
+  // Length-prefixed framing prevents delimiter collisions (Finding #12)
+  let col1 = @core.PolicySignature::from_entries([("a=b", "c")])
+  let col2 = @core.PolicySignature::from_entries([("a", "b=c")])
+  assert_true(col1 != col2)
 }
 
 ///|
 test "workspace-affinity routing and interactive priority queue" {
   let pool2 = try! @core.PoolSize(2)
-  let s1 = @core.slot_for_workspace("urn:mc:ws:alpha-1", pool2)
-  let s2 = @core.slot_for_workspace("urn:mc:ws:alpha-1", pool2)
+  let ws_id = @core.workspace_id_of(
+    try! @core.FolderPath("/workspaces/alpha", Linux),
+  )
+  let s1 = @core.slot_for_workspace(ws_id, pool2)
+  let s2 = @core.slot_for_workspace(ws_id, pool2)
   assert_eq(s1, s2)
   assert_true(s1 >= 0 && s1 < 2)
   assert_eq(@core.priority_for_op(ReadResourceView), Interactive)

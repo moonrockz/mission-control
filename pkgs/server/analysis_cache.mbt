@@ -14,8 +14,7 @@ let default_max_cached_views : Int32 = 4_096
 ///|
 /// Deterministic counters and phase timings recorded by `AnalysisCache` for
 /// work-count tests (Task 5.4) and `bench:server` (Task 7.2).
-#derive(Eq, Debug)
-pub(all) struct AnalysisCacheStats {
+priv struct AnalysisCacheStats {
   mut rule_plan_loads : Int32
   mut docs_reparsed : Int32
   mut views_built : Int32
@@ -25,12 +24,11 @@ pub(all) struct AnalysisCacheStats {
   mut rule_plan_ms : Int64
   mut bundle_parse_ms : Int64
   mut views_ms : Int64
-  mut validate_ms : Int64
   mut score_ms : Int64
 }
 
 ///|
-pub fn AnalysisCacheStats::zero() -> AnalysisCacheStats {
+fn AnalysisCacheStats::zero() -> AnalysisCacheStats {
   {
     rule_plan_loads: 0,
     docs_reparsed: 0,
@@ -41,9 +39,15 @@ pub fn AnalysisCacheStats::zero() -> AnalysisCacheStats {
     rule_plan_ms: 0L,
     bundle_parse_ms: 0L,
     views_ms: 0L,
-    validate_ms: 0L,
     score_ms: 0L,
   }
+}
+
+///|
+/// Formats a compact one-line summary of cache work counts and phase timings
+/// for worker shutdown diagnostics.
+fn AnalysisCacheStats::summary(self : AnalysisCacheStats) -> String {
+  "analysis_cache_summary rule_plan_loads=\{self.rule_plan_loads} docs_reparsed=\{self.docs_reparsed} views_built=\{self.views_built} intent_computations=\{self.intent_computations} scorecard_computations=\{self.scorecard_computations} stat_walk_ms=\{self.stat_walk_ms} rule_plan_ms=\{self.rule_plan_ms} bundle_parse_ms=\{self.bundle_parse_ms} views_ms=\{self.views_ms} score_ms=\{self.score_ms}"
 }
 
 ///|
@@ -68,6 +72,7 @@ priv struct CachedBundleSnapshot {
 ///|
 priv struct CachedWorkspaceState {
   key : @core.WorkspaceCacheKey
+  last_generation : @core.WorkerGeneration
   lexicon_hash : String
   has_any_wasm_extension : Bool
   loaded : LoadedWorkspaceRulePlans
@@ -93,7 +98,7 @@ priv struct CachedViewEntry {
 priv struct AnalysisCache {
   max_workspaces : Int32
   max_views : Int32
-  workspaces : Map[String, CachedWorkspaceState]
+  workspaces : Map[@app.WorkspaceId, CachedWorkspaceState]
   views : Map[@core.ViewCacheKey, CachedViewEntry]
   mut seq : Int64
   now : () -> @app.UnixMillis
@@ -126,7 +131,7 @@ fn AnalysisCache::next_seq(self : AnalysisCache) -> Int64 {
 ///|
 fn AnalysisCache::evict_workspaces_if_needed(self : AnalysisCache) -> Unit {
   while self.workspaces.length() > self.max_workspaces {
-    let mut oldest_key : String? = None
+    let mut oldest_key : @app.WorkspaceId? = None
     let mut oldest_seq : Int64 = 9_223_372_036_854_775_807L
     for entry in self.workspaces {
       if entry.1.last_used_seq < oldest_seq {
@@ -624,11 +629,12 @@ async fn compute_committed_scorecard_extras_digest(
 /// test hooks) or if any bundle uses a WebAssembly extension.
 async fn AnalysisCache::load_or_refresh_workspace(
   self : AnalysisCache,
-  workspace_id~ : String,
+  workspace_id~ : @app.WorkspaceId,
   paths : CommentsPaths,
   listings : Listings,
   limits~ : @packs.RegoClassifierLimits,
   extensions~ : ServerExtensions,
+  generation~ : @core.WorkerGeneration = @core.WorkerGeneration::zero(),
   force_rehash~ : Bool,
   on_policy_file_read? : (String) -> Unit,
   max_bundle_files~ : Int32 = default_max_bundle_markdown_files,
@@ -655,12 +661,18 @@ async fn AnalysisCache::load_or_refresh_workspace(
     listings,
     has_host=extensions.host is Some(_),
   )
+  let max_files_typed = @core.MaxBundleFiles(max_bundle_files) catch {
+    _ =>
+      @core.MaxBundleFiles(default_max_bundle_markdown_files) catch {
+        _ => abort("default max_bundle_files >= 1")
+      }
+  }
   let key : @core.WorkspaceCacheKey = {
     workspace_id,
-    real_root: paths.real_root.to_string(),
+    real_root: paths.real_root,
     project_extensions: extensions.permit,
     classifier_limits_digest: @core.classifier_limits_key(limits),
-    max_bundle_files,
+    max_bundle_files: max_files_typed,
     policy_signature,
   }
   let all_skip : Array[String] = okf_roots.copy()
@@ -672,6 +684,8 @@ async fn AnalysisCache::load_or_refresh_workspace(
   match self.workspaces.get(workspace_id) {
     Some(ws) if ws.key == key && !ws.has_any_wasm_extension => {
       ws.last_used_seq = self.next_seq()
+      let effective_force_rehash = force_rehash ||
+        ws.last_generation != generation
       let next_files : Map[String, CachedDocFile] = Map([])
       let next_bundles_map : Map[String, CachedBundleSnapshot] = Map([])
       let next_scoring_bundles : Array[@core.ScoringBundleInput] = []
@@ -687,7 +701,7 @@ async fn AnalysisCache::load_or_refresh_workspace(
           all_skip[:],
           ws.files,
           next_files,
-          force_rehash~,
+          force_rehash=effective_force_rehash,
           self.now,
           max_files=max_bundle_files,
         )
@@ -738,6 +752,7 @@ async fn AnalysisCache::load_or_refresh_workspace(
       }
       let next_ws : CachedWorkspaceState = {
         ..ws,
+        last_generation: generation,
         loaded: refreshed_loaded,
         bundles: next_bundles_map,
         files: next_files,
@@ -771,7 +786,7 @@ async fn AnalysisCache::load_or_refresh_workspace(
   // Layer 1 miss (or Wasm extension active): compile rule plans fresh.
   let t_rp = (self.now)().to_int64()
   self.stats.rule_plan_loads += 1
-  let loaded = load_workspace_rule_plans(
+  let loaded_initial = load_workspace_rule_plans(
     paths,
     listings,
     dictionary=empty_dict,
@@ -781,55 +796,87 @@ async fn AnalysisCache::load_or_refresh_workspace(
   )
   self.stats.rule_plan_ms += (self.now)().to_int64() - t_rp
 
-  // Seed file stamps & hashes for every bundle document so the next request can
-  // validate incrementally without recompiling rule plans.
+  // Seed file stamps & hashes for every bundle document and align each cached
+  // bundle with the exact texts read alongside those stamps (avoiding TOCTOU
+  // drift if a file changed between rule-plan load and stamp capture).
   let files : Map[String, CachedDocFile] = Map([])
   let bundles_map : Map[String, CachedBundleSnapshot] = Map([])
-  let mut has_any_wasm_extension = !loaded.root_uses.is_empty() ||
-    !loaded.extensions.declarations.is_empty()
+  let aligned_scoring_bundles : Array[@core.ScoringBundleInput] = []
+  let openspec = @openspec.OpenSpecProfile(lexicon?=loaded_initial.lexicon)
+  let mut has_any_wasm_extension = !loaded_initial.root_uses.is_empty() ||
+    !loaded_initial.extensions.declarations.is_empty()
   let prior_files = match self.workspaces.get(workspace_id) {
     Some(prev) => prev.files
     None => Map([])
   }
-  for b_in in loaded.bundles {
+  for b_in in loaded_initial.bundles {
     self.stats.docs_reparsed += b_in.bundle.documents().length()
-    let b_uses = loaded.bundle_uses.get(b_in.root_rel).unwrap_or([])
+    let b_uses = loaded_initial.bundle_uses.get(b_in.root_rel).unwrap_or([])
     let uses_wasm_extension = !b_uses.is_empty()
     if uses_wasm_extension {
       has_any_wasm_extension = true
     }
-    let (_, hashes, truncated) = read_bundle_markdown_files_cached(
+    let (texts, hashes, truncated) = read_bundle_markdown_files_cached(
       paths,
       listings,
       b_in.root_rel,
       all_skip[:],
       prior_files,
       files,
-      force_rehash=false,
+      force_rehash~,
       self.now,
       max_files=max_bundle_files,
     )
     let uses_openspec_profile = b_in.root_rel == "openspec" ||
-      (match loaded.bundle_rule_metas.get(b_in.root_rel) {
+      (match loaded_initial.bundle_rule_metas.get(b_in.root_rel) {
         Some(meta) =>
           meta.own_settings.uses.iter().any(u => u is Builtin(OpenSpec))
         None => false
       })
+    // Reconcile the bundle against the exact handle-read `texts` via
+    // `Bundle::update`: unchanged docs are reused in O(1), while any doc that
+    // raced between `load_workspace_rule_plans` and handle-read is reparsed so
+    // `snap.bundle` and `snap.doc_hashes` can never disagree.
+    let aligned_bundle = match
+      (Some(@okf.DocumentSet::of_texts(texts[:])) catch { _ => None }) {
+      Some(set) => {
+        let profiles : Array[&@okf.Profile] = if uses_openspec_profile {
+          [openspec as &@okf.Profile]
+        } else {
+          []
+        }
+        b_in.bundle.update(set, profiles=profiles[:])
+      }
+      None => b_in.bundle
+    }
     let classifier_signature = "\{policy_signature.as_str()}:\{b_in.root_rel}"
     bundles_map[b_in.root_rel] = {
       uses_openspec_profile,
       truncated,
       doc_hashes: ReadOnlyArray::from_array(hashes),
-      bundle: b_in.bundle,
+      bundle: aligned_bundle,
       plan: b_in.plan,
       extra_problems: b_in.extra_problems,
       classifier_signature,
     }
+    aligned_scoring_bundles.push(
+      @core.ScoringBundleInput(
+        root_rel=b_in.root_rel,
+        bundle=aligned_bundle,
+        plan=b_in.plan,
+        extra_problems=b_in.extra_problems[:],
+      ),
+    )
   }
   self.stats.stat_walk_ms += (self.now)().to_int64() - t_walk_start
 
+  let loaded : LoadedWorkspaceRulePlans = {
+    ..loaded_initial,
+    bundles: aligned_scoring_bundles,
+  }
   let ws_state : CachedWorkspaceState = {
     key,
+    last_generation: generation,
     lexicon_hash,
     has_any_wasm_extension,
     loaded,
@@ -849,8 +896,9 @@ async fn AnalysisCache::load_or_refresh_workspace(
 ///|
 /// Builds or reuses Layer 2 per-document `ResourceView`s for all bundles in
 /// `loaded`. Bypasses Layer 2 view cache for any bundle whose rule plan uses a
-/// WebAssembly extension. Preserves PR #112's `view_build_lock` +
-/// `@async.pause()` when `in_process_yield == true`.
+/// WebAssembly extension or when the workspace declares any Wasm extension.
+/// Preserves PR #112's `view_build_lock` + `@async.pause()` when
+/// `in_process_yield == true`.
 async fn AnalysisCache::prebuild_views_cached(
   self : AnalysisCache,
   workspace : @app.WorkspaceId,
@@ -865,7 +913,6 @@ async fn AnalysisCache::prebuild_views_cached(
   }
   defer (if in_process_yield { view_build_lock.release() })
   let out : Map[String, (@text.DocumentText, @view.ResourceView)] = Map([])
-  let ws_id = workspace.to_string()
   let limits_digest = @core.classifier_limits_key(loaded.limits)
   let lexicon_hash = match ws_state {
     Some(ws) => ws.lexicon_hash
@@ -873,7 +920,11 @@ async fn AnalysisCache::prebuild_views_cached(
   }
   for b_in in loaded.bundles {
     let b_uses = loaded.bundle_uses.get(b_in.root_rel).unwrap_or([])
-    let bypass_view_cache = !b_uses.is_empty() || ws_state is None
+    let bypass_view_cache = !b_uses.is_empty() ||
+      (match ws_state {
+        Some(ws) => ws.has_any_wasm_extension
+        None => true
+      })
     let classifier_sig = match ws_state {
       Some(ws) =>
         match ws.bundles.get(b_in.root_rel) {
@@ -898,7 +949,7 @@ async fn AnalysisCache::prebuild_views_cached(
         None => @core.raw_byte_fingerprint(@utf8.encode(doc.text()))
       }
       let view_key : @core.ViewCacheKey = {
-        workspace_id: ws_id,
+        workspace_id: workspace,
         rel_path: rel,
         doc_hash,
         bundle_classifier_signature: classifier_sig,

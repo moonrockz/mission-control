@@ -269,15 +269,6 @@ fn App::take_workspace_generation(
 }
 
 ///|
-/// Consumes any pending `force_rehash` flag for the in-process executor.
-fn App::consume_workspace_force_rehash(
-  self : App,
-  workspace : @app.WorkspaceId,
-) -> Bool {
-  self.take_workspace_generation(workspace).1
-}
-
-///|
 /// A command in the table: JSON in, JSON out.
 priv struct Operation {
   name : String
