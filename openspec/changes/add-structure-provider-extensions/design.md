@@ -101,7 +101,7 @@ pub struct StructurePlan {
   // and the problem of each refused declaration
 }
 
-pub fn StructurePlan::new(
+pub fn StructurePlan::StructurePlan(
   built_in : @view.ProviderRegistry,
   declarations : ReadOnlyArray[StructureDeclaration],
 ) -> StructurePlan
@@ -115,7 +115,7 @@ pub fn StructurePlan::refusal_for(Self, @resource.WorkspacePath) -> StructurePro
 pub fn StructurePlan::registry(Self, ExtensionSet, ReplyLimits) -> @view.ProviderRegistry
 ```
 
-`new` takes the declarations in the order of the extension names and refuses a declaration that names a media type or a file extension of an earlier provider. It uses the lookups of the built-in registry, and it needs no set of extensions. The existing rule of the registry, that the first provider wins, gives the two rules of the owner: an extension cannot take `md`, `markdown` or `text/markdown`, and the result does not depend on the order of the tables in a file.
+The constructor takes the declarations in the order of the extension names and refuses a declaration that names a media type or a file extension of an earlier provider. It uses the lookups of the built-in registry, and it needs no set of extensions. The existing rule of the registry, that the first provider wins, gives the two rules of the owner: an extension cannot take `md`, `markdown` or `text/markdown`, and the result does not depend on the order of the tables in a file.
 
 `extension_for` gives the extension of a path only for a declaration that the plan did not refuse. A declaration that names `tnote` and `md` is refused as a whole, so a request for `docs/guide.md` gives no extension and reads no module. An earlier form of this design compared the path with the declarations before the registry was made, and that form read the module for each Markdown file. The adversarial review found this.
 
