@@ -1,9 +1,26 @@
 # Spec Delta
 
+## MODIFIED Requirements
+
+### Requirement: Delivery flows
+The guide SHALL define the standard flow, with one pull request for one change, as the default flow. The guide SHALL define the campaign flow, which delivers a group of related changes in one requirements pull request with the OpenSpec changes of the first wave, one integration pull request for each landing wave, and one release pull request. The guide SHALL state that the integration branch of a wave passes the `Strict` gate before its pull request opens.
+
+#### Scenario: Single fix
+- **WHEN** an agent has one fix that is not a part of a campaign
+- **THEN** the guide gives the standard flow for it
+
+#### Scenario: Campaign with one wave
+- **WHEN** an agent reads the campaign flow for a campaign with one wave
+- **THEN** it finds three pull requests: the OpenSpec changes, the code with the archive of each complete change, and the release with the document updates and the remaining archives
+
+#### Scenario: Campaign with two waves
+- **WHEN** a campaign has two landing waves
+- **THEN** the guide gives one integration pull request for each wave, the second wave starts from `main` after the first wave merges, and the integration pull request of the second wave has the OpenSpec changes of that wave
+
 ## ADDED Requirements
 
 ### Requirement: Requirements of a later wave
-WHEN the user selects the campaign flow, the guide SHALL tell the agent to put into the requirements pull request the OpenSpec changes of the first wave only, and to record a scope note for each change of a later wave in the issue of the campaign. The guide SHALL tell the agent to write the OpenSpec changes of a later wave on the integration branch of that wave, after the wave before it merges, and to review each of them before its first task.
+WHEN the user selects the campaign flow, the guide SHALL tell the agent to put into the requirements pull request the OpenSpec changes of the first wave only, and to record a scope note for each change of a later wave in the issue of the campaign. The guide SHALL tell the agent to write the OpenSpec changes of a later wave on its integration branch after the wave before it merges, and to review each of them before its first task.
 
 #### Scenario: Campaign with two waves
 - **WHEN** the owner approves a plan with three changes in wave A and three changes in wave B
@@ -22,7 +39,7 @@ WHILE a step of the work waits for CI, for a review or for a merge, the guide SH
 
 #### Scenario: CI of the requirements pull request
 - **WHEN** CI runs for the requirements pull request, and the first change of wave A has a task that needs only its requirements
-- **THEN** the agent starts the working branch of that change from the requirements branch, and rebases it on `main` after the merge
+- **THEN** the agent starts the integration branch of wave A from the requirements branch and the working branch of that change from the integration branch, and rebases the integration branch on `main` after the merge
 
 #### Scenario: No task can start
 - **WHEN** an agent works without a user, and each remaining task needs a merge that waits for the owner

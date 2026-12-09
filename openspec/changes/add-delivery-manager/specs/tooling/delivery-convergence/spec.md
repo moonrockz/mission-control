@@ -4,7 +4,9 @@
 
 Show, from the facts of a branch, if the work moves toward delivery or stays in requirements and rework, and give an agent with a new context the facts to decide the next step. The check is `checks/drafts/delivery-convergence/check.mbtx`, and the agent and skill are `delivery-manager`.
 
-A requirement file is a file under `openspec/changes/`. A delivery file is each other file: code, tests, guidance, scripts and configuration. A delivery commit is a commit that adds or removes a line of a delivery file.
+A requirement file is a file under `openspec/changes/`. A delivery file is each other file: code, tests, guidance, scripts, configuration and the main specs. A delivery commit is a commit that adds or removes a line of a delivery file, or that changes a binary delivery file. A commit that changes no file is not a delivery commit. Git reads a moved file as a removal and an addition. The commits after the last delivery commit are the commits that are newer than the newest delivery commit, in the order of their commit dates; with no delivery commit, they are all the commits.
+
+A task line of a `tasks.md` file starts, after spaces, with `- [x]` or `- [X]` for a ticked task, or with `- [ ]` for an open task.
 
 ## ADDED Requirements
 
@@ -22,6 +24,14 @@ WHEN the check runs, the check SHALL read each commit that is not a merge commit
 #### Scenario: Merge from the base
 - **WHEN** a branch merges `main` into itself after `main` gets new commits
 - **THEN** the report counts no commit of `main` and no merge commit
+
+#### Scenario: Binary or moved delivery file
+- **WHEN** a commit after 900 requirement lines only changes a binary delivery file, or only moves a delivery file
+- **THEN** the report has 0 commits after the last delivery commit
+
+#### Scenario: Branch at its base
+- **WHEN** the current commit is the merge base
+- **THEN** the report has 0 commits, and the check exits with code 0
 
 ### Requirement: Tasks of a branch
 WHEN the check runs, the check SHALL report, for each change directory under `openspec/changes/` that a commit of the branch changes and that has a `tasks.md` file, the number of ticked tasks and the number of open tasks of that file at the current commit.
@@ -53,7 +63,7 @@ IF an argument of the check is not known, or a budget is not a whole number abov
 - **THEN** the check prints the error of Git and exits with code 1
 
 ### Requirement: Verdict of the delivery manager
-WHEN an agent runs the agent `delivery-manager` with the report of the check and the approved plan, the agent `delivery-manager` SHALL give one verdict: continue with the next task that it names, cut the scope to a smaller step that it names, or ask the owner one question. The agent `delivery-manager` SHALL change no file.
+WHEN an agent runs the agent `delivery-manager` with the approved plan, the agent `delivery-manager` SHALL run the check on the branch of the work and SHALL give one verdict: continue with the next task that it names, cut the scope to a smaller step that it names, or ask the owner one question. The agent `delivery-manager` SHALL change no file.
 
 #### Scenario: Over budget with code tasks open
 - **WHEN** the check exits with code 1, and the plan has an open task that writes code for a change whose requirements are reviewed
