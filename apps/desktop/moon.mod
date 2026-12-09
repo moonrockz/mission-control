@@ -1,6 +1,6 @@
 name = "moonrockz/mission-control-desktop"
 
-version = "0.12.0"
+version = "0.13.0"
 
 description = "Rules of the Mission Control desktop app: its arguments, its instance, its releases and how to install it"
 
@@ -14,6 +14,6 @@ keywords = [ "mission-control", "proton", "desktop", "ui" ]
 
 import {
   "moonbitlang/async@0.22.10",
-  "moonrockz/mission-control-contracts@0.12.0",
-  "moonrockz/mission-control-server@0.12.0",
+  "moonrockz/mission-control-contracts@0.13.0",
+  "moonrockz/mission-control-server@0.13.0",
 }
