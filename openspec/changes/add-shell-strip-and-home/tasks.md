@@ -41,7 +41,7 @@ Beads: `moonbase-0p0.5`.
 
 - [x] 5.1 Wire `run list [<project>]` through `apps/cli/request` and `apps/cli/command`, with the usage text and the text table (design CLI-1). Verify with tests in `tests/cli-acceptance` for each scenario of the spec `cli/run`.
 - [x] 5.2 Add the `DeliveryRun` record with the key `delivery.run` to `apps/cli/output/record.mbt`, and the schema `apps/cli/schemas/delivery.run/0.1.json`. Verify with the scenarios of "Delivery run record type", the test "no record type uses a reserved key" in `apps/cli/output/output_test.mbt`, and the schema tests of the CLI.
-- [ ] 5.3 Document `mission-control run list` in the section "Use projects from a terminal" of `docs/guides/web-ui.md`, and verify that the example in the text runs as written on this repository.
+- [x] 5.3 Document `mission-control run list` in the section "Use projects from a terminal" of `docs/guides/web-ui.md`, and verify that the example in the text runs as written on this repository.
 
 ## 6. Strip on top of the perspectives
 

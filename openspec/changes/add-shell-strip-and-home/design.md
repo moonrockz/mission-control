@@ -248,7 +248,7 @@ The profile changes nothing else (spec "Profile has no effect on data"). The com
 
 ### CLI-1. The `run list` command
 
-The command follows `workspace list`: the words in the contract (`Run(List)`, Proton ID `mission-control.run.list`), the parse in `apps/cli/request`, the call in `apps/cli/command`, the usage text, a `DeliveryRun` record with the key `delivery.run` in `apps/cli/output/record.mbt`, and the schema `apps/cli/schemas/delivery.run/0.1.json`. The key cannot be `run`: the JSONL contract reserves `run` for a later run ID of the command, and `Line::parse` drops a reserved key. The text form is one row for each run, in the order of the reply. A reply with `Unknown` pull requests writes its reason to standard error and exits with 0.
+The command follows `workspace list`: the words in the contract (`Run(List)`, Proton ID `mission-control.run.list`), the parse in `apps/cli/request`, the call in `apps/cli/command`, the usage text, a `DeliveryRun` record with the key `delivery.run` in `apps/cli/output/record.mbt`, and the schema `apps/cli/schemas/delivery.run/0.1.json`. The key cannot be `run`: the JSONL contract reserves `run` for a later run ID of the command, and `Line::parse` drops a reserved key. The text form is a header and one row for each run, in the order of the reply. The last column is the pull request, or `unknown` when the state of the pull requests is `Unknown`. The `delivery.run` record writes the pull request as an object with `state`: `unknown` with the reason, `none`, or `open` with the number, title, draft state and URL. A reply with `Unknown` pull requests writes its reason to standard error and exits with 0.
 
 ## Risks / Trade-offs
 

@@ -75,6 +75,39 @@ mission-control project remove 1    # remove it from the list, and keep its file
 > The server owns the project list. So each `project` command, also `list`, starts
 > the server if it does not run, and the server continues after the command.
 
+### List the runs of a project
+
+`run list` shows the work in flight of a project: each OpenSpec change, campaign,
+spike and branch, with the same values that Home shows. Without an argument, the
+command uses the project that contains the current folder. It accepts an ID, a
+path or a name, as `project show` does.
+
+```shell
+mission-control project add .
+mission-control run list
+```
+
+```console
+HEALTH    KIND      RUN                           BRANCH                      TASKS  SIZE AFTER DELIVERY   IDLE  PULL REQUEST
+Off plan  Campaign  extensions-wave-a             campaign/extensions-wave-a  7/128  237 lines, 6 commits  6m    #121 draft
+Stuck     Change    add-factory-situation-ledger  -                           13/13  -                     1d    -
+```
+
+The runs come in the order of health, then the newest commit first.
+
+| Column | Meaning |
+| --- | --- |
+| `TASKS` | the ticked tasks and all tasks of the changes of the run |
+| `SIZE AFTER DELIVERY` | the requirement lines and the commits after the last commit with delivery lines |
+| `IDLE` | the time since the last commit |
+| `PULL REQUEST` | the open pull request of the branch. `unknown` when the server cannot read the pull requests. |
+
+`--format jsonl` writes one `delivery.run` record for each run (schema
+`apps/cli/schemas/delivery.run/0.1.json`). When `gh` is missing or has no login,
+the command still lists the runs, writes the reason to standard error, and exits
+with 0. When the folder of the project is not a Git repository, the command
+writes the reason and exits with 1.
+
 ## Read documents
 
 Review and the Knowledge Base show a document in three reading modes. Select the
