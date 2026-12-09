@@ -92,7 +92,7 @@ let _embed_page_css : String =
   #|  .mc-shell-bar-persp { grid-column:1 / -1; grid-row:2; }
   #|  .mc-shell-bar-right { grid-column:2; grid-row:1; }
   #|}
-  #|@container (max-width:26rem) {
+  #|@container (max-width:52rem) {
   #|  .mc-settings-label { display:none; }
   #|}
   #|/* The workbench of an open project: the stage of the perspective, and at its right the secondary sidebar of the shell. */
