@@ -59,7 +59,7 @@ The hub and each worker SHALL communicate over parent-child stdin/stdout pipes (
 - **THEN** the worker sends an error envelope naming the frame limit and remains ready for subsequent calls without triggering a worker restart
 
 ### Requirement: Explicit hub-resolved inputs in worker envelopes
-WHEN the hub dispatches an analysis call to a worker, the hub SHALL resolve and include the workspace identifier, canonical real root, startup `HostEnv` snapshot, classifier and rule-plan limits, search limits, mutation generation, and `force_rehash` flag in the request envelope. The worker SHALL NOT read `projects.toml` or its own OS environment for workspace mounts.
+WHEN the hub dispatches an analysis call to a worker, the hub SHALL resolve and include the workspace identifier, canonical real root, startup `HostEnv` snapshot, `project_extensions` permit, classifier and rule-plan limits, search limits, mutation generation, and `force_rehash` flag in the request envelope. The worker SHALL NOT read `projects.toml` or user config for workspace mounts or extension permits.
 
 #### Scenario: Worker and in-process executor agree on mounted workspace
 - **WHEN** a workspace has a mount configured in the hub's user configuration and a client invokes `list_workspace_dictionary` and `list_workspace_knowledge`
@@ -117,6 +117,13 @@ WHEN a client invokes `read_resource_view` or `read_scorecard` for a single docu
 #### Scenario: Single-document resource view matches document text fingerprint
 - **WHEN** a client edits a workspace document and invokes `read_document_text` and `read_resource_view`
 - **THEN** both replies return the same `fnv1a64:` fingerprint for that file content
+
+### Requirement: WebAssembly extension cache bypass
+WHEN a bundle rule plan uses any WebAssembly extension, the worker SHALL bypass Layer 2 view and derived-output caching for that bundle and SHALL reload extension module bytes per request with fresh call ports.
+
+#### Scenario: Bundle with Wasm extension bypasses Layer 2 view cache
+- **WHEN** a workspace enables a WebAssembly extension and a client repeats `read_resource_view` or `evaluate_workspace_sdlc`
+- **THEN** the worker does not serve cached Layer 2 views for that bundle and invokes the extension with fresh call ports on each request
 
 ### Requirement: Single-document incremental rebuild
 WHEN one Markdown document in a cached workspace changes and no policy file changed, the worker SHALL reparse only the changed document into the bundle and SHALL rebuild only the `ResourceView` of that document while reusing unchanged documents and views. The worker SHALL re-run bundle validation and scoring against the updated bundle.

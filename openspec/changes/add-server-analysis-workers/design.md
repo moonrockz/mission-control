@@ -2,19 +2,19 @@
 
 ## Context
 
-See [proposal.md](proposal.md) for the motivation and scope. This change builds on pull request #112 (`t3/fix-windows-workspace-loading`, commit `c9f73f93`) once merged into `main`. It covers how the server offloads workspace analysis to supervised child OS worker processes, enforces the hub/worker boundary, caches in-workspace rule plans and views in memory, updates OKF bundles incrementally, and guards against regressions in CI and Release.
+See [proposal.md](proposal.md) for the motivation and scope. This change builds on pull request #112 (merged as `82f8402d`) and pull request #123 (`add-extension-host`, merged as `61f7610d`). It covers how the server offloads workspace analysis to supervised child OS worker processes, enforces the hub/worker boundary, caches in-workspace rule plans and views in memory (with Wasm extension bypass), updates OKF bundles incrementally, and guards against regressions in CI and Release.
 
 Observed facts from the pinned toolchain (`moonc v1.0.0-rc1+3c0520448`, resolved `moonbitlang/async@0.22.11`) and this repository:
 
 - **No in-process MoonBit threads:** On `native`, reference counting uses non-atomic arithmetic (`header->rc += ...` in `moonbit_runtime.h`, `header->rc = rc - ...` in `runtime.c`) and cycle collection uses unsynchronized global root lists (`moonbit_cycle`, `moonbit_deferred`). On both `native` and `wasm`, `moonbitlang/async` is a single-threaded cooperative event loop whose internal thread pool is private and executes only fixed C I/O syscalls.
-- **Child processes work on both targets:** `moonbitlang/async/process` exposes `@process.spawn`, `write_to_process`, `read_from_process`, `Process::wait`, and `Process::try_wait` on `native` and `wasm` across Linux, macOS, and Windows. `apps/cli/starter.mbt` already constructs a self-spawning `@server.Starter` for `Native(program)`, `Wasm(Some(file))` via `moonrun`, and `Wasm(_)` via `moonx`. `apps/desktop-host/window.mbt` uses `@server.Starter` for self-spawning too.
+- **Child processes work on both targets:** `moonbitlang/async/process` exposes `@process.spawn`, `write_to_process`, `read_from_process`, `Process::wait`, and `Process::try_wait` on `native` and `wasm` across Linux, macOS, and Windows. `apps/cli/shell/starter.mbt` already constructs a self-spawning `@server.Starter` for `Native(program)`, `Wasm(Some(file))` via `moonrun`, and `Wasm(_)` via `moonx`. `apps/desktop-host/window.mbt` uses `@server.Starter` for self-spawning too.
 - **Windows platform specifics:**
   - `@process.wait_pid` crashes on Windows wasm if the process already exited (`pkgs/server/start.mbt:254-257`); the driver must use owned `Process::wait` / `Process::try_wait`.
   - `moonbitlang/async` pipes are anonymous close-on-exec pipes on Linux/macOS (`fd_util/stub.c:135-144`) and per-process named pipes `\\.\pipe\moonbitlang_async.<pid>.<n>` on Windows (`fd_util/pipe.mbt:84-98`, `stub.c:93-121`).
   - On Windows, `kill_process` terminates one PID (`process/windows.c:150-157`) without a Job Object; task 1.2 verifies whether killing a `moonx`/mise shim PID also terminates a busy child wasm worker or whether Job Object assignment is needed.
 - **Hub JSON pass-through cost:** `HubService` takes `Json` (`pkgs/server/hub.mbt:32`, `:389-396`), converts it to `HubValue`, and stringifies it to SignalR. Measured on `moonrun`, 9.36 MB of JSON takes ~33 ms to parse and ~42 ms to stringify (~75 ms total). Keeping the default max frame size at 16 MiB keeps worst-case hub frame handling (~130 ms) well below the 500 ms latency bound.
 - **Seven workspace-scaling RPC entrypoints:** `list_workspace_intent` (`operations.mbt:799`), `list_workspace_dictionary` (`operations.mbt:900`), `evaluate_workspace_sdlc` / `save_workspace_workflow` (`operations.mbt:1113`), `read_scorecard` (`scorecards.mbt:1473`), `read_resource_view` (`resource_views.mbt:128`), `read_rule_plan` (`rule_plan.mbt:413`), and `list_workspace_knowledge` (`operations.mbt:911`, `core/knowledge.mbt:699`). `freeze_workspace_eval_snapshot` (`agents_authoring.mbt:562-570`) is not an RPC—it returns an in-memory `FrozenWorkspaceEvalSnapshot` containing `LoadedWorkspaceRulePlans` read by the hub after an agent turn—so it remains in-process in this change.
-- **Hub-owned state required by analysis:** `resolve_workspace_root` reads hub-only `self.projects`, `self.backends`, and `self.machine` (`operations.mbt:730-762`); dictionary and knowledge read startup `self.host_env`, `source_adapters`, and `mount_providers` (`operations.mbt:774-793`, `:918-938`).
+- **Hub-owned state required by analysis:** `resolve_workspace_root` reads hub-only `self.projects`, `self.backends`, and `self.machine` (`operations.mbt:730-762`); dictionary and knowledge read startup `self.host_env`, `source_adapters`, and `mount_providers` (`operations.mbt:774-793`, `:918-938`); extensions read startup `self.extensions.permit` (`ProjectExtensions`) from `pkgs/server/extensions.mbt`.
 - **Per-document view purity:** `RulePlan::classifiers_for` (`pkgs/okf/packs/layers.mbt:2048`), `ClassifierRule::to_classifier` (`pkgs/okf/packs/classify.mbt:915`), and `derive_metadata` (`pkgs/okf/profile.mbt:135`) read only the target document and its enclosing bundle metadata. Neither `@view.ResourceView` nor `@packs.RulePlan` has disk codecs.
 - **Filesystem metadata:** `moonbitlang/async/fs` exposes path calls (`kind`, `file_size`, `mtime`, `ctime`) and handle methods (`File::size`, `File::mtime`, `File::ctime`). Opening a file once and reading handle metadata avoids four path lookups and cross-path tearing.
 - **`ServeOptions` is `pub(all)`:** `serve.mbt:18-22` is constructed by struct literals across `tests/launch-acceptance` and white-box tests; adding a field breaks existing callers.
@@ -36,7 +36,6 @@ Observed facts from the pinned toolchain (`moonc v1.0.0-rc1+3c0520448`, resolved
 - In-process shared-memory threading inside MoonBit.
 - Moving `freeze_workspace_eval_snapshot` across the worker pipe.
 - Caching full `dict` or `knowledge` replies across requests (external mounts and user/system mount config are re-read per call in v1).
-- Wasm extension cache bypass (`add-extension-host` owns that requirement once extensions exist).
 - Disk-backed or SQLite caching, OS file watchers, or combined board RPCs.
 
 ## Decisions
@@ -143,7 +142,7 @@ Each frame is a 4-byte big-endian unsigned byte length followed by a UTF-8 JSON 
 
 - **Hub → Worker:**
   - `{"id": 0, "message": {"Hello": {"protocol_version": 1, "app_version": "0.12.0"}}}`
-  - `{"id": N, "message": {"Call": {"op": "<op_name>", "workspace_id": "...", "real_root": "...", "host_env": {...}, "classifier_limits": {...}, "rule_plan_limits": {...}, "search_limits": {...}, "generation": G, "force_rehash": false, "payload": <Json>}}}`
+  - `{"id": N, "message": {"Call": {"op": "<op_name>", "workspace_id": "...", "real_root": "...", "host_env": {...}, "project_extensions": "Deny", "classifier_limits": {...}, "rule_plan_limits": {...}, "search_limits": {...}, "generation": G, "force_rehash": false, "payload": <Json>}}}`
 - **Worker → Hub:**
   - `{"id": 0, "reply": {"HelloAck": {"protocol_version": 1, "app_version": "0.12.0"}}}`
   - `{"id": N, "reply": {"Ok": <raw wire Json>}}`
@@ -153,7 +152,7 @@ Each frame is a 4-byte big-endian unsigned byte length followed by a UTF-8 JSON 
 Key protocol rules:
 
 1. **Versioned handshake:** A newly spawned worker must answer `Hello` with matching `protocol_version` and `app_version` before any `Call` is sent; mismatches fail fast (catching `moonx` published-package drift).
-2. **Hub-resolved inputs:** The hub resolves `workspace_id`, canonical `real_root`, startup `HostEnv`, and limits and sends them in every `Call` envelope. The worker never reads `projects.toml` or its own OS environment for mounts.
+2. **Hub-resolved inputs:** The hub resolves `workspace_id`, canonical `real_root`, startup `HostEnv`, `project_extensions` (`Allow` or `Deny`), and limits and sends them in every `Call` envelope. The worker never reads `projects.toml` or user configuration for mounts or extension permits; it receives its `&@extension.ExtensionHost?` from its own entry binary (`apps/cli/native` passes `@extism_host.ExtismHost()`, `apps/cli` wasm passes `None`).
 3. **Queue-only cancellation:** Because a worker runs one synchronous analysis call at a time on its own single thread, there is no in-flight `Cancel` pipe message; cancelling a queued call removes it from the slot queue before dispatch, and an active call that exceeds the per-call timeout is terminated by the supervisor.
 4. **Oversized reply handling:** Before writing an `Ok` frame, the worker checks its serialized byte length against `FrameByteLimit`. If it exceeds the limit, the worker sends `{"id": N, "reply": {"Error": "Analysis reply exceeded frame limit ..."}}` and stays `Ready` without recycling.
 5. **Owned handle teardown:** The driver uses `Process::wait` / `Process::try_wait` on the owned `@process.Process` handle (never `@process.wait_pid`, avoiding the Windows wasm defect in `moonbitlang/async`). Both framing and transport sit behind open `WorkerCodec` and `WorkerTransport` traits.
@@ -171,7 +170,7 @@ Why we keep analysis helpers in `pkgs/server` and enforce the boundary with an e
 
 `freeze_workspace_eval_snapshot` (`agents_authoring.mbt:562-570`) stays in-process in this change because it returns an unserialized `LoadedWorkspaceRulePlans` handle held across an agent turn.
 
-**Source-compatible server startup:** `serve(...)` accepts optional parameters `worker_starter? : Starter` and `worker_pool_size? : PoolSize` rather than adding fields to `pub(all) struct ServeOptions`, keeping all existing `ServeOptions` struct literals compiling with zero changes. `apps/cli` adds the hidden `__analysis-worker` subcommand and passes `starter_of(...)` into `serve(...)`; `apps/desktop` and `apps/desktop-host` add the matching hidden worker command variant.
+**Source-compatible server startup:** `serve(...)` accepts optional parameters `worker_starter? : Starter` and `worker_pool_size? : PoolSize` rather than adding fields to `pub(all) struct ServeOptions`, keeping all existing `ServeOptions` struct literals compiling with zero changes. `apps/cli/shell` adds the hidden `__analysis-worker` subcommand (passing `extension_host?` into the worker loop) and passes `starter_of(...)` into `serve(...)`; `apps/desktop` and `apps/desktop-host` add the matching hidden worker command variant.
 
 Mutation commands (`add_dictionary_concept`, `save_workspace_workflow`, `apply_agent_proposal`, `reset_workspace`) execute on the hub under their existing locks, increment a per-workspace `WorkerGeneration`, and pass `force_rehash = true` on follow-up worker calls.
 
@@ -257,7 +256,7 @@ flowchart TD
 
 1. **Direct read on single-document commands:** `read_resource_view` and `read_scorecard(Document)` always read the target document's bytes directly and compute its `fnv1a64:` fingerprint, guaranteeing agreement with `read_document_text`.
 2. **Explicit mutation hints:** All four workspace mutations (`add_dictionary_concept`, `save_workspace_workflow`, `apply_agent_proposal`, `reset_workspace`) increment the workspace's `WorkerGeneration` and pass `force_rehash = true` so immediate follow-up reads re-hash affected inputs.
-3. **Coordination with `add-extension-host`:** When `add-extension-host` introduces WebAssembly extensions, that change adds the Layer 2 view-cache bypass for bundles whose rule plan uses a Wasm extension (until `moonrockz/extism` supports fresh per-call instances).
+3. **WebAssembly extension cache bypass:** Whenever a bundle's rule plan declares or uses any WebAssembly extension (added in PR #123, covering structure providers and future classifier extensions), Layer 2 bypasses cached `ResourceView`s and derived outputs for that bundle and re-reads extension bytes per request so each rule plan gets fresh call ports. Layer 1 also includes `project_extensions` (`Allow` or `Deny`) in its cache key.
 
 ### INC-1. Incremental `okf.Bundle` update and shared board intermediates
 
@@ -299,7 +298,7 @@ Verification plugs into existing CI and Release workflows without Docker or `moo
 
 ## Migration Plan
 
-1. Merge prerequisite pull request #112 (`c9f73f93`) into `main`.
+1. Prerequisites PR #112 (`82f8402d`) and PR #123 (`61f7610d`) are merged on `main`.
 2. No wire-contract, configuration-schema, or on-disk file format changes occur; existing projects and open clients require no migration.
 3. `serve(...)` adds optional `worker_starter?` and `worker_pool_size?` parameters (defaulting to `None` / in-process fallback with PR #112 cooperative yielding), keeping all `ServeOptions` struct literals source-compatible.
 4. Rollback: omitting `worker_starter` on `serve(...)` reverts cleanly to `InProcessAnalysisExecutor` with PR #112 cooperative yielding, incremental bundle updates, and in-process caching intact.
