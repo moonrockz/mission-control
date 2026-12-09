@@ -27,6 +27,10 @@ For this repository's software factory, the release adds the delivery manager: a
 - *(openspec)* Propose the extensions campaign ([#108](https://github.com/moonrockz/mission-control/pull/108)) by @DamianReeves
 - *(openspec)* Archive the delivery manager change ([#111](https://github.com/moonrockz/mission-control/pull/111)) by @DamianReeves
 
+### 🏗️ Build and CI
+
+- Provide unzip on the new Windows runner image ([#122](https://github.com/moonrockz/mission-control/pull/122)) by @DamianReeves
+
 **Full changelog**: https://github.com/moonrockz/mission-control/compare/v0.12.0...v0.13.0
 
 ## [0.12.0] - 2026-12-09
