@@ -1,0 +1,65 @@
+{
+  "document": "## Ab\nPAY-1042 No crash on start of app.\n",
+  "request": {
+    "classifier": "release-note-fixes",
+    "view": {
+      "lines": [
+        {
+          "end": 5,
+          "number": 1,
+          "part": "0",
+          "start": 0,
+          "text": "## Ab"
+        },
+        {
+          "end": 40,
+          "number": 2,
+          "part": "0.0",
+          "start": 6,
+          "text": "PAY-1042 No crash on start of app."
+        }
+      ],
+      "parts": [
+        {
+          "end": 41,
+          "facts": {},
+          "first_line": 1,
+          "key": "0",
+          "kind": "section",
+          "last_line": 2,
+          "level": 2,
+          "start": 0,
+          "title": "Ab"
+        },
+        {
+          "end": 40,
+          "facts": {},
+          "first_line": 2,
+          "key": "0.0",
+          "kind": "paragraph",
+          "last_line": 2,
+          "parent": "0",
+          "start": 6
+        }
+      ],
+      "ranges": [],
+      "resource": {
+        "facts": {}
+      }
+    }
+  },
+  "reply": {
+    "facts": [
+      {
+        "part": "0.0",
+        "start": 6,
+        "end": 99,
+        "key": "ticket",
+        "value": "PAY-1042"
+      }
+    ]
+  },
+  "expected": {
+    "Error": "range 6..99 is outside part `0.0`"
+  }
+}
