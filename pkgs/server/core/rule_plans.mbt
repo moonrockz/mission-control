@@ -22,6 +22,8 @@ pub(all) enum CommittedProjectKbConfig {
   Loaded(
     settings~ : @packs.KbSettings,
     problems~ : ReadOnlyArray[@packs.SettingProblem],
+    /// The committed file that gives the key `file` of each declared extension.
+    extension_files~ : ReadOnlyArray[(@extension.ExtensionName, String)],
   )
   Failed(file~ : String, reason~ : String)
 }
@@ -63,7 +65,7 @@ pub fn parse_committed_project_kb_settings(
   files : ArrayView[(String, String)],
 ) -> CommittedProjectKbConfig {
   if files.is_empty() {
-    return Loaded(settings=@packs.KbSettings::empty(), problems=[])
+    return Loaded(settings=@packs.KbSettings::empty(), problems=[], extension_files=[])
   }
   let formats = mount_formats()
   // Validate each file individually so any syntax error names that exact file.
@@ -124,23 +126,35 @@ pub fn parse_committed_project_kb_settings(
     Err(reason) => Failed(file=files[0].0, reason~)
     Ok(cfg) =>
       match kb_section_json(cfg) {
-        None => Loaded(settings=@packs.KbSettings::empty(), problems=[])
+        None =>
+          Loaded(settings=@packs.KbSettings::empty(), problems=[], extension_files=[])
         Some(json) => {
+          let origin = (key : String) => {
+            kb_origin_of(cfg, key).map(loc => {
+              if loc.has_prefix("/") {
+                loc[1:].to_owned()
+              } else {
+                loc
+              }
+            })
+          }
           let (settings, probs) = @packs.KbSettings::of_json(
             json,
             scope=ConfigScope,
             prefix="kb",
-            origin=key => {
-              kb_origin_of(cfg, key).map(loc => {
-                if loc.has_prefix("/") {
-                  loc[1:].to_owned()
-                } else {
-                  loc
-                }
-              })
-            },
+            origin~,
           )
-          Loaded(settings~, problems=ReadOnlyArray::from_array(probs))
+          let extension_files : Array[(@extension.ExtensionName, String)] = []
+          for declaration in settings.extensions {
+            if origin("kb.extensions.\{declaration.name}.file") is Some(file) {
+              extension_files.push((declaration.name, file))
+            }
+          }
+          Loaded(
+            settings~,
+            problems=ReadOnlyArray::from_array(probs),
+            extension_files=ReadOnlyArray::from_array(extension_files),
+          )
         }
       }
   }

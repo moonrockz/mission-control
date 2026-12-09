@@ -50,40 +50,18 @@ pub fn RunExtensions::source(self : RunExtensions) -> @packs.ExtensionSource {
 ///|
 /// The reason of an extension of a project on a machine without the permit.
 fn no_permit(place : @settings.SearchPlace, project_file : String?) -> String {
-  let declared = match project_file {
-    Some(file) => "the file `\{place.shown(file)}` of a project declares it"
-    None => "a file of a project declares it"
-  }
-  "\{declared}, and the user configuration does not have the permit `extensions.project = \"allow\"`"
+  @core.extension_no_permit_reason(project_file.map(file => place.shown(file)))
 }
 
 ///|
 /// The sentence of a refused file, from the check of a rule pack file.
 fn refused_file(error : @packs.PolicyFileError) -> String {
-  match error {
-    OutsideRoot(path~, root~) =>
-      "the file `\{path}` is outside the project folder `\{root}`"
-    NotRegularFile(path~, kind=Directory) =>
-      "the path `\{path}` is a folder, not a regular file"
-    NotRegularFile(path~, kind=SymLink) =>
-      "the path `\{path}` is a symbolic link, not a regular file"
-    NotRegularFile(path~, ..) => "the path `\{path}` is not a regular file"
-    TooLarge(path~, size~, limit~) =>
-      "the file `\{path}` has \{size} bytes, and the limit is \{limit} bytes"
-  }
+  @core.extension_refused_file_reason(error)
 }
 
 ///|
 /// The largest file of an extension that the command reads.
-let max_extension_bytes : Int64 = @extension.MAX_MODULE_BYTES.to_int64()
-
-///|
-/// True when the text is an absolute path on one of the systems. A declaration of a project
-/// has no such path, whatever the system of the run is.
-fn is_absolute_file(text : String) -> Bool {
-  let slash = text.replace_all(old="\\", new="/")
-  slash.has_prefix("/") || is_windows_drive_path(slash)
-}
+let max_extension_bytes : Int64 = @core.max_extension_file_bytes
 
 ///|
 /// The folder from which a relative path of a configuration file starts: the root of the
@@ -155,7 +133,7 @@ async fn check_extension_file(
           if is_listed(host, store_path) {
             "the command cannot resolve the real path of the file `\{shown}`"
           } else {
-            "the file `\{shown}` is absent"
+            @core.extension_absent_file_reason(shown)
           },
         )
       }
@@ -212,10 +190,8 @@ async fn read_extension(
   let text = declaration.file.as_str()
   let refused = (reason : String) => Found::Refused(FileRefused(reason))
   let of_project = extension.trust is OfProject
-  if of_project && is_absolute_file(text) {
-    return refused(
-      "the file `\{text}` has an absolute path, and the file of an extension that a project declares must be inside the project",
-    )
+  if of_project && @core.is_absolute_extension_file(text) {
+    return refused(@core.extension_absolute_file_reason(text))
   }
   let cwd = store_text("/", host.working_dir)
   let base = match extension.file_origin {
@@ -243,10 +219,10 @@ async fn read_extension(
     return refused(reason)
   }
   let path = @okf.StorePath::StorePath(store_path) catch {
-    _ => return refused("the file `\{shown}` is absent")
+    _ => return refused(@core.extension_absent_file_reason(shown))
   }
   let bytes = host.store.read_bytes(path) catch {
-    _ => return refused("the file `\{shown}` is absent")
+    _ => return refused(@core.extension_absent_file_reason(shown))
   }
   let size = bytes.length().to_int64()
   if size > max_extension_bytes {
@@ -262,6 +238,19 @@ async fn read_extension(
       limits=declaration.limits,
     ),
   )
+}
+
+///|
+/// The permit `extensions.project` of the machine. Only the own files of the machine and the
+/// environment give it. When they do not load, or the value is wrong, the permit is `deny`.
+async fn project_permit(host : Host) -> @settings.ProjectExtensions noraise {
+  let app = @settings.AppConfig::load(host.config_files, host.search_place()) catch {
+    _ => return Deny
+  }
+  match app.extensions().settings {
+    Ok(settings) => settings.project
+    Err(_) => Deny
+  }
 }
 
 ///|

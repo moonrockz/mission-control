@@ -320,3 +320,35 @@ Feature: Extensions of a run of the command
     Then the command reads the file "/w/extensions/team-notes.wasm" 1 times
     And the host loads 2 modules
     And each rule plan has its own call port
+
+  Scenario: Server of the native form with the permit of the environment
+    Given the environment variable "MISSION_CONTROL__EXTENSIONS__PROJECT" is "allow"
+    When the user runs the command serve
+    Then the server gets the permit "allow"
+    And the server gets the extension host of the program
+
+  Scenario: Server of the wasm form
+    Given the program has no extension host
+    When the user runs the command serve
+    Then the server gets the permit "deny"
+    And the server gets no extension host
+
+  Scenario: Server with the permit of the user file
+    Given the configuration file "/home/ana/.config/mission-control/mission-control.toml":
+      """
+      [extensions]
+      project = "allow"
+      """
+    When the user runs the command serve
+    Then the server gets the permit "allow"
+    And the server gets the extension host of the program
+
+  Scenario: Server in a repository that gives the permit to itself
+    Given the configuration file "/w/mission-control.toml":
+      """
+      [extensions]
+      project = "allow"
+      """
+    When the user runs the command serve
+    Then the server gets the permit "deny"
+    And the server gets the extension host of the program

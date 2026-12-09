@@ -232,7 +232,7 @@ pub(open) trait Launcher {
   async fn stream_agent_session(Self, ServerInfo, session_id~ : String, after~ : Int64, turn_id~ : String?, on_event~ : async (@app.AgentSessionEvent) -> Unit noraise) -> Unit raise LaunchFailure
   async fn probe_agent_providers(Self, @core.AgentsConfigResult) -> Array[@app.AgentProviderStatus] noraise
   async fn stop(Self, @app.InstanceName) -> StopOutcome raise LaunchFailure
-  async fn serve(Self, @app.InstanceName, @core.PortChoice, ready~ : async (ServerInfo) -> Unit noraise) -> Unit raise LaunchFailure
+  async fn serve(Self, @app.InstanceName, @core.PortChoice, ready~ : async (ServerInfo) -> Unit noraise, permit~ : @core.ProjectExtensions, extension_host~ : &@extension.ExtensionHost?) -> Unit raise LaunchFailure
   async fn open_browser(Self, String) -> BrowserOutcome noraise
   async fn copy_to_clipboard(Self, String) -> ClipboardOutcome noraise
 }

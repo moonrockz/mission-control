@@ -70,6 +70,8 @@ struct AcceptanceLauncher {
   files : Map[String, String]
   folders : Map[String, Bool]
   env_vars : ReadOnlyArray[(String, String)]
+  /// What each `serve` gave to the server: the permit and the extension host.
+  served : Array[(@core.ProjectExtensions, &@extension.ExtensionHost?)]
 }
 
 ///|
@@ -300,8 +302,16 @@ impl @command.Launcher for AcceptanceLauncher with fn probe_agent_providers(
 }
 
 ///|
-impl @command.Launcher for AcceptanceLauncher with fn serve(_, _, _, ready~) {
+impl @command.Launcher for AcceptanceLauncher with fn serve(
+  self,
+  _,
+  _,
+  ready~,
+  permit~,
+  extension_host~,
+) {
   ignore(ready)
+  self.served.push((permit, extension_host))
   raise no_launcher
 }
 
@@ -351,6 +361,7 @@ fn host_of(inputs : Inputs) -> @command.Host {
       files: file_map,
       folders: folder_map,
       env_vars: ReadOnlyArray::from_array(inputs.env_vars),
+      served: [],
     },
     desktop_app: (_, _) => {
       raise @desktop.ProviderError::Failed("This suite has no desktop app.")

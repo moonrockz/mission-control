@@ -18,6 +18,8 @@ priv struct LoadInputs {
   uses : Array[String]
   /// The number of rule plans.
   plans : Int32
+  /// True when the scenario also runs the command `serve`.
+  serves : Bool
 }
 
 ///|
@@ -26,7 +28,10 @@ fn LoadInputs::key(self : LoadInputs) -> String {
   parts.push("\u{2}" + self.modules.map(f => "\{f.0}=\{f.1}").join("\u{4}"))
   parts.push("\u{3}" + self.links.map(f => "\{f.0}=\{f.1}").join("\u{4}"))
   parts.push("\u{6}" + self.env_vars.map(e => e.0 + "=" + e.1).join("\u{4}"))
-  parts.push("\u{7}\{self.has_host} \{self.plans} " + self.uses.join("\u{4}"))
+  parts.push(
+    "\u{7}\{self.has_host} \{self.plans} \{self.serves} " +
+    self.uses.join("\u{4}"),
+  )
   parts.join("\u{5}")
 }
 
@@ -45,6 +50,9 @@ priv struct LoadOutcome {
   /// The reply of the call port of each rule plan, which is the number of its load.
   replies : Array[Int32]
   warnings : Array[String]
+  /// What each server that the command started got: the permit, and `program` for the
+  /// extension host of the program, `none` for no host and `other` for a different host.
+  served : Array[(String, String)]
 }
 
 ///|
@@ -203,6 +211,12 @@ async fn run_load(inputs : LoadInputs) -> LoadOutcome {
     None
   }
   let env_vars : Map[String, String] = Map::from_array(inputs.env_vars)
+  let launcher = AcceptanceLauncher::{
+    files: Map([]),
+    folders: Map([]),
+    env_vars: ReadOnlyArray::from_array(inputs.env_vars),
+    served: [],
+  }
   let host : @command.Host = {
     store,
     config_files: ProbingFiles::{ files: @settings.StoreFiles(memory), sizes, },
@@ -211,11 +225,7 @@ async fn run_load(inputs : LoadInputs) -> LoadOutcome {
     platform: Some(Linux),
     read_stdin: fn() { "" },
     clock: @okf.FixedClock(@okf.Instant::of_millis(0L)),
-    launcher: AcceptanceLauncher::{
-      files: Map([]),
-      folders: Map([]),
-      env_vars: ReadOnlyArray::from_array(inputs.env_vars),
-    },
+    launcher,
     desktop_app: (_, _) => {
       raise @desktop.ProviderError::Failed("This suite has no desktop app.")
     },
@@ -282,20 +292,52 @@ async fn run_load(inputs : LoadInputs) -> LoadOutcome {
       }
     }
   }
+  let modules = host_double.modules.map(module_ => {
+    (
+      module_.bytes.length(),
+      module_.limits.memory().mebibytes(),
+      module_.limits.deadline().milliseconds(),
+      module_.digest.map(digest => digest.as_str()),
+    )
+  })
+  let served = []
+  if inputs.serves {
+    // The launcher of the suite starts no server. It keeps what the command gives it.
+    ignore(@command.execute(["serve"], host))
+    for pair in launcher.served {
+      let (permit, given) = pair
+      let permit_text = match permit {
+        Allow => "allow"
+        Deny => "deny"
+      }
+      let host_text = match given {
+        None => "none"
+        Some(given_host) => {
+          // A load through the host of the server reaches the host of the program.
+          let before = host_double.modules.length()
+          ignore(
+            given_host.load(
+              @extension.ExtensionModule(@extension.ExtensionName("probe"), b""),
+            ),
+          )
+          if host_double.modules.length() == before + 1 {
+            "program"
+          } else {
+            "other"
+          }
+        }
+      }
+      served.push((permit_text, host_text))
+    }
+  }
   {
     states,
     findings,
     reads: store.reads,
-    modules: host_double.modules.map(module_ => {
-      (
-        module_.bytes.length(),
-        module_.limits.memory().mebibytes(),
-        module_.limits.deadline().milliseconds(),
-        module_.digest.map(digest => digest.as_str()),
-      )
-    }),
+    modules,
     replies,
     warnings: run.warnings.iter().map(p => place.format_problem(p)).collect(),
+    served,
   }
 }
 
@@ -340,6 +382,7 @@ fn LoadWorld::run(
   self : LoadWorld,
   uses : Array[String],
   plans : Int32,
+  serves~ : Bool = false,
 ) -> Unit {
   let inputs : LoadInputs = {
     texts: self.texts.copy(),
@@ -349,6 +392,7 @@ fn LoadWorld::run(
     has_host: self.has_host,
     uses,
     plans,
+    serves,
   }
   let key = inputs.key()
   match load_phase.val {
@@ -412,6 +456,21 @@ impl @moonspec.World for LoadWorld with fn configure(self, setup) {
     "the rule plans of {int} bundles each use the extension {string}",
     (plans : Int32, name : String) => self.run([name], plans),
   )
+  setup.when0("the user runs the command serve", () => {
+    self.run([], 0, serves=true)
+  })
+  setup.then1("the server gets the permit {string}", (permit : String) => {
+    guard self.result() is Some(outcome) else { return }
+    @expect.expect(outcome.served.map(pair => pair.0)).to_equal([permit])
+  })
+  setup.then0("the server gets the extension host of the program", () => {
+    guard self.result() is Some(outcome) else { return }
+    @expect.expect(outcome.served.map(pair => pair.1)).to_equal(["program"])
+  })
+  setup.then0("the server gets no extension host", () => {
+    guard self.result() is Some(outcome) else { return }
+    @expect.expect(outcome.served.map(pair => pair.1)).to_equal(["none"])
+  })
   setup.then1("the extension {string} is loaded", (name : String) => {
     guard self.result() is Some(outcome) else { return }
     @expect.expect(outcome.state(name), label=name).to_equal("loaded")
@@ -506,7 +565,8 @@ let extension_scenarios : Array[String] = [
   "Absolute path in the user file", "Relative path in a configuration file of the config directory",
   "File that is too large", "File with the largest size", "File that is absent",
   "File of a trusted declaration that is absent", "Folder in place of a file", "Declaration that nothing uses",
-  "Extension that two bundles use",
+  "Extension that two bundles use", "Server of the native form with the permit of the environment",
+  "Server of the wasm form", "Server with the permit of the user file", "Server in a repository that gives the permit to itself",
 ]
 
 ///|

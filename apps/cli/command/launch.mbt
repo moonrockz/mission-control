@@ -543,32 +543,41 @@ async fn serve(
   let choice = port_choice(request.port, selection.name)
   let is_background = host.env_vars.get("MISSION_CONTROL_BACKGROUND") ==
     Some("1")
-  host.launcher.serve(selection.name, choice, ready=server => {
-    let version = server.version.to_string()
-    // The output of a server in the background goes to its log, and the link gives
-    // access to the server. So there is no link.
-    if is_background {
+  let permit = project_permit(host)
+  host.launcher.serve(
+    selection.name,
+    choice,
+    permit~,
+    extension_host=host.extension_host,
+    ready=server => {
+      let version = server.version.to_string()
+      // The output of a server in the background goes to its log, and the link gives
+      // access to the server. So there is no link.
+      if is_background {
+        (host.write)(
+          Stderr(
+            "Mission Control \{version} is running at \{server.port.address().to_string()}.",
+          ),
+        )
+        return
+      }
       (host.write)(
         Stderr(
-          "Mission Control \{version} is running at \{server.port.address().to_string()}.",
+          "Mission Control \{version} is running. To stop it, press Ctrl+C.",
         ),
       )
-      return
-    }
-    (host.write)(
-      Stderr("Mission Control \{version} is running. To stop it, press Ctrl+C."),
-    )
-    let writer = Writer::new(request.format)
-    try host.ready_record(server, None) catch {
-      // The server runs, and `web` can still make a link.
-      failure => writer.message("mission-control: \{failure_text(failure)}")
-    } noraise {
-      ready => writer.record(WebReady(ready), ready.link)
-    }
-    for line in writer.lines {
-      (host.write)(line)
-    }
-  }) catch {
+      let writer = Writer::new(request.format)
+      try host.ready_record(server, None) catch {
+        // The server runs, and `web` can still make a link.
+        failure => writer.message("mission-control: \{failure_text(failure)}")
+      } noraise {
+        ready => writer.record(WebReady(ready), ready.link)
+      }
+      for line in writer.lines {
+        (host.write)(line)
+      }
+    },
+  ) catch {
     failure =>
       return Writer::new(request.format).launch_failure(
         failure,

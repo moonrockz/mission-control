@@ -311,7 +311,10 @@ impl @command.Launcher for FakeLauncher with fn serve(
   name,
   choice,
   ready~,
+  permit~,
+  extension_host~,
 ) {
+  ignore((permit, extension_host))
   self.check("serve \{name.to_string()} \{choice_text(choice)}")
   ready({ ..self.server, instance: name, })
   self.written_in_serve = self.written.length()

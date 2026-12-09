@@ -528,7 +528,7 @@ test "parse_committed_project_kb_settings preserves per-file provenance across T
       ),
     ),
   ])
-  guard cfg is Loaded(settings~, problems~) else { fail("expected Loaded") }
+  guard cfg is Loaded(settings~, problems~, ..) else { fail("expected Loaded") }
   assert_eq(problems.length(), 0)
   let dict_prof = @core.DictionaryProfile(findings=[], audited_paths=[])
   let openspec = @openspec.OpenSpecProfile()

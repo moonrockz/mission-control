@@ -31,6 +31,8 @@ priv struct ServerRuntime {
   source_adapters : @core.SourceAdapters
   mount_providers : @core.MountProviders
   host_env : @core.HostEnv
+  /// The permit and the host for the extensions of the workspaces.
+  extensions : ServerExtensions
   now : () -> @app.UnixMillis
   /// Writes a line of the log.
   log : async (String) -> Unit noraise
@@ -80,10 +82,15 @@ let reply_limit : Duration = Duration(100)
 /// the program. `find_or_start` starts it so that it ignores the signals of a terminal.
 /// If another signal comes, the system ends the process at once, as in a crash, and the
 /// next start removes the old files.
+///
+/// `extensions` has the permit `extensions.project` and the extension host of the program
+/// that starts the server. The options are a value, and a host is not, so it is not in
+/// them. Without it, the server has the permit `deny` and no host.
 pub async fn[X] serve(
   options : ServeOptions,
   ready : async (RunningServer) -> Unit noraise,
   reads~ : @async.TaskGroup[X],
+  extensions~ : ServerExtensions = ServerExtensions(),
 ) -> Unit raise ServeError {
   if @env.get_env_var("MISSION_CONTROL_BACKGROUND") == Some("1") {
     @signal.set_global_cancellation_signals([SIGTERM])
@@ -96,6 +103,7 @@ pub async fn[X] serve(
     source_adapters: @core.default_source_adapters(),
     mount_providers: @core.default_mount_providers(),
     host_env: host_env_snapshot(),
+    extensions,
     now: system_time,
     log: write_log,
     lock_limit: Duration(1000),
@@ -428,6 +436,7 @@ async fn open_server(
     source_adapters=machine.source_adapters,
     mount_providers=machine.mount_providers,
     host_env=machine.host_env,
+    extensions=machine.extensions,
     publish=(name, payload) => views.publish(name, payload),
     publish_diagnostic=entry => {
       views.publish(@app.diagnostic_recorded.name(), entry.to_json())

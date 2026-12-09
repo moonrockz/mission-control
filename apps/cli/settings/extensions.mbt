@@ -1,12 +1,7 @@
 ///|
-/// The permit of a machine for the extensions that a file of a project declares. The engine of
-/// an extension runs in the process of the command, so a repository of another person does
-/// not give this permit to itself.
-#derive(Eq, Debug)
-pub(all) enum ProjectExtensions {
-  Allow
-  Deny
-}
+/// The permit of a machine for the extensions that a file of a project declares. The server
+/// gets it from the command that starts it, so the type is in the core of the server.
+pub using @core {type ProjectExtensions}
 
 ///|
 /// The section `extensions`.
@@ -37,7 +32,7 @@ pub fn AppConfig::extensions(self : AppConfig) -> Checked[ExtensionSettings] {
   let section = self.section(ExtensionsSection)
   // A section that is not a table sets no permit.
   section.warnings.append(section.errors)
-  let project = match section.values.get("project") {
+  let project : ProjectExtensions = match section.values.get("project") {
     None | Some(Other) => Deny
     Some(raw) =>
       match project_permit(raw) {
@@ -227,12 +222,6 @@ pub fn AppConfig::declared_extensions(
     machine_files=machine_files(self.config),
   )
 }
-
-///|
-pub extend ProjectExtensions with Eq::{not_equal, equal}
-
-///|
-pub extend ProjectExtensions with @debug.Debug::{to_repr}
 
 ///|
 pub extend ExtensionSettings with Eq::{not_equal, equal}

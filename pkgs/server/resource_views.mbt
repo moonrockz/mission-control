@@ -149,6 +149,7 @@ async fn App::read_resource_view(
     dictionary=empty_dict,
     limits=self.classifier_limits.val,
     on_policy_file_read?=self.on_policy_file_read.val,
+    extensions=self.extensions,
   )
   if path.to_text().has_prefix("openspec/") {
     for p in loaded.lexicon_problems {

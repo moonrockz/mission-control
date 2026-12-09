@@ -367,6 +367,8 @@ impl @command.Launcher for MachineLauncher with fn serve(
   name,
   choice,
   ready~,
+  permit~,
+  extension_host~,
 ) {
   let folder = self.base().instance(name)
   let options : @server.ServeOptions = {
@@ -374,7 +376,8 @@ impl @command.Launcher for MachineLauncher with fn serve(
     port: choice,
     version: @contracts.version(),
   }
-  @server.serve(options, reads=self.reads, server => {
+  let extensions = @server.ServerExtensions(permit~, host?=extension_host)
+  @server.serve(options, reads=self.reads, extensions~, server => {
     ready(self.remember(server))
   }) catch {
     NotStarted(failure) => raise start_failure(failure)

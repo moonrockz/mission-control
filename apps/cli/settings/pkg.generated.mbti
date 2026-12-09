@@ -117,7 +117,7 @@ pub fn DownloadSettings::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ExtensionSettings {
-  project : ProjectExtensions
+  project : @core.ProjectExtensions
 }
 pub fn ExtensionSettings::equal(Self, Self) -> Bool
 pub fn ExtensionSettings::not_equal(Self, Self) -> Bool
@@ -152,15 +152,6 @@ pub fn LoginVariable::not_equal(Self, Self) -> Bool
 pub fn LoginVariable::to_repr(Self) -> @debug.Repr
 pub fn LoginVariable::to_string(Self) -> String
 
-#derive(Eq, @debug.Debug)
-pub(all) enum ProjectExtensions {
-  Allow
-  Deny
-}
-pub fn ProjectExtensions::equal(Self, Self) -> Bool
-pub fn ProjectExtensions::not_equal(Self, Self) -> Bool
-pub fn ProjectExtensions::to_repr(Self) -> @debug.Repr
-
 #derive(@debug.Debug)
 type SearchPlace
 pub fn SearchPlace::SearchPlace(env_vars~ : Map[String, String], platform~ : @moon-lander-config.Platform?) -> Self
@@ -192,6 +183,8 @@ pub fn WorkspaceMountsConfig::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 pub using @packs {type KbSettings}
+
+pub using @core {type ProjectExtensions}
 
 pub using @packs {type SettingOrigin}
 

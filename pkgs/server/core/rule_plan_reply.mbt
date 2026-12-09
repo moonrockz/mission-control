@@ -2365,6 +2365,15 @@ pub fn build_workspace_rule_plan(
       Merge(rule=pair.0.to_string(), message=pair.1.message),
     )
   }
+  // A used extension that is unavailable or has no declaration is a problem of the rule
+  // plan of the scope. The path names the extension, and the reason says why.
+  for problem in scope_plan.unusable_extensions() {
+    let named = @packs.PlanProblem::of_extension(problem)
+    push_unique_problem(
+      ctx.state.problems,
+      File(path=named.file, reason=named.reason),
+    )
+  }
 
   // 4. Evaluate live findings for the requested scope (Task 4.2, SRV-2).
   let findings_by_rule = evaluate_scope_findings(

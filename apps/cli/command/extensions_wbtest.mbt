@@ -61,8 +61,15 @@ impl Launcher for NoLauncher with fn stop(_, _) {
 }
 
 ///|
-impl Launcher for NoLauncher with fn serve(_, _, _, ready~) {
-  ignore(ready)
+impl Launcher for NoLauncher with fn serve(
+  _,
+  _,
+  _,
+  ready~,
+  permit~,
+  extension_host~,
+) {
+  ignore((ready, permit, extension_host))
   raise no_server
 }
 

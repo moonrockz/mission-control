@@ -16,6 +16,7 @@ import {
   "moonrockz/okf/scoring",
   "moonrockz/rego/value",
   "moonrockz/resource",
+  "moonrockz/resource/extension",
   "moonrockz/resource/text",
   "moonrockz/resource/view",
 }
@@ -103,6 +104,14 @@ pub fn evaluate_sdlc_pure(@app.WorkspaceId, @app.WorkspaceIntent, @app.Workspace
 
 pub fn evaluate_workspace_scorecards(workspace~ : @app.WorkspaceId, intent~ : @app.WorkspaceIntent, dict~ : @app.WorkspaceDictionary, workflow~ : @app.WireWorkflowConfig, root_plan~ : @packs.RulePlan, bundles~ : ArrayView[ScoringBundleInput], stray_docs? : ArrayView[(String, String)], lexicon? : @ears.Lexicon, subjects? : Map[String, @view.Subject], precomputed_views? : Map[String, (@text.DocumentText, @view.ResourceView)], limits? : @packs.RegoClassifierLimits, root_extra_problems? : ArrayView[String], initial_notes? : Array[String], clock? : &@okf.Clock, inject_error? : (String) -> @scoring.ScoringError?) -> WorkspaceScorecards raise @scoring.ScoringError
 
+pub fn extension_absent_file_reason(String) -> String
+
+pub fn extension_absolute_file_reason(String) -> String
+
+pub fn extension_no_permit_reason(String?) -> String
+
+pub fn extension_refused_file_reason(@packs.PolicyFileError) -> String
+
 pub fn extra_classifiers_from_plan(@packs.RulePlan, bundle? : @okf.Bundle, doc? : @okf.Document, limits? : @packs.RegoClassifierLimits, include_openspec? : Bool) -> Array[(&@view.Classifier, @view.FactOrigin)]
 
 pub fn extract_single_file_proposal(@json.Json?, String, platform? : Platform, max_bytes? : Int32, max_depth? : Int32) -> ExtractedSingleFileProposal raise ProposalParseError
@@ -132,6 +141,8 @@ pub fn inspect_workspace_intent(@app.WorkspaceId, FolderPath, adapters? : Array[
 pub fn inspect_workspace_knowledge(@app.WorkspaceId, FolderPath, DomainWorkspaceSources) -> Inquiry[@app.WorkspaceKnowledge]
 
 pub fn intent_projection_to_wire(@app.WorkspaceId, @intent.IntentProjection) -> @app.WorkspaceIntent
+
+pub fn is_absolute_extension_file(String) -> Bool
 
 pub fn is_diagnostic_self_traffic(String) -> Bool
 
@@ -167,6 +178,8 @@ pub let max_agent_proposal_depth : Int32
 
 pub let max_diagnostic_summary_chars : Int32
 
+pub let max_extension_file_bytes : Int64
+
 pub fn merge_local_concept_turtle(String, pref_label~ : String, definition~ : String, alt_labels? : ReadOnlyArray[String]) -> String raise DictionaryConceptError
 
 pub fn merge_problem_to_wire(@packs.MergeProblem) -> @app.WireRulePlanProblem
@@ -198,6 +211,8 @@ pub fn parse_offset_datetime(String) -> @app.UnixMillis raise TimestampError
 pub fn parse_workflow_toml(String, origin? : String) -> (@app.WireWorkflowConfig, Array[String])
 
 pub fn planned_rule_to_wire(@packs.PlannedRule, policy_key~ : String, finding_count~ : Int32, findings~ : ReadOnlyArray[@app.WireRuleFinding]) -> @app.WirePlannedRule
+
+pub fn project_extension_step(@packs.ExtensionDeclaration, has_host~ : Bool, permit~ : ProjectExtensions, project_file~ : String?) -> ProjectExtensionStep
 
 pub fn project_id_of(Anchor) -> @app.ProjectId
 
@@ -799,7 +814,7 @@ pub fn CheckoutManifestDiff::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum CommittedProjectKbConfig {
-  Loaded(settings~ : @packs.KbSettings, problems~ : ReadOnlyArray[@packs.SettingProblem])
+  Loaded(settings~ : @packs.KbSettings, problems~ : ReadOnlyArray[@packs.SettingProblem], extension_files~ : ReadOnlyArray[(@extension.ExtensionName, String)])
   Failed(file~ : String, reason~ : String)
 }
 pub fn CommittedProjectKbConfig::equal(Self, Self) -> Bool
@@ -1522,6 +1537,24 @@ pub(all) enum PortChoice {
 }
 pub fn PortChoice::for_command(@app.InstanceName) -> Self
 pub fn PortChoice::for_desktop(@app.InstanceName) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProjectExtensionStep {
+  NoRead(@extension.UnavailableReason)
+  CheckFile
+}
+pub fn ProjectExtensionStep::equal(Self, Self) -> Bool
+pub fn ProjectExtensionStep::not_equal(Self, Self) -> Bool
+pub fn ProjectExtensionStep::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProjectExtensions {
+  Allow
+  Deny
+}
+pub fn ProjectExtensions::equal(Self, Self) -> Bool
+pub fn ProjectExtensions::not_equal(Self, Self) -> Bool
+pub fn ProjectExtensions::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 type ProjectList
