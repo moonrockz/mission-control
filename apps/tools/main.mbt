@@ -24,6 +24,10 @@ async fn execute(command : Command) -> Outcome {
       @host.setup(repository)
       setup_outcome()
     }
+    Factory(factory_cmd) =>
+      execute_factory(factory_cmd) catch {
+        err => factory_failure_outcome(["\{err}"])
+      }
   }
 }
 

@@ -6,6 +6,7 @@ members = [
   "./pkgs/numerics",
   "./pkgs/ears",
   "./pkgs/intent",
+  "./pkgs/factory",
   "./pkgs/okf",
   "./pkgs/rdf",
   "./pkgs/rego",

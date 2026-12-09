@@ -133,7 +133,10 @@ async test "each script with the removal of a folder tree keeps the same copy" {
     assert_eq(shared_block(source, start, end), first, msg=file)
     copies.push(file)
   }
-  assert_eq(copies, ["ci-scope.mbtx", "rdf-tests-sync.mbtx"])
+  let expected = ["ci-scope.mbtx", "rdf-tests-sync.mbtx", "smoke-tools.mbtx"]
+  expected.sort()
+  copies.sort()
+  assert_eq(copies, expected)
 }
 
 ///|

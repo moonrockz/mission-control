@@ -15,6 +15,8 @@ import {
   "moonrockz/numerics@0.11.0",
   "moonrockz/ears@0.11.0",
   "moonrockz/intent@0.11.0",
+  "moonrockz/mission-control-factory@0.11.0",
+  "moonrockz/eventing@0.2.0",
   "moonrockz/okf@0.11.0",
   "moonrockz/rdf@0.11.0",
   "moonrockz/rego@0.11.0",

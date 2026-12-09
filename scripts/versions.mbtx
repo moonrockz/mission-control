@@ -81,7 +81,9 @@ let tools_mod : String = "apps/tools/moon.mod"
 let tools_version_files : Array[(String, String)] = [
   ("apps/tools/version.mbt", "let tools_version : String = \""),
   ("apps/tools/cli_wbtest.mbt", "inspect(version(), content=\""),
-  ("tests/openspec-ext-fixtures/openspec/extensions.lock.json", "\"version\": \""),
+  (
+    "tests/openspec-ext-fixtures/openspec/extensions.lock.json", "\"version\": \"",
+  ),
 ]
 
 ///|
@@ -783,17 +785,22 @@ async test "set-tools to a new version keeps the tools tests green" {
   let repo = ".."
   let copy = @fs.tmpdir(prefix="tools-bump")
   defer @fs.rmdir(copy, recursive=true)
-  for dir in ["pkgs/numerics", "pkgs/contracts", "apps/openspec-ext", "apps/tools"] {
+  for
+    dir in [
+      "pkgs/numerics", "pkgs/contracts", "pkgs/factory", "apps/openspec-ext", "apps/tools",
+    ] {
     copy_tree("\{repo}/\{dir}", "\{copy}/\{dir}")
   }
   @fs.mkdir("\{copy}/tests/openspec-ext-fixtures/openspec", recursive=true)
   @fs.write_file(
     "\{copy}/tests/openspec-ext-fixtures/openspec/extensions.lock.json",
-    read_text("\{repo}/tests/openspec-ext-fixtures/openspec/extensions.lock.json"),
+    read_text(
+      "\{repo}/tests/openspec-ext-fixtures/openspec/extensions.lock.json",
+    ),
   )
   @fs.write_file(
     "\{copy}/moon.work",
-    "members = [\n  \"./pkgs/numerics\",\n  \"./pkgs/contracts\",\n  \"./apps/openspec-ext\",\n  \"./apps/tools\",\n]\n",
+    "members = [\n  \"./pkgs/numerics\",\n  \"./pkgs/contracts\",\n  \"./pkgs/factory\",\n  \"./apps/openspec-ext\",\n  \"./apps/tools\",\n]\n",
   )
   let bumped = Version::{ major: 0, minor: 98, patch: 7, }
   set_tools(bumped, root=copy)

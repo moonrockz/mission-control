@@ -1,0 +1,361 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+/// Run cross-platform release smoke checks against a built `mission-control-tools`
+/// binary (`version`, `openspec check`, and real-binary `factory` write, brief,
+/// reopen, and `sync` round-trip across two clones).
+///
+/// Usage: `mise run smoke:tools -- <binary-path> <expected-version>`
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+let usage : String = "Usage: mise run smoke:tools -- <binary-path> <expected-version>"
+
+///|
+/// The system whose rules remove a file. Each script that removes a folder
+/// that a tool wrote keeps this copy, and `scripts/test-scripts.mbtx` checks
+/// that the copies are equal.
+enum TreeHost {
+  /// The system does not delete a file that has the read-only flag. Git
+  /// writes its object files with this flag.
+  WindowsHost
+  /// The system does not delete a file from a folder that the owner cannot
+  /// change.
+  PosixHost
+}
+
+///|
+/// The system of this machine.
+fn TreeHost::of_machine() -> TreeHost {
+  if @async.platform is Windows {
+    WindowsHost
+  } else {
+    PosixHost
+  }
+}
+
+///|
+/// The program of the system, with its arguments, that lets the owner delete
+/// each file and folder in the tree of `path`.
+fn TreeHost::unlock_call(
+  self : TreeHost,
+  path : String,
+) -> (String, Array[String]) {
+  match self {
+    WindowsHost => ("attrib", ["-R", "-H", "-S", "\{path}\\*", "/S", "/D"])
+    PosixHost => ("chmod", ["-R", "u+rwX", path])
+  }
+}
+
+///|
+/// Removes a folder and all that it has. A folder that is not there is not an
+/// error. Use this function, and not `@fs.rmdir(recursive=true)`, for a folder
+/// that a tool wrote, such as a Git repository. When the removal fails, the
+/// function runs the unlock call of the system, and removes the folder again.
+///
+/// The unlock call of Windows goes into a link, and can change files out of
+/// the tree. So the call does not run for a tree that has a link, and the
+/// function then gives the error of the first removal.
+async fn remove_tree(path : String) -> Unit {
+  guard @fs.exists(path) else { return }
+  @fs.rmdir(path, recursive=true) catch {
+    error => {
+      guard !has_link(path) else { raise error }
+      let (program, args) = TreeHost::of_machine().unlock_call(path)
+      // The program can fail. The second removal gives the error.
+      let _ = @process.collect_output(program, args, no_console_window=true) catch {
+        _ => (0, "", "")
+      }
+      @fs.rmdir(path, recursive=true, allow_missing=true)
+    }
+  }
+}
+
+///|
+/// True when `path` is a link, or the tree of `path` has one.
+async fn has_link(path : String) -> Bool {
+  match @fs.kind(path, follow_symlink=false) {
+    SymLink => true
+    Directory => {
+      for name in @fs.readdir(path) {
+        if has_link("\{path}/\{name}") {
+          return true
+        }
+      }
+      false
+    }
+    _ => false
+  }
+}
+// End of the removal of a folder tree.
+
+///|
+struct SmokeArgs {
+  binary : String
+  expected_version : String
+}
+
+///|
+fn parse_smoke_args(args : ArrayView[String]) -> SmokeArgs? {
+  match args {
+    [binary, expected_version] if !binary.is_empty() &&
+      !expected_version.is_empty() => Some({ binary, expected_version, })
+    _ => None
+  }
+}
+
+///|
+fn isolated_git_env(
+  inherited : Map[String, String],
+  local_vars : Array[String],
+  empty_gitconfig : String,
+  windows : Bool,
+) -> Map[String, String] {
+  let strip = if windows {
+    local_vars.map(s => s.to_upper())
+  } else {
+    local_vars
+  }
+  let out : Map[String, String] = Map([])
+  for k, v in inherited {
+    let key = if windows { k.to_upper() } else { k }
+    if !strip.contains(key) {
+      out[k] = v
+    }
+  }
+  out["GIT_CONFIG_NOSYSTEM"] = "1"
+  out["GIT_CONFIG_GLOBAL"] = empty_gitconfig
+  out
+}
+
+///|
+async fn must_run(
+  program : String,
+  args : Array[String],
+  env : Map[String, String],
+) -> String {
+  let (code, stdout, stderr) = @process.collect_output(
+    program,
+    args,
+    inherit_env=false,
+    extra_env=env,
+    no_console_window=true,
+  )
+  if code != 0 {
+    let cmd = args.join(" ")
+    fail("\{program} \{cmd} failed (\{code}): \{stderr.text().trim()}")
+  }
+  stdout.text()
+}
+
+///|
+async fn main {
+  let parsed = match parse_smoke_args(@env.args()[1:]) {
+    Some(p) => p
+    None => {
+      eprintln(usage)
+      ExitCode::Usage.exit()
+      return
+    }
+  }
+  let inherited = @env.get_env_vars()
+  let (vars_code, vars_out, vars_err) = @process.collect_output(
+    "git",
+    ["rev-parse", "--local-env-vars"],
+    inherit_env=false,
+    extra_env=inherited,
+    no_console_window=true,
+  )
+  if vars_code != 0 {
+    eprintln("git rev-parse --local-env-vars failed: \{vars_err.text().trim()}")
+    ExitCode::Failure.exit()
+    return
+  }
+  let local_vars = vars_out
+    .text()
+    .split("\n")
+    .map(s => s.trim().to_owned())
+    .filter(s => !s.is_empty())
+    .collect()
+
+  let tmp = @fs.tmpdir(prefix="mc-tools-smoke")
+  defer @async.protect_from_cancel(() => remove_tree(tmp) catch { _ => () })
+  let empty_gitconfig = "\{tmp}/empty.gitconfig"
+  @fs.write_file(empty_gitconfig, "")
+  let env = isolated_git_env(
+    inherited,
+    local_vars,
+    empty_gitconfig,
+    TreeHost::of_machine() is WindowsHost,
+  )
+
+  // 1. Version and openspec bundle checks
+  let ver_out = must_run(parsed.binary, ["version"], env).trim().to_owned()
+  println(ver_out)
+  let expected_line = "mission-control-tools \{parsed.expected_version}"
+  if ver_out != expected_line {
+    eprintln("Expected '\{expected_line}', got '\{ver_out}'")
+    ExitCode::Failure.exit()
+    return
+  }
+  ignore(
+    must_run(
+      parsed.binary,
+      ["openspec", "check", "--bundle", "tests/openspec-ext-fixtures"],
+      env,
+    ),
+  )
+  ignore(
+    must_run(
+      parsed.binary,
+      ["openspec", "check", "--json", "tests/openspec-ext-fixtures"],
+      env,
+    ),
+  )
+
+  // 2. Real-binary factory write, brief, sync, and fresh-clone adoption round-trip
+  let remote_bare = "\{tmp}/remote.git"
+  let repo_a = "\{tmp}/repo-a"
+  let repo_b = "\{tmp}/repo-b"
+  ignore(must_run("git", ["init", "--bare", "-b", "main", remote_bare], env))
+  ignore(must_run("git", ["init", "-b", "main", repo_a], env))
+  ignore(
+    must_run("git", ["-C", repo_a, "config", "user.name", "Smoke Test"], env),
+  )
+  ignore(
+    must_run(
+      "git",
+      ["-C", repo_a, "config", "user.email", "smoke@example.org"],
+      env,
+    ),
+  )
+  @fs.write_file("\{repo_a}/README.md", "hello\n")
+  ignore(must_run("git", ["-C", repo_a, "add", "README.md"], env))
+  ignore(must_run("git", ["-C", repo_a, "commit", "-m", "chore: init"], env))
+  ignore(
+    must_run("git", ["-C", repo_a, "remote", "add", "origin", remote_bare], env),
+  )
+  ignore(must_run("git", ["-C", repo_a, "push", "-u", "origin", "main"], env))
+
+  ignore(
+    must_run(
+      parsed.binary,
+      [
+        "factory", "open", "smoke-change", "--repo", repo_a, "--require-check", "lint",
+      ],
+      env,
+    ),
+  )
+  ignore(
+    must_run(
+      parsed.binary,
+      [
+        "factory", "record-evidence", "smoke-change", "--repo", repo_a, "--evidence-id",
+        "ev-1", "--check", "lint", "--kind", "structural", "--revision", "rev1",
+        "--outcome", "passed",
+      ],
+      env,
+    ),
+  )
+  let brief_a = must_run(
+    parsed.binary,
+    ["factory", "brief", "smoke-change", "--repo", repo_a, "--json"],
+    env,
+  )
+  if !brief_a.contains("\"change_id\":\"smoke-change\"") ||
+    !brief_a.contains("Fresh") {
+    eprintln("Unexpected repo-a brief: \{brief_a}")
+    ExitCode::Failure.exit()
+    return
+  }
+  ignore(must_run(parsed.binary, ["factory", "sync", "--repo", repo_a], env))
+  ignore(
+    must_run(
+      "git",
+      ["clone", "--single-branch", "-b", "main", remote_bare, repo_b],
+      env,
+    ),
+  )
+  let sync_b = must_run(
+    parsed.binary,
+    ["factory", "sync", "--repo", repo_b],
+    env,
+  )
+  if !sync_b.contains("adopted") {
+    eprintln("Expected repo-b sync to adopt remote ledger, got: \{sync_b}")
+    ExitCode::Failure.exit()
+    return
+  }
+  let brief_b = must_run(
+    parsed.binary,
+    ["factory", "brief", "smoke-change", "--repo", repo_b, "--json"],
+    env,
+  )
+  if !brief_b.contains("\"change_id\":\"smoke-change\"") ||
+    !brief_b.contains("ev-1") ||
+    !brief_b.contains("Fresh") ||
+    !brief_b.contains("Ready") {
+    eprintln("Unexpected repo-b brief: \{brief_b}")
+    ExitCode::Failure.exit()
+    return
+  }
+  println("✅ tools binary smoke check passed")
+}
+
+///|
+test "parse_smoke_args requires binary path and expected version" {
+  assert_true(parse_smoke_args([]) is None)
+  assert_true(parse_smoke_args(["bin"]) is None)
+  assert_true(parse_smoke_args(["", "0.1.4"]) is None)
+  assert_true(
+    parse_smoke_args(["smoke/mission-control-tools", "0.1.4"]) is Some(_),
+  )
+}
+
+///|
+test "isolated_git_env strips local Git vars and pins empty global config" {
+  let inherited : Map[String, String] = Map([
+    ("PATH", "/usr/bin"),
+    ("GIT_DIR", "/repo/.git"),
+    ("git_index_file", "/repo/.git/index"),
+  ])
+  let env = isolated_git_env(
+    inherited,
+    ["GIT_DIR", "GIT_INDEX_FILE"],
+    "/tmp/empty.gitconfig",
+    true,
+  )
+  assert_eq(env.get("PATH"), Some("/usr/bin"))
+  assert_eq(env.get("GIT_DIR"), None)
+  assert_eq(env.get("git_index_file"), None)
+  assert_eq(env.get("GIT_CONFIG_NOSYSTEM"), Some("1"))
+  assert_eq(env.get("GIT_CONFIG_GLOBAL"), Some("/tmp/empty.gitconfig"))
+}
