@@ -1,0 +1,271 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/resource/extension"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonrockz/resource/text",
+  "moonrockz/resource/view",
+}
+
+// Values
+pub const DEFAULT_REPLY_BYTES : Int32 = 4194304
+
+pub const DEFAULT_REPLY_DEPTH : Int32 = 32
+
+pub const DEFAULT_REPLY_PARTS : Int32 = 50000
+
+pub const MAX_GUEST_MESSAGE_CODE_POINTS : Int32 = 1024
+
+pub const MAX_REPLY_NESTING : Int32 = 128
+
+pub fn outline_reply(@view.Outline) -> Bytes
+
+pub fn outline_request(@view.MediaType, @text.DocumentText) -> Bytes
+
+pub fn read_outline_reply(BytesView, @text.DocumentText, limits? : ReplyLimits) -> @view.Outline raise OutlineReplyError
+
+pub fn read_reply_document(BytesView, ByteLimit) -> @json.Json raise ReplyError
+
+pub fn write_json_text(StringBuilder, String) -> Unit
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ExportNameError {
+  InvalidExportName(function~ : String, version~ : Int32, rule~ : ExportNameRule)
+}
+pub fn ExportNameError::equal(Self, Self) -> Bool
+pub fn ExportNameError::not_equal(Self, Self) -> Bool
+pub fn ExportNameError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ExtensionCallError {
+  NoExport(ExportName)
+  Guest(GuestMessage)
+  Denied(GuestMessage)
+  MemoryLimit(MemoryKind)
+  InstructionLimit
+  TimeLimit
+  Engine(GuestMessage)
+  Stopped(StopReason)
+}
+pub fn ExtensionCallError::equal(Self, Self) -> Bool
+pub fn ExtensionCallError::not_equal(Self, Self) -> Bool
+pub fn ExtensionCallError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ExtensionNameError {
+  InvalidExtensionName(input~ : String, rule~ : ExtensionNameRule)
+}
+pub fn ExtensionNameError::equal(Self, Self) -> Bool
+pub fn ExtensionNameError::not_equal(Self, Self) -> Bool
+pub fn ExtensionNameError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror OutlineReplyError {
+  Document(ReplyError)
+  NullValue(place~ : ReplyPlace)
+  WrongValue(place~ : ReplyPlace, expected~ : ReplyValueKind)
+  UnknownKey(place~ : ReplyPlace, key~ : GuestMessage)
+  MissingKey(place~ : ReplyPlace, key~ : String)
+  UnknownCase(place~ : ReplyPlace, name~ : GuestMessage)
+  WrongCaseForm(place~ : ReplyPlace)
+  TooManyParts(limit~ : Int32)
+  PartsTooDeep(place~ : ReplyPlace, limit~ : Int32)
+  InvalidRange(place~ : ReplyPlace, start~ : Int32, end~ : Int32, rule~ : @text.RangeRule)
+  InvalidSchemeName(place~ : ReplyPlace, name~ : GuestMessage, rule~ : @view.SelectorSchemeRule)
+  InvalidOutline(@view.OutlineError)
+}
+pub fn OutlineReplyError::equal(Self, Self) -> Bool
+pub fn OutlineReplyError::not_equal(Self, Self) -> Bool
+pub fn OutlineReplyError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ReplyError {
+  TooManyBytes(bytes~ : Int32, limit~ : Int32)
+  NotUtf8
+  NotJson(detail~ : String)
+  NestedTooDeep(limit~ : Int32)
+}
+pub fn ReplyError::equal(Self, Self) -> Bool
+pub fn ReplyError::not_equal(Self, Self) -> Bool
+pub fn ReplyError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ReplyLimitError {
+  InvalidReplyLimit(limit~ : ReplyLimitKind, value~ : Int32)
+}
+pub fn ReplyLimitError::equal(Self, Self) -> Bool
+pub fn ReplyLimitError::not_equal(Self, Self) -> Bool
+pub fn ReplyLimitError::to_repr(Self) -> @debug.Repr
+
+// Types and methods
+#derive(Compare, Eq, @debug.Debug)
+pub struct ByteLimit {
+  // private fields
+}
+pub fn ByteLimit::ByteLimit(Int32) -> Self raise ReplyLimitError
+pub fn ByteLimit::compare(Self, Self) -> Int32
+pub fn ByteLimit::default() -> Self
+pub fn ByteLimit::equal(Self, Self) -> Bool
+pub fn ByteLimit::not_equal(Self, Self) -> Bool
+pub fn ByteLimit::to_repr(Self) -> @debug.Repr
+pub fn ByteLimit::value(Self) -> Int32
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ExportName {
+  // private fields
+}
+pub fn ExportName::ExportName(function~ : String, version~ : Int32) -> Self raise ExportNameError
+pub fn ExportName::as_str(Self) -> String
+pub fn ExportName::compare(Self, Self) -> Int32
+pub fn ExportName::equal(Self, Self) -> Bool
+pub fn ExportName::hash_combine(Self, Hasher) -> Unit
+pub fn ExportName::not_equal(Self, Self) -> Bool
+pub fn ExportName::outline() -> Self
+pub fn ExportName::to_repr(Self) -> @debug.Repr
+pub impl Show for ExportName
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExportNameRule {
+  EmptyFunction
+  FunctionTooLong
+  InvalidCharacter
+  FirstNotLetter
+  VersionBelowOne
+}
+pub fn ExportNameRule::equal(Self, Self) -> Bool
+pub fn ExportNameRule::not_equal(Self, Self) -> Bool
+pub fn ExportNameRule::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ExtensionName {
+  // private fields
+}
+pub fn ExtensionName::ExtensionName(String) -> Self raise ExtensionNameError
+pub fn ExtensionName::as_str(Self) -> String
+pub fn ExtensionName::compare(Self, Self) -> Int32
+pub fn ExtensionName::equal(Self, Self) -> Bool
+pub fn ExtensionName::hash_combine(Self, Hasher) -> Unit
+pub fn ExtensionName::not_equal(Self, Self) -> Bool
+pub fn ExtensionName::to_repr(Self) -> @debug.Repr
+pub impl Show for ExtensionName
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExtensionNameRule {
+  Empty
+  TooLong
+  InvalidCharacter
+  FirstNotLetter
+  LastIsHyphen
+  AdjacentHyphens
+}
+pub fn ExtensionNameRule::equal(Self, Self) -> Bool
+pub fn ExtensionNameRule::not_equal(Self, Self) -> Bool
+pub fn ExtensionNameRule::to_repr(Self) -> @debug.Repr
+
+pub struct ExtensionSet {
+  // private fields
+}
+pub fn ExtensionSet::ExtensionSet((ExtensionName) -> ExtensionState?) -> Self
+pub fn ExtensionSet::empty() -> Self
+pub fn ExtensionSet::get(Self, ExtensionName) -> ExtensionState?
+pub fn ExtensionSet::without_host(ArrayView[ExtensionName]) -> Self
+
+pub(all) enum ExtensionState {
+  Loaded(&ExtensionPort)
+  Unavailable(UnavailableReason)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct GuestMessage {
+  // private fields
+}
+pub fn GuestMessage::GuestMessage(String) -> Self
+pub fn GuestMessage::as_str(Self) -> String
+pub fn GuestMessage::equal(Self, Self) -> Bool
+pub fn GuestMessage::not_equal(Self, Self) -> Bool
+pub fn GuestMessage::to_repr(Self) -> @debug.Repr
+pub impl Show for GuestMessage
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MemoryKind {
+  GuestMemory
+  TransferMemory
+}
+pub fn MemoryKind::equal(Self, Self) -> Bool
+pub fn MemoryKind::not_equal(Self, Self) -> Bool
+pub fn MemoryKind::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReplyLimitKind {
+  Bytes
+  Parts
+  Depth
+}
+pub fn ReplyLimitKind::equal(Self, Self) -> Bool
+pub fn ReplyLimitKind::not_equal(Self, Self) -> Bool
+pub fn ReplyLimitKind::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ReplyLimits {
+  // private fields
+}
+pub fn ReplyLimits::ReplyLimits(bytes? : Int32, parts? : Int32, depth? : Int32) -> Self raise ReplyLimitError
+pub fn ReplyLimits::bytes(Self) -> ByteLimit
+pub fn ReplyLimits::default() -> Self
+pub fn ReplyLimits::depth(Self) -> Int32
+pub fn ReplyLimits::equal(Self, Self) -> Bool
+pub fn ReplyLimits::not_equal(Self, Self) -> Bool
+pub fn ReplyLimits::parts(Self) -> Int32
+pub fn ReplyLimits::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ReplyPlace {
+  // private fields
+}
+pub fn ReplyPlace::as_str(Self) -> String
+pub fn ReplyPlace::equal(Self, Self) -> Bool
+pub fn ReplyPlace::not_equal(Self, Self) -> Bool
+pub fn ReplyPlace::to_repr(Self) -> @debug.Repr
+pub impl Show for ReplyPlace
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReplyValueKind {
+  Object
+  Array
+  Text
+  Integer
+}
+pub fn ReplyValueKind::equal(Self, Self) -> Bool
+pub fn ReplyValueKind::not_equal(Self, Self) -> Bool
+pub fn ReplyValueKind::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StopReason {
+  FailedCalls
+  TotalTime
+}
+pub fn StopReason::equal(Self, Self) -> Bool
+pub fn StopReason::not_equal(Self, Self) -> Bool
+pub fn StopReason::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UnavailableReason {
+  NoHost
+  NoPermit(String)
+  FileRefused(String)
+  DigestDifferent(String)
+  LoadFailed(String)
+}
+pub fn UnavailableReason::equal(Self, Self) -> Bool
+pub fn UnavailableReason::not_equal(Self, Self) -> Bool
+pub fn UnavailableReason::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+
+// Traits
+pub(open) trait ExtensionPort {
+  fn call(Self, ExportName, BytesView) -> Bytes raise ExtensionCallError
+  fn stop_reason(Self) -> StopReason?
+}
