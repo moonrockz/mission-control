@@ -1,0 +1,308 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/async@0.22.10/stdio",
+  "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/env",
+  "moonrockz/expect@0.7.0",
+}
+----
+
+///|
+/// Build the guests of the extension host tests and write their modules into
+/// a generated MoonBit file, or verify that the committed file has the
+/// modules of the guests.
+///
+/// A guest is a MoonBit package of `tests/extension-guests` for the wasm
+/// target. The host tests of `tests/resource-extism-acceptance` read the
+/// modules from the generated file, so a test run needs no build of a guest.
+/// The file has each module as a Base64 text with LF line ends, in the order
+/// of the guest names. `--check` compares with the committed file and writes
+/// nothing.
+///
+/// Usage: `mise run extension:guests` and
+/// `mise run validate:extension-guests`, or
+/// `moonx scripts/extension-guests.mbtx [--check]`.
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+let usage : String = "Usage: extension-guests.mbtx [--check]"
+
+///|
+/// The folder with the guest packages, in the repository.
+let guest_folder : String = "tests/extension-guests"
+
+///|
+/// The folder in which `moon build` writes the module of a guest.
+let build_folder : String = "_build/wasm/release/build/moonrockz/mission-control-tests/extension-guests"
+
+///|
+/// The generated file, in the repository.
+let output_path : String = "tests/resource-extism-acceptance/guests.generated.mbt"
+
+///|
+/// The guest packages, in the order of their names. `guest` is not in the
+/// list: it is the library that each guest uses, and it makes no module.
+let guests : ReadOnlyArray[String] = ["facts", "launch", "notes"]
+
+///|
+/// The number of Base64 characters in one line of the generated file.
+const LINE_LENGTH : Int32 = 76
+
+///|
+/// What the script does with the generated file.
+#derive(Eq, Debug)
+enum Mode {
+  /// Write the generated file when it is old.
+  Write
+  /// Compare with the committed file and write nothing.
+  Check
+}
+
+///|
+/// The mode that the arguments select, or `None` for arguments that the
+/// script does not know.
+fn Mode::parse(args : ArrayView[String]) -> Mode? {
+  match args {
+    [] => Some(Write)
+    ["--check"] => Some(Check)
+    _ => None
+  }
+}
+
+///|
+/// Print the reason and end the script with the failure exit code.
+fn fail_with(message : String) -> Unit {
+  eprintln("❌ \{message}")
+  ExitCode::Failure.exit()
+}
+
+///|
+/// Run a command and stop the script when it fails or cannot start.
+async fn run_or_fail(command : String, args : Array[String]) -> Unit {
+  let code = @process.run(
+    command,
+    args,
+    stdout=@stdio.stdout,
+    stderr=@stdio.stderr,
+  ) catch {
+    error => {
+      fail_with(
+        "Cannot start \{command}. Run 'mise install', and then the mise task. (\{error})",
+      )
+      return
+    }
+  }
+  if code != 0 {
+    fail_with("`\{command} \{args.join(" ")}` failed with exit code \{code}.")
+  }
+}
+
+///|
+/// The arguments of `moon` that build one guest. A release build has no
+/// debug information, so the module does not depend on the build folder.
+fn build_args(guest : String) -> Array[String] {
+  ["build", "\{guest_folder}/\{guest}", "--target", "wasm", "--release"]
+}
+
+///|
+/// The path of the module that `moon build` writes for a guest.
+fn module_path(guest : String) -> String {
+  "\{build_folder}/\{guest}/\{guest}.wasm"
+}
+
+///|
+/// The name of the MoonBit value with the module of a guest.
+fn value_name(guest : String) -> String {
+  "guest_\{guest}_base64"
+}
+
+///|
+/// The Base64 text of a module, in lines of `LINE_LENGTH` characters.
+fn base64_lines(bytes : BytesView) -> Array[String] {
+  let text = @base64.encode(bytes)
+  let lines = []
+  for start = 0; start < text.length(); start = start + LINE_LENGTH {
+    let end = if start + LINE_LENGTH < text.length() {
+      start + LINE_LENGTH
+    } else {
+      text.length()
+    }
+    lines.push(text.unsafe_substring(start~, end~))
+  }
+  lines
+}
+
+///|
+/// The generated MoonBit source for the modules, before `moonfmt` formats it.
+/// Each module is a text value, and one value lists the name and the text of
+/// each guest in the order of `modules`.
+fn generated_source(modules : ArrayView[(String, Bytes)]) -> String {
+  let buf = StringBuilder()
+  buf.write_string(
+    "// Generated from \{guest_folder} by `mise run extension:guests`.\n// Do not edit it by hand.\n",
+  )
+  for entry in modules {
+    let (guest, bytes) = entry
+    buf.write_string(
+      "\n///|\n/// The module of the guest `\{guest}`, \{bytes.length()} bytes, in Base64.\nlet \{value_name(guest)} : String =\n",
+    )
+    for line in base64_lines(bytes) {
+      buf.write_string("  #|\{line}\n")
+    }
+  }
+  buf.write_string(
+    "\n///|\n/// The guests of the host tests: the name of each guest and its module in\n/// Base64, in the order of the names.\npub let guest_modules : ReadOnlyArray[(String, String)] = [\n",
+  )
+  for entry in modules {
+    let (guest, _) = entry
+    buf.write_string("  (\"\{guest}\", \{value_name(guest)}),\n")
+  }
+  buf.write_string("]\n")
+  buf.to_string()
+}
+
+///|
+async fn main {
+  guard Mode::parse(@env.args()[1:]) is Some(mode) else {
+    eprintln(usage)
+    ExitCode::Usage.exit()
+    return
+  }
+  println("📦 Building the guests of the extension host tests...")
+  let modules : Array[(String, Bytes)] = []
+  for guest in guests {
+    run_or_fail("moon", build_args(guest))
+    let path = module_path(guest)
+    let bytes = @fs.read_file(path).binary() catch {
+      error => {
+        fail_with("Cannot read \{path}: \{error}")
+        return
+      }
+    }
+    if bytes.length() == 0 {
+      fail_with("\{path} is empty.")
+      return
+    }
+    modules.push((guest, bytes))
+  }
+  let work_dir = @fs.tmpdir(prefix="extension-guests")
+  defer @fs.rmdir(work_dir, recursive=true)
+  let formatted_path = "\{work_dir}/guests.generated.mbt"
+  @fs.write_file(
+    formatted_path,
+    generated_source(modules[:]),
+    create_mode=CreateOrTruncate,
+  )
+  run_or_fail("moonfmt", ["-w", formatted_path])
+  let generated = @fs.read_file(formatted_path)
+    .text()
+    .replace_all(old="\r\n", new="\n")
+  let same = @fs.exists(output_path) &&
+    @fs.read_file(output_path).text().replace_all(old="\r\n", new="\n") ==
+    generated
+  match mode {
+    Check if !same => {
+      fail_with("\{output_path} is old. Run 'mise run extension:guests'.")
+      return
+    }
+    Write if !same => {
+      @fs.write_file(output_path, generated, create_mode=CreateOrTruncate)
+      println("✏️  \{output_path}")
+    }
+    Check | Write => ()
+  }
+  println("✅ \{modules.length()} guest modules are up to date")
+}
+
+///|
+test "the arguments select the mode" {
+  @expect.expect_all(s => {
+    s.expect(Mode::parse([])).to_equal(Some(Write))
+    s.expect(Mode::parse(["--check"])).to_equal(Some(Check))
+    s.expect(Mode::parse(["check"])).to_equal(None)
+    s.expect(Mode::parse(["--check", "--check"])).to_equal(None)
+  })
+}
+
+///|
+test "the guests are in the order of their names, and each has a path and a value" {
+  let listed : Array[String] = guests.iter().collect()
+  @expect.expect_all(s => {
+    // The order of the code units. The order of `String` puts a shorter text
+    // first, so the test states the list.
+    s.expect(listed).to_equal(["facts", "launch", "notes"])
+    s
+    .expect(build_args("notes"))
+    .to_equal([
+      "build", "tests/extension-guests/notes", "--target", "wasm", "--release",
+    ])
+    s
+    .expect(module_path("notes"))
+    .to_equal(
+      "_build/wasm/release/build/moonrockz/mission-control-tests/extension-guests/notes/notes.wasm",
+    )
+    s.expect(value_name("notes")).to_equal("guest_notes_base64")
+  })
+}
+
+///|
+test "a module is Base64 text in lines of 76 characters" {
+  let bytes = Bytes::makei(100, index => index.to_byte())
+  let lines = base64_lines(bytes)
+  let joined = lines.join("")
+  @expect.expect_all(s => {
+    // 100 bytes are 136 Base64 characters with the padding.
+    s.expect(lines.map(line => line.length())).to_equal([76, 60])
+    s.expect(joined).to_equal(@base64.encode(bytes))
+    s.expect(@base64.decode(joined) == bytes).to_be_true()
+    s.expect(base64_lines(b"")).to_equal([])
+    s.expect(base64_lines(Bytes::make(57, b'\x00')).length()).to_equal(1)
+  })
+}
+
+///|
+test "the generated source has each guest as a value and a list in the given order" {
+  let source = generated_source([("facts", b"\x00asm"), ("notes", b"\x01\x02")])
+  @expect.expect_all(s => {
+    s
+    .expect(
+      source.contains(
+        "/// The module of the guest `facts`, 4 bytes, in Base64.\nlet guest_facts_base64 : String =\n  #|AGFzbQ==\n",
+      ),
+    )
+    .to_be_true()
+    s
+    .expect(
+      source.contains(
+        "pub let guest_modules : ReadOnlyArray[(String, String)] = [\n  (\"facts\", guest_facts_base64),\n  (\"notes\", guest_notes_base64),\n]\n",
+      ),
+    )
+    .to_be_true()
+    s.expect(source.contains("\r")).to_be_false()
+    s.expect(source.has_prefix("// Generated from tests/extension-guests")).to_be_true()
+  })
+}

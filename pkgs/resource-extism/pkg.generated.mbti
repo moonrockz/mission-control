@@ -1,0 +1,25 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/resource-extism"
+
+import {
+  "moonrockz/extism/engine",
+  "moonrockz/resource/extension",
+}
+
+// Values
+pub const MAX_FAILED_CALLS : Int32 = 4
+
+pub const TRANSFER_MEMORY_PAGES : Int32 = 512
+
+// Errors
+
+// Types and methods
+pub struct ExtismHost {
+  // private fields
+}
+pub fn ExtismHost::ExtismHost(clock? : () -> Int64, bounds? : @engine.Bounds) -> Self
+pub impl @extension.ExtensionHost for ExtismHost
+
+// Type aliases
+
+// Traits

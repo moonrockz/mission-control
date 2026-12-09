@@ -63,6 +63,21 @@ Annotations, threads, text range anchoring, and comment stores. The package
 module from a different programming language: the names, the call port, the
 call errors, the encoding, and the request and the reply for an outline. It
 runs no module. `kits/contract/` has the conformance fixtures of that contract.
+The package also has the contract of an extension host: the limits of a call,
+the digest of a module and the trait `ExtensionHost`.
+
+### `pkgs/resource-extism` (`moonrockz/resource-extism`)
+
+The extension host for the native target. It implements `ExtensionHost` with
+`moonrockz/extism`, whose engine is C code, so it is a separate module and
+has `supported_targets = "native"`. A module of an extension gets the bytes of
+a request and gives the bytes of a reply: no file, no environment, no network,
+a fixed clock and fixed random bytes. Each call has a limit for memory, for
+instructions and for time, and a call port has a limit for its total time.
+Only a native-only package can import this module. The pure code calls the
+contract, and its tests use a test double on the four targets. The suite
+`tests/resource-extism-acceptance` runs the real engine with the guests of
+`tests/extension-guests`.
 
 ### `pkgs/numerics` (`moonrockz/numerics`)
 

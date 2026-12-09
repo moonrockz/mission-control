@@ -10,3 +10,5 @@ tests/rdf-conformance/embedded.generated.mbt text eol=lf linguist-generated -whi
 kits/contract/** text eol=lf
 # `mise run extension:fixtures` makes this file, and `mise run validate` compares it byte for byte.
 tests/resource-extension-acceptance/fixtures.generated.mbt text eol=lf linguist-generated -whitespace
+# `mise run extension:guests` makes this file, and `mise run validate` compares it byte for byte.
+tests/resource-extism-acceptance/guests.generated.mbt text eol=lf linguist-generated -whitespace

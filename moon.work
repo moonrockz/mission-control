@@ -12,6 +12,7 @@ members = [
   "./pkgs/rdf",
   "./pkgs/rego",
   "./pkgs/resource",
+  "./pkgs/resource-extism",
   "./apps/cli",
   "./apps/openspec-ext",
   "./apps/site",
