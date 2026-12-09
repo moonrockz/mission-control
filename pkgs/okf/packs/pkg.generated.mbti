@@ -340,8 +340,9 @@ pub struct ExtensionDeclaration {
   file : ExtensionFile
   digest : @extension.Sha256Digest?
   limits : @extension.HostLimits
+  structure : @extension.StructureDeclaration?
 }
-pub fn ExtensionDeclaration::ExtensionDeclaration(@extension.ExtensionName, ExtensionFile, digest? : @extension.Sha256Digest, limits? : @extension.HostLimits) -> Self
+pub fn ExtensionDeclaration::ExtensionDeclaration(@extension.ExtensionName, ExtensionFile, digest? : @extension.Sha256Digest, limits? : @extension.HostLimits, structure? : @extension.StructureDeclaration) -> Self
 pub fn ExtensionDeclaration::equal(Self, Self) -> Bool
 pub fn ExtensionDeclaration::not_equal(Self, Self) -> Bool
 pub fn ExtensionDeclaration::to_repr(Self) -> @debug.Repr
@@ -403,7 +404,7 @@ pub fn KbSettings::from_command_line(uses? : ArrayView[RuleSourceRef], severitie
 pub fn KbSettings::is_empty(Self) -> Bool
 pub fn KbSettings::not_equal(Self, Self) -> Bool
 pub fn KbSettings::of_bundle(@okf.Bundle) -> (Self, Array[SettingProblem])
-pub fn KbSettings::of_json(@json.Json, scope? : SettingsScope, prefix? : String, origin? : (String) -> String?) -> (Self, Array[SettingProblem])
+pub fn KbSettings::of_json(@json.Json, scope? : SettingsScope, prefix? : String, origin? : (String) -> String?, structure_place? : (String) -> StructurePlace) -> (Self, Array[SettingProblem])
 pub fn KbSettings::origin_of(Self, String) -> SettingOrigin?
 pub fn KbSettings::to_repr(Self) -> @debug.Repr
 
@@ -930,6 +931,15 @@ pub fn StepChange::StepChange(change~ : RuleChange, source~ : ChangeSource, resu
 pub fn StepChange::equal(Self, Self) -> Bool
 pub fn StepChange::not_equal(Self, Self) -> Bool
 pub fn StepChange::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StructurePlace {
+  InProjectFile
+  NotInProjectFile(String?)
+}
+pub fn StructurePlace::equal(Self, Self) -> Bool
+pub fn StructurePlace::not_equal(Self, Self) -> Bool
+pub fn StructurePlace::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct Template {

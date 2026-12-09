@@ -250,6 +250,7 @@ fn decode_raw_kb(
   scope : SettingsScope,
   prefix : String,
   origin : (String) -> String?,
+  structure_place : (String) -> StructurePlace,
 ) -> (KbSettings, Array[SettingProblem]) {
   let problems : Array[SettingProblem] = []
   let origins : Array[(String, SettingOrigin)] = []
@@ -437,7 +438,20 @@ fn decode_raw_kb(
         overridable.append(names)
       }
       "extensions" =>
-        for pair in decode_extensions(value, key, problem) {
+        for
+          pair in decode_extensions(value, key, problem, structure_place, (
+            at,
+            file,
+            message,
+          ) => {
+            // The problem names the file that has the key, which can be a
+            // different file from the first file of the table.
+            let file = match file {
+              Some(_) => file
+              None => origin(at)
+            }
+            problems.push({ key: at, origin: file, message, })
+          }) {
           let (declaration, keys) = pair
           extensions.push(declaration)
           for item_key in keys {
@@ -474,13 +488,24 @@ fn decode_raw_kb(
 ///|
 /// Decodes the `kb` section from a JSON value (for example from a parsed TOML
 /// or YAML configuration file) with provenance lookup `origin`.
+///
+/// `structure_place` gives the place of the key `structure` of a declaration
+/// of an extension, from its setting key. A caller that reads only project
+/// files keeps the default.
 pub fn KbSettings::of_json(
   json : Json,
   scope~ : SettingsScope = ConfigScope,
   prefix~ : String = "kb",
   origin~ : (String) -> String? = _ => None,
+  structure_place~ : (String) -> StructurePlace = _ => InProjectFile,
 ) -> (KbSettings, Array[SettingProblem]) {
-  decode_raw_kb(RawSetting::of_json(json), scope, prefix, origin)
+  decode_raw_kb(
+    RawSetting::of_json(json),
+    scope,
+    prefix,
+    origin,
+    structure_place,
+  )
 }
 
 ///|
@@ -500,9 +525,14 @@ pub fn KbSettings::of_bundle(
     return (KbSettings::empty(), [])
   }
   let where_ = "\{bundle.label()}:\{index.path()}"
-  decode_raw_kb(RawSetting::of_value(value), BundleScope, bundle_key, _ => {
-    Some(where_)
-  })
+  // The bundle scope has no table of extensions, so it asks for no place.
+  decode_raw_kb(
+    RawSetting::of_value(value),
+    BundleScope,
+    bundle_key,
+    _ => Some(where_),
+    _ => InProjectFile,
+  )
 }
 
 ///|
