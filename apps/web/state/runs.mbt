@@ -44,6 +44,40 @@ pub fn RunsLoad::reply(self : RunsLoad) -> RunsReply? {
 }
 
 ///|
+/// The identity of a run in the runs of one project. Two runs of one change
+/// have the same name, so the name does not identify a run. A branch has one
+/// run, and a change on the base with no branch has one run.
+#derive(Eq, Debug)
+pub(all) enum RunKey {
+  /// The run of a branch.
+  BranchRun(@app.LineName)
+  /// The run of a change on the base, with no branch.
+  BaseRun(@app.ChangeName)
+}
+
+///|
+pub extend RunKey with Eq::{equal, not_equal}
+
+///|
+pub extend RunKey with @debug.Debug::{to_repr}
+
+///|
+/// The identity of `run`: its branch, or its change when it has no branch.
+pub fn RunKey::of_run(run : @app.Run) -> RunKey {
+  match run.branch {
+    Some(branch) => BranchRun(branch)
+    // `@app.Run::Run` gives a run with no branch exactly one change.
+    None => BaseRun(run.changes[0].change)
+  }
+}
+
+///|
+/// Whether `run` has this identity.
+pub fn RunKey::is_of(self : RunKey, run : @app.Run) -> Bool {
+  RunKey::of_run(run) == self
+}
+
+///|
 /// Whether the page is in view, as the browser tells it.
 #derive(Eq, Debug)
 pub(all) enum PageVisibility {
@@ -210,16 +244,16 @@ pub fn Model::workspace_of_branch(
 ///|
 /// The run that the list column of Delivery marks: the run that the user
 /// selected, or else the run of the branch of the open workspace.
-pub fn Model::marked_run(self : Model) -> @app.RunName? {
+pub fn Model::marked_run(self : Model) -> RunKey? {
   match self.selected_run {
-    Some(name) => Some(name)
+    Some(key) => Some(key)
     None => {
       let line = self.active_workspace_value().bind(workspace_line)
       guard line is Some(_) else { None }
       self
       .open_report()
       .bind(report => report.runs.iter().find_first(run => run.branch == line))
-      .map(run => run.name)
+      .map(RunKey::of_run)
     }
   }
 }
@@ -238,28 +272,21 @@ pub fn Model::open_report(self : Model) -> @app.RunsReport? {
 /// The run that the user selected in the list column of Delivery, when no
 /// workspace of the open project has its branch, with its reply.
 pub fn Model::selected_run_facts(self : Model) -> (@app.Run, RunsReply)? {
-  let name = self.selected_run
-  guard name is Some(_) else { None }
+  guard self.selected_run is Some(key) else { None }
   let reply = self.open_runs().bind(RunsLoad::reply)
   guard reply is Some({ runs: Available(report), .. } as reply) else { None }
-  report.runs
-  .iter()
-  .find_first(run => Some(run.name) == name)
-  .map(run => (run, reply))
+  report.runs.iter().find_first(run => key.is_of(run)).map(run => (run, reply))
 }
 
 ///|
-/// The model after the user selected the run `name` of the open project. When a
+/// The model after the user selected the run `key` of the open project. When a
 /// peer workspace has the branch of the run, the workspace opens and Delivery
 /// stays. Otherwise the list marks the run, the main area shows its numbers, and
 /// the open workspace does not change (spec "Delivery lists the runs").
-fn Model::select_run(
-  self : Model,
-  name : @app.RunName,
-) -> (Model, Array[Effect]) {
+fn Model::select_run(self : Model, key : RunKey) -> (Model, Array[Effect]) {
   let run = self
     .open_report()
-    .bind(report => report.runs.iter().find_first(run => run.name == name))
+    .bind(report => report.runs.iter().find_first(run => key.is_of(run)))
   guard run is Some(run) else { (self, []) }
   let workspace = run.branch.bind(branch => self.workspace_of_branch(branch))
   match (workspace, self.open_project()) {
@@ -271,17 +298,17 @@ fn Model::select_run(
         cleared.do_action(OpenWorkspace(project, workspace))
       }
     }
-    _ => ({ ..self, selected_run: Some(name), }, [])
+    _ => ({ ..self, selected_run: Some(key), }, [])
   }
 }
 
 ///|
-/// The model after the user selected `Show` for the run `name` of a project on
+/// The model after the user selected `Show` for the run `key` of a project on
 /// Home: Delivery opens on that project and selects the run.
 fn Model::show_run(
   self : Model,
   id : @app.ProjectId,
-  name : @app.RunName,
+  key : RunKey,
 ) -> (Model, Array[Effect]) {
   let (opened, effects) = if self.open_id() == Some(id) {
     self.do_action(SelectStripItem(Delivery))
@@ -297,11 +324,11 @@ fn Model::show_run(
     (None, Some(load)) => opened.with_runs_load(id, load)
     _ => opened
   }
-  let (selected, more) = opened.select_run(name)
+  let (selected, more) = opened.select_run(key)
   let selected = if selected.selected_run is None &&
-    selected.marked_run() != Some(name) {
+    selected.marked_run() != Some(key) {
     // The workspaces of the project are not loaded yet: mark the run.
-    { ..selected, selected_run: Some(name), }
+    { ..selected, selected_run: Some(key), }
   } else {
     selected
   }

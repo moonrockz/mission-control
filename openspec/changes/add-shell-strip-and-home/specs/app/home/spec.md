@@ -9,7 +9,7 @@ Give the person one place that shows the work that needs them and the health of 
 | H  | Home         | Home / Today    as of 12:10 · base fetched 3 h  |
 | P  |  Today       | [Action items 3] [Runs 6] [Off plan 2] [PRs 2]  |
 | I  |  Owner (no   | Work in flight                 | Action items   |
-| D  |   view yet)  |  run | where | size | idle | hlth | Recent         |
+| D  |   view yet)  |  run | tasks | size | idle | hlth | Recent         |
 | -- |              |                                |                |
 | K  |              |                                |                |
 +----+--------------+-------------------------------------------------+
@@ -62,7 +62,7 @@ The Today view SHALL show four numbers: `Action items` for the items of the pane
 - **THEN** `Runs in flight` is 3
 
 ### Requirement: Work in flight table
-The Today view SHALL show a table `Work in flight` with one row for each active run: the run name and its branch, where it is with its ticked and all tasks, its size against the budget, its idle time and its health. The UI SHALL show the rows of all projects in the order of runs of the contracts. WHERE a project has parked runs, the table SHALL end with the folder of parked runs (requirement "Folder of parked runs").
+The Today view SHALL show a table `Work in flight` with one row for each active run: the run name and its branch, its ticked and all tasks in the column `Tasks`, its size against the budget, its idle time and its health. The UI SHALL show the rows of all projects in the order of runs of the contracts. WHERE a project has parked runs, the table SHALL end with the folder of parked runs (requirement "Folder of parked runs").
 
 #### Scenario: Order of rows
 - **WHEN** one run is `On plan` and one run is `Off plan`

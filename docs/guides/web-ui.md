@@ -96,8 +96,8 @@ Today has these parts:
   run. **Open pull requests** shows `—` when `gh` is missing or has no login, and
   a note gives the reason.
 - The table **Work in flight**, with one row for each active run: its name and
-  branch, its tasks, its size after the last delivery commit against its budget,
-  its idle time and its health. A full red bar means that the run is above the
+  branch, its tasks (the column **Tasks**), its size after the last delivery
+  commit against its budget, its idle time and its health. A full red bar means that the run is above the
   budget of 2,000 requirement lines or 5 commits. When the list has more than one
   project, each row names its project. The table ends with the folder
   **Parked (N)**. It is closed when you open the page for the first time. Select
@@ -120,8 +120,10 @@ The views of the personas show **No view yet**, and you cannot select them.
 ### Runs in Delivery
 
 In **Delivery**, the primary sidebar lists the active runs of the open project,
-in the order of Home, each with its name, kind and health, and then the folder
-**Parked (N)** of Home. Select a run to open the peer
+in the order of Home, each with its name, its branch (or **On the base** for a
+change with no branch), its kind and its health, and then the folder
+**Parked (N)** of Home. Two runs of one change have the same name, and their
+branches tell them apart. Select a run to open the peer
 workspace of its branch. When no workspace has the branch, the page marks the
 run and shows its numbers above the view, and the open workspace does not
 change.

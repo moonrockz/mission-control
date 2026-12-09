@@ -1937,7 +1937,7 @@ pub struct Model {
   account_menu_open : Bool
   runs : ReadOnlyArray[(@app.ProjectId, RunsLoad)]
   page_visibility : PageVisibility
-  selected_run : @app.RunName?
+  selected_run : RunKey?
   utc_offset : UtcOffset
   parked_folder : ParkedFolder
   // private fields
@@ -1993,7 +1993,7 @@ pub fn Model::item_scorecard_load(Self, @app.WorkspaceId, String) -> ScorecardLo
 pub fn Model::knowledge_load(Self, @app.WorkspaceId) -> KnowledgeLoad
 pub fn Model::known_rule_plan(Self) -> @app.WorkspaceRulePlan?
 pub fn Model::live_inspector_item_id(Self) -> String?
-pub fn Model::marked_run(Self) -> @app.RunName?
+pub fn Model::marked_run(Self) -> RunKey?
 pub fn Model::narration_view_status(Self, @ui.DocumentKey) -> @ui.NarrationViewStatus
 pub fn Model::not_equal(Self, Self) -> Bool
 pub fn Model::open_comment_document(Self) -> OpenCommentDocument?
@@ -2052,8 +2052,8 @@ pub(all) enum Msg {
   RunsFailed(@app.ProjectId, String)
   HomeRefreshDue
   PageVisibilityChanged(PageVisibility)
-  RunSelected(@app.RunName)
-  RunShown(@app.ProjectId, @app.RunName)
+  RunSelected(RunKey)
+  RunShown(@app.ProjectId, RunKey)
   SetParkedFolder(ParkedFolder)
   WorkspacesListed(@app.ProjectId, @app.ProjectWorkspaces)
   WorkspacesChanged(@app.WorkspacesChanged)
@@ -2873,6 +2873,17 @@ pub(all) enum RulesListFocus {
 pub fn RulesListFocus::equal(Self, Self) -> Bool
 pub fn RulesListFocus::not_equal(Self, Self) -> Bool
 pub fn RulesListFocus::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RunKey {
+  BranchRun(@app.LineName)
+  BaseRun(@app.ChangeName)
+}
+pub fn RunKey::equal(Self, Self) -> Bool
+pub fn RunKey::is_of(Self, @app.Run) -> Bool
+pub fn RunKey::not_equal(Self, Self) -> Bool
+pub fn RunKey::of_run(@app.Run) -> Self
+pub fn RunKey::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum RunsLoad {

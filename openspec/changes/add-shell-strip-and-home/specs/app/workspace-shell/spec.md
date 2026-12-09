@@ -37,7 +37,7 @@ WHEN a user selects a strip item, the UI SHALL open its view: `Home` opens the T
 - **THEN** the UI shows `Review`, and the strip marks `Delivery`
 
 ### Requirement: Delivery lists the runs
-WHILE `Delivery` is selected, the list column SHALL show the active runs of the open project in the order of Home, each with its name, kind and health, and then the folder of parked runs of `app/home`. WHEN a user selects a run whose branch has a peer workspace, the UI SHALL open that workspace in `Delivery`.
+WHILE `Delivery` is selected, the list column SHALL show the active runs of the open project in the order of Home, each with its name, its branch or `On the base` for a run with no branch, its kind and its health, and then the folder of parked runs of `app/home`. WHEN a user selects a run whose branch has a peer workspace, the UI SHALL open that workspace in `Delivery`.
 
 #### Scenario: Run with a workspace
 - **WHEN** a user selects the run of `feat/shell-home` and a peer workspace has that branch
@@ -50,6 +50,13 @@ WHILE `Delivery` is selected, the list column SHALL show the active runs of the 
 #### Scenario: Parked runs in Delivery
 - **WHEN** the open project has 4 active runs and 24 parked runs, and the browser has no kept choice of the folder
 - **THEN** the list column shows 4 runs and the closed folder `Parked (24)`
+
+### Requirement: Run identity in Delivery
+WHEN the list column of `Delivery` marks a run, the UI SHALL identify the run by its branch, or by its change for a run with no branch, and SHALL NOT mark another run with the same name.
+
+#### Scenario: Two runs of one change
+- **WHEN** the change `add-shell-strip-and-home` has a run on `feat/shell-home` and a run on `demo/shell-home`, and a user selects the run on `demo/shell-home`
+- **THEN** each row shows its branch, and only the row of `demo/shell-home` is marked
 
 ## MODIFIED Requirements
 

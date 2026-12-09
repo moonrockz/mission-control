@@ -28,8 +28,8 @@ fn pull_request(
 }
 
 ///|
-/// A run on the branch `name`, with `lines` requirement lines and `commits`
-/// commits after its last delivery commit.
+/// A run on the branch `on`, or else on the branch `name`, with `lines`
+/// requirement lines and `commits` commits after its last delivery commit.
 fn branch_run(
   name : String,
   health : @app.RunHealth,
@@ -38,11 +38,12 @@ fn branch_run(
   last~ : Int64 = 0L,
   kind~ : @app.RunKind = Branch,
   pull_request~ : @app.PullRequest? = None,
+  on~ : String? = None,
 ) -> @app.Run raise {
   @app.Run(
     name=@app.RunName(name),
     kind~,
-    branch=Some(line(name)),
+    branch=Some(line(on.unwrap_or(name))),
     changes=[],
     size=Some(
       @app.RunSize(
@@ -533,12 +534,15 @@ test "scenario Run with a workspace: the workspace opens and Delivery stays" {
     at=minute(1L),
   )
   assert_eq(view.model.active_workspace_id(), Some(ws_id(1)))
-  view.send(RunSelected(@app.RunName("feat/shell-home")))
+  view.send(RunSelected(BranchRun(@app.LineName("feat/shell-home"))))
   assert_eq(view.model.active_workspace_id(), Some(ws_id(2)))
   assert_eq(view.model.strip, Delivery)
   assert_eq(view.model.perspective, Build)
   assert_eq(view.model.selected_run, None)
-  assert_eq(view.model.marked_run(), Some(@app.RunName("feat/shell-home")))
+  assert_eq(
+    view.model.marked_run(),
+    Some(BranchRun(@app.LineName("feat/shell-home"))),
+  )
 }
 
 ///|
@@ -551,9 +555,9 @@ test "scenario Run without a workspace: the run is marked, and the workspace sta
     at=minute(1L),
   )
   view.take_page() |> ignore
-  view.send(RunSelected(@app.RunName("spike/x")))
+  view.send(RunSelected(BranchRun(@app.LineName("spike/x"))))
   assert_eq(view.model.active_workspace_id(), Some(ws_id(1)))
-  assert_eq(view.model.marked_run(), Some(@app.RunName("spike/x")))
+  assert_eq(view.model.marked_run(), Some(BranchRun(@app.LineName("spike/x"))))
   guard view.model.selected_run_facts() is Some((run, _)) else {
     fail("no numbers of the selected run")
   }
@@ -589,12 +593,12 @@ test "Show on Home opens Delivery on the run" {
     at=minute(1L),
   )
   view.answer_runs(id(2), report([]), at=minute(1L))
-  view.send(RunShown(id(1), @app.RunName("spike/x")))
+  view.send(RunShown(id(1), BranchRun(@app.LineName("spike/x"))))
   assert_eq(view.model.strip, Delivery)
   assert_eq(view.model.open_id(), Some(id(1)))
-  assert_eq(view.model.marked_run(), Some(@app.RunName("spike/x")))
+  assert_eq(view.model.marked_run(), Some(BranchRun(@app.LineName("spike/x"))))
   view.send(ActionChosen(SelectStripItem(Home)))
-  view.send(RunShown(id(1), @app.RunName("feat/shell-home")))
+  view.send(RunShown(id(1), BranchRun(@app.LineName("feat/shell-home"))))
   assert_eq(view.model.strip, Delivery)
   assert_eq(view.model.active_workspace_id(), Some(ws_id(2)))
 }
@@ -608,10 +612,13 @@ test "Show on Home opens another project in Delivery" {
     report([branch_run("fix/ledger", OffPlan, lines=3000)]),
     at=minute(1L),
   )
-  view.send(RunShown(id(2), @app.RunName("fix/ledger")))
+  view.send(RunShown(id(2), BranchRun(@app.LineName("fix/ledger"))))
   assert_eq(view.model.open_id(), Some(id(2)))
   assert_eq(view.model.strip, Delivery)
-  assert_eq(view.model.marked_run(), Some(@app.RunName("fix/ledger")))
+  assert_eq(
+    view.model.marked_run(),
+    Some(BranchRun(@app.LineName("fix/ledger"))),
+  )
   assert_true(view.model.selected_run_facts() is Some(_))
 }
 
@@ -624,14 +631,91 @@ test "the selection of Show stays when the workspaces of the project load" {
     report([branch_run("fix/ledger", OffPlan, lines=3000)]),
     at=minute(1L),
   )
-  view.send(RunShown(id(2), @app.RunName("fix/ledger")))
+  view.send(RunShown(id(2), BranchRun(@app.LineName("fix/ledger"))))
   let w1 = sample_workspace(1, "docs", "/work/docs", branch="main")
   view.reply(
     "list_workspaces",
     @app.ProjectWorkspaces::Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
   )
   assert_eq(view.model.active_workspace_id(), Some(w1.id))
-  assert_eq(view.model.marked_run(), Some(@app.RunName("fix/ledger")))
+  assert_eq(
+    view.model.marked_run(),
+    Some(BranchRun(@app.LineName("fix/ledger"))),
+  )
+}
+
+///|
+/// The runs of the change `add-shell-strip-and-home` on two branches: the
+/// branch `feat/shell-home` of a peer workspace, and `demo/shell-home`, which
+/// has no workspace.
+fn two_runs_of_one_change() -> @app.ProjectRuns raise {
+  report([
+    branch_run(
+      "add-shell-strip-and-home",
+      OnPlan,
+      kind=Change,
+      on=Some("feat/shell-home"),
+    ),
+    branch_run(
+      "add-shell-strip-and-home",
+      Idle,
+      kind=Change,
+      on=Some("demo/shell-home"),
+    ),
+  ])
+}
+
+///|
+/// The runs of the open project that the list column of Delivery marks.
+fn marked_branches(model : Model) -> Array[String] {
+  guard model.open_report() is Some(report) else { [] }
+  guard model.marked_run() is Some(key) else { [] }
+  report.runs
+  .iter()
+  .filter(run => key.is_of(run))
+  .map(run => run.branch.map(b => b.to_string()).unwrap_or("-"))
+  .collect()
+}
+
+///|
+test "two runs of one change: the selected run is the only marked run" {
+  let view = delivery_view()
+  view.send(ActionChosen(SelectStripItem(Delivery)))
+  view.answer_runs(id(1), two_runs_of_one_change(), at=minute(1L))
+  view.send(RunSelected(BranchRun(line("demo/shell-home"))))
+  assert_eq(view.model.active_workspace_id(), Some(ws_id(1)))
+  assert_eq(marked_branches(view.model), ["demo/shell-home"])
+  guard view.model.selected_run_facts() is Some((run, _)) else {
+    fail("no numbers of the selected run")
+  }
+  assert_eq(run.branch, Some(line("demo/shell-home")))
+  // The run of the open workspace is the only marked run.
+  view.send(RunSelected(BranchRun(line("feat/shell-home"))))
+  assert_eq(view.model.active_workspace_id(), Some(ws_id(2)))
+  assert_eq(view.model.selected_run, None)
+  assert_eq(marked_branches(view.model), ["feat/shell-home"])
+}
+
+///|
+test "two runs of one change: Show on Home selects the run of its branch" {
+  let view = delivery_view()
+  view.send(ActionChosen(SelectStripItem(Home)))
+  view.answer_runs(id(1), two_runs_of_one_change(), at=minute(1L))
+  view.answer_runs(id(2), report([]), at=minute(1L))
+  view.send(RunShown(id(1), BranchRun(line("demo/shell-home"))))
+  assert_eq(view.model.strip, Delivery)
+  assert_eq(marked_branches(view.model), ["demo/shell-home"])
+}
+
+///|
+test "the identity of a run: its branch, or its change on the base" {
+  let on_branch = branch_run("add-x", OnPlan, kind=Change, on=Some("feat/x"))
+  let on_base = change_run("add-x", Stuck, ticked=1, total=1)
+  assert_eq(RunKey::of_run(on_branch), BranchRun(line("feat/x")))
+  assert_eq(RunKey::of_run(on_base), BaseRun(@app.ChangeName("add-x")))
+  assert_true(RunKey::of_run(on_base).is_of(on_base))
+  assert_false(RunKey::of_run(on_base).is_of(on_branch))
+  assert_false(RunKey::of_run(on_branch).is_of(on_base))
 }
 
 ///|

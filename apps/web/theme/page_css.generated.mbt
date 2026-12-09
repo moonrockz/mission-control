@@ -1156,6 +1156,7 @@ let _embed_page_css : String =
   #|/* List column of each strip item (design UI-2). */
   #|.mc-list-lines { display:flex; flex-direction:column; gap:0.15rem; min-width:0; }
   #|.mc-list-title { font-size:0.8125rem; line-height:1.15rem; font-weight:500; }
+  #|.mc-list-branch { font-family:var(--mc-mono); font-size:0.6875rem; line-height:1rem; color:var(--rui-muted-foreground); }
   #|.mc-list-meta { display:flex; align-items:center; gap:0.5rem; min-width:0; font-size:0.6875rem; line-height:1rem; color:var(--rui-muted-foreground); }
   #|.mc-list-note { margin:0; padding:0.25rem 0.5rem; font-size:0.75rem; line-height:1.1rem; color:var(--rui-muted-foreground); }
   #|.mc-list-unready { cursor:default; }

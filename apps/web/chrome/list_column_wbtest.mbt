@@ -218,7 +218,7 @@ test "Delivery lists the runs in the order of Home, with name, kind and health" 
 ///|
 test "scenario Run with a workspace: the run of the open workspace is marked" {
   let model = apply_msgs(delivery_model(), [
-    RunSelected(@app.RunName("feat/shell-home")),
+    RunSelected(BranchRun(@app.LineName("feat/shell-home"))),
   ])
   assert_eq(model.strip, Delivery)
   let html = sidebar_html(model)
@@ -232,7 +232,7 @@ test "scenario Run with a workspace: the run of the open workspace is marked" {
 ///|
 test "scenario Run without a workspace: the numbers show above the view" {
   let model = apply_msgs(delivery_model(), [
-    RunSelected(@app.RunName("spike/x")),
+    RunSelected(BranchRun(@app.LineName("spike/x"))),
   ])
   guard run_numbers(model) is Some(numbers) else {
     fail("the numbers of the run must show")
@@ -247,6 +247,95 @@ test "scenario Run without a workspace: the numbers show above the view" {
   assert_true(html.contains(">3h<"))
   let main = main_content(model, @cmd.Emit(_ => @cmd.none)).render_to_string()
   assert_true(main.contains("mc-run-numbers"))
+}
+
+///|
+test "two runs of one change: each row shows its branch, and one row is marked" {
+  let p1 = make_project(1, "/code/research")
+  let w1 = make_workspace(1, "main", "/code/research", branch="main")
+  let w2 = make_workspace(
+    2,
+    "shell",
+    "/worktrees/shell",
+    branch="feat/shell-home",
+  )
+  let on_branch = (branch : String) => {
+    @app.Run(
+      name=@app.RunName("add-shell-strip-and-home"),
+      kind=Change,
+      branch=Some(@app.LineName(branch)),
+      changes=[],
+      size=Some(
+        @app.RunSize(
+          commits=1,
+          requirement_lines=1,
+          delivery_lines=1,
+          commits_after_delivery=1,
+          requirement_lines_after_delivery=1,
+        ),
+      ),
+      last_commit_at=@app.UnixMillis(0L),
+      pull_request=None,
+      health=OnPlan,
+    )
+  }
+  let model = apply_msgs(connected_model(), [
+    HashChanged(ProjectRoute(p1.id)),
+    WorkspacesListed(
+      p1.id,
+      Populated(@app.WorkspaceSet([w1, w2], default_id=w2.id)),
+    ),
+    ActionChosen(SelectStripItem(Delivery)),
+    RunsListed(
+      p1.id,
+      runs_report([on_branch("feat/shell-home"), on_branch("demo/shell-home")]),
+    ),
+  ])
+  let html = sidebar_html(model)
+  let buttons = html
+    .split("<button")
+    .map(part => part.to_owned())
+    .to_array()
+    .filter(part => part.contains(">add-shell-strip-and-home<"))
+  assert_eq(buttons.length(), 2)
+  assert_true(buttons[0].contains("mc-list-branch\">feat/shell-home<"))
+  assert_true(buttons[1].contains("mc-list-branch\">demo/shell-home<"))
+  // The open workspace is on `feat/shell-home`, so only its run is marked.
+  let marked = buttons.filter(part => part.contains("aria-current=\"true\""))
+  assert_eq(marked.length(), 1)
+  assert_true(marked[0].contains(">feat/shell-home<"))
+  // The user selects the other run: only that run is marked.
+  let selected = sidebar_html(
+    apply_msgs(model, [RunSelected(BranchRun(@app.LineName("demo/shell-home")))]),
+  )
+  let marked = selected
+    .split("<button")
+    .map(part => part.to_owned())
+    .to_array()
+    .filter(part => part.contains("aria-current=\"true\""))
+  assert_eq(marked.length(), 1)
+  assert_true(marked[0].contains(">demo/shell-home<"))
+}
+
+///|
+test "a run on the base shows On the base in its row" {
+  let p1 = make_project(1, "/code/research")
+  let on_base = @app.Run(
+    name=@app.RunName("add-x"),
+    kind=Change,
+    branch=None,
+    changes=[@app.ChangeTasks(@app.ChangeName("add-x"), ticked=1, total=2)],
+    size=None,
+    last_commit_at=@app.UnixMillis(0L),
+    pull_request=None,
+    health=OnPlan,
+  )
+  let model = apply_msgs(connected_model(), [
+    HashChanged(ProjectRoute(p1.id)),
+    ActionChosen(SelectStripItem(Delivery)),
+    RunsListed(p1.id, runs_report([on_base])),
+  ])
+  assert_true(sidebar_html(model).contains("mc-list-branch\">On the base<"))
 }
 
 ///|

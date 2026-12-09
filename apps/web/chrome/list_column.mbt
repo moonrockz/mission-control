@@ -267,13 +267,16 @@ fn parked_rows(
 }
 
 ///|
-/// The row of one run in the list column of Delivery.
+/// The row of one run in the list column of Delivery: its name, its branch or
+/// `On the base`, its kind and its health. The branch tells apart two runs of
+/// one change.
 fn run_row(
   run : @app.Run,
-  marked~ : @app.RunName?,
+  marked~ : @state.RunKey?,
   leave~ : (Msg) -> @cmd.Cmd,
 ) -> @html.Html {
-  let is_marked = marked == Some(run.name)
+  let key = @state.RunKey::of_run(run)
+  let is_marked = marked == Some(key)
   let attrs = @html.Attrs::build()
   if is_marked {
     attrs.aria_current("true") |> ignore
@@ -291,10 +294,17 @@ fn run_row(
         None => "\{run.name} (no branch)"
       },
       attrs~,
-      on_click=leave(RunSelected(run.name)),
+      on_click=leave(RunSelected(key)),
       style=[list_row_style],
       @html.span(class="mc-list-lines", [
         @html.span(class="mc-cut mc-list-title", run.name.to_string()),
+        @html.span(
+          class="mc-cut mc-list-branch",
+          match run.branch {
+            Some(branch) => branch.to_string()
+            None => "On the base"
+          },
+        ),
         @html.span(class="mc-list-meta", [
           @html.span(@state.run_kind_label(run.kind)),
           @ui.run_health_badge(run.health),

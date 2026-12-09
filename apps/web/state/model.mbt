@@ -665,7 +665,7 @@ pub struct Model {
   /// The run of the open project that the user selected in the list column of
   /// Delivery, when no workspace has its branch. Another open project or
   /// workspace clears it.
-  selected_run : @app.RunName?
+  selected_run : RunKey?
   /// The offset of the local time of the browser, for the times of Home.
   utc_offset : UtcOffset
   /// The folder of parked runs is open or closed. The browser keeps it.
@@ -1651,9 +1651,9 @@ pub(all) enum Msg {
   /// The page came into view or was hidden.
   PageVisibilityChanged(PageVisibility)
   /// The user selected a run in the list column of Delivery.
-  RunSelected(@app.RunName)
+  RunSelected(RunKey)
   /// The user selected `Show` for a run of a project on Home.
-  RunShown(@app.ProjectId, @app.RunName)
+  RunShown(@app.ProjectId, RunKey)
   /// The user opened or closed the folder of parked runs.
   SetParkedFolder(ParkedFolder)
   /// The server returned live workspaces for one project.
@@ -4835,8 +4835,8 @@ fn step_alone(
     HomeRefreshDue => (model, [])
     PageVisibilityChanged(visibility) =>
       ({ ..model, page_visibility: visibility, }, [])
-    RunSelected(name) => model.select_run(name)
-    RunShown(project, name) => model.show_run(project, name)
+    RunSelected(key) => model.select_run(key)
+    RunShown(project, key) => model.show_run(project, key)
     SetParkedFolder(state) => model.set_parked_folder(state)
     ProjectsListed(projects) => {
       let history = model.history.retain_projects(projects)

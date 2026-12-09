@@ -396,6 +396,63 @@ test "scenario Stuck change: done and not archived, with Show" {
 }
 
 ///|
+test "the column of the tasks has the header Tasks" {
+  let html = render(
+    home_with(
+      [(mission_control(), available([run_on("feat/x", OnPlan)]))],
+      at=minute(10L),
+    ),
+  )
+  assert_true(html.contains("<th scope=\"col\">Tasks</th>"))
+  assert_false(html.contains(">Where<"))
+}
+
+///|
+test "two runs of one change: each Show names its branch and sends its run" {
+  let on_branch = (branch : String) => {
+    @app.Run(
+      name=@app.RunName("add-shell-strip-and-home"),
+      kind=Change,
+      branch=Some(@app.LineName(branch)),
+      changes=[],
+      size=Some(
+        @app.RunSize(
+          commits=9,
+          requirement_lines=3000,
+          delivery_lines=0,
+          commits_after_delivery=9,
+          requirement_lines_after_delivery=3000,
+        ),
+      ),
+      last_commit_at=minute(1L),
+      pull_request=None,
+      health=OffPlan,
+    )
+  }
+  let html = render(
+    home_with(
+      [
+        (
+          mission_control(),
+          available([on_branch("feat/shell-home"), on_branch("demo/shell-home")]),
+        ),
+      ],
+      at=minute(10L),
+    ),
+  )
+  assert_true(
+    html.contains(
+      "aria-label=\"Show add-shell-strip-and-home on feat/shell-home in Delivery\"",
+    ),
+  )
+  assert_true(
+    html.contains(
+      "aria-label=\"Show add-shell-strip-and-home on demo/shell-home in Delivery\"",
+    ),
+  )
+}
+
+///|
 test "scenario Merge and commit: the commit is above the merge" {
   let merge : @app.Merge = {
     number: @app.PullRequestNumber(112),

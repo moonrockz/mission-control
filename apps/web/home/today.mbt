@@ -325,7 +325,7 @@ fn work_in_flight(
 ) -> @html.Html {
   let rows = facts.runs.map(item => {
     let run = item.run
-    let where_text = match @state.run_tasks(run) {
+    let tasks_text = match @state.run_tasks(run) {
       Some((ticked, total)) => "\{ticked} of \{total} tasks"
       None => "No change"
     }
@@ -347,7 +347,7 @@ fn work_in_flight(
           },
         ),
       ]),
-      @html.td(class="mc-today-num", where_text),
+      @html.td(class="mc-today-num", tasks_text),
       @html.td(size_cell(run)),
       @html.td(
         class="mc-today-num",
@@ -373,7 +373,7 @@ fn work_in_flight(
             @html.thead(
               @html.tr([
                 @html.th(scope=Col, "Run"),
-                @html.th(scope=Col, "Where"),
+                @html.th(scope=Col, "Tasks"),
                 @html.th(scope=Col, "Size after delivery"),
                 @html.th(scope=Col, "Idle"),
                 @html.th(scope=Col, "Health"),
@@ -392,11 +392,18 @@ fn work_in_flight(
 /// The text of an action item and its one control.
 fn action_item(item : @state.ActionItem, emit : @cmd.Emit[Msg]) -> @html.Html {
   let show = (project : @app.Project, run : @app.Run) => {
+    // Two runs of one change have the same name, so the label names the
+    // branch when it is not the name.
+    let label = match run.branch {
+      Some(branch) if branch.to_string() != run.name.to_string() =>
+        "Show \{run.name} on \{branch} in Delivery"
+      _ => "Show \{run.name} in Delivery"
+    }
     @rui.button(
       variant=Outline,
       size=Sm,
-      attrs=@html.Attrs::build().aria_label("Show \{run.name} in Delivery"),
-      on_click=emit(RunShown(project.id, run.name)),
+      attrs=@html.Attrs::build().aria_label(label),
+      on_click=emit(RunShown(project.id, @state.RunKey::of_run(run))),
       "Show",
     )
   }
