@@ -47,7 +47,7 @@ WHEN Home becomes visible, the UI SHALL ask the server for the runs. WHILE Home 
 - **THEN** the UI does not ask for the runs for Home
 
 ### Requirement: Four numbers
-The Today view SHALL show four numbers: `Action items`, `Runs in flight` for the runs that have a branch, `Off plan` for the runs with that health, and `Open pull requests`. WHERE the pull request state is `Unknown`, the UI SHALL show `—` for `Open pull requests`.
+The Today view SHALL show four numbers: `Action items`, `Runs in flight` for the runs that have a branch, `Off plan` for the runs with that health, and `Open pull requests` for the open pull requests of each project. WHERE the pull request state is `Unknown`, the UI SHALL show `—` for `Open pull requests`.
 
 #### Scenario: Off plan count
 - **WHEN** two runs have the health `Off plan`
@@ -58,7 +58,7 @@ The Today view SHALL show four numbers: `Action items`, `Runs in flight` for the
 - **THEN** `Open pull requests` shows `—` and a note that `gh` is not available
 
 ### Requirement: Work in flight table
-The Today view SHALL show a table `Work in flight` with one row for each run: the run name and its branch, where it is with its ticked and all tasks, its size against the budget, its idle time and its health. The UI SHALL sort the rows by health in the order `Off plan`, `Stuck`, `Drifting`, `On plan`, `Idle`, and then by the time of the last commit, newest first.
+The Today view SHALL show a table `Work in flight` with one row for each run: the run name and its branch, where it is with its ticked and all tasks, its size against the budget, its idle time and its health. The UI SHALL show the rows of all projects in the order of runs of the contracts.
 
 #### Scenario: Order of rows
 - **WHEN** one run is `On plan` and one run is `Off plan`
@@ -73,11 +73,15 @@ The Today view SHALL show a table `Work in flight` with one row for each run: th
 - **THEN** the row shows the health as text next to its color
 
 ### Requirement: Action items panel
-The Today view SHALL show the panel `Action items` with one item for each open pull request that is not a draft, each run with the health `Stuck`, and each run with the health `Off plan`. Each item SHALL have one control: `Open` for a pull request, which opens the pull request on its host, and `Show` for a run, which opens Delivery on that run.
+The Today view SHALL show the panel `Action items` with one item for each open pull request of a project that is not a draft, each run with the health `Stuck`, and each run with the health `Off plan`. Each item SHALL have one control: `Open` for a pull request, which opens the pull request on its host, and `Show` for a run, which opens Delivery on that run.
 
 #### Scenario: Pull request to review
 - **WHEN** the open pull request #121 is not a draft
 - **THEN** the panel has a review item for #121 with the control `Open`
+
+#### Scenario: Pull request of a branch that is not fetched
+- **WHEN** the open pull request #130 is not a draft and no run has its branch
+- **THEN** the panel has a review item for #130
 
 #### Scenario: Stuck change
 - **WHEN** the run `add-factory-situation-ledger` has the health `Stuck`

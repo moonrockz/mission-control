@@ -18,18 +18,18 @@ WHEN a user runs `mission-control run list [<project>]`, the command SHALL find 
 
 #### Scenario: Runs of the current project
 - **WHEN** a user runs `mission-control run list` inside the folder of a project with two runs
-- **THEN** the command prints two rows in the order of Home and exits with 0
+- **THEN** the command prints two rows in the order of runs of the contracts and exits with 0
 
 #### Scenario: Unknown project
 - **WHEN** a user runs `mission-control run list payments` and no project has that name
 - **THEN** the command prints that the project is not in the list and exits with 1
 
 ### Requirement: Run list in JSONL
-WHEN a user runs `mission-control run list --format jsonl`, the command SHALL write one `run` record for each run, in the order of Home.
+WHEN a user runs `mission-control run list --format jsonl`, the command SHALL write one `delivery.run` record for each run, in the order of runs of the contracts.
 
 #### Scenario: JSONL record
 - **WHEN** a user runs `mission-control run list --format jsonl` for a project with one run
-- **THEN** standard output has one `run` record with the project ID, the run name, kind, health, branch, tasks, size, time of the last commit and pull request state
+- **THEN** standard output has one `delivery.run` record with the project ID, the run name, kind, health, branch, tasks, size, time of the last commit and pull request state
 
 ### Requirement: Unavailable runs
 IF the server gives an unavailable reply for the runs, THEN the command SHALL print the reason and SHALL exit with 1.

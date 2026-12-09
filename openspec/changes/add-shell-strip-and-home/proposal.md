@@ -8,15 +8,15 @@ This change gives the owner that place. The UI gets a left strip of icons, and H
 
 ## What Changes
 
-- **A left strip of icons** in place of the perspective switch of the top bar. The items are Home, Products, Intent, Delivery, a divider, Knowledge, Agents and Process. Settings, the status of the server and the account are at the bottom. Intent opens the `Plan` perspective, Delivery opens `Build`, and Knowledge opens `Knowledge`.
+- **A left strip of icons** in place of the perspective switch of the top bar. The items are Home, Products, Intent, Delivery, a divider, Knowledge, Agents and Process. Settings is at the bottom and moves there from the top bar. Intent opens the `Plan` perspective, Delivery opens `Build`, and Knowledge opens `Knowledge`.
 - **Review is a view of Delivery.** Delivery shows a switch between `Build` and `Review`. Review has no strip item.
 - **The keys `1` to `7`** select the strip items in their order from the top. **BREAKING** for a person who uses the keys of today: `2`, `3` and `4` no longer select `Build`, `Review` and `Knowledge`.
-- **The primary sidebar becomes the list column of the selected strip item.** Home lists its views and the projects. Delivery lists the runs. Intent and Knowledge keep the project list of today. Products, Agents and Process show a placeholder.
+- **The primary sidebar becomes the list column of the selected strip item.** Home lists its views. Delivery lists the runs. Intent and Knowledge keep the project list of today. Products, Agents and Process show a placeholder.
 - **Back and Forward and the URL know the strip.** A step to Home is a step in the history, and `#/home` opens Home.
 - **Home opens on Today:** four numbers (Action items, Runs in flight, Off plan, Open pull requests), the table "Work in flight", the panel "Action items" and the panel "Recent".
 - **The server derives the runs** of a project from Git, from `openspec/changes/` and from `gh`. It reads the sources in parallel, keeps the `gh` result for 60 s, and calculates the convergence numbers itself from `git log --numstat`. A run is an OpenSpec change, a campaign, a spike or a branch in no flow.
 - **A new app command `list_runs`** gives the runs of one project. The UI and the CLI use it.
-- **A new CLI command `mission-control run list [<project>]`** prints the runs, in text or in JSONL with a new `run` record.
+- **A new CLI command `mission-control run list [<project>]`** prints the runs, in text or in JSONL with a new `delivery.run` record. The name `run` is a reserved key of the JSONL lines.
 
 ## Out of scope
 
@@ -26,8 +26,9 @@ This change gives the owner that place. The UI gets a left strip of icons, and H
 - A decision item in "Action items". The open questions of a product bundle are not read yet.
 - The other views of Home for each persona. The list column shows them as items without a view.
 - The Products, Agents and Process views. Their strip items open a placeholder. The Agents drawer of today stays in the top bar.
-- A change of the draft check `checks/drafts/delivery-convergence/check.mbtx`. It keeps its own copy of the counting rules until it can import the published package of the server.
+- A change of the draft check `checks/drafts/delivery-convergence/check.mbtx`. It keeps its own copy of the counting rules until it can import the published package of the server. The runs count lines under `openspec/changes/archive/` as delivery lines, and the check does not yet. The follow-up that makes the check import the package removes this difference.
 - A change of the dock slots other than the primary sidebar.
+- The account at the bottom of the strip (decision 0020). Mission Control has no user account yet. The status of the server stays in the status bar of today.
 
 ## Capabilities
 
@@ -37,10 +38,10 @@ This change gives the owner that place. The UI gets a left strip of icons, and H
 - `cli/run`: The `mission-control run` command.
 
 ### Modified Capabilities
-- `app/workspace-shell`: "Activity perspectives" changes to the left strip, the Delivery switch and the keys `1` to `7`. "Back and Forward navigation history" includes the strip. "Four-slot workbench dock layout" names the primary sidebar as the list column of the strip item.
+- `app/workspace-shell`: "Non-overlapping top-bar workspace switcher" no longer names `Settings` in the top bar. "Activity perspectives" changes to the left strip, the Delivery switch and the keys `1` to `7`. "Back and Forward navigation history" includes the strip. "Four-slot workbench dock layout" names the primary sidebar as the list column of the strip item.
 - `app/ui`: "Primary sidebar" becomes the list column of the selected strip item.
-- `contracts/commands`: a new requirement "Runs command" for `list_runs`.
-- `cli/jsonl-output`: a new requirement "Run record type" for the `run` record.
+- `contracts/commands`: new requirements "Runs command" and "Order of runs", and the `run` noun in "Command tree".
+- `cli/jsonl-output`: a new requirement "Delivery run record type" for the `delivery.run` record.
 
 ## Tracking
 
@@ -53,9 +54,9 @@ This change gives the owner that place. The UI gets a left strip of icons, and H
 
 Published modules:
 
-- `moonrockz/mission-control-contracts`: the command `list_runs`, the reply types of a run, and the `run` words of the CLI contract.
-- `moonrockz/mission-control-server`: a new pure package for the run rules, the handler of `list_runs`, the parallel reads, the `gh` cache, and `gh` in the list of allowed tools.
-- `moonrockz/mission-control-cli`: the `run list` command, its usage text, the `run` record and its JSON schema.
+- `moonrockz/mission-control-contracts`: the command `list_runs`, the reply types of a run, the order of runs, and the `run` words of the CLI contract.
+- `moonrockz/mission-control-server`: a new pure package for the run rules, the handler of `list_runs`, the parallel reads, the `gh` cache, `gh pr list` as the only allowed use of `gh`, and fixed settings for each tool process (no terminal input, no console window, no prompt).
+- `moonrockz/mission-control-cli`: the `run list` command, its usage text, the `delivery.run` record and its JSON schema.
 - `moonrockz/mission-control-web`: the strip, the list column, Home, the Delivery switch, the keys, the route and the history. New icons in `apps/web/assets/svg/icons/`. The bundle `pkgs/server/ui/bundle.mbt` is made again.
 
 Other effects:

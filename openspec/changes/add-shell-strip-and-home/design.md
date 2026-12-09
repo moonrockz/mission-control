@@ -37,7 +37,7 @@ flowchart LR
     R[for-each-ref --no-merged]
     L[log --numstat per branch]
     T[show tip:tasks.md]
-    C[ls-tree base openspec/changes]
+    C[ls-tree base openspec/changes/]
   end
   G[gh pr list, cache 60 s]
   R --> P[Pure rules: kind, size, tasks, health, order]
@@ -53,11 +53,15 @@ flowchart LR
 
 ### RUN-1. Pure rules in a new package of the server
 
-The rules of a run are a functional core: they take the text that Git and `gh` print and return the runs. They go into a new package `moonrockz/mission-control-server/runs` with no I/O. It holds the parse of `git log --numstat` output, the kind of a file (requirement or delivery), the sizes after the last delivery commit, the count of tasks, the kind of a run, the health and the order of the rows.
+The rules of a run are a functional core: they take the text that Git and `gh` print and return the runs. They go into a new package `moonrockz/mission-control-server/runs` with no I/O. It holds the parse of `git log --numstat` output, the kind of a file (requirement or delivery), the sizes after the last delivery commit, the count of tasks, the kind of a run and the health.
+
+A file under `openspec/changes/archive/` is a delivery file, and an archive folder is not a change folder. An archive commit moves a whole change, so with `--no-renames` it adds all the lines of the change again. As requirement lines, a normal archive of a 2,500-line change would be `Off plan`, and one archive would name two changes and make a `Campaign`. This repository has 14 branches that change `openspec/changes/archive/`. The draft check still counts these lines as requirements. The follow-up that makes the check import this package removes the difference.
+
+The kind uses the first rule that applies: `Spike`, `Campaign`, `Change`, `Branch` (spec "Kind of a run"). `Stuck` needs at least one task, so a change with no `tasks.md` is never stuck. `Drifting` needs the pull request state `Known`, so a machine with no `gh` does not mark each branch as drifting.
 
 The health thresholds are named constants in one place: 5 commits and 2,000 lines for `Off plan`, 3 commits and 1,000 lines for `Drifting`, and 3 days for `Idle`. Decision 0021 calls them a first guess, so a later change can tune them in one place.
 
-The server computes the health and the order, not the UI. The CLI and the UI thus show the same result, and the tests of the rules run on all four targets.
+The server computes the health, not the UI. The order of runs is a function in `pkgs/contracts/app/runs.mbt`, because the server orders the runs of one project and Home merges the runs of several projects. The CLI and the UI thus show the same result, and the tests of the rules run on all four targets.
 
 Alternatives: put the rules in `apps/web/state` (the CLI cannot use them), or in `pkgs/factory` (that package is an event-sourced ledger, and this is a read model with no events). A shared package with the check is better, but the check can import only a published version. After the next release, a follow-up can change the check to import `runs`.
 
@@ -75,45 +79,56 @@ sequenceDiagram
   participant GH as gh (cache)
   UI->>S: list_runs(project)
   par Phase 1
-    S->>Git: symbolic-ref origin/HEAD, rev-parse base
+    S->>Git: symbolic-ref --short refs/remotes/origin/HEAD, rev-parse base
+    S->>Git: reflog -1 --date=unix --format=%gd base
     S->>Git: for-each-ref --no-merged=base refs/heads refs/remotes/origin
-    S->>Git: ls-tree -d base openspec/changes
+    S->>Git: ls-tree -d --name-only base openspec/changes/
     S->>GH: pr list open, pr list merged (when the cache is old)
   end
   par Phase 2, 8 at a time
-    S->>Git: merge-base base branch
-    S->>Git: log --no-merges --no-renames --numstat base..branch
-    S->>Git: show tip:openspec/changes/<c>/tasks.md
+    S->>Git: merge-base base-sha tip-sha
+    S->>Git: log --no-merges --no-renames --numstat base-sha..tip-sha
+    S->>Git: show tip-sha:openspec/changes/<c>/tasks.md
+    S->>Git: show base-sha:openspec/changes/<c>/tasks.md (change with no branch)
+    S->>Git: log -1 --format=%ct base-sha -- openspec/changes/<c>/ (change with no branch)
   end
   S-->>UI: ProjectRuns
 ```
 
-Phase 1 finds the base (RUN-4), the candidate branches and the change folders of the base. `git for-each-ref --no-merged=<base>` drops each branch with no new commit in one call, so the server does not read the 30 stale branches of a large repository one by one. Phase 2 reads each candidate: its merge base (an orphan branch has none and is dropped), its log with the added lines of each file, and the `tasks.md` of each change that it names.
+Phase 1 finds the base (RUN-4), the candidate branches and the change folders of the base. The path of `git ls-tree` ends with `/`: without it, Git lists only the folder `openspec/changes` and no change in it. `git for-each-ref --no-merged=<base>` drops each branch with no new commit in one call, so the server does not read the 30 stale branches of a large repository one by one. Phase 2 reads each candidate: its merge base, its log with the added lines of each file, and the `tasks.md` of each change that it names. It also reads, for each change of the base with no branch, its `tasks.md` and the time of its last commit.
+
+Each command of phase 2 gets object IDs from phase 1, not branch names, so a branch name that starts with `-` cannot become an option. Each `git` call gets the fixed settings of the draft check (`check.mbtx`, `log_args`): `-c core.quotePath=true -c log.showSignature=false --no-color --no-ext-diff --no-textconv`, and `--` before each path. A setting of the user, such as `log.showSignature=true`, thus cannot change the output that the rules parse.
 
 The pure core makes the plan of each phase as a list of independent `@core.Inquiry` values. The handler runs the list with an async task group of at most 8 at a time. The core then folds the answers into the reply. This keeps the I/O in the shell and makes the plan testable with a fake machine.
 
 Alternatives: one sequential `Inquiry` (4.5 s, measured), or one `git log` for all branches together (it cannot tell which branch a commit belongs to when branches share commits).
 
-Failure: when a call of phase 1 fails, the reply is unavailable with the reason. When a call of phase 2 fails for one branch, the reply is also unavailable, so a run never shows a wrong size. A timeout is a failure. The timeout of each call stays at the default of 5 s.
+Expected states are not failures. `git merge-base` exits with 1 when a branch has no common commit with the base (this repository has 7 such orphan branches): the server drops the branch. `git show` exits with 128 when a change has no `tasks.md` at that commit (30 pairs of a branch and a change on this repository): the change has 0 of 0 tasks. The rules tell these exit codes from a failure by the code and by the path that the call asked for.
+
+Failure: when a call of phase 1 fails, the reply is unavailable with the reason. When another call of phase 2 fails, the reply is also unavailable, so a run never shows a wrong size. A timeout is a failure. The timeout of each call stays at the default of 5 s.
 
 ### RUN-3. `gh` with a cache of 60 s
 
-The server adds `gh` to the allowed tools. It runs two calls in the project folder:
+The server adds `gh` to the allowed tools, but `RealMachine::run` accepts `gh` only when its first two arguments are `pr list`. Each other use of `gh` is refused as a tool outside the list. It runs two calls in the project folder:
 
 ```text
-gh pr list --state open --limit 100 --json number,title,headRefName,isDraft,url
-gh pr list --state merged --limit 20 --search "merged:>=<UTC date of yesterday>" --json number,title,mergedAt,url
+gh pr list --state open --limit 100 --json number,title,headRefName,isDraft,isCrossRepository,url
+gh pr list --state merged --limit 50 --search "merged:>=<UTC date of yesterday>" --json number,title,mergedAt,url
 ```
+
+A pull request attaches to a branch run only when `isCrossRepository` is false and its `headRefName` is the branch name. A pull request from a fork with the same branch name thus does not attach to a local branch. The reply also lists every open pull request of the project, with or without a run, so Home counts a pull request whose branch the repository has not fetched. The search of merges uses a date, so the pure rules keep only the merges whose `mergedAt` is in the 24 hours before the request.
 
 The `App` keeps the result of each project for 60 s, as it keeps `observed_workspaces`. It keeps a failure for 60 s too, so a machine with no `gh` does not start a process for each refresh. The reply gives the pull request state as `Known` or `Unknown(reason)`: not installed, no login (exit code 4 of `gh`), or failed.
 
-The server does not set a token and does not read one. `gh` uses its own login. The server sets no prompt: `gh` gets no terminal and exits when it needs input. Assumption to verify in the first task: `@process.collect_output` can set `GH_PROMPT_DISABLED=1` for the child process. If it cannot, the empty standard input is sufficient, because `gh` does not prompt without a terminal.
+The server does not set a token and does not read one. `gh` uses its own login. Today `RealMachine::run` passes no standard input, no environment and no console setting to `@process.collect_output`, so a child process gets the terminal of `mission-control serve`. `@process.collect_output` accepts `stdin`, `extra_env` and `no_console_window`. `RealMachine::run` sets them for each tool: an empty standard input, `GH_PROMPT_DISABLED=1` and `GIT_TERMINAL_PROMPT=0`, and no console window on Windows, as each other process call of the server already does. A tool thus cannot wait for input, and a refresh each 30 s opens no window on Windows.
 
 Alternatives: the GitHub REST API from the server (it needs a token store, which is a new security boundary), or no pull requests (Home then cannot show reviews or merges).
 
 ### RUN-4. The base and no fetch
 
-The base is the target of `refs/remotes/origin/HEAD`, or `origin/main`, or `main`. The reply gives the time of the last update of the base from `git reflog -1 --format=%ct <base>`, or the committer time of its tip when it has no reflog.
+The base is the target of `refs/remotes/origin/HEAD`, or `origin/main`, or `main`. The reply gives the time of the last update of the base from `git reflog -1 --date=unix --format=%gd <base>`, which prints `origin/main@{1796839893}`. The format `%ct` is wrong here: it gives the time of the commit, not of the update. When the base has no reflog, the reply gives the committer time of its tip and says so.
+
+`git symbolic-ref origin/HEAD` fails with "not a symbolic ref". The server uses the full name: `git symbolic-ref --short refs/remotes/origin/HEAD`.
 
 The server does not run `git fetch`. Decision 0025 said that the server fetches on a timer. This design changes that: a fetch writes references and takes the locks of the repository, so it can make a `git fetch` or `git pull` of the user or of an agent fail at the same time. The server is read-only (spec "Read-only derivation"). Home shows the age of the base, so the owner sees when the data is old. The product bundle records this change of decision 0025.
 
@@ -123,8 +138,10 @@ The server does not run `git fetch`. Decision 0025 said that the server fetches 
 list_runs : Command[ProjectId, ProjectRuns]
 
 ProjectRuns  = Available(RunsReport) | Unavailable(String)
-RunsReport   = { base, base_updated_at, pull_requests : PullRequestState,
+RunsReport   = { base, base_updated_at, base_time_source : Reflog | TipCommit,
+                 pull_requests : PullRequestState, open_pull_requests : Array[PullRequest],
                  runs : Array[Run], recent_merges : Array[Merge] }
+PullRequest  = { number, title, draft, url, head_branch }
 PullRequestState = Known | Unknown(String)
 Run          = { name, kind : RunKind, branch : String?, changes : Array[ChangeTasks],
                  size : RunSize?, last_commit_at, pull_request : PullRequest?,
@@ -133,13 +150,17 @@ RunSize      = { commits, requirement_lines, delivery_lines,
                  commits_after_delivery, requirement_lines_after_delivery }
 ```
 
-The reply types are in `pkgs/contracts/app/runs.mbt` with JSON codecs and round-trip laws. The runs are in the order of Home, so each client shows them as they come. Time values use `@app.UnixMillis`.
+The reply types and the order of runs (`Run::compare`) are in `pkgs/contracts/app/runs.mbt` with JSON codecs and round-trip laws. The server gives the runs of a project in that order. Home merges the runs of several projects with the same function. Time values use `@app.UnixMillis`.
 
 The name of a run is the change name for a `Change` run, the part after `campaign/` for a campaign, and the branch name otherwise.
 
 ### UI-1. The strip sits on top of the perspectives
 
-In the morning journey, the owner sees Home, then selects Delivery. The UI keeps `Perspective` and adds `StripItem` (`Home`, `Products`, `Intent`, `Delivery`, `Knowledge`, `Agents`, `Process`) to `apps/web/state`. `Model` gets a field `strip`. A new message selects a strip item. For `Intent`, `Delivery` and `Knowledge`, the step sends the `SetPerspective` action of today, so the history, the inspector rules and the effects do not change. `SetPerspective` also sets `strip` from the perspective, so a jump of today (for example from the Plan inspector to Review) keeps the strip correct.
+In the morning journey, the owner sees Home, then selects Delivery. The UI keeps `Perspective` and adds `StripItem` (`Home`, `Products`, `Intent`, `Delivery`, `Knowledge`, `Agents`, `Process`) to `apps/web/state`. `Model` gets a field `strip`. A new message selects a strip item.
+
+Today, `SetPerspective` is not the only step that changes the perspective. Eight other steps set the field directly: `JumpToSymbol`, `JumpToSpec`, `JumpToKbDoc`, `SetKnowledgeView`, `LivePacketOpened` (the jump from the Plan inspector to Review), `LiveSpecOpened`, `OpenConceptInDictionary` and `OpenBacklinkInReview`. All nine steps change to call one helper, `Model::with_perspective`, which sets the perspective, the strip item of that perspective and the last view of Delivery. A test for each of the nine steps checks the strip.
+
+The selection of a strip item does not depend on an open project. `SetPerspective` is enabled only when `has_perspectives()` is true, so with no open project the strip message sets `strip` alone, and the main area asks for a project (spec "Strip items open views", scenario "No open project"). With an open project, it calls the helper.
 
 Delivery remembers whether `Build` or `Review` was last, in a field of the model, so that a return to Delivery opens the same view.
 
@@ -156,7 +177,7 @@ Alternative: replace `Perspective` with `StripItem`. It changes 37 reads and the
 | Intent, Knowledge | The projects and workspaces of today | The perspective of today |
 | Delivery | The runs of the open project | Build or Review |
 
-The rules of today for the primary sidebar (hide with Ctrl+B or Cmd+B, the width, the sheet on a small window) apply to each list column. The Agents drawer of today stays in the top bar. The strip item `Agents` shows a placeholder and does not open the drawer, so that a strip item always selects a view.
+The rules of today for the primary sidebar (hide with Ctrl+B or Cmd+B, the width, the sheet on a small window) apply to each list column. `Settings` moves from the top bar to the bottom of the strip. The status of the server stays in the status bar, and the strip has no account item, because Mission Control has no user account. The Agents drawer of today stays in the top bar. The strip item `Agents` shows a placeholder and does not open the drawer, so that a strip item always selects a view.
 
 In Delivery, the list column needs the runs of the open project. The UI uses the same `list_runs` reply as Home and keeps it in the model for each project.
 
@@ -166,7 +187,13 @@ A run of the morning journey has the branch `feat/structure-provider-extensions`
 
 The keys `1` to `7` select the strip items in their order (decision 0024). They replace the keys `1` to `4` in `state/shortcuts.mbt`, with the same guard: no key works while a text field or a dialog has the focus. The palette gets one action for each strip item, and the actions "Switch to Plan" and the others stay for the four perspectives.
 
-The route gets the form `#/home`. The other strip items have no route of their own in this change: a project route opens the strip item of the perspective in the model. `NavTarget` gets the field `strip`, so Back from Delivery returns to Home.
+The route gets the form `#/home` (`HomeRoute`). The other strip items have no route of their own in this change: a project route opens the strip item of the perspective in the model.
+
+Today `Model::open_id()` reads the project from the route, so a route `#/home` would close the open project. The model therefore keeps the open project apart from the route: a field `open_place` holds the last `ProjectRoute` or `WorkspaceRoute`. `open_id()` and `active_workspace_id()` read `open_place`. `HomeRoute` changes only the strip, and a later selection of Delivery opens `open_place` again.
+
+`NavTarget` gets the field `strip`. `apply_history` pushes a hash when the route or the strip changes, so Back from Delivery to Home writes `#/home`. `HashChanged` treats a change between `HomeRoute` and a project route as a change, also when the project is the same.
+
+In Delivery, the arrow keys move only between `Build` and `Review`. `Perspective::move_tab` gets the list of the tabs that the switch shows. The tab panel is labelled by the tab of the switch in Delivery, and by the strip item in the other items, so `aria-labelledby` never names a missing element.
 
 ### UI-4. Refresh while visible
 
@@ -180,14 +207,15 @@ New 24x24 SVG files in `apps/web/assets/svg/icons/` for Home, Products, Intent, 
 
 ### CLI-1. The `run list` command
 
-The command follows `workspace list`: the words in the contract (`Run(List)`), the parse in `apps/cli/request`, the call in `apps/cli/command`, the usage text, a `Run` record in `apps/cli/output/record.mbt` and the schema `apps/cli/schemas/run/0.1.json`. The text form is one row for each run, in the order of the reply. A reply with `Unknown` pull requests writes its reason to standard error and exits with 0.
+The command follows `workspace list`: the words in the contract (`Run(List)`, Proton ID `mission-control.run.list`), the parse in `apps/cli/request`, the call in `apps/cli/command`, the usage text, a `DeliveryRun` record with the key `delivery.run` in `apps/cli/output/record.mbt`, and the schema `apps/cli/schemas/delivery.run/0.1.json`. The key cannot be `run`: the JSONL contract reserves `run` for a later run ID of the command, and `Line::parse` drops a reserved key. The text form is one row for each run, in the order of the reply. A reply with `Unknown` pull requests writes its reason to standard error and exits with 0.
 
 ## Risks / Trade-offs
 
 | Risk | Mitigation |
 | --- | --- |
 | A repository with hundreds of remote branches makes phase 2 slow. | `--no-merged` drops merged branches in one call. The reply time is measured in the acceptance tests on a repository with 60 branches, and the limit of 8 tools at a time keeps the load bounded. |
-| Process start is slower on Windows, and CI does not measure it. | The smoke tests on Windows run `run list` on a small repository and report the time. A slow result opens an issue, not a failure. |
+| Process start is slower on Windows, and CI does not measure it. | A step in `.github/workflows/smoke-tests.yml` runs `run list` on a small repository on each system and prints the time (task 8.2). A slow result opens an issue, not a failure. |
+| `gh` in the allowed tools could run a command that writes to GitHub. | `RealMachine::run` accepts `gh` only with `pr list`. A unit test checks that `gh pr merge` and `gh api` are refused. |
 | `gh` has a rate limit of the GitHub API. | Two calls each 60 s for each project are far below the limit of 5,000 calls each hour. |
 | The health rules are a first guess and can mark good work as off plan. | The thresholds are constants in one place, and the CLI shows the numbers behind each health. |
 | The keys `2` to `4` change their meaning. | The release notes and `docs/guides/web-ui.md` say it. The tooltip of each item shows its key. |

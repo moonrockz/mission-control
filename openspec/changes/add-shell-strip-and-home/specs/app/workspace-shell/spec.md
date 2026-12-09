@@ -3,11 +3,15 @@
 ## ADDED Requirements
 
 ### Requirement: Left strip of icons
-The UI SHALL show a narrow strip of icons at the left edge with the items `Home`, `Products`, `Intent`, `Delivery`, a divider, `Knowledge`, `Agents` and `Process`, and at its bottom the status of the server, `Settings` and the account. Each item SHALL have an accessible name, SHALL show its name and key in a tooltip, and the selected item SHALL be marked as the current page.
+The UI SHALL show a narrow strip of icons at the left edge with the items `Home`, `Products`, `Intent`, `Delivery`, a divider, `Knowledge`, `Agents` and `Process`, and `Settings` at its bottom, which opens the Settings overlay. Each item SHALL have an accessible name, SHALL show its name and key in a tooltip, and the selected item SHALL be marked as the current page.
 
 #### Scenario: Items and divider
 - **WHEN** a user opens Mission Control
 - **THEN** the strip shows seven items with a divider after `Delivery`, and `Settings` at the bottom
+
+#### Scenario: Settings at the bottom
+- **WHEN** a user selects `Settings` at the bottom of the strip
+- **THEN** the Settings overlay opens, and the strip item that was selected stays selected
 
 #### Scenario: Current item for a screen reader
 - **WHEN** a user selects `Delivery`
@@ -25,8 +29,12 @@ WHEN a user selects a strip item, the UI SHALL open its view: `Home` opens the T
 - **THEN** the main area shows `Process` and a text that says the view is not ready
 
 #### Scenario: No open project
-- **WHEN** no project is open and a user selects `Intent`
-- **THEN** the main area asks the user to select a project in the list column
+- **WHEN** no project is open and a user selects `Intent` or presses `3`
+- **THEN** the strip marks `Intent`, and the main area asks the user to select a project in the list column
+
+#### Scenario: Jump to Review keeps the strip correct
+- **WHEN** a user opens the reading packet of a change from the inspector of `Plan`
+- **THEN** the UI shows `Review`, and the strip marks `Delivery`
 
 ### Requirement: Delivery lists the runs
 WHILE `Delivery` is selected, the list column SHALL show the runs of the open project in the order of Home, each with its name, kind and health. WHEN a user selects a run whose branch has a peer workspace, the UI SHALL open that workspace in `Delivery`.
@@ -60,9 +68,20 @@ WHILE a project is open, the UI SHALL let the user select a perspective through 
 - **WHEN** focus is on the active tab of the `Delivery` switch and the user presses `ArrowRight` or `ArrowLeft`
 - **THEN** the UI moves focus and activates the other tab of `Build` and `Review` while associating it with the perspective tabpanel
 
+#### Scenario: Arrow keys stay in Delivery
+- **WHEN** focus is on the `Review` tab of the `Delivery` switch and the user presses `ArrowRight`
+- **THEN** the UI activates `Build` and does not open `Plan` or `Knowledge`
+
 #### Scenario: No switch outside Delivery
 - **WHEN** a user selects `Intent`
 - **THEN** the top bar shows no perspective switch
+
+### Requirement: Non-overlapping top-bar workspace switcher
+WHILE a project is open at any viewport width from 320 px to 1440 px, the UI SHALL shrink the top-bar project title and workspace branch pill cleanly so the rollup grade badge stays visible, the switcher never overlaps the `Delivery` switch, and the controls of the top bar stay inside the viewport.
+
+#### Scenario: Long project and branch names across desktop and mobile widths
+- **WHEN** an open project has a long title and branch name at 320 px, 390 px, 1000 px, or 1440 px
+- **THEN** the workspace switcher truncates with ellipsis, keeps the rollup grade badge visible, does not overlap the `Delivery` switch, and keeps the controls of the top bar inside the viewport
 
 ### Requirement: Back and Forward navigation history
 WHEN the user navigates between strip items, open projects, perspectives, or review documents, the UI SHALL record each step in immutable history, SHALL let the user move back and forward without intercepting `Alt+Arrow` while typing, and SHALL fall back to the default workspace if a restored workspace URN no longer exists.
@@ -74,6 +93,10 @@ WHEN the user navigates between strip items, open projects, perspectives, or rev
 #### Scenario: Navigate back to Home
 - **WHEN** a user opens Home, selects `Delivery` and selects the Back control
 - **THEN** the UI shows Home, and the URL hash is `#/home`
+
+#### Scenario: Home keeps the open project
+- **WHEN** a project is open in `Delivery`, a user opens Home and then selects `Delivery` again
+- **THEN** the same project and workspace are open in `Delivery`
 
 #### Scenario: Navigate forward
 - **WHEN** the Forward control is enabled and a user presses `Alt+Right` outside a text field

@@ -53,29 +53,41 @@ WHEN a folder in `openspec/changes/` of the base, other than `archive`, is not c
 - **THEN** the reply has a run `add-docx-format-adapter` of the kind `Change` with no branch
 
 ### Requirement: Kind of a run
-The server SHALL give each run one kind: `Campaign` WHEN its branch name starts with `campaign/` or its commits change two or more change folders, `Spike` WHEN its branch name starts with `spike/`, `Change` WHEN its commits change one change folder or the run has no branch, and `Branch` otherwise.
+The server SHALL give each run the first kind that applies, in this order: `Spike` WHEN its branch name starts with `spike/`; `Campaign` WHEN its branch name starts with `campaign/` or its commits change two or more change folders; `Change` WHEN its commits change one change folder or the run has no branch; and `Branch` otherwise.
 
 #### Scenario: Campaign by its changes
 - **WHEN** the commits of the branch `feat/extensions` change the folders of three changes
 - **THEN** the run of `feat/extensions` has the kind `Campaign` and names the three changes
+
+#### Scenario: Spike before Campaign
+- **WHEN** the commits of the branch `spike/shell` change the folders of two changes
+- **THEN** the run of `spike/shell` has the kind `Spike`
 
 #### Scenario: Branch in no flow
 - **WHEN** the commits of the branch `ci/windows-unzip` change no change folder
 - **THEN** the run of `ci/windows-unzip` has the kind `Branch`
 
 ### Requirement: Size of a run
-The server SHALL give for each branch run the number of commits, the requirement lines, the delivery lines, the commits after the last delivery commit and the requirement lines after the last delivery commit. A requirement line SHALL be a line that a commit adds to a file under `openspec/changes/`, and each other added line SHALL be a delivery line. The server SHALL NOT count merge commits or removed lines.
+The server SHALL give for each branch run the number of commits, the requirement lines, the delivery lines, the commits after the last delivery commit and the requirement lines after the last delivery commit. A requirement line SHALL be a line that a commit adds to a file under `openspec/changes/` and not under `openspec/changes/archive/`. Each other added line SHALL be a delivery line. The server SHALL NOT count merge commits or removed lines.
 
 #### Scenario: Requirements after the last delivery
 - **WHEN** a branch has one commit that adds 40 lines of code and then two commits that add 300 lines under `openspec/changes/`
 - **THEN** the run has 3 commits, 300 requirement lines, 40 delivery lines, 2 commits after the last delivery commit and 300 requirement lines after the last delivery commit
+
+#### Scenario: Archive of a change
+- **WHEN** a commit moves the 2,500 lines of `openspec/changes/add-x/` to `openspec/changes/archive/2026-12-09-add-x/`
+- **THEN** the 2,500 lines count as delivery lines, and the folder under `archive/` is not a change folder of the run
 
 #### Scenario: Moved file
 - **WHEN** a commit moves a file of code to a different folder
 - **THEN** the lines of the file count as delivery lines
 
 ### Requirement: Tasks of a run
-The server SHALL give for each run the number of ticked tasks and the number of all tasks of each change that the run names, from `tasks.md` at the tip of its branch, or at the base for a run with no branch. A ticked task SHALL be a line that starts with `- [x]` or `- [X]`, and an open task SHALL be a line that starts with `- [ ]`.
+The server SHALL give for each run the number of ticked tasks and the number of all tasks of each change that the run names, from `tasks.md` at the tip of its branch, or at the base for a run with no branch. A ticked task SHALL be a line that starts with `- [x]` or `- [X]`, and an open task SHALL be a line that starts with `- [ ]`. WHERE `tasks.md` is missing, the change SHALL have 0 of 0 tasks.
+
+#### Scenario: No tasks file
+- **WHEN** a change at the tip of the branch has no `tasks.md`
+- **THEN** the run gives 0 of 0 tasks for that change and the reply is available
 
 #### Scenario: Tasks at the tip
 - **WHEN** `tasks.md` of the change at the tip of the branch has 2 lines with `- [x]` and 35 lines with `- [ ]`
@@ -89,15 +101,26 @@ The server SHALL give for each run the time of its last commit: the committer ti
 - **THEN** the run gives 2026-12-08 10:00 UTC as the time of its last commit
 
 ### Requirement: Pull requests of a run
-WHERE the `gh` command is available and has a login, the server SHALL give for each branch run the number, the title and the draft state of the open pull request whose head is that branch. WHERE `gh` is missing, has no login or fails, the server SHALL give the runs from Git with the pull request state `Unknown` and SHALL give the reason in the reply.
+WHERE the `gh` command is available and has a login, the server SHALL give for each branch run the number, the title, the draft state and the URL of the open pull request whose head is that branch in the same repository. WHERE `gh` is missing, has no login or fails, the server SHALL give the runs from Git with the pull request state `Unknown` and SHALL give the reason in the reply.
 
 #### Scenario: Open pull request
 - **WHEN** the open pull request #121 has the head `release/v0.13.0`
 - **THEN** the run of `release/v0.13.0` names #121 and its title
 
+#### Scenario: Pull request from a fork
+- **WHEN** an open pull request from a fork has the head branch name `fix/typo`, and the repository has a branch run `fix/typo`
+- **THEN** the run of `fix/typo` names no pull request
+
 #### Scenario: No gh
 - **WHEN** `gh` is not installed and a client asks for the runs
 - **THEN** the reply has the runs from Git, each with the pull request state `Unknown`, and a note that `gh` is missing
+
+### Requirement: Open pull requests of a project
+WHERE the pull request state is `Known`, the server SHALL give each open pull request of the project, with its number, title, draft state, URL and head branch name, also WHEN no run has its branch.
+
+#### Scenario: Branch not fetched
+- **WHEN** the open pull request #130 has a head branch that the repository does not have
+- **THEN** the reply lists #130 in the open pull requests of the project, and no run names it
 
 ### Requirement: Cache of pull requests
 WHEN a client asks for the runs of a project within 60 seconds after the server read the pull requests of that project, the server SHALL use the earlier result and SHALL NOT run `gh` again. The server SHALL read Git again for each request.
@@ -107,7 +130,11 @@ WHEN a client asks for the runs of a project within 60 seconds after the server 
 - **THEN** the server runs `gh` one time and reads Git two times
 
 ### Requirement: Recent merges
-WHERE `gh` is available, the server SHALL give the pull requests of the project that merged in the last 24 hours, with the number, the title and the time of the merge.
+WHERE `gh` is available, the server SHALL give the pull requests of the project that merged in the 24 hours before the request, with the number, the title, the URL and the time of the merge.
+
+#### Scenario: Merged 30 hours ago
+- **WHEN** #105 merged 30 hours before the request
+- **THEN** the reply does not list #105
 
 #### Scenario: Merged today
 - **WHEN** #112 merged 3 hours before the request
@@ -128,18 +155,26 @@ WHEN a run has more than 5 commits, or more than 2,000 requirement lines, after 
 - **THEN** the run has the health `Off plan`
 
 ### Requirement: Stuck health
-WHEN each task of the changes of a run is ticked and a folder of those changes is still in `openspec/changes/` of the base, the server SHALL give the run the health `Stuck`.
+WHEN the changes of a run have at least one task, each task is ticked, and a folder of those changes is still in `openspec/changes/` of the base, the server SHALL give the run the health `Stuck`.
+
+#### Scenario: No tasks is not stuck
+- **WHEN** a run with no branch has 0 of 0 tasks
+- **THEN** the run does not have the health `Stuck`
 
 #### Scenario: Done and not archived
 - **WHEN** a run with no branch has 13 of 13 tasks ticked and its folder is in `openspec/changes/` of the base
 - **THEN** the run has the health `Stuck`
 
 ### Requirement: Drifting health
-WHEN a run has no open pull request and has 3 or more commits, or 1,000 or more requirement lines, after its last delivery commit, the server SHALL give it the health `Drifting`.
+WHEN the pull request state is `Known`, a run has no open pull request, and it has 3 or more commits, or 1,000 or more requirement lines, after its last delivery commit, the server SHALL give it the health `Drifting`.
 
 #### Scenario: Requirements grow with no pull request
 - **WHEN** a run has no open pull request and 4 commits after its last delivery commit, with 500 requirement lines
 - **THEN** the run has the health `Drifting`
+
+#### Scenario: Unknown pull requests
+- **WHEN** the pull request state is `Unknown` and a run has 4 commits after its last delivery commit
+- **THEN** the run does not have the health `Drifting`
 
 ### Requirement: Idle health
 WHEN a run has no commit after the base and no ticked task, or its last commit is older than 3 days, the server SHALL give it the health `Idle`.
@@ -151,6 +186,13 @@ WHEN a run has no commit after the base and no ticked task, or its last commit i
 #### Scenario: Old branch
 - **WHEN** the last commit of a branch run is 5 days old and no other health applies
 - **THEN** the run has the health `Idle`
+
+### Requirement: Order of the runs
+The server SHALL give the runs in the order of runs of the contracts.
+
+#### Scenario: Off plan first
+- **WHEN** a project has one `On plan` run and one `Off plan` run
+- **THEN** the reply gives the `Off plan` run first
 
 ### Requirement: Unavailable repository
 IF the project folder is not a Git repository, or `git` fails, THEN the server SHALL give an unavailable reply with the reason, and SHALL NOT give a partial list of runs.
