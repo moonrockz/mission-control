@@ -558,8 +558,10 @@ async test "WorkerPool retires idle workers and kills hung workers after call ti
 
 ///|
 async test "WorkerPool tears down child cleanly on shutdown during Starting and outer TaskGroup cancel" {
-  // (a) Shutdown while Hello handshake is still in-flight must tear down the spawned session.
-  let driver1 = FakeWorkerDriver::new(SlowHandshake(150))
+  // (a) Shutdown while Hello handshake is still in-flight must cancel startup
+  // immediately and tear down the spawned session within stop_grace (well below
+  // a multi-second handshake or the 60s default call timeout).
+  let driver1 = FakeWorkerDriver::new(SlowHandshake(3000))
   @async.with_task_group(group => {
     let pool = WorkerPool(
       group,
@@ -578,7 +580,10 @@ async test "WorkerPool tears down child cleanly on shutdown during Starting and 
     while driver1.sessions.is_empty() {
       @async.sleep(1)
     }
+    let t0 = system_time().to_int64()
     pool.shutdown()
+    let elapsed_ms = system_time().to_int64() - t0
+    assert_true(elapsed_ms < 1000L)
     assert_eq(driver1.sessions.length(), 1)
     assert_eq(driver1.sessions[0].exited.val, true)
     assert_true(call_res.val is Some(Err(Stopping)))

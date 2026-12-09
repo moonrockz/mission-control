@@ -250,41 +250,25 @@ async fn exec_evaluate_all_scorecards(
     None => false
   }
 
-  // Re-check mounts so external mounted dictionary sources always invalidate
-  // scorecards when modified (P2-5 cache completeness).
+  // Re-check mounts and workflow config so every dictionary source (local
+  // dictionary folder, workspace knowledge bundles, and external mounts) plus
+  // workflow.toml invalidates scorecards when modified (P2-5 cache completeness).
   let mount_cfg = answer(
     @core.load_workspace_mounts(Some(workspace), Some(ws_root), rt.host_env),
     rt.machine,
   )
-  let has_external_mounts = !mount_cfg.mounts.is_empty()
-  let extras_digest = if can_cache_scorecards {
-    compute_committed_scorecard_extras_digest(paths, listings)
+  let workflow_digest = if can_cache_scorecards {
+    compute_workflow_config_digest(paths, listings)
   } else {
     ""
   }
 
-  // Fast path: when no external mounts are configured, we can check the
-  // scorecard cache before even recomposing dictionary sources!
-  if can_cache_scorecards && !has_external_mounts {
-    if ws_state is Some(ws) {
-      let digest = scorecards_snapshot_digest(ws, extras_digest, "no_mounts")
-      if ws.scorecards_digest == Some(digest) {
-        if ws.scorecards is Some(hit) {
-          return hit
-        }
-      }
-    }
-  }
-
-  let shared_views = rt.cache.prebuild_views_cached(
-    workspace,
-    loaded_base,
-    ws_state,
-    rt.view_build_lock,
-    in_process_yield=rt.in_process_yield,
-  )
-
-  // Reuse cached intent if still valid for this workspace snapshot.
+  // Reuse cached intent if still valid for this workspace snapshot; build
+  // shared views lazily only if intent or scorecards actually miss.
+  let mut shared_views_opt : Map[
+    String,
+    (@text.DocumentText, @view.ResourceView),
+  ]? = None
   let intent_digest = match ws_state {
     Some(ws) if !ws.has_any_wasm_extension => Some(openspec_snapshot_digest(ws))
     _ => None
@@ -294,10 +278,18 @@ async fn exec_evaluate_all_scorecards(
       match ws.intent {
         Some(hit) => hit
         None => {
+          let views = rt.cache.prebuild_views_cached(
+            workspace,
+            loaded_base,
+            ws_state,
+            rt.view_build_lock,
+            in_process_yield=rt.in_process_yield,
+          )
+          shared_views_opt = Some(views)
           let adapter_ctx = make_server_intent_adapter_context(
             workspace,
             loaded_base,
-            shared_views~,
+            shared_views=views,
           )
           let adapters : Array[&@intent.IntentAdapter] = [
             @core.OpenSpecIntentAdapter(context=adapter_ctx)
@@ -314,10 +306,18 @@ async fn exec_evaluate_all_scorecards(
         }
       }
     _ => {
+      let views = rt.cache.prebuild_views_cached(
+        workspace,
+        loaded_base,
+        ws_state,
+        rt.view_build_lock,
+        in_process_yield=rt.in_process_yield,
+      )
+      shared_views_opt = Some(views)
       let adapter_ctx = make_server_intent_adapter_context(
         workspace,
         loaded_base,
-        shared_views~,
+        shared_views=views,
       )
       let adapters : Array[&@intent.IntentAdapter] = [
         @core.OpenSpecIntentAdapter(context=adapter_ctx)
@@ -355,20 +355,32 @@ async fn exec_evaluate_all_scorecards(
     @core.inspect_workspace_dictionary(workspace, ws_root, composed, intent),
     rt.machine,
   )
-  let dict_digest = if has_external_mounts {
+  let dict_digest = if can_cache_scorecards {
     @core.raw_byte_fingerprint(@utf8.encode(dict.to_json().stringify()))
   } else {
-    "no_mounts"
+    ""
   }
-  if can_cache_scorecards && has_external_mounts {
+  if can_cache_scorecards {
     if ws_state is Some(ws) {
-      let digest = scorecards_snapshot_digest(ws, extras_digest, dict_digest)
+      let digest = scorecards_snapshot_digest(ws, workflow_digest, dict_digest)
       if ws.scorecards_digest == Some(digest) {
         if ws.scorecards is Some(hit) {
           return hit
         }
       }
     }
+  }
+
+  let shared_views = match shared_views_opt {
+    Some(views) => views
+    None =>
+      rt.cache.prebuild_views_cached(
+        workspace,
+        loaded_base,
+        ws_state,
+        rt.view_build_lock,
+        in_process_yield=rt.in_process_yield,
+      )
   }
 
   let t_score = (rt.cache.now)().to_int64()
@@ -400,7 +412,7 @@ async fn exec_evaluate_all_scorecards(
   rt.cache.stats.score_ms += (rt.cache.now)().to_int64() - t_score
   if can_cache_scorecards {
     if ws_state is Some(ws) {
-      let digest = scorecards_snapshot_digest(ws, extras_digest, dict_digest)
+      let digest = scorecards_snapshot_digest(ws, workflow_digest, dict_digest)
       ws.scorecards_digest = Some(digest)
       ws.scorecards = Some(result)
     }

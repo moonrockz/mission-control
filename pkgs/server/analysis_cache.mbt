@@ -577,9 +577,11 @@ async fn hash_policy_candidate(
 }
 
 ///|
-/// Computes a digest of all `.mission-control/workflow.toml` and committed
-/// `.mission-control/dictionary/*.ttl` files for Layer 2 scorecard caching.
-async fn compute_committed_scorecard_extras_digest(
+/// Computes a digest of `.mission-control/workflow.toml` for Layer 2 scorecard
+/// caching (dictionary inputs are fingerprinted separately from the composed
+/// workspace dictionary so every local, bundle, and mounted RDF source is
+/// covered).
+async fn compute_workflow_config_digest(
   paths : CommentsPaths,
   listings : Listings,
 ) -> String noraise {
@@ -599,25 +601,6 @@ async fn compute_committed_scorecard_extras_digest(
     Large => entries.push(("workflow.toml", "large"))
     Outside => entries.push(("workflow.toml", "outside"))
     Unreadable(r) => entries.push(("workflow.toml", "unreadable:\{r}"))
-  }
-  if listings.names_of(".mission-control/dictionary") is Listed(names) {
-    let sorted = names.copy()
-    sorted.sort_by((a, b) => a.lexical_compare(b))
-    for name in sorted {
-      if !name.has_suffix(".ttl") {
-        continue
-      }
-      let rel = ".mission-control/dictionary/\{name}"
-      if (Some(@resource.WorkspacePath(rel)) catch { _ => None }) is Some(wp) {
-        match read_document(paths, listings, wp) {
-          DocumentOf(text, _) =>
-            entries.push(
-              (rel, @core.raw_byte_fingerprint(@utf8.encode(text.as_str()))),
-            )
-          _ => entries.push((rel, "unreadable"))
-        }
-      }
-    }
   }
   @core.PolicySignature::from_entries(entries[:]).as_str()
 }
@@ -691,6 +674,7 @@ async fn AnalysisCache::load_or_refresh_workspace(
       let next_scoring_bundles : Array[@core.ScoringBundleInput] = []
       let openspec = @openspec.OpenSpecProfile(lexicon?=ws.loaded.lexicon)
       let mut any_bundle_changed = false
+      let mut any_truncation_changed = false
 
       for prior_b in ws.loaded.bundles {
         guard ws.bundles.get(prior_b.root_rel) is Some(snap) else { continue }
@@ -705,9 +689,12 @@ async fn AnalysisCache::load_or_refresh_workspace(
           self.now,
           max_files=max_bundle_files,
         )
+        if truncated != snap.truncated {
+          any_truncation_changed = true
+          break
+        }
         let next_hashes_ro = ReadOnlyArray::from_array(hashes)
-        let bundle_changed = truncated != snap.truncated ||
-          next_hashes_ro != snap.doc_hashes
+        let bundle_changed = next_hashes_ro != snap.doc_hashes
         let next_bundle = if !bundle_changed {
           snap.bundle
         } else {
@@ -746,39 +733,41 @@ async fn AnalysisCache::load_or_refresh_workspace(
         )
       }
       self.stats.stat_walk_ms += (self.now)().to_int64() - t_walk_start
-      let refreshed_loaded : LoadedWorkspaceRulePlans = {
-        ..ws.loaded,
-        bundles: next_scoring_bundles,
+      if !any_truncation_changed {
+        let refreshed_loaded : LoadedWorkspaceRulePlans = {
+          ..ws.loaded,
+          bundles: next_scoring_bundles,
+        }
+        let next_ws : CachedWorkspaceState = {
+          ..ws,
+          last_generation: generation,
+          loaded: refreshed_loaded,
+          bundles: next_bundles_map,
+          files: next_files,
+          intent_digest: if any_bundle_changed {
+            None
+          } else {
+            ws.intent_digest
+          },
+          intent: if any_bundle_changed {
+            None
+          } else {
+            ws.intent
+          },
+          scorecards_digest: if any_bundle_changed {
+            None
+          } else {
+            ws.scorecards_digest
+          },
+          scorecards: if any_bundle_changed {
+            None
+          } else {
+            ws.scorecards
+          },
+        }
+        self.workspaces[workspace_id] = next_ws
+        return (refreshed_loaded, Some(next_ws))
       }
-      let next_ws : CachedWorkspaceState = {
-        ..ws,
-        last_generation: generation,
-        loaded: refreshed_loaded,
-        bundles: next_bundles_map,
-        files: next_files,
-        intent_digest: if any_bundle_changed {
-          None
-        } else {
-          ws.intent_digest
-        },
-        intent: if any_bundle_changed {
-          None
-        } else {
-          ws.intent
-        },
-        scorecards_digest: if any_bundle_changed {
-          None
-        } else {
-          ws.scorecards_digest
-        },
-        scorecards: if any_bundle_changed {
-          None
-        } else {
-          ws.scorecards
-        },
-      }
-      self.workspaces[workspace_id] = next_ws
-      return (refreshed_loaded, Some(next_ws))
     }
     _ => ()
   }

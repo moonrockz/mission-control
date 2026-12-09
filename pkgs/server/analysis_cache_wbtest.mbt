@@ -421,3 +421,158 @@ async test "Wasm extension declaration bypasses Layer 2 cache and reloads per re
     },
   )
 }
+
+///|
+async test "Warm scorecard cache invalidates when a bundle Turtle dictionary file changes" {
+  with_workspace_app(
+    "cache-bundle-ttl",
+    async fn(ws_dir) {
+      seed_synthetic_workspace(ws_dir, 2)
+      @fs.write_file(
+        "\{ws_dir}/openspec/changes/feat-alpha/proposal.md",
+        "# Proposal\n\n## Why\n\nUses CC# in the legacy API.\n\n## What Changes\n\n- Replace CC# references.\n",
+        create_mode=CreateOrTruncate,
+      )
+      @fs.write_file(
+        "\{ws_dir}/kb/glossary.ttl",
+        (
+          #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+          #|@prefix ex: <https://example.org/dict/> .
+          #|ex:pan a skos:Concept ;
+          #|  skos:prefLabel "Credit Card Number (PAN)" ;
+          #|  skos:definition "Primary Account Number." .
+          #|ex:cc-legacy a skos:Concept ;
+          #|  skos:prefLabel "CC#" ;
+          #|  skos:related ex:pan .
+          #|
+        ),
+        create_mode=CreateOrTruncate,
+      )
+    },
+    async fn(app, ws_ref, ws_dir) {
+      let sdlc1 = app.evaluate_workspace_sdlc(ws_ref)
+      let sc_after_1 = app.in_process_cache.stats.scorecard_computations
+      assert_eq(sc_after_1, 1)
+
+      // Unchanged repeat hits warm scorecard cache
+      let sdlc_warm = app.evaluate_workspace_sdlc(ws_ref)
+      assert_eq(app.in_process_cache.stats.scorecard_computations, sc_after_1)
+      assert_eq(sdlc_warm, sdlc1)
+
+      // Deprecating CC# inside the bundle's Turtle dictionary must invalidate
+      // scorecards even when no external mounts are configured.
+      @fs.write_file(
+        "\{ws_dir}/kb/glossary.ttl",
+        (
+          #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+          #|@prefix owl: <http://www.w3.org/2002/07/owl#> .
+          #|@prefix ex: <https://example.org/dict/> .
+          #|ex:pan a skos:Concept ;
+          #|  skos:prefLabel "Credit Card Number (PAN)" ;
+          #|  skos:definition "Primary Account Number." .
+          #|ex:cc-legacy a skos:Concept ;
+          #|  skos:prefLabel "CC#" ;
+          #|  owl:deprecated true ;
+          #|  skos:related ex:pan .
+          #|
+        ),
+        create_mode=CreateOrTruncate,
+      )
+      let sdlc2 = app.evaluate_workspace_sdlc(ws_ref)
+      assert_eq(
+        app.in_process_cache.stats.scorecard_computations,
+        sc_after_1 + 1,
+      )
+      assert_true(sdlc2 != sdlc1)
+      assert_true(sdlc2.to_json().stringify().contains("deprecated"))
+    },
+  )
+}
+
+///|
+async test "Layer 1 cache refreshes incomplete-scan diagnostics when bundle crosses file limit in either direction" {
+  with_case(async fn(case) {
+    let platform = test_platform()
+    let ws_dir = case.make("cache-truncation-transitions")
+    seed_synthetic_workspace(ws_dir, 2) // kb/index.md + doc-0.md + doc-1.md = 3 files
+    let ws_path = @core.FolderPath::FolderPath(ws_dir, platform)
+    let ws_id = @core.workspace_id_of(ws_path)
+    let paths = CommentsPaths(ws_path)
+    let cache = AnalysisCache()
+    let limits = @packs.RegoClassifierLimits::default()
+    let extensions : ServerExtensions = {
+      host: None,
+      permit: @core.ProjectExtensions::Deny,
+    }
+    let has_trunc_warning = (loaded : LoadedWorkspaceRulePlans) => {
+      let mut in_extra = false
+      let mut in_plan = false
+      for b in loaded.bundles {
+        if b.root_rel == "kb" {
+          in_extra = b.extra_problems
+            .iter()
+            .any(msg => msg.contains("scan limit"))
+          in_plan = b.plan
+            .plan_problems()
+            .iter()
+            .any(p => p.reason.contains("scan limit"))
+        }
+      }
+      (in_extra, in_plan)
+    }
+
+    // 1. Warm below the 4-file limit (3 files): not truncated, no warning
+    let (loaded1, ws1) = cache.load_or_refresh_workspace(
+      workspace_id=ws_id,
+      paths,
+      Listings(paths),
+      limits~,
+      extensions~,
+      force_rehash=false,
+      max_bundle_files=4,
+    )
+    assert_eq(cache.stats.rule_plan_loads, 1)
+    assert_eq(has_trunc_warning(loaded1), (false, false))
+    assert_eq(ws1.unwrap().bundles.get("kb").unwrap().truncated, false)
+
+    // 2. Grow past the 4-file limit (5 files): Layer 1 invalidates and adds warning
+    @fs.write_file(
+      "\{ws_dir}/kb/doc-2.md",
+      "---\ntype: Concept\ntitle: Concept 2\n---\n# Concept 2\n",
+      create_mode=CreateOrTruncate,
+    )
+    @fs.write_file(
+      "\{ws_dir}/kb/doc-3.md",
+      "---\ntype: Concept\ntitle: Concept 3\n---\n# Concept 3\n",
+      create_mode=CreateOrTruncate,
+    )
+    let (loaded2, ws2) = cache.load_or_refresh_workspace(
+      workspace_id=ws_id,
+      paths,
+      Listings(paths),
+      limits~,
+      extensions~,
+      force_rehash=false,
+      max_bundle_files=4,
+    )
+    assert_eq(cache.stats.rule_plan_loads, 2)
+    assert_eq(has_trunc_warning(loaded2), (true, true))
+    assert_eq(ws2.unwrap().bundles.get("kb").unwrap().truncated, true)
+
+    // 3. Shrink back below the 4-file limit (3 files): Layer 1 invalidates and clears warning
+    @fs.remove("\{ws_dir}/kb/doc-2.md")
+    @fs.remove("\{ws_dir}/kb/doc-3.md")
+    let (loaded3, ws3) = cache.load_or_refresh_workspace(
+      workspace_id=ws_id,
+      paths,
+      Listings(paths),
+      limits~,
+      extensions~,
+      force_rehash=false,
+      max_bundle_files=4,
+    )
+    assert_eq(cache.stats.rule_plan_loads, 3)
+    assert_eq(has_trunc_warning(loaded3), (false, false))
+    assert_eq(ws3.unwrap().bundles.get("kb").unwrap().truncated, false)
+  })
+}

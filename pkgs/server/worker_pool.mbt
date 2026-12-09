@@ -83,6 +83,7 @@ priv struct WorkerSlot {
   mut supervisor : @core.WorkerSupervisor
   mut session : &WorkerSession?
   mut spawn_in_flight : Bool
+  mut spawn_task : @async.Task[Unit]?
   mut session_gen : Int64
   mut idle_gen : Int64
   mut backoff_gen : Int64
@@ -112,6 +113,7 @@ fn WorkerSlot::WorkerSlot(
     supervisor: @core.WorkerSupervisor(spec~),
     session: None,
     spawn_in_flight: false,
+    spawn_task: None,
     session_gen: 0L,
     idle_gen: 0L,
     backoff_gen: 0L,
@@ -188,15 +190,26 @@ async fn WorkerSlot::apply_actions(
         let app_version = self.app_version
         let call_timeout_ms = self.spec.call_timeout().to_millis()
         let stop_grace_ms = self.spec.stop_grace().to_millis()
-        group.spawn_bg(no_wait=true, () => {
-          let spawned : Result[&WorkerSession, WorkerTransportError] = Ok(
+        let task = group.spawn(no_wait=true, () => {
+          let mut notified = false
+          defer (if !notified {
+            self.push(
+              HandshakeFailed(
+                session_gen=gen,
+                reason="worker startup cancelled",
+              ),
+            )
+          })
+          let spawned : Result[&WorkerSession, String] = Ok(
             driver.spawn(slot=slot_index),
           ) catch {
-            err => Err(err)
+            err => Err(reason_of(err))
           }
           match spawned {
-            Err(err) =>
-              self.push(HandshakeFailed(session_gen=gen, reason=err.message()))
+            Err(reason) => {
+              notified = true
+              self.push(HandshakeFailed(session_gen=gen, reason~))
+            }
             Ok(session) => {
               let mut handed_off = false
               defer (if !handed_off {
@@ -223,6 +236,7 @@ async fn WorkerSlot::apply_actions(
               match hs {
                 Ok(_) => {
                   handed_off = true
+                  notified = true
                   self.push(HandshakeOk(session_gen=gen, session~))
                 }
                 Err(reason) => {
@@ -230,12 +244,14 @@ async fn WorkerSlot::apply_actions(
                   @async.protect_from_cancel(() => {
                     ignore(teardown_session(session, stop_grace_ms))
                   })
+                  notified = true
                   self.push(HandshakeFailed(session_gen=gen, reason~))
                 }
               }
             }
           }
         })
+        self.spawn_task = Some(task)
       }
       DispatchCall(call_id~) => {
         guard self.session is Some(session) else {
@@ -316,7 +332,12 @@ async fn WorkerSlot::apply_actions(
             })
           }
           None =>
-            if !self.spawn_in_flight {
+            if self.spawn_in_flight {
+              if self.spawn_task is Some(task) {
+                self.spawn_task = None
+                task.cancel()
+              }
+            } else {
               let gen = self.session_gen
               self.push(ProcessExited(session_gen=gen, code=0))
             }
@@ -393,6 +414,10 @@ async fn WorkerSlot::apply_actions(
 async fn WorkerSlot::run(self : WorkerSlot) -> Unit noraise {
   let grace_ms = self.spec.stop_grace().to_millis()
   defer (@async.protect_from_cancel(() => {
+    if self.spawn_task is Some(task) {
+      self.spawn_task = None
+      task.cancel()
+    }
     if self.session is Some(session) {
       self.session = None
       ignore(teardown_session(session, grace_ms))
@@ -439,6 +464,7 @@ async fn WorkerSlot::run(self : WorkerSlot) -> Unit noraise {
         HandshakeOk(session_gen~, session~) => {
           if session_gen == self.session_gen {
             self.spawn_in_flight = false
+            self.spawn_task = None
           }
           if session_gen != self.session_gen ||
             !(self.supervisor.state() is Starting) {
@@ -468,6 +494,7 @@ async fn WorkerSlot::run(self : WorkerSlot) -> Unit noraise {
         HandshakeFailed(session_gen~, reason~) =>
           if session_gen == self.session_gen {
             self.spawn_in_flight = false
+            self.spawn_task = None
             match self.supervisor.state() {
               ShuttingDown(..) => {
                 let (next_sup, actions) = self.supervisor.step(
