@@ -7,6 +7,7 @@ priv enum FakeBehavior {
   OversizedReplyError
   SlowEcho(Int32)
   SlowHandshake(Int32)
+  GateFirst(Ref[Bool], @cond_var.Cond, Ref[Bool], @cond_var.Cond)
 }
 
 ///|
@@ -122,6 +123,34 @@ impl WorkerSession for FakeWorkerSession with fn send_request(self, envelope) {
           )
         SlowEcho(delay_ms) => {
           @async.sleep(delay_ms)
+          ignore(
+            self.pending_replies.try_put(
+              Ok(
+                Reply(
+                  id~,
+                  reply=Ok(
+                    Json::object(
+                      Map([
+                        ("op", Json::string(req.op.wire_name())),
+                        ("pid", Json::number(self.pid_val.to_double())),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+            ) catch {
+              _ => false
+            },
+          )
+        }
+        GateFirst(started, started_cond, released, release_cond) => {
+          if !started.val {
+            started.val = true
+            started_cond.broadcast()
+            while !released.val {
+              release_cond.wait()
+            }
+          }
           ignore(
             self.pending_replies.try_put(
               Ok(
@@ -309,38 +338,52 @@ async test "WorkerPool lazy start, crash recovery, and oversized reply without r
 
 ///|
 async test "WorkerPool Interactive priority preempts queued Batch board calls" {
-  let driver = FakeWorkerDriver::new(SlowEcho(80))
+  let started = Ref(false)
+  let started_cond = @cond_var.Cond()
+  let released = Ref(false)
+  let release_cond = @cond_var.Cond()
+  let driver = FakeWorkerDriver::new(
+    GateFirst(started, started_cond, released, release_cond),
+  )
   @async.with_task_group(group => {
     let pool = WorkerPool(group, driver as &WorkerDriver, app_version="0.12.0")
-    let order : Array[@core.WorkerOp] = []
     @async.with_task_group(calls => {
-      // Call 1 (Batch intent) occupies the single worker
+      // Call 1 (Batch intent) occupies the single worker and blocks on the gate
       calls.spawn_bg(() => {
         ignore(pool.call(Batch, pool_test_request("ws-1", ListWorkspaceIntent)))
-        order.push(ListWorkspaceIntent)
       })
-      @async.sleep(15)
-      // Calls 2 & 3 (Batch dictionary & sdlc) queue behind intent
+      while !started.val {
+        started_cond.wait()
+      }
+      // Calls 2 & 3 (Batch dictionary & sdlc) queue behind intent in FIFO order
       calls.spawn_bg(() => {
         ignore(
           pool.call(Batch, pool_test_request("ws-1", ListWorkspaceDictionary)),
         )
-        order.push(ListWorkspaceDictionary)
       })
+      while pool.slots[0].pending.length() < 2 {
+        @async.sleep(1)
+      }
       calls.spawn_bg(() => {
         ignore(
           pool.call(Batch, pool_test_request("ws-1", EvaluateWorkspaceSdlc)),
         )
-        order.push(EvaluateWorkspaceSdlc)
       })
-      @async.sleep(10)
-      // Call 4 (Interactive read_resource_view) jumps ahead of queued dict & sdlc
+      while pool.slots[0].pending.length() < 3 {
+        @async.sleep(1)
+      }
+      // Call 4 (Interactive read_resource_view) queues last, then jumps ahead
       calls.spawn_bg(() => {
         ignore(
           pool.call(Interactive, pool_test_request("ws-1", ReadResourceView)),
         )
-        order.push(ReadResourceView)
       })
+      while pool.slots[0].pending.length() < 4 {
+        @async.sleep(1)
+      }
+      // Release Call 1 so the supervisor drains Interactive before Batch FIFO
+      released.val = true
+      release_cond.broadcast()
     })
     assert_eq(driver.dispatch_log.map(p => p.1), [
       ListWorkspaceIntent,
@@ -532,7 +575,9 @@ async test "WorkerPool tears down child cleanly on shutdown during Starting and 
         },
       )
     })
-    @async.sleep(20)
+    while driver1.sessions.is_empty() {
+      @async.sleep(1)
+    }
     pool.shutdown()
     assert_eq(driver1.sessions.length(), 1)
     assert_eq(driver1.sessions[0].exited.val, true)
