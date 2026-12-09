@@ -72,6 +72,51 @@ pub fn time_text(time : @app.UnixMillis) -> String {
 }
 
 ///|
+/// The name of the kind of a run in a `delivery.run` record.
+fn run_kind_name(kind : @app.RunKind) -> String {
+  match kind {
+    Spike => "spike"
+    Campaign => "campaign"
+    Change => "change"
+    Branch => "branch"
+  }
+}
+
+///|
+/// The name of the health of a run in a `delivery.run` record.
+fn run_health_name(health : @app.RunHealth) -> String {
+  match health {
+    OffPlan => "off_plan"
+    Stuck => "stuck"
+    Drifting => "drifting"
+    OnPlan => "on_plan"
+    Idle => "idle"
+  }
+}
+
+///|
+/// The pull request of a run: `unknown` with the reason, `none`, or `open` with
+/// the pull request.
+fn run_pull_request_json(record : DeliveryRunRecord) -> Json {
+  match (record.pull_requests, record.run.pull_request) {
+    (Unknown(reason), _) =>
+      Json::object({
+        "state": Json::string("unknown"),
+        "reason": Json::string(reason),
+      })
+    (Known(_), None) => Json::object({ "state": Json::string("none") })
+    (Known(_), Some(pr)) =>
+      Json::object({
+        "state": Json::string("open"),
+        "number": int_json(pr.number.to_int()),
+        "title": Json::string(pr.title),
+        "draft": Json::boolean(pr.draft),
+        "url": Json::string(pr.url),
+      })
+  }
+}
+
+///|
 /// The fields of the record, as the object under its key.
 pub fn Record::payload(self : Record) -> Json {
   let fields : Map[String, Json] = Map([])
@@ -354,6 +399,20 @@ pub fn Record::payload(self : Record) -> Json {
       fields["warned"] = int_json(s.warned.to_int())
       fields["failed"] = int_json(s.failed.to_int())
       fields["ok"] = Json::boolean(s.ok)
+    }
+    DeliveryRun(d) => {
+      let run = d.run
+      fields["project"] = d.project.to_json()
+      fields["name"] = run.name.to_json()
+      fields["kind"] = Json::string(run_kind_name(run.kind))
+      fields["health"] = Json::string(run_health_name(run.health))
+      put_some(fields, "branch", run.branch.map(b => b.to_json()))
+      fields["tasks"] = Json::array(
+        run.changes.iter().map(c => c.to_json()).collect(),
+      )
+      put_some(fields, "size", run.size.map(s => s.to_json()))
+      fields["last_commit_at"] = Json::string(time_text(run.last_commit_at))
+      fields["pull_request"] = run_pull_request_json(d)
     }
     Error(e) => {
       fields["message"] = Json::string(e.message)

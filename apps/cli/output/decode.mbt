@@ -416,6 +416,132 @@ fn Fields::bundle_container(
 }
 
 ///|
+/// An object field that the contracts decode, such as the size of a run.
+fn[T : @json.FromJson] Fields::decoded(
+  self : Fields,
+  key : String,
+  json : Json,
+  what : String,
+) -> T raise LineError {
+  @json.from_json(json) catch {
+    _ => raise self.fail(key, "is not \{what}")
+  }
+}
+
+///|
+fn Fields::run_kind(self : Fields) -> @app.RunKind raise LineError {
+  match self.text("kind") {
+    "spike" => Spike
+    "campaign" => Campaign
+    "change" => Change
+    "branch" => Branch
+    other =>
+      raise self.fail(
+        "kind",
+        "`\{other}` is not spike, campaign, change or branch",
+      )
+  }
+}
+
+///|
+fn Fields::run_health(self : Fields) -> @app.RunHealth raise LineError {
+  match self.text("health") {
+    "off_plan" => OffPlan
+    "stuck" => Stuck
+    "drifting" => Drifting
+    "on_plan" => OnPlan
+    "idle" => Idle
+    other =>
+      raise self.fail(
+        "health",
+        "`\{other}` is not off_plan, stuck, drifting, on_plan or idle",
+      )
+  }
+}
+
+///|
+/// The pull request of a run, and whether the server knows the pull requests.
+/// The head of an open pull request is the branch of the run.
+fn Fields::run_pull_request(
+  self : Fields,
+  branch : @app.LineName?,
+) -> (@app.PullRequestState, @app.PullRequest?) raise LineError {
+  let key = "pull_request"
+  guard self.fields.get(key) is Some(Object(pr)) else {
+    raise self.fail(key, "is not an object")
+  }
+  let f : Fields = { record_type: self.record_type, fields: pr, }
+  match f.text("state") {
+    "unknown" => (Unknown(f.text("reason")), None)
+    "none" => (Known(GhCli), None)
+    "open" => {
+      guard branch is Some(head_branch) else {
+        raise self.fail(key, "is open, but the run has no branch")
+      }
+      let n = f.int("number")
+      let number = @app.PullRequestNumber(n) catch {
+        _ => raise self.fail(key, "the number \{n} is not 1 or more")
+      }
+      let pull_request : @app.PullRequest = {
+        number,
+        title: f.text("title"),
+        draft: f.bool("draft"),
+        url: f.text("url"),
+        head_branch,
+      }
+      (Known(GhCli), Some(pull_request))
+    }
+    other =>
+      raise self.fail(key, "the state `\{other}` is not unknown, none or open")
+  }
+}
+
+///|
+fn Fields::delivery_run(self : Fields) -> DeliveryRunRecord raise LineError {
+  let project = self.project_id("project", self.text("project"))
+  let name_text = self.text("name")
+  let name = @app.RunName(name_text) catch {
+    _ => raise self.fail("name", "`\{name_text}` is not a run name")
+  }
+  let branch = match self.text_opt("branch") {
+    None => None
+    Some(text) =>
+      Some(
+        @app.LineName(text) catch {
+          _ => raise self.fail("branch", "`\{text}` is not a branch name")
+        },
+      )
+  }
+  let changes : Array[@app.ChangeTasks] = self
+    .array("tasks")
+    .map(json => self.decoded("tasks", json, "the tasks of a change"))
+  let size : @app.RunSize? = match self.fields.get("size") {
+    None | Some(Null) => None
+    Some(json) => Some(self.decoded("size", json, "the size of a run"))
+  }
+  let last_commit_at = self.time_of(
+    "last_commit_at",
+    self.text("last_commit_at"),
+  )
+  let (pull_requests, pull_request) = self.run_pull_request(branch)
+  let kind = self.run_kind()
+  let health = self.run_health()
+  let run = @app.Run(
+    name~,
+    kind~,
+    branch~,
+    changes=ReadOnlyArray::from_array(changes),
+    size~,
+    last_commit_at~,
+    pull_request~,
+    health~,
+  ) catch {
+    InvalidRun(..) => raise self.fail("name", "the facts are not a run")
+  }
+  { project, run, pull_requests, }
+}
+
+///|
 fn decode_record(
   record_type : RecordType,
   fields : Map[String, Json],
@@ -834,6 +960,7 @@ fn decode_record(
         failed: f.count("failed"),
         ok: f.bool("ok"),
       })
+    DeliveryRunType => DeliveryRun(f.delivery_run())
     ErrorType =>
       Error({ message: f.text("message"), path: f.text_opt("path"), })
   }

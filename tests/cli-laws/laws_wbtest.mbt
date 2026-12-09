@@ -365,8 +365,96 @@ fn RecordCase::time(self : RecordCase, i : Int32) -> @app.UnixMillis {
 }
 
 ///|
+/// A run of each kind and health, with or without a branch, and a pull request
+/// only when the server knows the pull requests.
+fn RecordCase::delivery_run(self : RecordCase) -> @output.Record {
+  let kinds : Array[@app.RunKind] = [Spike, Campaign, Change, Branch]
+  let healths = @app.run_healths
+  let change_names = ["add-a", "fix-b", "add-shell-strip-and-home"]
+  let change = (i : Int32) => {
+    @app.ChangeName(change_names[self.pick(i, change_names.length())]) catch {
+      _ => panic()
+    }
+  }
+  let tasks = (i : Int32) => {
+    let total = self.pick(i, 200)
+    @app.ChangeTasks(change(i + 1), ticked=self.pick(i + 2, total + 1), total~) catch {
+      _ => panic()
+    }
+  }
+  let pull_requests : @app.PullRequestState = if self.pick(1, 2) == 0 {
+    Known(GhCli)
+  } else {
+    Unknown(self.text(2))
+  }
+  let health = healths[self.pick(3, healths.length())]
+  let last_commit_at = self.time(4)
+  let run = if self.pick(6, 3) == 0 {
+    let only = tasks(7)
+    @app.Run(
+      name=@app.RunName::of_change(only.change),
+      kind=Change,
+      branch=None,
+      changes=[only],
+      size=None,
+      last_commit_at~,
+      pull_request=None,
+      health~,
+    ) catch {
+      _ => panic()
+    }
+  } else {
+    let branch = @app.LineName(
+      ["feat/billing", "campaign/wave-a", "spike/idea"][self.pick(7, 3)],
+    ) catch {
+      _ => panic()
+    }
+    let commits = self.pick(8, 50) + 1
+    let requirement_lines = self.pick(9, 1000)
+    let size = @app.RunSize(
+      commits~,
+      requirement_lines~,
+      delivery_lines=self.pick(10, 5000),
+      commits_after_delivery=self.pick(11, commits + 1),
+      requirement_lines_after_delivery=self.pick(12, requirement_lines + 1),
+    ) catch {
+      _ => panic()
+    }
+    let pull_request : @app.PullRequest? = if pull_requests is Known(_) &&
+      self.pick(13, 2) == 0 {
+      Some({
+        number: @app.PullRequestNumber(self.pick(14, 9999) + 1) catch {
+          _ => panic()
+        },
+        title: self.text(15),
+        draft: self.pick(16, 2) == 0,
+        url: "https://github.com/acme/payments/pull/7",
+        head_branch: branch,
+      })
+    } else {
+      None
+    }
+    @app.Run(
+      name=@app.RunName::of_branch(branch),
+      kind=kinds[self.pick(17, kinds.length())],
+      branch=Some(branch),
+      changes=ReadOnlyArray::from_array(
+        Array::makei(self.pick(18, 3), j => tasks(19 + 3 * j)),
+      ),
+      size=Some(size),
+      last_commit_at~,
+      pull_request~,
+      health~,
+    ) catch {
+      _ => panic()
+    }
+  }
+  DeliveryRun({ project: self.project_id(30), run, pull_requests, })
+}
+
+///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 20) {
+  match self.pick(0, 21) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -697,6 +785,7 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         ),
         copied: self.pick(7, 2) == 0,
       })
+    19 => self.delivery_run()
     _ => Error({ message: self.text(1), path: self.text_opt(2), })
   }
 }

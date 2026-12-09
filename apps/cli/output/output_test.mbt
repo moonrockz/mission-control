@@ -610,3 +610,143 @@ test "a discovery limit record needs a known limit_kind" {
     ),
   )
 }
+
+///|
+/// A campaign run on a branch, with its pull request when `pull_request` is
+/// true.
+fn campaign_run(pull_request~ : Bool) -> @app.Run raise {
+  let branch = @app.LineName("campaign/extensions-wave-a")
+  @app.Run(
+    name=@app.RunName("extensions-wave-a"),
+    kind=Campaign,
+    branch=Some(branch),
+    changes=[
+      @app.ChangeTasks(@app.ChangeName("add-a"), ticked=4, total=100),
+      @app.ChangeTasks(@app.ChangeName("add-b"), ticked=3, total=28),
+    ],
+    size=Some(
+      @app.RunSize(
+        commits=12,
+        requirement_lines=400,
+        delivery_lines=900,
+        commits_after_delivery=6,
+        requirement_lines_after_delivery=237,
+      ),
+    ),
+    last_commit_at=@app.UnixMillis(1764756672345L),
+    pull_request=if pull_request {
+      Some({
+        number: @app.PullRequestNumber(121),
+        title: "Extensions wave A",
+        draft: true,
+        url: "https://github.com/acme/payments/pull/121",
+        head_branch: branch,
+      })
+    } else {
+      None
+    },
+    health=OffPlan,
+  )
+}
+
+///|
+test "the lines of the run list command" {
+  let text = record => @output.Line(record).to_text()
+  let open : @output.Record = DeliveryRun({
+    project: project_id(),
+    run: campaign_run(pull_request=true),
+    pull_requests: Known(GhCli),
+  })
+  inspect(
+    text(open),
+    content=(
+      #|{"v":"0.1.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"extensions-wave-a","kind":"campaign","health":"off_plan","branch":"campaign/extensions-wave-a","tasks":[{"change":"add-a","ticked":4,"total":100},{"change":"add-b","ticked":3,"total":28}],"size":{"commits":12,"requirement_lines":400,"delivery_lines":900,"commits_after_delivery":6,"requirement_lines_after_delivery":237},"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":{"state":"open","number":121,"title":"Extensions wave A","draft":true,"url":"https://github.com/acme/payments/pull/121"}}}
+    ),
+  )
+  let change : @output.Record = DeliveryRun({
+    project: project_id(),
+    run: @app.Run(
+      name=@app.RunName("add-factory-situation-ledger"),
+      kind=Change,
+      branch=None,
+      changes=[
+        @app.ChangeTasks(
+          @app.ChangeName("add-factory-situation-ledger"),
+          ticked=13,
+          total=13,
+        ),
+      ],
+      size=None,
+      last_commit_at=@app.UnixMillis(1764756672345L),
+      pull_request=None,
+      health=Stuck,
+    ),
+    pull_requests: Unknown("gh is not installed"),
+  })
+  inspect(
+    text(change),
+    content=(
+      #|{"v":"0.1.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"add-factory-situation-ledger","kind":"change","health":"stuck","tasks":[{"change":"add-factory-situation-ledger","ticked":13,"total":13}],"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":{"state":"unknown","reason":"gh is not installed"}}}
+    ),
+  )
+  let none : @output.Record = DeliveryRun({
+    project: project_id(),
+    run: campaign_run(pull_request=false),
+    pull_requests: Known(GhCli),
+  })
+  for record in [open, change, none] {
+    assert_eq(@output.Line::parse(text(record)).record(), record)
+  }
+  assert_true(text(none).contains("\"pull_request\":{\"state\":\"none\"}"))
+}
+
+///|
+test "the record key of a run is delivery.run, which is not reserved" {
+  inspect(@output.RecordType::DeliveryRunType.key(), content="delivery.run")
+  assert_false(
+    @output.reserved_keys.contains(@output.RecordType::DeliveryRunType.key()),
+  )
+  assert_eq(@output.RecordType::of_key("delivery.run"), Some(DeliveryRunType))
+  // A line with the reserved key `run` holds no record.
+  assert_eq(refusal("{\"v\":\"0.1.0\",\"run\":{}}"), Some(NoRecordKey))
+}
+
+///|
+test "a delivery.run line with a value that breaks a rule is refused" {
+  let base = "\"project\":\"urn:mc:proj:a-01234567\",\"name\":\"a\",\"tasks\":[],\"last_commit_at\":\"2025-12-03T10:11:12Z\""
+  for
+    item in [
+      (
+        "\"kind\":\"wave\",\"health\":\"idle\",\"branch\":\"a\",\"size\":{\"commits\":0,\"requirement_lines\":0,\"delivery_lines\":0,\"commits_after_delivery\":0,\"requirement_lines_after_delivery\":0},\"pull_request\":{\"state\":\"none\"}",
+        "kind",
+      ),
+      (
+        "\"kind\":\"branch\",\"health\":\"late\",\"branch\":\"a\",\"size\":{\"commits\":0,\"requirement_lines\":0,\"delivery_lines\":0,\"commits_after_delivery\":0,\"requirement_lines_after_delivery\":0},\"pull_request\":{\"state\":\"none\"}",
+        "health",
+      ),
+      (
+        "\"kind\":\"branch\",\"health\":\"idle\",\"branch\":\"a\",\"size\":{\"commits\":-1,\"requirement_lines\":0,\"delivery_lines\":0,\"commits_after_delivery\":0,\"requirement_lines_after_delivery\":0},\"pull_request\":{\"state\":\"none\"}",
+        "size",
+      ),
+      (
+        "\"kind\":\"branch\",\"health\":\"idle\",\"branch\":\"a\",\"size\":{\"commits\":0,\"requirement_lines\":0,\"delivery_lines\":0,\"commits_after_delivery\":0,\"requirement_lines_after_delivery\":0},\"pull_request\":{\"state\":\"merged\"}",
+        "pull_request",
+      ),
+      (
+        "\"kind\":\"branch\",\"health\":\"idle\",\"pull_request\":{\"state\":\"open\",\"number\":1,\"title\":\"t\",\"draft\":false,\"url\":\"u\"}",
+        "pull_request",
+      ),
+      // A branch run needs a size.
+      (
+        "\"kind\":\"branch\",\"health\":\"idle\",\"branch\":\"a\",\"pull_request\":{\"state\":\"none\"}",
+        "name",
+      ),
+    ] {
+    let (fields, field) = item
+    let text = "{\"v\":\"0.1.0\",\"delivery.run\":{\{base},\{fields}}}"
+    guard refusal(text) is Some(InvalidField(DeliveryRunType, name, _)) else {
+      fail("no refusal: \{text}")
+    }
+    assert_eq(name, field)
+  }
+}
