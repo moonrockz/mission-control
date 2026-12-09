@@ -31,6 +31,7 @@ import {
   "moonbitlang/async/http",
   "moonbitlang/async/os_error",
   "moonbitlang/async/process",
+  "moonbitlang/async/semaphore",
   "moonbitlang/async/signal",
   "moonbitlang/async/socket",
   "moonbitlang/async/stdio",

@@ -180,6 +180,12 @@ random bytes, and gives them to the package.
 - `Inquiry[T]`, `VcsBackend`, `Backends`, `MetadataDeriver`, and `MetadataDerivers` provide pure 4-target extension points answered by the single async `Machine` boundary (`RealMachine` / `FakeMachine`) in the root package. `pkgs/server/backends/git` implements `GitBackend` and `GitMetadataDeriver`.
 - `SourceAdapter`, `SourceAdapters`, `MountProvider`, `MountProviders`, `compose_workspace_sources`, and `load_workspace_mounts` provide pure 4-target workspace source discovery and trust-isolated `workspace.mounts` resolution answered by `Machine::look`, `Machine::names`, `Machine::read_file` (1 MiB cap), and `Machine::real_path`. `serve` captures an explicit `HostEnv` snapshot once at startup for `list_workspace_sources`.
 
+### Runs and GitHub
+
+- `base_plan`, `candidate_plan` and `run_fact_plan` describe the Git reads of `list_runs` as `Inquiry` values (design RUN-2, RUN-4), and `fold_runs` makes the reply. Each call gets `--no-optional-locks`, `-c core.quotePath=true`, `-c log.showSignature=false` and `-c color.ui=false`, and names commits by object ID. The server never runs `git fetch`.
+- `GitHubSource` is the port for GitHub (design GH-1). `GhCliSource` runs `gh pr list` and `gh auth status`, and reads only the fields that the rules need. `pull_request_report` makes a `GitHubReport`: `Known` with the open pull requests and the merges, or `Unknown` with the reason.
+- In the root package, `derive_runs` runs the plans with at most `max_tools_at_a_time` (8) tools at a time. The app keeps the `GitHubReport` of each project for 60 seconds, also a failure. `RealMachine::run` accepts `gh` only as `gh pr list` or `gh auth status` without the option that prints the token, and gives each tool an empty standard input, `GH_PROMPT_DISABLED=1`, `GIT_TERMINAL_PROMPT=0` and no console window.
+
 ### Bundle discovery
 
 `list_workspace_sources` also gives the knowledge bundles of a workspace. A bundle is a folder of documents. The server searches the workspace root and the root of each available mount that has the `knowledge-base` role. Each of these is a scope.

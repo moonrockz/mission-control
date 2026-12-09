@@ -68,6 +68,7 @@ async test "RealMachine::look and names time out without stalling on hung reads"
       let machine : RealMachine = {
         spawn: run => reads.spawn_bg(run, no_wait=true),
         timeout: MachineTimeout::MachineTimeout(50),
+        tool_env: Map([]),
         read_kind: async fn(_) -> @core.Looked noraise {
           while !done.val {
             release.wait()
@@ -190,6 +191,92 @@ async test "RealMachine::real_path resolves canonical folders and reports Missin
       assert_eq(
         machine.real_path(@core.FolderPath::FolderPath(missing, platform)),
         @core.RealPathAnswer::Missing,
+      )
+    })
+  })
+}
+
+///|
+/// A call of `program` with `args` in a folder of the test.
+fn tool_call(program : String, args : Array[String]) -> @core.ToolCall raise {
+  {
+    program: @core.ToolName::ToolName(program),
+    args: ReadOnlyArray::from_array(args),
+    cwd: @core.FolderPath::FolderPath("/repo", Linux),
+  }
+}
+
+///|
+test "the machine refuses gh calls that can write or show a token, and unknown tools" {
+  let refused = [
+    ("gh", ["pr", "merge", "12"]),
+    ("gh", ["api", "repos/o/r"]),
+    ("gh", ["auth", "token"]),
+    ("gh", ["auth", "status", "--show-token"]),
+    ("gh", ["auth", "status", "--show-token=true"]),
+    ("gh", ["auth", "status", "-t"]),
+    ("gh", ["auth", "status", "-at"]),
+    ("gh", ["--repo", "o/r", "pr", "list"]),
+    ("gh", []),
+    ("sh", ["-c", "true"]),
+    ("curl", ["https://example.com"]),
+  ]
+  for item in refused {
+    let call = tool_call(item.0, item.1)
+    assert_true(
+      tool_refusal(call) is Some(_),
+      msg="\{item.0} \{item.1.join(" ")} is refused",
+    )
+  }
+  assert_eq(
+    tool_refusal(tool_call("sh", ["-c", "true"])),
+    Some("tool \"sh\" is not in the allowed tool list"),
+  )
+}
+
+///|
+test "the machine accepts gh pr list, gh auth status and git" {
+  let accepted = [
+    (
+      "gh",
+      [
+        "pr", "list", "--state", "open", "--limit", "100", "--json", "number,title",
+      ],
+    ),
+    ("gh", ["auth", "status"]),
+    (
+      "gh",
+      [
+        "auth", "status", "--active", "--hostname", "github.com", "--json", "hosts",
+      ],
+    ),
+    ("git", ["status"]),
+  ]
+  for item in accepted {
+    assert_eq(tool_refusal(tool_call(item.0, item.1)), None)
+  }
+}
+
+///|
+async test "RealMachine::run gives a tool an empty standard input" {
+  with_limited_folder("mc-machine-stdin-", async fn(folder) {
+    let cwd = @core.FolderPath::FolderPath(folder, test_platform())
+    @async.with_task_group(async fn(reads) {
+      let machine = RealMachine::RealMachine(reads)
+      // `git hash-object --stdin` reads the standard input to its end. With
+      // the input of a terminal it would wait, and the call would time out.
+      let answer = machine.run({
+        program: @core.ToolName::git(),
+        args: ["hash-object", "--stdin"],
+        cwd,
+      })
+      assert_eq(
+        answer,
+        Exited(
+          code=0,
+          stdout="e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\n",
+          stderr="",
+        ),
       )
     })
   })

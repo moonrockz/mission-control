@@ -35,6 +35,8 @@ pub fn size_of(ArrayView[Commit]) -> @app.RunSize raise @app.RunSizeError
 
 pub fn tasks_path(@app.ChangeName) -> String
 
+pub fn unquote_path(String) -> String?
+
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror LogError {

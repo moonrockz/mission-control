@@ -8,6 +8,7 @@ import {
   "moonrockz/intent",
   "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server/runs",
   "moonrockz/moon-lander-config",
   "moonrockz/numerics",
   "moonrockz/okf",
@@ -27,6 +28,8 @@ pub fn agent_action_target_kind(@app.AgentActionTargetDto) -> @app.AgentActionTa
 
 pub fn audit_intent_prose(ReadOnlyArray[@app.WireDictionaryConcept], @app.WorkspaceIntent) -> ReadOnlyArray[@app.WireTermAuditFinding]
 
+pub fn base_plan(FolderPath) -> Inquiry[Result[RunsBase, RunsUnavailable]]
+
 pub fn base_purpose_classifiers() -> Array[&@view.Classifier]
 
 pub let base_purpose_pack_yaml : String
@@ -38,6 +41,8 @@ pub fn build_workspace_rule_plan(workspace~ : @app.WorkspaceId, scope~ : @app.Wi
 pub fn builtin_agent_actions() -> Array[@app.AgentActionDescriptorDto]
 
 pub fn bundle_location_key(String) -> String
+
+pub fn candidate_plan(FolderPath, RunsBase) -> Array[Inquiry[Result[CandidateFact, RunsUnavailable]]]
 
 pub fn change_result_to_wire(@packs.ChangeResult) -> @app.WireChangeResult
 
@@ -108,6 +113,8 @@ pub fn extra_classifiers_from_plan(@packs.RulePlan, bundle? : @okf.Bundle, doc? 
 pub fn extract_single_file_proposal(@json.Json?, String, platform? : Platform, max_bytes? : Int32, max_depth? : Int32) -> ExtractedSingleFileProposal raise ProposalParseError
 
 pub fn fnv1a_32_hex(String) -> String
+
+pub fn fold_runs(RunsBase, RunCandidates, ArrayView[RunFact], GitHubReport, now~ : @app.UnixMillis) -> @app.ProjectRuns
 
 pub fn format_plan_merge_problems(@packs.RulePlan) -> Array[String]
 
@@ -191,9 +198,15 @@ pub fn pack_rego_rule_context(target~ : @app.AgentActionTargetDto, target_rel_pa
 
 pub fn pack_resolve_findings_context(target~ : @app.AgentActionTargetDto, target_rel_path~ : AuthoringRelPath, prompt~ : String, finding~ : ResolvedFindingContext, full_document~ : String, ears_guidance? : String, extra_sections? : ArrayView[ContextSection], budget_bytes? : Int32, include_proposal_schema? : Bool) -> PackedAuthoringContext raise ContextPackError
 
+pub fn parse_active_login(String) -> GitHubLogin? raise GhOutputError
+
 pub fn parse_committed_project_kb_settings(ArrayView[(String, String)]) -> CommittedProjectKbConfig
 
+pub fn parse_merges(String) -> ReadOnlyArray[@app.Merge] raise GhOutputError
+
 pub fn parse_offset_datetime(String) -> @app.UnixMillis raise TimestampError
+
+pub fn parse_open_pull_requests(String) -> ReadOnlyArray[OpenPullRequest] raise GhOutputError
 
 pub fn parse_workflow_toml(String, origin? : String) -> (@app.WireWorkflowConfig, Array[String])
 
@@ -201,7 +214,11 @@ pub fn planned_rule_to_wire(@packs.PlannedRule, policy_key~ : String, finding_co
 
 pub fn project_id_of(Anchor) -> @app.ProjectId
 
+pub fn pull_request_report(&GitHubSource, FolderPath, now~ : @app.UnixMillis) -> Inquiry[GitHubReport]
+
 pub fn raw_byte_fingerprint(Bytes) -> String
+
+pub let recent_merge_window_millis : Int64
 
 pub fn refusal_reason_to_wire(@packs.RefusalReason) -> @app.WireRefusalReason
 
@@ -230,6 +247,8 @@ pub fn rule_layer_to_wire(@packs.LayerOrigin) -> @app.WireRuleLayer
 pub fn rule_problem_to_wire(@scoring.RuleProblem) -> @app.WireRuleProblem
 
 pub fn rule_severity_to_wire(@okf.Severity) -> @app.WireRuleSeverity
+
+pub fn run_fact_plan(FolderPath, RunsBase, RunCandidates) -> Array[Inquiry[Result[RunFact, RunsUnavailable]]]
 
 pub fn same_relative_path(AuthoringRelPath, AuthoringRelPath, Platform) -> Bool
 
@@ -383,6 +402,22 @@ pub(all) suberror FolderPathError {
   EmptyPath
   RelativePath(String)
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror GhOutputError {
+  GhOutputError(String)
+}
+pub fn GhOutputError::equal(Self, Self) -> Bool
+pub fn GhOutputError::not_equal(Self, Self) -> Bool
+pub fn GhOutputError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror GitHubLoginError {
+  InvalidGitHubLogin(text~ : String, rule~ : GitHubLoginRule)
+}
+pub fn GitHubLoginError::equal(Self, Self) -> Bool
+pub fn GitHubLoginError::not_equal(Self, Self) -> Bool
+pub fn GitHubLoginError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror OpenWorkspaceError {
@@ -760,6 +795,16 @@ pub fn BaseFolder::not_equal(Self, Self) -> Bool
 pub fn BaseFolder::of_env(Platform, Map[String, String]) -> Self raise BaseFolderError
 pub fn BaseFolder::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) struct BranchTip {
+  name : @app.LineName
+  tip : @app.RevisionId
+  committed_at : @app.UnixMillis
+}
+pub fn BranchTip::equal(Self, Self) -> Bool
+pub fn BranchTip::not_equal(Self, Self) -> Bool
+pub fn BranchTip::to_repr(Self) -> @debug.Repr
+
 pub(all) struct BundleCandidate {
   location : @app.BundleLocation
 }
@@ -773,6 +818,15 @@ pub(all) struct BundleScope {
   access : @app.SourceAccess
   root_name : @app.SourceName
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CandidateFact {
+  Branches(ReadOnlyArray[BranchTip])
+  BaseChanges(ReadOnlyArray[@app.ChangeName])
+}
+pub fn CandidateFact::equal(Self, Self) -> Bool
+pub fn CandidateFact::not_equal(Self, Self) -> Bool
+pub fn CandidateFact::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Checkout {
@@ -1188,6 +1242,61 @@ pub fn GateSpec::equal(Self, Self) -> Bool
 pub fn GateSpec::not_equal(Self, Self) -> Bool
 pub fn GateSpec::to_repr(Self) -> @debug.Repr
 
+pub(all) struct GhCliSource {
+}
+pub fn GhCliSource::active_login(Self, FolderPath) -> Inquiry[Result[GitHubLogin, GitHubFailure]]
+pub fn GhCliSource::adapter(Self) -> @app.GitHubAdapter
+pub fn GhCliSource::login_arguments() -> Array[String]
+pub fn GhCliSource::merged_arguments(@app.UnixMillis) -> Array[String]
+pub fn GhCliSource::merged_pull_requests(Self, FolderPath, since~ : @app.UnixMillis) -> Inquiry[Result[ReadOnlyArray[@app.Merge], GitHubFailure]]
+pub fn GhCliSource::open_arguments() -> Array[String]
+pub fn GhCliSource::open_pull_requests(Self, FolderPath) -> Inquiry[Result[ReadOnlyArray[OpenPullRequest], GitHubFailure]]
+pub impl GitHubSource for GhCliSource
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GitHubFailure {
+  NotInstalled
+  NoLogin
+  Failed(String)
+}
+pub fn GitHubFailure::equal(Self, Self) -> Bool
+pub fn GitHubFailure::not_equal(Self, Self) -> Bool
+pub fn GitHubFailure::reason(Self) -> String
+pub fn GitHubFailure::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type GitHubLogin
+pub fn GitHubLogin::GitHubLogin(String) -> Self raise GitHubLoginError
+pub fn GitHubLogin::equal(Self, Self) -> Bool
+pub fn GitHubLogin::not_equal(Self, Self) -> Bool
+pub fn GitHubLogin::output(Self, &Logger) -> Unit
+pub fn GitHubLogin::to_repr(Self) -> @debug.Repr
+pub fn GitHubLogin::to_string(Self) -> String
+pub impl Show for GitHubLogin
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GitHubLoginRule {
+  Empty
+  TooLong
+  Character
+}
+pub fn GitHubLoginRule::equal(Self, Self) -> Bool
+pub fn GitHubLoginRule::not_equal(Self, Self) -> Bool
+pub fn GitHubLoginRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GitHubReport {
+  Known(adapter~ : @app.GitHubAdapter, open~ : ReadOnlyArray[OpenPullRequest], merges~ : ReadOnlyArray[@app.Merge])
+  Unknown(String)
+}
+pub fn GitHubReport::equal(Self, Self) -> Bool
+pub fn GitHubReport::not_equal(Self, Self) -> Bool
+pub fn GitHubReport::open_pull_requests(Self) -> ReadOnlyArray[@app.PullRequest]
+pub fn GitHubReport::pull_request_of(Self, @app.LineName) -> @app.PullRequest?
+pub fn GitHubReport::recent_merges(Self, now~ : @app.UnixMillis) -> ReadOnlyArray[@app.Merge]
+pub fn GitHubReport::state(Self) -> @app.PullRequestState
+pub fn GitHubReport::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub struct GitSetting {
   name : String
@@ -1426,6 +1535,15 @@ pub fn OkfScanStrategy::discover(Self, DiscoveryScope) -> Inquiry[DiscoveryResul
 pub fn OkfScanStrategy::id(Self) -> @app.StrategyId
 pub impl BundleDiscoveryStrategy for OkfScanStrategy
 
+#derive(Eq, @debug.Debug)
+pub(all) struct OpenPullRequest {
+  pull_request : @app.PullRequest
+  cross_repository : Bool
+}
+pub fn OpenPullRequest::equal(Self, Self) -> Bool
+pub fn OpenPullRequest::not_equal(Self, Self) -> Bool
+pub fn OpenPullRequest::to_repr(Self) -> @debug.Repr
+
 pub struct OpenSpecAdapterContext {
   classifiers_for_path : (String) -> Array[(&@view.Classifier, @view.FactOrigin)]
   lexicon : @ears.Lexicon?
@@ -1650,6 +1768,49 @@ pub struct RulePlanRootInput {
 }
 pub fn RulePlanRootInput::RulePlanRootInput(plan~ : @packs.RulePlan, settings? : @packs.KbSettings, setting_problems? : ReadOnlyArray[@packs.SettingProblem], config_failure? : (String, String), extra_problems? : ReadOnlyArray[@app.WireRulePlanProblem], file_inputs? : ReadOnlyArray[PolicyFileInput]) -> Self
 
+#derive(Eq, @debug.Debug)
+pub(all) struct RunCandidates {
+  branches : ReadOnlyArray[BranchTip]
+  base_changes : ReadOnlyArray[@app.ChangeName]
+}
+pub fn RunCandidates::equal(Self, Self) -> Bool
+pub fn RunCandidates::not_equal(Self, Self) -> Bool
+pub fn RunCandidates::of(ArrayView[CandidateFact]) -> Self
+pub fn RunCandidates::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RunFact {
+  BranchRead(branch~ : BranchTip, commits~ : ReadOnlyArray[@runs.Commit], tasks~ : ReadOnlyArray[@app.ChangeTasks])
+  NoRun(@app.LineName)
+  BaseChangeRead(tasks~ : @app.ChangeTasks, last_commit_at~ : @app.UnixMillis)
+}
+pub fn RunFact::equal(Self, Self) -> Bool
+pub fn RunFact::not_equal(Self, Self) -> Bool
+pub fn RunFact::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RunsBase {
+  name : @app.LineName
+  tip : @app.RevisionId
+  updated_at : @app.UnixMillis
+  time_source : @app.BaseTimeSource
+}
+pub fn RunsBase::equal(Self, Self) -> Bool
+pub fn RunsBase::not_equal(Self, Self) -> Bool
+pub fn RunsBase::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RunsUnavailable {
+  NotRepository(String)
+  NoBase
+  GitFailed(command~ : String, detail~ : String)
+  BadOutput(command~ : String, detail~ : String)
+}
+pub fn RunsUnavailable::equal(Self, Self) -> Bool
+pub fn RunsUnavailable::not_equal(Self, Self) -> Bool
+pub fn RunsUnavailable::reason(Self) -> String
+pub fn RunsUnavailable::to_repr(Self) -> @debug.Repr
+
 pub struct ScoringBundleInput {
   root_rel : String
   bundle : @okf.Bundle
@@ -1767,6 +1928,7 @@ type ToolName
 pub fn ToolName::ToolName(String) -> Self raise ToolNameError
 pub fn ToolName::compare(Self, Self) -> Int32
 pub fn ToolName::equal(Self, Self) -> Bool
+pub fn ToolName::gh() -> Self
 pub fn ToolName::git() -> Self
 pub fn ToolName::hash(Self) -> Int32
 pub fn ToolName::hash_combine(Self, Hasher) -> Unit
@@ -1903,6 +2065,13 @@ pub struct WorkspaceScorecards {
 pub(open) trait BundleDiscoveryStrategy {
   fn id(Self) -> @app.StrategyId
   fn discover(Self, DiscoveryScope) -> Inquiry[DiscoveryResult]
+}
+
+pub(open) trait GitHubSource {
+  fn adapter(Self) -> @app.GitHubAdapter
+  fn open_pull_requests(Self, FolderPath) -> Inquiry[Result[ReadOnlyArray[OpenPullRequest], GitHubFailure]]
+  fn merged_pull_requests(Self, FolderPath, since~ : @app.UnixMillis) -> Inquiry[Result[ReadOnlyArray[@app.Merge], GitHubFailure]]
+  fn active_login(Self, FolderPath) -> Inquiry[Result[GitHubLogin, GitHubFailure]]
 }
 
 pub(open) trait MetadataDeriver {

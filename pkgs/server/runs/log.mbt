@@ -262,6 +262,14 @@ fn count(text : StringView) -> Int32?? {
 }
 
 ///|
+/// A path that Git prints with `core.quotePath=true`, such as a line of
+/// `git ls-tree --name-only`, as its text. `None` is a quoted path that is not
+/// correct.
+pub fn unquote_path(path : String) -> String? {
+  unquote(path[:])
+}
+
+///|
 /// A path of `--numstat`. With `core.quotePath=true`, Git puts a path with a
 /// control character, `"`, `\` or a byte above 0x7f between quotes, and writes
 /// these characters as C escapes, such as `\303\251` for `é`. `None` is a

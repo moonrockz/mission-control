@@ -49,6 +49,12 @@ pub fn ToolName::git() -> ToolName {
 }
 
 ///|
+/// The `gh` executable name of the GitHub CLI (total constructor).
+pub fn ToolName::gh() -> ToolName {
+  { text: "gh", }
+}
+
+///|
 /// The bare tool executable name text.
 pub fn ToolName::to_string(self : ToolName) -> String {
   self.text
