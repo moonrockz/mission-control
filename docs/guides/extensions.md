@@ -306,6 +306,14 @@ These rules apply:
   rule name, an equal document and equal trusted facts of the classifiers before it.
   A module that keeps state between its calls gives facts that depend on the order
   and on the number of the documents.
+- **A request has no path, but one fact can have an identifier.** Mission Control
+  writes no path, no identifier of the document and no time into a request. A fact
+  that the program gives is in the view, as it is in the input of a Rego classifier.
+  A document of a live OpenSpec change has such a fact: `member-of`, with the
+  identifier of the change. Mission Control makes a part of that identifier from the
+  folder of the workspace, so the request for such a document is different in a
+  different folder or on a different machine. A module whose facts depend on the
+  letters of that value gives different facts there.
 - **The order of the calls is fixed.** A validation calls the extension classifiers
   before its first rule runs: the bundles in the order of their labels, the documents
   of a bundle in the order of their paths, and the classifiers of one document in the
@@ -341,6 +349,10 @@ classifier. The message names the rule, the rule pack, the extension and the cau
 | A fact object names no part of the document | ``... extension team-facts: unknown part `9` `` |
 | A range is outside its part | ``... extension team-facts: range 6..99 is outside part `0.0` `` |
 | The reply has a key that the contract does not have | ``... extension team-facts: the reply has the key `more`, which the contract does not have`` |
+
+The cause has at most 1024 code points, and it is one line: Mission Control writes the
+character `�` (U+FFFD) in the place of each control character, such as a line end. A
+module thus cannot start a line that looks like a second finding.
 
 An extension that is unavailable gives no fact and no `classifier-problem`: the rule
 plan has the one finding `extension-unavailable`. After the host stops a call port,
@@ -379,10 +391,19 @@ again. A load gives a call port with a new instance of the module, so two rule p
 or two requests share no memory of a module.
 
 A call that reaches a limit ends with a failure, and the instance of that call is not
-used again. The next call through the call port gets a new instance. After four such
-failures, the host stops the call port. The host also stops it when its calls
-together reach `total_ms`. A stopped call port calls nothing, and the finding
-`extension-stopped` reports the stop one time.
+used again. The next call through the call port gets a new instance. These failures
+also end the instance of a call:
+
+- a call that uses a capability that the host refuses;
+- a call that the engine ends for a different cause, such as a trap or an exit of the
+  guest;
+- a module that does not start.
+
+After four failures that end an instance, the host stops the call port. An error that
+the guest reports and an export that the module does not have are not such failures:
+the instance stays, and the host does not count them. The host also stops the call
+port when its calls together reach `total_ms`. A stopped call port calls nothing, and
+the finding `extension-stopped` reports the stop one time.
 
 The limit of the instructions does not bound each module: the engine counts an
 instruction that fills or copies a range of memory as one instruction. The limit of

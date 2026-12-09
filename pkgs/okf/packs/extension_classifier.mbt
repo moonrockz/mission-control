@@ -19,8 +19,10 @@ pub fn classify_export() -> @extension.ExportName {
 /// the key `classifier`, which has the name of the rule, and then the key
 /// `view`, which has the input of a Rego classifier at the same place.
 ///
-/// The request has no path, no identifier, no origin and no time. Equal
-/// inputs give equal bytes. A surrogate that is not in a pair becomes U+FFFD,
+/// The writer adds no path, no identifier of the document, no origin and no
+/// time. A fact of the caller is in the view with its value, and that value
+/// can be an identifier: the containment fact `member-of` of a document of a
+/// live OpenSpec change. Equal inputs give equal bytes. A surrogate that is not in a pair becomes U+FFFD,
 /// so the bytes are valid UTF-8 for each text.
 pub fn classify_request(
   classifier : @okf.RuleName,

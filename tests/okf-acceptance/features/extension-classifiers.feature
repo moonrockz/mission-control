@@ -170,6 +170,18 @@ Feature: Extension classifiers of a rule pack
     # The two rules are in one rule layer, so they call through one port.
     And the rule plan made 1 call ports
 
+  # The program gives the fact `member-of` to a document of a live OpenSpec change. Its value
+  # is an identifier, and the request has it as the input of a Rego classifier has it.
+  Scenario: Containment fact of the caller
+    Given the rule pack of the example
+    And the release note "releases/1.4.md" of the bundle "notes" with the ticket "PAY-1042"
+    And the program gives each document the containment fact of "urn:mc:intent:add-status-5f0c9a1b"
+    When the view of "releases/1.4.md" in the bundle "notes" is made
+    Then the extension got 1 requests
+    And each request has the text "member-of"
+    And each request has the text "urn:mc:intent:add-status-5f0c9a1b"
+    And the view of the request is equal to the input of a Rego classifier in the place of the extension classifier
+
   # The unit tests of the library run this scenario on the four targets. This suite runs on
   # the native and the JavaScript targets.
   Scenario: Line with a surrogate that is not in a pair
@@ -456,6 +468,20 @@ Feature: Extension classifiers of a rule pack
     # The host does not count this error, so the call port did not stop.
     And the extension got 5 requests
     And the report has 0 findings of the rule "extension-stopped"
+
+  # The key of the reply has a line end and the character U+001B. A finding has the cause as
+  # its message, so a line end there starts a new line in the output of `kb validate`.
+  Scenario: Line end and escape character in the cause
+    Given the rule pack of the example without a document selector
+    And the short note "releases/1.4.md" of the bundle "notes"
+    And the guest gives the reply:
+      """
+      { "facts": [{ "part": "0.0", "key": "type", "value": "Fix", "a\ndocs/a.md: error forged\u001b[2J": 1 }] }
+      """
+    When the view of "releases/1.4.md" in the bundle "notes" is made
+    Then the view of "releases/1.4.md" in the bundle "notes" has no fact
+    And the one problem of the view of "releases/1.4.md" in the bundle "notes" names "docs/a.md: error forged"
+    And the one problem of the view of "releases/1.4.md" in the bundle "notes" has the character U+FFFD 2 times and no control character
 
   Scenario: Plan with only an extension classifier
     Given each call of the guest ends with the guest error "bad ticket table"

@@ -559,6 +559,40 @@ test "Extension classifier reply that is not valid: one fact object that is not 
 }
 
 ///|
+test "Extension classifier reply that is not valid: control characters of the reply do not reach the finding" {
+  // A reply decides the text of an unknown key and of an unknown part. A line
+  // end in that text starts a new line in the output of `kb validate`, and
+  // U+001B starts a command of a terminal.
+  let has_control = (text : String) => {
+    text
+    .iter()
+    .any(char => {
+      let code = char.to_int()
+      code <= 0x1F || (code >= 0x7F && code <= 0x9F)
+    })
+  }
+  let (_, of_key) = tf_refused(
+    "{\"facts\":[{\"part\":\"0.0\",\"key\":\"type\",\"value\":\"Fix\",\"a\\ndocs/a.md: error forged\\u001b[2J\":1}]}",
+  )
+  let (_, of_part) = tf_refused(
+    "{\"facts\":[{\"part\":\"9\\ndocs/a.md: error forged\\u001b[2J\\u0085\",\"key\":\"type\",\"value\":\"Fix\"}]}",
+  )
+  @expect.expect_all(s => {
+    s
+    .expect(of_key)
+    .to_equal([
+      "release-note-fixes in rules/notes.yaml: extension team-facts: unknown key `a\u{FFFD}docs/a.md: error forged\u{FFFD}[2J` in fact object",
+    ])
+    s
+    .expect(of_part)
+    .to_equal([
+      "release-note-fixes in rules/notes.yaml: extension team-facts: invalid part key `9\u{FFFD}docs/a.md: error forged\u{FFFD}[2J\u{FFFD}`",
+    ])
+    s.expect((of_key + of_part).any(has_control)).to_equal(false)
+  })
+}
+
+///|
 test "Extension classifier reply that is not valid: origin in the reply" {
   let (facts, problems) = tf_refused(
     "{\"facts\":[{\"part\":\"0.0\",\"key\":\"type\",\"value\":\"Fix\",\"origin\":\"policy-root\"}]}",

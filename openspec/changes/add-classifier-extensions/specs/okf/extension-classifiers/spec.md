@@ -62,6 +62,13 @@ The library SHALL call the export `classify_v1` of the extension one time for ea
 - **WHEN** a rule pack has the extension classifiers `release-note-fixes` and `release-note-owners`, which each name `team-facts`
 - **THEN** the extension gets two requests for a document, one with `"classifier": "release-note-fixes"` and one with `"classifier": "release-note-owners"`
 
+### Requirement: Facts of the caller in an extension classifier request
+The library SHALL write no path of the document, no identifier of the document and no time into the request of an extension classifier. The view of the request SHALL have each fact of the caller that the rule layer of the classifier trusts, with the value that the caller gave.
+
+#### Scenario: Containment fact of the caller
+- **WHEN** the caller gives each document the containment fact with the identifier `urn:mc:intent:add-status-5f0c9a1b`, and the library makes the request for the document `releases/1.4.md`
+- **THEN** the resource of the view in the request has the fact `member-of` with that identifier, and the value of `view` is equal to the input of a Rego classifier in the place of the extension classifier
+
 ### Requirement: Text of an extension classifier request
 The library SHALL write the request of an extension classifier with the request rules of the capability `resource/extensions`, which include the rule for a surrogate that is not in a pair.
 
@@ -149,6 +156,13 @@ IF the call of an extension classifier ends with a call error that is not the st
 #### Scenario: Extension without the export
 - **WHEN** the module of `team-facts` has no export `classify_v1`
 - **THEN** each document that `release-note-fixes` applies to has one fact `classifier-problem` that names `classify_v1`, and the host does not stop the call port
+
+### Requirement: Cause of an extension classifier failure
+The library SHALL write the character U+FFFD in the place of each control character of the cause in the fact `classifier-problem` of an extension classifier, as the capability `resource/extensions` does for the message of a call error.
+
+#### Scenario: Line end and escape character in the cause
+- **WHEN** the reply has a fact object with a key that has a line end and the character U+001B
+- **THEN** the full resource has one fact `classifier-problem` whose value has the character U+FFFD in the place of the line end and in the place of U+001B, and the value has no control character
 
 ### Requirement: View of each document of an extension classifier
 WHEN a caller validates with a rule plan, the library SHALL make the view of each document that an extension classifier of the plan applies to, also when no rule of the plan reads a fact of that document. The library SHALL report the finding `rego-classifier-failed` of the capability `okf/rego-rules` for each fact `classifier-problem` of such a view.

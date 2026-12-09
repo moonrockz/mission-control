@@ -599,10 +599,13 @@ fn ClassifierWorld::rego_input(self : ClassifierWorld) -> Json raise {
       None => lines.push(line)
     }
   }
+  // The same facts of the caller as the plan of the extension classifier.
+  let caller = ReadOnlyArray::from_array(self.caller)
   let plan = @packs.RulePlan::merge(
     [],
     @packs.PolicyLayer(sources=[cw_pack(path, lines.join("\n") + "\n")]),
     [],
+    caller_facts=(_, _) => caller,
   )
   let (found, doc) = self.document(bundle, doc_path)
   guard plan
@@ -673,6 +676,14 @@ impl @moonspec.World for ClassifierWorld with fn configure(self, setup) {
           ),
           BundleLayer(@view.LayerLabel(bundle)),
         ),
+      )
+    },
+  )
+  setup.given1(
+    "the program gives each document the containment fact of {string}",
+    (container : String) => {
+      self.caller.push(
+        @scoring.containment_fact(@scoring.ContainerRef(id=container)),
       )
     },
   )
@@ -846,6 +857,40 @@ impl @moonspec.World for ClassifierWorld with fn configure(self, setup) {
       @expect.expect(cw_problems(self.view_for(bundle, path))).to_equal([
         problem,
       ])
+    },
+  )
+  setup.then3(
+    "the one problem of the view of {string} in the bundle {string} names {string}",
+    (path : String, bundle : String, text : String) => {
+      guard cw_problems(self.view_for(bundle, path)) is [problem] else {
+        fail("the view does not have one problem")
+      }
+      @expect.expect((problem, problem.contains(text))).to_equal(
+        (problem, true),
+      )
+    },
+  )
+  setup.then3(
+    "the one problem of the view of {string} in the bundle {string} has the character U+FFFD {int} times and no control character",
+    (path : String, bundle : String, count : Int32) => {
+      guard cw_problems(self.view_for(bundle, path)) is [problem] else {
+        fail("the view does not have one problem")
+      }
+      let mut replaced = 0
+      let controls : Array[Int32] = []
+      for char in problem {
+        let code = char.to_int()
+        if char == '\u{FFFD}' {
+          replaced += 1
+        }
+        if code <= 0x1F || (code >= 0x7F && code <= 0x9F) {
+          controls.push(code)
+        }
+      }
+      @expect.expect_all(s => {
+        s.expect(replaced).to_equal(count)
+        s.expect(controls).to_equal([])
+      })
     },
   )
   setup.then1("{int} views of the validation have a problem", (count : Int32) => {
@@ -1113,19 +1158,20 @@ async test "Extension classifiers of a rule pack" {
       ),
     ]),
   )
-  // The 31 scenarios of the capability, in the order of the specification.
+  // The 33 scenarios of the capability, in the order of the specification.
   @expect.expect(ran).to_equal([
     "Rule with a document selector", "Extension together with a pattern", "Value that is not an extension name",
     "Program without a host", "Pack of a bundle that names an extension of the configuration",
     "View that is equal to the input of a Rego classifier", "Fact of a lower layer",
-    "Request without a path", "Two rules for one extension", "Line with a surrogate that is not in a pair",
-    "Guest that keeps the facts of a bundle", "Plan of one bundle and a knowledge of five bundles",
-    "Two rules that read one view", "Reply of the example", "Reply without a fact",
-    "Part that the outline does not have", "One fact object that is not valid", "Origin in the reply",
-    "Value that is nested too deep", "Pack of a bundle and an extension of the configuration",
-    "Too many fact objects", "Thirty-third extension classifier", "Instruction limit",
-    "Finding for the failure", "Extension without the export", "Plan with only an extension classifier",
-    "Stop after four failed calls", "Two validations", "Rule that reads the last document first",
-    "Same document two times", "Guest that counts its calls",
+    "Request without a path", "Two rules for one extension", "Containment fact of the caller",
+    "Line with a surrogate that is not in a pair", "Guest that keeps the facts of a bundle",
+    "Plan of one bundle and a knowledge of five bundles", "Two rules that read one view",
+    "Reply of the example", "Reply without a fact", "Part that the outline does not have",
+    "One fact object that is not valid", "Origin in the reply", "Value that is nested too deep",
+    "Pack of a bundle and an extension of the configuration", "Too many fact objects",
+    "Thirty-third extension classifier", "Instruction limit", "Finding for the failure",
+    "Extension without the export", "Line end and escape character in the cause",
+    "Plan with only an extension classifier", "Stop after four failed calls", "Two validations",
+    "Rule that reads the last document first", "Same document two times", "Guest that counts its calls",
   ])
 }
