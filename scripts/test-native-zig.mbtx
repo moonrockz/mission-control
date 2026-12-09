@@ -57,6 +57,24 @@ fn wrapper(compiler : String) -> String {
 }
 
 ///|
+/// Default job cap for `zig cc` native tests. Full debug + UBSan compilation
+/// across all workspace packages can exhaust a 16 GB CI runner when unbounded,
+/// so default to 2 parallel jobs unless the caller overrides `MOON_TEST_JOBS`.
+fn zig_test_jobs(existing : String?) -> String {
+  match existing {
+    Some(text) => {
+      let trimmed = text.trim().to_owned()
+      if trimmed.is_empty() {
+        "2"
+      } else {
+        trimmed
+      }
+    }
+    None => "2"
+  }
+}
+
+///|
 async fn main {
   guard @env.args().length() == 1 else {
     eprintln("Usage: mise run test:native-zig")
@@ -74,10 +92,11 @@ async fn main {
   let path = "\{folder}/cc"
   @fs.write_file(path, wrapper(compiler), create_mode=CreateOrTruncate)
   @fs.chmod(path, 0o755)
+  let jobs = zig_test_jobs(@env.get_env_var("MOON_TEST_JOBS"))
   let code = @process.run(
     "moonx",
     ["scripts/test.mbtx", "native"],
-    extra_env={ "MOON_CC": @fs.realpath(path) },
+    extra_env={ "MOON_CC": @fs.realpath(path), "MOON_TEST_JOBS": jobs },
     stdout=@stdio.stdout,
     stderr=@stdio.stderr,
   )
@@ -92,4 +111,11 @@ test "the wrapper runs the compiler with the alignment check off" {
     wrapper("/a b/it's/cc"),
     "#!/bin/sh\nexec '/a b/it'\''s/cc' \"$@\" -fno-sanitize=alignment\n",
   )
+}
+
+///|
+test "zig test jobs defaults to 2 and preserves explicit overrides" {
+  assert_eq(zig_test_jobs(None), "2")
+  assert_eq(zig_test_jobs(Some("  ")), "2")
+  assert_eq(zig_test_jobs(Some(" 1 ")), "1")
 }
