@@ -22,6 +22,9 @@ priv struct Repository {
   mut elapsed : Int64
   /// The references and the settings before the last `list_runs`.
   mut state_before : String
+  /// The merged pull requests of the fake GitHub source. With none, the
+  /// source is not used and the pull request state is `Unknown`.
+  merged : Array[@core.MergedPullRequest]
 }
 
 ///|
@@ -51,6 +54,7 @@ async fn with_repository(run : async (Repository) -> Unit) -> Unit {
     reply: None,
     elapsed: 0L,
     state_before: "",
+    merged: [],
   })
 }
 
@@ -159,7 +163,8 @@ async fn Repository::state(self : Repository) -> String {
 
 ///|
 /// Asks the server for the runs of the repository, as the handler of
-/// `list_runs` does, with no GitHub source, and keeps the reply and its time.
+/// `list_runs` does, and keeps the reply and its time. The GitHub source is a
+/// fake that gives the merged pull requests of the scenario, or no source.
 async fn Repository::list_runs(self : Repository) -> Unit {
   self.state_before = self.state()
   let now = @app.UnixMillis::UnixMillis((self.clock + 3600L) * 1000L)
@@ -169,7 +174,17 @@ async fn Repository::list_runs(self : Repository) -> Unit {
     let reply = @server.derive_runs(
       machine,
       self.root,
-      pull_requests=() => Unknown("gh is not used in the acceptance tests"),
+      pull_requests=() => {
+        if self.merged.is_empty() {
+          Unknown("gh is not used in the acceptance tests")
+        } else {
+          Known(
+            adapter=GhCli,
+            open=[],
+            merges=ReadOnlyArray::from_array(self.merged),
+          )
+        }
+      },
       now~,
     )
     self.elapsed = @async.now() - start
@@ -194,5 +209,20 @@ fn Repository::run_named(self : Repository, name : String) -> @app.Run raise {
     self.report().runs.iter().find_first(run => run.name.to_string() == name) {
     Some(run) => run
     None => fail("the reply has no run \"\{name}\"")
+  }
+}
+
+///|
+/// The parked run of the last reply with the name.
+fn Repository::parked_named(
+  self : Repository,
+  name : String,
+) -> @app.ParkedRun raise {
+  match
+    self.report().parked
+    .iter()
+    .find_first(run => run.name().to_string() == name) {
+    Some(run) => run
+    None => fail("the reply has no parked run \"\{name}\"")
   }
 }

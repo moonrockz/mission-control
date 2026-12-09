@@ -281,6 +281,14 @@ pub fn MountKindError::to_json(Self) -> @json.Json
 pub fn MountKindError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) suberror ParkedRunError {
+  MergedWithoutBranch(ChangeName)
+}
+pub fn ParkedRunError::equal(Self, Self) -> Bool
+pub fn ParkedRunError::not_equal(Self, Self) -> Bool
+pub fn ParkedRunError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror ProfileError {
   InvalidProfile(id~ : ProfileId, rule~ : ProfileRule)
 }
@@ -2018,6 +2026,46 @@ pub impl @json.FromJson for PanelDockConfig
 pub impl @json.ToJson for PanelDockConfig
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ParkedReason {
+  Merged(PullRequestNumber)
+  Idle
+}
+pub fn ParkedReason::equal(Self, Self) -> Bool
+pub fn ParkedReason::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ParkedReason::not_equal(Self, Self) -> Bool
+pub fn ParkedReason::to_json(Self) -> @json.Json
+pub fn ParkedReason::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ParkedReason
+pub impl @json.ToJson for ParkedReason
+
+#derive(Eq, @debug.Debug)
+pub struct ParkedRun {
+  subject : ParkedSubject
+  last_commit_at : UnixMillis
+  reason : ParkedReason
+}
+pub fn ParkedRun::ParkedRun(subject~ : ParkedSubject, last_commit_at~ : UnixMillis, reason~ : ParkedReason) -> Self raise ParkedRunError
+pub fn ParkedRun::branch(Self) -> LineName?
+pub fn ParkedRun::compare(Self, Self) -> Int32
+pub fn ParkedRun::equal(Self, Self) -> Bool
+pub fn ParkedRun::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ParkedRun::name(Self) -> RunName
+pub fn ParkedRun::not_equal(Self, Self) -> Bool
+pub fn ParkedRun::to_json(Self) -> @json.Json
+pub fn ParkedRun::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ParkedRun
+pub impl @json.ToJson for ParkedRun
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ParkedSubject {
+  Branch(LineName)
+  BaseChange(ChangeName)
+}
+pub fn ParkedSubject::equal(Self, Self) -> Bool
+pub fn ParkedSubject::not_equal(Self, Self) -> Bool
+pub fn ParkedSubject::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct PartialPanelDockConfig {
   navigation : DockSlot?
   inspector : DockSlot?
@@ -2682,9 +2730,10 @@ pub struct RunsReport {
   pull_requests : PullRequestState
   open_pull_requests : ReadOnlyArray[PullRequest]
   runs : ReadOnlyArray[Run]
+  parked : ReadOnlyArray[ParkedRun]
   recent_merges : ReadOnlyArray[Merge]
 }
-pub fn RunsReport::RunsReport(base~ : LineName, base_updated_at~ : UnixMillis, base_time_source~ : BaseTimeSource, pull_requests~ : PullRequestState, open_pull_requests~ : ReadOnlyArray[PullRequest], runs~ : ReadOnlyArray[Run], recent_merges~ : ReadOnlyArray[Merge]) -> Self raise RunsReportError
+pub fn RunsReport::RunsReport(base~ : LineName, base_updated_at~ : UnixMillis, base_time_source~ : BaseTimeSource, pull_requests~ : PullRequestState, open_pull_requests~ : ReadOnlyArray[PullRequest], runs~ : ReadOnlyArray[Run], parked~ : ReadOnlyArray[ParkedRun], recent_merges~ : ReadOnlyArray[Merge]) -> Self raise RunsReportError
 pub fn RunsReport::equal(Self, Self) -> Bool
 pub fn RunsReport::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn RunsReport::not_equal(Self, Self) -> Bool

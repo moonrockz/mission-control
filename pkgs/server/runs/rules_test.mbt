@@ -339,3 +339,134 @@ test "a run from its subject and its facts" {
   }
   assert_eq(refused, Some(BranchWithoutSize))
 }
+
+// Parked runs (spec "Parked by a merge" and "Parked by idle time").
+
+///|
+fn branch_prs(
+  state : @app.PullRequestState,
+  open : String?,
+  merged : Int32?,
+) -> @runs.BranchPullRequests raise {
+  let open = match open {
+    Some(head) =>
+      Some(@app.PullRequest::{
+        number: @app.PullRequestNumber::PullRequestNumber(130),
+        title: "Again",
+        draft: false,
+        url: "u",
+        head_branch: branch(head),
+      })
+    None => None
+  }
+  let merged = match merged {
+    Some(n) => Some(@app.PullRequestNumber::PullRequestNumber(n))
+    None => None
+  }
+  { state, open, merged, }
+}
+
+///|
+fn parked_at_age(
+  pull_requests : @runs.BranchPullRequests,
+  age : Int64,
+) -> @app.ParkedReason? raise {
+  @runs.parked_reason_of_branch(
+    pull_requests,
+    last_commit_at=millis(now_value - age),
+    now=now(),
+  )
+}
+
+///|
+test "Parked runs: squash-merged branch" {
+  let reason = parked_at_age(branch_prs(Known(GhCli), None, Some(96)), day)
+  assert_eq(reason, Some(Merged(@app.PullRequestNumber::PullRequestNumber(96))))
+}
+
+///|
+test "Parked by a merge: branch with a new pull request" {
+  let reason = parked_at_age(
+    branch_prs(Known(GhCli), Some("feat/again"), Some(90)),
+    day,
+  )
+  assert_eq(reason, None)
+}
+
+///|
+test "Parked by a merge: merge from a fork" {
+  // The server gives no merged number for a pull request from a fork.
+  assert_eq(parked_at_age(branch_prs(Known(GhCli), None, None), day), None)
+}
+
+///|
+test "Parked by a merge: merged before idle" {
+  let reason = parked_at_age(
+    branch_prs(Known(GhCli), None, Some(96)),
+    10L * day,
+  )
+  assert_eq(reason, Some(Merged(@app.PullRequestNumber::PullRequestNumber(96))))
+}
+
+///|
+test "Parked by idle time: old branch" {
+  assert_eq(
+    parked_at_age(branch_prs(Known(GhCli), None, None), 5L * day),
+    Some(Idle),
+  )
+  // The limit is more than 3 days, not 3 days.
+  assert_eq(parked_at_age(branch_prs(Known(GhCli), None, None), 3L * day), None)
+  assert_eq(
+    parked_at_age(branch_prs(Known(GhCli), Some("feat/a"), None), 5L * day),
+    Some(Idle),
+  )
+}
+
+///|
+test "Parked by idle time: unknown pull requests and a new branch" {
+  let unknown : @app.PullRequestState = Unknown("gh is missing")
+  assert_eq(parked_at_age(branch_prs(unknown, None, None), day), None)
+  // A merged number with the state Unknown does not park the branch.
+  assert_eq(parked_at_age(branch_prs(unknown, None, Some(96)), day), None)
+  assert_eq(
+    parked_at_age(branch_prs(unknown, None, None), 5L * day),
+    Some(Idle),
+  )
+}
+
+///|
+test "Parked by idle time: idle change on the base" {
+  let c = change("add-docx-format-adapter")
+  let idle = @app.Run::Run(
+    name=@app.RunName::of_change(c),
+    kind=Change,
+    branch=None,
+    changes=[@app.ChangeTasks::ChangeTasks(c, ticked=0, total=15)],
+    size=None,
+    last_commit_at=millis(now_value - day),
+    pull_request=None,
+    health=Idle,
+  )
+  let parked = @runs.parked_of_base_change(idle)
+  assert_eq(
+    parked,
+    Some(
+      @app.ParkedRun::ParkedRun(
+        subject=BaseChange(c),
+        last_commit_at=millis(now_value - day),
+        reason=Idle,
+      ),
+    ),
+  )
+  let stuck = @app.Run::Run(
+    name=@app.RunName::of_change(c),
+    kind=Change,
+    branch=None,
+    changes=[@app.ChangeTasks::ChangeTasks(c, ticked=15, total=15)],
+    size=None,
+    last_commit_at=millis(now_value - day),
+    pull_request=None,
+    health=Stuck,
+  )
+  assert_eq(@runs.parked_of_base_change(stuck), None)
+}

@@ -204,19 +204,14 @@ fn FakeGit::reply(
     Ok(base) => base
     Err(failure) => return Unavailable(failure.reason())
   }
+  let now = @app.UnixMillis::UnixMillis(now_millis)
   let candidates = match self.all(@core.candidate_plan(folder, base)) {
-    Ok(facts) => @core.RunCandidates::of(facts[:])
+    Ok(facts) => @core.RunCandidates::of(facts[:]).park(pull_requests, now~)
     Err(failure) => return Unavailable(failure.reason())
   }
   match self.all(@core.run_fact_plan(folder, base, candidates)) {
     Ok(facts) =>
-      @core.fold_runs(
-        base,
-        candidates,
-        facts[:],
-        pull_requests,
-        now=@app.UnixMillis::UnixMillis(now_millis),
-      )
+      @core.fold_runs(base, candidates, facts[:], pull_requests, now~)
     Err(failure) => Unavailable(failure.reason())
   }
 }
@@ -452,8 +447,10 @@ test "Tasks of a run: a missing tasks.md is found without git show or error text
   // A `git show` would fail. The listing shows that the file is not there,
   // so the server does not call it.
   git.failing = Some("show")
-  let run = run_named(report_of(git.reply()), "add-u").unwrap()
-  assert_eq(run.changes.iter().map(t => (t.ticked, t.total)).collect(), [(0, 0)])
+  // With 0 of 0 tasks the change is idle, so it is parked (spec "Parked by
+  // idle time").
+  let report = report_of(git.reply())
+  assert_eq(report.parked.map(run => run.name().to_string()), ["add-u"])
   assert_false(git.calls.iter().any(args => args.get(0) == Some("show")))
 }
 
@@ -480,4 +477,67 @@ test "each git call has the fixed settings and paths after --" {
   assert_eq(ls_tree[ls_tree.length() - 2:].iter().collect(), [
     "--", "openspec/changes/",
   ])
+}
+
+///|
+test "Parked by idle time: an old branch gets only git merge-base" {
+  let git = FakeGit()
+  let old_tip = sha('4')
+  let new_tip = sha('5')
+  // The old branch is 5 days older than the request; the new one is not.
+  git.branches = branch_line(
+      "refs/heads/feat/old",
+      old_tip,
+      base_seconds - 5L * 24L * 3600L,
+    ) +
+    branch_line("refs/heads/feat/new", new_tip, base_seconds + 5L)
+  git.logs[old_tip] = commit_text(
+    old_tip,
+    base_seconds - 5L * 24L * 3600L,
+    "openspec/changes/add-o/proposal.md",
+    9000,
+  )
+  git.logs[new_tip] = commit_text(new_tip, base_seconds + 5L, "src/a.mbt", 3)
+  let report = report_of(git.reply())
+  assert_eq(report.runs.map(run => run.name.to_string()), ["feat/new"])
+  assert_eq(report.parked.length(), 1)
+  assert_eq(report.parked[0].reason, Idle)
+  assert_eq(report.parked[0].branch().map(b => b.to_string()), Some("feat/old"))
+  let reads_of_old = git.calls.filter(args => args.contains(old_tip))
+  assert_eq(reads_of_old.map(args => args[0]), ["merge-base"])
+}
+
+///|
+test "Parked by idle time: an orphan parked branch is no parked run" {
+  let git = FakeGit()
+  let tip = sha('6')
+  git.branches = branch_line(
+    "refs/heads/evidence/screens",
+    tip,
+    base_seconds - 9L * 24L * 3600L,
+  )
+  git.orphans.push(tip)
+  let report = report_of(git.reply())
+  assert_eq(report.runs.length(), 0)
+  assert_eq(report.parked.length(), 0)
+}
+
+///|
+test "Parked by idle time: idle change on the base" {
+  let git = FakeGit()
+  git.base_changes = "openspec/changes/add-docx-format-adapter\n"
+  git.folder_times["openspec/changes/add-docx-format-adapter/"] = "\{base_seconds}\n"
+  let text = StringBuilder()
+  for _ in 0..<15 {
+    text.write_string("- [ ] open\n")
+  }
+  git.files["\{base_sha}:openspec/changes/add-docx-format-adapter/tasks.md"] = text.to_string()
+  let report = report_of(git.reply())
+  assert_eq(report.runs.length(), 0)
+  assert_eq(report.parked.length(), 1)
+  assert_eq(
+    report.parked[0].subject,
+    BaseChange(@app.ChangeName::ChangeName("add-docx-format-adapter")),
+  )
+  assert_eq(report.parked[0].reason, Idle)
 }

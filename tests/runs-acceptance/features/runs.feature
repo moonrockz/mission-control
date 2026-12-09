@@ -1,8 +1,9 @@
 Feature: Runs of a project
   The server derives the runs of a project from a real Git repository: its
   branches, its OpenSpec changes and its base. It changes nothing in the
-  repository. These scenarios use no GitHub source, so the pull request
-  state is Unknown.
+  repository. Most scenarios use no GitHub source, so the pull request
+  state is Unknown. The scenarios of parked runs use a fake GitHub source
+  with merged pull requests.
 
   Background:
     Given a repository with a commit on "main"
@@ -70,6 +71,23 @@ Feature: Runs of a project
     And branch "feat/c" adds 30 lines to "openspec/changes/add-c/tasks.md"
     When the server lists the runs
     Then the run "add-c" has 2 commits, 30 requirement lines and 12 delivery lines
+
+  Scenario: Squash-merged branch
+    Given branch "feat/old" adds 12 lines to "src/old.mbt"
+    And branch "feat/new" adds 3 lines to "src/new.mbt"
+    And the pull request #96 with the head "feat/old" merged on GitHub
+    When the server lists the runs
+    Then the reply has a parked run "feat/old" with the reason "merged #96"
+    And the reply has no run "feat/old"
+    And the reply has 1 runs
+    And the reply has a run "feat/new" of the kind "Branch"
+
+  Scenario: Old branch
+    Given branch "feat/slow" adds 4 lines to "src/slow.mbt"
+    And 5 days pass
+    When the server lists the runs
+    Then the reply has a parked run "feat/slow" with the reason "idle"
+    And the reply has 0 runs
 
   Scenario: Folder is not a repository
     Given a folder that is not a Git repository

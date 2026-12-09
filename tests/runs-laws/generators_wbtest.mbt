@@ -240,6 +240,30 @@ fn run_of(dice : Dice) -> @app.Run raise {
 }
 
 ///|
+/// A parked run: a branch or a change on the base, with a time and a name from
+/// small pools. Only a branch with `known` pull requests can have the reason
+/// `Merged`.
+fn parked_of(dice : Dice, known~ : Bool) -> @app.ParkedRun raise {
+  let subject : @app.ParkedSubject = if dice.roll(3) == 0 {
+    BaseChange(@app.ChangeName::ChangeName(dice.pick(change_pool)))
+  } else {
+    Branch(@app.LineName::LineName(dice.pick(branch_pool)))
+  }
+  let reason : @app.ParkedReason = if known &&
+    subject is Branch(_) &&
+    dice.roll(2) == 0 {
+    Merged(@app.PullRequestNumber::PullRequestNumber(dice.roll(900) + 1))
+  } else {
+    Idle
+  }
+  @app.ParkedRun::ParkedRun(
+    subject~,
+    last_commit_at=millis(now_value - dice.roll(3).to_int64() * day),
+    reason~,
+  )
+}
+
+///|
 /// A reply to `list_runs`: available or unavailable.
 fn project_runs_of(dice : Dice) -> @app.ProjectRuns raise {
   if dice.roll(4) == 0 {
@@ -276,6 +300,10 @@ fn project_runs_of(dice : Dice) -> @app.ProjectRuns raise {
       })
     }
   }
+  let parked = []
+  for _ in 0..<dice.roll(4) {
+    parked.push(parked_of(dice, known~))
+  }
   Available(
     @app.RunsReport::RunsReport(
       base=@app.LineName::LineName(
@@ -286,6 +314,7 @@ fn project_runs_of(dice : Dice) -> @app.ProjectRuns raise {
       pull_requests=if known { Known(GhCli) } else { Unknown("gh is missing") },
       open_pull_requests=ReadOnlyArray::from_array(open_pull_requests),
       runs=ReadOnlyArray::from_array(runs),
+      parked=ReadOnlyArray::from_array(parked),
       recent_merges=ReadOnlyArray::from_array(recent_merges),
     ),
   )

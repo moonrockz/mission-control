@@ -89,6 +89,22 @@ pub(all) struct OpenPullRequest {
 }
 
 ///|
+/// A merged pull request as a GitHub source gives it, with its head branch and
+/// the fact that its head branch is in a fork.
+#derive(Eq, Debug)
+pub(all) struct MergedPullRequest {
+  merge : @app.Merge
+  /// The name of the head branch.
+  head_branch : @app.LineName
+  /// True when the head branch is in a different repository, such as a fork.
+  cross_repository : Bool
+}
+
+///|
+/// The most merged pull requests that one read gives: the newest 100.
+pub let merged_pull_request_limit : Int32 = 100
+
+///|
 /// The port for GitHub. Each read from GitHub goes through it. An adapter
 /// describes its reads as pure `Inquiry` values, and the shell runs them.
 pub(open) trait GitHubSource {
@@ -98,10 +114,10 @@ pub(open) trait GitHubSource {
   fn open_pull_requests(Self, FolderPath) -> Inquiry[
     Result[ReadOnlyArray[OpenPullRequest], GitHubFailure],
   ]
-  /// The pull requests of the repository in `folder` that merged on the UTC
-  /// date of `since` or later.
-  fn merged_pull_requests(Self, FolderPath, since~ : @app.UnixMillis) -> Inquiry[
-    Result[ReadOnlyArray[@app.Merge], GitHubFailure],
+  /// The newest merged pull requests of the repository in `folder`, at most
+  /// `merged_pull_request_limit` (design RUN-6).
+  fn merged_pull_requests(Self, FolderPath) -> Inquiry[
+    Result[ReadOnlyArray[MergedPullRequest], GitHubFailure],
   ]
   /// The login of the active account for `github.com`. The tool runs in
   /// `folder`.
@@ -114,13 +130,13 @@ pub(open) trait GitHubSource {
 /// The pull requests of a project as one read of a GitHub source gave them.
 #derive(Eq, Debug)
 pub(all) enum GitHubReport {
-  /// The source answered. `merges` has each merge from the start of the UTC
-  /// date of the day before the read. `recent_merges` keeps the merges of the
+  /// The source answered. `merges` has the newest merged pull requests. The
+  /// parked runs use all of them, and `recent_merges` keeps the merges of the
   /// 24 hours before a request.
   Known(
     adapter~ : @app.GitHubAdapter,
     open~ : ReadOnlyArray[OpenPullRequest],
-    merges~ : ReadOnlyArray[@app.Merge],
+    merges~ : ReadOnlyArray[MergedPullRequest],
   )
   /// No source answered. The text says why, for people.
   Unknown(String)
@@ -131,18 +147,13 @@ pub(all) enum GitHubReport {
 pub let recent_merge_window_millis : Int64 = 24L * 60L * 60L * 1000L
 
 ///|
-/// Reads the open pull requests and the merges of the day before `now` and
-/// after it from `source`. A failure of one read makes the report `Unknown`.
+/// Reads the open pull requests and the newest merged pull requests from
+/// `source`: two reads in all. A failure of one read makes the report
+/// `Unknown`.
 pub fn pull_request_report(
   source : &GitHubSource,
   folder : FolderPath,
-  now~ : @app.UnixMillis,
 ) -> Inquiry[GitHubReport] {
-  let since = @app.UnixMillis::UnixMillis(
-    now.to_int64() - recent_merge_window_millis,
-  ) catch {
-    _ => @app.UnixMillis::zero()
-  }
   source
   .open_pull_requests(folder)
   .then(open => {
@@ -150,7 +161,7 @@ pub fn pull_request_report(
       Err(failure) => Done(Unknown(failure.reason()))
       Ok(open) =>
         source
-        .merged_pull_requests(folder, since~)
+        .merged_pull_requests(folder)
         .map(merges => {
           match merges {
             Err(failure) => Unknown(failure.reason())
@@ -214,6 +225,7 @@ pub fn GitHubReport::recent_merges(
       let start = now.to_int64() - recent_merge_window_millis
       let recent = merges
         .iter()
+        .map(item => item.merge)
         .filter(merge => {
           let at = merge.merged_at.to_int64()
           at >= start && at <= now.to_int64()
@@ -223,6 +235,40 @@ pub fn GitHubReport::recent_merges(
       ReadOnlyArray::from_array(recent)
     }
     Unknown(_) => []
+  }
+}
+
+///|
+/// The newest merged pull request of the same repository whose head is
+/// `branch`, or `None`. A pull request from a fork with the same branch name
+/// is not a pull request of the branch.
+pub fn GitHubReport::merged_pull_request_of(
+  self : GitHubReport,
+  branch : @app.LineName,
+) -> @app.PullRequestNumber? {
+  guard self is Known(merges~, ..) else { return None }
+  let mut newest : @app.Merge? = None
+  for item in merges {
+    guard !item.cross_repository && item.head_branch == branch else { continue }
+    newest = match newest {
+      Some(merge) if merge.merged_at >= item.merge.merged_at => Some(merge)
+      _ => Some(item.merge)
+    }
+  }
+  newest.map(merge => merge.number)
+}
+
+///|
+/// What the report says of the pull requests of `branch`, for the rule of a
+/// parked branch.
+pub fn GitHubReport::branch_pull_requests(
+  self : GitHubReport,
+  branch : @app.LineName,
+) -> @runs.BranchPullRequests {
+  {
+    state: self.state(),
+    open: self.pull_request_of(branch),
+    merged: self.merged_pull_request_of(branch),
   }
 }
 
@@ -238,7 +284,7 @@ let open_fields : String = "number,title,headRefName,isDraft,isCrossRepository,u
 
 ///|
 /// The fields of a merged pull request that `GhCliSource` asks `gh` for.
-let merged_fields : String = "number,title,mergedAt,url"
+let merged_fields : String = "number,title,headRefName,isCrossRepository,mergedAt,url"
 
 ///|
 /// The arguments of `gh` for the open pull requests.
@@ -247,19 +293,16 @@ pub fn GhCliSource::open_arguments() -> Array[String] {
 }
 
 ///|
-/// The arguments of `gh` for the pull requests that merged on the UTC date of
-/// `since` or later.
-pub fn GhCliSource::merged_arguments(since : @app.UnixMillis) -> Array[String] {
-  let date = format_utc_timestamp(since)[0:10].to_owned()
+/// The arguments of `gh` for the newest merged pull requests. `gh pr list`
+/// gives them newest first by the time of creation.
+pub fn GhCliSource::merged_arguments() -> Array[String] {
   [
     "pr",
     "list",
     "--state",
     "merged",
     "--limit",
-    "50",
-    "--search",
-    "merged:>=\{date}",
+    merged_pull_request_limit.to_string(),
     "--json",
     merged_fields,
   ]
@@ -324,12 +367,8 @@ pub impl GitHubSource for GhCliSource with fn open_pull_requests(_, folder) {
 }
 
 ///|
-pub impl GitHubSource for GhCliSource with fn merged_pull_requests(
-  _,
-  folder,
-  since~,
-) {
-  gh_call(folder, GhCliSource::merged_arguments(since), parse_merges)
+pub impl GitHubSource for GhCliSource with fn merged_pull_requests(_, folder) {
+  gh_call(folder, GhCliSource::merged_arguments(), parse_merged_pull_requests)
 }
 
 ///|
@@ -434,12 +473,15 @@ pub fn parse_open_pull_requests(
 ///|
 /// Parses the JSON of `gh pr list` with the fields of the merged pull
 /// requests.
-pub fn parse_merges(
+pub fn parse_merged_pull_requests(
   text : String,
-) -> ReadOnlyArray[@app.Merge] raise GhOutputError {
+) -> ReadOnlyArray[MergedPullRequest] raise GhOutputError {
   let items = gh_items(gh_json(text)).map(fields => {
     let merged_at = parse_offset_datetime(gh_string(fields, "mergedAt")) catch {
       _ => raise GhOutputError("the field mergedAt is not a time")
+    }
+    let head_branch = @app.LineName::LineName(gh_string(fields, "headRefName")) catch {
+      _ => raise GhOutputError("the field headRefName is not a branch name")
     }
     let merge : @app.Merge = {
       number: gh_number(fields),
@@ -447,7 +489,11 @@ pub fn parse_merges(
       url: gh_string(fields, "url"),
       merged_at,
     }
-    merge
+    {
+      merge,
+      head_branch,
+      cross_repository: gh_bool(fields, "isCrossRepository"),
+    }
   })
   ReadOnlyArray::from_array(items)
 }
@@ -510,6 +556,12 @@ pub extend OpenPullRequest with Eq::{not_equal, equal}
 
 ///|
 pub extend OpenPullRequest with @debug.Debug::{to_repr}
+
+///|
+pub extend MergedPullRequest with Eq::{not_equal, equal}
+
+///|
+pub extend MergedPullRequest with @debug.Debug::{to_repr}
 
 ///|
 pub extend GitHubReport with Eq::{not_equal, equal}

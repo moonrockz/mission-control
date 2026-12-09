@@ -35,7 +35,10 @@ fn home_model() -> Model raise {
 }
 
 ///|
-fn runs_report(runs : Array[@app.Run]) -> @app.ProjectRuns raise {
+fn runs_report(
+  runs : Array[@app.Run],
+  parked~ : Array[@app.ParkedRun] = [],
+) -> @app.ProjectRuns raise {
   Available(
     @app.RunsReport(
       base=@app.LineName("origin/main"),
@@ -44,6 +47,7 @@ fn runs_report(runs : Array[@app.Run]) -> @app.ProjectRuns raise {
       pull_requests=Known(GhCli),
       open_pull_requests=[],
       runs=ReadOnlyArray::from_array(runs),
+      parked=ReadOnlyArray::from_array(parked),
       recent_merges=[],
     ),
   )

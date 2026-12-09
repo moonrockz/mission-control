@@ -722,7 +722,7 @@ async fn App::list_runs(
       Some(report) => report
       None => {
         let report = answer(
-          @core.pull_request_report(self.github, folder, now~),
+          @core.pull_request_report(self.github, folder),
           self.machine,
         )
         self.pull_request_cache.keep(id, now, report)

@@ -256,6 +256,44 @@ fn configure_steps(world : RunsWorld, setup : @moonspec.Setup) -> Unit {
       @expect.expect(names.join(",")).to_equal(changes)
     })
   })
+  setup.given2(
+    "the pull request #{int} with the head {string} merged on GitHub",
+    (number : Int32, head : String) => {
+      world.step(repository => {
+        repository.merged.push({
+          merge: {
+            number: @app.PullRequestNumber::PullRequestNumber(number),
+            title: "Squash of \{head}",
+            url: "https://github.com/o/r/pull/\{number}",
+            merged_at: @app.UnixMillis::UnixMillis(repository.clock * 1000L),
+          },
+          head_branch: @app.LineName::LineName(head),
+          cross_repository: false,
+        })
+      })
+    },
+  )
+  setup.given1("{int} days pass", (days : Int32) => {
+    world.step(repository => repository.clock += days.to_int64() * 24L * 3600L)
+  })
+  setup.then2("the reply has a parked run {string} with the reason {string}", (
+    name : String,
+    reason : String,
+  ) => {
+    world.step(repository => {
+      let parked = repository.parked_named(name)
+      let text = match parked.reason {
+        Merged(number) => "merged #\{number.to_int()}"
+        Idle => "idle"
+      }
+      @expect.expect(text).to_equal(reason)
+    })
+  })
+  setup.then1("the reply has {int} parked runs", (count : Int32) => {
+    world.step(repository => {
+      @expect.expect(repository.report().parked.length()).to_equal(count)
+    })
+  })
   setup.then0("the pull request state is Unknown", () => {
     world.step(repository => {
       @expect.expect(repository.report().pull_requests is Unknown(_)).to_equal(

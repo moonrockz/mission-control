@@ -17,11 +17,22 @@ priv struct SlowGit {
   /// The number of calls of `git` and of `gh`.
   mut git_calls : Int32
   mut gh_calls : Int32
+  /// The object IDs of the tips that `git merge-base` and `git log` read.
+  merge_bases : Array[String]
+  logs : Array[String]
 }
 
 ///|
 fn SlowGit::SlowGit(branches : Int32) -> SlowGit {
-  { branches, running: 0, most: 0, git_calls: 0, gh_calls: 0, }
+  {
+    branches,
+    running: 0,
+    most: 0,
+    git_calls: 0,
+    gh_calls: 0,
+    merge_bases: [],
+    logs: [],
+  }
 }
 
 ///|
@@ -50,7 +61,10 @@ fn SlowGit::answer_of(self : SlowGit, args : Array[String]) -> @core.ToolAnswer 
       ok(lines.to_string())
     }
     ["ls-tree", ..] => ok("")
-    ["merge-base", ..] => ok(runs_base_sha + "\n")
+    ["merge-base", _, tip] => {
+      self.merge_bases.push(tip)
+      ok(runs_base_sha + "\n")
+    }
     ["log", .. rest] => {
       let range = rest
         .iter()
@@ -62,6 +76,7 @@ fn SlowGit::answer_of(self : SlowGit, args : Array[String]) -> @core.ToolAnswer 
         .get(1)
         .map(v => v.to_owned())
         .unwrap_or("")
+      self.logs.push(tip)
       ok("@@commit \{tip} 1796839100\n\n3\t0\tsrc/a.mbt\n")
     }
     _ => Exited(code=128, stdout="", stderr="fatal: not a git repository")
@@ -116,9 +131,19 @@ impl Machine for SlowGit with fn real_path(_, path) {
 }
 
 ///|
-/// A GitHub source that counts its reads.
+/// A GitHub source that counts its reads of the open and of the merged pull
+/// requests, and gives the merged pull requests of `merged`.
 priv struct CountingGitHub {
   mut reads : Int32
+  mut merged_reads : Int32
+  merged : Array[@core.MergedPullRequest]
+}
+
+///|
+fn CountingGitHub::CountingGitHub(
+  merged~ : Array[@core.MergedPullRequest] = [],
+) -> CountingGitHub {
+  { reads: 0, merged_reads: 0, merged, }
 }
 
 ///|
@@ -133,13 +158,9 @@ impl @core.GitHubSource for CountingGitHub with fn open_pull_requests(self, _) {
 }
 
 ///|
-impl @core.GitHubSource for CountingGitHub with fn merged_pull_requests(
-  _,
-  _,
-  since~,
-) {
-  ignore(since)
-  Done(Ok([]))
+impl @core.GitHubSource for CountingGitHub with fn merged_pull_requests(self, _) {
+  self.merged_reads += 1
+  Done(Ok(ReadOnlyArray::from_array(self.merged)))
 }
 
 ///|
@@ -176,6 +197,40 @@ async test "derive_runs keeps a smaller limit" {
   )
   assert_true(reply is Available(_))
   assert_eq(git.most, 3)
+}
+
+///|
+async test "No reads of a parked branch: count of the reads" {
+  let git = SlowGit(2)
+  // `feat/b0` is the head of a merged pull request; `feat/b1` is not.
+  let merged : @core.MergedPullRequest = {
+    merge: {
+      number: @app.PullRequestNumber::PullRequestNumber(96),
+      title: "Old work",
+      url: "https://github.com/o/r/pull/96",
+      merged_at: @app.UnixMillis::UnixMillis(1796000000000L),
+    },
+    head_branch: @app.LineName::LineName("feat/b0"),
+    cross_repository: false,
+  }
+  let reply = derive_runs(
+    git as &Machine,
+    @core.FolderPath::FolderPath("/repo", Linux),
+    pull_requests=() => Known(adapter=GhCli, open=[], merges=[merged]),
+    now=@app.UnixMillis::UnixMillis(1796840000000L),
+  )
+  guard reply is Available(report) else { fail("unavailable") }
+  assert_eq(report.runs.map(run => run.name.to_string()), ["feat/b1"])
+  assert_eq(report.parked.length(), 1)
+  assert_eq(
+    report.parked[0].reason,
+    Merged(@app.PullRequestNumber::PullRequestNumber(96)),
+  )
+  // `git merge-base` reads both branches, and `git log` only the active one.
+  let merge_bases = git.merge_bases.copy()
+  merge_bases.sort()
+  assert_eq(merge_bases, [tip_sha(0), tip_sha(1)])
+  assert_eq(git.logs, [tip_sha(1)])
 }
 
 ///|
@@ -228,7 +283,7 @@ async fn with_runs_app(
 ///|
 async test "list_runs reads the GitHub source one time and Git two times in 10 seconds" {
   let git = SlowGit(2)
-  let github = CountingGitHub::{ reads: 0, }
+  let github = CountingGitHub()
   let clock = Ref(1796840000000L)
   with_runs_app(git, github, clock, async fn(app, id) {
     let first : @app.ProjectRuns = @json.from_json(
@@ -243,6 +298,7 @@ async test "list_runs reads the GitHub source one time and Git two times in 10 s
       fail("unavailable")
     }
     assert_eq(github.reads, 1)
+    assert_eq(github.merged_reads, 1)
     assert_eq(first.pull_requests, Known(GhCli))
     assert_eq(second.runs.length(), 2)
     // The second request reads Git again.
@@ -275,7 +331,7 @@ async test "list_runs keeps a failure of gh for 60 seconds" {
 async test "list_runs refuses a project that is not in the list" {
   let git = SlowGit(1)
   let clock = Ref(1796840000000L)
-  with_runs_app(git, CountingGitHub::{ reads: 0, }, clock, async fn(app, _) {
+  with_runs_app(git, CountingGitHub(), clock, async fn(app, _) {
     let other = @app.ProjectId::ProjectId("urn:mc:proj:missing-00000009")
     let before = git.git_calls
     let refused = try app.call(@app.list_runs.name(), other.to_json()) catch {

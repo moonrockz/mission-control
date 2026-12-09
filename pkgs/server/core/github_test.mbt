@@ -7,7 +7,7 @@
 /// A GitHub source with fixed answers.
 priv struct FakeGitHub {
   open : Result[ReadOnlyArray[@core.OpenPullRequest], @core.GitHubFailure]
-  merges : Result[ReadOnlyArray[@app.Merge], @core.GitHubFailure]
+  merges : Result[ReadOnlyArray[@core.MergedPullRequest], @core.GitHubFailure]
   login : Result[@core.GitHubLogin, @core.GitHubFailure]
 }
 
@@ -22,12 +22,7 @@ impl @core.GitHubSource for FakeGitHub with fn open_pull_requests(self, _) {
 }
 
 ///|
-impl @core.GitHubSource for FakeGitHub with fn merged_pull_requests(
-  self,
-  _,
-  since~,
-) {
-  ignore(since)
+impl @core.GitHubSource for FakeGitHub with fn merged_pull_requests(self, _) {
   Done(self.merges)
 }
 
@@ -58,19 +53,28 @@ fn open_pr(
 }
 
 ///|
-fn merge(number : Int32, merged_at : Int64) -> @app.Merge raise {
+fn merge(
+  number : Int32,
+  merged_at : Int64,
+  head~ : String = "feat/merged-\{number}",
+  cross_repository~ : Bool = false,
+) -> @core.MergedPullRequest raise {
   {
-    number: @app.PullRequestNumber::PullRequestNumber(number),
-    title: "Merge \{number}",
-    url: "https://github.com/o/r/pull/\{number}",
-    merged_at: @app.UnixMillis::UnixMillis(merged_at),
+    merge: {
+      number: @app.PullRequestNumber::PullRequestNumber(number),
+      title: "Merge \{number}",
+      url: "https://github.com/o/r/pull/\{number}",
+      merged_at: @app.UnixMillis::UnixMillis(merged_at),
+    },
+    head_branch: @app.LineName::LineName(head),
+    cross_repository,
   }
 }
 
 ///|
 fn fake_source(
   open : Array[@core.OpenPullRequest],
-  merges~ : Array[@app.Merge] = [],
+  merges~ : Array[@core.MergedPullRequest] = [],
 ) -> FakeGitHub {
   {
     open: Ok(ReadOnlyArray::from_array(open)),
@@ -85,7 +89,6 @@ fn report_from(source : &@core.GitHubSource) -> @core.GitHubReport raise {
     @core.pull_request_report(
       source,
       @core.FolderPath::FolderPath("/repo", Linux),
-      now=@app.UnixMillis::UnixMillis(now_millis),
     ),
   )
 }
@@ -251,22 +254,98 @@ test "GhCliSource parses the open pull requests of gh pr list" {
 }
 
 ///|
-test "GhCliSource asks for the merges from the UTC date of the day before" {
+test "GhCliSource reads the 100 newest merged pull requests with their head branch" {
   let json =
-    #|[{"mergedAt":"2026-12-09T07:00:00Z","number":112,"title":"Fix","url":"https://github.com/o/r/pull/112"}]
+    #|[{"headRefName":"fix/flake","isCrossRepository":false,"mergedAt":"2026-12-09T07:00:00Z",
+    #|  "number":112,"title":"Fix","url":"https://github.com/o/r/pull/112"},
+    #| {"headRefName":"fix/typo","isCrossRepository":true,"mergedAt":"2026-11-01T07:00:00Z",
+    #|  "number":88,"title":"Typo","url":"https://github.com/o/r/pull/88"}]
   let calls = []
-  let since = @core.parse_offset_datetime("2026-12-08T13:30:00Z")
   let merges = gh_answer(
-    @core.GhCliSource::{ }.merged_pull_requests(folder, since~),
+    @core.GhCliSource::{ }.merged_pull_requests(folder),
     Exited(code=0, stdout=json, stderr=""),
     calls~,
   ).unwrap()
-  assert_eq(calls[0][6:8].iter().collect(), ["--search", "merged:>=2026-12-08"])
-  assert_eq(merges.length(), 1)
+  assert_eq(calls, [
+    [
+      "pr", "list", "--state", "merged", "--limit", "100", "--json", "number,title,headRefName,isCrossRepository,mergedAt,url",
+    ],
+  ])
+  assert_eq(merges.length(), 2)
   assert_eq(
-    merges[0].merged_at,
+    merges[0].merge.merged_at,
     @core.parse_offset_datetime("2026-12-09T07:00:00Z"),
   )
+  assert_eq(merges[0].head_branch.to_string(), "fix/flake")
+  assert_eq(merges[0].cross_repository, false)
+  assert_eq(merges[1].cross_repository, true)
+}
+
+///|
+test "GhCliSource refuses a merged pull request with no head branch" {
+  let json =
+    #|[{"isCrossRepository":false,"mergedAt":"2026-12-09T07:00:00Z",
+    #|  "number":112,"title":"Fix","url":"https://github.com/o/r/pull/112"}]
+  let merges = gh_answer(
+    @core.GhCliSource::{ }.merged_pull_requests(folder),
+    Exited(code=0, stdout=json, stderr=""),
+  )
+  assert_true(merges is Err(Failed(_)))
+}
+
+///|
+test "Merged pull requests of a project: one read for two uses" {
+  // A branch whose pull request merged 3 hours ago: the same read parks the
+  // branch and gives the recent merge.
+  let report = report_from(
+    fake_source([], merges=[merge(112, now_millis - 3L * hour, head="feat/a")]),
+  )
+  let git = git_with_branches(["feat/a"])
+  let runs = report_of(git.reply(pull_requests=report))
+  assert_eq(runs.runs.length(), 0)
+  assert_eq(runs.parked.length(), 1)
+  assert_eq(
+    runs.parked[0].reason,
+    Merged(@app.PullRequestNumber::PullRequestNumber(112)),
+  )
+  assert_eq(runs.recent_merges.iter().map(m => m.number.to_int()).collect(), [
+    112,
+  ])
+}
+
+///|
+test "Parked by a merge: the newest merged pull request of the branch, not of a fork" {
+  let report = report_from(
+    fake_source([], merges=[
+      merge(90, now_millis - 50L * hour, head="feat/a"),
+      merge(96, now_millis - 40L * hour, head="feat/a"),
+      merge(99, now_millis - 1L * hour, head="feat/a", cross_repository=true),
+      merge(88, now_millis - 2L * hour, head="fix/typo", cross_repository=true),
+    ]),
+  )
+  assert_eq(
+    report.merged_pull_request_of(@app.LineName::LineName("feat/a")),
+    Some(@app.PullRequestNumber::PullRequestNumber(96)),
+  )
+  let runs = report_of(
+    git_with_branches(["feat/a", "fix/typo"]).reply(pull_requests=report),
+  )
+  assert_eq(runs.runs.map(run => run.name.to_string()), ["fix/typo"])
+  assert_eq(runs.parked.map(run => run.name().to_string()), ["feat/a"])
+}
+
+///|
+test "Parked by a merge: a branch with a new open pull request stays a run" {
+  let report = report_from(
+    fake_source([open_pr(130, "feat/again")], merges=[
+      merge(90, now_millis - 50L * hour, head="feat/again"),
+    ]),
+  )
+  let runs = report_of(
+    git_with_branches(["feat/again"]).reply(pull_requests=report),
+  )
+  assert_eq(runs.runs.length(), 1)
+  assert_eq(runs.parked.length(), 0)
 }
 
 ///|

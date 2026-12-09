@@ -86,6 +86,7 @@ fn report(
   pull_requests~ : @app.PullRequestState = Known(GhCli),
   open~ : Array[@app.PullRequest] = [],
   merges~ : Array[@app.Merge] = [],
+  parked~ : Array[@app.ParkedRun] = [],
 ) -> @app.ProjectRuns raise {
   Available(
     @app.RunsReport(
@@ -95,6 +96,7 @@ fn report(
       pull_requests~,
       open_pull_requests=ReadOnlyArray::from_array(open),
       runs=ReadOnlyArray::from_array(runs),
+      parked=ReadOnlyArray::from_array(parked),
       recent_merges=ReadOnlyArray::from_array(merges),
     ),
   )

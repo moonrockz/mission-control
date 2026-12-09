@@ -276,6 +276,7 @@ test "a report keeps its runs in order and refuses pull requests when unknown" {
     pull_requests=Unknown("gh is missing"),
     open_pull_requests=[],
     runs=[on_plan, off_plan],
+    parked=[],
     recent_merges=[],
   )
   assert_eq(report.runs.iter().collect(), [off_plan, on_plan])
@@ -288,6 +289,7 @@ test "a report keeps its runs in order and refuses pull requests when unknown" {
       pull_requests=Unknown("gh is missing"),
       open_pull_requests=[open],
       runs=[],
+      parked=[],
       recent_merges=[],
     )
   catch {
@@ -319,6 +321,18 @@ test "the JSON form of a runs reply" {
       pull_requests=Known(GhCli),
       open_pull_requests=[],
       runs=[run],
+      parked=[
+        @app.ParkedRun::ParkedRun(
+          subject=Branch(@app.LineName::LineName("feat/old")),
+          last_commit_at=@app.UnixMillis::UnixMillis(3L),
+          reason=Merged(@app.PullRequestNumber::PullRequestNumber(96)),
+        ),
+        @app.ParkedRun::ParkedRun(
+          subject=BaseChange(@app.ChangeName::ChangeName("add-y")),
+          last_commit_at=@app.UnixMillis::UnixMillis(4L),
+          reason=Idle,
+        ),
+      ],
       recent_merges=[
         {
           number: @app.PullRequestNumber::PullRequestNumber(112),
@@ -337,8 +351,16 @@ test "the JSON form of a runs reply" {
   assert_true(text.contains("\"base_time_source\":\"TipCommit\""))
   assert_true(text.contains("\"health\":\"Idle\""))
   assert_true(text.contains("\"kind\":\"Change\""))
-  assert_false(text.contains("\"branch\""))
+  assert_false(run.to_json().stringify().contains("\"branch\""))
   assert_true(text.contains("\"merged_at\":\"9\""))
+  assert_true(
+    text.contains(
+      "\"parked\":[{\"last_commit_at\":\"4\",\"reason\":\"Idle\",\"change\":\"add-y\"}",
+    ),
+  )
+  assert_true(
+    text.contains("\"reason\":{\"Merged\":96},\"branch\":\"feat/old\""),
+  )
   let unavailable = @app.ProjectRuns::Unavailable("not a Git repository")
   assert_eq(
     @json.to_json(unavailable).stringify(),
@@ -370,4 +392,85 @@ test "the JSON decode refuses values that break a rule" {
       (_ : @app.RunSize) => (),
     ),
   )
+}
+
+///|
+fn sample_parked(name : String, last_commit_at : Int64) -> @app.ParkedRun raise {
+  @app.ParkedRun::ParkedRun(
+    subject=Branch(@app.LineName::LineName(name)),
+    last_commit_at=@app.UnixMillis::UnixMillis(last_commit_at),
+    reason=Idle,
+  )
+}
+
+///|
+test "order of parked runs: newest first, then by name" {
+  let last_month = sample_parked("feat/a", 1000L)
+  let last_week = sample_parked("feat/z", 2000L)
+  let same_time = sample_parked("feat/b", 1000L)
+  assert_true(last_week.compare(last_month) < 0)
+  assert_true(last_month.compare(same_time) < 0)
+  assert_eq(last_month.compare(last_month), 0)
+  let report = @app.RunsReport::RunsReport(
+    base=@app.LineName::LineName("main"),
+    base_updated_at=@app.UnixMillis::zero(),
+    base_time_source=Reflog,
+    pull_requests=Known(GhCli),
+    open_pull_requests=[],
+    runs=[],
+    parked=[same_time, last_month, last_week],
+    recent_merges=[],
+  )
+  assert_eq(report.parked.iter().collect(), [last_week, last_month, same_time])
+}
+
+///|
+test "a parked change on the base cannot have the reason Merged" {
+  let change = @app.ChangeName::ChangeName("add-x")
+  let number = @app.PullRequestNumber::PullRequestNumber(5)
+  let refused = try
+    @app.ParkedRun::ParkedRun(
+      subject=BaseChange(change),
+      last_commit_at=@app.UnixMillis::zero(),
+      reason=Merged(number),
+    )
+  catch {
+    MergedWithoutBranch(_) => true
+  } noraise {
+    _ => false
+  }
+  assert_true(refused)
+  let text = "{\"change\":\"add-x\",\"last_commit_at\":\"1\",\"reason\":{\"Merged\":5}}"
+  let json = @json.parse(text)
+  let decoded : @app.ParkedRun? = Some(@json.from_json(json)) catch {
+    _ => None
+  }
+  assert_true(decoded is None)
+}
+
+///|
+test "a report with unknown pull requests refuses a run parked by a merge" {
+  let merged = @app.ParkedRun::ParkedRun(
+    subject=Branch(@app.LineName::LineName("feat/old")),
+    last_commit_at=@app.UnixMillis::zero(),
+    reason=Merged(@app.PullRequestNumber::PullRequestNumber(96)),
+  )
+  let base = @app.LineName::LineName("main")
+  let refused = try
+    @app.RunsReport::RunsReport(
+      base~,
+      base_updated_at=@app.UnixMillis::zero(),
+      base_time_source=Reflog,
+      pull_requests=Unknown("gh is missing"),
+      open_pull_requests=[],
+      runs=[],
+      parked=[merged],
+      recent_merges=[],
+    )
+  catch {
+    PullRequestsWhileUnknown => true
+  } noraise {
+    _ => false
+  }
+  assert_true(refused)
 }

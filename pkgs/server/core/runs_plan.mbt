@@ -9,9 +9,11 @@
 //    the other, because each later read needs the object ID of the base.
 // 2. `candidate_plan`: the branches with commits after the base, and the
 //    change folders of the base.
-// 3. `run_fact_plan`: one inquiry for each branch and for each change of the
-//    base.
-// 4. `fold_runs`: the reply.
+// 3. `RunCandidates::park`: the branches that are parked, from the pull
+//    requests and the time of the tip only (design RUN-6).
+// 4. `run_fact_plan`: one inquiry for each branch and for each change of the
+//    base. A parked branch gets only `git merge-base`.
+// 5. `fold_runs`: the reply.
 
 ///|
 /// The settings of each `git` call. A setting of the user cannot change the
@@ -390,10 +392,21 @@ fn parse_change_folders(text : String) -> ReadOnlyArray[@app.ChangeName] {
 }
 
 ///|
+/// A branch that the server parked before it read its commits.
+#derive(Eq, Debug)
+pub(all) struct ParkedBranch {
+  branch : BranchTip
+  reason : @app.ParkedReason
+}
+
+///|
 /// The candidates of the runs after the reads of `candidate_plan`.
 #derive(Eq, Debug)
 pub(all) struct RunCandidates {
+  /// The active branches. The server reads their commits.
   branches : ReadOnlyArray[BranchTip]
+  /// The parked branches. The server reads only their merge base.
+  parked : ReadOnlyArray[ParkedBranch]
   base_changes : ReadOnlyArray[@app.ChangeName]
 }
 
@@ -410,7 +423,37 @@ pub fn RunCandidates::of(facts : ArrayView[CandidateFact]) -> RunCandidates {
   }
   {
     branches: ReadOnlyArray::from_array(branches),
+    parked: [],
     base_changes: ReadOnlyArray::from_array(base_changes),
+  }
+}
+
+///|
+/// The candidates with each branch that is parked at the time `now` moved to
+/// `parked`. The rule reads only the pull requests and the committer time of
+/// the tip, so the server decides it before it reads the commits.
+pub fn RunCandidates::park(
+  self : RunCandidates,
+  pull_requests : GitHubReport,
+  now~ : @app.UnixMillis,
+) -> RunCandidates {
+  let active : Array[BranchTip] = []
+  let parked : Array[ParkedBranch] = self.parked.iter().collect()
+  for branch in self.branches {
+    match
+      @runs.parked_reason_of_branch(
+        pull_requests.branch_pull_requests(branch.name),
+        last_commit_at=branch.committed_at,
+        now~,
+      ) {
+      Some(reason) => parked.push({ branch, reason, })
+      None => active.push(branch)
+    }
+  }
+  {
+    branches: ReadOnlyArray::from_array(active),
+    parked: ReadOnlyArray::from_array(parked),
+    base_changes: self.base_changes,
   }
 }
 
@@ -425,6 +468,8 @@ pub(all) enum RunFact {
     commits~ : ReadOnlyArray[@runs.Commit],
     tasks~ : ReadOnlyArray[@app.ChangeTasks],
   )
+  /// A parked branch that has a merge base with the base.
+  ParkedBranchRead(ParkedBranch)
   /// A branch that is no run: it has no merge base with the base, or only
   /// merge commits after the base.
   NoRun(@app.LineName)
@@ -435,8 +480,9 @@ pub(all) enum RunFact {
 
 ///|
 /// The independent reads of each candidate: one inquiry for each branch and
-/// one for each change of the base. Each call names a commit by its object ID,
-/// so the name of a branch never becomes an option.
+/// one for each change of the base. A parked branch gets only `git
+/// merge-base`. Each call names a commit by its object ID, so the name of a
+/// branch never becomes an option.
 pub fn run_fact_plan(
   folder : FolderPath,
   base : RunsBase,
@@ -446,6 +492,9 @@ pub fn run_fact_plan(
     .iter()
     .map(branch => branch_plan(folder, base, branch))
     .collect()
+  for parked in candidates.parked {
+    plans.push(parked_plan(folder, base, parked))
+  }
   for change in candidates.base_changes {
     plans.push(base_change_plan(folder, base, change))
   }
@@ -510,6 +559,29 @@ fn branch_plan(
       // Git gives exit code 1 when the commits have no common ancestor.
       Exited(code=1, ..) => Done(Ok(NoRun(branch.name)))
       other => Done(Err(git_failure("merge-base", other)))
+    }
+  })
+}
+
+///|
+/// The read of one parked branch: only its merge base, so that a branch with
+/// no common commit with the base stays out of the reply (spec "No reads of a
+/// parked branch").
+fn parked_plan(
+  folder : FolderPath,
+  base : RunsBase,
+  parked : ParkedBranch,
+) -> Inquiry[Result[RunFact, RunsUnavailable]] {
+  git_answer(folder, [
+    "merge-base",
+    base.tip.to_string(),
+    parked.branch.tip.to_string(),
+  ]).map(answer => {
+    match answer {
+      Exited(code=0, ..) => Ok(ParkedBranchRead(parked))
+      // Git gives exit code 1 when the commits have no common ancestor.
+      Exited(code=1, ..) => Ok(NoRun(parked.branch.name))
+      other => Err(git_failure("merge-base", other))
     }
   })
 }
@@ -631,7 +703,9 @@ fn base_change_plan(
 ///|
 /// The reply of `list_runs` from the base, the facts of each candidate and the
 /// pull requests, at the time `now`. A change of the base that a branch run
-/// names is no run of its own. The runs are in the order of `Run::compare`.
+/// names is no run of its own. A parked branch, and a change of the base with
+/// the health `Idle`, are parked runs. The runs are in the order of
+/// `Run::compare`, and the parked runs in the order of `ParkedRun::compare`.
 pub fn fold_runs(
   base : RunsBase,
   candidates : RunCandidates,
@@ -641,8 +715,19 @@ pub fn fold_runs(
 ) -> @app.ProjectRuns {
   let state = pull_requests.state()
   let runs : Array[@app.Run] = []
+  let parked : Array[@app.ParkedRun] = []
   let named : Array[@app.ChangeName] = []
   try {
+    for fact in facts {
+      guard fact is ParkedBranchRead(branch) else { continue }
+      parked.push(
+        @app.ParkedRun::ParkedRun(
+          subject=Branch(branch.branch.name),
+          last_commit_at=branch.branch.committed_at,
+          reason=branch.reason,
+        ),
+      )
+    }
     for fact in facts {
       guard fact is BranchRead(branch~, commits~, tasks~) else { continue }
       let subject = @runs.Subject::of_branch(branch.name, commits[:])
@@ -672,7 +757,11 @@ pub fn fold_runs(
         pull_request: None,
         last_commit_at,
       }
-      runs.push(@runs.Subject::OnBase(tasks.change).run(run_facts, now~))
+      let run = @runs.Subject::OnBase(tasks.change).run(run_facts, now~)
+      match @runs.parked_of_base_change(run) {
+        Some(idle) => parked.push(idle)
+        None => runs.push(run)
+      }
     }
     let report = @app.RunsReport::RunsReport(
       base=base.name,
@@ -681,6 +770,7 @@ pub fn fold_runs(
       pull_requests=state,
       open_pull_requests=pull_requests.open_pull_requests(),
       runs=ReadOnlyArray::from_array(runs),
+      parked=ReadOnlyArray::from_array(parked),
       recent_merges=pull_requests.recent_merges(now~),
     )
     Available(report)
@@ -712,6 +802,12 @@ pub extend CandidateFact with Eq::{not_equal, equal}
 
 ///|
 pub extend CandidateFact with @debug.Debug::{to_repr}
+
+///|
+pub extend ParkedBranch with Eq::{not_equal, equal}
+
+///|
+pub extend ParkedBranch with @debug.Debug::{to_repr}
 
 ///|
 pub extend RunCandidates with Eq::{not_equal, equal}

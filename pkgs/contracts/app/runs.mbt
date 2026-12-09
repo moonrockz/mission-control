@@ -913,11 +913,152 @@ pub impl @json.FromJson for Run with fn from_json(json, path) {
 }
 
 ///|
+/// Why a run is parked (design RUN-6).
+#derive(Eq, Debug)
+pub(all) enum ParkedReason {
+  /// The branch is the head of this merged pull request of the same
+  /// repository, and it has no open pull request.
+  Merged(PullRequestNumber)
+  /// The branch has no commit in the last 3 days, or the change on the base
+  /// has the health `Idle`.
+  Idle
+}
+
+///|
+pub impl ToJson for ParkedReason with fn to_json(self) {
+  match self {
+    Merged(number) => Json::object({ "Merged": number.to_json() })
+    Idle => Json::string("Idle")
+  }
+}
+
+///|
+pub impl @json.FromJson for ParkedReason with fn from_json(json, path) {
+  match json {
+    String("Idle") => Idle
+    Object(cases) => {
+      let (name, payload, at) = single_case(cases, path, "ParkedReason")
+      guard name == "Merged" else {
+        raise at.error("unknown ParkedReason variant \"\{name}\"")
+      }
+      Merged(@json.from_json(payload, path=at))
+    }
+    _ =>
+      raise path.error("expected \"Idle\" or {\"Merged\": n} for ParkedReason")
+  }
+}
+
+///|
+/// What a parked run is: a branch, or a change on the base with no branch.
+#derive(Eq, Debug)
+pub(all) enum ParkedSubject {
+  Branch(LineName)
+  BaseChange(ChangeName)
+}
+
+///|
+/// Raised when the facts are not a parked run.
+#derive(Eq, Debug)
+pub(all) suberror ParkedRunError {
+  /// A change on the base has no branch, so no pull request of it merged.
+  MergedWithoutBranch(ChangeName)
+}
+
+///|
+/// A run that the server parked: a branch whose pull request merged, or a run
+/// with no recent work. The server did not read its commits, so it has no
+/// kind, size or tasks.
+#derive(Eq, Debug)
+pub struct ParkedRun {
+  subject : ParkedSubject
+  /// The committer time of the tip of the branch, or of the last commit of the
+  /// base that changed the change folder.
+  last_commit_at : UnixMillis
+  reason : ParkedReason
+}
+
+///|
+/// Makes a parked run. Only a branch can have the reason `Merged`.
+pub fn ParkedRun::ParkedRun(
+  subject~ : ParkedSubject,
+  last_commit_at~ : UnixMillis,
+  reason~ : ParkedReason,
+) -> ParkedRun raise ParkedRunError {
+  if subject is BaseChange(change) && reason is Merged(_) {
+    raise MergedWithoutBranch(change)
+  }
+  { subject, last_commit_at, reason, }
+}
+
+///|
+/// The name of the parked run: the branch name, or the change name.
+pub fn ParkedRun::name(self : ParkedRun) -> RunName {
+  match self.subject {
+    Branch(branch) => RunName::of_branch(branch)
+    BaseChange(change) => RunName::of_change(change)
+  }
+}
+
+///|
+/// The branch of the parked run, or `None` for a change on the base.
+pub fn ParkedRun::branch(self : ParkedRun) -> LineName? {
+  match self.subject {
+    Branch(branch) => Some(branch)
+    BaseChange(_) => None
+  }
+}
+
+///|
+/// The order of parked runs: by the time of the last commit, newest first,
+/// then by the name in code-point order. The result is less than 0 when `self`
+/// is first.
+pub fn ParkedRun::compare(self : ParkedRun, other : ParkedRun) -> Int32 {
+  let by_time = Compare::compare(other.last_commit_at, self.last_commit_at)
+  guard by_time == 0 else { return by_time }
+  Compare::compare(self.name(), other.name())
+}
+
+///|
+pub impl ToJson for ParkedRun with fn to_json(self) {
+  let fields : Map[String, Json] = {
+    "last_commit_at": self.last_commit_at.to_json(),
+    "reason": self.reason.to_json(),
+  }
+  match self.subject {
+    Branch(branch) => fields["branch"] = branch.to_json()
+    BaseChange(change) => fields["change"] = change.to_json()
+  }
+  Json::object(fields)
+}
+
+///|
+pub impl @json.FromJson for ParkedRun with fn from_json(json, path) {
+  let branch : LineName? = optional_field(json, path, "branch")
+  let change : ChangeName? = optional_field(json, path, "change")
+  let subject : ParkedSubject = match (branch, change) {
+    (Some(branch), None) => Branch(branch)
+    (None, Some(change)) => BaseChange(change)
+    _ =>
+      raise path.error(
+        "expected exactly one of \"branch\" and \"change\" for ParkedRun",
+      )
+  }
+  let last_commit_at : UnixMillis = required_field(json, path, "last_commit_at")
+  let reason : ParkedReason = required_field(json, path, "reason")
+  ParkedRun::ParkedRun(subject~, last_commit_at~, reason~) catch {
+    MergedWithoutBranch(change) =>
+      raise path.error(
+        "the parked change \"\{change}\" has no branch but the reason Merged",
+      )
+  }
+}
+
+///|
 /// Raised when the facts are not the runs of a project.
 #derive(Eq, Debug)
 pub(all) suberror RunsReportError {
-  /// The pull request state is `Unknown`, but the report has pull requests or
-  /// merges.
+  /// The pull request state is `Unknown`, but the report has pull requests,
+  /// merges or a run parked by a merge.
   PullRequestsWhileUnknown
 }
 
@@ -933,16 +1074,19 @@ pub struct RunsReport {
   pull_requests : PullRequestState
   /// Each open pull request of the project, also when no run has its branch.
   open_pull_requests : ReadOnlyArray[PullRequest]
-  /// The runs in the order of `Run::compare`.
+  /// The active runs in the order of `Run::compare`.
   runs : ReadOnlyArray[Run]
+  /// The parked runs in the order of `ParkedRun::compare` (design RUN-6).
+  parked : ReadOnlyArray[ParkedRun]
   /// The pull requests that merged in the 24 hours before the request.
   recent_merges : ReadOnlyArray[Merge]
 }
 
 ///|
 /// Makes the runs of a project. The report keeps the runs in the order of
-/// `Run::compare`. When the pull request state is `Unknown`, the report has
-/// no pull request and no merge.
+/// `Run::compare` and the parked runs in the order of `ParkedRun::compare`.
+/// When the pull request state is `Unknown`, the report has no pull request,
+/// no merge and no run parked by a merge.
 pub fn RunsReport::RunsReport(
   base~ : LineName,
   base_updated_at~ : UnixMillis,
@@ -950,17 +1094,21 @@ pub fn RunsReport::RunsReport(
   pull_requests~ : PullRequestState,
   open_pull_requests~ : ReadOnlyArray[PullRequest],
   runs~ : ReadOnlyArray[Run],
+  parked~ : ReadOnlyArray[ParkedRun],
   recent_merges~ : ReadOnlyArray[Merge],
 ) -> RunsReport raise RunsReportError {
   if pull_requests is Unknown(_) {
     guard open_pull_requests.length() == 0 &&
       recent_merges.length() == 0 &&
-      runs.iter().all(run => run.pull_request is None) else {
+      runs.iter().all(run => run.pull_request is None) &&
+      parked.iter().all(run => !(run.reason is Merged(_))) else {
       raise PullRequestsWhileUnknown
     }
   }
   let ordered = runs.iter().collect()
   ordered.sort_by(Run::compare)
+  let ordered_parked = parked.iter().collect()
+  ordered_parked.sort_by(ParkedRun::compare)
   {
     base,
     base_updated_at,
@@ -968,6 +1116,7 @@ pub fn RunsReport::RunsReport(
     pull_requests,
     open_pull_requests,
     runs: ReadOnlyArray::from_array(ordered),
+    parked: ReadOnlyArray::from_array(ordered_parked),
     recent_merges,
   }
 }
@@ -983,6 +1132,7 @@ pub impl ToJson for RunsReport with fn to_json(self) {
       self.open_pull_requests.iter().map(p => p.to_json()).collect(),
     ),
     "runs": Json::array(self.runs.iter().map(r => r.to_json()).collect()),
+    "parked": Json::array(self.parked.iter().map(r => r.to_json()).collect()),
     "recent_merges": Json::array(
       self.recent_merges.iter().map(m => m.to_json()).collect(),
     ),
@@ -1005,6 +1155,7 @@ pub impl @json.FromJson for RunsReport with fn from_json(json, path) {
     json, path, "open_pull_requests",
   )
   let runs : Array[Run] = required_field(json, path, "runs")
+  let parked : Array[ParkedRun] = required_field(json, path, "parked")
   let recent_merges : Array[Merge] = required_field(json, path, "recent_merges")
   RunsReport::RunsReport(
     base~,
@@ -1013,6 +1164,7 @@ pub impl @json.FromJson for RunsReport with fn from_json(json, path) {
     pull_requests~,
     open_pull_requests=ReadOnlyArray::from_array(open_pull_requests),
     runs=ReadOnlyArray::from_array(runs),
+    parked=ReadOnlyArray::from_array(parked),
     recent_merges=ReadOnlyArray::from_array(recent_merges),
   ) catch {
     PullRequestsWhileUnknown =>
@@ -1290,6 +1442,42 @@ pub extend Run with ToJson::{to_json}
 
 ///|
 pub extend Run with @json.FromJson::{from_json}
+
+///|
+pub extend ParkedReason with Eq::{not_equal, equal}
+
+///|
+pub extend ParkedReason with @debug.Debug::{to_repr}
+
+///|
+pub extend ParkedReason with ToJson::{to_json}
+
+///|
+pub extend ParkedReason with @json.FromJson::{from_json}
+
+///|
+pub extend ParkedSubject with Eq::{not_equal, equal}
+
+///|
+pub extend ParkedSubject with @debug.Debug::{to_repr}
+
+///|
+pub extend ParkedRunError with Eq::{not_equal, equal}
+
+///|
+pub extend ParkedRunError with @debug.Debug::{to_repr}
+
+///|
+pub extend ParkedRun with Eq::{not_equal, equal}
+
+///|
+pub extend ParkedRun with @debug.Debug::{to_repr}
+
+///|
+pub extend ParkedRun with ToJson::{to_json}
+
+///|
+pub extend ParkedRun with @json.FromJson::{from_json}
 
 ///|
 pub extend RunsReportError with Eq::{not_equal, equal}

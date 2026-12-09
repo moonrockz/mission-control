@@ -19,6 +19,10 @@ pub fn log_arguments(@app.RevisionId, @app.RevisionId) -> Array[String]
 
 pub let log_format : String
 
+pub fn parked_of_base_change(@app.Run) -> @app.ParkedRun?
+
+pub fn parked_reason_of_branch(BranchPullRequests, last_commit_at~ : @app.UnixMillis, now~ : @app.UnixMillis) -> @app.ParkedReason?
+
 pub fn parse_log(String) -> Array[Commit] raise LogError
 
 pub fn size_of(ArrayView[Commit]) -> @app.RunSize raise @app.RunSizeError
@@ -36,6 +40,13 @@ pub(all) suberror LogError {
 }
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct BranchPullRequests {
+  state : @app.PullRequestState
+  open : @app.PullRequest?
+  merged : @app.PullRequestNumber?
+}
+
 #derive(Eq, @debug.Debug)
 pub struct Commit {
   id : @app.RevisionId

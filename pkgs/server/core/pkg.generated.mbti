@@ -182,6 +182,8 @@ pub fn merge_local_concept_turtle(String, pref_label~ : String, definition~ : St
 
 pub fn merge_problem_to_wire(@packs.MergeProblem) -> @app.WireRulePlanProblem
 
+pub let merged_pull_request_limit : Int32
+
 pub fn mount_refusal_summary(@app.MountRefusalReason) -> String
 
 pub fn nearest_project(ArrayView[@app.Project], FolderPath) -> @app.Project?
@@ -206,7 +208,7 @@ pub fn parse_active_login(String) -> GitHubLogin? raise GhOutputError
 
 pub fn parse_committed_project_kb_settings(ArrayView[(String, String)]) -> CommittedProjectKbConfig
 
-pub fn parse_merges(String) -> ReadOnlyArray[@app.Merge] raise GhOutputError
+pub fn parse_merged_pull_requests(String) -> ReadOnlyArray[MergedPullRequest] raise GhOutputError
 
 pub fn parse_offset_datetime(String) -> @app.UnixMillis raise TimestampError
 
@@ -218,7 +220,7 @@ pub fn planned_rule_to_wire(@packs.PlannedRule, policy_key~ : String, finding_co
 
 pub fn project_id_of(Anchor) -> @app.ProjectId
 
-pub fn pull_request_report(&GitHubSource, FolderPath, now~ : @app.UnixMillis) -> Inquiry[GitHubReport]
+pub fn pull_request_report(&GitHubSource, FolderPath) -> Inquiry[GitHubReport]
 
 pub fn raw_byte_fingerprint(Bytes) -> String
 
@@ -1251,8 +1253,8 @@ pub(all) struct GhCliSource {
 pub fn GhCliSource::active_login(Self, FolderPath) -> Inquiry[Result[GitHubLogin, GitHubFailure]]
 pub fn GhCliSource::adapter(Self) -> @app.GitHubAdapter
 pub fn GhCliSource::login_arguments() -> Array[String]
-pub fn GhCliSource::merged_arguments(@app.UnixMillis) -> Array[String]
-pub fn GhCliSource::merged_pull_requests(Self, FolderPath, since~ : @app.UnixMillis) -> Inquiry[Result[ReadOnlyArray[@app.Merge], GitHubFailure]]
+pub fn GhCliSource::merged_arguments() -> Array[String]
+pub fn GhCliSource::merged_pull_requests(Self, FolderPath) -> Inquiry[Result[ReadOnlyArray[MergedPullRequest], GitHubFailure]]
 pub fn GhCliSource::open_arguments() -> Array[String]
 pub fn GhCliSource::open_pull_requests(Self, FolderPath) -> Inquiry[Result[ReadOnlyArray[OpenPullRequest], GitHubFailure]]
 pub impl GitHubSource for GhCliSource
@@ -1297,10 +1299,12 @@ pub impl ProfileSource for GitHubProfileSource
 
 #derive(Eq, @debug.Debug)
 pub(all) enum GitHubReport {
-  Known(adapter~ : @app.GitHubAdapter, open~ : ReadOnlyArray[OpenPullRequest], merges~ : ReadOnlyArray[@app.Merge])
+  Known(adapter~ : @app.GitHubAdapter, open~ : ReadOnlyArray[OpenPullRequest], merges~ : ReadOnlyArray[MergedPullRequest])
   Unknown(String)
 }
+pub fn GitHubReport::branch_pull_requests(Self, @app.LineName) -> @runs.BranchPullRequests
 pub fn GitHubReport::equal(Self, Self) -> Bool
+pub fn GitHubReport::merged_pull_request_of(Self, @app.LineName) -> @app.PullRequestNumber?
 pub fn GitHubReport::not_equal(Self, Self) -> Bool
 pub fn GitHubReport::open_pull_requests(Self) -> ReadOnlyArray[@app.PullRequest]
 pub fn GitHubReport::pull_request_of(Self, @app.LineName) -> @app.PullRequest?
@@ -1474,6 +1478,16 @@ pub fn ManifestScanStatus::equal(Self, Self) -> Bool
 pub fn ManifestScanStatus::not_equal(Self, Self) -> Bool
 pub fn ManifestScanStatus::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) struct MergedPullRequest {
+  merge : @app.Merge
+  head_branch : @app.LineName
+  cross_repository : Bool
+}
+pub fn MergedPullRequest::equal(Self, Self) -> Bool
+pub fn MergedPullRequest::not_equal(Self, Self) -> Bool
+pub fn MergedPullRequest::to_repr(Self) -> @debug.Repr
+
 type MetadataDerivers
 pub fn MetadataDerivers::MetadataDerivers(ArrayView[&MetadataDeriver]) -> Self
 pub fn MetadataDerivers::folder_only() -> Self
@@ -1628,6 +1642,15 @@ pub fn PackedAuthoringContext::prompt(Self) -> String
 pub fn PackedAuthoringContext::system_context(Self) -> String
 pub fn PackedAuthoringContext::to_repr(Self) -> @debug.Repr
 pub fn PackedAuthoringContext::used_bytes(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParkedBranch {
+  branch : BranchTip
+  reason : @app.ParkedReason
+}
+pub fn ParkedBranch::equal(Self, Self) -> Bool
+pub fn ParkedBranch::not_equal(Self, Self) -> Bool
+pub fn ParkedBranch::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Platform {
@@ -1794,16 +1817,19 @@ pub fn RulePlanRootInput::RulePlanRootInput(plan~ : @packs.RulePlan, settings? :
 #derive(Eq, @debug.Debug)
 pub(all) struct RunCandidates {
   branches : ReadOnlyArray[BranchTip]
+  parked : ReadOnlyArray[ParkedBranch]
   base_changes : ReadOnlyArray[@app.ChangeName]
 }
 pub fn RunCandidates::equal(Self, Self) -> Bool
 pub fn RunCandidates::not_equal(Self, Self) -> Bool
 pub fn RunCandidates::of(ArrayView[CandidateFact]) -> Self
+pub fn RunCandidates::park(Self, GitHubReport, now~ : @app.UnixMillis) -> Self
 pub fn RunCandidates::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum RunFact {
   BranchRead(branch~ : BranchTip, commits~ : ReadOnlyArray[@runs.Commit], tasks~ : ReadOnlyArray[@app.ChangeTasks])
+  ParkedBranchRead(ParkedBranch)
   NoRun(@app.LineName)
   BaseChangeRead(tasks~ : @app.ChangeTasks, last_commit_at~ : @app.UnixMillis)
 }
@@ -2093,7 +2119,7 @@ pub(open) trait BundleDiscoveryStrategy {
 pub(open) trait GitHubSource {
   fn adapter(Self) -> @app.GitHubAdapter
   fn open_pull_requests(Self, FolderPath) -> Inquiry[Result[ReadOnlyArray[OpenPullRequest], GitHubFailure]]
-  fn merged_pull_requests(Self, FolderPath, since~ : @app.UnixMillis) -> Inquiry[Result[ReadOnlyArray[@app.Merge], GitHubFailure]]
+  fn merged_pull_requests(Self, FolderPath) -> Inquiry[Result[ReadOnlyArray[MergedPullRequest], GitHubFailure]]
   fn active_login(Self, FolderPath) -> Inquiry[Result[GitHubLogin, GitHubFailure]]
 }
 

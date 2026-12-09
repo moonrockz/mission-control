@@ -315,6 +315,173 @@ test "law: Run::compare puts Off plan first" {
 }
 
 ///|
+test "law: ParkedRun::compare is a total order with the newest first" {
+  @expect.for_all(
+    (seeds : Seeds) => {
+      let a = parked_of(Dice(seeds.a), known=true)
+      let b = parked_of(Dice(seeds.b), known=true)
+      let c = parked_of(Dice(seeds.c), known=true)
+      let ab = a.compare(b)
+      let bc = b.compare(c)
+      let ac = a.compare(c)
+      @expect.expect_all(s => {
+        s.expect(a.compare(a), label="reflexive").to_equal(0)
+        s.expect(sign(ab), label="antisymmetric").to_equal(-sign(b.compare(a)))
+        s
+        .expect(!(ab <= 0 && bc <= 0) || ac <= 0, label="transitive")
+        .to_equal(true)
+        s
+        .expect(
+          a.last_commit_at <= b.last_commit_at || ab < 0,
+          label="newest first",
+        )
+        .to_equal(true)
+      })
+    },
+    count=500U,
+    max_size=20U,
+    seed=0x52554E0AUL,
+  )
+}
+
+///|
+test "law: a JSON round trip covers both parked reasons and both subjects" {
+  let seen = []
+  for i in 0..<200 {
+    let run = parked_of(Dice(i.reinterpret_as_uint()), known=true)
+    let reason = if run.reason is Merged(_) { "merged" } else { "idle" }
+    let subject = if run.subject is Branch(_) { "branch" } else { "change" }
+    let key = "\{reason} \{subject}"
+    if !seen.contains(key) {
+      seen.push(key)
+    }
+    let read : @app.ParkedRun = @json.from_json(
+      @json.parse(@json.to_json(run).stringify()),
+    )
+    @expect.expect(read).to_equal(run)
+  }
+  seen.sort()
+  @expect.expect(seen).to_equal(["idle branch", "idle change", "merged branch"])
+}
+
+///|
+test "law: a branch is parked by a merge exactly when its pull request merged and none is open" {
+  @expect.for_all(
+    (seeds : Seeds) => {
+      let dice = Dice(seeds.a ^ seeds.b)
+      let known = dice.roll(2) == 0
+      let state : @app.PullRequestState = if known {
+        Known(GhCli)
+      } else {
+        Unknown("gh is missing")
+      }
+      let open = if dice.roll(2) == 0 {
+        Some(@app.PullRequest::{
+          number: @app.PullRequestNumber::PullRequestNumber(130),
+          title: "Open",
+          draft: false,
+          url: "u",
+          head_branch: @app.LineName::LineName("feat/a"),
+        })
+      } else {
+        None
+      }
+      let merged = if dice.roll(2) == 0 {
+        Some(@app.PullRequestNumber::PullRequestNumber(dice.roll(900) + 1))
+      } else {
+        None
+      }
+      let age = dice.roll(7).to_int64() * day + dice.roll(2).to_int64()
+      let reason = @runs.parked_reason_of_branch(
+        { state, open, merged, },
+        last_commit_at=millis(now_value - age),
+        now=millis(now_value),
+      )
+      let by_merge = known && open is None && merged is Some(_)
+      @expect.expect_all(s => {
+        s.expect(reason is Some(Merged(_)), label="merged").to_equal(by_merge)
+        s
+        .expect(reason is Some(Idle), label="idle")
+        .to_equal(!by_merge && age > @app.idle_after_millis)
+        if reason is Some(Merged(number)) {
+          s.expect(Some(number), label="number").to_equal(merged)
+        }
+      })
+    },
+    count=500U,
+    max_size=20U,
+    seed=0x52554E0BUL,
+  )
+}
+
+///|
+test "law: a branch is never both a run and a parked run" {
+  @expect.for_all(
+    (seeds : Seeds) => {
+      let dice = Dice(seeds.a ^ seeds.c)
+      let names = branch_pool.iter().filter(_ => dice.roll(2) == 0).collect()
+      let branches = names.mapi((i, name) => {
+        let tip = @app.RevisionId::RevisionId(
+          "\{i}".repeat(40)[0:40].to_owned(),
+        )
+        let tip : @core.BranchTip = {
+          name: @app.LineName::LineName(name),
+          tip,
+          committed_at: millis(now_value - dice.roll(6).to_int64() * day),
+        }
+        tip
+      })
+      let merges = names
+        .filter(_ => dice.roll(2) == 0)
+        .map(name => {
+          let merge : @core.MergedPullRequest = {
+            merge: {
+              number: @app.PullRequestNumber::PullRequestNumber(
+                dice.roll(900) + 1,
+              ),
+              title: "Merged",
+              url: "u",
+              merged_at: millis(now_value - day),
+            },
+            head_branch: @app.LineName::LineName(name),
+            cross_repository: dice.roll(4) == 0,
+          }
+          merge
+        })
+      let report : @core.GitHubReport = if dice.roll(3) == 0 {
+        Unknown("gh is missing")
+      } else {
+        Known(adapter=GhCli, open=[], merges=ReadOnlyArray::from_array(merges))
+      }
+      let candidates : @core.RunCandidates = {
+        branches: ReadOnlyArray::from_array(branches),
+        parked: [],
+        base_changes: [],
+      }
+      let split = candidates.park(report, now=millis(now_value))
+      let active = split.branches.iter().map(b => b.name.to_string()).collect()
+      let parked = split.parked
+        .iter()
+        .map(p => p.branch.name.to_string())
+        .collect()
+      let all = [..active, ..parked]
+      all.sort()
+      let expected = names.copy()
+      expected.sort()
+      @expect.expect_all(s => {
+        s
+        .expect(active.iter().any(name => parked.contains(name)), label="both")
+        .to_equal(false)
+        s.expect(all, label="each branch once").to_equal(expected)
+      })
+    },
+    count=300U,
+    max_size=20U,
+    seed=0x52554E0CUL,
+  )
+}
+
+///|
 test "law: a list_profiles reply survives a JSON round trip" {
   @expect.for_all(
     (seeds : Seeds) => {

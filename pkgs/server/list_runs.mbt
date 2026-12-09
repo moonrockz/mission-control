@@ -67,8 +67,9 @@ async fn[T] Gate::answer_all(
 ///|
 /// Derives the runs of the repository in `folder` at the time `now`, with at
 /// most `limit` tools at a time. `pull_requests` gives the pull requests of
-/// the project. It runs at the same time as the reads of Git and holds one
-/// slot of the limit. A failure of Git makes the reply unavailable, with no
+/// the project. It runs at the same time as the reads of the base and the
+/// candidates and holds one slot of the limit; the reads of the branches wait
+/// for it, because a parked branch gets fewer reads. A failure of Git makes the reply unavailable, with no
 /// partial list of runs.
 pub async fn derive_runs(
   machine : &Machine,
@@ -93,10 +94,14 @@ pub async fn derive_runs(
       Ok(facts) => @core.RunCandidates::of(facts[:])
       Err(failure) => return Unavailable(failure.reason())
     }
+    // The parked branches need the pull requests before the reads of phase 2
+    // (design RUN-6). The cache gives them at once when it is warm.
+    let pull_requests = report.wait()
+    let candidates = candidates.park(pull_requests, now~)
     match
       gate.answer_all(@core.run_fact_plan(folder, base, candidates), machine) {
       Ok(facts) =>
-        @core.fold_runs(base, candidates, facts[:], report.wait(), now~)
+        @core.fold_runs(base, candidates, facts[:], pull_requests, now~)
       Err(failure) => Unavailable(failure.reason())
     }
   }) catch {

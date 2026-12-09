@@ -115,10 +115,10 @@ The server adds `gh` to the allowed tools, but `RealMachine::run` accepts `gh` o
 
 ```text
 gh pr list --state open --limit 100 --json number,title,headRefName,isDraft,isCrossRepository,url
-gh pr list --state merged --limit 50 --search "merged:>=<UTC date of yesterday>" --json number,title,mergedAt,url
+gh pr list --state merged --limit 100 --json number,title,headRefName,isCrossRepository,mergedAt,url
 ```
 
-A pull request attaches to a branch run only when `isCrossRepository` is false and its `headRefName` is the branch name. A pull request from a fork with the same branch name thus does not attach to a local branch. The reply also lists every open pull request of the project, with or without a run, so Home counts a pull request whose branch the repository has not fetched. The search of merges uses a date, so the pure rules keep only the merges whose `mergedAt` is in the 24 hours before the request.
+A pull request attaches to a branch run only when `isCrossRepository` is false and its `headRefName` is the branch name. A pull request from a fork with the same branch name thus does not attach to a local branch. The reply also lists every open pull request of the project, with or without a run, so Home counts a pull request whose branch the repository has not fetched. The pure rules keep only the merges whose `mergedAt` is in the 24 hours before the request, and the parked runs use the same list (RUN-6).
 
 The `App` keeps the result of each project for 60 s, as it keeps `observed_workspaces`. It keeps a failure for 60 s too, so a machine with no `gh` does not start a process for each refresh. The reply gives the pull request state as `Known` or `Unknown(reason)`: not installed, no login (exit code 4 of `gh`), or failed.
 
