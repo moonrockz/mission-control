@@ -13,13 +13,17 @@ import {
   "moonrockz/moon-lander-config",
   "moonrockz/moon-lander-logging",
   "moonrockz/okf",
+  "moonrockz/okf/packs",
   "moonrockz/okf/provider",
+  "moonrockz/resource/extension",
 }
 
 // Values
 pub fn command_usage(@mission-control-contracts.Command) -> String
 
 pub async fn execute(ArrayView[String], Host) -> Outcome
+
+pub async fn load_extensions(Host, ArrayView[@extension.ExtensionName]) -> RunExtensions raise @moon-lander-config.ConfigError
 
 pub fn noun_usage(@mission-control-contracts.Noun) -> String
 
@@ -119,6 +123,7 @@ pub(all) struct Host {
   real_folder_strict : async (@core.FolderPath) -> @core.FolderPath? noraise
   write : async (Out) -> Unit noraise
   stderr_is_terminal : Bool
+  extension_host : &@extension.ExtensionHost?
 }
 
 #derive(Eq, @debug.Debug)
@@ -179,6 +184,13 @@ pub fn ReleaseAccess::equal(Self, Self) -> Bool
 pub fn ReleaseAccess::not_equal(Self, Self) -> Bool
 pub fn ReleaseAccess::to_repr(Self) -> @debug.Repr
 
+pub struct RunExtensions {
+  warnings : ReadOnlyArray[@packs.SettingProblem]
+  // private fields
+}
+pub fn RunExtensions::none() -> Self
+pub fn RunExtensions::source(Self) -> @packs.ExtensionSource
+
 #derive(Eq, @debug.Debug)
 pub(all) struct ServerInfo {
   instance : @app.InstanceName
@@ -220,7 +232,7 @@ pub(open) trait Launcher {
   async fn stream_agent_session(Self, ServerInfo, session_id~ : String, after~ : Int64, turn_id~ : String?, on_event~ : async (@app.AgentSessionEvent) -> Unit noraise) -> Unit raise LaunchFailure
   async fn probe_agent_providers(Self, @core.AgentsConfigResult) -> Array[@app.AgentProviderStatus] noraise
   async fn stop(Self, @app.InstanceName) -> StopOutcome raise LaunchFailure
-  async fn serve(Self, @app.InstanceName, @core.PortChoice, ready~ : async (ServerInfo) -> Unit noraise) -> Unit raise LaunchFailure
+  async fn serve(Self, @app.InstanceName, @core.PortChoice, ready~ : async (ServerInfo) -> Unit noraise, permit~ : @core.ProjectExtensions, extension_host~ : &@extension.ExtensionHost?) -> Unit raise LaunchFailure
   async fn open_browser(Self, String) -> BrowserOutcome noraise
   async fn copy_to_clipboard(Self, String) -> ClipboardOutcome noraise
 }

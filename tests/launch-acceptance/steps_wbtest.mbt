@@ -8,6 +8,131 @@ fn configure_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
   project_steps(world, setup)
   access_steps(world, setup)
   agent_steps(world, setup)
+  extension_steps(world, setup)
+}
+
+///|
+/// The module of a guest of `tests/extension-guests`, from the generated file.
+fn guest_module(name : String) -> Bytes raise {
+  for entry in @guests.guest_modules {
+    if entry.0 == name {
+      return @base64.decode(entry.1, ignore_whitespace=true) catch {
+        _ => fail("the module of the guest \{name} is not Base64")
+      }
+    }
+  }
+  fail("no guest has the name \{name}")
+}
+
+///|
+/// The last resource view of the scenario.
+fn Place::the_resource_view(self : Place) -> @app.ResourceViewReply raise {
+  guard self.resource_view is Some(reply) else {
+    fail("no view read a resource view")
+  }
+  reply
+}
+
+///|
+/// The kind and the title of each part of a resource view, such as
+/// `Section 1 Fixes; Paragraph`.
+fn parts_text(reply : @app.ResourceViewReply) -> String {
+  reply.parts
+  .iter()
+  .map(part => {
+    let kind = match part.kind {
+      Section(level~) => "Section \{level}"
+      Heading(level~) => "Heading \{level}"
+      Paragraph => "Paragraph"
+      _ => "Other"
+    }
+    match part.title {
+      Some(title) => "\{kind} \{title}"
+      None => kind
+    }
+  })
+  .collect()
+  .join("; ")
+}
+
+///|
+/// The reason of the one problem of a resource view, which must be of the kind no outline.
+fn no_outline_reason(reply : @app.ResourceViewReply) -> String raise {
+  guard reply.problems.iter().collect() is [NoOutline(reason~)] else {
+    fail(
+      "the resource view has the problems \{reply.problems.iter().map(problem => problem.to_json().stringify()).collect().join(" | ")}",
+    )
+  }
+  reason
+}
+
+///|
+/// The extensions of a project, and the resource view that a structure provider gives.
+fn extension_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
+  setup.given2("the module of the guest {string} in the file {string}", (
+    guest : String,
+    path : String,
+  ) => {
+    world.step(place => {
+      let real = place.path(path)
+      guard real.rev_split_once(separator) is Some((folder, _)) else {
+        fail("no folder")
+      }
+      @fs.mkdir(folder, recursive=true, allow_exist=true)
+      @fs.write_file(real, guest_module(guest))
+    })
+  })
+  setup.when3(
+    "the view {string} reads the resource view of {string} in the project {string}",
+    (name : String, path : String, project : String) => {
+      world.step(place => {
+        let view = place.views[name]
+        let folder = place.path(project)
+        guard view.projects is Some(projects) &&
+          projects.iter().find_first(found => found.path == folder)
+          is Some(found) else {
+          fail("the view does not list \{folder}")
+        }
+        // A folder that is no repository has one workspace, which is the folder.
+        let workspace : @app.WorkspaceRef = {
+          project: found.id,
+          workspace: @core.workspace_id_of(
+            @core.FolderPath(found.path, platform()),
+          ),
+        }
+        let request : @app.ReadResourceView = { workspace, path, }
+        place.resource_view = Some(
+          @json.from_json(
+            view.ask(@app.read_resource_view.name(), request.to_json()),
+          ),
+        )
+      })
+    },
+  )
+  setup.then1("the resource view has the parts {string}", (parts : String) => {
+    world.step(place => {
+      @expect.expect(parts_text(place.the_resource_view())).to_equal(parts)
+    })
+  })
+  setup.then0("the resource view has no part", () => {
+    world.step(place => {
+      @expect.expect(parts_text(place.the_resource_view())).to_equal("")
+    })
+  })
+  setup.then0("the resource view has no problem", () => {
+    world.step(place => {
+      @expect.expect(place.the_resource_view().problems.length()).to_equal(0)
+    })
+  })
+  setup.then1(
+    "the one problem of the resource view is of the kind no outline and has {string}",
+    (text : String) => {
+      world.step(place => {
+        let reason = no_outline_reason(place.the_resource_view())
+        @expect.expect((reason, reason.contains(text))).to_equal((reason, true))
+      })
+    },
+  )
 }
 
 ///|
@@ -48,6 +173,19 @@ fn file_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
       }
       @fs.mkdir(folder, recursive=true, allow_exist=true)
       @fs.write_file(real, text)
+    })
+  })
+  setup.given2("the file {string} with the lines:", (
+    path : String,
+    text : @moonspec.DocString,
+  ) => {
+    world.step(place => {
+      let real = place.path(path)
+      guard real.rev_split_once(separator) is Some((folder, _)) else {
+        fail("no folder")
+      }
+      @fs.mkdir(folder, recursive=true, allow_exist=true)
+      @fs.write_file(real, text.content + "\n")
     })
   })
   setup.then2("the text of the file {string} is {string}", (
@@ -389,6 +527,18 @@ fn output_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
       let stdout = place.plain(place.last().stdout)
       let text = place.fill(text)
       @expect.expect(stdout.contains(text), label=text).to_equal(true)
+    })
+  })
+  setup.then1("standard output does not have {string}", (text : String) => {
+    world.step(place => {
+      let stdout = place.plain(place.last().stdout)
+      @expect.expect(stdout.contains(text), label=stdout).to_equal(false)
+    })
+  })
+  setup.then1("standard error does not have {string}", (text : String) => {
+    world.step(place => {
+      let stderr = place.plain(place.last().stderr)
+      @expect.expect(stderr.contains(text), label=stderr).to_equal(false)
     })
   })
   setup.then1("standard output is the line {string}", (line : String) => {

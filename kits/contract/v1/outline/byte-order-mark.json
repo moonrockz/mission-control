@@ -1,0 +1,10 @@
+{
+  "request": {
+    "media_type": "text/x-team-notes",
+    "text": "Fixes\nNo crash on start."
+  },
+  "reply_base64": "77u/eyJwYXJ0cyI6W119",
+  "expected": {
+    "Error": "NotJson"
+  }
+}

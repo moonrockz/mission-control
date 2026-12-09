@@ -52,6 +52,7 @@ let publish_list : Array[(String, String)] = [
   ("pkgs/intent", "moonrockz/intent"),
   ("pkgs/rdf", "moonrockz/rdf"),
   ("pkgs/resource", "moonrockz/resource"),
+  ("pkgs/resource-extism", "moonrockz/resource-extism"),
   ("pkgs/rego", "moonrockz/rego"),
   ("pkgs/mdc", "moonrockz/mdc"),
   ("pkgs/ears", "moonrockz/ears"),

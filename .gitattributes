@@ -6,3 +6,9 @@ pkgs/server/ui/bundle.mbt text eol=lf linguist-generated -whitespace
 tests/rdf-conformance/w3c/** -text
 # `mise run rdf:tests:embed` makes this file, and `mise run validate` compares it byte for byte.
 tests/rdf-conformance/embedded.generated.mbt text eol=lf linguist-generated -whitespace
+# The conformance fixtures of the extension contract have the same bytes on each system.
+kits/contract/** text eol=lf
+# `mise run extension:fixtures` makes this file, and `mise run validate` compares it byte for byte.
+tests/resource-extension-acceptance/fixtures.generated.mbt text eol=lf linguist-generated -whitespace
+# `mise run extension:guests` makes this file, and `mise run validate` compares it byte for byte.
+tests/resource-extism-acceptance/guests.generated.mbt text eol=lf linguist-generated -whitespace

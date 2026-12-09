@@ -381,3 +381,317 @@ Feature: Configuration
     When I run "mission-control kb validate docs --format jsonl"
     Then the findings include "warn rule-override-refused config"
     And standard output mentions "decision-needs-owner"
+
+  Scenario: Extensions key is a known key
+    Given the file "mission-control.toml":
+      """
+      [kb.extensions.team-notes]
+      file = "extensions/team-notes.wasm"
+      memory_mib = 128
+      """
+    When I run "mission-control kb validate docs --format jsonl"
+    Then the findings do not include "warn config-invalid config"
+    And the exit code is 0
+
+  Scenario: Origin of an extension declaration
+    Given the file "mission-control.toml":
+      """
+      [kb.extensions.team-notes]
+      file = "extensions/team-notes.wasm"
+      """
+    When I run "mission-control config show --format jsonl"
+    Then the setting "kb.extensions.team-notes.file" comes from "/w/mission-control.toml"
+
+  Scenario: Unknown key in an extension declaration
+    Given the file "mission-control.toml":
+      """
+      [kb.extensions.team-notes]
+      file = "extensions/team-notes.wasm"
+      network = true
+      """
+    When I run "mission-control kb validate docs --format jsonl"
+    Then the findings include "warn config-invalid config"
+    And standard output mentions "kb.extensions.team-notes.network"
+
+  Scenario: Extension declaration in a bundle
+    Given the file "docs/index.md":
+      """
+      ---
+      okf_version: "0.3"
+      title: Design
+      description: Decisions
+      x-mission-control:
+        extensions:
+          team-notes:
+            file: notes.wasm
+      ---
+      * [Use YAML](/decisions/0001.md) - Use YAML
+      """
+    When I run "mission-control kb validate docs --format jsonl"
+    Then the findings include "warn config-invalid config"
+    And standard output mentions "x-mission-control.extensions"
+
+  Scenario: Environment variable declares no extension
+    Given the environment variable "MISSION_CONTROL__KB__EXTENSIONS__EVIL__FILE" is "/tmp/evil.wasm"
+    And the environment variable "MISSION_CONTROL__KB__DISABLE" is "[\"link-broken\"]"
+    When I run "mission-control config show --format jsonl"
+    Then the exit code is 0
+    And standard output does not mention "kb.extensions.evil"
+    And the setting "kb.disable" comes from "MISSION_CONTROL__KB__DISABLE"
+
+  Scenario: Declared extension that no rule plan uses
+    Given the file "mission-control.toml":
+      """
+      [kb.extensions.team-notes]
+      file = "extensions/absent.wasm"
+      """
+    When I run "mission-control kb validate docs --format jsonl"
+    Then the findings do not include "error extension-unavailable config"
+    And the exit code is 0
+
+  Scenario: Wrong value of the permit for the extensions of a project
+    Given the environment variable "HOME" is "/home/ada"
+    And the absolute file "/home/ada/.config/mission-control/mission-control.toml":
+      """
+      [extensions]
+      project = "yes"
+      """
+    When I run "mission-control config show"
+    Then the exit code is 0
+    And standard error mentions "`extensions.project` has a wrong value"
+    And standard error mentions "/home/ada/.config/mission-control/mission-control.toml"
+    And standard output does not mention "extensions.project"
+
+  Scenario: Permit of the user file is a setting
+    Given the environment variable "HOME" is "/home/ada"
+    And the absolute file "/home/ada/.config/mission-control/mission-control.toml":
+      """
+      [extensions]
+      project = "allow"
+      """
+    When I run "mission-control config show --format jsonl"
+    Then the setting "extensions.project" comes from "/home/ada/.config/mission-control/mission-control.toml"
+
+  Scenario: Repository that gives the permit to itself
+    Given the environment variable "HOME" is "/home/ada"
+    And the file "mission-control.toml":
+      """
+      [extensions]
+      project = "allow"
+
+      [kb.extensions.team-notes]
+      file = "extensions/team-notes.wasm"
+      """
+    When I run "mission-control config show"
+    Then the exit code is 0
+    And standard error mentions "`extensions.project` has no effect in a file of a project"
+    And standard error mentions "/w/mission-control.toml"
+    And standard error mentions "/home/ada/.config/mission-control/mission-control.toml"
+    And standard output does not mention "extensions.project"
+
+  Scenario: Permit in the local override file of a project
+    Given the environment variable "HOME" is "/home/ada"
+    And the file "mission-control.toml":
+      """
+      [kb]
+      disable = ["link-broken"]
+      """
+    And the file "mission-control.local.toml":
+      """
+      [extensions]
+      project = "allow"
+      """
+    When I run "mission-control config show"
+    Then standard error mentions "`extensions.project` has no effect in a file of a project"
+    And standard error mentions "/w/mission-control.local.toml"
+    And standard output does not mention "extensions.project"
+
+  Scenario: Valid structure declaration
+    Given the file "mission-control.toml":
+      """
+      [kb.extensions.team-notes]
+      file = "extensions/team-notes.wasm"
+      structure = { media_type = "text/x-team-notes", file_extensions = ["tnote"] }
+      """
+    When I run "mission-control kb validate docs --format jsonl"
+    Then the findings do not include "warn config-invalid config"
+    And the exit code is 0
+
+  Scenario: File extension with a dot
+    Given the file "mission-control.toml":
+      """
+      [kb.extensions.team-notes]
+      file = "extensions/team-notes.wasm"
+      structure = { media_type = "text/x-team-notes", file_extensions = [".tnote"] }
+      """
+    When I run "mission-control kb validate docs --format jsonl"
+    Then the findings include "warn config-invalid config"
+    And standard output mentions "kb.extensions.team-notes.structure.file_extensions"
+    And standard output mentions "/w/mission-control.toml"
+
+  Scenario: Empty list of file extensions
+    Given the file "mission-control.toml":
+      """
+      [kb.extensions.team-notes]
+      file = "extensions/team-notes.wasm"
+      structure = { media_type = "text/x-team-notes", file_extensions = [] }
+      """
+    When I run "mission-control kb validate docs --format jsonl"
+    Then the findings include "warn config-invalid config"
+    And standard output mentions "kb.extensions.team-notes.structure.file_extensions"
+
+  Scenario: Structure key in a bundle
+    Given the file "docs/index.md":
+      """
+      ---
+      okf_version: "0.3"
+      title: Design
+      description: Decisions
+      x-mission-control:
+        extensions:
+          team-notes:
+            file: notes.wasm
+            structure:
+              media_type: text/x-team-notes
+              file_extensions: [tnote]
+      ---
+      * [Use YAML](/decisions/0001.md) - Use YAML
+      """
+    When I run "mission-control kb validate docs --format jsonl"
+    Then the findings include "warn config-invalid config"
+    And standard output mentions "x-mission-control.extensions"
+    And standard output does not mention "is not a structure provider"
+
+  Scenario: Structure key in the user file
+    Given the environment variable "HOME" is "/home/ada"
+    And the absolute file "/home/ada/.config/mission-control/mission-control.toml":
+      """
+      [kb.extensions.team-notes]
+      file = "/opt/ext/team-notes.wasm"
+      structure = { media_type = "text/x-team-notes", file_extensions = ["tnote"] }
+      """
+    When I run "mission-control kb validate docs --format jsonl"
+    Then the findings include "warn config-invalid config"
+    And standard output mentions "`kb.extensions.team-notes.structure` has an effect only in a project file"
+    And standard output mentions "/home/ada/.config/mission-control/mission-control.toml"
+
+  Scenario: Structure key in the local override file
+    Given the file "mission-control.toml":
+      """
+      [kb.extensions.team-notes]
+      file = "extensions/team-notes.wasm"
+      """
+    And the file "mission-control.local.toml":
+      """
+      [kb.extensions.team-notes]
+      structure = { media_type = "text/x-team-notes", file_extensions = ["tnote"] }
+      """
+    When I run "mission-control kb validate docs --format jsonl"
+    Then the findings include "warn config-invalid config"
+    And standard output mentions "`kb.extensions.team-notes.structure` has an effect only in a project file"
+    And standard output mentions "/w/mission-control.local.toml"
+
+  Scenario: Structure key in a project file and the key file in the user file
+    Given the environment variable "HOME" is "/home/ada"
+    And the absolute file "/home/ada/.config/mission-control/mission-control.toml":
+      """
+      [kb.extensions.team-notes]
+      file = "/opt/ext/team-notes.wasm"
+      """
+    And the file "mission-control.toml":
+      """
+      [kb.extensions.team-notes]
+      structure = { media_type = "text/x-team-notes", file_extensions = ["tnote"] }
+      """
+    When I run "mission-control kb validate docs --format jsonl"
+    Then the findings include "warn config-invalid config"
+    And standard output mentions "`kb.extensions.team-notes.structure` has an effect only when a file of the project has the key `file` of the same declaration"
+    And standard output mentions "/home/ada/.config/mission-control/mission-control.toml"
+
+  Scenario: Extension that asks for Markdown files
+    Given the file "mission-control.toml":
+      """
+      [kb.extensions.team-notes]
+      file = "extensions/team-notes.wasm"
+      structure = { media_type = "text/x-team-notes", file_extensions = ["MD"] }
+      """
+    When I run "mission-control kb validate docs --format jsonl"
+    Then the findings include "warn config-invalid config"
+    And standard output mentions "kb.extensions.team-notes.structure.file_extensions"
+    And standard output mentions "the Markdown provider has the file extension `md`"
+    And standard output mentions "/w/mission-control.toml"
+    And the findings do not include "error link-broken /index.md"
+    And the exit code is 0
+
+  Scenario: Extension that asks for the media type of Markdown
+    Given the file "mission-control.toml":
+      """
+      [kb.extensions.team-notes]
+      file = "extensions/team-notes.wasm"
+      structure = { media_type = "text/markdown", file_extensions = ["tnote"] }
+      """
+    When I run "mission-control kb validate docs --format jsonl"
+    Then the findings include "warn config-invalid config"
+    And standard output mentions "kb.extensions.team-notes.structure.media_type"
+    And standard output mentions "the Markdown provider has the media type `text/markdown`"
+
+  Scenario: Two extensions for one file extension
+    Given the file "mission-control.toml":
+      """
+      [kb.extensions.team-notes]
+      file = "extensions/team-notes.wasm"
+      structure = { media_type = "text/x-team-notes", file_extensions = ["tnote"] }
+
+      [kb.extensions.alpha-notes]
+      file = "extensions/alpha-notes.wasm"
+      structure = { media_type = "text/x-alpha-notes", file_extensions = ["tnote"] }
+      """
+    When I run "mission-control kb validate docs --format jsonl"
+    Then the findings include "warn config-invalid config"
+    And standard output mentions "kb.extensions.team-notes.structure.file_extensions"
+    And standard output mentions "the extension `alpha-notes` has the file extension `tnote`"
+    And standard output does not mention "kb.extensions.alpha-notes"
+
+  Scenario: Earlier name in the user file
+    Given the environment variable "HOME" is "/home/ada"
+    And the absolute file "/home/ada/.config/mission-control/mission-control.toml":
+      """
+      [kb.extensions.alpha-notes]
+      file = "/opt/ext/alpha-notes.wasm"
+      structure = { media_type = "text/x-alpha-notes", file_extensions = ["tnote"] }
+      """
+    And the file "mission-control.toml":
+      """
+      [kb.extensions.team-notes]
+      file = "extensions/team-notes.wasm"
+      structure = { media_type = "text/x-team-notes", file_extensions = ["tnote"] }
+      """
+    When I run "mission-control kb validate docs --format jsonl"
+    Then the findings include "warn config-invalid config"
+    And standard output mentions "`kb.extensions.alpha-notes.structure` has an effect only in a project file"
+    And standard output mentions "/home/ada/.config/mission-control/mission-control.toml"
+    And standard output does not mention "has the file extension `tnote`"
+    And standard output does not mention "kb.extensions.team-notes"
+
+  Scenario: Validation of a project with a structure declaration
+    Given the file "mission-control.toml":
+      """
+      [kb.extensions.team-notes]
+      file = "extensions/team-notes.wasm"
+      structure = { media_type = "text/x-team-notes", file_extensions = ["tnote"] }
+      """
+    And the file "extensions/team-notes.wasm":
+      """
+      The bytes of a module.
+      """
+    And the file "releases/1.4.tnote":
+      """
+      Fixes
+      No crash on start.
+      """
+    When I run "mission-control kb validate --format jsonl"
+    Then the command reads no content of the file "/w/extensions/team-notes.wasm"
+    And the extension host of the program gets no module
+    And standard output does not mention "team-notes"
+    And standard output does not mention "1.4.tnote"
+    And the exit code is 0

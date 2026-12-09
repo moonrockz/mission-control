@@ -13,6 +13,7 @@ import {
   "moonrockz/okf/packs",
   "moonrockz/okf/scoring",
   "moonrockz/resource",
+  "moonrockz/resource/extension",
   "moonrockz/resource/text",
   "moonrockz/resource/view",
 } for "test"

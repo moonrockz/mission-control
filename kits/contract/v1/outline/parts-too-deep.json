@@ -1,0 +1,539 @@
+{
+  "request": {
+    "media_type": "text/x-team-notes",
+    "text": "Fixes\nNo crash on start."
+  },
+  "reply": {
+    "parts": [
+      {
+        "kind": {
+          "Section": {
+            "level": 1
+          }
+        },
+        "title": "s",
+        "selector": {
+          "TextSpan": {
+            "start": 0,
+            "end": 1
+          }
+        },
+        "parts": [
+          {
+            "kind": {
+              "Section": {
+                "level": 1
+              }
+            },
+            "title": "s",
+            "selector": {
+              "TextSpan": {
+                "start": 0,
+                "end": 1
+              }
+            },
+            "parts": [
+              {
+                "kind": {
+                  "Section": {
+                    "level": 1
+                  }
+                },
+                "title": "s",
+                "selector": {
+                  "TextSpan": {
+                    "start": 0,
+                    "end": 1
+                  }
+                },
+                "parts": [
+                  {
+                    "kind": {
+                      "Section": {
+                        "level": 1
+                      }
+                    },
+                    "title": "s",
+                    "selector": {
+                      "TextSpan": {
+                        "start": 0,
+                        "end": 1
+                      }
+                    },
+                    "parts": [
+                      {
+                        "kind": {
+                          "Section": {
+                            "level": 1
+                          }
+                        },
+                        "title": "s",
+                        "selector": {
+                          "TextSpan": {
+                            "start": 0,
+                            "end": 1
+                          }
+                        },
+                        "parts": [
+                          {
+                            "kind": {
+                              "Section": {
+                                "level": 1
+                              }
+                            },
+                            "title": "s",
+                            "selector": {
+                              "TextSpan": {
+                                "start": 0,
+                                "end": 1
+                              }
+                            },
+                            "parts": [
+                              {
+                                "kind": {
+                                  "Section": {
+                                    "level": 1
+                                  }
+                                },
+                                "title": "s",
+                                "selector": {
+                                  "TextSpan": {
+                                    "start": 0,
+                                    "end": 1
+                                  }
+                                },
+                                "parts": [
+                                  {
+                                    "kind": {
+                                      "Section": {
+                                        "level": 1
+                                      }
+                                    },
+                                    "title": "s",
+                                    "selector": {
+                                      "TextSpan": {
+                                        "start": 0,
+                                        "end": 1
+                                      }
+                                    },
+                                    "parts": [
+                                      {
+                                        "kind": {
+                                          "Section": {
+                                            "level": 1
+                                          }
+                                        },
+                                        "title": "s",
+                                        "selector": {
+                                          "TextSpan": {
+                                            "start": 0,
+                                            "end": 1
+                                          }
+                                        },
+                                        "parts": [
+                                          {
+                                            "kind": {
+                                              "Section": {
+                                                "level": 1
+                                              }
+                                            },
+                                            "title": "s",
+                                            "selector": {
+                                              "TextSpan": {
+                                                "start": 0,
+                                                "end": 1
+                                              }
+                                            },
+                                            "parts": [
+                                              {
+                                                "kind": {
+                                                  "Section": {
+                                                    "level": 1
+                                                  }
+                                                },
+                                                "title": "s",
+                                                "selector": {
+                                                  "TextSpan": {
+                                                    "start": 0,
+                                                    "end": 1
+                                                  }
+                                                },
+                                                "parts": [
+                                                  {
+                                                    "kind": {
+                                                      "Section": {
+                                                        "level": 1
+                                                      }
+                                                    },
+                                                    "title": "s",
+                                                    "selector": {
+                                                      "TextSpan": {
+                                                        "start": 0,
+                                                        "end": 1
+                                                      }
+                                                    },
+                                                    "parts": [
+                                                      {
+                                                        "kind": {
+                                                          "Section": {
+                                                            "level": 1
+                                                          }
+                                                        },
+                                                        "title": "s",
+                                                        "selector": {
+                                                          "TextSpan": {
+                                                            "start": 0,
+                                                            "end": 1
+                                                          }
+                                                        },
+                                                        "parts": [
+                                                          {
+                                                            "kind": {
+                                                              "Section": {
+                                                                "level": 1
+                                                              }
+                                                            },
+                                                            "title": "s",
+                                                            "selector": {
+                                                              "TextSpan": {
+                                                                "start": 0,
+                                                                "end": 1
+                                                              }
+                                                            },
+                                                            "parts": [
+                                                              {
+                                                                "kind": {
+                                                                  "Section": {
+                                                                    "level": 1
+                                                                  }
+                                                                },
+                                                                "title": "s",
+                                                                "selector": {
+                                                                  "TextSpan": {
+                                                                    "start": 0,
+                                                                    "end": 1
+                                                                  }
+                                                                },
+                                                                "parts": [
+                                                                  {
+                                                                    "kind": {
+                                                                      "Section": {
+                                                                        "level": 1
+                                                                      }
+                                                                    },
+                                                                    "title": "s",
+                                                                    "selector": {
+                                                                      "TextSpan": {
+                                                                        "start": 0,
+                                                                        "end": 1
+                                                                      }
+                                                                    },
+                                                                    "parts": [
+                                                                      {
+                                                                        "kind": {
+                                                                          "Section": {
+                                                                            "level": 1
+                                                                          }
+                                                                        },
+                                                                        "title": "s",
+                                                                        "selector": {
+                                                                          "TextSpan": {
+                                                                            "start": 0,
+                                                                            "end": 1
+                                                                          }
+                                                                        },
+                                                                        "parts": [
+                                                                          {
+                                                                            "kind": {
+                                                                              "Section": {
+                                                                                "level": 1
+                                                                              }
+                                                                            },
+                                                                            "title": "s",
+                                                                            "selector": {
+                                                                              "TextSpan": {
+                                                                                "start": 0,
+                                                                                "end": 1
+                                                                              }
+                                                                            },
+                                                                            "parts": [
+                                                                              {
+                                                                                "kind": {
+                                                                                  "Section": {
+                                                                                    "level": 1
+                                                                                  }
+                                                                                },
+                                                                                "title": "s",
+                                                                                "selector": {
+                                                                                  "TextSpan": {
+                                                                                    "start": 0,
+                                                                                    "end": 1
+                                                                                  }
+                                                                                },
+                                                                                "parts": [
+                                                                                  {
+                                                                                    "kind": {
+                                                                                      "Section": {
+                                                                                        "level": 1
+                                                                                      }
+                                                                                    },
+                                                                                    "title": "s",
+                                                                                    "selector": {
+                                                                                      "TextSpan": {
+                                                                                        "start": 0,
+                                                                                        "end": 1
+                                                                                      }
+                                                                                    },
+                                                                                    "parts": [
+                                                                                      {
+                                                                                        "kind": {
+                                                                                          "Section": {
+                                                                                            "level": 1
+                                                                                          }
+                                                                                        },
+                                                                                        "title": "s",
+                                                                                        "selector": {
+                                                                                          "TextSpan": {
+                                                                                            "start": 0,
+                                                                                            "end": 1
+                                                                                          }
+                                                                                        },
+                                                                                        "parts": [
+                                                                                          {
+                                                                                            "kind": {
+                                                                                              "Section": {
+                                                                                                "level": 1
+                                                                                              }
+                                                                                            },
+                                                                                            "title": "s",
+                                                                                            "selector": {
+                                                                                              "TextSpan": {
+                                                                                                "start": 0,
+                                                                                                "end": 1
+                                                                                              }
+                                                                                            },
+                                                                                            "parts": [
+                                                                                              {
+                                                                                                "kind": {
+                                                                                                  "Section": {
+                                                                                                    "level": 1
+                                                                                                  }
+                                                                                                },
+                                                                                                "title": "s",
+                                                                                                "selector": {
+                                                                                                  "TextSpan": {
+                                                                                                    "start": 0,
+                                                                                                    "end": 1
+                                                                                                  }
+                                                                                                },
+                                                                                                "parts": [
+                                                                                                  {
+                                                                                                    "kind": {
+                                                                                                      "Section": {
+                                                                                                        "level": 1
+                                                                                                      }
+                                                                                                    },
+                                                                                                    "title": "s",
+                                                                                                    "selector": {
+                                                                                                      "TextSpan": {
+                                                                                                        "start": 0,
+                                                                                                        "end": 1
+                                                                                                      }
+                                                                                                    },
+                                                                                                    "parts": [
+                                                                                                      {
+                                                                                                        "kind": {
+                                                                                                          "Section": {
+                                                                                                            "level": 1
+                                                                                                          }
+                                                                                                        },
+                                                                                                        "title": "s",
+                                                                                                        "selector": {
+                                                                                                          "TextSpan": {
+                                                                                                            "start": 0,
+                                                                                                            "end": 1
+                                                                                                          }
+                                                                                                        },
+                                                                                                        "parts": [
+                                                                                                          {
+                                                                                                            "kind": {
+                                                                                                              "Section": {
+                                                                                                                "level": 1
+                                                                                                              }
+                                                                                                            },
+                                                                                                            "title": "s",
+                                                                                                            "selector": {
+                                                                                                              "TextSpan": {
+                                                                                                                "start": 0,
+                                                                                                                "end": 1
+                                                                                                              }
+                                                                                                            },
+                                                                                                            "parts": [
+                                                                                                              {
+                                                                                                                "kind": {
+                                                                                                                  "Section": {
+                                                                                                                    "level": 1
+                                                                                                                  }
+                                                                                                                },
+                                                                                                                "title": "s",
+                                                                                                                "selector": {
+                                                                                                                  "TextSpan": {
+                                                                                                                    "start": 0,
+                                                                                                                    "end": 1
+                                                                                                                  }
+                                                                                                                },
+                                                                                                                "parts": [
+                                                                                                                  {
+                                                                                                                    "kind": {
+                                                                                                                      "Section": {
+                                                                                                                        "level": 1
+                                                                                                                      }
+                                                                                                                    },
+                                                                                                                    "title": "s",
+                                                                                                                    "selector": {
+                                                                                                                      "TextSpan": {
+                                                                                                                        "start": 0,
+                                                                                                                        "end": 1
+                                                                                                                      }
+                                                                                                                    },
+                                                                                                                    "parts": [
+                                                                                                                      {
+                                                                                                                        "kind": {
+                                                                                                                          "Section": {
+                                                                                                                            "level": 1
+                                                                                                                          }
+                                                                                                                        },
+                                                                                                                        "title": "s",
+                                                                                                                        "selector": {
+                                                                                                                          "TextSpan": {
+                                                                                                                            "start": 0,
+                                                                                                                            "end": 1
+                                                                                                                          }
+                                                                                                                        },
+                                                                                                                        "parts": [
+                                                                                                                          {
+                                                                                                                            "kind": {
+                                                                                                                              "Section": {
+                                                                                                                                "level": 1
+                                                                                                                              }
+                                                                                                                            },
+                                                                                                                            "title": "s",
+                                                                                                                            "selector": {
+                                                                                                                              "TextSpan": {
+                                                                                                                                "start": 0,
+                                                                                                                                "end": 1
+                                                                                                                              }
+                                                                                                                            },
+                                                                                                                            "parts": [
+                                                                                                                              {
+                                                                                                                                "kind": {
+                                                                                                                                  "Section": {
+                                                                                                                                    "level": 1
+                                                                                                                                  }
+                                                                                                                                },
+                                                                                                                                "title": "s",
+                                                                                                                                "selector": {
+                                                                                                                                  "TextSpan": {
+                                                                                                                                    "start": 0,
+                                                                                                                                    "end": 1
+                                                                                                                                  }
+                                                                                                                                },
+                                                                                                                                "parts": [
+                                                                                                                                  {
+                                                                                                                                    "kind": {
+                                                                                                                                      "Section": {
+                                                                                                                                        "level": 1
+                                                                                                                                      }
+                                                                                                                                    },
+                                                                                                                                    "title": "s",
+                                                                                                                                    "selector": {
+                                                                                                                                      "TextSpan": {
+                                                                                                                                        "start": 0,
+                                                                                                                                        "end": 1
+                                                                                                                                      }
+                                                                                                                                    },
+                                                                                                                                    "parts": [
+                                                                                                                                      {
+                                                                                                                                        "kind": {
+                                                                                                                                          "Section": {
+                                                                                                                                            "level": 1
+                                                                                                                                          }
+                                                                                                                                        },
+                                                                                                                                        "title": "s",
+                                                                                                                                        "selector": {
+                                                                                                                                          "TextSpan": {
+                                                                                                                                            "start": 0,
+                                                                                                                                            "end": 1
+                                                                                                                                          }
+                                                                                                                                        }
+                                                                                                                                      }
+                                                                                                                                    ]
+                                                                                                                                  }
+                                                                                                                                ]
+                                                                                                                              }
+                                                                                                                            ]
+                                                                                                                          }
+                                                                                                                        ]
+                                                                                                                      }
+                                                                                                                    ]
+                                                                                                                  }
+                                                                                                                ]
+                                                                                                              }
+                                                                                                            ]
+                                                                                                          }
+                                                                                                        ]
+                                                                                                      }
+                                                                                                    ]
+                                                                                                  }
+                                                                                                ]
+                                                                                              }
+                                                                                            ]
+                                                                                          }
+                                                                                        ]
+                                                                                      }
+                                                                                    ]
+                                                                                  }
+                                                                                ]
+                                                                              }
+                                                                            ]
+                                                                          }
+                                                                        ]
+                                                                      }
+                                                                    ]
+                                                                  }
+                                                                ]
+                                                              }
+                                                            ]
+                                                          }
+                                                        ]
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "Error": "PartsTooDeep $.parts[0].parts[0].parts[0].parts[0].parts[0].parts[0].parts[0].parts[0].parts[0].parts[0].parts[0].parts[0].parts[0].parts[0].parts[0].parts[0].parts[0].parts[0].parts[0].parts[0].parts[0].parts[0].parts[0].parts[0].parts[0].parts[0].parts[0].parts[0].parts[0].parts[0].parts[0].parts[0].parts 32"
+  }
+}

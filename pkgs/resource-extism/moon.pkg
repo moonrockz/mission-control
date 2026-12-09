@@ -1,0 +1,18 @@
+// The extension host of Mission Control (`moonrockz/resource-extism`). It runs
+// the WebAssembly module of an extension with `moonrockz/extism`, whose engine
+// on the native target is C code. A program that wants no engine does not
+// import this package, and each pure module stays pure.
+import {
+  "moonbitlang/core/env",
+  "moonbitlang/x/crypto",
+  "moonrockz/extism",
+  "moonrockz/extism/engine",
+  "moonrockz/extism/wasi",
+  "moonrockz/resource/extension",
+}
+
+import {
+  "moonrockz/expect",
+} for "wbtest"
+
+supported_targets = "native"

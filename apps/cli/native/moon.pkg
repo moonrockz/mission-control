@@ -1,0 +1,12 @@
+pkgtype(kind: "executable")
+
+import {
+  "moonrockz/mission-control-cli/shell",
+  "moonrockz/resource-extism" @extism_host,
+}
+
+// The native form of the command, which the release binaries are. Only a package for the
+// native target can import the extension host, whose engine is C code, so this entry is a
+// package of its own. All of the code is in `apps/cli/shell`.
+
+supported_targets = "native"

@@ -108,7 +108,13 @@ async fn roots_of(
         match enclosing_root(host.store, dir) {
           Some(root) => add(root)
           None => {
-            let set = @provider.load_set(host.store, under=store_dir(dir)) catch {
+            // The search for bundles needs only the Markdown files. It reads no other
+            // file, so it reads no module of an extension that is outside each bundle.
+            let set = @provider.load_set(
+              host.store,
+              under=store_dir(dir),
+              assets=false,
+            ) catch {
               e => raise Failure("cannot read '\{dir}': \{@debug.to_string(e)}")
             }
             let found = @okf.discover(set).bundles()
@@ -203,16 +209,7 @@ fn config_base(config : @config.Config, working_dir : String) -> String {
     [] => store_text("/", working_dir)
     list =>
       match list[list.length() - 1].location {
-        Some(file) => {
-          let dir = parent_text(store_text("/", file))
-          if dir.has_suffix("/.config/mission-control") {
-            parent_text(parent_text(dir))
-          } else if dir.has_suffix(".mission-control") {
-            parent_text(dir)
-          } else {
-            dir
-          }
-        }
+        Some(file) => base_of_config_file(file)
         None => store_text("/", working_dir)
       }
   }
@@ -795,6 +792,8 @@ fn finding_text(
 /// The inputs of the rules after the configuration, the targets and the
 /// bundles are read.
 priv struct Loaded {
+  /// The merged configuration that gave `config_settings`.
+  config : @config.Config
   config_settings : @settings.KbSettings
   config_base : String
   config_use_required_root : String?
@@ -814,7 +813,7 @@ async fn load_inputs(
   let config = load_config(host) catch {
     e => raise Failure("cannot read the configuration: \{e.message()}")
   }
-  let (config_settings, problems) = @settings.kb_settings_of_config(config)
+  let (config_settings, problems) = kb_settings(host, config)
   let scan_root = store_text("/", host.working_dir)
   let targets = match request.targets {
     CurrentDir => [DirTarget(scan_root)]
@@ -889,6 +888,7 @@ async fn load_inputs(
   let knowledge = @okf.Knowledge(bundles)
   let base = config_base(config, host.working_dir)
   {
+    config,
     config_settings,
     config_base: base,
     config_use_required_root: config_use_required_root(config, base),
@@ -960,6 +960,30 @@ priv struct Prepared {
   /// The bundles that share a plan, and the plan.
   groups : Array[(Array[@okf.Bundle], @packs.RulePlan)]
   problems : Array[@settings.SettingProblem]
+  /// What the command tells the user about the permit, when a rule plan uses an extension.
+  extension_warnings : ReadOnlyArray[@settings.SettingProblem]
+}
+
+///|
+/// The bundles that share a rule plan, with the loaded rule sources of each layer. The
+/// group grows while the command reads the bundles, and the merge comes after the last one.
+priv struct PlanDraft {
+  bundles : Array[@okf.Bundle]
+  own : @settings.KbSettings
+  root_sources : Array[@packs.RuleSource]
+  sources : Array[@packs.RuleSource]
+  cli_sources : Array[@packs.RuleSource]
+}
+
+///|
+/// The extensions that the rule sources of the draft name, with the rule layer of each.
+fn PlanDraft::extension_uses(self : PlanDraft) -> Array[@packs.ExtensionUse] {
+  let uses = @packs.extension_uses_of(self.root_sources, PolicyRoot)
+  uses.append(
+    @packs.extension_uses_of(self.sources, BundleLayer(self.bundles[0].label())),
+  )
+  uses.append(@packs.extension_uses_of(self.cli_sources, CommandLine))
+  uses
 }
 
 ///|
@@ -1064,7 +1088,7 @@ async fn prepare(
   // Group the bundles: bundles without their own settings and with the same
   // OKF version share one plan; a bundle with settings has its own.
   let problems = loaded.problems.copy()
-  let groups : Array[(Array[@okf.Bundle], @packs.RulePlan)] = []
+  let drafts : Array[PlanDraft] = []
   for bundle in knowledge.bundles() {
     let index_too_large = match bundle.root_index() {
       Some(index) => {
@@ -1094,14 +1118,14 @@ async fn prepare(
     problems.append(bundle_problems)
     let shared = own.is_empty()
     if shared {
-      let same = groups
+      let same = drafts
         .iter()
-        .find_first(g => {
-          g.0[0].okf_version() == bundle.okf_version() &&
-          @settings.KbSettings::of_bundle(g.0[0]).0.is_empty()
+        .find_first(draft => {
+          draft.bundles[0].okf_version() == bundle.okf_version() &&
+          @settings.KbSettings::of_bundle(draft.bundles[0]).0.is_empty()
         })
-      if same is Some(group) {
-        group.0.push(bundle)
+      if same is Some(draft) {
+        draft.bundles.push(bundle)
         continue
       }
     }
@@ -1143,6 +1167,28 @@ async fn prepare(
       bundle_specs,
       cli_specs,
     )
+    drafts.push({ bundles: [bundle], own, root_sources, sources, cli_sources, })
+  }
+  // The merge of a rule plan is synchronous, so the command reads the file of each
+  // extension that a rule source names here, one time for the run.
+  let used : Array[@extension.ExtensionName] = []
+  for draft in drafts {
+    for use_ in draft.extension_uses() {
+      if !used.contains(use_.name) {
+        used.push(use_.name)
+      }
+    }
+  }
+  let extensions = run_extensions(
+    host,
+    loaded.config,
+    loaded.config_settings,
+    used,
+  )
+  let groups : Array[(Array[@okf.Bundle], @packs.RulePlan)] = []
+  for draft in drafts {
+    let { bundles, own, root_sources, sources, cli_sources, } = draft
+    let bundle = bundles[0]
     let policy = @packs.PolicyLayer(
       sources=root_sources,
       severities=loaded.config_settings.severities,
@@ -1170,15 +1216,20 @@ async fn prepare(
       disabled=own.disabled,
       provenance=own.origins,
     )
+    // The command keeps the findings of these bundles from this plan, so the plan calls an
+    // extension only for their documents.
     let plan = @packs.RulePlan::merge(
       [conformance_of(bundle), @okf.advisory()],
       policy,
       [layer, command_line],
       caller_facts~,
+      extensions=extensions.source(),
+      extension_uses=draft.extension_uses(),
+      scope=bundles.map(item => item.label()),
     )
-    groups.push(([bundle], plan))
+    groups.push((bundles, plan))
   }
-  { loaded, groups, problems, }
+  { loaded, groups, problems, extension_warnings: extensions.warnings, }
 }
 
 ///|
@@ -1188,9 +1239,10 @@ async fn kb_validate(
   request : @request.ValidateRequest,
 ) -> Outcome {
   let out = Writer::new(request.format)
-  let { loaded, groups, problems, } = prepare(host, request) catch {
+  let { loaded, groups, problems, extension_warnings, } = prepare(host, request) catch {
     stop => return out.stop(stop)
   }
+  out.warn(extension_warnings, host.search_place())
   let knowledge = loaded.knowledge
   // One validation run for each group, over all the knowledge.
   let reports = []

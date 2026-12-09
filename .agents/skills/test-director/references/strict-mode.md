@@ -29,7 +29,7 @@ All rules in `.agents/skills/test-director/references/non-negotiables.md` apply 
 ### 4. CLI launch acceptance (`mise run test:launch`)
 
 - `mise run test` excludes `tests/launch-acceptance` because it requires built CLI binaries.
-- Run `mise run test:launch` to build `apps/cli` in release mode and execute all launch scenarios against **both** the `native` and `wasm` CLI builds.
+- Run `mise run test:launch` to build the command in release mode (`apps/cli/native` for the native form and `apps/cli` for the wasm form) and execute all launch scenarios against **both** the `native` and `wasm` CLI builds.
 
 ### 5. Browser E2E and store conformance (`mise run test:browser`)
 

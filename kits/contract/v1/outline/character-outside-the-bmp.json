@@ -1,0 +1,24 @@
+{
+  "request": {
+    "media_type": "text/x-team-notes",
+    "text": "😀 ok"
+  },
+  "reply": {
+    "parts": [
+      {
+        "kind": "Paragraph",
+        "selector": {
+          "TextSpan": {
+            "start": 2,
+            "end": 4
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "Outline": [
+      "0 Paragraph 2-4"
+    ]
+  }
+}

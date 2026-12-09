@@ -9,6 +9,7 @@ import {
   "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-server/core",
+  "moonrockz/resource/extension",
 }
 
 // Values
@@ -40,7 +41,7 @@ pub async fn remove_tree(@core.FolderPath) -> Unit nocancel
 
 pub async fn resolve_advisory_context_paths(@core.FolderPath, ReadOnlyArray[@app.TreePath]) -> (Array[@core.FolderPath], Array[String]) noraise
 
-pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X]) -> Unit raise ServeError
+pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X], extensions? : ServerExtensions) -> Unit raise ServeError
 
 pub async fn wait_for(@core.InstanceFolder, since~ : @app.UnixMillis) -> RunningServer raise StartError
 
@@ -169,6 +170,12 @@ pub(all) struct ServeOptions {
 pub fn ServeOptions::equal(Self, Self) -> Bool
 pub fn ServeOptions::not_equal(Self, Self) -> Bool
 pub fn ServeOptions::to_repr(Self) -> @debug.Repr
+
+pub struct ServerExtensions {
+  permit : @core.ProjectExtensions
+  host : &@extension.ExtensionHost?
+}
+pub fn ServerExtensions::ServerExtensions(permit? : @core.ProjectExtensions, host? : &@extension.ExtensionHost) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Starter {

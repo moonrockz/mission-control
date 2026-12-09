@@ -108,6 +108,9 @@ priv struct App {
   on_policy_file_read : Ref[((String) -> Unit)?]
   /// Request work limits for `read_rule_plan` (SRV-6); configurable in tests.
   rule_plan_limits : Ref[@core.RulePlanLimits]
+  /// The permit and the host for the extensions of the workspaces, from the program that
+  /// started the server.
+  extensions : ServerExtensions
   /// Durable AI agent session runtime, provider prober, and stream fan-out.
   agents : AgentService
 }
@@ -127,6 +130,7 @@ fn App::App(
   source_adapters~ : @core.SourceAdapters = @core.default_source_adapters(),
   mount_providers~ : @core.MountProviders = @core.default_mount_providers(),
   host_env~ : @core.HostEnv = @core.HostEnv::empty(machine_platform()),
+  extensions~ : ServerExtensions = ServerExtensions(),
   publish~ : (String, Json) -> Unit,
   publish_diagnostic~ : (@app.DiagnosticEntry) -> Unit = _ => (),
   has_view~ : (@app.Surface) -> Bool,
@@ -205,6 +209,7 @@ fn App::App(
     classifier_limits: Ref(@packs.RegoClassifierLimits::default()),
     on_policy_file_read: Ref(None),
     rule_plan_limits: Ref(@core.RulePlanLimits::default()),
+    extensions,
     agents: AgentService::new(folder, host_env, now, publish, random),
   }
 }
@@ -815,6 +820,7 @@ async fn App::list_workspace_intent(
     dictionary=empty_dict,
     limits=self.classifier_limits.val,
     on_policy_file_read?=self.on_policy_file_read.val,
+    extensions=self.extensions,
   )
   let adapter_ctx = make_server_intent_adapter_context(target.workspace, loaded)
   let adapters : Array[&@intent.IntentAdapter] = [

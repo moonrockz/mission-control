@@ -66,7 +66,7 @@ let desktop_host : String = "apps/desktop-host"
 /// version-like string in the same file (for example a specification version) is not touched.
 let version_files : Array[(String, String)] = [
   ("pkgs/contracts/contract.mbt", "let current_version : String = \""),
-  ("apps/cli/cli_wbtest.mbt", "inspect(@contracts.version(), content=\""),
+  ("apps/cli/shell/cli_wbtest.mbt", "inspect(@contracts.version(), content=\""),
   ("pkgs/contracts/contract_wbtest.mbt", "inspect(version(), content=\""),
   ("\{desktop_host}/proton.project.json", "\"version\": \""),
 ]

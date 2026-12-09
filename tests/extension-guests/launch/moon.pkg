@@ -1,0 +1,13 @@
+// A guest that imports the function `launch` of the module `env`. No host
+// gives that function, so this module does not load.
+import {
+  "moonrockz/mission-control-tests/extension-guests/guest",
+}
+
+supported_targets = "wasm"
+
+pkgtype(kind: "foreign_library")
+
+options(
+  link: { "wasm": { "export-memory-name": "memory" } },
+)

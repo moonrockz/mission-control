@@ -43,7 +43,9 @@ pub fn increment(value : Int32) -> Int32 {
 }
 ```
 
-The exported function must be public, non-generic, and have no optional parameters. Export names currently must be unique C identifiers, even for Wasm and JavaScript. Exports belong to the artifact-producing package: wrap dependency functions there if they must be exported. Native static/shared library output is not currently supported; validate foreign-library artifacts on Wasm or JavaScript.
+The exported function must be public, non-generic, and have no optional parameters. Export names currently must be unique C identifiers, even for Wasm and JavaScript. Exports belong to the artifact-producing package: wrap dependency functions there if they must be exported.
+
+On the native target, MoonBit 0.10.19 and later write a static library for a `foreign_library` package: an `.a` file, or a `.lib` file on Windows, below `_build/native/<mode>/build/`. `moon build --target native` prints its path. The host must call `moonbit_init()` once before it calls an exported function. Link the library with the include folder of the toolchain, for example `cc -I ~/.moon/include host.c <library> -lm -o host`. `moon` writes no shared library. When a host needs one, link the static library into it with the linker of the platform, for example `link /DLL /EXPORT:<name> <library>` with MSVC.
 
 ### Backend Link Options
 

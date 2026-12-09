@@ -21,6 +21,7 @@ import {
   "moonrockz/okf@0.12.0",
   "moonrockz/rego@0.12.0",
   "moonrockz/resource@0.12.0",
+  "moonrockz/resource-extism@0.12.0",
   "moonrockz/moon-lander-config@0.20.0",
   "moonrockz/moon-lander-core@0.20.0",
   "moonrockz/moon-lander-logging@0.20.0",

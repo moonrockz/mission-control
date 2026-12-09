@@ -24,9 +24,12 @@ import {
   "moonrockz/rdf@0.12.0",
   "moonrockz/rego@0.12.0",
   "moonrockz/resource@0.12.0",
+  "moonrockz/resource-extism@0.12.0",
+  "moonrockz/extism@0.3.1",
   "moonrockz/openspec-ext@0.12.0",
   "moonbitlang/x@0.5.8",
   "moonrockz/moon-lander-logging@0.20.0",
+  "moonrockz/moon-lander-config@0.20.0",
   "moonrockz/moonspec@0.12.0",
   "moonrockz/expect@0.7.0",
 }

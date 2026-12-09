@@ -1,0 +1,22 @@
+// The guest `team-notes` of the tests: the outline of a file of team notes,
+// and one export for each failure and each request that the host tests need.
+import {
+  "moonrockz/mission-control-tests/extension-guests/guest",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
+}
+
+supported_targets = "wasm"
+
+pkgtype(kind: "foreign_library")
+
+options(
+  link: {
+    "wasm": {
+      // The memory below this address is not a part of the heap of MoonBit.
+      // The guest gives addresses in it to the functions of WASI.
+      "heap-start-address": 65536,
+      "export-memory-name": "memory",
+    },
+  },
+)

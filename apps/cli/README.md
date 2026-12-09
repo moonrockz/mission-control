@@ -109,3 +109,16 @@ Run the published module without a native install:
 ```shell
 moonx moonrockz/mission-control-cli@latest version
 ```
+
+## The two forms of the command
+
+| Form | Entry package | Build |
+| --- | --- | --- |
+| wasm, which `moonx` runs | `apps/cli` | `moon build apps/cli --target wasm --release` |
+| native, which a release binary is | `apps/cli/native` | `moon build apps/cli/native --target native --release` |
+
+The two entry packages call `run` of the library package `apps/cli/shell`, which has the
+shell of the command and its tests. The native form gives `run` the extension host of
+`moonrockz/resource-extism`, so it can run the WebAssembly module of an extension. The
+wasm form has no engine for that, and each extension is then unavailable with the reason
+that the program has no extension host.

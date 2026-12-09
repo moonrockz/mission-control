@@ -24,10 +24,13 @@ Mission Control is an app for your projects, in the browser or in a desktop wind
 | `pkgs/agents` | `moonrockz/mission-control-agents` | Event-sourced AI agent session runtime, pure Claude/Codex streaming dialects, and local CLI provider supervision |
 | `pkgs/rego` | `moonrockz/rego` | Rego v1 policy engine without I/O: parser, compiler, evaluation, test runner and policy modules for OPA Wasm hosts |
 | `pkgs/resource` | `moonrockz/resource` | Resources without I/O: identifiers of documents that do not come from their paths, the binding log, the repair of a binding after a move, and comments on a document or a range of its text as W3C Web Annotations |
+| `pkgs/resource-extism` | `moonrockz/resource-extism` | The extension host for the native target: it loads the WebAssembly module of an extension with `moonrockz/extism` and runs its calls with no capability of the machine and inside limits |
 | `pkgs/contracts` | `moonrockz/mission-control-contracts` | Commands shared by the CLI, the web UI and the desktop shell |
 | `pkgs/server` | `moonrockz/mission-control-server` | The Mission Control server, the functions that find, start and stop it, and the rules for instances, projects and the login |
 
-`tests` (`moonrockz/mission-control-tests`) has the acceptance suites and property laws. It is not published.
+`tests` (`moonrockz/mission-control-tests`) has the acceptance suites and property laws. `tests/extension-guests` has the guests of the extension host tests, which are MoonBit packages for the wasm target. It is not published.
+
+`kits/contract` has the conformance fixtures of the extension contract of `moonrockz/resource/extension`. It is not a MoonBit module. The guide [Extensions](docs/guides/extensions.md) has the declaration of an extension, the permit for the extensions of a project, the limits and the programs that have a host.
 
 The workspace members are listed in `moon.work`. `apps/desktop-host` is not a member and has its own `moon.work`, because a member with Proton makes each build need the CEF SDK.
 

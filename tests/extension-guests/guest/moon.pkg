@@ -1,0 +1,8 @@
+// The functions of `extism:host/env` that a guest of the tests uses. A guest
+// is a WebAssembly module with a linear memory, so this package has the wasm
+// target only.
+import {
+  "moonbitlang/core/encoding/utf8",
+}
+
+supported_targets = "wasm"

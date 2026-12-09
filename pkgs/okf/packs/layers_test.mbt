@@ -1052,7 +1052,7 @@ test "LIB-1: refused weights at lower layer for zero-weight root rule and bundle
 }
 
 ///|
-test "LIB-1: merge_rules exposes all four merge rules, refuses weights, and records counted facts" {
+test "LIB-1: merge_rules exposes all six merge rules, refuses weights, and records counted facts" {
   let bundle_repl = pack_source(
     "design/r.yaml", "pack: r\nrules:\n  - name: custom-refused\n    replaces: rule-override-refused\n    section: A\n",
   )
@@ -1084,11 +1084,11 @@ test "LIB-1: merge_rules exposes all four merge rules, refuses weights, and reco
   )
   let merge_rules = plan.merge_rules()
   @expect.expect_all(s => {
-    // RulePlan::rules() does NOT contain the 4 merge rules.
+    // RulePlan::rules() does NOT contain the 6 merge rules.
     s
     .expect(plan.rules().iter().any(r => @packs.is_merge_rule(r.name)))
     .to_equal(false)
-    // RulePlan::merge_rules() has the 4 merge rules in merge order.
+    // RulePlan::merge_rules() has the 6 merge rules in merge order.
     s
     .expect(merge_rules.iter().map(r => r.name).collect())
     .to_equal([
@@ -1096,8 +1096,12 @@ test "LIB-1: merge_rules exposes all four merge rules, refuses weights, and reco
       @packs.rule_disabled(),
       @packs.rule_pack_invalid(),
       @packs.rule_rego_classifier_failed(),
+      @packs.rule_extension_unavailable(),
+      @packs.rule_extension_stopped(),
     ])
     // CountedFacts of merge rules.
+    s.expect(merge_rules[4].counted()).to_equal(MergeDecisions)
+    s.expect(merge_rules[5].counted()).to_equal(MergeDecisions)
     s.expect(merge_rules[0].counted()).to_equal(MergeDecisions)
     s.expect(merge_rules[1].counted()).to_equal(MergeDecisions)
     s.expect(merge_rules[2].counted()).to_equal(MergeDecisions)

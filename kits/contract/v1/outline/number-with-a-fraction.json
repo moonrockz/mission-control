@@ -1,0 +1,22 @@
+{
+  "request": {
+    "media_type": "text/x-team-notes",
+    "text": "Fixes\nNo crash on start."
+  },
+  "reply": {
+    "parts": [
+      {
+        "kind": "Paragraph",
+        "selector": {
+          "TextSpan": {
+            "start": 1.5,
+            "end": 5
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "Error": "WrongValue $.parts[0].selector.TextSpan.start Integer"
+  }
+}

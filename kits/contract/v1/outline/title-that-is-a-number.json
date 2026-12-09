@@ -1,0 +1,27 @@
+{
+  "request": {
+    "media_type": "text/x-team-notes",
+    "text": "Fixes\nNo crash on start."
+  },
+  "reply": {
+    "parts": [
+      {
+        "kind": {
+          "Section": {
+            "level": 1
+          }
+        },
+        "title": 7,
+        "selector": {
+          "TextSpan": {
+            "start": 0,
+            "end": 24
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "Error": "WrongValue $.parts[0].title Text"
+  }
+}

@@ -8,6 +8,7 @@ import {
   "moonrockz/rego/value",
   "moonrockz/rego/vm",
   "moonrockz/resource",
+  "moonrockz/resource/extension",
   "moonrockz/resource/text",
   "moonrockz/resource/view",
   "moonbit-community/yaml",
@@ -15,10 +16,12 @@ import {
 }
 
 import {
+  "moonbitlang/core/encoding/utf8",
   "moonrockz/expect",
   "moonrockz/okf",
   "moonrockz/okf/packs",
   "moonrockz/rego/vm",
+  "moonrockz/resource/extension",
   "moonrockz/resource/text",
   "moonrockz/resource/view",
 } for "test"
