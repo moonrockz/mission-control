@@ -26,6 +26,7 @@ For this repository's software factory, the release adds the delivery manager: a
 
 - *(openspec)* Propose the extensions campaign ([#108](https://github.com/moonrockz/mission-control/pull/108)) by @DamianReeves
 - *(openspec)* Archive the delivery manager change ([#111](https://github.com/moonrockz/mission-control/pull/111)) by @DamianReeves
+- *(openspec)* Archive the situation ledger change ([#124](https://github.com/moonrockz/mission-control/pull/124)) by @DamianReeves
 
 ### 🏗️ Build and CI
 
