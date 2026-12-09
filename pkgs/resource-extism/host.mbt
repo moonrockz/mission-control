@@ -25,21 +25,44 @@ const RANDOM_SEED : UInt64 = 0x4d697373696f6e43UL
 /// Unix epoch, and its random bytes are the same in each run.
 pub struct ExtismHost {
   priv clock : () -> Int64
-  priv bounds : @engine.Bounds
+  priv bounds : () -> @engine.Bounds
 }
 
 ///|
-/// Makes a host.
+/// Makes a host. It starts no engine: a program that loads no extension pays
+/// nothing for its host.
 ///
 /// `clock` gives a time in milliseconds. The host uses it only to add the
 /// time of the calls of a call port, so only the difference of two answers
-/// counts. `bounds` says which limits the engine enforces. The default is the
-/// answer of the engine, and a test gives a different answer.
+/// counts. `bounds` says which limits the engine enforces. Without it the
+/// host asks the engine at its first load, and a test gives a different
+/// answer.
 pub fn ExtismHost::ExtismHost(
   clock~ : () -> Int64 = system_clock,
-  bounds~ : @engine.Bounds = @engine.Engine::default().bounds(),
+  bounds? : @engine.Bounds,
 ) -> ExtismHost {
+  let bounds = match bounds {
+    Some(given) => () => given
+    None => engine_bounds()
+  }
   { clock, bounds, }
+}
+
+///|
+/// The answer of the engine about the limits that it enforces. The question
+/// starts the engine, so the host asks it one time, at the first load.
+fn engine_bounds() -> () -> @engine.Bounds {
+  let answer : Ref[@engine.Bounds?] = Ref(None)
+  () => {
+    match answer.val {
+      Some(bounds) => bounds
+      None => {
+        let bounds = @engine.Engine::default().bounds()
+        answer.val = Some(bounds)
+        bounds
+      }
+    }
+  }
 }
 
 ///|
@@ -161,14 +184,14 @@ fn load_failure_text(error : @extism.LoadError) -> String {
   match error {
     UnlinkedImport(module_name, name) =>
       "the module imports the function \{name} of the module \{module_name}, and the host does not give that function"
-    WrongSignature(module_name, name) =>
-      "the module imports the function \{name} of the module \{module_name} with a different signature"
+    WrongSignature(import_name, detail) =>
+      "the module imports \{import_name} with a different signature: \{detail}"
     Engine(Invalid(message)) =>
       "the bytes are not a valid WebAssembly module: \{message}"
     Engine(FeatureUnsupported(feature)) =>
       "the module uses the feature \{feature.name()}, and the engine does not support it"
-    Engine(LinkError(module_name, name)) =>
-      "the module imports \{name} of the module \{module_name}, and the host does not give it"
+    Engine(LinkError(import_name, detail)) =>
+      "the host cannot link the import \{import_name} of the module: \{detail}"
     Engine(CeilingBelowInitial(ceiling, initial)) =>
       "the module starts with \{initial} pages of memory, and its limit is \{ceiling} pages"
     Engine(Start(failure)) =>
@@ -212,7 +235,7 @@ pub impl @extension.ExtensionHost for ExtismHost with fn load(self, extension) {
         )
     }
   }
-  if unenforced_limit(self.bounds) is Some(limit) {
+  if unenforced_limit((self.bounds)()) is Some(limit) {
     return Unavailable(
       LoadFailed(
         @extension.GuestMessage(

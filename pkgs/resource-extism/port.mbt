@@ -110,6 +110,13 @@ fn call_failure(
       { error: InstructionLimit, instance_usable: false, }
     Engine(Interrupted) => { error: TimeLimit, instance_usable: false, }
     Engine(failure) => engine_failure(engine_failure_text(failure))
+    // The library runs the start of the guest runtime (`_initialize`) in the first call of
+    // an instance, and not in the load. A limit there is the limit of that call.
+    Initialization(MemoryLimit) =>
+      { error: MemoryLimit(GuestMemory), instance_usable: false, }
+    Initialization(BudgetExhausted) =>
+      { error: InstructionLimit, instance_usable: false, }
+    Initialization(Interrupted) => { error: TimeLimit, instance_usable: false, }
     Initialization(failure) =>
       engine_failure(
         "the start of the module failed: \{engine_failure_text(failure)}",

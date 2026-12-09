@@ -27,6 +27,8 @@ priv struct HostWorld {
   clock : Ref[Int64]
   /// The answer of the engine for the limits that it enforces.
   mut bounds : @engine.Bounds
+  /// True when the host asks the engine itself, as the host of the native command does.
+  mut asks_engine : Bool
   /// The answer of each load, and the result of each call.
   states : Array[@extension.ExtensionState]
   outcomes : Array[CallOutcome]
@@ -47,6 +49,7 @@ fn HostWorld::HostWorld(ran : Array[String]) -> HostWorld {
     clock_step: 0L,
     clock: Ref(0L),
     bounds: { memory: Enforced, budget: Enforced, interruption: Enforced, },
+    asks_engine: false,
     states: [],
     outcomes: [],
     elapsed_ms: 0L,
@@ -109,10 +112,11 @@ fn HostWorld::load(self : HostWorld) -> Unit raise {
   } else {
     () => @env.now().reinterpret_as_int64()
   }
-  let host : &@extension.ExtensionHost = @host.ExtismHost(
-    clock~,
-    bounds=self.bounds,
-  )
+  let host : &@extension.ExtensionHost = if self.asks_engine {
+    @host.ExtismHost(clock~)
+  } else {
+    @host.ExtismHost(clock~, bounds=self.bounds)
+  }
   self.states.push(
     host.load(
       @extension.ExtensionModule(
@@ -318,6 +322,9 @@ fn configure_module_steps(world : HostWorld, setup : @moonspec.Setup) -> Unit {
   setup.given1("a clock that counts {int} milliseconds for each call", (
     milliseconds : Int32,
   ) => world.clock_step = milliseconds.to_int64())
+  setup.given0("a host that asks the engine for the limits that it enforces", () => {
+    world.asks_engine = true
+  })
   setup.given0("an engine that does not enforce the limit of instructions", () => {
     world.bounds = {
       memory: Enforced,

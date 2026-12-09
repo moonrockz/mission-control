@@ -11,4 +11,8 @@ import {
   "moonrockz/resource/extension",
 }
 
+import {
+  "moonrockz/expect",
+} for "wbtest"
+
 supported_targets = "native"

@@ -51,6 +51,13 @@ let host_feature : String =
   #|    When the caller loads the extension
   #|    Then the extension is unavailable because the load failed, and the reason has "instructions"
   #|
+  #|  Scenario: Host as the native command makes it
+  #|    Given the guest "notes"
+  #|    And a host that asks the engine for the limits that it enforces
+  #|    When the caller loads the extension
+  #|    And the caller asks for the outline of the text "Fixes|No crash on start." with the media type "text/x-team-notes"
+  #|    Then the reply is "0 Section 1 0-24 \"Fixes\"; 0.0 Paragraph 6-24"
+  #|
   #|  Scenario: File of the machine
   #|    Given the guest "notes"
   #|    When the caller loads the extension
@@ -238,5 +245,5 @@ test "acceptance: extension host" {
   // The count shows that the runner read each scenario of the feature.
   let ran : Array[String] = []
   @moonspec.run_or_fail_sync(() => HostWorld(ran), options)
-  @expect.expect(ran.length()).to_equal(31)
+  @expect.expect(ran.length()).to_equal(32)
 }
