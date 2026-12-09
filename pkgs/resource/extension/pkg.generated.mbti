@@ -9,13 +9,23 @@ import {
 }
 
 // Values
+pub const DEFAULT_DEADLINE_MS : Int32 = 30000
+
+pub const DEFAULT_INSTRUCTIONS : Int64 = 500000000
+
+pub const DEFAULT_MEMORY_MIB : Int32 = 64
+
 pub const DEFAULT_REPLY_BYTES : Int32 = 4194304
 
 pub const DEFAULT_REPLY_DEPTH : Int32 = 32
 
 pub const DEFAULT_REPLY_PARTS : Int32 = 50000
 
+pub const DEFAULT_TOTAL_MS : Int32 = 120000
+
 pub const MAX_GUEST_MESSAGE_CODE_POINTS : Int32 = 1024
+
+pub const MAX_MODULE_BYTES : Int32 = 67108864
 
 pub const MAX_REPLY_NESTING : Int32 = 128
 
@@ -64,6 +74,14 @@ pub fn ExtensionNameError::not_equal(Self, Self) -> Bool
 pub fn ExtensionNameError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) suberror HostLimitError {
+  InvalidHostLimit(limit~ : HostLimitKind, value~ : Int64, least~ : Int64, most~ : Int64)
+}
+pub fn HostLimitError::equal(Self, Self) -> Bool
+pub fn HostLimitError::not_equal(Self, Self) -> Bool
+pub fn HostLimitError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror OutlineCallError {
   CallFailed(ExtensionCallError)
   ReplyRefused(OutlineReplyError)
@@ -110,6 +128,14 @@ pub fn ReplyLimitError::equal(Self, Self) -> Bool
 pub fn ReplyLimitError::not_equal(Self, Self) -> Bool
 pub fn ReplyLimitError::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror Sha256DigestError {
+  InvalidSha256Digest(input~ : String, rule~ : Sha256DigestRule)
+}
+pub fn Sha256DigestError::equal(Self, Self) -> Bool
+pub fn Sha256DigestError::not_equal(Self, Self) -> Bool
+pub fn Sha256DigestError::to_repr(Self) -> @debug.Repr
+
 // Types and methods
 #derive(Compare, Eq, @debug.Debug)
 pub struct ByteLimit {
@@ -122,6 +148,18 @@ pub fn ByteLimit::equal(Self, Self) -> Bool
 pub fn ByteLimit::not_equal(Self, Self) -> Bool
 pub fn ByteLimit::to_repr(Self) -> @debug.Repr
 pub fn ByteLimit::value(Self) -> Int32
+
+#derive(Compare, Eq, @debug.Debug)
+pub struct CallDeadline {
+  // private fields
+}
+pub fn CallDeadline::CallDeadline(Int32) -> Self raise HostLimitError
+pub fn CallDeadline::compare(Self, Self) -> Int32
+pub fn CallDeadline::default() -> Self
+pub fn CallDeadline::equal(Self, Self) -> Bool
+pub fn CallDeadline::milliseconds(Self) -> Int32
+pub fn CallDeadline::not_equal(Self, Self) -> Bool
+pub fn CallDeadline::to_repr(Self) -> @debug.Repr
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct ExportName {
@@ -148,6 +186,14 @@ pub(all) enum ExportNameRule {
 pub fn ExportNameRule::equal(Self, Self) -> Bool
 pub fn ExportNameRule::not_equal(Self, Self) -> Bool
 pub fn ExportNameRule::to_repr(Self) -> @debug.Repr
+
+pub struct ExtensionModule {
+  name : ExtensionName
+  bytes : Bytes
+  digest : Sha256Digest?
+  limits : HostLimits
+}
+pub fn ExtensionModule::ExtensionModule(ExtensionName, Bytes, digest? : Sha256Digest, limits? : HostLimits) -> Self
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct ExtensionName {
@@ -198,6 +244,56 @@ pub fn GuestMessage::equal(Self, Self) -> Bool
 pub fn GuestMessage::not_equal(Self, Self) -> Bool
 pub fn GuestMessage::to_repr(Self) -> @debug.Repr
 pub impl Show for GuestMessage
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HostLimitKind {
+  Memory
+  Instructions
+  Deadline
+  TotalTime
+}
+pub fn HostLimitKind::equal(Self, Self) -> Bool
+pub fn HostLimitKind::not_equal(Self, Self) -> Bool
+pub fn HostLimitKind::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct HostLimits {
+  // private fields
+}
+pub fn HostLimits::HostLimits(memory? : MemoryCeiling, instructions? : InstructionBudget, deadline? : CallDeadline, total? : TotalCallTime) -> Self
+pub fn HostLimits::deadline(Self) -> CallDeadline
+pub fn HostLimits::default() -> Self
+pub fn HostLimits::equal(Self, Self) -> Bool
+pub fn HostLimits::instructions(Self) -> InstructionBudget
+pub fn HostLimits::memory(Self) -> MemoryCeiling
+pub fn HostLimits::not_equal(Self, Self) -> Bool
+pub fn HostLimits::to_repr(Self) -> @debug.Repr
+pub fn HostLimits::total(Self) -> TotalCallTime
+
+#derive(Compare, Eq, @debug.Debug)
+pub struct InstructionBudget {
+  // private fields
+}
+pub fn InstructionBudget::InstructionBudget(Int64) -> Self raise HostLimitError
+pub fn InstructionBudget::compare(Self, Self) -> Int32
+pub fn InstructionBudget::default() -> Self
+pub fn InstructionBudget::equal(Self, Self) -> Bool
+pub fn InstructionBudget::instructions(Self) -> Int64
+pub fn InstructionBudget::not_equal(Self, Self) -> Bool
+pub fn InstructionBudget::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, @debug.Debug)
+pub struct MemoryCeiling {
+  // private fields
+}
+pub fn MemoryCeiling::MemoryCeiling(Int32) -> Self raise HostLimitError
+pub fn MemoryCeiling::compare(Self, Self) -> Int32
+pub fn MemoryCeiling::default() -> Self
+pub fn MemoryCeiling::equal(Self, Self) -> Bool
+pub fn MemoryCeiling::mebibytes(Self) -> Int32
+pub fn MemoryCeiling::not_equal(Self, Self) -> Bool
+pub fn MemoryCeiling::pages(Self) -> Int32
+pub fn MemoryCeiling::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum MemoryKind {
@@ -252,6 +348,29 @@ pub fn ReplyValueKind::equal(Self, Self) -> Bool
 pub fn ReplyValueKind::not_equal(Self, Self) -> Bool
 pub fn ReplyValueKind::to_repr(Self) -> @debug.Repr
 
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct Sha256Digest {
+  // private fields
+}
+pub fn Sha256Digest::Sha256Digest(String) -> Self raise Sha256DigestError
+pub fn Sha256Digest::as_str(Self) -> String
+pub fn Sha256Digest::compare(Self, Self) -> Int32
+pub fn Sha256Digest::equal(Self, Self) -> Bool
+pub fn Sha256Digest::hash_combine(Self, Hasher) -> Unit
+pub fn Sha256Digest::not_equal(Self, Self) -> Bool
+pub fn Sha256Digest::of_hash(BytesView) -> Self raise Sha256DigestError
+pub fn Sha256Digest::to_repr(Self) -> @debug.Repr
+pub impl Show for Sha256Digest
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Sha256DigestRule {
+  WrongLength
+  InvalidCharacter
+}
+pub fn Sha256DigestRule::equal(Self, Self) -> Bool
+pub fn Sha256DigestRule::not_equal(Self, Self) -> Bool
+pub fn Sha256DigestRule::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub(all) enum StopReason {
   FailedCalls
@@ -260,6 +379,18 @@ pub(all) enum StopReason {
 pub fn StopReason::equal(Self, Self) -> Bool
 pub fn StopReason::not_equal(Self, Self) -> Bool
 pub fn StopReason::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, @debug.Debug)
+pub struct TotalCallTime {
+  // private fields
+}
+pub fn TotalCallTime::TotalCallTime(Int32) -> Self raise HostLimitError
+pub fn TotalCallTime::compare(Self, Self) -> Int32
+pub fn TotalCallTime::default() -> Self
+pub fn TotalCallTime::equal(Self, Self) -> Bool
+pub fn TotalCallTime::milliseconds(Self) -> Int32
+pub fn TotalCallTime::not_equal(Self, Self) -> Bool
+pub fn TotalCallTime::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum UnavailableReason {
@@ -276,6 +407,10 @@ pub fn UnavailableReason::to_repr(Self) -> @debug.Repr
 // Type aliases
 
 // Traits
+pub(open) trait ExtensionHost {
+  fn load(Self, ExtensionModule) -> ExtensionState
+}
+
 pub(open) trait ExtensionPort {
   fn call(Self, ExportName, BytesView) -> Bytes raise ExtensionCallError
   fn stop_reason(Self) -> StopReason?
