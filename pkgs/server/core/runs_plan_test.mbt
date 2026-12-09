@@ -120,6 +120,15 @@ fn FakeGit::answer(self : FakeGit, call : @core.ToolCall) -> @core.ToolAnswer {
     ["log", "-1", "--format=%ct", _, "--", folder] =>
       ok(self.folder_times.get(folder).unwrap_or(""))
     ["for-each-ref", ..] => ok(self.branches)
+    ["ls-tree", "--name-only", commit, "--", .. paths] => {
+      let listed = StringBuilder()
+      for path in paths {
+        if self.files.contains("\{commit}:\{path}") {
+          listed.write_string("\{path}\n")
+        }
+      }
+      ok(listed.to_string())
+    }
     ["ls-tree", ..] => ok(self.base_changes)
     ["merge-base", _, tip] =>
       if self.orphans.contains(tip) {
@@ -425,12 +434,27 @@ test "Unavailable repository: a failure of git gives no partial list" {
 }
 
 ///|
-test "Unavailable repository: a failure of show that is not a missing file fails" {
+test "Unavailable repository: a failure of show on a listed tasks file fails" {
   let git = FakeGit()
   git.base_changes = "openspec/changes/add-v\n"
+  git.folder_times["openspec/changes/add-v/"] = "\{base_seconds}\n"
+  git.files["\{base_sha}:openspec/changes/add-v/tasks.md"] = "- [x] 1\n"
   git.failing = Some("show")
   guard git.reply() is Unavailable(reason) else { fail("available") }
   assert_eq(reason, "git show failed: fatal: bad object")
+}
+
+///|
+test "Tasks of a run: a missing tasks.md is found without git show or error text" {
+  let git = FakeGit()
+  git.base_changes = "openspec/changes/add-u\n"
+  git.folder_times["openspec/changes/add-u/"] = "\{base_seconds}\n"
+  // A `git show` would fail. The listing shows that the file is not there,
+  // so the server does not call it.
+  git.failing = Some("show")
+  let run = run_named(report_of(git.reply()), "add-u").unwrap()
+  assert_eq(run.changes.iter().map(t => (t.ticked, t.total)).collect(), [(0, 0)])
+  assert_false(git.calls.iter().any(args => args.get(0) == Some("show")))
 }
 
 ///|

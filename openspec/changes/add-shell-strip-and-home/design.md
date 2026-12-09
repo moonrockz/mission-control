@@ -88,8 +88,10 @@ sequenceDiagram
   par Phase 2, 8 at a time
     S->>Git: merge-base base-sha tip-sha
     S->>Git: log --no-merges --no-renames --numstat base-sha..tip-sha
-    S->>Git: show tip-sha:openspec/changes/<c>/tasks.md
-    S->>Git: show base-sha:openspec/changes/<c>/tasks.md (change with no branch)
+    S->>Git: ls-tree --name-only tip-sha -- openspec/changes/<c>/tasks.md ...
+    S->>Git: show tip-sha:openspec/changes/<c>/tasks.md (listed files only)
+    S->>Git: ls-tree --name-only base-sha -- openspec/changes/<c>/tasks.md (change with no branch)
+    S->>Git: show base-sha:openspec/changes/<c>/tasks.md (change with no branch, listed file only)
     S->>Git: log -1 --format=%ct base-sha -- openspec/changes/<c>/ (change with no branch)
   end
   S-->>UI: ProjectRuns
@@ -103,7 +105,7 @@ The pure core makes the plan of each phase as a list of independent `@core.Inqui
 
 Alternatives: one sequential `Inquiry` (4.5 s, measured), or one `git log` for all branches together (it cannot tell which branch a commit belongs to when branches share commits).
 
-Expected states are not failures. `git merge-base` exits with 1 when a branch has no common commit with the base (this repository has 7 such orphan branches): the server drops the branch. `git show` exits with 128 when a change has no `tasks.md` at that commit (30 pairs of a branch and a change on this repository): the change has 0 of 0 tasks. The rules tell these exit codes from a failure by the code and by the path that the call asked for.
+Expected states are not failures. `git merge-base` exits with 1 when a branch has no common commit with the base (this repository has 7 such orphan branches): the server drops the branch. A change can have no `tasks.md` at a commit (30 pairs of a branch and a change on this repository). Before it reads a `tasks.md`, the server lists the `tasks.md` files that exist at that commit with `git ls-tree --name-only <sha> -- <tasks paths>`. This call exits with 0 and lists only the paths that exist. A change whose `tasks.md` is not listed has 0 of 0 tasks, and the server does not call `git show` for it. `git show` reads only the listed files, so each non-zero exit of `git show` is a failure. The rules decide only by the exit code and by the listed paths. They never read the error text of a tool; the error text goes only into the reason of an unavailable reply.
 
 Failure: when a call of phase 1 fails, the reply is unavailable with the reason. When another call of phase 2 fails, the reply is also unavailable, so a run never shows a wrong size. A timeout is a failure. The timeout of each call stays at the default of 5 s.
 

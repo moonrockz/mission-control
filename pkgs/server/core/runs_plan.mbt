@@ -493,7 +493,7 @@ fn branch_plan(
                   return Done(Ok(NoRun(branch.name)))
                 }
                 let changes = @runs.changes_of(commits[:])
-                tasks_at(folder, branch.tip, changes, 0, []).map(tasks => {
+                tasks_at(folder, branch.tip, changes).map(tasks => {
                   tasks.map(tasks => {
                     BranchRead(
                       branch~,
@@ -525,46 +525,68 @@ fn log_error_text(error : @runs.LogError) -> String {
 }
 
 ///|
-/// The text of `tasks.md` of `change` at `commit`, or `None` when the commit
-/// has no such file. Git gives exit code 128 and names the path for a missing
-/// file. Each other failure is a failure.
-fn tasks_text(
+/// The tasks of each change at `commit`. One call of `git ls-tree` lists the
+/// `tasks.md` files that the commit has, and `git show` reads only those
+/// files, so the rules read no error text of Git: a change with no `tasks.md`
+/// has 0 of 0 tasks, and each failure of `git show` is a failure.
+fn tasks_at(
   folder : FolderPath,
   commit : @app.RevisionId,
-  change : @app.ChangeName,
-) -> Inquiry[Result[String?, RunsUnavailable]] {
-  let path = @runs.tasks_path(change)
-  git_answer(folder, ["show", "--no-textconv", "\{commit}:\{path}"]).map(answer => {
+  changes : Array[@app.ChangeName],
+) -> Inquiry[Result[Array[@app.ChangeTasks], RunsUnavailable]] {
+  guard !changes.is_empty() else { return Done(Ok([])) }
+  let paths = changes.map(change => @runs.tasks_path(change))
+  git_answer(
+    folder,
+    ["ls-tree", "--name-only", commit.to_string(), "--", ..paths],
+  ).then(answer => {
     match answer {
-      Exited(code=0, stdout~, ..) => Ok(Some(stdout))
-      Exited(code=128, stderr~, ..) if stderr.contains(path) => Ok(None)
-      other => Err(git_failure("show", other))
+      Exited(code=0, stdout~, ..) => {
+        let listed = lines_of(stdout).filter_map(line => {
+          @runs.unquote_path(line)
+        })
+        read_tasks(folder, commit, changes, listed, 0, [])
+      }
+      other => Done(Err(git_failure("ls-tree", other)))
     }
   })
 }
 
 ///|
-/// The tasks of each change from `index` at `commit`, one read after the
-/// other.
-fn tasks_at(
+/// The tasks of each change from `index`, one read after the other. `listed`
+/// has the paths of the `tasks.md` files that the commit has.
+fn read_tasks(
   folder : FolderPath,
   commit : @app.RevisionId,
   changes : Array[@app.ChangeName],
+  listed : Array[String],
   index : Int32,
   done : Array[@app.ChangeTasks],
 ) -> Inquiry[Result[Array[@app.ChangeTasks], RunsUnavailable]] {
   guard changes.get(index) is Some(change) else { return Done(Ok(done)) }
-  tasks_text(folder, commit, change).then(text => {
-    match text {
-      Err(failure) => Done(Err(failure))
-      Ok(text) =>
-        tasks_at(
+  let path = @runs.tasks_path(change)
+  guard listed.contains(path) else {
+    return read_tasks(
+      folder,
+      commit,
+      changes,
+      listed,
+      index + 1,
+      [..done, @runs.count_tasks(change, None)],
+    )
+  }
+  git_answer(folder, ["show", "--no-textconv", "\{commit}:\{path}"]).then(answer => {
+    match answer {
+      Exited(code=0, stdout~, ..) =>
+        read_tasks(
           folder,
           commit,
           changes,
+          listed,
           index + 1,
-          [..done, @runs.count_tasks(change, text)],
+          [..done, @runs.count_tasks(change, Some(stdout))],
         )
+      other => Done(Err(git_failure("show", other)))
     }
   })
 }
@@ -577,10 +599,12 @@ fn base_change_plan(
   base : RunsBase,
   change : @app.ChangeName,
 ) -> Inquiry[Result[RunFact, RunsUnavailable]] {
-  tasks_text(folder, base.tip, change).then(text => {
-    match text {
+  tasks_at(folder, base.tip, [change]).then(tasks => {
+    match tasks {
       Err(failure) => Done(Err(failure))
-      Ok(text) =>
+      Ok(tasks) => {
+        // `tasks_at` gives one count for each change that it gets.
+        let tasks = tasks.get(0).unwrap_or(@app.ChangeTasks::no_file(change))
         git_answer(folder, [
           "log",
           "-1",
@@ -593,17 +617,13 @@ fn base_change_plan(
             Exited(code=0, stdout~, ..) =>
               match millis_of_seconds(stdout.trim()) {
                 Some(last_commit_at) =>
-                  Ok(
-                    BaseChangeRead(
-                      tasks=@runs.count_tasks(change, text),
-                      last_commit_at~,
-                    ),
-                  )
+                  Ok(BaseChangeRead(tasks~, last_commit_at~))
                 None => Err(BadOutput(command="log", detail=stdout))
               }
             other => Err(git_failure("log", other))
           }
         })
+      }
     }
   })
 }
