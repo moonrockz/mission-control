@@ -35,7 +35,7 @@ Tracking: GitHub issue #106, landing wave A. The campaign has no Beads issue.
 ## 5. Documents and integration
 
 - [x] 5.1 Add the package and its purpose to the README of `pkgs/resource` and to `docs/guides/product-layout.md`; verify `mise run lint` passes.
-- [ ] 5.2 Run `mise run format`, `mise run lint`, `mise run validate` and `mise run test`; verify that each command passes. State on the working branch: format, lint and validate pass, and the tests of the three packages of this change pass on the four targets. `mise run test` did not pass on the Windows machine of the working branch: 16 tests of `pkgs/server` and `apps/tools`, which this change does not touch, fail there with a refused symbolic link, a folder that Windows does not remove and a time limit. The CI run of the integration pull request closes this task.
+- [x] 5.2 Run `mise run format`, `mise run lint`, `mise run validate` and `mise run test`; verify that each command passes. State on the working branch: format, lint and validate pass, and the tests of the three packages of this change pass on the four targets. `mise run test` did not pass on the Windows machine of the working branch: 16 tests of `pkgs/server` and `apps/tools`, which this change does not touch, fail there with a refused symbolic link, a folder that Windows does not remove and a time limit. The CI run of the integration pull request closes this task. CI run 48365271348 on the integration branch passed each command on Linux.
 
 ## Review findings
 
