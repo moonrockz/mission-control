@@ -1,0 +1,24 @@
+{
+  "request": {
+    "media_type": "text/x-team-notes",
+    "text": "Fixes\nNo crash on start."
+  },
+  "reply": {
+    "parts": [
+      {
+        "kind": "Paragraph",
+        "selector": {
+          "Scheme": {
+            "scheme": "office.selector/1",
+            "value": "slide[2]"
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "Outline": [
+      "0 Paragraph office.selector/1:slide[2]"
+    ]
+  }
+}

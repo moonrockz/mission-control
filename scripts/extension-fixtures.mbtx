@@ -1,0 +1,510 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/async@0.22.10/stdio",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonrockz/expect@0.7.0",
+}
+----
+
+///|
+/// Write the conformance fixtures of the extension contract into a generated
+/// MoonBit file, or verify that the committed file has the fixtures.
+///
+/// The fixtures are the JSON files of `kits/contract/v1/outline`. A pure test
+/// has no file system on the wasm targets, so the tests of
+/// `tests/resource-extension-acceptance` read the fixtures from the generated
+/// file. The script checks that each fixture is a JSON object with the keys
+/// that `kits/contract/README.md` states. It writes the files in the order of
+/// their names and with LF line ends, so the generated file is the same on
+/// each system. `--check` compares with the committed file and writes nothing.
+///
+/// Usage: `mise run extension:fixtures` and
+/// `mise run validate:extension-fixtures`, or
+/// `moonx scripts/extension-fixtures.mbtx [--check]`.
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+let usage : String = "Usage: extension-fixtures.mbtx [--check]"
+
+///|
+/// The folder with the fixtures of the outline call, in the repository.
+let fixture_folder : String = "kits/contract/v1/outline"
+
+///|
+/// The generated file, in the repository.
+let output_path : String = "tests/resource-extension-acceptance/fixtures.generated.mbt"
+
+///|
+/// What the script does with the generated file.
+#derive(Eq, Debug)
+enum Mode {
+  /// Write the generated file when it is old.
+  Write
+  /// Compare with the committed file and write nothing.
+  Check
+}
+
+///|
+/// The mode that the arguments select, or `None` for arguments that the
+/// script does not know.
+fn Mode::parse(args : ArrayView[String]) -> Mode? {
+  match args {
+    [] => Some(Write)
+    ["--check"] => Some(Check)
+    _ => None
+  }
+}
+
+///|
+/// The name of a fixture file: lower-case letters, digits and hyphens, with a
+/// letter first, and then `.json`. The name of the MoonBit value of the
+/// fixture comes from it.
+#derive(Eq, Debug)
+struct FixtureName {
+  file : String
+}
+
+///|
+/// Raised for a file of the fixture folder that is not a fixture.
+#derive(Eq, Debug)
+suberror FixtureError {
+  /// The file name does not have the form of a fixture name.
+  InvalidName(String)
+  /// The file is not one JSON document.
+  NotJson(String)
+  /// The JSON document is not an object.
+  NotAnObject(String)
+  /// The fixture has a key that the form of a fixture does not have.
+  UnknownKey(file~ : String, key~ : String)
+  /// The fixture does not have a key that each fixture has.
+  MissingKey(file~ : String, key~ : String)
+  /// The fixture has the two keys `reply` and `reply_base64`, or none.
+  NotOneReply(String)
+}
+
+///|
+/// Parses the name of a fixture file.
+fn FixtureName::FixtureName(file : String) -> FixtureName raise FixtureError {
+  guard file.strip_suffix(".json") is Some(stem) else {
+    raise InvalidName(file)
+  }
+  let valid = stem.iter().all(char => char is ('a'..<='z' | '0'..<='9' | '-'))
+  guard valid && stem is ['a'..<='z', ..] else { raise InvalidName(file) }
+  { file, }
+}
+
+///|
+/// The name of the MoonBit value with the text of the fixture.
+fn FixtureName::value_name(self : FixtureName) -> String {
+  let stem = self.file[:self.file.length() - 5].to_owned()
+  "fixture_" + stem.replace_all(old="-", new="_")
+}
+
+///|
+/// The keys that a fixture can have. `kits/contract/README.md` states them.
+let fixture_keys : ReadOnlyArray[String] = [
+  "request", "reply", "reply_base64", "limits", "expected",
+]
+
+///|
+/// Checks that the text of a fixture is a JSON object with the keys of a
+/// fixture. The tests of `tests/resource-extension-acceptance` check the
+/// values.
+fn check_fixture(name : FixtureName, text : String) -> Unit raise FixtureError {
+  let json = @json.parse(text) catch { _ => raise NotJson(name.file) }
+  guard json is Object(fields) else { raise NotAnObject(name.file) }
+  for key, _ in fields {
+    guard fixture_keys.contains(key) else {
+      raise UnknownKey(file=name.file, key~)
+    }
+  }
+  for key in ["request", "expected"] {
+    guard fields.contains(key) else { raise MissingKey(file=name.file, key~) }
+  }
+  guard fields.contains("reply") != fields.contains("reply_base64") else {
+    raise NotOneReply(name.file)
+  }
+}
+
+///|
+/// The text of a file with LF line ends and with no line end at its end. A
+/// checkout that changed the line ends gives the same text.
+fn fixture_text(file_text : String) -> String {
+  let text = file_text.replace_all(old="\r\n", new="\n")
+  match text.strip_suffix("\n") {
+    Some(body) => body.to_owned()
+    None => text
+  }
+}
+
+///|
+/// The generated MoonBit source for the fixtures, before `moonfmt` formats
+/// it. Each fixture is a text value, and one value lists the name and the
+/// text of each fixture in the order of `fixtures`.
+fn generated_source(fixtures : ArrayView[(FixtureName, String)]) -> String {
+  let buf = StringBuilder()
+  buf.write_string(
+    "// Generated from \{fixture_folder} by `mise run extension:fixtures`.\n// Do not edit it by hand.\n",
+  )
+  for fixture in fixtures {
+    let (name, text) = fixture
+    buf.write_string("\n///|\nlet \{name.value_name()} : String =\n")
+    for line in text.split("\n") {
+      buf.write_string("  #|\{line}\n")
+    }
+  }
+  buf.write_string(
+    "\n///|\n/// The conformance fixtures of the outline call: the name of each file and\n/// its text, in the order of the names.\npub let outline_fixtures : ReadOnlyArray[(String, String)] = [\n",
+  )
+  for fixture in fixtures {
+    let (name, _) = fixture
+    buf.write_string("  (\"\{name.file}\", \{name.value_name()}),\n")
+  }
+  buf.write_string("]\n")
+  buf.to_string()
+}
+
+///|
+fn fail_with(message : String) -> Unit {
+  eprintln("❌ \{message}")
+  ExitCode::Failure.exit()
+}
+
+///|
+/// The message for a file that is not a fixture.
+fn fault_message(error : FixtureError) -> String {
+  match error {
+    InvalidName(file) =>
+      "\{fixture_folder}/\{file}: the name of a fixture has lower-case letters, digits and hyphens, with a letter first, and then '.json'."
+    NotJson(file) => "\{fixture_folder}/\{file} is not one JSON document."
+    NotAnObject(file) => "\{fixture_folder}/\{file} is not a JSON object."
+    UnknownKey(file~, key~) =>
+      "\{fixture_folder}/\{file} has the key '\{key}', which a fixture does not have."
+    MissingKey(file~, key~) =>
+      "\{fixture_folder}/\{file} does not have the key '\{key}'."
+    NotOneReply(file) =>
+      "\{fixture_folder}/\{file} must have 'reply' or 'reply_base64', and not the two keys."
+  }
+}
+
+///|
+/// Run a command and stop the script when it fails or cannot start.
+async fn run_or_fail(command : String, args : Array[String]) -> Unit {
+  let code = @process.run(
+    command,
+    args,
+    stdout=@stdio.stdout,
+    stderr=@stdio.stderr,
+  ) catch {
+    error => {
+      fail_with(
+        "Cannot start \{command}. Run 'mise install', and then the mise task. (\{error})",
+      )
+      return
+    }
+  }
+  if code != 0 {
+    fail_with("`\{command} \{args.join(" ")}` failed with exit code \{code}.")
+  }
+}
+
+///|
+/// The name and the text of each file of the fixture folder.
+async fn read_files() -> Array[(String, String)] {
+  let files = []
+  for file in @fs.readdir(fixture_folder) {
+    files.push((file, @fs.read_file("\{fixture_folder}/\{file}").text()))
+  }
+  files
+}
+
+///|
+/// The order of two file names by their code units, as a sorted list of
+/// files has it. The order of `String` puts a shorter text first.
+fn compare_names(first : String, second : String) -> Int32 {
+  let shared = if first.length() < second.length() {
+    first.length()
+  } else {
+    second.length()
+  }
+  for index in 0..<shared {
+    let difference = first.code_unit_at(index).to_int() -
+      second.code_unit_at(index).to_int()
+    if difference != 0 {
+      return difference
+    }
+  }
+  first.length() - second.length()
+}
+
+///|
+/// The fixtures of the files, in the order of the file names. Raises for the
+/// first file that is not a fixture.
+fn checked_fixtures(
+  files : ArrayView[(String, String)],
+) -> Array[(FixtureName, String)] raise FixtureError {
+  let sorted = files.to_owned()
+  sorted.sort_by((first, second) => compare_names(first.0, second.0))
+  let fixtures = []
+  for entry in sorted {
+    let (file, file_text) = entry
+    let name = FixtureName(file)
+    let text = fixture_text(file_text)
+    check_fixture(name, text)
+    fixtures.push((name, text))
+  }
+  fixtures
+}
+
+///|
+async fn main {
+  guard Mode::parse(@env.args()[1:]) is Some(mode) else {
+    eprintln(usage)
+    ExitCode::Usage.exit()
+    return
+  }
+  println(
+    "📦 Embedding the conformance fixtures of the extension contract...",
+  )
+  let files = read_files() catch {
+    error => {
+      fail_with("Cannot read \{fixture_folder}: \{error}")
+      return
+    }
+  }
+  let fixtures = checked_fixtures(files[:]) catch {
+    fault => {
+      fail_with(fault_message(fault))
+      return
+    }
+  }
+  if fixtures.is_empty() {
+    fail_with("\{fixture_folder} has no fixture.")
+    return
+  }
+  let work_dir = @fs.tmpdir(prefix="extension-fixtures")
+  defer @fs.rmdir(work_dir, recursive=true)
+  let formatted_path = "\{work_dir}/fixtures.generated.mbt"
+  @fs.write_file(
+    formatted_path,
+    generated_source(fixtures[:]),
+    create_mode=CreateOrTruncate,
+  )
+  run_or_fail("moonfmt", ["-w", formatted_path])
+  let generated = @fs.read_file(formatted_path)
+    .text()
+    .replace_all(old="\r\n", new="\n")
+  let same = @fs.exists(output_path) &&
+    @fs.read_file(output_path).text().replace_all(old="\r\n", new="\n") ==
+    generated
+  match mode {
+    Check if !same => {
+      fail_with("\{output_path} is old. Run 'mise run extension:fixtures'.")
+      return
+    }
+    Write if !same => {
+      @fs.write_file(output_path, generated, create_mode=CreateOrTruncate)
+      println("✏️  \{output_path}")
+    }
+    Check | Write => ()
+  }
+  println("✅ \{fixtures.length()} conformance fixtures are up to date")
+}
+
+///|
+fn fixture_fault(file : String, text : String) -> FixtureError? {
+  try checked_fixtures([(file, text)]) catch {
+    fault => Some(fault)
+  } noraise {
+    _ => None
+  }
+}
+
+///|
+test "the arguments select the mode" {
+  @expect.expect_all(s => {
+    s.expect(Mode::parse([])).to_equal(Some(Write))
+    s.expect(Mode::parse(["--check"])).to_equal(Some(Check))
+    s.expect(Mode::parse(["check"])).to_equal(None)
+    s.expect(Mode::parse(["--check", "--check"])).to_equal(None)
+  })
+}
+
+///|
+test "the name of a fixture gives the name of its value" {
+  @expect.expect_all(s => {
+    s
+    .expect(FixtureName("reply-of-the-example.json").value_name())
+    .to_equal("fixture_reply_of_the_example")
+    s.expect(FixtureName("a.json").value_name()).to_equal("fixture_a")
+    s
+    .expect(FixtureName("bytes-not-utf8.json").value_name())
+    .to_equal("fixture_bytes_not_utf8")
+  })
+}
+
+///|
+test "a file name that is not a fixture name is refused" {
+  @expect.expect_all(s => {
+    for
+      file in [
+        "", ".json", "README.md", "Reply.json", "9-parts.json", "-a.json", "a_b.json",
+        "a b.json", "a.json.bak", "a.JSON",
+      ] {
+      s.expect(fixture_fault(file, "{}")).to_equal(Some(InvalidName(file)))
+    }
+  })
+}
+
+///|
+test "a fixture has a request, one reply and an expected result" {
+  let complete =
+    #|{"request": {}, "reply": {}, "limits": {"bytes": 1000}, "expected": {}}
+  let with_bytes =
+    #|{"request": {}, "reply_base64": "//4=", "expected": {}}
+  @expect.expect_all(s => {
+    s.expect(fixture_fault("a.json", complete)).to_equal(None)
+    s.expect(fixture_fault("a.json", with_bytes)).to_equal(None)
+    s.expect(fixture_fault("a.json", "{")).to_equal(Some(NotJson("a.json")))
+    s
+    .expect(fixture_fault("a.json", "[]"))
+    .to_equal(Some(NotAnObject("a.json")))
+    s
+    .expect(
+      fixture_fault(
+        "a.json",
+        (
+          #|{"request": {}, "reply": {}, "expected": {}, "note": "x"}
+        ),
+      ),
+    )
+    .to_equal(Some(UnknownKey(file="a.json", key="note")))
+    s
+    .expect(
+      fixture_fault(
+        "a.json",
+        (
+          #|{"reply": {}, "expected": {}}
+        ),
+      ),
+    )
+    .to_equal(Some(MissingKey(file="a.json", key="request")))
+    s
+    .expect(
+      fixture_fault(
+        "a.json",
+        (
+          #|{"request": {}, "reply": {}}
+        ),
+      ),
+    )
+    .to_equal(Some(MissingKey(file="a.json", key="expected")))
+    s
+    .expect(
+      fixture_fault(
+        "a.json",
+        (
+          #|{"request": {}, "expected": {}}
+        ),
+      ),
+    )
+    .to_equal(Some(NotOneReply("a.json")))
+    s
+    .expect(
+      fixture_fault(
+        "a.json",
+        (
+          #|{"request": {}, "reply": {}, "reply_base64": "", "expected": {}}
+        ),
+      ),
+    )
+    .to_equal(Some(NotOneReply("a.json")))
+  })
+}
+
+///|
+test "the text of a fixture is the same for each line end of a checkout" {
+  @expect.expect_all(s => {
+    s.expect(fixture_text("{\n  \"a\": 1\n}\n")).to_equal("{\n  \"a\": 1\n}")
+    s
+    .expect(fixture_text("{\r\n  \"a\": 1\r\n}\r\n"))
+    .to_equal("{\n  \"a\": 1\n}")
+    s.expect(fixture_text("{}")).to_equal("{}")
+  })
+}
+
+///|
+test "the generated source has each fixture and the list of the fixtures" {
+  let fixtures = [
+    (FixtureName("a-b.json"), "{\n  \"text\": \"x\\ny\"\n}"),
+    (FixtureName("c.json"), "{}"),
+  ]
+  let expected =
+    #|// Generated from kits/contract/v1/outline by `mise run extension:fixtures`.
+    #|// Do not edit it by hand.
+    #|
+    #|///|
+    #|let fixture_a_b : String =
+    #|  #|{
+    #|  #|  "text": "x\ny"
+    #|  #|}
+    #|
+    #|///|
+    #|let fixture_c : String =
+    #|  #|{}
+    #|
+    #|///|
+    #|/// The conformance fixtures of the outline call: the name of each file and
+    #|/// its text, in the order of the names.
+    #|pub let outline_fixtures : ReadOnlyArray[(String, String)] = [
+    #|  ("a-b.json", fixture_a_b),
+    #|  ("c.json", fixture_c),
+    #|]
+    #|
+  @expect.expect(generated_source(fixtures[:])).to_equal(expected)
+}
+
+///|
+test "the fixtures are in the order of the file names" {
+  let files = [
+    ("tag-field.json", "{\"request\": {}, \"reply\": {}, \"expected\": {}}\n"),
+    (
+      "bytes-not-utf8.json", "{\"request\": {}, \"reply_base64\": \"//4=\", \"expected\": {}}\r\n",
+    ),
+    ("tag.json", "{\"request\": {}, \"reply\": {}, \"expected\": {}}"),
+  ]
+  let fixtures = checked_fixtures(files[:])
+  @expect.expect_all(s => {
+    s
+    .expect(fixtures.map(fixture => fixture.0.file))
+    .to_equal(["bytes-not-utf8.json", "tag-field.json", "tag.json"])
+    s
+    .expect(fixtures[0].1)
+    .to_equal("{\"request\": {}, \"reply_base64\": \"//4=\", \"expected\": {}}")
+  })
+}

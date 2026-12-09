@@ -1,0 +1,16 @@
+import {
+  "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
+  "moonrockz/expect",
+  "moonrockz/moonspec",
+  "moonrockz/resource/extension",
+  "moonrockz/resource/text",
+  "moonrockz/resource/view",
+} for "wbtest"
+
+// The contract of an extension call is pure. The scenarios use a test double
+// for the call port, and the feature text and the fixtures are MoonBit
+// values, so the suite runs on each target.
+
+supported_targets = "wasm+wasm-gc+js+native"

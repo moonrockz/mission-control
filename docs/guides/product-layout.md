@@ -58,7 +58,11 @@ codecs powering the live Data Dictionary.
 Pure four-target resources with an identifier that does not come from a path:
 the binding log and the repair of a binding after a move, comments as W3C Web
 Annotations, threads, text range anchoring, and comment stores. The package
-`text` has no dependency, so the web UI can use `anchor`.
+`text` has no dependency, so the web UI can use `anchor`. The package
+`extension` is the contract of a call of an extension, which is a WebAssembly
+module from a different programming language: the names, the call port, the
+call errors, the encoding, and the request and the reply for an outline. It
+runs no module. `kits/contract/` has the conformance fixtures of that contract.
 
 ### `pkgs/numerics` (`moonrockz/numerics`)
 

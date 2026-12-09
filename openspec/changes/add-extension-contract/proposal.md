@@ -51,6 +51,6 @@ None.
 - Published module `moonrockz/resource`: one new package, `moonrockz/resource/extension`. The module gets no new dependency. No existing package of the module changes.
 - New folder `kits/contract/v1/` with the conformance fixtures, and a generated MoonBit file with the same data for the tests. `mise run validate` checks that the generated file is not old.
 - New task script `scripts/extension-fixtures.mbtx` and its mise task.
-- Tests: laws in `tests/resource-laws/` and scenarios in `tests/resource-acceptance/`.
+- Tests: laws in `tests/resource-laws/` and scenarios in `tests/resource-extension-acceptance/`.
 - Documents: the README of `pkgs/resource` and `docs/guides/product-layout.md`.
 - No command, no server reply and no file format on disk changes in this change.

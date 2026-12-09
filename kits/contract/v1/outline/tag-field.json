@@ -1,0 +1,26 @@
+{
+  "request": {
+    "media_type": "text/x-team-notes",
+    "text": "Fixes\nNo crash on start."
+  },
+  "reply": {
+    "parts": [
+      {
+        "kind": {
+          "kind": "section",
+          "level": 2
+        },
+        "title": "Fixes",
+        "selector": {
+          "TextSpan": {
+            "start": 0,
+            "end": 24
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "Error": "WrongCaseForm $.parts[0].kind"
+  }
+}

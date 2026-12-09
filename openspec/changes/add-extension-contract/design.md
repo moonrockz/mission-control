@@ -141,7 +141,9 @@ One case is not strict. `@json.parse` of the core library keeps the last value o
 
 `@json.parse` reads two million nested arrays with no error on the four targets. A function that then goes through the value and calls itself, such as `@value.Value::from_json` of `moonrockz/rego`, ends the program with a stack overflow for that value on native and wasm-gc (the review of the classifier change ran this case). A reply of 4 MiB can hold such a value.
 
-So the package gives one function, `check_nesting`, that goes through a parsed value with its own stack and refuses more than 128 levels. The reader of each reply calls it first: the outline reader of this change, and the classifier reader and the check reader of the later changes. An outline at the depth 32 has 67 levels: the root object, two levels for each depth, and two for a kind or a selector.
+So the package gives one function, `read_reply_document`, that each reader of a reply calls first: the outline reader of this change, and the classifier reader and the check reader of the later changes. It checks the bytes of the reply against the byte limit, decodes the UTF-8, checks the nesting and then parses the JSON. The nesting check goes through the text one time with a counter, and it does not count a bracket inside a JSON string. It has no function that calls itself, and it refuses more than 128 levels before the parser makes a value. An outline at the depth 32 has 67 levels: the root object, two levels for each depth, and two for a kind or a selector.
+
+The first form of this design had a function `check_nesting` that goes through the parsed value with its own stack. The check on the text is in its place: it needs no stack, and the parser does not make two million arrays that the reader then refuses. Cost: a reply that is too deep and is also not JSON gets the nesting error and not the JSON error.
 
 ### ENC-4. A range counts code points
 
@@ -203,13 +205,17 @@ The folder `kits/contract/v1/outline/` has one file for each case. A fixture has
 | `reply` | The reply, as a JSON value. A fixture has this key or the next one. |
 | `reply_base64` | The exact bytes of the reply in Base64, for a case that a JSON value cannot hold: bytes that are not UTF-8, a key two times, a null, a nesting of two million arrays, or an exact number of bytes. |
 | `limits` | Optional. The limits of the reader for this case, such as `{"bytes": 1000}`. Without the key, the reader has the default limits. |
-| `expected` | An outline in a fixed text form, or the name of an error. |
+| `expected` | `{"Outline": [...]}` with one text for each part of the outline in a fixed form, or `{"Error": "..."}` with the name of the error and its values. |
+
+`kits/contract/README.md` states the form of a fixture, of an expected outline and of an expected error.
 
 The review of this change found that a fixture with only a request, a reply and a result cannot hold the scenarios "Reply that is too large" and "Bytes that are not UTF-8". A kit reads the `request` of each fixture and the `reply` of a fixture that has one. It does not read `reply_base64`.
 
-A task script writes the same data into a generated MoonBit file, because a pure package has no file system in its tests. `mise run validate` fails when the generated file is old. `.gitattributes` gets an entry with `eol=lf` for `kits/contract/**` and for the generated file, as each other generated file and its inputs have, so that a checkout on Windows gives the same bytes.
+Two fixtures are smaller than their scenarios, because a fixture of some megabytes helps no kit. The fixture of the nesting has 129 arrays, and the fixture of the part limit gives a limit of 3 parts and has 4 parts. The acceptance feature and the unit tests run the two scenarios with their full size.
 
-The tests of this package run each case. The guest kits of the change `add-extension-guest-kits` read the same files in their own test tools. One set of cases thus tests the host side and each guest side.
+A task script, `scripts/extension-fixtures.mbtx`, writes the same data into a generated MoonBit file, because a pure package has no file system in its tests. The script also refuses a file that does not have the keys of a fixture. `mise run validate` fails when the generated file is old. `.gitattributes` gets an entry with `eol=lf` for `kits/contract/**` and for the generated file, as each other generated file and its inputs have, so that a checkout on Windows gives the same bytes.
+
+The tests are in the suite `tests/resource-extension-acceptance`, which also has the generated file. The suite `tests/resource-acceptance` starts the server and Git and runs only on native and wasm. The contract is pure, so its scenarios and its fixtures have a suite of their own that runs on the four targets. The suite runs each case. The guest kits of the change `add-extension-guest-kits` read the same files in their own test tools. One set of cases thus tests the host side and each guest side.
 
 The plan at the start of the campaign had a WIT file as the normative description. This design changed it. The carrier is JSON over one call, a WIT file would be a second description of the same contract, and the map from WIT types to JSON would be one more thing to specify and to test. The fixtures test the bytes that go over the call. A WIT description fits a component carrier, and issue #106 holds that decision.
 
@@ -221,7 +227,7 @@ The plan at the start of the campaign had a WIT file as the normative descriptio
 | A guest counts UTF-16 code units and gives wrong ranges for a text with a character outside the Basic Multilingual Plane. | ENC-4: the kits give the conversion, and a fixture has the case. A wrong range that is past the end of the text or outside its parent is refused. A wrong range that is inside its parent is not found. |
 | The default limits are too low for a real document. | LIM-1: the limits are parameters. The error names the limit, so the user knows which value to raise. |
 | JSON costs time for a large text. | ENC-1 states the cost. The benchmark of issue #106 must include a large document before a decision about the encoding. |
-| The generated fixture file is different on a different system. | The script writes the bytes of the JSON files in the order of their names. `.gitattributes` fixes LF line ends for the fixtures and for the generated file. Task 4.2 runs the check on a Windows checkout with `core.autocrlf=true`, and `mise run validate` runs on Linux in CI. |
+| The generated fixture file is different on a different system. | The script writes the text of the JSON files in the order of their names by code units, with LF line ends. `.gitattributes` fixes LF line ends for the fixtures and for the generated file. Task 4.2 runs the check on a Windows checkout with `core.autocrlf=true`, and `mise run validate` runs on Linux in CI. |
 | A guest writes a reply that stops the program: a deep nesting, a lone surrogate in a message, or a range that a constructor refuses. | ENC-5, PORT-2 and OUT-1. Each case has a fixture and a test on native and wasm-gc, the two targets where the review saw the stop. |
 
 ## Open Questions

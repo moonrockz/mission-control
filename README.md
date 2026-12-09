@@ -29,6 +29,8 @@ Mission Control is an app for your projects, in the browser or in a desktop wind
 
 `tests` (`moonrockz/mission-control-tests`) has the acceptance suites and property laws. It is not published.
 
+`kits/contract` has the conformance fixtures of the extension contract of `moonrockz/resource/extension`. It is not a MoonBit module.
+
 The workspace members are listed in `moon.work`. `apps/desktop-host` is not a member and has its own `moon.work`, because a member with Proton makes each build need the CEF SDK.
 
 ## Install

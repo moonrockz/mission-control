@@ -1,0 +1,23 @@
+{
+  "request": {
+    "media_type": "text/x-team-notes",
+    "text": "Fixes\nNo crash on start."
+  },
+  "reply": {
+    "parts": [
+      {
+        "kind": "Paragraph",
+        "title": "Intro",
+        "selector": {
+          "TextSpan": {
+            "start": 0,
+            "end": 5
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "Error": "InvalidOutline UnexpectedTitle 0"
+  }
+}

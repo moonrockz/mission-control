@@ -58,5 +58,5 @@ None.
 - Published module `moonrockz/mission-control-cli`: the command reports a structure declaration that is not valid, that is in a file that is not a project file, or that names a taken media type or file extension.
 - Published module `moonrockz/mission-control-server`: the context of the pure view function gets the provider registry, and `read_resource_view` reads the file of an extension for a document that needs it.
 - No change to a wire type: the reply of `read_resource_view` already has parts and problems.
-- Tests: a guest for the format of the example in `tests/extension-guests/`, laws in `tests/resource-laws/`, scenarios in `tests/resource-acceptance/` and `tests/cli-acceptance/`, tests in `pkgs/server`, and launch scenarios in `tests/launch-acceptance/` that run the native form and the wasm form of the real command.
+- Tests: a guest for the format of the example in `tests/extension-guests/`, laws in `tests/resource-laws/`, scenarios in `tests/resource-extension-acceptance/` and `tests/cli-acceptance/`, tests in `pkgs/server`, and launch scenarios in `tests/launch-acceptance/` that run the native form and the wasm form of the real command.
 - Documents: `docs/guides/extensions.md` and the README of `pkgs/resource`.
