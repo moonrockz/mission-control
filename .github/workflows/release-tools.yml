@@ -113,6 +113,9 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v6
 
+      - name: Provide unzip on Windows
+        uses: ./.github/actions/windows-unzip
+
       - name: Install the pinned MoonBit toolchain
         uses: hustcer/setup-moonbit@v1
         with:
