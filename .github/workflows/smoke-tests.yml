@@ -39,6 +39,11 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
+      # The MoonBit setup action calls `unzip`, which the Windows runner image of 2026-12-07 does
+      # not have.
+      - name: Put unzip on the path of Windows
+        uses: ./.github/actions/unzip-on-windows
+
       # The setup action is for Linux and macOS. The scenarios need only MoonBit.
       - name: Install the pinned MoonBit toolchain
         if: runner.os == 'Windows'
@@ -107,6 +112,11 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
+
+      # The MoonBit setup action calls `unzip`, which the Windows runner image of 2026-12-07 does
+      # not have.
+      - name: Put unzip on the path of Windows
+        uses: ./.github/actions/unzip-on-windows
 
       - name: Install the pinned MoonBit toolchain
         uses: hustcer/setup-moonbit@v1
