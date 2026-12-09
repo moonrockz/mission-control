@@ -39,6 +39,9 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Provide unzip on Windows
+        uses: ./.github/actions/windows-unzip
+
       # The setup action is for Linux and macOS. The scenarios need only MoonBit.
       - name: Install the pinned MoonBit toolchain
         if: runner.os == 'Windows'
@@ -102,6 +105,9 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
+
+      - name: Provide unzip on Windows
+        uses: ./.github/actions/windows-unzip
 
       - name: Install the pinned MoonBit toolchain
         uses: hustcer/setup-moonbit@v1

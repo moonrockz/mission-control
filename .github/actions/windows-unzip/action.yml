@@ -1,0 +1,22 @@
+name: Provide unzip on Windows
+description: >-
+  Give a Windows runner an `unzip` command when it has none. `hustcer/setup-moonbit` calls
+  `unzip` on Windows, and the runner image `windows-2025-vs2026` 20261207.335 has no such
+  command. Run this action before that one. It does nothing on Linux and macOS.
+
+runs:
+  using: composite
+  steps:
+    # `bin/unzip.cmd` reads the archive with the tar of Windows. A runner that has unzip keeps it.
+    - name: Add an unzip command when the runner has none
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $found = Get-Command unzip -ErrorAction SilentlyContinue
+        if ($found) {
+          Write-Host "The runner has unzip: $($found.Source)"
+        } else {
+          $bin = Join-Path $env:GITHUB_ACTION_PATH 'bin'
+          Write-Host "The runner has no unzip. Adding $bin to PATH."
+          Add-Content -Path $env:GITHUB_PATH -Value $bin
+        }
