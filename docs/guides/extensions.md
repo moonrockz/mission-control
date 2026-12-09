@@ -311,9 +311,15 @@ These rules apply:
   of a bundle in the order of their paths, and the classifiers of one document in the
   order of the rule plan.
 - **Each bundle has its own rule plan.** `kb validate` and the server make one rule
-  plan for each bundle when a rule source names an extension, and a rule plan calls
-  the extension only for the documents of its bundle. The two programs give the
-  extension equal requests in an equal order.
+  plan for each bundle when a rule source names an extension, and the rule plan of a
+  bundle calls the extension only for the documents of its bundle. For the documents
+  of the bundles, the two programs give the extension equal requests in an equal
+  order. `kb validate` is slower for a project with many bundles, because each rule
+  plan validates the full knowledge.
+- **The server also asks for a Markdown file that is in no bundle.** The server has
+  one more rule plan, for the policy root, and this plan calls an extension classifier
+  of the policy root for each Markdown file of the workspace that is outside each
+  bundle. `kb validate` makes no request for such a file.
 - **A reply is used as a whole or not at all.** When one fact object is not valid,
   the classifier gives no fact for that document.
 - **A rule plan has at most 32 extension classifiers.** The rule pack that goes above

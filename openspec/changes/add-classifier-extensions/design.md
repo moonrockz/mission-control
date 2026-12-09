@@ -14,7 +14,7 @@ Observed facts that shape the design:
 - A failed Rego classifier gives the fact `classifier-problem` about the full resource. Validation reports one `rego-classifier-failed` finding for each origin of such a fact (`okf/rego-rules`, "Rego classifier failure finding").
 - Validation makes the view of each document of a bundle only when the plan has a Rego classifier or a profile classifier for that bundle (`RulePlan::has_rego_or_profile_classifier_for`, `pkgs/okf/packs/layers.mbt:2124`). For each other bundle it reports a classifier problem only for a view that a rule made.
 - A rule plan makes the view of a document when the first rule asks for it, and keeps it for the validation (`RulePlan::rule_sets`, `layers.mbt:2306`). The order of the views thus depends on the rules.
-- `mission-control kb validate` makes one rule plan for each bundle and validates the full knowledge with each plan (`apps/cli/command/validate.mbt:1173`).
+- `mission-control kb validate` makes one rule plan for each group of bundles with equal rule settings, and validates the full knowledge with each plan (`apps/cli/command/validate.mbt:1264`). A project whose bundles have no settings of their own has one rule plan.
 - A rule plan admits at most 128 Rego classifiers (`okf/rego-rules`, "Rego classifier admission limits").
 - A fact of a classifier of a rule pack has the origin of the layer that uses the pack (`okf/classifiers`, "Fact origin of a classifier").
 - Measured in wave A's design: a call of a small guest takes 1 ms, and a call of a guest with a JavaScript engine takes 17 ms for a small request.
@@ -126,6 +126,16 @@ Without this pass the order of the calls depends on which rule asks first for wh
 
 Cost: validation makes the view of each such document, also when no rule reads it. The rule `rego-classifier-failed` already does this for a bundle with a Rego classifier.
 
+Cost of the scope of one bundle: when a rule source of a group of bundles names an extension, the command makes one rule plan for each bundle of the group (`PlanDraft::for_each_call_port`, `apps/cli/command/validate.mbt:995`) and not one for the group. Each plan validates the full knowledge, because a check such as `links` or `unique` reads the documents of each bundle. A group that names no extension keeps its one plan. Measured after the code review, with 1000 release notes of 150 bytes, the built-in rules, the rule pack of the example and a call port that replies at once (release build for native, on a machine that runs the program under emulation):
+
+| Bundles | One plan for the group | One plan for each bundle |
+| --- | --- | --- |
+| 1 | 0.4 s | 0.4 s |
+| 10 | 0.5 s | 2.4 s |
+| 40 | 0.4 s | 9.0 s |
+
+The time grows with the number of bundles, and the two forms give equal findings.
+
 The scope rests on one assumption, which is a guess until a test proves it: no rule gives a finding for a document of the scope from a fact that an extension classifier gives about a part of a document outside the scope. A check across bundles, such as `links` or `unique`, reads the fields of a document and not the facts of its parts. Task 3.5 has the law for it: with a guest that is a function of its request, the findings for the documents of a scope are equal with the scope and without it. If the law fails, the scope of a classifier must grow to each document that a rule of the plan reads.
 
 The specification has a requirement for the order, because the instance rule of the host change depends on it.
@@ -156,6 +166,7 @@ Cost: the job `build` builds one guest, and each of five runners runs one more c
 | A module without the export `classify_v1` gives one finding for each document. | Stated. A missing export does not stop a call port, because it is not a limit or a failure of the engine. A check of the exports at the load is a possible later change of the host. |
 | The request copies the text of the document for each classifier, in `lines`. | Stated. A later contract version can give the text one time. Task 1.2 measured a document of 1 MiB: the request has 2.9 MB, and a call of a guest with a JavaScript engine takes 9 seconds and 0.62 billion instructions. |
 | A pack of a bundle uses an extension of the policy root and costs time. | The classifier applies only to the documents of that bundle, and it counts in the 32. |
+| A project with many bundles validates more slowly in the command when a rule source names an extension: 9.0 seconds in place of 0.4 for 40 bundles and 1000 small documents (ORD-1). | Stated. Only a group of bundles whose rule sources name an extension pays this. A later change can let a rule plan give findings only for the documents of its scope and read the other documents only for its checks across bundles. |
 
 ## Open Questions
 
