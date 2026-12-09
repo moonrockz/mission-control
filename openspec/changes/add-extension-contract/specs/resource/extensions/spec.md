@@ -42,23 +42,45 @@ The library SHALL define an open contract for the call of an extension. A caller
 - **THEN** a caller gets the outline of the example through that value with no change to `moonrockz/resource`
 
 ### Requirement: Call errors
-The library SHALL give each call error one of these causes: the extension does not have the export, the guest reported an error with a message, the guest asked for a capability that the host does not give, the call reached the limit of memory, the call reached the limit of instructions, the call reached the limit of time, or the engine failed. The library SHALL keep at most 1024 characters of a message of the guest or of the engine.
+The library SHALL give each call error one of these causes: the extension does not have the export, the guest reported an error, the guest asked for a capability that the host does not give, a limit of memory, the limit of instructions, the limit of time, a failure of the engine, or a stop of the call port. A memory cause SHALL say if the limit is of the memory of the guest or of the memory of the transfer. A stop cause SHALL say if its reason is the failed calls or the total time.
 
 #### Scenario: Error of the guest
 - **WHEN** the guest of `team-notes` reports the error `line 3: no heading`
 - **THEN** the call error has the cause of a guest error and the message `line 3: no heading`
-
-#### Scenario: Long message
-- **WHEN** a guest reports an error with a message of 5000 characters
-- **THEN** the call error has the first 1024 characters of the message
 
 #### Scenario: Capability that the host does not give
 - **WHEN** a guest asks the host for a network request, and the host gives no network
 - **THEN** the call error has the cause of a refused capability and names the request
 
 #### Scenario: Two limits
-- **WHEN** one call reaches the limit of instructions and a different call reaches the limit of memory
+- **WHEN** one call reaches the limit of instructions and a different call reaches the limit of the memory of the guest
 - **THEN** the two call errors have different causes, and each cause names its limit
+
+#### Scenario: Request that is too large for the transfer
+- **WHEN** a call reaches the limit of the memory that the host uses to give the request to the guest
+- **THEN** the call error has the memory cause and says that the limit is of the transfer, and not of the guest
+
+### Requirement: Message of a call error
+The library SHALL keep at most 1024 code points of a message of the guest or of the engine, and SHALL cut a longer message between two code points. IF a message has a surrogate that is not in a pair, THEN the library SHALL write the character U+FFFD in its place.
+
+#### Scenario: Long message
+- **WHEN** a guest reports an error with a message of 5000 letters
+- **THEN** the call error has the first 1024 letters of the message
+
+#### Scenario: Character outside the Basic Multilingual Plane at the cut
+- **WHEN** a guest reports an error whose message is 1023 times the letter `a`, then the character `😀`, then the letter `b`
+- **THEN** the message of the call error is 1023 times the letter `a` and then the character `😀`, and a program writes it as UTF-8 with no error
+
+### Requirement: Stop of a call port
+The contract of the call port SHALL have a question for the stop of the port. A call port that its host stopped SHALL answer with the reason of the stop, and each other call port SHALL answer that it is not stopped.
+
+#### Scenario: Port that the host stopped
+- **WHEN** a test double of the call port is stopped for the reason of the failed calls, and a caller calls it and then asks the question
+- **THEN** the call ends with the stop cause, and the answer to the question is the reason of the failed calls
+
+#### Scenario: Port after one failed call
+- **WHEN** one call of a call port ends with a guest error, and the caller asks the question
+- **THEN** the answer is that the port is not stopped
 
 ### Requirement: Export names
 The library SHALL name the export of an extension function with the name of the function, the text `_v` and the number of the contract version. The library SHALL call the export `outline_v1` for an outline. IF an extension does not have the export that the library calls, THEN the library SHALL report the call error that names that export, and SHALL NOT call a different export.
@@ -81,6 +103,24 @@ The library SHALL write each request and SHALL read each reply as one JSON docum
 #### Scenario: Bytes that are not UTF-8
 - **WHEN** a reply has the bytes `0xFF 0xFE`
 - **THEN** the library refuses the reply with an error that names the encoding
+
+### Requirement: Key that an object has two times
+WHEN an object of a reply has one key more than one time, the library SHALL read the last value of that key and SHALL ignore each earlier value.
+
+#### Scenario: Two kinds in one part
+- **WHEN** a part of a reply is written as `{"kind": "List", "kind": "Paragraph", "selector": {"TextSpan": {"start": 0, "end": 5}}}`
+- **THEN** the library reads a paragraph
+
+### Requirement: Nesting of a reply
+The library SHALL refuse a reply whose JSON arrays and objects are nested more than 128 deep, with a typed error that names the limit. The library SHALL make this check for the reply of each export, before each step that reads the reply with a function that calls itself.
+
+#### Scenario: Two million nested arrays
+- **WHEN** a reply of 4000000 bytes has 2000000 arrays, each inside the one before it
+- **THEN** the library refuses the reply with an error that names the limit of the nesting, and the program does not stop
+
+#### Scenario: Outline at the limit of its depth
+- **WHEN** a reply has parts at the depth 32, each with a section kind and a range
+- **THEN** the nesting of the reply is below the limit, and the library reads the outline
 
 ### Requirement: Cases in a request and a reply
 WHEN a value is one of several cases and its case has no values, the library SHALL write and read the value as the text of the case name. WHEN a value is one of several cases and its case has values, the library SHALL write and read the value as an object whose one key is the case name. IF a reply gives a case in a different form or gives a case name that the contract version does not define, THEN the library SHALL refuse the reply.
@@ -108,14 +148,18 @@ The library SHALL give an extension, in the request for an outline, the media ty
 - **THEN** the request is the JSON object with the key `media_type` and the value `text/x-team-notes`, and the key `text` and the value of that text, and it has no other key
 
 ### Requirement: Surrogate that is not in a pair
-WHEN the text of a resource has a surrogate that is not in a pair, the library SHALL write the character U+FFFD in its place in the request, so that each position in the text of the request is the same position in the text of the resource.
+WHEN a text that the library writes into a request has a surrogate that is not in a pair, the library SHALL write the character U+FFFD in its place, so that each position in the text of the request is the same position in the text of the resource. The library SHALL do this for each text of the request of each export.
 
 #### Scenario: Lone surrogate before a word
 - **WHEN** the text of a resource is a high surrogate with no low surrogate, then the text ` ok`
 - **THEN** the text of the request is U+FFFD and then ` ok`, and a reply with the range 2 to 4 gives a part with the two code points `ok`
 
+#### Scenario: Lone surrogate on each target
+- **WHEN** the text of a resource has a low surrogate with no high surrogate before it
+- **THEN** the library writes the request with no error on the targets wasm, wasm-gc, js and native, and the four requests have equal bytes
+
 ### Requirement: Outline reply
-The library SHALL read the reply for an outline as an object with the key `parts`, which has the parts at the top of the outline in their order. Each part SHALL have a kind and a selector, and can have a title and the key `parts` with the parts inside it. The library SHALL read a selector as a range from a start to an end, in code points of the text of the request, or as a value in a named scheme.
+The library SHALL read the reply for an outline as an object with the key `parts`, which has the parts at the top of the outline in their order. Each part SHALL have a kind and a selector, a section SHALL have a title, and each part can have the key `parts` with the parts inside it. The library SHALL read a selector as a range from a start to an end, in code points of the text of the request, or as a value in a named scheme.
 
 #### Scenario: Reply of the example
 - **WHEN** the library reads the reply of the example for the text `Fixes\nNo crash on start.`
@@ -134,7 +178,34 @@ The library SHALL read the reply for an outline as an object with the key `parts
 - **THEN** the range of the part has the two code points `ok`
 
 ### Requirement: Outline rules of a reply
-The library SHALL make the outline of a reply with the outline rules of the capability `resource/structure`: the part keys, the order of the parts, the ranges inside the text and inside the parent part, the levels and the section titles. IF the parts of a reply break one of these rules, THEN the library SHALL give no outline and SHALL raise a typed error that names the rule.
+The library SHALL make the outline of a reply with the outline rules of the capability `resource/structure`: the order of the parts, a range with a start of zero or more and an end that is not before the start, a range inside the text and inside the parent part, a level of one or more, a title on each section and on no other part, a name of a custom kind that is not empty, and a valid name of a selector scheme. The library SHALL make the part keys from the order of the parts.
+
+#### Scenario: Two sections in their order
+- **WHEN** a reply has two sections at the top, with the ranges 0 to 10 and 10 to 24
+- **THEN** the outline has the parts `0` and `1` with these ranges
+
+### Requirement: Reply that breaks an outline rule
+IF the parts of a reply break an outline rule, THEN the library SHALL give no outline, and SHALL raise the typed error of the reply reader, which names the rule and the place of the part. The library SHALL NOT stop the program for a reply.
+
+#### Scenario: Negative start
+- **WHEN** a part of the reply has the range -1 to 4
+- **THEN** the library gives no outline and raises an error that names the rule for the start of a range
+
+#### Scenario: End before the start
+- **WHEN** a part of the reply has the range 9 to 4
+- **THEN** the library gives no outline and raises an error that names the rule for the end of a range
+
+#### Scenario: Scheme name that is not valid
+- **WHEN** a part of the reply has the selector `{ "Scheme": { "scheme": "a b", "value": "x" } }`
+- **THEN** the library gives no outline and raises an error that names the rule for the name of a selector scheme
+
+#### Scenario: Title on a paragraph
+- **WHEN** a part of the reply has the kind `"Paragraph"` and the title `Intro`
+- **THEN** the library gives no outline and raises an error that names the rule for a title
+
+#### Scenario: Custom kind without a name
+- **WHEN** a part of the reply has the kind `{ "Custom": { "name": "" } }`
+- **THEN** the library gives no outline and raises an error that names the rule for a custom kind
 
 #### Scenario: Range after the end of the text
 - **WHEN** the text of the request has 24 code points and a part of the reply has the range 6 to 30

@@ -2,7 +2,7 @@
 
 ## Context
 
-See [proposal.md](proposal.md) for the motivation. Wave A of the campaign gives the call port, the set of extensions, the host, the declaration of an extension and the record of the extensions that a rule plan uses.
+See [proposal.md](proposal.md) for the motivation. Wave A of the campaign gives the call port, the set of extensions, the host, the declaration of an extension and the record of the extensions that a rule plan uses. It also gives one call port for each rule layer of each rule plan, the scope of a rule plan, the stop of a call port after four failed calls or after its total time, and the finding `extension-stopped`.
 
 Observed facts that shape the design:
 
@@ -10,7 +10,11 @@ Observed facts that shape the design:
 - A classifier is the trait `Classifier` (`pkgs/resource/view/view.mbt:485`). Its method `classify` is synchronous and gives a list of facts.
 - `build_rego_classifier_input` (`pkgs/okf/packs/rego_classifier.mbt:711`) makes the input of a Rego classifier: `resource.facts`, `parts`, `lines` and `ranges`, with only the facts that the rule layer trusts, and with no origin, no path and no fact `classifier-problem`.
 - `decode_rego_classifier_output` reads a list of fact objects and gives all of the facts or none.
+- `decode_rego_classifier_output` takes a JSON value. A reader that calls itself for each level of a value, such as `@value.Value::from_json` (`pkgs/rego/value/codec.mbt:4`), ends the program for a value that is nested deep enough on the native and wasm-gc targets, and `@json.parse` accepts 2,000,000 levels. The adversarial review measured this.
 - A failed Rego classifier gives the fact `classifier-problem` about the full resource. Validation reports one `rego-classifier-failed` finding for each origin of such a fact (`okf/rego-rules`, "Rego classifier failure finding").
+- Validation makes the view of each document of a bundle only when the plan has a Rego classifier or a profile classifier for that bundle (`RulePlan::has_rego_or_profile_classifier_for`, `pkgs/okf/packs/layers.mbt:2124`). For each other bundle it reports a classifier problem only for a view that a rule made.
+- A rule plan makes the view of a document when the first rule asks for it, and keeps it for the validation (`RulePlan::rule_sets`, `layers.mbt:2306`). The order of the views thus depends on the rules.
+- `mission-control kb validate` makes one rule plan for each bundle and validates the full knowledge with each plan (`apps/cli/command/validate.mbt:1173`).
 - A rule plan admits at most 128 Rego classifiers (`okf/rego-rules`, "Rego classifier admission limits").
 - A fact of a classifier of a rule pack has the origin of the layer that uses the pack (`okf/classifiers`, "Fact origin of a classifier").
 - Measured in wave A's design: a call of a small guest takes 1 ms, and a call of a guest with a JavaScript engine takes 17 ms for a small request.
@@ -26,8 +30,8 @@ Observed facts that shape the design:
 **Non-Goals:**
 
 - More input than one resource.
-- A limit for the total time of the extension classifiers of one view.
-- A proof that a guest keeps no state between two documents.
+- A limit for the total time of the extension classifiers of one view. The total time of a call port, which the host change gives, bounds the calls of one extension in one rule layer of one rule plan.
+- A proof that a guest keeps no state between two documents of one rule layer.
 
 ## Decisions
 
@@ -39,16 +43,20 @@ The worked example is the rule pack `rules/notes.yaml` of the specification and 
 flowchart LR
     V[View so far: outline and facts of earlier classifiers] --> B[Builder of the Rego classifier input]
     B --> R["Request: classifier name + view"]
-    R --> P[Call port: classify_v1]
-    P -->|reply bytes| D[Reader of the Rego classifier output]
+    R --> P[Call port of the rule layer: classify_v1]
+    P -->|reply bytes| C[Strict reader and nesting check of the contract]
     P -->|call error| X[classifier-problem fact]
+    P -->|stop cause| S[No fact; the plan reports extension-stopped]
+    C -->|at most 128 levels| D[Reader of the Rego classifier output]
+    C -->|refused| X
     D -->|valid| F[Facts with the origin of the layer]
     D -->|not valid| X
     F --> N[Next classifier]
     X --> N
+    S --> N
 ```
 
-The [One document through an extension classifier](#one-document-through-an-extension-classifier) diagram has two boxes that exist today: the builder and the reader. The new code is the key, the request wrapper, the call and the map of a call error to a problem.
+The [One document through an extension classifier](#one-document-through-an-extension-classifier) diagram has two boxes that exist today: the builder and the reader of the Rego classifier output. The new code is the key, the request wrapper, the call, the use of the nesting check of the contract and the map of a call error to a problem.
 
 ### KEY-1. The key `extension` has the name of a declared extension
 
@@ -66,13 +74,17 @@ Alternative: a mapping with the name and parameters. No example needs parameters
 
 The value of `view` comes from `build_rego_classifier_input` with the same arguments that a Rego classifier at that place gets. The equality with the input of a Rego classifier is thus a property of the code, and a law tests it: for each generated document and rule plan, a Rego classifier and an extension classifier at the same place get equal documents.
 
+The library writes the request with the request writer of the contract change. That writer puts U+FFFD in the place of a surrogate that is not in a pair, because `@utf8.encode` stops the program for such a text on the native and wasm-gc targets. For a text with such a surrogate the bytes of `view` thus differ from the Rego input in that one place, and the law compares the two after the same replacement. The adversarial review found that the first form of this design had no rule for such a text.
+
 The name of the rule is outside `view`, so `view` stays equal to the Rego input. The name lets one module serve many classifier rules. A module with a JavaScript engine has megabytes, and one module for each rule would cost a load for each.
 
-The request has what the trust model lets this layer read. An extension of the policy root does not see a fact of a bundle, and no extension sees an origin.
+A request has what the trust model lets its layer read: no fact of a lower layer that the layer does not trust, and no origin. The request alone does not keep the layers apart, because one module can serve a pack of a bundle and a pack of the policy root, and a guest can keep what it read. The first form of this design said that an extension of the policy root does not see a fact of a bundle, and the adversarial review showed that one instance for the two layers breaks that. The host change now gives one call port for each rule layer of a rule plan, and the classifier calls through the port of its layer. A guest of the policy root thus starts with a memory that no request of a bundle touched.
 
 ### REP-1. The reply is an object with the fact objects of a Rego classifier
 
 The reply is `{ "facts": [...] }`. An object, and not a bare list, has the same form as the outline reply, and the strict reader of the contract refuses each other key. Each fact object goes through `decode_rego_classifier_output`. An extension can thus give a fact about a part or about a range inside a text range of a part, and nothing else.
+
+The reader runs the nesting check of the contract (ENC-5 of `add-extension-contract`, 128 levels) on the parsed reply before it gives a value to `decode_rego_classifier_output`. Without the check, a reply with a deeply nested `value` ends the program on two targets. A refused reply is a failure of the classifier (FAIL-1).
 
 A reply is all of its facts or none. Half of the facts of a classifier would give a rule a count that no person can explain.
 
@@ -88,29 +100,45 @@ Cost: the finding has the rule name `rego-classifier-failed` for a classifier th
 
 An extension that is unavailable is a different case. The state is the same for each document, so the rule plan reports it one time as `extension-unavailable`, and the classifier gives nothing. A fact `classifier-problem` on each of 500 documents would give 500 findings with one cause.
 
+A stopped call port is the same case. After the host stops a port, each later call ends with the stop cause. The classifier gives nothing for such a call, and the rule plan reports the one finding `extension-stopped` of the host change, which names the extension, the rule layer and the reason.
+
+Validation must see the fact `classifier-problem` of a document that no rule reads. `RulePlan::has_rego_or_profile_classifier_for` gets the extension classifiers, and the new capability has the requirement "View of each document of an extension classifier". The requirement "Rego classifier failure finding" of `okf/rego-rules` keeps its text: it reports the finding for each view with the fact. Without this, a plan whose only classifier is an extension classifier reports no finding for a failed call. The adversarial review found this.
+
 ### LIM-1. The limits of a reply and of a plan
 
 The reply has the output limit of a Rego classifier, which grows with the number of lines of the document, and the limit of 4194304 bytes of the contract. The call has the limits of the declaration of the extension.
 
-A rule plan admits at most 32 extension classifiers. The count is separate from the 128 Rego classifiers: a call of an extension can cost thousands of times the steps of a Rego classifier. With 32 classifiers, 500 documents and 17 ms for a call, a validation takes about four and a half minutes in the worst case that the measurement gives. The number is an estimate that task 1.2 tests with the guest of the example.
+A rule plan admits at most 32 extension classifiers. The count is separate from the 128 Rego classifiers: a call of an extension can cost thousands of times the steps of a Rego classifier.
 
-The total steps for one view, which the Rego classifiers have, do not count a call of an extension. A total for the instructions of all extension calls of one view needs a counter that the call port does not give. The limit of each call and the limit of 32 bound the work.
+The total time of a call port, with the default of 120000 ms, bounds the calls of one extension in one rule layer of one rule plan. With 17 ms for a call of a guest with a JavaScript engine, the default lets about 7000 calls through one port. The first form of this design gave the example of 32 classifiers of one extension and 500 documents, which is 16000 calls and 272 seconds: the host stops that port after 120 seconds, and the plan reports `extension-stopped`. A team with such a plan sets `total_ms` in the declaration of the extension, up to 3600000. Task 1.2 measures the numbers and writes the number of calls that the default allows into the guide.
 
-### ORD-1. The calls have a fixed order
+The worst case of a plan is the number of its call ports times the total time of each. With 32 classifiers that each name a different extension, the default bound is 64 minutes for one rule plan. The limit of 32 keeps this bound finite, and it is not a promise of a fast validation.
 
-The library calls the classifiers of a document in the order of the plan, and the documents in the order in which validation reads them, which is the same for equal knowledge. A guest that keeps state thus gives equal results in two equal runs. The specification has a requirement for it, because the instance rule of the host change depends on it.
+The total steps for one view, which the Rego classifiers have, do not count a call of an extension. A total for the instructions of all extension calls of one view needs a counter that the call port does not give.
+
+### ORD-1. The calls follow the bundles and the paths of the documents
+
+Before the first rule of a validation runs, the library makes the view of each document that is in the scope of the rule plan and in a bundle for which the plan has an extension classifier, in the order of the bundles and then of the paths of the documents. The classifiers of one document run in the order of the plan. The view of a document stays in the store of the validation, so each later rule reads it, and no document gets a second call of one classifier.
+
+Without this pass the order of the calls depends on which rule asks first for which view. Two programs with different rules before an extension classifier would then give a guest with state different orders. With the pass, the order depends only on the knowledge, the plan and its scope. The command gives each of its rule plans the scope of one bundle, and the server makes its rule plans with the same scopes (PLAN-1 of the host change), so the two programs make equal calls in an equal order.
+
+Cost: validation makes the view of each such document, also when no rule reads it. The rule `rego-classifier-failed` already does this for a bundle with a Rego classifier.
+
+The specification has a requirement for the order, because the instance rule of the host change depends on it.
 
 ### FIX-1. Fixtures and the guest of the example
 
-`kits/contract/v1/classify/` gets one file for each case of the reply: valid facts, an empty list, a part that is absent, a range outside its part, an unknown key and a null value. The guest `tests/extension-guests/team_facts` exports `classify_v1` and gives the facts of the example for a paragraph that starts with a ticket number.
+`kits/contract/v1/classify/` gets one file for each case of the reply: valid facts, an empty list, a part that is absent, a range outside its part, an unknown key, a null value, a key that an object has two times and a value that is nested more than 128 levels. The last file has the reply in `reply_base64`, as the contract change allows, and the kits do not read it. The guest `tests/extension-guests/team_facts` exports `classify_v1` and gives the facts of the example for a paragraph that starts with a ticket number.
 
 ## Risks / Trade-offs
 
 | Risk | Mitigation |
 | --- | --- |
-| A guest keeps state, and the view of one document depends on a different document. | ORD-1 and the instance rule of the host change. The kits state the rule for an author and test each example in two orders. |
+| A guest keeps state, and the view of one document depends on a different document of the same rule layer. | ORD-1 fixes the order, and the call port of a rule layer keeps the layers apart. The kits state the rule for an author and test each example in two orders. |
+| The view of a document in `read_resource_view` differs from its view in a validation, for a guest that keeps state. | Stated. The server makes a new rule plan, and thus new call ports, for the view request, so the call for that document is the first call of its port. The guide states that an export is a function of its request. |
 | The finding name `rego-classifier-failed` confuses a user. | FAIL-1: the message names the extension. The guide has the name. The rename is an open question. |
-| Extension classifiers make a validation slow. | LIM-1: 32 in a plan, and the limits of each call. The key `in` keeps a classifier away from the documents that it does not need. |
+| Extension classifiers make a validation slow. | LIM-1: 32 in a plan, the limits of each call and the total time of each call port. The key `in` keeps a classifier away from the documents that it does not need. |
+| A module without the export `classify_v1` gives one finding for each document. | Stated. A missing export does not stop a call port, because it is not a limit or a failure of the engine. A check of the exports at the load is a possible later change of the host. |
 | The request copies the text of the document for each classifier, in `lines`. | Stated. A later contract version can give the text one time. Task 1.2 measures a document of 1 MiB. |
 | A pack of a bundle uses an extension of the policy root and costs time. | The classifier applies only to the documents of that bundle, and it counts in the 32. |
 

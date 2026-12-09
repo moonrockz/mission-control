@@ -66,32 +66,46 @@ Alternative: a new module `moonrockz/extension`. It gives a release its own vers
 ```mbt nocheck
 pub(open) trait ExtensionPort {
   fn call(Self, ExportName, BytesView) -> Bytes raise ExtensionCallError
+  fn stop_reason(Self) -> StopReason?
 }
 ```
 
-This is a proposed interface. The two traits that the campaign serves first, `StructureProvider` and `Classifier`, are synchronous, and the call of the host library is synchronous. A port that is asynchronous would force a change of these two traits and of each of their callers.
+This is a proposed interface. `stop_reason` is the question of the requirement "Stop of a call port". A host can stop a port after some failed calls or after a total time (the host change). A caller that gets the stop cause reports nothing for that call, and the rule plan asks the question one time after its rules and reports the stop one time. Without the question, each document after a stop would get its own finding with the same cause. The two traits that the campaign serves first, `StructureProvider` and `Classifier`, are synchronous, and the call of the host library is synchronous. A port that is asynchronous would force a change of these two traits and of each of their callers.
 
 The port does not know an outline, a fact or a finding. Thus the host of the next change implements one method, and a later function, such as a check, needs no change to the host.
 
 Alternative: one typed method for each function (`outline`, `classify`, `check`). Then each host and each test double implements the codec again, and the pure code has fewer tests. Alternative: a function value in place of a trait. A trait lets the host keep its state, such as the instance, in the value.
 
-### PORT-2. A call error has seven causes
+### PORT-2. A call error has eight causes
 
 ```mbt nocheck
 pub(all) suberror ExtensionCallError {
   NoExport(ExportName)
   Guest(GuestMessage)
   Denied(GuestMessage)
-  MemoryLimit
+  MemoryLimit(MemoryKind)
   InstructionLimit
   TimeLimit
   Engine(GuestMessage)
+  Stopped(StopReason)
+}
+
+pub(all) enum MemoryKind {
+  GuestMemory
+  TransferMemory
+}
+
+pub(all) enum StopReason {
+  FailedCalls
+  TotalTime
 }
 ```
 
-The caller treats the causes in different ways. `NoExport` means that the extension is for a different contract version. `Guest` is an error that the guest reports on purpose, and its message is for the author of the document. `Denied` means that the guest asked for a capability that the host does not give, such as the network, and its message names the capability; it is for the author of the extension. The three limits are for the person who sets the limits. `Engine` covers a trap and each other failure.
+The caller treats the causes in different ways. `NoExport` means that the extension is for a different contract version. `Guest` is an error that the guest reports on purpose, and its message is for the author of the document. `Denied` means that the guest asked for a capability that the host does not give, such as the network, and its message names the capability; it is for the author of the extension. `Engine` covers a trap and each other failure. `Stopped` means that the host made no call.
 
-`GuestMessage` is a text of at most 1024 characters. A message becomes a part of a finding, and the size of a finding must not depend on a guest.
+`MemoryLimit(GuestMemory)`, `InstructionLimit` and `TimeLimit` are for the person who sets the limits of the declaration. `MemoryLimit(TransferMemory)` is a fixed limit of the host for the bytes of a request and a reply. A user who raises the memory of the guest does not change it, so the error must say which memory it is. The review of this change found that one cause for the two memories gives a user a wrong instruction.
+
+`GuestMessage` is a text of at most 1024 code points with no surrogate that is not in a pair. A message becomes a part of a finding, and the size of a finding must not depend on a guest. The limit counts code points and not UTF-16 code units: a cut between the two units of a pair leaves a lone surrogate, and `@utf8.encode` of such a text stops the program on the native and wasm-gc targets (the review of this change ran this case). The repository cuts a text by code points in `pkgs/server/core/dictionary.mbt` already.
 
 ### VER-1. The contract version is in the name of the export
 
@@ -121,6 +135,14 @@ Cost: a new key in a reply needs a new contract version. That is the purpose of 
 
 The reader refuses a reply before it makes a part. A caller thus gets a full outline or no outline.
 
+One case is not strict. `@json.parse` of the core library keeps the last value of a key that an object has two times, on each of the four targets (the review of this change ran this case). The reader does the same, the specification says so, and a fixture has the case, so a change of the core library shows as a failed test. A reader that refuses such an object needs its own scanner for JSON. No kit writes a key two times, and one reader with one rule cannot disagree with itself, so this design adds no scanner.
+
+### ENC-5. The reader checks the nesting before a function that calls itself
+
+`@json.parse` reads two million nested arrays with no error on the four targets. A function that then goes through the value and calls itself, such as `@value.Value::from_json` of `moonrockz/rego`, ends the program with a stack overflow for that value on native and wasm-gc (the review of the classifier change ran this case). A reply of 4 MiB can hold such a value.
+
+So the package gives one function, `check_nesting`, that goes through a parsed value with its own stack and refuses more than 128 levels. The reader of each reply calls it first: the outline reader of this change, and the classifier reader and the check reader of the later changes. An outline at the depth 32 has 67 levels: the root object, two levels for each depth, and two for a kind or a selector.
+
 ### ENC-4. A range counts code points
 
 A range in a reply counts code points of the text of the request, as `TextRange` does. A string in JavaScript and in Scala counts UTF-16 code units, and a string in Python counts code points. The guest kits of the change `add-extension-guest-kits` give a function for the conversion. The specification has a scenario with a character outside the Basic Multilingual Plane, and the conformance fixtures have that case.
@@ -129,7 +151,9 @@ A `DocumentText` can have a surrogate that is not in a pair, and UTF-8 cannot ho
 
 ### OUT-1. A reply becomes an outline through `Outline::from_drafts`
 
-The reader makes a tree of `PartDraft` values and gives it to `Outline::from_drafts` with the length of the text. The outline rules are thus the same code for a provider in MoonBit and for an extension. The reader maps each `OutlineError` to its own typed error.
+The reader makes a tree of `PartDraft` values and gives it to `Outline::from_drafts` with the length of the text. The outline rules are thus the same code for a provider in MoonBit and for an extension.
+
+A reply can break a rule before `Outline::from_drafts` runs. `TextRange::TextRange` raises `RangeError` for a negative start and for an end before the start, and `SelectorScheme::SelectorScheme` raises `SelectorSchemeError` for a name that is not valid. The reader has one typed error, `OutlineReplyError`, with a case for each `OutlineError` that a reply can cause, for the two range rules and for the scheme rule. The existing provider code changes an error that "cannot occur" into `abort` (`pkgs/resource/view/structure.mbt`, near line 720). The reader of a reply has no such case: each error of a constructor becomes a case of `OutlineReplyError`, because a guest decides the input.
 
 A guest does not give part keys. `Outline::from_drafts` makes them from the order, as it does for the Markdown provider.
 
@@ -139,11 +163,12 @@ A guest does not give part keys. `Outline::from_drafts` makes them from the orde
 
 | Limit | Default | Reason for the value (an estimate, not a measurement) |
 | --- | --- | --- |
-| Bytes of the reply | 4194304 | A part in JSON has about 100 bytes, so 4 MiB holds the 50000 parts of the next row. |
+| Bytes of the reply | 4194304 | A compact reply of 50000 paragraphs has about 3000000 bytes (60 bytes for a part). A reply with titles or with white space reaches the byte limit before the part limit. |
 | Parts | 50000 | A part is at least one block of text. A document with more blocks than this is not a document that a person reviews. |
 | Depth | 32 | Markdown has six heading levels, and a list inside a list inside a quote adds some levels. |
+| Nesting of the JSON | 128 | ENC-5. This limit is fixed, and a caller cannot raise it. |
 
-The reader checks the bytes before it parses the JSON. It checks the number and the depth while it reads the parts, before `Outline::from_drafts`. The caller can give lower or higher limits. The values are parameters, so a later change can move a default without a new contract version. Task 3.4 tests the limits, and it does not prove that the defaults are right for each real document.
+The reader checks the bytes before it parses the JSON, and the nesting before it reads a part. It checks the number and the depth while it reads the parts, before `Outline::from_drafts`. The caller can give lower or higher limits. The values are parameters, so a later change can move a default without a new contract version. Task 3.4 tests the limits, and it does not prove that the defaults are right for each real document.
 
 ### SET-1. A set of extensions has three answers for a name
 
@@ -170,11 +195,23 @@ The set is in this package because the code that reads it is in `moonrockz/resou
 
 ### FIX-1. The conformance fixtures are JSON files
 
-The folder `kits/contract/v1/outline/` has one file for each case: the request, the reply, and the expected result, which is an outline in a fixed text form or the name of an error. A task script writes the same data into a generated MoonBit file, because a pure package has no file system in its tests. `mise run validate` fails when the generated file is old.
+The folder `kits/contract/v1/outline/` has one file for each case. A fixture has these keys:
+
+| Key | Value |
+| --- | --- |
+| `request` | The request, as a JSON value. |
+| `reply` | The reply, as a JSON value. A fixture has this key or the next one. |
+| `reply_base64` | The exact bytes of the reply in Base64, for a case that a JSON value cannot hold: bytes that are not UTF-8, a key two times, a null, a nesting of two million arrays, or an exact number of bytes. |
+| `limits` | Optional. The limits of the reader for this case, such as `{"bytes": 1000}`. Without the key, the reader has the default limits. |
+| `expected` | An outline in a fixed text form, or the name of an error. |
+
+The review of this change found that a fixture with only a request, a reply and a result cannot hold the scenarios "Reply that is too large" and "Bytes that are not UTF-8". A kit reads the `request` of each fixture and the `reply` of a fixture that has one. It does not read `reply_base64`.
+
+A task script writes the same data into a generated MoonBit file, because a pure package has no file system in its tests. `mise run validate` fails when the generated file is old. `.gitattributes` gets an entry with `eol=lf` for `kits/contract/**` and for the generated file, as each other generated file and its inputs have, so that a checkout on Windows gives the same bytes.
 
 The tests of this package run each case. The guest kits of the change `add-extension-guest-kits` read the same files in their own test tools. One set of cases thus tests the host side and each guest side.
 
-I planned a WIT file as the normative description at the start of the campaign. I changed this. The carrier is JSON over one call, a WIT file would be a second description of the same contract, and the map from WIT types to JSON would be one more thing to specify and to test. The fixtures test the bytes that go over the call. A WIT description fits a component carrier, and issue #106 holds that decision.
+The plan at the start of the campaign had a WIT file as the normative description. This design changed it. The carrier is JSON over one call, a WIT file would be a second description of the same contract, and the map from WIT types to JSON would be one more thing to specify and to test. The fixtures test the bytes that go over the call. A WIT description fits a component carrier, and issue #106 holds that decision.
 
 ## Risks / Trade-offs
 
@@ -184,7 +221,8 @@ I planned a WIT file as the normative description at the start of the campaign. 
 | A guest counts UTF-16 code units and gives wrong ranges for a text with a character outside the Basic Multilingual Plane. | ENC-4: the kits give the conversion, and a fixture has the case. A wrong range that is past the end of the text or outside its parent is refused. A wrong range that is inside its parent is not found. |
 | The default limits are too low for a real document. | LIM-1: the limits are parameters. The error names the limit, so the user knows which value to raise. |
 | JSON costs time for a large text. | ENC-1 states the cost. The benchmark of issue #106 must include a large document before a decision about the encoding. |
-| The generated fixture file is different on a different system. | The script writes the bytes of the JSON files in the order of their names, with `\n` line ends. `mise run validate` runs on Linux in CI and finds a difference. |
+| The generated fixture file is different on a different system. | The script writes the bytes of the JSON files in the order of their names. `.gitattributes` fixes LF line ends for the fixtures and for the generated file. Task 4.2 runs the check on a Windows checkout with `core.autocrlf=true`, and `mise run validate` runs on Linux in CI. |
+| A guest writes a reply that stops the program: a deep nesting, a lone surrogate in a message, or a range that a constructor refuses. | ENC-5, PORT-2 and OUT-1. Each case has a fixture and a test on native and wasm-gc, the two targets where the review saw the stop. |
 
 ## Open Questions
 

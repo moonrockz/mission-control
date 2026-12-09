@@ -62,6 +62,31 @@ The library SHALL call the export `classify_v1` of the extension one time for ea
 - **WHEN** a rule pack has the extension classifiers `release-note-fixes` and `release-note-owners`, which each name `team-facts`
 - **THEN** the extension gets two requests for a document, one with `"classifier": "release-note-fixes"` and one with `"classifier": "release-note-owners"`
 
+### Requirement: Text of an extension classifier request
+The library SHALL write the request of an extension classifier with the request rules of the capability `resource/extensions`, which include the rule for a surrogate that is not in a pair.
+
+#### Scenario: Line with a surrogate that is not in a pair
+- **WHEN** a line of the document has a surrogate that is not in a pair, and the library makes the request of `release-note-fixes` on each of the four targets
+- **THEN** the bytes of the request are valid UTF-8, the request has U+FFFD in the place of that surrogate, each other value of `view` is equal to the input of a Rego classifier at the same place, and the program does not stop
+
+### Requirement: Call port of an extension classifier
+The library SHALL make each call of an extension classifier through the call port that the rule plan has for the extension and the rule layer of its rule pack.
+
+#### Scenario: Guest that keeps the facts of a bundle
+- **WHEN** a rule pack of the bundle `ops` and a rule pack of the policy root each have an extension classifier that names `team-facts`, and the guest gives in each reply one fact whose value is the number of its earlier requests
+- **THEN** the first reply for the classifier of the policy root has the value `0`, also when the calls for the bundle `ops` came first
+
+### Requirement: Documents of the calls of an extension classifier
+WHERE a rule plan has a scope, the library SHALL call an extension classifier only for a document of a bundle of the scope, and SHALL call it at most one time for each document in a validation.
+
+#### Scenario: Plan of one bundle and a knowledge of five bundles
+- **WHEN** a caller validates a knowledge of five bundles with a rule plan whose scope is the bundle `ops`, the policy root has the extension classifier `release-note-fixes`, and each bundle has two release notes
+- **THEN** the extension gets two requests, one for each release note of `ops`
+
+#### Scenario: Two rules that read one view
+- **WHEN** two rules of the plan each read the facts of `releases/1.4.md`
+- **THEN** the extension gets one request of `release-note-fixes` for that document
+
 ### Requirement: Extension classifier reply
 The library SHALL read the reply of `classify_v1`, with the encoding rules of the capability `resource/extensions`, as an object with the key `facts`, which has a list of fact objects. The library SHALL read each fact object, with its keys `part`, `key`, `value` and the optional keys `start` and `end`, by the rules of the output of a Rego classifier of the capability `okf/rego-rules`, and SHALL give one fact for each fact object.
 
@@ -88,6 +113,10 @@ IF the reply of `classify_v1` breaks an encoding rule of the capability `resourc
 - **WHEN** the reply has a fact object with the key `origin`
 - **THEN** the view has no fact from that classifier, and the full resource has one fact `classifier-problem` whose value names the key `origin`
 
+#### Scenario: Value that is nested too deep
+- **WHEN** the value of a fact object in the reply is a list that is nested 2000000 levels deep, on each of the four targets
+- **THEN** the view has no fact from that classifier, the full resource has one fact `classifier-problem` whose value names the limit of 128 levels, and the program does not stop
+
 ### Requirement: Extension classifier fact origin
 The library SHALL give each fact of an extension classifier the origin of the rule layer that has its rule pack: the policy root, the bundle layer of the bundle, or the command line. The library SHALL give the origin of the declaration of the extension to no fact.
 
@@ -107,7 +136,7 @@ The library SHALL apply to the reply of an extension classifier the output limit
 - **THEN** the library refuses the rule pack of the bundle with a `rule-pack-invalid` finding that names the limit of 32 extension classifiers, and the 32 classifiers of the policy root run
 
 ### Requirement: Extension classifier failure
-IF the call of an extension classifier ends with a call error, or the library refuses its reply, THEN the library SHALL keep the facts of each other classifier and SHALL give one fact about the full resource with the key `classifier-problem`, with the value form and the origin that the capability `okf/rego-rules` states for a failed Rego classifier, and a cause that names the extension. The library SHALL raise no error for that failure and SHALL run each classifier after it.
+IF the call of an extension classifier ends with a call error that is not the stop cause, or the library refuses its reply, THEN the library SHALL keep the facts of each other classifier and SHALL give one fact `classifier-problem` about the full resource, with the value form and the origin of a failed Rego classifier of `okf/rego-rules` and a cause that names the extension. The library SHALL raise no error for that failure and SHALL run each classifier after it.
 
 #### Scenario: Instruction limit
 - **WHEN** the call of `release-note-fixes` reaches the instruction limit for `/releases/1.4.md`, and an earlier classifier gave the fact `type: Release Note` about the full resource
@@ -119,11 +148,29 @@ IF the call of an extension classifier ends with a call error, or the library re
 
 #### Scenario: Extension without the export
 - **WHEN** the module of `team-facts` has no export `classify_v1`
-- **THEN** each document that `release-note-fixes` applies to has one fact `classifier-problem` that names `classify_v1`
+- **THEN** each document that `release-note-fixes` applies to has one fact `classifier-problem` that names `classify_v1`, and the host does not stop the call port
+
+### Requirement: View of each document of an extension classifier
+WHEN a caller validates with a rule plan, the library SHALL make the view of each document that an extension classifier of the plan applies to, also when no rule of the plan reads a fact of that document. The library SHALL report the finding `rego-classifier-failed` of the capability `okf/rego-rules` for each fact `classifier-problem` of such a view.
+
+#### Scenario: Plan with only an extension classifier
+- **WHEN** the only classifier of a rule plan is the extension classifier `release-note-fixes`, no rule of the plan reads a fact, and the call of `release-note-fixes` ends with the guest error `bad ticket table` for `/releases/1.4.md`
+- **THEN** the report has one error finding with the rule `rego-classifier-failed` for `/releases/1.4.md` that names `release-note-fixes`
+
+### Requirement: Extension classifier and a stopped call port
+IF the call of an extension classifier ends with the stop cause, THEN the classifier SHALL give no fact and no fact with the key `classifier-problem` for that document, and the library SHALL run each other classifier of the plan.
+
+#### Scenario: Stop after four failed calls
+- **WHEN** `release-note-fixes` applies to 500 documents, and the call reaches the instruction limit for each of the first four documents
+- **THEN** each of the four documents has one fact `classifier-problem`, each of the other 496 documents has no fact from `release-note-fixes` and no fact `classifier-problem` from it, and validation reports four `rego-classifier-failed` findings and one `extension-stopped` finding that names `team-facts`
 
 ### Requirement: Order of the calls of extension classifiers
-The library SHALL make the calls of the extension classifiers of a rule plan in a fixed order: two validations with equal knowledge, an equal rule plan and equal host limits SHALL make equal requests in the same order.
+The library SHALL make the calls of the extension classifiers of a validation in the order of the bundles and the paths of the documents, and for one document in the order of the classifiers in the rule plan. WHEN a caller validates two times with equal knowledge, an equal rule plan and equal host limits, the library SHALL make equal requests in the same order.
 
 #### Scenario: Two validations
 - **WHEN** a caller validates the same three documents with the same rule plan two times, with a test double that records each request
 - **THEN** the two records are equal
+
+#### Scenario: Rule that reads the last document first
+- **WHEN** the bundle `notes` has the documents `releases/1.3.md` and `releases/1.4.md`, and the first rule of the plan reads the facts of `releases/1.4.md` before a rule reads the facts of `releases/1.3.md`
+- **THEN** the extension gets the request for `releases/1.3.md` before the request for `releases/1.4.md`

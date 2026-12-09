@@ -16,3 +16,10 @@ IF a rule plan uses an extension that is unavailable or that no declaration name
 #### Scenario: Container with no member
 - **WHEN** the plan has that problem, and the library scores a container with no member and the problems of the plan
 - **THEN** the container has no score, one rule problem and one error finding
+
+### Requirement: Extension that the host stopped in a scorecard
+IF a report has an `extension-stopped` finding, THEN the library SHALL put one rule problem, which names the extension and the reason of the stop and names no rule, in each scorecard that it makes with that report and its rule plan. The library SHALL give the `extension-stopped` finding no points.
+
+#### Scenario: Scoring rule that stopped after sixty documents
+- **WHEN** the call port of the scoring rule `release-note-fix-has-ticket` reaches the limit for its total time after 60 documents of 200
+- **THEN** each scorecard of that plan has one rule problem that names the extension and the total time, and no target of the other 140 documents loses points for that rule

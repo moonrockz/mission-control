@@ -24,11 +24,11 @@ The command SHALL read the `kb` section of the configuration. The section SHALL 
 ## ADDED Requirements
 
 ### Requirement: Extension declarations
-The command SHALL read each table `kb.extensions.<name>` of the configuration as the declaration of one extension. A declaration SHALL have the key `file`, and can have the keys `sha256`, `memory_mib`, `instructions` and `deadline_ms`. IF a name is not an extension name, or a declaration has no `file`, a key that this capability does not define or a value that is not valid, THEN the command SHALL report a finding that names the key and its file, and SHALL NOT use that declaration.
+The command SHALL read each table `kb.extensions.<name>` of the configuration as the declaration of one extension. A declaration SHALL have the key `file`, and can have the keys `sha256`, `memory_mib`, `instructions`, `deadline_ms` and `total_ms`. IF a name is not an extension name, or a declaration has no `file`, a key that this capability does not define or a value that is not valid, THEN the command SHALL report a finding that names the key and its file, and SHALL NOT use that declaration.
 
 #### Scenario: Declaration with limits
 - **WHEN** the project file has `kb.extensions.team-notes` with `file = "extensions/team-notes.wasm"`, `memory_mib = 128` and `deadline_ms = 5000`
-- **THEN** the configuration has the extension `team-notes` with the limits 128 MiB of memory, 500000000 instructions and 5000 milliseconds
+- **THEN** the configuration has the extension `team-notes` with the limits 128 MiB of memory, 500000000 instructions, 5000 milliseconds for a call and 120000 milliseconds for the total time
 
 #### Scenario: Name that is not an extension name
 - **WHEN** the project file has the table `kb.extensions.Team_Notes`
@@ -102,6 +102,17 @@ IF a project file or a local override file has the section `extensions`, THEN th
 - **WHEN** the file `mission-control.local.toml` of a project has `extensions.project = "allow"`
 - **THEN** the command ignores the setting and prints the warning
 
+### Requirement: Permit and host of a server that the command starts
+WHEN the command starts a server, the command SHALL give the server the permit that it read and the extension host of the program.
+
+#### Scenario: Server of the native form with the permit of the environment
+- **WHEN** `MISSION_CONTROL__EXTENSIONS__PROJECT=allow` is set in the environment, and a user runs the native release form of `mission-control serve`
+- **THEN** the server has the permit `allow` and the host of the program
+
+#### Scenario: Server of the wasm form
+- **WHEN** a user runs the wasm form of `mission-control serve`
+- **THEN** the server has no host, and each extension of a workspace is unavailable because the program has no host
+
 ### Requirement: File of an extension
 The command SHALL resolve a relative `file` of a declaration from the folder from which it resolves a rule pack of `kb.use` of the same configuration file. IF a declaration of a project has an absolute `file`, or the real path of its file is outside the root folder of the project, THEN the command SHALL read no content of the file and SHALL give the extension the reason of a refused file.
 
@@ -111,6 +122,10 @@ The command SHALL resolve a relative `file` of a declaration from the folder fro
 
 #### Scenario: Absolute path in a project file
 - **WHEN** the project file declares `team-notes` with `file = "/opt/ext/team-notes.wasm"`
+- **THEN** the command reads no content of that file, and `team-notes` is unavailable with a reason that names the path
+
+#### Scenario: File outside the project in the local override file
+- **WHEN** the file `mission-control.local.toml` of a project declares `team-notes` with `file = "../shared/team-notes.wasm"`, the permit is `allow`, and the plan uses `team-notes`
 - **THEN** the command reads no content of that file, and `team-notes` is unavailable with a reason that names the path
 
 #### Scenario: Absolute path in the user file
@@ -133,12 +148,23 @@ IF the file of a declaration is absent, is not a regular file or has more than 6
 - **THEN** the command reads no content of it, and `team-notes` is unavailable with a reason that names the path
 
 ### Requirement: Extensions that the command loads
-The command SHALL read the file of an extension and SHALL load the extension only WHEN the rule plan of the run uses the extension. The command SHALL load each extension that a run uses one time for that run.
+The command SHALL read the file of an extension only WHEN a run has a use of the extension, and SHALL read it one time for a run. A rule plan that uses the extension SHALL be such a use, and a requirement of this capability can state a different use.
 
 #### Scenario: Declaration that nothing uses
-- **WHEN** the project file declares `team-notes` with a file that is absent, and the rule plan does not use `team-notes`
+- **WHEN** the project file declares `team-notes` with a file that is absent, and no rule plan of the run uses `team-notes`
 - **THEN** the command reads no file for `team-notes` and reports no finding about it
 
 #### Scenario: Extension that two bundles use
-- **WHEN** the rule plan uses `team-notes` for the documents of two bundles
-- **THEN** the command reads the file of `team-notes` one time and loads the module one time
+- **WHEN** the rule plans of two bundles each use `team-notes`
+- **THEN** the command reads the file of `team-notes` one time, and each of the two rule plans has its own call port
+
+### Requirement: Scope of the rule plans of the command
+The command SHALL give each rule plan of `mission-control kb validate` the bundles whose findings it keeps from that plan, as the scope of the extension calls of the plan.
+
+#### Scenario: Rule of the policy root and five bundles
+- **WHEN** a project has five bundles, a rule of the policy root names `team-checks` and selects one document in each bundle, and a user runs `mission-control kb validate`
+- **THEN** the command calls `team-checks` five times, one time for each of the five documents
+
+#### Scenario: One document that reaches a limit
+- **WHEN** the call of `team-checks` reaches the instruction limit for one document of the bundle `ops`, in a project of five bundles
+- **THEN** the report has one finding for that failed call, the findings of `team-checks` for each other document of each bundle, and no `extension-stopped` finding

@@ -28,6 +28,10 @@ IF the set of extensions says that the extension of a structure provider is unav
 - **WHEN** the reply of `team-notes` has a part with a range after the end of the text
 - **THEN** the provider returns an error with a message that names `team-notes` and the outline rule, and a caller gets no part of that reply
 
+#### Scenario: Call that reaches the time limit
+- **WHEN** the call of `team-notes` ends with the cause of the time limit
+- **THEN** the provider returns an error with a message that names `team-notes` and the time limit
+
 ### Requirement: Equal texts and an extension
 The structure provider of an extension SHALL give the extension equal requests for equal texts, and SHALL give equal outlines for equal replies.
 
@@ -49,3 +53,22 @@ The library SHALL make a provider registry from a registry of built-in providers
 #### Scenario: Two extensions for one media type
 - **WHEN** the declarations of `alpha-notes` and `team-notes` each name the media type `text/x-team-notes`
 - **THEN** the registry has the provider of `alpha-notes`, and the caller gets a problem that names `team-notes` and `text/x-team-notes`
+
+### Requirement: Structure declaration of a path
+The library SHALL give, for the same built-in providers, the same structure declarations and a path, the extension whose provider the registry has for the file extension of that path, and SHALL ask the set of extensions no question for this. WHEN no provider has that file extension and a refused declaration names it, the library SHALL give the typed problem of that declaration.
+
+#### Scenario: Path of a registered declaration
+- **WHEN** the declaration of `team-notes` names `tnote`, and a caller asks for the path `releases/1.4.TNOTE`
+- **THEN** the library gives `team-notes`, and the set of extensions gets no question
+
+#### Scenario: Markdown path and a declaration that names the extension of Markdown
+- **WHEN** the declaration of `team-notes` names the file extensions `tnote` and `md`, and a caller asks for the path `docs/guide.md`
+- **THEN** the library gives no extension and no problem
+
+#### Scenario: Path of a refused declaration
+- **WHEN** the declaration of `team-notes` names the file extensions `tnote` and `md`, and a caller asks for the path `releases/1.4.tnote`
+- **THEN** the library gives no extension, and gives the problem that names `team-notes` and `md`
+
+#### Scenario: Path that no declaration names
+- **WHEN** the declaration of `team-notes` names `tnote`, and a caller asks for the path `data/table.csv`
+- **THEN** the library gives no extension and no problem

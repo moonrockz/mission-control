@@ -100,6 +100,24 @@ The host SHALL run each call with a limit for the memory of the extension, a lim
 - **WHEN** a guest runs a loop without an end, with the limit of 20000000000 instructions and the limit of 200 milliseconds
 - **THEN** the call ends with the call error of the time limit
 
+#### Scenario: Loop of instructions that fill memory
+- **WHEN** a guest fills 64 MiB of its memory again and again, with instructions that each fill a range of memory in one step, with the limit of 50000000 instructions and the limit of 3000 milliseconds
+- **THEN** the call ends with the call error of the time limit or of the instruction limit in less than 5000 milliseconds
+
+### Requirement: Memory limits of a call
+The host SHALL report a call that reaches the limit of the memory of the extension with the memory cause of the guest. The host SHALL report a request or a reply that is too large for the fixed memory of the transfer with the memory cause of the transfer.
+
+#### Scenario: Request above the memory of the transfer
+- **WHEN** a caller gives a request of 40 MiB to an extension with a limit of 128 MiB of memory
+- **THEN** the call ends with the memory cause of the transfer, and the error names the fixed limit
+
+### Requirement: Total time of a call port
+The host SHALL add the time of each call through one call port. IF this total reaches the limit for the total time, THEN the host SHALL stop the call port with the reason of the total time. The host SHALL use 120000 milliseconds for a declaration that gives no such limit, and the library SHALL accept a limit only from 1000 to 3600000 milliseconds.
+
+#### Scenario: Slow guest
+- **WHEN** each call of a guest takes 300 milliseconds and gives a valid reply, the limit for the total time is 1000 milliseconds, and a caller makes ten calls through one call port
+- **THEN** the host calls the guest at most four times, and each later call ends with the stop cause and the reason of the total time
+
 ### Requirement: Default limits and accepted limits
 The host SHALL use 64 MiB of memory, 500000000 instructions and 30000 milliseconds for a declaration that gives no limit. The library SHALL accept a limit only from 1 MiB to 1024 MiB of memory, from 1000000 to 20000000000 instructions and from 100 to 300000 milliseconds. IF a value is outside its range, THEN the library SHALL raise a typed error that names the limit and the value.
 
@@ -137,11 +155,22 @@ IF a call ends with a limit, with a refused capability or with a failure of the 
 - **THEN** the guest counts three calls
 
 ### Requirement: Stop after four failed calls
-IF four calls through one call port end with a limit, with a refused capability or with a failure of the engine, THEN the host SHALL make no new instance for that call port, and each later call through it SHALL end with the call error of the fourth failed call, with no call of the guest.
+IF four calls through one call port end with a limit, with a refused capability or with a failure of the engine, THEN the host SHALL stop the call port with the reason of the failed calls, and SHALL make no new instance for it.
 
 #### Scenario: Guest that fails in each call
 - **WHEN** each call of a guest reaches the instruction limit, and a caller makes ten calls through one call port
-- **THEN** the host calls the guest four times, and each of the ten calls ends with the call error of the instruction limit
+- **THEN** the host calls the guest four times, the first four calls end with the call error of the instruction limit, and each of the other six calls ends with the stop cause and the reason of the failed calls
+
+### Requirement: Stopped call port
+WHILE a call port is stopped, the host SHALL end each call through it with the stop cause and the reason of the stop, with no call of the guest, and the call port SHALL answer the question for its stop with that reason.
+
+#### Scenario: Question after a stop
+- **WHEN** a host stopped a call port for the reason of the failed calls, and the caller asks the question for its stop
+- **THEN** the answer is the reason of the failed calls
+
+#### Scenario: Port that is not stopped
+- **WHEN** three calls through a call port ended with the instruction limit, and the caller asks the question for its stop
+- **THEN** the answer is that the port is not stopped
 
 ### Requirement: Errors of a call
 The host SHALL report an error that a guest reports as the call error of a guest error, with the message of the guest. The host SHALL report an export that the module does not have as the call error that names the export. The host SHALL report a trap and each other failure of the engine as the call error of an engine failure, with the cause.

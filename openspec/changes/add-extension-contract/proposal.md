@@ -12,10 +12,11 @@ This change is the first of six in the campaign of issue #106. It defines the co
 
 - The module `moonrockz/resource` gets the package `moonrockz/resource/extension`. The package is pure and builds for the four targets.
 - The package defines the name of an extension, with a smart constructor.
-- The package defines an open call port: a caller gives the name of an export and the bytes of a request, and gets the bytes of a reply or a typed call error. A host and a test double implement the port.
-- The package defines the causes of a call error: no such export, an error of the guest, a limit of memory, of instructions or of time, and a failure of the engine.
+- The package defines an open call port: a caller gives the name of an export and the bytes of a request, and gets the bytes of a reply or a typed call error. A caller can ask a port if it is stopped, and why. A host and a test double implement the port.
+- The package defines the eight causes of a call error: no such export, an error of the guest, a refused capability, a limit of memory, of instructions or of time, a failure of the engine, and a stop of the call port. A message of a call error has at most 1024 code points.
 - The name of an export has the contract version, for example `outline_v1`. There is no handshake call.
-- A request and a reply are each one JSON document in UTF-8. A value that is one of several cases has the wrapper form: `"Paragraph"` or `{"Section": {"level": 2}}`. A reply with an unknown key or a null value is refused.
+- A request and a reply are each one JSON document in UTF-8. A value that is one of several cases has the wrapper form: `"Paragraph"` or `{"Section": {"level": 2}}`. A reply with an unknown key or a null value is refused. A reply that is nested more than 128 levels is refused before a reader that calls itself reads it. For a key that an object has two times, the last value is read. A request has U+FFFD in the place of a surrogate that is not in a pair.
+- A reply that breaks an outline rule gives a typed error and does not stop the program.
 - The package defines the request and the reply for an outline, version 1. The reply becomes an outline through the same rules as the outline of each structure provider of the capability `resource/structure`.
 - The package reads a reply with limits for its bytes, its number of parts and its depth.
 - The package defines a set of extensions. For a name, the set says that the extension is loaded, that it is unavailable with a reason, or that no extension has the name.

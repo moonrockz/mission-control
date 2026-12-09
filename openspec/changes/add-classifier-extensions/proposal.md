@@ -21,8 +21,10 @@ This change is in landing wave B of the campaign of issue #106. It needs the con
 - The request of the export `classify_v1` has the name of the classifier rule and the same document that a Rego classifier at the same place gets as its input: the trusted facts, the parts, the lines and the ranges of one resource.
 - The reply has a list of fact objects with the form of the output of a Rego classifier. The library reads it with the same rules: all of the facts or none.
 - A fact of an extension classifier has the origin of the rule layer that has its rule pack. The reply cannot give an origin.
-- A failed call gives the fact `classifier-problem` and thus the finding `rego-classifier-failed`, as a failed Rego classifier does. Each other classifier still runs.
-- A classifier rule that names an extension is a use of that extension in its rule plan. An extension that is unavailable gives the one finding `extension-unavailable` of the host change, and the classifier gives no fact.
+- A failed call gives the fact `classifier-problem` and thus the finding `rego-classifier-failed`, as a failed Rego classifier does. Each other classifier still runs. Validation makes the view of each document that an extension classifier applies to, so it reports the failure also when no rule reads a fact.
+- A classifier rule that names an extension is a use of that extension in its rule plan. An extension that is unavailable gives the one finding `extension-unavailable` of the host change, and the classifier gives no fact. A call port that the host stopped gives the one finding `extension-stopped`, and the classifier gives no fact for the documents after the stop.
+- A classifier calls through the call port of its rule layer, so a guest of the policy root has no memory of a request of a bundle.
+- The calls of a validation follow the bundles and the paths of the documents, and a rule plan with a scope calls only for the documents of its scope. The command and the server thus make equal calls.
 - A rule plan admits at most 32 extension classifiers.
 - The conformance fixtures get the folder `kits/contract/v1/classify/`.
 
@@ -30,7 +32,7 @@ Out of scope:
 
 - An extension classifier in a standalone `.rego` policy or in a profile of the product.
 - A classifier that reads a different document, the links of the knowledge or the time. The request has one resource, as the input of a Rego classifier has.
-- A new instance for each call, and thus a proof by the host that an extension classifier does not keep state between documents. The design states the limit.
+- A new instance for each call, and thus a proof by the host that an extension classifier does not keep state between the documents of one rule layer. The design states the limit.
 - A new name for the finding `rego-classifier-failed`.
 - Parameters from a rule pack to an extension.
 
@@ -43,6 +45,8 @@ Out of scope:
 ### Modified Capabilities
 
 - `okf/classifiers`: the requirement "Classifier rules in packs" accepts a classifier rule with the name of an extension.
+
+The requirement "Rego classifier failure finding" of `okf/rego-rules` does not change. The new capability has the requirement that validation makes the view of each document of an extension classifier, and that finding then follows from the fact `classifier-problem` as it does today.
 
 ## Tracking
 
