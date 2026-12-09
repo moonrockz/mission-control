@@ -162,6 +162,17 @@ pub async fn run_hello_handshake(
 }
 
 ///|
+/// Maps the server machine platform to `@agent_common.HostPlatform` for
+/// cross-platform process-tree cancellation.
+fn worker_host_platform() -> @agent_common.HostPlatform {
+  match machine_platform() {
+    Windows => Windows
+    MacOs => MacOs
+    Linux => Linux
+  }
+}
+
+///|
 /// Real OS-process worker session holding an owned `@process.Process` handle
 /// (never calls `@process.wait_pid`, avoiding the Windows wasm defect).
 priv struct ProcessWorkerSession {
@@ -170,6 +181,7 @@ priv struct ProcessWorkerSession {
   codec : &@core.WorkerCodec
   frame_limit : @core.FrameByteLimit
   log : async (String) -> Unit noraise
+  exited : Ref[Bool]
   mut exit_logged : Bool
 }
 
@@ -209,6 +221,7 @@ impl WorkerSession for ProcessWorkerSession with fn kill(self) {
 ///|
 impl WorkerSession for ProcessWorkerSession with fn wait_exit(self) {
   let code = self.process.wait() catch { _ => -1 }
+  self.exited.val = true
   self.transport.close_input()
   self.transport.close_output()
   if !self.exit_logged {
@@ -299,6 +312,7 @@ impl[X] WorkerDriver for ProcessWorkerDriver[X] with fn spawn(self, slot~) {
       (false, env)
     }
   }
+  let exited : Ref[Bool] = Ref(false)
   let proc = @process.spawn(
     self.group,
     self.starter.program,
@@ -309,7 +323,15 @@ impl[X] WorkerDriver for ProcessWorkerDriver[X] with fn spawn(self, slot~) {
     stdout=stdout_out,
     stderr=stderr_out,
     no_console_window=true,
-    cancel_handler=@process.hard_cancel(),
+    // Full process-tree teardown on cancel (Claim 33 / Task 1.2): on Windows
+    // invokes `%SystemRoot%\System32\taskkill.exe /PID <pid> /T /F` before
+    // `TerminateProcess` so child `moonrun.exe` spawned by shims or `moonx`
+    // cannot survive as an orphan; on POSIX kills captured descendants + SIGKILL.
+    cancel_handler=@agent_common.tree_cancel_handler(
+      grace_ms=0,
+      platform=worker_host_platform(),
+      exited=Some(exited),
+    ),
     no_wait=true,
   ) catch {
     error => {
@@ -332,6 +354,7 @@ impl[X] WorkerDriver for ProcessWorkerDriver[X] with fn spawn(self, slot~) {
     codec: self.codec,
     frame_limit: self.spec.frame_byte_limit(),
     log: self.log,
+    exited,
     exit_logged: false,
   }
   session as &WorkerSession

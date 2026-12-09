@@ -280,7 +280,7 @@ Verification plugs into existing CI and Release workflows without Docker or `moo
 2. **Real-server responsiveness & teardown scenario (`mise run test:launch`):**
    - Runs in `.github/workflows/smoke-tests.yml` (gates CI on Linux and Windows; gates Release on macOS and Windows, on native and wasm).
    - Generates a temporary synthetic workspace (~300 docs + two 1 MB docs), launches a real `mission-control serve`, opens a SignalR connection, fires concurrent `intent`, `dictionary`, `sdlc`, and `knowledge` calls while polling `app_info` and `list_workspace_sources` every 100 ms.
-   - Observes worker spawns and PIDs via structured server log lines (`worker_started pid=<N> slot=<S>`, `worker_exited pid=<N>`) with zero wire-contract changes; asserts zero SignalR disconnects, worst hub ping latency within bound (`<= 500 ms` native, `<= 1,000 ms` wasm), warm repeat reuses one worker (`worker_started` count == 1), and OS process inspection confirms zero surviving worker PIDs after `mission-control stop`.
+   - Observes worker spawns and PIDs via structured server log lines (`worker_started pid=<N> slot=<S>`, `worker_exited pid=<N>`) with zero wire-contract changes; asserts zero SignalR disconnects, worst hub ping latency within bound (`<= 500 ms` native, `<= 1,000 ms` Unix wasm, `<= 2,000 ms` Windows wasm under parallel x64-emulated load), warm repeat reuses one worker (`worker_started` count == 1), and OS process inspection confirms zero surviving worker PIDs after `mission-control stop`.
 3. **Phase-timing benchmark (`mise run bench:server`):**
    - Standalone `.mbtx` script (`scripts/bench-server.mbtx`) reporting `stat_walk_ms`, `rule_plan_ms`, `bundle_parse_ms`, `views_ms`, `validate_ms`, `score_ms`, `hub_max_reply_parse_ms`, `warm_board_ms`, `edit_1_doc_ms`, and `max_hub_ping_ms`.
 
@@ -288,7 +288,7 @@ Verification plugs into existing CI and Release workflows without Docker or `moo
 
 | Risk | Mitigation |
 | --- | --- |
-| On Windows, killing a `moonx`/mise shim PID may not stop a busy child `moonrun` process (`windows.c:150-157` kills one PID without a Job Object). | Blocking task 1.2 tests cancelling a busy wasm worker through the shim on a Windows runner before task 4.1 relies on it; if the child survives, add Windows Job Object assignment or direct `moonrun` resolution in task 4.1. |
+| On Windows, killing a `moonx`/mise shim PID does not stop a busy child `moonrun` process (`windows.c:150-157` kills one PID without a Job Object; confirmed in task 1.2 on Windows 11 ARM64 for mise `moonrun`/`moonx` shims and direct `moonx.exe`). | `ProcessWorkerDriver` spawns workers with `@agent_common.tree_cancel_handler(grace_ms=0)` (running `%SystemRoot%\System32\taskkill.exe /PID <pid> /T /F` before `TerminateProcess` on Windows, and killing descendants + `SIGKILL` on POSIX), and `apps/cli/shell/starter.mbt` prefers direct non-shim `moonrun`/`moonx` binaries on `PATH` to avoid extra shim wrapper hops. |
 | `@process.wait_pid` crash on Windows wasm (`moonbitlang/async`). | Driver holds the owned `Process` handle from `@process.spawn` and uses `Process::wait` / `Process::try_wait` only. |
 | Opening 573+ `.md` files once per warm request on Windows NTFS may add measurable latency. | `bench:server` measures `stat_walk_ms` on Windows before locking defaults; handle open+fstat is already 4x fewer path calls than separate `kind`/`size`/`mtime`/`ctime` lookups and eliminates cross-path tearing. |
 | Hub JSON parse + `HubValue` conversion for huge replies still runs on the hub thread (~75 ms per 9.36 MB on `moonrun`). | Default `FrameByteLimit` is capped at 16 MiB (~130 ms worst case, well under the 500 ms native bound), and `bench:server` reports `hub_max_reply_parse_ms`. |
@@ -303,9 +303,15 @@ Verification plugs into existing CI and Release workflows without Docker or `moo
 3. `serve(...)` adds optional `worker_starter?` and `worker_pool_size?` parameters (defaulting to `None` / in-process fallback with PR #112 cooperative yielding), keeping all `ServeOptions` struct literals source-compatible.
 4. Rollback: omitting `worker_starter` on `serve(...)` reverts cleanly to `InProcessAnalysisExecutor` with PR #112 cooperative yielding, incremental bundle updates, and in-process caching intact.
 
-## Open Questions
+## Measured Cross-Platform Baselines & Locked Defaults
 
-- Measured Windows ARM64 / `windows-latest` values for `stat_walk_ms`, idle-retirement default (proposed: 5 minutes), and Windows wasm `test:launch` hub ping ceiling (proposed: 1,000 ms) — to be recorded from `bench:server` and `test:launch` runs during tasks 1.2 and 7.2 before locking defaults.
-- Baseline macOS ARM64 `mise run bench:server` measurements (`--release`, 300 docs + two 1 MB docs, real child worker):
+- **Claim 33 / Task 1.2 (Windows 11 ARM64 `10.0.26300.0`):** Confirmed that raw `@process.Process::cancel()` leaves `mise.exe` and `moonrun.exe` alive when spawned through `mise\shims\moonrun.exe`, `mise\shims\moonx.exe`, or direct `moonx.exe`. Mitigated in `pkgs/server/worker_driver.mbt` via `@agent_common.tree_cancel_handler(grace_ms=0)` (`%SystemRoot%\System32\taskkill.exe /PID <pid> /T /F` before `TerminateProcess`) and direct non-shim `PATH` preference in `apps/cli/shell/starter.mbt`.
+- **Locked defaults:**
+  - Idle retirement timeout: **5 minutes** (`300 s`).
+  - `test:launch` hub ping ceiling: **`<= 500 ms`** native (all OSes), **`<= 1,000 ms`** Unix wasm, **`<= 2,000 ms`** Windows wasm (isolated Windows ARM64 `bench:server -- wasm` measured `max_hub_ping_ms=0 ms`, while 4-way parallel x64-emulated `test:launch` spiked to `1,164 ms` before shim bypass).
+- **macOS ARM64 `mise run bench:server` (`--release`, 300 docs + two 1 MB docs, real child worker):**
   - `native`: `stat_walk_ms=28`, `rule_plan_ms=28`, `bundle_parse_ms=10`, `views_ms=41`, `validate_ms=3`, `score_ms=24`, `hub_max_reply_parse_ms=21`, `warm_board_ms=54`, `edit_1_doc_ms=101`, `max_hub_ping_ms=0`.
   - `wasm`: `stat_walk_ms=55`, `rule_plan_ms=112`, `bundle_parse_ms=36`, `views_ms=150`, `validate_ms=10`, `score_ms=94`, `hub_max_reply_parse_ms=75`, `warm_board_ms=125`, `edit_1_doc_ms=223`, `max_hub_ping_ms=0`.
+- **Windows 11 ARM64 `mise run bench:server` (`--release`, 300 docs + two 1 MB docs, real child worker):**
+  - `native`: `stat_walk_ms=79`, `rule_plan_ms=152`, `bundle_parse_ms=56`, `views_ms=305`, `validate_ms=31`, `score_ms=189`, `hub_max_reply_parse_ms=168`, `warm_board_ms=406`, `edit_1_doc_ms=553`, `max_hub_ping_ms=0`.
+  - `wasm` (x64 emulated): `stat_walk_ms=141`, `rule_plan_ms=419`, `bundle_parse_ms=76`, `views_ms=548`, `validate_ms=25`, `score_ms=321`, `hub_max_reply_parse_ms=171`, `warm_board_ms=671`, `edit_1_doc_ms=948`, `max_hub_ping_ms=0`.

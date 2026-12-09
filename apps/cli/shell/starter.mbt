@@ -102,7 +102,27 @@ fn path_folders(
 }
 
 ///|
+/// True when `folder` is a mise shims directory (`.../mise/shims` or
+/// `...\mise\shims`). Preferring direct binaries over shims eliminates extra
+/// wrapper processes (`shim -> mise -> real binary`) when spawning background
+/// servers and analysis workers (Claim 33 / Task 1.2).
+fn is_mise_shim_folder(folder : String, platform : @core.Platform) -> Bool {
+  match platform {
+    Windows => {
+      let lower = folder.to_lower().trim_end(chars="\\").to_owned()
+      lower.has_suffix("\\mise\\shims")
+    }
+    MacOs | Linux => {
+      let trimmed = folder.trim_end(chars="/").to_owned()
+      trimmed.has_suffix("/mise/shims")
+    }
+  }
+}
+
+///|
 /// The full path of a program on the `PATH`. Windows can start a `.exe` file only.
+/// Prefers a direct non-shim binary when both a mise shim and the real binary
+/// appear on `PATH`, falling back to the shim if no direct binary is present.
 ///
 /// This program gives a full path to the system each time it starts a program. For a
 /// name, Windows looks in the working directory before it looks in the `PATH`, and the
@@ -112,6 +132,7 @@ async fn find_program(
   folders : Array[String],
   platform : @core.Platform,
 ) -> String? noraise {
+  let mut shim_fallback : String? = None
   for folder in folders {
     let path = match platform {
       Windows if name.to_lower().has_suffix(".exe") => "\{folder}\\\{name}"
@@ -119,10 +140,16 @@ async fn find_program(
       MacOs | Linux => "\{folder}/\{name}"
     }
     if is_program(path, platform) {
-      return Some(path)
+      if is_mise_shim_folder(folder, platform) {
+        if shim_fallback is None {
+          shim_fallback = Some(path)
+        }
+      } else {
+        return Some(path)
+      }
     }
   }
-  None
+  shim_fallback
 }
 
 ///|

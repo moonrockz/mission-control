@@ -254,7 +254,13 @@ fn analysis_worker_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
       guard place.analysis_metrics is Some(metrics) else {
         fail("no board-load responsiveness metrics were recorded")
       }
-      let limit_ms : Int64 = if command_is_wasm() { 1000L } else { 500L }
+      let limit_ms : Int64 = if !command_is_wasm() {
+        500L
+      } else if platform() is Windows {
+        2000L
+      } else {
+        1000L
+      }
       @expect.expect_all(s => {
         s
         .expect(metrics.disconnected, label="SignalR disconnected")

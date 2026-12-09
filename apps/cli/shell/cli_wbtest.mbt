@@ -240,3 +240,70 @@ test "clipboard commands match platform and skip SSH or headless Linux" {
     Err(Skipped("an SSH session")),
   )
 }
+
+///|
+test "is_mise_shim_folder detects Windows and POSIX mise shim folders" {
+  assert_eq(
+    is_mise_shim_folder("C:\\Users\\dev\\AppData\\Local\\mise\\shims", Windows),
+    true,
+  )
+  assert_eq(
+    is_mise_shim_folder(
+      "C:\\Users\\dev\\AppData\\Local\\MISE\\SHIMS\\",
+      Windows,
+    ),
+    true,
+  )
+  assert_eq(
+    is_mise_shim_folder(
+      "C:\\Users\\dev\\AppData\\Local\\mise\\installs\\http-moonbit\\1.0\\bin",
+      Windows,
+    ),
+    false,
+  )
+  assert_eq(
+    is_mise_shim_folder("/home/dev/.local/share/mise/shims", Linux),
+    true,
+  )
+  assert_eq(
+    is_mise_shim_folder("/home/dev/.local/share/mise/installs/moon/bin", Linux),
+    false,
+  )
+}
+
+///|
+async test "find_program prefers direct binary over mise shim and falls back to shim" {
+  let root = @fs.realpath(@fs.tmpdir(prefix="mc-shim-"))
+  defer @async.protect_from_cancel(() => @fs.rmdir(root, recursive=true))
+  let platform = this_platform()
+  let sep = match platform {
+    Windows => "\\"
+    MacOs | Linux => "/"
+  }
+  let shim_dir = "\{root}\{sep}mise\{sep}shims"
+  let real_dir = "\{root}\{sep}installs\{sep}bin"
+  @fs.mkdir(shim_dir, recursive=true, allow_exist=true)
+  @fs.mkdir(real_dir, recursive=true, allow_exist=true)
+  let exe = match platform {
+    Windows => "moonrun.exe"
+    MacOs | Linux => "moonrun"
+  }
+  @fs.write_file(
+    "\{shim_dir}\{sep}\{exe}",
+    "",
+    create_mode=CreateNew,
+    permission=0o700,
+  )
+  @fs.write_file(
+    "\{real_dir}\{sep}\{exe}",
+    "",
+    create_mode=CreateNew,
+    permission=0o700,
+  )
+  // When both shim and direct binary exist, direct binary wins.
+  let found_direct = find_program("moonrun", [shim_dir, real_dir], platform)
+  assert_eq(found_direct, Some("\{real_dir}\{sep}\{exe}"))
+  // When only the shim exists, it is still returned as fallback.
+  let found_shim = find_program("moonrun", [shim_dir], platform)
+  assert_eq(found_shim, Some("\{shim_dir}\{sep}\{exe}"))
+}
