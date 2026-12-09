@@ -83,6 +83,12 @@ let contract_feature : String =
   #|    Then the message of the call error is 1023 times the letter "a", then "😀"
   #|    And a program writes the message as UTF-8 in 1027 bytes
   #|
+  #|  Scenario: Line end and escape character in a message
+  #|    Given a call port whose guest reports an error with "no heading", a line end, "docs/a.md: error forged", the character U+001B and "[2J"
+  #|    When a caller calls each port
+  #|    Then the message of the call error is "no heading", the character U+FFFD, "docs/a.md: error forged", the character U+FFFD and "[2J"
+  #|    And the message of the call error has no control character
+  #|
   #|  # Stop of a call port
   #|
   #|  Scenario: Port that the host stopped
@@ -468,9 +474,9 @@ test "acceptance: contract of an extension call" {
       "features/extension_contract.feature", contract_feature,
     ),
   ])
-  // The count shows that the runner read each scenario of the feature: 53
+  // The count shows that the runner read each scenario of the feature: 54
   // scenarios, and 7 from the examples of `Refused texts`.
   let ran : Array[String] = []
   @moonspec.run_or_fail_sync(() => ContractWorld(ran), options)
-  @expect.expect(ran.length()).to_equal(60)
+  @expect.expect(ran.length()).to_equal(61)
 }

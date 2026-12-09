@@ -49,6 +49,7 @@ Out of scope:
 - `resource/classification`: the requirement "Classifier order" promises equal views for classifiers that each give equal facts for equal inputs.
 - `app/resource-views`: the scenario "Same text and same context" of "Pure view function of the server" names that condition, and "Call port of a view request" gets a scenario for a classifier guest that counts its calls.
 - `tooling/ci`: the new requirement "Extension run before a release".
+- `resource/extensions`: the requirement "Message of a call error" also writes U+FFFD in the place of a control character, because the message of a guest is now the message of a finding.
 
 The requirement "Rego classifier failure finding" of `okf/rego-rules` does not change. The new capability has the requirement that validation makes the view of each document of an extension classifier, and that finding then follows from the fact `classifier-problem` as it does today.
 
