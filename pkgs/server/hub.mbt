@@ -172,10 +172,8 @@ priv struct HubServer {
   handlers : Ref[Handlers?]
   port : @core.Port
   frontend_stopping : Ref[Bool]
+  frontend_running : Ref[Bool]
   frontend_closed : Ref[Bool]
-  accept_task : Ref[@async.Task[Unit]?]
-  next_conn_id : Ref[Int64]
-  active_conns : Map[Int64, (Bool, () -> Unit)]
   /// The reasons why the system gave no new connection.
   problems : @aqueue.Queue[String]
 }
@@ -276,10 +274,8 @@ async fn HubServer::bind(
     handlers: bound,
     port: public_port,
     frontend_stopping: Ref(false),
+    frontend_running: Ref(false),
     frontend_closed: Ref(false),
-    accept_task: Ref(None),
-    next_conn_id: Ref(1L),
-    active_conns: Map([]),
     problems,
   }
 }
@@ -584,56 +580,10 @@ async fn write_http_reply(client : @socket.Tcp, reply : Reply) -> Unit {
 }
 
 ///|
-fn HubServer::register_closer(
-  self : HubServer,
-  is_ws~ : Bool,
-  close_fn : () -> Unit,
-) -> Int64 {
-  let id = self.next_conn_id.val
-  self.next_conn_id.val = id + 1L
-  self.active_conns[id] = (is_ws, close_fn)
-  id
-}
-
-///|
-fn HubServer::unregister_closer(self : HubServer, id : Int64) -> Unit {
-  self.active_conns.remove(id)
-}
-
-///|
-fn HubServer::mark_closer_ws(self : HubServer, id : Int64) -> Unit {
-  if self.active_conns.get(id) is Some((_, close_fn)) {
-    self.active_conns[id] = (true, close_fn)
-  }
-}
-
-///|
-fn HubServer::close_frontend_listener(self : HubServer) -> Unit {
-  if self.accept_task.val is Some(task) {
-    self.accept_task.val = None
-    task.cancel()
-  }
+fn HubServer::close_frontend_once(self : HubServer) -> Unit {
   if !self.frontend_closed.val {
     self.frontend_closed.val = true
     self.frontend.close()
-  }
-}
-
-///|
-fn HubServer::close_active_connections(
-  self : HubServer,
-  include_ws~ : Bool,
-) -> Unit {
-  let to_close : Array[(Int64, () -> Unit)] = []
-  for id, entry in self.active_conns {
-    let (is_ws, close_fn) = entry
-    if include_ws || !is_ws {
-      to_close.push((id, close_fn))
-    }
-  }
-  for pair in to_close {
-    self.active_conns.remove(pair.0)
-    (pair.1)()
   }
 }
 
@@ -642,18 +592,6 @@ async fn HubServer::serve_frontend_client(
   self : HubServer,
   client : @socket.Tcp,
 ) -> Unit {
-  let client_closed = Ref(false)
-  let close_client = () => {
-    if !client_closed.val {
-      client_closed.val = true
-      client.close()
-    }
-  }
-  let client_reg = self.register_closer(is_ws=false, close_client)
-  defer {
-    self.unregister_closer(client_reg)
-    close_client()
-  }
   // Peek up to the first request line (bounded to 16 KiB total headers).
   let buf : Array[Byte] = []
   let mut line_end : Int32? = None
@@ -763,22 +701,11 @@ async fn HubServer::serve_frontend_client(
     return
   }
   // Splice all non-stream traffic transparently to the internal SignalR server.
-  if is_hub_ws {
-    self.mark_closer_ws(client_reg)
-  }
+  // Never close a socket while another coroutine is blocked in `read_some()` on
+  // it (Windows IOCP requires cancelling and joining I/O coroutines first via
+  // `sg.return_immediately()` before `defer` closes the sockets).
   let backend = @socket.Tcp::connect(self.internal_addr) catch { _ => return }
-  let backend_closed = Ref(false)
-  let close_backend = () => {
-    if !backend_closed.val {
-      backend_closed.val = true
-      backend.close()
-    }
-  }
-  let backend_reg = self.register_closer(is_ws=is_hub_ws, close_backend)
-  defer {
-    self.unregister_closer(backend_reg)
-    close_backend()
-  }
+  defer backend.close()
   if !buf.is_empty() {
     backend.write(Bytes::from_array(buf)) catch {
       _ => return
@@ -794,17 +721,16 @@ async fn HubServer::serve_frontend_client(
           Some(bytes) => backend.write(bytes)
           None => {
             if is_hub_ws {
-              // WebSocket hub connection closed by client: close backend immediately
-              // so SignalR drops the connected view without waiting for keep-alive timeout.
-              close_backend()
+              // WebSocket hub connection closed by client: cancel backend reader
+              // immediately so SignalR drops the connected view promptly.
+              sg.return_immediately(())
             } else {
               // HTTP/1.1 client may half-close (SHUT_WR) after writing the request
               // while still reading the response. Wait for backend response bytes
-              // to arrive and settle before closing an idle keep-alive backend.
+              // to arrive and settle before tearing down the splice.
               while !backend_done.val {
                 if backend_sent.val && @async.now() - last_backend_at.val >= 50L {
-                  close_backend()
-                  break
+                  sg.return_immediately(())
                 }
                 @async.sleep(10)
               }
@@ -823,7 +749,7 @@ async fn HubServer::serve_frontend_client(
         }
         None => {
           backend_done.val = true
-          break
+          sg.return_immediately(())
         }
       }
     }
@@ -837,6 +763,12 @@ async fn HubServer::run(
   self : HubServer,
   log : async (String) -> Unit noraise,
 ) -> Unit {
+  self.frontend_running.val = true
+  defer {
+    self.frontend_stopping.val = true
+    self.frontend_running.val = false
+    self.close_frontend_once()
+  }
   @async.with_task_group(group => {
     group.spawn_bg(no_wait=true, () => {
       for ;; {
@@ -847,8 +779,8 @@ async fn HubServer::run(
       for ;; {
         let (client, _) = self.frontend.accept() catch {
           error => {
-            if self.frontend_stopping.val || @async.is_being_cancelled() {
-              break
+            if @async.is_being_cancelled() || self.frontend_stopping.val {
+              raise error
             }
             ignore(self.problems.try_put(reason_of(error))) catch {
               _ => ()
@@ -858,17 +790,20 @@ async fn HubServer::run(
           }
         }
         group.spawn_bg(no_wait=true, allow_failure=true, () => {
+          defer client.close()
           self.serve_frontend_client(client)
         })
       }
     })
-    self.accept_task.val = Some(accept_task)
-    defer {
-      self.frontend_stopping.val = true
-      self.close_frontend_listener()
-      self.close_active_connections(include_ws=true)
-    }
     self.server.run()
+    // Cancel accept and wait for it to end BEFORE `defer` closes `self.frontend`
+    // (on Windows IOCP, closing a listening socket during an active accept hangs).
+    self.frontend_stopping.val = true
+    accept_task.cancel()
+    accept_task.wait() catch {
+      _ => ()
+    }
+    group.return_immediately(())
   })
 }
 
@@ -877,12 +812,12 @@ async fn HubServer::run(
 /// has the limit to finish.
 async fn HubServer::stop(self : HubServer, limit : Duration) -> Unit {
   self.frontend_stopping.val = true
-  self.close_frontend_listener()
-  self.close_active_connections(include_ws=false)
   // SignalR has no limit of 0.
   let drain_limit = @signalr.TimeLimit::milliseconds(
     limit.millis().max(1).to_int64(),
   )
   self.server.stop(drain_limit~) |> ignore
-  self.close_active_connections(include_ws=true)
+  if !self.frontend_running.val {
+    self.close_frontend_once()
+  }
 }
