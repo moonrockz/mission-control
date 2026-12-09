@@ -41,6 +41,8 @@ pub async fn remove_tree(@core.FolderPath) -> Unit nocancel
 
 pub async fn resolve_advisory_context_paths(@core.FolderPath, ReadOnlyArray[@app.TreePath]) -> (Array[@core.FolderPath], Array[String]) noraise
 
+pub async fn run_hello_handshake(&WorkerSession, String) -> Unit raise WorkerTransportError
+
 pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X], extensions? : ServerExtensions) -> Unit raise ServeError
 
 pub async fn wait_for(@core.InstanceFolder, since~ : @app.UnixMillis) -> RunningServer raise StartError
@@ -96,6 +98,34 @@ pub(all) suberror StartError {
 pub fn StartError::equal(Self, Self) -> Bool
 pub fn StartError::not_equal(Self, Self) -> Bool
 pub fn StartError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror WorkerPoolError {
+  RestartBudgetExhausted
+  Stopping
+  TimedOut(String)
+  WorkerFailed(String)
+  Cancelled
+}
+pub fn WorkerPoolError::equal(Self, Self) -> Bool
+pub fn WorkerPoolError::message(Self) -> String
+pub fn WorkerPoolError::not_equal(Self, Self) -> Bool
+pub fn WorkerPoolError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror WorkerTransportError {
+  Closed
+  ReadFailed(String)
+  WriteFailed(String)
+  FrameError(@core.WorkerFrameError)
+  CodecError(@core.WorkerCodecError)
+  HandshakeError(@core.WorkerHandshakeError)
+  SpawnFailed(String)
+}
+pub fn WorkerTransportError::equal(Self, Self) -> Bool
+pub fn WorkerTransportError::message(Self) -> String
+pub fn WorkerTransportError::not_equal(Self, Self) -> Bool
+pub fn WorkerTransportError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 pub struct FakeMachine {
@@ -187,6 +217,14 @@ pub fn Starter::equal(Self, Self) -> Bool
 pub fn Starter::not_equal(Self, Self) -> Bool
 pub fn Starter::to_repr(Self) -> @debug.Repr
 
+pub struct WorkerPool {
+  // private fields
+}
+pub fn[X] WorkerPool::WorkerPool(@async.TaskGroup[X], &WorkerDriver, app_version~ : String, pool_size? : @core.PoolSize, spec? : @core.WorkerSpec, now? : () -> @app.UnixMillis, log? : async (String) -> Unit noraise) -> Self
+pub async fn WorkerPool::call(Self, @core.CallPriority, @core.WorkerCallRequest) -> @core.WorkerReply raise WorkerPoolError
+pub fn[X] WorkerPool::from_starter(@async.TaskGroup[X], Starter, app_version~ : String, pool_size? : @core.PoolSize, spec? : @core.WorkerSpec, now? : () -> @app.UnixMillis, log? : async (String) -> Unit noraise) -> Self
+pub async fn WorkerPool::shutdown(Self) -> Unit noraise
+
 // Type aliases
 
 // Traits
@@ -196,4 +234,24 @@ pub(open) trait Machine {
   async fn names(Self, @core.FolderPath) -> @core.Listing noraise
   async fn read_file(Self, @core.FolderPath, @core.ReadLimit) -> @core.FileText noraise
   async fn real_path(Self, @core.FolderPath) -> @core.RealPathAnswer noraise
+}
+
+pub(open) trait WorkerDriver {
+  async fn spawn(Self, slot~ : Int32) -> &WorkerSession raise WorkerTransportError
+}
+
+pub(open) trait WorkerSession {
+  fn pid(Self) -> Int32
+  async fn send_request(Self, @core.WorkerRequestEnvelope) -> Unit raise WorkerTransportError
+  async fn recv_reply(Self) -> @core.WorkerReplyEnvelope raise WorkerTransportError
+  fn close_input(Self) -> Unit
+  fn kill(Self) -> Unit
+  async fn wait_exit(Self) -> Int32 noraise
+}
+
+pub(open) trait WorkerTransport {
+  async fn send_frame(Self, Bytes, @core.FrameByteLimit) -> Unit raise WorkerTransportError
+  async fn recv_frame(Self, @core.FrameByteLimit) -> Bytes raise WorkerTransportError
+  fn close_input(Self) -> Unit
+  fn close_output(Self) -> Unit
 }
