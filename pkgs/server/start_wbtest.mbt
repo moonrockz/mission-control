@@ -302,21 +302,30 @@ async test "commands that end leave one server, and their output ends" {
         @fs.rmdir(options.folder.path(), recursive=true, allow_missing=true)
       })
     })
-    let run = async fn() {
+    // Each pipe is there before the first command starts. On the native backend,
+    // `moonbitlang/async` (0.22.11) makes a pipe and then sets `FD_CLOEXEC` on it, in
+    // two steps, and on Linux and macOS a new process gets each file that does not
+    // have this flag. A command that starts between the two steps gets the pipe of
+    // another command and gives it to the server that it starts. Then the output of
+    // that other command does not end.
+    let runs : Array[async () -> String] = []
+    for _ in 0..<3 {
       let (read, write) = @process.read_from_process()
-      defer read.close()
-      @process.spawn_orphan(
-        command.program,
-        command.args[:],
-        stdout=write,
-        stderr=write,
-        no_console_window=true,
-      )
-      |> ignore
-      // This ends when no process has the pipe.
-      read.read_all().text()
+      runs.push(() => {
+        defer read.close()
+        @process.spawn_orphan(
+          command.program,
+          command.args[:],
+          stdout=write,
+          stderr=write,
+          no_console_window=true,
+        )
+        |> ignore
+        // This ends when no process has the pipe.
+        read.read_all().text()
+      })
     }
-    let outputs = @async.all([run, run, run])
+    let outputs = @async.all(runs)
     guard find(options.folder) is Some(Answers(running)) else {
       fail("no server: \{@debug.to_string(outputs)}")
     }
