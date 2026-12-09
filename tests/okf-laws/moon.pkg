@@ -9,6 +9,7 @@ import {
   "moonrockz/okf/scoring",
   "moonrockz/rego/vm",
   "moonrockz/resource",
+  "moonrockz/resource/extension",
   "moonrockz/resource/text",
   "moonrockz/resource/view",
   "moonrockz/expect",

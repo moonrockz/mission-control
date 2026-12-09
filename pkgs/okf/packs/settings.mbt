@@ -117,6 +117,9 @@ pub(all) struct KbSettings {
   /// Rules permitted to count facts from lower layers. Always empty in the
   /// bundle scope.
   trust_lower_facts : ReadOnlyArray[@okf.RuleName]
+  /// The declarations of the extensions, in the order of their names. Always
+  /// empty in the bundle scope.
+  extensions : ReadOnlyArray[ExtensionDeclaration]
   /// Provenance records `(setting_key, SettingOrigin)` for valid settings.
   origins : ReadOnlyArray[(String, SettingOrigin)]
 }
@@ -130,6 +133,7 @@ pub fn KbSettings::empty() -> KbSettings {
     disabled: [],
     overridable: [],
     trust_lower_facts: [],
+    extensions: [],
     origins: [],
   }
 }
@@ -142,7 +146,8 @@ pub fn KbSettings::is_empty(self : KbSettings) -> Bool {
   self.weights.is_empty() &&
   self.disabled.is_empty() &&
   self.overridable.is_empty() &&
-  self.trust_lower_facts.is_empty()
+  self.trust_lower_facts.is_empty() &&
+  self.extensions.is_empty()
 }
 
 ///|
@@ -182,6 +187,7 @@ pub fn KbSettings::from_command_line(
     disabled: ReadOnlyArray::from_array(disabled.to_owned()),
     overridable: [],
     trust_lower_facts: [],
+    extensions: [],
     origins: ReadOnlyArray::from_array(origins),
   }
 }
@@ -232,6 +238,7 @@ fn allowed_kb_keys(scope : SettingsScope) -> Array[String] {
     ConfigScope =>
       [
         "use", "severity", "weight", "disable", "overridable", "trust_lower_facts",
+        "extensions",
       ]
     BundleScope => ["use", "severity", "weight", "disable"]
   }
@@ -310,6 +317,7 @@ fn decode_raw_kb(
   let disabled = []
   let overridable = []
   let trust_lower_facts = []
+  let extensions = []
   for entry in entries {
     let (name, value) = entry
     let key = "\{prefix}.\{name}"
@@ -428,6 +436,14 @@ fn decode_raw_kb(
         }
         overridable.append(names)
       }
+      "extensions" =>
+        for pair in decode_extensions(value, key, problem) {
+          let (declaration, keys) = pair
+          extensions.push(declaration)
+          for item_key in keys {
+            record_origin(item_key)
+          }
+        }
       _ => {
         let names = rule_names(key, value)
         if !names.is_empty() {
@@ -448,6 +464,7 @@ fn decode_raw_kb(
       disabled: ReadOnlyArray::from_array(disabled),
       overridable: ReadOnlyArray::from_array(overridable),
       trust_lower_facts: ReadOnlyArray::from_array(trust_lower_facts),
+      extensions: ReadOnlyArray::from_array(extensions),
       origins: ReadOnlyArray::from_array(origins),
     },
     problems,

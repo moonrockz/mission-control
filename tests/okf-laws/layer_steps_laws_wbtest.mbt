@@ -30,7 +30,8 @@ fn StepMergeCase::pick(self : StepMergeCase, i : Int32, n : Int32) -> Int32 {
 let step_target_pool : Array[String] = [
   "rule-0", "rule-1", "rule-2", "rule-3", "layer-0-0", "layer-0-1", "layer-1-0",
   "layer-1-1", "layer-2-0", "layer-2-1", "link-broken", "no-such-rule", "rule-override-refused",
-  "rule-disabled", "rule-pack-invalid", "rego-classifier-failed",
+  "rule-disabled", "rule-pack-invalid", "rego-classifier-failed", "extension-unavailable",
+  "extension-stopped",
 ]
 
 ///|
@@ -484,8 +485,8 @@ test "law: a rule of the merge itself always has effective weight zero" {
       let plan = @packs.RulePlan::merge(builtin[:], root, layers[:])
       @expect.expect_all(s => {
         s
-        .expect(plan.merge_rules().length(), label="four merge rules")
-        .to_equal(4)
+        .expect(plan.merge_rules().length(), label="six merge rules")
+        .to_equal(6)
         for mr in plan.merge_rules() {
           s
           .expect(mr.weight, label="\{mr.name} effective weight is zero")
