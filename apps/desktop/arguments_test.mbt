@@ -48,6 +48,14 @@ test "the app runs the server of an instance" {
     @desktop.DesktopCommand::parse(["serve", "--instance", "dev"], Windows),
     Serve(name("dev")),
   )
+  assert_eq(
+    @desktop.DesktopCommand::parse(["__analysis-worker"], Windows),
+    AnalysisWorker,
+  )
+  assert_eq(
+    argument_error(["__analysis-worker", "--instance", "dev"]),
+    Some(UnknownArgument("--instance")),
+  )
 }
 
 ///|
@@ -95,6 +103,7 @@ test "the app refuses wrong arguments" {
 ///|
 test "the arguments of a command give the command" {
   let commands : Array[@desktop.DesktopCommand] = [
+    AnalysisWorker,
     Serve(name("review-42")),
     OpenWindow(instance=None, folder=None),
     OpenWindow(instance=Some(name("dev")), folder=Some(folder("C:\\a b"))),

@@ -21,6 +21,16 @@ fn package_reference(version : @contracts.Version) -> String {
 }
 
 ///|
+/// The hidden subcommand that runs a child analysis worker over stdin/stdout.
+let analysis_worker_subcommand : String = "__analysis-worker"
+
+///|
+/// The arguments that run a child analysis worker process.
+fn analysis_worker_args() -> Array[String] {
+  [analysis_worker_subcommand]
+}
+
+///|
 /// The arguments that run the server of an instance. They have the port, because the
 /// environment of the server can have another default.
 fn serve_args(

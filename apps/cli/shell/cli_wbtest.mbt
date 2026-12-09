@@ -46,6 +46,14 @@ test "a native build runs itself, and a wasm build needs a runtime" {
   )
   assert_eq(start(Wasm(None), Some("/m/moonrun"), None), None)
   assert_eq(start(Wasm(Some("/a/mc.wasm")), None, None), None)
+  assert_eq(
+    starter_of(
+      Native("/bin/mc"),
+      { moonrun: None, moonx: None, },
+      analysis_worker_args(),
+    ).map(s => [s.program, ..s.args].join(" ")),
+    Some("/bin/mc __analysis-worker"),
+  )
 }
 
 ///|

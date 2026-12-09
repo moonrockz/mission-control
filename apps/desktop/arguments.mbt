@@ -7,6 +7,9 @@ pub(all) enum DesktopCommand {
   OpenWindow(instance~ : @app.InstanceName?, folder~ : @core.FolderPath?)
   /// Runs the server of an instance. The app starts itself with this command.
   Serve(@app.InstanceName)
+  /// Runs a child analysis worker over stdin/stdout pipes. Hidden command used
+  /// by the desktop server to offload workspace analysis.
+  AnalysisWorker
 }
 
 ///|
@@ -38,6 +41,10 @@ pub(all) suberror ArgumentError {
 let serve_word : String = "serve"
 
 ///|
+/// The hidden word that selects the command `AnalysisWorker`.
+let analysis_worker_word : String = "__analysis-worker"
+
+///|
 /// The text of the option.
 pub fn DesktopOption::text(self : DesktopOption) -> String {
   match self {
@@ -66,6 +73,11 @@ pub fn DesktopCommand::parse(
   platform : @core.Platform,
 ) -> DesktopCommand raise ArgumentError {
   match args {
+    [word, .. rest] if word == analysis_worker_word =>
+      match rest {
+        [] => AnalysisWorker
+        [extra, ..] => raise UnknownArgument(extra)
+      }
     [word, .. options] if word == serve_word => {
       let values = read_options(options, [Instance], platform)
       guard values.instance is Some(instance) else { raise MissingInstance }
@@ -125,6 +137,7 @@ pub fn DesktopCommand::to_arguments(
   self : DesktopCommand,
 ) -> ReadOnlyArray[String] {
   match self {
+    AnalysisWorker => [analysis_worker_word]
     Serve(name) => [serve_word, Instance.text(), name.to_string()]
     OpenWindow(instance~, folder~) => {
       let args = []
