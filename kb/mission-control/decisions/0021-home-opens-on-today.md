@@ -25,9 +25,9 @@ These parts were in the mockup. The owner accepted the view. He did not confirm 
 
 ## The name of the items that need the person
 
-The mockup said "Waits for you". The owner does not like that phrase. He named "Action items" and "Inbox" as better.
+The items that need the person are named "Action items".
 
-An agent recommends "Action items". Each item needs an act of the person: an answer, a review or a confirmation. An inbox suggests messages to read and clear, and events that need no act belong in the recent events. The owner has not chosen yet.
+The mockup said "Waits for you", and the owner did not like that phrase. He named "Action items" and "Inbox" as better, and he chose "Action items". Each item needs an act of the person: an answer, a review or a confirmation. An inbox suggests messages to read and clear. Events that need no act belong in the recent events.
 
 ## Open
 
