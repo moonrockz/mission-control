@@ -30,12 +30,12 @@ The owner made these decisions.
 * [Each product and each component has a charter](/decisions/0008-each-product-and-each-component-has-a-charter.md) - A charter says why the product or the component exists.
 * [A product lives in a knowledge bundle](/decisions/0009-a-product-lives-in-a-knowledge-bundle.md) - A product has one home, a bundle that is local or linked, and its components can be in different repositories.
 * [Intent starts in the bundle or in a framework](/decisions/0010-intent-starts-in-the-bundle-or-in-a-framework.md) - Intent before Ready lives in the product bundle, and users of OpenSpec, BMAD, SpecKit and Superpowers can move intent in both directions.
+* [Sync is adopt, materialize and reconcile](/decisions/0011-sync-is-adopt-materialize-and-reconcile.md) - Three operations with one authoritative form at a time replace a two-way merge between product intent and a framework.
 
 ## Proposals
 
 An agent proposed these in the conversation. The owner has not confirmed them.
 
-* [Sync is adopt, materialize and reconcile](/decisions/0011-sync-is-adopt-materialize-and-reconcile.md) - Three operations with one authoritative form at a time replace a two-way merge between product intent and a framework.
 * [Delivery work lives with the code](/decisions/0012-delivery-work-lives-with-the-code.md) - After Ready, the changes and the tasks stay in the component repositories and link back to the product intent.
 * [The improvement loop is a workflow](/decisions/0013-the-improvement-loop-is-a-workflow.md) - Improve is a stage, so an improvement plan is a run that the dashboard and the triggers see.
 * [A charter is one short document](/decisions/0014-a-charter-is-one-short-document.md) - One name, three sections, a rule that fails a product without one, and a check of intent at intake.
@@ -47,9 +47,12 @@ An agent proposed these in the conversation. The owner has not confirmed them.
 
 ## Open questions
 
-* [What sync does when both sides change](/questions/what-sync-does-when-both-sides-change.md) - The owner has not answered this question.
 * [Shared state for a team](/questions/shared-state-for-a-team.md) - Mission Control runs on one machine today, and the model has stakeholders and teams.
 * [The personas and their home views](/questions/the-personas-and-their-home-views.md) - The owner is not satisfied with the UI, and the personas are not named.
 * [The stage names of the workflow](/questions/the-stage-names-of-the-workflow.md) - The names in the pictures are guesses, with the exception of the delivery stage.
 * [The charter of Mission Control](/questions/the-charter-of-mission-control.md) - The product has no charter, and no component is declared.
 * [The delivery flow for this work](/questions/the-delivery-flow-for-this-work.md) - The work is more than one change, so the owner must select the standard flow or the campaign flow.
+
+## Answered questions
+
+* [What sync does when both sides change](/questions/what-sync-does-when-both-sides-change.md) - The owner answered that a flag and a draft update for approval are sufficient.

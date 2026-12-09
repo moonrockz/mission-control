@@ -27,9 +27,9 @@ Many teams already use one of these frameworks. A product that accepts only its 
 
 `IntentAdapter` is an open trait for these frameworks, and it only reads. Only the OpenSpec adapter exists. No trait writes the artifacts of a framework. See [Repository facts](/repository-facts.md#intent).
 
-## Not decided
+## How sync works
 
-How sync works. See [Sync is adopt, materialize and reconcile](/decisions/0011-sync-is-adopt-materialize-and-reconcile.md) and [What sync does when both sides change](/questions/what-sync-does-when-both-sides-change.md).
+[Sync is adopt, materialize and reconcile](/decisions/0011-sync-is-adopt-materialize-and-reconcile.md) decides it.
 
 ## Related
 

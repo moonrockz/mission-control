@@ -1,15 +1,16 @@
 ---
 type: Decision Record
 title: Sync is adopt, materialize and reconcile
-state: Proposed
+state: Accepted
+decided: 2026-12-09
 tags: [sync, intent, openspec, superpowers, adapter]
-status: draft
+status: stable
 description: Three operations with one authoritative form at a time replace a two-way merge between product intent and a framework.
 ---
 
 # Sync is adopt, materialize and reconcile
 
-An agent proposed this record in the design conversation of 2026-12-09. The owner has not confirmed it.
+An agent proposed this record in the design conversation of 2026-12-09, and the owner accepted it on the same day.
 
 Mission Control does not promise a two-way merge between product intent and the artifacts of a framework. It has three operations.
 
@@ -21,6 +22,16 @@ One form is authoritative at a time. The product intent owns the purpose and the
 
 Mission Control keeps the link. The files of a framework stay as the tools of that framework expect them.
 
+## When both sides change
+
+A product manager makes the scope of a product intent item smaller after its OpenSpec change exists. At the same time, an engineer adds two requirements to that change.
+
+Mission Control shows on the dashboard that the two are out of step. It writes the draft of an update to the OpenSpec change for the smaller scope. A person approves the draft or rejects it.
+
+The two new requirements stay in the change. If they are outside the smaller scope, the draft says so, and a person decides.
+
+The owner accepted this behavior as sufficient for sync. An edit on one side does not go to the other side automatically.
+
 ## Why not a two-way merge
 
 The four frameworks divide intent in different ways. OpenSpec has a proposal, a design, spec deltas and tasks. Superpowers has a spec and a plan. No shared model keeps all of that through a round trip. When two people edit the two sides, the result is a conflict in prose, and nobody merges prose well.
@@ -31,7 +42,7 @@ Each reconcile needs an approval. Each framework needs a reader and a writer.
 
 ## Order
 
-OpenSpec first and Superpowers second, because this repository uses both. BMAD and SpecKit come later through the same trait. Nobody checked their file formats for this proposal, so their effort is not known.
+This part is a proposal, and the owner has not confirmed it. OpenSpec first and Superpowers second, because this repository uses both. BMAD and SpecKit come later through the same trait. Nobody checked their file formats, so their effort is not known.
 
 ## Related
 

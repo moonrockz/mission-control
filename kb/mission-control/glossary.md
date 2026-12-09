@@ -98,12 +98,12 @@ The tunes that a set of learnings proposes.
 
 ## Adopt
 
-To make a product intent item from an artifact of a framework. Proposed.
+To make a product intent item from an artifact of a framework.
 
 ## Materialize
 
-To make the artifacts of a framework from a product intent item. Proposed.
+To make the artifacts of a framework from a product intent item.
 
 ## Reconcile
 
-To find that product intent and its framework artifacts are out of step, and to propose an update. Proposed.
+To find that product intent and its framework artifacts are out of step, and to propose an update.
