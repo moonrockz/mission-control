@@ -4,7 +4,7 @@ Tracking: GitHub issue #106, landing wave B. The campaign has no Beads issue. Th
 
 ## 1. Adversarial review
 
-- [ ] 1.1 Get an adversarial review of this change from an agent with a new context and a different model, correct each finding, and record the reviewer, the revision, each finding and the evidence that closed it in issue #106; verify that the record is in the issue and that `mise run validate:openspec` passes.
+- [x] 1.1 Get an adversarial review of this change from an agent with a new context and a different model, correct each finding, and record the reviewer, the revision, each finding and the evidence that closed it in issue #106; verify that the record is in the issue and that `mise run validate:openspec` passes.
 
 ## 2. Check and plan (`pkgs/okf/packs`)
 

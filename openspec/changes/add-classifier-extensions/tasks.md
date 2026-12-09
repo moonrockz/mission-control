@@ -4,7 +4,7 @@ Tracking: GitHub issue #106, landing wave B. The campaign has no Beads issue. Th
 
 ## 1. Adversarial review and check of the assumptions
 
-- [ ] 1.1 Get an adversarial review of this change from an agent with a new context and a different model, correct each finding, and record the reviewer, the revision, each finding and the evidence that closed it in issue #106; verify that the record is in the issue and that `mise run validate:openspec` passes.
+- [x] 1.1 Get an adversarial review of this change from an agent with a new context and a different model, correct each finding, and record the reviewer, the revision, each finding and the evidence that closed it in issue #106; verify that the record is in the issue and that `mise run validate:openspec` passes.
 - [ ] 1.2 Measure the guest of task 5.1 and a guest of the Extism JavaScript kit with a document of 1 MiB: the bytes of the request, the time and the instructions of a call; record the numbers and the machine in issue #106; verify that a validation of 500 documents of 10 KiB with 8 extension classifiers of one extension ends with no `extension-stopped` finding with the default total time of 120000 ms and the JavaScript guest, or change the example and the number of calls in LIM-1 and in the guide to what the measurement gives.
 
 ## 2. Key and plan (`pkgs/okf/packs`)

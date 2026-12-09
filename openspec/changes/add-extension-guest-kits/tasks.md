@@ -4,7 +4,7 @@ Tracking: GitHub issue #106, landing wave B. The campaign has no Beads issue. Th
 
 ## 1. Adversarial review and check of the assumptions
 
-- [ ] 1.1 Get an adversarial review of this change from an agent with a new context and a different model, correct each finding, and record the reviewer, the revision, each finding and the evidence that closed it in issue #106; verify that the record is in the issue and that `mise run validate:openspec` passes.
+- [x] 1.1 Get an adversarial review of this change from an agent with a new context and a different model, correct each finding, and record the reviewer, the revision, each finding and the evidence that closed it in issue #106; verify that the record is in the issue and that `mise run validate:openspec` passes.
 - [ ] 1.2 Add the task tool pins for `extism-js`, `scala-cli` and `npm:typescript` (TOOL-1), build a TypeScript module with `bun build` and `extism-js` and a Scala.js module with `scala-cli` and `extism-js`, each with one export that returns its input, on Windows and on Linux, and call each through `moonrockz/extism@0.3.1`; record the versions, the commands, the sizes, the build of `scala-cli` that runs on Windows ARM64 and the time of a run with empty stores in issue #106; verify that the record is in the issue and that each of the four builds gave a module that answers.
 
 ## 2. TypeScript kit (`kits/typescript`)
