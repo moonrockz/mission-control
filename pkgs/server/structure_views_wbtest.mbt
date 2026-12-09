@@ -464,11 +464,13 @@ async test "Document of a refused structure declaration: file of a format that n
 ///|
 /// Checks the scenario "Module that is a link out of the workspace" for a workspace whose
 /// module `arrange` makes a link. `arrange` gets the folder of the workspace and a folder
-/// outside it, which has a module file.
+/// outside it, which has a module file. It gives `false` when the system refused the link
+/// and the test has a named skip.
 async fn refuses_linked_module(
   name : String,
-  arrange : async (String, String) -> Unit,
+  arrange : async (String, String) -> Bool,
 ) -> Unit {
+  let linked = Ref(true)
   with_notes(
     name,
     async fn(folder) {
@@ -483,10 +485,11 @@ async fn refuses_linked_module(
         below(folder, "mission-control.toml"),
         notes_config("\"tnote\""),
       )
-      arrange(folder, outside)
+      linked.val = arrange(folder, outside)
       write_notes(folder)
     },
     async fn(case) {
+      guard linked.val else { return }
       let reply = case.view("releases/1.4.tnote")
       case.read_no_module()
       ignore(
@@ -501,19 +504,21 @@ async fn refuses_linked_module(
 }
 
 ///|
-async test "Bounded reads for a resource view: module that is a link out of the workspace" {
+async test "Bounded reads for a resource view: module in a folder that is a link out of the workspace" {
   // A link of a folder is a junction on Windows, which needs no privilege.
   refuses_linked_module("notes-folder-link", (folder, outside) => {
     @fs.symlink(target=outside, below(folder, "extensions"))
+    true
   })
-  // A link of a file needs a privilege on Windows.
-  if !(@async.platform is Windows) {
-    refuses_linked_module("notes-file-link", (folder, outside) => {
-      @fs.mkdir(below(folder, "extensions"))
-      @fs.symlink(
-        target=below(outside, "team-notes.wasm"),
-        below(below(folder, "extensions"), "team-notes.wasm"),
-      )
-    })
-  }
+}
+
+///|
+async test "Bounded reads for a resource view: module that is a link out of the workspace" {
+  refuses_linked_module("notes-file-link", (folder, outside) => {
+    @fs.mkdir(below(folder, "extensions"))
+    file_link(
+      below(outside, "team-notes.wasm"),
+      below(below(folder, "extensions"), "team-notes.wasm"),
+    )
+  })
 }

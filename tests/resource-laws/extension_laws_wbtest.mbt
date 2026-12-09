@@ -94,6 +94,66 @@ test "law: an accepted extension name is equal to its text, and a text with one 
 }
 
 ///|
+fn valid_extension_name(text : String) -> @extension.ExtensionName {
+  @extension.ExtensionName(text) catch {
+    _ => abort("generated extension name is valid by construction: \{text}")
+  }
+}
+
+///|
+/// -1, 0 or 1: the sign of the result of a comparison.
+fn sign_of(order : Int32) -> Int32 {
+  if order < 0 {
+    -1
+  } else if order > 0 {
+    1
+  } else {
+    0
+  }
+}
+
+///|
+test "law: the order of extension names is a total order, and a name is before each longer name that starts with it" {
+  @expect.for_all(
+    (seed : UInt32) => {
+      let a = valid_extension_name(gen_extension_name(seed))
+      let b = valid_extension_name(gen_extension_name(seed >> 7))
+      let c = valid_extension_name(gen_extension_name(seed >> 13))
+      // A name with one more letter or digit after the name `a`.
+      let longer = valid_extension_name(
+        a.as_str() + unit_text(name_tail, pick(seed >> 17, name_tail.length())),
+      )
+      @expect.expect_all(s => {
+        s.expect(a.compare(a)).to_equal(0)
+        for pair in [(a, b), (a, c), (b, c), (a, longer)] {
+          let (left, right) = pair
+          // The order agrees with the equality, and the two directions of a
+          // comparison are opposite.
+          s.expect(left.compare(right) == 0).to_equal(left == right)
+          s
+          .expect(sign_of(right.compare(left)))
+          .to_equal(-sign_of(left.compare(right)))
+        }
+        // The order of three names in a row holds for the first and the last.
+        let sorted = [a, b, c]
+        sorted.sort()
+        s.expect(sorted[0].compare(sorted[1]) <= 0).to_equal(true)
+        s.expect(sorted[1].compare(sorted[2]) <= 0).to_equal(true)
+        s.expect(sorted[0].compare(sorted[2]) <= 0).to_equal(true)
+        s.expect(a.compare(longer) < 0).to_equal(true)
+        // A name that is before `a` is before the longer name too.
+        if b.compare(a) < 0 {
+          s.expect(b.compare(longer) < 0).to_equal(true)
+        }
+      })
+    },
+    seed=0xe106_0002UL,
+    count=256U,
+    max_size=32U,
+  )
+}
+
+///|
 let reply_titles : ReadOnlyArray[String] = [
   "Fixes", "", "A \"quoted\" title", "line\nbreak\ttab", "back\\slash", "🚀 launch 𝄞",
   "é界\u{0301}", "\u{01}\u{1F} control",

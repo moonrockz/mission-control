@@ -56,6 +56,9 @@ pub impl Show for ExtensionFile with fn output(self, logger) {
 /// The declaration of one extension. A declaration with a wrong key or a wrong
 /// value is no declaration: half of a declaration must not load with the
 /// defaults.
+///
+/// The structure declaration has the name of the declaration. The reader of
+/// the settings is the one place that makes both, and it gives them one name.
 #derive(Eq, Debug)
 pub struct ExtensionDeclaration {
   name : @extension.ExtensionName
@@ -90,6 +93,11 @@ pub(all) enum StructurePlace {
   /// The system file, the user file, the local override file or a different
   /// place, with its file when the caller knows it.
   NotInProjectFile(String?)
+  /// A project file has the key, and no file of a project has the key `file`
+  /// of the same declaration: the system file, the user file or a different
+  /// place has it, with its file when the caller knows it. The server reads
+  /// only the project files, so it has no declaration of the extension.
+  FileNotInProjectFile(String?)
 }
 
 ///|
@@ -317,6 +325,12 @@ fn decode_extension(
               file,
               "`\{at}` has an effect only in a project file, so the extension is not a structure provider",
             )
+          FileNotInProjectFile(file) =>
+            place_problem(
+              at,
+              file,
+              "`\{at}` has an effect only when a file of the project has the key `file` of the same declaration, so the extension is not a structure provider",
+            )
           InProjectFile =>
             // A name that is not valid has its own problem, and its table
             // gives no declaration.
@@ -460,7 +474,7 @@ pub fn structure_plan(
       structures.push(structure)
     }
   }
-  @extension.StructurePlan::new(@markdown.default_registry(), structures[:])
+  @extension.StructurePlan(@markdown.default_registry(), structures[:])
 }
 
 ///|

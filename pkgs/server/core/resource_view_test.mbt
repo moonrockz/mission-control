@@ -170,7 +170,7 @@ fn team_notes_registry(
     @view.MediaType("text/x-team-notes"),
     [@extension.FileExtension("tnote")],
   )
-  @extension.StructurePlan::new(@markdown.default_registry(), [declaration]).registry(
+  @extension.StructurePlan(@markdown.default_registry(), [declaration]).registry(
     @extension.ExtensionSet(name => {
       if name.as_str() == "team-notes" {
         Some(state)
@@ -244,6 +244,63 @@ test "Pure view function of the server: an extension that gives no outline gives
       reason="the extension `team-notes` is unavailable: the program has no extension host",
     ),
   ])
+}
+
+///|
+/// A classifier that counts its runs and gives no fact.
+priv struct CountedClassifier {
+  runs : Ref[Int32]
+}
+
+///|
+impl @view.Classifier for CountedClassifier with fn name(_) {
+  "counted"
+}
+
+///|
+impl @view.Classifier for CountedClassifier with fn classify(self, _) {
+  self.runs.val += 1
+  []
+}
+
+///|
+test "Pure view function of the server: a refused structure declaration gives a view without an outline, as a provider that failed" {
+  let text = @text.document_text("Fixes\nNo crash on start.")
+  let path = @resource.WorkspacePath("releases/1.4.tnote")
+  // The declaration also names `md`, so the plan refuses it as a whole.
+  let plan = @extension.StructurePlan(@markdown.default_registry(), [
+    @extension.StructureDeclaration(
+      @extension.ExtensionName("team-notes"),
+      @view.MediaType("text/x-team-notes"),
+      [@extension.FileExtension("tnote"), @extension.FileExtension("md")],
+    ),
+  ])
+  guard plan.refusal_for(path) is Some(refused) else {
+    fail("the plan has no refusal for the path")
+  }
+  let with_refusal = CountedClassifier::{ runs: Ref(0), }
+  let outcome = @core.resource_view_of(
+    text,
+    @core.ViewContext(
+      subject=test_subject("releases/1.4.tnote"),
+      refused_structure=refused,
+      classifiers=[(with_refusal, PolicyRoot)],
+    ),
+  )
+  assert_eq(part_lines(outcome.view), [])
+  assert_eq(outcome.problems, [NoOutline(reason=refused.message())])
+  // No classifier runs on a view without an outline.
+  assert_eq(with_refusal.runs.val, 0)
+  // A file of a format that no declaration names has no problem, and its classifiers run.
+  let without = CountedClassifier::{ runs: Ref(0), }
+  let plain = @core.resource_view_of(
+    text,
+    @core.ViewContext(subject=test_subject("data/table.csv"), classifiers=[
+      (without, PolicyRoot),
+    ]),
+  )
+  assert_eq(plain.problems, [])
+  assert_eq(without.runs.val, 1)
 }
 
 ///|

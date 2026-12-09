@@ -202,10 +202,7 @@ pub fn rule_extension_stopped() -> @okf.RuleName {
 ///|
 /// The reason of a stop, as text for a person who reads a finding.
 pub fn describe_stop(reason : @extension.StopReason) -> String {
-  match reason {
-    FailedCalls => "four of its calls failed"
-    TotalTime => "its calls reached the limit for their total time"
-  }
+  reason.describe()
 }
 
 ///|

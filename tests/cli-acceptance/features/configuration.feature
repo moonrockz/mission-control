@@ -591,6 +591,23 @@ Feature: Configuration
     And standard output mentions "`kb.extensions.team-notes.structure` has an effect only in a project file"
     And standard output mentions "/w/mission-control.local.toml"
 
+  Scenario: Structure key in a project file and the key file in the user file
+    Given the environment variable "HOME" is "/home/ada"
+    And the absolute file "/home/ada/.config/mission-control/mission-control.toml":
+      """
+      [kb.extensions.team-notes]
+      file = "/opt/ext/team-notes.wasm"
+      """
+    And the file "mission-control.toml":
+      """
+      [kb.extensions.team-notes]
+      structure = { media_type = "text/x-team-notes", file_extensions = ["tnote"] }
+      """
+    When I run "mission-control kb validate docs --format jsonl"
+    Then the findings include "warn config-invalid config"
+    And standard output mentions "`kb.extensions.team-notes.structure` has an effect only when a file of the project has the key `file` of the same declaration"
+    And standard output mentions "/home/ada/.config/mission-control/mission-control.toml"
+
   Scenario: Extension that asks for Markdown files
     Given the file "mission-control.toml":
       """

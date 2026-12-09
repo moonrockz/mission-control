@@ -424,6 +424,7 @@ pub(all) enum StopReason {
   FailedCalls
   TotalTime
 }
+pub fn StopReason::describe(Self) -> String
 pub fn StopReason::equal(Self, Self) -> Bool
 pub fn StopReason::not_equal(Self, Self) -> Bool
 pub fn StopReason::to_repr(Self) -> @debug.Repr
@@ -461,8 +462,8 @@ pub fn StructureHolder::to_repr(Self) -> @debug.Repr
 pub struct StructurePlan {
   // private fields
 }
+pub fn StructurePlan::StructurePlan(@view.ProviderRegistry, ArrayView[StructureDeclaration]) -> Self
 pub fn StructurePlan::extension_for(Self, @resource.WorkspacePath) -> ExtensionName?
-pub fn StructurePlan::new(@view.ProviderRegistry, ArrayView[StructureDeclaration]) -> Self
 pub fn StructurePlan::problems(Self) -> ReadOnlyArray[StructureProblem]
 pub fn StructurePlan::refusal_for(Self, @resource.WorkspacePath) -> StructureProblem?
 pub fn StructurePlan::registry(Self, ExtensionSet, limits? : ReplyLimits) -> @view.ProviderRegistry

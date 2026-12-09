@@ -375,6 +375,8 @@ async fn kb_settings(
   }
   match app {
     Some(app) => app.kb_settings(config)
-    None => @settings.kb_settings_of_config(config)
+    // Without the own files of the machine the command cannot tell a project file from
+    // them, so it makes no structure provider.
+    None => @settings.kb_settings_without_machine_files(config)
   }
 }

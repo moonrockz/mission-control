@@ -33,6 +33,32 @@ fn es_keys(problems : Array[@packs.SettingProblem]) -> Array[String] {
 }
 
 ///|
+/// The one problem of a reading. A test stops here, before its group of
+/// checks, when the reading has no problem or more than one.
+fn es_one_problem(
+  problems : Array[@packs.SettingProblem],
+) -> @packs.SettingProblem raise {
+  guard problems is [problem] else {
+    fail("the reading has \{problems.length()} problems, not one")
+  }
+  problem
+}
+
+///|
+/// The one declaration of the settings. A test stops here, before its group
+/// of checks, when the settings have no declaration or more than one.
+fn es_one_extension(
+  settings : @packs.KbSettings,
+) -> @packs.ExtensionDeclaration raise {
+  guard settings.extensions[:] is [declaration] else {
+    fail(
+      "the settings have \{settings.extensions.length()} declarations, not one",
+    )
+  }
+  declaration
+}
+
+///|
 test "Extension declarations: declaration with limits" {
   let (settings, problems) = es_decode(
     es_section("team-notes", {
@@ -319,12 +345,11 @@ test "Structure declaration of an extension: valid structure declaration" {
   let (settings, problems) = es_decode(
     es_with_structure(es_structure("text/x-team-notes", ["tnote"])),
   )
+  guard es_one_extension(settings).structure is Some(structure) else {
+    fail("the declaration has no structure declaration")
+  }
   @expect.expect_all(s => {
     s.expect(problems).to_equal([])
-    s.expect(settings.extensions.length()).to_equal(1)
-    guard settings.extensions[0].structure is Some(structure) else {
-      fail("the declaration has no structure declaration")
-    }
     s.expect(structure.name.as_str()).to_equal("team-notes")
     s.expect(structure.media_type.as_str()).to_equal("text/x-team-notes")
     s.expect(structure.file_extensions.map(e => e.as_str())).to_equal(["tnote"])
@@ -348,11 +373,11 @@ test "Structure declaration of an extension: file extensions are in ASCII lower 
       es_structure("Text/X-Team-Notes", ["TNote", "tnote", "tn2"]),
     ),
   )
+  guard es_one_extension(settings).structure is Some(structure) else {
+    fail("the declaration has no structure declaration")
+  }
   @expect.expect_all(s => {
     s.expect(problems).to_equal([])
-    guard settings.extensions[0].structure is Some(structure) else {
-      fail("the declaration has no structure declaration")
-    }
     s.expect(structure.media_type.as_str()).to_equal("text/x-team-notes")
     s
     .expect(structure.file_extensions.map(e => e.as_str()))
@@ -365,9 +390,10 @@ test "Structure declaration of an extension: declaration without the key structu
   let (settings, problems) = es_decode(
     es_section("team-notes", { "file": Json::string("notes.wasm") }),
   )
+  let declaration = es_one_extension(settings)
   @expect.expect_all(s => {
     s.expect(problems).to_equal([])
-    s.expect(settings.extensions[0].structure).to_equal(None)
+    s.expect(declaration.structure).to_equal(None)
   })
 }
 
@@ -376,12 +402,13 @@ test "Structure declaration of an extension: file extension with a dot" {
   let (settings, problems) = es_decode(
     es_with_structure(es_structure("text/x-team-notes", [".tnote"])),
   )
+  let problem = es_one_problem(problems)
   @expect.expect_all(s => {
     s.expect(settings.extensions.length()).to_equal(0)
     s
-    .expect(es_keys(problems))
-    .to_equal(["kb.extensions.team-notes.structure.file_extensions"])
-    s.expect(problems[0].origin).to_equal(Some("mission-control.toml"))
+    .expect(problem.key)
+    .to_equal("kb.extensions.team-notes.structure.file_extensions")
+    s.expect(problem.origin).to_equal(Some("mission-control.toml"))
   })
 }
 
@@ -447,12 +474,13 @@ test "Structure declaration of an extension: each wrong key and value" {
   ]
   for pair in cases {
     let (settings, problems) = es_decode(es_with_structure(pair.0))
+    let problem = es_one_problem(problems)
     @expect.expect_all(s => {
       // Half of a declaration does not load: a wrong structure key removes
       // the declaration of the extension.
       s.expect(settings.extensions.length()).to_equal(0)
-      s.expect(es_keys(problems)).to_equal([pair.1])
-      s.expect(problems[0].origin).to_equal(Some("mission-control.toml"))
+      s.expect(problem.key).to_equal(pair.1)
+      s.expect(problem.origin).to_equal(Some("mission-control.toml"))
     })
   }
 }
@@ -518,16 +546,15 @@ test "Files that can make an extension a structure provider: structure key in th
     ["team-notes"],
     user_file,
   )
+  let declaration = es_one_extension(settings)
+  let problem = es_one_problem(problems)
   @expect.expect_all(s => {
     // The extension stays declared, and it is the structure provider of no
     // media type.
-    s.expect(settings.extensions.length()).to_equal(1)
-    s.expect(settings.extensions[0].structure).to_equal(None)
-    s.expect(es_keys(problems)).to_equal(["kb.extensions.team-notes.structure"])
-    s.expect(problems[0].origin).to_equal(Some(user_file))
-    s
-    .expect(problems[0].message.contains("only in a project file"))
-    .to_equal(true)
+    s.expect(declaration.structure).to_equal(None)
+    s.expect(problem.key).to_equal("kb.extensions.team-notes.structure")
+    s.expect(problem.origin).to_equal(Some(user_file))
+    s.expect(problem.message.contains("only in a project file")).to_equal(true)
   })
 }
 
@@ -538,14 +565,13 @@ test "Files that can make an extension a structure provider: structure key in th
     ["team-notes"],
     "mission-control.local.toml",
   )
+  let declaration = es_one_extension(settings)
+  let problem = es_one_problem(problems)
   @expect.expect_all(s => {
-    s.expect(settings.extensions.length()).to_equal(1)
-    s
-    .expect(settings.extensions[0].file.as_str())
-    .to_equal("extensions/team-notes.wasm")
-    s.expect(settings.extensions[0].structure).to_equal(None)
-    s.expect(es_keys(problems)).to_equal(["kb.extensions.team-notes.structure"])
-    s.expect(problems[0].origin).to_equal(Some("mission-control.local.toml"))
+    s.expect(declaration.file.as_str()).to_equal("extensions/team-notes.wasm")
+    s.expect(declaration.structure).to_equal(None)
+    s.expect(problem.key).to_equal("kb.extensions.team-notes.structure")
+    s.expect(problem.origin).to_equal(Some("mission-control.local.toml"))
   })
 }
 
@@ -557,9 +583,9 @@ test "Files that can make an extension a structure provider: a wrong structure k
     ["team-notes"],
     "mission-control.local.toml",
   )
+  let declaration = es_one_extension(settings)
   @expect.expect_all(s => {
-    s.expect(settings.extensions.length()).to_equal(1)
-    s.expect(settings.extensions[0].structure).to_equal(None)
+    s.expect(declaration.structure).to_equal(None)
     s.expect(es_keys(problems)).to_equal(["kb.extensions.team-notes.structure"])
   })
 }
@@ -641,21 +667,23 @@ test "Structure declaration that names a taken media type or file extension: ext
   let (by_extension, extension_problems) = es_decode(
     es_with_structure(es_structure("text/x-team-notes", ["tnote", "MD"])),
   )
+  let type_problem = es_one_problem(type_problems)
+  let extension_problem = es_one_problem(extension_problems)
   @expect.expect_all(s => {
     s
-    .expect(es_keys(type_problems))
-    .to_equal(["kb.extensions.team-notes.structure.media_type"])
+    .expect(type_problem.key)
+    .to_equal("kb.extensions.team-notes.structure.media_type")
     s
-    .expect(type_problems[0].message)
+    .expect(type_problem.message)
     .to_equal(
       "`kb.extensions.team-notes.structure.media_type`: the extension `team-notes` is not a structure provider: the Markdown provider has the media type `text/markdown`",
     )
-    s.expect(type_problems[0].origin).to_equal(Some("mission-control.toml"))
+    s.expect(type_problem.origin).to_equal(Some("mission-control.toml"))
     s
-    .expect(es_keys(extension_problems))
-    .to_equal(["kb.extensions.team-notes.structure.file_extensions"])
+    .expect(extension_problem.key)
+    .to_equal("kb.extensions.team-notes.structure.file_extensions")
     s
-    .expect(extension_problems[0].message)
+    .expect(extension_problem.message)
     .to_equal(
       "`kb.extensions.team-notes.structure.file_extensions`: the extension `team-notes` is not a structure provider: the Markdown provider has the file extension `md`",
     )
@@ -689,12 +717,13 @@ test "Structure declaration that names a taken media type or file extension: two
       es_structure("text/x-team-notes", ["TNOTE"]),
     ),
   )
+  let problem = es_one_problem(problems)
   @expect.expect_all(s => {
     s
-    .expect(es_keys(problems))
-    .to_equal(["kb.extensions.team-notes.structure.file_extensions"])
+    .expect(problem.key)
+    .to_equal("kb.extensions.team-notes.structure.file_extensions")
     s
-    .expect(problems[0].message)
+    .expect(problem.message)
     .to_equal(
       "`kb.extensions.team-notes.structure.file_extensions`: the extension `team-notes` is not a structure provider: the extension `alpha-notes` has the file extension `tnote`",
     )
@@ -735,15 +764,38 @@ test "Structure declaration that names a taken media type or file extension: ear
     ["alpha-notes"],
     user_file,
   )
+  // One finding, for the key of the user file. No finding says that `tnote`
+  // is taken.
+  let problem = es_one_problem(problems)
   @expect.expect_all(s => {
-    // One finding, for the key of the user file. No finding says that
-    // `tnote` is taken.
-    s
-    .expect(es_keys(problems))
-    .to_equal(["kb.extensions.alpha-notes.structure"])
-    s.expect(problems[0].origin).to_equal(Some(user_file))
+    s.expect(problem.key).to_equal("kb.extensions.alpha-notes.structure")
+    s.expect(problem.origin).to_equal(Some(user_file))
     s
     .expect(es_provider_of(settings, "releases/1.4.tnote"))
     .to_equal(Some("team-notes"))
+  })
+}
+
+///|
+test "Structure key of a declaration with its file outside the project: structure key in a project file and the key file in the user file" {
+  let user_file = "/home/ana/.config/mission-control/mission-control.toml"
+  let (settings, problems) = @packs.KbSettings::of_json(
+    es_with_structure(es_structure("text/x-team-notes", ["tnote"])),
+    origin=_ => Some("mission-control.toml"),
+    structure_place=_ => FileNotInProjectFile(Some(user_file)),
+  )
+  let declaration = es_one_extension(settings)
+  let problem = es_one_problem(problems)
+  @expect.expect_all(s => {
+    // The server has no declaration of the extension, so the command gives
+    // it no file extension. The finding names the file of the key `file`.
+    s.expect(declaration.structure).to_equal(None)
+    s.expect(problem.key).to_equal("kb.extensions.team-notes.structure")
+    s.expect(problem.origin).to_equal(Some(user_file))
+    s
+    .expect(problem.message)
+    .to_equal(
+      "`kb.extensions.team-notes.structure` has an effect only when a file of the project has the key `file` of the same declaration, so the extension is not a structure provider",
+    )
   })
 }

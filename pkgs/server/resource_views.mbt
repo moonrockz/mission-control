@@ -201,8 +201,8 @@ async fn App::read_resource_view(
   // set of extensions, so the server learns from it which extension the document needs
   // before it reads a module.
   let structure = @packs.structure_plan(loaded.extensions.declarations[:])
-  match structure.extension_for(path) {
-    Some(name) =>
+  let refused_structure = match structure.extension_for(path) {
+    Some(name) => {
       // This request is a use of the extension: the host and the permit of the program,
       // the checks of the file and one bounded read of its bytes, in that order.
       loaded.extensions.read_used(
@@ -210,10 +210,11 @@ async fn App::read_resource_view(
         [@packs.ExtensionUse(name, PolicyRoot)],
         on_file_read?=self.on_policy_file_read.val,
       )
-    None =>
-      if structure.refusal_for(path) is Some(refused) {
-        problems.push(NoOutline(reason=refused.message()))
-      }
+      None
+    }
+    // No module is read. A refused declaration that names the file extension of the
+    // document is the reason that the view has no outline.
+    None => structure.refusal_for(path)
   }
   // A new set of extensions for this request, and so a new call port. The context holds
   // that set, so it is for this request only and nothing keeps it.
@@ -224,6 +225,7 @@ async fn App::read_resource_view(
   let ctx = @core.ViewContext(
     subject~,
     registry~,
+    refused_structure?,
     classifiers=plan_classifiers[:],
     lexicon?,
     caller_facts=caller_facts[:],

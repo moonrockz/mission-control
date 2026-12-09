@@ -532,3 +532,70 @@ async test "a configuration without a structure key needs no file of the machine
   )
   assert_eq(@settings.has_structure_key(config), false)
 }
+
+///|
+async test "a project file makes no structure provider when only the user file has the key file of the declaration" {
+  // The server reads only the project files, so it has no declaration of this extension.
+  assert_eq(
+    structure_settings([
+      (
+        user_toml, "[kb.extensions.team-notes]\nfile = \"/opt/ext/team-notes.wasm\"\n",
+      ),
+      (
+        "/w/mission-control.toml",
+        "[kb.extensions.team-notes]\n" + team_notes_structure,
+      ),
+    ]),
+    ([], [("kb.extensions.team-notes.structure", Some(user_toml))]),
+  )
+}
+
+///|
+async test "a local override file that changes the key file keeps the structure provider" {
+  // The configuration keeps only the last place of a key, so the command cannot tell if the
+  // project file has the key too. It does not refuse the declaration.
+  assert_eq(
+    structure_settings([
+      (
+        "/w/mission-control.toml",
+        "[kb.extensions.team-notes]\nfile = \"extensions/team-notes.wasm\"\n" +
+        team_notes_structure,
+      ),
+      (
+        "/w/mission-control.local.toml", "[kb.extensions.team-notes]\nfile = \"target/team-notes.wasm\"\n",
+      ),
+    ]),
+    (["team-notes"], []),
+  )
+}
+
+///|
+async test "no structure key has an effect when the files of the machine did not load" {
+  let config = @settings.load_config(
+    MemoryFiles(
+      Map([
+        (
+          "/w/mission-control.toml",
+          "[kb.extensions.team-notes]\nfile = \"extensions/team-notes.wasm\"\n" +
+          team_notes_structure,
+        ),
+      ]),
+    ),
+    ana().all_files(),
+  )
+  // The command cannot tell a project file from a file of the machine, so the key is a
+  // problem, and the extension stays declared.
+  let (settings, problems) = @settings.kb_settings_without_machine_files(config)
+  assert_eq(
+    settings.extensions
+    .iter()
+    .map(declaration => {
+      ("\{declaration.name}", declaration.structure is Some(_))
+    })
+    .collect(),
+    [("team-notes", false)],
+  )
+  assert_eq(problems.map(problem => (problem.key, problem.origin)), [
+    ("kb.extensions.team-notes.structure", Some("/w/mission-control.toml")),
+  ])
+}

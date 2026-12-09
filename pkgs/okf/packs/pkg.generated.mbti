@@ -408,6 +408,7 @@ pub fn KbSettings::not_equal(Self, Self) -> Bool
 pub fn KbSettings::of_bundle(@okf.Bundle) -> (Self, Array[SettingProblem])
 pub fn KbSettings::of_json(@json.Json, scope? : SettingsScope, prefix? : String, origin? : (String) -> String?, structure_place? : (String) -> StructurePlace) -> (Self, Array[SettingProblem])
 pub fn KbSettings::origin_of(Self, String) -> SettingOrigin?
+pub fn KbSettings::structure_problems(Self, prefix? : String, origin? : (String) -> String?) -> Array[SettingProblem]
 pub fn KbSettings::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
@@ -938,6 +939,7 @@ pub fn StepChange::to_repr(Self) -> @debug.Repr
 pub(all) enum StructurePlace {
   InProjectFile
   NotInProjectFile(String?)
+  FileNotInProjectFile(String?)
 }
 pub fn StructurePlace::equal(Self, Self) -> Bool
 pub fn StructurePlace::not_equal(Self, Self) -> Bool

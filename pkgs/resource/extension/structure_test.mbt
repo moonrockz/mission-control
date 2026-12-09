@@ -193,6 +193,30 @@ test "FileExtension refuses an empty text and each other character" {
 }
 
 ///|
+test "FileExtension accepts the first and the last character of each range, and refuses the character before and after it" {
+  let rule = (text : String) => {
+    try {
+      ignore(@extension.FileExtension(text))
+      None
+    } catch {
+      InvalidFileExtension(rule~, ..) => Some(rule)
+    }
+  }
+  @expect.expect_all(s => {
+    // The ranges are `0` to `9`, `A` to `Z` and `a` to `z`.
+    for text in ["0", "9", "A", "Z", "a", "z"] {
+      s.expect(rule(text)).to_equal(None)
+    }
+    // `/` is before `0`, `:` is after `9`, `@` is before `A`, `[` is after
+    // `Z`, the grave accent is before `a`, and `{` is after `z`.
+    for text in ["/", ":", "@", "[", "`", "{"] {
+      s.expect(rule(text)).to_equal(Some(InvalidCharacter))
+    }
+    s.expect(file_extension("AZ09az").as_str()).to_equal("az09az")
+  })
+}
+
+///|
 test "StructureDeclaration has one or more file extensions, each one time" {
   let declaration = declared("team-notes", "text/x-team-notes", [
     "tnote", "TNOTE", "tn2",
@@ -456,9 +480,11 @@ test "Same text, same outline: two calls of an extension with one text" {
   )
   let first = provider_text(provider)
   let second = provider_text(provider)
+  guard port.requests is [first_request, second_request] else {
+    fail("the provider made \{port.requests.length()} calls, not two")
+  }
   @expect.expect_all(s => {
-    s.expect(port.requests.length()).to_equal(2)
-    s.expect(port.requests[0]).to_equal(port.requests[1])
+    s.expect(first_request).to_equal(second_request)
     s.expect(first).to_equal(second)
     s.expect(first).to_equal("0 Section 1 0-24 \"Fixes\"\n0.0 Paragraph 6-24\n")
   })
@@ -479,10 +505,13 @@ test "Same text, same outline: guest that counts its calls" {
   )
   let first = provider_text(provider)
   let second = provider_text(provider)
+  guard port.requests is [first_request, second_request] else {
+    fail("the provider made \{port.requests.length()} calls, not two")
+  }
   @expect.expect_all(s => {
     // The provider promises equal requests, and equal outlines for equal
     // replies. The replies are from the guest.
-    s.expect(port.requests[0]).to_equal(port.requests[1])
+    s.expect(first_request).to_equal(second_request)
     s.expect(first).to_equal("0 Section 1 0-24 \"Fixes 0\"\n")
     s.expect(second).to_equal("0 Section 1 0-24 \"Fixes 1\"\n")
   })
@@ -491,7 +520,7 @@ test "Same text, same outline: guest that counts its calls" {
 ///|
 test "Provider registry with extensions: Markdown and one extension" {
   let declarations = [team_notes_declaration()]
-  let plan = @extension.StructurePlan::new(built_in(), declarations[:])
+  let plan = @extension.StructurePlan(built_in(), declarations[:])
   let questions = Ref(0)
   let registry = plan.registry(counted_set(None, questions))
   @expect.expect_all(s => {
@@ -513,8 +542,11 @@ test "Provider registry with extensions: Markdown and one extension" {
 ///|
 test "Provider registry with extensions: extension that names the extension of Markdown" {
   let declarations = [declared("team-notes", "text/x-team-notes", ["md"])]
-  let plan = @extension.StructurePlan::new(built_in(), declarations[:])
+  let plan = @extension.StructurePlan(built_in(), declarations[:])
   let registry = plan.registry(@extension.ExtensionSet::empty())
+  guard plan.problems()[:] is [problem] else {
+    fail("the plan has \{plan.problems().length()} problems, not one")
+  }
   @expect.expect_all(s => {
     s
     .expect(provider_name(registry, declarations, "docs/guide.md"))
@@ -522,8 +554,6 @@ test "Provider registry with extensions: extension that names the extension of M
     s
     .expect(registry.provider_for_media_type(team_notes()) is None)
     .to_equal(true)
-    s.expect(plan.problems().length()).to_equal(1)
-    let problem = plan.problems()[0]
     s.expect(problem.extension.as_str()).to_equal("team-notes")
     s.expect(problem.claim).to_equal(FileExtensionClaim(file_extension("md")))
     s
@@ -540,7 +570,7 @@ test "Provider registry with extensions: extension that names the extension of M
 ///|
 test "Provider registry with extensions: extension that names the media type of Markdown" {
   let declarations = [declared("team-notes", "Text/Markdown", ["tnote"])]
-  let plan = @extension.StructurePlan::new(built_in(), declarations[:])
+  let plan = @extension.StructurePlan(built_in(), declarations[:])
   let registry = plan.registry(@extension.ExtensionSet::empty())
   @expect.expect_all(s => {
     s
@@ -568,7 +598,7 @@ test "Provider registry with extensions: two extensions for one media type" {
         declared("team-notes", "text/x-team-notes", ["tnote"]),
       ],
     ] {
-    let plan = @extension.StructurePlan::new(built_in(), declarations[:])
+    let plan = @extension.StructurePlan(built_in(), declarations[:])
     let registry = plan.registry(@extension.ExtensionSet::empty())
     @expect.expect_all(s => {
       s
@@ -592,7 +622,7 @@ test "Provider registry with extensions: two extensions for one file extension" 
     declared("team-notes", "text/x-team-notes", ["tnote"]),
     declared("alpha-notes", "text/x-alpha-notes", ["TNOTE"]),
   ]
-  let plan = @extension.StructurePlan::new(built_in(), declarations[:])
+  let plan = @extension.StructurePlan(built_in(), declarations[:])
   let registry = plan.registry(@extension.ExtensionSet::empty())
   @expect.expect_all(s => {
     s
@@ -613,7 +643,7 @@ test "Provider registry with extensions: a refused declaration takes nothing fro
     declared("alpha-notes", "text/x-alpha-notes", ["tnote", "md"]),
     declared("team-notes", "text/x-team-notes", ["tnote"]),
   ]
-  let plan = @extension.StructurePlan::new(built_in(), declarations[:])
+  let plan = @extension.StructurePlan(built_in(), declarations[:])
   let registry = plan.registry(@extension.ExtensionSet::empty())
   @expect.expect_all(s => {
     s
@@ -627,9 +657,7 @@ test "Provider registry with extensions: a refused declaration takes nothing fro
 
 ///|
 test "Structure declaration of a path: path of a registered declaration" {
-  let plan = @extension.StructurePlan::new(built_in(), [
-    team_notes_declaration(),
-  ])
+  let plan = @extension.StructurePlan(built_in(), [team_notes_declaration()])
   @expect.expect_all(s => {
     s
     .expect(
@@ -646,7 +674,7 @@ test "Structure declaration of a path: path of a registered declaration" {
 
 ///|
 test "Structure declaration of a path: Markdown path and a declaration that names the extension of Markdown" {
-  let plan = @extension.StructurePlan::new(built_in(), [
+  let plan = @extension.StructurePlan(built_in(), [
     declared("team-notes", "text/x-team-notes", ["tnote", "md"]),
   ])
   let path = workspace_path("docs/guide.md")
@@ -658,7 +686,7 @@ test "Structure declaration of a path: Markdown path and a declaration that name
 
 ///|
 test "Structure declaration of a path: path of a refused declaration" {
-  let plan = @extension.StructurePlan::new(built_in(), [
+  let plan = @extension.StructurePlan(built_in(), [
     declared("team-notes", "text/x-team-notes", ["tnote", "md"]),
   ])
   let path = workspace_path("releases/1.4.tnote")
@@ -676,9 +704,7 @@ test "Structure declaration of a path: path of a refused declaration" {
 
 ///|
 test "Structure declaration of a path: path that no declaration names" {
-  let plan = @extension.StructurePlan::new(built_in(), [
-    team_notes_declaration(),
-  ])
+  let plan = @extension.StructurePlan(built_in(), [team_notes_declaration()])
   @expect.expect_all(s => {
     for text in ["data/table.csv", "Makefile", "notes/.tnote", "notes/a.tnöte"] {
       let path = workspace_path(text)
@@ -690,7 +716,7 @@ test "Structure declaration of a path: path that no declaration names" {
 
 ///|
 test "Structure declaration of a path: a plan without declarations" {
-  let plan = @extension.StructurePlan::new(built_in(), [])
+  let plan = @extension.StructurePlan(built_in(), [])
   let path = workspace_path("releases/1.4.tnote")
   @expect.expect_all(s => {
     s.expect(plan.problems()).to_equal([])

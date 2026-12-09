@@ -156,7 +156,7 @@ fn StructureWorld::the_plan(self : StructureWorld) -> @extension.StructurePlan {
   match self.plan {
     Some(plan) => plan
     None => {
-      let plan = @extension.StructurePlan::new(
+      let plan = @extension.StructurePlan(
         @markdown.default_registry(),
         self.declarations[:],
       )

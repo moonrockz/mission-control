@@ -135,6 +135,25 @@ fn structure_place(
       return NotInProjectFile(Some(last.location.unwrap_or(last.source)))
     }
   }
+  // The server has a declaration only when a project file has its key `file`. With that
+  // key only in a file of the machine, the command would give the file extensions to an
+  // extension that the server does not know. The configuration keeps only the last place
+  // of a key, and a local override file comes after a project file, so the command cannot
+  // tell if a project file has the key below such a file. It does not refuse that place.
+  guard prefix.length() > 0 else { return InProjectFile }
+  let file_key : Array[String] = [..prefix[:prefix.length() - 1], "file"]
+  for entry in config.provenance() {
+    let (path, origins) = entry
+    guard path.names().length() == file_key.length() &&
+      has_names(path.names()[:], file_key[:]) &&
+      origins.last() is Some(last) else {
+      continue
+    }
+    if KeyPlace::of_origin(last, machine_files~)
+      is (SystemFile | UserFile | OtherPlace) {
+      return FileNotInProjectFile(Some(last.location.unwrap_or(last.source)))
+    }
+  }
   InProjectFile
 }
 
@@ -149,6 +168,27 @@ pub fn kb_settings_of_config(
   config : @config.Config,
   machine_files~ : ArrayView[String] = [],
 ) -> (KbSettings, Array[SettingProblem]) {
+  kb_settings_with(config, key => structure_place(config, key, machine_files))
+}
+
+///|
+/// The `kb` settings of the merged configuration when the own files of the
+/// machine did not load. The command then cannot tell a project file from a
+/// file of the machine, so no key `structure` has an effect, and each one is
+/// a problem.
+pub fn kb_settings_without_machine_files(
+  config : @config.Config,
+) -> (KbSettings, Array[SettingProblem]) {
+  kb_settings_with(config, _ => NotInProjectFile(None))
+}
+
+///|
+/// The `kb` settings of the merged configuration, with `structure_place` for
+/// the place of the key `structure` of each declaration.
+fn kb_settings_with(
+  config : @config.Config,
+  structure_place : (String) -> @packs.StructurePlace,
+) -> (KbSettings, Array[SettingProblem]) {
   guard section_json(config, "kb") is Some(json) else {
     return (KbSettings::empty(), [])
   }
@@ -158,7 +198,7 @@ pub fn kb_settings_of_config(
     scope=ConfigScope,
     prefix="kb",
     origin~,
-    structure_place=key => structure_place(config, key, machine_files),
+    structure_place~,
   )
   (settings, [..problems, ..settings.structure_problems(prefix="kb", origin~)])
 }

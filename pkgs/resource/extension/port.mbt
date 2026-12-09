@@ -108,6 +108,16 @@ pub(all) enum StopReason {
 pub extend StopReason with Eq::{equal, not_equal}
 
 ///|
+/// The reason, as the end of a sentence for a person, such as `four of its
+/// calls failed`. Each message about a stopped call port uses this text.
+pub fn StopReason::describe(self : StopReason) -> String {
+  match self {
+    FailedCalls => "four of its calls failed"
+    TotalTime => "its calls reached the limit for their total time"
+  }
+}
+
+///|
 pub extend StopReason with @debug.Debug::{to_repr}
 
 ///|
@@ -156,10 +166,8 @@ pub fn describe_call_error(error : ExtensionCallError) -> String {
     InstructionLimit => "the call reached the instruction limit"
     TimeLimit => "the call reached the time limit"
     Engine(message) => "the call failed in the engine: \{message}"
-    Stopped(FailedCalls) =>
-      "the host stopped the extension, because four of its calls failed"
-    Stopped(TotalTime) =>
-      "the host stopped the extension, because its calls reached the limit for their total time"
+    Stopped(reason) =>
+      "the host stopped the extension, because \{reason.describe()}"
   }
 }
 

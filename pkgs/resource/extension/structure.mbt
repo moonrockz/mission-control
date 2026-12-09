@@ -348,9 +348,11 @@ fn first_taken(
 
 ///|
 /// Makes the plan from the built-in providers and the structure declarations
-/// of a workspace. The result does not depend on the order of the
-/// declarations.
-pub fn StructurePlan::new(
+/// of a workspace. Each declaration has a different extension name, as the
+/// tables of a configuration have, and the result then does not depend on the
+/// order of the declarations. Of two declarations with one name, the first one
+/// of the list is the earlier one.
+pub fn StructurePlan::StructurePlan(
   built_in : @view.ProviderRegistry,
   declarations : ArrayView[StructureDeclaration],
 ) -> StructurePlan {

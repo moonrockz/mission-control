@@ -21,6 +21,78 @@ impl @extension.ExtensionPort for ReplyPort with fn stop_reason(_self) {
 }
 
 ///|
+let file_extension_units : String = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+
+///|
+/// The characters next to the ranges of a file extension, and other characters
+/// that a file name can have.
+let not_file_extension_units : ReadOnlyArray[String] = [
+  "/", ":", "@", "[", "`", "{", ".", " ", "-", "_", "é", "🚀",
+]
+
+///|
+/// A file extension text that is valid by construction: from 1 to 8 ASCII
+/// letters and digits, in each case.
+fn gen_file_extension(seed : UInt32) -> String {
+  let buf = StringBuilder()
+  let length = pick(seed, 8) + 1
+  for index in 0..<length {
+    buf.write_string(
+      unit_text(
+        file_extension_units,
+        pick(seed >> ((index * 3 + 3) % 24), file_extension_units.length()),
+      ),
+    )
+  }
+  buf.to_string()
+}
+
+///|
+fn file_extension_rule(text : String) -> @extension.FileExtensionRule? {
+  try @extension.FileExtension(text) catch {
+    InvalidFileExtension(rule~, ..) => Some(rule)
+  } noraise {
+    _ => None
+  }
+}
+
+///|
+test "law: an accepted file extension is equal to the file extension of its text, and a text with one other character raises" {
+  @expect.for_all(
+    (seed : UInt32) => {
+      let text = gen_file_extension(seed)
+      let extension = @extension.FileExtension(text) catch {
+        _ => abort("generated file extension is valid by construction: \{text}")
+      }
+      let again = @extension.FileExtension(extension.as_str()) catch {
+        _ => abort("the text of a file extension is a file extension")
+      }
+      let other = not_file_extension_units[pick(
+          seed >> 5,
+          not_file_extension_units.length(),
+        )]
+      let at = pick(seed >> 9, text.length() + 1)
+      let broken = text.unsafe_substring(start=0, end=at) +
+        other +
+        text.unsafe_substring(start=at, end=text.length())
+      @expect.expect_all(s => {
+        s.expect(again).to_equal(extension)
+        // The text is in ASCII lower case, and the case of the input does
+        // not change the file extension.
+        s.expect(extension.as_str()).to_equal(text.to_lower())
+        s.expect(file_extension_rule(text.to_upper())).to_equal(None)
+        s
+        .expect(file_extension_rule(broken))
+        .to_equal(Some(@extension.FileExtensionRule::InvalidCharacter))
+      })
+    },
+    seed=0xe106_0103UL,
+    count=256U,
+    max_size=32U,
+  )
+}
+
+///|
 /// The names, the media types and the file extensions of the generated
 /// declarations. The lists are short, and they have the media type and a file
 /// extension of Markdown, so that many generated lists have a declaration that
@@ -168,7 +240,7 @@ test "law: the registry of a plan gives the Markdown provider for each path that
     (seed : UInt32) => {
       let declarations = gen_declarations(seed)
       let built_in = @markdown.default_registry()
-      let plan = @extension.StructurePlan::new(built_in, declarations[:])
+      let plan = @extension.StructurePlan(built_in, declarations[:])
       let registry = plan.registry(@extension.ExtensionSet::empty())
       @expect.expect_all(s => {
         for text in plan_paths {
@@ -209,7 +281,7 @@ test "law: the registry of a plan gives the provider of an extension exactly whe
     (seed : UInt32) => {
       let declarations = gen_declarations(seed)
       let built_in = @markdown.default_registry()
-      let plan = @extension.StructurePlan::new(built_in, declarations[:])
+      let plan = @extension.StructurePlan(built_in, declarations[:])
       let questions = Ref(0)
       let registry = plan.registry(
         @extension.ExtensionSet(_ => {
@@ -218,7 +290,7 @@ test "law: the registry of a plan gives the provider of an extension exactly whe
         }),
       )
       // The order of the declarations does not change the plan.
-      let other = @extension.StructurePlan::new(
+      let other = @extension.StructurePlan(
         built_in,
         permute(declarations[:], seed >> 11)[:],
       )
