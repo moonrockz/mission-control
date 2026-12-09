@@ -29,6 +29,7 @@ An agent checked each fact against the repository at commit `ae113be9` on 2026-1
 ### The UI
 
 - `Perspective` in `apps/web/state/shell_types.mbt` has the values Plan, Build, Review and Knowledge. These are activities in a folder. No product, stage or role is behind them.
+- The top bar holds the perspective switch. The shell has four dock slots around the main canvas, which are the primary sidebar, the navigation pane, the inspector and the secondary sidebar. The primary sidebar shows the projects.
 - Workflow Studio in Settings shows stage contracts and diagram source. Its own text says that this is local preview state. It saves nothing.
 
 ### The workflow

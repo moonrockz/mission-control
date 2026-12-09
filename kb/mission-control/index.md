@@ -31,6 +31,7 @@ The owner made these decisions.
 * [A product lives in a knowledge bundle](/decisions/0009-a-product-lives-in-a-knowledge-bundle.md) - A product has one home, a bundle that is local or linked, and its components can be in different repositories.
 * [Intent starts in the bundle or in a framework](/decisions/0010-intent-starts-in-the-bundle-or-in-a-framework.md) - Intent before Ready lives in the product bundle, and users of OpenSpec, BMAD, SpecKit and Superpowers can move intent in both directions.
 * [Sync is adopt, materialize and reconcile](/decisions/0011-sync-is-adopt-materialize-and-reconcile.md) - Three operations with one authoritative form at a time replace a two-way merge between product intent and a framework.
+* [The main items are in a left strip of icons](/decisions/0020-the-main-items-are-in-a-left-strip-of-icons.md) - The UI shows its main items in a narrow strip of icons at the left edge, as the Codex desktop app does.
 
 ## Proposals
 

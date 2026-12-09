@@ -20,6 +20,10 @@ Which of these are personas of the UI, and what does each of them see first?
 
 [Perspectives come from the workflow](/decisions/0019-perspectives-come-from-the-workflow.md) proposes that each stage names its roles.
 
+## The strip of icons
+
+[The main items are in a left strip of icons](/decisions/0020-the-main-items-are-in-a-left-strip-of-icons.md) gives each person the same strip. The Home item is the place that can be different for each persona.
+
 ## Related
 
 - [Repository facts](/repository-facts.md#the-ui)

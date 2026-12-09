@@ -7,3 +7,4 @@
 * **Creation**: Added the proposed records 0011 to 0019, which the owner has not confirmed, from [Sync is adopt, materialize and reconcile](/decisions/0011-sync-is-adopt-materialize-and-reconcile.md) to [Perspectives come from the workflow](/decisions/0019-perspectives-come-from-the-workflow.md).
 * **Creation**: Added six open questions. The first to answer is [What sync does when both sides change](/questions/what-sync-does-when-both-sides-change.md).
 * **Update**: The owner accepted [Sync is adopt, materialize and reconcile](/decisions/0011-sync-is-adopt-materialize-and-reconcile.md), which answers [What sync does when both sides change](/questions/what-sync-does-when-both-sides-change.md).
+* **Creation**: Added [The main items are in a left strip of icons](/decisions/0020-the-main-items-are-in-a-left-strip-of-icons.md), which the owner decided. Its list of items is a proposal.
