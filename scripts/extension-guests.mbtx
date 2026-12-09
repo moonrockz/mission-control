@@ -82,6 +82,34 @@ let guests : ReadOnlyArray[String] = [
 const LINE_LENGTH : Int32 = 76
 
 ///|
+/// The folder into which the script writes the project of the release check.
+/// Its text is not empty and does not start with `-`, so it is not an option
+/// of the command line.
+#derive(Eq, Debug)
+struct SmokeFolder {
+  text : String
+}
+
+///|
+/// The folder of an argument. It is `None` for an empty text and for a text
+/// that starts with `-`.
+fn SmokeFolder::parse(text : String) -> SmokeFolder? {
+  guard !text.is_empty() && !text.has_prefix("-") else { return None }
+  Some({ text, })
+}
+
+///|
+/// The path of a file of the project in the folder.
+fn SmokeFolder::path_of(self : SmokeFolder, file : String) -> String {
+  "\{self.text}/\{file}"
+}
+
+///|
+impl Show for SmokeFolder with fn output(self, logger) {
+  logger.write_string(self.text)
+}
+
+///|
 /// What the script does with the generated file.
 #derive(Eq, Debug)
 enum Mode {
@@ -90,7 +118,7 @@ enum Mode {
   /// Compare with the committed file and write nothing.
   Check
   /// Write the project of the release check into this folder.
-  SmokeProject(String)
+  SmokeProject(SmokeFolder)
 }
 
 ///|
@@ -100,8 +128,7 @@ fn Mode::parse(args : ArrayView[String]) -> Mode? {
   match args {
     [] => Some(Write)
     ["--check"] => Some(Check)
-    ["--smoke-project", folder] if !folder.is_empty() && !folder.has_prefix("-") =>
-      Some(SmokeProject(folder))
+    ["--smoke-project", folder] => SmokeFolder::parse(folder).map(folder => SmokeProject(folder))
     _ => None
   }
 }
@@ -266,11 +293,11 @@ async fn build_guest(guest : String) -> Bytes? {
 
 ///|
 /// Write the project of the release check into `folder`.
-async fn write_smoke_project(folder : String) -> Unit {
+async fn write_smoke_project(folder : SmokeFolder) -> Unit {
   println("📦 Building the guest of the release check...")
   guard build_guest(smoke_guest) is Some(module_) else { return }
   let write = async fn(path : String, bytes : Bytes) {
-    let target = "\{folder}/\{path}"
+    let target = folder.path_of(path)
     if parent_folder(target) is Some(parent) {
       @fs.mkdir(parent, recursive=true, allow_exist=true)
     }
@@ -338,10 +365,28 @@ test "the arguments select the mode" {
     s.expect(Mode::parse(["--check", "--check"])).to_equal(None)
     s
     .expect(Mode::parse(["--smoke-project", "out/smoke"]))
-    .to_equal(Some(SmokeProject("out/smoke")))
+    .to_equal(SmokeFolder::parse("out/smoke").map(folder => SmokeProject(folder)))
     s.expect(Mode::parse(["--smoke-project"])).to_equal(None)
     s.expect(Mode::parse(["--smoke-project", ""])).to_equal(None)
     s.expect(Mode::parse(["--smoke-project", "--check"])).to_equal(None)
+  })
+}
+
+///|
+test "the folder of the release check project is not empty and is not an option" {
+  @expect.expect_all(s => {
+    s.expect(SmokeFolder::parse("")).to_equal(None)
+    s.expect(SmokeFolder::parse("-")).to_equal(None)
+    s.expect(SmokeFolder::parse("-o")).to_equal(None)
+    s.expect(SmokeFolder::parse("--check")).to_equal(None)
+    // One character that is not `-`, and a `-` after the first character.
+    s.expect(SmokeFolder::parse("o").map(f => "\{f}")).to_equal(Some("o"))
+    s.expect(SmokeFolder::parse("o-ut").map(f => "\{f}")).to_equal(Some("o-ut"))
+    s
+    .expect(
+      SmokeFolder::parse("out/smoke").map(f => f.path_of("rules/notes.yaml")),
+    )
+    .to_equal(Some("out/smoke/rules/notes.yaml"))
   })
 }
 
@@ -383,6 +428,61 @@ test "the project of the release check has the module of a guest and the rule pa
       s.expect(file.1.has_suffix("\n")).to_be_true()
     }
   })
+}
+
+///|
+/// The doc string of a feature file for the text of a file: the two marks and
+/// each line that is not empty have six spaces before them.
+fn doc_string_of(text : String) -> String {
+  let indent = "      "
+  let lines : Array[String] = text
+    .split("\n")
+    .map(line => line.to_owned())
+    .collect()
+  // The text ends with a line end, so the last piece is not a line.
+  if lines.last() is Some("") {
+    lines.pop() |> ignore
+  }
+  let buf = StringBuilder()
+  buf.write_string("\{indent}\"\"\"\n")
+  for line in lines {
+    if line.is_empty() {
+      buf.write_string("\n")
+    } else {
+      buf.write_string("\{indent}\{line}\n")
+    }
+  }
+  buf.write_string("\{indent}\"\"\"")
+  buf.to_string()
+}
+
+///|
+/// The features that run the project of the release check with a program that
+/// `moon` builds: the scenario of the command, and the launch scenarios.
+let smoke_features : ReadOnlyArray[String] = [
+  "../tests/cli-acceptance/features/extension-classifiers.feature", "../tests/launch-acceptance/features/extensions.feature",
+]
+
+///|
+/// A change of a file of the project needs the same change in each feature.
+/// The test finds the text of each file in each feature. It does not find a
+/// change of a feature that keeps a second copy of the old text.
+async test "each feature of the release check project has the text of each file of the project" {
+  for feature in smoke_features {
+    let text = @fs.read_file(feature).text().replace_all(old="\r\n", new="\n")
+    let missing : Array[String] = smoke_files
+      .iter()
+      .filter(file => !text.contains(doc_string_of(file.1)))
+      .map(file => file.0)
+      .collect()
+    @expect.expect((feature, missing)).to_equal((feature, []))
+  }
+}
+
+///|
+test "the doc string of a feature has each line of a text after six spaces" {
+  @expect.expect(doc_string_of("a\n\n  b\n"))
+  .to_equal("      \"\"\"\n      a\n\n        b\n      \"\"\"")
 }
 
 ///|

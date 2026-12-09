@@ -376,9 +376,14 @@ jobs:
           set -euo pipefail
           bin="$PWD/smoke/mission-control"
           cd extension-smoke
-          # The release note 1.5 has an error finding, so the command exits with 1.
-          out="$("$bin" kb validate docs --format jsonl || true)"
+          # The release note 1.5 has an error finding, so the command exits with 1. A different exit code is a
+          # failure of the program, also when its lines are correct: for example an end by a signal after the last line.
+          status=0
+          out="$("$bin" kb validate docs --format jsonl)" || status=$?
           echo "$out"
+          if [ "$status" -ne 1 ]; then
+            echo "::error::kb validate ended with the exit code $status, and the check needs 1"; exit 1
+          fi
           refusals="rego-classifier-failed extension-unavailable extension-stopped rule-pack-invalid config-invalid"
           for rule in $refusals; do
             if grep -q "$rule" <<<"$out"; then
