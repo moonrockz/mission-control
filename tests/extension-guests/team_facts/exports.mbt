@@ -55,32 +55,44 @@ fn request_view() -> Json? {
 }
 
 ///|
+/// The text of each line of the view, by the place where the line starts. The
+/// guest reads the lines one time, so the work of a request grows with its
+/// size, and not with the number of its paragraphs times the number of its
+/// lines.
+fn line_texts(lines : Array[Json]) -> Map[Double, String] {
+  let texts : Map[Double, String] = {}
+  for line in lines {
+    guard field(line, "start") is Some(Number(start, ..)) &&
+      field(line, "text") is Some(String(text)) &&
+      !texts.contains(start) else {
+      continue
+    }
+    texts[start] = text
+  }
+  texts
+}
+
+///|
 /// The facts of a paragraph: its first line is the line that starts where the
 /// paragraph starts.
 fn facts_of_paragraph(
   key : String,
   start : Double,
-  lines : Array[Json],
+  texts : Map[Double, String],
 ) -> Array[Json] {
-  for line in lines {
-    guard field(line, "start") is Some(Number(line_start, ..)) &&
-      line_start == start &&
-      field(line, "text") is Some(String(text)) else {
-      continue
-    }
-    guard ticket_length(text) is Some(length) else { return [] }
-    return [
-      { "part": Json::string(key), "key": "type", "value": "Fix" },
-      {
-        "part": Json::string(key),
-        "start": Json::number(start),
-        "end": Json::number(start + length.to_double()),
-        "key": "ticket",
-        "value": Json::string(text[:length].to_owned()),
-      },
-    ]
+  guard texts.get(start) is Some(text) && ticket_length(text) is Some(length) else {
+    return []
   }
-  []
+  [
+    { "part": Json::string(key), "key": "type", "value": "Fix" },
+    {
+      "part": Json::string(key),
+      "start": Json::number(start),
+      "end": Json::number(start + length.to_double()),
+      "key": "ticket",
+      "value": Json::string(text[:length].to_owned()),
+    },
+  ]
 }
 
 ///|
@@ -97,6 +109,7 @@ pub fn classify_v1() -> Int32 {
     @guest.report_error("the view has no parts or no lines")
     return 1
   }
+  let texts = line_texts(lines)
   let facts : Array[Json] = []
   for part in parts {
     guard field(part, "kind") is Some(String("paragraph")) &&
@@ -104,7 +117,7 @@ pub fn classify_v1() -> Int32 {
       field(part, "start") is Some(Number(start, ..)) else {
       continue
     }
-    facts.append(facts_of_paragraph(key, start, lines))
+    facts.append(facts_of_paragraph(key, start, texts))
   }
   let reply : Json = { "facts": Json::array(facts) }
   @guest.reply_text(reply.stringify())
