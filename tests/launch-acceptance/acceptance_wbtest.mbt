@@ -4,7 +4,7 @@ let features : Array[String] = [
   "launch-acceptance/features/access.feature", "launch-acceptance/features/projects.feature",
   "launch-acceptance/features/launch.feature", "launch-acceptance/features/project_commands.feature",
   "launch-acceptance/features/workspace_commands.feature", "launch-acceptance/features/logging.feature",
-  "launch-acceptance/features/agents.feature",
+  "launch-acceptance/features/agents.feature", "launch-acceptance/features/extensions.feature",
 ]
 
 ///|
@@ -12,15 +12,29 @@ fn options() -> @moonspec.RunOptions {
   let options = @moonspec.RunOptions::RunOptions(
     features.map(f => @moonspec.FeatureSource::File(f)),
   )
-  // Windows has no file modes, no signals and no `script`.
+  // Windows has no file modes, no signals and no `script`. Only the native form of the
+  // command has an extension host, so some scenarios are for one form. Moonspec reads a
+  // tag as an identifier, so a tag has no hyphen.
   options.skip_tags([
     if @async.platform is Windows {
       "@unix"
     } else {
       "@windows"
     },
+    if command_is_wasm() {
+      "@native_form"
+    } else {
+      "@wasm_form"
+    },
   ])
   options
+}
+
+///|
+/// True when the command of this run is the wasm form, which `moonrun` runs.
+fn command_is_wasm() -> Bool {
+  @env.get_env_var("MISSION_CONTROL_TEST_CLI") is Some(path) &&
+  path.has_suffix(".wasm")
 }
 
 ///|

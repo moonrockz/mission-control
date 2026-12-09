@@ -1,40 +1,11 @@
 pkgtype(kind: "executable")
 
 import {
-  "moonrockz/mission-control-contracts" @contracts,
-  "moonrockz/mission-control-contracts/app",
-  "moonrockz/mission-control-cli/command",
-  "moonrockz/mission-control-cli/archives",
-  "moonrockz/mission-control-cli/downloads",
-  "moonrockz/mission-control-cli/output",
-  "moonrockz/mission-control-cli/settings",
-  "moonrockz/mission-control-server" @server,
-  "moonrockz/mission-control-desktop" @desktop,
-  "moonrockz/mission-control-server/core",
-  "moonrockz/okf",
-  "moonrockz/okf/fs" @okf_fs,
-  "moonrockz/okf/packs",
-  "moonrockz/okf/provider",
-  "moonrockz/moon-lander-config" @config,
-  "moonrockz/moon-lander-core" @lander_core,
-  "moonrockz/moon-lander-logging" @logging,
-  "moonrockz/moon-lander-logging/rolling",
-  "moonrockz/moon-lander-logging-hosting-async" @sinks,
-  "moonrockz/moon-lander-logging-hosting-async/runtime",
-  "bobzhang/open_in_browser",
-  "moonbitlang/async",
-  "moonbitlang/async/fs",
-  "moonbitlang/async/os_error",
-  "moonbitlang/async/process",
-  "moonbitlang/core/async/stdio",
-  "moonbitlang/async/types",
-  "moonbitlang/core/encoding/utf8",
-  "moonbitlang/core/env",
+  "moonrockz/mission-control-cli/shell",
 }
 
-// The executable reads bundles and configuration files through the OKF file
-// store (`moonrockz/okf/fs`), and it runs the server. Both support native and wasm
-// only. The shipped forms are the native release binaries and `moonx` (wasm). The pure
-// command packages under apps/cli build on all four targets.
+// The wasm form of the command, which `moonx` runs. It is this package, so the name of the
+// module runs it. It has no engine for the module of an extension. The native form is
+// `apps/cli/native`, which has the engine. All of the code is in `apps/cli/shell`.
 
-supported_targets = "native+wasm"
+supported_targets = "wasm"

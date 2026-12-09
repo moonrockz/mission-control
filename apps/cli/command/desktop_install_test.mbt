@@ -385,6 +385,7 @@ async test "an archive has one line that changes in a terminal" {
       ..fake.host(working_dir="/w"),
       desktop_app: (_, _) => item.0,
       stderr_is_terminal: true,
+      extension_host: None,
     })
     |> ignore
     assert_eq(

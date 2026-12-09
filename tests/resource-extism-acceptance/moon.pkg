@@ -1,0 +1,18 @@
+import {
+  "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/x/crypto",
+  "moonrockz/expect",
+  "moonrockz/extism/engine",
+  "moonrockz/moonspec",
+  "moonrockz/resource-extism" @host,
+  "moonrockz/resource/extension",
+  "moonrockz/resource/text",
+  "moonrockz/resource/view",
+} for "wbtest"
+
+// The host has the C code of the engine, so the suite runs on native only.
+// The smoke tests run it on Linux, Windows and macOS.
+
+supported_targets = "native"

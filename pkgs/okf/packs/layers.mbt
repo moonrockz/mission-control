@@ -68,6 +68,13 @@ pub fn PlanProblem::PlanProblem(
 }
 
 ///|
+/// The problem of an extension of a rule plan. It names the extension in the
+/// place of a file.
+pub fn PlanProblem::of_extension(problem : ExtensionProblem) -> PlanProblem {
+  { file: "extension \{problem.extension()}", reason: problem.reason(), }
+}
+
+///|
 /// The policy root: the configuration. Only this layer marks rules as
 /// overridable or grants the lower-facts permit by rule name, and it can
 /// change any rule.
@@ -522,7 +529,7 @@ priv struct ActiveEntry {
 /// definitions, and the findings of the merge.
 struct RulePlan {
   rules : ReadOnlyArray[PlannedRule]
-  /// The four rules of the merge itself, in merge order, with their steps.
+  /// The rules of the merge itself, in merge order, with their steps.
   merge_rules : ReadOnlyArray[PlannedRule]
   /// Typed merge problems that have no planned rule to own a step.
   problems : ReadOnlyArray[MergeProblem]
@@ -551,6 +558,12 @@ struct RulePlan {
   failed_root_sources : ReadOnlyArray[PlanProblem]
   /// Configuration files that could not be read or parsed.
   config_problems : ReadOnlyArray[PlanProblem]
+  /// The extensions that the plan uses, in the order of the names, with the
+  /// answer of the source for each pair of a name and a rule layer.
+  extensions : ReadOnlyArray[PlannedExtension]
+  /// The bundles for whose documents the plan calls an extension, or `None`
+  /// for each document.
+  scope : ReadOnlyArray[@okf.BundleLabel]?
 }
 
 ///|
@@ -620,19 +633,26 @@ fn policy_rules() -> Array[(@okf.RuleName, @okf.Severity)] {
     (rule_disabled(), Info),
     (rule_pack_invalid(), Error),
     (rule_rego_classifier_failed(), Error),
+    (rule_extension_unavailable(), Error),
+    // The last rule of the last rule set: it asks each call port after each
+    // other rule of the plan ran.
+    (rule_extension_stopped(), Error),
   ]
 }
 
 ///|
 /// True when `name` is one of the rules of the merge itself
-/// (`rule-override-refused`, `rule-disabled`, `rule-pack-invalid`, or
-/// `rego-classifier-failed`). Such rules never become scoring rules, never take
-/// points, and never create rule problems.
+/// (`rule-override-refused`, `rule-disabled`, `rule-pack-invalid`,
+/// `rego-classifier-failed`, `extension-unavailable`, or `extension-stopped`).
+/// Such rules never become scoring rules, never take points, and never create
+/// rule problems from their findings.
 pub fn is_merge_rule(name : @okf.RuleName) -> Bool {
   name == rule_override_refused() ||
   name == rule_disabled() ||
   name == rule_pack_invalid() ||
-  name == rule_rego_classifier_failed()
+  name == rule_rego_classifier_failed() ||
+  name == rule_extension_unavailable() ||
+  name == rule_extension_stopped()
 }
 
 ///|
@@ -730,6 +750,10 @@ fn merge_rule_description(name : @okf.RuleName) -> String? {
     Some("Reports a rule pack or policy file that is not valid.")
   } else if name == rule_rego_classifier_failed() {
     Some("Reports a Rego classifier that failed to run.")
+  } else if name == rule_extension_unavailable() {
+    Some("Reports an extension that the rules use and that is unavailable.")
+  } else if name == rule_extension_stopped() {
+    Some("Reports an extension that its host stopped.")
   } else {
     None
   }
@@ -1666,6 +1690,11 @@ fn vocabulary_for_rule(
 /// `builtin` are the rule sets that always run, such as OKF conformance and
 /// the advisory rules; they are overridable. The same input always gives the
 /// same plan.
+///
+/// `extension_uses` are the pairs of an extension and a rule layer that the
+/// caller found in the rule sources. The merge asks `extensions` one time for
+/// each pair. A plan with a `scope` calls an extension only for a document of
+/// a bundle of the scope.
 pub fn RulePlan::merge(
   builtin : ArrayView[@okf.RuleSet],
   root : PolicyLayer,
@@ -1675,6 +1704,9 @@ pub fn RulePlan::merge(
     (@view.Fact, @view.FactOrigin),
   ] = (_, _) => [],
   limits~ : RegoClassifierLimits = RegoClassifierLimits::default(),
+  extensions~ : ExtensionSource = ExtensionSource::none(),
+  extension_uses~ : ArrayView[ExtensionUse] = [],
+  scope? : ArrayView[@okf.BundleLabel],
 ) -> RulePlan {
   let layer_origins : Array[LayerOrigin] = [PolicyRoot]
   for layer in layers {
@@ -2012,6 +2044,8 @@ pub fn RulePlan::merge(
     issue_files: ReadOnlyArray::from_array(m.issue_files),
     failed_root_sources: ReadOnlyArray::from_array(m.failed_root_sources),
     config_problems: [],
+    extensions: plan_extensions(extensions, extension_uses),
+    scope: scope.map(labels => ReadOnlyArray::from_array(labels)),
   }
 }
 
@@ -2143,16 +2177,17 @@ fn RulePlan::has_rego_or_profile_classifier_for(
 
 ///|
 /// Every rule of the plan, in the order the layers defined them, with the
-/// rules that do not run. Does not include the four rules of the merge itself
+/// rules that do not run. Does not include the rules of the merge itself
 /// (see `RulePlan::merge_rules`).
 pub fn RulePlan::rules(self : RulePlan) -> ReadOnlyArray[PlannedRule] {
   self.rules
 }
 
 ///|
-/// The four rules of the merge itself (`rule-override-refused`,
-/// `rule-disabled`, `rule-pack-invalid`, and `rego-classifier-failed`), in
-/// merge order, with their policy-root and lower-layer steps.
+/// The rules of the merge itself (`rule-override-refused`, `rule-disabled`,
+/// `rule-pack-invalid`, `rego-classifier-failed`, `extension-unavailable`, and
+/// `extension-stopped`), in merge order, with their policy-root and
+/// lower-layer steps.
 pub fn RulePlan::merge_rules(self : RulePlan) -> ReadOnlyArray[PlannedRule] {
   self.merge_rules
 }
@@ -2202,8 +2237,9 @@ pub fn RulePlan::with_configuration_problem(
 }
 
 ///|
-/// All plan-level loading problems: failed policy-root sources followed by
-/// configuration problems.
+/// All plan-level problems: failed policy-root sources, then configuration
+/// problems, then each used extension that is unavailable, then each call port
+/// that its host stopped. The last group is empty before a validation ran.
 pub fn RulePlan::plan_problems(self : RulePlan) -> ReadOnlyArray[PlanProblem] {
   let out : Array[PlanProblem] = []
   for p in self.failed_root_sources {
@@ -2211,6 +2247,12 @@ pub fn RulePlan::plan_problems(self : RulePlan) -> ReadOnlyArray[PlanProblem] {
   }
   for p in self.config_problems {
     out.push(p)
+  }
+  for problem in self.unusable_extensions() {
+    out.push(PlanProblem::of_extension(problem))
+  }
+  for problem in self.stopped_extensions() {
+    out.push(PlanProblem::of_extension(problem))
   }
   ReadOnlyArray::from_array(out)
 }
@@ -2289,6 +2331,22 @@ fn RulePlan::rule_sets_with_views(
           }
         }
         out
+      })
+    } else if name == rule_extension_unavailable() {
+      @okf.Rule::Rule(name, severity, _ => {
+        self
+        .unusable_extensions()
+        .iter()
+        .map(problem => @okf.Issue::config(problem.message()))
+        .collect()
+      })
+    } else if name == rule_extension_stopped() {
+      @okf.Rule::Rule(name, severity, _ => {
+        self
+        .stopped_extensions()
+        .iter()
+        .map(problem => @okf.Issue::config(problem.message()))
+        .collect()
       })
     } else {
       @okf.Rule::Rule(name, severity, _ => {

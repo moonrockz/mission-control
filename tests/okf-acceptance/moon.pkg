@@ -5,6 +5,7 @@ import {
   "moonrockz/okf/edit",
   "moonrockz/okf/packs",
   "moonrockz/okf/scoring",
+  "moonrockz/resource/extension",
   "moonrockz/resource/text",
   "moonrockz/resource/view",
   "moonrockz/moonspec/async" @moonspec,

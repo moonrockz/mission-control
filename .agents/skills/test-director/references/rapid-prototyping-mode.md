@@ -61,9 +61,9 @@ In every status update or handoff while in `Rapid Prototyping` mode, state:
 - When you need real browser verification, rebuild only the web bundle and native CLI, then run **Chromium only** with a targeted test grep against `tests/launch-browser`:
   ```shell
   mise run web:bundle
-  mise exec -- moon build apps/cli --target native --release
+  mise exec -- moon build apps/cli/native --target native --release
   NODE_PATH="$(mise where npm:@playwright/test)/lib/node_modules" \
-  MISSION_CONTROL_TEST_CLI="$(pwd)/_build/native/release/build/moonrockz/mission-control-cli/mission-control-cli.exe" \
+  MISSION_CONTROL_TEST_CLI="$(pwd)/_build/native/release/build/moonrockz/mission-control-cli/native/native.exe" \
   mise exec -- playwright test -c tests/launch-browser/playwright.config.cjs --project=chromium -g "<pattern>"
   ```
 - Defer WebKit, Firefox, `tests/okf-browser`, and `tests/rego-wasm-sdk/browser` until graduation.

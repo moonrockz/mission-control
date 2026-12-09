@@ -18,6 +18,7 @@ import {
   "moonrockz/okf/packs",
   "moonrockz/okf/scoring",
   "moonrockz/resource",
+  "moonrockz/resource/extension",
   "moonrockz/resource/store",
   "moonrockz/resource/text",
   "moonrockz/resource/view",

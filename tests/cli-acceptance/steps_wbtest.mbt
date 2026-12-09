@@ -72,7 +72,10 @@ fn configure_steps(world : CliWorld, setup : @moonspec.Setup) -> Unit {
     let key = inputs.key()
     match phase.val {
       Record => recorded[key] = inputs
-      Check => world.outcome = outcomes.get(key)
+      Check => {
+        world.outcome = outcomes.get(key)
+        world.effects = effects.get(key)
+      }
     }
   })
   setup.then1("the exit code is {int}", (code : Int32) => {
@@ -190,6 +193,16 @@ fn configure_steps(world : CliWorld, setup : @moonspec.Setup) -> Unit {
     @expect.expect(stdout_lines(o).join("\n").contains(text), label=text).to_equal(
       false,
     )
+  })
+  setup.then1("the command reads no content of the file {string}", (
+    path : String,
+  ) => {
+    guard world.side_effects() is Some(found) else { return }
+    @expect.expect(found.reads.get(path).unwrap_or(0), label=path).to_equal(0)
+  })
+  setup.then0("the extension host of the program gets no module", () => {
+    guard world.side_effects() is Some(found) else { return }
+    @expect.expect(found.loads).to_equal(0)
   })
   setup.then1("JSONL records include a {string} record", (key : String) => {
     guard world.result() is Some(o) else { return }

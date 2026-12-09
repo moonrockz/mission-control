@@ -1,0 +1,13 @@
+// A guest that has only the export `classify_v1`. The host tests call the
+// export `outline_v1` of it, which it does not have.
+import {
+  "moonrockz/mission-control-tests/extension-guests/guest",
+}
+
+supported_targets = "wasm"
+
+pkgtype(kind: "foreign_library")
+
+options(
+  link: { "wasm": { "export-memory-name": "memory" } },
+)

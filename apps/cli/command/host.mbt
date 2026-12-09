@@ -35,6 +35,9 @@ pub(all) struct Host {
   write : async (Out) -> Unit noraise
   /// True when a person sees the standard error in a terminal.
   stderr_is_terminal : Bool
+  /// The host that loads the module of an extension. A form of the program without an engine
+  /// has none, and each extension is then unavailable.
+  extension_host : &@extension.ExtensionHost?
 }
 
 ///|

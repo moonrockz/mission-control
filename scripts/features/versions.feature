@@ -107,12 +107,12 @@ Feature: One version across the workspace
     Then the mismatches are "b/moon.mod: found 0.1.0, expected 0.0.1"
 
   Scenario: A version string in a source file
-    Given a file "apps/cli/cli_wbtest.mbt" with the text:
+    Given a file "apps/cli/shell/cli_wbtest.mbt" with the text:
       """
       inspect(@contracts.version(), content="0.1.0")
       """
     When I look for versions other than "0.0.1"
-    Then the mismatches are "apps/cli/cli_wbtest.mbt: found 0.1.0, expected 0.0.1"
+    Then the mismatches are "apps/cli/shell/cli_wbtest.mbt: found 0.1.0, expected 0.0.1"
 
   Scenario: An unrelated version-like string in a version file is left alone
     Given a file "pkgs/contracts/contract.mbt" with the text:
@@ -127,7 +127,7 @@ Feature: One version across the workspace
     Then the mismatches are "pkgs/contracts/contract.mbt: found 0.1.0, expected 0.0.1"
 
   Scenario: Set changes only the version of a version file
-    Given a file "apps/cli/cli_wbtest.mbt" with the text:
+    Given a file "apps/cli/shell/cli_wbtest.mbt" with the text:
       """
       inspect("1.0.0", content="1.0.0")
       inspect(@contracts.version(), content="0.1.0")

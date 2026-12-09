@@ -416,6 +416,7 @@ async fn App::read_rule_plan(
     dictionary=empty_dict,
     limits=self.classifier_limits.val,
     on_policy_file_read?=self.on_policy_file_read.val,
+    extensions=self.extensions,
   )
 
   // Validate scope against workspace-tree bundles before doing extra work so

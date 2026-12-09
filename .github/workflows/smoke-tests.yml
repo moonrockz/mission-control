@@ -98,6 +98,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: moon test tests/runs-acceptance --deny-warn --target native
 
+      # The engine of the extension host is C code, which each system compiles in its own way.
+      - name: Test the extension host with the real engine
+        if: ${{ !cancelled() }}
+        run: moon test tests/resource-extism-acceptance --deny-warn --target native
+
   # The desktop app has its own moon.work, so only this job sees it on macOS and Windows. The
   # job checks the types and the C files, and builds no app: with PROTON_CEF_SETUP_BOOTSTRAP the
   # prebuild of Proton needs no CEF SDK. Each system has its own part of message_box.c.
