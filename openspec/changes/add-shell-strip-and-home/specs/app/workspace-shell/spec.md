@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Left strip of icons
-The UI SHALL show a narrow strip of icons at the left edge with the items `Home`, `Products`, `Intent`, `Delivery`, a divider, `Knowledge`, `Agents` and `Process`, and `Settings` at its bottom, which opens the Settings overlay. Each item SHALL have an accessible name, SHALL show its name and key in a tooltip, and the selected item SHALL be marked as the current page.
+The UI SHALL show a narrow strip of icons at the left edge with the items `Home`, `Products`, `Intent`, `Delivery`, a divider, `Knowledge`, `Agents` and `Process`, and at its bottom `Settings`, which opens the Settings overlay, and the account item. Each item SHALL have an accessible name, SHALL show its name and key in a tooltip, and the selected item SHALL be marked as the current page.
 
 #### Scenario: Items and divider
 - **WHEN** a user opens Mission Control

@@ -13,6 +13,13 @@ The contracts SHALL give one typed definition of the command `list_runs`, which 
 - **WHEN** the UI and the CLI ask for the runs of the same project at the same time
 - **THEN** both get the same runs from the same server operation
 
+### Requirement: Profiles command
+The contracts SHALL give one typed definition of the command `list_profiles`, which takes no argument and returns the profiles, each with its source, and the default profile.
+
+#### Scenario: Profiles reply round-trip
+- **WHEN** the server encodes a `list_profiles` reply as JSON and the UI decodes it
+- **THEN** the decoded value equals the server value
+
 ### Requirement: Order of runs
 The contracts SHALL give one order of runs: by health in the order `Off plan`, `Stuck`, `Drifting`, `On plan`, `Idle`, then by the time of the last commit, newest first, then by name.
 

@@ -109,7 +109,7 @@ Failure: when a call of phase 1 fails, the reply is unavailable with the reason.
 
 ### RUN-3. `gh` with a cache of 60 s
 
-The server adds `gh` to the allowed tools, but `RealMachine::run` accepts `gh` only when its first two arguments are `pr list`. Each other use of `gh` is refused as a tool outside the list. It runs two calls in the project folder:
+The server adds `gh` to the allowed tools, but `RealMachine::run` accepts `gh` only when its first two arguments are `pr list` or `auth status` (ACC-1). Each other use of `gh` is refused as a tool outside the list. It runs two calls in the project folder:
 
 ```text
 gh pr list --state open --limit 100 --json number,title,headRefName,isDraft,isCrossRepository,url
@@ -177,7 +177,7 @@ Alternative: replace `Perspective` with `StripItem`. It changes 37 reads and the
 | Intent, Knowledge | The projects and workspaces of today | The perspective of today |
 | Delivery | The runs of the open project | Build or Review |
 
-The rules of today for the primary sidebar (hide with Ctrl+B or Cmd+B, the width, the sheet on a small window) apply to each list column. `Settings` moves from the top bar to the bottom of the strip. The status of the server stays in the status bar, and the strip has no account item, because Mission Control has no user account. The Agents drawer of today stays in the top bar. The strip item `Agents` shows a placeholder and does not open the drawer, so that a strip item always selects a view.
+The rules of today for the primary sidebar (hide with Ctrl+B or Cmd+B, the width, the sheet on a small window) apply to each list column. `Settings` moves from the top bar to the bottom of the strip, above the account item (ACC-2). The status of the server stays in the status bar. The Agents drawer of today stays in the top bar. The strip item `Agents` shows a placeholder and does not open the drawer, so that a strip item always selects a view.
 
 In Delivery, the list column needs the runs of the open project. The UI uses the same `list_runs` reply as Home and keeps it in the model for each project.
 
@@ -205,6 +205,32 @@ For this repository the server reads Git each 30 s while Home is visible: about 
 
 New 24x24 SVG files in `apps/web/assets/svg/icons/` for Home, Products, Intent, Agents and Process. Delivery and Knowledge use the `Branch` and `BookOpen` icons of today. The strip is a `nav` with the label `Main`. Each item is a button with an accessible name, a tooltip with its name and key, and `aria-current="page"` when it is selected. A health has text next to its color, so color is not the only signal. Each pair of colors keeps the contrast of the theme laws.
 
+### ACC-1. Profiles behind one abstraction
+
+Mission Control has no user accounts. The strip still gets an account item, so that the layout of decision 0020 is complete and a later account model has a place. The item shows a profile from the identities that this computer already has.
+
+The server core gets a trait `ProfileSource` with one method that returns an `@core.Inquiry` of an optional profile. Three implementations read the sources:
+
+| Source | Read | Gives |
+| --- | --- | --- |
+| `GitHubProfileSource` | `gh auth status --active --hostname github.com --json hosts` | the `login` of the active account |
+| `GitProfileSource` | `git config --global --get user.name` and `user.email` | the name and the email |
+| `LocalProfileSource` | the environment variable `USER`, or `USERNAME` on Windows | the user name |
+
+The JSON of `gh auth status` has the fields `active`, `gitProtocol`, `host`, `login`, `scopes`, `state` and `tokenSource`, and no token (measured with `gh` 2.106.1). The server parses only `login` and `state`, and it never passes `--show-token`. The machine accepts `gh auth status` and refuses each other `auth` command.
+
+The handler of `list_profiles` runs the sources in parallel, in the order of the table, and marks the first profile as the default. The reply is cached for 5 minutes. A source that fails gives no profile, not an error, because the `Local` source always gives one.
+
+The contract has `Profile = { id, display_name, detail : String?, source : GitHub | Git | Local }`. The `id` is the source and the identity, for example `github:octocat`, so the UI can keep a choice. A later account model adds a source or replaces the trait. The UI and the contract do not change.
+
+Alternative: read the name from the comment actor of today (`git config user.email` in the workspace). It gives an email and no name, it depends on the open workspace, and it would tie the placeholder to the comments.
+
+### ACC-2. Account item and menu
+
+The account item is the last item of the strip. It shows the initials of the active profile in a circle. Its menu is a `@rui` popover with one radio item for each profile (name, source, email for Git), and the text "Accounts are not ready. A profile only changes this item." The UI keeps the `id` of the chosen profile in browser storage, as it keeps the choice of the primary sidebar. It asks for the profiles one time when the page connects.
+
+The profile changes nothing else (spec "Profile has no effect on data"). The comment author stays the Git identity of the workspace. The follow-up issue #125 decides how an account changes data.
+
 ### CLI-1. The `run list` command
 
 The command follows `workspace list`: the words in the contract (`Run(List)`, Proton ID `mission-control.run.list`), the parse in `apps/cli/request`, the call in `apps/cli/command`, the usage text, a `DeliveryRun` record with the key `delivery.run` in `apps/cli/output/record.mbt`, and the schema `apps/cli/schemas/delivery.run/0.1.json`. The key cannot be `run`: the JSONL contract reserves `run` for a later run ID of the command, and `Line::parse` drops a reserved key. The text form is one row for each run, in the order of the reply. A reply with `Unknown` pull requests writes its reason to standard error and exits with 0.
@@ -214,8 +240,9 @@ The command follows `workspace list`: the words in the contract (`Run(List)`, Pr
 | Risk | Mitigation |
 | --- | --- |
 | A repository with hundreds of remote branches makes phase 2 slow. | `--no-merged` drops merged branches in one call. The reply time is measured in the acceptance tests on a repository with 60 branches, and the limit of 8 tools at a time keeps the load bounded. |
-| Process start is slower on Windows, and CI does not measure it. | A step in `.github/workflows/smoke-tests.yml` runs `run list` on a small repository on each system and prints the time (task 8.2). A slow result opens an issue, not a failure. |
-| `gh` in the allowed tools could run a command that writes to GitHub. | `RealMachine::run` accepts `gh` only with `pr list`. A unit test checks that `gh pr merge` and `gh api` are refused. |
+| Process start is slower on Windows, and CI does not measure it. | A step in `.github/workflows/smoke-tests.yml` runs `run list` on a small repository on each system and prints the time (task 9.2). A slow result opens an issue, not a failure. |
+| `gh` in the allowed tools could run a command that writes to GitHub or prints a token. | `RealMachine::run` accepts `gh` only with `pr list` or `auth status`. Unit tests check that `gh pr merge`, `gh api`, `gh auth token` and `gh auth status --show-token` are refused. |
+| The email of the Git identity shows in the page. | The page is the local page of the person, behind the access token of the server. The email shows only in the open menu, not in the tooltip. |
 | `gh` has a rate limit of the GitHub API. | Two calls each 60 s for each project are far below the limit of 5,000 calls each hour. |
 | The health rules are a first guess and can mark good work as off plan. | The thresholds are constants in one place, and the CLI shows the numbers behind each health. |
 | The keys `2` to `4` change their meaning. | The release notes and `docs/guides/web-ui.md` say it. The tooltip of each item shows its key. |

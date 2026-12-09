@@ -11,6 +11,7 @@ This change gives the owner that place. The UI gets a left strip of icons, and H
 - **A left strip of icons** in place of the perspective switch of the top bar. The items are Home, Products, Intent, Delivery, a divider, Knowledge, Agents and Process. Settings is at the bottom and moves there from the top bar. Intent opens the `Plan` perspective, Delivery opens `Build`, and Knowledge opens `Knowledge`.
 - **Review is a view of Delivery.** Delivery shows a switch between `Build` and `Review`. Review has no strip item.
 - **The keys `1` to `7`** select the strip items in their order from the top. **BREAKING** for a person who uses the keys of today: `2`, `3` and `4` no longer select `Build`, `Review` and `Knowledge`.
+- **An account item** at the bottom of the strip, as a placeholder. It shows a profile from the identities of this computer: the GitHub login of `gh`, the Git identity and the user of the operating system. A new app command `list_profiles` gives them through one abstraction, so a later account model can replace the sources. The person selects the active profile in a menu.
 - **The primary sidebar becomes the list column of the selected strip item.** Home lists its views. Delivery lists the runs. Intent and Knowledge keep the project list of today. Products, Agents and Process show a placeholder.
 - **Back and Forward and the URL know the strip.** A step to Home is a step in the history, and `#/home` opens Home.
 - **Home opens on Today:** four numbers (Action items, Runs in flight, Off plan, Open pull requests), the table "Work in flight", the panel "Action items" and the panel "Recent".
@@ -28,7 +29,8 @@ This change gives the owner that place. The UI gets a left strip of icons, and H
 - The Products, Agents and Process views. Their strip items open a placeholder. The Agents drawer of today stays in the top bar.
 - A change of the draft check `checks/drafts/delivery-convergence/check.mbtx`. It keeps its own copy of the counting rules until it can import the published package of the server. The runs count lines under `openspec/changes/archive/` as delivery lines, and the check does not yet. The follow-up that makes the check import the package removes this difference.
 - A change of the dock slots other than the primary sidebar.
-- The account at the bottom of the strip (decision 0020). Mission Control has no user account yet. The status of the server stays in the status bar of today.
+- A real account model: sign-in, accounts for a team, and a profile that changes data, such as the author of a comment. Follow-up issue #125.
+- The status of the server in the strip. It stays in the status bar of today.
 
 ## Capabilities
 
@@ -36,11 +38,12 @@ This change gives the owner that place. The UI gets a left strip of icons, and H
 - `app/runs`: How the server derives the runs of a project from Git, OpenSpec changes and pull requests, and how it gives their size, their idle time and their health.
 - `app/home`: The Home item of the strip and its Today view.
 - `cli/run`: The `mission-control run` command.
+- `app/account`: The placeholder account item and its profiles from Git, GitHub and the operating system.
 
 ### Modified Capabilities
 - `app/workspace-shell`: "Non-overlapping top-bar workspace switcher" no longer names `Settings` in the top bar. "Activity perspectives" changes to the left strip, the Delivery switch and the keys `1` to `7`. "Back and Forward navigation history" includes the strip. "Four-slot workbench dock layout" names the primary sidebar as the list column of the strip item.
 - `app/ui`: "Primary sidebar" becomes the list column of the selected strip item.
-- `contracts/commands`: new requirements "Runs command" and "Order of runs", and the `run` noun in "Command tree".
+- `contracts/commands`: new requirements "Runs command", "Profiles command" and "Order of runs", and the `run` noun in "Command tree".
 - `cli/jsonl-output`: a new requirement "Delivery run record type" for the `delivery.run` record.
 
 ## Tracking
@@ -54,10 +57,10 @@ This change gives the owner that place. The UI gets a left strip of icons, and H
 
 Published modules:
 
-- `moonrockz/mission-control-contracts`: the command `list_runs`, the reply types of a run, the order of runs, and the `run` words of the CLI contract.
-- `moonrockz/mission-control-server`: a new pure package for the run rules, the handler of `list_runs`, the parallel reads, the `gh` cache, `gh pr list` as the only allowed use of `gh`, and fixed settings for each tool process (no terminal input, no console window, no prompt).
+- `moonrockz/mission-control-contracts`: the commands `list_runs` and `list_profiles`, the reply types of a run and of a profile, the order of runs, and the `run` words of the CLI contract.
+- `moonrockz/mission-control-server`: a new pure package for the run rules, the handler of `list_runs`, the parallel reads, the `gh` cache, `gh pr list` and `gh auth status` as the only allowed uses of `gh`, the profile sources behind one trait, and fixed settings for each tool process (no terminal input, no console window, no prompt).
 - `moonrockz/mission-control-cli`: the `run list` command, its usage text, the `delivery.run` record and its JSON schema.
-- `moonrockz/mission-control-web`: the strip, the list column, Home, the Delivery switch, the keys, the route and the history. New icons in `apps/web/assets/svg/icons/`. The bundle `pkgs/server/ui/bundle.mbt` is made again.
+- `moonrockz/mission-control-web`: the account item and its menu, the strip, the list column, Home, the Delivery switch, the keys, the route and the history. New icons in `apps/web/assets/svg/icons/`. The bundle `pkgs/server/ui/bundle.mbt` is made again.
 
 Other effects:
 

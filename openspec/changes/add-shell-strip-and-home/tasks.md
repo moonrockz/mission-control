@@ -1,6 +1,6 @@
 # Tasks
 
-The groups are in the order of their dependencies. Groups 1 to 4 give the runs without a UI. Groups 5 to 8 give the strip and Home on top of them. Each group lands its own tests and documents.
+The groups are in the order of their dependencies. Groups 1 to 5 give the runs and the profiles without a UI, except the account item. Groups 6 to 9 give the strip and Home on top of them. Each group lands its own tests and documents.
 
 ## 1. Rules of a run (pure core)
 
@@ -15,49 +15,56 @@ The groups are in the order of their dependencies. Groups 1 to 4 give the runs w
 
 ## 3. Derivation on the server
 
-- [ ] 3.1 Change `RealMachine::run` in `pkgs/server/machine.mbt`: an empty standard input, `GH_PROMPT_DISABLED=1` and `GIT_TERMINAL_PROMPT=0`, `no_console_window=true`, and `gh` allowed only with the arguments `pr list` (design RUN-3). Verify with unit tests that `gh pr merge`, `gh api` and an unknown tool are refused and that `gh pr list` is accepted.
+- [ ] 3.1 Change `RealMachine::run` in `pkgs/server/machine.mbt`: an empty standard input, `GH_PROMPT_DISABLED=1` and `GIT_TERMINAL_PROMPT=0`, `no_console_window=true`, and `gh` allowed only with `pr list` or `auth status` without `--show-token` (design RUN-3, ACC-1). Verify with unit tests that `gh pr merge`, `gh api`, `gh auth token`, `gh auth status --show-token` and an unknown tool are refused, and that `gh pr list` and `gh auth status` are accepted.
 - [ ] 3.2 Add the plans of phase 1 and phase 2 as lists of independent `@core.Inquiry` values, with the commands of design RUN-2 and RUN-4 (`symbolic-ref --short refs/remotes/origin/HEAD`, `reflog --date=unix --format=%gd`, `ls-tree -d --name-only <base> openspec/changes/`, object IDs and `--` in phase 2, the fixed `-c` settings), the reads for the changes with no branch, and the fold of the answers into `ProjectRuns`. Treat `merge-base` exit 1 as an orphan branch and a missing `tasks.md` as 0 of 0 tasks. Verify with fake-machine tests for each scenario of "Base reference", "Branch runs", "Change runs", "Tasks of a run" and "Unavailable repository".
 - [ ] 3.3 Add the handler of `list_runs` to the `operations` table, with an async task group of at most 8 tools at a time. Verify with the order test in `pkgs/server/operations_wbtest.mbt` and a fake-machine test that counts the tools that run at the same time.
 - [ ] 3.4 Add the `gh` calls of design RUN-3 with `isCrossRepository`, the list of open pull requests of the project, the filter of merges to the 24 hours before the request, and the cache of 60 s for each project, including a failure. Verify with fake-machine tests for each scenario of "Pull requests of a run", "Open pull requests of a project", "Cache of pull requests" and "Recent merges".
 - [ ] 3.5 Add the package `tests/runs-acceptance` in the `tests` module with Gherkin scenarios that make a real Git repository in a temporary folder, with the settings of the machine turned off: a branch with requirements after delivery, an orphan branch, a local branch and its remote copy, a change on the base with no branch, a change with no `tasks.md`, an archive of a change, a base whose reference changed after its tip commit, `log.showSignature=true` in the repository settings, a folder that is not a repository, and no change to the references after a call. Verify with `mise exec -- moon test tests/runs-acceptance --target native`.
 - [ ] 3.6 Measure the reply time on a fixture repository with 60 branches in the acceptance suite, and record the time in issue #114. Verify that the time is below 2 s on Linux in CI.
 
-## 4. `run list` in the CLI
+## 4. Profiles (placeholder account)
 
-- [ ] 4.1 Wire `run list [<project>]` through `apps/cli/request` and `apps/cli/command`, with the usage text and the text table (design CLI-1). Verify with tests in `tests/cli-acceptance` for each scenario of the spec `cli/run`.
-- [ ] 4.2 Add the `DeliveryRun` record with the key `delivery.run` to `apps/cli/output/record.mbt`, and the schema `apps/cli/schemas/delivery.run/0.1.json`. Verify with the scenarios of "Delivery run record type", the test "no record type uses a reserved key" in `apps/cli/output/output_test.mbt`, and the schema tests of the CLI.
-- [ ] 4.3 Document `mission-control run list` in the section "Use projects from a terminal" of `docs/guides/web-ui.md`, and verify that the example in the text runs as written on this repository.
+- [ ] 4.1 Add `Profile`, its source and the command `list_profiles` to `pkgs/contracts/app/`, and to `server_commands`. Verify with the round-trip scenario of "Profiles command" as a law in `tests/runs-laws`.
+- [ ] 4.2 Add the trait `ProfileSource` and its three sources in the server core, the parse of the JSON of `gh auth status` that reads only `login` and `state`, the default rule, and the handler with a cache of 5 minutes (design ACC-1). Verify with fake-machine tests for each scenario of "Profile sources", "No secrets in profiles" and "Default profile", including a reply of `gh` with an extra field `token` that the reply does not contain.
 
-## 5. Strip on top of the perspectives
+## 5. `run list` in the CLI
 
-- [ ] 5.1 Add `StripItem`, the field `strip`, the message that selects an item with or without an open project, the last Delivery view, and the helper `Model::with_perspective` that `SetPerspective` and the eight other steps of design UI-1 call. Verify with tests in `apps/web/state` for each scenario of "Strip items open views", one test for each of the nine steps, and a law in `tests/web-laws` that the strip item of a perspective maps back to that perspective.
-- [ ] 5.2 Add the SVG icons of design UI-5 to `apps/web/assets/svg/icons/` and to `@assets.Icon`, and run `mise run web:assets`. Verify with `mise run validate:web-assets`.
-- [ ] 5.3 Render the strip in `apps/web/chrome` with `Settings` at its bottom, remove the four-tab switch and the `Settings` control of the top bar, and show the `Build`/`Review` switch only in Delivery. Verify with the chrome tests, the accessibility scenarios of "Left strip of icons", and the scenario of "Non-overlapping top-bar workspace switcher" at 320 px and 1440 px.
-- [ ] 5.4 Replace the keys `1` to `4` with `1` to `7` in `state/shortcuts.mbt`, limit the arrow keys of the switch to `Build` and `Review`, label the tab panel by an element that exists, and add one palette action for each strip item (design UI-3). Verify with the shortcut tests and the scenarios "Perspective keyboard shortcuts" and "Arrow keys stay in Delivery".
-- [ ] 5.5 Add `HomeRoute` (`#/home`), the field `open_place`, `strip` in `NavTarget`, and the changes of `apply_history` and `HashChanged` of design UI-3. Verify with tests for "Navigate back to Home" and "Home keeps the open project", and a law in `tests/web-laws` that each route survives a round trip through its hash.
-- [ ] 5.6 Update the browser checks of `mise run test:browser` that use the perspective tabs, the `Settings` control of the top bar or the keys `1` to `4`. Verify with `mise run test:browser`.
+- [ ] 5.1 Wire `run list [<project>]` through `apps/cli/request` and `apps/cli/command`, with the usage text and the text table (design CLI-1). Verify with tests in `tests/cli-acceptance` for each scenario of the spec `cli/run`.
+- [ ] 5.2 Add the `DeliveryRun` record with the key `delivery.run` to `apps/cli/output/record.mbt`, and the schema `apps/cli/schemas/delivery.run/0.1.json`. Verify with the scenarios of "Delivery run record type", the test "no record type uses a reserved key" in `apps/cli/output/output_test.mbt`, and the schema tests of the CLI.
+- [ ] 5.3 Document `mission-control run list` in the section "Use projects from a terminal" of `docs/guides/web-ui.md`, and verify that the example in the text runs as written on this repository.
 
-## 6. List column for each strip item
+## 6. Strip on top of the perspectives
 
-- [ ] 6.1 Choose the content of the primary sidebar from `model.strip` (design UI-2), with the placeholders for Products, Agents and Process, and keep Ctrl+B, the width and the small-window sheet for each list column. Verify with the scenarios of `app/ui` "Primary sidebar" and "Hide the primary sidebar".
-- [ ] 6.2 Show the runs of the open project in the list column of Delivery, open the peer workspace of a run's branch, and show the numbers of a run that has no workspace. Verify with tests for each scenario of "Delivery lists the runs".
+- [ ] 6.1 Add `StripItem`, the field `strip`, the message that selects an item with or without an open project, the last Delivery view, and the helper `Model::with_perspective` that `SetPerspective` and the eight other steps of design UI-1 call. Verify with tests in `apps/web/state` for each scenario of "Strip items open views", one test for each of the nine steps, and a law in `tests/web-laws` that the strip item of a perspective maps back to that perspective.
+- [ ] 6.2 Add the SVG icons of design UI-5 to `apps/web/assets/svg/icons/` and to `@assets.Icon`, and run `mise run web:assets`. Verify with `mise run validate:web-assets`.
+- [ ] 6.3 Render the strip in `apps/web/chrome` with `Settings` at its bottom, remove the four-tab switch and the `Settings` control of the top bar, and show the `Build`/`Review` switch only in Delivery. Verify with the chrome tests, the accessibility scenarios of "Left strip of icons", and the scenario of "Non-overlapping top-bar workspace switcher" at 320 px and 1440 px.
+- [ ] 6.4 Replace the keys `1` to `4` with `1` to `7` in `state/shortcuts.mbt`, limit the arrow keys of the switch to `Build` and `Review`, label the tab panel by an element that exists, and add one palette action for each strip item (design UI-3). Verify with the shortcut tests and the scenarios "Perspective keyboard shortcuts" and "Arrow keys stay in Delivery".
+- [ ] 6.5 Add `HomeRoute` (`#/home`), the field `open_place`, `strip` in `NavTarget`, and the changes of `apply_history` and `HashChanged` of design UI-3. Verify with tests for "Navigate back to Home" and "Home keeps the open project", and a law in `tests/web-laws` that each route survives a round trip through its hash.
+- [ ] 6.6 Update the browser checks of `mise run test:browser` that use the perspective tabs, the `Settings` control of the top bar or the keys `1` to `4`. Verify with `mise run test:browser`.
+- [ ] 6.7 Render the account item at the bottom of the strip, its menu, and the choice kept in browser storage (design ACC-2). Verify with state and view tests for each scenario of "Account item" and "Choice of the active profile", and a test that a comment keeps its author after a change of profile.
 
-## 7. Home on Today
+## 7. List column for each strip item
 
-- [ ] 7.1 Add the `list_runs` call to `apps/web/connection`, the runs of each project to the model, and the timer subscription of design UI-4 that exists only while Home is visible. Verify with state tests for "Refresh of Home": one call for each project when Home opens, none while Home is hidden, and no second call while one waits.
-- [ ] 7.2 Render the Today view: the four numbers from the runs and the open pull requests of each project, the table "Work in flight" in the order of `Run::compare`, the panels "Action items" and "Recent", the time of the reply and the age of the base. Verify with view tests for each scenario of the spec `app/home`.
-- [ ] 7.3 Render the list column of Home with `Today` and the persona views that show `No view yet`. Verify with the scenario "Persona view".
-- [ ] 7.4 Describe the strip, Home, the new keys and the move of `Settings` in `docs/guides/web-ui.md`. Verify that each control that the text names is in the page.
+- [ ] 7.1 Choose the content of the primary sidebar from `model.strip` (design UI-2), with the placeholders for Products, Agents and Process, and keep Ctrl+B, the width and the small-window sheet for each list column. Verify with the scenarios of `app/ui` "Primary sidebar" and "Hide the primary sidebar".
+- [ ] 7.2 Show the runs of the open project in the list column of Delivery, open the peer workspace of a run's branch, and show the numbers of a run that has no workspace. Verify with tests for each scenario of "Delivery lists the runs".
 
-## 8. Integration
+## 8. Home on Today
 
-- [ ] 8.1 Run `mise run web:bundle` and commit `pkgs/server/ui/bundle.mbt`. Verify with `mise run validate:web-bundle`.
-- [ ] 8.2 Add a step to `.github/workflows/smoke-tests.yml` that runs `mission-control run list` on a small repository and prints the time, on Linux, Windows and macOS. Verify the step in the `smoke-tests` job of the pull request.
-- [ ] 8.3 Run the trial of `docs/guides/web-ui.md` on this repository: open Home, select an off-plan run, open Delivery, and compare Home with `mission-control run list`. Put two screenshots on an evidence branch and link them in the pull request.
-- [ ] 8.4 Pass the `Strict` gate of `.agents/skills/test-director/SKILL.md`, which includes `mise run check`, before the pull request opens.
+- [ ] 8.1 Add the `list_runs` call to `apps/web/connection`, the runs of each project to the model, and the timer subscription of design UI-4 that exists only while Home is visible. Verify with state tests for "Refresh of Home": one call for each project when Home opens, none while Home is hidden, and no second call while one waits.
+- [ ] 8.2 Render the Today view: the four numbers from the runs and the open pull requests of each project, the table "Work in flight" in the order of `Run::compare`, the panels "Action items" and "Recent", the time of the reply and the age of the base. Verify with view tests for each scenario of the spec `app/home`.
+- [ ] 8.3 Render the list column of Home with `Today` and the persona views that show `No view yet`. Verify with the scenario "Persona view".
+- [ ] 8.4 Describe the strip, Home, the new keys and the move of `Settings` in `docs/guides/web-ui.md`. Verify that each control that the text names is in the page.
+
+## 9. Integration
+
+- [ ] 9.1 Run `mise run web:bundle` and commit `pkgs/server/ui/bundle.mbt`. Verify with `mise run validate:web-bundle`.
+- [ ] 9.2 Add a step to `.github/workflows/smoke-tests.yml` that runs `mission-control run list` on a small repository and prints the time, on Linux, Windows and macOS. Verify the step in the `smoke-tests` job of the pull request.
+- [ ] 9.3 Run the trial of `docs/guides/web-ui.md` on this repository: open Home, select an off-plan run, open Delivery, and compare Home with `mission-control run list`. Put two screenshots on an evidence branch and link them in the pull request.
+- [ ] 9.4 Pass the `Strict` gate of `.agents/skills/test-director/SKILL.md`, which includes `mise run check`, before the pull request opens.
 
 ## Workflow follow-up
 
-- Update decision 0025 in the product bundle: the server does not fetch (design RUN-4). Update decision 0020: the account waits for user accounts, and the status of the server stays in the status bar.
+- Update decision 0025 in the product bundle: the server does not fetch (design RUN-4). Update decision 0020: the account item is a placeholder of profiles, and the status of the server stays in the status bar.
+- Follow-up issue #125: the account concept.
 - Follow `AGENTS.md` for the code review, the pull request, the archive of the change and the release.
 - After the next release, change `checks/drafts/delivery-convergence/check.mbtx` to import `moonrockz/mission-control-server/runs`, which also makes it count archive lines as delivery.
