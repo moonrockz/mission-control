@@ -85,6 +85,7 @@ fn run_pull_request_text(
 /// The header of the table of runs.
 let run_table_header : Array[String] = [
   "HEALTH", "KIND", "RUN", "BRANCH", "TASKS", "SIZE AFTER DELIVERY", "IDLE", "PULL REQUEST",
+  "PARKED",
 ]
 
 ///|
@@ -106,12 +107,43 @@ fn run_row(
     run_size_text(run.size),
     idle_text(now, run.last_commit_at),
     run_pull_request_text(pull_requests, run.pull_request),
+    "-",
+  ]
+}
+
+///|
+/// The reason of a parked run as people read it: `merged #96` or `idle`.
+fn parked_reason_text(reason : @app.ParkedReason) -> String {
+  match reason {
+    Merged(number) => "merged \{number}"
+    Idle => "idle"
+  }
+}
+
+///|
+/// The cells of one parked run in the table of runs: its name, branch, idle
+/// time and reason, and `-` in each column that needs the reads of its
+/// commits (design RUN-6).
+fn parked_row(parked : @app.ParkedRun, now : Int64) -> Array[String] {
+  [
+    "-",
+    "-",
+    parked.name().to_string(),
+    match parked.branch() {
+      Some(branch) => branch.to_string()
+      None => "-"
+    },
+    "-",
+    "-",
+    idle_text(now, parked.last_commit_at),
+    "-",
+    parked_reason_text(parked.reason),
   ]
 }
 
 ///|
 /// `run list`: lists the runs of a project, or of the project that contains the
-/// current folder, in the order of the reply.
+/// current folder, in the order of the reply, and then its parked runs.
 async fn run_list(
   host : Host,
   argument : String?,
@@ -150,12 +182,16 @@ async fn run_list(
   }
   let now = host.clock.now().millis()
   let runs = report.runs
+  let parked = report.parked
   let rows = [run_table_header]
   for run in runs {
     rows.push(run_row(run, report.pull_requests, now))
   }
+  for item in parked {
+    rows.push(parked_row(item, now))
+  }
   let lines = columns(rows)
-  if runs.is_empty() {
+  if runs.is_empty() && parked.is_empty() {
     command.writer.message("No runs in \{project.title}.")
   } else if request.format is Text {
     command.writer.lines.push(Stdout(lines[0]))
@@ -168,6 +204,12 @@ async fn run_list(
         pull_requests: report.pull_requests,
       }),
       lines[i + 1],
+    )
+  }
+  for i, item in parked {
+    command.writer.record(
+      DeliveryParkedRun({ project: project.id, parked: item, }),
+      lines[runs.length() + i + 1],
     )
   }
   if report.pull_requests is Unknown(reason) {

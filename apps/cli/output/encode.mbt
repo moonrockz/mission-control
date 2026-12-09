@@ -414,6 +414,20 @@ pub fn Record::payload(self : Record) -> Json {
       fields["last_commit_at"] = Json::string(time_text(run.last_commit_at))
       fields["pull_request"] = run_pull_request_json(d)
     }
+    DeliveryParkedRun(d) => {
+      let parked = d.parked
+      fields["project"] = d.project.to_json()
+      fields["name"] = parked.name().to_json()
+      put_some(fields, "branch", parked.branch().map(b => b.to_json()))
+      fields["last_commit_at"] = Json::string(time_text(parked.last_commit_at))
+      match parked.reason {
+        Merged(number) => {
+          fields["reason"] = Json::string("merged")
+          fields["merged_pull_request"] = int_json(number.to_int())
+        }
+        Idle => fields["reason"] = Json::string("idle")
+      }
+    }
     Error(e) => {
       fields["message"] = Json::string(e.message)
       put_some(fields, "path", e.path.map(Json::string))

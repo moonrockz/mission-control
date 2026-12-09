@@ -542,6 +542,57 @@ fn Fields::delivery_run(self : Fields) -> DeliveryRunRecord raise LineError {
 }
 
 ///|
+fn Fields::delivery_parked_run(
+  self : Fields,
+) -> DeliveryParkedRunRecord raise LineError {
+  let project = self.project_id("project", self.text("project"))
+  let name = self.text("name")
+  let subject : @app.ParkedSubject = match self.text_opt("branch") {
+    Some(text) => {
+      let branch = @app.LineName(text) catch {
+        _ => raise self.fail("branch", "`\{text}` is not a branch name")
+      }
+      guard name == text else {
+        raise self.fail("name", "the name of a parked branch is its branch")
+      }
+      Branch(branch)
+    }
+    None =>
+      BaseChange(
+        @app.ChangeName(name) catch {
+          _ => raise self.fail("name", "`\{name}` is not a change name")
+        },
+      )
+  }
+  let last_commit_at = self.time_of(
+    "last_commit_at",
+    self.text("last_commit_at"),
+  )
+  let reason : @app.ParkedReason = match self.text("reason") {
+    "idle" => Idle
+    "merged" => {
+      let n = self.int("merged_pull_request")
+      Merged(
+        @app.PullRequestNumber(n) catch {
+          _ =>
+            raise self.fail(
+              "merged_pull_request",
+              "the number \{n} is not 1 or more",
+            )
+        },
+      )
+    }
+    other =>
+      raise self.fail("reason", "the reason `\{other}` is not merged or idle")
+  }
+  let parked = @app.ParkedRun(subject~, last_commit_at~, reason~) catch {
+    MergedWithoutBranch(_) =>
+      raise self.fail("reason", "a change with no branch cannot be merged")
+  }
+  { project, parked, }
+}
+
+///|
 fn decode_record(
   record_type : RecordType,
   fields : Map[String, Json],
@@ -961,6 +1012,7 @@ fn decode_record(
         ok: f.bool("ok"),
       })
     DeliveryRunType => DeliveryRun(f.delivery_run())
+    DeliveryParkedRunType => DeliveryParkedRun(f.delivery_parked_run())
     ErrorType =>
       Error({ message: f.text("message"), path: f.text_opt("path"), })
   }

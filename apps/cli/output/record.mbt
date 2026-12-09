@@ -312,6 +312,14 @@ pub(all) struct DeliveryRunRecord {
 }
 
 ///|
+/// One parked run of a project, as `run list` writes it (design RUN-6).
+#derive(Eq, Debug)
+pub(all) struct DeliveryParkedRunRecord {
+  project : @app.ProjectId
+  parked : @app.ParkedRun
+}
+
+///|
 /// Status of a single `mission-control doctor` diagnostic check.
 #derive(Eq, Debug)
 pub(all) enum DoctorCheckStatus {
@@ -385,6 +393,7 @@ pub(all) enum Record {
   DoctorCheck(DoctorCheckRecord)
   DoctorSummary(DoctorSummaryRecord)
   DeliveryRun(DeliveryRunRecord)
+  DeliveryParkedRun(DeliveryParkedRunRecord)
   Error(ErrorRecord)
 }
 
@@ -412,6 +421,7 @@ pub(all) enum RecordType {
   DoctorCheckType
   DoctorSummaryType
   DeliveryRunType
+  DeliveryParkedRunType
   ErrorType
 }
 
@@ -438,6 +448,7 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   DoctorCheckType,
   DoctorSummaryType,
   DeliveryRunType,
+  DeliveryParkedRunType,
   ErrorType,
 ]
 
@@ -467,6 +478,7 @@ pub fn RecordType::key(self : RecordType) -> String {
     // Not `run`: the output reserves `run` for the ID of a later run of the
     // command.
     DeliveryRunType => "delivery.run"
+    DeliveryParkedRunType => "delivery.parked_run"
     ErrorType => "error"
   }
 }
@@ -499,6 +511,7 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | DoctorCheckType
     | DoctorSummaryType
     | DeliveryRunType
+    | DeliveryParkedRunType
     | ErrorType => RecordVersion::initial()
     // Bundle sources and the discovery problems are a breaking change.
     WorkspaceSourceType | WorkspaceSourceProblemType =>
@@ -531,6 +544,7 @@ pub fn Record::record_type(self : Record) -> RecordType {
     DoctorCheck(_) => DoctorCheckType
     DoctorSummary(_) => DoctorSummaryType
     DeliveryRun(_) => DeliveryRunType
+    DeliveryParkedRun(_) => DeliveryParkedRunType
     Error(_) => ErrorType
   }
 }
@@ -704,6 +718,12 @@ pub extend WorkspaceSourceProblemRecord with Eq::{not_equal, equal}
 
 ///|
 pub extend WorkspaceSourceProblemRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend DeliveryParkedRunRecord with Eq::{not_equal, equal}
+
+///|
+pub extend DeliveryParkedRunRecord with @debug.Debug::{to_repr}
 
 ///|
 pub extend DeliveryRunRecord with Eq::{not_equal, equal}

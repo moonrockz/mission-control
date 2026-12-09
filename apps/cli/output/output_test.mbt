@@ -750,3 +750,28 @@ test "a delivery.run line with a value that breaks a rule is refused" {
     assert_eq(name, field)
   }
 }
+
+///|
+test "the record key of a parked run is delivery.parked_run, which is not reserved" {
+  inspect(
+    @output.RecordType::DeliveryParkedRunType.key(),
+    content="delivery.parked_run",
+  )
+  assert_false(
+    @output.reserved_keys.contains(
+      @output.RecordType::DeliveryParkedRunType.key(),
+    ),
+  )
+  assert_eq(
+    @output.RecordType::of_key("delivery.parked_run"),
+    Some(DeliveryParkedRunType),
+  )
+}
+
+///|
+test "a delivery.parked_run line with a change and the reason merged is refused" {
+  let text = "{\"v\":\"0.1.0\",\"delivery.parked_run\":{\"project\":\"urn:mc:proj:docs-01234567\",\"name\":\"add-x\",\"last_commit_at\":\"2025-12-03T10:11:12.345Z\",\"reason\":\"merged\",\"merged_pull_request\":5}}"
+  guard refusal(text) is Some(InvalidField(DeliveryParkedRunType, "reason", _)) else {
+    fail("not refused")
+  }
+}

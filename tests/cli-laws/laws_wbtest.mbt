@@ -365,6 +365,44 @@ fn RecordCase::time(self : RecordCase, i : Int32) -> @app.UnixMillis {
 }
 
 ///|
+/// A parked run: a branch merged or idle, or an idle change on the base.
+fn RecordCase::delivery_parked_run(self : RecordCase) -> @output.Record {
+  let parked = if self.pick(1, 3) == 0 {
+    let change = @app.ChangeName(
+      ["add-a", "fix-b", "add-shell-strip-and-home"][self.pick(2, 3)],
+    ) catch {
+      _ => panic()
+    }
+    @app.ParkedRun(
+      subject=BaseChange(change),
+      last_commit_at=self.time(3),
+      reason=Idle,
+    ) catch {
+      _ => panic()
+    }
+  } else {
+    let branch = @app.LineName(
+      ["feat/billing", "campaign/wave-a", "spike/idea"][self.pick(2, 3)],
+    ) catch {
+      _ => panic()
+    }
+    let reason : @app.ParkedReason = if self.pick(4, 2) == 0 {
+      Idle
+    } else {
+      Merged(
+        @app.PullRequestNumber(self.pick(5, 9000) + 1) catch {
+          _ => panic()
+        },
+      )
+    }
+    @app.ParkedRun(subject=Branch(branch), last_commit_at=self.time(3), reason~) catch {
+      _ => panic()
+    }
+  }
+  DeliveryParkedRun({ project: self.project_id(30), parked, })
+}
+
+///|
 /// A run of each kind and health, with or without a branch, and a pull request
 /// only when the server knows the pull requests.
 fn RecordCase::delivery_run(self : RecordCase) -> @output.Record {
@@ -411,12 +449,19 @@ fn RecordCase::delivery_run(self : RecordCase) -> @output.Record {
     }
     let commits = self.pick(8, 50) + 1
     let requirement_lines = self.pick(9, 1000)
+    let commits_after_delivery = self.pick(11, commits + 1)
+    // Lines after the last delivery commit need a commit after it.
+    let requirement_lines_after_delivery = if commits_after_delivery == 0 {
+      0
+    } else {
+      self.pick(12, requirement_lines + 1)
+    }
     let size = @app.RunSize(
       commits~,
       requirement_lines~,
       delivery_lines=self.pick(10, 5000),
-      commits_after_delivery=self.pick(11, commits + 1),
-      requirement_lines_after_delivery=self.pick(12, requirement_lines + 1),
+      commits_after_delivery~,
+      requirement_lines_after_delivery~,
     ) catch {
       _ => panic()
     }
@@ -454,7 +499,7 @@ fn RecordCase::delivery_run(self : RecordCase) -> @output.Record {
 
 ///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 21) {
+  match self.pick(0, 22) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -786,6 +831,7 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         copied: self.pick(7, 2) == 0,
       })
     19 => self.delivery_run()
+    20 => self.delivery_parked_run()
     _ => Error({ message: self.text(1), path: self.text_opt(2), })
   }
 }

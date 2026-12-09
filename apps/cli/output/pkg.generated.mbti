@@ -67,6 +67,15 @@ pub fn Count::to_int(Self) -> Int32
 pub fn Count::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DeliveryParkedRunRecord {
+  project : @app.ProjectId
+  parked : @app.ParkedRun
+}
+pub fn DeliveryParkedRunRecord::equal(Self, Self) -> Bool
+pub fn DeliveryParkedRunRecord::not_equal(Self, Self) -> Bool
+pub fn DeliveryParkedRunRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct DeliveryRunRecord {
   project : @app.ProjectId
   run : @app.Run
@@ -236,6 +245,7 @@ pub(all) enum Record {
   DoctorCheck(DoctorCheckRecord)
   DoctorSummary(DoctorSummaryRecord)
   DeliveryRun(DeliveryRunRecord)
+  DeliveryParkedRun(DeliveryParkedRunRecord)
   Error(ErrorRecord)
 }
 pub fn Record::document(Self) -> (@okf.BundleLabel, @okf.BundlePath)?
@@ -267,6 +277,7 @@ pub(all) enum RecordType {
   DoctorCheckType
   DoctorSummaryType
   DeliveryRunType
+  DeliveryParkedRunType
   ErrorType
 }
 pub fn RecordType::equal(Self, Self) -> Bool
