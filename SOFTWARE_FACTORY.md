@@ -12,7 +12,8 @@ This file is the map of the parts. It is the source of truth for one subject, th
 | Coding standards | The rules for architecture, domain types, tests, task scripts and platforms | [CODING_STANDARDS.md](CODING_STANDARDS.md) |
 | Domain language | The terms of the product | [CONTEXT.md](CONTEXT.md) |
 | Skills | The method for one kind of work | `.agents/skills/<name>/SKILL.md`. Each tool has a wrapper that points to it |
-| Agents | A skill that runs with its own context: `code-reviewer`, `adversarial-reviewer`, `ui-designer`, `test-director` | The agent tables in [AGENTS.md](AGENTS.md) |
+| Agents | A skill that runs with its own context: `code-reviewer`, `adversarial-reviewer`, `ui-designer`, `test-director`, `delivery-manager` | The agent tables in [AGENTS.md](AGENTS.md) |
+| Delivery manager | Compares the work with the approved plan at each delivery checkpoint, from the facts of the draft check `delivery-convergence`, and gives one verdict | [.agents/skills/delivery-manager/SKILL.md](.agents/skills/delivery-manager/SKILL.md) and `checks/drafts/delivery-convergence/` |
 | Requirements and designs | The requirements that the team keeps, and the changes to them | `openspec/` and the OpenSpec skills |
 | Working documents | Specs, plans and scratch output that nobody commits | `.dev/` |
 | Work tracking | The issues of the work in progress, with their dependencies | `.beads/` and the `bd` command |
@@ -37,12 +38,30 @@ A change goes through these stages. Each skill states its own gate, so this tabl
 | Land the code on `main` | A pull request and `ci-ok` |
 | Move the requirements into the main specs | `openspec-archive-change` |
 | Publish | The release process |
+| Keep the work converging on delivery, at each delivery checkpoint | `delivery-manager` |
+
+A delivery checkpoint is a fixed point at which the agent that does the work runs the `delivery-manager` agent with a new context and follows its verdict before its next step:
+
+- after the agent writes the proposal, specs, design and tasks of a change;
+- after the agent corrects a change for a review;
+- before the agent opens a pull request;
+- before an agent that works without a user ends its turn.
+
+An agent that is off track does not know it. So the checkpoint is fixed, and the facts come from a script, not from the judgment of that agent. The skill gives the method and the form of the verdict.
 
 ## Delivery flows
 
 A delivery flow is the path of the work from a branch to `main`.
 
 CI runs for a pull request to `main`, for `main` and for the merge queue. It does not run for a branch that has no pull request. So the number of pull requests sets the load on CI and on the reviewers.
+
+### Work during a wait
+
+This rule applies to each delivery flow.
+
+- While a step waits for CI, for a review or for a merge, start the next task that does not need that step. For example, in the standard flow, start the next task of the change while CI runs for its pull request. In the campaign flow, while CI runs for the requirements pull request, make the integration branch of the first wave from the requirements branch and the working branch of a change from it, and rebase the integration branch on `main` after the merge.
+- An agent that works without a user ends its turn only when no task can start. It then names the step that blocks each remaining task, for example a merge that waits for the owner.
+- Before an agent without a user ends its turn, it runs the `delivery-manager` agent. See [Stages of a change](#stages-of-a-change).
 
 ### Standard flow
 
@@ -70,8 +89,8 @@ flowchart LR
 
 | Pull request | Contents | Cost in CI |
 | --- | --- | --- |
-| Requirements, one | The OpenSpec changes of the campaign: proposals, designs, delta specs and tasks | A light run of lint and validate for each push, when the pull request changes only `openspec/changes/`, `openspec/specs/` or `openspec/ears.yaml`. When it also changes a different file, the same runs as an integration pull request |
-| Integration, one for each wave | The code of the changes of the wave, from the integration branch of the wave. Each complete change is archived | A full run for the first push. A later push gets a light run only when the pull request comes from a branch of this repository and the same code already passed in this pull request (CI has a record of that passed code). The code of a run is the code files of the merge with `main`, so other code that merges into `main` gives a full run, while a change of only requirement files on `main` keeps the same code and can still get a light run. A pull request from a fork with code always gets a full run; a pull request from a fork that changes only requirement files gets a light run for each push |
+| Requirements, one | The OpenSpec changes of the first wave: proposals, designs, delta specs and tasks. A change of a later wave has only a scope note in the issue of the campaign | A light run of lint and validate for each push, when the pull request changes only `openspec/changes/`, `openspec/specs/` or `openspec/ears.yaml`. When it also changes a different file, the same runs as an integration pull request |
+| Integration, one for each wave | The code of the changes of the wave, from the integration branch of the wave. Each complete change is archived. For a later wave, also the OpenSpec changes of the wave | A full run for the first push. A later push gets a light run only when the pull request comes from a branch of this repository and the same code already passed in this pull request (CI has a record of that passed code). The code of a run is the code files of the merge with `main`, so other code that merges into `main` gives a full run, while a change of only requirement files on `main` keeps the same code and can still get a light run. A pull request from a fork with code always gets a full run; a pull request from a fork that changes only requirement files gets a light run for each push |
 | Release, one | The release pull request, with the document updates and the archive of each change that no wave archived | The same as an integration pull request |
 
 CI keeps a separate record for the macOS smoke tests. A later push with code that passed can thus still run them, until they passed for that code. Such a run skips most jobs and still takes minutes.
@@ -91,12 +110,20 @@ A file of the factory is code for CI. A requirements pull request that also chan
 - A change of a later wave can change the requirements of a change of an earlier wave with a normal `MODIFIED` block, because the earlier wave archived it on `main`.
 - When the plan changes during the campaign, the agent asks the owner again and updates the record.
 
+#### Requirements of a later wave
+
+- The requirements pull request has the OpenSpec changes of the first wave only. For each change of a later wave, the issue of the campaign has a scope note: its purpose, its scope and the changes of the earlier waves that it needs. A scope note is not an OpenSpec change folder, because `openspec validate` rejects a change with no delta spec.
+- Write the OpenSpec changes of a later wave on the integration branch of that wave, after the wave before it merges. They then use the facts of the code of the earlier waves. Run the adversarial review of each of them before its first task. They land in the integration pull request of the wave, with their code.
+- The reason: one review finding can change the model of several changes. When only the first wave has requirements, the finding changes only the changes of that wave.
+- When the design of a change of an earlier wave depends on a change of a later wave, the later change belongs in the earlier wave, and the wave plan says so. A later change can still modify an earlier requirement with a `MODIFIED` block, as the wave plan above says.
+
 #### Branches
 
 - Make the integration branch of the first wave from `main` after the requirements pull request merges. Make the integration branch of each later wave from `main` after the pull request of the wave before it merges. If work starts before that merge, rebase it on `main` after the merge.
 - Make one working branch for each change, from the integration branch of its wave. When a change needs a different change of the same wave, start its branch from the branch of that change.
 - Merge a working branch into the integration branch when its change is complete and reviewed. Merge often, because a conflict between two changes is smaller when you find it early.
 - Do not merge a generated file by hand. After a merge into the integration branch, run the task that makes the file, for example `mise run web:bundle`, and commit the result.
+
 
 #### Checks
 
@@ -110,7 +137,7 @@ A file of the factory is code for CI. A requirements pull request that also chan
 
 #### Reviews
 
-- The adversarial review of a change comes before its first task. Do it before the requirements pull request opens when you can. A finding then changes the requirements before they merge. Run one review of each change, not more rounds: the section "Number of reviews" of `.agents/skills/adversarial-review/SKILL.md` gives the rule.
+- The adversarial review of a change comes before its first task. For a change of the first wave, do it before the requirements pull request opens when you can. A finding then changes the requirements before they merge. For a change of a later wave, do it on the integration branch of its wave. Run one review of each change, not more rounds: the section "Number of reviews" of `.agents/skills/adversarial-review/SKILL.md` gives the rule.
 - The code review of a change comes before its working branch merges into the integration branch. The reviewer then reads the diff of one change, not the diff of the wave.
 - Requirements can change after the requirements pull request merges. Put the update into the integration pull request of the wave of the change, with the code that caused it.
 
@@ -124,7 +151,7 @@ A file of the factory is code for CI. A requirements pull request that also chan
 
 When the work has more than one change, ask the user before the first task:
 
-> Does this campaign use the campaign flow? It has one requirements pull request, one integration pull request for each landing wave, one release pull request, narrowed checks on the working branches, and `Strict` checks at the landing.
+> Does this campaign use the campaign flow? It has one requirements pull request for the first wave, one integration pull request for each landing wave, one release pull request, narrowed checks on the working branches, and `Strict` checks at the landing.
 
 When the answer is yes, propose the wave plan and ask the owner to approve it. Record the answer and the plan in the issue that tracks the campaign.
 

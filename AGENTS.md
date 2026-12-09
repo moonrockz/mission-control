@@ -17,6 +17,7 @@ Keep context focused by reading these references when your task enters their are
 | Designing, implementing, or reviewing Mission Control web UI in Rabbita and `rui` | [.agents/skills/ui-design/SKILL.md](.agents/skills/ui-design/SKILL.md) |
 | Visual direction, typography, and aesthetic craft for web UI | [.agents/skills/frontend-design/SKILL.md](.agents/skills/frontend-design/SKILL.md) |
 | Planning a campaign of more than one change, selecting a delivery flow, or changing how the guidance, skills, agents and automation fit together | [SOFTWARE_FACTORY.md](SOFTWARE_FACTORY.md) |
+| Working without a user, running a campaign, or reaching a delivery checkpoint: requirements written, review corrected, before a pull request, or before an unattended turn ends | [.agents/skills/delivery-manager/SKILL.md](.agents/skills/delivery-manager/SKILL.md) |
 | Adding, trialing, or promoting an executable factory check | [checks/README.md](checks/README.md) and the lifecycle in [SOFTWARE_FACTORY.md](SOFTWARE_FACTORY.md#factory-check-lifecycle) |
 | Repository layout and module overview | [README.md](README.md) |
 | Module responsibilities, target rules, ports, and workspace boundaries | [docs/guides/product-layout.md](docs/guides/product-layout.md) |
@@ -68,7 +69,7 @@ All MoonBit architecture, domain modeling, error handling, testing, property-bas
 The software factory is the guidance, the skills, the agents and the automation of this repository. [SOFTWARE_FACTORY.md](SOFTWARE_FACTORY.md) is its map, and it is the single source of truth for the delivery flows. Change the rules of a flow in that file. When a requirement or a scenario of `tooling/software-factory` in `openspec/specs/` also states the rule, change it in the same pull request.
 
 - The standard flow is the default: one change, one branch, one pull request.
-- A campaign is a group of related changes that you deliver together. At the start of a campaign, ask the user if it uses the campaign flow: one requirements pull request, one integration pull request for each landing wave, one release pull request, narrowed checks on the working branches, and `Strict` checks at the landing. When the answer is yes, propose the wave plan for the owner to approve. Do not select that flow without an answer.
+- A campaign is a group of related changes that you deliver together. At the start of a campaign, ask the user if it uses the campaign flow: one requirements pull request for the first wave, one integration pull request for each landing wave, one release pull request, narrowed checks on the working branches, and `Strict` checks at the landing. When the answer is yes, propose the wave plan for the owner to approve. Do not select that flow without an answer.
 - When no user is available, decide with the metrics rule in that file.
 
 ## Design conversations
@@ -117,6 +118,22 @@ An adversarial review tries to prove a piece of work wrong, with evidence. It is
 | Grok Build | `adversarial-review` skill | `.grok/skills/adversarial-review/SKILL.md` |
 | OpenCode | `.opencode/agents/adversarial-reviewer.md` | `.opencode/skills/adversarial-review/SKILL.md` |
 | Muse | `adversarial-review` skill | `.agents/skills/adversarial-review/SKILL.md` |
+
+## Delivery manager agent
+
+The delivery manager keeps a change or a campaign converging on delivered files. At each delivery checkpoint, the agent that does the work runs it with a new context. It runs the draft check `checks/drafts/delivery-convergence/`, compares the facts with the approved plan, and gives one verdict: continue, cut the scope, or ask the owner one question. It changes no file. [.agents/skills/delivery-manager/SKILL.md](.agents/skills/delivery-manager/SKILL.md) is the single source of truth for the method. The checkpoints and the [wait rule](SOFTWARE_FACTORY.md#work-during-a-wait) are in `SOFTWARE_FACTORY.md`. Every agent wrapper and per-tool skill only points to the skill; change rules only in those files.
+
+| Agent | Delivery manager agent | Delivery manager skill |
+| --- | --- | --- |
+| Claude Code | `.claude/agents/delivery-manager.md` | `.claude/skills/delivery-manager/SKILL.md` |
+| Codex | `.codex/agents/delivery-manager.toml` | `.agents/skills/delivery-manager/SKILL.md` |
+| Cursor | `.cursor/agents/delivery-manager.md` | `.cursor/skills/delivery-manager/SKILL.md` |
+| GitHub Copilot | `.github/agents/delivery-manager.agent.md` | `.github/skills/delivery-manager/SKILL.md` |
+| Antigravity | `delivery-manager` skill (separate subagent) | `.agents/skills/delivery-manager/SKILL.md` |
+| Gemini CLI | `delivery-manager` skill | `.gemini/skills/delivery-manager/SKILL.md` |
+| Grok Build | `delivery-manager` skill | `.grok/skills/delivery-manager/SKILL.md` |
+| OpenCode | `.opencode/agents/delivery-manager.md` | `.opencode/skills/delivery-manager/SKILL.md` |
+| Muse | `delivery-manager` skill | `.agents/skills/delivery-manager/SKILL.md` |
 
 ## UI design agent
 
