@@ -143,7 +143,7 @@ A reply has at most 4194304 bytes and 10000 finding objects, and a message and a
 
 ### FIX-1. Fixtures and the guest of the example
 
-`kits/contract/v1/check/` gets one file for each case of the reply, which include a message with a line break, a line for a part in a named scheme, a key that an object has two times and a reply that is nested more than 128 levels. The last file has the reply in `reply_base64`, and the kits do not read it. The guest `tests/extension-guests/team_checks` exports `check_v1` and gives the findings of the example: it reads a ticket number from the first word of a target, gives 8 points for a target without a ticket, and 2 points for a ticket in its list of open tickets.
+`kits/contract/v1/check/` gets one file for each case of the reply, which include a message with a line break, a line for a part in a named scheme, a key that an object has two times and a reply that is nested more than 128 levels. A file for a case that a JSON value cannot hold has the reply in `reply_base64`, and the kits do not read it. The guest `tests/extension-guests/team_checks` exports `check_v1` and gives the findings of the example: it reads a ticket from the first word of a target, gives a finding without points for a target without a ticket, which costs the weight of the rule, and gives a finding with 2 points for a ticket in its list of open tickets.
 
 ## Risks / Trade-offs
 

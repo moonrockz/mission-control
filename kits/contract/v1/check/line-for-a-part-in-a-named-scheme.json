@@ -1,0 +1,74 @@
+{
+  "document": "---\ntype: Sheet\n---\na\nb\n",
+  "request": {
+    "rule": "release-note-fix-has-ticket",
+    "view": {
+      "lines": [
+        {
+          "end": 3,
+          "number": 1,
+          "start": 0,
+          "text": "---"
+        },
+        {
+          "end": 15,
+          "number": 2,
+          "start": 4,
+          "text": "type: Sheet"
+        },
+        {
+          "end": 19,
+          "number": 3,
+          "start": 16,
+          "text": "---"
+        },
+        {
+          "end": 21,
+          "number": 4,
+          "start": 20,
+          "text": "a"
+        },
+        {
+          "end": 23,
+          "number": 5,
+          "start": 22,
+          "text": "b"
+        }
+      ],
+      "parts": [
+        {
+          "facts": {
+            "type": [
+              "Clause"
+            ]
+          },
+          "key": "0",
+          "kind": "clause"
+        }
+      ],
+      "ranges": [],
+      "resource": {
+        "facts": {
+          "type": [
+            "Sheet"
+          ]
+        }
+      }
+    },
+    "targets": [
+      "0"
+    ]
+  },
+  "reply": {
+    "findings": [
+      {
+        "part": "0",
+        "line": 2,
+        "message": "m"
+      }
+    ]
+  },
+  "expected": {
+    "Error": "the finding object at index 0 is not valid: it has the key `line`, and the part `0` has a selector in a named scheme, so it has no lines"
+  }
+}

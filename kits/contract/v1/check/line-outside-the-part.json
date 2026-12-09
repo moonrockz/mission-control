@@ -1,0 +1,149 @@
+{
+  "document": "---\ntype: Release Note\n---\n## Fixes\n\nPAY-1042 No crash on start\nof the app, also when\nthe disk is full or\nthe network is slow.\n\nFaster start of the app.\n",
+  "request": {
+    "rule": "release-note-fix-has-ticket",
+    "view": {
+      "lines": [
+        {
+          "end": 3,
+          "number": 1,
+          "start": 0,
+          "text": "---"
+        },
+        {
+          "end": 22,
+          "number": 2,
+          "start": 4,
+          "text": "type: Release Note"
+        },
+        {
+          "end": 26,
+          "number": 3,
+          "start": 23,
+          "text": "---"
+        },
+        {
+          "end": 35,
+          "number": 4,
+          "part": "0",
+          "start": 27,
+          "text": "## Fixes"
+        },
+        {
+          "end": 36,
+          "number": 5,
+          "part": "0",
+          "start": 36,
+          "text": ""
+        },
+        {
+          "end": 63,
+          "number": 6,
+          "part": "0.0",
+          "start": 37,
+          "text": "PAY-1042 No crash on start"
+        },
+        {
+          "end": 85,
+          "number": 7,
+          "part": "0.0",
+          "start": 64,
+          "text": "of the app, also when"
+        },
+        {
+          "end": 105,
+          "number": 8,
+          "part": "0.0",
+          "start": 86,
+          "text": "the disk is full or"
+        },
+        {
+          "end": 126,
+          "number": 9,
+          "part": "0.0",
+          "start": 106,
+          "text": "the network is slow."
+        },
+        {
+          "end": 127,
+          "number": 10,
+          "part": "0",
+          "start": 127,
+          "text": ""
+        },
+        {
+          "end": 152,
+          "number": 11,
+          "part": "0.1",
+          "start": 128,
+          "text": "Faster start of the app."
+        }
+      ],
+      "parts": [
+        {
+          "end": 153,
+          "facts": {},
+          "first_line": 4,
+          "key": "0",
+          "kind": "section",
+          "last_line": 11,
+          "level": 2,
+          "start": 27,
+          "title": "Fixes"
+        },
+        {
+          "end": 126,
+          "facts": {
+            "type": [
+              "Fix"
+            ]
+          },
+          "first_line": 6,
+          "key": "0.0",
+          "kind": "paragraph",
+          "last_line": 9,
+          "parent": "0",
+          "start": 37
+        },
+        {
+          "end": 152,
+          "facts": {
+            "type": [
+              "Fix"
+            ]
+          },
+          "first_line": 11,
+          "key": "0.1",
+          "kind": "paragraph",
+          "last_line": 11,
+          "parent": "0",
+          "start": 128
+        }
+      ],
+      "ranges": [],
+      "resource": {
+        "facts": {
+          "type": [
+            "Release Note"
+          ]
+        }
+      }
+    },
+    "targets": [
+      "0.0",
+      "0.1"
+    ]
+  },
+  "reply": {
+    "findings": [
+      {
+        "part": "0.0",
+        "line": 12,
+        "message": "m"
+      }
+    ]
+  },
+  "expected": {
+    "Error": "the finding object at index 0 is not valid: the value of `line` is 12, and the part `0.0` has the lines 6 to 9"
+  }
+}

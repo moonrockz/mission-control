@@ -1,0 +1,75 @@
+{
+  "document": "---\ntype: Sheet\n---\na\nb\n",
+  "request": {
+    "rule": "release-note-fix-has-ticket",
+    "view": {
+      "lines": [
+        {
+          "end": 3,
+          "number": 1,
+          "start": 0,
+          "text": "---"
+        },
+        {
+          "end": 15,
+          "number": 2,
+          "start": 4,
+          "text": "type: Sheet"
+        },
+        {
+          "end": 19,
+          "number": 3,
+          "start": 16,
+          "text": "---"
+        },
+        {
+          "end": 21,
+          "number": 4,
+          "start": 20,
+          "text": "a"
+        },
+        {
+          "end": 23,
+          "number": 5,
+          "start": 22,
+          "text": "b"
+        }
+      ],
+      "parts": [
+        {
+          "facts": {
+            "type": [
+              "Clause"
+            ]
+          },
+          "key": "0",
+          "kind": "clause"
+        }
+      ],
+      "ranges": [],
+      "resource": {
+        "facts": {
+          "type": [
+            "Sheet"
+          ]
+        }
+      }
+    },
+    "targets": [
+      "0"
+    ]
+  },
+  "reply": {
+    "findings": [
+      {
+        "part": "0",
+        "message": "the sheet has no owner"
+      }
+    ]
+  },
+  "expected": {
+    "Findings": [
+      "0 - - \"the sheet has no owner\""
+    ]
+  }
+}
