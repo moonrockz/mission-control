@@ -11,3 +11,5 @@
 * **Creation**: Added [Home opens on Today](/decisions/0021-home-opens-on-today.md), which the owner decided from an early mockup of the shell. The owner named the items that need the person "Action items".
 * **Update**: The owner accepted the seven items of [The main items are in a left strip of icons](/decisions/0020-the-main-items-are-in-a-left-strip-of-icons.md), with a divider after Delivery.
 * **Update**: The owner accepted [The order of the projects](/decisions/0018-the-order-of-the-projects.md), with a read-only shell and Home as the first project.
+* **Update**: The owner answered [The delivery flow for this work](/questions/the-delivery-flow-for-this-work.md): each project selects its flow when its design is approved.
+* **Creation**: Added [Each AI step selects its model](/decisions/0022-each-ai-step-selects-its-model.md), which the owner decided. The levels of its rules are open.

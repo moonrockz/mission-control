@@ -34,6 +34,7 @@ The owner made these decisions.
 * [The main items are in a left strip of icons](/decisions/0020-the-main-items-are-in-a-left-strip-of-icons.md) - The UI shows its main items in a narrow strip of icons at the left edge, as the Codex desktop app does.
 * [The order of the projects](/decisions/0018-the-order-of-the-projects.md) - Five projects, from a read-only shell and Home to the improvement loop.
 * [Home opens on Today](/decisions/0021-home-opens-on-today.md) - Home opens on the work that needs the person and the health of the runs in flight, not on a list of products.
+* [Each AI step selects its model](/decisions/0022-each-ai-step-selects-its-model.md) - Each stage or step that an AI agent does has a default model, and lists of allowed and excluded models limit the choice.
 
 ## Proposals
 
@@ -53,8 +54,8 @@ An agent proposed these in the conversation. The owner has not confirmed them.
 * [The personas and their home views](/questions/the-personas-and-their-home-views.md) - The owner is not satisfied with the UI, and the personas are not named.
 * [The stage names of the workflow](/questions/the-stage-names-of-the-workflow.md) - The names in the pictures are guesses, with the exception of the delivery stage.
 * [The charter of Mission Control](/questions/the-charter-of-mission-control.md) - The product has no charter, and no component is declared.
-* [The delivery flow for this work](/questions/the-delivery-flow-for-this-work.md) - The work is more than one change, so the owner must select the standard flow or the campaign flow.
 
 ## Answered questions
 
+* [The delivery flow for this work](/questions/the-delivery-flow-for-this-work.md) - Each project selects its flow when its design is approved, and the first project is a spike and then the standard flow.
 * [What sync does when both sides change](/questions/what-sync-does-when-both-sides-change.md) - The owner answered that a flag and a draft update for approval are sufficient.

@@ -1,11 +1,12 @@
 ---
 type: Question
 title: The delivery flow for this work
-state: Open
+state: Answered
 asked: 2026-12-09
-tags: [delivery, campaign, factory]
-status: draft
-description: The work is more than one change, so the owner must select the standard flow or the campaign flow.
+answered: 2026-12-09
+tags: [delivery, campaign, spike, factory]
+status: stable
+description: Each project selects its delivery flow when its design is approved, and the first project is a spike and then the standard flow.
 ---
 
 # The delivery flow for this work
@@ -16,6 +17,15 @@ description: The work is more than one change, so the owner must select the stan
 
 Does this work use the campaign flow, or does each project go through the standard flow?
 
-## When to answer
+## The answer
 
-Before the first change of the first project starts. The design of that project comes first.
+The owner answered on 2026-12-09.
+
+- Each project selects its delivery flow when its design is approved. The size of the work decides.
+- The first project, the read-only shell and Home, is a spike and then the standard flow.
+- The third project, the workflow definition, the runs and the CLI, is the most likely campaign.
+- The product keeps the three flows: standard, campaign with its waves and integration branch, and spike. See [Delivery flows are workflows nested in a stage](/decisions/0002-delivery-flows-are-workflows-nested-in-a-stage.md).
+
+## A gap
+
+`SOFTWARE_FACTORY.md` has the standard flow and the campaign flow. It does not have the spike flow. The spike of the first project is the first use of that flow. Its rules go into `SOFTWARE_FACTORY.md` after the spike, from what the spike taught.
