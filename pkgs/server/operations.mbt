@@ -295,11 +295,13 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.list_config_files, App::list_config_files),
   on(@app.save_config_file, App::save_config_file),
   on(@app.list_agent_providers, App::list_agent_providers),
+  on(@app.list_agent_actions, (app, req) => app.list_agent_actions(req)),
   on(@app.list_agent_sessions, App::list_agent_sessions),
   on(@app.read_agent_session, App::read_agent_session),
   on(@app.start_agent_session, App::start_agent_session),
   on_agent(@app.send_agent_turn, App::send_agent_turn),
   on_agent(@app.cancel_agent_session, App::cancel_agent_session),
+  on_agent(@app.apply_agent_proposal, App::apply_agent_proposal),
   on(@app.stop_app, (app, _) => app.stop_app()),
 ]
 

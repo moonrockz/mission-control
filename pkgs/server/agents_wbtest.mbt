@@ -266,6 +266,8 @@ async test "authenticated NDJSON stream delivers early events before exit, recov
         prompt: "Say hello",
         mutation_policy: Some(ReadOnly),
         model: None,
+        action: None,
+        target: None,
         client_request_id: Some("req-stream-1"),
       })
       // Idempotent retry with same client_request_id returns identical reply.
@@ -275,6 +277,8 @@ async test "authenticated NDJSON stream delivers early events before exit, recov
         prompt: "Say hello",
         mutation_policy: Some(ReadOnly),
         model: None,
+        action: None,
+        target: None,
         client_request_id: Some("req-stream-1"),
       })
       assert_eq(retried, started)
@@ -397,6 +401,8 @@ async test "two instances sharing storage enforce TurnOwner arbitration and reco
           prompt: "Hold open",
           mutation_policy: Some(ReadOnly),
           model: None,
+          action: None,
+          target: None,
           client_request_id: None,
         })
         // Wait briefly for child to start.
@@ -591,6 +597,8 @@ async test "trusted agents config errors fail closed on list_agent_providers and
             prompt: "Should fail closed",
             mutation_policy: Some(ReadOnly),
             model: None,
+            action: None,
+            target: None,
             client_request_id: None,
           }),
         )
@@ -650,6 +658,8 @@ async test "in-flight send_agent_turn retry with same client_request_id succeeds
               prompt: "Concurrent start",
               mutation_policy: Some(ReadOnly),
               model: None,
+              action: None,
+              target: None,
               client_request_id: Some("idem-start-concurrent"),
             }),
           )
@@ -662,6 +672,8 @@ async test "in-flight send_agent_turn retry with same client_request_id succeeds
               prompt: "Concurrent start",
               mutation_policy: Some(ReadOnly),
               model: None,
+              action: None,
+              target: None,
               client_request_id: Some("idem-start-concurrent"),
             }),
           )

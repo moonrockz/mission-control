@@ -516,3 +516,91 @@ test "agent start treats --help and -h after -- as literal prompt text" {
     is CommandHelp(Agent(Start)),
   )
 }
+
+///|
+test "agent actions, authoring start flags, and agent apply parse cleanly" {
+  let plain : @request.InstanceRequest = { instance: None, format: Text, }
+  let jsonl : @request.InstanceRequest = { instance: None, format: Jsonl, }
+  assert_eq(
+    @request.Request::parse(Agent(Actions), [
+      "--workspace", "/repo", "--format", "jsonl",
+    ]),
+    AgentActions({ workspace: Some("/repo"), instance: jsonl, }),
+  )
+  assert_eq(
+    @request.Request::parse(Agent(Start), [
+      "--action", "author-document", "--target", "doc:openspec/specs/auth/spec.md",
+      "Fix EARS",
+    ]),
+    AgentStart({
+      provider: None,
+      workspace: None,
+      mutation_policy: None,
+      model: None,
+      action: Some("author-document"),
+      target: Some(DocumentPathSpec("openspec/specs/auth/spec.md")),
+      prompt: "Fix EARS",
+      instance: plain,
+    }),
+  )
+  assert_eq(
+    @request.Request::parse(Agent(Start), [
+      "-a", "author-rego-rule", "-t", "rule:rules/check.rego", "Add check",
+    ]),
+    AgentStart({
+      provider: None,
+      workspace: None,
+      mutation_policy: None,
+      model: None,
+      action: Some("author-rego-rule"),
+      target: Some(RulePackSpec("rules/check.rego")),
+      prompt: "Add check",
+      instance: plain,
+    }),
+  )
+  let finding_dto : @app.AgentActionTargetDto = FindingRef(
+    workspace_id="ws-1",
+    document_path="openspec/specs/auth/spec.md",
+    document_fingerprint="fp-1",
+    rule_id="openspec-requirement-not-ears",
+    part_id_or_ordinal="req-1",
+    occurrence_index=0,
+  )
+  assert_eq(
+    @request.Request::parse(Agent(Start), [
+      "--action",
+      "resolve-findings",
+      "--target",
+      finding_dto.to_json().stringify(),
+      "Resolve finding",
+    ]),
+    AgentStart({
+      provider: None,
+      workspace: None,
+      mutation_policy: None,
+      model: None,
+      action: Some("resolve-findings"),
+      target: Some(ExplicitDto(finding_dto)),
+      prompt: "Resolve finding",
+      instance: plain,
+    }),
+  )
+  assert_eq(
+    @request.Request::parse(Agent(Apply), [
+      "as-1", "turn-1", "prop-turn-1", "--expected-fingerprint", "fnv1a:abc:12",
+      "--format", "jsonl",
+    ]),
+    AgentApply({
+      session_id: "as-1",
+      turn_id: "turn-1",
+      proposal_id: "prop-turn-1",
+      expected_fingerprint: Some("fnv1a:abc:12"),
+      instance: jsonl,
+    }),
+  )
+  assert_eq(refusal(Agent(Apply), ["as-1"]), Some(MissingArgument("TURN_ID")))
+  assert_eq(
+    refusal(Agent(Apply), ["as-1", "turn-1"]),
+    Some(MissingArgument("PROPOSAL_ID")),
+  )
+}

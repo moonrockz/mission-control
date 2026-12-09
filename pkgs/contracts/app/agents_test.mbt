@@ -57,6 +57,8 @@ test "agent DTOs round-trip with constructor-wrapper union encoding and no kind/
           { name: "Read", status: Completed, detail: "README.md", },
         ],
         usage: Some(summary.total_usage),
+        proposals: [],
+        verification: None,
       },
     ],
     last_committed_sequence: 6L,
@@ -147,4 +149,103 @@ test "independent literal v0.1.0 agent CLI JSONL fixtures decode identically and
   let encoded = @app.encode_agent_cli_record(records[0])
   assert_false(encoded.contains("\n"))
   assert_eq(@app.decode_agent_cli_record(encoded), records[0])
+}
+
+///|
+test "Wave A StartAgentSessionRequest decodes without action/target and authoring DTOs round-trip losslessly" {
+  // Backward compatibility: Wave A StartAgentSessionRequest without action/target
+  let wave_a_json = @json.parse(
+    "{\"provider_id\":\"claude\",\"workspace_id\":\"urn:mc:ws:1\",\"prompt\":\"Inspect\",\"mutation_policy\":\"ReadOnly\",\"model\":null,\"client_request_id\":\"req-1\"}",
+  )
+  let decoded_start : @app.StartAgentSessionRequest = @json.from_json(
+    wave_a_json,
+  )
+  assert_eq(decoded_start.action, None)
+  assert_eq(decoded_start.target, None)
+  assert_eq(decoded_start.workspace_id, "urn:mc:ws:1")
+
+  // Authoring FindingRef target + VerificationAttached with exact decimal ScoreDelta
+  let finding_target = @app.AgentActionTargetDto::FindingRef(
+    workspace_id="urn:mc:ws:1",
+    document_path="docs/spec.md",
+    document_fingerprint="fnv:abc:120",
+    rule_id="ears-missing-when",
+    part_id_or_ordinal="part-1",
+    occurrence_index=1,
+  )
+  let start_with_target : @app.StartAgentSessionRequest = {
+    provider_id: Some("claude"),
+    workspace_id: "urn:mc:ws:1",
+    prompt: "Resolve EARS finding",
+    mutation_policy: Some(ReadOnly),
+    model: None,
+    client_request_id: Some("req-auth-1"),
+    action: Some("resolve-findings"),
+    target: Some(finding_target),
+  }
+  assert_eq(@json.from_json(start_with_target.to_json()), start_with_target)
+
+  let report : @app.AgentVerificationReportDto = {
+    status: Passed,
+    checks: [
+      {
+        id: "ears.syntax",
+        domain: Ears,
+        status: Passed,
+        message: "All requirements valid EARS",
+        path: Some("docs/spec.md"),
+      },
+    ],
+    score_delta: Some({
+      before: "92.5",
+      after: "93.75",
+      delta: "1.25",
+      resolved_findings: 1,
+      new_findings: 0,
+    }),
+  }
+  let ev_ver = @app.AgentSessionEventPayload::VerificationAttached(
+    turn_id="turn-1",
+    proposal_id=Some("prop-1"),
+    report~,
+    admission=Some(Eligible),
+  )
+  let ev_applied = @app.AgentSessionEventPayload::ProposalApplied(
+    turn_id="turn-1",
+    proposal_id="prop-1",
+    applied_fingerprint="fnv:def:140",
+  )
+  assert_eq(@json.from_json(ev_ver.to_json()), ev_ver)
+  assert_eq(@json.from_json(ev_applied.to_json()), ev_applied)
+  assert_false(ev_ver.to_json().stringify().contains("\"kind\""))
+  assert_false(ev_ver.to_json().stringify().contains("\"type\""))
+
+  // Every ApplyAgentProposalReply variant round-trips with constructor-wrapper encoding
+  let replies : Array[@app.ApplyAgentProposalReply] = [
+    Applied(
+      session_id="s-1",
+      turn_id="turn-1",
+      proposal_id="prop-1",
+      target_path="docs/spec.md",
+      applied_fingerprint="fnv:def:140",
+    ),
+    StaleConflict(
+      target_path="docs/spec.md",
+      expected_fingerprint=Some("fnv:abc:120"),
+      current_fingerprint=Some("fnv:xyz:121"),
+      reason="Target file changed on disk",
+    ),
+    BlockedByVerification(proposal_id="prop-1", reason="Rego suite failed"),
+    AlreadyApplied(proposal_id="prop-1", target_path="docs/spec.md"),
+    NotFound(reason="Proposal not found"),
+    OutOfScope(target_path="README.md", reason="Outside bound rule-pack scope"),
+    ApplyFailed(reason="Disk full while staging file"),
+  ]
+  for r in replies {
+    let encoded_r = r.to_json()
+    assert_false(encoded_r.stringify().contains("\"kind\""))
+    assert_false(encoded_r.stringify().contains("\"type\""))
+    let decoded_r : @app.ApplyAgentProposalReply = @json.from_json(encoded_r)
+    assert_eq(decoded_r, r)
+  }
 }

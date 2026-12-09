@@ -1,4 +1,5 @@
 import {
+  "moonbitlang/core/json",
   "moonbitlang/core/quickcheck",
   "moonbitlang/core/quickcheck/shrink",
   "moonrockz/numerics",
@@ -7,6 +8,7 @@ import {
   "moonrockz/mission-control-agents/core" @agents_core,
   "moonrockz/mission-control-agents/dialects/claude",
   "moonrockz/mission-control-agents/dialects/codex",
+  "moonrockz/mission-control-server/core" @server_core,
 } for "wbtest"
 
 supported_targets = "wasm+wasm-gc+js+native"

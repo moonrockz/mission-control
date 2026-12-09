@@ -445,11 +445,13 @@ pub let server_commands : ReadOnlyArray[String] = [
   list_config_files.name(),
   save_config_file.name(),
   list_agent_providers.name(),
+  list_agent_actions.name(),
   list_agent_sessions.name(),
   read_agent_session.name(),
   start_agent_session.name(),
   send_agent_turn.name(),
   cancel_agent_session.name(),
+  apply_agent_proposal.name(),
   stop_app.name(),
 ]
 

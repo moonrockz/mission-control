@@ -35,11 +35,13 @@ pub fn VersionError::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum AgentCommand {
   Providers
+  Actions
   Start
   Send
   Sessions
   Show
   Cancel
+  Apply
 }
 pub fn AgentCommand::equal(Self, Self) -> Bool
 pub fn AgentCommand::not_equal(Self, Self) -> Bool

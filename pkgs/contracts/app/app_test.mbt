@@ -695,8 +695,8 @@ test "names of the commands and events" {
     "create_workspace", "rename_workspace", "reset_workspace", "delete_workspace",
     "list_diagnostics", "list_activity", "stop_instance", "instance_launch_link",
     "get_ui_config", "save_ui_config", "list_config_files", "save_config_file", "list_agent_providers",
-    "list_agent_sessions", "read_agent_session", "start_agent_session", "send_agent_turn",
-    "cancel_agent_session", "stop_app",
+    "list_agent_actions", "list_agent_sessions", "read_agent_session", "start_agent_session",
+    "send_agent_turn", "cancel_agent_session", "apply_agent_proposal", "stop_app",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")

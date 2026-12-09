@@ -601,3 +601,251 @@ test "law: agent CLI JSONL v0.1.0 records round-trip as single lines with constr
     })
   })
 }
+
+///|
+test "law: ApplyAgentProposalReply, AgentActionTargetDto, and decimal ScoreDelta round-trip losslessly" {
+  @expect.for_all(count=50, max_size=20, seed=2026120818, (
+    pair : (NonNegTriple, ValidSlug),
+  ) => {
+    let (t, slug) = pair
+    let before_dec = @numerics.Decimal::from_int(t.a.to_int() % 100).add(
+      @numerics.Decimal("0.25"),
+    )
+    let delta_dec = @numerics.Decimal("1.25")
+    let after_dec = before_dec.add(delta_dec)
+    let score_delta : @app_contracts.AgentScoreDeltaDto = {
+      before: before_dec.to_string(),
+      after: after_dec.to_string(),
+      delta: delta_dec.to_string(),
+      resolved_findings: (t.b % 10L).to_int(),
+      new_findings: (t.c % 5L).to_int(),
+    }
+    let sd_round : @app_contracts.AgentScoreDeltaDto = @json.from_json(
+      score_delta.to_json(),
+    )
+    let target : @app_contracts.AgentActionTargetDto = match t.a % 4L {
+      0L =>
+        DocumentPath(
+          workspace_id="ws-\{slug.value}",
+          path="docs/\{slug.value}.md",
+        )
+      1L =>
+        FindingRef(
+          workspace_id="ws-\{slug.value}",
+          document_path="docs/\{slug.value}.md",
+          document_fingerprint="fnv:\{t.a}:\{t.b}",
+          rule_id="ears-\{slug.value}",
+          part_id_or_ordinal="part-\{t.c % 8L}",
+          occurrence_index=(t.b % 4L).to_int(),
+        )
+      2L =>
+        DictionaryTarget(
+          workspace_id="ws-\{slug.value}",
+          graph_id=Some("urn:graph:\{slug.value}"),
+        )
+      _ =>
+        RulePackTarget(
+          workspace_id="ws-\{slug.value}",
+          pack_path="rules/\{slug.value}.rego",
+        )
+    }
+    let target_round : @app_contracts.AgentActionTargetDto = @json.from_json(
+      target.to_json(),
+    )
+    let reply : @app_contracts.ApplyAgentProposalReply = match t.b % 7L {
+      0L =>
+        Applied(
+          session_id="s-\{slug.value}",
+          turn_id="turn-1",
+          proposal_id="p-\{t.a}",
+          target_path="docs/\{slug.value}.md",
+          applied_fingerprint="fnv:\{t.c}",
+        )
+      1L =>
+        StaleConflict(
+          target_path="docs/\{slug.value}.md",
+          expected_fingerprint=Some("fnv:\{t.a}"),
+          current_fingerprint=Some("fnv:\{t.b}"),
+          reason="changed",
+        )
+      2L => BlockedByVerification(proposal_id="p-\{t.a}", reason="failed")
+      3L =>
+        AlreadyApplied(
+          proposal_id="p-\{t.a}",
+          target_path="docs/\{slug.value}.md",
+        )
+      4L => NotFound(reason="missing-\{slug.value}")
+      5L =>
+        OutOfScope(
+          target_path="outside/\{slug.value}.md",
+          reason="out of scope",
+        )
+      _ => ApplyFailed(reason="io-\{slug.value}")
+    }
+    let reply_json = reply.to_json()
+    let reply_round : @app_contracts.ApplyAgentProposalReply = @json.from_json(
+      reply_json,
+    )
+    let cli_rec = @app_contracts.AgentProposalApplyRecord(reply)
+    let cli_line = @app_contracts.encode_agent_cli_record(cli_rec)
+    let cli_round = @app_contracts.decode_agent_cli_record(cli_line)
+    @expect.expect_all(s => {
+      s.expect(sd_round).to_equal(score_delta)
+      s.expect(target_round).to_equal(target)
+      s.expect(reply_round).to_equal(reply)
+      s.expect(reply_json.stringify().contains("\"kind\"")).to_be_false()
+      s.expect(reply_json.stringify().contains("\"type\"")).to_be_false()
+      s.expect(cli_round).to_equal(cli_rec)
+    })
+  })
+}
+
+///|
+test "law: AuthoringRelPath rejects traversal, .git, ADS colons, and Windows reserved segments across platforms" {
+  @expect.for_all(count=50, max_size=20, seed=2026120821, (slug : ValidSlug) => {
+    let bad_all = [
+      "../\{slug.value}.md",
+      "docs/../\{slug.value}.md",
+      ".git/\{slug.value}",
+      ".GIT/\{slug.value}",
+      ".git./\{slug.value}",
+      "GIT~1/\{slug.value}",
+      "docs/\{slug.value}.md:stream",
+      "/etc/\{slug.value}",
+      "C:\\\{slug.value}.md",
+    ]
+    let bad_win = [
+      "docs/\{slug.value}. ",
+      "docs/\{slug.value}.",
+      "docs/NUL",
+      "docs/CON.md",
+      "docs/COM1.txt",
+    ]
+    let mut all_rejected = true
+    for p in bad_all {
+      for plat in [@server_core.Linux, @server_core.MacOs, @server_core.Windows] {
+        let ok = try {
+          ignore(@server_core.AuthoringRelPath(p, plat))
+          true
+        } catch {
+          _ => false
+        }
+        if ok {
+          all_rejected = false
+        }
+      }
+    }
+    for p in bad_win {
+      let ok = try {
+        ignore(@server_core.AuthoringRelPath(p, @server_core.Windows))
+        true
+      } catch {
+        _ => false
+      }
+      if ok {
+        all_rejected = false
+      }
+    }
+    // Case-folded alias of a valid path is rejected on MacOs and Windows.
+    let lower_path = "docs/\{slug.value}.md"
+    let upper_path = "DOCS/\{slug.value}.md"
+    let auth = @server_core.AuthoringRelPath(lower_path, @server_core.Windows)
+    let alias_refused_win = try {
+      ignore(
+        @server_core.check_proposal_in_action_scope(
+          AuthorDocument,
+          auth,
+          upper_path,
+          @server_core.Windows,
+        ),
+      )
+      false
+    } catch {
+      CaseAliasConflict(..) => true
+      _ => false
+    }
+    let alias_refused_mac = try {
+      ignore(
+        @server_core.check_proposal_in_action_scope(
+          AuthorDocument,
+          auth,
+          upper_path,
+          @server_core.MacOs,
+        ),
+      )
+      false
+    } catch {
+      CaseAliasConflict(..) => true
+      _ => false
+    }
+    @expect.expect_all(s => {
+      s.expect(all_rejected).to_be_true()
+      s.expect(alias_refused_win).to_be_true()
+      s.expect(alias_refused_mac).to_be_true()
+    })
+  })
+}
+
+///|
+test "law: pack_authoring_context exact UTF-8 byte budget boundary holds for Unicode payloads" {
+  @expect.for_all(count=40, max_size=20, seed=2026120822, (slug : ValidSlug) => {
+    let rel = @server_core.AuthoringRelPath(
+      "docs/\{slug.value}.md",
+      @server_core.Linux,
+    )
+    let target : @app_contracts.AgentActionTargetDto = DocumentPath(
+      workspace_id="ws-law",
+      path=rel.as_str(),
+    )
+    let content = "é".repeat(4 + slug.value.length())
+    let baseline = @server_core.pack_authoring_context(
+      @server_core.AuthoringContextInput(
+        action=AuthorDocument,
+        target~,
+        target_rel_path=rel,
+        prompt="revise",
+        required_content=content,
+        budget_bytes=65_536,
+        include_proposal_schema=false,
+      ),
+    )
+    let exact_bytes = baseline.used_bytes()
+    // Exactly at budget succeeds.
+    let at_budget = @server_core.pack_authoring_context(
+      @server_core.AuthoringContextInput(
+        action=AuthorDocument,
+        target~,
+        target_rel_path=rel,
+        prompt="revise",
+        required_content=content,
+        budget_bytes=exact_bytes,
+        include_proposal_schema=false,
+      ),
+    )
+    // One byte under fails deterministically with ContextBudgetExceeded.
+    let one_over_fails = try {
+      ignore(
+        @server_core.pack_authoring_context(
+          @server_core.AuthoringContextInput(
+            action=AuthorDocument,
+            target~,
+            target_rel_path=rel,
+            prompt="revise",
+            required_content=content,
+            budget_bytes=exact_bytes - 1,
+            include_proposal_schema=false,
+          ),
+        ),
+      )
+      false
+    } catch {
+      ContextBudgetExceeded(required_bytes~, budget_bytes~) =>
+        required_bytes == exact_bytes && budget_bytes == exact_bytes - 1
+      _ => false
+    }
+    @expect.expect_all(s => {
+      s.expect(at_budget.used_bytes()).to_equal(exact_bytes)
+      s.expect(one_over_fails).to_be_true()
+    })
+  })
+}
