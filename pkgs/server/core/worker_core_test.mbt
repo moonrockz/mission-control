@@ -1,0 +1,384 @@
+///|
+fn ts(ms : Int64) -> @app.UnixMillis {
+  @app.UnixMillis::UnixMillis(ms) catch {
+    _ => panic()
+  }
+}
+
+///|
+fn cid(id : Int64) -> @core.CallId {
+  @core.CallId(id) catch {
+    _ => panic()
+  }
+}
+
+///|
+fn sample_call_request() -> @core.WorkerCallRequest {
+  {
+    op: ListWorkspaceIntent,
+    workspace_id: "urn:mc:ws:demo-00112233",
+    real_root: "/workspaces/demo",
+    host_env: @core.HostEnv::empty(Linux),
+    project_extensions: Allow,
+    classifier_limits: @packs.RegoClassifierLimits::default(),
+    rule_plan_limits: @core.RulePlanLimits::default(),
+    search_limits: @core.WorkerSearchLimits::default(),
+    generation: @core.WorkerGeneration::zero().next(),
+    force_rehash: true,
+    payload: Json::object(Map([("workspace", Json::string("demo"))])),
+  }
+}
+
+///|
+test "smart constructors validate boundaries on each side" {
+  // PoolSize: 1..=64
+  assert_true(
+    (Ok(@core.PoolSize(0)) catch { e => Err(e) }) is Err(InvalidPoolSize(0)),
+  )
+  assert_true(
+    (Ok(@core.PoolSize(65)) catch { e => Err(e) }) is Err(InvalidPoolSize(65)),
+  )
+  assert_eq((try! @core.PoolSize(1)).to_int(), 1)
+  assert_eq((try! @core.PoolSize(64)).to_int(), 64)
+  // RestartCount: >= 1
+  assert_true(
+    (Ok(@core.RestartCount(0)) catch { e => Err(e) })
+    is Err(InvalidRestartCount(0)),
+  )
+  assert_eq((try! @core.RestartCount(1)).to_int(), 1)
+  // FrameByteLimit: 1024..=67_108_864
+  assert_true(
+    (Ok(@core.FrameByteLimit(1023)) catch { e => Err(e) })
+    is Err(InvalidFrameByteLimit(1023)),
+  )
+  assert_true(
+    (Ok(@core.FrameByteLimit(67_108_865)) catch { e => Err(e) })
+    is Err(InvalidFrameByteLimit(67_108_865)),
+  )
+  assert_eq((try! @core.FrameByteLimit(1024)).to_int(), 1024)
+  assert_eq(@core.FrameByteLimit::default().to_int(), 16_777_216)
+  // RestartBudget: non-empty backoff
+  let win = try! @lander_core.TimeLimit::seconds(60)
+  assert_true(
+    (Ok(
+      @core.RestartBudget(max_restarts=try! @core.RestartCount(3), window=win, backoff=[]),
+    ) catch {
+      e => Err(e)
+    })
+    is Err(EmptyBackoffSchedule),
+  )
+  // WorkerGeneration: >= 0
+  assert_true(
+    (Ok(@core.WorkerGeneration(-1L)) catch { e => Err(e) })
+    is Err(InvalidWorkerGeneration(-1L)),
+  )
+  assert_eq(@core.WorkerGeneration::zero().next().to_int64(), 1L)
+  // ProtocolVersion: >= 1
+  assert_true(
+    (Ok(@core.ProtocolVersion(0)) catch { e => Err(e) })
+    is Err(InvalidProtocolVersion(0)),
+  )
+  assert_eq(@core.ProtocolVersion::current().to_int(), 1)
+  // CallId: >= 1
+  assert_true(
+    (Ok(@core.CallId(0L)) catch { e => Err(e) }) is Err(InvalidCallId(0L)),
+  )
+  assert_eq(@core.CallId::first().next().to_int64(), 2L)
+  // WorkerSearchLimits: >= 0
+  assert_true(
+    (Ok(@core.WorkerSearchLimits(levels=-1)) catch { e => Err(e) })
+    is Err(InvalidSearchLimit(field="levels", value=-1)),
+  )
+  assert_true(
+    (Ok(@core.WorkerSearchLimits(folders=-1)) catch { e => Err(e) })
+    is Err(InvalidSearchLimit(field="folders", value=-1)),
+  )
+  assert_true(
+    (Ok(@core.WorkerSearchLimits(files=-1)) catch { e => Err(e) })
+    is Err(InvalidSearchLimit(field="files", value=-1)),
+  )
+}
+
+///|
+test "WorkerSupervisor handles full lifecycle, crash backoff, Escalated recovery, and stop" {
+  let budget = try! @core.RestartBudget(
+    max_restarts=try! @core.RestartCount(2),
+    window=try! @lander_core.TimeLimit::seconds(10),
+    backoff=[
+      try! @lander_core.TimeLimit::millis(100),
+      try! @lander_core.TimeLimit::millis(500),
+    ],
+  )
+  let spec = @core.WorkerSpec(
+    restart_policy=Transient,
+    restart_budget=budget,
+    idle_timeout=try! @lander_core.TimeLimit::seconds(5),
+  )
+  let s0 = @core.WorkerSupervisor(spec~)
+  assert_eq(s0.state(), Idle)
+
+  // Lazy start on first call
+  let (s1, a1) = s0.step(
+    CallArrived(call_id=cid(1L), priority=Batch, now=ts(1000L)),
+  )
+  assert_eq(s1.state(), Starting)
+  assert_eq(a1, [SpawnWorker])
+
+  // Queue interactive ahead of batch while Starting
+  let (s2, a2) = s1.step(
+    CallArrived(call_id=cid(2L), priority=Interactive, now=ts(1010L)),
+  )
+  assert_eq(s2.state(), Starting)
+  assert_eq(a2, [])
+
+  // HandshakeOk dispatches Interactive (2) ahead of Batch (1)
+  let (s3, a3) = s2.step(HandshakeOk(now=ts(1050L)))
+  assert_eq(s3.state(), Busy(active_call=cid(2L), started_at=ts(1050L)))
+  assert_eq(a3, [DispatchCall(call_id=cid(2L))])
+
+  // Finish call 2 -> dispatches call 1
+  let (s4, a4) = s3.step(CallFinished(call_id=cid(2L), now=ts(1100L)))
+  assert_eq(s4.state(), Busy(active_call=cid(1L), started_at=ts(1100L)))
+  assert_eq(a4, [DispatchCall(call_id=cid(1L))])
+
+  // Crash #1 -> Backoff until 1200 + FailCall(1)
+  let (s5, a5) = s4.step(
+    WorkerCrashedOrTimedOut(reason="boom 1", timed_out=false, now=ts(1200L)),
+  )
+  assert_eq(s5.state(), Backoff(until=ts(1300L)))
+  assert_eq(a5, [FailCall(call_id=cid(1L), reason="boom 1")])
+
+  // Call during backoff before 1300 schedules retry
+  let (s6, a6) = s5.step(
+    CallArrived(call_id=cid(3L), priority=Batch, now=ts(1250L)),
+  )
+  assert_eq(s6.state(), Backoff(until=ts(1300L)))
+  assert_eq(a6, [ScheduleBackoffRetry(until=ts(1300L))])
+
+  // Backoff elapsed spawns replacement
+  let (s7, a7) = s6.step(BackoffElapsed(now=ts(1300L)))
+  assert_eq(s7.state(), Starting)
+  assert_eq(a7, [SpawnWorker])
+
+  // Handshake fails (#2 within 10s window) -> Escalated
+  let (s8, a8) = s7.step(
+    SpawnOrHandshakeFailed(reason="bad handshake", now=ts(1350L)),
+  )
+  assert_eq(s8.state(), Escalated)
+  assert_eq(a8, [FailRestartBudgetExhausted(call_id=cid(3L))])
+
+  // While within window (t=5000 < 1200+10000), calls are refused with budget error
+  let (s9, a9) = s8.step(
+    CallArrived(call_id=cid(4L), priority=Batch, now=ts(5000L)),
+  )
+  assert_eq(s9.state(), Escalated)
+  assert_eq(a9, [FailRestartBudgetExhausted(call_id=cid(4L))])
+
+  // Once sliding window elapses (t=12000 >= 1200+10000), first crash prunes and recovery starts!
+  let (s10, a10) = s9.step(
+    CallArrived(call_id=cid(5L), priority=Batch, now=ts(12000L)),
+  )
+  assert_eq(s10.state(), Starting)
+  assert_eq(a10, [SpawnWorker])
+
+  // HandshakeOk -> Busy -> CallFinished -> Ready
+  let (s11, _) = s10.step(HandshakeOk(now=ts(12050L)))
+  let (s12, _) = s11.step(CallFinished(call_id=cid(5L), now=ts(12100L)))
+  assert_eq(s12.state(), Ready(idle_since=ts(12100L)))
+
+  // Ready unexpected exit returns to Idle and records exit
+  let (s13, a13) = s12.step(
+    WorkerExitedUnexpectedly(reason="eof", now=ts(12200L)),
+  )
+  assert_eq(s13.state(), Idle)
+  assert_eq(a13, [RecordUnexpectedExit(reason="eof")])
+
+  // Idle retirement -> Stopping(server_stop=false) -> Idle on ChildExitedOrKilled
+  let (r1, _) = s12.step(IdleExpired(now=ts(17100L)))
+  assert_eq(r1.state(), Stopping(server_stop=false, active_call=None))
+  let (r2, _) = r1.step(ChildExitedOrKilled(now=ts(17200L)))
+  assert_eq(r2.state(), Idle)
+
+  // Server stop while Busy closes input, fails queued calls, and finishes in Stopped
+  let (b1, _) = s11.step(
+    CallArrived(call_id=cid(6L), priority=Batch, now=ts(12060L)),
+  )
+  let (b2, ba2) = b1.step(StopRequested(now=ts(12070L)))
+  assert_eq(b2.state(), Stopping(server_stop=true, active_call=Some(cid(5L))))
+  assert_eq(ba2, [FailStopping(call_id=cid(6L)), CloseWorkerInput])
+  let (b3, ba3) = b2.step(ChildExitedOrKilled(now=ts(12090L)))
+  assert_eq(b3.state(), Stopped)
+  assert_eq(ba3, [
+    FailCall(call_id=cid(5L), reason="Worker stopped before call completed"),
+  ])
+}
+
+///|
+test "JSON codec uses single-key constructor wrappers and round-trips frames" {
+  let codec = @core.JsonWorkerCodec()
+  let limit = @core.FrameByteLimit::default()
+  let hello_env : @core.WorkerRequestEnvelope = {
+    id: 0L,
+    message: Hello(
+      protocol_version=@core.ProtocolVersion::current(),
+      app_version="0.12.0",
+    ),
+  }
+  let hello_json = @core.worker_request_to_json(hello_env).stringify()
+  assert_true(hello_json.contains("\"Hello\":{"))
+  assert_false(hello_json.contains("\"kind\""))
+  let hello_bytes = try! codec.encode_request(hello_env)
+  assert_eq(try! codec.decode_request(hello_bytes[:]), hello_env)
+
+  let call_env : @core.WorkerRequestEnvelope = {
+    id: 7L,
+    message: Call(sample_call_request()),
+  }
+  let call_bytes = try! codec.encode_request(call_env)
+  assert_eq(try! codec.decode_request(call_bytes[:]), call_env)
+
+  let ok_env : @core.WorkerReplyEnvelope = {
+    id: 7L,
+    reply: Ok(Json::object(Map([("items", Json::array([]))]))),
+  }
+  let ok_bytes = try! codec.encode_reply(ok_env)
+  assert_eq(try! codec.decode_reply(ok_bytes[:]), ok_env)
+
+  // Partial chunked framing
+  let framed1 = try! @core.encode_frame(hello_bytes, limit)
+  let framed2 = try! @core.encode_frame(call_bytes, limit)
+  let combined = Buffer()
+  combined.write_bytesview(framed1[:])
+  combined.write_bytesview(framed2[:])
+  let all = combined.to_bytes()
+  let split = framed1.length() + 5
+  let (first_batch, rem1) = try! @core.extract_frames(
+    all[:split].to_owned(),
+    limit,
+  )
+  assert_eq(first_batch.length(), 1)
+  assert_eq(first_batch[0], hello_bytes)
+  let tail_buf = Buffer()
+  tail_buf.write_bytesview(rem1[:])
+  tail_buf.write_bytesview(all[split:])
+  let (second_batch, rem2) = try! @core.extract_frames(
+    tail_buf.to_bytes(),
+    limit,
+  )
+  assert_eq(second_batch.length(), 1)
+  assert_eq(second_batch[0], call_bytes)
+  assert_eq(rem2.length(), 0)
+
+  // Oversized frame rejected
+  let tiny_limit = try! @core.FrameByteLimit(1024)
+  let big = Bytes::make(1025, b'a')
+  assert_true(
+    (Ok(@core.encode_frame(big, tiny_limit)) catch { e => Err(e) })
+    is Err(FrameTooLarge(byte_length=1025, ..)),
+  )
+
+  // Handshake mismatch rejected
+  assert_true(
+    (Ok(
+      @core.verify_hello_ack(
+        @core.ProtocolVersion::current(),
+        "0.12.0",
+        HelloAck(
+          protocol_version=try! @core.ProtocolVersion(2),
+          app_version="0.12.0",
+        ),
+      ),
+    ) catch {
+      e => Err(e)
+    })
+    is Err(ProtocolVersionMismatch(..)),
+  )
+  assert_true(
+    (Ok(
+      @core.verify_hello_ack(
+        @core.ProtocolVersion::current(),
+        "0.12.0",
+        HelloAck(
+          protocol_version=@core.ProtocolVersion::current(),
+          app_version="0.11.0",
+        ),
+      ),
+    ) catch {
+      e => Err(e)
+    })
+    is Err(AppVersionMismatch(..)),
+  )
+}
+
+///|
+test "FileStamp and hashed_at racy-clean rule catches same-tick overwrite on later read" {
+  let stamp = try! @core.FileStamp(
+    size=100L,
+    mtime_sec=10L,
+    mtime_nsec=0,
+    ctime_sec=10L,
+    ctime_nsec=0,
+  )
+  let racy_entry : @core.CachedFileHash = {
+    stamp,
+    content_hash: "fnv1a64:0000000000000001:100",
+    hashed_at: ts(10_060L),
+  }
+  assert_eq(
+    @core.needs_rehash(Some(racy_entry), stamp, force_rehash=false),
+    true,
+  )
+
+  let clean_entry : @core.CachedFileHash = {
+    stamp,
+    content_hash: "fnv1a64:0000000000000002:100",
+    hashed_at: ts(12_600L),
+  }
+  assert_eq(
+    @core.needs_rehash(Some(clean_entry), stamp, force_rehash=false),
+    false,
+  )
+  assert_eq(
+    @core.needs_rehash(Some(clean_entry), stamp, force_rehash=true),
+    true,
+  )
+  let changed_stamp = try! @core.FileStamp(
+    size=101L,
+    mtime_sec=10L,
+    mtime_nsec=0,
+    ctime_sec=10L,
+    ctime_nsec=0,
+  )
+  assert_eq(
+    @core.needs_rehash(Some(clean_entry), changed_stamp, force_rehash=false),
+    true,
+  )
+  let p1 = @core.PolicySignature::from_entries([
+    ("a.toml", "h1"),
+    ("b.yaml", "h2"),
+  ])
+  let p2 = @core.PolicySignature::from_entries([
+    ("a.toml", "h1"),
+    ("b.yaml", "h3"),
+  ])
+  assert_true(p1 != p2)
+}
+
+///|
+test "workspace-affinity routing and interactive priority queue" {
+  let pool2 = try! @core.PoolSize(2)
+  let s1 = @core.slot_for_workspace("urn:mc:ws:alpha-1", pool2)
+  let s2 = @core.slot_for_workspace("urn:mc:ws:alpha-1", pool2)
+  assert_eq(s1, s2)
+  assert_true(s1 >= 0 && s1 < 2)
+  assert_eq(@core.priority_for_op(ReadResourceView), Interactive)
+  assert_eq(
+    @core.priority_for_op(ReadScorecard, is_document_scorecard=true),
+    Interactive,
+  )
+  assert_eq(
+    @core.priority_for_op(ReadScorecard, is_document_scorecard=false),
+    Batch,
+  )
+  assert_eq(@core.priority_for_op(ListWorkspaceIntent), Batch)
+}
