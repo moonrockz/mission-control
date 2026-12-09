@@ -54,6 +54,11 @@ exchange. The definitions use `moonbit-community/proton_contract`.
 | `show_project` | `ShownProject` | `Project` |
 | `list_workspaces` | `ProjectId` | `ProjectWorkspaces` |
 | `open_workspace` | `WorkspaceRef` | `Workspace` |
+| `list_workspace_comments` | `WorkspaceRef` | `WorkspaceComments` |
+| `read_document_text` | `ReadDocumentText` | `DocumentText` |
+| `add_comment` | `AddComment` | `WorkspaceComments` |
+| `set_thread_state` | `SetThreadState` | `WorkspaceComments` |
+| `attach_resource` | `AttachResource` | `WorkspaceComments` |
 | `stop_app` | `EmptyRequest` | `Stopping` |
 | `choose_folder` | `EmptyRequest` | `ChosenFolder` |
 
@@ -76,6 +81,8 @@ from JSON uses the same rules:
 | `InstanceName` | 1 to 32 lower-case letters, digits and hyphens, with a letter at the start | `"review-42"` |
 | `ProjectId` | RFC 8141 URN `urn:mc:proj:<nss>` (1 to 128 lower-case letters, digits and hyphens) | `"urn:mc:proj:payments-a1b2c3d4"` |
 | `WorkspaceId` | RFC 8141 URN `urn:mc:ws:<nss>` (1 to 128 lower-case letters, digits and hyphens) | `"urn:mc:ws:payments-billing-e5f60718"` |
+| `CommentId` | RFC 8141 URN `urn:mc:comment:<nss>` (1 to 128 lower-case letters, digits and hyphens) | `"urn:mc:comment:01jf2m00000000000000000003"` |
+| `ResourceId` | RFC 8141 URN `urn:mc:res:<nss>` (1 to 128 lower-case letters, digits and hyphens) | `"urn:mc:res:01jf2k00000000000000000001"` |
 | `BackendId` | 1 to 64 lower-case letters, digits and hyphens, starting with a letter or digit | `"git"` |
 | `ProjectTitle` | 1 to 120 characters, trimmed, single line, no control characters | `"Payments Platform"` |
 | `ProjectCaption` | 1 to 240 characters, trimmed, single line, no control characters | `"Billing services"` |

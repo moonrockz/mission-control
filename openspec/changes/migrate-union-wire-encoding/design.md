@@ -66,7 +66,7 @@ Counts by package (in-scope codecs planned for migration):
 | Package | Payload enums | Unit-only enums | Derived `suberror`s | Total types |
 | --- | ---: | ---: | ---: | ---: |
 | `pkgs/contracts` | 0 | 1 | 0 | 1 |
-| `pkgs/contracts/app` | 19 | 28 | 18 | 65 |
+| `pkgs/contracts/app` | 19 | 28 | 20 | 67 |
 | `apps/cli/output` | 3 record schemas bumped (`workspace`, `workspace.source`, `workspace.source.problem`) | 1 record schema bumped (`project`) | 0 | 4 record types |
 | `pkgs/server/core` | 2 (`ServerRecord`, `StartFailure` in `server.json`, keeping `format: 1`) | 0 | 0 | 2 |
 | `apps/web` | 0 (uses `pkgs/contracts/app`) | 0 | 0 | 0 |
@@ -135,7 +135,7 @@ Counts by package (in-scope codecs planned for migration):
 | 27 | `UiConfigScope` | `pkgs/contracts/app/ui_config.mbt` | `"local-project"`, `"user"`, `"global"` | `"LocalProject"`, `"User"`, `"Global"` |
 | 28 | `UiConfigSourceKind` | `pkgs/contracts/app/ui_config.mbt` | `"default"`, `"global"`, `"user"`, `"project"`, `"local-project"`, `"env"` | `"Default"`, `"GlobalFile"`, `"UserFile"`, `"ProjectFile"`, `"LocalProjectFile"`, `"Environment"` |
 
-##### `pkgs/contracts/app` — Derived `suberror` types with `ToJson`/`FromJson` (18 types)
+##### `pkgs/contracts/app` — Derived `suberror` types with `ToJson`/`FromJson` (20 types)
 
 | File | Types | Old derived form | New wrapper form |
 | --- | --- | --- | --- |
@@ -144,6 +144,7 @@ Counts by package (in-scope codecs planned for migration):
 | `pkgs/contracts/app/project.mbt` | `ProjectIdError`, `ProjectTitleError`, `ProjectCaptionError`, `UnixMillisError` | `["InvalidProjectId",{...}]`, `["BelowZero","-1"]` | `{"InvalidProjectId":{...}}`, `{"BelowZero":"-1"}` |
 | `pkgs/contracts/app/instance.mbt` | `InstanceNameError` | `["InvalidInstanceName",{...}]` | `{"InvalidInstanceName":{...}}` |
 | `pkgs/contracts/app/bundles.mbt` | `StrategyIdError` | `["InvalidStrategyId",{...}]` | `{"InvalidStrategyId":{...}}` |
+| `pkgs/contracts/app/comments.mbt` (added on `main` before the rebase) | `CommentIdError`, `ResourceIdError` | `["InvalidCommentId",{...}]` | `{"InvalidCommentId":{...}}` |
 
 ##### `pkgs/server/core` (`pkgs/server/core/server_record.mbt`)
 
@@ -183,7 +184,7 @@ Inspection revealed that several unit-only enums currently reuse one helper (`wi
 
 ### WIRE-3. Derived `suberror` codecs in `pkgs/contracts/app`
 
-All 18 `#derive(ToJson, FromJson)` `suberror` types in `pkgs/contracts/app` currently serialize as MoonBit's derived JSON arrays (`["InvalidTreePath",{"text":...,"rule":...}]`, `["BelowZero","-1"]`, `["NoWorkspace"]`). Replace `#derive(ToJson, FromJson)` on all 18 types with hand-written wrapper-object `ToJson`/`FromJson` implementations (`{"InvalidTreePath":{"text":...,"rule":...}}`, `{"BelowZero":"-1"}`, `"NoWorkspace"`). This lets `MountRefusalReason::InvalidPath(err)` delegate directly to `err.to_json()` and keeps every JSON union in `pkgs/contracts/app` under one uniform rule, while refusing legacy array forms on decode.
+All 20 `#derive(ToJson, FromJson)` `suberror` types in `pkgs/contracts/app` currently serialize as MoonBit's derived JSON arrays (`["InvalidTreePath",{"text":...,"rule":...}]`, `["BelowZero","-1"]`, `["NoWorkspace"]`). Replace `#derive(ToJson, FromJson)` on all 20 types with hand-written wrapper-object `ToJson`/`FromJson` implementations (`{"InvalidTreePath":{"text":...,"rule":...}}`, `{"BelowZero":"-1"}`, `"NoWorkspace"`). This lets `MountRefusalReason::InvalidPath(err)` delegate directly to `err.to_json()` and keeps every JSON union in `pkgs/contracts/app` under one uniform rule, while refusing legacy array forms on decode.
 
 ### SHIP-1. Lockstep cutover across server, web UI, CLI, and desktop shell
 
@@ -262,7 +263,7 @@ In `apps/cli/output/decode.mbt`:
 
 1. Extend `schema_problems()` in `tests/cli-laws/schema_wbtest.mbt` to validate `const`, `oneOf` (exactly one sub-schema passes with zero problems), `additionalProperties: false`, `minProperties`, and `maxProperties`.
 2. Add unit tests for the new `schema_problems()` checks confirming that legacy `{"kind":"on_line",...}` objects fail against `workspace/0.2.json`, `workspace.source/0.3.json`, and `workspace.source.problem/0.3.json`.
-3. Add round-trip property laws and explicit legacy-encoding refusal tests for every migrated union codec in `pkgs/contracts/app/app_test.mbt`, `pkgs/contracts/contract_wbtest.mbt`, `tests/workspace-laws/`, and `tests/cli-laws/`.
+3. Add round-trip and explicit legacy-encoding refusal unit tests for every migrated union codec in `pkgs/contracts/app/app_test.mbt` and `pkgs/contracts/contract_wbtest.mbt`, and round-trip property laws for the workspace, project and source types in `tests/workspace-laws/` and the record schemas in `tests/cli-laws/`. The other unit-only enums and the `suberror` types have a finite set of values, so the unit tests cover each value and no generated law is added for them.
 
 ## Risks / Trade-offs
 
@@ -277,7 +278,7 @@ In `apps/cli/output/decode.mbt`:
 
 ## Migration Plan
 
-1. **Implement in one coordinated PR** on branch `t3/union-encoding-migration` using Conventional Commit type `feat(contracts)!:` (no AI attribution):
+1. **Implement in one coordinated PR** on branch `feat/union-wrapper-encoding` (rebased from `t3/union-encoding-migration`) using Conventional Commit type `feat(contracts)!:` (no AI attribution):
    - Update `pkgs/contracts` and `pkgs/contracts/app` codecs (19 payload enums, 29 unit-only enums, 20 `suberror` types) and tests.
    - Decouple `pkgs/server/control.mbt`, migrate `pkgs/server/core/server_record.mbt` in place (keeping `format = 1`), and update `apps/cli/settings/mounts.mbt`.
    - Update `apps/cli/output` encoders/decoders, add new schemas (`workspace/0.2.json`, `project/0.2.json`, `workspace.source/0.3.json`, `workspace.source.problem/0.3.json`), and update `tests/cli-laws/schema_wbtest.mbt`.

@@ -11,10 +11,11 @@ Mission Control currently encodes discriminated unions in JSON as flat objects w
   - Encode a variant without a payload as a JSON string equal to the exact MoonBit constructor name (for example `"Unversioned"`, `"Archived"`, `"Desktop"`, `"NoWorkspace"`).
   - Remove `"kind"`, `"state"`, and `"limit_kind"` discriminator fields from union payloads, and replace derived `["Ctor", ...]` arrays on `suberror` types with wrapper objects.
   - Refuse legacy discriminator-tagged, lower-case, and derived-array union forms on decode (clean pre-1.0 cutover with no dual-decode period).
+- **BREAKING**: Encode `AgentActionTargetKindDto` (`pkgs/contracts/app/agents_authoring.mbt`, added on `main` after this change was first written) with its exact constructor names, such as `"WorkspaceKind"`, instead of `"Workspace"`.
 - **BREAKING**: Migrate `pkgs/server/core/server_record.mbt` (`ServerRecord` and `StartFailure` in `server.json`) to wrapper form while keeping `"format": 1` (no format bump, because Mission Control is still pre-release; clean cutover with no legacy format-1 read branch).
 - **BREAKING**: Migrate `apps/cli/output` JSONL encoders, decoders, and published JSON Schemas to the wrapper form and bump affected record compatibility lines before 1.0.0:
   - `workspace`: `0.1.0` → `0.2.0` (`apps/cli/schemas/workspace/0.2.json`)
-  - `workspace.source`: `0.2.0` → `0.3.0` (`apps/cli/schemas/workspace.source/0.3.json`, keeping flat `origin_kind`, `status`, and `bundle_kind` columns while migrating embedded `location`, `refusal`, `role`, `access`, and `trust`)
+  - `workspace.source`: `0.2.0` → `0.3.0` (`apps/cli/schemas/workspace.source/0.3.json`, keeping flat `origin_kind`, `status`, `bundle_kind`, `okf_version`, and `container` columns while migrating embedded `location`, `refusal`, `role`, `access`, and `trust`)
   - `workspace.source.problem`: `0.2.0` → `0.3.0` (`apps/cli/schemas/workspace.source.problem/0.3.json`, encoding `"problem"` in wrapper form without top-level `"kind"` or `"limit_kind"`)
   - `project`: `0.1.0` → `0.2.0` (`apps/cli/schemas/project/0.2.json`)
   - Retain all earlier schema files (`0.1.json`, `0.2.json`) unchanged for readers of older lines.

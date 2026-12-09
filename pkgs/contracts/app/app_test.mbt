@@ -1638,9 +1638,7 @@ test "Activity Monitor wire DTOs round-trip through JSON and reject invalid runt
   assert_true(bad_state is None)
 
   let missing_addr : @app.InstanceRuntimeState? = Some(
-    @json.from_json(
-      @json.parse("{\"state\":\"running\",\"version\":\"0.7.0\"}"),
-    ),
+    @json.from_json(@json.parse("{\"Running\":{\"version\":\"0.7.0\"}}")),
   ) catch {
     _ => None
   }
@@ -4122,5 +4120,46 @@ test "all migrated unit enums and suberrors round-trip and refuse legacy forms" 
   assert_json(
     @app.StrategyIdError::InvalidStrategyId(text="", rule=Empty),
     "{\"InvalidStrategyId\":{\"text\":\"\",\"rule\":\"Empty\"}}",
+  )
+  // The derived array form of the old encoding is refused.
+  assert_true(
+    refuses("[\"InvalidProjectTitle\",{\"text\":\"\",\"rule\":\"Empty\"}]", (
+      _ : @app.ProjectTitleError,
+    ) => ()),
+  )
+  assert_true(
+    refuses("[\"InvalidProjectCaption\",{\"text\":\"\",\"rule\":\"Empty\"}]", (
+      _ : @app.ProjectCaptionError,
+    ) => ()),
+  )
+  assert_true(
+    refuses("[\"InvalidSourceId\",{\"text\":\"\",\"rule\":\"Prefix\"}]", (
+      _ : @app.SourceIdError,
+    ) => ()),
+  )
+  assert_true(
+    refuses("[\"InvalidSourceName\",{\"text\":\"\",\"rule\":\"Empty\"}]", (
+      _ : @app.SourceNameError,
+    ) => ()),
+  )
+  assert_true(
+    refuses("[\"InvalidAdapterId\",{\"text\":\"\",\"rule\":\"Length\"}]", (
+      _ : @app.AdapterIdError,
+    ) => ()),
+  )
+  assert_true(
+    refuses("[\"InvalidMountKind\",{\"text\":\"\",\"rule\":\"Length\"}]", (
+      _ : @app.MountKindError,
+    ) => ()),
+  )
+  assert_true(
+    refuses("[\"InvalidConfigOrigin\",{\"text\":\"\",\"rule\":\"Empty\"}]", (
+      _ : @app.ConfigOriginError,
+    ) => ()),
+  )
+  assert_true(
+    refuses("[\"InvalidStrategyId\",{\"text\":\"\",\"rule\":\"Empty\"}]", (
+      _ : @app.StrategyIdError,
+    ) => ()),
   )
 }
