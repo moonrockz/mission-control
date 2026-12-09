@@ -1,0 +1,22 @@
+import {
+  "moonbitlang/async",
+  "moonbitlang/async/cond_var",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/process",
+  "moonbitlang/async/signal",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+  "moonrockz/mission-control-agents/core",
+}
+
+import {
+  "moonrockz/expect",
+} for "test"
+
+// Native and wasm only: CLI provider runners spawn subprocesses and inspect
+// filesystem executables via `moonbitlang/async/{fs,process}`, which has no
+// js or wasm-gc backend.
+
+supported_targets = "native+wasm"

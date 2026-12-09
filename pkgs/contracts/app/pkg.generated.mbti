@@ -16,11 +16,17 @@ pub let add_dictionary_concept : @proton_contract.Command[AddDictionaryConcept, 
 
 pub let add_project : @proton_contract.Command[AddProject, AddedProject]
 
+pub let agent_cli_wire_version : String
+
+pub let agent_session_event : @proton_contract.Event[AgentSessionEvent]
+
 pub let app_info : @proton_contract.Command[@proton_contract.EmptyRequest, AppInfo]
 
 pub let app_stopping : @proton_contract.Event[Stopping]
 
 pub let attach_resource : @proton_contract.Command[AttachResource, WorkspaceComments]
+
+pub let cancel_agent_session : @proton_contract.Command[CancelAgentSessionRequest, CancelAgentSessionReply]
 
 pub let choose_folder : @proton_contract.Command[@proton_contract.EmptyRequest, ChosenFolder]
 
@@ -28,11 +34,17 @@ pub let convert_notes_log : @proton_contract.Command[WorkspaceRef, WorkspaceComm
 
 pub let create_workspace : @proton_contract.Command[CreateWorkspace, WorkspaceMutation]
 
+pub fn decode_agent_cli_record(String) -> AgentCliRecord raise AgentCliStreamError
+
+pub fn decode_agent_cli_turn_stream(ArrayView[String]) -> Array[AgentCliRecord] raise AgentCliStreamError
+
 pub let default_diagnostic_capacity : Int32
 
 pub let delete_workspace : @proton_contract.Command[DeleteWorkspace, WorkspaceMutation]
 
 pub let diagnostic_recorded : @proton_contract.Event[DiagnosticEntry]
+
+pub fn encode_agent_cli_record(AgentCliRecord) -> String
 
 pub let evaluate_workspace_sdlc : @proton_contract.Command[WorkspaceRef, WorkspaceSdlc]
 
@@ -41,6 +53,10 @@ pub let get_ui_config : @proton_contract.Command[UiConfigRequest, WorkspaceUiCon
 pub let instance_launch_link : @proton_contract.Command[LaunchInstanceLinkRequest, LaunchInstanceLinkResult]
 
 pub let list_activity : @proton_contract.Command[@proton_contract.EmptyRequest, ActivityMonitorSnapshot]
+
+pub let list_agent_providers : @proton_contract.Command[ListAgentProvidersRequest, Array[AgentProviderStatus]]
+
+pub let list_agent_sessions : @proton_contract.Command[ListAgentSessionsRequest, Array[AgentSessionSummaryDto]]
 
 pub let list_config_files : @proton_contract.Command[ListConfigFilesRequest, WorkspaceConfigFiles]
 
@@ -72,6 +88,8 @@ pub let project_shown : @proton_contract.Event[ShownProject]
 
 pub let projects_changed : @proton_contract.Event[Array[Project]]
 
+pub let read_agent_session : @proton_contract.Command[ReadAgentSessionRequest, AgentSessionDetailDto]
+
 pub let read_document_text : @proton_contract.Command[ReadDocumentText, DocumentText]
 
 pub let read_resource_view : @proton_contract.Command[ReadResourceView, ResourceViewReply]
@@ -92,11 +110,15 @@ pub let save_ui_config : @proton_contract.Command[SaveUiConfigRequest, Workspace
 
 pub let save_workspace_workflow : @proton_contract.Command[SaveWorkspaceWorkflow, WorkspaceSdlc]
 
+pub let send_agent_turn : @proton_contract.Command[SendAgentTurnRequest, SendAgentTurnReply]
+
 pub let server_commands : ReadOnlyArray[String]
 
 pub let set_thread_state : @proton_contract.Command[SetThreadState, WorkspaceComments]
 
 pub let show_project : @proton_contract.Command[ShownProject, Project]
+
+pub let start_agent_session : @proton_contract.Command[StartAgentSessionRequest, StartAgentSessionReply]
 
 pub let stop_app : @proton_contract.Command[@proton_contract.EmptyRequest, Stopping]
 
@@ -116,6 +138,17 @@ pub fn AdapterIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise 
 pub fn AdapterIdError::not_equal(Self, Self) -> Bool
 pub fn AdapterIdError::to_json(Self) -> @json.Json
 pub fn AdapterIdError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror AgentCliStreamError {
+  InvalidJsonLine(String)
+  UnsupportedWireVersion(String)
+  MalformedRecord(String)
+  IncompleteAgentStream(records_seen~ : Int32)
+}
+pub fn AgentCliStreamError::equal(Self, Self) -> Bool
+pub fn AgentCliStreamError::not_equal(Self, Self) -> Bool
+pub fn AgentCliStreamError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) suberror BackendIdError {
@@ -467,6 +500,303 @@ pub fn Addition::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for Addition
 pub impl @json.ToJson for Addition
 
+#derive(Eq, @debug.Debug)
+pub(all) enum AgentCliRecord {
+  AgentProviderRecord(AgentProviderStatus)
+  AgentSessionRecord(AgentSessionSummaryDto)
+  AgentEventRecord(AgentSessionEvent)
+  AgentTurnResultRecord(session_id~ : String, turn_id~ : String, status~ : AgentTurnTerminalStatusDto, usage~ : AgentUsageDto?)
+  AgentErrorRecord(code~ : String, message~ : String)
+  UnknownAgentRecord(record_type~ : String, raw~ : @json.Json)
+}
+pub fn AgentCliRecord::equal(Self, Self) -> Bool
+pub fn AgentCliRecord::not_equal(Self, Self) -> Bool
+pub fn AgentCliRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AgentMutationPolicyDto {
+  ReadOnly
+  WorkspaceWrite
+  IsolatedWorktree
+}
+pub fn AgentMutationPolicyDto::equal(Self, Self) -> Bool
+pub fn AgentMutationPolicyDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AgentMutationPolicyDto::not_equal(Self, Self) -> Bool
+pub fn AgentMutationPolicyDto::to_json(Self) -> @json.Json
+pub fn AgentMutationPolicyDto::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for AgentMutationPolicyDto
+pub impl @json.ToJson for AgentMutationPolicyDto
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AgentProjectedTurnStatusDto {
+  Active
+  Cancelling
+  Completed
+  Failed(reason~ : String)
+  Cancelled
+  Interrupted(reason~ : String)
+}
+pub fn AgentProjectedTurnStatusDto::equal(Self, Self) -> Bool
+pub fn AgentProjectedTurnStatusDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AgentProjectedTurnStatusDto::not_equal(Self, Self) -> Bool
+pub fn AgentProjectedTurnStatusDto::to_json(Self) -> @json.Json
+pub fn AgentProjectedTurnStatusDto::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for AgentProjectedTurnStatusDto
+pub impl @json.ToJson for AgentProjectedTurnStatusDto
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AgentProviderAvailabilityDto {
+  Available(version~ : String)
+  NotFound
+  Disabled
+  Unusable(reason~ : String)
+}
+pub fn AgentProviderAvailabilityDto::equal(Self, Self) -> Bool
+pub fn AgentProviderAvailabilityDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AgentProviderAvailabilityDto::not_equal(Self, Self) -> Bool
+pub fn AgentProviderAvailabilityDto::to_json(Self) -> @json.Json
+pub fn AgentProviderAvailabilityDto::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for AgentProviderAvailabilityDto
+pub impl @json.ToJson for AgentProviderAvailabilityDto
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AgentProviderCapabilitiesDto {
+  stream_granularity : AgentStreamGranularityDto
+  can_resume : Bool
+  structured_output : Bool
+  allowed_mutations : Array[AgentMutationPolicyDto]
+}
+pub fn AgentProviderCapabilitiesDto::equal(Self, Self) -> Bool
+pub fn AgentProviderCapabilitiesDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AgentProviderCapabilitiesDto::not_equal(Self, Self) -> Bool
+pub fn AgentProviderCapabilitiesDto::to_json(Self) -> @json.Json
+pub fn AgentProviderCapabilitiesDto::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for AgentProviderCapabilitiesDto
+pub impl @json.ToJson for AgentProviderCapabilitiesDto
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AgentProviderStatus {
+  id : String
+  display_name : String
+  availability : AgentProviderAvailabilityDto
+  declared_capabilities : AgentProviderCapabilitiesDto
+  effective_allowed_mutations : Array[AgentMutationPolicyDto]
+  is_default : Bool
+  is_preferred : Bool
+}
+pub fn AgentProviderStatus::equal(Self, Self) -> Bool
+pub fn AgentProviderStatus::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AgentProviderStatus::not_equal(Self, Self) -> Bool
+pub fn AgentProviderStatus::to_json(Self) -> @json.Json
+pub fn AgentProviderStatus::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for AgentProviderStatus
+pub impl @json.ToJson for AgentProviderStatus
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AgentSessionDetailDto {
+  summary : AgentSessionSummaryDto
+  turns : Array[AgentTurnViewDto]
+  last_committed_sequence : Int64
+  events : Array[AgentSessionEvent]
+}
+pub fn AgentSessionDetailDto::equal(Self, Self) -> Bool
+pub fn AgentSessionDetailDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AgentSessionDetailDto::not_equal(Self, Self) -> Bool
+pub fn AgentSessionDetailDto::to_json(Self) -> @json.Json
+pub fn AgentSessionDetailDto::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for AgentSessionDetailDto
+pub impl @json.ToJson for AgentSessionDetailDto
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AgentSessionEvent {
+  session_id : String
+  sequence : Int64
+  turn_id : String?
+  payload : AgentSessionEventPayload
+}
+pub fn AgentSessionEvent::equal(Self, Self) -> Bool
+pub fn AgentSessionEvent::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AgentSessionEvent::not_equal(Self, Self) -> Bool
+pub fn AgentSessionEvent::to_json(Self) -> @json.Json
+pub fn AgentSessionEvent::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for AgentSessionEvent
+pub impl @json.ToJson for AgentSessionEvent
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AgentSessionEventPayload {
+  SessionStarted(provider_id~ : String, mutation_policy~ : AgentMutationPolicyDto, action_id~ : String, workspace_id~ : String)
+  TurnSubmitted(turn_id~ : String, prompt~ : String)
+  TextDelta(turn_id~ : String, text~ : String)
+  ReasoningDelta(turn_id~ : String, text~ : String)
+  ToolActivity(turn_id~ : String, name~ : String, status~ : AgentToolActivityStatusDto, detail~ : String)
+  ExternalHandleCaptured(turn_id~ : String, handle~ : String)
+  WorktreeBound(turn_id~ : String, checkout_root~ : String, base_workspace~ : String)
+  TurnCompleted(turn_id~ : String, answer~ : String, structured_output~ : @json.Json?, usage~ : AgentUsageDto?)
+  TurnFailed(turn_id~ : String, reason~ : String, usage~ : AgentUsageDto?)
+  CancelRequested(turn_id~ : String)
+  TurnCancelled(turn_id~ : String, usage~ : AgentUsageDto?)
+  TurnInterrupted(turn_id~ : String, reason~ : String, usage~ : AgentUsageDto?)
+  SessionClosed
+}
+pub fn AgentSessionEventPayload::equal(Self, Self) -> Bool
+pub fn AgentSessionEventPayload::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AgentSessionEventPayload::not_equal(Self, Self) -> Bool
+pub fn AgentSessionEventPayload::to_json(Self) -> @json.Json
+pub fn AgentSessionEventPayload::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for AgentSessionEventPayload
+pub impl @json.ToJson for AgentSessionEventPayload
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AgentSessionStatusDto {
+  Uninitialized
+  Ready
+  Running
+  Cancelling
+  Failed
+  Closed
+}
+pub fn AgentSessionStatusDto::equal(Self, Self) -> Bool
+pub fn AgentSessionStatusDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AgentSessionStatusDto::not_equal(Self, Self) -> Bool
+pub fn AgentSessionStatusDto::to_json(Self) -> @json.Json
+pub fn AgentSessionStatusDto::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for AgentSessionStatusDto
+pub impl @json.ToJson for AgentSessionStatusDto
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AgentSessionSummaryDto {
+  session_id : String
+  provider_id : String
+  status : AgentSessionStatusDto
+  mutation_policy : AgentMutationPolicyDto
+  action_id : String
+  workspace_id : String
+  turn_count : Int32
+  active_turn_id : String?
+  external_handle : String?
+  total_usage : AgentUsageDto
+  last_committed_sequence : Int64
+}
+pub fn AgentSessionSummaryDto::equal(Self, Self) -> Bool
+pub fn AgentSessionSummaryDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AgentSessionSummaryDto::not_equal(Self, Self) -> Bool
+pub fn AgentSessionSummaryDto::to_json(Self) -> @json.Json
+pub fn AgentSessionSummaryDto::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for AgentSessionSummaryDto
+pub impl @json.ToJson for AgentSessionSummaryDto
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AgentStreamGranularityDto {
+  TokenDeltas
+  ItemUpdates
+  CompletedOnly
+}
+pub fn AgentStreamGranularityDto::equal(Self, Self) -> Bool
+pub fn AgentStreamGranularityDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AgentStreamGranularityDto::not_equal(Self, Self) -> Bool
+pub fn AgentStreamGranularityDto::to_json(Self) -> @json.Json
+pub fn AgentStreamGranularityDto::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for AgentStreamGranularityDto
+pub impl @json.ToJson for AgentStreamGranularityDto
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AgentToolActivityDto {
+  name : String
+  status : AgentToolActivityStatusDto
+  detail : String
+}
+pub fn AgentToolActivityDto::equal(Self, Self) -> Bool
+pub fn AgentToolActivityDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AgentToolActivityDto::not_equal(Self, Self) -> Bool
+pub fn AgentToolActivityDto::to_json(Self) -> @json.Json
+pub fn AgentToolActivityDto::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for AgentToolActivityDto
+pub impl @json.ToJson for AgentToolActivityDto
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AgentToolActivityStatusDto {
+  Started
+  Invoked
+  InProgress
+  Updated
+  Completed
+  Failed
+}
+pub fn AgentToolActivityStatusDto::equal(Self, Self) -> Bool
+pub fn AgentToolActivityStatusDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AgentToolActivityStatusDto::not_equal(Self, Self) -> Bool
+pub fn AgentToolActivityStatusDto::to_json(Self) -> @json.Json
+pub fn AgentToolActivityStatusDto::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for AgentToolActivityStatusDto
+pub impl @json.ToJson for AgentToolActivityStatusDto
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AgentTurnTerminalStatusDto {
+  Completed
+  Failed(reason~ : String)
+  Cancelled
+  Interrupted(reason~ : String)
+}
+pub fn AgentTurnTerminalStatusDto::equal(Self, Self) -> Bool
+pub fn AgentTurnTerminalStatusDto::exit_code(Self) -> Int32
+pub fn AgentTurnTerminalStatusDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AgentTurnTerminalStatusDto::not_equal(Self, Self) -> Bool
+pub fn AgentTurnTerminalStatusDto::to_json(Self) -> @json.Json
+pub fn AgentTurnTerminalStatusDto::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for AgentTurnTerminalStatusDto
+pub impl @json.ToJson for AgentTurnTerminalStatusDto
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AgentTurnViewDto {
+  turn_id : String
+  prompt : String
+  status : AgentProjectedTurnStatusDto
+  streamed_text : String
+  reasoning_text : String
+  answer : String
+  structured_output : @json.Json?
+  tool_activities : Array[AgentToolActivityDto]
+  usage : AgentUsageDto?
+}
+pub fn AgentTurnViewDto::equal(Self, Self) -> Bool
+pub fn AgentTurnViewDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AgentTurnViewDto::not_equal(Self, Self) -> Bool
+pub fn AgentTurnViewDto::to_json(Self) -> @json.Json
+pub fn AgentTurnViewDto::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for AgentTurnViewDto
+pub impl @json.ToJson for AgentTurnViewDto
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AgentUsageDto {
+  input_tokens : Int64
+  cached_input_tokens : Int64
+  output_tokens : Int64
+  cost_usd : @numerics.Decimal?
+  note : AgentUsageNoteDto?
+}
+pub fn AgentUsageDto::equal(Self, Self) -> Bool
+pub fn AgentUsageDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AgentUsageDto::not_equal(Self, Self) -> Bool
+pub fn AgentUsageDto::to_json(Self) -> @json.Json
+pub fn AgentUsageDto::to_repr(Self) -> @debug.Repr
+pub fn AgentUsageDto::zero() -> Self
+pub impl @json.FromJson for AgentUsageDto
+pub impl @json.ToJson for AgentUsageDto
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AgentUsageNoteDto {
+  BaselineReset
+  DecimalPrecisionExceeded
+  ProviderNote(message~ : String)
+}
+pub fn AgentUsageNoteDto::equal(Self, Self) -> Bool
+pub fn AgentUsageNoteDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AgentUsageNoteDto::not_equal(Self, Self) -> Bool
+pub fn AgentUsageNoteDto::to_json(Self) -> @json.Json
+pub fn AgentUsageNoteDto::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for AgentUsageNoteDto
+pub impl @json.ToJson for AgentUsageNoteDto
+
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct AppInfo {
   instance : InstanceName
@@ -600,6 +930,32 @@ pub fn BundleStatus::to_json(Self) -> @json.Json
 pub fn BundleStatus::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for BundleStatus
 pub impl @json.ToJson for BundleStatus
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CancelAgentSessionReply {
+  session_id : String
+  turn_id : String?
+  status : AgentSessionStatusDto
+}
+pub fn CancelAgentSessionReply::equal(Self, Self) -> Bool
+pub fn CancelAgentSessionReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CancelAgentSessionReply::not_equal(Self, Self) -> Bool
+pub fn CancelAgentSessionReply::to_json(Self) -> @json.Json
+pub fn CancelAgentSessionReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for CancelAgentSessionReply
+pub impl @json.ToJson for CancelAgentSessionReply
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CancelAgentSessionRequest {
+  session_id : String
+}
+pub fn CancelAgentSessionRequest::equal(Self, Self) -> Bool
+pub fn CancelAgentSessionRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CancelAgentSessionRequest::not_equal(Self, Self) -> Bool
+pub fn CancelAgentSessionRequest::to_json(Self) -> @json.Json
+pub fn CancelAgentSessionRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for CancelAgentSessionRequest
+pub impl @json.ToJson for CancelAgentSessionRequest
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct ChosenFolder {
@@ -1123,6 +1479,30 @@ pub impl @json.FromJson for LineNameRule
 pub impl @json.ToJson for LineNameRule
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ListAgentProvidersRequest {
+  workspace_id : String?
+}
+pub fn ListAgentProvidersRequest::equal(Self, Self) -> Bool
+pub fn ListAgentProvidersRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ListAgentProvidersRequest::not_equal(Self, Self) -> Bool
+pub fn ListAgentProvidersRequest::to_json(Self) -> @json.Json
+pub fn ListAgentProvidersRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ListAgentProvidersRequest
+pub impl @json.ToJson for ListAgentProvidersRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ListAgentSessionsRequest {
+  workspace_id : String?
+}
+pub fn ListAgentSessionsRequest::equal(Self, Self) -> Bool
+pub fn ListAgentSessionsRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ListAgentSessionsRequest::not_equal(Self, Self) -> Bool
+pub fn ListAgentSessionsRequest::to_json(Self) -> @json.Json
+pub fn ListAgentSessionsRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ListAgentSessionsRequest
+pub impl @json.ToJson for ListAgentSessionsRequest
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ListConfigFilesRequest {
   workspace : WorkspaceRef?
 }
@@ -1376,6 +1756,19 @@ pub fn ProjectWorkspaces::to_json(Self) -> @json.Json
 pub fn ProjectWorkspaces::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ProjectWorkspaces
 pub impl @json.ToJson for ProjectWorkspaces
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReadAgentSessionRequest {
+  session_id : String
+  after_sequence : Int64?
+}
+pub fn ReadAgentSessionRequest::equal(Self, Self) -> Bool
+pub fn ReadAgentSessionRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ReadAgentSessionRequest::not_equal(Self, Self) -> Bool
+pub fn ReadAgentSessionRequest::to_json(Self) -> @json.Json
+pub fn ReadAgentSessionRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ReadAgentSessionRequest
+pub impl @json.ToJson for ReadAgentSessionRequest
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct ReadDocumentText {
@@ -1673,6 +2066,34 @@ pub fn ScorecardTarget::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ScorecardTarget
 pub impl @json.ToJson for ScorecardTarget
 
+#derive(Eq, @debug.Debug)
+pub(all) struct SendAgentTurnReply {
+  session_id : String
+  turn_id : String
+  start_sequence : Int64
+}
+pub fn SendAgentTurnReply::equal(Self, Self) -> Bool
+pub fn SendAgentTurnReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn SendAgentTurnReply::not_equal(Self, Self) -> Bool
+pub fn SendAgentTurnReply::to_json(Self) -> @json.Json
+pub fn SendAgentTurnReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for SendAgentTurnReply
+pub impl @json.ToJson for SendAgentTurnReply
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SendAgentTurnRequest {
+  session_id : String
+  prompt : String
+  client_request_id : String?
+}
+pub fn SendAgentTurnRequest::equal(Self, Self) -> Bool
+pub fn SendAgentTurnRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn SendAgentTurnRequest::not_equal(Self, Self) -> Bool
+pub fn SendAgentTurnRequest::to_json(Self) -> @json.Json
+pub fn SendAgentTurnRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for SendAgentTurnRequest
+pub impl @json.ToJson for SendAgentTurnRequest
+
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct SetThreadState {
   workspace : WorkspaceRef
@@ -1819,6 +2240,37 @@ pub fn SourceRole::to_repr(Self) -> @debug.Repr
 pub fn SourceRole::wire_name(Self) -> String
 pub impl @json.FromJson for SourceRole
 pub impl @json.ToJson for SourceRole
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StartAgentSessionReply {
+  session_id : String
+  turn_id : String
+  start_sequence : Int64
+}
+pub fn StartAgentSessionReply::equal(Self, Self) -> Bool
+pub fn StartAgentSessionReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn StartAgentSessionReply::not_equal(Self, Self) -> Bool
+pub fn StartAgentSessionReply::to_json(Self) -> @json.Json
+pub fn StartAgentSessionReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for StartAgentSessionReply
+pub impl @json.ToJson for StartAgentSessionReply
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StartAgentSessionRequest {
+  provider_id : String?
+  workspace_id : String
+  prompt : String
+  mutation_policy : AgentMutationPolicyDto?
+  model : String?
+  client_request_id : String?
+}
+pub fn StartAgentSessionRequest::equal(Self, Self) -> Bool
+pub fn StartAgentSessionRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn StartAgentSessionRequest::not_equal(Self, Self) -> Bool
+pub fn StartAgentSessionRequest::to_json(Self) -> @json.Json
+pub fn StartAgentSessionRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for StartAgentSessionRequest
+pub impl @json.ToJson for StartAgentSessionRequest
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct StopInstanceRequest {

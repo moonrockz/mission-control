@@ -19,6 +19,8 @@ let late_limit : Int32 = 1000
 fn call_failure(error : @server.ServerCallError) -> @command.LaunchFailure {
   match error {
     Refused(text) => Refused(text)
+    OwnedByOtherInstance(instance_id~, message~) =>
+      OwnedByOtherInstance(instance_id~, message~)
     NotReachable(text) | BadReply(text) => NotReachable(text)
   }
 }
@@ -235,6 +237,8 @@ fn launch_failure(error : Error) -> @command.LaunchFailure {
       NotStarted(reason~, log~)
     @command.LaunchFailure::NotReachable(text) => NotReachable(text)
     @command.LaunchFailure::Refused(text) => Refused(text)
+    @command.LaunchFailure::OwnedByOtherInstance(instance_id~, message~) =>
+      OwnedByOtherInstance(instance_id~, message~)
     @command.LaunchFailure::NoRuntime(text) => NoRuntime(text)
     error => NotStarted(reason="\{error}", log=None)
   }
@@ -256,6 +260,7 @@ async fn describe(
     @command.FoundInstance::Running(info, views~)
   } catch {
     @server.ServerCallError::Refused(reason)
+    | @server.ServerCallError::OwnedByOtherInstance(message=reason, ..)
     | @server.ServerCallError::NotReachable(reason)
     | @server.ServerCallError::BadReply(reason) => NoAnswer(reason~)
     error => NoAnswer(reason="\{error}")
@@ -314,6 +319,35 @@ impl @command.Launcher for MachineLauncher with fn call(
   server.call_json(name, request) catch {
     error => raise call_failure(error)
   }
+}
+
+///|
+impl @command.Launcher for MachineLauncher with fn stream_agent_session(
+  self,
+  info,
+  session_id~,
+  after~,
+  turn_id~,
+  on_event~,
+) {
+  let server = self.server_of(info)
+  server.stream_agent_session(session_id, after~, turn_id~, on_event) catch {
+    error => raise call_failure(error)
+  }
+}
+
+///|
+impl @command.Launcher for MachineLauncher with fn probe_agent_providers(
+  self,
+  config,
+) {
+  let host_env : @core.HostEnv = {
+    platform: self.platform,
+    system_config_dir: None,
+    user_config_dir: None,
+    env_vars: ReadOnlyArray::from_iter(self.env_vars.iter()),
+  }
+  @server.probe_agent_providers(config, host_env)
 }
 
 ///|

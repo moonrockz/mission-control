@@ -40,6 +40,8 @@ pub(all) suberror LaunchFailure {
   NotStarted(reason~ : String, log~ : ServerLog?)
   /// The server does not do the command.
   Refused(String)
+  /// The agent session is actively owned by another live server instance.
+  OwnedByOtherInstance(instance_id~ : String, message~ : String)
   /// A server runs, but it did not answer, or this version does not know its answer.
   NotReachable(String)
   /// The server that runs now, so `serve` cannot run another one.
@@ -130,6 +132,21 @@ pub(open) trait Launcher {
   async fn code(Self, ServerInfo, @app.Surface) -> IssuedCode raise LaunchFailure
   /// Does a command of the server, such as `add_project`.
   async fn call(Self, ServerInfo, String, Json) -> Json raise LaunchFailure
+  /// Streams cursor-ordered committed `AgentSessionEvent` lines from the
+  /// server's authenticated local HTTP NDJSON endpoint.
+  async fn stream_agent_session(
+    Self,
+    ServerInfo,
+    session_id~ : String,
+    after~ : Int64,
+    turn_id~ : String?,
+    on_event~ : async (@app.AgentSessionEvent) -> Unit noraise,
+  ) -> Unit raise LaunchFailure
+  /// Probes built-in local CLI agent providers (`claude`, `codex`) against
+  /// trusted `[agents]` configuration for `mission-control doctor`.
+  async fn probe_agent_providers(Self, @core.AgentsConfigResult) -> Array[
+    @app.AgentProviderStatus,
+  ] noraise
   /// Stops the server of an instance, and waits for its end.
   async fn stop(Self, @app.InstanceName) -> StopOutcome raise LaunchFailure
   /// Runs the server in this process until somebody stops it. `ready` runs when the

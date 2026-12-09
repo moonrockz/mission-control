@@ -84,34 +84,40 @@ Align `pkgs/agents/runtime` directly with the verified `moon-lander-eventing@0.2
 ```mermaid
 sequenceDiagram
   participant Caller
-  participant Med as Mediator Sender (decider_sender + middleware)
+  participant Med as Mediator Sender (Sender + middleware)
+  participant Reg as SessionRegistryActor (in actor runtime Scope)
   participant Actor as DeciderActor (in actor runtime Scope)
   participant Store as EventStore (trait)
-  participant Pub as Post-commit EventPublisher
+  participant Pub as OrderedPublisherActor (version-ordered)
   participant Topic as Mediator Topic (live subscribers)
-  participant Proj as ProjectionActor (in hosting EventingScope)
+  participant Proj as ProjectionActor (in actor runtime Scope)
 
-  Caller->>Med: SessionCommand (CorrelationId, CausationId)
+  Caller->>Med: SessionEnvelope (CorrelationId, CausationId)
+  Med->>Reg: Single-flight lookup/spawn DeciderActor
   Med->>Actor: Serialized mailbox dispatch
   Actor->>Store: Append SessionEvents (ExpectedVersion)
   Store-->>Actor: Committed StreamEvents (with global & stream seq)
-  Actor-->>Med: Accepted(committed_events, last_seq)
-  Med->>Pub: Publish committed batch in commit order
+  Actor-->>Med: Accepted(committed_events, state_after)
+  Med->>Pub: Publish committed batch in strict version order
   Pub->>Topic: Deliver committed batch (PublishFailurePolicy)
-  Pub->>Proj: Wake catch-up ProjectionActor
+  Med->>Proj: Wake catch-up ProjectionActor
 ```
 
-- **Explicit scope ownership:** `SessionRuntime` creates and owns an actor-runtime `Scope` (`moon-lander-actors`) for `DeciderActor::spawn`, and a separate `EventingScope` (`moon-lander-eventing/hosting`) for hosted `ProjectionActor` catch-up workers.
-- **Ordered post-commit publication:** Instead of relying on `DeciderActor`'s pre-reply single-event `EventFanOut`, the mediator `decider_sender` pipeline invokes post-commit `EventPublisher` with committed event batches in commit order and an explicit `PublishFailurePolicy` (logging/isolating slow or failing subscribers without rolling back committed events or stalling the actor mailbox).
+- **Explicit scope ownership:** `SessionRuntime` owns an actor-runtime `Scope` (`moon-lander-actors/runtime`) hosting a single-flight session registry actor (`ServiceRef`) for `DeciderActor::spawn`, an ordered post-commit publisher actor, and the `ProjectionActor` catch-up worker (`moon-lander-eventing/actors`). (`moon-lander-eventing/hosting`'s `EventingScope` targets `HostBuilder` services; hosting `ProjectionActor` directly on `Scope` aligns with `TestClock` and `wasm-gc`'s virtual driver.)
+- **Ordered post-commit publication:** Instead of relying on `DeciderActor`'s pre-reply single-event `EventFanOut`, the `moon-lander-mediator/async` `Sender` pipeline hands committed batches to an ordered publisher actor that buffers by per-session stream version and delivers batches through a composable `moon-lander-mediator/async` `Topic` under an explicit `PublishFailurePolicy` (isolating slow or failing subscribers without rolling back committed events or stalling the decider mailbox).
 - **State-and-cursor projection recovery invariant:**
-  - When a `ProjectionActor` holds in-memory `SessionSummaryView` / `SessionTranscriptView` state, startup **always** pairs the empty in-memory view with a fresh ephemeral `CheckpointStore` at position `0` so `CatchUpRunner` replays the full authoritative log on restart.
+  - When a `ProjectionActor` holds in-memory `SessionSummaryView` / `SessionTranscriptView` state, the public `SessionRuntime::start` constructor **always** pairs the empty in-memory view with a fresh ephemeral `CheckpointStore` at position `0` (making empty-view + nonzero-checkpoint states unrepresentable) so `CatchUpRunner` replays the full authoritative log on restart.
   - Durable projection checkpoints are permitted **only** when view state and checkpoint position are persisted and restored atomically together; idempotent sequence watermarks prevent duplicate text or spend if a checkpoint save fails after view application.
-- **Four-target async testing including `wasm-gc`:** Use `moon-lander-runtime`'s virtual driver (`driver/virtual`) inside a synchronous `wasm-gc` test entrypoint so actor serialization, mediator fan-out, and projection restart scenarios execute on all four targets (`wasm`, `wasm-gc`, `js`, `native`) without real sleeps.
+- **Four-target async testing including `wasm-gc`:** Use `moon-lander-runtime`'s virtual driver (`moonrockz/moon-lander-runtime/driver`) inside a synchronous `wasm-gc` test entrypoint so actor serialization, mediator fan-out, and projection restart scenarios execute on all four targets (`wasm`, `wasm-gc`, `js`, `native`) without real sleeps.
 
 ### CORE-5. Provider-neutral open `AgentProvider` and `AgentAction` traits
 
-- `AgentProvider` (open trait): exposes `descriptor() -> ProviderDescriptor` (id, display name, `CapabilitySet`) and an async streaming turn method accepting `TurnRequest` (prompt, `ContextPacket`, `MutationPolicy`, optional `ExternalSessionHandle`, optional `WorktreeBinding`, optional output JSON schema, working root) plus a bounded event sink and cancellation handle, returning `TurnOutcome` (terminal status, final answer text, optional `structured_output : Json?`, optional `ExternalSessionHandle`, optional `effective_working_dir`, optional `Usage` with `UsageReportScope`, optional `Proposal`).
-- `AgentAction` (open trait): declares `id() -> ActionId`, `title()`, `supported_targets()`, `default_mutation_policy()`, pure `build_context(ActionInput) -> Result[ContextPacket, ContextPackError]`, and optional `parse_proposal(structured_output : Json?, answer : String) -> Proposal?`. Built-in `GeneralAction` ships in `pkgs/agents/core`.
+- `AgentProvider` (open trait): exposes `descriptor() -> ProviderDescriptor` (id, display name, `CapabilitySet`) and `async run_turn(TurnRequest, (AgentStreamItem) -> Unit) -> TurnOutcome` carrying structured output JSON, observed external handle/worktree binding, effective working directory, and `Usage`. Cancellation uses MoonBit structured async task cancellation rather than a separate token parameter.
+- `AgentAction` (open trait): declares `id() -> ActionId`, `title()`, `default_mutation_policy()`, and pure `build_context(ActionInput) -> ContextPacket raise ContextPackError`. Built-in `GeneralAction` ships in `pkgs/agents/core`; action-specific target selectors and proposal extractors are layered by `add-agent-authoring-actions`.
+
+### CORE-5b. Pure invariant verification assessment (`declare` / `moon prove`)
+
+The pure core invariants (`Usage::normalize_against_baseline` non-negative telescoping and regression detection, `AgentSession` single-terminal transition and `TurnId` uniqueness guards, watermarked projection overlap idempotency, and `session_event_codec` lossless round-trips) are verified with QuickCheck property laws (`tests/agents-laws/`), Gherkin acceptance suites (`tests/agents-acceptance/`), and two-sided boundary unit tests across all four targets. Formal compiler contracts (`declare` / `moon prove`) are not added here because these invariants span multi-step event folds, `Map`/`ReadOnlyArray` state updates, and decimal string parsing outside the decidable arithmetic fragment where `moon prove` adds stronger guarantees than seeded QuickCheck + exhaustive unit tests.
 
 ### CORE-6. Empirically verified `claude` (2.1.x) and `codex` (0.174.x) pure CLI dialects
 

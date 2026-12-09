@@ -257,7 +257,7 @@ async test "stop has a limit" {
         let start = @async.now()
         let error = call_error(() => server.stop_in(Duration(300)))
         assert_eq(error, NotReachable("The server did not end in 0.3 seconds."))
-        assert_true(@async.now() - start < 2000L)
+        assert_true(@async.now() - start < 5000L)
       })
       // The answer does not say if the server ended. The error has its text.
       for

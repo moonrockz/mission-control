@@ -21,6 +21,8 @@ pub fn bundle_pack_path(@okf.Bundle, String) -> @okf.StorePath raise @okf.PathEr
 
 pub fn kb_settings_of_config(@moon-lander-config.Config) -> (@packs.KbSettings, Array[@packs.SettingProblem])
 
+pub async fn load_agents_config(&ConfigFiles, SearchPlace) -> @core.AgentsConfigResult noraise
+
 pub async fn load_config(&ConfigFiles, @moon-lander-config.ConfigBuilder) -> @moon-lander-config.Config raise @moon-lander-config.ConfigError
 
 pub fn shown_settings(@moon-lander-config.Config) -> ReadOnlyArray[(String, @json.Json, String)]

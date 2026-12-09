@@ -1,0 +1,91 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-agents/runtime"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/eventing",
+  "moonrockz/mission-control-agents/core",
+  "moonrockz/moon-lander-actors",
+  "moonrockz/moon-lander-core",
+  "moonrockz/moon-lander-eventing/actors",
+  "moonrockz/moon-lander-eventing/mediator",
+  "moonrockz/moon-lander-mediator/async",
+}
+
+// Values
+pub fn agent_session_stream_type() -> @eventing.StreamType
+
+pub fn session_stream_id(@core.SessionId) -> @eventing.StreamId
+
+// Errors
+#derive(@debug.Debug)
+pub(all) suberror SessionRuntimeError {
+  ActorSpawnFailed(String)
+  StoreError(@eventing.EventStoreError)
+  PublishFailed(session_id~ : @core.SessionId, cause~ : String)
+}
+
+// Types and methods
+pub struct BatchSubscriber {
+  // private fields
+}
+pub fn BatchSubscriber::BatchSubscriber(async (CommandContext, PublishedBatch) -> Unit) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct CommandContext {
+  // private fields
+}
+pub fn CommandContext::CommandContext(correlation_id? : @eventing.CorrelationId?, causation_id? : @eventing.CausationId?) -> Self
+pub fn CommandContext::causation_id(Self) -> @eventing.CausationId?
+pub fn CommandContext::correlation_id(Self) -> @eventing.CorrelationId?
+pub fn CommandContext::empty() -> Self
+pub fn CommandContext::to_event_metadata(Self) -> @eventing.EventMetadata
+
+#derive(Eq, @debug.Debug)
+pub struct PublishedBatch {
+  // private fields
+}
+pub fn PublishedBatch::events(Self) -> ReadOnlyArray[@eventing.StoredEvent[@core.SessionEvent]]
+pub fn PublishedBatch::session_id(Self) -> @core.SessionId
+pub fn PublishedBatch::state_after(Self) -> @core.SessionState
+
+#derive(Eq, @debug.Debug)
+pub struct SessionEnvelope {
+  // private fields
+}
+pub fn SessionEnvelope::SessionEnvelope(session_id~ : @core.SessionId, command~ : @core.SessionCommand) -> Self
+pub fn SessionEnvelope::command(Self) -> @core.SessionCommand
+pub fn SessionEnvelope::session_id(Self) -> @core.SessionId
+
+type SessionProjectionStore
+
+pub struct SessionRuntime[ES] {
+  // private fields
+}
+pub async fn[ES : @eventing.EventStore] SessionRuntime::dispatch(Self[ES], @core.SessionId, @core.SessionCommand, context? : CommandContext) -> @eventing.CommandOutcome[@core.SessionState, @core.SessionEvent, @core.SessionRejection]
+pub fn[ES] SessionRuntime::list_summaries(Self[ES]) -> ReadOnlyArray[@core.SessionSummaryView]
+pub async fn[ES] SessionRuntime::projection_status(Self[ES]) -> @actors.ProjectionStatus
+pub async fn[ES] SessionRuntime::publish_failures(Self[ES]) -> ReadOnlyArray[SubscriberFailure]
+pub async fn[ES : @eventing.EventStore] SessionRuntime::query_state(Self[ES], @core.SessionId) -> @core.SessionState
+pub fn[ES : @eventing.EventStore] SessionRuntime::sender(Self[ES]) -> @async.Sender[CommandContext, SessionEnvelope, @eventing.CommandOutcome[@core.SessionState, @core.SessionEvent, @core.SessionRejection]]
+pub fn[ES : @eventing.EventStore] SessionRuntime::start(@moonrockz/moon-lander-actors/runtime.Scope, store~ : ES, id_generator~ : @eventing.IdGenerator, failure_policy? : @mediator.PublishFailurePolicy, mailbox_capacity? : @moon-lander-actors.MailboxCapacity, poll_interval? : @moon-lander-core.TimeLimit) -> Self[ES] raise SessionRuntimeError
+pub async fn[ES] SessionRuntime::stop(Self[ES]) -> Unit
+pub async fn[ES] SessionRuntime::subscribe(Self[ES], BatchSubscriber) -> Unit
+pub fn[ES] SessionRuntime::summary(Self[ES], @core.SessionId) -> @core.SessionSummaryView?
+pub fn[ES] SessionRuntime::transcript(Self[ES], @core.SessionId) -> @core.SessionTranscriptView?
+pub fn[ES] SessionRuntime::use_sender_middleware(Self[ES], @async.Middleware[CommandContext, SessionEnvelope, @eventing.CommandOutcome[@core.SessionState, @core.SessionEvent, @core.SessionRejection]]) -> Unit
+pub async fn[ES] SessionRuntime::use_topic_middleware(Self[ES], @async.Middleware[CommandContext, PublishedBatch, Unit]) -> Unit
+pub fn[ES] SessionRuntime::wake_projections(Self[ES]) -> Unit
+
+#derive(@debug.Debug)
+pub struct SubscriberFailure {
+  // private fields
+}
+pub fn SubscriberFailure::error_message(Self) -> String
+pub fn SubscriberFailure::first_version(Self) -> Int64
+pub fn SubscriberFailure::session_id(Self) -> @core.SessionId
+pub fn SubscriberFailure::subscriber_index(Self) -> Int32
+
+// Type aliases
+
+// Traits

@@ -25,6 +25,9 @@ priv struct Handlers {
   greeting : (@app.Surface) -> (String, Json)?
   /// Answers a request for a path that is not of the hub.
   answer : async (Request) -> Reply
+  /// Streams an authenticated agent session NDJSON response. Returns `Some(reply)`
+  /// for immediate non-streaming error replies, or `None` after streaming.
+  stream : async (Request, async () -> Unit, async (Bytes) -> Unit) -> Reply?
   /// Does a command. The name is the name in the contract.
   call : async (String, Json) -> Json
 }
@@ -158,9 +161,19 @@ let silent_view_seconds : Int32 = 150
 
 ///|
 /// An HTTP server with a hub that listens on `127.0.0.1`.
+///
+/// A front-door loopback TCP listener handles chunked NDJSON streaming on
+/// `/api/agents/sessions/<id>/stream` directly while transparently splicing all
+/// other HTTP and SignalR WebSocket traffic to the internal SignalR server.
 priv struct HubServer {
+  frontend : @socket.TcpServer
+  internal_addr : @socket.Addr
   server : @signalr_server.Server
+  handlers : Ref[Handlers?]
   port : @core.Port
+  frontend_stopping : Ref[Bool]
+  frontend_running : Ref[Bool]
+  frontend_closed : Ref[Bool]
   /// The reasons why the system gave no new connection.
   problems : @aqueue.Queue[String]
 }
@@ -238,17 +251,33 @@ async fn HubServer::bind(
     Some(port) => port.to_int()
     None => 0
   }
-  let address = @signalr_server.BindAddress::parse("127.0.0.1:\{number}")
-  let server = @signalr_server.Server::bind(address, options, service) catch {
+  let public_addr = @socket.Addr::parse("127.0.0.1:\{number}")
+  let frontend = @socket.TcpServer(public_addr, reuse_addr=true) catch {
     error =>
       match port {
         Some(port) if is_port_in_use(port) => raise InUse(port)
-        _ => raise NoBind(error.message())
+        _ => raise NoBind(reason_of(error))
       }
   }
-  let port = @core.Port::Port(@socket.Addr::parse(server.address()).port())
-  bound.val = Some(handlers(port))
-  { server, port, problems, }
+  errdefer frontend.close()
+  let internal_bind = @signalr_server.BindAddress::parse("127.0.0.1:0")
+  let server = @signalr_server.Server::bind(internal_bind, options, service) catch {
+    error => raise NoBind(error.message())
+  }
+  let internal_addr = @socket.Addr::parse(server.address())
+  let public_port = @core.Port::Port(frontend.addr.port())
+  bound.val = Some(handlers(public_port))
+  {
+    frontend,
+    internal_addr,
+    server,
+    handlers: bound,
+    port: public_port,
+    frontend_stopping: Ref(false),
+    frontend_running: Ref(false),
+    frontend_closed: Ref(false),
+    problems,
+  }
 }
 
 ///|
@@ -358,7 +387,8 @@ fn hub_service(
       // There is no wait between the call and the end of this function, so a reply
       // is not older than an event that a view got before it.
       let reply = call(command, request.to_json()) catch {
-        Refusal(text) => raise @signalr.HubError(text)
+        Refusal(text) | AgentOwnedByOtherInstance(message=text, ..) =>
+          raise @signalr.HubError(text)
         BadRequest(text) =>
           raise @signalr.HubError("The request of \{command} is wrong: \{text}")
         error => raise error
@@ -392,17 +422,388 @@ fn is_deeper(value : @signalr.HubValue, levels : Int32) -> Bool {
 ///
 /// `log` gets a text each time when the system gives no new connection. It never
 /// gets a request, because an address can have a secret.
+
+///|
+fn int_to_hex(n : Int32) -> String {
+  if n == 0 {
+    return "0"
+  }
+  let digits = "0123456789abcdef"
+  let rev : Array[Char] = []
+  let mut v = n
+  while v > 0 {
+    rev.push(digits[v & 0x0f].to_int().unsafe_to_char())
+    v = v >> 4
+  }
+  let sb = StringBuilder()
+  for i = rev.length() - 1; i >= 0; i = i - 1 {
+    sb.write_char(rev[i])
+  }
+  sb.to_string()
+}
+
+///|
+fn find_subbytes(haystack : Array[Byte], needle : Bytes) -> Int32? {
+  let hlen = haystack.length()
+  let nlen = needle.length()
+  if nlen == 0 || nlen > hlen {
+    return None
+  }
+  for i = 0; i <= hlen - nlen; i = i + 1 {
+    let mut matched = true
+    for j = 0; j < nlen; j = j + 1 {
+      if haystack[i + j] != needle[j] {
+        matched = false
+        break
+      }
+    }
+    if matched {
+      return Some(i)
+    }
+  }
+  None
+}
+
+///|
+fn is_agent_stream_request_line(line : String) -> Bool {
+  let parts : Array[String] = []
+  for part in line.split(" ") {
+    parts.push(part.to_owned())
+  }
+  guard parts.length() >= 2 else { return false }
+  let target = parts[1]
+  let path = match target.find("?") {
+    Some(q) => target[:q].to_owned()
+    None => target
+  }
+  path.has_prefix("/api/agents/sessions/") && path.has_suffix("/stream")
+}
+
+///|
+fn parse_raw_http_request(header_text : String) -> Request? {
+  let lines : Array[String] = []
+  for line in header_text.split("\r\n") {
+    lines.push(line.to_owned())
+  }
+  guard !lines.is_empty() else { return None }
+  let parts : Array[String] = []
+  for part in lines[0].split(" ") {
+    parts.push(part.to_owned())
+  }
+  guard parts.length() >= 2 else { return None }
+  let method_ : Method = match parts[0] {
+    "GET" => Get
+    "POST" => Post
+    _ => Other
+  }
+  let target = parts[1]
+  let (path, raw_query) = match target.find("?") {
+    Some(q) => (target[:q].to_owned(), target[q + 1:].to_owned())
+    None => (target, "")
+  }
+  let query_map : Map[String, String] = Map([])
+  if !raw_query.is_empty() {
+    for pair in raw_query.split("&") {
+      let pair_str = pair.to_owned()
+      if pair_str.is_empty() {
+        continue
+      }
+      let (raw_k, raw_v) = match pair_str.find("=") {
+        Some(eq) => (pair_str[:eq].to_owned(), pair_str[eq + 1:].to_owned())
+        None => (pair_str, "")
+      }
+      let k = @percent.decode(raw_k) catch { _ => raw_k }
+      let v = @percent.decode(raw_v) catch { _ => raw_v }
+      if !query_map.contains(k) {
+        query_map[k] = v
+      }
+    }
+  }
+  let header_map : Map[String, String] = Map([])
+  for i = 1; i < lines.length(); i = i + 1 {
+    let line = lines[i]
+    if line.is_empty() {
+      break
+    }
+    match line.find(":") {
+      Some(colon) => {
+        let name = line[:colon].trim().to_owned().to_lower()
+        let value = line[colon + 1:].trim().to_owned()
+        match header_map.get(name) {
+          Some(existing) => header_map[name] = "\{existing}, \{value}"
+          None => header_map[name] = value
+        }
+      }
+      None => ()
+    }
+  }
+  Some({
+    method_,
+    path,
+    query: name => query_map.get(name),
+    header: name => header_map.get(name.to_lower()),
+  })
+}
+
+///|
+fn http_status_reason(status : Status) -> String {
+  match status {
+    Success => "OK"
+    Accepted => "Accepted"
+    NoContent => "No Content"
+    BadInput => "Bad Request"
+    Forbidden => "Forbidden"
+    NotFound => "Not Found"
+    MethodNotAllowed => "Method Not Allowed"
+    TooLarge => "Payload Too Large"
+    Refused => "Unprocessable Entity"
+    InternalError => "Internal Server Error"
+    Unavailable => "Service Unavailable"
+  }
+}
+
+///|
+async fn write_http_reply(client : @socket.Tcp, reply : Reply) -> Unit {
+  let sb = StringBuilder()
+  sb.write_string(
+    "HTTP/1.1 \{reply.status.to_int()} \{http_status_reason(reply.status)}\r\n",
+  )
+  for pair in reply.headers {
+    sb.write_string("\{pair.0}: \{pair.1}\r\n")
+  }
+  sb.write_string("Content-Length: \{reply.body.length()}\r\n")
+  sb.write_string("Connection: close\r\n\r\n")
+  client.write(@utf8.encode(sb.to_string()))
+  if reply.body.length() > 0 {
+    client.write(reply.body)
+  }
+}
+
+///|
+fn HubServer::close_frontend_once(self : HubServer) -> Unit {
+  if !self.frontend_closed.val {
+    self.frontend_closed.val = true
+    self.frontend.close()
+  }
+}
+
+///|
+async fn HubServer::serve_frontend_client(
+  self : HubServer,
+  client : @socket.Tcp,
+) -> Unit {
+  // Peek up to the first request line (bounded to 16 KiB total headers).
+  let buf : Array[Byte] = []
+  let mut line_end : Int32? = None
+  while line_end is None && buf.length() < 4096 {
+    let chunk = @async.with_timeout_opt(5_000, () => {
+      client.read_some(max_len=4096)
+    }) catch {
+      _ => None
+    }
+    match chunk {
+      Some(Some(bytes)) => {
+        for b in bytes {
+          buf.push(b)
+        }
+        line_end = find_subbytes(buf, b"\r\n")
+      }
+      _ => return
+    }
+  }
+  let (is_stream, is_hub_ws) = match line_end {
+    Some(end_idx) => {
+      let first_line = @utf8.decode_lossy(
+        Bytes::from_array(buf[:end_idx].iter().collect()),
+      )
+      let parts = first_line.split(" ").collect()
+      let is_hub = parts.length() >= 2 &&
+        parts[0] == "GET" &&
+        (parts[1] == hub_path || parts[1].has_prefix("\{hub_path}?"))
+      (is_agent_stream_request_line(first_line), is_hub)
+    }
+    None => (false, false)
+  }
+  if is_stream {
+    // Finish reading HTTP request headers up to `\r\n\r\n` (capped at 16 KiB).
+    let mut header_end = find_subbytes(buf, b"\r\n\r\n")
+    while header_end is None && buf.length() < 16_384 {
+      let chunk = @async.with_timeout_opt(5_000, () => {
+        client.read_some(max_len=4096)
+      }) catch {
+        _ => None
+      }
+      match chunk {
+        Some(Some(bytes)) => {
+          for b in bytes {
+            buf.push(b)
+          }
+          header_end = find_subbytes(buf, b"\r\n\r\n")
+        }
+        _ => return
+      }
+    }
+    guard header_end is Some(end_idx) else {
+      write_http_reply(
+        client,
+        Reply::error(BadInput, "Request headers exceeded limit."),
+      ) catch {
+        _ => ()
+      }
+      return
+    }
+    let header_text = @utf8.decode_lossy(
+      Bytes::from_array(buf[:end_idx].iter().collect()),
+    )
+    guard parse_raw_http_request(header_text) is Some(req) else {
+      write_http_reply(
+        client,
+        Reply::error(BadInput, "Malformed HTTP request."),
+      ) catch {
+        _ => ()
+      }
+      return
+    }
+    let handlers = self.handlers.val.unwrap()
+    if !(handlers.is_same_site)(req) {
+      write_http_reply(client, Reply::error(Forbidden, "another site")) catch {
+        _ => ()
+      }
+      return
+    }
+    let started : Ref[Bool] = Ref(false)
+    let start_stream : async () -> Unit = async fn() {
+      if !started.val {
+        started.val = true
+        let head = "HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson; charset=utf-8\r\nTransfer-Encoding: chunked\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; \{closed_rules}\r\nConnection: close\r\n\r\n"
+        client.write(@utf8.encode(head))
+      }
+    }
+    let send_chunk : async (Bytes) -> Unit = async fn(payload) {
+      if payload.length() == 0 {
+        return
+      }
+      let frame_head = "\{int_to_hex(payload.length())}\r\n"
+      client.write(@utf8.encode(frame_head))
+      client.write(payload)
+      client.write(b"\r\n")
+    }
+    let result = (handlers.stream)(req, start_stream, send_chunk) catch {
+      _ => if !started.val { Some(Reply(InternalError)) } else { None }
+    }
+    match result {
+      Some(err_reply) if !started.val =>
+        write_http_reply(client, err_reply) catch {
+          _ => ()
+        }
+      _ => if started.val { client.write(b"0\r\n\r\n") catch { _ => () } }
+    }
+    return
+  }
+  // Splice all non-stream traffic transparently to the internal SignalR server.
+  // Never close a socket while another coroutine is blocked in `read_some()` on
+  // it (Windows IOCP requires cancelling and joining I/O coroutines first via
+  // `sg.return_immediately()` before `defer` closes the sockets).
+  let backend = @socket.Tcp::connect(self.internal_addr) catch { _ => return }
+  defer backend.close()
+  if !buf.is_empty() {
+    backend.write(Bytes::from_array(buf)) catch {
+      _ => return
+    }
+  }
+  let backend_sent : Ref[Bool] = Ref(false)
+  let last_backend_at : Ref[Int64] = Ref(0L)
+  let backend_done : Ref[Bool] = Ref(false)
+  @async.with_task_group(sg => {
+    sg.spawn_bg(no_wait=true, allow_failure=true, () => {
+      for ;; {
+        match client.read_some() {
+          Some(bytes) => backend.write(bytes)
+          None => {
+            if is_hub_ws {
+              // WebSocket hub connection closed by client: cancel backend reader
+              // immediately so SignalR drops the connected view promptly.
+              sg.return_immediately(())
+            } else {
+              // HTTP/1.1 client may half-close (SHUT_WR) after writing the request
+              // while still reading the response. Wait for backend response bytes
+              // to arrive and settle before tearing down the splice.
+              while !backend_done.val {
+                if backend_sent.val && @async.now() - last_backend_at.val >= 50L {
+                  sg.return_immediately(())
+                }
+                @async.sleep(10)
+              }
+            }
+            break
+          }
+        }
+      }
+    })
+    for ;; {
+      match backend.read_some() {
+        Some(bytes) => {
+          backend_sent.val = true
+          last_backend_at.val = @async.now()
+          client.write(bytes)
+        }
+        None => {
+          backend_done.val = true
+          sg.return_immediately(())
+        }
+      }
+    }
+  }) catch {
+    _ => ()
+  }
+}
+
+///|
 async fn HubServer::run(
   self : HubServer,
   log : async (String) -> Unit noraise,
 ) -> Unit {
+  self.frontend_running.val = true
+  defer {
+    self.frontend_stopping.val = true
+    self.frontend_running.val = false
+    self.close_frontend_once()
+  }
   @async.with_task_group(group => {
     group.spawn_bg(no_wait=true, () => {
       for ;; {
         log("The server cannot accept a connection: \{self.problems.get()}")
       }
     })
+    let accept_task = group.spawn(no_wait=true, () => {
+      for ;; {
+        let (client, _) = self.frontend.accept() catch {
+          error => {
+            if @async.is_being_cancelled() || self.frontend_stopping.val {
+              raise error
+            }
+            ignore(self.problems.try_put(reason_of(error))) catch {
+              _ => ()
+            }
+            @async.sleep(10)
+            continue
+          }
+        }
+        group.spawn_bg(no_wait=true, allow_failure=true, () => {
+          defer client.close()
+          self.serve_frontend_client(client)
+        })
+      }
+    })
     self.server.run()
+    // Cancel accept and wait for it to end BEFORE `defer` closes `self.frontend`
+    // (on Windows IOCP, closing a listening socket during an active accept hangs).
+    self.frontend_stopping.val = true
+    accept_task.cancel()
+    accept_task.wait() catch {
+      _ => ()
+    }
+    group.return_immediately(())
   })
 }
 
@@ -410,9 +811,13 @@ async fn HubServer::run(
 /// Ends the connection of each view and closes the port. A call of a view that runs
 /// has the limit to finish.
 async fn HubServer::stop(self : HubServer, limit : Duration) -> Unit {
+  self.frontend_stopping.val = true
   // SignalR has no limit of 0.
   let drain_limit = @signalr.TimeLimit::milliseconds(
     limit.millis().max(1).to_int64(),
   )
   self.server.stop(drain_limit~) |> ignore
+  if !self.frontend_running.val {
+    self.close_frontend_once()
+  }
 }

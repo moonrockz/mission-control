@@ -14,14 +14,14 @@ The agent runtime SHALL own an actor-runtime `Scope` for spawning one bounded-ma
 - **THEN** the `DeciderActor` accepts the first turn and rejects the second turn with `TurnAlreadyActive`
 
 ### Requirement: Ordered post-commit mediator publication
-The agent runtime SHALL route session commands through typed `moon-lander-mediator` `decider_sender` pipelines with middleware (correlation/causation propagation, policy enforcement, diagnostics), and SHALL publish committed `SessionEvent` batches in commit order through post-commit `EventPublisher` to mediator `Topic` subscribers under a defined `PublishFailurePolicy` so a slow or failing subscriber never corrupts committed state.
+The agent runtime SHALL route session commands through typed `moon-lander-mediator/async` `Sender` pipelines with composable middleware (correlation/causation propagation, policy enforcement, diagnostics), and SHALL publish committed `SessionEvent` batches in strict per-session commit order to mediator `Topic` subscribers under an explicit `PublishFailurePolicy` so a slow or failing subscriber never corrupts committed state.
 
 #### Scenario: Committed session events reach live topic subscribers in order despite a failing peer subscriber
 - **WHEN** two `Topic` subscribers are registered, one raises on delivery, and a caller commits `SessionStarted` and `TurnSubmitted` through the mediator
 - **THEN** the healthy subscriber receives both committed events in commit order with matching correlation identifiers and the actor mailbox remains healthy
 
 ### Requirement: State-and-cursor consistent ProjectionActor recovery
-The agent runtime SHALL host `ProjectionActor` catch-up workers inside a `moon-lander-eventing/hosting` `EventingScope`, SHALL pair empty in-memory views with a fresh zero-position cursor on restart (or restore durable view state and cursor atomically together), and SHALL produce identical summary, transcript, and usage projections after a checkpoint save failure compared to a full fold of the authoritative `EventStore`.
+The agent runtime SHALL host `ProjectionActor` catch-up workers inside its actor-runtime `Scope`, SHALL pair empty in-memory views with a fresh zero-position cursor on restart (or restore durable view state and cursor atomically together), and SHALL produce identical summary, transcript, and usage projections after a checkpoint save failure compared to a full fold of the authoritative `EventStore`.
 
 #### Scenario: Restarting with an in-memory view replays the full log despite prior runtime checkpoints
 - **WHEN** a runtime processes events through a nonzero checkpoint and a fresh runtime starts with an empty in-memory view over the same `EventStore`

@@ -81,6 +81,7 @@ pub fn parse_committed_project_kb_settings(
     }
   }
   let mut builder = @config.builder()
+    |> @config.secret_syntax(@config.SecretSyntax::none())
     |> @config.format(@config_toml.format())
     |> @config.format(@config_yaml.format())
   let by_path : Map[String, String] = Map([])

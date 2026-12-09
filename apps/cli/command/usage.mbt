@@ -181,6 +181,45 @@ fn options_of(
     Serve => ("", [instance, port, format])
     Doctor =>
       ("", [("--fix", "Run safe non-destructive setup repairs"), format])
+    Agent(Providers) =>
+      (
+        "",
+        [
+          (
+            "--workspace WORKSPACE", "Resolve advisory provider preferences for this workspace",
+          ),
+          instance,
+          format,
+        ],
+      )
+    Agent(Start) =>
+      (
+        "PROMPT",
+        [
+          ("--provider NAME", "Use this CLI agent provider (claude or codex)"),
+          (
+            "--workspace WORKSPACE", "Workspace ID or folder path (defaults to current folder)",
+          ),
+          (
+            "--mutation-policy MODE", "Mutation policy: read-only (default), isolated-worktree, or workspace-write",
+          ),
+          ("--model NAME", "Override the provider model for this session"),
+          instance,
+          format,
+        ],
+      )
+    Agent(Send) => ("SESSION_ID PROMPT", [instance, format])
+    Agent(Sessions) =>
+      (
+        "",
+        [
+          ("--workspace WORKSPACE", "Filter sessions to this workspace"),
+          instance,
+          format,
+        ],
+      )
+    Agent(Show) => ("SESSION_ID", [instance, format])
+    Agent(Cancel) => ("SESSION_ID", [instance, format])
     Help | Version => ("", [])
   }
 }

@@ -1,0 +1,113 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-agents/providers/common"
+
+import {
+  "moonbitlang/async/cond_var",
+  "moonbitlang/async/process",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/ref",
+  "moonrockz/mission-control-agents/core",
+}
+
+// Values
+pub fn build_child_env(Map[String, String], ReadOnlyArray[String], HostPlatform) -> Map[String, String]
+
+pub fn collect_descendant_pids(String, Int32) -> ReadOnlyArray[Int32]
+
+pub let default_cancel_grace_ms : Int32
+
+pub let default_probe_timeout_ms : Int32
+
+pub async fn find_executable(String, Map[String, String], HostPlatform) -> AbsoluteExecutable?
+
+pub fn host_env_map() -> Map[String, String]
+
+pub fn is_absolute_path(String, HostPlatform) -> Bool
+
+pub fn is_windows_spawnable_executable(String) -> Bool
+
+pub async fn kill_process_tree_hard(Int32, HostPlatform) -> Unit
+
+pub let max_stderr_bytes : Int32
+
+pub let max_stdout_line_bytes : Int32
+
+pub fn resolve_path_folders(Map[String, String], HostPlatform) -> ReadOnlyArray[String]
+
+pub async fn run_probe_command(AbsoluteExecutable, ArrayView[String], Map[String, String], timeout_ms? : Int32) -> (Int32, String, String)?
+
+pub async fn run_streaming_cli(AbsoluteExecutable, ReadOnlyArray[String], working_dir~ : @core.WorkingDir, env~ : Map[String, String], platform~ : HostPlatform, on_line~ : (String) -> Unit, grace_ms? : Int32, max_line_bytes? : Int32, cancel_signal? : async () -> Unit) -> StreamingCliResult
+
+pub fn splice_extra_args(ReadOnlyArray[String], ReadOnlyArray[String]) -> ReadOnlyArray[String] raise ProviderLaunchError
+
+pub fn tree_cancel_handler(grace_ms? : Int32, platform~ : HostPlatform, exited? : @ref.Ref[Bool]?, exited_cond? : @cond_var.Cond?) -> @process.CancellationHandler
+
+pub fn validate_extra_args(ReadOnlyArray[String]) -> Unit raise ProviderLaunchError
+
+pub fn validate_jsonl_line(String) -> Unit raise StreamFrameError
+
+pub fn windows_taskkill_path(Map[String, String]) -> AbsoluteExecutable?
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ProviderLaunchError {
+  InvalidExecutablePath(String)
+  DisallowedExtraArg(flag~ : String, reason~ : String)
+  ProviderUnavailable(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror StreamFrameError {
+  StreamLineTooLarge(limit~ : Int32)
+  StreamInvalidUtf8
+  StreamMalformedJson(String)
+}
+
+// Types and methods
+#derive(Eq, Hash, @debug.Debug)
+pub struct AbsoluteExecutable {
+  // private fields
+}
+pub fn AbsoluteExecutable::AbsoluteExecutable(String, HostPlatform) -> Self raise ProviderLaunchError
+pub fn AbsoluteExecutable::as_string(Self) -> String
+
+pub struct BoundedLineFramer {
+  // private fields
+}
+pub fn BoundedLineFramer::BoundedLineFramer(max_bytes? : Int32) -> Self
+pub fn BoundedLineFramer::finish(Self) -> String? raise StreamFrameError
+pub fn BoundedLineFramer::push_chunk(Self, BytesView) -> ReadOnlyArray[String] raise StreamFrameError
+
+pub struct BoundedStderrBuffer {
+  // private fields
+}
+pub fn BoundedStderrBuffer::BoundedStderrBuffer(max_bytes? : Int32) -> Self
+pub fn BoundedStderrBuffer::push_chunk(Self, BytesView) -> Unit
+pub fn BoundedStderrBuffer::to_string(Self) -> String
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum HostPlatform {
+  Linux
+  MacOs
+  Windows
+}
+pub fn HostPlatform::current() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProviderAvailability {
+  Available(version~ : String, executable~ : AbsoluteExecutable, supported_mutations~ : ReadOnlyArray[@core.MutationPolicy])
+  NotFound
+  Disabled
+  Unusable(reason~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StreamingCliResult {
+  Exited(exit_code~ : Int32, stderr_summary~ : String)
+  FramingFailed(error~ : StreamFrameError, stderr_summary~ : String)
+  Cancelled(stderr_summary~ : String)
+}
+
+// Type aliases
+
+// Traits

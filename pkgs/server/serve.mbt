@@ -347,7 +347,10 @@ async fn open_server(
             message: "Stopped server instance \{target.to_string()}.",
           }
         } catch {
-          Refused(reason) | NotReachable(reason) | BadReply(reason) =>
+          Refused(reason)
+          | OwnedByOtherInstance(message=reason, ..)
+          | NotReachable(reason)
+          | BadReply(reason) =>
             {
               instance: target,
               stopped: false,
@@ -388,7 +391,10 @@ async fn open_server(
       match find(folder.base().instance(target)) {
         Some(Answers(srv)) =>
           srv.link(Browser, None) catch {
-            Refused(reason) | NotReachable(reason) | BadReply(reason) =>
+            Refused(reason)
+            | OwnedByOtherInstance(message=reason, ..)
+            | NotReachable(reason)
+            | BadReply(reason) =>
               raise Refusal("Could not open \{target.to_string()}: \{reason}")
           }
         Some(Silent(_)) =>
@@ -427,6 +433,7 @@ async fn open_server(
     now=machine.now,
     diagnostic_now=Some(machine.now),
   )
+  app.agents.publish_run_nonce()
   let hub = listen(options.port, port => {
     HubServer::bind(port, views~, commands=app.operation_names(), handlers=port => {
       bound_address.val = port.address().to_string()
@@ -507,6 +514,7 @@ async fn run_until_stop(
 ) -> Unit {
   let failure : Ref[Error?] = Ref(None)
   @async.with_task_group(group => {
+    site.app.agents.set_spawner(task => group.spawn_bg(no_wait=true, task))
     group.spawn_bg(() => {
       hub.run(site.log) catch {
         error => failure.val = Some(error)
@@ -515,10 +523,12 @@ async fn run_until_stop(
     })
     site.stop.wait()
     if failure.val is Some(error) {
+      site.app.agents.shutdown(drain_limit)
       raise Ended(reason_of(error))
     }
     let end = drain_limit.after(@async.now())
-    site.finish_calls(drain_limit)
+    site.app.agents.shutdown(drain_limit)
+    site.finish_calls(Duration::between(@async.now(), end))
     @async.sleep(reply_limit.millis())
     hub.stop(Duration::between(@async.now(), end))
   })

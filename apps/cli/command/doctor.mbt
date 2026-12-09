@@ -167,7 +167,109 @@ async fn doctor_run(host : Host, request : @request.DoctorRequest) -> Outcome {
     })
   }
 
-  // 4. Repair mode reporting when `--fix` is requested.
+  // 4. Agents trust-tiered configuration check (`agents.config`).
+  let agents_cfg = @settings.load_agents_config(host.config_files, place)
+  let agent_cfg_errors = agents_cfg.errors()
+  let agent_cfg_warnings = agents_cfg.warnings()
+  if !agent_cfg_errors.is_empty() || !agents_cfg.problems.is_empty() {
+    let parts : Array[String] = []
+    for err in agent_cfg_errors {
+      parts.push("\{err.key}: \{err.message}")
+    }
+    for prob in agents_cfg.problems {
+      parts.push(@debug.to_string(prob))
+    }
+    let joined = parts.join("; ")
+    checks.push({
+      id: "agents.config",
+      category: "agents",
+      status: Fail,
+      summary: "Trusted [agents] configuration has errors: \{joined}",
+      remediation: Some(
+        "Fix invalid [agents] keys in system or user mission-control.toml.",
+      ),
+    })
+  } else if !agent_cfg_warnings.is_empty() {
+    let parts : Array[String] = []
+    for w in agent_cfg_warnings {
+      parts.push("\{w.key}: \{w.message}")
+    }
+    let joined = parts.join("; ")
+    checks.push({
+      id: "agents.config",
+      category: "agents",
+      status: Warn,
+      summary: "Agent configuration reported warnings: \{joined}",
+      remediation: Some(
+        "Move privileged [agents] settings to user or system configuration.",
+      ),
+    })
+  } else {
+    checks.push({
+      id: "agents.config",
+      category: "agents",
+      status: Pass,
+      summary: "Trusted [agents] configuration is valid (scope: \{agents_cfg.trusted.session_scope.wire_name()}).",
+      remediation: None,
+    })
+  }
+
+  // 5. Built-in CLI agent provider availability check (`agents.providers`).
+  let providers = host.launcher.probe_agent_providers(agents_cfg)
+  let available_names : Array[String] = []
+  let unusable_details : Array[String] = []
+  let mut enabled_count = 0
+  let mut disabled_count = 0
+  for p in providers {
+    match p.availability {
+      Available(version~) => {
+        enabled_count += 1
+        available_names.push("\{p.id} (\{version})")
+      }
+      Disabled => disabled_count += 1
+      NotFound => enabled_count += 1
+      Unusable(reason~) => {
+        enabled_count += 1
+        unusable_details.push("\{p.id}: \{reason}")
+      }
+    }
+  }
+  if !available_names.is_empty() {
+    let names_joined = available_names.join(", ")
+    checks.push({
+      id: "agents.providers",
+      category: "agents",
+      status: Pass,
+      summary: "Available CLI agent provider(s): \{names_joined}.",
+      remediation: None,
+    })
+  } else if enabled_count == 0 && disabled_count > 0 {
+    checks.push({
+      id: "agents.providers",
+      category: "agents",
+      status: Pass,
+      summary: "All CLI agent providers are explicitly disabled in trusted configuration.",
+      remediation: None,
+    })
+  } else {
+    let detail = if !unusable_details.is_empty() {
+      let reasons = unusable_details.join("; ")
+      " (\{reasons})"
+    } else {
+      ""
+    }
+    checks.push({
+      id: "agents.providers",
+      category: "agents",
+      status: Warn,
+      summary: "No compatible CLI agent providers (claude or codex) are available\{detail}.",
+      remediation: Some(
+        "Install a supported Claude Code or Codex CLI on PATH, or disable providers in trusted [agents.providers.<id>] configuration.",
+      ),
+    })
+  }
+
+  // 6. Repair mode reporting when `--fix` is requested.
   if request.fix {
     let has_failures = checks.iter().any(c => c.status is Fail)
     if has_failures {

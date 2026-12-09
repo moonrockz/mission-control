@@ -81,6 +81,9 @@ fn Site::handlers(self : Site) -> Handlers {
       .map(shown => (@app.project_shown.name(), shown.to_json()))
     },
     answer: request => self.answer(request),
+    stream: (request, start_stream, send_chunk) => {
+      self.stream_agent_session(request, start_stream, send_chunk)
+    },
     call: (name, request) => self.call(name, request),
   }
 }
@@ -241,6 +244,99 @@ async fn Site::control(
       reply()
     }
   })
+}
+
+///|
+/// Extracts `<session_id>` from `/api/agents/sessions/<session_id>/stream`.
+fn parse_agent_stream_session_id(path : String) -> String? {
+  let prefix = "/api/agents/sessions/"
+  let suffix = "/stream"
+  guard path.has_prefix(prefix) && path.has_suffix(suffix) else { return None }
+  let start = prefix.length()
+  let end = path.length() - suffix.length()
+  if end <= start {
+    return None
+  }
+  let encoded = path[start:end].to_owned()
+  let decoded = @percent.decode(encoded) catch { _ => return None }
+  if decoded.is_empty() || decoded.contains("/") {
+    return None
+  }
+  Some(decoded)
+}
+
+///|
+/// Serves the authenticated local HTTP NDJSON stream endpoint
+/// `GET /api/agents/sessions/<session_id>/stream?after=<sequence>`.
+async fn Site::stream_agent_session(
+  self : Site,
+  request : Request,
+  start_stream : async () -> Unit,
+  send_chunk : async (Bytes) -> Unit,
+) -> Reply? {
+  if !(request.method_ is Get) {
+    return Some(Reply(MethodNotAllowed))
+  }
+  if !self.login.is_program(request) {
+    self.app.record_auth_diagnostic(SessionRejected)
+    return Some(Reply::error(Forbidden, "The request has no valid login."))
+  }
+  if self.stop.requested {
+    return Some(stops_now_reply())
+  }
+  if request.has_body() {
+    return Some(Reply::error(TooLarge, "The request must have no body."))
+  }
+  guard parse_agent_stream_session_id(request.path) is Some(session_id) else {
+    return Some(Reply::error(NotFound, "Agent session stream path is invalid."))
+  }
+  let after : Int64 = match (request.query)("after") {
+    None | Some("") => 0L
+    Some(raw) => {
+      let parsed = @string.parse_int64(raw) catch {
+        _ =>
+          return Some(
+            Reply::error(
+              BadInput,
+              "Query parameter 'after' must be a non-negative integer.",
+            ),
+          )
+      }
+      if parsed < 0L {
+        return Some(
+          Reply::error(
+            BadInput,
+            "Query parameter 'after' must be a non-negative integer.",
+          ),
+        )
+      }
+      parsed
+    }
+  }
+  let turn_id = match (request.query)("turn_id") {
+    Some(raw) if !raw.is_empty() => Some(raw)
+    _ => None
+  }
+  // Verify session exists before writing HTTP 200 streaming headers.
+  let store = self.app.agents.ensure_store() catch {
+    Refusal(msg) => return Some(Reply::error(Refused, msg))
+  }
+  let existing = self.app.agents.load_session(store, session_id) catch {
+    Refusal(msg) => return Some(Reply::error(Refused, msg))
+  }
+  if existing.version is None {
+    return Some(
+      Reply::error(NotFound, "Agent session '\{session_id}' was not found."),
+    )
+  }
+  start_stream()
+  self.app.agents.stream_session_events(session_id, after~, turn_id~, ev => {
+    let line = ev.to_json().stringify() + "\n"
+    send_chunk(@utf8.encode(line))
+  }) catch {
+    _ => ()
+  }
+  None
 }
 
 ///|

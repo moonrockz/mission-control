@@ -193,6 +193,10 @@ async test "a browser command is a program on the PATH" {
 ///|
 test "each error of the server has its failure" {
   assert_eq(call_failure(Refused("a")), Refused("a"))
+  assert_eq(
+    call_failure(OwnedByOtherInstance(instance_id="stable", message="busy")),
+    OwnedByOtherInstance(instance_id="stable", message="busy"),
+  )
   assert_eq(call_failure(NotReachable("b")), NotReachable("b"))
   assert_eq(call_failure(BadReply("c")), NotReachable("c"))
   let port = @core.Port(3090)

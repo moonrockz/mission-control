@@ -18,6 +18,9 @@ priv struct FakeLauncher {
   /// What the command wrote while the server ran.
   written : Array[@command.Out]
   mut written_in_serve : Int32
+  agent_providers : Array[@app.AgentProviderStatus]
+  agent_sessions : Array[@app.AgentSessionSummaryDto]
+  agent_stream_events : Array[@app.AgentSessionEvent]
 }
 
 ///|
@@ -206,6 +209,85 @@ impl @command.Launcher for FakeLauncher with fn call(self, _, name, request) {
             problems: [],
           }.to_json()
       }
+    ("list_agent_providers", _) =>
+      Json::array(self.agent_providers.map(p => p.to_json()))
+    ("list_agent_sessions", _) =>
+      Json::array(self.agent_sessions.map(s => s.to_json()))
+    ("read_agent_session", _) => {
+      let sid = match request {
+        { "session_id": String(s), .. } => s
+        _ => "as-1"
+      }
+      let summary : @app.AgentSessionSummaryDto = match
+        self.agent_sessions.get(0) {
+        Some(s) => { ..s, session_id: sid, }
+        None =>
+          {
+            session_id: sid,
+            provider_id: "claude",
+            status: Ready,
+            mutation_policy: ReadOnly,
+            action_id: "general",
+            workspace_id: "/w",
+            turn_count: 1,
+            active_turn_id: None,
+            external_handle: Some("ext-1"),
+            total_usage: @app.AgentUsageDto::zero(),
+            last_committed_sequence: 3L,
+          }
+      }
+      let detail : @app.AgentSessionDetailDto = {
+        summary,
+        turns: [
+          {
+            turn_id: "turn-1",
+            prompt: "Hello",
+            status: Completed,
+            streamed_text: "World",
+            reasoning_text: "",
+            answer: "World",
+            structured_output: None,
+            tool_activities: [],
+            usage: None,
+          },
+        ],
+        last_committed_sequence: summary.last_committed_sequence,
+        events: self.agent_stream_events,
+      }
+      detail.to_json()
+    }
+    ("start_agent_session", _) => {
+      let reply : @app.StartAgentSessionReply = {
+        session_id: "as-fake-1",
+        turn_id: "turn-1",
+        start_sequence: 2L,
+      }
+      reply.to_json()
+    }
+    ("send_agent_turn", _) => {
+      let sid = match request {
+        { "session_id": String(s), .. } => s
+        _ => "as-fake-1"
+      }
+      let reply : @app.SendAgentTurnReply = {
+        session_id: sid,
+        turn_id: "turn-2",
+        start_sequence: 5L,
+      }
+      reply.to_json()
+    }
+    ("cancel_agent_session", _) => {
+      let sid = match request {
+        { "session_id": String(s), .. } => s
+        _ => "as-fake-1"
+      }
+      let reply : @app.CancelAgentSessionReply = {
+        session_id: sid,
+        turn_id: Some("turn-1"),
+        status: Cancelling,
+      }
+      reply.to_json()
+    }
     _ => raise Refused("unknown call")
   }
 }
@@ -249,6 +331,32 @@ impl @command.Launcher for FakeLauncher with fn code(self, info, surface) {
 impl @command.Launcher for FakeLauncher with fn copy_to_clipboard(self, text) {
   self.calls.push("clipboard \{text}")
   self.clipboard
+}
+
+///|
+impl @command.Launcher for FakeLauncher with fn stream_agent_session(
+  self,
+  info,
+  session_id~,
+  after~,
+  turn_id~,
+  on_event~,
+) {
+  ignore(turn_id)
+  self.check("stream \{info.instance.to_string()} \{session_id} after=\{after}")
+  for ev in self.agent_stream_events {
+    if ev.sequence > after {
+      on_event(ev)
+    }
+  }
+}
+
+///|
+impl @command.Launcher for FakeLauncher with fn probe_agent_providers(
+  self,
+  _config,
+) {
+  self.agent_providers
 }
 
 ///|
@@ -317,6 +425,24 @@ fn launcher(
   clipboard~ : @command.ClipboardOutcome = Copied,
   stopped~ : @command.StopOutcome = WasStopped,
   is_late~ : Bool = false,
+  agent_providers~ : Array[@app.AgentProviderStatus] = [
+    {
+      id: "claude",
+      display_name: "Claude Code",
+      availability: Available(version="claude 2.1.339"),
+      declared_capabilities: {
+        stream_granularity: TokenDeltas,
+        can_resume: true,
+        structured_output: true,
+        allowed_mutations: [ReadOnly, WorkspaceWrite],
+      },
+      effective_allowed_mutations: [ReadOnly, WorkspaceWrite],
+      is_default: false,
+      is_preferred: false,
+    },
+  ],
+  agent_sessions~ : Array[@app.AgentSessionSummaryDto] = [],
+  agent_stream_events~ : Array[@app.AgentSessionEvent] = [],
 ) -> FakeLauncher {
   {
     calls: [],
@@ -333,6 +459,9 @@ fn launcher(
     is_late,
     written: [],
     written_in_serve: 0,
+    agent_providers,
+    agent_sessions,
+    agent_stream_events,
   }
 }
 

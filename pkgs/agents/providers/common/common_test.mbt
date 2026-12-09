@@ -1,0 +1,245 @@
+///|
+test "resolve_path_folders drops relative and empty segments on POSIX and Windows" {
+  let posix_env : Map[String, String] = {
+    "PATH": ":/usr/local/bin:.:./bin:/usr/bin/:",
+  }
+  let posix_dirs = @common.resolve_path_folders(posix_env, Linux)
+  let win_env : Map[String, String] = {
+    "Path": ";C:\\Tools\\;.;relative\\bin;\\\\server\\share\\bin;D:/Apps/",
+  }
+  let win_dirs = @common.resolve_path_folders(win_env, Windows)
+  @expect.expect_all(s => {
+    s.expect(posix_dirs).to_equal(["/usr/local/bin", "/usr/bin"])
+    s
+    .expect(win_dirs)
+    .to_equal(["C:\\Tools", "\\\\server\\share\\bin", "D:/Apps"])
+  })
+}
+
+///|
+test "build_child_env enforces explicit allowlist and strips MISSION_CONTROL secrets" {
+  let parent : Map[String, String] = {
+    "PATH": "/usr/bin",
+    "HOME": "/Users/dev",
+    "LC_MESSAGES": "en_US.UTF-8",
+    "ANTHROPIC_API_KEY": "sk-ant-ok",
+    "MISSION_CONTROL_HOME": "/secret/home",
+    "MISSION_CONTROL_TOKEN": "tok-secret",
+    "MC_INTERNAL_SECRET": "topsecret",
+    "CUSTOM_ALLOWED": "yes",
+  }
+  let child = @common.build_child_env(
+    parent,
+    ["CUSTOM_ALLOWED", "MISSION_CONTROL_TOKEN"],
+    MacOs,
+  )
+  @expect.expect_all(s => {
+    s.expect(child.get("PATH")).to_equal(Some("/usr/bin"))
+    s.expect(child.get("LC_MESSAGES")).to_equal(Some("en_US.UTF-8"))
+    s.expect(child.get("ANTHROPIC_API_KEY")).to_equal(Some("sk-ant-ok"))
+    s.expect(child.get("CUSTOM_ALLOWED")).to_equal(Some("yes"))
+    s.expect(child.get("MC_INTERNAL_SECRET")).to_equal(None)
+    s.expect(child.get("MISSION_CONTROL_HOME")).to_equal(None)
+    s.expect(child.get("MISSION_CONTROL_TOKEN")).to_equal(None)
+  })
+}
+
+///|
+test "validate_extra_args blocks security-sensitive and wire-format flags" {
+  let blocked_cases : Array[Array[String]] = [
+    ["--permission-mode", "bypassPermissions"],
+    ["--permission-mode=bypassPermissions"],
+    ["--dangerously-skip-permissions"],
+    ["--dangerously-custom"],
+    ["-s", "danger-full-access"],
+    ["--sandbox=danger-full-access"],
+    ["--tools", "Bash"],
+    ["--output-format", "text"],
+    ["-c", "sandbox_mode=danger-full-access"],
+    ["--config=approval_policy=never"],
+    ["--worktree"],
+    ["-C", "/etc"],
+    ["-C/etc"],
+    ["-sworkspace-write"],
+    ["-csandbox_mode=danger-full-access"],
+    ["--full-auto"],
+    ["--yolo"],
+    ["-a", "never"],
+    ["-anever"],
+    ["--ask-for-approval", "never"],
+    ["--add-dir", "/tmp"],
+    ["-r", "sess-1"],
+    ["-rsess-1"],
+    ["-wfeat"],
+    ["-p"],
+    ["--"],
+  ]
+  for args in blocked_cases {
+    let rejected = try {
+      @common.validate_extra_args(ReadOnlyArray::from_array(args))
+      false
+    } catch {
+      @common.DisallowedExtraArg(..) => true
+      _ => false
+    }
+    @expect.expect(rejected).to_be_true()
+  }
+  let ok = try {
+    @common.validate_extra_args(["--max-turns", "4"])
+    true
+  } catch {
+    _ => false
+  }
+  @expect.expect(ok).to_be_true()
+}
+
+///|
+test "BoundedLineFramer enforces byte cap before UTF-8 decode and rejects invalid UTF-8" {
+  let framer = @common.BoundedLineFramer(max_bytes=16)
+  let lines = framer.push_chunk(b"{\"a\":1}\r\n{\"b\":2}"[:])
+  let tail = framer.finish()
+  let oversized = try {
+    let f2 = @common.BoundedLineFramer(max_bytes=8)
+    let _ = f2.push_chunk(b"123456789"[:])
+    false
+  } catch {
+    @common.StreamLineTooLarge(limit=8) => true
+    _ => false
+  }
+  let bad_utf8 = try {
+    let f3 = @common.BoundedLineFramer(max_bytes=64)
+    let _ = f3.push_chunk(b"\xff\xfe\n"[:])
+    false
+  } catch {
+    @common.StreamInvalidUtf8 => true
+    _ => false
+  }
+  let bad_json = try {
+    @common.validate_jsonl_line("{not json")
+    false
+  } catch {
+    @common.StreamMalformedJson(_) => true
+    _ => false
+  }
+  @expect.expect_all(s => {
+    s.expect(lines).to_equal(["{\"a\":1}"])
+    s.expect(tail).to_equal(Some("{\"b\":2}"))
+    s.expect(oversized).to_be_true()
+    s.expect(bad_utf8).to_be_true()
+    s.expect(bad_json).to_be_true()
+  })
+}
+
+///|
+test "collect_descendant_pids walks multi-level process trees deepest-first" {
+  let ps_out = "  100    1\n  200  100\n  300  200\n  201  100\n  999    1\n"
+  let desc = @common.collect_descendant_pids(ps_out, 100)
+  @expect.expect(desc).to_equal([300, 201, 200])
+}
+
+///|
+test "is_windows_spawnable_executable accepts .exe/.com and rejects .cmd/.bat/bare" {
+  @expect.expect_all(s => {
+    s
+    .expect(@common.is_windows_spawnable_executable("C:\\bin\\claude.exe"))
+    .to_be_true()
+    s
+    .expect(@common.is_windows_spawnable_executable("C:\\bin\\TOOL.COM"))
+    .to_be_true()
+    s
+    .expect(@common.is_windows_spawnable_executable("C:\\bin\\claude.cmd"))
+    .to_be_false()
+    s
+    .expect(@common.is_windows_spawnable_executable("C:\\bin\\claude.bat"))
+    .to_be_false()
+    s
+    .expect(@common.is_windows_spawnable_executable("C:\\bin\\claude"))
+    .to_be_false()
+  })
+}
+
+///|
+test "windows_taskkill_path resolves strictly under SystemRoot\\System32\\taskkill.exe" {
+  let env_ok : Map[String, String] = { "SystemRoot": "C:\\Windows\\" }
+  let env_missing : Map[String, String] = Map([])
+  let env_rel : Map[String, String] = { "SYSTEMROOT": "relative\\win" }
+  @expect.expect_all(s => {
+    s
+    .expect(@common.windows_taskkill_path(env_ok).map(p => p.as_string()))
+    .to_equal(Some("C:\\Windows\\System32\\taskkill.exe"))
+    s.expect(@common.windows_taskkill_path(env_missing)).to_equal(None)
+    s.expect(@common.windows_taskkill_path(env_rel)).to_equal(None)
+  })
+}
+
+///|
+async test "cancellation kills surviving POSIX helper even when parent exits promptly on SIGTERM" {
+  let platform = @common.HostPlatform::current()
+  guard !(platform is Windows) else { return }
+  let root = @fs.tmpdir(prefix="mc-agents-descendant-kill-")
+  defer (@async.protect_from_cancel(() => @fs.rmdir(root, recursive=true)) catch {
+    _ => ()
+  })
+  let helper_pid_file = "\{root}/helper.pid"
+  let script_path = "\{root}/parent.sh"
+  @fs.write_file(
+    script_path,
+    @utf8.encode(
+      "#!/bin/sh\n" +
+      "sh -c 'trap \"\" TERM; sleep 60' </dev/null >/dev/null 2>&1 &\n" +
+      "HPID=$!\n" +
+      "echo $HPID > \"\{helper_pid_file}\"\n" +
+      "trap 'exit 0' TERM\n" +
+      "echo '{\"ready\":true}'\n" +
+      "while true; do sleep 1; done\n",
+    ),
+    create_mode=CreateOrTruncate,
+    permission=0o755,
+  )
+  let exe = @common.AbsoluteExecutable(script_path, platform)
+  let ready_cond = @cond_var.Cond()
+  let ready = Ref(false)
+  let env : Map[String, String] = { "PATH": "/usr/bin:/bin" }
+  let result = @common.run_streaming_cli(
+    exe,
+    [],
+    working_dir=@core.WorkingDir(root),
+    env~,
+    platform~,
+    grace_ms=250,
+    on_line=_ => {
+      ready.val = true
+      ready_cond.broadcast()
+    },
+    cancel_signal=async fn() {
+      while !ready.val {
+        ready_cond.wait()
+      }
+      @async.sleep(40)
+    },
+  )
+  assert_true(result is Cancelled(..))
+  let helper_pid_str = @fs.read_file(helper_pid_file).text().trim().to_owned()
+  let helper_pid = @string.parse_int(helper_pid_str)
+  // Give the OS a moment to reap the SIGKILLed helper, then assert it is gone!
+  let mut alive = true
+  for _ in 0..<20 {
+    let code = @process.run("/bin/kill", ["-0", helper_pid.to_string()]) catch {
+      _ => 1
+    }
+    if code != 0 {
+      alive = false
+      break
+    }
+    @async.sleep(30)
+  }
+  // Best-effort cleanup if the assertion fails so we never leak a test process.
+  if alive {
+    ignore(
+      @process.run("/bin/kill", ["-9", helper_pid.to_string()]) catch {
+        _ => 0
+      },
+    )
+  }
+  @expect.expect(alive).to_be_false()
+}

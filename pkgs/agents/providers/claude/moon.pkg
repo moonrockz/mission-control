@@ -1,0 +1,21 @@
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-agents/core",
+  "moonrockz/mission-control-agents/dialects/claude" @claude_dialect,
+  "moonrockz/mission-control-agents/providers/common",
+}
+
+import {
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/process",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonrockz/expect",
+  "moonrockz/mission-control-agents/dialects/claude" @claude_dialect,
+} for "test"
+
+// Native and wasm only: ClaudeCliProvider spawns local `claude` subprocesses
+// via `moonbitlang/async/process`, which has no js or wasm-gc backend.
+
+supported_targets = "native+wasm"

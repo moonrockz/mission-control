@@ -26,13 +26,19 @@ pub async fn find_all(@core.BaseFolder) -> Array[FoundServer] raise FindError
 
 pub async fn find_or_start(@core.InstanceFolder, Starter) -> RunningServer raise StartError
 
+pub async fn load_agents_config_from_disk(@core.FolderPath?, @core.HostEnv) -> @core.AgentsConfigResult noraise
+
 pub fn machine_platform() -> @core.Platform
+
+pub async fn probe_agent_providers(@core.AgentsConfigResult, @core.HostEnv) -> Array[@app.AgentProviderStatus] noraise
 
 pub async fn[X] real_folder(@core.FolderPath, reads~ : @async.TaskGroup[X]) -> @core.FolderPath noraise
 
 pub async fn[X] real_folder_strict(@core.FolderPath, reads~ : @async.TaskGroup[X]) -> @core.FolderPath? noraise
 
 pub async fn remove_tree(@core.FolderPath) -> Unit nocancel
+
+pub async fn resolve_advisory_context_paths(@core.FolderPath, ReadOnlyArray[@app.TreePath]) -> (Array[@core.FolderPath], Array[String]) noraise
 
 pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X]) -> Unit raise ServeError
 
@@ -73,6 +79,7 @@ pub fn ServeError::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) suberror ServerCallError {
   Refused(String)
+  OwnedByOtherInstance(instance_id~ : String, message~ : String)
   NotReachable(String)
   BadReply(String)
 }
@@ -149,6 +156,7 @@ pub fn RunningServer::instance(Self) -> @app.InstanceName
 pub async fn RunningServer::link(Self, @app.Surface, @app.ProjectId?) -> String raise ServerCallError
 pub fn RunningServer::port(Self) -> @core.Port
 pub async fn RunningServer::stop(Self) -> Unit raise ServerCallError
+pub async fn RunningServer::stream_agent_session(Self, String, after~ : Int64, turn_id? : String?, async (@app.AgentSessionEvent) -> Unit noraise) -> Unit raise ServerCallError
 pub fn RunningServer::version(Self) -> @mission-control-contracts.Version
 pub async fn RunningServer::views(Self) -> Int32 raise ServerCallError
 

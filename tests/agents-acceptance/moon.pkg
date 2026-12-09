@@ -1,0 +1,10 @@
+import {
+  "moonrockz/moonspec",
+  "moonrockz/expect",
+  "moonrockz/eventing",
+  "moonrockz/mission-control-agents/core" @agents_core,
+  "moonrockz/mission-control-agents/dialects/claude",
+  "moonrockz/mission-control-agents/dialects/codex",
+} for "wbtest"
+
+supported_targets = "wasm+wasm-gc+js+native"

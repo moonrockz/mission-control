@@ -85,6 +85,7 @@ priv struct Place {
   browsers : Map[String, Map[String, Session]]
   views : Map[String, View]
   mut answer : Answer?
+  mut agent_turn_result : (Int32, String, String)?
 }
 
 ///|
@@ -137,6 +138,7 @@ async fn with_place(
       browsers: Map([]),
       views: Map([]),
       answer: None,
+      agent_turn_result: None,
     }
     let failure = try run(place) catch {
       error => Some(error)
