@@ -1,0 +1,64 @@
+# Proposal
+
+## Why
+
+An agent was off its plan for two hours, and the owner had no place in Mission Control that showed it. The data was there: the Git branches, the ticks in `openspec/changes/*/tasks.md`, the pull requests and the delivery-convergence check. No screen put it together.
+
+This change gives the owner that place. The UI gets a left strip of icons, and Home opens on a Today view that shows the action items of the person and the health of each run in flight. The spike of issue #115 showed that the strip can sit on top of the perspectives of today, and that the server can derive the runs of one repository in about 0.5 s when it reads its sources in parallel.
+
+## What Changes
+
+- **A left strip of icons** in place of the perspective switch of the top bar. The items are Home, Products, Intent, Delivery, a divider, Knowledge, Agents and Process. Settings, the status of the server and the account are at the bottom. Intent opens the `Plan` perspective, Delivery opens `Build`, and Knowledge opens `Knowledge`.
+- **Review is a view of Delivery.** Delivery shows a switch between `Build` and `Review`. Review has no strip item.
+- **The keys `1` to `7`** select the strip items in their order from the top. **BREAKING** for a person who uses the keys of today: `2`, `3` and `4` no longer select `Build`, `Review` and `Knowledge`.
+- **The primary sidebar becomes the list column of the selected strip item.** Home lists its views and the projects. Delivery lists the runs. Intent and Knowledge keep the project list of today. Products, Agents and Process show a placeholder.
+- **Back and Forward and the URL know the strip.** A step to Home is a step in the history, and `#/home` opens Home.
+- **Home opens on Today:** four numbers (Action items, Runs in flight, Off plan, Open pull requests), the table "Work in flight", the panel "Action items" and the panel "Recent".
+- **The server derives the runs** of a project from Git, from `openspec/changes/` and from `gh`. It reads the sources in parallel, keeps the `gh` result for 60 s, and calculates the convergence numbers itself from `git log --numstat`. A run is an OpenSpec change, a campaign, a spike or a branch in no flow.
+- **A new app command `list_runs`** gives the runs of one project. The UI and the CLI use it.
+- **A new CLI command `mission-control run list [<project>]`** prints the runs, in text or in JSONL with a new `run` record.
+
+## Out of scope
+
+- Declared runs, products, components and charters. The runs are derived only. Projects 2 and 3 of the product plan bring the declared forms.
+- A `git fetch` by the server. The server reads the references that are in the repository. Home shows the time of the last update of the base reference. This changes decision 0025, which said that the server fetches on a timer. See design.md, RUN-4.
+- The verdicts of the delivery manager. They are not recorded yet, so Home cannot show them.
+- A decision item in "Action items". The open questions of a product bundle are not read yet.
+- The other views of Home for each persona. The list column shows them as items without a view.
+- The Products, Agents and Process views. Their strip items open a placeholder. The Agents drawer of today stays in the top bar.
+- A change of the draft check `checks/drafts/delivery-convergence/check.mbtx`. It keeps its own copy of the counting rules until it can import the published package of the server.
+- A change of the dock slots other than the primary sidebar.
+
+## Capabilities
+
+### New Capabilities
+- `app/runs`: How the server derives the runs of a project from Git, OpenSpec changes and pull requests, and how it gives their size, their idle time and their health.
+- `app/home`: The Home item of the strip and its Today view.
+- `cli/run`: The `mission-control run` command.
+
+### Modified Capabilities
+- `app/workspace-shell`: "Activity perspectives" changes to the left strip, the Delivery switch and the keys `1` to `7`. "Back and Forward navigation history" includes the strip. "Four-slot workbench dock layout" names the primary sidebar as the list column of the strip item.
+- `app/ui`: "Primary sidebar" becomes the list column of the selected strip item.
+- `contracts/commands`: a new requirement "Runs command" for `list_runs`.
+- `cli/jsonl-output`: a new requirement "Run record type" for the `run` record.
+
+## Tracking
+
+- Project issue: #114, part of #113.
+- Spike and its findings: #115.
+- Product decisions 0020, 0021, 0023, 0024 and 0025 in `kb/mission-control/decisions/` on the branch `docs/product-knowledge-bundle`.
+- Delivery flow: the standard flow. One change, one branch (`feat/shell-home`) and one pull request.
+
+## Impact
+
+Published modules:
+
+- `moonrockz/mission-control-contracts`: the command `list_runs`, the reply types of a run, and the `run` words of the CLI contract.
+- `moonrockz/mission-control-server`: a new pure package for the run rules, the handler of `list_runs`, the parallel reads, the `gh` cache, and `gh` in the list of allowed tools.
+- `moonrockz/mission-control-cli`: the `run list` command, its usage text, the `run` record and its JSON schema.
+- `moonrockz/mission-control-web`: the strip, the list column, Home, the Delivery switch, the keys, the route and the history. New icons in `apps/web/assets/svg/icons/`. The bundle `pkgs/server/ui/bundle.mbt` is made again.
+
+Other effects:
+
+- The server runs `gh` for the first time. Where `gh` is missing or has no login, the runs still come from Git, and the pull request fields show that they are unknown.
+- The browser tests of the web UI that press `1` to `4`, or that find the perspective tabs, change.
