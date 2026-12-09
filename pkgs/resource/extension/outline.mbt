@@ -511,6 +511,48 @@ pub fn outline_reply(outline : @view.Outline) -> Bytes {
 }
 
 ///|
+/// The cause for which a reply gives no outline, as text for a person who
+/// corrects an extension.
+pub fn describe_outline_reply_error(error : OutlineReplyError) -> String {
+  match error {
+    Document(TooManyBytes(bytes~, limit~)) =>
+      "the reply has \{bytes} bytes, and the limit is \{limit} bytes"
+    Document(NotUtf8) => "the reply is not valid UTF-8"
+    Document(NotJson(detail~)) =>
+      "the reply is not one JSON document: \{detail}"
+    Document(NestedTooDeep(limit~)) =>
+      "the reply is nested more than \{limit} deep"
+    NullValue(place~) => "the value at `\{place}` is null"
+    WrongValue(place~, expected~) => {
+      let kind = match expected {
+        Object => "an object"
+        Array => "an array"
+        Text => "a text"
+        Integer => "a whole number of 32 bits"
+      }
+      "the value at `\{place}` is not \{kind}"
+    }
+    UnknownKey(place~, key~) =>
+      "the object at `\{place}` has the key `\{key}`, which the contract does not have"
+    MissingKey(place~, key~) =>
+      "the object at `\{place}` does not have the key `\{key}`"
+    UnknownCase(place~, name~) =>
+      "the case `\{name}` at `\{place}` is not a case of the contract"
+    WrongCaseForm(place~) =>
+      "the case at `\{place}` is not in the form of the contract"
+    TooManyParts(limit~) => "the reply has more than \{limit} parts"
+    PartsTooDeep(place~, limit~) =>
+      "the part at `\{place}` is deeper than the limit of \{limit}"
+    InvalidRange(place~, start~, end~, ..) =>
+      "the range from \{start} to \{end} at `\{place}` is not a range"
+    InvalidSchemeName(place~, name~, ..) =>
+      "the name `\{name}` at `\{place}` is not the name of a selector scheme"
+    InvalidOutline(error) =>
+      "the parts break an outline rule: \{@debug.to_string(error)}"
+  }
+}
+
+///|
 /// The cause for which a call for an outline gives no outline.
 #derive(Eq, Debug)
 pub(all) suberror OutlineCallError {

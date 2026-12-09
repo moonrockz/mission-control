@@ -4,6 +4,7 @@ package "moonrockz/resource/extension"
 import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
+  "moonrockz/resource",
   "moonrockz/resource/text",
   "moonrockz/resource/view",
 }
@@ -28,6 +29,10 @@ pub const MAX_GUEST_MESSAGE_CODE_POINTS : Int32 = 1024
 pub const MAX_MODULE_BYTES : Int32 = 67108864
 
 pub const MAX_REPLY_NESTING : Int32 = 128
+
+pub fn describe_call_error(ExtensionCallError) -> String
+
+pub fn describe_outline_reply_error(OutlineReplyError) -> String
 
 pub fn outline_reply(@view.Outline) -> Bytes
 
@@ -72,6 +77,14 @@ pub(all) suberror ExtensionNameError {
 pub fn ExtensionNameError::equal(Self, Self) -> Bool
 pub fn ExtensionNameError::not_equal(Self, Self) -> Bool
 pub fn ExtensionNameError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror FileExtensionError {
+  InvalidFileExtension(input~ : String, rule~ : FileExtensionRule)
+}
+pub fn FileExtensionError::equal(Self, Self) -> Bool
+pub fn FileExtensionError::not_equal(Self, Self) -> Bool
+pub fn FileExtensionError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror HostLimitError {
@@ -136,6 +149,14 @@ pub fn Sha256DigestError::equal(Self, Self) -> Bool
 pub fn Sha256DigestError::not_equal(Self, Self) -> Bool
 pub fn Sha256DigestError::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror StructureDeclarationError {
+  NoFileExtension
+}
+pub fn StructureDeclarationError::equal(Self, Self) -> Bool
+pub fn StructureDeclarationError::not_equal(Self, Self) -> Bool
+pub fn StructureDeclarationError::to_repr(Self) -> @debug.Repr
+
 // Types and methods
 #derive(Compare, Eq, @debug.Debug)
 pub struct ByteLimit {
@@ -195,7 +216,7 @@ pub struct ExtensionModule {
 }
 pub fn ExtensionModule::ExtensionModule(ExtensionName, Bytes, digest? : Sha256Digest, limits? : HostLimits) -> Self
 
-#derive(Compare, Eq, Hash, @debug.Debug)
+#derive(Eq, Hash, @debug.Debug)
 pub struct ExtensionName {
   // private fields
 }
@@ -206,6 +227,7 @@ pub fn ExtensionName::equal(Self, Self) -> Bool
 pub fn ExtensionName::hash_combine(Self, Hasher) -> Unit
 pub fn ExtensionName::not_equal(Self, Self) -> Bool
 pub fn ExtensionName::to_repr(Self) -> @debug.Repr
+pub impl Compare for ExtensionName
 pub impl Show for ExtensionName
 
 #derive(Eq, @debug.Debug)
@@ -233,6 +255,32 @@ pub(all) enum ExtensionState {
   Loaded(&ExtensionPort)
   Unavailable(UnavailableReason)
 }
+
+pub struct ExtensionStructureProvider {
+  // private fields
+}
+pub fn ExtensionStructureProvider::ExtensionStructureProvider(StructureDeclaration, ExtensionSet, limits? : ReplyLimits) -> Self
+pub impl @view.StructureProvider for ExtensionStructureProvider
+
+#derive(Eq, @debug.Debug)
+pub struct FileExtension {
+  // private fields
+}
+pub fn FileExtension::FileExtension(String) -> Self raise FileExtensionError
+pub fn FileExtension::as_str(Self) -> String
+pub fn FileExtension::equal(Self, Self) -> Bool
+pub fn FileExtension::not_equal(Self, Self) -> Bool
+pub fn FileExtension::to_repr(Self) -> @debug.Repr
+pub impl Show for FileExtension
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FileExtensionRule {
+  Empty
+  InvalidCharacter
+}
+pub fn FileExtensionRule::equal(Self, Self) -> Bool
+pub fn FileExtensionRule::not_equal(Self, Self) -> Bool
+pub fn FileExtensionRule::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct GuestMessage {
@@ -380,6 +428,56 @@ pub fn StopReason::equal(Self, Self) -> Bool
 pub fn StopReason::not_equal(Self, Self) -> Bool
 pub fn StopReason::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) enum StructureClaim {
+  MediaTypeClaim(@view.MediaType)
+  FileExtensionClaim(FileExtension)
+}
+pub fn StructureClaim::equal(Self, Self) -> Bool
+pub fn StructureClaim::not_equal(Self, Self) -> Bool
+pub fn StructureClaim::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct StructureDeclaration {
+  name : ExtensionName
+  media_type : @view.MediaType
+  file_extensions : ReadOnlyArray[FileExtension]
+}
+pub fn StructureDeclaration::StructureDeclaration(ExtensionName, @view.MediaType, ArrayView[FileExtension]) -> Self raise StructureDeclarationError
+pub fn StructureDeclaration::equal(Self, Self) -> Bool
+pub fn StructureDeclaration::has_file_extension(Self, FileExtension) -> Bool
+pub fn StructureDeclaration::not_equal(Self, Self) -> Bool
+pub fn StructureDeclaration::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StructureHolder {
+  BuiltInProvider(@view.MediaType)
+  EarlierExtension(ExtensionName)
+}
+pub fn StructureHolder::equal(Self, Self) -> Bool
+pub fn StructureHolder::not_equal(Self, Self) -> Bool
+pub fn StructureHolder::to_repr(Self) -> @debug.Repr
+
+pub struct StructurePlan {
+  // private fields
+}
+pub fn StructurePlan::extension_for(Self, @resource.WorkspacePath) -> ExtensionName?
+pub fn StructurePlan::new(@view.ProviderRegistry, ArrayView[StructureDeclaration]) -> Self
+pub fn StructurePlan::problems(Self) -> ReadOnlyArray[StructureProblem]
+pub fn StructurePlan::refusal_for(Self, @resource.WorkspacePath) -> StructureProblem?
+pub fn StructurePlan::registry(Self, ExtensionSet, limits? : ReplyLimits) -> @view.ProviderRegistry
+
+#derive(Eq, @debug.Debug)
+pub struct StructureProblem {
+  extension : ExtensionName
+  claim : StructureClaim
+  holder : StructureHolder
+}
+pub fn StructureProblem::equal(Self, Self) -> Bool
+pub fn StructureProblem::message(Self) -> String
+pub fn StructureProblem::not_equal(Self, Self) -> Bool
+pub fn StructureProblem::to_repr(Self) -> @debug.Repr
+
 #derive(Compare, Eq, @debug.Debug)
 pub struct TotalCallTime {
   // private fields
@@ -400,6 +498,7 @@ pub(all) enum UnavailableReason {
   DigestDifferent(String)
   LoadFailed(GuestMessage)
 }
+pub fn UnavailableReason::describe(Self) -> String
 pub fn UnavailableReason::equal(Self, Self) -> Bool
 pub fn UnavailableReason::not_equal(Self, Self) -> Bool
 pub fn UnavailableReason::to_repr(Self) -> @debug.Repr

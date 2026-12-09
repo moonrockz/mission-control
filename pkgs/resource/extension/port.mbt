@@ -142,6 +142,28 @@ pub extend ExtensionCallError with Eq::{equal, not_equal}
 pub extend ExtensionCallError with @debug.Debug::{to_repr}
 
 ///|
+/// The cause of a call that gave no reply, as text for a person who reads a
+/// finding or a problem.
+pub fn describe_call_error(error : ExtensionCallError) -> String {
+  match error {
+    NoExport(name) => "it has no export `\{name}`"
+    Guest(message) => "it reported the error: \{message}"
+    Denied(message) =>
+      "it asked for a capability that the host does not give: \{message}"
+    MemoryLimit(GuestMemory) => "the call reached the memory limit"
+    MemoryLimit(TransferMemory) =>
+      "the call reached the fixed memory limit for a request and a reply"
+    InstructionLimit => "the call reached the instruction limit"
+    TimeLimit => "the call reached the time limit"
+    Engine(message) => "the call failed in the engine: \{message}"
+    Stopped(FailedCalls) =>
+      "the host stopped the extension, because four of its calls failed"
+    Stopped(TotalTime) =>
+      "the host stopped the extension, because its calls reached the limit for their total time"
+  }
+}
+
+///|
 /// The call of one extension.
 ///
 /// A host of a WebAssembly engine implements it, and a test implements it with

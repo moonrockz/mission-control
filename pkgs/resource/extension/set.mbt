@@ -28,6 +28,16 @@ pub extend UnavailableReason with Eq::{equal, not_equal}
 pub extend UnavailableReason with @debug.Debug::{to_repr}
 
 ///|
+/// The reason, as text for a person who reads a finding or a problem.
+pub fn UnavailableReason::describe(self : UnavailableReason) -> String {
+  match self {
+    NoHost => "the program has no extension host"
+    NoPermit(detail) | FileRefused(detail) | DigestDifferent(detail) => detail
+    LoadFailed(detail) => "the module did not load: \{detail}"
+  }
+}
+
+///|
 /// The answer of a set of extensions for a name that is declared.
 pub(all) enum ExtensionState {
   /// The extension is loaded, and this is its call port.
