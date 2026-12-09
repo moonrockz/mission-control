@@ -1,0 +1,55 @@
+---
+okf_version: "0.3"
+title: Mission Control product
+description: The home of the product Mission Control. It holds the model of the product, the decisions about it, and the questions that are open.
+---
+
+# Mission Control product
+
+The home of the product Mission Control. It holds the model of the product, the decisions about it, and the questions that are open.
+
+This bundle started as the record of a design conversation on 2026-12-09. It is also a first try of the idea that a product lives in a knowledge bundle.
+
+## Orientation
+
+* [The product model](/product-model.md) - The owner's model of what Mission Control is for, in nine points, with the pictures of the workflow and of the improvement loop.
+* [Glossary](/glossary.md) - The words of the product model, and which of them the specifications use today.
+* [Repository facts](/repository-facts.md) - What the code and the specifications had on 2026-12-09, checked against each point of the model.
+
+## Decisions
+
+The owner made these decisions.
+
+* [A product feature that this repository uses first](/decisions/0001-a-product-feature-that-this-repository-uses-first.md) - The work model is a feature of Mission Control for each workspace, and this repository is its first user.
+* [Delivery flows are workflows nested in a stage](/decisions/0002-delivery-flows-are-workflows-nested-in-a-stage.md) - A stage can hold a workflow, and the standard, campaign and spike flows are workflows inside the delivery stage.
+* [Triggers act within the rules of the owner](/decisions/0003-triggers-act-within-the-rules-of-the-owner.md) - A trigger can do work, a risky action asks first, and each action has an audit record.
+* [Each operation is a contract command](/decisions/0004-each-operation-is-a-contract-command.md) - The CLI and the UI call the same command for each piece of information and each operation.
+* [The definition is files and the state is live](/decisions/0005-the-definition-is-files-and-the-state-is-live.md) - A process definition is reviewed files, and runs, health and audit records are live state outside Git.
+* [A tune is a trial before it is a promotion](/decisions/0006-a-tune-is-a-trial-before-it-is-a-promotion.md) - A change to a workflow applies to selected runs first, and a reviewed promotion makes it permanent.
+* [Observations are recorded from evidence](/decisions/0007-observations-are-recorded-from-evidence.md) - Mission Control records observations automatically, and they go through learnings and an improvement plan to a trial and a promotion.
+* [Each product and each component has a charter](/decisions/0008-each-product-and-each-component-has-a-charter.md) - A charter says why the product or the component exists.
+* [A product lives in a knowledge bundle](/decisions/0009-a-product-lives-in-a-knowledge-bundle.md) - A product has one home, a bundle that is local or linked, and its components can be in different repositories.
+* [Intent starts in the bundle or in a framework](/decisions/0010-intent-starts-in-the-bundle-or-in-a-framework.md) - Intent before Ready lives in the product bundle, and users of OpenSpec, BMAD, SpecKit and Superpowers can move intent in both directions.
+
+## Proposals
+
+An agent proposed these in the conversation. The owner has not confirmed them.
+
+* [Sync is adopt, materialize and reconcile](/decisions/0011-sync-is-adopt-materialize-and-reconcile.md) - Three operations with one authoritative form at a time replace a two-way merge between product intent and a framework.
+* [Delivery work lives with the code](/decisions/0012-delivery-work-lives-with-the-code.md) - After Ready, the changes and the tasks stay in the component repositories and link back to the product intent.
+* [The improvement loop is a workflow](/decisions/0013-the-improvement-loop-is-a-workflow.md) - Improve is a stage, so an improvement plan is a run that the dashboard and the triggers see.
+* [A charter is one short document](/decisions/0014-a-charter-is-one-short-document.md) - One name, three sections, a rule that fails a product without one, and a check of intent at intake.
+* [Components are declared](/decisions/0015-components-are-declared.md) - The owner names the components of a product, and a package is not a component by default.
+* [A product is a resource](/decisions/0016-a-product-is-a-resource.md) - A product is a resource of type Product, with its shape in the dictionary.
+* [A bundle link is an open extension point](/decisions/0017-a-bundle-link-is-an-open-extension-point.md) - In-tree bundles and folder mounts come first, and a repository link comes later.
+* [The order of the projects](/decisions/0018-the-order-of-the-projects.md) - Five projects, from the vocabulary to the improvement loop.
+* [Perspectives come from the workflow](/decisions/0019-perspectives-come-from-the-workflow.md) - Each stage names the roles that act in it, and a person sees their products and their stages. This is a guess.
+
+## Open questions
+
+* [What sync does when both sides change](/questions/what-sync-does-when-both-sides-change.md) - The owner has not answered this question.
+* [Shared state for a team](/questions/shared-state-for-a-team.md) - Mission Control runs on one machine today, and the model has stakeholders and teams.
+* [The personas and their home views](/questions/the-personas-and-their-home-views.md) - The owner is not satisfied with the UI, and the personas are not named.
+* [The stage names of the workflow](/questions/the-stage-names-of-the-workflow.md) - The names in the pictures are guesses, with the exception of the delivery stage.
+* [The charter of Mission Control](/questions/the-charter-of-mission-control.md) - The product has no charter, and no component is declared.
+* [The delivery flow for this work](/questions/the-delivery-flow-for-this-work.md) - The work is more than one change, so the owner must select the standard flow or the campaign flow.

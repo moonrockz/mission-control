@@ -1,0 +1,8 @@
+# Log
+
+## 2026-12-09
+
+* **Creation**: Added [The product model](/product-model.md), the [Glossary](/glossary.md) and the [Repository facts](/repository-facts.md) from a design conversation with the owner.
+* **Creation**: Added the decision records 0001 to 0010, which the owner decided, from [A product feature that this repository uses first](/decisions/0001-a-product-feature-that-this-repository-uses-first.md) to [Intent starts in the bundle or in a framework](/decisions/0010-intent-starts-in-the-bundle-or-in-a-framework.md).
+* **Creation**: Added the proposed records 0011 to 0019, which the owner has not confirmed, from [Sync is adopt, materialize and reconcile](/decisions/0011-sync-is-adopt-materialize-and-reconcile.md) to [Perspectives come from the workflow](/decisions/0019-perspectives-come-from-the-workflow.md).
+* **Creation**: Added six open questions. The first to answer is [What sync does when both sides change](/questions/what-sync-does-when-both-sides-change.md).
