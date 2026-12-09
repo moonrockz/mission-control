@@ -120,11 +120,17 @@ Feature: Extension classifiers of a rule pack
           assert: { type: Step }
       """
     And the release note "releases/1.4.md" of the bundle "ops" with the ticket "PAY-1042"
+    # The classifiers of the policy root run before the classifiers of a bundle, so the fact
+    # of `ops-step` is not in the view at the time of the request. A fact of the caller is in
+    # the view before each classifier: only the trust of the rule layer keeps it out.
+    And the bundle "ops" gives the part "0.0" the fact "area=Deploy" before each classifier
     When the view of "releases/1.4.md" in the bundle "ops" is made
-    # The bundle gave the fact, so the scenario does not pass without it.
+    # The bundle gave the facts, so the scenario does not pass without them.
     Then the view of "releases/1.4.md" in the bundle "ops" has the fact "0.0 type=Step"
+    And the view of "releases/1.4.md" in the bundle "ops" has the fact "0.0 area=Deploy"
     And the extension got 1 requests
     And no request has the text "Step"
+    And no request has the text "Deploy"
 
   Scenario: Request without a path
     Given the rule pack of the example

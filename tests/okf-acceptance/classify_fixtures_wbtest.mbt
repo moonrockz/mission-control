@@ -212,7 +212,12 @@ fn ClassifyFixture::run(
 
 ///|
 test "classify fixtures: the folder has one file for each case" {
-  let files = @fs.read_dir(classify_fixture_dir).to_owned()
+  // A name that starts with `.` is a file of the system, such as `.DS_Store`
+  // on macOS, and not a fixture. The script of the fixtures skips it too.
+  let files = @fs.read_dir(classify_fixture_dir)
+    .iter()
+    .filter(name => !name.has_prefix("."))
+    .collect()
   files.sort_by((a, b) => @okf.lexical_compare(a, b))
   @expect.expect(files).to_equal(classify_fixture_cases.map(pair => pair.0))
 }

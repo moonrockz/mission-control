@@ -63,6 +63,10 @@ fn ClassifierLawCase::bundle_names(self : ClassifierLawCase) -> Array[String] {
 /// frontmatter, with one or two sections of one or two paragraphs. A title or
 /// a line can have a character outside the Basic Multilingual Plane or a
 /// surrogate that is not in a pair.
+///
+/// Each release note and each guide has the same frontmatter title, and a
+/// document can end with a link to the first document of the next bundle. The
+/// rules `unique` and `links` of a case thus read documents of two bundles.
 fn ClassifierLawCase::document_text(
   self : ClassifierLawCase,
   bundle : Int32,
@@ -83,9 +87,9 @@ fn ClassifierLawCase::document_text(
   // has a document that each classifier of the case applies to.
   let kind = if bundle == 0 && doc == 0 { 0 } else { self.pick(at, 3) }
   if kind == 0 {
-    buf.write_string("---\ntype: Release Note\n---\n")
+    buf.write_string("---\ntype: Release Note\ntitle: Notes\n---\n")
   } else if kind == 1 {
-    buf.write_string("---\ntype: Guide\n---\n")
+    buf.write_string("---\ntype: Guide\ntitle: Notes\n---\n")
   }
   for section in 0..<(1 + self.pick(at + 1, 2)) {
     buf.write_string("## ")
@@ -98,15 +102,24 @@ fn ClassifierLawCase::document_text(
       buf.write_string("\n\n")
     }
   }
+  if self.pick(at + 12, 2) == 0 {
+    let names = self.bundle_names()
+    let next = names[(bundle + 1) % names.length()]
+    buf.write_string("See [the other notes](../../\{next}/releases/n0.md).\n")
+  }
   buf.to_string()
 }
 
 ///|
+/// The knowledge of the case, or with `only` the same documents of that one
+/// bundle.
 fn ClassifierLawCase::knowledge(
   self : ClassifierLawCase,
+  only? : String,
 ) -> @okf.Knowledge raise {
   let files : Array[(String, String)] = []
   for bundle, name in self.bundle_names() {
+    guard only is None || only == Some(name) else { continue }
     files.push(("\{name}/index.md", "---\nokf_version: \"0.3\"\n---\n"))
     for doc in 0..<(1 + self.pick(10 + bundle, 3)) {
       files.push(
@@ -134,10 +147,15 @@ fn ClassifierLawCase::rules(self : ClassifierLawCase) -> Array[String] {
     "  - name: note-needs-fix\n    severity: error\n    select: { type: Release Note }\n    parts: { of: { type: Fix }, min: 1 }\n",
     "  - name: guide-needs-fix\n    severity: warn\n    select: { type: Guide }\n    parts: { of: { type: Fix }, min: 1 }\n",
     "  - name: note-needs-owner\n    severity: warn\n    select: { type: Release Note }\n    require: { fields: [owner] }\n",
+    // These two rules read the documents of each bundle of the knowledge.
+     "  - name: note-unique-title\n    severity: warn\n    select: { type: Release Note }\n    unique: title\n",
+    "  - name: note-links-note\n    severity: warn\n    select: { type: Release Note }\n    links: { to: { type: Release Note }, min: 1 }\n",
   ]
+  // The places 46 and 47 are the places of the rule layers of the case.
+  let places = [43, 44, 45, 48, 49]
   let rules = []
   for index, rule in all {
-    if self.pick(43 + index, 3) != 0 {
+    if self.pick(places[index], 3) != 0 {
       rules.push(rule)
     }
   }
@@ -659,6 +677,9 @@ test "law: the requests of a validation do not change when the rules of the plan
 
 ///|
 test "law: the findings for the documents of a scope are equal with the scope and without it" {
+  let fewer : Ref[Int32] = Ref(0)
+  let across_unique : Ref[Int32] = Ref(0)
+  let across_links : Ref[Int32] = Ref(0)
   @expect.for_all(
     (input : ClassifierLawCase) => {
       let knowledge = input.knowledge()
@@ -675,16 +696,47 @@ test "law: the findings for the documents of a scope are equal with the scope an
       }
       let scoped = LawRecord::new()
       let full = LawRecord::new()
+      let alone = LawRecord::new()
       let scoped_findings = in_scope(
         cl_validate(input.plan(scoped, scope~), knowledge),
       )
       let full_findings = in_scope(cl_validate(input.plan(full), knowledge))
+      // The requests for the documents of the scope: a validation of a
+      // knowledge that has only that bundle. A request has no path, so the
+      // record of the full plan does not show which requests these are.
+      cl_validate(input.plan(alone), input.knowledge(only=scope)) |> ignore
+      if scoped.log.length() < full.log.length() {
+        fewer.val += 1
+      }
+      // A finding of `unique` names each other document with the same title,
+      // and a document of a different bundle has the label of its bundle.
+      if scoped_findings
+        .iter()
+        .any(finding => {
+          finding.rule.to_string() == "note-unique-title" &&
+          finding.message.contains(":/releases/")
+        }) {
+        across_unique.val += 1
+      }
+      // The rule `links` reads a different bundle when a release note of the
+      // scope has the link to the next bundle.
+      if names.length() > 1 &&
+        input.rules().iter().any(rule => rule.contains("note-links-note")) &&
+        knowledge
+        .documents()
+        .iter()
+        .any(pair => {
+          pair.0.label() == label &&
+          pair.1.text().contains("type: Release Note") &&
+          pair.1.text().contains("](../../")
+        }) {
+        across_links.val += 1
+      }
       @expect.expect_all(s => {
         s.expect(scoped_findings, label="findings").to_equal(full_findings)
-        // The plan with the scope asks only for the documents of the scope.
-        s
-        .expect(scoped.log.length() <= full.log.length(), label="requests")
-        .to_equal(true)
+        // The plan with the scope asks for the documents of the scope, in
+        // the same order, and for no other document.
+        s.expect(scoped.log, label="requests").to_equal(alone.log)
       })
     },
     count=100,
@@ -692,4 +744,15 @@ test "law: the findings for the documents of a scope are equal with the scope an
     max_shrinks=200,
     seed=0xe106_0305UL,
   )
+  // The law is about something only when the scope leaves documents out, and
+  // when a rule of the case reads a document of a different bundle.
+  @expect.expect_all(s => {
+    s.expect(fewer.val > 0, label="cases with fewer requests").to_equal(true)
+    s
+    .expect(across_unique.val > 0, label="cases with a finding of unique")
+    .to_equal(true)
+    s
+    .expect(across_links.val > 0, label="cases with a link to the next bundle")
+    .to_equal(true)
+  })
 }

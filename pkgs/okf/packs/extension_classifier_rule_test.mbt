@@ -320,6 +320,54 @@ test "Extension classifier request: fact of a lower layer" {
 }
 
 ///|
+test "Extension classifier request: fact of a lower layer that the view has before the classifier" {
+  // The classifiers of the policy root run before the classifiers of a
+  // bundle, so the fact of the test above is not in the view at the time of
+  // the request. A fact of the caller is in the view before each classifier:
+  // only the trust of the rule layer keeps such a fact of a bundle out of the
+  // request of the policy root.
+  let kb = rp_knowledge([("ops", [("releases/1.4.md", tf_release_note)])])
+  let paragraph = @view.Target::Part(@view.PartKey("0.0"))
+  let request_and_view = (origin : @view.FactOrigin) => {
+    let source = FactsSource::new()
+    let plan = @packs.RulePlan::merge(
+      [],
+      @packs.PolicyLayer(sources=[tf_pack("rules/notes.yaml", tf_notes_pack)]),
+      [],
+      extensions=source.source(),
+      caller_facts=(_, _) => {
+        [
+          (
+            @view.Fact(target=paragraph, key=rp_fkey("area"), value="Deploy"),
+            origin,
+          ),
+        ]
+      },
+    )
+    let view = tf_view(plan, kb, "/releases/1.4.md", bundle="ops")
+    (source.log, tf_facts(view).contains("0.0 area=Deploy"))
+  }
+  let (of_bundle, bundle_in_view) = request_and_view(
+    BundleLayer(@view.LayerLabel("ops")),
+  )
+  let (of_program, program_in_view) = request_and_view(BuiltIn)
+  guard of_bundle is [bundle_request] else {
+    fail("the extension has no single request for the fact of the bundle")
+  }
+  guard of_program is [program_request] else {
+    fail("the extension has no single request for the fact of the program")
+  }
+  @expect.expect_all(s => {
+    s.expect(bundle_in_view).to_equal(true)
+    s.expect(bundle_request.contains("Deploy")).to_equal(false)
+    // The policy root trusts a fact of the program, so the request has it:
+    // the request above is without the fact only because of its origin.
+    s.expect(program_in_view).to_equal(true)
+    s.expect(program_request.contains("\"area\":[\"Deploy\"]")).to_equal(true)
+  })
+}
+
+///|
 test "Extension classifier request: request without a path" {
   let kb = rp_knowledge([
     (

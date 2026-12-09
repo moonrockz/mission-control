@@ -268,6 +268,8 @@ priv struct ClassifierWorld {
   mut unavailable : @extension.UnavailableReason?
   mut scope : String?
   mut fact_base : Int32?
+  /// The facts of the caller, which each view has before its first classifier.
+  caller : Array[(@view.Fact, @view.FactOrigin)]
   rules : Array[@okf.Rule]
   /// What the rule of a scenario read, in the order of its reads.
   reads : Array[String]
@@ -302,6 +304,7 @@ fn ClassifierWorld::ClassifierWorld(ran : Array[String]) -> ClassifierWorld {
     unavailable: None,
     scope: None,
     fact_base: None,
+    caller: [],
     rules: [],
     reads: [],
     log: [],
@@ -405,12 +408,23 @@ fn ClassifierWorld::the_plan(self : ClassifierWorld) -> @packs.RulePlan raise {
     [@okf.RuleSet("team", self.rules)]
   }
   let policy = @packs.PolicyLayer(sources=root)
+  let caller = ReadOnlyArray::from_array(self.caller)
   let plan = match self.scope {
     Some(bundle) =>
-      @packs.RulePlan::merge(base, policy, layers, extensions~, limits~, scope=[
-        cw_label(bundle),
-      ])
-    None => @packs.RulePlan::merge(base, policy, layers, extensions~, limits~)
+      @packs.RulePlan::merge(
+        base,
+        policy,
+        layers,
+        extensions~,
+        limits~,
+        caller_facts=(_, _) => caller,
+        scope=[cw_label(bundle)],
+      )
+    None =>
+      @packs.RulePlan::merge(base, policy, layers, extensions~, limits~, caller_facts=(
+        _,
+        _,
+      ) => caller)
   }
   self.plan = Some(plan)
   plan
@@ -641,6 +655,25 @@ impl @moonspec.World for ClassifierWorld with fn configure(self, setup) {
     "the release note {string} of the bundle {string} with the ticket {string}",
     (path : String, bundle : String, ticket : String) => {
       self.add_document(bundle, path, cw_release_note(ticket))
+    },
+  )
+  setup.given3(
+    "the bundle {string} gives the part {string} the fact {string} before each classifier",
+    (bundle : String, part : String, fact : String) => {
+      guard fact.split("=").map(piece => piece.to_owned()).collect()
+        is [key, value] else {
+        fail("the fact `\{fact}` is not KEY=VALUE")
+      }
+      self.caller.push(
+        (
+          @view.Fact(
+            target=Part(@view.PartKey(part)),
+            key=@view.FactKey(key),
+            value~,
+          ),
+          BundleLayer(@view.LayerLabel(bundle)),
+        ),
+      )
     },
   )
   setup.given2("the short note {string} of the bundle {string}", (
