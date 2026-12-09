@@ -2089,11 +2089,22 @@ test "comment and resource identifiers have the URN rules" {
   }
   assert_json(
     @app.CommentIdError::InvalidCommentId(text="x", rule=Prefix),
-    "[\"InvalidCommentId\",{\"text\":\"x\",\"rule\":\"prefix\"}]",
+    "{\"InvalidCommentId\":{\"text\":\"x\",\"rule\":\"Prefix\"}}",
   )
   assert_json(
     @app.ResourceIdError::InvalidResourceId(text="x", rule=Prefix),
-    "[\"InvalidResourceId\",{\"text\":\"x\",\"rule\":\"prefix\"}]",
+    "{\"InvalidResourceId\":{\"text\":\"x\",\"rule\":\"Prefix\"}}",
+  )
+  // The derived array form of the old encoding is refused.
+  assert_true(
+    refuses("[\"InvalidCommentId\",{\"text\":\"x\",\"rule\":\"Prefix\"}]", (
+      _ : @app.CommentIdError,
+    ) => ()),
+  )
+  assert_true(
+    refuses("[\"InvalidResourceId\",{\"text\":\"x\",\"rule\":\"Prefix\"}]", (
+      _ : @app.ResourceIdError,
+    ) => ()),
   )
 }
 

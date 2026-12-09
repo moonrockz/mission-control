@@ -168,7 +168,7 @@ pub fn BackendIdError::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for BackendIdError
 pub impl @json.ToJson for BackendIdError
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror CommentIdError {
   InvalidCommentId(text~ : String, rule~ : UrnRule)
 }
@@ -177,6 +177,8 @@ pub fn CommentIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise 
 pub fn CommentIdError::not_equal(Self, Self) -> Bool
 pub fn CommentIdError::to_json(Self) -> @json.Json
 pub fn CommentIdError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for CommentIdError
+pub impl @json.ToJson for CommentIdError
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror ConfigOriginError {
@@ -296,7 +298,7 @@ pub fn ProjectTitleError::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ProjectTitleError
 pub impl @json.ToJson for ProjectTitleError
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror ResourceIdError {
   InvalidResourceId(text~ : String, rule~ : UrnRule)
 }
@@ -305,6 +307,8 @@ pub fn ResourceIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise
 pub fn ResourceIdError::not_equal(Self, Self) -> Bool
 pub fn ResourceIdError::to_json(Self) -> @json.Json
 pub fn ResourceIdError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ResourceIdError
+pub impl @json.ToJson for ResourceIdError
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror RevisionIdError {
