@@ -1721,7 +1721,7 @@ pub struct Model {
   default_icon_url : String?
   info : @app.AppInfo?
   projects : ReadOnlyArray[@app.Project]?
-  route : Route
+  open_place : Route
   workspaces : ReadOnlyArray[(@app.ProjectId, WorkspaceLoad)]
   sources : ReadOnlyArray[(@app.WorkspaceId, SourcesLoad)]
   intents : ReadOnlyArray[(@app.WorkspaceId, IntentLoad)]
@@ -1894,6 +1894,7 @@ pub fn Model::range_composer(Self) -> (@text.TextRange, @ui.ComposerView)?
 pub fn Model::resolves_main_specs_review(Self, @app.WorkspaceIntent) -> Bool
 pub fn Model::resource_view_load(Self, CommentDocKey) -> ResourceViewLoad?
 pub fn Model::results(Self, String) -> Array[Action]
+pub fn Model::route(Self) -> Route
 pub fn Model::rule_plan_load(Self, @app.WorkspaceId, @app.WireRuleScope) -> RulePlanLoad?
 pub fn Model::scorecard_load(Self, CommentDocKey) -> ScorecardLoad?
 pub fn Model::scoring_section(Self) -> @ui.ScoringSection?
@@ -2565,6 +2566,7 @@ pub fn ReviewTab::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum Route {
   NoRoute
+  HomeRoute
   ProjectRoute(@app.ProjectId)
   WorkspaceRoute(@app.ProjectId, @app.WorkspaceId)
 }

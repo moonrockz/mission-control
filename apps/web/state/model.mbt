@@ -359,6 +359,8 @@ pub extend ConfigFileSaveState with @debug.Debug::{to_repr}
 #derive(Eq, Debug)
 pub(all) enum Route {
   NoRoute
+  /// `#/home`: the strip item `Home`. It names no project (design UI-3).
+  HomeRoute
   ProjectRoute(@app.ProjectId)
   WorkspaceRoute(@app.ProjectId, @app.WorkspaceId)
 }
@@ -373,7 +375,7 @@ pub extend Route with @debug.Debug::{to_repr}
 /// The project ID of a route, if any.
 pub fn Route::project(self : Route) -> @app.ProjectId? {
   match self {
-    NoRoute => None
+    NoRoute | HomeRoute => None
     ProjectRoute(id) | WorkspaceRoute(id, _) => Some(id)
   }
 }
@@ -383,7 +385,7 @@ pub fn Route::project(self : Route) -> @app.ProjectId? {
 pub fn Route::workspace(self : Route) -> @app.WorkspaceId? {
   match self {
     WorkspaceRoute(_, id) => Some(id)
-    NoRoute | ProjectRoute(_) => None
+    NoRoute | HomeRoute | ProjectRoute(_) => None
   }
 }
 
@@ -439,9 +441,10 @@ pub struct Model {
   /// The list of the server, or `None` before the first one. It stays while the
   /// connection is lost.
   projects : ReadOnlyArray[@app.Project]?
-  /// The active route (home, project, or project + workspace).
-  /// The list can be without the project: see `Model::open_project`.
-  route : Route
+  /// The open project, or the open project and workspace: the last place that a
+  /// project route gave. It is never `HomeRoute`, so Home keeps the open project
+  /// (design UI-3). The list can be without the project: see `Model::open_project`.
+  open_place : Route
   /// Live workspace loading state per project ID.
   workspaces : ReadOnlyArray[(@app.ProjectId, WorkspaceLoad)]
   /// Live composed source loading state per workspace ID.
@@ -700,7 +703,7 @@ pub fn Model::Model(
     default_icon_url,
     info: None,
     projects: None,
-    route: NoRoute,
+    open_place: NoRoute,
     workspaces: [],
     sources: [],
     intents: [],
@@ -811,20 +814,42 @@ pub fn Model::Model(
 ///|
 /// The project ID in the current route, if any.
 pub fn Model::open_id(self : Model) -> @app.ProjectId? {
-  self.route.project()
+  self.open_place.project()
 }
 
 ///|
 /// The active workspace ID in the current route, if any.
 pub fn Model::active_workspace_id(self : Model) -> @app.WorkspaceId? {
-  self.route.workspace()
+  self.open_place.workspace()
+}
+
+///|
+/// The route of the address of the page: `HomeRoute` while the strip item `Home`
+/// is selected, and the open place otherwise. The other strip items have no
+/// route of their own (design UI-3).
+pub fn Model::route(self : Model) -> Route {
+  match self.strip {
+    Home => HomeRoute
+    Products | Intent | Delivery | Knowledge | Agents | Process =>
+      self.open_place
+  }
+}
+
+///|
+/// The strip item after a step that opens a place: an item with a view of its own
+/// gives way to the item of the perspective, so the user sees the place.
+fn Model::strip_for_place(self : Model) -> StripItem {
+  match self.strip.perspective(self.delivery_view) {
+    Some(_) => self.strip
+    None => StripItem::of_perspective(self.perspective)
+  }
 }
 
 ///|
 /// The current shell location captured as a `NavTarget`.
 fn Model::nav_target(self : Model) -> NavTarget {
   NavTarget(
-    route=self.route,
+    route=self.open_place,
     strip=self.strip,
     perspective=self.perspective,
     plan_view=self.plan_view,
@@ -1482,6 +1507,10 @@ pub fn Model::is_over(self : Model) -> Bool {
 }
 
 ///|
+/// The address of the strip item `Home`.
+let home_hash : String = "#/home"
+
+///|
 /// The part of an address before the ID of a project.
 let project_hash : String = "#/projects/"
 
@@ -1493,10 +1522,12 @@ fn decode_urn_segment(text : String) -> String {
 
 ///|
 /// Parses a URL hash fragment into a typed `Route`:
+/// - `#/home` -> `HomeRoute`
 /// - `#/projects/<project-urn>` -> `ProjectRoute`
 /// - `#/projects/<project-urn>/workspaces/<workspace-urn>` -> `WorkspaceRoute`
 /// - anything else -> `NoRoute`
 pub fn parse_route(hash : String) -> Route {
+  guard hash != home_hash else { return HomeRoute }
   guard hash.strip_prefix(project_hash) is Some(rest) else { return NoRoute }
   match rest.split_once("/workspaces/") {
     Some((proj_part, ws_part)) => {
@@ -1525,6 +1556,7 @@ pub fn parse_route(hash : String) -> Route {
 pub fn Route::to_hash(self : Route) -> String {
   match self {
     NoRoute => "#/"
+    HomeRoute => home_hash
     ProjectRoute(id) => "\{project_hash}\{id}"
     WorkspaceRoute(proj, ws) => "\{project_hash}\{proj}/workspaces/\{ws}"
   }
@@ -2741,7 +2773,7 @@ fn Model::apply_workspaces(
           let history = updated.history.replace_current(target)
           let next = {
             ..updated,
-            route: next_route,
+            open_place: next_route,
             live_inspector: LiveInspectorClosed,
             history,
           }
@@ -2758,7 +2790,7 @@ fn Model::apply_workspaces(
           let history = updated.history.replace_current(target)
           let next = {
             ..updated,
-            route: next_route,
+            open_place: next_route,
             live_inspector: LiveInspectorClosed,
             history,
           }
@@ -2773,7 +2805,7 @@ fn Model::apply_workspaces(
         (
           {
             ..updated,
-            route: next_route,
+            open_place: next_route,
             live_inspector: LiveInspectorClosed,
             history,
           },
@@ -2809,14 +2841,20 @@ fn Model::show(
         _ => ProjectRoute(id)
       }
   }
-  let target : NavTarget = { ..self.nav_target(), route: resolved_route, }
+  let strip = self.strip_for_place()
+  let target : NavTarget = {
+    ..self.nav_target(),
+    route: resolved_route,
+    strip,
+  }
   let history = match self.open_id() {
     Some(_) => self.history.push(target)
     None => self.history.replace_current(target)
   }
   let next = {
     ..self.reset_workspace_config_state(),
-    route: resolved_route,
+    open_place: resolved_route,
+    strip,
     settings: Closed,
     diagram_overlay: None,
     live_inspector: LiveInspectorClosed,
@@ -2856,21 +2894,23 @@ fn Model::show_workspace(
   record~ : Bool,
 ) -> (Model, Array[Effect]) {
   let next_route = Route::WorkspaceRoute(project_id, workspace_id)
-  guard self.route != next_route else {
+  guard self.open_place != next_route else {
     if self.settings is Open(_) {
       ({ ..self, settings: Closed, }, [])
     } else {
       (self, [])
     }
   }
-  let target : NavTarget = { ..self.nav_target(), route: next_route, }
+  let strip = self.strip_for_place()
+  let target : NavTarget = { ..self.nav_target(), route: next_route, strip, }
   let history = match self.open_id() {
     Some(_) => self.history.push(target)
     None => self.history.replace_current(target)
   }
   let next = {
     ..self.reset_workspace_config_state(),
-    route: next_route,
+    open_place: next_route,
+    strip,
     settings: Closed,
     diagram_overlay: None,
     live_inspector: LiveInspectorClosed,
@@ -2908,7 +2948,7 @@ fn Model::show_workspace(
 /// unavailable). Returns `(resolved_route, changed)`.
 fn Model::reconcile_route(self : Model, route : Route) -> (Route, Bool) {
   match route {
-    NoRoute => (NoRoute, false)
+    NoRoute | HomeRoute => (route, false)
     ProjectRoute(pid) =>
       match self.workspace_load(pid) {
         Some(Ready(Populated(set))) =>
@@ -2942,12 +2982,12 @@ fn Model::apply_history(
   } else {
     history
   }
-  let route_changed = resolved_route != self.route
+  let place_changed = resolved_route != self.open_place
   let workspace_changed = resolved_route.project() != self.open_id() ||
     resolved_route.workspace() != self.active_workspace_id()
   let next = {
     ..self,
-    route: resolved_route,
+    open_place: resolved_route,
     perspective: target.perspective,
     strip: target.strip,
     delivery_view: DeliveryView::of_perspective(target.perspective).unwrap_or(
@@ -2968,14 +3008,18 @@ fn Model::apply_history(
   }
   let effects : Array[Effect] = []
   let mut final_model = next
-  if route_changed {
+  // The address follows the place and the strip, so Back from Delivery to Home
+  // writes `#/home` (design UI-3).
+  if next.route() != self.route() {
     effects.push(
       if reconciled {
-        ReplaceHash(resolved_route)
+        ReplaceHash(next.route())
       } else {
-        PushHash(resolved_route)
+        PushHash(next.route())
       },
     )
+  }
+  if place_changed {
     match resolved_route {
       WorkspaceRoute(pid, wid) => {
         if self.connection is Connected && self.find(pid) is Some(_) {
@@ -2996,7 +3040,7 @@ fn Model::apply_history(
         final_model = loaded
         effects.append(ws_effects)
       }
-      NoRoute => ()
+      NoRoute | HomeRoute => ()
     }
     if self.loses_control(final_model) {
       effects.push(KeepFocus)
@@ -4536,6 +4580,7 @@ pub fn step(
     (model, [])
   }
   let (next, effects) = step_alone(model, msg)
+  let effects = sync_hash(model, next, msg, effects)
   let next = next.reconcile_open_resource_view()
   let (next, scorecard_effects) = next.reconcile_open_scorecard()
   let (next, speech_effects) = next.sync_narration_after_step(before=model)
@@ -4547,6 +4592,47 @@ pub fn step(
   let next = record_client_diagnostic(model, next, effects, msg, at=now)
   let (next, show) = next.keep_selection(before=model)
   (next, ReadOnlyArray::from_array([..effects, ..show]))
+}
+
+///|
+/// The effects of a step, with an address that follows `Model::route`: while Home
+/// is selected the address stays `#/home`, and a change of the strip alone pushes
+/// the new address (design UI-3). The address of a `HashChanged` is already there.
+fn sync_hash(
+  before : Model,
+  next : Model,
+  msg : Msg,
+  effects : Array[Effect],
+) -> Array[Effect] {
+  let shown = next.route()
+  let synced : Array[Effect] = []
+  let mut has_hash = false
+  for effect in effects {
+    match effect {
+      PushHash(_) if next.strip is Home => {
+        has_hash = true
+        if shown != before.route() {
+          synced.push(PushHash(shown))
+        }
+      }
+      ReplaceHash(_) if next.strip is Home => {
+        has_hash = true
+        synced.push(ReplaceHash(shown))
+      }
+      PushHash(_) | ReplaceHash(_) => {
+        has_hash = true
+        synced.push(effect)
+      }
+      _ => synced.push(effect)
+    }
+  }
+  if !has_hash &&
+    !(msg is HashChanged(_)) &&
+    before.strip != next.strip &&
+    shown != before.route() {
+    synced.push(PushHash(shown))
+  }
+  synced
 }
 
 ///|
@@ -5327,21 +5413,48 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       } else {
         (model, [])
       }
+    // `#/home` changes only the strip, and keeps the open project (design UI-3).
+    HashChanged(HomeRoute) => {
+      guard !(model.strip is Home) else { (model, []) }
+      let next = { ..model, strip: Home, }
+      (
+        {
+          ..next,
+          main_surface: PerspectiveSurface,
+          settings: Closed,
+          diagram_overlay: None,
+          sidebar_hover: None,
+          live_inspector: LiveInspectorClosed,
+          history: model.history.push(next.nav_target()),
+        },
+        [],
+      )
+    }
     HashChanged(route) => {
       let open = route.project()
       let ws = route.workspace()
-      let unchanged = open == model.open_id() &&
+      // A change from `#/home` to a project route is a change, also for the same
+      // project.
+      let unchanged = !(model.strip is Home) &&
+        open == model.open_id() &&
         (ws is None || ws == model.active_workspace_id())
       guard !unchanged else { (model, []) }
       let (resolved_route, reconciled) = model.reconcile_route(route)
-      let target : NavTarget = { ..model.nav_target(), route: resolved_route, }
+      // A project route opens the strip item of the perspective (design UI-3).
+      let strip = StripItem::of_perspective(model.perspective)
+      let target : NavTarget = {
+        ..model.nav_target(),
+        route: resolved_route,
+        strip,
+      }
       let history = match model.open_id() {
         Some(_) => model.history.push(target)
         None => model.history.replace_current(target)
       }
       let next = {
         ..model,
-        route: resolved_route,
+        open_place: resolved_route,
+        strip,
         settings: Closed,
         diagram_overlay: None,
         live_inspector: LiveInspectorClosed,
@@ -5383,7 +5496,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
           final_model = loaded
           effects.append(ws_effects)
         }
-        NoRoute => ()
+        NoRoute | HomeRoute => ()
       }
       if model.loses_control(final_model) {
         effects.push(KeepFocus)
@@ -5601,7 +5714,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
           {
             ..model.reset_workspace_config_state(),
             projects,
-            route: NoRoute,
+            open_place: NoRoute,
             settings: Closed,
             live_inspector: LiveInspectorClosed,
             history,

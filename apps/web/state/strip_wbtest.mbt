@@ -299,3 +299,109 @@ test "the palette has one action for each strip item, also with no project" {
     }
   }
 }
+
+///|
+test "the route of Home has the address #/home" {
+  assert_eq(parse_route("#/home"), HomeRoute)
+  assert_eq(Route::HomeRoute.to_hash(), "#/home")
+  assert_eq(Route::HomeRoute.project(), None)
+  assert_eq(Route::HomeRoute.workspace(), None)
+  assert_eq(parse_route("#/home/x"), NoRoute)
+}
+
+///|
+test "scenario Navigate back to Home" {
+  let view = open_view()
+  view.send(ActionChosen(SelectStripItem(Home)))
+  assert_eq(view.model.route(), HomeRoute)
+  assert_eq(view.take_page(), [PushHash(HomeRoute)])
+  view.send(ActionChosen(SelectStripItem(Delivery)))
+  assert_eq(view.model.strip, Delivery)
+  assert_eq(view.take_page(), [PushHash(ProjectRoute(id(1)))])
+  view.send(ActionChosen(NavigateBack))
+  assert_eq(view.model.strip, Home)
+  assert_eq(view.model.route(), HomeRoute)
+  assert_eq(view.take_page(), [PushHash(HomeRoute)])
+  assert_true(view.model.history.can_go_forward())
+  // The browser tells the address that the view set, and nothing changes.
+  view.send(HashChanged(HomeRoute))
+  assert_eq(view.model.strip, Home)
+  assert_eq(view.take_page(), [])
+}
+
+///|
+test "scenario Home keeps the open project" {
+  let view = connected_view()
+  view.send(HashChanged(WorkspaceRoute(id(1), ws_id(7))))
+  view.send(ActionChosen(SelectStripItem(Delivery)))
+  view.send(ActionChosen(SetPerspective(Review)))
+  view.take_page() |> ignore
+  let place = view.model.open_place
+  view.send(ActionChosen(SelectStripItem(Home)))
+  assert_eq(view.model.open_id(), Some(id(1)))
+  assert_eq(view.model.active_workspace_id(), Some(ws_id(7)))
+  assert_eq(view.model.open_place, place)
+  view.send(ActionChosen(SelectStripItem(Delivery)))
+  assert_eq(view.model.open_place, place)
+  assert_eq(view.model.active_workspace_id(), Some(ws_id(7)))
+  assert_eq(view.model.perspective, Review)
+  assert_eq(view.take_page(), [
+    PushHash(HomeRoute),
+    PushHash(WorkspaceRoute(id(1), ws_id(7))),
+  ])
+}
+
+///|
+test "the address #/home selects Home and keeps the open project" {
+  let view = open_view()
+  view.send(HashChanged(HomeRoute))
+  assert_eq(view.model.strip, Home)
+  assert_eq(view.model.open_id(), Some(id(1)))
+  assert_eq(view.take_page(), [])
+  // A project route after #/home is a change, also for the same project.
+  view.send(HashChanged(ProjectRoute(id(1))))
+  assert_eq(view.model.strip, Intent)
+  assert_eq(view.model.route(), ProjectRoute(id(1)))
+  view.send(ActionChosen(NavigateBack))
+  assert_eq(view.model.strip, Home)
+}
+
+///|
+test "a page that loads #/home opens Home with no project" {
+  let view = connected_view()
+  view.send(HashChanged(HomeRoute))
+  assert_eq(view.model.strip, Home)
+  assert_eq(view.model.open_id(), None)
+  assert_eq(view.model.route(), HomeRoute)
+}
+
+///|
+test "the address stays #/home when the open project goes from the list" {
+  let view = open_view()
+  view.send(ActionChosen(SelectStripItem(Home)))
+  view.take_page() |> ignore
+  view.send(ProjectRemoved(id(1)))
+  assert_eq(view.model.open_id(), None)
+  assert_eq(view.model.strip, Home)
+  assert_true(
+    view
+    .take_page()
+    .all(effect => {
+      match effect {
+        PushHash(route) | ReplaceHash(route) => route == HomeRoute
+        _ => true
+      }
+    }),
+  )
+}
+
+///|
+test "a project that opens from Home shows the item of its perspective" {
+  let view = connected_view()
+  view.send(HashChanged(HomeRoute))
+  view.take_page() |> ignore
+  view.send(ActionChosen(OpenProject(project(2, "/work/docs"))))
+  assert_eq(view.model.strip, Intent)
+  assert_eq(view.model.route(), ProjectRoute(id(2)))
+  assert_true(view.take_page().contains(PushHash(ProjectRoute(id(2)))))
+}

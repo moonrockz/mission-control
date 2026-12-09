@@ -1653,7 +1653,7 @@ test "HashChanged to a workspace route collapses immediately when Empty or Unava
   view.reply("list_workspaces", @app.ProjectWorkspaces::Empty)
   view.take_page() |> ignore
   view.send(HashChanged(WorkspaceRoute(p1.id, ws_id(77))))
-  assert_eq(view.model.route, ProjectRoute(p1.id))
+  assert_eq(view.model.open_place, ProjectRoute(p1.id))
   assert_eq(view.model.active_workspace_id(), None)
   assert_eq(view.take_page(), [ReplaceHash(ProjectRoute(p1.id))])
   view.send(
@@ -1664,7 +1664,7 @@ test "HashChanged to a workspace route collapses immediately when Empty or Unava
   )
   view.take_page() |> ignore
   view.send(HashChanged(WorkspaceRoute(p1.id, ws_id(88))))
-  assert_eq(view.model.route, ProjectRoute(p1.id))
+  assert_eq(view.model.open_place, ProjectRoute(p1.id))
   assert_eq(view.take_page(), [ReplaceHash(ProjectRoute(p1.id))])
 }
 
@@ -1726,7 +1726,7 @@ test "adding a checkout via the add-project dialog records open_workspace for th
     target: WorkspaceRoot(target_ws),
   }
   view.reply("add_project", reply)
-  assert_eq(view.model.route, WorkspaceRoute(existing.id, target_ws))
+  assert_eq(view.model.open_place, WorkspaceRoute(existing.id, target_ws))
   assert_eq(view.waiting(), ["app:open_workspace", "app:list_workspaces"])
   let call = view.take("open_workspace")
   assert_eq(
@@ -1806,7 +1806,7 @@ test "navigating back reconciles a disappeared workspace URN to the cached defau
 
   // Navigating Back reconciles p1/w2 to p1/w1 and replaces the hash cleanly.
   view.send(ActionChosen(NavigateBack))
-  assert_eq(view.model.route, WorkspaceRoute(p1.id, w1.id))
+  assert_eq(view.model.open_place, WorkspaceRoute(p1.id, w1.id))
   assert_eq(view.take_page(), [
     ReplaceHash(WorkspaceRoute(p1.id, w1.id)),
     KeepFocus,
