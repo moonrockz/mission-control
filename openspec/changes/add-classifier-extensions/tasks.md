@@ -38,6 +38,8 @@ Tracking: GitHub issue #106, landing wave B. The campaign has no Beads issue. Th
 - [ ] 5.2 Add the fixtures `kits/contract/v1/classify/` (FIX-1), run `mise run extension:fixtures`, and run each fixture through the reader in `tests/okf-acceptance/`; verify `mise run validate` and the suite pass.
 - [ ] 5.3 Add a launch scenario in `tests/launch-acceptance/`: the native form of the real command validates a bundle with the rule pack of the example and a rule `parts: { of: { type: Fix }, min: 1 }` on a release note, and reports no finding for a note with a ticket and one finding for a note without one; and the wasm form reports `extension-unavailable`; verify `mise run test:launch` passes.
 
+- [ ] 5.4 Add the mode `--smoke-project <folder>` to `scripts/extension-guests.mbtx`, which writes the project of the release check with the module of the guest `team_facts` (REL-1), with tests of the script; write the project in the job `build` of `.github/workflows/release.yml` and run `kb validate` in it in the job `smoke` for the archives of Linux and macOS; add the two server suites of the extensions to `.github/workflows/smoke-tests.yml`; verify that the Release dry run of the integration pull request passes the new step for the five archives and that the smoke tests pass on Linux, macOS and Windows.
+
 ## 6. Documents and integration
 
 - [ ] 6.1 Add the section "Classifier" to `docs/guides/extensions.md`, with the key, the request, the reply, the finding name of a failure, the finding `extension-stopped`, the number of calls that the default total time allows with the key `total_ms`, and the rule that an export is a function of its request; add the key to the guide of the rule packs; verify `mise run lint` passes.

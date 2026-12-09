@@ -132,6 +132,16 @@ The specification has a requirement for the order, because the instance rule of 
 
 `kits/contract/v1/classify/` gets one file for each case of the reply: valid facts, an empty list, a part that is absent, a range outside its part, an unknown key, a null value, a key that an object has two times and a value that is nested more than 128 levels. The last file has the reply in `reply_base64`, as the contract change allows, and the kits do not read it. The guest `tests/extension-guests/team_facts` exports `classify_v1` and gives the facts of the example for a paragraph that starts with a ticket number.
 
+### REL-1. The Release workflow runs a real module with each released program for Linux and macOS
+
+The job `smoke` of the Release workflow ran only `mission-control version` with the program of each archive. The programs for Linux and macOS are built with zig on Linux, and the tests of the extension host build the engine with the C compiler of each system. So no check ran the engine of a released program, and the first run was on the machine of a user.
+
+The job `build` writes the project of the check with `moonx scripts/extension-guests.mbtx --smoke-project <folder>`: the module of the guest `team_facts`, the rule pack of the example, one release note with a ticket and one without. The job `smoke` runs `mission-control kb validate` in that project with the program of each archive for Linux and macOS. It needs the finding `note-needs-fix` for the note without a ticket, no finding for the other note, and none of the findings `rego-classifier-failed`, `extension-unavailable` and `extension-stopped`. A Release dry run of a pull request runs the same step.
+
+The archives for Windows get no such run: `kb validate` does not support Windows. Their program comes from `moon build --target native --release` on Windows, and the launch scenarios of the smoke tests on Windows build the command in the same way and give the real module `team_notes` to its server. The publication needs these smoke tests.
+
+Cost: the job `build` builds one guest, and each of five runners runs one more command. Alternative: the launch scenarios with the program of the archive on each system, which needs the toolchain on each runner of `smoke` and about ten more minutes for each.
+
 ## Risks / Trade-offs
 
 | Risk | Mitigation |

@@ -27,6 +27,7 @@ This change is in landing wave B of the campaign of issue #106. It needs the con
 - The calls of a validation follow the bundles and the paths of the documents, and a rule plan with a scope calls only for the documents of its scope. The command and the server thus make equal calls.
 - A rule plan admits at most 32 extension classifiers.
 - The conformance fixtures get the folder `kits/contract/v1/classify/`.
+- The Release workflow runs a real module with the released program of each archive for Linux and macOS before it publishes. The owner asked for a check at the release for each point that is not certain, and no released program ran an extension before.
 
 Out of scope:
 
@@ -47,6 +48,7 @@ Out of scope:
 - `okf/classifiers`: the requirement "Classifier rules in packs" accepts a classifier rule with the name of an extension.
 - `resource/classification`: the requirement "Classifier order" promises equal views for classifiers that each give equal facts for equal inputs.
 - `app/resource-views`: the scenario "Same text and same context" of "Pure view function of the server" names that condition, and "Call port of a view request" gets a scenario for a classifier guest that counts its calls.
+- `tooling/ci`: the new requirement "Extension run before a release".
 
 The requirement "Rego classifier failure finding" of `okf/rego-rules` does not change. The new capability has the requirement that validation makes the view of each document of an extension classifier, and that finding then follows from the fact `classifier-problem` as it does today.
 
@@ -63,4 +65,5 @@ The requirement "Rego classifier failure finding" of `okf/rego-rules` does not c
 - `kits/contract/v1/classify/` and the generated fixture file.
 - Tests: a guest `team_facts` in `tests/extension-guests/`, laws in `tests/okf-laws/`, scenarios in `tests/okf-acceptance/` and a launch scenario in `tests/launch-acceptance/`.
 - Documents: `docs/guides/extensions.md` and the guide of the rule packs.
+- `.github/workflows/release.yml`, `.github/workflows/smoke-tests.yml` and `scripts/extension-guests.mbtx`: the check of a released program, and the server suites of the extensions on each system.
 - `pkgs/server/ui/bundle.mbt` changes if a package that `apps/web` uses changes. `mise run web:bundle` makes it.
