@@ -2,7 +2,7 @@
 
 ## Why
 
-On 2026-12-09 the owner approved a campaign of six changes and said "drive this through fully". The agent worked alone for 2 hours and 10 minutes. It wrote about 3,700 lines of requirements for all six changes in six commits, and its single adversarial review round changed the model of all six. About one hour went to rework and to records. The agent wrote no code, and it ended its turn when CI started on the requirements pull request.
+On 2026-12-09 the owner approved a campaign of six changes and said "drive this through fully". The agent worked alone for 2 hours and 10 minutes. It added 3,976 lines of requirements for all six changes in six commits, and its single adversarial review round changed the model of all six. About one hour went to rework and to records. The agent wrote no code, and it ended its turn when CI started on the requirements pull request.
 
 The factory has no part that compares the work with the plan while the work runs. The situation ledger can stop a loop, but it is an opt-in trial, and the run did not open it. The campaign flow puts the requirements of every wave into one pull request, so a review finding in an early change causes rework in each later change.
 

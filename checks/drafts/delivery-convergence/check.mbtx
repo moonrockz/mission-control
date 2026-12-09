@@ -139,8 +139,6 @@ enum FileKind {
 
 ///|
 fn FileKind::of(path : String) -> FileKind {
-  // Git puts a path with special characters between quotes.
-  let path = if path.has_prefix("\"") { path[1:].to_owned() } else { path }
   if path.has_prefix("openspec/changes/") {
     Requirement
   } else {
@@ -210,6 +208,7 @@ fn log_args(merge_base : String) -> Array[String] {
     "--no-merges",
     "--no-renames",
     "--date-order",
+    "--no-show-signature",
     "--numstat",
     "--no-color",
     "--no-ext-diff",
@@ -253,13 +252,25 @@ fn parse_log(text : String) -> Array[Commit] raise CheckError {
       raise BadOutput("not a line of --numstat: \{line}")
     }
     changes.push({
-      path: path.to_owned(),
+      path: unquote(path),
       added: count(added.to_owned()),
       removed: count(removed.to_owned()),
     })
   }
   finish(id, changes)
   commits
+}
+
+///|
+/// A path from `--numstat`. Git puts a path with special characters between
+/// quotes and writes those characters as escapes. The check keeps the escapes,
+/// because it compares only the ASCII folders at the start of a path.
+fn unquote(path : StringView) -> String {
+  if path.length() >= 2 && path.has_prefix("\"") && path.has_suffix("\"") {
+    path[1:path.length() - 1].to_owned()
+  } else {
+    path.to_owned()
+  }
 }
 
 ///|
@@ -775,14 +786,18 @@ test "output of git log that the check cannot read" {
 }
 
 ///|
-test "a quoted path keeps its kind" {
+test "a quoted path keeps its kind and its change" {
+  let commits = parse_log(
+    "\{commit_marker}b\n\n1\t0\t\"openspec/changes/a/specs/\\303\\251/spec.md\"\n2\t0\t\"apps/\\303\\251.mbt\"\n",
+  )
   @expect.expect_all(s => {
     s
-    .expect(FileKind::of("\"openspec/changes/a b/\\303\\251.md\""))
-    .to_equal(Requirement)
-    s.expect(FileKind::of("\"apps/\\303\\251.mbt\"")).to_equal(Delivery)
+    .expect(commits[0].changes.iter().map(FileChange::kind).collect())
+    .to_equal([Requirement, Delivery])
+    s.expect(change_folders(commits[:])).to_equal(["openspec/changes/a"])
     s.expect(FileKind::of("openspec/changesets.md")).to_equal(Delivery)
     s.expect(FileKind::of("openspec/changes")).to_equal(Delivery)
+    s.expect(log_args("abc").contains("--no-show-signature")).to_equal(true)
   })
 }
 

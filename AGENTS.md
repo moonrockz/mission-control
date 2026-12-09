@@ -121,10 +121,7 @@ An adversarial review tries to prove a piece of work wrong, with evidence. It is
 
 ## Delivery manager agent
 
-The delivery manager keeps a change or a campaign converging on delivered files. At each delivery checkpoint (requirements written, review corrected, before a pull request, and before an unattended turn ends) the agent that does the work runs it with a new context. It runs the draft check `checks/drafts/delivery-convergence/`, compares the facts with the approved plan, and gives one verdict: continue, cut the scope, or ask the owner one question. [.agents/skills/delivery-manager/SKILL.md](.agents/skills/delivery-manager/SKILL.md) is the single source of truth for the method. Every agent wrapper and per-tool skill only points to it; change rules only in that file.
-
-- While CI, a review or a merge runs, start the next task that does not need it. Without a user, end the turn only when no task can start, and name the step that blocks each remaining task.
-- The delivery manager changes no file. The agent that does the work records the verdict in the issue and follows it.
+The delivery manager keeps a change or a campaign converging on delivered files. At each delivery checkpoint, the agent that does the work runs it with a new context. It runs the draft check `checks/drafts/delivery-convergence/`, compares the facts with the approved plan, and gives one verdict: continue, cut the scope, or ask the owner one question. It changes no file. [.agents/skills/delivery-manager/SKILL.md](.agents/skills/delivery-manager/SKILL.md) is the single source of truth for the method. The checkpoints and the [wait rule](SOFTWARE_FACTORY.md#work-during-a-wait) are in `SOFTWARE_FACTORY.md`. Every agent wrapper and per-tool skill only points to the skill; change rules only in those files.
 
 | Agent | Delivery manager agent | Delivery manager skill |
 | --- | --- | --- |

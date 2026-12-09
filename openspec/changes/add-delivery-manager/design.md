@@ -79,7 +79,7 @@ These numbers are estimates. `SOFTWARE_FACTORY.md` says that thresholds come fro
 
 ### DM-4. Routing by progressive disclosure
 
-`AGENTS.md` gets one row in `Read on demand` and one agent table. `SOFTWARE_FACTORY.md` gets the rules of DM-1 and the wait rule in the campaign flow, the checkpoints in "Stages of a change", and the new part in the table of parts. The skill holds the method, and `references/` holds the signals and the verdict form, which an agent reads only when it runs the skill. The baseline check `agent-routing` verifies each wrapper that the agent table names and the canonical skill file. It does not find a wrapper that the table does not name, so the task lists the wrapper paths.
+`AGENTS.md` gets one row in `Read on demand` and one agent table. `SOFTWARE_FACTORY.md` gets the rules of DM-1 in the campaign flow, the wait rule for each delivery flow, the checkpoints in "Stages of a change", and the new part in the table of parts. The skill holds the method, and `references/` holds the signals and the verdict form, which an agent reads only when it runs the skill. The baseline check `agent-routing` verifies each wrapper that the agent table names and the canonical skill file. It does not find a wrapper that the table does not name, so the task lists the wrapper paths.
 
 ## Risks / Trade-offs
 
@@ -88,7 +88,7 @@ These numbers are estimates. `SOFTWARE_FACTORY.md` says that thresholds come fro
 | The budgets fail for normal work, and agents learn to ignore the check | The check is a draft; the trial records each failure and its verdict in the issue, and a later change sets the budgets from those records |
 | An agent skips the checkpoint | The skill and the guide name the checkpoints; a later change adds a hook for each tool that supports one |
 | A requirement file outside `openspec/changes/`, such as a scratch plan in `.dev/`, is not counted | `.dev/` is never committed, so Git never sees it; the check counts only committed work |
-| The base reference `origin/main` is old | The skill tells the agent to fetch before it runs the check |
+| The base reference `origin/main` is old | The skill tells the caller to fetch before it runs the delivery manager, which changes no file |
 | A commit that edits a main spec in `openspec/specs/` or `openspec/ears.yaml` counts as delivery, so it ends the requirement run | Such an edit comes with the archive of a change. The trial records a case where it hid requirement work |
 | Exit code 1 means both a budget and a Git error | A Git error prints the error of Git and no report; the skill tells the agent to read the output |
 

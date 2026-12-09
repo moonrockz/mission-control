@@ -55,6 +55,14 @@ A delivery flow is the path of the work from a branch to `main`.
 
 CI runs for a pull request to `main`, for `main` and for the merge queue. It does not run for a branch that has no pull request. So the number of pull requests sets the load on CI and on the reviewers.
 
+### Work during a wait
+
+This rule applies to each delivery flow.
+
+- While a step waits for CI, for a review or for a merge, start the next task that does not need that step. For example, in the standard flow, start the next task of the change while CI runs for its pull request. In the campaign flow, while CI runs for the requirements pull request, make the integration branch of the first wave from the requirements branch and the working branch of a change from it, and rebase the integration branch on `main` after the merge.
+- An agent that works without a user ends its turn only when no task can start. It then names the step that blocks each remaining task, for example a merge that waits for the owner.
+- Before an agent without a user ends its turn, it runs the `delivery-manager` agent. See [Stages of a change](#stages-of-a-change).
+
 ### Standard flow
 
 One change has one branch and one pull request. This is the default. Use it for a single change, for a fix, and for work that is not a part of a campaign.
@@ -107,7 +115,7 @@ A file of the factory is code for CI. A requirements pull request that also chan
 - The requirements pull request has the OpenSpec changes of the first wave only. For each change of a later wave, the issue of the campaign has a scope note: its purpose, its scope and the changes of the earlier waves that it needs. A scope note is not an OpenSpec change folder, because `openspec validate` rejects a change with no delta spec.
 - Write the OpenSpec changes of a later wave on the integration branch of that wave, after the wave before it merges. They then use the facts of the code of the earlier waves. Run the adversarial review of each of them before its first task. They land in the integration pull request of the wave, with their code.
 - The reason: one review finding can change the model of several changes. When only the first wave has requirements, the finding changes only the changes of that wave.
-- A change of a later wave must not change the design of a change of an earlier wave. When it does, it belongs in the earlier wave, and the wave plan says so.
+- When the design of a change of an earlier wave depends on a change of a later wave, the later change belongs in the earlier wave, and the wave plan says so. A later change can still modify an earlier requirement with a `MODIFIED` block, as the wave plan above says.
 
 #### Branches
 
@@ -116,11 +124,6 @@ A file of the factory is code for CI. A requirements pull request that also chan
 - Merge a working branch into the integration branch when its change is complete and reviewed. Merge often, because a conflict between two changes is smaller when you find it early.
 - Do not merge a generated file by hand. After a merge into the integration branch, run the task that makes the file, for example `mise run web:bundle`, and commit the result.
 
-#### Work during a wait
-
-- While a step waits for CI, for a review or for a merge, start the next task that does not need that step. For example, while CI runs for the requirements pull request, make the integration branch of the first wave from the requirements branch and the working branch of a change from it, and rebase the integration branch on `main` after the merge.
-- An agent that works without a user ends its turn only when no task can start. It then names the step that blocks each remaining task, for example a merge that waits for the owner.
-- Before an agent without a user ends its turn, it runs the `delivery-manager` agent. See [Stages of a change](#stages-of-a-change).
 
 #### Checks
 

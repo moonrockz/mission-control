@@ -27,8 +27,8 @@ delivery commit, and the ticked and open tasks of each changed change.
 The check exits with code 1 and names each budget that the work after the last
 delivery commit exceeds. The budgets are **estimates**, not measurements: 2,000
 requirement lines and 5 commits. They come from one run, the extensions campaign
-of 2026-12-09, whose first commit added 3,698 requirement lines and whose branch
-had no delivery commit. A trial records each failure and the verdict of the
+of 2026-12-09. Its branch added 3,976 requirement lines in 6 commits and had no
+delivery commit, and its first commit alone added 2,894 lines. A trial records each failure and the verdict of the
 delivery manager in the issue of its campaign, and a later change sets the
 budgets from those records.
 
@@ -60,8 +60,8 @@ folder with the settings of the machine turned off, and test a merge from the
 base, a moved file, a binary file, a branch at its base and the errors of Git.
 
 The check has a copy of the folder-tree removal of `scripts/ci-scope.mbtx`.
-`scripts/test-scripts.mbtx` compares only the copies under `scripts/`, so a
-promotion to the baseline must add this check to that comparison.
+`scripts/test-scripts.mbtx` compares it with the other copies, and lists it by
+its path, so a promotion to the baseline changes that path in the test.
 
 ## Limits
 

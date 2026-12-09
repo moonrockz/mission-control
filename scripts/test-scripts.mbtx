@@ -133,7 +133,20 @@ async test "each script with the removal of a folder tree keeps the same copy" {
     assert_eq(shared_block(source, start, end), first, msg=file)
     copies.push(file)
   }
-  let expected = ["ci-scope.mbtx", "rdf-tests-sync.mbtx", "smoke-tools.mbtx"]
+  // A factory check is a script too, in its own folder under each stage.
+  for stage in ["../checks/baseline", "../checks/drafts"] {
+    for name in @fs.readdir(stage, sort=true) {
+      let file = "\{stage}/\{name}/check.mbtx"
+      guard @fs.exists(file) else { continue }
+      let source = @fs.read_file(file).text()
+      guard source.contains(end) else { continue }
+      assert_eq(shared_block(source, start, end), first, msg=file)
+      copies.push(file)
+    }
+  }
+  let expected = [
+    "ci-scope.mbtx", "rdf-tests-sync.mbtx", "smoke-tools.mbtx", "../checks/drafts/delivery-convergence/check.mbtx",
+  ]
   expected.sort()
   copies.sort()
   assert_eq(copies, expected)

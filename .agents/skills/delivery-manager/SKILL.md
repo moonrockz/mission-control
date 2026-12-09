@@ -40,7 +40,10 @@ for example in a subagent, and do not give it your argument for the work.
 
 Give the delivery manager the work, not the argument for the work:
 
-- the folder of the branch or worktree of the work;
+- the folder of the branch or worktree of the work, with the base fetched
+  (`git fetch origin`). The caller fetches, because the delivery manager
+  changes no file, and an old base counts the commits of `main` that the
+  branch merged after it;
 - the base reference: `origin/main`, or the integration branch of the wave for
   a working branch of a campaign;
 - the approved plan: the issue of the change or of the campaign, with the wave
@@ -49,8 +52,8 @@ Give the delivery manager the work, not the argument for the work:
 
 ## Method
 
-1. Fetch the base: `git fetch origin`. An old base counts the commits of `main`
-   that the branch merged after it.
+1. Check that the base is fetched: `git log -1 --format=%cr <base>`. When the
+   caller did not fetch, say so in the verdict, and do not fetch yourself.
 2. Run the check from the folder of the work, with `moonx` directly, because the
    runner of the checks gives a check no arguments:
 
@@ -99,13 +102,10 @@ the check uses that record.
 
 ## Work during a wait
 
-While CI, a review or a merge runs, start the next task that does not need it.
-For example, while CI runs for the requirements pull request, start the
-integration branch of the first wave from the requirements branch, start the
-working branch of a change from it, and rebase the integration branch on `main`
-after the merge. An agent without a user ends its turn only when no task can
-start, and names the step that blocks each remaining task. The rule is in
-`SOFTWARE_FACTORY.md`, under the campaign flow.
+The wait rule is in
+[SOFTWARE_FACTORY.md](../../../SOFTWARE_FACTORY.md#work-during-a-wait), for each
+delivery flow. A verdict at the checkpoint "end of an unattended turn" applies it:
+when a task can start, the verdict is `continue` with that task.
 
 ## Limits
 
