@@ -24,6 +24,8 @@ priv struct Effects {
   loads : Int32
   /// The classifier requests that the call ports of the host got, in the order of the calls.
   requests : Array[String]
+  /// The check requests that the call ports of the host got, in the order of the calls.
+  check_requests : Array[String]
 }
 
 ///|
@@ -427,6 +429,7 @@ async fn run_recorded() -> Unit {
       reads: store.reads,
       loads: extension_host.modules.length(),
       requests: extension_host.requests,
+      check_requests: extension_host.check_requests,
     }
   }
 }
@@ -461,4 +464,5 @@ fn items(text : String) -> Array[String] {
 impl @moonspec.World for CliWorld with fn configure(self, setup) {
   configure_steps(self, setup)
   configure_classifier_steps(self, setup)
+  configure_check_steps(self, setup)
 }

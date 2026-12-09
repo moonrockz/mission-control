@@ -1,0 +1,321 @@
+// White-box tests for the extension checks of a workspace in the server (the change
+// `add-check-extensions`). The host of the program is a test double, and each test names its
+// scenario.
+
+///|
+/// What the guest of a test does with a check request.
+priv enum ChecksGuestKind {
+  /// The guest of the example: a target that starts with the open ticket `PAY-1042` gets a
+  /// finding with 2 points, and a target that starts with no ticket gets a finding without
+  /// points.
+  Example
+  /// It gives one finding on the first target, whose message is `call N`, where N is the
+  /// number of its earlier requests.
+  CountsInMessage
+  /// It reports the error `ticket table is absent` for each request.
+  ReportsError
+}
+
+///|
+/// The host of the program in a test. It gives a new guest of `team-checks` for each load.
+priv struct ChecksHost {
+  kind : ChecksGuestKind
+  /// The check requests of all the guests of this host, in the order of the calls.
+  requests : Array[String]
+}
+
+///|
+/// One guest of `team-checks`, with the memory of one instance: the number of its calls.
+priv struct ChecksGuest {
+  kind : ChecksGuestKind
+  requests : Array[String]
+  mut calls : Int32
+}
+
+///|
+impl @extension.ExtensionHost for ChecksHost with fn load(self, _) {
+  Loaded(ChecksGuest::{ kind: self.kind, requests: self.requests, calls: 0, })
+}
+
+///|
+/// The text of the first line of each target of a check request, with the key of the
+/// target.
+fn check_targets(request : String) -> Array[(String, String)] {
+  let found = []
+  let parsed = @json.parse(request) catch { _ => Json::null() }
+  guard parsed is Object(fields) &&
+    fields.get("targets") is Some(Array(targets)) &&
+    fields.get("view") is Some(Object(view)) &&
+    view.get("parts") is Some(Array(parts)) &&
+    view.get("lines") is Some(Array(lines)) else {
+    return found
+  }
+  for target in targets {
+    guard target is String(key) else { continue }
+    for part in parts {
+      guard part is Object(part_fields) &&
+        part_fields.get("key") is Some(String(part_key)) &&
+        part_key == key &&
+        part_fields.get("start") is Some(Number(start, ..)) else {
+        continue
+      }
+      for line in lines {
+        guard line is Object(line_fields) &&
+          line_fields.get("start") is Some(Number(line_start, ..)) &&
+          line_start == start &&
+          line_fields.get("text") is Some(String(text)) else {
+          continue
+        }
+        found.push((key, text))
+        break
+      }
+      break
+    }
+  }
+  found
+}
+
+///|
+impl @extension.ExtensionPort for ChecksGuest with fn call(self, _, request) {
+  let earlier = self.calls
+  self.calls += 1
+  let text = @utf8.decode_lossy(request)
+  self.requests.push(text)
+  let targets = check_targets(text)
+  let reply = match self.kind {
+    Example => {
+      let findings = []
+      for target in targets {
+        let (key, line) = target
+        if line.has_prefix("PAY-1042 ") {
+          findings.push(
+            "{\"part\":\"\{key}\",\"message\":\"PAY-1042 is still open\",\"hint\":\"Close the ticket or move the fix.\",\"points\":\"2\"}",
+          )
+        } else if !line.has_prefix("PAY-") {
+          findings.push(
+            "{\"part\":\"\{key}\",\"message\":\"the fix names no ticket\"}",
+          )
+        }
+      }
+      "{\"findings\":[" + findings.join(",") + "]}"
+    }
+    CountsInMessage =>
+      match targets {
+        [(key, _), ..] =>
+          "{\"findings\":[{\"part\":\"\{key}\",\"message\":\"call \{earlier}\"}]}"
+        [] => "{\"findings\":[]}"
+      }
+    ReportsError =>
+      raise Guest(@extension.GuestMessage("ticket table is absent"))
+  }
+  @utf8.encode(reply)
+}
+
+///|
+impl @extension.ExtensionPort for ChecksGuest with fn stop_reason(_) {
+  None
+}
+
+///|
+/// The rule pack of the example, `rules/notes.yaml` of the policy root: each paragraph of a
+/// release note is a fix, and the rule asks `team-checks` about each fix.
+let checks_pack : String =
+  #|pack: team-notes
+  #|classify:
+  #|  - name: release-note-fixes
+  #|    in: { type: Release Note }
+  #|    match: { kind: paragraph }
+  #|    assert: { type: Fix }
+  #|rules:
+  #|  - name: release-note-fix-has-ticket
+  #|    severity: warn
+  #|    weight: "8"
+  #|    select: { type: Release Note, part: { type: Fix } }
+  #|    extension: team-checks
+  #|
+
+///|
+/// A workspace whose committed configuration uses the rule pack of the example and declares
+/// `team-checks`, with the module file.
+async fn checks_workspace(folder : String) -> Unit {
+  write_text(
+    below(folder, "mission-control.toml"),
+    "[kb]\nuse = [\"rules/notes.yaml\"]\n\n[kb.extensions.team-checks]\nfile = \"extensions/team-checks.wasm\"\n",
+  )
+  @fs.mkdir(below(folder, "extensions"))
+  @fs.write_file(
+    below(below(folder, "extensions"), "team-checks.wasm"),
+    module_bytes,
+    create_mode=CreateOrTruncate,
+  )
+  @fs.mkdir(below(folder, "rules"))
+  write_text(below(below(folder, "rules"), "notes.yaml"), checks_pack)
+}
+
+///|
+/// A bundle with one release note of two fixes: the first paragraph starts with
+/// `PAY-1042`, and the second starts with no ticket.
+async fn two_fix_bundle(folder : String, name : String) -> Unit {
+  let root = below(folder, name)
+  @fs.mkdir(root)
+  write_text(
+    below(root, "index.md"),
+    "---\nokf_version: \"0.3\"\ntitle: \{name}\ndescription: The release notes of \{name}\n---\n",
+  )
+  let releases = below(root, "releases")
+  @fs.mkdir(releases)
+  write_text(
+    below(releases, "1.5.md"),
+    "---\ntype: Release Note\ntitle: Release\ndescription: A release\n---\n## Fixes\n\nPAY-1042 No crash on start.\n\nFaster start of the app.\n",
+  )
+}
+
+///|
+/// Runs `run` with a server whose workspace `setup` makes, with the permit `allow`, and
+/// gives it the application, the workspace and the host.
+async fn with_checks(
+  name : String,
+  setup : async (String) -> Unit,
+  run : async (App, @app.WorkspaceRef, ChecksHost) -> Unit,
+  kind~ : ChecksGuestKind = Example,
+) -> Unit {
+  let host = ChecksHost::{ kind, requests: [], }
+  with_workspace_app(
+    name,
+    setup,
+    async fn(app, workspace, _) { run(app, workspace, host) },
+    extensions=ServerExtensions(
+      permit=Allow,
+      host=host as &@extension.ExtensionHost,
+    ),
+  )
+}
+
+///|
+/// The scorecard of one document of the workspace.
+async fn check_scorecard(
+  app : App,
+  workspace : @app.WorkspaceRef,
+  path : String,
+) -> @app.ScorecardReply {
+  let request : @app.ReadScorecardRequest = {
+    workspace,
+    target: Document(path~),
+  }
+  @json.from_json(app.call(@app.read_scorecard.name(), request.to_json()))
+}
+
+///|
+/// The findings of the rule of the example in the entries of a scorecard: the label of the
+/// entry, its score, and the message and the points of each finding.
+fn check_entries(
+  card : @app.ScorecardReply,
+) -> Array[(String, Array[(String, String)])] {
+  card.entries
+  .iter()
+  .map(entry => {
+    let score = match entry.outcome {
+      Scored(score~, ..) => "\{score}"
+      Unscored => "unscored"
+    }
+    (
+      score,
+      entry.findings
+      .iter()
+      .filter(finding => finding.rule == "release-note-fix-has-ticket")
+      .map(finding => (finding.message, "\{finding.points}"))
+      .collect(),
+    )
+  })
+  .collect()
+}
+
+///|
+async test "Scoring rules: the scorecard reply has the points of each finding of an extension check" {
+  with_checks(
+    "checks-points",
+    async fn(folder) {
+      checks_workspace(folder)
+      two_fix_bundle(folder, "notes")
+    },
+    async fn(app, workspace, host) {
+      let card = check_scorecard(app, workspace, "notes/releases/1.5.md")
+      // The first finding has its 2 points, and the second has the weight of the rule.
+      assert_eq(check_entries(card), [
+        ("98", [("PAY-1042 is still open", "2")]),
+        ("92", [("the fix names no ticket", "8")]),
+      ])
+      assert_eq(card.rule_problems.length(), 0)
+      // One request of the server is one request of the extension for the document.
+      assert_eq(host.requests.length(), 1)
+      assert_true(
+        host.requests[0].has_prefix(
+          "{\"rule\":\"release-note-fix-has-ticket\",\"view\":{",
+        ),
+      )
+      assert_true(
+        host.requests[0].has_suffix(",\"targets\":[\"0.0\",\"0.1\"]}"),
+      )
+    },
+  )
+}
+
+///|
+async test "Call port of an extension check: the count of a guest starts from zero for each bundle" {
+  with_checks(
+    "checks-count",
+    async fn(folder) {
+      checks_workspace(folder)
+      two_fix_bundle(folder, "design")
+      two_fix_bundle(folder, "notes")
+    },
+    async fn(app, workspace, host) {
+      let found = []
+      for path in ["design/releases/1.5.md", "notes/releases/1.5.md"] {
+        let card = check_scorecard(app, workspace, path)
+        for entry in check_entries(card) {
+          for finding in entry.1 {
+            found.push((path, finding.0))
+          }
+        }
+      }
+      // The scenario "Guest that counts its calls in two bundles" of `tests/cli-acceptance`
+      // has the same rule for the command: each bundle has its own call port.
+      assert_eq(found, [
+        ("design/releases/1.5.md", "call 0"),
+        ("notes/releases/1.5.md", "call 0"),
+      ])
+      assert_true(host.requests.length() >= 2)
+    },
+    kind=CountsInMessage,
+  )
+}
+
+///|
+async test "Extension check failure: the scorecard has one rule problem for a failed call and no lost points" {
+  with_checks(
+    "checks-failure",
+    async fn(folder) {
+      checks_workspace(folder)
+      two_fix_bundle(folder, "notes")
+    },
+    async fn(app, workspace, _) {
+      let card = check_scorecard(app, workspace, "notes/releases/1.5.md")
+      assert_eq(check_entries(card), [("100", []), ("100", [])])
+      let problems = card.rule_problems
+        .iter()
+        .map(problem => (problem.rule, problem.subject, problem.count))
+        .collect()
+      assert_eq(problems, [
+        (Some("release-note-fix-has-ticket"), "rules/notes.yaml", 1),
+      ])
+      assert_true(
+        card.rule_problems[0].message.contains(
+          "/releases/1.5.md in the bundle notes: extension team-checks: it reported the error: ticket table is absent",
+        ),
+        msg=card.rule_problems[0].message,
+      )
+    },
+    kind=ReportsError,
+  )
+}
