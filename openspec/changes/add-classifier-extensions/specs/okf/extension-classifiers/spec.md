@@ -174,3 +174,14 @@ The library SHALL make the calls of the extension classifiers of a validation in
 #### Scenario: Rule that reads the last document first
 - **WHEN** the bundle `notes` has the documents `releases/1.3.md` and `releases/1.4.md`, and the first rule of the plan reads the facts of `releases/1.4.md` before a rule reads the facts of `releases/1.3.md`
 - **THEN** the extension gets the request for `releases/1.3.md` before the request for `releases/1.4.md`
+
+### Requirement: Same input, same request
+An extension classifier SHALL give the extension equal requests for an equal name of its rule, an equal document and equal trusted facts of the classifiers before it. An extension classifier SHALL give equal facts for equal replies.
+
+#### Scenario: Same document two times
+- **WHEN** a caller runs `release-note-fixes` two times for `releases/1.4.md` with equal facts of the classifiers before it, and the test double of the extension is a function of its request
+- **THEN** the two requests have equal bytes, and the classifier gives equal facts
+
+#### Scenario: Guest that counts its calls
+- **WHEN** the guest of `team-facts` gives in each reply one fact whose value is the number of its earlier requests, and a caller runs `release-note-fixes` two times for `releases/1.4.md` through one call port
+- **THEN** the two requests have equal bytes, the classifier gives the value `0` and then the value `1`, and it gives no fact `classifier-problem`
