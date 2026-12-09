@@ -1,6 +1,6 @@
 name = "moonrockz/numerics"
 
-version = "0.11.0"
+version = "0.12.0"
 
 description = "Exact arbitrary-precision decimal arithmetic for Mission Control"
 

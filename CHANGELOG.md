@@ -6,6 +6,24 @@ is 0.x, a minor release can contain breaking changes.
 
 <!-- git-cliff: end of header -->
 
+## [0.12.0] - 2026-12-09
+
+Mission Control 0.12.0 introduces **AI Agent Enlistment** across the core runtime, CLI, server, and web UI, alongside the opt-in **Factory Situation and Verification Ledger**.
+
+You can now enlist local Claude Code and Codex CLI agents directly from Mission Control (`mission-control agent ...`, `mission-control doctor`, or the new **Agent Sessions** drawer and contextual **Enlist agent** buttons across Review, Scoring findings, Knowledge Base, Data Dictionary, and Rules). The new `moonrockz/mission-control-agents` module provides the pure four-target session/turn domain model, event-sourced `JsonlStore` persistence, pure Claude/Codex streaming JSONL dialects, fail-closed mutation ceilings (`read-only` by default), and cross-platform process-tree supervision. Guided authoring actions (`AuthorDocument`, `AuthorDataDictionary`, `AuthorRegoRule`, and `ResolveFindings`) verify proposals against the live workspace OKF/EARS/RDF/Rego evaluators before applying single-file diffs atomically under workspace lockfiles, with typed `StaleConflict` rebase recovery and automatic workspace cache refresh. In the web UI, the **Agent Sessions** drawer streams live session updates with watermark reconciliation and idempotent `client_request_id` reconnect recovery, adapting into a modal dialog sheet on narrow viewports. This release also adds the pure `pkgs/factory` event-sourced situation and verification ledger and `mission-control-tools factory` CLI commands for tracking review findings, evidence freshness, and escalation loops.
+
+### 🚀 Features
+
+- *(factory)* Add event-sourced situation and verification ledger ([#102](https://github.com/moonrockz/mission-control/pull/102)) by @DamianReeves
+- *(agents)* Integrate AI agent runtime core and CLI providers (Wave A) ([#103](https://github.com/moonrockz/mission-control/pull/103)) by @DamianReeves
+- *(agents)* Integrate Wave B authoring actions and web UI (moonbase-wfh) ([#104](https://github.com/moonrockz/mission-control/pull/104)) by @DamianReeves
+
+### 📚 Documentation
+
+- *(openspec)* Propose AI agent enlistment campaign ([#101](https://github.com/moonrockz/mission-control/pull/101)) by @DamianReeves
+
+**Full changelog**: https://github.com/moonrockz/mission-control/compare/v0.11.0...v0.12.0
+
 ## [0.11.0] - 2026-12-08
 
 Mission Control 0.11.0 computes document, change, and workspace scores from one shared resource read model and fact-driven rule engine, adds a Knowledge **Rules** view to inspect active rule plans and merge layer decisions, introduces document reading time and browser voice narration, and publishes the pure `moonrockz/numerics` module for exact decimal arithmetic.

@@ -310,3 +310,42 @@ The contracts SHALL write the subject of a rule finding as a document with its p
 #### Scenario: Subjects and lines round-trip
 - **WHEN** the server encodes a finding of a document with no line, a finding of the pack `rules/team-design.yaml` on line 3 and a finding of `mission-control.toml`, and the UI decodes them
 - **THEN** the decoded findings are equal to the values that the server had, and only the finding of the pack has a line
+
+### Requirement: Agent CLI command tree
+The contracts SHALL include the `agent` noun in the command tree with the verbs `agent providers`, `agent start`, `agent send`, `agent sessions`, `agent show`, and `agent cancel`, mapping to Proton IDs `mission-control.agent.providers`, `mission-control.agent.start`, `mission-control.agent.send`, `mission-control.agent.sessions`, `mission-control.agent.show`, and `mission-control.agent.cancel`.
+
+#### Scenario: Agent command paths parse to typed commands
+- **WHEN** a caller parses `agent providers`, `agent start`, `agent send`, `agent sessions`, `agent show`, and `agent cancel`
+- **THEN** each path parses to its typed `Agent` command variant with CLI path `agent <verb>` and Proton ID `mission-control.agent.<verb>`
+
+### Requirement: Agent session contract commands, watermarks, and events
+The contracts SHALL define typed commands `list_agent_providers` (with `effective_allowed_mutations`), `list_agent_sessions`, `read_agent_session` (with `last_committed_sequence`), `start_agent_session` and `send_agent_turn` (with optional `client_request_id` and `start_sequence`), and `cancel_agent_session`, plus the `agent_session_event` event, using constructor-wrapper union encoding on all four targets.
+
+#### Scenario: Agent session DTOs and watermarked replies round-trip through JSON
+- **WHEN** the server encodes `AgentProviderStatus` (with `effective_allowed_mutations`), `AgentSessionSummary`, `AgentSessionDetail` (with `last_committed_sequence`), `StartAgentSessionRequest` (with `client_request_id`), `SendAgentTurnRequest`, and `AgentSessionEvent` as JSON and a client decodes them
+- **THEN** every decoded value equals the original value and no union uses `"kind"` or `"type"` discriminator fields
+
+### Requirement: Versioned agent CLI JSONL wire contract
+The contracts SHALL define four-target codecs for the `v: "0.1.0"` agent CLI JSONL records (`agent.provider`, `agent.session`, `agent.event`, `agent.turn.result`, `agent.error`) using constructor-wrapper payload union encoding, preserving non-ASCII text and embedded newlines, and mapping terminal statuses (`Completed`, `Failed`, `Cancelled`, `Interrupted`) to deterministic CLI exit codes.
+
+#### Scenario: Independent literal JSONL fixtures decode identically across all targets
+- **WHEN** a test decodes literal `v: "0.1.0"` JSONL fixtures containing non-ASCII text, embedded newlines, cancellation, unknown record types, and a stream truncated before `agent.turn.result`
+- **THEN** all known fixtures decode to the exact expected typed records on `wasm`, `wasm-gc`, `js`, and `native`, unknown records are handled cleanly, and truncation without `agent.turn.result` is reported as an incomplete stream error
+
+### Requirement: Authoring CLI paths and backward-compatible start request
+The contracts SHALL add `agent actions` (`mission-control.agent.actions`) and `agent apply` (`mission-control.agent.apply`) to the command tree, and SHALL extend `StartAgentSessionRequest` with optional `action` and `target` (`AgentActionTarget` including server-resolvable `FindingRef`) fields that default to `General` and `Workspace` when decoding Wave A requests or session logs.
+
+#### Scenario: Wave A start request decodes with default General action
+- **WHEN** a decoder reads a JSON `StartAgentSessionRequest` produced by Wave A without `action` or `target` fields
+- **THEN** decoding succeeds with `action = General` and `target = Workspace`
+
+#### Scenario: Authoring CLI command paths parse to typed commands
+- **WHEN** a caller parses `agent actions` and `agent apply`
+- **THEN** they parse to `AgentActions` (`mission-control.agent.actions`) and `AgentApply` (`mission-control.agent.apply`)
+
+### Requirement: Authoring action RPCs, typed apply reply, and proposal lifecycle events
+The contracts SHALL define `list_agent_actions`, `apply_agent_proposal`, typed `ApplyAgentProposalReply` (`Applied`, `StaleConflict`, `BlockedByVerification`, `AlreadyApplied`, `NotFound`, `OutOfScope`), four-target authoring DTOs (including `FindingRef` and exact string-encoded decimal `ScoreDelta`), and `(turn_id, proposal_id)`-scoped `VerificationAttached`, `ProposalApplyStarted`, and `ProposalApplied` wire events using constructor-wrapper union encoding.
+
+#### Scenario: Proposal lifecycle events and typed ApplyAgentProposalReply round-trip through JSON
+- **WHEN** the server encodes `VerificationAttached` (with `turn_id`, `proposal_id`, and `ScoreDelta` `before = "92.5"`, `after = "93.75"`, `delta = "1.25"`), `ProposalApplied`, and each `ApplyAgentProposalReply` variant (`Applied`, `StaleConflict`, `BlockedByVerification`, `OutOfScope`) as JSON and a client decodes them
+- **THEN** every decoded value equals the server value with exact decimal precision preserved and constructor-wrapper union encoding
