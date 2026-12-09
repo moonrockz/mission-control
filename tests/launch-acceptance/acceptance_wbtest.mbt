@@ -4,7 +4,7 @@ let features : Array[String] = [
   "launch-acceptance/features/access.feature", "launch-acceptance/features/projects.feature",
   "launch-acceptance/features/launch.feature", "launch-acceptance/features/project_commands.feature",
   "launch-acceptance/features/workspace_commands.feature", "launch-acceptance/features/logging.feature",
-  "launch-acceptance/features/agents.feature",
+  "launch-acceptance/features/agents.feature", "launch-acceptance/features/extensions.feature",
 ]
 
 ///|

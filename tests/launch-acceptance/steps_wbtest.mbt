@@ -50,6 +50,19 @@ fn file_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
       @fs.write_file(real, text)
     })
   })
+  setup.given2("the file {string} with the lines:", (
+    path : String,
+    text : @moonspec.DocString,
+  ) => {
+    world.step(place => {
+      let real = place.path(path)
+      guard real.rev_split_once(separator) is Some((folder, _)) else {
+        fail("no folder")
+      }
+      @fs.mkdir(folder, recursive=true, allow_exist=true)
+      @fs.write_file(real, text.content + "\n")
+    })
+  })
   setup.then2("the text of the file {string} is {string}", (
     path : String,
     text : String,
@@ -389,6 +402,18 @@ fn output_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
       let stdout = place.plain(place.last().stdout)
       let text = place.fill(text)
       @expect.expect(stdout.contains(text), label=text).to_equal(true)
+    })
+  })
+  setup.then1("standard output does not have {string}", (text : String) => {
+    world.step(place => {
+      let stdout = place.plain(place.last().stdout)
+      @expect.expect(stdout.contains(text), label=stdout).to_equal(false)
+    })
+  })
+  setup.then1("standard error does not have {string}", (text : String) => {
+    world.step(place => {
+      let stderr = place.plain(place.last().stderr)
+      @expect.expect(stderr.contains(text), label=stderr).to_equal(false)
     })
   })
   setup.then1("standard output is the line {string}", (line : String) => {
