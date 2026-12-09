@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shell mockup</title>
+<style>
+:root {
+  --rui-background: rgb(8,17,36);
+  --rui-foreground: rgb(238,243,255);
+  --rui-card: rgb(13,24,48);
+  --rui-muted: rgb(18,32,61);
+  --rui-muted-foreground: rgb(147,165,203);
+  --rui-accent: rgb(25,42,79);
+  --rui-border: rgba(143,163,201,0.18);
+  --rui-destructive: rgb(255,107,129);
+  --mc-brand: rgb(242,92,162);
+  --mc-brand-fg: rgb(255,134,190);
+  --mc-brand-surface: rgba(242,92,162,0.12);
+  --mc-brand-border: rgba(242,92,162,0.35);
+  --ok: rgb(74,222,128);
+  --warn: rgb(251,191,36);
+  --bad: rgb(255,107,129);
+  --idle: rgb(147,165,203);
+  --rui-font-sans: system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;
+  --mono: ui-monospace,"Cascadia Code","SF Mono",Consolas,monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 24px; background: #040a18; color: var(--rui-foreground); font: 13px/1.45 var(--rui-font-sans); }
+h1.caption { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--rui-muted-foreground); margin: 0 0 10px; }
+h1.caption b { color: var(--mc-brand-fg); }
+.frame { display: grid; grid-template-columns: 52px 272px 1fr; height: 760px; width: 1320px; border: 1px solid var(--rui-border); border-radius: 12px; overflow: hidden; background: var(--rui-background); margin-bottom: 36px; }
+
+/* Strip */
+.strip { background: rgb(6,13,29); border-right: 1px solid var(--rui-border); display: flex; flex-direction: column; align-items: center; padding: 10px 0; gap: 4px; }
+.logo { width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg, var(--mc-brand), rgb(120,60,220)); display: grid; place-items: center; font-weight: 800; font-size: 13px; margin-bottom: 10px; color: #fff; }
+.si { position: relative; width: 38px; height: 38px; border-radius: 9px; display: grid; place-items: center; color: var(--rui-muted-foreground); }
+.si svg { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.si.on { background: var(--mc-brand-surface); color: var(--mc-brand-fg); box-shadow: inset 0 0 0 1px var(--mc-brand-border); }
+.si.on::before { content: ""; position: absolute; left: -7px; top: 9px; bottom: 9px; width: 3px; border-radius: 2px; background: var(--mc-brand); }
+.si .badge { position: absolute; top: 3px; right: 2px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--mc-brand); color: #1a0612; font-size: 10px; font-weight: 700; display: grid; place-items: center; }
+.si .tip { position: absolute; left: 46px; white-space: nowrap; background: var(--rui-card); border: 1px solid var(--rui-border); padding: 2px 7px; border-radius: 6px; font-size: 11px; color: var(--rui-foreground); }
+.strip .spacer { flex: 1; }
+.strip .divider { width: 24px; height: 1px; background: var(--rui-border); margin: 5px 0; }
+.status-dot { width: 38px; height: 30px; display: grid; place-items: center; }
+.status-dot i { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px rgba(74,222,128,.18); }
+.avatar { width: 30px; height: 30px; border-radius: 50%; background: var(--rui-accent); border: 1px solid var(--rui-border); display: grid; place-items: center; font-weight: 700; font-size: 12px; margin-top: 6px; }
+
+/* List column */
+.list { background: var(--rui-card); border-right: 1px solid var(--rui-border); display: flex; flex-direction: column; min-width: 0; }
+.list header { padding: 14px 14px 8px; display: flex; align-items: center; justify-content: space-between; }
+.list header h2 { margin: 0; font-size: 15px; }
+.list header .ws { font-size: 11px; color: var(--rui-muted-foreground); }
+.search { margin: 0 12px 8px; padding: 6px 10px; border-radius: 7px; background: var(--rui-muted); border: 1px solid var(--rui-border); color: var(--rui-muted-foreground); font-size: 12px; }
+.group { padding: 10px 14px 4px; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--rui-muted-foreground); display: flex; justify-content: space-between; }
+.li { margin: 1px 8px; padding: 7px 8px; border-radius: 7px; display: grid; grid-template-columns: 10px 1fr auto; gap: 8px; align-items: start; border: 1px solid transparent; }
+.li.on { background: var(--mc-brand-surface); border-color: var(--mc-brand-border); }
+.li .t { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.li .s { font-size: 11px; color: var(--rui-muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.li .a { font-size: 11px; color: var(--rui-muted-foreground); font-variant-numeric: tabular-nums; }
+.dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 5px; }
+.d-ok { background: var(--ok); } .d-warn { background: var(--warn); } .d-bad { background: var(--bad); } .d-idle { background: transparent; border: 1.5px solid var(--idle); }
+.list .foot { margin-top: auto; padding: 10px 14px; border-top: 1px solid var(--rui-border); font-size: 11px; color: var(--rui-muted-foreground); }
+
+/* Canvas */
+.canvas { overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
+.cbar { height: 48px; flex: none; border-bottom: 1px solid var(--rui-border); display: flex; align-items: center; padding: 0 20px; gap: 12px; }
+.cbar .crumb { color: var(--rui-muted-foreground); }
+.cbar .crumb b { color: var(--rui-foreground); font-weight: 600; }
+.cbar .sp { flex: 1; }
+.chip { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--rui-border); color: var(--rui-muted-foreground); }
+.chip.guess { border-style: dashed; border-color: var(--warn); color: var(--warn); }
+.btn { font-size: 12px; padding: 5px 10px; border-radius: 7px; border: 1px solid var(--rui-border); background: var(--rui-muted); }
+.btn.p { background: var(--mc-brand); color: #1a0612; border-color: transparent; font-weight: 650; }
+.cbody { padding: 18px 20px; overflow: hidden; display: grid; gap: 16px; align-content: start; }
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.kpi { background: var(--rui-card); border: 1px solid var(--rui-border); border-radius: 10px; padding: 11px 13px; }
+.kpi .l { font-size: 11px; color: var(--rui-muted-foreground); }
+.kpi .v { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.kpi .n { font-size: 11px; color: var(--rui-muted-foreground); }
+.kpi.alert { border-color: rgba(255,107,129,.45); }
+.kpi.alert .v { color: var(--bad); }
+.cols { display: grid; grid-template-columns: 1.55fr 1fr; gap: 16px; }
+.panel { background: var(--rui-card); border: 1px solid var(--rui-border); border-radius: 10px; overflow: hidden; }
+.panel h3 { margin: 0; font-size: 12.5px; padding: 10px 13px; border-bottom: 1px solid var(--rui-border); display: flex; justify-content: space-between; align-items: center; }
+.panel h3 span { font-weight: 400; color: var(--rui-muted-foreground); font-size: 11px; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-weight: 500; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--rui-muted-foreground); padding: 7px 13px; border-bottom: 1px solid var(--rui-border); }
+td { padding: 8px 13px; border-bottom: 1px solid var(--rui-border); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+td .sub { font-size: 11px; color: var(--rui-muted-foreground); }
+td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+code, .mono { font-family: var(--mono); font-size: 11.5px; }
+.h { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.h.ok { color: var(--ok); } .h.warn { color: var(--warn); } .h.bad { color: var(--bad); } .h.idle { color: var(--idle); }
+.h::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.h.idle::before { background: transparent; border: 1.5px solid currentColor; }
+.bar { height: 5px; border-radius: 3px; background: var(--rui-muted); overflow: hidden; margin-top: 5px; width: 120px; }
+.bar i { display: block; height: 100%; background: var(--mc-brand); }
+.bar.over i { background: var(--bad); }
+.wait { padding: 10px 13px; border-bottom: 1px solid var(--rui-border); display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; }
+.wait:last-child { border-bottom: 0; }
+.wait .k { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--mc-brand-fg); }
+.wait .t { font-weight: 550; }
+.wait .s { font-size: 11px; color: var(--rui-muted-foreground); grid-column: 1 / -1; }
+.wait .btn { align-self: center; grid-row: 1 / 3; grid-column: 2; }
+.feed { padding: 4px 0; }
+.feed div { padding: 5px 13px; display: grid; grid-template-columns: 44px 1fr; gap: 8px; font-size: 12px; }
+.feed div span:first-child { color: var(--rui-muted-foreground); font-variant-numeric: tabular-nums; font-size: 11px; }
+.note { font-size: 11px; color: var(--rui-muted-foreground); }
+
+/* Delivery */
+.waves { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; background: var(--rui-card); border: 1px solid var(--rui-border); border-radius: 10px; overflow: hidden; }
+.wave { padding: 11px 14px; border-right: 1px solid var(--rui-border); }
+.wave:last-child { border-right: 0; }
+.wave .l { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--rui-muted-foreground); }
+.wave .v { font-weight: 650; margin-top: 2px; }
+.wave.now { background: var(--mc-brand-surface); box-shadow: inset 0 -2px 0 var(--mc-brand); }
+.verdict { padding: 12px 14px; display: grid; gap: 6px; }
+.verdict .big { font-size: 16px; font-weight: 700; color: var(--warn); }
+.callout { border: 1px dashed var(--warn); color: var(--warn); border-radius: 8px; padding: 7px 10px; font-size: 11.5px; }
+</style>
+</head>
+<body>
+
+<!-- ============ VIEW 1: HOME ============ -->
+<h1 class="caption">View 1 · <b>Home</b> — your action items, and the health of the work in flight</h1>
+<div class="frame">
+  <nav class="strip" aria-label="Main items">
+    <div class="logo">MC</div>
+    <div class="si on" title="Home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg><span class="badge">3</span></div>
+    <div class="si" title="Products"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></div>
+    <div class="si" title="Intent"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></div>
+    <div class="si" title="Delivery"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="9" r="2.2"/><path d="M6 8.2v7.6M18 11.2c0 3-3 3.8-6 3.8H8"/></svg><span class="badge">2</span></div>
+    <div class="divider"></div>
+    <div class="si" title="Knowledge"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/></svg></div>
+    <div class="si" title="Agents"><svg viewBox="0 0 24 24"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M2 13v2M22 13v2"/></svg></div>
+    <div class="si" title="Process"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></div>
+    <div class="spacer"></div>
+    <div class="status-dot" title="Server: running"><i></i></div>
+    <div class="si" title="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></div>
+    <div class="avatar" title="Account">D</div>
+  </nav>
+
+  <aside class="list">
+    <header><h2>Home</h2><span class="ws">mission-control</span></header>
+    <div class="search">Filter…</div>
+    <div class="group"><span>My views</span></div>
+    <div class="li on"><span class="dot d-bad"></span><div><div class="t">Today</div><div class="s">3 action items · 2 runs off plan</div></div><span class="a"></span></div>
+    <div class="li"><span class="dot d-idle"></span><div><div class="t">Owner of Mission Control</div><div class="s">the product, its charter, its health</div></div><span class="a"></span></div>
+    <div class="li"><span class="dot d-idle"></span><div><div class="t">Reviewer</div><div class="s">documents that wait for a review</div></div><span class="a">0</span></div>
+    <div class="group"><span>My products</span></div>
+    <div class="li"><span class="dot d-warn"></span><div><div class="t">Mission Control</div><div class="s">no charter · 0 components declared</div></div><span class="a"></span></div>
+    <div class="group"><span>Pinned runs</span></div>
+    <div class="li"><span class="dot d-bad"></span><div><div class="t">Extensions campaign</div><div class="s">wave A · #106</div></div><span class="a">3h</span></div>
+    <div class="li"><span class="dot d-ok"></span><div><div class="t">Product model</div><div class="s">knowledge bundle · design talk</div></div><span class="a">now</span></div>
+    <div class="foot">The views of a person are a guess. See the open question on personas.</div>
+  </aside>
+
+  <main class="canvas">
+    <div class="cbar"><span class="crumb">Home / <b>Today</b></span><span class="chip">as of 09:30 · 2026-12-09</span><span class="chip guess">health rules: first guess</span><span class="sp"></span><span class="btn">mc home --today</span></div>
+    <div class="cbody">
+      <div class="kpis">
+        <div class="kpi"><div class="l">Action items</div><div class="v">3</div><div class="n">oldest: 3 h</div></div>
+        <div class="kpi"><div class="l">Runs in flight</div><div class="v">5</div><div class="n">1 campaign · 3 changes · 1 exploration</div></div>
+        <div class="kpi alert"><div class="l">Off plan</div><div class="v">2</div><div class="n">over the 2,000-line budget</div></div>
+        <div class="kpi"><div class="l">Open pull requests</div><div class="v">0</div><div class="n">6 merged in 24 h</div></div>
+      </div>
+
+      <div class="cols">
+        <div class="panel">
+          <h3>Work in flight <span>a run is a change, a campaign, a spike or a design talk</span></h3>
+          <table>
+            <thead><tr><th>Run</th><th>Where it is</th><th>Size against budget</th><th>Idle</th><th>Health</th></tr></thead>
+            <tbody>
+              <tr><td>Extensions campaign · wave A<div class="sub mono">campaign/extensions-wave-a</div></td><td>Deliver · 6 changes<div class="sub">tasks 7 of 128 ticked</div></td><td class="num">+9,629 lines · 4 commits<div class="bar over"><i style="width:100%"></i></div></td><td class="num">2.7 h</td><td><span class="h bad">Off plan</span></td></tr>
+              <tr><td>add-extension-host<div class="sub mono">feat/extension-host</div></td><td>Deliver · code<div class="sub">tasks 2 of 37 ticked</div></td><td class="num">+21,511 lines · 12 commits<div class="bar over"><i style="width:100%"></i></div></td><td class="num">20 m</td><td><span class="h bad">Off plan</span></td></tr>
+              <tr><td>add-factory-situation-ledger<div class="sub">no branch</div></td><td>Deliver · done, not archived<div class="sub">tasks 13 of 13 ticked</div></td><td class="num">—</td><td class="num">1 d</td><td><span class="h warn">Stuck</span></td></tr>
+              <tr><td>Scala integration<div class="sub mono">t3/explore-scala-integration</div></td><td>Explore · requirements only<div class="sub">no pull request</div></td><td class="num">+3,701 lines · 6 commits<div class="bar over"><i style="width:100%"></i></div></td><td class="num">3.9 h</td><td><span class="h warn">Drifting</span></td></tr>
+              <tr><td>add-docx-format-adapter<div class="sub">no branch</div></td><td>Ready · not started<div class="sub">tasks 0 of 15 ticked</div></td><td class="num">—</td><td class="num">1 d</td><td><span class="h idle">Idle</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div style="display:grid; gap:16px; align-content:start">
+          <div class="panel">
+            <h3>Action items <span>3</span></h3>
+            <div class="wait"><span class="k">Decision</span><span class="t">Delivery flow for the product work</span><span class="s">Standard or campaign flow · asked 3 h ago</span><span class="btn p">Answer</span></div>
+            <div class="wait"><span class="k">Review</span><span class="t">This shell mockup</span><span class="s">Before the spike starts · now</span><span class="btn">Open</span></div>
+            <div class="wait"><span class="k">Confirm</span><span class="t">8 proposals in the product bundle</span><span class="s">0012 to 0019 · since 08:42</span><span class="btn">Open</span></div>
+          </div>
+          <div class="panel">
+            <h3>Recent <span>from Git, CI and agents</span></h3>
+            <div class="feed">
+              <div><span>09:11</span><span><code>feat/extension-host</code> pushed: the guide of the extensions</span></div>
+              <div><span>07:54</span><span>#111 merged: archive the delivery manager change</span></div>
+              <div><span>06:54</span><span>#110 merged: add the delivery manager</span></div>
+              <div><span>05:45</span><span>#108 merged: propose the extensions campaign</span></div>
+              <div><span>—</span><span class="note">Delivery manager verdicts are not recorded yet</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- ============ VIEW 2: DELIVERY ============ -->
+<h1 class="caption">View 2 · <b>Delivery</b> — runs in the list column, one campaign on the canvas</h1>
+<div class="frame">
+  <nav class="strip" aria-label="Main items">
+    <div class="logo">MC</div>
+    <div class="si" title="Home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg><span class="badge">3</span></div>
+    <div class="si" title="Products"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></div>
+    <div class="si" title="Intent"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></div>
+    <div class="si on" title="Delivery"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="9" r="2.2"/><path d="M6 8.2v7.6M18 11.2c0 3-3 3.8-6 3.8H8"/></svg><span class="badge">2</span></div>
+    <div class="divider"></div>
+    <div class="si" title="Knowledge"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/></svg></div>
+    <div class="si" title="Agents"><svg viewBox="0 0 24 24"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M2 13v2M22 13v2"/></svg></div>
+    <div class="si" title="Process"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></div>
+    <div class="spacer"></div>
+    <div class="status-dot" title="Server: running"><i></i></div>
+    <div class="si" title="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></div>
+    <div class="avatar" title="Account">D</div>
+  </nav>
+
+  <aside class="list">
+    <header><h2>Delivery</h2><span class="ws">mission-control</span></header>
+    <div class="search">Filter runs…</div>
+    <div class="group"><span>Campaigns</span><span>1</span></div>
+    <div class="li on"><span class="dot d-bad"></span><div><div class="t">Extensions</div><div class="s">wave A · 6 changes · #106</div></div><span class="a">3h</span></div>
+    <div class="group"><span>Changes</span><span>3</span></div>
+    <div class="li"><span class="dot d-bad"></span><div><div class="t">add-extension-host</div><div class="s">in Extensions · 2/37 tasks</div></div><span class="a">20m</span></div>
+    <div class="li"><span class="dot d-warn"></span><div><div class="t">add-factory-situation-ledger</div><div class="s">13/13 tasks · not archived</div></div><span class="a">1d</span></div>
+    <div class="li"><span class="dot d-idle"></span><div><div class="t">add-docx-format-adapter</div><div class="s">0/15 tasks · no branch</div></div><span class="a">1d</span></div>
+    <div class="group"><span>Spikes</span><span>1</span></div>
+    <div class="li"><span class="dot d-idle"></span><div><div class="t">New shell, Home on real data</div><div class="s">proposed · waits for this review</div></div><span class="a">—</span></div>
+    <div class="group"><span>Not in a flow</span><span>2</span></div>
+    <div class="li"><span class="dot d-warn"></span><div><div class="t">t3/explore-scala-integration</div><div class="s">requirements only · no PR</div></div><span class="a">4h</span></div>
+    <div class="li"><span class="dot d-idle"></span><div><div class="t">campaign/agents-wave-b</div><div class="s">landed in #104 · branch left</div></div><span class="a">8h</span></div>
+    <div class="group"><span>Landed</span><span>6 in 24 h</span></div>
+  </aside>
+
+  <main class="canvas">
+    <div class="cbar"><span class="crumb">Delivery / Campaigns / <b>Extensions</b></span><span class="chip">campaign flow</span><span class="chip guess">health rules: first guess</span><span class="sp"></span><span class="btn">Ask the delivery manager</span><span class="btn p">Cut the scope…</span></div>
+    <div class="cbody">
+      <div class="waves">
+        <div class="wave"><div class="l">Requirements PR</div><div class="v">#108 merged · 05:45</div></div>
+        <div class="wave now"><div class="l">Wave A · now</div><div class="v">6 changes · 7 of 128 tasks</div></div>
+        <div class="wave"><div class="l">Wave B</div><div class="v">requirements wait for wave A</div></div>
+      </div>
+
+      <div class="cols">
+        <div class="panel">
+          <h3>Changes of wave A <span>from <code>openspec/changes/</code> and Git</span></h3>
+          <table>
+            <thead><tr><th>Change</th><th>Tasks</th><th>Branch</th><th>Health</th></tr></thead>
+            <tbody>
+              <tr><td>add-extension-contract</td><td class="num">1 / 19<div class="bar"><i style="width:5%"></i></div></td><td class="mono">campaign/extensions-wave-a</td><td><span class="h warn">Slow</span></td></tr>
+              <tr><td>add-extension-host</td><td class="num">2 / 37<div class="bar"><i style="width:5%"></i></div></td><td class="mono">feat/extension-host</td><td><span class="h bad">Off plan</span></td></tr>
+              <tr><td>add-extension-guest-kits</td><td class="num">1 / 21<div class="bar"><i style="width:5%"></i></div></td><td class="sub">none</td><td><span class="h idle">Not started</span></td></tr>
+              <tr><td>add-check-extensions</td><td class="num">1 / 18<div class="bar"><i style="width:6%"></i></div></td><td class="sub">none</td><td><span class="h idle">Not started</span></td></tr>
+              <tr><td>add-classifier-extensions</td><td class="num">1 / 18<div class="bar"><i style="width:6%"></i></div></td><td class="sub">none</td><td><span class="h idle">Not started</span></td></tr>
+              <tr><td>add-structure-provider-extensions</td><td class="num">1 / 15<div class="bar"><i style="width:7%"></i></div></td><td class="sub">none</td><td><span class="h idle">Not started</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div style="display:grid; gap:16px; align-content:start">
+          <div class="panel">
+            <h3>Delivery convergence <span>the draft check, on <code>feat/extension-host</code></span></h3>
+            <div class="verdict">
+              <div class="big">Over budget, 10×</div>
+              <table>
+                <tbody>
+                  <tr><td>Delivery lines</td><td class="num">≈ 21,500 of 2,000</td></tr>
+                  <tr><td>Commits</td><td class="num">12 of 5</td></tr>
+                  <tr><td>Tasks ticked</td><td class="num">2 of 37</td></tr>
+                  <tr><td>Last verdict</td><td class="sub">none recorded</td></tr>
+                </tbody>
+              </table>
+              <div class="callout">Trigger proposal: when a branch passes its budget, ask the delivery manager for a verdict and put the result in Home.</div>
+            </div>
+          </div>
+          <div class="panel">
+            <h3>Checkpoints <span>of the campaign flow</span></h3>
+            <div class="feed">
+              <div><span>✓</span><span>Requirements written · #108</span></div>
+              <div><span>?</span><span>Review corrected · no record</span></div>
+              <div><span>·</span><span>Integration PR of wave A · not open</span></div>
+              <div><span>·</span><span>Release PR</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+</body>
+</html>
