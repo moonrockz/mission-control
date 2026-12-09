@@ -36,6 +36,18 @@ Tracking: GitHub issue #106, landing wave A. The campaign has no Beads issue.
 - [ ] 5.1 Add the package and its purpose to the README of `pkgs/resource` and to `docs/guides/product-layout.md`; verify `mise run lint` passes.
 - [ ] 5.2 Run `mise run format`, `mise run lint`, `mise run validate` and `mise run test`; verify that each command passes.
 
+## Review findings
+
+The record of the adversarial review of revision `3404a383` is in issue #106. A finding that names a task stays unresolved until the check of that task passes.
+
+- F1 (P1), a guest message that is cut in the middle of a surrogate pair: task 2.4. Closure: the test of "Character outside the Basic Multilingual Plane at the cut" gives the message to `@utf8.encode` on native and wasm-gc with no panic, and it fails when the cut counts UTF-16 code units.
+- F2 (P2), a fixture form that cannot hold a limit or bytes that are not UTF-8: tasks 4.1 and 4.3. Closure: one fixture for each scenario of task 4.1 loads, and the test of task 4.3 passes for each fixture.
+- F3 (P2), reply rules without a typed error: tasks 3.3 and 3.6. Closure: the fixture of each rule gives the named error, and the law of task 3.6 generates each rule.
+- F4 (P3), a key that an object has two times: tasks 3.2 and 4.3. Closure: the fixture with such a key gives its stated result.
+- F5 (P3), the arithmetic of the reply limits: closed by inspection of the row "Bytes of the reply" of LIM-1 in `design.md`.
+- F6 (P3), one cause for two memories: closed by inspection of PORT-2 in `design.md`, which has `MemoryLimit(MemoryKind)`.
+- F7 (P3), the line endings of the fixtures: task 4.2. Closure: the freshness check passes on a Windows checkout with `core.autocrlf=true`.
+
 ## Workflow follow-up
 
 - Follow AGENTS.md and SOFTWARE_FACTORY.md for the code review, the integration pull request of wave A, the archive and the release.

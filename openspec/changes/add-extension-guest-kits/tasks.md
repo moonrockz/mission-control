@@ -25,7 +25,7 @@ Tracking: GitHub issue #106, landing wave B. The campaign has no Beads issue. Th
 - [ ] 4.1 Add the case files `kits/examples/release-notes/cases/` for the three exports, with a text that has a character outside the basic plane, an empty text and a request that makes the handler raise an error (KIT-6), and a README that states the form of a case; verify that each expected reply passes the reader of Mission Control for its export in a unit test of `tests/extension-kits-acceptance/`.
 - [ ] 4.2 Add the example `release-notes` in TypeScript and in Scala, each with the three handlers and one build command in its README; verify that each build command writes one module.
 - [ ] 4.3 Add the native suite `tests/extension-kits-acceptance/`, which loads each module of a folder through `moonrockz/resource-extism` with the default limits, compares each reply with the expected reply as a JSON value, and runs the cases in two orders through two instances; add Gherkin scenarios for "Example extension in each language", "Example calls in two orders" and "Example modules through the host"; verify the suite passes for the two modules, and that it fails after a change of one handler that adds the number of earlier calls to a message.
-- [ ] 4.4 Add `scripts/extension-kits.mbtx` with the commands `build` and `test`, a feature file in `scripts/features/`, and the mise tasks `extension:kits` and `test:extension-kits` (TASK-1), with the platform as a value and typed errors, and with a `tools` entry in each of the two tasks for `extism-js`, `scala-cli`, `npm:typescript`, Binaryen, uv and the JDK; add `test:extension-kits` to `scripts/check.mbtx`; verify `mise run test:scripts` passes and `mise run test:extension-kits` passes on Windows and on Linux in a shell that has only the tools of the project and of the task.
+- [ ] 4.4 Add `scripts/extension-kits.mbtx` with the commands `build` and `test`, a feature file in `scripts/features/`, and the mise tasks `extension:kits` and `test:extension-kits` (TASK-1), with the platform as a value and typed errors, and with a `tools` entry in each of the two tasks for `extism-js`, `scala-cli`, `npm:typescript`, Binaryen, uv and the JDK; add `test:extension-kits` to `scripts/check.mbtx`; verify `mise run test:scripts` passes, that `mise run test:extension-kits` passes on Windows and on Linux in a shell that has only the tools of the project and of the task, and that it fails after a type error is put into `kits/typescript`.
 - [ ] 4.5 Add the job `test-extension-kits` to `.github/workflows/smoke-tests.yml`, with the list of systems of that workflow, a time limit of 20 minutes and steps that keep the stores of Coursier, Bun and uv between runs (TASK-1); add no job to `ci.yml` and change no list of `ci-ok`; verify `mise run test:scripts` passes, and that the job passes on Linux and on Windows in the integration pull request of wave B and has a result on macOS.
 
 ## 5. Python kit (`kits/python`)
@@ -40,6 +40,17 @@ Tracking: GitHub issue #106, landing wave B. The campaign has no Beads issue. Th
 - [ ] 6.1 Add a README to each kit folder with the contract version, the exports, the copy of the folder and the build command, and add the sections of DOC-1 to `docs/guides/extensions.md`; verify `mise run lint` passes.
 - [ ] 6.2 Add the tasks `extension:kits` and `test:extension-kits` and the job of the smoke tests to the lists in `AGENTS.md` and in the test catalog of `.agents/skills/test-director/references/`; verify `mise run lint` and `mise run validate` pass.
 - [ ] 6.3 Run `mise run format`, `mise run lint`, `mise run validate`, `mise run test`, `mise run test:launch`, `mise run test:extension-kits` and `mise run build`; verify that each command passes.
+
+## Review findings
+
+The record of the adversarial review of revision `3404a383` is in issue #106. A finding that names a task stays unresolved until the check of that task passes.
+
+- F1 (P2), a tool pin without a build for Windows stops the task: tasks 5.2 and 5.4. Closure: `mise run test:extension-kits` passes on Windows with one skip that names `extism-py`.
+- F2 (P2), the data folder and the form of an export of `extism-py`: tasks 5.1 and 5.3. Closure: the record of task 5.1 has a module that the pinned tool built with `EXTISM_PYTHON_WASI_DEPS_DIR` set.
+- F3 (P2), types that cannot stop a key that the contract does not define: tasks 2.1, 3.1 and 5.3. Closure: a unit test of each kit gives the writer a value with such a key, and the reply does not have the key.
+- F4 (P2), no check of the TypeScript types: tasks 2.1 and 4.4. Closure: `mise run test:extension-kits` fails after a type error is put into `kits/typescript`.
+- F5 (P2), no run on macOS and on Windows: task 4.5. Closure: the job `test-extension-kits` passes on Linux and on Windows, and has a result on macOS, in the integration pull request of wave B.
+- P3 notes: the version text of `extism-js`, the build of `scala-cli` on Windows ARM64, the stores of the CI job and the wording about Windows are closed by inspection of TOOL-1, TOOL-2 and TASK-1 in `design.md`. The second error case of `codePointIndex` closes with tasks 2.3 and 3.2.
 
 ## Workflow follow-up
 

@@ -66,6 +66,19 @@ Tracking: GitHub issue #106, landing wave A. The campaign has no Beads issue. Th
 - [ ] 9.3 Correct the paragraph about `foreign_library` on the native target in `.agents/skills/moonbit-agent-guide/references/advanced-moonbit-build.md`: MoonBit writes a static library there, the host calls `moonbit_init()` first, and `moon` writes no shared library. The owner asked for this correction in the exploration of issue #106; verify that `moon build --target native` of a `foreign_library` package prints the path of an `.a` or `.lib` file, and that `mise run lint` passes.
 - [ ] 9.4 Run `mise run format`, `mise run lint`, `mise run validate`, `mise run test`, `mise run test:launch` and `mise run build`; verify that each command passes.
 
+## Review findings
+
+The record of the adversarial review of revision `3404a383` is in issue #106. A finding that names a task stays unresolved until the check of that task passes.
+
+- P1, instructions that fill or copy memory pass the instruction limit: task 4.4 tests what this change promises, which is a call that ends in less than 5000 milliseconds (scenario "Loop of instructions that fill memory"). The design no longer claims that the instruction limit gives equal results on each machine. The cause is in `moonrockz/extism`. Task 1.4 records it, and it stays unresolved in that repository.
+- P2a, no limit for the total time of a run: task 4.5. Closure: the scenarios of "Total time of a call port" and "Stop after four failed calls" pass with a clock that the host gets as a parameter.
+- P2b, a different lifetime of an instance in the command and in the server: tasks 6.1, 7.1 and 8.3. Closure: the test "Same findings as the command" passes, and it fails when the command gives its rule plans no scope.
+- P2c, a conflict with `add-structure-provider-extensions`: closed by inspection of "Extensions that the command loads" in `specs/cli/configuration/spec.md` and of "Bounded read of an extension file" in `specs/app/rule-views/spec.md`, which name a use of the extension.
+- P3a, a permit that the server does not read from the environment: task 8.1. Closure: the scenarios of "Permit and host of a server that the command starts" pass.
+- P3b, a bounded read that gives text: task 8.2. Closure: the test double gets bytes whose SHA-256 digest is the digest of the file.
+- P3c, a script that reads a moved file: task 7.3. Closure: `mise run validate:versions` passes after the move.
+- P3d, the file of an extension that the local override file names: task 7.1. Closure: the scenario of the local override file of "File of an extension" passes.
+
 ## Workflow follow-up
 
 - The launch scenarios of "Programs that have a host" need a use of an extension. They are in the tasks of `add-structure-provider-extensions`, which lands in the same wave.

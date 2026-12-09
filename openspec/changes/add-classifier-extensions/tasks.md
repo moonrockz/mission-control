@@ -37,6 +37,16 @@ Tracking: GitHub issue #106, landing wave B. The campaign has no Beads issue. Th
 - [ ] 6.1 Add the section "Classifier" to `docs/guides/extensions.md`, with the key, the request, the reply, the finding name of a failure, the finding `extension-stopped`, the number of calls that the default total time allows with the key `total_ms`, and the rule that an export is a function of its request; add the key to the guide of the rule packs; verify `mise run lint` passes.
 - [ ] 6.2 Run `mise run web:bundle` and commit `pkgs/server/ui/bundle.mbt` if it changed; run `mise run format`, `mise run lint`, `mise run validate`, `mise run test`, `mise run test:launch` and `mise run build`; verify that each command passes.
 
+## Review findings
+
+The record of the adversarial review of revision `3404a383` is in issue #106. A finding that names a task stays unresolved until the check of that task passes.
+
+- P1-1, a reply that is nested too deep stops the program: task 3.2, with the nesting check of task 3.2 of `add-extension-contract`. Closure: the scenario "Value that is nested too deep" gives `classifier-problem` with no crash on the four targets.
+- P1-2, four failed calls give each later document an error finding: tasks 3.3 and 3.6, with task 6.2 of `add-extension-host`. Closure: the scenario of "Extension classifier and a stopped call port" passes with a test double. The documents after the stop get no `rego-classifier-failed` finding, and the plan has one `extension-stopped` finding.
+- P2-1, one instance for each rule layer: task 3.3. Closure: the scenario of "Call port of an extension classifier" passes. After a call of a bundle layer, the guest of the layer of the policy root counts no earlier call.
+- P3-1, a failure finding that no code ensures: task 3.4. Closure: the scenario "Plan with only an extension classifier" passes. The correction is a new requirement of `okf/extension-classifiers` and not a delta of "Rego classifier failure finding", because the text of that requirement is at the limit of 500 characters.
+- P3-2, a writer of the request that the change did not name: task 3.1. Closure: the test with a surrogate that is not in a pair in a line, in a title and in the value of a fact gives a request that is valid UTF-8 on the four targets.
+
 ## Workflow follow-up
 
 - Follow AGENTS.md and SOFTWARE_FACTORY.md for the code review, the integration pull request of wave B, the archive and the release.

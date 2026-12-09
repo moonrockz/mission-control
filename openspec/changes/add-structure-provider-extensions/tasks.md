@@ -38,6 +38,16 @@ Tracking: GitHub issue #106, landing wave A. The campaign has no Beads issue. Th
 - [ ] 7.1 Add the section "Structure provider" to `docs/guides/extensions.md`, with the declaration, the rule that only a project file makes a structure provider, the limit that no screen of the app opens a file of a declared format, the limit that rules and scores read only Markdown documents, and the example with `read_resource_view`; update the README of `pkgs/resource`; verify `mise run lint` passes.
 - [ ] 7.2 Run `mise run web:bundle`, and commit `pkgs/server/ui/bundle.mbt` if it changed; run `mise run format`, `mise run lint`, `mise run validate`, `mise run test`, `mise run test:launch` and `mise run build`; verify that each command passes.
 
+## Review findings
+
+The record of the adversarial review of revision `3404a383` is in issue #106. The verdict was that the change does not hold. A finding that names a task stays unresolved until the check of that task passes.
+
+- F1 (P1), no screen of the app opens a file of a declared format: the change now gives the server command `read_resource_view` and no screen, and it makes no claim about the app or about comments. Closed for the text by inspection of `proposal.md`. The first open question of `design.md` asks the owner for the next step.
+- F2 (P2), a read of the module that `add-extension-host` did not allow: closed by inspection of "Bounded reads for a resource view" and "Structure providers of a workspace" in `specs/app/resource-views/spec.md`, and of the use that `add-extension-host` states in its `specs/app/rule-views/spec.md`.
+- F3 (P2), a path that the server compares with the declarations and not with the registry: tasks 3.2, 3.3 and 5.2. Closure: a test of `pkgs/server` with a read double that counts its reads shows no read for `docs/guide.md`, and a problem in the reply for `releases/1.4.tnote` of a refused declaration.
+- F4 (P2), declarations that the command and the server read from different files: tasks 2.2 and 4.1. Closure: the scenario "Earlier name in the user file" passes in `tests/cli-acceptance/`.
+- F5 (P3), a guest with state and "Same text, same outline": closed for the text by inspection of the modified requirement in `specs/resource/structure/spec.md`. Task 5.3 tests the new call port of each request.
+
 ## Workflow follow-up
 
 - Follow AGENTS.md and SOFTWARE_FACTORY.md for the code review, the integration pull request of wave A, the archive and the release.

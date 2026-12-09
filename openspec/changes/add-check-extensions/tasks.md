@@ -41,6 +41,16 @@ Tracking: GitHub issue #106, landing wave B. The campaign has no Beads issue. Th
 - [ ] 7.1 Add the section "Check" to `docs/guides/extensions.md`, with the key, the request, the reply, the points and the weight, the rules for the text of a message, the finding of a failure and the finding `extension-stopped`; add the check to the guide of the rule packs; verify `mise run lint` passes.
 - [ ] 7.2 Run `mise run web:bundle` and commit `pkgs/server/ui/bundle.mbt` if it changed; run `mise run format`, `mise run lint`, `mise run validate`, `mise run test`, `mise run test:launch` and `mise run build`; verify that each command passes.
 
+## Review findings
+
+The record of the adversarial review of revision `3404a383` is in issue #106. A finding that names a task stays unresolved until the check of that task passes.
+
+- P1, one call for each document and each bundle in the command: tasks 3.4 and 5.1, with tasks 6.1 and 7.1 of `add-extension-host`. Closure: the scenario of five bundles in `tests/cli-acceptance/` shows one request for each selected document, one finding for the failed call and the findings of each other bundle.
+- P2, a line of a finding that "Part selectors of a rule" did not allow: closed for the text by inspection of the modified requirement and of "Line of a finding on a part" in `specs/okf/rule-packs/spec.md`. Task 3.3 has the unit test for a `line` on a part in a named scheme.
+- P3a, an `Issue` without points: task 3.1. Closure: a unit test in which the points of a finding of an extension check are in `Report::findings()`.
+- P3b, the order of a reply in a report: tasks 3.1 and 3.5. Closure: the law that each order of the finding objects of a reply gives an equal report.
+- P3c, control characters in a message: task 3.3. Closure: the reader refuses a reply whose message has a line break.
+
 ## Workflow follow-up
 
 - Follow AGENTS.md and SOFTWARE_FACTORY.md for the code review, the integration pull request of wave B, the archive and the release.
