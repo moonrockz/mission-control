@@ -153,14 +153,32 @@ impl @settings.ConfigFiles for ProbingFiles with fn probe(self, path) {
 }
 
 ///|
-/// A call port that replies with the number of its load.
+/// A call port that replies with the number of its load. For the export `classify_v1` it
+/// is the guest of the module that the host got: see `classifier_guest_reply`.
 priv struct NumberedPort {
   number : Int32
+  /// The text of the module file, which names the guest.
+  guest : String
+  /// The number of the classifier requests of this port.
+  mut classified : Int32
+  /// The classifier requests of each port of the host, in the order of the calls.
+  requests : Array[String]
 }
 
 ///|
-impl @extension.ExtensionPort for NumberedPort with fn call(self, _, _) {
-  Bytes::makei(1, _ => self.number.to_byte())
+impl @extension.ExtensionPort for NumberedPort with fn call(
+  self,
+  export_name,
+  request,
+) {
+  guard export_name.as_str() == "classify_v1" else {
+    return Bytes::makei(1, _ => self.number.to_byte())
+  }
+  let text = @utf8.decode_lossy(request)
+  let earlier = self.classified
+  self.classified += 1
+  self.requests.push(text)
+  @utf8.encode(classifier_guest_reply(self.guest, earlier, text))
 }
 
 ///|
@@ -172,12 +190,24 @@ impl @extension.ExtensionPort for NumberedPort with fn stop_reason(_) {
 /// A host that keeps each module that it gets and loads each one.
 priv struct CountingHost {
   modules : Array[@extension.ExtensionModule]
+  /// The classifier requests of each call port, in the order of the calls.
+  requests : Array[String]
+}
+
+///|
+fn CountingHost::new() -> CountingHost {
+  { modules: [], requests: [], }
 }
 
 ///|
 impl @extension.ExtensionHost for CountingHost with fn load(self, module_) {
   self.modules.push(module_)
-  Loaded(NumberedPort::{ number: self.modules.length(), })
+  Loaded(NumberedPort::{
+    number: self.modules.length(),
+    guest: @utf8.decode_lossy(module_.bytes),
+    classified: 0,
+    requests: self.requests,
+  })
 }
 
 ///|
@@ -211,7 +241,7 @@ async fn run_load(inputs : LoadInputs) -> LoadOutcome {
     known.iter().any(file => file == path || file.has_prefix(path + "/"))
   }
   let store = CountingStore::{ inner: memory, reads: Map([]), lists: Map([]), }
-  let host_double = CountingHost::{ modules: [], }
+  let host_double = CountingHost::new()
   let extension_host : &@extension.ExtensionHost? = if inputs.has_host {
     Some(host_double)
   } else {
