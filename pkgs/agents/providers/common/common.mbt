@@ -13,8 +13,8 @@ pub let max_stderr_bytes : Int32 = 16384
 pub let default_cancel_grace_ms : Int32 = 3000
 
 ///|
-/// Default timeout (`3000 ms`) for `--version` / `--help` capability probes.
-pub let default_probe_timeout_ms : Int32 = 3000
+/// Default timeout (`10000 ms`) for `--version` / `--help` capability probes.
+pub let default_probe_timeout_ms : Int32 = 10000
 
 ///|
 /// Host operating system category passed explicitly as a value to pure path,
@@ -556,19 +556,41 @@ pub async fn run_probe_command(
   timeout_ms~ : Int32 = default_probe_timeout_ms,
 ) -> (Int32, String, String)? {
   @async.with_timeout_opt(timeout_ms, async fn() {
-    let (stdin_in, stdin_w) = @process.write_to_process()
-    stdin_w.close()
-    let (code, stdout_data, stderr_data) = @process.collect_output(
-      exe.as_string(),
-      args,
-      extra_env=env,
-      inherit_env=false,
-      stdin=stdin_in,
-      no_console_window=true,
-    )
-    let out = @utf8.decode_lossy(stdout_data.binary())
-    let err = @utf8.decode_lossy(stderr_data.binary())
-    (code, out, err)
+    for attempt = 0; attempt < 2; attempt = attempt + 1 {
+      let (stdin_in, stdin_w) = @process.write_to_process()
+      stdin_w.close()
+      let res : Result[(Int32, String, String), Error] = try {
+        let (code, stdout_data, stderr_data) = @process.collect_output(
+          exe.as_string(),
+          args,
+          extra_env=env,
+          inherit_env=false,
+          stdin=stdin_in,
+          no_console_window=true,
+        )
+        Ok(
+          (
+            code,
+            @utf8.decode_lossy(stdout_data.binary()),
+            @utf8.decode_lossy(stderr_data.binary()),
+          ),
+        )
+      } catch {
+        err => Err(err)
+      }
+      match res {
+        Ok(result) => return result
+        Err(err) =>
+          if attempt == 0 {
+            // Retry once after a short backoff to absorb transient ETXTBSY on
+            // freshly written scripts under heavy parallel CI load.
+            @async.sleep(25)
+          } else {
+            raise err
+          }
+      }
+    }
+    raise ProviderUnavailable("probe exhausted retry attempts")
   }) catch {
     _ => None
   }
