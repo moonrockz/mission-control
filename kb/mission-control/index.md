@@ -32,6 +32,7 @@ The owner made these decisions.
 * [Intent starts in the bundle or in a framework](/decisions/0010-intent-starts-in-the-bundle-or-in-a-framework.md) - Intent before Ready lives in the product bundle, and users of OpenSpec, BMAD, SpecKit and Superpowers can move intent in both directions.
 * [Sync is adopt, materialize and reconcile](/decisions/0011-sync-is-adopt-materialize-and-reconcile.md) - Three operations with one authoritative form at a time replace a two-way merge between product intent and a framework.
 * [The main items are in a left strip of icons](/decisions/0020-the-main-items-are-in-a-left-strip-of-icons.md) - The UI shows its main items in a narrow strip of icons at the left edge, as the Codex desktop app does.
+* [The order of the projects](/decisions/0018-the-order-of-the-projects.md) - Five projects, from a read-only shell and Home to the improvement loop.
 * [Home opens on Today](/decisions/0021-home-opens-on-today.md) - Home opens on the work that needs the person and the health of the runs in flight, not on a list of products.
 
 ## Proposals
@@ -44,7 +45,6 @@ An agent proposed these in the conversation. The owner has not confirmed them.
 * [Components are declared](/decisions/0015-components-are-declared.md) - The owner names the components of a product, and a package is not a component by default.
 * [A product is a resource](/decisions/0016-a-product-is-a-resource.md) - A product is a resource of type Product, with its shape in the dictionary.
 * [A bundle link is an open extension point](/decisions/0017-a-bundle-link-is-an-open-extension-point.md) - In-tree bundles and folder mounts come first, and a repository link comes later.
-* [The order of the projects](/decisions/0018-the-order-of-the-projects.md) - Five projects, from the vocabulary to the improvement loop.
 * [Perspectives come from the workflow](/decisions/0019-perspectives-come-from-the-workflow.md) - Each stage names the roles that act in it, and a person sees their products and their stages. This is a guess.
 
 ## Open questions
