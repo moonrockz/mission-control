@@ -1,6 +1,6 @@
 # Tasks
 
-Beads epic: `moonbase-0p0`. The groups are in the order of their dependencies. Groups 1 to 5 give the runs and the profiles without a UI, except the account item. Groups 6 to 9 give the strip and Home on top of them. Each group lands its own tests and documents.
+Beads epic: `moonbase-0p0`. The groups are in the order of their dependencies. Groups 1 to 5 give the runs and the profiles without a UI, except the account item. Groups 6 to 8 give the strip and Home on top of them. Group 9 parks the runs of merged and idle branches. Group 10 is the integration. Each group lands its own tests and documents.
 
 ## 1. Rules of a run (pure core)
 
@@ -71,14 +71,25 @@ Beads: `moonbase-0p0.8`.
 - [x] 8.3 Render the list column of Home with `Today` and the persona views that show `No view yet`. Verify with the scenario "Persona view".
 - [x] 8.4 Describe the strip, Home, the new keys and the move of `Settings` in `docs/guides/web-ui.md`. Verify that each control that the text names is in the page.
 
-## 9. Integration
+## 9. Parked runs
+
+Design RUN-6. No beads issue yet.
+
+- [ ] 9.1 Add `ParkedReason`, `ParkedSubject`, `ParkedRun` with `ParkedRun::compare` and the field `parked` of `RunsReport` to `pkgs/contracts/app/runs.mbt`, with JSON codecs, and refuse the reason `Merged` while the pull request state is `Unknown`. Verify with contract unit tests, the scenario "Runs reply with parked runs" as a round-trip law and a law that `ParkedRun::compare` is a total order with the newest first in `tests/runs-laws`.
+- [ ] 9.2 Change the port `GitHubSource` to read the 100 newest merged pull requests with their head branch and `isCrossRepository` in one `gh` call, and keep the 24-hour filter of the recent merges on that list. Verify with tests of "Merged pull requests of a project" and "Recent merges" on a fake source, and with a fake-machine test of the parse of the JSON of `gh`.
+- [ ] 9.3 Add the pure rule of a parked branch to `pkgs/server/runs`, split the candidates into active and parked branches before phase 2, read only `git merge-base` for a parked branch, and move a change on the base with the health `Idle` to the parked runs. Verify with unit tests for each scenario of "Parked runs", a fake-machine test that counts the reads for "Count of the reads", a law in `tests/runs-laws` that a branch is never both a run and a parked run, and a scenario in `tests/runs-acceptance` with a squash-merged branch on a fake GitHub source.
+- [ ] 9.4 Show the parked runs in one folder row at the end of the table `Work in flight` and of the list column of Delivery, with the choice kept in browser storage, and count only the active runs in the four numbers. Verify with state and view tests for each scenario of "Folder of parked runs", "Four numbers" and "Parked runs in Delivery".
+- [ ] 9.5 Add the column `PARKED` to the text of `run list`, and the record `delivery.parked_run` with the schema `apps/cli/schemas/delivery.parked_run/0.1.json`. Verify with tests in `tests/cli-acceptance` for "Parked run", "JSONL parked record" and "Parked run record", and the schema tests of the CLI.
+- [ ] 9.6 Describe the folder of parked runs and the column `PARKED` in `docs/guides/web-ui.md`, measure `run list` on this repository before and after, and record both times in design RUN-6. Verify that the example of the text runs as written on this repository.
+
+## 10. Integration
 
 Beads: `moonbase-0p0.9`.
 
-- [x] 9.1 Run `mise run web:bundle` and commit `pkgs/server/ui/bundle.mbt`. Verify with `mise run validate:web-bundle`.
-- [ ] 9.2 Add a step to `.github/workflows/smoke-tests.yml` that runs the suite `tests/runs-acceptance`, which lists the runs of a repository with 60 branches and prints the time, on Linux, Windows and macOS. Verify the step in the `smoke-tests` job of the pull request.
-- [ ] 9.3 Run the trial of `docs/guides/web-ui.md` on this repository: open Home, select an off-plan run, open Delivery, and compare Home with `mission-control run list`. Put two screenshots on an evidence branch and link them in the pull request.
-- [ ] 9.4 Pass the `Strict` gate of `.agents/skills/test-director/SKILL.md`, which includes `mise run check`, before the pull request opens.
+- [x] 10.1 Run `mise run web:bundle` and commit `pkgs/server/ui/bundle.mbt`. Verify with `mise run validate:web-bundle`.
+- [ ] 10.2 Add a step to `.github/workflows/smoke-tests.yml` that runs the suite `tests/runs-acceptance`, which lists the runs of a repository with 60 branches and prints the time, on Linux, Windows and macOS. Verify the step in the `smoke-tests` job of the pull request.
+- [ ] 10.3 Run the trial of `docs/guides/web-ui.md` on this repository: open Home, select an off-plan run, open Delivery, and compare Home with `mission-control run list`. Put two screenshots on an evidence branch and link them in the pull request.
+- [ ] 10.4 Pass the `Strict` gate of `.agents/skills/test-director/SKILL.md`, which includes `mise run check`, before the pull request opens.
 
 ## Workflow follow-up
 

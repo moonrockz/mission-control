@@ -16,6 +16,7 @@ This change gives the owner that place. The UI gets a left strip of icons, and H
 - **Back and Forward and the URL know the strip.** A step to Home is a step in the history, and `#/home` opens Home.
 - **Home opens on Today:** four numbers (Action items, Runs in flight, Off plan, Open pull requests), the table "Work in flight", the panel "Action items" and the panel "Recent".
 - **The server derives the runs** of a project from Git, from `openspec/changes/` and from `gh`. It reads the sources in parallel, keeps the `gh` result for 60 s, and calculates the convergence numbers itself from `git log --numstat`. A run is an OpenSpec change, a campaign, a spike or a branch in no flow.
+- **Parked runs.** A branch whose pull request merged, or a run with no commit for 3 days, is parked. The server decides it before it reads the commits of the branch, and the reply gives the parked runs apart from the runs. Home and Delivery show them in one closed folder `Parked (N)`, and `run list` prints them after the runs.
 - **A new app command `list_runs`** gives the runs of one project. The UI and the CLI use it.
 - **A new CLI command `mission-control run list [<project>]`** prints the runs, in text or in JSONL with a new `delivery.run` record. The name `run` is a reserved key of the JSONL lines.
 
@@ -44,8 +45,8 @@ This change gives the owner that place. The UI gets a left strip of icons, and H
 ### Modified Capabilities
 - `app/workspace-shell`: "Non-overlapping top-bar workspace switcher" no longer names `Settings` in the top bar. "Activity perspectives" changes to the left strip, the Delivery switch and the keys `1` to `7`. "Back and Forward navigation history" includes the strip. "Four-slot workbench dock layout" names the primary sidebar as the list column of the strip item.
 - `app/ui`: "Primary sidebar" becomes the list column of the selected strip item.
-- `contracts/commands`: new requirements "Runs command", "Profiles command" and "Order of runs", and the `run` noun in "Command tree".
-- `cli/jsonl-output`: a new requirement "Delivery run record type" for the `delivery.run` record.
+- `contracts/commands`: new requirements "Runs command", "Profiles command", "Order of runs" and "Order of parked runs", and the `run` noun in "Command tree".
+- `cli/jsonl-output`: new requirements "Delivery run record type" for the `delivery.run` record and "Delivery parked run record type" for the `delivery.parked_run` record.
 
 ## Tracking
 
@@ -60,7 +61,7 @@ Published modules:
 
 - `moonrockz/mission-control-contracts`: the commands `list_runs` and `list_profiles`, the reply types of a run and of a profile, the order of runs, and the `run` words of the CLI contract.
 - `moonrockz/mission-control-server`: a new pure package for the run rules, the handler of `list_runs`, the parallel reads, the `gh` cache, `gh pr list` and `gh auth status` as the only allowed uses of `gh`, the profile sources behind one trait, the port `GitHubSource` with its adapter for `gh`, and fixed settings for each tool process (no terminal input, no console window, no prompt).
-- `moonrockz/mission-control-cli`: the `run list` command, its usage text, the `delivery.run` record and its JSON schema.
+- `moonrockz/mission-control-cli`: the `run list` command, its usage text, the `delivery.run` and `delivery.parked_run` records and their JSON schemas.
 - `moonrockz/mission-control-web`: the account item and its menu, the strip, the list column, Home, the Delivery switch, the keys, the route and the history. New icons in `apps/web/assets/svg/icons/`. The bundle `pkgs/server/ui/bundle.mbt` is made again.
 
 Other effects:

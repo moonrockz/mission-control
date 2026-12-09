@@ -37,7 +37,7 @@ WHEN a user selects a strip item, the UI SHALL open its view: `Home` opens the T
 - **THEN** the UI shows `Review`, and the strip marks `Delivery`
 
 ### Requirement: Delivery lists the runs
-WHILE `Delivery` is selected, the list column SHALL show the runs of the open project in the order of Home, each with its name, kind and health. WHEN a user selects a run whose branch has a peer workspace, the UI SHALL open that workspace in `Delivery`.
+WHILE `Delivery` is selected, the list column SHALL show the active runs of the open project in the order of Home, each with its name, kind and health, and then the folder of parked runs of `app/home`. WHEN a user selects a run whose branch has a peer workspace, the UI SHALL open that workspace in `Delivery`.
 
 #### Scenario: Run with a workspace
 - **WHEN** a user selects the run of `feat/shell-home` and a peer workspace has that branch
@@ -46,6 +46,10 @@ WHILE `Delivery` is selected, the list column SHALL show the runs of the open pr
 #### Scenario: Run without a workspace
 - **WHEN** a user selects a run whose branch has no peer workspace
 - **THEN** the UI marks the run and shows its numbers, and the open workspace does not change
+
+#### Scenario: Parked runs in Delivery
+- **WHEN** the open project has 4 active runs and 24 parked runs, and the browser has no kept choice of the folder
+- **THEN** the list column shows 4 runs and the closed folder `Parked (24)`
 
 ## MODIFIED Requirements
 

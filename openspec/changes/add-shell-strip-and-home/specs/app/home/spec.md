@@ -47,7 +47,7 @@ WHEN Home becomes visible, the UI SHALL ask the server for the runs. WHILE Home 
 - **THEN** the UI does not ask for the runs for Home
 
 ### Requirement: Four numbers
-The Today view SHALL show four numbers: `Action items`, `Runs in flight` for the runs that have a branch, `Off plan` for the runs with that health, and `Open pull requests` for the open pull requests of each project. WHERE the pull request state is `Unknown`, the UI SHALL show `—` for `Open pull requests`.
+The Today view SHALL show four numbers: `Action items` for the items of the panel `Action items`, `Runs in flight` for the active runs that have a branch, `Off plan` for the active runs with that health, and `Open pull requests` for all open pull requests of each project. The UI SHALL NOT count a parked run in `Action items`, `Runs in flight` or `Off plan`. WHERE the pull request state is `Unknown`, the UI SHALL show `—` for `Open pull requests`.
 
 #### Scenario: Off plan count
 - **WHEN** two runs have the health `Off plan`
@@ -57,8 +57,12 @@ The Today view SHALL show four numbers: `Action items`, `Runs in flight` for the
 - **WHEN** the reply has the pull request state `Unknown`
 - **THEN** `Open pull requests` shows `—` and a note that `gh` is not available
 
+#### Scenario: Parked runs do not count
+- **WHEN** a project has 3 active runs with a branch and 20 parked runs
+- **THEN** `Runs in flight` is 3
+
 ### Requirement: Work in flight table
-The Today view SHALL show a table `Work in flight` with one row for each run: the run name and its branch, where it is with its ticked and all tasks, its size against the budget, its idle time and its health. The UI SHALL show the rows of all projects in the order of runs of the contracts.
+The Today view SHALL show a table `Work in flight` with one row for each active run: the run name and its branch, where it is with its ticked and all tasks, its size against the budget, its idle time and its health. The UI SHALL show the rows of all projects in the order of runs of the contracts. WHERE a project has parked runs, the table SHALL end with the folder of parked runs (requirement "Folder of parked runs").
 
 #### Scenario: Order of rows
 - **WHEN** one run is `On plan` and one run is `Off plan`
@@ -73,7 +77,7 @@ The Today view SHALL show a table `Work in flight` with one row for each run: th
 - **THEN** the row shows the health as text next to its color
 
 ### Requirement: Action items panel
-The Today view SHALL show the panel `Action items` with one item for each open pull request of a project that is not a draft, each run with the health `Stuck`, and each run with the health `Off plan`. Each item SHALL have one control: `Open` for a pull request, which opens the pull request on its host, and `Show` for a run, which opens Delivery on that run.
+The Today view SHALL show the panel `Action items` with one item for each open pull request of a project that is not a draft, each active run with the health `Stuck`, and each active run with the health `Off plan`. Each item SHALL have one control: `Open` for a pull request, which opens the pull request on its host, and `Show` for a run, which opens Delivery on that run.
 
 #### Scenario: Pull request to review
 - **WHEN** the open pull request #121 is not a draft
@@ -86,6 +90,31 @@ The Today view SHALL show the panel `Action items` with one item for each open p
 #### Scenario: Stuck change
 - **WHEN** the run `add-factory-situation-ledger` has the health `Stuck`
 - **THEN** the panel has an item that says it is done and not archived, with the control `Show`
+
+### Requirement: Folder of parked runs
+WHERE the runs of the projects have parked runs, the UI SHALL show one folder row with the label `Parked (N)`, where N is the number of parked runs, after the active runs in the table `Work in flight` and in the list column of `Delivery`. The folder SHALL be a disclosure button with `aria-expanded`, and a click, `Enter` or `Space` on it SHALL open a closed folder and close an open folder.
+
+#### Scenario: Closed by default
+- **WHEN** a user opens Home for the first time and the runs have 24 parked runs
+- **THEN** the table ends with the closed folder `Parked (24)`, with `aria-expanded="false"`, and shows no parked row
+
+#### Scenario: No parked runs
+- **WHEN** the runs have no parked run
+- **THEN** the UI shows no folder
+
+### Requirement: Rows of parked runs
+WHILE the folder of parked runs is open, the UI SHALL show one row for each parked run with its branch or change, its reason (`merged #N` or `idle`) and the age of its last commit. WHILE the folder is closed, the UI SHALL NOT render the rows of the parked runs.
+
+#### Scenario: Open the folder
+- **WHEN** a user presses `Enter` on the closed folder
+- **THEN** the folder has `aria-expanded="true"` and shows one row for each parked run, with `merged #96` for a branch whose pull request #96 merged
+
+### Requirement: Kept choice of the folder
+The UI SHALL show the folder of parked runs closed WHEN the browser has no kept choice, and the browser SHALL keep the choice open or closed for the next page.
+
+#### Scenario: Kept choice
+- **WHEN** a user opens the folder and loads the page again
+- **THEN** the folder is open
 
 ### Requirement: Recent panel
 The Today view SHALL show the panel `Recent` with the 10 newest events of the pull requests that merged in the last 24 hours and the last commits of the runs, newest first, each with its time.

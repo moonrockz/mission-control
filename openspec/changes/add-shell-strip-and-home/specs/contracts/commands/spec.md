@@ -31,6 +31,17 @@ The contracts SHALL give one order of runs: by health in the order `Off plan`, `
 - **WHEN** two runs have the same health and the same time of the last commit
 - **THEN** the run whose name is first in code-point order is first
 
+### Requirement: Order of parked runs
+The contracts SHALL give one order of parked runs: by the time of the last commit, newest first, then by name.
+
+#### Scenario: Newest parked run first
+- **WHEN** a caller orders a parked run with a commit of last month and a parked run with a commit of last week
+- **THEN** the parked run of last week is first
+
+#### Scenario: Runs reply with parked runs
+- **WHEN** the server encodes a `list_runs` reply with one parked run of the reason `Merged` and one of the reason `Idle` as JSON, and the UI decodes it
+- **THEN** the decoded value equals the server value
+
 ## MODIFIED Requirements
 
 ### Requirement: Command tree

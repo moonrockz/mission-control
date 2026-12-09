@@ -154,7 +154,10 @@ list_runs : Command[ProjectId, ProjectRuns]
 ProjectRuns  = Available(RunsReport) | Unavailable(String)
 RunsReport   = { base, base_updated_at, base_time_source : Reflog | TipCommit,
                  pull_requests : PullRequestState, open_pull_requests : Array[PullRequest],
-                 runs : Array[Run], recent_merges : Array[Merge] }
+                 runs : Array[Run], parked : Array[ParkedRun], recent_merges : Array[Merge] }
+ParkedRun    = { subject : Branch(LineName) | BaseChange(ChangeName),
+                 last_commit_at, reason : ParkedReason }   (RUN-6)
+ParkedReason = Merged(PullRequestNumber) | Idle
 PullRequest  = { number, title, draft, url, head_branch }
 PullRequestState = Known(GitHubAdapter) | Unknown(String)
 GitHubAdapter = GhCli          (an API adapter comes with #126)
@@ -168,6 +171,29 @@ RunSize      = { commits, requirement_lines, delivery_lines,
 The reply types and the order of runs (`Run::compare`) are in `pkgs/contracts/app/runs.mbt` with JSON codecs and round-trip laws. The server gives the runs of a project in that order. Home merges the runs of several projects with the same function. Time values use `@app.UnixMillis`.
 
 The name of a run is the change name for a `Change` run, the part after `campaign/` for a campaign, and the branch name otherwise.
+
+### RUN-6. Parked runs, decided before the reads of a branch
+
+On this repository Home showed about 60 runs. Measured on 2026-12-09: `git for-each-ref --no-merged=origin/main` gives 65 branch names, and 24 of them are the head branch of a merged pull request of the same repository. GitHub merged those pull requests with a squash, so their commits are not in the base and Git still counts them. `gh pr list --state merged --limit 400` gives 102 merged pull requests, and the 100 newest name all 24 branches. The owner wants this noise in one closed folder, as the folder groups of the sidebar of the Orca app.
+
+A run is parked when one of two rules applies, and `Merged` wins when both apply:
+
+- `Merged(n)`: the pull request state is `Known`, the branch is the head of the merged pull request `n` of the same repository (`isCrossRepository` is false), and the branch has no open pull request. When more than one merged pull request has the branch as its head, `n` is the newest.
+- `Idle`: for a branch, its last commit is older than 3 days (`idle_after_millis`). A branch always has a commit after the base, so this is the rule `Idle` of the health of a branch with no other fact. For a change on the base with no branch, its health is `Idle`.
+
+The server decides this before phase 2 of RUN-2, from cheap facts only: the merged pull requests from the `gh` cache and the committer time of the tip that `git for-each-ref` already gives. For a parked branch, phase 2 runs only `git merge-base`, so an orphan branch stays out of the reply. It does not run `git log --numstat`, `git ls-tree` or `git show`. Phase 2 therefore waits for the pull requests: the cache answers at once, and a cold read of `gh` takes 0.55 to 1.1 s. A branch that is older than 3 days is thus parked as `Idle` also when its numbers would make it `Off plan`. The server does not read those numbers. A change on the base is read as today, because its reads are few, and it moves to the parked runs when its health is `Idle`.
+
+The contract keeps a parked run apart from a run. `RunsReport` gets `parked : Array[ParkedRun]` beside `runs`, and `runs` keeps only the active runs with all their numbers. A `ParkedRun` has no kind, size or tasks, because the server did not read them. `ParkedRun::compare` orders the parked runs by the time of the last commit, newest first, then by name. The report refuses the reason `Merged` when the pull request state is `Unknown`, so with no `gh` only `Idle` applies.
+
+One `gh pr list --state merged --limit 100 --json number,title,headRefName,isCrossRepository,mergedAt,url` call replaces the call with `--search "merged:>=<date>"`, and the 24-hour filter of the recent merges uses the same list. The server thus runs two `gh` calls for each project, as before, and the cache of 60 s is the same. `gh pr list` sorts by the time of creation, so a pull request that merged today but was opened before the 100 newest merged pull requests is not in the recent merges. This is rare, and the earlier search had a limit of 50. The allow-list of `RealMachine::run` does not change: it already accepts `gh pr list` with each option, and it still refuses `--show-token`.
+
+The UI shows the parked runs of each project in one folder row `Parked (N)` at the end of the table `Work in flight` and of the list column of Delivery. The folder is a disclosure button with `aria-expanded`, closed by default, and renders its rows only when it is open. The browser keeps the choice under `mission-control-parked-folder`, as it keeps the choice of the primary sidebar. The four numbers of Today count only the active runs; `Open pull requests` still counts each open pull request.
+
+`run list` prints the active runs as today and then the parked runs, with the new column `PARKED`. In JSONL, the parked runs are a second record type, `delivery.parked_run`, with its own schema. The record `delivery.run` does not change, so a reader of version 0.1 needs no change, and a parked run has no field of `delivery.run` that it could fill.
+
+Measured with `mission-control run list` on this repository, warm `gh` cache: 0.47 s before this decision.
+
+Alternatives: a field `placement` in `Run` (the parked runs still need all their reads, which is the cost that the owner wants to avoid), a filter in the UI (Home, Delivery and the CLI would each need the rule), or a field `parked` in `delivery.run` (each parked record would need empty values for the required fields of a run).
 
 ### UI-1. The strip sits on top of the perspectives
 
@@ -259,7 +285,7 @@ The command follows `workspace list`: the words in the contract (`Run(List)`, Pr
 | Risk | Mitigation |
 | --- | --- |
 | A repository with hundreds of remote branches makes phase 2 slow. | `--no-merged` drops merged branches in one call. The reply time is measured in the acceptance tests on a repository with 60 branches, and the limit of 8 tools at a time keeps the load bounded. |
-| Process start is slower on Windows, and CI does not measure it. | A step in `.github/workflows/smoke-tests.yml` runs `tests/runs-acceptance` on each system. The suite lists the runs of a repository with 60 branches with real `git` processes and prints the time (task 9.2). Only Linux has a limit of 2 s. On macOS and Windows, a slow result opens an issue, not a failure. |
+| Process start is slower on Windows, and CI does not measure it. | A step in `.github/workflows/smoke-tests.yml` runs `tests/runs-acceptance` on each system. The suite lists the runs of a repository with 60 branches with real `git` processes and prints the time (task 10.2). Only Linux has a limit of 2 s. On macOS and Windows, a slow result opens an issue, not a failure. |
 | `gh` in the allowed tools could run a command that writes to GitHub or prints a token. | `RealMachine::run` accepts `gh` only with `pr list` or `auth status`. Unit tests check that `gh pr merge`, `gh api`, `gh auth token` and `gh auth status --show-token` are refused. |
 | The email of the Git identity shows in the page. | The page is the local page of the person, behind the access token of the server. The email shows only in the open menu, not in the tooltip. |
 | `gh` has a rate limit of the GitHub API. | Two calls each 60 s for each project are far below the limit of 5,000 calls each hour. |

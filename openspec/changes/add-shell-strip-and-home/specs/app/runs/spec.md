@@ -31,7 +31,7 @@ WHEN the server derives the runs of a project, the server SHALL use as the base 
 - **THEN** the reply is unavailable with the reason that the base reference is missing
 
 ### Requirement: Branch runs
-WHEN a local branch or a branch of `origin` has at least one commit that is not a merge commit and is not in the base, and has a merge base with the base, the server SHALL give one run for that branch name. WHERE a local branch and a branch of `origin` have the same name, the server SHALL give one run and SHALL use the tip with the later commit.
+WHEN a local branch or a branch of `origin` has at least one commit that is not in the base, and has a merge base with the base, the server SHALL give one run or one parked run for that branch name. WHERE a local branch and a branch of `origin` have the same name, the server SHALL give one run or one parked run and SHALL use the tip with the later commit.
 
 #### Scenario: Local and remote branch
 - **WHEN** the local branch `feat/a` and `origin/feat/a` both have commits that are not in the base
@@ -44,6 +44,13 @@ WHEN a local branch or a branch of `origin` has at least one commit that is not 
 #### Scenario: Branch with no new commit
 - **WHEN** the branch `fix/old` has only commits that are in the base
 - **THEN** the reply has no run for `fix/old`
+
+### Requirement: Branch with only merge commits
+WHERE all the commits after the base of a branch that is not parked are merge commits, the server SHALL give no run for that branch.
+
+#### Scenario: Merge commits only
+- **WHEN** the branch `sync/main` has a commit of today after the base, and that commit is a merge commit
+- **THEN** the reply has no run for `sync/main`
 
 ### Requirement: Change runs
 WHEN a folder in `openspec/changes/` of the base, other than `archive`, is not changed by the commits of a branch run, the server SHALL give one run for that change with no branch.
@@ -140,6 +147,57 @@ WHERE a GitHub source is available, the server SHALL give the pull requests of t
 - **WHEN** #112 merged 3 hours before the request
 - **THEN** the reply lists #112 with its title and the time of its merge
 
+### Requirement: Merged pull requests of a project
+WHERE a GitHub source is available, the server SHALL read the merged pull requests of a project in one read of at most the 100 newest, each with its number, title, URL, time of the merge, head branch name and whether its head is in a different repository, and SHALL use that one read for the parked runs and for the recent merges.
+
+#### Scenario: One read for two uses
+- **WHEN** a client asks for the runs of a project and the server has no result of the last 60 seconds for that project
+- **THEN** the server reads the open pull requests one time and the merged pull requests one time
+
+### Requirement: Parked runs
+The server SHALL give each parked run in the list of parked runs of the reply, with its branch or its change, the time of its last commit and its reason, and SHALL NOT give it in the list of runs.
+
+#### Scenario: Squash-merged branch
+- **WHEN** the merged pull request #96 has the head `feat/old`, and the branch `feat/old` has commits that are not in the base and no open pull request
+- **THEN** the parked runs have `feat/old` with the reason `Merged` and #96, and the runs have no run for `feat/old`
+
+### Requirement: Parked by a merge
+WHEN the pull request state is `Known`, a branch has no open pull request in the same repository, and its name is the head branch of a merged pull request of the same repository, the server SHALL give the branch as a parked run with the reason `Merged` and the number of the newest such pull request.
+
+#### Scenario: Branch with a new pull request
+- **WHEN** the branch `feat/again` is the head of the merged pull request #90 and of the open pull request #130
+- **THEN** the runs have a run for `feat/again`, and the parked runs do not have it
+
+#### Scenario: Merge from a fork
+- **WHEN** the merged pull request #88 from a fork has the head branch name `fix/typo`, the repository has a branch `fix/typo` with no open pull request, and its last commit is 1 day old
+- **THEN** the runs have a run for `fix/typo`, and the parked runs do not have it
+
+#### Scenario: Merged before idle
+- **WHEN** the branch `feat/old` is the head of the merged pull request #96 and its last commit is 10 days old
+- **THEN** the parked run of `feat/old` has the reason `Merged` and #96
+
+### Requirement: Parked by idle time
+WHEN a branch is not parked by a merge and its last commit is older than 3 days, the server SHALL give it as a parked run with the reason `Idle`. WHEN a run with no branch has the health `Idle`, the server SHALL give it as a parked run with the reason `Idle`.
+
+#### Scenario: Old branch
+- **WHEN** a branch is the head of no merged pull request, and its last commit is 5 days old
+- **THEN** the parked runs have the branch with the reason `Idle`, also when its commits after its last delivery commit are above the budget of `Off plan`
+
+#### Scenario: Unknown pull requests and a new branch
+- **WHEN** the pull request state is `Unknown` and the last commit of a branch is 1 day old
+- **THEN** the runs have a run for the branch, and the parked runs do not have it
+
+#### Scenario: Idle change on the base
+- **WHEN** a change on the base with no branch has 0 of 15 tasks ticked and no other health applies
+- **THEN** the parked runs have the change with the reason `Idle`, and the runs do not have it
+
+### Requirement: No reads of a parked branch
+WHEN the server derives the runs of a project, the server SHALL decide whether a branch is parked from the merged pull requests and the committer time of the tip that `git for-each-ref` gives, before it reads the commits of the branch. WHEN a branch is parked, the server SHALL NOT run `git log`, `git ls-tree` or `git show` for that branch.
+
+#### Scenario: Count of the reads
+- **WHEN** a project has one branch with a commit of today and one branch that is the head of a merged pull request, and neither names a change
+- **THEN** the server runs `git merge-base` for both branches, and runs `git log` only for the branch with the commit of today
+
 ### Requirement: Health of a run
 The server SHALL give each run exactly one health, the first that applies in this order: `Off plan`, `Stuck`, `Drifting`, `Idle`, `On plan`.
 
@@ -183,12 +241,12 @@ WHEN a run has no commit after the base and no ticked task, or its last commit i
 - **WHEN** a run with no branch has 0 of 15 tasks ticked
 - **THEN** the run has the health `Idle`
 
-#### Scenario: Old branch
-- **WHEN** the last commit of a branch run is 5 days old and no other health applies
+#### Scenario: Old change on the base
+- **WHEN** the last commit of the base that changed the folder of a run with no branch is 5 days old, and no other health applies
 - **THEN** the run has the health `Idle`
 
 ### Requirement: Order of the runs
-The server SHALL give the runs in the order of runs of the contracts.
+The server SHALL give the runs in the order of runs of the contracts, and the parked runs in the order of parked runs of the contracts.
 
 #### Scenario: Off plan first
 - **WHEN** a project has one `On plan` run and one `Off plan` run
