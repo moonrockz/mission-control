@@ -533,7 +533,7 @@ pub(all) enum ScoringAction {
   LineChosen(SourceLine)
   ContainerChosen(String)
   BackToDocumentChosen
-  FindingEnlistChosen(document_fingerprint~ : String, rule_id~ : String, part_id_or_ordinal~ : String, occurrence_index~ : Int32, label~ : String)
+  FindingEnlistChosen(document_fingerprint~ : String, rule_id~ : String, part_id_or_ordinal~ : String, occurrence_index~ : Int32, label~ : String, trigger_id~ : String)
 }
 pub fn ScoringAction::equal(Self, Self) -> Bool
 pub fn ScoringAction::not_equal(Self, Self) -> Bool

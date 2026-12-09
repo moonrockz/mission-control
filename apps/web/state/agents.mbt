@@ -17,6 +17,125 @@ pub let agent_drawer_toggle_id : String = "mc-agent-drawer-toggle"
 pub let agent_composer_prompt_id : String = "mc-agent-composer-prompt"
 
 ///|
+/// Maximum buffered live events kept per session while a snapshot read is in flight.
+let max_buffered_session_events : Int32 = 512
+
+///|
+/// Closed set of canonical Mission Control agent authoring actions.
+#derive(Eq, Debug)
+pub(all) enum AgentAuthoringAction {
+  General
+  AuthorDocument
+  ResolveFindings
+  AuthorDataDictionary
+  AuthorRegoRule
+}
+
+///|
+pub extend AgentAuthoringAction with Eq::{equal, not_equal}
+
+///|
+pub extend AgentAuthoringAction with @debug.Debug::{to_repr}
+
+///|
+/// All canonical authoring actions in composer display order.
+pub fn AgentAuthoringAction::all() -> ReadOnlyArray[AgentAuthoringAction] {
+  [
+    General,
+    AuthorDocument,
+    ResolveFindings,
+    AuthorDataDictionary,
+    AuthorRegoRule,
+  ]
+}
+
+///|
+/// Canonical wire action identifier sent to `start_agent_session`.
+pub fn AgentAuthoringAction::wire_id(self : AgentAuthoringAction) -> String {
+  match self {
+    General => "general"
+    AuthorDocument => "author-document"
+    ResolveFindings => "resolve-findings"
+    AuthorDataDictionary => "author-data-dictionary"
+    AuthorRegoRule => "author-rego-rule"
+  }
+}
+
+///|
+/// Parses a wire action identifier into a closed `AgentAuthoringAction`.
+pub fn AgentAuthoringAction::of_wire_id(raw : String) -> AgentAuthoringAction? {
+  match raw.trim().to_owned() {
+    "general" => Some(General)
+    "author-document" => Some(AuthorDocument)
+    "resolve-findings" => Some(ResolveFindings)
+    "author-data-dictionary" => Some(AuthorDataDictionary)
+    "author-rego-rule" => Some(AuthorRegoRule)
+    _ => None
+  }
+}
+
+///|
+/// Human-readable display title for an authoring action.
+pub fn AgentAuthoringAction::display_name(
+  self : AgentAuthoringAction,
+) -> String {
+  match self {
+    General => "General"
+    AuthorDocument => "Author Document"
+    ResolveFindings => "Resolve Findings"
+    AuthorDataDictionary => "Author Data Dictionary"
+    AuthorRegoRule => "Author Rego Rule"
+  }
+}
+
+///|
+/// Typed RPC failure classification for idempotent submission commands so
+/// transport/timeout uncertainty is never conflated with a server refusal.
+#derive(Eq, Debug)
+pub(all) enum AgentRpcFailure {
+  Transport(String)
+  RemoteRefusal(String)
+}
+
+///|
+pub extend AgentRpcFailure with Eq::{equal, not_equal}
+
+///|
+pub extend AgentRpcFailure with @debug.Debug::{to_repr}
+
+///|
+/// Human-readable message for an `AgentRpcFailure`.
+pub fn AgentRpcFailure::message(self : AgentRpcFailure) -> String {
+  match self {
+    Transport(msg) | RemoteRefusal(msg) => msg
+  }
+}
+
+///|
+/// Frozen idempotent submission payload keyed by `client_request_id` so retries
+/// and reconnect reconciliation always replay the exact original request.
+#derive(Eq, Debug)
+pub(all) enum AgentSubmitOp {
+  StartOp(request~ : @app.StartAgentSessionRequest)
+  TurnOp(session_id~ : String, request~ : @app.SendAgentTurnRequest)
+}
+
+///|
+pub extend AgentSubmitOp with Eq::{equal, not_equal}
+
+///|
+pub extend AgentSubmitOp with @debug.Debug::{to_repr}
+
+///|
+/// Returns the frozen `client_request_id` carried by `self`.
+pub fn AgentSubmitOp::client_request_id(self : AgentSubmitOp) -> String {
+  match self {
+    StartOp(request~) => request.client_request_id.unwrap_or("")
+    TurnOp(request~, ..) => request.client_request_id.unwrap_or("")
+  }
+}
+
+///|
 /// Active sub-view shown inside the Agent Sessions drawer.
 #derive(Eq, Debug)
 pub(all) enum AgentDrawerView {
@@ -40,6 +159,7 @@ pub(all) enum AgentSessionSyncState {
   Syncing(
     read_generation~ : Int32,
     buffered_events~ : ReadOnlyArray[@app.AgentSessionEvent],
+    gap_refetch~ : Bool,
   )
   Synced(
     read_generation~ : Int32,
@@ -61,26 +181,9 @@ pub extend AgentSessionSyncState with @debug.Debug::{to_repr}
 #derive(Eq, Debug)
 pub(all) enum AgentSubmitState {
   SubmitIdle
-  Submitting(
-    client_request_id~ : String,
-    is_start~ : Bool,
-    session_id~ : String?,
-    prior_session_ids~ : ReadOnlyArray[String],
-    prior_turn_count~ : Int32,
-  )
-  PendingReconciliation(
-    client_request_id~ : String,
-    is_start~ : Bool,
-    session_id~ : String?,
-    prior_session_ids~ : ReadOnlyArray[String],
-    prior_turn_count~ : Int32,
-  )
-  ReconciledMissing(
-    client_request_id~ : String,
-    is_start~ : Bool,
-    session_id~ : String?,
-    notice~ : String,
-  )
+  Submitting(op~ : AgentSubmitOp)
+  PendingReconciliation(op~ : AgentSubmitOp)
+  ReconciledMissing(op~ : AgentSubmitOp, notice~ : String)
 }
 
 ///|
@@ -109,7 +212,7 @@ pub extend AgentApplyStatus with @debug.Debug::{to_repr}
 #derive(Eq, Debug)
 pub struct AgentComposerDraft {
   provider_id : String?
-  action_id : String
+  action : AgentAuthoringAction
   target : @app.AgentActionTargetDto?
   target_label : String?
   mutation_policy : @app.AgentMutationPolicyDto
@@ -125,11 +228,11 @@ pub extend AgentComposerDraft with Eq::{equal, not_equal}
 pub extend AgentComposerDraft with @debug.Debug::{to_repr}
 
 ///|
-/// Constructs an empty default composer draft pinned to `general` and `ReadOnly`.
+/// Constructs an empty default composer draft pinned to `General` and `ReadOnly`.
 pub fn AgentComposerDraft::initial() -> AgentComposerDraft {
   {
     provider_id: None,
-    action_id: "general",
+    action: General,
     target: None,
     target_label: None,
     mutation_policy: ReadOnly,
@@ -172,6 +275,7 @@ pub struct AgentsState {
   selected_session_id : String?
   records : ReadOnlyArray[(String, AgentSessionRecord)]
   next_read_generation : Int32
+  client_nonce : String
   next_client_request_seq : Int32
   composer : AgentComposerDraft
   follow_up_prompt : String
@@ -188,8 +292,18 @@ pub extend AgentsState with Eq::{equal, not_equal}
 pub extend AgentsState with @debug.Debug::{to_repr}
 
 ///|
-/// Initial closed `AgentsState`.
-pub fn AgentsState::initial() -> AgentsState {
+/// Initial closed `AgentsState`, scoped by a per-page-load `client_nonce`
+/// supplied by the browser shell so `client_request_id` never collides across
+/// reloads or tabs.
+pub fn AgentsState::initial(client_nonce~ : String = "default") -> AgentsState {
+  let clean_nonce = {
+    let trimmed = client_nonce.trim().to_owned()
+    if trimmed.is_empty() {
+      "default"
+    } else {
+      trimmed
+    }
+  }
   {
     open: false,
     return_focus_id: None,
@@ -204,6 +318,7 @@ pub fn AgentsState::initial() -> AgentsState {
     selected_session_id: None,
     records: [],
     next_read_generation: 1,
+    client_nonce: clean_nonce,
     next_client_request_seq: 1,
     composer: AgentComposerDraft::initial(),
     follow_up_prompt: "",
@@ -424,22 +539,37 @@ pub fn AgentsState::with_providers(
 }
 
 ///|
+fn cap_buffered_events(
+  events : Array[@app.AgentSessionEvent],
+) -> ReadOnlyArray[@app.AgentSessionEvent] {
+  if events.length() <= max_buffered_session_events {
+    ReadOnlyArray::from_array(events)
+  } else {
+    let start = events.length() - max_buffered_session_events
+    ReadOnlyArray::from_array(events[start:].to_owned())
+  }
+}
+
+///|
 /// Prepares a watermarked `read_agent_session` transition for `session_id`,
-/// incrementing `next_read_generation` and entering `Syncing(gen, [])`.
+/// incrementing `next_read_generation` and entering `Syncing`.
+///
+/// Only changes `selected_session_id` and `view` when `select` is `true` so
+/// background gap catch-up reads never hijack the currently viewed session.
 pub fn AgentsState::begin_session_read(
   self : AgentsState,
   session_id : String,
+  select~ : Bool = true,
+  gap_refetch~ : Bool = false,
   initial_buffered~ : ArrayView[@app.AgentSessionEvent] = [],
 ) -> (AgentsState, Int32) {
   let gen = self.next_read_generation
+  let buffered_events = cap_buffered_events(initial_buffered.to_owned())
   let base_record : AgentSessionRecord = match self.record_of(session_id) {
     Some(existing) =>
       {
         ..existing,
-        sync: Syncing(
-          read_generation=gen,
-          buffered_events=ReadOnlyArray::from_array(initial_buffered.to_owned()),
-        ),
+        sync: Syncing(read_generation=gen, buffered_events~, gap_refetch~),
       }
     None => {
       let summary : @app.AgentSessionSummaryDto = match
@@ -451,7 +581,7 @@ pub fn AgentsState::begin_session_read(
             provider_id: "",
             status: Uninitialized,
             mutation_policy: ReadOnly,
-            action_id: "general",
+            action_id: AgentAuthoringAction::General.wire_id(),
             workspace_id: "",
             turn_count: 0,
             active_turn_id: None,
@@ -463,20 +593,23 @@ pub fn AgentsState::begin_session_read(
       {
         summary,
         turns: [],
-        sync: Syncing(
-          read_generation=gen,
-          buffered_events=ReadOnlyArray::from_array(initial_buffered.to_owned()),
-        ),
+        sync: Syncing(read_generation=gen, buffered_events~, gap_refetch~),
         expanded_tools: [],
       }
     }
   }
-  let next = {
-    ..self,
-    selected_session_id: Some(session_id),
-    view: SessionTranscriptView(session_id),
-    next_read_generation: gen + 1,
-  }.with_record(session_id, base_record)
+  let next = if select {
+    {
+      ..self,
+      selected_session_id: Some(session_id),
+      view: SessionTranscriptView(session_id),
+      next_read_generation: gen + 1,
+    }.with_record(session_id, base_record)
+  } else {
+    { ..self, next_read_generation: gen + 1, }.with_record(
+      session_id, base_record,
+    )
+  }
   (next, gen)
 }
 
@@ -703,24 +836,30 @@ fn apply_event_to_record(
 }
 
 ///|
-/// Reconciles a `read_agent_session` reply gated on `(session_id, read_generation)`:
-/// - Obsolete replies whose `(session_id, read_generation)` do not match the
-///   currently selected session and active sync generation are discarded.
+/// Reconciles a `read_agent_session` reply gated strictly on that session
+/// record's `(session_id, read_generation)` (independent of which session is
+/// currently open in the drawer):
+/// - Obsolete replies whose `read_generation` does not match the record's
+///   active `Syncing` generation are discarded.
 /// - Matching replies replace the projected turns with `detail`, set
 ///   `applied_sequence = detail.last_committed_sequence`, sort buffered live
 ///   events by ascending `sequence`, skip every event with
-///   `sequence <= applied_sequence`, and apply strictly newer buffered events.
+///   `sequence <= applied_sequence`, and detect any sequence gap in the
+///   buffered stream — requesting at most ONE bounded catch-up read when a gap
+///   is discovered and `gap_refetch` has not yet been attempted.
 pub fn AgentsState::receive_session_detail(
   self : AgentsState,
   session_id : String,
   read_generation : Int32,
   detail : @app.AgentSessionDetailDto,
-) -> AgentsState {
-  guard self.selected_session_id == Some(session_id) else { return self }
-  guard self.record_of(session_id) is Some(existing) else { return self }
-  guard existing.sync is Syncing(read_generation=expected_gen, buffered_events~) &&
+) -> (AgentsState, (String, Int32)?) {
+  guard self.record_of(session_id) is Some(existing) else {
+    return (self, None)
+  }
+  guard existing.sync
+    is Syncing(read_generation=expected_gen, buffered_events~, gap_refetch~) &&
     expected_gen == read_generation else {
-    return self
+    return (self, None)
   }
   let mut record : AgentSessionRecord = {
     summary: detail.summary,
@@ -728,7 +867,7 @@ pub fn AgentsState::receive_session_detail(
     sync: Synced(
       read_generation~,
       applied_sequence=detail.last_committed_sequence,
-      gap_refetch_attempted=false,
+      gap_refetch_attempted=gap_refetch,
     ),
     expanded_tools: existing.expanded_tools,
   }
@@ -736,9 +875,25 @@ pub fn AgentsState::receive_session_detail(
   // Sort buffered live events in ascending sequence order and deduplicate against watermark.
   let sorted = buffered_events.iter().collect()
   sorted.sort_by((a, b) => a.sequence.compare(b.sequence))
-  for ev in sorted {
+  for i = 0; i < sorted.length(); i = i + 1 {
+    let ev = sorted[i]
     if ev.sequence <= applied_seq {
       continue
+    }
+    if ev.sequence > applied_seq + 1L && !gap_refetch {
+      // Gap found while replaying buffered events: trigger ONE bounded catch-up read
+      // without changing the selected session or drawer view.
+      let remaining = sorted[i:].to_owned()
+      let base_state = self
+        .with_record(session_id, record)
+        .upsert_session_summary(record.summary)
+      let (syncing_state, next_gen) = base_state.begin_session_read(
+        session_id,
+        select=false,
+        gap_refetch=true,
+        initial_buffered=remaining,
+      )
+      return (syncing_state, Some((session_id, next_gen)))
     }
     record = apply_event_to_record(record, ev)
     applied_seq = ev.sequence
@@ -748,106 +903,36 @@ pub fn AgentsState::receive_session_detail(
     sync: Synced(
       read_generation~,
       applied_sequence=applied_seq,
-      gap_refetch_attempted=false,
+      gap_refetch_attempted=gap_refetch,
     ),
   }
-  let mut next = self
+  let next = self
     .with_record(session_id, record)
     .upsert_session_summary(record.summary)
-  // Reconcile PendingReconciliation for a send_agent_turn on this session if the turn landed.
-  match next.submit {
-    PendingReconciliation(
-      client_request_id~,
-      is_start=false,
-      session_id=Some(pending_sid),
-      prior_turn_count~,
-      ..
-    ) if pending_sid == session_id =>
-      if record.summary.status is Running ||
-        record.turns.length() > prior_turn_count ||
-        record.summary.last_committed_sequence >
-        existing.summary.last_committed_sequence {
-        next = { ..next, submit: SubmitIdle, follow_up_prompt: "", }
-      } else {
-        next = {
-          ..next,
-          submit: ReconciledMissing(
-            client_request_id~,
-            is_start=false,
-            session_id=Some(session_id),
-            notice="Connection dropped before your follow-up turn was confirmed. Retry safely with the same request ID.",
-          ),
-        }
-      }
-    _ => ()
-  }
-  next
+  (next, None)
 }
 
 ///|
-/// Updates the sessions list and reconciles any `PendingReconciliation` for
-/// `start_agent_session` against the newly fetched sessions.
-/// Returns `(next_state, matched_new_session_id)`.
+/// Updates the sessions list after `list_agent_sessions`.
 pub fn AgentsState::with_sessions(
   self : AgentsState,
   sessions : ReadOnlyArray[@app.AgentSessionSummaryDto],
-) -> (AgentsState, String?) {
-  let base = {
-    ..self,
-    sessions,
-    sessions_loading: false,
-    sessions_error: None,
-  }
-  match base.submit {
-    PendingReconciliation(
-      client_request_id~,
-      is_start=true,
-      prior_session_ids~,
-      ..
-    ) => {
-      let newly_found = sessions
-        .iter()
-        .find_first(s => {
-          !prior_session_ids.contains(s.session_id) &&
-          s.action_id == base.composer.action_id
-        })
-      match newly_found {
-        Some(created) =>
-          (
-            {
-              ..base,
-              submit: SubmitIdle,
-              composer: { ..base.composer, prompt: "", validation_error: None, },
-            },
-            Some(created.session_id),
-          )
-        None =>
-          (
-            {
-              ..base,
-              submit: ReconciledMissing(
-                client_request_id~,
-                is_start=true,
-                session_id=None,
-                notice="Connection dropped before the new session was confirmed. Retry safely with the same request ID.",
-              ),
-            },
-            None,
-          )
-      }
-    }
-    _ => (base, None)
-  }
+) -> AgentsState {
+  { ..self, sessions, sessions_loading: false, sessions_error: None, }
 }
 
 ///|
-/// Allocates a deterministic client-side idempotency key (`client_request_id`)
-/// for `start_agent_session` or `send_agent_turn`.
+/// Allocates a page-load-unique idempotency key (`client_request_id`) for
+/// `start_agent_session` or `send_agent_turn`, combining the per-load
+/// `client_nonce` with a monotonic sequence counter.
 pub fn AgentsState::allocate_client_request_id(
   self : AgentsState,
 ) -> (AgentsState, String) {
   let seq = self.next_client_request_seq
-  ({ ..self, next_client_request_seq: seq + 1, }, "mc-web-req-\{seq}")
+  (
+    { ..self, next_client_request_seq: seq + 1, },
+    "mc-web-\{self.client_nonce}-\{seq}",
+  )
 }
 
 ///|
@@ -873,10 +958,10 @@ pub fn AgentsState::open_drawer(
 
 ///|
 /// Opens the Agent Sessions drawer directly in `ComposerView`, pre-bound to
-/// `(action_id, target, target_label)`.
+/// `(action, target, target_label)`.
 pub fn AgentsState::open_composer(
   self : AgentsState,
-  action_id~ : String,
+  action~ : AgentAuthoringAction,
   target~ : @app.AgentActionTargetDto?,
   target_label~ : String?,
   prompt~ : String = "",
@@ -901,7 +986,7 @@ pub fn AgentsState::open_composer(
     view: ComposerView,
     composer: {
       ..self.composer,
-      action_id,
+      action,
       target,
       target_label,
       mutation_policy: next_policy,
@@ -947,7 +1032,8 @@ pub fn AgentsState::prepare_rebase_prompt(
 ///
 /// Returns `(next_state, catchup_read)` where `catchup_read` is `Some((sid, gen))`
 /// when a sequence gap (`ev.sequence > applied_sequence + 1`) requires one
-/// bounded catch-up `read_agent_session`.
+/// bounded background catch-up `read_agent_session` (without switching the
+/// selected session or drawer view).
 pub fn AgentsState::receive_live_event(
   self : AgentsState,
   ev : @app.AgentSessionEvent,
@@ -976,8 +1062,8 @@ pub fn AgentsState::receive_live_event(
     }
     Some(record) =>
       match record.sync {
-        Syncing(read_generation~, buffered_events~) => {
-          // Buffer live events while snapshot read is in flight (deduplicating exact sequence).
+        Syncing(read_generation~, buffered_events~, gap_refetch~) => {
+          // Buffer live events while snapshot read is in flight (deduplicated & bounded).
           let already = buffered_events
             .iter()
             .any(b => b.sequence == ev.sequence)
@@ -990,7 +1076,8 @@ pub fn AgentsState::receive_live_event(
             ..record,
             sync: Syncing(
               read_generation~,
-              buffered_events=ReadOnlyArray::from_array(next_buf),
+              buffered_events=cap_buffered_events(next_buf),
+              gap_refetch~,
             ),
           }
           (self.with_record(sid, updated), None)
@@ -1000,10 +1087,14 @@ pub fn AgentsState::receive_live_event(
             return (self, None)
           }
           if ev.sequence > applied_sequence + 1L && !gap_refetch_attempted {
-            // Bounded single catch-up snapshot fetch on sequence gap!
-            let (syncing_state, gen) = self.begin_session_read(sid, initial_buffered=[
-              ev,
-            ])
+            // Bounded single catch-up snapshot fetch on sequence gap — background
+            // only so an unrelated session never hijacks the drawer!
+            let (syncing_state, gen) = self.begin_session_read(
+              sid,
+              select=false,
+              gap_refetch=true,
+              initial_buffered=[ev],
+            )
             return (syncing_state, Some((sid, gen)))
           }
           let updated_rec = apply_event_to_record(record, ev)
@@ -1026,24 +1117,13 @@ pub fn AgentsState::receive_live_event(
 }
 
 ///|
-/// Marks an active `Submitting` RPC as `PendingReconciliation(client_request_id)`
-/// when the transport drops before a reply arrives, preventing duplicate launches.
+/// Marks an active `Submitting(op~)` RPC as `PendingReconciliation(op~)`
+/// when the transport drops before a reply arrives, so reconnect replays the
+/// exact frozen request with the same `client_request_id` (deduplicated by the
+/// server).
 pub fn AgentsState::on_transport_dropped(self : AgentsState) -> AgentsState {
   let next_submit : AgentSubmitState = match self.submit {
-    Submitting(
-      client_request_id~,
-      is_start~,
-      session_id~,
-      prior_session_ids~,
-      prior_turn_count~,
-    ) =>
-      PendingReconciliation(
-        client_request_id~,
-        is_start~,
-        session_id~,
-        prior_session_ids~,
-        prior_turn_count~,
-      )
+    Submitting(op~) => PendingReconciliation(op~)
     other => other
   }
   {
@@ -1057,8 +1137,8 @@ pub fn AgentsState::on_transport_dropped(self : AgentsState) -> AgentsState {
 
 ///|
 /// Applies a typed `ApplyAgentProposalReply`, updating local proposal state on
-/// `Applied` / `AlreadyApplied` and surfacing non-fatal recovery guidance on
-/// `StaleConflict` or refusal variants.
+/// `Applied` / `AlreadyApplied` (across every cached session record) and
+/// surfacing non-fatal recovery guidance on `StaleConflict` or refusal variants.
 pub fn AgentsState::receive_apply_reply(
   self : AgentsState,
   reply : @app.ApplyAgentProposalReply,
@@ -1077,9 +1157,10 @@ pub fn AgentsState::receive_apply_reply(
         })
         next = next.with_record(session_id, { ..rec, turns: next_turns, })
       }
-    AlreadyApplied(proposal_id~, ..) =>
-      if next.selected_session_id is Some(sid) &&
-        next.record_of(sid) is Some(rec) {
+    AlreadyApplied(proposal_id~, ..) => {
+      let updated_records : Array[(String, AgentSessionRecord)] = []
+      for pair in next.records {
+        let (sid, rec) = pair
         let next_turns = rec.turns
           .iter()
           .map(t => {
@@ -1091,11 +1172,12 @@ pub fn AgentsState::receive_apply_reply(
             ),
           })
           .collect()
-        next = next.with_record(sid, {
-          ..rec,
-          turns: ReadOnlyArray::from_array(next_turns),
-        })
+        updated_records.push(
+          (sid, { ..rec, turns: ReadOnlyArray::from_array(next_turns), }),
+        )
       }
+      next = { ..next, records: ReadOnlyArray::from_array(updated_records), }
+    }
     StaleConflict(..)
     | BlockedByVerification(..)
     | NotFound(..)
@@ -1156,25 +1238,96 @@ pub fn kb_document_writable_path(
 }
 
 ///|
+/// Returns the exact reason why a Knowledge Base document cannot be directly
+/// authored (distinguishing mounted external bundles from read-only workspace
+/// bundles), or `None` when the document is writable.
+pub fn kb_document_write_block_reason(
+  kb : @app.WorkspaceKnowledge,
+  doc : @app.WireKnowledgeDocument,
+) -> (String, String)? {
+  guard kb_document_writable_path(kb, doc) is None else { return None }
+  match kb.bundles.iter().find_first(b => b.source.id == doc.bundle_id) {
+    Some(bundle) if bundle.source.container is Mount(_) =>
+      Some(
+        (
+          "mounted", "Mounted documents are read-only; start a General session to inspect",
+        ),
+      )
+    _ =>
+      Some(
+        (
+          "readonly", "Read-only workspace documents cannot be authored directly; start a General session to inspect",
+        ),
+      )
+  }
+}
+
+///|
+fn looks_like_rule_file_path(raw : String) -> Bool {
+  let trimmed = raw.trim().to_owned()
+  !trimmed.is_empty() &&
+  (
+    trimmed.has_suffix(".yaml") ||
+    trimmed.has_suffix(".yml") ||
+    trimmed.has_suffix(".rego")
+  )
+}
+
+///|
 /// Resolves the editable workspace-relative path of a `WirePolicy` when it is
 /// an editable workspace rule pack or standalone Rego policy, returning `None`
-/// for built-in rule sets, gates, profiles, and read-only configuration layers.
-pub fn editable_rule_pack_path(policy : @app.WirePolicy) -> String? {
+/// for built-in rule sets, gates, profiles, mounted/read-only bundle layers,
+/// and entries without a real rule file path.
+pub fn editable_rule_pack_path(
+  policy : @app.WirePolicy,
+  kb~ : @app.WorkspaceKnowledge? = None,
+) -> String? {
   guard policy.kind is (RulePack | RegoPolicy) else { return None }
+  match (policy.layer, kb) {
+    (BundleLayer(label~), Some(knowledge)) => {
+      let matching_bundle = knowledge.bundles
+        .iter()
+        .find_first(b => {
+          policy.in_bundle_plans.contains(b.source.id) ||
+          b.source.name.to_string() == label ||
+          b.title == label
+        })
+      match matching_bundle {
+        Some(bundle) if !(bundle.source.container is Workspace &&
+          bundle.source.access is ReadWrite) => return None
+        _ => ()
+      }
+    }
+    _ => ()
+  }
   match policy.files.bind(files => files.get(0)) {
-    Some(path) if !path.trim().is_empty() => Some(path)
+    Some(path) if looks_like_rule_file_path(path) => Some(path)
     _ =>
       match policy.file {
-        Some(TooLarge(path~, ..)) | Some(Unreadable(path~, ..)) if !path
-          .trim()
-          .is_empty() => Some(path)
-        _ =>
-          if !policy.name.trim().is_empty() {
-            Some(policy.name)
-          } else {
-            None
-          }
+        Some(TooLarge(path~, ..)) | Some(Unreadable(path~, ..)) if looks_like_rule_file_path(
+            path,
+          ) => Some(path)
+        Some(Read(..)) if looks_like_rule_file_path(policy.name) =>
+          Some(policy.name)
+        _ => None
       }
+  }
+}
+
+///|
+/// Returns whether `target` is compatible with authoring action `action`.
+fn target_compatible_with_action(
+  action : AgentAuthoringAction,
+  target : @app.AgentActionTargetDto?,
+) -> Bool {
+  match (action, target) {
+    (General, Some(WorkspaceTarget(_)) | None) => true
+    (AuthorDocument, Some(DocumentPath(..) | ResourceTarget(..) | PartRange(..))
+    ) => true
+    (ResolveFindings, Some(FindingRef(..))) => true
+    (AuthorDataDictionary, Some(DictionaryTarget(..))) => true
+    (AuthorRegoRule, Some(RulePackTarget(..))) => true
+    _ => false
   }
 }
 
@@ -1187,15 +1340,16 @@ pub fn Model::active_agent_workspace_id(self : Model) -> String? {
 ///|
 /// Resolves the supported editable contextual target for the currently active
 /// view when invoking `Enlist Agent` from the Command Palette. Falls back to
-/// `("general", Some(WorkspaceTarget(..)), None)` whenever the active view has
+/// `(General, Some(WorkspaceTarget(..)), None)` whenever the active view has
 /// a read-only/mounted document, built-in rule set, or no editable target.
 pub fn Model::active_contextual_enlist_target(
   self : Model,
-) -> (String, @app.AgentActionTargetDto?, String?) {
+) -> (AgentAuthoringAction, @app.AgentActionTargetDto?, String?) {
   guard self.active_workspace_value() is Some(ws) else {
-    return ("general", None, None)
+    return (General, None, None)
   }
   let ws_id = ws.id.to_string()
+  let kb_opt = self.active_live_knowledge()
   match self.perspective {
     Review =>
       if self.review_surface is ReviewReader &&
@@ -1203,20 +1357,20 @@ pub fn Model::active_contextual_enlist_target(
         match self.open_review_document(intent) {
           Some(doc) if !doc.path.trim().is_empty() =>
             (
-              "author-document",
+              AuthorDocument,
               Some(DocumentPath(workspace_id=ws_id, path=doc.path)),
               Some(doc.title),
             )
-          _ => ("general", Some(WorkspaceTarget(workspace_id=ws_id)), None)
+          _ => (General, Some(WorkspaceTarget(workspace_id=ws_id)), None)
         }
       } else {
-        ("general", Some(WorkspaceTarget(workspace_id=ws_id)), None)
+        (General, Some(WorkspaceTarget(workspace_id=ws_id)), None)
       }
     Knowledge =>
       match self.knowledge_view {
         Dictionary =>
           (
-            "author-data-dictionary",
+            AuthorDataDictionary,
             Some(
               DictionaryTarget(
                 workspace_id=ws_id,
@@ -1236,15 +1390,14 @@ pub fn Model::active_contextual_enlist_target(
               }) {
               Some((doc, path)) =>
                 (
-                  "author-document",
+                  AuthorDocument,
                   Some(DocumentPath(workspace_id=ws_id, path~)),
                   Some(doc.title),
                 )
-              None =>
-                ("general", Some(WorkspaceTarget(workspace_id=ws_id)), None)
+              None => (General, Some(WorkspaceTarget(workspace_id=ws_id)), None)
             }
           } else {
-            ("general", Some(WorkspaceTarget(workspace_id=ws_id)), None)
+            (General, Some(WorkspaceTarget(workspace_id=ws_id)), None)
           }
         Rules =>
           match
@@ -1252,20 +1405,20 @@ pub fn Model::active_contextual_enlist_target(
             .known_rule_plan()
             .bind(plan => selected_policy_entry(plan, self.rule_plans.policy)) {
             Some(policy) =>
-              match editable_rule_pack_path(policy) {
+              match editable_rule_pack_path(policy, kb=kb_opt) {
                 Some(pack_path) =>
                   (
-                    "author-rego-rule",
+                    AuthorRegoRule,
                     Some(RulePackTarget(workspace_id=ws_id, pack_path~)),
                     Some(policy.name),
                   )
                 None =>
-                  ("general", Some(WorkspaceTarget(workspace_id=ws_id)), None)
+                  (General, Some(WorkspaceTarget(workspace_id=ws_id)), None)
               }
-            None => ("general", Some(WorkspaceTarget(workspace_id=ws_id)), None)
+            None => (General, Some(WorkspaceTarget(workspace_id=ws_id)), None)
           }
       }
-    Plan | Build => ("general", Some(WorkspaceTarget(workspace_id=ws_id)), None)
+    Plan | Build => (General, Some(WorkspaceTarget(workspace_id=ws_id)), None)
   }
 }
 
@@ -1310,7 +1463,7 @@ fn Model::open_agent_sessions(
 /// Opens the Agent Sessions drawer in composer mode pre-bound to a target.
 fn Model::open_agent_composer(
   self : Model,
-  action_id~ : String,
+  action~ : AgentAuthoringAction,
   target~ : @app.AgentActionTargetDto?,
   target_label~ : String?,
   prompt~ : String = "",
@@ -1318,7 +1471,7 @@ fn Model::open_agent_composer(
 ) -> (Model, Array[Effect]) {
   let was_open = self.agents.open
   let next_agents = self.agents.open_composer(
-    action_id~,
+    action~,
     target~,
     target_label~,
     prompt~,
@@ -1352,13 +1505,32 @@ fn Model::close_agent_drawer(self : Model) -> (Model, Array[Effect]) {
 }
 
 ///|
-/// Validates provider availability & `effective_allowed_mutations`, guards
-/// against duplicate submissions, and emits `StartAgentSession` with a
-/// deterministic `client_request_id`.
-fn Model::submit_agent_start(
+/// Replays an already-frozen `AgentSubmitOp` with its original
+/// `client_request_id`, relying on server-side durable idempotency so a
+/// submission can never be duplicated across reconnects or manual retries.
+fn Model::replay_frozen_submit(
   self : Model,
-  reuse_request_id~ : String? = None,
+  op : AgentSubmitOp,
 ) -> (Model, Array[Effect]) {
+  guard self.connection is Connected else { return (self, []) }
+  let req_id = op.client_request_id()
+  let next_agents : AgentsState = {
+    ..self.agents,
+    submit: Submitting(op~),
+    notice: None,
+  }
+  let effect : Effect = match op {
+    StartOp(request~) => Call(StartAgentSession(req_id, request))
+    TurnOp(request~, ..) => Call(SendAgentTurn(req_id, request))
+  }
+  ({ ..self, agents: next_agents, }, [effect])
+}
+
+///|
+/// Validates provider availability & `effective_allowed_mutations`, guards
+/// against duplicate submissions, freezes the request payload with a unique
+/// `client_request_id`, and emits `StartAgentSession`.
+fn Model::submit_agent_start(self : Model) -> (Model, Array[Effect]) {
   guard self.connection is Connected else {
     return (
       {
@@ -1374,9 +1546,7 @@ fn Model::submit_agent_start(
       [],
     )
   }
-  guard !(self.agents.submit is (Submitting(..) | PendingReconciliation(..))) else {
-    return (self, [])
-  }
+  guard self.agents.submit is SubmitIdle else { return (self, []) }
   guard self.active_agent_workspace_id() is Some(workspace_id) else {
     return (
       {
@@ -1466,13 +1636,7 @@ fn Model::submit_agent_start(
         [],
       )
   }
-  let (agents_with_id, client_request_id) = match reuse_request_id {
-    Some(existing) => (self.agents, existing)
-    None => self.agents.allocate_client_request_id()
-  }
-  let prior_session_ids = ReadOnlyArray::from_array(
-    agents_with_id.sessions.iter().map(s => s.session_id).collect(),
-  )
+  let (agents_with_id, client_request_id) = self.agents.allocate_client_request_id()
   let model_opt : String? = {
     let trimmed = draft.model.trim().to_owned()
     if trimmed.is_empty() {
@@ -1485,75 +1649,55 @@ fn Model::submit_agent_start(
     Some(t) => Some(t)
     None => Some(WorkspaceTarget(workspace_id~))
   }
-  let req : @app.StartAgentSessionRequest = {
+  let request : @app.StartAgentSessionRequest = {
     provider_id: draft.provider_id,
     workspace_id,
     prompt,
     mutation_policy: Some(draft.mutation_policy),
     model: model_opt,
     client_request_id: Some(client_request_id),
-    action: Some(draft.action_id),
+    action: Some(draft.action.wire_id()),
     target,
   }
+  let op : AgentSubmitOp = StartOp(request~)
   let next_agents : AgentsState = {
     ..agents_with_id,
     composer: { ..draft, validation_error: None, },
-    submit: Submitting(
-      client_request_id~,
-      is_start=true,
-      session_id=None,
-      prior_session_ids~,
-      prior_turn_count=0,
-    ),
+    submit: Submitting(op~),
     notice: None,
   }
   (
     { ..self, agents: next_agents, },
-    [Call(StartAgentSession(client_request_id, req))],
+    [Call(StartAgentSession(client_request_id, request))],
   )
 }
 
 ///|
-/// Submits a follow-up turn to an existing durable session with idempotent
-/// `client_request_id` tracking.
+/// Freezes and submits a follow-up turn to an existing durable session with
+/// idempotent `client_request_id` tracking.
 fn Model::submit_agent_turn(
   self : Model,
   session_id : String,
-  reuse_request_id~ : String? = None,
 ) -> (Model, Array[Effect]) {
   guard self.connection is Connected else { return (self, []) }
-  guard !(self.agents.submit is (Submitting(..) | PendingReconciliation(..))) else {
-    return (self, [])
-  }
+  guard self.agents.submit is SubmitIdle else { return (self, []) }
   let prompt = self.agents.follow_up_prompt.trim().to_owned()
   guard !prompt.is_empty() else { return (self, []) }
-  let (agents_with_id, client_request_id) = match reuse_request_id {
-    Some(existing) => (self.agents, existing)
-    None => self.agents.allocate_client_request_id()
-  }
-  let prior_turn_count : Int32 = match agents_with_id.record_of(session_id) {
-    Some(rec) => rec.turns.length()
-    None => 0
-  }
-  let req : @app.SendAgentTurnRequest = {
+  let (agents_with_id, client_request_id) = self.agents.allocate_client_request_id()
+  let request : @app.SendAgentTurnRequest = {
     session_id,
     prompt,
     client_request_id: Some(client_request_id),
   }
+  let op : AgentSubmitOp = TurnOp(session_id~, request~)
   let next_agents : AgentsState = {
     ..agents_with_id,
-    submit: Submitting(
-      client_request_id~,
-      is_start=false,
-      session_id=Some(session_id),
-      prior_session_ids=[],
-      prior_turn_count~,
-    ),
+    submit: Submitting(op~),
     notice: None,
   }
   (
     { ..self, agents: next_agents, },
-    [Call(SendAgentTurn(client_request_id, req))],
+    [Call(SendAgentTurn(client_request_id, request))],
   )
 }
 
@@ -1625,27 +1769,37 @@ fn Model::handle_agent_proposal_applied(
 
 ///|
 /// Reconciles Agent Sessions state on SignalR reconnect (`ConnectionChanged(Connected)`).
+/// Any `PendingReconciliation(op~)` is automatically re-dispatched with its exact
+/// frozen `client_request_id` so the server deduplicates idempotently without
+/// ever guessing from session lists or turn counts.
 fn Model::reconcile_agents_on_connect(self : Model) -> (Model, Array[Effect]) {
   let needs_reconcile = self.agents.open ||
     self.agents.submit is PendingReconciliation(..)
   guard needs_reconcile else { return (self, []) }
-  let (next, effects) = self.ensure_agent_catalog(force=true)
+  let (after_catalog, catalog_effects) = self.ensure_agent_catalog(force=true)
+  let effects : Array[Effect] = [..catalog_effects]
+  let mut next = after_catalog
+  match next.agents.submit {
+    PendingReconciliation(op~) => {
+      let (replayed, replay_effects) = next.replay_frozen_submit(op)
+      next = replayed
+      for eff in replay_effects {
+        effects.push(eff)
+      }
+    }
+    _ => ()
+  }
   match next.agents.selected_session_id {
     Some(sid) => {
       let (next_agents, gen) = next.agents.begin_session_read(sid)
-      (
-        { ..next, agents: next_agents, },
-        [
-          ..effects,
-          Call(
-            ReadAgentSession(sid, gen, {
-              session_id: sid,
-              after_sequence: None,
-            }),
-          ),
-        ],
+      next = { ..next, agents: next_agents, }
+      effects.push(
+        Call(
+          ReadAgentSession(sid, gen, { session_id: sid, after_sequence: None, }),
+        ),
       )
     }
-    None => (next, effects)
+    None => ()
   }
+  (next, effects)
 }

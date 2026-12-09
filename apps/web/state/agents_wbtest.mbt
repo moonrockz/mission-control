@@ -356,7 +356,7 @@ test "late VerificationAttached routes strictly to owning turn A after turn B st
 }
 
 ///|
-test "dropped start_agent_session enters PendingReconciliation and retries safely with same client_request_id" {
+test "dropped start_agent_session replays exact frozen request on reconnect and supports safe manual retry" {
   let (m0, _, _) = agent_test_model()
   let claude = sample_provider(
     id="claude",
@@ -370,44 +370,265 @@ test "dropped start_agent_session enters PendingReconciliation and retries safel
   let (m4, e_start) = step(m3, AgentStartSubmitted)
   let first_calls = server_calls_of(e_start)
   assert_eq(first_calls.length(), 1)
-  let req_id1 = match first_calls[0] {
+  let (req_id1, req1) = match first_calls[0] {
     StartAgentSession(rid, req) => {
       assert_eq(req.client_request_id, Some(rid))
-      rid
+      (rid, req)
     }
     _ => panic()
   }
-  // Duplicate submit while Submitting emits nothing.
+  // Duplicate submit while Submitting emits nothing; edits are locked while pending.
   let (m5, e_dup) = step(m4, AgentStartSubmitted)
   assert_eq(server_calls_of(e_dup).length(), 0)
-  // Transport drops before reply arrives -> PendingReconciliation.
-  let (m6, _) = step(m5, ConnectionChanged(Reconnecting))
+  let (m5b, _) = step(m5, AgentComposerPromptTyped("Tampered prompt"))
+  assert_eq(m5b.agents.composer.prompt, "Audit EARS requirements")
+  // Transport drops before reply arrives -> PendingReconciliation(StartOp).
+  let (m6, _) = step(m5b, ConnectionChanged(Reconnecting))
   assert_true(
-    m6.agents.submit is PendingReconciliation(client_request_id=rid, ..) &&
-    rid == req_id1,
+    m6.agents.submit is PendingReconciliation(op=StartOp(request~)) &&
+    request == req1,
   )
-  // Reconnect triggers list_agent_sessions reconciliation.
+  // Reconnect automatically replays the EXACT frozen request with the SAME client_request_id!
   let (m7, e_reconn) = step(m6, ConnectionChanged(Connected))
   assert_true(
-    server_calls_of(e_reconn).iter().any(c => c is ListAgentSessions(_)),
+    server_calls_of(e_reconn)
+    .iter()
+    .any(c => c is StartAgentSession(rid, req) && rid == req_id1 && req == req1),
   )
-  // Server reports no new session committed -> transitions to ReconciledMissing.
-  let (m8, _) = step(m7, AgentSessionsLoaded([]))
+  // If that replay hits a transport timeout while still Connected -> ReconciledMissing (never SubmitIdle!).
+  let (m8, _) = step(
+    m7,
+    AgentStartFailed(req_id1, Transport("request timed out")),
+  )
   assert_true(
-    m8.agents.submit is ReconciledMissing(client_request_id=rid, ..) &&
-    rid == req_id1,
+    m8.agents.submit is ReconciledMissing(op=StartOp(request~), ..) &&
+    request == req1,
   )
-  // Safe retry reuses the EXACT SAME client_request_id!
-  let (_, e_retry) = step(m8, AgentRetrySubmit)
+  // Safe manual retry reuses the EXACT SAME frozen request & client_request_id!
+  let (m9, e_retry) = step(m8, AgentRetrySubmit)
   let retry_calls = server_calls_of(e_retry)
   assert_eq(retry_calls.length(), 1)
   match retry_calls[0] {
     StartAgentSession(rid2, req2) => {
       assert_eq(rid2, req_id1)
-      assert_eq(req2.client_request_id, Some(req_id1))
+      assert_eq(req2, req1)
     }
     _ => panic()
   }
+  // Remote server refusal clears back to SubmitIdle with the server's error message.
+  let (m10, _) = step(
+    m9,
+    AgentStartFailed(req_id1, RemoteRefusal("Policy rejected")),
+  )
+  assert_eq(m10.agents.submit, SubmitIdle)
+  assert_eq(m10.agents.composer.validation_error, Some("Policy rejected"))
+}
+
+///|
+test "distinct page-load client_nonce values yield distinct client_request_id values" {
+  let (_, id_a) = AgentsState::initial(client_nonce="tab-aaa").allocate_client_request_id()
+  let (_, id_b) = AgentsState::initial(client_nonce="tab-bbb").allocate_client_request_id()
+  assert_not_eq(id_a, id_b)
+  assert_true(id_a.contains("tab-aaa"))
+  assert_true(id_b.contains("tab-bbb"))
+}
+
+///|
+test "background session gap catch-up does not hijack drawer or cancel selected session read" {
+  let (m0, _, ws_id) = agent_test_model()
+  let (m1, _) = step(m0, ActionChosen(OpenAgentSessions))
+  // Load and sync session A first.
+  let (m2, e_a) = step(m1, AgentSessionSelected("sess-A"))
+  let gen_a = match
+    server_calls_of(e_a)
+    .iter()
+    .find_first(c => c is ReadAgentSession("sess-A", _, _)) {
+    Some(ReadAgentSession(_, g, _)) => g
+    _ => panic()
+  }
+  let detail_a : @app.AgentSessionDetailDto = {
+    summary: sample_summary(
+      session_id="sess-A",
+      workspace_id=ws_id.to_string(),
+      status=Running,
+      last_committed_sequence=2L,
+    ),
+    turns: [],
+    last_committed_sequence: 2L,
+    events: [],
+  }
+  let (m3, _) = step(m2, AgentSessionRead("sess-A", gen_a, detail_a))
+  // Now select session B; its read is in flight!
+  let (m4, e_b) = step(m3, AgentSessionSelected("sess-B"))
+  let gen_b = match
+    server_calls_of(e_b)
+    .iter()
+    .find_first(c => c is ReadAgentSession("sess-B", _, _)) {
+    Some(ReadAgentSession(_, g, _)) => g
+    _ => panic()
+  }
+  assert_eq(m4.agents.selected_session_id, Some("sess-B"))
+  assert_eq(m4.agents.view, SessionTranscriptView("sess-B"))
+  // Background session A receives a gapped live event (seq 5 > 2 + 1).
+  let (m5, e_gap) = step(
+    m4,
+    AgentSessionEventReceived({
+      session_id: "sess-A",
+      sequence: 5L,
+      turn_id: Some("t1"),
+      payload: TextDelta(turn_id="t1", text="gap"),
+    }),
+  )
+  // Drawer MUST remain on session B, and background catch-up read for A is emitted!
+  assert_eq(m5.agents.selected_session_id, Some("sess-B"))
+  assert_eq(m5.agents.view, SessionTranscriptView("sess-B"))
+  let gen_a_gap = match
+    server_calls_of(e_gap)
+    .iter()
+    .find_first(c => c is ReadAgentSession("sess-A", _, _)) {
+    Some(ReadAgentSession(_, g, _)) => g
+    _ => panic()
+  }
+  // Session B's in-flight read completes cleanly AND background session A's catch-up read completes cleanly!
+  let detail_b : @app.AgentSessionDetailDto = {
+    summary: sample_summary(
+      session_id="sess-B",
+      workspace_id=ws_id.to_string(),
+      status=Ready,
+      last_committed_sequence=1L,
+    ),
+    turns: [],
+    last_committed_sequence: 1L,
+    events: [],
+  }
+  let (m6, _) = step(m5, AgentSessionRead("sess-B", gen_b, detail_b))
+  assert_true(m6.agents.record_of("sess-B").unwrap().sync is Synced(..))
+  let (m7, _) = step(
+    m6,
+    AgentSessionRead("sess-A", gen_a_gap, {
+      ..detail_a,
+      last_committed_sequence: 4L,
+    }),
+  )
+  assert_eq(
+    m7.agents.record_of("sess-A").unwrap().sync,
+    Synced(
+      read_generation=gen_a_gap,
+      applied_sequence=5L,
+      gap_refetch_attempted=true,
+    ),
+  )
+  // Drawer STILL stays on session B!
+  assert_eq(m7.agents.selected_session_id, Some("sess-B"))
+}
+
+///|
+test "buffered gap during snapshot replay triggers one bounded catch-up read" {
+  let (st0, gen1) = AgentsState::initial().begin_session_read("sess-buf")
+  // Live event seq 5 arrives while snapshot at seq 2 is still in flight (missing seq 3 & 4).
+  let (st1, _) = st0.receive_live_event({
+    session_id: "sess-buf",
+    sequence: 5L,
+    turn_id: Some("t1"),
+    payload: TextDelta(turn_id="t1", text="end"),
+  })
+  let snap1 : @app.AgentSessionDetailDto = {
+    summary: sample_summary(
+      session_id="sess-buf",
+      workspace_id="urn:mc:ws:w-1",
+      status=Running,
+      last_committed_sequence=2L,
+    ),
+    turns: [],
+    last_committed_sequence: 2L,
+    events: [],
+  }
+  let (st2, catchup1) = st1.receive_session_detail("sess-buf", gen1, snap1)
+  assert_true(catchup1 is Some(("sess-buf", _)))
+  let gen2 = catchup1.unwrap().1
+  // Even if the bounded retry snapshot still has a gap, it will NOT loop a second time!
+  let (st3, catchup2) = st2.receive_session_detail("sess-buf", gen2, snap1)
+  assert_eq(catchup2, None)
+  assert_eq(
+    st3.record_of("sess-buf").unwrap().sync,
+    Synced(
+      read_generation=gen2,
+      applied_sequence=5L,
+      gap_refetch_attempted=true,
+    ),
+  )
+}
+
+///|
+test "contextual enlist action restores focus to invoking trigger_id on Escape" {
+  let (m0, _, ws_id) = agent_test_model()
+  let (m1, _) = step(
+    m0,
+    ActionChosen(
+      EnlistDocument(
+        workspace_id=ws_id.to_string(),
+        path="openspec/specs/sample/spec.md",
+        label="Sample Spec",
+        trigger_id=Some("mc-enlist-review-doc"),
+      ),
+    ),
+  )
+  assert_true(m1.agents.open)
+  assert_eq(m1.agents.return_focus_id, Some("mc-enlist-review-doc"))
+  let (m2, e_close) = step(m1, AgentDrawerClosed)
+  assert_false(m2.agents.open)
+  assert_true(e_close.contains(FocusElementId("mc-enlist-review-doc")))
+}
+
+///|
+test "editable_rule_pack_path rejects display-name fallback and mounted bundle layers" {
+  let mount_src = @app.SourceId("urn:mc:src:mount-1")
+  let ws_id = @app.WorkspaceId("urn:mc:ws:w-1")
+  let kb_with_mount : @app.WorkspaceKnowledge = {
+    workspace: ws_id,
+    bundles: [
+      {
+        source: {
+          id: mount_src,
+          name: @app.SourceName("shared-mount"),
+          kind: Folder,
+          container: Mount(mount_src),
+          location: Root,
+          path: "/external/shared",
+          access: ReadOnly,
+          status: Available,
+          found_by: [],
+        },
+        title: "Shared Mount",
+        description: "",
+        document_count: 0,
+      },
+    ],
+    documents: [],
+    problems: [],
+  }
+  let mounted_pack : @app.WirePolicy = {
+    key: "bundle:shared-mount:pack",
+    name: "Shared Pack",
+    kind: RulePack,
+    layer: BundleLayer(label="shared-mount"),
+    declared_rule_count: 1,
+    change_count: None,
+    files: Some(["rules/shared.yaml"]),
+    rules_can_have_weight: false,
+    replaces_scoring: [],
+    in_root_plan: false,
+    in_bundle_plans: [mount_src],
+    file: None,
+  }
+  assert_eq(editable_rule_pack_path(mounted_pack, kb=Some(kb_with_mount)), None)
+  let no_files_pack : @app.WirePolicy = {
+    ..mounted_pack,
+    layer: PolicyRoot,
+    files: None,
+    in_bundle_plans: [],
+  }
+  assert_eq(editable_rule_pack_path(no_files_pack), None)
 }
 
 ///|

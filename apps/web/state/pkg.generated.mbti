@@ -74,7 +74,7 @@ pub fn diagnostics_splitter_key(key~ : String, shift~ : Bool, DiagnosticsHeight)
 
 pub fn doc_content(ReviewDocId, WorkflowItem) -> DocContent
 
-pub fn editable_rule_pack_path(@app.WirePolicy) -> String?
+pub fn editable_rule_pack_path(@app.WirePolicy, kb? : @app.WorkspaceKnowledge?) -> String?
 
 pub fn finds(String, String, Array[String]) -> Bool
 
@@ -103,6 +103,8 @@ pub fn kb_document(KbDocId) -> KbDocument
 pub fn kb_document_path(@app.WorkspaceKnowledge, @app.WireKnowledgeDocument) -> OpenCommentDocument?
 
 pub fn kb_document_writable_path(@app.WorkspaceKnowledge, @app.WireKnowledgeDocument) -> String?
+
+pub fn kb_document_write_block_reason(@app.WorkspaceKnowledge, @app.WireKnowledgeDocument) -> (String, String)?
 
 pub fn kb_documents() -> ReadOnlyArray[KbDocument]
 
@@ -395,10 +397,10 @@ pub(all) enum Action {
   OpenAgentSessions
   EnlistAgent
   ToggleAgentDrawer
-  EnlistDocument(workspace_id~ : String, path~ : String, label~ : String)
-  EnlistFinding(workspace_id~ : String, document_path~ : String, document_fingerprint~ : String, rule_id~ : String, part_id_or_ordinal~ : String, occurrence_index~ : Int32, label~ : String)
-  EnlistDictionary(workspace_id~ : String, graph_id~ : String?, label~ : String)
-  EnlistRulePack(workspace_id~ : String, pack_path~ : String, label~ : String)
+  EnlistDocument(workspace_id~ : String, path~ : String, label~ : String, trigger_id~ : String?)
+  EnlistFinding(workspace_id~ : String, document_path~ : String, document_fingerprint~ : String, rule_id~ : String, part_id_or_ordinal~ : String, occurrence_index~ : Int32, label~ : String, trigger_id~ : String?)
+  EnlistDictionary(workspace_id~ : String, graph_id~ : String?, label~ : String, trigger_id~ : String?)
+  EnlistRulePack(workspace_id~ : String, pack_path~ : String, label~ : String, trigger_id~ : String?)
   SetPrimarySidebar(PrimarySidebar)
   ToggleNavigationPane(NavigationPane)
   ToggleInspectorPane(CompanionPanel)
@@ -514,9 +516,25 @@ pub fn AgentApplyStatus::not_equal(Self, Self) -> Bool
 pub fn AgentApplyStatus::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum AgentAuthoringAction {
+  General
+  AuthorDocument
+  ResolveFindings
+  AuthorDataDictionary
+  AuthorRegoRule
+}
+pub fn AgentAuthoringAction::all() -> ReadOnlyArray[Self]
+pub fn AgentAuthoringAction::display_name(Self) -> String
+pub fn AgentAuthoringAction::equal(Self, Self) -> Bool
+pub fn AgentAuthoringAction::not_equal(Self, Self) -> Bool
+pub fn AgentAuthoringAction::of_wire_id(String) -> Self?
+pub fn AgentAuthoringAction::to_repr(Self) -> @debug.Repr
+pub fn AgentAuthoringAction::wire_id(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub struct AgentComposerDraft {
   provider_id : String?
-  action_id : String
+  action : AgentAuthoringAction
   target : @app.AgentActionTargetDto?
   target_label : String?
   mutation_policy : @app.AgentMutationPolicyDto
@@ -540,6 +558,16 @@ pub fn AgentDrawerView::not_equal(Self, Self) -> Bool
 pub fn AgentDrawerView::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum AgentRpcFailure {
+  Transport(String)
+  RemoteRefusal(String)
+}
+pub fn AgentRpcFailure::equal(Self, Self) -> Bool
+pub fn AgentRpcFailure::message(Self) -> String
+pub fn AgentRpcFailure::not_equal(Self, Self) -> Bool
+pub fn AgentRpcFailure::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct AgentSessionRecord {
   summary : @app.AgentSessionSummaryDto
   turns : ReadOnlyArray[@app.AgentTurnViewDto]
@@ -553,7 +581,7 @@ pub fn AgentSessionRecord::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum AgentSessionSyncState {
   NotLoaded
-  Syncing(read_generation~ : Int32, buffered_events~ : ReadOnlyArray[@app.AgentSessionEvent])
+  Syncing(read_generation~ : Int32, buffered_events~ : ReadOnlyArray[@app.AgentSessionEvent], gap_refetch~ : Bool)
   Synced(read_generation~ : Int32, applied_sequence~ : Int64, gap_refetch_attempted~ : Bool)
   LoadFailed(read_generation~ : Int32, reason~ : String)
 }
@@ -562,11 +590,21 @@ pub fn AgentSessionSyncState::not_equal(Self, Self) -> Bool
 pub fn AgentSessionSyncState::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum AgentSubmitOp {
+  StartOp(request~ : @app.StartAgentSessionRequest)
+  TurnOp(session_id~ : String, request~ : @app.SendAgentTurnRequest)
+}
+pub fn AgentSubmitOp::client_request_id(Self) -> String
+pub fn AgentSubmitOp::equal(Self, Self) -> Bool
+pub fn AgentSubmitOp::not_equal(Self, Self) -> Bool
+pub fn AgentSubmitOp::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum AgentSubmitState {
   SubmitIdle
-  Submitting(client_request_id~ : String, is_start~ : Bool, session_id~ : String?, prior_session_ids~ : ReadOnlyArray[String], prior_turn_count~ : Int32)
-  PendingReconciliation(client_request_id~ : String, is_start~ : Bool, session_id~ : String?, prior_session_ids~ : ReadOnlyArray[String], prior_turn_count~ : Int32)
-  ReconciledMissing(client_request_id~ : String, is_start~ : Bool, session_id~ : String?, notice~ : String)
+  Submitting(op~ : AgentSubmitOp)
+  PendingReconciliation(op~ : AgentSubmitOp)
+  ReconciledMissing(op~ : AgentSubmitOp, notice~ : String)
 }
 pub fn AgentSubmitState::equal(Self, Self) -> Bool
 pub fn AgentSubmitState::not_equal(Self, Self) -> Bool
@@ -587,6 +625,7 @@ pub struct AgentsState {
   selected_session_id : String?
   records : ReadOnlyArray[(String, AgentSessionRecord)]
   next_read_generation : Int32
+  client_nonce : String
   next_client_request_seq : Int32
   composer : AgentComposerDraft
   follow_up_prompt : String
@@ -597,27 +636,27 @@ pub struct AgentsState {
 }
 pub fn AgentsState::active_record(Self) -> AgentSessionRecord?
 pub fn AgentsState::allocate_client_request_id(Self) -> (Self, String)
-pub fn AgentsState::begin_session_read(Self, String, initial_buffered? : ArrayView[@app.AgentSessionEvent]) -> (Self, Int32)
+pub fn AgentsState::begin_session_read(Self, String, select? : Bool, gap_refetch? : Bool, initial_buffered? : ArrayView[@app.AgentSessionEvent]) -> (Self, Int32)
 pub fn AgentsState::close_drawer(Self) -> (Self, String?)
 pub fn AgentsState::effective_policies_for(Self, String?) -> ReadOnlyArray[@app.AgentMutationPolicyDto]
 pub fn AgentsState::equal(Self, Self) -> Bool
-pub fn AgentsState::initial() -> Self
+pub fn AgentsState::initial(client_nonce? : String) -> Self
 pub fn AgentsState::not_equal(Self, Self) -> Bool
 pub fn AgentsState::on_transport_dropped(Self) -> Self
-pub fn AgentsState::open_composer(Self, action_id~ : String, target~ : @app.AgentActionTargetDto?, target_label~ : String?, prompt? : String, return_focus_id~ : String?) -> Self
+pub fn AgentsState::open_composer(Self, action~ : AgentAuthoringAction, target~ : @app.AgentActionTargetDto?, target_label~ : String?, prompt? : String, return_focus_id~ : String?) -> Self
 pub fn AgentsState::open_drawer(Self, return_focus_id~ : String?) -> Self
 pub fn AgentsState::prepare_rebase_prompt(Self, target_path~ : String) -> Self
 pub fn AgentsState::provider_by_id(Self, String) -> @app.AgentProviderStatus?
 pub fn AgentsState::receive_apply_reply(Self, @app.ApplyAgentProposalReply) -> Self
 pub fn AgentsState::receive_live_event(Self, @app.AgentSessionEvent) -> (Self, (String, Int32)?)
-pub fn AgentsState::receive_session_detail(Self, String, Int32, @app.AgentSessionDetailDto) -> Self
+pub fn AgentsState::receive_session_detail(Self, String, Int32, @app.AgentSessionDetailDto) -> (Self, (String, Int32)?)
 pub fn AgentsState::record_of(Self, String) -> AgentSessionRecord?
 pub fn AgentsState::select_mutation_policy(Self, @app.AgentMutationPolicyDto) -> Self
 pub fn AgentsState::select_provider(Self, String) -> Self
 pub fn AgentsState::to_repr(Self) -> @debug.Repr
 pub fn AgentsState::toggle_turn_tools(Self, String, String) -> Self
 pub fn AgentsState::with_providers(Self, ReadOnlyArray[@app.AgentProviderStatus]) -> Self
-pub fn AgentsState::with_sessions(Self, ReadOnlyArray[@app.AgentSessionSummaryDto]) -> (Self, String?)
+pub fn AgentsState::with_sessions(Self, ReadOnlyArray[@app.AgentSessionSummaryDto]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ArtifactKind {
@@ -1769,10 +1808,10 @@ pub struct Model {
   agents : AgentsState
   // private fields
 }
-pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, origin? : String, default_icon_url? : String?, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, navigation_pane? : NavigationPane, navigation_pane_width? : NavigationPaneWidth, secondary_sidebar? : SecondarySidebar, secondary_panel? : SecondaryPanel, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, inspector_width? : InspectorWidth, project_header? : ProjectHeader, window~ : WindowSize, color_scheme? : @theme.ColorScheme, appearance? : @theme.Appearance, word_wrap? : @ui.WordWrap, section_reading_time? : @ui.SectionReadingTime, voice_narration? : @ui.VoiceNarration, speech_rate? : @ui.SpeechRate, voice_choice? : @ui.VoiceChoice, browser_lang? : @ui.LanguageTag, brand? : BrandConfig) -> Self
+pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, origin? : String, default_icon_url? : String?, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, navigation_pane? : NavigationPane, navigation_pane_width? : NavigationPaneWidth, secondary_sidebar? : SecondarySidebar, secondary_panel? : SecondaryPanel, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, inspector_width? : InspectorWidth, project_header? : ProjectHeader, window~ : WindowSize, color_scheme? : @theme.ColorScheme, appearance? : @theme.Appearance, word_wrap? : @ui.WordWrap, section_reading_time? : @ui.SectionReadingTime, voice_narration? : @ui.VoiceNarration, speech_rate? : @ui.SpeechRate, voice_choice? : @ui.VoiceChoice, browser_lang? : @ui.LanguageTag, brand? : BrandConfig, client_nonce? : String) -> Self
 pub fn Model::active_agent_workspace_id(Self) -> String?
 pub fn Model::active_comments_load(Self) -> CommentsLoad
-pub fn Model::active_contextual_enlist_target(Self) -> (String, @app.AgentActionTargetDto?, String?)
+pub fn Model::active_contextual_enlist_target(Self) -> (AgentAuthoringAction, @app.AgentActionTargetDto?, String?)
 pub fn Model::active_dictionary_load(Self) -> DictionaryLoad
 pub fn Model::active_intent_load(Self) -> IntentLoad
 pub fn Model::active_knowledge_load(Self) -> KnowledgeLoad
@@ -2116,18 +2155,19 @@ pub(all) enum Msg {
   AgentSessionReadFailed(String, Int32, String)
   AgentSessionEventReceived(@app.AgentSessionEvent)
   AgentComposerProviderSelected(String)
-  AgentComposerActionSelected(String)
+  AgentComposerActionSelected(AgentAuthoringAction)
   AgentComposerPolicySelected(@app.AgentMutationPolicyDto)
   AgentComposerModelTyped(String)
   AgentComposerPromptTyped(String)
   AgentStartSubmitted
   AgentStartSucceeded(String, @app.StartAgentSessionReply)
-  AgentStartFailed(String, String)
+  AgentStartFailed(String, AgentRpcFailure)
   AgentFollowUpPromptTyped(String)
   AgentTurnSubmitted(String)
   AgentTurnSucceeded(String, @app.SendAgentTurnReply)
-  AgentTurnFailed(String, String)
+  AgentTurnFailed(String, AgentRpcFailure)
   AgentRetrySubmit
+  AgentSubmitDiscardRequested
   AgentCancelRequested(String)
   AgentCancelSucceeded(@app.CancelAgentSessionReply)
   AgentCancelFailed(String)

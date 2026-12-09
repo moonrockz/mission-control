@@ -343,8 +343,6 @@ test "the arrow keys go through the results and around" {
     ConfigEditorId(User),
     ConfigEditorId(Global),
     DiagnosticsId,
-    OpenAgentSessionsId,
-    EnlistAgentId,
     PrimarySidebarId,
     SectionReadingTimeId,
     VoiceNarrationId,

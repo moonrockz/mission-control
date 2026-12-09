@@ -136,6 +136,7 @@ pub(all) enum ScoringAction {
     part_id_or_ordinal~ : String,
     occurrence_index~ : Int32,
     label~ : String,
+    trigger_id~ : String,
   )
 }
 
@@ -275,8 +276,6 @@ pub fn linkable_scoring_line(
 }
 
 ///|
-
-///|
 /// Returns the fresh matching document fingerprint when a finding on this
 /// document scorecard can be bound to a server-resolvable `FindingRef`.
 pub fn enlistable_finding_fingerprint(panel : ScoringPanelData) -> String? {
@@ -360,8 +359,10 @@ fn render_finding_row(
       )
   }
   let enlist_btn : @html.Html = match enlistable_finding_fingerprint(panel) {
-    Some(fp) =>
+    Some(fp) => {
+      let trigger_id = "mc-enlist-finding-\{part_id_or_ordinal}-\{finding.rule}-\{occurrence_index}"
       @html.button(
+        id=trigger_id,
         type_="button",
         class="mc-scoring-enlist-btn",
         title="Enlist agent to resolve \{finding.rule}",
@@ -378,10 +379,12 @@ fn render_finding_row(
             part_id_or_ordinal~,
             occurrence_index~,
             label="\{finding.rule}: \{finding.message}",
+            trigger_id~,
           ),
         ),
         [@assets.decorative_icon(Terminal, size=Xs), @html.span("Enlist")],
       )
+    }
     None => @html.nothing
   }
   @html.div(class="mc-scoring-finding-row", [main_node, enlist_btn])
@@ -458,11 +461,7 @@ fn render_entry_block(
   }
   let children : Array[@html.Html] = [header_row]
   if !entry.findings.is_empty() {
-    let part_key = if entry.label.trim().is_empty() {
-      entry_index.to_string()
-    } else {
-      entry.label
-    }
+    let part_key = "entry:\{entry_index}"
     children.push(
       @html.div(
         style=[

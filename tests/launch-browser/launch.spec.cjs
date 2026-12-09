@@ -2501,6 +2501,7 @@ test("AI Agent Sessions drawer enforces effective_allowed_mutations, reconciles 
     fs.writeFileSync(path.join(cfgDir, "mission-control.toml"), userPolicyToml);
   }
   const markerFile = path.join(machine.root, "continue-turn.marker");
+  const launchLogFile = path.join(machine.root, "claude-launches.log");
   const structuredJson = JSON.stringify({
     path: "rules/decisions.yaml",
     summary: "Add decision-needs-date rule",
@@ -2517,6 +2518,7 @@ test("AI Agent Sessions drawer enforces effective_allowed_mutations, reconciles 
     '  echo "Usage: claude --restricted --strict-mcp-config --disable-slash-commands --tools --output-format --include-partial-messages --worktree --permission-mode"',
     "  exit 0",
     "fi",
+    `echo "launch" >> "${launchLogFile}"`,
     'echo \'{"type":"system","subtype":"init","session_id":"ext-browser-1","cwd":"\'$(pwd)\'"}\'',
     'echo \'{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Drafting rule update... "}}}\'',
     "i=0",
@@ -2562,8 +2564,7 @@ test("AI Agent Sessions drawer enforces effective_allowed_mutations, reconciles 
 
   // 2. Open Agent Sessions via Command Palette twice (idempotency check) and Escape to restore focus.
   const openPaletteField = async () => {
-    const shortcuts = await page.getByRole("button", { name: /^Find/ }).getAttribute("aria-keyshortcuts");
-    await page.keyboard.press(shortcuts.split(" ")[0].replace(/K$/, "k"));
+    await page.getByRole("button", { name: /^Find/ }).click();
     const field = page.locator("#palette-field");
     await expect(field).toBeFocused();
     return field;
@@ -2582,31 +2583,42 @@ test("AI Agent Sessions drawer enforces effective_allowed_mutations, reconciles 
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
 
-  // Narrow-viewport sheet Escape close & focus restoration to toolbar toggle button.
+  // Narrow-viewport sheet renders as modal dialog, Escape closes & restores focus to toggle button.
   await page.setViewportSize({ width: 640, height: 800 });
   const toggleBtn = page.locator("#mc-agent-drawer-toggle");
   await toggleBtn.click();
-  await expect(page.locator(".mc-agent-drawer-sheet")).toBeVisible();
+  const sheet = page.locator(".mc-agent-drawer-sheet");
+  await expect(sheet).toBeVisible();
+  await expect(sheet).toHaveAttribute("role", "dialog");
+  await expect(sheet).toHaveAttribute("aria-modal", "true");
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
   await expect(toggleBtn).toBeFocused();
   await page.setViewportSize({ width: 1280, height: 800 });
 
   // 3. Click contextual `Enlist agent` on the editable rule pack `rules/decisions.yaml`.
+  //    Verify Escape restores focus to the contextual button, then re-open it.
   const enlistRuleBtn = page.locator('[data-enlist-rule-pack="rules/decisions.yaml"]');
   await expect(enlistRuleBtn).toBeVisible();
   await enlistRuleBtn.click();
   await expect(drawer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(enlistRuleBtn).toBeFocused();
+  await enlistRuleBtn.click();
+  await expect(drawer).toBeVisible();
   await expect(drawer.locator('[data-agent-target]')).toContainText("rules/decisions.yaml");
 
-  // 4. Verify Claude is available and effective_allowed_mutations is capped to Read-only ONLY.
+  // 4. Verify Claude is available and effective_allowed_mutations disables Workspace write & Isolated worktree.
   const claudeOpt = drawer.locator('[data-provider-id="claude"]');
   await expect(claudeOpt).toContainText("2.1.339-browser");
   await expect(drawer.locator('[data-mutation-policy="Read-only"]')).toBeVisible();
-  await expect(drawer.locator('[data-mutation-policy="Workspace write"]')).toHaveCount(0);
+  await expect(drawer.locator('[data-mutation-policy="Read-only"]')).not.toHaveAttribute("aria-disabled", "true");
+  await expect(drawer.locator('[data-mutation-policy="Workspace write"]')).toHaveAttribute("aria-disabled", "true");
+  await expect(drawer.locator('[data-mutation-policy="Isolated worktree"]')).toHaveAttribute("aria-disabled", "true");
 
   // 5. Start the session, observe live streamed delta, force a SignalR offline/online reconnect mid-turn,
-  // then release the fake CLI to complete and verify the proposal.
+  //    then release the fake CLI to complete and verify at-most-once launch & eligible proposal.
   await drawer.locator("#mc-agent-composer-prompt").fill("Add decision-needs-date rule");
   await drawer.locator('[data-agent-submit="start"]').click();
   await expect(drawer).toContainText("Drafting rule update...", { timeout: 15_000 });
@@ -2614,12 +2626,18 @@ test("AI Agent Sessions drawer enforces effective_allowed_mutations, reconciles 
   await context.setOffline(true);
   await page.waitForTimeout(300);
   await context.setOffline(false);
+  await connected(page);
   fs.writeFileSync(markerFile, "go\n");
 
   const applyBtn = drawer.locator('[data-apply-proposal]');
   await expect(applyBtn).toBeVisible({ timeout: 20_000 });
   await expect(drawer).toContainText("Verification ready.");
   await expect(drawer).toContainText("Eligible to apply");
+  const countLaunches = () =>
+    fs.existsSync(launchLogFile)
+      ? fs.readFileSync(launchLogFile, "utf8").trim().split("\n").filter(Boolean).length
+      : 0;
+  expect(countLaunches()).toBe(1);
 
   // 6. Trigger typed `StaleConflict` by mutating the file on disk before applying.
   fs.writeFileSync(packFile, initialPack + "# concurrent edit\n");
@@ -2632,4 +2650,16 @@ test("AI Agent Sessions drawer enforces effective_allowed_mutations, reconciles 
   await applyBtn.click();
   await expect(drawer).toContainText("Applied proposal cleanly", { timeout: 10_000 });
   await expect(page.getByRole("listbox", { name: "Rules" })).toContainText("decision-needs-date", { timeout: 15_000 });
+
+  // 8. Reload the page and start a second session: unique per-load `client_request_id`
+  //    MUST create a brand-new session (launches === 2) rather than colliding with session 1!
+  await page.reload();
+  await connected(page);
+  await page.locator("#mc-agent-drawer-toggle").click();
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("button", { name: "Start new agent session" }).click();
+  await expect(drawer.locator('[data-provider-id="claude"]')).toContainText("2.1.339-browser");
+  await drawer.locator("#mc-agent-composer-prompt").fill("Second session after reload");
+  await drawer.locator('[data-agent-submit="start"]').click();
+  await expect.poll(countLaunches, { timeout: 15_000 }).toBe(2);
 });

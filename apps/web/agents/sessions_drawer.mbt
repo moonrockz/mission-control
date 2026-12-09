@@ -77,9 +77,9 @@ fn session_list_view(
       ),
     ])
   } else {
-    @html.div(
+    @html.ul(
       class="mc-agent-session-list",
-      attrs=@html.Attrs::build().role("list").aria_label("Agent sessions"),
+      attrs=@html.Attrs::build().aria_label("Agent sessions"),
       agents.sessions
       .iter()
       .map(s => {
@@ -89,28 +89,39 @@ fn session_list_view(
         } else {
           "mc-agent-session-card"
         }
-        @html.button(
-          class=card_cls,
-          attrs=@html.Attrs::build()
-            .attribute("type", "button")
-            .data_set("session-id", s.session_id),
-          on_click=emit(@state.AgentSessionSelected(s.session_id)),
-          [
-            @html.div(class="mc-agent-session-card-top", [
-              @html.span(class="mc-agent-session-action", s.action_id),
-              session_status_badge(s.status),
-            ]),
-            @html.div(class="mc-agent-session-card-meta", [
-              @html.span(class="mc-agent-chip", s.provider_id),
-              @html.span(class="mc-agent-chip", policy_label(s.mutation_policy)),
-              @html.span(
-                class="mc-agent-session-turns",
-                "\{s.turn_count} turn(s)",
-              ),
-              usage_pill(s.total_usage),
-            ]),
-          ],
-        )
+        let base_attrs = @html.Attrs::build()
+          .attribute("type", "button")
+          .data_set("session-id", s.session_id)
+        let card_attrs = if selected {
+          base_attrs.aria_current("true")
+        } else {
+          base_attrs
+        }
+        @html.li(class="mc-agent-session-list-item", [
+          @html.button(
+            class=card_cls,
+            attrs=card_attrs,
+            on_click=emit(@state.AgentSessionSelected(s.session_id)),
+            [
+              @html.div(class="mc-agent-session-card-top", [
+                @html.span(class="mc-agent-session-action", s.action_id),
+                session_status_badge(s.status),
+              ]),
+              @html.div(class="mc-agent-session-card-meta", [
+                @html.span(class="mc-agent-chip", s.provider_id),
+                @html.span(
+                  class="mc-agent-chip",
+                  policy_label(s.mutation_policy),
+                ),
+                @html.span(
+                  class="mc-agent-session-turns",
+                  "\{s.turn_count} turn(s)",
+                ),
+                usage_pill(s.total_usage),
+              ]),
+            ],
+          ),
+        ])
       })
       .collect(),
     )
@@ -172,53 +183,58 @@ pub fn drawer(model : @state.Model, emit : @cmd.Emit[@state.Msg]) -> @html.Html 
     ComposerView => composer_view(model, emit)
     SessionTranscriptView(sid) => transcript_view(sid, model, emit)
   }
-  let panel = @html.aside(
-    class=drawer_cls,
-    attrs=@html.Attrs::build()
-      .role("complementary")
-      .aria_labelledby(@state.agent_drawer_heading_id)
-      .data_set("agent-drawer", "open"),
-    [
-      @html.div(class="mc-agent-drawer-header", [
-        @html.div(class="mc-agent-drawer-title-row", [
-          @assets.decorative_icon(Terminal),
-          @html.h2(
-            id=@state.agent_drawer_heading_id,
-            class="mc-agent-drawer-title",
-            attrs=@html.Attrs::build().tabindex(-1),
-            "Agent Sessions",
-          ),
-        ]),
-        @html.div(class="mc-agent-drawer-actions", [
-          back_btn,
-          new_btn,
-          @rui.button(
-            variant=Ghost,
-            size=IconSm,
-            title="Refresh sessions and providers",
-            attrs=@ui.enabled_attrs(connected).aria_label(
-              "Refresh agent sessions",
-            ),
-            on_click=if connected {
-              emit(@state.AgentRefreshRequested)
-            } else {
-              @cmd.none
-            },
-            @assets.decorative_icon(Refresh),
-          ),
-          @rui.button(
-            variant=Ghost,
-            size=IconSm,
-            title="Close Agent Sessions (Esc)",
-            attrs=@html.Attrs::build().aria_label("Close Agent Sessions"),
-            on_click=emit(@state.AgentDrawerClosed),
-            @assets.decorative_icon(Close),
-          ),
-        ]),
+  let panel_attrs = if is_sheet {
+    @html.Attrs::build()
+    .role("dialog")
+    .aria_modal("true")
+    .aria_labelledby(@state.agent_drawer_heading_id)
+    .data_set("agent-drawer", "open")
+  } else {
+    @html.Attrs::build()
+    .role("complementary")
+    .aria_labelledby(@state.agent_drawer_heading_id)
+    .data_set("agent-drawer", "open")
+  }
+  let panel = @html.aside(class=drawer_cls, attrs=panel_attrs, [
+    @html.div(class="mc-agent-drawer-header", [
+      @html.div(class="mc-agent-drawer-title-row", [
+        @assets.decorative_icon(Terminal),
+        @html.h2(
+          id=@state.agent_drawer_heading_id,
+          class="mc-agent-drawer-title",
+          attrs=@html.Attrs::build().tabindex(-1),
+          "Agent Sessions",
+        ),
       ]),
-      content,
-    ],
-  )
+      @html.div(class="mc-agent-drawer-actions", [
+        back_btn,
+        new_btn,
+        @rui.button(
+          variant=Ghost,
+          size=IconSm,
+          title="Refresh sessions and providers",
+          attrs=@ui.enabled_attrs(connected).aria_label(
+            "Refresh agent sessions",
+          ),
+          on_click=if connected {
+            emit(@state.AgentRefreshRequested)
+          } else {
+            @cmd.none
+          },
+          @assets.decorative_icon(Refresh),
+        ),
+        @rui.button(
+          variant=Ghost,
+          size=IconSm,
+          title="Close Agent Sessions (Esc)",
+          attrs=@html.Attrs::build().aria_label("Close Agent Sessions"),
+          on_click=emit(@state.AgentDrawerClosed),
+          @assets.decorative_icon(Close),
+        ),
+      ]),
+    ]),
+    content,
+  ])
   if is_sheet {
     @html.div(class="mc-agent-sheet-backdrop", [
       @html.div(

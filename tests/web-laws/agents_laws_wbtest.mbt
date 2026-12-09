@@ -10,6 +10,8 @@ priv struct WatermarkCase {
   seed : Int32
   dup_count : Int32
   include_stale_reply : Bool
+  post_sync_count : Int32
+  switch_session_before_reply : Bool
 }
 
 ///|
@@ -17,17 +19,36 @@ impl @quickcheck.Arbitrary for WatermarkCase with fn arbitrary(size, state) {
   let (a, b, c, d) : (UInt32, UInt32, UInt32, Bool) = @quickcheck.Arbitrary::arbitrary(
     size, state,
   )
+  let (e, f) : (UInt32, Bool) = @quickcheck.Arbitrary::arbitrary(size, state)
   {
     snapshot_seq: (a % 5U + 1U).to_int64(),
     seed: b.reinterpret_as_int(),
     dup_count: (c % 3U).reinterpret_as_int(),
     include_stale_reply: d,
+    post_sync_count: (e % 3U).reinterpret_as_int(),
+    switch_session_before_reply: f,
   }
 }
 
 ///|
-impl @shrink.Shrink for WatermarkCase with fn shrink(_self) {
-  Iter::empty()
+impl @shrink.Shrink for WatermarkCase with fn shrink(self) {
+  let out : Array[WatermarkCase] = []
+  if self.snapshot_seq > 1L {
+    out.push({ ..self, snapshot_seq: self.snapshot_seq - 1L, })
+  }
+  if self.dup_count > 0 {
+    out.push({ ..self, dup_count: self.dup_count - 1, })
+  }
+  if self.post_sync_count > 0 {
+    out.push({ ..self, post_sync_count: self.post_sync_count - 1, })
+  }
+  if self.include_stale_reply {
+    out.push({ ..self, include_stale_reply: false, })
+  }
+  if self.switch_session_before_reply {
+    out.push({ ..self, switch_session_before_reply: false, })
+  }
+  out.iter()
 }
 
 ///|
@@ -113,16 +134,45 @@ test "law: watermark reconciliation yields exact-once in-order text across buffe
         let (next_st, _) = st.receive_live_event(ev)
         st = next_st
       }
+      if c.switch_session_before_reply {
+        let (switched, _) = st.begin_session_read("sess-other")
+        st = switched
+      }
       if c.include_stale_reply {
         let stale_detail : @app.AgentSessionDetailDto = {
           ..detail,
           turns: [{ ..detail.turns[0], streamed_text: "STALE_CORRUPTION", }],
         }
-        st = st.receive_session_detail("sess-law", gen + 1, stale_detail)
+        st = st.receive_session_detail("sess-law", gen + 1, stale_detail).0
       }
-      st = st.receive_session_detail("sess-law", gen, detail)
+      let (reconciled, catchup) = st.receive_session_detail(
+        "sess-law", gen, detail,
+      )
+      st = reconciled
+      let mut post_seq = chunks.length().to_int64() + 1L
+      for p in 0..<c.post_sync_count {
+        let suffix = "P\{p}"
+        expected_buf.write_string(suffix)
+        let (next_st, _) = st.receive_live_event({
+          session_id: "sess-law",
+          sequence: post_seq,
+          turn_id: Some("turn-1"),
+          payload: TextDelta(turn_id="turn-1", text=suffix),
+        })
+        st = next_st
+        post_seq += 1L
+      }
       let rec = st.record_of("sess-law").unwrap()
-      @expect.expect(rec.turns[0].streamed_text == expected_buf.to_string()).to_be_true()
+      let view_ok = if c.switch_session_before_reply {
+        st.selected_session_id == Some("sess-other")
+      } else {
+        st.selected_session_id == Some("sess-law")
+      }
+      @expect.expect(
+        catchup is None &&
+        view_ok &&
+        rec.turns[0].streamed_text == expected_buf.to_string(),
+      ).to_be_true()
     },
     count=120,
     max_size=20,
@@ -145,8 +195,15 @@ impl @quickcheck.Arbitrary for LateVerifyCase with fn arbitrary(size, state) {
 }
 
 ///|
-impl @shrink.Shrink for LateVerifyCase with fn shrink(_self) {
-  Iter::empty()
+impl @shrink.Shrink for LateVerifyCase with fn shrink(self) {
+  let out : Array[LateVerifyCase] = []
+  if self.extra_turns > 1 {
+    out.push({ ..self, extra_turns: self.extra_turns - 1, })
+  }
+  if self.eligible {
+    out.push({ ..self, eligible: false, })
+  }
+  out.iter()
 }
 
 ///|
@@ -187,7 +244,7 @@ test "law: late VerificationAttached always binds strictly to owning turn A afte
       let (st0, gen) = @state.AgentsState::initial().begin_session_read(
         "sess-late",
       )
-      let mut st = st0.receive_session_detail("sess-late", gen, detail)
+      let mut st = st0.receive_session_detail("sess-late", gen, detail).0
       let mut seq = 3L
       for i in 0..<c.extra_turns {
         let (next_st, _) = st.receive_live_event({

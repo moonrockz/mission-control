@@ -568,10 +568,10 @@ fn TestApp::record_call(
         request: req.to_json().stringify(),
         success: raw => {
           decode_or_fail(raw, v => send(AgentStartSucceeded(req_id, v)), msg => {
-            send(AgentStartFailed(req_id, msg))
+            send(AgentStartFailed(req_id, Transport(msg)))
           })
         },
-        failure: msg => send(AgentStartFailed(req_id, msg)),
+        failure: msg => send(AgentStartFailed(req_id, RemoteRefusal(msg))),
       })
     SendAgentTurn(req_id, req) =>
       self.calls.push({
@@ -579,10 +579,10 @@ fn TestApp::record_call(
         request: req.to_json().stringify(),
         success: raw => {
           decode_or_fail(raw, v => send(AgentTurnSucceeded(req_id, v)), msg => {
-            send(AgentTurnFailed(req_id, msg))
+            send(AgentTurnFailed(req_id, Transport(msg)))
           })
         },
-        failure: msg => send(AgentTurnFailed(req_id, msg)),
+        failure: msg => send(AgentTurnFailed(req_id, RemoteRefusal(msg))),
       })
     CancelAgentSession(req) =>
       self.calls.push({

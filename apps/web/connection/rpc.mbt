@@ -16,6 +16,23 @@ pub fn failure_text(failure : @proton_client.ClientFailure) -> String {
 }
 
 ///|
+/// Classifies a `ClientFailure` for idempotent agent submission calls so
+/// remote server refusals are cleanly separated from transport/timeout failures.
+fn agent_rpc_failure(
+  failure : @proton_client.ClientFailure,
+) -> @state.AgentRpcFailure {
+  match failure {
+    RemoteFailure(message~, ..) => RemoteRefusal(message)
+    TransportFailure(_)
+    | InvalidContract(_)
+    | ResponseDecode(_)
+    | EventDecode(_)
+    | BridgeUnavailable
+    | RequestCancelled => Transport(failure_text(failure))
+  }
+}
+
+///|
 /// Starts one declarative `@state.ServerCall` over `connection` and sends the
 /// resulting `@state.Msg` back through `send`.
 pub fn start_server_call(
@@ -496,14 +513,14 @@ pub fn start_server_call(
         @app.start_agent_session,
         req,
         reply => send(@state.AgentStartSucceeded(req_id, reply)),
-        error => send(@state.AgentStartFailed(req_id, failure_text(error))),
+        error => send(@state.AgentStartFailed(req_id, agent_rpc_failure(error))),
       )
     SendAgentTurn(req_id, req) =>
       client.invoke_with_callbacks(
         @app.send_agent_turn,
         req,
         reply => send(@state.AgentTurnSucceeded(req_id, reply)),
-        error => send(@state.AgentTurnFailed(req_id, failure_text(error))),
+        error => send(@state.AgentTurnFailed(req_id, agent_rpc_failure(error))),
       )
     CancelAgentSession(req) =>
       client.invoke_with_callbacks(

@@ -581,19 +581,25 @@ fn rules_enlist_button(
   policy : @app.WirePolicy?,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
+  let kb_opt = model.active_live_knowledge()
   match
     (
       model.active_agent_workspace_id(),
-      policy.bind(p => @state.editable_rule_pack_path(p).map(path => (p, path))),
+      policy.bind(p => {
+        @state.editable_rule_pack_path(p, kb=kb_opt).map(path => (p, path))
+      }),
     ) {
     (Some(ws_id), Some((p, pack_path))) => {
+      let trigger_id = "mc-enlist-rule-pack"
       let act = @state.Action::EnlistRulePack(
         workspace_id=ws_id,
         pack_path~,
         label=p.name,
+        trigger_id=Some(trigger_id),
       )
       let ok = act.enabled(model)
       @rui.button(
+        id=trigger_id,
         variant=Outline,
         size=Sm,
         title="Enlist agent on \{pack_path}",

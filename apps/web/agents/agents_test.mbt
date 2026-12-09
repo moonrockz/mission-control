@@ -89,6 +89,7 @@ test "verification_and_proposal_card renders WorkspaceWrite report without propo
     dummy_emit(),
   ).render_to_string()
   assert_true(html.contains("Verification"))
+  assert_true(html.contains("Passed"))
   assert_true(html.contains("RDF/SKOS"))
   assert_true(html.contains("Turtle graph parsed cleanly."))
   // Zero Apply proposal button and zero score delta!
@@ -162,7 +163,7 @@ test "verification_and_proposal_card gates Apply proposal strictly on Eligible a
 }
 
 ///|
-test "composer hides WorkspaceWrite when provider effective_allowed_mutations is capped to ReadOnly" {
+test "composer disables WorkspaceWrite and IsolatedWorktree when provider effective_allowed_mutations is capped to ReadOnly" {
   let (m0, _) = agents_view_model()
   let capped_provider : @app.AgentProviderStatus = {
     id: "claude",
@@ -182,8 +183,20 @@ test "composer hides WorkspaceWrite when provider effective_allowed_mutations is
   let (m2, _) = @state.step(m1, AgentProvidersLoaded([capped_provider]))
   let html = @agents.drawer(m2, dummy_emit()).render_to_string()
   assert_true(html.contains("data-mutation-policy=\"Read-only\""))
-  assert_false(html.contains("data-mutation-policy=\"Workspace write\""))
-  assert_false(html.contains("data-mutation-policy=\"Isolated worktree\""))
+  assert_true(html.contains("data-mutation-policy=\"Workspace write\""))
+  assert_true(html.contains("data-mutation-policy=\"Isolated worktree\""))
+  assert_true(html.contains("Disabled by effective server policy ceiling"))
+  assert_true(html.contains("aria-disabled=\"true\""))
+}
+
+///|
+test "narrow viewport drawer renders as a modal dialog with aria-modal" {
+  let (m0, _) = agents_view_model()
+  let (m1, _) = @state.step(m0, WindowResized(Small))
+  let (m2, _) = @state.step(m1, ActionChosen(OpenAgentSessions))
+  let html = @agents.drawer(m2, dummy_emit()).render_to_string()
+  assert_true(html.contains("role=\"dialog\""))
+  assert_true(html.contains("aria-modal=\"true\""))
 }
 
 ///|

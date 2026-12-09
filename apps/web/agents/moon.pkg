@@ -8,6 +8,7 @@ import {
   "moonrockz/mission-control-web/ui",
 }
 
+// `apps/web/moon.mod` restricts the web UI module to JavaScript.
 // Layer-4 pure Rabbita views for AI Agent Sessions (`UI-1`, `UI-2`).
 // Zero `extern "js"`, zero `@connection`, zero `@browser` imports.
 

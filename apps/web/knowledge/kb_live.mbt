@@ -1612,13 +1612,16 @@ fn live_kb_ready_workbench(
                         @state.kb_document_writable_path(kb, doc),
                       ) {
                       (Some(ws_id), Some(rel_path)) => {
+                        let trigger_id = "mc-enlist-kb-doc"
                         let act = @state.Action::EnlistDocument(
                           workspace_id=ws_id,
                           path=rel_path,
                           label=doc.title,
+                          trigger_id=Some(trigger_id),
                         )
                         let ok = act.enabled(model)
                         @rui.button(
+                          id=trigger_id,
                           variant=Outline,
                           size=Sm,
                           title="Enlist agent on \{rel_path}",
@@ -1636,13 +1639,20 @@ fn live_kb_ready_workbench(
                           ],
                         )
                       }
-                      _ =>
+                      _ => {
+                        let (reason_code, reason_title) = @state.kb_document_write_block_reason(
+                          kb, doc,
+                        ).unwrap_or(
+                          (
+                            "readonly", "Read-only documents cannot be authored directly; start a General session to inspect",
+                          ),
+                        )
                         @rui.button(
                           variant=Outline,
                           size=Sm,
-                          title="Mounted documents are read-only; start a General session to inspect",
+                          title=reason_title,
                           attrs=@ui.enabled_attrs(false).data_set(
-                            "enlist-kb-disabled", "mounted",
+                            "enlist-kb-disabled", reason_code,
                           ),
                           on_click=@cmd.none,
                           [
@@ -1650,6 +1660,7 @@ fn live_kb_ready_workbench(
                             @html.span("Enlist agent"),
                           ],
                         )
+                      }
                     },
                     read_toggle,
                   ],

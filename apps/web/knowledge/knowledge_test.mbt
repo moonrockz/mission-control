@@ -1457,5 +1457,5 @@ test "KB reader enables Enlist agent for writable workspace docs and disables mo
   assert_false(mounted_html.contains("data-enlist-kb-doc="))
   assert_false(saw_enlist_msg)
   // Command palette EnlistAgent on mounted doc falls back safely to General (never binds mounted path).
-  assert_eq(m_mounted.active_contextual_enlist_target().0, "general")
+  assert_eq(m_mounted.active_contextual_enlist_target().0, General)
 }

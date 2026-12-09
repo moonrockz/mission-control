@@ -434,6 +434,7 @@ fn Model::take_scoring_action(
       part_id_or_ordinal~,
       occurrence_index~,
       label~,
+      trigger_id~,
     ) =>
       self.choose(
         EnlistFinding(
@@ -444,6 +445,7 @@ fn Model::take_scoring_action(
           part_id_or_ordinal~,
           occurrence_index~,
           label~,
+          trigger_id=Some(trigger_id),
         ),
       )
   }

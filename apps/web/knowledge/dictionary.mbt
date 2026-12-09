@@ -330,13 +330,16 @@ fn live_dictionary_workbench(
                 [
                   match model.active_agent_workspace_id() {
                     Some(ws_id) => {
+                      let trigger_id = "mc-enlist-dictionary"
                       let act = @state.Action::EnlistDictionary(
                         workspace_id=ws_id,
                         graph_id=model.selected_live_dict_graph,
                         label="Data Dictionary",
+                        trigger_id=Some(trigger_id),
                       )
                       let ok = act.enabled(model)
                       @rui.button(
+                        id=trigger_id,
                         variant=Outline,
                         size=Sm,
                         title="Enlist agent on Data Dictionary",

@@ -1118,7 +1118,7 @@ async test "start_server_call delivers agent_session_event and reconciles droppe
   )
   assert_eq(seen_req_ids, ["mc-web-req-1", "mc-web-req-1"])
   assert_eq(got.length(), 2)
-  assert_true(got[0] is AgentStartFailed("mc-web-req-1", _))
+  assert_true(got[0] is AgentStartFailed("mc-web-req-1", Transport(_)))
   assert_true(
     got[1] is AgentStartSucceeded("mc-web-req-1", reply) &&
     reply.session_id == "sess-idempotent-1",

@@ -379,6 +379,7 @@ pub fn app(
           voice_choice~,
           browser_lang~,
           brand~,
+          client_nonce=@browser.client_session_nonce(),
         ),
         @cmd.batch([
           @connection.run_connection_cmd(connection, emit),

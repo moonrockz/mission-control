@@ -680,6 +680,7 @@ pub fn Model::Model(
   voice_choice~ : @ui.VoiceChoice = @ui.VoiceChoice::default(),
   browser_lang~ : @ui.LanguageTag = @ui.LanguageTag::default(),
   brand~ : BrandConfig = BrandConfig::default(),
+  client_nonce~ : String = "default",
 ) -> Model {
   let initial_target = NavTarget(
     route=NoRoute,
@@ -797,7 +798,7 @@ pub fn Model::Model(
     resource_views: ResourceViewsState::initial(),
     scorecards: ScorecardsState::initial(),
     rule_plans: RulePlansState::initial(),
-    agents: AgentsState::initial(),
+    agents: AgentsState::initial(client_nonce~),
   }
 }
 
@@ -2057,7 +2058,7 @@ pub(all) enum Msg {
   /// Selects a provider in the Agent Sessions composer.
   AgentComposerProviderSelected(String)
   /// Selects an authoring action in the Agent Sessions composer.
-  AgentComposerActionSelected(String)
+  AgentComposerActionSelected(AgentAuthoringAction)
   /// Selects a mutation policy in the Agent Sessions composer.
   AgentComposerPolicySelected(@app.AgentMutationPolicyDto)
   /// Updates the optional model override in the Agent Sessions composer.
@@ -2068,18 +2069,20 @@ pub(all) enum Msg {
   AgentStartSubmitted
   /// `start_agent_session` succeeded for `client_request_id`.
   AgentStartSucceeded(String, @app.StartAgentSessionReply)
-  /// `start_agent_session` failed for `client_request_id`.
-  AgentStartFailed(String, String)
+  /// `start_agent_session` failed for `client_request_id` with typed failure cause.
+  AgentStartFailed(String, AgentRpcFailure)
   /// Updates the follow-up turn prompt inside a session transcript.
   AgentFollowUpPromptTyped(String)
   /// Submits a follow-up turn to `session_id`.
   AgentTurnSubmitted(String)
   /// `send_agent_turn` succeeded for `client_request_id`.
   AgentTurnSucceeded(String, @app.SendAgentTurnReply)
-  /// `send_agent_turn` failed for `client_request_id`.
-  AgentTurnFailed(String, String)
-  /// Retries an unconfirmed dropped submission safely with the same `client_request_id`.
+  /// `send_agent_turn` failed for `client_request_id` with typed failure cause.
+  AgentTurnFailed(String, AgentRpcFailure)
+  /// Retries an unconfirmed dropped submission safely with the same frozen request and `client_request_id`.
   AgentRetrySubmit
+  /// Discards a `ReconciledMissing` frozen submission so the user can edit a fresh request.
+  AgentSubmitDiscardRequested
   /// Requests cancellation of the active turn in `session_id`.
   AgentCancelRequested(String)
   /// `cancel_agent_session` succeeded.
@@ -3327,23 +3330,24 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
           [KeepFocus],
         )
       }
-    OpenAgentSessions => self.open_agent_sessions(return_focus_id=None)
+    OpenAgentSessions =>
+      self.open_agent_sessions(return_focus_id=Some(agent_drawer_toggle_id))
     EnlistAgent => {
-      let (action_id, target, target_label) = self.active_contextual_enlist_target()
+      let (action, target, target_label) = self.active_contextual_enlist_target()
       self.open_agent_composer(
-        action_id~,
+        action~,
         target~,
         target_label~,
-        return_focus_id=None,
+        return_focus_id=Some(agent_drawer_toggle_id),
       )
     }
     ToggleAgentDrawer => self.toggle_agent_drawer()
-    EnlistDocument(workspace_id~, path~, label~) =>
+    EnlistDocument(workspace_id~, path~, label~, trigger_id~) =>
       self.open_agent_composer(
-        action_id="author-document",
+        action=AuthorDocument,
         target=Some(DocumentPath(workspace_id~, path~)),
         target_label=Some(label),
-        return_focus_id=None,
+        return_focus_id=Some(trigger_id.unwrap_or(agent_drawer_toggle_id)),
       )
     EnlistFinding(
       workspace_id~,
@@ -3353,9 +3357,10 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
       part_id_or_ordinal~,
       occurrence_index~,
       label~,
+      trigger_id~,
     ) =>
       self.open_agent_composer(
-        action_id="resolve-findings",
+        action=ResolveFindings,
         target=Some(
           FindingRef(
             workspace_id~,
@@ -3368,21 +3373,21 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
         ),
         target_label=Some(label),
         prompt="Resolve finding \{rule_id} in \{document_path}.",
-        return_focus_id=None,
+        return_focus_id=Some(trigger_id.unwrap_or(agent_drawer_toggle_id)),
       )
-    EnlistDictionary(workspace_id~, graph_id~, label~) =>
+    EnlistDictionary(workspace_id~, graph_id~, label~, trigger_id~) =>
       self.open_agent_composer(
-        action_id="author-data-dictionary",
+        action=AuthorDataDictionary,
         target=Some(DictionaryTarget(workspace_id~, graph_id~)),
         target_label=Some(label),
-        return_focus_id=None,
+        return_focus_id=Some(trigger_id.unwrap_or(agent_drawer_toggle_id)),
       )
-    EnlistRulePack(workspace_id~, pack_path~, label~) =>
+    EnlistRulePack(workspace_id~, pack_path~, label~, trigger_id~) =>
       self.open_agent_composer(
-        action_id="author-rego-rule",
+        action=AuthorRegoRule,
         target=Some(RulePackTarget(workspace_id~, pack_path~)),
         target_label=Some(label),
-        return_focus_id=None,
+        return_focus_id=Some(trigger_id.unwrap_or(agent_drawer_toggle_id)),
       )
     SetPrimarySidebar(state) => {
       guard state != self.primary_sidebar else { (self, []) }
@@ -6947,26 +6952,8 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       ({ ..model, agents: { ..model.agents, actions, }, }, [])
     AgentActionsFailed(reason) =>
       ({ ..model, agents: { ..model.agents, notice: Some(reason), }, }, [])
-    AgentSessionsLoaded(sessions) => {
-      let (next_agents, created_sid) = model.agents.with_sessions(sessions)
-      match created_sid {
-        Some(sid) => {
-          let (syncing, gen) = next_agents.begin_session_read(sid)
-          (
-            { ..model, agents: syncing, },
-            [
-              Call(
-                ReadAgentSession(sid, gen, {
-                  session_id: sid,
-                  after_sequence: None,
-                }),
-              ),
-            ],
-          )
-        }
-        None => ({ ..model, agents: next_agents, }, [])
-      }
-    }
+    AgentSessionsLoaded(sessions) =>
+      ({ ..model, agents: model.agents.with_sessions(sessions), }, [])
     AgentSessionsFailed(reason) =>
       (
         {
@@ -6993,14 +6980,24 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         ],
       )
     }
-    AgentSessionRead(sid, gen, detail) =>
-      (
-        {
-          ..model,
-          agents: model.agents.receive_session_detail(sid, gen, detail),
-        },
-        [],
+    AgentSessionRead(sid, gen, detail) => {
+      let (next_agents, catchup) = model.agents.receive_session_detail(
+        sid, gen, detail,
       )
+      let effects : Array[Effect] = match catchup {
+        Some((csid, cgen)) if model.connection is Connected =>
+          [
+            Call(
+              ReadAgentSession(csid, cgen, {
+                session_id: csid,
+                after_sequence: None,
+              }),
+            ),
+          ]
+        _ => []
+      }
+      ({ ..model, agents: next_agents, }, effects)
+    }
     AgentSessionReadFailed(sid, gen, reason) =>
       match model.agents.record_of(sid) {
         Some(rec) if rec.sync is Syncing(read_generation=expected, ..) &&
@@ -7029,20 +7026,29 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       }
       ({ ..model, agents: next_agents, }, effects)
     }
-    AgentComposerProviderSelected(provider_id) =>
+    AgentComposerProviderSelected(provider_id) => {
+      guard model.agents.submit is SubmitIdle else { return (model, []) }
       ({ ..model, agents: model.agents.select_provider(provider_id), }, [])
-    AgentComposerActionSelected(action_id) => {
-      let next_target : @app.AgentActionTargetDto? = if action_id == "general" {
+    }
+    AgentComposerActionSelected(action) => {
+      guard model.agents.submit is SubmitIdle else { return (model, []) }
+      let keep_target = target_compatible_with_action(
+        action,
+        model.agents.composer.target,
+      )
+      let next_target : @app.AgentActionTargetDto? = if action is General {
         model
         .active_agent_workspace_id()
         .map(ws_id => WorkspaceTarget(workspace_id=ws_id))
-      } else {
+      } else if keep_target {
         model.agents.composer.target
-      }
-      let next_label : String? = if action_id == "general" {
-        None
       } else {
+        None
+      }
+      let next_label : String? = if keep_target && !(action is General) {
         model.agents.composer.target_label
+      } else {
+        None
       }
       (
         {
@@ -7051,7 +7057,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
             ..model.agents,
             composer: {
               ..model.agents.composer,
-              action_id,
+              action,
               target: next_target,
               target_label: next_label,
               validation_error: None,
@@ -7061,9 +7067,12 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         [],
       )
     }
-    AgentComposerPolicySelected(policy) =>
+    AgentComposerPolicySelected(policy) => {
+      guard model.agents.submit is SubmitIdle else { return (model, []) }
       ({ ..model, agents: model.agents.select_mutation_policy(policy), }, [])
-    AgentComposerModelTyped(model_str) =>
+    }
+    AgentComposerModelTyped(model_str) => {
+      guard model.agents.submit is SubmitIdle else { return (model, []) }
       (
         {
           ..model,
@@ -7074,7 +7083,9 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         },
         [],
       )
-    AgentComposerPromptTyped(prompt) =>
+    }
+    AgentComposerPromptTyped(prompt) => {
+      guard model.agents.submit is SubmitIdle else { return (model, []) }
       (
         {
           ..model,
@@ -7089,13 +7100,14 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         },
         [],
       )
+    }
     AgentStartSubmitted => model.submit_agent_start()
     AgentStartSucceeded(req_id, reply) => {
       let cleared_submit = match model.agents.submit {
-        Submitting(client_request_id~, ..)
-        | PendingReconciliation(client_request_id~, ..)
-        | ReconciledMissing(client_request_id~, ..) if client_request_id ==
-          req_id => SubmitIdle
+        Submitting(op~)
+        | PendingReconciliation(op~)
+        | ReconciledMissing(op~, ..) if op.client_request_id() == req_id =>
+          SubmitIdle
         other => other
       }
       let base_agents : AgentsState = {
@@ -7123,38 +7135,57 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         ],
       )
     }
-    AgentStartFailed(req_id, reason) =>
+    AgentStartFailed(req_id, failure) =>
       match model.agents.submit {
-        Submitting(client_request_id~, ..) if client_request_id == req_id =>
-          if model.connection is Connected {
-            (
-              {
-                ..model,
-                agents: {
-                  ..model.agents,
-                  submit: SubmitIdle,
-                  composer: {
-                    ..model.agents.composer,
-                    validation_error: Some(reason),
+        Submitting(op~) if op.client_request_id() == req_id =>
+          match failure {
+            RemoteRefusal(reason) =>
+              (
+                {
+                  ..model,
+                  agents: {
+                    ..model.agents,
+                    submit: SubmitIdle,
+                    composer: {
+                      ..model.agents.composer,
+                      validation_error: Some(reason),
+                    },
                   },
                 },
-              },
-              [],
-            )
-          } else {
-            ({ ..model, agents: model.agents.on_transport_dropped(), }, [])
+                [],
+              )
+            Transport(reason) =>
+              if model.connection is Connected {
+                (
+                  {
+                    ..model,
+                    agents: {
+                      ..model.agents,
+                      submit: ReconciledMissing(
+                        op~,
+                        notice="Could not confirm whether the new session started (\{reason}). Retry safely with the same request ID or discard.",
+                      ),
+                    },
+                  },
+                  [],
+                )
+              } else {
+                ({ ..model, agents: model.agents.on_transport_dropped(), }, [])
+              }
           }
         _ => (model, [])
       }
-    AgentFollowUpPromptTyped(prompt) =>
+    AgentFollowUpPromptTyped(prompt) => {
+      guard model.agents.submit is SubmitIdle else { return (model, []) }
       ({ ..model, agents: { ..model.agents, follow_up_prompt: prompt, }, }, [])
+    }
     AgentTurnSubmitted(sid) => model.submit_agent_turn(sid)
     AgentTurnSucceeded(req_id, reply) => {
       let cleared_submit = match model.agents.submit {
-        Submitting(client_request_id~, ..)
-        | PendingReconciliation(client_request_id~, ..)
-        | ReconciledMissing(client_request_id~, ..) if client_request_id ==
-          req_id => SubmitIdle
+        Submitting(op~)
+        | PendingReconciliation(op~)
+        | ReconciledMissing(op~, ..) if op.client_request_id() == req_id =>
+          SubmitIdle
         other => other
       }
       let base_agents : AgentsState = {
@@ -7176,37 +7207,58 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         ],
       )
     }
-    AgentTurnFailed(req_id, reason) =>
+    AgentTurnFailed(req_id, failure) =>
       match model.agents.submit {
-        Submitting(client_request_id~, ..) if client_request_id == req_id =>
-          if model.connection is Connected {
-            (
-              {
-                ..model,
-                agents: {
-                  ..model.agents,
-                  submit: SubmitIdle,
-                  notice: Some(reason),
+        Submitting(op~) if op.client_request_id() == req_id =>
+          match failure {
+            RemoteRefusal(reason) =>
+              (
+                {
+                  ..model,
+                  agents: {
+                    ..model.agents,
+                    submit: SubmitIdle,
+                    notice: Some(reason),
+                  },
                 },
-              },
-              [],
-            )
-          } else {
-            ({ ..model, agents: model.agents.on_transport_dropped(), }, [])
+                [],
+              )
+            Transport(reason) =>
+              if model.connection is Connected {
+                (
+                  {
+                    ..model,
+                    agents: {
+                      ..model.agents,
+                      submit: ReconciledMissing(
+                        op~,
+                        notice="Could not confirm whether the follow-up turn was accepted (\{reason}). Retry safely with the same request ID or discard.",
+                      ),
+                    },
+                  },
+                  [],
+                )
+              } else {
+                ({ ..model, agents: model.agents.on_transport_dropped(), }, [])
+              }
           }
         _ => (model, [])
       }
     AgentRetrySubmit =>
       match model.agents.submit {
-        ReconciledMissing(client_request_id~, is_start=true, ..) =>
-          model.submit_agent_start(reuse_request_id=Some(client_request_id))
-        ReconciledMissing(
-          client_request_id~,
-          is_start=false,
-          session_id=Some(sid),
-          ..
-        ) =>
-          model.submit_agent_turn(sid, reuse_request_id=Some(client_request_id))
+        ReconciledMissing(op~, ..) => model.replay_frozen_submit(op)
+        _ => (model, [])
+      }
+    AgentSubmitDiscardRequested =>
+      match model.agents.submit {
+        ReconciledMissing(..) =>
+          (
+            {
+              ..model,
+              agents: { ..model.agents, submit: SubmitIdle, notice: None, },
+            },
+            [],
+          )
         _ => (model, [])
       }
     AgentCancelRequested(sid) => {

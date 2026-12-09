@@ -128,13 +128,22 @@ fn turn_card(
         turn_status_badge(turn.status),
       ]),
       if !assistant_text.is_empty() {
-        @html.div(
-          class="mc-agent-turn-answer",
-          attrs=@html.Attrs::build().data_set("turn-answer", turn.turn_id),
-          assistant_text,
+        let base_ans_attrs = @html.Attrs::build().data_set(
+          "turn-answer",
+          turn.turn_id,
         )
+        let ans_attrs = if turn.status is Active {
+          base_ans_attrs.aria_live("polite")
+        } else {
+          base_ans_attrs
+        }
+        @html.div(class="mc-agent-turn-answer", attrs=ans_attrs, assistant_text)
       } else if turn.status is Active {
-        @html.div(class="mc-agent-muted", "Waiting for agent output…")
+        @html.div(
+          class="mc-agent-muted",
+          attrs=@html.Attrs::build().aria_live("polite"),
+          "Waiting for agent output…",
+        )
       } else {
         @html.nothing
       },
@@ -161,11 +170,11 @@ fn transcript_view(
   let summary = rec.summary
   let is_running = summary.status is (Running | Cancelling)
   let can_follow_up = summary.status is (Ready | Failed)
-  let busy_submit = agents.submit
-    is (Submitting(..) | PendingReconciliation(..))
+  let submit_locked = agents.submit
+    is (Submitting(..) | PendingReconciliation(..) | ReconciledMissing(..))
   let can_send = connected &&
     can_follow_up &&
-    !busy_submit &&
+    !submit_locked &&
     !agents.follow_up_prompt.trim().is_empty()
   let sync_banner : @html.Html = match rec.sync {
     Syncing(..) =>
@@ -201,31 +210,38 @@ fn transcript_view(
     ApplyIdle => @html.nothing
   }
   let follow_up_retry_banner : @html.Html = match agents.submit {
-    PendingReconciliation(is_start=false, session_id=Some(sid), ..) if sid ==
-      session_id =>
+    PendingReconciliation(op=TurnOp(session_id=sid, ..)) if sid == session_id =>
       @html.div(
         class="mc-agent-alert mc-agent-alert-warn",
         attrs=@html.Attrs::build().role("status"),
-        "Connection dropped while sending follow-up turn. Reconciling before retry…",
+        "Connection dropped while sending follow-up turn. Replaying safely on reconnect…",
       )
-    ReconciledMissing(is_start=false, session_id=Some(sid), notice~, ..) if sid ==
+    ReconciledMissing(op=TurnOp(session_id=sid, ..), notice~) if sid ==
       session_id =>
       @html.div(
         class="mc-agent-alert mc-agent-alert-warn",
         attrs=@html.Attrs::build().role("alert"),
         [
           @html.span(notice),
-          @rui.button(
-            variant=Outline,
-            size=Sm,
-            attrs=@ui.enabled_attrs(connected),
-            on_click=if connected {
-              emit(@state.AgentRetrySubmit)
-            } else {
-              @cmd.none
-            },
-            "Retry safely",
-          ),
+          @html.div(class="mc-agent-composer-footer", [
+            @rui.button(
+              variant=Outline,
+              size=Sm,
+              attrs=@ui.enabled_attrs(connected),
+              on_click=if connected {
+                emit(@state.AgentRetrySubmit)
+              } else {
+                @cmd.none
+              },
+              "Retry safely",
+            ),
+            @rui.button(
+              variant=Ghost,
+              size=Sm,
+              on_click=emit(@state.AgentSubmitDiscardRequested),
+              "Discard",
+            ),
+          ]),
         ],
       )
     _ => @html.nothing
@@ -296,6 +312,7 @@ fn transcript_view(
           rows=3,
           value=agents.follow_up_prompt,
           placeholder="Send a follow-up instruction…",
+          attrs=@ui.enabled_attrs(!submit_locked).aria_label("Follow-up prompt"),
           on_input=v => emit(@state.AgentFollowUpPromptTyped(v)),
           @html.nothing,
         ),

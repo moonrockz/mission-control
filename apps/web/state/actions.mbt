@@ -106,7 +106,12 @@ pub(all) enum Action {
   /// Toggles the AI Agent Sessions drawer open or closed (top-bar toolbar button).
   ToggleAgentDrawer
   /// Opens the AI Agent Sessions composer bound to one writable in-tree workspace document.
-  EnlistDocument(workspace_id~ : String, path~ : String, label~ : String)
+  EnlistDocument(
+    workspace_id~ : String,
+    path~ : String,
+    label~ : String,
+    trigger_id~ : String?,
+  )
   /// Opens the AI Agent Sessions composer bound to one exact server-resolvable `FindingRef`.
   EnlistFinding(
     workspace_id~ : String,
@@ -116,11 +121,22 @@ pub(all) enum Action {
     part_id_or_ordinal~ : String,
     occurrence_index~ : Int32,
     label~ : String,
+    trigger_id~ : String?,
   )
   /// Opens the AI Agent Sessions composer bound to the editable workspace Data Dictionary.
-  EnlistDictionary(workspace_id~ : String, graph_id~ : String?, label~ : String)
+  EnlistDictionary(
+    workspace_id~ : String,
+    graph_id~ : String?,
+    label~ : String,
+    trigger_id~ : String?,
+  )
   /// Opens the AI Agent Sessions composer bound to an editable workspace rule pack or Rego file.
-  EnlistRulePack(workspace_id~ : String, pack_path~ : String, label~ : String)
+  EnlistRulePack(
+    workspace_id~ : String,
+    pack_path~ : String,
+    label~ : String,
+    trigger_id~ : String?,
+  )
   /// Gives the primary sidebar this state.
   SetPrimarySidebar(PrimarySidebar)
   /// Gives the inner-left Navigation Pane this state.
@@ -477,8 +493,10 @@ pub fn actions(model : Model) -> ReadOnlyArray[Action] {
   commands.push(OpenConfigEditor(User))
   commands.push(OpenConfigEditor(Global))
   commands.push(ToggleDiagnostics(!model.diagnostics.open))
-  commands.push(OpenAgentSessions)
-  commands.push(EnlistAgent)
+  if model.open_project() is Some(_) {
+    commands.push(OpenAgentSessions)
+    commands.push(EnlistAgent)
+  }
   if model.window is Wide {
     commands.push(SetPrimarySidebar(model.primary_sidebar.other()))
   }
@@ -839,7 +857,8 @@ pub fn Action::enabled(self : Action, model : Model) -> Bool {
     ToggleDiagnostics(_)
     | ToggleSectionReadingTime(_)
     | ToggleVoiceNarration(_) => true
-    OpenAgentSessions | ToggleAgentDrawer => model.connection is Connected
+    OpenAgentSessions | ToggleAgentDrawer =>
+      model.connection is Connected && model.open_project() is Some(_)
     EnlistAgent
     | EnlistDocument(..)
     | EnlistFinding(..)

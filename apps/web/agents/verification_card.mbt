@@ -176,13 +176,29 @@ pub fn verification_and_proposal_card(
             report.checks
             .iter()
             .map(chk => {
-              let icon = match chk.status {
-                Passed => @assets.decorative_icon(Check)
-                PassedWithWarnings => @assets.decorative_icon(Warning)
-                Failed => @assets.decorative_icon(Warning)
+              let (icon, status_text, status_cls) = match chk.status {
+                Passed =>
+                  (
+                    @assets.decorative_icon(Check),
+                    "Passed",
+                    "mc-agent-check-status mc-agent-check-status-good",
+                  )
+                PassedWithWarnings =>
+                  (
+                    @assets.decorative_icon(Warning),
+                    "Warning",
+                    "mc-agent-check-status mc-agent-check-status-warn",
+                  )
+                Failed =>
+                  (
+                    @assets.decorative_icon(Warning),
+                    "Failed",
+                    "mc-agent-check-status mc-agent-check-status-bad",
+                  )
               }
               @html.li(class="mc-agent-check-item", [
                 icon,
+                @html.span(class=status_cls, status_text),
                 @html.span(
                   class="mc-agent-check-domain",
                   domain_label(chk.domain),

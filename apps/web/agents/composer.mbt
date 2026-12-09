@@ -58,6 +58,18 @@ fn target_summary_text(
 }
 
 ///|
+/// Computes the next index in a radio group on `ArrowRight`/`ArrowDown` (+1) or
+/// `ArrowLeft`/`ArrowUp` (-1), wrapping around.
+fn radio_step_index(key : String, current : Int32, len : Int32) -> Int32? {
+  guard len > 1 else { return None }
+  match key {
+    "ArrowRight" | "ArrowDown" => Some((current + 1) % len)
+    "ArrowLeft" | "ArrowUp" => Some((current + len - 1) % len)
+    _ => None
+  }
+}
+
+///|
 fn composer_view(
   model : @state.Model,
   emit : @cmd.Emit[@state.Msg],
@@ -72,13 +84,19 @@ fn composer_view(
     Some(p) => p.availability is Available(..)
     None => false
   }
-  let busy = agents.submit is (Submitting(..) | PendingReconciliation(..))
+  let submit_locked = agents.submit
+    is (Submitting(..) | PendingReconciliation(..) | ReconciledMissing(..))
   let can_submit = connected &&
     has_ws &&
     selected_provider_ready &&
-    !busy &&
+    !submit_locked &&
     !draft.prompt.trim().is_empty()
-  // Provider picker
+  // Provider picker with roving tabindex & arrow-key navigation across available providers.
+  let available_provider_ids : Array[String] = agents.providers
+    .iter()
+    .filter(p => p.availability is Available(..))
+    .map(p => p.id)
+    .collect()
   let provider_section : @html.Html = if agents.providers_loading &&
     agents.providers.is_empty() {
     @html.div(class="mc-agent-muted", "Discovering installed CLI agents…")
@@ -104,19 +122,58 @@ fn composer_view(
           p.availability,
         )
         let is_selected = draft.provider_id == Some(p.id)
+        let enabled = is_avail && !submit_locked
         let cls = if is_selected {
           "mc-agent-provider-opt is-selected"
         } else {
           "mc-agent-provider-opt"
         }
+        let avail_idx = available_provider_ids
+          .iter()
+          .fold(init=(-1, 0), (acc, id) => {
+            if acc.0 >= 0 {
+              acc
+            } else if id == p.id {
+              (acc.1, acc.1 + 1)
+            } else {
+              (-1, acc.1 + 1)
+            }
+          }).0
+        let base_attrs = @ui.enabled_attrs(enabled)
+          .attribute("type", "button")
+          .role("radio")
+          .aria_checked(if is_selected { "true" } else { "false" })
+          .tabindex(
+            if is_selected || (draft.provider_id is None && avail_idx == 0) {
+              0
+            } else {
+              -1
+            },
+          )
+          .data_set("provider-id", p.id)
+          .on_keydown(event => {
+            guard enabled && avail_idx >= 0 else { return @cmd.none }
+            match
+              radio_step_index(
+                event.key(),
+                avail_idx,
+                available_provider_ids.length(),
+              ) {
+              Some(next_idx) => {
+                event.prevent_default()
+                emit(
+                  @state.AgentComposerProviderSelected(
+                    available_provider_ids[next_idx],
+                  ),
+                )
+              }
+              None => @cmd.none
+            }
+          })
         @html.button(
           class=cls,
-          attrs=@ui.enabled_attrs(is_avail)
-            .attribute("type", "button")
-            .role("radio")
-            .aria_checked(if is_selected { "true" } else { "false" })
-            .data_set("provider-id", p.id),
-          on_click=if is_avail {
+          attrs=base_attrs,
+          on_click=if enabled {
             emit(@state.AgentComposerProviderSelected(p.id))
           } else {
             @cmd.none
@@ -130,44 +187,76 @@ fn composer_view(
       .collect(),
     )
   }
-  // Action choices
-  let action_choices : Array[(String, String)] = if agents.actions.is_empty() {
-    [
-      ("general", "General"),
-      ("author-document", "Author Document"),
-      ("resolve-findings", "Resolve Findings"),
-      ("author-data-dictionary", "Author Data Dictionary"),
-      ("author-rego-rule", "Author Rego Rule"),
-    ]
-  } else {
-    agents.actions.iter().map(a => (a.id, a.display_name)).collect()
+  // Action choices backed by closed `AgentAuthoringAction`.
+  let action_choices : Array[(@state.AgentAuthoringAction, String)] = {
+    let items : Array[(@state.AgentAuthoringAction, String)] = []
+    if !agents.actions.is_empty() {
+      for desc in agents.actions {
+        if @state.AgentAuthoringAction::of_wire_id(desc.id) is Some(act) {
+          items.push((act, desc.display_name))
+        }
+      }
+    }
+    if items.is_empty() {
+      for act in @state.AgentAuthoringAction::all() {
+        items.push((act, act.display_name()))
+      }
+    }
+    items
   }
   let action_section = @html.div(
     class="mc-agent-chip-row",
     attrs=@html.Attrs::build().role("radiogroup").aria_label("Authoring action"),
     action_choices
     .iter()
-    .map(pair => {
-      let (aid, title) = pair
-      let active = draft.action_id == aid
+    .mapi((idx, pair) => {
+      let (act, title) = pair
+      let active = draft.action == act
       @html.button(
         class=if active {
           "mc-agent-seg-btn is-selected"
         } else {
           "mc-agent-seg-btn"
         },
-        attrs=@html.Attrs::build()
+        attrs=@ui.enabled_attrs(!submit_locked)
           .attribute("type", "button")
           .role("radio")
           .aria_checked(if active { "true" } else { "false" })
-          .data_set("action-id", aid),
-        on_click=emit(@state.AgentComposerActionSelected(aid)),
+          .tabindex(if active { 0 } else { -1 })
+          .data_set("action-id", act.wire_id())
+          .on_keydown(event => {
+            guard !submit_locked else { return @cmd.none }
+            match radio_step_index(event.key(), idx, action_choices.length()) {
+              Some(next_idx) => {
+                event.prevent_default()
+                emit(
+                  @state.AgentComposerActionSelected(action_choices[next_idx].0),
+                )
+              }
+              None => @cmd.none
+            }
+          }),
+        on_click=if !submit_locked {
+          emit(@state.AgentComposerActionSelected(act))
+        } else {
+          @cmd.none
+        },
         title,
       )
     })
     .collect(),
   )
-  // Policy segmented control — STRICTLY filtered by `effective_allowed_mutations`!
+  // Policy segmented control: renders all three policies and explicitly disables
+  // any policy excluded by `effective_allowed_mutations` (never `declared_capabilities`).
+  let all_policies : Array[@app.AgentMutationPolicyDto] = [
+    ReadOnly,
+    WorkspaceWrite,
+    IsolatedWorktree,
+  ]
+  let allowed_policies : Array[@app.AgentMutationPolicyDto] = all_policies
+    .iter()
+    .filter(p => effective_policies.contains(p))
+    .collect()
   let policy_section = @html.div(class="mc-agent-field", [
     @html.span(class="mc-agent-label", "Mutation policy"),
     @html.div(
@@ -176,22 +265,65 @@ fn composer_view(
         .role("radiogroup")
         .aria_label("Mutation policy")
         .data_set("policy-group", "effective"),
-      effective_policies
+      all_policies
       .iter()
       .map(pol => {
+        let allowed = effective_policies.contains(pol)
+        let enabled = allowed && !submit_locked
         let active = draft.mutation_policy == pol
+        let allowed_idx = allowed_policies
+          .iter()
+          .fold(init=(-1, 0), (acc, item) => {
+            if acc.0 >= 0 {
+              acc
+            } else if item == pol {
+              (acc.1, acc.1 + 1)
+            } else {
+              (-1, acc.1 + 1)
+            }
+          }).0
+        let btn_title = if allowed {
+          policy_description(pol)
+        } else {
+          "Disabled by effective server policy ceiling"
+        }
         @html.button(
           class=if active {
             "mc-agent-seg-btn is-selected"
           } else {
             "mc-agent-seg-btn"
           },
-          attrs=@html.Attrs::build()
+          title=btn_title,
+          attrs=@ui.enabled_attrs(enabled)
             .attribute("type", "button")
             .role("radio")
             .aria_checked(if active { "true" } else { "false" })
-            .data_set("mutation-policy", policy_label(pol)),
-          on_click=emit(@state.AgentComposerPolicySelected(pol)),
+            .tabindex(if active { 0 } else { -1 })
+            .data_set("mutation-policy", policy_label(pol))
+            .on_keydown(event => {
+              guard enabled && allowed_idx >= 0 else { return @cmd.none }
+              match
+                radio_step_index(
+                  event.key(),
+                  allowed_idx,
+                  allowed_policies.length(),
+                ) {
+                Some(next_idx) => {
+                  event.prevent_default()
+                  emit(
+                    @state.AgentComposerPolicySelected(
+                      allowed_policies[next_idx],
+                    ),
+                  )
+                }
+                None => @cmd.none
+              }
+            }),
+          on_click=if enabled {
+            emit(@state.AgentComposerPolicySelected(pol))
+          } else {
+            @cmd.none
+          },
           policy_label(pol),
         )
       })
@@ -204,29 +336,37 @@ fn composer_view(
   ])
   // Reconciliation / retry notice
   let submit_banner : @html.Html = match agents.submit {
-    PendingReconciliation(is_start=true, ..) =>
+    PendingReconciliation(op=StartOp(..)) =>
       @html.div(
         class="mc-agent-alert mc-agent-alert-warn",
         attrs=@html.Attrs::build().role("status"),
-        "Connection dropped while starting the session. Reconciling with server before allowing retry…",
+        "Connection dropped while starting the session. Replaying safely on reconnect…",
       )
-    ReconciledMissing(is_start=true, notice~, ..) =>
+    ReconciledMissing(op=StartOp(..), notice~) =>
       @html.div(
         class="mc-agent-alert mc-agent-alert-warn",
         attrs=@html.Attrs::build().role("alert"),
         [
           @html.span(notice),
-          @rui.button(
-            variant=Outline,
-            size=Sm,
-            attrs=@ui.enabled_attrs(connected),
-            on_click=if connected {
-              emit(@state.AgentRetrySubmit)
-            } else {
-              @cmd.none
-            },
-            "Retry safely",
-          ),
+          @html.div(class="mc-agent-composer-footer", [
+            @rui.button(
+              variant=Outline,
+              size=Sm,
+              attrs=@ui.enabled_attrs(connected),
+              on_click=if connected {
+                emit(@state.AgentRetrySubmit)
+              } else {
+                @cmd.none
+              },
+              "Retry safely",
+            ),
+            @rui.button(
+              variant=Ghost,
+              size=Sm,
+              on_click=emit(@state.AgentSubmitDiscardRequested),
+              "Discard",
+            ),
+          ]),
         ],
       )
     _ => @html.nothing
@@ -256,6 +396,7 @@ fn composer_view(
         class="mc-agent-input",
         value=draft.model,
         placeholder="Provider default",
+        attrs=@ui.enabled_attrs(!submit_locked),
         on_input=v => emit(@state.AgentComposerModelTyped(v)),
       ),
     ]),
@@ -267,6 +408,7 @@ fn composer_view(
         rows=4,
         value=draft.prompt,
         placeholder="Describe what the agent should inspect or author…",
+        attrs=@ui.enabled_attrs(!submit_locked),
         on_input=v => emit(@state.AgentComposerPromptTyped(v)),
         @html.nothing,
       ),
@@ -295,8 +437,8 @@ fn composer_view(
           @assets.decorative_icon(Play),
           @html.span(
             match agents.submit {
-              Submitting(is_start=true, ..) => "Starting…"
-              PendingReconciliation(is_start=true, ..) => "Reconciling…"
+              Submitting(op=StartOp(..)) => "Starting…"
+              PendingReconciliation(op=StartOp(..)) => "Reconciling…"
               _ => "Start session"
             },
           ),
