@@ -171,11 +171,11 @@ The name of a run is the change name for a `Change` run, the part after `campaig
 
 ### UI-1. The strip sits on top of the perspectives
 
-In the morning journey, the owner sees Home, then selects Delivery. The UI keeps `Perspective` and adds `StripItem` (`Home`, `Products`, `Intent`, `Delivery`, `Knowledge`, `Agents`, `Process`) to `apps/web/state`. `Model` gets a field `strip`. A new message selects a strip item.
+In the morning journey, the owner sees Home, then selects Delivery. The UI keeps `Perspective` and adds `StripItem` (`Home`, `Products`, `Intent`, `Delivery`, `Knowledge`, `Agents`, `Process`) to `apps/web/state`. `Model` gets a field `strip`. The new action `SelectStripItem` selects a strip item. Like each control, the strip sends it in `ActionChosen`.
 
 Today, `SetPerspective` is not the only step that changes the perspective. Eight other steps set the field directly: `JumpToSymbol`, `JumpToSpec`, `JumpToKbDoc`, `SetKnowledgeView`, `LivePacketOpened` (the jump from the Plan inspector to Review), `LiveSpecOpened`, `OpenConceptInDictionary` and `OpenBacklinkInReview`. All nine steps change to call one helper, `Model::with_perspective`, which sets the perspective, the strip item of that perspective and the last view of Delivery. A test for each of the nine steps checks the strip.
 
-The selection of a strip item does not depend on an open project. `SetPerspective` is enabled only when `has_perspectives()` is true, so with no open project the strip message sets `strip` alone, and the main area asks for a project (spec "Strip items open views", scenario "No open project"). With an open project, it calls the helper.
+The selection of a strip item does not depend on an open project. `SetPerspective` is enabled only when `has_perspectives()` is true, so with no open project the strip action sets `strip` alone, and the main area asks for a project (spec "Strip items open views", scenario "No open project"). With an open project, it calls the helper.
 
 Delivery remembers whether `Build` or `Review` was last, in a field of the model, so that a return to Delivery opens the same view.
 
