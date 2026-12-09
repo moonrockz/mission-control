@@ -24,13 +24,40 @@ pub extend ClassificationError with @debug.Debug::{to_repr}
 /// blank nodes and no statements in the default graph. `asserted` records the
 /// subset of `Target::Whole` statements that came from a classifier or caller
 /// rather than document metadata.
-#derive(Eq, Debug)
+///
+/// Two more fields make a query fast and are not part of the value: equality
+/// and the debug text use only the first five fields. `subject_iri` is the IRI
+/// of `subject`. `groups` holds `statements` grouped by target. It is made at
+/// the first query, because a view build makes many classifications that get
+/// no query, and it always agrees with `statements`.
 pub struct Classification {
   priv subject : Subject
   priv fingerprint : @text.Fingerprint
   priv outline : OutlineDigest
   priv statements : @rdf.Dataset
   priv asserted : @rdf.Dataset
+  priv subject_iri : @rdf.Iri
+  priv mut groups : FactGroups?
+}
+
+///|
+pub impl Eq for Classification with fn equal(self, other) {
+  self.subject == other.subject &&
+  self.fingerprint == other.fingerprint &&
+  self.outline == other.outline &&
+  self.statements == other.statements &&
+  self.asserted == other.asserted
+}
+
+///|
+pub impl @debug.Debug for Classification with fn to_repr(self) {
+  @debug.Repr::record({
+    "subject": @debug.Repr(self.subject),
+    "fingerprint": @debug.Repr(self.fingerprint),
+    "outline": @debug.Repr(self.outline),
+    "statements": @debug.Repr(self.statements),
+    "asserted": @debug.Repr(self.asserted),
+  })
 }
 
 ///|
@@ -40,10 +67,16 @@ pub extend Classification with Eq::{equal, not_equal}
 pub extend Classification with @debug.Debug::{to_repr}
 
 ///|
-fn fact_quad(subject : Subject, fact : Fact, origin : FactOrigin) -> @rdf.Quad {
+/// The statement of `fact` under `origin`, for a subject that has the IRI
+/// `subject_iri`.
+fn fact_quad(
+  subject_iri : @rdf.Iri,
+  fact : Fact,
+  origin : FactOrigin,
+) -> @rdf.Quad {
   @rdf.Quad(
     graph=origin.graph_name(),
-    subject=IriSubject(fact.target().iri(subject)),
+    subject=IriSubject(fact.target().iri_of(subject_iri)),
     predicate=fact.key().predicate_iri(),
     object=fact.object_term(),
   )
@@ -74,17 +107,20 @@ fn decode_target(subject_iri : String, quad_subject : @rdf.Subject) -> Target? {
   if text == subject_iri {
     return Some(Whole)
   }
-  let prefix = subject_iri + "#part="
+  let prefix = subject_iri + part_marker
   guard text.has_prefix(prefix) else { return None }
   let rest = text.unsafe_substring(start=prefix.length(), end=text.length())
-  match rest.find("&char=") {
+  match rest.find(range_marker) {
     None => {
       let key = PartKey(rest) catch { _ => return None }
       Some(Part(key))
     }
     Some(idx) => {
       let key_str = rest.unsafe_substring(start=0, end=idx)
-      let range_str = rest.unsafe_substring(start=idx + 6, end=rest.length())
+      let range_str = rest.unsafe_substring(
+        start=idx + range_marker.length(),
+        end=rest.length(),
+      )
       guard range_str.find(",") is Some(comma) else { return None }
       let start_str = range_str.unsafe_substring(start=0, end=comma)
       let end_str = range_str.unsafe_substring(
@@ -171,6 +207,28 @@ pub fn Classification::empty(
     outline,
     statements: @rdf.Dataset::empty(),
     asserted: @rdf.Dataset::empty(),
+    subject_iri: subject.iri(),
+    groups: None,
+  }
+}
+
+///|
+/// A classification of the same subject, fingerprint and outline digest with
+/// other statements. The statements must come from `fact_quad` for the same
+/// subject.
+fn Classification::with_datasets(
+  self : Classification,
+  statements~ : @rdf.Dataset,
+  asserted~ : @rdf.Dataset,
+) -> Classification {
+  {
+    subject: self.subject,
+    fingerprint: self.fingerprint,
+    outline: self.outline,
+    statements,
+    asserted,
+    subject_iri: self.subject_iri,
+    groups: None,
   }
 }
 
@@ -185,13 +243,14 @@ pub fn Classification::of_facts(
   metadata_facts~ : ArrayView[(Fact, FactOrigin)] = [],
   asserted_facts~ : ArrayView[(Fact, FactOrigin)] = [],
 ) -> Classification {
+  let subject_iri = subject.iri()
   let stmt_quads : Array[@rdf.Quad] = []
   let asserted_quads : Array[@rdf.Quad] = []
   for entry in metadata_facts {
-    stmt_quads.push(fact_quad(subject, entry.0, entry.1))
+    stmt_quads.push(fact_quad(subject_iri, entry.0, entry.1))
   }
   for entry in asserted_facts {
-    let q = fact_quad(subject, entry.0, entry.1)
+    let q = fact_quad(subject_iri, entry.0, entry.1)
     stmt_quads.push(q)
     if entry.0.target() is Whole {
       asserted_quads.push(q)
@@ -203,6 +262,8 @@ pub fn Classification::of_facts(
     outline,
     statements: @rdf.Dataset(stmt_quads),
     asserted: @rdf.Dataset(asserted_quads),
+    subject_iri,
+    groups: None,
   }
 }
 
@@ -216,20 +277,14 @@ pub fn Classification::with_fact(
   origin : FactOrigin,
   asserted~ : Bool = true,
 ) -> Classification {
-  let q = fact_quad(self.subject, fact, origin)
+  let q = fact_quad(self.subject_iri, fact, origin)
   let next_statements = self.statements.with_quad(q)
   let next_asserted = if asserted && fact.target() is Whole {
     self.asserted.with_quad(q)
   } else {
     self.asserted
   }
-  {
-    subject: self.subject,
-    fingerprint: self.fingerprint,
-    outline: self.outline,
-    statements: next_statements,
-    asserted: next_asserted,
-  }
+  self.with_datasets(statements=next_statements, asserted=next_asserted)
 }
 
 ///|
@@ -248,13 +303,10 @@ pub fn Classification::merge(
   if self.outline != other.outline {
     raise OutlineDigestMismatch(left=self.outline, right=other.outline)
   }
-  {
-    subject: self.subject,
-    fingerprint: self.fingerprint,
-    outline: self.outline,
-    statements: self.statements.merge(other.statements),
-    asserted: self.asserted.merge(other.asserted),
-  }
+  self.with_datasets(
+    statements=self.statements.merge(other.statements),
+    asserted=self.asserted.merge(other.asserted),
+  )
 }
 
 ///|
@@ -280,13 +332,10 @@ pub fn Classification::trusted_by(
   self : Classification,
   origin : FactOrigin,
 ) -> Classification {
-  {
-    subject: self.subject,
-    fingerprint: self.fingerprint,
-    outline: self.outline,
-    statements: filter_dataset_trusted(self.statements, origin),
-    asserted: filter_dataset_trusted(self.asserted, origin),
-  }
+  self.with_datasets(
+    statements=filter_dataset_trusted(self.statements, origin),
+    asserted=filter_dataset_trusted(self.asserted, origin),
+  )
 }
 
 ///|
@@ -311,13 +360,10 @@ pub fn Classification::without_key(
   key : FactKey,
 ) -> Classification {
   let pred = key.predicate_iri()
-  {
-    subject: self.subject,
-    fingerprint: self.fingerprint,
-    outline: self.outline,
-    statements: filter_dataset_without_key(self.statements, pred),
-    asserted: filter_dataset_without_key(self.asserted, pred),
-  }
+  self.with_datasets(
+    statements=filter_dataset_without_key(self.statements, pred),
+    asserted=filter_dataset_without_key(self.asserted, pred),
+  )
 }
 
 ///|
@@ -359,12 +405,36 @@ pub fn Classification::is_empty(self : Classification) -> Bool {
 }
 
 ///|
+/// The statements grouped by target. The first call makes the groups and
+/// keeps them. The groups hold the statements of `self.statements` and no
+/// other ones, so the result is the same for each call.
+fn Classification::fact_groups(self : Classification) -> FactGroups {
+  match self.groups {
+    Some(groups) => groups
+    None => {
+      let groups = FactGroups::of(self.statements, self.subject_iri.as_str())
+      self.groups = Some(groups)
+      groups
+    }
+  }
+}
+
+///|
+/// The statements about `target`, in the order of the dataset.
+fn Classification::statements_about(
+  self : Classification,
+  target : Target,
+) -> Array[@rdf.Quad] {
+  self.fact_groups().about(target.iri_text(self.subject_iri.as_str()))
+}
+
+///|
 /// Returns every distinct fact in deterministic order, with all of its origins
 /// and asserted origins (each sorted in `FactOrigin` order).
 pub fn Classification::fact_entries(
   self : Classification,
 ) -> ReadOnlyArray[FactEntry] {
-  let subject_iri = self.subject.iri().as_str()
+  let subject_iri = self.subject_iri.as_str()
   let origins_by_fact : Map[Fact, Array[FactOrigin]] = Map([])
   let asserted_by_fact : Map[Fact, Array[FactOrigin]] = Map([])
   for q in self.statements.quads() {
@@ -419,15 +489,18 @@ pub fn Classification::origins_of(
   key : FactKey,
   value : String,
 ) -> ReadOnlyArray[FactOrigin] {
-  let fact = Fact(target~, key~, value~)
-  let quads = self.statements.match_quads(
-    subject=Some(IriSubject(target.iri(self.subject))),
-    predicate=Some(key.predicate_iri()),
-    object=Some(fact.object_term()),
-  )
+  let about = self.statements_about(target)
+  if about.is_empty() {
+    return []
+  }
+  let predicate = key.predicate_iri()
+  let object = Fact(target~, key~, value~).object_term()
   let origins : Array[FactOrigin] = []
-  for q in quads {
-    if decode_origin(q.graph()) is Some(origin) && !origins.contains(origin) {
+  for q in about {
+    if q.predicate() == predicate &&
+      q.object() == object &&
+      decode_origin(q.graph()) is Some(origin) &&
+      !origins.contains(origin) {
       origins.push(origin)
     }
   }
@@ -442,14 +515,16 @@ pub fn Classification::values_of(
   target : Target,
   key : FactKey,
 ) -> ReadOnlyArray[String] {
-  let subject_iri = self.subject.iri().as_str()
-  let quads = self.statements.match_quads(
-    subject=Some(IriSubject(target.iri(self.subject))),
-    predicate=Some(key.predicate_iri()),
-  )
+  let about = self.statements_about(target)
+  if about.is_empty() {
+    return []
+  }
+  let subject_iri = self.subject_iri.as_str()
+  let predicate = key.predicate_iri()
   let values : Array[String] = []
-  for q in quads {
-    if decode_quad(subject_iri, q) is Some((fact, _)) &&
+  for q in about {
+    if q.predicate() == predicate &&
+      decode_quad(subject_iri, q) is Some((fact, _)) &&
       !values.contains(fact.value()) {
       values.push(fact.value())
     }
@@ -491,9 +566,9 @@ pub fn Classification::asserted_values(
   self : Classification,
   key : FactKey,
 ) -> ReadOnlyArray[String] {
-  let subject_iri = self.subject.iri().as_str()
+  let subject_iri = self.subject_iri.as_str()
   let quads = self.asserted.match_quads(
-    subject=Some(IriSubject(self.subject.iri())),
+    subject=Some(IriSubject(self.subject_iri)),
     predicate=Some(key.predicate_iri()),
   )
   let values : Array[String] = []
@@ -515,11 +590,18 @@ pub fn Classification::ranges_in(
   part_key : PartKey,
   key : FactKey,
 ) -> ReadOnlyArray[(@text.TextRange, String)] {
-  let subject_iri = self.subject.iri().as_str()
-  let quads = self.statements.match_quads(predicate=Some(key.predicate_iri()))
+  let subject_iri = self.subject_iri.as_str()
+  let in_part = self
+    .fact_groups()
+    .ranges_in(Target::Part(part_key).iri_text(subject_iri))
+  if in_part.is_empty() {
+    return []
+  }
+  let predicate = key.predicate_iri()
   let found : Array[(@text.TextRange, String)] = []
-  for q in quads {
-    if decode_quad(subject_iri, q) is Some((fact, _)) {
+  for q in in_part {
+    if q.predicate() == predicate &&
+      decode_quad(subject_iri, q) is Some((fact, _)) {
       if fact.target() is Within(k, range) && k == part_key {
         let pair = (range, fact.value())
         if !found.contains(pair) {

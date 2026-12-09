@@ -36,11 +36,11 @@ fn model_of(
   ctx : @okf.ValidationContext,
   bundle : @okf.Bundle,
   doc : @okf.Document,
-  dialects : ArrayView[&@ears.Dialect],
+  models : SpecModels,
 ) -> SpecModel? {
   capability_of(doc).map(cap => {
-    let (view, text) = view_and_text_of(ctx, bundle, doc, dialects)
-    SpecModel::of_view(view, text, capability=cap, dialects~)
+    let (view, text) = view_and_text_of(ctx, bundle, doc, models.dialects())
+    models.of_view(view, text, capability=cap)
   })
 }
 
@@ -99,7 +99,7 @@ fn requirement_parts_of(
   view : @view.ResourceView,
   text : @text.DocumentText,
   capability? : CapabilityPath,
-  dialects : ArrayView[&@ears.Dialect],
+  models : SpecModels,
 ) -> Array[(Requirement, @view.PartKey)] {
   let trusted = view.trusted_by(BuiltIn)
   let type_key = @view.FactKey::type_key()
@@ -125,7 +125,7 @@ fn requirement_parts_of(
         None => return []
       }
   }
-  let model = SpecModel::of_view(view, text, capability=cap, dialects~)
+  let model = models.of_view(view, text, capability=cap)
   let by_line : Map[Int32, @view.PartKey] = Map([])
   for part in trusted.outline().all_parts() {
     if trusted.has_fact(Part(part.key()), type_key, "Requirement") {
@@ -146,10 +146,10 @@ fn requirement_parts_of(
 
 ///|
 fn openspec_requirement_scored_parts(
-  dialects : ArrayView[&@ears.Dialect],
+  models : SpecModels,
 ) -> (@view.ResourceView, @text.DocumentText) -> @okf.Selection {
   (view, text) => {
-    let pairs = requirement_parts_of(view, text, dialects)
+    let pairs = requirement_parts_of(view, text, models)
     if pairs.is_empty() {
       NotSelected
     } else {
@@ -165,13 +165,13 @@ fn openspec_requirement_scored_parts(
 ///|
 fn check_no_scenario(
   ctx : @okf.ValidationContext,
-  dialects : ArrayView[&@ears.Dialect],
+  models : SpecModels,
 ) -> Array[@okf.Issue] {
   let out = []
   for pair in spec_docs(ctx) {
     guard capability_of(pair.1) is Some(cap) else { continue }
-    let (view, text) = view_and_text_of(ctx, pair.0, pair.1, dialects)
-    for item in requirement_parts_of(view, text, capability=cap, dialects) {
+    let (view, text) = view_and_text_of(ctx, pair.0, pair.1, models.dialects())
+    for item in requirement_parts_of(view, text, capability=cap, models) {
       let (r, part_key) = item
       if r.scenarios.is_empty() {
         out.push(
@@ -192,13 +192,13 @@ fn check_no_scenario(
 ///|
 fn check_no_shall(
   ctx : @okf.ValidationContext,
-  dialects : ArrayView[&@ears.Dialect],
+  models : SpecModels,
 ) -> Array[@okf.Issue] {
   let out = []
   for pair in spec_docs(ctx) {
     guard capability_of(pair.1) is Some(cap) else { continue }
-    let (view, text) = view_and_text_of(ctx, pair.0, pair.1, dialects)
-    for item in requirement_parts_of(view, text, capability=cap, dialects) {
+    let (view, text) = view_and_text_of(ctx, pair.0, pair.1, models.dialects())
+    for item in requirement_parts_of(view, text, capability=cap, models) {
       let (r, part_key) = item
       if !r.text.contains("SHALL") && !r.text.contains("MUST") {
         out.push(
@@ -291,12 +291,12 @@ fn check_scenario_headings(
 /// The main spec of each capability.
 fn main_specs(
   ctx : @okf.ValidationContext,
-  dialects : ArrayView[&@ears.Dialect],
+  models : SpecModels,
 ) -> Map[CapabilityPath, SpecModel] {
   let out : Map[CapabilityPath, SpecModel] = Map([])
   for pair in spec_docs(ctx) {
     if type_of(pair.1) is Some(Specification) {
-      match model_of(ctx, pair.0, pair.1, dialects) {
+      match model_of(ctx, pair.0, pair.1, models) {
         Some(m) => out[m.capability] = m
         None => ()
       }
@@ -308,14 +308,14 @@ fn main_specs(
 ///|
 fn check_modified_unknown(
   ctx : @okf.ValidationContext,
-  dialects : ArrayView[&@ears.Dialect],
+  models : SpecModels,
 ) -> Array[@okf.Issue] {
-  let mains = main_specs(ctx, dialects)
+  let mains = main_specs(ctx, models)
   let out = []
   for pair in spec_docs(ctx) {
     guard type_of(pair.1) is Some(SpecDelta) else { continue }
     guard !in_archived_change(pair.1) else { continue }
-    guard model_of(ctx, pair.0, pair.1, dialects) is Some(m) else { continue }
+    guard model_of(ctx, pair.0, pair.1, models) is Some(m) else { continue }
     guard mains.get(m.capability) is Some(main) else { continue }
     for d in m.deltas {
       if d.op is (Modified | Removed) {
@@ -340,14 +340,14 @@ fn check_modified_unknown(
 ///|
 fn check_unknown_capability(
   ctx : @okf.ValidationContext,
-  dialects : ArrayView[&@ears.Dialect],
+  models : SpecModels,
 ) -> Array[@okf.Issue] {
-  let mains = main_specs(ctx, dialects)
+  let mains = main_specs(ctx, models)
   let out = []
   for pair in spec_docs(ctx) {
     guard type_of(pair.1) is Some(SpecDelta) else { continue }
     guard !in_archived_change(pair.1) else { continue }
-    guard model_of(ctx, pair.0, pair.1, dialects) is Some(m) else { continue }
+    guard model_of(ctx, pair.0, pair.1, models) is Some(m) else { continue }
     if !mains.contains(m.capability) &&
       m.deltas.iter().any(d => !(d.op is Added)) {
       out.push(
@@ -365,11 +365,11 @@ fn check_unknown_capability(
 ///|
 fn check_incomplete_renames(
   ctx : @okf.ValidationContext,
-  dialects : ArrayView[&@ears.Dialect],
+  models : SpecModels,
 ) -> Array[@okf.Issue] {
   let out = []
   for pair in spec_docs(ctx) {
-    guard model_of(ctx, pair.0, pair.1, dialects) is Some(m) else { continue }
+    guard model_of(ctx, pair.0, pair.1, models) is Some(m) else { continue }
     for d in m.deltas {
       for r in d.incomplete_renames {
         let issue = match r {
@@ -412,7 +412,7 @@ fn name_keys(t : OpenSpecType) -> Array[String] {
 ///|
 fn check_invalid_names(
   ctx : @okf.ValidationContext,
-  dialects : ArrayView[&@ears.Dialect],
+  models : SpecModels,
 ) -> Array[@okf.Issue] {
   let out = []
   for pair in ctx.knowledge.concepts() {
@@ -447,9 +447,7 @@ fn check_invalid_names(
     }
   }
   for pair in spec_docs(ctx) {
-    guard model_of(ctx, pair.0, pair.1, dialects) is Some(model) else {
-      continue
-    }
+    guard model_of(ctx, pair.0, pair.1, models) is Some(model) else { continue }
     for line in model.unnamed_requirements {
       out.push(
         @okf.Issue::at(
@@ -501,34 +499,33 @@ pub fn openspec_checks(
   profile~ : OpenSpecProfile = OpenSpecProfile(),
 ) -> @okf.RuleSet {
   let dialects = profile.dialects()
-  let req_parts = openspec_requirement_scored_parts(dialects)
+  let models = SpecModels(dialects)
+  let req_parts = openspec_requirement_scored_parts(models)
   @okf.RuleSet("openspec", [
     rule(
       "openspec-requirement-no-scenario",
-      ctx => check_no_scenario(ctx, dialects),
+      ctx => check_no_scenario(ctx, models),
       weight="8",
     ).with_scored_parts(req_parts),
     rule(
       "openspec-requirement-no-shall",
-      ctx => check_no_shall(ctx, dialects),
+      ctx => check_no_shall(ctx, models),
       weight="12",
     ).with_scored_parts(req_parts),
     rule("openspec-scenario-heading", ctx => {
       check_scenario_headings(ctx, dialects)
     }),
-    rule("openspec-modified-unknown", ctx => {
-      check_modified_unknown(ctx, dialects)
-    }),
+    rule("openspec-modified-unknown", ctx => check_modified_unknown(ctx, models)),
     rule("openspec-delta-unknown-capability", ctx => {
-      check_unknown_capability(ctx, dialects)
+      check_unknown_capability(ctx, models)
     }),
     rule("openspec-rename-incomplete", ctx => {
-      check_incomplete_renames(ctx, dialects)
+      check_incomplete_renames(ctx, models)
     }),
-    rule("openspec-invalid-name", ctx => check_invalid_names(ctx, dialects)),
+    rule("openspec-invalid-name", ctx => check_invalid_names(ctx, models)),
     rule(
       "openspec-requirement-not-ears",
-      ctx => check_not_ears(ctx, dialects),
+      ctx => check_not_ears(ctx, models),
       severity=Warning,
     ),
     rule("openspec-lexicon-invalid", ctx => check_lexicon(ctx, profile)),
@@ -672,18 +669,13 @@ fn is_empty_spec_delta(model : SpecModel) -> Bool {
 ///|
 fn check_spec_no_requirements(
   ctx : @okf.ValidationContext,
-  dialects : ArrayView[&@ears.Dialect],
+  models : SpecModels,
 ) -> Array[@okf.Issue] {
   let out : Array[@okf.Issue] = []
   for pair in active_openspec_docs(ctx) {
     guard type_of(pair.1) is Some(SpecDelta) else { continue }
-    let (view, text) = view_and_text_of(ctx, pair.0, pair.1, dialects)
-    let model = SpecModel::of_view(
-      view,
-      text,
-      capability?=capability_of(pair.1),
-      dialects~,
-    )
+    let (view, text) = view_and_text_of(ctx, pair.0, pair.1, models.dialects())
+    let model = models.of_view(view, text, capability?=capability_of(pair.1))
     if is_empty_spec_delta(model) {
       out.push(
         @okf.Issue::at(
@@ -728,6 +720,7 @@ pub fn openspec_quality(
   profile~ : OpenSpecProfile = OpenSpecProfile(),
 ) -> @okf.RuleSet {
   let dialects = profile.dialects()
+  let models = SpecModels(dialects)
   @okf.RuleSet("openspec-quality", [
     rule(
       "openspec-document-too-short",
@@ -743,7 +736,7 @@ pub fn openspec_quality(
     ).with_scored_parts(select_active_openspec_doc),
     rule(
       "openspec-spec-no-requirements",
-      ctx => check_spec_no_requirements(ctx, dialects),
+      ctx => check_spec_no_requirements(ctx, models),
       severity=Error,
       weight="25",
     ).with_scored_parts(select_active_spec_delta),

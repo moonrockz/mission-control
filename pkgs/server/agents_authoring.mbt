@@ -819,7 +819,7 @@ async fn App::freeze_workspace_eval_snapshot(
     limits=self.classifier_limits.val,
     on_policy_file_read?=self.on_policy_file_read.val,
   )
-  let shared_views = prebuild_request_views(ws_id, loaded_base)
+  let shared_views = self.prebuild_request_views(ws_id, loaded_base)
   let adapter_ctx = make_server_intent_adapter_context(
     ws_id,
     loaded_base,

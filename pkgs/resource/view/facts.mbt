@@ -92,17 +92,40 @@ pub extend Target with Hash::{hash_combine}
 pub extend Target with @debug.Debug::{to_repr}
 
 ///|
+/// The text between the IRI of a subject and a part key in the IRI of a part.
+let part_marker : String = "#part="
+
+///|
+/// The text between a part key and a range in the IRI of a range in a part.
+let range_marker : String = "&char="
+
+///|
+/// The text of the mechanical IRI of this target, for a subject whose IRI has
+/// the text `subject_iri`. `Target::iri` and the lookup of statements by
+/// target use this one function, so the two always agree.
+fn Target::iri_text(self : Target, subject_iri : String) -> String {
+  match self {
+    Whole => subject_iri
+    Part(key) => "\{subject_iri}\{part_marker}\{key.as_str()}"
+    Within(key, range) =>
+      "\{subject_iri}\{part_marker}\{key.as_str()}\{range_marker}\{range.start()},\{range.end()}"
+  }
+}
+
+///|
+/// The mechanical IRI of this target, for a subject that has the IRI
+/// `subject_iri`.
+fn Target::iri_of(self : Target, subject_iri : @rdf.Iri) -> @rdf.Iri {
+  match self {
+    Whole => subject_iri
+    Part(_) | Within(_, _) => make_iri(self.iri_text(subject_iri.as_str()))
+  }
+}
+
+///|
 /// The mechanical IRI of this target relative to `subject`.
 pub fn Target::iri(self : Target, subject : Subject) -> @rdf.Iri {
-  let base = subject.iri().as_str()
-  match self {
-    Whole => subject.iri()
-    Part(key) => make_iri("\{base}#part=\{key.as_str()}")
-    Within(key, range) =>
-      make_iri(
-        "\{base}#part=\{key.as_str()}&char=\{range.start()},\{range.end()}",
-      )
-  }
+  self.iri_of(subject.iri())
 }
 
 ///|

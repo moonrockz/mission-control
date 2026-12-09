@@ -1548,3 +1548,101 @@ async test "truncated openspec bundle discovery prioritizes live change deltas a
     },
   )
 }
+
+///|
+/// Runs `run` with an app, a workspace of six spec documents, the loaded rule
+/// plans of the workspace and the number of its documents.
+async fn with_view_build_case(
+  case_name : String,
+  run : async (App, @app.WorkspaceId, LoadedWorkspaceRulePlans, Int32) -> Unit,
+) -> Unit {
+  with_workspace_app(
+    case_name,
+    async fn(ws_dir) {
+      for index in 0..<6 {
+        write_below(
+          ws_dir,
+          "openspec/specs/cap-\{index}/spec.md",
+          "# Spec\n\n## Requirements\n\n### Requirement: Read \{index}\nThe library SHALL read the file.\n\n#### Scenario: Read\n- **WHEN** a file is there\n- **THEN** the library reads it\n",
+        )
+      }
+    },
+    async fn(app, ws_ref, _ws_dir) {
+      let paths = CommentsPaths(app.resolve_workspace_root(ws_ref))
+      let loaded = load_workspace_rule_plans(
+        paths,
+        Listings(paths),
+        dictionary=@core.DictionaryProfile(findings=[], audited_paths=[]),
+        limits=app.classifier_limits.val,
+      )
+      // A document that is in two bundles has one view.
+      let documents : Map[String, Unit] = Map([])
+      for entry in loaded.bundles {
+        for doc in entry.bundle.documents() {
+          documents[doc.store_path().to_string()] = ()
+        }
+      }
+      assert_true(documents.length() >= 6)
+      run(app, ws_ref.workspace, loaded, documents.length())
+    },
+  )
+}
+
+///|
+/// The build of the views of a workspace must not stop the server: a large
+/// workspace needs seconds of processor time, and a connection ends when the
+/// server sends no message during that time.
+async test "the build of the views gives other tasks a turn after each document" {
+  with_view_build_case("sc-view-turns", async fn(
+    app,
+    workspace,
+    loaded,
+    documents,
+  ) {
+    let turns = Ref(0)
+    let built : Ref[Int32?] = Ref(None)
+    @async.with_task_group(async fn(group) {
+      group.spawn_bg(async fn() {
+        let views = app.prebuild_request_views(workspace, loaded)
+        built.val = Some(views.length())
+      })
+      while built.val is None {
+        turns.val += 1
+        @async.pause()
+      }
+    })
+    assert_eq(built.val, Some(documents))
+    assert_true(turns.val >= documents)
+  })
+}
+
+///|
+/// Two builds at the same time would take turns with each other after each
+/// document, and each one would finish late.
+async test "the build of the views waits for the build lock and frees it" {
+  with_view_build_case("sc-view-lock", async fn(
+    app,
+    workspace,
+    loaded,
+    documents,
+  ) {
+    let built : Ref[Int32?] = Ref(None)
+    app.view_build_lock.acquire()
+    @async.with_task_group(async fn(group) {
+      group.spawn_bg(async fn() {
+        let views = app.prebuild_request_views(workspace, loaded)
+        built.val = Some(views.length())
+      })
+      for _ in 0..<(documents * 4) {
+        @async.pause()
+      }
+      let before_release = built.val
+      app.view_build_lock.release()
+      assert_eq(before_release, None)
+    })
+    assert_eq(built.val, Some(documents))
+    // The lock is free after the build.
+    assert_true(app.view_build_lock.try_acquire())
+    app.view_build_lock.release()
+  })
+}
