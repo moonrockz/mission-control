@@ -966,29 +966,22 @@ pub fn Perspective::tab_id(self : Perspective) -> String {
 }
 
 ///|
-/// Computes the next perspective for WAI-ARIA tablist keyboard navigation.
-pub fn Perspective::move_tab(self : Perspective, key : String) -> Perspective? {
+/// Computes the next perspective for WAI-ARIA tablist keyboard navigation
+/// inside `tabs`, the perspectives that the switch shows in their order. The
+/// arrow keys go around, and a perspective outside `tabs` moves nowhere.
+pub fn Perspective::move_tab(
+  self : Perspective,
+  key : String,
+  tabs : ReadOnlyArray[Perspective],
+) -> Perspective? {
+  let count = tabs.length()
+  guard count > 0 else { None }
+  guard tabs.search(self) is Some(index) else { None }
   match key {
-    "ArrowRight" =>
-      Some(
-        match self {
-          Plan => Build
-          Build => Review
-          Review => Knowledge
-          Knowledge => Plan
-        },
-      )
-    "ArrowLeft" =>
-      Some(
-        match self {
-          Plan => Knowledge
-          Build => Plan
-          Review => Build
-          Knowledge => Review
-        },
-      )
-    "Home" => Some(Plan)
-    "End" => Some(Knowledge)
+    "ArrowRight" => Some(tabs[(index + 1) % count])
+    "ArrowLeft" => Some(tabs[(index + count - 1) % count])
+    "Home" => Some(tabs[0])
+    "End" => Some(tabs[count - 1])
     _ => None
   }
 }

@@ -191,3 +191,111 @@ test "step 9 of 9: OpenBacklinkInReview sets the strip" {
   view.send(ActionChosen(NavigateBack))
   assert_eq(view.model.strip, Products)
 }
+
+///|
+test "scenario Perspective keyboard shortcuts: keys 1 to 7 select the strip items" {
+  let keys = ["1", "2", "3", "4", "5", "6", "7"]
+  let shortcuts = keys.map(key => shortcut(key, mac=false))
+  assert_eq(shortcuts, [
+    Some(SelectStrip(Home)),
+    Some(SelectStrip(Products)),
+    Some(SelectStrip(Intent)),
+    Some(SelectStrip(Delivery)),
+    Some(SelectStrip(Knowledge)),
+    Some(SelectStrip(Agents)),
+    Some(SelectStrip(Process)),
+  ])
+  assert_eq(shortcut("8", mac=false), None)
+  assert_eq(shortcut("0", mac=false), None)
+  assert_eq(shortcut("ctrl+3", mac=false), None)
+  // No key works while a text field has the focus.
+  assert_eq(
+    Shortcut::of_key(
+      key="3",
+      code="Digit3",
+      ctrl=false,
+      alt=false,
+      meta=false,
+      shift=false,
+      composing=false,
+      mac=false,
+      typing=true,
+    ),
+    None,
+  )
+  let view = open_view()
+  for item in StripItem::all() {
+    view.press(SelectStrip(item))
+    assert_eq(view.model.strip, item)
+  }
+  assert_eq(SelectStrip(Process).text(mac=true), "7")
+  assert_eq(SelectStrip(Home).aria(mac=false), "1")
+}
+
+///|
+test "scenario No open project: the key 3 marks Intent" {
+  let view = connected_view()
+  view.press(SelectStrip(Intent))
+  assert_eq(view.model.strip, Intent)
+  assert_eq(view.model.open_id(), None)
+}
+
+///|
+test "no key of the strip works while a dialog or Settings is open" {
+  let view = open_view()
+  view.send(PaletteOpened)
+  assert_true(view.model.shortcut_msg(SelectStrip(Delivery)) is None)
+  view.send(CloseDialog)
+  view.send(ActionChosen(OpenSettings))
+  assert_true(view.model.shortcut_msg(SelectStrip(Delivery)) is None)
+}
+
+///|
+test "the arrow keys of the switch move only between Build and Review" {
+  let tabs = StripItem::Delivery.switch_tabs()
+  assert_eq(tabs, [Build, Review])
+  assert_eq(Review.move_tab("ArrowRight", tabs), Some(Build))
+  assert_eq(Build.move_tab("ArrowRight", tabs), Some(Review))
+  assert_eq(Build.move_tab("ArrowLeft", tabs), Some(Review))
+  assert_eq(Review.move_tab("ArrowLeft", tabs), Some(Build))
+  assert_eq(Review.move_tab("Home", tabs), Some(Build))
+  assert_eq(Build.move_tab("End", tabs), Some(Review))
+  assert_eq(Build.move_tab("ArrowDown", tabs), None)
+  assert_eq(Plan.move_tab("ArrowRight", tabs), None)
+  for item in [StripItem::Home, Products, Intent, Knowledge, Agents, Process] {
+    assert_eq(item.switch_tabs(), [])
+  }
+}
+
+///|
+test "scenario Arrow keys stay in Delivery" {
+  let view = open_view()
+  view.send(ActionChosen(SelectStripItem(Delivery)))
+  view.send(ActionChosen(SetPerspective(Review)))
+  view.take_page() |> ignore
+  let tabs = view.model.strip.switch_tabs()
+  guard Review.move_tab("ArrowRight", tabs) is Some(next) else {
+    fail("the switch must move")
+  }
+  view.send(PerspectiveTabMoved(next))
+  assert_eq(view.model.perspective, Build)
+  assert_eq(view.model.strip, Delivery)
+  assert_eq(view.take_page(), [Focus(PerspectiveTab(Build))])
+}
+
+///|
+test "the palette has one action for each strip item, also with no project" {
+  for view in [connected_view(), open_view()] {
+    let items = actions(view.model).filter_map(action => {
+      match action {
+        SelectStripItem(item) => Some(item)
+        _ => None
+      }
+    })
+    assert_eq(items, StripItem::all())
+    for item in StripItem::all() {
+      assert_true(SelectStripItem(item).enabled(view.model))
+      assert_eq(SelectStripItem(item).category(), Some(Navigation))
+    }
+  }
+}

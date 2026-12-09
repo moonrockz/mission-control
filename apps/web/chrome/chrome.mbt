@@ -119,39 +119,56 @@ pub fn screen(
       } else {
         agents_drawer
       }
-      @html.div(
-        style=["position:relative;display:flex;flex:1;min-width:0;min-height:0"],
-        [
-          @html.div(
-            style=["display:flex;flex:1;min-width:0;min-height:0"],
-            attrs=workspace_attrs,
-            [
-              match model.primary_sidebar {
-                Shown =>
-                  @html.fragment([
-                    project_sidebar(scope, model, emit, mac~, mobile=false),
-                    sidebar_splitter_view(model.sidebar_width, emit),
-                  ])
-                Hidden => @html.nothing
-              },
-              project_sidebar(scope, model, emit, mac~, mobile=true),
-              main_area(
-                scope,
-                model,
-                emit,
-                mac~,
-                perspective_toggle~,
-                perspective_view~,
-              ),
-            ],
-          ),
-          drawer_node,
-          match model.settings {
-            Open(tab) => settings_view(tab)
-            Closed => @html.nothing
-          },
-        ],
+      // The strip stays usable over the Settings overlay, and it is inert with the
+      // sheet of the agents.
+      let strip_attrs = if agents_sheet_open {
+        @html.Attrs::build().aria_hidden("true").attribute("inert", "")
+      } else {
+        @html.Attrs::build()
+      }
+      let strip = @html.div(
+        style=["display:contents"],
+        attrs=strip_attrs,
+        strip_view(model, emit),
       )
+      @html.div(style=["display:flex;flex:1;min-width:0;min-height:0"], [
+        strip,
+        @html.div(
+          style=[
+            "position:relative;display:flex;flex:1;min-width:0;min-height:0",
+          ],
+          [
+            @html.div(
+              style=["display:flex;flex:1;min-width:0;min-height:0"],
+              attrs=workspace_attrs,
+              [
+                match model.primary_sidebar {
+                  Shown =>
+                    @html.fragment([
+                      project_sidebar(scope, model, emit, mac~, mobile=false),
+                      sidebar_splitter_view(model.sidebar_width, emit),
+                    ])
+                  Hidden => @html.nothing
+                },
+                project_sidebar(scope, model, emit, mac~, mobile=true),
+                main_area(
+                  scope,
+                  model,
+                  emit,
+                  mac~,
+                  perspective_toggle~,
+                  perspective_view~,
+                ),
+              ],
+            ),
+            drawer_node,
+            match model.settings {
+              Open(tab) => settings_view(tab)
+              Closed => @html.nothing
+            },
+          ],
+        ),
+      ])
     }
   }
   let diag_maximized = model.diagnostics.open &&
@@ -1105,6 +1122,11 @@ fn main_content(
     @html.nothing,
   ),
 ) -> @html.Html {
+  // A strip item with a view of its own shows it, also with an open project.
+  if model.strip.perspective(model.delivery_view) is None &&
+    !(model.main_surface is ConfigEditorSurface(_)) {
+    return strip_placeholder(model.strip)
+  }
   match (model.open_project(), model.projects) {
     (Some(project), _) =>
       shell_project_view(

@@ -509,7 +509,7 @@ pub fn actions(model : Model) -> ReadOnlyArray[Action] {
   if model.window is Wide {
     commands.push(SetPrimarySidebar(model.primary_sidebar.other()))
   }
-  if model.has_perspectives() {
+  if model.shows_perspective() {
     commands.push(ToggleNavigationPane(model.navigation_pane.other()))
     commands.push(ToggleInspectorPane(model.companion_panel.other()))
     let next_sec : SecondarySidebar = match model.secondary_sidebar {
@@ -891,7 +891,7 @@ pub fn Action::enabled(self : Action, model : Model) -> Bool {
     SetPrimarySidebar(_) => model.window is Wide
     ToggleNavigationPane(_)
     | ToggleInspectorPane(_)
-    | ToggleSecondarySidebar(_) => model.has_perspectives()
+    | ToggleSecondarySidebar(_) => model.shows_perspective()
     SetProjectHeader(_) => model.can_change_project_header()
     CreateWorkspaceAction(project) =>
       model.connection is Connected && project.backend == @app.BackendId::git()

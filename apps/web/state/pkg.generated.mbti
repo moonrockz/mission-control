@@ -1902,6 +1902,7 @@ pub fn Model::selected_inspector_panel(Self, ReadOnlyArray[@ui.DockPanel]) -> @u
 pub fn Model::selected_live_intent_item(Self, @app.WorkspaceIntent) -> @app.WireIntentItem?
 pub fn Model::shortcut_msg(Self, Shortcut) -> Msg?
 pub fn Model::shown_project_header(Self) -> ProjectHeader
+pub fn Model::shows_perspective(Self) -> Bool
 pub fn Model::shows_source(Self) -> Bool
 pub fn Model::shows_structured(Self) -> Bool
 pub fn Model::slot_active_role(Self, @app.DockSlot) -> DockPanelRole?
@@ -2373,7 +2374,7 @@ pub(all) enum Perspective {
 }
 pub fn Perspective::equal(Self, Self) -> Bool
 pub fn Perspective::label(Self) -> String
-pub fn Perspective::move_tab(Self, String) -> Self?
+pub fn Perspective::move_tab(Self, String, ReadOnlyArray[Self]) -> Self?
 pub fn Perspective::not_equal(Self, Self) -> Bool
 pub fn Perspective::tab_id(Self) -> String
 pub fn Perspective::to_repr(Self) -> @debug.Repr
@@ -2880,7 +2881,7 @@ pub(all) enum Shortcut {
   ChangePrimarySidebar
   GoBack
   GoForward
-  SwitchPerspective(Perspective)
+  SelectStrip(StripItem)
   DismissOverlay
 }
 pub fn Shortcut::aria(Self, mac~ : Bool) -> String

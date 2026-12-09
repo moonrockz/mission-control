@@ -13,8 +13,9 @@ pub(all) enum Shortcut {
   GoBack
   /// Alt+Right moves forward in shell navigation history.
   GoForward
-  /// Plain `1`, `2`, `3`, or `4` switches perspective when no dialog or text field has focus.
-  SwitchPerspective(Perspective)
+  /// Plain `1` to `7` selects the strip item at that position when no dialog or
+  /// text field has focus (decision 0024).
+  SelectStrip(StripItem)
   /// Plain `Escape` dismisses overlays, Settings, or the floating gate inspector.
   DismissOverlay
 }
@@ -68,13 +69,7 @@ pub fn Shortcut::of_key(
       return Some(DismissOverlay)
     }
     if !typing {
-      return match key {
-        "1" => Some(SwitchPerspective(Plan))
-        "2" => Some(SwitchPerspective(Build))
-        "3" => Some(SwitchPerspective(Review))
-        "4" => Some(SwitchPerspective(Knowledge))
-        _ => None
-      }
+      return StripItem::of_key(key).map(item => SelectStrip(item))
     }
   }
   None
@@ -92,10 +87,7 @@ pub fn Shortcut::text(self : Shortcut, mac~ : Bool) -> String {
     (GoBack, true) => "⌥←"
     (GoForward, false) => "Alt+→"
     (GoForward, true) => "⌥→"
-    (SwitchPerspective(Plan), _) => "1"
-    (SwitchPerspective(Build), _) => "2"
-    (SwitchPerspective(Review), _) => "3"
-    (SwitchPerspective(Knowledge), _) => "4"
+    (SelectStrip(item), _) => item.key()
     (DismissOverlay, _) => "Esc"
   }
 }
@@ -110,10 +102,7 @@ pub fn Shortcut::aria(self : Shortcut, mac~ : Bool) -> String {
     (ChangePrimarySidebar, true) => "Meta+B"
     (GoBack, _) => "Alt+ArrowLeft"
     (GoForward, _) => "Alt+ArrowRight"
-    (SwitchPerspective(Plan), _) => "1"
-    (SwitchPerspective(Build), _) => "2"
-    (SwitchPerspective(Review), _) => "3"
-    (SwitchPerspective(Knowledge), _) => "4"
+    (SelectStrip(item), _) => item.key()
     (DismissOverlay, _) => "Escape"
   }
 }
@@ -156,15 +145,16 @@ pub fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
       }
       Some(ActionChosen(NavigateForward))
     }
-    SwitchPerspective(perspective) => {
+    SelectStrip(item) => {
+      let action = SelectStripItem(item)
       guard self.dialog is NoDialog &&
         self.diagram_overlay is None &&
         self.settings is Closed &&
         !diag_maximized &&
-        SetPerspective(perspective).enabled(self) else {
+        action.enabled(self) else {
         None
       }
-      Some(ActionChosen(SetPerspective(perspective)))
+      Some(ActionChosen(action))
     }
     DismissOverlay =>
       if self.dialog is NoDialog {

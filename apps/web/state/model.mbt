@@ -954,7 +954,7 @@ fn Model::open_folder(self : Model) -> @app.FolderState {
 /// its folder is there. A missing folder keeps the header expanded, because the header
 /// has the warning and the control that removes the project.
 pub fn Model::can_change_project_header(self : Model) -> Bool {
-  self.has_perspectives() && self.open_folder() is Present
+  self.shows_perspective() && self.open_folder() is Present
 }
 
 ///|
@@ -977,6 +977,14 @@ pub fn Model::has_perspectives(self : Model) -> Bool {
     Some(Ready(Empty)) | Some(Ready(Unavailable(..))) | Some(Failed(_)) => false
     None | Some(Loading) | Some(Ready(Populated(_))) => true
   }
+}
+
+///|
+/// Reports whether the main area shows a perspective of the open project: the open
+/// project has perspectives, and the strip item opens one.
+pub fn Model::shows_perspective(self : Model) -> Bool {
+  self.has_perspectives() &&
+  self.strip.perspective(self.delivery_view) is Some(_)
 }
 
 ///|

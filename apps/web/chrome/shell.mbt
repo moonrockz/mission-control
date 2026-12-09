@@ -42,18 +42,18 @@ fn shell_top_bar(
         primary_sidebar_button(Shown, emit, mac~),
       )
   }
-  let perspectives = if model.has_perspectives() {
+  // Only Delivery has a switch: between `Build` and `Review` (design UI-3).
+  let tabs = model.strip.switch_tabs()
+  let perspectives = if model.shows_perspective() && !tabs.is_empty() {
     @html.div(
       class="mc-persp-switch",
       attrs=@html.Attrs::build()
         .role("tablist")
-        .aria_label("Activity perspective"),
-      [
-        perspective_button(Plan, "1", model, emit, mac~),
-        perspective_button(Build, "2", model, emit, mac~),
-        perspective_button(Review, "3", model, emit, mac~),
-        perspective_button(Knowledge, "4", model, emit, mac~),
-      ],
+        .aria_label("\{model.strip.label()} view"),
+      tabs
+      .iter()
+      .map(perspective => perspective_button(perspective, tabs, model, emit))
+      .to_array(),
     )
   } else {
     @html.nothing
@@ -105,31 +105,18 @@ fn shell_top_bar(
       @html.span(class="mc-settings-label", "Agents"),
     ],
   )
-  let settings_btn = @rui.button(
-    variant=Ghost,
-    size=Sm,
-    title=Action::OpenSettings.title(),
-    attrs=action_attrs(OpenSettings, model).aria_label(
-      Action::OpenSettings.title(),
-    ),
-    on_click=emit(ActionChosen(OpenSettings)),
-    [
-      @assets.decorative_icon(Settings),
-      @html.span(class="mc-settings-label", "Settings"),
-    ],
-  )
-  let nav_btn = if model.has_perspectives() {
+  let nav_btn = if model.shows_perspective() {
     navigation_pane_button(model, emit, assigned.navigation)
   } else {
     @html.nothing
   }
-  let inspector_btn = if model.has_perspectives() {
+  let inspector_btn = if model.shows_perspective() {
     inspector_pane_button(model, emit, assigned.inspector)
   } else {
     @html.nothing
   }
   // The control is there only when the main area has the secondary sidebar.
-  let secondary_btn = if model.has_perspectives() {
+  let secondary_btn = if model.shows_perspective() {
     secondary_sidebar_button(model, emit, assigned.secondary)
   } else {
     @html.nothing
@@ -195,7 +182,7 @@ fn shell_top_bar(
     ]),
     @html.div(class="mc-shell-bar-persp", perspectives),
     @html.div(class="mc-shell-bar-right", [
-      find_btn, agents_btn, appearance_btn, settings_btn, inspector_btn, secondary_btn,
+      find_btn, agents_btn, appearance_btn, inspector_btn, secondary_btn,
     ]),
   ])
 }
@@ -377,10 +364,9 @@ fn project_header(
 ///|
 fn perspective_button(
   perspective : Perspective,
-  key : String,
+  tabs : ReadOnlyArray[Perspective],
   model : Model,
   emit : @cmd.Emit[Msg],
-  mac~ : Bool,
 ) -> @html.Html {
   let action = Action::SetPerspective(perspective)
   let active = model.perspective == perspective
@@ -393,7 +379,6 @@ fn perspective_button(
       .aria_controls(perspective_panel_id)
       .tabindex(if active { 0 } else { -1 })
       .aria_label(action.title())
-      .aria_keyshortcuts(Shortcut::SwitchPerspective(perspective).aria(mac~))
       .on_keydown(event => {
         guard !event.is_composing() &&
           !event.ctrl_key() &&
@@ -402,7 +387,7 @@ fn perspective_button(
           !event.shift_key() else {
           @cmd.none
         }
-        match perspective.move_tab(event.key()) {
+        match perspective.move_tab(event.key(), tabs) {
           Some(next) => {
             event.prevent_default()
             emit(PerspectiveTabMoved(next))
@@ -411,14 +396,7 @@ fn perspective_button(
         }
       }),
     on_click=emit(ActionChosen(action)),
-    [
-      @html.span(perspective.label()),
-      @html.span(
-        class="mc-persp-key",
-        attrs=@html.Attrs::build().aria_hidden("true"),
-        key,
-      ),
-    ],
+    @html.span(perspective.label()),
   )
 }
 
@@ -650,9 +628,17 @@ fn shell_project_view(
   let stage = @html.div(
     id=perspective_panel_id,
     class=stage_cls,
-    attrs=@html.Attrs::build()
+    // The tab of the switch labels the panel in Delivery, and the strip item labels
+    // it in the other items, so the label always names an element of the page.
+    attrs=if model.strip.switch_tabs().is_empty() {
+      @html.Attrs::build()
+      .role("region")
+      .aria_labelledby(model.strip.button_id())
+    } else {
+      @html.Attrs::build()
       .role("tabpanel")
-      .aria_labelledby(model.perspective.tab_id()),
+      .aria_labelledby(model.perspective.tab_id())
+    },
     Map(center_children),
   )
   let project_panel = Some(project_dock_panel(project, model))

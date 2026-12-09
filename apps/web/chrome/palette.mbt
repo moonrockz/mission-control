@@ -297,11 +297,8 @@ fn palette_entry(
     SetPrimarySidebar(_) =>
       attrs.aria_keyshortcuts(Shortcut::ChangePrimarySidebar.aria(mac~))
       |> ignore
-    SetPerspective(perspective) =>
-      attrs.aria_keyshortcuts(
-        Shortcut::SwitchPerspective(perspective).aria(mac~),
-      )
-      |> ignore
+    SelectStripItem(item) =>
+      attrs.aria_keyshortcuts(Shortcut::SelectStrip(item).aria(mac~)) |> ignore
     NavigateBack =>
       attrs.aria_keyshortcuts(Shortcut::GoBack.aria(mac~)) |> ignore
     NavigateForward =>
@@ -317,7 +314,7 @@ fn palette_entry(
     | DeleteWorkspaceAction(_, _)
     | RemoveProject(_)
     | AddProject
-    | SelectStripItem(_)
+    | SetPerspective(_)
     | SetKnowledgeView(_)
     | OpenSettings
     | OpenConfigEditor(_)
@@ -430,10 +427,10 @@ fn palette_entry(
           style=["display:flex;flex-direction:column;gap:0.125rem;min-width:0"],
           [palette_command_label(action), project_line(project)],
         )
-      SetPerspective(perspective) =>
+      SelectStripItem(item) =>
         @html.fragment([
           palette_command_label(action),
-          shortcut_hint(SwitchPerspective(perspective), mac~),
+          shortcut_hint(SelectStrip(item), mac~),
         ])
       NavigateBack =>
         @html.fragment([
@@ -467,7 +464,7 @@ fn palette_entry(
           ],
         )
       AddProject
-      | SelectStripItem(_)
+      | SetPerspective(_)
       | CreateWorkspaceAction(_)
       | RenameWorkspaceAction(_, _)
       | ResetWorkspaceAction(_, _)

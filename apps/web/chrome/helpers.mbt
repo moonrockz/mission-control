@@ -25,6 +25,7 @@ using @state {
   type Shortcut,
   type SidebarWidth,
   type SourcesLoad,
+  type StripItem,
   type WorkspaceDialogPhase,
   type WorkspaceDialogState,
   type WorkspaceSummary,
