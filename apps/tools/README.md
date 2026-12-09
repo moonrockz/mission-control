@@ -74,10 +74,46 @@ mission-control-tools version [--json]
 mission-control-tools openspec check [--bundle] [--json] [REPOSITORY]
 mission-control-tools openspec install [REPOSITORY]
 mission-control-tools openspec setup [REPOSITORY]
+mission-control-tools factory <subcommand> [OPTIONS] [CHANGE]
 ```
 
 `REPOSITORY` is the repository root. The default is the current directory. Options and the path can come
 in any order after the command.
+
+### `factory` command group
+
+The `factory` command group manages the event-sourced situation and verification ledger backed by
+per-change `SingleLog` JSONL logs (`changes/<change-id>/events.jsonl`). By default (`--storage branch`),
+it anchors an orphan `factory-ledger` worktree once per clone under `git-common-dir` without modifying
+any working branch `HEAD` or running repository product hooks. `--storage local` (default `.dev/factory`)
+and `--storage in-tree` (default `.factory`) support offline/fork and tracked-directory layouts.
+
+Subcommands: `open`, `close`, `record-review`, `authorize-review`, `close-finding`, `record-evidence`,
+`open-situation`, `record-attempt`, `escalate-situation`, `resolve-situation`, `can-attempt`, `brief`,
+`summary`, `health`, and `sync`. Run `mission-control-tools factory help` for full usage, or read the
+[Factory situation ledger guide](../../docs/guides/factory-ledger.md) for a complete walkthrough.
+
+```shell
+# Open a change ledger and record fresh evidence
+mission-control-tools factory open add-widget --base-branch main --require-check test
+mission-control-tools factory record-evidence add-widget \
+  --evidence-id ev-1 --check test --kind structural --status passed --command "moon test"
+
+# Inspect status or synchronize the orphan factory-ledger branch with origin
+mission-control-tools factory brief add-widget --json
+mission-control-tools factory sync --remote origin
+```
+
+Common storage options accepted by all `factory` subcommands:
+
+- `--repo <path>` — Target repository root (defaults to the current directory).
+- `--storage branch|local|in-tree` — Storage layout (default `branch`).
+- `--branch <name>` — Orphan branch name in `branch` mode (default `factory-ledger`).
+- `--store-path <path>` — Store directory override in `local` or `in-tree` mode.
+- `--json` — Machine-readable JSON output on read commands and `sync`.
+
+To restrict owner authorizations (`authorize-review` and `resolve-situation --waived-by`), add
+`.config/factory-owners.json` with `{"owners": ["alice", "bob"]}` to the repository root.
 
 | Command | What it does | Writes files |
 |---------|--------------|--------------|
