@@ -1099,7 +1099,9 @@ async fn load_workspace_rule_plans(
               ),
               None,
             )
-          TooManySources(_) | TooManyRegoClassifiers(..) =>
+          TooManySources(_)
+          | TooManyRegoClassifiers(..)
+          | TooManyExtensionClassifiers(..) =>
             (meta, Some(r.message()))
           PackOrRegoError(_) | ReadFailed(_) | ParseOrCompileFailed(_) =>
             (meta, None)
@@ -1282,7 +1284,9 @@ async fn load_workspace_rule_plans(
                     ),
                     None,
                   )
-                TooManySources(_) | TooManyRegoClassifiers(..) =>
+                TooManySources(_)
+          | TooManyRegoClassifiers(..)
+          | TooManyExtensionClassifiers(..) =>
                   (fmeta, Some(r.message()))
                 PackOrRegoError(_) | ReadFailed(_) | ParseOrCompileFailed(_) =>
                   (fmeta, None)
