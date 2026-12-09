@@ -42,6 +42,62 @@ Feature: Extension classifiers in kb validate
     And the findings include "error note-needs-fix /releases/1.5.md"
     And the findings do not include "error note-needs-fix /releases/1.4.md"
 
+  # These are the files that `scripts/extension-guests.mbtx --smoke-project` writes for the
+  # Release workflow, which runs them with a real module and each released program. The
+  # steps about standard output are the conditions of that check.
+  Scenario: Project of the release check
+    Given the file "mission-control.toml":
+      """
+      [kb]
+      use = ["./rules/notes.yaml"]
+
+      [kb.extensions.team-facts]
+      file = "extensions/team-facts.wasm"
+      """
+    And the file "docs/index.md":
+      """
+      ---
+      okf_version: "0.3"
+      title: Notes
+      description: Release notes
+      ---
+      * [Release 1.4](/releases/1.4.md) - Release 1.4
+      * [Release 1.5](/releases/1.5.md) - Release 1.5
+      """
+    And the file "docs/releases/1.4.md":
+      """
+      ---
+      type: Release Note
+      title: Release 1.4
+      description: Release 1.4
+      ---
+      ## Fixes
+
+      PAY-1042 No crash on start.
+      """
+    And the file "docs/releases/1.5.md":
+      """
+      ---
+      type: Release Note
+      title: Release 1.5
+      description: Release 1.5
+      ---
+      ## Fixes
+
+      Sometimes no crash on start.
+      """
+    When I run "mission-control kb validate docs --format jsonl"
+    Then the exit code is 1
+    And the findings include "error note-needs-fix /releases/1.5.md"
+    And the report has 1 findings of the rule "note-needs-fix"
+    And standard output mentions "\"summary\""
+    And standard output does not mention "/releases/1.4.md"
+    And standard output does not mention "rego-classifier-failed"
+    And standard output does not mention "extension-unavailable"
+    And standard output does not mention "extension-stopped"
+    And standard output does not mention "rule-pack-invalid"
+    And standard output does not mention "config-invalid"
+
   Scenario: Pack without an extension classifier
     Given the bundle "notes"
     And the release note "1.4" of the bundle "notes" starts with "PAY-1042"

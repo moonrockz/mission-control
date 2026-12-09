@@ -8,7 +8,8 @@
 #   binaries  builds each native binary in its own job (.github/workflows/binaries.yml) and uploads it.
 #   build-desktop  builds the desktop app on each of its platforms and uploads its files.
 #   build     builds the wasm files, packs the binaries and the desktop app into dist/ and uploads dist/.
-#   smoke     runs each binary on a real runner of its OS.
+#   smoke     runs each binary on a real runner of its OS. The binaries for Linux and macOS also run a real
+#             extension module with `kb validate`, in the project that build wrote.
 #   smoke-desktop  installs the desktop app from dist/ on each of its platforms and starts its server.
 #   smoke-engine  bundles policies with the Rego engine of dist/ and runs them in the OPA SDK for npm.
 #   smoke-tests  runs the launch scenarios and the desktop checks on macOS and Windows. A pull request can be merged
@@ -265,6 +266,19 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      # The job smoke runs a real extension module with the program of each archive for Linux and macOS. This step
+      # builds the module of the guest `team_facts` and writes it with the rule pack of the example.
+      - name: Write the project of the extension check
+        run: moonx scripts/extension-guests.mbtx --smoke-project extension-smoke
+
+      - name: Upload the project of the extension check
+        uses: actions/upload-artifact@v4
+        with:
+          name: extension-smoke
+          path: extension-smoke/
+          if-no-files-found: error
+          retention-days: 30
+
   # These runners only run the binaries. They never build, so they need no mise.
   smoke:
     name: Smoke (${{ matrix.asset }})
@@ -278,24 +292,31 @@ jobs:
           - runner: ubuntu-latest
             asset: linux-x64
             unpack: tar
+            extension: true
           - runner: ubuntu-latest
             asset: linux-x64-musl
             unpack: tar
+            extension: true
           - runner: ubuntu-24.04-arm
             asset: linux-arm64
             unpack: tar
+            extension: true
           - runner: macos-latest
             asset: darwin-arm64
             unpack: tar
+            extension: true
           - runner: macos-15-intel
             asset: darwin-x64
             unpack: tar
+            extension: true
           - runner: windows-latest
             asset: windows-x64
             unpack: zip
+            extension: false
           - runner: windows-11-arm
             asset: windows-arm64
             unpack: zip
+            extension: false
     steps:
       - name: Download dist/
         uses: actions/download-artifact@v4
@@ -332,6 +353,46 @@ jobs:
           pattern="(^|[^0-9.])${EXPECTED//./\\.}([^0-9.]|$)"
           if ! grep -Eq "$pattern" <<<"$out"; then
             echo "::error::mission-control version did not print $EXPECTED"; exit 1
+          fi
+
+      - name: Download the project of the extension check
+        if: matrix.extension
+        uses: actions/download-artifact@v4
+        with:
+          name: extension-smoke
+          path: extension-smoke
+
+      # The programs for Linux and macOS are built with zig, and the tests of the extension host build the engine with
+      # the C compiler of each system. So this step is the first run of the engine of a released program. The release
+      # note 1.4 of the project names a ticket and the release note 1.5 names none: a program that runs the module
+      # reports `note-needs-fix` only for 1.5. `kb validate` does not support Windows. The smoke tests on Windows build
+      # the command as the release does, and they give a real module to its server.
+      - name: Run a real extension module with mission-control kb validate
+        if: matrix.extension
+        shell: bash
+        env:
+          MISSION_CONTROL__EXTENSIONS__PROJECT: allow
+        run: |
+          set -euo pipefail
+          bin="$PWD/smoke/mission-control"
+          cd extension-smoke
+          # The release note 1.5 has an error finding, so the command exits with 1.
+          out="$("$bin" kb validate docs --format jsonl || true)"
+          echo "$out"
+          refusals="rego-classifier-failed extension-unavailable extension-stopped rule-pack-invalid config-invalid"
+          for rule in $refusals; do
+            if grep -q "$rule" <<<"$out"; then
+              echo "::error::kb validate reported $rule"; exit 1
+            fi
+          done
+          if grep -q '/releases/1.4.md' <<<"$out"; then
+            echo "::error::the module gave no fact for the release note 1.4"; exit 1
+          fi
+          if ! grep 'note-needs-fix' <<<"$out" | grep -q '/releases/1.5.md'; then
+            echo "::error::kb validate did not report note-needs-fix for the release note 1.5"; exit 1
+          fi
+          if ! grep -q '"summary"' <<<"$out"; then
+            echo "::error::kb validate printed no summary"; exit 1
           fi
 
   # Each runner is new, so it has no engine of Proton and no part of the build. The release of this version is not

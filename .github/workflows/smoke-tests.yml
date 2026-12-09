@@ -96,6 +96,20 @@ jobs:
         if: ${{ !cancelled() }}
         run: moon test tests/resource-extism-acceptance --deny-warn --target native
 
+      # The server checks the file of an extension of a workspace: the path inside the project, a link, the size and
+      # the permit. A path and a link are different on each system.
+      - name: Test the extensions of a workspace in the server
+        if: ${{ !cancelled() }}
+        run: moon test pkgs/server/extensions_wbtest.mbt --deny-warn --target native
+
+      - name: Test the structure providers of a workspace in the server
+        if: ${{ !cancelled() }}
+        run: moon test pkgs/server/structure_views_wbtest.mbt --deny-warn --target native
+
+      - name: Test the extension classifiers of a workspace in the server
+        if: ${{ !cancelled() }}
+        run: moon test pkgs/server/extension_classifiers_wbtest.mbt --deny-warn --target native
+
   # The desktop app has its own moon.work, so only this job sees it on macOS and Windows. The
   # job checks the types and the C files, and builds no app: with PROTON_CEF_SETUP_BOOTSTRAP the
   # prebuild of Proton needs no CEF SDK. Each system has its own part of message_box.c.
