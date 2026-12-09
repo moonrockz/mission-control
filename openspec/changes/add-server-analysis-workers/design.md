@@ -306,3 +306,6 @@ Verification plugs into existing CI and Release workflows without Docker or `moo
 ## Open Questions
 
 - Measured Windows ARM64 / `windows-latest` values for `stat_walk_ms`, idle-retirement default (proposed: 5 minutes), and Windows wasm `test:launch` hub ping ceiling (proposed: 1,000 ms) — to be recorded from `bench:server` and `test:launch` runs during tasks 1.2 and 7.2 before locking defaults.
+- Baseline macOS ARM64 `mise run bench:server` measurements (`--release`, 300 docs + two 1 MB docs, real child worker):
+  - `native`: `stat_walk_ms=28`, `rule_plan_ms=28`, `bundle_parse_ms=10`, `views_ms=41`, `validate_ms=3`, `score_ms=24`, `hub_max_reply_parse_ms=21`, `warm_board_ms=54`, `edit_1_doc_ms=101`, `max_hub_ping_ms=0`.
+  - `wasm`: `stat_walk_ms=55`, `rule_plan_ms=112`, `bundle_parse_ms=36`, `views_ms=150`, `validate_ms=10`, `score_ms=94`, `hub_max_reply_parse_ms=75`, `warm_board_ms=125`, `edit_1_doc_ms=223`, `max_hub_ping_ms=0`.
