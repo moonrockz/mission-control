@@ -450,3 +450,33 @@ pub fn sync_sidebar_hover_cmd(
     kind=@cmd.after_render,
   )
 }
+
+///|
+extern "js" fn bind_popover_toggle_js(
+  id : String,
+  on_toggle : (Bool) -> Unit,
+) -> Unit =
+  #| (id, onToggle) => {
+  #|   if (typeof document === "undefined") return;
+  #|   const el = document.getElementById(id);
+  #|   if (!el || el._mcToggleBound) return;
+  #|   el._mcToggleBound = true;
+  #|   el.addEventListener("toggle", (event) => onToggle(event.newState === "open"));
+  #| }
+
+///|
+/// Post-render command that tells the open state of the native popover `id`
+/// after each change, also after a light dismiss of the browser (Escape or a
+/// click outside it).
+pub fn sync_popover_cmd(
+  id : String,
+  emit : @cmd.Emit[@state.Msg],
+  msg : (Bool) -> @state.Msg,
+) -> @cmd.Cmd {
+  @cmd.custom_cmd(
+    scheduler => {
+      bind_popover_toggle_js(id, open => scheduler.add(emit(msg(open))))
+    },
+    kind=@cmd.after_render,
+  )
+}

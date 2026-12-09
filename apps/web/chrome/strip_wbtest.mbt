@@ -140,3 +140,122 @@ test "the panel of the perspective is labelled by an element of the page" {
     assert_true(strip_html(model).contains("id=\"\{item.button_id()}\""))
   }
 }
+
+///|
+/// The profiles of the server: the Git profile `Mona Lisa` (the default), the
+/// GitHub profile `octocat`, and the local profile `mona`.
+fn sample_profiles() -> @app.Profiles raise {
+  let mona = @app.ProfileId("git:mona@example.com")
+  @app.Profiles(
+    [
+      @app.Profile(
+        id=mona,
+        display_name="Mona Lisa",
+        detail=Some("mona@example.com"),
+        source=Git,
+      ),
+      @app.Profile(
+        id=@app.ProfileId("github:octocat"),
+        display_name="octocat",
+        detail=None,
+        source=GitHub,
+      ),
+      @app.Profile(
+        id=@app.ProfileId("local:mona"),
+        display_name="mona",
+        detail=None,
+        source=Local,
+      ),
+    ],
+    default=Some(mona),
+  )
+}
+
+///|
+fn account_model() -> Model raise {
+  apply_msgs(connected_model(), [ProfilesListed(sample_profiles())])
+}
+
+///|
+fn account_trigger(html : String) -> String raise {
+  let buttons = html.split("<button").map(part => part.to_owned()).to_array()
+  guard buttons.filter(part => part.contains("id=\"mc-account-item\""))
+    is [trigger] else {
+    fail("the strip must have one account item")
+  }
+  guard trigger.split("</button>").next() is Some(trigger) else {
+    fail("the account item must end")
+  }
+  trigger.to_owned()
+}
+
+///|
+test "scenario Initials: the account item shows ML with its accessible name" {
+  let html = strip_html(account_model())
+  let trigger = account_trigger(html)
+  assert_true(trigger.contains("aria-label=\"Account: Mona Lisa (Git)\""))
+  assert_true(trigger.contains(">ML</span>"))
+  assert_true(trigger.contains("aria-controls=\"mc-account-menu\""))
+}
+
+///|
+test "the account item is the last item of the strip, below Settings" {
+  let html = strip_html(account_model())
+  guard html.find(Action::OpenSettings.title()) is Some(settings_at) else {
+    fail("the strip must have Settings")
+  }
+  guard html.find("id=\"mc-account-item\"") is Some(account_at) else {
+    fail("the strip must have the account item")
+  }
+  assert_true(settings_at < account_at)
+  assert_eq(count_of(html, "<button"), 9)
+  assert_true(html.rev_find("<button").unwrap_or(-1) < account_at)
+}
+
+///|
+test "scenario Menu: the menu lists the profiles with their sources and says that accounts are not ready" {
+  let html = strip_html(apply_msgs(account_model(), [AccountMenuChanged(true)]))
+  assert_true(account_trigger(html).contains("aria-expanded=\"true\""))
+  guard html.find("id=\"mc-account-menu\"") is Some(menu_at) else {
+    fail("the strip must have the account menu")
+  }
+  let menu = html.clamped_view(start=menu_at)
+  assert_eq(count_of(menu.to_owned(), "type=\"radio\""), 3)
+  for
+    part in [
+      "Mona Lisa", "mona@example.com", ">Git<", "octocat", ">GitHub<", ">Local<",
+    ] {
+    assert_true(menu.contains(part))
+  }
+  assert_true(
+    menu.contains("Accounts are not ready. A profile only changes this item."),
+  )
+  assert_true(html.contains("aria-describedby=\"mc-account-note\""))
+  // The active profile has the mark.
+  let radios = menu.split("<input").map(part => part.to_owned()).to_array()
+  let checked = radios.filter(part => part.contains("checked"))
+  assert_eq(checked.length(), 1)
+  assert_true(checked[0].contains("value=\"git:mona@example.com\""))
+}
+
+///|
+test "a chosen profile moves the mark and the initials" {
+  let model = apply_msgs(account_model(), [
+    ProfileChosen(@app.ProfileId("local:mona")),
+  ])
+  let html = strip_html(model)
+  let trigger = account_trigger(html)
+  assert_true(trigger.contains("aria-label=\"Account: mona (Local)\""))
+  assert_true(trigger.contains(">M</span>"))
+  let radios = html.split("<input").map(part => part.to_owned()).to_array()
+  let checked = radios.filter(part => part.contains("checked"))
+  assert_eq(checked.length(), 1)
+  assert_true(checked[0].contains("value=\"local:mona\""))
+}
+
+///|
+test "before the reply the account item has the name Account" {
+  let html = strip_html(connected_model())
+  assert_true(account_trigger(html).contains("aria-label=\"Account\""))
+  assert_true(html.contains("Reading the profiles."))
+}

@@ -59,6 +59,10 @@ fn effect_command(
       @cmd.custom_cmd(_ => {
         @browser.store_text(@state.primary_sidebar_key, state.stored())
       })
+    StoreProfile(id) =>
+      @cmd.custom_cmd(_ => {
+        @browser.store_text(@state.profile_key, id.to_string())
+      })
     StoreSidebarWidth(width) =>
       @cmd.custom_cmd(_ => {
         @browser.store_text(@state.sidebar_width_key, width.stored())
@@ -198,7 +202,16 @@ pub fn update(
     ),
   )
   cmds.push(@browser.sync_diagram_pan_cmd())
+  cmds.push(account_menu_sync(emit))
   (next, @cmd.batch(cmds))
+}
+
+///|
+/// The command that tells the step each change of the account menu.
+fn account_menu_sync(emit : @cmd.Emit[@state.Msg]) -> @cmd.Cmd {
+  @browser.sync_popover_cmd(@state.account_menu_id, emit, open => {
+    @state.AccountMenuChanged(open)
+  })
 }
 
 ///|
@@ -347,6 +360,7 @@ pub fn app(
   voice_choice~ : @ui.VoiceChoice = @ui.VoiceChoice::default(),
   browser_lang~ : @ui.LanguageTag = @ui.LanguageTag::default(),
   brand~ : @state.BrandConfig = @state.BrandConfig::default(),
+  chosen_profile~ : @app.ProfileId? = None,
 ) -> @rabbita.Val[@html.Html] {
   let host = @browser.diagram_host()
   // `rui` gives the command that closes the mobile sheet only to the sidebar view.
@@ -380,6 +394,7 @@ pub fn app(
           browser_lang~,
           brand~,
           client_nonce=@browser.client_session_nonce(),
+          chosen_profile~,
         ),
         @cmd.batch([
           @connection.run_connection_cmd(connection, emit),
@@ -388,6 +403,7 @@ pub fn app(
           @browser.sync_diagnostics_splitter_cmd(emit),
           @browser.sync_sidebar_hover_cmd(emit),
           @browser.sync_diagram_pan_cmd(),
+          account_menu_sync(emit),
         ]),
       )
     },

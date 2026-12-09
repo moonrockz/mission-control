@@ -53,7 +53,7 @@ Beads: `moonbase-0p0.6`.
 - [x] 6.4 Replace the keys `1` to `4` with `1` to `7` in `state/shortcuts.mbt`, limit the arrow keys of the switch to `Build` and `Review`, label the tab panel by an element that exists, and add one palette action for each strip item (design UI-3). Verify with the shortcut tests and the scenarios "Perspective keyboard shortcuts" and "Arrow keys stay in Delivery".
 - [x] 6.5 Add `HomeRoute` (`#/home`), the field `open_place`, `strip` in `NavTarget`, and the changes of `apply_history` and `HashChanged` of design UI-3. Verify with tests for "Navigate back to Home" and "Home keeps the open project", and a law in `tests/web-laws` that each route survives a round trip through its hash.
 - [ ] 6.6 Update the browser checks of `mise run test:browser` that use the perspective tabs, the `Settings` control of the top bar or the keys `1` to `4`. Verify with `mise run test:browser`.
-- [ ] 6.7 Render the account item at the bottom of the strip, its menu, and the choice kept in browser storage (design ACC-2). Verify with state and view tests for each scenario of "Account item" and "Choice of the active profile", and a test that a comment keeps its author after a change of profile.
+- [x] 6.7 Render the account item at the bottom of the strip, its menu, and the choice kept in browser storage (design ACC-2). Verify with state and view tests for each scenario of "Account item" and "Choice of the active profile", and a test that a comment keeps its author after a change of profile.
 
 ## 7. List column for each strip item
 

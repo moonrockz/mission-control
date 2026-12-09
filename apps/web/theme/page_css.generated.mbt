@@ -103,6 +103,18 @@ let _embed_page_css : String =
   #|.mc-strip-item[aria-current="page"] { color:var(--mc-brand-fg); background:var(--mc-brand-surface); box-shadow:inset 0 0 0 1px var(--mc-brand-border); }
   #|.mc-strip-item[aria-current="page"]::before { content:""; position:absolute; inset-block:0.5rem; inset-inline-start:-0.375rem; width:2px; border-radius:1px; background:var(--mc-brand); }
   #|.mc-strip-divider { width:1.5rem; height:1px; margin:0.25rem 0; border:0; background:var(--rui-border); }
+  #|.mc-account { display:contents; }
+  #|.mc-account-initials { display:inline-flex; align-items:center; justify-content:center; width:1.75rem; height:1.75rem; border-radius:999px; background:var(--mc-brand-surface); color:var(--mc-brand-fg); box-shadow:inset 0 0 0 1px var(--mc-brand-border); font-size:0.6875rem; font-weight:600; letter-spacing:0.02em; }
+  #|.mc-account-menu { display:flex; flex-direction:column; gap:0.25rem; width:17rem; max-width:calc(100vw - 4rem); padding:0.375rem; }
+  #|.mc-account-row { display:flex; align-items:flex-start; gap:0.5rem; padding:0.375rem 0.5rem; border-radius:calc(var(--rui-radius) - 0.125rem); cursor:pointer; }
+  #|.mc-account-row:hover { background:var(--rui-accent); }
+  #|.mc-account-row input { margin:0.125rem 0 0; accent-color:var(--mc-brand); }
+  #|.mc-account-text { display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:0.5rem; min-width:0; flex:1; font-size:0.8125rem; }
+  #|.mc-account-name { font-weight:550; }
+  #|.mc-account-source { color:var(--rui-muted-foreground); font-size:0.75rem; }
+  #|.mc-account-detail { grid-column:1 / -1; color:var(--rui-muted-foreground); font-size:0.75rem; }
+  #|.mc-account-status { margin:0; padding:0.375rem 0.5rem; font-size:0.8125rem; color:var(--rui-muted-foreground); }
+  #|.mc-account-note { margin:0.25rem 0 0; padding:0.5rem 0.5rem 0.25rem; border-top:1px solid var(--rui-border); font-size:0.75rem; color:var(--rui-muted-foreground); }
   #|/* The workbench of an open project: the stage of the perspective, and at its right the secondary sidebar of the shell. */
   #|.mc-shell-workbench { display:flex; flex:1; min-width:0; min-height:0; overflow:hidden; }
   #|.mc-perspective-stage { position:relative; display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; overflow:hidden; container-type:inline-size; }

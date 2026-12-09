@@ -652,6 +652,12 @@ pub struct Model {
   rule_plans : RulePlansState
   /// AI Agent Sessions drawer, composer, streaming transcript, and proposal state (`UI-1`, `UI-2`).
   agents : AgentsState
+  /// The profiles of the account item (design ACC-2).
+  profiles : ProfilesLoad
+  /// The profile that the user chose. The browser keeps it.
+  chosen_profile : @app.ProfileId?
+  /// The account menu is open. The page tells it after each change.
+  account_menu_open : Bool
 }
 
 ///|
@@ -688,6 +694,7 @@ pub fn Model::Model(
   browser_lang~ : @ui.LanguageTag = @ui.LanguageTag::default(),
   brand~ : BrandConfig = BrandConfig::default(),
   client_nonce~ : String = "default",
+  chosen_profile~ : @app.ProfileId? = None,
 ) -> Model {
   let initial_target = NavTarget(
     route=NoRoute,
@@ -808,6 +815,9 @@ pub fn Model::Model(
     scorecards: ScorecardsState::initial(),
     rule_plans: RulePlansState::initial(),
     agents: AgentsState::initial(client_nonce~),
+    profiles: Idle,
+    chosen_profile,
+    account_menu_open: false,
   }
 }
 
@@ -1184,6 +1194,11 @@ fn Model::clear_in_flight_loads(self : Model) -> Model {
     dictionaries: self.dictionaries.filter(pair => !(pair.1 is Loading)),
     knowledge: self.knowledge.filter(pair => !(pair.1 is Loading)),
     sdlc: self.sdlc.filter(pair => !(pair.1 is Loading)),
+    profiles: if self.profiles is Loading {
+      Idle
+    } else {
+      self.profiles
+    },
     diagnostics: self.diagnostics.clear_in_flight(),
     comments: self.comments.clear_in_flight(),
     resource_views: self.resource_views.clear_in_flight(),
@@ -1586,6 +1601,14 @@ pub(all) enum Msg {
   InfoRead(@app.AppInfo)
   /// The server gave its list, as a reply or as an event.
   ProjectsListed(ReadOnlyArray[@app.Project])
+  /// The server gave the profiles of the account item.
+  ProfilesListed(@app.Profiles)
+  /// Reading the profiles failed.
+  ProfilesFailed(String)
+  /// The user chose a profile in the account menu.
+  ProfileChosen(@app.ProfileId)
+  /// The account menu opened or closed.
+  AccountMenuChanged(Bool)
   /// The server returned live workspaces for one project.
   WorkspacesListed(@app.ProjectId, @app.ProjectWorkspaces)
   /// Live workspaces for one project changed on the server.
@@ -2173,6 +2196,7 @@ pub(all) enum Msg {
 pub(all) enum ServerCall {
   ReadInfo
   ReadProjects
+  ReadProfiles
   ReadWorkspaces(@app.ProjectId)
   ReadWorkspaceSources(@app.WorkspaceRef)
   ReadWorkspaceIntent(@app.WorkspaceRef)
@@ -2314,6 +2338,8 @@ pub(all) enum Effect {
   FocusProjectHeaderControl
   /// Keeps the state for the next page of the same browser.
   StorePrimarySidebar(PrimarySidebar)
+  /// Keeps the chosen profile for the next page of the same browser.
+  StoreProfile(@app.ProfileId)
   /// Keeps the resized primary sidebar width for the next page of the same browser.
   StoreSidebarWidth(SidebarWidth)
   /// Puts the focus in the top-bar Navigation Pane toggle control.
@@ -4685,6 +4711,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         []
       }
       let (next, agent_effects) = next.reconcile_agents_on_connect()
+      let (next, profile_effects) = next.ensure_profiles()
       (
         next,
         [
@@ -4696,6 +4723,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
           ..src_effects,
           ..diag_effects,
           ..agent_effects,
+          ..profile_effects,
         ],
       )
     }
@@ -4708,6 +4736,12 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       (model, [EndConnection, ..effects])
     }
     InfoRead(info) => ({ ..model, info: Some(info), }, [])
+    ProfilesListed(profiles) => ({ ..model, profiles: Ready(profiles), }, [])
+    // The account item waits for the next connection. A failure has no notice,
+    // because the profiles are a placeholder (design ACC-1).
+    ProfilesFailed(text) => ({ ..model, profiles: Failed(text), }, [])
+    ProfileChosen(id) => model.choose_profile(id)
+    AccountMenuChanged(open) => ({ ..model, account_menu_open: open, }, [])
     ProjectsListed(projects) => {
       let history = model.history.retain_projects(projects)
       let mockups = model.mockups.filter(pair => {

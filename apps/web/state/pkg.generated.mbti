@@ -30,6 +30,14 @@ pub const SidebarSplitterId : String = "mc-sidebar-splitter"
 
 pub const StudioEditorHostId : String = "mc-studio-editor-host"
 
+pub let account_item_id : String
+
+pub fn account_label(@app.Profile) -> String
+
+pub let account_menu_id : String
+
+pub let account_note_id : String
+
 pub fn actions(Model) -> ReadOnlyArray[Action]
 
 pub let add_path_id : String
@@ -165,6 +173,14 @@ pub fn policy_groups(@app.WorkspaceRulePlan) -> ReadOnlyArray[PolicyGroup]
 pub fn policy_options(@app.WorkspaceRulePlan) -> ReadOnlyArray[PolicyChoice]
 
 pub let primary_sidebar_key : String
+
+pub fn profile_initials(String) -> String
+
+pub let profile_key : String
+
+pub fn profile_of_stored(String) -> @app.ProfileId?
+
+pub fn profile_source_label(@app.ProfileKind) -> String
 
 pub let project_header_control_id : String
 
@@ -1306,6 +1322,7 @@ pub(all) enum Effect {
   FocusPrimarySidebarControl(PrimarySidebar)
   FocusProjectHeaderControl
   StorePrimarySidebar(PrimarySidebar)
+  StoreProfile(@app.ProfileId)
   StoreSidebarWidth(SidebarWidth)
   FocusNavigationPaneControl
   FocusInspectorPaneControl
@@ -1825,9 +1842,12 @@ pub struct Model {
   scorecards : ScorecardsState
   rule_plans : RulePlansState
   agents : AgentsState
+  profiles : ProfilesLoad
+  chosen_profile : @app.ProfileId?
+  account_menu_open : Bool
   // private fields
 }
-pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, origin? : String, default_icon_url? : String?, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, navigation_pane? : NavigationPane, navigation_pane_width? : NavigationPaneWidth, secondary_sidebar? : SecondarySidebar, secondary_panel? : SecondaryPanel, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, inspector_width? : InspectorWidth, project_header? : ProjectHeader, window~ : WindowSize, color_scheme? : @theme.ColorScheme, appearance? : @theme.Appearance, word_wrap? : @ui.WordWrap, section_reading_time? : @ui.SectionReadingTime, voice_narration? : @ui.VoiceNarration, speech_rate? : @ui.SpeechRate, voice_choice? : @ui.VoiceChoice, browser_lang? : @ui.LanguageTag, brand? : BrandConfig, client_nonce? : String) -> Self
+pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, origin? : String, default_icon_url? : String?, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, navigation_pane? : NavigationPane, navigation_pane_width? : NavigationPaneWidth, secondary_sidebar? : SecondarySidebar, secondary_panel? : SecondaryPanel, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, inspector_width? : InspectorWidth, project_header? : ProjectHeader, window~ : WindowSize, color_scheme? : @theme.ColorScheme, appearance? : @theme.Appearance, word_wrap? : @ui.WordWrap, section_reading_time? : @ui.SectionReadingTime, voice_narration? : @ui.VoiceNarration, speech_rate? : @ui.SpeechRate, voice_choice? : @ui.VoiceChoice, browser_lang? : @ui.LanguageTag, brand? : BrandConfig, client_nonce? : String, chosen_profile? : @app.ProfileId?) -> Self
 pub fn Model::active_agent_workspace_id(Self) -> String?
 pub fn Model::active_comments_load(Self) -> CommentsLoad
 pub fn Model::active_contextual_enlist_target(Self) -> (AgentAuthoringAction, @app.AgentActionTargetDto?, String?)
@@ -1840,6 +1860,7 @@ pub fn Model::active_live_knowledge(Self) -> @app.WorkspaceKnowledge?
 pub fn Model::active_live_sdlc(Self) -> @app.WorkspaceSdlc?
 pub fn Model::active_mockup(Self) -> MockupWorkspace
 pub fn Model::active_narration_section(Self, @ui.DocumentKey) -> @ui.SectionIndex?
+pub fn Model::active_profile(Self) -> @app.Profile?
 pub fn Model::active_rule_plan_load(Self) -> RulePlanLoad?
 pub fn Model::active_sdlc_load(Self) -> SdlcLoad
 pub fn Model::active_sources_load(Self) -> SourcesLoad
@@ -1889,6 +1910,7 @@ pub fn Model::open_project(Self) -> @app.Project?
 pub fn Model::open_review_document(Self, @app.WorkspaceIntent) -> @app.WirePacketDocument?
 pub fn Model::open_workspaces(Self) -> WorkspaceLoad?
 pub fn Model::other_instance(Self) -> String?
+pub fn Model::profile_list(Self) -> ReadOnlyArray[@app.Profile]
 pub fn Model::prose_marks(Self, ReadOnlyArray[String], offset? : Int32) -> ReadOnlyArray[@ui.ProseMark]
 pub fn Model::range_composer(Self) -> (@text.TextRange, @ui.ComposerView)?
 pub fn Model::resolves_main_specs_review(Self, @app.WorkspaceIntent) -> Bool
@@ -1919,6 +1941,10 @@ pub(all) enum Msg {
   ConnectionFailed(String)
   InfoRead(@app.AppInfo)
   ProjectsListed(ReadOnlyArray[@app.Project])
+  ProfilesListed(@app.Profiles)
+  ProfilesFailed(String)
+  ProfileChosen(@app.ProfileId)
+  AccountMenuChanged(Bool)
   WorkspacesListed(@app.ProjectId, @app.ProjectWorkspaces)
   WorkspacesChanged(@app.WorkspacesChanged)
   WorkspacesFailed(@app.ProjectId, String)
@@ -2436,6 +2462,17 @@ pub fn PrimarySidebar::stored(Self) -> String
 pub fn PrimarySidebar::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ProfilesLoad {
+  Idle
+  Loading
+  Ready(@app.Profiles)
+  Failed(String)
+}
+pub fn ProfilesLoad::equal(Self, Self) -> Bool
+pub fn ProfilesLoad::not_equal(Self, Self) -> Bool
+pub fn ProfilesLoad::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ProjectHeader {
   HeaderExpanded
   HeaderCollapsed
@@ -2806,6 +2843,7 @@ pub fn SentThread::to_repr(Self) -> @debug.Repr
 pub(all) enum ServerCall {
   ReadInfo
   ReadProjects
+  ReadProfiles
   ReadWorkspaces(@app.ProjectId)
   ReadWorkspaceSources(@app.WorkspaceRef)
   ReadWorkspaceIntent(@app.WorkspaceRef)

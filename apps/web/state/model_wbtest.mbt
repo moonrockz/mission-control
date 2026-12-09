@@ -48,6 +48,17 @@ fn TestApp::record_call(
         success: raw => decode_or_fail(raw, v => send(InfoRead(v)), failed),
         failure: failed,
       })
+    ReadProfiles =>
+      self.calls.push({
+        route: @app.wire_name("list_profiles"),
+        request: "{}",
+        success: raw => {
+          decode_or_fail(raw, v => send(ProfilesListed(v)), msg => {
+            send(ProfilesFailed(msg))
+          })
+        },
+        failure: msg => send(ProfilesFailed(msg)),
+      })
     ReadProjects =>
       self.calls.push({
         route: @app.wire_name("list_projects"),
@@ -646,10 +657,17 @@ fn TestView::TestView(
   instance~ : @app.InstanceName = @app.InstanceName::of_channel(Stable),
   primary_sidebar~ : PrimarySidebar = Shown,
   window~ : WindowSize = Wide,
+  chosen_profile~ : @app.ProfileId? = None,
 ) -> TestView {
   {
     app: { calls: [], },
-    model: Model::Model(surface~, instance~, primary_sidebar~, window~),
+    model: Model::Model(
+      surface~,
+      instance~,
+      primary_sidebar~,
+      window~,
+      chosen_profile~,
+    ),
     page: [],
   }
 }
@@ -813,6 +831,7 @@ fn connected_view(surface~ : @app.Surface = Browser) -> TestView raise {
     project(2, "/work/docs"),
   ])
   view.reply("get_ui_config", default_ui_config())
+  view.reply("list_profiles", profiles())
   view.take_page() |> ignore
   view
 }
@@ -826,11 +845,12 @@ test "a view reads the instance and the projects after each connection" {
   assert_true(view.model.projects is None)
   view.send(ConnectionChanged(Connected))
   assert_eq(view.waiting(), [
-    "app:app_info", "app:list_projects", "app:get_ui_config",
+    "app:app_info", "app:list_projects", "app:get_ui_config", "app:list_profiles",
   ])
   view.reply("app_info", info(instance="nightly"))
   view.reply("list_projects", [project(1, "/code/research")])
   view.reply("get_ui_config", default_ui_config())
+  view.reply("list_profiles", profiles())
   assert_eq(view.model.info, Some(info(instance="nightly")))
   assert_eq(view.model.projects, Some([project(1, "/code/research")]))
   // The server does not repeat the events that the view missed.
@@ -881,6 +901,7 @@ test "the address of the page opens a project" {
   view.reply("app_info", info())
   view.reply("list_projects", [project(2, "/work/docs")])
   view.reply("get_ui_config", default_ui_config())
+  view.reply("list_profiles", profiles())
   assert_eq(view.model.open_project(), Some(project(2, "/work/docs")))
   // The program that gave the link did the open_project record; list_workspaces loads live workspaces.
   assert_eq(view.waiting(), ["app:list_workspaces"])
