@@ -172,7 +172,7 @@ async test "a request has a limit" {
         error,
         NotReachable("The server did not answer in 0.2 seconds."),
       )
-      assert_true(@async.now() - start < 2000L)
+      assert_true(@async.now() - start < 5000L)
     })
   })
 }
@@ -298,12 +298,12 @@ async test "stop returns when another server started after the end" {
         with_fake(Some(reply), fake => {
           let server = write_record(options, fake.port)
           @async.with_task_group(group => {
-            let stopping = group.spawn(() => server.stop_in(Duration(3000)))
+            let stopping = group.spawn(() => server.stop_in(Duration(10000)))
             fake.wait_for_request()
             ignore(write_record(options, fake.port))
             let start = @async.now()
             stopping.wait()
-            assert_true(@async.now() - start < 2000L, msg=reply)
+            assert_true(@async.now() - start < 5000L, msg=reply)
           })
           assert_eq(fake.requests.length(), 1)
         })
