@@ -126,7 +126,7 @@ test "the committed configuration gives the declarations of a workspace and thei
       ".config/mission-control/config.toml", "[kb.extensions.checks]\nfile = \"extensions/checks.wasm\"\n",
     ),
   ])
-  guard cfg is Loaded(settings~, problems~, extension_files~) else {
+  guard cfg is Loaded(settings~, problems~, extension_files~, ..) else {
     fail("the configuration did not load")
   }
   assert_eq(problems.length(), 0)

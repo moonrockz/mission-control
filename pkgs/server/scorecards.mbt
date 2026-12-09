@@ -910,7 +910,7 @@ async fn load_workspace_rule_plans(
     (String, String)?,
   ) = match cfg {
     Failed(file~, reason~) => (@packs.KbSettings::empty(), Some((file, reason)))
-    Loaded(settings~, problems~, ..) => {
+    Loaded(settings~, problems~, structure_problems~, ..) => {
       for p in problems {
         root_setting_problems_arr.push(p)
         let where_ = match p.origin {
@@ -918,6 +918,12 @@ async fn load_workspace_rule_plans(
           None => ""
         }
         root_extra_problems.push("\{p.key}\{where_}: \{p.message}")
+      }
+      // A refused structure declaration is a problem of the configuration. It is not a
+      // problem of each document: `read_resource_view` gives it to the view of a document
+      // that has a file extension of the declaration.
+      for p in structure_problems {
+        root_setting_problems_arr.push(p)
       }
       for src_ref in settings.uses {
         if src_ref is PackPath(path) {

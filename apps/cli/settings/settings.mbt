@@ -143,7 +143,8 @@ fn structure_place(
 /// valid setting and each problem. `machine_files` has the system file and the
 /// user file that the search of the machine loaded, as for
 /// `declared_extensions`: the key `structure` of a declaration has an effect
-/// only from a project file.
+/// only from a project file. The problems have the problem of each structure
+/// declaration that the structure plan refuses.
 pub fn kb_settings_of_config(
   config : @config.Config,
   machine_files~ : ArrayView[String] = [],
@@ -151,11 +152,13 @@ pub fn kb_settings_of_config(
   guard section_json(config, "kb") is Some(json) else {
     return (KbSettings::empty(), [])
   }
-  KbSettings::of_json(
+  let origin = (key : String) => origin_of(config, key)
+  let (settings, problems) = KbSettings::of_json(
     json,
     scope=ConfigScope,
     prefix="kb",
-    origin=key => origin_of(config, key),
+    origin~,
     structure_place=key => structure_place(config, key, machine_files),
   )
+  (settings, [..problems, ..settings.structure_problems(prefix="kb", origin~)])
 }

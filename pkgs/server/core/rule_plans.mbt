@@ -22,6 +22,10 @@ pub(all) enum CommittedProjectKbConfig {
   Loaded(
     settings~ : @packs.KbSettings,
     problems~ : ReadOnlyArray[@packs.SettingProblem],
+    /// The problem of each structure declaration that the structure plan
+    /// refuses. It is a problem of the configuration, and of a document only
+    /// when the document has a file extension of that declaration.
+    structure_problems~ : ReadOnlyArray[@packs.SettingProblem],
     /// The committed file that gives the key `file` of each declared extension.
     extension_files~ : ReadOnlyArray[(@extension.ExtensionName, String)],
   )
@@ -65,7 +69,12 @@ pub fn parse_committed_project_kb_settings(
   files : ArrayView[(String, String)],
 ) -> CommittedProjectKbConfig {
   if files.is_empty() {
-    return Loaded(settings=@packs.KbSettings::empty(), problems=[], extension_files=[])
+    return Loaded(
+      settings=@packs.KbSettings::empty(),
+      problems=[],
+      structure_problems=[],
+      extension_files=[],
+    )
   }
   let formats = mount_formats()
   // Validate each file individually so any syntax error names that exact file.
@@ -127,7 +136,12 @@ pub fn parse_committed_project_kb_settings(
     Ok(cfg) =>
       match kb_section_json(cfg) {
         None =>
-          Loaded(settings=@packs.KbSettings::empty(), problems=[], extension_files=[])
+          Loaded(
+            settings=@packs.KbSettings::empty(),
+            problems=[],
+            structure_problems=[],
+            extension_files=[],
+          )
         Some(json) => {
           let origin = (key : String) => {
             kb_origin_of(cfg, key).map(loc => {
@@ -153,6 +167,9 @@ pub fn parse_committed_project_kb_settings(
           Loaded(
             settings~,
             problems=ReadOnlyArray::from_array(probs),
+            structure_problems=ReadOnlyArray::from_array(
+              settings.structure_problems(prefix="kb", origin~),
+            ),
             extension_files=ReadOnlyArray::from_array(extension_files),
           )
         }

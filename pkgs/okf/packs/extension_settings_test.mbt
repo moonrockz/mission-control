@@ -10,7 +10,21 @@ fn es_section(name : String, fields : Map[String, Json]) -> Json {
 ///|
 /// The decoded section, with the configuration file as the origin of each key.
 fn es_decode(json : Json) -> (@packs.KbSettings, Array[@packs.SettingProblem]) {
-  @packs.KbSettings::of_json(json, origin=_ => Some("mission-control.toml"))
+  es_with_structure_problems(
+    @packs.KbSettings::of_json(json, origin=_ => Some("mission-control.toml")),
+    _ => Some("mission-control.toml"),
+  )
+}
+
+///|
+/// The settings and the problems of a reader, with the problems of the
+/// structure plan of the settings after them, as the command reports them.
+fn es_with_structure_problems(
+  read : (@packs.KbSettings, Array[@packs.SettingProblem]),
+  origin : (String) -> String?,
+) -> (@packs.KbSettings, Array[@packs.SettingProblem]) {
+  let (settings, problems) = read
+  (settings, [..problems, ..settings.structure_problems(origin~)])
 }
 
 ///|
@@ -474,22 +488,22 @@ fn es_decode_places(
     .iter()
     .any(name => key.has_prefix("kb.extensions.\{name}.structure"))
   }
-  @packs.KbSettings::of_json(
-    json,
-    origin=key => {
-      if is_elsewhere(key) {
-        Some(other)
-      } else {
-        Some("mission-control.toml")
-      }
-    },
-    structure_place=key => {
+  let origin = (key : String) => {
+    if is_elsewhere(key) {
+      Some(other)
+    } else {
+      Some("mission-control.toml")
+    }
+  }
+  es_with_structure_problems(
+    @packs.KbSettings::of_json(json, origin~, structure_place=key => {
       if is_elsewhere(key) {
         NotInProjectFile(Some(other))
       } else {
         InProjectFile
       }
-    },
+    }),
+    origin,
   )
 }
 

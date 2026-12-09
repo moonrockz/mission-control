@@ -476,3 +476,32 @@ fn structure_claim_key(
   }
   "\{prefix}.extensions.\{problem.extension}.structure.\{key}"
 }
+
+///|
+/// The problem of each structure declaration of the settings that the
+/// structure plan refuses, because it names a media type or a file extension
+/// of an earlier provider. The extension stays declared, and only its
+/// structure provider is not registered.
+///
+/// `KbSettings::of_json` does not give these problems, because they are not
+/// problems of each document: the settings are read in full, and only a
+/// document with a file extension of the refused declaration gets no outline.
+/// The command adds them to the findings of the configuration. The server
+/// shows them with the configuration, and gives the view of such a document
+/// the problem of `StructurePlan::refusal_for`.
+pub fn KbSettings::structure_problems(
+  self : KbSettings,
+  prefix~ : String = "kb",
+  origin~ : (String) -> String? = _ => None,
+) -> Array[SettingProblem] {
+  let problems = []
+  for refused in structure_plan(self.extensions[:]).problems() {
+    let key = structure_claim_key(prefix, refused)
+    problems.push({
+      key,
+      origin: origin(key),
+      message: "`\{key}`: \{refused.message()}",
+    })
+  }
+  problems
+}
