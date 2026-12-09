@@ -39,7 +39,7 @@ flowchart LR
     T[show tip:tasks.md]
     C[ls-tree base openspec/changes/]
   end
-  G[gh pr list, cache 60 s]
+  G[GitHubSource: gh, cache 60 s]
   R --> P[Pure rules: kind, size, tasks, health, order]
   L --> P
   T --> P
@@ -122,7 +122,19 @@ The `App` keeps the result of each project for 60 s, as it keeps `observed_works
 
 The server does not set a token and does not read one. `gh` uses its own login. Today `RealMachine::run` passes no standard input, no environment and no console setting to `@process.collect_output`, so a child process gets the terminal of `mission-control serve`. `@process.collect_output` accepts `stdin`, `extra_env` and `no_console_window`. `RealMachine::run` sets them for each tool: an empty standard input, `GH_PROMPT_DISABLED=1` and `GIT_TERMINAL_PROMPT=0`, and no console window on Windows, as each other process call of the server already does. A tool thus cannot wait for input, and a refresh each 30 s opens no window on Windows.
 
-Alternatives: the GitHub REST API from the server (it needs a token store, which is a new security boundary), or no pull requests (Home then cannot show reviews or merges).
+Alternatives: the GitHub API in this change (GH-1 gives the reason to wait), or no pull requests (Home then cannot show reviews or merges).
+
+### GH-1. One port for GitHub, with `gh` as its first adapter
+
+Each read from GitHub goes through one port in the server core, the trait `GitHubSource`. It has three operations: the open pull requests of a repository, the pull requests that merged after a time, and the login of the active account. The rules of RUN-3 and ACC-1 (fork filter, 24-hour filter, default profile) work on the values of the port, not on the output of a tool. The cache of 60 s and the `Unknown` state belong to the port, so each adapter gets them.
+
+This change has one adapter, `GhCliSource`, which runs `gh pr list` and `gh auth status` and parses their JSON. It needs no token store, because `gh` keeps its own login.
+
+`gh` is a stepping stone. A person without `gh` must also get the pull requests, so a later change adds `GitHubApiSource`, which calls the REST or GraphQL API over HTTPS. `moonbitlang/async` has `http` and `tls` packages for the native server. That adapter needs a token, and a token store is a new security boundary: where the token is kept (the key store of the operating system), how the person gives it (a device flow or a personal access token), its scopes, GitHub Enterprise hosts, and the rate limit. It needs its own change and its own adversarial review. Issue #126 tracks it.
+
+The server selects one adapter for each host: the API adapter when it has a token for the host, otherwise `gh` when `gh` has a login, otherwise none and the state `Unknown`. The reply names the adapter that it used, so Home can say where the data comes from.
+
+Alternative: write the API adapter in this change. It doubles the security work of the change, and the first need of the owner, a place that shows the runs, does not wait for it.
 
 ### RUN-4. The base and no fetch
 
@@ -142,7 +154,8 @@ RunsReport   = { base, base_updated_at, base_time_source : Reflog | TipCommit,
                  pull_requests : PullRequestState, open_pull_requests : Array[PullRequest],
                  runs : Array[Run], recent_merges : Array[Merge] }
 PullRequest  = { number, title, draft, url, head_branch }
-PullRequestState = Known | Unknown(String)
+PullRequestState = Known(GitHubAdapter) | Unknown(String)
+GitHubAdapter = GhCli          (an API adapter comes with #126)
 Run          = { name, kind : RunKind, branch : String?, changes : Array[ChangeTasks],
                  size : RunSize?, last_commit_at, pull_request : PullRequest?,
                  health : RunHealth }

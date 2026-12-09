@@ -101,7 +101,7 @@ The server SHALL give for each run the time of its last commit: the committer ti
 - **THEN** the run gives 2026-12-08 10:00 UTC as the time of its last commit
 
 ### Requirement: Pull requests of a run
-WHERE the `gh` command is available and has a login, the server SHALL give for each branch run the number, the title, the draft state and the URL of the open pull request whose head is that branch in the same repository. WHERE `gh` is missing, has no login or fails, the server SHALL give the runs from Git with the pull request state `Unknown` and SHALL give the reason in the reply.
+WHERE a GitHub source is available, which in this version is the `gh` command with a login, the server SHALL give for each branch run the number, the title, the draft state and the URL of the open pull request whose head is that branch in the same repository. WHERE no GitHub source is available or the source fails, the server SHALL give the runs from Git with the pull request state `Unknown` and SHALL give the reason in the reply.
 
 #### Scenario: Open pull request
 - **WHEN** the open pull request #121 has the head `release/v0.13.0`
@@ -123,14 +123,14 @@ WHERE the pull request state is `Known`, the server SHALL give each open pull re
 - **THEN** the reply lists #130 in the open pull requests of the project, and no run names it
 
 ### Requirement: Cache of pull requests
-WHEN a client asks for the runs of a project within 60 seconds after the server read the pull requests of that project, the server SHALL use the earlier result and SHALL NOT run `gh` again. The server SHALL read Git again for each request.
+WHEN a client asks for the runs of a project within 60 seconds after the server read the pull requests of that project, the server SHALL use the earlier result and SHALL NOT read the GitHub source again. The server SHALL read Git again for each request.
 
 #### Scenario: Two requests in 60 seconds
 - **WHEN** a client asks for the runs of a project two times in 10 seconds
-- **THEN** the server runs `gh` one time and reads Git two times
+- **THEN** the server reads the GitHub source one time and reads Git two times
 
 ### Requirement: Recent merges
-WHERE `gh` is available, the server SHALL give the pull requests of the project that merged in the 24 hours before the request, with the number, the title, the URL and the time of the merge.
+WHERE a GitHub source is available, the server SHALL give the pull requests of the project that merged in the 24 hours before the request, with the number, the title, the URL and the time of the merge.
 
 #### Scenario: Merged 30 hours ago
 - **WHEN** #105 merged 30 hours before the request

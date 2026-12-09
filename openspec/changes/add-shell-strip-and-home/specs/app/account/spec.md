@@ -2,12 +2,12 @@
 
 ## Purpose
 
-Give the strip an account item before Mission Control has user accounts. The item shows a profile of the person who uses this computer, from the identities that the computer already has: the GitHub login of `gh`, the Git identity, and the user of the operating system. The profiles are a placeholder behind one abstraction, so that a later account model can replace their sources without a change to the UI.
+Give the strip an account item before Mission Control has user accounts. The item shows a profile of the person who uses this computer, from the identities that the computer already has: the GitHub login, the Git identity, and the user of the operating system. The profiles are a placeholder behind one abstraction, so that a later account model can replace their sources without a change to the UI.
 
 ## ADDED Requirements
 
 ### Requirement: Profile sources
-WHEN a client asks for the profiles, the server SHALL give one profile for each source that has an identity: `GitHub` with the login of the active account of `gh` for `github.com`, `Git` with the global `user.name` and `user.email`, and `Local` with the name of the user of the operating system.
+WHEN a client asks for the profiles, the server SHALL give one profile for each source that has an identity: `GitHub` with the login of the GitHub source for `github.com`, which in this version is the active account of `gh`, `Git` with the global `user.name` and `user.email`, and `Local` with the name of the user of the operating system.
 
 #### Scenario: All three sources
 - **WHEN** `gh` has an active login `octocat`, the global Git identity is `Mona Lisa <mona@example.com>`, and the user of the operating system is `mona`
@@ -18,7 +18,7 @@ WHEN a client asks for the profiles, the server SHALL give one profile for each 
 - **THEN** the reply has only the `Local` profile
 
 ### Requirement: No secrets in profiles
-WHEN the server reads a profile source, the server SHALL NOT read, keep or return a token, a password or another secret, and SHALL read the `gh` login only through `gh auth status` with JSON output.
+WHEN the server reads a profile source, the server SHALL NOT return a token, a password or another secret to a client. WHERE the GitHub source is the `gh` command, the server SHALL read the login only through `gh auth status` with JSON output and SHALL NOT read a token.
 
 #### Scenario: gh login without a token
 - **WHEN** a client asks for the profiles and `gh` has a login

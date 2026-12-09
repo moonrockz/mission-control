@@ -29,6 +29,7 @@ This change gives the owner that place. The UI gets a left strip of icons, and H
 - The Products, Agents and Process views. Their strip items open a placeholder. The Agents drawer of today stays in the top bar.
 - A change of the draft check `checks/drafts/delivery-convergence/check.mbtx`. It keeps its own copy of the counting rules until it can import the published package of the server. The runs count lines under `openspec/changes/archive/` as delivery lines, and the check does not yet. The follow-up that makes the check import the package removes this difference.
 - A change of the dock slots other than the primary sidebar.
+- An adapter for the GitHub API. This change reads GitHub through one port, and `gh` is its only adapter. Follow-up issue #126 adds the API adapter and its token store, so a person without `gh` gets the pull requests.
 - A real account model: sign-in, accounts for a team, and a profile that changes data, such as the author of a comment. Follow-up issue #125.
 - The status of the server in the strip. It stays in the status bar of today.
 
@@ -58,7 +59,7 @@ This change gives the owner that place. The UI gets a left strip of icons, and H
 Published modules:
 
 - `moonrockz/mission-control-contracts`: the commands `list_runs` and `list_profiles`, the reply types of a run and of a profile, the order of runs, and the `run` words of the CLI contract.
-- `moonrockz/mission-control-server`: a new pure package for the run rules, the handler of `list_runs`, the parallel reads, the `gh` cache, `gh pr list` and `gh auth status` as the only allowed uses of `gh`, the profile sources behind one trait, and fixed settings for each tool process (no terminal input, no console window, no prompt).
+- `moonrockz/mission-control-server`: a new pure package for the run rules, the handler of `list_runs`, the parallel reads, the `gh` cache, `gh pr list` and `gh auth status` as the only allowed uses of `gh`, the profile sources behind one trait, the port `GitHubSource` with its adapter for `gh`, and fixed settings for each tool process (no terminal input, no console window, no prompt).
 - `moonrockz/mission-control-cli`: the `run list` command, its usage text, the `delivery.run` record and its JSON schema.
 - `moonrockz/mission-control-web`: the account item and its menu, the strip, the list column, Home, the Delivery switch, the keys, the route and the history. New icons in `apps/web/assets/svg/icons/`. The bundle `pkgs/server/ui/bundle.mbt` is made again.
 
