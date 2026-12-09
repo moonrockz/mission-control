@@ -8,7 +8,7 @@ Feature: Extension classifiers in kb validate
     And the file "mission-control.toml":
       """
       [kb]
-      use = ["./rules/notes.yaml"]
+      use = ["rules/notes.yaml"]
 
       [kb.extensions.team-facts]
       file = "extensions/team-facts.wasm"
@@ -97,6 +97,20 @@ Feature: Extension classifiers in kb validate
     And the report has 0 findings of the rule "extension-stopped"
     And the extension gets one classifier request for each of the release notes "API-1, DES-2, PAY-3, OPS-4 instruction-limit, OPS-41, WEB-5"
 
+  # The test "equal requests in an equal order for two bundles" of `pkgs/server` has the same
+  # two requests for the server.
+  Scenario: Two bundles
+    Given the bundle "design"
+    And the release note "2.0" of the bundle "design" starts with "DES-2"
+    And the bundle "notes"
+    And the release note "3.0" of the bundle "notes" starts with "PAY-3"
+    When I run "mission-control kb validate --format jsonl"
+    Then the extension gets the classifier requests:
+      """
+      {"classifier":"release-note-fixes","view":{"lines":[{"end":3,"number":1,"start":0,"text":"---"},{"end":22,"number":2,"start":4,"text":"type: Release Note"},{"end":37,"number":3,"start":23,"text":"title: Release"},{"end":60,"number":4,"start":38,"text":"description: A release"},{"end":64,"number":5,"start":61,"text":"---"},{"end":73,"number":6,"part":"0","start":65,"text":"## Fixes"},{"end":74,"number":7,"part":"0","start":74,"text":""},{"end":99,"number":8,"part":"0.0","start":75,"text":"DES-2 No crash on start."}],"parts":[{"end":100,"facts":{},"first_line":6,"key":"0","kind":"section","last_line":8,"level":2,"start":65,"title":"Fixes"},{"end":99,"facts":{},"first_line":8,"key":"0.0","kind":"paragraph","last_line":8,"parent":"0","start":75}],"ranges":[],"resource":{"facts":{"description":["A release"],"title":["Release"],"type":["Release Note"]}}}}
+      {"classifier":"release-note-fixes","view":{"lines":[{"end":3,"number":1,"start":0,"text":"---"},{"end":22,"number":2,"start":4,"text":"type: Release Note"},{"end":37,"number":3,"start":23,"text":"title: Release"},{"end":60,"number":4,"start":38,"text":"description: A release"},{"end":64,"number":5,"start":61,"text":"---"},{"end":73,"number":6,"part":"0","start":65,"text":"## Fixes"},{"end":74,"number":7,"part":"0","start":74,"text":""},{"end":99,"number":8,"part":"0.0","start":75,"text":"PAY-3 No crash on start."}],"parts":[{"end":100,"facts":{},"first_line":6,"key":"0","kind":"section","last_line":8,"level":2,"start":65,"title":"Fixes"},{"end":99,"facts":{},"first_line":8,"key":"0.0","kind":"paragraph","last_line":8,"parent":"0","start":75}],"ranges":[],"resource":{"facts":{"description":["A release"],"title":["Release"],"type":["Release Note"]}}}}
+      """
+
   # The server makes one rule plan for each bundle, and so does the command for a rule plan
   # that uses an extension: the count of the guest starts from zero for each bundle. The
   # test "Same findings as the command" of `pkgs/server` has the same documents and the
@@ -114,7 +128,7 @@ Feature: Extension classifiers in kb validate
     And the release note "n2" of the bundle "notes" starts with "Fourth"
     When I run "mission-control kb validate --format jsonl"
     Then the report has 4 findings of the rule "rego-classifier-failed"
-    And the finding "error rego-classifier-failed /releases/d1.md" mentions "invalid part key `call-0`"
-    And the finding "error rego-classifier-failed /releases/d2.md" mentions "invalid part key `call-1`"
-    And the finding "error rego-classifier-failed /releases/n1.md" mentions "invalid part key `call-0`"
-    And the finding "error rego-classifier-failed /releases/n2.md" mentions "invalid part key `call-1`"
+    And the finding "error rego-classifier-failed /releases/d1.md" has the message "release-note-fixes in rules/notes.yaml: extension team-facts: invalid part key `call-0`"
+    And the finding "error rego-classifier-failed /releases/d2.md" has the message "release-note-fixes in rules/notes.yaml: extension team-facts: invalid part key `call-1`"
+    And the finding "error rego-classifier-failed /releases/n1.md" has the message "release-note-fixes in rules/notes.yaml: extension team-facts: invalid part key `call-0`"
+    And the finding "error rego-classifier-failed /releases/n2.md" has the message "release-note-fixes in rules/notes.yaml: extension team-facts: invalid part key `call-1`"

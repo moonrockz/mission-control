@@ -176,6 +176,27 @@ fn configure_classifier_steps(
       @expect.expect(asked).to_equal(notes)
     },
   )
+  setup.then1("the extension gets the classifier requests:", (
+    doc : @moonspec.DocString,
+  ) => {
+    guard world.side_effects() is Some(found) else { return }
+    let expected = doc.content
+      .split("\n")
+      .map(line => line.to_owned())
+      .filter(line => !line.is_empty())
+      .collect()
+    @expect.expect(found.requests).to_equal(expected)
+  })
+  setup.then2("the finding {string} has the message {string}", (
+    finding : String,
+    text : String,
+  ) => {
+    guard world.result() is Some(o) else { return }
+    let messages = finding_messages(o)
+      .filter(pair => pair.0 == finding)
+      .map(pair => pair.1)
+    @expect.expect(messages).to_equal([text])
+  })
   setup.then2("the finding {string} mentions {string}", (
     finding : String,
     text : String,
