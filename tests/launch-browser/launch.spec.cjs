@@ -27,15 +27,29 @@ const showPerspective = async (page, name) => {
   }
 };
 
-// The environment of a Git that reads only `configFile`: no configuration of the user or of the
-// system, no attributes of the system, and no Git variable of the shell. A setting of one machine
-// then does not change a result. For example, Git for Windows sets `core.autocrlf` for the
-// system, and a file that Git writes then has other line ends than on Linux.
-const isolatedGitEnv = (inherited, configFile) => ({
-  ...Object.fromEntries(Object.entries(inherited).filter(([name]) => !/^GIT_/i.test(name))),
+// The environment of the command, of its server and of each Git of a test. It has no setting of
+// the machine, so a setting of one machine does not change a result:
+// - Git reads only `configFile`: no configuration of the user or of the system, no attributes of
+//   the system, and no Git variable of the shell. For example, Git for Windows sets
+//   `core.autocrlf` for the system, and a file that Git writes then has other line ends than on
+//   Linux.
+// - `gh` reads its configuration from the empty folder `ghConfig`, and gets no token from the
+//   shell, so it has no login. The page then shows no GitHub profile of the machine.
+// - The name of the user is `tester`, so the local profile is the same on each machine.
+const isolatedEnv = (inherited, configFile, ghConfig) => ({
+  ...Object.fromEntries(
+    Object.entries(inherited).filter(
+      ([name]) =>
+        !/^(GIT|GH)_/i.test(name) &&
+        !/^(GITHUB_TOKEN|GITHUB_ENTERPRISE_TOKEN|USER|USERNAME|LOGNAME)$/i.test(name),
+    ),
+  ),
   GIT_CONFIG_NOSYSTEM: "1",
   GIT_ATTR_NOSYSTEM: "1",
   GIT_CONFIG_GLOBAL: configFile,
+  GH_CONFIG_DIR: ghConfig,
+  USER: "tester",
+  USERNAME: "tester",
 });
 
 // The text of the one configuration file of each Git of a test. Git also reads an attributes
@@ -61,11 +75,14 @@ const test = base.extend({
   // The command, and folders for projects.
   machine: async ({}, use, testInfo) => {
     const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mc-browser-")));
-    // The one configuration of each Git of the test: of the test, of the command and of the server.
+    // The one configuration of each Git and of `gh` of the test: of the test, of the command and
+    // of the server.
     const gitConfig = path.join(root, "gitconfig");
     fs.writeFileSync(gitConfig, isolatedGitConfig(root));
+    const ghConfig = path.join(root, "gh-config");
+    fs.mkdirSync(ghConfig);
     const env = {
-      ...isolatedGitEnv(process.env, gitConfig),
+      ...isolatedEnv(process.env, gitConfig, ghConfig),
       MISSION_CONTROL_HOME: path.join(root, "base"),
       MISSION_CONTROL_INSTANCE: "review-42",
       MISSION_CONTROL_BACKGROUND: "",
@@ -782,6 +799,20 @@ test("a user hides and shows the primary sidebar", async ({ page, machine }) => 
   await page.keyboard.type("primary");
   await page.keyboard.press("Enter");
   await expect(show).toBeFocused();
+});
+
+test("the account item shows the profiles of the test and none of the machine", async ({ page, machine }) => {
+  await open(page, machine.link("alpha"));
+  // The Git of the test has the name `Test User`, the user is `tester`, and `gh` has no login.
+  const item = page.getByRole("button", { name: "Account: Test User (Git)" });
+  await expect(item).toBeVisible();
+  await item.click();
+  const menu = page.locator("#mc-account-menu");
+  await expect(menu.getByRole("radio")).toHaveCount(2);
+  await expect(menu).toContainText("Test User");
+  await expect(menu).toContainText("test@example.com");
+  await expect(menu).toContainText("tester");
+  await expect(menu).not.toContainText("GitHub");
 });
 
 test("a user collapses and expands the project header", async ({ page, machine }) => {
