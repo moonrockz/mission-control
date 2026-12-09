@@ -23,7 +23,9 @@ pub fn declaration_trust(ArrayView[KeyPlace]) -> DeclarationTrust
 
 pub fn declared_extensions(@moon-lander-config.Config, @packs.KbSettings, machine_files~ : ArrayView[String]) -> ReadOnlyArray[DeclaredExtension]
 
-pub fn kb_settings_of_config(@moon-lander-config.Config) -> (@packs.KbSettings, Array[@packs.SettingProblem])
+pub fn has_structure_key(@moon-lander-config.Config) -> Bool
+
+pub fn kb_settings_of_config(@moon-lander-config.Config, machine_files? : ArrayView[String]) -> (@packs.KbSettings, Array[@packs.SettingProblem])
 
 pub async fn load_agents_config(&ConfigFiles, SearchPlace) -> @core.AgentsConfigResult noraise
 
@@ -51,6 +53,7 @@ pub fn AppConfig::declared_extensions(Self, @moon-lander-config.Config, @packs.K
 pub fn AppConfig::desktop(Self) -> Checked[DesktopSettings]
 pub fn AppConfig::download(Self) -> Checked[DownloadSettings]
 pub fn AppConfig::extensions(Self) -> Checked[ExtensionSettings]
+pub fn AppConfig::kb_settings(Self, @moon-lander-config.Config) -> (@packs.KbSettings, Array[@packs.SettingProblem])
 pub async fn AppConfig::load(&ConfigFiles, SearchPlace) -> Self raise @moon-lander-config.ConfigError
 pub fn AppConfig::logging(Self) -> Checked[LoggingSettings]
 pub fn AppConfig::problems(Self) -> (ReadOnlyArray[@packs.SettingProblem], ReadOnlyArray[@packs.SettingProblem])

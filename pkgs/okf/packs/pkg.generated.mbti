@@ -76,6 +76,8 @@ pub fn rule_rego_classifier_failed() -> @okf.RuleName
 
 pub fn selector_filter(String, String) -> @okf.Filter?
 
+pub fn structure_plan(ArrayView[ExtensionDeclaration]) -> @extension.StructurePlan
+
 pub fn without_classifier_problems(&@view.Classifier) -> &@view.Classifier
 
 // Errors

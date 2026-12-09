@@ -94,15 +94,68 @@ pub fn shown_settings(
 }
 
 ///|
+/// True when the names of a key start with the names of `prefix`.
+fn has_names(names : ArrayView[String], prefix : ArrayView[String]) -> Bool {
+  names.length() >= prefix.length() &&
+  names[:prefix.length()].iter().zip(prefix.iter()).all(p => p.0 == p.1)
+}
+
+///|
+/// True when a declaration of an extension has the key `structure`. A caller
+/// then needs the files of the machine for `kb_settings_of_config`.
+pub fn has_structure_key(config : @config.Config) -> Bool {
+  for entry in config.provenance() {
+    let names = entry.0.names()
+    if names.length() >= 4 &&
+      has_names(names[:], ["kb", "extensions"]) &&
+      names[3] == "structure" {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// The place of the key `structure` of a declaration. It is a project file
+/// when a project file set the last value of each key below it. The server
+/// reads only the project files, so a value from another place has no effect
+/// there. The configuration keeps the last place that set a key.
+fn structure_place(
+  config : @config.Config,
+  key : String,
+  machine_files : ArrayView[String],
+) -> @packs.StructurePlace {
+  let prefix : Array[String] = key.split(".").map(n => n.to_owned()).collect()
+  for entry in config.provenance() {
+    let (path, origins) = entry
+    guard has_names(path.names()[:], prefix[:]) && origins.last() is Some(last) else {
+      continue
+    }
+    if !(KeyPlace::of_origin(last, machine_files~) is ProjectFile) {
+      return NotInProjectFile(Some(last.location.unwrap_or(last.source)))
+    }
+  }
+  InProjectFile
+}
+
+///|
 /// The `kb` settings of the merged configuration, with the file of each
-/// valid setting and each problem.
+/// valid setting and each problem. `machine_files` has the system file and the
+/// user file that the search of the machine loaded, as for
+/// `declared_extensions`: the key `structure` of a declaration has an effect
+/// only from a project file.
 pub fn kb_settings_of_config(
   config : @config.Config,
+  machine_files~ : ArrayView[String] = [],
 ) -> (KbSettings, Array[SettingProblem]) {
   guard section_json(config, "kb") is Some(json) else {
     return (KbSettings::empty(), [])
   }
-  KbSettings::of_json(json, scope=ConfigScope, prefix="kb", origin=key => {
-    origin_of(config, key)
-  })
+  KbSettings::of_json(
+    json,
+    scope=ConfigScope,
+    prefix="kb",
+    origin=key => origin_of(config, key),
+    structure_place=key => structure_place(config, key, machine_files),
+  )
 }

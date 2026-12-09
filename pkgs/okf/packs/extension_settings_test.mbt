@@ -584,3 +584,152 @@ test "Files that can make an extension a structure provider: the key of one exte
     .to_equal([("alpha-notes", false), ("team-notes", true)])
   })
 }
+
+///|
+/// The `kb` section with the declarations of `alpha-notes` and `team-notes`,
+/// each with a structure table.
+fn es_two_structures(alpha : Json, team : Json) -> Json {
+  let tables : Map[String, Json] = Map::from_array([
+    (
+      "team-notes",
+      Json::object({
+        "file": Json::string("extensions/team-notes.wasm"),
+        "structure": team,
+      }),
+    ),
+    (
+      "alpha-notes",
+      Json::object({
+        "file": Json::string("extensions/alpha-notes.wasm"),
+        "structure": alpha,
+      }),
+    ),
+  ])
+  Json::object({ "extensions": Json::object(tables) })
+}
+
+///|
+/// The extension that the structure plan of the settings gives for a path.
+fn es_provider_of(settings : @packs.KbSettings, path : String) -> String? {
+  let path = @resource.WorkspacePath(path) catch {
+    _ => abort("valid test path")
+  }
+  @packs.structure_plan(settings.extensions[:])
+  .extension_for(path)
+  .map(name => name.as_str())
+}
+
+///|
+test "Structure declaration that names a taken media type or file extension: extension that asks for Markdown files" {
+  let (by_type, type_problems) = es_decode(
+    es_with_structure(es_structure("Text/Markdown", ["tnote"])),
+  )
+  let (by_extension, extension_problems) = es_decode(
+    es_with_structure(es_structure("text/x-team-notes", ["tnote", "MD"])),
+  )
+  @expect.expect_all(s => {
+    s
+    .expect(es_keys(type_problems))
+    .to_equal(["kb.extensions.team-notes.structure.media_type"])
+    s
+    .expect(type_problems[0].message)
+    .to_equal(
+      "`kb.extensions.team-notes.structure.media_type`: the extension `team-notes` is not a structure provider: the Markdown provider has the media type `text/markdown`",
+    )
+    s.expect(type_problems[0].origin).to_equal(Some("mission-control.toml"))
+    s
+    .expect(es_keys(extension_problems))
+    .to_equal(["kb.extensions.team-notes.structure.file_extensions"])
+    s
+    .expect(extension_problems[0].message)
+    .to_equal(
+      "`kb.extensions.team-notes.structure.file_extensions`: the extension `team-notes` is not a structure provider: the Markdown provider has the file extension `md`",
+    )
+    for settings in [by_type, by_extension] {
+      // The extension stays declared, and it is the provider of no file.
+      s
+      .expect(settings.extensions.map(d => d.name.as_str()))
+      .to_equal(["team-notes"])
+      s.expect(es_provider_of(settings, "releases/1.4.tnote")).to_equal(None)
+      s.expect(es_provider_of(settings, "docs/guide.md")).to_equal(None)
+      // Each Markdown file keeps the Markdown provider.
+      let registry = @packs.structure_plan(settings.extensions[:]).registry(
+        @extension.ExtensionSet::empty(),
+      )
+      s
+      .expect(
+        registry
+        .provider_for_path("docs/guide.md")
+        .map(provider => provider.media_type().as_str()),
+      )
+      .to_equal(Some("text/markdown"))
+    }
+  })
+}
+
+///|
+test "Structure declaration that names a taken media type or file extension: two extensions for one file extension" {
+  let (settings, problems) = es_decode(
+    es_two_structures(
+      es_structure("text/x-alpha-notes", ["tnote"]),
+      es_structure("text/x-team-notes", ["TNOTE"]),
+    ),
+  )
+  @expect.expect_all(s => {
+    s
+    .expect(es_keys(problems))
+    .to_equal(["kb.extensions.team-notes.structure.file_extensions"])
+    s
+    .expect(problems[0].message)
+    .to_equal(
+      "`kb.extensions.team-notes.structure.file_extensions`: the extension `team-notes` is not a structure provider: the extension `alpha-notes` has the file extension `tnote`",
+    )
+    s.expect(settings.extensions.length()).to_equal(2)
+    s
+    .expect(es_provider_of(settings, "releases/1.4.tnote"))
+    .to_equal(Some("alpha-notes"))
+  })
+}
+
+///|
+test "Structure declaration that names a taken media type or file extension: two extensions for one media type" {
+  let (settings, problems) = es_decode(
+    es_two_structures(
+      es_structure("text/x-team-notes", ["anote"]),
+      es_structure("text/x-team-notes", ["tnote"]),
+    ),
+  )
+  @expect.expect_all(s => {
+    s
+    .expect(es_keys(problems))
+    .to_equal(["kb.extensions.team-notes.structure.media_type"])
+    s
+    .expect(es_provider_of(settings, "notes/a.anote"))
+    .to_equal(Some("alpha-notes"))
+    s.expect(es_provider_of(settings, "releases/1.4.tnote")).to_equal(None)
+  })
+}
+
+///|
+test "Structure declaration that names a taken media type or file extension: earlier name in the user file" {
+  let user_file = "/home/ana/.config/mission-control/mission-control.toml"
+  let (settings, problems) = es_decode_places(
+    es_two_structures(
+      es_structure("text/x-alpha-notes", ["tnote"]),
+      es_structure("text/x-team-notes", ["tnote"]),
+    ),
+    ["alpha-notes"],
+    user_file,
+  )
+  @expect.expect_all(s => {
+    // One finding, for the key of the user file. No finding says that
+    // `tnote` is taken.
+    s
+    .expect(es_keys(problems))
+    .to_equal(["kb.extensions.alpha-notes.structure"])
+    s.expect(problems[0].origin).to_equal(Some(user_file))
+    s
+    .expect(es_provider_of(settings, "releases/1.4.tnote"))
+    .to_equal(Some("team-notes"))
+  })
+}

@@ -470,6 +470,16 @@ fn decode_raw_kb(
       }
     }
   }
+  // A structure declaration that names a media type or a file extension of
+  // an earlier provider gets no provider. The extension stays declared.
+  for refused in structure_plan(extensions[:]).problems() {
+    let key = structure_claim_key(prefix, refused)
+    problems.push({
+      key,
+      origin: origin(key),
+      message: "`\{key}`: \{refused.message()}",
+    })
+  }
   (
     {
       uses: ReadOnlyArray::from_array(uses),

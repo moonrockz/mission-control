@@ -397,3 +397,138 @@ test "each kind of origin has its place" {
     OtherPlace,
   )
 }
+
+///|
+/// The extensions that are structure providers, and the key and the file of each problem of
+/// the settings, for the files of a machine and a project.
+async fn structure_settings(
+  files : Array[(String, String)],
+  place~ : @settings.SearchPlace = ana(),
+) -> (Array[String], Array[(String, String?)]) {
+  let disk = MemoryFiles(Map(files))
+  let app = @settings.AppConfig::load(disk, place)
+  let config = @settings.load_config(disk, place.all_files())
+  assert_eq(@settings.has_structure_key(config), true)
+  let (settings, problems) = app.kb_settings(config)
+  (
+    settings.extensions
+    .iter()
+    .filter(declaration => declaration.structure is Some(_))
+    .map(declaration => "\{declaration.name}")
+    .collect(),
+    problems.map(problem => (problem.key, problem.origin)),
+  )
+}
+
+///|
+let team_notes_structure : String = "structure = { media_type = \"text/x-team-notes\", file_extensions = [\"tnote\"] }\n"
+
+///|
+async test "a project file makes an extension a structure provider" {
+  assert_eq(
+    structure_settings([
+      (
+        "/w/mission-control.toml",
+        "[kb.extensions.team-notes]\nfile = \"extensions/team-notes.wasm\"\n" +
+        team_notes_structure,
+      ),
+    ]),
+    (["team-notes"], []),
+  )
+}
+
+///|
+async test "the user file and the local override file make no structure provider" {
+  assert_eq(
+    structure_settings([
+      (
+        user_toml,
+        "[kb.extensions.team-notes]\nfile = \"/opt/ext/team-notes.wasm\"\n" +
+        team_notes_structure,
+      ),
+    ]),
+    ([], [("kb.extensions.team-notes.structure", Some(user_toml))]),
+  )
+  assert_eq(
+    structure_settings([
+      (
+        "/w/mission-control.toml", "[kb.extensions.team-notes]\nfile = \"extensions/team-notes.wasm\"\n",
+      ),
+      (
+        "/w/mission-control.local.toml",
+        "[kb.extensions.team-notes]\n" + team_notes_structure,
+      ),
+    ]),
+    (
+      [],
+      [
+        (
+          "kb.extensions.team-notes.structure",
+          Some("/w/mission-control.local.toml"),
+        ),
+      ],
+    ),
+  )
+}
+
+///|
+async test "a local override file that changes one key of a structure table makes no structure provider" {
+  // The server reads only the project files, so the command does not use a table with a
+  // value from another file.
+  assert_eq(
+    structure_settings([
+      (
+        "/w/mission-control.toml",
+        "[kb.extensions.team-notes]\nfile = \"extensions/team-notes.wasm\"\n" +
+        team_notes_structure,
+      ),
+      (
+        "/w/mission-control.local.toml", "[kb.extensions.team-notes.structure]\nmedia_type = \"text/x-other\"\n",
+      ),
+    ]),
+    (
+      [],
+      [
+        (
+          "kb.extensions.team-notes.structure",
+          Some("/w/mission-control.local.toml"),
+        ),
+      ],
+    ),
+  )
+}
+
+///|
+async test "the user file makes no structure provider when the search upward finds it again" {
+  // The working directory is below the home folder, and the home folder has the file of the
+  // user in `.mission-control`. The search for a project file gives the same file again.
+  let home_file = "/home/ana/.mission-control/mission-control.toml"
+  assert_eq(
+    structure_settings(
+      [
+        (
+          home_file,
+          "[kb.extensions.team-notes]\nfile = \"/opt/ext/team-notes.wasm\"\n" +
+          team_notes_structure,
+        ),
+      ],
+      place=ana(working_dir="/home/ana/notes"),
+    ),
+    ([], [("kb.extensions.team-notes.structure", Some(home_file))]),
+  )
+}
+
+///|
+async test "a configuration without a structure key needs no file of the machine" {
+  let config = @settings.load_config(
+    MemoryFiles(
+      Map([
+        (
+          "/w/mission-control.toml", "[kb.extensions.team-notes]\nfile = \"extensions/team-notes.wasm\"\n",
+        ),
+      ]),
+    ),
+    ana().all_files(),
+  )
+  assert_eq(@settings.has_structure_key(config), false)
+}

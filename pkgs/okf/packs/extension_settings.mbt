@@ -445,3 +445,34 @@ pub extend ExtensionDeclaration with Eq::{not_equal, equal}
 
 ///|
 pub extend ExtensionDeclaration with @debug.Debug::{to_repr}
+
+///|
+/// The structure plan of the declarations of a workspace: the Markdown
+/// provider first, then the provider of each structure declaration in the
+/// order of the extension names. The command and the server make their plan
+/// with this function, so they give each file extension to the same provider.
+pub fn structure_plan(
+  declarations : ArrayView[ExtensionDeclaration],
+) -> @extension.StructurePlan {
+  let structures = []
+  for declaration in declarations {
+    if declaration.structure is Some(structure) {
+      structures.push(structure)
+    }
+  }
+  @extension.StructurePlan::new(@markdown.default_registry(), structures[:])
+}
+
+///|
+/// The setting key that names the media type or the file extension of a
+/// refused structure declaration.
+fn structure_claim_key(
+  prefix : String,
+  problem : @extension.StructureProblem,
+) -> String {
+  let key = match problem.claim {
+    MediaTypeClaim(_) => "media_type"
+    FileExtensionClaim(_) => "file_extensions"
+  }
+  "\{prefix}.extensions.\{problem.extension}.structure.\{key}"
+}

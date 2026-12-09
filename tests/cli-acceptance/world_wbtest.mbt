@@ -16,6 +16,19 @@ let phase : Ref[Phase] = Ref(Record)
 let outcomes : Map[String, @command.Outcome] = Map([])
 
 ///|
+/// What a recorded command did besides its output.
+priv struct Effects {
+  /// The number of reads of each file through the document store, by its absolute path.
+  reads : Map[String, Int32]
+  /// The number of modules that the extension host of the program got.
+  loads : Int32
+}
+
+///|
+/// The effects of the recorded commands, by the text of their inputs.
+let effects : Map[String, Effects] = Map([])
+
+///|
 /// The inputs of a command, recorded in the first pass.
 priv struct Inputs {
   files : Array[(String, String)]
@@ -46,11 +59,29 @@ struct CliWorld {
   env_vars : Array[(String, String)]
   mut stdin : String
   mut outcome : @command.Outcome?
+  mut effects : Effects?
 }
 
 ///|
 fn CliWorld::CliWorld() -> CliWorld {
-  { files: [], folders: [], env_vars: [], stdin: "", outcome: None, }
+  {
+    files: [],
+    folders: [],
+    env_vars: [],
+    stdin: "",
+    outcome: None,
+    effects: None,
+  }
+}
+
+///|
+/// The effects of the command in the check pass; `None` in the record pass.
+fn CliWorld::side_effects(self : CliWorld) -> Effects? raise {
+  match (phase.val, self.effects) {
+    (Record, _) => None
+    (Check, Some(found)) => Some(found)
+    (Check, None) => fail("the scenario ran no command")
+  }
 }
 
 ///|
@@ -331,9 +362,17 @@ impl @command.Launcher for AcceptanceLauncher with fn copy_to_clipboard(_, _) {
 }
 
 ///|
-/// A host over an in-memory file system, working in `/w`.
-fn host_of(inputs : Inputs) -> @command.Host {
+/// A host over an in-memory file system, working in `/w`. The second value counts each read
+/// of a file through the document store, and the third value is the extension host of the
+/// program, which keeps each module that it gets.
+fn host_of(inputs : Inputs) -> (@command.Host, CountingStore, CountingHost) {
   let store = @memory.MemoryStore()
+  let counting = CountingStore::{
+    inner: store,
+    reads: Map([]),
+    lists: Map([]),
+  }
+  let extension_host = CountingHost::{ modules: [], }
   let file_map : Map[String, String] = Map([])
   let folder_map : Map[String, Bool] = Map([("/w", true)])
   for file in inputs.files {
@@ -349,8 +388,8 @@ fn host_of(inputs : Inputs) -> @command.Host {
     env_map[pair.0] = pair.1
   }
   let stdin = inputs.stdin
-  {
-    store,
+  let host : @command.Host = {
+    store: counting,
     config_files: @settings.StoreFiles(store),
     working_dir: "/w",
     env_vars: env_map,
@@ -371,15 +410,21 @@ fn host_of(inputs : Inputs) -> @command.Host {
     real_folder_strict: fn(folder) noraise { Some(folder) },
     write: fn(_) noraise {  },
     stderr_is_terminal: false,
-    extension_host: None,
+    extension_host: Some(extension_host),
   }
+  (host, counting, extension_host)
 }
 
 ///|
 /// Runs every recorded command.
 async fn run_recorded() -> Unit {
   for key, inputs in recorded {
-    outcomes[key] = @command.execute(inputs.args, host_of(inputs))
+    let (host, store, extension_host) = host_of(inputs)
+    outcomes[key] = @command.execute(inputs.args, host)
+    effects[key] = {
+      reads: store.reads,
+      loads: extension_host.modules.length(),
+    }
   }
 }
 
