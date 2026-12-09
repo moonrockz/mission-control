@@ -6,6 +6,25 @@ is 0.x, a minor release can contain breaking changes.
 
 <!-- git-cliff: end of header -->
 
+## [0.13.0] - 2026-12-09
+
+<!-- Highlights: replace this comment with a few sentences on what this release brings. -->
+
+### 🚀 Features
+
+- *(factory)* Add the delivery manager ([#110](https://github.com/moonrockz/mission-control/pull/110)) by @DamianReeves
+
+### 🐛 Bug fixes
+
+- *(server)* Restore the load time of a large workspace ([#112](https://github.com/moonrockz/mission-control/pull/112)) by @DamianReeves
+
+### 📚 Documentation
+
+- *(openspec)* Propose the extensions campaign ([#108](https://github.com/moonrockz/mission-control/pull/108)) by @DamianReeves
+- *(openspec)* Archive the delivery manager change ([#111](https://github.com/moonrockz/mission-control/pull/111)) by @DamianReeves
+
+**Full changelog**: https://github.com/moonrockz/mission-control/compare/v0.12.0...v0.13.0
+
 ## [0.12.0] - 2026-12-09
 
 Mission Control 0.12.0 introduces **AI Agent Enlistment** across the core runtime, CLI, server, and web UI, alongside the opt-in **Factory Situation and Verification Ledger**.
