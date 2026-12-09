@@ -80,6 +80,20 @@ Feature: Delivery convergence of a branch
     When the branch is measured
     Then the report names "add-widget" with 3 ticked tasks and 9 open tasks
 
+  Scenario: Changes are in the order of their names
+    Given commit "a" adds 40 lines to "openspec/changes/add-zed/tasks.md"
+    And commit "b" adds 40 lines to "openspec/changes/add-check-extensions/tasks.md"
+    And the file "openspec/changes/add-zed/tasks.md" at HEAD contains:
+      """
+      - [ ] 1.1 One
+      """
+    And the file "openspec/changes/add-check-extensions/tasks.md" at HEAD contains:
+      """
+      - [x] 1.1 One
+      """
+    When the branch is measured
+    Then the report names the changes "add-check-extensions, add-zed"
+
   Scenario: A change without a tasks file has no task count
     Given commit "a" adds 40 lines to "openspec/changes/add-widget/proposal.md"
     When the branch is measured

@@ -325,7 +325,8 @@ fn change_folders(commits : ArrayView[Commit]) -> Array[String] {
       }
     }
   }
-  folders.sort()
+  // `String::compare` puts a shorter text first, not the first name.
+  folders.sort_by(String::lexical_compare)
   folders
 }
 
@@ -675,6 +676,17 @@ impl @moonspec.World for BranchWorld with fn configure(self, setup) {
       )
     },
   )
+  setup.then1("the report names the changes {string}", fn(
+    names : String,
+  ) raise {
+    guard self.report is Some(report) else {
+      fail("the branch is not measured")
+    }
+    @expect.expect(
+      report.tasks.iter().map(task => task.change).collect().join(", "),
+      label=report.render(),
+    ).to_equal(names)
+  })
   setup.then0("the report names no change", fn() raise {
     guard self.report is Some(report) else {
       fail("the branch is not measured")
