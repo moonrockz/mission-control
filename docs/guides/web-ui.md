@@ -33,10 +33,82 @@ environment variable `BROWSER` selects another browser.
 Press Ctrl+K (Cmd+K on macOS) in the page to find a project or a command.
 
 Press Ctrl+B (Cmd+B on macOS) to hide or show the primary sidebar, which has the
-projects. The browser keeps your choice for the next page.
+list of the selected strip item. The browser keeps your choice for the next page.
 
 `mission-control desktop` opens the same page in its own window, after
 `mission-control desktop install`. See [Desktop window](desktop.md).
+
+## Find your way with the strip
+
+The strip of icons at the left edge selects what the page shows. Each item has a
+key, and its tooltip shows its name and its key. A key does nothing while a text
+field or a dialog has the focus.
+
+| Item | Key | List in the primary sidebar | Main area |
+| --- | --- | --- | --- |
+| **Home** | `1` | **Today** and the views of each persona | Today |
+| **Products** | `2` | the name of the item | a text that says the view is not ready |
+| **Intent** | `3` | the projects | **Plan** of the open project |
+| **Delivery** | `4` | the runs of the open project | **Build** or **Review** of the open project |
+| **Knowledge** | `5` | the projects | **Knowledge** of the open project |
+| **Agents** | `6` | the name of the item | a text that says the view is not ready |
+| **Process** | `7` | the name of the item | a text that says the view is not ready |
+
+> [!NOTE]
+> The keys changed. Before, `1` to `4` selected **Plan**, **Build**, **Review**
+> and **Knowledge**. Now `3` selects **Intent** (Plan), and `4` selects
+> **Delivery**.
+
+**Settings** is at the bottom of the strip, and no longer in the top bar. Below it,
+the account item shows the initials of a profile of this computer: your GitHub
+login when `gh` has one, your Git name, or your user name. Select it to choose
+another profile. Mission Control has no user accounts yet, so a profile changes
+only this item.
+
+**Delivery** has a switch between **Build** and **Review** in the top bar. The Left
+and Right arrow keys move between the two. Delivery opens the last of the two
+that you used.
+
+**Agents** in the strip shows a placeholder. **Agents** in the top bar opens the
+drawer of agent sessions.
+
+### Home
+
+The page opens on **Home**, with the view **Today**, when the address has no
+project. The address of Home is `#/home`. Home keeps the open project, so a
+return to **Delivery** shows the same project and workspace.
+
+Today shows the runs of each project in the list, the same runs that
+`mission-control run list` shows:
+
+- Four numbers: **Action items**, **Runs in flight** (the runs with a branch),
+  **Off plan** and **Open pull requests**. **Open pull requests** shows `—` when
+  `gh` is missing or has no login, and a note gives the reason.
+- The table **Work in flight**, with one row for each run: its name and branch,
+  its tasks, its size after the last delivery commit against its budget, its idle
+  time and its health. A full red bar means that the run is above the budget of
+  2,000 requirement lines or 5 commits. When the list has more than one project,
+  each row names its project.
+- The panel **Action items**: each open pull request that is not a draft, with
+  **Open**, and each run that is **Stuck** or **Off plan**, with **Show**. **Show**
+  opens **Delivery** on the run.
+- The panel **Recent**: the 10 newest merges of the last 24 hours and the last
+  commits of the runs, the newest first.
+
+Below the title, Today shows the time of the last reply and the time since the
+last update of the base, such as `origin/main`. The server does not fetch, so
+run `git fetch` to see new work of other people. While Home is in view, the page
+asks again each 30 seconds. A hidden tab and the other items do not ask.
+
+The views of the personas show **No view yet**, and you cannot select them.
+
+### Runs in Delivery
+
+In **Delivery**, the primary sidebar lists the runs of the open project, in the
+order of Home, each with its name, kind and health. Select a run to open the peer
+workspace of its branch. When no workspace has the branch, the page marks the
+run and shows its numbers above the view, and the open workspace does not
+change.
 
 ## Add a project
 
