@@ -92,6 +92,10 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
       workspace_delete(host, r) catch {
         e => usage_failure(command, e)
       }
+    RunList(project, r) =>
+      run_list(host, project, r) catch {
+        e => usage_failure(command, e)
+      }
     Web(r) => web(host, r) catch { e => usage_failure(command, e) }
     Token(r) => token(host, r) catch { e => usage_failure(command, e) }
     Desktop(r) => desktop(host, r) catch { e => usage_failure(command, e) }

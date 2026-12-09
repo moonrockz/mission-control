@@ -117,3 +117,9 @@ fn parse_workspace_sources(
   let (workspace, request) = parse_single_argument(args)
   WorkspaceSources(workspace, request)
 }
+
+///|
+fn parse_run_list(args : ArrayView[String]) -> Request raise UsageError {
+  let (project, request) = parse_single_argument(args)
+  RunList(project, request)
+}

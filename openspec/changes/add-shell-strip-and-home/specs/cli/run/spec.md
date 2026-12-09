@@ -6,9 +6,9 @@ Let a user, a script or an agent list the runs of a project from the command lin
 
 ```console
 $ mission-control run list
-HEALTH    KIND      RUN                                BRANCH                              TASKS   SIZE AFTER DELIVERY   IDLE
-Off plan  Campaign  extensions-wave-a                  campaign/extensions-wave-a          7/128   237 lines, 6 commits  6m
-Stuck     Change    add-factory-situation-ledger       -                                   13/13   -                     1d
+HEALTH    KIND      RUN                           BRANCH                      TASKS  SIZE AFTER DELIVERY   IDLE  PULL REQUEST
+Off plan  Campaign  extensions-wave-a             campaign/extensions-wave-a  7/128  237 lines, 6 commits  6m    #121 draft
+Stuck     Change    add-factory-situation-ledger  -                           13/13  -                     1d    -
 ```
 
 ## ADDED Requirements

@@ -42,6 +42,15 @@ fn configure_steps(world : CliWorld, setup : @moonspec.Setup) -> Unit {
   setup.given1("standard input:", (doc : @moonspec.DocString) => {
     world.stdin = doc.content
   })
+  setup.given1("the server gives the runs:", (doc : @moonspec.DocString) => {
+    world.runs = Some(doc.content)
+  })
+  setup.given1("the time is {string}", (text : String) => {
+    guard @okf.Instant::parse(text) is Some(instant) else {
+      fail("not an RFC 3339 time: \{text}")
+    }
+    world.now = instant.millis()
+  })
   setup.when1("I run {string}", (command : String) => {
     let words = command
       .split(" ")
@@ -56,6 +65,8 @@ fn configure_steps(world : CliWorld, setup : @moonspec.Setup) -> Unit {
       folders: world.folders.copy(),
       env_vars: world.env_vars.copy(),
       stdin: world.stdin,
+      runs: world.runs,
+      now: world.now,
       args: rest.to_owned(),
     }
     let key = inputs.key()
@@ -104,6 +115,27 @@ fn configure_steps(world : CliWorld, setup : @moonspec.Setup) -> Unit {
       .flat_map(entry => entry.split("\n").map(l => l.to_owned()))
       .collect()
     @expect.expect(lines.contains(text), label=text).to_equal(true)
+  })
+  setup.then2("line {int} of standard output is {string}", (
+    number : Int32,
+    text : String,
+  ) => {
+    guard world.result() is Some(o) else { return }
+    let lines = stdout_lines(o)
+      .iter()
+      .flat_map(entry => entry.split("\n").map(l => l.to_owned()))
+      .collect()
+    @expect.expect(lines.get(number - 1), label="line \{number}").to_equal(
+      Some(text),
+    )
+  })
+  setup.then2("standard output has {int} {string} records", (
+    count : Int32,
+    key : String,
+  ) => {
+    guard world.result() is Some(o) else { return }
+    let found = records_of(o).filter(r => r.record_type().key() == key)
+    @expect.expect(found.length(), label=key).to_equal(count)
   })
   setup.then0("standard output is empty", () => {
     guard world.result() is Some(o) else { return }
