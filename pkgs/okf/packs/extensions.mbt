@@ -43,14 +43,15 @@ pub fn ExtensionUse::ExtensionUse(
 }
 
 ///|
-/// The extensions that a rule source names. No kind of rule source names one
-/// today: a later change gives a rule pack the classifiers and the checks of
-/// an extension, and it gives their names here.
+/// The extensions that a rule source names: the extensions of the classifier
+/// rules of a rule pack that parsed, each name one time, in the order of the
+/// rules. No other kind of rule source names an extension.
 pub fn RuleSource::extension_names(
   self : RuleSource,
 ) -> ReadOnlyArray[@extension.ExtensionName] {
   match self {
-    ProfileSource(_) | PackSource(_) | RegoSource(_) => []
+    PackSource(Loaded(pack)) => pack.extension_names()
+    ProfileSource(_) | PackSource(Invalid(_, _)) | RegoSource(_) => []
   }
 }
 
@@ -147,6 +148,27 @@ fn compare_uses(a : ExtensionUse, b : ExtensionUse) -> Int32 {
   let (rank_b, label_b) = layer_rank(b.layer)
   guard rank_a == rank_b else { return rank_a.compare(rank_b) }
   @okf.lexical_compare(label_a, label_b)
+}
+
+///|
+/// The uses of a rule plan: the uses that the caller gave and the uses of the
+/// rule packs that the merge admitted, without each use that only a refused
+/// rule pack has.
+fn uses_of_plan(
+  given : ArrayView[ExtensionUse],
+  admitted : ArrayView[ExtensionUse],
+  refused : ArrayView[ExtensionUse],
+) -> Array[ExtensionUse] {
+  let uses : Array[ExtensionUse] = []
+  for use_ in given {
+    if admitted.contains(use_) || !refused.contains(use_) {
+      uses.push(use_)
+    }
+  }
+  for use_ in admitted {
+    uses.push(use_)
+  }
+  uses
 }
 
 ///|
@@ -288,18 +310,65 @@ pub fn RulePlan::unusable_extensions(
 }
 
 ///|
-/// One problem for each call port of the plan that its host stopped, in the
-/// order of the names and then of the rule layers.
+/// The stops that the plan reports: each call port of the plan that its host
+/// stopped, and then each stop of an earlier plan for a pair of an extension
+/// and a rule layer that is not yet in the list.
+fn RulePlan::stops(
+  self : RulePlan,
+) -> Array[(ExtensionUse, @extension.StopReason)] {
+  let out : Array[(ExtensionUse, @extension.StopReason)] = []
+  for planned in self.extensions {
+    if planned.stop_reason() is Some(reason) {
+      out.push((ExtensionUse(planned.name, planned.layer), reason))
+    }
+  }
+  for stop in self.earlier_stops {
+    if !out.iter().any(pair => pair.0 == stop.0) {
+      out.push(stop)
+    }
+  }
+  out
+}
+
+///|
+/// One problem for each call port of the plan that its host stopped, and one
+/// for each stop that `RulePlan::with_stops_of` gave, in the order of the
+/// names and then of the rule layers. A pair of an extension and a rule layer
+/// has one problem.
 pub fn RulePlan::stopped_extensions(
   self : RulePlan,
 ) -> ReadOnlyArray[ExtensionProblem] {
-  let out : Array[ExtensionProblem] = []
-  for planned in self.extensions {
-    if planned.stop_reason() is Some(reason) {
-      out.push(PortStopped(planned.name, planned.layer, reason))
+  let stops = self.stops()
+  // Each pair is in the list one time, so the order does not depend on the
+  // sort.
+  stops.sort_by((a, b) => compare_uses(a.0, b.0))
+  ReadOnlyArray::from_iter(
+    stops
+    .iter()
+    .map(stop => {
+      ExtensionProblem::PortStopped(stop.0.name, stop.0.layer, stop.1)
+    }),
+  )
+}
+
+///|
+/// A copy of the plan that also reports each call port that its host stopped
+/// in `earlier`.
+///
+/// A caller that makes the views of a request with one rule plan, and then
+/// validates with a second rule plan of the same rule sources, calls this for
+/// the second plan after the calls of the first. The second plan has its own
+/// call ports, which made no call, so without this the stop of a call port of
+/// the first plan has no finding `extension-stopped`. The plan keeps the
+/// reasons as values: it does not keep or call a call port of `earlier`.
+pub fn RulePlan::with_stops_of(self : RulePlan, earlier : RulePlan) -> RulePlan {
+  let stops = self.earlier_stops.iter().collect()
+  for stop in earlier.stops() {
+    if !stops.iter().any(pair => pair.0 == stop.0) {
+      stops.push(stop)
     }
   }
-  ReadOnlyArray::from_array(out)
+  { ..self, earlier_stops: ReadOnlyArray::from_array(stops), }
 }
 
 ///|
@@ -331,14 +400,38 @@ pub fn RulePlan::call_extension(
   export_name : @extension.ExportName,
   request : BytesView,
 ) -> ExtensionCallOutcome {
-  guard self.in_scope(bundle) else { return OutOfScope }
+  self.call_extension_for(name, layer, Some(bundle), export_name, () => {
+    request.to_owned()
+  })
+}
+
+///|
+/// The call of `RulePlan::call_extension` for a document that can be outside
+/// each bundle, with a request that the plan makes only when it calls. A plan
+/// with a scope calls nothing for a document without a bundle. The plan makes
+/// no request for a call port that its host stopped.
+fn RulePlan::call_extension_for(
+  self : RulePlan,
+  name : @extension.ExtensionName,
+  layer : LayerOrigin,
+  bundle : @okf.BundleLabel?,
+  export_name : @extension.ExportName,
+  request : () -> Bytes,
+) -> ExtensionCallOutcome {
+  let in_scope = match (self.scope, bundle) {
+    (None, _) => true
+    (Some(labels), Some(label)) => labels.contains(label)
+    (Some(_), None) => false
+  }
+  guard in_scope else { return OutOfScope }
   guard self.extensions
     .iter()
     .find_first(planned => planned.name == name && planned.layer == layer)
     is Some({ state: Some(Loaded(port)), .. }) else {
     return NoPort
   }
-  try port.call(export_name, request) catch {
+  guard port.stop_reason() is None else { return Stopped }
+  try port.call(export_name, request()) catch {
     Stopped(_) => ExtensionCallOutcome::Stopped
     error => Failed(error)
   } noraise {

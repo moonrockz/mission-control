@@ -13,10 +13,12 @@ import {
   "moonrockz/resource/view",
   "moonbit-community/yaml",
   "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/utf8",
 }
 
 import {
   "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
   "moonrockz/expect",
   "moonrockz/okf",
   "moonrockz/okf/packs",

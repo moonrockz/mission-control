@@ -170,6 +170,25 @@ Rego classifier in a YAML pack (`classify:` with `rego:`) or in a standalone
 | Separate check rule and classifier rule | Loads only the check | Loads both check and classifier |
 | Only classifier rules | Refuses the file | Loads the classifiers |
 
+### Extension classifiers
+
+A classifier rule can ask an extension for its facts. An extension is a WebAssembly
+module that your team writes in its own language. The rule has the key `extension`
+with the name of a declared extension, the key `name` and the optional key `in`:
+
+```yaml
+classify:
+  - name: release-note-fixes
+    in: { type: Release Note }
+    extension: team-facts
+```
+
+The extension gets the input of a Rego classifier and replies with fact objects of
+the same form. A failure gives the fact `classifier-problem` and the finding
+`rego-classifier-failed`, as a failed Rego classifier does. A rule plan admits at most
+`32` extension classifiers. [Extensions](extensions.md#a-classifier) has the
+declaration, the permit, the request, the reply and the limits.
+
 ## Scoring rules, weights and the formula
 
 Any rule with a positive `weight` (`0` to `100`, up to 6 decimal places) is a

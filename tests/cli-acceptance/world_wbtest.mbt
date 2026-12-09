@@ -22,6 +22,8 @@ priv struct Effects {
   reads : Map[String, Int32]
   /// The number of modules that the extension host of the program got.
   loads : Int32
+  /// The classifier requests that the call ports of the host got, in the order of the calls.
+  requests : Array[String]
 }
 
 ///|
@@ -372,7 +374,7 @@ fn host_of(inputs : Inputs) -> (@command.Host, CountingStore, CountingHost) {
     reads: Map([]),
     lists: Map([]),
   }
-  let extension_host = CountingHost::{ modules: [], }
+  let extension_host = CountingHost::new()
   let file_map : Map[String, String] = Map([])
   let folder_map : Map[String, Bool] = Map([("/w", true)])
   for file in inputs.files {
@@ -424,6 +426,7 @@ async fn run_recorded() -> Unit {
     effects[key] = {
       reads: store.reads,
       loads: extension_host.modules.length(),
+      requests: extension_host.requests,
     }
   }
 }
@@ -457,4 +460,5 @@ fn items(text : String) -> Array[String] {
 ///|
 impl @moonspec.World for CliWorld with fn configure(self, setup) {
   configure_steps(self, setup)
+  configure_classifier_steps(self, setup)
 }

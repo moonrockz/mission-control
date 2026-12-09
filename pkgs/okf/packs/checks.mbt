@@ -3,7 +3,9 @@
 /// restriction (bundle-layer classifiers apply only to documents of that bundle).
 priv enum PlannedClassifier {
   ProfileClassifiers(&@okf.Profile, @view.FactOrigin, @okf.BundleLabel?)
-  PackClassifierRule(ClassifierRule, @view.FactOrigin, @okf.BundleLabel?)
+  /// A classifier rule of a rule pack, with the rule layer that has the pack.
+  /// Its facts have the origin of that layer.
+  PackClassifierRule(ClassifierRule, LayerOrigin, @okf.BundleLabel?)
   RegoPolicyClassifier(
     CompiledRegoClassifier,
     @view.FactOrigin,
@@ -52,6 +54,7 @@ fn build_document_view(
   ],
   limits~ : RegoClassifierLimits = RegoClassifierLimits::default(),
   step_budget? : PackStepBudget,
+  plan? : RulePlan,
 ) -> @okf.DocumentViewOutcome {
   let subject = subject_of_doc(bundle, doc)
   let view_budget = ViewStepBudget(limits)
@@ -65,8 +68,13 @@ fn build_document_view(
             active_classifiers.push((without_classifier_problems(c), origin))
           }
         }
-      PackClassifierRule(rule, origin, scope) =>
+      PackClassifierRule(rule, layer, scope) =>
         if scope is None || scope == Some(bundle.label()) {
+          let extension_call : ExtensionCall? = plan.map(plan => {
+            plan,
+            layer,
+            bundle: Some(bundle.label()),
+          })
           active_classifiers.push(
             (
               without_classifier_problems(
@@ -75,9 +83,10 @@ fn build_document_view(
                   doc~,
                   view_budget~,
                   step_budget?,
+                  extension_call?,
                 ),
               ),
-              origin,
+              layer.fact_origin(),
             ),
           )
         }

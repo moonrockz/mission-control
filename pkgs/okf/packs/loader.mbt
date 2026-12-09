@@ -204,6 +204,9 @@ pub enum AdmissionRefusal {
   /// Admitting the candidate would exceed the maximum number of Rego
   /// classifiers in one rule plan.
   TooManyRegoClassifiers(count~ : Int32, limit~ : Int32)
+  /// Admitting the candidate would exceed the maximum number of extension
+  /// classifiers in one rule plan.
+  TooManyExtensionClassifiers(count~ : Int32, limit~ : Int32)
   /// Reading the candidate text failed. Free text states the cause.
   ReadFailed(String)
   /// Parsing or compiling the candidate text failed. Free text states the
@@ -229,6 +232,8 @@ pub fn AdmissionRefusal::message(
       "\{path}: source is \{size.bytes()} bytes, which exceeds the limit of \{limit_bytes} bytes"
     TooManyRegoClassifiers(count~, limit~) =>
       "\{path}: rule plan would have \{count} Rego classifiers, which exceeds the limit of \{limit} Rego classifiers"
+    TooManyExtensionClassifiers(count~, limit~) =>
+      "\{path}: rule plan would have \{count} extension classifiers, which exceeds the limit of \{limit} extension classifiers"
     ReadFailed(reason) => "\{path}: source cannot be read: \{reason}"
     ParseOrCompileFailed(reason) => "\{path}: \{reason}"
     PackOrRegoError(PackError(line~, problem~)) =>

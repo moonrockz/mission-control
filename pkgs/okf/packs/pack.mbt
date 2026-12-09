@@ -431,6 +431,34 @@ pub fn RulePack::rego_classifier_count(self : RulePack) -> Int32 {
 }
 
 ///|
+/// Number of classifier rules of this pack that name an extension (LIM-1 of
+/// the change `add-classifier-extensions`).
+pub fn RulePack::extension_classifier_count(self : RulePack) -> Int32 {
+  let mut count = 0
+  for rule in self.classifiers {
+    if rule.extension_name() is Some(_) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+/// The extensions that the classifier rules of this pack name: each name one
+/// time, in the order of the rules.
+pub fn RulePack::extension_names(
+  self : RulePack,
+) -> ReadOnlyArray[@extension.ExtensionName] {
+  let names : Array[@extension.ExtensionName] = []
+  for rule in self.classifiers {
+    if rule.extension_name() is Some(name) && !names.contains(name) {
+      names.push(name)
+    }
+  }
+  ReadOnlyArray::from_array(names)
+}
+
+///|
 pub fn RulePack::origin(self : RulePack) -> PackOrigin {
   self.origin
 }

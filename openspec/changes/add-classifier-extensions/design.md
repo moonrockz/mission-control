@@ -14,7 +14,7 @@ Observed facts that shape the design:
 - A failed Rego classifier gives the fact `classifier-problem` about the full resource. Validation reports one `rego-classifier-failed` finding for each origin of such a fact (`okf/rego-rules`, "Rego classifier failure finding").
 - Validation makes the view of each document of a bundle only when the plan has a Rego classifier or a profile classifier for that bundle (`RulePlan::has_rego_or_profile_classifier_for`, `pkgs/okf/packs/layers.mbt:2124`). For each other bundle it reports a classifier problem only for a view that a rule made.
 - A rule plan makes the view of a document when the first rule asks for it, and keeps it for the validation (`RulePlan::rule_sets`, `layers.mbt:2306`). The order of the views thus depends on the rules.
-- `mission-control kb validate` makes one rule plan for each bundle and validates the full knowledge with each plan (`apps/cli/command/validate.mbt:1173`).
+- `mission-control kb validate` makes one rule plan for each group of bundles with equal rule settings, and validates the full knowledge with each plan (`apps/cli/command/validate.mbt:1264`). A project whose bundles have no settings of their own has one rule plan.
 - A rule plan admits at most 128 Rego classifiers (`okf/rego-rules`, "Rego classifier admission limits").
 - A fact of a classifier of a rule pack has the origin of the layer that uses the pack (`okf/classifiers`, "Fact origin of a classifier").
 - Measured in wave A's design: a call of a small guest takes 1 ms, and a call of a guest with a JavaScript engine takes 17 ms for a small request.
@@ -110,7 +110,9 @@ The reply has the output limit of a Rego classifier, which grows with the number
 
 A rule plan admits at most 32 extension classifiers. The count is separate from the 128 Rego classifiers: a call of an extension can cost thousands of times the steps of a Rego classifier.
 
-The total time of a call port, with the default of 120000 ms, bounds the calls of one extension in one rule layer of one rule plan. With 17 ms for a call of a guest with a JavaScript engine, the default lets about 7000 calls through one port. The first form of this design gave the example of 32 classifiers of one extension and 500 documents, which is 16000 calls and 272 seconds: the host stops that port after 120 seconds, and the plan reports `extension-stopped`. A team with such a plan sets `total_ms` in the declaration of the extension, up to 3600000. Task 1.2 measures the numbers and writes the number of calls that the default allows into the guide.
+The total time of a call port, with the default of 120000 ms, bounds the calls of one extension in one rule layer of one rule plan. A team with more calls sets `total_ms` in the declaration of the extension, up to 3600000.
+
+Task 1.2 measured the calls in the engine, and the result corrects an earlier form of this design. That form gave 17 ms for a call of a guest with a JavaScript engine and about 7000 calls for the default. The 17 ms are the time of a small request. The request of a classifier has the text of the document, so the time grows with the document: a guest of the Extism JavaScript kit needs about 0.1 s for a document of 10 KiB, 0.8 s for 100 KiB and 9 s for 1 MiB. A validation of 500 documents of 10 KiB with 8 classifiers of one extension is 4000 calls. The host stopped that port after 997 calls and 120 seconds, and the plan reported `extension-stopped`. The default thus lets about 1000 calls of that size through one port on the machine of the measurement, which runs the program under emulation. The guide has these numbers, and issue #106 has the record with the machine. A larger default is a question for the owner.
 
 The worst case of a plan is the number of its call ports times the total time of each. With 32 classifiers that each name a different extension, the default bound is 64 minutes for one rule plan. The limit of 32 keeps this bound finite, and it is not a promise of a fast validation.
 
@@ -124,6 +126,16 @@ Without this pass the order of the calls depends on which rule asks first for wh
 
 Cost: validation makes the view of each such document, also when no rule reads it. The rule `rego-classifier-failed` already does this for a bundle with a Rego classifier.
 
+Cost of the scope of one bundle: when a rule source of a group of bundles names an extension, the command makes one rule plan for each bundle of the group (`PlanDraft::for_each_call_port`, `apps/cli/command/validate.mbt:995`) and not one for the group. Each plan validates the full knowledge, because a check such as `links` or `unique` reads the documents of each bundle. A group that names no extension keeps its one plan. Measured after the code review, with 1000 release notes of 150 bytes, the built-in rules, the rule pack of the example and a call port that replies at once (release build for native, on a machine that runs the program under emulation):
+
+| Bundles | One plan for the group | One plan for each bundle |
+| --- | --- | --- |
+| 1 | 0.4 s | 0.4 s |
+| 10 | 0.5 s | 2.4 s |
+| 40 | 0.4 s | 9.0 s |
+
+The time grows with the number of bundles, and the two forms give equal findings.
+
 The scope rests on one assumption, which is a guess until a test proves it: no rule gives a finding for a document of the scope from a fact that an extension classifier gives about a part of a document outside the scope. A check across bundles, such as `links` or `unique`, reads the fields of a document and not the facts of its parts. Task 3.5 has the law for it: with a guest that is a function of its request, the findings for the documents of a scope are equal with the scope and without it. If the law fails, the scope of a classifier must grow to each document that a rule of the plan reads.
 
 The specification has a requirement for the order, because the instance rule of the host change depends on it.
@@ -132,18 +144,31 @@ The specification has a requirement for the order, because the instance rule of 
 
 `kits/contract/v1/classify/` gets one file for each case of the reply: valid facts, an empty list, a part that is absent, a range outside its part, an unknown key, a null value, a key that an object has two times and a value that is nested more than 128 levels. The last file has the reply in `reply_base64`, as the contract change allows, and the kits do not read it. The guest `tests/extension-guests/team_facts` exports `classify_v1` and gives the facts of the example for a paragraph that starts with a ticket number.
 
+### REL-1. The Release workflow runs a real module with each released program for Linux and macOS
+
+The job `smoke` of the Release workflow ran only `mission-control version` with the program of each archive. The programs for Linux and macOS are built with zig on Linux, and the tests of the extension host build the engine with the C compiler of each system. So no check ran the engine of a released program, and the first run was on the machine of a user.
+
+The job `build` writes the project of the check with `moonx scripts/extension-guests.mbtx --smoke-project <folder>`: the module of the guest `team_facts`, the rule pack of the example, one release note with a ticket and one without. The job `smoke` runs `mission-control kb validate` in that project with the program of each archive for Linux and macOS. It needs the finding `note-needs-fix` for the note without a ticket, no finding for the other note, and none of the findings `rego-classifier-failed`, `extension-unavailable` and `extension-stopped`. A Release dry run of a pull request runs the same step.
+
+The archives for Windows get no such run: `kb validate` does not support Windows. Their program comes from `moon build --target native --release` on Windows, and the launch scenarios of the smoke tests on Windows build the command in the same way and give the real module `team_notes` to its server. The publication needs these smoke tests.
+
+Cost: the job `build` builds one guest, and each of five runners runs one more command. Alternative: the launch scenarios with the program of the archive on each system, which needs the toolchain on each runner of `smoke` and about ten more minutes for each.
+
 ## Risks / Trade-offs
 
 | Risk | Mitigation |
 | --- | --- |
 | A guest keeps state, and the view of one document depends on a different document of the same rule layer. | ORD-1 fixes the order, and the call port of a rule layer keeps the layers apart. The kits state the rule for an author and test each example in two orders. |
-| The view of a document in `read_resource_view` differs from its view in a validation, for a guest that keeps state. | Stated. The server makes a new rule plan, and thus new call ports, for the view request, so the call for that document is the first call of its port. The guide states that an export is a function of its request. |
+| The view of a document in `read_resource_view` differs from its view in a validation, for a guest that keeps state. | Stated. The server makes a new rule plan, and thus new call ports, for the view request, so the call for that document is the first call of its port, and two requests for one view give equal facts. The guide states that an export is a function of its request. |
+| A guest that keeps state breaks the promise of equal views of `resource/classification` and of `app/resource-views`. | The requirement "Same input, same request" gives the promise of an extension classifier: equal requests for equal inputs, and equal facts for equal replies. The two older promises now name the condition that each classifier gives equal facts for equal inputs. The model is the one of the structure providers of wave A. |
 | The finding name `rego-classifier-failed` confuses a user. | FAIL-1: the message names the extension. The guide has the name. The rename is an open question. |
 | Extension classifiers make a validation slow. | LIM-1: 32 in a plan, the limits of each call and the total time of each call port. The key `in` keeps a classifier away from the documents that it does not need. |
 | A module without the export `classify_v1` gives one finding for each document. | Stated. A missing export does not stop a call port, because it is not a limit or a failure of the engine. A check of the exports at the load is a possible later change of the host. |
-| The request copies the text of the document for each classifier, in `lines`. | Stated. A later contract version can give the text one time. Task 1.2 measures a document of 1 MiB. |
+| The request copies the text of the document for each classifier, in `lines`. | Stated. A later contract version can give the text one time. Task 1.2 measured a document of 1 MiB: the request has 2.9 MB, and a call of a guest with a JavaScript engine takes 9 seconds and 0.62 billion instructions. |
 | A pack of a bundle uses an extension of the policy root and costs time. | The classifier applies only to the documents of that bundle, and it counts in the 32. |
+| A project with many bundles validates more slowly in the command when a rule source names an extension: 9.0 seconds in place of 0.4 for 40 bundles and 1000 small documents (ORD-1). | Stated. Only a group of bundles whose rule sources name an extension pays this. A later change can let a rule plan give findings only for the documents of its scope and read the other documents only for its checks across bundles. |
 
 ## Open Questions
 
 - Does the owner want the rule `rego-classifier-failed` to get a name without `rego`, with the old name as an alias? This change works with each answer.
+- Does the owner want a larger default of `total_ms`? Task 1.2 measured about 1000 calls for documents of 10 KiB with the default of 120000 ms on a slow machine. A larger default lets a larger project through without a setting, and it raises the worst case of a plan in LIM-1 by the same factor. The default is a requirement of the host change of wave A, so this change keeps it.
