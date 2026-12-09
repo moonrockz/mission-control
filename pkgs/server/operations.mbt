@@ -270,6 +270,8 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.remove_project, App::remove_project),
   on(@app.show_project, App::show_project),
   on(@app.list_workspaces, App::list_workspaces),
+  // Stub until task 3.3 of `add-shell-strip-and-home` adds the derivation.
+  on(@app.list_runs, (_, _) => @app.ProjectRuns::Unavailable("not implemented")),
   on(@app.open_workspace, App::open_workspace),
   on(@app.list_workspace_sources, App::list_workspace_sources),
   on(@app.list_workspace_intent, App::list_workspace_intent),

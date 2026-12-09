@@ -10,6 +10,7 @@ pub(all) enum Command {
   Config(ConfigCommand)
   Project(ProjectCommand)
   Workspace(WorkspaceCommand)
+  Run(RunCommand)
   Agent(AgentCommand)
   /// Opens Mission Control in the browser.
   Web
@@ -87,6 +88,14 @@ pub(all) enum WorkspaceCommand {
 }
 
 ///|
+/// A verb of the `run` noun, which lists the runs of a project: its
+/// OpenSpec changes, campaigns, spikes and branches in flight.
+#derive(Eq, Debug)
+pub(all) enum RunCommand {
+  List
+}
+
+///|
 /// A verb of the `agent` noun, which lists providers and runs interactive AI
 /// agent sessions.
 #derive(Eq, Debug)
@@ -122,6 +131,7 @@ pub(all) enum Noun {
   Config
   Project
   Workspace
+  Run
   Agent
 }
 
@@ -158,6 +168,7 @@ pub let commands : ReadOnlyArray[Command] = [
   Workspace(Rename),
   Workspace(Reset),
   Workspace(Delete),
+  Run(List),
   Agent(Providers),
   Agent(Actions),
   Agent(Start),
@@ -181,7 +192,14 @@ pub let commands : ReadOnlyArray[Command] = [
 
 ///|
 /// The nouns at the top of the command tree, in help order.
-pub let nouns : ReadOnlyArray[Noun] = [Kb, Config, Project, Workspace, Agent]
+pub let nouns : ReadOnlyArray[Noun] = [
+  Kb,
+  Config,
+  Project,
+  Workspace,
+  Run,
+  Agent,
+]
 
 ///|
 /// Reads a command path, such as `kb validate` or `version`. Words are
@@ -281,6 +299,12 @@ pub fn Command::parse(
         Some("delete") => (Workspace(Delete), args[2:])
         Some(_) => raise unknown(2)
       }
+    Some("run") =>
+      match verb(1) {
+        None => raise MissingVerb(Run)
+        Some("list") => (Run(List), args[2:])
+        Some(_) => raise unknown(2)
+      }
     Some("agent") =>
       match verb(1) {
         None => raise MissingVerb(Agent)
@@ -349,6 +373,7 @@ pub fn Command::path(self : Command) -> Array[String] {
           Delete => "delete"
         },
       ]
+    Run(List) => ["run", "list"]
     Agent(verb) =>
       [
         "agent",
@@ -401,6 +426,7 @@ pub fn Command::noun(self : Command) -> Noun? {
     Config(_) => Some(Config)
     Project(_) => Some(Project)
     Workspace(_) => Some(Workspace)
+    Run(_) => Some(Run)
     Agent(_) => Some(Agent)
   }
 }
@@ -439,6 +465,7 @@ pub fn Command::description(self : Command) -> String {
     Workspace(Rename) => "Rename the active branch of a Git workspace"
     Workspace(Reset) => "Reset a Git workspace to a target commit or HEAD"
     Workspace(Delete) => "Remove a non-default Git worktree workspace"
+    Run(List) => "List the runs of a project and the health of each run"
     Agent(Providers) => "List discovered AI agent providers and capabilities"
     Agent(Actions) => "List available AI agent authoring actions"
     Agent(Start) => "Start a new AI agent session and stream the first turn"
@@ -469,6 +496,7 @@ pub fn Noun::path(self : Noun) -> Array[String] {
     Config => ["config"]
     Project => ["project"]
     Workspace => ["workspace"]
+    Run => ["run"]
     Agent => ["agent"]
   }
 }
@@ -489,6 +517,7 @@ pub fn Noun::description(self : Noun) -> String {
     Config => "Show the configuration"
     Project => "Add, remove, list and show projects"
     Workspace => "List and show peer workspaces"
+    Run => "List the work in flight of a project"
     Agent => "List providers and run AI agent sessions"
   }
 }
@@ -694,6 +723,12 @@ pub extend WorkspaceCommand with Eq::{not_equal, equal}
 
 ///|
 pub extend WorkspaceCommand with @debug.Debug::{to_repr}
+
+///|
+pub extend RunCommand with Eq::{not_equal, equal}
+
+///|
+pub extend RunCommand with @debug.Debug::{to_repr}
 
 ///|
 pub extend AgentCommand with Eq::{not_equal, equal}

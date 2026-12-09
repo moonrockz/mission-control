@@ -68,6 +68,8 @@ pub let list_diagnostics : @proton_contract.Command[@proton_contract.EmptyReques
 
 pub let list_projects : @proton_contract.Command[@proton_contract.EmptyRequest, Array[Project]]
 
+pub let list_runs : @proton_contract.Command[ProjectId, ProjectRuns]
+
 pub let list_workspace_comments : @proton_contract.Command[WorkspaceRef, WorkspaceComments]
 
 pub let list_workspace_dictionary : @proton_contract.Command[WorkspaceRef, WorkspaceDictionary]
@@ -107,6 +109,8 @@ pub let remove_project : @proton_contract.Command[ProjectId, Project]
 pub let rename_workspace : @proton_contract.Command[RenameWorkspace, WorkspaceMutation]
 
 pub let reset_workspace : @proton_contract.Command[ResetWorkspace, WorkspaceMutation]
+
+pub let run_healths : ReadOnlyArray[RunHealth]
 
 pub let save_config_file : @proton_contract.Command[SaveConfigFileRequest, WorkspaceConfigFiles]
 
@@ -163,6 +167,22 @@ pub fn BackendIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise 
 pub fn BackendIdError::not_equal(Self, Self) -> Bool
 pub fn BackendIdError::to_json(Self) -> @json.Json
 pub fn BackendIdError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ChangeNameError {
+  InvalidChangeName(text~ : String, rule~ : ChangeNameRule)
+}
+pub fn ChangeNameError::equal(Self, Self) -> Bool
+pub fn ChangeNameError::not_equal(Self, Self) -> Bool
+pub fn ChangeNameError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ChangeTasksError {
+  InvalidChangeTasks(change~ : ChangeName, ticked~ : Int32, total~ : Int32)
+}
+pub fn ChangeTasksError::equal(Self, Self) -> Bool
+pub fn ChangeTasksError::not_equal(Self, Self) -> Bool
+pub fn ChangeTasksError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) suberror CommentIdError {
@@ -278,6 +298,14 @@ pub fn ProjectTitleError::not_equal(Self, Self) -> Bool
 pub fn ProjectTitleError::to_json(Self) -> @json.Json
 pub fn ProjectTitleError::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror PullRequestNumberError {
+  BelowOne(Int32)
+}
+pub fn PullRequestNumberError::equal(Self, Self) -> Bool
+pub fn PullRequestNumberError::not_equal(Self, Self) -> Bool
+pub fn PullRequestNumberError::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) suberror ResourceIdError {
   InvalidResourceId(text~ : String, rule~ : UrnRule)
@@ -297,6 +325,40 @@ pub fn RevisionIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise
 pub fn RevisionIdError::not_equal(Self, Self) -> Bool
 pub fn RevisionIdError::to_json(Self) -> @json.Json
 pub fn RevisionIdError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror RunError {
+  InvalidRun(name~ : RunName, rule~ : RunRule)
+}
+pub fn RunError::equal(Self, Self) -> Bool
+pub fn RunError::not_equal(Self, Self) -> Bool
+pub fn RunError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror RunNameError {
+  InvalidRunName(text~ : String, rule~ : LineNameRule)
+}
+pub fn RunNameError::equal(Self, Self) -> Bool
+pub fn RunNameError::not_equal(Self, Self) -> Bool
+pub fn RunNameError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror RunSizeError {
+  BelowZero(field~ : RunSizeField, value~ : Int32)
+  AfterDeliveryAboveWhole(field~ : RunSizeField, after~ : Int32, whole~ : Int32)
+  LinesWithoutCommits(field~ : RunSizeField)
+}
+pub fn RunSizeError::equal(Self, Self) -> Bool
+pub fn RunSizeError::not_equal(Self, Self) -> Bool
+pub fn RunSizeError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror RunsReportError {
+  PullRequestsWhileUnknown
+}
+pub fn RunsReportError::equal(Self, Self) -> Bool
+pub fn RunsReportError::not_equal(Self, Self) -> Bool
+pub fn RunsReportError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) suberror SourceIdError {
@@ -1050,6 +1112,19 @@ pub impl @json.FromJson for BackendIdRule
 pub impl @json.ToJson for BackendIdRule
 
 #derive(Eq, @debug.Debug)
+pub(all) enum BaseTimeSource {
+  Reflog
+  TipCommit
+}
+pub fn BaseTimeSource::equal(Self, Self) -> Bool
+pub fn BaseTimeSource::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn BaseTimeSource::not_equal(Self, Self) -> Bool
+pub fn BaseTimeSource::to_json(Self) -> @json.Json
+pub fn BaseTimeSource::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for BaseTimeSource
+pub impl @json.ToJson for BaseTimeSource
+
+#derive(Eq, @debug.Debug)
 pub(all) enum BundleContainer {
   Workspace
   Mount(SourceId)
@@ -1148,6 +1223,55 @@ pub fn CancelAgentSessionRequest::to_json(Self) -> @json.Json
 pub fn CancelAgentSessionRequest::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for CancelAgentSessionRequest
 pub impl @json.ToJson for CancelAgentSessionRequest
+
+#derive(Eq, Hash, @debug.Debug)
+type ChangeName
+pub fn ChangeName::ChangeName(String) -> Self raise ChangeNameError
+pub fn ChangeName::compare(Self, Self) -> Int32
+pub fn ChangeName::equal(Self, Self) -> Bool
+pub fn ChangeName::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ChangeName::hash(Self) -> Int32
+pub fn ChangeName::hash_combine(Self, Hasher) -> Unit
+pub fn ChangeName::not_equal(Self, Self) -> Bool
+pub fn ChangeName::op_ge(Self, Self) -> Bool
+pub fn ChangeName::op_gt(Self, Self) -> Bool
+pub fn ChangeName::op_le(Self, Self) -> Bool
+pub fn ChangeName::op_lt(Self, Self) -> Bool
+pub fn ChangeName::output(Self, &Logger) -> Unit
+pub fn ChangeName::to_json(Self) -> @json.Json
+pub fn ChangeName::to_repr(Self) -> @debug.Repr
+pub fn ChangeName::to_string(Self) -> String
+pub impl Compare for ChangeName
+pub impl Show for ChangeName
+pub impl @json.FromJson for ChangeName
+pub impl @json.ToJson for ChangeName
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ChangeNameRule {
+  Empty
+  TooLong
+  Character
+  Reserved
+}
+pub fn ChangeNameRule::equal(Self, Self) -> Bool
+pub fn ChangeNameRule::not_equal(Self, Self) -> Bool
+pub fn ChangeNameRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ChangeTasks {
+  change : ChangeName
+  ticked : Int32
+  total : Int32
+}
+pub fn ChangeTasks::ChangeTasks(ChangeName, ticked~ : Int32, total~ : Int32) -> Self raise ChangeTasksError
+pub fn ChangeTasks::equal(Self, Self) -> Bool
+pub fn ChangeTasks::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ChangeTasks::no_file(ChangeName) -> Self
+pub fn ChangeTasks::not_equal(Self, Self) -> Bool
+pub fn ChangeTasks::to_json(Self) -> @json.Json
+pub fn ChangeTasks::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ChangeTasks
+pub impl @json.ToJson for ChangeTasks
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct ChosenFolder {
@@ -1527,6 +1651,18 @@ pub impl @json.FromJson for FolderState
 pub impl @json.ToJson for FolderState
 
 #derive(Eq, @debug.Debug)
+pub(all) enum GitHubAdapter {
+  GhCli
+}
+pub fn GitHubAdapter::equal(Self, Self) -> Bool
+pub fn GitHubAdapter::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn GitHubAdapter::not_equal(Self, Self) -> Bool
+pub fn GitHubAdapter::to_json(Self) -> @json.Json
+pub fn GitHubAdapter::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for GitHubAdapter
+pub impl @json.ToJson for GitHubAdapter
+
+#derive(Eq, @debug.Debug)
 pub(all) enum InTreeLocation {
   WorkspaceRoot
   Subpath(TreePath)
@@ -1717,6 +1853,21 @@ pub fn ListConfigFilesRequest::to_json(Self) -> @json.Json
 pub fn ListConfigFilesRequest::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ListConfigFilesRequest
 pub impl @json.ToJson for ListConfigFilesRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Merge {
+  number : PullRequestNumber
+  title : String
+  url : String
+  merged_at : UnixMillis
+}
+pub fn Merge::equal(Self, Self) -> Bool
+pub fn Merge::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn Merge::not_equal(Self, Self) -> Bool
+pub fn Merge::to_json(Self) -> @json.Json
+pub fn Merge::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for Merge
+pub impl @json.ToJson for Merge
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 type MountKind
@@ -1926,6 +2077,19 @@ pub impl Show for ProjectId
 pub impl @json.FromJson for ProjectId
 pub impl @json.ToJson for ProjectId
 
+#derive(Eq, @debug.Debug)
+pub(all) enum ProjectRuns {
+  Available(RunsReport)
+  Unavailable(String)
+}
+pub fn ProjectRuns::equal(Self, Self) -> Bool
+pub fn ProjectRuns::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProjectRuns::not_equal(Self, Self) -> Bool
+pub fn ProjectRuns::to_json(Self) -> @json.Json
+pub fn ProjectRuns::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProjectRuns
+pub impl @json.ToJson for ProjectRuns
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 type ProjectTitle
 pub fn ProjectTitle::ProjectTitle(String) -> Self raise ProjectTitleError
@@ -1978,6 +2142,56 @@ pub fn ProposalAdmissionStateDto::to_json(Self) -> @json.Json
 pub fn ProposalAdmissionStateDto::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ProposalAdmissionStateDto
 pub impl @json.ToJson for ProposalAdmissionStateDto
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PullRequest {
+  number : PullRequestNumber
+  title : String
+  draft : Bool
+  url : String
+  head_branch : LineName
+}
+pub fn PullRequest::equal(Self, Self) -> Bool
+pub fn PullRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PullRequest::not_equal(Self, Self) -> Bool
+pub fn PullRequest::to_json(Self) -> @json.Json
+pub fn PullRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PullRequest
+pub impl @json.ToJson for PullRequest
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type PullRequestNumber
+pub fn PullRequestNumber::PullRequestNumber(Int32) -> Self raise PullRequestNumberError
+pub fn PullRequestNumber::compare(Self, Self) -> Int32
+pub fn PullRequestNumber::equal(Self, Self) -> Bool
+pub fn PullRequestNumber::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PullRequestNumber::hash(Self) -> Int32
+pub fn PullRequestNumber::hash_combine(Self, Hasher) -> Unit
+pub fn PullRequestNumber::not_equal(Self, Self) -> Bool
+pub fn PullRequestNumber::op_ge(Self, Self) -> Bool
+pub fn PullRequestNumber::op_gt(Self, Self) -> Bool
+pub fn PullRequestNumber::op_le(Self, Self) -> Bool
+pub fn PullRequestNumber::op_lt(Self, Self) -> Bool
+pub fn PullRequestNumber::output(Self, &Logger) -> Unit
+pub fn PullRequestNumber::to_int(Self) -> Int32
+pub fn PullRequestNumber::to_json(Self) -> @json.Json
+pub fn PullRequestNumber::to_repr(Self) -> @debug.Repr
+pub impl Show for PullRequestNumber
+pub impl @json.FromJson for PullRequestNumber
+pub impl @json.ToJson for PullRequestNumber
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PullRequestState {
+  Known(GitHubAdapter)
+  Unknown(String)
+}
+pub fn PullRequestState::equal(Self, Self) -> Bool
+pub fn PullRequestState::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PullRequestState::not_equal(Self, Self) -> Bool
+pub fn PullRequestState::to_json(Self) -> @json.Json
+pub fn PullRequestState::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PullRequestState
+pub impl @json.ToJson for PullRequestState
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ReadAgentSessionRequest {
@@ -2197,6 +2411,124 @@ pub fn RevisionIdRule::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for RevisionIdRule
 pub impl @json.ToJson for RevisionIdRule
 
+#derive(Eq, @debug.Debug)
+pub struct Run {
+  name : RunName
+  kind : RunKind
+  branch : LineName?
+  changes : ReadOnlyArray[ChangeTasks]
+  size : RunSize?
+  last_commit_at : UnixMillis
+  pull_request : PullRequest?
+  health : RunHealth
+}
+pub fn Run::Run(name~ : RunName, kind~ : RunKind, branch~ : LineName?, changes~ : ReadOnlyArray[ChangeTasks], size~ : RunSize?, last_commit_at~ : UnixMillis, pull_request~ : PullRequest?, health~ : RunHealth) -> Self raise RunError
+pub fn Run::compare(Self, Self) -> Int32
+pub fn Run::equal(Self, Self) -> Bool
+pub fn Run::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn Run::not_equal(Self, Self) -> Bool
+pub fn Run::to_json(Self) -> @json.Json
+pub fn Run::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for Run
+pub impl @json.ToJson for Run
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RunHealth {
+  OffPlan
+  Stuck
+  Drifting
+  OnPlan
+  Idle
+}
+pub fn RunHealth::equal(Self, Self) -> Bool
+pub fn RunHealth::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn RunHealth::label(Self) -> String
+pub fn RunHealth::not_equal(Self, Self) -> Bool
+pub fn RunHealth::to_json(Self) -> @json.Json
+pub fn RunHealth::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for RunHealth
+pub impl @json.ToJson for RunHealth
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RunKind {
+  Spike
+  Campaign
+  Change
+  Branch
+}
+pub fn RunKind::equal(Self, Self) -> Bool
+pub fn RunKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn RunKind::not_equal(Self, Self) -> Bool
+pub fn RunKind::to_json(Self) -> @json.Json
+pub fn RunKind::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for RunKind
+pub impl @json.ToJson for RunKind
+
+#derive(Eq, Hash, @debug.Debug)
+type RunName
+pub fn RunName::RunName(String) -> Self raise RunNameError
+pub fn RunName::compare(Self, Self) -> Int32
+pub fn RunName::equal(Self, Self) -> Bool
+pub fn RunName::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn RunName::hash(Self) -> Int32
+pub fn RunName::hash_combine(Self, Hasher) -> Unit
+pub fn RunName::not_equal(Self, Self) -> Bool
+pub fn RunName::of_branch(LineName) -> Self
+pub fn RunName::of_change(ChangeName) -> Self
+pub fn RunName::op_ge(Self, Self) -> Bool
+pub fn RunName::op_gt(Self, Self) -> Bool
+pub fn RunName::op_le(Self, Self) -> Bool
+pub fn RunName::op_lt(Self, Self) -> Bool
+pub fn RunName::output(Self, &Logger) -> Unit
+pub fn RunName::to_json(Self) -> @json.Json
+pub fn RunName::to_repr(Self) -> @debug.Repr
+pub fn RunName::to_string(Self) -> String
+pub impl Compare for RunName
+pub impl Show for RunName
+pub impl @json.FromJson for RunName
+pub impl @json.ToJson for RunName
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RunRule {
+  NoBranchNotChange
+  NoBranchChanges
+  NoBranchWithBranchFacts
+  BranchWithoutSize
+  PullRequestOfOtherBranch
+}
+pub fn RunRule::equal(Self, Self) -> Bool
+pub fn RunRule::not_equal(Self, Self) -> Bool
+pub fn RunRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct RunSize {
+  commits : Int32
+  requirement_lines : Int32
+  delivery_lines : Int32
+  commits_after_delivery : Int32
+  requirement_lines_after_delivery : Int32
+}
+pub fn RunSize::RunSize(commits~ : Int32, requirement_lines~ : Int32, delivery_lines~ : Int32, commits_after_delivery~ : Int32, requirement_lines_after_delivery~ : Int32) -> Self raise RunSizeError
+pub fn RunSize::equal(Self, Self) -> Bool
+pub fn RunSize::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn RunSize::not_equal(Self, Self) -> Bool
+pub fn RunSize::to_json(Self) -> @json.Json
+pub fn RunSize::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for RunSize
+pub impl @json.ToJson for RunSize
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RunSizeField {
+  Commits
+  RequirementLines
+  DeliveryLines
+  CommitsAfterDelivery
+  RequirementLinesAfterDelivery
+}
+pub fn RunSizeField::equal(Self, Self) -> Bool
+pub fn RunSizeField::not_equal(Self, Self) -> Bool
+pub fn RunSizeField::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct RunningInstanceEntry {
   instance : InstanceName
@@ -2208,6 +2540,25 @@ pub fn RunningInstanceEntry::from_json(@json.Json, @json.DecodeContext) -> Self 
 pub fn RunningInstanceEntry::not_equal(Self, Self) -> Bool
 pub fn RunningInstanceEntry::to_json(Self) -> @json.Json
 pub fn RunningInstanceEntry::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct RunsReport {
+  base : LineName
+  base_updated_at : UnixMillis
+  base_time_source : BaseTimeSource
+  pull_requests : PullRequestState
+  open_pull_requests : ReadOnlyArray[PullRequest]
+  runs : ReadOnlyArray[Run]
+  recent_merges : ReadOnlyArray[Merge]
+}
+pub fn RunsReport::RunsReport(base~ : LineName, base_updated_at~ : UnixMillis, base_time_source~ : BaseTimeSource, pull_requests~ : PullRequestState, open_pull_requests~ : ReadOnlyArray[PullRequest], runs~ : ReadOnlyArray[Run], recent_merges~ : ReadOnlyArray[Merge]) -> Self raise RunsReportError
+pub fn RunsReport::equal(Self, Self) -> Bool
+pub fn RunsReport::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn RunsReport::not_equal(Self, Self) -> Bool
+pub fn RunsReport::to_json(Self) -> @json.Json
+pub fn RunsReport::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for RunsReport
+pub impl @json.ToJson for RunsReport
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SaveConfigFileRequest {

@@ -134,6 +134,7 @@ fn options_of(
           format,
         ],
       )
+    Run(List) => ("[PROJECT]", [instance, format])
     Web =>
       (
         "[FOLDER]",
