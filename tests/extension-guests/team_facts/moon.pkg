@@ -1,0 +1,16 @@
+// The guest `team-facts` of the example: a classifier of release notes, which
+// exports `classify_v1`. The launch scenarios give its module to the real
+// command.
+import {
+  "moonrockz/mission-control-tests/extension-guests/guest",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
+}
+
+supported_targets = "wasm"
+
+pkgtype(kind: "foreign_library")
+
+options(
+  link: { "wasm": { "export-memory-name": "memory" } },
+)

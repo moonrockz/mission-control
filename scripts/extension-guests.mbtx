@@ -66,7 +66,9 @@ let output_path : String = "tests/resource-extism-acceptance/guests.generated.mb
 ///|
 /// The guest packages, in the order of their names. `guest` is not in the
 /// list: it is the library that each guest uses, and it makes no module.
-let guests : ReadOnlyArray[String] = ["facts", "launch", "notes", "team_notes"]
+let guests : ReadOnlyArray[String] = [
+  "facts", "launch", "notes", "team_facts", "team_notes",
+]
 
 ///|
 /// The number of Base64 characters in one line of the generated file.
@@ -254,7 +256,9 @@ test "the guests are in the order of their names, and each has a path and a valu
   @expect.expect_all(s => {
     // The order of the code units. The order of `String` puts a shorter text
     // first, so the test states the list.
-    s.expect(listed).to_equal(["facts", "launch", "notes", "team_notes"])
+    s
+    .expect(listed)
+    .to_equal(["facts", "launch", "notes", "team_facts", "team_notes"])
     s
     .expect(build_args("notes"))
     .to_equal([
