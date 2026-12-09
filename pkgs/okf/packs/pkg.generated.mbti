@@ -76,6 +76,8 @@ pub fn rule_rego_classifier_failed() -> @okf.RuleName
 
 pub fn selector_filter(String, String) -> @okf.Filter?
 
+pub fn structure_plan(ArrayView[ExtensionDeclaration]) -> @extension.StructurePlan
+
 pub fn without_classifier_problems(&@view.Classifier) -> &@view.Classifier
 
 // Errors
@@ -340,8 +342,9 @@ pub struct ExtensionDeclaration {
   file : ExtensionFile
   digest : @extension.Sha256Digest?
   limits : @extension.HostLimits
+  structure : @extension.StructureDeclaration?
 }
-pub fn ExtensionDeclaration::ExtensionDeclaration(@extension.ExtensionName, ExtensionFile, digest? : @extension.Sha256Digest, limits? : @extension.HostLimits) -> Self
+pub fn ExtensionDeclaration::ExtensionDeclaration(@extension.ExtensionName, ExtensionFile, digest? : @extension.Sha256Digest, limits? : @extension.HostLimits, structure? : @extension.StructureDeclaration) -> Self
 pub fn ExtensionDeclaration::equal(Self, Self) -> Bool
 pub fn ExtensionDeclaration::not_equal(Self, Self) -> Bool
 pub fn ExtensionDeclaration::to_repr(Self) -> @debug.Repr
@@ -403,8 +406,9 @@ pub fn KbSettings::from_command_line(uses? : ArrayView[RuleSourceRef], severitie
 pub fn KbSettings::is_empty(Self) -> Bool
 pub fn KbSettings::not_equal(Self, Self) -> Bool
 pub fn KbSettings::of_bundle(@okf.Bundle) -> (Self, Array[SettingProblem])
-pub fn KbSettings::of_json(@json.Json, scope? : SettingsScope, prefix? : String, origin? : (String) -> String?) -> (Self, Array[SettingProblem])
+pub fn KbSettings::of_json(@json.Json, scope? : SettingsScope, prefix? : String, origin? : (String) -> String?, structure_place? : (String) -> StructurePlace) -> (Self, Array[SettingProblem])
 pub fn KbSettings::origin_of(Self, String) -> SettingOrigin?
+pub fn KbSettings::structure_problems(Self, prefix? : String, origin? : (String) -> String?) -> Array[SettingProblem]
 pub fn KbSettings::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
@@ -930,6 +934,16 @@ pub fn StepChange::StepChange(change~ : RuleChange, source~ : ChangeSource, resu
 pub fn StepChange::equal(Self, Self) -> Bool
 pub fn StepChange::not_equal(Self, Self) -> Bool
 pub fn StepChange::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StructurePlace {
+  InProjectFile
+  NotInProjectFile(String?)
+  FileNotInProjectFile(String?)
+}
+pub fn StructurePlace::equal(Self, Self) -> Bool
+pub fn StructurePlace::not_equal(Self, Self) -> Bool
+pub fn StructurePlace::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct Template {

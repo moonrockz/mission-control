@@ -62,13 +62,34 @@ pub extend ExtensionNameError with @debug.Debug::{to_repr}
 /// It has from 1 to 64 characters. Each character is an ASCII lower-case
 /// letter, a digit or a hyphen. The first character is a letter, the last
 /// character is not a hyphen, and no two hyphens are adjacent.
-#derive(Eq, Compare, Hash, Debug)
+///
+/// Two names have the order of their characters from the first one, as in a
+/// dictionary: `alpha-notes` is before `team-notes`. The order of a `String`
+/// in MoonBit puts a shorter text first, so the name has its own order.
+#derive(Eq, Hash, Debug)
 pub struct ExtensionName {
   priv value : String
 }
 
 ///|
 pub extend ExtensionName with Eq::{equal, not_equal}
+
+///|
+pub impl Compare for ExtensionName with fn compare(self, other) {
+  let shared = if self.value.length() < other.value.length() {
+    self.value.length()
+  } else {
+    other.value.length()
+  }
+  for index in 0..<shared {
+    let difference = self.value.code_unit_at(index).to_int() -
+      other.value.code_unit_at(index).to_int()
+    if difference != 0 {
+      return difference
+    }
+  }
+  self.value.length() - other.value.length()
+}
 
 ///|
 pub extend ExtensionName with Compare::{compare}

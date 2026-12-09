@@ -32,6 +32,13 @@ The command SHALL use the key `structure` of a declaration only from a project f
 - **WHEN** the project file declares `team-notes` with a file, and the file `mission-control.local.toml` sets `kb.extensions.team-notes.structure`
 - **THEN** the command reports a finding that names the key and the local override file, and `team-notes` is the structure provider of no media type
 
+### Requirement: Structure key of a declaration with its file outside the project
+IF a project file has the key `structure` of a declaration and the last file that sets the key `file` of that declaration is the system file or the user file, THEN the command SHALL report a finding that names the key `structure` and the file of the key `file`, and SHALL use no structure provider from that key.
+
+#### Scenario: Structure key in a project file and the key file in the user file
+- **WHEN** the user file has `kb.extensions.team-notes` with `file = "/opt/ext/team-notes.wasm"`, and the project file has `kb.extensions.team-notes` with only `structure = { media_type = "text/x-team-notes", file_extensions = ["tnote"] }`
+- **THEN** the command reports a finding that names `kb.extensions.team-notes.structure` and the user file, and `team-notes` is the structure provider of no media type
+
 ### Requirement: Structure declaration that names a taken media type or file extension
 IF the structure declaration of an extension names a media type or a file extension, in ASCII lower case, that the Markdown provider names or that the structure declaration of an extension with an earlier name names, THEN the command SHALL report a finding that names the key, the value and the provider that has it, and SHALL use no structure provider of that extension. The command SHALL compare only the structure declarations of the project files.
 

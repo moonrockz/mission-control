@@ -234,6 +234,37 @@ let host_feature : String =
   #|    And the caller calls the export "index"
   #|    Then the call ends with the cause "engine failure"
   #|
+  #|  Scenario: Note of the example in the guest of the example
+  #|    Given the guest "team_notes"
+  #|    When the caller loads the extension
+  #|    And the caller asks for the outline of the text "Fixes|No crash on start." with the media type "text/x-team-notes"
+  #|    Then the reply is "0 Section 1 0-24 \"Fixes\"; 0.0 Paragraph 6-24"
+  #|
+  #|  Scenario: Note with three blocks
+  #|    Given the guest "team_notes"
+  #|    When the caller loads the extension
+  #|    And the caller asks for the outline of the text "Fixes|No crash on start.|Faster search.||Known issues||Changes|None.|" with the media type "text/x-team-notes"
+  #|    Then the reply is "0 Section 1 0-39 \"Fixes\"; 0.0 Paragraph 6-39; 1 Section 1 41-53 \"Known issues\"; 2 Section 1 55-68 \"Changes\"; 2.0 Paragraph 63-68"
+  #|
+  #|  Scenario: Note with a character outside the basic plane
+  #|    Given the guest "team_notes"
+  #|    When the caller loads the extension
+  #|    And the caller asks for the outline of the text "Fixes 🐛|Done." with the media type "text/x-team-notes"
+  #|    Then the reply is "0 Section 1 0-13 \"Fixes 🐛\"; 0.0 Paragraph 8-13"
+  #|
+  #|  Scenario: Empty note
+  #|    Given the guest "team_notes"
+  #|    When the caller loads the extension
+  #|    And the caller asks for the outline of the text "" with the media type "text/x-team-notes"
+  #|    Then the reply is ""
+  #|
+  #|  Scenario: Block without a title
+  #|    Given the guest "team_notes"
+  #|    When the caller loads the extension
+  #|    And the caller asks for the outline of the text "Fixes||  No crash on start." with the media type "text/x-team-notes"
+  #|    Then the call ends with the cause "guest error"
+  #|    And the message of the error is "line 3: no heading"
+  #|
 
 ///|
 test "acceptance: extension host" {
@@ -245,5 +276,5 @@ test "acceptance: extension host" {
   // The count shows that the runner read each scenario of the feature.
   let ran : Array[String] = []
   @moonspec.run_or_fail_sync(() => HostWorld(ran), options)
-  @expect.expect(ran.length()).to_equal(32)
+  @expect.expect(ran.length()).to_equal(37)
 }

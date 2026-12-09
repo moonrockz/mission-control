@@ -812,7 +812,7 @@ pub fn CheckoutManifestDiff::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum CommittedProjectKbConfig {
-  Loaded(settings~ : @packs.KbSettings, problems~ : ReadOnlyArray[@packs.SettingProblem], extension_files~ : ReadOnlyArray[(@extension.ExtensionName, String)])
+  Loaded(settings~ : @packs.KbSettings, problems~ : ReadOnlyArray[@packs.SettingProblem], structure_problems~ : ReadOnlyArray[@packs.SettingProblem], extension_files~ : ReadOnlyArray[(@extension.ExtensionName, String)])
   Failed(file~ : String, reason~ : String)
 }
 pub fn CommittedProjectKbConfig::equal(Self, Self) -> Bool
@@ -1885,13 +1885,15 @@ pub fn ViewClassifierMode::to_repr(Self) -> @debug.Repr
 
 pub struct ViewContext {
   subject : @view.Subject
+  registry : @view.ProviderRegistry
+  refused_structure : @extension.StructureProblem?
   classifiers : ReadOnlyArray[(&@view.Classifier, @view.FactOrigin)]
   lexicon : @ears.Lexicon?
   caller_facts : ReadOnlyArray[(@view.Fact, @view.FactOrigin)]
   limits : @packs.RegoClassifierLimits
   classifier_mode : ViewClassifierMode
 }
-pub fn ViewContext::ViewContext(subject~ : @view.Subject, classifiers? : ArrayView[(&@view.Classifier, @view.FactOrigin)], lexicon? : @ears.Lexicon, caller_facts? : ArrayView[(@view.Fact, @view.FactOrigin)], limits? : @packs.RegoClassifierLimits, classifier_mode? : ViewClassifierMode) -> Self
+pub fn ViewContext::ViewContext(subject~ : @view.Subject, registry? : @view.ProviderRegistry, refused_structure? : @extension.StructureProblem, classifiers? : ArrayView[(&@view.Classifier, @view.FactOrigin)], lexicon? : @ears.Lexicon, caller_facts? : ArrayView[(@view.Fact, @view.FactOrigin)], limits? : @packs.RegoClassifierLimits, classifier_mode? : ViewClassifierMode) -> Self
 
 #derive(Eq, @debug.Debug)
 pub struct ViewOutcome {

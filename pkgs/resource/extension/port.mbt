@@ -108,6 +108,16 @@ pub(all) enum StopReason {
 pub extend StopReason with Eq::{equal, not_equal}
 
 ///|
+/// The reason, as the end of a sentence for a person, such as `four of its
+/// calls failed`. Each message about a stopped call port uses this text.
+pub fn StopReason::describe(self : StopReason) -> String {
+  match self {
+    FailedCalls => "four of its calls failed"
+    TotalTime => "its calls reached the limit for their total time"
+  }
+}
+
+///|
 pub extend StopReason with @debug.Debug::{to_repr}
 
 ///|
@@ -140,6 +150,26 @@ pub extend ExtensionCallError with Eq::{equal, not_equal}
 
 ///|
 pub extend ExtensionCallError with @debug.Debug::{to_repr}
+
+///|
+/// The cause of a call that gave no reply, as text for a person who reads a
+/// finding or a problem.
+pub fn describe_call_error(error : ExtensionCallError) -> String {
+  match error {
+    NoExport(name) => "it has no export `\{name}`"
+    Guest(message) => "it reported the error: \{message}"
+    Denied(message) =>
+      "it asked for a capability that the host does not give: \{message}"
+    MemoryLimit(GuestMemory) => "the call reached the memory limit"
+    MemoryLimit(TransferMemory) =>
+      "the call reached the fixed memory limit for a request and a reply"
+    InstructionLimit => "the call reached the instruction limit"
+    TimeLimit => "the call reached the time limit"
+    Engine(message) => "the call failed in the engine: \{message}"
+    Stopped(reason) =>
+      "the host stopped the extension, because \{reason.describe()}"
+  }
+}
 
 ///|
 /// The call of one extension.

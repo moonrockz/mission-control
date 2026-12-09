@@ -108,7 +108,13 @@ async fn roots_of(
         match enclosing_root(host.store, dir) {
           Some(root) => add(root)
           None => {
-            let set = @provider.load_set(host.store, under=store_dir(dir)) catch {
+            // The search for bundles needs only the Markdown files. It reads no other
+            // file, so it reads no module of an extension that is outside each bundle.
+            let set = @provider.load_set(
+              host.store,
+              under=store_dir(dir),
+              assets=false,
+            ) catch {
               e => raise Failure("cannot read '\{dir}': \{@debug.to_string(e)}")
             }
             let found = @okf.discover(set).bundles()
@@ -807,7 +813,7 @@ async fn load_inputs(
   let config = load_config(host) catch {
     e => raise Failure("cannot read the configuration: \{e.message()}")
   }
-  let (config_settings, problems) = @settings.kb_settings_of_config(config)
+  let (config_settings, problems) = kb_settings(host, config)
   let scan_root = store_text("/", host.working_dir)
   let targets = match request.targets {
     CurrentDir => [DirTarget(scan_root)]

@@ -352,6 +352,31 @@ pub async fn load_extensions(
   uses : ArrayView[@extension.ExtensionName],
 ) -> RunExtensions raise @config.ConfigError {
   let config = load_config(host)
-  let (settings, _) = @settings.kb_settings_of_config(config)
+  let (settings, _) = kb_settings(host, config)
   run_extensions(host, config, settings, uses)
+}
+
+///|
+/// The `kb` settings of the merged configuration of a run, with each problem. The key
+/// `structure` of a declaration has an effect only from a project file, and the search for a
+/// project file can find the file of the user again. A configuration with that key thus
+/// needs the own files of the machine, and the command reads them only then.
+async fn kb_settings(
+  host : Host,
+  config : @config.Config,
+) -> (@settings.KbSettings, Array[@settings.SettingProblem]) noraise {
+  guard @settings.has_structure_key(config) else {
+    return @settings.kb_settings_of_config(config)
+  }
+  let app = Some(
+    @settings.AppConfig::load(host.config_files, host.search_place()),
+  ) catch {
+    _ => None
+  }
+  match app {
+    Some(app) => app.kb_settings(config)
+    // Without the own files of the machine the command cannot tell a project file from
+    // them, so it makes no structure provider.
+    None => @settings.kb_settings_without_machine_files(config)
+  }
 }

@@ -4,6 +4,8 @@ import {
   "moonbitlang/core/json",
   "moonrockz/expect",
   "moonrockz/moonspec",
+  "moonrockz/okf/markdown",
+  "moonrockz/resource",
   "moonrockz/resource/extension",
   "moonrockz/resource/text",
   "moonrockz/resource/view",

@@ -399,3 +399,14 @@ test "a program without a host has each declared name as unavailable" {
     .to_equal("no extension")
   })
 }
+
+///|
+test "extension names have the order of their characters, and not of their lengths" {
+  let names = ["team-notes", "alpha-notes", "b", "alpha", "team-notes-2"].map(text => {
+    @extension.ExtensionName(text)
+  })
+  names.sort()
+  @expect.expect(names.map(name => name.as_str())).to_equal([
+    "alpha", "alpha-notes", "b", "team-notes", "team-notes-2",
+  ])
+}

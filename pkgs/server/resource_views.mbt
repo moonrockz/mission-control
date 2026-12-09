@@ -1,6 +1,7 @@
 // Shell operation for `read_resource_view` (SRV-1, VIEW-2, TRUST-1).
-// Performs bounded, read-only file reads (document, binding log, and optional
-// project lexicon `openspec/ears.yaml`) and delegates view construction to
+// Performs bounded, read-only file reads (document, binding log, optional
+// project lexicon `openspec/ears.yaml`, and the file of the extension that is
+// the structure provider of the document) and delegates view construction to
 // `@core.resource_view_of`. Writes nothing to the workspace.
 
 ///|
@@ -195,8 +196,36 @@ async fn App::read_resource_view(
   } else {
     None
   }
+  // The structure providers of the workspace: the Markdown provider, and the provider of
+  // each structure declaration of the committed project configuration. The plan asks no
+  // set of extensions, so the server learns from it which extension the document needs
+  // before it reads a module.
+  let structure = @packs.structure_plan(loaded.extensions.declarations[:])
+  let refused_structure = match structure.extension_for(path) {
+    Some(name) => {
+      // This request is a use of the extension: the host and the permit of the program,
+      // the checks of the file and one bounded read of its bytes, in that order.
+      loaded.extensions.read_used(
+        paths,
+        [@packs.ExtensionUse(name, PolicyRoot)],
+        on_file_read?=self.on_policy_file_read.val,
+      )
+      None
+    }
+    // No module is read. A refused declaration that names the file extension of the
+    // document is the reason that the view has no outline.
+    None => structure.refusal_for(path)
+  }
+  // A new set of extensions for this request, and so a new call port. The context holds
+  // that set, so it is for this request only and nothing keeps it.
+  let extensions = loaded.extensions
+  let registry = structure.registry(
+    @extension.ExtensionSet(name => extensions.state(name)),
+  )
   let ctx = @core.ViewContext(
     subject~,
+    registry~,
+    refused_structure?,
     classifiers=plan_classifiers[:],
     lexicon?,
     caller_facts=caller_facts[:],

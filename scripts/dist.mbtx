@@ -307,6 +307,40 @@ fn host_builds(
 }
 
 ///|
+/// A header that zig does not have for a target: its path below an include folder, and its text.
+struct TargetHeader {
+  path : String
+  text : String
+}
+
+///|
+/// `sys/timeb.h` for the macOS targets. The WebAssembly engine of the extension host (`moonrockz/extism`, which has
+/// the C source of WAMR) includes this header in `core/shared/platform/darwin/platform_internal.h` and uses nothing
+/// from it. The macOS SDK has the header, and the macOS headers of zig do not, so a build on Linux stops there.
+/// The header declares nothing: a later use of `ftime` then fails at the compile step, and not in the program.
+/// Remove it when the engine no longer includes `sys/timeb.h`, or when zig has the header.
+let timeb_header : TargetHeader = {
+  path: "sys/timeb.h",
+  text: "/* sys/timeb.h from scripts/dist.mbtx. The macOS headers of zig do not have this file, and the\n   WebAssembly engine includes it and uses nothing from it. A real sys/timeb.h comes first. */\n#ifndef _SYS_TIMEB_H_\n#define _SYS_TIMEB_H_\n#endif\n",
+}
+
+///|
+/// The headers that the zig build of a target needs and zig does not have.
+fn missing_headers(target : DistTarget) -> Array[TargetHeader] {
+  match target {
+    DarwinArm64 | DarwinX64 => [timeb_header]
+    LinuxX64 | LinuxX64Musl | LinuxArm64 | WindowsX64 | WindowsArm64 => []
+  }
+}
+
+///|
+/// The folder with the headers of `missing_headers` for a target. It is not below `_build/cross/`, which is the
+/// folder of zig-cross.
+fn missing_headers_dir(target : DistTarget) -> String {
+  "_build/cross-headers/\{target.name()}"
+}
+
+///|
 /// Where `build-binary` puts the program of a target, and where `pack` reads it. The file name has the product, so
 /// the programs of the CLI and of the tools do not overwrite each other.
 fn binary_path(product : Product, target : DistTarget) -> String {
@@ -741,12 +775,44 @@ async fn single_match(pattern : String) -> String {
 }
 
 ///|
-async fn run_step(label : String, cmd : String, args : Array[String]) -> Unit {
+async fn run_step(
+  label : String,
+  cmd : String,
+  args : Array[String],
+  extra_env~ : Map[String, String] = {},
+) -> Unit {
   println("🔨 \{label}")
-  let code = @process.run(cmd, args, stdout=@stdio.stdout, stderr=@stdio.stderr)
+  let code = @process.run(
+    cmd,
+    args,
+    extra_env~,
+    stdout=@stdio.stdout,
+    stderr=@stdio.stderr,
+  )
   if code != 0 {
     fail_with("\{label} failed with exit code \{code}.")
   }
+}
+
+///|
+/// Writes the headers of `missing_headers` for a target and gives the environment of its zig build. The compiler
+/// reads `C_INCLUDE_PATH` after the headers of the target, so a header of the target comes first, and a target
+/// without missing headers gets no variable.
+async fn cross_env(target : DistTarget) -> Map[String, String] {
+  let headers = missing_headers(target)
+  if headers.is_empty() {
+    return {}
+  }
+  let dir = missing_headers_dir(target)
+  for header in headers {
+    let path = "\{dir}/\{header.path}"
+    let folder = path.rev_split_once("/").map(parts => parts.0.to_owned())
+    if folder is Some(folder) && !@fs.exists(folder) {
+      @fs.mkdir(folder, recursive=true)
+    }
+    @fs.write_file(path, header.text)
+  }
+  { "C_INCLUDE_PATH": @fs.realpath(dir) }
 }
 
 ///|
@@ -760,14 +826,19 @@ async fn build_binary(
   match build {
     Glibc => run_step(label + " with glibc", "mise", ["run", "build:glibc"])
     Cross(cross) =>
-      run_step(label, "mise", [
-        "run",
-        "build:cross",
-        "--",
-        cross.name(),
-        "--",
-        product.native_package_path(),
-      ])
+      run_step(
+        label,
+        "mise",
+        [
+          "run",
+          "build:cross",
+          "--",
+          cross.name(),
+          "--",
+          product.native_package_path(),
+        ],
+        extra_env=cross_env(cross),
+      )
     WindowsNative =>
       run_step(label, "moon", [
         "build",
@@ -1336,6 +1407,29 @@ fn list_for(target : DistTarget, version~ : String = "0.6.0") -> String {
     ),
   }
   list.stringify()
+}
+
+///|
+test "only the macOS targets get a header that zig does not have" {
+  let paths = (target : DistTarget) => {
+    missing_headers(target).map(header => header.path)
+  }
+  @expect.expect_all(s => {
+    for target in dist_targets {
+      let expected = if target is (DarwinArm64 | DarwinX64) {
+        ["sys/timeb.h"]
+      } else {
+        []
+      }
+      s.expect(paths(target)).to_equal(expected)
+    }
+    s
+    .expect(missing_headers_dir(DarwinArm64))
+    .to_equal("_build/cross-headers/darwin-arm64")
+    // The header declares nothing, and a second include reads nothing.
+    s.expect(timeb_header.text.contains("#ifndef _SYS_TIMEB_H_")).to_equal(true)
+    s.expect(timeb_header.text.contains("ftime")).to_equal(false)
+  })
 }
 
 ///|

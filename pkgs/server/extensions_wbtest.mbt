@@ -352,22 +352,33 @@ async test "a file of an extension that the server refuses" {
       },
       limit=4L,
     )
-    // A link of a file needs a privilege on Windows.
-    if !(@async.platform is Windows) {
-      refuses_file(
-        base,
-        "file-link",
-        team_notes_file,
-        "is outside the project folder",
-        (folder, outside) => {
-          @fs.mkdir(below(folder, "extensions"))
-          @fs.symlink(
-            target=below(outside, "team-notes.wasm"),
-            below(below(folder, "extensions"), "team-notes.wasm"),
-          )
-        },
-      )
+  })
+}
+
+///|
+async test "a file of an extension that is a link to a file outside the project" {
+  with_folder("mc-ext-", async fn(base) {
+    // The system must be able to make a link to a file. `file_link` names the skip when
+    // Windows refuses the privilege.
+    write_text(below(base, "probe"), "")
+    guard file_link(below(base, "probe"), below(base, "probe-link")) else {
+      return
     }
+    refuses_file(
+      base,
+      "file-link",
+      team_notes_file,
+      "is outside the project folder",
+      (folder, outside) => {
+        @fs.mkdir(below(folder, "extensions"))
+        assert_true(
+          file_link(
+            below(outside, "team-notes.wasm"),
+            below(below(folder, "extensions"), "team-notes.wasm"),
+          ),
+        )
+      },
+    )
   })
 }
 

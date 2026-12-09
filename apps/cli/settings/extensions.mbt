@@ -226,6 +226,16 @@ pub fn AppConfig::declared_extensions(
 }
 
 ///|
+/// The `kb` settings of the merged configuration `config`, with the place of the key
+/// `structure` of each declaration from the files of the machine of this value.
+pub fn AppConfig::kb_settings(
+  self : AppConfig,
+  config : @config.Config,
+) -> (KbSettings, Array[SettingProblem]) {
+  kb_settings_of_config(config, machine_files=machine_files(self.config))
+}
+
+///|
 pub extend ExtensionSettings with Eq::{not_equal, equal}
 
 ///|

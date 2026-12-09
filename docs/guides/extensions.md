@@ -1,6 +1,6 @@
 ---
 title: Extensions
-summary: Declare a WebAssembly module as an extension of Mission Control, give the permit for the extensions of a project, set the limits of a module, and find the cause of an extension that is unavailable.
+summary: Declare a WebAssembly module as an extension of Mission Control, give the permit for the extensions of a project, make an extension the structure provider of a file format, set the limits of a module, and find the cause of an extension that is unavailable.
 order: 10
 ---
 # Extensions
@@ -36,6 +36,7 @@ deadline_ms = 2000
 | `instructions` | the most instructions of one call, from 1000000 to 20000000000 | 500000000 |
 | `deadline_ms` | the most time of one call, from 100 to 300000 milliseconds | 30000 |
 | `total_ms` | the most time of the calls of one call port together, from 1000 to 3600000 milliseconds | 120000 |
+| `structure` | the media type and the file extensions for which the extension is the structure provider. See [A structure provider](#a-structure-provider) | no structure provider |
 
 `mission-control config show` prints each declaration with the file that it comes
 from. An unknown key or a wrong value is a problem of the configuration, and the
@@ -124,11 +125,113 @@ configuration files of that workspace, and each of them is a declaration of a
 project. So an extension of a workspace loads in the server only with the permit.
 The server does not read the permit: the command that starts it gives it.
 
+## A structure provider
+
+A structure provider gives the outline of a file: its sections, its paragraphs and
+its other parts. Mission Control has the provider for Markdown. An extension can be
+the provider for a format of your team. The key `structure` of the declaration says
+for which files:
+
+```toml
+[kb.extensions.team-notes]
+file = "extensions/team-notes.wasm"
+structure = { media_type = "text/x-team-notes", file_extensions = ["tnote"] }
+```
+
+| Key | Value |
+| --- | --- |
+| `media_type` | the media type of the format, such as `text/x-team-notes`. It is necessary |
+| `file_extensions` | one or more file extensions without the dot, in ASCII letters and digits. Mission Control reads them in lower case. It is necessary |
+
+The module exports `outline_v1`. It gets the media type and the text of the file, and
+it replies with the outline.
+
+The outline is in the reply of the server command `read_resource_view`. For the file
+`releases/1.4.tnote` with the two lines `Fixes` and `No crash on start.`, the module
+of the example gives a section with one paragraph, and the reply has these parts:
+
+```json
+{
+  "parts": [
+    {
+      "key": "0",
+      "kind": { "Section": { "level": 1 } },
+      "title": "Fixes",
+      "selector": { "TextSpan": { "start": 0, "end": 24 } }
+    },
+    {
+      "key": "0.0",
+      "kind": "Paragraph",
+      "selector": { "TextSpan": { "start": 6, "end": 24 } }
+    }
+  ],
+  "problems": []
+}
+```
+
+A classifier rule of a rule pack of the workspace then gives its facts to these parts,
+as it does for the parts of a Markdown file.
+
+These rules apply:
+
+- **Only a project file makes an extension a structure provider.** The key
+  `structure` has an effect in `mission-control.toml` and in the other committed
+  configuration files of the project. In the system file, in the user file, in
+  `mission-control.local.toml` and in `mission-control.user.toml` it has no effect,
+  and `kb validate` reports it with the finding `config-invalid`. The server reads
+  only the committed files of a workspace, so the command and the server give each
+  file extension to the same provider. To try a provider, use a branch.
+- **The key `file` of a structure provider is in a file of the project.** When a
+  project file has the key `structure` and only the system file or the user file has
+  the key `file` of the same declaration, the server has no declaration of the
+  extension. The key `structure` then has no effect, and `kb validate` reports it
+  with the finding `config-invalid` and the file of the key `file`.
+- **A provider cannot take what an earlier provider has.** The Markdown provider is
+  first, with `md`, `markdown` and `text/markdown`. The extensions come after it in
+  the order of their names. A declaration that names a media type or a file
+  extension of an earlier provider is refused as a whole: the extension is the
+  provider of none of its file extensions. It stays a declared extension.
+  `kb validate` reports the refusal with the finding `config-invalid`, and the Rules
+  view shows it as a problem of the configuration.
+- **A view is a use of the extension only for a file of its format.** The server
+  reads the module for the view of `releases/1.4.tnote`. It reads no module for the
+  view of a Markdown file. Such a view needs the permit, as each use of an extension
+  of a project does.
+- **Each request loads the module again.** The module of one request has the memory
+  of a new instance, so a module that keeps state gives the same outline for the
+  same text.
+
+When the extension gives no outline, the server does not refuse the command. The
+reply has no parts and one problem of the kind `NoOutline`, with a reason that names
+the extension and the cause:
+
+| Cause | Example of the reason |
+| --- | --- |
+| The extension is unavailable | ``the extension `team-notes` is unavailable: the program has no extension host``. The table of [An extension that is unavailable](#an-extension-that-is-unavailable) has each reason |
+| The module reports an error | ``the extension `team-notes` gave no outline: ... line 3: no heading`` |
+| The call reached a limit | the reason names the limit |
+| The reply is not an outline | ``the extension `team-notes` gave a reply that is not an outline: ...``, with the rule of the contract or of the outline that the reply breaks |
+| The declaration is refused | ``the extension `team-notes` is not a structure provider: the Markdown provider has the file extension `md` `` |
+
+This version has these limits:
+
+- No screen of the app opens a file of a declared format. The outline is only in the
+  reply of `read_resource_view`.
+- Rules and scores read only Markdown documents. `kb validate` checks the
+  declaration and reads no module for it, and it gives no finding for
+  `releases/1.4.tnote`.
+- The server keeps no outline and no compiled module between two requests.
+
+`tests/extension-guests/team_notes` is the module of the example, in MoonBit. In its
+format, the first line of a block is the title of a section, the lines after it are
+one paragraph, and an empty line ends the block.
+
 ## The limits
 
 Each rule plan loads an extension again, one time for each rule layer that uses it.
-A load gives a call port with a new instance of the module, so two rule plans share
-no memory of a module.
+Each request for the view of a file of a structure provider loads its extension
+again. A load gives a call port with a new instance of the module, so two rule plans
+or two requests share no memory of a module.
 
 A call that reaches a limit ends with a failure, and the instance of that call is not
 used again. The next call through the call port gets a new instance. After four such
@@ -165,4 +268,5 @@ The requests and the replies of an extension are in the package
 `moonrockz/resource/extension`, and `kits/contract` has its conformance fixtures.
 `tests/resource-extism-acceptance` runs the real engine with the small guest modules
 of `tests/extension-guests`, which are examples of a module. `mise run
-extension:guests` builds them.
+extension:guests` builds them. `mise run test:launch` gives the module `team_notes`
+to the server of the real command.
