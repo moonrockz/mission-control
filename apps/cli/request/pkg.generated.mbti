@@ -35,6 +35,27 @@ pub fn UsageError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 #derive(Eq, @debug.Debug)
+pub(all) struct AgentActionsRequest {
+  workspace : String?
+  instance : InstanceRequest
+}
+pub fn AgentActionsRequest::equal(Self, Self) -> Bool
+pub fn AgentActionsRequest::not_equal(Self, Self) -> Bool
+pub fn AgentActionsRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AgentApplyRequest {
+  session_id : String
+  turn_id : String
+  proposal_id : String
+  expected_fingerprint : String?
+  instance : InstanceRequest
+}
+pub fn AgentApplyRequest::equal(Self, Self) -> Bool
+pub fn AgentApplyRequest::not_equal(Self, Self) -> Bool
+pub fn AgentApplyRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct AgentCancelRequest {
   session_id : String
   instance : InstanceRequest
@@ -86,12 +107,29 @@ pub(all) struct AgentStartRequest {
   workspace : String?
   mutation_policy : @app.AgentMutationPolicyDto?
   model : String?
+  action : String?
+  target : AgentTargetSpec?
   prompt : String
   instance : InstanceRequest
 }
 pub fn AgentStartRequest::equal(Self, Self) -> Bool
 pub fn AgentStartRequest::not_equal(Self, Self) -> Bool
 pub fn AgentStartRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AgentTargetSpec {
+  WorkspaceSpec
+  DocumentPathSpec(String)
+  ResourceIdSpec(String)
+  PartRangeSpec(path~ : String, part_id~ : String)
+  DictionarySpec(graph_id~ : String?)
+  RulePackSpec(String)
+  ExplicitDto(@app.AgentActionTargetDto)
+  BarePathSpec(String)
+}
+pub fn AgentTargetSpec::equal(Self, Self) -> Bool
+pub fn AgentTargetSpec::not_equal(Self, Self) -> Bool
+pub fn AgentTargetSpec::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum BrowserOption {
@@ -233,11 +271,13 @@ pub(all) enum Request {
   Serve(ServeRequest)
   Doctor(DoctorRequest)
   AgentProviders(AgentProvidersRequest)
+  AgentActions(AgentActionsRequest)
   AgentStart(AgentStartRequest)
   AgentSend(AgentSendRequest)
   AgentSessions(AgentSessionsRequest)
   AgentShow(AgentShowRequest)
   AgentCancel(AgentCancelRequest)
+  AgentApply(AgentApplyRequest)
 }
 pub fn Request::equal(Self, Self) -> Bool
 pub fn Request::format(Self) -> OutputFormat

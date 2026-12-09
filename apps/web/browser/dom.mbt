@@ -16,6 +16,18 @@ pub fn now_millis() -> @app.UnixMillis {
 }
 
 ///|
+/// Generates a fresh per-page-load unique nonce (UUID when available, else
+/// timestamp + random hex) so `client_request_id` values never collide across
+/// page reloads or parallel browser tabs.
+pub extern "js" fn client_session_nonce() -> String =
+  #| () => {
+  #|   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+  #|     return crypto.randomUUID();
+  #|   }
+  #|   return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+  #| }
+
+///|
 /// The HTTP origin of the loaded page (e.g. `http://127.0.0.1:3090`).
 pub extern "js" fn page_origin() -> String =
   #| () => (typeof location !== "undefined" ? location.origin : "")

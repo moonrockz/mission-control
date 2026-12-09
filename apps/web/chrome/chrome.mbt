@@ -96,6 +96,7 @@ pub fn screen(
   perspective_toggle~ : @html.Html,
   perspective_view~ : (@app.Project) -> PerspectiveView,
   settings_view~ : (SettingsTab) -> @html.Html,
+  agents_drawer~ : @html.Html = @html.nothing,
   diagram_overlay~ : @html.Html,
 ) -> @html.Html {
   let body = match
@@ -103,10 +104,20 @@ pub fn screen(
     Some(text) => end_view(text, emit)
     None => {
       let settings_open = model.settings is Open(_)
-      let workspace_attrs = if settings_open {
+      let agents_sheet_open = model.agents.open && model.window is Small
+      let workspace_attrs = if settings_open || agents_sheet_open {
         @html.Attrs::build().aria_hidden("true").attribute("inert", "")
       } else {
         @html.Attrs::build()
+      }
+      let drawer_node : @html.Html = if settings_open {
+        @html.div(
+          style=["display:contents"],
+          attrs=@html.Attrs::build().aria_hidden("true").attribute("inert", ""),
+          agents_drawer,
+        )
+      } else {
+        agents_drawer
       }
       @html.div(
         style=["position:relative;display:flex;flex:1;min-width:0;min-height:0"],
@@ -134,6 +145,7 @@ pub fn screen(
               ),
             ],
           ),
+          drawer_node,
           match model.settings {
             Open(tab) => settings_view(tab)
             Closed => @html.nothing

@@ -5,6 +5,11 @@ import {
   "moonrockz/mission-control-agents/core" @agents_core,
   "moonrockz/mission-control-agents/dialects/claude",
   "moonrockz/mission-control-agents/dialects/codex",
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server/core" @server_core,
+  "moonrockz/okf",
+  "moonrockz/okf/openspec",
+  "moonrockz/okf/packs",
 } for "wbtest"
 
 supported_targets = "wasm+wasm-gc+js+native"

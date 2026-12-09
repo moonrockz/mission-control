@@ -192,6 +192,15 @@ fn options_of(
           format,
         ],
       )
+    Agent(Actions) =>
+      (
+        "",
+        [
+          ("--workspace WORKSPACE", "Resolve actions for this workspace"),
+          instance,
+          format,
+        ],
+      )
     Agent(Start) =>
       (
         "PROMPT",
@@ -204,6 +213,12 @@ fn options_of(
             "--mutation-policy MODE", "Mutation policy: read-only (default), isolated-worktree, or workspace-write",
           ),
           ("--model NAME", "Override the provider model for this session"),
+          (
+            "--action ACTION", "Authoring action (general, author-document, author-data-dictionary, author-rego-rule, resolve-findings)",
+          ),
+          (
+            "--target TARGET", "Target path, prefixed target (doc:, dict:, rule:, part:, resource:), or JSON target",
+          ),
           instance,
           format,
         ],
@@ -220,6 +235,17 @@ fn options_of(
       )
     Agent(Show) => ("SESSION_ID", [instance, format])
     Agent(Cancel) => ("SESSION_ID", [instance, format])
+    Agent(Apply) =>
+      (
+        "SESSION_ID TURN_ID PROPOSAL_ID",
+        [
+          (
+            "--expected-fingerprint FP", "Require the target file to match this pre-turn raw-byte fingerprint",
+          ),
+          instance,
+          format,
+        ],
+      )
     Help | Version => ("", [])
   }
 }

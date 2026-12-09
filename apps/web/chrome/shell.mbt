@@ -87,6 +87,24 @@ fn shell_top_bar(
     on_click=emit(AppearanceCycled),
     @assets.decorative_icon(appearance_glyph),
   )
+  let agents_btn = @rui.button(
+    id=@state.agent_drawer_toggle_id,
+    variant=if model.agents.open { Secondary } else { Ghost },
+    size=Sm,
+    title=if model.agents.open {
+      "Close Agent Sessions"
+    } else {
+      "Open Agent Sessions"
+    },
+    attrs=action_attrs(ToggleAgentDrawer, model)
+      .aria_label(Action::ToggleAgentDrawer.title())
+      .aria_expanded(model.agents.open.to_string()),
+    on_click=emit(ActionChosen(ToggleAgentDrawer)),
+    [
+      @assets.decorative_icon(Terminal),
+      @html.span(class="mc-settings-label", "Agents"),
+    ],
+  )
   let settings_btn = @rui.button(
     variant=Ghost,
     size=Sm,
@@ -177,7 +195,7 @@ fn shell_top_bar(
     ]),
     @html.div(class="mc-shell-bar-persp", perspectives),
     @html.div(class="mc-shell-bar-right", [
-      find_btn, appearance_btn, settings_btn, inspector_btn, secondary_btn,
+      find_btn, agents_btn, appearance_btn, settings_btn, inspector_btn, secondary_btn,
     ]),
   ])
 }

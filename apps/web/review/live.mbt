@@ -1,4 +1,35 @@
 ///|
+fn review_enlist_button(
+  model : Model,
+  path : String,
+  title : String,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  match model.active_agent_workspace_id() {
+    Some(ws_id) => {
+      let trigger_id = "mc-enlist-review-doc"
+      let act = @state.Action::EnlistDocument(
+        workspace_id=ws_id,
+        path~,
+        label=title,
+        trigger_id=Some(trigger_id),
+      )
+      let ok = act.enabled(model)
+      @rui.button(
+        id=trigger_id,
+        variant=Outline,
+        size=Sm,
+        title="Enlist agent on \{path}",
+        attrs=@ui.enabled_attrs(ok).data_set("enlist-review-doc", path),
+        on_click=if ok { emit(ActionChosen(act)) } else { @cmd.none },
+        [@assets.decorative_icon(Terminal, size=Xs), @html.span("Enlist agent")],
+      )
+    }
+    None => @html.nothing
+  }
+}
+
+///|
 /// Strips `openspec/changes/<slug>/specs/` or `openspec/specs/` and `/spec.md`
 /// to show a concise specification domain label such as `cli/launch`.
 fn short_spec_domain(path : String) -> String {
@@ -460,6 +491,7 @@ fn live_main_specs_review(
               ],
               doc.path,
             ),
+            review_enlist_button(model, doc.path, doc.title, emit),
           ]),
         ],
       ),
@@ -1060,6 +1092,7 @@ pub fn live_view(
               ],
               doc.path,
             ),
+            review_enlist_button(model, doc.path, doc.title, emit),
           ]),
         ],
       ),

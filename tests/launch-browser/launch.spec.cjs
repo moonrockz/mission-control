@@ -78,6 +78,9 @@ const test = base.extend({
       );
     }
     const machine = {
+      root,
+      env,
+      setEnv: (key, value) => { env[key] = value; },
       run,
       // Runs Git in a folder. A test must not start Git in another way, because that Git reads
       // the configuration of the machine.
@@ -2426,4 +2429,237 @@ test("Rules view opens from the palette, navigates a refused replacement with ke
   await expect(ruleListbox.getByRole("option", { name: /decision-needs-owner/ })).toBeVisible();
   await picker.selectOption({ label: await picker.locator("option", { hasText: "team-design.yaml" }).first().textContent() });
   await expect(ruleListbox.getByRole("option", { name: /design-requirement-wording/ })).toBeVisible();
+});
+
+
+test("AI Agent Sessions drawer enforces effective_allowed_mutations, reconciles streamed reconnect, handles StaleConflict, and invalidates Rules cache on apply", async ({ page, context, machine }) => {
+  test.skip(process.platform === "win32", "POSIX fake CLI script used for browser agent E2E");
+  const repo = machine.gitRepo("agent-ui-demo");
+  fs.mkdirSync(path.join(repo, "rules"), { recursive: true });
+  const initialPack = [
+    "pack: decisions",
+    "vocabulary:",
+    "  - key: owner",
+    "rules:",
+    "  - name: decision-needs-owner",
+    "    description: Every decision names an owner.",
+    "    severity: warn",
+    '    weight: "5"',
+    "    select: { type: Decision }",
+    "    require: { fields: [owner] }",
+    "",
+  ].join("\n");
+  const updatedPack = [
+    "pack: decisions",
+    "vocabulary:",
+    "  - key: owner",
+    "  - key: date",
+    "rules:",
+    "  - name: decision-needs-owner",
+    "    description: Every decision names an owner.",
+    "    severity: warn",
+    '    weight: "5"',
+    "    select: { type: Decision }",
+    "    require: { fields: [owner] }",
+    "  - name: decision-needs-date",
+    "    description: Every decision records a date.",
+    "    severity: info",
+    '    weight: "2"',
+    "    select: { type: Decision }",
+    "    require: { fields: [date] }",
+    "",
+  ].join("\n");
+  fs.writeFileSync(
+    path.join(repo, "mission-control.toml"),
+    [
+      "[kb]",
+      'use = ["openspec", "rules/decisions.yaml"]',
+      "",
+    ].join("\n"),
+  );
+  const packFile = path.join(repo, "rules", "decisions.yaml");
+  fs.writeFileSync(packFile, initialPack);
+  machine.git(repo, "add", ".");
+  machine.git(repo, "commit", "-m", "add decisions rule pack");
+
+  // Plant fake `claude` CLI in isolated bin dir and isolate HOME/XDG_CONFIG_HOME
+  // so default fail-closed `read-only` ceiling caps Claude's effective_allowed_mutations.
+  const binDir = path.join(machine.root, "fake-bin");
+  const fakeHome = path.join(machine.root, "fake-home");
+  const fakeXdg = path.join(machine.root, "fake-xdg");
+  fs.mkdirSync(binDir, { recursive: true });
+  fs.mkdirSync(fakeHome, { recursive: true });
+  fs.mkdirSync(fakeXdg, { recursive: true });
+  // Write trusted user config capping max_mutation_policy to "read-only" across Linux & macOS user config paths.
+  const userPolicyToml = '[agents]\nmax_mutation_policy = "read-only"\n';
+  for (const cfgDir of [
+    path.join(fakeXdg, "mission-control"),
+    path.join(fakeHome, ".config", "mission-control"),
+    path.join(fakeHome, "Library", "Application Support", "mission-control"),
+  ]) {
+    fs.mkdirSync(cfgDir, { recursive: true });
+    fs.writeFileSync(path.join(cfgDir, "mission-control.toml"), userPolicyToml);
+  }
+  const markerFile = path.join(machine.root, "continue-turn.marker");
+  const launchLogFile = path.join(machine.root, "claude-launches.log");
+  const structuredJson = JSON.stringify({
+    path: "rules/decisions.yaml",
+    summary: "Add decision-needs-date rule",
+    content: updatedPack,
+  });
+  const fakeClaude = path.join(binDir, "claude");
+  const script = [
+    "#!/bin/sh",
+    'if [ "$1" = "--version" ]; then',
+    '  echo "claude 2.1.339-browser"',
+    "  exit 0",
+    "fi",
+    'if [ "$1" = "--help" ]; then',
+    '  echo "Usage: claude --restricted --strict-mcp-config --disable-slash-commands --tools --output-format --include-partial-messages --worktree --permission-mode"',
+    "  exit 0",
+    "fi",
+    `echo "launch" >> "${launchLogFile}"`,
+    'echo \'{"type":"system","subtype":"init","session_id":"ext-browser-1","cwd":"\'$(pwd)\'"}\'',
+    'echo \'{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Drafting rule update... "}}}\'',
+    "i=0",
+    `while [ ! -f "${markerFile}" ] && [ $i -lt 300 ]; do`,
+    "  sleep 0.05",
+    "  i=$((i + 1))",
+    "done",
+    'echo \'{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Verification ready."}}}\'',
+    "cat <<'MC_RESULT_EOF'",
+    JSON.stringify({
+      type: "result",
+      subtype: "success",
+      is_error: false,
+      session_id: "ext-browser-1",
+      result: "Drafting rule update... Verification ready.",
+      structured_output: JSON.parse(structuredJson),
+      usage: { input_tokens: 42, output_tokens: 18 },
+    }),
+    "MC_RESULT_EOF",
+    "",
+  ].join("\n");
+  fs.writeFileSync(fakeClaude, script, { mode: 0o755 });
+  machine.setEnv("PATH", `${binDir}${path.delimiter}${machine.env.PATH || "/usr/bin:/bin"}`);
+  machine.setEnv("HOME", fakeHome);
+  machine.setEnv("XDG_CONFIG_HOME", fakeXdg);
+
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("agent-ui-demo");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "agent-ui-demo");
+
+  // 1. Navigate to Knowledge -> Rules and select the editable rule pack `rules/decisions.yaml`.
+  await openPalette(page);
+  await palette(page).fill("Open Rules");
+  await page.keyboard.press("Enter");
+  const policyListbox = page.getByRole("listbox", { name: "Policies" });
+  await expect(policyListbox).toBeVisible();
+  const decisionsOpt = policyListbox.getByRole("option", { name: /decisions\.yaml/ });
+  await expect(decisionsOpt).toBeVisible();
+  await decisionsOpt.click();
+  await expect(page.getByRole("listbox", { name: "Rules" })).toContainText("decision-needs-owner");
+
+  // 2. Open Agent Sessions via Command Palette twice (idempotency check) and Escape to restore focus.
+  const openPaletteField = async () => {
+    await page.getByRole("button", { name: /^Find/ }).click();
+    const field = page.locator("#palette-field");
+    await expect(field).toBeFocused();
+    return field;
+  };
+  let pf = await openPaletteField();
+  await pf.fill("Open Agent Sessions");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#palette-field")).toBeHidden();
+  const drawer = page.locator('[data-agent-drawer="open"]');
+  await expect(drawer).toBeVisible();
+  pf = await openPaletteField();
+  await pf.fill("Open Agent Sessions");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#palette-field")).toBeHidden();
+  await expect(drawer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+
+  // Narrow-viewport sheet renders as modal dialog, Escape closes & restores focus to toggle button.
+  await page.setViewportSize({ width: 640, height: 800 });
+  const toggleBtn = page.locator("#mc-agent-drawer-toggle");
+  await toggleBtn.click();
+  const sheet = page.locator(".mc-agent-drawer-sheet");
+  await expect(sheet).toBeVisible();
+  await expect(sheet).toHaveAttribute("role", "dialog");
+  await expect(sheet).toHaveAttribute("aria-modal", "true");
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(toggleBtn).toBeFocused();
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  // 3. Click contextual `Enlist agent` on the editable rule pack `rules/decisions.yaml`.
+  //    Verify Escape restores focus to the contextual button, then re-open it.
+  const enlistRuleBtn = page.locator('[data-enlist-rule-pack="rules/decisions.yaml"]');
+  await expect(enlistRuleBtn).toBeVisible();
+  await enlistRuleBtn.click();
+  await expect(drawer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(enlistRuleBtn).toBeFocused();
+  await enlistRuleBtn.click();
+  await expect(drawer).toBeVisible();
+  await expect(drawer.locator('[data-agent-target]')).toContainText("rules/decisions.yaml");
+
+  // 4. Verify Claude is available and effective_allowed_mutations disables Workspace write & Isolated worktree.
+  const claudeOpt = drawer.locator('[data-provider-id="claude"]');
+  await expect(claudeOpt).toContainText("2.1.339-browser");
+  await expect(drawer.locator('[data-mutation-policy="Read-only"]')).toBeVisible();
+  await expect(drawer.locator('[data-mutation-policy="Read-only"]')).not.toHaveAttribute("aria-disabled", "true");
+  await expect(drawer.locator('[data-mutation-policy="Workspace write"]')).toHaveAttribute("aria-disabled", "true");
+  await expect(drawer.locator('[data-mutation-policy="Isolated worktree"]')).toHaveAttribute("aria-disabled", "true");
+
+  // 5. Start the session, observe live streamed delta, force a SignalR offline/online reconnect mid-turn,
+  //    then release the fake CLI to complete and verify at-most-once launch & eligible proposal.
+  await drawer.locator("#mc-agent-composer-prompt").fill("Add decision-needs-date rule");
+  await drawer.locator('[data-agent-submit="start"]').click();
+  await expect(drawer).toContainText("Drafting rule update...", { timeout: 15_000 });
+
+  await context.setOffline(true);
+  await page.waitForTimeout(300);
+  await context.setOffline(false);
+  await connected(page);
+  fs.writeFileSync(markerFile, "go\n");
+
+  const applyBtn = drawer.locator('[data-apply-proposal]');
+  await expect(applyBtn).toBeVisible({ timeout: 20_000 });
+  await expect(drawer).toContainText("Verification ready.");
+  await expect(drawer).toContainText("Eligible to apply");
+  const countLaunches = () =>
+    fs.existsSync(launchLogFile)
+      ? fs.readFileSync(launchLogFile, "utf8").trim().split("\n").filter(Boolean).length
+      : 0;
+  expect(countLaunches()).toBe(1);
+
+  // 6. Trigger typed `StaleConflict` by mutating the file on disk before applying.
+  fs.writeFileSync(packFile, initialPack + "# concurrent edit\n");
+  await applyBtn.click();
+  await expect(drawer.locator('[data-apply-reply="stale-conflict"]')).toBeVisible({ timeout: 10_000 });
+  await expect(drawer.locator('[data-rebase-stale="rules/decisions.yaml"]')).toBeVisible();
+
+  // 7. Restore original content, apply cleanly, and verify Rules view invalidates cache & displays new rule!
+  fs.writeFileSync(packFile, initialPack);
+  await applyBtn.click();
+  await expect(drawer).toContainText("Applied proposal cleanly", { timeout: 10_000 });
+  await expect(page.getByRole("listbox", { name: "Rules" })).toContainText("decision-needs-date", { timeout: 15_000 });
+
+  // 8. Reload the page and start a second session: unique per-load `client_request_id`
+  //    MUST create a brand-new session (launches === 2) rather than colliding with session 1!
+  await page.reload();
+  await connected(page);
+  await page.locator("#mc-agent-drawer-toggle").click();
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("button", { name: "Start new agent session" }).click();
+  await expect(drawer.locator('[data-provider-id="claude"]')).toContainText("2.1.339-browser");
+  await drawer.locator("#mc-agent-composer-prompt").fill("Second session after reload");
+  await drawer.locator('[data-agent-submit="start"]').click();
+  await expect.poll(countLaunches, { timeout: 15_000 }).toBe(2);
 });

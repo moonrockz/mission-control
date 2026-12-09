@@ -19,8 +19,10 @@ priv struct FakeLauncher {
   written : Array[@command.Out]
   mut written_in_serve : Int32
   agent_providers : Array[@app.AgentProviderStatus]
+  agent_actions : Array[@app.AgentActionDescriptorDto]
   agent_sessions : Array[@app.AgentSessionSummaryDto]
   agent_stream_events : Array[@app.AgentSessionEvent]
+  agent_apply_reply : @app.ApplyAgentProposalReply
 }
 
 ///|
@@ -211,6 +213,9 @@ impl @command.Launcher for FakeLauncher with fn call(self, _, name, request) {
       }
     ("list_agent_providers", _) =>
       Json::array(self.agent_providers.map(p => p.to_json()))
+    ("list_agent_actions", _) =>
+      Json::array(self.agent_actions.map(a => a.to_json()))
+    ("apply_agent_proposal", _) => self.agent_apply_reply.to_json()
     ("list_agent_sessions", _) =>
       Json::array(self.agent_sessions.map(s => s.to_json()))
     ("read_agent_session", _) => {
@@ -249,6 +254,8 @@ impl @command.Launcher for FakeLauncher with fn call(self, _, name, request) {
             structured_output: None,
             tool_activities: [],
             usage: None,
+            proposals: [],
+            verification: None,
           },
         ],
         last_committed_sequence: summary.last_committed_sequence,
@@ -441,8 +448,16 @@ fn launcher(
       is_preferred: false,
     },
   ],
+  agent_actions~ : Array[@app.AgentActionDescriptorDto] = @core.builtin_agent_actions(),
   agent_sessions~ : Array[@app.AgentSessionSummaryDto] = [],
   agent_stream_events~ : Array[@app.AgentSessionEvent] = [],
+  agent_apply_reply~ : @app.ApplyAgentProposalReply = Applied(
+    session_id="as-fake-1",
+    turn_id="turn-1",
+    proposal_id="prop-turn-1",
+    target_path="openspec/specs/auth/spec.md",
+    applied_fingerprint="fnv1a:1234:42",
+  ),
 ) -> FakeLauncher {
   {
     calls: [],
@@ -460,8 +475,10 @@ fn launcher(
     written: [],
     written_in_serve: 0,
     agent_providers,
+    agent_actions,
     agent_sessions,
     agent_stream_events,
+    agent_apply_reply,
   }
 }
 

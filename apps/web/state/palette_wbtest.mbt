@@ -570,9 +570,10 @@ test "each entry has its own element" {
     "palette-perspective-knowledge", "palette-knowledge-dictionary", "palette-knowledge-kb",
     "palette-knowledge-rules", "palette-project-header", "palette-nav-back", "palette-nav-forward",
     "palette-settings", "palette-config-project", "palette-config-local-override",
-    "palette-config-user", "palette-config-global", "palette-diagnostics", "palette-primary-sidebar",
-    "palette-navigation-pane", "palette-inspector-pane", "palette-secondary-sidebar",
-    "palette-section-reading-time", "palette-voice-narration", "palette-stop",
+    "palette-config-user", "palette-config-global", "palette-diagnostics", "palette-agent-sessions-open",
+    "palette-agent-enlist", "palette-primary-sidebar", "palette-navigation-pane",
+    "palette-inspector-pane", "palette-secondary-sidebar", "palette-section-reading-time",
+    "palette-voice-narration", "palette-stop",
   ])
 }
 

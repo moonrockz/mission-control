@@ -92,11 +92,13 @@ pub(all) enum WorkspaceCommand {
 #derive(Eq, Debug)
 pub(all) enum AgentCommand {
   Providers
+  Actions
   Start
   Send
   Sessions
   Show
   Cancel
+  Apply
 }
 
 ///|
@@ -157,11 +159,13 @@ pub let commands : ReadOnlyArray[Command] = [
   Workspace(Reset),
   Workspace(Delete),
   Agent(Providers),
+  Agent(Actions),
   Agent(Start),
   Agent(Send),
   Agent(Sessions),
   Agent(Show),
   Agent(Cancel),
+  Agent(Apply),
   Web,
   Token,
   Desktop(Open),
@@ -281,11 +285,13 @@ pub fn Command::parse(
       match verb(1) {
         None => raise MissingVerb(Agent)
         Some("providers") => (Agent(Providers), args[2:])
+        Some("actions") => (Agent(Actions), args[2:])
         Some("start") => (Agent(Start), args[2:])
         Some("send") => (Agent(Send), args[2:])
         Some("sessions") => (Agent(Sessions), args[2:])
         Some("show") => (Agent(Show), args[2:])
         Some("cancel") => (Agent(Cancel), args[2:])
+        Some("apply") => (Agent(Apply), args[2:])
         Some(_) => raise unknown(2)
       }
     Some(_) => raise unknown(1)
@@ -348,11 +354,13 @@ pub fn Command::path(self : Command) -> Array[String] {
         "agent",
         match verb {
           Providers => "providers"
+          Actions => "actions"
           Start => "start"
           Send => "send"
           Sessions => "sessions"
           Show => "show"
           Cancel => "cancel"
+          Apply => "apply"
         },
       ]
     Web => ["web"]
@@ -432,11 +440,13 @@ pub fn Command::description(self : Command) -> String {
     Workspace(Reset) => "Reset a Git workspace to a target commit or HEAD"
     Workspace(Delete) => "Remove a non-default Git worktree workspace"
     Agent(Providers) => "List discovered AI agent providers and capabilities"
+    Agent(Actions) => "List available AI agent authoring actions"
     Agent(Start) => "Start a new AI agent session and stream the first turn"
     Agent(Send) => "Send a follow-up turn to an existing AI agent session"
     Agent(Sessions) => "List AI agent sessions"
     Agent(Show) => "Show the transcript and status of one AI agent session"
     Agent(Cancel) => "Cancel the active turn of an AI agent session"
+    Agent(Apply) => "Apply a verified read-only AI agent proposal atomically"
     Web => "Open Mission Control in the browser"
     Token => "Issue an access code to reconnect a browser view"
     Desktop(Open) => "Open Mission Control in a window"

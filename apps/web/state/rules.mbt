@@ -1003,6 +1003,54 @@ fn RulePlansState::clear_in_flight(self : RulePlansState) -> RulePlansState {
 }
 
 ///|
+/// Invalidates every cached `read_rule_plan` scope (both `PolicyRoot` and all
+/// `Bundle` scopes) for `workspace`, clearing `known_plan` when matching and
+/// bumping request generations so stale in-flight replies are discarded (`UI-2`).
+pub fn RulePlansState::invalidate_workspace(
+  self : RulePlansState,
+  workspace : @app.WorkspaceId,
+) -> RulePlansState {
+  let kept_loads = self.loads
+    .iter()
+    .filter(pair => pair.0.workspace != workspace)
+    .collect()
+  let mut next : RulePlansState = {
+    ..self,
+    loads: ReadOnlyArray::from_array(kept_loads[:]),
+    known_plan: if self.workspace == Some(workspace) {
+      None
+    } else {
+      self.known_plan
+    },
+  }
+  // Bump generation for every tracked key belonging to `workspace`.
+  let keys_to_bump : Array[RulePlanScopeKey] = []
+  for pair in self.generations {
+    if pair.0.workspace == workspace {
+      keys_to_bump.push(pair.0)
+    }
+  }
+  for pair in self.loads {
+    if pair.0.workspace == workspace && !keys_to_bump.contains(pair.0) {
+      keys_to_bump.push(pair.0)
+    }
+  }
+  let root_key : RulePlanScopeKey = { workspace, scope: PolicyRoot, }
+  if !keys_to_bump.contains(root_key) {
+    keys_to_bump.push(root_key)
+  }
+  let active_key : RulePlanScopeKey = { workspace, scope: self.scope, }
+  if !keys_to_bump.contains(active_key) {
+    keys_to_bump.push(active_key)
+  }
+  for key in keys_to_bump {
+    let (bumped, _) = next.bump_generation(key)
+    next = bumped
+  }
+  next
+}
+
+///|
 /// Returns the current `RulePlanLoad` for the active workspace and selected
 /// scope, if any.
 pub fn Model::active_rule_plan_load(self : Model) -> RulePlanLoad? {

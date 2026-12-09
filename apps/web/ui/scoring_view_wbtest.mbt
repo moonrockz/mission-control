@@ -608,3 +608,135 @@ test "long Source view keeps a focused line from Scoring tab and lines around it
   ).render_to_string()
   assert_true(rendered.contains("data-line=\"500\""))
 }
+
+///|
+test "scoring findings emit distinct occurrence_index for two findings on the same line and hide enlist on changed fingerprint" {
+  let reply : @app.ScorecardReply = {
+    target: Document(path="openspec/specs/sample/spec.md"),
+    outcome: Scored(score=dec("75"), grade=C),
+    fingerprint: Some("sha256:fp-1"),
+    entries: [
+      {
+        label: "Requirement: Auth",
+        outcome: Scored(score=dec("75"), grade=C),
+        line: Some(10),
+        findings: [
+          {
+            rule: "ears-not-ears",
+            severity: Error,
+            message: "First EARS violation on line 12",
+            points: dec("10"),
+            document_path: None,
+            line: Some(12),
+          },
+          {
+            rule: "ears-not-ears",
+            severity: Error,
+            message: "Second EARS violation on line 12",
+            points: dec("15"),
+            document_path: None,
+            line: Some(12),
+          },
+        ],
+      },
+    ],
+    scored_count: 1,
+    lowest: Some({ label: "Requirement: Auth", score: dec("75"), }),
+    findings: [],
+    error_findings: 2,
+    container: None,
+    rule_problems: [],
+    problems: [],
+    rubric: sample_rubric(),
+  }
+  let fresh_html = scoring_section(
+    ScoringReady({
+      reply,
+      document_grade: Some("C"),
+      target: DocumentTarget(
+        text_fingerprint=Some("sha256:fp-1"),
+        text_line_count=Some(30),
+        fingerprint_stale=false,
+      ),
+    }),
+    _ => @cmd.none,
+  ).render_to_string()
+  assert_true(
+    fresh_html.contains("data-enlist-finding=\"ears-not-ears::entry:0::0\""),
+  )
+  assert_true(
+    fresh_html.contains("data-enlist-finding=\"ears-not-ears::entry:0::1\""),
+  )
+  assert_true(fresh_html.contains("data-finding-fingerprint=\"sha256:fp-1\""))
+
+  // Duplicate-label entries still emit distinct unambiguous entry:<idx> keys.
+  let dup_reply : @app.ScorecardReply = {
+    ..reply,
+    entries: [
+      {
+        label: "Requirement: Auth",
+        outcome: Scored(score=dec("75"), grade=C),
+        line: Some(10),
+        findings: [
+          {
+            rule: "ears-not-ears",
+            severity: Error,
+            message: "First block finding",
+            points: dec("10"),
+            document_path: None,
+            line: Some(12),
+          },
+        ],
+      },
+      {
+        label: "Requirement: Auth",
+        outcome: Scored(score=dec("75"), grade=C),
+        line: Some(20),
+        findings: [
+          {
+            rule: "ears-not-ears",
+            severity: Error,
+            message: "Second block finding",
+            points: dec("10"),
+            document_path: None,
+            line: Some(22),
+          },
+        ],
+      },
+    ],
+    scored_count: 2,
+  }
+  let dup_html = scoring_section(
+    ScoringReady({
+      reply: dup_reply,
+      document_grade: Some("C"),
+      target: DocumentTarget(
+        text_fingerprint=Some("sha256:fp-1"),
+        text_line_count=Some(30),
+        fingerprint_stale=false,
+      ),
+    }),
+    _ => @cmd.none,
+  ).render_to_string()
+  assert_true(
+    dup_html.contains("data-enlist-finding=\"ears-not-ears::entry:0::0\""),
+  )
+  assert_true(
+    dup_html.contains("data-enlist-finding=\"ears-not-ears::entry:1::0\""),
+  )
+
+  // Changed document fingerprint suppresses finding enlist triggers!
+  let stale_html = scoring_section(
+    ScoringReady({
+      reply,
+      document_grade: Some("C"),
+      target: DocumentTarget(
+        text_fingerprint=Some("sha256:fp-changed"),
+        text_line_count=Some(30),
+        fingerprint_stale=false,
+      ),
+    }),
+    _ => @cmd.none,
+  ).render_to_string()
+  assert_false(stale_html.contains("data-enlist-finding"))
+}

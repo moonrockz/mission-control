@@ -669,6 +669,8 @@ pub(all) struct AgentTurnViewDto {
   structured_output : Json?
   tool_activities : Array[AgentToolActivityDto]
   usage : AgentUsageDto?
+  proposals : Array[AgentProposalDto]
+  verification : AgentVerificationReportDto?
 }
 
 ///|
@@ -687,6 +689,11 @@ pub impl ToJson for AgentTurnViewDto with fn to_json(self) {
     "tool_activities": Json::array(self.tool_activities.map(t => t.to_json())),
     "usage": match self.usage {
       Some(u) => u.to_json()
+      None => Json::null()
+    },
+    "proposals": Json::array(self.proposals.map(p => p.to_json())),
+    "verification": match self.verification {
+      Some(v) => v.to_json()
       None => Json::null()
     },
   }
@@ -719,6 +726,15 @@ pub impl @json.FromJson for AgentTurnViewDto with fn from_json(json, path) {
     None | Some(Null) => None
     Some(v) => Some(@json.from_json(v, path=path.add_key("usage")))
   }
+  let proposals : Array[AgentProposalDto] = match obj.get("proposals") {
+    None | Some(Null) => []
+    Some(v) => @json.from_json(v, path=path.add_key("proposals"))
+  }
+  let verification : AgentVerificationReportDto? = match
+    obj.get("verification") {
+    None | Some(Null) => None
+    Some(v) => Some(@json.from_json(v, path=path.add_key("verification")))
+  }
   {
     turn_id,
     prompt,
@@ -729,6 +745,8 @@ pub impl @json.FromJson for AgentTurnViewDto with fn from_json(json, path) {
     structured_output,
     tool_activities,
     usage,
+    proposals,
+    verification,
   }
 }
 
@@ -852,6 +870,24 @@ pub(all) enum AgentSessionEventPayload {
   CancelRequested(turn_id~ : String)
   TurnCancelled(turn_id~ : String, usage~ : AgentUsageDto?)
   TurnInterrupted(turn_id~ : String, reason~ : String, usage~ : AgentUsageDto?)
+  ProposalRecorded(turn_id~ : String, proposal~ : AgentProposalDto)
+  VerificationAttached(
+    turn_id~ : String,
+    proposal_id~ : String?,
+    report~ : AgentVerificationReportDto,
+    admission~ : ProposalAdmissionStateDto?,
+  )
+  ProposalApplyStarted(
+    turn_id~ : String,
+    proposal_id~ : String,
+    target_path~ : String,
+    content_digest~ : String,
+  )
+  ProposalApplied(
+    turn_id~ : String,
+    proposal_id~ : String,
+    applied_fingerprint~ : String,
+  )
   SessionClosed
 }
 
@@ -959,6 +995,45 @@ pub impl ToJson for AgentSessionEventPayload with fn to_json(self) {
             Some(u) => u.to_json()
             None => Json::null()
           },
+        },
+      }
+    ProposalRecorded(turn_id~, proposal~) =>
+      {
+        "ProposalRecorded": {
+          "turn_id": Json::string(turn_id),
+          "proposal": proposal.to_json(),
+        },
+      }
+    VerificationAttached(turn_id~, proposal_id~, report~, admission~) =>
+      {
+        "VerificationAttached": {
+          "turn_id": Json::string(turn_id),
+          "proposal_id": match proposal_id {
+            Some(id) => Json::string(id)
+            None => Json::null()
+          },
+          "report": report.to_json(),
+          "admission": match admission {
+            Some(a) => a.to_json()
+            None => Json::null()
+          },
+        },
+      }
+    ProposalApplyStarted(turn_id~, proposal_id~, target_path~, content_digest~) =>
+      {
+        "ProposalApplyStarted": {
+          "turn_id": Json::string(turn_id),
+          "proposal_id": Json::string(proposal_id),
+          "target_path": Json::string(target_path),
+          "content_digest": Json::string(content_digest),
+        },
+      }
+    ProposalApplied(turn_id~, proposal_id~, applied_fingerprint~) =>
+      {
+        "ProposalApplied": {
+          "turn_id": Json::string(turn_id),
+          "proposal_id": Json::string(proposal_id),
+          "applied_fingerprint": Json::string(applied_fingerprint),
         },
       }
     SessionClosed => Json::string("SessionClosed")
@@ -1121,6 +1196,64 @@ pub impl @json.FromJson for AgentSessionEventPayload with fn from_json(
             turn_id=agent_req_str(b, p, "turn_id"),
             reason=agent_req_str(b, p, "reason"),
             usage=opt_usage_dto(b, p),
+          )
+        }
+        _ => ()
+      }
+      match outer.get("ProposalRecorded") {
+        Some(Object(b)) => {
+          let p = path.add_key("ProposalRecorded")
+          let proposal : AgentProposalDto = match b.get("proposal") {
+            Some(v) => @json.from_json(v, path=p.add_key("proposal"))
+            None => raise p.add_key("proposal").error("missing field")
+          }
+          return ProposalRecorded(
+            turn_id=agent_req_str(b, p, "turn_id"),
+            proposal~,
+          )
+        }
+        _ => ()
+      }
+      match outer.get("VerificationAttached") {
+        Some(Object(b)) => {
+          let p = path.add_key("VerificationAttached")
+          let report : AgentVerificationReportDto = match b.get("report") {
+            Some(v) => @json.from_json(v, path=p.add_key("report"))
+            None => raise p.add_key("report").error("missing field")
+          }
+          let admission : ProposalAdmissionStateDto? = match
+            b.get("admission") {
+            None | Some(Null) => None
+            Some(v) => Some(@json.from_json(v, path=p.add_key("admission")))
+          }
+          return VerificationAttached(
+            turn_id=agent_req_str(b, p, "turn_id"),
+            proposal_id=agent_opt_str(b, p, "proposal_id"),
+            report~,
+            admission~,
+          )
+        }
+        _ => ()
+      }
+      match outer.get("ProposalApplyStarted") {
+        Some(Object(b)) => {
+          let p = path.add_key("ProposalApplyStarted")
+          return ProposalApplyStarted(
+            turn_id=agent_req_str(b, p, "turn_id"),
+            proposal_id=agent_req_str(b, p, "proposal_id"),
+            target_path=agent_req_str(b, p, "target_path"),
+            content_digest=agent_req_str(b, p, "content_digest"),
+          )
+        }
+        _ => ()
+      }
+      match outer.get("ProposalApplied") {
+        Some(Object(b)) => {
+          let p = path.add_key("ProposalApplied")
+          return ProposalApplied(
+            turn_id=agent_req_str(b, p, "turn_id"),
+            proposal_id=agent_req_str(b, p, "proposal_id"),
+            applied_fingerprint=agent_req_str(b, p, "applied_fingerprint"),
           )
         }
         _ => ()
@@ -1317,6 +1450,10 @@ pub(all) struct StartAgentSessionRequest {
   mutation_policy : AgentMutationPolicyDto?
   model : String?
   client_request_id : String?
+  /// Optional authoring action ID; defaults to `None` (`"general"`) for Wave A payloads.
+  action : String?
+  /// Optional bound target; defaults to `None` (`Workspace(workspace_id)`) for Wave A payloads.
+  target : AgentActionTargetDto?
 }
 
 ///|
@@ -1340,6 +1477,14 @@ pub impl ToJson for StartAgentSessionRequest with fn to_json(self) {
       Some(v) => Json::string(v)
       None => Json::null()
     },
+    "action": match self.action {
+      Some(v) => Json::string(v)
+      None => Json::null()
+    },
+    "target": match self.target {
+      Some(v) => v.to_json()
+      None => Json::null()
+    },
   }
 }
 
@@ -1356,6 +1501,10 @@ pub impl @json.FromJson for StartAgentSessionRequest with fn from_json(
     None | Some(Null) => None
     Some(v) => Some(@json.from_json(v, path=path.add_key("mutation_policy")))
   }
+  let target : AgentActionTargetDto? = match obj.get("target") {
+    None | Some(Null) => None
+    Some(v) => Some(@json.from_json(v, path=path.add_key("target")))
+  }
   {
     provider_id: agent_opt_str(obj, path, "provider_id"),
     workspace_id: agent_req_str(obj, path, "workspace_id"),
@@ -1363,6 +1512,8 @@ pub impl @json.FromJson for StartAgentSessionRequest with fn from_json(
     mutation_policy,
     model: agent_opt_str(obj, path, "model"),
     client_request_id: agent_opt_str(obj, path, "client_request_id"),
+    action: agent_opt_str(obj, path, "action"),
+    target,
   }
 }
 
@@ -1591,6 +1742,7 @@ pub(all) suberror AgentCliStreamError {
 #derive(Eq, Debug)
 pub(all) enum AgentCliRecord {
   AgentProviderRecord(AgentProviderStatus)
+  AgentActionRecord(AgentActionDescriptorDto)
   AgentSessionRecord(AgentSessionSummaryDto)
   AgentEventRecord(AgentSessionEvent)
   AgentTurnResultRecord(
@@ -1599,6 +1751,7 @@ pub(all) enum AgentCliRecord {
     status~ : AgentTurnTerminalStatusDto,
     usage~ : AgentUsageDto?,
   )
+  AgentProposalApplyRecord(ApplyAgentProposalReply)
   AgentErrorRecord(code~ : String, message~ : String)
   UnknownAgentRecord(record_type~ : String, raw~ : Json)
 }
@@ -1612,6 +1765,12 @@ pub fn encode_agent_cli_record(record : AgentCliRecord) -> String {
         "v": Json::string(agent_cli_wire_version),
         "record": Json::string("agent.provider"),
         "provider": provider.to_json(),
+      }
+    AgentActionRecord(action) =>
+      {
+        "v": Json::string(agent_cli_wire_version),
+        "record": Json::string("agent.action"),
+        "action": action.to_json(),
       }
     AgentSessionRecord(session) =>
       {
@@ -1642,6 +1801,12 @@ pub fn encode_agent_cli_record(record : AgentCliRecord) -> String {
           Some(u) => u.to_json()
           None => Json::null()
         },
+      }
+    AgentProposalApplyRecord(reply) =>
+      {
+        "v": Json::string(agent_cli_wire_version),
+        "record": Json::string("agent.proposal.apply"),
+        "result": reply.to_json(),
       }
     AgentErrorRecord(code~, message~) =>
       {
@@ -1732,6 +1897,16 @@ pub fn decode_agent_cli_record(
       }
       AgentProviderRecord(provider)
     }
+    "agent.action" => {
+      let action : AgentActionDescriptorDto = match obj.get("action") {
+        Some(v) =>
+          @json.from_json(v) catch {
+            err => raise MalformedRecord("\{err}")
+          }
+        None => raise MalformedRecord("missing action field")
+      }
+      AgentActionRecord(action)
+    }
     "agent.session" => {
       let session : AgentSessionSummaryDto = match obj.get("session") {
         Some(v) =>
@@ -1775,6 +1950,16 @@ pub fn decode_agent_cli_record(
           )
       }
       AgentTurnResultRecord(session_id~, turn_id~, status~, usage~)
+    }
+    "agent.proposal.apply" => {
+      let reply : ApplyAgentProposalReply = match obj.get("result") {
+        Some(v) =>
+          @json.from_json(v) catch {
+            err => raise MalformedRecord("\{err}")
+          }
+        None => raise MalformedRecord("missing result field")
+      }
+      AgentProposalApplyRecord(reply)
     }
     "agent.error" => {
       let code = cli_req_str(obj, "code")

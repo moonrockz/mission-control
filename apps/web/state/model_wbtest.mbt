@@ -506,6 +506,106 @@ fn TestApp::record_call(
         failure: msg => send(CommentWriteFailed(ws, ConvertWrite, msg)),
       })
     }
+    ListAgentProviders(req) =>
+      self.calls.push({
+        route: @app.wire_name("list_agent_providers"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            (v : Array[@app.AgentProviderStatus]) => {
+              send(AgentProvidersLoaded(ReadOnlyArray::from_array(v)))
+            },
+            msg => send(AgentProvidersFailed(msg)),
+          )
+        },
+        failure: msg => send(AgentProvidersFailed(msg)),
+      })
+    ListAgentActions(req) =>
+      self.calls.push({
+        route: @app.wire_name("list_agent_actions"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            (v : Array[@app.AgentActionDescriptorDto]) => {
+              send(AgentActionsLoaded(ReadOnlyArray::from_array(v)))
+            },
+            msg => send(AgentActionsFailed(msg)),
+          )
+        },
+        failure: msg => send(AgentActionsFailed(msg)),
+      })
+    ListAgentSessions(req) =>
+      self.calls.push({
+        route: @app.wire_name("list_agent_sessions"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            (v : Array[@app.AgentSessionSummaryDto]) => {
+              send(AgentSessionsLoaded(ReadOnlyArray::from_array(v)))
+            },
+            msg => send(AgentSessionsFailed(msg)),
+          )
+        },
+        failure: msg => send(AgentSessionsFailed(msg)),
+      })
+    ReadAgentSession(sid, gen, req) =>
+      self.calls.push({
+        route: @app.wire_name("read_agent_session"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(AgentSessionRead(sid, gen, v)), msg => {
+            send(AgentSessionReadFailed(sid, gen, msg))
+          })
+        },
+        failure: msg => send(AgentSessionReadFailed(sid, gen, msg)),
+      })
+    StartAgentSession(req_id, req) =>
+      self.calls.push({
+        route: @app.wire_name("start_agent_session"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(AgentStartSucceeded(req_id, v)), msg => {
+            send(AgentStartFailed(req_id, Transport(msg)))
+          })
+        },
+        failure: msg => send(AgentStartFailed(req_id, RemoteRefusal(msg))),
+      })
+    SendAgentTurn(req_id, req) =>
+      self.calls.push({
+        route: @app.wire_name("send_agent_turn"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(AgentTurnSucceeded(req_id, v)), msg => {
+            send(AgentTurnFailed(req_id, Transport(msg)))
+          })
+        },
+        failure: msg => send(AgentTurnFailed(req_id, RemoteRefusal(msg))),
+      })
+    CancelAgentSession(req) =>
+      self.calls.push({
+        route: @app.wire_name("cancel_agent_session"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(AgentCancelSucceeded(v)), msg => {
+            send(AgentCancelFailed(msg))
+          })
+        },
+        failure: msg => send(AgentCancelFailed(msg)),
+      })
+    ApplyAgentProposal(req) =>
+      self.calls.push({
+        route: @app.wire_name("apply_agent_proposal"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(AgentProposalApplied(v)), msg => {
+            send(AgentProposalApplyFailed(msg))
+          })
+        },
+        failure: msg => send(AgentProposalApplyFailed(msg)),
+      })
     Stop =>
       self.calls.push({
         route: @app.wire_name("stop_app"),
