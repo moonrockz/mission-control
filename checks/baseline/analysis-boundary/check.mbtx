@@ -1,0 +1,225 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/core/env",
+  "moonrockz/expect@0.7.0",
+}
+----
+
+///|
+/// Checks the hub/worker analysis boundary in `pkgs/server/` (BND-1, P2-1).
+/// Run from the repository root.
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+/// Forbidden direct analysis helper call patterns outside the executor/engine
+/// files in `pkgs/server/`.
+let forbidden_calls : ReadOnlyArray[String] = [
+  "load_workspace_rule_plans(", "prebuild_request_views(", "evaluate_all_scorecards(",
+  "inspect_workspace_intent(", "inspect_workspace_dictionary(", "inspect_workspace_knowledge(",
+]
+
+///|
+/// The seven workspace-scaling RPCs that must be wired through `on_analysis`
+/// in `pkgs/server/operations.mbt`.
+let required_analysis_rpcs : ReadOnlyArray[String] = [
+  "@app.list_workspace_intent", "@app.list_workspace_dictionary", "@app.evaluate_workspace_sdlc",
+  "@app.read_scorecard", "@app.read_resource_view", "@app.read_rule_plan", "@app.list_workspace_knowledge",
+]
+
+///|
+/// Non-test files in `pkgs/server/` permitted to call analysis helpers directly.
+fn is_allowed_file(name : String) -> Bool {
+  name == "analysis_cache.mbt" ||
+  name == "analysis_executor.mbt" ||
+  name == "scorecards.mbt" ||
+  // Documented P1-1 exception: freeze_workspace_eval_snapshot stays in-process.
+  name == "agents_authoring.mbt"
+}
+
+///|
+fn is_production_server_file(name : String) -> Bool {
+  name.has_suffix(".mbt") &&
+  !name.has_suffix("_test.mbt") &&
+  !name.has_suffix("_wbtest.mbt") &&
+  !is_allowed_file(name)
+}
+
+///|
+/// Strips a line comment (`//...`) from a MoonBit source line (ignoring string
+/// literals containing `//` only minimally—sufficient for call-site checks).
+fn strip_line_comment(line : StringView) -> StringView {
+  let trimmed = line.trim_start()
+  if trimmed.has_prefix("//") {
+    ""
+  } else {
+    trimmed
+  }
+}
+
+///|
+/// Scans one file's source text for forbidden direct analysis helper calls.
+fn scan_file_for_violations(
+  file_path : String,
+  content : String,
+) -> Array[String] {
+  let findings : Array[String] = []
+  let mut line_no = 0
+  for raw_line in content.split("\n") {
+    line_no += 1
+    let code = strip_line_comment(raw_line)
+    if code.is_empty() {
+      continue
+    }
+    for pattern in forbidden_calls {
+      if code.contains(pattern) {
+        findings.push(
+          "\{file_path}:\{line_no}: direct call to `\{pattern}` outside AnalysisExecutor boundary",
+        )
+      }
+    }
+  }
+  findings
+}
+
+///|
+/// Verifies that `operations.mbt` registers all seven workspace-scaling RPCs
+/// via `on_analysis(...)`.
+fn check_operations_wiring(
+  file_path : String,
+  content : String,
+) -> Array[String] {
+  let findings : Array[String] = []
+  for rpc in required_analysis_rpcs {
+    // Expect `on_analysis(` followed shortly by the command identifier.
+    let mut wired = false
+    let lines : Array[StringView] = content.split("\n").collect()
+    for i in 0..<lines.length() {
+      let line = strip_line_comment(lines[i])
+      if line.contains(rpc) {
+        let prev = if i > 0 { strip_line_comment(lines[i - 1]) } else { "" }
+        if line.contains("on_analysis(") || prev.trim() == "on_analysis(" {
+          wired = true
+        }
+      }
+    }
+    if !wired {
+      findings.push(
+        "\{file_path}: workspace-scaling RPC `\{rpc}` must be registered with `on_analysis(...)`",
+      )
+    }
+  }
+  findings
+}
+
+///|
+async fn run_check(server_dir : String) -> Array[String] {
+  let findings : Array[String] = []
+  let entries = @fs.readdir(server_dir, sort=true)
+  for name in entries {
+    if !is_production_server_file(name) {
+      continue
+    }
+    let path = "\{server_dir}/\{name}"
+    let content = @fs.read_file(path).text()
+    for f in scan_file_for_violations(path, content) {
+      findings.push(f)
+    }
+    if name == "operations.mbt" {
+      for f in check_operations_wiring(path, content) {
+        findings.push(f)
+      }
+    }
+  }
+  findings
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  if args.length() > 1 {
+    println("Usage: moonx checks/baseline/analysis-boundary/check.mbtx")
+    ExitCode::Usage.exit()
+  }
+  let findings = run_check("pkgs/server") catch {
+    err => {
+      println("analysis-boundary check failed: \{err}")
+      ExitCode::Failure.exit()
+      []
+    }
+  }
+  if !findings.is_empty() {
+    for f in findings {
+      println("ERROR: \{f}")
+    }
+    ExitCode::Failure.exit()
+  }
+  println("analysis-boundary: ok (7 RPCs routed through AnalysisExecutor)")
+}
+
+///|
+test "clean hub handler fixture passes boundary scan" {
+  let clean =
+    #|async fn App::list_workspace_intent(
+    #|  self : App,
+    #|  target : @app.WorkspaceRef,
+    #|) -> @app.WorkspaceIntent raise Refusal {
+    #|  self.analysis_executor().list_workspace_intent(target)
+    #|}
+  @expect.expect(scan_file_for_violations("operations.mbt", clean)).to_equal([])
+}
+
+///|
+test "direct analysis helper call fails boundary scan with line number" {
+  let bad =
+    #|async fn App::list_workspace_intent(self : App) {
+    #|  let loaded = load_workspace_rule_plans(paths, listings)
+    #|  ignore(loaded)
+    #|}
+  let findings = scan_file_for_violations("operations.mbt", bad)
+  @expect.expect_all(s => {
+    s.expect(findings.length(), label="one finding").to_equal(1)
+    s
+    .expect(
+      findings[0].contains("operations.mbt:2:") &&
+      findings[0].contains("load_workspace_rule_plans("),
+      label="names file, line, and helper",
+    )
+    .to_equal(true)
+  })
+}
+
+///|
+test "operations wiring requires all seven RPCs to use on_analysis" {
+  let incomplete =
+    #|let operations = [
+    #|  on_analysis(@app.list_workspace_intent, ...),
+    #|  on(@app.read_scorecard, App::read_scorecard),
+    #|]
+  let findings = check_operations_wiring(
+    "pkgs/server/operations.mbt", incomplete,
+  )
+  @expect.expect(findings.length() >= 6).to_equal(true)
+}

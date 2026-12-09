@@ -41,9 +41,11 @@ pub async fn remove_tree(@core.FolderPath) -> Unit nocancel
 
 pub async fn resolve_advisory_context_paths(@core.FolderPath, ReadOnlyArray[@app.TreePath]) -> (Array[@core.FolderPath], Array[String]) noraise
 
+pub async fn[X] run_analysis_worker(reads~ : @async.TaskGroup[X], app_version? : String, extension_host? : &@extension.ExtensionHost, frame_limit? : @core.FrameByteLimit) -> Unit noraise
+
 pub async fn run_hello_handshake(&WorkerSession, String) -> Unit raise WorkerTransportError
 
-pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X], extensions? : ServerExtensions) -> Unit raise ServeError
+pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X], extensions? : ServerExtensions, worker_starter? : Starter, worker_pool_size? : @core.PoolSize) -> Unit raise ServeError
 
 pub async fn wait_for(@core.InstanceFolder, since~ : @app.UnixMillis) -> RunningServer raise StartError
 
@@ -128,6 +130,22 @@ pub fn WorkerTransportError::not_equal(Self, Self) -> Bool
 pub fn WorkerTransportError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AnalysisCacheStats {
+  mut rule_plan_loads : Int32
+  mut docs_reparsed : Int32
+  mut views_built : Int32
+  mut intent_computations : Int32
+  mut scorecard_computations : Int32
+  mut stat_walk_ms : Int64
+  mut rule_plan_ms : Int64
+  mut bundle_parse_ms : Int64
+  mut views_ms : Int64
+  mut validate_ms : Int64
+  mut score_ms : Int64
+}
+pub fn AnalysisCacheStats::zero() -> Self
+
 pub struct FakeMachine {
   // private fields
 }
