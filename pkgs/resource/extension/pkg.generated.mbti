@@ -10,9 +10,9 @@ import {
 }
 
 // Values
-pub const DEFAULT_DEADLINE_MS : Int32 = 30000
+pub const DEFAULT_DEADLINE_MS : Int32 = 60000
 
-pub const DEFAULT_INSTRUCTIONS : Int64 = 500000000
+pub const DEFAULT_INSTRUCTIONS : Int64 = 4000000000
 
 pub const DEFAULT_MEMORY_MIB : Int32 = 64
 

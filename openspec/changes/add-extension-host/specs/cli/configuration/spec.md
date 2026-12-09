@@ -28,7 +28,7 @@ The command SHALL read each table `kb.extensions.<name>` of the configuration as
 
 #### Scenario: Declaration with limits
 - **WHEN** the project file has `kb.extensions.team-notes` with `file = "extensions/team-notes.wasm"`, `memory_mib = 128` and `deadline_ms = 5000`
-- **THEN** the configuration has the extension `team-notes` with the limits 128 MiB of memory, 500000000 instructions, 5000 milliseconds for a call and 120000 milliseconds for the total time
+- **THEN** the configuration has the extension `team-notes` with the limits 128 MiB of memory, 4000000000 instructions, 5000 milliseconds for a call and 120000 milliseconds for the total time
 
 #### Scenario: Name that is not an extension name
 - **WHEN** the project file has the table `kb.extensions.Team_Notes`

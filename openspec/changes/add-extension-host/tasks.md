@@ -125,6 +125,7 @@ These findings did not change the code:
 - A read error of the file of a trusted declaration has the reason "is absent".
 - A relative `MISSION_CONTROL_HOME`, `HOME` or `APPDATA` makes a file of the working directory the user file. The environment is of the machine, and a repository cannot set it.
 - Both reviewers ask for an adversarial review of the implementation. SOFTWARE_FACTORY.md allows one adversarial review of a change, and task 1.1 was that review, so the owner decides if a second one runs.
+- The defaults of the instructions and of the time of one call are 4000000000 and 60000 ms, after the measurement of task 1.3. The first defaults were 500000000 and 30000 ms, and a guest of the Extism JavaScript kit reached the instruction limit with a document of 1 MiB. A call of a module that does not end now ends after up to 60 s, and not after 30 s. The total time of a call port is still 120000 ms, so the longest wait of the server for one call port did not change.
 
 ## Review findings
 

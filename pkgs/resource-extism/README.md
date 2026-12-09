@@ -42,8 +42,8 @@ A module gets the bytes of a request and gives the bytes of a reply. It gets not
 | --- | --- | --- |
 | Memory of the guest | 64 MiB | `MemoryLimit(GuestMemory)` |
 | Memory of the request and the reply | 32 MiB, fixed | `MemoryLimit(TransferMemory)` |
-| Instructions of one call | 500000000 | `InstructionLimit` |
-| Time of one call | 30000 ms | `TimeLimit` |
+| Instructions of one call | 4000000000 | `InstructionLimit` |
+| Time of one call | 60000 ms | `TimeLimit` |
 | Total time of the calls of one call port | 120000 ms | `Stopped(TotalTime)` for each later call |
 
 The engine counts an instruction that fills or copies a range of memory as one instruction. For a guest that runs such instructions in a loop, the time limit is the bound, and it depends on the machine.

@@ -8,12 +8,12 @@ pub const DEFAULT_MEMORY_MIB : Int32 = 64
 
 ///|
 /// The instructions of one call for a declaration that gives no limit.
-pub const DEFAULT_INSTRUCTIONS : Int64 = 500000000L
+pub const DEFAULT_INSTRUCTIONS : Int64 = 4000000000L
 
 ///|
 /// The time of one call for a declaration that gives no limit, in
 /// milliseconds.
-pub const DEFAULT_DEADLINE_MS : Int32 = 30000
+pub const DEFAULT_DEADLINE_MS : Int32 = 60000
 
 ///|
 /// The total time of the calls of one call port for a declaration that gives
@@ -146,7 +146,7 @@ pub fn InstructionBudget::InstructionBudget(
 }
 
 ///|
-/// The default instruction limit: 500000000 instructions.
+/// The default instruction limit: 4000000000 instructions.
 pub fn InstructionBudget::default() -> InstructionBudget {
   { instructions: DEFAULT_INSTRUCTIONS, }
 }
@@ -184,7 +184,7 @@ pub fn CallDeadline::CallDeadline(
 }
 
 ///|
-/// The default time limit of one call: 30000 milliseconds.
+/// The default time limit of one call: 60000 milliseconds.
 pub fn CallDeadline::default() -> CallDeadline {
   { milliseconds: DEFAULT_DEADLINE_MS, }
 }
@@ -265,7 +265,7 @@ pub fn HostLimits::HostLimits(
 }
 
 ///|
-/// The default limits: 64 mebibytes, 500000000 instructions, 30000
+/// The default limits: 64 mebibytes, 4000000000 instructions, 60000
 /// milliseconds for one call and 120000 milliseconds for a call port.
 pub fn HostLimits::default() -> HostLimits {
   HostLimits()

@@ -119,11 +119,11 @@ The host SHALL add the time of each call through one call port. IF this total re
 - **THEN** the host calls the guest at most four times, and each later call ends with the stop cause and the reason of the total time
 
 ### Requirement: Default limits and accepted limits
-The host SHALL use 64 MiB of memory, 500000000 instructions and 30000 milliseconds for a declaration that gives no limit. The library SHALL accept a limit only from 1 MiB to 1024 MiB of memory, from 1000000 to 20000000000 instructions and from 100 to 300000 milliseconds. IF a value is outside its range, THEN the library SHALL raise a typed error that names the limit and the value.
+The host SHALL use 64 MiB of memory, 4000000000 instructions and 60000 milliseconds for a declaration that gives no limit. The library SHALL accept a limit only from 1 MiB to 1024 MiB of memory, from 1000000 to 20000000000 instructions and from 100 to 300000 milliseconds. IF a value is outside its range, THEN the library SHALL raise a typed error that names the limit and the value.
 
 #### Scenario: Declaration with one limit
 - **WHEN** a declaration has only the memory limit of 128 MiB
-- **THEN** the host runs each call with 128 MiB of memory, 500000000 instructions and 30000 milliseconds
+- **THEN** the host runs each call with 128 MiB of memory, 4000000000 instructions and 60000 milliseconds
 
 #### Scenario: Limit outside its range
 - **WHEN** a caller makes the memory limit of 4096 MiB and the time limit of 5 milliseconds

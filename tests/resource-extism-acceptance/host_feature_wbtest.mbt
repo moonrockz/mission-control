@@ -155,7 +155,7 @@ let host_feature : String =
   #|    When the caller loads the extension
   #|    And the caller calls the export "reserve" with the request "100"
   #|    Then the reply is "100 MiB"
-  #|    And the limits of the declaration are 128 MiB, 500 million instructions and 30000 milliseconds
+  #|    And the limits of the declaration are 128 MiB, 4000 million instructions and 60000 milliseconds
   #|
   #|  Scenario: Declaration without a limit
   #|    Given the guest "notes"
@@ -163,7 +163,7 @@ let host_feature : String =
   #|    And the caller calls the export "reserve" with the request "100"
   #|    Then the call ends with the cause "guest error"
   #|    And the message of the error is "no memory of 100 MiB"
-  #|    And the limits of the declaration are 64 MiB, 500 million instructions and 30000 milliseconds
+  #|    And the limits of the declaration are 64 MiB, 4000 million instructions and 60000 milliseconds
   #|
   #|  Scenario: Two loads of one module
   #|    Given the guest "notes"

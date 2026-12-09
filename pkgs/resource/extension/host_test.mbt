@@ -42,19 +42,19 @@ test "a declaration with one limit has the default for each other limit" {
   @expect.expect_all(s => {
     s.expect(limits.memory().mebibytes()).to_equal(128)
     s.expect(limits.memory().pages()).to_equal(2048)
-    s.expect(limits.instructions().instructions()).to_equal(500000000L)
-    s.expect(limits.deadline().milliseconds()).to_equal(30000)
+    s.expect(limits.instructions().instructions()).to_equal(4000000000L)
+    s.expect(limits.deadline().milliseconds()).to_equal(60000)
     s.expect(limits.total().milliseconds()).to_equal(120000)
   })
 }
 
 ///|
-test "the default limits are 64 MiB, 500000000 instructions, 30000 ms and 120000 ms" {
+test "the default limits are 64 MiB, 4000000000 instructions, 60000 ms and 120000 ms" {
   let limits = @extension.HostLimits::default()
   @expect.expect_all(s => {
     s.expect(limits.memory().mebibytes()).to_equal(64)
-    s.expect(limits.instructions().instructions()).to_equal(500000000L)
-    s.expect(limits.deadline().milliseconds()).to_equal(30000)
+    s.expect(limits.instructions().instructions()).to_equal(4000000000L)
+    s.expect(limits.deadline().milliseconds()).to_equal(60000)
     s.expect(limits.total().milliseconds()).to_equal(120000)
     s.expect(limits).to_equal(@extension.HostLimits())
     s.expect(@extension.DEFAULT_MEMORY_MIB).to_equal(64)

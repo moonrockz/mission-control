@@ -33,8 +33,8 @@ deadline_ms = 2000
 | `file` | the path of the module file. It is necessary | |
 | `sha256` | the SHA-256 digest that the file must have, as 64 lower-case hexadecimal digits | no check |
 | `memory_mib` | the most memory of the module, from 1 to 1024 mebibytes | 64 |
-| `instructions` | the most instructions of one call, from 1000000 to 20000000000 | 500000000 |
-| `deadline_ms` | the most time of one call, from 100 to 300000 milliseconds | 30000 |
+| `instructions` | the most instructions of one call, from 1000000 to 20000000000 | 4000000000 |
+| `deadline_ms` | the most time of one call, from 100 to 300000 milliseconds | 60000 |
 | `total_ms` | the most time of the calls of one call port together, from 1000 to 3600000 milliseconds | 120000 |
 | `structure` | the media type and the file extensions for which the extension is the structure provider. See [A structure provider](#a-structure-provider) | no structure provider |
 
@@ -242,6 +242,11 @@ together reach `total_ms`. A stopped call port calls nothing, and the finding
 The limit of the instructions does not bound each module: the engine counts an
 instruction that fills or copies a range of memory as one instruction. The limit of
 the time bounds each call.
+
+The defaults are for a module of the Extism JavaScript kit that reads a file of
+1 MiB. Such a call was measured with about 1.84 billion instructions, 6 MiB of
+memory and 20 seconds. A module that reads a larger file, or that does more work for
+each character, needs a larger `instructions` and `deadline_ms`.
 
 ## An extension that is unavailable
 

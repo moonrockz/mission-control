@@ -77,7 +77,7 @@ test "Extension declarations: declaration with limits" {
     s.expect(declaration.limits.memory().mebibytes()).to_equal(128)
     s
     .expect(declaration.limits.instructions().instructions())
-    .to_equal(500000000L)
+    .to_equal(4000000000L)
     s.expect(declaration.limits.deadline().milliseconds()).to_equal(5000)
     s.expect(declaration.limits.total().milliseconds()).to_equal(120000)
     s

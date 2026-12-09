@@ -182,11 +182,11 @@ The sandbox gets a clock at the Unix epoch and a generator of random bytes with 
 | Limit | Key | Default | Accepted range |
 | --- | --- | --- | --- |
 | Memory of the guest | `memory_mib` | 64 MiB | 1 MiB to 1024 MiB |
-| Instructions of one call | `instructions` | 500000000 | 1000000 to 20000000000 |
-| Time of one call | `deadline_ms` | 30000 ms | 100 ms to 300000 ms |
+| Instructions of one call | `instructions` | 4000000000 | 1000000 to 20000000000 |
+| Time of one call | `deadline_ms` | 60000 ms | 100 ms to 300000 ms |
 | Total time of one call port | `total_ms` | 120000 ms | 1000 ms to 3600000 ms |
 
-The instruction limit gives the same result on each machine for a guest that runs ordinary instructions: the measured loop ends after 50000000 instructions in about 400 ms. It does not bound each guest. The engine counts an instruction that fills or copies a range of memory as one instruction. The review of this change wrote a module of 57 bytes that fills 64 MiB in a loop: with the default limits its call ended with the time limit after 30021 ms, and not with the instruction limit. At first this design said that the instruction limit is the one that counts and that a call ends after about four seconds. That was wrong, and the two claims are gone.
+The instruction limit gives the same result on each machine for a guest that runs ordinary instructions: the measured loop ends after 50000000 instructions in about 400 ms. It does not bound each guest. The engine counts an instruction that fills or copies a range of memory as one instruction. The review of this change wrote a module of 57 bytes that fills 64 MiB in a loop: with the limits of 500000000 instructions and 30000 ms, which were the defaults then, its call ended with the time limit after 30021 ms, and not with the instruction limit. At first this design said that the instruction limit is the one that counts and that a call ends after about four seconds. That was wrong, and the two claims are gone.
 
 So the time limit is the bound for such a guest, and it depends on the machine. A call that does a large and bounded amount of such work can end on a fast machine and reach the time limit on a slow one. The guide says this. The correction is in `moonrockz/extism`: count such an instruction by its length. It is follow-up work for that repository.
 
@@ -194,7 +194,9 @@ The total time is new after the review. The three limits bound one call, and INS
 
 The memory for the request and the reply, which the Extism kernel holds, has a fixed limit of 32 MiB. It is more than the reply limit of the contract and a request of the largest text that the product reads. A call that reaches it has the memory cause of the transfer, and not of the guest, because the key `memory_mib` does not change it.
 
-The defaults are estimates. Task 1.3 measures a guest of the Extism JavaScript kit with a document of 1 MiB and records the numbers in issue #106. If that guest needs more than a default, the default changes in the specification before the code of this change merges. The change `add-extension-guest-kits` measures the example of each kit in the same way.
+The defaults come from a measurement. Task 1.3 measured a guest of the Extism JavaScript kit, a module of 2.4 MB, with a team note of 1 MiB. A load takes about 140 ms. The call needs about 1840000000 instructions, 6 MiB of memory and 20 s, and the twenty-one loads of a workspace of twenty bundles take 2.7 s. The first defaults were 500000000 instructions and 30000 ms. They are less than two times this need, and the call ended with the instruction limit. So the defaults are 4000000000 instructions and 60000 ms. The defaults of the memory and of the total time are more than two times the need, and they stay. Issue #106 has the numbers and the machine. The change `add-extension-guest-kits` measures the example of each kit in the same way.
+
+On the machine of the measurement the engine runs about 90 million instructions in a second. A call that uses each instruction of the default ends there after about 44 s, before the time limit. On a machine that is much slower, the time limit ends such a call first. The total time of a call port does not change, so the longest wait of the server for one call port is the same as before.
 
 ### LIM-2. An engine that does not enforce a limit loads nothing
 
