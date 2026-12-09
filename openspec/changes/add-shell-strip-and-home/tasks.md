@@ -32,8 +32,8 @@ Beads: `moonbase-0p0.3`.
 
 Beads: `moonbase-0p0.4`.
 
-- [ ] 4.1 Add `Profile`, its source and the command `list_profiles` to `pkgs/contracts/app/`, and to `server_commands`. Verify with the round-trip scenario of "Profiles command" as a law in `tests/runs-laws`.
-- [ ] 4.2 Add the trait `ProfileSource` and its three sources in the server core, with the `GitHub` source on the port `GitHubSource` (design GH-1), the parse of the JSON of `gh auth status` in `GhCliSource` that reads only `login` and `state`, the default rule, and the handler with a cache of 5 minutes (design ACC-1). Verify with fake-machine tests for each scenario of "Profile sources", "No secrets in profiles" and "Default profile", including a reply of `gh` with an extra field `token` that the reply does not contain.
+- [x] 4.1 Add `Profile`, its source and the command `list_profiles` to `pkgs/contracts/app/`, and to `server_commands`. Verify with the round-trip scenario of "Profiles command" as a law in `tests/runs-laws`.
+- [x] 4.2 Add the trait `ProfileSource` and its three sources in the server core, with the `GitHub` source on the port `GitHubSource` (design GH-1), the parse of the JSON of `gh auth status` in `GhCliSource` that reads only `login` and `state`, the default rule, and the handler with a cache of 5 minutes (design ACC-1). Verify with fake-machine tests for each scenario of "Profile sources", "No secrets in profiles" and "Default profile", including a reply of `gh` with an extra field `token` that the reply does not contain.
 
 ## 5. `run list` in the CLI
 

@@ -97,6 +97,8 @@ priv struct App {
   github : &@core.GitHubSource
   /// The pull requests of each project for 60 seconds after each read.
   pull_request_cache : PullRequestCache
+  /// The last reply of `list_profiles` and its time, for 5 minutes.
+  mut profiles_cache : (@app.UnixMillis, @app.Profiles)?
   /// The project that the next window must show. `show_project` sets it, and
   /// `App::greeting` takes it.
   mut waiting : @core.WaitingProject
@@ -206,6 +208,7 @@ fn App::App(
     observed_workspaces: Map([]),
     github,
     pull_request_cache: PullRequestCache(),
+    profiles_cache: None,
     waiting: @core.WaitingProject::none(),
     stopping: false,
     scoring_error_hook: Ref(None),
@@ -278,6 +281,7 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.show_project, App::show_project),
   on(@app.list_workspaces, App::list_workspaces),
   on(@app.list_runs, App::list_runs),
+  on(@app.list_profiles, (app, _) => app.list_profiles()),
   on(@app.open_workspace, App::open_workspace),
   on(@app.list_workspace_sources, App::list_workspace_sources),
   on(@app.list_workspace_intent, App::list_workspace_intent),

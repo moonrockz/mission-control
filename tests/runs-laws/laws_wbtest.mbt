@@ -1,6 +1,6 @@
 // Property-based laws of the rules of a run (`moonrockz/mission-control-server/runs`)
-// and of the reply of `list_runs` (`moonrockz/mission-control-contracts/app`),
-// on all four targets.
+// and of the replies of `list_runs` and `list_profiles`
+// (`moonrockz/mission-control-contracts/app`), on all four targets.
 
 ///|
 /// The health from the spec, written again from the requirements and not from
@@ -312,4 +312,41 @@ test "law: Run::compare puts Off plan first" {
     max_size=20U,
     seed=0x52554E07UL,
   )
+}
+
+///|
+test "law: a list_profiles reply survives a JSON round trip" {
+  @expect.for_all(
+    (seeds : Seeds) => {
+      let reply = profiles_of(Dice(seeds.a ^ seeds.b ^ seeds.c))
+      let text = @json.to_json(reply).stringify()
+      let read : @app.Profiles = @json.from_json(@json.parse(text))
+      @expect.expect(read, label=text).to_equal(reply)
+    },
+    count=300U,
+    max_size=20U,
+    seed=0x52554E10UL,
+  )
+}
+
+///|
+test "law: the profiles round trip covers no profile and each source" {
+  let seen = []
+  for i in 0..<200 {
+    let profiles = profiles_of(Dice(i.reinterpret_as_uint()))
+    if profiles.profiles.is_empty() && !seen.contains("none") {
+      seen.push("none")
+    }
+    for profile in profiles.profiles {
+      let name = profile.id.kind().id_prefix()
+      if !seen.contains(name) {
+        seen.push(name)
+      }
+    }
+  }
+  @expect.expect_all(s => {
+    for name in ["git", "github", "local", "none"] {
+      s.expect(seen.contains(name), label=name).to_equal(true)
+    }
+  })
 }

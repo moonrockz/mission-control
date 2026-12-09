@@ -66,6 +66,8 @@ pub let list_config_files : @proton_contract.Command[ListConfigFilesRequest, Wor
 
 pub let list_diagnostics : @proton_contract.Command[@proton_contract.EmptyRequest, DiagnosticsSnapshot]
 
+pub let list_profiles : @proton_contract.Command[@proton_contract.EmptyRequest, Profiles]
+
 pub let list_projects : @proton_contract.Command[@proton_contract.EmptyRequest, Array[Project]]
 
 pub let list_runs : @proton_contract.Command[ProjectId, ProjectRuns]
@@ -267,6 +269,30 @@ pub fn MountKindError::from_json(@json.Json, @json.DecodeContext) -> Self raise 
 pub fn MountKindError::not_equal(Self, Self) -> Bool
 pub fn MountKindError::to_json(Self) -> @json.Json
 pub fn MountKindError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ProfileError {
+  InvalidProfile(id~ : ProfileId, rule~ : ProfileRule)
+}
+pub fn ProfileError::equal(Self, Self) -> Bool
+pub fn ProfileError::not_equal(Self, Self) -> Bool
+pub fn ProfileError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ProfileIdError {
+  InvalidProfileId(text~ : String, rule~ : ProfileIdRule)
+}
+pub fn ProfileIdError::equal(Self, Self) -> Bool
+pub fn ProfileIdError::not_equal(Self, Self) -> Bool
+pub fn ProfileIdError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ProfilesError {
+  InvalidProfiles(ProfilesRule)
+}
+pub fn ProfilesError::equal(Self, Self) -> Bool
+pub fn ProfilesError::not_equal(Self, Self) -> Bool
+pub fn ProfilesError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) suberror ProjectCaptionError {
@@ -2013,6 +2039,103 @@ pub fn Position::to_json(Self) -> @json.Json
 pub fn Position::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for Position
 pub impl @json.ToJson for Position
+
+#derive(Eq, @debug.Debug)
+pub struct Profile {
+  id : ProfileId
+  display_name : String
+  detail : String?
+  source : ProfileKind
+}
+pub fn Profile::Profile(id~ : ProfileId, display_name~ : String, detail~ : String?, source~ : ProfileKind) -> Self raise ProfileError
+pub fn Profile::equal(Self, Self) -> Bool
+pub fn Profile::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn Profile::not_equal(Self, Self) -> Bool
+pub fn Profile::to_json(Self) -> @json.Json
+pub fn Profile::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for Profile
+pub impl @json.ToJson for Profile
+
+#derive(Eq, Hash, @debug.Debug)
+type ProfileId
+pub fn ProfileId::ProfileId(String) -> Self raise ProfileIdError
+pub fn ProfileId::equal(Self, Self) -> Bool
+pub fn ProfileId::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProfileId::hash(Self) -> Int32
+pub fn ProfileId::hash_combine(Self, Hasher) -> Unit
+pub fn ProfileId::kind(Self) -> ProfileKind
+pub fn ProfileId::not_equal(Self, Self) -> Bool
+pub fn ProfileId::of(ProfileKind, String) -> Self raise ProfileIdError
+pub fn ProfileId::output(Self, &Logger) -> Unit
+pub fn ProfileId::to_json(Self) -> @json.Json
+pub fn ProfileId::to_repr(Self) -> @debug.Repr
+pub fn ProfileId::to_string(Self) -> String
+pub impl Show for ProfileId
+pub impl @json.FromJson for ProfileId
+pub impl @json.ToJson for ProfileId
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProfileIdRule {
+  Prefix
+  EmptyIdentity
+  TooLong
+  Character
+}
+pub fn ProfileIdRule::equal(Self, Self) -> Bool
+pub fn ProfileIdRule::not_equal(Self, Self) -> Bool
+pub fn ProfileIdRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum ProfileKind {
+  GitHub
+  Git
+  Local
+}
+pub fn ProfileKind::equal(Self, Self) -> Bool
+pub fn ProfileKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProfileKind::hash(Self) -> Int32
+pub fn ProfileKind::hash_combine(Self, Hasher) -> Unit
+pub fn ProfileKind::id_prefix(Self) -> String
+pub fn ProfileKind::not_equal(Self, Self) -> Bool
+pub fn ProfileKind::to_json(Self) -> @json.Json
+pub fn ProfileKind::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProfileKind
+pub impl @json.ToJson for ProfileKind
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProfileRule {
+  EmptyName
+  IdOfOtherSource
+}
+pub fn ProfileRule::equal(Self, Self) -> Bool
+pub fn ProfileRule::not_equal(Self, Self) -> Bool
+pub fn ProfileRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct Profiles {
+  profiles : ReadOnlyArray[Profile]
+  default : ProfileId?
+}
+pub fn Profiles::Profiles(ReadOnlyArray[Profile], default~ : ProfileId?) -> Self raise ProfilesError
+pub fn Profiles::default_profile(Self) -> Profile?
+pub fn Profiles::equal(Self, Self) -> Bool
+pub fn Profiles::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn Profiles::none() -> Self
+pub fn Profiles::not_equal(Self, Self) -> Bool
+pub fn Profiles::to_json(Self) -> @json.Json
+pub fn Profiles::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for Profiles
+pub impl @json.ToJson for Profiles
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProfilesRule {
+  DefaultNotMember
+  MissingDefault
+  DuplicateId
+}
+pub fn ProfilesRule::equal(Self, Self) -> Bool
+pub fn ProfilesRule::not_equal(Self, Self) -> Bool
+pub fn ProfilesRule::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct Project {

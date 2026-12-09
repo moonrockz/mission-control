@@ -290,3 +290,49 @@ fn project_runs_of(dice : Dice) -> @app.ProjectRuns raise {
     ),
   )
 }
+
+///|
+/// A reply to `list_profiles`: from no profile to one profile of each source,
+/// with a default that is one of them.
+fn profiles_of(dice : Dice) -> @app.Profiles raise {
+  let profiles = []
+  if dice.roll(2) == 0 {
+    let login = dice.pick(["octocat", "mona-lisa", "a"])
+    profiles.push(
+      @app.Profile::Profile(
+        id=@app.ProfileId::of(GitHub, login),
+        display_name=login,
+        detail=None,
+        source=GitHub,
+      ),
+    )
+  }
+  if dice.roll(2) == 0 {
+    let email = dice.pick(["mona@example.com", "m\u{e9}@example.org"])
+    profiles.push(
+      @app.Profile::Profile(
+        id=@app.ProfileId::of(Git, email),
+        display_name=dice.pick(["Mona Lisa", "Zo\u{eb} \"Z\"", "\u{1F600}"]),
+        detail=if dice.roll(3) == 0 { None } else { Some(email) },
+        source=Git,
+      ),
+    )
+  }
+  if dice.roll(4) != 0 {
+    let user = dice.pick(["mona", "Administrator", "user name"])
+    profiles.push(
+      @app.Profile::Profile(
+        id=@app.ProfileId::of(Local, user),
+        display_name=user,
+        detail=None,
+        source=Local,
+      ),
+    )
+  }
+  let default = if profiles.is_empty() {
+    None
+  } else {
+    Some(profiles[dice.roll(profiles.length())].id)
+  }
+  @app.Profiles::Profiles(ReadOnlyArray::from_array(profiles), default~)
+}

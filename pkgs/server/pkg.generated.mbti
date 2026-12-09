@@ -36,6 +36,8 @@ pub let max_tools_at_a_time : Int32
 
 pub async fn probe_agent_providers(@core.AgentsConfigResult, @core.HostEnv) -> Array[@app.AgentProviderStatus] noraise
 
+pub let profiles_cache_millis : Int64
+
 pub let pull_request_cache_millis : Int64
 
 pub async fn[X] real_folder(@core.FolderPath, reads~ : @async.TaskGroup[X]) -> @core.FolderPath noraise

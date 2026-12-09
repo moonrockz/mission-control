@@ -260,6 +260,7 @@ reply of `list_runs` in `mission-control-contracts/app` on all four targets:
 - A folder in `openspec/changes/archive/` is never a change folder.
 - A `list_runs` reply, available or unavailable, gives the same value after a
   JSON round trip.
+- A `list_profiles` reply gives the same value after a JSON round trip.
 - `Run::compare` is a total order and puts `Off plan` first.
 
 ```shell

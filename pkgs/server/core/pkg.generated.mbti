@@ -114,6 +114,8 @@ pub fn extract_single_file_proposal(@json.Json?, String, platform? : Platform, m
 
 pub fn fnv1a_32_hex(String) -> String
 
+pub fn fold_profiles(ArrayView[@app.Profile?]) -> @app.Profiles
+
 pub fn fold_runs(RunsBase, RunCandidates, ArrayView[RunFact], GitHubReport, now~ : @app.UnixMillis) -> @app.ProjectRuns
 
 pub fn format_plan_merge_problems(@packs.RulePlan) -> Array[String]
@@ -167,6 +169,8 @@ pub fn live_openspec_change_role(String) -> (String, @intent.ArtifactRole)?
 pub fn load_agents_config(FolderPath?, HostEnv) -> Inquiry[AgentsConfigResult]
 
 pub fn load_workspace_mounts(@app.WorkspaceId?, FolderPath?, HostEnv) -> Inquiry[MountConfigResult]
+
+pub fn local_user(Platform, ArrayView[(String, String)]) -> String?
 
 pub let max_agent_proposal_bytes : Int32
 
@@ -1284,6 +1288,13 @@ pub fn GitHubLoginRule::equal(Self, Self) -> Bool
 pub fn GitHubLoginRule::not_equal(Self, Self) -> Bool
 pub fn GitHubLoginRule::to_repr(Self) -> @debug.Repr
 
+pub(all) struct GitHubProfileSource {
+  github : &GitHubSource
+  folder : FolderPath
+}
+pub fn GitHubProfileSource::profile(Self) -> Inquiry[@app.Profile?]
+pub impl ProfileSource for GitHubProfileSource
+
 #derive(Eq, @debug.Debug)
 pub(all) enum GitHubReport {
   Known(adapter~ : @app.GitHubAdapter, open~ : ReadOnlyArray[OpenPullRequest], merges~ : ReadOnlyArray[@app.Merge])
@@ -1296,6 +1307,12 @@ pub fn GitHubReport::pull_request_of(Self, @app.LineName) -> @app.PullRequest?
 pub fn GitHubReport::recent_merges(Self, now~ : @app.UnixMillis) -> ReadOnlyArray[@app.Merge]
 pub fn GitHubReport::state(Self) -> @app.PullRequestState
 pub fn GitHubReport::to_repr(Self) -> @debug.Repr
+
+pub(all) struct GitProfileSource {
+  folder : FolderPath
+}
+pub fn GitProfileSource::profile(Self) -> Inquiry[@app.Profile?]
+pub impl ProfileSource for GitProfileSource
 
 #derive(Eq, @debug.Debug)
 pub struct GitSetting {
@@ -1397,6 +1414,12 @@ pub fn LocalFolderMountProvider::LocalFolderMountProvider() -> Self
 pub fn LocalFolderMountProvider::kind(Self) -> @app.MountKind
 pub fn LocalFolderMountProvider::resolve(Self, @app.WorkspaceId, WorkspaceRoot, MountSpec) -> Inquiry[DomainMountedSource]
 pub impl MountProvider for LocalFolderMountProvider
+
+pub(all) struct LocalProfileSource {
+  user : String?
+}
+pub fn LocalProfileSource::profile(Self) -> Inquiry[@app.Profile?]
+pub impl ProfileSource for LocalProfileSource
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Located {
@@ -2081,6 +2104,10 @@ pub(open) trait MetadataDeriver {
 pub(open) trait MountProvider {
   fn kind(Self) -> @app.MountKind
   fn resolve(Self, @app.WorkspaceId, WorkspaceRoot, MountSpec) -> Inquiry[DomainMountedSource]
+}
+
+pub(open) trait ProfileSource {
+  fn profile(Self) -> Inquiry[@app.Profile?]
 }
 
 pub(open) trait SourceAdapter {
