@@ -234,6 +234,8 @@ Today `Model::open_id()` reads the project from the route, so a route `#/home` w
 
 `NavTarget` gets the field `strip`. `apply_history` pushes a hash when the route or the strip changes, so Back from Delivery to Home writes `#/home`. `HashChanged` treats a change between `HomeRoute` and a project route as a change, also when the project is the same.
 
+A step that opens the open place while the strip shows Home or a placeholder is also a change: the strip goes back to the item of the perspective, and the history gets an entry. The field `start_address` of the model records whether the page read the address that it opened with. Before that, the first entry of the history is a place that the user did not see, so the place of the start address replaces it. After it, each step that opens a place pushes an entry, so Back from a project that the user opened on the first page goes to Home.
+
 In Delivery, the arrow keys move only between `Build` and `Review`. `Perspective::move_tab` gets the list of the tabs that the switch shows. The tab panel is labelled by the tab of the switch in Delivery, and by the strip item in the other items, so `aria-labelledby` never names a missing element.
 
 ### UI-4. Refresh while visible

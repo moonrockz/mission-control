@@ -1923,6 +1923,7 @@ pub struct Model {
   config_file_save : ConfigFileSaveState
   settings : SettingsSurface
   history : NavHistory
+  start_address : StartAddress
   mockups : ReadOnlyArray[(@app.ProjectId, MockupWorkspace)]
   diagnostics : DiagnosticsState
   sidebar_hover : SidebarHoverPopover?
@@ -3237,6 +3238,15 @@ pub struct StageSpec {
 pub fn StageSpec::equal(Self, Self) -> Bool
 pub fn StageSpec::not_equal(Self, Self) -> Bool
 pub fn StageSpec::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StartAddress {
+  AddressAwaited
+  AddressRead
+}
+pub fn StartAddress::equal(Self, Self) -> Bool
+pub fn StartAddress::not_equal(Self, Self) -> Bool
+pub fn StartAddress::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct StepNumber {

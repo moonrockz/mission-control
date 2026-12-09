@@ -633,6 +633,9 @@ pub struct Model {
   settings : SettingsSurface
   /// Immutable Back/Forward shell navigation history.
   history : NavHistory
+  /// The page read the address that it opened with, or not yet. See
+  /// `Model::visit`.
+  start_address : StartAddress
   /// Isolated local preview state per project ID.
   mockups : ReadOnlyArray[(@app.ProjectId, MockupWorkspace)]
   /// Bounded server/client diagnostics monitor state.
@@ -822,6 +825,7 @@ pub fn Model::Model(
     config_file_save: ConfigFileSaveIdle,
     settings: Closed,
     history: NavHistory(initial_target),
+    start_address: AddressAwaited,
     mockups: [],
     diagnostics: DiagnosticsState::initial(),
     sidebar_hover: None,
@@ -887,6 +891,55 @@ fn Model::nav_target(self : Model) -> NavTarget {
     review_doc=self.review_doc,
     knowledge_view=self.knowledge_view,
   )
+}
+
+///|
+/// The strip item shows the open place: it is the item of a perspective. Home and
+/// the items that are not ready have a view of their own.
+fn Model::strip_shows_place(self : Model) -> Bool {
+  self.strip.perspective(self.delivery_view) is Some(_)
+}
+
+///|
+/// The model with `target` in the history, as a step that opens a place sets it.
+/// The target is a new entry, so Back goes to the place before it, also to Home.
+/// Before the page read the address that it opened with, the target takes the
+/// position of the first entry, because the user did not see that entry (design
+/// UI-3).
+fn Model::visit(self : Model, target : NavTarget) -> Model {
+  let history = match self.start_address {
+    AddressAwaited => self.history.replace_current(target)
+    AddressRead => self.history.push(target)
+  }
+  { ..self, history, start_address: AddressRead, }
+}
+
+///|
+/// Shows the open place again, after a step that opens the same place. When the
+/// strip item has a view of its own, such as Home, the strip goes back to the
+/// item of the perspective, the history gets an entry and the address follows.
+/// When the strip shows the place already, the step only closes the settings.
+fn Model::show_place_again(self : Model) -> (Model, Array[Effect]) {
+  guard !self.strip_shows_place() else {
+    if self.settings is Open(_) {
+      ({ ..self, settings: Closed, }, [])
+    } else {
+      (self, [])
+    }
+  }
+  let moved = { ..self, strip: self.strip_for_place(), }
+  let next = {
+    ..moved.visit(moved.nav_target()),
+    settings: Closed,
+    diagram_overlay: None,
+    live_inspector: LiveInspectorClosed,
+  }
+  let effects : Array[Effect] = if next.route() != self.route() {
+    [PushHash(next.route())]
+  } else {
+    []
+  }
+  (next, effects)
 }
 
 ///|
@@ -2903,11 +2956,7 @@ fn Model::show(
 ) -> (Model, Array[Effect]) {
   guard self.open_id() != Some(id) ||
     (workspace is Some(w) && Some(w) != self.active_workspace_id()) else {
-    if self.settings is Open(_) {
-      ({ ..self, settings: Closed, }, [])
-    } else {
-      (self, [])
-    }
+    self.show_place_again()
   }
   let resolved_route : Route = match workspace {
     Some(w) => WorkspaceRoute(id, w)
@@ -2923,18 +2972,13 @@ fn Model::show(
     route: resolved_route,
     strip,
   }
-  let history = match self.open_id() {
-    Some(_) => self.history.push(target)
-    None => self.history.replace_current(target)
-  }
   let next = {
-    ..self.reset_workspace_config_state(),
+    ..self.visit(target).reset_workspace_config_state(),
     open_place: resolved_route,
     strip,
     settings: Closed,
     diagram_overlay: None,
     live_inspector: LiveInspectorClosed,
-    history,
   }
   let (next, ws_effects) = next.ensure_workspaces(id, force=true)
   let hash_route : Route = match workspace {
@@ -2970,27 +3014,16 @@ fn Model::show_workspace(
   record~ : Bool,
 ) -> (Model, Array[Effect]) {
   let next_route = Route::WorkspaceRoute(project_id, workspace_id)
-  guard self.open_place != next_route else {
-    if self.settings is Open(_) {
-      ({ ..self, settings: Closed, }, [])
-    } else {
-      (self, [])
-    }
-  }
+  guard self.open_place != next_route else { self.show_place_again() }
   let strip = self.strip_for_place()
   let target : NavTarget = { ..self.nav_target(), route: next_route, strip, }
-  let history = match self.open_id() {
-    Some(_) => self.history.push(target)
-    None => self.history.replace_current(target)
-  }
   let next = {
-    ..self.reset_workspace_config_state(),
+    ..self.visit(target).reset_workspace_config_state(),
     open_place: next_route,
     strip,
     settings: Closed,
     diagram_overlay: None,
     live_inspector: LiveInspectorClosed,
-    history,
   }
   let (next, ws_effects) = if self.open_id() != Some(project_id) {
     next.ensure_workspaces(project_id, force=true)
@@ -5545,6 +5578,7 @@ fn step_alone(
       }
     // `#/home` changes only the strip, and keeps the open project (design UI-3).
     HashChanged(HomeRoute) => {
+      let model = { ..model, start_address: AddressRead, }
       guard !(model.strip is Home) else { (model, []) }
       let next = { ..model, strip: Home, }
       (
@@ -5563,16 +5597,17 @@ fn step_alone(
     HashChanged(route) => {
       let open = route.project()
       let ws = route.workspace()
-      // A change from `#/home` to a project route is a change, also for the same
-      // project. An address with no route and no open project changes nothing, so
-      // the first page stays on Home (spec "Home opens on Today").
+      // A change from Home or from another item with a view of its own to a
+      // project route is a change, also for the same project. An address with no
+      // route and no open project changes nothing, so the first page stays on
+      // Home (spec "Home opens on Today").
       let unchanged = (route is NoRoute && model.open_id() is None) ||
         (
-          !(model.strip is Home) &&
+          model.strip_shows_place() &&
           open == model.open_id() &&
           (ws is None || ws == model.active_workspace_id())
         )
-      guard !unchanged else { (model, []) }
+      guard !unchanged else { ({ ..model, start_address: AddressRead, }, []) }
       let (resolved_route, reconciled) = model.reconcile_route(route)
       // A project route opens the strip item of the perspective (design UI-3).
       let strip = StripItem::of_perspective(model.perspective)
@@ -5581,18 +5616,13 @@ fn step_alone(
         route: resolved_route,
         strip,
       }
-      let history = match model.open_id() {
-        Some(_) => model.history.push(target)
-        None => model.history.replace_current(target)
-      }
       let next = {
-        ..model,
+        ..model.visit(target),
         open_place: resolved_route,
         strip,
         settings: Closed,
         diagram_overlay: None,
         live_inspector: LiveInspectorClosed,
-        history,
         agents: model.agents.clear_workspace_scoped_composer(),
       }
       let effects : Array[Effect] = []

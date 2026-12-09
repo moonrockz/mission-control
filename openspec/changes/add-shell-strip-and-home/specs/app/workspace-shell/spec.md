@@ -109,6 +109,14 @@ WHEN the user navigates between strip items, open projects, perspectives, or rev
 - **WHEN** a project is open in `Delivery`, a user opens Home and then selects `Delivery` again
 - **THEN** the same project and workspace are open in `Delivery`
 
+#### Scenario: Open a project from the first page
+- **WHEN** the page opens on Home with no open project, a user opens a project and selects the Back control
+- **THEN** the UI shows Home, and the URL hash is `#/home`
+
+#### Scenario: Open the open place again from Home
+- **WHEN** a workspace is open, a user opens Home and then opens the same workspace or its project
+- **THEN** the strip marks the item of the perspective, the main area shows the workspace, and the Back control returns to Home
+
 #### Scenario: Navigate forward
 - **WHEN** the Forward control is enabled and a user presses `Alt+Right` outside a text field
 - **THEN** the UI moves forward to the previously visited target

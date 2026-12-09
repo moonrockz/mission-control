@@ -1408,6 +1408,25 @@ pub fn NavTarget::workspace(self : NavTarget) -> @app.WorkspaceId? {
 }
 
 ///|
+/// The page read the address that it opened with, or not yet. Before it reads
+/// that address, the first entry of the history is a place that the user did not
+/// see, so the place of the address takes its position (design UI-3).
+#derive(Eq, Debug)
+pub(all) enum StartAddress {
+  /// The page waits for the address that it opened with.
+  AddressAwaited
+  /// The page read the address. Each entry of the history is a place that the
+  /// user saw, also Home.
+  AddressRead
+}
+
+///|
+pub extend StartAddress with Eq::{equal, not_equal}
+
+///|
+pub extend StartAddress with @debug.Debug::{to_repr}
+
+///|
 /// The maximum number of entries kept in the back stack of `NavHistory`.
 let nav_history_limit : Int32 = 64
 

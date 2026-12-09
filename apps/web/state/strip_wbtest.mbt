@@ -405,3 +405,107 @@ test "a project that opens from Home shows the item of its perspective" {
   assert_eq(view.model.route(), ProjectRoute(id(2)))
   assert_true(view.take_page().contains(PushHash(ProjectRoute(id(2)))))
 }
+
+///|
+test "scenario Open the open workspace again from Home" {
+  let view = connected_view()
+  let p1 = project(1, "/code/research")
+  let w1 = sample_workspace(1, "main", "/code/research", branch="main")
+  let w2 = sample_workspace(2, "billing", "/worktrees/billing", branch="b")
+  view.send(HashChanged(WorkspaceRoute(p1.id, w2.id)))
+  view.reply(
+    "list_workspaces",
+    @app.ProjectWorkspaces::Populated(
+      @app.WorkspaceSet([w1, w2], default_id=w1.id),
+    ),
+  )
+  view.send(ActionChosen(SelectStripItem(Delivery)))
+  view.send(ActionChosen(SelectStripItem(Home)))
+  view.take_page() |> ignore
+  let back = view.model.history.back_len()
+  // The command palette opens the workspace that is open.
+  view.send(ActionChosen(OpenWorkspace(p1, w2)))
+  assert_eq(view.model.strip, Delivery)
+  assert_eq(view.model.route(), WorkspaceRoute(p1.id, w2.id))
+  assert_eq(view.model.history.back_len(), back + 1)
+  assert_eq(view.take_page(), [PushHash(WorkspaceRoute(p1.id, w2.id))])
+  // The place is open and the strip shows it, so a second open changes nothing.
+  let shown = view.model
+  view.send(ActionChosen(OpenWorkspace(p1, w2)))
+  assert_eq(view.model, shown)
+  assert_eq(view.take_page(), [])
+  view.send(ActionChosen(NavigateBack))
+  assert_eq(view.model.strip, Home)
+}
+
+///|
+test "scenario Open the open project again from Home or from a placeholder" {
+  let view = open_view()
+  view.send(ActionChosen(SelectStripItem(Home)))
+  view.take_page() |> ignore
+  let back = view.model.history.back_len()
+  view.send(ActionChosen(OpenProject(project(1, "/code/research"))))
+  assert_eq(view.model.strip, Intent)
+  assert_eq(view.model.route(), ProjectRoute(id(1)))
+  assert_eq(view.model.history.back_len(), back + 1)
+  assert_eq(view.take_page(), [PushHash(ProjectRoute(id(1)))])
+  // A placeholder has the address of the place, so the address stays.
+  view.send(ActionChosen(SelectStripItem(Process)))
+  let back = view.model.history.back_len()
+  view.send(ActionChosen(OpenProject(project(1, "/code/research"))))
+  assert_eq(view.model.strip, Intent)
+  assert_eq(view.model.history.back_len(), back + 1)
+  assert_eq(view.take_page(), [])
+  // The browser tells the address of the place while a placeholder shows.
+  view.send(ActionChosen(SelectStripItem(Agents)))
+  view.send(HashChanged(ProjectRoute(id(1))))
+  assert_eq(view.model.strip, Intent)
+}
+
+///|
+test "scenario Open a project from the first page and go back to Home" {
+  let view = home_view()
+  // The browser gives the address with no route when the page starts.
+  view.send(HashChanged(NoRoute))
+  view.send(ActionChosen(OpenProject(project(2, "/work/docs"))))
+  assert_true(view.model.history.can_go_back())
+  view.take_page() |> ignore
+  view.send(ActionChosen(NavigateBack))
+  assert_eq(view.model.strip, Home)
+  assert_eq(view.model.route(), HomeRoute)
+  assert_true(view.take_page().contains(PushHash(HomeRoute)))
+}
+
+///|
+test "the Show control of an action item keeps Home in the history" {
+  let view = home_view()
+  view.send(HashChanged(HomeRoute))
+  view.send(RunShown(id(2), BranchRun(@app.LineName("fix/ledger"))))
+  assert_eq(view.model.strip, Delivery)
+  assert_eq(view.model.open_id(), Some(id(2)))
+  view.send(ActionChosen(NavigateBack))
+  assert_eq(view.model.strip, Home)
+  assert_eq(view.model.route(), HomeRoute)
+}
+
+///|
+test "an address after the first page keeps Home in the history" {
+  let view = home_view()
+  view.send(HashChanged(NoRoute))
+  // The user writes the address of a project in the browser.
+  view.send(HashChanged(ProjectRoute(id(1))))
+  assert_true(view.model.history.can_go_back())
+  view.send(ActionChosen(NavigateBack))
+  assert_eq(view.model.strip, Home)
+}
+
+///|
+test "the address that the page opens with takes the place of the first entry" {
+  let view = home_view()
+  view.send(HashChanged(ProjectRoute(id(1))))
+  assert_eq(view.model.open_id(), Some(id(1)))
+  assert_false(view.model.history.can_go_back())
+  // A second place after it is a new entry.
+  view.send(ActionChosen(OpenProject(project(2, "/work/docs"))))
+  assert_eq(view.model.history.back_len(), 1)
+}
