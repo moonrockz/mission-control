@@ -154,8 +154,8 @@ IF the call of an extension classifier ends with a call error that is not the st
 WHEN a caller validates with a rule plan, the library SHALL make the view of each document that an extension classifier of the plan applies to, also when no rule of the plan reads a fact of that document. The library SHALL report the finding `rego-classifier-failed` of the capability `okf/rego-rules` for each fact `classifier-problem` of such a view.
 
 #### Scenario: Plan with only an extension classifier
-- **WHEN** the only classifier of a rule plan is the extension classifier `release-note-fixes`, no rule of the plan reads a fact, and the call of `release-note-fixes` ends with the guest error `bad ticket table` for `/releases/1.4.md`
-- **THEN** the report has one error finding with the rule `rego-classifier-failed` for `/releases/1.4.md` that names `release-note-fixes`
+- **WHEN** the only classifier of a rule plan is the extension classifier `release-note-fixes` with no key `in`, the plan has no rule and no profile, and the call of `release-note-fixes` ends with the guest error `bad ticket table` for `/releases/README.md`, which has no frontmatter
+- **THEN** the report has one error finding with the rule `rego-classifier-failed` for `/releases/README.md` that names `release-note-fixes`
 
 ### Requirement: Extension classifier and a stopped call port
 IF the call of an extension classifier ends with the stop cause, THEN the classifier SHALL give no fact and no fact with the key `classifier-problem` for that document, and the library SHALL run each other classifier of the plan.

@@ -10,7 +10,7 @@ The server SHALL make each resource view with one pure function that takes the t
 - **THEN** the function gives the view of that text, with the fingerprint of that text
 
 #### Scenario: Same text and same context
-- **WHEN** a caller gives the function the same text and the same context two times
+- **WHEN** a caller gives the function the same text and the same context two times, and each provider of the context gives equal outlines for equal texts
 - **THEN** the two views are equal
 
 #### Scenario: Context with the provider of an extension

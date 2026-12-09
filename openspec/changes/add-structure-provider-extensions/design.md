@@ -188,7 +188,7 @@ The author found this limit after the owner approved the wave plan, and issue #1
 
 `resource/structure` has the requirement that a provider gives equal outlines for equal texts. The provider of an extension gives equal requests for equal texts, and the host gives a fixed clock and fixed random bytes. SRV-2 gives each request a new instance. Two requests for one text can then differ only when a call reaches the time limit in one of them. That request has a problem and no outline, and it does not have a different outline.
 
-A caller of the library that uses one set for many outlines does not have this guarantee. The requirement of the library states what the provider itself promises: equal requests for equal texts, and equal outlines for equal replies.
+A caller of the library that uses one set for many outlines does not have this guarantee. The requirement "Same text, same outline" thus changes: it keeps its rule for each provider of the library, and for the provider of an extension it states what the provider itself promises, which is equal requests for equal texts and equal outlines for equal replies. A scenario shows a guest that counts its calls and gives two different outlines through one call port. The scenario "Same text and same context" of the pure view function gets the condition that each provider of the context gives equal outlines for equal texts. The first form of this design stated the limit and changed no requirement, and the adversarial review found that one kind of provider then broke a requirement that the change did not touch.
 
 ### TEST-1. The launch scenarios run the real command in its two forms
 

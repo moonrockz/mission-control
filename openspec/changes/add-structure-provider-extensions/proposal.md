@@ -42,7 +42,7 @@ None.
 
 ### Modified Capabilities
 
-- `resource/structure`: new requirements for the structure provider of an extension, for an extension that gives no outline, for a provider registry with the providers of extensions, and for the structure declaration of a path.
+- `resource/structure`: the requirement "Same text, same outline" states what the provider of an extension promises; new requirements for the structure provider of an extension, for an extension that gives no outline, for a provider registry with the providers of extensions, and for the structure declaration of a path.
 - `cli/configuration`: new requirements for the structure declaration of an extension, for the files that can make an extension a structure provider, and for a declaration that names a media type or a file extension that is taken.
 - `app/resource-views`: the pure view function takes the provider registry in its context, and the bounded reads include the file of an extension; new requirements for the structure providers of a workspace, for the call port of a view request, for the view of a document whose extension gives no outline, and for a document of a refused structure declaration.
 

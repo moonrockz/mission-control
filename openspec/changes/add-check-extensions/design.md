@@ -87,7 +87,7 @@ The calls have the order of the rules of the plan and, for one rule, the order o
 
 The value of `view` comes from the builder of the classifier change, with the set of facts that the rule counts in place of the facts that a classifier layer trusts. The selector, the check `parts` and the extension check of one rule thus read the same facts. A rule of the policy root without the permit does not give its extension a fact of a bundle, and the call port of the rule layer keeps a guest of the policy root from the memory of a call for a bundle.
 
-The library writes the request with the request writer of the contract change, which puts U+FFFD in the place of a surrogate that is not in a pair.
+The library writes `view` and `targets` with `Value::to_json_string`, as the classifier change does, and the name of the rule with the writer of a request text of the contract change. Each of the two puts U+FFFD in the place of a surrogate that is not in a pair.
 
 The request does not have the weight. A check that knows the weight can only copy it, and the weight of a bundle layer is different for each bundle.
 

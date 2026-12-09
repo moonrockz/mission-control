@@ -74,7 +74,7 @@ Alternative: a mapping with the name and parameters. No example needs parameters
 
 The value of `view` comes from `build_rego_classifier_input` with the same arguments that a Rego classifier at that place gets. The equality with the input of a Rego classifier is thus a property of the code, and a law tests it: for each generated document and rule plan, a Rego classifier and an extension classifier at the same place get equal documents.
 
-The library writes the request with the request writer of the contract change. That writer puts U+FFFD in the place of a surrogate that is not in a pair, because `@utf8.encode` stops the program for such a text on the native and wasm-gc targets. For a text with such a surrogate the bytes of `view` thus differ from the Rego input in that one place, and the law compares the two after the same replacement. The adversarial review found that the first form of this design had no rule for such a text.
+The value of `view` is a Rego value, and `Value::to_json_string` writes it. That function puts U+FFFD in the place of a surrogate that is not in a pair (`write_char_at`, `pkgs/rego/value/value.mbt:548`). The name of the rule goes through the writer of a request text of the contract change, which has the same rule. The library must not write the request with `Json::stringify` and `@utf8.encode`: that pair stops the program for such a text on the native and wasm-gc targets. For a text with such a surrogate the bytes of `view` thus differ from the Rego input in that one place, and the law compares the two after the same replacement. The adversarial review found that the first form of this design named no writer and had no rule for such a text.
 
 The name of the rule is outside `view`, so `view` stays equal to the Rego input. The name lets one module serve many classifier rules. A module with a JavaScript engine has megabytes, and one module for each rule would cost a load for each.
 
@@ -123,6 +123,8 @@ Before the first rule of a validation runs, the library makes the view of each d
 Without this pass the order of the calls depends on which rule asks first for which view. Two programs with different rules before an extension classifier would then give a guest with state different orders. With the pass, the order depends only on the knowledge, the plan and its scope. The command gives each of its rule plans the scope of one bundle, and the server makes its rule plans with the same scopes (PLAN-1 of the host change), so the two programs make equal calls in an equal order.
 
 Cost: validation makes the view of each such document, also when no rule reads it. The rule `rego-classifier-failed` already does this for a bundle with a Rego classifier.
+
+The scope rests on one assumption, which is a guess until a test proves it: no rule gives a finding for a document of the scope from a fact that an extension classifier gives about a part of a document outside the scope. A check across bundles, such as `links` or `unique`, reads the fields of a document and not the facts of its parts. Task 3.5 has the law for it: with a guest that is a function of its request, the findings for the documents of a scope are equal with the scope and without it. If the law fails, the scope of a classifier must grow to each document that a rule of the plan reads.
 
 The specification has a requirement for the order, because the instance rule of the host change depends on it.
 

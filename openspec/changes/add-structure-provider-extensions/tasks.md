@@ -13,10 +13,10 @@ Tracking: GitHub issue #106, landing wave A. The campaign has no Beads issue. Th
 
 ## 3. Provider and structure plan (`pkgs/resource/extension`)
 
-- [ ] 3.1 Add `ExtensionStructureProvider` with its implementation of `StructureProvider` (PROV-1) and the map of each failure to `ParseFailed` (PROV-2); add unit tests with a test double for each scenario of "Structure provider of an extension", "Extension that gives no outline" and "Equal texts and an extension"; verify `moon test pkgs/resource/extension --deny-warn` passes on the four targets.
+- [ ] 3.1 Add `ExtensionStructureProvider` with its implementation of `StructureProvider` (PROV-1) and the map of each failure to `ParseFailed` (PROV-2); add unit tests with a test double for each scenario of "Structure provider of an extension", "Extension that gives no outline" and the two new scenarios of "Same text, same outline"; verify `moon test pkgs/resource/extension --deny-warn` passes on the four targets.
 - [ ] 3.2 Add `StructurePlan` with `new`, `problems`, `extension_for`, `refusal_for` and `registry`, with a typed problem for each refused declaration (REG-1); add unit tests for each scenario of "Provider registry with extensions" and "Structure declaration of a path", with a set of extensions that fails the test when `extension_for` or `refusal_for` asks it a question; verify the same command passes.
 - [ ] 3.3 Add laws in `tests/resource-laws/`: for each outline of the generator, a provider whose test double answers with the written reply gives an equal outline; for each list of declarations, the registry of the plan gives the Markdown provider for each path that the default registry gives it for; and for each list of declarations and each path, the registry gives the provider of an extension exactly when `extension_for` gives that extension; verify `moon test tests/resource-laws --deny-warn` passes on the four targets.
-- [ ] 3.4 Add a Gherkin feature in `tests/resource-acceptance/` with the scenarios of the five new requirements of `resource/structure`; verify `moon test tests/resource-acceptance --deny-warn` passes on the four targets.
+- [ ] 3.4 Add a Gherkin feature in `tests/resource-acceptance/` with the scenarios of the four new requirements of `resource/structure` and the two new scenarios of "Same text, same outline"; verify `moon test tests/resource-acceptance --deny-warn` passes on the four targets.
 
 ## 4. The command
 

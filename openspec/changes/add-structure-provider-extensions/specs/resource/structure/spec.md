@@ -1,5 +1,22 @@
 # Spec Delta
 
+## MODIFIED Requirements
+
+### Requirement: Same text, same outline
+A structure provider of the library SHALL give equal outlines for equal texts. The structure provider of an extension SHALL give the extension equal requests for equal texts, and SHALL give equal outlines for equal replies.
+
+#### Scenario: Two calls
+- **WHEN** a caller gives the same text to the Markdown provider two times
+- **THEN** the two outlines are equal, with equal keys, kinds, titles and selectors
+
+#### Scenario: Two calls of an extension with one text
+- **WHEN** a caller asks the provider of `team-notes` for the outline of the same text two times, and the guest gives the same reply two times
+- **THEN** the two requests have equal bytes, and the two outlines are equal, with equal keys, kinds, titles and selectors
+
+#### Scenario: Guest that counts its calls
+- **WHEN** the guest of `team-notes` adds the number of its earlier calls to the title of each section, and a caller asks the provider for the outline of the same text two times through one call port
+- **THEN** the two requests have equal bytes, the two outlines have different titles, and the provider returns no error
+
 ## ADDED Requirements
 
 ### Requirement: Structure provider of an extension
@@ -31,13 +48,6 @@ IF the set of extensions says that the extension of a structure provider is unav
 #### Scenario: Call that reaches the time limit
 - **WHEN** the call of `team-notes` ends with the cause of the time limit
 - **THEN** the provider returns an error with a message that names `team-notes` and the time limit
-
-### Requirement: Equal texts and an extension
-The structure provider of an extension SHALL give the extension equal requests for equal texts, and SHALL give equal outlines for equal replies.
-
-#### Scenario: Two calls with one text
-- **WHEN** a caller asks the provider of `team-notes` for the outline of the same text two times, and the guest gives the same reply two times
-- **THEN** the two requests have equal bytes, and the two outlines are equal, with equal keys, kinds, titles and selectors
 
 ### Requirement: Provider registry with extensions
 The library SHALL make a provider registry from a registry of built-in providers and a list of structure declarations: the built-in providers first, then the provider of each declaration in the order of the extension names. IF a declaration names a media type or a file extension, in ASCII lower case, that an earlier provider names, THEN the library SHALL add no provider for that declaration, and SHALL return a typed problem that names the extension and the media type or the file extension.
