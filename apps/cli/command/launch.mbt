@@ -543,7 +543,13 @@ async fn serve(
   let choice = port_choice(request.port, selection.name)
   let is_background = host.env_vars.get("MISSION_CONTROL_BACKGROUND") ==
     Some("1")
-  let permit = project_permit(host)
+  let (permit, permit_warnings) = project_permit(host)
+  // A server loads the extensions of each workspace with this permit, so the user learns
+  // here that a setting of the permit has no effect.
+  let place = host.search_place()
+  for problem in permit_warnings {
+    (host.write)(Stderr("Warning: \{place.format_problem(problem)}"))
+  }
   host.launcher.serve(
     selection.name,
     choice,

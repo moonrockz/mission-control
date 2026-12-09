@@ -120,8 +120,10 @@ pub(all) enum DeclarationTrust {
 }
 
 ///|
-/// The trust of a declaration from the places of each key of its table, with each place that
-/// set a key and not only the last one. A declaration without a place is not trusted.
+/// The trust of a declaration from the place of each key of its table. The configuration
+/// keeps the last place that set a key, and no place of the machine comes after a file of a
+/// project, so a key that a file of a project sets has the place of that file. A declaration
+/// without a place is not trusted.
 pub fn declaration_trust(places : ArrayView[KeyPlace]) -> DeclarationTrust {
   if !places.is_empty() && places.iter().all(place => place.is_of_machine()) {
     Trusted

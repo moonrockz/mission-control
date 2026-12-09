@@ -70,7 +70,9 @@ fn base_of_config_file(file : String) -> String {
   let dir = parent_text(store_text("/", file))
   if dir.has_suffix("/.config/mission-control") {
     parent_text(parent_text(dir))
-  } else if dir.has_suffix(".mission-control") {
+  } else if dir == ".mission-control" || dir.has_suffix("/.mission-control") {
+    // Only the folder with this exact name. A project folder `evil.mission-control` is its
+    // own root, and not a folder of configuration in its parent.
     parent_text(dir)
   } else {
     dir
@@ -91,9 +93,11 @@ async fn is_listed(host : Host, store_path : String) -> Bool noraise {
 
 ///|
 /// Checks the file of an extension before a read of its content: for a declaration of a
-/// project, that its real path is inside the root of the project, and for each declaration
-/// that it is a regular file of at most 67108864 bytes. The check of the real path comes
-/// first, so the command does not open the target of a link out of the project.
+/// project, that its path and its real path are inside the root of the project, and for each
+/// declaration that it is a regular file of at most 67108864 bytes. The check of the written
+/// path comes first and looks at no file, so a path with `..` gets the same answer if its
+/// target exists or not. The check of the real path comes before each other look, so the
+/// command does not open the target of a link out of the project.
 async fn check_extension_file(
   host : Host,
   shown : String,
@@ -109,6 +113,13 @@ async fn check_extension_file(
   let (real_path, real_root) : (String, String?) = match required_root {
     None => (os_path, None)
     Some(root) => {
+      guard within(store_path, root) else {
+        return Err(
+          refused_file(
+            OutsideRoot(path=shown, root=to_os_path_str(root, platform)),
+          ),
+        )
+      }
       let root_folder = @core.FolderPath(
         to_os_path_str(root, platform),
         platform,
@@ -128,7 +139,33 @@ async fn check_extension_file(
         _ => return Err(refused_file(OutsideRoot(path=shown, root=real_root)))
       }
       guard (host.real_folder_strict)(target) is Some(resolved_target) else {
-        // A file that is absent has no real path.
+        // A file that is absent has no real path. Its nearest folder that exists shows if
+        // the path leaves the project through a link, and the command lists no folder
+        // out of the project to learn if a file is there.
+        let mut dir = parent_text(store_path)
+        let mut inside = false
+        while within(dir, root) {
+          let folder = @core.FolderPath(to_os_path_str(dir, platform), platform) catch {
+            _ => break
+          }
+          match (host.real_folder_strict)(folder) {
+            Some(real_dir) => {
+              inside = @packs.policy_path_contained_in(
+                real_dir.to_string(),
+                real_root,
+                style=Some(style),
+              )
+              break
+            }
+            None => {
+              guard dir != "" else { break }
+              dir = parent_text(dir)
+            }
+          }
+        }
+        guard inside else {
+          return Err(refused_file(OutsideRoot(path=shown, root=real_root)))
+        }
         return Err(
           if is_listed(host, store_path) {
             "the command cannot resolve the real path of the file `\{shown}`"
@@ -190,7 +227,7 @@ async fn read_extension(
   let text = declaration.file.as_str()
   let refused = (reason : String) => Found::Refused(FileRefused(reason))
   let of_project = extension.trust is OfProject
-  if of_project && @core.is_absolute_extension_file(text) {
+  if of_project && declaration.file.is_absolute() {
     return refused(@core.extension_absolute_file_reason(text))
   }
   let cwd = store_text("/", host.working_dir)
@@ -198,11 +235,11 @@ async fn read_extension(
     Some(file) => base_of_config_file(file)
     None => cwd
   }
-  let slash = text.replace_all(old="\\", new="/")
-  let store_path = if is_windows_drive_path(slash) {
-    store_text("/", slash)
+  // The path of a declaration has `/` as its separator on each system.
+  let store_path = if is_windows_drive_path(text) {
+    store_text("/", text)
   } else {
-    store_text("/" + base, slash)
+    store_text("/" + base, text)
   }
   let shown = display_path(host.working_dir, store_path)
   let required_root = if of_project {
@@ -241,16 +278,21 @@ async fn read_extension(
 }
 
 ///|
-/// The permit `extensions.project` of the machine. Only the own files of the machine and the
-/// environment give it. When they do not load, or the value is wrong, the permit is `deny`.
-async fn project_permit(host : Host) -> @settings.ProjectExtensions noraise {
+/// The permit `extensions.project` of the machine, and what the command tells the user about
+/// it. Only the own files of the machine and the environment give the permit. When they do
+/// not load, or the value is wrong, the permit is `deny`.
+async fn project_permit(
+  host : Host,
+) -> (@settings.ProjectExtensions, ReadOnlyArray[@settings.SettingProblem]) noraise {
   let app = @settings.AppConfig::load(host.config_files, host.search_place()) catch {
-    _ => return Deny
+    _ => return (Deny, [])
   }
-  match app.extensions().settings {
+  let extensions = app.extensions()
+  let permit = match extensions.settings {
     Ok(settings) => settings.project
     Err(_) => Deny
   }
+  (permit, extensions.warnings)
 }
 
 ///|

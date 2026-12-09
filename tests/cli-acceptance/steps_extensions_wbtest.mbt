@@ -45,6 +45,8 @@ priv struct LoadOutcome {
   findings : Array[String]
   /// The number of reads of each file, by its absolute path.
   reads : Map[String, Int32]
+  /// The number of times that the command listed each folder, by its absolute path.
+  lists : Map[String, Int32]
   /// Each module that the host got: its size, its memory limit, its deadline and its digest.
   modules : Array[(Int32, Int32, Int32, String?)]
   /// The reply of the call port of each rule plan, which is the number of its load.
@@ -53,6 +55,8 @@ priv struct LoadOutcome {
   /// What each server that the command started got: the permit, and `program` for the
   /// extension host of the program, `none` for no host and `other` for a different host.
   served : Array[(String, String)]
+  /// Each warning that the command `serve` wrote on standard error.
+  serve_warnings : Array[String]
 }
 
 ///|
@@ -62,10 +66,11 @@ let load_recorded : Map[String, LoadInputs] = Map([])
 let load_outcomes : Map[String, LoadOutcome] = Map([])
 
 ///|
-/// The files of a scenario, with a count of each read of a file.
+/// The files of a scenario, with a count of each read of a file and of each list of a folder.
 priv struct CountingStore {
   inner : &@provider.DocumentStore
   reads : Map[String, Int32]
+  lists : Map[String, Int32]
 }
 
 ///|
@@ -76,6 +81,8 @@ fn CountingStore::count(self : CountingStore, path : @okf.StorePath) -> Unit {
 
 ///|
 impl @provider.DocumentStore for CountingStore with fn list(self, dir) {
+  let key = "/" + dir.to_string()
+  self.lists[key] = self.lists.get(key).unwrap_or(0) + 1
   self.inner.list(dir)
 }
 
@@ -203,7 +210,7 @@ async fn run_load(inputs : LoadInputs) -> LoadOutcome {
     links.contains(path) ||
     known.iter().any(file => file == path || file.has_prefix(path + "/"))
   }
-  let store = CountingStore::{ inner: memory, reads: Map([]), }
+  let store = CountingStore::{ inner: memory, reads: Map([]), lists: Map([]), }
   let host_double = CountingHost::{ modules: [], }
   let extension_host : &@extension.ExtensionHost? = if inputs.has_host {
     Some(host_double)
@@ -211,6 +218,7 @@ async fn run_load(inputs : LoadInputs) -> LoadOutcome {
     None
   }
   let env_vars : Map[String, String] = Map::from_array(inputs.env_vars)
+  let written : Array[String] = []
   let launcher = AcceptanceLauncher::{
     files: Map([]),
     folders: Map([]),
@@ -242,7 +250,7 @@ async fn run_load(inputs : LoadInputs) -> LoadOutcome {
         None => if exists(path) { Some(folder) } else { None }
       }
     },
-    write: fn(_) noraise {  },
+    write: fn(line) noraise { if line is Stderr(text) { written.push(text) } },
     stderr_is_terminal: false,
     extension_host,
   }
@@ -334,10 +342,12 @@ async fn run_load(inputs : LoadInputs) -> LoadOutcome {
     states,
     findings,
     reads: store.reads,
+    lists: store.lists,
     modules,
     replies,
     warnings: run.warnings.iter().map(p => place.format_problem(p)).collect(),
     served,
+    serve_warnings: written.filter(line => line.has_prefix("Warning: ")),
   }
 }
 
@@ -503,6 +513,15 @@ impl @moonspec.World for LoadWorld with fn configure(self, setup) {
       times,
     )
   })
+  setup.then2("the command lists the folder {string} {int} times", (
+    path : String,
+    times : Int32,
+  ) => {
+    guard self.result() is Some(outcome) else { return }
+    @expect.expect(outcome.lists.get(path).unwrap_or(0), label=path).to_equal(
+      times,
+    )
+  })
   setup.then1("the host loads {int} modules", (count : Int32) => {
     guard self.result() is Some(outcome) else { return }
     @expect.expect(outcome.modules.length()).to_equal(count)
@@ -533,6 +552,17 @@ impl @moonspec.World for LoadWorld with fn configure(self, setup) {
       label=outcome.warnings.join(" | "),
     ).to_equal(true)
   })
+  setup.then1("the command serve warns {string}", (text : String) => {
+    guard self.result() is Some(outcome) else { return }
+    @expect.expect(
+      outcome.serve_warnings.iter().any(warning => warning.contains(text)),
+      label=outcome.serve_warnings.join(" | "),
+    ).to_equal(true)
+  })
+  setup.then0("the command serve prints no warning", () => {
+    guard self.result() is Some(outcome) else { return }
+    @expect.expect(outcome.serve_warnings).to_equal([])
+  })
   setup.then1("the rule plans have no finding about {string}", (name : String) => {
     guard self.result() is Some(outcome) else { return }
     @expect.expect(
@@ -560,13 +590,15 @@ let extension_scenarios : Array[String] = [
   "Cloned repository without the permit", "Permit of the user file", "Permit of the environment",
   "Trusted declaration without the permit", "Wrong value of the permit", "Repository that gives the permit to itself",
   "Permit in the local override file", "Program without a host", "Extension without a declaration",
-  "File outside the project", "Link to a file outside the project", "Absolute path in a project file",
-  "File outside the project in the local override file", "Project file that changes the file of a user declaration",
-  "Absolute path in the user file", "Relative path in a configuration file of the config directory",
-  "File that is too large", "File with the largest size", "File that is absent",
-  "File of a trusted declaration that is absent", "Folder in place of a file", "Declaration that nothing uses",
-  "Extension that two bundles use", "Server of the native form with the permit of the environment",
-  "Server of the wasm form", "Server with the permit of the user file", "Server in a repository that gives the permit to itself",
+  "File outside the project", "File outside the project that is absent", "Folder link out of the project with an absent file",
+  "Link to a file outside the project", "Absolute path in a project file", "File outside the project in the local override file",
+  "Project file that changes the file of a user declaration", "Absolute path in the user file",
+  "Relative path in a configuration file of the config directory", "File that is too large",
+  "File with the largest size", "File that is absent", "File of a trusted declaration that is absent",
+  "Folder in place of a file", "Declaration that nothing uses", "Extension that two bundles use",
+  "Server of the native form with the permit of the environment", "Server of the wasm form",
+  "Server with the permit of the user file", "Server in a repository that gives the permit to itself",
+  "Server with a wrong value of the permit", "Server on a machine with a correct permit",
 ]
 
 ///|

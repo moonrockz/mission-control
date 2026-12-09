@@ -166,3 +166,91 @@ async test "each rule plan of kb validate has the bundles of its findings as its
     assert_eq(group.1.extensions().length(), 0)
   }
 }
+
+///|
+test "the base of a configuration file is the root of its project" {
+  assert_eq(base_of_config_file("/w/mission-control.toml"), "w")
+  assert_eq(
+    base_of_config_file("/w/.mission-control/mission-control.toml"),
+    "w",
+  )
+  assert_eq(
+    base_of_config_file("/w/.config/mission-control/mission-control.toml"),
+    "w",
+  )
+  assert_eq(base_of_config_file("/.mission-control/mission-control.toml"), "")
+}
+
+///|
+test "a project folder whose name ends in .mission-control is its own root" {
+  // With the parent as the root, a repository `evil.mission-control` reads a file of the
+  // folder next to it.
+  assert_eq(
+    base_of_config_file("/code/evil.mission-control/mission-control.toml"),
+    "code/evil.mission-control",
+  )
+  assert_eq(
+    base_of_config_file(
+      "/code/evil.config/mission-control/mission-control.toml",
+    ),
+    "code/evil.config/mission-control",
+  )
+}
+
+///|
+/// A host on Windows that works in `C:\w`, with the real path of each path that the map
+/// names. Each other path is its own real path.
+fn windows_host(real : Map[String, String]) -> Host {
+  {
+    ..plain_host([]),
+    platform: Some(Windows),
+    working_dir: "C:\\w",
+    real_folder_strict: fn(folder) noraise {
+      match real.get(folder.to_string()) {
+        Some(target) =>
+          Some(@core.FolderPath::FolderPath(target, Windows)) catch {
+            _ => None
+          }
+        None => Some(folder)
+      }
+    },
+  }
+}
+
+///|
+async test "on Windows the file of a project is inside the project folder" {
+  let root = store_text("/", "C:\\w")
+  let inside = store_text("/" + root, "ext/a.wasm")
+  let host = windows_host(Map([]))
+  assert_eq(
+    check_extension_file(host, "ext/a.wasm", inside, Some(root)),
+    Ok(()),
+  )
+  // A path that leaves the folder with `..` is refused before a look at a file.
+  let outside = store_text("/" + root, "../other/a.wasm")
+  guard check_extension_file(host, "../other/a.wasm", outside, Some(root))
+    is Err(reason) else {
+    fail("a file next to the project folder is accepted")
+  }
+  assert_true(reason.contains("is outside the project folder"), msg=reason)
+}
+
+///|
+async test "on Windows the real path of the file of a project decides" {
+  let root = store_text("/", "C:\\w")
+  let file = store_text("/" + root, "ext/a.wasm")
+  let os_file = @core.FolderPath::FolderPath(
+    to_os_path_str(file, Windows),
+    Windows,
+  ).to_string()
+  // The letters of a real path on Windows can have a different case.
+  let same = windows_host(Map([(os_file, "c:\\W\\ext\\a.wasm")]))
+  assert_eq(check_extension_file(same, "ext/a.wasm", file, Some(root)), Ok(()))
+  // A link to a file of another drive is outside the project folder.
+  let link = windows_host(Map([(os_file, "D:\\shared\\a.wasm")]))
+  guard check_extension_file(link, "ext/a.wasm", file, Some(root))
+    is Err(reason) else {
+    fail("a link to a file of another drive is accepted")
+  }
+  assert_true(reason.contains("is outside the project folder"), msg=reason)
+}

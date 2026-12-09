@@ -259,3 +259,23 @@ test "Places that cannot declare an extension: key in a bundle" {
     s.expect(settings.is_empty()).to_equal(true)
   })
 }
+
+///|
+test "Extension declarations: file with the separator of Windows" {
+  // A file that writes `\` names the same module in each program and on each system.
+  @expect.expect(@packs.ExtensionFile("ext\\team\\a.wasm").as_str()).to_equal(
+    "ext/team/a.wasm",
+  )
+  @expect.expect(@packs.ExtensionFile("ext\\a.wasm")).to_equal(
+    @packs.ExtensionFile("ext/a.wasm"),
+  )
+  @expect.expect(@packs.ExtensionFile("ext\\a.wasm").is_absolute()).to_equal(
+    false,
+  )
+  @expect.expect(
+    @packs.ExtensionFile("\\\\server\\share\\a.wasm").is_absolute(),
+  ).to_equal(true)
+  @expect.expect(@packs.ExtensionFile("c:\\ext\\a.wasm").is_absolute()).to_equal(
+    true,
+  )
+}

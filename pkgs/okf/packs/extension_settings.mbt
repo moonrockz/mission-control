@@ -10,8 +10,10 @@ pub(all) suberror ExtensionFileError {
 }
 
 ///|
-/// The path of the module of an extension, as a configuration file writes it.
-/// It is not empty. The program that reads the file resolves the path.
+/// The path of the module of an extension, from a configuration file. It is
+/// not empty, and it has `/` as its separator on each system: a file that
+/// writes `ext\a.wasm` names the same module in each program and on each
+/// system. The program that reads the file resolves the path.
 #derive(Eq, Debug)
 pub struct ExtensionFile {
   priv text : String
@@ -22,13 +24,27 @@ pub fn ExtensionFile::ExtensionFile(
   text : String,
 ) -> ExtensionFile raise ExtensionFileError {
   guard !text.is_empty() else { raise EmptyExtensionFile }
-  { text, }
+  { text: text.replace_all(old="\\", new="/"), }
 }
 
 ///|
-/// The path as the configuration file writes it.
+/// The path with `/` as its separator.
 pub fn ExtensionFile::as_str(self : ExtensionFile) -> String {
   self.text
+}
+
+///|
+/// True when the path is absolute on one of the systems: it starts at a root,
+/// or it has a drive of Windows, as in `C:/ext/a.wasm` and in `C:a.wasm`. A
+/// declaration of a project has no such path, whatever the system of the run
+/// is.
+pub fn ExtensionFile::is_absolute(self : ExtensionFile) -> Bool {
+  guard !self.text.has_prefix("/") else { return true }
+  guard self.text.length() >= 2 && self.text.code_unit_at(1) == 58 else {
+    return false
+  }
+  let drive = self.text.code_unit_at(0)
+  (drive >= 65 && drive <= 90) || (drive >= 97 && drive <= 122)
 }
 
 ///|

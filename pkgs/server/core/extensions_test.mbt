@@ -83,13 +83,13 @@ test "an absolute path of each system is absolute on each system" {
       "/opt/ext/a.wasm", "\\\\server\\share\\a.wasm", "C:/ext/a.wasm", "c:\\ext\\a.wasm",
       "C:a.wasm",
     ] {
-    assert_true(@core.is_absolute_extension_file(text), msg=text)
+    assert_true(@packs.ExtensionFile(text).is_absolute(), msg=text)
   }
   for
     text in [
       "extensions/a.wasm", "../shared/a.wasm", "a.wasm", "1:a.wasm", "ext\\a.wasm",
     ] {
-    assert_false(@core.is_absolute_extension_file(text), msg=text)
+    assert_false(@packs.ExtensionFile(text).is_absolute(), msg=text)
   }
 }
 

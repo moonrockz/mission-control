@@ -146,6 +146,33 @@ Feature: Extensions of a run of the command
     And the reason of "team-notes" names "/shared/team-notes.wasm"
     And the command reads the file "/shared/team-notes.wasm" 0 times
 
+  Scenario: File outside the project that is absent
+    Given the machine gives the permit for the extensions of a project
+    And the configuration file "/w/mission-control.toml":
+      """
+      [kb.extensions.team-notes]
+      file = "../shared/absent.wasm"
+      """
+    And the module file "/shared/team-notes.wasm" of 8 bytes
+    When a run uses the extension "team-notes"
+    Then the extension "team-notes" is unavailable because "is outside the project folder `/w`"
+    And the reason of "team-notes" names "/shared/absent.wasm"
+    And the command lists the folder "/shared" 0 times
+
+  Scenario: Folder link out of the project with an absent file
+    Given the machine gives the permit for the extensions of a project
+    And the configuration file "/w/mission-control.toml":
+      """
+      [kb.extensions.team-notes]
+      file = "extensions/absent.wasm"
+      """
+    And the module file "/shared/team-notes.wasm" of 8 bytes
+    And the path "/w/extensions" is a link to "/shared"
+    When a run uses the extension "team-notes"
+    Then the extension "team-notes" is unavailable because "is outside the project folder `/w`"
+    And the command lists the folder "/shared" 0 times
+    And the command lists the folder "/w/extensions" 0 times
+
   Scenario: Link to a file outside the project
     Given the machine gives the permit for the extensions of a project
     And the configuration file "/w/mission-control.toml":
@@ -352,3 +379,26 @@ Feature: Extensions of a run of the command
     When the user runs the command serve
     Then the server gets the permit "deny"
     And the server gets the extension host of the program
+    And the command serve warns "/w/mission-control.toml"
+    And the command serve warns "/home/ana/.config/mission-control/mission-control.toml"
+
+  Scenario: Server with a wrong value of the permit
+    Given the configuration file "/home/ana/.config/mission-control/mission-control.toml":
+      """
+      [extensions]
+      project = "yes"
+      """
+    When the user runs the command serve
+    Then the server gets the permit "deny"
+    And the command serve warns "`extensions.project` has a wrong value"
+    And the command serve warns "/home/ana/.config/mission-control/mission-control.toml"
+
+  Scenario: Server on a machine with a correct permit
+    Given the configuration file "/home/ana/.config/mission-control/mission-control.toml":
+      """
+      [extensions]
+      project = "deny"
+      """
+    When the user runs the command serve
+    Then the server gets the permit "deny"
+    And the command serve prints no warning

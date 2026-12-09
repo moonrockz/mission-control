@@ -21,18 +21,6 @@ pub(all) enum ProjectExtensions {
 pub let max_extension_file_bytes : Int64 = @extension.MAX_MODULE_BYTES.to_int64()
 
 ///|
-/// True when the text is an absolute path on one of the systems. A declaration of a project
-/// has no such path, whatever the system of the run is.
-pub fn is_absolute_extension_file(text : String) -> Bool {
-  let slash = text.replace_all(old="\\", new="/")
-  guard !slash.has_prefix("/") else { return true }
-  // A drive of Windows, as in `C:/ext/a.wasm` and in `C:a.wasm`.
-  guard slash.length() >= 2 && slash.code_unit_at(1) == 58 else { return false }
-  let drive = slash.code_unit_at(0)
-  (drive >= 65 && drive <= 90) || (drive >= 97 && drive <= 122)
-}
-
-///|
 /// The reason of an extension of a project on a machine without the permit. `project_file`
 /// is the file of the declaration, as the program shows it.
 pub fn extension_no_permit_reason(project_file : String?) -> String {
@@ -96,9 +84,10 @@ pub fn project_extension_step(
   guard permit is Allow else {
     return NoRead(NoPermit(extension_no_permit_reason(project_file)))
   }
-  let file = declaration.file.as_str()
-  guard !is_absolute_extension_file(file) else {
-    return NoRead(FileRefused(extension_absolute_file_reason(file)))
+  guard !declaration.file.is_absolute() else {
+    return NoRead(
+      FileRefused(extension_absolute_file_reason(declaration.file.as_str())),
+    )
   }
   CheckFile
 }

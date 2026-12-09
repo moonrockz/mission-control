@@ -142,8 +142,6 @@ pub fn inspect_workspace_knowledge(@app.WorkspaceId, FolderPath, DomainWorkspace
 
 pub fn intent_projection_to_wire(@app.WorkspaceId, @intent.IntentProjection) -> @app.WorkspaceIntent
 
-pub fn is_absolute_extension_file(String) -> Bool
-
 pub fn is_diagnostic_self_traffic(String) -> Bool
 
 pub fn is_physical_path_within_root(FolderPath, FolderPath) -> Bool
