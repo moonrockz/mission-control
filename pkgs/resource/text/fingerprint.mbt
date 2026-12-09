@@ -107,6 +107,12 @@ pub impl Show for Fingerprint with fn output(self, logger) {
 }
 
 ///|
+/// The FNV-1a hash `hash` after the byte `byte`.
+fn fnv1a64_step(hash : UInt64, byte : UInt64) -> UInt64 {
+  (hash ^ byte) * FNV64_PRIME
+}
+
+///|
 /// The 64-bit FNV-1a fingerprint of the text of a document, over its UTF-8
 /// bytes, such as `fnv1a64:9f3c0a17b2d44e01`.
 ///
@@ -118,26 +124,25 @@ pub fn fingerprint(text : DocumentText) -> Fingerprint {
   for ch in text.as_str() {
     let cp = ch.to_int().reinterpret_as_uint().to_uint64()
     let cp = if cp >= 0xD800UL && cp <= 0xDFFFUL { 0xFFFDUL } else { cp }
-    let bytes : Array[UInt64] = if cp <= 0x7FUL {
-      [cp]
+    // Each byte goes into the hash without a list of the bytes, because this
+    // loop runs one time for each character of each document.
+    hash = if cp <= 0x7FUL {
+      fnv1a64_step(hash, cp)
     } else if cp <= 0x7FFUL {
-      [0xC0UL | (cp >> 6), 0x80UL | (cp & 0x3FUL)]
+      hash
+      |> fnv1a64_step(0xC0UL | (cp >> 6))
+      |> fnv1a64_step(0x80UL | (cp & 0x3FUL))
     } else if cp <= 0xFFFFUL {
-      [
-        0xE0UL | (cp >> 12),
-        0x80UL | ((cp >> 6) & 0x3FUL),
-        0x80UL | (cp & 0x3FUL),
-      ]
+      hash
+      |> fnv1a64_step(0xE0UL | (cp >> 12))
+      |> fnv1a64_step(0x80UL | ((cp >> 6) & 0x3FUL))
+      |> fnv1a64_step(0x80UL | (cp & 0x3FUL))
     } else {
-      [
-        0xF0UL | (cp >> 18),
-        0x80UL | ((cp >> 12) & 0x3FUL),
-        0x80UL | ((cp >> 6) & 0x3FUL),
-        0x80UL | (cp & 0x3FUL),
-      ]
-    }
-    for byte in bytes {
-      hash = (hash ^ byte) * FNV64_PRIME
+      hash
+      |> fnv1a64_step(0xF0UL | (cp >> 18))
+      |> fnv1a64_step(0x80UL | ((cp >> 12) & 0x3FUL))
+      |> fnv1a64_step(0x80UL | ((cp >> 6) & 0x3FUL))
+      |> fnv1a64_step(0x80UL | (cp & 0x3FUL))
     }
   }
   let digits = "0123456789abcdef"

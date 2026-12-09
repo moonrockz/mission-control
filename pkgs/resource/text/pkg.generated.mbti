@@ -63,7 +63,6 @@ pub fn Anchor::equal(Self, Self) -> Bool
 pub fn Anchor::not_equal(Self, Self) -> Bool
 pub fn Anchor::to_repr(Self) -> @debug.Repr
 
-#derive(Eq, @debug.Debug)
 pub struct DocumentText {
   // private fields
 }
@@ -79,6 +78,8 @@ pub fn DocumentText::position_of(Self, line~ : Int32, utf16_column~ : Int32) -> 
 pub fn DocumentText::slice(Self, TextRange) -> String raise RangeError
 pub fn DocumentText::to_repr(Self) -> @debug.Repr
 pub fn DocumentText::utf16_offset(Self, Int32) -> Int32 raise RangeError
+pub impl Eq for DocumentText
+pub impl @debug.Debug for DocumentText
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct Fingerprint {

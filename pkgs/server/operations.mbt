@@ -56,6 +56,10 @@ priv struct App {
   dictionary_locks : Map[@app.WorkspaceId, @async.Mutex]
   /// Lock serializing configuration file read-modify-write calls.
   config_write_lock : @async.Mutex
+  /// One request at a time builds resource views, for all the workspaces of
+  /// the server, because the builds share one processor thread. See
+  /// `App::prebuild_request_views`.
+  view_build_lock : @async.Mutex
   /// Per-workspace locks: the server appends to the logs of the comments of one
   /// workspace one command at a time.
   comments_locks : Map[@app.WorkspaceId, @async.Mutex]
@@ -185,6 +189,7 @@ fn App::App(
     lock: @async.Mutex(),
     dictionary_locks: Map([]),
     config_write_lock: @async.Mutex(),
+    view_build_lock: @async.Mutex(),
     comments_locks: Map([]),
     last_id: None,
     random,

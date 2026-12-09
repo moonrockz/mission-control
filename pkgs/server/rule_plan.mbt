@@ -442,7 +442,7 @@ async fn App::read_rule_plan(
     }
   }
 
-  let shared_views = prebuild_request_views(
+  let shared_views = self.prebuild_request_views(
     request.workspace.workspace,
     loaded_base,
   )

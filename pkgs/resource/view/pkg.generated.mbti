@@ -113,7 +113,6 @@ pub fn ViewError::not_equal(Self, Self) -> Bool
 pub fn ViewError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
-#derive(Eq, @debug.Debug)
 pub struct Classification {
   // private fields
 }
@@ -140,6 +139,8 @@ pub fn Classification::value_of(Self, Target, FactKey) -> String?
 pub fn Classification::values_of(Self, Target, FactKey) -> ReadOnlyArray[String]
 pub fn Classification::with_fact(Self, Fact, FactOrigin, asserted? : Bool) -> Self
 pub fn Classification::without_key(Self, FactKey) -> Self
+pub impl Eq for Classification
+pub impl @debug.Debug for Classification
 
 #derive(Eq, @debug.Debug)
 pub struct ClassifierInput {
@@ -424,7 +425,6 @@ pub fn ProviderRegistry::provider_for_path(Self, String) -> &StructureProvider?
 pub fn ProviderRegistry::provider_for_workspace_path(Self, @resource.WorkspacePath) -> &StructureProvider?
 pub fn ProviderRegistry::with_provider(Self, &StructureProvider) -> Self raise RegistryError
 
-#derive(Eq, @debug.Debug)
 pub struct ResourceView {
   // private fields
 }
@@ -450,6 +450,8 @@ pub fn ResourceView::to_repr(Self) -> @debug.Repr
 pub fn ResourceView::trusted_by(Self, FactOrigin) -> Self
 pub fn ResourceView::value_of(Self, Target, FactKey) -> String?
 pub fn ResourceView::values_of(Self, Target, FactKey) -> ReadOnlyArray[String]
+pub impl Eq for ResourceView
+pub impl @debug.Debug for ResourceView
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub(all) enum Selector {

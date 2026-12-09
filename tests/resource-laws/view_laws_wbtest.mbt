@@ -592,3 +592,237 @@ test "law: TRUST-1 preorder, trusted_by distributivity and idempotence, and untr
     max_size=32U,
   )
 }
+
+///|
+/// The values of `key` for `target` from a scan of `entries`, in order.
+fn scanned_values(
+  entries : ReadOnlyArray[@view.FactEntry],
+  target : @view.Target,
+  key : @view.FactKey,
+) -> ReadOnlyArray[String] {
+  let values : Array[String] = []
+  for entry in entries {
+    let fact = entry.fact()
+    if fact.target() == target &&
+      fact.key() == key &&
+      !values.contains(fact.value()) {
+      values.push(fact.value())
+    }
+  }
+  values.sort_by((a, b) => a.compare(b))
+  ReadOnlyArray::from_array(values)
+}
+
+///|
+/// The ranges of `key` in the part `part` from a scan of `entries`, in the
+/// order of the range and then of the value.
+fn scanned_ranges(
+  entries : ReadOnlyArray[@view.FactEntry],
+  part : @view.PartKey,
+  key : @view.FactKey,
+) -> ReadOnlyArray[(@text.TextRange, String)] {
+  let ranges : Array[(@text.TextRange, String)] = []
+  for entry in entries {
+    let fact = entry.fact()
+    if fact.target() is Within(in_part, range) &&
+      in_part == part &&
+      fact.key() == key {
+      ranges.push((range, fact.value()))
+    }
+  }
+  ranges.sort_by((a, b) => {
+    let by_range = a.0.compare(b.0)
+    if by_range != 0 {
+      by_range
+    } else {
+      a.1.compare(b.1)
+    }
+  })
+  ReadOnlyArray::from_array(ranges)
+}
+
+///|
+test "law: each query of a classification agrees with a scan of its fact entries" {
+  @expect.for_all(
+    (seeds : (UInt32, UInt32, UInt32)) => {
+      let subject = v_subject("docs/queries.md")
+      let (text, outline) = gen_outline(seeds.0)
+      let fp = @text.fingerprint(text)
+      let merged = gen_classification(seeds.0, subject, fp, outline)
+        .merge(gen_classification(seeds.1, subject, fp, outline))
+        .merge(gen_classification(seeds.2, subject, fp, outline))
+      let observer = gen_origin(seeds.2 >> 7)
+      let removed = v_fkey(
+        sample_keys[pick(seeds.1 >> 9, sample_keys.length())],
+      )
+      let added = gen_fact_for(seeds.2 >> 3, outline)
+      // Each function that makes a classification from a different one.
+      let classifications = [
+        merged,
+        merged.trusted_by(observer),
+        merged.without_key(removed),
+        merged.with_fact(added, gen_origin(seeds.0 >> 13)),
+      ]
+      @expect.expect_all(s => {
+        for classification in classifications {
+          let entries = classification.fact_entries()
+          let targets : Array[@view.Target] = [Whole]
+          for part in outline.all_parts() {
+            targets.push(Part(part.key()))
+            // A range that has a fact in one classification has none in a
+            // different one.
+            if part.selector() is TextSpan(span) {
+              targets.push(Within(part.key(), span))
+            }
+          }
+          for entry in merged.fact_entries() {
+            if !targets.contains(entry.fact().target()) {
+              targets.push(entry.fact().target())
+            }
+          }
+          for key_text in sample_keys {
+            let key = v_fkey(key_text)
+            for target in targets {
+              let values = scanned_values(entries, target, key)
+              s.expect(classification.values_of(target, key)).to_equal(values)
+              s
+              .expect(classification.value_of(target, key))
+              .to_equal(values.get(0))
+              for value in sample_values {
+                let origins : ReadOnlyArray[@view.FactOrigin] = match
+                  entries.search_by(entry => {
+                    entry.fact() == @view.Fact(target~, key~, value~)
+                  }) {
+                  Some(index) => entries[index].origins()
+                  None => []
+                }
+                s
+                .expect(classification.origins_of(target, key, value))
+                .to_equal(origins)
+                s
+                .expect(classification.has_fact(target, key, value))
+                .to_equal(!origins.is_empty())
+              }
+            }
+            for part in outline.all_parts() {
+              s
+              .expect(classification.ranges_in(part.key(), key))
+              .to_equal(scanned_ranges(entries, part.key(), key))
+            }
+          }
+        }
+      })
+    },
+    seed=0x2600_0001UL,
+    count=48U,
+    max_size=32U,
+  )
+}
+
+///|
+test "law: a query does not change a classification or a view" {
+  @expect.for_all(
+    (seeds : (UInt32, UInt32)) => {
+      let subject = v_subject("docs/kept.md")
+      let (text, outline) = gen_outline(seeds.0)
+      let fp = @text.fingerprint(text)
+      let read = gen_classification(seeds.1, subject, fp, outline)
+      let not_read = gen_classification(seeds.1, subject, fp, outline)
+      let observer = gen_origin(seeds.1 >> 7)
+      let classifier = @view.FnClassifier(name="facts", run=input => {
+        [gen_fact_for(seeds.1, input.outline())]
+      })
+      let build = () => {
+        @view.build_view(subject~, text~, outline~, classifiers=[
+          (classifier, PolicyRoot),
+        ])
+      }
+      let view_read = build()
+      let view_not_read = build()
+      // The queries make the classification and the view keep the data that
+      // makes the next query fast.
+      for key_text in sample_keys {
+        let key = v_fkey(key_text)
+        ignore(read.values_of(Whole, key))
+        for part in outline.all_parts() {
+          ignore(read.ranges_in(part.key(), key))
+          ignore(
+            view_read.trusted_by(observer).values_of(Part(part.key()), key),
+          )
+        }
+      }
+      @expect.expect_all(s => {
+        s.expect(read).to_equal(not_read)
+        s.expect(@debug.to_string(read)).to_equal(@debug.to_string(not_read))
+        s.expect(view_read).to_equal(view_not_read)
+        s
+        .expect(@debug.to_string(view_read))
+        .to_equal(@debug.to_string(view_not_read))
+        // The view gives the same trusted view for each call, and it is equal
+        // to the trusted view of a view that got no call before.
+        s
+        .expect(view_read.trusted_by(observer))
+        .to_equal(view_not_read.trusted_by(observer))
+        s
+        .expect(view_read.trusted_by(observer).fact_entries())
+        .to_equal(
+          view_read.classification().trusted_by(observer).fact_entries(),
+        )
+      })
+    },
+    seed=0x2600_0002UL,
+    count=48U,
+    max_size=32U,
+  )
+}
+
+///|
+test "law: a view gives for each origin the trusted view of that origin, at each call" {
+  @expect.for_all(
+    (seeds : (UInt32, UInt32)) => {
+      let subject = v_subject("docs/origins.md")
+      let (text, outline) = gen_outline(seeds.0)
+      // One classifier for each origin, so that the origins see different
+      // facts.
+      let classifiers : Array[(&@view.Classifier, @view.FactOrigin)] = []
+      for index, origin in sample_origins {
+        let bits = seeds.1 ^ (index.reinterpret_as_uint() * 0x9e37_79b9U)
+        classifiers.push(
+          (
+            @view.FnClassifier(name="facts-\{index}", run=input => {
+              [gen_fact_for(bits, input.outline())]
+            }),
+            origin,
+          ),
+        )
+      }
+      let view = @view.build_view(
+        subject~,
+        text~,
+        outline~,
+        classifiers=classifiers[:],
+      )
+      @expect.expect_all(s => {
+        // The second turn reads the views that the first turn made.
+        for _ in 0..<2 {
+          for origin in permute(sample_origins, seeds.0 >> 3) {
+            let trusted = view.trusted_by(origin)
+            let expected = view.classification().trusted_by(origin)
+            s.expect(trusted.classification()).to_equal(expected)
+            s.expect(trusted.fact_entries()).to_equal(expected.fact_entries())
+            s.expect(trusted.subject()).to_equal(view.subject())
+            s.expect(trusted.fingerprint()).to_equal(view.fingerprint())
+            s.expect(trusted.outline()).to_equal(view.outline())
+            // The trusted view of a trusted view has the same facts.
+            s
+            .expect(trusted.trusted_by(origin).fact_entries())
+            .to_equal(expected.fact_entries())
+          }
+        }
+      })
+    },
+    seed=0x2600_0003UL,
+    count=48U,
+    max_size=32U,
+  )
+}

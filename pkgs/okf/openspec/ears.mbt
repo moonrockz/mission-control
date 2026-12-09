@@ -125,8 +125,9 @@ fn parse_problem(error : @ears.ParseError) -> String {
 /// changes are not checked.
 fn check_not_ears(
   ctx : @okf.ValidationContext,
-  dialects : ArrayView[&@ears.Dialect],
+  models : SpecModels,
 ) -> Array[@okf.Issue] {
+  let dialects = models.dialects()
   let out = []
   let report = (bundle : @okf.Bundle, doc : @okf.Document, r : Requirement) => {
     for d in r.sentence_diagnostics {
@@ -161,9 +162,7 @@ fn check_not_ears(
     let archived = pair.1.metadata().text("state").bind(ChangeState::parse)
       is Some(Archived)
     guard !archived else { continue }
-    guard model_of(ctx, pair.0, pair.1, dialects) is Some(model) else {
-      continue
-    }
+    guard model_of(ctx, pair.0, pair.1, models) is Some(model) else { continue }
     for r in all_requirements(model) {
       report(pair.0, pair.1, r)
     }
