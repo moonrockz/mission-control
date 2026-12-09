@@ -4,7 +4,7 @@
 
 See [proposal.md](proposal.md) for motivation and scope.
 
-Mission Control is a MoonBit monorepo (`0.8.0`, pre-1.0) built across four targets (`wasm`, `wasm-gc`, `js`, `native`; `apps/web` is `js`-only). Four surfaces share one wire contract package (`pkgs/contracts/app`):
+Mission Control is a MoonBit monorepo (pre-1.0; `0.8.0` when this change was written, `0.12.0` when it was rebased onto `main` on 2026-12-09) built across four targets (`wasm`, `wasm-gc`, `js`, `native`; `apps/web` is `js`-only). Four surfaces share one wire contract package (`pkgs/contracts/app`):
 
 - `pkgs/server` handles SignalR hub RPC commands, broadcasts events, and serves HTTP control routes (`/control/call`, `/control/link`, `/control/code`, `/control/status`).
 - `apps/web` is a Rabbita web UI that calls `@proton_client.Client` using `@app.*` typed commands and events. It has zero hand-written JSON decoders for contract types. Its compiled JavaScript bundle is embedded directly into `pkgs/server/ui/bundle.mbt` via `mise run web:bundle`.
@@ -215,7 +215,7 @@ flowchart LR
 
 - **Server ↔ Web UI**: always ship in the same binary (`pkgs/server/ui/bundle.mbt` served at `/app.js`). An older browser tab from a previous server restart already receives a 403 session invalidation and reloads `/app.js` from the new server. No mixed-version window exists.
 - **CLI ↔ Server & Desktop Host ↔ Server**: all workspace modules publish together at one version. If a user upgrades `mission-control` while an older instance server is still running (or runs an older desktop binary against a newer CLI server before `mission-control desktop update`), stopping the older server with `mission-control stop` and updating the desktop app resolves the mismatch.
-- **Pre-1.0 policy**: at `0.8.0`, breaking wire changes are permitted (`feat(contracts)!:`). Refusing old `"kind"`/`"state"`/`"failure"` and derived-array encodings immediately keeps decoders small, prevents silent acceptance of stale fixtures, and satisfies the legacy-refusal test requirement.
+- **Pre-1.0 policy**: before 1.0, breaking wire changes are permitted (`feat(contracts)!:`). Refusing old `"kind"`/`"state"`/`"failure"` and derived-array encodings immediately keeps decoders small, prevents silent acceptance of stale fixtures, and satisfies the legacy-refusal test requirement.
 
 **Alternatives considered:**
 
@@ -244,7 +244,7 @@ In `apps/cli/output/decode.mbt`:
 
 `pkgs/server/core/server_record.mbt` currently writes `server.json` with `"format": 1`, `"state": "running"|"failed"`, and `"failure": "port_in_use"|"bad_project_file"|"other"`.
 
-**Decision**: because Mission Control is still pre-release (`0.8.0`), migrate `ServerRecord` and `StartFailure` in `server.json` to wrapper form **in place while keeping `record_format = 1`** (no bump to `format = 2` and no legacy `"state"`/`"failure"` read branch):
+**Decision**: because Mission Control is still pre-release, migrate `ServerRecord` and `StartFailure` in `server.json` to wrapper form **in place while keeping `record_format = 1`** (no bump to `format = 2` and no legacy `"state"`/`"failure"` read branch):
 
 - Running: `{"format":1,"record":{"Running":{"port":3090,"version":"0.8.0","secret":"..."}}}`
 - Failed: `{"format":1,"record":{"Failed":{"at":"...","failure":{"PortInUse":3090}}}}` (or `{"BadProjectFile":{"path":...,"message":...}}` / `{"Other":...}`)

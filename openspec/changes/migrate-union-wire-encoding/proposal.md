@@ -2,7 +2,7 @@
 
 ## Why
 
-Mission Control currently encodes discriminated unions in JSON as flat objects with a lower-case discriminator field such as `{"kind": "on_line", "line": "main", "revision": "..."}` or `{"state": "running", ...}`, and encodes unit enums as lower-case strings such as `"desktop"`. This conflicts with the union encoding rule in `CODING_STANDARDS.md`, which requires wrapper-object encoding using exact MoonBit constructor names (`{"OnLine": {"line": "main", "revision": "..."}}` and `"Archived"`) and forbids `"kind"` or `"type"` discriminator fields in union payloads. Because Mission Control is pre-1.0 (`0.8.0`), migrating every wire and JSONL union codec now establishes one consistent wire format before any 1.0 compatibility commitment begins.
+Mission Control currently encodes discriminated unions in JSON as flat objects with a lower-case discriminator field such as `{"kind": "on_line", "line": "main", "revision": "..."}` or `{"state": "running", ...}`, and encodes unit enums as lower-case strings such as `"desktop"`. This conflicts with the union encoding rule in `CODING_STANDARDS.md`, which requires wrapper-object encoding using exact MoonBit constructor names (`{"OnLine": {"line": "main", "revision": "..."}}` and `"Archived"`) and forbids `"kind"` or `"type"` discriminator fields in union payloads. Because Mission Control is pre-1.0, migrating every wire and JSONL union codec now establishes one consistent wire format before any 1.0 compatibility commitment begins.
 
 ## What Changes
 
@@ -33,7 +33,7 @@ Mission Control currently encodes discriminated unions in JSON as flat objects w
   - `pkgs/okf/packs/rego_input.mbt` (OPA Rego policy input read by user-written Rego rules)
   - `pkgs/rdf/jsonld.mbt` and `apps/web/state/mockup.mbt` (`ConceptCard::to_json_ld`, W3C JSON-LD 1.1)
   - `pkgs/rego/builtins/rand_uuid_template.mbt` (OPA Rego AST JSON format)
-- Edits to `CODING_STANDARDS.md` and `.agents/skills/code-review/SKILL.md` (already updated on branch `t3/document-traits-scoring`).
+- Edits to `CODING_STANDARDS.md` and `.agents/skills/code-review/SKILL.md` (the union encoding rule is already on `main`).
 - Changes to `apps/cli/output` `finding`, `rule`, and `doctor.check` records, which keep their lower-case CLI strings (`severity`, `status`) and flat `subject`/`bundle`/`path` layout.
 
 ## Capabilities
@@ -49,9 +49,9 @@ Mission Control currently encodes discriminated unions in JSON as flat objects w
 
 ## Tracking
 
-- Branch: `t3/union-encoding-migration`
+- Issue: #129
+- Branch: `feat/union-wrapper-encoding` (rebased from `t3/union-encoding-migration` on 2026-12-09)
 - Commit convention: `feat(contracts)!:` (pre-1.0 breaking wire change)
-- Beads (bd) issue IDs: to be assigned before apply.
 
 ## Impact
 

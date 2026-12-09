@@ -2,7 +2,6 @@
 
 ## 1. Contract payload-carrying union codecs and README (`pkgs/contracts/app`)
 
-<!-- Beads issue ID: assign before apply -->
 
 - [x] 1.1 Add package-private wrapper-object union helpers (`union_variant`, `expect_union_object`, exact constructor name matcher) in `pkgs/contracts/app` and migrate `workspace.mbt` payload enums (`Position`, `UnavailableReason`, `ProjectWorkspaces`, `AddedTarget`); verify with `moon test -p moonrockz/mission-control-contracts/app` across all 4 targets.
 - [x] 1.2 Migrate `bundles.mbt` payload enums (`BundleKind`, `BundleContainer`, `BundleLocation`, `BundleStatus`) and add wrapper-form `ToJson`/`FromJson` for `DiscoveryLimit`; verify with `moon test -p moonrockz/mission-control-contracts/app`.
@@ -13,7 +12,6 @@
 
 ## 2. Unit-only enums, derived `suberror`s, and non-JSON boundary decoupling
 
-<!-- Beads issue ID: assign before apply -->
 
 - [x] 2.1 Migrate `Channel` in `pkgs/contracts/contract.mbt` and all 28 unit-only enums in `pkgs/contracts/app` (see [design.md — WIRE-1](design.md#wire-1-wrapper-object-json-grammar-and-shared-codec-helpers)) to exact MoonBit constructor names while keeping `Channel::name()` and `wire_name()`/`of_wire_name()` helpers intact for CLI, TOML, and DOM callers; verify with `moon test -p moonrockz/mission-control-contracts` and `moon test -p moonrockz/mission-control-contracts/app`.
 - [x] 2.2 Replace `#derive(ToJson, FromJson)` on all remaining 17 `suberror` types in `pkgs/contracts/app` (`instance.mbt`, `project.mbt`, `workspace.mbt`, `sources.mbt`, `bundles.mbt`) with wrapper-object `ToJson`/`FromJson` codecs (`{"Ctor": payload}` and `"NoWorkspace"`); verify with `moon test -p moonrockz/mission-control-contracts/app`.
@@ -22,7 +20,6 @@
 
 ## 3. CLI JSONL codecs, versioned JSON Schemas, and draft-07 `oneOf` law checks
 
-<!-- Beads issue ID: assign before apply -->
 
 - [x] 3.1 Update `RecordType::version()` in `apps/cli/output/record.mbt` (`workspace` → `0.2.0`, `project` → `0.2.0`, `workspace.source` → `0.3.0`, `workspace.source.problem` → `0.3.0`), update `apps/cli/output/encode.mbt` to emit `"problem": wp.problem.to_json()` for `WorkspaceSourceProblem`, and update `apps/cli/output/decode.mbt` to decode `role`, `access`, `trust`, `location`, `refusal`, `problem`, `position`, and `folder` via `@json.from_json`; verify with `moon test -p moonrockz/mission-control-cli/output`.
 - [x] 3.2 Add new draft-07 JSON Schema files `apps/cli/schemas/workspace/0.2.json`, `apps/cli/schemas/project/0.2.json`, `apps/cli/schemas/workspace.source/0.3.json`, and `apps/cli/schemas/workspace.source.problem/0.3.json`, keep all earlier `0.1.json` and `0.2.json` files unchanged, and update `apps/cli/schemas/README.md`; verify `git diff` shows zero edits to older schema files.
@@ -31,14 +28,12 @@
 
 ## 4. On-disk `server.json` wrapper migration (`pkgs/server/core`)
 
-<!-- Beads issue ID: assign before apply -->
 
 - [x] 4.1 Migrate `ServerRecord` and `StartFailure` in `pkgs/server/core/server_record.mbt` to wrapper form (`{"format":1,"record":{"Running":{...}}}` and `{"format":1,"record":{"Failed":{"at":...,"failure":...}}}`) while keeping `record_format = 1` (no format bump, pre-release) and preserving `NewerFormat` detection; verify with `moon test -p moonrockz/mission-control-server/core`.
 - [x] 4.2 Update `pkgs/server/core/access_test.mbt` and server tests for wrapper-form `server.json` round-trips, and add tests confirming legacy `"state"`/`"failure"` records are rejected as `Damaged`; verify with `moon test -p moonrockz/mission-control-server/core` and `moon test -p moonrockz/mission-control-server`.
 
 ## 5. Embedded web UI bundle, external-format annotations, and system integration
 
-<!-- Beads issue ID: assign before apply -->
 
 - [x] 5.1 Verify external-format doc comments name their external standard in `pkgs/okf/packs/rego_input.mbt` (OPA Rego policy input), `pkgs/rdf/jsonld.mbt` and `apps/web/state/mockup.mbt` (W3C JSON-LD 1.1), and `pkgs/rego/builtins/rand_uuid_template.mbt` (OPA Rego AST JSON); verify none of their output formats changed.
 - [x] 5.2 Regenerate `pkgs/server/ui/bundle.mbt` via `mise run web:bundle` (never edit by hand) and update any affected assertions in `apps/web/`, `pkgs/server/`, and `tests/workspace-acceptance/`; verify with `mise run validate` and `moon test`.
