@@ -35,6 +35,9 @@ The owner made these decisions.
 * [The order of the projects](/decisions/0018-the-order-of-the-projects.md) - Five projects, from a read-only shell and Home to the improvement loop.
 * [Home opens on Today](/decisions/0021-home-opens-on-today.md) - Home opens on the work that needs the person and the health of the runs in flight, not on a list of products.
 * [Each AI step selects its model](/decisions/0022-each-ai-step-selects-its-model.md) - Each stage or step that an AI agent does has a default model, and lists of allowed and excluded models limit the choice.
+* [Review is a view of Delivery](/decisions/0023-review-is-a-view-of-delivery.md) - Review has no item in the strip, and Delivery switches between Build and Review.
+* [The keys of the strip follow its order](/decisions/0024-the-keys-of-the-strip-follow-its-order.md) - The keys 1 to 7 select the items of the strip in their order from the top.
+* [The server derives the runs](/decisions/0025-the-server-derives-the-runs.md) - The server reads Git, the changes and GitHub in parallel, and calculates the convergence numbers itself.
 
 ## Proposals
 
