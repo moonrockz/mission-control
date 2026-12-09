@@ -198,7 +198,11 @@ The defaults are estimates. Task 1.3 measures a guest of the Extism JavaScript k
 
 ### LIM-2. An engine that does not enforce a limit loads nothing
 
-The host reads `bounds()` of the engine one time. When one of the three is `NotEnforced`, each load gives the reason that the load failed. A later engine or a later target that cannot stop a loop must not run a module of a repository.
+The host reads `bounds()` of the engine one time, at its first load, so a run that loads no extension starts no engine. When one of the three is `NotEnforced`, each load gives the reason that the load failed. A later engine or a later target that cannot stop a loop must not run a module of a repository.
+
+The answer of the engine is for the system, and not for one call. When the thread that watches the deadline of a call does not start, `moonrockz/extism@0.3.1` runs that call with no time limit and reports nothing, and the host cannot see it. The code review of this change found this. It is follow-up work for that repository, and issue #106 has it.
+
+A load runs the start section of a module. The host library runs the start of the guest runtime (`_initialize` and `__wasm_call_ctors`) in the first call of an instance. A failure there is thus a failed call and not a failed load, and a limit there has the cause of that limit.
 
 ### INST-1. One call port for each rule layer of each rule plan
 

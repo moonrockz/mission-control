@@ -92,9 +92,20 @@ it. A wrong value is a warning, and the command uses `deny`.
 
 The permit is for the machine, not for one project. With `allow`, each project that
 you open loads the modules that it declares. Give it on a machine where you trust
-each repository that you open, such as a CI job for one repository. On other
-machines, declare the extension in the user file. A `sha256` in the user file makes
-sure that the module is the one that you reviewed.
+each repository that you open, such as a CI job for one repository.
+
+On other machines, keep `deny` and declare an extension that you reviewed in the user
+file, with a name that no file of a project declares. A `sha256` in the user file
+makes sure that the module is the one that you reviewed. A table with a key from a
+file of a project stays a declaration of the project, also when the user file has
+the same table, so the user file cannot make an extension of a project trusted.
+
+A server keeps the permit that the command read when it started the server. A
+server in the background that you start with the variable in the environment keeps
+`allow` for each workspace that you open later, until `mission-control stop`. A
+change of the permit in the user file reaches a server only after you stop it and
+start it again. `mission-control serve` prints the warnings of the permit on
+standard error; for a server in the background they are in its log.
 
 ## The programs that have a host
 
