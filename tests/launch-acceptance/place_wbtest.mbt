@@ -88,6 +88,8 @@ priv struct Place {
   mut agent_turn_result : (Int32, String, String)?
   /// The last resource view that a view of the scenario read.
   mut resource_view : @app.ResourceViewReply?
+  /// The last scorecard that a view of the scenario read.
+  mut scorecard : @app.ScorecardReply?
 }
 
 ///|
@@ -142,6 +144,7 @@ async fn with_place(
       answer: None,
       agent_turn_result: None,
       resource_view: None,
+      scorecard: None,
     }
     let failure = try run(place) catch {
       error => Some(error)
