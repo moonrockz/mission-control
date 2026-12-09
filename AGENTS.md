@@ -69,7 +69,7 @@ All MoonBit architecture, domain modeling, error handling, testing, property-bas
 The software factory is the guidance, the skills, the agents and the automation of this repository. [SOFTWARE_FACTORY.md](SOFTWARE_FACTORY.md) is its map, and it is the single source of truth for the delivery flows. Change the rules of a flow in that file. When a requirement or a scenario of `tooling/software-factory` in `openspec/specs/` also states the rule, change it in the same pull request.
 
 - The standard flow is the default: one change, one branch, one pull request.
-- A campaign is a group of related changes that you deliver together. At the start of a campaign, ask the user if it uses the campaign flow: one requirements pull request, one integration pull request for each landing wave, one release pull request, narrowed checks on the working branches, and `Strict` checks at the landing. When the answer is yes, propose the wave plan for the owner to approve. Do not select that flow without an answer.
+- A campaign is a group of related changes that you deliver together. At the start of a campaign, ask the user if it uses the campaign flow: one requirements pull request for the first wave, one integration pull request for each landing wave, one release pull request, narrowed checks on the working branches, and `Strict` checks at the landing. When the answer is yes, propose the wave plan for the owner to approve. Do not select that flow without an answer.
 - When no user is available, decide with the metrics rule in that file.
 
 ## Design conversations
