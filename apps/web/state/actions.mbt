@@ -859,12 +859,12 @@ pub fn Action::enabled(self : Action, model : Model) -> Bool {
     | ToggleVoiceNarration(_) => true
     OpenAgentSessions | ToggleAgentDrawer =>
       model.connection is Connected && model.open_project() is Some(_)
-    EnlistAgent
-    | EnlistDocument(..)
-    | EnlistFinding(..)
-    | EnlistDictionary(..)
-    | EnlistRulePack(..) =>
+    EnlistAgent | EnlistDocument(..) | EnlistFinding(..) | EnlistRulePack(..) =>
       model.connection is Connected && model.active_workspace_ref() is Some(_)
+    EnlistDictionary(graph_id~, ..) =>
+      model.connection is Connected &&
+      model.active_workspace_ref() is Some(_) &&
+      dictionary_graph_is_writable(model.active_live_dictionary(), graph_id)
     SetPrimarySidebar(_) => model.window is Wide
     ToggleNavigationPane(_)
     | ToggleInspectorPane(_)

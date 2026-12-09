@@ -218,6 +218,19 @@ fn proposal_to_dto(p : @agents_core.Proposal) -> @app.AgentProposalDto {
 }
 
 ///|
+fn target_workspace_id_of_dto(target : @app.AgentActionTargetDto) -> String {
+  match target {
+    WorkspaceTarget(workspace_id~)
+    | DocumentPath(workspace_id~, ..)
+    | ResourceTarget(workspace_id~, ..)
+    | PartRange(workspace_id~, ..)
+    | FindingRef(workspace_id~, ..)
+    | DictionaryTarget(workspace_id~, ..)
+    | RulePackTarget(workspace_id~, ..) => workspace_id
+  }
+}
+
+///|
 fn subject_ref_from_target_dto(
   target : @app.AgentActionTargetDto,
   workspace_id : String,
@@ -291,29 +304,77 @@ fn target_dto_from_subject_ref(
 }
 
 ///|
+/// The canonical workspace-relative file path for the writable local workspace
+/// Data Dictionary graph (`urn:mc:dict:local`).
+let local_dictionary_rel_path : String = ".mission-control/dictionary/local.ttl"
+
+///|
+/// The canonical graph identity for the writable in-tree workspace dictionary.
+let local_dictionary_graph_id : String = "urn:mc:dict:local"
+
+///|
 /// Resolves the authorized relative workspace file path for a subject target.
-/// For `DictionaryTarget(graph_id~)`, URIs and URNs (containing `:`) refer to
-/// logical RDF graph IRIs and bind to `.mission-control/dictionary/local.ttl`
-/// rather than being treated as filesystem paths (preventing Windows ADS names).
-fn authorized_rel_path_of_subject(target : @agents_core.SubjectRef) -> String? {
+///
+/// For `DictionaryTarget(graph_id~)`:
+/// - `None`, empty string, or `"urn:mc:dict:local"` resolves to
+///   `.mission-control/dictionary/local.ttl` (provided the local graph is not
+///   marked `ReadOnly` in `dict`).
+/// - Any other graph identity containing `:` (such as a mounted dictionary URN
+///   `urn:mc:dict:mount:<name>`, a read-only knowledge bundle graph URN, an
+///   unknown IRI, or a Windows ADS path) is explicitly refused instead of being
+///   silently retargeted to `.mission-control/dictionary/local.ttl`.
+/// - Relative paths without `:` are returned verbatim for standard path and
+///   scope validation.
+fn resolve_authorized_rel_path_of_subject(
+  target : @agents_core.SubjectRef,
+  dict~ : @app.WorkspaceDictionary? = None,
+) -> Result[String, String] {
   match target {
-    DocumentPath(path~, ..) => Some(path)
-    PartRange(path~, ..) => Some(path)
-    FindingRef(document_path~, ..) => Some(document_path)
+    DocumentPath(path~, ..) => Ok(path)
+    PartRange(path~, ..) => Ok(path)
+    FindingRef(document_path~, ..) => Ok(document_path)
     DictionaryTarget(graph_id~, ..) =>
       match graph_id {
+        None => Ok(local_dictionary_rel_path)
         Some(raw) => {
           let trimmed = raw.trim().to_owned()
-          if trimmed.is_empty() || trimmed.contains(":") {
-            Some(".mission-control/dictionary/local.ttl")
+          if trimmed.is_empty() || trimmed == local_dictionary_graph_id {
+            if dict is Some(d) {
+              for g in d.graphs {
+                if g.id == local_dictionary_graph_id && g.access is ReadOnly {
+                  return Err(
+                    "Dictionary graph '\{g.name}' ('\{g.id}') is read-only and cannot be targeted by AuthorDataDictionary.",
+                  )
+                }
+              }
+            }
+            Ok(local_dictionary_rel_path)
+          } else if trimmed.contains(":") {
+            if dict is Some(d) {
+              for g in d.graphs {
+                if g.id == trimmed {
+                  if g.access is ReadOnly {
+                    return Err(
+                      "Dictionary graph '\{g.name}' ('\{g.id}') is read-only and cannot be targeted by AuthorDataDictionary.",
+                    )
+                  }
+                  return Err(
+                    "Dictionary graph '\{g.name}' ('\{g.id}') is not the writable in-workspace local dictionary ('\{local_dictionary_graph_id}') and cannot be targeted by AuthorDataDictionary.",
+                  )
+                }
+              }
+            }
+            Err(
+              "Dictionary graph '\{trimmed}' is not a writable local workspace dictionary graph. Target '\{local_dictionary_graph_id}' or a workspace-relative Turtle file under '.mission-control/dictionary/'.",
+            )
           } else {
-            Some(trimmed)
+            Ok(trimmed)
           }
         }
-        None => Some(".mission-control/dictionary/local.ttl")
       }
-    RulePackTarget(pack_path~, ..) => Some(pack_path)
-    Workspace(..) | ResourceId(..) => None
+    RulePackTarget(pack_path~, ..) => Ok(pack_path)
+    Workspace(..) | ResourceId(..) =>
+      Err("Session target does not authorize a concrete writable file path.")
   }
 }
 
@@ -803,21 +864,27 @@ async fn App::freeze_workspace_eval_snapshot(
 
 ///|
 /// Reads workspace dictionary graphs directly from `ws_folder` (works for both
-/// registered project workspaces and standalone CLI folder paths).
+/// registered project workspaces and standalone CLI folder paths), including
+/// configured mounts so mounted/read-only graph identities are accurately known.
 async fn App::read_dictionary_for_folder(
   self : App,
   ws_id : @app.WorkspaceId,
   ws_folder : @core.FolderPath,
   intent : @app.WorkspaceIntent,
 ) -> @app.WorkspaceDictionary noraise {
+  let cfg = answer(
+    @core.load_workspace_mounts(Some(ws_id), Some(ws_folder), self.host_env),
+    self.machine,
+  )
   let composed = answer(
     @core.compose_workspace_sources(
       ws_id,
       ws_folder,
       self.source_adapters,
       self.mount_providers,
-      ReadOnlyArray::from_array([]),
-      ReadOnlyArray::from_array([]),
+      cfg.mounts,
+      cfg.problems,
+      plan=cfg.plan,
     ),
     self.machine,
   )
@@ -883,6 +950,7 @@ async fn App::prepare_authoring_turn(
   mutation_policy : @agents_core.MutationPolicy,
   worktree_binding : @agents_core.WorktreeBinding?,
   advisory_paths : Array[@core.FolderPath],
+  allow_finding_refresh~ : Bool = false,
 ) -> (@agents_core.ContextPacket, AuthoringTurnSnapshot) raise Refusal {
   let ws_id = @app.WorkspaceId(workspace_id_str) catch {
     _ => @core.workspace_id_of(ws_folder)
@@ -938,10 +1006,26 @@ async fn App::prepare_authoring_turn(
       "Action '\{action.as_id()}' does not support target kind \{@debug.to_string(@core.agent_action_target_kind(target_dto))}.",
     )
   }
-  guard authorized_rel_path_of_subject(target) is Some(raw_rel) else {
-    raise Refusal(
-      "Action '\{action.as_id()}' requires a concrete writable workspace file target.",
-    )
+  let raw_rel = match resolve_authorized_rel_path_of_subject(target) {
+    Ok(rel) => rel
+    Err(reason) => {
+      // For DictionaryTarget URN refusals, resolve workspace dictionary graphs
+      // so the refusal names the actual read-only or mounted graph if known.
+      if target is DictionaryTarget(..) {
+        let frozen_for_err = self.freeze_workspace_eval_snapshot(
+          ws_id, ws_folder,
+        )
+        match
+          resolve_authorized_rel_path_of_subject(
+            target,
+            dict=Some(frozen_for_err.dict),
+          ) {
+          Ok(_) => raise Refusal(reason)
+          Err(detailed) => raise Refusal(detailed)
+        }
+      }
+      raise Refusal(reason)
+    }
   }
   let (clean_rel, target_abs, verified_root) = match
     verify_physical_workspace_target(ws_folder, raw_rel) {
@@ -968,6 +1052,16 @@ async fn App::prepare_authoring_turn(
     before_text = Some(utf8_text)
   }
   let frozen_eval = self.freeze_workspace_eval_snapshot(ws_id, ws_folder)
+  if target is DictionaryTarget(..) {
+    match
+      resolve_authorized_rel_path_of_subject(
+        target,
+        dict=Some(frozen_eval.dict),
+      ) {
+      Ok(_) => ()
+      Err(reason) => raise Refusal(reason)
+    }
+  }
   let extra_sections : Array[@core.ContextSection] = []
   if !advisory_paths.is_empty() {
     let lines = advisory_paths.map(p => "- \{p.to_string()}").join("\n")
@@ -1011,21 +1105,28 @@ async fn App::prepare_authoring_turn(
     ResolveFindings => {
       guard target_dto
         is FindingRef(
+          workspace_id=target_ws,
+          document_path~,
           document_fingerprint~,
           rule_id~,
           part_id_or_ordinal~,
           occurrence_index~,
-          ..
         ) else {
         raise Refusal("ResolveFindings requires a FindingRef target.")
       }
-      // Verify FindingRef fingerprint matches frozen on-disk target!
+      // Verify FindingRef fingerprint matches frozen on-disk target on initial
+      // session starts. For explicit follow-up / rebase turns on an existing
+      // session (`allow_finding_refresh == true`), re-evaluate against the
+      // latest on-disk file so "Rebase draft on latest file" and post-apply
+      // follow-ups can proceed cleanly.
       guard base_fp is Some(actual_fp) && before_text is Some(doc_text) else {
         raise Refusal(
           "FindingRef target '\{clean_rel.as_str()}' does not exist on disk.",
         )
       }
-      if !document_fingerprint.is_empty() && document_fingerprint != actual_fp {
+      let fingerprint_stale = !document_fingerprint.is_empty() &&
+        document_fingerprint != actual_fp
+      if fingerprint_stale && !allow_finding_refresh {
         raise Refusal(
           "Stale FindingRef for '\{clean_rel.as_str()}': expected fingerprint '\{document_fingerprint}', found '\{actual_fp}'.",
         )
@@ -1040,28 +1141,69 @@ async fn App::prepare_authoring_turn(
           "Could not evaluate workspace scorecard for FindingRef target '\{clean_rel.as_str()}'.",
         )
       }
-      guard @core.resolve_finding_ref_in_scorecard(
+      let refreshed_target : @app.AgentActionTargetDto = if fingerprint_stale {
+        FindingRef(
+          workspace_id=target_ws,
+          document_path~,
+          document_fingerprint=actual_fp,
+          rule_id~,
+          part_id_or_ordinal~,
+          occurrence_index~,
+        )
+      } else {
+        target_dto
+      }
+      match
+        @core.resolve_finding_ref_in_scorecard(
           sc,
           doc_text,
           rule_id~,
           part_id_or_ordinal~,
           occurrence_index~,
-        )
-        is Some(resolved_finding) else {
-        raise Refusal(
-          "FindingRef (\{rule_id}, \{part_id_or_ordinal}, #\{occurrence_index}) was not found in '\{clean_rel.as_str()}'.",
-        )
-      }
-      @core.pack_resolve_findings_context(
-        target=target_dto,
-        target_rel_path=clean_rel,
-        prompt=prompt.as_string(),
-        finding=resolved_finding,
-        full_document=doc_text,
-        extra_sections=extra_sections[:],
-        include_proposal_schema=include_schema,
-      ) catch {
-        err => raise Refusal(err.message())
+        ) {
+        Some(resolved_finding) =>
+          @core.pack_resolve_findings_context(
+            target=refreshed_target,
+            target_rel_path=clean_rel,
+            prompt=prompt.as_string(),
+            finding=resolved_finding,
+            full_document=doc_text,
+            extra_sections=extra_sections[:],
+            include_proposal_schema=include_schema,
+          ) catch {
+            err => raise Refusal(err.message())
+          }
+        None =>
+          if allow_finding_refresh {
+            let outline = extract_markdown_outline(doc_text)
+            let findings_summary = sc.findings
+              .iter()
+              .map(f => {
+                "- [\{f.rule}] \{f.message} (-\{f.points.to_string()} pts)"
+              })
+              .collect()
+              .join("\n")
+            @core.pack_document_context(
+              target=DocumentPath(
+                workspace_id=target_ws,
+                path=clean_rel.as_str(),
+              ),
+              target_rel_path=clean_rel,
+              prompt=prompt.as_string(),
+              document_content=doc_text,
+              outline=outline[:],
+              active_rules_summary="Original finding (\{rule_id}) changed or was resolved on the latest file; rebase against current workspace OKF, EARS, and Rubric rules.",
+              current_findings_summary=findings_summary,
+              extra_sections=extra_sections[:],
+              include_proposal_schema=include_schema,
+            ) catch {
+              err => raise Refusal(err.message())
+            }
+          } else {
+            raise Refusal(
+              "FindingRef (\{rule_id}, \{part_id_or_ordinal}, #\{occurrence_index}) was not found in '\{clean_rel.as_str()}'.",
+            )
+          }
       }
     }
     AuthorDataDictionary => {
@@ -1463,14 +1605,48 @@ async fn run_post_turn_authoring_verification(
             Some(fp) => fp
             None => snapshot.ws_real_root
           }
+          let action_domain : @app.AgentVerificationDomainDto = match
+            snapshot.action {
+            AuthorDataDictionary => Rdf
+            AuthorRegoRule => Rego
+            _ => Okf
+          }
           for rel in changed_paths {
             let full = @core.FolderPath::resolve(rel, eff_fp) catch {
-              _ => continue
+              _ => {
+                checks.push({
+                  id: "workspace.file_resolve",
+                  domain: action_domain,
+                  status: Failed,
+                  message: "Changed file '\{rel}' could not be resolved inside the effective checkout for domain verification.",
+                  path: Some(rel),
+                })
+                status = Failed
+                continue
+              }
             }
             let raw = @fs.read_file(full.to_string()).binary() catch {
-              _ => continue
+              err => {
+                checks.push({
+                  id: "workspace.file_read",
+                  domain: action_domain,
+                  status: Failed,
+                  message: "Changed file '\{rel}' could not be read for domain verification: \{reason_of(err)}",
+                  path: Some(rel),
+                })
+                status = Failed
+                continue
+              }
             }
             guard @core.decode_lossless_utf8(raw) is Some(text) else {
+              checks.push({
+                id: "workspace.file_utf8",
+                domain: action_domain,
+                status: Failed,
+                message: "Changed file '\{rel}' is not valid lossless UTF-8 and could not undergo domain verification.",
+                path: Some(rel),
+              })
+              status = Failed
               continue
             }
             let verified = run_single_file_domain_verifier(
@@ -1825,6 +2001,71 @@ fn App::list_agent_actions(
 }
 
 ///|
+/// Re-verifies physical workspace containment, lossless UTF-8 encoding, and
+/// exact raw-byte SHA-256 fingerprint immediately before publishing a staged
+/// proposal file. Returns `Some(reply)` if publication must be refused.
+async fn verify_pre_publish_containment_and_fingerprint(
+  ws_folder : @core.FolderPath,
+  rel_path : String,
+  target_abs : String,
+  base_fingerprint : String?,
+  expected_fingerprint : String?,
+) -> @app.ApplyAgentProposalReply? noraise {
+  match verify_physical_workspace_target(ws_folder, rel_path) {
+    Ok(_) => ()
+    Err(reason) => return Some(OutOfScope(target_path=rel_path, reason~))
+  }
+  let exists_now = @fs.exists(target_abs) catch { _ => false }
+  let current_fp_now : String? = if exists_now {
+    let raw_bytes = @fs.read_file(target_abs).binary() catch {
+      err =>
+        return Some(
+          ApplyFailed(
+            reason="Could not re-read target file '\{rel_path}' before publish: \{reason_of(err)}",
+          ),
+        )
+    }
+    let fp = @core.raw_byte_fingerprint(raw_bytes)
+    if @core.decode_lossless_utf8(raw_bytes) is None {
+      return Some(
+        StaleConflict(
+          target_path=rel_path,
+          expected_fingerprint=base_fingerprint,
+          current_fingerprint=Some(fp),
+          reason="Target file on disk is no longer valid lossless UTF-8.",
+        ),
+      )
+    }
+    Some(fp)
+  } else {
+    None
+  }
+  if expected_fingerprint is Some(exp) {
+    if base_fingerprint != Some(exp) || current_fp_now != Some(exp) {
+      return Some(
+        StaleConflict(
+          target_path=rel_path,
+          expected_fingerprint=Some(exp),
+          current_fingerprint=current_fp_now,
+          reason="Target file changed on disk while staging the proposal.",
+        ),
+      )
+    }
+  }
+  if base_fingerprint != current_fp_now {
+    return Some(
+      StaleConflict(
+        target_path=rel_path,
+        expected_fingerprint=base_fingerprint,
+        current_fingerprint=current_fp_now,
+        reason="Target file changed on disk while staging the proposal.",
+      ),
+    )
+  }
+  None
+}
+
+///|
 /// Atomically applies one verified `ReadOnly` single-file agent proposal under
 /// canonical cross-instance workspace lockfile coordination, action write-scope
 /// + physical containment enforcement, lossless UTF-8 raw-byte fingerprint
@@ -1880,8 +2121,8 @@ async fn App::apply_agent_proposal(
   // out-of-scope proposal ALWAYS returns typed `OutOfScope` (never `BlockedByVerification`).
   let authorized_rel = match loaded.state.target() {
     Some(subj) =>
-      match authorized_rel_path_of_subject(subj) {
-        Some(raw) =>
+      match resolve_authorized_rel_path_of_subject(subj) {
+        Ok(raw) =>
           @core.AuthoringRelPath(raw, platform) catch {
             err =>
               return OutOfScope(
@@ -1889,11 +2130,8 @@ async fn App::apply_agent_proposal(
                 reason=err.message(),
               )
           }
-        None =>
-          return OutOfScope(
-            target_path=proposal.target_path(),
-            reason="Session target does not authorize a writable file path.",
-          )
+        Err(reason) =>
+          return OutOfScope(target_path=proposal.target_path(), reason~)
       }
     None =>
       return OutOfScope(
@@ -2066,21 +2304,6 @@ async fn App::apply_agent_proposal(
       Ok(_) => ()
       Err(reason) => return OutOfScope(target_path=clean_rel.as_str(), reason~)
     }
-    // Commit ProposalApplyStarted before staging & renaming the target file.
-    if fresh_proposal.admission() == Eligible {
-      let (after_start, _) = self.agents.commit_command(
-        store,
-        sid,
-        loaded,
-        StartProposalApply(
-          turn_id=tid,
-          proposal_id=pid,
-          target_path=clean_rel.as_str(),
-          content_digest=fresh_proposal.content_digest(),
-        ),
-      )
-      loaded = after_start
-    }
     let proposed_bytes = @utf8.encode(fresh_proposal.proposed_content())
     // Exclusive sibling creation (`O_EXCL` / `CreateNew`) so a symlink planted
     // at any `<target>.new-<n>` name is NEVER followed or truncated!
@@ -2110,14 +2333,60 @@ async fn App::apply_agent_proposal(
       }
       return ApplyFailed(reason~)
     }
-    // Final pre-rename containment check against parent symlink swaps.
-    match verify_physical_workspace_target(ws_folder, clean_rel.as_str()) {
-      Ok(_) => ()
-      Err(reason) => {
+    // Optional white-box test hook to simulate concurrent external edits
+    // occurring while staging completes, right before pre-publish verification.
+    if self.agents.after_proposal_staged_hook.val is Some(hook) {
+      hook(clean_rel.as_str())
+    }
+    // Re-check physical containment AND on-disk target fingerprint immediately
+    // before committing `StartProposalApply` and publishing via `replace_file`
+    // so external edits during mkdir/staging/event-append cannot be overwritten.
+    match
+      verify_pre_publish_containment_and_fingerprint(
+        ws_folder,
+        clean_rel.as_str(),
+        target_abs,
+        fresh_proposal.base_fingerprint(),
+        request.expected_fingerprint,
+      ) {
+      None => ()
+      Some(refusal_reply) => {
         remove_made(staged_path) catch {
           _ => ()
         }
-        return OutOfScope(target_path=clean_rel.as_str(), reason~)
+        return refusal_reply
+      }
+    }
+    // Commit ProposalApplyStarted immediately before the atomic rename.
+    if fresh_proposal.admission() == Eligible {
+      let (after_start, _) = self.agents.commit_command(
+        store,
+        sid,
+        loaded,
+        StartProposalApply(
+          turn_id=tid,
+          proposal_id=pid,
+          target_path=clean_rel.as_str(),
+          content_digest=fresh_proposal.content_digest(),
+        ),
+      )
+      loaded = after_start
+      // Re-verify immediately before `replace_file` after the store append.
+      match
+        verify_pre_publish_containment_and_fingerprint(
+          ws_folder,
+          clean_rel.as_str(),
+          target_abs,
+          fresh_proposal.base_fingerprint(),
+          request.expected_fingerprint,
+        ) {
+        None => ()
+        Some(refusal_reply) => {
+          remove_made(staged_path) catch {
+            _ => ()
+          }
+          return refusal_reply
+        }
       }
     }
     replace_file(staged_path, target_abs) catch {

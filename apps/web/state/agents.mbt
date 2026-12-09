@@ -211,6 +211,7 @@ pub extend AgentApplyStatus with @debug.Debug::{to_repr}
 /// Draft state for starting a new AI agent session from the composer.
 #derive(Eq, Debug)
 pub struct AgentComposerDraft {
+  workspace_id : String?
   provider_id : String?
   action : AgentAuthoringAction
   target : @app.AgentActionTargetDto?
@@ -231,6 +232,7 @@ pub extend AgentComposerDraft with @debug.Debug::{to_repr}
 /// Constructs an empty default composer draft pinned to `General` and `ReadOnly`.
 pub fn AgentComposerDraft::initial() -> AgentComposerDraft {
   {
+    workspace_id: None,
     provider_id: None,
     action: General,
     target: None,
@@ -239,6 +241,49 @@ pub fn AgentComposerDraft::initial() -> AgentComposerDraft {
     model: "",
     prompt: "",
     validation_error: None,
+  }
+}
+
+///|
+/// Extracts the workspace identity bound inside an `AgentActionTargetDto`.
+fn target_workspace_id(target : @app.AgentActionTargetDto) -> String {
+  match target {
+    WorkspaceTarget(workspace_id~)
+    | DocumentPath(workspace_id~, ..)
+    | ResourceTarget(workspace_id~, ..)
+    | PartRange(workspace_id~, ..)
+    | FindingRef(workspace_id~, ..)
+    | DictionaryTarget(workspace_id~, ..)
+    | RulePackTarget(workspace_id~, ..) => workspace_id
+  }
+}
+
+///|
+/// Returns `true` when `graph_id` refers to the writable in-workspace local
+/// Data Dictionary (`None`, empty, `"urn:mc:dict:local"`, or a relative local
+/// file path), and `false` for mounted or read-only bundle dictionary graphs.
+pub fn dictionary_graph_is_writable(
+  dict : @app.WorkspaceDictionary?,
+  graph_id : String?,
+) -> Bool {
+  match graph_id {
+    None => true
+    Some(raw) => {
+      let trimmed = raw.trim().to_owned()
+      if trimmed.is_empty() || trimmed == "urn:mc:dict:local" {
+        match dict {
+          Some(d) =>
+            !d.graphs
+            .iter()
+            .any(g => g.id == "urn:mc:dict:local" && g.access is ReadOnly)
+          None => true
+        }
+      } else if trimmed.contains(":") {
+        false
+      } else {
+        true
+      }
+    }
   }
 }
 
@@ -958,13 +1003,14 @@ pub fn AgentsState::open_drawer(
 
 ///|
 /// Opens the Agent Sessions drawer directly in `ComposerView`, pre-bound to
-/// `(action, target, target_label)`.
+/// `(action, target, target_label)` and pinned to the originating workspace.
 pub fn AgentsState::open_composer(
   self : AgentsState,
   action~ : AgentAuthoringAction,
   target~ : @app.AgentActionTargetDto?,
   target_label~ : String?,
   prompt~ : String = "",
+  workspace_id~ : String? = None,
   return_focus_id~ : String?,
 ) -> AgentsState {
   let allowed = self.effective_policies_for(self.composer.provider_id)
@@ -974,6 +1020,10 @@ pub fn AgentsState::open_composer(
     self.composer.mutation_policy
   } else {
     ReadOnly
+  }
+  let bound_workspace_id : String? = match target {
+    Some(t) => Some(target_workspace_id(t))
+    None => workspace_id
   }
   {
     ..self,
@@ -986,6 +1036,7 @@ pub fn AgentsState::open_composer(
     view: ComposerView,
     composer: {
       ..self.composer,
+      workspace_id: bound_workspace_id,
       action,
       target,
       target_label,
@@ -998,6 +1049,28 @@ pub fn AgentsState::open_composer(
       validation_error: None,
     },
     notice: None,
+  }
+}
+
+///|
+/// Clears any workspace-scoped contextual composer draft when the user
+/// switches to another workspace so a target from workspace A can never be
+/// submitted against workspace B.
+pub fn AgentsState::clear_workspace_scoped_composer(
+  self : AgentsState,
+) -> AgentsState {
+  if self.composer.workspace_id is None &&
+    self.composer.target is None &&
+    self.composer.action == General {
+    return self
+  }
+  {
+    ..self,
+    composer: {
+      ..AgentComposerDraft::initial(),
+      provider_id: self.composer.provider_id,
+      mutation_policy: self.composer.mutation_policy,
+    },
   }
 }
 
@@ -1137,12 +1210,13 @@ pub fn AgentsState::on_transport_dropped(self : AgentsState) -> AgentsState {
 
 ///|
 /// Applies a typed `ApplyAgentProposalReply`, updating local proposal state on
-/// `Applied` / `AlreadyApplied` (across every cached session record) and
-/// surfacing non-fatal recovery guidance on `StaleConflict` or refusal variants.
+/// `Applied` / `AlreadyApplied` strictly for the requested `(session_id, turn_id)`
+/// and surfacing non-fatal recovery guidance on `StaleConflict` or refusal variants.
 pub fn AgentsState::receive_apply_reply(
   self : AgentsState,
   reply : @app.ApplyAgentProposalReply,
 ) -> AgentsState {
+  let prior_status = self.apply_status
   let mut next = { ..self, apply_status: ApplyNotice(reply~), }
   match reply {
     Applied(session_id~, turn_id~, proposal_id~, ..) =>
@@ -1157,27 +1231,41 @@ pub fn AgentsState::receive_apply_reply(
         })
         next = next.with_record(session_id, { ..rec, turns: next_turns, })
       }
-    AlreadyApplied(proposal_id~, ..) => {
-      let updated_records : Array[(String, AgentSessionRecord)] = []
-      for pair in next.records {
-        let (sid, rec) = pair
-        let next_turns = rec.turns
-          .iter()
-          .map(t => {
-            ..t,
-            proposals: update_proposal_admission(
-              t.proposals,
-              proposal_id,
-              Applied,
-            ),
-          })
-          .collect()
-        updated_records.push(
-          (sid, { ..rec, turns: ReadOnlyArray::from_array(next_turns), }),
-        )
+    AlreadyApplied(proposal_id~, ..) =>
+      match prior_status {
+        ApplyInFlight(session_id~, turn_id~, proposal_id=in_flight_pid) if in_flight_pid ==
+          proposal_id =>
+          if next.record_of(session_id) is Some(rec) {
+            let next_turns = update_turn_in_list(rec.turns, turn_id, t => {
+              ..t,
+              proposals: update_proposal_admission(
+                t.proposals,
+                proposal_id,
+                Applied,
+              ),
+            })
+            next = next.with_record(session_id, { ..rec, turns: next_turns, })
+          }
+        _ =>
+          if next.selected_session_id is Some(sid) &&
+            next.record_of(sid) is Some(rec) {
+            let next_turns = rec.turns
+              .iter()
+              .map(t => {
+                ..t,
+                proposals: update_proposal_admission(
+                  t.proposals,
+                  proposal_id,
+                  Applied,
+                ),
+              })
+              .collect()
+            next = next.with_record(sid, {
+              ..rec,
+              turns: ReadOnlyArray::from_array(next_turns),
+            })
+          }
       }
-      next = { ..next, records: ReadOnlyArray::from_array(updated_records), }
-    }
     StaleConflict(..)
     | BlockedByVerification(..)
     | NotFound(..)
@@ -1369,16 +1457,23 @@ pub fn Model::active_contextual_enlist_target(
     Knowledge =>
       match self.knowledge_view {
         Dictionary =>
-          (
-            AuthorDataDictionary,
-            Some(
-              DictionaryTarget(
-                workspace_id=ws_id,
-                graph_id=self.selected_live_dict_graph,
+          if dictionary_graph_is_writable(
+              self.active_live_dictionary(),
+              self.selected_live_dict_graph,
+            ) {
+            (
+              AuthorDataDictionary,
+              Some(
+                DictionaryTarget(
+                  workspace_id=ws_id,
+                  graph_id=self.selected_live_dict_graph,
+                ),
               ),
-            ),
-            Some("Data Dictionary"),
-          )
+              Some("Data Dictionary"),
+            )
+          } else {
+            (General, Some(WorkspaceTarget(workspace_id=ws_id)), None)
+          }
         KnowledgeBase =>
           if self.kb_surface is KbReader &&
             self.knowledge_load(ws.id) is Ready(kb) {
@@ -1475,6 +1570,7 @@ fn Model::open_agent_composer(
     target~,
     target_label~,
     prompt~,
+    workspace_id=self.active_agent_workspace_id(),
     return_focus_id~,
   )
   let base = { ..self, agents: next_agents, sidebar_hover: None, }
@@ -1565,6 +1661,29 @@ fn Model::submit_agent_start(self : Model) -> (Model, Array[Effect]) {
     )
   }
   let draft = self.agents.composer
+  let bound_workspace : String? = match draft.target {
+    Some(t) => Some(target_workspace_id(t))
+    None => draft.workspace_id
+  }
+  if bound_workspace is Some(bws) && bws != workspace_id {
+    return (
+      {
+        ..self,
+        agents: {
+          ..self.agents,
+          composer: {
+            ..AgentComposerDraft::initial(),
+            provider_id: draft.provider_id,
+            mutation_policy: draft.mutation_policy,
+            validation_error: Some(
+              "The composer target belonged to a different workspace and was reset. Review and submit again.",
+            ),
+          },
+        },
+      },
+      [],
+    )
+  }
   let prompt = draft.prompt.trim().to_owned()
   guard !prompt.is_empty() else {
     return (

@@ -573,6 +573,7 @@ async test "synchronized two-instance apply contention and mid-apply crash recov
           user_config_dir: None,
           env_vars,
         },
+        after_proposal_staged_hook: None,
         after_proposal_rename_hook: Some(crash_hook),
       },
     }
@@ -659,6 +660,7 @@ async test "synchronized two-instance apply contention and mid-apply crash recov
           user_config_dir: None,
           env_vars,
         },
+        after_proposal_staged_hook: None,
         after_proposal_rename_hook: None,
       },
     }
@@ -1156,6 +1158,486 @@ async test "YAML rule pack failing fixture is blocked via shared loader and Reso
         _ => fail("expected Refused on stale FindingRef fingerprint")
       }
       assert_true(stale_refused)
+    })
+  })
+}
+
+///|
+async test "apply_agent_proposal rechecks target fingerprint after staging and preserves external edits" {
+  if @async.platform is Windows {
+    return
+  }
+  with_place(async fn(place) {
+    let ws_dir = "\{place.folder}/ws_staged_race"
+    let bin_dir = "\{place.folder}/bin_staged_race"
+    @fs.mkdir(
+      "\{ws_dir}/docs",
+      permission=0o755,
+      recursive=true,
+      allow_exist=true,
+    )
+    @fs.mkdir(bin_dir, permission=0o755, recursive=true, allow_exist=true)
+    let guide_path = "\{ws_dir}/docs/guide.md"
+    @fs.write_file(
+      guide_path,
+      @utf8.encode("# Guide v1\n"),
+      create_mode=CreateOrTruncate,
+    )
+    let prop_json = Json::object({
+      "path": Json::string("docs/guide.md"),
+      "summary": Json::string("Update guide to v2"),
+      "content": Json::string("# Guide v2\n"),
+    }).stringify()
+    ignore(
+      write_planted_agent_script(
+        bin_dir,
+        "claude",
+        fake_claude_proposal_script(prop_json),
+      ),
+    )
+    let env_vars : ReadOnlyArray[(String, String)] = [
+      ("PATH", "\{bin_dir}:/usr/bin:/bin"),
+      ("HOME", place.folder),
+    ]
+    let external_content = "# External edit during staging\n"
+    let staged_hook : async (String) -> Unit raise Refusal = async fn(
+      _rel,
+    ) raise Refusal {
+      @fs.write_file(
+        guide_path,
+        @utf8.encode(external_content),
+        create_mode=CreateOrTruncate,
+      ) catch {
+        err => raise Refusal("hook write failed: \{reason_of(err)}")
+      }
+    }
+    let place_race = {
+      ..place,
+      machine: {
+        ..place.machine,
+        host_env: {
+          platform: test_platform(),
+          system_config_dir: None,
+          user_config_dir: None,
+          env_vars,
+        },
+        after_proposal_staged_hook: Some(staged_hook),
+        after_proposal_rename_hook: None,
+      },
+    }
+    place_race.serve(place_race.options(), (running, _) => {
+      let started = running.call(@app.start_agent_session, {
+        provider_id: Some("claude"),
+        workspace_id: ws_dir,
+        prompt: "Upgrade guide",
+        mutation_policy: Some(ReadOnly),
+        model: None,
+        action: Some("author-document"),
+        target: Some(DocumentPath(workspace_id=ws_dir, path="docs/guide.md")),
+        client_request_id: None,
+      })
+      let detail = wait_for_authoring_turn(running, started.session_id)
+      let prop = detail.turns[0].proposals[0]
+      assert_eq(prop.admission, Eligible)
+      let apply_reply = running.call(@app.apply_agent_proposal, {
+        session_id: started.session_id,
+        turn_id: started.turn_id,
+        proposal_id: prop.proposal_id,
+        expected_fingerprint: prop.base_fingerprint,
+      })
+      guard apply_reply is StaleConflict(target_path~, ..) else {
+        fail(
+          "expected StaleConflict when target changed during staging, got \{@debug.to_string(apply_reply)}",
+        )
+      }
+      assert_eq(target_path, "docs/guide.md")
+      // External edit is preserved intact on disk.
+      assert_eq(@fs.read_file(guide_path).text(), external_content)
+      // Staged sibling temp file was cleaned up (no leftover `.new-*` files).
+      let entries = @fs.readdir("\{ws_dir}/docs")
+      assert_eq(entries.length(), 1)
+      assert_eq(entries[0], "guide.md")
+    })
+  })
+}
+
+///|
+async test "author-data-dictionary refuses non-local and mounted graph identities instead of retargeting local.ttl" {
+  if @async.platform is Windows {
+    return
+  }
+  with_place(async fn(place) {
+    let ws_dir = "\{place.folder}/ws_dict_guard"
+    let bin_dir = "\{place.folder}/bin_dict_guard"
+    @fs.mkdir(
+      "\{ws_dir}/.mission-control/dictionary",
+      permission=0o755,
+      recursive=true,
+    )
+    @fs.mkdir(bin_dir, permission=0o755, recursive=true, allow_exist=true)
+    let local_ttl_path = "\{ws_dir}/.mission-control/dictionary/local.ttl"
+    let original_ttl = "@prefix skos: <http://www.w3.org/2004/02/skos/core#> .\n"
+    @fs.write_file(
+      local_ttl_path,
+      @utf8.encode(original_ttl),
+      create_mode=CreateOrTruncate,
+    )
+    let prop_json = Json::object({
+      "path": Json::string(".mission-control/dictionary/local.ttl"),
+      "summary": Json::string("Add concept"),
+      "content": Json::string(
+        "@prefix skos: <http://www.w3.org/2004/02/skos/core#> .\n<urn:test:term> a skos:Concept ; skos:prefLabel \"Term\"@en .\n",
+      ),
+    }).stringify()
+    ignore(
+      write_planted_agent_script(
+        bin_dir,
+        "claude",
+        fake_claude_proposal_script(prop_json),
+      ),
+    )
+    let env_vars : ReadOnlyArray[(String, String)] = [
+      ("PATH", "\{bin_dir}:/usr/bin:/bin"),
+      ("HOME", place.folder),
+    ]
+    let place_env = {
+      ..place,
+      machine: {
+        ..place.machine,
+        host_env: {
+          platform: test_platform(),
+          system_config_dir: None,
+          user_config_dir: None,
+          env_vars,
+        },
+      },
+    }
+    place_env.serve(place_env.options(), (running, _) => {
+      // Mounted / bundle / unknown URNs MUST be refused instead of silently retargeting local.ttl.
+      for
+        bad_graph in [
+          "urn:mc:dict:mount:shared", "urn:mc:bundle:team", "urn:example:external",
+        ] {
+        let mut refused = false
+        try
+          ignore(
+            running.call(@app.start_agent_session, {
+              provider_id: Some("claude"),
+              workspace_id: ws_dir,
+              prompt: "Add term",
+              mutation_policy: Some(ReadOnly),
+              model: None,
+              action: Some("author-data-dictionary"),
+              target: Some(
+                DictionaryTarget(workspace_id=ws_dir, graph_id=Some(bad_graph)),
+              ),
+              client_request_id: None,
+            }),
+          )
+        catch {
+          Refused(_) => refused = true
+          other => fail("unexpected error: \{@debug.to_string(other)}")
+        } noraise {
+          _ =>
+            fail("expected Refused for non-local dictionary graph \{bad_graph}")
+        }
+        assert_true(refused)
+      }
+      assert_eq(@fs.read_file(local_ttl_path).text(), original_ttl)
+      // Explicit `urn:mc:dict:local` still targets local.ttl cleanly.
+      let ok_started = running.call(@app.start_agent_session, {
+        provider_id: Some("claude"),
+        workspace_id: ws_dir,
+        prompt: "Add term to local dictionary",
+        mutation_policy: Some(ReadOnly),
+        model: None,
+        action: Some("author-data-dictionary"),
+        target: Some(
+          DictionaryTarget(
+            workspace_id=ws_dir,
+            graph_id=Some("urn:mc:dict:local"),
+          ),
+        ),
+        client_request_id: None,
+      })
+      let ok_detail = wait_for_authoring_turn(running, ok_started.session_id)
+      assert_eq(ok_detail.turns[0].proposals[0].admission, Eligible)
+    })
+  })
+}
+
+///|
+async test "workspace-write turn writing invalid UTF-8 fails domain verification" {
+  if @async.platform is Windows {
+    return
+  }
+  with_place(async fn(place) {
+    let ws_dir = "\{place.folder}/ws_bad_utf8"
+    let bin_dir = "\{place.folder}/bin_bad_utf8"
+    @fs.mkdir(
+      "\{ws_dir}/openspec/specs/auth",
+      permission=0o755,
+      recursive=true,
+      allow_exist=true,
+    )
+    @fs.mkdir(bin_dir, permission=0o755, recursive=true, allow_exist=true)
+    @fs.write_file(
+      "\{ws_dir}/openspec/specs/auth/spec.md",
+      @utf8.encode("# Auth Spec\n"),
+      create_mode=CreateOrTruncate,
+    )
+    // Provider modifies the spec with invalid UTF-8 bytes under WorkspaceWrite.
+    let script =
+      #|#!/bin/sh
+      #|if [ "$1" = "--version" ]; then
+      #|  echo "claude 2.1.339-test"
+      #|  exit 0
+      #|fi
+      #|if [ "$1" = "--help" ]; then
+      #|  echo "Usage: claude --restricted --strict-mcp-config --disable-slash-commands --tools --output-format --include-partial-messages --worktree --permission-mode"
+      #|  exit 0
+      #|fi
+      #|echo '{"type":"system","subtype":"init","session_id":"ext-utf8-1","cwd":"'"$(pwd)"'"}'
+      #|printf '\377\376\200' > openspec/specs/auth/spec.md
+      #|echo '{"type":"result","subtype":"success","is_error":false,"session_id":"ext-utf8-1","result":"Wrote spec","usage":{"input_tokens":10,"output_tokens":5}}'
+      #|
+    ignore(write_planted_agent_script(bin_dir, "claude", script))
+    let user_cfg = "\{place.folder}/user-config-utf8"
+    @fs.mkdir(user_cfg, recursive=true, allow_exist=true)
+    @fs.write_file(
+      "\{user_cfg}/mission-control.toml",
+      @utf8.encode("[agents]\nmax_mutation_policy = \"workspace-write\"\n"),
+      create_mode=CreateOrTruncate,
+    )
+    let env_vars : ReadOnlyArray[(String, String)] = [
+      ("PATH", "\{bin_dir}:/usr/bin:/bin"),
+      ("HOME", place.folder),
+    ]
+    let place_env = {
+      ..place,
+      machine: {
+        ..place.machine,
+        host_env: {
+          platform: test_platform(),
+          system_config_dir: None,
+          user_config_dir: Some(@core.FolderPath(user_cfg, test_platform())),
+          env_vars,
+        },
+      },
+    }
+    place_env.serve(place_env.options(), (running, _) => {
+      let started = running.call(@app.start_agent_session, {
+        provider_id: Some("claude"),
+        workspace_id: ws_dir,
+        prompt: "Edit auth spec",
+        mutation_policy: Some(WorkspaceWrite),
+        model: None,
+        action: Some("author-document"),
+        target: Some(
+          DocumentPath(workspace_id=ws_dir, path="openspec/specs/auth/spec.md"),
+        ),
+        client_request_id: None,
+      })
+      let detail = wait_for_authoring_turn(running, started.session_id)
+      guard detail.turns[0].verification is Some(report) else {
+        fail("expected verification report for WorkspaceWrite turn")
+      }
+      assert_eq(report.status, Failed)
+      let has_utf8_failure = report.checks
+        .iter()
+        .any(c => {
+          c.id == "workspace.file_utf8" &&
+          c.status == Failed &&
+          c.path == Some("openspec/specs/auth/spec.md")
+        })
+      assert_true(has_utf8_failure)
+    })
+  })
+}
+
+///|
+async test "resolve-findings follow-up rebase turn refreshes stale FindingRef and applies cleanly" {
+  if @async.platform is Windows {
+    return
+  }
+  with_place(async fn(place) {
+    let ws_dir = "\{place.folder}/ws_rebase_finding"
+    let bin_dir = "\{place.folder}/bin_rebase_finding"
+    @fs.mkdir(
+      "\{ws_dir}/openspec/specs/auth",
+      permission=0o755,
+      recursive=true,
+      allow_exist=true,
+    )
+    @fs.mkdir(bin_dir, permission=0o755, recursive=true, allow_exist=true)
+    let spec_rel = "openspec/specs/auth/spec.md"
+    let spec_path = "\{ws_dir}/\{spec_rel}"
+    let v1_spec =
+      #|# Auth Capability
+      #|
+      #|## Purpose
+      #|
+      #|Authenticate sessions.
+      #|
+      #|## Requirements
+      #|
+      #|### Requirement: Session Login
+      #|
+      #|The system logs in users.
+      #|
+      #|#### Scenario: Valid login
+      #|
+      #|- **WHEN** a user submits valid credentials
+      #|- **THEN** the system issues a session token
+      #|
+    @fs.write_file(
+      spec_path,
+      @utf8.encode(v1_spec),
+      create_mode=CreateOrTruncate,
+    )
+    let v1_fp = @core.raw_byte_fingerprint(@utf8.encode(v1_spec))
+    let fixed_spec =
+      #|# Auth Capability
+      #|
+      #|## Purpose
+      #|
+      #|Authenticate sessions with notes.
+      #|
+      #|## Requirements
+      #|
+      #|### Requirement: Session Login
+      #|
+      #|WHEN a user submits valid credentials, the system SHALL issue a session token.
+      #|
+      #|#### Scenario: Valid login
+      #|
+      #|- **WHEN** a user submits valid credentials
+      #|- **THEN** the system issues a session token
+      #|
+    let prop_json = Json::object({
+      "path": Json::string(spec_rel),
+      "summary": Json::string("Rewrite requirement in EARS form"),
+      "content": Json::string(fixed_spec),
+    }).stringify()
+    ignore(
+      write_planted_agent_script(
+        bin_dir,
+        "claude",
+        fake_claude_proposal_script(prop_json),
+      ),
+    )
+    let env_vars : ReadOnlyArray[(String, String)] = [
+      ("PATH", "\{bin_dir}:/usr/bin:/bin"),
+      ("HOME", place.folder),
+    ]
+    let place_env = {
+      ..place,
+      machine: {
+        ..place.machine,
+        host_env: {
+          platform: test_platform(),
+          system_config_dir: None,
+          user_config_dir: None,
+          env_vars,
+        },
+      },
+    }
+    place_env.serve(place_env.options(), (running, _) => {
+      let started = running.call(@app.start_agent_session, {
+        provider_id: Some("claude"),
+        workspace_id: ws_dir,
+        prompt: "Fix EARS requirement",
+        mutation_policy: Some(ReadOnly),
+        model: None,
+        action: Some("resolve-findings"),
+        target: Some(
+          FindingRef(
+            workspace_id=ws_dir,
+            document_path=spec_rel,
+            document_fingerprint=v1_fp,
+            rule_id="openspec-requirement-no-shall",
+            part_id_or_ordinal="Requirement: Session Login",
+            occurrence_index=0,
+          ),
+        ),
+        client_request_id: None,
+      })
+      let detail1 = wait_for_authoring_turn(running, started.session_id)
+      let prop1 = detail1.turns[0].proposals[0]
+      assert_eq(prop1.admission, Eligible)
+      // External editor modifies the file on disk before apply.
+      let v2_external =
+        #|# Auth Capability
+        #|
+        #|## Purpose
+        #|
+        #|Authenticate sessions with notes.
+        #|
+        #|## Requirements
+        #|
+        #|### Requirement: Session Login
+        #|
+        #|The system logs in users.
+        #|
+        #|#### Scenario: Valid login
+        #|
+        #|- **WHEN** a user submits valid credentials
+        #|- **THEN** the system issues a session token
+        #|
+      @fs.write_file(
+        spec_path,
+        @utf8.encode(v2_external),
+        create_mode=CreateOrTruncate,
+      )
+      // Applying turn 1 fails with StaleConflict.
+      let stale = running.call(@app.apply_agent_proposal, {
+        session_id: started.session_id,
+        turn_id: started.turn_id,
+        proposal_id: prop1.proposal_id,
+        expected_fingerprint: prop1.base_fingerprint,
+      })
+      guard stale is StaleConflict(..) else {
+        fail("expected StaleConflict, got \{@debug.to_string(stale)}")
+      }
+      // Follow-up rebase turn refreshes against the latest file fingerprint and succeeds!
+      let turn2 = running.call(@app.send_agent_turn, {
+        session_id: started.session_id,
+        prompt: "Rebase the previous proposal onto the latest file content on disk.",
+        client_request_id: None,
+      })
+      // Wait for turn 2 to complete.
+      let mut detail2 = running.call(@app.read_agent_session, {
+        session_id: started.session_id,
+        after_sequence: Some(0L),
+      })
+      for _ in 0..<200 {
+        if detail2.turns.length() >= 2 &&
+          detail2.turns[1].status is (Completed | Failed(..) | Cancelled) &&
+          detail2.turns[1].proposals.length() > 0 &&
+          !(detail2.turns[1].proposals[0].admission is PendingVerification) {
+          break
+        }
+        @async.sleep(25)
+        detail2 = running.call(@app.read_agent_session, {
+          session_id: started.session_id,
+          after_sequence: Some(0L),
+        })
+      }
+      assert_eq(detail2.turns.length(), 2)
+      let prop2 = detail2.turns[1].proposals[0]
+      assert_eq(prop2.admission, Eligible)
+      let applied = running.call(@app.apply_agent_proposal, {
+        session_id: started.session_id,
+        turn_id: turn2.turn_id,
+        proposal_id: prop2.proposal_id,
+        expected_fingerprint: prop2.base_fingerprint,
+      })
+      guard applied is Applied(..) else {
+        fail(
+          "expected Applied after rebase follow-up turn, got \{@debug.to_string(applied)}",
+        )
+      }
+      assert_eq(@fs.read_file(spec_path).text(), fixed_spec)
     })
   })
 }

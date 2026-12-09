@@ -72,6 +72,8 @@ pub fn diagnostic_source_label(@app.DiagnosticSource) -> String
 
 pub fn diagnostics_splitter_key(key~ : String, shift~ : Bool, DiagnosticsHeight) -> Msg?
 
+pub fn dictionary_graph_is_writable(@app.WorkspaceDictionary?, String?) -> Bool
+
 pub fn doc_content(ReviewDocId, WorkflowItem) -> DocContent
 
 pub fn editable_rule_pack_path(@app.WirePolicy, kb? : @app.WorkspaceKnowledge?) -> String?
@@ -533,6 +535,7 @@ pub fn AgentAuthoringAction::wire_id(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub struct AgentComposerDraft {
+  workspace_id : String?
   provider_id : String?
   action : AgentAuthoringAction
   target : @app.AgentActionTargetDto?
@@ -637,13 +640,14 @@ pub struct AgentsState {
 pub fn AgentsState::active_record(Self) -> AgentSessionRecord?
 pub fn AgentsState::allocate_client_request_id(Self) -> (Self, String)
 pub fn AgentsState::begin_session_read(Self, String, select? : Bool, gap_refetch? : Bool, initial_buffered? : ArrayView[@app.AgentSessionEvent]) -> (Self, Int32)
+pub fn AgentsState::clear_workspace_scoped_composer(Self) -> Self
 pub fn AgentsState::close_drawer(Self) -> (Self, String?)
 pub fn AgentsState::effective_policies_for(Self, String?) -> ReadOnlyArray[@app.AgentMutationPolicyDto]
 pub fn AgentsState::equal(Self, Self) -> Bool
 pub fn AgentsState::initial(client_nonce? : String) -> Self
 pub fn AgentsState::not_equal(Self, Self) -> Bool
 pub fn AgentsState::on_transport_dropped(Self) -> Self
-pub fn AgentsState::open_composer(Self, action~ : AgentAuthoringAction, target~ : @app.AgentActionTargetDto?, target_label~ : String?, prompt? : String, return_focus_id~ : String?) -> Self
+pub fn AgentsState::open_composer(Self, action~ : AgentAuthoringAction, target~ : @app.AgentActionTargetDto?, target_label~ : String?, prompt? : String, workspace_id? : String?, return_focus_id~ : String?) -> Self
 pub fn AgentsState::open_drawer(Self, return_focus_id~ : String?) -> Self
 pub fn AgentsState::prepare_rebase_prompt(Self, target_path~ : String) -> Self
 pub fn AgentsState::provider_by_id(Self, String) -> @app.AgentProviderStatus?

@@ -2638,6 +2638,7 @@ fn Model::reset_workspace_config_state(self : Model) -> Model {
     config_editor_drafts: ReadOnlyArray::from_array(kept),
     config_file_save: ConfigFileSaveIdle,
     config_editor_version: self.config_editor_version + 1,
+    agents: self.agents.clear_workspace_scoped_composer(),
   }
 }
 
@@ -2913,6 +2914,8 @@ fn Model::apply_history(
     history
   }
   let route_changed = resolved_route != self.route
+  let workspace_changed = resolved_route.project() != self.open_id() ||
+    resolved_route.workspace() != self.active_workspace_id()
   let next = {
     ..self,
     route: resolved_route,
@@ -2924,6 +2927,11 @@ fn Model::apply_history(
     diagram_overlay: None,
     live_inspector: LiveInspectorClosed,
     history: next_history,
+    agents: if workspace_changed {
+      self.agents.clear_workspace_scoped_composer()
+    } else {
+      self.agents
+    },
   }
   let effects : Array[Effect] = []
   let mut final_model = next
@@ -5295,6 +5303,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         diagram_overlay: None,
         live_inspector: LiveInspectorClosed,
         history,
+        agents: model.agents.clear_workspace_scoped_composer(),
       }
       let effects : Array[Effect] = []
       let mut final_model = next

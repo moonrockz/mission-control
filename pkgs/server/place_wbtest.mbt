@@ -74,6 +74,7 @@ async fn with_place(
           log: text => logs.push(text),
           lock_limit: Duration(100),
           drain_limit,
+          after_proposal_staged_hook: None,
           after_proposal_rename_hook: None,
         },
       })

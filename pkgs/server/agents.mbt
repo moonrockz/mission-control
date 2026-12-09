@@ -782,6 +782,7 @@ priv struct AgentService {
   active_turns : Map[String, ActiveAgentTurn]
   stream_waiters : Map[String, Array[@cond_var.Cond]]
   spawner : Ref[((async () -> Unit) -> Unit)?]
+  after_proposal_staged_hook : Ref[(async (String) -> Unit raise Refusal)?]
   after_proposal_rename_hook : Ref[((String) -> Unit raise Refusal)?]
   mut shutting_down : Bool
   mut event_seq_counter : Int64
@@ -825,6 +826,7 @@ fn AgentService::new(
     active_turns: Map([]),
     stream_waiters: Map([]),
     spawner: Ref(None),
+    after_proposal_staged_hook: Ref(None),
     after_proposal_rename_hook: Ref(None),
     shutting_down: false,
     event_seq_counter: 0L,
@@ -1969,6 +1971,14 @@ async fn App::start_agent_session(
   let target_dto : @app.AgentActionTargetDto = request.target.unwrap_or(
     WorkspaceTarget(workspace_id~),
   )
+  let target_ws = target_workspace_id_of_dto(target_dto)
+  if !target_ws.is_empty() &&
+    target_ws != workspace_id &&
+    target_ws != request.workspace_id {
+    raise Refusal(
+      "Target workspace '\{target_ws}' does not match session workspace '\{workspace_id}'.",
+    )
+  }
   let subject_target = subject_ref_from_target_dto(target_dto, workspace_id)
   let (context, authoring_snap) = self.prepare_authoring_turn(
     action,
@@ -1980,6 +1990,7 @@ async fn App::start_agent_session(
     mutation_policy,
     None,
     advisory_paths,
+    allow_finding_refresh=false,
   )
   // Serialize start idempotency lookup + initial session commit both within
   // this instance and across instances sharing the session store so concurrent
@@ -2189,6 +2200,7 @@ async fn App::send_agent_turn(
     loaded.state.mutation_policy(),
     loaded.state.worktree_binding(),
     advisory_paths,
+    allow_finding_refresh=true,
   )
   let (after_turn, turn_events) = self.agents.commit_command(
     store,

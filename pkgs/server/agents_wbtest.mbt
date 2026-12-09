@@ -769,6 +769,8 @@ async test "simultaneous start_agent_session across two instances with same clie
                 prompt: "Cross-instance idempotent start",
                 mutation_policy: Some(ReadOnly),
                 model: None,
+                action: None,
+                target: None,
                 client_request_id: Some("cross-inst-req-1"),
               }),
             )
@@ -781,6 +783,8 @@ async test "simultaneous start_agent_session across two instances with same clie
                 prompt: "Cross-instance idempotent start",
                 mutation_policy: Some(ReadOnly),
                 model: None,
+                action: None,
+                target: None,
                 client_request_id: Some("cross-inst-req-1"),
               }),
             )

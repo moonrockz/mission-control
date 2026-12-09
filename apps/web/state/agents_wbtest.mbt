@@ -737,3 +737,234 @@ test "ApplyAgentProposalReply::Applied invalidates all cached Rules scopes for t
     }),
   )
 }
+
+///|
+test "contextual composer drafts stay bound to their original workspace across workspace switches" {
+  let pid = id(1)
+  let ws_a_id = @app.WorkspaceId("urn:mc:ws:research-00000001")
+  let ws_b_id = @app.WorkspaceId("urn:mc:ws:research-00000002")
+  let ws_a : @app.Workspace = {
+    id: ws_a_id,
+    name: @app.WorkspaceName("main"),
+    path: "/code/research",
+    backend: @app.BackendId::git(),
+    position: Unversioned,
+    folder: Present,
+    opened: None,
+  }
+  let ws_b : @app.Workspace = {
+    id: ws_b_id,
+    name: @app.WorkspaceName("feature"),
+    path: "/code/research-feature",
+    backend: @app.BackendId::git(),
+    position: Unversioned,
+    folder: Present,
+    opened: None,
+  }
+  let set = @app.WorkspaceSet([ws_a, ws_b], default_id=ws_a_id)
+  let proj = project(1, "/code/research")
+  let m0 = Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+  let (m1, _) = step(m0, ConnectionChanged(Connected))
+  let (m2, _) = step(m1, ProjectsListed([proj]))
+  let (m3, _) = step(m2, HashChanged(WorkspaceRoute(pid, ws_a_id)))
+  let (m4, _) = step(m3, WorkspacesListed(pid, Populated(set)))
+  let claude = sample_provider(id="claude", name="Claude", is_preferred=true)
+  let (m5, _) = step(m4, AgentProvidersLoaded([claude]))
+  // Open contextual EnlistDocument composer in workspace A.
+  let (m6, _) = step(
+    m5,
+    ActionChosen(
+      EnlistDocument(
+        workspace_id=ws_a_id.to_string(),
+        path="docs/ws-a-only.md",
+        label="Workspace A Doc",
+        trigger_id=None,
+      ),
+    ),
+  )
+  assert_eq(m6.agents.composer.action, AuthorDocument)
+  assert_eq(m6.agents.composer.workspace_id, Some(ws_a_id.to_string()))
+  // Switch to workspace B -> contextual composer draft is cleared automatically.
+  let (m7, _) = step(m6, ActionChosen(OpenWorkspace(proj, ws_b)))
+  assert_eq(m7.active_workspace_id(), Some(ws_b_id))
+  assert_eq(m7.agents.composer.action, General)
+  assert_eq(m7.agents.composer.target, None)
+  assert_eq(m7.agents.composer.workspace_id, None)
+  // Defense-in-depth: even if a composer draft still carries workspace A's target
+  // while workspace B is active, submit_agent_start refuses and resets it.
+  let poisoned : Model = {
+    ..m7,
+    agents: {
+      ..m7.agents,
+      composer: {
+        ..m7.agents.composer,
+        workspace_id: Some(ws_a_id.to_string()),
+        action: AuthorDocument,
+        target: Some(
+          DocumentPath(
+            workspace_id=ws_a_id.to_string(),
+            path="docs/ws-a-only.md",
+          ),
+        ),
+        prompt: "Edit A doc",
+      },
+    },
+  }
+  let (m8, effs) = step(poisoned, AgentStartSubmitted)
+  assert_eq(server_calls_of(effs).length(), 0)
+  assert_eq(m8.agents.composer.target, None)
+  assert_true(m8.agents.composer.validation_error is Some(_))
+}
+
+///|
+test "mounted and read-only dictionary graphs disable EnlistDictionary and fall back to General" {
+  let (m0, _, ws_id) = agent_test_model()
+  let dict : @app.WorkspaceDictionary = {
+    workspace: ws_id,
+    graphs: [
+      {
+        id: "urn:mc:dict:local",
+        name: "Local Dictionary",
+        access: ReadWrite,
+        origin_path: ".mission-control/dictionary",
+        concept_count: 1,
+      },
+      {
+        id: "urn:mc:dict:mount:shared",
+        name: "Shared Mount",
+        access: ReadWrite,
+        origin_path: "/external/shared-dict",
+        concept_count: 2,
+      },
+      {
+        id: "urn:mc:bundle:team",
+        name: "Team Bundle",
+        access: ReadOnly,
+        origin_path: "bundles/team",
+        concept_count: 3,
+      },
+    ],
+    concepts: [],
+    findings: [],
+    problems: [],
+  }
+  let (m1, _) = step(m0, DictionaryListed(ws_id, dict))
+  let (m2, _) = step(m1, ActionChosen(SetPerspective(Knowledge)))
+  let (m3, _) = step(m2, ActionChosen(SetKnowledgeView(Dictionary)))
+  // Local writable dictionary graph -> EnlistDictionary enabled and contextual target is AuthorDataDictionary.
+  let (m_local, _) = step(m3, LiveDictGraphSelected(Some("urn:mc:dict:local")))
+  assert_true(
+    Action::EnlistDictionary(
+      workspace_id=ws_id.to_string(),
+      graph_id=Some("urn:mc:dict:local"),
+      label="Local Dictionary",
+      trigger_id=None,
+    ).enabled(m_local),
+  )
+  let (act_local, _, _) = m_local.active_contextual_enlist_target()
+  assert_eq(act_local, AuthorDataDictionary)
+  // Mounted dictionary graph -> EnlistDictionary disabled, palette falls back to General!
+  let (m_mount, _) = step(
+    m3,
+    LiveDictGraphSelected(Some("urn:mc:dict:mount:shared")),
+  )
+  assert_false(
+    Action::EnlistDictionary(
+      workspace_id=ws_id.to_string(),
+      graph_id=Some("urn:mc:dict:mount:shared"),
+      label="Shared Mount",
+      trigger_id=None,
+    ).enabled(m_mount),
+  )
+  let (act_mount, _, _) = m_mount.active_contextual_enlist_target()
+  assert_eq(act_mount, General)
+  // Read-only bundle graph -> EnlistDictionary disabled, palette falls back to General!
+  let (m_bundle, _) = step(
+    m3,
+    LiveDictGraphSelected(Some("urn:mc:bundle:team")),
+  )
+  assert_false(
+    Action::EnlistDictionary(
+      workspace_id=ws_id.to_string(),
+      graph_id=Some("urn:mc:bundle:team"),
+      label="Team Bundle",
+      trigger_id=None,
+    ).enabled(m_bundle),
+  )
+  let (act_bundle, _, _) = m_bundle.active_contextual_enlist_target()
+  assert_eq(act_bundle, General)
+}
+
+///|
+test "AlreadyApplied scopes updates strictly to the in-flight session and turn" {
+  let ws_str = "urn:mc:ws:research-00000001"
+  let prop_same_id = sample_proposal(
+    proposal_id="prop-turn-1",
+    turn_id="turn-1",
+    admission=Eligible,
+  )
+  let turn1 : @app.AgentTurnViewDto = {
+    turn_id: "turn-1",
+    prompt: "Fix spec",
+    status: Completed,
+    answer: "Done",
+    streamed_text: "",
+    reasoning_text: "",
+    structured_output: None,
+    tool_activities: [],
+    proposals: [prop_same_id],
+    verification: None,
+    usage: None,
+  }
+  let rec1 : AgentSessionRecord = {
+    summary: sample_summary(session_id="sess-1", workspace_id=ws_str),
+    turns: [turn1],
+    sync: Synced(
+      read_generation=1,
+      applied_sequence=2L,
+      gap_refetch_attempted=false,
+    ),
+    expanded_tools: [],
+  }
+  let rec2 : AgentSessionRecord = {
+    summary: sample_summary(session_id="sess-2", workspace_id=ws_str),
+    turns: [turn1],
+    sync: Synced(
+      read_generation=1,
+      applied_sequence=2L,
+      gap_refetch_attempted=false,
+    ),
+    expanded_tools: [],
+  }
+  let s0 : AgentsState = {
+    ..AgentsState::initial(),
+    selected_session_id: Some("sess-1"),
+    records: [("sess-1", rec1), ("sess-2", rec2)],
+    apply_status: ApplyInFlight(
+      session_id="sess-1",
+      turn_id="turn-1",
+      proposal_id="prop-turn-1",
+    ),
+  }
+  let s1 = s0.receive_apply_reply(
+    AlreadyApplied(
+      proposal_id="prop-turn-1",
+      target_path="openspec/specs/sample/spec.md",
+    ),
+  )
+  // sess-1's proposal becomes Applied, while sess-2's distinct proposal with the
+  // same `prop-turn-1` id remains Eligible!
+  assert_eq(
+    s1.record_of("sess-1").unwrap().turns[0].proposals[0].admission,
+    Applied,
+  )
+  assert_eq(
+    s1.record_of("sess-2").unwrap().turns[0].proposals[0].admission,
+    Eligible,
+  )
+}

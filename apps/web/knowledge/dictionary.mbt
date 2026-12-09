@@ -338,11 +338,16 @@ fn live_dictionary_workbench(
                         trigger_id=Some(trigger_id),
                       )
                       let ok = act.enabled(model)
+                      let btn_title = if !ok && model.connection is Connected {
+                        "Mounted or read-only dictionary graphs cannot be edited by an agent"
+                      } else {
+                        "Enlist agent on Data Dictionary"
+                      }
                       @rui.button(
                         id=trigger_id,
                         variant=Outline,
                         size=Sm,
-                        title="Enlist agent on Data Dictionary",
+                        title=btn_title,
                         attrs=@ui.enabled_attrs(ok).data_set(
                           "enlist-dictionary", ws_id,
                         ),
