@@ -68,7 +68,7 @@ Counts by package (in-scope codecs planned for migration):
 | `pkgs/contracts` | 0 | 1 | 0 | 1 |
 | `pkgs/contracts/app` | 19 | 28 | 20 | 67 |
 | `apps/cli/output` | 3 record schemas bumped (`workspace`, `workspace.source`, `workspace.source.problem`) | 1 record schema bumped (`project`) | 0 | 4 record types |
-| `pkgs/server/core` | 2 (`ServerRecord`, `StartFailure` in `server.json`, keeping `format: 1`) | 0 | 0 | 2 |
+| `pkgs/server/core` | 2 (`ServerRecord`, `StartFailure` in `server.json`, as `format: 2`) | 0 | 0 | 2 |
 | `apps/web` | 0 (uses `pkgs/contracts/app`) | 0 | 0 | 0 |
 | `apps/desktop-host` | 0 (uses `pkgs/contracts/app` & `pkgs/server`) | 0 | 0 | 0 |
 
@@ -148,9 +148,9 @@ Counts by package (in-scope codecs planned for migration):
 
 ##### `pkgs/server/core` (`pkgs/server/core/server_record.mbt`)
 
-| Type | File | Old JSON form (`format: 1`) | New JSON form (`format: 1`, no bump) |
+| Type | File | Old JSON form (`format: 1`) | New JSON form (`format: 2`) |
 | --- | --- | --- | --- |
-| `ServerRecord` | `pkgs/server/core/server_record.mbt` | `{"format":1,"state":"running","port":...,"version":...,"secret":...}` / `{"format":1,"state":"failed","at":...,"failure":...}` | `{"format":1,"record":{"Running":{"port":...,"version":...,"secret":...}}}` / `{"format":1,"record":{"Failed":{"at":...,"failure":<StartFailure>}}}` |
+| `ServerRecord` | `pkgs/server/core/server_record.mbt` | `{"format":1,"state":"running","port":...,"version":...,"secret":...}` / `{"format":1,"state":"failed","at":...,"failure":...}` | `{"format":2,"record":{"Running":{"port":...,"version":...,"secret":...}}}` / `{"format":2,"record":{"Failed":{"at":...,"failure":<StartFailure>}}}` |
 | `StartFailure` | `pkgs/server/core/server_record.mbt` | Flattened `"failure":"port_in_use"\|"bad_project_file"\|"other"` + sibling fields | `{"PortInUse":<Int32>}`, `{"BadProjectFile":{"path":...,"message":...}}`, `{"Other":<String>}` |
 
 ##### Classified Non-Union `"kind"` / `"type"` Occurrences and External-Format Exceptions (Unchanged)
@@ -212,10 +212,10 @@ flowchart LR
   OUT --> CLI
 ```
 
-**Decision**: perform a single-release clean cutover with **no dual-decode period** for RPC commands, SignalR events, CLI JSONL, or `server.json`:
+**Decision**: perform a single-release clean cutover with **no dual-decode period** for RPC commands, SignalR events and CLI JSONL. `server.json` is the one exception: it moves to format 2, and the new version still reads format 1 (SRV-1).
 
 - **Server ↔ Web UI**: always ship in the same binary (`pkgs/server/ui/bundle.mbt` served at `/app.js`). An older browser tab from a previous server restart already receives a 403 session invalidation and reloads `/app.js` from the new server. No mixed-version window exists.
-- **CLI ↔ Server & Desktop Host ↔ Server**: all workspace modules publish together at one version. If a user upgrades `mission-control` while an older instance server is still running (or runs an older desktop binary against a newer CLI server before `mission-control desktop update`), stopping the older server with `mission-control stop` and updating the desktop app resolves the mismatch.
+- **CLI ↔ Server & Desktop Host ↔ Server**: all workspace modules publish together at one version. If a user upgrades `mission-control` while an older instance server is still running, the new CLI reads that server's format-1 `server.json`, so `mission-control stop` stops it. If an older desktop binary or CLI meets a newer server, it reads `"format": 2` first and reports that the server uses a newer `server.json` format, which `mission-control desktop update` resolves.
 - **Pre-1.0 policy**: before 1.0, breaking wire changes are permitted (`feat(contracts)!:`). Refusing old `"kind"`/`"state"`/`"failure"` and derived-array encodings immediately keeps decoders small, prevents silent acceptance of stale fixtures, and satisfies the legacy-refusal test requirement.
 
 **Alternatives considered:**
@@ -241,19 +241,24 @@ In `apps/cli/output/decode.mbt`:
 
 `finding` (`0.1.0`), `rule` (`0.1.0`), and `doctor.check` (`0.1.0`) stay unchanged because `cli/jsonl-output` mandates top-level `bundle`/`path` on document findings and these records emit lower-case CLI strings rather than `@app` union types.
 
-### SRV-1. On-disk `server.json` wrapper migration without format bump
+### SRV-1. On-disk `server.json` in wrapper form as format 2, with a reader for format 1
 
 `pkgs/server/core/server_record.mbt` currently writes `server.json` with `"format": 1`, `"state": "running"|"failed"`, and `"failure": "port_in_use"|"bad_project_file"|"other"`.
 
-**Decision**: because Mission Control is still pre-release, migrate `ServerRecord` and `StartFailure` in `server.json` to wrapper form **in place while keeping `record_format = 1`** (no bump to `format = 2` and no legacy `"state"`/`"failure"` read branch):
+**Decision** (owner, 2026-12-09, replacing the decision of 2026-12-06 to keep format 1): write `ServerRecord` and `StartFailure` in wrapper form under `record_format = 2`, and keep a reader for format 1:
 
-- Running: `{"format":1,"record":{"Running":{"port":3090,"version":"0.8.0","secret":"..."}}}`
-- Failed: `{"format":1,"record":{"Failed":{"at":"...","failure":{"PortInUse":3090}}}}` (or `{"BadProjectFile":{"path":...,"message":...}}` / `{"Other":...}`)
-- `ServerRecord::of_text` continues to check `format <= record_format` first (preserving `NewerFormat(format)` detection for future formats) and then decodes `"record"` strictly in wrapper form, refusing legacy `"state"`/`"failure"` files as `Damaged(BadField("record"))`.
+- Running: `{"format":2,"record":{"Running":{"port":3090,"version":"0.8.0","secret":"..."}}}`
+- Failed: `{"format":2,"record":{"Failed":{"at":"...","failure":{"PortInUse":3090}}}}` (or `{"BadProjectFile":{"path":...,"message":...}}` / `{"Other":...}`)
+- `ServerRecord::of_text` checks `format <= record_format` first, so a format above 2 raises `NewerFormat(format)`. Format 1 is read with the old `"state"`/`"failure"` layout, and format 2 with the `"record"` wrapper. Neither format reads the layout of the other: a format-2 file with `"state"` raises `Damaged(BadField("record"))`, and a format-1 file with `"record"` raises `Damaged(BadField("state"))`.
+- The reader for format 1 can be deleted at 1.0.
+
+Why: an older binary checks the format number before any other field. With format 2 it reports "newer server.json format" after its short check of the port (about 1 to 2 seconds). With format 1 kept, it accepted the number, found no `"state"` field, treated the file as damaged, waited 10 seconds for the server and failed with a message that did not name the cause. Without the reader for format 1, the new `mission-control stop` could not read the file of an older server that still runs.
 
 **Alternatives considered:**
 
-- *Bump `record_format` to `2` and keep a `format == 1` dual-read branch*: Rejected because the repository is still pre-release; avoiding a premature format bump keeps `format = 1` clean for the eventual 1.0 baseline and eliminates temporary legacy parsing code.
+- *Keep `record_format = 1` with no reader for the old layout*: Rejected for the two failures above.
+- *Format 2 without a reader for format 1*: Rejected because the user would have to stop an older server by hand after an upgrade.
+- *A schema IRI in place of the format number*: not decided here. A follow-up issue looks at whether an IRI that names the schema fits `server.json` and `projects.toml` better.
 
 ### TEST-1. Verification: round-trip laws, legacy refusal, and draft-07 `oneOf` schema validator
 
@@ -280,7 +285,7 @@ In `apps/cli/output/decode.mbt`:
 
 1. **Implement in one coordinated PR** on branch `feat/union-wrapper-encoding` (rebased from `t3/union-encoding-migration`) using Conventional Commit type `feat(contracts)!:` (no AI attribution):
    - Update `pkgs/contracts` and `pkgs/contracts/app` codecs (19 payload enums, 29 unit-only enums, 20 `suberror` types) and tests.
-   - Decouple `pkgs/server/control.mbt`, migrate `pkgs/server/core/server_record.mbt` in place (keeping `format = 1`), and update `apps/cli/settings/mounts.mbt`.
+   - Decouple `pkgs/server/control.mbt`, migrate `pkgs/server/core/server_record.mbt` as format 2 with a reader for format 1 (SRV-1), and update `apps/cli/settings/mounts.mbt`.
    - Update `apps/cli/output` encoders/decoders, add new schemas (`workspace/0.2.json`, `project/0.2.json`, `workspace.source/0.3.json`, `workspace.source.problem/0.3.json`), and update `tests/cli-laws/schema_wbtest.mbt`.
    - Regenerate `pkgs/server/ui/bundle.mbt` with `mise run web:bundle`.
    - Update `pkgs/contracts/README.md` and run `mise run format`.

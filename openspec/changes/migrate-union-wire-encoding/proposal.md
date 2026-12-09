@@ -12,7 +12,7 @@ Mission Control currently encodes discriminated unions in JSON as flat objects w
   - Remove `"kind"`, `"state"`, and `"limit_kind"` discriminator fields from union payloads, and replace derived `["Ctor", ...]` arrays on `suberror` types with wrapper objects.
   - Refuse legacy discriminator-tagged, lower-case, and derived-array union forms on decode (clean pre-1.0 cutover with no dual-decode period).
 - **BREAKING**: Encode `AgentActionTargetKindDto` (`pkgs/contracts/app/agents_authoring.mbt`, added on `main` after this change was first written) with its exact constructor names, such as `"WorkspaceKind"`, instead of `"Workspace"`.
-- **BREAKING**: Migrate `pkgs/server/core/server_record.mbt` (`ServerRecord` and `StartFailure` in `server.json`) to wrapper form while keeping `"format": 1` (no format bump, because Mission Control is still pre-release; clean cutover with no legacy format-1 read branch).
+- **BREAKING**: Migrate `pkgs/server/core/server_record.mbt` (`ServerRecord` and `StartFailure` in `server.json`) to wrapper form as `"format": 2`. The new version still reads format 1, so it can find and stop a server that an older version started; an older version reports the newer format without waiting for its 10-second limit.
 - **BREAKING**: Migrate `apps/cli/output` JSONL encoders, decoders, and published JSON Schemas to the wrapper form and bump affected record compatibility lines before 1.0.0:
   - `workspace`: `0.1.0` → `0.2.0` (`apps/cli/schemas/workspace/0.2.json`)
   - `workspace.source`: `0.2.0` → `0.3.0` (`apps/cli/schemas/workspace.source/0.3.json`, keeping flat `origin_kind`, `status`, `bundle_kind`, `okf_version`, and `container` columns while migrating embedded `location`, `refusal`, `role`, `access`, and `trust`)
@@ -59,7 +59,7 @@ Mission Control currently encodes discriminated unions in JSON as flat objects w
 ### Affected Published Modules
 
 - `moonrockz/mission-control-contracts` (`pkgs/contracts`, `pkgs/contracts/app`) — primary wire codec migration (payload enums, unit-only enums, and `suberror` codecs) and `README.md` update.
-- `moonrockz/mission-control-server` (`pkgs/server`, `pkgs/server/core`, `pkgs/server/ui`) — control query parser decoupling, `server.json` wrapper-form migration (keeping `format: 1`), regenerated `pkgs/server/ui/bundle.mbt`.
+- `moonrockz/mission-control-server` (`pkgs/server`, `pkgs/server/core`, `pkgs/server/ui`) — control query parser decoupling, `server.json` wrapper-form migration (`format: 2`, with a reader for format 1), regenerated `pkgs/server/ui/bundle.mbt`.
 - `moonrockz/mission-control-web` (`apps/web`) — uses `@app` codecs directly (0 hand-written union decoders); bundle rebuilt and tests verified.
 - `moonrockz/mission-control-cli` (`apps/cli/output`, `apps/cli/schemas`, `apps/cli/settings`, `apps/cli/command`) — JSONL record encoding/decoding, new schema versions, `config show` decoupling.
 

@@ -39,7 +39,7 @@ pub(all) enum RecordDamage {
 /// Raised when a text is not a server record that this version can read.
 #derive(Eq, Debug)
 pub(all) suberror ServerRecordError {
-  /// The text is not a record of format 1.
+  /// The text is not a record of format 1 or 2.
   Damaged(RecordDamage)
   /// The record has a format that is newer than this version knows. A format
   /// above 2147483647 has the value 2147483647 here.
@@ -47,8 +47,15 @@ pub(all) suberror ServerRecordError {
 }
 
 ///|
-/// The format that `to_text` writes.
-let record_format : Int32 = 1
+/// The format that `to_text` writes. Format 2 puts the record in the wrapper
+/// form: `{"format":2,"record":{"Running":{...}}}`.
+let record_format : Int32 = 2
+
+///|
+/// The format that older versions wrote: a `"state"` field and flat fields.
+/// `of_text` still reads it, so that this version can find and stop a server
+/// that an older version started.
+let flat_record_format : Int32 = 1
 
 ///|
 /// The JSON text of the record. The text of a server that runs has its secret,
@@ -148,19 +155,52 @@ fn record_failure(
 }
 
 ///|
-/// Reads the text that `to_text` gives. Unknown fields are ignored.
-///
-/// The format number is read first: a whole number above 1 raises `NewerFormat`,
-/// whatever the other fields are. Each other fault raises `Damaged`.
-pub fn ServerRecord::of_text(
-  text : String,
-) -> ServerRecord raise ServerRecordError {
-  let json = @json.parse(text) catch { _ => raise Damaged(NotJson) }
-  guard json is Object(fields) else { raise Damaged(NotObject) }
-  let { format, } : SavedFormat = @json.from_json(json) catch {
-    _ => raise Damaged(BadField("format"))
+/// Reads the failure of a record of format 1.
+fn flat_record_failure(
+  fields : Map[String, Json],
+) -> StartFailure raise ServerRecordError {
+  let failure : String = record_field(fields, "failure")
+  match failure {
+    "port_in_use" => PortInUse(record_port(fields))
+    "bad_project_file" =>
+      BadProjectFile(
+        path=record_field(fields, "path"),
+        message=record_field(fields, "message"),
+      )
+    "other" => Other(record_field(fields, "message"))
+    _ => raise Damaged(BadField("failure"))
   }
-  guard format <= record_format else { raise NewerFormat(format) }
+}
+
+///|
+/// Reads a record of format 1, where a `"state"` field names the case and the
+/// other fields are beside it.
+fn flat_record(
+  fields : Map[String, Json],
+) -> ServerRecord raise ServerRecordError {
+  let state : String = record_field(fields, "state")
+  match state {
+    "running" => {
+      let port = record_port(fields)
+      let version : @contracts.Version = record_field(fields, "version")
+      guard Secret::of_text(record_field(fields, "secret")) is Some(secret) else {
+        raise Damaged(BadField("secret"))
+      }
+      Running(port~, version~, secret~)
+    }
+    "failed" => {
+      let at : @app.UnixMillis = record_field(fields, "at")
+      Failed(at~, failure=flat_record_failure(fields))
+    }
+    _ => raise Damaged(BadField("state"))
+  }
+}
+
+///|
+/// Reads a record of format 2, where the case is a wrapper object.
+fn wrapped_record(
+  fields : Map[String, Json],
+) -> ServerRecord raise ServerRecordError {
   guard fields.get("record") is Some(Object(wrapper)) && wrapper.length() == 1 else {
     raise Damaged(BadField("record"))
   }
@@ -176,6 +216,30 @@ pub fn ServerRecord::of_text(
     Failed(at~, failure=record_failure(failed))
   } else {
     raise Damaged(BadField("record"))
+  }
+}
+
+///|
+/// Reads the text that `to_text` gives, or a record of format 1 that an older
+/// version wrote. Unknown fields are ignored.
+///
+/// The format number is read first: a whole number above 2 raises `NewerFormat`,
+/// whatever the other fields are. Each other fault raises `Damaged`. Format 1
+/// needs the `"state"` field and format 2 needs the `"record"` field; neither
+/// reads the field of the other.
+pub fn ServerRecord::of_text(
+  text : String,
+) -> ServerRecord raise ServerRecordError {
+  let json = @json.parse(text) catch { _ => raise Damaged(NotJson) }
+  guard json is Object(fields) else { raise Damaged(NotObject) }
+  let { format, } : SavedFormat = @json.from_json(json) catch {
+    _ => raise Damaged(BadField("format"))
+  }
+  guard format <= record_format else { raise NewerFormat(format) }
+  if format == flat_record_format {
+    flat_record(fields)
+  } else {
+    wrapped_record(fields)
   }
 }
 

@@ -30,8 +30,8 @@
 ## 4. On-disk `server.json` wrapper migration (`pkgs/server/core`)
 
 
-- [x] 4.1 Migrate `ServerRecord` and `StartFailure` in `pkgs/server/core/server_record.mbt` to wrapper form (`{"format":1,"record":{"Running":{...}}}` and `{"format":1,"record":{"Failed":{"at":...,"failure":...}}}`) while keeping `record_format = 1` (no format bump, pre-release) and preserving `NewerFormat` detection; verify with `moon test -p moonrockz/mission-control-server/core`.
-- [x] 4.2 Update `pkgs/server/core/access_test.mbt` and server tests for wrapper-form `server.json` round-trips, and add tests confirming legacy `"state"`/`"failure"` records are rejected as `Damaged`; verify with `moon test -p moonrockz/mission-control-server/core` and `moon test -p moonrockz/mission-control-server`.
+- [x] 4.1 Migrate `ServerRecord` and `StartFailure` in `pkgs/server/core/server_record.mbt` to wrapper form (`{"format":2,"record":{"Running":{...}}}` and `{"format":2,"record":{"Failed":{"at":...,"failure":...}}}`) with `record_format = 2`, a reader for the `"state"`/`"failure"` layout of format 1, and `NewerFormat` for a format above 2 (SRV-1); verify with `moon test -p moonrockz/mission-control-server/core`.
+- [x] 4.2 Update `pkgs/server/core/access_test.mbt` and server tests for wrapper-form `server.json` round-trips, add tests that format 1 records are read, that each format refuses the layout of the other as `Damaged`, and that format 3 raises `NewerFormat`; verify with `moon test -p moonrockz/mission-control-server/core` and `moon test -p moonrockz/mission-control-server`.
 
 ## 5. Embedded web UI bundle, external-format annotations, and system integration
 
