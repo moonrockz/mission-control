@@ -63,6 +63,10 @@ fn effect_command(
       @cmd.custom_cmd(_ => {
         @browser.store_text(@state.profile_key, id.to_string())
       })
+    StoreParkedFolder(state) =>
+      @cmd.custom_cmd(_ => {
+        @browser.store_text(@state.parked_folder_key, state.stored())
+      })
     StoreSidebarWidth(width) =>
       @cmd.custom_cmd(_ => {
         @browser.store_text(@state.sidebar_width_key, width.stored())
@@ -362,6 +366,7 @@ pub fn app(
   brand~ : @state.BrandConfig = @state.BrandConfig::default(),
   chosen_profile~ : @app.ProfileId? = None,
   utc_offset~ : @state.UtcOffset = @state.UtcOffset::utc(),
+  parked_folder~ : @state.ParkedFolder = FolderClosed,
 ) -> @rabbita.Val[@html.Html] {
   let host = @browser.diagram_host()
   // `rui` gives the command that closes the mobile sheet only to the sidebar view.
@@ -397,6 +402,7 @@ pub fn app(
           client_nonce=@browser.client_session_nonce(),
           chosen_profile~,
           utc_offset~,
+          parked_folder~,
         ),
         @cmd.batch([
           @connection.run_connection_cmd(connection, emit),

@@ -633,3 +633,110 @@ test "the selection of Show stays when the workspaces of the project load" {
   assert_eq(view.model.active_workspace_id(), Some(w1.id))
   assert_eq(view.model.marked_run(), Some(@app.RunName("fix/ledger")))
 }
+
+///|
+fn parked_branch(
+  name : String,
+  reason : @app.ParkedReason,
+  last~ : Int64 = 0L,
+) -> @app.ParkedRun raise {
+  @app.ParkedRun(
+    subject=Branch(line(name)),
+    last_commit_at=minute(last),
+    reason~,
+  )
+}
+
+///|
+test "scenario Parked runs do not count: runs in flight count only active runs" {
+  let view = home_view()
+  let parked = Array::makei(20, i => {
+    parked_branch("old/\{i}", Merged(@app.PullRequestNumber(i + 1)))
+  })
+  view.answer_runs(
+    id(1),
+    report(
+      [
+        branch_run("a", OnPlan),
+        branch_run("b", OffPlan, commits=7),
+        branch_run("c", OnPlan),
+      ],
+      parked~,
+    ),
+    at=minute(1L),
+  )
+  view.answer_runs(id(2), report([]), at=minute(1L))
+  let today = view.model.today()
+  assert_eq(today.runs_in_flight, 3)
+  assert_eq(today.off_plan, 1)
+  assert_eq(today.parked.length(), 20)
+  // `Action items` has the Off plan run and no parked run.
+  assert_eq(today.action_items.length(), 1)
+}
+
+///|
+test "the parked runs of two projects are in the order of ParkedRun::compare" {
+  let view = home_view()
+  view.answer_runs(
+    id(1),
+    report([], parked=[parked_branch("old/a", Idle, last=1L)]),
+    at=minute(9L),
+  )
+  view.answer_runs(
+    id(2),
+    report([], parked=[parked_branch("old/b", Idle, last=5L)]),
+    at=minute(9L),
+  )
+  let names = view.model.today().parked.map(item => {
+    item.parked.name().to_string()
+  })
+  assert_eq(names.iter().collect(), ["old/b", "old/a"])
+}
+
+///|
+test "scenario Closed by default and Kept choice: the folder state and its storage" {
+  assert_eq(ParkedFolder::of_stored(""), FolderClosed)
+  assert_eq(ParkedFolder::of_stored("closed"), FolderClosed)
+  assert_eq(ParkedFolder::of_stored("open"), FolderOpen)
+  assert_eq(ParkedFolder::of_stored(FolderOpen.stored()), FolderOpen)
+  let view = home_view()
+  assert_eq(view.model.parked_folder, FolderClosed)
+  let (opened, effects) = step(view.model, SetParkedFolder(FolderOpen))
+  assert_eq(opened.parked_folder, FolderOpen)
+  assert_eq(effects.iter().collect(), [StoreParkedFolder(FolderOpen)])
+  // The same state again changes nothing and keeps nothing.
+  let (again, none) = step(opened, SetParkedFolder(FolderOpen))
+  assert_eq(again.parked_folder, FolderOpen)
+  assert_true(none.is_empty())
+  let (closed, effects) = step(opened, SetParkedFolder(FolderOpen.other()))
+  assert_eq(closed.parked_folder, FolderClosed)
+  assert_eq(effects.iter().collect(), [StoreParkedFolder(FolderClosed)])
+}
+
+///|
+test "a page that the browser kept open starts with the folder open" {
+  let model = Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    window=Wide,
+    parked_folder=ParkedFolder::of_stored("open"),
+  )
+  assert_eq(model.parked_folder, FolderOpen)
+}
+
+///|
+test "the text of a parked run" {
+  assert_eq(
+    parked_reason_text(Merged(@app.PullRequestNumber(96))),
+    "merged #96",
+  )
+  assert_eq(parked_reason_text(Idle), "idle")
+  assert_eq(parked_folder_label(24), "Parked (24)")
+  let change = @app.ParkedRun(
+    subject=BaseChange(@app.ChangeName("add-x")),
+    last_commit_at=minute(0L),
+    reason=Idle,
+  )
+  assert_eq(parked_place_text(change), "Change on the base")
+}

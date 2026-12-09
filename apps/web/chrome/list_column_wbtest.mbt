@@ -267,3 +267,66 @@ test "scenario First page: the main area of Home is the Today view" {
   ).render_to_string()
   assert_true(html.contains("Today view"))
 }
+
+///|
+/// `research` open in Delivery with 4 runs and 24 parked runs, the folder in
+/// the state `folder`.
+fn delivery_with_parked(folder : @state.ParkedFolder) -> Model raise {
+  let p1 = make_project(1, "/code/research")
+  let opened = apply_msgs(connected_model(), [
+    HashChanged(ProjectRoute(p1.id)),
+    ActionChosen(SelectStripItem(Delivery)),
+    SetParkedFolder(folder),
+  ])
+  let parked = Array::makei(24, i => {
+    @app.ParkedRun(
+      subject=Branch(@app.LineName("old/\{i}")),
+      last_commit_at=@app.UnixMillis(0L),
+      reason=Merged(@app.PullRequestNumber(i + 1)),
+    )
+  })
+  let (model, _) = @state.step(
+    opened,
+    RunsListed(
+      p1.id,
+      runs_report(
+        [
+          a_run("feat/a", OnPlan),
+          a_run("feat/b", OnPlan),
+          a_run("feat/c", OnPlan),
+          a_run("feat/d", OnPlan),
+        ],
+        parked~,
+      ),
+    ),
+    now=Some(@app.UnixMillis(3L * 24L * 60L * 60_000L)),
+  )
+  model
+}
+
+///|
+test "scenario Parked runs in Delivery: 4 runs and the closed folder Parked (24)" {
+  let html = sidebar_html(delivery_with_parked(FolderClosed))
+  for name in ["feat/a", "feat/b", "feat/c", "feat/d"] {
+    assert_true(html.contains(">\{name}<"))
+  }
+  assert_true(html.contains("Parked (24)"))
+  assert_true(html.contains("aria-expanded=\"false\""))
+  assert_false(html.contains("old/0"))
+  assert_false(html.contains(delivery_parked_rows_id))
+  // The folder comes after the runs.
+  assert_true(
+    html.find("Parked (24)").unwrap() > html.find(">feat/d<").unwrap(),
+  )
+}
+
+///|
+test "the open folder in Delivery lists each parked run with its reason and age" {
+  let html = sidebar_html(delivery_with_parked(FolderOpen))
+  assert_true(html.contains("aria-expanded=\"true\""))
+  assert_true(html.contains("aria-controls=\"\{delivery_parked_rows_id}\""))
+  assert_true(html.contains(">old/0<"))
+  assert_true(html.contains(">old/23<"))
+  assert_true(html.contains("merged #1"))
+  assert_true(html.contains(">3d<"))
+}

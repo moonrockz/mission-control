@@ -78,7 +78,7 @@ fn list_column_content(
   match ListColumn::of_model(model) {
     HomeViews => home_list_column()
     Projects => projects_list_column(model, emit, act~, sheet~)
-    Runs(project) => runs_list_column(model, project, leave~)
+    Runs(project) => runs_list_column(model, project, emit, leave~)
     NotReady(item) =>
       @rui.sidebar_group([
         @rui.sidebar_group_label(item.label()),
@@ -167,6 +167,7 @@ fn home_list_column() -> @html.Html {
 fn runs_list_column(
   model : Model,
   project : @app.Project,
+  emit : @cmd.Emit[Msg],
   leave~ : (Msg) -> @cmd.Cmd,
 ) -> @html.Html {
   let body : @html.Html = match model.runs_load(project.id) {
@@ -176,17 +177,17 @@ fn runs_list_column(
       match load.reply() {
         Some({ runs: Unavailable(reason), .. }) =>
           @html.p(class="mc-list-note", "The runs are unavailable: \{reason}")
-        Some({ runs: Available(report), .. }) if report.runs.is_empty() =>
+        Some({ runs: Available(report), .. }) if report.runs.is_empty() &&
+          report.parked.is_empty() =>
           @html.p(class="mc-list-note", "No runs in \{project.title}.")
-        Some({ runs: Available(report), .. }) => {
+        Some({ runs: Available(report), at, }) => {
           let marked = model.marked_run()
-          @rui.sidebar_menu(
-            style=["gap:0.25rem"],
-            report.runs
+          let rows = report.runs
             .iter()
             .map(run => run_row(run, marked~, leave~))
-            .collect(),
-          )
+            .collect()
+          rows.append(parked_rows(report.parked, model.parked_folder, at, emit))
+          @rui.sidebar_menu(style=["gap:0.25rem"], rows)
         }
         None => @html.nothing
       }
@@ -197,6 +198,72 @@ fn runs_list_column(
     ),
     @rui.sidebar_group_content(body),
   ])
+}
+
+///|
+/// The DOM ID of the folder button of the parked runs in Delivery.
+pub let delivery_parked_folder_id : String = "mc-delivery-parked-folder"
+
+///|
+/// The DOM ID of the list of the parked runs in Delivery.
+pub let delivery_parked_rows_id : String = "mc-delivery-parked-rows"
+
+///|
+/// The folder of parked runs after the runs in the list column of Delivery,
+/// and its rows only while it is open (spec "Parked runs in Delivery").
+fn parked_rows(
+  parked : ReadOnlyArray[@app.ParkedRun],
+  folder : @state.ParkedFolder,
+  at : @app.UnixMillis,
+  emit : @cmd.Emit[Msg],
+) -> Array[@html.Html] {
+  guard !parked.is_empty() else { [] }
+  let attrs = @html.Attrs::build().aria_expanded(folder.expanded())
+  if folder is FolderOpen {
+    attrs.aria_controls(delivery_parked_rows_id) |> ignore
+  }
+  let toggle = @rui.sidebar_menu_item(
+    @html.button(
+      id=delivery_parked_folder_id,
+      class="mc-parked-toggle mc-parked-toggle-list",
+      type_="button",
+      attrs~,
+      on_click=emit(SetParkedFolder(folder.other())),
+      [
+        @assets.decorative_icon(
+          match folder {
+            FolderOpen => ChevronDown
+            FolderClosed => ChevronRight
+          },
+        ),
+        @html.text(@state.parked_folder_label(parked.length())),
+      ],
+    ),
+  )
+  guard folder is FolderOpen else { [toggle] }
+  let items = parked
+    .iter()
+    .map(item => {
+      @html.li(class="mc-parked-item", [
+        @html.span(class="mc-cut mc-list-title", item.name().to_string()),
+        @html.span(class="mc-list-meta", [
+          @html.span(@state.parked_reason_text(item.reason)),
+          @html.span(@state.age_text(item.last_commit_at, at)),
+        ]),
+      ])
+    })
+    .collect()
+  [
+    toggle,
+    @rui.sidebar_menu_item(
+      @html.ul(
+        id=delivery_parked_rows_id,
+        class="mc-parked-list",
+        attrs=@html.Attrs::build().aria_label("Parked runs"),
+        items,
+      ),
+    ),
+  ]
 }
 
 ///|

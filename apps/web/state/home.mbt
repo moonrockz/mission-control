@@ -285,14 +285,18 @@ pub extend BaseAge with @debug.Debug::{to_repr}
 /// The facts of the Today view (spec `app/home`).
 #derive(Eq, Debug)
 pub struct TodayFacts {
-  /// The runs of each available project in the order of `Run::compare`.
+  /// The active runs of each available project in the order of
+  /// `Run::compare`.
   runs : ReadOnlyArray[HomeRun]
+  /// The parked runs of each available project in the order of
+  /// `ParkedRun::compare`. No number counts them (spec "Four numbers").
+  parked : ReadOnlyArray[HomeParkedRun]
   action_items : ReadOnlyArray[ActionItem]
   /// The newest events first, at most `recent_limit`.
   recent : ReadOnlyArray[RecentEvent]
-  /// The runs that have a branch.
+  /// The active runs that have a branch.
   runs_in_flight : Int32
-  /// The runs with the health `Off plan`.
+  /// The active runs with the health `Off plan`.
   off_plan : Int32
   /// The open pull requests of each project, or `None` when the state of the
   /// pull requests of a project is `Unknown`.
@@ -322,6 +326,7 @@ pub extend TodayFacts with @debug.Debug::{to_repr}
 pub fn Model::today(self : Model) -> TodayFacts {
   let projects = self.projects.unwrap_or([])
   let runs : Array[HomeRun] = []
+  let parked : Array[HomeParkedRun] = []
   let reviews : Array[ActionItem] = []
   let merges : Array[RecentEvent] = []
   let unavailable : Array[(@app.Project, String)] = []
@@ -344,6 +349,9 @@ pub fn Model::today(self : Model) -> TodayFacts {
       Available(report) => {
         for run in report.runs {
           runs.push({ project, run, at: reply.at, })
+        }
+        for item in report.parked {
+          parked.push({ project, parked: item, at: reply.at, })
         }
         bases.push({
           project,
@@ -374,6 +382,7 @@ pub fn Model::today(self : Model) -> TodayFacts {
     }
   }
   runs.sort_by((a, b) => a.run.compare(b.run))
+  parked.sort_by((a, b) => a.parked.compare(b.parked))
   let action_items : Array[ActionItem] = [..reviews]
   for item in runs {
     if item.run.health is Stuck {
@@ -399,6 +408,7 @@ pub fn Model::today(self : Model) -> TodayFacts {
   }
   {
     runs: ReadOnlyArray::from_array(runs),
+    parked: ReadOnlyArray::from_array(parked),
     action_items: ReadOnlyArray::from_array(action_items),
     recent: ReadOnlyArray::from_array(recent),
     runs_in_flight: runs

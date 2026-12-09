@@ -191,7 +191,7 @@ The UI shows the parked runs of each project in one folder row `Parked (N)` at t
 
 `run list` prints the active runs as today and then the parked runs, with the new column `PARKED`. In JSONL, the parked runs are a second record type, `delivery.parked_run`, with its own schema. The record `delivery.run` does not change, so a reader of version 0.1 needs no change, and a parked run has no field of `delivery.run` that it could fill.
 
-Measured with `mission-control run list` on this repository, warm `gh` cache: 0.47 s before this decision.
+Measured on 2026-12-09 with the wall time of `mission-control run list` on this repository (a running server, three calls each, a separate instance): before this decision, 0.47 to 0.49 s with a warm `gh` cache and 1.35 to 1.52 s with a cold one; after it, 0.30 s warm and 1.47 to 1.50 s cold. The reply has 32 active runs and 29 parked runs (24 `Merged`, 5 `Idle`). The cold time does not improve, because phase 2 now waits for `gh`; the warm time, which is each refresh of Home in the 60 s of the cache, falls by about a third.
 
 Alternatives: a field `placement` in `Run` (the parked runs still need all their reads, which is the cost that the owner wants to avoid), a filter in the UI (Home, Delivery and the CLI would each need the rule), or a field `parked` in `delivery.run` (each parked record would need empty values for the required fields of a run).
 

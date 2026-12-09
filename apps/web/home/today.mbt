@@ -36,7 +36,7 @@ pub fn today_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
       body.push(counters(facts))
       body.push(
         @html.div(class="mc-today-grid", [
-          work_in_flight(facts),
+          work_in_flight(facts, model.parked_folder, emit),
           @html.div(class="mc-today-side", [
             action_items(facts, emit),
             recent(facts, model.utc_offset),
@@ -231,8 +231,98 @@ fn size_cell(run : @app.Run) -> @html.Html {
 }
 
 ///|
-/// The table `Work in flight`, in the order of runs of the contracts.
-fn work_in_flight(facts : TodayFacts) -> @html.Html {
+/// The DOM ID of the rows of the parked runs on Home.
+pub let parked_rows_id : String = "mc-today-parked-rows"
+
+///|
+/// The DOM ID of the folder button of the parked runs on Home.
+pub let parked_folder_id : String = "mc-today-parked-folder"
+
+///|
+/// The folder of parked runs at the end of the table: one row with the
+/// disclosure button, and the rows of the parked runs only while it is open
+/// (spec "Folder of parked runs", "Rows of parked runs").
+fn parked_body(
+  facts : TodayFacts,
+  folder : @state.ParkedFolder,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  guard !facts.parked.is_empty() else { @html.nothing }
+  let attrs = @html.Attrs::build().aria_expanded(folder.expanded())
+  if folder is FolderOpen {
+    attrs.aria_controls(parked_rows_id) |> ignore
+  }
+  let rows : Array[@html.Html] = [
+    @html.tr(class="mc-parked-folder-row", [
+      @html.td(
+        colspan=5,
+        @html.button(
+          id=parked_folder_id,
+          class="mc-parked-toggle",
+          type_="button",
+          attrs~,
+          on_click=emit(SetParkedFolder(folder.other())),
+          [
+            @assets.decorative_icon(
+              match folder {
+                FolderOpen => ChevronDown
+                FolderClosed => ChevronRight
+              },
+            ),
+            @html.text(@state.parked_folder_label(facts.parked.length())),
+          ],
+        ),
+      ),
+    ]),
+  ]
+  if folder is FolderOpen {
+    for item in facts.parked {
+      let parked = item.parked
+      rows.push(
+        @html.tr(class="mc-parked-row", [
+          @html.th(scope=Row, class="mc-today-run", [
+            @html.span(class="mc-today-run-name", [
+              if facts.names_projects {
+                @html.span(
+                  class="mc-today-project",
+                  item.project.title.to_string(),
+                )
+              } else {
+                @html.nothing
+              },
+              @html.text(parked.name().to_string()),
+            ]),
+            @html.span(
+              class="mc-today-branch",
+              @state.parked_place_text(parked),
+            ),
+          ]),
+          @html.td(colspan=2, @state.parked_reason_text(parked.reason)),
+          @html.td(
+            class="mc-today-num",
+            @state.age_text(parked.last_commit_at, item.at),
+          ),
+          @html.td(@html.nothing),
+        ]),
+      )
+    }
+  }
+  @html.tbody(
+    id=parked_rows_id,
+    class="mc-parked-body",
+    attrs=@html.Attrs::build().aria_label("Parked runs"),
+    rows,
+  )
+}
+
+///|
+/// The table `Work in flight`, in the order of runs of the contracts, with the
+/// folder of parked runs at its end.
+fn work_in_flight(
+  facts : TodayFacts,
+  folder : @state.ParkedFolder,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
   let rows = facts.runs.map(item => {
     let run = item.run
     let where_text = match @state.run_tasks(run) {
@@ -275,7 +365,7 @@ fn work_in_flight(facts : TodayFacts) -> @html.Html {
         class="mc-today-panel-title",
         "Work in flight",
       ),
-      if rows.is_empty() {
+      if rows.is_empty() && facts.parked.is_empty() {
         @html.p(class="mc-today-muted", "No runs are in flight.")
       } else {
         @html.div(class="mc-today-scroll", [
@@ -290,6 +380,7 @@ fn work_in_flight(facts : TodayFacts) -> @html.Html {
               ]),
             ),
             @html.tbody(rows.iter().collect()),
+            parked_body(facts, folder, emit),
           ]),
         ])
       },

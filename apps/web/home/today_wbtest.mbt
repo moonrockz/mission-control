@@ -432,3 +432,89 @@ test "an empty list asks for a project" {
   let html = render(home_with([], at=minute(1L)))
   assert_true(text_of(html).contains("Add a project to start"))
 }
+
+///|
+/// Home with one active run and the parked runs `feat/old` (merged #96) and
+/// the change `add-x` (idle), the folder in the state `folder`.
+fn home_with_parked(folder : @state.ParkedFolder) -> Model raise {
+  let parked = [
+    @app.ParkedRun(
+      subject=Branch(@app.LineName("feat/old")),
+      last_commit_at=minute(0L),
+      reason=Merged(@app.PullRequestNumber(96)),
+    ),
+    @app.ParkedRun(
+      subject=BaseChange(@app.ChangeName("add-x")),
+      last_commit_at=minute(0L),
+      reason=Idle,
+    ),
+  ]
+  let model = home_with(
+    [
+      (
+        mission_control(),
+        available([run_on("feat/shell-home", OnPlan, last=9L)], parked~),
+      ),
+    ],
+    at=minute(2L * 24L * 60L),
+  )
+  @state.step(model, SetParkedFolder(folder)).0
+}
+
+///|
+test "scenario Closed by default: the folder Parked (2) is closed and shows no row" {
+  let html = render(home_with_parked(FolderClosed))
+  assert_true(html.contains("Parked (2)"))
+  let button = html
+    .split("<button")
+    .map(part => part.to_owned())
+    .to_array()
+    .filter(part => part.contains("Parked (2)"))
+  assert_eq(button.length(), 1)
+  assert_true(button[0].contains("type=\"button\""))
+  assert_true(button[0].contains("aria-expanded=\"false\""))
+  assert_false(button[0].contains("aria-controls"))
+  assert_false(html.contains("feat/old"))
+  assert_false(html.contains("mc-parked-row"))
+  // The folder is the end of the table, after the active run.
+  assert_true(
+    html.find("Parked (2)").unwrap() > html.find("feat/shell-home").unwrap(),
+  )
+}
+
+///|
+test "scenario Open the folder: one row for each parked run, with its reason and age" {
+  let html = render(home_with_parked(FolderOpen))
+  assert_true(html.contains("aria-expanded=\"true\""))
+  assert_true(html.contains("aria-controls=\"\{parked_rows_id}\""))
+  let text = text_of(html)
+  assert_true(text.contains("feat/oldfeat/old"))
+  assert_true(text.contains("merged #96"))
+  assert_true(text.contains("add-xChange on the base"))
+  assert_true(text.contains("idle"))
+  assert_true(text.contains("2d"))
+  assert_eq(html.split("mc-parked-row").count() - 1, 2)
+}
+
+///|
+test "scenario No parked runs: no folder" {
+  let html = render(
+    home_with(
+      [(mission_control(), available([run_on("feat/shell-home", OnPlan)]))],
+      at=minute(10L),
+    ),
+  )
+  assert_false(html.contains("Parked ("))
+  assert_false(html.contains("mc-parked-toggle"))
+}
+
+///|
+test "scenario Parked runs do not count: the numbers count the active run only" {
+  let html = render(home_with_parked(FolderOpen))
+  let counters = html
+    .split("<div class=\"mc-today-counter")
+    .map(part => part.to_owned())
+    .to_array()
+  let runs = counters.filter(part => part.contains("Runs in flight</span>"))
+  assert_true(runs[0].contains(">1</span>"))
+}

@@ -172,6 +172,14 @@ pub let navigation_pane_width_key : String
 
 pub fn navigation_splitter_key(key~ : String, shift~ : Bool, NavigationPaneWidth) -> Msg?
 
+pub let parked_folder_key : String
+
+pub fn parked_folder_label(Int32) -> String
+
+pub fn parked_place_text(@app.ParkedRun) -> String
+
+pub fn parked_reason_text(@app.ParkedReason) -> String
+
 pub fn parse_route(String) -> Route
 
 pub let perspective_panel_id : String
@@ -1372,6 +1380,7 @@ pub(all) enum Effect {
   FocusProjectHeaderControl
   StorePrimarySidebar(PrimarySidebar)
   StoreProfile(@app.ProfileId)
+  StoreParkedFolder(ParkedFolder)
   StoreSidebarWidth(SidebarWidth)
   FocusNavigationPaneControl
   FocusInspectorPaneControl
@@ -1512,6 +1521,16 @@ pub fn GraphAccess::equal(Self, Self) -> Bool
 pub fn GraphAccess::label(Self) -> String
 pub fn GraphAccess::not_equal(Self, Self) -> Bool
 pub fn GraphAccess::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct HomeParkedRun {
+  project : @app.Project
+  parked : @app.ParkedRun
+  at : @app.UnixMillis
+}
+pub fn HomeParkedRun::equal(Self, Self) -> Bool
+pub fn HomeParkedRun::not_equal(Self, Self) -> Bool
+pub fn HomeParkedRun::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct HomeRun {
@@ -1920,9 +1939,10 @@ pub struct Model {
   page_visibility : PageVisibility
   selected_run : @app.RunName?
   utc_offset : UtcOffset
+  parked_folder : ParkedFolder
   // private fields
 }
-pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, origin? : String, default_icon_url? : String?, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, navigation_pane? : NavigationPane, navigation_pane_width? : NavigationPaneWidth, secondary_sidebar? : SecondarySidebar, secondary_panel? : SecondaryPanel, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, inspector_width? : InspectorWidth, project_header? : ProjectHeader, window~ : WindowSize, color_scheme? : @theme.ColorScheme, appearance? : @theme.Appearance, word_wrap? : @ui.WordWrap, section_reading_time? : @ui.SectionReadingTime, voice_narration? : @ui.VoiceNarration, speech_rate? : @ui.SpeechRate, voice_choice? : @ui.VoiceChoice, browser_lang? : @ui.LanguageTag, brand? : BrandConfig, client_nonce? : String, chosen_profile? : @app.ProfileId?, utc_offset? : UtcOffset) -> Self
+pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, origin? : String, default_icon_url? : String?, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, navigation_pane? : NavigationPane, navigation_pane_width? : NavigationPaneWidth, secondary_sidebar? : SecondarySidebar, secondary_panel? : SecondaryPanel, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, inspector_width? : InspectorWidth, project_header? : ProjectHeader, window~ : WindowSize, color_scheme? : @theme.ColorScheme, appearance? : @theme.Appearance, word_wrap? : @ui.WordWrap, section_reading_time? : @ui.SectionReadingTime, voice_narration? : @ui.VoiceNarration, speech_rate? : @ui.SpeechRate, voice_choice? : @ui.VoiceChoice, browser_lang? : @ui.LanguageTag, brand? : BrandConfig, client_nonce? : String, chosen_profile? : @app.ProfileId?, utc_offset? : UtcOffset, parked_folder? : ParkedFolder) -> Self
 pub fn Model::active_agent_workspace_id(Self) -> String?
 pub fn Model::active_comments_load(Self) -> CommentsLoad
 pub fn Model::active_contextual_enlist_target(Self) -> (AgentAuthoringAction, @app.AgentActionTargetDto?, String?)
@@ -2034,6 +2054,7 @@ pub(all) enum Msg {
   PageVisibilityChanged(PageVisibility)
   RunSelected(@app.RunName)
   RunShown(@app.ProjectId, @app.RunName)
+  SetParkedFolder(ParkedFolder)
   WorkspacesListed(@app.ProjectId, @app.ProjectWorkspaces)
   WorkspacesChanged(@app.WorkspacesChanged)
   WorkspacesFailed(@app.ProjectId, String)
@@ -2489,6 +2510,19 @@ pub fn PaletteQuery::equal(Self, Self) -> Bool
 pub fn PaletteQuery::not_equal(Self, Self) -> Bool
 pub fn PaletteQuery::parse(String) -> Self
 pub fn PaletteQuery::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ParkedFolder {
+  FolderClosed
+  FolderOpen
+}
+pub fn ParkedFolder::equal(Self, Self) -> Bool
+pub fn ParkedFolder::expanded(Self) -> String
+pub fn ParkedFolder::not_equal(Self, Self) -> Bool
+pub fn ParkedFolder::of_stored(String) -> Self
+pub fn ParkedFolder::other(Self) -> Self
+pub fn ParkedFolder::stored(Self) -> String
+pub fn ParkedFolder::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Persona {
@@ -3308,6 +3342,7 @@ pub fn TermAuditItem::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub struct TodayFacts {
   runs : ReadOnlyArray[HomeRun]
+  parked : ReadOnlyArray[HomeParkedRun]
   action_items : ReadOnlyArray[ActionItem]
   recent : ReadOnlyArray[RecentEvent]
   runs_in_flight : Int32

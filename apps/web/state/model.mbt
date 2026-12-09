@@ -668,6 +668,8 @@ pub struct Model {
   selected_run : @app.RunName?
   /// The offset of the local time of the browser, for the times of Home.
   utc_offset : UtcOffset
+  /// The folder of parked runs is open or closed. The browser keeps it.
+  parked_folder : ParkedFolder
 }
 
 ///|
@@ -706,6 +708,7 @@ pub fn Model::Model(
   client_nonce~ : String = "default",
   chosen_profile~ : @app.ProfileId? = None,
   utc_offset~ : UtcOffset = UtcOffset::utc(),
+  parked_folder~ : ParkedFolder = FolderClosed,
 ) -> Model {
   // The first page is Home (spec "Home opens on Today").
   let initial_target = NavTarget(
@@ -835,6 +838,7 @@ pub fn Model::Model(
     page_visibility: PageVisible,
     selected_run: None,
     utc_offset,
+    parked_folder,
   }
 }
 
@@ -1650,6 +1654,8 @@ pub(all) enum Msg {
   RunSelected(@app.RunName)
   /// The user selected `Show` for a run of a project on Home.
   RunShown(@app.ProjectId, @app.RunName)
+  /// The user opened or closed the folder of parked runs.
+  SetParkedFolder(ParkedFolder)
   /// The server returned live workspaces for one project.
   WorkspacesListed(@app.ProjectId, @app.ProjectWorkspaces)
   /// Live workspaces for one project changed on the server.
@@ -2382,6 +2388,8 @@ pub(all) enum Effect {
   StorePrimarySidebar(PrimarySidebar)
   /// Keeps the chosen profile for the next page of the same browser.
   StoreProfile(@app.ProfileId)
+  /// Keeps the choice of the folder of parked runs for the next page.
+  StoreParkedFolder(ParkedFolder)
   /// Keeps the resized primary sidebar width for the next page of the same browser.
   StoreSidebarWidth(SidebarWidth)
   /// Puts the focus in the top-bar Navigation Pane toggle control.
@@ -4829,6 +4837,7 @@ fn step_alone(
       ({ ..model, page_visibility: visibility, }, [])
     RunSelected(name) => model.select_run(name)
     RunShown(project, name) => model.show_run(project, name)
+    SetParkedFolder(state) => model.set_parked_folder(state)
     ProjectsListed(projects) => {
       let history = model.history.retain_projects(projects)
       let mockups = model.mockups.filter(pair => {

@@ -72,3 +72,52 @@ test "law: a strip item with a perspective is the item of that perspective" {
     seed=2026120902UL,
   )
 }
+
+///|
+/// The parked folder after a list of clicks from `start`.
+fn parked_after(
+  start : @state.ParkedFolder,
+  clicks : Array[Bool],
+) -> @state.ParkedFolder {
+  clicks.fold(init=start, (folder, click) => {
+    if click {
+      folder.other()
+    } else {
+      folder
+    }
+  })
+}
+
+///|
+test "law: the parked folder survives its storage, and two clicks change nothing" {
+  @expect.for_all(
+    (input : (Bool, Array[Bool], String)) => {
+      let start : @state.ParkedFolder = if input.0 {
+        FolderOpen
+      } else {
+        FolderClosed
+      }
+      let end = parked_after(start, input.1)
+      let clicks = input.1.iter().filter(click => click).count()
+      @expect.expect_all(s => {
+        s
+        .expect(@state.ParkedFolder::of_stored(end.stored()), label="storage")
+        .to_equal(end)
+        s
+        .expect(end == start, label="an even number of clicks")
+        .to_equal(clicks % 2 == 0)
+        s
+        .expect(end.expanded() == "true", label="aria-expanded")
+        .to_equal(end is FolderOpen)
+        // A text that the page did not write is a closed folder.
+        if input.2 != "open" {
+          s
+          .expect(@state.ParkedFolder::of_stored(input.2), label="other text")
+          .to_equal(FolderClosed)
+        }
+      })
+    },
+    count=300U,
+    max_size=20U,
+  )
+}

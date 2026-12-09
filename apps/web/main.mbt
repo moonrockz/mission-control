@@ -99,6 +99,9 @@ fn main {
   let chosen_profile = @state.profile_of_stored(
     @browser.stored_text(@state.profile_key),
   )
+  let parked_folder = @state.ParkedFolder::of_stored(
+    @browser.stored_text(@state.parked_folder_key),
+  )
   @rabbita.new(() => {
     app(
       connection,
@@ -128,6 +131,7 @@ fn main {
       brand~,
       chosen_profile~,
       utc_offset=@browser.utc_offset(),
+      parked_folder~,
     )
   }).mount("app")
 }

@@ -1215,6 +1215,14 @@ let _embed_page_css : String =
   #|.mc-today-run { min-width:12rem; font-weight:400; }
   #|.mc-today-run-name { display:flex; flex-wrap:wrap; align-items:center; gap:0.375rem; font-weight:600; overflow-wrap:anywhere; }
   #|.mc-today-branch { display:block; font-family:var(--mc-mono); font-size:0.75rem; color:var(--rui-muted-foreground); overflow-wrap:anywhere; }
+  #|.mc-parked-toggle { appearance:none; border:0; border-radius:0.375rem; display:inline-flex; align-items:center; gap:0.375rem; padding:0.25rem 0.5rem 0.25rem 0.25rem; margin-inline-start:-0.25rem; background:transparent; color:var(--rui-muted-foreground); font:inherit; font-size:0.8125rem; font-weight:500; cursor:pointer; transition:background-color 120ms ease, color 120ms ease; }
+  #|.mc-parked-toggle:hover { background:var(--rui-accent); color:var(--rui-foreground); }
+  #|.mc-parked-toggle:focus-visible { outline:2px solid var(--rui-ring); outline-offset:1px; }
+  #|.mc-parked-toggle svg { width:1rem; height:1rem; flex:none; pointer-events:none; }
+  #|.mc-parked-toggle-list { width:100%; margin:0.25rem 0 0; padding-block:0.4rem; }
+  #|.mc-parked-row th, .mc-parked-row td { color:var(--rui-muted-foreground); }
+  #|.mc-parked-list { list-style:none; margin:0; padding:0 0 0 1.5rem; display:flex; flex-direction:column; gap:0.25rem; }
+  #|.mc-parked-item { display:flex; flex-direction:column; gap:0.1rem; min-width:0; padding:0.3rem 0.25rem; color:var(--rui-muted-foreground); }
   #|.mc-today-project { display:inline-block; padding:0 0.375rem; border-radius:0.25rem; background:var(--rui-muted); color:var(--rui-foreground); font-size:0.6875rem; line-height:1.1rem; font-weight:500; }
   #|.mc-today-num { font-variant-numeric:tabular-nums; white-space:nowrap; }
   #|.mc-budget { display:flex; flex-direction:column; gap:0.3rem; min-width:9rem; }
