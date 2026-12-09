@@ -232,15 +232,52 @@ async fn packages(dir : String, target : Backend, out : Array[String]) -> Unit {
 }
 
 ///|
+/// Parses a positive integer job cap from `MOON_TEST_JOBS`, returning `None`
+/// when unset, blank, non-numeric, or non-positive.
+fn parse_test_jobs(raw : String?) -> Int? {
+  guard raw is Some(text) else { return None }
+  let trimmed = text.trim().to_owned()
+  guard !trimmed.is_empty() else { return None }
+  let mut value = 0
+  for ch in trimmed {
+    let code = ch.to_int()
+    guard code >= 48 && code <= 57 else { return None }
+    value = value * 10 + (code - 48)
+  }
+  if value > 0 {
+    Some(value)
+  } else {
+    None
+  }
+}
+
+///|
+/// Builds the `moon test` argument list for one target backend, appending
+/// `-j <N>` when a positive `MOON_TEST_JOBS` limit is configured.
+fn moon_test_args(
+  paths : Array[String],
+  target : Backend,
+  jobs : Int?,
+) -> Array[String] {
+  let args = ["test"]
+  args.append(paths)
+  args.push("--target")
+  args.push(target.name())
+  if jobs is Some(n) {
+    args.push("-j")
+    args.push(n.to_string())
+  }
+  args
+}
+
+///|
 async fn moon_test(
   paths : Array[String],
   target : Backend,
   environment : TestEnvironment,
 ) -> Int32 {
-  let args = ["test"]
-  args.append(paths)
-  args.push("--target")
-  args.push(target.name())
+  let jobs = parse_test_jobs(environment.values.get("MOON_TEST_JOBS"))
+  let args = moon_test_args(paths, target, jobs)
   @process.run(
     "moon",
     args,
@@ -436,4 +473,20 @@ test "a failed or empty Git response cannot prepare a test environment" {
     }
     assert_true(failed)
   }
+}
+
+///|
+test "MOON_TEST_JOBS parses positive integers and appends -j to moon test args" {
+  assert_eq(parse_test_jobs(None), None)
+  assert_eq(parse_test_jobs(Some("")), None)
+  assert_eq(parse_test_jobs(Some("0")), None)
+  assert_eq(parse_test_jobs(Some("-1")), None)
+  assert_eq(parse_test_jobs(Some("abc")), None)
+  assert_eq(parse_test_jobs(Some(" 2 ")), Some(2))
+  assert_eq(moon_test_args(["pkgs/a"], Native, None), [
+    "test", "pkgs/a", "--target", "native",
+  ])
+  assert_eq(moon_test_args(["pkgs/a"], Native, Some(2)), [
+    "test", "pkgs/a", "--target", "native", "-j", "2",
+  ])
 }
