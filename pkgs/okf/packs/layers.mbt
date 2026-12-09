@@ -564,6 +564,10 @@ struct RulePlan {
   /// The bundles for whose documents the plan calls an extension, or `None`
   /// for each document.
   scope : ReadOnlyArray[@okf.BundleLabel]?
+  /// The stops of the call ports of an earlier rule plan that this plan
+  /// replaces, from `RulePlan::with_stops_of`. A pair of an extension and a
+  /// rule layer is in the list one time.
+  earlier_stops : ReadOnlyArray[(ExtensionUse, @extension.StopReason)]
 }
 
 ///|
@@ -2084,6 +2088,7 @@ pub fn RulePlan::merge(
       uses_of_plan(extension_uses, m.admitted_uses, m.refused_uses),
     ),
     scope: scope.map(labels => ReadOnlyArray::from_array(labels)),
+    earlier_stops: [],
   }
 }
 

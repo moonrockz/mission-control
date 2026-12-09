@@ -902,6 +902,7 @@ pub fn RulePlan::unusable_extensions(Self) -> ReadOnlyArray[ExtensionProblem]
 pub fn RulePlan::validate_with_selections(Self, @okf.Knowledge, &@okf.Clock, resolver? : &@okf.LinkResolver, views? : (@okf.Bundle, @okf.Document) -> @view.ResourceView, strays? : ArrayView[(@okf.StorePath, @view.ResourceView, @text.DocumentText)]) -> PlanValidation
 pub fn RulePlan::view_of(Self, @okf.Bundle, @okf.Document, limits? : RegoClassifierLimits) -> @okf.DocumentViewOutcome
 pub fn RulePlan::with_configuration_problem(Self, String, String) -> Self
+pub fn RulePlan::with_stops_of(Self, Self) -> Self
 
 pub(all) enum RuleSource {
   ProfileSource(&@okf.Profile)

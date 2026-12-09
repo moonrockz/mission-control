@@ -756,6 +756,11 @@ fn LoadedWorkspaceRulePlans::with_dictionary(
     ordered_root_sources=self.ordered_root_sources[:],
   )
   // A new rule plan asks the host again, so it has its own call ports. It reads no file.
+  //
+  // The views of a request come from the plans of `self`, so the calls of the extension
+  // classifiers went through the call ports of those plans. The new plans validate with
+  // these views and call nothing. Each new plan thus gets the stops of the plan that it
+  // replaces: without them the stop of a call port has no finding `extension-stopped`.
   let mut root_plan = @packs.RulePlan::merge(
     [@okf.okf_v03_conformance(), @okf.advisory()],
     policy,
@@ -763,7 +768,7 @@ fn LoadedWorkspaceRulePlans::with_dictionary(
     limits=self.limits,
     extensions=self.extensions.source(),
     extension_uses=self.root_uses[:],
-  )
+  ).with_stops_of(self.root_plan)
   if self.config_failure is Some((file, reason)) {
     root_plan = root_plan.with_configuration_problem(file, reason)
   }
@@ -783,7 +788,7 @@ fn LoadedWorkspaceRulePlans::with_dictionary(
       extensions=self.extensions.source(),
       extension_uses=b_uses[:],
       scope=[b.bundle.label()],
-    )
+    ).with_stops_of(b.plan)
     if self.config_failure is Some((file, reason)) {
       b_plan = b_plan.with_configuration_problem(file, reason)
     }

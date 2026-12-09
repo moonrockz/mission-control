@@ -14,6 +14,9 @@ priv enum FactsGuestKind {
   /// requests. A view has no such part, so the message of the finding for the reply has the
   /// number.
   CountsInMessage
+  /// Each call reaches the instruction limit. As a host does, the guest stops after four
+  /// failed calls, and it gets no later request.
+  ReachesLimit
 }
 
 ///|
@@ -32,16 +35,27 @@ priv struct FactsGuest {
   kind : FactsGuestKind
   requests : Array[String]
   mut calls : Int32
+  mut failures : Int32
+  mut stop : @extension.StopReason?
 }
 
 ///|
 impl @extension.ExtensionHost for FactsHost with fn load(self, module_) {
   self.modules.push(module_)
-  Loaded(FactsGuest::{ kind: self.kind, requests: self.requests, calls: 0, })
+  Loaded(FactsGuest::{
+    kind: self.kind,
+    requests: self.requests,
+    calls: 0,
+    failures: 0,
+    stop: None,
+  })
 }
 
 ///|
 impl @extension.ExtensionPort for FactsGuest with fn call(self, _, request) {
+  if self.stop is Some(reason) {
+    raise Stopped(reason)
+  }
   let earlier = self.calls
   self.calls += 1
   self.requests.push(@utf8.decode_lossy(request))
@@ -51,13 +65,20 @@ impl @extension.ExtensionPort for FactsGuest with fn call(self, _, request) {
       "{\"facts\":[{\"part\":\"0\",\"key\":\"count\",\"value\":\"\{earlier}\"}]}"
     CountsInMessage =>
       "{\"facts\":[{\"part\":\"call-\{earlier}\",\"key\":\"type\",\"value\":\"Fix\"}]}"
+    ReachesLimit => {
+      self.failures += 1
+      if self.failures >= 4 {
+        self.stop = Some(FailedCalls)
+      }
+      raise InstructionLimit
+    }
   }
   @utf8.encode(reply)
 }
 
 ///|
-impl @extension.ExtensionPort for FactsGuest with fn stop_reason(_) {
-  None
+impl @extension.ExtensionPort for FactsGuest with fn stop_reason(self) {
+  self.stop
 }
 
 ///|
@@ -206,22 +227,129 @@ fn note_request(first_words : String, end : Int32) -> String {
 }
 
 ///|
+/// One release note of a scenario that the command and the server share: its bundle, its
+/// name, and the first word of its paragraph.
+priv struct SharedNote {
+  bundle : String
+  name : String
+  first_word : String
+}
+
+///|
+/// The step of `tests/cli-acceptance` that makes the note.
+fn SharedNote::step(self : SharedNote) -> String {
+  "the release note \"\{self.name}\" of the bundle \"\{self.bundle}\" starts with \"\{self.first_word}\""
+}
+
+///|
+/// The path of the note in the workspace.
+fn SharedNote::path(self : SharedNote) -> String {
+  "\{self.bundle}/releases/\{self.name}.md"
+}
+
+///|
+/// Makes the bundles of the notes, in the order of the notes.
+async fn shared_bundles(folder : String, notes : ArrayView[SharedNote]) -> Unit {
+  let bundles : Array[String] = []
+  for note in notes {
+    if !bundles.contains(note.bundle) {
+      bundles.push(note.bundle)
+    }
+  }
+  for bundle in bundles {
+    facts_bundle(
+      folder,
+      bundle,
+      notes
+      .iter()
+      .filter(note => note.bundle == bundle)
+      .map(note => (note.name, note.first_word))
+      .collect(),
+    )
+  }
+}
+
+///|
+/// The notes of the scenario "Two bundles" of `tests/cli-acceptance`.
+let two_bundle_notes : ReadOnlyArray[SharedNote] = [
+  { bundle: "design", name: "2.0", first_word: "DES-2", },
+  { bundle: "notes", name: "3.0", first_word: "PAY-3", },
+]
+
+///|
+/// The requests of the scenario "Two bundles", in the order of the command: the bundles in
+/// the order of their labels, and one request for each release note.
+fn two_bundle_requests() -> Array[String] {
+  two_bundle_notes
+  .iter()
+  .map(note => note_request(note.first_word, 99))
+  .collect()
+}
+
+///|
+/// The notes of the scenario "Same findings as the server for a guest that counts its
+/// calls" of `tests/cli-acceptance`, each with the number of the earlier calls of the guest
+/// of its bundle.
+let counted_notes : ReadOnlyArray[(SharedNote, Int32)] = [
+  ({ bundle: "design", name: "d1", first_word: "First", }, 0),
+  ({ bundle: "design", name: "d2", first_word: "Second", }, 1),
+  ({ bundle: "notes", name: "n1", first_word: "Third", }, 0),
+  ({ bundle: "notes", name: "n2", first_word: "Fourth", }, 1),
+]
+
+///|
+/// The message of the finding for the reply of a guest of the kind `CountsInMessage` that
+/// had `number` earlier requests.
+fn counted_message(number : Int32) -> String {
+  "release-note-fixes in rules/notes.yaml: extension team-facts: invalid part key `call-\{number}`"
+}
+
+///|
+/// The feature of the command for the extension classifiers, from the folder of this
+/// module.
+let command_feature : String = "../../tests/cli-acceptance/features/extension-classifiers.feature"
+
+///|
+/// The two tests after this one expect the values of `two_bundle_notes` and of
+/// `counted_notes` from the server. This test finds the same values in the scenarios of the
+/// command, so a change of the expected values of one program fails a test until the
+/// other program has the same values.
+async test "Same findings as the command: the scenarios of the command have the notes, the requests and the messages of the server tests" {
+  let feature = @fs.read_file(command_feature)
+    .text()
+    .replace_all(old="\r\n", new="\n")
+  let expected : Array[String] = []
+  for note in two_bundle_notes {
+    expected.push("    And \{note.step()}\n")
+  }
+  // The doc string of the requests: one line for each request, and nothing else.
+  let request_lines = two_bundle_requests()
+    .map(request => "      \{request}\n")
+    .join("")
+  expected.push("      \"\"\"\n\{request_lines}      \"\"\"\n")
+  for pair in counted_notes {
+    let (note, number) = pair
+    expected.push("    And \{note.step()}\n")
+    expected.push(
+      "    And the finding \"error rego-classifier-failed /releases/\{note.name}.md\" has the message \"\{counted_message(number)}\"\n",
+    )
+  }
+  let missing = expected.filter(text => !feature.contains(text))
+  assert_eq(missing, [])
+}
+
+///|
 async test "Extension classifier of the rule plan of a workspace: equal requests in an equal order for two bundles" {
   with_facts(
     "facts-order",
     async fn(folder) {
       facts_workspace(folder)
-      facts_bundle(folder, "design", [("2.0", "DES-2")])
-      facts_bundle(folder, "notes", [("3.0", "PAY-3")])
+      shared_bundles(folder, two_bundle_notes[:])
     },
     async fn(case) {
-      ignore(case.document_scorecard("notes/releases/3.0.md"))
-      // The requests of the command for this workspace, in the order of the command: the
-      // bundles in the order of their labels, and one request for each release note.
-      assert_eq(case.host.requests, [
-        note_request("DES-2", 99),
-        note_request("PAY-3", 99),
-      ])
+      ignore(case.document_scorecard(two_bundle_notes[1].path()))
+      // The requests of the command for this workspace, in the order of the command.
+      assert_eq(case.host.requests, two_bundle_requests())
       // The request reads the file of the extension one time, for all its rule plans.
       assert_eq(case.module_reads(), 1)
     },
@@ -234,16 +362,12 @@ async test "Same findings as the command: a guest that adds the number of its ea
     "facts-count",
     async fn(folder) {
       facts_workspace(folder)
-      facts_bundle(folder, "design", [("d1", "First"), ("d2", "Second")])
-      facts_bundle(folder, "notes", [("n1", "Third"), ("n2", "Fourth")])
+      shared_bundles(folder, counted_notes.map(pair => pair.0)[:])
     },
     async fn(case) {
       let found = []
-      for
-        path in [
-          "design/releases/d1.md", "design/releases/d2.md", "notes/releases/n1.md",
-          "notes/releases/n2.md",
-        ] {
+      for pair in counted_notes {
+        let path = pair.0.path()
         for finding in case.document_scorecard(path).findings {
           if finding.rule == "rego-classifier-failed" {
             found.push((path, finding.message))
@@ -253,15 +377,13 @@ async test "Same findings as the command: a guest that adds the number of its ea
       // The scenario "Same findings as the server for a guest that counts its calls" of
       // `tests/cli-acceptance` has these messages for the command: the count of the guest
       // starts from zero for each bundle.
-      let message = (number : Int32) => {
-        "release-note-fixes in rules/notes.yaml: extension team-facts: invalid part key `call-\{number}`"
-      }
-      assert_eq(found, [
-        ("design/releases/d1.md", message(0)),
-        ("design/releases/d2.md", message(1)),
-        ("notes/releases/n1.md", message(0)),
-        ("notes/releases/n2.md", message(1)),
-      ])
+      assert_eq(
+        found,
+        counted_notes
+        .iter()
+        .map(pair => (pair.0.path(), counted_message(pair.1)))
+        .collect(),
+      )
     },
     kind=CountsInMessage,
   )
@@ -365,5 +487,79 @@ async test "Rule plan that uses an extension: the reply has the problem of an ex
       assert_eq(case.host.modules.length(), 0)
     },
     permit=Deny,
+  )
+}
+
+///|
+/// The findings of the rule `extension-stopped` in the rule plan of the policy root, as the
+/// subject and the message of each one.
+async fn FactsCase::plan_stop_findings(
+  self : FactsCase,
+) -> Array[(@app.WireFindingSubject, String)] {
+  guard call_rule_plan(self.app, self.workspace, PolicyRoot) is Plan(plan) else {
+    fail("the rule plan is too large")
+  }
+  let found = []
+  for rule in plan.rules {
+    guard rule.name == "extension-stopped" else { continue }
+    for finding in rule.findings {
+      found.push((finding.subject, finding.message))
+    }
+  }
+  found
+}
+
+///|
+async test "Extension that the host stopped in the server: classifier guest whose calls reach the instruction limit" {
+  with_facts(
+    "facts-stop",
+    async fn(folder) {
+      facts_workspace(folder)
+      facts_bundle(folder, "notes", [
+        ("n1", "First"),
+        ("n2", "Second"),
+        ("n3", "Third"),
+        ("n4", "Fourth"),
+        ("n5", "Fifth"),
+        ("n6", "Sixth"),
+      ])
+    },
+    async fn(case) {
+      let failed = []
+      let problems = []
+      for number in 1..<=6 {
+        let path = "notes/releases/n\{number}.md"
+        let card = case.document_scorecard(path)
+        if card.findings.iter().any(f => f.rule == "rego-classifier-failed") {
+          failed.push(path)
+        }
+        problems.push(
+          card.rule_problems
+          .iter()
+          .map(problem => (problem.rule, problem.subject, problem.message))
+          .collect(),
+        )
+        // One request of the server: four calls that failed, and no call of a port that
+        // its host stopped.
+        assert_eq(case.host.requests.length(), 4 * number)
+      }
+      // Each of the four calls that failed has its own finding, and the two documents
+      // after the stop have none.
+      assert_eq(failed, [
+        "notes/releases/n1.md", "notes/releases/n2.md", "notes/releases/n3.md", "notes/releases/n4.md",
+      ])
+      // The plan that made the views is not the plan that validates. The scorecard of each
+      // document reports the stop one time, and it names no rule.
+      let stop = "the host stopped it in the configuration: four of its calls failed"
+      for of_card in problems {
+        assert_eq(of_card, [(None, "extension team-facts", stop)])
+      }
+      let findings = case.plan_stop_findings()
+      guard findings is [(Configuration(_), message)] else {
+        fail("the findings of the stop are \{@debug.to_string(findings)}")
+      }
+      assert_eq(message, "the extension `team-facts`: \{stop}")
+    },
+    kind=ReachesLimit,
   )
 }

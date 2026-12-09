@@ -375,6 +375,62 @@ test "Extension that the host stopped: a stopped call gives no result" {
 }
 
 ///|
+test "Extension that the host stopped: a second plan of the same rule sources reports the stops of the first plan" {
+  let design = @packs.LayerOrigin::BundleLayer(ex_label("design"))
+  let source = CountingSource::new(loaded=["team-checks"])
+  let uses = [ex_use("team-checks", PolicyRoot), ex_use("team-checks", design)]
+  let layers = [@packs.Layer::bundle(ex_label("design"))]
+  let root_stop = @packs.ExtensionProblem::PortStopped(
+    ex_name("team-checks"),
+    PolicyRoot,
+    FailedCalls,
+  )
+  let design_stop = (reason : @extension.StopReason) => {
+    @packs.ExtensionProblem::PortStopped(ex_name("team-checks"), design, reason)
+  }
+  // The ports of the first plan are `ports[0]` for the policy root and
+  // `ports[1]` for the bundle layer, and the second plan has the next two.
+  let first = ex_plan(source, uses, layers~)
+  source.ports[1].stop = Some(TotalTime)
+  let second = ex_plan(source, uses, layers~)
+  let reports = second.with_stops_of(first)
+  let alone = second.stopped_extensions()
+  let of_first = reports.stopped_extensions()
+  // The plan keeps the reasons as values: a later stop of a port of the first
+  // plan changes nothing, and the port of the second plan still gives a reply.
+  source.ports[0].stop = Some(FailedCalls)
+  let after_late_stop = reports.stopped_extensions()
+  let call = ex_call(reports, "team-checks", design, "design")
+  // A stop of a port of the second plan itself is in the same list.
+  source.ports[2].stop = Some(FailedCalls)
+  let with_own = reports.stopped_extensions()
+  // One problem for a pair that both plans stopped, with the reason of the
+  // port of the plan itself.
+  source.ports[3].stop = Some(FailedCalls)
+  let same_pair = reports.stopped_extensions()
+  @expect.expect_all(s => {
+    s.expect(source.ports.length()).to_equal(4)
+    s.expect(alone).to_equal([])
+    s.expect(of_first).to_equal([design_stop(TotalTime)])
+    s.expect(after_late_stop).to_equal([design_stop(TotalTime)])
+    s.expect(call).to_equal("1")
+    s.expect(with_own).to_equal([root_stop, design_stop(TotalTime)])
+    s.expect(same_pair).to_equal([root_stop, design_stop(FailedCalls)])
+    // The same stops two times give each problem one time.
+    s
+    .expect(
+      reports.with_stops_of(first).with_stops_of(reports).stopped_extensions(),
+    )
+    .to_equal(same_pair)
+    s
+    .expect(reports.plan_problems().map(problem => problem.reason))
+    .to_equal([
+      "the host stopped it in the configuration: four of its calls failed", "the host stopped it in the bundle design: four of its calls failed",
+    ])
+  })
+}
+
+///|
 test "Extension of a rule plan that is unavailable: one problem for an extension of two rule layers" {
   let design = @packs.LayerOrigin::BundleLayer(ex_label("design"))
   let source = CountingSource::new(unavailable=[

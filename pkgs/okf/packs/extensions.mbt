@@ -310,18 +310,65 @@ pub fn RulePlan::unusable_extensions(
 }
 
 ///|
-/// One problem for each call port of the plan that its host stopped, in the
-/// order of the names and then of the rule layers.
+/// The stops that the plan reports: each call port of the plan that its host
+/// stopped, and then each stop of an earlier plan for a pair of an extension
+/// and a rule layer that is not yet in the list.
+fn RulePlan::stops(
+  self : RulePlan,
+) -> Array[(ExtensionUse, @extension.StopReason)] {
+  let out : Array[(ExtensionUse, @extension.StopReason)] = []
+  for planned in self.extensions {
+    if planned.stop_reason() is Some(reason) {
+      out.push((ExtensionUse(planned.name, planned.layer), reason))
+    }
+  }
+  for stop in self.earlier_stops {
+    if !out.iter().any(pair => pair.0 == stop.0) {
+      out.push(stop)
+    }
+  }
+  out
+}
+
+///|
+/// One problem for each call port of the plan that its host stopped, and one
+/// for each stop that `RulePlan::with_stops_of` gave, in the order of the
+/// names and then of the rule layers. A pair of an extension and a rule layer
+/// has one problem.
 pub fn RulePlan::stopped_extensions(
   self : RulePlan,
 ) -> ReadOnlyArray[ExtensionProblem] {
-  let out : Array[ExtensionProblem] = []
-  for planned in self.extensions {
-    if planned.stop_reason() is Some(reason) {
-      out.push(PortStopped(planned.name, planned.layer, reason))
+  let stops = self.stops()
+  // Each pair is in the list one time, so the order does not depend on the
+  // sort.
+  stops.sort_by((a, b) => compare_uses(a.0, b.0))
+  ReadOnlyArray::from_iter(
+    stops
+    .iter()
+    .map(stop => {
+      ExtensionProblem::PortStopped(stop.0.name, stop.0.layer, stop.1)
+    }),
+  )
+}
+
+///|
+/// A copy of the plan that also reports each call port that its host stopped
+/// in `earlier`.
+///
+/// A caller that makes the views of a request with one rule plan, and then
+/// validates with a second rule plan of the same rule sources, calls this for
+/// the second plan after the calls of the first. The second plan has its own
+/// call ports, which made no call, so without this the stop of a call port of
+/// the first plan has no finding `extension-stopped`. The plan keeps the
+/// reasons as values: it does not keep or call a call port of `earlier`.
+pub fn RulePlan::with_stops_of(self : RulePlan, earlier : RulePlan) -> RulePlan {
+  let stops = self.earlier_stops.iter().collect()
+  for stop in earlier.stops() {
+    if !stops.iter().any(pair => pair.0 == stop.0) {
+      stops.push(stop)
     }
   }
-  ReadOnlyArray::from_array(out)
+  { ..self, earlier_stops: ReadOnlyArray::from_array(stops), }
 }
 
 ///|

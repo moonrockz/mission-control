@@ -44,7 +44,8 @@ Feature: Extension classifiers in kb validate
 
   # These are the files that `scripts/extension-guests.mbtx --smoke-project` writes for the
   # Release workflow, which runs them with a real module and each released program. The
-  # steps about standard output are the conditions of that check.
+  # steps about standard output are the conditions of that check. A test of the script
+  # reads this feature and fails when a file of the project has a different text here.
   Scenario: Project of the release check
     Given the file "mission-control.toml":
       """
@@ -154,7 +155,8 @@ Feature: Extension classifiers in kb validate
     And the extension gets one classifier request for each of the release notes "API-1, DES-2, PAY-3, OPS-4 instruction-limit, OPS-41, WEB-5"
 
   # The test "equal requests in an equal order for two bundles" of `pkgs/server` has the same
-  # two requests for the server.
+  # two requests for the server. A test of `pkgs/server` reads the steps of this scenario and
+  # fails when they are different from the values of the server tests.
   Scenario: Two bundles
     Given the bundle "design"
     And the release note "2.0" of the bundle "design" starts with "DES-2"
@@ -170,7 +172,7 @@ Feature: Extension classifiers in kb validate
   # The server makes one rule plan for each bundle, and so does the command for a rule plan
   # that uses an extension: the count of the guest starts from zero for each bundle. The
   # test "Same findings as the command" of `pkgs/server` has the same documents and the
-  # same expected numbers.
+  # same expected numbers, and a test of `pkgs/server` reads the steps of this scenario.
   Scenario: Same findings as the server for a guest that counts its calls
     Given the file "extensions/team-facts.wasm":
       """
