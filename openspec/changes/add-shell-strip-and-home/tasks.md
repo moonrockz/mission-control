@@ -26,7 +26,7 @@ Beads: `moonbase-0p0.3`.
 - [x] 3.3 Add the handler of `list_runs` to the `operations` table, with an async task group of at most 8 tools at a time. Verify with the order test in `pkgs/server/operations_wbtest.mbt` and a fake-machine test that counts the tools that run at the same time.
 - [x] 3.4 Add the port `GitHubSource` of design GH-1 and its adapter `GhCliSource` with the `gh` calls of design RUN-3 and `isCrossRepository`, the list of open pull requests of the project, the filter of merges to the 24 hours before the request, and the cache of 60 s for each project, including a failure. Verify with tests of the rules on a fake `GitHubSource` for each scenario of "Pull requests of a run", "Open pull requests of a project", "Cache of pull requests" and "Recent merges", and with fake-machine tests of the parse of the JSON of `gh`.
 - [x] 3.5 Add the package `tests/runs-acceptance` in the `tests` module with Gherkin scenarios that make a real Git repository in a temporary folder, with the settings of the machine turned off: a branch with requirements after delivery, an orphan branch, a local branch and its remote copy, a change on the base with no branch, a change with no `tasks.md`, an archive of a change, a base whose reference changed after its tip commit, `log.showSignature=true` in the repository settings, a folder that is not a repository, and no change to the references after a call. Verify with `mise exec -- moon test tests/runs-acceptance --target native`.
-- [ ] 3.6 Measure the reply time on a fixture repository with 60 branches in the acceptance suite, and record the time in issue #114. Verify that the time is below 2 s on Linux in CI.
+- [x] 3.6 Measure the reply time on a fixture repository with 60 branches in the acceptance suite, and record the time in issue #114. Verify that the time is below 2 s on Linux in CI.
 
 ## 4. Profiles (placeholder account)
 
@@ -87,8 +87,8 @@ Design RUN-6. No beads issue yet.
 Beads: `moonbase-0p0.9`.
 
 - [x] 10.1 Run `mise run web:bundle` and commit `pkgs/server/ui/bundle.mbt`. Verify with `mise run validate:web-bundle`.
-- [ ] 10.2 Add a step to `.github/workflows/smoke-tests.yml` that runs the suite `tests/runs-acceptance`, which lists the runs of a repository with 60 branches and prints the time, on Linux, Windows and macOS. Verify the step in the `smoke-tests` job of the pull request.
-- [ ] 10.3 Run the trial of `docs/guides/web-ui.md` on this repository: open Home, select an off-plan run, open Delivery, and compare Home with `mission-control run list`. Put two screenshots on an evidence branch and link them in the pull request.
+- [x] 10.2 Add a step to `.github/workflows/smoke-tests.yml` that runs the suite `tests/runs-acceptance`, which lists the runs of a repository with 60 branches and prints the time, on Linux, Windows and macOS. Verify the step in the `smoke-tests` job of the pull request.
+- [x] 10.3 Run the trial of `docs/guides/web-ui.md` on this repository: open Home, select an off-plan run, open Delivery, and compare Home with `mission-control run list`. Put two screenshots on an evidence branch and link them in the pull request.
 - [x] 10.4 Pass the `Strict` gate of `.agents/skills/test-director/SKILL.md`, which includes `mise run check`, before the pull request opens.
 
 ## Workflow follow-up
