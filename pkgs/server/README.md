@@ -126,6 +126,17 @@ control request has no body. Each failure has the body `{"error":…}`. After th
 stop starts, a page and a control request get 503, except `POST /control/stop`, and a
 view gets a refusal for each new call except `stop_app`.
 
+## `moonrockz/mission-control-server/runs`
+
+This package is pure and builds on `wasm`, `wasm-gc`, `js` and `native`. It
+holds the rules of a run (design RUN-1 of the OpenSpec change
+`add-shell-strip-and-home`): the parse of `git log --numstat` output with
+`log_arguments`, the kind of a file (a file in `openspec/changes/archive/` is a
+delivery file), the size and the size after the last delivery commit, the count
+of tasks, the kind and the name of a run, and its health. The thresholds of the
+health are the named constants in `health.mbt`. The caller gives the time of
+the request.
+
 ## `moonrockz/mission-control-server/core`
 
 This package is pure. It does no I/O, and it builds on `wasm`, `wasm-gc`, `js`

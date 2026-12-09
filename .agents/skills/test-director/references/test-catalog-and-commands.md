@@ -39,6 +39,7 @@ This reference catalogs Mission Control's test suites, package target rules, git
 | `tests/rdf-laws` | RDF model and codec invariants | All 4 | `mise run test` / `moon test` |
 | `tests/rego-laws` | CST round-trip, AST lowering, cursors, exact Decimal, Value ordering, stdlib, RE2 | All 4 | `mise run test` / `moon test` |
 | `tests/rego-wasm-laws` | OPA Wasm ABI and linear memory host invariants | All 4 | `mise run test` / `moon test` |
+| `tests/runs-laws` | Health and kind of a run, size after delivery, archive and moved files, `list_runs` JSON round trip, order of runs | All 4 | `mise run test` / `moon test` |
 | `tests/web-laws` | `AccessibleLabel`, `Icon`, `Rgb`/WCAG AA contrast, `Route`, `NavHistory`, `BrandConfig`, zoom, `LocalLaunchUrl`, `ReconnectDraft` | `js` | `mise run test` / `moon test` |
 | `tests/workspace-laws` | Workspace domain and transition invariants | All 4 | `mise run test` / `moon test` |
 

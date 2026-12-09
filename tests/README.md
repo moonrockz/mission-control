@@ -231,6 +231,24 @@ mise exec -- moon test tests/launch-laws --target js
 mise exec -- moon test tests/launch-laws --target native
 ```
 
+## Runs laws
+
+`runs-laws/` checks the rules of a run in `mission-control-server/runs` and the
+reply of `list_runs` in `mission-control-contracts/app` on all four targets:
+
+- Each run has exactly one health and one kind: the first that applies, in the
+  order of the spec.
+- The size after the last delivery commit is never more than the whole size.
+- A move of a file of code counts as delivery.
+- A folder in `openspec/changes/archive/` is never a change folder.
+- A `list_runs` reply, available or unavailable, gives the same value after a
+  JSON round trip.
+- `Run::compare` is a total order and puts `Off plan` first.
+
+```shell
+mise exec -- moon test tests/runs-laws --target all
+```
+
 ## Numerics laws
 
 `numerics-laws/` runs eight QuickCheck properties on all four targets (`wasm`, `wasm-gc`, `js` and `native`) using `Decimal`'s `Arbitrary` and `Shrink` implementations through `@expect.for_all`:

@@ -6,16 +6,16 @@ Beads epic: `moonbase-0p0`. The groups are in the order of their dependencies. G
 
 Beads: `moonbase-0p0.1`.
 
-- [ ] 1.1 Add the package `pkgs/server/runs` with no I/O: the parse of `git log --no-merges --no-renames --numstat` output, the kind of a file with `openspec/changes/archive/` as delivery, the size and the size after the last delivery commit (design RUN-1). Verify with unit tests that use the cases of `checks/drafts/delivery-convergence/fixtures/convergence.feature`, and with the scenario "Archive of a change".
-- [ ] 1.2 Add the count of tasks (with 0 of 0 for a missing `tasks.md`), the kind of a run with its first-match order, the name of a run, and the health with its named thresholds, `Stuck` only with at least one task and `Drifting` only with the pull request state `Known` (spec `app/runs`, "Tasks of a run" to "Idle health"). Verify with one unit test for each scenario of those requirements.
-- [ ] 1.3 Add the package `tests/runs-laws` in the `tests` module, with no change to `moon.work`: exactly one health and one kind for each run, the size after delivery is never more than the whole size, a move of a file of code counts as delivery, and an archive folder is never a change folder. Verify with `mise exec -- moon test tests/runs-laws` and `mise run validate:packages`.
+- [x] 1.1 Add the package `pkgs/server/runs` with no I/O: the parse of `git log --no-merges --no-renames --numstat` output, the kind of a file with `openspec/changes/archive/` as delivery, the size and the size after the last delivery commit (design RUN-1). Verify with unit tests that use the cases of `checks/drafts/delivery-convergence/fixtures/convergence.feature`, and with the scenario "Archive of a change".
+- [x] 1.2 Add the count of tasks (with 0 of 0 for a missing `tasks.md`), the kind of a run with its first-match order, the name of a run, and the health with its named thresholds, `Stuck` only with at least one task and `Drifting` only with the pull request state `Known` (spec `app/runs`, "Tasks of a run" to "Idle health"). Verify with one unit test for each scenario of those requirements.
+- [x] 1.3 Add the package `tests/runs-laws` in the `tests` module, with no change to `moon.work`: exactly one health and one kind for each run, the size after delivery is never more than the whole size, a move of a file of code counts as delivery, and an archive folder is never a change folder. Verify with `mise exec -- moon test tests/runs-laws` and `mise run validate:packages`.
 
 ## 2. Contract of `list_runs`
 
 Beads: `moonbase-0p0.2`.
 
-- [ ] 2.1 Add the reply types of design RUN-5 and `Run::compare` in `pkgs/contracts/app/runs.mbt` with JSON codecs, and the command `list_runs` in `pkgs/contracts/app/commands.mbt` and in `server_commands`. Verify with the round-trip scenario of the spec `contracts/commands` as a law in `tests/runs-laws`, and with laws that `Run::compare` is a total order and puts `Off plan` first.
-- [ ] 2.2 Add the noun `run` and the verb `list` (Proton ID `mission-control.run.list`) to `pkgs/contracts/contract.mbt`. Verify with the scenarios of "Command tree" in the unit tests of the contract words.
+- [x] 2.1 Add the reply types of design RUN-5 and `Run::compare` in `pkgs/contracts/app/runs.mbt` with JSON codecs, and the command `list_runs` in `pkgs/contracts/app/commands.mbt` and in `server_commands`. Verify with the round-trip scenario of the spec `contracts/commands` as a law in `tests/runs-laws`, and with laws that `Run::compare` is a total order and puts `Off plan` first.
+- [x] 2.2 Add the noun `run` and the verb `list` (Proton ID `mission-control.run.list`) to `pkgs/contracts/contract.mbt`. Verify with the scenarios of "Command tree" in the unit tests of the contract words.
 
 ## 3. Derivation on the server
 
