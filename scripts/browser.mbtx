@@ -55,8 +55,9 @@ let site : String = "_build/okf-browser/site"
 let built : String = "_build/js/debug/build/moonrockz/mission-control-tests/okf-browser/okf-browser.js"
 
 ///|
-/// The native command. The file has this ending on each system.
-let cli : String = "_build/native/release/build/moonrockz/mission-control-cli/mission-control-cli.exe"
+/// The native command, which the entry package `apps/cli/native` builds. The file has this
+/// ending on each system.
+let cli : String = "_build/native/release/build/moonrockz/mission-control-cli/native/native.exe"
 
 ///|
 /// Where the packages of an npm prefix are. mise installs
@@ -150,7 +151,9 @@ async fn main {
     create_mode=CreateOrTruncate,
   )
   println("🔨 Building the mission-control command...")
-  run_or_exit("moon", ["build", "apps/cli", "--target", "native", "--release"])
+  run_or_exit("moon", [
+    "build", "apps/cli/native", "--target", "native", "--release",
+  ])
   println("🔨 Making the policy modules...")
   run_or_exit("moonx", ["scripts/rego-wasm.mbtx", "modules"])
   // `require("@playwright/test")` resolves through NODE_PATH to the package that mise installs.

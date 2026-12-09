@@ -58,7 +58,27 @@ codecs powering the live Data Dictionary.
 Pure four-target resources with an identifier that does not come from a path:
 the binding log and the repair of a binding after a move, comments as W3C Web
 Annotations, threads, text range anchoring, and comment stores. The package
-`text` has no dependency, so the web UI can use `anchor`.
+`text` has no dependency, so the web UI can use `anchor`. The package
+`extension` is the contract of a call of an extension, which is a WebAssembly
+module from a different programming language: the names, the call port, the
+call errors, the encoding, and the request and the reply for an outline. It
+runs no module. `kits/contract/` has the conformance fixtures of that contract.
+The package also has the contract of an extension host: the limits of a call,
+the digest of a module and the trait `ExtensionHost`.
+
+### `pkgs/resource-extism` (`moonrockz/resource-extism`)
+
+The extension host for the native target. It implements `ExtensionHost` with
+`moonrockz/extism`, whose engine is C code, so it is a separate module and
+has `supported_targets = "native"`. A module of an extension gets the bytes of
+a request and gives the bytes of a reply: no file, no environment, no network,
+a fixed clock and fixed random bytes. Each call has a limit for memory, for
+instructions and for time, and a call port has a limit for its total time.
+Only a native-only package can import this module. The pure code calls the
+contract, and its tests use a test double on the four targets. The suite
+`tests/resource-extism-acceptance` runs the real engine with the guests of
+`tests/extension-guests`. The guide [Extensions](extensions.md) is for a
+person who declares an extension.
 
 ### `pkgs/numerics` (`moonrockz/numerics`)
 
@@ -139,6 +159,12 @@ excluded from both publish lists.
 The `mission-control` command.
 
 - `preferred_target` is `wasm`, so `moonx` runs it.
+- It has an entry package for each form. The root package `apps/cli` is the wasm
+  form. `apps/cli/native` is the native form, which the release binaries are: only
+  a package for the native target can import the extension host
+  (`moonrockz/resource-extism`), whose engine is C code. The two packages only
+  call `run` of the library package `apps/cli/shell`, which has the shell of the
+  command and its tests.
 - Its packages `command`, `request` and `output` are pure: `command` gets the
   server and the desktop app through the trait `Launcher`.
 - The module imports `apps/desktop` for the arguments of the app, and it does

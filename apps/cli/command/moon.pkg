@@ -10,6 +10,7 @@ import {
   "moonrockz/okf/openspec",
   "moonrockz/okf/scoring",
   "moonrockz/resource/view",
+  "moonrockz/resource/extension",
   "moonrockz/rego",
   "moonrockz/rego/builtins",
   "moonrockz/rego/vm",
@@ -36,3 +37,8 @@ import {
   "moonrockz/moon-lander-logging" @logging,
   "moonbitlang/async",
 } for "test"
+
+import {
+  "moonrockz/okf/memory",
+  "moonbitlang/async",
+} for "wbtest"

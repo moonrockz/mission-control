@@ -7,6 +7,8 @@ pub(all) enum AppSection {
   DownloadSection
   DesktopSection
   LoggingSection
+  /// The permit for the extensions of a project.
+  ExtensionsSection
 }
 
 ///|
@@ -14,6 +16,7 @@ let app_sections : ReadOnlyArray[AppSection] = [
   DownloadSection,
   DesktopSection,
   LoggingSection,
+  ExtensionsSection,
 ]
 
 ///|
@@ -23,6 +26,7 @@ pub fn AppSection::name(self : AppSection) -> String {
     DownloadSection => "download"
     DesktopSection => "desktop"
     LoggingSection => "logging"
+    ExtensionsSection => "extensions"
   }
 }
 
@@ -32,6 +36,7 @@ fn AppSection::keys(self : AppSection) -> ReadOnlyArray[String] {
     DownloadSection => ["proxy", "no_proxy", "proxy_login", "ca_file"]
     DesktopSection => ["source", "version"]
     LoggingSection => ["level"]
+    ExtensionsSection => ["project"]
   }
 }
 
@@ -445,7 +450,10 @@ pub fn AppConfig::logging(self : AppConfig) -> Checked[LoggingSettings] {
 pub fn AppConfig::settings(
   self : AppConfig,
 ) -> ReadOnlyArray[(String, Json, String)] {
-  let wrong = self.problems().0.map(problem => problem.key)
+  let wrong = self.problems().0.iter().map(problem => problem.key).collect()
+  if self.permit_is_wrong() {
+    wrong.push(permit_key)
+  }
   ReadOnlyArray::from_iter(
     shown_settings(self.config)
     .iter()
@@ -485,6 +493,8 @@ pub fn AppConfig::problems(
   add(desktop.settings.map(_ => ()), desktop.warnings)
   let logging = self.logging()
   add(logging.settings.map(_ => ()), logging.warnings)
+  let extensions = self.extensions()
+  add(extensions.settings.map(_ => ()), extensions.warnings)
   (ReadOnlyArray::from_array(errors), ReadOnlyArray::from_array(warnings))
 }
 

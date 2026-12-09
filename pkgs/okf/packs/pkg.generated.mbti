@@ -8,6 +8,7 @@ import {
   "moonrockz/rego/compile",
   "moonrockz/rego/value",
   "moonrockz/rego/vm",
+  "moonrockz/resource/extension",
   "moonrockz/resource/text",
   "moonrockz/resource/view",
 }
@@ -41,6 +42,14 @@ pub fn count_yaml_pack_rego_classifiers(String) -> Int32
 
 pub fn decode_rego_classifier_output(@value.Value, @view.Outline, @text.DocumentText, RegoClassifierLimits) -> ReadOnlyArray[@view.Fact] raise RegoClassifierDecodeError
 
+pub fn describe_stop(@extension.StopReason) -> String
+
+pub fn extension_setting_key(@extension.ExtensionName, String) -> String
+
+pub fn extension_setting_keys(@extension.ExtensionName) -> ReadOnlyArray[String]
+
+pub fn extension_uses_of(ArrayView[RuleSource], LayerOrigin) -> Array[ExtensionUse]
+
 pub fn is_merge_rule(@okf.RuleName) -> Bool
 
 pub fn load_plan_rule_sources(PlanSourceCandidates) -> PlanLoadResult[RuleSource]
@@ -55,6 +64,10 @@ pub fn rego_input_of_context(@okf.ValidationContext, bundle_scope? : @okf.Bundle
 
 pub fn rule_disabled() -> @okf.RuleName
 
+pub fn rule_extension_stopped() -> @okf.RuleName
+
+pub fn rule_extension_unavailable() -> @okf.RuleName
+
 pub fn rule_override_refused() -> @okf.RuleName
 
 pub fn rule_pack_invalid() -> @okf.RuleName
@@ -63,6 +76,8 @@ pub fn rule_rego_classifier_failed() -> @okf.RuleName
 
 pub fn selector_filter(String, String) -> @okf.Filter?
 
+pub fn structure_plan(ArrayView[ExtensionDeclaration]) -> @extension.StructurePlan
+
 pub fn without_classifier_problems(&@view.Classifier) -> &@view.Classifier
 
 // Errors
@@ -70,6 +85,14 @@ pub fn without_classifier_problems(&@view.Classifier) -> &@view.Classifier
 pub(all) suberror ClassifierCountError {
   NegativeClassifierCount(Int32)
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ExtensionFileError {
+  EmptyExtensionFile
+}
+pub fn ExtensionFileError::equal(Self, Self) -> Bool
+pub fn ExtensionFileError::not_equal(Self, Self) -> Bool
+pub fn ExtensionFileError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror PackError {
@@ -295,6 +318,78 @@ pub(all) struct ExpectedFinding {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ExtensionAvailability {
+  Available
+  NotAvailable(@extension.UnavailableReason)
+  NotDeclared
+}
+pub fn ExtensionAvailability::describe(Self) -> String
+pub fn ExtensionAvailability::equal(Self, Self) -> Bool
+pub fn ExtensionAvailability::not_equal(Self, Self) -> Bool
+pub fn ExtensionAvailability::to_repr(Self) -> @debug.Repr
+
+pub(all) enum ExtensionCallOutcome {
+  OutOfScope
+  NoPort
+  Stopped
+  Replied(Bytes)
+  Failed(@extension.ExtensionCallError)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct ExtensionDeclaration {
+  name : @extension.ExtensionName
+  file : ExtensionFile
+  digest : @extension.Sha256Digest?
+  limits : @extension.HostLimits
+  structure : @extension.StructureDeclaration?
+}
+pub fn ExtensionDeclaration::ExtensionDeclaration(@extension.ExtensionName, ExtensionFile, digest? : @extension.Sha256Digest, limits? : @extension.HostLimits, structure? : @extension.StructureDeclaration) -> Self
+pub fn ExtensionDeclaration::equal(Self, Self) -> Bool
+pub fn ExtensionDeclaration::not_equal(Self, Self) -> Bool
+pub fn ExtensionDeclaration::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ExtensionFile {
+  // private fields
+}
+pub fn ExtensionFile::ExtensionFile(String) -> Self raise ExtensionFileError
+pub fn ExtensionFile::as_str(Self) -> String
+pub fn ExtensionFile::equal(Self, Self) -> Bool
+pub fn ExtensionFile::is_absolute(Self) -> Bool
+pub fn ExtensionFile::not_equal(Self, Self) -> Bool
+pub fn ExtensionFile::to_repr(Self) -> @debug.Repr
+pub impl Show for ExtensionFile
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExtensionProblem {
+  NotUsable(@extension.ExtensionName, ExtensionAvailability)
+  PortStopped(@extension.ExtensionName, LayerOrigin, @extension.StopReason)
+}
+pub fn ExtensionProblem::equal(Self, Self) -> Bool
+pub fn ExtensionProblem::extension(Self) -> @extension.ExtensionName
+pub fn ExtensionProblem::message(Self) -> String
+pub fn ExtensionProblem::not_equal(Self, Self) -> Bool
+pub fn ExtensionProblem::reason(Self) -> String
+pub fn ExtensionProblem::to_repr(Self) -> @debug.Repr
+
+pub struct ExtensionSource {
+  // private fields
+}
+pub fn ExtensionSource::ExtensionSource(() -> @extension.ExtensionSet) -> Self
+pub fn ExtensionSource::none() -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct ExtensionUse {
+  name : @extension.ExtensionName
+  layer : LayerOrigin
+}
+pub fn ExtensionUse::ExtensionUse(@extension.ExtensionName, LayerOrigin) -> Self
+pub fn ExtensionUse::equal(Self, Self) -> Bool
+pub fn ExtensionUse::not_equal(Self, Self) -> Bool
+pub fn ExtensionUse::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct KbSettings {
   uses : ReadOnlyArray[RuleSourceRef]
   severities : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]
@@ -302,6 +397,7 @@ pub(all) struct KbSettings {
   disabled : ReadOnlyArray[@okf.RuleName]
   overridable : ReadOnlyArray[@okf.RuleName]
   trust_lower_facts : ReadOnlyArray[@okf.RuleName]
+  extensions : ReadOnlyArray[ExtensionDeclaration]
   origins : ReadOnlyArray[(String, SettingOrigin)]
 }
 pub fn KbSettings::empty() -> Self
@@ -310,8 +406,9 @@ pub fn KbSettings::from_command_line(uses? : ArrayView[RuleSourceRef], severitie
 pub fn KbSettings::is_empty(Self) -> Bool
 pub fn KbSettings::not_equal(Self, Self) -> Bool
 pub fn KbSettings::of_bundle(@okf.Bundle) -> (Self, Array[SettingProblem])
-pub fn KbSettings::of_json(@json.Json, scope? : SettingsScope, prefix? : String, origin? : (String) -> String?) -> (Self, Array[SettingProblem])
+pub fn KbSettings::of_json(@json.Json, scope? : SettingsScope, prefix? : String, origin? : (String) -> String?, structure_place? : (String) -> StructurePlace) -> (Self, Array[SettingProblem])
 pub fn KbSettings::origin_of(Self, String) -> SettingOrigin?
+pub fn KbSettings::structure_problems(Self, prefix? : String, origin? : (String) -> String?) -> Array[SettingProblem]
 pub fn KbSettings::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
@@ -496,6 +593,7 @@ pub struct PlanProblem {
 pub fn PlanProblem::PlanProblem(file~ : String, reason~ : String) -> Self
 pub fn PlanProblem::equal(Self, Self) -> Bool
 pub fn PlanProblem::not_equal(Self, Self) -> Bool
+pub fn PlanProblem::of_extension(ExtensionProblem) -> Self
 pub fn PlanProblem::to_repr(Self) -> @debug.Repr
 
 #derive(@debug.Debug)
@@ -511,6 +609,14 @@ type PlanValidation
 pub fn PlanValidation::report(Self) -> @okf.Report
 pub fn PlanValidation::selections_for(Self, @okf.DocKey) -> ReadOnlyArray[@okf.RuleSelection]
 pub fn PlanValidation::selections_for_stray(Self, @okf.StorePath) -> ReadOnlyArray[@okf.RuleSelection]
+
+pub struct PlannedExtension {
+  name : @extension.ExtensionName
+  layer : LayerOrigin
+  // private fields
+}
+pub fn PlannedExtension::availability(Self) -> ExtensionAvailability
+pub fn PlannedExtension::stop_reason(Self) -> @extension.StopReason?
 
 #derive(@debug.Debug)
 pub struct PlannedRule {
@@ -732,14 +838,17 @@ pub fn RulePack::tests(Self) -> ReadOnlyArray[PackTest]
 pub fn RulePack::vocabulary(Self) -> ReadOnlyArray[@okf.KeyDefinition]
 
 type RulePlan
+pub fn RulePlan::call_extension(Self, @extension.ExtensionName, LayerOrigin, @okf.BundleLabel, @extension.ExportName, BytesView) -> ExtensionCallOutcome
 pub fn RulePlan::classifiers_for(Self, bundle? : @okf.Bundle, doc? : @okf.Document, limits? : RegoClassifierLimits, exclude_profiles? : ArrayView[String]) -> Array[(&@view.Classifier, @view.FactOrigin)]
 pub fn RulePlan::config(Self) -> @okf.ValidationConfig
+pub fn RulePlan::extensions(Self) -> ReadOnlyArray[PlannedExtension]
 pub fn RulePlan::failed_root_sources(Self) -> ReadOnlyArray[PlanProblem]
+pub fn RulePlan::in_scope(Self, @okf.BundleLabel) -> Bool
 pub fn RulePlan::issue_file(Self, Int32) -> String?
 pub fn RulePlan::issue_files(Self) -> ReadOnlyArray[String?]
 pub fn RulePlan::issues(Self) -> ReadOnlyArray[(@okf.RuleName, @okf.Issue)]
 pub fn RulePlan::limits(Self) -> RegoClassifierLimits
-pub fn RulePlan::merge(ArrayView[@okf.RuleSet], PolicyLayer, ArrayView[Layer], registry? : @view.ProviderRegistry, caller_facts? : (@okf.Bundle, @okf.Document) -> ReadOnlyArray[(@view.Fact, @view.FactOrigin)], limits? : RegoClassifierLimits) -> Self
+pub fn RulePlan::merge(ArrayView[@okf.RuleSet], PolicyLayer, ArrayView[Layer], registry? : @view.ProviderRegistry, caller_facts? : (@okf.Bundle, @okf.Document) -> ReadOnlyArray[(@view.Fact, @view.FactOrigin)], limits? : RegoClassifierLimits, extensions? : ExtensionSource, extension_uses? : ArrayView[ExtensionUse], scope? : ArrayView[@okf.BundleLabel]) -> Self
 pub fn RulePlan::merge_rules(Self) -> ReadOnlyArray[PlannedRule]
 pub fn RulePlan::plan_problems(Self) -> ReadOnlyArray[PlanProblem]
 pub fn RulePlan::problems(Self) -> ReadOnlyArray[MergeProblem]
@@ -747,9 +856,12 @@ pub fn RulePlan::profiles(Self) -> Array[&@okf.Profile]
 pub fn RulePlan::rule(Self, @okf.RuleName) -> PlannedRule?
 pub fn RulePlan::rule_sets(Self) -> Array[@okf.RuleSet]
 pub fn RulePlan::rules(Self) -> ReadOnlyArray[PlannedRule]
+pub fn RulePlan::scope(Self) -> ReadOnlyArray[@okf.BundleLabel]?
 pub fn RulePlan::scoring_rules(Self) -> ReadOnlyArray[PlannedRule]
 pub fn RulePlan::selections_for_document(Self, @okf.Bundle, @okf.Document, @view.ResourceView, @text.DocumentText) -> ReadOnlyArray[@okf.RuleSelection]
 pub fn RulePlan::selections_for_stray(Self, @view.ResourceView, @text.DocumentText) -> ReadOnlyArray[@okf.RuleSelection]
+pub fn RulePlan::stopped_extensions(Self) -> ReadOnlyArray[ExtensionProblem]
+pub fn RulePlan::unusable_extensions(Self) -> ReadOnlyArray[ExtensionProblem]
 pub fn RulePlan::validate_with_selections(Self, @okf.Knowledge, &@okf.Clock, resolver? : &@okf.LinkResolver, views? : (@okf.Bundle, @okf.Document) -> @view.ResourceView, strays? : ArrayView[(@okf.StorePath, @view.ResourceView, @text.DocumentText)]) -> PlanValidation
 pub fn RulePlan::view_of(Self, @okf.Bundle, @okf.Document, limits? : RegoClassifierLimits) -> @okf.DocumentViewOutcome
 pub fn RulePlan::with_configuration_problem(Self, String, String) -> Self
@@ -759,6 +871,7 @@ pub(all) enum RuleSource {
   PackSource(PackLoad)
   RegoSource(RegoPolicyLoad)
 }
+pub fn RuleSource::extension_names(Self) -> ReadOnlyArray[@extension.ExtensionName]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum RuleSourceRef {
@@ -821,6 +934,16 @@ pub fn StepChange::StepChange(change~ : RuleChange, source~ : ChangeSource, resu
 pub fn StepChange::equal(Self, Self) -> Bool
 pub fn StepChange::not_equal(Self, Self) -> Bool
 pub fn StepChange::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StructurePlace {
+  InProjectFile
+  NotInProjectFile(String?)
+  FileNotInProjectFile(String?)
+}
+pub fn StructurePlace::equal(Self, Self) -> Bool
+pub fn StructurePlace::not_equal(Self, Self) -> Bool
+pub fn StructurePlace::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct Template {

@@ -1,0 +1,28 @@
+{
+  "request": {
+    "media_type": "text/x-team-notes",
+    "text": "Fixes\nNo crash on start."
+  },
+  "reply": {
+    "parts": [
+      {
+        "kind": {
+          "Custom": {
+            "name": "slide"
+          }
+        },
+        "selector": {
+          "TextSpan": {
+            "start": 0,
+            "end": 5
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "Outline": [
+      "0 Custom slide 0-5"
+    ]
+  }
+}

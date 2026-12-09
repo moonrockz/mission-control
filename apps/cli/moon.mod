@@ -15,12 +15,13 @@ preferred_target = "wasm"
 keywords = [ "mission-control", "command-line", "moonx" ]
 
 import {
-  "moonrockz/mission-control-contracts@0.13.0",
-  "moonrockz/mission-control-server@0.13.0",
-  "moonrockz/mission-control-desktop@0.13.0",
-  "moonrockz/okf@0.13.0",
-  "moonrockz/rego@0.13.0",
-  "moonrockz/resource@0.13.0",
+  "moonrockz/mission-control-contracts@0.12.0",
+  "moonrockz/mission-control-server@0.12.0",
+  "moonrockz/mission-control-desktop@0.12.0",
+  "moonrockz/okf@0.12.0",
+  "moonrockz/rego@0.12.0",
+  "moonrockz/resource@0.12.0",
+  "moonrockz/resource-extism@0.12.0",
   "moonrockz/moon-lander-config@0.20.0",
   "moonrockz/moon-lander-core@0.20.0",
   "moonrockz/moon-lander-logging@0.20.0",

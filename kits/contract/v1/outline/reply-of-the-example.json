@@ -1,0 +1,41 @@
+{
+  "request": {
+    "media_type": "text/x-team-notes",
+    "text": "Fixes\nNo crash on start."
+  },
+  "reply": {
+    "parts": [
+      {
+        "kind": {
+          "Section": {
+            "level": 1
+          }
+        },
+        "title": "Fixes",
+        "selector": {
+          "TextSpan": {
+            "start": 0,
+            "end": 24
+          }
+        },
+        "parts": [
+          {
+            "kind": "Paragraph",
+            "selector": {
+              "TextSpan": {
+                "start": 6,
+                "end": 24
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "Outline": [
+      "0 Section 1 0-24 \"Fixes\"",
+      "0.0 Paragraph 6-24"
+    ]
+  }
+}

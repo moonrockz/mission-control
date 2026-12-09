@@ -1,0 +1,277 @@
+---
+title: Extensions
+summary: Declare a WebAssembly module as an extension of Mission Control, give the permit for the extensions of a project, make an extension the structure provider of a file format, set the limits of a module, and find the cause of an extension that is unavailable.
+order: 10
+---
+# Extensions
+
+An extension is a WebAssembly module that Mission Control calls. A person can write
+it in each language that compiles to WebAssembly. Mission Control loads the module
+with [`moonrockz/extism`](https://github.com/moonrockz/extism) and gives it no
+capability of the machine: the module reads no file, opens no connection and reads no
+variable of the environment. It gets the bytes of a request and gives the bytes of a
+reply.
+
+Mission Control loads an extension only when something uses it. A declaration that
+nothing uses costs nothing: the program reads no byte of its file.
+
+## Declare an extension
+
+A declaration is a table of the configuration, below `kb.extensions`. The name of the
+table is the name of the extension.
+
+```toml
+[kb.extensions.team-notes]
+file = "extensions/team-notes.wasm"
+sha256 = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+memory_mib = 32
+deadline_ms = 2000
+```
+
+| Key | Value | Default |
+| --- | --- | --- |
+| `file` | the path of the module file. It is necessary | |
+| `sha256` | the SHA-256 digest that the file must have, as 64 lower-case hexadecimal digits | no check |
+| `memory_mib` | the most memory of the module, from 1 to 1024 mebibytes | 64 |
+| `instructions` | the most instructions of one call, from 1000000 to 20000000000 | 4000000000 |
+| `deadline_ms` | the most time of one call, from 100 to 300000 milliseconds | 60000 |
+| `total_ms` | the most time of the calls of one call port together, from 1000 to 3600000 milliseconds | 120000 |
+| `structure` | the media type and the file extensions for which the extension is the structure provider. See [A structure provider](#a-structure-provider) | no structure provider |
+
+`mission-control config show` prints each declaration with the file that it comes
+from. An unknown key or a wrong value is a problem of the configuration, and the
+declaration does not count.
+
+Only a configuration file declares an extension. A variable of the environment
+declares none and changes no key of a declaration, and the `index.md` of a bundle
+declares none.
+
+## The file of an extension
+
+- A relative `file` starts at the root folder of the project of the configuration
+  file, which is the folder from which a rule pack of `kb.use` of the same file
+  starts.
+- The file is a regular file of at most 67108864 bytes (64 MiB).
+- A project declares only a file inside the project. An absolute path, a path with
+  `..` that leaves the project, and a link to a file outside the project are refused,
+  and the program reads no byte of the file.
+- The user file and the system file can name a file at each place of the machine,
+  also with an absolute path.
+
+## The permit for the extensions of a project
+
+The engine of an extension runs in the process of Mission Control. It gives the
+module no capability, but a module can still use the processor and the memory inside
+its limits, and a fault in the engine is a risk for the process. So a repository that
+you clone does not load its own modules on your machine.
+
+Mission Control decides this for each declaration:
+
+- A declaration is **trusted** when each of its keys comes from the system file or
+  from the user file. Only the owner of the machine writes these files. A trusted
+  declaration needs no permit.
+- Each other declaration is a declaration **of a project**: a file of the project
+  sets one of its keys, or `mission-control.local.toml` or
+  `mission-control.user.toml` does. It loads only with the permit.
+
+The permit is the key `extensions.project`. Its values are `allow` and `deny`, and
+the default is `deny`. Mission Control reads it only from the user file, from the
+system file and from the environment:
+
+```toml
+# ~/.config/mission-control/mission-control.toml
+[extensions]
+project = "allow"
+```
+
+```shell
+MISSION_CONTROL__EXTENSIONS__PROJECT=allow mission-control kb validate
+```
+
+The key has no effect in a file of a project, and the command prints a warning for
+it. A wrong value is a warning, and the command uses `deny`.
+
+The permit is for the machine, not for one project. With `allow`, each project that
+you open loads the modules that it declares. Give it on a machine where you trust
+each repository that you open, such as a CI job for one repository.
+
+On other machines, keep `deny` and declare an extension that you reviewed in the user
+file, with a name that no file of a project declares. A `sha256` in the user file
+makes sure that the module is the one that you reviewed. A table with a key from a
+file of a project stays a declaration of the project, also when the user file has
+the same table, so the user file cannot make an extension of a project trusted.
+
+A server keeps the permit that the command read when it started the server. A
+server in the background that you start with the variable in the environment keeps
+`allow` for each workspace that you open later, until `mission-control stop`. A
+change of the permit in the user file reaches a server only after you stop it and
+start it again. `mission-control serve` prints the warnings of the permit on
+standard error; for a server in the background they are in its log.
+
+## The programs that have a host
+
+| Program | Extension host |
+| --- | --- |
+| The `mission-control` release binaries for Linux, macOS and Windows | yes |
+| The server that such a binary starts (`serve`, `web`, `start`) | yes, with the permit that the command read |
+| `mission-control` as a WebAssembly program, which `moonx` runs | no |
+| The desktop app | no |
+
+A program without a host loads no extension. Each used extension is then unavailable
+with the reason "the program has no extension host".
+
+The server reads the declarations of a workspace only from the committed
+configuration files of that workspace, and each of them is a declaration of a
+project. So an extension of a workspace loads in the server only with the permit.
+The server does not read the permit: the command that starts it gives it.
+
+## A structure provider
+
+A structure provider gives the outline of a file: its sections, its paragraphs and
+its other parts. Mission Control has the provider for Markdown. An extension can be
+the provider for a format of your team. The key `structure` of the declaration says
+for which files:
+
+```toml
+[kb.extensions.team-notes]
+file = "extensions/team-notes.wasm"
+structure = { media_type = "text/x-team-notes", file_extensions = ["tnote"] }
+```
+
+| Key | Value |
+| --- | --- |
+| `media_type` | the media type of the format, such as `text/x-team-notes`. It is necessary |
+| `file_extensions` | one or more file extensions without the dot, in ASCII letters and digits. Mission Control reads them in lower case. It is necessary |
+
+The module exports `outline_v1`. It gets the media type and the text of the file, and
+it replies with the outline.
+
+The outline is in the reply of the server command `read_resource_view`. For the file
+`releases/1.4.tnote` with the two lines `Fixes` and `No crash on start.`, the module
+of the example gives a section with one paragraph, and the reply has these parts:
+
+```json
+{
+  "parts": [
+    {
+      "key": "0",
+      "kind": { "Section": { "level": 1 } },
+      "title": "Fixes",
+      "selector": { "TextSpan": { "start": 0, "end": 24 } }
+    },
+    {
+      "key": "0.0",
+      "kind": "Paragraph",
+      "selector": { "TextSpan": { "start": 6, "end": 24 } }
+    }
+  ],
+  "problems": []
+}
+```
+
+A classifier rule of a rule pack of the workspace then gives its facts to these parts,
+as it does for the parts of a Markdown file.
+
+These rules apply:
+
+- **Only a project file makes an extension a structure provider.** The key
+  `structure` has an effect in `mission-control.toml` and in the other committed
+  configuration files of the project. In the system file, in the user file, in
+  `mission-control.local.toml` and in `mission-control.user.toml` it has no effect,
+  and `kb validate` reports it with the finding `config-invalid`. The server reads
+  only the committed files of a workspace, so the command and the server give each
+  file extension to the same provider. To try a provider, use a branch.
+- **The key `file` of a structure provider is in a file of the project.** When a
+  project file has the key `structure` and only the system file or the user file has
+  the key `file` of the same declaration, the server has no declaration of the
+  extension. The key `structure` then has no effect, and `kb validate` reports it
+  with the finding `config-invalid` and the file of the key `file`.
+- **A provider cannot take what an earlier provider has.** The Markdown provider is
+  first, with `md`, `markdown` and `text/markdown`. The extensions come after it in
+  the order of their names. A declaration that names a media type or a file
+  extension of an earlier provider is refused as a whole: the extension is the
+  provider of none of its file extensions. It stays a declared extension.
+  `kb validate` reports the refusal with the finding `config-invalid`, and the Rules
+  view shows it as a problem of the configuration.
+- **A view is a use of the extension only for a file of its format.** The server
+  reads the module for the view of `releases/1.4.tnote`. It reads no module for the
+  view of a Markdown file. Such a view needs the permit, as each use of an extension
+  of a project does.
+- **Each request loads the module again.** The module of one request has the memory
+  of a new instance, so a module that keeps state gives the same outline for the
+  same text.
+
+When the extension gives no outline, the server does not refuse the command. The
+reply has no parts and one problem of the kind `NoOutline`, with a reason that names
+the extension and the cause:
+
+| Cause | Example of the reason |
+| --- | --- |
+| The extension is unavailable | ``the extension `team-notes` is unavailable: the program has no extension host``. The table of [An extension that is unavailable](#an-extension-that-is-unavailable) has each reason |
+| The module reports an error | ``the extension `team-notes` gave no outline: ... line 3: no heading`` |
+| The call reached a limit | the reason names the limit |
+| The reply is not an outline | ``the extension `team-notes` gave a reply that is not an outline: ...``, with the rule of the contract or of the outline that the reply breaks |
+| The declaration is refused | ``the extension `team-notes` is not a structure provider: the Markdown provider has the file extension `md` `` |
+
+This version has these limits:
+
+- No screen of the app opens a file of a declared format. The outline is only in the
+  reply of `read_resource_view`.
+- Rules and scores read only Markdown documents. `kb validate` checks the
+  declaration and reads no module for it, and it gives no finding for
+  `releases/1.4.tnote`.
+- The server keeps no outline and no compiled module between two requests.
+
+`tests/extension-guests/team_notes` is the module of the example, in MoonBit. In its
+format, the first line of a block is the title of a section, the lines after it are
+one paragraph, and an empty line ends the block.
+
+## The limits
+
+Each rule plan loads an extension again, one time for each rule layer that uses it.
+Each request for the view of a file of a structure provider loads its extension
+again. A load gives a call port with a new instance of the module, so two rule plans
+or two requests share no memory of a module.
+
+A call that reaches a limit ends with a failure, and the instance of that call is not
+used again. The next call through the call port gets a new instance. After four such
+failures, the host stops the call port. The host also stops it when its calls
+together reach `total_ms`. A stopped call port calls nothing, and the finding
+`extension-stopped` reports the stop one time.
+
+The limit of the instructions does not bound each module: the engine counts an
+instruction that fills or copies a range of memory as one instruction. The limit of
+the time bounds each call.
+
+The defaults are for a module of the Extism JavaScript kit that reads a file of
+1 MiB. Such a call was measured with about 1.84 billion instructions, 6 MiB of
+memory and 20 seconds. A module that reads a larger file, or that does more work for
+each character, needs a larger `instructions` and `deadline_ms`.
+
+## An extension that is unavailable
+
+A rule plan that uses an extension without a call port has the error finding
+`extension-unavailable` on the configuration, one for each extension. The finding
+gives the reason. The server gives the same reason as a problem of the rule plan.
+
+| Reason | What to do |
+| --- | --- |
+| no declaration names it | Declare the extension below `kb.extensions`, or correct the name in the place that uses it |
+| the program has no extension host | Use a release binary of `mission-control` |
+| the file ... of a project declares it, and the user configuration does not have the permit `extensions.project = "allow"` | Give the permit in the user file or in the environment, or declare the extension in the user file |
+| the file ... has an absolute path, and the file of an extension that a project declares must be inside the project | Put the module into the project and use a relative path |
+| the file ... is outside the project folder ... | Put the module into the project. A link must not go out of the project |
+| the file ... is absent | Build the module, or correct `file` |
+| the path ... is a folder, not a regular file | Correct `file` |
+| the file ... has ... bytes, and the limit is 67108864 bytes | Make the module smaller |
+| the declaration has the digest ..., and the file has the digest ... | Build the reviewed module again, or change `sha256` after a review of the new module |
+| the module did not load: ... | The text after the colon is the cause from the engine, such as a file that is not a WebAssembly module. Build the module again |
+
+## The contract of a module
+
+The requests and the replies of an extension are in the package
+`moonrockz/resource/extension`, and `kits/contract` has its conformance fixtures.
+`tests/resource-extism-acceptance` runs the real engine with the small guest modules
+of `tests/extension-guests`, which are examples of a module. `mise run
+extension:guests` builds them. `mise run test:launch` gives the module `team_notes`
+to the server of the real command.

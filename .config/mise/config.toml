@@ -146,7 +146,7 @@ run = "moonx scripts/lint-yaml.mbtx"
 
 [tasks.validate]
 description = "Run all validation checks"
-depends = ["validate:packages", "validate:versions", "validate:web-assets", "validate:web-bundle", "validate:openspec", "validate:rdf-tests", "validate:factory", "openspec:check"]
+depends = ["validate:packages", "validate:versions", "validate:web-assets", "validate:web-bundle", "validate:openspec", "validate:rdf-tests", "validate:extension-fixtures", "validate:extension-guests", "validate:factory", "openspec:check"]
 
 [tasks.checks]
 description = "Run baseline factory checks (args: draft <id> for one candidate)"
@@ -197,6 +197,22 @@ depends_post = ["rdf:tests:embed"]
 [tasks."rdf:tests:embed"]
 description = "Embed the test files of the vendored W3C RDF test suites into tests/rdf-conformance/embedded.generated.mbt"
 run = "moonx scripts/rdf-tests-embed.mbtx"
+
+[tasks."extension:fixtures"]
+description = "Write the conformance fixtures of the extension contract (kits/contract) into tests/resource-extension-acceptance/fixtures.generated.mbt"
+run = "moonx scripts/extension-fixtures.mbtx"
+
+[tasks."validate:extension-fixtures"]
+description = "Verify that each conformance fixture of the extension contract has the form of a fixture, and that the generated MoonBit file has the fixtures"
+run = "moonx scripts/extension-fixtures.mbtx --check"
+
+[tasks."extension:guests"]
+description = "Build the guests of the extension host tests (tests/extension-guests) and write their modules into tests/resource-extism-acceptance/guests.generated.mbt"
+run = "moonx scripts/extension-guests.mbtx"
+
+[tasks."validate:extension-guests"]
+description = "Verify that the generated MoonBit file has the modules of the guests of the extension host tests"
+run = "moonx scripts/extension-guests.mbtx --check"
 
 [tasks."build:release"]
 description = "Build the release outputs (5 native binaries with zig, 2 wasm files) and pack them into dist/. Pack needs the windows-x64 binary from build:windows in _build/binaries/"

@@ -318,9 +318,10 @@ outcome (`Applied`, `Refused`, or `NotApplied`):
 - `PlannedRule::check_text()` returns the canonical YAML flow form of a pack
   rule's check, or a check description for profile, built-in rule set,
   standalone Rego, and merge rules.
-- `RulePlan::merge_rules()` returns the four rules of the merge itself
-  (`rule-override-refused`, `rule-disabled`, `rule-pack-invalid`, and
-  `rego-classifier-failed`) in merge order, without adding them to
+- `RulePlan::merge_rules()` returns the six rules of the merge itself
+  (`rule-override-refused`, `rule-disabled`, `rule-pack-invalid`,
+  `rego-classifier-failed`, `extension-unavailable`, and `extension-stopped`)
+  in merge order, without adding them to
   `RulePlan::rules()`. Merge rules always keep effective weight zero.
 - `RulePlan::problems()` returns typed `MergeProblem` values for duplicate rule
   definitions and settings that name unknown rules.

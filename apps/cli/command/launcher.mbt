@@ -150,12 +150,15 @@ pub(open) trait Launcher {
   /// Stops the server of an instance, and waits for its end.
   async fn stop(Self, @app.InstanceName) -> StopOutcome raise LaunchFailure
   /// Runs the server in this process until somebody stops it. `ready` runs when the
-  /// server answers.
+  /// server answers. The server reads no permit: it gets the permit `extensions.project`
+  /// that the command read, and the extension host of the program.
   async fn serve(
     Self,
     @app.InstanceName,
     @core.PortChoice,
     ready~ : async (ServerInfo) -> Unit noraise,
+    permit~ : @core.ProjectExtensions,
+    extension_host~ : &@extension.ExtensionHost?,
   ) -> Unit raise LaunchFailure
   /// Opens a link in the browser of the user.
   async fn open_browser(Self, String) -> BrowserOutcome noraise

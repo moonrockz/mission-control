@@ -1,0 +1,38 @@
+{
+  "request": {
+    "media_type": "text/x-team-notes",
+    "text": "Fixes\nNo crash on start."
+  },
+  "reply": {
+    "parts": [
+      {
+        "kind": {
+          "Section": {
+            "level": 1
+          }
+        },
+        "title": "Fixes",
+        "selector": {
+          "TextSpan": {
+            "start": 0,
+            "end": 10
+          }
+        },
+        "parts": [
+          {
+            "kind": "Paragraph",
+            "selector": {
+              "TextSpan": {
+                "start": 8,
+                "end": 14
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "Error": "InvalidOutline RangeOutsideParent 0.0"
+  }
+}

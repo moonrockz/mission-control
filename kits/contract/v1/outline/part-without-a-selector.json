@@ -1,0 +1,16 @@
+{
+  "request": {
+    "media_type": "text/x-team-notes",
+    "text": "Fixes\nNo crash on start."
+  },
+  "reply": {
+    "parts": [
+      {
+        "kind": "Paragraph"
+      }
+    ]
+  },
+  "expected": {
+    "Error": "MissingKey $.parts[0] selector"
+  }
+}

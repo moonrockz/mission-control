@@ -83,7 +83,8 @@ async fn main {
   let code = @process.run(
     "moon",
     [
-      "build", "apps/cli", "--target", "native", "--release", "--target-dir", target_folder,
+      "build", "apps/cli/native", "--target", "native", "--release", "--target-dir",
+      target_folder,
     ],
     extra_env={ "MOON_CC": @fs.realpath(path) },
     stdout=@stdio.stdout,

@@ -1,0 +1,40 @@
+import {
+  "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-cli/command",
+  "moonrockz/mission-control-cli/archives",
+  "moonrockz/mission-control-cli/downloads",
+  "moonrockz/mission-control-cli/output",
+  "moonrockz/mission-control-cli/settings",
+  "moonrockz/mission-control-server" @server,
+  "moonrockz/mission-control-desktop" @desktop,
+  "moonrockz/mission-control-server/core",
+  "moonrockz/okf",
+  "moonrockz/okf/fs" @okf_fs,
+  "moonrockz/okf/packs",
+  "moonrockz/okf/provider",
+  "moonrockz/resource/extension",
+  "moonrockz/moon-lander-config" @config,
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-logging" @logging,
+  "moonrockz/moon-lander-logging/rolling",
+  "moonrockz/moon-lander-logging-hosting-async" @sinks,
+  "moonrockz/moon-lander-logging-hosting-async/runtime",
+  "bobzhang/open_in_browser",
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/os_error",
+  "moonbitlang/async/process",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/async/types",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+}
+
+// The shell of the command: it builds the host of a command from the process, runs the
+// command and writes its lines. It reads bundles and configuration files through the OKF
+// file store (`moonrockz/okf/fs`), and it runs the server. Both support native and wasm
+// only. The entry packages `apps/cli` (wasm) and `apps/cli/native` call `run`. The pure
+// command packages under apps/cli build on all four targets.
+
+supported_targets = "native+wasm"

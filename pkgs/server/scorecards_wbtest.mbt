@@ -14,6 +14,7 @@ async fn with_workspace_app(
   case_name : String,
   setup : async (String) -> Unit,
   run : async (App, @app.WorkspaceRef, String) -> Unit,
+  extensions~ : ServerExtensions = ServerExtensions(),
 ) -> Unit {
   with_case(async fn(case) {
     let platform = test_platform()
@@ -37,6 +38,7 @@ async fn with_workspace_app(
         list1,
         states=FolderStates(group, check=folder_state),
         machine=RealMachine::RealMachine(group) as &Machine,
+        extensions~,
         publish=(_, _) => (),
         has_view=_ => false,
         stop=() => (),

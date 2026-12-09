@@ -123,6 +123,8 @@ priv struct View {
   /// The number of the events that tell a view to open a project.
   mut shown : Int32
   mut next_id : Int32
+  /// The result or the error of each call that has a reply, by the identifier of the call.
+  replies : Map[String, Result[Json, String]]
 }
 
 ///|
@@ -141,7 +143,7 @@ async fn Place::connect_view(self : Place, session : Session) -> View {
     "ws://127.0.0.1:\{session.port}/hub?id=\{id}&access_token=\{session.key}",
     headers={ "Cookie": session.cookie },
   )
-  let view = { ws, projects: None, shown: 0, next_id: 1, }
+  let view = { ws, projects: None, shown: 0, next_id: 1, replies: Map([]), }
   self.group.spawn_bg(no_wait=true, allow_failure=true, () => {
     defer ws.close()
     for ;; {
@@ -180,6 +182,14 @@ fn View::read(self : View, message : Json) -> Unit raise {
       "result": projects,
       ..
     } => self.projects = Some(@json.from_json(projects))
+    {
+      "type": Number(3, ..),
+      "invocationId": String(id),
+      "error": String(error),
+      ..
+    } => self.replies[id] = Err(error)
+    { "type": Number(3, ..), "invocationId": String(id), "result": result, .. } =>
+      self.replies[id] = Ok(result)
     _ => ()
   }
 }
@@ -195,6 +205,18 @@ async fn View::call(self : View, name : String, request : Json) -> Unit {
   }
   self.next_id += 1
   self.ws.send_text(message.stringify() + record_end)
+}
+
+///|
+/// Sends a call, waits for its reply, and gives the result.
+async fn View::ask(self : View, name : String, request : Json) -> Json {
+  let id = self.next_id.to_string()
+  self.call(name, request)
+  wait_until("the reply to \{name}", () => self.replies.contains(id))
+  match self.replies[id] {
+    Ok(result) => result
+    Err(error) => fail("the server refused \{name}: \{error}")
+  }
 }
 
 ///|

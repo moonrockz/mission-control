@@ -14,8 +14,9 @@ import {
 /// Usage: `mise run test:launch [-- native|wasm]`, or `moonx scripts/test-launch.mbtx`.
 /// With no argument, it tests the native and then the wasm build.
 ///
-/// It builds `apps/cli` for release, copies it to `_build/launch-acceptance`, and runs
-/// `tests/launch-acceptance` with it. Each scenario has its own base folder, so a server
+/// It builds the command for release, copies it to `_build/launch-acceptance`, and runs
+/// `tests/launch-acceptance` with it. The native form is the entry package
+/// `apps/cli/native`, and the wasm form is `apps/cli`. Each scenario has its own base folder, so a server
 /// of the user on the same machine does not change.
 
 ///|
@@ -109,18 +110,23 @@ async fn run_or_exit(
 
 ///|
 /// Builds a package and copies its program, so that a later build cannot replace the
-/// file while a server runs it. Gives the full path.
+/// file while a server runs it. `built` is the folder of the package below the build
+/// folder, and `copy` is the name of the copy without its ending. Gives the full path.
 async fn program(
   package_dir : String,
   built : String,
   build : CliBuild,
+  copy? : String,
 ) -> String {
   println("🔨 Building \{package_dir} for \{build.name()}...")
   run_or_exit(["build", package_dir, "--target", build.name(), "--release"])
-  let name = built.rev_split_once("/").map(parts => parts.1).unwrap_or(built)
+  let name = built
+    .rev_split_once("/")
+    .map(parts => parts.1.to_owned())
+    .unwrap_or(built)
   let file = "\{name}.\{build.ending()}"
   @fs.mkdir(programs, recursive=true, allow_exist=true)
-  let path = "\{programs}/\{file}"
+  let path = "\{programs}/\{copy.unwrap_or(name)}.\{build.ending()}"
   @fs.write_file(
     path,
     @fs.read_file(
@@ -145,7 +151,17 @@ async fn main {
     "tests/launch-program", "mission-control-tests/launch-program", Native,
   )
   for build in builds {
-    let cli = program("apps/cli", "mission-control-cli", build)
+    // The native form has the engine of the extensions, so it is an entry package of its own.
+    let cli = match build {
+      Native =>
+        program(
+          "apps/cli/native",
+          "mission-control-cli/native",
+          Native,
+          copy="mission-control-cli",
+        )
+      Wasm => program("apps/cli", "mission-control-cli", Wasm)
+    }
     println("🧪 Running the launch scenarios with the \{build.name()} build...")
     run_or_exit(
       ["test", "tests/launch-acceptance", "--target", "native"],

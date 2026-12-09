@@ -16,6 +16,7 @@ The published modules, in the order that the release publishes them, are:
 - `moonrockz/intent`
 - `moonrockz/rdf`
 - `moonrockz/resource`
+- `moonrockz/resource-extism`
 - `moonrockz/rego`
 - `moonrockz/mdc`
 - `moonrockz/ears`

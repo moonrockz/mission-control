@@ -1,0 +1,17 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-cli/shell"
+
+import {
+  "moonrockz/resource/extension",
+}
+
+// Values
+pub async fn run(extension_host? : &@extension.ExtensionHost) -> Unit
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

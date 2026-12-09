@@ -733,6 +733,12 @@ priv struct LoadedWorkspaceRulePlans {
   config_failure : (String, String)?
   ordered_root_sources : ReadOnlyArray[@packs.RuleSource]
   bundle_layers : Map[String, Array[@packs.Layer]]
+  /// The extensions of the request, with the bytes that it read.
+  extensions : WorkspaceExtensions
+  /// The uses of an extension in the policy root. Each rule plan has them.
+  root_uses : ReadOnlyArray[@packs.ExtensionUse]
+  /// The uses of an extension in the rule plan of each bundle, by its folder.
+  bundle_uses : Map[String, ReadOnlyArray[@packs.ExtensionUse]]
 }
 
 ///|
@@ -749,11 +755,14 @@ fn LoadedWorkspaceRulePlans::with_dictionary(
     dictionary~,
     ordered_root_sources=self.ordered_root_sources[:],
   )
+  // A new rule plan asks the host again, so it has its own call ports. It reads no file.
   let mut root_plan = @packs.RulePlan::merge(
     [@okf.okf_v03_conformance(), @okf.advisory()],
     policy,
     [],
     limits=self.limits,
+    extensions=self.extensions.source(),
+    extension_uses=self.root_uses[:],
   )
   if self.config_failure is Some((file, reason)) {
     root_plan = root_plan.with_configuration_problem(file, reason)
@@ -765,11 +774,15 @@ fn LoadedWorkspaceRulePlans::with_dictionary(
       Some(l) => l
       None => []
     }
+    let b_uses = self.bundle_uses.get(b.root_rel).unwrap_or(self.root_uses)
     let mut b_plan = @packs.RulePlan::merge(
       [okf_conformance_of(b.bundle), @okf.advisory()],
       policy,
       layers[:],
       limits=self.limits,
+      extensions=self.extensions.source(),
+      extension_uses=b_uses[:],
+      scope=[b.bundle.label()],
     )
     if self.config_failure is Some((file, reason)) {
       b_plan = b_plan.with_configuration_problem(file, reason)
@@ -883,6 +896,7 @@ async fn load_workspace_rule_plans(
   limits~ : @packs.RegoClassifierLimits = @packs.RegoClassifierLimits::default(),
   on_policy_file_read? : (String) -> Unit,
   max_bundle_files~ : Int32 = default_max_bundle_markdown_files,
+  extensions~ : ServerExtensions = ServerExtensions(),
 ) -> LoadedWorkspaceRulePlans noraise {
   let lexicon_problems : Array[@app.WireViewProblem] = []
   let lexicon = read_openspec_lexicon(paths, listings, lexicon_problems)
@@ -896,7 +910,7 @@ async fn load_workspace_rule_plans(
     (String, String)?,
   ) = match cfg {
     Failed(file~, reason~) => (@packs.KbSettings::empty(), Some((file, reason)))
-    Loaded(settings~, problems~) => {
+    Loaded(settings~, problems~, structure_problems~, ..) => {
       for p in problems {
         root_setting_problems_arr.push(p)
         let where_ = match p.origin {
@@ -905,6 +919,12 @@ async fn load_workspace_rule_plans(
         }
         root_extra_problems.push("\{p.key}\{where_}: \{p.message}")
       }
+      // A refused structure declaration is a problem of the configuration. It is not a
+      // problem of each document: `read_resource_view` gives it to the view of a document
+      // that has a file extension of the declaration.
+      for p in structure_problems {
+        root_setting_problems_arr.push(p)
+      }
       for src_ref in settings.uses {
         if src_ref is PackPath(path) {
           root_pack_paths.push(path)
@@ -912,6 +932,14 @@ async fn load_workspace_rule_plans(
       }
       (settings, None)
     }
+  }
+
+  // Only the committed project configuration declares the extensions of a workspace, and
+  // each of them is a declaration of a project.
+  let workspace_extensions = match cfg {
+    Loaded(settings~, extension_files~, ..) =>
+      WorkspaceExtensions(extensions, settings.extensions, extension_files)
+    Failed(..) => WorkspaceExtensions(extensions, [], [])
   }
 
   let (has_openspec, okf_roots) = discover_workspace_bundles_for_scoring(
@@ -1088,11 +1116,23 @@ async fn load_workspace_rule_plans(
     dictionary~,
     ordered_root_sources=ordered_root_sources[:],
   )
+  // The server reads the file of an extension only for a rule plan that uses it. The rule
+  // plan of the policy root has no bundle, so it has no scope.
+  let root_uses = ReadOnlyArray::from_array(
+    @packs.extension_uses_of(ordered_root_sources[:], PolicyRoot),
+  )
+  workspace_extensions.read_used(
+    paths,
+    root_uses[:],
+    on_file_read?=on_policy_file_read,
+  )
   let mut root_plan = @packs.RulePlan::merge(
     [@okf.okf_v03_conformance(), @okf.advisory()],
     policy,
     [],
     limits~,
+    extensions=workspace_extensions.source(),
+    extension_uses=root_uses[:],
   )
   if config_failure is Some((file, reason)) {
     root_plan = root_plan.with_configuration_problem(file, reason)
@@ -1100,6 +1140,7 @@ async fn load_workspace_rule_plans(
 
   let bundles : Array[@core.ScoringBundleInput] = []
   let bundle_layers : Map[String, Array[@packs.Layer]] = Map([])
+  let bundle_uses : Map[String, ReadOnlyArray[@packs.ExtensionUse]] = Map([])
   let bundle_rule_metas : Map[String, LoadedBundleRuleMeta] = Map([])
 
   if has_openspec {
@@ -1135,6 +1176,9 @@ async fn load_workspace_rule_plans(
           policy,
           [],
           limits~,
+          extensions=workspace_extensions.source(),
+          extension_uses=root_uses[:],
+          scope=[label],
         )
         if config_failure is Some((file, reason)) {
           os_plan = os_plan.with_configuration_problem(file, reason)
@@ -1154,6 +1198,7 @@ async fn load_workspace_rule_plans(
           ),
         )
         bundle_layers["openspec"] = []
+        bundle_uses["openspec"] = root_uses
         bundle_rule_metas["openspec"] = {
           has_layer: false,
           index_rel: "openspec/index.md",
@@ -1264,11 +1309,29 @@ async fn load_workspace_rule_plans(
         ),
       ]
     }
+    let b_uses = if has_layer {
+      ReadOnlyArray::from_array(
+        [
+          ..root_uses,
+          ..@packs.extension_uses_of(b_sources[:], BundleLayer(meta.label)),
+        ],
+      )
+    } else {
+      root_uses
+    }
+    workspace_extensions.read_used(
+      paths,
+      b_uses[:],
+      on_file_read?=on_policy_file_read,
+    )
     let mut b_plan = @packs.RulePlan::merge(
       [okf_conformance_of(meta.bundle), @okf.advisory()],
       policy,
       layers[:],
       limits~,
+      extensions=workspace_extensions.source(),
+      extension_uses=b_uses[:],
+      scope=[meta.label],
     )
     if config_failure is Some((file, reason)) {
       b_plan = b_plan.with_configuration_problem(file, reason)
@@ -1293,6 +1356,7 @@ async fn load_workspace_rule_plans(
       ),
     )
     bundle_layers[meta.root_rel] = layers
+    bundle_uses[meta.root_rel] = b_uses
     bundle_rule_metas[meta.root_rel] = {
       has_layer,
       index_rel: meta.index_rel,
@@ -1317,6 +1381,9 @@ async fn load_workspace_rule_plans(
     config_failure,
     ordered_root_sources,
     bundle_layers,
+    extensions: workspace_extensions,
+    root_uses,
+    bundle_uses,
   }
 }
 
@@ -1441,6 +1508,7 @@ async fn App::evaluate_all_scorecards(
     dictionary=empty_dict,
     limits=self.classifier_limits.val,
     on_policy_file_read?=self.on_policy_file_read.val,
+    extensions=self.extensions,
   )
   let shared_views = self.prebuild_request_views(target.workspace, loaded_base)
   let adapter_ctx = make_server_intent_adapter_context(
