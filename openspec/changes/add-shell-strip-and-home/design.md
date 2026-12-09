@@ -59,7 +59,7 @@ A file under `openspec/changes/archive/` is a delivery file, and an archive fold
 
 The kind uses the first rule that applies: `Spike`, `Campaign`, `Change`, `Branch` (spec "Kind of a run"). `Stuck` needs at least one task, so a change with no `tasks.md` is never stuck. `Drifting` needs the pull request state `Known`, so a machine with no `gh` does not mark each branch as drifting.
 
-The health thresholds are named constants in one place: 5 commits and 2,000 lines for `Off plan`, 3 commits and 1,000 lines for `Drifting`, and 3 days for `Idle`. Decision 0021 calls them a first guess, so a later change can tune them in one place.
+The health thresholds are named constants in one place: 5 commits and 2,000 lines for `Off plan`, 3 commits and 1,000 lines for `Drifting`, and 3 days for `Idle`. Decision 0021 calls them a first guess, so a later change can tune them in one place. The place is `pkgs/contracts/app/runs.mbt`, not the package `runs`: the UI draws the size of a run against the limits of `Off plan`, and the web UI imports only the contracts.
 
 The server computes the health, not the UI. The order of runs is a function in `pkgs/contracts/app/runs.mbt`, because the server orders the runs of one project and Home merges the runs of several projects. The CLI and the UI thus show the same result, and the tests of the rules run on all four targets.
 
@@ -192,7 +192,7 @@ Alternative: replace `Perspective` with `StripItem`. It changes 37 reads and the
 | Intent, Knowledge | The projects and workspaces of today | The perspective of today |
 | Delivery | The runs of the open project | Build or Review |
 
-The rules of today for the primary sidebar (hide with Ctrl+B or Cmd+B, the width, the sheet on a small window) apply to each list column. `Settings` moves from the top bar to the bottom of the strip, above the account item (ACC-2). The status of the server stays in the status bar. The Agents drawer of today stays in the top bar. The strip item `Agents` shows a placeholder and does not open the drawer, so that a strip item always selects a view.
+The rules of today for the primary sidebar (hide with Ctrl+B or Cmd+B, the width, the sheet on a small window) apply to each list column. Delivery with no open project shows the projects, so the user can open one. The persona views of Home are `Owner` and `Reviewer` until the product bundle names them (a guess, see "Open Questions"). `Settings` moves from the top bar to the bottom of the strip, above the account item (ACC-2). The status of the server stays in the status bar. The Agents drawer of today stays in the top bar. The strip item `Agents` shows a placeholder and does not open the drawer, so that a strip item always selects a view.
 
 In Delivery, the list column needs the runs of the open project. The UI uses the same `list_runs` reply as Home and keeps it in the model for each project.
 
@@ -212,9 +212,13 @@ In Delivery, the arrow keys move only between `Build` and `Review`. `Perspective
 
 ### UI-4. Refresh while visible
 
+The page opens on Home when the address has no project. An address with no route and no open project changes nothing, so the first page stays on Home.
+
 When Home becomes visible, the UI sends one `list_runs` call for each project in the list. While Home stays visible, a timer subscription sends them again each 30 s. The subscription exists only while `model.strip` is `Home` and the page is not hidden, so a hidden tab costs nothing. Delivery asks for the runs of the open project when it opens, with no timer.
 
-For this repository the server reads Git each 30 s while Home is visible: about 0.5 s of work for each refresh. A slow reply does not start a second call: the UI sends a new call for a project only when the last one has returned.
+For this repository the server reads Git each 30 s while Home is visible: about 0.5 s of work for each refresh. A slow reply does not start a second call: the UI sends a new call for a project only when the last one has returned. A call that fails, for example on an older server with no `list_runs`, shows the project as unavailable with the reason.
+
+The view keeps no clock. The age of a run and of the base is counted to the time of the reply. The page reads the offset of the local time one time, when it starts, and shows the time of the reply and the times of `Recent` in local time.
 
 ### UI-5. Icons and accessibility
 

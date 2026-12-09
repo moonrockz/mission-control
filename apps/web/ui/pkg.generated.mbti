@@ -142,6 +142,10 @@ pub fn render_view_notice(String) -> @html.Html
 
 pub fn rendered_body_block_spans_for_view(@text.DocumentText, @view.ResourceView) -> ReadOnlyArray[MdLineSpan]
 
+pub fn run_health_badge(@app.RunHealth) -> @html.Html
+
+pub fn run_health_class(@app.RunHealth) -> String
+
 pub fn scoring_dock_panel(ScoringSection, (ScoringAction) -> @cmd.Cmd) -> DockPanel
 
 pub let scoring_panel_id : String

@@ -361,6 +361,7 @@ pub fn app(
   browser_lang~ : @ui.LanguageTag = @ui.LanguageTag::default(),
   brand~ : @state.BrandConfig = @state.BrandConfig::default(),
   chosen_profile~ : @app.ProfileId? = None,
+  utc_offset~ : @state.UtcOffset = @state.UtcOffset::utc(),
 ) -> @rabbita.Val[@html.Html] {
   let host = @browser.diagram_host()
   // `rui` gives the command that closes the mobile sheet only to the sidebar view.
@@ -395,6 +396,7 @@ pub fn app(
           brand~,
           client_nonce=@browser.client_session_nonce(),
           chosen_profile~,
+          utc_offset~,
         ),
         @cmd.batch([
           @connection.run_connection_cmd(connection, emit),
@@ -443,6 +445,25 @@ pub fn app(
           }),
         ),
         @connection.server_subscriptions(connection, emit),
+        @sub.on_visibility_change(
+          @cmd.Emit(hidden => {
+            emit(
+              @state.PageVisibilityChanged(
+                if hidden {
+                  PageHidden
+                } else {
+                  PageVisible
+                },
+              ),
+            )
+          }),
+        ),
+        // The timer of Home exists only while Home is in view (design UI-4).
+        if model.home_visible() {
+          @sub.every(@state.home_refresh_millis, emit(@state.HomeRefreshDue))
+        } else {
+          @sub.none
+        },
       ])
     },
   )
@@ -467,6 +488,11 @@ pub fn app(
         mac~,
         perspective_toggle=perspective_toggle(model, emit),
         perspective_view=project => perspective_view(project, model, emit, host),
+        home_view=if model.strip is Home {
+          @home.today_view(model, emit)
+        } else {
+          @html.nothing
+        },
         settings_view=tab => @settings.overlay(model, tab, emit),
         agents_drawer=@agents.drawer(model, emit),
         diagram_overlay=if model.is_over() {

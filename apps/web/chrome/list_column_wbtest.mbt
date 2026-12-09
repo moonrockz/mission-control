@@ -1,0 +1,265 @@
+// Whitebox tests for the list column of each strip item (spec `app/ui`
+// "Primary sidebar" and "Hide the primary sidebar", spec `app/home` "Home list
+// column", spec `app/workspace-shell` "Delivery lists the runs").
+
+///|
+/// The HTML of the primary sidebar: wide, or the sheet of a small window.
+fn sidebar_html(model : Model, sheet~ : Bool = false) -> String {
+  let parts = sidebar_parts(
+    model,
+    @cmd.Emit(_ => @cmd.none),
+    mac=false,
+    close_sheet=if sheet { Some(@cmd.none) } else { None },
+  )
+  @html.div(parts).render_to_string()
+}
+
+///|
+/// A connected model on its first page, Home.
+fn home_model() -> Model raise {
+  apply_msgs(
+    Model::Model(
+      surface=Browser,
+      instance=@app.InstanceName::of_channel(Stable),
+      primary_sidebar=Shown,
+      window=Wide,
+    ),
+    [
+      ConnectionChanged(Connected),
+      ProjectsListed([
+        make_project(1, "/code/research"),
+        make_project(2, "/work/docs"),
+      ]),
+    ],
+  )
+}
+
+///|
+fn runs_report(runs : Array[@app.Run]) -> @app.ProjectRuns raise {
+  Available(
+    @app.RunsReport(
+      base=@app.LineName("origin/main"),
+      base_updated_at=@app.UnixMillis(0L),
+      base_time_source=Reflog,
+      pull_requests=Known(GhCli),
+      open_pull_requests=[],
+      runs=ReadOnlyArray::from_array(runs),
+      recent_merges=[],
+    ),
+  )
+}
+
+///|
+fn a_run(
+  name : String,
+  health : @app.RunHealth,
+  kind~ : @app.RunKind = Branch,
+) -> @app.Run raise {
+  @app.Run(
+    name=@app.RunName(name),
+    kind~,
+    branch=Some(@app.LineName(name)),
+    changes=[],
+    size=Some(
+      @app.RunSize(
+        commits=4,
+        requirement_lines=120,
+        delivery_lines=300,
+        commits_after_delivery=2,
+        requirement_lines_after_delivery=40,
+      ),
+    ),
+    last_commit_at=@app.UnixMillis(0L),
+    pull_request=None,
+    health~,
+  )
+}
+
+///|
+/// `research` open on two workspaces, `main` and `feat/shell-home`, in Delivery,
+/// with the runs `feat/shell-home` and `spike/x`.
+fn delivery_model() -> Model raise {
+  let p1 = make_project(1, "/code/research")
+  let w1 = make_workspace(1, "main", "/code/research", branch="main")
+  let w2 = make_workspace(
+    2,
+    "shell",
+    "/worktrees/shell",
+    branch="feat/shell-home",
+  )
+  let opened = apply_msgs(connected_model(), [
+    HashChanged(ProjectRoute(p1.id)),
+    WorkspacesListed(
+      p1.id,
+      Populated(@app.WorkspaceSet([w1, w2], default_id=w1.id)),
+    ),
+    ActionChosen(SelectStripItem(Delivery)),
+  ])
+  let (model, _) = @state.step(
+    opened,
+    RunsListed(
+      p1.id,
+      runs_report([
+        a_run("spike/x", OffPlan, kind=Spike),
+        a_run("feat/shell-home", OnPlan),
+      ]),
+    ),
+    now=Some(@app.UnixMillis(3L * 60L * 60_000L)),
+  )
+  model
+}
+
+///|
+test "scenario List column of Home: the views of Home and not the projects" {
+  let html = sidebar_html(home_model())
+  assert_true(html.contains("Today"))
+  assert_false(html.contains(">Projects<"))
+  assert_false(html.contains("/code/research"))
+  // Today is selected.
+  guard html.find("aria-current=\"page\"") is Some(current_at) else {
+    fail("Today must be the current view")
+  }
+  assert_true(current_at < html.find("Today").unwrap())
+}
+
+///|
+test "scenario Persona view: Reviewer shows No view yet and cannot be selected" {
+  let html = sidebar_html(home_model())
+  let buttons = html.split("<button").map(part => part.to_owned()).to_array()
+  let reviewer = buttons.filter(part => part.contains(">Reviewer<"))
+  assert_eq(reviewer.length(), 1)
+  assert_true(reviewer[0].contains("aria-disabled=\"true\""))
+  assert_true(reviewer[0].contains("No view yet"))
+  assert_false(reviewer[0].contains("aria-current"))
+  let today = buttons.filter(part => part.contains(">Today<"))
+  assert_true(today[0].contains("aria-current=\"page\""))
+  assert_false(today[0].contains("aria-disabled"))
+}
+
+///|
+test "scenario Open a project: Intent and Knowledge list the projects" {
+  for item in [StripItem::Intent, StripItem::Knowledge] {
+    let model = apply_msgs(connected_model(), [
+      HashChanged(ProjectRoute(make_id(2))),
+      ActionChosen(SelectStripItem(item)),
+    ])
+    let html = sidebar_html(model)
+    assert_true(html.contains(">Projects<"))
+    assert_true(html.contains(Action::AddProject.title()))
+    assert_true(html.contains("/code/research"))
+  }
+}
+
+///|
+test "Products, Agents and Process show the name of the item" {
+  for item in [StripItem::Products, StripItem::Agents, StripItem::Process] {
+    let model = apply_msgs(connected_model(), [
+      ActionChosen(SelectStripItem(item)),
+    ])
+    let html = sidebar_html(model)
+    assert_true(html.contains(">\{item.label()}<"))
+    assert_true(html.contains("This view is not ready."))
+    assert_false(html.contains("/code/research"))
+  }
+}
+
+///|
+test "scenario Hide the primary sidebar: each list column keeps the control and the sheet" {
+  let models = [
+    home_model(),
+    delivery_model(),
+    apply_msgs(connected_model(), [ActionChosen(SelectStripItem(Process))]),
+    connected_model(),
+  ]
+  for model in models {
+    // Wide: the control that hides the sidebar, with Ctrl+B.
+    let wide = sent_actions(emit => {
+      sidebar_parts(model, emit, mac=false, close_sheet=None) |> ignore
+    })
+    assert_true(wide.contains(Some(SetPrimarySidebar(Hidden))))
+    assert_true(
+      model.shortcut_msg(ChangePrimarySidebar)
+      is Some(ActionChosen(SetPrimarySidebar(Hidden))),
+    )
+    // Small: the same list column in the sheet, with a control that closes it.
+    let sheet = sidebar_html(model, sheet=true)
+    let column = ListColumn::of_model(model)
+    assert_true(sheet.contains(column.sheet_close_label()))
+    // The width of the sidebar is the same for each list column.
+    let hidden = apply_msgs(model, [ActionChosen(SetPrimarySidebar(Hidden))])
+    assert_eq(hidden.primary_sidebar, Hidden)
+    assert_eq(hidden.strip, model.strip)
+  }
+  assert_eq(ListColumn::of_model(home_model()).sheet_label(), "Home")
+  assert_eq(ListColumn::of_model(delivery_model()).sheet_label(), "Runs")
+  assert_eq(ListColumn::of_model(connected_model()).sheet_label(), "Projects")
+}
+
+///|
+test "Delivery lists the runs in the order of Home, with name, kind and health" {
+  let html = sidebar_html(delivery_model())
+  assert_true(html.contains("Runs of research"))
+  guard html.find(">spike/x<") is Some(first) else { fail("no run spike/x") }
+  guard html.find(">feat/shell-home<") is Some(second) else {
+    fail("no run feat/shell-home")
+  }
+  assert_true(first < second)
+  assert_true(html.contains(">Spike<"))
+  assert_true(html.contains("Off plan"))
+  assert_true(html.contains("On plan"))
+  // The run of the open workspace is marked: `main` has no run, so none is.
+  assert_false(html.contains("aria-current=\"true\""))
+}
+
+///|
+test "scenario Run with a workspace: the run of the open workspace is marked" {
+  let model = apply_msgs(delivery_model(), [
+    RunSelected(@app.RunName("feat/shell-home")),
+  ])
+  assert_eq(model.strip, Delivery)
+  let html = sidebar_html(model)
+  let buttons = html.split("<button").map(part => part.to_owned()).to_array()
+  let marked = buttons.filter(part => part.contains("aria-current=\"true\""))
+  assert_eq(marked.length(), 1)
+  assert_true(marked[0].contains("feat/shell-home"))
+  assert_true(run_numbers(model) is None)
+}
+
+///|
+test "scenario Run without a workspace: the numbers show above the view" {
+  let model = apply_msgs(delivery_model(), [
+    RunSelected(@app.RunName("spike/x")),
+  ])
+  guard run_numbers(model) is Some(numbers) else {
+    fail("the numbers of the run must show")
+  }
+  let html = numbers.render_to_string()
+  assert_true(html.contains("spike/x"))
+  assert_true(html.contains("No workspace has this branch."))
+  assert_true(html.contains("40 requirement lines, 2 commits"))
+  assert_true(
+    html.contains("4 commits, 120 requirement and 300 delivery lines"),
+  )
+  assert_true(html.contains(">3h<"))
+  let main = main_content(model, @cmd.Emit(_ => @cmd.none)).render_to_string()
+  assert_true(main.contains("mc-run-numbers"))
+}
+
+///|
+test "Delivery with no open project lists the projects" {
+  let model = apply_msgs(connected_model(), [
+    ActionChosen(SelectStripItem(Delivery)),
+  ])
+  let html = sidebar_html(model)
+  assert_true(html.contains(">Projects<"))
+}
+
+///|
+test "scenario First page: the main area of Home is the Today view" {
+  let html = main_content(
+    home_model(),
+    @cmd.Emit(_ => @cmd.none),
+    home_view=@html.p("Today view"),
+  ).render_to_string()
+  assert_true(html.contains("Today view"))
+}

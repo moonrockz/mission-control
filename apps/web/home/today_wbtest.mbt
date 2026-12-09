@@ -1,0 +1,432 @@
+// View tests for the Today view, one or more for each scenario of the spec
+// `app/home`.
+
+///|
+fn project_of(value : Int32, name : String) -> @app.Project raise {
+  let suffix = value.to_string().pad_start(8, '0')
+  {
+    id: @app.ProjectId("urn:mc:proj:p-\{suffix}"),
+    path: "/code/\{name}",
+    name,
+    parent: None,
+    title: @app.ProjectTitle(name),
+    caption: None,
+    backend: @app.BackendId::git(),
+    folder: Present,
+    added: @app.UnixMillis(1L),
+    opened: None,
+  }
+}
+
+///|
+/// The time `minutes` after the Unix epoch.
+fn minute(minutes : Int64) -> @app.UnixMillis raise {
+  @app.UnixMillis(minutes * 60_000L)
+}
+
+///|
+fn pr(
+  number : Int32,
+  branch : String,
+  draft~ : Bool = false,
+) -> @app.PullRequest raise {
+  {
+    number: @app.PullRequestNumber(number),
+    title: "Title of \{number}",
+    draft,
+    url: "https://github.com/moonrockz/mission-control/pull/\{number}",
+    head_branch: @app.LineName(branch),
+  }
+}
+
+///|
+fn run_on(
+  name : String,
+  health : @app.RunHealth,
+  lines~ : Int32 = 10,
+  commits~ : Int32 = 1,
+  last~ : Int64 = 0L,
+) -> @app.Run raise {
+  @app.Run(
+    name=@app.RunName(name),
+    kind=Branch,
+    branch=Some(@app.LineName(name)),
+    changes=[],
+    size=Some(
+      @app.RunSize(
+        commits~,
+        requirement_lines=lines,
+        delivery_lines=0,
+        commits_after_delivery=commits,
+        requirement_lines_after_delivery=lines,
+      ),
+    ),
+    last_commit_at=minute(last),
+    pull_request=None,
+    health~,
+  )
+}
+
+///|
+fn available(
+  runs : Array[@app.Run],
+  pull_requests~ : @app.PullRequestState = Known(GhCli),
+  open~ : Array[@app.PullRequest] = [],
+  merges~ : Array[@app.Merge] = [],
+) -> @app.ProjectRuns raise {
+  Available(
+    @app.RunsReport(
+      base=@app.LineName("origin/main"),
+      base_updated_at=minute(0L),
+      base_time_source=Reflog,
+      pull_requests~,
+      open_pull_requests=ReadOnlyArray::from_array(open),
+      runs=ReadOnlyArray::from_array(runs),
+      recent_merges=ReadOnlyArray::from_array(merges),
+    ),
+  )
+}
+
+///|
+/// A connected model on Home with the projects and the replies of their runs,
+/// which came at `at`.
+fn home_with(
+  replies : Array[(@app.Project, @app.ProjectRuns)],
+  at~ : @app.UnixMillis,
+) -> Model {
+  let model = @state.Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+  let steps : Array[Msg] = [
+    ConnectionChanged(Connected),
+    ProjectsListed(ReadOnlyArray::from_array(replies.map(pair => pair.0))),
+  ]
+  for pair in replies {
+    steps.push(RunsListed(pair.0.id, pair.1))
+  }
+  let mut cur = model
+  for msg in steps {
+    cur = @state.step(cur, msg, now=Some(at)).0
+  }
+  cur
+}
+
+///|
+fn render(model : Model) -> String {
+  today_view(model, @cmd.Emit(_ => @cmd.none)).render_to_string()
+}
+
+///|
+/// The text of the page with no tags.
+fn text_of(html : String) -> String {
+  let out = StringBuilder()
+  let mut in_tag = false
+  for ch in html {
+    match ch {
+      '<' => in_tag = true
+      '>' => in_tag = false
+      _ => if !in_tag { out.write_char(ch) }
+    }
+  }
+  out.to_string()
+}
+
+///|
+fn mission_control() -> @app.Project raise {
+  project_of(1, "mission-control")
+}
+
+///|
+fn payments() -> @app.Project raise {
+  project_of(2, "payments")
+}
+
+///|
+test "scenario First page: the main area shows Home / Today" {
+  let html = render(
+    home_with([(mission_control(), available([]))], at=minute(1L)),
+  )
+  assert_true(text_of(html).contains("Home / Today"))
+  assert_true(html.contains("<h1"))
+}
+
+///|
+test "scenario Two projects: the table names the project of each run" {
+  let html = render(
+    home_with(
+      [
+        (
+          mission_control(),
+          available([run_on("feat/shell-home", OnPlan, last=2L)]),
+        ),
+        (payments(), available([run_on("fix/refunds", OnPlan, last=1L)])),
+      ],
+      at=minute(10L),
+    ),
+  )
+  let text = text_of(html)
+  assert_true(text.contains("mission-controlfeat/shell-home"))
+  assert_true(text.contains("paymentsfix/refunds"))
+}
+
+///|
+test "one project: the table does not name the project" {
+  let html = render(
+    home_with(
+      [(mission_control(), available([run_on("feat/shell-home", OnPlan)]))],
+      at=minute(10L),
+    ),
+  )
+  assert_false(html.contains("mc-today-project"))
+}
+
+///|
+test "scenario Unavailable project: the other runs and a note with the reason" {
+  let html = render(
+    home_with(
+      [
+        (mission_control(), available([run_on("feat/shell-home", OnPlan)])),
+        (payments(), Unavailable("the folder is not a Git repository")),
+      ],
+      at=minute(10L),
+    ),
+  )
+  let text = text_of(html)
+  assert_true(text.contains("feat/shell-home"))
+  assert_true(
+    text.contains(
+      "payments: the runs are unavailable. the folder is not a Git repository",
+    ),
+  )
+}
+
+///|
+test "scenario Open Home: the time of the reply and the age of the base" {
+  let html = render(
+    home_with([(mission_control(), available([]))], at=minute(12L * 60L + 10L)),
+  )
+  let text = text_of(html)
+  assert_true(text.contains("As of 12:10"))
+  assert_true(text.contains("origin/main updated 12h ago"))
+}
+
+///|
+test "scenario Off plan count: 2 with the alert color" {
+  let html = render(
+    home_with(
+      [
+        (
+          mission_control(),
+          available([
+            run_on("a", OffPlan, lines=2400),
+            run_on("b", OffPlan, commits=7),
+            run_on("c", OnPlan),
+          ]),
+        ),
+      ],
+      at=minute(10L),
+    ),
+  )
+  let counters = html
+    .split("<div class=\"mc-today-counter")
+    .map(part => part.to_owned())
+    .to_array()
+  let off_plan = counters.filter(part => part.contains("Off plan</span>"))
+  assert_eq(off_plan.length(), 1)
+  assert_true(off_plan[0].contains(">2<"))
+  assert_true(html.contains("mc-today-counter mc-today-counter-alert"))
+}
+
+///|
+test "no run off plan: the card has no alert color" {
+  let html = render(
+    home_with(
+      [(mission_control(), available([run_on("c", OnPlan)]))],
+      at=minute(1L),
+    ),
+  )
+  assert_false(html.contains("mc-today-counter-alert"))
+}
+
+///|
+test "scenario No gh: open pull requests show a dash and a note" {
+  let html = render(
+    home_with(
+      [
+        (
+          mission_control(),
+          available([], pull_requests=Unknown("gh: command not found")),
+        ),
+      ],
+      at=minute(1L),
+    ),
+  )
+  let text = text_of(html)
+  assert_true(text.contains("—Open pull requests"))
+  assert_true(text.contains("gh is not available"))
+}
+
+///|
+test "scenario Order of rows: the Off plan row is first" {
+  let html = render(
+    home_with(
+      [
+        (
+          mission_control(),
+          available([
+            run_on("calm", OnPlan, last=9L),
+            run_on("wild", OffPlan, lines=3000),
+          ]),
+        ),
+      ],
+      at=minute(10L),
+    ),
+  )
+  guard html.find(">wild") is Some(wild) else { fail("no row wild") }
+  guard html.find(">calm") is Some(calm) else { fail("no row calm") }
+  assert_true(wild < calm)
+}
+
+///|
+test "scenario Size against the budget: both numbers and a full alert bar" {
+  let html = render(
+    home_with(
+      [
+        (
+          mission_control(),
+          available([run_on("big", OffPlan, lines=2400, commits=3)]),
+        ),
+      ],
+      at=minute(10L),
+    ),
+  )
+  assert_true(text_of(html).contains("2,400 lines, 3 commits"))
+  assert_true(html.contains("mc-budget-bar mc-budget-over"))
+  assert_true(html.contains("width:100%"))
+  assert_true(html.contains("aria-valuenow=\"100\""))
+}
+
+///|
+test "scenario Health has text: each row names its health next to its color" {
+  let html = render(
+    home_with(
+      [
+        (
+          mission_control(),
+          available([run_on("a", OffPlan, lines=3000), run_on("b", Idle)]),
+        ),
+      ],
+      at=minute(10L),
+    ),
+  )
+  for health in ["Off plan", "Idle"] {
+    let badges = html
+      .split("class=\"mc-health ")
+      .map(part => part.to_owned())
+      .to_array()
+    let named = badges.filter(part => {
+      part.contains("mc-health-dot") && text_of("<x " + part).has_prefix(health)
+    })
+    assert_true(named.length() >= 1)
+  }
+}
+
+///|
+test "scenario Pull request to review, and of a branch that is not fetched" {
+  let html = render(
+    home_with(
+      [
+        (
+          mission_control(),
+          available([], open=[
+            pr(121, "feat/a"),
+            pr(130, "not/fetched"),
+            pr(131, "w", draft=true),
+          ]),
+        ),
+      ],
+      at=minute(10L),
+    ),
+  )
+  let text = text_of(html)
+  assert_true(text.contains("Review #121"))
+  assert_true(text.contains("Review #130"))
+  assert_false(text.contains("Review #131"))
+  assert_true(
+    html.contains(
+      "href=\"https://github.com/moonrockz/mission-control/pull/121\"",
+    ),
+  )
+  assert_true(html.contains(">Open</a>"))
+}
+
+///|
+test "scenario Stuck change: done and not archived, with Show" {
+  let stuck = @app.Run(
+    name=@app.RunName("add-factory-situation-ledger"),
+    kind=Change,
+    branch=None,
+    changes=[
+      @app.ChangeTasks(
+        @app.ChangeName("add-factory-situation-ledger"),
+        ticked=9,
+        total=9,
+      ),
+    ],
+    size=None,
+    last_commit_at=minute(1L),
+    pull_request=None,
+    health=Stuck,
+  )
+  let html = render(
+    home_with([(mission_control(), available([stuck]))], at=minute(10L)),
+  )
+  let text = text_of(html)
+  assert_true(
+    text.contains(
+      "add-factory-situation-ledgerEach task is done, and the change is not archived.Show",
+    ),
+  )
+  assert_true(text.contains("9 of 9 tasks"))
+}
+
+///|
+test "scenario Merge and commit: the commit is above the merge" {
+  let merge : @app.Merge = {
+    number: @app.PullRequestNumber(112),
+    title: "Add the runs",
+    url: "https://github.com/moonrockz/mission-control/pull/112",
+    merged_at: minute(10L * 60L + 16L),
+  }
+  let html = render(
+    home_with(
+      [
+        (
+          mission_control(),
+          available(
+            [run_on("campaign/extensions-wave-a", OnPlan, last=11L * 60L + 58L)],
+            merges=[merge],
+          ),
+        ),
+      ],
+      at=minute(12L * 60L),
+    ),
+  )
+  let text = text_of(html)
+  guard text.find("11:58Commit on campaign/extensions-wave-a") is Some(commit) else {
+    fail("no commit in Recent")
+  }
+  guard text.find("10:16#112 merged: Add the runs") is Some(merged) else {
+    fail("no merge in Recent")
+  }
+  assert_true(commit < merged)
+}
+
+///|
+test "an empty list asks for a project" {
+  let html = render(home_with([], at=minute(1L)))
+  assert_true(text_of(html).contains("Add a project to start"))
+}

@@ -16,6 +16,20 @@ pub fn now_millis() -> @app.UnixMillis {
 }
 
 ///|
+/// The difference between the local time of the browser and UTC now, in minutes.
+extern "js" fn utc_offset_minutes_js() -> Int32 =
+  #| () => -new Date().getTimezoneOffset()
+
+///|
+/// The offset of the local time of the browser now, or UTC when the browser
+/// gives a number out of range.
+pub fn utc_offset() -> @state.UtcOffset {
+  @state.UtcOffset(utc_offset_minutes_js()) catch {
+    _ => @state.UtcOffset::utc()
+  }
+}
+
+///|
 /// Generates a fresh per-page-load unique nonce (UUID when available, else
 /// timestamp + random hex) so `client_request_id` values never collide across
 /// page reloads or parallel browser tabs.

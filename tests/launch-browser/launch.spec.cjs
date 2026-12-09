@@ -671,6 +671,8 @@ test("text and Enter in the palette need no wait", async ({ page, machine }) => 
 
 test("a pointer at rest below the palette selects nothing", async ({ page, machine, browserName }) => {
   await open(page, machine.link("alpha", "beta", "gamma"));
+  // The first page is Home. The list column of Intent has the projects.
+  await stripItem(page, "Intent").click();
   await expect(row(page, /^gamma/)).toBeVisible();
   await page.mouse.move(550, 300);
   await openPalette(page);
@@ -701,6 +703,8 @@ test("a pointer at rest below the palette selects nothing", async ({ page, machi
 
 test("the selection stays when the projects change", async ({ page, machine }) => {
   await open(page, machine.link("alpha", "beta", "gamma"));
+  // The first page is Home. The list column of Intent has the projects.
+  await stripItem(page, "Intent").click();
   await expect(row(page, /^gamma/)).toBeVisible();
   await openPalette(page);
   await page.keyboard.press("ArrowDown");
@@ -764,6 +768,8 @@ test("a change between the press and the release of the mouse runs no other acti
 
 test("a user hides and shows the primary sidebar", async ({ page, machine }) => {
   await open(page, machine.link("alpha"));
+  // The first page is Home. The list column of Intent has the projects.
+  await stripItem(page, "Intent").click();
   const hide = page.getByRole("button", { name: "Hide primary sidebar" });
   const show = page.getByRole("button", { name: "Show primary sidebar" });
   await hide.click();
@@ -771,6 +777,8 @@ test("a user hides and shows the primary sidebar", async ({ page, machine }) => 
   await expect(row(page, /^alpha/)).toHaveCount(0);
   await page.reload();
   await connected(page);
+  // A new page opens on Home.
+  await stripItem(page, "Intent").click();
   await expect(show).toBeVisible();
   await expect(hide).toHaveCount(0);
 
@@ -799,6 +807,84 @@ test("a user hides and shows the primary sidebar", async ({ page, machine }) => 
   await page.keyboard.type("primary");
   await page.keyboard.press("Enter");
   await expect(show).toBeFocused();
+});
+
+test("the page opens on Home, and Delivery lists the runs of the open project", async ({ page, machine }) => {
+  const repo = machine.gitRepo("home-demo");
+  // A change on the base with each task ticked is `Stuck`, so Home has an action item.
+  const change = path.join(repo, "openspec", "changes", "demo-change");
+  fs.mkdirSync(change, { recursive: true });
+  fs.writeFileSync(path.join(change, "tasks.md"), "# Tasks\n\n- [x] 1.1 Do the work\n");
+  machine.git(repo, "add", "openspec");
+  machine.git(repo, "commit", "-m", "add the demo change");
+  const wt = machine.gitWorktree(repo, "home-demo-feat", "feat/demo");
+  fs.writeFileSync(path.join(wt, "feature.txt"), "one\ntwo\n");
+  machine.git(wt, "add", "feature.txt");
+  machine.git(wt, "commit", "-m", "add the feature");
+  const link = machine.link("home-demo");
+  await open(page, link);
+
+  // Home is the first page, on Today (spec app/home "Home opens on Today").
+  await expect(stripItem(page, "Home")).toHaveAttribute("aria-current", "page");
+  await title(page, "Home / Today");
+  const sidebar = page.getByRole("complementary", { name: "Primary sidebar" });
+  await expect(sidebar.getByRole("button", { name: "Today" })).toHaveAttribute("aria-current", "page");
+  const reviewer = sidebar.getByRole("button", { name: /^Reviewer/ });
+  await expect(reviewer).toHaveAttribute("aria-disabled", "true");
+  await expect(reviewer).toContainText("No view yet");
+  const flight = page.getByRole("region", { name: "Work in flight" });
+  await expect(flight.getByRole("rowheader", { name: /feat\/demo/ })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Runs in flight" })).toContainText("1");
+  // The `gh` of the test has no login, so the pull requests are unknown.
+  await expect(page.getByRole("group", { name: "Open pull requests" })).toContainText("—");
+  await expect(page.getByText(/As of \d\d:\d\d/)).toBeVisible();
+
+  // Each control that docs/guides/web-ui.md names is in the page.
+  const strip = page.getByRole("navigation", { name: "Main" });
+  for (const [name, key] of [
+    ["Home", "1"], ["Products", "2"], ["Intent", "3"], ["Delivery", "4"],
+    ["Knowledge", "5"], ["Agents", "6"], ["Process", "7"],
+  ]) {
+    await expect(stripItem(page, name)).toHaveAttribute("aria-keyshortcuts", key);
+  }
+  await expect(strip.getByRole("button", { name: "Open Settings" })).toBeVisible();
+  await expect(strip.getByRole("button", { name: /^Account: / })).toBeVisible();
+  for (const name of ["Action items", "Runs in flight", "Off plan", "Open pull requests"]) {
+    await expect(page.getByRole("group", { name })).toBeVisible();
+  }
+  for (const name of ["Work in flight", "Action items", "Recent"]) {
+    await expect(page.getByRole("region", { name })).toBeVisible();
+  }
+  await page.keyboard.press("2");
+  await expect(page.getByRole("main").getByText("This view is not ready.")).toBeVisible();
+  await page.keyboard.press("1");
+  await title(page, "Home / Today");
+
+  // Show opens Delivery on a run with no workspace, and shows its numbers.
+  const actions = page.getByRole("region", { name: "Action items" });
+  await expect(actions).toContainText("Each task is done, and the change is not archived.");
+  await actions.getByRole("button", { name: "Show demo-change in Delivery" }).click();
+  await expect(stripItem(page, "Delivery")).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("region", { name: "Run demo-change" })).toContainText("No workspace has this branch.");
+  await expect(page.getByRole("tab", { name: "Switch to Build" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Switch to Review" })).toBeVisible();
+  await stripItem(page, "Home").click();
+  await title(page, "Home / Today");
+
+  // Delivery lists the runs of the open project. The run of a peer workspace opens it.
+  await page.evaluate(hash => (location.hash = hash), `#/projects/${machine.projectId("home-demo")}`);
+  await title(page, "home-demo");
+  await stripItem(page, "Delivery").click();
+  const run = sidebar.getByRole("button", { name: /feat\/demo/ });
+  await expect(run).toContainText("Branch");
+  await run.click();
+  await expect(page).toHaveURL(/\/workspaces\//);
+  await expect(stripItem(page, "Delivery")).toHaveAttribute("aria-current", "page");
+  await expect(run).toHaveAttribute("aria-current", "true");
+
+  // Home has an address of its own.
+  await stripItem(page, "Home").click();
+  await expect(page).toHaveURL(/#\/home$/);
 });
 
 test("the account item shows the profiles of the test and none of the machine", async ({ page, machine }) => {
@@ -2041,6 +2127,8 @@ test("Diagnostics Monitor streams live server RPCs and client actions, filters e
   await expect(drawer.locator(".mc-diag-row", { hasText: "Go to Delivery" }).first()).toBeVisible();
 
   // Trigger a refused RPC error (Add project with non-existent path) and verify Errors filter & status badge.
+  // The list column of Delivery has the runs, and the list column of Intent has the projects.
+  await stripItem(page, "Intent").click();
   await page.getByRole("button", { name: "Add project…" }).click();
   const addDialog = page.getByRole("dialog", { name: "Add a project" });
   await addDialog.getByRole("textbox", { name: "Folder path" }).fill("/nonexistent/mc-diag-missing-folder");

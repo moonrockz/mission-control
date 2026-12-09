@@ -59,6 +59,17 @@ fn TestApp::record_call(
         },
         failure: msg => send(ProfilesFailed(msg)),
       })
+    ReadRuns(project) =>
+      self.calls.push({
+        route: @app.wire_name("list_runs"),
+        request: project.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(RunsListed(project, v)), msg => {
+            send(RunsFailed(project, msg))
+          })
+        },
+        failure: msg => send(RunsFailed(project, msg)),
+      })
     ReadProjects =>
       self.calls.push({
         route: @app.wire_name("list_projects"),
@@ -658,18 +669,35 @@ fn TestView::TestView(
   primary_sidebar~ : PrimarySidebar = Shown,
   window~ : WindowSize = Wide,
   chosen_profile~ : @app.ProfileId? = None,
+  strip~ : StripItem = Intent,
 ) -> TestView {
-  {
-    app: { calls: [], },
-    model: Model::Model(
-      surface~,
-      instance~,
-      primary_sidebar~,
-      window~,
-      chosen_profile~,
-    ),
-    page: [],
+  let model = Model::Model(
+    surface~,
+    instance~,
+    primary_sidebar~,
+    window~,
+    chosen_profile~,
+  )
+  // Most tests are about the projects, so the view starts on `Intent`, as after
+  // a user selected it. A test of Home gives `strip=Home`, the first page.
+  let model = if strip == model.strip {
+    model
+  } else {
+    {
+      ..model,
+      strip,
+      history: NavHistory(
+        NavTarget(
+          route=NoRoute,
+          strip~,
+          perspective=Plan,
+          plan_view=Board,
+          review_doc=Spec,
+        ),
+      ),
+    }
   }
+  { app: { calls: [], }, model, page: [], }
 }
 
 ///|

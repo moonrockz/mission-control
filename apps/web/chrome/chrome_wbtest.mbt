@@ -78,7 +78,10 @@ fn connected_model(surface~ : @app.Surface = Browser) -> Model raise {
     version: @contracts.Version::Version("0.5.0"),
     instance: @app.InstanceName::of_channel(Stable),
   }
+  // Most tests are about the projects, so the view starts on `Intent`, as after a
+  // user selected it. The first page is Home.
   apply_msgs(base, [
+    ActionChosen(SelectStripItem(Intent)),
     ConnectionChanged(Connected),
     InfoRead(info),
     ProjectsListed([
@@ -109,7 +112,11 @@ fn views_with_controls() -> Array[Model] raise {
       primary_sidebar=Shown,
       window=Wide,
     ),
-    [ConnectionChanged(Connected), ProjectsListed([])],
+    [
+      ActionChosen(SelectStripItem(Intent)),
+      ConnectionChanged(Connected),
+      ProjectsListed([]),
+    ],
   )
   let closed = connected_model()
   let open = apply_msgs(connected_model(), [

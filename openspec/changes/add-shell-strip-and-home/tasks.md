@@ -59,16 +59,16 @@ Beads: `moonbase-0p0.6`.
 
 Beads: `moonbase-0p0.7`.
 
-- [ ] 7.1 Choose the content of the primary sidebar from `model.strip` (design UI-2), with the placeholders for Products, Agents and Process, and keep Ctrl+B, the width and the small-window sheet for each list column. Verify with the scenarios of `app/ui` "Primary sidebar" and "Hide the primary sidebar".
-- [ ] 7.2 Show the runs of the open project in the list column of Delivery, open the peer workspace of a run's branch, and show the numbers of a run that has no workspace. Verify with tests for each scenario of "Delivery lists the runs".
+- [x] 7.1 Choose the content of the primary sidebar from `model.strip` (design UI-2), with the placeholders for Products, Agents and Process, and keep Ctrl+B, the width and the small-window sheet for each list column. Verify with the scenarios of `app/ui` "Primary sidebar" and "Hide the primary sidebar".
+- [x] 7.2 Show the runs of the open project in the list column of Delivery, open the peer workspace of a run's branch, and show the numbers of a run that has no workspace. Verify with tests for each scenario of "Delivery lists the runs".
 
 ## 8. Home on Today
 
 Beads: `moonbase-0p0.8`.
 
-- [ ] 8.1 Add the `list_runs` call to `apps/web/connection`, the runs of each project to the model, and the timer subscription of design UI-4 that exists only while Home is visible. Verify with state tests for "Refresh of Home": one call for each project when Home opens, none while Home is hidden, and no second call while one waits.
-- [ ] 8.2 Render the Today view: the four numbers from the runs and the open pull requests of each project, the table "Work in flight" in the order of `Run::compare`, the panels "Action items" and "Recent", the time of the reply and the age of the base. Verify with view tests for each scenario of the spec `app/home`.
-- [ ] 8.3 Render the list column of Home with `Today` and the persona views that show `No view yet`. Verify with the scenario "Persona view".
+- [x] 8.1 Add the `list_runs` call to `apps/web/connection`, the runs of each project to the model, and the timer subscription of design UI-4 that exists only while Home is visible. Verify with state tests for "Refresh of Home": one call for each project when Home opens, none while Home is hidden, and no second call while one waits.
+- [x] 8.2 Render the Today view: the four numbers from the runs and the open pull requests of each project, the table "Work in flight" in the order of `Run::compare`, the panels "Action items" and "Recent", the time of the reply and the age of the base. Verify with view tests for each scenario of the spec `app/home`.
+- [x] 8.3 Render the list column of Home with `Today` and the persona views that show `No view yet`. Verify with the scenario "Persona view".
 - [ ] 8.4 Describe the strip, Home, the new keys and the move of `Settings` in `docs/guides/web-ui.md`. Verify that each control that the text names is in the page.
 
 ## 9. Integration

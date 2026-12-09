@@ -658,6 +658,16 @@ pub struct Model {
   chosen_profile : @app.ProfileId?
   /// The account menu is open. The page tells it after each change.
   account_menu_open : Bool
+  /// The runs of each project for Home and Delivery (design UI-2, UI-4).
+  runs : ReadOnlyArray[(@app.ProjectId, RunsLoad)]
+  /// The page is in view or hidden, as the browser tells it.
+  page_visibility : PageVisibility
+  /// The run of the open project that the user selected in the list column of
+  /// Delivery, when no workspace has its branch. Another open project or
+  /// workspace clears it.
+  selected_run : @app.RunName?
+  /// The offset of the local time of the browser, for the times of Home.
+  utc_offset : UtcOffset
 }
 
 ///|
@@ -695,9 +705,12 @@ pub fn Model::Model(
   brand~ : BrandConfig = BrandConfig::default(),
   client_nonce~ : String = "default",
   chosen_profile~ : @app.ProfileId? = None,
+  utc_offset~ : UtcOffset = UtcOffset::utc(),
 ) -> Model {
+  // The first page is Home (spec "Home opens on Today").
   let initial_target = NavTarget(
     route=NoRoute,
+    strip=Home,
     perspective=Plan,
     plan_view=Board,
     review_doc=Spec,
@@ -761,7 +774,7 @@ pub fn Model::Model(
     window,
     notice: None,
     perspective: Plan,
-    strip: Intent,
+    strip: Home,
     delivery_view: DeliveryBuild,
     plan_view: Board,
     read_mode: Structured,
@@ -818,6 +831,10 @@ pub fn Model::Model(
     profiles: Idle,
     chosen_profile,
     account_menu_open: false,
+    runs: [],
+    page_visibility: PageVisible,
+    selected_run: None,
+    utc_offset,
   }
 }
 
@@ -1194,6 +1211,18 @@ fn Model::clear_in_flight_loads(self : Model) -> Model {
     dictionaries: self.dictionaries.filter(pair => !(pair.1 is Loading)),
     knowledge: self.knowledge.filter(pair => !(pair.1 is Loading)),
     sdlc: self.sdlc.filter(pair => !(pair.1 is Loading)),
+    runs: ReadOnlyArray::from_array(
+      self.runs
+      .iter()
+      .filter_map(pair => {
+        match pair.1 {
+          Waiting(Some(reply)) => Some((pair.0, Received(reply)))
+          Waiting(None) => None
+          Received(_) => Some(pair)
+        }
+      })
+      .collect(),
+    ),
     profiles: if self.profiles is Loading {
       Idle
     } else {
@@ -1609,6 +1638,18 @@ pub(all) enum Msg {
   ProfileChosen(@app.ProfileId)
   /// The account menu opened or closed.
   AccountMenuChanged(Bool)
+  /// The server gave the runs of a project.
+  RunsListed(@app.ProjectId, @app.ProjectRuns)
+  /// The call of the runs of a project failed. The text is for the user.
+  RunsFailed(@app.ProjectId, String)
+  /// The refresh timer of Home fired (design UI-4).
+  HomeRefreshDue
+  /// The page came into view or was hidden.
+  PageVisibilityChanged(PageVisibility)
+  /// The user selected a run in the list column of Delivery.
+  RunSelected(@app.RunName)
+  /// The user selected `Show` for a run of a project on Home.
+  RunShown(@app.ProjectId, @app.RunName)
   /// The server returned live workspaces for one project.
   WorkspacesListed(@app.ProjectId, @app.ProjectWorkspaces)
   /// Live workspaces for one project changed on the server.
@@ -2197,6 +2238,7 @@ pub(all) enum ServerCall {
   ReadInfo
   ReadProjects
   ReadProfiles
+  ReadRuns(@app.ProjectId)
   ReadWorkspaces(@app.ProjectId)
   ReadWorkspaceSources(@app.WorkspaceRef)
   ReadWorkspaceIntent(@app.WorkspaceRef)
@@ -4605,8 +4647,23 @@ pub fn step(
   guard !model.is_over() || is_reconnect_msg(msg) || is_diagnostics_msg(msg) else {
     (model, [])
   }
-  let (next, effects) = step_alone(model, msg)
+  let (next, effects) = step_alone(model, msg, now~)
   let effects = sync_hash(model, next, msg, effects)
+  // Another open project, or another workspace that the user opens, clears the run
+  // that the user selected in Delivery. The first workspace of a project that
+  // loads does not.
+  let place_changed = next.open_id() != model.open_id() ||
+    (
+      model.active_workspace_id() is Some(_) &&
+      next.active_workspace_id() != model.active_workspace_id()
+    )
+  let next = if place_changed && next.selected_run == model.selected_run {
+    { ..next, selected_run: None, }
+  } else {
+    next
+  }
+  let (next, run_effects) = next.sync_runs(before=model, msg)
+  let effects = [..effects, ..run_effects]
   let next = next.reconcile_open_resource_view()
   let (next, scorecard_effects) = next.reconcile_open_scorecard()
   let (next, speech_effects) = next.sync_narration_after_step(before=model)
@@ -4663,7 +4720,11 @@ fn sync_hash(
 
 ///|
 /// The step without its result for the selection in the palette.
-fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
+fn step_alone(
+  model : Model,
+  msg : Msg,
+  now~ : @app.UnixMillis? = None,
+) -> (Model, Array[Effect]) {
   match msg {
     ConnectionChanged(Connected) => {
       let (base, close_effects) = match model.dialog {
@@ -4742,6 +4803,32 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
     ProfilesFailed(text) => ({ ..model, profiles: Failed(text), }, [])
     ProfileChosen(id) => model.choose_profile(id)
     AccountMenuChanged(open) => ({ ..model, account_menu_open: open, }, [])
+    RunsListed(project, runs) =>
+      (
+        model.receive_runs(
+          project,
+          runs,
+          at=now.unwrap_or(@app.UnixMillis::zero()),
+        ),
+        [],
+      )
+    // A failed call, such as an older server that has no `list_runs`, shows as
+    // runs that are unavailable.
+    RunsFailed(project, text) =>
+      (
+        model.receive_runs(
+          project,
+          Unavailable(text),
+          at=now.unwrap_or(@app.UnixMillis::zero()),
+        ),
+        [],
+      )
+    // The refresh is in `sync_runs`, after each step.
+    HomeRefreshDue => (model, [])
+    PageVisibilityChanged(visibility) =>
+      ({ ..model, page_visibility: visibility, }, [])
+    RunSelected(name) => model.select_run(name)
+    RunShown(project, name) => model.show_run(project, name)
     ProjectsListed(projects) => {
       let history = model.history.retain_projects(projects)
       let mockups = model.mockups.filter(pair => {
@@ -5468,10 +5555,14 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       let open = route.project()
       let ws = route.workspace()
       // A change from `#/home` to a project route is a change, also for the same
-      // project.
-      let unchanged = !(model.strip is Home) &&
-        open == model.open_id() &&
-        (ws is None || ws == model.active_workspace_id())
+      // project. An address with no route and no open project changes nothing, so
+      // the first page stays on Home (spec "Home opens on Today").
+      let unchanged = (route is NoRoute && model.open_id() is None) ||
+        (
+          !(model.strip is Home) &&
+          open == model.open_id() &&
+          (ws is None || ws == model.active_workspace_id())
+        )
       guard !unchanged else { (model, []) }
       let (resolved_route, reconciled) = model.reconcile_route(route)
       // A project route opens the strip item of the perspective (design UI-3).

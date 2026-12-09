@@ -127,6 +127,7 @@ fn main {
       browser_lang=@browser.browser_language(),
       brand~,
       chosen_profile~,
+      utc_offset=@browser.utc_offset(),
     )
   }).mount("app")
 }
