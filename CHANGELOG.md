@@ -8,7 +8,11 @@ is 0.x, a minor release can contain breaking changes.
 
 ## [0.13.0] - 2026-12-09
 
-<!-- Highlights: replace this comment with a few sentences on what this release brings. -->
+Mission Control 0.13.0 restores the load time of a large workspace. Since the fact-driven scoring of 0.11.0 ([#98](https://github.com/moonrockz/mission-control/pull/98)), the server did the same work again for each rule and each position in a document, and it answered no other request while it built the views of a workspace. On a workspace of 573 documents on Windows, 0.12.0 needed about 81 seconds to load the five workspace sections together, and the browser lost its connection before the last one arrived. 0.13.0 loads them in about 10 seconds, and the server answers a small request in about 2 seconds during that time. Scores, classifications, findings and freshness are the same as in 0.12.0.
+
+One request at a time now builds resource views, and the build gives other requests a turn after each document. The load of the rule plans and the steps after the build still run without a turn, so a workspace with very large documents can still hold the server for a while.
+
+For this repository's software factory, the release adds the delivery manager: an agent and a skill that run the `delivery-convergence` draft check at each delivery checkpoint and give one verdict (continue, cut the scope, or ask the owner one question).
 
 ### 🚀 Features
 
