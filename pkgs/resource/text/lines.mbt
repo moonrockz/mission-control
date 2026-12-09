@@ -21,20 +21,16 @@ pub fn DocumentText::position_of(
   if line < 0 || utf16_column < 0 {
     raise InvalidRange(start=line, end=utf16_column, rule=NegativeStart)
   }
-  let text = self.text
-  let length = text.length()
-  // Find the UTF-16 start of the line.
-  let line_start = for index = 0, current = 0; current < line; {
-    match text[index:].find("\n") {
-      Some(offset) => continue index + offset + 1, current + 1
-      None => raise InvalidRange(start=line, end=utf16_column, rule=OutsideText)
-    }
-  } nobreak {
-    index
+  let line_ends = self.line_ends
+  if line > line_ends.length() {
+    raise InvalidRange(start=line, end=utf16_column, rule=OutsideText)
   }
-  let line_end = match text[line_start:].find("\n") {
-    Some(offset) => line_start + offset
-    None => length
+  // The line starts after the `LF` of the line before it.
+  let line_start = if line == 0 { 0 } else { line_ends[line - 1] + 1 }
+  let line_end = if line < line_ends.length() {
+    line_ends[line]
+  } else {
+    self.text.length()
   }
   let at = line_start + utf16_column
   if at > line_end {
@@ -68,13 +64,9 @@ pub fn DocumentText::line_column_of(
   code_point : Int32,
 ) -> LineColumn raise RangeError {
   let at = self.utf16_offset(code_point)
-  let text = self.text
-  for index = 0, line = 0, line_start = 0; index < at; {
-    if text.code_unit_at(index) == '\n' {
-      continue index + 1, line + 1, index + 1
-    }
-    continue index + 1, line, line_start
-  } nobreak {
-    { line, utf16_column: at - line_start, }
-  }
+  let line_ends = self.line_ends
+  // The line is the number of `LF` characters before the position.
+  let line = count_before(line_ends, (_, position) => position < at)
+  let line_start = if line == 0 { 0 } else { line_ends[line - 1] + 1 }
+  { line, utf16_column: at - line_start, }
 }

@@ -190,3 +190,171 @@ test "law: edits outside unique quote context shift only ranges after the edit" 
     max_size=64U,
   )
 }
+
+///|
+/// The parts of the texts of the position law: characters of one and of two
+/// UTF-16 code units, `LF`, `CR`, `CR LF`, and surrogates that are not in a
+/// pair.
+let position_pieces : ReadOnlyArray[String] = [
+  "a",
+  "é",
+  "界",
+  "\n",
+  "\n\n",
+  "\r",
+  "\r\n",
+  "🚀",
+  "𝄞",
+  "🚀".unsafe_substring(start=0, end=1),
+  "🚀".unsafe_substring(start=1, end=2),
+]
+
+///|
+/// The UTF-16 position of each code point of `text`, from a scan of the text.
+fn scanned_code_points(text : String) -> Array[Int32] {
+  let starts : Array[Int32] = []
+  let length = text.length()
+  let mut index = 0
+  while index < length {
+    starts.push(index)
+    let unit = text.code_unit_at(index)
+    let in_pair = unit >= 0xD800 &&
+      unit <= 0xDBFF &&
+      index + 1 < length &&
+      text.code_unit_at(index + 1) >= 0xDC00 &&
+      text.code_unit_at(index + 1) <= 0xDFFF
+    index += if in_pair { 2 } else { 1 }
+  }
+  starts
+}
+
+///|
+/// The line and the column of the UTF-16 position `at` of `text`, from a scan
+/// of the text.
+fn scanned_line_column(text : String, at : Int32) -> @text.LineColumn {
+  let mut line = 0
+  let mut line_start = 0
+  for index in 0..<at {
+    if text.code_unit_at(index) == '\n' {
+      line += 1
+      line_start = index + 1
+    }
+  }
+  { line, utf16_column: at - line_start, }
+}
+
+///|
+/// The rule that `read` breaks, or `None` when it gives a value.
+fn[T] broken_rule(read : () -> T raise @text.RangeError) -> @text.RangeRule? {
+  try read() catch {
+    InvalidRange(rule~, ..) => Some(rule)
+  } noraise {
+    _ => None
+  }
+}
+
+///|
+test "law: each position of a text agrees with a scan of the text from its start" {
+  @expect.for_all(
+    (seed : (UInt32, UInt32)) => {
+      let count = pick(seed.0, 24)
+      let raw = Array::makei(count, i => {
+        let bits = (seed.0 >> (i % 20)) ^ (seed.1 >> (i * 3 % 24))
+        position_pieces[pick(bits, position_pieces.length())]
+      }).join("")
+      // `document_text` changes each `CR LF`, and `of_document_text` keeps it.
+      for
+        document in [
+          @text.document_text(raw),
+          @text.DocumentText::of_document_text(raw),
+        ] {
+        let text = document.as_str()
+        let length = text.length()
+        let starts = scanned_code_points(text)
+        let points = starts.length()
+        let utf16_of = (code_point : Int32) => {
+          if code_point == points {
+            length
+          } else {
+            starts[code_point]
+          }
+        }
+        let line_count = text.iter().filter(c => c == '\n').count() + 1
+        @expect.expect_all(s => {
+          s.expect(document.length()).to_equal(points)
+          for code_point in 0..<=points {
+            let at = utf16_of(code_point)
+            let place = scanned_line_column(text, at)
+            s.expect(document.utf16_offset(code_point)).to_equal(at)
+            s.expect(document.code_point_offset(at)).to_equal(code_point)
+            s.expect(document.line_column_of(code_point)).to_equal(place)
+            s
+            .expect(
+              document.position_of(
+                line=place.line,
+                utf16_column=place.utf16_column,
+              ),
+            )
+            .to_equal(code_point)
+            for end in code_point..<=points {
+              s
+              .expect(document.slice(range(code_point, end)))
+              .to_equal(text.unsafe_substring(start=at, end=utf16_of(end)))
+            }
+          }
+          // A UTF-16 position in a surrogate pair is not a position of a code
+          // point.
+          for at in 0..<=length {
+            if !starts.contains(at) && at != length {
+              s
+              .expect(broken_rule(() => document.code_point_offset(at)))
+              .to_equal(Some(InsideSurrogatePair))
+            }
+          }
+          s
+          .expect(broken_rule(() => document.utf16_offset(-1)))
+          .to_equal(Some(NegativeStart))
+          s
+          .expect(broken_rule(() => document.utf16_offset(points + 1)))
+          .to_equal(Some(OutsideText))
+          s
+          .expect(broken_rule(() => document.code_point_offset(-1)))
+          .to_equal(Some(NegativeStart))
+          s
+          .expect(broken_rule(() => document.code_point_offset(length + 1)))
+          .to_equal(Some(OutsideText))
+          s
+          .expect(broken_rule(() => document.line_column_of(points + 1)))
+          .to_equal(Some(OutsideText))
+          s
+          .expect(broken_rule(() => document.slice(range(0, points + 1))))
+          .to_equal(Some(OutsideText))
+          s
+          .expect(
+            broken_rule(() => {
+              document.position_of(line=line_count, utf16_column=0)
+            }),
+          )
+          .to_equal(Some(OutsideText))
+          // A column after the end of its line is not in the line.
+          let lines = document.lines()
+          for line in 0..<line_count {
+            s
+            .expect(
+              broken_rule(() => {
+                document.position_of(
+                  line~,
+                  utf16_column=lines[line].length() + 1,
+                )
+              }),
+            )
+            .to_equal(Some(OutsideText))
+          }
+        })
+      }
+    },
+    seed=0xa226_0005UL,
+    count=96U,
+    max_size=32U,
+  )
+}

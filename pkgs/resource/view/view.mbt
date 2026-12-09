@@ -65,12 +65,40 @@ pub extend ViewError with @debug.Debug::{to_repr}
 ///|
 /// The one read model: the subject, text fingerprint, validated outline, and
 /// classification of one text snapshot of a resource.
-#derive(Eq, Debug)
 pub struct ResourceView {
   priv subject : Subject
   priv fingerprint : @text.Fingerprint
   priv outline : Outline
   priv classification : Classification
+  /// The views that `ResourceView::trusted_by` made from this view, with the
+  /// origin of each one. A second call with the same origin gives the view of
+  /// the first call. The list has no effect on the result of a function, so it
+  /// is not a part of `Eq` or `Debug`.
+  priv trusted : Array[(FactOrigin, ResourceView)]
+}
+
+///|
+/// Two views are equal when their subjects, fingerprints, outlines and
+/// classifications are equal. A view is equal to itself without a comparison
+/// of these parts.
+pub impl Eq for ResourceView with fn equal(self, other) {
+  physical_equal(self, other) ||
+  (
+    self.subject == other.subject &&
+    self.fingerprint == other.fingerprint &&
+    self.outline == other.outline &&
+    self.classification == other.classification
+  )
+}
+
+///|
+pub impl @debug.Debug for ResourceView with fn to_repr(self) {
+  @debug.Repr::record({
+    "subject": @debug.Repr(self.subject),
+    "fingerprint": @debug.Repr(self.fingerprint),
+    "outline": @debug.Repr(self.outline),
+    "classification": @debug.Repr(self.classification),
+  })
 }
 
 ///|
@@ -135,7 +163,7 @@ pub fn ResourceView::ResourceView(
       validate_target_in_outline(outline, fact.target())
     }
   }
-  { subject, fingerprint, outline, classification, }
+  { subject, fingerprint, outline, classification, trusted: [], }
 }
 
 ///|
@@ -186,16 +214,27 @@ pub fn ResourceView::classification(self : ResourceView) -> Classification {
 ///|
 /// Returns a view with the same subject, fingerprint, and outline, containing
 /// only the origin statements that `origin` trusts.
+///
+/// The view keeps the result. A second call with the same origin gives the
+/// same view and does not filter the statements again.
 pub fn ResourceView::trusted_by(
   self : ResourceView,
   origin : FactOrigin,
 ) -> ResourceView {
-  {
+  for entry in self.trusted {
+    if entry.0 == origin {
+      return entry.1
+    }
+  }
+  let view : ResourceView = {
     subject: self.subject,
     fingerprint: self.fingerprint,
     outline: self.outline,
     classification: self.classification.trusted_by(origin),
+    trusted: [],
   }
+  self.trusted.push((origin, view))
+  view
 }
 
 ///|

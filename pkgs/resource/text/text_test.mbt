@@ -98,6 +98,35 @@ test "fingerprint is 64-bit FNV-1a of the UTF-8 bytes" {
 }
 
 ///|
+test "fingerprint reads a character of two, three and four UTF-8 bytes" {
+  @expect.expect_all(s => {
+    // Reference values of 64-bit FNV-1a over the UTF-8 bytes of each text.
+    s
+    .expect(@text.fingerprint(@text.document_text("é")).as_str())
+    .to_equal("fnv1a64:0ac21707b7181e01")
+    s
+    .expect(@text.fingerprint(@text.document_text("界")).as_str())
+    .to_equal("fnv1a64:27b62b1b6d0972df")
+    s
+    .expect(@text.fingerprint(@text.document_text("🚀")).as_str())
+    .to_equal("fnv1a64:ff06d33875097bda")
+    s
+    .expect(@text.fingerprint(@text.document_text("aé界🚀z")).as_str())
+    .to_equal("fnv1a64:d7e4629c343afc4f")
+    // A surrogate that is not in a pair has the bytes of `U+FFFD`.
+    for
+      lone in [
+        "🚀".unsafe_substring(start=0, end=1),
+        "🚀".unsafe_substring(start=1, end=2),
+      ] {
+      s
+      .expect(@text.fingerprint(@text.document_text(lone)).as_str())
+      .to_equal("fnv1a64:6f6d661b9658624a")
+    }
+  })
+}
+
+///|
 test "Fingerprint parses its text form" {
   let rule = (text : String) => {
     try {

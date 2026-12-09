@@ -12,9 +12,29 @@ const BYTE_ORDER_MARK : UInt16 = 0xFEFF
 /// `document_text` makes it from the decoded text of a file. A position in it
 /// counts Unicode code points from 0. A surrogate pair is one code point, and a
 /// surrogate that is not in a pair is also one.
-#derive(Eq, Debug)
+///
+/// The text keeps the positions of its surrogate pairs and of its `LF`
+/// characters. A change between a code point position, a UTF-16 position and a
+/// line thus does not read the text again from its start.
 pub struct DocumentText {
   priv text : String
+  /// The UTF-16 position of the first code unit of each surrogate pair, in
+  /// order.
+  priv pairs : ReadOnlyArray[Int32]
+  /// The UTF-16 position of each `LF`, in order.
+  priv line_ends : ReadOnlyArray[Int32]
+}
+
+///|
+/// Two texts are equal when their characters are equal. The positions that a
+/// text keeps are a function of its characters.
+pub impl Eq for DocumentText with fn equal(self, other) {
+  self.text == other.text
+}
+
+///|
+pub impl @debug.Debug for DocumentText with fn to_repr(self) {
+  @debug.Repr::record({ "text": @debug.Repr(self.text) })
 }
 
 ///|
@@ -60,7 +80,7 @@ pub fn document_text(decoded : String) -> DocumentText {
   } nobreak {
     buf.write_string(decoded.unsafe_substring(start=part, end=length))
   }
-  { text: buf.to_string(), }
+  DocumentText::with_positions(buf.to_string())
 }
 
 ///|
@@ -71,7 +91,30 @@ pub fn document_text(decoded : String) -> DocumentText {
 /// can change it a second time: the file text `CR CR LF` becomes `CR LF`, and
 /// then `LF`.
 pub fn DocumentText::of_document_text(text : String) -> DocumentText {
-  { text, }
+  DocumentText::with_positions(text)
+}
+
+///|
+/// The text `text` with the positions of its surrogate pairs and of its `LF`
+/// characters. It reads the text one time.
+fn DocumentText::with_positions(text : String) -> DocumentText {
+  let length = text.length()
+  let pairs : Array[Int32] = []
+  let line_ends : Array[Int32] = []
+  for index = 0; index < length; {
+    let width = code_point_width(text, index)
+    if width == 2 {
+      pairs.push(index)
+    } else if text.code_unit_at(index) == '\n' {
+      line_ends.push(index)
+    }
+    continue index + width
+  }
+  {
+    text,
+    pairs: ReadOnlyArray::from_array(pairs),
+    line_ends: ReadOnlyArray::from_array(line_ends),
+  }
 }
 
 ///|
@@ -83,7 +126,44 @@ pub fn DocumentText::as_str(self : DocumentText) -> String {
 ///|
 /// The number of Unicode code points in the text.
 pub fn DocumentText::length(self : DocumentText) -> Int32 {
-  count_code_points(self.text)
+  self.text.length() - self.pairs.length()
+}
+
+///|
+/// The number of items of `sorted` for which `before` is true. `before` must be
+/// true for the first items of `sorted` and false for all the items after
+/// them.
+///
+/// Verification choice: the law "each position of a text agrees with a scan of
+/// the text from its start" in `tests/resource-laws` checks this search and
+/// each function that uses it against a scan. A `moon prove` contract was not
+/// added: the invariant that matters is in the callers, which give sorted
+/// positions and a predicate that changes one time, and the law checks them
+/// together with the search on each target.
+fn count_before(
+  sorted : ReadOnlyArray[Int32],
+  before : (Int32, Int32) -> Bool,
+) -> Int32 {
+  for low = 0, high = sorted.length(); low < high; {
+    let middle = low + (high - low) / 2
+    if before(middle, sorted[middle]) {
+      continue middle + 1, high
+    }
+    continue low, middle
+  } nobreak {
+    low
+  }
+}
+
+///|
+/// The UTF-16 position of the code point `code_point`, which must be from 0
+/// through the number of code points of the text.
+fn DocumentText::utf16_of(self : DocumentText, code_point : Int32) -> Int32 {
+  // The surrogate pair with the index `index` starts at the code point
+  // `position - index`, because each pair before it has one more code unit
+  // than code points.
+  code_point +
+  count_before(self.pairs, (index, position) => position - index < code_point)
 }
 
 ///|
@@ -223,20 +303,10 @@ pub fn DocumentText::utf16_offset(
   if code_point < 0 {
     raise InvalidRange(start=code_point, end=code_point, rule=NegativeStart)
   }
-  let text = self.text
-  let length = text.length()
-  for index = 0, count = 0; index < length; {
-    if count == code_point {
-      return index
-    }
-    continue index + code_point_width(text, index), count + 1
-  } nobreak {
-    if count == code_point {
-      length
-    } else {
-      raise InvalidRange(start=code_point, end=code_point, rule=OutsideText)
-    }
+  if code_point > self.length() {
+    raise InvalidRange(start=code_point, end=code_point, rule=OutsideText)
   }
+  self.utf16_of(code_point)
 }
 
 ///|
@@ -249,20 +319,14 @@ pub fn DocumentText::code_point_offset(
   if utf16 < 0 {
     raise InvalidRange(start=utf16, end=utf16, rule=NegativeStart)
   }
-  let text = self.text
-  let length = text.length()
-  if utf16 > length {
+  if utf16 > self.text.length() {
     raise InvalidRange(start=utf16, end=utf16, rule=OutsideText)
   }
-  for index = 0, count = 0; index < utf16; {
-    let next = index + code_point_width(text, index)
-    if next > utf16 {
-      raise InvalidRange(start=utf16, end=utf16, rule=InsideSurrogatePair)
-    }
-    continue next, count + 1
-  } nobreak {
-    count
+  let pairs_before = count_before(self.pairs, (_, position) => position < utf16)
+  if pairs_before > 0 && self.pairs[pairs_before - 1] + 1 == utf16 {
+    raise InvalidRange(start=utf16, end=utf16, rule=InsideSurrogatePair)
   }
+  utf16 - pairs_before
 }
 
 ///|
@@ -281,25 +345,8 @@ fn DocumentText::utf16_bounds(
   self : DocumentText,
   range : TextRange,
 ) -> (Int32, Int32) raise RangeError {
-  let text = self.text
-  let length = text.length()
-  let mut start = -1
-  for index = 0, count = 0; index < length; {
-    if count == range.start {
-      start = index
-    }
-    if count == range.end {
-      return (start, index)
-    }
-    continue index + code_point_width(text, index), count + 1
-  } nobreak {
-    if count == range.start {
-      start = length
-    }
-    if count == range.end {
-      (start, length)
-    } else {
-      raise InvalidRange(start=range.start, end=range.end, rule=OutsideText)
-    }
+  if range.end > self.length() {
+    raise InvalidRange(start=range.start, end=range.end, rule=OutsideText)
   }
+  (self.utf16_of(range.start), self.utf16_of(range.end))
 }

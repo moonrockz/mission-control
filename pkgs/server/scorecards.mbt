@@ -1340,10 +1340,24 @@ async fn read_workspace_workflow_config(
 /// Builds the `ResourceView` for every bundle document once into a shared
 /// per-request map so both the OpenSpec intent adapter and scoring read the
 /// exact same view per document (ADP-1, SRV-1).
-fn prebuild_request_views(
+///
+/// The build of the views of a large workspace takes seconds of processor
+/// time, and the server has one thread. The function thus gives the event loop
+/// a turn after each document, so that the server answers other requests and
+/// sends the keep-alive messages of its connections during the build. It
+/// holds `view_build_lock` during the build: two requests that build views at
+/// the same time would take turns after each document, and each one would
+/// finish late. With the lock, the request that came first finishes first.
+///
+/// The turns are only for this build. The load of the rule plans before it
+/// and the steps of the caller after it run without a turn.
+async fn App::prebuild_request_views(
+  self : App,
   workspace : @app.WorkspaceId,
   loaded : LoadedWorkspaceRulePlans,
-) -> Map[String, (@text.DocumentText, @view.ResourceView)] {
+) -> Map[String, (@text.DocumentText, @view.ResourceView)] noraise {
+  self.view_build_lock.acquire()
+  defer self.view_build_lock.release()
   let cache : Map[String, (@text.DocumentText, @view.ResourceView)] = Map([])
   for b_in in loaded.bundles {
     for doc in b_in.bundle.documents() {
@@ -1351,6 +1365,7 @@ fn prebuild_request_views(
       if cache.contains(rel) {
         continue
       }
+      @async.pause()
       let text = @text.document_text(doc.text())
       let wp = @resource.WorkspacePath(rel) catch {
         _ =>
@@ -1427,7 +1442,7 @@ async fn App::evaluate_all_scorecards(
     limits=self.classifier_limits.val,
     on_policy_file_read?=self.on_policy_file_read.val,
   )
-  let shared_views = prebuild_request_views(target.workspace, loaded_base)
+  let shared_views = self.prebuild_request_views(target.workspace, loaded_base)
   let adapter_ctx = make_server_intent_adapter_context(
     target.workspace,
     loaded_base,
