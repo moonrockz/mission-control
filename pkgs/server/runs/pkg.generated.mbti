@@ -15,19 +15,9 @@ pub let commit_marker : String
 
 pub fn count_tasks(@app.ChangeName, String?) -> @app.ChangeTasks
 
-pub let drifting_commits : Int32
-
-pub let drifting_requirement_lines : Int32
-
-pub let idle_after_millis : Int64
-
 pub fn log_arguments(@app.RevisionId, @app.RevisionId) -> Array[String]
 
 pub let log_format : String
-
-pub let off_plan_commits : Int32
-
-pub let off_plan_requirement_lines : Int32
 
 pub fn parse_log(String) -> Array[Commit] raise LogError
 

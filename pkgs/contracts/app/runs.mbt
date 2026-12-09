@@ -490,6 +490,35 @@ pub fn RunHealth::label(self : RunHealth) -> String {
   }
 }
 
+// The thresholds of the health of a run. They are a first guess (decision
+// 0021), so they are named here, in one place. The server decides the health
+// with them, and the UI draws the budget of a run with them.
+
+///|
+/// A run with more commits than this after its last delivery commit is
+/// `OffPlan`.
+pub let off_plan_commits : Int32 = 5
+
+///|
+/// A run with more requirement lines than this after its last delivery commit
+/// is `OffPlan`.
+pub let off_plan_requirement_lines : Int32 = 2000
+
+///|
+/// A run with no open pull request and this many commits or more after its
+/// last delivery commit is `Drifting`.
+pub let drifting_commits : Int32 = 3
+
+///|
+/// A run with no open pull request and this many requirement lines or more
+/// after its last delivery commit is `Drifting`.
+pub let drifting_requirement_lines : Int32 = 1000
+
+///|
+/// A run whose last commit is older than this, in milliseconds (3 days), is
+/// `Idle`.
+pub let idle_after_millis : Int64 = 3L * 24L * 60L * 60L * 1000L
+
 ///|
 pub impl ToJson for RunHealth with fn to_json(self) {
   Json::string(self.name())

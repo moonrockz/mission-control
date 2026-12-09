@@ -46,11 +46,17 @@ pub let delete_workspace : @proton_contract.Command[DeleteWorkspace, WorkspaceMu
 
 pub let diagnostic_recorded : @proton_contract.Event[DiagnosticEntry]
 
+pub let drifting_commits : Int32
+
+pub let drifting_requirement_lines : Int32
+
 pub fn encode_agent_cli_record(AgentCliRecord) -> String
 
 pub let evaluate_workspace_sdlc : @proton_contract.Command[WorkspaceRef, WorkspaceSdlc]
 
 pub let get_ui_config : @proton_contract.Command[UiConfigRequest, WorkspaceUiConfig]
+
+pub let idle_after_millis : Int64
 
 pub let instance_launch_link : @proton_contract.Command[LaunchInstanceLinkRequest, LaunchInstanceLinkResult]
 
@@ -87,6 +93,10 @@ pub let list_workspaces : @proton_contract.Command[ProjectId, ProjectWorkspaces]
 pub let max_diagnostic_name_chars : Int32
 
 pub let max_rule_findings : Int32
+
+pub let off_plan_commits : Int32
+
+pub let off_plan_requirement_lines : Int32
 
 pub let open_project : @proton_contract.Command[ProjectId, Project]
 

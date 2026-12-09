@@ -1,31 +1,7 @@
 // The health of a run (spec "Health of a run" to "Idle health"). The
-// thresholds are a first guess (decision 0021), so they are named here, in
-// one place.
-
-///|
-/// A run with more commits than this after its last delivery commit is
-/// `OffPlan`.
-pub let off_plan_commits : Int32 = 5
-
-///|
-/// A run with more requirement lines than this after its last delivery commit
-/// is `OffPlan`.
-pub let off_plan_requirement_lines : Int32 = 2000
-
-///|
-/// A run with no open pull request and this many commits or more after its
-/// last delivery commit is `Drifting`.
-pub let drifting_commits : Int32 = 3
-
-///|
-/// A run with no open pull request and this many requirement lines or more
-/// after its last delivery commit is `Drifting`.
-pub let drifting_requirement_lines : Int32 = 1000
-
-///|
-/// A run whose last commit is older than this, in milliseconds (3 days), is
-/// `Idle`.
-pub let idle_after_millis : Int64 = 3L * 24L * 60L * 60L * 1000L
+// thresholds are a first guess (decision 0021). They are named in one place,
+// `pkgs/contracts/app/runs.mbt`, so the UI draws the budget of a run with the
+// same values.
 
 ///|
 /// The facts of a run that its health and its reply need.
@@ -68,8 +44,8 @@ fn RunFacts::requirement_lines_after_delivery(self : RunFacts) -> Int32 {
 /// True when the run has more commits or requirement lines after its last
 /// delivery commit than the budget.
 pub fn RunFacts::is_off_plan(self : RunFacts) -> Bool {
-  self.commits_after_delivery() > off_plan_commits ||
-  self.requirement_lines_after_delivery() > off_plan_requirement_lines
+  self.commits_after_delivery() > @app.off_plan_commits ||
+  self.requirement_lines_after_delivery() > @app.off_plan_requirement_lines
 }
 
 ///|
@@ -90,14 +66,14 @@ pub fn RunFacts::is_drifting(self : RunFacts) -> Bool {
   self.pull_requests is Known(_) &&
   self.pull_request is None &&
   (
-    self.commits_after_delivery() >= drifting_commits ||
-    self.requirement_lines_after_delivery() >= drifting_requirement_lines
+    self.commits_after_delivery() >= @app.drifting_commits ||
+    self.requirement_lines_after_delivery() >= @app.drifting_requirement_lines
   )
 }
 
 ///|
 /// True when the run has no commit after the base and no ticked task, or its
-/// last commit is older than `idle_after_millis` at the time `now`.
+/// last commit is older than `@app.idle_after_millis` at the time `now`.
 pub fn RunFacts::is_idle(self : RunFacts, now~ : @app.UnixMillis) -> Bool {
   let commits = match self.size {
     Some(size) => size.commits
@@ -105,7 +81,7 @@ pub fn RunFacts::is_idle(self : RunFacts, now~ : @app.UnixMillis) -> Bool {
   }
   let ticked = self.tasks.iter().fold(init=0, (sum, t) => sum + t.ticked)
   let age = now.to_int64() - self.last_commit_at.to_int64()
-  (commits == 0 && ticked == 0) || age > idle_after_millis
+  (commits == 0 && ticked == 0) || age > @app.idle_after_millis
 }
 
 ///|

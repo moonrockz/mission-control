@@ -218,8 +218,8 @@ test "health: over the line budget" {
 
 ///|
 test "health: the off plan thresholds" {
-  assert_eq(@runs.off_plan_commits, 5)
-  assert_eq(@runs.off_plan_requirement_lines, 2000)
+  assert_eq(@app.off_plan_commits, 5)
+  assert_eq(@app.off_plan_requirement_lines, 2000)
   let with_pull_request = (facts : @runs.RunFacts) => {
     ..facts,
     pull_requests: Unknown("no gh"),
@@ -274,8 +274,8 @@ test "health: unknown pull requests" {
 
 ///|
 test "health: the drifting thresholds" {
-  assert_eq(@runs.drifting_commits, 3)
-  assert_eq(@runs.drifting_requirement_lines, 1000)
+  assert_eq(@app.drifting_commits, 3)
+  assert_eq(@app.drifting_requirement_lines, 1000)
   assert_eq(branch_facts(size_after(2, 999)).health(now=now()), OnPlan)
   assert_eq(branch_facts(size_after(3, 0)).health(now=now()), Drifting)
   assert_eq(branch_facts(size_after(1, 1000)).health(now=now()), Drifting)
@@ -311,7 +311,7 @@ test "health: old branch" {
 
 ///|
 test "health: the idle threshold" {
-  assert_eq(@runs.idle_after_millis, 3L * day)
+  assert_eq(@app.idle_after_millis, 3L * day)
   let at = (age : Int64) => {
     ..branch_facts(size_after(1, 10)),
     last_commit_at: millis(now_value - age),
