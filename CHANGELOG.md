@@ -12,11 +12,14 @@ Mission Control 0.13.0 restores the load time of a large workspace. Since the fa
 
 One request at a time now builds resource views, and the build gives other requests a turn after each document. The load of the rule plans and the steps after the build still run without a turn, so a workspace with very large documents can still hold the server for a while.
 
+The release also has the first wave of extensions. A WebAssembly module can now give Mission Control the outline of a file format that it does not know. A project declares the module under `kb.extensions.<name>` with a `structure` key, and the server command `read_resource_view` gives the parts of a file of that format, so a classifier rule gives its facts to these parts as for a Markdown file. A module gets no file, no network, no clock and no random source, and a call has limits for memory, instructions and time. A project loads its own module only with the permit `extensions.project = "allow"`. The host is the new module `moonrockz/resource-extism`, and the six native binaries have its engine. This wave has limits: rules and scores read only Markdown documents, no screen of the app opens a file of a declared format, and the wasm form of the command and the desktop shell have no extension host. The guide is `docs/guides/extensions.md`.
+
 For this repository's software factory, the release adds the delivery manager: an agent and a skill that run the `delivery-convergence` draft check at each delivery checkpoint and give one verdict (continue, cut the scope, or ask the owner one question).
 
 ### 🚀 Features
 
 - *(factory)* Add the delivery manager ([#110](https://github.com/moonrockz/mission-control/pull/110)) by @DamianReeves
+- *(extensions)* Run WebAssembly extensions and use them as structure providers ([#123](https://github.com/moonrockz/mission-control/pull/123)) by @DamianReeves
 
 ### 🐛 Bug fixes
 
