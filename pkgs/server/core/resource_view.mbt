@@ -52,8 +52,14 @@ pub extend ViewClassifierMode with @debug.Debug::{to_repr}
 ///|
 /// Prepared inputs for `resource_view_of`. Holds no file handles and performs
 /// no I/O.
+///
+/// `registry` has the structure providers of the workspace. A registry with
+/// the provider of an extension holds a set of extensions, which keeps the
+/// answer of its first question, so a context is for one request: a caller
+/// makes a new one for each request and keeps none.
 pub struct ViewContext {
   subject : @view.Subject
+  registry : @view.ProviderRegistry
   classifiers : ReadOnlyArray[(&@view.Classifier, @view.FactOrigin)]
   lexicon : @ears.Lexicon?
   caller_facts : ReadOnlyArray[(@view.Fact, @view.FactOrigin)]
@@ -62,9 +68,11 @@ pub struct ViewContext {
 }
 
 ///|
-/// Constructs a `ViewContext`.
+/// Constructs a `ViewContext`. The default registry has the Markdown
+/// provider.
 pub fn ViewContext::ViewContext(
   subject~ : @view.Subject,
+  registry~ : @view.ProviderRegistry = @markdown.default_registry(),
   classifiers~ : ArrayView[(&@view.Classifier, @view.FactOrigin)] = [],
   lexicon? : @ears.Lexicon,
   caller_facts~ : ArrayView[(@view.Fact, @view.FactOrigin)] = [],
@@ -73,6 +81,7 @@ pub fn ViewContext::ViewContext(
 ) -> ViewContext {
   {
     subject,
+    registry,
     classifiers: ReadOnlyArray::from_array(classifiers),
     lexicon,
     caller_facts: ReadOnlyArray::from_array(caller_facts),
@@ -123,7 +132,7 @@ fn metadata_facts_for_text(
 /// Pure function that builds the `ResourceView` of `text` from a prepared
 /// `ViewContext`. Reads no files.
 ///
-/// Uses the Markdown provider registry, metadata facts (frontmatter or derived
+/// Uses the provider registry of the context, metadata facts (frontmatter or derived
 /// OpenSpec fields), the embedded base `Purpose` rule pack, OpenSpec profile
 /// classifiers with `context.lexicon` for documents in the `openspec/` tree,
 /// and any extra classifiers and caller facts in `context`.
@@ -134,7 +143,7 @@ pub fn resource_view_of(
   let ws_path = workspace_path_of(context.subject)
   let raw_path = ws_path.to_text()
   let is_openspec = raw_path.has_prefix("openspec/")
-  let registry = @markdown.default_registry()
+  let registry = context.registry
   let metadata = metadata_facts_for_text(raw_path, text.as_str(), is_openspec)
   let classifiers : Array[(&@view.Classifier, @view.FactOrigin)] = []
   for c in base_purpose_classifiers() {

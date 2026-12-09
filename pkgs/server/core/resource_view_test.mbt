@@ -135,3 +135,148 @@ test "wire round-trip preserves metadata-only vs asserted full-resource facts un
   assert_eq(dec2.trusted_by(PolicyRoot).asserted_values(cap_key), ["app/gates"])
   assert_eq(dec2.trusted_by(PolicyRoot).asserted_values(bundle_key), ["design"])
 }
+
+///|
+/// A call port of a guest of `team-notes`. It gives the outline of the
+/// example, with the number of its earlier calls after the title when
+/// `counts` is true.
+priv struct TeamNotesPort {
+  counts : Bool
+  calls : Ref[Int32]
+}
+
+///|
+impl @extension.ExtensionPort for TeamNotesPort with fn call(self, _, _) {
+  let title = if self.counts { "Fixes \{self.calls.val}" } else { "Fixes" }
+  self.calls.val += 1
+  @utf8.encode(
+    "{\"parts\":[{\"kind\":{\"Section\":{\"level\":1}},\"title\":\"\{title}\",\"selector\":{\"TextSpan\":{\"start\":0,\"end\":24}},\"parts\":[{\"kind\":\"Paragraph\",\"selector\":{\"TextSpan\":{\"start\":6,\"end\":24}}}]}]}",
+  )
+}
+
+///|
+impl @extension.ExtensionPort for TeamNotesPort with fn stop_reason(_) {
+  None
+}
+
+///|
+/// The registry of a workspace that declares `team-notes` as the structure
+/// provider for `tnote`, with a set that has `state` for that name.
+fn team_notes_registry(
+  state : @extension.ExtensionState,
+) -> @view.ProviderRegistry raise {
+  let declaration = @extension.StructureDeclaration(
+    @extension.ExtensionName("team-notes"),
+    @view.MediaType("text/x-team-notes"),
+    [@extension.FileExtension("tnote")],
+  )
+  @extension.StructurePlan::new(@markdown.default_registry(), [declaration]).registry(
+    @extension.ExtensionSet(name => {
+      if name.as_str() == "team-notes" {
+        Some(state)
+      } else {
+        None
+      }
+    }),
+  )
+}
+
+///|
+/// The key, the kind and the title of each part of a view.
+fn part_lines(view : @view.ResourceView) -> ReadOnlyArray[String] {
+  view
+  .outline()
+  .all_parts()
+  .map(part => {
+    let kind = match part.kind() {
+      Section(level~) => "Section \{level}"
+      Paragraph => "Paragraph"
+      _ => "Other"
+    }
+    "\{part.key()} \{kind} \{part.title().unwrap_or("")}"
+  })
+}
+
+///|
+test "Pure view function of the server: context with the provider of an extension" {
+  // No workspace folder exists: the function reads no file.
+  let text = @text.document_text("Fixes\nNo crash on start.")
+  let port = TeamNotesPort::{ counts: false, calls: Ref(0), }
+  let ctx = @core.ViewContext(
+    subject=test_subject("releases/1.4.tnote"),
+    registry=team_notes_registry(Loaded(port)),
+  )
+  let outcome = @core.resource_view_of(text, ctx)
+  assert_eq(outcome.problems, [])
+  assert_eq(part_lines(outcome.view), ["0 Section 1 Fixes", "0.0 Paragraph "])
+  assert_eq(port.calls.val, 1)
+  // The view is the view of that text.
+  assert_eq(outcome.view.fingerprint(), @text.fingerprint(text))
+}
+
+///|
+test "Pure view function of the server: a context with the provider of an extension keeps the Markdown provider" {
+  let port = TeamNotesPort::{ counts: false, calls: Ref(0), }
+  let ctx = @core.ViewContext(
+    subject=test_subject("docs/guide.md"),
+    registry=team_notes_registry(Loaded(port)),
+  )
+  let outcome = @core.resource_view_of(
+    @text.document_text("# Guide\n\n## Purpose\n\nGoals.\n"),
+    ctx,
+  )
+  assert_eq(outcome.problems, [])
+  assert_eq(outcome.view.parts_with(type_="Purpose").length(), 1)
+  assert_eq(port.calls.val, 0)
+}
+
+///|
+test "Pure view function of the server: an extension that gives no outline gives a view without parts and one problem" {
+  let text = @text.document_text("Fixes\nNo crash on start.")
+  let ctx = @core.ViewContext(
+    subject=test_subject("releases/1.4.tnote"),
+    registry=team_notes_registry(Unavailable(NoHost)),
+  )
+  let outcome = @core.resource_view_of(text, ctx)
+  assert_eq(part_lines(outcome.view), [])
+  assert_eq(outcome.problems, [
+    NoOutline(
+      reason="the extension `team-notes` is unavailable: the program has no extension host",
+    ),
+  ])
+}
+
+///|
+test "Pure view function of the server: one context for two requests gives the second request the state of the first" {
+  // A context holds a set of extensions, and the set keeps its call port.
+  // This is why the server makes a new context for each request (SRV-2): a
+  // guest that counts its calls gives a different title to the second view.
+  let text = @text.document_text("Fixes\nNo crash on start.")
+  let kept = @core.ViewContext(
+    subject=test_subject("releases/1.4.tnote"),
+    registry=team_notes_registry(
+      Loaded(TeamNotesPort::{ counts: true, calls: Ref(0), }),
+    ),
+  )
+  assert_eq(
+    part_lines(@core.resource_view_of(text, kept).view)[0],
+    "0 Section 1 Fixes 0",
+  )
+  assert_eq(
+    part_lines(@core.resource_view_of(text, kept).view)[0],
+    "0 Section 1 Fixes 1",
+  )
+  // A new context for each request, each with a new call port.
+  let fresh = () => {
+    @core.ViewContext(
+      subject=test_subject("releases/1.4.tnote"),
+      registry=team_notes_registry(
+        Loaded(TeamNotesPort::{ counts: true, calls: Ref(0), }),
+      ),
+    )
+  }
+  assert_eq(
+    part_lines(@core.resource_view_of(text, fresh()).view),
+    part_lines(@core.resource_view_of(text, fresh()).view),
+  )
+}
