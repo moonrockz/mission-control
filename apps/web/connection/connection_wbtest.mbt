@@ -1060,3 +1060,67 @@ async test "start_server_call dispatches read_rule_plan replies, decode failures
     got[2] is RulePlanFailed(ws, PolicyRoot, 5, _) && ws == ws_ref.workspace,
   )
 }
+
+///|
+async test "start_server_call delivers agent_session_event and reconciles dropped start_agent_session via client_request_id" {
+  let seen_req_ids : Array[String] = []
+  let drop_first = Ref(true)
+  let server = test_server(runs=true)
+  let connection = server.connection(open=body => {
+    body({
+      call: (name, request) => {
+        if name.to_string() == "app:start_agent_session" {
+          if request.contains("\"client_request_id\":\"mc-web-req-1\"") {
+            seen_req_ids.push("mc-web-req-1")
+          }
+          if drop_first.val {
+            drop_first.val = false
+            // Simulate transport drop after server accepted request!
+            raise ServerDown
+          }
+          @app.StartAgentSessionReply::{
+            session_id: "sess-idempotent-1",
+            turn_id: "turn-1",
+            start_sequence: 1L,
+          }
+          .to_json()
+          .stringify()
+        } else {
+          raise NoSuchMethod(name.to_string())
+        }
+      },
+      listen: (_, _) => (),
+      lost: () => never(),
+    })
+  })
+  let got : Array[@state.Msg] = []
+  let req : @app.StartAgentSessionRequest = {
+    provider_id: Some("claude"),
+    workspace_id: "urn:mc:ws:w-00000001",
+    prompt: "Check EARS",
+    mutation_policy: Some(ReadOnly),
+    model: None,
+    client_request_id: Some("mc-web-req-1"),
+    action: Some("general"),
+    target: None,
+  }
+  ignore(
+    states_of(connection, () => {
+      start_server_call(StartAgentSession("mc-web-req-1", req), connection, msg => {
+        got.push(msg)
+      })
+      settle()
+      start_server_call(StartAgentSession("mc-web-req-1", req), connection, msg => {
+        got.push(msg)
+      })
+      settle()
+    }),
+  )
+  assert_eq(seen_req_ids, ["mc-web-req-1", "mc-web-req-1"])
+  assert_eq(got.length(), 2)
+  assert_true(got[0] is AgentStartFailed("mc-web-req-1", _))
+  assert_true(
+    got[1] is AgentStartSucceeded("mc-web-req-1", reply) &&
+    reply.session_id == "sess-idempotent-1",
+  )
+}

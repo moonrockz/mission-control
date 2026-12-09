@@ -129,6 +129,14 @@ pub(all) enum ScoringAction {
   ContainerChosen(String)
   /// Return from the container scorecard to the open document scorecard.
   BackToDocumentChosen
+  /// Enlist an AI agent to resolve one exact server-resolvable `FindingRef`.
+  FindingEnlistChosen(
+    document_fingerprint~ : String,
+    rule_id~ : String,
+    part_id_or_ordinal~ : String,
+    occurrence_index~ : Int32,
+    label~ : String,
+  )
 }
 
 ///|
@@ -267,9 +275,30 @@ pub fn linkable_scoring_line(
 }
 
 ///|
+
+///|
+/// Returns the fresh matching document fingerprint when a finding on this
+/// document scorecard can be bound to a server-resolvable `FindingRef`.
+pub fn enlistable_finding_fingerprint(panel : ScoringPanelData) -> String? {
+  guard panel.target
+    is DocumentTarget(text_fingerprint~, fingerprint_stale=false, ..) else {
+    return None
+  }
+  guard panel.reply.fingerprint is Some(sc_fp) && !sc_fp.trim().is_empty() else {
+    return None
+  }
+  match text_fingerprint {
+    Some(txt_fp) if txt_fp != sc_fp => None
+    _ => Some(sc_fp)
+  }
+}
+
+///|
 fn render_finding_row(
   panel : ScoringPanelData,
   finding : @app.WireScoreFinding,
+  part_id_or_ordinal : String,
+  occurrence_index : Int32,
   on : (ScoringAction) -> @cmd.Cmd,
 ) -> @html.Html {
   let pts_text = if finding.points.is_zero() {
@@ -308,12 +337,12 @@ fn render_finding_row(
       finding.message,
     ),
   ]
-  match linkable_scoring_line(panel, finding.line) {
+  let main_node = match linkable_scoring_line(panel, finding.line) {
     Some(target_line) =>
       @html.button(
         class="mc-scoring-link",
         style=[
-          "display:flex;flex-wrap:wrap;align-items:baseline;gap:0.375rem;width:100%;text-align:left;background:transparent;border:none;padding:0.25rem 0.375rem;border-radius:0.375rem;cursor:pointer;color:inherit",
+          "display:flex;flex-wrap:wrap;align-items:baseline;gap:0.375rem;flex:1;text-align:left;background:transparent;border:none;padding:0.25rem 0.375rem;border-radius:0.375rem;cursor:pointer;color:inherit",
         ],
         attrs=@html.Attrs::build()
           .data_set("scoring-line", target_line.to_string())
@@ -325,16 +354,60 @@ fn render_finding_row(
       @html.div(
         class="mc-scoring-finding-text",
         style=[
-          "display:flex;flex-wrap:wrap;align-items:baseline;gap:0.375rem;padding:0.25rem 0.375rem",
+          "display:flex;flex-wrap:wrap;align-items:baseline;gap:0.375rem;flex:1;padding:0.25rem 0.375rem",
         ],
         body,
       )
   }
+  let enlist_btn : @html.Html = match enlistable_finding_fingerprint(panel) {
+    Some(fp) =>
+      @html.button(
+        type_="button",
+        class="mc-scoring-enlist-btn",
+        title="Enlist agent to resolve \{finding.rule}",
+        attrs=@html.Attrs::build()
+          .data_set(
+            "enlist-finding",
+            "\{finding.rule}::\{part_id_or_ordinal}::\{occurrence_index}",
+          )
+          .data_set("finding-fingerprint", fp),
+        on_click=on(
+          FindingEnlistChosen(
+            document_fingerprint=fp,
+            rule_id=finding.rule,
+            part_id_or_ordinal~,
+            occurrence_index~,
+            label="\{finding.rule}: \{finding.message}",
+          ),
+        ),
+        [@assets.decorative_icon(Terminal, size=Xs), @html.span("Enlist")],
+      )
+    None => @html.nothing
+  }
+  @html.div(class="mc-scoring-finding-row", [main_node, enlist_btn])
+}
+
+///|
+fn render_finding_rows(
+  panel : ScoringPanelData,
+  findings : ReadOnlyArray[@app.WireScoreFinding],
+  part_id_or_ordinal : String,
+  on : (ScoringAction) -> @cmd.Cmd,
+) -> Array[@html.Html] {
+  let counts : Map[String, Int32] = Map([])
+  let out : Array[@html.Html] = []
+  for f in findings {
+    let occ = counts.get(f.rule).unwrap_or(0)
+    counts[f.rule] = occ + 1
+    out.push(render_finding_row(panel, f, part_id_or_ordinal, occ, on))
+  }
+  out
 }
 
 ///|
 fn render_entry_block(
   panel : ScoringPanelData,
+  entry_index : Int32,
   entry : @app.WireScorecardEntry,
   on : (ScoringAction) -> @cmd.Cmd,
 ) -> @html.Html {
@@ -385,15 +458,17 @@ fn render_entry_block(
   }
   let children : Array[@html.Html] = [header_row]
   if !entry.findings.is_empty() {
+    let part_key = if entry.label.trim().is_empty() {
+      entry_index.to_string()
+    } else {
+      entry.label
+    }
     children.push(
       @html.div(
         style=[
           "margin-left:1rem;padding-left:0.5rem;border-left:2px solid var(--rui-border);display:flex;flex-direction:column;gap:0.25rem",
         ],
-        entry.findings
-        .iter()
-        .map(f => render_finding_row(panel, f, on))
-        .collect(),
+        render_finding_rows(panel, entry.findings, part_key, on),
       ),
     )
   }
@@ -690,14 +765,14 @@ pub fn scoring_section(
             summary_text,
           ),
         )
+        let entry_nodes : Array[@html.Html] = []
+        for idx = 0; idx < reply.entries.length(); idx = idx + 1 {
+          entry_nodes.push(
+            render_entry_block(panel, idx, reply.entries[idx], on),
+          )
+        }
         nodes.push(
-          @html.div(
-            style=["display:flex;flex-direction:column"],
-            reply.entries
-            .iter()
-            .map(e => render_entry_block(panel, e, on))
-            .collect(),
-          ),
+          @html.div(style=["display:flex;flex-direction:column"], entry_nodes),
         )
       }
 
@@ -726,7 +801,7 @@ pub fn scoring_section(
                   "Findings on the document"
                 },
               ),
-              ..reply.findings.iter().map(f => render_finding_row(panel, f, on)),
+              ..render_finding_rows(panel, reply.findings, "document", on),
             ],
           ),
         )

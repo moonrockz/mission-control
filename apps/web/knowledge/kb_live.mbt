@@ -1601,7 +1601,59 @@ fn live_kb_ready_workbench(
                     },
                   ],
                 ),
-                read_toggle,
+                @html.div(
+                  style=[
+                    "display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap",
+                  ],
+                  [
+                    match
+                      (
+                        model.active_agent_workspace_id(),
+                        @state.kb_document_writable_path(kb, doc),
+                      ) {
+                      (Some(ws_id), Some(rel_path)) => {
+                        let act = @state.Action::EnlistDocument(
+                          workspace_id=ws_id,
+                          path=rel_path,
+                          label=doc.title,
+                        )
+                        let ok = act.enabled(model)
+                        @rui.button(
+                          variant=Outline,
+                          size=Sm,
+                          title="Enlist agent on \{rel_path}",
+                          attrs=@ui.enabled_attrs(ok).data_set(
+                            "enlist-kb-doc", rel_path,
+                          ),
+                          on_click=if ok {
+                            emit(ActionChosen(act))
+                          } else {
+                            @cmd.none
+                          },
+                          [
+                            @assets.decorative_icon(Terminal, size=Xs),
+                            @html.span("Enlist agent"),
+                          ],
+                        )
+                      }
+                      _ =>
+                        @rui.button(
+                          variant=Outline,
+                          size=Sm,
+                          title="Mounted documents are read-only; start a General session to inspect",
+                          attrs=@ui.enabled_attrs(false).data_set(
+                            "enlist-kb-disabled", "mounted",
+                          ),
+                          on_click=@cmd.none,
+                          [
+                            @assets.decorative_icon(Terminal, size=Xs),
+                            @html.span("Enlist agent"),
+                          ],
+                        )
+                    },
+                    read_toggle,
+                  ],
+                ),
               ],
             ),
             kb_reading_controls,

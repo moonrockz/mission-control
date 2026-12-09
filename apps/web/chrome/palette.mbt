@@ -321,6 +321,13 @@ fn palette_entry(
     | OpenSettings
     | OpenConfigEditor(_)
     | ToggleDiagnostics(_)
+    | OpenAgentSessions
+    | EnlistAgent
+    | ToggleAgentDrawer
+    | EnlistDocument(..)
+    | EnlistFinding(..)
+    | EnlistDictionary(..)
+    | EnlistRulePack(..)
     | ToggleNavigationPane(_)
     | ToggleInspectorPane(_)
     | ToggleSecondarySidebar(_)
@@ -466,6 +473,13 @@ fn palette_entry(
       | SetKnowledgeView(_)
       | OpenSettings
       | ToggleDiagnostics(_)
+      | OpenAgentSessions
+      | EnlistAgent
+      | ToggleAgentDrawer
+      | EnlistDocument(..)
+      | EnlistFinding(..)
+      | EnlistDictionary(..)
+      | EnlistRulePack(..)
       | ToggleNavigationPane(_)
       | ToggleInspectorPane(_)
       | ToggleSecondarySidebar(_)

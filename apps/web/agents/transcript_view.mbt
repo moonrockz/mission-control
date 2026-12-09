@@ -1,0 +1,320 @@
+// Layer-4 AI Agent Session transcript view: turn cards, streaming text,
+// collapsed-by-default tool-activity & reasoning disclosures, cumulative usage
+// pill, `Cancel turn` while `Running`, and follow-up composer while `Ready` or
+// `Failed` (`UI-1`).
+
+///|
+fn turn_status_badge(status : @app.AgentProjectedTurnStatusDto) -> @html.Html {
+  let (cls, text) = match status {
+    Active => ("mc-agent-badge mc-agent-badge-running", "Streaming")
+    Cancelling => ("mc-agent-badge mc-agent-badge-warn", "Cancelling")
+    Completed => ("mc-agent-badge mc-agent-badge-good", "Completed")
+    Failed(_) => ("mc-agent-badge mc-agent-badge-bad", "Failed")
+    Cancelled => ("mc-agent-badge mc-agent-badge-muted", "Cancelled")
+    Interrupted(_) => ("mc-agent-badge mc-agent-badge-warn", "Interrupted")
+  }
+  @html.span(class=cls, text)
+}
+
+///|
+fn tool_status_text(status : @app.AgentToolActivityStatusDto) -> String {
+  match status {
+    Started => "started"
+    Invoked => "invoked"
+    InProgress => "in progress"
+    Updated => "updated"
+    Completed => "completed"
+    Failed => "failed"
+  }
+}
+
+///|
+fn turn_card(
+  session_id : String,
+  turn : @app.AgentTurnViewDto,
+  tools_expanded : Bool,
+  model : @state.Model,
+  emit : @cmd.Emit[@state.Msg],
+) -> @html.Html {
+  let assistant_text = if !turn.answer.is_empty() {
+    turn.answer
+  } else {
+    turn.streamed_text
+  }
+  let has_details = !turn.tool_activities.is_empty() ||
+    !turn.reasoning_text.is_empty()
+  let details_block : @html.Html = if !has_details {
+    @html.nothing
+  } else {
+    let tool_count = turn.tool_activities.length()
+    let summary_label = if tool_count > 0 && !turn.reasoning_text.is_empty() {
+      "Tool activity (\{tool_count}) & reasoning"
+    } else if tool_count > 0 {
+      "Tool activity (\{tool_count})"
+    } else {
+      "Reasoning"
+    }
+    @html.div(class="mc-agent-turn-details", [
+      @html.button(
+        class="mc-agent-disclosure-btn",
+        attrs=@html.Attrs::build()
+          .attribute("type", "button")
+          .aria_expanded(if tools_expanded { "true" } else { "false" }),
+        on_click=emit(@state.AgentTurnToolsToggled(session_id, turn.turn_id)),
+        [
+          @assets.decorative_icon(
+            if tools_expanded {
+              ChevronDown
+            } else {
+              ChevronRight
+            },
+          ),
+          @assets.decorative_icon(Wrench),
+          @html.span(summary_label),
+        ],
+      ),
+      if tools_expanded {
+        @html.div(class="mc-agent-disclosure-body", [
+          if !turn.reasoning_text.is_empty() {
+            @html.pre(class="mc-agent-reasoning", turn.reasoning_text)
+          } else {
+            @html.nothing
+          },
+          if !turn.tool_activities.is_empty() {
+            @html.ul(
+              class="mc-agent-tool-list",
+              turn.tool_activities
+              .iter()
+              .map(act => {
+                @html.li(class="mc-agent-tool-item", [
+                  @html.span(class="mc-agent-tool-name", act.name),
+                  @html.span(
+                    class="mc-agent-tool-status",
+                    tool_status_text(act.status),
+                  ),
+                  if !act.detail.is_empty() {
+                    @html.span(class="mc-agent-tool-detail", act.detail)
+                  } else {
+                    @html.nothing
+                  },
+                ])
+              })
+              .collect(),
+            )
+          } else {
+            @html.nothing
+          },
+        ])
+      } else {
+        @html.nothing
+      },
+    ])
+  }
+  let error_block : @html.Html = match turn.status {
+    Failed(reason~) | Interrupted(reason~) =>
+      @html.div(
+        class="mc-agent-alert mc-agent-alert-bad",
+        attrs=@html.Attrs::build().role("alert"),
+        reason,
+      )
+    _ => @html.nothing
+  }
+  @html.article(
+    class="mc-agent-turn-card",
+    attrs=@html.Attrs::build().data_set("turn-id", turn.turn_id),
+    [
+      @html.div(class="mc-agent-turn-head", [
+        @html.span(class="mc-agent-turn-prompt", turn.prompt),
+        turn_status_badge(turn.status),
+      ]),
+      if !assistant_text.is_empty() {
+        @html.div(
+          class="mc-agent-turn-answer",
+          attrs=@html.Attrs::build().data_set("turn-answer", turn.turn_id),
+          assistant_text,
+        )
+      } else if turn.status is Active {
+        @html.div(class="mc-agent-muted", "Waiting for agent output…")
+      } else {
+        @html.nothing
+      },
+      error_block,
+      details_block,
+      verification_and_proposal_card(session_id, turn, model, emit),
+    ],
+  )
+}
+
+///|
+fn transcript_view(
+  session_id : String,
+  model : @state.Model,
+  emit : @cmd.Emit[@state.Msg],
+) -> @html.Html {
+  let agents = model.agents
+  let connected = model.connection is Connected
+  guard agents.record_of(session_id) is Some(rec) else {
+    return @html.div(class="mc-agent-body", [
+      @html.div(class="mc-agent-empty", "Loading session transcript…"),
+    ])
+  }
+  let summary = rec.summary
+  let is_running = summary.status is (Running | Cancelling)
+  let can_follow_up = summary.status is (Ready | Failed)
+  let busy_submit = agents.submit
+    is (Submitting(..) | PendingReconciliation(..))
+  let can_send = connected &&
+    can_follow_up &&
+    !busy_submit &&
+    !agents.follow_up_prompt.trim().is_empty()
+  let sync_banner : @html.Html = match rec.sync {
+    Syncing(..) =>
+      @html.div(
+        class="mc-agent-sync-note",
+        attrs=@html.Attrs::build().role("status"),
+        "Syncing latest transcript events…",
+      )
+    LoadFailed(reason~, ..) =>
+      @html.div(
+        class="mc-agent-alert mc-agent-alert-bad",
+        attrs=@html.Attrs::build().role("alert"),
+        [
+          @html.span("Could not load session: \{reason}"),
+          @rui.button(
+            variant=Outline,
+            size=Sm,
+            on_click=emit(@state.AgentSessionSelected(session_id)),
+            "Retry",
+          ),
+        ],
+      )
+    Synced(..) | NotLoaded => @html.nothing
+  }
+  let apply_banner : @html.Html = match agents.apply_status {
+    ApplyNotice(reply~) => apply_reply_notice(reply, emit)
+    ApplyInFlight(..) =>
+      @html.div(
+        class="mc-agent-alert mc-agent-alert-info",
+        attrs=@html.Attrs::build().role("status"),
+        "Applying verified proposal…",
+      )
+    ApplyIdle => @html.nothing
+  }
+  let follow_up_retry_banner : @html.Html = match agents.submit {
+    PendingReconciliation(is_start=false, session_id=Some(sid), ..) if sid ==
+      session_id =>
+      @html.div(
+        class="mc-agent-alert mc-agent-alert-warn",
+        attrs=@html.Attrs::build().role("status"),
+        "Connection dropped while sending follow-up turn. Reconciling before retry…",
+      )
+    ReconciledMissing(is_start=false, session_id=Some(sid), notice~, ..) if sid ==
+      session_id =>
+      @html.div(
+        class="mc-agent-alert mc-agent-alert-warn",
+        attrs=@html.Attrs::build().role("alert"),
+        [
+          @html.span(notice),
+          @rui.button(
+            variant=Outline,
+            size=Sm,
+            attrs=@ui.enabled_attrs(connected),
+            on_click=if connected {
+              emit(@state.AgentRetrySubmit)
+            } else {
+              @cmd.none
+            },
+            "Retry safely",
+          ),
+        ],
+      )
+    _ => @html.nothing
+  }
+  @html.div(class="mc-agent-body mc-agent-transcript", [
+    @html.div(class="mc-agent-session-bar", [
+      @html.div(class="mc-agent-session-bar-meta", [
+        @html.span(class="mc-agent-chip", summary.provider_id),
+        @html.span(class="mc-agent-chip", summary.action_id),
+        @html.span(class="mc-agent-chip", policy_label(summary.mutation_policy)),
+        session_status_badge(summary.status),
+        usage_pill(summary.total_usage),
+      ]),
+      if is_running {
+        let can_cancel = connected && !agents.cancel_in_flight
+        @rui.button(
+          variant=Destructive,
+          size=Sm,
+          attrs=@ui.enabled_attrs(can_cancel).data_set(
+            "agent-cancel", session_id,
+          ),
+          on_click=if can_cancel {
+            emit(@state.AgentCancelRequested(session_id))
+          } else {
+            @cmd.none
+          },
+          [
+            @assets.decorative_icon(Square),
+            @html.span(
+              if agents.cancel_in_flight {
+                "Cancelling…"
+              } else {
+                "Cancel turn"
+              },
+            ),
+          ],
+        )
+      } else {
+        @html.nothing
+      },
+    ]),
+    sync_banner,
+    apply_banner,
+    match agents.notice {
+      Some(msg) => @html.div(class="mc-agent-alert mc-agent-alert-info", msg)
+      None => @html.nothing
+    },
+    @html.div(
+      class="mc-agent-turns",
+      rec.turns
+      .iter()
+      .map(turn => {
+        turn_card(
+          session_id,
+          turn,
+          rec.expanded_tools.contains(turn.turn_id),
+          model,
+          emit,
+        )
+      })
+      .collect(),
+    ),
+    if can_follow_up {
+      @html.div(class="mc-agent-followup", [
+        follow_up_retry_banner,
+        @html.textarea(
+          class="mc-agent-textarea",
+          rows=3,
+          value=agents.follow_up_prompt,
+          placeholder="Send a follow-up instruction…",
+          on_input=v => emit(@state.AgentFollowUpPromptTyped(v)),
+          @html.nothing,
+        ),
+        @html.div(class="mc-agent-composer-footer", [
+          @rui.button(
+            variant=Default,
+            size=Sm,
+            attrs=@ui.enabled_attrs(can_send).data_set("agent-submit", "turn"),
+            on_click=if can_send {
+              emit(@state.AgentTurnSubmitted(session_id))
+            } else {
+              @cmd.none
+            },
+            [@assets.decorative_icon(Play), @html.span("Send turn")],
+          ),
+        ]),
+      ])
+    } else {
+      @html.nothing
+    },
+  ])
+}

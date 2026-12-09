@@ -451,6 +451,7 @@ pub fn app(
         perspective_toggle=perspective_toggle(model, emit),
         perspective_view=project => perspective_view(project, model, emit, host),
         settings_view=tab => @settings.overlay(model, tab, emit),
+        agents_drawer=@agents.drawer(model, emit),
         diagram_overlay=if model.is_over() {
           @html.nothing
         } else {

@@ -96,6 +96,7 @@ pub fn screen(
   perspective_toggle~ : @html.Html,
   perspective_view~ : (@app.Project) -> PerspectiveView,
   settings_view~ : (SettingsTab) -> @html.Html,
+  agents_drawer~ : @html.Html = @html.nothing,
   diagram_overlay~ : @html.Html,
 ) -> @html.Html {
   let body = match
@@ -132,6 +133,7 @@ pub fn screen(
                 perspective_toggle~,
                 perspective_view~,
               ),
+              agents_drawer,
             ],
           ),
           match model.settings {

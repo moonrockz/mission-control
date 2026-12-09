@@ -1174,3 +1174,62 @@ test "RulePlanRefused and RulePlanUndecodable preserve Policies navigation; bund
   ).canvas.render_to_string()
   assert_false(root_large_html.contains("mc-rules-back-to-root"))
 }
+
+///|
+test "Rules view enables Enlist agent only for editable workspace rule packs and disables built-in, All rules, and gates" {
+  let (model0, ws_id) = open_rules_live_model()
+  let (root_plan, design_plan, _, old_src, _) = example_rule_plans()
+  let ws = @state.MockupWorkspace::seed()
+  let m_root = @state.step(
+      model0,
+      RulePlanRead(ws_id, PolicyRoot, 1, Plan(root_plan)),
+    ).0
+  // All rules -> disabled with zero AuthorRegoRule RPC.
+  let all_html = @knowledge.view(m_root, ws, @cmd.Emit(_ => @cmd.none)).canvas.render_to_string()
+  assert_true(all_html.contains("data-enlist-rule-disabled=\"readonly\""))
+  assert_false(all_html.contains("data-enlist-rule-pack="))
+
+  // Built-in rule set (`okf-v0.2`) -> disabled.
+  let m_builtin = @state.step(
+      m_root,
+      RulesPolicyChosen(Policy(try! @state.PolicyKey("root:okf-v0.2"))),
+    ).0
+  let m_builtin_ready = @state.step(
+      m_builtin,
+      RulePlanRead(
+        ws_id,
+        Bundle(source=old_src),
+        1,
+        Plan({ ..design_plan, scope: Bundle(source=old_src), }),
+      ),
+    ).0
+  let builtin_html = @knowledge.view(
+    m_builtin_ready,
+    ws,
+    @cmd.Emit(_ => @cmd.none),
+  ).canvas.render_to_string()
+  assert_true(builtin_html.contains("data-enlist-rule-disabled=\"readonly\""))
+  assert_false(builtin_html.contains("data-enlist-rule-pack="))
+
+  // Gate policy (`root:mc.gates`) -> disabled.
+  let m_gates = @state.step(
+      m_root,
+      RulesPolicyChosen(Policy(try! @state.PolicyKey("root:mc.gates"))),
+    ).0
+  let gates_html = @knowledge.view(m_gates, ws, @cmd.Emit(_ => @cmd.none)).canvas.render_to_string()
+  assert_true(gates_html.contains("data-enlist-rule-disabled=\"readonly\""))
+  assert_false(gates_html.contains("data-enlist-rule-pack="))
+
+  // Editable workspace rule pack (`root:rules/decisions.yaml`) -> enabled!
+  let m_pack = @state.step(
+      m_root,
+      RulesPolicyChosen(
+        Policy(try! @state.PolicyKey("root:rules/decisions.yaml")),
+      ),
+    ).0
+  let pack_html = @knowledge.view(m_pack, ws, @cmd.Emit(_ => @cmd.none)).canvas.render_to_string()
+  assert_true(
+    pack_html.contains("data-enlist-rule-pack=\"rules/decisions.yaml\""),
+  )
+  assert_false(pack_html.contains("data-enlist-rule-disabled="))
+}

@@ -643,6 +643,8 @@ pub struct Model {
   scorecards : ScorecardsState
   /// Rule plans, selection, and filter state for the `Rules` view (UI-2).
   rule_plans : RulePlansState
+  /// AI Agent Sessions drawer, composer, streaming transcript, and proposal state (`UI-1`, `UI-2`).
+  agents : AgentsState
 }
 
 ///|
@@ -795,6 +797,7 @@ pub fn Model::Model(
     resource_views: ResourceViewsState::initial(),
     scorecards: ScorecardsState::initial(),
     rule_plans: RulePlansState::initial(),
+    agents: AgentsState::initial(),
   }
 }
 
@@ -1131,6 +1134,7 @@ fn Model::clear_in_flight_loads(self : Model) -> Model {
     resource_views: self.resource_views.clear_in_flight(),
     scorecards: self.scorecards.clear_in_flight(),
     rule_plans: self.rule_plans.clear_in_flight(),
+    agents: self.agents.on_transport_dropped(),
   }
 }
 
@@ -2024,6 +2028,79 @@ pub(all) enum Msg {
   RulesTabKeyMoved(RuleTab)
   /// Tracked which listbox in the `Rules` view currently holds keyboard focus.
   RulesListFocused(RulesListFocus)
+  /// Closes the Agent Sessions drawer and restores focus to the invoking control.
+  AgentDrawerClosed
+  /// Switches the active sub-view inside the Agent Sessions drawer.
+  AgentViewChosen(AgentDrawerView)
+  /// Refreshes the Agent Sessions provider, action, and session lists.
+  AgentRefreshRequested
+  /// The server returned `list_agent_providers`.
+  AgentProvidersLoaded(ReadOnlyArray[@app.AgentProviderStatus])
+  /// Loading `list_agent_providers` failed.
+  AgentProvidersFailed(String)
+  /// The server returned `list_agent_actions`.
+  AgentActionsLoaded(ReadOnlyArray[@app.AgentActionDescriptorDto])
+  /// Loading `list_agent_actions` failed.
+  AgentActionsFailed(String)
+  /// The server returned `list_agent_sessions`.
+  AgentSessionsLoaded(ReadOnlyArray[@app.AgentSessionSummaryDto])
+  /// Loading `list_agent_sessions` failed.
+  AgentSessionsFailed(String)
+  /// Selects an existing agent session to inspect in the transcript view.
+  AgentSessionSelected(String)
+  /// The server returned `read_agent_session` for `(session_id, read_generation)`.
+  AgentSessionRead(String, Int32, @app.AgentSessionDetailDto)
+  /// Reading `read_agent_session` failed for `(session_id, read_generation)`.
+  AgentSessionReadFailed(String, Int32, String)
+  /// The server pushed one live `agent_session_event` over SignalR.
+  AgentSessionEventReceived(@app.AgentSessionEvent)
+  /// Selects a provider in the Agent Sessions composer.
+  AgentComposerProviderSelected(String)
+  /// Selects an authoring action in the Agent Sessions composer.
+  AgentComposerActionSelected(String)
+  /// Selects a mutation policy in the Agent Sessions composer.
+  AgentComposerPolicySelected(@app.AgentMutationPolicyDto)
+  /// Updates the optional model override in the Agent Sessions composer.
+  AgentComposerModelTyped(String)
+  /// Updates the prompt text in the Agent Sessions composer.
+  AgentComposerPromptTyped(String)
+  /// Submits `start_agent_session` from the composer.
+  AgentStartSubmitted
+  /// `start_agent_session` succeeded for `client_request_id`.
+  AgentStartSucceeded(String, @app.StartAgentSessionReply)
+  /// `start_agent_session` failed for `client_request_id`.
+  AgentStartFailed(String, String)
+  /// Updates the follow-up turn prompt inside a session transcript.
+  AgentFollowUpPromptTyped(String)
+  /// Submits a follow-up turn to `session_id`.
+  AgentTurnSubmitted(String)
+  /// `send_agent_turn` succeeded for `client_request_id`.
+  AgentTurnSucceeded(String, @app.SendAgentTurnReply)
+  /// `send_agent_turn` failed for `client_request_id`.
+  AgentTurnFailed(String, String)
+  /// Retries an unconfirmed dropped submission safely with the same `client_request_id`.
+  AgentRetrySubmit
+  /// Requests cancellation of the active turn in `session_id`.
+  AgentCancelRequested(String)
+  /// `cancel_agent_session` succeeded.
+  AgentCancelSucceeded(@app.CancelAgentSessionReply)
+  /// `cancel_agent_session` failed.
+  AgentCancelFailed(String)
+  /// Requests atomic application of one verified `ReadOnly` single-file proposal.
+  AgentProposalApplyRequested(
+    session_id~ : String,
+    turn_id~ : String,
+    proposal_id~ : String,
+    expected_fingerprint~ : String?,
+  )
+  /// `apply_agent_proposal` returned a typed `ApplyAgentProposalReply`.
+  AgentProposalApplied(@app.ApplyAgentProposalReply)
+  /// `apply_agent_proposal` failed at transport/RPC level.
+  AgentProposalApplyFailed(String)
+  /// Prepares a rebase follow-up prompt after a `StaleConflict` apply outcome.
+  AgentProposalRebaseRequested(target_path~ : String)
+  /// Toggles expanded/collapsed tool activity and reasoning details for one turn.
+  AgentTurnToolsToggled(String, String)
 }
 
 ///|
@@ -2067,6 +2144,14 @@ pub(all) enum ServerCall {
   SetThreadState(@app.SetThreadState)
   AttachResource(@app.AttachResource)
   ConvertNotesLog(@app.WorkspaceRef)
+  ListAgentProviders(@app.ListAgentProvidersRequest)
+  ListAgentActions(@app.ListAgentActionsRequest)
+  ListAgentSessions(@app.ListAgentSessionsRequest)
+  ReadAgentSession(String, Int32, @app.ReadAgentSessionRequest)
+  StartAgentSession(String, @app.StartAgentSessionRequest)
+  SendAgentTurn(String, @app.SendAgentTurnRequest)
+  CancelAgentSession(@app.CancelAgentSessionRequest)
+  ApplyAgentProposal(@app.ApplyAgentProposalRequest)
   Stop
 }
 
@@ -2091,6 +2176,9 @@ pub(all) enum FocusTarget {
   RulesListHeading
   RulesDetailHeading
   RulesDetailTab(RuleTab)
+  AgentDrawerHeading
+  AgentComposerPrompt
+  AgentDrawerToggle
 }
 
 ///|
@@ -2115,6 +2203,9 @@ pub fn FocusTarget::id(self : FocusTarget) -> String {
     RulesListHeading => rules_list_heading_id
     RulesDetailHeading => rules_detail_heading_id
     RulesDetailTab(tab) => rules_detail_tab_id(tab)
+    AgentDrawerHeading => agent_drawer_heading_id
+    AgentComposerPrompt => agent_composer_prompt_id
+    AgentDrawerToggle => agent_drawer_toggle_id
   }
 }
 
@@ -3236,6 +3327,63 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
           [KeepFocus],
         )
       }
+    OpenAgentSessions => self.open_agent_sessions(return_focus_id=None)
+    EnlistAgent => {
+      let (action_id, target, target_label) = self.active_contextual_enlist_target()
+      self.open_agent_composer(
+        action_id~,
+        target~,
+        target_label~,
+        return_focus_id=None,
+      )
+    }
+    ToggleAgentDrawer => self.toggle_agent_drawer()
+    EnlistDocument(workspace_id~, path~, label~) =>
+      self.open_agent_composer(
+        action_id="author-document",
+        target=Some(DocumentPath(workspace_id~, path~)),
+        target_label=Some(label),
+        return_focus_id=None,
+      )
+    EnlistFinding(
+      workspace_id~,
+      document_path~,
+      document_fingerprint~,
+      rule_id~,
+      part_id_or_ordinal~,
+      occurrence_index~,
+      label~,
+    ) =>
+      self.open_agent_composer(
+        action_id="resolve-findings",
+        target=Some(
+          FindingRef(
+            workspace_id~,
+            document_path~,
+            document_fingerprint~,
+            rule_id~,
+            part_id_or_ordinal~,
+            occurrence_index~,
+          ),
+        ),
+        target_label=Some(label),
+        prompt="Resolve finding \{rule_id} in \{document_path}.",
+        return_focus_id=None,
+      )
+    EnlistDictionary(workspace_id~, graph_id~, label~) =>
+      self.open_agent_composer(
+        action_id="author-data-dictionary",
+        target=Some(DictionaryTarget(workspace_id~, graph_id~)),
+        target_label=Some(label),
+        return_focus_id=None,
+      )
+    EnlistRulePack(workspace_id~, pack_path~, label~) =>
+      self.open_agent_composer(
+        action_id="author-rego-rule",
+        target=Some(RulePackTarget(workspace_id~, pack_path~)),
+        target_label=Some(label),
+        return_focus_id=None,
+      )
     SetPrimarySidebar(state) => {
       guard state != self.primary_sidebar else { (self, []) }
       (
@@ -4392,6 +4540,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       } else {
         []
       }
+      let (next, agent_effects) = next.reconcile_agents_on_connect()
       (
         next,
         [
@@ -4402,6 +4551,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
           ..ws_effects,
           ..src_effects,
           ..diag_effects,
+          ..agent_effects,
         ],
       )
     }
@@ -6745,6 +6895,393 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       } else {
         (model, [])
       }
+    AgentDrawerClosed => model.close_agent_drawer()
+    AgentViewChosen(view) =>
+      match view {
+        SessionListView => {
+          let base = {
+            ..model,
+            agents: { ..model.agents, view: SessionListView, notice: None, },
+          }
+          base.ensure_agent_catalog(force=false)
+        }
+        ComposerView => {
+          let base = {
+            ..model,
+            agents: { ..model.agents, view: ComposerView, notice: None, },
+          }
+          let (next, effects) = base.ensure_agent_catalog(force=false)
+          (next, [..effects, Focus(AgentComposerPrompt)])
+        }
+        SessionTranscriptView(sid) => {
+          let (next_agents, gen) = model.agents.begin_session_read(sid)
+          (
+            { ..model, agents: next_agents, },
+            [
+              Call(
+                ReadAgentSession(sid, gen, {
+                  session_id: sid,
+                  after_sequence: None,
+                }),
+              ),
+            ],
+          )
+        }
+      }
+    AgentRefreshRequested => model.ensure_agent_catalog(force=true)
+    AgentProvidersLoaded(providers) =>
+      ({ ..model, agents: model.agents.with_providers(providers), }, [])
+    AgentProvidersFailed(reason) =>
+      (
+        {
+          ..model,
+          agents: {
+            ..model.agents,
+            providers_loading: false,
+            providers_error: Some(reason),
+          },
+        },
+        [],
+      )
+    AgentActionsLoaded(actions) =>
+      ({ ..model, agents: { ..model.agents, actions, }, }, [])
+    AgentActionsFailed(reason) =>
+      ({ ..model, agents: { ..model.agents, notice: Some(reason), }, }, [])
+    AgentSessionsLoaded(sessions) => {
+      let (next_agents, created_sid) = model.agents.with_sessions(sessions)
+      match created_sid {
+        Some(sid) => {
+          let (syncing, gen) = next_agents.begin_session_read(sid)
+          (
+            { ..model, agents: syncing, },
+            [
+              Call(
+                ReadAgentSession(sid, gen, {
+                  session_id: sid,
+                  after_sequence: None,
+                }),
+              ),
+            ],
+          )
+        }
+        None => ({ ..model, agents: next_agents, }, [])
+      }
+    }
+    AgentSessionsFailed(reason) =>
+      (
+        {
+          ..model,
+          agents: {
+            ..model.agents,
+            sessions_loading: false,
+            sessions_error: Some(reason),
+          },
+        },
+        [],
+      )
+    AgentSessionSelected(sid) => {
+      let (next_agents, gen) = model.agents.begin_session_read(sid)
+      (
+        { ..model, agents: next_agents, },
+        [
+          Call(
+            ReadAgentSession(sid, gen, {
+              session_id: sid,
+              after_sequence: None,
+            }),
+          ),
+        ],
+      )
+    }
+    AgentSessionRead(sid, gen, detail) =>
+      (
+        {
+          ..model,
+          agents: model.agents.receive_session_detail(sid, gen, detail),
+        },
+        [],
+      )
+    AgentSessionReadFailed(sid, gen, reason) =>
+      match model.agents.record_of(sid) {
+        Some(rec) if rec.sync is Syncing(read_generation=expected, ..) &&
+          expected == gen => {
+          let updated = {
+            ..rec,
+            sync: LoadFailed(read_generation=gen, reason~),
+          }
+          ({ ..model, agents: model.agents.with_record(sid, updated), }, [])
+        }
+        _ => (model, [])
+      }
+    AgentSessionEventReceived(ev) => {
+      let (next_agents, catchup) = model.agents.receive_live_event(ev)
+      let effects : Array[Effect] = match catchup {
+        Some((sid, gen)) if model.connection is Connected =>
+          [
+            Call(
+              ReadAgentSession(sid, gen, {
+                session_id: sid,
+                after_sequence: None,
+              }),
+            ),
+          ]
+        _ => []
+      }
+      ({ ..model, agents: next_agents, }, effects)
+    }
+    AgentComposerProviderSelected(provider_id) =>
+      ({ ..model, agents: model.agents.select_provider(provider_id), }, [])
+    AgentComposerActionSelected(action_id) => {
+      let next_target : @app.AgentActionTargetDto? = if action_id == "general" {
+        model
+        .active_agent_workspace_id()
+        .map(ws_id => WorkspaceTarget(workspace_id=ws_id))
+      } else {
+        model.agents.composer.target
+      }
+      let next_label : String? = if action_id == "general" {
+        None
+      } else {
+        model.agents.composer.target_label
+      }
+      (
+        {
+          ..model,
+          agents: {
+            ..model.agents,
+            composer: {
+              ..model.agents.composer,
+              action_id,
+              target: next_target,
+              target_label: next_label,
+              validation_error: None,
+            },
+          },
+        },
+        [],
+      )
+    }
+    AgentComposerPolicySelected(policy) =>
+      ({ ..model, agents: model.agents.select_mutation_policy(policy), }, [])
+    AgentComposerModelTyped(model_str) =>
+      (
+        {
+          ..model,
+          agents: {
+            ..model.agents,
+            composer: { ..model.agents.composer, model: model_str, },
+          },
+        },
+        [],
+      )
+    AgentComposerPromptTyped(prompt) =>
+      (
+        {
+          ..model,
+          agents: {
+            ..model.agents,
+            composer: {
+              ..model.agents.composer,
+              prompt,
+              validation_error: None,
+            },
+          },
+        },
+        [],
+      )
+    AgentStartSubmitted => model.submit_agent_start()
+    AgentStartSucceeded(req_id, reply) => {
+      let cleared_submit = match model.agents.submit {
+        Submitting(client_request_id~, ..)
+        | PendingReconciliation(client_request_id~, ..)
+        | ReconciledMissing(client_request_id~, ..) if client_request_id ==
+          req_id => SubmitIdle
+        other => other
+      }
+      let base_agents : AgentsState = {
+        ..model.agents,
+        submit: cleared_submit,
+        composer: {
+          ..model.agents.composer,
+          prompt: "",
+          validation_error: None,
+        },
+        notice: None,
+      }
+      let (syncing, gen) = base_agents.begin_session_read(reply.session_id)
+      let ws_id = model.active_agent_workspace_id()
+      (
+        { ..model, agents: syncing, },
+        [
+          Call(ListAgentSessions({ workspace_id: ws_id, })),
+          Call(
+            ReadAgentSession(reply.session_id, gen, {
+              session_id: reply.session_id,
+              after_sequence: None,
+            }),
+          ),
+        ],
+      )
+    }
+    AgentStartFailed(req_id, reason) =>
+      match model.agents.submit {
+        Submitting(client_request_id~, ..) if client_request_id == req_id =>
+          if model.connection is Connected {
+            (
+              {
+                ..model,
+                agents: {
+                  ..model.agents,
+                  submit: SubmitIdle,
+                  composer: {
+                    ..model.agents.composer,
+                    validation_error: Some(reason),
+                  },
+                },
+              },
+              [],
+            )
+          } else {
+            ({ ..model, agents: model.agents.on_transport_dropped(), }, [])
+          }
+        _ => (model, [])
+      }
+    AgentFollowUpPromptTyped(prompt) =>
+      ({ ..model, agents: { ..model.agents, follow_up_prompt: prompt, }, }, [])
+    AgentTurnSubmitted(sid) => model.submit_agent_turn(sid)
+    AgentTurnSucceeded(req_id, reply) => {
+      let cleared_submit = match model.agents.submit {
+        Submitting(client_request_id~, ..)
+        | PendingReconciliation(client_request_id~, ..)
+        | ReconciledMissing(client_request_id~, ..) if client_request_id ==
+          req_id => SubmitIdle
+        other => other
+      }
+      let base_agents : AgentsState = {
+        ..model.agents,
+        submit: cleared_submit,
+        follow_up_prompt: "",
+        notice: None,
+      }
+      let (syncing, gen) = base_agents.begin_session_read(reply.session_id)
+      (
+        { ..model, agents: syncing, },
+        [
+          Call(
+            ReadAgentSession(reply.session_id, gen, {
+              session_id: reply.session_id,
+              after_sequence: None,
+            }),
+          ),
+        ],
+      )
+    }
+    AgentTurnFailed(req_id, reason) =>
+      match model.agents.submit {
+        Submitting(client_request_id~, ..) if client_request_id == req_id =>
+          if model.connection is Connected {
+            (
+              {
+                ..model,
+                agents: {
+                  ..model.agents,
+                  submit: SubmitIdle,
+                  notice: Some(reason),
+                },
+              },
+              [],
+            )
+          } else {
+            ({ ..model, agents: model.agents.on_transport_dropped(), }, [])
+          }
+        _ => (model, [])
+      }
+    AgentRetrySubmit =>
+      match model.agents.submit {
+        ReconciledMissing(client_request_id~, is_start=true, ..) =>
+          model.submit_agent_start(reuse_request_id=Some(client_request_id))
+        ReconciledMissing(
+          client_request_id~,
+          is_start=false,
+          session_id=Some(sid),
+          ..
+        ) =>
+          model.submit_agent_turn(sid, reuse_request_id=Some(client_request_id))
+        _ => (model, [])
+      }
+    AgentCancelRequested(sid) => {
+      guard model.connection is Connected && !model.agents.cancel_in_flight else {
+        return (model, [])
+      }
+      (
+        { ..model, agents: { ..model.agents, cancel_in_flight: true, }, },
+        [Call(CancelAgentSession({ session_id: sid, }))],
+      )
+    }
+    AgentCancelSucceeded(_) =>
+      ({ ..model, agents: { ..model.agents, cancel_in_flight: false, }, }, [])
+    AgentCancelFailed(reason) =>
+      (
+        {
+          ..model,
+          agents: {
+            ..model.agents,
+            cancel_in_flight: false,
+            notice: Some(reason),
+          },
+        },
+        [],
+      )
+    AgentProposalApplyRequested(
+      session_id~,
+      turn_id~,
+      proposal_id~,
+      expected_fingerprint~,
+    ) => {
+      guard model.connection is Connected &&
+        !(model.agents.apply_status is ApplyInFlight(..)) else {
+        return (model, [])
+      }
+      (
+        {
+          ..model,
+          agents: {
+            ..model.agents,
+            apply_status: ApplyInFlight(session_id~, turn_id~, proposal_id~),
+          },
+        },
+        [
+          Call(
+            ApplyAgentProposal({
+              session_id,
+              turn_id,
+              proposal_id,
+              expected_fingerprint,
+            }),
+          ),
+        ],
+      )
+    }
+    AgentProposalApplied(reply) => model.handle_agent_proposal_applied(reply)
+    AgentProposalApplyFailed(reason) =>
+      (
+        {
+          ..model,
+          agents: {
+            ..model.agents,
+            apply_status: ApplyIdle,
+            notice: Some(reason),
+          },
+        },
+        [],
+      )
+    AgentProposalRebaseRequested(target_path~) =>
+      (
+        { ..model, agents: model.agents.prepare_rebase_prompt(target_path~), },
+        [],
+      )
+    AgentTurnToolsToggled(sid, turn_id) =>
+      ({ ..model, agents: model.agents.toggle_turn_tools(sid, turn_id), }, [])
   }
 }
 

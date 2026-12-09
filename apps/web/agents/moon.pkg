@@ -1,0 +1,14 @@
+import {
+  "moonbit-community/rabbita/cmd",
+  "moonbit-community/rabbita/html",
+  "moonbit-community/rui",
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-web/assets",
+  "moonrockz/mission-control-web/state",
+  "moonrockz/mission-control-web/ui",
+}
+
+// Layer-4 pure Rabbita views for AI Agent Sessions (`UI-1`, `UI-2`).
+// Zero `extern "js"`, zero `@connection`, zero `@browser` imports.
+
+supported_targets = "js"

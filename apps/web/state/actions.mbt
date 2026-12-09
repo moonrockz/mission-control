@@ -9,6 +9,7 @@ pub(all) enum ActionCategory {
   View
   Navigation
   Workspace
+  Agents
   Diagnostics
   App
 }
@@ -22,7 +23,7 @@ pub extend ActionCategory with @debug.Debug::{to_repr}
 ///|
 /// All command categories in canonical display order.
 pub fn ActionCategory::all() -> ReadOnlyArray[ActionCategory] {
-  [Preferences, View, Navigation, Workspace, Diagnostics, App]
+  [Preferences, View, Navigation, Workspace, Agents, Diagnostics, App]
 }
 
 ///|
@@ -33,6 +34,7 @@ pub fn ActionCategory::label(self : ActionCategory) -> String {
     View => "View"
     Navigation => "Navigation"
     Workspace => "Workspace"
+    Agents => "Agents"
     Diagnostics => "Diagnostics"
     App => "App"
   }
@@ -52,6 +54,7 @@ pub fn ActionCategory::of_name(raw : String) -> ActionCategory? {
     "view" => Some(View)
     "navigation" | "nav" => Some(Navigation)
     "workspace" | "project" => Some(Workspace)
+    "agents" | "agent" => Some(Agents)
     "diagnostics" | "diag" => Some(Diagnostics)
     "app" => Some(App)
     _ => None
@@ -96,6 +99,28 @@ pub(all) enum Action {
   OpenConfigEditor(@app.ConfigFileScope)
   /// Opens or closes the in-app Diagnostics Monitor drawer.
   ToggleDiagnostics(Bool)
+  /// Idempotently opens and focuses the AI Agent Sessions drawer (Command Palette).
+  OpenAgentSessions
+  /// Opens the AI Agent Sessions drawer in composer mode pre-bound to the active target.
+  EnlistAgent
+  /// Toggles the AI Agent Sessions drawer open or closed (top-bar toolbar button).
+  ToggleAgentDrawer
+  /// Opens the AI Agent Sessions composer bound to one writable in-tree workspace document.
+  EnlistDocument(workspace_id~ : String, path~ : String, label~ : String)
+  /// Opens the AI Agent Sessions composer bound to one exact server-resolvable `FindingRef`.
+  EnlistFinding(
+    workspace_id~ : String,
+    document_path~ : String,
+    document_fingerprint~ : String,
+    rule_id~ : String,
+    part_id_or_ordinal~ : String,
+    occurrence_index~ : Int32,
+    label~ : String,
+  )
+  /// Opens the AI Agent Sessions composer bound to the editable workspace Data Dictionary.
+  EnlistDictionary(workspace_id~ : String, graph_id~ : String?, label~ : String)
+  /// Opens the AI Agent Sessions composer bound to an editable workspace rule pack or Rego file.
+  EnlistRulePack(workspace_id~ : String, pack_path~ : String, label~ : String)
   /// Gives the primary sidebar this state.
   SetPrimarySidebar(PrimarySidebar)
   /// Gives the inner-left Navigation Pane this state.
@@ -143,6 +168,13 @@ pub(all) enum ActionId {
   SettingsId
   ConfigEditorId(@app.ConfigFileScope)
   DiagnosticsId
+  OpenAgentSessionsId
+  EnlistAgentId
+  ToggleAgentDrawerId
+  EnlistDocumentId(String)
+  EnlistFindingId(String, String, String, Int32)
+  EnlistDictionaryId(String?)
+  EnlistRulePackId(String)
   PrimarySidebarId
   NavigationPaneId
   InspectorPaneId
@@ -185,6 +217,22 @@ pub fn Action::id(self : Action) -> ActionId {
     OpenSettings => SettingsId
     OpenConfigEditor(scope) => ConfigEditorId(scope)
     ToggleDiagnostics(_) => DiagnosticsId
+    OpenAgentSessions => OpenAgentSessionsId
+    EnlistAgent => EnlistAgentId
+    ToggleAgentDrawer => ToggleAgentDrawerId
+    EnlistDocument(path~, ..) => EnlistDocumentId(path)
+    EnlistFinding(
+      document_path~,
+      rule_id~,
+      part_id_or_ordinal~,
+      occurrence_index~,
+      ..
+    ) =>
+      EnlistFindingId(
+        document_path, rule_id, part_id_or_ordinal, occurrence_index,
+      )
+    EnlistDictionary(graph_id~, ..) => EnlistDictionaryId(graph_id)
+    EnlistRulePack(pack_path~, ..) => EnlistRulePackId(pack_path)
     SetPrimarySidebar(_) => PrimarySidebarId
     ToggleNavigationPane(_) => NavigationPaneId
     ToggleInspectorPane(_) => InspectorPaneId
@@ -269,6 +317,16 @@ pub fn ActionId::key(self : ActionId) -> String {
     SettingsId => "settings"
     ConfigEditorId(scope) => "config-\{scope.wire_name()}"
     DiagnosticsId => "diagnostics"
+    OpenAgentSessionsId => "agent-sessions-open"
+    EnlistAgentId => "agent-enlist"
+    ToggleAgentDrawerId => "agent-drawer-toggle"
+    EnlistDocumentId(path) => "agent-enlist-doc-\{sanitize_action_key(path)}"
+    EnlistFindingId(doc_path, rule_id, part_id, occ) =>
+      "agent-enlist-finding-\{sanitize_action_key(doc_path + "::" + rule_id + "::" + part_id + "::" + occ.to_string())}"
+    EnlistDictionaryId(graph_id) =>
+      "agent-enlist-dict-\{sanitize_action_key(graph_id.unwrap_or("default"))}"
+    EnlistRulePackId(pack_path) =>
+      "agent-enlist-rule-\{sanitize_action_key(pack_path)}"
     PrimarySidebarId => "primary-sidebar"
     NavigationPaneId => "navigation-pane"
     InspectorPaneId => "inspector-pane"
@@ -324,6 +382,13 @@ fn look_same(
       | OpenSettings
       | OpenConfigEditor(_)
       | ToggleDiagnostics(_)
+      | OpenAgentSessions
+      | EnlistAgent
+      | ToggleAgentDrawer
+      | EnlistDocument(..)
+      | EnlistFinding(..)
+      | EnlistDictionary(..)
+      | EnlistRulePack(..)
       | SetPrimarySidebar(_)
       | ToggleNavigationPane(_)
       | ToggleInspectorPane(_)
@@ -412,6 +477,8 @@ pub fn actions(model : Model) -> ReadOnlyArray[Action] {
   commands.push(OpenConfigEditor(User))
   commands.push(OpenConfigEditor(Global))
   commands.push(ToggleDiagnostics(!model.diagnostics.open))
+  commands.push(OpenAgentSessions)
+  commands.push(EnlistAgent)
   if model.window is Wide {
     commands.push(SetPrimarySidebar(model.primary_sidebar.other()))
   }
@@ -465,6 +532,13 @@ pub fn Action::category(self : Action) -> ActionCategory? {
     | ResetWorkspaceAction(_, _)
     | DeleteWorkspaceAction(_, _) => Some(Workspace)
     ToggleDiagnostics(_) => Some(Diagnostics)
+    OpenAgentSessions
+    | EnlistAgent
+    | ToggleAgentDrawer
+    | EnlistDocument(..)
+    | EnlistFinding(..)
+    | EnlistDictionary(..)
+    | EnlistRulePack(..) => Some(Agents)
     StopApp => Some(App)
   }
 }
@@ -500,6 +574,13 @@ pub fn Action::title(self : Action) -> String {
     OpenConfigEditor(Global) => "Open Global Config (TOML)"
     ToggleDiagnostics(true) => "Open Diagnostics"
     ToggleDiagnostics(false) => "Close Diagnostics"
+    OpenAgentSessions => "Open Agent Sessions"
+    EnlistAgent => "Enlist Agent"
+    ToggleAgentDrawer => "Toggle Agent Sessions"
+    EnlistDocument(label~, ..) => "Enlist agent on \{label}"
+    EnlistFinding(label~, ..) => "Enlist agent to resolve \{label}"
+    EnlistDictionary(label~, ..) => "Enlist agent on \{label}"
+    EnlistRulePack(label~, ..) => "Enlist agent on \{label}"
     SetPrimarySidebar(Hidden) => "Hide primary sidebar"
     SetPrimarySidebar(Shown) => "Show primary sidebar"
     ToggleNavigationPane(NavigationHidden) => "Hide navigation pane"
@@ -562,6 +643,13 @@ pub fn Action::group(self : Action) -> ActionGroup {
     | OpenSettings
     | OpenConfigEditor(_)
     | ToggleDiagnostics(_)
+    | OpenAgentSessions
+    | EnlistAgent
+    | ToggleAgentDrawer
+    | EnlistDocument(..)
+    | EnlistFinding(..)
+    | EnlistDictionary(..)
+    | EnlistRulePack(..)
     | SetPrimarySidebar(_)
     | ToggleNavigationPane(_)
     | ToggleInspectorPane(_)
@@ -678,6 +766,22 @@ pub fn Action::search_words(self : Action) -> Array[String] {
       ]
     ToggleDiagnostics(_) =>
       ["diagnostics", "logs", "rpc", "events", "monitor", "debug", "trace"]
+    OpenAgentSessions =>
+      [
+        "agents", "agent", "sessions", "ai", "claude", "codex", "gemini", "opencode",
+        "transcript", "drawer",
+      ]
+    EnlistAgent =>
+      [
+        "agents", "agent", "enlist", "ai", "author", "compose", "start", "assistant",
+      ]
+    ToggleAgentDrawer => ["agents", "agent", "drawer", "toggle", "sessions"]
+    EnlistDocument(path~, ..) => ["agents", "author", "document", path]
+    EnlistFinding(document_path~, rule_id~, ..) =>
+      ["agents", "resolve", "finding", document_path, rule_id]
+    EnlistDictionary(..) => ["agents", "author", "dictionary", "skos", "rdf"]
+    EnlistRulePack(pack_path~, ..) =>
+      ["agents", "author", "rego", "rule", "pack", pack_path]
     SetPrimarySidebar(_) =>
       [
         "view", "toggle", "hide", "show", "collapse", "expand", "panel", "side bar",
@@ -735,6 +839,13 @@ pub fn Action::enabled(self : Action, model : Model) -> Bool {
     ToggleDiagnostics(_)
     | ToggleSectionReadingTime(_)
     | ToggleVoiceNarration(_) => true
+    OpenAgentSessions | ToggleAgentDrawer => model.connection is Connected
+    EnlistAgent
+    | EnlistDocument(..)
+    | EnlistFinding(..)
+    | EnlistDictionary(..)
+    | EnlistRulePack(..) =>
+      model.connection is Connected && model.active_workspace_ref() is Some(_)
     SetPrimarySidebar(_) => model.window is Wide
     ToggleNavigationPane(_)
     | ToggleInspectorPane(_)

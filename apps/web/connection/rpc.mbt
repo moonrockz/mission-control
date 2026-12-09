@@ -447,6 +447,78 @@ pub fn start_server_call(
         },
       )
     }
+    ListAgentProviders(req) =>
+      client.invoke_with_callbacks(
+        @app.list_agent_providers,
+        req,
+        providers => {
+          send(
+            @state.AgentProvidersLoaded(ReadOnlyArray::from_array(providers)),
+          )
+        },
+        error => send(@state.AgentProvidersFailed(failure_text(error))),
+      )
+    ListAgentActions(req) =>
+      client.invoke_with_callbacks(
+        @app.list_agent_actions,
+        req,
+        actions => {
+          send(@state.AgentActionsLoaded(ReadOnlyArray::from_array(actions)))
+        },
+        error => send(@state.AgentActionsFailed(failure_text(error))),
+      )
+    ListAgentSessions(req) =>
+      client.invoke_with_callbacks(
+        @app.list_agent_sessions,
+        req,
+        sessions => {
+          send(@state.AgentSessionsLoaded(ReadOnlyArray::from_array(sessions)))
+        },
+        error => send(@state.AgentSessionsFailed(failure_text(error))),
+      )
+    ReadAgentSession(session_id, generation, req) =>
+      client.invoke_with_callbacks(
+        @app.read_agent_session,
+        req,
+        detail => send(@state.AgentSessionRead(session_id, generation, detail)),
+        error => {
+          send(
+            @state.AgentSessionReadFailed(
+              session_id,
+              generation,
+              failure_text(error),
+            ),
+          )
+        },
+      )
+    StartAgentSession(req_id, req) =>
+      client.invoke_with_callbacks(
+        @app.start_agent_session,
+        req,
+        reply => send(@state.AgentStartSucceeded(req_id, reply)),
+        error => send(@state.AgentStartFailed(req_id, failure_text(error))),
+      )
+    SendAgentTurn(req_id, req) =>
+      client.invoke_with_callbacks(
+        @app.send_agent_turn,
+        req,
+        reply => send(@state.AgentTurnSucceeded(req_id, reply)),
+        error => send(@state.AgentTurnFailed(req_id, failure_text(error))),
+      )
+    CancelAgentSession(req) =>
+      client.invoke_with_callbacks(
+        @app.cancel_agent_session,
+        req,
+        reply => send(@state.AgentCancelSucceeded(reply)),
+        error => send(@state.AgentCancelFailed(failure_text(error))),
+      )
+    ApplyAgentProposal(req) =>
+      client.invoke_with_callbacks(
+        @app.apply_agent_proposal,
+        req,
+        reply => send(@state.AgentProposalApplied(reply)),
+        error => send(@state.AgentProposalApplyFailed(failure_text(error))),
+      )
     Stop =>
       client.invoke_with_callbacks(
         @app.stop_app,
@@ -527,6 +599,12 @@ pub fn server_subscriptions(
     @proton_rabbita.subscribe(
       @app.diagnostic_recorded,
       entry => emit(@state.DiagnosticRecorded(entry)),
+      failed,
+      client~,
+    ),
+    @proton_rabbita.subscribe(
+      @app.agent_session_event,
+      ev => emit(@state.AgentSessionEventReceived(ev)),
       failed,
       client~,
     ),

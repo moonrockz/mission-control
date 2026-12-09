@@ -428,6 +428,24 @@ fn Model::take_scoring_action(
         { ..self, scorecards: { ..self.scorecards, viewing_container: None, }, },
         [],
       )
+    FindingEnlistChosen(
+      document_fingerprint~,
+      rule_id~,
+      part_id_or_ordinal~,
+      occurrence_index~,
+      label~,
+    ) =>
+      self.choose(
+        EnlistFinding(
+          workspace_id=key.workspace.to_string(),
+          document_path=key.path,
+          document_fingerprint~,
+          rule_id~,
+          part_id_or_ordinal~,
+          occurrence_index~,
+          label~,
+        ),
+      )
   }
 }
 

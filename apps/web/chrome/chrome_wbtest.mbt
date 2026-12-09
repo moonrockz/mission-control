@@ -691,6 +691,8 @@ test "each button uses the action list" {
             true
           OpenConfigEditor(_)
           | SetKnowledgeView(_)
+          | OpenAgentSessions
+          | EnlistAgent
           | ToggleSectionReadingTime(_)
           | ToggleVoiceNarration(_) => true
           _ => buttons.contains(action)
@@ -700,7 +702,11 @@ test "each button uses the action list" {
     assert_true(
       buttons
       .iter()
-      .all(action => acts.contains(action) || card_hover_set.contains(action)),
+      .all(action => {
+        acts.contains(action) ||
+        card_hover_set.contains(action) ||
+        action is ToggleAgentDrawer
+      }),
     )
   }
 }

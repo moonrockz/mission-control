@@ -460,6 +460,31 @@ fn live_main_specs_review(
               ],
               doc.path,
             ),
+            match model.active_agent_workspace_id() {
+              Some(ws_id) => {
+                let act = @state.Action::EnlistDocument(
+                  workspace_id=ws_id,
+                  path=doc.path,
+                  label=doc.title,
+                )
+                let ok = act.enabled(model)
+                @rui.button(
+                  variant=Outline,
+                  size=Sm,
+                  title="Enlist agent on \{doc.path}",
+                  attrs=@ui.enabled_attrs(ok).data_set(
+                    "enlist-review-doc",
+                    doc.path,
+                  ),
+                  on_click=if ok { emit(ActionChosen(act)) } else { @cmd.none },
+                  [
+                    @assets.decorative_icon(Terminal, size=Xs),
+                    @html.span("Enlist agent"),
+                  ],
+                )
+              }
+              None => @html.nothing
+            },
           ]),
         ],
       ),
@@ -1060,6 +1085,31 @@ pub fn live_view(
               ],
               doc.path,
             ),
+            match model.active_agent_workspace_id() {
+              Some(ws_id) => {
+                let act = @state.Action::EnlistDocument(
+                  workspace_id=ws_id,
+                  path=doc.path,
+                  label=doc.title,
+                )
+                let ok = act.enabled(model)
+                @rui.button(
+                  variant=Outline,
+                  size=Sm,
+                  title="Enlist agent on \{doc.path}",
+                  attrs=@ui.enabled_attrs(ok).data_set(
+                    "enlist-review-doc",
+                    doc.path,
+                  ),
+                  on_click=if ok { emit(ActionChosen(act)) } else { @cmd.none },
+                  [
+                    @assets.decorative_icon(Terminal, size=Xs),
+                    @html.span("Enlist agent"),
+                  ],
+                )
+              }
+              None => @html.nothing
+            },
           ]),
         ],
       ),
