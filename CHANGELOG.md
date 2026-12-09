@@ -6,6 +6,22 @@ is 0.x, a minor release can contain breaking changes.
 
 <!-- git-cliff: end of header -->
 
+## [0.12.0] - 2026-12-09
+
+<!-- Highlights: replace this comment with a few sentences on what this release brings. -->
+
+### 🚀 Features
+
+- *(factory)* Add event-sourced situation and verification ledger ([#102](https://github.com/moonrockz/mission-control/pull/102)) by @DamianReeves
+- *(agents)* Integrate AI agent runtime core and CLI providers (Wave A) ([#103](https://github.com/moonrockz/mission-control/pull/103)) by @DamianReeves
+- *(agents)* Integrate Wave B authoring actions and web UI (moonbase-wfh) ([#104](https://github.com/moonrockz/mission-control/pull/104)) by @DamianReeves
+
+### 📚 Documentation
+
+- *(openspec)* Propose AI agent enlistment campaign ([#101](https://github.com/moonrockz/mission-control/pull/101)) by @DamianReeves
+
+**Full changelog**: https://github.com/moonrockz/mission-control/compare/v0.11.0...v0.12.0
+
 ## [0.11.0] - 2026-12-08
 
 Mission Control 0.11.0 computes document, change, and workspace scores from one shared resource read model and fact-driven rule engine, adds a Knowledge **Rules** view to inspect active rule plans and merge layer decisions, introduces document reading time and browser voice narration, and publishes the pure `moonrockz/numerics` module for exact decimal arithmetic.
