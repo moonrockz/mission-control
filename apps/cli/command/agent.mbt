@@ -153,10 +153,10 @@ fn resolve_agent_target_dto(
       Some(RulePackTarget(workspace_id~, pack_path~))
     Some(ExplicitDto(dto)) => Some(dto)
     Some(BarePathSpec(raw)) =>
-      match action {
-        Some("author-rego-rule") =>
+      match action.bind(@core.AuthoringAction::parse) {
+        Some(AuthorRegoRule) =>
           Some(RulePackTarget(workspace_id~, pack_path=raw))
-        Some("author-data-dictionary") =>
+        Some(AuthorDataDictionary) =>
           Some(DictionaryTarget(workspace_id~, graph_id=Some(raw)))
         _ => Some(DocumentPath(workspace_id~, path=raw))
       }
@@ -731,7 +731,8 @@ async fn agent_apply(
     StaleConflict(..)
     | BlockedByVerification(..)
     | NotFound(..)
-    | OutOfScope(..) => false
+    | OutOfScope(..)
+    | ApplyFailed(..) => false
   }
   match request.instance.format {
     Jsonl =>
@@ -772,6 +773,10 @@ async fn agent_apply(
           )
         NotFound(reason~) =>
           (host.write)(Stderr("mission-control: proposal not found: \{reason}"))
+        ApplyFailed(reason~) =>
+          (host.write)(
+            Stderr("mission-control: proposal apply failed: \{reason}"),
+          )
       }
   }
   {

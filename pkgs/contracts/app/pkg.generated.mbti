@@ -975,6 +975,7 @@ pub(all) enum ApplyAgentProposalReply {
   AlreadyApplied(proposal_id~ : String, target_path~ : String)
   NotFound(reason~ : String)
   OutOfScope(target_path~ : String, reason~ : String)
+  ApplyFailed(reason~ : String)
 }
 pub fn ApplyAgentProposalReply::equal(Self, Self) -> Bool
 pub fn ApplyAgentProposalReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError

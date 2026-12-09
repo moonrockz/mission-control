@@ -26,7 +26,7 @@ pub(all) enum AgentActionTargetDto {
 pub impl ToJson for AgentActionTargetDto with fn to_json(self) {
   match self {
     WorkspaceTarget(workspace_id~) =>
-      { "Workspace": { "workspace_id": Json::string(workspace_id) } }
+      { "WorkspaceTarget": { "workspace_id": Json::string(workspace_id) } }
     DocumentPath(workspace_id~, path~) =>
       {
         "DocumentPath": {
@@ -36,7 +36,7 @@ pub impl ToJson for AgentActionTargetDto with fn to_json(self) {
       }
     ResourceTarget(workspace_id~, resource_id~) =>
       {
-        "ResourceId": {
+        "ResourceTarget": {
           "workspace_id": Json::string(workspace_id),
           "resource_id": Json::string(resource_id),
         },
@@ -92,9 +92,9 @@ pub impl @json.FromJson for AgentActionTargetDto with fn from_json(json, path) {
   guard json is Object(outer) && outer.length() == 1 else {
     raise path.error("expected single-key AgentActionTargetDto object")
   }
-  match outer.get("Workspace") {
+  match outer.get("WorkspaceTarget") {
     Some(Object(b)) => {
-      let p = path.add_key("Workspace")
+      let p = path.add_key("WorkspaceTarget")
       return WorkspaceTarget(workspace_id=agent_req_str(b, p, "workspace_id"))
     }
     _ => ()
@@ -109,9 +109,9 @@ pub impl @json.FromJson for AgentActionTargetDto with fn from_json(json, path) {
     }
     _ => ()
   }
-  match outer.get("ResourceId") {
+  match outer.get("ResourceTarget") {
     Some(Object(b)) => {
-      let p = path.add_key("ResourceId")
+      let p = path.add_key("ResourceTarget")
       return ResourceTarget(
         workspace_id=agent_req_str(b, p, "workspace_id"),
         resource_id=agent_req_str(b, p, "resource_id"),
@@ -687,6 +687,7 @@ pub(all) enum ApplyAgentProposalReply {
   AlreadyApplied(proposal_id~ : String, target_path~ : String)
   NotFound(reason~ : String)
   OutOfScope(target_path~ : String, reason~ : String)
+  ApplyFailed(reason~ : String)
 }
 
 ///|
@@ -750,6 +751,8 @@ pub impl ToJson for ApplyAgentProposalReply with fn to_json(self) {
           "reason": Json::string(reason),
         },
       }
+    ApplyFailed(reason~) =>
+      { "ApplyFailed": { "reason": Json::string(reason) } }
   }
 }
 
@@ -820,6 +823,13 @@ pub impl @json.FromJson for ApplyAgentProposalReply with fn from_json(
         target_path=agent_req_str(b, p, "target_path"),
         reason=agent_req_str(b, p, "reason"),
       )
+    }
+    _ => ()
+  }
+  match outer.get("ApplyFailed") {
+    Some(Object(b)) => {
+      let p = path.add_key("ApplyFailed")
+      return ApplyFailed(reason=agent_req_str(b, p, "reason"))
     }
     _ => ()
   }

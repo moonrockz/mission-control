@@ -78,7 +78,7 @@ async fn wait_for_authoring_turn(
 
 ///|
 async test "list_agent_actions lists all built-in recipes and pre-turn rejects escaping symlinks and malformed UTF-8" {
-  // Symlink creation and planted `/bin/sh` scripts are POSIX-only; Windows uses native fixtures.
+  // Planted `/bin/sh` provider scripts and POSIX symlinks require a POSIX host.
   guard !(@async.platform is Windows) else { return }
   with_place(async fn(place) {
     let bin_dir = "\{place.folder}/bin"
@@ -227,7 +227,7 @@ async test "list_agent_actions lists all built-in recipes and pre-turn rejects e
 
 ///|
 async test "author-document verifies, applies atomically, refuses stale edits, out-of-scope proposals, failed verification, and parent symlink swaps" {
-  // Planted `/bin/sh` scripts and symlink swaps are POSIX-only; Windows uses native fixtures.
+  // Planted `/bin/sh` provider scripts and POSIX symlink swaps require a POSIX host.
   guard !(@async.platform is Windows) else { return }
   with_place(async fn(place) {
     let bin_dir = "\{place.folder}/bin"
@@ -415,20 +415,17 @@ async test "author-document verifies, applies atomically, refuses stale edits, o
       })
       let detail_oos = wait_for_authoring_turn(running, s_oos.session_id)
       let prop_oos = detail_oos.turns[0].proposals[0]
-      guard prop_oos.admission is BlockedByVerification(reason~) else {
+      guard prop_oos.admission is BlockedByVerification(..) else {
         fail("expected BlockedByVerification for out-of-scope proposal")
       }
-      assert_true(reason.contains("OutOfScope"))
       let apply_oos = running.call(@app.apply_agent_proposal, {
         session_id: s_oos.session_id,
         turn_id: s_oos.turn_id,
         proposal_id: prop_oos.proposal_id,
         expected_fingerprint: prop_oos.base_fingerprint,
       })
-      guard apply_oos is BlockedByVerification(..) else {
-        fail(
-          "expected BlockedByVerification on apply, got \{@debug.to_string(apply_oos)}",
-        )
+      guard apply_oos is OutOfScope(..) else {
+        fail("expected OutOfScope on apply, got \{@debug.to_string(apply_oos)}")
       }
 
       // Scenario D: Failed Rego syntax verification blocks apply cleanly.
@@ -530,7 +527,7 @@ async test "author-document verifies, applies atomically, refuses stale edits, o
 
 ///|
 async test "synchronized two-instance apply contention and mid-apply crash recovery commit at most one ProposalApplied" {
-  // Planted `/bin/sh` scripts are POSIX-only; Windows uses native fixtures.
+  // Planted `/bin/sh` provider scripts require a POSIX host.
   guard !(@async.platform is Windows) else { return }
   with_place(async fn(place) {
     let bin_dir = "\{place.folder}/bin"
@@ -618,27 +615,9 @@ async test "synchronized two-instance apply contention and mid-apply crash recov
         _ => fail("expected simulated crash error")
       }
       assert_true(saw_crash)
-      // Verify file already has v2 on disk while stream is in Applying state.
+      // Verify file already has v2 on disk; inspecting via read_agent_session
+      // automatically reconciles Applying -> Applied with exactly one ProposalApplied!
       assert_eq(@fs.read_file("\{ws_dir}/docs/guide.md").text(), "# Guide v2\n")
-      let mid = running.call(@app.read_agent_session, {
-        session_id: started.session_id,
-        after_sequence: None,
-      })
-      assert_eq(mid.turns[0].proposals[0].admission, Applying)
-
-      // Retry after crash recovers idempotently and commits ProposalApplied once.
-      let recovered = running.call(@app.apply_agent_proposal, {
-        session_id: started.session_id,
-        turn_id: started.turn_id,
-        proposal_id: prop.proposal_id,
-        expected_fingerprint: prop.base_fingerprint,
-      })
-      guard recovered is Applied(target_path~, ..) else {
-        fail(
-          "expected Applied on crash recovery, got \{@debug.to_string(recovered)}",
-        )
-      }
-      assert_eq(target_path, "docs/guide.md")
       let after_rec = running.call(@app.read_agent_session, {
         session_id: started.session_id,
         after_sequence: Some(0L),
@@ -649,6 +628,19 @@ async test "synchronized two-instance apply contention and mid-apply crash recov
         .filter(e => e.payload is ProposalApplied(..))
         .count()
       assert_eq(applied_event_count, 1)
+
+      // Subsequent retry returns AlreadyApplied idempotently.
+      let retry_after = running.call(@app.apply_agent_proposal, {
+        session_id: started.session_id,
+        turn_id: started.turn_id,
+        proposal_id: prop.proposal_id,
+        expected_fingerprint: prop.base_fingerprint,
+      })
+      guard retry_after is AlreadyApplied(..) else {
+        fail(
+          "expected AlreadyApplied after auto-recovery, got \{@debug.to_string(retry_after)}",
+        )
+      }
     })
 
     // Part 2: Synchronized two-instance apply contention under workspace lockfile.
@@ -743,7 +735,7 @@ async test "synchronized two-instance apply contention and mid-apply crash recov
 
 ///|
 async test "WorkspaceWrite and IsolatedWorktree manifest diffs isolate turn changes from untouched dirty files" {
-  // Planted `/bin/sh` scripts are POSIX-only; Windows uses native fixtures.
+  // Planted `/bin/sh` provider scripts require a POSIX host.
   guard !(@async.platform is Windows) else { return }
   with_place(async fn(place) {
     let bin_dir = "\{place.folder}/bin"
@@ -853,6 +845,317 @@ async test "WorkspaceWrite and IsolatedWorktree manifest diffs isolate turn chan
       )
       assert_true(v_wt.checks.iter().any(c => c.path == Some("wt_new.md")))
       assert_false(v_wt.checks.iter().any(c => c.path == Some("dirty.md")))
+    })
+  })
+}
+
+///|
+async test "exclusive staging skips planted symlink at .new-1, preserves executable mode, and real git worktree isolates dirty main checkout" {
+  // Planted `/bin/sh` scripts, symlinks, and POSIX chmod bits require a POSIX host.
+  guard !(@async.platform is Windows) else { return }
+  with_place(async fn(place) {
+    let bin_dir = "\{place.folder}/bin"
+    let user_cfg = "\{place.folder}/user-config"
+    @fs.mkdir(user_cfg, recursive=true, allow_exist=true)
+    @fs.write_file(
+      "\{user_cfg}/mission-control.toml",
+      @utf8.encode("[agents]\nmax_mutation_policy = \"workspace-write\"\n"),
+      create_mode=CreateOrTruncate,
+    )
+    let ws_dir = place.make("git-ws")
+    let outside_dir = place.make("outside")
+    @fs.write_file(
+      "\{outside_dir}/pwned.txt",
+      @utf8.encode("UNTOUCHED"),
+      create_mode=CreateOrTruncate,
+    )
+    @fs.mkdir("\{ws_dir}/docs", recursive=true, allow_exist=true)
+    @fs.write_file(
+      "\{ws_dir}/docs/script.md",
+      @utf8.encode("# Script v1\n"),
+      create_mode=CreateOrTruncate,
+      permission=0o755,
+    )
+    // Plant a malicious symlink right at the first sibling staging name `.new-1`!
+    let _ = @process.run("ln", [
+      "-s",
+      "\{outside_dir}/pwned.txt",
+      "\{ws_dir}/docs/script.md.new-1",
+    ])
+    // Initialize a real Git repo with one commit, one dirty file in main checkout,
+    // and one real `git worktree add` checkout!
+    let git_env : Map[String, String] = Map([
+      ("GIT_AUTHOR_NAME", "Test"),
+      ("GIT_AUTHOR_EMAIL", "test@example.com"),
+      ("GIT_COMMITTER_NAME", "Test"),
+      ("GIT_COMMITTER_EMAIL", "test@example.com"),
+      ("GIT_CONFIG_NOSYSTEM", "1"),
+      ("GIT_CONFIG_GLOBAL", "/dev/null"),
+    ])
+    ignore(
+      @process.collect_output(
+        "git",
+        ["-C", ws_dir, "init", "-b", "main"],
+        extra_env=git_env,
+        inherit_env=true,
+      ),
+    )
+    ignore(
+      @process.collect_output(
+        "git",
+        ["-C", ws_dir, "add", "docs/script.md"],
+        extra_env=git_env,
+        inherit_env=true,
+      ),
+    )
+    ignore(
+      @process.collect_output(
+        "git",
+        ["-C", ws_dir, "commit", "-m", "initial"],
+        extra_env=git_env,
+        inherit_env=true,
+      ),
+    )
+    let real_wt = "\{place.folder}/real-git-wt"
+    ignore(
+      @process.collect_output(
+        "git",
+        ["-C", ws_dir, "worktree", "add", "-b", "agent-wt", real_wt],
+        extra_env=git_env,
+        inherit_env=true,
+      ),
+    )
+    // Main checkout now has a pre-existing dirty/untracked file NOT present in `real_wt`!
+    @fs.write_file(
+      "\{ws_dir}/main-only-dirty.md",
+      @utf8.encode("dirty in main checkout only\n"),
+      create_mode=CreateOrTruncate,
+    )
+
+    let prop_json = Json::object({
+      "path": Json::string("docs/script.md"),
+      "summary": Json::string("Update script v2"),
+      "content": Json::string("# Script v2\n"),
+    }).stringify()
+    ignore(
+      write_planted_agent_script(
+        bin_dir,
+        "claude",
+        fake_claude_proposal_script(prop_json),
+      ),
+    )
+    let codex_wt_script = "#!/bin/sh\n" +
+      "if [ \"$1\" = \"--version\" ]; then echo 'codex-cli 0.174.0'; exit 0; fi\n" +
+      "if [ \"$1\" = \"exec\" ] && [ \"$2\" = \"--help\" ]; then echo 'exec -s -C --ignore-rules --json --worktree resume'; exit 0; fi\n" +
+      "printf '%s' 'new file in real git worktree\n' > \"\{real_wt}/wt-only.md\"\n" +
+      "echo '{\"type\":\"thread.started\",\"thread_id\":\"th-real-wt\",\"worktree_path\":\"\{real_wt}\"}'\n" +
+      "echo '{\"type\":\"item.completed\",\"item\":{\"id\":\"m1\",\"type\":\"agent_message\",\"text\":\"done\"}}'\n" +
+      "echo '{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":10,\"output_tokens\":5}}'\n"
+    ignore(write_planted_agent_script(bin_dir, "codex", codex_wt_script))
+
+    let env_vars : ReadOnlyArray[(String, String)] = [
+      ("PATH", "\{bin_dir}:/usr/bin:/bin"),
+      ("HOME", place.folder),
+    ]
+    let place = {
+      ..place,
+      machine: {
+        ..place.machine,
+        host_env: {
+          platform: test_platform(),
+          system_config_dir: None,
+          user_config_dir: Some(@core.FolderPath(user_cfg, test_platform())),
+          env_vars,
+        },
+      },
+    }
+    place.serve(place.options(), (running, _) => {
+      // 1. Exclusive staging skips `.new-1` symlink, never writes outside root, preserves +x!
+      let s1 = running.call(@app.start_agent_session, {
+        provider_id: Some("claude"),
+        workspace_id: ws_dir,
+        prompt: "Update script.md",
+        mutation_policy: Some(ReadOnly),
+        model: None,
+        action: Some("author-document"),
+        target: Some(DocumentPath(workspace_id=ws_dir, path="docs/script.md")),
+        client_request_id: None,
+      })
+      let d1 = wait_for_authoring_turn(running, s1.session_id)
+      let p1 = d1.turns[0].proposals[0]
+      assert_eq(p1.admission, Eligible)
+      let applied = running.call(@app.apply_agent_proposal, {
+        session_id: s1.session_id,
+        turn_id: s1.turn_id,
+        proposal_id: p1.proposal_id,
+        expected_fingerprint: p1.base_fingerprint,
+      })
+      guard applied is Applied(..) else {
+        fail("expected Applied, got \{@debug.to_string(applied)}")
+      }
+      assert_eq(@fs.read_file("\{outside_dir}/pwned.txt").text(), "UNTOUCHED")
+      assert_eq(
+        @fs.read_file("\{ws_dir}/docs/script.md").text(),
+        "# Script v2\n",
+      )
+      assert_true(@fs.can_execute("\{ws_dir}/docs/script.md"))
+
+      // 2. Real git worktree isolates turn changes without marking `main-only-dirty.md` as deleted!
+      let s2 = running.call(@app.start_agent_session, {
+        provider_id: Some("codex"),
+        workspace_id: ws_dir,
+        prompt: "Add file in real git worktree",
+        mutation_policy: Some(IsolatedWorktree),
+        model: None,
+        action: Some("general"),
+        target: Some(WorkspaceTarget(workspace_id=ws_dir)),
+        client_request_id: None,
+      })
+      let d2 = wait_for_authoring_turn(running, s2.session_id)
+      guard d2.turns[0].verification is Some(v2) else {
+        fail("expected manifest diff report for real git worktree")
+      }
+      assert_true(v2.checks.iter().any(c => c.path == Some("wt-only.md")))
+      assert_false(
+        v2.checks.iter().any(c => c.path == Some("main-only-dirty.md")),
+      )
+    })
+  })
+}
+
+///|
+async test "YAML rule pack failing fixture is blocked via shared loader and ResolveFindings enforces FindingRef fingerprint" {
+  // Planted `/bin/sh` provider scripts require a POSIX host.
+  guard !(@async.platform is Windows) else { return }
+  with_place(async fn(place) {
+    let bin_dir = "\{place.folder}/bin"
+    let ws_dir = place.make("workspace")
+    @fs.mkdir("\{ws_dir}/openspec/specs/auth", recursive=true, allow_exist=true)
+    @fs.mkdir("\{ws_dir}/rules/fixtures/bad", recursive=true, allow_exist=true)
+    let spec_text =
+      #|# Auth Spec
+      #|
+      #|## Requirements
+      #|
+      #|### Requirement: Session Login
+      #|Users can log in cleanly.
+      #|
+      #|#### Scenario: Happy login
+      #|- **WHEN** a user submits valid credentials
+      #|- **THEN** the system creates a session
+      #|
+    @fs.write_file(
+      "\{ws_dir}/openspec/specs/auth/spec.md",
+      @utf8.encode(spec_text),
+      create_mode=CreateOrTruncate,
+    )
+    // YAML rule pack whose test fixture intentionally fails!
+    @fs.write_file(
+      "\{ws_dir}/rules/fixtures/bad/index.md",
+      @utf8.encode("---\ntitle: Bad Fixture\n---\n\n# Bad Fixture\n"),
+      create_mode=CreateOrTruncate,
+    )
+    let pack_yaml =
+      #|id: team-pack
+      #|version: "0.1.0"
+      #|rules:
+      #|  - name: require-owner
+      #|    severity: error
+      #|    check:
+      #|      type: field-present
+      #|      field: owner
+      #|tests:
+      #|  - name: bad-fixture-expects-zero-errors
+      #|    fixture: fixtures/bad
+      #|    expect:
+      #|      errors: 0
+      #|
+    @fs.write_file(
+      "\{ws_dir}/rules/team.yaml",
+      @utf8.encode(pack_yaml),
+      create_mode=CreateOrTruncate,
+    )
+    let prop_pack = Json::object({
+      "path": Json::string("rules/team.yaml"),
+      "summary": Json::string("Keep failing fixture pack"),
+      "content": Json::string(pack_yaml),
+    }).stringify()
+    ignore(
+      write_planted_agent_script(
+        bin_dir,
+        "claude",
+        fake_claude_proposal_script(prop_pack),
+      ),
+    )
+    let env_vars : ReadOnlyArray[(String, String)] = [
+      ("PATH", "\{bin_dir}:/usr/bin:/bin"),
+      ("HOME", place.folder),
+    ]
+    let place = {
+      ..place,
+      machine: {
+        ..place.machine,
+        host_env: {
+          platform: test_platform(),
+          system_config_dir: None,
+          user_config_dir: None,
+          env_vars,
+        },
+      },
+    }
+    place.serve(place.options(), (running, _) => {
+      // 1. YAML pack with failing fixture MUST fail verification via shared loader!
+      let s_pack = running.call(@app.start_agent_session, {
+        provider_id: Some("claude"),
+        workspace_id: ws_dir,
+        prompt: "Check YAML rule pack",
+        mutation_policy: Some(ReadOnly),
+        model: None,
+        action: Some("author-rego-rule"),
+        target: Some(
+          RulePackTarget(workspace_id=ws_dir, pack_path="rules/team.yaml"),
+        ),
+        client_request_id: None,
+      })
+      let d_pack = wait_for_authoring_turn(running, s_pack.session_id)
+      let p_pack = d_pack.turns[0].proposals[0]
+      guard p_pack.admission is BlockedByVerification(..) else {
+        fail(
+          "expected BlockedByVerification for failing YAML pack fixture, got \{@debug.to_string(p_pack.admission)}",
+        )
+      }
+
+      // 2. ResolveFindings refuses a stale FindingRef document_fingerprint BEFORE launch!
+      let mut stale_refused = false
+      try
+        ignore(
+          running.call(@app.start_agent_session, {
+            provider_id: Some("claude"),
+            workspace_id: ws_dir,
+            prompt: "Resolve stale finding",
+            mutation_policy: Some(ReadOnly),
+            model: None,
+            action: Some("resolve-findings"),
+            target: Some(
+              FindingRef(
+                workspace_id=ws_dir,
+                document_path="openspec/specs/auth/spec.md",
+                document_fingerprint="fnv1a64:0000000000000000:1",
+                rule_id="openspec-requirement-no-shall",
+                part_id_or_ordinal="Requirement: Session Login",
+                occurrence_index=0,
+              ),
+            ),
+            client_request_id: None,
+          }),
+        )
+      catch {
+        Refused(msg) => stale_refused = msg.contains("Stale FindingRef")
+        other => fail("unexpected error: \{@debug.to_string(other)}")
+      } noraise {
+        _ => fail("expected Refused on stale FindingRef fingerprint")
+      }
+      assert_true(stale_refused)
     })
   })
 }

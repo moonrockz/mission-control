@@ -12,47 +12,57 @@ test "pack_authoring_context enforces exact UTF-8 byte boundary on Unicode targe
   // Multi-byte Unicode content ("世界" = 6 UTF-8 bytes, "🚀" = 4 UTF-8 bytes)
   let required = "Spec 世界 🚀"
   let prompt = "Improve clarity"
-  let baseline = @core.pack_authoring_context({
-    action_id: @core.agent_action_author_document,
-    target,
-    target_rel_path: "docs/spec.md",
-    prompt,
-    required_content: required,
-    optional_sections: [],
-    budget_bytes: 65_536,
-    include_proposal_schema: true,
-  })
-  let exact_budget = baseline.used_bytes
+  let rel = @core.AuthoringRelPath("docs/spec.md", Linux)
+  let baseline = @core.pack_authoring_context(
+    @core.AuthoringContextInput(
+      action=AuthorDocument,
+      target~,
+      target_rel_path=rel,
+      prompt~,
+      required_content=required,
+      optional_sections=[],
+      budget_bytes=65_536,
+      include_proposal_schema=true,
+    ),
+  )
+  let exact_budget = baseline.used_bytes()
 
   // Exactly at budget -> succeeds with optional section omitted cleanly.
-  let at_budget = @core.pack_authoring_context({
-    action_id: @core.agent_action_author_document,
-    target,
-    target_rel_path: "docs/spec.md",
-    prompt,
-    required_content: required,
-    optional_sections: [
-      { name: "surrounding-outline", content: "Extra context bytes", },
-    ],
-    budget_bytes: exact_budget,
-    include_proposal_schema: true,
-  })
-  assert_eq(at_budget.used_bytes, exact_budget)
-  assert_eq(at_budget.omitted_sections, ["surrounding-outline"])
-  assert_true(at_budget.output_schema is Some(_))
+  let at_budget = @core.pack_authoring_context(
+    @core.AuthoringContextInput(
+      action=AuthorDocument,
+      target~,
+      target_rel_path=rel,
+      prompt~,
+      required_content=required,
+      optional_sections=[
+        @core.ContextSection(
+          name="surrounding-outline",
+          content="Extra context bytes",
+        ),
+      ],
+      budget_bytes=exact_budget,
+      include_proposal_schema=true,
+    ),
+  )
+  assert_eq(at_budget.used_bytes(), exact_budget)
+  assert_eq(at_budget.omitted_sections(), ["surrounding-outline"])
+  assert_true(at_budget.output_schema() is Some(_))
 
   // One UTF-8 byte over budget -> deterministic ContextBudgetExceeded.
   let over_err : @core.ContextPackError? = try {
-    let _ = @core.pack_authoring_context({
-      action_id: @core.agent_action_author_document,
-      target,
-      target_rel_path: "docs/spec.md",
-      prompt,
-      required_content: required,
-      optional_sections: [],
-      budget_bytes: exact_budget - 1,
-      include_proposal_schema: true,
-    })
+    let _ = @core.pack_authoring_context(
+      @core.AuthoringContextInput(
+        action=AuthorDocument,
+        target~,
+        target_rel_path=rel,
+        prompt~,
+        required_content=required,
+        optional_sections=[],
+        budget_bytes=exact_budget - 1,
+        include_proposal_schema=true,
+      ),
+    )
     None
   } catch {
     e => Some(e)
@@ -66,6 +76,21 @@ test "pack_authoring_context enforces exact UTF-8 byte boundary on Unicode targe
       ),
     ),
   )
+  // Non-positive budget raises InvalidBudget instead of silently defaulting.
+  let bad_budget : @core.ContextPackError? = try {
+    let _ = @core.AuthoringContextInput(
+      action=AuthorDocument,
+      target~,
+      target_rel_path=rel,
+      prompt~,
+      required_content=required,
+      budget_bytes=0,
+    )
+    None
+  } catch {
+    e => Some(e)
+  }
+  assert_eq(bad_budget, Some(@core.InvalidBudget(0)))
 }
 
 ///|
@@ -77,15 +102,15 @@ test "extract_single_file_proposal enforces bounds, single-file schema, lexical 
     "summary": "Clarify requirement",
   }
   let ok = @core.extract_single_file_proposal(Some(ok_json), "")
-  assert_eq(ok.path, "docs/spec.md")
-  assert_eq(ok.summary, "Clarify requirement")
-  assert_true(ok.content_digest.has_prefix("fnv1a64:"))
+  assert_eq(ok.path().as_str(), "docs/spec.md")
+  assert_eq(ok.summary(), "Clarify requirement")
+  assert_true(ok.content_digest().has_prefix("fnv1a64:"))
 
   // 2. Fallback to single fenced json block when structured_output is None
   let answer = "Here is the draft:\n```json\n{\"path\":\"docs/spec.md\",\"content\":\"# Fixed\\n\",\"summary\":\"Fix\"}\n```\n"
   let fb = @core.extract_single_file_proposal(None, answer)
-  assert_eq(fb.path, "docs/spec.md")
-  assert_eq(fb.content, "# Fixed\n")
+  assert_eq(fb.path().as_str(), "docs/spec.md")
+  assert_eq(fb.content(), "# Fixed\n")
 
   // 3. Reject multi-file edits array
   let multi_err : @core.ProposalParseError? = try {
@@ -121,40 +146,70 @@ test "extract_single_file_proposal enforces bounds, single-file schema, lexical 
   }
   assert_true(depth_err is Some(@core.DepthExceeded(..)))
 
-  // 6. Reject lexical traversal, .git, drive letters, and case-folded aliases
+  // 6. Reject lexical traversal, .git, ADS colons, Windows reserved names, and case-folded aliases
+  let auth_doc = @core.AuthoringRelPath("docs/spec.md", MacOs)
   for
     bad in [
-      "../escape.md", ".git/config", "sub/.GIT/hooks/pre-commit", "/etc/passwd",
-      "C:\\Windows\\win.ini", "\\\\server\\share\\file.md",
+      "../escape.md", ".git/config", "sub/.GIT/hooks/pre-commit", ".git./config",
+      "GIT~1/config", "docs/spec.md:ads", "/etc/passwd", "C:\\Windows\\win.ini",
+      "\\\\server\\share\\file.md",
     ] {
-    let res = @core.check_proposal_in_action_scope(
-      @core.agent_action_author_document,
-      "docs/spec.md",
-      bad,
-      MacOs,
-    )
-    assert_true(res is Err(_), msg=bad)
+    let rejected = try {
+      ignore(
+        @core.check_proposal_in_action_scope(
+          AuthorDocument,
+          auth_doc,
+          bad,
+          MacOs,
+        ),
+      )
+      false
+    } catch {
+      _ => true
+    }
+    assert_true(rejected, msg=bad)
+  }
+  for win_bad in ["docs/NUL", "docs/CON.md", "docs/spec.md.", "docs/spec.md "] {
+    let rejected = try {
+      ignore(@core.AuthoringRelPath(win_bad, Windows))
+      false
+    } catch {
+      @core.WindowsReservedOrTrailingSegment(_) => true
+      _ => false
+    }
+    assert_true(rejected, msg=win_bad)
   }
   // Case-folded alias rejected on case-insensitive hosts
-  assert_true(
-    @core.check_proposal_in_action_scope(
-      @core.agent_action_author_document,
-      "docs/spec.md",
-      "Docs/Spec.md",
-      MacOs,
+  let alias_err : @core.ScopeError? = try {
+    ignore(
+      @core.check_proposal_in_action_scope(
+        AuthorDocument,
+        auth_doc,
+        "Docs/Spec.md",
+        MacOs,
+      ),
     )
-    is Err(_),
-  )
+    None
+  } catch {
+    e => Some(e)
+  }
+  assert_true(alias_err is Some(@core.CaseAliasConflict(..)))
   // In-tree out-of-scope file rejected for AuthorRegoRule
-  assert_true(
-    @core.check_proposal_in_action_scope(
-      @core.agent_action_author_rego_rule,
-      "rules/team.rego",
-      "docs/spec.md",
-      Linux,
+  let auth_rego = @core.AuthoringRelPath("rules/team.rego", Linux)
+  let oos_err : @core.ScopeError? = try {
+    ignore(
+      @core.check_proposal_in_action_scope(
+        AuthorRegoRule,
+        auth_rego,
+        "docs/spec.md",
+        Linux,
+      ),
     )
-    is Err(_),
-  )
+    None
+  } catch {
+    e => Some(e)
+  }
+  assert_true(oos_err is Some(@core.DisallowedExtension(..)))
   // Lossless UTF-8 rejects malformed bytes while raw_byte_fingerprint hashes exact bytes
   assert_eq(@core.decode_lossless_utf8(b"\xff\xfe"), None)
   assert_eq(@core.decode_lossless_utf8(b"ok"), Some("ok"))
@@ -481,15 +536,20 @@ test "diff_checkout_manifests isolates turn changes from pre-existing dirty file
     ("untracked-new.md", "fnv1a64:0005:50"),
   ])
   let shared_diff = @core.diff_checkout_manifests(pre, post)
-  assert_eq(shared_diff.label, "observed workspace changes")
-  assert_eq(shared_diff.changes.length(), 4)
+  assert_eq(shared_diff.label(), "observed workspace changes")
+  assert_eq(shared_diff.origin(), ObservedWorkspaceChanges)
+  assert_eq(shared_diff.status(), Complete)
+  assert_eq(shared_diff.changes().length(), 4)
   assert_false(
-    shared_diff.changes
+    shared_diff
+    .changes()
     .iter()
     .any(c => @debug.to_string(c).contains("dirty-untouched.md")),
   )
   assert_true(
-    shared_diff.changes.contains(
+    shared_diff
+    .changes()
+    .contains(
       Renamed(
         from_path="old-name.md",
         to_path="new-name.md",
@@ -498,17 +558,19 @@ test "diff_checkout_manifests isolates turn changes from pre-existing dirty file
     ),
   )
   assert_true(
-    shared_diff.changes.contains(
-      Added(path="untracked-new.md", fingerprint="fnv1a64:0005:50"),
-    ),
+    shared_diff
+    .changes()
+    .contains(Added(path="untracked-new.md", fingerprint="fnv1a64:0005:50")),
   )
   assert_true(
-    shared_diff.changes.contains(
-      Deleted(path="removed.md", fingerprint="fnv1a64:0004:40"),
-    ),
+    shared_diff
+    .changes()
+    .contains(Deleted(path="removed.md", fingerprint="fnv1a64:0004:40")),
   )
   assert_true(
-    shared_diff.changes.contains(
+    shared_diff
+    .changes()
+    .contains(
       Modified(
         path="edited.md",
         before_fingerprint="fnv1a64:0002:20",
@@ -519,7 +581,160 @@ test "diff_checkout_manifests isolates turn changes from pre-existing dirty file
   let wt_diff = @core.diff_checkout_manifests(
     pre,
     post,
-    is_isolated_worktree=true,
+    origin=IsolatedWorktreeChanges,
+    status=Truncated(limit=2000),
   )
-  assert_eq(wt_diff.label, "isolated worktree changes")
+  assert_eq(wt_diff.label(), "isolated worktree changes")
+  assert_eq(wt_diff.status(), Truncated(limit=2000))
+}
+
+///|
+test "verify_document_overlay worked case computes exact 92.5 -> 93.75 delta = 1.25 and prevents bundle prefix collisions" {
+  let ws = authoring_test_ws()
+  let rn = (s : String) => @okf.RuleName(s) catch { _ => abort("valid rule") }
+  let pts = (s : String) => @okf.Points(s) catch { _ => abort("valid pts") }
+  let dec = (s : String) => {
+    @numerics.Decimal(s) catch {
+      _ => abort("valid dec")
+    }
+  }
+  // Custom rules reproducing the exact worked spec scenario:
+  // Part 1 starts at 90 (2.5pt EARS deduction + 7.5pt advisory), Part 2 at 95 (5pt advisory).
+  // Mean before = (90 + 95) / 2 = 92.5.
+  // Clearing the 2.5pt finding raises Part 1 to 92.5 -> mean after = (92.5 + 95) / 2 = 93.75, delta = 1.25.
+  let find_line = (doc : @okf.Document, needle : String) => {
+    let mut ln = 1
+    for raw in doc.text().split("\n") {
+      if raw.to_owned().contains(needle) {
+        return Some(ln)
+      }
+      ln += 1
+    }
+    None
+  }
+  let select_req_parts = (view : @view.ResourceView, _text : @text.DocumentText) => {
+    let keys : Array[@view.PartKey] = []
+    for p in view.outline().all_parts() {
+      if p.title() is Some(t) && t.has_prefix("Requirement:") {
+        keys.push(p.key())
+      }
+    }
+    if keys.is_empty() {
+      @okf.Selection::NotSelected
+    } else {
+      let rest : Array[@view.PartKey] = []
+      for i = 1; i < keys.length(); i = i + 1 {
+        rest.push(keys[i])
+      }
+      @okf.Selection::Parts(@okf.PartKeys(keys[0], rest=rest[:]))
+    }
+  }
+  let make_needle_rule = (
+    name : String,
+    needle : String,
+    message : String,
+    weight : String,
+  ) => {
+    @okf.Rule(rn(name), Warning, ctx => {
+      let out : Array[@okf.Issue] = []
+      for bundle in ctx.knowledge.bundles() {
+        for doc in bundle.documents() {
+          if find_line(doc, needle) is Some(line) {
+            out.push(@okf.Issue::at(bundle, doc, message, line~))
+          }
+        }
+      }
+      out
+    })
+    .with_weight(pts(weight))
+    .with_scored_parts(select_req_parts)
+  }
+  let r_ears_25 = make_needle_rule(
+    "worked-ears-deduction", "FIX_ME_EARS", "Requirement is not in EARS form", "2.5",
+  )
+  let r_part1_75 = make_needle_rule(
+    "worked-part1-note", "KEEP_PART1_75", "Part 1 advisory note", "7.5",
+  )
+  let r_part2_5 = make_needle_rule(
+    "worked-part2-note", "KEEP_PART2_5", "Part 2 advisory note", "5",
+  )
+  let worked_set = @okf.RuleSet("worked", [r_ears_25, r_part1_75, r_part2_5])
+  let empty_policy = @core.build_server_policy_layer(
+    @packs.KbSettings::empty(),
+    openspec=@openspec.OpenSpecProfile(),
+    dictionary=@core.DictionaryProfile(findings=[], audited_paths=[]),
+  )
+  let root_plan = @packs.RulePlan::merge([worked_set], empty_policy, [])
+  let before_doc =
+    #|# Worked Spec
+    #|
+    #|## Requirements
+    #|
+    #|### Requirement: First Part
+    #|WHEN triggered, the system SHALL handle FIX_ME_EARS and KEEP_PART1_75.
+    #|
+    #|#### Scenario: First
+    #|- **WHEN** triggered
+    #|- **THEN** handled
+    #|
+    #|### Requirement: Second Part
+    #|WHEN triggered, the system SHALL handle KEEP_PART2_5.
+    #|
+    #|#### Scenario: Second
+    #|- **WHEN** triggered
+    #|- **THEN** handled
+    #|
+  let after_doc = before_doc.replace(old="FIX_ME_EARS", new="CLEAN_EARS")
+  let target_path = "openspec/specs/worked/spec.md"
+  let snap = @core.OverlayBundleSnapshot(
+    root_rel="openspec",
+    label="openspec",
+    files=[
+      (target_path, before_doc),
+      ("openspec/README.md", "# Bundle Readme\n"),
+    ],
+    plan=root_plan,
+  )
+  let outcome = @core.verify_document_overlay(
+    workspace=ws,
+    target_rel_path=target_path,
+    proposed_content=after_doc,
+    root_plan~,
+    bundles=[snap],
+  )
+  assert_eq(outcome.admission, Eligible)
+  guard outcome.report.score_delta is Some(sd) else {
+    fail("expected exact worked ScoreDelta")
+  }
+  assert_eq(sd.before, "92.5")
+  assert_eq(sd.after, "93.75")
+  assert_eq(sd.delta, "1.25")
+  assert_eq(sd.resolved_findings, 1)
+  assert_eq(sd.new_findings, 0)
+
+  // Verify action-specific ResolveFindings packer embeds exact finding weight and excerpt.
+  let finding_ctx = @core.ResolvedFindingContext(
+    rule_id="worked-ears-deduction",
+    part_label="Requirement: First Part",
+    message="Requirement is not in EARS form",
+    points=dec("2.5"),
+    line=Some(6),
+    part_excerpt="6: WHEN triggered, the system SHALL handle FIX_ME_EARS.",
+  )
+  let packed = @core.pack_resolve_findings_context(
+    target=FindingRef(
+      workspace_id=ws.to_string(),
+      document_path=target_path,
+      document_fingerprint="fnv1a64:1:10",
+      rule_id="worked-ears-deduction",
+      part_id_or_ordinal="Requirement: First Part",
+      occurrence_index=0,
+    ),
+    target_rel_path=@core.AuthoringRelPath(target_path, Linux),
+    prompt="Resolve finding",
+    finding=finding_ctx,
+    full_document=before_doc,
+  )
+  assert_true(packed.system_context().contains("2.5 points"))
+  assert_true(packed.system_context().contains("FIX_ME_EARS"))
 }

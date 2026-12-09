@@ -239,6 +239,7 @@ test "Wave A StartAgentSessionRequest decodes without action/target and authorin
     AlreadyApplied(proposal_id="prop-1", target_path="docs/spec.md"),
     NotFound(reason="Proposal not found"),
     OutOfScope(target_path="README.md", reason="Outside bound rule-pack scope"),
+    ApplyFailed(reason="Disk full while staging file"),
   ]
   for r in replies {
     let encoded_r = r.to_json()

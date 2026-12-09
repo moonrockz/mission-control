@@ -1454,10 +1454,11 @@ async fn App::read_agent_session(
     if l.version is None {
       raise Refusal("Agent session '\{sid}' was not found.")
     }
-    match self.agents.reconcile_ownership(store, sid, l) {
+    let after_owner = match self.agents.reconcile_ownership(store, sid, l) {
       Recovered(next_l) => next_l
       _ => l
     }
+    self.reconcile_applying_proposals(store, sid, after_owner)
   }
   let turns = loaded.transcript
     .turns()
@@ -1863,16 +1864,29 @@ async fn App::start_agent_session(
   let working_dir = @agents_core.WorkingDir(ws_folder.to_string()) catch {
     err => raise Refusal("Invalid working directory: \{@debug.to_string(err)}")
   }
-  let action_id_str = request.action.unwrap_or(@core.agent_action_general)
-  let action_id = @agents_core.ActionId(action_id_str) catch {
+  let action_id_str = request.action.unwrap_or(
+    @core.AuthoringAction::General.as_id(),
+  )
+  let action = match @core.AuthoringAction::parse(action_id_str) {
+    Some(a) => a
+    None => raise Refusal("Unknown agent authoring action '\{action_id_str}'.")
+  }
+  let action_id = @agents_core.ActionId(action.as_id()) catch {
     err => raise Refusal("Invalid action id: \{@debug.to_string(err)}")
   }
   let target_dto : @app.AgentActionTargetDto = request.target.unwrap_or(
     WorkspaceTarget(workspace_id~),
   )
   let subject_target = subject_ref_from_target_dto(target_dto, workspace_id)
-  let (context, authoring_snap) = prepare_authoring_turn(
-    action_id_str, subject_target, target_dto, prompt, workspace_id, ws_folder, mutation_policy,
+  let (context, authoring_snap) = self.prepare_authoring_turn(
+    action,
+    subject_target,
+    target_dto,
+    prompt,
+    workspace_id,
+    ws_folder,
+    mutation_policy,
+    None,
     advisory_paths,
   )
   // Serialize start idempotency lookup + initial session commit so concurrent
@@ -2057,18 +2071,23 @@ async fn App::send_agent_turn(
     None => None
   }
   let action_id_str = loaded.state.action_id().as_string()
+  let action = match @core.AuthoringAction::parse(action_id_str) {
+    Some(a) => a
+    None => raise Refusal("Unknown agent authoring action '\{action_id_str}'.")
+  }
   let subject_target : @agents_core.SubjectRef = loaded.state
     .target()
     .unwrap_or(Workspace(workspace_id~))
   let target_dto = target_dto_from_subject_ref(subject_target)
-  let (context, authoring_snap) = prepare_authoring_turn(
-    action_id_str,
+  let (context, authoring_snap) = self.prepare_authoring_turn(
+    action,
     subject_target,
     target_dto,
     prompt,
     workspace_id,
     ws_folder,
     loaded.state.mutation_policy(),
+    loaded.state.worktree_binding(),
     advisory_paths,
   )
   let (after_turn, turn_events) = self.agents.commit_command(

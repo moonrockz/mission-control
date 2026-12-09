@@ -26,32 +26,58 @@ pub extend AuthoringVerificationOutcome with Eq::{not_equal, equal}
 pub extend AuthoringVerificationOutcome with @debug.Debug::{to_repr}
 
 ///|
-/// Normalized finding key independent of raw line number so moved findings
-/// match cleanly across edits.
-fn finding_identity_key(f : @app.WireScoreFinding) -> String {
-  let doc = f.document_path.unwrap_or("")
-  "\{f.rule}|\{doc}|\{f.message}"
+/// Normalized finding key `(rule_id, subject_key, message)` independent of raw
+/// line numbers so moved findings within the same part match cleanly across
+/// edits while findings moving to a different part are distinguished.
+fn finding_identity_key(
+  subject_key : String,
+  f : @app.WireScoreFinding,
+) -> String {
+  "\{f.rule}|\{subject_key}|\{f.message}"
 }
 
 ///|
-fn count_finding_keys(
-  findings : ReadOnlyArray[@app.WireScoreFinding],
-) -> Map[String, Int32] {
+fn count_reply_finding_keys(reply : @app.ScorecardReply) -> Map[String, Int32] {
   let counts : Map[String, Int32] = Map([])
-  for f in findings {
-    let k = finding_identity_key(f)
-    counts[k] = counts.get(k).unwrap_or(0) + 1
+  // Track exact finding occurrences already attributed to a scored part entry
+  // so document-level findings are counted symmetrically without double-counting.
+  let entry_seen : Map[String, Int32] = Map([])
+  let exact_key = (f : @app.WireScoreFinding) => {
+    let ln = match f.line {
+      Some(l) => l.to_string()
+      None => "-"
+    }
+    "\{f.rule}|\{ln}|\{f.message}"
+  }
+  for entry in reply.entries {
+    for f in entry.findings {
+      let k = finding_identity_key(entry.label, f)
+      counts[k] = counts.get(k).unwrap_or(0) + 1
+      let ek = exact_key(f)
+      entry_seen[ek] = entry_seen.get(ek).unwrap_or(0) + 1
+    }
+  }
+  for f in reply.findings {
+    let ek = exact_key(f)
+    let rem = entry_seen.get(ek).unwrap_or(0)
+    if rem > 0 {
+      entry_seen[ek] = rem - 1
+    } else {
+      let subject = f.document_path.unwrap_or("")
+      let k = finding_identity_key(subject, f)
+      counts[k] = counts.get(k).unwrap_or(0) + 1
+    }
   }
   counts
 }
 
 ///|
 fn diff_finding_multisets(
-  before : ReadOnlyArray[@app.WireScoreFinding],
-  after : ReadOnlyArray[@app.WireScoreFinding],
+  before : @app.ScorecardReply,
+  after : @app.ScorecardReply,
 ) -> (Int32, Int32) {
-  let b_map = count_finding_keys(before)
-  let a_map = count_finding_keys(after)
+  let b_map = count_reply_finding_keys(before)
+  let a_map = count_reply_finding_keys(after)
   let mut resolved = 0
   b_map.each((k, b_cnt) => {
     let a_cnt = a_map.get(k).unwrap_or(0)
@@ -67,6 +93,102 @@ fn diff_finding_multisets(
     }
   })
   (resolved, added)
+}
+
+///|
+/// Pure helper resolving a `FindingRef` against a document's `ScorecardReply`
+/// and raw text, returning the exact matching `ResolvedFindingContext` (or
+/// `None` if no matching finding occurrence exists).
+pub fn resolve_finding_ref_in_scorecard(
+  reply : @app.ScorecardReply,
+  document_text : String,
+  rule_id~ : String,
+  part_id_or_ordinal~ : String,
+  occurrence_index~ : Int32,
+) -> ResolvedFindingContext? {
+  if occurrence_index < 0 {
+    return None
+  }
+  let lines = document_text.split("\n").map(l => l.to_owned()).collect()
+  let extract_excerpt = (line_opt : Int32?) => {
+    match line_opt {
+      Some(ln) if ln >= 1 && !lines.is_empty() => {
+        let idx = ln - 1
+        let start = if idx >= 3 { idx - 3 } else { 0 }
+        let end_excl = if idx + 6 < lines.length() {
+          idx + 6
+        } else {
+          lines.length()
+        }
+        let sb = StringBuilder()
+        for i = start; i < end_excl; i = i + 1 {
+          sb.write_string("\{i + 1}: \{lines[i]}\n")
+        }
+        sb.to_string()
+      }
+      _ => document_text
+    }
+  }
+  // 1. Try matching by entry label or 0-based/1-based ordinal in `reply.entries`.
+  let mut matched_part : @app.WireScorecardEntry? = None
+  for idx = 0; idx < reply.entries.length(); idx = idx + 1 {
+    let entry = reply.entries[idx]
+    if entry.label == part_id_or_ordinal ||
+      idx.to_string() == part_id_or_ordinal ||
+      (idx + 1).to_string() == part_id_or_ordinal {
+      matched_part = Some(entry)
+      break
+    }
+  }
+  match matched_part {
+    Some(entry) => {
+      let mut seen = 0
+      for f in entry.findings {
+        if f.rule == rule_id {
+          if seen == occurrence_index {
+            let line_opt = match f.line {
+              Some(l) => Some(l)
+              None => entry.line
+            }
+            return Some(
+              ResolvedFindingContext(
+                rule_id=f.rule,
+                part_label=entry.label,
+                message=f.message,
+                points=f.points,
+                line=line_opt,
+                part_excerpt=extract_excerpt(line_opt),
+              ),
+            )
+          }
+          seen += 1
+        }
+      }
+    }
+    None => ()
+  }
+  // 2. Fallback to document-level findings when part_id_or_ordinal is empty or "document".
+  if part_id_or_ordinal.is_empty() || part_id_or_ordinal == "document" {
+    let mut seen = 0
+    for f in reply.findings {
+      if f.rule == rule_id {
+        if seen == occurrence_index {
+          return Some(
+            ResolvedFindingContext(
+              rule_id=f.rule,
+              part_label="document",
+              message=f.message,
+              points=f.points,
+              line=f.line,
+              part_excerpt=extract_excerpt(f.line),
+            ),
+          )
+        }
+        seen += 1
+      }
+    }
+  }
+  None
 }
 
 ///|
@@ -90,6 +212,16 @@ pub fn OverlayBundleSnapshot::OverlayBundleSnapshot(
 }
 
 ///|
+fn canonical_bundle_file_path(root_rel : String, raw_path : String) -> String {
+  let prefix = if root_rel.is_empty() { "" } else { "\{root_rel}/" }
+  if prefix.is_empty() || raw_path.has_prefix(prefix) {
+    raw_path
+  } else {
+    "\{prefix}\{raw_path}"
+  }
+}
+
+///|
 fn overlay_bundle_files(
   snap : OverlayBundleSnapshot,
   edited_rel : String?,
@@ -99,25 +231,19 @@ fn overlay_bundle_files(
   let mut replaced = false
   let prefix = if snap.root_rel.is_empty() { "" } else { "\{snap.root_rel}/" }
   for pair in snap.files {
-    let full_rel = if prefix.is_empty() || pair.0.has_prefix(prefix) {
-      pair.0
-    } else {
-      "\{prefix}\{pair.0}"
-    }
+    let full_rel = canonical_bundle_file_path(snap.root_rel, pair.0)
     match (edited_rel, edited_content) {
-      (Some(target), Some(new_text)) if full_rel == target || pair.0 == target => {
-        out.push((pair.0, new_text))
+      (Some(target), Some(new_text)) if full_rel == target => {
+        out.push((full_rel, new_text))
         replaced = true
       }
-      _ => out.push(pair)
+      _ => out.push((full_rel, pair.1))
     }
   }
   match (edited_rel, edited_content) {
     (Some(target), Some(new_text)) if !replaced =>
-      if prefix.is_empty() {
+      if prefix.is_empty() || target.has_prefix(prefix) {
         out.push((target, new_text))
-      } else if target.has_prefix(prefix) {
-        out.push((target[prefix.length():].to_owned(), new_text))
       }
     _ => ()
   }
@@ -129,12 +255,13 @@ fn build_scoring_bundle_from_files(
   snap : OverlayBundleSnapshot,
   files : Array[(String, String)],
   override_plan : @packs.RulePlan?,
-) -> ScoringBundleInput {
+  lexicon : @ears.Lexicon?,
+) -> Result[ScoringBundleInput, String] {
   let set = @okf.DocumentSet::of_texts(files[:]) catch {
-    _ =>
-      @okf.DocumentSet::of_texts([]) catch {
-        _ => abort("empty document set is valid")
-      }
+    err =>
+      return Err(
+        "Failed constructing overlay DocumentSet for bundle '\{snap.root_rel}': \{@debug.to_string(err)}",
+      )
   }
   let label_str = if snap.label.is_empty() { "." } else { snap.label }
   let label = @okf.BundleLabel(label_str) catch {
@@ -151,10 +278,10 @@ fn build_scoring_bundle_from_files(
     }
   }
   let bundle = @okf.load_bundle(set, root~, label~, profiles=[
-    @openspec.OpenSpecProfile(),
+    @openspec.OpenSpecProfile(lexicon?),
   ])
   let plan = override_plan.unwrap_or(snap.plan)
-  ScoringBundleInput(root_rel=snap.root_rel, bundle~, plan~)
+  Ok(ScoringBundleInput(root_rel=snap.root_rel, bundle~, plan~))
 }
 
 ///|
@@ -190,12 +317,16 @@ pub fn verify_document_overlay(
   bundles~ : ArrayView[OverlayBundleSnapshot],
   before_stray_text~ : String? = None,
   after_bundle_plans~ : Map[String, @packs.RulePlan] = Map([]),
+  intent? : @app.WorkspaceIntent,
+  dict? : @app.WorkspaceDictionary,
+  workflow? : @app.WireWorkflowConfig,
   lexicon? : @ears.Lexicon,
+  platform~ : Platform = Linux,
   clock~ : &@okf.Clock = @okf.FixedClock(
     @okf.Instant::parse("2026-01-01T00:00:00Z").unwrap(),
   ),
 ) -> AuthoringVerificationOutcome {
-  let clean_target = validate_authoring_relative_path(target_rel_path) catch {
+  let clean_target = (AuthoringRelPath(target_rel_path, platform) catch {
     err => {
       let msg = err.message()
       return {
@@ -215,36 +346,72 @@ pub fn verify_document_overlay(
         admission: BlockedByVerification(reason=msg),
       }
     }
-  }
+  }).as_str()
   let before_inputs : Array[ScoringBundleInput] = []
   let after_inputs : Array[ScoringBundleInput] = []
   let mut target_in_bundle = false
   for snap in bundles {
     let b_files = overlay_bundle_files(snap, None, None)
-    let prefix = if snap.root_rel.is_empty() { "" } else { "\{snap.root_rel}/" }
     for pair in b_files {
-      let full_rel = if prefix.is_empty() {
-        pair.0
-      } else {
-        "\{prefix}\{pair.0}"
-      }
-      if full_rel == clean_target || pair.0 == clean_target {
+      if pair.0 == clean_target {
         target_in_bundle = true
       }
     }
-    before_inputs.push(build_scoring_bundle_from_files(snap, b_files, None))
+    let prefix = if snap.root_rel.is_empty() { "" } else { "\{snap.root_rel}/" }
+    if prefix.is_empty() || clean_target.has_prefix(prefix) {
+      target_in_bundle = true
+    }
+    match build_scoring_bundle_from_files(snap, b_files, None, lexicon) {
+      Ok(bi) => before_inputs.push(bi)
+      Err(msg) =>
+        return {
+          report: {
+            status: Failed,
+            checks: [
+              {
+                id: "okf.overlay_build",
+                domain: Okf,
+                status: Failed,
+                message: msg,
+                path: Some(clean_target),
+              },
+            ],
+            score_delta: None,
+          },
+          admission: BlockedByVerification(reason=msg),
+        }
+    }
     let a_files = overlay_bundle_files(
       snap,
       Some(clean_target),
       Some(proposed_content),
     )
-    after_inputs.push(
+    match
       build_scoring_bundle_from_files(
         snap,
         a_files,
         after_bundle_plans.get(snap.root_rel),
-      ),
-    )
+        lexicon,
+      ) {
+      Ok(ai) => after_inputs.push(ai)
+      Err(msg) =>
+        return {
+          report: {
+            status: Failed,
+            checks: [
+              {
+                id: "okf.overlay_build",
+                domain: Okf,
+                status: Failed,
+                message: msg,
+                path: Some(clean_target),
+              },
+            ],
+            score_delta: None,
+          },
+          admission: BlockedByVerification(reason=msg),
+        }
+    }
   }
   let before_stray : Array[(String, String)] = []
   let after_stray : Array[(String, String)] = []
@@ -254,9 +421,9 @@ pub fn verify_document_overlay(
     }
     after_stray.push((clean_target, proposed_content))
   }
-  let intent = empty_workspace_intent(workspace)
-  let dict = empty_workspace_dictionary(workspace)
-  let workflow = default_workflow_config()
+  let intent = intent.unwrap_or(empty_workspace_intent(workspace))
+  let dict = dict.unwrap_or(empty_workspace_dictionary(workspace))
+  let workflow = workflow.unwrap_or(default_workflow_config())
   let before_eval = evaluate_workspace_scorecards(
     workspace~,
     intent~,
@@ -326,10 +493,7 @@ pub fn verify_document_overlay(
   let mut has_warning = false
   let score_delta : @app.AgentScoreDeltaDto? = match (before_doc, after_doc) {
     (Some(b_reply), Some(a_reply)) => {
-      let (resolved, added) = diff_finding_multisets(
-        b_reply.findings,
-        a_reply.findings,
-      )
+      let (resolved, added) = diff_finding_multisets(b_reply, a_reply)
       // Inspect post-edit findings for blocking errors vs warnings.
       let mut err_count = 0
       let mut warn_count = 0
@@ -456,12 +620,12 @@ pub fn verify_document_overlay(
       None
     }
     _ => {
-      has_warning = true
+      has_error = true
       checks.push({
         id: "okf.target_unscored",
         domain: Okf,
-        status: PassedWithWarnings,
-        message: "Target document '\{clean_target}' was not part of a scored bundle.",
+        status: Failed,
+        message: "Target document '\{clean_target}' could not be evaluated by the workspace scorecard.",
         path: Some(clean_target),
       })
       None
@@ -694,8 +858,9 @@ pub fn verify_data_dictionary_overlay(
   target_rel_path~ : String,
   proposed_content~ : String,
   intent~ : @app.WorkspaceIntent,
+  platform~ : Platform = Linux,
 ) -> AuthoringVerificationOutcome {
-  let clean_path = validate_authoring_relative_path(target_rel_path) catch {
+  let clean_path = (AuthoringRelPath(target_rel_path, platform) catch {
     err => {
       let msg = err.message()
       return {
@@ -715,7 +880,7 @@ pub fn verify_data_dictionary_overlay(
         admission: BlockedByVerification(reason=msg),
       }
     }
-  }
+  }).as_str()
   guard @rdf.RdfFormat::of_path(clean_path) is Some(format) else {
     let msg = "Unsupported RDF file extension for '\{clean_path}'."
     return {
@@ -870,11 +1035,49 @@ pub extend ManifestFileChange with Eq::{not_equal, equal}
 pub extend ManifestFileChange with @debug.Debug::{to_repr}
 
 ///|
+/// Closed origin classification for a direct-write checkout manifest diff.
+#derive(Eq, Debug)
+pub(all) enum ManifestOrigin {
+  ObservedWorkspaceChanges
+  IsolatedWorktreeChanges
+}
+
+///|
+pub extend ManifestOrigin with Eq::{not_equal, equal}
+
+///|
+pub extend ManifestOrigin with @debug.Debug::{to_repr}
+
+///|
+pub fn ManifestOrigin::label(self : ManifestOrigin) -> String {
+  match self {
+    ObservedWorkspaceChanges => "observed workspace changes"
+    IsolatedWorktreeChanges => "isolated worktree changes"
+  }
+}
+
+///|
+/// Whether checkout manifest capture covered every eligible file or hit its
+/// bounded scan limit.
+#derive(Eq, Debug)
+pub(all) enum ManifestScanStatus {
+  Complete
+  Truncated(limit~ : Int32)
+}
+
+///|
+pub extend ManifestScanStatus with Eq::{not_equal, equal}
+
+///|
+pub extend ManifestScanStatus with @debug.Debug::{to_repr}
+
+///|
 /// Summary of observed workspace changes isolated from pre-existing dirty files.
 #derive(Eq, Debug)
-pub(all) struct CheckoutManifestDiff {
-  label : String
-  changes : ReadOnlyArray[ManifestFileChange]
+pub struct CheckoutManifestDiff {
+  priv origin : ManifestOrigin
+  priv status : ManifestScanStatus
+  priv changes : ReadOnlyArray[ManifestFileChange]
 }
 
 ///|
@@ -884,6 +1087,41 @@ pub extend CheckoutManifestDiff with Eq::{not_equal, equal}
 pub extend CheckoutManifestDiff with @debug.Debug::{to_repr}
 
 ///|
+pub fn CheckoutManifestDiff::CheckoutManifestDiff(
+  origin~ : ManifestOrigin,
+  status~ : ManifestScanStatus = Complete,
+  changes~ : ArrayView[ManifestFileChange],
+) -> CheckoutManifestDiff {
+  { origin, status, changes: ReadOnlyArray::from_array(changes.to_owned()), }
+}
+
+///|
+pub fn CheckoutManifestDiff::origin(
+  self : CheckoutManifestDiff,
+) -> ManifestOrigin {
+  self.origin
+}
+
+///|
+pub fn CheckoutManifestDiff::label(self : CheckoutManifestDiff) -> String {
+  self.origin.label()
+}
+
+///|
+pub fn CheckoutManifestDiff::status(
+  self : CheckoutManifestDiff,
+) -> ManifestScanStatus {
+  self.status
+}
+
+///|
+pub fn CheckoutManifestDiff::changes(
+  self : CheckoutManifestDiff,
+) -> ReadOnlyArray[ManifestFileChange] {
+  self.changes
+}
+
+///|
 /// Computes the deterministic diff between pre-turn and post-turn file
 /// manifests (`relative_path -> raw_byte_fingerprint`), isolating changes made
 /// during the turn from untouched pre-existing dirty files and pairing exact
@@ -891,7 +1129,8 @@ pub extend CheckoutManifestDiff with @debug.Debug::{to_repr}
 pub fn diff_checkout_manifests(
   pre : Map[String, String],
   post : Map[String, String],
-  is_isolated_worktree~ : Bool = false,
+  origin~ : ManifestOrigin = ObservedWorkspaceChanges,
+  status~ : ManifestScanStatus = Complete,
 ) -> CheckoutManifestDiff {
   let raw_added : Array[(String, String)] = []
   let raw_deleted : Array[(String, String)] = []
@@ -952,10 +1191,5 @@ pub fn diff_checkout_manifests(
   for m in modified {
     out.push(m)
   }
-  let label = if is_isolated_worktree {
-    "isolated worktree changes"
-  } else {
-    "observed workspace changes"
-  }
-  { label, changes: ReadOnlyArray::from_array(out), }
+  CheckoutManifestDiff(origin~, status~, changes=out[:])
 }

@@ -34,21 +34,21 @@ impl @moonspec.World for AuthoringWorld with fn configure(self, setup) {
       let ws_id = "urn:mc:ws:acc-00000001"
       let big_content = "é".repeat(budget)
       self.last_budget_exceeded = try {
-        ignore(
-          @server_core.pack_authoring_context({
-            action_id: @server_core.agent_action_author_document,
-            target: DocumentPath(workspace_id=ws_id, path="docs/a.md"),
-            prompt: "Rewrite",
-            target_rel_path: "docs/a.md",
-            required_content: big_content,
-            optional_sections: [],
-            budget_bytes: budget,
-            include_proposal_schema: false,
-          }),
+        let rel = @server_core.AuthoringRelPath("docs/a.md", @server_core.Linux)
+        let input = @server_core.AuthoringContextInput(
+          action=AuthorDocument,
+          target=DocumentPath(workspace_id=ws_id, path="docs/a.md"),
+          target_rel_path=rel,
+          prompt="Rewrite",
+          required_content=big_content,
+          optional_sections=[],
+          budget_bytes=budget,
+          include_proposal_schema=false,
         )
+        ignore(@server_core.pack_authoring_context(input))
         false
       } catch {
-        ContextBudgetExceeded(..) => true
+        @server_core.ContextBudgetExceeded(..) => true
         _ => false
       }
     },
@@ -57,20 +57,31 @@ impl @moonspec.World for AuthoringWorld with fn configure(self, setup) {
     action_id : String,
     proposed_path : String,
   ) => {
-    let authorized = match action_id {
-      "author-rego-rule" => "rules/check.rego"
-      "author-data-dictionary" => ".mission-control/dictionary/local.ttl"
+    guard @server_core.AuthoringAction::parse(action_id) is Some(action) else {
+      self.last_scope_error = Some("unknown action")
+      return
+    }
+    let authorized_raw = match action {
+      AuthorRegoRule => "rules/check.rego"
+      AuthorDataDictionary => ".mission-control/dictionary/local.ttl"
       _ => "openspec/specs/auth/spec.md"
     }
-    match
-      @server_core.check_proposal_in_action_scope(
-        action_id,
-        authorized,
-        proposed_path,
-        @server_core.Linux,
-      ) {
-      Ok(_) => self.last_scope_error = None
-      Err(reason) => self.last_scope_error = Some(reason)
+    let authorized = @server_core.AuthoringRelPath(
+      authorized_raw,
+      @server_core.Linux,
+    )
+    self.last_scope_error = try {
+      ignore(
+        @server_core.check_proposal_in_action_scope(
+          action,
+          authorized,
+          proposed_path,
+          @server_core.Linux,
+        ),
+      )
+      None
+    } catch {
+      err => Some(err.message())
     }
   })
   setup.when0(

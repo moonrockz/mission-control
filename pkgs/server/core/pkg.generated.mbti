@@ -9,6 +9,7 @@ import {
   "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-contracts/app",
   "moonrockz/moon-lander-config",
+  "moonrockz/numerics",
   "moonrockz/okf",
   "moonrockz/okf/openspec",
   "moonrockz/okf/packs",
@@ -21,18 +22,6 @@ import {
 
 // Values
 pub let access_code_life_seconds : Int32
-
-pub fn action_supports_target(String, @app.AgentActionTargetDto) -> Bool
-
-pub let agent_action_author_data_dictionary : String
-
-pub let agent_action_author_document : String
-
-pub let agent_action_author_rego_rule : String
-
-pub let agent_action_general : String
-
-pub let agent_action_resolve_findings : String
 
 pub fn agent_action_target_kind(@app.AgentActionTargetDto) -> @app.AgentActionTargetKindDto
 
@@ -54,7 +43,7 @@ pub fn change_result_to_wire(@packs.ChangeResult) -> @app.WireChangeResult
 
 pub fn change_source_to_wire(@packs.ChangeSource) -> @app.WireChangeSource
 
-pub fn check_proposal_in_action_scope(String, String, String, Platform) -> Result[String, String]
+pub fn check_proposal_in_action_scope(AuthoringAction, AuthoringRelPath, String, Platform) -> AuthoringRelPath raise ScopeError
 
 pub fn code_point_compare(String, String) -> Int32
 
@@ -104,7 +93,7 @@ pub fn desktop_program(FolderPath) -> FolderPath
 
 pub let desktop_variable : String
 
-pub fn diff_checkout_manifests(Map[String, String], Map[String, String], is_isolated_worktree? : Bool) -> CheckoutManifestDiff
+pub fn diff_checkout_manifests(Map[String, String], Map[String, String], origin? : ManifestOrigin, status? : ManifestScanStatus) -> CheckoutManifestDiff
 
 pub fn discover_bundles(@app.WorkspaceId, ReadOnlyArray[BundleScope], BundleDiscoveryStrategies, DiscoveryPlan) -> Inquiry[(ReadOnlyArray[DomainBundleSource], ReadOnlyArray[@app.SourceProblem])]
 
@@ -116,9 +105,7 @@ pub fn evaluate_workspace_scorecards(workspace~ : @app.WorkspaceId, intent~ : @a
 
 pub fn extra_classifiers_from_plan(@packs.RulePlan, bundle? : @okf.Bundle, doc? : @okf.Document, limits? : @packs.RegoClassifierLimits, include_openspec? : Bool) -> Array[(&@view.Classifier, @view.FactOrigin)]
 
-pub fn extract_single_file_proposal(@json.Json?, String, max_bytes? : Int32, max_depth? : Int32) -> ExtractedSingleFileProposal raise ProposalParseError
-
-pub fn find_builtin_agent_action(String) -> @app.AgentActionDescriptorDto?
+pub fn extract_single_file_proposal(@json.Json?, String, platform? : Platform, max_bytes? : Int32, max_depth? : Int32) -> ExtractedSingleFileProposal raise ProposalParseError
 
 pub fn fnv1a_32_hex(String) -> String
 
@@ -196,6 +183,14 @@ pub fn outcome_to_wire(@scoring.Outcome) -> @app.WireScoreOutcome
 
 pub fn pack_authoring_context(AuthoringContextInput) -> PackedAuthoringContext raise ContextPackError
 
+pub fn pack_dictionary_context(target~ : @app.AgentActionTargetDto, target_rel_path~ : AuthoringRelPath, prompt~ : String, rdf_content~ : String, vocabulary_summary? : String, prose_audit_summary? : String, extra_sections? : ArrayView[ContextSection], budget_bytes? : Int32, include_proposal_schema? : Bool) -> PackedAuthoringContext raise ContextPackError
+
+pub fn pack_document_context(target~ : @app.AgentActionTargetDto, target_rel_path~ : AuthoringRelPath, prompt~ : String, document_content~ : String, outline? : ArrayView[String], active_rules_summary? : String, current_findings_summary? : String, extra_sections? : ArrayView[ContextSection], budget_bytes? : Int32, include_proposal_schema? : Bool) -> PackedAuthoringContext raise ContextPackError
+
+pub fn pack_rego_rule_context(target~ : @app.AgentActionTargetDto, target_rel_path~ : AuthoringRelPath, prompt~ : String, policy_content~ : String, rule_plan_layers_summary? : String, companion_tests_summary? : String, extra_sections? : ArrayView[ContextSection], budget_bytes? : Int32, include_proposal_schema? : Bool) -> PackedAuthoringContext raise ContextPackError
+
+pub fn pack_resolve_findings_context(target~ : @app.AgentActionTargetDto, target_rel_path~ : AuthoringRelPath, prompt~ : String, finding~ : ResolvedFindingContext, full_document~ : String, ears_guidance? : String, extra_sections? : ArrayView[ContextSection], budget_bytes? : Int32, include_proposal_schema? : Bool) -> PackedAuthoringContext raise ContextPackError
+
 pub fn parse_committed_project_kb_settings(ArrayView[(String, String)]) -> CommittedProjectKbConfig
 
 pub fn parse_offset_datetime(String) -> @app.UnixMillis raise TimestampError
@@ -216,6 +211,8 @@ pub fn resolve_agent_sessions_dir(AgentsConfigResult, InstanceFolder) -> FolderP
 
 pub fn resolve_config_files(FolderPath?, HostEnv) -> Inquiry[ConfigFilesResolution]
 
+pub fn resolve_finding_ref_in_scorecard(@app.ScorecardReply, String, rule_id~ : String, part_id_or_ordinal~ : String, occurrence_index~ : Int32) -> ResolvedFindingContext?
+
 pub fn resolve_ui_config(FolderPath?, HostEnv) -> Inquiry[UiConfigResolution]
 
 pub fn resource_view_from_wire(@app.ResourceViewReply, Int32) -> @view.ResourceView raise WireViewError
@@ -234,7 +231,7 @@ pub fn rule_problem_to_wire(@scoring.RuleProblem) -> @app.WireRuleProblem
 
 pub fn rule_severity_to_wire(@okf.Severity) -> @app.WireRuleSeverity
 
-pub fn same_relative_path(String, String, Platform) -> Bool
+pub fn same_relative_path(AuthoringRelPath, AuthoringRelPath, Platform) -> Bool
 
 pub fn scorecard_to_wire(target~ : @app.ScorecardTarget, card~ : @scoring.Scorecard, rubric~ : @scoring.Rubric, container? : @app.WireContainerSummary, problems? : ArrayView[String]) -> @app.ScorecardReply
 
@@ -268,13 +265,11 @@ pub fn upsert_ui_nav_panel_toml(String, @app.NavPanelPlacement) -> String
 
 pub fn upsert_ui_panels_toml(String, @app.PanelDockConfig) -> String
 
-pub fn validate_authoring_relative_path(String) -> String raise AuthoringPathError
-
 pub fn validate_config_file_content(FolderPath, String) -> Unit raise ConfigFileSyntaxError
 
-pub fn verify_data_dictionary_overlay(target_rel_path~ : String, proposed_content~ : String, intent~ : @app.WorkspaceIntent) -> AuthoringVerificationOutcome
+pub fn verify_data_dictionary_overlay(target_rel_path~ : String, proposed_content~ : String, intent~ : @app.WorkspaceIntent, platform? : Platform) -> AuthoringVerificationOutcome
 
-pub fn verify_document_overlay(workspace~ : @app.WorkspaceId, target_rel_path~ : String, proposed_content~ : String, root_plan~ : @packs.RulePlan, after_root_plan? : @packs.RulePlan?, bundles~ : ArrayView[OverlayBundleSnapshot], before_stray_text? : String?, after_bundle_plans? : Map[String, @packs.RulePlan], lexicon? : @ears.Lexicon, clock? : &@okf.Clock) -> AuthoringVerificationOutcome
+pub fn verify_document_overlay(workspace~ : @app.WorkspaceId, target_rel_path~ : String, proposed_content~ : String, root_plan~ : @packs.RulePlan, after_root_plan? : @packs.RulePlan?, bundles~ : ArrayView[OverlayBundleSnapshot], before_stray_text? : String?, after_bundle_plans? : Map[String, @packs.RulePlan], intent? : @app.WorkspaceIntent, dict? : @app.WorkspaceDictionary, workflow? : @app.WireWorkflowConfig, lexicon? : @ears.Lexicon, platform? : Platform, clock? : &@okf.Clock) -> AuthoringVerificationOutcome
 
 pub fn verify_rego_rule_overlay(PolicyFileInput, limits? : RulePlanLimits, clock? : &@okf.Clock) -> AuthoringVerificationOutcome
 
@@ -309,6 +304,8 @@ pub(all) suberror AuthoringPathError {
   TraversalSegment(String)
   GitControlPath(String)
   EmptySegment(String)
+  ColonOrAlternateStream(String)
+  WindowsReservedOrTrailingSegment(String)
 }
 pub fn AuthoringPathError::equal(Self, Self) -> Bool
 pub fn AuthoringPathError::message(Self) -> String
@@ -332,8 +329,8 @@ pub fn ConfigFileSyntaxError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror ContextPackError {
-  UnsupportedAction(String)
-  UnsupportedTargetForAction(action_id~ : String, target_kind~ : String)
+  UnsupportedTargetForAction(action~ : AuthoringAction, target_kind~ : String)
+  InvalidBudget(Int32)
   ContextBudgetExceeded(required_bytes~ : Int32, budget_bytes~ : Int32)
 }
 pub fn ContextPackError::equal(Self, Self) -> Bool
@@ -428,7 +425,7 @@ pub(all) suberror ProposalParseError {
   MultipleEditsRefused(String)
   MissingRequiredField(String)
   EmptyContent
-  InvalidPath(String)
+  InvalidPath(AuthoringPathError)
 }
 pub fn ProposalParseError::equal(Self, Self) -> Bool
 pub fn ProposalParseError::message(Self) -> String
@@ -457,6 +454,19 @@ pub fn RulePlanScopeError::equal(Self, Self) -> Bool
 pub fn RulePlanScopeError::message(Self) -> String
 pub fn RulePlanScopeError::not_equal(Self, Self) -> Bool
 pub fn RulePlanScopeError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ScopeError {
+  InvalidPath(AuthoringPathError)
+  CaseAliasConflict(proposed~ : String, authorized~ : String)
+  OutOfScope(action~ : AuthoringAction, proposed~ : String, authorized~ : String)
+  DisallowedExtension(action~ : AuthoringAction, proposed~ : String)
+  ActionDisallowsProposalApply(AuthoringAction)
+}
+pub fn ScopeError::equal(Self, Self) -> Bool
+pub fn ScopeError::message(Self) -> String
+pub fn ScopeError::not_equal(Self, Self) -> Bool
+pub fn ScopeError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror SecretError {
@@ -689,19 +699,39 @@ pub fn AuthDiagnosticEvent::not_equal(Self, Self) -> Bool
 pub fn AuthDiagnosticEvent::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub(all) struct AuthoringContextInput {
-  action_id : String
-  target : @app.AgentActionTargetDto
-  target_rel_path : String
-  prompt : String
-  required_content : String
-  optional_sections : ReadOnlyArray[ContextSection]
-  budget_bytes : Int32
-  include_proposal_schema : Bool
+pub(all) enum AuthoringAction {
+  General
+  AuthorDocument
+  AuthorDataDictionary
+  AuthorRegoRule
+  ResolveFindings
 }
+pub fn AuthoringAction::as_id(Self) -> String
+pub fn AuthoringAction::descriptor(Self) -> @app.AgentActionDescriptorDto
+pub fn AuthoringAction::equal(Self, Self) -> Bool
+pub fn AuthoringAction::not_equal(Self, Self) -> Bool
+pub fn AuthoringAction::parse(String) -> Self?
+pub fn AuthoringAction::supports_target(Self, @app.AgentActionTargetDto) -> Bool
+pub fn AuthoringAction::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct AuthoringContextInput {
+  // private fields
+}
+pub fn AuthoringContextInput::AuthoringContextInput(action~ : AuthoringAction, target~ : @app.AgentActionTargetDto, target_rel_path~ : AuthoringRelPath, prompt~ : String, required_content~ : String, optional_sections? : ArrayView[ContextSection], budget_bytes? : Int32, include_proposal_schema? : Bool) -> Self raise ContextPackError
 pub fn AuthoringContextInput::equal(Self, Self) -> Bool
 pub fn AuthoringContextInput::not_equal(Self, Self) -> Bool
 pub fn AuthoringContextInput::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct AuthoringRelPath {
+  // private fields
+}
+pub fn AuthoringRelPath::AuthoringRelPath(String, Platform) -> Self raise AuthoringPathError
+pub fn AuthoringRelPath::as_str(Self) -> String
+pub fn AuthoringRelPath::equal(Self, Self) -> Bool
+pub fn AuthoringRelPath::not_equal(Self, Self) -> Bool
+pub fn AuthoringRelPath::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct AuthoringVerificationOutcome {
@@ -755,12 +785,16 @@ pub fn Checkout::not_equal(Self, Self) -> Bool
 pub fn Checkout::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub(all) struct CheckoutManifestDiff {
-  label : String
-  changes : ReadOnlyArray[ManifestFileChange]
+pub struct CheckoutManifestDiff {
+  // private fields
 }
+pub fn CheckoutManifestDiff::CheckoutManifestDiff(origin~ : ManifestOrigin, status? : ManifestScanStatus, changes~ : ArrayView[ManifestFileChange]) -> Self
+pub fn CheckoutManifestDiff::changes(Self) -> ReadOnlyArray[ManifestFileChange]
 pub fn CheckoutManifestDiff::equal(Self, Self) -> Bool
+pub fn CheckoutManifestDiff::label(Self) -> String
 pub fn CheckoutManifestDiff::not_equal(Self, Self) -> Bool
+pub fn CheckoutManifestDiff::origin(Self) -> ManifestOrigin
+pub fn CheckoutManifestDiff::status(Self) -> ManifestScanStatus
 pub fn CheckoutManifestDiff::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
@@ -806,11 +840,13 @@ pub fn ConfinedTier::to_repr(Self) -> @debug.Repr
 pub fn ConfinedTier::to_trust_tier(Self) -> @app.TrustTier
 
 #derive(Eq, @debug.Debug)
-pub(all) struct ContextSection {
-  name : String
-  content : String
+pub struct ContextSection {
+  // private fields
 }
+pub fn ContextSection::ContextSection(name~ : String, content~ : String) -> Self
+pub fn ContextSection::content(Self) -> String
 pub fn ContextSection::equal(Self, Self) -> Bool
+pub fn ContextSection::name(Self) -> String
 pub fn ContextSection::not_equal(Self, Self) -> Bool
 pub fn ContextSection::to_repr(Self) -> @debug.Repr
 
@@ -1091,14 +1127,15 @@ pub fn EvaluatedMount::not_equal(Self, Self) -> Bool
 pub fn EvaluatedMount::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub(all) struct ExtractedSingleFileProposal {
-  path : String
-  content : String
-  summary : String
-  content_digest : String
+pub struct ExtractedSingleFileProposal {
+  // private fields
 }
+pub fn ExtractedSingleFileProposal::content(Self) -> String
+pub fn ExtractedSingleFileProposal::content_digest(Self) -> String
 pub fn ExtractedSingleFileProposal::equal(Self, Self) -> Bool
 pub fn ExtractedSingleFileProposal::not_equal(Self, Self) -> Bool
+pub fn ExtractedSingleFileProposal::path(Self) -> AuthoringRelPath
+pub fn ExtractedSingleFileProposal::summary(Self) -> String
 pub fn ExtractedSingleFileProposal::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
@@ -1286,6 +1323,25 @@ pub fn ManifestFileChange::equal(Self, Self) -> Bool
 pub fn ManifestFileChange::not_equal(Self, Self) -> Bool
 pub fn ManifestFileChange::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) enum ManifestOrigin {
+  ObservedWorkspaceChanges
+  IsolatedWorktreeChanges
+}
+pub fn ManifestOrigin::equal(Self, Self) -> Bool
+pub fn ManifestOrigin::label(Self) -> String
+pub fn ManifestOrigin::not_equal(Self, Self) -> Bool
+pub fn ManifestOrigin::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ManifestScanStatus {
+  Complete
+  Truncated(limit~ : Int32)
+}
+pub fn ManifestScanStatus::equal(Self, Self) -> Bool
+pub fn ManifestScanStatus::not_equal(Self, Self) -> Bool
+pub fn ManifestScanStatus::to_repr(Self) -> @debug.Repr
+
 type MetadataDerivers
 pub fn MetadataDerivers::MetadataDerivers(ArrayView[&MetadataDeriver]) -> Self
 pub fn MetadataDerivers::folder_only() -> Self
@@ -1420,16 +1476,17 @@ pub fn PackFixtureSnapshot::not_equal(Self, Self) -> Bool
 pub fn PackFixtureSnapshot::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub(all) struct PackedAuthoringContext {
-  system_context : String
-  prompt : String
-  output_schema : @json.Json?
-  used_bytes : Int32
-  omitted_sections : ReadOnlyArray[String]
+pub struct PackedAuthoringContext {
+  // private fields
 }
 pub fn PackedAuthoringContext::equal(Self, Self) -> Bool
 pub fn PackedAuthoringContext::not_equal(Self, Self) -> Bool
+pub fn PackedAuthoringContext::omitted_sections(Self) -> ReadOnlyArray[String]
+pub fn PackedAuthoringContext::output_schema(Self) -> @json.Json?
+pub fn PackedAuthoringContext::prompt(Self) -> String
+pub fn PackedAuthoringContext::system_context(Self) -> String
 pub fn PackedAuthoringContext::to_repr(Self) -> @debug.Repr
+pub fn PackedAuthoringContext::used_bytes(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Platform {
@@ -1525,6 +1582,15 @@ pub(all) enum RecordDamage {
 pub fn RecordDamage::equal(Self, Self) -> Bool
 pub fn RecordDamage::not_equal(Self, Self) -> Bool
 pub fn RecordDamage::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ResolvedFindingContext {
+  // private fields
+}
+pub fn ResolvedFindingContext::ResolvedFindingContext(rule_id~ : String, part_label~ : String, message~ : String, points~ : @numerics.Decimal, line? : Int32?, part_excerpt~ : String) -> Self
+pub fn ResolvedFindingContext::equal(Self, Self) -> Bool
+pub fn ResolvedFindingContext::not_equal(Self, Self) -> Bool
+pub fn ResolvedFindingContext::to_repr(Self) -> @debug.Repr
 
 pub struct RulePlanBundleInput {
   root_rel : String
