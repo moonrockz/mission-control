@@ -30,7 +30,7 @@ Mission Control is an app for your projects, in the browser or in a desktop wind
 
 `tests` (`moonrockz/mission-control-tests`) has the acceptance suites and property laws. `tests/extension-guests` has the guests of the extension host tests, which are MoonBit packages for the wasm target. It is not published.
 
-`kits/contract` has the conformance fixtures of the extension contract of `moonrockz/resource/extension`. It is not a MoonBit module.
+`kits/contract` has the conformance fixtures of the extension contract of `moonrockz/resource/extension`. It is not a MoonBit module. The guide [Extensions](docs/guides/extensions.md) has the declaration of an extension, the permit for the extensions of a project, the limits and the programs that have a host.
 
 The workspace members are listed in `moon.work`. `apps/desktop-host` is not a member and has its own `moon.work`, because a member with Proton makes each build need the CEF SDK.
 

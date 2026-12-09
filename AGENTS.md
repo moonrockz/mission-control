@@ -22,6 +22,7 @@ Keep context focused by reading these references when your task enters their are
 | Module responsibilities, target rules, ports, and workspace boundaries | [docs/guides/product-layout.md](docs/guides/product-layout.md) |
 | Releases, versioning, publish lists, and tools CLI releases | [docs/guides/release-process.md](docs/guides/release-process.md) |
 | Server trial runs and web UI architecture | [docs/guides/web-ui.md](docs/guides/web-ui.md) |
+| Extensions: declarations, the permit `extensions.project`, limits, and the reasons of an unavailable extension | [docs/guides/extensions.md](docs/guides/extensions.md) |
 | Desktop shell builds and trials | [apps/desktop-host/README.md](apps/desktop-host/README.md) |
 | Tools CLI release and consumer migration | [apps/tools/README.md](apps/tools/README.md) |
 

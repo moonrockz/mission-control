@@ -77,7 +77,8 @@ instructions and for time, and a call port has a limit for its total time.
 Only a native-only package can import this module. The pure code calls the
 contract, and its tests use a test double on the four targets. The suite
 `tests/resource-extism-acceptance` runs the real engine with the guests of
-`tests/extension-guests`.
+`tests/extension-guests`. The guide [Extensions](extensions.md) is for a
+person who declares an extension.
 
 ### `pkgs/numerics` (`moonrockz/numerics`)
 
