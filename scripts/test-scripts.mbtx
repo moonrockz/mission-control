@@ -136,6 +136,11 @@ async test "each script with the removal of a folder tree keeps the same copy" {
   // A factory check is a script too, in its own folder under each stage.
   for stage in ["../checks/baseline", "../checks/drafts"] {
     for name in @fs.readdir(stage, sort=true) {
+      // A stage also has `.gitkeep`. On Linux, a path through a file raises
+      // an error, so test the kind of the entry before the path of the check.
+      guard @fs.kind("\{stage}/\{name}", follow_symlink=false) is Directory else {
+        continue
+      }
       let file = "\{stage}/\{name}/check.mbtx"
       guard @fs.exists(file) else { continue }
       let source = @fs.read_file(file).text()
