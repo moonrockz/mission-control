@@ -82,6 +82,21 @@ The Rego v1 policy engine, without I/O.
 - When you change the payload format, change `payload_version` and the name of
   the marker export in `wasm` and in `scripts/rego-engine.mbtx` together.
 
+### `pkgs/factory` (`moonrockz/mission-control-factory`)
+
+Pure four-target event-sourced domain model for the factory situation and
+verification ledger, built on `moonrockz/eventing`.
+
+- Contains smart-constructed identifiers, change and situation decider logic,
+  evidence freshness evaluation, review-cap enforcement, loop-breaker
+  escalation, versioned JSON codecs with upcasting, order-preserving stream
+  merging, and resume brief / PR summary / factory health projections.
+- Performs no I/O and builds on all four targets; property-based laws live in
+  `tests/factory-laws/` and acceptance scenarios live in
+  `tests/factory-acceptance/`.
+- Excluded from the mooncakes.io publish list while the opt-in trial runs. See
+  [Factory situation ledger](factory-ledger.md).
+
 ### `pkgs/okf` (`moonrockz/okf`)
 
 Reads, queries, validates and edits OKF v0.3 bundles (with v0.2 compatibility)
@@ -172,3 +187,18 @@ executable and `serve`.
   from a terminal: the Explorer does not give it the variables of the terminal,
   so it would use the real base folder.
 - See [apps/desktop-host/README.md](../../apps/desktop-host/README.md).
+
+### `apps/tools` (`moonrockz/mission-control-tools`)
+
+Standalone repository tooling CLI with its own version and release workflow
+(`tools-vX.Y.Z`).
+
+- Builds on `native` and `wasm` (`preferred_target` is `wasm`).
+- Ships the `openspec` command group (`check`, `install`, `setup`) backed by
+  `apps/openspec-ext`, and the `factory` situation ledger command group backed
+  by `pkgs/factory` and `moonrockz/eventing-jsonl`.
+- Keeps CLI parsing, environment filtering, and path containment rules in pure
+  functions tested on both targets; Git worktree and JSONL file storage live in
+  the native/wasm async host shell.
+- See [apps/tools/README.md](../../apps/tools/README.md) and
+  [Factory situation ledger](factory-ledger.md).

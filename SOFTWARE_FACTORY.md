@@ -18,6 +18,7 @@ This file is the map of the parts. It is the source of truth for one subject, th
 | Work tracking | The issues of the work in progress, with their dependencies | `.beads/` and the `bd` command |
 | Tasks | Each check and each build as one command, the same on your machine and in CI | `.config/mise/config.toml` and `scripts/*.mbtx` |
 | Executable factory checks | Draft candidates and the accepted baseline, with fixtures | [checks/README.md](checks/README.md); lifecycle below |
+| Situation and verification ledger | Event-sourced record of reviews, findings, evidence, and non-converging loops (opt-in trial) | `pkgs/factory`, `apps/tools` (`mission-control-tools factory`), and `openspec/changes/add-factory-situation-ledger/` |
 | Git hooks | Run the checks before a commit and before a push | `lefthook.yml` |
 | CI | Runs the checks for a pull request and for `main`. `ci-ok` is the gate for a merge | `.github/workflows/`, and "CI checks" in [AGENTS.md](AGENTS.md) |
 | Releases | The version, the changelog and the publication | [docs/guides/release-process.md](docs/guides/release-process.md) |

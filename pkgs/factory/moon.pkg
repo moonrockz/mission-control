@@ -1,0 +1,12 @@
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonrockz/eventing",
+}
+
+import {
+  "moonrockz/mission-control-factory" @factory,
+  "moonrockz/eventing/memory" @eventing_mem,
+  "moonrockz/eventing/testing" @eventing_testing,
+  "moonrockz/expect",
+} for "test"
