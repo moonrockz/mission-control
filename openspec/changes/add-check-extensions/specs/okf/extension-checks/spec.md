@@ -1,0 +1,171 @@
+# Spec Delta
+
+## Purpose
+
+An extension check is the check of a rule of a rule pack that asks an extension for its findings. It lets a team write a check in a different programming language, with the libraries of the team, and lets a finding carry its own points for a score. This capability states the key of such a check, the calls, the request and the reply of the extension, the findings that the library makes, the limits and what the library does when the extension fails.
+
+The examples use the rule pack `rules/notes.yaml` of the policy root, with the rule `release-note-fix-has-ticket`, which has the severity warning, the weight 8, the selector `{ type: Release Note, part: { type: Fix } }` and the check `extension: team-checks`. For a release note with two fixes, the extension gives this reply:
+
+```json
+{
+  "findings": [
+    { "part": "0.0", "message": "PAY-1042 is still open", "hint": "Close the ticket or move the fix.", "points": "2" },
+    { "part": "0.1", "message": "the fix names no ticket" }
+  ]
+}
+```
+
+## ADDED Requirements
+
+### Requirement: Extension check of a pack rule
+The library SHALL accept in a rule of a YAML rule pack the check `extension`, with an extension name as its value. IF a rule has the key `extension` together with a different check, THEN the parse SHALL raise the error of more than one check, which names the rule. IF the value is not an extension name, THEN the parse SHALL raise a typed error that names the rule, the key and the line.
+
+#### Scenario: Rule of the example
+- **WHEN** a caller parses the rule pack of the example
+- **THEN** the pack has the rule `release-note-fix-has-ticket` with an extension check that names `team-checks`
+
+#### Scenario: Extension check and a Rego check
+- **WHEN** a rule has both the key `extension` and the key `rego`
+- **THEN** the parse raises an error that names the rule
+
+#### Scenario: Value that is not an extension name
+- **WHEN** a rule has `extension: Team Checks`
+- **THEN** the parse raises an error that names the rule and `extension`
+
+### Requirement: Use of an extension by a rule
+Each active rule with an extension check in a rule plan SHALL be a use of its extension in that rule plan. IF that extension is unavailable or no declaration names it, THEN the rule SHALL report no finding, and the library SHALL run each other rule of the plan.
+
+#### Scenario: Program without a host
+- **WHEN** the plan has `release-note-fix-has-ticket`, and `team-checks` is unavailable because the program has no host
+- **THEN** validation reports one `extension-unavailable` finding that names `team-checks`, and reports no finding of `release-note-fix-has-ticket`
+
+#### Scenario: Rule that the configuration turns off
+- **WHEN** the configuration turns off `release-note-fix-has-ticket`, and no other rule or classifier names `team-checks`
+- **THEN** the rule plan does not use `team-checks`
+
+### Requirement: Calls of an extension check
+The library SHALL call the export `check_v1` of the extension one time for each document that the rule selects. WHERE the rule has a part selector, the library SHALL call the export only for a document in which the rule selects one or more parts. The library SHALL make the calls of the extension checks of a rule plan in a fixed order: two validations with equal knowledge, an equal rule plan and equal host limits SHALL make equal requests in the same order.
+
+#### Scenario: Document with two selected parts
+- **WHEN** a release note has two parts of the type `Fix`
+- **THEN** the library calls `check_v1` one time for that document
+
+#### Scenario: Document without a selected part
+- **WHEN** a release note has no part of the type `Fix`
+- **THEN** the library makes no call for that document, and the rule reports no finding for it
+
+#### Scenario: Document that the selector does not match
+- **WHEN** a document has the type `Decision`
+- **THEN** the library makes no call of `team-checks` for that document
+
+### Requirement: Extension check request
+The request of `check_v1` SHALL be an object with the key `rule`, which has the name of the rule, and the key `view`, which has the document of the capability `okf/extension-classifiers` for one resource, with only the facts that the rule counts. WHERE the rule has a part selector, the request SHALL have the key `targets` with the keys of the selected parts in the order of the outline.
+
+#### Scenario: Request of the example
+- **WHEN** the rule of the example selects the parts `0.0` and `0.1` of a release note
+- **THEN** the request has `"rule": "release-note-fix-has-ticket"`, the view of that release note and `"targets": ["0.0", "0.1"]`
+
+#### Scenario: Rule without a part selector
+- **WHEN** a rule has `select: { type: Release Note }` and an extension check
+- **THEN** the request has no key `targets`
+
+#### Scenario: Fact that the rule does not count
+- **WHEN** a classifier of the bundle `ops` gives a part the fact `type: Fix`, and the rule of the example, in the policy root, has no permit to count the facts of lower layers
+- **THEN** that part is not a target, and no part of the view in the request has that fact
+
+#### Scenario: Problem fact of a classifier
+- **WHEN** a classifier failed for the document, and the full resource has a fact with the key `classifier-problem`
+- **THEN** the view in the request has no fact with the key `classifier-problem`
+
+### Requirement: Data that an extension check request does not have
+The request of `check_v1` SHALL NOT have the path or the identifier of the document, a different document, the links of the knowledge, the weight of the rule, the origin of a fact or a time.
+
+#### Scenario: Equal documents at two paths
+- **WHEN** the release notes `/releases/1.4.md` and `/archive/1.4.md` have equal text and equal facts that the rule counts
+- **THEN** the two requests have equal bytes
+
+#### Scenario: Weight that a bundle layer sets
+- **WHEN** the bundle layer of `design` sets the weight of the rule to 4, and the rule selects a document of `design` and a document of a different bundle with equal text and equal facts
+- **THEN** the two requests have equal bytes
+
+### Requirement: Extension check reply
+The library SHALL read the reply of `check_v1`, with the encoding rules of the capability `resource/extensions`, as an object with the key `findings`, which has a list of finding objects. Each finding object SHALL have the key `message`, and can have the keys `part`, `line`, `hint` and `points`. WHERE the rule has a part selector, each finding object SHALL have the key `part` with the key of one of the targets of the request.
+
+#### Scenario: Reply of the example
+- **WHEN** the extension gives the reply of the example for a release note in which the part `0.0` starts on line 3 and the part `0.1` starts on line 4
+- **THEN** the rule reports two findings for that release note: one on the part `0.0` and line 3 with the message `PAY-1042 is still open`, its hint and 2 points, and one on the part `0.1` and line 4 with the message `the fix names no ticket`, no hint and no points
+
+#### Scenario: Reply without a finding
+- **WHEN** the extension gives the reply `{ "findings": [] }`
+- **THEN** the rule reports no finding for that document
+
+### Requirement: Findings of an extension check
+The library SHALL make one finding for each finding object, with the name and the effective severity of the rule, the document of the call as its subject, and the message, the hint, the part and the points of the object. WHERE a finding object has the key `line`, the finding SHALL have that line. WHERE a finding object has a part with a range of text and no line, the finding SHALL have the line where the part starts. The library SHALL read no rule name, no severity and no document from a reply.
+
+#### Scenario: Severity of the rule
+- **WHEN** the configuration sets the severity of `release-note-fix-has-ticket` to error, and the extension gives the reply of the example
+- **THEN** the two findings have the severity error
+
+#### Scenario: Line inside a part
+- **WHEN** a finding object has `"part": "0.0"` and `"line": 5`, and the part `0.0` has the lines 3 to 6
+- **THEN** the finding has the part `0.0` and the line 5
+
+#### Scenario: Finding on a document
+- **WHEN** a rule without a part selector gets a finding object with only the key `message`
+- **THEN** the finding has the path of the document, no part and no line
+
+### Requirement: Extension check reply that is not valid
+IF the reply of `check_v1` breaks an encoding rule of the capability `resource/extensions`, is not an object with only the key `findings`, or has one or more finding objects that are not valid, THEN the library SHALL make no finding from that reply.
+
+#### Scenario: One finding object that is not valid
+- **WHEN** a reply has two finding objects, and the second has an empty message
+- **THEN** the rule reports no finding of that reply, also not the finding of the first object
+
+#### Scenario: Second key in the reply
+- **WHEN** a reply is `{ "findings": [], "score": 90 }`
+- **THEN** the rule reports no finding of that reply, and the failure names the key `score`
+
+### Requirement: Finding object that is not valid
+The library SHALL treat a finding object as not valid WHEN it has an unknown key, a `message` or a `hint` that is empty or has more than 2000 characters, a `part` that the outline does not have or that is not a target of a rule with a part selector, a `line` that the document does not have or that is outside its part, or `points` that are not the text of a points value.
+
+#### Scenario: Part that is not a target
+- **WHEN** the request has `"targets": ["0.0", "0.1"]`, and a finding object has `"part": "0.2"`
+- **THEN** the rule reports no finding of that reply for the document
+
+#### Scenario: Points as a number
+- **WHEN** a finding object has `"points": 2`
+- **THEN** the rule reports no finding of that reply for the document
+
+#### Scenario: Points above the limit of a points value
+- **WHEN** a finding object has `"points": "250"`
+- **THEN** the rule reports no finding of that reply for the document
+
+#### Scenario: Severity in a reply
+- **WHEN** a finding object has the key `severity`
+- **THEN** the rule reports no finding of that reply for the document, and the failure names the key `severity`
+
+### Requirement: Extension check limits
+The library SHALL refuse a reply of `check_v1` of more than 4194304 bytes or with more than 10000 finding objects, as a reply that is not valid. The library SHALL admit into one rule plan, in the order of the plan, at most 64 rules with an extension check. IF a rule pack makes the plan go above this count, THEN the library SHALL refuse that rule pack with a `rule-pack-invalid` finding that names the rule pack and the limit.
+
+#### Scenario: Too many finding objects
+- **WHEN** a reply has 10001 finding objects
+- **THEN** the rule reports no finding of that reply, and the failure names the limit of 10000 findings
+
+#### Scenario: Sixty-fifth rule
+- **WHEN** the rule packs of the policy root have 64 rules with an extension check, and a rule pack of a bundle has one more
+- **THEN** the library refuses the rule pack of the bundle with a `rule-pack-invalid` finding that names the limit of 64 extension checks, and the 64 rules of the policy root run
+
+### Requirement: Extension check failure
+IF the call of an extension check ends with a call error, or the reply is not valid, THEN the library SHALL report one finding with the severity error and the name of the rule, on the rule pack of the rule, with a message that names the document, the extension and the cause, SHALL make no other finding from that call, and SHALL run the rule for each other document and each other rule.
+
+#### Scenario: Instruction limit for one document
+- **WHEN** the call of `team-checks` reaches the instruction limit for `/releases/1.4.md` and gives the reply of the example for `/releases/1.5.md`
+- **THEN** the report has one error finding of `release-note-fix-has-ticket` on `rules/notes.yaml` that names `/releases/1.4.md`, `team-checks` and the instruction limit, and the two findings for `/releases/1.5.md`
+
+#### Scenario: Error of the guest
+- **WHEN** the guest reports the error `ticket table is absent`
+- **THEN** the report has one error finding of the rule on `rules/notes.yaml` whose message has `ticket table is absent`
+
+#### Scenario: Failure of a scoring rule in a scorecard
+- **WHEN** the rule of the example fails for each of ten documents
+- **THEN** no target loses points for these failures, and each scorecard of the plan has one rule problem that names `release-note-fix-has-ticket` and `rules/notes.yaml`

@@ -1,0 +1,41 @@
+# Tasks
+
+Tracking: GitHub issue #106, landing wave B. The campaign has no Beads issue. This change starts after wave A is in `main`.
+
+## 1. Adversarial review and check of the assumptions
+
+- [ ] 1.1 Get an adversarial review of this change from an agent with a new context and a different model, correct each finding, and record the reviewer, the revision, each finding and the evidence that closed it in issue #106; verify that the record is in the issue and that `mise run validate:openspec` passes.
+- [ ] 1.2 Measure the guest of task 5.1 and a guest of the Extism JavaScript kit with a document of 1 MiB: the bytes of the request, the time and the instructions of a call; record the numbers and the machine in issue #106; verify that a validation of 500 documents of 10 KiB with 32 extension classifiers ends in less than ten minutes with the JavaScript guest, or lower the limit of LIM-1 in the specification and in the design.
+
+## 2. Key and plan (`pkgs/okf/packs`)
+
+- [ ] 2.1 Add the alternative `Extension` to `ClassifierBody` and parse the key `extension` with `name` and `in` only, with a typed `PackError` for each other key with it and for a value that is not an extension name (KEY-1); add unit tests for each scenario of "Extension classifier rule" and for the new scenario of "Classifier rules in packs"; verify `moon test pkgs/okf/packs --deny-warn` passes on the four targets.
+- [ ] 2.2 Give the names of the extension classifiers of each admitted rule pack to the record of the extensions that the plan uses, and admit at most 32 extension classifiers in the order of the plan with a `rule-pack-invalid` finding for the pack that goes above the count (LIM-1); add unit tests for the scenarios of "Use of an extension by a classifier rule" and "Thirty-third extension classifier"; verify the same command passes.
+
+## 3. Request, reply and failure (`pkgs/okf/packs`)
+
+- [ ] 3.1 Add the export name `classify_v1` and the writer of the request, which wraps the result of `build_rego_classifier_input` (REQ-1); add unit tests for each scenario of "Extension classifier request"; verify `moon test pkgs/okf/packs --deny-warn` passes on the four targets.
+- [ ] 3.2 Add the reader of the reply, which uses the strict reader of `moonrockz/resource/extension`, the byte limit and `decode_rego_classifier_output` with the host limits (REP-1, LIM-1); add unit tests for each scenario of "Extension classifier reply", "Extension classifier reply that is not valid" and "Too many fact objects"; verify the same command passes.
+- [ ] 3.3 Implement the classifier that calls the port and maps each call error and each refused reply to the fact `classifier-problem` (FAIL-1), and that gives nothing when the set says that the extension is unavailable or not declared; add unit tests with a test double for each scenario of "Extension classifier failure" and "Extension classifier fact origin"; verify the same command passes.
+- [ ] 3.4 Add laws in `tests/okf-laws/`: for each generated document and rule plan, the value of `view` in the request is equal to the input of a Rego classifier at the same place; a reply with one fact object that is not valid gives no fact; and two validations of equal inputs make equal requests in the same order (ORD-1); verify `moon test tests/okf-laws --deny-warn` passes on the four targets.
+- [ ] 3.5 Add a Gherkin feature in `tests/okf-acceptance/` with each scenario of the capability `okf/extension-classifiers`, with a test double for the call port; verify `moon test tests/okf-acceptance --deny-warn` passes on the four targets.
+
+## 4. The command and the server
+
+- [ ] 4.1 In the command, collect the extension names of the classifier rules of the admitted rule packs before the merge, so that the first step of the host change reads their files; add a scenario to `tests/cli-acceptance/` that a pack with an extension classifier causes one read of the module and that a pack without one causes none; verify `moon test tests/cli-acceptance --deny-warn` passes.
+- [ ] 4.2 Do the same in the server for the rule plan of a workspace and for the classifiers of `read_resource_view`; add tests in `pkgs/server` with a test double for the host; verify `moon test pkgs/server --deny-warn` passes for native and wasm.
+
+## 5. Guest, fixtures and launch scenario
+
+- [ ] 5.1 Add the guest `tests/extension-guests/team_facts`, which exports `classify_v1` and gives the facts of the example, and run `mise run extension:guests`; add its cases to `tests/resource-extism-acceptance/`; verify the suite passes on native.
+- [ ] 5.2 Add the fixtures `kits/contract/v1/classify/` (FIX-1), run `mise run extension:fixtures`, and run each fixture through the reader in `tests/okf-acceptance/`; verify `mise run validate` and the suite pass.
+- [ ] 5.3 Add a launch scenario in `tests/launch-acceptance/`: the native form of the real command validates a bundle with the rule pack of the example and a rule `parts: { of: { type: Fix }, min: 1 }` on a release note, and reports no finding for a note with a ticket and one finding for a note without one; and the wasm form reports `extension-unavailable`; verify `mise run test:launch` passes.
+
+## 6. Documents and integration
+
+- [ ] 6.1 Add the section "Classifier" to `docs/guides/extensions.md`, with the key, the request, the reply, the finding name of a failure and the rule that an export is a function of its request; add the key to the guide of the rule packs; verify `mise run lint` passes.
+- [ ] 6.2 Run `mise run web:bundle` and commit `pkgs/server/ui/bundle.mbt` if it changed; run `mise run format`, `mise run lint`, `mise run validate`, `mise run test`, `mise run test:launch` and `mise run build`; verify that each command passes.
+
+## Workflow follow-up
+
+- Follow AGENTS.md and SOFTWARE_FACTORY.md for the code review, the integration pull request of wave B, the archive and the release.

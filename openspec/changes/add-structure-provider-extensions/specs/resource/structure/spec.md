@@ -1,0 +1,51 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: Structure provider of an extension
+The library SHALL give a structure provider for an extension, from the name of the extension, one media type, one or more file extensions and a set of extensions. WHEN a caller asks that provider for the outline of a text, the provider SHALL ask the set for the extension, SHALL call the extension with the outline request of the capability `resource/extensions`, and SHALL give the outline of the reply.
+
+#### Scenario: Outline of a release note
+- **WHEN** the extension `team-notes` is loaded, its provider names `text/x-team-notes` and `tnote`, and a caller asks the provider for the outline of the text `Fixes\nNo crash on start.`
+- **THEN** the outline has the part `0`, a section with the title `Fixes` and the range 0 to 24, and the part `0.0`, a paragraph with the range 6 to 24
+
+#### Scenario: Provider that no caller asks
+- **WHEN** a caller makes the provider of `team-notes` and asks it for no outline
+- **THEN** the set of extensions gets no question about `team-notes`
+
+### Requirement: Extension that gives no outline
+IF the set of extensions says that the extension of a structure provider is unavailable or that no extension has the name, the call ends with a call error, or the library refuses the reply, THEN the provider SHALL return the typed error of a structure provider that cannot read a text, with the media type and a message that names the extension and the cause, and SHALL give no outline.
+
+#### Scenario: Extension without a permit
+- **WHEN** `team-notes` is unavailable because it has no permit, and a caller asks its provider for an outline
+- **THEN** the provider returns an error with the media type `text/x-team-notes` and a message that names `team-notes` and the permit
+
+#### Scenario: Error of the guest
+- **WHEN** the guest of `team-notes` reports the error `line 3: no heading` for a text
+- **THEN** the provider returns an error with a message that names `team-notes` and `line 3: no heading`
+
+#### Scenario: Reply with a range after the end of the text
+- **WHEN** the reply of `team-notes` has a part with a range after the end of the text
+- **THEN** the provider returns an error with a message that names `team-notes` and the outline rule, and a caller gets no part of that reply
+
+### Requirement: Equal texts and an extension
+The structure provider of an extension SHALL give the extension equal requests for equal texts, and SHALL give equal outlines for equal replies.
+
+#### Scenario: Two calls with one text
+- **WHEN** a caller asks the provider of `team-notes` for the outline of the same text two times, and the guest gives the same reply two times
+- **THEN** the two requests have equal bytes, and the two outlines are equal, with equal keys, kinds, titles and selectors
+
+### Requirement: Provider registry with extensions
+The library SHALL make a provider registry from a registry of built-in providers and a list of structure declarations: the built-in providers first, then the provider of each declaration in the order of the extension names. IF a declaration names a media type or a file extension, in ASCII lower case, that an earlier provider names, THEN the library SHALL add no provider for that declaration, and SHALL return a typed problem that names the extension and the media type or the file extension.
+
+#### Scenario: Markdown and one extension
+- **WHEN** a caller makes a registry from the default Markdown registry and the declaration of `team-notes` for `text/x-team-notes` and `tnote`
+- **THEN** the registry gives the Markdown provider for `docs/guide.md` and the provider of `team-notes` for `releases/1.4.TNOTE`
+
+#### Scenario: Extension that names the extension of Markdown
+- **WHEN** the declaration of `team-notes` names the file extension `md`
+- **THEN** the registry gives the Markdown provider for `docs/guide.md`, has no provider of `team-notes`, and the caller gets a problem that names `team-notes` and `md`
+
+#### Scenario: Two extensions for one media type
+- **WHEN** the declarations of `alpha-notes` and `team-notes` each name the media type `text/x-team-notes`
+- **THEN** the registry has the provider of `alpha-notes`, and the caller gets a problem that names `team-notes` and `text/x-team-notes`
