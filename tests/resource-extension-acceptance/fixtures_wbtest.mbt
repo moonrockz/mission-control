@@ -6,6 +6,7 @@
 /// The file of each fixture and the scenario of the capability
 /// `resource/extensions` that it has.
 let fixture_scenarios : ReadOnlyArray[(String, String)] = [
+  ("byte-order-mark.json", "Byte order mark"),
   ("bytes-not-utf8.json", "Bytes that are not UTF-8"),
   (
     "character-outside-the-bmp.json", "Character outside the Basic Multilingual Plane",
@@ -13,13 +14,16 @@ let fixture_scenarios : ReadOnlyArray[(String, String)] = [
   ("custom-kind-without-a-name.json", "Custom kind without a name"),
   ("custom-kind.json", "Custom kind"),
   ("end-before-the-start.json", "End before the start"),
+  ("integer-in-a-different-form.json", "Integer in a different form"),
   ("key-two-times.json", "Two kinds in one part"),
   ("negative-start.json", "Negative start"),
   ("nesting-over-the-limit.json", "Two million nested arrays"),
   ("null-title.json", "Null title"),
+  ("number-with-a-fraction.json", "Number with a fraction"),
   ("one-part-not-valid.json", "One part that is not valid"),
   ("outline-at-the-depth-limit.json", "Outline at the limit of its depth"),
   ("part-outside-its-parent.json", "Part outside its parent"),
+  ("part-without-a-selector.json", "Part without a selector"),
   ("parts-too-deep.json", "Parts that are too deep"),
   ("range-after-the-end-of-the-text.json", "Range after the end of the text"),
   ("reply-of-the-example.json", "Reply of the example"),
@@ -29,6 +33,7 @@ let fixture_scenarios : ReadOnlyArray[(String, String)] = [
   ("selector-in-a-named-scheme.json", "Selector in a named scheme"),
   ("tag-field.json", "Tag field"),
   ("title-on-a-paragraph.json", "Title on a paragraph"),
+  ("title-that-is-a-number.json", "Title that is a number"),
   ("too-many-parts.json", "Too many parts"),
   ("two-case-forms.json", "The two forms"),
   ("two-sections-in-their-order.json", "Two sections in their order"),

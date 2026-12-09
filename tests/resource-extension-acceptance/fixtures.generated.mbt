@@ -2,6 +2,19 @@
 // Do not edit it by hand.
 
 ///|
+let fixture_byte_order_mark : String =
+  #|{
+  #|  "request": {
+  #|    "media_type": "text/x-team-notes",
+  #|    "text": "Fixes\nNo crash on start."
+  #|  },
+  #|  "reply_base64": "77u/eyJwYXJ0cyI6W119",
+  #|  "expected": {
+  #|    "Error": "NotJson"
+  #|  }
+  #|}
+
+///|
 let fixture_bytes_not_utf8 : String =
   #|{
   #|  "request": {
@@ -127,6 +140,21 @@ let fixture_end_before_the_start : String =
   #|}
 
 ///|
+let fixture_integer_in_a_different_form : String =
+  #|{
+  #|  "request": {
+  #|    "media_type": "text/x-team-notes",
+  #|    "text": "Fixes\nNo crash on start."
+  #|  },
+  #|  "reply_base64": "eyJwYXJ0cyI6W3sia2luZCI6IlBhcmFncmFwaCIsInNlbGVjdG9yIjp7IlRleHRTcGFuIjp7InN0YXJ0IjowLjAsImVuZCI6MWUxfX19XX0=",
+  #|  "expected": {
+  #|    "Outline": [
+  #|      "0 Paragraph 0-10"
+  #|    ]
+  #|  }
+  #|}
+
+///|
 let fixture_key_two_times : String =
   #|{
   #|  "request": {
@@ -189,6 +217,31 @@ let fixture_null_title : String =
   #|  "reply_base64": "eyJwYXJ0cyI6W3sia2luZCI6IlBhcmFncmFwaCIsInRpdGxlIjpudWxsLCJzZWxlY3RvciI6eyJUZXh0U3BhbiI6eyJzdGFydCI6MCwiZW5kIjo1fX19XX0=",
   #|  "expected": {
   #|    "Error": "NullValue $.parts[0].title"
+  #|  }
+  #|}
+
+///|
+let fixture_number_with_a_fraction : String =
+  #|{
+  #|  "request": {
+  #|    "media_type": "text/x-team-notes",
+  #|    "text": "Fixes\nNo crash on start."
+  #|  },
+  #|  "reply": {
+  #|    "parts": [
+  #|      {
+  #|        "kind": "Paragraph",
+  #|        "selector": {
+  #|          "TextSpan": {
+  #|            "start": 1.5,
+  #|            "end": 5
+  #|          }
+  #|        }
+  #|      }
+  #|    ]
+  #|  },
+  #|  "expected": {
+  #|    "Error": "WrongValue $.parts[0].selector.TextSpan.start Integer"
   #|  }
   #|}
 
@@ -824,6 +877,25 @@ let fixture_part_outside_its_parent : String =
   #|  },
   #|  "expected": {
   #|    "Error": "InvalidOutline RangeOutsideParent 0.0"
+  #|  }
+  #|}
+
+///|
+let fixture_part_without_a_selector : String =
+  #|{
+  #|  "request": {
+  #|    "media_type": "text/x-team-notes",
+  #|    "text": "Fixes\nNo crash on start."
+  #|  },
+  #|  "reply": {
+  #|    "parts": [
+  #|      {
+  #|        "kind": "Paragraph"
+  #|      }
+  #|    ]
+  #|  },
+  #|  "expected": {
+  #|    "Error": "MissingKey $.parts[0] selector"
   #|  }
   #|}
 
@@ -1591,6 +1663,36 @@ let fixture_title_on_a_paragraph : String =
   #|}
 
 ///|
+let fixture_title_that_is_a_number : String =
+  #|{
+  #|  "request": {
+  #|    "media_type": "text/x-team-notes",
+  #|    "text": "Fixes\nNo crash on start."
+  #|  },
+  #|  "reply": {
+  #|    "parts": [
+  #|      {
+  #|        "kind": {
+  #|          "Section": {
+  #|            "level": 1
+  #|          }
+  #|        },
+  #|        "title": 7,
+  #|        "selector": {
+  #|          "TextSpan": {
+  #|            "start": 0,
+  #|            "end": 24
+  #|          }
+  #|        }
+  #|      }
+  #|    ]
+  #|  },
+  #|  "expected": {
+  #|    "Error": "WrongValue $.parts[0].title Text"
+  #|  }
+  #|}
+
+///|
 let fixture_too_many_parts : String =
   #|{
   #|  "request": {
@@ -1764,18 +1866,22 @@ let fixture_unknown_key : String =
 /// The conformance fixtures of the outline call: the name of each file and
 /// its text, in the order of the names.
 pub let outline_fixtures : ReadOnlyArray[(String, String)] = [
+  ("byte-order-mark.json", fixture_byte_order_mark),
   ("bytes-not-utf8.json", fixture_bytes_not_utf8),
   ("character-outside-the-bmp.json", fixture_character_outside_the_bmp),
   ("custom-kind-without-a-name.json", fixture_custom_kind_without_a_name),
   ("custom-kind.json", fixture_custom_kind),
   ("end-before-the-start.json", fixture_end_before_the_start),
+  ("integer-in-a-different-form.json", fixture_integer_in_a_different_form),
   ("key-two-times.json", fixture_key_two_times),
   ("negative-start.json", fixture_negative_start),
   ("nesting-over-the-limit.json", fixture_nesting_over_the_limit),
   ("null-title.json", fixture_null_title),
+  ("number-with-a-fraction.json", fixture_number_with_a_fraction),
   ("one-part-not-valid.json", fixture_one_part_not_valid),
   ("outline-at-the-depth-limit.json", fixture_outline_at_the_depth_limit),
   ("part-outside-its-parent.json", fixture_part_outside_its_parent),
+  ("part-without-a-selector.json", fixture_part_without_a_selector),
   ("parts-too-deep.json", fixture_parts_too_deep),
   (
     "range-after-the-end-of-the-text.json", fixture_range_after_the_end_of_the_text,
@@ -1787,6 +1893,7 @@ pub let outline_fixtures : ReadOnlyArray[(String, String)] = [
   ("selector-in-a-named-scheme.json", fixture_selector_in_a_named_scheme),
   ("tag-field.json", fixture_tag_field),
   ("title-on-a-paragraph.json", fixture_title_on_a_paragraph),
+  ("title-that-is-a-number.json", fixture_title_that_is_a_number),
   ("too-many-parts.json", fixture_too_many_parts),
   ("two-case-forms.json", fixture_two_case_forms),
   ("two-sections-in-their-order.json", fixture_two_sections_in_their_order),

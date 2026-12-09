@@ -276,12 +276,13 @@ fn state_text(state : @extension.ExtensionState?) -> String {
 }
 
 ///|
-/// What an adapter of a later change does: it writes the request, calls the
-/// outline export of the port and reads the reply.
+/// The result of a call for an outline through `request_outline`: the
+/// outline, the call error of the port, or the fixed text of the error of the
+/// reader.
 priv enum OutlineCall {
-  Outline(@view.Outline)
-  CallFailed(@extension.ExtensionCallError)
-  ReplyRefused(String)
+  GotOutline(@view.Outline)
+  GotCallError(@extension.ExtensionCallError)
+  GotReplyError(String)
 }
 
 ///|
@@ -289,13 +290,13 @@ fn outline_through(
   port : &@extension.ExtensionPort,
   text : String,
 ) -> OutlineCall {
-  let document = @text.DocumentText::of_document_text(text)
-  let request = @extension.outline_request(team_notes_media_type(), document)
-  let reply = port.call(@extension.ExportName::outline(), request) catch {
-    error => return CallFailed(error)
+  let outline = @extension.request_outline(
+    port,
+    team_notes_media_type(),
+    @text.DocumentText::of_document_text(text),
+  ) catch {
+    CallFailed(error) => return GotCallError(error)
+    ReplyRefused(error) => return GotReplyError(error_text(error))
   }
-  let outline = @extension.read_outline_reply(reply, document) catch {
-    error => return ReplyRefused(error_text(error))
-  }
-  Outline(outline)
+  GotOutline(outline)
 }

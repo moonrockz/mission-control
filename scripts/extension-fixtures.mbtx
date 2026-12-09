@@ -263,12 +263,15 @@ fn compare_names(first : String, second : String) -> Int32 {
 }
 
 ///|
-/// The fixtures of the files, in the order of the file names. Raises for the
-/// first file that is not a fixture.
+/// The fixtures of the files, in the order of the file names. It does not
+/// read a hidden file. Raises for the first other file that is not a fixture.
 fn checked_fixtures(
   files : ArrayView[(String, String)],
 ) -> Array[(FixtureName, String)] raise FixtureError {
-  let sorted = files.to_owned()
+  // A name that starts with `.` is a file of the system, such as `.DS_Store`.
+  let sorted : Array[(String, String)] = files.filter(entry => {
+    !entry.0.has_prefix(".")
+  })
   sorted.sort_by((first, second) => compare_names(first.0, second.0))
   let fixtures = []
   for entry in sorted {
@@ -373,11 +376,20 @@ test "a file name that is not a fixture name is refused" {
   @expect.expect_all(s => {
     for
       file in [
-        "", ".json", "README.md", "Reply.json", "9-parts.json", "-a.json", "a_b.json",
-        "a b.json", "a.json.bak", "a.JSON",
+        "", "README.md", "Reply.json", "9-parts.json", "-a.json", "a_b.json", "a b.json",
+        "a.json.bak", "a.JSON",
       ] {
       s.expect(fixture_fault(file, "{}")).to_equal(Some(InvalidName(file)))
     }
+    // The script does not read a hidden file, so `.json` gives no error
+    // there. It is still not the name of a fixture.
+    s.expect(fixture_fault(".json", "{}")).to_equal(None)
+    let hidden : FixtureError? = try FixtureName(".json") catch {
+      fault => Some(fault)
+    } noraise {
+      _ => None
+    }
+    s.expect(hidden).to_equal(Some(InvalidName(".json")))
   })
 }
 
@@ -497,6 +509,8 @@ test "the fixtures are in the order of the file names" {
       "bytes-not-utf8.json", "{\"request\": {}, \"reply_base64\": \"//4=\", \"expected\": {}}\r\n",
     ),
     ("tag.json", "{\"request\": {}, \"reply\": {}, \"expected\": {}}"),
+    // A file of the system is not a fixture, and it is not an error.
+    (".DS_Store", "\u{0}\u{1}Bud1"),
   ]
   let fixtures = checked_fixtures(files[:])
   @expect.expect_all(s => {

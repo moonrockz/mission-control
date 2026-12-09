@@ -265,6 +265,16 @@ test "a stopped call port answers with the reason of the stop" {
     s.expect(port.stop_reason()).to_equal(Some(FailedCalls))
     s.expect(call_error(other) is Some(Guest(_))).to_be_true()
     s.expect(other.stop_reason()).to_equal(None)
+    // The stop for the total time is a different reason.
+    let timed : FixedPort = {
+      answer: Err(Stopped(TotalTime)),
+      stopped: Some(TotalTime),
+      calls: Ref(0),
+    }
+    let late : &@extension.ExtensionPort = timed
+    s.expect(call_error(late)).to_equal(Some(Stopped(TotalTime)))
+    s.expect(late.stop_reason()).to_equal(Some(TotalTime))
+    s.expect(call_error(late) == call_error(port)).to_be_false()
   })
 }
 
@@ -341,7 +351,8 @@ test "a set asks its source one time for a name" {
   let set = @extension.ExtensionSet(name => {
     questions[name.as_str()] = questions.get(name.as_str()).unwrap_or(0) + 1
     match name.as_str() {
-      "team-notes" | "team-score" => Some(Unavailable(LoadFailed("no memory")))
+      "team-notes" | "team-score" =>
+        Some(Unavailable(LoadFailed(@extension.GuestMessage("no memory"))))
       _ => None
     }
   })

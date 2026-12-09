@@ -706,3 +706,165 @@ test "a caller gets the outline of the example through a call port" {
     s.expect(make_range(0, 24).length()).to_equal(24)
   })
 }
+
+///|
+test "a reply at a limit gives an outline" {
+  // The value at each limit is accepted, and one more is refused: the test
+  // "the reader refuses a reply above a limit" has that side.
+  let three = "{\"parts\":[\{paragraph(0, 1)},\{paragraph(1, 2)},\{paragraph(2, 3)}]}"
+  let exact = one_part(paragraph(0, 5))
+  let exact_bytes = @utf8.encode(exact).length()
+  @expect.expect_all(s => {
+    s
+    .expect(read(three, limits=limits(parts=3)))
+    .to_equal("0 Paragraph 0-1\n1 Paragraph 1-2\n2 Paragraph 2-3\n")
+    s.expect(read(three, limits=limits(parts=2))).to_equal("TooManyParts 2")
+    s
+    .expect(read(nested_sections(2), limits=limits(depth=2)))
+    .to_equal("0 Section 1 0-1 \"s\"\n0.0 Section 1 0-1 \"s\"\n")
+    s
+    .expect(read(exact, limits=limits(bytes=exact_bytes)))
+    .to_equal("0 Paragraph 0-5\n")
+    s
+    .expect(read(exact, limits=limits(bytes=exact_bytes - 1)))
+    .to_equal("TooManyBytes \{exact_bytes} \{exact_bytes - 1}")
+  })
+}
+
+///|
+test "the place of an error has no text of the guest" {
+  // The name of a case is a text of the guest. An error keeps at most 1024
+  // code points of it, and the place of the error does not have it.
+  let long_name = repeat_text("x", 5000)
+  let kind_error = read(
+    one_part("{\"kind\":{\"\{long_name}\":7},\"selector\":\{span(0, 5)}}"),
+  )
+  let selector_error = read(
+    one_part("{\"kind\":\"Paragraph\",\"selector\":{\"\{long_name}\":[1]}}"),
+  )
+  let cut = repeat_text("x", 1024)
+  @expect.expect_all(s => {
+    s.expect(kind_error).to_equal("UnknownCase $.parts[0].kind \{cut}")
+    s.expect(selector_error).to_equal("UnknownCase $.parts[0].selector \{cut}")
+    // A case of the contract with a value that is not an object.
+    s
+    .expect(
+      read(one_part("{\"kind\":{\"Section\":7},\"selector\":\{span(0, 5)}}")),
+    )
+    .to_equal("WrongValue $.parts[0].kind.Section Object")
+    s
+    .expect(
+      read(
+        one_part("{\"kind\":\"Paragraph\",\"selector\":{\"TextSpan\":[0,5]}}"),
+      ),
+    )
+    .to_equal("WrongValue $.parts[0].selector.TextSpan Object")
+    s
+    .expect(
+      read(one_part("{\"kind\":{\"Custom\":null},\"selector\":\{span(0, 5)}}")),
+    )
+    .to_equal("NullValue $.parts[0].kind.Custom")
+  })
+}
+
+///|
+/// A call port of an extension with some exports. It gives the same reply for
+/// each export that it has, and it keeps the name of each export that a
+/// caller asked for.
+priv struct NamedPort {
+  exports : Array[String]
+  reply : Bytes
+  asked : Array[String]
+}
+
+///|
+impl @extension.ExtensionPort for NamedPort with fn call(
+  self,
+  export_name,
+  _request,
+) {
+  self.asked.push(export_name.as_str())
+  if self.exports.contains(export_name.as_str()) {
+    self.reply
+  } else {
+    raise NoExport(export_name)
+  }
+}
+
+///|
+impl @extension.ExtensionPort for NamedPort with fn stop_reason(_self) {
+  None
+}
+
+///|
+fn call_text(
+  port : &@extension.ExtensionPort,
+  limits~ : @extension.ReplyLimits = @extension.ReplyLimits::default(),
+) -> String {
+  let outline = @extension.request_outline(
+    port,
+    team_notes(),
+    doc(example_text),
+    limits~,
+  ) catch {
+    CallFailed(NoExport(export_name)) =>
+      return "CallFailed NoExport \{export_name}"
+    CallFailed(_) => return "CallFailed"
+    ReplyRefused(error) => return "ReplyRefused \{error_text(error)}"
+  }
+  outline_text(outline)
+}
+
+///|
+test "request_outline calls the export outline_v1 one time and reads the reply" {
+  let port : NamedPort = {
+    exports: ["outline_v1"],
+    reply: @utf8.encode(example_reply),
+    asked: [],
+  }
+  @expect.expect_all(s => {
+    s
+    .expect(call_text(port))
+    .to_equal("0 Section 1 0-24 \"Fixes\"\n0.0 Paragraph 6-24\n")
+    s.expect(port.asked).to_equal(["outline_v1"])
+  })
+}
+
+///|
+test "request_outline calls no other export of an extension of a later version" {
+  let port : NamedPort = {
+    exports: ["outline_v2"],
+    reply: @utf8.encode(example_reply),
+    asked: [],
+  }
+  @expect.expect_all(s => {
+    s.expect(call_text(port)).to_equal("CallFailed NoExport outline_v1")
+    s.expect(port.asked).to_equal(["outline_v1"])
+  })
+}
+
+///|
+test "request_outline gives the error of the reader for a refused reply" {
+  let port : NamedPort = {
+    exports: ["outline_v1"],
+    reply: @utf8.encode(one_part(paragraph(9, 4))),
+    asked: [],
+  }
+  let stopped : FixedPort = {
+    answer: Err(Stopped(FailedCalls)),
+    stopped: Some(FailedCalls),
+    calls: Ref(0),
+  }
+  @expect.expect_all(s => {
+    s
+    .expect(call_text(port))
+    .to_equal(
+      "ReplyRefused InvalidRange $.parts[0].selector.TextSpan 9 4 EndBeforeStart",
+    )
+    // The caller gives its limits to the reader.
+    s
+    .expect(call_text(port, limits=limits(bytes=10)))
+    .to_satisfy(text => text.has_prefix("ReplyRefused TooManyBytes "))
+    s.expect(call_text(stopped)).to_equal("CallFailed")
+  })
+}

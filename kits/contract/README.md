@@ -20,7 +20,7 @@ A fixture is a JSON object in UTF-8 with LF line ends. It has these keys and no 
 | --- | --- |
 | `request` | The request, as a JSON value. Each fixture has it. |
 | `reply` | The reply, as a JSON value. A fixture has this key or the next one, and not the two. |
-| `reply_base64` | The exact bytes of the reply in Base64, for a case that a JSON value cannot hold: bytes that are not UTF-8, a key that an object has two times, a null value, a nesting that is too deep, or an exact number of bytes. |
+| `reply_base64` | The exact bytes of the reply in Base64, for a case that a JSON value cannot hold: bytes that are not UTF-8, a byte order mark, a key that an object has two times, a null value, a nesting that is too deep, a number in a form that a JSON writer changes (`0.0`, `1e1`), or an exact number of bytes. |
 | `limits` | Optional. The limits of the reader for this case: an object with the keys `bytes`, `parts` and `depth`, each optional. Without a key, the reader has the default limit: 4194304 bytes, 50000 parts and a depth of 32. |
 | `expected` | The result of the reader: `{"Outline": [...]}` or `{"Error": "..."}`. Each fixture has it. |
 

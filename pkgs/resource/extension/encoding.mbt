@@ -166,6 +166,10 @@ pub extend ReplyLimits with @debug.Debug::{to_repr}
 /// Makes the limits of a reply. Each limit is 1 or more, and each limit that
 /// the caller does not give has its default: 4194304 bytes, 50000 parts and a
 /// depth of 32.
+///
+/// The nesting limit of 128 for the JSON of a reply is fixed, and an outline
+/// at the depth `d` has `2 * d + 3` levels. Thus a reply with parts deeper
+/// than 62 gets the nesting error, also when `depth` is more than 62.
 pub fn ReplyLimits::ReplyLimits(
   bytes~ : Int32 = DEFAULT_REPLY_BYTES,
   parts~ : Int32 = DEFAULT_REPLY_PARTS,

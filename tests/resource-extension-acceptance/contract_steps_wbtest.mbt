@@ -8,6 +8,12 @@ priv struct ContractWorld {
   /// The result of the making of an extension name: `accepted NAME` or
   /// `refused RULE`.
   mut name_outcome : String?
+  /// The result of the making of each export name: the name, or
+  /// `refused RULE`.
+  export_outcomes : Array[String]
+  /// The result of the making of the limits of a reply: `accepted`, or
+  /// `refused LIMIT VALUE`.
+  mut limits_outcome : String?
   /// The call ports of the scenario, and the error of a call of each port.
   ports : Array[ScriptedPort]
   call_errors : Array[@extension.ExtensionCallError?]
@@ -34,6 +40,8 @@ fn ContractWorld::ContractWorld(ran : Array[String]) -> ContractWorld {
   {
     ran,
     name_outcome: None,
+    export_outcomes: [],
+    limits_outcome: None,
     ports: [],
     call_errors: [],
     reported_message: "",
@@ -143,7 +151,7 @@ fn ContractWorld::counting_set(
     let text = name.as_str()
     self.questions[text] = self.questions.get(text).unwrap_or(0) + 1
     if text == first || text == second {
-      Some(Unavailable(LoadFailed("no memory")))
+      Some(Unavailable(LoadFailed(@extension.GuestMessage("no memory"))))
     } else {
       None
     }
@@ -165,6 +173,58 @@ fn configure_name_steps(world : ContractWorld, setup : @moonspec.Setup) -> Unit 
     "the library raises a typed error with the rule {string} that names the text",
     (rule : String) => {
       @expect.expect(world.name_outcome).to_equal(Some("refused \{rule}"))
+    },
+  )
+  setup.when2(
+    "a caller makes the export name of the function {string} and the version {int}",
+    (function : String, version : Int32) => {
+      world.export_outcomes.push(
+        try @extension.ExportName(function~, version~) catch {
+          InvalidExportName(rule~, ..) =>
+            "refused " +
+            (match rule {
+              EmptyFunction => "EmptyFunction"
+              FunctionTooLong => "FunctionTooLong"
+              InvalidCharacter => "InvalidCharacter"
+              FirstNotLetter => "FirstNotLetter"
+              VersionBelowOne => "VersionBelowOne"
+            })
+        } noraise {
+          name => name.as_str()
+        },
+      )
+    },
+  )
+  setup.then3(
+    "the results for the export names are {string}, {string} and {string}",
+    (first : String, second : String, third : String) => {
+      @expect.expect(world.export_outcomes).to_equal([first, second, third])
+    },
+  )
+  setup.when1("a caller makes the limits of a reply with {int} parts", (
+    parts : Int32,
+  ) => {
+    world.limits_outcome = Some(
+      try @extension.ReplyLimits(parts~) catch {
+        InvalidReplyLimit(limit~, value~) =>
+          "refused " +
+          (match limit {
+            Bytes => "Bytes"
+            Parts => "Parts"
+            Depth => "Depth"
+          }) +
+          " \{value}"
+      } noraise {
+        _ => "accepted"
+      },
+    )
+  })
+  setup.then2(
+    "the library raises a typed error that names the limit {string} and the value {int}",
+    (limit : String, value : Int32) => {
+      @expect.expect(world.limits_outcome).to_equal(
+        Some("refused \{limit} \{value}"),
+      )
     },
   )
 }
@@ -265,13 +325,13 @@ fn configure_port_steps(world : ContractWorld, setup : @moonspec.Setup) -> Unit 
   )
   setup.then1("the caller gets this outline:", (expected : @moonspec.DocString) => {
     match world.outline_call {
-      Some(Outline(outline)) =>
+      Some(GotOutline(outline)) =>
         @expect.expect(outline_lines(outline).join("\n")).to_equal(
           expected.content,
         )
-      Some(ReplyRefused(error)) =>
+      Some(GotReplyError(error)) =>
         fail("the library refused the reply: \{error}")
-      Some(CallFailed(error)) => fail("the call failed: \{cause_text(error)}")
+      Some(GotCallError(error)) => fail("the call failed: \{cause_text(error)}")
       None => fail("the caller asked for no outline")
     }
   })
@@ -337,7 +397,7 @@ fn configure_port_steps(world : ContractWorld, setup : @moonspec.Setup) -> Unit 
   setup.then1("the caller gets the call error that names the export {string}", (
     export_name : String,
   ) => {
-    guard world.outline_call is Some(CallFailed(NoExport(named))) else {
+    guard world.outline_call is Some(GotCallError(NoExport(named))) else {
       fail("the caller got no call error for an export")
     }
     @expect.expect(named.as_str()).to_equal(export_name)
@@ -421,6 +481,12 @@ fn configure_reply_steps(
   setup.when0("the library reads a reply with the bytes 0xFF 0xFE", () => {
     world.read_bytes(b"\xFF\xFE")
   })
+  setup.when1(
+    "the library reads a reply with the bytes 0xEF 0xBB 0xBF and then this JSON document:",
+    (document : @moonspec.DocString) => {
+      world.read_bytes(b"\xEF\xBB\xBF" + @utf8.encode(document.content))
+    },
+  )
   setup.when1(
     "the library reads a reply of {int} arrays, each inside the one before it",
     (count : Int32) => world.read_text(repeat("[", count) + repeat("]", count)),
@@ -522,6 +588,29 @@ fn configure_set_steps(world : ContractWorld, setup : @moonspec.Setup) -> Unit {
       })
     },
   )
+  setup.given2(
+    "a set with {string} as unavailable because its load failed with a message of {int} letters",
+    (failed : String, count : Int32) => {
+      world.reported_message = repeat("a", count)
+      let message = @extension.GuestMessage(world.reported_message)
+      world.set = @extension.ExtensionSet(name => {
+        if name.as_str() == failed {
+          Some(Unavailable(LoadFailed(message)))
+        } else {
+          None
+        }
+      })
+    },
+  )
+  setup.then1(
+    "the answer is a failed load with the first {int} letters of that message",
+    (count : Int32) => {
+      let detail = world.reported_message.unsafe_substring(start=0, end=count)
+      @expect.expect(world.answers).to_equal([
+        "unavailable: load failed: \{detail}",
+      ])
+    },
+  )
   setup.given0("a set without extensions", () => {
     world.set = @extension.ExtensionSet::empty()
   })
@@ -565,7 +654,7 @@ fn configure_set_steps(world : ContractWorld, setup : @moonspec.Setup) -> Unit {
       guard world.set.get(extension_name(name)) is Some(Loaded(port)) else {
         fail("the set has no call port for \{name}")
       }
-      guard outline_through(port, example_text) is Outline(outline) else {
+      guard outline_through(port, example_text) is GotOutline(outline) else {
         fail("the call port of \{name} gave no outline")
       }
       @expect.expect(outline_lines(outline)).to_equal([

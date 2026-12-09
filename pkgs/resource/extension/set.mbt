@@ -4,7 +4,9 @@
 /// The reason why an extension that is declared has no call port.
 ///
 /// Each reason except `NoHost` keeps a text with the detail, such as the path
-/// of a file. That text has no rules: it is for a person who reads a finding.
+/// of a file. That text is for a person who reads a finding. The detail of a
+/// failed load is a message of the engine, which can have a name from the
+/// module, so it has the limit of a `GuestMessage`.
 #derive(Eq, Debug)
 pub(all) enum UnavailableReason {
   /// The program has no host for an extension.
@@ -16,7 +18,7 @@ pub(all) enum UnavailableReason {
   /// The digest of the file is different from the declared digest.
   DigestDifferent(String)
   /// The engine did not load the module.
-  LoadFailed(String)
+  LoadFailed(GuestMessage)
 }
 
 ///|

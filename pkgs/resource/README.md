@@ -10,7 +10,7 @@ Pure, zero-I/O, four-target (`wasm`, `wasm-gc`, `js`, `native`) resources for Mi
 | `moonrockz/resource` | Identifiers, `Actor`, events, bindings, `resolve_bindings`, `fold_threads`, `merge_logs`, `select_store`, `to_dataset` | `text`, `moonrockz/rdf` |
 | `moonrockz/resource/store` | `CommentStore`, `BindingLog`, the in-memory implementations | The root package. `moonbitlang/async` only for its tests |
 | `moonrockz/resource/view` | `Outline`, `Part`, `PartKey`, `Selector`, `StructureProvider`, `ProviderRegistry`, `Subject`, `Fact`, `FactOrigin`, `Classification`, `ResourceView`, `Classifier`, `build_view` | Root package, `text`, `moonrockz/rdf` |
-| `moonrockz/resource/extension` | The contract of an extension call: `ExtensionName`, `ExportName`, `ExtensionPort`, `ExtensionCallError`, `ExtensionSet`, `outline_request`, `read_outline_reply`, `outline_reply`, `ReplyLimits` | `text`, `view` |
+| `moonrockz/resource/extension` | The contract of an extension call: `ExtensionName`, `ExportName`, `ExtensionPort`, `ExtensionCallError`, `ExtensionSet`, `request_outline`, `outline_request`, `read_outline_reply`, `outline_reply`, `ReplyLimits` | `text`, `view` |
 
 A user of one part does not get the dependencies of the others. The web UI imports only `text`.
 
@@ -67,9 +67,13 @@ An extension is a WebAssembly module that a team builds from a different program
 - `ExportName::outline()` is `outline_v1`: the contract version is in the name of the export.
 - A request and a reply are JSON in UTF-8. A case has the wrapper form: `"Paragraph"` or `{"Section": {"level": 2}}`. `outline_request` writes the media type and the text of one resource, with U+FFFD for a surrogate that is not in a pair, so each position of a reply is a position of the text.
 - `read_outline_reply` is strict: it refuses an unknown key, a null value, a case in a different form, more than 128 levels of nesting, and a reply over its `ReplyLimits` (4194304 bytes, 50000 parts and a depth of 32 by default). It makes the outline with `Outline::from_drafts`, so the outline rules are the same code for a provider in MoonBit and for an extension. Each fault is a case of `OutlineReplyError`, and no reply stops the program.
+- `request_outline` does the three steps for a caller: it writes the request, calls `outline_v1` one time and reads the reply. Its `OutlineCallError` is `CallFailed` with the call error or `ReplyRefused` with the reply error.
 - `ExtensionSet` gives one of three answers for an `ExtensionName`: loaded with its call port, unavailable with a reason, or no extension. It asks its source one time for each name.
 
 ```mbt nocheck
+let outline = @extension.request_outline(port, media_type, text)
+
+// The same call in its three steps:
 let request = @extension.outline_request(media_type, text)
 let reply = port.call(@extension.ExportName::outline(), request)
 let outline = @extension.read_outline_reply(reply, text)

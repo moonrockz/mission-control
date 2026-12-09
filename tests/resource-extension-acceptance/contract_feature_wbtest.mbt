@@ -105,6 +105,12 @@ let contract_feature : String =
   #|    Then the caller gets the call error that names the export "outline_v1"
   #|    And the port got a call only for the export "outline_v1"
   #|
+  #|  Scenario: Function name that is not valid
+  #|    When a caller makes the export name of the function "Outline" and the version 1
+  #|    And a caller makes the export name of the function "outline" and the version 0
+  #|    And a caller makes the export name of the function "outline" and the version 1
+  #|    Then the results for the export names are "refused InvalidCharacter", "refused VersionBelowOne" and "outline_v1"
+  #|
   #|  # Encoding of a request and a reply
   #|
   #|  Scenario: Unknown key
@@ -127,6 +133,30 @@ let contract_feature : String =
   #|    Given the text of the example
   #|    When the library reads a reply with the bytes 0xFF 0xFE
   #|    Then the library gives no outline and refuses the reply with the error "NotUtf8"
+  #|
+  #|  Scenario: Byte order mark
+  #|    Given the text of the example
+  #|    When the library reads a reply with the bytes 0xEF 0xBB 0xBF and then this JSON document:
+  #|      """
+  #|      {"parts":[]}
+  #|      """
+  #|    Then the library gives no outline and refuses the reply with the error "NotJson"
+  #|
+  #|  Scenario: Part without a selector
+  #|    Given the text of the example
+  #|    When the library reads this reply:
+  #|      """
+  #|      {"parts": [{"kind": "Paragraph"}]}
+  #|      """
+  #|    Then the library gives no outline and refuses the reply with the error "MissingKey $.parts[0] selector"
+  #|
+  #|  Scenario: Title that is a number
+  #|    Given the text of the example
+  #|    When the library reads this reply:
+  #|      """
+  #|      {"parts": [{"kind": {"Section": {"level": 1}}, "title": 7, "selector": {"TextSpan": {"start": 0, "end": 24}}}]}
+  #|      """
+  #|    Then the library gives no outline and refuses the reply with the error "WrongValue $.parts[0].title Text"
   #|
   #|  # Key that an object has two times
   #|
@@ -260,6 +290,25 @@ let contract_feature : String =
   #|      """
   #|    Then the part "0" has the text "ok"
   #|
+  #|  Scenario: Number with a fraction
+  #|    Given the text of the example
+  #|    When the library reads this reply:
+  #|      """
+  #|      {"parts": [{"kind": "Paragraph", "selector": {"TextSpan": {"start": 1.5, "end": 5}}}]}
+  #|      """
+  #|    Then the library gives no outline and refuses the reply with the error "WrongValue $.parts[0].selector.TextSpan.start Integer"
+  #|
+  #|  Scenario: Integer in a different form
+  #|    Given the text of the example
+  #|    When the library reads this reply:
+  #|      """
+  #|      {"parts": [{"kind": "Paragraph", "selector": {"TextSpan": {"start": 0.0, "end": 1e1}}}]}
+  #|      """
+  #|    Then the outline is:
+  #|      """
+  #|      0 Paragraph 0-10
+  #|      """
+  #|
   #|  # Outline rules of a reply
   #|
   #|  Scenario: Two sections in their order
@@ -374,6 +423,12 @@ let contract_feature : String =
   #|    When the library reads a reply of 1001 bytes that is not a JSON document
   #|    Then the library gives no outline and refuses the reply with the error "TooManyBytes 1001 1000"
   #|
+  #|  # Values of the reply limits
+  #|
+  #|  Scenario: Limit of zero parts
+  #|    When a caller makes the limits of a reply with 0 parts
+  #|    Then the library raises a typed error that names the limit "Parts" and the value 0
+  #|
   #|  # Set of extensions
   #|
   #|  Scenario: Three names
@@ -386,6 +441,11 @@ let contract_feature : String =
   #|    Given a set without extensions
   #|    When a caller asks the set for "team-notes"
   #|    Then the answer is "no extension"
+  #|
+  #|  Scenario: Long message of a failed load
+  #|    Given a set with "team-notes" as unavailable because its load failed with a message of 5000 letters
+  #|    When a caller asks the set for "team-notes"
+  #|    Then the answer is a failed load with the first 1024 letters of that message
   #|
   #|  # One answer for a name
   #|
@@ -408,9 +468,9 @@ test "acceptance: contract of an extension call" {
       "features/extension_contract.feature", contract_feature,
     ),
   ])
-  // The count shows that the runner read each scenario of the feature: 45
+  // The count shows that the runner read each scenario of the feature: 53
   // scenarios, and 7 from the examples of `Refused texts`.
   let ran : Array[String] = []
   @moonspec.run_or_fail_sync(() => ContractWorld(ran), options)
-  @expect.expect(ran.length()).to_equal(52)
+  @expect.expect(ran.length()).to_equal(60)
 }

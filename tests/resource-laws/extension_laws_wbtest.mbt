@@ -411,18 +411,23 @@ test "law: an outline request is valid UTF-8 and JSON, and its text has the code
   @expect.for_all(
     (seed : UInt32) => {
       // A text with characters that JSON escapes and with surrogates that
-      // are not in a pair.
+      // are not in a pair. `expected` is the same text with U+FFFD in the
+      // place of each such surrogate.
       let buf = StringBuilder()
+      let expected = StringBuilder()
       for index in 0..<(pick(seed, 24) + 1) {
         let choice = pick(seed >> (index % 24), request_units.length() + 2)
         if choice < request_units.length() {
           buf.write_string(request_units[choice])
+          expected.write_string(request_units[choice])
         } else if choice == request_units.length() {
-          buf.write_string(lone_unit(0xD83D))
-          // A letter after it, so that no low surrogate makes a pair.
-          buf.write_string("x")
+          // A letter after the high surrogate, so that no low surrogate
+          // makes a pair with it.
+          buf.write_string(lone_unit(0xD83D) + "x")
+          expected.write_string("\u{FFFD}x")
         } else {
           buf.write_string(lone_unit(0xDE00))
+          expected.write_string("\u{FFFD}")
         }
       }
       let text = @text.DocumentText::of_document_text(buf.to_string())
@@ -441,7 +446,7 @@ test "law: an outline request is valid UTF-8 and JSON, and its text has the code
           match (fields.get("media_type"), fields.get("text")) {
             (Some(String("text/x-team-notes")), Some(String(value))) =>
               if fields.length() == 2 {
-                Some(@text.DocumentText::of_document_text(value))
+                Some(value)
               } else {
                 None
               }
@@ -450,8 +455,14 @@ test "law: an outline request is valid UTF-8 and JSON, and its text has the code
         _ => None
       }
       @expect.expect_all(s => {
+        s.expect(request_text).to_equal(Some(expected.to_string()))
+        // Each position of the request is the same position of the resource.
         s
-        .expect(request_text.map(t => t.length()))
+        .expect(
+          request_text.map(value => {
+            @text.DocumentText::of_document_text(value).length()
+          }),
+        )
         .to_equal(Some(text.length()))
         s
         .expect(@extension.outline_request(media_type, text) == request)
@@ -459,6 +470,61 @@ test "law: an outline request is valid UTF-8 and JSON, and its text has the code
       })
     },
     seed=0xe106_0004UL,
+    count=128U,
+    max_size=32U,
+  )
+}
+
+///|
+/// A JSON text with arrays and objects that are nested `depth` deep. Each
+/// level has a string with brackets, a quotation mark and a backslash, which
+/// are not a part of the nesting.
+fn gen_nested_json(seed : UInt32, depth : Int32) -> String {
+  let buf = StringBuilder()
+  let closers : Array[String] = []
+  for level in 0..<depth {
+    if pick(seed >> (level % 24), 2) == 0 {
+      // An array: the string `[{"]}\` and then the next level.
+      buf.write_string("[\"[{\\\"]}\\\\\",")
+      closers.push("]")
+    } else {
+      // An object: the key `a]}"` with the value `{[`, and then the next
+      // level as the value of the key `k`.
+      buf.write_string("{\"a]}\\\"\":\"{[\",\"k\":")
+      closers.push("}")
+    }
+  }
+  buf.write_string("\"leaf ]}\"")
+  for index in 0..<depth {
+    buf.write_string(closers[depth - 1 - index])
+  }
+  buf.to_string()
+}
+
+///|
+test "law: the reader of a reply document refuses a nesting of more than 128, and reads each nesting to 128" {
+  @expect.for_all(
+    (seeds : (UInt32, UInt32)) => {
+      // From 120 to 136 levels: each side of the limit.
+      let depth = 120 + pick(seeds.1, 17)
+      let text = gen_nested_json(seeds.0, depth)
+      let result = try
+        @extension.read_reply_document(
+          @utf8.encode(text),
+          @extension.ByteLimit::default(),
+        )
+      catch {
+        NestedTooDeep(limit~) => "NestedTooDeep \{limit}"
+        NotJson(..) => "NotJson"
+        NotUtf8 => "NotUtf8"
+        TooManyBytes(..) => "TooManyBytes"
+      } noraise {
+        _ => "document"
+      }
+      let expected = if depth > 128 { "NestedTooDeep 128" } else { "document" }
+      @expect.expect((depth, result)).to_equal((depth, expected))
+    },
+    seed=0xe106_0005UL,
     count=128U,
     max_size=32U,
   )

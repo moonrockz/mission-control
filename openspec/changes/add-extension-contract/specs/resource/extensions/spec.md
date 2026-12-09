@@ -89,8 +89,26 @@ The library SHALL name the export of an extension function with the name of the 
 - **WHEN** an extension has the export `outline_v2` and does not have the export `outline_v1`, and a caller asks for an outline
 - **THEN** the caller gets the call error that names `outline_v1`, and the library does not call `outline_v2`
 
+### Requirement: Parts of an export name
+The library SHALL accept a function name only when it has from 1 to 32 characters, each character is an ASCII lower-case letter, a digit or an underscore, and the first character is a letter. The library SHALL accept a contract version only when it is 1 or more. IF a caller gives a function name or a contract version that breaks a rule, THEN the library SHALL raise a typed error that names the rule.
+
+#### Scenario: Function name that is not valid
+- **WHEN** a caller makes an export name from the function name `Outline` and the version 1, and a different export name from the function name `outline` and the version 0
+- **THEN** the library raises a typed error for each, and the errors name the rule for the characters and the rule for the version
+
 ### Requirement: Encoding of a request and a reply
-The library SHALL write each request and SHALL read each reply as one JSON document in UTF-8. The library SHALL write a key that can be absent only when the key has a value, and SHALL write no null value. IF a reply is not valid UTF-8, is not one JSON document, has a key that the contract version does not define, or has a null value, THEN the library SHALL refuse the reply with a typed error that names the cause.
+The library SHALL write each request and SHALL read each reply as one JSON document in UTF-8, with no byte order mark. The library SHALL write a key that can be absent only when the key has a value, and SHALL write no null value. IF a reply is not valid UTF-8 or is not one JSON document, THEN the library SHALL refuse the reply with a typed error that names the cause.
+
+#### Scenario: Bytes that are not UTF-8
+- **WHEN** a reply has the bytes `0xFF 0xFE`
+- **THEN** the library refuses the reply with an error that names the encoding
+
+#### Scenario: Byte order mark
+- **WHEN** a reply has the bytes `0xEF 0xBB 0xBF` and then the JSON document `{"parts":[]}`
+- **THEN** the library refuses the reply with the error for a text that is not one JSON document
+
+### Requirement: Strict reader of a reply
+IF a reply has a key that the contract version does not define, does not have a key that the contract version requires, has a value of a JSON type that the contract version does not give for its place, or has a null value, THEN the library SHALL refuse the reply with a typed error that names the cause.
 
 #### Scenario: Unknown key
 - **WHEN** a part of a reply has the key `origin`
@@ -100,9 +118,13 @@ The library SHALL write each request and SHALL read each reply as one JSON docum
 - **WHEN** a part of a reply has `"title": null`
 - **THEN** the library refuses the reply
 
-#### Scenario: Bytes that are not UTF-8
-- **WHEN** a reply has the bytes `0xFF 0xFE`
-- **THEN** the library refuses the reply with an error that names the encoding
+#### Scenario: Part without a selector
+- **WHEN** a part of a reply has the key `kind` and no key `selector`
+- **THEN** the library refuses the reply with an error that names the key `selector` and the place of the part
+
+#### Scenario: Title that is a number
+- **WHEN** a part of a reply has `"title": 7`
+- **THEN** the library refuses the reply with an error that says that the value at the place of the title is not a text
 
 ### Requirement: Key that an object has two times
 WHEN an object of a reply has one key more than one time, the library SHALL read the last value of that key and SHALL ignore each earlier value.
@@ -177,6 +199,17 @@ The library SHALL read the reply for an outline as an object with the key `parts
 - **WHEN** the text of the request is `😀 ok` and a reply has one paragraph with the range 2 to 4
 - **THEN** the range of the part has the two code points `ok`
 
+### Requirement: Integers of an outline reply
+The library SHALL read a start, an end and a level only from a JSON number whose value is an integer from -2147483648 to 2147483647, in each form that JSON has for that value. IF a start, an end or a level is a number with a different value, THEN the library SHALL refuse the reply with a typed error that names the place of the number.
+
+#### Scenario: Number with a fraction
+- **WHEN** a part of a reply has the start `1.5`
+- **THEN** the library refuses the reply with an error that says that the value at the place of the start is not an integer
+
+#### Scenario: Integer in a different form
+- **WHEN** a part of a reply has the start `0.0` and the end `1e1`
+- **THEN** the library reads the range 0 to 10
+
 ### Requirement: Outline rules of a reply
 The library SHALL make the outline of a reply with the outline rules of the capability `resource/structure`: the order of the parts, a range with a start of zero or more and an end that is not before the start, a range inside the text and inside the parent part, a level of one or more, a title on each section and on no other part, a name of a custom kind that is not empty, and a valid name of a selector scheme. The library SHALL make the part keys from the order of the parts.
 
@@ -238,6 +271,13 @@ The library SHALL read a reply with the limits that the caller gives for the byt
 - **WHEN** a caller gives the limit of 1000 bytes and a reply has 1001 bytes
 - **THEN** the library refuses the reply with an error that names the limit of 1000 bytes, and it does not parse the reply
 
+### Requirement: Values of the reply limits
+The library SHALL accept a limit for the bytes of a reply, for the number of its parts or for the depth of its nested parts only when the limit is 1 or more. IF a caller gives a limit below 1, THEN the library SHALL raise a typed error that names the limit and its value.
+
+#### Scenario: Limit of zero parts
+- **WHEN** a caller makes the limits of a reply with 0 parts
+- **THEN** the library raises a typed error that names the limit of the parts and the value 0
+
 ### Requirement: Set of extensions
 The library SHALL define a set of extensions that gives, for an extension name, one of three answers: the extension is loaded, with its call port; the extension is unavailable, with a reason; or no extension has that name. The reason SHALL be one of: the program has no host, no permit, a file that the host refused, a digest that is different, or a load that failed. The library SHALL keep a text with the detail of each reason except the first.
 
@@ -248,6 +288,13 @@ The library SHALL define a set of extensions that gives, for an extension name, 
 #### Scenario: Empty set
 - **WHEN** a caller asks a set without extensions for `team-notes`
 - **THEN** the caller gets the answer that no extension has that name
+
+### Requirement: Detail of a load that failed
+WHEN the reason of an unavailable extension is a load that failed, the library SHALL keep at most 1024 code points of the detail, as it does for the message of a call error.
+
+#### Scenario: Long message of a failed load
+- **WHEN** a set has `team-notes` as unavailable because its load failed with a message of 5000 letters, and a caller asks for `team-notes`
+- **THEN** the detail of the reason has the first 1024 letters of the message
 
 ### Requirement: One answer for a name
 The set of extensions SHALL ask its source for the answer of a name only WHEN a caller asks for that name the first time, and SHALL give that answer for each later question about the name.

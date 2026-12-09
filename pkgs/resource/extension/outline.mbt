@@ -210,12 +210,16 @@ fn required_value(
 }
 
 ///|
-/// Reads a case in the wrapper form: the name, and the values of a case that
+/// Reads a case in the wrapper form: the name, and the value of a case that
 /// has values.
+///
+/// The name is a text of the guest. The caller compares it with the names of
+/// the contract before it reads the value, and it makes the place of the
+/// value from the name of the contract. Thus a place has no text of a guest.
 fn reply_case(
   json : Json,
   place : ReplyPlace,
-) -> (String, Map[String, Json]?) raise OutlineReplyError {
+) -> (String, Json?) raise OutlineReplyError {
   match json {
     String(name) => (name, None)
     Object(fields) => {
@@ -223,7 +227,7 @@ fn reply_case(
         raise WrongCaseForm(place~)
       }
       for name, values in fields {
-        return (name, Some(reply_object(values, place.key(name))))
+        return (name, Some(values))
       }
       raise WrongCaseForm(place~)
     }
@@ -234,9 +238,10 @@ fn reply_case(
 
 ///|
 fn reply_level(
-  fields : Map[String, Json],
+  values : Json,
   place : ReplyPlace,
 ) -> Int32 raise OutlineReplyError {
+  let fields = reply_object(values, place)
   check_keys(fields, place, ["level"])
   reply_integer(required_value(fields, place, "level"), place.key("level"))
 }
@@ -254,12 +259,13 @@ fn reply_kind(
     ("Table", None) => Table
     ("CodeBlock", None) => CodeBlock
     ("Quote", None) => Quote
-    ("Section", Some(fields)) =>
-      Section(level=reply_level(fields, place.key("Section")))
-    ("Heading", Some(fields)) =>
-      Heading(level=reply_level(fields, place.key("Heading")))
-    ("Custom", Some(fields)) => {
+    ("Section", Some(values)) =>
+      Section(level=reply_level(values, place.key("Section")))
+    ("Heading", Some(values)) =>
+      Heading(level=reply_level(values, place.key("Heading")))
+    ("Custom", Some(values)) => {
       let inner = place.key("Custom")
+      let fields = reply_object(values, inner)
       check_keys(fields, inner, ["name"])
       Custom(
         reply_text(required_value(fields, inner, "name"), inner.key("name")),
@@ -288,8 +294,9 @@ fn reply_selector(
 ) -> @view.Selector raise OutlineReplyError {
   let (name, values) = reply_case(json, place)
   match (name, values) {
-    ("TextSpan", Some(fields)) => {
+    ("TextSpan", Some(values)) => {
       let inner = place.key("TextSpan")
+      let fields = reply_object(values, inner)
       check_keys(fields, inner, ["start", "end"])
       let start = reply_integer(
         required_value(fields, inner, "start"),
@@ -310,8 +317,9 @@ fn reply_selector(
       }
       TextSpan(range)
     }
-    ("Scheme", Some(fields)) => {
+    ("Scheme", Some(values)) => {
       let inner = place.key("Scheme")
+      let fields = reply_object(values, inner)
       check_keys(fields, inner, ["scheme", "value"])
       let scheme_text = reply_text(
         required_value(fields, inner, "scheme"),
@@ -500,4 +508,42 @@ pub fn outline_reply(outline : @view.Outline) -> Bytes {
   write_parts(buf, outline.parts())
   buf.write_char('}')
   @utf8.encode(buf.to_string())
+}
+
+///|
+/// The cause for which a call for an outline gives no outline.
+#derive(Eq, Debug)
+pub(all) suberror OutlineCallError {
+  /// The call port gave a call error. The library read no reply.
+  CallFailed(ExtensionCallError)
+  /// The extension gave a reply that the reader refuses.
+  ReplyRefused(OutlineReplyError)
+}
+
+///|
+pub extend OutlineCallError with Eq::{equal, not_equal}
+
+///|
+pub extend OutlineCallError with @debug.Debug::{to_repr}
+
+///|
+/// Asks an extension for the outline of one resource.
+///
+/// It writes the request, calls the export `outline_v1` of the port one time
+/// and reads the reply with `limits`. It calls no other export: for an
+/// extension that does not have `outline_v1`, the caller gets the call error
+/// of the port, which names that export.
+pub fn request_outline(
+  port : &ExtensionPort,
+  media_type : @view.MediaType,
+  text : @text.DocumentText,
+  limits~ : ReplyLimits = ReplyLimits::default(),
+) -> @view.Outline raise OutlineCallError {
+  let request = outline_request(media_type, text)
+  let reply = port.call(ExportName::outline(), request) catch {
+    error => raise CallFailed(error)
+  }
+  read_outline_reply(reply, text, limits~) catch {
+    error => raise ReplyRefused(error)
+  }
 }

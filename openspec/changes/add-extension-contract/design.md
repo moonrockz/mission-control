@@ -53,6 +53,8 @@ sequenceDiagram
 
 The caller is an adapter of a later change. In this change the caller is a test. The [Outline call](#outline-call) diagram shows that the codec does no call and the port reads no JSON.
 
+The function `request_outline(port, media_type, text, limits~)` does the steps of the diagram in this order: it writes the request, it calls the export `outline_v1` one time, and it reads the reply. Its error `OutlineCallError` has two cases, `CallFailed(ExtensionCallError)` and `ReplyRefused(OutlineReplyError)`. The code review of this change added the function: without it, no code of the library names the export, and each adapter would write the three steps again. The writer and the reader stay public, because a guest in MoonBit and the conformance tests use them alone.
+
 ### PKG-1. The contract is a package of `moonrockz/resource`
 
 The package is `moonrockz/resource/extension`, in the folder `pkgs/resource/extension`. It imports `moonrockz/resource/view` and `moonrockz/resource/text` and no other module.
@@ -170,7 +172,9 @@ A guest does not give part keys. `Outline::from_drafts` makes them from the orde
 | Depth | 32 | Markdown has six heading levels, and a list inside a list inside a quote adds some levels. |
 | Nesting of the JSON | 128 | ENC-5. This limit is fixed, and a caller cannot raise it. |
 
-The reader checks the bytes before it parses the JSON, and the nesting before it reads a part. It checks the number and the depth while it reads the parts, before `Outline::from_drafts`. The caller can give lower or higher limits. The values are parameters, so a later change can move a default without a new contract version. Task 3.4 tests the limits, and it does not prove that the defaults are right for each real document.
+The reader checks the bytes before it parses the JSON, and the nesting before it reads a part. It checks the number and the depth while it reads the parts, before `Outline::from_drafts`. The caller can give lower or higher limits. A limit is 1 or more: the constructor of the limits refuses zero and a negative number with a typed error. The values are parameters, so a later change can move a default without a new contract version.
+
+A depth limit above 62 has no effect. An outline with parts at depth `d` has `2 * d + 3` levels of JSON, so the fixed nesting limit of 128 refuses a reply at depth 63 before the depth limit reads it. The default of 32 is under this value. Task 3.4 tests the limits, and it does not prove that the defaults are right for each real document.
 
 ### SET-1. A set of extensions has three answers for a name
 
@@ -185,9 +189,11 @@ pub(all) enum UnavailableReason {
   NoPermit(String)
   FileRefused(String)
   DigestDifferent(String)
-  LoadFailed(String)
+  LoadFailed(GuestMessage)
 }
 ```
+
+The detail of `LoadFailed` is a `GuestMessage`, because the text can come from the module or from the engine: it has at most 1024 code points, as the message of a call error has. The other three texts are from the host and from the declaration.
 
 `ExtensionSet::get(name)` gives `ExtensionState?`, and `None` means that no extension has the name. The three answers are different for the user: an extension that is not declared is an error in a rule pack, and an extension that is unavailable is a state of this machine or of this program.
 
@@ -203,7 +209,7 @@ The folder `kits/contract/v1/outline/` has one file for each case. A fixture has
 | --- | --- |
 | `request` | The request, as a JSON value. |
 | `reply` | The reply, as a JSON value. A fixture has this key or the next one. |
-| `reply_base64` | The exact bytes of the reply in Base64, for a case that a JSON value cannot hold: bytes that are not UTF-8, a key two times, a null, a nesting of two million arrays, or an exact number of bytes. |
+| `reply_base64` | The exact bytes of the reply in Base64, for a case that a JSON value cannot hold: bytes that are not UTF-8, a byte order mark, a key two times, a null, a nesting of two million arrays, a number in a form that a JSON writer changes (`0.0`, `1e1`), or an exact number of bytes. |
 | `limits` | Optional. The limits of the reader for this case, such as `{"bytes": 1000}`. Without the key, the reader has the default limits. |
 | `expected` | `{"Outline": [...]}` with one text for each part of the outline in a fixed form, or `{"Error": "..."}` with the name of the error and its values. |
 
