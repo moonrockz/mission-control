@@ -556,7 +556,7 @@ pub async fn run_probe_command(
   timeout_ms~ : Int32 = default_probe_timeout_ms,
 ) -> (Int32, String, String)? {
   @async.with_timeout_opt(timeout_ms, async fn() {
-    for attempt = 0; attempt < 2; attempt = attempt + 1 {
+    for attempt = 0; attempt < 4; attempt = attempt + 1 {
       let (stdin_in, stdin_w) = @process.write_to_process()
       stdin_w.close()
       let res : Result[(Int32, String, String), Error] = try {
@@ -581,10 +581,11 @@ pub async fn run_probe_command(
       match res {
         Ok(result) => return result
         Err(err) =>
-          if attempt == 0 {
-            // Retry once after a short backoff to absorb transient ETXTBSY on
-            // freshly written scripts under heavy parallel CI load.
-            @async.sleep(25)
+          if attempt < 3 {
+            // Retry with short exponential backoff (25ms, 50ms, 100ms) to
+            // absorb transient ETXTBSY on freshly written scripts under heavy
+            // parallel CI load.
+            @async.sleep(25 << attempt)
           } else {
             raise err
           }
