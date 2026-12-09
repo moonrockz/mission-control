@@ -85,6 +85,8 @@ pub(all) enum Action {
   /// Opens the dialog that asks for the path.
   AddProject
   RemoveProject(@app.Project)
+  /// Selects an item of the left strip, with or without an open project.
+  SelectStripItem(StripItem)
   /// Switches the active workspace perspective.
   SetPerspective(Perspective)
   /// Opens the Knowledge perspective directly on a specific sub-view.
@@ -177,6 +179,7 @@ pub(all) enum ActionId {
   DeleteWorkspaceId(@app.ProjectId, @app.WorkspaceId)
   AddId
   RemoveId(@app.ProjectId)
+  StripItemId(StripItem)
   PerspectiveId(Perspective)
   KnowledgeViewId(KnowledgeView)
   NavigateBackId
@@ -226,6 +229,7 @@ pub fn Action::id(self : Action) -> ActionId {
       DeleteWorkspaceId(project.id, workspace.id)
     AddProject => AddId
     RemoveProject(project) => RemoveId(project.id)
+    SelectStripItem(item) => StripItemId(item)
     SetPerspective(perspective) => PerspectiveId(perspective)
     SetKnowledgeView(view) => KnowledgeViewId(view)
     NavigateBack => NavigateBackId
@@ -321,6 +325,7 @@ pub fn ActionId::key(self : ActionId) -> String {
       "delete-ws-\{project.short_id()}-\{workspace.short_id()}"
     AddId => "add"
     RemoveId(project) => "remove-\{project.short_id()}"
+    StripItemId(item) => "strip-\{lower_case(item.label())}"
     PerspectiveId(Plan) => "perspective-plan"
     PerspectiveId(Build) => "perspective-build"
     PerspectiveId(Review) => "perspective-review"
@@ -391,6 +396,7 @@ fn look_same(
       | JumpToSymbol(..)
       | JumpToSpec(..)
       | JumpToKbDoc(..)
+      | SelectStripItem(_)
       | SetPerspective(_)
       | SetKnowledgeView(_)
       | NavigateBack
@@ -485,6 +491,9 @@ pub fn actions(model : Model) -> ReadOnlyArray[Action] {
       }
     }
   }
+  for item in StripItem::all() {
+    commands.push(SelectStripItem(item))
+  }
   commands.push(NavigateBack)
   commands.push(NavigateForward)
   commands.push(OpenSettings)
@@ -541,8 +550,11 @@ pub fn Action::category(self : Action) -> ActionCategory? {
     | ToggleInspectorPane(_)
     | ToggleSecondarySidebar(_)
     | SetProjectHeader(_) => Some(View)
-    SetPerspective(_) | SetKnowledgeView(_) | NavigateBack | NavigateForward =>
-      Some(Navigation)
+    SelectStripItem(_)
+    | SetPerspective(_)
+    | SetKnowledgeView(_)
+    | NavigateBack
+    | NavigateForward => Some(Navigation)
     AddProject
     | RemoveProject(_)
     | CreateWorkspaceAction(_)
@@ -576,6 +588,7 @@ pub fn Action::title(self : Action) -> String {
     DeleteWorkspaceAction(_, _) => "Delete workspace…"
     AddProject => "Add project…"
     RemoveProject(_) => "Remove project from list"
+    SelectStripItem(item) => "Go to \{item.label()}"
     SetPerspective(Plan) => "Switch to Plan"
     SetPerspective(Build) => "Switch to Build"
     SetPerspective(Review) => "Switch to Review"
@@ -654,6 +667,7 @@ pub fn Action::group(self : Action) -> ActionGroup {
     | ResetWorkspaceAction(_, _)
     | DeleteWorkspaceAction(_, _)
     | RemoveProject(_)
+    | SelectStripItem(_)
     | SetPerspective(_)
     | SetKnowledgeView(_)
     | NavigateBack
@@ -742,6 +756,13 @@ pub fn Action::search_words(self : Action) -> Array[String] {
         project.name,
         project.path,
       ]
+    SelectStripItem(item) =>
+      match item {
+        Home => ["strip", "today"]
+        Intent => ["strip", "plan"]
+        Delivery => ["strip", "runs"]
+        Products | Knowledge | Agents | Process => ["strip"]
+      }
     SetPerspective(Plan) =>
       ["zen", "board", "kanban", "workflow", "perspective"]
     SetPerspective(Build) => ["linear", "pipeline", "delivery", "perspective"]
@@ -847,6 +868,8 @@ pub fn Action::enabled(self : Action, model : Model) -> Bool {
     | JumpToSymbol(..)
     | JumpToSpec(..)
     | JumpToKbDoc(..) => true
+    // The strip selects its item also with no open project (design UI-1).
+    SelectStripItem(_) => true
     SetPerspective(_) | SetKnowledgeView(_) => model.has_perspectives()
     NavigateBack => model.history.can_go_back()
     NavigateForward => model.history.can_go_forward()

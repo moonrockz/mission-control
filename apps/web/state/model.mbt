@@ -539,6 +539,10 @@ pub struct Model {
   notice : String?
   /// Active activity perspective over the open project.
   perspective : Perspective
+  /// The selected item of the left strip (design UI-1).
+  strip : StripItem
+  /// The last view of Delivery, which a return to Delivery opens.
+  delivery_view : DeliveryView
   /// Active view inside the Plan perspective.
   plan_view : PlanView
   /// Active document reading mode inside the Review perspective.
@@ -747,6 +751,8 @@ pub fn Model::Model(
     window,
     notice: None,
     perspective: Plan,
+    strip: Intent,
+    delivery_view: DeliveryBuild,
     plan_view: Board,
     read_mode: Structured,
     review_doc: Spec,
@@ -819,11 +825,26 @@ pub fn Model::active_workspace_id(self : Model) -> @app.WorkspaceId? {
 fn Model::nav_target(self : Model) -> NavTarget {
   NavTarget(
     route=self.route,
+    strip=self.strip,
     perspective=self.perspective,
     plan_view=self.plan_view,
     review_doc=self.review_doc,
     knowledge_view=self.knowledge_view,
   )
+}
+
+///|
+/// The model with this perspective, the strip item of the perspective and the last
+/// view of Delivery (design UI-1). Each step that changes the perspective calls it.
+fn Model::with_perspective(self : Model, perspective : Perspective) -> Model {
+  {
+    ..self,
+    perspective,
+    strip: StripItem::of_perspective(perspective),
+    delivery_view: DeliveryView::of_perspective(perspective).unwrap_or(
+      self.delivery_view,
+    ),
+  }
 }
 
 ///|
@@ -2920,6 +2941,10 @@ fn Model::apply_history(
     ..self,
     route: resolved_route,
     perspective: target.perspective,
+    strip: target.strip,
+    delivery_view: DeliveryView::of_perspective(target.perspective).unwrap_or(
+      self.delivery_view,
+    ),
     plan_view: target.plan_view,
     review_doc: target.review_doc,
     knowledge_view: target.knowledge_view,
@@ -3086,16 +3111,15 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
       ({ ..next, main_surface: PerspectiveSurface, }, effects)
     }
     JumpToSymbol(iri~, ..) => {
-      let target : NavTarget = { ..self.nav_target(), perspective: Knowledge, }
+      let moved = self.with_perspective(Knowledge)
       let history = if self.perspective != Knowledge {
-        self.history.push(target)
+        self.history.push(moved.nav_target())
       } else {
         self.history
       }
       (
         {
-          ..self,
-          perspective: Knowledge,
+          ..moved,
           knowledge_view: Dictionary,
           selected_live_concept: Some(iri),
           main_surface: PerspectiveSurface,
@@ -3107,16 +3131,15 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
       )
     }
     JumpToSpec(index~, ..) => {
-      let target : NavTarget = { ..self.nav_target(), perspective: Review, }
+      let moved = self.with_perspective(Review)
       let history = if self.perspective != Review {
-        self.history.push(target)
+        self.history.push(moved.nav_target())
       } else {
         self.history
       }
       (
         {
-          ..self,
-          perspective: Review,
+          ..moved,
           live_review_target: MainSpecifications,
           review_surface: ReviewReader,
           selected_live_doc: index,
@@ -3132,16 +3155,15 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
       )
     }
     JumpToKbDoc(doc_id~, ..) => {
-      let target : NavTarget = { ..self.nav_target(), perspective: Knowledge, }
+      let moved = self.with_perspective(Knowledge)
       let history = if self.perspective != Knowledge {
-        self.history.push(target)
+        self.history.push(moved.nav_target())
       } else {
         self.history
       }
       (
         {
-          ..self,
-          perspective: Knowledge,
+          ..moved,
           knowledge_view: KnowledgeBase,
           kb_surface: KbReader,
           selected_live_kb_doc: Some(doc_id),
@@ -3188,6 +3210,28 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
       let (model, effects) = self.dismiss_notice()
       (model, [Call(Remove(project.id)), ..effects])
     }
+    SelectStripItem(item) =>
+      match item.perspective(self.delivery_view) {
+        // With an open project, the item opens its perspective.
+        Some(perspective) if self.has_perspectives() =>
+          self.do_action(SetPerspective(perspective))
+        // Without one, the strip marks the item, and the main area asks for a
+        // project (spec "Strip items open views", "No open project").
+        _ => {
+          let base = { ..self, strip: item, }
+          (
+            {
+              ..base,
+              main_surface: PerspectiveSurface,
+              settings: Closed,
+              sidebar_hover: None,
+              live_inspector: LiveInspectorClosed,
+              history: self.history.push(base.nav_target()),
+            },
+            [],
+          )
+        }
+      }
     SetPerspective(perspective) => {
       let keep_pinned = self.inspector_dock is Pinned &&
         (perspective is Plan || perspective is Build)
@@ -3196,12 +3240,11 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
       } else {
         self.update_active_mockup(ws => ws.close_inspector())
       }
-      let target : NavTarget = { ..base.nav_target(), perspective, }
-      let history = base.history.push(target)
+      let moved = base.with_perspective(perspective)
+      let history = base.history.push(moved.nav_target())
       (
         {
-          ..base,
-          perspective,
+          ..moved,
           main_surface: PerspectiveSurface,
           settings: Closed,
           sidebar_hover: None,
@@ -3217,17 +3260,11 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
     }
     SetKnowledgeView(knowledge_view) => {
       let base = self.update_active_mockup(ws => ws.close_inspector())
-      let target : NavTarget = {
-        ..base.nav_target(),
-        perspective: Knowledge,
-        knowledge_view,
-      }
-      let history = base.history.push(target)
+      let moved = { ..base.with_perspective(Knowledge), knowledge_view, }
+      let history = base.history.push(moved.nav_target())
       (
         {
-          ..base,
-          perspective: Knowledge,
-          knowledge_view,
+          ..moved,
           main_surface: PerspectiveSurface,
           settings: Closed,
           sidebar_hover: None,
@@ -4696,15 +4733,15 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       ({ ..model, inspector_dock, }, [])
     }
     LivePacketOpened(item_id, doc_idx) => {
-      let target : NavTarget = { ..model.nav_target(), perspective: Review, }
+      let moved = model.with_perspective(Review)
       let history = if model.perspective != Review {
-        model.history.push(target)
+        model.history.push(moved.nav_target())
       } else {
         model.history
       }
       (
         {
-          ..model,
+          ..moved,
           selected_live_intent: Some(item_id),
           live_review_target: ActiveChangePacket,
           review_surface: ReviewReader,
@@ -4712,7 +4749,6 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
           live_inspector: LiveInspectorClosed,
           review_change_picker_open: false,
           review_change_query: "",
-          perspective: Review,
           settings: Closed,
           history,
         },
@@ -4730,22 +4766,21 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         [],
       )
     LiveSpecOpened(doc_idx) => {
-      let target : NavTarget = { ..model.nav_target(), perspective: Review, }
+      let moved = model.with_perspective(Review)
       let history = if model.perspective != Review {
-        model.history.push(target)
+        model.history.push(moved.nav_target())
       } else {
         model.history
       }
       (
         {
-          ..model,
+          ..moved,
           live_review_target: MainSpecifications,
           review_surface: ReviewReader,
           selected_live_doc: doc_idx,
           live_inspector: LiveInspectorClosed,
           review_change_picker_open: false,
           review_change_query: "",
-          perspective: Review,
           settings: Closed,
           history,
         },
@@ -5721,17 +5756,14 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       let base = model.update_active_mockup(ws => {
         ws.close_inspector().select_concept(concept_id)
       })
-      let target : NavTarget = {
-        ..base.nav_target(),
-        perspective: Knowledge,
+      let moved = {
+        ..base.with_perspective(Knowledge),
         knowledge_view: Dictionary,
       }
-      let history = base.history.push(target)
+      let history = base.history.push(moved.nav_target())
       (
         {
-          ..base,
-          perspective: Knowledge,
-          knowledge_view: Dictionary,
+          ..moved,
           dict_graph: AllGraphs,
           dict_query: "",
           settings: Closed,
@@ -5744,16 +5776,9 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       let base = model.update_active_mockup(ws => {
         ws.close_inspector().select_item(item_id)
       })
-      let target : NavTarget = {
-        ..base.nav_target(),
-        perspective: Review,
-        review_doc,
-      }
-      let history = base.history.push(target)
-      (
-        { ..base, perspective: Review, review_doc, settings: Closed, history, },
-        [],
-      )
+      let moved = { ..base.with_perspective(Review), review_doc, }
+      let history = base.history.push(moved.nav_target())
+      ({ ..moved, settings: Closed, history, }, [])
     }
     KbSourceChosen(kb_source) => ({ ..model, kb_source, }, [])
     KbQueryChanged(kb_query) => ({ ..model, kb_query, }, [])

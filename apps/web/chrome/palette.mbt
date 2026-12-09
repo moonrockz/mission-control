@@ -317,6 +317,7 @@ fn palette_entry(
     | DeleteWorkspaceAction(_, _)
     | RemoveProject(_)
     | AddProject
+    | SelectStripItem(_)
     | SetKnowledgeView(_)
     | OpenSettings
     | OpenConfigEditor(_)
@@ -466,6 +467,7 @@ fn palette_entry(
           ],
         )
       AddProject
+      | SelectStripItem(_)
       | CreateWorkspaceAction(_)
       | RenameWorkspaceAction(_, _)
       | ResetWorkspaceAction(_, _)

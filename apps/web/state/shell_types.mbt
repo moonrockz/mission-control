@@ -1370,6 +1370,8 @@ pub extend MainCanvasSurface with @debug.Debug::{to_repr}
 #derive(Eq, Debug)
 pub struct NavTarget {
   route : Route
+  /// The selected item of the left strip.
+  strip : StripItem
   perspective : Perspective
   plan_view : PlanView
   review_doc : ReviewDocId
@@ -1383,15 +1385,21 @@ pub extend NavTarget with Eq::{equal, not_equal}
 pub extend NavTarget with @debug.Debug::{to_repr}
 
 ///|
-/// Constructs a `NavTarget` for a visited shell location.
+/// Constructs a `NavTarget` for a visited shell location. Without `strip`, the
+/// target selects the strip item of its perspective.
 pub fn NavTarget::NavTarget(
   route~ : Route,
+  strip? : StripItem,
   perspective~ : Perspective,
   plan_view~ : PlanView,
   review_doc~ : ReviewDocId,
   knowledge_view~ : KnowledgeView = Dictionary,
 ) -> NavTarget {
-  { route, perspective, plan_view, review_doc, knowledge_view, }
+  let strip = match strip {
+    Some(item) => item
+    None => StripItem::of_perspective(perspective)
+  }
+  { route, strip, perspective, plan_view, review_doc, knowledge_view, }
 }
 
 ///|

@@ -690,6 +690,7 @@ test "each button uses the action list" {
           OpenWorkspace(project, _) if model.is_project_collapsed(project.id) =>
             true
           OpenConfigEditor(_)
+          | SelectStripItem(_)
           | SetKnowledgeView(_)
           | OpenAgentSessions
           | EnlistAgent

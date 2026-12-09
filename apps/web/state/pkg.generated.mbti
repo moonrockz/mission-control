@@ -389,6 +389,7 @@ pub(all) enum Action {
   DeleteWorkspaceAction(@app.Project, @app.Workspace)
   AddProject
   RemoveProject(@app.Project)
+  SelectStripItem(StripItem)
   SetPerspective(Perspective)
   SetKnowledgeView(KnowledgeView)
   NavigateBack
@@ -467,6 +468,7 @@ pub(all) enum ActionId {
   DeleteWorkspaceId(@app.ProjectId, @app.WorkspaceId)
   AddId
   RemoveId(@app.ProjectId)
+  StripItemId(StripItem)
   PerspectiveId(Perspective)
   KnowledgeViewId(KnowledgeView)
   NavigateBackId
@@ -1034,6 +1036,17 @@ pub(all) enum ConnectionState {
 pub fn ConnectionState::equal(Self, Self) -> Bool
 pub fn ConnectionState::not_equal(Self, Self) -> Bool
 pub fn ConnectionState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DeliveryView {
+  DeliveryBuild
+  DeliveryReview
+}
+pub fn DeliveryView::equal(Self, Self) -> Bool
+pub fn DeliveryView::not_equal(Self, Self) -> Bool
+pub fn DeliveryView::of_perspective(Perspective) -> Self?
+pub fn DeliveryView::perspective(Self) -> Perspective
+pub fn DeliveryView::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DiagnosticFilter {
@@ -1759,6 +1772,8 @@ pub struct Model {
   window : WindowSize
   notice : String?
   perspective : Perspective
+  strip : StripItem
+  delivery_view : DeliveryView
   plan_view : PlanView
   read_mode : ReadMode
   review_doc : ReviewDocId
@@ -2279,12 +2294,13 @@ pub fn NavHistory::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub struct NavTarget {
   route : Route
+  strip : StripItem
   perspective : Perspective
   plan_view : PlanView
   review_doc : ReviewDocId
   knowledge_view : KnowledgeView
 }
-pub fn NavTarget::NavTarget(route~ : Route, perspective~ : Perspective, plan_view~ : PlanView, review_doc~ : ReviewDocId, knowledge_view? : KnowledgeView) -> Self
+pub fn NavTarget::NavTarget(route~ : Route, strip? : StripItem, perspective~ : Perspective, plan_view~ : PlanView, review_doc~ : ReviewDocId, knowledge_view? : KnowledgeView) -> Self
 pub fn NavTarget::equal(Self, Self) -> Bool
 pub fn NavTarget::not_equal(Self, Self) -> Bool
 pub fn NavTarget::project(Self) -> @app.ProjectId?
@@ -3008,6 +3024,29 @@ pub fn StepNumber::equal(Self, Self) -> Bool
 pub fn StepNumber::not_equal(Self, Self) -> Bool
 pub fn StepNumber::to_repr(Self) -> @debug.Repr
 pub fn StepNumber::value(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StripItem {
+  Home
+  Products
+  Intent
+  Delivery
+  Knowledge
+  Agents
+  Process
+}
+pub fn StripItem::all() -> ReadOnlyArray[Self]
+pub fn StripItem::button_id(Self) -> String
+pub fn StripItem::divider_after(Self) -> Bool
+pub fn StripItem::equal(Self, Self) -> Bool
+pub fn StripItem::key(Self) -> String
+pub fn StripItem::label(Self) -> String
+pub fn StripItem::not_equal(Self, Self) -> Bool
+pub fn StripItem::of_key(String) -> Self?
+pub fn StripItem::of_perspective(Perspective) -> Self
+pub fn StripItem::perspective(Self, DeliveryView) -> Perspective?
+pub fn StripItem::switch_tabs(Self) -> ReadOnlyArray[Perspective]
+pub fn StripItem::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum StructuredNotice {
