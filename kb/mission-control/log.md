@@ -9,3 +9,4 @@
 * **Update**: The owner accepted [Sync is adopt, materialize and reconcile](/decisions/0011-sync-is-adopt-materialize-and-reconcile.md), which answers [What sync does when both sides change](/questions/what-sync-does-when-both-sides-change.md).
 * **Creation**: Added [The main items are in a left strip of icons](/decisions/0020-the-main-items-are-in-a-left-strip-of-icons.md), which the owner decided. Its list of items is a proposal.
 * **Creation**: Added [Home opens on Today](/decisions/0021-home-opens-on-today.md), which the owner decided from an early mockup of the shell. The owner named the items that need the person "Action items".
+* **Update**: The owner accepted the seven items of [The main items are in a left strip of icons](/decisions/0020-the-main-items-are-in-a-left-strip-of-icons.md), with a divider after Delivery.

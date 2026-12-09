@@ -40,7 +40,7 @@ An agent proposed this part. The owner has not confirmed it.
 
 ## The items
 
-An agent proposed this list. The owner has not confirmed it.
+An agent proposed this list, and the owner accepted it on 2026-12-09.
 
 | Item | What it holds | Point of the model |
 | --- | --- | --- |
@@ -52,7 +52,11 @@ An agent proposed this list. The owner has not confirmed it.
 | Agents | The agent sessions, the triggers and their audit records | 6 |
 | Process | The workflow, its stages, the trials and the improvement loop | 5 and 7 |
 
-Settings and the account are at the bottom of the strip.
+A thin divider follows Delivery. Products, Intent and Delivery follow a piece of work from an idea to code. Knowledge, Agents and Process are the factory that does that work.
+
+Seven icons are near the limit that a person can tell apart without the labels. When a new item must come in, two items merge first. Agents and Process are the most likely pair.
+
+Settings, the status of the server and the account are at the bottom of the strip.
 
 Scorecards and checks are not an item. Each item shows the score of its own content, and the rules are in Knowledge.
 
