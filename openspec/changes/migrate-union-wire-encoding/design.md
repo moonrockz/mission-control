@@ -278,7 +278,7 @@ In `apps/cli/output/decode.mbt`:
 ## Migration Plan
 
 1. **Implement in one coordinated PR** on branch `t3/union-encoding-migration` using Conventional Commit type `feat(contracts)!:` (no AI attribution):
-   - Update `pkgs/contracts` and `pkgs/contracts/app` codecs (19 payload enums, 29 unit-only enums, 18 `suberror` types) and tests.
+   - Update `pkgs/contracts` and `pkgs/contracts/app` codecs (19 payload enums, 29 unit-only enums, 20 `suberror` types) and tests.
    - Decouple `pkgs/server/control.mbt`, migrate `pkgs/server/core/server_record.mbt` in place (keeping `format = 1`), and update `apps/cli/settings/mounts.mbt`.
    - Update `apps/cli/output` encoders/decoders, add new schemas (`workspace/0.2.json`, `project/0.2.json`, `workspace.source/0.3.json`, `workspace.source.problem/0.3.json`), and update `tests/cli-laws/schema_wbtest.mbt`.
    - Regenerate `pkgs/server/ui/bundle.mbt` with `mise run web:bundle`.

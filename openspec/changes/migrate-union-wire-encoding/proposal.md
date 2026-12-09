@@ -6,7 +6,7 @@ Mission Control currently encodes discriminated unions in JSON as flat objects w
 
 ## What Changes
 
-- **BREAKING** (`feat(contracts)!:`): Migrate all discriminated union JSON codecs in `pkgs/contracts/app` (19 payload-carrying enums, 28 unit-only enums, and 18 `suberror` types currently using MoonBit's derived array format) and `pkgs/contracts` (1 unit-only enum: `Channel`) to the wrapper-object form from the union encoding rule in `CODING_STANDARDS.md`:
+- **BREAKING** (`feat(contracts)!:`): Migrate all discriminated union JSON codecs in `pkgs/contracts/app` (19 payload-carrying enums, 28 unit-only enums, and 20 `suberror` types (18 at first, and `CommentIdError` and `ResourceIdError`, which `main` added before the rebase) currently using MoonBit's derived array format) and `pkgs/contracts` (1 unit-only enum: `Channel`) to the wrapper-object form from the union encoding rule in `CODING_STANDARDS.md`:
   - Encode a variant with a payload as a single-key JSON object whose key is the exact MoonBit constructor name and whose value is the payload (for example `{"OnLine": {"line": "main", "revision": "..."}}`, `{"BelowZero": "-1"}`).
   - Encode a variant without a payload as a JSON string equal to the exact MoonBit constructor name (for example `"Unversioned"`, `"Archived"`, `"Desktop"`, `"NoWorkspace"`).
   - Remove `"kind"`, `"state"`, and `"limit_kind"` discriminator fields from union payloads, and replace derived `["Ctor", ...]` arrays on `suberror` types with wrapper objects.
