@@ -3,6 +3,7 @@ package "moonrockz/mission-control-server/core"
 
 import {
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
   "moonrockz/ears",
   "moonrockz/intent",
   "moonrockz/mission-control-contracts",
@@ -21,6 +22,20 @@ import {
 // Values
 pub let access_code_life_seconds : Int32
 
+pub fn action_supports_target(String, @app.AgentActionTargetDto) -> Bool
+
+pub let agent_action_author_data_dictionary : String
+
+pub let agent_action_author_document : String
+
+pub let agent_action_author_rego_rule : String
+
+pub let agent_action_general : String
+
+pub let agent_action_resolve_findings : String
+
+pub fn agent_action_target_kind(@app.AgentActionTargetDto) -> @app.AgentActionTargetKindDto
+
 pub fn audit_intent_prose(ReadOnlyArray[@app.WireDictionaryConcept], @app.WorkspaceIntent) -> ReadOnlyArray[@app.WireTermAuditFinding]
 
 pub fn base_purpose_classifiers() -> Array[&@view.Classifier]
@@ -31,11 +46,15 @@ pub fn build_server_policy_layer(@packs.KbSettings, openspec~ : @openspec.OpenSp
 
 pub fn build_workspace_rule_plan(workspace~ : @app.WorkspaceId, scope~ : @app.WireRuleScope, root~ : RulePlanRootInput, gates~ : @app.WireGatePolicy, bundles? : ReadOnlyArray[RulePlanBundleInput], stray_docs? : ReadOnlyArray[(String, String)], options? : RulePlanEvalOptions) -> @app.WireRulePlanReply raise RulePlanScopeError
 
+pub fn builtin_agent_actions() -> Array[@app.AgentActionDescriptorDto]
+
 pub fn bundle_location_key(String) -> String
 
 pub fn change_result_to_wire(@packs.ChangeResult) -> @app.WireChangeResult
 
 pub fn change_source_to_wire(@packs.ChangeSource) -> @app.WireChangeSource
+
+pub fn check_proposal_in_action_scope(String, String, String, Platform) -> Result[String, String]
 
 pub fn code_point_compare(String, String) -> Int32
 
@@ -46,6 +65,10 @@ pub let committed_project_config_files : ReadOnlyArray[String]
 pub fn compose_workspace_sources(@app.WorkspaceId, FolderPath, SourceAdapters, MountProviders, ReadOnlyArray[EvaluatedMount], ReadOnlyArray[@app.SourceProblem], strategies? : BundleDiscoveryStrategies, plan? : DiscoveryPlan) -> Inquiry[DomainWorkspaceSources]
 
 pub fn counted_facts_to_wire(@packs.CountedFacts) -> @app.WireCountedFacts
+
+pub fn decode_lossless_utf8(Bytes) -> String?
+
+pub let default_authoring_context_budget_bytes : Int32
 
 pub fn default_bundle_strategies() -> BundleDiscoveryStrategies
 
@@ -81,6 +104,8 @@ pub fn desktop_program(FolderPath) -> FolderPath
 
 pub let desktop_variable : String
 
+pub fn diff_checkout_manifests(Map[String, String], Map[String, String], is_isolated_worktree? : Bool) -> CheckoutManifestDiff
+
 pub fn discover_bundles(@app.WorkspaceId, ReadOnlyArray[BundleScope], BundleDiscoveryStrategies, DiscoveryPlan) -> Inquiry[(ReadOnlyArray[DomainBundleSource], ReadOnlyArray[@app.SourceProblem])]
 
 pub fn effective_allowed_mutations(ReadOnlyArray[@app.AgentMutationPolicyDto], @app.AgentMutationPolicyDto?, @app.AgentMutationPolicyDto?) -> ReadOnlyArray[@app.AgentMutationPolicyDto]
@@ -90,6 +115,10 @@ pub fn evaluate_sdlc_pure(@app.WorkspaceId, @app.WorkspaceIntent, @app.Workspace
 pub fn evaluate_workspace_scorecards(workspace~ : @app.WorkspaceId, intent~ : @app.WorkspaceIntent, dict~ : @app.WorkspaceDictionary, workflow~ : @app.WireWorkflowConfig, root_plan~ : @packs.RulePlan, bundles~ : ArrayView[ScoringBundleInput], stray_docs? : ArrayView[(String, String)], lexicon? : @ears.Lexicon, subjects? : Map[String, @view.Subject], precomputed_views? : Map[String, (@text.DocumentText, @view.ResourceView)], limits? : @packs.RegoClassifierLimits, root_extra_problems? : ArrayView[String], initial_notes? : Array[String], clock? : &@okf.Clock, inject_error? : (String) -> @scoring.ScoringError?) -> WorkspaceScorecards raise @scoring.ScoringError
 
 pub fn extra_classifiers_from_plan(@packs.RulePlan, bundle? : @okf.Bundle, doc? : @okf.Document, limits? : @packs.RegoClassifierLimits, include_openspec? : Bool) -> Array[(&@view.Classifier, @view.FactOrigin)]
+
+pub fn extract_single_file_proposal(@json.Json?, String, max_bytes? : Int32, max_depth? : Int32) -> ExtractedSingleFileProposal raise ProposalParseError
+
+pub fn find_builtin_agent_action(String) -> @app.AgentActionDescriptorDto?
 
 pub fn fnv1a_32_hex(String) -> String
 
@@ -145,6 +174,10 @@ pub fn load_agents_config(FolderPath?, HostEnv) -> Inquiry[AgentsConfigResult]
 
 pub fn load_workspace_mounts(@app.WorkspaceId?, FolderPath?, HostEnv) -> Inquiry[MountConfigResult]
 
+pub let max_agent_proposal_bytes : Int32
+
+pub let max_agent_proposal_depth : Int32
+
 pub let max_diagnostic_summary_chars : Int32
 
 pub fn merge_local_concept_turtle(String, pref_label~ : String, definition~ : String, alt_labels? : ReadOnlyArray[String]) -> String raise DictionaryConceptError
@@ -161,6 +194,8 @@ pub fn notes_log_lines(String) -> Array[String]
 
 pub fn outcome_to_wire(@scoring.Outcome) -> @app.WireScoreOutcome
 
+pub fn pack_authoring_context(AuthoringContextInput) -> PackedAuthoringContext raise ContextPackError
+
 pub fn parse_committed_project_kb_settings(ArrayView[(String, String)]) -> CommittedProjectKbConfig
 
 pub fn parse_offset_datetime(String) -> @app.UnixMillis raise TimestampError
@@ -170,6 +205,8 @@ pub fn parse_workflow_toml(String, origin? : String) -> (@app.WireWorkflowConfig
 pub fn planned_rule_to_wire(@packs.PlannedRule, policy_key~ : String, finding_count~ : Int32, findings~ : ReadOnlyArray[@app.WireRuleFinding]) -> @app.WirePlannedRule
 
 pub fn project_id_of(Anchor) -> @app.ProjectId
+
+pub fn raw_byte_fingerprint(Bytes) -> String
 
 pub fn refusal_reason_to_wire(@packs.RefusalReason) -> @app.WireRefusalReason
 
@@ -197,6 +234,8 @@ pub fn rule_problem_to_wire(@scoring.RuleProblem) -> @app.WireRuleProblem
 
 pub fn rule_severity_to_wire(@okf.Severity) -> @app.WireRuleSeverity
 
+pub fn same_relative_path(String, String, Platform) -> Bool
+
 pub fn scorecard_to_wire(target~ : @app.ScorecardTarget, card~ : @scoring.Scorecard, rubric~ : @scoring.Rubric, container? : @app.WireContainerSummary, problems? : ArrayView[String]) -> @app.ScorecardReply
 
 pub fn scored_finding_to_wire(@scoring.ScoredFinding, document_path? : String) -> @app.WireScoreFinding
@@ -208,6 +247,8 @@ pub fn set_cookie(CookieName, Secret) -> String
 pub fn severity_to_wire(@okf.Severity) -> @app.WireFindingSeverity
 
 pub fn should_include_openspec_classifiers(String, bundle? : @okf.Bundle) -> Bool
+
+pub fn single_file_proposal_output_schema() -> @json.Json
 
 pub fn site_decision(Port, host~ : String?, origin~ : String?) -> SiteDecision
 
@@ -227,7 +268,15 @@ pub fn upsert_ui_nav_panel_toml(String, @app.NavPanelPlacement) -> String
 
 pub fn upsert_ui_panels_toml(String, @app.PanelDockConfig) -> String
 
+pub fn validate_authoring_relative_path(String) -> String raise AuthoringPathError
+
 pub fn validate_config_file_content(FolderPath, String) -> Unit raise ConfigFileSyntaxError
+
+pub fn verify_data_dictionary_overlay(target_rel_path~ : String, proposed_content~ : String, intent~ : @app.WorkspaceIntent) -> AuthoringVerificationOutcome
+
+pub fn verify_document_overlay(workspace~ : @app.WorkspaceId, target_rel_path~ : String, proposed_content~ : String, root_plan~ : @packs.RulePlan, after_root_plan? : @packs.RulePlan?, bundles~ : ArrayView[OverlayBundleSnapshot], before_stray_text? : String?, after_bundle_plans? : Map[String, @packs.RulePlan], lexicon? : @ears.Lexicon, clock? : &@okf.Clock) -> AuthoringVerificationOutcome
+
+pub fn verify_rego_rule_overlay(PolicyFileInput, limits? : RulePlanLimits, clock? : &@okf.Clock) -> AuthoringVerificationOutcome
 
 pub fn wire_gate_policy_of(Result[WorkspaceScorecards, String]) -> @app.WireGatePolicy
 
@@ -253,6 +302,20 @@ pub(all) suberror AddressError {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) suberror AuthoringPathError {
+  EmptyPath
+  ContainsControlOrNul(String)
+  AbsoluteOrDrivePath(String)
+  TraversalSegment(String)
+  GitControlPath(String)
+  EmptySegment(String)
+}
+pub fn AuthoringPathError::equal(Self, Self) -> Bool
+pub fn AuthoringPathError::message(Self) -> String
+pub fn AuthoringPathError::not_equal(Self, Self) -> Bool
+pub fn AuthoringPathError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror BaseFolderError {
   MissingVariable(String)
   NotAbsolute(variable~ : String, value~ : String)
@@ -266,6 +329,17 @@ pub suberror ConfigFileSyntaxError {
 pub fn ConfigFileSyntaxError::equal(Self, Self) -> Bool
 pub fn ConfigFileSyntaxError::not_equal(Self, Self) -> Bool
 pub fn ConfigFileSyntaxError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ContextPackError {
+  UnsupportedAction(String)
+  UnsupportedTargetForAction(action_id~ : String, target_kind~ : String)
+  ContextBudgetExceeded(required_bytes~ : Int32, budget_bytes~ : Int32)
+}
+pub fn ContextPackError::equal(Self, Self) -> Bool
+pub fn ContextPackError::message(Self) -> String
+pub fn ContextPackError::not_equal(Self, Self) -> Bool
+pub fn ContextPackError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror DictionaryConceptError {
@@ -345,6 +419,21 @@ pub(all) suberror ProjectRefError {
 pub fn ProjectRefError::equal(Self, Self) -> Bool
 pub fn ProjectRefError::not_equal(Self, Self) -> Bool
 pub fn ProjectRefError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ProposalParseError {
+  OversizedPayload(actual_bytes~ : Int32, limit_bytes~ : Int32)
+  DepthExceeded(limit~ : Int32)
+  InvalidJson(String)
+  MultipleEditsRefused(String)
+  MissingRequiredField(String)
+  EmptyContent
+  InvalidPath(String)
+}
+pub fn ProposalParseError::equal(Self, Self) -> Bool
+pub fn ProposalParseError::message(Self) -> String
+pub fn ProposalParseError::not_equal(Self, Self) -> Bool
+pub fn ProposalParseError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror ReadLimitError {
@@ -599,6 +688,30 @@ pub fn AuthDiagnosticEvent::equal(Self, Self) -> Bool
 pub fn AuthDiagnosticEvent::not_equal(Self, Self) -> Bool
 pub fn AuthDiagnosticEvent::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) struct AuthoringContextInput {
+  action_id : String
+  target : @app.AgentActionTargetDto
+  target_rel_path : String
+  prompt : String
+  required_content : String
+  optional_sections : ReadOnlyArray[ContextSection]
+  budget_bytes : Int32
+  include_proposal_schema : Bool
+}
+pub fn AuthoringContextInput::equal(Self, Self) -> Bool
+pub fn AuthoringContextInput::not_equal(Self, Self) -> Bool
+pub fn AuthoringContextInput::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AuthoringVerificationOutcome {
+  report : @app.AgentVerificationReportDto
+  admission : @app.ProposalAdmissionStateDto
+}
+pub fn AuthoringVerificationOutcome::equal(Self, Self) -> Bool
+pub fn AuthoringVerificationOutcome::not_equal(Self, Self) -> Bool
+pub fn AuthoringVerificationOutcome::to_repr(Self) -> @debug.Repr
+
 type Backends
 pub fn Backends::Backends(ArrayView[&VcsBackend]) -> Self raise DuplicateBackend
 pub fn Backends::empty() -> Self
@@ -611,6 +724,7 @@ pub fn BaseFolder::desktop(Self, @app.InstanceName) -> FolderPath
 pub fn BaseFolder::equal(Self, Self) -> Bool
 pub fn BaseFolder::instance(Self, @app.InstanceName) -> InstanceFolder
 pub fn BaseFolder::instances(Self) -> String
+pub fn BaseFolder::locks(Self) -> FolderPath
 pub fn BaseFolder::logs(Self) -> FolderPath
 pub fn BaseFolder::not_equal(Self, Self) -> Bool
 pub fn BaseFolder::of_env(Platform, Map[String, String]) -> Self raise BaseFolderError
@@ -639,6 +753,15 @@ pub(all) struct Checkout {
 pub fn Checkout::equal(Self, Self) -> Bool
 pub fn Checkout::not_equal(Self, Self) -> Bool
 pub fn Checkout::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CheckoutManifestDiff {
+  label : String
+  changes : ReadOnlyArray[ManifestFileChange]
+}
+pub fn CheckoutManifestDiff::equal(Self, Self) -> Bool
+pub fn CheckoutManifestDiff::not_equal(Self, Self) -> Bool
+pub fn CheckoutManifestDiff::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum CommittedProjectKbConfig {
@@ -681,6 +804,15 @@ pub fn ConfinedTier::equal(Self, Self) -> Bool
 pub fn ConfinedTier::not_equal(Self, Self) -> Bool
 pub fn ConfinedTier::to_repr(Self) -> @debug.Repr
 pub fn ConfinedTier::to_trust_tier(Self) -> @app.TrustTier
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ContextSection {
+  name : String
+  content : String
+}
+pub fn ContextSection::equal(Self, Self) -> Bool
+pub fn ContextSection::not_equal(Self, Self) -> Bool
+pub fn ContextSection::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 type CookieName
@@ -959,6 +1091,17 @@ pub fn EvaluatedMount::not_equal(Self, Self) -> Bool
 pub fn EvaluatedMount::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ExtractedSingleFileProposal {
+  path : String
+  content : String
+  summary : String
+  content_digest : String
+}
+pub fn ExtractedSingleFileProposal::equal(Self, Self) -> Bool
+pub fn ExtractedSingleFileProposal::not_equal(Self, Self) -> Bool
+pub fn ExtractedSingleFileProposal::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum FileText {
   Found(String)
   Missing
@@ -1132,6 +1275,17 @@ pub fn Looked::equal(Self, Self) -> Bool
 pub fn Looked::not_equal(Self, Self) -> Bool
 pub fn Looked::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) enum ManifestFileChange {
+  Added(path~ : String, fingerprint~ : String)
+  Modified(path~ : String, before_fingerprint~ : String, after_fingerprint~ : String)
+  Deleted(path~ : String, fingerprint~ : String)
+  Renamed(from_path~ : String, to_path~ : String, fingerprint~ : String)
+}
+pub fn ManifestFileChange::equal(Self, Self) -> Bool
+pub fn ManifestFileChange::not_equal(Self, Self) -> Bool
+pub fn ManifestFileChange::to_repr(Self) -> @debug.Repr
+
 type MetadataDerivers
 pub fn MetadataDerivers::MetadataDerivers(ArrayView[&MetadataDeriver]) -> Self
 pub fn MetadataDerivers::folder_only() -> Self
@@ -1247,6 +1401,14 @@ pub fn OpenSpecSourceAdapter::discover(Self, @app.WorkspaceId, FolderPath, Folde
 pub fn OpenSpecSourceAdapter::id(Self) -> @app.AdapterId
 pub impl SourceAdapter for OpenSpecSourceAdapter
 
+pub struct OverlayBundleSnapshot {
+  root_rel : String
+  label : String
+  files : ReadOnlyArray[(String, String)]
+  plan : @packs.RulePlan
+}
+pub fn OverlayBundleSnapshot::OverlayBundleSnapshot(root_rel~ : String, label~ : String, files~ : ArrayView[(String, String)], plan~ : @packs.RulePlan) -> Self
+
 #derive(Eq, @debug.Debug)
 pub(all) enum PackFixtureSnapshot {
   Loaded(ReadOnlyArray[(String, String)])
@@ -1256,6 +1418,18 @@ pub(all) enum PackFixtureSnapshot {
 pub fn PackFixtureSnapshot::equal(Self, Self) -> Bool
 pub fn PackFixtureSnapshot::not_equal(Self, Self) -> Bool
 pub fn PackFixtureSnapshot::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackedAuthoringContext {
+  system_context : String
+  prompt : String
+  output_schema : @json.Json?
+  used_bytes : Int32
+  omitted_sections : ReadOnlyArray[String]
+}
+pub fn PackedAuthoringContext::equal(Self, Self) -> Bool
+pub fn PackedAuthoringContext::not_equal(Self, Self) -> Bool
+pub fn PackedAuthoringContext::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Platform {

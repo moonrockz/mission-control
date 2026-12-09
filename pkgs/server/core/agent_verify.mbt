@@ -1,0 +1,961 @@
+// Pure four-target post-turn authoring verification:
+// - Coherent before/after document & finding workspace-overlay scoring using
+//   the Wave B/C `evaluate_workspace_scorecards` pipeline (`AuthorDocument` &
+//   `ResolveFindings`), including moved-finding matching and exact decimal
+//   `ScoreDelta`.
+// - Bounded Rego rule-pack / policy verification reusing
+//   `evaluate_policy_file_input` (`AuthorRegoRule`), preserving `NoTests`,
+//   `SkippedOnly`, `BudgetTruncated`, `SuiteError`, and `PlanRefusal`.
+// - Honest RDF/SKOS Data Dictionary verification (`AuthorDataDictionary`) with
+//   explicit `ShaclConformanceNotEvaluated` reporting.
+// - Pre/post file manifest diffing for `WorkspaceWrite` / `IsolatedWorktree`.
+
+///|
+/// Outcome returned by pure authoring verification: the report DTO plus the
+/// resulting replayable `ProposalAdmissionStateDto` (for `ReadOnly` proposals).
+#derive(Eq, Debug)
+pub(all) struct AuthoringVerificationOutcome {
+  report : @app.AgentVerificationReportDto
+  admission : @app.ProposalAdmissionStateDto
+}
+
+///|
+pub extend AuthoringVerificationOutcome with Eq::{not_equal, equal}
+
+///|
+pub extend AuthoringVerificationOutcome with @debug.Debug::{to_repr}
+
+///|
+/// Normalized finding key independent of raw line number so moved findings
+/// match cleanly across edits.
+fn finding_identity_key(f : @app.WireScoreFinding) -> String {
+  let doc = f.document_path.unwrap_or("")
+  "\{f.rule}|\{doc}|\{f.message}"
+}
+
+///|
+fn count_finding_keys(
+  findings : ReadOnlyArray[@app.WireScoreFinding],
+) -> Map[String, Int32] {
+  let counts : Map[String, Int32] = Map([])
+  for f in findings {
+    let k = finding_identity_key(f)
+    counts[k] = counts.get(k).unwrap_or(0) + 1
+  }
+  counts
+}
+
+///|
+fn diff_finding_multisets(
+  before : ReadOnlyArray[@app.WireScoreFinding],
+  after : ReadOnlyArray[@app.WireScoreFinding],
+) -> (Int32, Int32) {
+  let b_map = count_finding_keys(before)
+  let a_map = count_finding_keys(after)
+  let mut resolved = 0
+  b_map.each((k, b_cnt) => {
+    let a_cnt = a_map.get(k).unwrap_or(0)
+    if b_cnt > a_cnt {
+      resolved += b_cnt - a_cnt
+    }
+  })
+  let mut added = 0
+  a_map.each((k, a_cnt) => {
+    let b_cnt = b_map.get(k).unwrap_or(0)
+    if a_cnt > b_cnt {
+      added += a_cnt - b_cnt
+    }
+  })
+  (resolved, added)
+}
+
+///|
+/// Pure snapshot of one workspace bundle's source text files for coherent
+/// before/after overlay verification.
+pub struct OverlayBundleSnapshot {
+  root_rel : String
+  label : String
+  files : ReadOnlyArray[(String, String)]
+  plan : @packs.RulePlan
+}
+
+///|
+pub fn OverlayBundleSnapshot::OverlayBundleSnapshot(
+  root_rel~ : String,
+  label~ : String,
+  files~ : ArrayView[(String, String)],
+  plan~ : @packs.RulePlan,
+) -> OverlayBundleSnapshot {
+  { root_rel, label, files: ReadOnlyArray::from_array(files.to_owned()), plan, }
+}
+
+///|
+fn overlay_bundle_files(
+  snap : OverlayBundleSnapshot,
+  edited_rel : String?,
+  edited_content : String?,
+) -> Array[(String, String)] {
+  let out : Array[(String, String)] = []
+  let mut replaced = false
+  let prefix = if snap.root_rel.is_empty() { "" } else { "\{snap.root_rel}/" }
+  for pair in snap.files {
+    let full_rel = if prefix.is_empty() || pair.0.has_prefix(prefix) {
+      pair.0
+    } else {
+      "\{prefix}\{pair.0}"
+    }
+    match (edited_rel, edited_content) {
+      (Some(target), Some(new_text)) if full_rel == target || pair.0 == target => {
+        out.push((pair.0, new_text))
+        replaced = true
+      }
+      _ => out.push(pair)
+    }
+  }
+  match (edited_rel, edited_content) {
+    (Some(target), Some(new_text)) if !replaced =>
+      if prefix.is_empty() {
+        out.push((target, new_text))
+      } else if target.has_prefix(prefix) {
+        out.push((target[prefix.length():].to_owned(), new_text))
+      }
+    _ => ()
+  }
+  out
+}
+
+///|
+fn build_scoring_bundle_from_files(
+  snap : OverlayBundleSnapshot,
+  files : Array[(String, String)],
+  override_plan : @packs.RulePlan?,
+) -> ScoringBundleInput {
+  let set = @okf.DocumentSet::of_texts(files[:]) catch {
+    _ =>
+      @okf.DocumentSet::of_texts([]) catch {
+        _ => abort("empty document set is valid")
+      }
+  }
+  let label_str = if snap.label.is_empty() { "." } else { snap.label }
+  let label = @okf.BundleLabel(label_str) catch {
+    _ =>
+      @okf.BundleLabel("workspace") catch {
+        _ => abort("fallback bundle label is valid")
+      }
+  }
+  let root = if snap.root_rel.is_empty() {
+    @okf.StoreDir::root()
+  } else {
+    @okf.StoreDir(snap.root_rel) catch {
+      _ => @okf.StoreDir::root()
+    }
+  }
+  let bundle = @okf.load_bundle(set, root~, label~, profiles=[
+    @openspec.OpenSpecProfile(),
+  ])
+  let plan = override_plan.unwrap_or(snap.plan)
+  ScoringBundleInput(root_rel=snap.root_rel, bundle~, plan~)
+}
+
+///|
+fn empty_workspace_intent(workspace : @app.WorkspaceId) -> @app.WorkspaceIntent {
+  { workspace, items: [], specs: [], diagnostics: [], }
+}
+
+///|
+fn empty_workspace_dictionary(
+  workspace : @app.WorkspaceId,
+) -> @app.WorkspaceDictionary {
+  { workspace, graphs: [], concepts: [], findings: [], problems: [], }
+}
+
+///|
+/// Runs coherent before/after workspace-overlay verification for
+/// `AuthorDocument` and `ResolveFindings` using the exact Wave B/C
+/// `evaluate_workspace_scorecards` pipeline.
+///
+/// - Overlays `(target_rel_path, proposed_content)` onto the frozen pre-turn
+///   workspace bundle snapshot (optionally using `after_root_plan` /
+///   `after_bundle_plans` when an edit modifies a rule pack or bundle `index.md`).
+/// - Matches moved findings by `(rule_id, subject_key, message)`.
+/// - Computes exact decimal `AgentScoreDeltaDto` (`after - before`) when both
+///   before and after endpoints are `Scored`, and emits explicit unscored
+///   diagnostics when either endpoint is `Unscored`.
+pub fn verify_document_overlay(
+  workspace~ : @app.WorkspaceId,
+  target_rel_path~ : String,
+  proposed_content~ : String,
+  root_plan~ : @packs.RulePlan,
+  after_root_plan~ : @packs.RulePlan? = None,
+  bundles~ : ArrayView[OverlayBundleSnapshot],
+  before_stray_text~ : String? = None,
+  after_bundle_plans~ : Map[String, @packs.RulePlan] = Map([]),
+  lexicon? : @ears.Lexicon,
+  clock~ : &@okf.Clock = @okf.FixedClock(
+    @okf.Instant::parse("2026-01-01T00:00:00Z").unwrap(),
+  ),
+) -> AuthoringVerificationOutcome {
+  let clean_target = validate_authoring_relative_path(target_rel_path) catch {
+    err => {
+      let msg = err.message()
+      return {
+        report: {
+          status: Failed,
+          checks: [
+            {
+              id: "document.path",
+              domain: Okf,
+              status: Failed,
+              message: msg,
+              path: Some(target_rel_path),
+            },
+          ],
+          score_delta: None,
+        },
+        admission: BlockedByVerification(reason=msg),
+      }
+    }
+  }
+  let before_inputs : Array[ScoringBundleInput] = []
+  let after_inputs : Array[ScoringBundleInput] = []
+  let mut target_in_bundle = false
+  for snap in bundles {
+    let b_files = overlay_bundle_files(snap, None, None)
+    let prefix = if snap.root_rel.is_empty() { "" } else { "\{snap.root_rel}/" }
+    for pair in b_files {
+      let full_rel = if prefix.is_empty() {
+        pair.0
+      } else {
+        "\{prefix}\{pair.0}"
+      }
+      if full_rel == clean_target || pair.0 == clean_target {
+        target_in_bundle = true
+      }
+    }
+    before_inputs.push(build_scoring_bundle_from_files(snap, b_files, None))
+    let a_files = overlay_bundle_files(
+      snap,
+      Some(clean_target),
+      Some(proposed_content),
+    )
+    after_inputs.push(
+      build_scoring_bundle_from_files(
+        snap,
+        a_files,
+        after_bundle_plans.get(snap.root_rel),
+      ),
+    )
+  }
+  let before_stray : Array[(String, String)] = []
+  let after_stray : Array[(String, String)] = []
+  if !target_in_bundle {
+    if before_stray_text is Some(prev) {
+      before_stray.push((clean_target, prev))
+    }
+    after_stray.push((clean_target, proposed_content))
+  }
+  let intent = empty_workspace_intent(workspace)
+  let dict = empty_workspace_dictionary(workspace)
+  let workflow = default_workflow_config()
+  let before_eval = evaluate_workspace_scorecards(
+    workspace~,
+    intent~,
+    dict~,
+    workflow~,
+    root_plan~,
+    bundles=before_inputs[:],
+    stray_docs=before_stray[:],
+    lexicon?,
+    clock~,
+  ) catch {
+    err => {
+      let msg = "Pre-turn scorecard evaluation failed: \{@debug.to_string(err)}"
+      return {
+        report: {
+          status: Failed,
+          checks: [
+            {
+              id: "rubric.before_evaluation",
+              domain: Rubric,
+              status: Failed,
+              message: msg,
+              path: Some(clean_target),
+            },
+          ],
+          score_delta: None,
+        },
+        admission: BlockedByVerification(reason=msg),
+      }
+    }
+  }
+  let after_eval = evaluate_workspace_scorecards(
+    workspace~,
+    intent~,
+    dict~,
+    workflow~,
+    root_plan=after_root_plan.unwrap_or(root_plan),
+    bundles=after_inputs[:],
+    stray_docs=after_stray[:],
+    lexicon?,
+    clock~,
+  ) catch {
+    err => {
+      let msg = "Post-turn scorecard evaluation failed: \{@debug.to_string(err)}"
+      return {
+        report: {
+          status: Failed,
+          checks: [
+            {
+              id: "rubric.after_evaluation",
+              domain: Rubric,
+              status: Failed,
+              message: msg,
+              path: Some(clean_target),
+            },
+          ],
+          score_delta: None,
+        },
+        admission: BlockedByVerification(reason=msg),
+      }
+    }
+  }
+  let before_doc = before_eval.doc_replies.get(clean_target)
+  let after_doc = after_eval.doc_replies.get(clean_target)
+  let checks : Array[@app.AgentVerificationCheckDto] = []
+  let mut has_error = false
+  let mut has_warning = false
+  let score_delta : @app.AgentScoreDeltaDto? = match (before_doc, after_doc) {
+    (Some(b_reply), Some(a_reply)) => {
+      let (resolved, added) = diff_finding_multisets(
+        b_reply.findings,
+        a_reply.findings,
+      )
+      // Inspect post-edit findings for blocking errors vs warnings.
+      let mut err_count = 0
+      let mut warn_count = 0
+      for f in a_reply.findings {
+        match f.severity {
+          Error => err_count += 1
+          Warning => warn_count += 1
+          Info => ()
+        }
+      }
+      if !a_reply.problems.is_empty() {
+        has_error = true
+        for prob in a_reply.problems {
+          checks.push({
+            id: "okf.rule_problem",
+            domain: Okf,
+            status: Failed,
+            message: prob,
+            path: Some(clean_target),
+          })
+        }
+      }
+      if err_count > 0 {
+        has_error = true
+        checks.push({
+          id: "okf.findings",
+          domain: Okf,
+          status: Failed,
+          message: "\{err_count} error finding(s) remain after overlay (\{resolved} resolved, \{added} new).",
+          path: Some(clean_target),
+        })
+      } else if warn_count > 0 {
+        has_warning = true
+        checks.push({
+          id: "okf.findings",
+          domain: Okf,
+          status: PassedWithWarnings,
+          message: "0 errors, \{warn_count} warning(s) after overlay (\{resolved} resolved, \{added} new).",
+          path: Some(clean_target),
+        })
+      } else {
+        checks.push({
+          id: "okf.findings",
+          domain: Okf,
+          status: Passed,
+          message: "0 errors and 0 warnings after overlay (\{resolved} resolved, \{added} new).",
+          path: Some(clean_target),
+        })
+      }
+      match (b_reply.outcome, a_reply.outcome) {
+        (Scored(score=b_score, ..), Scored(score=a_score, ..)) => {
+          let delta_opt : @numerics.Decimal? = Some(a_score.sub(b_score)) catch {
+            _ => None
+          }
+          match delta_opt {
+            Some(delta_dec) => {
+              checks.push({
+                id: "rubric.score_delta",
+                domain: Rubric,
+                status: Passed,
+                message: "Score changed from \{b_score.to_string()} to \{a_score.to_string()} (delta \{delta_dec.to_string()}).",
+                path: Some(clean_target),
+              })
+              Some({
+                before: b_score.to_string(),
+                after: a_score.to_string(),
+                delta: delta_dec.to_string(),
+                resolved_findings: resolved,
+                new_findings: added,
+              })
+            }
+            None => {
+              has_warning = true
+              checks.push({
+                id: "rubric.score_delta",
+                domain: Rubric,
+                status: PassedWithWarnings,
+                message: "Exact decimal score delta exceeded precision limits.",
+                path: Some(clean_target),
+              })
+              None
+            }
+          }
+        }
+        _ => {
+          has_warning = true
+          checks.push({
+            id: "rubric.unscored",
+            domain: Rubric,
+            status: PassedWithWarnings,
+            message: "One or both before/after scorecard endpoints are Unscored; no numeric score delta reported.",
+            path: Some(clean_target),
+          })
+          None
+        }
+      }
+    }
+    (_, Some(a_reply)) => {
+      // Newly created document with no pre-turn scorecard.
+      let mut err_count = 0
+      for f in a_reply.findings {
+        if f.severity == Error {
+          err_count += 1
+        }
+      }
+      if err_count > 0 {
+        has_error = true
+        checks.push({
+          id: "okf.findings",
+          domain: Okf,
+          status: Failed,
+          message: "New document has \{err_count} error finding(s).",
+          path: Some(clean_target),
+        })
+      } else {
+        checks.push({
+          id: "okf.findings",
+          domain: Okf,
+          status: Passed,
+          message: "New document passed validation with 0 errors.",
+          path: Some(clean_target),
+        })
+      }
+      None
+    }
+    _ => {
+      has_warning = true
+      checks.push({
+        id: "okf.target_unscored",
+        domain: Okf,
+        status: PassedWithWarnings,
+        message: "Target document '\{clean_target}' was not part of a scored bundle.",
+        path: Some(clean_target),
+      })
+      None
+    }
+  }
+  let status : @app.AgentVerificationStatusDto = if has_error {
+    Failed
+  } else if has_warning {
+    PassedWithWarnings
+  } else {
+    Passed
+  }
+  let admission : @app.ProposalAdmissionStateDto = if has_error {
+    BlockedByVerification(
+      reason="Document verification reported blocking error findings.",
+    )
+  } else {
+    Eligible
+  }
+  { report: { status, checks, score_delta, }, admission, }
+}
+
+///|
+/// Verifies an `AuthorRegoRule` proposal by running the exact Wave B/C
+/// `evaluate_policy_file_input` admission + bounded test-suite evaluator.
+///
+/// Guarantees:
+/// - `TooLarge` / admission refusal / compile error / `SuiteError` / failing
+///   tests / `BudgetTruncated` (`LimitReached`) -> `Failed` +
+///   `BlockedByVerification` (NEVER reported as a verified pass).
+/// - `NoTests` and `SkippedOnly` -> `PassedWithWarnings` with explicit status
+///   check IDs (`rego.tests.no_tests` / `rego.tests.skipped_only`), never a
+///   silent verified `Passed`.
+pub fn verify_rego_rule_overlay(
+  policy_input : PolicyFileInput,
+  limits~ : RulePlanLimits = RulePlanLimits::default(),
+  clock~ : &@okf.Clock = @okf.FixedClock(
+    @okf.Instant::parse("2026-01-01T00:00:00Z").unwrap(),
+  ),
+) -> AuthoringVerificationOutcome {
+  let target_path = policy_input.path()
+  let remaining_steps : Ref[Int64] = Ref(limits.max_rego_test_steps())
+  let problems : Array[@app.WireRulePlanProblem] = []
+  let omitted_keys : Array[String] = []
+  let (_, wire_file) = evaluate_policy_file_input(
+    target_path, policy_input, clock, remaining_steps, problems, omitted_keys,
+  )
+  let checks : Array[@app.AgentVerificationCheckDto] = []
+  match wire_file {
+    TooLarge(path~, size_bytes~, limit_bytes~) => {
+      let msg = "PlanRefusal: \{path} is \{size_bytes} bytes, exceeding admission limit of \{limit_bytes} bytes."
+      checks.push({
+        id: "rego.admission.too_large",
+        domain: Rego,
+        status: Failed,
+        message: msg,
+        path: Some(path),
+      })
+      return {
+        report: { status: Failed, checks, score_delta: None, },
+        admission: BlockedByVerification(reason=msg),
+      }
+    }
+    Unreadable(path~, reason~) => {
+      let msg = "PlanRefusal: \{path} unreadable: \{reason}"
+      checks.push({
+        id: "rego.admission.unreadable",
+        domain: Rego,
+        status: Failed,
+        message: msg,
+        path: Some(path),
+      })
+      return {
+        report: { status: Failed, checks, score_delta: None, },
+        admission: BlockedByVerification(reason=msg),
+      }
+    }
+    Read(check~, tests~, ..) => {
+      match check {
+        Passed =>
+          checks.push({
+            id: "rego.compile",
+            domain: Rego,
+            status: Passed,
+            message: "Rule pack / Rego policy parsed and compiled cleanly.",
+            path: Some(target_path),
+          })
+        Failed(line~, message~) => {
+          let msg = "Compile or admission failure on line \{line}: \{message}"
+          checks.push({
+            id: "rego.compile",
+            domain: Rego,
+            status: Failed,
+            message: msg,
+            path: Some(target_path),
+          })
+          return {
+            report: { status: Failed, checks, score_delta: None, },
+            admission: BlockedByVerification(reason=msg),
+          }
+        }
+      }
+      match tests {
+        NoTests => {
+          checks.push({
+            id: "rego.tests.no_tests",
+            domain: Rego,
+            status: PassedWithWarnings,
+            message: "NoTests: no sibling Rego test suite or pack fixtures were found.",
+            path: Some(target_path),
+          })
+          {
+            report: { status: PassedWithWarnings, checks, score_delta: None, },
+            admission: Eligible,
+          }
+        }
+        SuiteError(message~) => {
+          let msg = "SuiteError: \{message}"
+          checks.push({
+            id: "rego.tests.suite_error",
+            domain: Rego,
+            status: Failed,
+            message: msg,
+            path: Some(target_path),
+          })
+          {
+            report: { status: Failed, checks, score_delta: None, },
+            admission: BlockedByVerification(reason=msg),
+          }
+        }
+        NotRun(LimitReached) => {
+          let msg = "BudgetTruncated: Rego test evaluation exceeded the configured step budget."
+          checks.push({
+            id: "rego.tests.budget_truncated",
+            domain: Rego,
+            status: Failed,
+            message: msg,
+            path: Some(target_path),
+          })
+          {
+            report: { status: Failed, checks, score_delta: None, },
+            admission: BlockedByVerification(reason=msg),
+          }
+        }
+        NotRun(reason) => {
+          let msg = "PlanRefusal: tests were not run (\{@debug.to_string(reason)})."
+          checks.push({
+            id: "rego.tests.not_run",
+            domain: Rego,
+            status: Failed,
+            message: msg,
+            path: Some(target_path),
+          })
+          {
+            report: { status: Failed, checks, score_delta: None, },
+            admission: BlockedByVerification(reason=msg),
+          }
+        }
+        Ran(passed~, failed~, skipped~, errors~, not_run~) => {
+          if not_run is Some(nr) {
+            let msg = "BudgetTruncated: \{nr.count} test(s) were not run (\{@debug.to_string(nr.reason)})."
+            checks.push({
+              id: "rego.tests.budget_truncated",
+              domain: Rego,
+              status: Failed,
+              message: msg,
+              path: Some(target_path),
+            })
+            return {
+              report: { status: Failed, checks, score_delta: None, },
+              admission: BlockedByVerification(reason=msg),
+            }
+          }
+          if failed > 0 || errors > 0 {
+            let msg = "Rego test suite failed (\{passed} passed, \{failed} failed, \{errors} errors, \{skipped} skipped)."
+            checks.push({
+              id: "rego.tests.failed",
+              domain: Rego,
+              status: Failed,
+              message: msg,
+              path: Some(target_path),
+            })
+            return {
+              report: { status: Failed, checks, score_delta: None, },
+              admission: BlockedByVerification(reason=msg),
+            }
+          }
+          if passed == 0 && skipped > 0 {
+            checks.push({
+              id: "rego.tests.skipped_only",
+              domain: Rego,
+              status: PassedWithWarnings,
+              message: "SkippedOnly: all \{skipped} test(s) were skipped; no assertions executed.",
+              path: Some(target_path),
+            })
+            return {
+              report: { status: PassedWithWarnings, checks, score_delta: None, },
+              admission: Eligible,
+            }
+          }
+          let suite_status : @app.AgentVerificationStatusDto = if skipped > 0 {
+            PassedWithWarnings
+          } else {
+            Passed
+          }
+          checks.push({
+            id: "rego.tests.passed",
+            domain: Rego,
+            status: suite_status,
+            message: "Rego tests passed (\{passed} passed, \{skipped} skipped).",
+            path: Some(target_path),
+          })
+          {
+            report: { status: suite_status, checks, score_delta: None, },
+            admission: Eligible,
+          }
+        }
+      }
+    }
+  }
+}
+
+///|
+/// Verifies an `AuthorDataDictionary` proposal using `@rdf.parse_rdf`,
+/// `@rdf.extract_vocabulary_terms`, and `audit_intent_prose`.
+///
+/// Always emits an explicit `ShaclConformanceNotEvaluated` check so users are
+/// never led to believe full SHACL data-graph conformance ran in v1.
+pub fn verify_data_dictionary_overlay(
+  target_rel_path~ : String,
+  proposed_content~ : String,
+  intent~ : @app.WorkspaceIntent,
+) -> AuthoringVerificationOutcome {
+  let clean_path = validate_authoring_relative_path(target_rel_path) catch {
+    err => {
+      let msg = err.message()
+      return {
+        report: {
+          status: Failed,
+          checks: [
+            {
+              id: "rdf.path",
+              domain: Rdf,
+              status: Failed,
+              message: msg,
+              path: Some(target_rel_path),
+            },
+          ],
+          score_delta: None,
+        },
+        admission: BlockedByVerification(reason=msg),
+      }
+    }
+  }
+  guard @rdf.RdfFormat::of_path(clean_path) is Some(format) else {
+    let msg = "Unsupported RDF file extension for '\{clean_path}'."
+    return {
+      report: {
+        status: Failed,
+        checks: [
+          {
+            id: "rdf.format",
+            domain: Rdf,
+            status: Failed,
+            message: msg,
+            path: Some(clean_path),
+          },
+        ],
+        score_delta: None,
+      },
+      admission: BlockedByVerification(reason=msg),
+    }
+  }
+  let base_iri = @rdf.Iri("https://mission-control.local/dict/\{clean_path}") catch {
+    _ =>
+      @rdf.Iri("https://mission-control.local/dict/") catch {
+        _ => abort("fallback dictionary base IRI is valid")
+      }
+  }
+  let dataset = @rdf.parse_rdf(
+    proposed_content,
+    format,
+    base=base_iri,
+    contexts=@rdf.ContextDocuments::empty(),
+  ) catch {
+    err => {
+      let msg = "RDF parse error on line \{err.line()}: \{err.message()}"
+      return {
+        report: {
+          status: Failed,
+          checks: [
+            {
+              id: "rdf.parse",
+              domain: Rdf,
+              status: Failed,
+              message: msg,
+              path: Some(clean_path),
+            },
+          ],
+          score_delta: None,
+        },
+        admission: BlockedByVerification(reason=msg),
+      }
+    }
+  }
+  let terms = @rdf.extract_vocabulary_terms(dataset)
+  let prefixes = local_dictionary_prefixes()
+  let concepts : Array[@app.WireDictionaryConcept] = []
+  for term in terms {
+    let triples : Array[@rdf.Triple] = term
+      .to_quads()
+      .iter()
+      .map(q => q.triple())
+      .collect()
+    let ro_triples = ReadOnlyArray::from_array(triples)
+    concepts.push({
+      iri: term.iri().as_str(),
+      kind: term_kind_wire(term.kind()),
+      source_graph: None,
+      graph_id: "https://mission-control.local/dict/local",
+      graph_name: "Local Dictionary",
+      access: ReadWrite,
+      pref_label: term.label(),
+      definition: term.definition(),
+      alt_labels: term.alt_labels(),
+      deprecated: term.deprecated(),
+      broader: ReadOnlyArray::from_array(
+        term.broader().iter().map(i => i.as_str()).collect(),
+      ),
+      narrower: ReadOnlyArray::from_array(
+        term.narrower().iter().map(i => i.as_str()).collect(),
+      ),
+      related: ReadOnlyArray::from_array(
+        term.related().iter().map(i => i.as_str()).collect(),
+      ),
+      constraints: ReadOnlyArray::from_array(
+        term.constraints().iter().map(c => c.summary()).collect(),
+      ),
+      turtle: @rdf.serialize_turtle(ro_triples, prefixes~),
+      jsonld: @rdf.serialize_jsonld(ro_triples, prefixes~),
+    })
+  }
+  let prose_findings = audit_intent_prose(
+    ReadOnlyArray::from_array(concepts),
+    intent,
+  )
+  let checks : Array[@app.AgentVerificationCheckDto] = [
+    {
+      id: "rdf.parse",
+      domain: Rdf,
+      status: Passed,
+      message: "Parsed \{format} successfully (\{dataset.quads().length()} quad(s)).",
+      path: Some(clean_path),
+    },
+    {
+      id: "rdf.vocabulary_projection",
+      domain: Rdf,
+      status: Passed,
+      message: "Projected \{terms.length()} vocabulary term(s) via pkgs/rdf.",
+      path: Some(clean_path),
+    },
+    {
+      id: "rdf.prose_audit",
+      domain: Rdf,
+      status: if prose_findings.is_empty() {
+        Passed
+      } else {
+        PassedWithWarnings
+      },
+      message: "Prose terminology audit reported \{prose_findings.length()} finding(s).",
+      path: Some(clean_path),
+    },
+    {
+      id: "rdf.shacl_conformance_not_evaluated",
+      domain: Rdf,
+      status: PassedWithWarnings,
+      message: "ShaclConformanceNotEvaluated: v1 validates RDF syntax, vocabulary projection, and prose terminology audit; full SHACL data-graph conformance is not evaluated.",
+      path: Some(clean_path),
+    },
+  ]
+  {
+    report: { status: PassedWithWarnings, checks, score_delta: None, },
+    admission: Eligible,
+  }
+}
+
+///|
+/// One observed file change detected between pre-turn and post-turn checkout
+/// manifests (`WorkspaceWrite` / `IsolatedWorktree`).
+#derive(Eq, Debug)
+pub(all) enum ManifestFileChange {
+  Added(path~ : String, fingerprint~ : String)
+  Modified(
+    path~ : String,
+    before_fingerprint~ : String,
+    after_fingerprint~ : String,
+  )
+  Deleted(path~ : String, fingerprint~ : String)
+  Renamed(from_path~ : String, to_path~ : String, fingerprint~ : String)
+}
+
+///|
+pub extend ManifestFileChange with Eq::{not_equal, equal}
+
+///|
+pub extend ManifestFileChange with @debug.Debug::{to_repr}
+
+///|
+/// Summary of observed workspace changes isolated from pre-existing dirty files.
+#derive(Eq, Debug)
+pub(all) struct CheckoutManifestDiff {
+  label : String
+  changes : ReadOnlyArray[ManifestFileChange]
+}
+
+///|
+pub extend CheckoutManifestDiff with Eq::{not_equal, equal}
+
+///|
+pub extend CheckoutManifestDiff with @debug.Debug::{to_repr}
+
+///|
+/// Computes the deterministic diff between pre-turn and post-turn file
+/// manifests (`relative_path -> raw_byte_fingerprint`), isolating changes made
+/// during the turn from untouched pre-existing dirty files and pairing exact
+/// fingerprint deletions + additions as `Renamed`.
+pub fn diff_checkout_manifests(
+  pre : Map[String, String],
+  post : Map[String, String],
+  is_isolated_worktree~ : Bool = false,
+) -> CheckoutManifestDiff {
+  let raw_added : Array[(String, String)] = []
+  let raw_deleted : Array[(String, String)] = []
+  let modified : Array[ManifestFileChange] = []
+  let post_keys = post.keys().collect()
+  post_keys.sort()
+  for path in post_keys {
+    guard post.get(path) is Some(after_fp) else { continue }
+    match pre.get(path) {
+      None => raw_added.push((path, after_fp))
+      Some(before_fp) =>
+        if before_fp != after_fp {
+          modified.push(
+            Modified(
+              path~,
+              before_fingerprint=before_fp,
+              after_fingerprint=after_fp,
+            ),
+          )
+        }
+    }
+  }
+  let pre_keys = pre.keys().collect()
+  pre_keys.sort()
+  for path in pre_keys {
+    if !post.contains(path) {
+      if pre.get(path) is Some(before_fp) {
+        raw_deleted.push((path, before_fp))
+      }
+    }
+  }
+  // Pair identical-fingerprint deletions with additions as renames.
+  let matched_added : Map[Int32, Bool] = Map([])
+  let out : Array[ManifestFileChange] = []
+  for del in raw_deleted {
+    let mut found_idx : Int32? = None
+    for idx = 0; idx < raw_added.length(); idx = idx + 1 {
+      if !matched_added.contains(idx) && raw_added[idx].1 == del.1 {
+        found_idx = Some(idx)
+        break
+      }
+    }
+    match found_idx {
+      Some(idx) => {
+        matched_added[idx] = true
+        out.push(
+          Renamed(from_path=del.0, to_path=raw_added[idx].0, fingerprint=del.1),
+        )
+      }
+      None => out.push(Deleted(path=del.0, fingerprint=del.1))
+    }
+  }
+  for idx = 0; idx < raw_added.length(); idx = idx + 1 {
+    if !matched_added.contains(idx) {
+      out.push(Added(path=raw_added[idx].0, fingerprint=raw_added[idx].1))
+    }
+  }
+  for m in modified {
+    out.push(m)
+  }
+  let label = if is_isolated_worktree {
+    "isolated worktree changes"
+  } else {
+    "observed workspace changes"
+  }
+  { label, changes: ReadOnlyArray::from_array(out), }
+}

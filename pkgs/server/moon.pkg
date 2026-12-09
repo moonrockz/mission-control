@@ -12,6 +12,7 @@ import {
   "moonrockz/mission-control-server/core",
   "moonrockz/mission-control-server/backends/git",
   "moonrockz/mission-control-server/ui",
+  "moonrockz/numerics",
   "moonrockz/okf",
   "moonrockz/okf/openspec",
   "moonrockz/okf/packs",
@@ -44,7 +45,6 @@ import {
 }
 
 import {
-  "moonrockz/numerics",
   "moonbitlang/async/websocket",
 } for "wbtest"
 

@@ -601,3 +601,100 @@ test "law: agent CLI JSONL v0.1.0 records round-trip as single lines with constr
     })
   })
 }
+
+///|
+test "law: ApplyAgentProposalReply, AgentActionTargetDto, and decimal ScoreDelta round-trip losslessly" {
+  @expect.for_all(count=50, max_size=20, seed=2026120818, (
+    pair : (NonNegTriple, ValidSlug),
+  ) => {
+    let (t, slug) = pair
+    let before_dec = @numerics.Decimal::from_int(t.a.to_int() % 100).add(
+      @numerics.Decimal("0.25"),
+    )
+    let delta_dec = @numerics.Decimal("1.25")
+    let after_dec = before_dec.add(delta_dec)
+    let score_delta : @app_contracts.AgentScoreDeltaDto = {
+      before: before_dec.to_string(),
+      after: after_dec.to_string(),
+      delta: delta_dec.to_string(),
+      resolved_findings: (t.b % 10L).to_int(),
+      new_findings: (t.c % 5L).to_int(),
+    }
+    let sd_round : @app_contracts.AgentScoreDeltaDto = @json.from_json(
+      score_delta.to_json(),
+    )
+    let target : @app_contracts.AgentActionTargetDto = match t.a % 4L {
+      0L =>
+        DocumentPath(
+          workspace_id="ws-\{slug.value}",
+          path="docs/\{slug.value}.md",
+        )
+      1L =>
+        FindingRef(
+          workspace_id="ws-\{slug.value}",
+          document_path="docs/\{slug.value}.md",
+          document_fingerprint="fnv:\{t.a}:\{t.b}",
+          rule_id="ears-\{slug.value}",
+          part_id_or_ordinal="part-\{t.c % 8L}",
+          occurrence_index=(t.b % 4L).to_int(),
+        )
+      2L =>
+        DictionaryTarget(
+          workspace_id="ws-\{slug.value}",
+          graph_id=Some("urn:graph:\{slug.value}"),
+        )
+      _ =>
+        RulePackTarget(
+          workspace_id="ws-\{slug.value}",
+          pack_path="rules/\{slug.value}.rego",
+        )
+    }
+    let target_round : @app_contracts.AgentActionTargetDto = @json.from_json(
+      target.to_json(),
+    )
+    let reply : @app_contracts.ApplyAgentProposalReply = match t.b % 6L {
+      0L =>
+        Applied(
+          session_id="s-\{slug.value}",
+          turn_id="turn-1",
+          proposal_id="p-\{t.a}",
+          target_path="docs/\{slug.value}.md",
+          applied_fingerprint="fnv:\{t.c}",
+        )
+      1L =>
+        StaleConflict(
+          target_path="docs/\{slug.value}.md",
+          expected_fingerprint=Some("fnv:\{t.a}"),
+          current_fingerprint=Some("fnv:\{t.b}"),
+          reason="changed",
+        )
+      2L => BlockedByVerification(proposal_id="p-\{t.a}", reason="failed")
+      3L =>
+        AlreadyApplied(
+          proposal_id="p-\{t.a}",
+          target_path="docs/\{slug.value}.md",
+        )
+      4L => NotFound(reason="missing-\{slug.value}")
+      _ =>
+        OutOfScope(
+          target_path="outside/\{slug.value}.md",
+          reason="out of scope",
+        )
+    }
+    let reply_json = reply.to_json()
+    let reply_round : @app_contracts.ApplyAgentProposalReply = @json.from_json(
+      reply_json,
+    )
+    let cli_rec = @app_contracts.AgentProposalApplyRecord(reply)
+    let cli_line = @app_contracts.encode_agent_cli_record(cli_rec)
+    let cli_round = @app_contracts.decode_agent_cli_record(cli_line)
+    @expect.expect_all(s => {
+      s.expect(sd_round).to_equal(score_delta)
+      s.expect(target_round).to_equal(target)
+      s.expect(reply_round).to_equal(reply)
+      s.expect(reply_json.stringify().contains("\"kind\"")).to_be_false()
+      s.expect(reply_json.stringify().contains("\"type\"")).to_be_false()
+      s.expect(cli_round).to_equal(cli_rec)
+    })
+  })
+}

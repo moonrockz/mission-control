@@ -237,11 +237,13 @@ pub(all) enum Request {
   Serve(ServeRequest)
   Doctor(DoctorRequest)
   AgentProviders(AgentProvidersRequest)
+  AgentActions(AgentActionsRequest)
   AgentStart(AgentStartRequest)
   AgentSend(AgentSendRequest)
   AgentSessions(AgentSessionsRequest)
   AgentShow(AgentShowRequest)
   AgentCancel(AgentCancelRequest)
+  AgentApply(AgentApplyRequest)
 }
 
 ///|
@@ -276,11 +278,13 @@ pub fn Request::format(self : Request) -> OutputFormat {
     Serve(r) => r.format
     Doctor(r) => r.format
     AgentProviders(r) => r.instance.format
+    AgentActions(r) => r.instance.format
     AgentStart(r) => r.instance.format
     AgentSend(r) => r.instance.format
     AgentSessions(r) => r.instance.format
     AgentShow(r) => r.instance.format
     AgentCancel(r) => r.instance.format
+    AgentApply(r) => r.instance.format
   }
 }
 

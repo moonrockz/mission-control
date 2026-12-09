@@ -167,6 +167,8 @@ fn projected_turn_to_dto(
     structured_output: turn.structured_output(),
     tool_activities: activities,
     usage: turn.usage().map(usage_to_dto),
+    proposals: turn.proposals().iter().map(proposal_to_dto).collect(),
+    verification: turn.verification_report().map(verification_report_to_dto),
   }
 }
 
@@ -299,10 +301,51 @@ fn session_event_to_wire(
       })
     SessionClosed =>
       Some({ session_id, sequence, turn_id: None, payload: SessionClosed, })
-    ProposalRecorded(..)
-    | VerificationAttached(..)
-    | ProposalApplyStarted(..)
-    | ProposalApplied(..) => None
+    ProposalRecorded(turn_id~, proposal~) =>
+      Some({
+        session_id,
+        sequence,
+        turn_id: Some(turn_id.as_string()),
+        payload: ProposalRecorded(
+          turn_id=turn_id.as_string(),
+          proposal=proposal_to_dto(proposal),
+        ),
+      })
+    VerificationAttached(turn_id~, proposal_id~, report~, admission~) =>
+      Some({
+        session_id,
+        sequence,
+        turn_id: Some(turn_id.as_string()),
+        payload: VerificationAttached(
+          turn_id=turn_id.as_string(),
+          proposal_id=proposal_id.map(p => p.as_string()),
+          report=verification_report_to_dto(report),
+          admission=admission.map(proposal_admission_to_dto),
+        ),
+      })
+    ProposalApplyStarted(turn_id~, proposal_id~, target_path~, content_digest~) =>
+      Some({
+        session_id,
+        sequence,
+        turn_id: Some(turn_id.as_string()),
+        payload: ProposalApplyStarted(
+          turn_id=turn_id.as_string(),
+          proposal_id=proposal_id.as_string(),
+          target_path~,
+          content_digest~,
+        ),
+      })
+    ProposalApplied(turn_id~, proposal_id~, applied_fingerprint~) =>
+      Some({
+        session_id,
+        sequence,
+        turn_id: Some(turn_id.as_string()),
+        payload: ProposalApplied(
+          turn_id=turn_id.as_string(),
+          proposal_id=proposal_id.as_string(),
+          applied_fingerprint~,
+        ),
+      })
   }
 }
 
@@ -734,9 +777,11 @@ priv struct AgentService {
   store : Ref[@jsonl_core.JsonlStore[PrivateOsFileSystem]?]
   store_dir : Ref[String?]
   session_locks : Map[String, @async.Mutex]
+  workspace_apply_locks : Map[String, @async.Mutex]
   active_turns : Map[String, ActiveAgentTurn]
   stream_waiters : Map[String, Array[@cond_var.Cond]]
   spawner : Ref[((async () -> Unit) -> Unit)?]
+  after_proposal_rename_hook : Ref[((String) -> Unit raise Refusal)?]
   mut shutting_down : Bool
   mut event_seq_counter : Int64
 }
@@ -774,9 +819,11 @@ fn AgentService::new(
     store: Ref(None),
     store_dir: Ref(None),
     session_locks: Map([]),
+    workspace_apply_locks: Map([]),
     active_turns: Map([]),
     stream_waiters: Map([]),
     spawner: Ref(None),
+    after_proposal_rename_hook: Ref(None),
     shutting_down: false,
     event_seq_counter: 0L,
   }
@@ -1502,6 +1549,7 @@ fn AgentService::spawn_provider_turn(
   initial_loaded : LoadedSession,
   provider : ProbedBuiltInProvider,
   turn_request : @agents_core.TurnRequest,
+  authoring_snapshot~ : AuthoringTurnSnapshot? = None,
 ) -> Unit raise Refusal {
   guard self.spawner.val is Some(spawn_fn) else {
     raise Refusal("Agent turn execution runtime is not attached.")
@@ -1655,7 +1703,16 @@ fn AgentService::spawn_provider_turn(
         commit_incremental(BindWorktree(turn_id~, binding~))
       }
       match outcome.status() {
-        Completed =>
+        Completed => {
+          if authoring_snapshot is Some(snap) {
+            run_post_turn_authoring_verification(
+              snap,
+              turn_id,
+              turn_request.mutation_policy(),
+              outcome,
+              commit_incremental,
+            )
+          }
           commit_incremental(
             CompleteTurn(
               turn_id~,
@@ -1664,6 +1721,7 @@ fn AgentService::spawn_provider_turn(
               usage=outcome.usage(),
             ),
           )
+        }
         Cancelled => {
           if live_loaded.val.state.status() == Running {
             commit_incremental(RequestCancel(turn_id~))
@@ -1805,6 +1863,18 @@ async fn App::start_agent_session(
   let working_dir = @agents_core.WorkingDir(ws_folder.to_string()) catch {
     err => raise Refusal("Invalid working directory: \{@debug.to_string(err)}")
   }
+  let action_id_str = request.action.unwrap_or(@core.agent_action_general)
+  let action_id = @agents_core.ActionId(action_id_str) catch {
+    err => raise Refusal("Invalid action id: \{@debug.to_string(err)}")
+  }
+  let target_dto : @app.AgentActionTargetDto = request.target.unwrap_or(
+    WorkspaceTarget(workspace_id~),
+  )
+  let subject_target = subject_ref_from_target_dto(target_dto, workspace_id)
+  let (context, authoring_snap) = prepare_authoring_turn(
+    action_id_str, subject_target, target_dto, prompt, workspace_id, ws_folder, mutation_policy,
+    advisory_paths,
+  )
   // Serialize start idempotency lookup + initial session commit so concurrent
   // retries with the same `client_request_id` cannot create duplicate sessions.
   self.agents.start_mutex.acquire()
@@ -1831,8 +1901,8 @@ async fn App::start_agent_session(
       capabilities~,
       policy_ceiling=effective_ceiling,
       mutation_policy~,
-      action_id=@agents_core.ActionId::general(),
-      target=@agents_core.SubjectRef::Workspace(workspace_id~),
+      action_id~,
+      target=subject_target,
       client_request_id~,
     ),
   )
@@ -1852,7 +1922,6 @@ async fn App::start_agent_session(
   } else {
     2L
   }
-  let context = build_context_packet(prompt, workspace_id, advisory_paths)
   let turn_req = @agents_core.TurnRequest(
     turn_id~,
     context~,
@@ -1861,7 +1930,13 @@ async fn App::start_agent_session(
     model~,
   )
   self.agents.spawn_provider_turn(
-    store, sid_str, turn_id, after_turn, chosen, turn_req,
+    store,
+    sid_str,
+    turn_id,
+    after_turn,
+    chosen,
+    turn_req,
+    authoring_snapshot=Some(authoring_snap),
   )
   { session_id: sid_str, turn_id: turn_id.as_string(), start_sequence, }
 }
@@ -1968,6 +2043,34 @@ async fn App::send_agent_turn(
   let turn_id = @agents_core.TurnId("turn-\{next_num}") catch {
     _ => abort("turn id must be valid")
   }
+  let working_dir = @agents_core.WorkingDir(ws_folder.to_string()) catch {
+    err => raise Refusal("Invalid working directory: \{@debug.to_string(err)}")
+  }
+  let model : @agents_core.ModelName? = match chosen.default_model {
+    Some(m) =>
+      Some(
+        @agents_core.ModelName(m) catch {
+          err =>
+            raise Refusal("Invalid default model: \{@debug.to_string(err)}")
+        },
+      )
+    None => None
+  }
+  let action_id_str = loaded.state.action_id().as_string()
+  let subject_target : @agents_core.SubjectRef = loaded.state
+    .target()
+    .unwrap_or(Workspace(workspace_id~))
+  let target_dto = target_dto_from_subject_ref(subject_target)
+  let (context, authoring_snap) = prepare_authoring_turn(
+    action_id_str,
+    subject_target,
+    target_dto,
+    prompt,
+    workspace_id,
+    ws_folder,
+    loaded.state.mutation_policy(),
+    advisory_paths,
+  )
   let (after_turn, turn_events) = self.agents.commit_command(
     store,
     sid,
@@ -1984,20 +2087,6 @@ async fn App::send_agent_turn(
   } else {
     loaded.summary.last_committed_sequence()
   }
-  let working_dir = @agents_core.WorkingDir(ws_folder.to_string()) catch {
-    err => raise Refusal("Invalid working directory: \{@debug.to_string(err)}")
-  }
-  let model : @agents_core.ModelName? = match chosen.default_model {
-    Some(m) =>
-      Some(
-        @agents_core.ModelName(m) catch {
-          err =>
-            raise Refusal("Invalid default model: \{@debug.to_string(err)}")
-        },
-      )
-    None => None
-  }
-  let context = build_context_packet(prompt, workspace_id, advisory_paths)
   let turn_req = @agents_core.TurnRequest(
     turn_id~,
     context~,
@@ -2008,7 +2097,13 @@ async fn App::send_agent_turn(
     worktree_binding=loaded.state.worktree_binding(),
   )
   self.agents.spawn_provider_turn(
-    store, sid, turn_id, after_turn, chosen, turn_req,
+    store,
+    sid,
+    turn_id,
+    after_turn,
+    chosen,
+    turn_req,
+    authoring_snapshot=Some(authoring_snap),
   )
   { session_id: sid, turn_id: turn_id.as_string(), start_sequence, }
 }

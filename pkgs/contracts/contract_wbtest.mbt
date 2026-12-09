@@ -304,19 +304,21 @@ test "the JSON of a version is its text" {
 }
 
 ///|
-test "agent is a noun with six verbs" {
+test "agent is a noun with eight verbs" {
   let verbs : Array[Command] = [
     Agent(Providers),
+    Agent(Actions),
     Agent(Start),
     Agent(Send),
     Agent(Sessions),
     Agent(Show),
     Agent(Cancel),
+    Agent(Apply),
   ]
   assert_eq(Noun::Agent.commands(), verbs)
   assert_eq(verbs.map(command => command.path_text()), [
-    "agent providers", "agent start", "agent send", "agent sessions", "agent show",
-    "agent cancel",
+    "agent providers", "agent actions", "agent start", "agent send", "agent sessions",
+    "agent show", "agent cancel", "agent apply",
   ])
   for verb in verbs {
     assert_eq(verb.noun(), Some(Agent))
@@ -324,6 +326,10 @@ test "agent is a noun with six verbs" {
   inspect(
     Command::Command("agent providers").proton_id(),
     content="mission-control.agent.providers",
+  )
+  inspect(
+    Command::Command("agent actions").proton_id(),
+    content="mission-control.agent.actions",
   )
   inspect(
     Command::Command("agent start").proton_id(),
@@ -344,6 +350,10 @@ test "agent is a noun with six verbs" {
   inspect(
     Command::Command("agent cancel").proton_id(),
     content="mission-control.agent.cancel",
+  )
+  inspect(
+    Command::Command("agent apply").proton_id(),
+    content="mission-control.agent.apply",
   )
   assert_eq(refusal("agent"), Some(MissingVerb(Agent)))
 }

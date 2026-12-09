@@ -122,6 +122,12 @@ pub fn BaseFolder::instances(self : BaseFolder) -> String {
 }
 
 ///|
+/// The folder that holds cross-instance advisory lock files.
+pub fn BaseFolder::locks(self : BaseFolder) -> FolderPath {
+  self.folder.join(["locks"])
+}
+
+///|
 /// The folder of one instance.
 pub fn BaseFolder::instance(
   self : BaseFolder,

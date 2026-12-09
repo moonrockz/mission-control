@@ -437,10 +437,12 @@ pub fn Request::parse(
     Serve => Serve(parse_serve(args))
     Doctor => parse_doctor(args)
     Agent(Providers) => parse_agent_providers(args)
+    Agent(Actions) => parse_agent_actions(args)
     Agent(Start) => parse_agent_start(args)
     Agent(Send) => parse_agent_send(args)
     Agent(Sessions) => parse_agent_sessions(args)
     Agent(Show) => parse_agent_show(args)
     Agent(Cancel) => parse_agent_cancel(args)
+    Agent(Apply) => parse_agent_apply(args)
   }
 }

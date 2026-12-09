@@ -157,3 +157,127 @@ async test "agent sessions, show, cancel, and error JSONL records work cleanly" 
   assert_eq(code, "owned_by_other_instance")
   assert_true(message.contains("stable"))
 }
+
+///|
+async test "agent actions, authoring start flags, and agent apply typed outcomes work in text and jsonl" {
+  // 1. `agent actions --format jsonl` lists all 5 built-in authoring actions.
+  let fake_actions = launcher()
+  let act_out = @command.execute(
+    ["agent", "actions", "--format", "jsonl"],
+    fake_actions.host(),
+  )
+  assert_eq(act_out.exit.to_int(), 0)
+  let action_lines = written_stdout(fake_actions.written)
+  assert_eq(action_lines.length(), 5)
+  guard @app.decode_agent_cli_record(action_lines[0])
+    is AgentActionRecord(first_act) else {
+    fail("expected AgentActionRecord")
+  }
+  assert_eq(first_act.id, "general")
+
+  // 2. `agent start --action author-document --target ...` sends action & target and streams verification.
+  let auth_events : Array[@app.AgentSessionEvent] = [
+    {
+      session_id: "as-fake-1",
+      sequence: 2L,
+      turn_id: Some("turn-1"),
+      payload: ProposalRecorded(turn_id="turn-1", proposal={
+        proposal_id: "prop-turn-1",
+        turn_id: "turn-1",
+        target_path: "openspec/specs/auth/spec.md",
+        base_fingerprint: Some("fnv1a:1:10"),
+        content_digest: "fnv1a:2:20",
+        summary: "Fix EARS requirement",
+        proposed_content: "# Fixed\n",
+        admission: PendingVerification,
+      }),
+    },
+    {
+      session_id: "as-fake-1",
+      sequence: 3L,
+      turn_id: Some("turn-1"),
+      payload: VerificationAttached(
+        turn_id="turn-1",
+        proposal_id=Some("prop-turn-1"),
+        report={
+          status: Passed,
+          checks: [],
+          score_delta: Some({
+            before: "92.5",
+            after: "93.75",
+            delta: "1.25",
+            resolved_findings: 1,
+            new_findings: 0,
+          }),
+        },
+        admission=Some(Eligible),
+      ),
+    },
+    {
+      session_id: "as-fake-1",
+      sequence: 4L,
+      turn_id: Some("turn-1"),
+      payload: TurnCompleted(
+        turn_id="turn-1",
+        answer="Proposal ready.",
+        structured_output=None,
+        usage=None,
+      ),
+    },
+  ]
+  let fake_start = launcher(agent_stream_events=auth_events)
+  let start_out = @command.execute(
+    [
+      "agent", "start", "--action", "author-document", "--target", "openspec/specs/auth/spec.md",
+      "Fix EARS",
+    ],
+    fake_start.host(),
+  )
+  assert_eq(start_out.exit.to_int(), 0)
+  assert_true(
+    fake_start.calls
+    .iter()
+    .any(c => {
+      c.contains("start_agent_session") &&
+      c.contains("\"author-document\"") &&
+      c.contains("\"openspec/specs/auth/spec.md\"")
+    }),
+  )
+
+  // 3. `agent apply` handles Applied (exit 0) and StaleConflict / BlockedByVerification (exit 1).
+  let fake_apply_ok = launcher()
+  let ok_out = @command.execute(
+    [
+      "agent", "apply", "as-fake-1", "turn-1", "prop-turn-1", "--expected-fingerprint",
+      "fnv1a:1:10", "--format", "jsonl",
+    ],
+    fake_apply_ok.host(),
+  )
+  assert_eq(ok_out.exit.to_int(), 0)
+  guard @app.decode_agent_cli_record(written_stdout(fake_apply_ok.written)[0])
+    is AgentProposalApplyRecord(Applied(proposal_id="prop-turn-1", ..)) else {
+    fail("expected AgentProposalApplyRecord(Applied)")
+  }
+
+  let fake_apply_stale = launcher(
+    agent_apply_reply=StaleConflict(
+      target_path="openspec/specs/auth/spec.md",
+      expected_fingerprint=Some("fnv1a:1:10"),
+      current_fingerprint=Some("fnv1a:9:12"),
+      reason="Target file modified during turn.",
+    ),
+  )
+  let stale_out = @command.execute(
+    [
+      "agent", "apply", "as-fake-1", "turn-1", "prop-turn-1", "--format", "jsonl",
+    ],
+    fake_apply_stale.host(),
+  )
+  assert_eq(stale_out.exit.to_int(), 1)
+  guard @app.decode_agent_cli_record(
+      written_stdout(fake_apply_stale.written)[0],
+    )
+    is AgentProposalApplyRecord(StaleConflict(..)) else {
+    fail("expected AgentProposalApplyRecord(StaleConflict)")
+  }
+}

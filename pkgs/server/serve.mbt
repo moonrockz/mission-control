@@ -38,6 +38,9 @@ priv struct ServerRuntime {
   lock_limit : Duration
   /// How long a stop waits for the open calls.
   drain_limit : Duration
+  /// Optional white-box test hook invoked right after atomic proposal rename
+  /// and before committing `ProposalApplied` to simulate mid-apply crashes.
+  after_proposal_rename_hook : ((String) -> Unit raise Refusal)?
 }
 
 ///|
@@ -94,6 +97,7 @@ pub async fn[X] serve(
     log: write_log,
     lock_limit: Duration(1000),
     drain_limit: Duration(5000),
+    after_proposal_rename_hook: None,
   }
   serve_with(options, runtime, ready)
 }
@@ -433,6 +437,7 @@ async fn open_server(
     now=machine.now,
     diagnostic_now=Some(machine.now),
   )
+  app.agents.after_proposal_rename_hook.val = machine.after_proposal_rename_hook
   let hub = listen(options.port, port => {
     HubServer::bind(port, views~, commands=app.operation_names(), handlers=port => {
       bound_address.val = port.address().to_string()
