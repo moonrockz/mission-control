@@ -24,7 +24,7 @@ Tracking: GitHub issue #109.
 
 ## 5. Integration
 
-- [ ] 5.1 Run the `delivery-manager` agent at the checkpoint before the pull request opens, record its verdict in issue #109, and verify that `mise run lint` and `mise run validate` pass.
+- [x] 5.1 Run the `delivery-manager` agent at the checkpoint before the pull request opens, record its verdict in issue #109, and verify that `mise run lint` and `mise run validate` pass.
 
 ## Workflow follow-up
 
