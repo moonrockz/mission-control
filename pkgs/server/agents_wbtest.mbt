@@ -709,3 +709,219 @@ async test "in-flight send_agent_turn retry with same client_request_id succeeds
     })
   })
 }
+
+///|
+async test "simultaneous start_agent_session across two instances with same client_request_id deduplicates to one session and one launch" {
+  guard !(@async.platform is Windows) else { return }
+  with_place(async fn(place) {
+    let bin_dir = "\{place.folder}/bin"
+    let ws_dir = place.make("workspace")
+    let launch_log = "\{place.folder}/cross-instance-launches.log"
+    let marker = "\{place.folder}/cross-instance-go"
+    @fs.write_file(marker, b"go", create_mode=CreateOrTruncate)
+    ignore(
+      write_planted_agent_script(
+        bin_dir,
+        "claude",
+        "#!/bin/sh\n" +
+        "if [ \"$1\" = \"--version\" ]; then echo 'claude 2.1.339'; exit 0; fi\n" +
+        "if [ \"$1\" = \"--help\" ]; then echo 'claude --restricted --strict-mcp-config --disable-slash-commands --tools --output-format --include-partial-messages --worktree --permission-mode'; exit 0; fi\n" +
+        "echo launch >> \"\{launch_log}\"\n" +
+        "echo '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"ext-xinst-1\",\"cwd\":\"/tmp\"}'\n" +
+        "echo '{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"session_id\":\"ext-xinst-1\",\"result\":\"done\",\"usage\":{\"input_tokens\":5,\"output_tokens\":2}}'\n",
+      ),
+    )
+    let env_vars : ReadOnlyArray[(String, String)] = [
+      ("PATH", "\{bin_dir}:/usr/bin:/bin"),
+      ("HOME", place.folder),
+    ]
+    let place = {
+      ..place,
+      machine: {
+        ..place.machine,
+        host_env: {
+          platform: test_platform(),
+          system_config_dir: None,
+          user_config_dir: None,
+          env_vars,
+        },
+      },
+    }
+    let base = place.options().folder.base()
+    let inst_a : ServeOptions = {
+      ..place.options(),
+      folder: base.instance(@app.InstanceName("inst-a")),
+    }
+    let inst_b : ServeOptions = {
+      ..place.options(),
+      folder: base.instance(@app.InstanceName("inst-b")),
+    }
+    place.serve(inst_a, (srv_a, _) => {
+      place.serve(inst_b, (srv_b, _) => {
+        let r1 : Ref[@app.StartAgentSessionReply?] = Ref(None)
+        let r2 : Ref[@app.StartAgentSessionReply?] = Ref(None)
+        @async.with_task_group(tg => {
+          tg.spawn_bg(() => {
+            r1.val = Some(
+              srv_a.call(@app.start_agent_session, {
+                provider_id: Some("claude"),
+                workspace_id: ws_dir,
+                prompt: "Cross-instance idempotent start",
+                mutation_policy: Some(ReadOnly),
+                model: None,
+                client_request_id: Some("cross-inst-req-1"),
+              }),
+            )
+          })
+          tg.spawn_bg(() => {
+            r2.val = Some(
+              srv_b.call(@app.start_agent_session, {
+                provider_id: Some("claude"),
+                workspace_id: ws_dir,
+                prompt: "Cross-instance idempotent start",
+                mutation_policy: Some(ReadOnly),
+                model: None,
+                client_request_id: Some("cross-inst-req-1"),
+              }),
+            )
+          })
+        })
+        guard (r1.val, r2.val) is (Some(s1), Some(s2)) else {
+          fail("expected both cross-instance starts to succeed")
+        }
+        assert_eq(s1, s2)
+        srv_a.stream_agent_session(
+          s1.session_id,
+          after=s1.start_sequence - 1L,
+          turn_id=Some(s1.turn_id),
+          _ => (),
+        )
+        let launches = @fs.read_file(launch_log)
+          .text()
+          .trim()
+          .split("\n")
+          .filter(line => !line.trim().is_empty())
+          .collect()
+        assert_eq(launches.length(), 1)
+      })
+    })
+  })
+}
+
+///|
+async test "foreign instance B recovers orphaned turn from crashed-and-restarted instance A while A stays running" {
+  guard !(@async.platform is Windows) else { return }
+  with_place(async fn(place) {
+    let bin_dir = "\{place.folder}/bin"
+    let ws_dir = place.make("workspace")
+    let done_marker = "\{place.folder}/done-immediately"
+    @fs.write_file(done_marker, b"go", create_mode=CreateOrTruncate)
+    ignore(
+      write_planted_agent_script(
+        bin_dir,
+        "claude",
+        fake_claude_streaming_script(done_marker),
+      ),
+    )
+    let env_vars : ReadOnlyArray[(String, String)] = [
+      ("PATH", "\{bin_dir}:/usr/bin:/bin"),
+      ("HOME", place.folder),
+    ]
+    let place = {
+      ..place,
+      machine: {
+        ..place.machine,
+        host_env: {
+          platform: test_platform(),
+          system_config_dir: None,
+          user_config_dir: None,
+          env_vars,
+        },
+      },
+    }
+    let base = place.options().folder.base()
+    let inst_a : ServeOptions = {
+      ..place.options(),
+      folder: base.instance(@app.InstanceName("inst-a")),
+    }
+    let inst_b : ServeOptions = {
+      ..place.options(),
+      folder: base.instance(@app.InstanceName("inst-b")),
+    }
+    // Seed an orphaned Running session whose owner was a PRIOR crashed run of `inst-a`.
+    let sessions_dir = "\{place.folder}/home/agents/sessions"
+    let clock = @eventing.Clock(() => {
+      @eventing.Timestamp(1_700_000_000_000L) catch {
+        _ => abort("ts")
+      }
+    })
+    let raw_store = open_private_agent_store(sessions_dir, clock)
+    let codec = @agents_core.session_event_codec()
+    let orphan_sid = @agents_core.SessionId("as-orphan-restarted-a")
+    let orphan_tid = @agents_core.TurnId("turn-1")
+    let old_a_owner = @agents_core.TurnOwner(
+      instance_id="inst-a",
+      run_nonce="prior-crashed-run-of-inst-a",
+    )
+    let e1 = codec.encode(
+      SessionStarted(
+        session_id=orphan_sid,
+        provider_id=@agents_core.ProviderId::claude(),
+        mutation_policy=ReadOnly,
+        action_id=@agents_core.ActionId::general(),
+        target=@agents_core.SubjectRef::Workspace(workspace_id=ws_dir),
+        client_request_id=None,
+      ),
+    )
+    let e2 = codec.encode(
+      TurnSubmitted(
+        turn_id=orphan_tid,
+        prompt=@agents_core.PromptText("Orphaned before restart"),
+        owner=old_a_owner,
+        client_request_id=None,
+      ),
+    )
+    ignore(
+      raw_store
+      .event_store()
+      .append(
+        @eventing.StreamId("agent-session/as-orphan-restarted-a"),
+        NoStream,
+        [
+          e1.to_proposed_event(event_id=@eventing.EventId("orphan-ra-e1")),
+          e2.to_proposed_event(event_id=@eventing.EventId("orphan-ra-e2")),
+        ],
+        stream_type=Some(@eventing.StreamType("agent_session")),
+      ),
+    )
+    raw_store.close() catch {
+      _ => ()
+    }
+    // Now BOTH restarted `inst-a` (with a new run_nonce) AND `inst-b` are running!
+    // `inst-b` MUST recover the orphaned session instead of returning OwnedByOtherInstance.
+    place.serve(inst_a, (_, _) => {
+      place.serve(inst_b, (srv_b, _) => {
+        let detail = srv_b.call(@app.read_agent_session, {
+          session_id: "as-orphan-restarted-a",
+          after_sequence: None,
+        })
+        assert_eq(detail.summary.status, Ready)
+        assert_eq(detail.turns.length(), 1)
+        assert_true(detail.turns[0].status is Interrupted(..))
+        let follow_up = srv_b.call(@app.send_agent_turn, {
+          session_id: "as-orphan-restarted-a",
+          prompt: "Recovered from inst-b while restarted inst-a runs",
+          client_request_id: None,
+        })
+        let events : Array[@app.AgentSessionEvent] = []
+        srv_b.stream_agent_session(
+          "as-orphan-restarted-a",
+          after=follow_up.start_sequence - 1L,
+          turn_id=Some(follow_up.turn_id),
+          ev => events.push(ev),
+        )
+        assert_true(events.iter().any(ev => ev.payload is TurnCompleted(..)))
+      })
+    })
+  })
+}

@@ -438,6 +438,7 @@ async fn open_server(
     diagnostic_now=Some(machine.now),
   )
   app.agents.after_proposal_rename_hook.val = machine.after_proposal_rename_hook
+  app.agents.publish_run_nonce()
   let hub = listen(options.port, port => {
     HubServer::bind(port, views~, commands=app.operation_names(), handlers=port => {
       bound_address.val = port.address().to_string()
