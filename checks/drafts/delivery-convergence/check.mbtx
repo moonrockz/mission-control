@@ -1,0 +1,1028 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/core/env",
+  "moonbitlang/core/debug",
+  "moonrockz/moonspec@0.12.0/async" @moonspec,
+  "moonrockz/expect@0.7.0",
+}
+----
+
+///|
+/// Measure the work of a branch against the budgets of delivery. Run from the
+/// repository root:
+/// moonx checks/drafts/delivery-convergence/check.mbtx [--base <ref>]
+/// [--max-lines <n>] [--max-commits <n>]
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+#derive(Debug, Eq)
+suberror CheckError {
+  /// An argument that the check does not know, or a value that is not correct.
+  UsageError(String)
+  /// Git could not read the branch. The text is the error of Git.
+  GitError(String)
+  /// Git gave output that the check cannot read.
+  BadOutput(String)
+}
+
+///|
+/// The usage text of the check.
+let usage : String =
+  #|Usage: moonx checks/drafts/delivery-convergence/check.mbtx [--base <ref>] [--max-lines <n>] [--max-commits <n>]
+  #|  --base         the base reference (default origin/main)
+  #|  --max-lines    the line budget, a whole number above zero (default 2000)
+  #|  --max-commits  the commit budget, a whole number above zero (default 5)
+
+///|
+/// A budget: a whole number above zero.
+#derive(Eq, Debug)
+struct Budget {
+  value : Int32
+}
+
+///|
+fn Budget::Budget(text : String) -> Budget raise CheckError {
+  guard !text.is_empty() &&
+    text.length() <= 9 &&
+    text.iter().all(c => c is ('0'..<='9')) else {
+    raise UsageError("a budget must be a whole number above zero: \{text}")
+  }
+  let value = text
+    .iter()
+    .fold(init=0, (sum, c) => sum * 10 + (c.to_int() - '0'))
+  guard value > 0 else {
+    raise UsageError("a budget must be a whole number above zero: \{text}")
+  }
+  { value, }
+}
+
+///|
+/// A reference that Git reads as a commit. It cannot start with `-`, so Git
+/// cannot read it as an option.
+#derive(Eq, Debug)
+struct BaseRef {
+  text : String
+}
+
+///|
+fn BaseRef::BaseRef(text : String) -> BaseRef raise CheckError {
+  guard !text.is_empty() &&
+    !text.has_prefix("-") &&
+    text.iter().all(c => c > ' ' && c != '\u{7f}') else {
+    raise UsageError("not a base reference: \{text}")
+  }
+  { text, }
+}
+
+///|
+#derive(Eq, Debug)
+struct Options {
+  base : BaseRef
+  max_lines : Budget
+  max_commits : Budget
+}
+
+///|
+/// Parses the arguments after the name of the script.
+fn Options::parse(args : ArrayView[String]) -> Options raise CheckError {
+  let mut base = BaseRef("origin/main")
+  let mut max_lines = Budget("2000")
+  let mut max_commits = Budget("5")
+  let mut rest = args
+  while rest is [name, value, .. tail] {
+    match name {
+      "--base" => base = BaseRef(value)
+      "--max-lines" => max_lines = Budget(value)
+      "--max-commits" => max_commits = Budget(value)
+      _ => raise UsageError("unknown argument: \{name}")
+    }
+    rest = tail
+  }
+  if rest is [name] {
+    raise UsageError("argument without a value: \{name}")
+  }
+  { base, max_lines, max_commits, }
+}
+
+///|
+/// The kind of a file of the repository. A requirement file is under
+/// `openspec/changes/`. Each other file is a delivery file.
+#derive(Eq, Debug)
+enum FileKind {
+  Requirement
+  Delivery
+}
+
+///|
+fn FileKind::of(path : String) -> FileKind {
+  if path.has_prefix("openspec/changes/") {
+    Requirement
+  } else {
+    Delivery
+  }
+}
+
+///|
+/// The lines that one commit adds to and removes from one file. A binary file
+/// has no lines, so it has `None` for both.
+#derive(Eq, Debug)
+struct FileChange {
+  path : String
+  added : Int32?
+  removed : Int32?
+}
+
+///|
+fn FileChange::kind(self : FileChange) -> FileKind {
+  FileKind::of(self.path)
+}
+
+///|
+/// True when the change adds or removes a line, or changes a binary file.
+fn FileChange::changes_content(self : FileChange) -> Bool {
+  match (self.added, self.removed) {
+    (Some(added), Some(removed)) => added + removed > 0
+    _ => true
+  }
+}
+
+///|
+#derive(Eq, Debug)
+struct Commit {
+  id : String
+  changes : ReadOnlyArray[FileChange]
+}
+
+///|
+/// True when the commit adds or removes a line of a delivery file.
+fn Commit::delivers(self : Commit) -> Bool {
+  self.changes
+  .iter()
+  .any(change => change.kind() is Delivery && change.changes_content())
+}
+
+///|
+fn Commit::added(self : Commit, kind : FileKind) -> Int32 {
+  self.changes
+  .iter()
+  .filter(change => change.kind() == kind)
+  .fold(init=0, (sum, change) => sum + change.added.unwrap_or(0))
+}
+
+///|
+/// The line before the files of each commit in the output of `git log`.
+let commit_marker = "@@commit "
+
+///|
+/// The arguments of `git log` for the commits from `merge_base` to `HEAD`.
+/// The settings make the output the same on each machine.
+fn log_args(merge_base : String) -> Array[String] {
+  [
+    "-c",
+    "core.quotePath=true",
+    "log",
+    "--no-merges",
+    "--no-renames",
+    "--date-order",
+    "--no-show-signature",
+    "--numstat",
+    "--no-color",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--no-relative",
+    "--format=\{commit_marker}%H",
+    "\{merge_base}..HEAD",
+    "--",
+  ]
+}
+
+///|
+/// Parses the output of `git log` with `log_args`. The commits keep the order
+/// of Git: the newest commit first.
+fn parse_log(text : String) -> Array[Commit] raise CheckError {
+  let commits = []
+  let mut id : String? = None
+  let mut changes : Array[FileChange] = []
+  fn finish(id : String?, changes : Array[FileChange]) {
+    if id is Some(id) {
+      commits.push({ id, changes: ReadOnlyArray::from_array(changes), })
+    }
+  }
+
+  for raw in text.replace_all(old="\r\n", new="\n").split("\n") {
+    let line = raw.to_owned()
+    if line.is_empty() {
+      continue
+    }
+    if line.has_prefix(commit_marker) {
+      finish(id, changes)
+      id = Some(line[commit_marker.length():].to_owned())
+      changes = []
+      continue
+    }
+    guard id is Some(_) else {
+      raise BadOutput("a file before a commit: \{line}")
+    }
+    guard line.split("\t").collect()[:] is [added, removed, path] &&
+      !path.is_empty() else {
+      raise BadOutput("not a line of --numstat: \{line}")
+    }
+    changes.push({
+      path: unquote(path),
+      added: count(added.to_owned()),
+      removed: count(removed.to_owned()),
+    })
+  }
+  finish(id, changes)
+  commits
+}
+
+///|
+/// A path from `--numstat`. Git puts a path with special characters between
+/// quotes and writes those characters as escapes. The check keeps the escapes,
+/// because it compares only the ASCII folders at the start of a path.
+fn unquote(path : StringView) -> String {
+  if path.length() >= 2 && path.has_prefix("\"") && path.has_suffix("\"") {
+    path[1:path.length() - 1].to_owned()
+  } else {
+    path.to_owned()
+  }
+}
+
+///|
+/// A count of lines from `--numstat`: a number, or `-` for a binary file.
+fn count(text : String) -> Int32? raise CheckError {
+  if text == "-" {
+    return None
+  }
+  guard !text.is_empty() && text.iter().all(c => c is ('0'..<='9')) else {
+    raise BadOutput("not a count of lines: \{text}")
+  }
+  Some(text.iter().fold(init=0, (sum, c) => sum * 10 + (c.to_int() - '0')))
+}
+
+///|
+/// The ticked and the open tasks of one change.
+#derive(Eq, Debug)
+struct TaskCount {
+  change : String
+  ticked : Int32
+  open : Int32
+}
+
+///|
+/// Counts the task lines of the `tasks.md` file of the change in `folder`:
+/// `- [x]` is ticked, `- [ ]` is open. The name of the change is the last
+/// name of its folder.
+fn TaskCount::of(folder : String, text : String) -> TaskCount {
+  let change = match folder.rev_split_once("/") {
+    Some((_, name)) => name.to_owned()
+    None => folder
+  }
+  let mut ticked = 0
+  let mut open = 0
+  for line in text.split("\n") {
+    let line = line.trim()
+    if line.has_prefix("- [x]") || line.has_prefix("- [X]") {
+      ticked += 1
+    } else if line.has_prefix("- [ ]") {
+      open += 1
+    }
+  }
+  { change, ticked, open, }
+}
+
+///|
+/// The folders of the changes that the commits change, in the order of their
+/// names. A change in `openspec/changes/archive/` keeps its folder there.
+fn change_folders(commits : ArrayView[Commit]) -> Array[String] {
+  let folders = []
+  for commit in commits {
+    for change in commit.changes {
+      guard change.kind() is Requirement else { continue }
+      let parts = change.path.split("/").map(part => part.to_owned()).collect()
+      let folder = match parts[:] {
+        ["openspec", "changes", "archive", name, _, ..] =>
+          "openspec/changes/archive/\{name}"
+        ["openspec", "changes", name, _, ..] => "openspec/changes/\{name}"
+        _ => continue
+      }
+      if !folders.contains(folder) {
+        folders.push(folder)
+      }
+    }
+  }
+  // `String::compare` puts a shorter text first, not the first name.
+  folders.sort_by(String::lexical_compare)
+  folders
+}
+
+///|
+/// The facts of a branch.
+#derive(Eq, Debug)
+struct Report {
+  commits : Int32
+  requirement_lines : Int32
+  delivery_lines : Int32
+  commits_since_delivery : Int32
+  requirement_lines_since_delivery : Int32
+  tasks : ReadOnlyArray[TaskCount]
+}
+
+///|
+/// Makes the report from the commits, newest first, and the task counts.
+fn Report::Report(
+  commits : ArrayView[Commit],
+  tasks : Array[TaskCount],
+) -> Report {
+  let mut commits_since_delivery = 0
+  let mut requirement_lines_since_delivery = 0
+  for commit in commits {
+    if commit.delivers() {
+      break
+    }
+    commits_since_delivery += 1
+    requirement_lines_since_delivery += commit.added(Requirement)
+  }
+  {
+    commits: commits.length(),
+    requirement_lines: commits
+    .iter()
+    .fold(init=0, (sum, commit) => sum + commit.added(Requirement)),
+    delivery_lines: commits
+    .iter()
+    .fold(init=0, (sum, commit) => sum + commit.added(Delivery)),
+    commits_since_delivery,
+    requirement_lines_since_delivery,
+    tasks: ReadOnlyArray::from_array(tasks),
+  }
+}
+
+///|
+/// A budget that the branch exceeds.
+#derive(Eq, Debug)
+enum Exceeded {
+  LineBudget(lines~ : Int32, budget~ : Budget)
+  CommitBudget(commits~ : Int32, budget~ : Budget)
+}
+
+///|
+fn Exceeded::describe(self : Exceeded) -> String {
+  match self {
+    LineBudget(lines~, budget~) =>
+      "line budget exceeded: \{lines} requirement lines after the last delivery commit, budget \{budget.value}"
+    CommitBudget(commits~, budget~) =>
+      "commit budget exceeded: \{commits} commits after the last delivery commit, budget \{budget.value}"
+  }
+}
+
+///|
+/// The budgets that the report exceeds.
+fn Report::exceeded(self : Report, options : Options) -> Array[Exceeded] {
+  let exceeded = []
+  if self.requirement_lines_since_delivery > options.max_lines.value {
+    exceeded.push(
+      LineBudget(
+        lines=self.requirement_lines_since_delivery,
+        budget=options.max_lines,
+      ),
+    )
+  }
+  if self.commits_since_delivery > options.max_commits.value {
+    exceeded.push(
+      CommitBudget(
+        commits=self.commits_since_delivery,
+        budget=options.max_commits,
+      ),
+    )
+  }
+  exceeded
+}
+
+///|
+/// The text of the report.
+fn Report::render(self : Report) -> String {
+  let lines = [
+    "commits: \{self.commits}",
+    "requirement lines: \{self.requirement_lines}",
+    "delivery lines: \{self.delivery_lines}",
+    "commits after the last delivery commit: \{self.commits_since_delivery}",
+    "requirement lines after the last delivery commit: \{self.requirement_lines_since_delivery}",
+  ]
+  for task in self.tasks {
+    lines.push(
+      "tasks of \{task.change}: \{task.ticked} ticked, \{task.open} open",
+    )
+  }
+  lines.join("\n")
+}
+
+///|
+/// A Git repository and the environment of each Git call in it.
+struct Repository {
+  dir : String
+  env : Map[String, String]
+}
+
+///|
+/// Runs Git in the repository and gives its standard output.
+async fn Repository::git(self : Repository, args : Array[String]) -> String {
+  let (code, out, err) = @process.collect_output(
+    "git",
+    args,
+    extra_env=self.env,
+    cwd=self.dir,
+    no_console_window=true,
+  )
+  guard code == 0 else {
+    let error = err.text().trim().to_owned()
+    raise GitError(
+      if error.is_empty() {
+        "git \{args.join(" ")} failed with exit code \{code}"
+      } else {
+        error
+      },
+    )
+  }
+  out.text()
+}
+
+///|
+/// The text of a file at `HEAD`, or `None` when `HEAD` has no such file.
+async fn Repository::file_at_head(self : Repository, path : String) -> String? {
+  let (code, _, _) = @process.collect_output(
+    "git",
+    ["cat-file", "-e", "HEAD:\{path}"],
+    extra_env=self.env,
+    cwd=self.dir,
+    no_console_window=true,
+  )
+  guard code == 0 else { return None }
+  Some(self.git(["show", "HEAD:\{path}"]))
+}
+
+///|
+/// Reads the branch of the repository and makes its report.
+async fn Repository::report(self : Repository, base : BaseRef) -> Report {
+  let merge_base = self.git(["merge-base", base.text, "HEAD"]).trim().to_owned()
+  let commits = parse_log(self.git(log_args(merge_base)))
+  let tasks = []
+  for folder in change_folders(commits[:]) {
+    if self.file_at_head(folder + "/tasks.md") is Some(text) {
+      tasks.push(TaskCount::of(folder, text))
+    }
+  }
+  Report(commits[:], tasks)
+}
+
+///|
+async fn main {
+  let options = Options::parse(@env.args()[1:]) catch {
+    error => {
+      eprintln("\{@debug.to_string(error)}\n\{usage}")
+      ExitCode::Usage.exit()
+      return
+    }
+  }
+  let report = Repository::{ dir: ".", env: {}, }.report(options.base) catch {
+    error => {
+      eprintln(
+        match error {
+          GitError(text) | BadOutput(text) | UsageError(text) => text
+          _ => @debug.to_string(error)
+        },
+      )
+      ExitCode::Failure.exit()
+      return
+    }
+  }
+  println("delivery-convergence: base \{options.base.text}")
+  println(report.render())
+  let exceeded = report.exceeded(options)
+  for budget in exceeded {
+    eprintln(budget.describe())
+  }
+  if !exceeded.is_empty() {
+    ExitCode::Failure.exit()
+  }
+}
+
+///|
+/// The state of one scenario of `fixtures/convergence.feature`.
+struct BranchWorld {
+  /// The names of the commits, the oldest first.
+  names : Array[String]
+  commits : Map[String, Array[String]]
+  files : Map[String, String]
+  mut args : Array[String]
+  mut options : Options?
+  mut usage_error : Bool
+  mut report : Report?
+}
+
+///|
+/// The output of `git log` with `log_args` for the commits of the world.
+fn BranchWorld::log(self : BranchWorld) -> String {
+  let text = StringBuilder()
+  for i = self.names.length() - 1; i >= 0; i = i - 1 {
+    let name = self.names[i]
+    text.write_string("\{commit_marker}\{name}\n\n")
+    for line in self.commits.get(name).unwrap_or([]) {
+      text.write_string(line + "\n")
+    }
+  }
+  text.to_string()
+}
+
+///|
+fn BranchWorld::add(self : BranchWorld, name : String, line : String) -> Unit {
+  if !self.names.contains(name) {
+    self.names.push(name)
+    self.commits[name] = []
+  }
+  self.commits.get(name).unwrap_or([]).push(line)
+}
+
+///|
+fn BranchWorld::exceeded(self : BranchWorld) -> Array[Exceeded] raise {
+  guard self.report is Some(report) && self.options is Some(options) else {
+    fail("the branch is not measured")
+  }
+  report.exceeded(options)
+}
+
+///|
+impl @moonspec.World for BranchWorld with fn configure(self, setup) {
+  setup.given3("commit {string} adds {int} lines to {string}", fn(
+    name : String,
+    lines : Int32,
+    path : String,
+  ) {
+    self.add(name, "\{lines}\t0\t\{path}")
+  })
+  setup.given3("commit {string} removes {int} lines from {string}", fn(
+    name : String,
+    lines : Int32,
+    path : String,
+  ) {
+    self.add(name, "0\t\{lines}\t\{path}")
+  })
+  setup.given2("commit {string} changes the binary file {string}", fn(
+    name : String,
+    path : String,
+  ) {
+    self.add(name, "-\t-\t\{path}")
+  })
+  setup.given1("commit {string} changes no file", fn(name : String) {
+    if !self.names.contains(name) {
+      self.names.push(name)
+      self.commits[name] = []
+    }
+  })
+  setup.given2("the file {string} at HEAD contains:", fn(
+    path : String,
+    doc : @moonspec.DocString,
+  ) {
+    self.files[path] = doc.content
+  })
+  setup.given1("the arguments {string}", fn(text : String) {
+    self.args = text.split(" ").map(part => part.to_owned()).collect()
+  })
+  setup.when0("the arguments are parsed", fn() {
+    self.options = Some(Options::parse(self.args[:])) catch {
+      UsageError(_) => {
+        self.usage_error = true
+        None
+      }
+      _ => None
+    }
+  })
+  setup.when0("the branch is measured", fn() raise {
+    let options = Options::parse(self.args[:])
+    let commits = parse_log(self.log())
+    let tasks = []
+    for folder in change_folders(commits[:]) {
+      if self.files.get(folder + "/tasks.md") is Some(text) {
+        tasks.push(TaskCount::of(folder, text))
+      }
+    }
+    self.options = Some(options)
+    self.report = Some(Report(commits[:], tasks))
+  })
+  setup.then2("the report has {int} {word} lines", fn(
+    count : Int32,
+    kind : String,
+  ) raise {
+    guard self.report is Some(report) else {
+      fail("the branch is not measured")
+    }
+    let actual = match kind {
+      "requirement" => report.requirement_lines
+      "delivery" => report.delivery_lines
+      _ => fail("unknown kind of lines: \{kind}")
+    }
+    @expect.expect(actual, label=report.render()).to_equal(count)
+  })
+  setup.then1("the report has {int} commits", fn(count : Int32) raise {
+    guard self.report is Some(report) else {
+      fail("the branch is not measured")
+    }
+    @expect.expect(report.commits, label=report.render()).to_equal(count)
+  })
+  setup.then1("the report has {int} commits after the last delivery commit", fn(
+    count : Int32,
+  ) raise {
+    guard self.report is Some(report) else {
+      fail("the branch is not measured")
+    }
+    @expect.expect(report.commits_since_delivery, label=report.render()).to_equal(
+      count,
+    )
+  })
+  setup.then1(
+    "the report has {int} requirement lines after the last delivery commit",
+    fn(count : Int32) raise {
+      guard self.report is Some(report) else {
+        fail("the branch is not measured")
+      }
+      @expect.expect(
+        report.requirement_lines_since_delivery,
+        label=report.render(),
+      ).to_equal(count)
+    },
+  )
+  setup.then3(
+    "the report names {string} with {int} ticked tasks and {int} open tasks",
+    fn(change : String, ticked : Int32, open : Int32) raise {
+      guard self.report is Some(report) else {
+        fail("the branch is not measured")
+      }
+      @expect.expect(report.tasks.iter().collect(), label=report.render()).to_equal([
+          { change, ticked, open, },
+        ],
+      )
+    },
+  )
+  setup.then1("the report names the changes {string}", fn(
+    names : String,
+  ) raise {
+    guard self.report is Some(report) else {
+      fail("the branch is not measured")
+    }
+    @expect.expect(
+      report.tasks.iter().map(task => task.change).collect().join(", "),
+      label=report.render(),
+    ).to_equal(names)
+  })
+  setup.then0("the report names no change", fn() raise {
+    guard self.report is Some(report) else {
+      fail("the branch is not measured")
+    }
+    @expect.expect(report.tasks.length(), label=report.render()).to_equal(0)
+  })
+  setup.then1("the check names the {word} budget", fn(budget : String) raise {
+    let names = self.exceeded().map(Exceeded::describe)
+    @expect.expect(
+      names.any(name => name.has_prefix("\{budget} budget exceeded")),
+      label=names.join("\n"),
+    ).to_equal(true)
+  })
+  setup.then1("the check does not name the {word} budget", fn(
+    budget : String,
+  ) raise {
+    let names = self.exceeded().map(Exceeded::describe)
+    @expect.expect(
+      names.any(name => name.has_prefix("\{budget} budget exceeded")),
+      label=names.join("\n"),
+    ).to_equal(false)
+  })
+  setup.then0("the check names no budget", fn() raise {
+    @expect.expect(self.exceeded().map(Exceeded::describe)).to_equal([])
+  })
+  setup.then0("the check gives a usage error", fn() raise {
+    @expect.expect(self.usage_error).to_equal(true)
+  })
+}
+
+///|
+async test "convergence feature" {
+  @moonspec.run_or_fail(
+    () => BranchWorld::{
+      names: [],
+      commits: {},
+      files: {},
+      args: [],
+      options: None,
+      usage_error: false,
+      report: None,
+    },
+    @moonspec.RunOptions::RunOptions([
+      @moonspec.FeatureSource::File("fixtures/convergence.feature"),
+    ]),
+  )
+  |> ignore
+}
+
+///|
+test "budget boundaries" {
+  @expect.expect_all(s => {
+    for text in ["1", "2000", "999999999"] {
+      s
+      .expect((Some(Budget(text)) catch { _ => None }) is Some(_), label=text)
+      .to_equal(true)
+    }
+    for text in ["", "0", "00", "-1", "+1", "1.5", " 1", "1000000000", "many"] {
+      s
+      .expect((Some(Budget(text)) catch { _ => None }) is None, label=text)
+      .to_equal(true)
+    }
+    for text in ["", "-x", "--base", "a b", "a\tb"] {
+      s
+      .expect((Some(BaseRef(text)) catch { _ => None }) is None, label=text)
+      .to_equal(true)
+    }
+  })
+}
+
+///|
+test "output of git log that the check cannot read" {
+  @expect.expect_all(s => {
+    for
+      text in [
+        "1\t0\tfile.txt\n",
+        "\{commit_marker}a\n1\t0\n",
+        "\{commit_marker}a\nx\t0\tfile\n",
+        "\{commit_marker}a\n1\t0\t\n",
+      ] {
+      s
+      .expect((Some(parse_log(text)) catch { _ => None }) is None, label=text)
+      .to_equal(true)
+    }
+  })
+}
+
+///|
+test "a quoted path keeps its kind and its change" {
+  let commits = parse_log(
+    "\{commit_marker}b\n\n1\t0\t\"openspec/changes/a/specs/\\303\\251/spec.md\"\n2\t0\t\"apps/\\303\\251.mbt\"\n",
+  )
+  @expect.expect_all(s => {
+    s
+    .expect(commits[0].changes.iter().map(FileChange::kind).collect())
+    .to_equal([Requirement, Delivery])
+    s.expect(change_folders(commits[:])).to_equal(["openspec/changes/a"])
+    s.expect(FileKind::of("openspec/changesets.md")).to_equal(Delivery)
+    s.expect(FileKind::of("openspec/changes")).to_equal(Delivery)
+    s.expect(log_args("abc").contains("--no-show-signature")).to_equal(true)
+  })
+}
+
+///|
+/// The system whose rules remove a file. Each script that removes a folder
+/// that a tool wrote keeps this copy, and `scripts/test-scripts.mbtx` checks
+/// that the copies are equal.
+enum TreeHost {
+  /// The system does not delete a file that has the read-only flag. Git
+  /// writes its object files with this flag.
+  WindowsHost
+  /// The system does not delete a file from a folder that the owner cannot
+  /// change.
+  PosixHost
+}
+
+///|
+/// The system of this machine.
+fn TreeHost::of_machine() -> TreeHost {
+  if @async.platform is Windows {
+    WindowsHost
+  } else {
+    PosixHost
+  }
+}
+
+///|
+/// The program of the system, with its arguments, that lets the owner delete
+/// each file and folder in the tree of `path`.
+fn TreeHost::unlock_call(
+  self : TreeHost,
+  path : String,
+) -> (String, Array[String]) {
+  match self {
+    WindowsHost => ("attrib", ["-R", "-H", "-S", "\{path}\\*", "/S", "/D"])
+    PosixHost => ("chmod", ["-R", "u+rwX", path])
+  }
+}
+
+///|
+/// Removes a folder and all that it has. A folder that is not there is not an
+/// error. Use this function, and not `@fs.rmdir(recursive=true)`, for a folder
+/// that a tool wrote, such as a Git repository. When the removal fails, the
+/// function runs the unlock call of the system, and removes the folder again.
+///
+/// The unlock call of Windows goes into a link, and can change files out of
+/// the tree. So the call does not run for a tree that has a link, and the
+/// function then gives the error of the first removal.
+async fn remove_tree(path : String) -> Unit {
+  guard @fs.exists(path) else { return }
+  @fs.rmdir(path, recursive=true) catch {
+    error => {
+      guard !has_link(path) else { raise error }
+      let (program, args) = TreeHost::of_machine().unlock_call(path)
+      // The program can fail. The second removal gives the error.
+      let _ = @process.collect_output(program, args, no_console_window=true) catch {
+        _ => (0, "", "")
+      }
+      @fs.rmdir(path, recursive=true, allow_missing=true)
+    }
+  }
+}
+
+///|
+/// True when `path` is a link, or the tree of `path` has one.
+async fn has_link(path : String) -> Bool {
+  match @fs.kind(path, follow_symlink=false) {
+    SymLink => true
+    Directory => {
+      for name in @fs.readdir(path) {
+        if has_link("\{path}/\{name}") {
+          return true
+        }
+      }
+      false
+    }
+    _ => false
+  }
+}
+// End of the removal of a folder tree.
+
+///|
+/// A repository with a commit on `main`, and the branch `work` at the same
+/// commit, checked out. The settings of the machine have no effect.
+async fn with_repository(run : async (Repository) -> Unit) -> Unit {
+  let dir = @fs.realpath(@fs.tmpdir(prefix="delivery convergence-"))
+  // Git writes its object files read-only, so `@fs.rmdir` is not sufficient.
+  defer @async.protect_from_cancel(() => remove_tree(dir))
+  @fs.mkdir(dir + "/repo")
+  @fs.write_file(dir + "/gitconfig", "", create_mode=CreateOrTruncate)
+  let repository = Repository::{
+    dir: dir + "/repo",
+    env: {
+      "GIT_CONFIG_NOSYSTEM": "1",
+      "GIT_ATTR_NOSYSTEM": "1",
+      "GIT_CONFIG_GLOBAL": dir + "/gitconfig",
+    },
+  }
+  ignore(repository.git(["init", "--quiet", "--initial-branch=main"]))
+  for
+    setting in [
+      ("user.name", "test"),
+      ("user.email", "test@example.com"),
+      ("commit.gpgsign", "false"),
+      ("core.hooksPath", "none"),
+      ("core.autocrlf", "false"),
+    ] {
+    ignore(repository.git(["config", setting.0, setting.1]))
+  }
+  commit(repository, "apps/main.mbt", "one\n")
+  ignore(repository.git(["switch", "--quiet", "--create", "work"]))
+  run(repository)
+}
+
+///|
+/// Writes a file on the current branch and makes a commit.
+async fn commit(repository : Repository, path : String, text : String) -> Unit {
+  if path.rev_split_once("/") is Some((folder, _)) {
+    @fs.mkdir("\{repository.dir}/\{folder}", recursive=true, allow_exist=true)
+  }
+  @fs.write_file(
+    "\{repository.dir}/\{path}",
+    text,
+    create_mode=CreateOrTruncate,
+  )
+  ignore(repository.git(["add", "--all"]))
+  ignore(repository.git(["commit", "--quiet", "--message", path]))
+}
+
+///|
+async test "a merge from the base adds no commit of the base" {
+  with_repository(async fn(repository) {
+    commit(repository, "openspec/changes/a/proposal.md", "one\ntwo\n")
+    ignore(repository.git(["switch", "--quiet", "main"]))
+    commit(repository, "apps/other.mbt", "a\nb\nc\n")
+    ignore(repository.git(["switch", "--quiet", "work"]))
+    ignore(repository.git(["merge", "--quiet", "--no-ff", "--no-edit", "main"]))
+    commit(
+      repository, "openspec/changes/a/tasks.md", "- [x] 1.1 A\n- [ ] 1.2 B\n",
+    )
+    let report = repository.report(BaseRef("main"))
+    @expect.expect(report.render()).to_equal(
+      (
+        #|commits: 2
+        #|requirement lines: 4
+        #|delivery lines: 0
+        #|commits after the last delivery commit: 2
+        #|requirement lines after the last delivery commit: 4
+        #|tasks of a: 1 ticked, 1 open
+      ),
+    )
+  })
+}
+
+///|
+async test "a moved file and a binary file are delivery" {
+  with_repository(async fn(repository) {
+    commit(repository, "openspec/changes/a/proposal.md", "one\n")
+    ignore(repository.git(["mv", "apps/main.mbt", "apps/moved.mbt"]))
+    ignore(repository.git(["commit", "--quiet", "--message", "move"]))
+    let moved = repository.report(BaseRef("main"))
+    commit(repository, "openspec/changes/a/design.md", "two\n")
+    @fs.write_file(
+      repository.dir + "/apps/icon.png",
+      "\u{0}\u{1}\u{2}",
+      create_mode=CreateOrTruncate,
+    )
+    ignore(repository.git(["add", "--all"]))
+    ignore(repository.git(["commit", "--quiet", "--message", "icon"]))
+    let binary = repository.report(BaseRef("main"))
+    @expect.expect_all(s => {
+      s.expect(moved.commits_since_delivery, label=moved.render()).to_equal(0)
+      s.expect(binary.commits_since_delivery, label=binary.render()).to_equal(0)
+      s.expect(binary.commits, label=binary.render()).to_equal(4)
+    })
+  })
+}
+
+///|
+async test "Git errors give the error of Git" {
+  with_repository(async fn(repository) {
+    let unknown = try {
+      repository.report(BaseRef("no-such-branch")) |> ignore
+      None
+    } catch {
+      GitError(text) => Some(text)
+      _ => None
+    }
+    ignore(repository.git(["switch", "--quiet", "--orphan", "other"]))
+    commit(repository, "apps/other.mbt", "other\n")
+    let unrelated = try {
+      repository.report(BaseRef("main")) |> ignore
+      None
+    } catch {
+      GitError(text) => Some(text)
+      _ => None
+    }
+    @expect.expect_all(s => {
+      s
+      .expect(
+        unknown.map(text => text.contains("no-such-branch")),
+        label=unknown.unwrap_or(""),
+      )
+      .to_equal(Some(true))
+      s
+      .expect(
+        unrelated.map(text => text.contains("merge-base")),
+        label=unrelated.unwrap_or(""),
+      )
+      .to_equal(Some(true))
+    })
+  })
+}
+
+///|
+async test "a branch at its base has no commits" {
+  with_repository(async fn(repository) {
+    @expect.expect(repository.report(BaseRef("main")).render()).to_equal(
+      (
+        #|commits: 0
+        #|requirement lines: 0
+        #|delivery lines: 0
+        #|commits after the last delivery commit: 0
+        #|requirement lines after the last delivery commit: 0
+      ),
+    )
+  })
+}
