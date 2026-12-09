@@ -861,6 +861,11 @@ priv struct Merge {
   failed_root_sources : Array[PlanProblem]
   mut source_slots : Int32
   mut total_rego_classifiers : Int32
+  mut total_extension_classifiers : Int32
+  /// The uses of the rule packs that the merge admitted, each one time.
+  admitted_uses : Array[ExtensionUse]
+  /// The uses of the rule packs that the merge refused.
+  refused_uses : Array[ExtensionUse]
 }
 
 ///|
@@ -1235,7 +1240,8 @@ fn Merge::record_admission_refusal(
 ///|
 /// Checks `ADMIT-1` limits defensively for a `PackSource` or `RegoSource`
 /// passed directly to `RulePlan::merge`. Returns `true` when the source is
-/// admitted (and updates `total_rego_classifiers`).
+/// admitted (and updates `total_rego_classifiers` and
+/// `total_extension_classifiers`).
 fn Merge::admit_loaded_source(
   self : Merge,
   origin : PackOrigin,
@@ -1243,6 +1249,7 @@ fn Merge::admit_loaded_source(
   slot_index : Int32,
   source_bytes : Int64,
   classifier_count : Int32,
+  extension_classifier_count~ : Int32 = 0,
 ) -> Bool {
   if slot_index >= admission_max_sources {
     self.record_admission_refusal(
@@ -1279,7 +1286,23 @@ fn Merge::admit_loaded_source(
     )
     return false
   }
+  // A source has at most 262144 bytes, so the sum is far below the range of
+  // the type.
+  let projected_extensions = self.total_extension_classifiers +
+    extension_classifier_count
+  if projected_extensions > admission_max_extension_classifiers {
+    self.record_admission_refusal(
+      origin,
+      layer,
+      TooManyExtensionClassifiers(
+        count=projected_extensions,
+        limit=admission_max_extension_classifiers,
+      ),
+    )
+    return false
+  }
   self.total_rego_classifiers += classifier_count
+  self.total_extension_classifiers = projected_extensions
   true
 }
 
@@ -1333,23 +1356,32 @@ fn Merge::add_sources(
       PackSource(Loaded(pack)) => {
         let slot = self.source_slots
         self.source_slots += 1
+        let pack_uses = pack
+          .extension_names()
+          .iter()
+          .map(name => ExtensionUse(name, layer))
         if !self.admit_loaded_source(
             pack.origin,
             layer,
             slot,
             pack.source_bytes,
             pack.rego_classifier_count(),
+            extension_classifier_count=pack.extension_classifier_count(),
           ) {
+          self.refused_uses.append(pack_uses.collect())
           continue
+        }
+        for use_ in pack_uses {
+          if !self.admitted_uses.contains(use_) {
+            self.admitted_uses.push(use_)
+          }
         }
         let defs : &@okf.Profile = ({ inner: pack.profile(), } : DefinitionsOnly)
         self.profiles.push(defs)
         let fact_origin = layer.fact_origin()
         self.vocab_sources.push((defs, fact_origin))
         for cr in pack.classifiers {
-          self.classifiers.push(
-            PackClassifierRule(cr, fact_origin, bundle_scope),
-          )
+          self.classifiers.push(PackClassifierRule(cr, layer, bundle_scope))
         }
         for rule in pack.rules {
           // A bundle layer's rules select only from that bundle.
@@ -1745,6 +1777,9 @@ pub fn RulePlan::merge(
     failed_root_sources: [],
     source_slots: 0,
     total_rego_classifiers: 0,
+    total_extension_classifiers: 0,
+    admitted_uses: [],
+    refused_uses: [],
   }
   for set in builtin {
     let set_name = set.name()
@@ -2044,7 +2079,10 @@ pub fn RulePlan::merge(
     issue_files: ReadOnlyArray::from_array(m.issue_files),
     failed_root_sources: ReadOnlyArray::from_array(m.failed_root_sources),
     config_problems: [],
-    extensions: plan_extensions(extensions, extension_uses),
+    extensions: plan_extensions(
+      extensions,
+      uses_of_plan(extension_uses, m.admitted_uses, m.refused_uses),
+    ),
     scope: scope.map(labels => ReadOnlyArray::from_array(labels)),
   }
 }
@@ -2071,6 +2109,7 @@ pub fn RulePlan::view_of(
     self.registry,
     self.caller_facts,
     limits=limits.unwrap_or(self.limits),
+    plan=self,
   )
 }
 
@@ -2107,28 +2146,33 @@ pub fn RulePlan::classifiers_for(
           }
         }
       }
-      PackClassifierRule(rule, origin, scope) =>
-        match (scope, bundle) {
-          (None, _) =>
-            out.push(
-              (
-                without_classifier_problems(
-                  rule.to_classifier(bundle?, doc?, view_budget~),
-                ),
-                origin,
-              ),
-            )
-          (Some(lbl), Some(b)) if b.label() == lbl =>
-            out.push(
-              (
-                without_classifier_problems(
-                  rule.to_classifier(bundle?, doc?, view_budget~),
-                ),
-                origin,
-              ),
-            )
-          _ => ()
+      PackClassifierRule(rule, layer, scope) => {
+        let applies = match (scope, bundle) {
+          (None, _) => true
+          (Some(lbl), Some(b)) => b.label() == lbl
+          (Some(_), None) => false
         }
+        if applies {
+          let extension_call : ExtensionCall = {
+            plan: self,
+            layer,
+            bundle: bundle.map(b => b.label()),
+          }
+          out.push(
+            (
+              without_classifier_problems(
+                rule.to_classifier_with_step_budget(
+                  bundle?,
+                  doc?,
+                  view_budget~,
+                  extension_call~,
+                ),
+              ),
+              layer.fact_origin(),
+            ),
+          )
+        }
+      }
       RegoPolicyClassifier(compiled, origin, scope) =>
         match (scope, bundle) {
           (None, _) =>
@@ -2153,15 +2197,18 @@ pub fn RulePlan::classifiers_for(
 }
 
 ///|
-/// True when `self` has any Rego classifier (from a pack or standalone policy)
-/// or built-in profile classifier scoped to `bundle`.
+/// True when `self` has any Rego classifier (from a pack or standalone
+/// policy), extension classifier or built-in profile classifier scoped to
+/// `bundle`: a classifier that can fail, so validation makes the view of each
+/// document of the bundle and reports each fact `classifier-problem`.
 fn RulePlan::has_rego_or_profile_classifier_for(
   self : RulePlan,
   bundle : @okf.Bundle,
 ) -> Bool {
   for entry in self.classifiers {
     match entry {
-      PackClassifierRule(rule, _, scope) if rule.is_rego() =>
+      PackClassifierRule(rule, _, scope) if rule.is_rego() ||
+        rule.extension_name() is Some(_) =>
         if scope is None || scope == Some(bundle.label()) {
           return true
         }
@@ -2173,6 +2220,51 @@ fn RulePlan::has_rego_or_profile_classifier_for(
     }
   }
   false
+}
+
+///|
+/// True when the plan has an extension classifier for a document of `bundle`.
+fn RulePlan::has_extension_classifier_for(
+  self : RulePlan,
+  bundle : @okf.Bundle,
+) -> Bool {
+  for entry in self.classifiers {
+    if entry is PackClassifierRule(rule, _, scope) &&
+      rule.extension_name() is Some(_) &&
+      (scope is None || scope == Some(bundle.label())) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// The documents whose views a validation makes before its first rule runs
+/// (ORD-1 of the change `add-classifier-extensions`): each document of the
+/// scope of the plan that is in a bundle for which the plan has an extension
+/// classifier, in the order of the bundles and then of the paths.
+///
+/// The calls of the extension classifiers of a validation thus depend on the
+/// knowledge, the plan and its scope, and not on the rule that asks first for
+/// a view.
+fn RulePlan::documents_of_extension_classifiers(
+  self : RulePlan,
+  knowledge : @okf.Knowledge,
+) -> Array[(@okf.Bundle, @okf.Document)] {
+  let out : Array[(@okf.Bundle, @okf.Document)] = []
+  for bundle in knowledge.bundles() {
+    guard self.in_scope(bundle.label()) &&
+      self.has_extension_classifier_for(bundle) else {
+      continue
+    }
+    for doc in bundle.documents() {
+      out.push((bundle, doc))
+    }
+  }
+  out.sort_by((a, b) => {
+    @okf.DocKey::of(a.0, a.1).compare(@okf.DocKey::of(b.0, b.1))
+  })
+  out
 }
 
 ///|
@@ -2291,6 +2383,16 @@ fn RulePlan::rule_sets_with_views(
   view_of : (@okf.Bundle, @okf.Document) -> @view.ResourceView,
   cached_view : (@okf.Bundle, @okf.Document) -> @view.ResourceView?,
 ) -> Array[@okf.RuleSet] {
+  // The first rule that runs makes the views of the documents of the
+  // extension classifiers, in their fixed order (ORD-1).
+  let prepared : Ref[Bool] = Ref(false)
+  let prepare = (knowledge : @okf.Knowledge) => {
+    guard !prepared.val else { return }
+    prepared.val = true
+    for pair in self.documents_of_extension_classifiers(knowledge) {
+      view_of(pair.0, pair.1) |> ignore
+    }
+  }
   let active = self.active_entries
     .iter()
     .map(entry => {
@@ -2308,7 +2410,10 @@ fn RulePlan::rule_sets_with_views(
       base
       .with_severity(entry.severity)
       .with_weight(entry.weight)
-      .map_context(ctx => ctx.with_vocabulary(vocab).with_views(view_of))
+      .map_context(ctx => {
+        prepare(ctx.knowledge)
+        ctx.with_vocabulary(vocab).with_views(view_of)
+      })
     })
     .collect()
   let issues = self.issues
@@ -2316,6 +2421,7 @@ fn RulePlan::rule_sets_with_views(
     let (name, severity) = pair
     if name == rule_rego_classifier_failed() {
       @okf.Rule::Rule(name, severity, ctx => {
+        prepare(ctx.knowledge)
         let out : Array[@okf.Issue] = []
         for doc_pair in ctx.knowledge.documents() {
           let (bundle, doc) = doc_pair
@@ -2497,6 +2603,11 @@ pub fn RulePlan::validate_with_selections(
   }
   let cached_view = (bundle : @okf.Bundle, doc : @okf.Document) => {
     cache.get(@okf.DocKey::of(bundle, doc))
+  }
+  // ORD-1: the views of the documents of the extension classifiers, in their
+  // fixed order, before a rule runs.
+  for pair in self.documents_of_extension_classifiers(knowledge) {
+    view_of(pair.0, pair.1) |> ignore
   }
   let report = @okf.validate(
     knowledge,

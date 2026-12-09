@@ -43,14 +43,15 @@ pub fn ExtensionUse::ExtensionUse(
 }
 
 ///|
-/// The extensions that a rule source names. No kind of rule source names one
-/// today: a later change gives a rule pack the classifiers and the checks of
-/// an extension, and it gives their names here.
+/// The extensions that a rule source names: the extensions of the classifier
+/// rules of a rule pack that parsed, each name one time, in the order of the
+/// rules. No other kind of rule source names an extension.
 pub fn RuleSource::extension_names(
   self : RuleSource,
 ) -> ReadOnlyArray[@extension.ExtensionName] {
   match self {
-    ProfileSource(_) | PackSource(_) | RegoSource(_) => []
+    PackSource(Loaded(pack)) => pack.extension_names()
+    ProfileSource(_) | PackSource(Invalid(_, _)) | RegoSource(_) => []
   }
 }
 
@@ -147,6 +148,27 @@ fn compare_uses(a : ExtensionUse, b : ExtensionUse) -> Int32 {
   let (rank_b, label_b) = layer_rank(b.layer)
   guard rank_a == rank_b else { return rank_a.compare(rank_b) }
   @okf.lexical_compare(label_a, label_b)
+}
+
+///|
+/// The uses of a rule plan: the uses that the caller gave and the uses of the
+/// rule packs that the merge admitted, without each use that only a refused
+/// rule pack has.
+fn uses_of_plan(
+  given : ArrayView[ExtensionUse],
+  admitted : ArrayView[ExtensionUse],
+  refused : ArrayView[ExtensionUse],
+) -> Array[ExtensionUse] {
+  let uses : Array[ExtensionUse] = []
+  for use_ in given {
+    if admitted.contains(use_) || !refused.contains(use_) {
+      uses.push(use_)
+    }
+  }
+  for use_ in admitted {
+    uses.push(use_)
+  }
+  uses
 }
 
 ///|
@@ -331,14 +353,38 @@ pub fn RulePlan::call_extension(
   export_name : @extension.ExportName,
   request : BytesView,
 ) -> ExtensionCallOutcome {
-  guard self.in_scope(bundle) else { return OutOfScope }
+  self.call_extension_for(name, layer, Some(bundle), export_name, () => {
+    request.to_owned()
+  })
+}
+
+///|
+/// The call of `RulePlan::call_extension` for a document that can be outside
+/// each bundle, with a request that the plan makes only when it calls. A plan
+/// with a scope calls nothing for a document without a bundle. The plan makes
+/// no request for a call port that its host stopped.
+fn RulePlan::call_extension_for(
+  self : RulePlan,
+  name : @extension.ExtensionName,
+  layer : LayerOrigin,
+  bundle : @okf.BundleLabel?,
+  export_name : @extension.ExportName,
+  request : () -> Bytes,
+) -> ExtensionCallOutcome {
+  let in_scope = match (self.scope, bundle) {
+    (None, _) => true
+    (Some(labels), Some(label)) => labels.contains(label)
+    (Some(_), None) => false
+  }
+  guard in_scope else { return OutOfScope }
   guard self.extensions
     .iter()
     .find_first(planned => planned.name == name && planned.layer == layer)
     is Some({ state: Some(Loaded(port)), .. }) else {
     return NoPort
   }
-  try port.call(export_name, request) catch {
+  guard port.stop_reason() is None else { return Stopped }
+  try port.call(export_name, request()) catch {
     Stopped(_) => ExtensionCallOutcome::Stopped
     error => Failed(error)
   } noraise {

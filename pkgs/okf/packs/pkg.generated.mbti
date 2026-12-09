@@ -14,6 +14,8 @@ import {
 }
 
 // Values
+pub let admission_max_extension_classifiers : Int32
+
 pub let admission_max_rego_classifiers : Int32
 
 pub let admission_max_source_bytes : Int64
@@ -35,6 +37,10 @@ pub fn check_policy_file(display_path~ : String, real_path~ : String, required_r
 pub fn classifier_problem_key() -> @view.FactKey
 
 pub fn classifier_problems_of_view(@view.ResourceView) -> ReadOnlyArray[(String, @view.FactOrigin)]
+
+pub fn classify_export() -> @extension.ExportName
+
+pub fn classify_request(@okf.RuleName, @view.ClassifierInput) -> Bytes
 
 pub fn count_rego_policy_classifiers(String) -> Int32
 
@@ -59,6 +65,8 @@ pub fn[T] load_plan_sources(PlanSourceCandidates, (CandidateSource, LayerOrigin,
 pub let max_policy_file_bytes : Int64
 
 pub fn policy_path_contained_in(String, String, style? : PolicyPathStyle?) -> Bool
+
+pub fn read_classify_reply(BytesView, @view.Outline, @text.DocumentText, RegoClassifierLimits) -> ReadOnlyArray[@view.Fact] raise ClassifyReplyError
 
 pub fn rego_input_of_context(@okf.ValidationContext, bundle_scope? : @okf.BundleLabel) -> @value.Value
 
@@ -85,6 +93,21 @@ pub fn without_classifier_problems(&@view.Classifier) -> &@view.Classifier
 pub(all) suberror ClassifierCountError {
   NegativeClassifierCount(Int32)
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ClassifyReplyError {
+  Document(@extension.ReplyError)
+  NotObject
+  UnknownKey(@extension.GuestMessage)
+  NoFacts
+  FactsNotList
+  InvalidNumber
+  Facts(RegoClassifierDecodeError)
+}
+pub fn ClassifyReplyError::equal(Self, Self) -> Bool
+pub fn ClassifyReplyError::message(Self) -> String
+pub fn ClassifyReplyError::not_equal(Self, Self) -> Bool
+pub fn ClassifyReplyError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror ExtensionFileError {
@@ -170,6 +193,7 @@ pub enum AdmissionRefusal {
   TooManySources(limit~ : Int32)
   SourceTooLarge(size~ : SourceByteSize, limit_bytes~ : Int64)
   TooManyRegoClassifiers(count~ : Int32, limit~ : Int32)
+  TooManyExtensionClassifiers(count~ : Int32, limit~ : Int32)
   ReadFailed(String)
   ParseOrCompileFailed(String)
   PackOrRegoError(PackError)
@@ -252,6 +276,7 @@ pub enum Check {
 pub enum ClassifierBody {
   Pattern(PatternClassifierBody)
   Rego(CompiledRegoClassifier)
+  Extension(ExtensionClassifierBody)
 }
 pub fn ClassifierBody::equal(Self, Self) -> Bool
 pub fn ClassifierBody::not_equal(Self, Self) -> Bool
@@ -270,6 +295,7 @@ pub struct ClassifierRule {
 pub fn ClassifierRule::body(Self) -> ClassifierBody
 pub fn ClassifierRule::compiled_rego(Self) -> CompiledRegoClassifier?
 pub fn ClassifierRule::equal(Self, Self) -> Bool
+pub fn ClassifierRule::extension_name(Self) -> @extension.ExtensionName?
 pub fn ClassifierRule::in_selector(Self) -> Selector?
 pub fn ClassifierRule::is_rego(Self) -> Bool
 pub fn ClassifierRule::line(Self) -> Int32
@@ -335,6 +361,15 @@ pub(all) enum ExtensionCallOutcome {
   Replied(Bytes)
   Failed(@extension.ExtensionCallError)
 }
+
+#derive(Eq, @debug.Debug)
+pub struct ExtensionClassifierBody {
+  // private fields
+}
+pub fn ExtensionClassifierBody::equal(Self, Self) -> Bool
+pub fn ExtensionClassifierBody::extension(Self) -> @extension.ExtensionName
+pub fn ExtensionClassifierBody::not_equal(Self, Self) -> Bool
+pub fn ExtensionClassifierBody::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct ExtensionDeclaration {
@@ -826,6 +861,8 @@ type RulePack
 pub fn RulePack::RulePack(PackOrigin, String, classifier_source? : RegoClassifierSource) -> Self raise PackError
 pub fn RulePack::classifiers(Self) -> ReadOnlyArray[ClassifierRule]
 pub fn RulePack::description(Self) -> String?
+pub fn RulePack::extension_classifier_count(Self) -> Int32
+pub fn RulePack::extension_names(Self) -> ReadOnlyArray[@extension.ExtensionName]
 pub fn RulePack::has_rego(Self) -> Bool
 pub fn RulePack::name(Self) -> String
 pub fn RulePack::origin(Self) -> PackOrigin
