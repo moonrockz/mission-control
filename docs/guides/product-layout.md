@@ -67,6 +67,21 @@ Pure four-target exact arbitrary-precision decimal arithmetic (`Decimal`,
 decimal places, JSON string codecs, and QuickCheck generators. It has no
 dependency outside the MoonBit core library.
 
+### `pkgs/agents` (`moonrockz/mission-control-agents`)
+
+Event-sourced AI agent enlistment runtime and local CLI provider integration.
+
+- Pure four-target packages (`core`, `runtime`, `dialects/claude`,
+  `dialects/codex`) own session/turn state machines, typestate transitions,
+  bounded streaming JSONL dialect parsing, and `moon-lander` actor/mediator
+  dispatch with zero I/O.
+- Native/wasm boundary packages (`providers/common`, `providers/claude`,
+  `providers/codex`) probe and supervise local CLI providers with fail-closed
+  mutation ceilings, allowlisted child environments, and cross-platform
+  process-tree teardown.
+- Property-based laws live in `tests/agents-laws/` and Gherkin acceptance
+  scenarios live in `tests/agents-acceptance/`.
+
 ### `pkgs/rego` (`moonrockz/rego`)
 
 The Rego v1 policy engine, without I/O.
@@ -145,7 +160,7 @@ The Rabbita web UI module.
 - It is JavaScript only (`supported_targets = "js"` in `moon.mod` and in every
   sub-package `moon.pkg`) and mounts into the element `app`.
 - Pure domain, asset, and view sub-packages (`theme`, `assets`, `diagrams`,
-  `ui`, `reconnect`, `state`, `plan`, `build`, `review`, `knowledge`,
+  `ui`, `reconnect`, `state`, `agents`, `plan`, `build`, `review`, `knowledge`,
   `settings`, `chrome`) contain zero `extern "js"` bindings.
 - Imperative boundaries live exclusively in `connection` (sole owner of
   SignalR, Proton, and HTTP) and `browser` (DOM, `localStorage`, focus,

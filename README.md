@@ -21,6 +21,7 @@ Mission Control is an app for your projects, in the browser or in a desktop wind
 | `pkgs/ears` | `moonrockz/ears` | Typed EARS requirements, plain-text parsing and Markdown/MDC extraction |
 | `pkgs/mdc` | `moonrockz/mdc` | Markdown with YAML frontmatter, cursors, visitors, folds and reduction |
 | `pkgs/numerics` | `moonrockz/numerics` | Pure four-target exact arbitrary-precision decimal arithmetic with no dependency outside the MoonBit core library |
+| `pkgs/agents` | `moonrockz/mission-control-agents` | Event-sourced AI agent session runtime, pure Claude/Codex streaming dialects, and local CLI provider supervision |
 | `pkgs/rego` | `moonrockz/rego` | Rego v1 policy engine without I/O: parser, compiler, evaluation, test runner and policy modules for OPA Wasm hosts |
 | `pkgs/resource` | `moonrockz/resource` | Resources without I/O: identifiers of documents that do not come from their paths, the binding log, the repair of a binding after a move, and comments on a document or a range of its text as W3C Web Annotations |
 | `pkgs/contracts` | `moonrockz/mission-control-contracts` | Commands shared by the CLI, the web UI and the desktop shell |

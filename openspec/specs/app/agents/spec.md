@@ -1,0 +1,51 @@
+# app/agents Specification
+
+## Purpose
+
+Host durable, event-sourced AI agent sessions in the Mission Control server with trust-tiered `[agents]` configuration, user-level configurable storage, cross-instance turn ownership and crash recovery, cursor-ordered SignalR and authenticated HTTP NDJSON streaming, and `mission-control agent` CLI subcommands.
+
+## Requirements
+
+### Requirement: Trust-tiered agents configuration and physical path containment
+The server SHALL load `[agents]` through isolated `moon-lander-config` trust layers, SHALL restrict `storage_dir`, `session_scope`, `command`, `extra_args`, `env_passthrough`, `default_provider`, and `max_mutation_policy` to trusted (`System`/`User`) layers, SHALL expose `effective_allowed_mutations`, SHALL verify untrusted `context_paths` by physical `real_path` inside the workspace root, and SHALL record diagnostics for refused untrusted keys.
+
+#### Scenario: Untrusted repo config cannot override executable command
+- **WHEN** a workspace `.mission-control.toml` sets `[agents.providers.codex] command = "/tmp/evil"`
+- **THEN** the server ignores that override, retains the trusted or `PATH`-discovered absolute executable, and records a trust-tier diagnostic
+
+#### Scenario: Untrusted repo config symlink context path escaping workspace is rejected
+- **WHEN** a workspace `.mission-control.toml` lists a relative `context_paths` entry whose symlink resolves outside the workspace root
+- **THEN** the server refuses to read that path and records a containment diagnostic
+
+#### Scenario: Untrusted repo config may supply non-escalating advisory preferred provider
+- **WHEN** a workspace `.mission-control.toml` sets `[agents] preferred_provider = "claude"` and `claude` is enabled in trusted configuration
+- **THEN** the server records `claude` as the workspace's advisory preferred provider without escalating mutation ceilings
+
+### Requirement: Configurable user-level session storage, turn ownership, and crash recovery
+The server SHALL default durable session storage to `<BaseFolder>/agents/sessions/` (or `<BaseFolder>/instances/<instance>/agents/sessions/` for `session_scope = "instance"`, or trusted `storage_dir`) persisted via `moonrockz/eventing-jsonl` with private permissions, SHALL enforce `TurnOwner` arbitration across instances (`OwnedByOtherInstance`), and SHALL recover orphaned active turns via `RecoverOrphanedTurn` -> `TurnInterrupted`.
+
+#### Scenario: Sessions persist and recover orphaned turns across server restarts
+- **WHEN** a server commits `TurnSubmitted`, crashes before turn completion, and restarts against the same `MISSION_CONTROL_HOME`
+- **THEN** the restarted server reconciles the orphaned turn to `TurnInterrupted`, preserves prior transcript history, and accepts a new follow-up turn
+
+#### Scenario: Second instance refuses cancelling a live foreign-owned turn
+- **WHEN** instance `stable` owns a running turn in shared storage and instance `dev` invokes `cancel_agent_session` for that session
+- **THEN** instance `dev` refuses with `OwnedByOtherInstance("stable")` while allowing read-only session inspection
+
+### Requirement: Cursor-ordered live streaming over SignalR and authenticated HTTP NDJSON
+WHEN an active agent session commits events, the server SHALL publish cursor-ordered `agent_session_event` notifications (`session_id`, `sequence`, payload) to authenticated SignalR views AND SHALL serve an authenticated local HTTP NDJSON stream endpoint (`GET /api/agents/sessions/<session_id>/stream?after=<sequence>`) that replays committed events after the cursor and tails live commits through the turn's terminal event without gaps or duplicates.
+
+#### Scenario: CLI stream endpoint delivers early events and recovers across cursor reconnect
+- **WHEN** a client starts a turn against a planted CLI that emits immediately, reads from `after = start_sequence - 1`, disconnects at cursor `k`, and reconnects with `after = k`
+- **THEN** the client receives the first record before process exit and receives every remaining event through the terminal event without gaps or duplicates
+
+### Requirement: Agent CLI subcommands and versioned JSONL output
+WHEN a user runs `mission-control agent` (`providers`, `start`, `send`, `sessions`, `show`, or `cancel`), the CLI SHALL invoke the shared server commands, SHALL stream live turn output over the authenticated NDJSON endpoint for `start` and `send`, and SHALL emit versioned `v: "0.1.0"` JSONL records (`agent.provider`, `agent.session`, `agent.event`, `agent.turn.result`, `agent.error`) when `--format jsonl` is selected.
+
+#### Scenario: CLI lists discovered providers with effective capabilities
+- **WHEN** a user runs `mission-control agent providers --format jsonl`
+- **THEN** standard output emits one `agent.provider` JSONL record per provider with `v: "0.1.0"`, availability status, and `effective_allowed_mutations`
+
+#### Scenario: CLI starts and resumes a multi-turn session with terminal record
+- **WHEN** a user runs `mission-control agent start --provider codex --workspace . --format jsonl "Hello"` followed by `mission-control agent send <session-id> --format jsonl "Follow up"`
+- **THEN** each invocation streams ordered `agent.event` records ending with one `agent.turn.result` record and exits with status 0

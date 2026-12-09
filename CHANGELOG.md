@@ -8,7 +8,9 @@ is 0.x, a minor release can contain breaking changes.
 
 ## [0.12.0] - 2026-12-09
 
-<!-- Highlights: replace this comment with a few sentences on what this release brings. -->
+Mission Control 0.12.0 introduces **AI Agent Enlistment** across the core runtime, CLI, server, and web UI, alongside the opt-in **Factory Situation and Verification Ledger**.
+
+You can now enlist local Claude Code and Codex CLI agents directly from Mission Control (`mission-control agent ...`, `mission-control doctor`, or the new **Agent Sessions** drawer and contextual **Enlist agent** buttons across Review, Scoring findings, Knowledge Base, Data Dictionary, and Rules). The new `moonrockz/mission-control-agents` module provides the pure four-target session/turn domain model, event-sourced `JsonlStore` persistence, pure Claude/Codex streaming JSONL dialects, fail-closed mutation ceilings (`read-only` by default), and cross-platform process-tree supervision. Guided authoring actions (`AuthorDocument`, `AuthorDataDictionary`, `AuthorRegoRule`, and `ResolveFindings`) verify proposals against the live workspace OKF/EARS/RDF/Rego evaluators before applying single-file diffs atomically under workspace lockfiles, with typed `StaleConflict` rebase recovery and automatic workspace cache refresh. In the web UI, the **Agent Sessions** drawer streams live session updates with watermark reconciliation and idempotent `client_request_id` reconnect recovery, adapting into a modal dialog sheet on narrow viewports. This release also adds the pure `pkgs/factory` event-sourced situation and verification ledger and `mission-control-tools factory` CLI commands for tracking review findings, evidence freshness, and escalation loops.
 
 ### 🚀 Features
 
