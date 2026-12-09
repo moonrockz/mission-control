@@ -675,6 +675,83 @@ pub fn windows_taskkill_path(
 }
 
 ///|
+async fn read_posix_ps_table() -> String {
+  let has_bin_ps = try (@fs.kind("/bin/ps") is Regular) catch {
+    _ => false
+  }
+  let ps_bin = if has_bin_ps { "/bin/ps" } else { "/usr/bin/ps" }
+  try {
+    let (_, data, _) = @process.collect_output(
+      ps_bin,
+      ["-A", "-o", "pid=,ppid="],
+      inherit_env=false,
+    )
+    @utf8.decode_lossy(data.binary())
+  } catch {
+    _ => ""
+  }
+}
+
+///|
+fn collect_live_posix_pids(ps_output : String) -> Map[Int32, Bool] {
+  let live : Map[Int32, Bool] = Map([])
+  for raw_line in ps_output.split("\n") {
+    let parts : Array[String] = []
+    for tok in raw_line.trim().split(" ") {
+      let t = tok.trim().to_owned()
+      if !t.is_empty() {
+        parts.push(t)
+      }
+    }
+    if parts.length() >= 1 {
+      let pid_opt = Some(@string.parse_int(parts[0])) catch { _ => None }
+      if pid_opt is Some(pid) && pid > 0 {
+        live[pid] = true
+      }
+    }
+  }
+  live
+}
+
+///|
+async fn kill_posix_descendants_hard(
+  root_pid : Int32,
+  captured : ReadOnlyArray[Int32],
+  include_root~ : Bool,
+) -> Unit {
+  let ps_out = read_posix_ps_table()
+  let live = collect_live_posix_pids(ps_out)
+  let seen : Map[Int32, Bool] = Map([])
+  let targets : Array[Int32] = []
+  let add_subtree = (anchor : Int32) => {
+    for child in collect_descendant_pids(ps_out, anchor) {
+      if !seen.contains(child) {
+        seen[child] = true
+        targets.push(child)
+      }
+    }
+  }
+  if include_root {
+    add_subtree(root_pid)
+  }
+  for cap_pid in captured {
+    if live.contains(cap_pid) {
+      add_subtree(cap_pid)
+      if !seen.contains(cap_pid) {
+        seen[cap_pid] = true
+        targets.push(cap_pid)
+      }
+    }
+  }
+  for target_pid in targets {
+    (@process.hard_cancel().0)(target_pid)
+  }
+  if include_root {
+    (@process.hard_cancel().0)(root_pid)
+  }
+}
+
+///|
 /// Terminates an entire child process tree forcefully (POSIX descendants +
 /// `SIGKILL`, Windows `%SystemRoot%\System32\taskkill.exe /PID <pid> /T /F` +
 /// `TerminateProcess`).
@@ -696,27 +773,7 @@ pub async fn kill_process_tree_hard(
       }
       (@process.hard_cancel().0)(pid)
     }
-    Linux | MacOs => {
-      let has_bin_ps = try (@fs.kind("/bin/ps") is Regular) catch {
-        _ => false
-      }
-      let ps_bin = if has_bin_ps { "/bin/ps" } else { "/usr/bin/ps" }
-      let ps_out = try {
-        let (_, data, _) = @process.collect_output(
-          ps_bin,
-          ["-A", "-o", "pid=,ppid="],
-          inherit_env=false,
-        )
-        @utf8.decode_lossy(data.binary())
-      } catch {
-        _ => ""
-      }
-      let descendants = collect_descendant_pids(ps_out, pid)
-      for child_pid in descendants {
-        (@process.hard_cancel().0)(child_pid)
-      }
-      (@process.hard_cancel().0)(pid)
-    }
+    Linux | MacOs => kill_posix_descendants_hard(pid, [], include_root=true)
   }
 }
 
@@ -724,8 +781,8 @@ pub async fn kill_process_tree_hard(
 /// Builds a cross-platform process-tree `CancellationHandler` that delivers
 /// `SIGTERM` (POSIX, bypassing inherited ignored `SIGINT`) or `SIGBREAK`
 /// (Windows), waits up to `grace_ms` (waking immediately when `exited` becomes
-/// true so already-exited PIDs are never signalled), and then forcefully kills
-/// the remaining child process tree.
+/// true so already-exited parent PIDs are never signalled), and still tears
+/// down any captured POSIX descendants that survived after the parent exited.
 pub fn tree_cancel_handler(
   grace_ms~ : Int32 = default_cancel_grace_ms,
   platform~ : HostPlatform,
@@ -736,13 +793,28 @@ pub fn tree_cancel_handler(
     if exited is Some(flag) && flag.val {
       return
     }
+    // Capture POSIX descendants BEFORE signalling the parent so helpers that
+    // survive parent exit (and get reparented to init/PID 1) remain owned and
+    // are guaranteed to be terminated.
+    let initial_descendants : ReadOnlyArray[Int32] = match platform {
+      Linux | MacOs => collect_descendant_pids(read_posix_ps_table(), pid)
+      Windows => []
+    }
     let sig : @signal.Signal = match platform {
       Windows => SIGBREAK
       Linux | MacOs => SIGTERM
     }
     let grace = if grace_ms > 0 { grace_ms } else { 0 }
     if grace == 0 {
-      kill_process_tree_hard(pid, platform)
+      match platform {
+        Linux | MacOs =>
+          kill_posix_descendants_hard(
+            pid,
+            initial_descendants,
+            include_root=true,
+          )
+        Windows => kill_process_tree_hard(pid, platform)
+      }
       return
     }
     // Deliver grace signal via moonbitlang/async/process graceful_cancel with a
@@ -753,6 +825,16 @@ pub fn tree_cancel_handler(
       g.spawn_bg(no_wait=true, async fn() {
         (@process.graceful_cancel(timeout=grace + 5000, signal=sig).0)(pid)
       })
+      // Also deliver graceful SIGTERM to captured POSIX descendants upfront.
+      if platform is (Linux | MacOs) {
+        for desc_pid in initial_descendants {
+          g.spawn_bg(no_wait=true, allow_failure=true, async fn() {
+            (@process.graceful_cancel(timeout=grace + 5000, signal=sig).0)(
+              desc_pid,
+            )
+          })
+        }
+      }
       match (exited, exited_cond) {
         (Some(flag), Some(cond)) => {
           let waited : Unit? = @async.with_timeout_opt(grace, async fn() {
@@ -766,15 +848,58 @@ pub fn tree_cancel_handler(
         }
         _ => @async.sleep(grace)
       }
-      if exited is Some(flag) && flag.val {
-        return
+      let parent_exited = exited is Some(flag) && flag.val
+      match platform {
+        Linux | MacOs =>
+          if parent_exited {
+            if !initial_descendants.is_empty() {
+              // Parent exited promptly; give helpers a short moment to honor
+              // SIGTERM, then SIGKILL any surviving reparented helpers.
+              @async.protect_from_cancel(() => {
+                @async.sleep(50)
+                kill_posix_descendants_hard(
+                  pid,
+                  initial_descendants,
+                  include_root=false,
+                )
+              })
+            }
+          } else {
+            @async.protect_from_cancel(() => {
+              kill_posix_descendants_hard(
+                pid,
+                initial_descendants,
+                include_root=true,
+              )
+            })
+          }
+        Windows =>
+          if !parent_exited {
+            @async.protect_from_cancel(() => {
+              kill_process_tree_hard(pid, platform)
+            })
+          }
       }
-      kill_process_tree_hard(pid, platform)
     }) catch {
-      _ =>
-        if !(exited is Some(flag) && flag.val) {
-          kill_process_tree_hard(pid, platform)
+      _ => {
+        let parent_exited = exited is Some(flag) && flag.val
+        match platform {
+          Linux | MacOs =>
+            @async.protect_from_cancel(() => {
+              kill_posix_descendants_hard(
+                pid,
+                initial_descendants,
+                include_root=!parent_exited,
+              )
+            })
+          Windows =>
+            if !parent_exited {
+              @async.protect_from_cancel(() => {
+                kill_process_tree_hard(pid, platform)
+              })
+            }
         }
+      }
     }
   })
 }
@@ -895,14 +1020,16 @@ pub async fn run_streaming_cli(
       // Optional caller cancellation trigger: runs grace-window tree cancel
       // while stdout reader keeps draining any late flushed usage until child
       // exits!
-      match cancel_signal {
+      let cancel_task : @async.Task[Unit]? = match cancel_signal {
         Some(wait_cancel) =>
-          group.spawn_bg(no_wait=true, async fn() {
-            wait_cancel()
-            cancelled.val = true
-            (handler.0)(proc.pid)
-          })
-        None => ()
+          Some(
+            group.spawn(no_wait=true, async fn() {
+              wait_cancel()
+              cancelled.val = true
+              (handler.0)(proc.pid)
+            }),
+          )
+        None => None
       }
       // Stream stdout through bounded pre-parse framer. Spawned with
       // `no_wait=true` so `with_task_group` cancels it cleanly if an orphaned
@@ -966,6 +1093,15 @@ pub async fn run_streaming_cli(
       exited.val = true
       exited_cond.broadcast()
       exit_code_ref.val = code
+      // If cancellation was triggered, wait for descendant cleanup in the
+      // cancel handler to finish before tearing down the task group.
+      if cancelled.val && cancel_task is Some(ct) {
+        let _ = @async.with_timeout_opt(grace_ms + 2000, async fn() {
+          ct.wait()
+        }) catch {
+          _ => None
+        }
+      }
       // Once child exits (or tree was killed), wait briefly for pipe drain then
       // cancel the reader task and close pipes so nothing can linger.
       let _ = @async.with_timeout_opt(200, async fn() { read_task.wait() })

@@ -234,6 +234,9 @@ pub fn temp_dir_from_env(
 }
 
 ///|
+let next_schema_file_seq : Ref[Int64] = Ref(0L)
+
+///|
 async fn write_temp_schema_file(
   env_vars : Map[String, String],
   platform : @common.HostPlatform,
@@ -247,18 +250,23 @@ async fn write_temp_schema_file(
   } else {
     tmp_dir
   }
-  let path = "\{clean_dir}\{sep}mc-codex-schema-\{turn_id.as_string()}.json"
-  try {
-    @fs.write_file(
-      path,
-      @utf8.encode(schema_json),
-      create_mode=CreateOrTruncate,
-      permission=0o600,
-    )
-    Some(@core.WorkingDir(path))
-  } catch {
-    _ => None
+  let payload = @utf8.encode(schema_json)
+  let now_ms = @async.now()
+  for attempt = 0; attempt < 64; attempt = attempt + 1 {
+    next_schema_file_seq.val += 1L
+    let seq = next_schema_file_seq.val
+    let path = "\{clean_dir}\{sep}mc-codex-schema-\{turn_id.as_string()}-\{now_ms}-\{seq}-\{attempt}.json"
+    let ok : Bool = try {
+      @fs.write_file(path, payload, create_mode=CreateNew, permission=0o600)
+      true
+    } catch {
+      _ => false
+    }
+    if ok {
+      return Some(@core.WorkingDir(path)) catch { _ => None }
+    }
   }
+  None
 }
 
 ///|

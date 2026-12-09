@@ -171,3 +171,75 @@ test "windows_taskkill_path resolves strictly under SystemRoot\\System32\\taskki
     s.expect(@common.windows_taskkill_path(env_rel)).to_equal(None)
   })
 }
+
+///|
+async test "cancellation kills surviving POSIX helper even when parent exits promptly on SIGTERM" {
+  let platform = @common.HostPlatform::current()
+  guard !(platform is Windows) else { return }
+  let root = @fs.tmpdir(prefix="mc-agents-descendant-kill-")
+  defer (@async.protect_from_cancel(() => @fs.rmdir(root, recursive=true)) catch {
+    _ => ()
+  })
+  let helper_pid_file = "\{root}/helper.pid"
+  let script_path = "\{root}/parent.sh"
+  @fs.write_file(
+    script_path,
+    @utf8.encode(
+      "#!/bin/sh\n" +
+      "sh -c 'trap \"\" TERM; sleep 60' </dev/null >/dev/null 2>&1 &\n" +
+      "HPID=$!\n" +
+      "echo $HPID > \"\{helper_pid_file}\"\n" +
+      "trap 'exit 0' TERM\n" +
+      "echo '{\"ready\":true}'\n" +
+      "while true; do sleep 1; done\n",
+    ),
+    create_mode=CreateOrTruncate,
+    permission=0o755,
+  )
+  let exe = @common.AbsoluteExecutable(script_path, platform)
+  let ready_cond = @cond_var.Cond()
+  let ready = Ref(false)
+  let env : Map[String, String] = { "PATH": "/usr/bin:/bin" }
+  let result = @common.run_streaming_cli(
+    exe,
+    [],
+    working_dir=@core.WorkingDir(root),
+    env~,
+    platform~,
+    grace_ms=250,
+    on_line=_ => {
+      ready.val = true
+      ready_cond.broadcast()
+    },
+    cancel_signal=async fn() {
+      while !ready.val {
+        ready_cond.wait()
+      }
+      @async.sleep(40)
+    },
+  )
+  assert_true(result is Cancelled(..))
+  let helper_pid_str = @fs.read_file(helper_pid_file).text().trim().to_owned()
+  let helper_pid = @string.parse_int(helper_pid_str)
+  // Give the OS a moment to reap the SIGKILLed helper, then assert it is gone!
+  let mut alive = true
+  for _ in 0..<20 {
+    let code = @process.run("/bin/kill", ["-0", helper_pid.to_string()]) catch {
+      _ => 1
+    }
+    if code != 0 {
+      alive = false
+      break
+    }
+    @async.sleep(30)
+  }
+  // Best-effort cleanup if the assertion fails so we never leak a test process.
+  if alive {
+    ignore(
+      @process.run("/bin/kill", ["-9", helper_pid.to_string()]) catch {
+        _ => 0
+      },
+    )
+  }
+  @expect.expect(alive).to_be_false()
+}

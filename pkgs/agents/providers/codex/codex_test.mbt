@@ -234,3 +234,95 @@ async test "real codex binary probe verifies exec/resume flags and exact initial
     s.expect(resume_args.contains("--worktree")).to_be_false()
   })
 }
+
+///|
+async test "concurrent CodexCliProvider structured-output turns with same turn_id use distinct schema files" {
+  let platform = @common.HostPlatform::current()
+  if platform is Windows {
+    return
+  }
+  let root = make_codex_temp_dir("concurrent-schema")
+  defer (@async.protect_from_cancel(() => @fs.rmdir(root, recursive=true)) catch {
+    _ => ()
+  })
+  let bin_dir = "\{root}/bin"
+  let ws_dir = "\{root}/ws"
+  let tmp_dir = "\{root}/tmp"
+  @fs.mkdir(bin_dir, permission=0o700, recursive=true)
+  @fs.mkdir(ws_dir, permission=0o700, recursive=true)
+  @fs.mkdir(tmp_dir, permission=0o700, recursive=true)
+  let fake_codex = "\{bin_dir}/codex"
+  @fs.write_file(
+    fake_codex,
+    @utf8.encode(
+      "#!/bin/sh\n" +
+      "if [ \"$1\" = \"--version\" ]; then echo 'codex-cli 0.174.0'; exit 0; fi\n" +
+      "if [ \"$1\" = \"exec\" ] && [ \"$2\" = \"--help\" ]; then echo 'exec -s -C --ignore-rules --json --output-schema resume'; exit 0; fi\n" +
+      "SCHEMA_PATH=\"\"\n" +
+      "PREV=\"\"\n" +
+      "for ARG in \"$@\"; do\n" +
+      "  if [ \"$PREV\" = \"--output-schema\" ]; then SCHEMA_PATH=\"$ARG\"; fi\n" +
+      "  PREV=\"$ARG\"\n" +
+      "done\n" +
+      "sleep 0.15\n" +
+      "CONTENT=$(tr -d '\"' < \"$SCHEMA_PATH\" 2>/dev/null || echo MISSING)\n" +
+      "printf '{\"type\":\"item.completed\",\"item\":{\"id\":\"m1\",\"type\":\"agent_message\",\"text\":\"%s\"}}\\n' \"$CONTENT\"\n" +
+      "echo '{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":5,\"cached_input_tokens\":0,\"output_tokens\":5}}'\n",
+    ),
+    create_mode=CreateOrTruncate,
+    permission=0o755,
+  )
+  let env_map : Map[String, String] = {
+    "PATH": "\{bin_dir}:/usr/bin:/bin",
+    "TMPDIR": tmp_dir,
+  }
+  let avail = @codex.probe_codex(
+    @codex.CodexProviderConfig(),
+    env_map,
+    platform,
+  )
+  let provider = @codex.CodexCliProvider(
+    availability=avail,
+    config=@codex.CodexProviderConfig(),
+    env_vars=env_map,
+    platform~,
+  )
+  let req_a = @core.TurnRequest(
+    turn_id=@core.TurnId("turn-1"),
+    context=@core.ContextPacket(
+      action_id=@core.ActionId::general(),
+      target=@core.SubjectRef::Workspace(workspace_id="ws-1"),
+      prompt=@core.PromptText("Run A"),
+      output_schema=Some("SCHEMA_A"),
+    ),
+    mutation_policy=ReadOnly,
+    working_dir=@core.WorkingDir(ws_dir),
+  )
+  let req_b = @core.TurnRequest(
+    turn_id=@core.TurnId("turn-1"),
+    context=@core.ContextPacket(
+      action_id=@core.ActionId::general(),
+      target=@core.SubjectRef::Workspace(workspace_id="ws-1"),
+      prompt=@core.PromptText("Run B"),
+      output_schema=Some("SCHEMA_B"),
+    ),
+    mutation_policy=ReadOnly,
+    working_dir=@core.WorkingDir(ws_dir),
+  )
+  let ans_a : Ref[String] = Ref("")
+  let ans_b : Ref[String] = Ref("")
+  @async.with_task_group(tg => {
+    tg.spawn_bg(() => {
+      let out = provider.run_turn_with_cancel(req_a, _ => ())
+      ans_a.val = out.answer()
+    })
+    tg.spawn_bg(() => {
+      let out = provider.run_turn_with_cancel(req_b, _ => ())
+      ans_b.val = out.answer()
+    })
+  })
+  @expect.expect_all(s => {
+    s.expect(ans_a.val).to_equal("SCHEMA_A")
+    s.expect(ans_b.val).to_equal("SCHEMA_B")
+  })
+}

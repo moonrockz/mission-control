@@ -733,6 +733,7 @@ priv struct AgentService {
   start_mutex : @async.Mutex
   store : Ref[@jsonl_core.JsonlStore[PrivateOsFileSystem]?]
   store_dir : Ref[String?]
+  resolved_store_dir : Ref[String?]
   session_locks : Map[String, @async.Mutex]
   active_turns : Map[String, ActiveAgentTurn]
   stream_waiters : Map[String, Array[@cond_var.Cond]]
@@ -773,6 +774,7 @@ fn AgentService::new(
     start_mutex: @async.Mutex(),
     store: Ref(None),
     store_dir: Ref(None),
+    resolved_store_dir: Ref(None),
     session_locks: Map([]),
     active_turns: Map([]),
     stream_waiters: Map([]),
@@ -900,11 +902,77 @@ fn AgentService::clock(self : AgentService) -> @eventing.Clock {
 }
 
 ///|
+fn owner_run_nonce_path(folder : @core.InstanceFolder) -> String {
+  let sep = match folder.platform() {
+    Windows => "\\"
+    Linux | MacOs => "/"
+  }
+  let base = folder.path()
+  if base.has_suffix(sep) {
+    "\{base}agent-run.nonce"
+  } else {
+    "\{base}\{sep}agent-run.nonce"
+  }
+}
+
+///|
+async fn AgentService::publish_run_nonce(self : AgentService) -> Unit noraise {
+  try {
+    @fs.mkdir(self.folder.path(), permission=0o700, recursive=true) catch {
+      @os_error.OSError(_) as e if e.is_EEXIST() => ()
+      err => raise err
+    }
+    @fs.write_file(
+      owner_run_nonce_path(self.folder),
+      @utf8.encode(self.run_nonce),
+      create_mode=CreateOrTruncate,
+      permission=0o600,
+    )
+  } catch {
+    _ => ()
+  }
+}
+
+///|
+async fn acquire_store_start_lock(
+  store_dir : String,
+  platform : @core.Platform,
+) -> @fs.File raise Refusal {
+  let sep = match platform {
+    Windows => "\\"
+    Linux | MacOs => "/"
+  }
+  let lock_path = if store_dir.has_suffix(sep) {
+    "\{store_dir}.start.lock"
+  } else {
+    "\{store_dir}\{sep}.start.lock"
+  }
+  try {
+    @fs.mkdir(store_dir, permission=0o700, recursive=true) catch {
+      @os_error.OSError(_) as e if e.is_EEXIST() => ()
+      err => raise err
+    }
+    let file = @fs.open(
+      lock_path,
+      mode=ReadWrite,
+      create_mode=OpenOrCreate,
+      permission=0o600,
+    )
+    errdefer file.close()
+    file.lock(Exclusive)
+    file
+  } catch {
+    err => raise Refusal("Could not acquire agent store start lock: \{err}")
+  }
+}
+
+///|
 async fn AgentService::ensure_store(
   self : AgentService,
 ) -> @jsonl_core.JsonlStore[PrivateOsFileSystem] raise Refusal {
   self.store_mutex.acquire()
   defer self.store_mutex.release()
+  self.publish_run_nonce()
   match self.store.val {
     Some(existing) if !existing.is_closed() => existing
     _ => {
@@ -917,6 +985,7 @@ async fn AgentService::ensure_store(
         }
       }
       let opened = open_private_agent_store(dir, self.clock())
+      self.resolved_store_dir.val = Some(dir)
       self.store.val = Some(opened)
       opened
     }
@@ -1169,12 +1238,35 @@ priv enum OwnershipStatus {
 ///|
 async fn is_foreign_instance_live(
   base : @core.BaseFolder,
-  instance_name : String,
+  owner : @agents_core.TurnOwner,
 ) -> Bool noraise {
-  let parsed = @app.InstanceName(instance_name) catch { _ => return false }
+  let parsed = @app.InstanceName(owner.instance_id()) catch {
+    _ => return false
+  }
   let owner_folder = base.instance(parsed)
   let lock_free = lock_is_free(owner_folder) catch { _ => true }
-  !lock_free
+  if lock_free {
+    return false
+  }
+  // If the foreign instance crashed and restarted, it holds its instance lock
+  // again under a fresh `run_nonce`. Compare the live run nonce so an orphaned
+  // turn from a prior run of that instance can be recovered without waiting for
+  // the restarted instance to touch it.
+  let live_nonce : String? = try {
+    let raw = @fs.read_file(owner_run_nonce_path(owner_folder)).text()
+    let trimmed = raw.trim().to_owned()
+    if trimmed.is_empty() {
+      None
+    } else {
+      Some(trimmed)
+    }
+  } catch {
+    _ => None
+  }
+  match live_nonce {
+    Some(current_nonce) => current_nonce == owner.run_nonce()
+    None => true
+  }
 }
 
 ///|
@@ -1221,7 +1313,7 @@ async fn AgentService::reconcile_ownership(
         }
         Recovered(recovered)
       } else {
-        if is_foreign_instance_live(self.folder.base(), owner.instance_id()) {
+        if is_foreign_instance_live(self.folder.base(), owner) {
           return LiveForeign(owner.instance_id())
         }
         let reason = "Owning server instance '\{owner.instance_id()}' is no longer running."
@@ -1805,10 +1897,18 @@ async fn App::start_agent_session(
   let working_dir = @agents_core.WorkingDir(ws_folder.to_string()) catch {
     err => raise Refusal("Invalid working directory: \{@debug.to_string(err)}")
   }
-  // Serialize start idempotency lookup + initial session commit so concurrent
+  // Serialize start idempotency lookup + initial session commit both within
+  // this instance and across instances sharing the session store so concurrent
   // retries with the same `client_request_id` cannot create duplicate sessions.
   self.agents.start_mutex.acquire()
   defer self.agents.start_mutex.release()
+  let store_start_lock : @fs.File? = match
+    (client_request_id, self.agents.resolved_store_dir.val) {
+    (Some(_), Some(dir)) =>
+      Some(acquire_store_start_lock(dir, self.folder.platform()))
+    _ => None
+  }
+  defer (if store_start_lock is Some(f) { f.close() })
   if client_request_id is Some(cid) {
     match self.agents.find_session_by_start_request_id(store, cid) {
       Some(existing) => return existing

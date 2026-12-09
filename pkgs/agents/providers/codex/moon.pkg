@@ -1,4 +1,5 @@
 import {
+  "moonbitlang/async",
   "moonbitlang/async/fs",
   "moonbitlang/core/debug",
   "moonbitlang/core/encoding/utf8",
@@ -8,7 +9,6 @@ import {
 }
 
 import {
-  "moonbitlang/async",
   "moonbitlang/core/env",
   "moonrockz/expect",
   "moonrockz/mission-control-agents/dialects/codex" @codex_dialect,
