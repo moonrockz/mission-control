@@ -13,3 +13,4 @@
 * **Update**: The owner accepted [The order of the projects](/decisions/0018-the-order-of-the-projects.md), with a read-only shell and Home as the first project.
 * **Update**: The owner answered [The delivery flow for this work](/questions/the-delivery-flow-for-this-work.md): each project selects its flow when its design is approved.
 * **Creation**: Added [Each AI step selects its model](/decisions/0022-each-ai-step-selects-its-model.md), which the owner decided. The levels of its rules are open.
+* **Update**: The owner accepted five levels for the model rules, from the workspace to the run, and each level can only narrow the one above it.

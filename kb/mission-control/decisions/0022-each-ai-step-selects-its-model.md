@@ -33,9 +33,19 @@ An agent proposed this part. The owner has not confirmed it.
 - A rule can relate two steps, such as a review on a model of a different family from the model that wrote the work. A fixed list cannot state that rule.
 - The audit record of a step names the model that did it.
 
-## Open
+## The levels
 
-- The levels that can hold a default and the lists, and the order in which they apply.
+The owner accepted these levels on 2026-12-09. An agent proposed them.
+
+1. The workspace
+2. The workflow
+3. The stage
+4. The step
+5. The run
+
+Each level can only narrow the choice of the level above it. A model that a higher level excludes stays excluded. Each level can name a default model, and the default of the narrowest level wins.
+
+Thus a rule such as "no Codex 6.2 model" in the workspace holds for each step and each run. The cost: an exception for one step is a reviewed change of the higher level.
 
 ## Today
 
