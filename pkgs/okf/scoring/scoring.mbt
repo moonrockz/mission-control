@@ -643,6 +643,18 @@ fn part_label(view : @view.ResourceView, part : @view.Part) -> String {
 }
 
 ///|
+/// The points of one finding of a scoring rule (PTS-1 of the change
+/// `add-check-extensions`): the weight of the rule, or the points that the
+/// check of the rule gave when these are lower. The weight is thus the most
+/// that one finding of a rule costs.
+fn points_of_finding(weight : @okf.Points, given : @okf.Points?) -> @okf.Points {
+  match given {
+    Some(points) if points < weight => points
+    _ => weight
+  }
+}
+
+///|
 /// Scores a single resource from its rule plan, resource view, text,
 /// validation findings (resource findings + non-resource plan findings), and
 /// recorded rule selections from the validation run (SCORE-2, SCORE-3, SCORE-6).
@@ -744,7 +756,7 @@ pub fn score_resource(
           (@okf.Points::zero(), false)
         } else {
           match scoring_weights.get(f.rule) {
-            Some(w) => (w, true)
+            Some(w) => (points_of_finding(w, f.points), true)
             None => (@okf.Points::zero(), false)
           }
         }
@@ -1008,7 +1020,7 @@ pub fn score_container(
           match scoring_weights.get(f.rule) {
             Some(w) => {
               container_selected = true
-              w
+              points_of_finding(w, f.points)
             }
             None => @okf.Points::zero()
           }

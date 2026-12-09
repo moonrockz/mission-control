@@ -277,15 +277,20 @@ fn format_count_range(min : Int32, max : Int32?) -> String {
 
 ///|
 fn part_start_line(doc : @okf.Document, part : @view.Part) -> Int32? {
+  part_start_line_in(@text.document_text(doc.text()), part)
+}
+
+///|
+/// The line, from 1, where a part with a range of text starts in `text`. A
+/// part with a selector in a named scheme has no line.
+fn part_start_line_in(text : @text.DocumentText, part : @view.Part) -> Int32? {
   match part.selector() {
-    TextSpan(range) => {
-      let text = @text.document_text(doc.text())
+    TextSpan(range) =>
       try text.line_column_of(range.start()) catch {
         _ => None
       } noraise {
         lc => Some(lc.line + 1)
       }
-    }
     Scheme(_, _) => None
   }
 }
@@ -313,6 +318,7 @@ fn run_check(
   trusts_lower_facts~ : Bool = rule.trust_lower_facts,
   origin_path~ : String = "rule-pack",
   step_budget? : PackStepBudget,
+  plan? : RulePlan,
   view_of : (@okf.Bundle, @okf.Document) -> @view.ResourceView,
 ) -> Array[@okf.Issue] {
   let out = []
@@ -548,6 +554,26 @@ fn run_check(
         }
       }
     }
+    Extension(name) => {
+      // Only a rule of a rule plan has a call port. A rule that no plan made
+      // calls nothing and reports nothing.
+      guard plan is Some(plan) else { return out }
+      // The calls have the order of the bundles and the paths (CALL-1), so
+      // they do not depend on how a program read the knowledge.
+      let ordered = docs.copy()
+      ordered.sort_by((a, b) => {
+        @okf.DocKey::of(a.0, a.1).compare(@okf.DocKey::of(b.0, b.1))
+      })
+      for entry in ordered {
+        let (bundle, doc, _, counted) = entry
+        let issues = run_extension_check(
+          plan, rule, name, defined_in, origin_path, bundle, doc, counted,
+        )
+        for issue in issues {
+          out.push(issue)
+        }
+      }
+    }
   }
   out
 }
@@ -703,6 +729,7 @@ fn PackRule::to_planned_rule(
   origin : PackOrigin,
   defined_in : LayerOrigin,
   trusts_lower_facts : Bool,
+  plan : RulePlan,
   view_of : (@okf.Bundle, @okf.Document) -> @view.ResourceView,
 ) -> @okf.Rule {
   let path = origin.to_string()
@@ -713,6 +740,7 @@ fn PackRule::to_planned_rule(
       defined_in~,
       trusts_lower_facts~,
       origin_path=path,
+      plan~,
       view_of,
     )
   }).with_weight(self.weight)

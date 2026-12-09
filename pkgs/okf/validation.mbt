@@ -77,6 +77,10 @@ pub struct Finding {
   part : @view.PartKey?
   message : String
   hint : String?
+  /// The points that the check of the rule gave for this finding, or `None`
+  /// for a check that gives no points. The scoring takes the lower of these
+  /// points and the weight of the rule.
+  points : Points?
 }
 
 ///|
@@ -88,8 +92,9 @@ pub fn Finding::Finding(
   part? : @view.PartKey,
   message~ : String,
   hint? : String,
+  points? : Points,
 ) -> Finding {
-  { severity, rule, subject, line, part, message, hint, }
+  { severity, rule, subject, line, part, message, hint, points, }
 }
 
 ///|
@@ -104,6 +109,8 @@ pub struct Issue {
   message : String
   hint : String?
   severity : Severity?
+  /// The points that the check gives for this issue, or `None`.
+  points : Points?
 }
 
 ///|
@@ -115,6 +122,7 @@ pub fn Issue::at(
   line? : Int32,
   part? : @view.PartKey,
   hint? : String,
+  points? : Points,
 ) -> Issue {
   {
     subject: InBundle(bundle.label(), doc.path()),
@@ -123,6 +131,7 @@ pub fn Issue::at(
     message,
     hint,
     severity: None,
+    points,
   }
 }
 
@@ -134,6 +143,7 @@ pub fn Issue::in_bundle(
   line? : Int32,
   part? : @view.PartKey,
   hint? : String,
+  points? : Points,
 ) -> Issue {
   {
     subject: InBundle(key.bundle, key.path),
@@ -142,6 +152,7 @@ pub fn Issue::in_bundle(
     message,
     hint,
     severity: None,
+    points,
   }
 }
 
@@ -159,6 +170,7 @@ pub fn Issue::stray(
     message,
     hint,
     severity: None,
+    points: None,
   }
 }
 
@@ -172,6 +184,7 @@ pub fn Issue::config(message : String, hint? : String) -> Issue {
     message,
     hint,
     severity: None,
+    points: None,
   }
 }
 
@@ -186,7 +199,15 @@ pub fn Issue::pack(
   hint? : String,
   severity? : Severity,
 ) -> Issue {
-  { subject: PackSubject(path), line, part: None, message, hint, severity, }
+  {
+    subject: PackSubject(path),
+    line,
+    part: None,
+    message,
+    hint,
+    severity,
+    points: None,
+  }
 }
 
 ///|
@@ -445,7 +466,27 @@ fn compare_findings(a : Finding, b : Finding) -> Int32 {
   if c != 0 {
     return c
   }
-  lexical_compare(a.message, b.message)
+  let c = lexical_compare(a.message, b.message)
+  if c != 0 {
+    return c
+  }
+  // The hint and the points are the last keys, so two findings have a fixed
+  // order unless each field is equal. A finding without the value is first.
+  let c = match (a.hint, b.hint) {
+    (None, None) => 0
+    (None, Some(_)) => -1
+    (Some(_), None) => 1
+    (Some(ha), Some(hb)) => lexical_compare(ha, hb)
+  }
+  if c != 0 {
+    return c
+  }
+  match (a.points, b.points) {
+    (None, None) => 0
+    (None, Some(_)) => -1
+    (Some(_), None) => 1
+    (Some(pa), Some(pb)) => pa.compare(pb)
+  }
 }
 
 ///|
@@ -612,6 +653,7 @@ pub fn validate(
           part: issue.part,
           message: issue.message,
           hint: issue.hint,
+          points: issue.points,
         })
       }
     }
@@ -651,6 +693,7 @@ pub fn validate(
       part: None,
       message,
       hint: None,
+      points: None,
     })
   }
   Report::of_findings(findings)

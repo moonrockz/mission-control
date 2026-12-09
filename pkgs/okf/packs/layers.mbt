@@ -866,9 +866,12 @@ priv struct Merge {
   mut source_slots : Int32
   mut total_rego_classifiers : Int32
   mut total_extension_classifiers : Int32
-  /// The uses of the rule packs that the merge admitted, each one time.
+  mut total_extension_checks : Int32
+  /// The uses of the classifier rules of the rule packs that the merge
+  /// admitted and of the active rules with an extension check, each one time.
   admitted_uses : Array[ExtensionUse]
-  /// The uses of the rule packs that the merge refused.
+  /// The uses of the rule packs that the merge refused, and of the rules with
+  /// an extension check that are not active.
   refused_uses : Array[ExtensionUse]
 }
 
@@ -1244,8 +1247,8 @@ fn Merge::record_admission_refusal(
 ///|
 /// Checks `ADMIT-1` limits defensively for a `PackSource` or `RegoSource`
 /// passed directly to `RulePlan::merge`. Returns `true` when the source is
-/// admitted (and updates `total_rego_classifiers` and
-/// `total_extension_classifiers`).
+/// admitted (and updates `total_rego_classifiers`,
+/// `total_extension_classifiers` and `total_extension_checks`).
 fn Merge::admit_loaded_source(
   self : Merge,
   origin : PackOrigin,
@@ -1254,6 +1257,7 @@ fn Merge::admit_loaded_source(
   source_bytes : Int64,
   classifier_count : Int32,
   extension_classifier_count~ : Int32 = 0,
+  extension_check_count~ : Int32 = 0,
 ) -> Bool {
   if slot_index >= admission_max_sources {
     self.record_admission_refusal(
@@ -1305,9 +1309,44 @@ fn Merge::admit_loaded_source(
     )
     return false
   }
+  let projected_checks = self.total_extension_checks + extension_check_count
+  if projected_checks > admission_max_extension_checks {
+    self.record_admission_refusal(
+      origin,
+      layer,
+      TooManyExtensionChecks(
+        count=projected_checks,
+        limit=admission_max_extension_checks,
+      ),
+    )
+    return false
+  }
   self.total_rego_classifiers += classifier_count
   self.total_extension_classifiers = projected_extensions
+  self.total_extension_checks = projected_checks
   true
+}
+
+///|
+/// Records the use of an extension for each rule with an extension check: an
+/// active rule is a use of its extension in the rule layer of its rule pack,
+/// and a rule that a layer turned off or replaced is not.
+fn Merge::record_check_uses(self : Merge) -> Unit {
+  for draft in self.drafts {
+    guard draft.pack_rule is Some((rule, _)) &&
+      rule.extension_name() is Some(name) else {
+      continue
+    }
+    let use_ = ExtensionUse(name, draft.defined_in)
+    let uses = if draft.active() {
+      self.admitted_uses
+    } else {
+      self.refused_uses
+    }
+    if !uses.contains(use_) {
+      uses.push(use_)
+    }
+  }
 }
 
 ///|
@@ -1360,10 +1399,6 @@ fn Merge::add_sources(
       PackSource(Loaded(pack)) => {
         let slot = self.source_slots
         self.source_slots += 1
-        let pack_uses = pack
-          .extension_names()
-          .iter()
-          .map(name => ExtensionUse(name, layer))
         if !self.admit_loaded_source(
             pack.origin,
             layer,
@@ -1371,11 +1406,18 @@ fn Merge::add_sources(
             pack.source_bytes,
             pack.rego_classifier_count(),
             extension_classifier_count=pack.extension_classifier_count(),
+            extension_check_count=pack.extension_check_count(),
           ) {
-          self.refused_uses.append(pack_uses.collect())
+          for name in pack.extension_names() {
+            self.refused_uses.push(ExtensionUse(name, layer))
+          }
           continue
         }
-        for use_ in pack_uses {
+        // A classifier rule always runs, so it is a use of its extension. A
+        // rule with an extension check is a use only when it is active after
+        // the merge (`Merge::record_check_uses`).
+        for name in pack.classifier_extension_names() {
+          let use_ = ExtensionUse(name, layer)
           if !self.admitted_uses.contains(use_) {
             self.admitted_uses.push(use_)
           }
@@ -1782,6 +1824,7 @@ pub fn RulePlan::merge(
     source_slots: 0,
     total_rego_classifiers: 0,
     total_extension_classifiers: 0,
+    total_extension_checks: 0,
     admitted_uses: [],
     refused_uses: [],
   }
@@ -2015,6 +2058,7 @@ pub fn RulePlan::merge(
       )
     }
   }
+  m.record_check_uses()
   let classifiers = ReadOnlyArray::from_array(m.classifiers[:])
   let rules = m.drafts.map(d => {
     let counted : CountedFacts = if d.trusts_lower_facts {
@@ -2407,6 +2451,7 @@ fn RulePlan::rule_sets_with_views(
             origin,
             entry.defined_in,
             entry.trusts_lower_facts,
+            self,
             view_of,
           )
         None => entry.rule

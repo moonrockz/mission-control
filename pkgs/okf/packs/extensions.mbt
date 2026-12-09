@@ -44,8 +44,9 @@ pub fn ExtensionUse::ExtensionUse(
 
 ///|
 /// The extensions that a rule source names: the extensions of the classifier
-/// rules of a rule pack that parsed, each name one time, in the order of the
-/// rules. No other kind of rule source names an extension.
+/// rules of a rule pack that parsed, and then the extensions of the checks of
+/// its rules, each name one time. No other kind of rule source names an
+/// extension.
 pub fn RuleSource::extension_names(
   self : RuleSource,
 ) -> ReadOnlyArray[@extension.ExtensionName] {
@@ -406,6 +407,49 @@ pub fn RulePlan::call_extension(
 }
 
 ///|
+/// The call port of the extension `name` in the rule layer `layer` for a
+/// document of `bundle`, or the outcome of a call that the plan does not make:
+/// the document is outside the scope, the plan has no call port, or the host
+/// stopped the call port. A plan with a scope has no call for a document
+/// without a bundle.
+fn RulePlan::ready_port(
+  self : RulePlan,
+  name : @extension.ExtensionName,
+  layer : LayerOrigin,
+  bundle : @okf.BundleLabel?,
+) -> Result[&@extension.ExtensionPort, ExtensionCallOutcome] {
+  let in_scope = match (self.scope, bundle) {
+    (None, _) => true
+    (Some(labels), Some(label)) => labels.contains(label)
+    (Some(_), None) => false
+  }
+  guard in_scope else { return Err(OutOfScope) }
+  guard self.extensions
+    .iter()
+    .find_first(planned => planned.name == name && planned.layer == layer)
+    is Some({ state: Some(Loaded(port)), .. }) else {
+    return Err(NoPort)
+  }
+  guard port.stop_reason() is None else { return Err(Stopped) }
+  Ok(port)
+}
+
+///|
+/// The outcome of one call of a call port that `RulePlan::ready_port` gave.
+fn call_ready_port(
+  port : &@extension.ExtensionPort,
+  export_name : @extension.ExportName,
+  request : Bytes,
+) -> ExtensionCallOutcome {
+  try port.call(export_name, request) catch {
+    Stopped(_) => ExtensionCallOutcome::Stopped
+    error => Failed(error)
+  } noraise {
+    reply => Replied(reply)
+  }
+}
+
+///|
 /// The call of `RulePlan::call_extension` for a document that can be outside
 /// each bundle, with a request that the plan makes only when it calls. A plan
 /// with a scope calls nothing for a document without a bundle. The plan makes
@@ -418,24 +462,9 @@ fn RulePlan::call_extension_for(
   export_name : @extension.ExportName,
   request : () -> Bytes,
 ) -> ExtensionCallOutcome {
-  let in_scope = match (self.scope, bundle) {
-    (None, _) => true
-    (Some(labels), Some(label)) => labels.contains(label)
-    (Some(_), None) => false
-  }
-  guard in_scope else { return OutOfScope }
-  guard self.extensions
-    .iter()
-    .find_first(planned => planned.name == name && planned.layer == layer)
-    is Some({ state: Some(Loaded(port)), .. }) else {
-    return NoPort
-  }
-  guard port.stop_reason() is None else { return Stopped }
-  try port.call(export_name, request()) catch {
-    Stopped(_) => ExtensionCallOutcome::Stopped
-    error => Failed(error)
-  } noraise {
-    reply => Replied(reply)
+  match self.ready_port(name, layer, bundle) {
+    Err(outcome) => outcome
+    Ok(port) => call_ready_port(port, export_name, request())
   }
 }
 

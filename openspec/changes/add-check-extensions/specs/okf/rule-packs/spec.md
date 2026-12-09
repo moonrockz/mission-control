@@ -42,9 +42,9 @@ A finding of a rule with a part selector SHALL have the line where its part star
 - **THEN** the finding has the line 12
 
 #### Scenario: Line that an extension check gives
-- **WHEN** an extension check gives a finding object with `"part": "0.0"` and `"line": 5`, and the part `0.0` has the lines 3 to 6
-- **THEN** the finding has the part `0.0` and the line 5
+- **WHEN** an extension check gives a finding object with `"part": "0.0"` and `"line": 8`, and the part `0.0` has the lines 6 to 9
+- **THEN** the finding has the part `0.0` and the line 8
 
 #### Scenario: Line outside the part
-- **WHEN** an extension check gives a finding object with `"part": "0.0"` and `"line": 9`, and the part `0.0` has the lines 3 to 6
+- **WHEN** an extension check gives a finding object with `"part": "0.0"` and `"line": 12`, and the part `0.0` has the lines 6 to 9
 - **THEN** the rule reports no finding of that reply

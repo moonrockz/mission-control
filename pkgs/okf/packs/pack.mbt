@@ -288,6 +288,9 @@ pub enum Check {
   )
   /// A compiled inline Rego v1 policy check evaluated for each selected document.
   Rego(RegoCheck)
+  /// The extension with this name gives the findings of each selected
+  /// document (KEY-1 of the change `add-check-extensions`).
+  Extension(@extension.ExtensionName)
 }
 
 ///|
@@ -444,13 +447,56 @@ pub fn RulePack::extension_classifier_count(self : RulePack) -> Int32 {
 }
 
 ///|
+/// The extension that the check of this rule names, when the rule has the
+/// check `extension`, else `None`.
+pub fn PackRule::extension_name(self : PackRule) -> @extension.ExtensionName? {
+  match self.check {
+    Extension(name) => Some(name)
+    _ => None
+  }
+}
+
+///|
+/// Number of rules of this pack that have an extension check (LIM-1 of the
+/// change `add-check-extensions`).
+pub fn RulePack::extension_check_count(self : RulePack) -> Int32 {
+  let mut count = 0
+  for rule in self.rules {
+    if rule.extension_name() is Some(_) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
 /// The extensions that the classifier rules of this pack name: each name one
 /// time, in the order of the rules.
+fn RulePack::classifier_extension_names(
+  self : RulePack,
+) -> Array[@extension.ExtensionName] {
+  let names : Array[@extension.ExtensionName] = []
+  for rule in self.classifiers {
+    if rule.extension_name() is Some(name) && !names.contains(name) {
+      names.push(name)
+    }
+  }
+  names
+}
+
+///|
+/// The extensions that this pack names: the extensions of its classifier
+/// rules, and then the extensions of the checks of its rules, each name one
+/// time.
+///
+/// A rule plan uses the extension of a check only when the rule is active
+/// after the merge. A caller prepares each name of this list before the
+/// merge, because only the merge knows which rules are active.
 pub fn RulePack::extension_names(
   self : RulePack,
 ) -> ReadOnlyArray[@extension.ExtensionName] {
-  let names : Array[@extension.ExtensionName] = []
-  for rule in self.classifiers {
+  let names = self.classifier_extension_names()
+  for rule in self.rules {
     if rule.extension_name() is Some(name) && !names.contains(name) {
       names.push(name)
     }
@@ -722,12 +768,12 @@ fn selector(node : Node, key : String) -> Selector raise PackError {
 let rule_keys : Array[String] = [
   "name", "description", "severity", "weight", "select", "overridable", "trust-lower-facts",
   "replaces", "require", "field", "one-of", "links", "unique", "section", "parts",
-  "rego",
+  "rego", "extension",
 ]
 
 ///|
 let check_keys : Array[String] = [
-  "require", "one-of", "links", "unique", "section", "parts", "rego",
+  "require", "one-of", "links", "unique", "section", "parts", "rego", "extension",
 ]
 
 ///|
@@ -845,6 +891,31 @@ fn check(
       }
       Rego(compile_rego_check(name, node.line(), source, target_rule, budget))
     }
+    ["extension"] => {
+      let node = require(entries, "extension", line)
+      let value = match node {
+        Scalar(scalar, _, _) => scalar
+        _ =>
+          raise problem_at(
+            node.line(),
+            InvalidRuleKey(
+              name, "extension", "must be the name of an extension",
+            ),
+          )
+      }
+      let extension = @extension.ExtensionName(value) catch {
+        _ =>
+          raise problem_at(
+            node.line(),
+            InvalidRuleKey(
+              name,
+              "extension",
+              "`\{value}` is not an extension name: lower-case letters, digits and single hyphens, with a letter first",
+            ),
+          )
+      }
+      Extension(extension)
+    }
     _ => raise problem_at(line, NoCheck(name))
   }
 }
@@ -859,6 +930,7 @@ fn check_key_name(c : Check) -> String {
     Section(_) => "section"
     Parts(..) => "parts"
     Rego(_) => "rego"
+    Extension(_) => "extension"
   }
 }
 
@@ -874,7 +946,8 @@ fn pack_rule(node : Node) -> PackRule raise PackError {
     None => { filters: [], part: None, }
   }
   let rule_check = check(name_str, entries, line)
-  if sel.part is Some(_) && !(rule_check is Parts(..)) {
+  // The checks `parts` and `extension` can read a part.
+  if sel.part is Some(_) && !(rule_check is (Parts(..) | Extension(_))) {
     raise problem_at(
       line,
       UnsupportedPartCheck(name_str, check_key_name(rule_check)),
