@@ -1601,7 +1601,70 @@ fn live_kb_ready_workbench(
                     },
                   ],
                 ),
-                read_toggle,
+                @html.div(
+                  style=[
+                    "display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap",
+                  ],
+                  [
+                    match
+                      (
+                        model.active_agent_workspace_id(),
+                        @state.kb_document_writable_path(kb, doc),
+                      ) {
+                      (Some(ws_id), Some(rel_path)) => {
+                        let trigger_id = "mc-enlist-kb-doc"
+                        let act = @state.Action::EnlistDocument(
+                          workspace_id=ws_id,
+                          path=rel_path,
+                          label=doc.title,
+                          trigger_id=Some(trigger_id),
+                        )
+                        let ok = act.enabled(model)
+                        @rui.button(
+                          id=trigger_id,
+                          variant=Outline,
+                          size=Sm,
+                          title="Enlist agent on \{rel_path}",
+                          attrs=@ui.enabled_attrs(ok).data_set(
+                            "enlist-kb-doc", rel_path,
+                          ),
+                          on_click=if ok {
+                            emit(ActionChosen(act))
+                          } else {
+                            @cmd.none
+                          },
+                          [
+                            @assets.decorative_icon(Terminal, size=Xs),
+                            @html.span("Enlist agent"),
+                          ],
+                        )
+                      }
+                      _ => {
+                        let (reason_code, reason_title) = @state.kb_document_write_block_reason(
+                          kb, doc,
+                        ).unwrap_or(
+                          (
+                            "readonly", "Read-only documents cannot be authored directly; start a General session to inspect",
+                          ),
+                        )
+                        @rui.button(
+                          variant=Outline,
+                          size=Sm,
+                          title=reason_title,
+                          attrs=@ui.enabled_attrs(false).data_set(
+                            "enlist-kb-disabled", reason_code,
+                          ),
+                          on_click=@cmd.none,
+                          [
+                            @assets.decorative_icon(Terminal, size=Xs),
+                            @html.span("Enlist agent"),
+                          ],
+                        )
+                      }
+                    },
+                    read_toggle,
+                  ],
+                ),
               ],
             ),
             kb_reading_controls,

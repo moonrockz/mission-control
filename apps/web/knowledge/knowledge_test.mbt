@@ -1318,3 +1318,144 @@ test "Knowledge Base inspector tab order is Links, Comments, Scoring with Links 
     Some("links"),
   )
 }
+
+///|
+test "KB reader enables Enlist agent for writable workspace docs and disables mounted external docs with zero RPC" {
+  let project_id = @app.ProjectId("urn:mc:proj:kb-enlist-01")
+  let ws_id = @app.WorkspaceId("urn:mc:ws:kb-enlist-01")
+  let ws_bundle_id = @app.SourceId("urn:mc:src:local-kb-01")
+  let mount_bundle_id = @app.SourceId("urn:mc:src:mount-kb-02")
+  let w1 : @app.Workspace = {
+    id: ws_id,
+    name: @app.WorkspaceName("main"),
+    path: "/code/docs",
+    position: Unversioned,
+    backend: @app.BackendId::folder(),
+    folder: Present,
+    opened: None,
+  }
+  let kb : @app.WorkspaceKnowledge = {
+    workspace: ws_id,
+    bundles: [
+      {
+        source: {
+          id: ws_bundle_id,
+          name: @app.SourceName("local-kb"),
+          kind: Folder,
+          container: Workspace,
+          location: Subpath(@app.TreePath("docs/kb")),
+          path: "/code/docs/docs/kb",
+          access: ReadWrite,
+          status: Available,
+          found_by: [@app.StrategyId::declared()],
+        },
+        title: "Local KB",
+        description: "",
+        document_count: 1,
+      },
+      {
+        source: {
+          id: mount_bundle_id,
+          name: @app.SourceName("mounted-kb"),
+          kind: Folder,
+          container: Mount(mount_bundle_id),
+          location: Root,
+          path: "/mnt/shared-kb",
+          access: ReadOnly,
+          status: Available,
+          found_by: [@app.StrategyId::declared()],
+        },
+        title: "Mounted KB",
+        description: "",
+        document_count: 1,
+      },
+    ],
+    documents: [
+      {
+        id: "local-doc",
+        bundle_id: ws_bundle_id,
+        bundle_name: @app.SourceName("local-kb"),
+        bundle_path: "/guide.md",
+        title: "Local Guide",
+        summary: "",
+        kind: Document,
+        concept_type: None,
+        status: None,
+        trust_tier: Unverified,
+        tags: [],
+        stale_after: None,
+        body_lines: ["# Local Guide"],
+        source_lines: ["# Local Guide"],
+        headings: [],
+        outgoing_links: [],
+        incoming_links: [],
+      },
+      {
+        id: "mounted-doc",
+        bundle_id: mount_bundle_id,
+        bundle_name: @app.SourceName("mounted-kb"),
+        bundle_path: "/ext.md",
+        title: "External Guide",
+        summary: "",
+        kind: Document,
+        concept_type: None,
+        status: None,
+        trust_tier: Unverified,
+        tags: [],
+        stale_after: None,
+        body_lines: ["# External Guide"],
+        source_lines: ["# External Guide"],
+        headings: [],
+        outgoing_links: [],
+        incoming_links: [],
+      },
+    ],
+    problems: [],
+  }
+  let mut m = @state.Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+  for
+    msg in [
+      @state.Msg::ConnectionChanged(Connected),
+      ProjectsListed([kb_test_project(project_id)]),
+      HashChanged(WorkspaceRoute(project_id, ws_id)),
+      WorkspacesListed(
+        project_id,
+        Populated(@app.WorkspaceSet([w1], default_id=ws_id)),
+      ),
+      KnowledgeListed(ws_id, kb),
+      ActionChosen(SetKnowledgeView(KnowledgeBase)),
+      LiveKbDocOpened("local-doc"),
+    ] {
+    m = @state.step(m, msg).0
+  }
+  let ws = @state.MockupWorkspace::seed()
+  let local_html = @knowledge.view(m, ws, @cmd.Emit(_ => @cmd.none)).canvas.render_to_string()
+  assert_true(local_html.contains("data-enlist-kb-doc=\"docs/kb/guide.md\""))
+  assert_false(local_html.contains("data-enlist-kb-disabled"))
+
+  // Switching to mounted external KB doc disables Enlist agent with exact tooltip and emits zero AuthorDocument!
+  let m_mounted = @state.step(m, LiveKbDocOpened("mounted-doc")).0
+  let mut saw_enlist_msg = false
+  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(msg => {
+    if msg is ActionChosen(EnlistDocument(..)) {
+      saw_enlist_msg = true
+    }
+    @cmd.none
+  })
+  let mounted_html = @knowledge.view(m_mounted, ws, emit).canvas.render_to_string()
+  assert_true(mounted_html.contains("data-enlist-kb-disabled=\"mounted\""))
+  assert_true(
+    mounted_html.contains(
+      "Mounted documents are read-only; start a General session to inspect",
+    ),
+  )
+  assert_false(mounted_html.contains("data-enlist-kb-doc="))
+  assert_false(saw_enlist_msg)
+  // Command palette EnlistAgent on mounted doc falls back safely to General (never binds mounted path).
+  assert_eq(m_mounted.active_contextual_enlist_target().0, General)
+}

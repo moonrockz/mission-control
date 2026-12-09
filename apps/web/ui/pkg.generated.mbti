@@ -74,6 +74,8 @@ pub fn ears_keyword_span(String) -> @html.Html
 
 pub fn enabled_attrs(Bool) -> @html.Attrs
 
+pub fn enlistable_finding_fingerprint(ScoringPanelData) -> String?
+
 pub fn estimate_markdown(ReadOnlyArray[String], has_frontmatter? : Bool) -> DocumentEstimate
 
 pub fn estimate_md_section(MdSection) -> SectionEstimate
@@ -531,6 +533,7 @@ pub(all) enum ScoringAction {
   LineChosen(SourceLine)
   ContainerChosen(String)
   BackToDocumentChosen
+  FindingEnlistChosen(document_fingerprint~ : String, rule_id~ : String, part_id_or_ordinal~ : String, occurrence_index~ : Int32, label~ : String, trigger_id~ : String)
 }
 pub fn ScoringAction::equal(Self, Self) -> Bool
 pub fn ScoringAction::not_equal(Self, Self) -> Bool

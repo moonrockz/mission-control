@@ -323,7 +323,45 @@ fn live_dictionary_workbench(
                   ),
                 ],
               ),
-              format_switch,
+              @html.div(
+                style=[
+                  "display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap",
+                ],
+                [
+                  match model.active_agent_workspace_id() {
+                    Some(ws_id) => {
+                      let trigger_id = "mc-enlist-dictionary"
+                      let act = @state.Action::EnlistDictionary(
+                        workspace_id=ws_id,
+                        graph_id=model.selected_live_dict_graph,
+                        label="Data Dictionary",
+                        trigger_id=Some(trigger_id),
+                      )
+                      let ok = act.enabled(model)
+                      @rui.button(
+                        id=trigger_id,
+                        variant=Outline,
+                        size=Sm,
+                        title="Enlist agent on Data Dictionary",
+                        attrs=@ui.enabled_attrs(ok).data_set(
+                          "enlist-dictionary", ws_id,
+                        ),
+                        on_click=if ok {
+                          emit(ActionChosen(act))
+                        } else {
+                          @cmd.none
+                        },
+                        [
+                          @assets.decorative_icon(Terminal, size=Xs),
+                          @html.span("Enlist agent"),
+                        ],
+                      )
+                    }
+                    None => @html.nothing
+                  },
+                  format_switch,
+                ],
+              ),
             ],
           ),
           @html.h2(

@@ -1,0 +1,22 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-web/agents"
+
+import {
+  "moonbit-community/rabbita/cmd",
+  "moonbit-community/rabbita/html",
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-web/state",
+}
+
+// Values
+pub fn drawer(@state.Model, @cmd.Emit[@state.Msg]) -> @html.Html
+
+pub fn verification_and_proposal_card(String, @app.AgentTurnViewDto, @state.Model, @cmd.Emit[@state.Msg]) -> @html.Html
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

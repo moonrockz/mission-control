@@ -129,16 +129,34 @@ pub fn resolve_finding_ref_in_scorecard(
       _ => document_text
     }
   }
-  // 1. Try matching by entry label or 0-based/1-based ordinal in `reply.entries`.
-  let mut matched_part : @app.WireScorecardEntry? = None
-  for idx = 0; idx < reply.entries.length(); idx = idx + 1 {
-    let entry = reply.entries[idx]
-    if entry.label == part_id_or_ordinal ||
-      idx.to_string() == part_id_or_ordinal ||
-      (idx + 1).to_string() == part_id_or_ordinal {
-      matched_part = Some(entry)
-      break
+  // 1. Match unambiguous `"entry:<0-based-idx>"` first, then exact non-empty entry label
+  //    for legacy/CLI callers. Never conflate 0-based and 1-based bare numeric indices.
+  let matched_part : @app.WireScorecardEntry? = match
+    part_id_or_ordinal.strip_prefix("entry:") {
+    Some(raw_idx) => {
+      let parsed : Int32? = Some(@string.parse_int(raw_idx.to_owned())) catch {
+        _ => None
+      }
+      match parsed {
+        Some(idx) if idx >= 0 && idx < reply.entries.length() =>
+          Some(reply.entries[idx])
+        _ => None
+      }
     }
+    None =>
+      if part_id_or_ordinal.trim().is_empty() ||
+        part_id_or_ordinal == "document" {
+        None
+      } else {
+        let mut found : @app.WireScorecardEntry? = None
+        for entry in reply.entries {
+          if !entry.label.is_empty() && entry.label == part_id_or_ordinal {
+            found = Some(entry)
+            break
+          }
+        }
+        found
+      }
   }
   match matched_part {
     Some(entry) => {

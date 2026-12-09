@@ -576,7 +576,55 @@ fn policy_score_note(policy : @app.WirePolicy) -> Array[@html.Html] {
 }
 
 ///|
+fn rules_enlist_button(
+  model : Model,
+  policy : @app.WirePolicy?,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let kb_opt = model.active_live_knowledge()
+  match
+    (
+      model.active_agent_workspace_id(),
+      policy.bind(p => {
+        @state.editable_rule_pack_path(p, kb=kb_opt).map(path => (p, path))
+      }),
+    ) {
+    (Some(ws_id), Some((p, pack_path))) => {
+      let trigger_id = "mc-enlist-rule-pack"
+      let act = @state.Action::EnlistRulePack(
+        workspace_id=ws_id,
+        pack_path~,
+        label=p.name,
+        trigger_id=Some(trigger_id),
+      )
+      let ok = act.enabled(model)
+      @rui.button(
+        id=trigger_id,
+        variant=Outline,
+        size=Sm,
+        title="Enlist agent on \{pack_path}",
+        attrs=@ui.enabled_attrs(ok).data_set("enlist-rule-pack", pack_path),
+        on_click=if ok { emit(ActionChosen(act)) } else { @cmd.none },
+        [@assets.decorative_icon(Terminal, size=Xs), @html.span("Enlist agent")],
+      )
+    }
+    _ =>
+      @rui.button(
+        variant=Outline,
+        size=Sm,
+        title="Built-in rule sets, All rules, and read-only gates cannot be authored directly",
+        attrs=@ui.enabled_attrs(false).data_set(
+          "enlist-rule-disabled", "readonly",
+        ),
+        on_click=@cmd.none,
+        [@assets.decorative_icon(Terminal, size=Xs), @html.span("Enlist agent")],
+      )
+  }
+}
+
+///|
 fn policy_header_view(
+  model : Model,
   plan : @app.WorkspaceRulePlan,
   choice : @state.PolicyChoice,
   current_scope : @app.WireRuleScope,
@@ -584,7 +632,7 @@ fn policy_header_view(
 ) -> @html.Html {
   match @state.selected_policy_entry(plan, choice) {
     None =>
-      // `All rules` header: scope choice + Refresh.
+      // `All rules` header: scope choice + disabled Enlist + Refresh.
       @html.div(class="mc-rules-policy-header", [
         @html.div(class="mc-rules-header-top", [
           @html.div(class="mc-rules-header-title-wrap", [
@@ -597,6 +645,7 @@ fn policy_header_view(
           ]),
           @html.div(class="mc-rules-header-controls", [
             scope_picker_view(plan, current_scope, None, emit),
+            rules_enlist_button(model, None, emit),
             refresh_button_view(emit),
           ]),
         ]),
@@ -617,6 +666,7 @@ fn policy_header_view(
           ),
         )
       }
+      controls.push(rules_enlist_button(model, Some(policy), emit))
       controls.push(refresh_button_view(emit))
       header_parts.push(
         @html.div(class="mc-rules-header-top", [
@@ -1660,7 +1710,7 @@ fn rules_workbench(model : Model, emit : @cmd.Emit[Msg]) -> PerspectiveView {
       let canvas = @html.div(class="mc-rules-canvas", [
         @html.div(class="mc-rules-list-pane", [
           problems_banner_view(plan),
-          policy_header_view(plan, rp.policy, rp.scope, emit),
+          policy_header_view(model, plan, rp.policy, rp.scope, emit),
           list_body,
         ]),
         detail_pane,
