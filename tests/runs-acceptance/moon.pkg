@@ -1,0 +1,17 @@
+import {
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/process",
+  "moonrockz/expect",
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server" @server,
+  "moonrockz/mission-control-server/core",
+  "moonrockz/moonspec/async" @moonspec,
+} for "wbtest"
+
+// Native and wasm only: runs the real derivation of `list_runs`
+// (`@server.derive_runs` on a `RealMachine`), with the Git command, on
+// repositories in temporary folders. The async server builds only on native
+// and wasm.
+
+supported_targets = "native+wasm"

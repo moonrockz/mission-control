@@ -138,6 +138,23 @@ and macOS.
 mise exec -- moon test tests/resource-acceptance --deny-warn --target native
 ```
 
+## Runs acceptance tests
+
+`runs-acceptance/features/runs.feature` runs the derivation of `list_runs`
+(`derive_runs` on a `RealMachine`) on real Git repositories in temporary
+folders, with the settings of the system and of the user turned off. It checks
+the size after the last delivery commit, orphan branches, a local branch and its
+remote copy, changes on the base with no branch, a change with no `tasks.md`,
+the archive of a change, the reflog time of the base, settings of the
+repository, a folder that is not a repository, and that the call changes no
+reference or setting. These scenarios use no GitHub source. The last scenario
+measures the reply time on a repository with 60 branches: it must be below 2
+seconds on Linux, and the test prints the time on each system.
+
+```shell
+mise exec -- moon test tests/runs-acceptance --target native
+```
+
 ## OpenSpec extension fixture
 
 `openspec-ext-fixtures/` is a small consumer repository with an installed copy of
