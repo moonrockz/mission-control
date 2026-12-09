@@ -110,7 +110,9 @@ The reply has the output limit of a Rego classifier, which grows with the number
 
 A rule plan admits at most 32 extension classifiers. The count is separate from the 128 Rego classifiers: a call of an extension can cost thousands of times the steps of a Rego classifier.
 
-The total time of a call port, with the default of 120000 ms, bounds the calls of one extension in one rule layer of one rule plan. With 17 ms for a call of a guest with a JavaScript engine, the default lets about 7000 calls through one port. The first form of this design gave the example of 32 classifiers of one extension and 500 documents, which is 16000 calls and 272 seconds: the host stops that port after 120 seconds, and the plan reports `extension-stopped`. A team with such a plan sets `total_ms` in the declaration of the extension, up to 3600000. Task 1.2 measures the numbers and writes the number of calls that the default allows into the guide.
+The total time of a call port, with the default of 120000 ms, bounds the calls of one extension in one rule layer of one rule plan. A team with more calls sets `total_ms` in the declaration of the extension, up to 3600000.
+
+Task 1.2 measured the calls in the engine, and the result corrects an earlier form of this design. That form gave 17 ms for a call of a guest with a JavaScript engine and about 7000 calls for the default. The 17 ms are the time of a small request. The request of a classifier has the text of the document, so the time grows with the document: a guest of the Extism JavaScript kit needs about 0.1 s for a document of 10 KiB, 0.8 s for 100 KiB and 9 s for 1 MiB. A validation of 500 documents of 10 KiB with 8 classifiers of one extension is 4000 calls. The host stopped that port after 997 calls and 120 seconds, and the plan reported `extension-stopped`. The default thus lets about 1000 calls of that size through one port on the machine of the measurement, which runs the program under emulation. The guide has these numbers, and issue #106 has the record with the machine. A larger default is a question for the owner.
 
 The worst case of a plan is the number of its call ports times the total time of each. With 32 classifiers that each name a different extension, the default bound is 64 minutes for one rule plan. The limit of 32 keeps this bound finite, and it is not a promise of a fast validation.
 
@@ -152,9 +154,10 @@ Cost: the job `build` builds one guest, and each of five runners runs one more c
 | The finding name `rego-classifier-failed` confuses a user. | FAIL-1: the message names the extension. The guide has the name. The rename is an open question. |
 | Extension classifiers make a validation slow. | LIM-1: 32 in a plan, the limits of each call and the total time of each call port. The key `in` keeps a classifier away from the documents that it does not need. |
 | A module without the export `classify_v1` gives one finding for each document. | Stated. A missing export does not stop a call port, because it is not a limit or a failure of the engine. A check of the exports at the load is a possible later change of the host. |
-| The request copies the text of the document for each classifier, in `lines`. | Stated. A later contract version can give the text one time. Task 1.2 measures a document of 1 MiB. |
+| The request copies the text of the document for each classifier, in `lines`. | Stated. A later contract version can give the text one time. Task 1.2 measured a document of 1 MiB: the request has 2.9 MB, and a call of a guest with a JavaScript engine takes 9 seconds and 0.62 billion instructions. |
 | A pack of a bundle uses an extension of the policy root and costs time. | The classifier applies only to the documents of that bundle, and it counts in the 32. |
 
 ## Open Questions
 
 - Does the owner want the rule `rego-classifier-failed` to get a name without `rego`, with the old name as an alias? This change works with each answer.
+- Does the owner want a larger default of `total_ms`? Task 1.2 measured about 1000 calls for documents of 10 KiB with the default of 120000 ms on a slow machine. A larger default lets a larger project through without a setting, and it raises the worst case of a plan in LIM-1 by the same factor. The default is a requirement of the host change of wave A, so this change keeps it.

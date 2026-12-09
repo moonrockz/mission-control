@@ -343,10 +343,25 @@ finding `extension-stopped`. The facts of the documents before the stop stay.
 
 The time of the calls of one call port together has the limit `total_ms`, with the
 default of 120000 milliseconds. A call port is for one extension in one rule layer of
-one rule plan. With 17 milliseconds for a call of a module with a JavaScript engine,
-the default lets about 7000 calls through one call port. A project with more
-documents in one bundle, or with a slower module, sets `total_ms` in the declaration
-of the extension, up to 3600000.
+one rule plan.
+
+A classifier makes one call for each document that its key `in` selects. The request
+has the text of the document, so the time of a call grows with the size of the
+document. A module with a JavaScript engine was measured with these times:
+
+| Document | Request | Time of a call |
+| --- | --- | --- |
+| 10 KiB | 27 kB | 0.1 seconds |
+| 100 KiB | 272 kB | 0.8 seconds |
+| 1 MiB | 2.9 MB | 9 seconds |
+
+In a validation of documents of 10 KiB, the default let about 1000 calls through one
+call port. That is 1000 documents for one classifier, or 125 documents for eight
+classifiers of one extension. The measurement ran on a machine that runs the program
+under emulation, which is slow. A project with more calls in one bundle, or with a
+slower module, sets `total_ms` in the declaration of the extension, up to 3600000.
+The key `in` keeps the calls of a classifier away from the documents that it does not
+need.
 
 `tests/extension-guests/team_facts` is the module of the example, in MoonBit.
 
@@ -369,8 +384,12 @@ the time bounds each call.
 
 The defaults are for a module of the Extism JavaScript kit that reads a file of
 1 MiB. Such a call was measured with about 1.84 billion instructions, 6 MiB of
-memory and 20 seconds. A module that reads a larger file, or that does more work for
-each character, needs a larger `instructions` and `deadline_ms`.
+memory and 20 seconds for an outline, and with about 0.62 billion instructions and
+9 seconds for the facts of a classifier. A module that reads a larger file, or that
+does more work for each character, needs a larger `instructions` and `deadline_ms`.
+A module whose work grows with the square of the size of a file reaches the limit of
+the instructions far below 1 MiB: read the lines of a request one time, and do not
+search them again for each part.
 
 ## An extension that is unavailable
 
