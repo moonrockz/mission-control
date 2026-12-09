@@ -158,6 +158,12 @@ excluded from both publish lists.
 The `mission-control` command.
 
 - `preferred_target` is `wasm`, so `moonx` runs it.
+- It has an entry package for each form. The root package `apps/cli` is the wasm
+  form. `apps/cli/native` is the native form, which the release binaries are: only
+  a package for the native target can import the extension host
+  (`moonrockz/resource-extism`), whose engine is C code. The two packages only
+  call `run` of the library package `apps/cli/shell`, which has the shell of the
+  command and its tests.
 - Its packages `command`, `request` and `output` are pure: `command` gets the
   server and the desktop app through the trait `Launcher`.
 - The module imports `apps/desktop` for the arguments of the app, and it does

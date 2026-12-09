@@ -7,17 +7,24 @@ async fn built_command() -> Array[String] {
   // Another folder, because `moon test` uses `_build`.
   let target_dir = "\{root}/_build/cli-program"
   let backend = if is_native { "native" } else { "wasm" }
+  // The native form of the command is the package `apps/cli/native`, and moon names its
+  // program after the folder.
+  let (package_dir, program) = if is_native {
+    ("apps/cli/native", "native/native")
+  } else {
+    ("apps/cli", "mission-control-cli")
+  }
   let (code, output) = @process.collect_output_merged(
     "moon",
     [
-      "build", "apps/cli", "--target", backend, "--target-dir", target_dir, "--debug",
+      "build", package_dir, "--target", backend, "--target-dir", target_dir, "--debug",
       "--frozen",
     ],
     cwd=root,
     no_console_window=true,
   )
   guard code == 0 else { fail("no command: \{output.text()}") }
-  let path = "\{target_dir}/\{backend}/debug/build/moonrockz/mission-control-cli/mission-control-cli"
+  let path = "\{target_dir}/\{backend}/debug/build/moonrockz/mission-control-cli/\{program}"
   if is_native {
     ["\{path}.exe"]
   } else {

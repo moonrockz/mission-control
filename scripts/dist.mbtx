@@ -88,11 +88,32 @@ enum Product {
 }
 
 ///|
-/// The MoonBit package that holds the command-line application.
+/// The MoonBit package that holds the command-line application. For the CLI it is the entry
+/// package of the wasm form.
 fn Product::package_path(self : Product) -> String {
   match self {
     Cli => "apps/cli"
     Tools => "apps/tools"
+  }
+}
+
+///|
+/// The MoonBit package of the native form. The CLI has an entry package for it, because only
+/// a package for the native target can import the engine of the extensions.
+fn Product::native_package_path(self : Product) -> String {
+  match self {
+    Cli => "apps/cli/native"
+    Tools => "apps/tools"
+  }
+}
+
+///|
+/// The native program that moon writes, below the build folder of a target. moon names the
+/// program of a package below the root of a module after the folder of the package.
+fn Product::native_program(self : Product) -> String {
+  match self {
+    Cli => "mission-control-cli/native/native.exe"
+    Tools => "\{self.exe_stem()}.exe"
   }
 }
 
@@ -706,7 +727,7 @@ fn build_output(product : Product, build : BinaryBuild) -> String {
     Cross(target) => "cross/\{target.name()}/native"
     WindowsNative => "native"
   }
-  "_build/\{folder}/release/build/**/\{product.exe_stem()}.exe"
+  "_build/\{folder}/release/build/**/\{product.native_program()}"
 }
 
 ///|
@@ -745,12 +766,12 @@ async fn build_binary(
         "--",
         cross.name(),
         "--",
-        product.package_path(),
+        product.native_package_path(),
       ])
     WindowsNative =>
       run_step(label, "moon", [
         "build",
-        product.package_path(),
+        product.native_package_path(),
         "--target",
         "native",
         "--release",
