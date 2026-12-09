@@ -2,6 +2,7 @@ import {
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
   "moonrockz/expect",
+  "moonrockz/okf/markdown",
   "moonrockz/rdf",
   "moonrockz/resource",
   "moonrockz/resource/extension",
