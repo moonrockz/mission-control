@@ -4,6 +4,8 @@ import {
   "moonrockz/mission-control-cli/output",
   "moonrockz/mission-control-server" @server,
   "moonrockz/mission-control-server/core",
+  // The modules of the guests of the extension host tests, in Base64.
+  "moonrockz/mission-control-tests/resource-extism-acceptance" @guests,
   "moonrockz/expect",
   "moonrockz/moonspec/async" @moonspec,
   "moonbitlang/async",
@@ -12,6 +14,7 @@ import {
   "moonbitlang/async/semaphore",
   "moonbitlang/async/socket",
   "moonbitlang/async/websocket",
+  "moonbitlang/core/encoding/base64",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
