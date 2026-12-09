@@ -293,14 +293,20 @@ pub fn GhCliSource::open_arguments() -> Array[String] {
 }
 
 ///|
-/// The arguments of `gh` for the newest merged pull requests. `gh pr list`
-/// gives them newest first by the time of creation.
+/// The arguments of `gh` for the newest merged pull requests. Without a sort,
+/// `gh pr list` gives them newest first by the time of creation, and a pull
+/// request that was opened long ago and merged today is not in the list. A
+/// merge updates a pull request, so the sort by the time of the last update
+/// keeps each recent merge in the list. (`sort:merged-desc` is not a sort of
+/// `gh`: it ignores it.)
 pub fn GhCliSource::merged_arguments() -> Array[String] {
   [
     "pr",
     "list",
     "--state",
     "merged",
+    "--search",
+    "sort:updated-desc",
     "--limit",
     merged_pull_request_limit.to_string(),
     "--json",

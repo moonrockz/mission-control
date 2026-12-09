@@ -115,7 +115,7 @@ The server adds `gh` to the allowed tools, but `RealMachine::run` accepts `gh` o
 
 ```text
 gh pr list --state open --limit 100 --json number,title,headRefName,isDraft,isCrossRepository,url
-gh pr list --state merged --limit 100 --json number,title,headRefName,isCrossRepository,mergedAt,url
+gh pr list --state merged --search sort:updated-desc --limit 100 --json number,title,headRefName,isCrossRepository,mergedAt,url
 ```
 
 A pull request attaches to a branch run only when `isCrossRepository` is false and its `headRefName` is the branch name. A pull request from a fork with the same branch name thus does not attach to a local branch. The reply also lists every open pull request of the project, with or without a run, so Home counts a pull request whose branch the repository has not fetched. The pure rules keep only the merges whose `mergedAt` is in the 24 hours before the request, and the parked runs use the same list (RUN-6).
@@ -185,7 +185,7 @@ The server decides this before phase 2 of RUN-2, from cheap facts only: the merg
 
 The contract keeps a parked run apart from a run. `RunsReport` gets `parked : Array[ParkedRun]` beside `runs`, and `runs` keeps only the active runs with all their numbers. A `ParkedRun` has no kind, size or tasks, because the server did not read them. `ParkedRun::compare` orders the parked runs by the time of the last commit, newest first, then by name. The report refuses the reason `Merged` when the pull request state is `Unknown`, so with no `gh` only `Idle` applies.
 
-One `gh pr list --state merged --limit 100 --json number,title,headRefName,isCrossRepository,mergedAt,url` call replaces the call with `--search "merged:>=<date>"`, and the 24-hour filter of the recent merges uses the same list. The server thus runs two `gh` calls for each project, as before, and the cache of 60 s is the same. `gh pr list` sorts by the time of creation, so a pull request that merged today but was opened before the 100 newest merged pull requests is not in the recent merges. This is rare, and the earlier search had a limit of 50. The allow-list of `RealMachine::run` does not change: it already accepts `gh pr list` with each option, and it still refuses `--show-token`.
+One `gh pr list --state merged --search sort:updated-desc --limit 100 --json number,title,headRefName,isCrossRepository,mergedAt,url` call replaces the call with `--search "merged:>=<date>"`, and the 24-hour filter of the recent merges uses the same list. The server thus runs two `gh` calls for each project, as before, and the cache of 60 s is the same. Without a sort, `gh pr list` sorts by the time of creation, and a pull request that merged today but was opened before the 100 newest merged pull requests would not be in the recent merges. A merge updates a pull request, so `sort:updated-desc` keeps each merge of the last 24 hours in the list. `gh` ignores `sort:merged-desc`. The allow-list of `RealMachine::run` does not change: it already accepts `gh pr list` with each option, and it still refuses `--show-token`.
 
 The UI shows the parked runs of each project in one folder row `Parked (N)` at the end of the table `Work in flight` and of the list column of Delivery. The folder is a disclosure button with `aria-expanded`, closed by default, and renders its rows only when it is open. The browser keeps the choice under `mission-control-parked-folder`, as it keeps the choice of the primary sidebar. The four numbers of Today count only the active runs; `Open pull requests` still counts each open pull request.
 

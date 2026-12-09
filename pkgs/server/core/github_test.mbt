@@ -268,7 +268,8 @@ test "GhCliSource reads the 100 newest merged pull requests with their head bran
   ).unwrap()
   assert_eq(calls, [
     [
-      "pr", "list", "--state", "merged", "--limit", "100", "--json", "number,title,headRefName,isCrossRepository,mergedAt,url",
+      "pr", "list", "--state", "merged", "--search", "sort:updated-desc", "--limit",
+      "100", "--json", "number,title,headRefName,isCrossRepository,mergedAt,url",
     ],
   ])
   assert_eq(merges.length(), 2)
