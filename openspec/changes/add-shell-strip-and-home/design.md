@@ -259,7 +259,7 @@ The command follows `workspace list`: the words in the contract (`Run(List)`, Pr
 | Risk | Mitigation |
 | --- | --- |
 | A repository with hundreds of remote branches makes phase 2 slow. | `--no-merged` drops merged branches in one call. The reply time is measured in the acceptance tests on a repository with 60 branches, and the limit of 8 tools at a time keeps the load bounded. |
-| Process start is slower on Windows, and CI does not measure it. | A step in `.github/workflows/smoke-tests.yml` runs `run list` on a small repository on each system and prints the time (task 9.2). A slow result opens an issue, not a failure. |
+| Process start is slower on Windows, and CI does not measure it. | A step in `.github/workflows/smoke-tests.yml` runs `tests/runs-acceptance` on each system. The suite lists the runs of a repository with 60 branches with real `git` processes and prints the time (task 9.2). Only Linux has a limit of 2 s. On macOS and Windows, a slow result opens an issue, not a failure. |
 | `gh` in the allowed tools could run a command that writes to GitHub or prints a token. | `RealMachine::run` accepts `gh` only with `pr list` or `auth status`. Unit tests check that `gh pr merge`, `gh api`, `gh auth token` and `gh auth status --show-token` are refused. |
 | The email of the Git identity shows in the page. | The page is the local page of the person, behind the access token of the server. The email shows only in the open menu, not in the tooltip. |
 | `gh` has a rate limit of the GitHub API. | Two calls each 60 s for each project are far below the limit of 5,000 calls each hour. |

@@ -75,8 +75,8 @@ Beads: `moonbase-0p0.8`.
 
 Beads: `moonbase-0p0.9`.
 
-- [ ] 9.1 Run `mise run web:bundle` and commit `pkgs/server/ui/bundle.mbt`. Verify with `mise run validate:web-bundle`.
-- [ ] 9.2 Add a step to `.github/workflows/smoke-tests.yml` that runs `mission-control run list` on a small repository and prints the time, on Linux, Windows and macOS. Verify the step in the `smoke-tests` job of the pull request.
+- [x] 9.1 Run `mise run web:bundle` and commit `pkgs/server/ui/bundle.mbt`. Verify with `mise run validate:web-bundle`.
+- [ ] 9.2 Add a step to `.github/workflows/smoke-tests.yml` that runs the suite `tests/runs-acceptance`, which lists the runs of a repository with 60 branches and prints the time, on Linux, Windows and macOS. Verify the step in the `smoke-tests` job of the pull request.
 - [ ] 9.3 Run the trial of `docs/guides/web-ui.md` on this repository: open Home, select an off-plan run, open Delivery, and compare Home with `mission-control run list`. Put two screenshots on an evidence branch and link them in the pull request.
 - [ ] 9.4 Pass the `Strict` gate of `.agents/skills/test-director/SKILL.md`, which includes `mise run check`, before the pull request opens.
 
