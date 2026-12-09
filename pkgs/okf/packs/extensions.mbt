@@ -43,6 +43,37 @@ pub fn ExtensionUse::ExtensionUse(
 }
 
 ///|
+/// The extensions that a rule source names. No kind of rule source names one
+/// today: a later change gives a rule pack the classifiers and the checks of
+/// an extension, and it gives their names here.
+pub fn RuleSource::extension_names(
+  self : RuleSource,
+) -> ReadOnlyArray[@extension.ExtensionName] {
+  match self {
+    ProfileSource(_) | PackSource(_) | RegoSource(_) => []
+  }
+}
+
+///|
+/// The uses of the rule sources of one rule layer: each name one time, in the
+/// order of the sources. A caller gives them to `RulePlan::merge`.
+pub fn extension_uses_of(
+  sources : ArrayView[RuleSource],
+  layer : LayerOrigin,
+) -> Array[ExtensionUse] {
+  let uses : Array[ExtensionUse] = []
+  for source in sources {
+    for name in source.extension_names() {
+      let use_ = ExtensionUse(name, layer)
+      if !uses.contains(use_) {
+        uses.push(use_)
+      }
+    }
+  }
+  uses
+}
+
+///|
 /// What a rule plan knows about an extension that it uses, without the call
 /// port.
 #derive(Eq, Debug)

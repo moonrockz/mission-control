@@ -381,3 +381,127 @@ Feature: Configuration
     When I run "mission-control kb validate docs --format jsonl"
     Then the findings include "warn rule-override-refused config"
     And standard output mentions "decision-needs-owner"
+
+  Scenario: Extensions key is a known key
+    Given the file "mission-control.toml":
+      """
+      [kb.extensions.team-notes]
+      file = "extensions/team-notes.wasm"
+      memory_mib = 128
+      """
+    When I run "mission-control kb validate docs --format jsonl"
+    Then the findings do not include "warn config-invalid config"
+    And the exit code is 0
+
+  Scenario: Origin of an extension declaration
+    Given the file "mission-control.toml":
+      """
+      [kb.extensions.team-notes]
+      file = "extensions/team-notes.wasm"
+      """
+    When I run "mission-control config show --format jsonl"
+    Then the setting "kb.extensions.team-notes.file" comes from "/w/mission-control.toml"
+
+  Scenario: Unknown key in an extension declaration
+    Given the file "mission-control.toml":
+      """
+      [kb.extensions.team-notes]
+      file = "extensions/team-notes.wasm"
+      network = true
+      """
+    When I run "mission-control kb validate docs --format jsonl"
+    Then the findings include "warn config-invalid config"
+    And standard output mentions "kb.extensions.team-notes.network"
+
+  Scenario: Extension declaration in a bundle
+    Given the file "docs/index.md":
+      """
+      ---
+      okf_version: "0.3"
+      title: Design
+      description: Decisions
+      x-mission-control:
+        extensions:
+          team-notes:
+            file: notes.wasm
+      ---
+      * [Use YAML](/decisions/0001.md) - Use YAML
+      """
+    When I run "mission-control kb validate docs --format jsonl"
+    Then the findings include "warn config-invalid config"
+    And standard output mentions "x-mission-control.extensions"
+
+  Scenario: Environment variable declares no extension
+    Given the environment variable "MISSION_CONTROL__KB__EXTENSIONS__EVIL__FILE" is "/tmp/evil.wasm"
+    And the environment variable "MISSION_CONTROL__KB__DISABLE" is "[\"link-broken\"]"
+    When I run "mission-control config show --format jsonl"
+    Then the exit code is 0
+    And standard output does not mention "kb.extensions.evil"
+    And the setting "kb.disable" comes from "MISSION_CONTROL__KB__DISABLE"
+
+  Scenario: Declared extension that no rule plan uses
+    Given the file "mission-control.toml":
+      """
+      [kb.extensions.team-notes]
+      file = "extensions/absent.wasm"
+      """
+    When I run "mission-control kb validate docs --format jsonl"
+    Then the findings do not include "error extension-unavailable config"
+    And the exit code is 0
+
+  Scenario: Wrong value of the permit for the extensions of a project
+    Given the environment variable "HOME" is "/home/ada"
+    And the absolute file "/home/ada/.config/mission-control/mission-control.toml":
+      """
+      [extensions]
+      project = "yes"
+      """
+    When I run "mission-control config show"
+    Then the exit code is 0
+    And standard error mentions "`extensions.project` has a wrong value"
+    And standard error mentions "/home/ada/.config/mission-control/mission-control.toml"
+    And standard output does not mention "extensions.project"
+
+  Scenario: Permit of the user file is a setting
+    Given the environment variable "HOME" is "/home/ada"
+    And the absolute file "/home/ada/.config/mission-control/mission-control.toml":
+      """
+      [extensions]
+      project = "allow"
+      """
+    When I run "mission-control config show --format jsonl"
+    Then the setting "extensions.project" comes from "/home/ada/.config/mission-control/mission-control.toml"
+
+  Scenario: Repository that gives the permit to itself
+    Given the environment variable "HOME" is "/home/ada"
+    And the file "mission-control.toml":
+      """
+      [extensions]
+      project = "allow"
+
+      [kb.extensions.team-notes]
+      file = "extensions/team-notes.wasm"
+      """
+    When I run "mission-control config show"
+    Then the exit code is 0
+    And standard error mentions "`extensions.project` has no effect in a file of a project"
+    And standard error mentions "/w/mission-control.toml"
+    And standard error mentions "/home/ada/.config/mission-control/mission-control.toml"
+    And standard output does not mention "extensions.project"
+
+  Scenario: Permit in the local override file of a project
+    Given the environment variable "HOME" is "/home/ada"
+    And the file "mission-control.toml":
+      """
+      [kb]
+      disable = ["link-broken"]
+      """
+    And the file "mission-control.local.toml":
+      """
+      [extensions]
+      project = "allow"
+      """
+    When I run "mission-control config show"
+    Then standard error mentions "`extensions.project` has no effect in a file of a project"
+    And standard error mentions "/w/mission-control.local.toml"
+    And standard output does not mention "extensions.project"

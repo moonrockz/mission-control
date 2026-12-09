@@ -360,6 +360,7 @@ fn host_of(inputs : Inputs) -> @command.Host {
     real_folder_strict: fn(folder) noraise { Some(folder) },
     write: fn(_) noraise {  },
     stderr_is_terminal: false,
+    extension_host: None,
   }
 }
 

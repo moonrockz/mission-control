@@ -19,11 +19,17 @@ pub let bundle_key : String
 
 pub fn bundle_pack_path(@okf.Bundle, String) -> @okf.StorePath raise @okf.PathError
 
+pub fn declaration_trust(ArrayView[KeyPlace]) -> DeclarationTrust
+
+pub fn declared_extensions(@moon-lander-config.Config, @packs.KbSettings, machine_files~ : ArrayView[String]) -> ReadOnlyArray[DeclaredExtension]
+
 pub fn kb_settings_of_config(@moon-lander-config.Config) -> (@packs.KbSettings, Array[@packs.SettingProblem])
 
 pub async fn load_agents_config(&ConfigFiles, SearchPlace) -> @core.AgentsConfigResult noraise
 
 pub async fn load_config(&ConfigFiles, @moon-lander-config.ConfigBuilder) -> @moon-lander-config.Config raise @moon-lander-config.ConfigError
+
+pub fn machine_files(@moon-lander-config.Config) -> Array[String]
 
 pub fn shown_settings(@moon-lander-config.Config) -> ReadOnlyArray[(String, @json.Json, String)]
 
@@ -41,8 +47,10 @@ pub fn ProxyRulesError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 type AppConfig
+pub fn AppConfig::declared_extensions(Self, @moon-lander-config.Config, @packs.KbSettings) -> ReadOnlyArray[DeclaredExtension]
 pub fn AppConfig::desktop(Self) -> Checked[DesktopSettings]
 pub fn AppConfig::download(Self) -> Checked[DownloadSettings]
+pub fn AppConfig::extensions(Self) -> Checked[ExtensionSettings]
 pub async fn AppConfig::load(&ConfigFiles, SearchPlace) -> Self raise @moon-lander-config.ConfigError
 pub fn AppConfig::logging(Self) -> Checked[LoggingSettings]
 pub fn AppConfig::problems(Self) -> (ReadOnlyArray[@packs.SettingProblem], ReadOnlyArray[@packs.SettingProblem])
@@ -53,6 +61,7 @@ pub(all) enum AppSection {
   DownloadSection
   DesktopSection
   LoggingSection
+  ExtensionsSection
 }
 pub fn AppSection::equal(Self, Self) -> Bool
 pub fn AppSection::name(Self) -> String
@@ -68,6 +77,22 @@ pub(all) struct Checked[T] {
 pub fn[T : Eq] Checked::equal(Self[T], Self[T]) -> Bool
 pub fn[T : Eq] Checked::not_equal(Self[T], Self[T]) -> Bool
 pub fn[T : @debug.Debug] Checked::to_repr(Self[T]) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DeclarationTrust {
+  Trusted
+  OfProject
+}
+pub fn DeclarationTrust::equal(Self, Self) -> Bool
+pub fn DeclarationTrust::not_equal(Self, Self) -> Bool
+pub fn DeclarationTrust::to_repr(Self) -> @debug.Repr
+
+pub struct DeclaredExtension {
+  declaration : @packs.ExtensionDeclaration
+  trust : DeclarationTrust
+  file_origin : String?
+  project_origin : String?
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DesktopSettings {
@@ -91,6 +116,28 @@ pub fn DownloadSettings::proxy_rules(Self, SearchPlace) -> @mission-control-desk
 pub fn DownloadSettings::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ExtensionSettings {
+  project : ProjectExtensions
+}
+pub fn ExtensionSettings::equal(Self, Self) -> Bool
+pub fn ExtensionSettings::not_equal(Self, Self) -> Bool
+pub fn ExtensionSettings::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KeyPlace {
+  SystemFile
+  UserFile
+  ProjectFile
+  LocalOverrideFile
+  OtherPlace
+}
+pub fn KeyPlace::equal(Self, Self) -> Bool
+pub fn KeyPlace::is_of_machine(Self) -> Bool
+pub fn KeyPlace::not_equal(Self, Self) -> Bool
+pub fn KeyPlace::of_origin(@moon-lander-config.Origin, machine_files? : ArrayView[String]) -> Self
+pub fn KeyPlace::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct LoggingSettings {
   level : @moon-lander-logging.Level
 }
@@ -104,6 +151,15 @@ pub fn LoginVariable::equal(Self, Self) -> Bool
 pub fn LoginVariable::not_equal(Self, Self) -> Bool
 pub fn LoginVariable::to_repr(Self) -> @debug.Repr
 pub fn LoginVariable::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProjectExtensions {
+  Allow
+  Deny
+}
+pub fn ProjectExtensions::equal(Self, Self) -> Bool
+pub fn ProjectExtensions::not_equal(Self, Self) -> Bool
+pub fn ProjectExtensions::to_repr(Self) -> @debug.Repr
 
 #derive(@debug.Debug)
 type SearchPlace

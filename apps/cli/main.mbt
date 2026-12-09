@@ -86,6 +86,7 @@ async fn main {
       real_folder_strict: folder => @server.real_folder_strict(folder, reads~),
       write: line => write_lines([line]),
       stderr_is_terminal: stderr_is_terminal(),
+      extension_host: None,
     }
     let outcome = @command.execute(program_args(), host)
     write_lines(outcome.lines)

@@ -48,6 +48,8 @@ pub fn extension_setting_key(@extension.ExtensionName, String) -> String
 
 pub fn extension_setting_keys(@extension.ExtensionName) -> ReadOnlyArray[String]
 
+pub fn extension_uses_of(ArrayView[RuleSource], LayerOrigin) -> Array[ExtensionUse]
+
 pub fn is_merge_rule(@okf.RuleName) -> Bool
 
 pub fn load_plan_rule_sources(PlanSourceCandidates) -> PlanLoadResult[RuleSource]
@@ -864,6 +866,7 @@ pub(all) enum RuleSource {
   PackSource(PackLoad)
   RegoSource(RegoPolicyLoad)
 }
+pub fn RuleSource::extension_names(Self) -> ReadOnlyArray[@extension.ExtensionName]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum RuleSourceRef {

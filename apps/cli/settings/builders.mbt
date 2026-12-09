@@ -80,9 +80,25 @@ fn SearchPlace::builder(
 }
 
 ///|
-/// The variables that set a key: `MISSION_CONTROL__KB__USE` sets `kb.use`.
+/// The table of the extension declarations. Only a file declares an extension.
+let extension_declarations : @config.KeyPath = @config.KeyPath::from_names([
+  "kb", "extensions",
+]) catch {
+  _ => abort("invalid built-in key path")
+}
+
+///|
+/// The variables that set a key: `MISSION_CONTROL__KB__USE` sets `kb.use`. A variable does not
+/// declare an extension: a script that the user did not read can set a variable for a child
+/// process, and a declaration names code that the command runs.
 fn with_variables(builder : @config.ConfigBuilder) -> @config.ConfigBuilder {
-  builder |> @config.env(prefix="MISSION_CONTROL_")
+  @config.add(
+    builder,
+    @config.ConfigSource::env(prefix="MISSION_CONTROL_").exclude(
+      [extension_declarations],
+      warn=false,
+    ),
+  )
 }
 
 ///|

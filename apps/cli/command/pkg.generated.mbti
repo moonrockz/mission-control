@@ -13,13 +13,17 @@ import {
   "moonrockz/moon-lander-config",
   "moonrockz/moon-lander-logging",
   "moonrockz/okf",
+  "moonrockz/okf/packs",
   "moonrockz/okf/provider",
+  "moonrockz/resource/extension",
 }
 
 // Values
 pub fn command_usage(@mission-control-contracts.Command) -> String
 
 pub async fn execute(ArrayView[String], Host) -> Outcome
+
+pub async fn load_extensions(Host, ArrayView[@extension.ExtensionName]) -> RunExtensions raise @moon-lander-config.ConfigError
 
 pub fn noun_usage(@mission-control-contracts.Noun) -> String
 
@@ -119,6 +123,7 @@ pub(all) struct Host {
   real_folder_strict : async (@core.FolderPath) -> @core.FolderPath? noraise
   write : async (Out) -> Unit noraise
   stderr_is_terminal : Bool
+  extension_host : &@extension.ExtensionHost?
 }
 
 #derive(Eq, @debug.Debug)
@@ -178,6 +183,13 @@ pub(all) struct ReleaseAccess {
 pub fn ReleaseAccess::equal(Self, Self) -> Bool
 pub fn ReleaseAccess::not_equal(Self, Self) -> Bool
 pub fn ReleaseAccess::to_repr(Self) -> @debug.Repr
+
+pub struct RunExtensions {
+  warnings : ReadOnlyArray[@packs.SettingProblem]
+  // private fields
+}
+pub fn RunExtensions::none() -> Self
+pub fn RunExtensions::source(Self) -> @packs.ExtensionSource
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ServerInfo {
