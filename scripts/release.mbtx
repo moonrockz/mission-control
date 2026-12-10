@@ -36,8 +36,8 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 
 ///|
 /// Release tooling. A release is a pull request that sets one version across the workspace, with
-/// `scripts/versions.mbtx`, writes the UI bundle, and adds its section to CHANGELOG.md. The root `moon.mod`
-/// is the source of truth for the version.
+/// `scripts/versions.mbtx`, writes the UI bundle and the modules of the extension guests, and adds its
+/// section to CHANGELOG.md. The root `moon.mod` is the source of truth for the version.
 ///
 /// Usage:
 ///   release.mbtx version              print the next version (git-cliff)
@@ -866,12 +866,14 @@ fn refresh_branch(branch : String, version : Version) -> Result[String, String] 
 
 ///|
 /// The task scripts that give the working tree the version of the release, with their arguments. The UI
-/// bundle comes after the version, so the release has the script that its own sources make.
+/// bundle and the modules of the extension guests come after the version, so the release has the script
+/// and the guest modules that its own sources make. A guest module has the contract version.
 fn version_steps(version : Version) -> Array[Array[String]] {
   [
     ["versions.mbtx", "set", "\{version}"],
     ["versions.mbtx", "check", "\{version}"],
     ["web-bundle.mbtx"],
+    ["extension-guests.mbtx"],
   ]
 }
 

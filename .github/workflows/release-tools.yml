@@ -194,11 +194,16 @@ jobs:
 
   # Each runner verifies and runs its binary. Linux x64 also uses the pinned OpenSpec CLI to
   # verify that a consumer can load the Markdown schema without the Mission Control checkout.
+  #
+  # The smoke script needs only MoonBit and Git. The job uses the setup action only on Linux x64, for
+  # the schema check. hustcer/setup-moonbit installs MoonBit on the other runners: the mise pin has no
+  # linux-arm64 build, and the setup action does not run on Windows. MoonBit has no build for macOS
+  # x64, so the darwin-x64 binary runs on an arm64 macOS runner in Rosetta 2, which the image has.
   smoke:
     name: Smoke (${{ matrix.asset }})
     runs-on: ${{ matrix.runner }}
     needs: [plan, build]
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: read
       attestations: read
@@ -215,7 +220,7 @@ jobs:
           - runner: macos-latest
             asset: darwin-arm64
             archive: mission-control-tools-darwin-arm64.tar.gz
-          - runner: macos-15-intel
+          - runner: macos-latest
             asset: darwin-x64
             archive: mission-control-tools-darwin-x64.tar.gz
           - runner: windows-latest
@@ -257,11 +262,39 @@ jobs:
         shell: pwsh
         run: Expand-Archive -Path "dist-tools/${{ matrix.archive }}" -DestinationPath smoke
 
+      # Linux x64 also needs mise, for the OpenSpec CLI and Node.js of the schema check.
       - name: Install mise and the pinned toolchain
+        if: matrix.asset == 'linux-x64'
         uses: ./.github/actions/setup
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Provide unzip on Windows
+        if: matrix.asset != 'linux-x64'
+        uses: ./.github/actions/windows-unzip
+
+      - name: Install the pinned MoonBit toolchain
+        if: matrix.asset != 'linux-x64'
+        uses: hustcer/setup-moonbit@v1
+        with:
+          version: '1.0.0-rc1+3c0520448'
+          core-version: '1.0.0-rc1+3c0520448'
+
+      - name: Update the registry
+        if: matrix.asset != 'linux-x64'
+        run: moon update
+
+      # The darwin-x64 binary must run in Rosetta 2 on the arm64 runner, not as an arm64 binary.
+      - name: Check that the darwin-x64 binary runs in Rosetta 2
+        if: matrix.asset == 'darwin-x64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          test "$(lipo -archs smoke/mission-control-tools)" = x86_64
+          arch -x86_64 /usr/bin/true
+
+      # The command is the command of `mise run smoke:tools`. Windows has no mise here.
       - name: Run version, openspec bundle, and factory smoke checks
         shell: bash
         env:
@@ -271,7 +304,7 @@ jobs:
           bin=smoke/mission-control-tools
           if [ "${{ matrix.asset }}" = "windows-x64" ]; then bin=smoke/mission-control-tools.exe; fi
           chmod +x "$bin" || true
-          mise run smoke:tools -- "$bin" "$EXPECTED"
+          moonx scripts/smoke-tools.mbtx "$bin" "$EXPECTED"
 
       - name: Verify the Markdown schema archive in a separate project
         if: matrix.asset == 'linux-x64'
