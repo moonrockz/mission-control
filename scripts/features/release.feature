@@ -245,12 +245,13 @@ Feature: Release tooling
   Scenario: The release pull request body tells how to refresh it
     Then the pull request body for "0.5.0" mentions "mise run release:refresh"
 
-  Scenario: The release writes the UI bundle after it sets the version
+  Scenario: The release writes the UI bundle and the guest modules after it sets the version
     Then preparing "0.5.0" runs the scripts:
       """
       versions.mbtx set 0.5.0
       versions.mbtx check 0.5.0
       web-bundle.mbtx
+      extension-guests.mbtx
       """
 
   Scenario: The release pull request opens as a draft
