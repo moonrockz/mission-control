@@ -684,7 +684,7 @@ fn scan_images_on_line(line : StringView) -> (Bool, Array[String]) {
         while k < len && line.code_unit_at(k) != ')' {
           k += 1
         }
-        if k < len && line.code_unit_at(k) == ')' {
+        if k < len && k > j + 2 && line.code_unit_at(k) == ')' {
           has_any = true
           let alt = line[i + 2:j].trim()
           if alt.is_empty() {
@@ -800,15 +800,20 @@ fn parse_frontmatter(lines : Array[StringView]) -> FrontmatterResult {
             }
           } else if val.is_empty() {
             let mut j = i + 1
-            while j < end_idx &&
-                  (lines[j].has_prefix(" ") || lines[j].has_prefix("\t")) {
+            while j < end_idx {
               let item = lines[j].trim()
+              let is_indented = lines[j].has_prefix(" ") ||
+                lines[j].has_prefix("\t")
               if item.has_prefix("- ") {
                 if item[2:].trim(chars=" \t\"'").to_lower() == "ui" {
                   has_ui_tag = true
                 }
+                j += 1
+              } else if is_indented || item.is_empty() {
+                j += 1
+              } else {
+                break
               }
-              j += 1
             }
           }
         }
@@ -866,9 +871,11 @@ fn ui_orientation_terms() -> Array[String] {
 
 ///|
 /// Strips inline code spans delimited by backticks from a single non-fence line.
+/// Slices only at ASCII backtick boundaries so UTF-16 surrogate pairs stay intact.
 fn strip_inline_code(line : StringView) -> String {
   let buf = StringBuilder()
   let len = line.length()
+  let mut seg_start = 0
   let mut i = 0
   while i < len {
     if line.code_unit_at(i) == '`' {
@@ -885,7 +892,11 @@ fn strip_inline_code(line : StringView) -> String {
             close_len += 1
           }
           if close_len == tick_len {
+            if i > seg_start {
+              buf.write_stringview(line[seg_start:i])
+            }
             i = j + close_len
+            seg_start = i
             closed = true
             break
           }
@@ -895,21 +906,23 @@ fn strip_inline_code(line : StringView) -> String {
         }
       }
       if !closed {
-        buf.write_stringview(line[i:i + tick_len])
         i += tick_len
       }
       continue
     }
-    buf.write_stringview(line[i:i + 1])
     i += 1
+  }
+  if seg_start < len {
+    buf.write_stringview(line[seg_start:len])
   }
   buf.to_string()
 }
 
 ///|
-/// Counts `<img ...>` HTML tags outside inline code spans on a single line.
-fn count_html_img_tags(line : StringView) -> Int32 {
-  let clean = strip_inline_code(line).to_lower()
+/// Counts `<img ...>` HTML tags (including multiline tags) in text with inline
+/// code spans already stripped.
+fn count_html_img_tags(clean_text : StringView) -> Int32 {
+  let clean = clean_text.to_lower()
   let len = clean.length()
   let mut count = 0
   let mut pos = 0
@@ -949,7 +962,7 @@ fn count_valid_md_images(line : StringView) -> Int32 {
         while k < len && clean.code_unit_at(k) != ')' {
           k += 1
         }
-        if k < len && clean.code_unit_at(k) == ')' {
+        if k < len && k > j + 2 && clean.code_unit_at(k) == ')' {
           if !clean[i + 2:j].trim().is_empty() {
             count += 1
           }
@@ -971,7 +984,7 @@ fn add_visual_kind(kinds : Array[VisualKind], kind : VisualKind) -> Unit {
 }
 
 ///|
-/// Pure Markdown analyzer enforcing the ten canonical user-docs core rules.
+/// Pure Markdown analyzer enforcing the eleven canonical user-docs core rules.
 fn analyze_document(path : TargetPath, raw : String) -> DocReport {
   let normalized = raw.replace_all(old="\r\n", new="\n")
   let lines = normalized.split("\n").collect()
@@ -1131,9 +1144,8 @@ fn analyze_document(path : TargetPath, raw : String) -> DocReport {
     non_fence_lines.push(line.to_owned())
 
     let (has_img, bad_imgs) = scan_images_on_line(line)
-    let html_imgs = count_html_img_tags(line)
-    screenshot_count += count_valid_md_images(line) + html_imgs
-    if has_img || html_imgs > 0 {
+    screenshot_count += count_valid_md_images(line)
+    if has_img {
       add_visual_kind(visual_kinds, Image)
     }
     for bad in bad_imgs {
@@ -1262,6 +1274,15 @@ fn analyze_document(path : TargetPath, raw : String) -> DocReport {
         "Break pages over 250 words into at least two descriptive `##` sections.",
       ),
     )
+  }
+
+  let clean_non_fence_body = non_fence_lines
+    .map(l => strip_inline_code(l))
+    .join("\n")
+  let html_imgs = count_html_img_tags(clean_non_fence_body)
+  screenshot_count += html_imgs
+  if html_imgs > 0 {
+    add_visual_kind(visual_kinds, Image)
   }
 
   if body_words > 350 && visual_kinds.length() < 2 {
@@ -1808,5 +1829,187 @@ async test "core rule names, severities, and weights match rules/user-docs.yaml"
       let expected = Some((rule.severity().label(), rule.weight()))
       s.expect(found.get(rule.name()), label=rule.name()).to_equal(expected)
     }
+  })
+}
+
+///|
+test "inline code stripping, multiline img, empty URL, and UI screenshot boundaries" {
+  let clean_emoji = strip_inline_code("![🚀](/a.png) `code`")
+  let emoji_count = count_valid_md_images("![🚀](/a.png)")
+  let empty_url_count = count_valid_md_images("![Alt]()")
+
+  // Zero-indent YAML block sequence tags:\n- ui activates screenshot check.
+  let tag_ui_doc =
+    #|---
+    #|title: Workspace
+    #|summary: Short overview.
+    #|tags:
+    #|- ui
+    #|---
+    #|# Workspace
+    #|
+    #|Short guide without screenshots.
+    #|
+  let tag_ui_report = analyze_document(TargetPath("tag-ui.md"), tag_ui_doc)
+
+  // Explicit has_ui: true activates screenshot check even with zero UI terms.
+  let explicit_ui_doc =
+    #|---
+    #|title: Launch
+    #|summary: Explicit UI page.
+    #|has_ui: true
+    #|---
+    #|# Launch
+    #|
+    #|Short overview with no UI terms or screenshots.
+    #|
+  let explicit_ui_report = analyze_document(
+    TargetPath("explicit-ui.md"),
+    explicit_ui_doc,
+  )
+
+  // Multiline <img> counts for both VisualKind::Image and screenshot count.
+  let multiline_img_doc =
+    #|---
+    #|title: Multiline Img
+    #|summary: Uses multiline HTML img.
+    #|has_ui: true
+    #|---
+    #|# Multiline Img
+    #|
+    #|<img
+    #|  src="/assets/screenshots/home-today.png"
+    #|  alt="Home view">
+    #|
+  let multiline_img_report = analyze_document(
+    TargetPath("multiline.md"),
+    multiline_img_doc,
+  )
+
+  // Boundary: 3 distinct UI terms do NOT trigger; 4 distinct UI terms DO trigger.
+  let three_terms_doc =
+    #|---
+    #|title: Three Terms
+    #|summary: Mentions only three UI landmarks.
+    #|---
+    #|# Three Terms
+    #|
+    #|Open the sidebar, click the button, and inspect the tab.
+    #|
+  let four_terms_doc =
+    #|---
+    #|title: Four Terms
+    #|summary: Mentions four UI landmarks.
+    #|---
+    #|# Four Terms
+    #|
+    #|Open the sidebar, click the button, inspect the tab, and open the drawer.
+    #|
+  let three_terms_report = analyze_document(
+    TargetPath("three.md"),
+    three_terms_doc,
+  )
+  let four_terms_report = analyze_document(
+    TargetPath("four.md"),
+    four_terms_doc,
+  )
+
+  // Boundary: 1200 words needs 1 screenshot; > 1200 words needs 2 screenshots.
+  fn make_long_ui_doc(extra_words : Int32, shots : Int32) -> String {
+    let sb = StringBuilder()
+    sb.write_string(
+      "---\ntitle: Long UI\nsummary: Long UI guide.\nhas_ui: true\n---\n# Long UI\n\n",
+    )
+    sb.write_string("## Part One\n\n")
+    if shots >= 1 {
+      sb.write_string("![First view](/assets/one.png)\n\n")
+    }
+    if shots >= 2 {
+      sb.write_string("![Second view](/assets/two.png)\n\n")
+    }
+    sb.write_string("## Part Two\n\n")
+    for idx in 0..<extra_words {
+      if idx > 0 && idx % 60 == 0 {
+        sb.write_string("\n\n- item\n\n")
+      }
+      sb.write_string("word ")
+    }
+    sb.write_string("\n")
+    sb.to_string()
+  }
+  let at_1200_one_shot = analyze_document(
+    TargetPath("at-1200.md"),
+    make_long_ui_doc(1150, 1),
+  )
+  let over_1200_one_shot = analyze_document(
+    TargetPath("over-1200-one.md"),
+    make_long_ui_doc(1210, 1),
+  )
+  let over_1200_two_shots = analyze_document(
+    TargetPath("over-1200-two.md"),
+    make_long_ui_doc(1210, 2),
+  )
+
+  fn has_ui_shot_finding(r : DocReport) -> Bool {
+    r.findings.iter().any(f => f.rule == UiNeedsScreenshots)
+  }
+
+  @expect.expect_all(s => {
+    s
+    .expect(clean_emoji, label="non-BMP emoji preserved")
+    .to_equal("![🚀](/a.png) ")
+    s.expect(emoji_count, label="emoji alt counts as valid image").to_equal(1)
+    s.expect(empty_url_count, label="empty URL does not count").to_equal(0)
+    s
+    .expect(has_ui_shot_finding(tag_ui_report), label="tags:\\n- ui triggers")
+    .to_equal(true)
+    s
+    .expect(
+      has_ui_shot_finding(explicit_ui_report),
+      label="has_ui: true triggers",
+    )
+    .to_equal(true)
+    s
+    .expect(
+      has_ui_shot_finding(multiline_img_report),
+      label="multiline <img> clears rule",
+    )
+    .to_equal(false)
+    s
+    .expect(
+      has_ui_shot_finding(three_terms_report),
+      label="3 UI terms do not trigger",
+    )
+    .to_equal(false)
+    s
+    .expect(has_ui_shot_finding(four_terms_report), label="4 UI terms trigger")
+    .to_equal(true)
+    s
+    .expect(at_1200_one_shot.body_words <= 1200, label="at_1200 <= 1200 words")
+    .to_equal(true)
+    s
+    .expect(
+      has_ui_shot_finding(at_1200_one_shot),
+      label="<=1200 words with 1 shot passes",
+    )
+    .to_equal(false)
+    s
+    .expect(
+      over_1200_one_shot.body_words > 1200,
+      label="over_1200 > 1200 words",
+    )
+    .to_equal(true)
+    s
+    .expect(
+      has_ui_shot_finding(over_1200_one_shot),
+      label=">1200 words with 1 shot flags",
+    )
+    .to_equal(true)
+    s
+    .expect(
+      has_ui_shot_finding(over_1200_two_shots),
+      label=">1200 words with 2 shots passes",
+    )
+    .to_equal(false)
   })
 }

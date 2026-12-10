@@ -298,6 +298,11 @@ rules:
           regex.match("!\\[[^\\]]*\\]\\([^\\)]+\\)", no_inline)
         }
 
+        has_kind("image") if {
+          no_inline := regex.replace(cleaned, "`[^`\\n]+`", "")
+          regex.match("(?i)<img\\b[^>]*>", no_inline)
+        }
+
         p4b := "(?ms)^ {0,3}````+[^\\n]*\\n(?:.*?\\n)? {0,3}````+[ \\t]*$"
         p4t := "(?ms)^ {0,3}~~~~+[^\\n]*\\n(?:.*?\\n)? {0,3}~~~~+[ \\t]*$"
         blocks4 := array.concat(
@@ -572,7 +577,7 @@ rules:
           words > 1200
         } else := 1
 
-        md_imgs := regex.find_n("!\\[[^\\]]*\\S[^\\]]*\\]\\([^\\)]+\\)", no_inline, -1)
+        md_imgs := regex.find_n("!\\[[^\\]\\n]*[^\\]\\s][^\\]\\n]*\\]\\([^\\)\\n]+\\)", no_inline, -1)
         html_imgs := regex.find_n("(?i)<img\\b[^>]*>", no_inline, -1)
         shot_count := count(md_imgs) + count(html_imgs)
 

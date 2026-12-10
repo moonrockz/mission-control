@@ -256,3 +256,80 @@ test "user-docs pack scores ui-no-shots defect fixture via PolicyRoot" {
     .to_equal(Some(("90", @scoring.Grade::A)))
   })
 }
+
+///|
+test "user-docs pack enforces UI screenshot boundaries and multiline HTML img via PolicyRoot" {
+  let plan = load_user_docs_plan()
+  fn long_ui_body(extra_words : Int32, shots : Int32) -> String {
+    let sb = StringBuilder()
+    sb.write_string(
+      "---\ntype: Guide\ntitle: Long UI\nsummary: Long UI guide.\nhas_ui: true\n---\n# Long UI\n\n## Part One\n\n",
+    )
+    if shots >= 1 {
+      sb.write_string("![First view](/assets/one.png)\n\n")
+    }
+    if shots >= 2 {
+      sb.write_string("![Second view](/assets/two.png)\n\n")
+    }
+    sb.write_string("## Part Two\n\n")
+    for idx in 0..<extra_words {
+      if idx > 0 && idx % 60 == 0 {
+        sb.write_string("\n\n- item\n\n")
+      }
+      sb.write_string("word ")
+    }
+    sb.write_string("\n")
+    sb.to_string()
+  }
+  let kb = @okf.discover(
+    @okf.DocumentSet::of_texts([
+      ("index.md", "---\nokf_version: \"0.3\"\n---\n# UI Boundary Tests\n"),
+      (
+        "three-terms.md", "---\ntype: Guide\ntitle: Three\nsummary: Three terms.\n---\n# Three\n\nOpen the sidebar, click the button, and inspect the tab.\n",
+      ),
+      (
+        "four-terms.md", "---\ntype: Guide\ntitle: Four\nsummary: Four terms.\n---\n# Four\n\nOpen the sidebar, click the button, inspect the tab, and open the drawer.\n",
+      ),
+      (
+        "tag-ui.md", "---\ntype: Guide\ntitle: Tag UI\nsummary: Tagged UI.\ntags:\n- ui\n---\n# Tag UI\n\nShort guide without screenshots.\n",
+      ),
+      (
+        "multiline-img.md", "---\ntype: Guide\ntitle: HTML Img\nsummary: Multiline img.\nhas_ui: true\n---\n# HTML Img\n\n<img\n  src=\"/assets/home.png\"\n  alt=\"Home\">\n",
+      ),
+      ("over-1200-one.md", long_ui_body(1210, 1)),
+      ("over-1200-two.md", long_ui_body(1210, 2)),
+    ]),
+  )
+  let (report, _, _) = score_bundle_docs(plan, kb)
+  fn flagged(doc_path : String) -> Bool {
+    report
+    .findings()
+    .iter()
+    .any(f => {
+      f.rule.to_string() == "user-docs-ui-needs-screenshots" &&
+      (match f.subject {
+        InBundle(_, p) => p.to_string() == doc_path
+        _ => false
+      })
+    })
+  }
+  @expect.expect_all(s => {
+    s
+    .expect(flagged("/three-terms.md"), label="3 UI terms do not flag")
+    .to_equal(false)
+    s.expect(flagged("/four-terms.md"), label="4 UI terms flag").to_equal(true)
+    s.expect(flagged("/tag-ui.md"), label="tags:\\n- ui flags").to_equal(true)
+    s
+    .expect(flagged("/multiline-img.md"), label="multiline <img> clears rule")
+    .to_equal(false)
+    s
+    .expect(flagged("/over-1200-one.md"), label=">1200 words with 1 shot flags")
+    .to_equal(true)
+    s
+    .expect(
+      flagged("/over-1200-two.md"),
+      label=">1200 words with 2 shots clears",
+    )
+    .to_equal(false)
+  })
+}

@@ -61,7 +61,7 @@ Both engines use the same definitions so scores agree on identical Markdown inpu
 - **Body words:** All words in the Markdown body outside fenced code blocks (including headings, lists, tables, blockquotes, and prose paragraphs).
 - **Prose paragraph:** A contiguous run of non-blank lines outside fenced code blocks whose lines are not ATX headings (`#`), setext underlines, list items (`- `, `* `, `+ `, `1. `), table rows (`|`), blockquotes/callouts (`>`), horizontal rules (`---`, `***`, `___`), standalone Markdown images (`![...](...)`), or HTML comment lines.
 - **Structural breaker:** Any heading, fenced code block, table, list, blockquote/callout, standalone image, or thematic break (`---` / `***` / `___`) that breaks consecutive prose paragraphs.
-- **Visual/structural element kinds (6 distinct kinds):** (1) `table`, (2) `list` (bulleted or numbered), (3) `callout-or-quote` (blockquote or GitHub alert `> [!NOTE]`/`TIP`/`IMPORTANT`/`WARNING`/`CAUTION`), (4) `code-block` (fenced block whose info string is not `mermaid` or `layers`), (5) `diagram` (`mermaid` or `layers` fenced block), and (6) `image` (Markdown image `![...](...)`).
+- **Visual/structural element kinds (6 distinct kinds):** (1) `table`, (2) `list` (bulleted or numbered), (3) `callout-or-quote` (blockquote or GitHub alert `> [!NOTE]`/`TIP`/`IMPORTANT`/`WARNING`/`CAUTION`), (4) `code-block` (fenced block whose info string is not `mermaid` or `layers`), (5) `diagram` (`mermaid` or `layers` fenced block), and (6) `image` (Markdown image `![...](...)` or HTML `<img>`).
 
 #### Shared core rules
 
