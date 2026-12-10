@@ -87,6 +87,10 @@ let tools_version_files : Array[(String, String)] = [
     "tests/openspec-ext-fixtures/openspec/extensions.lock.json", "\"version\": \"",
   ),
   ("tests/moon.mod", "\"moonrockz/mission-control-tools@"),
+  (
+    "tests/bundle-fixtures/moonrockz-design/openspec/extensions.lock.json", "\"version\": \"",
+  ),
+  ("tests/bundle-fixtures/factory/.config/factory.lock.json", "\"version\": \""),
 ]
 
 ///|
@@ -794,19 +798,15 @@ async test "set-tools to a new version keeps the tools tests green" {
     ] {
     copy_tree("\{repo}/\{dir}", "\{copy}/\{dir}")
   }
-  @fs.mkdir("\{copy}/tests/openspec-ext-fixtures/openspec", recursive=true)
-  @fs.write_file(
-    "\{copy}/tests/openspec-ext-fixtures/openspec/extensions.lock.json",
-    read_text(
-      "\{repo}/tests/openspec-ext-fixtures/openspec/extensions.lock.json",
-    ),
-  )
-  // Only the manifest of the `tests` module: `set-tools` changes its import of the tools module.
-  // The copy is not a member of the workspace, so the test does not build the module.
-  @fs.write_file(
-    "\{copy}/tests/moon.mod",
-    read_text("\{repo}/tests/moon.mod"),
-  )
+  // `set-tools` writes the version into each fixture lock and `tests/moon.mod`, so the copy has them.
+  for entry in tools_version_files {
+    let path = entry.0
+    guard path.has_prefix("tests/") && path.rev_find("/") is Some(slash) else {
+      continue
+    }
+    @fs.mkdir("\{copy}/\{path[:slash]}", recursive=true, allow_exist=true)
+    @fs.write_file("\{copy}/\{path}", read_text("\{repo}/\{path}"))
+  }
   @fs.write_file(
     "\{copy}/moon.work",
     "members = [\n  \"./pkgs/numerics\",\n  \"./pkgs/contracts\",\n  \"./pkgs/factory\",\n  \"./apps/openspec-ext\",\n  \"./apps/tools\",\n]\n",
@@ -822,7 +822,8 @@ async test "set-tools to a new version keeps the tools tests green" {
   let (code, out, err) = @process.collect_output(
     "moon",
     [
-      "test", "apps/tools", "apps/tools/converge", "apps/tools/converge/git", "--target",
+      "test", "apps/tools", "apps/tools/commands", "apps/tools/factory_bundle",
+      "apps/tools/converge", "apps/tools/converge/git", "--target",
       "wasm",
     ],
     cwd=copy,
@@ -831,5 +832,59 @@ async test "set-tools to a new version keeps the tools tests green" {
     fail(
       "the tools tests fail after set-tools 0.98.7:\n\{out.text()}\n\{err.text()}",
     )
+  }
+}
+
+///|
+/// The packages under `root` that have test files, by their path from the repository root.
+async fn tested_packages(repo : String, root : String) -> Array[String] {
+  let found = []
+  let names = @fs.readdir("\{repo}/\{root}", sort=true)
+  if names.iter().any(name => name.has_suffix("_test.mbt") || name.has_suffix("_wbtest.mbt")) {
+    found.push(root)
+  }
+  for name in names {
+    if name == "_build" || name == ".mooncakes" || name.has_prefix(".") {
+      continue
+    }
+    let path = "\{root}/\{name}"
+    if @fs.kind("\{repo}/\{path}") is Directory {
+      found.push_iter(tested_packages(repo, path).iter())
+    }
+  }
+  found
+}
+
+///|
+/// `moon test <path>` does not test the packages under the path, so the release workflow names
+/// each package of the tools CLI and of the OpenSpec extension in its test step.
+async test "the release workflow tests each package of the tools CLI that has tests" {
+  let repo = ".."
+  let workflow = read_text("\{repo}/.github/workflows/release-tools.yml")
+  // Each `moon test` command, with its continuation lines, as words.
+  let steps : Array[Array[String]] = []
+  let mut open = false
+  for line in workflow.split("\n") {
+    let text = line.trim().to_owned()
+    if text.has_prefix("moon test ") {
+      steps.push([])
+      open = true
+    }
+    if open {
+      steps[steps.length() - 1].push_iter(
+        text.split(" ").map(word => word.to_owned()).filter(word => word != "\\"),
+      )
+      open = text.has_suffix("\\")
+    }
+  }
+  @expect.expect(steps.length()).to_equal(2)
+  let packages = [
+    ..tested_packages(repo, "apps/openspec-ext"),
+    ..tested_packages(repo, "apps/tools"),
+    "tests/openspec-ext-acceptance", "tests/tools-bundle-acceptance", "tests/tools-bundle-laws",
+  ]
+  for words in steps {
+    let missing = packages.filter(name => !words.contains(name))
+    @expect.expect(missing).to_equal([])
   }
 }

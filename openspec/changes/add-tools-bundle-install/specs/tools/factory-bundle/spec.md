@@ -145,7 +145,7 @@ WHEN a user runs `mission-control-tools factory check --bundle`, the lock record
 - **THEN** the command prints `mission-control-tools factory: Bundle drift: <path> differs from mission-control-tools <version>` and exits with 1
 
 ### Requirement: Factory check problems
-The tools CLI SHALL report each problem of a factory check on one line of standard error after `mission-control-tools factory: `, in the order lock, managed files by path, and SHALL use these texts: `Missing file: <path>`, `Unsupported factory lock`, `Unexpected factory file set`, `Missing digest: <path>`, `Drift: <path>`, the line-endings text, the tool-version text and the bundle-drift text.
+The tools CLI SHALL report each problem of a factory check on one line of standard error after `mission-control-tools factory: `, in the order lock, managed files by path, and SHALL use these texts: `Missing file: <path>`, `Unsupported factory lock`, `Unexpected factory file set`, `Drift: <path>`, the line-endings text, the tool-version text and the bundle-drift text.
 
 #### Scenario: Edited skill
 - **WHEN** a user edits `.agents/skills/<skill>/SKILL.md` of the bundle
@@ -171,7 +171,7 @@ WHEN a user adds `--json` to `factory check`, the tools CLI SHALL print one JSON
 - **THEN** standard output is a JSON object with `"ok": false` and one problem with the code `drift` and the path of the file, and the exit code is 1
 
 ### Requirement: Factory problem codes
-The tools CLI SHALL use the problem codes `missing-file`, `unsupported-lock`, `file-set`, `missing-digest`, `drift`, `line-endings`, `tool-version`, `bundle-drift` and `error` in the factory JSON check report.
+The tools CLI SHALL use the problem codes `missing-file`, `unsupported-lock`, `file-set`, `drift`, `line-endings`, `tool-version`, `bundle-drift` and `error` in the factory JSON check report.
 
 #### Scenario: Unreadable repository as JSON
 - **WHEN** a user runs `mission-control-tools factory check --json --repo /no/such/repo`

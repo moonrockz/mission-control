@@ -56,16 +56,18 @@ The engine is a new pure package `moonrockz/openspec-ext/bundle`. Its types:
 | Type | Meaning |
 | --- | --- |
 | `BundleName` | A parsed name: `html-design`, `moonrockz-design` or `factory`. |
-| `ManagedPath` | A repository-relative path with `/` between its segments. The custom constructor refuses an empty text, an empty segment (so also a `/` at the start or at the end), a segment `.` or `..`, and the characters `\`, `:`, NUL, carriage return and line feed. Each path of a bundle and each key of `files` in a lock is parsed into it once, at the boundary. |
+| `ManagedPath` | A repository-relative path with `/` between its segments. The custom constructor refuses an empty text, an empty segment (so also a `/` at the start or at the end), a segment `.` or `..`, Windows-illegal or control characters (`<`, `>`, `:`, `"`, `|`, `?`, `*`, `\`, and control chars), segments ending with a space or a dot, Windows reserved device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`..`COM9`, `COM¹`..`COM³`, `LPT1`..`LPT9`, `LPT¹`..`LPT³`, bare or before the first `.`), and any `.git*` segment (case-insensitive) other than `.github`. Each path of a bundle and each key of `files` in a lock is parsed into it once, at the boundary. |
 | `ManagedFile` | A `ManagedPath` and its bytes. |
 | `Bundle` | The name, the managed files of one selection in the order of the bundle (ENG-4), and the set of known paths: each path that the bundle manages for any selection in this release or managed in an earlier release. |
-| `LockLayout` | Data: the lock path, the format number, the name key (`extension` or `bundle`), whether the lock has a `selection` object, and the file set of a snapshot check (`FixedSet` for the OpenSpec layout, `LockedFiles` for the factory layout, CHK-1). It has no message text. |
-| `BundleLock` | A parsed lock: the bundle name, the `Tool`, the selection (an ordered map of keys to values, with each key and agent id that this version does not know kept as unknown) and the digests by `ManagedPath`. |
+| `LockLayout` | Data: the lock path, the format number, the name key (`extension` or `bundle`), whether the lock has a `selection` object, the required selection keys (`agents` for the factory layout), and the file set of a snapshot check (`FixedSet` for the OpenSpec layout, `LockedFiles` for the factory layout, CHK-1). It has no message text. |
+| `Selection` | Ordered key-to-values map with unique keys enforced at construction (`SelectionError::DuplicateKey`). |
+| `LockTarget` | Validated `(LockLayout, Bundle, Selection)` triple that enforces layout/bundle name agreement and layout selection rules (`TargetError`), including that every written key and value is known to the layout, so `lock_text` cannot emit a lock that `read_lock` or a same-version bundle check rejects. |
+| `BundleLock` | A parsed lock: the bundle name, the `Tool`, the selection (with each key and agent id that this version does not know kept as unknown) and the digests by `ManagedPath`. |
 | `InstallPlan` | The files to write, the files to delete and the lock text. |
 | `Refusal` | A closed union: `LocalEdit`, `LineEndings`, `EditedRetired`, `UnknownLockedPath`, `UnsupportedLock`, `UnknownSelection` (a key or an agent id), `SchemaChange`, `FirstInstallNeedsAgents`. |
 | `Problem` | A closed union of check problems with structured data: a `code`, an optional `ManagedPath` and the values of the message. It has no text. Each caller formats the text: the root package of `openspec-ext` for the OpenSpec bundles (`Extension drift:`, `Unsupported extension lock`, `openspec install`), and `apps/tools` for the factory bundle (`Drift:`, `Unsupported factory lock`, `factory install`). So the engine has no factory text. |
 
-`plan_install(bundle, previous, current)` takes the bundle, the parsed previous lock and a function that gives the bytes of a path (`None` for no file). It returns `InstallPlan` or `Refusal`. `check(layout, bundle, lock_text, current, level)` returns the problems in report order (CHK-1). Both read no file.
+`plan_install(target, tool, previous, current)` takes the validated `LockTarget`, the tool, the parsed previous lock and a function that gives the bytes of a path (`None` for no file). It returns `InstallPlan` or `Refusal`. `check(layout, bundle, expected, lock, file, level)` returns the problems in report order (CHK-1). Both read no file. `check_reads` derives its read list from the same lock decision as `check`, so an unsupported lock (including an unknown selection key or unknown agent at the same tool version) reads no locked file.
 
 A lock key that does not parse into `ManagedPath` makes the whole lock unsupported: `UnsupportedLock` in an install and the `unsupported-lock` problem in a check. The engine then asks for no file at that key. The refusals that come from the lock (`UnsupportedLock`, `UnknownSelection`) come before each refusal that comes from a file.
 
@@ -84,9 +86,9 @@ For the factory bundle, the known paths are the canonical files and the wrappers
 
 ### ENG-3. The order of the writes and the path guard
 
-The host applies a plan in the order of `host.install` today: create directories, write each file whose bytes differ, write the config when it changes (OpenSpec bundles only), delete retired files, then write the lock to `<lock>.next` and rename it. A failed write leaves the previous lock, so a second run makes the same decisions.
+The host applies a plan in the order of `host.install` today: create directories one segment at a time (`recursive=false`, inspecting each segment, requiring existing segments to be directories, and re-checking on creation races), write each file whose bytes differ atomically through a fresh prefixed sibling temporary file (`.mc-tmp-<attempt>-<leaf>`, `CreateNew`) and `@fs.rename(..., replace=true)`, write the config when it changes (OpenSpec bundles only: updating an existing regular file in place with `TruncateExisting` to preserve POSIX mode bits, or creating a missing file atomically), delete retired files, then write the lock through `<lock>.next` (`CreateNew`) and an atomic rename. A failed write re-guards its temporary path before removing it (so cleanup never follows a symlinked parent) and leaves the managed file and previous lock intact, so a second run succeeds without `LocalEdit`.
 
-The guard is one host function for install and check. It inspects each directory and the file of a path without following a link, and runs before each read, write and delete of a managed path, a locked path, the config path, the lock path and `<lock>.next`. It fails closed: only `ENOENT` means that a part does not exist; each other error stops the command with `Cannot inspect <path>: <reason>`. This is the rule of `verify_no_symlink_components` in `apps/tools/factory_host.mbt`; `safe_path` in `apps/openspec-ext/host/install.mbt` swallows each error and reads a retired file before its guard, and the generic host replaces it. A retired path that the previous lock does not record is not inspected and not read, so a linked `scripts/` folder of a consumer does not stop an install that retires nothing (the existing acceptance test of that case stays). In a check, a link gives `Refusing symlink path: <path>` and exit code 1, and the JSON report has one problem with the code `error`.
+The guard is one host function for install and check, using platform-aware path joins (`\` on Windows and for extended-length `\\?\...` roots; `/` on POSIX). It inspects each directory and the leaf of a path without following a link, runs in preflight for early diagnostics, and runs again directly before every directory segment creation, read, sibling temp-file creation, destination rename, delete, and lock commit. Reads open the file with `@fs.open(..., mode=ReadOnly)`, check that `file.kind()` is not `SymLink`, and close the handle via `defer`. The guard fails closed: only `ENOENT` means that a part does not exist; each other error stops the command with `Cannot inspect <path>: <reason>`. A retired path that the previous lock does not record is not inspected and not read, so a linked `scripts/` folder of a consumer does not stop an install that retires nothing (the existing acceptance test of that case stays). In a check, a link gives `Refusing symlink path: <path>` and exit code 1, and the JSON report has one problem with the code `error`.
 
 ### ENG-4. The order of the files
 
@@ -252,7 +254,19 @@ Alternative: normalize line endings before the comparison. Rejected: then a file
 
 The scenarios of the delta `tools/factory-bundle` are tests of `apps/tools` and `apps/tools/factory_bundle`, one test for each scenario with the name of the scenario, in temporary directories. They are not in `tests/`, because `tests/moon.mod` does not import `moonrockz/mission-control-tools`, and `scripts/versions.mbtx` keeps the tools family apart from the imports of the main family. `tests/tools-bundle-acceptance` has the Gherkin scenarios of `moonrockz-design` and of the engine with a test factory layout that it builds from `openspec-ext/bundle`. Each command that runs tests names each package, because `moon test <path>` does not test sub-packages; `.github/workflows/release-tools.yml` names the new packages in its test step.
 
-The public API of `moonrockz/openspec-ext` changes only by addition: the variant `LineEndings(BundleFile)` of `Problem`, the variant `LineEndings(BundleFile)` and `CannotInspect(String)` of `InstallError`, and the new package `bundle`. A new variant breaks an exhaustive `match` of a user of the module, so the highlights of the next release of the main family name it. `moon info` shows the change in `pkg.generated.mbti`, and the review of the integration pull request reads that diff.
+The public API of `moonrockz/openspec-ext` changes only by addition (matched against `pkg.generated.mbti` via `moon info`):
+
+- New package `moonrockz/openspec-ext/bundle` (pure install engine, layouts, `ManagedPath`, `Selection`, `LockTarget`, `plan_install`, `check`, `check_reads`, `lock_refusal`, `lock_text`, `read_lock`, `parse_lock`).
+- Root package `moonrockz/openspec-ext`:
+  - Additive variant `Problem::LineEndings(BundleFile)`.
+  - Multi-schema types: `SchemaName` (`HtmlDesign`, `MoonrockzDesign`, `parse`, `text`) and `SchemaProblem` (`Found(@bundle.Problem)`, `MissingConfig`, `WrongSchema(SchemaName)`, `code`, `message`, `path`).
+  - Multi-schema functions: `schema_bundle`, `schema_config`, `configure_schema`, `checked_schema`, `installed_schema`, `check_schema`, `schema_refusal_message`, `line_endings_message(@bundle.ManagedPath)`, `lock_error_of(@bundle.LockError)`.
+- Host package `moonrockz/openspec-ext/host`:
+  - Additive variants of `InstallError`: `LineEndings(BundleFile)`, `CannotInspect(String)`, `Refused(@bundle.Refusal, @bundle.Tool)`, `SchemaCheckFailed(Array[@extension.SchemaProblem])`.
+  - Generic host functions and types: `install_bundle`, `Choice`, `check_bundle`, `BundleReport` (`root`, `problems`).
+  - Multi-schema host functions and types: `install_schema`, `check_schema`, `SchemaReport` (`root`, `schema`, `problems`), `setup_schema`, `setup_schema_with`.
+
+A new variant of `Problem` or `InstallError` breaks an exhaustive `match` of a user of the module, so the highlights of the next release of the main family name it. `moon info` shows the exact diff in `pkg.generated.mbti`, and the review of the integration pull request reads that diff.
 
 ### REL-1. Versions, line endings and generated files
 
@@ -281,6 +295,13 @@ The smoke checks of this change extend `scripts/smoke-tools.mbtx` and run as the
 | Installed fixtures | `tests/bundle-fixtures/moonrockz-design`, `tests/bundle-fixtures/factory` | `mise run openspec:check` and `mise run factory:bundle:check` compare the binary with an installed copy |
 | Release smoke | `scripts/smoke-tools.mbtx` | the real binary on Linux, macOS and Windows, with a `PATH` that has no MoonBit command (REL-2) |
 
+### TST-2. Compiler contracts and formal proofs
+
+Per `CODING_STANDARDS.md` §5:
+
+- `declare`: Not used. `moon info` generates `pkg.generated.mbti` for `apps/openspec-ext`, `bundle`, `host`, `apps/tools`, `commands`, and `factory_bundle`; `moon check --deny-warn`, `moon info` diffs during review, and `mise run validate` provide the checked guarantees, so separate `declare` stubs would only duplicate `.mbti`.
+- `moon prove`: Not used for this change. The core invariants (`ManagedPath` segment validation, `LockTarget` write-then-parse round-trip, retirement bounds, cross-version check levels, and 0.2.0 differential equivalence) operate over `String`, `Bytes`, `Json`, and SHA-256 digests, which cannot be discharged by the current verifier without axiomatizing string, JSON, and hash codecs. Smart constructors (`ManagedPath`, `Selection`, `LockTarget`), deterministic QuickCheck laws across all four targets (`tests/tools-bundle-laws`), and Gherkin acceptance tests (`tests/tools-bundle-acceptance`) carry those obligations directly.
+
 ## Risks / Trade-offs
 
 | Risk | Mitigation |
@@ -292,6 +313,8 @@ The smoke checks of this change extend `scripts/smoke-tools.mbtx` and run as the
 | The factory bundle of wave A is small, and wave B changes its shape. | LOCK-2 keeps the format open for new files and selection keys, and a law with lock fixtures of each release protects the retirement. |
 | `moonrockz/openspec-ext` now contains a factory lock layout. | `LockLayout` is data, and `Problem` has no text; the factory content, its defaults and its messages stay in `apps/tools`. |
 | A crafted lock reads or deletes a file outside the repository. | `ManagedPath` parses each lock key, and the guard fails closed before each read, write and delete (ENG-1, ENG-3). |
+| Kernel-level TOCTOU symlink race during file open. | `moonbitlang/async/fs` does not expose `O_NOFOLLOW` on `open()`, so kernel-level TOCTOU immunity is bounded by the runtime. The host closes every userspace gap by re-running the symlink guard directly before each read, segment `mkdir(recursive=false)`, sibling temp file creation (`CreateNew`), temp-file cleanup, destination rename, delete, and lock commit, and checks `file.kind()` after opening reads. |
+| Replacing an existing consumer-owned file (`choice.writes`, such as `openspec/config.yaml`) via temp+rename resets custom POSIX permissions (such as `0600`) to `0644`, because `moonbitlang/async/fs` does not expose `stat.st_mode`. | For `choice.writes`, when the destination already exists as a non-directory file after guarding, the host updates it in place (`WriteOnly`, `TruncateExisting`) so existing POSIX permissions stay intact, and uses atomic sibling-temp creation when the file is missing. Because `moonbitlang/async/fs` has no `O_NOFOLLOW`, a leaf swapped for a symlink between guard and open (or a pre-existing hard link or FIFO) shares the same kernel-level TOCTOU window accepted above. Managed files (`plan.writes()`) and lock files keep atomic sibling-temp-plus-rename writes so an interrupted write never triggers `LocalEdit` or corrupts a lock. |
 | A new tool version breaks the check of each consumer on the old version. | CHK-1: a moved pin gives one `tool-version` line, and cross-version laws cover it. |
 
 ## Migration Plan

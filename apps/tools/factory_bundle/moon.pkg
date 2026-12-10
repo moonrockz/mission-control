@@ -1,0 +1,15 @@
+import {
+  "moonrockz/openspec-ext" @extension,
+  "moonrockz/openspec-ext/bundle",
+  "moonbitlang/core/encoding/utf8",
+}
+
+import {
+  "moonbit-community/yaml",
+  "moonrockz/mission-control-contracts" @contracts,
+} for "wbtest"
+
+// The factory bundle is pure. It builds and tests on wasm and native, the targets of the tools CLI
+// module, whose host packages have no JS or wasm-gc backend.
+
+supported_targets = "wasm+native"

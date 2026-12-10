@@ -3,6 +3,7 @@ import {
   "moonbitlang/async@0.22.10",
   "moonbitlang/async@0.22.10/fs",
   "moonbitlang/async@0.22.10/process",
+  "moonbitlang/async@0.22.10/types",
   "moonbitlang/core/env",
 }
 ----
@@ -157,6 +158,91 @@ fn isolated_git_env(
 }
 
 ///|
+/// The names of the MoonBit commands. The bundle checks run with no directory on the path that has
+/// one of them, so that they prove that the binary needs no MoonBit toolchain.
+let moon_programs : Array[String] = ["moon", "moon.exe", "moonx", "moonx.exe"]
+
+///|
+/// The name and the value of the path variable. Windows ignores the case of the name, so `Path`
+/// is the path variable there.
+fn path_variable(
+  env : Map[String, String],
+  windows~ : Bool,
+) -> (String, String)? {
+  for name, value in env {
+    if name == "PATH" || (windows && name.to_upper() == "PATH") {
+      return Some((name, value))
+    }
+  }
+  None
+}
+
+///|
+/// True for the absolute path of a folder: `/a`, `C:\a` or `\\server\share`.
+/// Each script that looks for a program in the folders of a `PATH` keeps this
+/// copy of the two functions, and `scripts/test-scripts.mbtx` checks that the
+/// copies are equal.
+fn is_absolute(path : String) -> Bool {
+  path
+  is (['/', ..] | ['\\', '\\', ..] | ['A'..<='Z' | 'a'..<='z', ':', '\\', ..])
+}
+
+///|
+/// The folders of a `PATH`. The text of a folder that is not absolute is for the working directory, and a program
+/// there is not the one that the user means.
+fn path_folders(text : String, platform : @types.Platform) -> Array[String] {
+  let separator = if platform is Windows { ";" } else { ":" }
+  text
+  .split(separator)
+  .map(folder => folder.trim(chars="\"").to_owned())
+  // On Windows `/a` is for the drive of the working directory.
+  .filter(folder => {
+    is_absolute(folder) && (folder is ['/', ..]) != (platform is Windows)
+  })
+  .collect()
+}
+// End of the folders of a PATH.
+
+///|
+/// The path value without each directory that `has_moon` names, with the remaining absolute
+/// directories in their order. Empty POSIX entries (which mean the working directory) are excluded
+/// and quoted Windows directories are unquoted before checking.
+fn path_without_moon(
+  value : String,
+  platform~ : @types.Platform,
+  has_moon~ : (String) -> Bool,
+) -> String {
+  path_folders(value, platform)
+  .filter(entry => !has_moon(entry))
+  .join(if platform is Windows { ";" } else { ":" })
+}
+
+///|
+/// The environment of the bundle checks: `env` with a path that has no MoonBit command.
+async fn env_without_moon(
+  env : Map[String, String],
+  platform : @types.Platform,
+) -> Map[String, String] {
+  guard path_variable(env, windows=platform is Windows) is Some((name, value)) else {
+    return env
+  }
+  let with_moon = []
+  for entry in path_folders(value, platform) {
+    for program in moon_programs {
+      if @fs.exists("\{entry}/\{program}") {
+        with_moon.push(entry)
+        break
+      }
+    }
+  }
+  let out = env.copy()
+  out[name] = path_without_moon(value, platform~, has_moon=entry => {
+    with_moon.contains(entry)
+  })
+  out
+}
+
+///|
 async fn must_run(
   program : String,
   args : Array[String],
@@ -241,7 +327,38 @@ async fn main {
     ),
   )
 
-  // 2. Real-binary factory write, brief, sync, and fresh-clone adoption round-trip
+  // 2. The bundles in a new Git repository, with no MoonBit command on the path
+  let platform = @async.platform
+  let bare_env = env_without_moon(env, platform)
+  ignore(must_run("git", ["--version"], bare_env))
+  guard path_variable(bare_env, windows=platform is Windows)
+    is Some((_, bare_path)) else {
+    eprintln("The environment has no PATH variable")
+    ExitCode::Failure.exit()
+    return
+  }
+  for entry in path_folders(bare_path, platform) {
+    for program in moon_programs {
+      if @fs.exists("\{entry}/\{program}") {
+        eprintln("\{entry}/\{program} is still on the path of the bundle checks")
+        ExitCode::Failure.exit()
+        return
+      }
+    }
+  }
+  let consumer = "\{tmp}/consumer"
+  ignore(must_run("git", ["init", "-b", "main", consumer], bare_env))
+  for
+    args in [
+      ["openspec", "install", "--schema", "moonrockz-design", consumer],
+      ["openspec", "check", "--bundle", consumer],
+      ["factory", "install", "--agents", "all", "--repo", consumer],
+      ["factory", "check", "--bundle", "--repo", consumer],
+    ] {
+    println(must_run(parsed.binary, args, bare_env).trim())
+  }
+
+  // 3. Real-binary factory write, brief, sync, and fresh-clone adoption round-trip
   let remote_bare = "\{tmp}/remote.git"
   let repo_a = "\{tmp}/repo-a"
   let repo_b = "\{tmp}/repo-b"
@@ -358,4 +475,63 @@ test "isolated_git_env strips local Git vars and pins empty global config" {
   assert_eq(env.get("git_index_file"), None)
   assert_eq(env.get("GIT_CONFIG_NOSYSTEM"), Some("1"))
   assert_eq(env.get("GIT_CONFIG_GLOBAL"), Some("/tmp/empty.gitconfig"))
+}
+
+///|
+test "path_variable finds PATH, and Path only on Windows" {
+  let env : Map[String, String] = Map([("Path", "C:\\Windows"), ("HOME", "/h")])
+  assert_eq(path_variable(env, windows=true), Some(("Path", "C:\\Windows")))
+  assert_eq(path_variable(env, windows=false), None)
+  let posix : Map[String, String] = Map([("PATH", "/usr/bin")])
+  assert_eq(path_variable(posix, windows=false), Some(("PATH", "/usr/bin")))
+}
+
+///|
+test "path_without_moon removes the MoonBit directories and keeps the order" {
+  let moon_dirs = ["/home/u/.moon/bin", "C:\\Users\\u\\.moon\\bin"]
+  let has_moon = (entry : String) => moon_dirs.contains(entry)
+  assert_eq(
+    path_without_moon(
+      "/usr/local/bin:/home/u/.moon/bin:/usr/bin:/bin",
+      platform=Linux,
+      has_moon~,
+    ),
+    "/usr/local/bin:/usr/bin:/bin",
+  )
+  // macOS uses the same separator as Linux.
+  assert_eq(
+    path_without_moon(
+      "/opt/homebrew/bin:/home/u/.moon/bin",
+      platform=MacOS,
+      has_moon~,
+    ),
+    "/opt/homebrew/bin",
+  )
+  // Empty POSIX entries (working directory) and relative entries are excluded.
+  assert_eq(
+    path_without_moon(
+      ":/usr/local/bin::./local:/home/u/.moon/bin:/usr/bin:",
+      platform=Linux,
+      has_moon~,
+    ),
+    "/usr/local/bin:/usr/bin",
+  )
+  // On Windows `:` is part of a drive name, so only `;` separates the directories.
+  assert_eq(
+    path_without_moon(
+      "C:\\Windows;C:\\Users\\u\\.moon\\bin;C:\\Program Files\\Git\\cmd",
+      platform=Windows,
+      has_moon~,
+    ),
+    "C:\\Windows;C:\\Program Files\\Git\\cmd",
+  )
+  // Quoted Windows directories are unquoted before matching and excluding MoonBit.
+  assert_eq(
+    path_without_moon(
+      "\"C:\\Windows\";\"C:\\Users\\u\\.moon\\bin\";\"C:\\Program Files\\Git\\cmd\"",
+      platform=Windows,
+      has_moon~,
+    ),
+    "C:\\Windows;C:\\Program Files\\Git\\cmd",
+  )
 }

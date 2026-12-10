@@ -37,8 +37,7 @@ pub fn RepositoryPath::text(self : RepositoryPath) -> String {
 /// The tool that writes and checks a lock: a module name `owner/name` and its version.
 #derive(Eq)
 pub struct Tool {
-  priv module_name : String
-  priv version : @contracts.Version
+  priv inner : @bundle.Tool
 }
 
 ///|
@@ -51,40 +50,31 @@ pub fn Tool::Tool(
   module_name : String,
   version : @contracts.Version,
 ) -> Tool raise ExtensionError {
-  let parts = module_name.split("/").map(p => p.to_owned()).collect()
-  let valid_part = (part : String) => {
-    !part.is_empty() &&
-    part
-    .iter()
-    .all(c => (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-')
+  let inner = @bundle.Tool(module_name, version) catch {
+    _ =>
+      raise InvalidTool(
+        "Tool module must be owner/name with lower-case letters, digits and -: \{module_name}",
+      )
   }
-  guard parts.length() == 2 && parts.iter().all(valid_part) else {
-    raise InvalidTool(
-      "Tool module must be owner/name with lower-case letters, digits and -: \{module_name}",
-    )
-  }
-  { module_name, version, }
+  { inner, }
 }
 
 ///|
 /// The module name, such as `moonrockz/mission-control-tools`.
 pub fn Tool::module_name(self : Tool) -> String {
-  self.module_name
+  self.inner.module_name()
 }
 
 ///|
 /// The last part of the module name, which is also the executable name.
 pub fn Tool::name(self : Tool) -> String {
-  match self.module_name.rev_find("/") {
-    Some(i) => self.module_name[i + 1:].to_owned()
-    None => self.module_name
-  }
+  self.inner.name()
 }
 
 ///|
 /// The version of the tool.
 pub fn Tool::version(self : Tool) -> @contracts.Version {
-  self.version
+  self.inner.version()
 }
 
 ///|
@@ -242,83 +232,76 @@ pub impl Show for LockError with fn output(self, logger) {
 pub extend LockError with Show::{output, to_string}
 
 ///|
-fn string_field(
-  fields : Map[String, Json],
-  name : String,
-) -> String raise LockError {
-  match fields.get(name) {
-    Some(String(text)) => text
-    _ => raise MissingField(name)
+/// The lock error of the public API for a lock error of the install engine. A key of `files` that
+/// is not a managed path makes the `files` field not valid.
+fn lock_error(error : @bundle.LockError) -> LockError {
+  match error {
+    Syntax => Syntax
+    MissingField(name) => MissingField(name)
+    UnknownFormat(text) => UnknownFormat(text)
+    WrongName(text) => WrongExtension(text)
+    WrongModule(text) => WrongModule(text)
+    InvalidToolName(text) => InvalidToolName(text)
+    InvalidVersion(text) => InvalidVersion(text)
+    InvalidDigest(path) => InvalidDigest(path)
+    InvalidPath(_) => MissingField("files")
+    InvalidSelection => MissingField("selection")
   }
 }
 
 ///|
-fn locked_files(fields : Map[String, Json]) -> LockedFiles raise LockError {
-  guard fields.get("files") is Some(Object(hashes)) else {
-    raise MissingField("files")
-  }
+fn locked_files_of(lock : @bundle.BundleLock) -> LockedFiles {
   let digests = Map([])
-  for path, value in hashes {
-    guard value is String(text) else { raise InvalidDigest(path) }
-    let parsed = FileDigest(text) catch { _ => raise InvalidDigest(path) }
-    digests.set(path, parsed)
+  for entry in lock.files() {
+    digests.set(entry.0.text(), FileDigest::{ value: entry.1.text(), })
   }
   { digests, }
 }
 
 ///|
-/// Parse lock text at the boundary into a format 1 or a format 2 lock.
+/// Parse lock text at the boundary into a format 1 or a format 2 html-design lock. Each key of
+/// `files` must be a managed path.
 pub fn parse_lock(text : String) -> Lock raise LockError {
-  let json = @json.parse(text) catch { _ => raise Syntax }
-  guard json is Object(fields) else { raise MissingField("format") }
-  let legacy = match fields.get("format") {
-    Some(Number(1.0, ..)) => true
-    Some(Number(2.0, ..)) => false
-    Some(other) => raise UnknownFormat(other.stringify())
-    None => raise MissingField("format")
+  let lock = @bundle.parse_lock(@bundle.openspec_layout(), text) catch {
+    error => raise lock_error(error)
   }
-  let extension = string_field(fields, "extension")
-  guard extension == "html-design" else { raise WrongExtension(extension) }
-  let version = string_field(fields, "version")
-  if legacy {
-    let module_name = string_field(fields, "module")
-    guard module_name == "moonrockz/openspec-ext" else {
-      raise WrongModule(module_name)
-    }
-    Legacy(locked_files(fields))
-  } else {
-    let module_name = string_field(fields, "tool")
-    let parsed = @contracts.Version::Version(version) catch {
-      _ => raise InvalidVersion(version)
-    }
-    let tool = Tool(module_name, parsed) catch {
-      _ => raise InvalidToolName(module_name)
-    }
-    Current(tool, locked_files(fields))
+  guard lock.name() == HtmlDesign else {
+    raise WrongExtension(lock.name().text())
+  }
+  match lock.writer() {
+    Script => Legacy(locked_files_of(lock))
+    WrittenBy(tool) => Current({ inner: tool, }, locked_files_of(lock))
   }
 }
 
 ///|
 /// The format 2 lock that `tool` writes for this bundle.
 pub fn lock_text(tool : Tool) -> String {
-  let hashes : Map[String, Json] = Map([])
-  for file in files() {
-    hashes.set(file.path(), Json(digest(file.content()).text()))
+  let target = @bundle.LockTarget(
+    @bundle.openspec_layout(),
+    html_design_bundle(),
+    @bundle.Selection::empty(),
+  ) catch {
+    error => abort("html-design lock target: \{error}")
   }
-  let lock : Json = {
-    "format": 2,
-    "extension": "html-design",
-    "tool": tool.module_name,
-    "version": tool.version.to_string(),
-    "files": Json(hashes),
-  }
-  lock.stringify(indent=2) + "\n"
+  @bundle.lock_text(target, tool.inner)
 }
 
 ///|
 /// Select html-design while preserving the original config's comments and other values.
 /// Unsupported YAML layouts are refused before any file is written.
 pub fn configure(source : String) -> String raise ExtensionError {
+  configure_schema(source, HtmlDesign)
+}
+
+///|
+/// Select `schema` while preserving the original config's comments and other values.
+/// Unsupported YAML layouts are refused before any file is written.
+pub fn configure_schema(
+  source : String,
+  schema : SchemaName,
+) -> String raise ExtensionError {
+  let name = schema.text()
   let documents = @yaml.Yaml::load_from_string(source) catch {
     _ => raise InvalidConfig("Invalid OpenSpec YAML")
   }
@@ -326,7 +309,7 @@ pub fn configure(source : String) -> String raise ExtensionError {
     [Map(values)] => values.copy()
     _ => raise InvalidConfig("OpenSpec config must be one YAML mapping")
   }
-  if values.get("schema") == Some(@yaml.Yaml::String("html-design")) {
+  if values.get("schema") == Some(@yaml.Yaml::String(name)) {
     return source
   }
   let lines = source.split("\n").map(l => l.to_owned()).collect()
@@ -334,7 +317,7 @@ pub fn configure(source : String) -> String raise ExtensionError {
   for i, line in lines {
     if line.has_prefix("schema:") {
       guard !found else { raise InvalidConfig("Duplicate schema keys") }
-      lines[i] = "schema: html-design" +
+      lines[i] = "schema: \{name}" +
         (if line.has_suffix("\r") { "\r" } else { "" })
       found = true
     }
@@ -348,12 +331,12 @@ pub fn configure(source : String) -> String raise ExtensionError {
       )
     }
     if source.has_prefix("---\n") {
-      "---\nschema: html-design\n" + source[4:].to_owned()
+      "---\nschema: \{name}\n" + source[4:].to_owned()
     } else {
-      "schema: html-design\n" + source
+      "schema: \{name}\n" + source
     }
   }
-  values.set("schema", @yaml.Yaml::String("html-design"))
+  values.set("schema", @yaml.Yaml::String(name))
   let parsed = @yaml.Yaml::load_from_string(result) catch {
     _ => raise InvalidConfig("Cannot safely select schema")
   }
@@ -368,7 +351,13 @@ pub fn configure(source : String) -> String raise ExtensionError {
 ///|
 /// The config that install writes into a repository that has none.
 pub fn initial_config() -> String {
-  "schema: html-design\ngithubCopilot:\n  cloudAgent: false\ncontext: |\n  Follow AGENTS.md and README.md for repository conventions and local tracking.\n"
+  schema_config(HtmlDesign)
+}
+
+///|
+/// The config that an install of `schema` writes into a repository that has none.
+pub fn schema_config(schema : SchemaName) -> String {
+  "schema: \{schema.text()}\ngithubCopilot:\n  cloudAgent: false\ncontext: |\n  Follow AGENTS.md and README.md for repository conventions and local tracking.\n"
 }
 
 ///|
@@ -459,6 +448,8 @@ pub enum Problem {
   Schema
   ToolVersion(recorded~ : Tool, expected~ : Tool)
   BundleDrift(BundleFile, Tool)
+  /// The file differs from its recorded digest only by CRLF in place of LF.
+  LineEndings(BundleFile)
 }
 
 ///|
@@ -474,6 +465,7 @@ pub fn Problem::code(self : Problem) -> String {
     Schema => "schema"
     ToolVersion(..) => "tool-version"
     BundleDrift(_, _) => "bundle-drift"
+    LineEndings(_) => "line-endings"
   }
 }
 
@@ -483,8 +475,10 @@ pub fn Problem::path(self : Problem) -> String? {
   match self {
     MissingFile(input) => Some(input.path())
     UnsupportedLock | LegacyLock | FileSet | ToolVersion(..) => Some(lock_path)
-    MissingDigest(file) | Drift(file) | BundleDrift(file, _) =>
-      Some(file.path())
+    MissingDigest(file)
+    | Drift(file)
+    | BundleDrift(file, _)
+    | LineEndings(file) => Some(file.path())
     Schema => Some(config_path)
   }
 }
@@ -502,19 +496,70 @@ pub fn Problem::message(self : Problem) -> String {
     Drift(file) => "Extension drift: \{file.path()}"
     Schema => "Default schema must be html-design"
     ToolVersion(recorded~, expected~) =>
-      "Extension lock records \{recorded.name()} \{recorded.version}; this is \{expected.name()} \{expected.version}. Run \{expected.name()} openspec install."
+      "Extension lock records \{recorded.name()} \{recorded.version()}; this is \{expected.name()} \{expected.version()}. Run \{expected.name()} openspec install."
     BundleDrift(file, tool) =>
-      "Bundle drift: \{file.path()} differs from \{tool.name()} \{tool.version}"
+      "Bundle drift: \{file.path()} differs from \{tool.name()} \{tool.version()}"
+    LineEndings(file) => line_endings_message(bundle_file_managed_path(file))
+  }
+}
+
+///|
+fn bundle_file_managed_path(file : BundleFile) -> @bundle.ManagedPath {
+  @bundle.ManagedPath(file.path()) catch {
+    error => abort("bundle file path \{file.path()}: \{error}")
   }
 }
 
 ///|
 fn schema_is_html_design(config : String) -> Bool {
-  let documents = @yaml.Yaml::load_from_string(config) catch {
-    _ => return false
+  config_schema(config) == Some(HtmlDesign)
+}
+
+///|
+/// The text of a line-ending problem of `path`: the same text for each bundle.
+pub fn line_endings_message(path : @bundle.ManagedPath) -> String {
+  "Line endings: \{path} has CRLF in place of LF. Add \"\{path} text eol=lf\" to .gitattributes and check the file out again."
+}
+
+///|
+/// The html-design file at a managed path, if any.
+fn bundle_file_at(path : @bundle.ManagedPath) -> BundleFile? {
+  files().iter().find_first(file => file.path() == path.text())
+}
+
+///|
+/// The problem of the public API for a problem of the install engine of html-design. The engine
+/// reports a file problem only for a file of the bundle.
+fn html_design_problem(problem : @bundle.Problem) -> Problem {
+  let file = (path : @bundle.ManagedPath) => {
+    match bundle_file_at(path) {
+      Some(file) => file
+      None =>
+        abort("the engine reported \{path}, which html-design does not manage")
+    }
   }
-  documents is [Map(values)] &&
-  values.get("schema") is Some(String("html-design"))
+  match problem {
+    MissingFile(path) if path.text() == lock_path => MissingFile(LockFile)
+    MissingFile(path) => MissingFile(Managed(file(path)))
+    UnsupportedLock => UnsupportedLock
+    LegacyLock => LegacyLock
+    FileSet => FileSet
+    MissingDigest(path) => MissingDigest(file(path))
+    Drift(path) => Drift(file(path))
+    LineEndings(path) => LineEndings(file(path))
+    ToolVersion(recorded~, expected~) =>
+      ToolVersion(recorded={ inner: recorded, }, expected={ inner: expected, })
+    BundleDrift(path, tool) => BundleDrift(file(path), { inner: tool, })
+  }
+}
+
+///|
+/// The check level of the install engine.
+fn CheckLevel::engine(self : CheckLevel) -> @bundle.CheckLevel {
+  match self {
+    Snapshot => SnapshotLevel
+    Bundle(tool) => BundleLevel(tool.inner)
+  }
 }
 
 ///|
@@ -527,62 +572,15 @@ pub fn check_snapshot(
   file~ : (BundleFile) -> String?,
   level~ : CheckLevel,
 ) -> Array[Problem] {
-  let problems = []
-  let parsed = match lock {
-    None => {
-      problems.push(MissingFile(LockFile))
-      None
-    }
-    Some(text) =>
-      try parse_lock(text) catch {
-        _ => {
-          problems.push(UnsupportedLock)
-          None
-        }
-      } noraise {
-        Legacy(_) => {
-          problems.push(LegacyLock)
-          None
-        }
-        Current(tool, locked) => Some((tool, locked))
-      }
-  }
-  // The lock is needed only to compare digests. A missing managed file is reported whatever the lock is.
-  let (locked, bundle) = match parsed {
-    None => (None, None)
-    Some((recorded, locked)) => {
-      // After a tool mismatch, every changed template would also differ from this bundle.
-      // The mismatch alone says what to do, so bundle drift is reported only for the same tool.
-      let bundle = match level {
-        Bundle(expected) if recorded != expected => {
-          problems.push(ToolVersion(recorded~, expected~))
-          None
-        }
-        Bundle(expected) => Some(expected)
-        Snapshot => None
-      }
-      if locked.length() != files().length() {
-        problems.push(FileSet)
-      }
-      (Some(locked), bundle)
-    }
-  }
-  for managed in files() {
-    let recorded = locked.bind(l => l.get(managed.path()))
-    if locked is Some(_) && recorded is None {
-      problems.push(MissingDigest(managed))
-    }
-    match (file(managed), recorded) {
-      (None, _) => problems.push(MissingFile(Managed(managed)))
-      (Some(_), None) => ()
-      (Some(text), Some(expected)) =>
-        if digest(text) != expected {
-          problems.push(Drift(managed))
-        } else if bundle is Some(tool) && text != managed.content() {
-          problems.push(BundleDrift(managed, tool))
-        }
-    }
-  }
+  let bundle = html_design_bundle()
+  let problems = @bundle.check(
+    layout=@bundle.openspec_layout(),
+    bundle=_ => bundle,
+    expected=HtmlDesign,
+    lock~,
+    file=path => bundle_file_at(path).bind(file).map(text => @utf8.encode(text)),
+    level=level.engine(),
+  ).map(html_design_problem)
   match config {
     None => problems.push(MissingFile(Config))
     Some(text) => if !schema_is_html_design(text) { problems.push(Schema) }

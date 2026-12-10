@@ -78,14 +78,22 @@ test "factory converge dispatches before the other factory commands" {
 
 ///|
 test "factory help lists factory converge and its four options" {
-  for args in [["factory", "help"], ["factory", "--help"], ["help"]] {
-    assert_true(parse(args[:]) is Help)
+  for args in [["factory", "help"], ["factory", "--help"]] {
+    assert_true(parse(args[:]) is FactoryHelp)
   }
+  assert_true(parse(["help"][:]) is Help)
   let help = help_outcome()
   assert_true(help.exit_code() is Success)
   assert_true(
     help.stdout()[0].contains(
       "  factory converge [--base <ref>] [--max-lines <n>] [--max-commits <n>] [--json]  Report the delivery convergence facts of the current branch",
+    ),
+  )
+  let factory_help = factory_help_outcome()
+  assert_true(factory_help.exit_code() is Success)
+  assert_true(
+    factory_help.stdout()[0].contains(
+      "  converge [--base <ref>] [--max-lines <n>] [--max-commits <n>] [--json]  Report the delivery convergence facts of the current branch",
     ),
   )
 }
@@ -97,7 +105,9 @@ test "factory without a subcommand names converge" {
   }
   assert_true(outcome.exit_code() is Usage)
   assert_true(
-    outcome.stderr()[0].contains("factory needs a command: converge,"),
+    outcome.stderr()[0].contains(
+      "factory needs a command: install, check, converge,",
+    ),
   )
 }
 

@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "bundle": "factory",
+  "tool": "moonrockz/mission-control-tools",
+  "version": "0.2.0",
+  "selection": {
+    "agents": [
+      "claude",
+      "codex",
+      "cursor",
+      "github-copilot",
+      "gemini",
+      "grok",
+      "opencode",
+      "antigravity",
+      "muse"
+    ]
+  },
+  "files": {}
+}

@@ -1,8 +1,9 @@
 # mission-control-tools
 
 `mission-control-tools` is a command-line tool for repositories that use Mission Control's shared
-conventions. The first command group is `openspec`. It installs and checks the shared `html-design`
-OpenSpec schema, and it generates the agent skills. It replaces the copy of `scripts/openspec-ext.mbtx`
+conventions. The first command group is `openspec`. It installs and checks a shared OpenSpec schema,
+`moonrockz-design` (Markdown designs) or `html-design` (HTML designs), and it generates the agent
+skills. It replaces the copy of `scripts/openspec-ext.mbtx`
 that each consumer kept. You pin a released binary, so a MoonBit toolchain change in your repository
 cannot break these commands.
 
@@ -75,10 +76,13 @@ The executable is at the root of each archive.
 ```text
 mission-control-tools version [--json]
 mission-control-tools openspec check [--bundle] [--json] [REPOSITORY]
-mission-control-tools openspec install [REPOSITORY]
+mission-control-tools openspec install [--schema SCHEMA] [REPOSITORY]
 mission-control-tools openspec setup [REPOSITORY]
+mission-control-tools factory install [--agents LIST] [--repo PATH]
+mission-control-tools factory check [--bundle] [--json] [--repo PATH]
 mission-control-tools factory <subcommand> [OPTIONS] [CHANGE]
 mission-control-tools factory converge [--base <ref>] [--max-lines <n>] [--max-commits <n>] [--json]
+mission-control-tools factory help
 ```
 
 `REPOSITORY` is the repository root. The default is the current directory. Options and the path can come
@@ -86,7 +90,23 @@ in any order after the command.
 
 ### `factory` command group
 
-The `factory` command group manages the event-sourced situation and verification ledger backed by
+The `factory` group has two kinds of subcommands. `install` and `check` are bundle verbs: they act on
+the files of the factory bundle (see [Install the factory skills](#install-the-factory-skills)). The
+other subcommands are ledger subcommands: they act on the events of one change.
+
+| Property | Bundle verbs (`install`, `check`) | Ledger subcommands (`open`, `brief`, …) |
+| --- | --- | --- |
+| Acts on | Files of the factory bundle | Events of one change |
+| Positional argument | None (exit 2) | The change identifier |
+| Repository | `--repo <path>` | `--repo <path>` |
+| Storage options | Refused (exit 2) | `--storage`, `--branch`, `--store-path` |
+| Opens the ledger store | Never | Yes |
+
+The subcommand is always the first word after `factory`, so `factory open install` opens the ledger
+of a change with the name `install`. `mission-control-tools factory help` lists the two kinds in two
+sections.
+
+The ledger subcommands manage the event-sourced situation and verification ledger backed by
 per-change `SingleLog` JSONL logs (`changes/<change-id>/events.jsonl`). By default (`--storage branch`),
 it anchors an orphan `factory-ledger` worktree once per clone under `git-common-dir` without modifying
 any working branch `HEAD` or running repository product hooks. `--storage local` (default `.dev/factory`)
@@ -209,29 +229,71 @@ counts 0 requirement lines for them.
 
 | Command | What it does | Writes files |
 |---------|--------------|--------------|
-| `openspec check` | Compares each managed file with its digest in `openspec/extensions.lock.json`, and checks that `openspec/config.yaml` selects `html-design`. The result does not depend on the tool version. This is what `scripts/openspec-ext.mbtx check` did. | No |
+| `openspec check` | Compares each managed file with its digest in `openspec/extensions.lock.json`, and checks that `openspec/config.yaml` selects the schema of the lock. The result does not depend on the tool version. This is what `scripts/openspec-ext.mbtx check` did. | No |
 | `openspec check --bundle` | Does the snapshot check, then checks that the lock records this tool and version, and that each managed file is the file in this binary. Use it in `openspec:check`, so that a version bump without `install` fails. | No |
-| `openspec install` | Installs or updates the schema, the templates, `LICENSE` and `NOTICE`, selects `html-design` in the config, and writes the lock. It refuses a local edit before it writes anything. It deletes the retired script copy when it is not edited. | Yes |
+| `openspec install` | Installs or updates the schema, the templates, `LICENSE` and `NOTICE`, selects the schema in the config, and writes the lock. `--schema html-design` or `--schema moonrockz-design` selects the schema; see [Schema of an install](#schema-of-an-install). It refuses a local edit before it writes anything. It deletes the retired script copy when it is not edited. | Yes |
 | `openspec setup` | Does the snapshot check, requires OpenSpec 1.14.3, 1.16.x, 2.2.x or 2.3.x, and runs `openspec init` for the core profile with a temporary configuration directory. For OpenSpec 2 it adds `--scope project`, so the skills stay in the repository. Your global OpenSpec settings do not change. It does not install. | Agent skills |
 
-Exit codes: 0 for success, 1 for a failure and 2 for a usage error. A usage error stops before any file is
-read.
+Exit codes: 0 for success, 1 for a failure and 2 for a usage error. A usage error, such as
+`unknown schema 'spec-driven'`, stops before any file is read.
 
-Success lines are `html-design snapshot: OK` (check and setup) and
-`html-design: OK (mission-control-tools X.Y.Z)` (install). Each problem is one line on standard error,
-after `openspec-ext: `, with the texts of the old script:
+### Schema of an install
+
+`openspec install` selects the first schema of this list:
+
+1. The schema of `--schema`.
+2. The schema that `openspec/extensions.lock.json` names.
+3. The schema that `openspec/config.yaml` selects, when it is `html-design` or `moonrockz-design`.
+4. `html-design`.
+
+So an update needs no option: `openspec install` keeps the installed schema. When the lock names one
+schema and `--schema` names the other, the install stops before it writes a file:
+
+```text
+openspec-ext: Lock records html-design; this install selects moonrockz-design. Remove openspec/extensions.lock.json and the files of html-design first to change the schema.
+```
+
+`openspec check` and `openspec setup` check the schema that the lock names. When there is no lock, or
+the lock is not a supported lock, they check the schema that the config selects when it is
+`html-design` or `moonrockz-design`, and else `html-design`.
+
+### Messages
+
+Success lines are `<schema> snapshot: OK` (check and setup) and
+`<schema>: OK (mission-control-tools X.Y.Z)` (install), for example `moonrockz-design snapshot: OK`.
+Each problem is one line on standard error, after `openspec-ext: `. The texts of `html-design` are
+the texts of the old script:
 
 ```text
 openspec-ext: Unsupported extension lock
 openspec-ext: Unexpected extension file set
 openspec-ext: Missing digest: <path>
 openspec-ext: Extension drift: <path>
-openspec-ext: Default schema must be html-design
+openspec-ext: Line endings: <path> has CRLF in place of LF. Add "<path> text eol=lf" to .gitattributes and check the file out again.
+openspec-ext: Default schema must be <schema>
 openspec-ext: Missing file: <path>
 openspec-ext: Extension lock format 1 is from the bundled script. Run mission-control-tools openspec install.
 openspec-ext: Extension lock records mission-control-tools 0.1.0; this is mission-control-tools 0.2.0. Run mission-control-tools openspec install.
 openspec-ext: Bundle drift: <path> differs from mission-control-tools 0.2.0
+openspec-ext: Refusing symlink path: <path>
+openspec-ext: Cannot inspect <path>: <reason>
 ```
+
+An install stops before it writes a file when one of these is true. The message tells you what to do:
+
+```text
+openspec-ext: Local or unmanaged file: <path>. Review and move it aside before installing.
+openspec-ext: Line endings: <path> has CRLF in place of LF. Add "<path> text eol=lf" to .gitattributes and check the file out again.
+openspec-ext: Edited retired file: <path>. Review it and remove it before installing.
+openspec-ext: Lock records <path>, which mission-control-tools X.Y.Z does not manage. Restore the lock from version control or use the tool version that the lock records.
+openspec-ext: Unsupported extension lock (<reason>); restore it from version control
+openspec-ext: Refusing symlink destination: <path>
+openspec-ext: Cannot inspect <path>: <reason>
+```
+
+A path in a symlink or cannot-inspect message is the full path. A lock key that is not a path in the
+repository, such as `../secret.txt`, makes the lock unsupported. The tools CLI then reads and writes no
+file at that key.
 
 The script printed the same texts inside `Failure(<file>:<line> FAILED: …)`. The binary prints the text
 only, and it reports every problem, not only the first.
@@ -243,13 +305,19 @@ With `--json`, `check` prints one JSON object on standard output, and the exit c
 ```
 
 The problem codes are `missing-file`, `unsupported-lock`, `legacy-lock`, `file-set`, `missing-digest`,
-`drift`, `schema`, `tool-version` and `bundle-drift`. `version --json` prints
-`{"tool":"mission-control-tools","version":"0.1.0","bundle":"html-design"}`.
+`drift`, `line-endings`, `schema`, `tool-version` and `bundle-drift`. `version --json` prints the names of
+the bundles in the binary in `"bundles"`. `"bundle"` stays `html-design` for the readers of version
+0.2.0:
+
+```json
+{"tool":"mission-control-tools","version":"0.3.0","bundle":"html-design","bundles":["html-design","moonrockz-design","factory"]}
+```
 
 ## The lock
 
-`openspec/extensions.lock.json` has format 2. It records the tool and the tool version that wrote it,
-and the SHA-256 of each of the seven managed files:
+`openspec/extensions.lock.json` has format 2. It records the installed schema in `extension`, the tool
+and the tool version that wrote it, and the SHA-256 of each of the seven managed files. This is the
+lock of `html-design`:
 
 ```json
 {
@@ -269,11 +337,23 @@ and the SHA-256 of each of the seven managed files:
 }
 ```
 
+The lock of `moonrockz-design` has `"extension": "moonrockz-design"` and the seven files under
+`openspec/schemas/moonrockz-design/`, sorted by path. The files of `html-design` keep the order of
+version 0.2.0, so that an update changes only the version in its lock.
+
 The managed files stay in your repository, because OpenSpec reads them. The version in the lock and the
 version in your mise entry are the same after `install`; `check --bundle` fails when they differ.
 
-The managed files are compared byte for byte. On Windows, keep LF line endings for them, for example with
-`openspec/schemas/html-design/** text eol=lf` in `.gitattributes`.
+The managed files are compared byte for byte. On Windows, keep LF line endings for them, with the line
+of your schema in `.gitattributes`:
+
+```text
+openspec/schemas/moonrockz-design/** text eol=lf
+openspec/schemas/html-design/** text eol=lf
+```
+
+When a managed file has CRLF line endings and is otherwise correct, `check` reports `line-endings` in
+place of `drift`, and `install` stops with the same text.
 
 ## Migrate from scripts/openspec-ext.mbtx
 
@@ -315,15 +395,143 @@ Do these steps in one pull request.
 
 To roll back, revert the pull request. The old lock and the script come back with it.
 
-## Use the Markdown schema
+## Install the Markdown schema
+
+Mission Control uses the `moonrockz-design` schema. Its designs are Markdown files. In the root of your
+repository, after you add the mise entry above:
+
+```shell
+mission-control-tools openspec install --schema moonrockz-design
+mission-control-tools openspec check --bundle
+openspec schema validate moonrockz-design
+```
+
+The install writes the seven schema files, selects `schema: moonrockz-design` in `openspec/config.yaml`
+and keeps your other project settings, and writes the lock. Add
+`openspec/schemas/moonrockz-design/** text eol=lf` to `.gitattributes`, and use
+`mission-control-tools openspec check --bundle` in your `openspec:check` task. Later updates need no
+option: change the version in your mise entry and run `mission-control-tools openspec install`.
+
+Use OpenSpec 2.3.0 for the same setup as Mission Control. Existing changes keep the schema recorded in
+their `.openspec.yaml` files.
+
+If you already extracted `moonrockz-design.zip` of the same tools version, the install keeps those
+files, because they have the bytes of the bundle, and writes the lock. If you edited a file of the copy,
+the install stops with the local-file message and writes nothing.
+
+### Without the tools CLI
+
+The download works with the OpenSpec CLI alone, but nothing then checks the files for drift.
 
 1. Download `moonrockz-design.zip` from the [tools release](https://github.com/moonrockz/mission-control/releases/tag/tools-v0.2.0).
 2. Extract it into `openspec/schemas/` in your repository. The resulting file is `openspec/schemas/moonrockz-design/schema.yaml`.
 3. Set `schema: moonrockz-design` in `openspec/config.yaml`. Keep your other project settings.
 4. Run `openspec schema validate moonrockz-design`. New changes use the Markdown design template.
 
-Use OpenSpec 2.3.0 for the same setup as Mission Control. The download works with the OpenSpec CLI alone.
-Existing changes keep the schema recorded in their `.openspec.yaml` files.
+## Install the factory skills
+
+The factory bundle has the portable skills of the Mission Control software factory. Each skill has its
+canonical files under `.agents/skills/<skill>/`. Each agent tool that does not read `.agents/skills/`
+also gets a short wrapper that points to the canonical `SKILL.md`. In the root of your repository:
+
+```shell
+mission-control-tools factory install --agents claude,codex
+mission-control-tools factory check --bundle
+```
+
+`--agents` takes agent ids joined with commas, or `all`:
+
+| Agent id | Agent tool | Wrapper of the skill `<skill>` |
+| --- | --- | --- |
+| `claude` | Claude Code | `.claude/skills/<skill>/SKILL.md` |
+| `codex` | Codex | none: Codex reads `.agents/skills/` |
+| `cursor` | Cursor | `.cursor/skills/<skill>/SKILL.md` |
+| `github-copilot` | GitHub Copilot | `.github/skills/<skill>/SKILL.md` |
+| `gemini` | Gemini CLI | `.gemini/skills/<skill>/SKILL.md` |
+| `grok` | Grok Build | `.grok/skills/<skill>/SKILL.md` |
+| `opencode` | OpenCode | `.opencode/skills/<skill>/SKILL.md` |
+| `antigravity` | Antigravity | none: Antigravity reads `.agents/skills/` |
+| `muse` | Muse | none: Muse reads `.agents/skills/` |
+
+The first install needs `--agents`. Without it, the install stops with
+`The first factory install needs --agents, for example --agents claude,codex or --agents all.` A later
+install without `--agents` keeps the selection of the lock, so an update is
+`mission-control-tools factory install` after you change the version in your mise entry. An install
+with a smaller selection deletes the unedited wrappers of the agent tools that it drops. A list with an
+empty item, a repeated id or `all` with a different id stops with `invalid agent list '<value>'`, and
+an unknown id stops with `unknown agent '<id>'`. Both are usage errors (exit 2).
+
+Add the line-ending rules of the installed folders to `.gitattributes` before you commit the files,
+for example:
+
+```text
+.agents/skills/mission-control/** text eol=lf
+.claude/skills/mission-control/** text eol=lf
+```
+
+### The factory lock
+
+`factory install` writes `.config/factory.lock.json`. It records the tool, the version, the selection
+and the SHA-256 of each file of the install:
+
+```json
+{
+  "format": 1,
+  "bundle": "factory",
+  "tool": "moonrockz/mission-control-tools",
+  "version": "0.3.0",
+  "selection": { "agents": ["claude", "codex"] },
+  "files": {
+    ".agents/skills/mission-control/SKILL.md": "…",
+    ".claude/skills/mission-control/SKILL.md": "…"
+  }
+}
+```
+
+The ids are in the order of the table above, whatever the order of `--agents`. A later release can add
+a skill, a file, an agent id or a selection key without a new format. An install stops when the lock
+has a selection key or an agent id that the binary does not know, before it reads a managed file:
+
+```text
+mission-control-tools factory: Factory lock selects profile, which mission-control-tools 0.3.0 does not know. Use the tool version that the lock records.
+mission-control-tools factory: Factory lock selects agent zed, which mission-control-tools 0.3.0 does not know. Use the tool version that the lock records.
+```
+
+The install has the safety rules of `openspec install`: it refuses a local edit, a CRLF copy, an
+edited retired file, a symbolic link and a path that it cannot inspect before it writes a file, and it
+writes the lock last.
+
+### Factory check levels
+
+`factory check` compares each file that the lock records, in path order, with its digest. It does not
+compare the file set, the selection or the bytes with the binary, so it passes for a lock of an older
+or a newer tool version when nothing is edited. Success is `factory snapshot: OK`.
+
+`factory check --bundle` also compares the tool version of the lock with the binary:
+
+- When they are the same, it also reports a file set that is different from the bundle for the
+  recorded selection, and a file that differs from the bundle in the binary. A selection key or an
+  agent id that the binary does not know is `Unsupported factory lock`.
+- When they are different, it reports the tool-version line first and then only the problems of the
+  snapshot check. Run `mission-control-tools factory install` to move the files to your version.
+
+Each problem is one line on standard error, after `mission-control-tools factory: `, in the order
+lock, then files by path:
+
+```text
+mission-control-tools factory: Missing file: <path>
+mission-control-tools factory: Unsupported factory lock
+mission-control-tools factory: Unexpected factory file set
+mission-control-tools factory: Drift: <path>
+mission-control-tools factory: Line endings: <path> has CRLF in place of LF. Add "<path> text eol=lf" to .gitattributes and check the file out again.
+mission-control-tools factory: Factory lock records mission-control-tools 0.3.0; this is mission-control-tools 0.4.0. Run mission-control-tools factory install.
+mission-control-tools factory: Bundle drift: <path> differs from mission-control-tools 0.3.0
+```
+
+With `--json`, `factory check` prints one JSON object with `"command": "factory check"`, the level,
+the repository, `ok` and the problems. The codes are `missing-file`, `unsupported-lock`, `file-set`,
+`drift`, `line-endings`, `tool-version`, `bundle-drift` and `error`. `error` is a repository that the
+check cannot read.
 
 ## For maintainers
 
@@ -331,18 +539,20 @@ The source is `apps/tools` (this module) and `apps/openspec-ext` (the bundle and
 Mission Control checkout:
 
 ```shell
-mise run openspec:check                    # checks the installed copy in tests/openspec-ext-fixtures
-moon test apps/tools apps/openspec-ext tests/openspec-ext-acceptance --target native
+mise run openspec:check                    # checks the installed copies in tests/openspec-ext-fixtures and tests/bundle-fixtures
+mise run factory:bundle:check              # checks the installed copy in tests/bundle-fixtures/factory
+moon test apps/tools apps/tools/commands apps/tools/factory_bundle apps/openspec-ext apps/openspec-ext/bundle apps/openspec-ext/host tests/openspec-ext-acceptance tests/tools-bundle-acceptance tests/tools-bundle-laws --target native
 ```
 
 The version is in `apps/tools/moon.mod`. It is not the workspace version. `mise run validate:versions`
 checks both families. `moonx scripts/versions.mbtx set-tools X.Y.Z` changes the tools family only: the
-module, the version text in `version.mbt` and its test, and the extension lock in
-`tests/openspec-ext-fixtures/`.
+module, the version text in `version.mbt` and its test, and the locks in
+`tests/openspec-ext-fixtures/` and `tests/bundle-fixtures/`.
 
 To release:
 
-1. On a branch, run `moonx scripts/versions.mbtx set-tools X.Y.Z` and `mise run openspec:install`.
+1. On a branch, run `moonx scripts/versions.mbtx set-tools X.Y.Z`, `mise run openspec:install` and
+   `mise run factory:bundle:install`.
 2. In `apps/tools/CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` with a few sentences
    of highlights.
 3. Before the first merge of a workflow change, or whenever you want proof, run

@@ -137,7 +137,9 @@ async test "each script with the folders of a PATH keeps the same copy" {
     assert_eq(shared_block(source, start, end), first, msg=file)
     copies.push(file)
   }
-  let expected = ["desktop-package.mbtx", "extension-kits.mbtx"]
+  let expected = [
+    "desktop-package.mbtx", "extension-kits.mbtx", "smoke-tools.mbtx",
+  ]
   expected.sort()
   copies.sort()
   assert_eq(copies, expected)
@@ -212,7 +214,9 @@ async test "each script that embeds files keeps the same copy of the header rule
     copies.push(file)
   }
   // The order of the folder is not a part of the rule.
-  let expected = ["rdf-tests-embed.mbtx", "web-assets.mbtx"]
+  let expected = [
+    "rdf-tests-embed.mbtx", "tools-bundles.mbtx", "web-assets.mbtx",
+  ]
   expected.sort()
   copies.sort()
   runs_embed.sort()

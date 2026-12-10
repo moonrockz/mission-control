@@ -1,0 +1,9 @@
+import {
+  "moonrockz/mission-control-contracts" @contracts,
+  "moonbitlang/x/crypto",
+  "moonbitlang/core/json",
+}
+
+import {
+  "moonbitlang/core/encoding/utf8",
+} for "wbtest"
