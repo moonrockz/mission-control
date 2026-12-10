@@ -671,7 +671,8 @@ async fn rules_test(
       out.record(Test(record), lines.join("\n"))
     }
   }
-  out.message("\{cases} test cases, \{failed} failed")
+  let noun = if cases == 1 { "test case" } else { "test cases" }
+  out.message("\{cases} \{noun}, \{failed} failed")
   out.done(if failed > 0 { ExitCode::failure() } else { ExitCode::success() })
 }
 
