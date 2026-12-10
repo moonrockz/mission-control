@@ -11,6 +11,8 @@ page as the browser, and both use the same server and the same project list.
 The app runs on Windows x64, on a Mac with an Apple processor and on Linux x64.
 `mission-control web` has the same page on each system.
 
+![Mission Control workspace showing the Home Today view that opens in both the desktop window and the browser](/assets/screenshots/home-today.png)
+
 ## Install the app
 
 You need [the command](getting-started.md), and no administrator rights:
@@ -145,7 +147,10 @@ You can also start the program in the folder of the app with a double-click. It 
 the instance for which you installed it.
 
 In the window, **Add project…** has the button **Browse…**, which opens the folder
-dialog of the system.
+dialog of the system. Press Ctrl+K (Cmd+K on macOS) to switch projects or run
+workspace commands from anywhere in the window.
+
+![Mission Control command palette showing available projects and workspace commands including Add project](/assets/screenshots/command-palette.png)
 
 ## Which app the command starts
 

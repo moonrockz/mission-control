@@ -217,9 +217,42 @@ test "user-docs pack evaluates 543-line docs/guides/web-ui.md without Rego budge
     s
     .expect(
       user_doc_rules.contains("user-docs-ui-needs-screenshots"),
-      label="flags web-ui.md as missing UI orientation screenshots",
+      label="web-ui.md with embedded orientation screenshots clears user-docs-ui-needs-screenshots",
     )
-    .to_equal(true)
+    .to_equal(false)
     s.expect(score_text(card.outcome) is Some(_)).to_equal(true)
+  })
+}
+
+///|
+test "user-docs pack scores ui-no-shots defect fixture via PolicyRoot" {
+  let plan = load_user_docs_plan()
+  let kb = @okf.discover(
+    @okf.DocumentSet::of_texts([
+      (
+        "index.md",
+        @fs.read_file_to_string("../rules/fixtures/user-docs/defects/index.md"),
+      ),
+      (
+        "ui-no-shots.md",
+        @fs.read_file_to_string(
+          "../rules/fixtures/user-docs/defects/ui-no-shots.md",
+        ),
+      ),
+    ]),
+  )
+  let (report, cards, _) = score_bundle_docs(plan, kb)
+  let card = cards.get("/ui-no-shots.md").unwrap()
+  let rules = report
+    .findings()
+    .iter()
+    .filter(f => f.rule.to_string() == "user-docs-ui-needs-screenshots")
+    .collect()
+  @expect.expect_all(s => {
+    s.expect(rules.length(), label="ui-needs-screenshots count").to_equal(1)
+    s.expect(card.rule_problems.length(), label="rule problems").to_equal(0)
+    s
+    .expect(score_text(card.outcome), label="ui-no-shots (-10)")
+    .to_equal(Some(("90", @scoring.Grade::A)))
   })
 }
