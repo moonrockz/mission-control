@@ -739,6 +739,7 @@ fn PackRule::to_planned_rule(
   trusts_lower_facts : Bool,
   plan : RulePlan,
   view_of : (@okf.Bundle, @okf.Document) -> @view.ResourceView,
+  step_budget? : PackStepBudget,
 ) -> @okf.Rule {
   let path = origin.to_string()
   @okf.Rule::Rule(self.name, self.severity, ctx => {
@@ -748,6 +749,7 @@ fn PackRule::to_planned_rule(
       defined_in~,
       trusts_lower_facts~,
       origin_path=path,
+      step_budget?,
       plan~,
       view_of,
     )
