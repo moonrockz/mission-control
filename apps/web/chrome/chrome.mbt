@@ -95,6 +95,7 @@ pub fn screen(
   mac~ : Bool,
   perspective_toggle~ : @html.Html,
   perspective_view~ : (@app.Project) -> PerspectiveView,
+  home_view~ : @html.Html = @html.nothing,
   settings_view~ : (SettingsTab) -> @html.Html,
   agents_drawer~ : @html.Html = @html.nothing,
   diagram_overlay~ : @html.Html,
@@ -119,39 +120,57 @@ pub fn screen(
       } else {
         agents_drawer
       }
-      @html.div(
-        style=["position:relative;display:flex;flex:1;min-width:0;min-height:0"],
-        [
-          @html.div(
-            style=["display:flex;flex:1;min-width:0;min-height:0"],
-            attrs=workspace_attrs,
-            [
-              match model.primary_sidebar {
-                Shown =>
-                  @html.fragment([
-                    project_sidebar(scope, model, emit, mac~, mobile=false),
-                    sidebar_splitter_view(model.sidebar_width, emit),
-                  ])
-                Hidden => @html.nothing
-              },
-              project_sidebar(scope, model, emit, mac~, mobile=true),
-              main_area(
-                scope,
-                model,
-                emit,
-                mac~,
-                perspective_toggle~,
-                perspective_view~,
-              ),
-            ],
-          ),
-          drawer_node,
-          match model.settings {
-            Open(tab) => settings_view(tab)
-            Closed => @html.nothing
-          },
-        ],
+      // The strip stays usable over the Settings overlay, and it is inert with the
+      // sheet of the agents.
+      let strip_attrs = if agents_sheet_open {
+        @html.Attrs::build().aria_hidden("true").attribute("inert", "")
+      } else {
+        @html.Attrs::build()
+      }
+      let strip = @html.div(
+        style=["display:contents"],
+        attrs=strip_attrs,
+        strip_view(model, emit),
       )
+      @html.div(style=["display:flex;flex:1;min-width:0;min-height:0"], [
+        strip,
+        @html.div(
+          style=[
+            "position:relative;display:flex;flex:1;min-width:0;min-height:0",
+          ],
+          [
+            @html.div(
+              style=["display:flex;flex:1;min-width:0;min-height:0"],
+              attrs=workspace_attrs,
+              [
+                match model.primary_sidebar {
+                  Shown =>
+                    @html.fragment([
+                      project_sidebar(scope, model, emit, mac~, mobile=false),
+                      sidebar_splitter_view(model.sidebar_width, emit),
+                    ])
+                  Hidden => @html.nothing
+                },
+                project_sidebar(scope, model, emit, mac~, mobile=true),
+                main_area(
+                  scope,
+                  model,
+                  emit,
+                  mac~,
+                  perspective_toggle~,
+                  perspective_view~,
+                  home_view~,
+                ),
+              ],
+            ),
+            drawer_node,
+            match model.settings {
+              Open(tab) => settings_view(tab)
+              Closed => @html.nothing
+            },
+          ],
+        ),
+      ])
     }
   }
   let diag_maximized = model.diagnostics.open &&
@@ -215,7 +234,11 @@ fn project_sidebar(
     scope,
     collapsible=SidebarFixed,
     mobile~,
-    aria_label=if mobile { "Projects" } else { "Primary sidebar" },
+    aria_label=if mobile {
+      ListColumn::of_model(model).sheet_label()
+    } else {
+      "Primary sidebar"
+    },
     sidebar_parts(model, emit, mac~, close_sheet~),
   )
 }
@@ -255,7 +278,9 @@ fn sidebar_parts(
             @rui.button(
               variant=Ghost,
               size=IconSm,
-              attrs=@html.Attrs::build().aria_label("Close the project list"),
+              attrs=@html.Attrs::build().aria_label(
+                ListColumn::of_model(model).sheet_close_label(),
+              ),
               on_click=close,
               @assets.decorative_icon(Close),
             )
@@ -268,28 +293,13 @@ fn sidebar_parts(
       palette_button(leave(PaletteOpened), mac~),
     ),
     @rui.sidebar_content(
-      @rui.sidebar_group([
-        @rui.sidebar_group_label("Projects"),
-        @rui.sidebar_group_action(
-          title=Action::AddProject.title(),
-          aria_label=Action::AddProject.title(),
-          attrs=action_attrs(AddProject, model),
-          style=["width:1.5rem;height:1.5rem;top:0.75rem"],
-          on_click=act(AddProject),
-          @assets.decorative_icon(Plus),
-        ),
-        @rui.sidebar_group_content(
-          @rui.sidebar_menu(
-            attrs=if close_sheet is None {
-              @html.Attrs::build().data_set("mc-sidebar-hover", "true")
-            } else {
-              @html.Attrs::build()
-            },
-            style=["gap:0.25rem"],
-            project_rows(model, act, toggle=id => emit(ProjectTreeToggled(id))),
-          ),
-        ),
-      ]),
+      list_column_content(
+        model,
+        emit,
+        leave~,
+        act~,
+        sheet=close_sheet is Some(_),
+      ),
     ),
     @rui.sidebar_footer(
       @rui.button(
@@ -1032,6 +1042,7 @@ fn main_area(
   mac~ : Bool,
   perspective_toggle~ : @html.Html,
   perspective_view~ : (@app.Project) -> PerspectiveView,
+  home_view~ : @html.Html,
 ) -> @html.Html {
   // The top bar and the workbench use the same view of the open perspective.
   let view = match model.open_project() {
@@ -1048,7 +1059,7 @@ fn main_area(
         @rui.sidebar_trigger(
           scope,
           mobile=true,
-          aria_label="Show the project list",
+          aria_label=ListColumn::of_model(model).sheet_trigger_label(),
           @assets.decorative_icon(Menu),
         ),
         brand_header_button(model, on_click=emit(OpenSettingsTab(Appearance))),
@@ -1066,7 +1077,13 @@ fn main_area(
       (Closed, Some(text)) => notice(text, emit)
       _ => @html.nothing
     },
-    main_content(model, emit, perspective_toggle~, perspective_view=view),
+    main_content(
+      model,
+      emit,
+      perspective_toggle~,
+      perspective_view=view,
+      home_view~,
+    ),
   ])
 }
 
@@ -1104,16 +1121,32 @@ fn main_content(
   perspective_view~ : PerspectiveView = PerspectiveView::of_canvas(
     @html.nothing,
   ),
+  home_view~ : @html.Html = @html.nothing,
 ) -> @html.Html {
+  // A strip item with a view of its own shows it, also with an open project.
+  if model.strip.perspective(model.delivery_view) is None &&
+    !(model.main_surface is ConfigEditorSurface(_)) {
+    return if model.strip is Home {
+      home_view
+    } else {
+      strip_placeholder(model.strip)
+    }
+  }
   match (model.open_project(), model.projects) {
-    (Some(project), _) =>
-      shell_project_view(
+    (Some(project), _) => {
+      let view = shell_project_view(
         project,
         model,
         emit,
         perspective_toggle~,
         perspective_view~,
       )
+      // The numbers of a run with no workspace show above the view of Delivery.
+      match run_numbers(model) {
+        Some(numbers) => @html.div(class="mc-run-stack", [numbers, view])
+        None => view
+      }
+    }
     (None, _) if model.main_surface is ConfigEditorSurface(_) =>
       config_editor_canvas(model, emit)
     (None, None) =>

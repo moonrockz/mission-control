@@ -1,0 +1,107 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-server/runs"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-contracts/app",
+}
+
+// Values
+pub fn change_of(String) -> @app.ChangeName?
+
+pub fn changes_of(ArrayView[Commit]) -> Array[@app.ChangeName]
+
+pub let commit_marker : String
+
+pub fn count_tasks(@app.ChangeName, String?) -> @app.ChangeTasks
+
+pub fn log_arguments(@app.RevisionId, @app.RevisionId) -> Array[String]
+
+pub let log_format : String
+
+pub fn parked_of_base_change(@app.Run) -> @app.ParkedRun?
+
+pub fn parked_reason_of_branch(BranchPullRequests, last_commit_at~ : @app.UnixMillis, now~ : @app.UnixMillis) -> @app.ParkedReason?
+
+pub fn parse_log(String) -> Array[Commit] raise LogError
+
+pub fn size_of(ArrayView[Commit]) -> @app.RunSize raise @app.RunSizeError
+
+pub fn tasks_path(@app.ChangeName) -> String
+
+pub fn unquote_path(String) -> String?
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror LogError {
+  FileBeforeCommit(String)
+  NotCommitLine(String)
+  NotNumstat(String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct BranchPullRequests {
+  state : @app.PullRequestState
+  open : @app.PullRequest?
+  merged : @app.PullRequestNumber?
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Commit {
+  id : @app.RevisionId
+  committed_at : @app.UnixMillis
+  changes : ReadOnlyArray[FileChange]
+}
+pub fn Commit::Commit(@app.RevisionId, committed_at~ : @app.UnixMillis, changes~ : Array[FileChange]) -> Self
+pub fn Commit::added(Self, FileKind) -> Int32
+pub fn Commit::delivers(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub struct FileChange {
+  path : String
+  added : Int32?
+  removed : Int32?
+  kind : FileKind
+  change : @app.ChangeName?
+}
+pub fn FileChange::FileChange(String, added~ : Int32?, removed~ : Int32?) -> Self
+pub fn FileChange::changes_content(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FileKind {
+  Requirement
+  Delivery
+}
+pub fn FileKind::of(String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RunFacts {
+  size : @app.RunSize?
+  tasks : ReadOnlyArray[@app.ChangeTasks]
+  base_changes : ReadOnlyArray[@app.ChangeName]
+  pull_requests : @app.PullRequestState
+  pull_request : @app.PullRequest?
+  last_commit_at : @app.UnixMillis
+}
+pub fn RunFacts::health(Self, now~ : @app.UnixMillis) -> @app.RunHealth
+pub fn RunFacts::is_drifting(Self) -> Bool
+pub fn RunFacts::is_idle(Self, now~ : @app.UnixMillis) -> Bool
+pub fn RunFacts::is_off_plan(Self) -> Bool
+pub fn RunFacts::is_stuck(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Subject {
+  OnBranch(@app.LineName, ReadOnlyArray[@app.ChangeName])
+  OnBase(@app.ChangeName)
+}
+pub fn Subject::branch(Self) -> @app.LineName?
+pub fn Subject::changes(Self) -> Array[@app.ChangeName]
+pub fn Subject::kind(Self) -> @app.RunKind
+pub fn Subject::name(Self) -> @app.RunName
+pub fn Subject::of_branch(@app.LineName, ArrayView[Commit]) -> Self
+pub fn Subject::run(Self, RunFacts, now~ : @app.UnixMillis) -> @app.Run raise @app.RunError
+
+// Type aliases
+
+// Traits

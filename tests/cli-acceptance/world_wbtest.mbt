@@ -39,6 +39,10 @@ priv struct Inputs {
   folders : Array[String]
   env_vars : Array[(String, String)]
   stdin : String
+  /// The reply of the server to `list_runs`, as JSON text.
+  runs : String?
+  /// The time of the clock, in milliseconds since 1970.
+  now : Int64
   args : Array[String]
 }
 
@@ -51,6 +55,7 @@ fn Inputs::key(self : Inputs) -> String {
   parts.push("\u{6}" + self.folders.join("\u{4}"))
   parts.push("\u{7}" + self.env_vars.map(e => e.0 + "=" + e.1).join("\u{4}"))
   parts.push("\u{2}" + self.stdin)
+  parts.push("\u{8}" + self.runs.unwrap_or("") + "\u{4}" + self.now.to_string())
   parts.push("\u{3}" + self.args.join("\u{4}"))
   parts.join("\u{5}")
 }
@@ -62,6 +67,8 @@ struct CliWorld {
   folders : Array[String]
   env_vars : Array[(String, String)]
   mut stdin : String
+  mut runs : String?
+  mut now : Int64
   mut outcome : @command.Outcome?
   mut effects : Effects?
 }
@@ -73,6 +80,8 @@ fn CliWorld::CliWorld() -> CliWorld {
     folders: [],
     env_vars: [],
     stdin: "",
+    runs: None,
+    now: 0L,
     outcome: None,
     effects: None,
   }
@@ -105,6 +114,7 @@ struct AcceptanceLauncher {
   files : Map[String, String]
   folders : Map[String, Bool]
   env_vars : ReadOnlyArray[(String, String)]
+  runs : String?
   /// What each `serve` gave to the server: the permit and the extension host.
   served : Array[(@core.ProjectExtensions, &@extension.ExtensionHost?)]
 }
@@ -188,7 +198,7 @@ fn acceptance_project() -> (@app.Project, @app.WorkspaceSet, @core.FolderPath) {
   let ws_id = @core.workspace_id_of(root)
   let proj : @app.Project = {
     id: proj_id,
-    title: @app.ProjectTitle("payments") catch {
+    title: @app.ProjectTitle("acceptance") catch {
       _ => panic()
     },
     caption: None,
@@ -291,6 +301,11 @@ impl @command.Launcher for AcceptanceLauncher with fn call(
       )
       composed.to_wire().to_json()
     }
+    ("list_runs", String(id)) if id == proj.id.to_string() =>
+      match self.runs {
+        Some(text) => @json.parse(text) catch { _ => panic() }
+        None => raise Refused("the scenario has no runs")
+      }
     _ => raise Refused("unknown call")
   }
 }
@@ -399,11 +414,12 @@ fn host_of(inputs : Inputs) -> (@command.Host, CountingStore, CountingHost) {
     env_vars: env_map,
     platform: Some(Linux),
     read_stdin: fn() { stdin },
-    clock: @okf.FixedClock(@okf.Instant::of_millis(0L)),
+    clock: @okf.FixedClock(@okf.Instant::of_millis(inputs.now)),
     launcher: AcceptanceLauncher::{
       files: file_map,
       folders: folder_map,
       env_vars: ReadOnlyArray::from_array(inputs.env_vars),
+      runs: inputs.runs,
       served: [],
     },
     desktop_app: (_, _) => {

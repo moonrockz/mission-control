@@ -276,7 +276,7 @@ test "shortcuts handle perspective keys, Alt+Arrows, Escape, and Settings guard"
       composing=false,
       mac=false,
     ),
-    Some(SwitchPerspective(Review)),
+    Some(SelectStrip(Intent)),
   )
   assert_eq(
     Shortcut::of_key(
@@ -289,7 +289,7 @@ test "shortcuts handle perspective keys, Alt+Arrows, Escape, and Settings guard"
       composing=false,
       mac=false,
     ),
-    Some(SwitchPerspective(Knowledge)),
+    Some(SelectStrip(Delivery)),
   )
   // LocalConceptId boundary checks (positive 1-based IDs only).
   let bad_zero_id : Result[LocalConceptId, LocalConceptIdError] = Ok(

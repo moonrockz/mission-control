@@ -59,6 +59,14 @@ fn effect_command(
       @cmd.custom_cmd(_ => {
         @browser.store_text(@state.primary_sidebar_key, state.stored())
       })
+    StoreProfile(id) =>
+      @cmd.custom_cmd(_ => {
+        @browser.store_text(@state.profile_key, id.to_string())
+      })
+    StoreParkedFolder(state) =>
+      @cmd.custom_cmd(_ => {
+        @browser.store_text(@state.parked_folder_key, state.stored())
+      })
     StoreSidebarWidth(width) =>
       @cmd.custom_cmd(_ => {
         @browser.store_text(@state.sidebar_width_key, width.stored())
@@ -198,7 +206,16 @@ pub fn update(
     ),
   )
   cmds.push(@browser.sync_diagram_pan_cmd())
+  cmds.push(account_menu_sync(emit))
   (next, @cmd.batch(cmds))
+}
+
+///|
+/// The command that tells the step each change of the account menu.
+fn account_menu_sync(emit : @cmd.Emit[@state.Msg]) -> @cmd.Cmd {
+  @browser.sync_popover_cmd(@state.account_menu_id, emit, open => {
+    @state.AccountMenuChanged(open)
+  })
 }
 
 ///|
@@ -347,6 +364,9 @@ pub fn app(
   voice_choice~ : @ui.VoiceChoice = @ui.VoiceChoice::default(),
   browser_lang~ : @ui.LanguageTag = @ui.LanguageTag::default(),
   brand~ : @state.BrandConfig = @state.BrandConfig::default(),
+  chosen_profile~ : @app.ProfileId? = None,
+  utc_offset~ : @state.UtcOffset = @state.UtcOffset::utc(),
+  parked_folder~ : @state.ParkedFolder = FolderClosed,
 ) -> @rabbita.Val[@html.Html] {
   let host = @browser.diagram_host()
   // `rui` gives the command that closes the mobile sheet only to the sidebar view.
@@ -380,6 +400,9 @@ pub fn app(
           browser_lang~,
           brand~,
           client_nonce=@browser.client_session_nonce(),
+          chosen_profile~,
+          utc_offset~,
+          parked_folder~,
         ),
         @cmd.batch([
           @connection.run_connection_cmd(connection, emit),
@@ -388,6 +411,7 @@ pub fn app(
           @browser.sync_diagnostics_splitter_cmd(emit),
           @browser.sync_sidebar_hover_cmd(emit),
           @browser.sync_diagram_pan_cmd(),
+          account_menu_sync(emit),
         ]),
       )
     },
@@ -427,6 +451,25 @@ pub fn app(
           }),
         ),
         @connection.server_subscriptions(connection, emit),
+        @sub.on_visibility_change(
+          @cmd.Emit(hidden => {
+            emit(
+              @state.PageVisibilityChanged(
+                if hidden {
+                  PageHidden
+                } else {
+                  PageVisible
+                },
+              ),
+            )
+          }),
+        ),
+        // The timer of Home exists only while Home is in view (design UI-4).
+        if model.home_visible() {
+          @sub.every(@state.home_refresh_millis, emit(@state.HomeRefreshDue))
+        } else {
+          @sub.none
+        },
       ])
     },
   )
@@ -451,6 +494,11 @@ pub fn app(
         mac~,
         perspective_toggle=perspective_toggle(model, emit),
         perspective_view=project => perspective_view(project, model, emit, host),
+        home_view=if model.strip is Home {
+          @home.today_view(model, emit)
+        } else {
+          @html.nothing
+        },
         settings_view=tab => @settings.overlay(model, tab, emit),
         agents_drawer=@agents.drawer(model, emit),
         diagram_overlay=if model.is_over() {

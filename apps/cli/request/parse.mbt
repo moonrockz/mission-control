@@ -427,6 +427,7 @@ pub fn Request::parse(
     Workspace(Rename) => parse_workspace_rename(args)
     Workspace(Reset) => parse_workspace_reset(args)
     Workspace(Delete) => parse_workspace_delete(args)
+    Run(List) => parse_run_list(args)
     Web => Web(parse_web(args))
     Token => Token(parse_token(args))
     Desktop(Open) => Desktop(parse_desktop(args))

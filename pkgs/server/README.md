@@ -137,6 +137,17 @@ control request has no body. Each failure has the body `{"error":…}`. After th
 stop starts, a page and a control request get 503, except `POST /control/stop`, and a
 view gets a refusal for each new call except `stop_app`.
 
+## `moonrockz/mission-control-server/runs`
+
+This package is pure and builds on `wasm`, `wasm-gc`, `js` and `native`. It
+holds the rules of a run (design RUN-1 of the OpenSpec change
+`add-shell-strip-and-home`): the parse of `git log --numstat` output with
+`log_arguments`, the kind of a file (a file in `openspec/changes/archive/` is a
+delivery file), the size and the size after the last delivery commit, the count
+of tasks, the kind and the name of a run, and its health. The thresholds of the
+health are the named constants in `health.mbt`. The caller gives the time of
+the request.
+
 ## `moonrockz/mission-control-server/core`
 
 This package is pure. It does no I/O, and it builds on `wasm`, `wasm-gc`, `js`
@@ -179,6 +190,13 @@ random bytes, and gives them to the package.
 - `to_file_text` and `of_file_text` write and read `projects.toml` (`format = 1`, native TOML RFC 3339 UTC offset datetime timestamps, private persistence DTOs). A file that this version cannot read raises `Damaged` or `NewerFormat`.
 - `Inquiry[T]`, `VcsBackend`, `Backends`, `MetadataDeriver`, and `MetadataDerivers` provide pure 4-target extension points answered by the single async `Machine` boundary (`RealMachine` / `FakeMachine`) in the root package. `pkgs/server/backends/git` implements `GitBackend` and `GitMetadataDeriver`.
 - `SourceAdapter`, `SourceAdapters`, `MountProvider`, `MountProviders`, `compose_workspace_sources`, and `load_workspace_mounts` provide pure 4-target workspace source discovery and trust-isolated `workspace.mounts` resolution answered by `Machine::look`, `Machine::names`, `Machine::read_file` (1 MiB cap), and `Machine::real_path`. `serve` captures an explicit `HostEnv` snapshot once at startup for `list_workspace_sources`.
+
+### Runs and GitHub
+
+- `base_plan`, `candidate_plan` and `run_fact_plan` describe the Git reads of `list_runs` as `Inquiry` values (design RUN-2, RUN-4), and `fold_runs` makes the reply. Each call gets `--no-optional-locks`, `-c core.quotePath=true`, `-c log.showSignature=false` and `-c color.ui=false`, and names commits by object ID. The server never runs `git fetch`.
+- `GitHubSource` is the port for GitHub (design GH-1). `GhCliSource` runs `gh pr list` and `gh auth status`, and reads only the fields that the rules need. `pull_request_report` makes a `GitHubReport`: `Known` with the open pull requests and the merges, or `Unknown` with the reason.
+- `ProfileSource` gives one profile of the person who uses the computer (design ACC-1): `GitHubProfileSource` on the port `GitHubSource`, `GitProfileSource` from the global `user.name` and `user.email`, and `LocalProfileSource` from `local_user` (`USER`, or `USERNAME` on Windows). `fold_profiles` marks the default: `GitHub`, then `Git`, then `Local`. A source that fails gives no profile. The app keeps the reply of `list_profiles` for 5 minutes.
+- In the root package, `derive_runs` runs the plans with at most `max_tools_at_a_time` (8) tools at a time. The app keeps the `GitHubReport` of each project for 60 seconds, also a failure. `RealMachine::run` accepts `gh` only as `gh pr list` or `gh auth status` without the option that prints the token, and gives each tool an empty standard input, `GH_PROMPT_DISABLED=1`, `GIT_TERMINAL_PROMPT=0` and no console window.
 
 ### Bundle discovery
 

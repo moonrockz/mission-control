@@ -212,6 +212,7 @@ test "nouns list their commands in help order" {
     Noun::Config,
     Noun::Project,
     Noun::Workspace,
+    Noun::Run,
     Noun::Agent,
   ])
   assert_eq(Noun::Kb.commands().length(), 7)
@@ -358,4 +359,40 @@ test "agent is a noun with eight verbs" {
     content="mission-control.agent.apply",
   )
   assert_eq(refusal("agent"), Some(MissingVerb(Agent)))
+}
+
+///|
+test "run is a noun with the verb list" {
+  // Scenario "Run command" of the requirement "Command tree".
+  let list = Command::Command("run list")
+  assert_eq(list, Run(List))
+  inspect(list.path_text(), content="run list")
+  inspect(list.proton_id(), content="mission-control.run.list")
+  assert_eq(list.noun(), Some(Noun::Run))
+  assert_eq(Noun::Run.commands(), [Run(List)])
+  inspect(Noun::Run.path_text(), content="run")
+  let (command, rest) = Command::parse(["run", "list", "payments"])
+  assert_eq(command, Run(List))
+  assert_eq(rest.iter().collect(), ["payments"])
+  assert_eq(refusal("run"), Some(MissingVerb(Run)))
+  assert_eq(refusal("run nope"), Some(UnknownCommand("run nope")))
+}
+
+///|
+test "the help nouns and single commands include run" {
+  // Scenario "Help lists the nouns" of the requirement "Command tree": the
+  // help text lists each noun of `nouns` and each command without a noun.
+  let words = nouns.iter().map(noun => noun.path_text()).collect()
+  for command in commands {
+    if command.noun() is None && command.path().length() == 1 {
+      words.push(command.path_text())
+    }
+  }
+  for
+    word in [
+      "kb", "config", "project", "workspace", "run", "web", "desktop", "status",
+      "stop", "serve", "doctor", "help", "version",
+    ] {
+    assert_true(words.contains(word), msg=word)
+  }
 }

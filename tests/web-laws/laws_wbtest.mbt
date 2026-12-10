@@ -295,7 +295,7 @@ impl @quickcheck.Arbitrary for RouteCase with fn arbitrary(size, state) {
   let (kind, proj_num, ws_num) : (UInt32, UInt32, UInt32) = @quickcheck.Arbitrary::arbitrary(
     size, state,
   )
-  { kind: kind % 3U, proj_num: proj_num % 9999U, ws_num: ws_num % 9999U, }
+  { kind: kind % 4U, proj_num: proj_num % 9999U, ws_num: ws_num % 9999U, }
 }
 
 ///|
@@ -323,11 +323,12 @@ fn make_workspace_id(n : UInt32) -> @app.WorkspaceId {
 }
 
 ///|
-test "law: Route hash formatting round-trips through parse_route and percent-encoded colons" {
+test "law: each route, also #/home, round-trips through its hash and percent-encoded colons" {
   @expect.for_all(
     (case_ : RouteCase) => {
       let route : @state.Route = match case_.kind {
         0U => NoRoute
+        3U => HomeRoute
         1U => ProjectRoute(make_project_id(case_.proj_num))
         _ =>
           WorkspaceRoute(

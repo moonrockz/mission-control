@@ -93,6 +93,12 @@ priv struct App {
   /// folder-availability, and unavailable-state transitions publish
   /// `workspaces_changed` even when the persisted `Entry` did not change.
   observed_workspaces : Map[@app.ProjectId, @app.ProjectWorkspaces]
+  /// The port for GitHub (design GH-1). `GhCliSource` by default.
+  github : &@core.GitHubSource
+  /// The pull requests of each project for 60 seconds after each read.
+  pull_request_cache : PullRequestCache
+  /// The last reply of `list_profiles` and its time, for 5 minutes.
+  mut profiles_cache : (@app.UnixMillis, @app.Profiles)?
   /// The project that the next window must show. `show_project` sets it, and
   /// `App::greeting` takes it.
   mut waiting : @core.WaitingProject
@@ -137,6 +143,7 @@ fn App::App(
   source_adapters~ : @core.SourceAdapters = @core.default_source_adapters(),
   mount_providers~ : @core.MountProviders = @core.default_mount_providers(),
   host_env~ : @core.HostEnv = @core.HostEnv::empty(machine_platform()),
+  github~ : &@core.GitHubSource = @core.GhCliSource::{ },
   extensions~ : ServerExtensions = ServerExtensions(),
   publish~ : (String, Json) -> Unit,
   publish_diagnostic~ : (@app.DiagnosticEntry) -> Unit = _ => (),
@@ -210,6 +217,9 @@ fn App::App(
     mount_providers,
     host_env,
     observed_workspaces: Map([]),
+    github,
+    pull_request_cache: PullRequestCache(),
+    profiles_cache: None,
     waiting: @core.WaitingProject::none(),
     stopping: false,
     scoring_error_hook: Ref(None),
@@ -366,6 +376,8 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.remove_project, App::remove_project),
   on(@app.show_project, App::show_project),
   on(@app.list_workspaces, App::list_workspaces),
+  on(@app.list_runs, App::list_runs),
+  on(@app.list_profiles, (app, _) => app.list_profiles()),
   on(@app.open_workspace, App::open_workspace),
   on(@app.list_workspace_sources, App::list_workspace_sources),
   on_analysis(
@@ -836,6 +848,31 @@ async fn App::list_workspaces(
   }
   self.publish_workspaces(id, wire_ws, force=persisted_changed)
   wire_ws
+}
+
+///|
+/// Derives the runs of one project from its repository and its pull requests
+/// (spec `app/runs`). The server reads Git for each request, and reads the
+/// GitHub source at most one time in 60 seconds for each project.
+async fn App::list_runs(
+  self : App,
+  id : @app.ProjectId,
+) -> @app.ProjectRuns raise Refusal {
+  let folder = self.entry_of(id).folder()
+  let now = (self.now)()
+  derive_runs(self.machine, folder, now~, pull_requests=() => {
+    match self.pull_request_cache.fresh(id, now) {
+      Some(report) => report
+      None => {
+        let report = answer(
+          @core.pull_request_report(self.github, folder),
+          self.machine,
+        )
+        self.pull_request_cache.keep(id, now, report)
+        report
+      }
+    }
+  })
 }
 
 ///|

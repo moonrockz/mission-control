@@ -476,7 +476,7 @@ test "Diagnostics maximize preserves restore height and resize or reset exits ma
     Maximized(restore=DiagnosticsHeight::clamped(460)),
   )
   assert_eq(view.model.diagnostics.height().pixels(), 460)
-  assert_true(view.model.shortcut_msg(SwitchPerspective(Review)) is None)
+  assert_true(view.model.shortcut_msg(SelectStrip(Delivery)) is None)
   assert_true(
     view.model.shortcut_msg(DismissOverlay) is Some(DiagnosticsClosed),
   )

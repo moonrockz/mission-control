@@ -119,6 +119,11 @@ pub(all) enum Icon {
   VolumeX
   Square
   Gauge
+  House
+  Package
+  Target
+  Bot
+  Workflow
 }
 pub fn Icon::all() -> ReadOnlyArray[Self]
 pub fn Icon::equal(Self, Self) -> Bool
@@ -168,6 +173,7 @@ pub fn IconSpec::to_repr(Self) -> @debug.Repr
 pub fn IconSpec::view_box(Self) -> String
 
 pub struct IconsFixture {
+  bot_svg : String
   pin_svg : String
   sun_svg : String
   copy_svg : String
@@ -182,6 +188,7 @@ pub struct IconsFixture {
   clock_svg : String
   close_svg : String
   gauge_svg : String
+  house_svg : String
   pause_svg : String
   power_svg : String
   trash_svg : String
@@ -193,9 +200,11 @@ pub struct IconsFixture {
   search_svg : String
   shield_svg : String
   square_svg : String
+  target_svg : String
   wrench_svg : String
   columns_svg : String
   monitor_svg : String
+  package_svg : String
   refresh_svg : String
   warning_svg : String
   activity_svg : String
@@ -206,6 +215,7 @@ pub struct IconsFixture {
   terminal_svg : String
   volume_2_svg : String
   volume_x_svg : String
+  workflow_svg : String
   book_open_svg : String
   file_text_svg : String
   wrap_text_svg : String
