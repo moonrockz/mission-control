@@ -47,6 +47,13 @@ async fn run(
     }
   }
   match command {
+    AnalysisWorker => {
+      @server.run_analysis_worker(
+        reads~,
+        app_version=@contracts.version().to_string(),
+      )
+      Success
+    }
     Serve(instance) => {
       serve(instance, reads) catch {
         AppFailure(text) => {

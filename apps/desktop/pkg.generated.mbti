@@ -207,6 +207,7 @@ pub fn ArchiveFile::to_repr(Self) -> @debug.Repr
 pub(all) enum DesktopCommand {
   OpenWindow(instance~ : @app.InstanceName?, folder~ : @core.FolderPath?)
   Serve(@app.InstanceName)
+  AnalysisWorker
 }
 pub fn DesktopCommand::equal(Self, Self) -> Bool
 pub fn DesktopCommand::not_equal(Self, Self) -> Bool

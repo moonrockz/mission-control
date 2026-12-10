@@ -113,6 +113,13 @@ priv struct App {
   extensions : ServerExtensions
   /// Durable AI agent session runtime, provider prober, and stream fan-out.
   agents : AgentService
+  /// Bounded two-layer analysis cache used by `InProcessAnalysisExecutor`.
+  in_process_cache : AnalysisCache
+  /// Optional supervised child worker pool; when `Some`, all 7 analysis RPCs
+  /// execute out-of-process through `PooledWorkerExecutor`.
+  worker_pool : Ref[WorkerPool?]
+  /// Per-workspace mutation generation and pending `force_rehash` flag.
+  workspace_generations : Map[@app.WorkspaceId, (@core.WorkerGeneration, Bool)]
 }
 
 ///|
@@ -211,6 +218,53 @@ fn App::App(
     rule_plan_limits: Ref(@core.RulePlanLimits::default()),
     extensions,
     agents: AgentService::new(folder, host_env, now, publish, random),
+    in_process_cache: AnalysisCache(now~),
+    worker_pool: Ref(None),
+    workspace_generations: Map([]),
+  }
+}
+
+///|
+/// Returns the active `AnalysisExecutor` boundary (`PooledWorkerExecutor` when
+/// a worker pool is attached, else `InProcessAnalysisExecutor` with cooperative
+/// per-document yielding).
+fn App::analysis_executor(self : App) -> &AnalysisExecutor {
+  match self.worker_pool.val {
+    Some(pool) =>
+      PooledWorkerExecutor::{ app: self, pool, } as &AnalysisExecutor
+    None => InProcessAnalysisExecutor::{ app: self, } as &AnalysisExecutor
+  }
+}
+
+///|
+/// Increments the workspace mutation generation and marks `force_rehash = true`
+/// so the next analysis call re-hashes affected files (CACHE-2, P3-2).
+fn App::bump_workspace_generation(
+  self : App,
+  workspace : @app.WorkspaceId,
+) -> Unit {
+  let next_gen = match self.workspace_generations.get(workspace) {
+    Some((gen, _)) => gen.next()
+    None => @core.WorkerGeneration::zero().next()
+  }
+  self.workspace_generations[workspace] = (next_gen, true)
+}
+
+///|
+/// Reads the current workspace mutation generation and consumes any pending
+/// `force_rehash` flag for the next worker call.
+fn App::take_workspace_generation(
+  self : App,
+  workspace : @app.WorkspaceId,
+) -> (@core.WorkerGeneration, Bool) {
+  match self.workspace_generations.get(workspace) {
+    Some((gen, force)) => {
+      if force {
+        self.workspace_generations[workspace] = (gen, false)
+      }
+      (gen, force)
+    }
+    None => (@core.WorkerGeneration::zero(), false)
   }
 }
 
@@ -266,6 +320,43 @@ fn[Req : @json.FromJson, Res : ToJson] on_agent(
 }
 
 ///|
+/// Connects one of the 7 workspace-scaling analysis commands so that when a
+/// `WorkerPool` is active, raw worker reply `Json` passes directly to SignalR
+/// without redundant hub-side deserialization and re-serialization.
+fn[Req : @json.FromJson + ToJson, Res : ToJson] on_analysis(
+  command : @proton_contract.Command[Req, Res],
+  op : @core.WorkerOp,
+  workspace_of : (Req) -> @app.WorkspaceRef,
+  priority_of : (Req) -> @core.CallPriority,
+  fallback : async (App, Req) -> Res raise Refusal,
+) -> Operation {
+  {
+    name: command.name(),
+    run: async fn(app, json) {
+      let request : Req = @json.from_json(json) catch {
+        JsonDecodeError((path, message)) =>
+          match path.to_string() {
+            "" => raise BadRequest(message)
+            place => raise BadRequest("\{place}: \{message}")
+          }
+      }
+      match app.worker_pool.val {
+        Some(pool) => {
+          let exec = PooledWorkerExecutor::{ app, pool, }
+          exec.dispatch_raw(
+            workspace_of(request),
+            op,
+            priority_of(request),
+            ToJson::to_json(request),
+          )
+        }
+        None => fallback(app, request).to_json()
+      }
+    },
+  }
+}
+
+///|
 /// Each command of the server, in the order of `@app.server_commands`.
 let operations : ReadOnlyArray[Operation] = [
   on(@app.app_info, (app, _) => app.info()),
@@ -277,17 +368,64 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.list_workspaces, App::list_workspaces),
   on(@app.open_workspace, App::open_workspace),
   on(@app.list_workspace_sources, App::list_workspace_sources),
-  on(@app.list_workspace_intent, App::list_workspace_intent),
-  on(@app.list_workspace_dictionary, App::list_workspace_dictionary),
-  on(@app.list_workspace_knowledge, App::list_workspace_knowledge),
+  on_analysis(
+    @app.list_workspace_intent,
+    ListWorkspaceIntent,
+    req => req,
+    _ => Batch,
+    App::list_workspace_intent,
+  ),
+  on_analysis(
+    @app.list_workspace_dictionary,
+    ListWorkspaceDictionary,
+    req => req,
+    _ => Batch,
+    App::list_workspace_dictionary,
+  ),
+  on_analysis(
+    @app.list_workspace_knowledge,
+    ListWorkspaceKnowledge,
+    req => req,
+    _ => Batch,
+    App::list_workspace_knowledge,
+  ),
   on(@app.add_dictionary_concept, App::add_dictionary_concept),
-  on(@app.evaluate_workspace_sdlc, App::evaluate_workspace_sdlc),
+  on_analysis(
+    @app.evaluate_workspace_sdlc,
+    EvaluateWorkspaceSdlc,
+    req => req,
+    _ => Batch,
+    App::evaluate_workspace_sdlc,
+  ),
   on(@app.save_workspace_workflow, App::save_workspace_workflow),
   on(@app.list_workspace_comments, App::list_workspace_comments),
   on(@app.read_document_text, App::read_document_text),
-  on(@app.read_resource_view, App::read_resource_view),
-  on(@app.read_scorecard, App::read_scorecard),
-  on(@app.read_rule_plan, App::read_rule_plan),
+  on_analysis(
+    @app.read_resource_view,
+    ReadResourceView,
+    req => req.workspace,
+    _ => Interactive,
+    App::read_resource_view,
+  ),
+  on_analysis(
+    @app.read_scorecard,
+    ReadScorecard,
+    req => req.workspace,
+    req => {
+      @core.priority_for_op(
+        ReadScorecard,
+        is_document_scorecard=req.target is Document(..),
+      )
+    },
+    App::read_scorecard,
+  ),
+  on_analysis(
+    @app.read_rule_plan,
+    ReadRulePlan,
+    req => req.workspace,
+    _ => Batch,
+    App::read_rule_plan,
+  ),
   on(@app.add_comment, App::add_comment),
   on(@app.set_thread_state, App::set_thread_state),
   on(@app.attach_resource, App::attach_resource),
@@ -804,150 +942,32 @@ async fn App::list_workspace_sources(
 
 ///|
 /// Inspects the live OpenSpec intent items, main specifications, and
-/// diagnostics of one peer workspace using the workspace's rule plans,
-/// optional OpenSpec lexicon, and Rego classifier host limits (ADP-1, LIMIT-1).
+/// diagnostics of one peer workspace through the `AnalysisExecutor` boundary.
 async fn App::list_workspace_intent(
   self : App,
   target : @app.WorkspaceRef,
 ) -> @app.WorkspaceIntent raise Refusal {
-  let ws_root = self.resolve_workspace_root(target)
-  let paths = CommentsPaths(ws_root)
-  let listings = Listings(paths)
-  let empty_dict = @core.DictionaryProfile(findings=[], audited_paths=[])
-  let loaded = load_workspace_rule_plans(
-    paths,
-    listings,
-    dictionary=empty_dict,
-    limits=self.classifier_limits.val,
-    on_policy_file_read?=self.on_policy_file_read.val,
-    extensions=self.extensions,
-  )
-  let adapter_ctx = make_server_intent_adapter_context(target.workspace, loaded)
-  let adapters : Array[&@intent.IntentAdapter] = [
-    @core.OpenSpecIntentAdapter(context=adapter_ctx) as &@intent.IntentAdapter,
-  ]
-  answer(
-    @core.inspect_workspace_intent(target.workspace, ws_root, adapters~),
-    self.machine,
-  )
-}
-
-///|
-/// Composes and returns the live RDF/SKOS Data Dictionary using an already
-/// projected `intent` so scoring requests never run the intent adapter twice.
-async fn App::list_workspace_dictionary_with_intent(
-  self : App,
-  target : @app.WorkspaceRef,
-  intent : @app.WorkspaceIntent,
-) -> @app.WorkspaceDictionary raise Refusal {
-  let ws_root = self.resolve_workspace_root(target)
-  let cfg = answer(
-    @core.load_workspace_mounts(
-      Some(target.workspace),
-      Some(ws_root),
-      self.host_env,
-    ),
-    self.machine,
-  )
-  let composed = answer(
-    @core.compose_workspace_sources(
-      target.workspace,
-      ws_root,
-      self.source_adapters,
-      self.mount_providers,
-      cfg.mounts,
-      cfg.problems,
-      plan=cfg.plan,
-    ),
-    self.machine,
-  )
-  answer(
-    @core.inspect_workspace_dictionary(
-      target.workspace,
-      ws_root,
-      composed,
-      intent,
-    ),
-    self.machine,
-  )
-}
-
-///|
-/// Composes and returns the live RDF/SKOS Data Dictionary using ONLY committed
-/// in-workspace sources (`.mission-control/dictionary` and workspace-tree
-/// bundles), without reading `mission-control.local.toml`, user config, system
-/// config, or `host_env.env_vars` (SRV-1, SRV-5).
-async fn App::list_workspace_dictionary_committed_only(
-  self : App,
-  target : @app.WorkspaceRef,
-  intent : @app.WorkspaceIntent,
-) -> @app.WorkspaceDictionary raise Refusal {
-  let ws_root = self.resolve_workspace_root(target)
-  let composed = answer(
-    @core.compose_workspace_sources(
-      target.workspace,
-      ws_root,
-      self.source_adapters,
-      self.mount_providers,
-      ReadOnlyArray::from_array([]),
-      ReadOnlyArray::from_array([]),
-    ),
-    self.machine,
-  )
-  answer(
-    @core.inspect_workspace_dictionary(
-      target.workspace,
-      ws_root,
-      composed,
-      intent,
-    ),
-    self.machine,
-  )
+  self.analysis_executor().list_workspace_intent(target)
 }
 
 ///|
 /// Composes and returns the live RDF/SKOS Data Dictionary (named graphs,
-/// concepts, and Prose Term Audit findings) for one peer workspace.
+/// concepts, and Prose Term Audit findings) through `AnalysisExecutor`.
 async fn App::list_workspace_dictionary(
   self : App,
   target : @app.WorkspaceRef,
 ) -> @app.WorkspaceDictionary raise Refusal {
-  let intent = self.list_workspace_intent(target)
-  self.list_workspace_dictionary_with_intent(target, intent)
+  self.analysis_executor().list_workspace_dictionary(target)
 }
 
 ///|
 /// Composes and returns the live Knowledge Base bundles, Markdown documents,
-/// outlines, and resolved link neighborhood for one peer workspace.
+/// outlines, and resolved link neighborhood through `AnalysisExecutor`.
 async fn App::list_workspace_knowledge(
   self : App,
   target : @app.WorkspaceRef,
 ) -> @app.WorkspaceKnowledge raise Refusal {
-  let ws_root = self.resolve_workspace_root(target)
-  let cfg = answer(
-    @core.load_workspace_mounts(
-      Some(target.workspace),
-      Some(ws_root),
-      self.host_env,
-    ),
-    self.machine,
-  )
-  let composed = answer(
-    @core.compose_workspace_sources(
-      target.workspace,
-      ws_root,
-      self.source_adapters,
-      self.mount_providers,
-      cfg.mounts,
-      cfg.problems,
-      plan=cfg.plan,
-    ),
-    self.machine,
-  )
-  answer(
-    @core.inspect_workspace_knowledge(target.workspace, ws_root, composed),
-    self.machine,
-  )
+  self.analysis_executor().list_workspace_knowledge(target)
 }
 
 ///|
@@ -1115,17 +1135,18 @@ async fn App::add_dictionary_concept(
     err =>
       raise Refusal("Failed writing local dictionary Turtle: \{reason_of(err)}")
   }
+  self.bump_workspace_generation(request.workspace.workspace)
   self.list_workspace_dictionary(request.workspace)
 }
 
 ///|
 /// Evaluates live document scorecards and Rego v1 transition gates for one peer
-/// workspace using its live OpenSpec intent, Data Dictionary, and workflow config.
+/// workspace through `AnalysisExecutor`.
 async fn App::evaluate_workspace_sdlc(
   self : App,
   target : @app.WorkspaceRef,
 ) -> @app.WorkspaceSdlc raise Refusal {
-  self.evaluate_all_scorecards(target).sdlc
+  self.analysis_executor().evaluate_workspace_sdlc(target)
 }
 
 ///|
@@ -1184,6 +1205,7 @@ async fn App::save_workspace_workflow(
         "Failed writing .mission-control/workflow.toml: \{reason_of(err)}",
       )
   }
+  self.bump_workspace_generation(request.workspace.workspace)
   self.evaluate_workspace_sdlc(request.workspace) catch {
     Refusal(msg) =>
       raise Refusal(
@@ -1291,6 +1313,7 @@ async fn App::rename_workspace(
     Succeeded(msg) => msg
     Refused(msg) => raise Refusal(msg)
   }
+  self.bump_workspace_generation(request.workspace.workspace)
   let workspaces = self.refresh_after_mutation(request.workspace.project)
   {
     project: request.workspace.project,
@@ -1319,6 +1342,7 @@ async fn App::reset_workspace(
     Succeeded(msg) => msg
     Refused(msg) => raise Refusal(msg)
   }
+  self.bump_workspace_generation(request.workspace.workspace)
   let workspaces = self.refresh_after_mutation(request.workspace.project)
   {
     project: request.workspace.project,
@@ -1372,6 +1396,7 @@ async fn App::delete_workspace(
     Succeeded(msg) => msg
     Refused(msg) => raise Refusal(msg)
   }
+  self.bump_workspace_generation(request.workspace.workspace)
   let workspaces = self.refresh_after_mutation(request.workspace.project)
   {
     project: request.workspace.project,

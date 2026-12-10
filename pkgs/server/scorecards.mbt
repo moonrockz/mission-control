@@ -1490,97 +1490,10 @@ async fn App::prebuild_request_views(
 }
 
 ///|
-/// Evaluates the full workspace scorecards (used by `evaluate_workspace_sdlc`,
-/// `save_workspace_workflow`, and `read_scorecard`), sharing a single
-/// per-request view cache across intent projection and scoring.
-async fn App::evaluate_all_scorecards(
-  self : App,
-  target : @app.WorkspaceRef,
-  extra_stray? : (String, String),
-) -> @core.WorkspaceScorecards raise Refusal {
-  let ws_root = self.resolve_workspace_root(target)
-  let paths = CommentsPaths(ws_root)
-  let listings = Listings(paths)
-  let empty_dict = @core.DictionaryProfile(findings=[], audited_paths=[])
-  let loaded_base = load_workspace_rule_plans(
-    paths,
-    listings,
-    dictionary=empty_dict,
-    limits=self.classifier_limits.val,
-    on_policy_file_read?=self.on_policy_file_read.val,
-    extensions=self.extensions,
-  )
-  let shared_views = self.prebuild_request_views(target.workspace, loaded_base)
-  let adapter_ctx = make_server_intent_adapter_context(
-    target.workspace,
-    loaded_base,
-    shared_views~,
-  )
-  let adapters : Array[&@intent.IntentAdapter] = [
-    @core.OpenSpecIntentAdapter(context=adapter_ctx) as &@intent.IntentAdapter,
-  ]
-  let intent = answer(
-    @core.inspect_workspace_intent(target.workspace, ws_root, adapters~),
-    self.machine,
-  )
-  let dict = self.list_workspace_dictionary_with_intent(target, intent)
-  let (workflow, wf_notes) = read_workspace_workflow_config(paths, listings)
-  let dictionary = @core.DictionaryProfile::of_workspace(dict, intent)
-  let loaded = loaded_base.with_dictionary(dictionary)
-  let stray_docs : Array[(String, String)] = match extra_stray {
-    Some(pair) => [pair]
-    None => []
-  }
-  @core.evaluate_workspace_scorecards(
-    workspace=target.workspace,
-    intent~,
-    dict~,
-    workflow~,
-    root_plan=loaded.root_plan,
-    bundles=loaded.bundles[:],
-    stray_docs=stray_docs[:],
-    lexicon?=loaded.lexicon,
-    precomputed_views=shared_views,
-    limits=loaded.limits,
-    root_extra_problems=loaded.root_extra_problems[:],
-    initial_notes=wf_notes,
-    inject_error?=self.scoring_error_hook.val,
-  ) catch {
-    err => raise Refusal("scoring failed: \{err}")
-  }
-}
-
-///|
-/// Read-only command `read_scorecard`: returns the scorecard of one workspace
-/// document, live intent item, or the workspace itself without writing any file.
+/// Read-only command `read_scorecard`: dispatches through `AnalysisExecutor`.
 async fn App::read_scorecard(
   self : App,
   request : @app.ReadScorecardRequest,
 ) -> @app.ScorecardReply raise Refusal {
-  match request.target {
-    Document(path~) => {
-      let ws_root = self.resolve_workspace_root(request.workspace)
-      let paths = CommentsPaths(ws_root)
-      let listings = Listings(paths)
-      let ws_path = request_path(path)
-      let raw = command_document_raw(paths, listings, ws_path)
-      let rel = ws_path.to_text()
-      let result = self.evaluate_all_scorecards(
-        request.workspace,
-        extra_stray=(rel, raw),
-      )
-      match result.doc_replies.get(rel) {
-        Some(reply) => reply
-        None => raise Refusal("No scorecard found for document '\{rel}'.")
-      }
-    }
-    Item(item_id~) => {
-      let result = self.evaluate_all_scorecards(request.workspace)
-      match result.item_replies.get(item_id) {
-        Some(reply) => reply
-        None => raise Refusal("Unknown intent item '\{item_id}' in workspace.")
-      }
-    }
-    Workspace => self.evaluate_all_scorecards(request.workspace).workspace_reply
-  }
+  self.analysis_executor().read_scorecard(request)
 }

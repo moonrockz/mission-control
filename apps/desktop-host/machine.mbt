@@ -83,7 +83,13 @@ async fn serve(
     port: @core.PortChoice::for_desktop(instance),
     version: @contracts.version(),
   }
-  @server.serve(options, reads~, server => {
+  let worker_starter : @server.Starter? = Some({
+    program: program_path().to_string(),
+    args: @desktop.DesktopCommand::AnalysisWorker.to_arguments(),
+  }) catch {
+    _ => None
+  }
+  @server.serve(options, reads~, worker_starter?, server => {
     write_line(
       "Mission Control \{server.version().to_string()} is running at \{server.address()}.",
     )

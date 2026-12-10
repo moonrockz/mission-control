@@ -1,6 +1,6 @@
 ///|
 /// The system whose rules read a path and write the paths of its files.
-#derive(Eq, Debug)
+#derive(Eq, Hash, Debug)
 pub(all) enum Platform {
   Windows
   MacOs
@@ -29,7 +29,7 @@ pub(all) suberror FolderPathError {
 ///
 /// `==` compares the clean text. Use `same_folder` to compare folders: on
 /// Windows it ignores the case of letters.
-#derive(Eq, Debug)
+#derive(Eq, Hash, Debug)
 struct FolderPath {
   platform : Platform
   /// `/`, a drive such as `C:\`, or a share such as `\\server\share`.
@@ -382,7 +382,13 @@ pub fn FolderPath::same_folder(self : FolderPath, other : FolderPath) -> Bool {
 }
 
 ///|
+pub extend Platform with Hash::{hash, hash_combine}
+
+///|
 pub extend FolderPath with Eq::{not_equal, equal}
+
+///|
+pub extend FolderPath with Hash::{hash, hash_combine}
 
 ///|
 pub extend FolderPath with @debug.Debug::{to_repr}
