@@ -1,6 +1,6 @@
 ---
 title: Extensions
-summary: Declare a WebAssembly module as an extension of Mission Control, give the permit for the extensions of a project, make an extension the structure provider of a file format, the classifier of a rule pack or the check of a rule, write an extension in TypeScript or in Scala with a guest kit, set the limits of a module, and find the cause of an extension that is unavailable.
+summary: Declare a WebAssembly module as an extension of Mission Control, give the permit for the extensions of a project, make an extension the structure provider of a file format, the classifier of a rule pack or the check of a rule, run the tests of a rule pack with its extensions, write an extension in TypeScript or in Scala with a guest kit, set the limits of a module, and find the cause of an extension that is unavailable.
 order: 10
 ---
 # Extensions
@@ -578,6 +578,81 @@ the command counts them together, and the server counts them apart.
 
 `tests/extension-guests/team_checks` is the module of the example, in MoonBit.
 
+## The tests of a rule pack
+
+A rule pack can have test cases: a fixture folder and the findings that the rules of
+the pack give on it. `mission-control kb rules test` and the Rules view of the server
+run each test case, and a test case of a pack that names an extension runs the
+extension as `kb validate` does.
+
+- **The load.** The command loads the extensions that the tested packs name one time
+  for a run, with the declarations, the permit `extensions.project` and the limits of
+  `kb validate` in the same folder, and it prints the warnings of the permit as
+  `kb validate` does. The server reads the file of each such extension at most one
+  time for a request, with the declarations of the committed project configuration
+  and the permit that the program gave to it. Each program reads the file of an
+  extension at most one time, and checks its trust and its digest as for the other
+  uses.
+- **The pack alone.** A test case runs its pack alone, without the settings of the
+  configuration. A rule that the configuration turns off thus runs in a test case,
+  and its extension loads, also when `kb validate` reads no byte of its file.
+- **New call ports.** Each test case gets new call ports, so each one has its own
+  instance of each module, its own count of failures and its own `total_ms`. A guest
+  that counts its calls starts from zero in each test case, and a stop in one test
+  case does not stop the calls of the next one.
+
+A test case with an extension fault does not pass, also when its findings are the
+expected ones: a check that did not run is not a test that passed. The faults are in
+the order of the report, each equal fault one time:
+
+| Fault | Example of the message |
+| --- | --- |
+| The extension is unavailable | ``the extension `team-checks` is unavailable: the program has no extension host`` |
+| The host stopped the extension | ``the extension `team-checks`: the host stopped it in the configuration: four of its calls failed`` |
+| A check call failed | `/releases/1.5.md in the bundle notes: extension team-checks: the call reached the instruction limit` |
+| A classifier failed | `release-note-fixes in rules/notes.yaml: extension team-facts: it reported the error: bad ticket table` |
+| The pack is above a limit of the extensions, such as 64 extension checks | the message of the finding `rule-pack-invalid` |
+
+A test case keeps its first 8 faults, and the next line gives the number of the
+others, such as `12 more faults`. A failed Rego classifier, such as
+``release-note-work in rules/notes.yaml: host limit of 1000 steps for one classifier exceeded``,
+is a fault only in a pack that names an extension.
+
+`kb rules test` prints one `error:` line below the line of the test case for each
+fault:
+
+```text
+fail rules/notes.yaml fixtures/many
+  error: /releases/1.01.md in the bundle notes: extension team-checks: it reported the error: ticket table is absent
+  ...
+  error: 12 more faults
+```
+
+The JSONL record `test` has the messages in the key `error`, joined by `; `. When the
+configuration does not load, each test case of a pack that names an extension fails
+with an `error:` line that starts with `cannot read the configuration:`, and the test
+cases of the other packs run as before. The command exits with 1 when a test case
+fails.
+
+In the Rules view, a test case with a fault counts as an error, not as passed or
+failed. The reply has one problem that names the fixture for each fault, and each
+equal problem one time: two test cases on one fixture with an unavailable extension
+give two errors and one problem. The test cases use the Rego classifier limits of the
+rule plans of the server.
+
+The server has a limit of 32 extension loads for one `read_rule_plan` request. One
+load is one extension for one test case. A test case whose fixture cannot be read or
+has no bundle, and a test case of a pack without an extension, spend nothing. When a
+test case needs more loads than remain, it does not run, and neither does a later
+test case of a pack that names an extension: the pack gets the result not run because
+a limit was reached, and the reply names its tests as omitted work. A pack without an
+extension runs its test cases as before. `kb rules test` has no such limit: a person
+runs it on purpose and can stop it, and each call still has the limits of its
+declaration.
+
+A program without an extension host, such as the WebAssembly program that `moonx`
+runs or the server of the desktop app, fails each test case of a pack that names an
+extension with ``the extension `team-checks` is unavailable: the program has no extension host``.
 ## Write an extension with a guest kit
 
 A guest kit is a folder of source files for one language. You write a handler from a
