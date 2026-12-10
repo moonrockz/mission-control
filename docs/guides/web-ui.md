@@ -287,8 +287,9 @@ give each field.
 
 These records have the version `0.2.0`. Mission Control 0.14.0 wrote them with
 the version `0.1.0` and other names, such as `"kind":"campaign"` and
-`"reason":"merged"`. The command does not read a record of version `0.1.x`,
-and stops with an unsupported version error.
+`"reason":"merged"`. `mission-control kb validate --stdin` refuses a line of
+these types at version `0.1.x` with an unsupported version error and exits
+with 2.
 
 When `gh` is missing or has no login, the command still lists the runs, writes
 the reason to standard error, and exits with 0. When the folder of the project
@@ -364,8 +365,10 @@ A standalone component has no `suite`, and its `member_products` and
 [`product`](../../apps/cli/schemas/product/0.2.json) gives each field.
 
 The record has the version `0.2.0`. Mission Control 0.14.0 wrote it with the
-version `0.1.0` and other names: the kind in lower case, and a charter with a
-`status` field. The command does not read a record of version `0.1.x`.
+version `0.1.0` and other names, such as the kind in lower case and a charter
+with a `status` field. `mission-control kb validate --stdin` refuses a
+`product` line at version `0.1.x` with an unsupported version error and exits
+with 2.
 
 To validate a knowledge bundle against the built-in product rules from the
 terminal without running the server, pass `--use product` to
