@@ -235,8 +235,10 @@ test "RulePlanLimits smart constructor enforces non-negative work limits and pos
     max_fixture_bytes=0L,
     max_rego_test_steps=0L,
     max_reply_bytes=1L,
+    max_extension_loads=0,
   )
   assert_eq(zero_work.max_fixture_files(), 0)
+  assert_eq(zero_work.max_extension_loads(), 0)
   assert_eq(zero_work.max_reply_bytes(), 1L)
   let neg_files : Result[@core.RulePlanLimits, @core.RulePlanLimitsError] = Ok(
     @core.RulePlanLimits(max_fixture_files=-1),
@@ -262,6 +264,13 @@ test "RulePlanLimits smart constructor enforces non-negative work limits and pos
     err => Err(err)
   }
   assert_eq(zero_reply, Err(NonPositiveReplyLimit(value=0L)))
+  assert_eq(def.max_extension_loads(), 32)
+  let neg_loads : Result[@core.RulePlanLimits, @core.RulePlanLimitsError] = Ok(
+    @core.RulePlanLimits(max_extension_loads=-1),
+  ) catch {
+    err => Err(err)
+  }
+  assert_eq(neg_loads, Err(NegativeLimit(field=MaxExtensionLoads, value=-1L)))
 }
 
 ///|
@@ -2221,4 +2230,619 @@ test "Findings now of a rule: points of a finding of an extension check" {
     ("notes/releases/1.5.md", 10, "b", "8"),
     ("notes/releases/1.5.md", 12, "c", "6"),
   ])
+}
+
+// The tests of a rule pack with extensions on the server: the scenarios of the ADDED
+// requirements of `app/rule-views` in the change `run-extensions-in-rule-tests`.
+
+///|
+/// A call port of a test case on the server. The check gives the finding `PAY-1042 is
+/// still open` on the fix `0.0` of a note that names `PAY-1042`, and the classifier gives
+/// the fact `type: Fix` to the fix `0.0` of a note that names a ticket. A request with
+/// the text `instruction-limit` reaches the instruction limit, and a request with the text
+/// `guest-error` gets the error `ticket table is absent` of the guest.
+priv struct RtcPort {
+  log : Array[String]
+}
+
+///|
+impl @extension.ExtensionPort for RtcPort with fn call(self, _, request) {
+  let text = @utf8.decode_lossy(request)
+  self.log.push(text)
+  if text.contains("instruction-limit") {
+    raise InstructionLimit
+  }
+  if text.contains("guest-error") {
+    raise Guest(@extension.GuestMessage("ticket table is absent"))
+  }
+  let reply = if text.has_prefix("{\"classifier\"") {
+    if text.contains("PAY-") {
+      "{\"facts\":[{\"part\":\"0.0\",\"key\":\"type\",\"value\":\"Fix\"}]}"
+    } else {
+      "{\"facts\":[]}"
+    }
+  } else if text.contains("PAY-1042") {
+    "{\"findings\":[{\"part\":\"0.0\",\"message\":\"PAY-1042 is still open\"}]}"
+  } else {
+    "{\"findings\":[]}"
+  }
+  @utf8.encode(reply)
+}
+
+///|
+impl @extension.ExtensionPort for RtcPort with fn stop_reason(_) {
+  None
+}
+
+///|
+/// The source of the extensions of a server that declares the names that a test gives.
+/// It counts each question of its sets, and each question for a declared name gives a
+/// new port.
+priv struct RtcSource {
+  names : Array[String]
+  unavailable : @extension.UnavailableReason?
+  log : Array[String]
+  mut questions : Int32
+}
+
+///|
+fn RtcSource::new(
+  names~ : Array[String] = ["team-checks"],
+  unavailable? : @extension.UnavailableReason,
+) -> RtcSource {
+  { names, unavailable, log: [], questions: 0, }
+}
+
+///|
+fn RtcSource::source(self : RtcSource) -> @packs.ExtensionSource {
+  @packs.ExtensionSource(() => {
+    @extension.ExtensionSet(name => {
+      self.questions += 1
+      guard self.names.contains(name.as_str()) else { return None }
+      match self.unavailable {
+        Some(reason) => Some(Unavailable(reason))
+        None => Some(Loaded(RtcPort::{ log: self.log, }))
+      }
+    })
+  })
+}
+
+///|
+/// The pack of the example of `okf/extension-checks` without its tests.
+let rtc_check_pack : String =
+  #|pack: team-notes
+  #|classify:
+  #|  - name: release-note-fixes
+  #|    in: { type: Release Note }
+  #|    match: { kind: paragraph }
+  #|    assert: { type: Fix }
+  #|rules:
+  #|  - name: release-note-fix-has-ticket
+  #|    severity: warn
+  #|    weight: "8"
+  #|    select: { type: Release Note, part: { type: Fix } }
+  #|    extension: team-checks
+  #|
+
+///|
+/// A pack with the classifier of `team-facts` and the check of `team-checks`.
+let rtc_two_extensions_pack : String =
+  #|pack: team-notes
+  #|classify:
+  #|  - name: release-note-fixes
+  #|    in: { type: Release Note }
+  #|    extension: team-facts
+  #|rules:
+  #|  - name: release-note-fix-has-ticket
+  #|    severity: warn
+  #|    weight: "8"
+  #|    select: { type: Release Note, part: { type: Fix } }
+  #|    extension: team-checks
+  #|
+
+///|
+/// The test cases of a pack: each pair is a fixture and the paths of the expected
+/// findings of `rule`.
+fn rtc_tests(rule : String, cases : Array[(String, Array[String])]) -> String {
+  let buf = StringBuilder()
+  buf.write_string("tests:\n")
+  for case_ in cases {
+    let (fixture, paths) = case_
+    buf.write_string("  - fixture: \{fixture}\n")
+    if paths.is_empty() {
+      buf.write_string("    expect: []\n")
+    } else {
+      buf.write_string("    expect:\n")
+      for path in paths {
+        buf.write_string("      - { rule: \{rule}, path: \{path} }\n")
+      }
+    }
+  }
+  buf.to_string()
+}
+
+///|
+/// A fixture with the bundle `notes` and release notes whose only fix starts with the
+/// text that the caller gives.
+fn rtc_fixture(notes : Array[(String, String)]) -> @core.PackFixtureSnapshot {
+  let files : Array[(String, String)] = [
+    ("notes/index.md", "---\nokf_version: \"0.3\"\n---\n# Notes\n"),
+  ]
+  for note in notes {
+    let (name, fix) = note
+    files.push(
+      (
+        "notes/releases/\{name}.md",
+        "---\ntype: Release Note\n---\n## Fixes\n\n\{fix} No crash on start.\n",
+      ),
+    )
+  }
+  Loaded(ReadOnlyArray::from_array(files))
+}
+
+///|
+/// A pack file of the policy root as the shell reads it, with its fixtures.
+fn rtc_input(
+  path : String,
+  yaml : String,
+  fixtures : Array[(String, @core.PackFixtureSnapshot)],
+) -> @core.PolicyFileInput {
+  Read(
+    path~,
+    is_rego=false,
+    raw_text=yaml,
+    admission_refusal=None,
+    fixtures=ReadOnlyArray::from_array(fixtures),
+    companion_rego_test=Absent,
+  )
+}
+
+///|
+/// The reply of the policy root for the pack files that the caller gives.
+fn rtc_reply(
+  inputs : Array[(String, String, Array[(String, @core.PackFixtureSnapshot)])],
+  source : RtcSource,
+  limits~ : @core.RulePlanLimits = @core.RulePlanLimits::default(),
+  classifier_limits~ : @packs.RegoClassifierLimits = @packs.RegoClassifierLimits::default(),
+) -> @app.WorkspaceRulePlan raise {
+  let sources : Array[@packs.RuleSource] = inputs.map(input => {
+    PackSource(@packs.PackLoad::read(rp_origin(input.0), input.1))
+  })
+  let root_plan = @packs.RulePlan::merge(
+    [@okf.okf_v03_conformance()],
+    @packs.PolicyLayer(sources~),
+    [],
+  )
+  rp_expect_plan(
+    @core.build_workspace_rule_plan(
+      workspace=rp_ws(),
+      scope=PolicyRoot,
+      root=@core.RulePlanRootInput(
+        plan=root_plan,
+        file_inputs=ReadOnlyArray::from_array(
+          inputs.map(input => rtc_input(input.0, input.1, input.2)),
+        ),
+      ),
+      gates=rp_empty_gates(),
+      options=@core.RulePlanEvalOptions(
+        limits~,
+        classifier_limits~,
+        test_extensions=source.source(),
+      ),
+    ),
+  )
+}
+
+///|
+/// The test results of a pack file of the policy root.
+fn rtc_tests_of(
+  plan : @app.WorkspaceRulePlan,
+  path : String,
+) -> @app.WirePolicyTests raise {
+  guard rp_find_policy(plan, "root:pack:\{path}").file
+    is Some(Read(check=Passed, tests~, ..)) else {
+    fail("expected a read pack `\{path}`")
+  }
+  tests
+}
+
+///|
+/// The problems of a reply that name a fixture, as pairs of the fixture and the reason.
+fn rtc_fixture_problems(
+  plan : @app.WorkspaceRulePlan,
+) -> Array[(String, String)] {
+  plan.problems
+  .iter()
+  .filter_map(problem => {
+    match problem {
+      File(path~, reason~) if path.has_prefix("fixtures/") =>
+        Some((path, reason))
+      _ => None
+    }
+  })
+  .collect()
+}
+
+///|
+test "Extensions in the tests of a rule pack: test case of an extension check" {
+  let source = RtcSource::new()
+  let yaml = rtc_check_pack +
+    rtc_tests("release-note-fix-has-ticket", [
+      ("fixtures/open", ["/releases/1.4.md"]),
+    ])
+  let plan = rtc_reply(
+    [
+      (
+        "rules/notes.yaml",
+        yaml,
+        [("fixtures/open", rtc_fixture([("1.4", "PAY-1042")]))],
+      ),
+    ],
+    source,
+  )
+  assert_eq(
+    rtc_tests_of(plan, "rules/notes.yaml"),
+    Ran(passed=1, failed=0, skipped=0, errors=0, not_run=None),
+  )
+  assert_eq(rtc_fixture_problems(plan), [])
+  assert_eq(source.log.length(), 1)
+}
+
+///|
+test "Extension fault in the tests of a rule pack: call that reaches a limit" {
+  let source = RtcSource::new()
+  let yaml = rtc_check_pack +
+    rtc_tests("release-note-fix-has-ticket", [("fixtures/open", [])])
+  let plan = rtc_reply(
+    [
+      (
+        "rules/notes.yaml",
+        yaml,
+        [
+          (
+            "fixtures/open",
+            rtc_fixture([
+              ("1.4", "PAY-2000"),
+              ("1.5", "PAY-2001 instruction-limit"),
+            ]),
+          ),
+        ],
+      ),
+    ],
+    source,
+  )
+  assert_eq(
+    rtc_tests_of(plan, "rules/notes.yaml"),
+    Ran(passed=0, failed=0, skipped=0, errors=1, not_run=None),
+  )
+  assert_eq(rtc_fixture_problems(plan), [
+    (
+      "fixtures/open", "/releases/1.5.md in the bundle notes: extension team-checks: the call reached the instruction limit",
+    ),
+  ])
+}
+
+///|
+test "Extension fault in the tests of a rule pack: two test cases on one fixture" {
+  let source = RtcSource::new(unavailable=NoPermit("the permit is `deny`"))
+  let yaml = rtc_check_pack +
+    rtc_tests("release-note-fix-has-ticket", [
+      ("fixtures/open", []),
+      ("fixtures/open", []),
+    ])
+  let plan = rtc_reply(
+    [
+      (
+        "rules/notes.yaml",
+        yaml,
+        [("fixtures/open", rtc_fixture([("1.4", "PAY-2000")]))],
+      ),
+    ],
+    source,
+  )
+  let problems = rtc_fixture_problems(plan)
+  assert_eq(
+    rtc_tests_of(plan, "rules/notes.yaml"),
+    Ran(passed=0, failed=0, skipped=0, errors=2, not_run=None),
+  )
+  assert_eq(problems.length(), 1)
+  assert_true(
+    problems
+    .iter()
+    .all(problem => {
+      problem.0 == "fixtures/open" &&
+      problem.1.contains("team-checks") &&
+      problem.1.contains("the permit is `deny`")
+    }),
+    msg=@debug.to_string(problems),
+  )
+  assert_eq(source.log.length(), 0)
+}
+
+///|
+test "Extension fault in the tests of a rule pack: more than eight faults" {
+  let source = RtcSource::new()
+  let yaml = rtc_check_pack +
+    rtc_tests("release-note-fix-has-ticket", [("fixtures/many", [])])
+  let notes = Array::makei(20, index => {
+    let name = if index + 1 < 10 { "1.0\{index + 1}" } else { "1.\{index + 1}" }
+    (name, "PAY-2000 guest-error")
+  })
+  let plan = rtc_reply(
+    [("rules/notes.yaml", yaml, [("fixtures/many", rtc_fixture(notes))])],
+    source,
+  )
+  let expected = Array::makei(8, index => {
+    (
+      "fixtures/many",
+      "/releases/1.0\{index + 1}.md in the bundle notes: extension team-checks: it reported the error: ticket table is absent",
+    )
+  })
+  expected.push(("fixtures/many", "12 more faults"))
+  assert_eq(
+    rtc_tests_of(plan, "rules/notes.yaml"),
+    Ran(passed=0, failed=0, skipped=0, errors=1, not_run=None),
+  )
+  assert_eq(rtc_fixture_problems(plan), expected)
+}
+
+///|
+test "Extension fault in the tests of a rule pack: server without a host" {
+  let source = RtcSource::new(unavailable=NoHost)
+  let yaml = rtc_check_pack +
+    rtc_tests("release-note-fix-has-ticket", [
+      ("fixtures/open", ["/releases/1.4.md"]),
+      ("fixtures/closed", []),
+    ])
+  let plan = rtc_reply(
+    [
+      (
+        "rules/notes.yaml",
+        yaml,
+        [
+          ("fixtures/open", rtc_fixture([("1.4", "PAY-1042")])),
+          ("fixtures/closed", rtc_fixture([("1.4", "PAY-2000")])),
+        ],
+      ),
+    ],
+    source,
+  )
+  assert_eq(
+    rtc_tests_of(plan, "rules/notes.yaml"),
+    Ran(passed=0, failed=0, skipped=0, errors=2, not_run=None),
+  )
+  assert_eq(rtc_fixture_problems(plan), [
+    (
+      "fixtures/open", "the extension `team-checks` is unavailable: the program has no extension host",
+    ),
+    (
+      "fixtures/closed", "the extension `team-checks` is unavailable: the program has no extension host",
+    ),
+  ])
+}
+
+///|
+test "Extensions in the tests of a rule pack: classifier limits of the server" {
+  let source = RtcSource::new()
+  let yaml =
+    #|pack: team-notes
+    #|classify:
+    #|  - name: release-note-work
+    #|    in: { type: Release Note }
+    #|    rego: |
+    #|      package work
+    #|      facts contains {"part": p.key, "key": "type", "value": "Fix"} if {
+    #|        some p in input.parts
+    #|        p.kind == "paragraph"
+    #|      }
+    #|rules:
+    #|  - name: release-note-fix-has-ticket
+    #|    severity: warn
+    #|    weight: "8"
+    #|    select: { type: Release Note, part: { type: Fix } }
+    #|    extension: team-checks
+    #|
+  let yaml = yaml +
+    rtc_tests("release-note-fix-has-ticket", [
+      ("fixtures/open", ["/releases/1.4.md"]),
+    ])
+  let inputs = [
+    (
+      "rules/notes.yaml",
+      yaml,
+      [("fixtures/open", rtc_fixture([("1.4", "PAY-1042")]))],
+    ),
+  ]
+  let wide = rtc_reply(inputs, source)
+  let narrow = rtc_reply(
+    inputs,
+    source,
+    classifier_limits=@packs.RegoClassifierLimits(per_classifier_steps=1),
+  )
+  assert_eq(
+    rtc_tests_of(wide, "rules/notes.yaml"),
+    Ran(passed=1, failed=0, skipped=0, errors=0, not_run=None),
+  )
+  assert_eq(
+    rtc_tests_of(narrow, "rules/notes.yaml"),
+    Ran(passed=0, failed=0, skipped=0, errors=1, not_run=None),
+  )
+}
+
+///|
+test "Limit of the extension loads of a request: limit of four loads" {
+  let source = RtcSource::new(names=["team-checks", "team-facts"])
+  let yaml = rtc_two_extensions_pack +
+    rtc_tests("release-note-fix-has-ticket", [
+      ("fixtures/open", ["/releases/1.4.md"]),
+      ("fixtures/open", ["/releases/1.4.md"]),
+      ("fixtures/open", ["/releases/1.4.md"]),
+    ])
+  let plan = rtc_reply(
+    [
+      (
+        "rules/notes.yaml",
+        yaml,
+        [("fixtures/open", rtc_fixture([("1.4", "PAY-1042")]))],
+      ),
+    ],
+    source,
+    limits=@core.RulePlanLimits(max_extension_loads=4),
+  )
+  assert_eq(
+    rtc_tests_of(plan, "rules/notes.yaml"),
+    Ran(
+      passed=2,
+      failed=0,
+      skipped=0,
+      errors=0,
+      not_run=Some({ count: 1, reason: LimitReached, }),
+    ),
+  )
+  assert_eq(
+    plan.completeness,
+    Incomplete(omitted=[Tests(["root:pack:rules/notes.yaml"])]),
+  )
+  assert_eq(source.questions, 4)
+}
+
+///|
+test "Limit of the extension loads of a request: fixture that cannot be read" {
+  let source = RtcSource::new()
+  let yaml = rtc_check_pack +
+    rtc_tests("release-note-fix-has-ticket", [
+      ("fixtures/absent", []),
+      ("fixtures/open", ["/releases/1.4.md"]),
+    ])
+  let plan = rtc_reply(
+    [
+      (
+        "rules/notes.yaml",
+        yaml,
+        [
+          (
+            "fixtures/absent",
+            Failed(path="fixtures/absent", reason="no such folder"),
+          ),
+          ("fixtures/open", rtc_fixture([("1.4", "PAY-1042")])),
+        ],
+      ),
+    ],
+    source,
+    limits=@core.RulePlanLimits(max_extension_loads=1),
+  )
+  assert_eq(
+    rtc_tests_of(plan, "rules/notes.yaml"),
+    Ran(passed=1, failed=0, skipped=0, errors=1, not_run=None),
+  )
+}
+
+///|
+test "Limit of the extension loads of a request: pack without an extension after the limit" {
+  let source = RtcSource::new()
+  let notes = rtc_check_pack +
+    rtc_tests("release-note-fix-has-ticket", [
+      ("fixtures/open", ["/releases/1.4.md"]),
+      ("fixtures/open", ["/releases/1.4.md"]),
+    ])
+  let decisions =
+    #|pack: decisions
+    #|rules:
+    #|  - name: decision-needs-owner
+    #|    severity: warn
+    #|    select: { type: Decision }
+    #|    require: { fields: [owner] }
+    #|
+  let decisions = decisions +
+    rtc_tests(
+      "decision-needs-owner",
+      Array::make(6, ("fixtures/decision", ["/a.md"])),
+    )
+  let decision_fixture : @core.PackFixtureSnapshot = Loaded([
+    ("index.md", "---\nokf_version: \"0.3\"\n---\n# Fixture\n"),
+    ("a.md", "---\ntype: Decision\n---\n# Decision\n"),
+  ])
+  let plan = rtc_reply(
+    [
+      (
+        "rules/notes.yaml",
+        notes,
+        [("fixtures/open", rtc_fixture([("1.4", "PAY-1042")]))],
+      ),
+      (
+        "rules/decisions.yaml",
+        decisions,
+        [("fixtures/decision", decision_fixture)],
+      ),
+    ],
+    source,
+    limits=@core.RulePlanLimits(max_extension_loads=1),
+  )
+  assert_eq(
+    rtc_tests_of(plan, "rules/notes.yaml"),
+    Ran(
+      passed=1,
+      failed=0,
+      skipped=0,
+      errors=0,
+      not_run=Some({ count: 1, reason: LimitReached, }),
+    ),
+  )
+  assert_eq(
+    rtc_tests_of(plan, "rules/decisions.yaml"),
+    Ran(passed=6, failed=0, skipped=0, errors=0, not_run=None),
+  )
+}
+
+///|
+test "Limit of the extension loads of a request: refused pack after the limit" {
+  let source = RtcSource::new(names=["team-checks", "team-facts"])
+  let two = rtc_two_extensions_pack +
+    rtc_tests("release-note-fix-has-ticket", [
+      ("fixtures/open", ["/releases/1.4.md"]),
+    ])
+  // A pack with 65 extension checks, one more than the merge admits: its fixture plan
+  // has no use, so its test case needs no load.
+  let refused = StringBuilder()
+  refused.write_string("pack: many-checks\nrules:\n")
+  for index in 0..<65 {
+    refused.write_string(
+      "  - name: check-\{index}\n    select: { type: Release Note }\n    extension: team-checks\n",
+    )
+  }
+  refused.write_string(rtc_tests("check-0", [("fixtures/open", [])]))
+  let fixture = rtc_fixture([("1.4", "PAY-1042")])
+  let plan = rtc_reply(
+    [
+      ("rules/notes.yaml", two, [("fixtures/open", fixture)]),
+      ("rules/many.yaml", refused.to_string(), [("fixtures/open", fixture)]),
+    ],
+    source,
+    limits=@core.RulePlanLimits(max_extension_loads=1),
+  )
+  assert_eq(rtc_tests_of(plan, "rules/notes.yaml"), NotRun(LimitReached))
+  assert_eq(rtc_tests_of(plan, "rules/many.yaml"), NotRun(LimitReached))
+  assert_eq(source.questions, 0)
+}
+
+///|
+test "Extensions in the tests of a rule pack: only a pack with a test case uses its extensions" {
+  let with_tests = rtc_check_pack +
+    rtc_tests("release-note-fix-has-ticket", [("fixtures/open", [])])
+  let uses = @core.pack_test_extension_uses(
+    [
+      rtc_input("rules/untested.yaml", rtc_check_pack, []),
+      rtc_input("rules/notes.yaml", with_tests, []),
+      rtc_input("rules/again.yaml", with_tests, []),
+    ],
+    PolicyRoot,
+  )
+  assert_eq(uses.map(use_ => use_.name.as_str()), ["team-checks"])
+  assert_eq(
+    @core.pack_test_extension_uses(
+      [rtc_input("rules/untested.yaml", rtc_check_pack, [])],
+      PolicyRoot,
+    ),
+    [],
+  )
 }

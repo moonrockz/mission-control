@@ -382,12 +382,48 @@ async fn rules_check(
 }
 
 ///|
-/// The findings of a pack's rules on a fixture directory.
-async fn run_fixture(
+/// The extensions of the test cases of a run of `kb rules test`. The command loads them one
+/// time for the run, with the declarations, the permit and the limits of `kb validate`.
+priv enum TestExtensions {
+  /// The source of the extensions that the packs of the run name.
+  Loaded(@packs.ExtensionSource)
+  /// The configuration did not load: the message of the fault of each test case of a pack
+  /// that names an extension.
+  NotLoaded(String)
+}
+
+///|
+/// Loads the extensions that the packs of a run name, one time for the run, and prints the
+/// warnings of the permit as `kb validate` does. Only a pack with a test case uses its
+/// extensions, so a run whose tested packs name no extension reads no configuration here.
+async fn test_extensions(
   host : Host,
-  pack : @packs.RulePack,
+  out : Writer,
+  packs : ArrayView[@packs.PackLoad],
+) -> TestExtensions {
+  let names : Array[@extension.ExtensionName] = []
+  for load in packs {
+    guard load is Loaded(pack) && !pack.tests().is_empty() else { continue }
+    for name in pack.extension_names() {
+      if !names.contains(name) {
+        names.push(name)
+      }
+    }
+  }
+  guard !names.is_empty() else { return Loaded(@packs.ExtensionSource::none()) }
+  let run = load_extensions(host, names[:]) catch {
+    e => return NotLoaded("cannot read the configuration: \{e.message()}")
+  }
+  out.warn(run.warnings, host.search_place())
+  Loaded(run.source())
+}
+
+///|
+/// The knowledge of a fixture directory.
+async fn fixture_knowledge(
+  host : Host,
   dir : String,
-) -> Array[@okf.Finding] raise Stop {
+) -> @okf.Knowledge raise Stop {
   let set = @provider.load_set(host.store, under=store_dir(dir)) catch {
     e => raise Stop("cannot read the fixture '\{dir}': \{@debug.to_string(e)}")
   }
@@ -398,10 +434,32 @@ async fn run_fixture(
   if knowledge.bundles().length() == 0 {
     raise Stop("the fixture '\{dir}' has no OKF bundle")
   }
-  @okf.validate(knowledge, [], host.clock, profiles=[pack.profile()])
-  .findings()
-  .iter()
-  .collect()
+  knowledge
+}
+
+///|
+/// Runs a test case of a pack on its fixture directory: the outcome and the message of each
+/// extension fault. A pack that names an extension runs alone with the extensions of the run,
+/// and a test case of such a pack fails when the configuration did not load.
+async fn run_fixture(
+  host : Host,
+  pack : @packs.RulePack,
+  test_case : @packs.PackTest,
+  dir : String,
+  extensions : TestExtensions,
+) -> (@packs.TestOutcome, Array[String]) raise Stop {
+  let source = match extensions {
+    Loaded(source) => source
+    NotLoaded(message) => {
+      if !pack.extension_names().is_empty() {
+        return ({ missing: test_case.expect(), unexpected: [], }, [message])
+      }
+      @packs.ExtensionSource::none()
+    }
+  }
+  let knowledge = fixture_knowledge(host, dir)
+  let run = test_case.run(pack, knowledge, host.clock, extensions=source)
+  (run.outcome, run.fault_messages())
 }
 
 ///|
@@ -437,6 +495,15 @@ async fn rules_test(
   let mut failed = 0
   let mut cases = 0
   let packs = pack_paths(host, paths) catch { stop => return out.stop(stop) }
+  // The command reads the packs first, so that it loads the extensions that they name one
+  // time for the run.
+  let loads : Map[String, @packs.PackLoad] = Map([])
+  for path in packs {
+    if !is_rego_path(path) && !loads.contains(path) {
+      loads[path] = read_pack(host, path)
+    }
+  }
+  let extensions = test_extensions(host, out, loads.values().collect()[:])
   for path in packs {
     if is_rego_path(path) {
       let display = display_path(host.working_dir, path)
@@ -495,7 +562,8 @@ async fn rules_test(
       }
       continue
     }
-    let pack = match read_pack(host, path) {
+    guard loads.get(path) is Some(load) else { continue }
+    let pack = match load {
       Loaded(pack) => pack
       Invalid(origin, PackError(line~, problem~)) => {
         failed += 1
@@ -507,13 +575,25 @@ async fn rules_test(
       cases += 1
       let dir = store_text("/" + parent_text(path), test_case.fixture())
       // A fixture that cannot be read fails the test case, whatever it expects.
-      let (outcome, error) : (@packs.TestOutcome, String?) = (
-        test_case.compare(pack, run_fixture(host, pack, dir)),
-        None,
-      ) catch {
+      // An extension fault fails the test case, whatever its findings are.
+      let (outcome, faults, error) : (
+        @packs.TestOutcome,
+        Array[String],
+        String?,
+      ) = try {
+        let (outcome, faults) = run_fixture(
+          host, pack, test_case, dir, extensions,
+        )
+        let error = if faults.is_empty() {
+          None
+        } else {
+          Some(faults.join("; "))
+        }
+        (outcome, faults, error)
+      } catch {
         Stop(message) | Failure(message) => {
           out.message(message)
-          ({ missing: test_case.expect(), unexpected: [], }, Some(message))
+          ({ missing: test_case.expect(), unexpected: [], }, [], Some(message))
         }
       }
       let convert = (e : @packs.ExpectedFinding) => @output.ExpectedFinding::{
@@ -540,6 +620,9 @@ async fn rules_test(
       }
       for e in outcome.unexpected {
         lines.push("  unexpected: \{expected_text(e)}")
+      }
+      for fault in faults {
+        lines.push("  error: \{fault}")
       }
       if !record.passed() {
         failed += 1
