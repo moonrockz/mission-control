@@ -27,6 +27,29 @@ describe("Function of an export", () => {
   });
 });
 
+describe("Reply without a null value", () => {
+  test("Selector with a position that is not a number", () => {
+    const part: Part = { kind: { type: "Paragraph" }, selector: { type: "TextSpan", start: NaN, end: 5 } };
+
+    expect(() => writeOutline({ parts: [part] })).toThrow("the key `start` of the reply is not a whole number");
+  });
+
+  test("Section with a level that is not a number", () => {
+    const part: Part = { kind: { type: "Section", level: NaN }, selector: { type: "TextSpan", start: 0, end: 5 } };
+
+    expect(() => writeOutline({ parts: [part] })).toThrow("the key `level` of the reply is not a whole number");
+  });
+
+  test("Title that is null", () => {
+    const part = { ...paragraph, title: null } as unknown as Part;
+
+    // A title that is absent gives no key. The kit reads null as absent.
+    expect(writeOutline({ parts: [part] })).toEqual({
+      parts: [{ kind: "Paragraph", selector: { TextSpan: { start: 6, end: 24 } } }],
+    });
+  });
+});
+
 describe("Reply in the encoding of the contract", () => {
   test("Part without a title", () => {
     expect(writeOutline({ parts: [paragraph] })).toEqual({

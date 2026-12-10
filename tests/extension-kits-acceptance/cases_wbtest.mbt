@@ -205,12 +205,15 @@ test "Example cases: the folder has a case for each export, for a character outs
 
 ///|
 test "Example cases: each expected reply passes the reader of Mission Control for its export" {
+  // One list of the refused replies, so that a failure names each bad case.
+  let refused : Array[String] = []
   for item in read_cases() {
     guard item.expected is Reply(reply) else { continue }
-    @expect.expect(
-      (item.name, item.read_reply(@utf8.encode(reply.stringify()))),
-    ).to_equal((item.name, Ok(())))
+    if item.read_reply(@utf8.encode(reply.stringify())) is Err(message) {
+      refused.push("\{item.name}: \{message}")
+    }
   }
+  @expect.expect(refused).to_equal([])
 }
 
 ///|

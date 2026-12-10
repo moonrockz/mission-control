@@ -3,6 +3,7 @@
 // The export `check_v1` of the check of a rule.
 
 import { exportOf, type Export } from "./host";
+import * as replies from "./reply";
 import * as request from "./request";
 import { readView, type View } from "./view";
 
@@ -49,17 +50,17 @@ export function readCheckRequest(value: unknown): CheckRequest {
 function writeFinding(finding: Finding): unknown {
   const value: { [key: string]: unknown } = {};
   if (finding.part != null) {
-    value.part = finding.part;
+    value.part = replies.text(finding.part, "part");
   }
   if (finding.line != null) {
-    value.line = finding.line;
+    value.line = replies.whole(finding.line, "line");
   }
-  value.message = finding.message;
+  value.message = replies.text(finding.message, "message");
   if (finding.hint != null) {
-    value.hint = finding.hint;
+    value.hint = replies.text(finding.hint, "hint");
   }
   if (finding.points != null) {
-    value.points = finding.points;
+    value.points = replies.text(finding.points, "points");
   }
   return value;
 }

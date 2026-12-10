@@ -1,5 +1,7 @@
 package missioncontrol.kit
 
+import scala.scalajs.js
+
 import scala.collection.mutable
 
 class ExportsTests extends munit.FunSuite:
@@ -210,4 +212,22 @@ class ExportsTests extends munit.FunSuite:
     }
 
     assert(result.error.exists(_.contains("NoSuchElementException")), result.error)
+  }
+
+  test("Error of a handler: value that JavaScript throws and that is null") {
+    val result = TestHost.call(fixes) {
+      outline(_ => throw js.JavaScriptException(null))
+    }
+
+    assertEquals(result.output, None)
+    assertEquals(result.error, Some("null"))
+  }
+
+  test("Reply without a null value: message that is null") {
+    val result = TestHost.call("""{"rule": "r", "view": {"resource": {"facts": {}}, "parts": [], "lines": [], "ranges": []}}""") {
+      check(_ => CheckReply(Seq(Finding(null))))
+    }
+
+    assertEquals(result.output, None)
+    assertEquals(result.error, Some("the key `message` of the reply is not a text"))
   }

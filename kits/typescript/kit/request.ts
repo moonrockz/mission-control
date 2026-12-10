@@ -51,7 +51,14 @@ function asText(value: unknown, key: string): string {
 }
 
 function asInteger(value: unknown, key: string): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value)) {
+  // The contract has whole numbers of 32 bits, and no negative zero.
+  if (
+    typeof value !== "number" ||
+    !Number.isInteger(value) ||
+    Object.is(value, -0) ||
+    value < -2147483648 ||
+    value > 2147483647
+  ) {
     throw new RequestError(key, "is not an integer");
   }
   return value;

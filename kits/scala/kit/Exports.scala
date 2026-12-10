@@ -13,6 +13,8 @@ private object Host:
   def output(text: String): Unit = js.Dynamic.global.Host.outputString(text)
 
 private def messageOf(error: Throwable): String = error match
+  // JavaScript can throw each value, also null.
+  case js.JavaScriptException(thrown) if thrown == null || js.isUndefined(thrown) => String.valueOf(thrown)
   case js.JavaScriptException(thrown) =>
     val message = thrown.asInstanceOf[js.Dynamic].message
     if js.typeOf(message) == "string" then message.asInstanceOf[String] else String.valueOf(thrown)
@@ -29,8 +31,10 @@ private def run[Request, Reply](
     handler: Request => Reply,
     write: Reply => js.Any
 ): Int =
+  // An error of the host object is not an error of the request.
+  val input = Host.input()
   val value =
-    try js.JSON.parse(Host.input())
+    try js.JSON.parse(input)
     catch case _: Throwable => fail(s"$name: the request is not a JSON document")
   val request =
     try read(value)

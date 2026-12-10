@@ -4,7 +4,8 @@ The example extension with the kit [`kits/typescript`](../../../typescript). It 
 
 | File | Content |
 | --- | --- |
-| `src/index.ts` | The three handlers and the three exports |
+| `src/index.ts` | The three exports |
+| `src/notes.ts` | The three handlers |
 | `index.d.ts` | The declaration of the exports for the Extism JavaScript kit |
 | `tsconfig.json` | The settings of the type check |
 

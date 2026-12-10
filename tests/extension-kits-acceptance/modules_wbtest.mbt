@@ -12,6 +12,11 @@ let modules_variable : String = "MISSION_CONTROL_TEST_EXTENSION_KITS"
 let module_prefix : String = "release-notes-"
 
 ///|
+/// The file of the module that uses only the outline function of the
+/// TypeScript kit. Its source is `guests/outline-only`.
+let outline_only_module : String = "outline-only-typescript.wasm"
+
+///|
 /// The result of one call.
 priv enum Outcome {
   Replied(Bytes)
@@ -57,16 +62,22 @@ priv struct Module {
 }
 
 ///|
-/// The example modules of the folder that the task built, in the order of
-/// their names.
-fn example_modules() -> Array[Module] raise {
-  let folder = match @env.get_env_var(modules_variable) {
+/// The folder of the modules that the task built.
+fn modules_folder() -> String raise {
+  match @env.get_env_var(modules_variable) {
     Some(folder) if !folder.is_empty() => folder
     _ =>
       fail(
         "\{modules_variable} is not set. Run this suite with 'mise run test:extension-kits'.",
       )
   }
+}
+
+///|
+/// The example modules of the folder that the task built, in the order of
+/// their names.
+fn example_modules() -> Array[Module] raise {
+  let folder = modules_folder()
   let files = @fs.read_dir(folder).iter().collect()
   files.sort()
   let modules = []
@@ -108,7 +119,8 @@ fn Module::load(self : Module) -> &@extension.ExtensionPort raise {
   let host : &@extension.ExtensionHost = @host.ExtismHost()
   match host.load(@extension.ExtensionModule(name, self.bytes)) {
     Loaded(port) => port
-    Unavailable(_) => fail("the module \{self.name} does not load")
+    Unavailable(reason) =>
+      fail("the module \{self.name} does not load: \{reason.describe()}")
   }
 }
 
@@ -209,13 +221,11 @@ priv struct KitsWorld {
   mut cases : Array[Case]
   /// The problems that the last step of the test found.
   mut problems : Array[String]
-  /// The result of the reader for one reply.
-  mut read : Result[Unit, String]
 }
 
 ///|
 fn KitsWorld::KitsWorld(ran : Array[String]) -> KitsWorld {
-  { ran, modules: [], cases: [], problems: [], read: Ok(()), }
+  { ran, modules: [], cases: [], problems: [], }
 }
 
 ///|
@@ -258,6 +268,20 @@ impl @moonspec.World for KitsWorld with fn configure(self, setup) {
           other
         }
       })
+    },
+  )
+  setup.given0(
+    "the module of the TypeScript kit that uses only the outline function",
+    () => {
+      self.modules = [
+        {
+          name: "outline-only",
+          bytes: @fs.read_file_to_bytes(
+            "\{modules_folder()}/\{outline_only_module}",
+          ),
+        },
+      ]
+      self.cases = read_cases()
     },
   )
   setup.given1(
@@ -313,11 +337,16 @@ impl @moonspec.World for KitsWorld with fn configure(self, setup) {
     },
   )
   setup.when2(
-    "the test reads a reply with a fact object that has the key {string} for the case {string}",
+    "a module gives a reply with a fact object that has the key {string} for the case {string}",
     (key : String, name : String) => {
       let item = case_named(read_cases(), name)
       let reply = "{\"facts\":[{\"part\":\"0.0\",\"key\":\"type\",\"value\":\"Fix\",\"\{key}\":{\"start\":6,\"end\":14}}]}"
-      self.read = item.read_reply(@utf8.encode(reply))
+      // The same check as for the reply of a real module.
+      self.problems = match
+        problem_of("stand-in", item, Replied(@utf8.encode(reply))) {
+        Some(problem) => [problem]
+        None => []
+      }
     },
   )
   setup.then0("each reply is equal to the expected reply of its case", () => {
@@ -333,6 +362,10 @@ impl @moonspec.World for KitsWorld with fn configure(self, setup) {
       for index, mod in self.modules {
         @expect.expect(
           self.problems[index].has_prefix("case \{name}, module \{mod.name}: "),
+        ).to_equal(true)
+        // A call that fails is a different problem.
+        @expect.expect(
+          self.problems[index].contains("is not the expected reply"),
         ).to_equal(true)
       }
     },
@@ -351,13 +384,43 @@ impl @moonspec.World for KitsWorld with fn configure(self, setup) {
       true,
     )
   })
-  setup.then1(
-    "the reader of Mission Control refuses the reply with an error that names the key {string}",
-    (key : String) => {
-      guard self.read is Err(message) else {
-        fail("the reader of Mission Control took the reply")
+  setup.then2(
+    "the test fails for the case {string} with the error of the reader of Mission Control, which names the key {string}",
+    (name : String, key : String) => {
+      @expect.expect(self.problems.length()).to_equal(1)
+      @expect.expect(self.problems[0].has_prefix("case \{name}, ")).to_equal(
+        true,
+      )
+      @expect.expect(
+        self.problems[0].contains(
+          "the reader of Mission Control refuses the reply",
+        ),
+      ).to_equal(true)
+      @expect.expect(self.problems[0].contains("`\{key}`")).to_equal(true)
+    },
+  )
+  setup.then2(
+    "each case of the export {string} has its expected result, and each other case fails with the cause {string}",
+    (function : String, cause : String) => {
+      let wrong : Array[String] = []
+      for item in self.cases {
+        let place = "case \{item.name}, "
+        let problems = self.problems.filter(problem => problem.has_prefix(place))
+        let right = if "\{item.function}_v1" == function {
+          problems.is_empty()
+        } else {
+          problems.length() == 1 && problems[0].contains(cause)
+        }
+        if !right {
+          wrong.push("\{item.name}: \{problems}")
+        }
       }
-      @expect.expect(message.contains("`\{key}`")).to_equal(true)
+      @expect.expect(wrong).to_equal([])
+      // The folder has a case of the export and a case of a different one.
+      @expect.expect(
+        self.cases.iter().any(item => "\{item.function}_v1" == function),
+      ).to_equal(true)
+      @expect.expect(self.problems.is_empty()).to_equal(false)
     },
   )
 }
@@ -398,8 +461,13 @@ let kits_feature : String =
   #|    Then the test fails and names the case "first"
   #|
   #|  Scenario: Reply that the reader refuses
-  #|    When the test reads a reply with a fact object that has the key "range" for the case "classify-fixes"
-  #|    Then the reader of Mission Control refuses the reply with an error that names the key "range"
+  #|    When a module gives a reply with a fact object that has the key "range" for the case "classify-fixes"
+  #|    Then the test fails for the case "classify-fixes" with the error of the reader of Mission Control, which names the key "range"
+  #|
+  #|  Scenario: Extension with one function
+  #|    Given the module of the TypeScript kit that uses only the outline function
+  #|    When the test calls each case in each module
+  #|    Then each case of the export "outline_v1" has its expected result, and each other case fails with the cause "no export"
   #|
   #|  Scenario: Module above a default limit
   #|    Given the guest "notes" of the host tests with a call of its export that takes memory without an end
@@ -417,5 +485,5 @@ test "acceptance: example extension of the guest kits" {
   // The count shows that the runner read each scenario of the feature.
   let ran : Array[String] = []
   @moonspec.run_or_fail_sync(() => KitsWorld(ran), options)
-  @expect.expect(ran.length()).to_equal(8)
+  @expect.expect(ran.length()).to_equal(9)
 }

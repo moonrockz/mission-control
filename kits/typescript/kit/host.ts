@@ -29,9 +29,11 @@ export function exportOf<Request, Reply>(
   write: (reply: Reply) => unknown,
 ): Export {
   return () => {
+    // An error of the host object is not an error of the request.
+    const input = Host.inputString();
     let value: unknown;
     try {
-      value = JSON.parse(Host.inputString());
+      value = JSON.parse(input);
     } catch {
       throw new Error(`${name}: the request is not a JSON document`);
     }

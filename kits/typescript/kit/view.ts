@@ -13,7 +13,7 @@ export interface ViewPart {
   readonly key: string;
   /** The key of the part that this part is in. A part of the top level has none. */
   readonly parent?: string;
-  /** The kind of the part in lower case, such as `section` or `paragraph`. */
+  /** The name of the kind of the part: `section`, `paragraph`, `list-item`, `code-block` and the others, or the name of a custom kind as its provider wrote it. */
   readonly kind: string;
   /** The level of a section or of a heading. */
   readonly level?: number;

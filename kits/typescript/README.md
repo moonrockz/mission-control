@@ -14,6 +14,7 @@ The kit implements **version 1** of the extension contract. Its exports are `out
 | `kit/view.ts` | The view of a document in a request: `View`, `ViewPart`, `ViewLine` and `ViewRange` |
 | `kit/text.ts` | `codePointIndex` and `sliceCodePoints`, for positions in code points |
 | `kit/request.ts` | `RequestError`, the error of a request that the kit cannot read |
+| `kit/reply.ts` | `ReplyError`, the error of a value that a reply cannot have |
 | `kit/host.ts` | The one file that uses the Extism JavaScript kit |
 | `kit/index.ts` | Each name of the kit, for one import |
 | `test/` | The unit tests, for `bun test` |
@@ -52,8 +53,8 @@ declare module "main" {
 
 - **An export is a function of its request.** Mission Control keeps one instance of the module for the calls of one rule layer of a rule plan. A value that a handler keeps between two calls can change a result, so keep none.
 - **A position counts code points.** A text of JavaScript counts UTF-16 code units. `codePointIndex(text, utf16Index)` gives the code point index of a UTF-16 index, and `sliceCodePoints(text, start, end)` gives the text between two code point indexes. Each raises a `RangeError` that names the index, for an index in the middle of a surrogate pair or outside the text.
-- **An error of a handler is an error of the guest.** Throw an `Error`. Mission Control gets its message, and the call has no reply. The next call works as before.
-- **The kit writes only the keys of the contract.** A property that the types do not have is not in the reply. An absent field gives no key, and the kit writes no null.
+- **An error of a handler is an error of the guest.** Throw an `Error`. The call has no reply, and Mission Control gets a text that has your message, with the place of the error in the JavaScript engine around it. The next call works as before.
+- **The kit writes only the keys of the contract.** A property that the types do not have is not in the reply. An absent field gives no key, and the kit writes no null: for a number that is not a whole number, such as `NaN`, and for a text that is null, the writer raises a `ReplyError` that names the key, which is an error of the guest.
 - **The kit does not check the rules of a reply.** Mission Control checks the outline, the facts and the findings, and the limits of a reply. The guide gives the rules.
 
 A request that is not a request of version 1 gives an error of the guest that names the export and the key, and the handler does not run.

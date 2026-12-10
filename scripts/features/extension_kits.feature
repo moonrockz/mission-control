@@ -51,8 +51,29 @@ Feature: Guest kits of the extension contract
       extism-js _build/extension-kits/scala/bundle.js -i kits/examples/release-notes/scala/index.d.ts -o _build/extension-kits/release-notes-scala.wasm
       """
 
+  Scenario: Build of the guest with one export
+    When the script plans the build of the guest with one export
+    Then the commands are:
+      """
+      bun build tests/extension-kits-acceptance/guests/outline-only/index.ts --format=cjs --outfile=_build/extension-kits/outline-only/index.js
+      extism-js _build/extension-kits/outline-only/index.js -i tests/extension-kits-acceptance/guests/outline-only/index.d.ts -o _build/extension-kits/outline-only-typescript.wasm
+      """
+
+  Scenario: Modules of a build
+    When the script plans its builds
+    Then the modules are:
+      """
+      _build/extension-kits/release-notes-typescript.wasm
+      _build/extension-kits/release-notes-scala.wasm
+      _build/extension-kits/outline-only-typescript.wasm
+      """
+
   Scenario: Tool on Linux
     When the script looks for the Extism JavaScript tool on "Linux"
+    Then the tool is "the name extism-js"
+
+  Scenario: Tool on macOS
+    When the script looks for the Extism JavaScript tool on "macOS"
     Then the tool is "the name extism-js"
 
   Scenario: Tool on Windows with a file extension
@@ -63,7 +84,7 @@ Feature: Guest kits of the extension contract
   Scenario: Tool on Windows without a file extension
     Given a folder of PATH has the file "extism-js"
     When the script looks for the Extism JavaScript tool on "Windows"
-    Then the tool is "a copy of tools/extism-js with the ending .exe"
+    Then the tool is "a copy with the ending .exe"
 
   Scenario: Tool that is not installed on Windows
     When the script looks for the Extism JavaScript tool on "Windows"

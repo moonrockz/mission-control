@@ -129,9 +129,13 @@ Runners: `tsc --noEmit` and `bun test` for TypeScript, `scala-cli test` with the
 
 The folder `kits/examples/release-notes/` has `typescript/`, `scala/`, `python/` and `cases/`. A case file has the name of the export, the request and the expected reply. The cases cover the three exports, a text with a character outside the basic plane, an empty text, and a request that makes the handler raise an error.
 
+The suite also has a guest of its own, `tests/extension-kits-acceptance/guests/outline-only`: an extension that uses only the outline function of the TypeScript kit, with the outline handler of the example. The task builds its module with the example modules, and the scenario "Extension with one function" expects the cause "no export" for the other two exports.
+
+The writer of a kit stops with an error that names the key for a value that would be null in the JSON document: a number of TypeScript that is not a whole number, such as `NaN`, and a text of Scala that is null. The export function reports it as an error of the guest. The code review found that the first writers wrote null for these values.
+
 The suite `tests/extension-kits-acceptance/` is native. It reads each module file, loads it through `moonrockz/resource-extism` with the default limits, calls each case and reads the reply with the reader of Mission Control. It then compares the reply with the expected reply as a JSON value. It runs the cases in two orders through two instances, which is the test that an export is a function of its request.
 
-The modules are not in the repository. A JavaScript module has 3.8 MB, and its bytes change with each version of a tool. The task builds them into `_build/extension-kits/`.
+The modules are not in the repository. The module of the TypeScript example has 2.5 MB and the module of the Scala example has 5.0 MB, and their bytes change with each version of a tool. The task builds them into `_build/extension-kits/`.
 
 ### TASK-1. One script builds and tests, and the smoke tests run it on each system
 
@@ -185,7 +189,7 @@ The guide states the rule that an export is a function of its request: the host 
 | --- | --- |
 | `extism-py` does not build a module that the host loads, or the module is above a default limit. | Task 5.1 proves it before any other Python task. A failed proof removes the Python kit by an update of this change, and issue #106 records it. |
 | The tool of the Python kit gets no more releases. | The pin is exact. The contract does not depend on the tool, and a different route replaces only the build command of the kit. |
-| A copy of a kit in a repository of a team is old. | KIT-1: each file names the contract version and the release. A package in a registry is a follow-up. |
+| A copy of a kit in a repository of a team is old. | KIT-1: each file names the contract version, and the README tells the team to write the release tag in its copy. A package in a registry is a follow-up. |
 | The new CI job is slow or fails for a reason of a registry (npm, Maven Central, PyPI). | The job has a time limit of 20 minutes. Task 1.2 measures a run with empty stores, and the job keeps the store of Coursier between runs (TASK-1). |
 | The job adds a failure on Windows that is not a fault of the product. | It runs in the smoke tests, which CI needs for Linux and Windows. A failure there stops a merge, as each smoke test does. Task 1.2 proves the two builds on Windows before the job exists. |
 | The Release workflow runs the smoke tests for macOS and Windows again, so a failure of this job stops a publication. | Stated. The job has no network call after its tools and packages are in the stores, and a failure of a registry is a reason to run the job again. |

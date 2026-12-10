@@ -602,8 +602,12 @@ These rules are for a handler in each language:
   units, which is a different number after a character such as `😀`. Each kit has
   `codePointIndex` and `sliceCodePoints` for the change.
 - **An error of a handler is an error of the guest.** Throw an error with a message
-  for a person. Mission Control reports the message, and the call has no reply. The
+  for a person. The call has no reply, and Mission Control reports a text that has
+  your message, with the place of the error in the JavaScript engine around it. The
   next call works as before.
+- **A reply has no null.** A field that is absent gives no key. The writer of a kit
+  stops with an error that names the key for a number that is not a whole number,
+  such as `NaN`, and for a text that is null.
 - **The kit does not check the rules of a reply.** Mission Control checks the outline,
   the facts and the findings, and the limits of a reply. The sections
   [A structure provider](#a-structure-provider), [A classifier](#a-classifier) and
@@ -640,7 +644,7 @@ test:extension-kits` tests the kits and runs each module through the host.
    ```
 
    `partsOf`, `factsOf` and `findingsOf` are your functions.
-   `kits/examples/release-notes/typescript/src/index.ts` has them for the examples of
+   `kits/examples/release-notes/typescript/src/notes.ts` has them for the examples of
    this guide. The types of the kit, such as `Part`, `Fact` and `Finding`, have one
    field for each key of the contract, and an optional field for each optional key.
 

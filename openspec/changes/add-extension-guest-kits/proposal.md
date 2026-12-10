@@ -4,12 +4,12 @@
 
 The extension contract is a set of exports and JSON documents. A team that writes an extension by hand must write the exports, read and write the JSON, keep the wrapper form of each case, write no null, and count positions in code points. A fault in one of these gives a reply that Mission Control refuses, and the team finds it only at a run.
 
-Example: the team of the repository `notes` has its ticket rules in a Scala library. Without a kit, the team writes the export `check_v1`, a reader for the request and a writer for the reply. With the Scala kit, the team writes one function from a typed request to a list of typed findings:
+Example: the team of the repository `notes` has its ticket rules in a Scala library. Without a kit, the team writes the export `check_v1`, a reader for the request and a writer for the reply. With the Scala kit, the team writes one function from a typed request to a typed reply:
 
 ```scala
 @JSExportTopLevel("check_v1")
-def check(): Int = Kit.check { request =>
-  request.targets.flatMap(part => ticketFinding(request.view, part))
+def checkV1(): Int = check { request =>
+  CheckReply(request.targets.getOrElse(Seq.empty).flatMap(part => ticketFinding(request.view, part)))
 }
 ```
 

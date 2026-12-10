@@ -25,6 +25,8 @@ mise run test:extension-kits
 
 `test:extension-kits` runs the unit tests of each kit, builds the modules and runs the suite `tests/extension-kits-acceptance`. The suite loads each module through the host of Mission Control with the default limits. For each case it compares the reply with the expected reply as a JSON value, and reads the reply with the reader of Mission Control for that export. It also calls the cases through two instances in two orders, and the replies must be equal: an export is a function of its request.
 
+The suite has one more module, from `tests/extension-kits-acceptance/guests/outline-only`: an extension that uses only the outline function of the TypeScript kit, with the outline handler of this example. Its module has the export `outline_v1` and no other export.
+
 ## Add a language or a case
 
 A module of a new language gets the name `release-notes-<language>.wasm` in the same folder, and the suite runs each case for it with no change of a test. A new case is one new file in `cases/`.

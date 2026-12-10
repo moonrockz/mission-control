@@ -12,11 +12,11 @@ A case is a JSON object in UTF-8 with LF line ends. It has these keys and no oth
 | `document` | Only for `classify_v1` and `check_v1`, where each case has it: the Markdown text of the document that the request is for. The reader of Mission Control needs the document to read a reply. |
 | `request` | The request, as a JSON value in the form of version 1 of the contract. Each case has it. |
 | `reply` | The expected reply, as a JSON value. A case has this key or the next one, and not the two. |
-| `error` | The message of the expected error of the guest, for a request that makes the handler raise an error. |
+| `error` | A text that the message of the error of the guest must have, for a request that makes the handler raise an error. The JavaScript engine puts its own text around the message of a handler. |
 
 The file name is the name of the case, with lower-case letters, digits and hyphens, and then `.json`. The suite calls the cases in the order of their names, and in the opposite order.
 
-The suite compares a reply with `reply` as a JSON value, so the order of the keys of an object does not count. It compares the message of an error of the guest with `error` as a text.
+The suite compares a reply with `reply` as a JSON value, so the order of the keys of an object does not count. For an error of the guest, the message must have the text of `error`.
 
 ## The cases
 

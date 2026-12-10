@@ -131,8 +131,37 @@ describe("Reply in the encoding of the contract", () => {
   });
 });
 
+describe("Reply without a null value", () => {
+  // `JSON.stringify` writes null for a number that is not finite.
+  test("Fact with a position that is not a number", () => {
+    const exported = classify(() => ({ facts: [{ part: "0.0", key: "ticket", value: "PAY-1042", start: NaN, end: 45 }] }));
+
+    const result = call(exported, JSON.stringify({ classifier: "c", view }));
+
+    expect(result.output).toBe(undefined);
+    expect(result.error).toBe("the key `start` of the reply is not a whole number");
+  });
+
+  test("Finding with a line that has a fraction", () => {
+    expect(() => writeCheckReply({ findings: [{ line: 6.5, message: "m" }] })).toThrow(
+      "the key `line` of the reply is not a whole number",
+    );
+  });
+
+  test("Finding with a line that is not finite", () => {
+    expect(() => writeCheckReply({ findings: [{ line: Infinity, message: "m" }] })).toThrow("the key `line` of the reply");
+  });
+
+  test("Finding with a message that is null", () => {
+    const finding = { message: null } as unknown as { message: string };
+
+    expect(() => writeCheckReply({ findings: [finding] })).toThrow("the key `message` of the reply is not a text");
+  });
+});
+
 describe("Request that a kit cannot read", () => {
   const cases: [string, unknown, string][] = [
+    ["Line number that is too large", { classifier: "c", view: { ...view, lines: [{ number: 2147483648, start: 0, end: 1, text: "a" }] } }, "`view.lines[0].number`"],
     ["View that is absent", { classifier: "c" }, "`view`"],
     ["Key of a part that is a number", { classifier: "c", view: { ...view, parts: [{ key: 0, kind: "section", facts: {} }] } }, "`view.parts[0].key`"],
     ["Line number with a fraction", { classifier: "c", view: { ...view, lines: [{ number: 1.5, start: 0, end: 1, text: "a" }] } }, "`view.lines[0].number`"],

@@ -3,6 +3,7 @@
 // The export `classify_v1` of a classifier.
 
 import { exportOf, type Export } from "./host";
+import * as replies from "./reply";
 import * as request from "./request";
 import { readView, type View } from "./view";
 
@@ -44,15 +45,15 @@ export function readClassifyRequest(value: unknown): ClassifyRequest {
 }
 
 function writeFact(fact: Fact): unknown {
-  const value: { [key: string]: unknown } = { part: fact.part };
+  const value: { [key: string]: unknown } = { part: replies.text(fact.part, "part") };
   if (fact.start != null) {
-    value.start = fact.start;
+    value.start = replies.whole(fact.start, "start");
   }
   if (fact.end != null) {
-    value.end = fact.end;
+    value.end = replies.whole(fact.end, "end");
   }
-  value.key = fact.key;
-  value.value = fact.value;
+  value.key = replies.text(fact.key, "key");
+  value.value = replies.text(fact.value, "value");
   return value;
 }
 

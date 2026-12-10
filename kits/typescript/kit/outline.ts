@@ -3,6 +3,7 @@
 // The export `outline_v1` of a structure provider.
 
 import { exportOf, type Export } from "./host";
+import * as replies from "./reply";
 import * as request from "./request";
 
 /** The request of `outline_v1`. */
@@ -58,11 +59,11 @@ export function readOutlineRequest(value: unknown): OutlineRequest {
 function writeKind(kind: PartKind): unknown {
   switch (kind.type) {
     case "Section":
-      return { Section: { level: kind.level } };
+      return { Section: { level: replies.whole(kind.level, "level") } };
     case "Heading":
-      return { Heading: { level: kind.level } };
+      return { Heading: { level: replies.whole(kind.level, "level") } };
     case "Custom":
-      return { Custom: { name: kind.name } };
+      return { Custom: { name: replies.text(kind.name, "name") } };
     case "Paragraph":
     case "List":
     case "ListItem":
@@ -78,9 +79,9 @@ function writeKind(kind: PartKind): unknown {
 function writeSelector(selector: Selector): unknown {
   switch (selector.type) {
     case "TextSpan":
-      return { TextSpan: { start: selector.start, end: selector.end } };
+      return { TextSpan: { start: replies.whole(selector.start, "start"), end: replies.whole(selector.end, "end") } };
     case "Scheme":
-      return { Scheme: { scheme: selector.scheme, value: selector.value } };
+      return { Scheme: { scheme: replies.text(selector.scheme, "scheme"), value: replies.text(selector.value, "value") } };
     default:
       throw new Error(`the selector of a part has the type \`${String((selector as { type: unknown }).type)}\`, which the contract does not have`);
   }
@@ -89,7 +90,7 @@ function writeSelector(selector: Selector): unknown {
 function writePart(part: Part): unknown {
   const value: { [key: string]: unknown } = { kind: writeKind(part.kind) };
   if (part.title != null) {
-    value.title = part.title;
+    value.title = replies.text(part.title, "title");
   }
   value.selector = writeSelector(part.selector);
   if (part.parts != null) {

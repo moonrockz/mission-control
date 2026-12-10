@@ -55,6 +55,21 @@ class RepliesTests extends munit.FunSuite:
     )
   }
 
+  test("Reply without a null value: title that is null") {
+    val part = Part(PartKind.Paragraph, Selector.TextSpan(6, 24), Some(null))
+
+    val error = intercept[ReplyError](Replies.outline(Outline(Seq(part))))
+
+    assertEquals(error.key, "title")
+    assertEquals(error.getMessage, "the key `title` of the reply is not a text")
+  }
+
+  test("Reply without a null value: value of a fact that is null") {
+    val error = intercept[ReplyError](Replies.classify(ClassifyReply(Seq(Fact("0.0", "type", null)))))
+
+    assertEquals(error.key, "value")
+  }
+
   test("Reply in the encoding of the contract: finding without points") {
     val reply = CheckReply(Seq(Finding("the fix names no ticket", part = Some("0.1"))))
 
