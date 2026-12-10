@@ -47,6 +47,17 @@ async fn main {
   because an address can have a secret.
 - With `MISSION_CONTROL_BACKGROUND=1` in the environment, only `SIGTERM` cancels
   the program.
+- Pass optional `worker_starter?` and `worker_pool_size?` to `serve` to offload
+  the seven workspace-scaling analysis RPCs (`list_workspace_intent`,
+  `list_workspace_dictionary`, `evaluate_workspace_sdlc`, `read_scorecard`,
+  `read_resource_view`, `read_rule_plan`, `list_workspace_knowledge`) to
+  supervised child worker processes managed by `WorkerPool` and
+  `@core.WorkerSupervisor` over 4-byte length-prefixed JSON stdin/stdout pipes.
+  Without `worker_starter`, the server runs the same operations through
+  `InProcessAnalysisExecutor` with cooperative per-document yielding. Call
+  `run_analysis_worker` from a hidden worker subcommand (`__analysis-worker`).
+  `checks/baseline/analysis-boundary/` enforces that hub handlers never call
+  analysis helpers directly outside `AnalysisExecutor`.
 
 `Refusal` is the error of a command that the server does not do. Its text is for
 people, such as `/code/notes.txt is not a folder`. Show it as it is.

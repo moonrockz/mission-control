@@ -46,6 +46,8 @@ pub fn validate_extra_args(ReadOnlyArray[String]) -> Unit raise ProviderLaunchEr
 
 pub fn validate_jsonl_line(String) -> Unit raise StreamFrameError
 
+pub fn windows_taskkill_env(Map[String, String]) -> Map[String, String]
+
 pub fn windows_taskkill_path(Map[String, String]) -> AbsoluteExecutable?
 
 // Errors

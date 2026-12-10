@@ -2107,7 +2107,7 @@ async fn App::apply_agent_proposal(
     )
   }
   let raw_ws = workspace_id_of_target(loaded.state.target())
-  let (_, ws_folder) = self.resolve_agent_workspace(raw_ws)
+  let (ws_id, ws_folder) = self.resolve_agent_workspace(raw_ws)
   let platform = ws_folder.platform()
   let action = match
     @core.AuthoringAction::parse(loaded.state.action_id().as_string()) {
@@ -2399,6 +2399,9 @@ async fn App::apply_agent_proposal(
       }
     }
     renamed = true
+    if (Some(@app.WorkspaceId(ws_id)) catch { _ => None }) is Some(wid) {
+      self.bump_workspace_generation(wid)
+    }
     // Optional white-box test hook to inject a simulated crash right between
     // atomic rename and committing `ProposalApplied`.
     if self.agents.after_proposal_rename_hook.val is Some(hook) {

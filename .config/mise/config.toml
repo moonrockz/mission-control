@@ -402,3 +402,7 @@ description = "Run Rego policy modules in the OPA SDKs for npm and Java (args: n
 # and `windows` with `x86_64` and `aarch64`.
 tools = { "github:WebAssembly/binaryen" = { version = "126", version_prefix = "version_" }, java = "microsoft-25.0.5.1" }
 run = "moonx scripts/rego-wasm.mbtx"
+
+[tasks."bench:server"]
+description = "Run the server analysis phase-timing benchmark (args: native|wasm, --json; default: native)"
+run = "moonx scripts/bench-server.mbtx"

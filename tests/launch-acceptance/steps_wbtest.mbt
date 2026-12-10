@@ -9,6 +9,7 @@ fn configure_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
   access_steps(world, setup)
   agent_steps(world, setup)
   extension_steps(world, setup)
+  analysis_worker_steps(world, setup)
 }
 
 ///|

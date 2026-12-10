@@ -1,5 +1,6 @@
 ///|
 /// An OKF bundle: a directory tree of Markdown documents and other files.
+#derive(Eq, Debug)
 struct Bundle {
   root : StoreDir
   label : BundleLabel
@@ -80,6 +81,84 @@ pub fn load_bundle(
     assets: ReadOnlyArray::from_array(assets),
     ignored_logs: ReadOnlyArray::from_array(ignored),
     options,
+  }
+}
+
+///|
+/// Updates an existing bundle from `set`, keeping the same root, label, and
+/// options. Each Markdown entry whose store path and content text match a
+/// document in `self` reuses that immutable `Document` without reparsing or
+/// re-deriving metadata. Callers must pass the same `profiles` that loaded
+/// `self`. When `on_parse` is given, it runs once for each newly parsed
+/// document.
+pub fn Bundle::update(
+  self : Bundle,
+  set : DocumentSet,
+  profiles~ : ArrayView[&Profile] = [],
+  on_parse? : (StorePath) -> Unit,
+) -> Bundle {
+  let prior_by_store_path : Map[StorePath, Document] = Map([])
+  for doc in self.documents {
+    prior_by_store_path[doc.store_path()] = doc
+  }
+  let documents : Array[Document] = []
+  let assets : Array[BundlePath] = []
+  let ignored : Array[BundlePath] = []
+  for entry in set.entries() {
+    guard self.root.contains(entry.path) else { continue }
+    let rel = entry.path
+      .segments()
+      .exact_view(start=self.root.segments().length())
+      .to_owned()
+    let path = BundlePath::of_segments(rel)
+    let is_profile_asset = profiles.iter().any(p => p.treats_as_asset(path))
+    if self.options.ignore_dotfiles &&
+      has_dot_segment(rel[:]) &&
+      !is_profile_asset {
+      continue
+    }
+    if !is_markdown_name(path.name()) || is_profile_asset {
+      assets.push(path)
+      continue
+    }
+    if self.options.nested_logs is RootOnly &&
+      kind_of(path) is Log &&
+      path.depth() > 0 {
+      ignored.push(path)
+      continue
+    }
+    let text = entry.content.text()
+    let doc = match prior_by_store_path.get(entry.path) {
+      Some(prior) if prior.text() == text => prior
+      _ => {
+        if on_parse is Some(hook) {
+          hook(entry.path)
+        }
+        let parsed = Document(path, entry.path, text)
+        if parsed.has_frontmatter_block() {
+          parsed
+        } else {
+          match derive_with(profiles, parsed) {
+            Some(fields) => parsed.with_derived(fields)
+            None => parsed
+          }
+        }
+      }
+    }
+    documents.push(doc)
+  }
+  let by_path : Map[BundlePath, Int32] = Map([])
+  for i, doc in documents {
+    by_path[doc.path()] = i
+  }
+  {
+    root: self.root,
+    label: self.label,
+    documents: ReadOnlyArray::from_array(documents),
+    by_path,
+    assets: ReadOnlyArray::from_array(assets),
+    ignored_logs: ReadOnlyArray::from_array(ignored),
+    options: self.options,
   }
 }
 
@@ -288,3 +367,9 @@ pub fn Bundle::bundle_path_of(self : Bundle, path : StorePath) -> BundlePath? {
     None
   }
 }
+
+///|
+pub extend Bundle with Eq::{not_equal, equal}
+
+///|
+pub extend Bundle with @debug.Debug::{to_repr}

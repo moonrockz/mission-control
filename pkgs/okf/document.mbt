@@ -34,6 +34,7 @@ pub fn DocKind::is_index(self : DocKind) -> Bool {
 
 ///|
 /// One Markdown document of a bundle, read once and immutable.
+#derive(Debug)
 struct Document {
   path : BundlePath
   store_path : StorePath
@@ -240,7 +241,26 @@ fn Document::file_line(self : Document, parsed_line : Int32) -> Int32 {
 }
 
 ///|
+pub impl Eq for Document with fn equal(self, other) {
+  self.path == other.path &&
+  self.store_path == other.store_path &&
+  self.kind == other.kind &&
+  self.text == other.text &&
+  self.header == other.header &&
+  self.written == other.written &&
+  self.error == other.error &&
+  self.derived == other.derived &&
+  (self.markdown is None) == (other.markdown is None)
+}
+
+///|
 pub extend DocKind with Eq::{not_equal, equal}
 
 ///|
 pub extend DocKind with @debug.Debug::{to_repr}
+
+///|
+pub extend Document with Eq::{not_equal, equal}
+
+///|
+pub extend Document with @debug.Debug::{to_repr}

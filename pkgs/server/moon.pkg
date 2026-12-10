@@ -30,6 +30,7 @@ import {
   "moonbitlang/async/cond_var",
   "moonbitlang/async/fs",
   "moonbitlang/async/http",
+  "moonbitlang/async/io",
   "moonbitlang/async/os_error",
   "moonbitlang/async/process",
   "moonbitlang/async/semaphore",
@@ -47,6 +48,7 @@ import {
 }
 
 import {
+  "moonrockz/moon-lander-core" @lander_core,
   "moonbitlang/async/websocket",
 } for "wbtest"
 

@@ -169,6 +169,17 @@ test "windows_taskkill_path resolves strictly under SystemRoot\\System32\\taskki
     .to_equal(Some("C:\\Windows\\System32\\taskkill.exe"))
     s.expect(@common.windows_taskkill_path(env_missing)).to_equal(None)
     s.expect(@common.windows_taskkill_path(env_rel)).to_equal(None)
+    s
+    .expect(@common.windows_taskkill_env(env_ok))
+    .to_equal(
+      Map([
+        ("SystemRoot", "C:\\Windows"),
+        ("WINDIR", "C:\\Windows"),
+        ("PATH", "C:\\Windows\\System32;C:\\Windows"),
+      ]),
+    )
+    s.expect(@common.windows_taskkill_env(env_missing)).to_equal(Map([]))
+    s.expect(@common.windows_taskkill_env(env_rel)).to_equal(Map([]))
   })
 }
 

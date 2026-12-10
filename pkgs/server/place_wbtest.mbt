@@ -67,6 +67,8 @@ async fn with_place(
           mount_providers: @core.default_mount_providers(),
           host_env: @core.HostEnv::empty(test_platform()),
           extensions: ServerExtensions(),
+          worker_starter: None,
+          worker_pool_size: @core.PoolSize::default(),
           now: () => {
             @app.UnixMillis::UnixMillis(clock.val) catch {
               _ => abort("not a time")
