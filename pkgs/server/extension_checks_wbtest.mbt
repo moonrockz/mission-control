@@ -465,3 +465,215 @@ async test "Extension check and a stopped call port: the server makes no check c
     kind=ReachesLimit,
   )
 }
+
+// The tests of a rule pack with an extension check in the server (the change
+// `run-extensions-in-rule-tests`): the scenarios of the ADDED requirements of
+// `app/rule-views`.
+
+///|
+/// The pack of the example with one test case: the fixture `fixtures/open` and the
+/// findings of the rule of the example that it expects.
+fn tested_checks_pack(expect : Array[String]) -> String {
+  let expected = if expect.is_empty() {
+    "    expect: []\n"
+  } else {
+    "    expect:\n" +
+    expect
+    .map(path => {
+      "      - { rule: release-note-fix-has-ticket, path: \{path} }\n"
+    })
+    .join("")
+  }
+  checks_pack + "tests:\n  - fixture: fixtures/open\n" + expected
+}
+
+///|
+/// The fixture `rules/fixtures/open` with the bundle `notes` and one release note whose
+/// one fix starts with the open ticket `PAY-1042`.
+async fn open_ticket_fixture(folder : String) -> Unit {
+  let fixtures = below(below(folder, "rules"), "fixtures")
+  @fs.mkdir(fixtures)
+  let open = below(fixtures, "open")
+  @fs.mkdir(open)
+  let root = below(open, "notes")
+  @fs.mkdir(root)
+  write_text(
+    below(root, "index.md"),
+    "---\nokf_version: \"0.3\"\ntitle: notes\ndescription: The release notes\n---\n",
+  )
+  let releases = below(root, "releases")
+  @fs.mkdir(releases)
+  write_text(
+    below(releases, "1.4.md"),
+    "---\ntype: Release Note\ntitle: Release\ndescription: A release\n---\n## Fixes\n\nPAY-1042 No crash on start.\n",
+  )
+}
+
+///|
+/// The test results of the pack of the example in a rule plan reply.
+fn tested_pack_tests(
+  plan : @app.WorkspaceRulePlan,
+) -> @app.WirePolicyTests raise {
+  guard rpw_find_policy(plan, "root:pack:rules/notes.yaml").file
+    is Some(Read(check=Passed, tests~, ..)) else {
+    fail("expected a read pack `rules/notes.yaml`")
+  }
+  tests
+}
+
+///|
+/// The problems of a rule plan reply that name the fixture `fixtures/open`.
+fn open_fixture_problems(plan : @app.WorkspaceRulePlan) -> Array[String] {
+  plan.problems
+  .iter()
+  .filter_map(problem => {
+    match problem {
+      File(path="fixtures/open", reason~) => Some(reason)
+      _ => None
+    }
+  })
+  .collect()
+}
+
+///|
+async test "Extensions in the tests of a rule pack: test case of an extension check" {
+  with_checks(
+    "checks-test-case",
+    async fn(folder) {
+      checks_workspace(folder)
+      write_text(
+        below(below(folder, "rules"), "notes.yaml"),
+        tested_checks_pack(["/releases/1.4.md"]),
+      )
+      open_ticket_fixture(folder)
+    },
+    async fn(app, workspace, host) {
+      let plan = expect_rule_plan(app, workspace, PolicyRoot)
+      assert_eq(
+        tested_pack_tests(plan),
+        Ran(passed=1, failed=0, skipped=0, errors=0, not_run=None),
+      )
+      assert_eq(open_fixture_problems(plan), [])
+      assert_true(host.requests.length() > 0)
+    },
+  )
+}
+
+///|
+async test "Extensions in the tests of a rule pack: server without the permit" {
+  let host = ChecksHost::{ kind: Example, requests: [], loads: Ref(0), }
+  with_workspace_app(
+    "checks-test-deny",
+    async fn(folder) {
+      checks_workspace(folder)
+      write_text(
+        below(below(folder, "rules"), "notes.yaml"),
+        tested_checks_pack([]),
+      )
+      open_ticket_fixture(folder)
+    },
+    async fn(app, workspace, _) {
+      let reads = []
+      app.on_policy_file_read.val = Some(path => reads.push(path))
+      let plan = expect_rule_plan(app, workspace, PolicyRoot)
+      assert_eq(module_reads(reads), 0)
+      assert_eq(host.loads.val, 0)
+      assert_eq(
+        tested_pack_tests(plan),
+        Ran(passed=0, failed=0, skipped=0, errors=1, not_run=None),
+      )
+      let problems = open_fixture_problems(plan)
+      assert_eq(problems.length(), 1, msg=@debug.to_string(problems))
+      assert_true(
+        problems[0].contains("team-checks") &&
+        problems[0].contains("extensions.project"),
+        msg=problems[0],
+      )
+    },
+    extensions=ServerExtensions(
+      permit=Deny,
+      host=host as &@extension.ExtensionHost,
+    ),
+  )
+}
+
+///|
+async test "Tests of a rule that the configuration turns off: the test case reads the module file" {
+  with_checks(
+    "checks-test-off",
+    async fn(folder) {
+      checks_workspace(folder)
+      write_text(
+        below(folder, "mission-control.toml"),
+        "[kb]\nuse = [\"rules/notes.yaml\"]\ndisable = [\"release-note-fix-has-ticket\"]\n\n[kb.extensions.team-checks]\nfile = \"extensions/team-checks.wasm\"\n",
+      )
+      write_text(
+        below(below(folder, "rules"), "notes.yaml"),
+        tested_checks_pack(["/releases/1.4.md"]),
+      )
+      open_ticket_fixture(folder)
+    },
+    async fn(app, workspace, host) {
+      let reads = []
+      app.on_policy_file_read.val = Some(path => reads.push(path))
+      let plan = expect_rule_plan(app, workspace, PolicyRoot)
+      assert_eq(module_reads(reads), 1)
+      assert_true(host.loads.val > 0)
+      assert_eq(
+        tested_pack_tests(plan),
+        Ran(passed=1, failed=0, skipped=0, errors=0, not_run=None),
+      )
+    },
+  )
+}
+
+///|
+async test "Extensions in the tests of a rule pack: classifier limits of the server" {
+  // The pack has a Rego classifier of the fixes and the check of the example.
+  let pack =
+    #|pack: team-notes
+    #|classify:
+    #|  - name: release-note-work
+    #|    in: { type: Release Note }
+    #|    rego: |
+    #|      package work
+    #|      facts contains {"part": p.key, "key": "type", "value": "Fix"} if {
+    #|        some p in input.parts
+    #|        p.kind == "paragraph"
+    #|      }
+    #|rules:
+    #|  - name: release-note-fix-has-ticket
+    #|    severity: warn
+    #|    weight: "8"
+    #|    select: { type: Release Note, part: { type: Fix } }
+    #|    extension: team-checks
+    #|tests:
+    #|  - fixture: fixtures/open
+    #|    expect:
+    #|      - { rule: release-note-fix-has-ticket, path: /releases/1.4.md }
+    #|
+  with_checks(
+    "checks-test-limits",
+    async fn(folder) {
+      checks_workspace(folder)
+      write_text(below(below(folder, "rules"), "notes.yaml"), pack)
+      open_ticket_fixture(folder)
+    },
+    async fn(app, workspace, _) {
+      let wide = expect_rule_plan(app, workspace, PolicyRoot)
+      assert_eq(
+        tested_pack_tests(wide),
+        Ran(passed=1, failed=0, skipped=0, errors=0, not_run=None),
+      )
+      // The scorecard of the same document has the failed classifier with these limits.
+      app.classifier_limits.val = @packs.RegoClassifierLimits(
+        per_classifier_steps=1,
+      )
+      let narrow = expect_rule_plan(app, workspace, PolicyRoot)
+      assert_eq(
+        tested_pack_tests(narrow),
+        Ran(passed=0, failed=0, skipped=0, errors=1, not_run=None),
+      )
+    },
+  )
+}
