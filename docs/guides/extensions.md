@@ -1,6 +1,6 @@
 ---
 title: Extensions
-summary: Declare a WebAssembly module as an extension of Mission Control, give the permit for the extensions of a project, make an extension the structure provider of a file format, the classifier of a rule pack or the check of a rule, set the limits of a module, and find the cause of an extension that is unavailable.
+summary: Declare a WebAssembly module as an extension of Mission Control, give the permit for the extensions of a project, make an extension the structure provider of a file format, the classifier of a rule pack or the check of a rule, write an extension in TypeScript or in Scala with a guest kit, set the limits of a module, and find the cause of an extension that is unavailable.
 order: 10
 ---
 # Extensions
@@ -578,6 +578,178 @@ the command counts them together, and the server counts them apart.
 
 `tests/extension-guests/team_checks` is the module of the example, in MoonBit.
 
+## Write an extension with a guest kit
+
+A guest kit is a folder of source files for one language. You write a handler from a
+typed request to a typed reply. The kit gives the export, the encoding of the reply
+and the report of an error. The repository has a kit for TypeScript, `kits/typescript`,
+and a kit for Scala, `kits/scala`. Each implements version 1 of the contract, with the
+exports `outline_v1`, `classify_v1` and `check_v1`. A module has only the exports that
+you write.
+
+A kit is not a package of a registry. Copy its folder `kit` into your repository at a
+release tag of Mission Control, and write the tag in your copy. The header of each
+file names the contract version.
+
+These rules are for a handler in each language:
+
+- **An export is a function of its request.** The host keeps one instance of the
+  module for the calls of one rule layer of a rule plan. A value that a handler keeps
+  between two calls can thus change a result. Keep no such value: read the request,
+  and give the reply.
+- **A position counts code points.** The positions of a request and of a reply count
+  the code points of the text. A text of JavaScript and of Scala.js counts UTF-16 code
+  units, which is a different number after a character such as `😀`. Each kit has
+  `codePointIndex` and `sliceCodePoints` for the change.
+- **An error of a handler is an error of the guest.** Throw an error with a message
+  for a person. Mission Control reports the message, and the call has no reply. The
+  next call works as before.
+- **The kit does not check the rules of a reply.** Mission Control checks the outline,
+  the facts and the findings, and the limits of a reply. The sections
+  [A structure provider](#a-structure-provider), [A classifier](#a-classifier) and
+  [A check](#a-check) give the rules.
+
+A module of a kit is larger and slower than a module in MoonBit or Rust, because it
+has a JavaScript engine: about 2.5 MB for TypeScript and 5 MB for Scala. The defaults
+of [The limits](#the-limits) are for such a module.
+
+`kits/examples/release-notes` has one extension with the three exports in each
+language, and the cases that each language must answer equally. `mise run
+extension:kits` builds its modules into `_build/extension-kits/`, and `mise run
+test:extension-kits` tests the kits and runs each module through the host.
+
+## Write an extension in TypeScript
+
+1. **Copy the kit.** Copy `kits/typescript/kit` into your repository, for example to
+   `extension/kit`.
+
+2. **Write the handlers.** An export is a constant with the name of the export. The
+   kit function takes your handler:
+
+   ```typescript
+   // extension/src/index.ts
+   import { check, classify, outline } from "../kit";
+
+   export const outline_v1 = outline((request) => ({ parts: partsOf(request.text) }));
+
+   export const classify_v1 = classify((request) => ({ facts: factsOf(request.view) }));
+
+   export const check_v1 = check((request) => ({
+     findings: findingsOf(request.view, request.targets ?? []),
+   }));
+   ```
+
+   `partsOf`, `factsOf` and `findingsOf` are your functions.
+   `kits/examples/release-notes/typescript/src/index.ts` has them for the examples of
+   this guide. The types of the kit, such as `Part`, `Fact` and `Finding`, have one
+   field for each key of the contract, and an optional field for each optional key.
+
+   The Extism JavaScript kit needs a declaration of the exports:
+
+   ```typescript
+   // extension/index.d.ts
+   declare module "main" {
+     export function outline_v1(): I32;
+     export function classify_v1(): I32;
+     export function check_v1(): I32;
+   }
+   ```
+
+3. **Build the module.** `bun build` makes one CommonJS file, and `extism-js` makes
+   the module from it:
+
+   ```shell
+   bun build extension/src/index.ts --format=cjs --outfile=build/index.js
+   extism-js build/index.js -i extension/index.d.ts -o extensions/team-notes.wasm
+   ```
+
+   `extism-js` is the tool of the
+   [Extism JavaScript kit](https://github.com/extism/js-pdk). It needs `wasm-merge`
+   and `wasm-opt` of [Binaryen](https://github.com/WebAssembly/binaryen) on `PATH`.
+   This repository uses `extism-js` 1.7.0, Binaryen 126 and Bun 1.4.5. The release of
+   `extism-js` for Windows is one file without a file extension, which Windows does
+   not start: give it the ending `.exe`.
+
+4. **Declare the extension.** Name the module in the configuration, and name the
+   extension in the place that uses it: the key `structure` of the declaration, or the
+   key `extension` of a classifier rule or of a rule.
+
+   ```toml
+   # mission-control.toml
+   [kb.extensions.team-notes]
+   file = "extensions/team-notes.wasm"
+   structure = { media_type = "text/x-team-notes", file_extensions = ["tnote"] }
+   ```
+
+5. **Give the permit.** A declaration of a project loads only with the permit
+   `extensions.project = "allow"` of the machine. See
+   [The permit for the extensions of a project](#the-permit-for-the-extensions-of-a-project).
+
+Check the types with `tsc --noEmit`, because `bun build` removes the types and checks
+none. `kits/typescript/README.md` describes the files of the kit and its tests.
+
+## Write an extension in Scala
+
+The Scala kit is Scala 3 for [Scala.js](https://www.scala-js.org/). Scala.js gives a
+JavaScript file, and the Extism JavaScript kit makes the module from it, as for
+TypeScript.
+
+1. **Copy the kit.** Copy `kits/scala/kit` into your repository, for example to
+   `extension/kit`.
+
+2. **Write the handlers.** An export is a function with the mark `@JSExportTopLevel`
+   and the name of the export. The kit function is its body:
+
+   ```scala
+   // extension/Notes.scala
+   //> using scala 3.10.0
+   //> using platform scala-js
+   //> using jsModuleKind es
+   //> using file kit
+
+   import missioncontrol.kit.*
+   import scala.scalajs.js.annotation.JSExportTopLevel
+
+   object Notes:
+     @JSExportTopLevel("outline_v1")
+     def outlineV1(): Int = outline(request => Outline(partsOf(request.text)))
+
+     @JSExportTopLevel("classify_v1")
+     def classifyV1(): Int = classify(request => ClassifyReply(factsOf(request.view)))
+
+     @JSExportTopLevel("check_v1")
+     def checkV1(): Int = check { request =>
+       CheckReply(findingsOf(request.view, request.targets.getOrElse(Seq.empty)))
+     }
+   ```
+
+   `partsOf`, `factsOf` and `findingsOf` are your functions.
+   `kits/examples/release-notes/scala/ReleaseNotes.scala` has them for the examples of
+   this guide. A union of the contract is an `enum`, such as `PartKind.Section(1)`,
+   and an optional key is an `Option`.
+
+   The declaration of the exports is the file `index.d.ts` of the TypeScript section.
+
+3. **Build the module.** `scala-cli` links an ES module, `bun build` makes one
+   CommonJS file from it, and `extism-js` makes the module:
+
+   ```shell
+   mkdir build
+   scala-cli --power package extension/Notes.scala --js --js-mode release -o build/index.js -f --server=false
+   bun build build/index.js --format=cjs --outfile=build/bundle.js
+   extism-js build/bundle.js -i extension/index.d.ts -o extensions/team-notes.wasm
+   ```
+
+   `scala-cli` does not make the folder of its output, so make it first. A CommonJS
+   file that Scala.js links does not load in `extism-js` 1.7.0, so the setting is
+   `jsModuleKind es`. This repository uses `scala-cli` 1.19.0 with a JDK 25, and the
+   tools of the TypeScript section.
+
+4. **Declare the extension and give the permit.** These steps are the steps 4 and 5
+   of the TypeScript section.
+
+`kits/scala/README.md` describes the files of the kit and its tests.
+
 ## The limits
 
 Each rule plan loads an extension again, one time for each rule layer that uses it.
@@ -640,3 +812,7 @@ The requests and the replies of an extension are in the package
 of `tests/extension-guests`, which are examples of a module. `mise run
 extension:guests` builds them. `mise run test:launch` gives the modules `team_notes`,
 `team_facts` and `team_checks` to the real command and to its server.
+
+`kits/typescript` and `kits/scala` are the guest kits, and their tests read the same
+conformance fixtures. `mise run test:extension-kits` builds the example
+`kits/examples/release-notes` in each language and runs each module through the host.

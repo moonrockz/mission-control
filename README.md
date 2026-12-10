@@ -30,7 +30,7 @@ Mission Control is an app for your projects, in the browser or in a desktop wind
 
 `tests` (`moonrockz/mission-control-tests`) has the acceptance suites and property laws. `tests/extension-guests` has the guests of the extension host tests, which are MoonBit packages for the wasm target. It is not published.
 
-`kits/contract` has the conformance fixtures of the extension contract of `moonrockz/resource/extension`. It is not a MoonBit module. The guide [Extensions](docs/guides/extensions.md) has the declaration of an extension, the permit for the extensions of a project, the limits and the programs that have a host.
+`kits/contract` has the conformance fixtures of the extension contract of `moonrockz/resource/extension`. `kits/typescript` and `kits/scala` are the guest kits: the source files with which a team writes an extension in that language. `kits/examples/release-notes` is one example extension in each of these languages, with shared cases. No folder of `kits` is a MoonBit module. `mise run test:extension-kits` tests the kits and runs the example modules through the extension host. The guide [Extensions](docs/guides/extensions.md) has the declaration of an extension, the permit for the extensions of a project, the limits and the programs that have a host.
 
 The workspace members are listed in `moon.work`. `apps/desktop-host` is not a member and has its own `moon.work`, because a member with Proton makes each build need the CEF SDK.
 
@@ -132,7 +132,7 @@ The pre-commit hook checks formatting and runs `moon check`. The pre-push hook r
 Every task is a MoonBit script in `scripts/*.mbtx`, run with `moonx`, so one script works on every platform. Run `mise tasks` for the list.
 
 ```shell
-mise run check                 # lint, validate, test, test:launch, build
+mise run check                 # lint, validate, test, test:launch, test:rego-wasm, test:extension-kits, build
 mise run lint                  # yamllint, moon fmt --check, moon check
 mise run format                # moon fmt
 mise run validate              # package structure, versions and the UI bundle

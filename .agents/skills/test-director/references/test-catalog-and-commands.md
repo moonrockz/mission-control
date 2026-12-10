@@ -7,6 +7,7 @@ This reference catalogs Mission Control's test suites, package target rules, git
 - `moon test <path>` runs tests only for the package at that exact path, **not** its sub-packages. Pass multiple paths to test multiple sub-packages (`mise exec -- moon test apps/web/state apps/web/chrome --target js`), or use `mise run test` to discover packages recursively from `moon.work`.
 - Package-wide `moon test` excludes standalone `.mbtx` scripts. Test one script with `mise exec -- moon test scripts/<name>.mbtx`, or test all scripts with `mise run test:scripts`.
 - `mise run test` excludes `tests/launch-acceptance` because it requires built release CLI binaries; run it with `mise run test:launch`.
+- `mise run test` excludes `tests/extension-kits-acceptance` because it requires the example modules of the guest kits, which the tools of TypeScript and Scala build; run it with `mise run test:extension-kits`.
 
 ## Workspace test suite catalog
 
@@ -16,6 +17,7 @@ This reference catalogs Mission Control's test suites, package target rules, git
 | --- | --- | --- | --- |
 | `tests/cli-acceptance` | `mission-control kb validate`, `kb rules`, config, JSONL output (in-memory FS) | `js+native` | `mise run test` / `moon test` |
 | `tests/ears-acceptance` | All six EARS patterns, malformed sentences, Markdown extraction, spans | `js+native` | `mise run test` / `moon test` |
+| `tests/extension-kits-acceptance` | The example extension of the guest kits (`kits/examples/release-notes`) in each language, through the real extension host: shared cases, the readers of Mission Control, two call orders | `native` | `mise run test:extension-kits` |
 | `tests/launch-acceptance` | Real `mission-control web`, `status`, `stop`, `serve`, `project` processes | `native` | `mise run test:launch` |
 | `tests/mdc-acceptance` | MDC frontmatter, Markdown parsing, traversal, cursors, reducers, traits | `js+native` | `mise run test` / `moon test` |
 | `tests/okf-acceptance` | OKF documents, links, indexes, validation, rule layers, Rego rules, golden/morphir checks | `js+native` | `mise run test` / `moon test` |
@@ -50,6 +52,7 @@ This reference catalogs Mission Control's test suites, package target rules, git
 | `tests/launch-browser` | Real server + web UI E2E checks (Chromium, WebKit, Firefox; no traces/videos/screenshots) | `mise run test:browser` |
 | `tests/rego-wasm-sdk/browser` | Rego policy modules with OPA npm SDK in Chromium, WebKit, Firefox | `mise run test:browser` |
 | `tests/rego-wasm-sdk` | Rego policy modules in OPA npm (Node) and Java SDKs vs. `opa build` | `mise run test:rego-wasm` |
+| `kits/typescript`, `kits/scala` | Unit tests of the guest kits of the extension contract (`tsc --noEmit` and `bun test`; `scala-cli test` with Scala.js on Node.js), which read each conformance fixture of `kits/contract/v1` | `mise run test:extension-kits` |
 | `tests/cli-downloads` | CLI download and release artifact helpers (`native+wasm`) | `mise run test` / `moon test` |
 | `tests/openspec-ext-fixtures` | Consumer repository fixture for `apps/openspec-ext` | `mise run openspec:check` |
 | `scripts/*.mbtx` | Task script unit tests and `scripts/features/*.feature` (wasm backend) | `mise run test:scripts` |
@@ -167,6 +170,10 @@ mise run test:browser
 # Run Rego policy modules in OPA npm and Java SDKs vs. opa build
 mise run test:rego-wasm
 
+# Test the guest kits (TypeScript, Scala), build their example extension and run each module through the host
+# Build the modules only: mise run extension:kits
+mise run test:extension-kits
+
 # Query pinned OPA v1.23.0 oracle (version | parse <file> | verify-negative [dir] | verify-corpus [dir])
 mise run rego:oracle -- version
 
@@ -179,7 +186,7 @@ mise run test:native-zig
 # Run docs site tests and browser smoke test
 mise run test:site
 
-# Full local CI gate: lint, validate, test, test:launch, test:rego-wasm, build
+# Full local CI gate: lint, validate, test, test:launch, test:rego-wasm, test:extension-kits, build
 mise run check
 ```
 

@@ -89,7 +89,7 @@ mise run hooks:install
 Run the standard verification tasks from the repository root:
 
 ```shell
-mise run check         # lint, validate, test, test:launch and build
+mise run check         # lint, validate, test, test:launch, test:rego-wasm, test:extension-kits and build
 mise run test          # run tests across wasm, wasm-gc, js and native
 mise run test:scripts  # run MoonBit task script tests
 mise run build:site    # build this documentation site into _site/
