@@ -191,6 +191,28 @@ Feature: The kb commands on Windows
     Then the exit code is 1
     And the report has 1 findings of the rule "concept-missing-type"
 
+  Scenario: Two spellings of one pack in kb.use
+    Given the command runs on Windows in "C:\code"
+    And the folders of the machine ignore the case of letters
+    And the file "mission-control.toml":
+      """
+      [kb]
+      use = ["rules/notes.yaml", "RULES/Notes.yaml"]
+      """
+    And the file "rules/notes.yaml":
+      """
+      pack: notes
+      rules:
+        - name: note-needs-owner
+          severity: error
+          select: { type: Note }
+          require: { fields: [owner] }
+      """
+    And the bundle "docs"
+    When I run "mission-control kb validate docs --format jsonl"
+    Then the exit code is 0
+    And the report has 0 findings of the rule "rule-override-refused"
+
   Scenario: Name with a dot at the end
     Given the command runs on Windows in "C:\code"
     And the bundle "b" has the concept "bad.md" without a type

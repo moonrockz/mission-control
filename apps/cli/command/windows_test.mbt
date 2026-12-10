@@ -359,6 +359,77 @@ async test "two spellings in two file targets validate both files" {
 }
 
 ///|
+async test "two spellings of one pack in kb.use load it one time" {
+  let files = on_c(
+    decisions +
+    [
+      (
+        "w/mission-control.toml", "[kb]\nuse = [\"rules/house.yaml\", \"RULES\\\\HOUSE.YAML\"]\n",
+      ),
+      ("w/rules/house.yaml", owner_pack),
+    ],
+  )
+  let validated = @command.execute(
+    ["kb", "validate", "docs", "--format", "jsonl"],
+    windows_on(FoldingStore::new(files)),
+  )
+  let found = findings(validated)
+  assert_true(
+    !found.iter().any(finding => finding.has_prefix("rule-override-refused")),
+    msg=found.join(", "),
+  )
+  assert_true(found.contains("decision-needs-owner /decisions/0001.md"))
+  let listed = @command.execute(
+    ["kb", "rules", "list", "docs", "--format", "jsonl"],
+    windows_on(FoldingStore::new(files)),
+  )
+  let sources = records(listed).filter_map(record => {
+    if record is Rule(rule) && rule.name.to_string() == "decision-needs-owner" {
+      Some(rule.source)
+    } else {
+      None
+    }
+  })
+  assert_eq(sources, ["rules/house.yaml"])
+}
+
+///|
+async test "two spellings of one pack on the command line check it one time" {
+  let files = on_c(decisions + [("w/rules/house.yaml", owner_pack)])
+  let outcome = @command.execute(
+    ["kb", "rules", "check", "rules\\house.yaml", "RULES\\HOUSE.YAML"],
+    windows_on(FoldingStore::new(files)),
+  )
+  assert_eq(outcome.exit.to_int(), 0)
+  assert_true(
+    stderr(outcome).contains("1 rule packs checked, 0 with problems"),
+    msg=stderr(outcome).join("\n"),
+  )
+}
+
+///|
+async test "two spellings of one pack in kb.use test it one time" {
+  let run = async fn(uses : String) {
+    let files = on_c(
+      decisions +
+      fixture_files +
+      [
+        ("w/mission-control.toml", "[kb]\nuse = [\{uses}]\n"),
+        ("w/rules/tested.yaml", tested_pack),
+      ],
+    )
+    let outcome = @command.execute(
+      ["kb", "rules", "test", "--format", "jsonl"],
+      windows_on(FoldingStore::new(files)),
+    )
+    records(outcome).filter(record => record is Test(_)).length()
+  }
+  let once = run("\"rules/tested.yaml\"")
+  assert_true(once > 0)
+  assert_eq(run("\"rules/tested.yaml\", \"RULES/Tested.yaml\""), once)
+}
+
+///|
 async test "a name with a dot at the end is the name without it" {
   let outcome = @command.execute(
     ["kb", "validate", "b", "b.", "--format", "jsonl"],

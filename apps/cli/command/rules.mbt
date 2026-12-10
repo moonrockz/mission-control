@@ -145,9 +145,16 @@ async fn pack_paths(
   given : ReadOnlyArray[String],
 ) -> Array[@core.FolderPath] raise Stop {
   let out : Array[@core.FolderPath] = []
+  // Two spellings of one file, such as `rules/n.yaml` and `RULES/N.YAML` on Windows, name
+  // one pack (OUT-3).
+  let add = (pack : @core.FolderPath) => {
+    if !out.iter().any(other => other.same_folder(pack)) {
+      out.push(pack)
+    }
+  }
   if given.length() > 0 {
     for text in given {
-      out.push(paths.resolve(text))
+      add(paths.resolve(text))
     }
     return out
   }
@@ -158,7 +165,7 @@ async fn pack_paths(
   let base = config_base(config, paths)
   for u in settings.uses {
     if u is PackPath(text) {
-      out.push(paths.in_file(text, base))
+      add(paths.in_file(text, base))
     }
   }
   for item in working_bundles(host, paths) {
@@ -168,10 +175,7 @@ async fn pack_paths(
       let path = @settings.bundle_pack_path(bundle, text) catch {
         _ => continue
       }
-      let pack = paths.of_file(path)
-      if !out.iter().any(other => other.same_folder(pack)) {
-        out.push(pack)
-      }
+      add(paths.of_file(path))
     }
   }
   out
@@ -237,8 +241,13 @@ async fn rules_check(
   let mut total_checked = 0
 
   if given.length() > 0 {
+    let seen : Map[String, Unit] = Map([])
     for raw in given {
       let file = paths.resolve(raw) catch { stop => return out.stop(stop) }
+      if seen.contains(file.canonical_key()) {
+        continue
+      }
+      seen[file.canonical_key()] = ()
       let origin = @packs.PackOrigin(paths.form(file)) catch {
         _ => return out.stop(Stop("the rule pack path is empty"))
       }

@@ -582,6 +582,24 @@ async fn prepare_cli_candidate(
 }
 
 ///|
+/// The specifications of one layer with each pack file one time: two spellings
+/// of one file, such as `rules/n.yaml` and `RULES/N.YAML` on Windows, name one
+/// pack (OUT-3), as in `kb rules check`.
+fn distinct_files(specs : Array[CliSourceSpec]) -> Array[CliSourceSpec] {
+  let seen : Map[String, Unit] = Map([])
+  specs.filter(spec => {
+    guard spec is FileSource(file~, ..) else { return true }
+    let key = file.canonical_key()
+    if seen.contains(key) {
+      false
+    } else {
+      seen[key] = ()
+      true
+    }
+  })
+}
+
+///|
 /// Loads rule sources for one plan in strict `ADMIT-1` order:
 /// `PolicyRoot`, then `BundleLayer`, then `CommandLine`.
 async fn load_cli_plan_sources(
@@ -596,6 +614,9 @@ async fn load_cli_plan_sources(
   Array[@packs.RuleSource],
   Array[@packs.RuleSource],
 ) raise Stop {
+  let root_specs = distinct_files(root_specs)
+  let bundle_specs = distinct_files(bundle_specs)
+  let cli_specs = distinct_files(cli_specs)
   let mut slot = 0
   let root_cands : Array[@packs.CandidateSource] = []
   for spec in root_specs {
