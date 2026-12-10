@@ -1,0 +1,61 @@
+# Proposal
+
+## Why
+
+The docs site has reference guides (`docs/guides/`), but no page that takes a new reader from an empty folder to a working result. A new user must find the parts of `kb validate` in a guide of 400 lines. A new integrator must put an extension together from five sections of `docs/guides/extensions.md`: the kit, the build, the declaration, the permit and the rule. No page tells a reader which pages are for a user and which are for an integrator.
+
+The examples in the guides also go stale without a signal. No check runs the commands of a page. When a command or its output changes, the page stays wrong until a reader finds the fault.
+
+The owner decided on 2026-12-10, in issue #106 (wave C of the extensions campaign), to add a group of tutorials, to run the commands of each tutorial in CI, and to add a factory rule: a change that alters what a user or an integrator sees updates a guide or a tutorial in the same pull request.
+
+Example: the tutorial "Validate your first knowledge bundle" has the command `mission-control kb validate docs` and the output that it prints. When a change alters that output, `mise run test:tutorials` fails and names the line of the tutorial.
+
+## What Changes
+
+- A new sidebar group `Tutorials` (`docs/tutorials/`), separate from the reference group `Guides`. A tutorial starts in an empty folder and ends with a working result.
+- An entry page, "Where to start", that tells a user of the command and of the web UI, and an integrator (an author of an extension, a consumer of the JSONL output, a user of the MoonBit libraries), which pages to read, in order.
+- Four tutorials for this release:
+  - "Validate your first knowledge bundle" (user): `kb validate` on a small bundle, the text of a finding, a fix, and the JSONL form.
+  - "Write a classifier extension in TypeScript" (integrator): the kit `kits/typescript`, the build, the declaration, the permit `extensions.project`, a rule that uses the facts, and `kb validate`.
+  - "Write a check extension in Scala" (integrator): the kit `kits/scala`, the build, a rule with the key `extension`, and `kb validate`.
+  - "Test a rule pack with an extension" (integrator): `kb rules test` with test cases that run the classifier of the TypeScript tutorial. This tutorial continues the TypeScript tutorial in the same folder.
+- A small markup in the fenced blocks of a tutorial: a `shell` block is a command that the tutorial suite runs, unless it has the word `norun`. A block can give the file that it writes (`file=<path>`), the expected standard output or standard error (`stdout`, `stderr`), and the exit code (`exit=<n>`). `WRITING_FOR_THE_SITE.md` describes it.
+- A tutorial suite, `tests/tutorials-acceptance`, and a task, `mise run test:tutorials`. The suite builds the native `mission-control` command and runs each tutorial in a new empty folder, with no setting of the machine. A difference from the expected output fails the suite with the file and the line of the block.
+- CI runs `mise run test:tutorials` in the smoke tests job `test-extension-kits` on Linux, macOS and Windows. That job already has the tools of the TypeScript and Scala kits. On Windows the `kb` commands do not run yet, so the suite reports a skip with the reason that the command gave.
+- A factory rule in `SOFTWARE_FACTORY.md`, in the checklist of `.agents/skills/code-review/SKILL.md`, and in a requirement of `tooling/software-factory`: a change that alters a CLI command or its output, a configuration key, the web UI, the extension contract or the public API of a published module updates a guide, a package guide or a tutorial in the same pull request.
+
+Out of scope:
+
+- A tutorial for the web UI. The suite runs only shell commands. The entry page sends a web UI user to `docs/guides/web-ui.md`.
+- A tutorial for a pipeline with `jq`. The suite runs no pipe. The entry page sends a reader to the section "Use the output in a pipeline" of `docs/guides/validate-knowledge.md`.
+- A tutorial for the MoonBit libraries. The entry page sends a reader to the package guides.
+- A run of the `kb` commands on Windows. The command refuses them today (`apps/cli/command/execute.mbt:19-31`). The tutorials state that they are for Linux and macOS.
+- A run of the commands in the guides of `docs/guides/`. Only the tutorials run.
+- A change of a command, of an output or of the extension contract.
+- The tutorial manifest of Telescope 0.7.0, which makes lessons that run in the browser. The site pins Telescope 0.6.0, and a tutorial of Mission Control runs a native command.
+
+## Capabilities
+
+### New Capabilities
+
+- `docs-tutorials`: the tutorial group of the docs site, its entry page, the tutorials of the release, the markup of a tutorial block, and the tutorial suite that runs each tutorial in CI.
+
+### Modified Capabilities
+
+- `tooling/software-factory`: a new requirement, "Guides and tutorials of a change", for the rule that a change that a user or an integrator sees updates a guide, a package guide or a tutorial in the same pull request.
+
+## Tracking
+
+GitHub issue #106, landing wave C of the extensions campaign, on the integration branch `campaign/extensions-wave-c`. The campaign has no Beads issue.
+
+The tutorial "Test a rule pack with an extension" needs the change `run-extensions-in-rule-tests` (branch `wave-c/rule-tests-extensions`). Its task starts after that change merges into the integration branch.
+
+## Impact
+
+No published module changes. The change adds pages, tests, a script and CI steps.
+
+- Pages: `docs/tutorials/` (five pages), `site/site.json` (`nav`), `docs/WRITING_FOR_THE_SITE.md` (the section "Tutorials"), `docs/guides/getting-started.md` (a link to the entry page).
+- Tests: a new support package `tests/tutorials-support` (the parser of the markup and the comparison of the output, on the four targets), laws in `tests/tutorials-laws`, and the native suite `tests/tutorials-acceptance` with its fixture tutorials. The new packages are in the unpublished `tests` module, so `moon.work` does not change.
+- Scripts and tasks: `scripts/test-tutorials.mbtx`, the task `test:tutorials` in `.config/mise/config.toml`, `scripts/check.mbtx` (runs the new task), and `scripts/versions.mbtx` (the release tag in the two kit tutorials).
+- CI: one step and a longer timeout in the job `test-extension-kits` of `.github/workflows/smoke-tests.yml`. `ci.yml` and the `needs` of `ci-ok` do not change, because `ci-ok` already needs `smoke-tests`.
+- Factory: `SOFTWARE_FACTORY.md`, `.agents/skills/code-review/SKILL.md`, `AGENTS.md` (the pre-push checks and the table "Read on demand").
