@@ -161,6 +161,8 @@ On Linux and macOS the job uses the setup action with the task tools. The setup 
 
 ### TOOL-2. The Python tool has no released build for Windows, and the rule for a tool pin gets one exception
 
+**Decision of the owner, 2026-12-09 (issue #106): option 1, no Python kit.** Mission Control loads an extension only as a WebAssembly module, so a native path for Python is not an option either. The Python text in the other decisions of this design is the proposal that the owner did not take: the change has no Python requirement, no Python task and no exception to the rule for a tool pin.
+
 `CODING_STANDARDS.md`, section 6, says that a tool pin has a build for each system of a developer. `extism-py` has no released build for Windows. A person can build the tool from its source on Windows, and that is not a tool pin. The options are:
 
 1. No Python kit in this campaign.
@@ -204,5 +206,5 @@ No migration. No existing file or format changes. A removal of this change remov
 
 ## Open Questions
 
-- Does the owner agree to the exception of TOOL-2, or does the Python kit wait?
+- None. The owner decided TOOL-2 on 2026-12-09: no Python kit.
 - Does the owner want packages in the registries, and under which names? This needs accounts for npm, Maven Central and PyPI.
