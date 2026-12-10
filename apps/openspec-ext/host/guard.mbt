@@ -136,8 +136,7 @@ async fn guard_path(
 
 ///|
 /// The bytes of `path` under `root` after the guard, or `None` when the file does not exist.
-/// Opens the file after guarding, verifies `file.kind()` is not `SymLink`, and closes it via
-/// `defer`.
+/// Guards every segment against symbolic links before opening and closes the handle via `defer`.
 async fn read_guarded(
   platform : @types.Platform,
   root : String,
@@ -153,9 +152,8 @@ async fn read_guarded(
         error => raise error
       }
       defer file.close()
-      if file.kind() is SymLink {
-        raise Symlink(full)
-      }
+      // `@fs.open` follows symbolic links (`moonbitlang/async/fs` exposes no
+      // `O_NOFOLLOW`), so the pre-open `guard_path` above is the symlink check.
       Some(file.read_all().binary())
     }
   }
@@ -243,9 +241,10 @@ async fn create_sibling_temp(
 
 ///|
 /// Atomically write `content` to `dest` under `root` through a fresh sibling temporary file
-/// created with `CreateNew`. Guards both the temp file and destination leaf before renaming, and
-/// removes the temp file on any failure before rename only after re-guarding `tmp_path` so cleanup
-/// never follows a symlinked parent.
+/// created with `CreateNew`. Flushes file data with `file.sync()` before closing and renaming,
+/// guards both the temp file and destination leaf before renaming, and removes the temp file on
+/// any failure before rename only after re-guarding `tmp_path` so cleanup never follows a
+/// symlinked parent.
 async fn write_atomic_guarded(
   platform : @types.Platform,
   root : String,
@@ -272,6 +271,7 @@ async fn write_atomic_guarded(
   {
     defer file.close()
     file.write(content)
+    file.sync()
   }
   before_rename(dest, tmp_full)
   let _ = guard_path(platform, root, tmp_path, inspect)

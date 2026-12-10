@@ -1,8 +1,12 @@
 import {
   "moonrockz/mission-control-tools/converge",
   "moonrockz/openspec-ext" @extension,
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
   "moonbitlang/async/process",
+  "moonbitlang/async/types",
   "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
 }
 
 // The reader starts Git with moonbitlang/async/process, which has no js or wasm-gc backend. The

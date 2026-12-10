@@ -883,3 +883,22 @@ async test "install_schema reports lock refusals before an unreadable openspec/c
     msg=unsupported_msg,
   )
 }
+
+///|
+async test "html-design install escapes an unknown top-level lock key and keeps one line" {
+  let root = @fs.tmpdir(prefix="openspec-ext-unknown-top-")
+  defer @fs.rmdir(root, recursive=true)
+  let repo = @extension.RepositoryPath(root)
+  let t = test_tool("0.2.0")
+  install(repo, t)
+  let lock_full = path_in(root, "openspec/extensions.lock.json")
+  let lock = @fs.read_file(lock_full).text()
+  let crafted = lock.replace(
+    old="\"files\": {",
+    new="\"a\\nb\": 1,\n  \"files\": {",
+  )
+  @fs.write_file(lock_full, crafted, create_mode=CreateOrTruncate)
+  let msg = error_text(() => install(repo, t))
+  assert_false(msg.contains("\n"), msg~)
+  assert_true(msg.contains("unsupported top-level field \"a\\nb\""), msg~)
+}

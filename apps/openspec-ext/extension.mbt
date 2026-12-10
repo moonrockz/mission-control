@@ -246,6 +246,7 @@ fn lock_error(error : @bundle.LockError) -> LockError {
     InvalidDigest(path) => InvalidDigest(path)
     InvalidPath(_) => MissingField("files")
     InvalidSelection => MissingField("selection")
+    UnknownTopLevelField(name) => MissingField(Json::string(name).stringify())
   }
 }
 

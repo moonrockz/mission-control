@@ -144,6 +144,7 @@ async fn install_with(
       raise LineEndings(file)
     Refused(EditedRetired(path), _) if retired_at(path) is Some(file) =>
       raise EditedRetired(file)
+    Refused(UnsupportedLock(UnknownTopLevelField(_)), _) as error => raise error
     Refused(UnsupportedLock(reason), _) =>
       raise UnsupportedLock(@extension.lock_error_of(reason))
     error => raise error

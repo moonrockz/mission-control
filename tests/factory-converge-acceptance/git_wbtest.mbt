@@ -574,3 +574,99 @@ async test "a non-UTF-8 filename in a non-ASCII change folder still reports its 
     })
   })
 }
+
+///|
+async test "diff.algorithm in repository or global config does not change line counts" {
+  with_repository(fixture => {
+    fixture.commit("openspec/changes/a/proposal.md", "d\nd\nd\na\nb\nd\n")
+    ignore(fixture.git(["tag", "start"]))
+    fixture.commit(
+      "openspec/changes/a/proposal.md", "e\nc\nb\nd\ne\nc\nd\nc\nd\n",
+    )
+    let baseline = fixture.report("start")
+    ignore(fixture.git(["config", "diff.algorithm", "histogram"]))
+    let repo_histogram = fixture.report("start")
+    ignore(fixture.git(["config", "diff.algorithm", "patience"]))
+    let repo_patience = fixture.report("start")
+    ignore(fixture.git(["config", "--unset", "diff.algorithm"]))
+    ignore(fixture.git(["config", "--global", "diff.algorithm", "histogram"]))
+    let global_histogram = fixture.report("start")
+    @expect.expect_all(s => {
+      s.expect(baseline.requirement_lines, label=baseline.render()).to_equal(6)
+      s
+      .expect(repo_histogram.requirement_lines, label=repo_histogram.render())
+      .to_equal(baseline.requirement_lines)
+      s
+      .expect(repo_patience.requirement_lines, label=repo_patience.render())
+      .to_equal(baseline.requirement_lines)
+      s
+      .expect(
+        global_histogram.requirement_lines,
+        label=global_histogram.render(),
+      )
+      .to_equal(baseline.requirement_lines)
+    })
+  })
+}
+
+///|
+async test "core.bigFileThreshold in global or repository config does not mark a requirement file binary" {
+  with_repository(fixture => {
+    ignore(fixture.git(["config", "--global", "core.bigFileThreshold", "10"]))
+    ignore(fixture.git(["config", "core.bigFileThreshold", "10"]))
+    fixture.commit("openspec/changes/a/proposal.md", lines(3))
+    let report = fixture.report("main")
+    @expect.expect(report.requirement_lines, label=report.render()).to_equal(3)
+  })
+}
+
+///|
+// Note: `core.precomposeUnicode` only affects Git on macOS (it is a no-op on Linux).
+async test "core.precomposeUnicode=true still reports tasks.md in a decomposed UTF-8 change folder" {
+  with_repository(fixture => {
+    ignore(fixture.git(["config", "core.precomposeUnicode", "true"]))
+    let stream_file = fixture.folder.join_tree(@app.TreePath("import-nfd.fi"))
+    let stream =
+      #|commit refs/heads/work
+      #|committer Test <test@example.com> 1700000000 +0000
+      #|data 8
+      #|nfd path
+      #|from refs/heads/work^0
+      #|M 100644 inline "openspec/changes/cafe\314\201/tasks.md"
+      #|data 24
+      #|- [x] 1.1 A
+      #|- [ ] 1.2 B
+      #|
+    @fs.write_file(
+      stream_file.to_string(),
+      stream,
+      create_mode=CreateOrTruncate,
+    )
+    let stdin = @process.redirect_from_file(stream_file.to_string())
+    let (code, _, err) = @process.collect_output(
+      "git",
+      ["fast-import", "--quiet"],
+      inherit_env=false,
+      extra_env=fixture.env,
+      stdin~,
+      cwd=fixture.root.to_string(),
+      no_console_window=true,
+    )
+    guard code == 0 else {
+      fail("git fast-import exited with \{code}: \{err.text()}")
+    }
+    let report = fixture.report("main")
+    @expect.expect_all(s => {
+      s.expect(report.requirement_lines, label=report.render()).to_equal(2)
+      s.expect(report.tasks.length(), label=report.render()).to_equal(1)
+      s
+      .expect(report.tasks.iter().map(task => task.change()).collect())
+      .to_equal(["cafe\u{301}"])
+      s
+      .expect(
+        report.tasks.iter().map(task => (task.ticked, task.open)).collect(),
+      )
+      .to_equal([(1, 1)])
+    })
+  })
+}

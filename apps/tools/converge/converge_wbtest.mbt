@@ -274,13 +274,13 @@ test "log arguments fix the output of each setting of Git" {
   assert_true(log > 0)
   // The `-c` options come before the name of the command.
   assert_eq(args[:log].to_owned(), [
-    "-c", "core.quotePath=true", "-c", "core.attributesFile=",
+    "-c", "core.quotePath=true", "-c", "core.attributesFile=", "-c", "core.bigFileThreshold=512m",
   ])
   for
     option in [
       "--no-merges", "--no-renames", "--date-order", "--no-show-signature", "--numstat",
-      "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "--ignore-submodules=none",
-      "--format=@@commit %H",
+      "--diff-algorithm=myers", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative",
+      "--ignore-submodules=none", "--format=@@commit %H",
     ] {
     assert_true(args[log:].contains(option), msg=option)
   }

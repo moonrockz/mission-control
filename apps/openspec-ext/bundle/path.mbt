@@ -8,14 +8,16 @@ pub suberror PathError {
   /// The text has the segment `.` or `..`.
   DotSegment(String)
   /// The text has a character that is not portable across POSIX and Windows:
-  /// `<`, `>`, `:`, `"`, `|`, `?`, `*`, `\`, or a control character.
+  /// `<`, `>`, `:`, `"`, `|`, `?`, `*`, `\`, a C0/C1 control character, a
+  /// Unicode bidirectional control character, or a line/paragraph separator.
   ForbiddenCharacter(String)
   /// A segment ends with a space or a dot, which Windows strips.
   TrailingSpaceOrDot(String)
   /// A segment names a Windows reserved device (`CON`, `PRN`, `AUX`, `NUL`,
   /// `COM1`..`COM9`, `COM¹`..`COM³`, `LPT1`..`LPT9`, `LPT¹`..`LPT³`), bare or before its first `.`.
   ReservedDeviceName(String)
-  /// A segment is `.git` or starts with `.git` (case-insensitive), other than `.github`.
+  /// A segment is `.git*` (case-insensitive) other than `.github`, or an NTFS
+  /// 8.3 short-name alias `git~<digits>` (case-insensitive, bare or before its first `.`).
   GitMetadata(String)
 }
 
@@ -49,6 +51,15 @@ fn is_forbidden_char(c : Char) -> Bool {
   let code = c.to_int()
   code < 0x20 ||
   code == 0x7F ||
+  (code >= 0x80 && code <= 0x9F) ||
+  code == 0x061C ||
+  code == 0x200C ||
+  code == 0x200D ||
+  code == 0x200E ||
+  code == 0x200F ||
+  (code >= 0x2028 && code <= 0x202E) ||
+  (code >= 0x2066 && code <= 0x206F) ||
+  code == 0xFEFF ||
   c == '<' ||
   c == '>' ||
   c == ':' ||
@@ -117,11 +128,31 @@ fn is_windows_reserved_name(segment : StringView) -> Bool {
 }
 
 ///|
+fn is_git_metadata_segment(segment : StringView) -> Bool {
+  let lower = ascii_lower(segment)
+  if lower.has_prefix(".git") && segment != ".github" {
+    return true
+  }
+  let stem = match lower.find(".") {
+    Some(i) => lower[:i]
+    None => lower[:]
+  }
+  if stem.has_prefix("git~") && stem.length() > 4 {
+    let suffix = stem[4:]
+    if suffix.iter().all(c => c is ('0'..<='9')) {
+      return true
+    }
+  }
+  false
+}
+
+///|
 /// A repository-relative path of a managed file, with `/` between its segments. It has no empty
-/// segment, no segment `.` or `..`, no `/` at the start or at the end, no Windows-illegal or
-/// control characters, no trailing space or dot in any segment, no Windows reserved device name,
-/// and no `.git*` metadata segment other than `.github`. So it is portable and cannot name a file
-/// outside the repository or in Git metadata on any system.
+/// segment, no segment `.` or `..`, no `/` at the start or at the end, no Windows-illegal,
+/// control, bidi control, HFS+ ignorable, or line/paragraph separator characters, no trailing
+/// space or dot in any segment, no Windows reserved device name, no `.git*` metadata segment other
+/// than `.github`, and no `git~<digits>` NTFS 8.3 alias segment. So it is portable and rejects
+/// path traversal and the guarded Git metadata forms.
 #derive(Eq, Hash, Debug)
 pub struct ManagedPath {
   priv text : String
@@ -150,10 +181,7 @@ pub fn ManagedPath::ManagedPath(text : String) -> ManagedPath raise PathError {
     guard !is_windows_reserved_name(segment) else {
       raise ReservedDeviceName(text)
     }
-    let lower = ascii_lower(segment)
-    guard !lower.has_prefix(".git") || segment == ".github" else {
-      raise GitMetadata(text)
-    }
+    guard !is_git_metadata_segment(segment) else { raise GitMetadata(text) }
   }
   { text, }
 }

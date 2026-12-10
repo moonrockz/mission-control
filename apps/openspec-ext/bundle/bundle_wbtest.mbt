@@ -56,7 +56,10 @@ test "a managed path refuses each forbidden form" {
       "COM\u{b9}.txt", "com\u{b2}.md", "COM\u{b3}", "LPT1", "lpt9.a.b", "LPT\u{b9}",
       "LPT\u{b2}", "lpt\u{b2}.txt", "LPT\u{b3}", "com\u{b3}.md", ".git", ".GIT",
       ".git/HEAD", "a/.git/config", ".gitattributes", ".gitignore", ".gitmodules",
-      ".gitkeep", ".GITIGNORE",
+      ".gitkeep", ".GITIGNORE", "GIT~1", "git~2.txt", "GiT~10", "a/GIT~1/config",
+      "a/git~2.a.b", "a\u{80}b", "a\u{85}b", "a\u{9f}b", "a\u{061c}b", "a\u{200e}b",
+      "a\u{200f}b", "a\u{2028}b", "a\u{2029}b", "a\u{202a}b", "a\u{202b}b", "a\u{202c}b",
+      "a\u{202d}b", "a\u{202e}b", "a\u{2066}b", "a\u{2067}b", "a\u{2068}b", "a\u{2069}b",
     ] {
     let refused = try {
       let _ = ManagedPath(text)
@@ -77,6 +80,9 @@ test "a managed path refuses each forbidden form" {
   // Names that merely contain or extend a reserved stem are allowed.
   assert_eq(ManagedPath("a/console.md").text(), "a/console.md")
   assert_eq(ManagedPath("a/com10.txt").text(), "a/com10.txt")
+  assert_eq(ManagedPath("a/git~.txt").text(), "a/git~.txt")
+  assert_eq(ManagedPath("a/git~a.md").text(), "a/git~a.md")
+  assert_eq(ManagedPath("a/mygit~1.md").text(), "a/mygit~1.md")
   assert_eq(ManagedPath(".agents/skills/x/SKILL.md").segments(), [
     ".agents", "skills", "x", "SKILL.md",
   ])
@@ -352,6 +358,10 @@ test "lock errors name their rule" {
       "{\"format\": 1, \"bundle\": \"factory\", \"version\": \"0.1.0\", \"tool\": \"a/b\", \"selection\": {\"agents\": [\"claude\"]}, \"files\": {\"a\": \"x\"}}",
       "the lock digest of \"a\" is not a SHA-256",
     ),
+    (
+      "{\"format\": 1, \"bundle\": \"factory\", \"version\": \"0.1.0\", \"tool\": \"a/b\", \"selection\": {\"agents\": [\"claude\"]}, \"files\": {}, \"profile\": 1}",
+      "the lock has an unsupported top-level field \"profile\"",
+    ),
   ]
   for case in cases {
     let message = try {
@@ -600,4 +610,32 @@ test "a factory bundle check of the same version reports the file set, bundle dr
     level=BundleLevel(tool),
   )
   assert_eq(reads.length(), 0)
+}
+
+///|
+test "a lock with an unknown top-level field is unsupported across all layouts while selection remains open" {
+  let factory = example_layout()
+  let openspec = openspec_layout()
+  for
+    case in [
+      (
+        factory, "{\"format\": 1, \"bundle\": \"factory\", \"tool\": \"moonrockz/mission-control-tools\", \"version\": \"0.3.0\", \"selection\": {\"agents\": [\"claude\"]}, \"files\": {}, \"profile\": 1}",
+        "profile",
+      ),
+      (
+        openspec, "{\"format\": 2, \"extension\": \"moonrockz-design\", \"tool\": \"moonrockz/mission-control-tools\", \"version\": \"0.3.0\", \"files\": {}, \"selection\": {\"agents\": [\"claude\"]}}",
+        "selection",
+      ),
+      (
+        openspec, "{\"format\": 1, \"extension\": \"html-design\", \"module\": \"moonrockz/openspec-ext\", \"version\": \"0.1.0\", \"files\": {}, \"extra\": true}",
+        "extra",
+      ),
+    ] {
+    let (layout, text, field) = case
+    assert_true(
+      read_lock(layout, Some(text)) is Unsupported(UnknownTopLevelField(name)) &&
+      name == field,
+      msg=field,
+    )
+  }
 }

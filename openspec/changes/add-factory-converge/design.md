@@ -126,10 +126,10 @@ The reader runs these calls in the repository of the current folder, as the curr
 | Call | Purpose |
 | --- | --- |
 | `git merge-base <base> HEAD` | The merge base |
-| `git -c core.quotePath=true -c core.attributesFile= log --no-merges --no-renames --date-order --no-show-signature --numstat --no-color --no-ext-diff --no-textconv --no-relative --ignore-submodules=none --format=@@commit %H <merge-base>..HEAD --` | The commits and their line counts |
-| `git cat-file -t HEAD:<folder>/tasks.md`, then `git cat-file blob HEAD:<folder>/tasks.md` when the type is `blob` | The tasks of each changed change |
+| `git -c core.quotePath=true -c core.attributesFile= -c core.bigFileThreshold=512m log --no-merges --no-renames --date-order --no-show-signature --numstat --diff-algorithm=myers --no-color --no-ext-diff --no-textconv --no-relative --ignore-submodules=none --format=@@commit %H <merge-base>..HEAD --` | The commits and their line counts |
+| `git -c core.precomposeUnicode=false cat-file -t HEAD:<folder>/tasks.md`, then `git -c core.precomposeUnicode=false cat-file blob HEAD:<folder>/tasks.md` when the type is `blob` | The tasks of each changed change |
 
-The options of the `log` call fix each part of the output that a setting can change:
+The options of the `log` and `cat-file` calls fix each part of the output that a setting can change:
 
 | Setting | Effect without the option | Option |
 | --- | --- | --- |
@@ -137,14 +137,19 @@ The options of the `log` call fix each part of the output that a setting can cha
 | `color.ui=always` | Color codes in the output | `--no-color` |
 | `diff.renames=copies` | A moved file shows as one rename line | `--no-renames` |
 | `log.showSignature=true` | Signature lines in the output | `--no-show-signature` |
+| `diff.algorithm=histogram` or `patience` | Different line counts for the same diff | `--diff-algorithm=myers` |
+| `core.bigFileThreshold` set to a low value | Text requirement files show as `-` (binary), so the report has 0 requirement lines | `-c core.bigFileThreshold=512m` |
 | `diff.external`, a diff driver | An external program writes the diff | `--no-ext-diff` |
 | A `textconv` driver | Converted text gives different line counts | `--no-textconv` |
 | `diff.relative=true` | Paths relative to the current folder | `--no-relative` |
 | `diff.ignoreSubmodules=all` | A changed submodule has no line, so a delivery commit is lost | `--ignore-submodules=none` |
 | `core.attributesFile` of the user with `*.md binary` | Requirement lines show as `-`, so the report has 0 requirement lines | `-c core.attributesFile=` |
 | The attributes file of the system (`$(prefix)/etc/gitattributes`) | The same as `core.attributesFile` | `GIT_ATTR_NOSYSTEM=1` in the environment of each Git call |
+| `core.precomposeUnicode=true` | Decomposed UTF-8 folder names from `git log` do not match tree entries in `cat-file` on macOS | `-c core.precomposeUnicode=false` on both `cat-file` calls |
 
-`git cat-file -t` and `git cat-file blob` read the object of the commit. They do not use a `textconv` driver, and they give the type of the object. `HEAD:<folder>/tasks.md` that is a folder has the type `tree`, so the reader does not count it as a `tasks.md` file. The earlier calls `cat-file -e` and `show` accepted a folder: `show` printed the list of the folder.
+`git -c core.precomposeUnicode=false cat-file -t` and `git -c core.precomposeUnicode=false cat-file blob` read the object of the commit. They do not use a `textconv` driver, they keep decomposed UTF-8 paths as Git recorded them, and they give the type of the object. `HEAD:<folder>/tasks.md` that is a folder has the type `tree`, so the reader does not count it as a `tasks.md` file. The earlier calls `cat-file -e` and `show` accepted a folder: `show` printed the list of the folder.
+
+Before it starts Git, the reader resolves the executable path once per report from absolute directories in `PATH` so Windows `CreateProcessW` never runs a planted `git.exe` in the current repository folder. On POSIX it splits `PATH` on `:`, keeps only entries that start with `/`, and selects the first entry whose `git` file resolves (`follow_symlink=true`) to a regular executable file. On Windows it reads `PATH` without case, splits on `;`, removes surrounding quotes, keeps only absolute directory entries (`<drive>:\`, `<drive>:/`, or `\\`), and checks only `git.exe` (never `.cmd` or `.bat`, which `moonbitlang/async` cannot spawn directly and which would pass arguments through `cmd.exe`) for a regular file. When no absolute `PATH` directory holds `git`, the reader fails with `GitNotStarted("git was not found on PATH")`.
 
 Thus the binary does not need to turn off the configuration of the user. It must not turn it off: a setting such as `safe.directory` of the system can be necessary for the user to read the repository.
 

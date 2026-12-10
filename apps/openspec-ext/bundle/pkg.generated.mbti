@@ -50,6 +50,7 @@ pub suberror LockError {
   InvalidDigest(String)
   InvalidPath(String)
   InvalidSelection
+  UnknownTopLevelField(String)
 }
 pub fn LockError::message(Self) -> String
 pub impl Show for LockError

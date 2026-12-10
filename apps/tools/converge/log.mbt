@@ -244,8 +244,12 @@ pub let commit_marker : String = "@@commit "
 /// - `-c core.quotePath=true`: a path with other characters is quoted.
 /// - `-c core.attributesFile=`: the attribute file of the user does not mark
 ///   a requirement file as binary.
+/// - `-c core.bigFileThreshold=512m`: a low threshold in user or repository
+///   config does not mark a text file as binary.
 /// - `--no-renames`: a moved file is a removal and an addition.
 /// - `--no-show-signature`, `--no-color`: no signature lines and no colors.
+/// - `--diff-algorithm=myers`: user or repository `diff.algorithm` does not
+///   change line counts.
 /// - `--no-ext-diff`, `--no-textconv`: no external program changes the counts.
 /// - `--no-relative`: paths start at the root of the repository.
 /// - `--ignore-submodules=none`: a changed submodule has a line.
@@ -258,12 +262,15 @@ pub fn log_args(merge_base : CommitId) -> Array[String] {
     "core.quotePath=true",
     "-c",
     "core.attributesFile=",
+    "-c",
+    "core.bigFileThreshold=512m",
     "log",
     "--no-merges",
     "--no-renames",
     "--date-order",
     "--no-show-signature",
     "--numstat",
+    "--diff-algorithm=myers",
     "--no-color",
     "--no-ext-diff",
     "--no-textconv",

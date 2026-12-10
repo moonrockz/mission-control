@@ -22,6 +22,8 @@ pub suberror LockError {
   /// The `selection` is not an object of lists of unique non-empty strings, or omits a required
   /// non-empty key such as `agents`.
   InvalidSelection
+  /// A top-level key of the lock is not a field of the layout.
+  UnknownTopLevelField(String)
 }
 
 ///|
@@ -42,6 +44,8 @@ pub fn LockError::message(self : LockError) -> String {
     InvalidPath(path) => "the lock key \{path.escape()} is not a managed path"
     InvalidSelection =>
       "the lock selection is missing a required key or has an invalid list of strings"
+    UnknownTopLevelField(name) =>
+      "the lock has an unsupported top-level field \{name.escape()}"
   }
 }
 
@@ -222,6 +226,16 @@ pub fn parse_lock(
       raise WrongModule(module_name)
     }
     let files = locked_files(fields)
+    let allowed = [
+      "format",
+      layout.name_key.text(),
+      "module",
+      "version",
+      "files",
+    ]
+    for key, _ in fields {
+      guard allowed.contains(key) else { raise UnknownTopLevelField(key) }
+    }
     return {
       name,
       writer: Script,
@@ -242,6 +256,13 @@ pub fn parse_lock(
     Some(rules) => lock_selection(fields, rules, layout.required_keys)
   }
   let files = locked_files(fields)
+  let allowed = ["format", layout.name_key.text(), "tool", "version", "files"]
+  if layout.selection is Some(_) {
+    allowed.push("selection")
+  }
+  for key, _ in fields {
+    guard allowed.contains(key) else { raise UnknownTopLevelField(key) }
+  }
   { name, writer: WrittenBy(tool), selection, unknown, files, }
 }
 

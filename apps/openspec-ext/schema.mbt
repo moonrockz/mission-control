@@ -213,7 +213,11 @@ pub fn schema_refusal_message(
       "Lock records \{path}, which \{tool.name()} \{tool.version()} does not manage. Restore the lock from version control or use the tool version that the lock records."
     // Tools 0.2.0 had no text for a lock key or a selection that the engine refuses, so these
     // texts come from the engine. The key is escaped and cannot add a line to the output.
-    UnsupportedLock(InvalidPath(_) | InvalidSelection as reason) =>
+    UnsupportedLock(
+      InvalidPath(_)
+      | InvalidSelection
+      | UnknownTopLevelField(_) as reason,
+    ) =>
       "Unsupported extension lock (\{reason.message()}); restore it from version control"
     UnsupportedLock(reason) =>
       "Unsupported extension lock (\{lock_error(reason).message()}); restore it from version control"

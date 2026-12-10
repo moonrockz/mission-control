@@ -1047,6 +1047,59 @@ async fn run_factory_converge_smoke(
   validate_converge_over_budget_json(
     over_json_out, expected_version, "main", 3, 2,
   )
+
+  // Security check (adversarial F1): a decoy `git` / `git.exe` at the repo root
+  // (and on Windows a decoy `git.cmd` in an earlier PATH folder) must never run.
+  let marker = "\{tmp}/decoy-git-ran.txt"
+  let decoy_env = Map::from_iter(converge_env.iter())
+  match platform {
+    Windows => {
+      @fs.write_file("\{repo}/git.exe", "not-a-pe-executable") catch {
+        e => raise ConvergeSmokeFailed("write decoy git.exe: \{e}")
+      }
+      let decoy_bin = "\{tmp}/decoy-cmd-bin"
+      @fs.mkdir(decoy_bin, recursive=true) catch {
+        e => raise ConvergeSmokeFailed("mkdir decoy-cmd-bin: \{e}")
+      }
+      @fs.write_file(
+        "\{decoy_bin}/git.cmd",
+        "@echo decoy > \"\{marker}\"\r\n@exit /b 99\r\n",
+      ) catch {
+        e => raise ConvergeSmokeFailed("write decoy git.cmd: \{e}")
+      }
+      let existing_path = decoy_env.get("PATH").unwrap_or("")
+      decoy_env["PATH"] = "\{decoy_bin};\{existing_path}"
+    }
+    Linux | MacOS => {
+      let decoy_git = "\{repo}/git"
+      @fs.write_file(
+        decoy_git,
+        "#!/bin/sh\necho decoy > \"\{marker}\"\nexit 99\n",
+      ) catch {
+        e => raise ConvergeSmokeFailed("write decoy git: \{e}")
+      }
+      @fs.chmod(decoy_git, 0o755) catch {
+        e => raise ConvergeSmokeFailed("chmod decoy git: \{e}")
+      }
+    }
+  }
+  let (decoy_code, decoy_out, decoy_err) = collect_command(
+    abs_binary,
+    ["factory", "converge", "--base", "main", "--max-lines", "2", "--json"],
+    decoy_env,
+    cwd=repo,
+  ) catch {
+    e => raise ConvergeSmokeFailed("factory converge decoy check: \{e}")
+  }
+  let marker_exists = @fs.exists(marker) catch { _ => false }
+  if marker_exists {
+    raise ConvergeSmokeFailed("decoy git was executed during factory converge")
+  }
+  if decoy_code != 1 || !decoy_err.trim().is_empty() || decoy_out != over_json_out {
+    raise ConvergeSmokeFailed(
+      "factory converge output changed with decoy git (exit \{decoy_code}): \{decoy_err.trim()}\n\{decoy_out}",
+    )
+  }
   println("✅ factory converge smoke check passed")
 }
 

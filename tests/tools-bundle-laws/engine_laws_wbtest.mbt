@@ -226,6 +226,20 @@ fn forbidden_forms(segment : String) -> Array[String] {
     ".gitattributes",
     ".gitignore",
     ".gitkeep",
+    "GIT~1",
+    "git~2.txt",
+    segment + "/GIT~12/config",
+    segment + "\u{80}" + segment,
+    segment + "\u{9f}" + segment,
+    segment + "\u{061c}" + segment,
+    segment + "\u{200e}" + segment,
+    segment + "\u{200f}" + segment,
+    segment + "\u{2028}" + segment,
+    segment + "\u{2029}" + segment,
+    segment + "\u{202a}" + segment,
+    segment + "\u{202e}" + segment,
+    segment + "\u{2066}" + segment,
+    segment + "\u{2069}" + segment,
     ".",
     "..",
   ]
@@ -435,5 +449,66 @@ test "law: any lock written from a valid LockTarget round-trips through read_loc
     count=80U,
     max_size=20U,
     seed=0xB0D1_0008UL,
+  )
+}
+
+///|
+test "law: a lock with an unknown top-level field gives UnsupportedLock on install (writing nothing) and unsupported-lock on check" {
+  let unknown_keys : ReadOnlyArray[String] = [
+    "profile", "extra", "metadata", "signature", "selection_v2",
+  ]
+  @expect.for_all(
+    (s : Seeds) => {
+      let extra_key = unknown_keys[pick(s.a, unknown_keys.length())]
+      let t = tool("0.3.0")
+      for case in laws_layouts {
+        let (name, factory) = case
+        let layout = layout_for(factory)
+        let bundle = generated_bundle(name, s.b, s.c, 0)
+        let selection = selection_for(factory)
+        let target = target_of(layout, bundle, selection)
+        let base_lock = @bundle.lock_text(target, t)
+        let injected = base_lock.replace(
+          old="{\n",
+          new="{\n  \"\{extra_key}\": 1,\n",
+        )
+        let previous = @bundle.read_lock(layout, Some(injected))
+        let reads : Array[@bundle.ManagedPath] = []
+        let refusal = try {
+          let _ = @bundle.plan_install(target~, tool=t, previous~, current=p => {
+            reads.push(p)
+            None
+          })
+          None
+        } catch {
+          error => Some(error)
+        }
+        let disk = disk_of(
+          bundle.files().map(f => (f.path().text(), f.content())),
+        )
+        disk.set(layout.path().text(), @utf8.encode(injected))
+        let snapshot_codes = check_all(disk, layout, bundle, SnapshotLevel)
+        let bundle_codes = check_all(disk, layout, bundle, BundleLevel(t))
+        @expect.expect_all(e => {
+          e
+          .expect(
+            previous is Unsupported(UnknownTopLevelField(k)) && k == extra_key,
+          )
+          .to_be_true()
+          e
+          .expect(
+            refusal is Some(UnsupportedLock(UnknownTopLevelField(k))) &&
+            k == extra_key,
+          )
+          .to_be_true()
+          e.expect(reads.length()).to_equal(0)
+          e.expect(snapshot_codes).to_equal(["unsupported-lock"])
+          e.expect(bundle_codes).to_equal(["unsupported-lock"])
+        })
+      }
+    },
+    count=60U,
+    max_size=20U,
+    seed=0xB0D1_0009UL,
   )
 }
