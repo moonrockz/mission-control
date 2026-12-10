@@ -412,7 +412,7 @@ impl @moonspec.World for KitsWorld with fn configure(self, setup) {
           problems.length() == 1 && problems[0].contains(cause)
         }
         if !right {
-          wrong.push("\{item.name}: \{problems}")
+          wrong.push("\{item.name}: " + problems.join("; "))
         }
       }
       @expect.expect(wrong).to_equal([])
