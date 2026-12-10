@@ -29,7 +29,7 @@ You need:
 The tutorial starts in an empty folder. On Windows, type the commands in
 PowerShell.
 
-## Make the project folder
+## Step 1: Make the project folder
 
 Make a folder for the project and go into it. Then make the folder of the
 extension:
@@ -40,7 +40,7 @@ cd notes
 mkdir extension
 ```
 
-## Copy the kit
+## Step 2: Copy the kit
 
 The guest kit for TypeScript is a folder of source files. It reads the request
 of Mission Control, gives it to your handler, and writes the reply. It is not a
@@ -64,7 +64,7 @@ Copy-Item -Recurse mission-control-src/kits/typescript/kit extension/kit
 The header of each file of the kit names the version of the contract. After the
 copy, you can remove the folder `mission-control-src`.
 
-## Write the classifier
+## Step 3: Write the classifier
 
 A classifier gives facts to the parts of a document. Mission Control calls the
 export `classify_v1` of the module one time for each document, with a view of
@@ -125,7 +125,7 @@ declare module "main" {
 }
 ```
 
-## Build the module
+## Step 4: Build the module
 
 `bun build` makes one CommonJS file from the source and the kit, and
 `extism-js` makes the WebAssembly module from that file. Make the folder of the
@@ -142,7 +142,7 @@ JavaScript engine. `bun build` removes the types and checks none. To check them,
 run `tsc --noEmit` with a `tsconfig.json`, as the guide
 [Extensions](../guides/extensions.md#write-an-extension-in-typescript) tells.
 
-## Declare the extension
+## Step 5: Declare the extension
 
 Declare the module as the extension `team-facts` in the configuration of the
 project, `mission-control.toml`. The key `use` names the rule pack of the
@@ -178,7 +178,7 @@ rules:
     parts: { of: { type: Fix }, min: 1 }
 ```
 
-## Write the release notes
+## Step 6: Write the release notes
 
 Make a knowledge bundle with two release notes:
 
@@ -223,7 +223,7 @@ description: Release 1.5
 Sometimes no crash on start.
 ```
 
-## Run without the permit
+## Step 7: Run without the permit
 
 Check the bundle:
 
@@ -244,7 +244,7 @@ Control loads the module of a project only with the permit
 its own modules on your machine. Without the facts of the classifier, no
 release note has a fix, so the rule reports both.
 
-## Give the permit for one command
+## Step 8: Give the permit for one command
 
 The permit is for the machine: with `extensions.project = "allow"` in your user
 file, each project that you open later loads its modules. Give the permit only
@@ -270,7 +270,7 @@ Remove-Item Env:MISSION_CONTROL__EXTENSIONS__PROJECT
 The extension gives the fix of release 1.4 the fact `type: Fix`, so the rule
 reports only release 1.5, whose fix names no ticket.
 
-## Name the ticket of the fix
+## Step 9: Name the ticket of the fix
 
 Add the ticket to the fix of release 1.5:
 
@@ -304,6 +304,15 @@ Remove-Item Env:MISSION_CONTROL__EXTENSIONS__PROJECT
 ```
 
 Each release note now has a fix, and the check passes.
+
+## What you learned
+
+- The guest kit makes the export `classify_v1` from a handler that reads the view
+  of a document and gives facts.
+- `bun build` and `extism-js` make one WebAssembly module from the source and the
+  kit.
+- A module that a project declares loads only with the permit
+  `extensions.project = "allow"`. The variable gives the permit to one command.
 
 ## Next steps
 

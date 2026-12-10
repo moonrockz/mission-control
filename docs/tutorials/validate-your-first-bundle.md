@@ -21,7 +21,7 @@ You need:
 The tutorial starts in an empty folder. On Windows, type the commands in
 PowerShell.
 
-## Make a bundle
+## Step 1: Make a bundle
 
 A knowledge bundle is a folder of Markdown documents with a root document,
 `index.md`. Make a folder for the tutorial and go into it. Then make the folder
@@ -58,7 +58,7 @@ description: Use YAML for the configuration
 See [the intent](/intents/0009.md).
 ```
 
-## Check the bundle
+## Step 2: Check the bundle
 
 ```shell
 mission-control kb validate docs
@@ -72,7 +72,7 @@ docs/decisions/0001.md:6: warn link-broken: the link to `/intents/0009.md` does 
 0 errors, 1 warnings, 0 info in 2 documents: the check passes
 ```
 
-## Read a finding
+## Step 3: Read a finding
 
 A finding has five parts:
 
@@ -97,7 +97,7 @@ docs/decisions/0001.md:6: warn link-broken: the link to `/intents/0009.md` does 
 0 errors, 1 warnings, 0 info in 2 documents: the check fails
 ```
 
-## Correct the document
+## Step 4: Correct the document
 
 Change the link, so that it goes to the root document of the bundle:
 
@@ -122,7 +122,7 @@ The check passes with no finding:
 0 errors, 0 warnings, 0 info in 2 documents: the check passes
 ```
 
-## Read the JSONL form
+## Step 5: Read the JSONL form
 
 Another tool reads the result more easily in the JSONL form: one JSON record on
 each line. Make the link broken again, and ask for the JSONL form:
@@ -148,6 +148,15 @@ mission-control kb validate docs --format jsonl
 Each finding is a record with the key `finding`, and the last record has the
 key `summary`. The path of a finding is the path in the bundle, with `/` on each
 system. The key `v` is the version of the record schema.
+
+## What you learned
+
+- A knowledge bundle is a folder of Markdown documents with a root document,
+  `index.md`.
+- A finding has a file, a line, a severity, a rule and a message. A warning
+  fails the check only with `--strict`.
+- `--format jsonl` gives one JSON record for each finding and a summary for
+  another tool.
 
 ## Next steps
 

@@ -32,7 +32,7 @@ You need:
 The tutorial starts in an empty folder. On Windows, type the commands in
 PowerShell.
 
-## Make the project folder
+## Step 1: Make the project folder
 
 Make a folder for the project and go into it. Then make the folder of the
 extension:
@@ -43,7 +43,7 @@ cd notes
 mkdir extension
 ```
 
-## Copy the kit
+## Step 2: Copy the kit
 
 The guest kit for Scala is a folder of Scala 3 source files for
 [Scala.js](https://www.scala-js.org/). It reads the request of Mission Control,
@@ -68,7 +68,7 @@ Copy-Item -Recurse mission-control-src/kits/scala/kit extension/kit
 The header of each file of the kit names the version of the contract. After the
 copy, you can remove the folder `mission-control-src`.
 
-## Write the check
+## Step 3: Write the check
 
 A check is a rule whose findings come from an extension. Mission Control calls
 the export `check_v1` of the module one time for each document of the rule,
@@ -127,7 +127,7 @@ declare module "main" {
 }
 ```
 
-## Build the module
+## Step 4: Build the module
 
 `scala-cli` links an ES module, `bun build` makes one CommonJS file from it,
 and `extism-js` makes the WebAssembly module from that file. `scala-cli` and
@@ -145,7 +145,7 @@ The module `extensions/team-checks.wasm` has about 5 MB, because it has a
 JavaScript engine. A CommonJS file that Scala.js links does not load in
 `extism-js` 1.7.0, so the file links an ES module, and `bun build` changes it.
 
-## Declare the extension
+## Step 5: Declare the extension
 
 Declare the module as the extension `team-checks` in the configuration of the
 project, `mission-control.toml`. The key `use` names the rule pack of the
@@ -185,7 +185,7 @@ rules:
 The rule gives the name and the severity of each finding. The extension gives
 its part, its message and its hint.
 
-## Write the release notes
+## Step 6: Write the release notes
 
 Make a knowledge bundle with two release notes:
 
@@ -230,7 +230,7 @@ description: Release 1.5
 Sometimes no crash on start.
 ```
 
-## Run without the permit
+## Step 7: Run without the permit
 
 Check the bundle:
 
@@ -248,7 +248,7 @@ Control loads the module of a project only with the permit
 `extensions.project = "allow"`. A repository that you clone thus does not run
 its own modules on your machine.
 
-## Give the permit for one command
+## Step 8: Give the permit for one command
 
 The permit is for the machine: with `extensions.project = "allow"` in your user
 file, each project that you open later loads its modules. Give the permit only
@@ -275,7 +275,7 @@ The finding has the line of the fix, the severity and the name of the rule,
 and the message and the hint of the extension. The rule reports only release
 1.5, whose fix names no ticket.
 
-## Name the ticket of the fix
+## Step 9: Name the ticket of the fix
 
 Add the ticket to the fix of release 1.5:
 
@@ -309,6 +309,15 @@ Remove-Item Env:MISSION_CONTROL__EXTENSIONS__PROJECT
 ```
 
 Each fix now names a ticket, and the check passes.
+
+## What you learned
+
+- The guest kit for Scala makes the export `check_v1` from a handler that gives
+  findings for the parts of a rule.
+- `scala-cli`, `bun build` and `extism-js` make one WebAssembly module from the
+  Scala source and the kit.
+- The rule gives the name and the severity of a finding, and the extension gives
+  its part, its message and its hint.
 
 ## Next steps
 

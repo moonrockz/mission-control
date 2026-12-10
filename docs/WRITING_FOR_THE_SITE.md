@@ -202,6 +202,12 @@ read it.
 Run the suite with `mise run test:tutorials`. The task installs the tools of
 the tutorials, builds the command and runs each tutorial.
 
+A tutorial follows the tutorial blueprint of the `user-docs` skill
+(`.agents/skills/user-docs/references/document-types.md`): the section
+`Before you start`, one section for each step with a heading such as
+`## Step 1: Make a bundle`, the expected output after each command, a section
+`What you learned`, and a section `Next steps`.
+
 ### Words of a block
 
 The words after the language of a fence tell the suite what to do. The
