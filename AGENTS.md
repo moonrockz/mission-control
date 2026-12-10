@@ -16,6 +16,7 @@ Keep context focused by reading these references when your task enters their are
 | Working inside `apps/web/` (Rabbita UI sub-packages, purity, SVG assets, bundle) | [apps/web/AGENTS.md](apps/web/AGENTS.md) |
 | Designing, implementing, or reviewing Mission Control web UI in Rabbita and `rui` | [.agents/skills/ui-design/SKILL.md](.agents/skills/ui-design/SKILL.md) |
 | Visual direction, typography, and aesthetic craft for web UI | [.agents/skills/frontend-design/SKILL.md](.agents/skills/frontend-design/SKILL.md) |
+| Writing, refactoring, reviewing, or scoring friendly user documentation, or pairing documentation and screenshot updates with visible UI or CLI changes | [.agents/skills/user-docs/SKILL.md](.agents/skills/user-docs/SKILL.md) and [docs/WRITING_FOR_THE_SITE.md](docs/WRITING_FOR_THE_SITE.md) |
 | Planning a campaign of more than one change, selecting a delivery flow, or changing how the guidance, skills, agents and automation fit together | [SOFTWARE_FACTORY.md](SOFTWARE_FACTORY.md) |
 | Working without a user, running a campaign, or reaching a delivery checkpoint: requirements written, review corrected, before a pull request, or before an unattended turn ends | [.agents/skills/delivery-manager/SKILL.md](.agents/skills/delivery-manager/SKILL.md) |
 | Adding, trialing, or promoting an executable factory check | [checks/README.md](checks/README.md) and the lifecycle in [SOFTWARE_FACTORY.md](SOFTWARE_FACTORY.md#factory-check-lifecycle) |
@@ -167,6 +168,22 @@ For testing strategy, mode selection, and verification commands, read [.agents/s
 | Grok Build | `test-director` skill | `.grok/skills/test-director/SKILL.md` |
 | OpenCode | `.opencode/agents/test-director.md` | `.opencode/skills/test-director/SKILL.md` |
 | Muse | `test-director` skill | `.agents/skills/test-director/SKILL.md` |
+
+## User documentation agent
+
+For writing, refactoring, reviewing, or scoring approachable user documentation for a project, product, or suite of products — and for pairing documentation and screenshot upgrades with visible UI (`apps/web/`, `apps/desktop*`) or CLI (`apps/cli/`) changes — read [.agents/skills/user-docs/SKILL.md](.agents/skills/user-docs/SKILL.md) (and [docs/WRITING_FOR_THE_SITE.md](docs/WRITING_FOR_THE_SITE.md) when publishing to Mission Control's Telescope docs site). Use the same skill in read-only **doc review mode** to audit user docs and check UI-to-docs and screenshot parity before opening a pull request. `.agents/skills/user-docs/` is the single source of truth for user documentation blueprints, anti-wall-of-text readability rules, UI-change triggers, doc review reporting, the 100-point rubric, and Mission Control scoring integration (`rules/user-docs.yaml` and `checks/drafts/user-docs-quality/`). Every agent wrapper and per-tool skill only points to it; change rules only under `.agents/skills/user-docs/`.
+
+| Agent | Docs writer agent | User docs skill |
+| --- | --- | --- |
+| Claude Code | `.claude/agents/docs-writer.md` | `.claude/skills/user-docs/SKILL.md` |
+| Codex | `.codex/agents/docs-writer.toml` | `.agents/skills/user-docs/SKILL.md` |
+| Cursor | `.cursor/agents/docs-writer.md` | `.cursor/skills/user-docs/SKILL.md` |
+| GitHub Copilot | `.github/agents/docs-writer.agent.md` | `.github/skills/user-docs/SKILL.md` |
+| Antigravity | `user-docs` skill | `.agents/skills/user-docs/SKILL.md` |
+| Gemini CLI | `user-docs` skill | `.gemini/skills/user-docs/SKILL.md` |
+| Grok Build | `user-docs` skill | `.grok/skills/user-docs/SKILL.md` |
+| OpenCode | `.opencode/agents/docs-writer.md` | `.opencode/skills/user-docs/SKILL.md` |
+| Muse | `user-docs` skill | `.agents/skills/user-docs/SKILL.md` |
 
 ## Working documents
 

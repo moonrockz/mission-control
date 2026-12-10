@@ -4,9 +4,17 @@ summary: Where site content goes, how to write a page, and how to preview and ch
 ---
 # Writing for the site
 
-This guide tells you how to add content to the Mission Control docs site. Write
-all content in ASD-STE100 Simplified Technical English. Use short sections, and
+This guide tells you how to add content to the Mission Control docs site. Aim
+for clear, direct prose (using ASD-STE100 Simplified Technical English as a
+guardrail against filler and AI slop, without forcing it where it would sound
+robotic or get in the way of great user documentation). Use short sections, and
 mix prose with tables, code and diagrams. Do not write long walls of text.
+
+> [!TIP]
+> For document-type blueprints (tutorials, walkthroughs, guides, recipes,
+> troubleshooting, manuals, FAQs, and suite indexes), readability budgets, and
+> the 100-point scoring rubric, read `.agents/skills/user-docs/SKILL.md` (or
+> use the `docs-writer` agent).
 
 ## Where content goes
 
@@ -42,6 +50,22 @@ card of a library needs its package in `packages` of `site/site.json`.
 theme, with the same content. They have 1920 by 1120 pixels, from a page of 960 by
 560 pixels. Make both again when the UI changes much. Use example projects and
 neutral paths, not your own.
+
+### Screenshots in documentation pages
+
+Pages that guide users through the web UI or desktop app should include
+orientation screenshots so readers can orient themselves quickly on screen.
+
+- Store shared screenshots under `site/assets/screenshots/` and embed them with
+  `![Descriptive alt text](/assets/screenshots/example.png)`. Telescope adds the
+  active site base path automatically and checks the file during `check:site`.
+- Or place page-specific images beside the Markdown page (for example
+  `docs/guides/images/example.png`, **never** under `docs/assets/`, which
+  `site/site.json` excludes) and link them with a relative path so they render
+  on both GitHub and the site.
+- Use example projects, neutral paths, `2x` HiDPI captures (such as `960x560`
+  rendered at `1920x1120`), and descriptive alt text. Refresh screenshots when
+  the documented UI changes.
 
 For the API index only, use `mission-control-route://api-index` until Telescope
 accepts `/api/` in content-link resolution. The native compatibility pass turns
@@ -190,6 +214,7 @@ Run these tasks from the repository root.
 | `mise run build:site -- --main` | Builds the site as `main` does, into `_site/` |
 | `mise run check:site` | Checks the built site: links, titles, the feed and planning documents |
 | `mise run test:site` | Tests the site packages, highlighting and browser behavior against the built site |
+| `mise run checks -- draft user-docs-quality` | Scores pages under `docs/` against the user documentation quality rubric |
 
 Use `mise run test:site -- --port 4178` if another project uses the default
 browser test port, 4174.

@@ -1,0 +1,2070 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/core/env",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonrockz/moonspec@0.12.0/async" @moonspec,
+  "moonrockz/expect@0.7.0",
+}
+----
+
+///|
+/// Score Markdown user documentation against the Mission Control user-docs
+/// rubric. Run from the repository root:
+/// moonx checks/drafts/user-docs-quality/check.mbtx [--path <dir-or-file>]
+/// [--min-score <0..100>] [--min-doc-score <0..100>] [--json]
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+#derive(Debug, Eq)
+suberror CheckError {
+  UsageError(String)
+  InvalidPath(String)
+  InvalidScoreFloor(String)
+  SymlinkNotAllowed(String)
+  NoDocumentsFound(String)
+  IoError(String)
+}
+
+///|
+let usage : String =
+  #|Usage: moonx checks/drafts/user-docs-quality/check.mbtx [--path <dir-or-file>] [--min-score <0..100>] [--min-doc-score <0..100>] [--json]
+  #|  --path           directory or Markdown file to check (default docs)
+  #|  --min-score      minimum mean score from 0 to 100 (default 80)
+  #|  --min-doc-score  optional minimum score per document from 0 to 100
+  #|  --json           emit draft format 1 JSON report on standard output
+
+///|
+/// Validated non-empty target path without traversal segments or NUL bytes.
+#derive(Eq, Debug)
+struct TargetPath {
+  text : String
+}
+
+///|
+fn TargetPath::TargetPath(raw : String) -> TargetPath raise CheckError {
+  let trimmed = raw.trim().to_owned()
+  guard !trimmed.is_empty() else {
+    raise InvalidPath("target path must not be empty")
+  }
+  let normalized = trimmed.replace_all(old="\\", new="/")
+  guard !normalized.contains("\u0000") else {
+    raise InvalidPath("target path must not contain NUL bytes")
+  }
+  let is_unc = normalized.has_prefix("//") && !normalized.has_prefix("///")
+  let is_abs = !is_unc && normalized.has_prefix("/")
+  let kept : Array[String] = []
+  for seg in normalized.split("/") {
+    if seg == ".." {
+      raise InvalidPath("target path must not contain `..`: \{raw}")
+    }
+    if seg.is_empty() || seg == "." {
+      continue
+    }
+    kept.push(seg.to_owned())
+  }
+  let cleaned = if is_unc {
+    guard kept.length() >= 2 else {
+      raise InvalidPath("UNC target path must include server and share: \{raw}")
+    }
+    "//" + kept.join("/")
+  } else if is_abs {
+    "/" + kept.join("/")
+  } else if kept.is_empty() {
+    "."
+  } else {
+    kept.join("/")
+  }
+  { text: cleaned, }
+}
+
+///|
+fn TargetPath::as_str(self : TargetPath) -> String {
+  self.text
+}
+
+///|
+/// Validated integer score floor in the inclusive range 0..=100.
+#derive(Eq, Debug)
+struct ScoreFloor {
+  value : Int32
+}
+
+///|
+fn ScoreFloor::ScoreFloor(value : Int32) -> ScoreFloor raise CheckError {
+  guard value >= 0 && value <= 100 else {
+    raise InvalidScoreFloor("score floor `\{value}` must be between 0 and 100")
+  }
+  { value, }
+}
+
+///|
+fn ScoreFloor::parse(text : String) -> ScoreFloor raise CheckError {
+  let t = text.trim().to_owned()
+  guard !t.is_empty() && t.length() <= 3 else {
+    raise InvalidScoreFloor("invalid score floor `\{text}`")
+  }
+  let mut acc = 0
+  for c in t {
+    guard c is ('0'..<='9') else {
+      raise InvalidScoreFloor("invalid score floor `\{text}`")
+    }
+    acc = acc * 10 + (c.to_int() - '0'.to_int())
+  }
+  ScoreFloor(acc)
+}
+
+///|
+fn ScoreFloor::as_int(self : ScoreFloor) -> Int32 {
+  self.value
+}
+
+///|
+fn ScoreFloor::as_hundredths(self : ScoreFloor) -> Int32 {
+  self.value * 100
+}
+
+///|
+#derive(Eq, Debug)
+enum OutputFormat {
+  Text
+  Json
+}
+
+///|
+struct CliOptions {
+  target : TargetPath
+  min_score : ScoreFloor
+  min_doc_score : ScoreFloor?
+  format : OutputFormat
+}
+
+///|
+fn parse_args(args : ArrayView[String]) -> CliOptions raise CheckError {
+  let mut target = TargetPath("docs")
+  let mut min_score = ScoreFloor(80)
+  let mut min_doc_score : ScoreFloor? = None
+  let mut format = OutputFormat::Text
+  let mut i = 0
+  while i < args.length() {
+    match args[i] {
+      "--path" => {
+        guard i + 1 < args.length() else {
+          raise UsageError("missing value for `--path`")
+        }
+        target = TargetPath(args[i + 1])
+        i += 2
+      }
+      "--min-score" => {
+        guard i + 1 < args.length() else {
+          raise UsageError("missing value for `--min-score`")
+        }
+        min_score = ScoreFloor::parse(args[i + 1])
+        i += 2
+      }
+      "--min-doc-score" => {
+        guard i + 1 < args.length() else {
+          raise UsageError("missing value for `--min-doc-score`")
+        }
+        min_doc_score = Some(ScoreFloor::parse(args[i + 1]))
+        i += 2
+      }
+      "--json" => {
+        format = OutputFormat::Json
+        i += 1
+      }
+      other => raise UsageError("unknown argument `\{other}`")
+    }
+  }
+  { target, min_score, min_doc_score, format, }
+}
+
+///|
+#derive(Eq, Debug)
+enum Severity {
+  Error
+  Warn
+}
+
+///|
+fn Severity::label(self : Severity) -> String {
+  match self {
+    Error => "error"
+    Warn => "warn"
+  }
+}
+
+///|
+fn Severity::ctor_name(self : Severity) -> String {
+  match self {
+    Error => "Error"
+    Warn => "Warn"
+  }
+}
+
+///|
+#derive(Eq, Debug)
+enum Grade {
+  A
+  B
+  C
+  D
+  F
+}
+
+///|
+fn Grade::of_hundredths(hundredths : Int32) -> Grade {
+  if hundredths >= 9000 {
+    A
+  } else if hundredths >= 8000 {
+    B
+  } else if hundredths >= 7000 {
+    C
+  } else if hundredths >= 6000 {
+    D
+  } else {
+    F
+  }
+}
+
+///|
+fn Grade::label(self : Grade) -> String {
+  match self {
+    A => "A"
+    B => "B"
+    C => "C"
+    D => "D"
+    F => "F"
+  }
+}
+
+///|
+/// The eleven canonical core rules shared with `rules/user-docs.yaml`.
+#derive(Eq, Debug)
+enum RuleId {
+  MissingOrientation
+  HeadingHierarchy
+  MissingSections
+  LongParagraph
+  UnbrokenProseRun
+  LowVisualVariety
+  UnlabeledCodeFence
+  ImageMissingAlt
+  LongSection
+  PageOverload
+  UiNeedsScreenshots
+}
+
+///|
+fn all_core_rules() -> Array[RuleId] {
+  [
+    MissingOrientation,
+    HeadingHierarchy,
+    MissingSections,
+    LongParagraph,
+    UnbrokenProseRun,
+    LowVisualVariety,
+    UnlabeledCodeFence,
+    ImageMissingAlt,
+    LongSection,
+    PageOverload,
+    UiNeedsScreenshots,
+  ]
+}
+
+///|
+fn RuleId::name(self : RuleId) -> String {
+  match self {
+    MissingOrientation => "user-docs-missing-orientation"
+    HeadingHierarchy => "user-docs-heading-hierarchy"
+    MissingSections => "user-docs-missing-sections"
+    LongParagraph => "user-docs-long-paragraph"
+    UnbrokenProseRun => "user-docs-unbroken-prose-run"
+    LowVisualVariety => "user-docs-low-visual-variety"
+    UnlabeledCodeFence => "user-docs-unlabeled-code-fence"
+    ImageMissingAlt => "user-docs-image-missing-alt"
+    LongSection => "user-docs-long-section"
+    PageOverload => "user-docs-page-overload"
+    UiNeedsScreenshots => "user-docs-ui-needs-screenshots"
+  }
+}
+
+///|
+fn RuleId::severity(self : RuleId) -> Severity {
+  match self {
+    ImageMissingAlt => Error
+    _ => Warn
+  }
+}
+
+///|
+fn RuleId::weight(self : RuleId) -> Int32 {
+  match self {
+    MissingOrientation => 10
+    HeadingHierarchy => 8
+    MissingSections => 12
+    LongParagraph => 6
+    UnbrokenProseRun => 10
+    LowVisualVariety => 10
+    UnlabeledCodeFence => 5
+    ImageMissingAlt => 10
+    LongSection => 5
+    PageOverload => 8
+    UiNeedsScreenshots => 10
+  }
+}
+
+///|
+#derive(Eq, Debug)
+enum VisualKind {
+  Table
+  List
+  CalloutOrQuote
+  CodeBlock
+  Diagram
+  Image
+}
+
+///|
+/// A single finding on a document with its 1-based file line number.
+#derive(Eq, Debug)
+struct Finding {
+  rule : RuleId
+  line : Int32
+  message : String
+  hint : String
+}
+
+///|
+fn Finding::Finding(
+  rule : RuleId,
+  line : Int32,
+  message : String,
+  hint : String,
+) -> Finding {
+  { rule, line, message, hint, }
+}
+
+///|
+fn Finding::severity(self : Finding) -> Severity {
+  self.rule.severity()
+}
+
+///|
+fn Finding::weight(self : Finding) -> Int32 {
+  self.rule.weight()
+}
+
+///|
+struct DocReport {
+  path : TargetPath
+  body_words : Int32
+  score : Int32
+  grade : Grade
+  error_count : Int32
+  findings : ReadOnlyArray[Finding]
+}
+
+///|
+struct SuiteReport {
+  min_score : ScoreFloor
+  min_doc_score : ScoreFloor?
+  mean_hundredths : Int32
+  grade : Grade
+  error_count : Int32
+  documents : ReadOnlyArray[DocReport]
+}
+
+///|
+fn SuiteReport::passes(self : SuiteReport) -> Bool {
+  if self.error_count > 0 {
+    return false
+  }
+  if self.mean_hundredths < self.min_score.as_hundredths() {
+    return false
+  }
+  if self.min_doc_score is Some(doc_floor) {
+    for doc in self.documents {
+      if doc.score < doc_floor.as_int() {
+        return false
+      }
+    }
+  }
+  true
+}
+
+///|
+/// Format exact hundredths (for example 8933 -> "89.33", 10000 -> "100").
+fn format_hundredths(hundredths : Int32) -> String {
+  let whole = hundredths / 100
+  let frac = hundredths % 100
+  if frac == 0 {
+    whole.to_string()
+  } else if frac % 10 == 0 {
+    "\{whole}.\{frac / 10}"
+  } else if frac < 10 {
+    "\{whole}.0\{frac}"
+  } else {
+    "\{whole}.\{frac}"
+  }
+}
+
+///|
+/// Half-away-from-zero mean in hundredths for positive counts.
+fn mean_in_hundredths(scores : ArrayView[Int32]) -> Int32 {
+  let count = scores.length()
+  if count == 0 {
+    return 0
+  }
+  let mut sum = 0
+  for s in scores {
+    sum += s
+  }
+  let scaled = sum * 100
+  let q = scaled / count
+  let r = scaled % count
+  if r * 2 >= count {
+    q + 1
+  } else {
+    q
+  }
+}
+
+///|
+/// Counts maximal contiguous non-whitespace runs in `text`.
+fn count_words(text : StringView) -> Int32 {
+  let mut in_word = false
+  let mut count = 0
+  for c in text {
+    let is_ws = c == ' ' || c == '\t' || c == '\r' || c == '\n'
+    if is_ws {
+      in_word = false
+    } else if !in_word {
+      in_word = true
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+/// Returns the line with up to 3 leading spaces removed, or None if 4+ spaces.
+fn strip_up_to_3_spaces(line : StringView) -> StringView? {
+  let mut i = 0
+  while i < line.length() && i < 4 && line.code_unit_at(i) == ' ' {
+    i += 1
+  }
+  if i >= 4 {
+    None
+  } else {
+    Some(line[i:])
+  }
+}
+
+///|
+#derive(Eq, Debug)
+enum FenceMarker {
+  Backtick
+  Tilde
+}
+
+///|
+fn FenceMarker::code_unit(self : FenceMarker) -> UInt16 {
+  match self {
+    Backtick => '`'
+    Tilde => '~'
+  }
+}
+
+///|
+struct FenceOpen {
+  marker : FenceMarker
+  len : Int32
+  info : String
+}
+
+///|
+fn parse_fence_open(line : StringView) -> FenceOpen? {
+  guard strip_up_to_3_spaces(line) is Some(rest) else { return None }
+  guard !rest.is_empty() else { return None }
+  let first = rest.code_unit_at(0)
+  let marker : FenceMarker = if first == '`' {
+    Backtick
+  } else if first == '~' {
+    Tilde
+  } else {
+    return None
+  }
+  let mut run = 0
+  while run < rest.length() && rest.code_unit_at(run) == first {
+    run += 1
+  }
+  guard run >= 3 else { return None }
+  let info = rest[run:].trim().to_owned()
+  // CommonMark: backtick fence info strings cannot contain backticks.
+  if marker is Backtick && info.contains("`") {
+    return None
+  }
+  Some({ marker, len: run, info, })
+}
+
+///|
+fn is_fence_close(
+  line : StringView,
+  marker : FenceMarker,
+  min_len : Int32,
+) -> Bool {
+  guard strip_up_to_3_spaces(line) is Some(rest) else { return false }
+  let code = marker.code_unit()
+  let mut run = 0
+  while run < rest.length() && rest.code_unit_at(run) == code {
+    run += 1
+  }
+  run >= min_len && rest[run:].trim().is_empty()
+}
+
+///|
+/// Parses an ATX heading line into `(level, title)`.
+fn parse_atx_heading(line : StringView) -> (Int32, String)? {
+  guard strip_up_to_3_spaces(line) is Some(rest) else { return None }
+  let mut level = 0
+  while level < rest.length() && level < 7 && rest.code_unit_at(level) == '#' {
+    level += 1
+  }
+  guard level >= 1 && level <= 6 else { return None }
+  guard level < rest.length() else { return None }
+  let sep = rest.code_unit_at(level)
+  guard sep == ' ' || sep == '\t' else { return None }
+  let title = rest[level:].trim().to_owned()
+  guard !title.is_empty() else { return None }
+  Some((level, title))
+}
+
+///|
+fn is_list_line(line : StringView) -> Bool {
+  guard strip_up_to_3_spaces(line) is Some(rest) else { return false }
+  if rest.length() >= 2 {
+    let c0 = rest.code_unit_at(0)
+    let c1 = rest.code_unit_at(1)
+    if (c0 == '-' || c0 == '*' || c0 == '+') && (c1 == ' ' || c1 == '\t') {
+      return true
+    }
+  }
+  let mut i = 0
+  while i < rest.length() &&
+        rest.code_unit_at(i) >= '0' &&
+        rest.code_unit_at(i) <= '9' {
+    i += 1
+  }
+  if i > 0 && i + 1 < rest.length() {
+    let punct = rest.code_unit_at(i)
+    let after = rest.code_unit_at(i + 1)
+    if (punct == '.' || punct == ')') && (after == ' ' || after == '\t') {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn is_thematic_break(line : StringView) -> Bool {
+  guard strip_up_to_3_spaces(line) is Some(rest) else { return false }
+  let t = rest.trim()
+  guard t.length() >= 3 else { return false }
+  let first = t.code_unit_at(0)
+  guard first == '-' || first == '*' || first == '_' else { return false }
+  let mut count = 0
+  for c in t {
+    if c.to_int().to_uint16() == first {
+      count += 1
+    } else if c != ' ' && c != '\t' {
+      return false
+    }
+  }
+  count >= 3
+}
+
+///|
+fn is_table_separator_line(line : StringView) -> Bool {
+  guard strip_up_to_3_spaces(line) is Some(rest) else { return false }
+  let t = rest.trim()
+  guard t.has_prefix("|") && t.contains("-") else { return false }
+  for c in t {
+    if !(c == '|' || c == '-' || c == ':' || c == ' ' || c == '\t') {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn is_table_line(line : StringView) -> Bool {
+  guard strip_up_to_3_spaces(line) is Some(rest) else { return false }
+  rest.has_prefix("|")
+}
+
+///|
+fn is_blockquote_line(line : StringView) -> Bool {
+  guard strip_up_to_3_spaces(line) is Some(rest) else { return false }
+  rest.has_prefix(">")
+}
+
+///|
+fn is_html_comment_line(line : StringView) -> Bool {
+  guard strip_up_to_3_spaces(line) is Some(rest) else { return false }
+  rest.has_prefix("<!--")
+}
+
+///|
+/// Scans inline Markdown images `![alt](url)` on a single non-fence line,
+/// skipping inline code spans delimited by backticks.
+/// Returns `(has_any_image, empty_alt_matches)`.
+fn scan_images_on_line(line : StringView) -> (Bool, Array[String]) {
+  let mut has_any = false
+  let bad : Array[String] = []
+  let len = line.length()
+  let mut i = 0
+  while i < len {
+    if line.code_unit_at(i) == '`' {
+      let mut tick_len = 0
+      while i + tick_len < len && line.code_unit_at(i + tick_len) == '`' {
+        tick_len += 1
+      }
+      let mut j = i + tick_len
+      let mut closed = false
+      while j < len {
+        if line.code_unit_at(j) == '`' {
+          let mut close_len = 0
+          while j + close_len < len && line.code_unit_at(j + close_len) == '`' {
+            close_len += 1
+          }
+          if close_len == tick_len {
+            i = j + close_len
+            closed = true
+            break
+          }
+          j += close_len
+        } else {
+          j += 1
+        }
+      }
+      if !closed {
+        i += tick_len
+      }
+      continue
+    }
+    if i + 3 < len &&
+      line.code_unit_at(i) == '!' &&
+      line.code_unit_at(i + 1) == '[' {
+      let mut j = i + 2
+      while j < len && line.code_unit_at(j) != ']' {
+        j += 1
+      }
+      if j + 2 < len &&
+        line.code_unit_at(j) == ']' &&
+        line.code_unit_at(j + 1) == '(' {
+        let mut k = j + 2
+        while k < len && line.code_unit_at(k) != ')' {
+          k += 1
+        }
+        if k < len && k > j + 2 && line.code_unit_at(k) == ')' {
+          has_any = true
+          let alt = line[i + 2:j].trim()
+          if alt.is_empty() {
+            bad.push(line[i:k + 1].to_owned())
+          }
+          i = k + 1
+          continue
+        }
+      }
+    }
+    i += 1
+  }
+  (has_any, bad)
+}
+
+///|
+fn is_standalone_image_line(line : StringView) -> Bool {
+  guard strip_up_to_3_spaces(line) is Some(rest) else { return false }
+  let t = rest.trim()
+  guard t.has_prefix("![") && t.has_suffix(")") else { return false }
+  let (has_any, _) = scan_images_on_line(t)
+  has_any
+}
+
+///|
+/// Explicit UI screenshot classification flag from frontmatter `has_ui`.
+#derive(Eq, Debug)
+enum UiFlag {
+  Unset
+  ExplicitTrue
+  ExplicitFalse
+}
+
+///|
+enum FrontmatterResult {
+  NoFrontmatter
+  HasFrontmatter(
+    body_start_idx~ : Int32,
+    has_title~ : Bool,
+    has_summary_or_desc~ : Bool,
+    ui_flag~ : UiFlag,
+    has_ui_tag~ : Bool,
+  )
+}
+
+///|
+fn parse_frontmatter(lines : Array[StringView]) -> FrontmatterResult {
+  guard !lines.is_empty() && lines[0].trim() == "---" else {
+    return NoFrontmatter
+  }
+  let mut end_idx = -1
+  for i = 1; i < lines.length(); i = i + 1 {
+    if lines[i].trim() == "---" {
+      end_idx = i
+      break
+    }
+  }
+  guard end_idx > 0 else { return NoFrontmatter }
+  let mut has_title = false
+  let mut has_summary_or_desc = false
+  let mut ui_flag = UiFlag::Unset
+  let mut has_ui_tag = false
+  let mut i = 1
+  while i < end_idx {
+    let line = lines[i]
+    if !line.has_prefix(" ") && !line.has_prefix("\t") {
+      if line.find(":") is Some(colon) {
+        let key = line[:colon].trim()
+        let val = line[colon + 1:].trim()
+        let lower_val = val.to_lower()
+        let is_block_scalar = val == "|" ||
+          val == ">" ||
+          val == "|-" ||
+          val == ">-" ||
+          val == "|+" ||
+          val == ">+"
+        let is_null_or_empty = val.is_empty() ||
+          val == "\"\"" ||
+          val == "''" ||
+          lower_val == "null" ||
+          val == "~"
+        let mut non_empty = !is_null_or_empty && !is_block_scalar
+        if is_block_scalar || val.is_empty() {
+          let mut j = i + 1
+          while j < end_idx &&
+                (lines[j].has_prefix(" ") || lines[j].has_prefix("\t")) {
+            let cont = lines[j].trim()
+            if !cont.is_empty() && cont.to_lower() != "null" && cont != "~" {
+              non_empty = true
+              break
+            }
+            j += 1
+          }
+        }
+        if key == "title" && non_empty {
+          has_title = true
+        } else if (key == "summary" || key == "description") && non_empty {
+          has_summary_or_desc = true
+        } else if key == "has_ui" {
+          let unquoted = lower_val.trim(chars="\"'")
+          if unquoted == "true" {
+            ui_flag = ExplicitTrue
+          } else if unquoted == "false" {
+            ui_flag = ExplicitFalse
+          }
+        } else if key == "tags" {
+          if lower_val.has_prefix("[") && lower_val.has_suffix("]") {
+            let inner = lower_val[1:lower_val.length() - 1]
+            for raw_tag in inner.split(",") {
+              if raw_tag.trim(chars=" \t\"'") == "ui" {
+                has_ui_tag = true
+              }
+            }
+          } else if val.is_empty() {
+            let mut j = i + 1
+            while j < end_idx {
+              let item = lines[j].trim()
+              let is_indented = lines[j].has_prefix(" ") ||
+                lines[j].has_prefix("\t")
+              if item.has_prefix("- ") {
+                if item[2:].trim(chars=" \t\"'").to_lower() == "ui" {
+                  has_ui_tag = true
+                }
+                j += 1
+              } else if is_indented || item.is_empty() {
+                j += 1
+              } else {
+                break
+              }
+            }
+          }
+        }
+      }
+    }
+    i += 1
+  }
+  HasFrontmatter(
+    body_start_idx=end_idx + 1,
+    has_title~,
+    has_summary_or_desc~,
+    ui_flag~,
+    has_ui_tag~,
+  )
+}
+
+///|
+fn is_word_char(c : UInt16) -> Bool {
+  (c >= 'a' && c <= 'z') ||
+  (c >= 'A' && c <= 'Z') ||
+  (c >= '0' && c <= '9') ||
+  c == '_'
+}
+
+///|
+/// Whole-word case-insensitive substring check matching `\b<term>\b`.
+fn contains_whole_word(lower_haystack : String, term : String) -> Bool {
+  let hlen = lower_haystack.length()
+  let tlen = term.length()
+  guard tlen > 0 && tlen <= hlen else { return false }
+  let mut pos = 0
+  while pos + tlen <= hlen {
+    guard lower_haystack[pos:].find(term) is Some(rel) else { return false }
+    let idx = pos + rel
+    let left_ok = idx == 0 ||
+      !is_word_char(lower_haystack.code_unit_at(idx - 1))
+    let end = idx + tlen
+    let right_ok = end == hlen ||
+      !is_word_char(lower_haystack.code_unit_at(end))
+    if left_ok && right_ok {
+      return true
+    }
+    pos = idx + 1
+  }
+  false
+}
+
+///|
+fn ui_orientation_terms() -> Array[String] {
+  [
+    "web ui", "sidebar", "top bar", "command palette", "drawer", "dialog", "modal",
+    "toolbar", "button", "tooltip", "viewport", "window", "strip", "tab",
+  ]
+}
+
+///|
+/// Strips inline code spans delimited by backticks from a single non-fence line.
+/// Slices only at ASCII backtick boundaries so UTF-16 surrogate pairs stay intact.
+fn strip_inline_code(line : StringView) -> String {
+  let buf = StringBuilder()
+  let len = line.length()
+  let mut seg_start = 0
+  let mut i = 0
+  while i < len {
+    if line.code_unit_at(i) == '`' {
+      let mut tick_len = 0
+      while i + tick_len < len && line.code_unit_at(i + tick_len) == '`' {
+        tick_len += 1
+      }
+      let mut j = i + tick_len
+      let mut closed = false
+      while j < len {
+        if line.code_unit_at(j) == '`' {
+          let mut close_len = 0
+          while j + close_len < len && line.code_unit_at(j + close_len) == '`' {
+            close_len += 1
+          }
+          if close_len == tick_len {
+            if i > seg_start {
+              buf.write_stringview(line[seg_start:i])
+            }
+            i = j + close_len
+            seg_start = i
+            closed = true
+            break
+          }
+          j += close_len
+        } else {
+          j += 1
+        }
+      }
+      if !closed {
+        i += tick_len
+      }
+      continue
+    }
+    i += 1
+  }
+  if seg_start < len {
+    buf.write_stringview(line[seg_start:len])
+  }
+  buf.to_string()
+}
+
+///|
+/// Counts `<img ...>` HTML tags (including multiline tags) in text with inline
+/// code spans already stripped.
+fn count_html_img_tags(clean_text : StringView) -> Int32 {
+  let clean = clean_text.to_lower()
+  let len = clean.length()
+  let mut count = 0
+  let mut pos = 0
+  while pos + 4 < len {
+    guard clean[pos:].find("<img") is Some(rel) else { break }
+    let idx = pos + rel
+    let after = idx + 4
+    let boundary_ok = after < len && !is_word_char(clean.code_unit_at(after))
+    if boundary_ok {
+      if clean[after:].find(">") is Some(close_rel) {
+        count += 1
+        pos = after + close_rel + 1
+        continue
+      }
+    }
+    pos = idx + 1
+  }
+  count
+}
+
+///|
+fn count_valid_md_images(line : StringView) -> Int32 {
+  let clean = strip_inline_code(line)
+  let len = clean.length()
+  let mut count = 0
+  let mut i = 0
+  while i + 4 < len {
+    if clean.code_unit_at(i) == '!' && clean.code_unit_at(i + 1) == '[' {
+      let mut j = i + 2
+      while j < len && clean.code_unit_at(j) != ']' {
+        j += 1
+      }
+      if j + 2 < len &&
+        clean.code_unit_at(j) == ']' &&
+        clean.code_unit_at(j + 1) == '(' {
+        let mut k = j + 2
+        while k < len && clean.code_unit_at(k) != ')' {
+          k += 1
+        }
+        if k < len && k > j + 2 && clean.code_unit_at(k) == ')' {
+          if !clean[i + 2:j].trim().is_empty() {
+            count += 1
+          }
+          i = k + 1
+          continue
+        }
+      }
+    }
+    i += 1
+  }
+  count
+}
+
+///|
+fn add_visual_kind(kinds : Array[VisualKind], kind : VisualKind) -> Unit {
+  if !kinds.contains(kind) {
+    kinds.push(kind)
+  }
+}
+
+///|
+/// Pure Markdown analyzer enforcing the eleven canonical user-docs core rules.
+fn analyze_document(path : TargetPath, raw : String) -> DocReport {
+  let normalized = raw.replace_all(old="\r\n", new="\n")
+  let lines = normalized.split("\n").collect()
+  let fm = parse_frontmatter(lines)
+  let body_start = match fm {
+    NoFrontmatter => 0
+    HasFrontmatter(body_start_idx~, ..) => body_start_idx
+  }
+  let findings : Array[Finding] = []
+
+  // Frontmatter orientation check (at most 1 finding).
+  match fm {
+    HasFrontmatter(has_title~, has_summary_or_desc~, ..) =>
+      if !has_title {
+        findings.push(
+          Finding(
+            MissingOrientation,
+            1,
+            "missing orientation: frontmatter needs a non-empty `title`",
+            "Add `title` and `summary` (or `description`) to frontmatter.",
+          ),
+        )
+      } else if !has_summary_or_desc {
+        findings.push(
+          Finding(
+            MissingOrientation,
+            1,
+            "missing orientation: frontmatter needs `summary` or `description`",
+            "Add a one-sentence `summary` or `description` in frontmatter.",
+          ),
+        )
+      }
+    NoFrontmatter => ()
+  }
+
+  let mut fence : FenceOpen? = None
+  let mut body_words = 0
+  let mut h1_count = 0
+  let mut h1_first_line = 0
+  let mut h2_count = 0
+  let mut prev_heading_level = 0
+  let mut seen_h2 = false
+  let mut has_opening_prose = false
+
+  // Section tracking (words between headings, excluding heading lines & fences).
+  let mut section_label = "(opening section)"
+  let mut section_line = body_start + 1
+  let mut section_words = 0
+
+  // Prose paragraph and unbroken prose run tracking.
+  let mut in_para = false
+  let mut para_start_line = 0
+  let mut para_words = 0
+  let mut para_snippet = ""
+
+  let mut run_paras = 0
+  let mut run_words = 0
+  let mut run_start_line = 0
+
+  let visual_kinds : Array[VisualKind] = []
+  let non_fence_lines : Array[String] = []
+  let mut screenshot_count = 0
+
+  fn flush_para() -> Unit {
+    if in_para {
+      if para_words > 100 {
+        findings.push(
+          Finding(
+            LongParagraph,
+            para_start_line,
+            "prose paragraph has \{para_words} words (limit 100): `\{para_snippet}...`",
+            "Split into 2-4 sentence paragraphs or convert items into a list or table.",
+          ),
+        )
+      }
+      if run_paras == 0 {
+        run_start_line = para_start_line
+      }
+      run_paras += 1
+      run_words += para_words
+      if !seen_h2 {
+        has_opening_prose = true
+      }
+      in_para = false
+      para_words = 0
+      para_snippet = ""
+    }
+  }
+
+  fn flush_run() -> Unit {
+    flush_para()
+    if run_paras > 3 || run_words > 250 {
+      findings.push(
+        Finding(
+          UnbrokenProseRun,
+          run_start_line,
+          "unbroken prose run has \{run_paras} paragraphs and \{run_words} words (limits 3 paragraphs, 250 words)",
+          "Insert a heading, list, table, callout, diagram, image, or code example.",
+        ),
+      )
+    }
+    run_paras = 0
+    run_words = 0
+    run_start_line = 0
+  }
+
+  fn flush_section() -> Unit {
+    if section_words > 500 {
+      findings.push(
+        Finding(
+          LongSection,
+          section_line,
+          "section `\{section_label}` has \{section_words} body words (limit 500)",
+          "Add `###` subheadings to break long sections into scannable parts.",
+        ),
+      )
+    }
+  }
+
+  for idx = body_start; idx < lines.length(); idx = idx + 1 {
+    let line = lines[idx]
+    let line_num = idx + 1
+
+    if fence is Some(open) {
+      if is_fence_close(line, open.marker, open.len) {
+        fence = None
+      }
+      continue
+    }
+
+    if parse_fence_open(line) is Some(open) {
+      flush_run()
+      fence = Some(open)
+      if open.info.is_empty() {
+        findings.push(
+          Finding(
+            UnlabeledCodeFence,
+            line_num,
+            "fenced code block has no language tag",
+            "Add a language/info string such as `shell`, `yaml`, `json`, or `text`.",
+          ),
+        )
+        add_visual_kind(visual_kinds, CodeBlock)
+      } else {
+        let first_word = open.info.split(" ").next().unwrap_or("").to_lower()
+        if first_word == "mermaid" || first_word == "layers" {
+          add_visual_kind(visual_kinds, Diagram)
+        } else {
+          add_visual_kind(visual_kinds, CodeBlock)
+        }
+      }
+      continue
+    }
+
+    let line_words = count_words(line)
+    body_words += line_words
+    non_fence_lines.push(line.to_owned())
+
+    let (has_img, bad_imgs) = scan_images_on_line(line)
+    screenshot_count += count_valid_md_images(line)
+    if has_img {
+      add_visual_kind(visual_kinds, Image)
+    }
+    for bad in bad_imgs {
+      findings.push(
+        Finding(
+          ImageMissingAlt,
+          line_num,
+          "image `\{bad}` has empty alt text",
+          "Describe what the image shows inside `![description](path)`.",
+        ),
+      )
+    }
+
+    if line.trim().is_empty() {
+      flush_para()
+      continue
+    }
+
+    if is_html_comment_line(line) {
+      flush_para()
+      section_words += line_words
+      continue
+    }
+
+    if parse_atx_heading(line) is Some((level, title)) {
+      flush_run()
+      flush_section()
+      section_label = title
+      section_line = line_num
+      section_words = 0
+      if level == 1 {
+        h1_count += 1
+        if h1_first_line == 0 {
+          h1_first_line = line_num
+        }
+      } else if level == 2 {
+        h2_count += 1
+        seen_h2 = true
+      }
+      if prev_heading_level > 0 && level > prev_heading_level + 1 {
+        findings.push(
+          Finding(
+            HeadingHierarchy,
+            line_num,
+            "heading `\{title}` skips from H\{prev_heading_level} to H\{level}",
+            "Step heading levels down one level at a time (`##` -> `###`).",
+          ),
+        )
+      }
+      prev_heading_level = level
+      continue
+    }
+
+    section_words += line_words
+
+    if is_blockquote_line(line) {
+      flush_run()
+      add_visual_kind(visual_kinds, CalloutOrQuote)
+      continue
+    }
+
+    if is_table_line(line) {
+      flush_run()
+      if is_table_separator_line(line) {
+        add_visual_kind(visual_kinds, Table)
+      }
+      continue
+    }
+
+    if is_list_line(line) {
+      flush_run()
+      add_visual_kind(visual_kinds, List)
+      continue
+    }
+
+    if is_thematic_break(line) || is_standalone_image_line(line) {
+      flush_run()
+      continue
+    }
+
+    // Plain prose line.
+    if !in_para {
+      in_para = true
+      para_start_line = line_num
+      let trimmed = line.trim().to_owned()
+      para_snippet = if trimmed.length() > 48 {
+        trimmed[:48].to_owned()
+      } else {
+        trimmed
+      }
+    }
+    para_words += line_words
+  }
+
+  flush_run()
+  flush_section()
+
+  if fm is NoFrontmatter && (h1_count == 0 || !has_opening_prose) {
+    findings.push(
+      Finding(
+        MissingOrientation,
+        1,
+        "missing orientation: frontmatterless page needs an H1 title and an opening lead-in paragraph",
+        "Add `# Title` followed by a 1-3 sentence intro, or add frontmatter with `title` and `summary`.",
+      ),
+    )
+  }
+
+  if h1_count > 1 {
+    findings.push(
+      Finding(
+        HeadingHierarchy,
+        h1_first_line,
+        "document has \{h1_count} H1 headings; keep at most one `#` title",
+        "Use one `#` title at the top and `##` for major sections.",
+      ),
+    )
+  }
+
+  if body_words > 250 && h2_count < 2 {
+    findings.push(
+      Finding(
+        MissingSections,
+        body_start + 1,
+        "page has \{body_words} body words with only \{h2_count} `##` section(s)",
+        "Break pages over 250 words into at least two descriptive `##` sections.",
+      ),
+    )
+  }
+
+  let clean_non_fence_body = non_fence_lines
+    .map(l => strip_inline_code(l))
+    .join("\n")
+  let html_imgs = count_html_img_tags(clean_non_fence_body)
+  screenshot_count += html_imgs
+  if html_imgs > 0 {
+    add_visual_kind(visual_kinds, Image)
+  }
+
+  if body_words > 350 && visual_kinds.length() < 2 {
+    findings.push(
+      Finding(
+        LowVisualVariety,
+        body_start + 1,
+        "page has \{body_words} body words but only \{visual_kinds.length()} visual/structural kind(s)",
+        "Mix at least two of: tables, lists, callouts/quotes, code blocks, diagrams, or images.",
+      ),
+    )
+  }
+
+  if body_words > 3000 {
+    findings.push(
+      Finding(
+        PageOverload,
+        body_start + 1,
+        "page has \{body_words} body words (limit 3000)",
+        "Split into focused pages (quickstart, how-to, reference) and link them.",
+      ),
+    )
+  }
+
+  let (ui_flag, has_ui_tag) = match fm {
+    NoFrontmatter => (UiFlag::Unset, false)
+    HasFrontmatter(ui_flag~, has_ui_tag~, ..) => (ui_flag, has_ui_tag)
+  }
+  let is_ui_doc = match ui_flag {
+    ExplicitFalse => false
+    ExplicitTrue => true
+    Unset =>
+      if has_ui_tag {
+        true
+      } else {
+        let lower_body = non_fence_lines.join("\n").to_lower()
+        let mut matched = 0
+        for term in ui_orientation_terms() {
+          if contains_whole_word(lower_body, term) {
+            matched += 1
+          }
+        }
+        matched >= 4
+      }
+  }
+  if is_ui_doc {
+    let required_shots = if body_words > 1200 { 2 } else { 1 }
+    if screenshot_count < required_shots {
+      findings.push(
+        Finding(
+          UiNeedsScreenshots,
+          body_start + 1,
+          "UI guide has \{screenshot_count} screenshot(s); need at least \{required_shots} to orient readers",
+          "Add an orientation screenshot near the top (and focused view shots on long guides).",
+        ),
+      )
+    }
+  }
+
+  let mut deducted = 0
+  let mut error_count = 0
+  for f in findings {
+    deducted += f.weight()
+    if f.severity() is Error {
+      error_count += 1
+    }
+  }
+  let score = if deducted >= 100 { 0 } else { 100 - deducted }
+  let grade = Grade::of_hundredths(score * 100)
+  {
+    path,
+    body_words,
+    score,
+    grade,
+    error_count,
+    findings: ReadOnlyArray::from_array(findings[:]),
+  }
+}
+
+///|
+fn summarize_reports(
+  docs : Array[DocReport],
+  min_score : ScoreFloor,
+  min_doc_score : ScoreFloor?,
+) -> SuiteReport {
+  let scores = docs.map(d => d.score)
+  let mean_hundredths = mean_in_hundredths(scores[:])
+  let grade = Grade::of_hundredths(mean_hundredths)
+  let mut error_count = 0
+  for d in docs {
+    error_count += d.error_count
+  }
+  {
+    min_score,
+    min_doc_score,
+    mean_hundredths,
+    grade,
+    error_count,
+    documents: ReadOnlyArray::from_array(docs[:]),
+  }
+}
+
+///|
+/// Boundary DTO mapper for `--json` output (draft format 1).
+/// Uses CODING_STANDARDS.md constructor-name encoding for closed enums (`Grade`,
+/// `Severity`); `rule` uses the external kebab-case OKF rule ID shared with
+/// `rules/user-docs.yaml`.
+fn suite_report_to_json(report : SuiteReport) -> Json {
+  let doc_jsons : Array[Json] = []
+  for doc in report.documents {
+    let finding_jsons : Array[Json] = []
+    for f in doc.findings {
+      finding_jsons.push(
+        Json::object({
+          "rule": Json::string(f.rule.name()),
+          "severity": Json::string(f.severity().ctor_name()),
+          "weight": Json::number(f.weight().to_double()),
+          "line": Json::number(f.line.to_double()),
+          "message": Json::string(f.message),
+          "hint": Json::string(f.hint),
+        }),
+      )
+    }
+    doc_jsons.push(
+      Json::object({
+        "path": Json::string(doc.path.as_str()),
+        "body_words": Json::number(doc.body_words.to_double()),
+        "score": Json::number(doc.score.to_double()),
+        "grade": Json::string(doc.grade.label()),
+        "error_findings": Json::number(doc.error_count.to_double()),
+        "findings": Json::array(finding_jsons),
+      }),
+    )
+  }
+  let obj : Map[String, Json] = {
+    "format": Json::number(1.0),
+    "passes": Json::boolean(report.passes()),
+    "min_score": Json::number(report.min_score.as_int().to_double()),
+    "mean_score": Json::string(format_hundredths(report.mean_hundredths)),
+    "grade": Json::string(report.grade.label()),
+    "error_findings": Json::number(report.error_count.to_double()),
+    "documents": Json::array(doc_jsons),
+  }
+  if report.min_doc_score is Some(floor) {
+    obj["min_doc_score"] = Json::number(floor.as_int().to_double())
+  }
+  Json::object(obj)
+}
+
+///|
+fn format_text_report(report : SuiteReport) -> String {
+  let lines : Array[String] = []
+  for doc in report.documents {
+    lines.push(
+      "\{doc.path.as_str()}: \{doc.score}/100 (Grade \{doc.grade.label()}, \{doc.body_words} words, \{doc.findings.length()} finding(s))",
+    )
+    for f in doc.findings {
+      lines.push(
+        "  line \{f.line}: \{f.severity().label()} \{f.rule.name()} (-\{f.weight()}): \{f.message}",
+      )
+    }
+  }
+  let status = if report.passes() { "PASS" } else { "FAIL" }
+  lines.push(
+    "user-docs-quality: \{status} — \{report.documents.length()} docs, mean \{format_hundredths(report.mean_hundredths)}/100 (Grade \{report.grade.label()}), \{report.error_count} error(s), floor \{report.min_score.as_int()}",
+  )
+  lines.join("\n")
+}
+
+///|
+/// Recursively discovers `.md` files under `target` without following symlinks.
+/// When `target` is `docs`, skips `docs/assets`.
+async fn collect_markdown_files(
+  target : TargetPath,
+) -> Array[TargetPath] raise CheckError {
+  let root = target.as_str()
+  let root_kind = @fs.kind(root, follow_symlink=false) catch {
+    err => raise IoError("cannot inspect `\{root}`: \{@debug.to_string(err)}")
+  }
+  match root_kind {
+    SymLink => raise SymlinkNotAllowed(root)
+    Regular => {
+      guard root.has_suffix(".md") || root.has_suffix(".markdown") else {
+        raise NoDocumentsFound("`\{root}` is not a Markdown file")
+      }
+      return [target]
+    }
+    Directory => ()
+    other =>
+      raise IoError(
+        "unsupported file kind at `\{root}`: \{@debug.to_string(other)}",
+      )
+  }
+
+  let out : Array[TargetPath] = []
+  let skip_assets = root == "docs"
+  async fn walk(dir : String) -> Unit raise CheckError {
+    let entries = @fs.readdir(dir, sort=true) catch {
+      err => raise IoError("cannot read `\{dir}`: \{@debug.to_string(err)}")
+    }
+    for name in entries {
+      let child = "\{dir}/\{name}"
+      if skip_assets && child == "docs/assets" {
+        continue
+      }
+      let kind = @fs.kind(child, follow_symlink=false) catch {
+        err =>
+          raise IoError("cannot inspect `\{child}`: \{@debug.to_string(err)}")
+      }
+      match kind {
+        SymLink => raise SymlinkNotAllowed(child)
+        Directory => walk(child)
+        Regular =>
+          if name.has_suffix(".md") || name.has_suffix(".markdown") {
+            out.push(TargetPath(child))
+          }
+        _ => ()
+      }
+    }
+  }
+  walk(root)
+  if out.is_empty() {
+    raise NoDocumentsFound("no Markdown files found under `\{root}`")
+  }
+  out
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  let cli_args : ArrayView[String] = if args.length() > 1 {
+    args[1:]
+  } else {
+    [][:]
+  }
+  let opts = parse_args(cli_args) catch {
+    UsageError(msg) | InvalidPath(msg) | InvalidScoreFloor(msg) => {
+      eprintln("user-docs-quality: \{msg}")
+      eprintln(usage)
+      ExitCode::Usage.exit()
+      return
+    }
+    other => {
+      eprintln("user-docs-quality: \{@debug.to_string(other)}")
+      ExitCode::Failure.exit()
+      return
+    }
+  }
+
+  let files = collect_markdown_files(opts.target) catch {
+    SymlinkNotAllowed(p) => {
+      eprintln("user-docs-quality: symlink not allowed: \{p}")
+      ExitCode::Failure.exit()
+      return
+    }
+    NoDocumentsFound(msg) => {
+      eprintln("user-docs-quality: \{msg}")
+      ExitCode::Failure.exit()
+      return
+    }
+    err => {
+      eprintln("user-docs-quality: \{@debug.to_string(err)}")
+      ExitCode::Failure.exit()
+      return
+    }
+  }
+
+  let docs : Array[DocReport] = []
+  for file in files {
+    let text = @fs.read_file(file.as_str()).text() catch {
+      err => {
+        eprintln(
+          "user-docs-quality: cannot read `\{file.as_str()}`: \{@debug.to_string(err)}",
+        )
+        ExitCode::Failure.exit()
+        return
+      }
+    }
+    docs.push(analyze_document(file, text))
+  }
+  let suite = summarize_reports(docs, opts.min_score, opts.min_doc_score)
+  match opts.format {
+    Text => println(format_text_report(suite))
+    Json => println(suite_report_to_json(suite).stringify(indent=2))
+  }
+  if !suite.passes() {
+    ExitCode::Failure.exit()
+  }
+}
+
+///|
+struct DocsWorld {
+  mut path : String
+  mut content : String
+  mut report : DocReport?
+}
+
+///|
+impl @moonspec.World for DocsWorld with fn configure(self, setup) {
+  setup.given2("a Markdown document {string} with:", fn(
+    path : String,
+    doc : @moonspec.DocString,
+  ) {
+    self.path = path
+    self.content = doc.content
+  })
+  setup.given2("a Markdown document {string} using CRLF with:", fn(
+    path : String,
+    doc : @moonspec.DocString,
+  ) {
+    self.path = path
+    self.content = doc.content.replace_all(old="\n", new="\r\n")
+  })
+  setup.when0("the document is analyzed", fn() raise {
+    self.report = Some(analyze_document(TargetPath(self.path), self.content))
+  })
+  setup.then1("the score is {int}", fn(expected : Int32) raise {
+    let rep = self.report.unwrap()
+    @expect.expect(rep.score).to_equal(expected)
+  })
+  setup.then1("the grade is {string}", fn(expected : String) raise {
+    let rep = self.report.unwrap()
+    @expect.expect(rep.grade.label()).to_equal(expected)
+  })
+  setup.then0("there are no findings", fn() raise {
+    let rep = self.report.unwrap()
+    @expect.expect(rep.findings.length()).to_equal(0)
+  })
+  setup.then1("findings include rule {string}", fn(rule : String) raise {
+    let rep = self.report.unwrap()
+    let names = rep.findings.iter().map(f => f.rule.name()).collect()
+    @expect.expect(names.contains(rule), label=names.join(", ")).to_equal(true)
+  })
+  setup.then1("the error count is {int}", fn(expected : Int32) raise {
+    let rep = self.report.unwrap()
+    @expect.expect(rep.error_count).to_equal(expected)
+  })
+}
+
+///|
+async test "user docs quality feature" {
+  @moonspec.run_or_fail(
+    () => DocsWorld::{ path: "", content: "", report: None, },
+    @moonspec.RunOptions::RunOptions([
+      @moonspec.FeatureSource::File("fixtures/user_docs.feature"),
+    ]),
+  )
+  |> ignore
+}
+
+///|
+test "smart constructor and argument boundaries" {
+  @expect.expect_all(s => {
+    for good in ["0", "80", "100"] {
+      s
+      .expect(
+        (Some(ScoreFloor::parse(good)) catch { _ => None }) is Some(_),
+        label=good,
+      )
+      .to_equal(true)
+    }
+    for bad in ["", "-1", "101", "80.5", "abc", "1000"] {
+      s
+      .expect(
+        (Some(ScoreFloor::parse(bad)) catch { _ => None }) is None,
+        label=bad,
+      )
+      .to_equal(true)
+    }
+    for bad_path in ["", "  ", "../secret", "docs/../etc"] {
+      s
+      .expect(
+        (Some(TargetPath(bad_path)) catch { _ => None }) is None,
+        label=bad_path,
+      )
+      .to_equal(true)
+    }
+    for norm in [("./docs", "docs"), ("docs/", "docs"), ("docs///", "docs")] {
+      let parsed = Some(TargetPath(norm.0).as_str()) catch { _ => None }
+      s.expect(parsed, label=norm.0).to_equal(Some(norm.1))
+    }
+    let bad_flag = Some(parse_args(["--bogus"][:])) catch { _ => None }
+    s.expect(bad_flag is None, label="unknown flag rejected").to_equal(true)
+    s
+    .expect(format_hundredths(mean_in_hundredths([100, 89][:])))
+    .to_equal("94.5")
+    s
+    .expect(format_hundredths(mean_in_hundredths([100, 92, 100][:])))
+    .to_equal("97.33")
+    s.expect(Grade::of_hundredths(8999)).to_equal(Grade::B)
+    s.expect(Grade::of_hundredths(9000)).to_equal(Grade::A)
+  })
+}
+
+///|
+test "frontmatter multiline scalars, block chomping, and null handling" {
+  let plain_multiline = analyze_document(
+    TargetPath("plain.md"),
+    "---\ntitle: Plain\nsummary:\n  Indented multiline summary.\n---\n# Plain\n\nOk.\n",
+  )
+  let block_plus = analyze_document(
+    TargetPath("plus.md"),
+    "---\ntitle: Plus\nsummary: |+\n  Keep trailing.\n---\n# Plus\n\nOk.\n",
+  )
+  let empty_plus = analyze_document(
+    TargetPath("empty-plus.md"),
+    "---\ntitle: EmptyPlus\nsummary: |+\n\n---\n# EmptyPlus\n\nOk.\n",
+  )
+  let null_val = analyze_document(
+    TargetPath("null.md"),
+    "---\ntitle: Null\nsummary: null\n---\n# Null\n\nOk.\n",
+  )
+  let tilde_val = analyze_document(
+    TargetPath("tilde.md"),
+    "---\ntitle: Tilde\nsummary: ~\n---\n# Tilde\n\nOk.\n",
+  )
+  @expect.expect_all(s => {
+    s
+    .expect(plain_multiline.findings.length(), label="plain multiline")
+    .to_equal(0)
+    s.expect(block_plus.findings.length(), label="|+ with text").to_equal(0)
+    s.expect(empty_plus.findings.length(), label="|+ empty").to_equal(1)
+    s.expect(null_val.findings.length(), label="summary: null").to_equal(1)
+    s.expect(tilde_val.findings.length(), label="summary: ~").to_equal(1)
+  })
+}
+
+///|
+test "suite pass gates and JSON schema contract" {
+  let clean = analyze_document(
+    TargetPath("a.md"),
+    "---\ntitle: Clean\nsummary: Good doc.\n---\n# Clean\n\nShort intro.\n",
+  )
+  let warn_doc = analyze_document(
+    TargetPath("b.md"),
+    "---\ntitle: Warn\n---\n# Warn\n\nMissing summary (-10).\n",
+  )
+  let err_doc = analyze_document(
+    TargetPath("c.md"),
+    "---\ntitle: Err\nsummary: Bad image.\n---\n# Err\n\n![](broken.png)\n",
+  )
+  let ok_suite = summarize_reports(
+    [clean, warn_doc],
+    ScoreFloor(90),
+    Some(ScoreFloor(90)),
+  )
+  let fail_doc_floor = summarize_reports(
+    [clean, warn_doc],
+    ScoreFloor(90),
+    Some(ScoreFloor(95)),
+  )
+  let fail_mean = summarize_reports([clean, warn_doc], ScoreFloor(96), None)
+  let fail_err = summarize_reports([clean, err_doc], ScoreFloor(50), None)
+  let json_text = suite_report_to_json(fail_err).stringify()
+  @expect.expect_all(s => {
+    s
+    .expect(ok_suite.passes(), label="passes mean and doc floor")
+    .to_equal(true)
+    s
+    .expect(fail_doc_floor.passes(), label="fails min_doc_score")
+    .to_equal(false)
+    s.expect(fail_mean.passes(), label="fails min_score").to_equal(false)
+    s.expect(fail_err.passes(), label="fails error_findings").to_equal(false)
+    s
+    .expect(json_text.contains("\"format\":1"), label="format 1")
+    .to_equal(true)
+    s
+    .expect(json_text.contains("\"error_findings\":1"), label="error_findings")
+    .to_equal(true)
+    s
+    .expect(!json_text.contains("\"error_count\""), label="no error_count")
+    .to_equal(true)
+    s
+    .expect(json_text.contains("\"severity\":\"Error\""), label="Error ctor")
+    .to_equal(true)
+    s
+    .expect(json_text.contains("\"grade\":\"A\""), label="Grade A")
+    .to_equal(true)
+  })
+}
+
+///|
+async test "empty directory and symlink entries are rejected" {
+  let root = @fs.tmpdir(prefix="user-docs-quality-")
+  defer @async.protect_from_cancel(() => @fs.rmdir(root, recursive=true))
+
+  let empty_err = try {
+    collect_markdown_files(TargetPath(root)) |> ignore
+    false
+  } catch {
+    NoDocumentsFound(_) => true
+    _ => false
+  }
+  @expect.expect(empty_err, label="empty dir rejected").to_equal(true)
+
+  @fs.mkdir("\{root}/sub")
+  @fs.write_file(
+    "\{root}/sub/real.md",
+    "---\ntitle: Real\nsummary: Real doc.\n---\n# Real\n\nOk.\n",
+    create_mode=CreateOrTruncate,
+  )
+  // Directory symlinks work as junctions on unprivileged Windows as well as POSIX.
+  @fs.symlink(target="\{root}/sub", "\{root}/link_dir")
+  let link_err = try {
+    collect_markdown_files(TargetPath(root)) |> ignore
+    false
+  } catch {
+    SymlinkNotAllowed(_) => true
+    _ => false
+  }
+  @expect.expect(link_err, label="directory symlink rejected").to_equal(true)
+}
+
+///|
+async test "core rule names, severities, and weights match rules/user-docs.yaml" {
+  // Under `moon test`, CWD is `checks/drafts/user-docs-quality/`.
+  let yaml = @fs.read_file("../../../rules/user-docs.yaml").text()
+  let lines = yaml.replace_all(old="\r\n", new="\n").split("\n").collect()
+  let found : Map[String, (String, Int32)] = Map([])
+  let mut cur_name : String? = None
+  let mut cur_sev = "warn"
+  let mut cur_weight = 0
+  for line in lines {
+    if line.has_prefix("  - name: ") {
+      if cur_name is Some(prev) {
+        found[prev] = (cur_sev, cur_weight)
+      }
+      cur_name = Some(line[10:].trim().to_owned())
+      cur_sev = "warn"
+      cur_weight = 0
+    } else if line.has_prefix("    severity: ") {
+      cur_sev = line[14:].trim().to_owned()
+    } else if line.has_prefix("    weight: ") {
+      let w_str = line[12:].trim().to_owned()
+      let floor = ScoreFloor::parse(w_str)
+      cur_weight = floor.as_int()
+    }
+  }
+  if cur_name is Some(prev) {
+    found[prev] = (cur_sev, cur_weight)
+  }
+  @expect.expect_all(s => {
+    for rule in all_core_rules() {
+      let expected = Some((rule.severity().label(), rule.weight()))
+      s.expect(found.get(rule.name()), label=rule.name()).to_equal(expected)
+    }
+  })
+}
+
+///|
+test "inline code stripping, multiline img, empty URL, and UI screenshot boundaries" {
+  let clean_emoji = strip_inline_code("![🚀](/a.png) `code`")
+  let emoji_count = count_valid_md_images("![🚀](/a.png)")
+  let empty_url_count = count_valid_md_images("![Alt]()")
+
+  // Zero-indent YAML block sequence tags:\n- ui activates screenshot check.
+  let tag_ui_doc =
+    #|---
+    #|title: Workspace
+    #|summary: Short overview.
+    #|tags:
+    #|- ui
+    #|---
+    #|# Workspace
+    #|
+    #|Short guide without screenshots.
+    #|
+  let tag_ui_report = analyze_document(TargetPath("tag-ui.md"), tag_ui_doc)
+
+  // Explicit has_ui: true activates screenshot check even with zero UI terms.
+  let explicit_ui_doc =
+    #|---
+    #|title: Launch
+    #|summary: Explicit UI page.
+    #|has_ui: true
+    #|---
+    #|# Launch
+    #|
+    #|Short overview with no UI terms or screenshots.
+    #|
+  let explicit_ui_report = analyze_document(
+    TargetPath("explicit-ui.md"),
+    explicit_ui_doc,
+  )
+
+  // Multiline <img> counts for both VisualKind::Image and screenshot count.
+  let multiline_img_doc =
+    #|---
+    #|title: Multiline Img
+    #|summary: Uses multiline HTML img.
+    #|has_ui: true
+    #|---
+    #|# Multiline Img
+    #|
+    #|<img
+    #|  src="/assets/screenshots/home-today.png"
+    #|  alt="Home view">
+    #|
+  let multiline_img_report = analyze_document(
+    TargetPath("multiline.md"),
+    multiline_img_doc,
+  )
+
+  // Boundary: 3 distinct UI terms do NOT trigger; 4 distinct UI terms DO trigger.
+  let three_terms_doc =
+    #|---
+    #|title: Three Terms
+    #|summary: Mentions only three UI landmarks.
+    #|---
+    #|# Three Terms
+    #|
+    #|Open the sidebar, click the button, and inspect the tab.
+    #|
+  let four_terms_doc =
+    #|---
+    #|title: Four Terms
+    #|summary: Mentions four UI landmarks.
+    #|---
+    #|# Four Terms
+    #|
+    #|Open the sidebar, click the button, inspect the tab, and open the drawer.
+    #|
+  let three_terms_report = analyze_document(
+    TargetPath("three.md"),
+    three_terms_doc,
+  )
+  let four_terms_report = analyze_document(
+    TargetPath("four.md"),
+    four_terms_doc,
+  )
+
+  // Boundary: 1200 words needs 1 screenshot; > 1200 words needs 2 screenshots.
+  fn make_long_ui_doc(extra_words : Int32, shots : Int32) -> String {
+    let sb = StringBuilder()
+    sb.write_string(
+      "---\ntitle: Long UI\nsummary: Long UI guide.\nhas_ui: true\n---\n# Long UI\n\n",
+    )
+    sb.write_string("## Part One\n\n")
+    if shots >= 1 {
+      sb.write_string("![First view](/assets/one.png)\n\n")
+    }
+    if shots >= 2 {
+      sb.write_string("![Second view](/assets/two.png)\n\n")
+    }
+    sb.write_string("## Part Two\n\n")
+    for idx in 0..<extra_words {
+      if idx > 0 && idx % 60 == 0 {
+        sb.write_string("\n\n- item\n\n")
+      }
+      sb.write_string("word ")
+    }
+    sb.write_string("\n")
+    sb.to_string()
+  }
+  let at_1200_one_shot = analyze_document(
+    TargetPath("at-1200.md"),
+    make_long_ui_doc(1150, 1),
+  )
+  let over_1200_one_shot = analyze_document(
+    TargetPath("over-1200-one.md"),
+    make_long_ui_doc(1210, 1),
+  )
+  let over_1200_two_shots = analyze_document(
+    TargetPath("over-1200-two.md"),
+    make_long_ui_doc(1210, 2),
+  )
+
+  fn has_ui_shot_finding(r : DocReport) -> Bool {
+    r.findings.iter().any(f => f.rule == UiNeedsScreenshots)
+  }
+
+  @expect.expect_all(s => {
+    s
+    .expect(clean_emoji, label="non-BMP emoji preserved")
+    .to_equal("![🚀](/a.png) ")
+    s.expect(emoji_count, label="emoji alt counts as valid image").to_equal(1)
+    s.expect(empty_url_count, label="empty URL does not count").to_equal(0)
+    s
+    .expect(has_ui_shot_finding(tag_ui_report), label="tags:\\n- ui triggers")
+    .to_equal(true)
+    s
+    .expect(
+      has_ui_shot_finding(explicit_ui_report),
+      label="has_ui: true triggers",
+    )
+    .to_equal(true)
+    s
+    .expect(
+      has_ui_shot_finding(multiline_img_report),
+      label="multiline <img> clears rule",
+    )
+    .to_equal(false)
+    s
+    .expect(
+      has_ui_shot_finding(three_terms_report),
+      label="3 UI terms do not trigger",
+    )
+    .to_equal(false)
+    s
+    .expect(has_ui_shot_finding(four_terms_report), label="4 UI terms trigger")
+    .to_equal(true)
+    s
+    .expect(at_1200_one_shot.body_words <= 1200, label="at_1200 <= 1200 words")
+    .to_equal(true)
+    s
+    .expect(
+      has_ui_shot_finding(at_1200_one_shot),
+      label="<=1200 words with 1 shot passes",
+    )
+    .to_equal(false)
+    s
+    .expect(
+      over_1200_one_shot.body_words > 1200,
+      label="over_1200 > 1200 words",
+    )
+    .to_equal(true)
+    s
+    .expect(
+      has_ui_shot_finding(over_1200_one_shot),
+      label=">1200 words with 1 shot flags",
+    )
+    .to_equal(true)
+    s
+    .expect(
+      has_ui_shot_finding(over_1200_two_shots),
+      label=">1200 words with 2 shots passes",
+    )
+    .to_equal(false)
+  })
+}
+
+///|
+test "TargetPath preserves Windows UNC roots and five-backtick fences ignore inner 4-backtick lines" {
+  let unc_win = TargetPath("\\\\server\\share\\docs")
+  let unc_slash = TargetPath("//server/share/sub/./docs")
+  let triple_slash = TargetPath("///local/docs")
+  let unc_bad = try {
+    TargetPath("\\\\server") |> ignore
+    false
+  } catch {
+    InvalidPath(_) => true
+    _ => false
+  }
+  let five_tick_doc =
+    #|---
+    #|title: Nested Fences
+    #|summary: Demonstrates five-backtick fenced blocks.
+    #|---
+    #|# Nested Fences
+    #|
+    #|`````markdown
+    #|sample
+    #|````
+    #|![](example.png)
+    #|`````
+    #|
+  let five_report = analyze_document(TargetPath("nested.md"), five_tick_doc)
+  @expect.expect_all(s => {
+    s
+    .expect(unc_win.as_str(), label="UNC backslash root preserved")
+    .to_equal("//server/share/docs")
+    s
+    .expect(unc_slash.as_str(), label="UNC slash root normalized")
+    .to_equal("//server/share/sub/docs")
+    s
+    .expect(
+      triple_slash.as_str(),
+      label="POSIX triple slash collapses to single root",
+    )
+    .to_equal("/local/docs")
+    s.expect(unc_bad, label="incomplete UNC path rejected").to_equal(true)
+    s
+    .expect(
+      five_report.findings.length(),
+      label="5-backtick block ignores inner 4-backtick and image",
+    )
+    .to_equal(0)
+  })
+}

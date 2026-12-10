@@ -32,6 +32,8 @@ environment variable `BROWSER` selects another browser.
 
 Press Ctrl+K (Cmd+K on macOS) in the page to find a project or a command.
 
+![Mission Control command palette open over the Intent board showing projects and workspace commands](/assets/screenshots/command-palette.png)
+
 Press Ctrl+B (Cmd+B on macOS) to hide or show the primary sidebar, which has the
 list of the selected strip item. The browser keeps your choice for the next page.
 
@@ -77,6 +79,8 @@ drawer of agent sessions.
 The page opens on **Home**, with the view **Today**, when the address has no
 project. The address of Home is `#/home`. Home keeps the open project, so a
 return to **Delivery** shows the same project and workspace.
+
+![Mission Control Home Today view showing the left navigation strip, summary cards, Work in flight table, Action items, and Recent panels](/assets/screenshots/home-today.png)
 
 Today shows the runs of each project in the list, the same runs that
 `mission-control run list` shows. The server parks two kinds of runs, so that
@@ -181,6 +185,8 @@ Every workspace Data Dictionary includes Mission Control's read-only built-in
 
 Add a folder from a terminal or from the page. The list is the same, and each
 open page shows a change at once.
+
+![Mission Control Intent Plan board showing added projects in the primary sidebar and an active OpenSpec change card in the Implement lane](/assets/screenshots/intent-plan.png)
 
 | Where | Path that it accepts |
 | --- | --- |
@@ -307,6 +313,8 @@ mode above the document:
 The cards of the Knowledge Base do not show the frontmatter of the document.
 **Source** shows it.
 
+![Mission Control Review reading packet in Structured mode showing a spec delta requirement card with highlighted EARS clauses and the Scorecard and Rego Gates panel](/assets/screenshots/review-packet.png)
+
 ### Resource views, cards and tags
 
 In **Structured** mode, the server builds a resource view for a document in the
@@ -423,6 +431,8 @@ old file. Commit the two files together.
 Mission Control scores documents, live intent items and workspaces from
 validation facts and rule weights, and evaluates SDLC workflow gates in Rego.
 
+![Mission Control Review view with the Scoring inspector tab open showing the document score, scored parts, findings, container summary, and rubric explanation](/assets/screenshots/scoring-tab.png)
+
 - **The Scoring tab:** In both Review (`Metadata`, `Comments`, `Scoring`) and
   the Knowledge Base reader (`Links`, `Comments`, `Scoring`), the **Scoring**
   inspector tab appears after **Comments**. It loads the open document's
@@ -473,6 +483,8 @@ In the **Knowledge** perspective, select **Rules** after **Data Dictionary** and
 **Knowledge Base** (or open the command palette with Ctrl+K / Cmd+K and run
 `Navigation: Open Rules`) to inspect the exact rule plan that the server uses
 for validation and scoring in a live workspace.
+
+![Mission Control Knowledge Rules three-pane inspector showing the Policies list, a project rule pack with filter chips and digest, and the selected rule detail](/assets/screenshots/knowledge-rules.png)
 
 ### Three panes
 

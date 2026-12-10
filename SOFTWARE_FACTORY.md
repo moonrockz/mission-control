@@ -12,7 +12,8 @@ This file is the map of the parts. It is the source of truth for one subject, th
 | Coding standards | The rules for architecture, domain types, tests, task scripts and platforms | [CODING_STANDARDS.md](CODING_STANDARDS.md) |
 | Domain language | The terms of the product | [CONTEXT.md](CONTEXT.md) |
 | Skills | The method for one kind of work | `.agents/skills/<name>/SKILL.md`. Each tool has a wrapper that points to it |
-| Agents | A skill that runs with its own context: `code-reviewer`, `adversarial-reviewer`, `ui-designer`, `test-director`, `delivery-manager` | The agent tables in [AGENTS.md](AGENTS.md) |
+| Agents | A skill that runs with its own context: `code-reviewer`, `adversarial-reviewer`, `ui-designer`, `test-director`, `delivery-manager`, `docs-writer` | The agent tables in [AGENTS.md](AGENTS.md) |
+| User documentation | Progressive-disclosure authoring blueprints, read-only doc review mode, UI-change documentation and screenshot parity triggers, anti-wall-of-text rubric, reusable OKF rule pack, and draft docs quality check | [.agents/skills/user-docs/SKILL.md](.agents/skills/user-docs/SKILL.md), `rules/user-docs.yaml`, and `checks/drafts/user-docs-quality/` |
 | Delivery manager | Compares the work with the approved plan at each delivery checkpoint, from the facts of the draft check `delivery-convergence`, and gives one verdict | [.agents/skills/delivery-manager/SKILL.md](.agents/skills/delivery-manager/SKILL.md) and `checks/drafts/delivery-convergence/` |
 | Requirements and designs | The requirements that the team keeps, and the changes to them | `openspec/` and the OpenSpec skills |
 | Working documents | Specs, plans and scratch output that nobody commits | `.dev/` |
@@ -33,8 +34,8 @@ A change goes through these stages. Each skill states its own gate, so this tabl
 | Explore the problem | `openspec-explore` |
 | Write the proposal, the design, the requirements and the tasks | `openspec-propose` |
 | Try to prove the proposal wrong | `adversarial-review` |
-| Build and test | `openspec-apply-change`, `test-director`, `ui-design` |
-| Compare the diff with the standards | `code-review` |
+| Build and test | `openspec-apply-change`, `test-director`, `ui-design`, `user-docs` |
+| Compare the diff with the standards (and review user docs / UI screenshot parity for user-facing changes) | `code-review`, `user-docs` (doc review mode) |
 | Land the code on `main` | A pull request and `ci-ok` |
 | Move the requirements into the main specs | `openspec-archive-change` |
 | Publish | The release process |
