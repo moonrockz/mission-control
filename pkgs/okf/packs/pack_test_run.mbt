@@ -97,14 +97,16 @@ pub fn PackTestRun::fault_messages(self : PackTestRun) -> Array[String] {
 /// The rule plan of a test case of a pack that names an extension (RUN-2): no
 /// built-in rule set, the pack alone in the policy root without settings, no
 /// other rule layer, no scope and no facts of the caller. Each call makes a new
-/// plan, and so the merge asks `extensions` for new call ports (RUN-3).
+/// plan, and so the merge asks `extensions` for new call ports (RUN-3). The Rego
+/// rule checks and the Rego classifiers of the plan share `step_budget` (RUN-4).
 fn fixture_plan(
   pack : RulePack,
   extensions : ExtensionSource,
   limits : RegoClassifierLimits,
+  step_budget? : PackStepBudget,
 ) -> RulePlan {
   let sources = [RuleSource::PackSource(Loaded(pack))]
-  RulePlan::merge(
+  let plan = RulePlan::merge(
     [],
     PolicyLayer(sources~),
     [],
@@ -112,6 +114,8 @@ fn fixture_plan(
     extensions~,
     extension_uses=extension_uses_of(sources[:], PolicyRoot),
   )
+  // The public merge takes no step budget (RUN-4).
+  { ..plan, step_budget, }
 }
 
 ///|
@@ -202,7 +206,7 @@ pub fn PackTest::run(
       loads: 0,
     }
   }
-  let plan = fixture_plan(pack, extensions, limits)
+  let plan = fixture_plan(pack, extensions, limits, step_budget?)
   let report = fixture_report(plan, knowledge, clock)
   let check_rules = pack.rules
     .iter()

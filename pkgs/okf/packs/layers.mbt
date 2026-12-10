@@ -568,6 +568,11 @@ struct RulePlan {
   /// replaces, from `RulePlan::with_stops_of`. A pair of an extension and a
   /// rule layer is in the list one time.
   earlier_stops : ReadOnlyArray[(ExtensionUse, @extension.StopReason)]
+  /// The budget of Rego steps that the Rego rule checks and the Rego
+  /// classifiers of the plan share (RUN-4 of the change
+  /// `run-extensions-in-rule-tests`). Only the fixture plan of a test case
+  /// has one: PackTest::run sets it, and RulePlan::merge does not.
+  step_budget : PackStepBudget?
 }
 
 ///|
@@ -2133,6 +2138,7 @@ pub fn RulePlan::merge(
     ),
     scope: scope.map(labels => ReadOnlyArray::from_array(labels)),
     earlier_stops: [],
+    step_budget: None,
   }
 }
 
@@ -2158,6 +2164,7 @@ pub fn RulePlan::view_of(
     self.registry,
     self.caller_facts,
     limits=limits.unwrap_or(self.limits),
+    step_budget?=self.step_budget,
     plan=self,
   )
 }
@@ -2457,6 +2464,7 @@ fn RulePlan::rule_sets_with_views(
             entry.trusts_lower_facts,
             self,
             view_of,
+            step_budget?=self.step_budget,
           )
         None => entry.rule
       }
