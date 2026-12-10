@@ -146,7 +146,7 @@ A file of the factory is code for CI. A requirements pull request that also chan
 #### Releases
 
 - The release pull request is the pull request that `mise run release:prepare` opens. Add the document updates and the archives as commits on its branch. Push them, then run `mise run release:refresh`.
-- The document updates of the release pull request are the documents of the campaign as a whole, such as the highlights. The user documentation of a change, such as a guide or a tutorial, lands in the integration pull request of its wave, as the user-documentation item of section 7 of the [code-review checklist](.agents/skills/code-review/SKILL.md) states.
+- The document updates of the release pull request are the documents of the campaign as a whole, such as the highlights. For the user documentation of a change, see the user-documentation item of section 7 of the [code-review checklist](.agents/skills/code-review/SKILL.md).
 - The release pull request has the title `chore(release): vX.Y.Z`, so its contents get no line of their own in the changelog. Code that needs a line goes into an integration pull request.
 - Merge an integration pull request with a squash merge. It gives one line in the changelog for its wave. Write its title for the changelog, and name each change in the highlights of the release.
 
