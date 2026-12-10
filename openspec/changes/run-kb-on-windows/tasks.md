@@ -62,6 +62,14 @@ The record of the adversarial review of revision `d8b17ffe` is in issue #106. Th
 - F11 (P3), `design.md` had a cut item 9 of TEST-1 and a lost heading of ORDER-1: repaired. Closure: inspection of `design.md`.
 - F12 (P3), the tests of links and of hidden entries: a link on Windows is a junction from a test helper with no window (`mklink /J`); the scenario "Same listing on each system" states the listing of one fixture tree for each system, with the new scenario "Hidden attribute on Windows"; LIST-1 states that a profile that names a dot file never sees it through a file system store. The `subst` run of task 7.2, which showed nothing about confinement, is replaced by a junction. Closure: tasks 3.3 and 7.2.
 
+### Code review of the implementation
+
+The code review of the implementation and the run of task 7.2 found these points. Where the review left a choice, the campaign driver decided, and this record says so.
+
+- P2 #1 to #4 and P3 #5 to #7 and #9: closed in `da661533` (a JSONL record names the working folder as `.`, a reason of `OutsideRoot` names the root of the project as the project names it, the reason of an extension file outside the working folder keeps its declared text with `/`, the message of the length limit only for a path that is not found, one copy of the store path of a drive and of the layout of the machine) and in `7dcfc89e` (the tests of the attribute "hidden" and of an access list on Windows with `attrib` and `icacls`).
+- Task 7.2 found the debug form of `OSError`, with the full path of the host, in a message of the machine store: closed in `174e83ac`, which gives only the text of the system. Decision of the campaign driver: the wording of the requirement "Errors of the machine store" in `d3f34249` is approved: the message is the text of the system, and the location names the path (STORE-3).
+- P3 #8, a JSONL record names an absolute folder of the host when a path is outside the working folder and outside each target, such as a rule pack that `kb.use` of a project file in a parent folder names. Decision of the campaign driver: keep the behavior, and narrow the requirement "Paths in the JSONL records of the knowledge commands" to name this exception, which the new requirement "Paths outside the working folder in the JSONL records" states: a record writes such a path absolute with `/`. Closed in OUT-1, the proposal and the scenario "Rule pack of a parent folder on Windows and Linux", with the unit tests "kb.use of a project file on Windows" and "a pack of kb.use from a parent folder is absolute in a record on Linux" of `apps/cli/command/windows_test.mbt`.
+
 ## Workflow follow-up
 
 - Follow AGENTS.md and SOFTWARE_FACTORY.md for the review, the integration pull request of wave C, and the archive of this change.

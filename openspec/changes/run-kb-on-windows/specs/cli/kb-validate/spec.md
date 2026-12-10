@@ -121,7 +121,7 @@ The `kb` commands SHALL name each path of the machine in a message and in the te
 - **THEN** the message names `/srv/empty`
 
 ### Requirement: Paths in the JSONL records of the knowledge commands
-The `kb` commands SHALL write each path in each field of a JSONL record, also in a message or a reason, with `/` between names on each system, and SHALL name no absolute folder of the host that is not a target. WHEN two runs on two systems have the same folders below the working folder, the records SHALL be equal.
+The `kb` commands SHALL write each path in each field of a JSONL record, also in a message or a reason, with `/` between names on each system, SHALL write a path below the working folder relative to it, and SHALL name no absolute folder of the host except as the requirement "Paths outside the working folder in the JSONL records" states. WHEN two runs on two systems have the same folders below the working folder and no such path, the records SHALL be equal.
 
 #### Scenario: Same records on Windows and Linux
 - **WHEN** a user runs `mission-control kb validate docs --format jsonl` in a copy of the same project on Windows and on Linux
@@ -130,3 +130,10 @@ The `kb` commands SHALL write each path in each field of a JSONL record, also in
 #### Scenario: Absent extension file on Windows
 - **WHEN** the permit is `allow`, the project file declares `team-checks` with the file `extensions/absent.wasm`, which does not exist, and a user runs `mission-control kb validate docs --format jsonl` on Windows in `C:\code` and on Linux in `/code`
 - **THEN** the `extension-unavailable` finding of the run on Windows names `extensions/absent.wasm`, and is equal to the finding of the run on Linux
+
+### Requirement: Paths outside the working folder in the JSONL records
+WHEN a JSONL record of a `kb` command names a path that is outside the working folder and outside each target, such as a rule pack that `kb.use` of a project file in a parent folder names, the `kb` commands SHALL write that path absolute, with `/` between names on each system. WHEN the reason of an extension file names a file outside the working folder, the `kb` commands SHALL write the text of the declaration with `/` between names instead.
+
+#### Scenario: Rule pack of a parent folder on Windows and Linux
+- **WHEN** the project file `mission-control.toml` in the project folder names the rule pack `rules/house.yaml` in `kb.use`, and a user runs `mission-control kb rules list --format jsonl` on Windows in `C:\code\docs` and on Linux in `/code/docs`
+- **THEN** the `source` of each rule of the pack is `C:/code/rules/house.yaml` in the run on Windows and `/code/rules/house.yaml` in the run on Linux
