@@ -8,6 +8,10 @@ order: 1
 Mission Control is an app for your projects, a command for the terminal and a set
 of MoonBit libraries. They come from one repository.
 
+> [!TIP]
+> New to Mission Control? [Where to start](../tutorials/start-here.md) gives the
+> pages to read, in order, for your work.
+
 ## Install the command
 
 Install the `mission-control` binary with [mise](https://mise.jdx.dev/) from a

@@ -13,6 +13,7 @@ mix prose with tables, code and diagrams. Do not write long walls of text.
 | Content | Location | Route on the site |
 | --- | --- | --- |
 | User docs | a Markdown file below `docs/` | `/docs/<path>/` |
+| Tutorial | a Markdown file below `docs/tutorials/`, with the markup of [Tutorials](#tutorials) | `/docs/tutorials/<name>/` |
 | Package guide | the `README.md` or `README.mbt.md` of a package listed in `packages` of `site/site.json` | `/docs/packages/<name>/` |
 | Article | a dated file in `site/articles/` | `/articles/<name>/` |
 | Landing page | `site/pages/index.html` | `/` |
@@ -83,6 +84,7 @@ label and a list of items. An item is a top-level file or directory below
 
 ```json
 "nav": [
+  { "group": "Tutorials", "items": ["tutorials/"] },
   { "group": "Guides", "items": ["guides/"] },
   { "group": "Design", "items": ["design/"] },
   { "group": "Packages", "items": ["packages/"] },
@@ -162,6 +164,122 @@ Use the GitHub alert syntax (`NOTE`, `TIP`, `IMPORTANT`, `WARNING`, `CAUTION`).
 
 > [!TIP]
 > Run `mise run dev:site` to preview your changes locally before you push.
+
+## Tutorials
+
+A tutorial is a page below `docs/tutorials/` that takes a reader from an empty
+folder to a working result, step by step. The tutorial suite runs the commands
+of each tutorial with the real `mission-control` command on Linux, macOS and
+Windows, and compares the output with the page. So a change that makes a
+tutorial wrong fails CI. The page "Where to start" (`docs/tutorials/start-here.md`)
+is the entry page of the group. It is not a tutorial, and the suite does not
+read it.
+
+Run the suite with `mise run test:tutorials`. The task installs the tools of
+the tutorials, builds the command and runs each tutorial.
+
+### Words of a block
+
+The words after the language of a fence tell the suite what to do. The
+language stays the first word, so the site and GitHub show the block as
+before.
+
+| Words | Kind of block | What the suite does |
+| --- | --- | --- |
+| `shell` | run block | runs each line as one command |
+| `shell norun` | shown only | nothing |
+| `shell norun stand-in=<name>:<folder>` | shown only | the stand-in action, see below |
+| `powershell norun` | shown only | checks that it agrees with the run block before it, when that block sets a variable |
+| `shell exit=<n>` | run block | the last command must exit with `<n>` |
+| `<language> file=<path>` | file block | writes the text of the block to the path |
+| `<language> stdout` | expected output | compares the standard output of the command before it |
+| `<language> stderr` | expected output | compares the standard error of the command before it |
+| `<language>` with no word | shown only | nothing |
+
+A block with `file=` is a file block also when its language is `shell`. A
+`bash`, `sh`, `console` or `powershell` block needs `norun`. Any other word is
+a markup error, and the suite runs no command of that tutorial.
+
+### Before you start
+
+The first section of each tutorial has the heading `Before you start`. It
+states the result of the tutorial, names Linux, macOS and Windows, and names
+in backticks each program other than `mission-control` that a run block
+starts, for example `` `bun` ``. The suite checks this section.
+
+A tutorial starts in an empty folder. A tutorial that continues another one
+has this comment after its front matter, and its first section tells the
+reader to complete the other tutorial first:
+
+```markdown
+<!-- tutorial-run: continues classifier-in-typescript.md -->
+```
+
+The suite then runs the two tutorials in one folder, as one chain.
+
+### One command line for each shell
+
+The suite runs a command without a shell. Write each line of a run block so
+that a reader can type it in a POSIX shell (Linux, macOS) and in PowerShell
+(Windows) with the same result:
+
+- Use `/` in each path. A `\` is a markup error.
+- Do not use `|`, `>`, `<`, `;`, `&`, `$`, `*` or a backtick outside double
+  quotes. Put a word with spaces in double quotes.
+- Use `mkdir <folder>` only for a new folder whose parent exists, and
+  `cd <folder>` only for a folder that exists. A flag such as `-p` is a markup
+  error. The current folder stays the same for the next blocks.
+- A line that starts with `#` is a comment.
+
+A run block can set a variable for one command, in the POSIX form. Then give
+the PowerShell form in a `powershell norun` block after it, with the variable,
+the command and the removal of the variable. Say which shell each block is
+for:
+
+````markdown
+In a POSIX shell (Linux, macOS):
+
+```shell
+MISSION_CONTROL__EXTENSIONS__PROJECT=allow mission-control kb validate docs
+```
+
+In PowerShell (Windows):
+
+```powershell norun
+$env:MISSION_CONTROL__EXTENSIONS__PROJECT = "allow"
+mission-control kb validate docs
+Remove-Item Env:MISSION_CONTROL__EXTENSIONS__PROJECT
+```
+````
+
+The suite fails the tutorial when the PowerShell block is absent or does not
+agree with the run block.
+
+### Expected output
+
+A `stdout` or `stderr` block belongs to the run block before it. That run
+block must have one command, and no other run block or file block can be
+between them. The suite changes each CRLF to LF, removes the spaces at the
+end of each line and the empty lines at the end, and on Windows changes each
+`\` of the output to `/`. Then:
+
+- A line that is only `...` matches zero or more lines.
+- A `...` in a longer line matches zero or more characters.
+- Each other line must be equal.
+
+Use `...` only for a version, a digest, a time or a path of the machine. Show
+each other line as the command prints it, so a change of the output fails the
+tutorial. Do not show the output of a tool other than `mission-control`,
+because it changes with each version of the tool.
+
+### Stand-ins
+
+A block that downloads a kit from a release has the words
+`norun stand-in=<name>:<folder>`. The suite does not run it. It copies the kit
+of the commit under test to the folder, in place of the download. The
+stand-ins are `kit-typescript` (`kits/typescript/kit`) and `kit-scala`
+(`kits/scala/kit`). Write the release tag as `--branch "vX.Y.Z"`, so that
+`scripts/versions.mbtx` sets it at each release.
 
 ## Code examples
 
