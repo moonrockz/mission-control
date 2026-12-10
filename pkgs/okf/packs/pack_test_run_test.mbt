@@ -661,6 +661,31 @@ test "Number of the faults of a rule pack test case: guest error for twenty docu
 }
 
 ///|
+test "Number of the faults of a rule pack test case: one fault after the first 8" {
+  let pack = rt_check_pack([[]])
+  let answer = (_, _) => {
+    raise @extension.ExtensionCallError::Guest(
+      @extension.GuestMessage("ticket table is absent"),
+    )
+  }
+  let notes = Array::makei(9, index => {
+    ("releases/1.0\{index + 1}.md", rt_note("PAY-100\{index + 1} Fix."))
+  })
+  let run = pack.tests()[0].run(
+    pack,
+    tc_kb(notes),
+    rp_clock(),
+    extensions=RtSource::new(answer~).source(),
+  )
+  @expect.expect_all(s => {
+    s.expect(run.more_faults).to_equal(1)
+    s.expect(run.fault_messages().length()).to_equal(9)
+    s.expect(run.fault_messages()[8]).to_equal("1 more fault")
+    s.expect(run.passed()).to_equal(false)
+  })
+}
+
+///|
 test "Step budget of a rule pack test case: pack with a Rego rule and an extension check" {
   let yaml =
     #|pack: team-notes

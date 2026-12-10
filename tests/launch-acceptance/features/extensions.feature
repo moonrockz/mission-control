@@ -28,8 +28,6 @@ Feature: Extensions of the real command
     And standard error has "`extensions.project` has no effect in a file of a project"
     And standard output does not have "extensions.project"
 
-  # The kb commands do not run on Windows yet.
-  @unix
   Scenario: Declared extension that nothing uses
     Given the file "/code/mission-control.yaml" with the text "kb: { extensions: { team-notes: { file: extensions/absent.wasm } } }"
     And the environment variable "MISSION_CONTROL__EXTENSIONS__PROJECT" is "allow"
@@ -125,10 +123,9 @@ Feature: Extensions of the real command
     And the one problem of the resource view is of the kind no outline and has "the program has no extension host"
 
   # The classifier of an extension: the real command asks the real module of the example for
-  # the facts of each release note. The kb commands do not run on Windows yet, and only the
-  # native form has an extension host. The note 1.4 names a ticket, and the note 1.5 names
-  # none.
-  @unix @native_form
+  # the facts of each release note. Only the native form has an extension host. The note 1.4
+  # names a ticket, and the note 1.5 names none.
+  @native_form
   Scenario: Release notes with the classifier of the example in the native form
     Given the environment variable "MISSION_CONTROL__EXTENSIONS__PROJECT" is "allow"
     And the file "/notes/mission-control.toml" with the lines:
@@ -194,7 +191,7 @@ Feature: Extensions of the real command
     And standard output does not have "extension-unavailable"
     And standard output does not have "extension-stopped"
 
-  @unix @wasm_form
+  @wasm_form
   Scenario: Release notes with the classifier of the example in the wasm form
     Given the environment variable "MISSION_CONTROL__EXTENSIONS__PROJECT" is "allow"
     And the file "/notes/mission-control.toml" with the lines:
@@ -247,9 +244,9 @@ Feature: Extensions of the real command
 
   # The check of an extension: the real command asks the real module of the example about
   # the fixes of a release note. The first fix names the open ticket PAY-1042, which costs
-  # 2 points, and the second names no ticket, which costs the weight of the rule. The kb
-  # commands do not run on Windows yet, and only the native form has an extension host.
-  @unix @native_form
+  # 2 points, and the second names no ticket, which costs the weight of the rule. Only the
+  # native form has an extension host.
+  @native_form
   Scenario: Release note with the check of the example in the native form
     Given the environment variable "MISSION_CONTROL__EXTENSIONS__PROJECT" is "allow"
     And the file "/notes/mission-control.toml" with the lines:
@@ -307,7 +304,7 @@ Feature: Extensions of the real command
     And standard output does not have "extension-unavailable"
     And standard output does not have "extension-stopped"
 
-  @unix @wasm_form
+  @wasm_form
   Scenario: Release note with the check of the example in the wasm form
     Given the environment variable "MISSION_CONTROL__EXTENSIONS__PROJECT" is "allow"
     And the file "/notes/mission-control.toml" with the lines:
@@ -478,9 +475,9 @@ Feature: Extensions of the real command
     And a rule problem of the scorecard has "the program has no extension host"
 
   # The tests of a rule pack: `kb rules test` runs the real module of the example in a test
-  # case of the pack, with the permit and the declaration of `kb validate`. The kb commands
-  # do not run on Windows yet, and only the native form has an extension host.
-  @unix @native_form
+  # case of the pack, with the permit and the declaration of `kb validate`. Only the native
+  # form has an extension host.
+  @native_form
   Scenario: Test case of a pack with the check of the example in the native form
     Given the environment variable "MISSION_CONTROL__EXTENSIONS__PROJECT" is "allow"
     And the file "/notes/mission-control.toml" with the lines:
@@ -534,7 +531,7 @@ Feature: Extensions of the real command
     And standard output does not have "missing:"
     And standard output does not have "error:"
 
-  @unix @native_form
+  @native_form
   Scenario: Test case of a pack with the classifier of the example in the native form
     Given the environment variable "MISSION_CONTROL__EXTENSIONS__PROJECT" is "allow"
     And the file "/notes/mission-control.toml" with the lines:
@@ -598,7 +595,7 @@ Feature: Extensions of the real command
     And standard output does not have "unexpected:"
     And standard output does not have "error:"
 
-  @unix @wasm_form
+  @wasm_form
   Scenario: Test case of a pack with the check of the example in the wasm form
     Given the environment variable "MISSION_CONTROL__EXTENSIONS__PROJECT" is "allow"
     And the file "/notes/mission-control.toml" with the lines:

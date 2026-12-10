@@ -78,7 +78,7 @@ x-mission-control:
 
 Write each weight as text (for example `"0.125"`) so every decimal digit stays exact; a TOML number is read through IEEE-754 floating point before conversion to the shortest plain decimal text.
 
-A bundle and the command line can add rules, raise a severity, raise the weight of a rule that already has a positive weight at the configuration, and replace a rule defined in the same layer (`replaces:`). They can lower a severity, lower a weight, turn off a rule, or replace an inherited rule only when the configuration marks it as overridable. They can never give a weight to a rule whose configuration weight is zero, and never replace a policy rule of the merge itself. Each refused change is a `rule-override-refused` finding, so a copied bundle cannot hide or weaken a house rule.
+A bundle and the command line can add rules, raise a severity, raise the weight of a rule with a positive configuration weight, and replace a rule of the same layer (`replaces:`). They can lower a severity or a weight, turn off a rule, or replace an inherited rule only when the configuration marks it as overridable. They never give a weight to a rule whose configuration weight is zero, and never replace a policy rule of the merge. Each refused change is a `rule-override-refused` finding, so a copied bundle cannot hide or weaken a house rule.
 
 The [rule pack format](../../pkgs/okf/packs/README.mbt.md) lists every check:
 `require`, `field` with `one-of`, `links`, `unique`, `section`, `parts`, `rego`, and
@@ -106,14 +106,15 @@ rules:
 ```
 
 The extension gets one request for each document that the rule selects, with the
-document and the keys of the selected parts. It replies with finding objects: a
-message, and optionally a part, a line, a hint and points. Each finding has the name
-and the severity of the rule. A finding with points costs its points in a scorecard,
-or the weight of the rule when the weight is lower, and a finding without points costs
-the weight. A call that fails gives one error finding with the name of the rule on the
-rule pack, and takes no points. A rule plan admits at most `64` rules with an
-extension check. [Extensions](extensions.md#a-check) has the declaration, the permit,
-the request, the reply, the points and the limits.
+document and the keys of the selected parts. It replies with findings: a message,
+and optionally a part, a line, a hint and points. Each finding has the name and the
+severity of the rule. In a scorecard, a finding costs its points, at most the weight
+of the rule, and a finding without points costs the weight.
+
+A call that fails gives one error finding with the name of the rule on the rule
+pack, and takes no points. A rule plan admits at most `64` rules with an extension
+check. [Extensions](extensions.md#a-check) has the declaration, the permit, the
+request, the reply, the points and the limits.
 
 ## Classify document parts and control fact trust
 
@@ -338,6 +339,100 @@ committed files. Comparing it with `mission-control kb rules list` or
   that is not a regular file or is larger than 2 MiB, a pack larger than
   256 KiB, and a source that a project file names outside the workspace, before
   reading it.
+
+## On Windows
+
+The `kb` commands run on Windows, Linux and macOS. A check of a bundle in
+PowerShell:
+
+```powershell
+PS C:\Users\ana> mission-control kb validate kb
+kb\decisions\0001.md:1: warn markdown-not-concept: the Markdown file has no non-empty `type` and is not a concept
+0 errors, 1 warnings, 0 info in 2 documents: the check passes
+```
+
+### Paths on the command line
+
+A path on the command line can have these forms:
+
+| Form | Example |
+| --- | --- |
+| A drive and `\` or `/` | `C:\Users\ana\kb`, `C:/Users/ana/kb` |
+| The same path in double quotes | `"C:\Users\ana\kb"` |
+| `\\?\` and a drive | `\\?\C:\Users\ana\kb` |
+| A root without a drive, on the drive of the working folder | `\code\docs` |
+| A relative path with `\` or `/` | `docs\decisions\0001.md`, `docs/decisions` |
+
+On a folder that ignores case (the Windows default), `C:\Code\Docs` and
+`c:\code\docs` are one folder, and Windows reads `docs.` as `docs`. The command
+loads and reports such a folder one time.
+
+The command refuses these forms with the exit code 2:
+
+```text
+mission-control: the path 'C:docs' has a drive and no '\' after it. Windows reads it from the current folder of drive C:, which the command cannot know. Give 'C:\<folder>\docs', or a path without a drive.
+mission-control: the kb commands do not read a network path yet: '\\fileserver\team\kb'. Map the share to a drive letter, or copy the files to a local folder.
+mission-control: 'NUL' is not a path of a file or a folder.
+```
+
+The second message is also for `\\?\UNC\fileserver\team\kb`, and for a working
+folder on a network share, with the exit code 1. The third is for a device name
+such as `NUL` or `con.md`, a name with `:` such as `a.md::$DATA`, a name of only
+dots such as `...`, and `\\.\x`.
+
+On Linux and macOS, `\` is a character of a name, so a target with `\` stops with
+the exit code 2:
+
+```text
+mission-control: the path 'notes\old' has a name with '\', which the kb commands cannot read.
+```
+
+### Paths in committed files
+
+| Key | File |
+| --- | --- |
+| `kb.use` | a project file |
+| `file` of an extension | a project file or the user file |
+| `fixture` of a test case | a rule pack |
+
+In these keys, `\` and `/` both separate names on each system. In TOML, write
+such a path in single quotes (`'rules\notes.yaml'`), because `\` starts an escape
+in double quotes.
+
+### Paths in the output
+
+The text output names a path below the working folder with `\`, such as
+`docs\decisions\0001.md:2:`, and else the absolute path. A JSONL record uses `/` on
+each system, such as `"source":"rules/notes.yaml"`, so a project has the same
+records on Windows and Linux.
+
+### Label of a bundle on another drive
+
+A bundle outside the working folder has a label of its drive letter and names:
+`D:\kb` has the label `D/kb`, which `--stdin` reads back.
+
+### Hidden entries
+
+Below the folder of a search, the command leaves out each name that starts with
+`.`, and on Windows each entry with the attribute "hidden". A bundle below a dot
+folder, such as a worktree in `C:\Users\ana\.t3\worktrees\repo`, is found.
+
+### An entry that the command cannot read
+
+The command stops with the exit code 1, and names the entry and the text of the
+system, such as:
+
+```text
+mission-control: cannot read 'docs\locked.md': Access is denied.
+```
+
+Windows gives this text in the language of the system.
+
+### Length of a path
+
+The command opens a path of less than 260 characters on Windows. For a longer
+path, the message names the path, its length and the limit. A target stops with
+the exit code 2, and an entry inside a bundle with the exit code 1.
 
 ## Use the output in a pipeline
 

@@ -55,6 +55,7 @@ pub fn StoreError::to_repr(Self) -> @debug.Repr
 pub(all) enum EntryKind {
   File
   Directory
+  Unreadable(String)
 }
 pub fn EntryKind::equal(Self, Self) -> Bool
 pub fn EntryKind::not_equal(Self, Self) -> Bool
@@ -80,6 +81,26 @@ pub(all) enum IndexStatus {
 pub fn IndexStatus::equal(Self, Self) -> Bool
 pub fn IndexStatus::not_equal(Self, Self) -> Bool
 pub fn IndexStatus::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MachineLayout {
+  RootSlash
+  WindowsDrives
+}
+pub fn MachineLayout::equal(Self, Self) -> Bool
+pub fn MachineLayout::not_equal(Self, Self) -> Bool
+pub fn MachineLayout::split(Self, ArrayView[String]) -> (MachineVolume, ArrayView[String])?
+pub fn MachineLayout::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MachineVolume {
+  Root
+  Drive(Char)
+}
+pub fn MachineVolume::equal(Self, Self) -> Bool
+pub fn MachineVolume::not_equal(Self, Self) -> Bool
+pub fn MachineVolume::segment(Self) -> String?
+pub fn MachineVolume::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct StoreEntry {

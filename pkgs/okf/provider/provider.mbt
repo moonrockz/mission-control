@@ -1,9 +1,13 @@
 ///|
-/// Whether a store entry is a file or a directory.
+/// Whether a store entry is a file, a directory, or an entry that the store
+/// cannot read.
 #derive(Eq, Debug)
 pub(all) enum EntryKind {
   File
   Directory
+  /// The store cannot read the kind of the entry, with the reason of the store.
+  /// The store never reads or follows such an entry.
+  Unreadable(String)
 }
 
 ///|
@@ -236,7 +240,8 @@ pub fn safe_path(text : String) -> @okf.StorePath raise StoreError {
 
 ///|
 /// Reads every file under `under` into a document set. Markdown files are read
-/// as text and other files as bytes; `assets=false` leaves other files out.
+/// as text and other files as bytes; `assets=false` leaves other files out. An
+/// entry that the store cannot read raises `Failed` with its path and reason.
 pub async fn load_set(
   store : &DocumentStore,
   under~ : @okf.StoreDir = @okf.StoreDir::root(),
@@ -255,6 +260,9 @@ pub async fn load_set(
             entries.push({ path, content: Bytes(store.read_bytes(path)), })
           }
         }
+        // The entry can be a Markdown file or a folder of them, so a load
+        // never skips it.
+        Unreadable(reason) => raise Failed(FileAt(dir.file(entry.name)), reason)
       }
     }
   }

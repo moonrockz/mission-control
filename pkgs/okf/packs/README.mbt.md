@@ -111,7 +111,7 @@ runs one test case on the knowledge of its fixture and gives a `PackTestRun`:
   finding that reports it.
 - `more_faults`: the number of the faults after the first 8.
   `PackTestRun::fault_messages()` gives the messages and then the text
-  `12 more faults`.
+  `12 more faults`, or `1 more fault` for one.
 - `loads`: the extension loads of the test case, one for each extension that
   the admitted pack names.
 

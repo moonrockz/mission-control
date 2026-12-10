@@ -491,6 +491,7 @@ pub fn FileStampError::to_repr(Self) -> @debug.Repr
 pub(all) suberror FolderPathError {
   EmptyPath
   RelativePath(String)
+  DriveRelative(String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -1414,6 +1415,7 @@ pub fn FolderPath::hash(Self) -> Int32
 pub fn FolderPath::hash_combine(Self, Hasher) -> Unit
 pub fn FolderPath::join_tree(Self, @app.TreePath) -> Self
 pub fn FolderPath::name(Self) -> String
+pub fn FolderPath::names(Self) -> ReadOnlyArray[String]
 pub fn FolderPath::not_equal(Self, Self) -> Bool
 pub fn FolderPath::parent(Self) -> Self?
 pub fn FolderPath::parent_name(Self) -> String?
@@ -1423,11 +1425,19 @@ pub fn FolderPath::same_folder(Self, Self) -> Bool
 pub fn FolderPath::separator(Self) -> String
 pub fn FolderPath::to_repr(Self) -> @debug.Repr
 pub fn FolderPath::to_string(Self) -> String
+pub fn FolderPath::volume(Self) -> FolderVolume
 
 pub(all) struct FolderPathDeriver {
 }
 pub fn FolderPathDeriver::infer(Self, Located) -> Inquiry[DerivedMetadata]
 pub impl MetadataDeriver for FolderPathDeriver
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FolderVolume {
+  Slash
+  Drive(Char)
+  Share(server~ : String, share~ : String)
+}
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct FrameByteLimit {

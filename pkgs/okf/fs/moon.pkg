@@ -2,6 +2,7 @@ import {
   "moonrockz/okf",
   "moonrockz/okf/provider",
   "moonbitlang/async/fs",
+  "moonbitlang/async/os_error",
 }
 
 import {
@@ -11,7 +12,7 @@ import {
   "moonrockz/okf/provider",
   "moonbitlang/async",
   "moonbitlang/async/fs" @afs,
-  "moonbitlang/async/os_error",
+  "moonbitlang/async/process",
 } for "test"
 
 // Native and wasm only: the store uses `moonbitlang/async/fs`, which has no js backend.
