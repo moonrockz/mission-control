@@ -1,0 +1,655 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/async@0.22.10/stdio",
+  "moonbitlang/async@0.22.10/types",
+  "moonbitlang/core/env",
+  "moonrockz/moonspec@0.12.0/async" @moonspec,
+  "moonrockz/expect@0.7.0",
+}
+----
+
+///|
+/// Build and test the guest kits of the extension contract (`kits/`).
+///
+/// `build` writes the module of the example extension `release-notes` of each language into
+/// `_build/extension-kits/`. The modules are not in the repository.
+///
+/// `test` runs the unit tests of each kit, then `build`, then the native suite
+/// `tests/extension-kits-acceptance` with the folder of the modules. The suite loads each module through
+/// the host of the product and calls the shared cases of `kits/examples/release-notes/cases`.
+///
+/// The tools of the kits are tools of the two mise tasks, and not of the project. Run the script through
+/// its task.
+///
+/// Usage: `mise run extension:kits`, `mise run test:extension-kits`, or
+/// `moonx scripts/extension-kits.mbtx build|test` in a shell that has the tools.
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+let usage : String = "Usage: moonx scripts/extension-kits.mbtx build|test (mise run extension:kits, mise run test:extension-kits)"
+
+///|
+/// Why the script stops with a failure.
+enum KitsFailure {
+  /// No folder of `PATH` has the tool with this name.
+  ToolAbsent(String)
+  /// The system cannot start the command.
+  CannotStart(command~ : String, cause~ : String)
+  /// The command ended with an exit code that is not 0.
+  StepFailed(command~ : String, args~ : Array[String], code~ : Int)
+  /// A build ended, and the file of its module is not there.
+  NoModule(String)
+}
+
+///|
+/// The error of a failure of the script.
+suberror KitsError {
+  KitsError(KitsFailure)
+}
+
+///|
+/// The text of the failure for a person.
+fn KitsFailure::message(self : KitsFailure) -> String {
+  match self {
+    ToolAbsent(tool) =>
+      "No folder of PATH has \{tool}. Run the script through its mise task, which has the tool."
+    CannotStart(command~, cause~) =>
+      "Cannot start \{command}. Run the script through its mise task, which has the tool. (\{cause})"
+    StepFailed(command~, args~, code~) =>
+      "`\{command} \{args.join(" ")}` failed with exit code \{code}."
+    NoModule(path) => "The build wrote no \{path}."
+  }
+}
+
+///|
+/// The folder of the modules and of the files between two steps of a build.
+let out_dir : String = "_build/extension-kits"
+
+///|
+/// The folder of the example extension, with one folder for each language.
+let example_dir : String = "kits/examples/release-notes"
+
+///|
+/// The name of the tool that makes a module from a JavaScript file.
+let extism_js : String = "extism-js"
+
+///|
+/// What the script does.
+#derive(Eq, Debug)
+enum Job {
+  Build
+  Test
+}
+
+///|
+/// The job of the arguments, or `None` for arguments that the script does not know.
+fn parse_job(args : ArrayView[String]) -> Job? {
+  match args {
+    ["build"] => Some(Build)
+    ["test"] => Some(Test)
+    _ => None
+  }
+}
+
+///|
+/// A language of a guest kit.
+#derive(Eq, Debug)
+enum Kit {
+  TypeScript
+  Scala
+}
+
+///|
+/// The kits that the script builds and tests, in the order of the output.
+let kits : Array[Kit] = [TypeScript, Scala]
+
+///|
+/// The name of the folder of the kit, which is also the last part of the name of its module.
+fn Kit::name(self : Kit) -> String {
+  match self {
+    TypeScript => "typescript"
+    Scala => "scala"
+  }
+}
+
+///|
+/// The file of the module of the example in this language.
+fn Kit::module_path(self : Kit) -> String {
+  "\{out_dir}/release-notes-\{self.name()}.wasm"
+}
+
+///|
+/// One command of a build or of a test.
+#derive(Eq, Debug)
+struct Step {
+  title : String
+  command : String
+  args : Array[String]
+}
+
+///|
+/// The steps that test a kit and check its example, with no module.
+///
+/// `bun test` removes the types and checks none, so `tsc` runs first. `scala-cli` runs the linker on the
+/// JVM and starts no build server, so the step is the same on each system and leaves no process.
+fn Kit::unit_steps(self : Kit) -> Array[Step] {
+  match self {
+    TypeScript =>
+      [
+        {
+          title: "the types of kits/typescript",
+          command: "tsc",
+          args: ["--noEmit", "-p", "kits/typescript"],
+        },
+        {
+          title: "the unit tests of kits/typescript",
+          command: "bun",
+          args: ["test", "--cwd", "kits/typescript"],
+        },
+        {
+          title: "the types of the TypeScript example",
+          command: "tsc",
+          args: ["--noEmit", "-p", "\{example_dir}/typescript"],
+        },
+      ]
+    Scala =>
+      [
+        {
+          title: "the unit tests of kits/scala",
+          command: "scala-cli",
+          args: ["test", "kits/scala", "--server=false", "--js-cli-on-jvm"],
+        },
+      ]
+  }
+}
+
+///|
+/// The steps that write the module of the example in this language. `tool` is the file of the Extism
+/// JavaScript tool that the system can start.
+///
+/// The Extism JavaScript tool reads one CommonJS file. Bun makes that file from the TypeScript source,
+/// and from the ES module that `scala-cli` links.
+fn Kit::build_steps(self : Kit, tool : String) -> Array[Step] {
+  let work = "\{out_dir}/\{self.name()}"
+  let source = "\{example_dir}/\{self.name()}"
+  let compile = (script : String) => {
+    {
+      title: "the module \{self.module_path()}",
+      command: tool,
+      args: [script, "-i", "\{source}/index.d.ts", "-o", self.module_path()],
+    }
+  }
+  match self {
+    TypeScript =>
+      [
+        {
+          title: "the script of the TypeScript example",
+          command: "bun",
+          args: [
+            "build", "\{source}/src/index.ts", "--format=cjs", "--outfile=\{work}/index.js",
+          ],
+        },
+        compile("\{work}/index.js"),
+      ]
+    Scala =>
+      [
+        {
+          title: "the script of the Scala example",
+          command: "scala-cli",
+          args: [
+            "--power", "package", "\{source}/ReleaseNotes.scala", "--js", "--js-mode",
+            "release", "-o", "\{work}/index.js", "-f", "--server=false", "--js-cli-on-jvm",
+          ],
+        },
+        {
+          title: "the CommonJS file of the Scala example",
+          command: "bun",
+          args: [
+            "build", "\{work}/index.js", "--format=cjs", "--outfile=\{work}/bundle.js",
+          ],
+        },
+        compile("\{work}/bundle.js"),
+      ]
+  }
+}
+
+///|
+/// The folder of the guest of the suite that uses only the outline function of the TypeScript kit. The
+/// suite expects that its module has no other export of the contract.
+let guest_dir : String = "tests/extension-kits-acceptance/guests/outline-only"
+
+///|
+/// The file of the module of that guest.
+let guest_module : String = "_build/extension-kits/outline-only-typescript.wasm"
+
+///|
+/// The step that checks the types of the guest.
+fn guest_unit_steps() -> Array[Step] {
+  [
+    {
+      title: "the types of the guest with one export",
+      command: "tsc",
+      args: ["--noEmit", "-p", guest_dir],
+    },
+  ]
+}
+
+///|
+/// The steps that write the module of the guest.
+fn guest_build_steps(tool : String) -> Array[Step] {
+  let work = "\{out_dir}/outline-only"
+  [
+    {
+      title: "the script of the guest with one export",
+      command: "bun",
+      args: [
+        "build", "\{guest_dir}/index.ts", "--format=cjs", "--outfile=\{work}/index.js",
+      ],
+    },
+    {
+      title: "the module \{guest_module}",
+      command: tool,
+      args: [
+        "\{work}/index.js", "-i", "\{guest_dir}/index.d.ts", "-o", guest_module,
+      ],
+    },
+  ]
+}
+
+///|
+/// The build of one module: the folder of its files between two steps, the file of the module and the steps.
+struct Build {
+  title : String
+  work : String
+  module_path : String
+  steps : Array[Step]
+}
+
+///|
+/// The builds of the script, in their order: the example in each language, and then the guest of the suite.
+fn builds(tool : String) -> Array[Build] {
+  let all = kits.map(kit => {
+    {
+      title: "the \{kit.name()} example",
+      work: "\{out_dir}/\{kit.name()}",
+      module_path: kit.module_path(),
+      steps: kit.build_steps(tool),
+    }
+  })
+  all.push({
+    title: "the guest with one export",
+    work: "\{out_dir}/outline-only",
+    module_path: guest_module,
+    steps: guest_build_steps(tool),
+  })
+  all
+}
+
+///|
+/// True for the absolute path of a folder: `/a`, `C:\a` or `\\server\share`.
+/// Each script that looks for a program in the folders of a `PATH` keeps this
+/// copy of the two functions, and `scripts/test-scripts.mbtx` checks that the
+/// copies are equal.
+fn is_absolute(path : String) -> Bool {
+  path
+  is (['/', ..] | ['\\', '\\', ..] | ['A'..<='Z' | 'a'..<='z', ':', '\\', ..])
+}
+
+///|
+/// The folders of a `PATH`. The text of a folder that is not absolute is for the working directory, and a program
+/// there is not the one that the user means.
+fn path_folders(text : String, platform : @types.Platform) -> Array[String] {
+  let separator = if platform is Windows { ";" } else { ":" }
+  text
+  .split(separator)
+  .map(folder => folder.trim(chars="\"").to_owned())
+  // On Windows `/a` is for the drive of the working directory.
+  .filter(folder => {
+    is_absolute(folder) && (folder is ['/', ..]) != (platform is Windows)
+  })
+  .collect()
+}
+// End of the folders of a PATH.
+
+///|
+/// Where the script finds the Extism JavaScript tool.
+#derive(Eq, Debug)
+enum ToolFile {
+  /// The system starts the tool by its name.
+  ByName
+  /// A file without a file extension, which Windows does not start. The script runs a copy with the
+  /// ending `.exe`.
+  NeedsCopy(String)
+  /// No folder of `PATH` has the tool.
+  Absent
+}
+
+///|
+/// The files of a folder that can be the Extism JavaScript tool on Windows: the file that Windows
+/// starts, and then the file without a file extension.
+fn tool_files(folder : String) -> (String, String) {
+  ("\{folder}/\{extism_js}.exe", "\{folder}/\{extism_js}")
+}
+
+///|
+/// Finds the Extism JavaScript tool. The release of the tool for Windows is one file without a file
+/// extension, and mise installs it with that name. `present` has the files of `tool_files` that are
+/// there.
+fn find_tool(
+  folders : ArrayView[String],
+  platform : @types.Platform,
+  present : ArrayView[String],
+) -> ToolFile {
+  guard platform is Windows else { return ByName }
+  for folder in folders {
+    let (startable, bare) = tool_files(folder)
+    if present.contains(startable) {
+      return ByName
+    }
+    if present.contains(bare) {
+      return NeedsCopy(bare)
+    }
+  }
+  Absent
+}
+
+///|
+/// Run a step and show its output.
+async fn run_step(
+  step : Step,
+  env~ : Map[String, String] = {},
+) -> Unit raise KitsError {
+  println("▶ \{step.title}")
+  let code = @process.run(
+    step.command,
+    step.args,
+    extra_env=env,
+    stdout=@stdio.stdout,
+    stderr=@stdio.stderr,
+  ) catch {
+    error =>
+      raise KitsError(
+        CannotStart(command=step.command, cause=error.to_string()),
+      )
+  }
+  if code != 0 {
+    raise KitsError(StepFailed(command=step.command, args=step.args, code~))
+  }
+}
+
+///|
+/// The file of the Extism JavaScript tool that the system can start.
+async fn startable_tool() -> String raise {
+  let platform = @async.platform
+  let folders = path_folders(
+    @env.get_env_var("PATH").unwrap_or(""),
+    platform,
+  )
+  let present : Array[String] = []
+  if platform is Windows {
+    for folder in folders {
+      let (startable, bare) = tool_files(folder)
+      for file in [startable, bare] {
+        if @fs.exists(file) {
+          present.push(file)
+        }
+      }
+    }
+  }
+  match find_tool(folders[:], platform, present[:]) {
+    ByName => extism_js
+    NeedsCopy(file) => {
+      let tools = "\{out_dir}/tools"
+      @fs.mkdir(tools, recursive=true, allow_exist=true)
+      let copy = "\{tools}/\{extism_js}.exe"
+      @fs.write_file(
+        copy,
+        @fs.read_file(file).binary(),
+        create_mode=CreateOrTruncate,
+      )
+      @fs.realpath(copy)
+    }
+    Absent => raise KitsError(ToolAbsent(extism_js))
+  }
+}
+
+///|
+/// Write the module of the example of each kit, and the module of the guest of the suite.
+async fn build() -> Unit raise {
+  let tool = startable_tool()
+  for item in builds(tool) {
+    println("📦 Building \{item.title}...")
+    @fs.mkdir(item.work, recursive=true, allow_exist=true)
+    // A module of an earlier build would hide a build that writes no file.
+    if @fs.exists(item.module_path) {
+      @fs.remove(item.module_path)
+    }
+    for step in item.steps {
+      run_step(step)
+    }
+    guard @fs.exists(item.module_path) else {
+      raise KitsError(NoModule(item.module_path))
+    }
+  }
+}
+
+///|
+/// Do the job of the arguments.
+async fn run(job : Job) -> Unit raise {
+  match job {
+    Build => {
+      build()
+      println("✅ The example modules are in \{out_dir}")
+    }
+    Test => {
+      for kit in kits {
+        println("🧪 Testing the \{kit.name()} kit...")
+        for step in kit.unit_steps() {
+          run_step(step)
+        }
+      }
+      for step in guest_unit_steps() {
+        run_step(step)
+      }
+      build()
+      println("🧪 Running the example modules through the host...")
+      run_step(
+        {
+          title: "tests/extension-kits-acceptance",
+          command: "moon",
+          args: ["test", "tests/extension-kits-acceptance", "--target", "native"],
+        },
+        env={ "MISSION_CONTROL_TEST_EXTENSION_KITS": @fs.realpath(out_dir) },
+      )
+      println("✅ The guest kits and their example modules passed")
+    }
+  }
+}
+
+///|
+async fn main {
+  guard parse_job(@env.args()[1:]) is Some(job) else {
+    eprintln(usage)
+    ExitCode::Usage.exit()
+    return
+  }
+  run(job) catch {
+    KitsError(failure) => {
+      eprintln("❌ \{failure.message()}")
+      ExitCode::Failure.exit()
+    }
+    error => {
+      eprintln("❌ The task did not work: \{error}")
+      ExitCode::Failure.exit()
+    }
+  }
+}
+
+///|
+/// Scenario state for `features/extension_kits.feature`.
+struct KitsWorld {
+  mut job : Job?
+  mut steps : Array[Step]
+  mut builds : Array[String]
+  files : Array[String]
+  mut tool : ToolFile
+}
+
+///|
+fn KitsWorld::KitsWorld() -> KitsWorld {
+  { job: None, steps: [], builds: [], files: [], tool: Absent }
+}
+
+///|
+/// The system with this name in a scenario.
+fn platform_named(name : String) -> @types.Platform raise {
+  match name {
+    "Linux" => Linux
+    "macOS" => MacOS
+    "Windows" => Windows
+    _ => fail("no system has the name \{name}")
+  }
+}
+
+///|
+fn kit_named(name : String) -> Kit raise {
+  for kit in kits {
+    if kit.name() == name {
+      return kit
+    }
+  }
+  fail("no kit has the name \{name}")
+}
+
+///|
+impl @moonspec.World for KitsWorld with fn configure(self, setup) {
+  setup.when1("the script gets the arguments {string}", fn(args : String) {
+    let args = args
+      .split(" ")
+      .map(arg => arg.to_owned())
+      .filter(arg => !arg.is_empty())
+      .collect()
+    self.job = parse_job(args[:])
+  })
+  setup.then1("the job is {string}", fn(name : String) raise {
+    @expect.expect(
+      match self.job {
+        Some(Build) => "build"
+        Some(Test) => "test"
+        None => "usage error"
+      },
+    ).to_equal(name)
+  })
+  setup.when1("the script plans the build of the {string} example", fn(
+    name : String,
+  ) raise {
+    self.steps = kit_named(name).build_steps(extism_js)
+  })
+  setup.when0("the script plans the build of the guest with one export", fn() {
+    self.steps = guest_build_steps(extism_js)
+  })
+  setup.when0("the script plans its builds", fn() {
+    self.builds = builds(extism_js).map(item => item.module_path)
+  })
+  setup.then1("the modules are:", fn(doc : @moonspec.DocString) raise {
+    @expect.expect(self.builds.join("\n")).to_equal(doc.content)
+  })
+  setup.when1("the script plans the unit tests of the {string} kit", fn(
+    name : String,
+  ) raise {
+    self.steps = kit_named(name).unit_steps()
+  })
+  setup.then1("the commands are:", fn(doc : @moonspec.DocString) raise {
+    @expect.expect(
+      self.steps
+      .map(step => "\{step.command} \{step.args.join(" ")}")
+      .join("\n"),
+    ).to_equal(doc.content)
+  })
+  setup.given1("a folder of PATH has the file {string}", fn(file : String) {
+    self.files.push("C:\\tools/\{file}")
+  })
+  setup.when1("the script looks for the Extism JavaScript tool on {string}", fn(
+    system : String,
+  ) raise {
+    self.tool = find_tool(
+      path_folders("C:\\other;C:\\tools", Windows)[:],
+      platform_named(system),
+      self.files[:],
+    )
+  })
+  setup.then1("the tool is {string}", fn(expected : String) raise {
+    @expect.expect(
+      match self.tool {
+        ByName => "the name extism-js"
+        NeedsCopy(file) if self.files.contains(file) =>
+          "a copy with the ending .exe"
+        NeedsCopy(file) => "a copy of the absent file \{file}"
+        Absent => "absent"
+      },
+    ).to_equal(expected)
+  })
+}
+
+///|
+async test "extension kits feature" {
+  @moonspec.run_or_fail(
+    () => KitsWorld(),
+    @moonspec.RunOptions::RunOptions([
+      @moonspec.FeatureSource::File("features/extension_kits.feature"),
+    ]),
+  )
+  |> ignore
+}
+
+///|
+test "the folders of PATH are the absolute folders of the system" {
+  @expect.expect(path_folders("C:\\a;b;\"C:\\c d\";/e", Windows)).to_equal([
+    "C:\\a", "C:\\c d",
+  ])
+  @expect.expect(path_folders("/a:b:/c d", Linux)).to_equal(["/a", "/c d"])
+}
+
+///|
+test "each failure has a text that names its cause" {
+  @expect.expect(KitsFailure::ToolAbsent("extism-js").message()).to_equal(
+    "No folder of PATH has extism-js. Run the script through its mise task, which has the tool.",
+  )
+  @expect.expect(
+    KitsFailure::StepFailed(command="tsc", args=["--noEmit"], code=2).message(),
+  ).to_equal("`tsc --noEmit` failed with exit code 2.")
+  @expect.expect(KitsFailure::NoModule("_build/a.wasm").message()).to_equal(
+    "The build wrote no _build/a.wasm.",
+  )
+}
+
+///|
+test "each kit has its own module file" {
+  @expect.expect(kits.map(kit => kit.module_path())).to_equal([
+    "_build/extension-kits/release-notes-typescript.wasm", "_build/extension-kits/release-notes-scala.wasm",
+  ])
+}

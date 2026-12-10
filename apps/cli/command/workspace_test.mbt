@@ -469,10 +469,9 @@ async test "workspace sources writes no malformed JSONL record for bundles and n
   assert_true(lines[0].contains("\"origin_kind\":\"bundle\""))
   assert_true(lines[0].contains("\"id\":\"urn:mc:src:fx-0a1b2c3d\""))
   assert_true(lines[0].contains("\"status\":\"unavailable\""))
-  assert_true(lines[1].contains("\"kind\":\"invalid_bundle_entry\""))
-  assert_true(lines[2].contains("\"kind\":\"discovery_limit_reached\""))
-  assert_true(lines[2].contains("\"limit\":8192"), msg=lines[2])
-  assert_true(lines[2].contains("\"limit_kind\":\"folders\""), msg=lines[2])
+  assert_true(lines[1].contains("\"InvalidBundleEntry\""), msg=lines[1])
+  assert_true(lines[2].contains("\"DiscoveryLimitReached\""), msg=lines[2])
+  assert_true(lines[2].contains("\"limit\":{\"Folders\":8192}"), msg=lines[2])
 }
 
 ///|
@@ -595,7 +594,7 @@ async test "workspace sources writes a bundle record" {
   assert_eq(outcome.exit.to_int(), 0)
   let lines = stdout(outcome)
   assert_eq(lines.length(), 2)
-  assert_true(lines[0].contains("\"v\":\"0.2.0\""), msg=lines[0])
+  assert_true(lines[0].contains("\"v\":\"0.3.0\""), msg=lines[0])
   assert_true(lines[0].contains("\"origin_kind\":\"bundle\""), msg=lines[0])
   assert_true(lines[0].contains("\"bundle_kind\":\"okf\""), msg=lines[0])
   assert_true(lines[0].contains("\"okf_version\":\"0.3\""), msg=lines[0])

@@ -112,13 +112,6 @@ fn Options::parse(args : ArrayView[String]) -> Result[Options, String] {
 }
 
 ///|
-/// True for the absolute path of a folder: `/a`, `C:\a` or `\\server\share`.
-fn is_absolute(path : String) -> Bool {
-  path
-  is (['/', ..] | ['\\', '\\', ..] | ['A'..<='Z' | 'a'..<='z', ':', '\\', ..])
-}
-
-///|
 /// Adds names to a path, with `/` between them. Windows also reads this separator.
 fn join(folder : String, names : String) -> String {
   "\{folder}/\{names}"
@@ -158,6 +151,16 @@ fn module_version(text : String) -> String? {
 }
 
 ///|
+/// True for the absolute path of a folder: `/a`, `C:\a` or `\\server\share`.
+/// Each script that looks for a program in the folders of a `PATH` keeps this
+/// copy of the two functions, and `scripts/test-scripts.mbtx` checks that the
+/// copies are equal.
+fn is_absolute(path : String) -> Bool {
+  path
+  is (['/', ..] | ['\\', '\\', ..] | ['A'..<='Z' | 'a'..<='z', ':', '\\', ..])
+}
+
+///|
 /// The folders of a `PATH`. The text of a folder that is not absolute is for the working directory, and a program
 /// there is not the one that the user means.
 fn path_folders(text : String, platform : @types.Platform) -> Array[String] {
@@ -171,6 +174,7 @@ fn path_folders(text : String, platform : @types.Platform) -> Array[String] {
   })
   .collect()
 }
+// End of the folders of a PATH.
 
 ///|
 /// A variable of the environment. Windows does not look at the case of the name.

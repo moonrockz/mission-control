@@ -89,6 +89,13 @@ contract, and its tests use a test double on the four targets. The suite
 `tests/extension-guests`. The guide [Extensions](extensions.md) is for a
 person who declares an extension.
 
+`kits/typescript` and `kits/scala` are the guest kits of the contract: source
+files in the language of a team, and no MoonBit module. The suite
+`tests/extension-kits-acceptance` runs the modules of their example extension,
+`kits/examples/release-notes`, through this host. `mise run
+test:extension-kits` builds the modules and runs the suite, because the build
+needs the tools of each language.
+
 ### `pkgs/numerics` (`moonrockz/numerics`)
 
 Pure four-target exact arbitrary-precision decimal arithmetic (`Decimal`,

@@ -987,6 +987,22 @@ fn PlanDraft::extension_uses(self : PlanDraft) -> Array[@packs.ExtensionUse] {
 }
 
 ///|
+/// One draft for each bundle when the rule plan of the draft uses an extension, and the
+/// draft itself when it has no use. `uses` are the uses of that rule plan. A rule plan has
+/// one call port for each extension and rule layer, and a guest can keep state between its
+/// calls. The server makes one rule plan for each bundle, so the command does the same
+/// here, and the two programs give the same findings for one workspace.
+fn PlanDraft::for_each_call_port(
+  self : PlanDraft,
+  uses : ArrayView[@packs.ExtensionUse],
+) -> Array[PlanDraft] {
+  if self.bundles.length() < 2 || uses.is_empty() {
+    return [self]
+  }
+  self.bundles.map(bundle => { ..self, bundles: [bundle], })
+}
+
+///|
 /// Computes the parent folder OS path of an OpenSpec bundle root (or `None`
 /// when `root_str` is not an OpenSpec bundle).
 fn openspec_parent_folder(
@@ -1169,24 +1185,7 @@ async fn prepare(
     )
     drafts.push({ bundles: [bundle], own, root_sources, sources, cli_sources, })
   }
-  // The merge of a rule plan is synchronous, so the command reads the file of each
-  // extension that a rule source names here, one time for the run.
-  let used : Array[@extension.ExtensionName] = []
-  for draft in drafts {
-    for use_ in draft.extension_uses() {
-      if !used.contains(use_.name) {
-        used.push(use_.name)
-      }
-    }
-  }
-  let extensions = run_extensions(
-    host,
-    loaded.config,
-    loaded.config_settings,
-    used,
-  )
-  let groups : Array[(Array[@okf.Bundle], @packs.RulePlan)] = []
-  for draft in drafts {
+  let merge_draft = (draft : PlanDraft, source : @packs.ExtensionSource) => {
     let { bundles, own, root_sources, sources, cli_sources, } = draft
     let bundle = bundles[0]
     let policy = @packs.PolicyLayer(
@@ -1218,16 +1217,44 @@ async fn prepare(
     )
     // The command keeps the findings of these bundles from this plan, so the plan calls an
     // extension only for their documents.
-    let plan = @packs.RulePlan::merge(
+    @packs.RulePlan::merge(
       [conformance_of(bundle), @okf.advisory()],
       policy,
       [layer, command_line],
       caller_facts~,
-      extensions=extensions.source(),
+      extensions=source,
       extension_uses=draft.extension_uses(),
       scope=bundles.map(item => item.label()),
     )
-    groups.push((bundles, plan))
+  }
+  // Only the merge knows the uses of a rule plan: a rule with an extension check that a
+  // layer turns off is no use of its extension. The merge is synchronous, and the read of
+  // a file is not. So a first merge without extensions gives the uses of each draft, and
+  // the command reads the file of each used extension here, one time for the run.
+  let used : Array[@extension.ExtensionName] = []
+  let split : Array[PlanDraft] = []
+  for draft in drafts {
+    let uses = if draft.extension_uses().is_empty() {
+      []
+    } else {
+      merge_draft(draft, @packs.ExtensionSource::none()).extension_uses()
+    }
+    for use_ in uses {
+      if !used.contains(use_.name) {
+        used.push(use_.name)
+      }
+    }
+    split.append(draft.for_each_call_port(uses[:]))
+  }
+  let extensions = run_extensions(
+    host,
+    loaded.config,
+    loaded.config_settings,
+    used,
+  )
+  let groups : Array[(Array[@okf.Bundle], @packs.RulePlan)] = []
+  for draft in split {
+    groups.push((draft.bundles, merge_draft(draft, extensions.source())))
   }
   { loaded, groups, problems, extension_warnings: extensions.warnings, }
 }

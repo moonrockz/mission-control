@@ -386,12 +386,37 @@ pub fn PatternClassifierBody::assertions(
 }
 
 ///|
-/// The body of a YAML `classify` rule: either a part pattern with assertions or
-/// a compiled Rego classifier module (TIER-1).
+/// The body of a classifier rule that asks an extension for its facts (KEY-1
+/// of the change `add-classifier-extensions`).
+#derive(Eq, Debug)
+pub struct ExtensionClassifierBody {
+  priv extension : @extension.ExtensionName
+  /// The rule pack of the rule, for the message of a failed call.
+  priv source : RegoClassifierSource
+}
+
+///|
+pub extend ExtensionClassifierBody with Eq::{equal, not_equal}
+
+///|
+pub extend ExtensionClassifierBody with @debug.Debug::{to_repr}
+
+///|
+/// The extension that the rule names.
+pub fn ExtensionClassifierBody::extension(
+  self : ExtensionClassifierBody,
+) -> @extension.ExtensionName {
+  self.extension
+}
+
+///|
+/// The body of a YAML `classify` rule: a part pattern with assertions, a
+/// compiled Rego classifier module (TIER-1), or the name of an extension.
 #derive(Eq, Debug)
 pub enum ClassifierBody {
   Pattern(PatternClassifierBody)
   Rego(CompiledRegoClassifier)
+  Extension(ExtensionClassifierBody)
 }
 
 ///|
@@ -447,7 +472,7 @@ pub fn ClassifierRule::compiled_rego(
 ) -> CompiledRegoClassifier? {
   match self.body {
     Rego(compiled) => Some(compiled)
-    Pattern(_) => None
+    Pattern(_) | Extension(_) => None
   }
 }
 
@@ -458,7 +483,19 @@ pub fn ClassifierRule::pattern_body(
 ) -> PatternClassifierBody? {
   match self.body {
     Pattern(b) => Some(b)
-    Rego(_) => None
+    Rego(_) | Extension(_) => None
+  }
+}
+
+///|
+/// The extension that this rule asks for its facts, when it has the key
+/// `extension`, else `None`.
+pub fn ClassifierRule::extension_name(
+  self : ClassifierRule,
+) -> @extension.ExtensionName? {
+  match self.body {
+    Extension(body) => Some(body.extension)
+    Pattern(_) | Rego(_) => None
   }
 }
 
@@ -497,13 +534,54 @@ fn parse_classifier_rule(
   let line = node.line()
   let entries = mapping(node, "classify")
   only_keys(entries, [
-    "name", "in", "match", "where", "ignore-case", "assert", "rego",
+    "name", "in", "match", "where", "ignore-case", "assert", "rego", "extension",
   ])
   let name = rule_name(require(entries, "name", line), "name")
   let name_str = name.to_string()
   let in_selector = match get(entries, "in") {
     Some(n) => Some(selector_doc_only(n, "in"))
     None => None
+  }
+  if get_with_line(entries, "extension") is Some((extension_line, node)) {
+    for conflict in ["match", "where", "ignore-case", "assert", "rego"] {
+      if get(entries, conflict) is Some(_) {
+        raise problem_at(
+          extension_line,
+          InvalidRuleKey(
+            name_str,
+            "extension",
+            "cannot be combined with `\{conflict}`",
+          ),
+        )
+      }
+    }
+    let value = match node {
+      Scalar(scalar, _, _) => scalar
+      _ =>
+        raise problem_at(
+          extension_line,
+          InvalidRuleKey(
+            name_str, "extension", "must be the name of an extension",
+          ),
+        )
+    }
+    let extension = @extension.ExtensionName(value) catch {
+      _ =>
+        raise problem_at(
+          extension_line,
+          InvalidRuleKey(
+            name_str,
+            "extension",
+            "`\{value}` is not an extension name: lower-case letters, digits and single hyphens, with a letter first",
+          ),
+        )
+    }
+    return {
+      name,
+      in_selector,
+      body: Extension({ extension, source: classifier_source, }),
+      line,
+    }
   }
   if get_with_line(entries, "rego") is Some((rego_line, rego_node)) {
     for conflict in ["match", "assert", "where", "ignore-case"] {
@@ -900,6 +978,9 @@ impl @view.Classifier for PackClassifier with fn classify(self, input) {
 /// to `(bundle, doc)` for `in:` document selection with effective status,
 /// bundle label, and asserted full-resource facts, and to `view_budget` when
 /// this rule is a Rego classifier.
+///
+/// A rule that names an extension gives no fact through this function,
+/// because only a rule plan has the call port of an extension.
 pub fn ClassifierRule::to_classifier(
   self : ClassifierRule,
   bundle? : @okf.Bundle,
@@ -920,6 +1001,7 @@ fn ClassifierRule::to_classifier_with_step_budget(
     RegoClassifierLimits::default(),
   ),
   step_budget? : PackStepBudget,
+  extension_call? : ExtensionCall,
 ) -> &@view.Classifier {
   let doc_context = match (bundle, doc) {
     (Some(b), Some(d)) => Some((b, d))
@@ -944,6 +1026,17 @@ fn ClassifierRule::to_classifier_with_step_budget(
         None => compiled.for_view(view_budget~)
       }
       (c.with_pack_budget(step_budget) : &@view.Classifier)
+    }
+    Extension(body) => {
+      let c : ExtensionClassifier = {
+        name: self.name,
+        in_selector: self.in_selector,
+        body,
+        doc_context,
+        limits: view_budget.limits(),
+        call: extension_call,
+      }
+      (c : &@view.Classifier)
     }
   }
 }

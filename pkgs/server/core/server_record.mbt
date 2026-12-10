@@ -39,7 +39,7 @@ pub(all) enum RecordDamage {
 /// Raised when a text is not a server record that this version can read.
 #derive(Eq, Debug)
 pub(all) suberror ServerRecordError {
-  /// The text is not a record of format 1.
+  /// The text is not a record of format 1 or 2.
   Damaged(RecordDamage)
   /// The record has a format that is newer than this version knows. A format
   /// above 2147483647 has the value 2147483647 here.
@@ -47,40 +47,57 @@ pub(all) suberror ServerRecordError {
 }
 
 ///|
-/// The format that `to_text` writes.
-let record_format : Int32 = 1
+/// The format that `to_text` writes. Format 2 puts the record in the wrapper
+/// form: `{"format":2,"record":{"Running":{...}}}`.
+let record_format : Int32 = 2
+
+///|
+/// The format that older versions wrote: a `"state"` field and flat fields.
+/// `of_text` still reads it, so that this version can find and stop a server
+/// that an older version started.
+let flat_record_format : Int32 = 1
 
 ///|
 /// The JSON text of the record. The text of a server that runs has its secret,
 /// so it must only go to the private file.
 pub fn ServerRecord::to_text(self : ServerRecord) -> String {
-  let fields : Map[String, Json] = { "format": ToJson::to_json(record_format) }
-  match self {
-    Running(port~, version~, secret~) => {
-      fields["state"] = "running"
-      fields["port"] = ToJson::to_json(port.to_int())
-      fields["version"] = version.to_json()
-      fields["secret"] = Json::string(secret.to_text())
-    }
+  let record : Json = match self {
+    Running(port~, version~, secret~) =>
+      Json::object(
+        Map([
+          (
+            "Running",
+            {
+              "port": ToJson::to_json(port.to_int()),
+              "version": version.to_json(),
+              "secret": Json::string(secret.to_text()),
+            },
+          ),
+        ]),
+      )
     Failed(at~, failure~) => {
-      fields["state"] = "failed"
-      fields["at"] = at.to_json()
-      match failure {
-        PortInUse(port) => {
-          fields["failure"] = "port_in_use"
-          fields["port"] = ToJson::to_json(port.to_int())
-        }
-        BadProjectFile(path~, message~) => {
-          fields["failure"] = "bad_project_file"
-          fields["path"] = Json::string(path)
-          fields["message"] = Json::string(message)
-        }
-        Other(message) => {
-          fields["failure"] = "other"
-          fields["message"] = Json::string(message)
-        }
+      let failure_json : Json = match failure {
+        PortInUse(port) =>
+          Json::object(Map([("PortInUse", ToJson::to_json(port.to_int()))]))
+        BadProjectFile(path~, message~) =>
+          Json::object(
+            Map([
+              (
+                "BadProjectFile",
+                { "path": Json::string(path), "message": Json::string(message) },
+              ),
+            ]),
+          )
+        Other(message) => Json::object(Map([("Other", Json::string(message))]))
       }
+      Json::object(
+        Map([("Failed", { "at": at.to_json(), "failure": failure_json })]),
+      )
     }
+  }
+  let fields : Map[String, Json] = {
+    "format": ToJson::to_json(record_format),
+    "record": record,
   }
   Json::object(fields).stringify()
 }
@@ -99,14 +116,47 @@ fn[T : @json.FromJson] record_field(
 }
 
 ///|
-fn record_port(fields : Map[String, Json]) -> Port raise ServerRecordError {
-  Port::Port(record_field(fields, "port")) catch {
+fn record_port_json(json : Json) -> Port raise ServerRecordError {
+  let value : Int32 = @json.from_json(json) catch {
+    _ => raise Damaged(BadField("port"))
+  }
+  Port::Port(value) catch {
     _ => raise Damaged(BadField("port"))
   }
 }
 
 ///|
+fn record_port(fields : Map[String, Json]) -> Port raise ServerRecordError {
+  guard fields.get("port") is Some(json) else {
+    raise Damaged(BadField("port"))
+  }
+  record_port_json(json)
+}
+
+///|
 fn record_failure(
+  fields : Map[String, Json],
+) -> StartFailure raise ServerRecordError {
+  guard fields.get("failure") is Some(Object(wrapper)) && wrapper.length() == 1 else {
+    raise Damaged(BadField("failure"))
+  }
+  if wrapper.get("PortInUse") is Some(port_json) {
+    PortInUse(record_port_json(port_json))
+  } else if wrapper.get("BadProjectFile") is Some(Object(bad)) {
+    BadProjectFile(
+      path=record_field(bad, "path"),
+      message=record_field(bad, "message"),
+    )
+  } else if wrapper.get("Other") is Some(String(message)) {
+    Other(message)
+  } else {
+    raise Damaged(BadField("failure"))
+  }
+}
+
+///|
+/// Reads the failure of a record of format 1.
+fn flat_record_failure(
   fields : Map[String, Json],
 ) -> StartFailure raise ServerRecordError {
   let failure : String = record_field(fields, "failure")
@@ -123,19 +173,11 @@ fn record_failure(
 }
 
 ///|
-/// Reads the text that `to_text` gives. Unknown fields are ignored.
-///
-/// The format number is read first: a whole number above 1 raises `NewerFormat`,
-/// whatever the other fields are. Each other fault raises `Damaged`.
-pub fn ServerRecord::of_text(
-  text : String,
+/// Reads a record of format 1, where a `"state"` field names the case and the
+/// other fields are beside it.
+fn flat_record(
+  fields : Map[String, Json],
 ) -> ServerRecord raise ServerRecordError {
-  let json = @json.parse(text) catch { _ => raise Damaged(NotJson) }
-  guard json is Object(fields) else { raise Damaged(NotObject) }
-  let { format, } : SavedFormat = @json.from_json(json) catch {
-    _ => raise Damaged(BadField("format"))
-  }
-  guard format <= record_format else { raise NewerFormat(format) }
   let state : String = record_field(fields, "state")
   match state {
     "running" => {
@@ -148,9 +190,56 @@ pub fn ServerRecord::of_text(
     }
     "failed" => {
       let at : @app.UnixMillis = record_field(fields, "at")
-      Failed(at~, failure=record_failure(fields))
+      Failed(at~, failure=flat_record_failure(fields))
     }
     _ => raise Damaged(BadField("state"))
+  }
+}
+
+///|
+/// Reads a record of format 2, where the case is a wrapper object.
+fn wrapped_record(
+  fields : Map[String, Json],
+) -> ServerRecord raise ServerRecordError {
+  guard fields.get("record") is Some(Object(wrapper)) && wrapper.length() == 1 else {
+    raise Damaged(BadField("record"))
+  }
+  if wrapper.get("Running") is Some(Object(running)) {
+    let port = record_port(running)
+    let version : @contracts.Version = record_field(running, "version")
+    guard Secret::of_text(record_field(running, "secret")) is Some(secret) else {
+      raise Damaged(BadField("secret"))
+    }
+    Running(port~, version~, secret~)
+  } else if wrapper.get("Failed") is Some(Object(failed)) {
+    let at : @app.UnixMillis = record_field(failed, "at")
+    Failed(at~, failure=record_failure(failed))
+  } else {
+    raise Damaged(BadField("record"))
+  }
+}
+
+///|
+/// Reads the text that `to_text` gives, or a record of format 1 that an older
+/// version wrote. Unknown fields are ignored.
+///
+/// The format number is read first: a whole number above 2 raises `NewerFormat`,
+/// whatever the other fields are. Each other fault raises `Damaged`. Format 1
+/// needs the `"state"` field and format 2 needs the `"record"` field; neither
+/// reads the field of the other.
+pub fn ServerRecord::of_text(
+  text : String,
+) -> ServerRecord raise ServerRecordError {
+  let json = @json.parse(text) catch { _ => raise Damaged(NotJson) }
+  guard json is Object(fields) else { raise Damaged(NotObject) }
+  let { format, } : SavedFormat = @json.from_json(json) catch {
+    _ => raise Damaged(BadField("format"))
+  }
+  guard format <= record_format else { raise NewerFormat(format) }
+  if format == flat_record_format {
+    flat_record(fields)
+  } else {
+    wrapped_record(fields)
   }
 }
 

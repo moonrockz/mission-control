@@ -57,6 +57,8 @@ fn project_document_fields(doc : @okf.Document) -> @value.Value {
 }
 
 ///|
+/// External format: OPA Rego policy input (`okf/rego-rules`).
+/// Encodes a document's kind tag for `input.documents[_].kind`.
 fn doc_kind_label(kind : @okf.DocKind) -> String {
   match kind {
     RootIndex => "root_index"
@@ -68,6 +70,8 @@ fn doc_kind_label(kind : @okf.DocKind) -> String {
 }
 
 ///|
+/// External format: OPA Rego policy input (`okf/rego-rules`).
+/// Projects a link edge with the `"kind"` field expected by OKF Rego rules.
 fn project_edge(edge : @okf.Edge) -> @value.Value {
   let (to_bundle, to_path, kind) : (@value.Value, @value.Value, String) = match
     edge.target {
@@ -229,8 +233,10 @@ fn project_knowledge(
 }
 
 ///|
-/// Projects a `ValidationContext` into a deterministic immutable Rego `input`
-/// document (`documents`, `bundles`, `links`). When `bundle_scope` is given,
+/// Projects a `ValidationContext` into a deterministic immutable OPA Rego
+/// policy input document (`documents`, `bundles`, `links`). External format:
+/// OPA Rego policy input (`okf/rego-rules`), whose `"kind"` and `"type"` fields
+/// follow the Rego rule input contract. When `bundle_scope` is given,
 /// `documents` contains only documents from that bundle.
 pub fn rego_input_of_context(
   ctx : @okf.ValidationContext,

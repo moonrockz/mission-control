@@ -1161,3 +1161,136 @@ test "law: projects.toml rejects local datetimes, duplicate anchors, dual/missin
   }
   assert_true(newer_ok, msg="expected NewerFormat(2)")
 }
+
+///|
+#derive(Debug)
+priv struct UnionWireInput {
+  tag : UInt32
+  num : UInt32
+}
+
+///|
+impl @quickcheck.Arbitrary for UnionWireInput with fn arbitrary(size, state) {
+  {
+    tag: @quickcheck.Arbitrary::arbitrary(size, state),
+    num: @quickcheck.Arbitrary::arbitrary(size, state),
+  }
+}
+
+///|
+impl @shrink.Shrink for UnionWireInput with fn shrink(self) {
+  @shrink.Shrink::shrink((self.tag, self.num)).map(p => { tag: p.0, num: p.1, })
+}
+
+///|
+fn[T : ToJson + @json.FromJson] json_round_trip(value : T) -> T raise {
+  @json.from_json(@json.parse(@json.to_json(value).stringify()))
+}
+
+///|
+test "law: wrapper-encoded contract unions round-trip losslessly via JSON" {
+  @expect.for_all(
+    (input : UnionWireInput) => {
+      let ws_id = @app.WorkspaceId::WorkspaceId("urn:mc:ws:demo-11223344")
+      let src_id = @app.SourceId::SourceId("urn:mc:src:org-kb-33333333")
+      let n = (input.num % 10000U).reinterpret_as_int()
+      let limit : @app.DiscoveryLimit = match pick(input.tag, 3) {
+        0 => Folders(n)
+        1 => Depth(n)
+        _ => Names(n)
+      }
+      let bundle_kind : @app.BundleKind = match pick(input.tag, 2) {
+        0 => Okf(version="0.3")
+        _ => Folder
+      }
+      let container : @app.BundleContainer = match pick(input.tag, 2) {
+        0 => Workspace
+        _ => Mount(src_id)
+      }
+      let location : @app.BundleLocation = match pick(input.tag, 2) {
+        0 => Root
+        _ => Subpath(@app.TreePath::TreePath("kb/sub-\{n}"))
+      }
+      let bundle_status : @app.BundleStatus = match pick(input.tag, 3) {
+        0 => Available
+        1 => EscapesContainer
+        _ => Unavailable("err-\{n}")
+      }
+      let role : @app.WireArtifactRole = match pick(input.tag, 6) {
+        0 => Proposal
+        1 => Design
+        2 => SpecDelta
+        3 => Tasks
+        4 => MainSpec
+        _ => Custom("custom-\{n}")
+      }
+      let intent_status : @app.WireIntentStatus = match pick(input.tag, 4) {
+        0 => Active
+        1 => ReadyToVerify
+        2 => Archived
+        _ => Blocked("blocked-\{n}")
+      }
+      let runtime : @app.InstanceRuntimeState = match pick(input.tag, 3) {
+        0 =>
+          Running(
+            version=@contracts.version(),
+            address="http://127.0.0.1:3090",
+            total_views=@app.ViewCount::ViewCount(n),
+            browser_views=@app.ViewCount::zero(),
+            desktop_views=@app.ViewCount::ViewCount(n),
+          )
+        1 => Silent
+        _ => NewerFormat(2 + n % 5)
+      }
+      let target : @app.AddedTarget = match pick(input.tag, 2) {
+        0 => WorkspaceRoot(ws_id)
+        _ => RepositoryOnly
+      }
+      let unavail : @app.UnavailableReason = match pick(input.tag, 5) {
+        0 => StoreMissing
+        1 => BackendNotKnown(@app.BackendId::BackendId("jj"))
+        2 => ToolMissing
+        3 => TimedOut
+        _ => Failed("fail-\{n}")
+      }
+      let set_err : @app.WorkspaceSetError = match pick(input.tag, 3) {
+        0 => NoWorkspace
+        1 => DuplicateWorkspace(ws_id)
+        _ => DefaultNotMember(ws_id)
+      }
+      @expect.expect_all(s => {
+        s.expect(json_round_trip(limit), label="DiscoveryLimit").to_equal(limit)
+        s
+        .expect(json_round_trip(bundle_kind), label="BundleKind")
+        .to_equal(bundle_kind)
+        s
+        .expect(json_round_trip(container), label="BundleContainer")
+        .to_equal(container)
+        s
+        .expect(json_round_trip(location), label="BundleLocation")
+        .to_equal(location)
+        s
+        .expect(json_round_trip(bundle_status), label="BundleStatus")
+        .to_equal(bundle_status)
+        s.expect(json_round_trip(role), label="WireArtifactRole").to_equal(role)
+        s
+        .expect(json_round_trip(intent_status), label="WireIntentStatus")
+        .to_equal(intent_status)
+        s
+        .expect(json_round_trip(runtime), label="InstanceRuntimeState")
+        .to_equal(runtime)
+        s.expect(json_round_trip(target), label="AddedTarget").to_equal(target)
+        s
+        .expect(json_round_trip(unavail), label="UnavailableReason")
+        .to_equal(unavail)
+        s
+        .expect(json_round_trip(set_err), label="WorkspaceSetError")
+        .to_equal(set_err)
+      })
+    },
+    count=150,
+    max_size=16,
+    max_shrinks=100,
+    seed=8505,
+  )
+}

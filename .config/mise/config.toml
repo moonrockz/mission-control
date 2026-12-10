@@ -280,7 +280,7 @@ description = "Sync the dedicated orphan factory-ledger branch with the remote (
 run = "moon run -q apps/tools -- factory sync"
 
 [tasks.check]
-description = "Run lint, validate, test, test:launch, test:rego-wasm and build"
+description = "Run lint, validate, test, test:launch, test:rego-wasm, test:extension-kits and build"
 run = "moonx scripts/check.mbtx"
 
 [tasks.clean]
@@ -402,6 +402,20 @@ description = "Run Rego policy modules in the OPA SDKs for npm and Java (args: n
 # and `windows` with `x86_64` and `aarch64`.
 tools = { "github:WebAssembly/binaryen" = { version = "126", version_prefix = "version_" }, java = "microsoft-25.0.5.1" }
 run = "moonx scripts/rego-wasm.mbtx"
+
+[tasks."extension:kits"]
+description = "Build the example extension of each guest kit: _build/extension-kits/release-notes-<language>.wasm"
+# Only the two tasks of the guest kits need these tools, so the other CI jobs do not install them.
+# `github:extism/js-pdk` is the tool `extism-js`, which needs `wasm-merge` and `wasm-opt` of Binaryen.
+# Each pin has a build for Linux, macOS and Windows, on x64 and on ARM64 (CODING_STANDARDS.md,
+# section 6). For the JDK, see `test:rego-wasm`. Change a pin in both tasks.
+tools = { "github:extism/js-pdk" = "1.7.0", scala-cli = "1.19.0", "npm:typescript" = "5.9.3", "github:WebAssembly/binaryen" = { version = "126", version_prefix = "version_" }, java = "microsoft-25.0.5.1" }
+run = "moonx scripts/extension-kits.mbtx build"
+
+[tasks."test:extension-kits"]
+description = "Test the guest kits, build their example extension and run each module through the host"
+tools = { "github:extism/js-pdk" = "1.7.0", scala-cli = "1.19.0", "npm:typescript" = "5.9.3", "github:WebAssembly/binaryen" = { version = "126", version_prefix = "version_" }, java = "microsoft-25.0.5.1" }
+run = "moonx scripts/extension-kits.mbtx test"
 
 [tasks."bench:server"]
 description = "Run the server analysis phase-timing benchmark (args: native|wasm, --json; default: native)"

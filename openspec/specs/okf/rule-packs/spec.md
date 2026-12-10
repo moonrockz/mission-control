@@ -190,7 +190,7 @@ WHERE a fact that a rule counts is about the full resource of a document, is not
 - **THEN** each selector selects the documents that it selected before this change
 
 ### Requirement: Part selectors of a rule
-WHERE the selector of a pack rule has the key `part` with a mapping of facts, the library SHALL select, in each document that matches the other keys of the selector, each part that has every one of those facts among the facts that the rule counts. Each finding of the rule SHALL have the path of the document and the key of the part. A finding SHALL have the line where the part starts when the part has a range of text, and SHALL have no line when the part has a selector in a named scheme.
+WHERE the selector of a pack rule has the key `part` with a mapping of facts, the library SHALL select, in each document that matches the other keys of the selector, each part that has every one of those facts among the facts that the rule counts. Each finding of the rule SHALL have the path of the document and the key of the part.
 
 #### Scenario: Requirements of spec deltas
 - **WHEN** a rule has `select: { type: Spec Delta, part: { type: Requirement } }` and a spec delta has two parts of the type `Requirement`
@@ -220,11 +220,15 @@ WHEN a pack rule has `parts: { of: FACTS, min: N, max: M }`, the library SHALL c
 - **THEN** the rule reports one finding for that runbook
 
 ### Requirement: Checks of a rule with a part selector
-IF a pack rule has a part selector and a check that cannot read a part, THEN the parse SHALL raise a typed error that names the rule and the check. The check `parts` SHALL read a part and SHALL read a document.
+IF a pack rule has a part selector and a check that cannot read a part, THEN the parse SHALL raise a typed error that names the rule and the check. The check `parts` SHALL read a part and SHALL read a document. The check `extension` SHALL read a part and SHALL read a document.
 
 #### Scenario: Unique check on parts
 - **WHEN** a rule has `select: { part: { type: Requirement } }` and `unique: title`
 - **THEN** the parse raises an error that names the rule and `unique`
+
+#### Scenario: Extension check on parts
+- **WHEN** a rule has `select: { type: Release Note, part: { type: Fix } }` and `extension: team-checks`
+- **THEN** the pack parses, and each part of the type `Fix` in a release note is a target of the rule
 
 ### Requirement: Trusted facts of a rule
 The library SHALL give each rule one set of facts that the rule counts, and SHALL read each fact for the selector and for each check of the rule only from that set. A rule without the permit SHALL count a fact only with an origin that the layer of the rule trusts: the resource itself, built-in code, the layer that defines the rule, and each layer above that layer. The order of the layers SHALL be the policy root, then the bundle layer of a bundle, then the command line.
@@ -590,3 +594,18 @@ WHEN a call of an extension ends with the stop cause, the library SHALL use no r
 #### Scenario: Port that is not stopped
 - **WHEN** three calls of a call port end with a limit and each other call gives a reply
 - **THEN** the report has no `extension-stopped` finding
+
+### Requirement: Line of a finding on a part
+A finding of a rule with a part selector SHALL have the line where its part starts WHEN the part has a range of text, or a line of that part WHEN an extension check gives that line. A finding of such a rule SHALL have no line WHEN its part has a selector in a named scheme.
+
+#### Scenario: Line where a requirement starts
+- **WHEN** a rule with the check `parts` reports the requirement `Score floor`, whose part starts on line 12 and ends on line 20
+- **THEN** the finding has the line 12
+
+#### Scenario: Line that an extension check gives
+- **WHEN** an extension check gives a finding object with `"part": "0.0"` and `"line": 8`, and the part `0.0` has the lines 6 to 9
+- **THEN** the finding has the part `0.0` and the line 8
+
+#### Scenario: Line outside the part
+- **WHEN** an extension check gives a finding object with `"part": "0.0"` and `"line": 12`, and the part `0.0` has the lines 6 to 9
+- **THEN** the rule reports no finding of that reply

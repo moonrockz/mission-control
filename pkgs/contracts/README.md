@@ -91,15 +91,12 @@ from JSON uses the same rules:
 | `RevisionId` | 40 or 64 lower-case hexadecimal digits | `"0123456789abcdef..."` |
 | `UnixMillis` | Milliseconds since 1970, from 0 | `"1764720000000"` |
 
-The JSON form of a unit enum is its name in lower case, such as `"desktop"` or
-`"already_listed"`. A payload enum is encoded as a tagged JSON object with a
-`"kind"` discriminator field, such as `{"kind": "on_line", "line": "main",
-"revision": "..."}` or `{"kind": "populated", "set": ...}`. A field without a
-value is absent. When a value is read, the field can also be `null`.
-
-These two enum forms are the old encoding, and the types here still use it. Do
-not use it for a new type. `CODING_STANDARDS.md` at the root of the repository
-gives the encoding for new code: an object with the constructor name as its one
-key, such as `{"OnLine": {"line": "main", "revision": "..."}}`, and the
-constructor name in a string for a case without a payload, such as
-`"Archived"`.
+A discriminated union uses the wrapper-object encoding from the union encoding
+rule in `CODING_STANDARDS.md`: a variant with a payload is a single-key JSON
+object whose key is the exact MoonBit constructor name and whose value is the
+payload, such as `{"OnLine": {"line": "main", "revision": "..."}}` or
+`{"Populated": ...}`; a variant without a payload is a JSON string with the
+exact MoonBit constructor name, such as `"Desktop"`, `"AlreadyListed"`, or
+`"Unversioned"`. Union payloads carry no `"kind"`, `"type"`, or `"state"`
+discriminator field. A field without a value is absent. When a value is read,
+the field can also be `null`.

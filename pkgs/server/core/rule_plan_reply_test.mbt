@@ -2066,3 +2066,159 @@ test "PolicyRoot non-document deduplication preserves bundle's own failing pack 
     }),
   )
 }
+
+///|
+/// A call port of the check of the example that gives one fixed reply.
+priv struct RpCheckPort {
+  reply : String
+}
+
+///|
+impl @extension.ExtensionPort for RpCheckPort with fn call(self, _, _) {
+  @utf8.encode(self.reply)
+}
+
+///|
+impl @extension.ExtensionPort for RpCheckPort with fn stop_reason(_) {
+  None
+}
+
+///|
+test "Findings now of a rule: points of a finding of an extension check" {
+  let ws_id = rp_ws()
+  let pack_yaml =
+    #|pack: team-notes
+    #|classify:
+    #|  - name: release-note-fixes
+    #|    in: { type: Release Note }
+    #|    match: { kind: paragraph }
+    #|    assert: { type: Fix }
+    #|rules:
+    #|  - name: release-note-fix-has-ticket
+    #|    severity: warn
+    #|    weight: "8"
+    #|    select: { type: Release Note, part: { type: Fix } }
+    #|    extension: team-checks
+    #|
+  let cfg_toml =
+    #|[kb]
+    #|use = ["rules/notes.yaml"]
+    #|overridable = ["release-note-fix-has-ticket"]
+    #|
+  guard @core.parse_committed_project_kb_settings([
+      ("mission-control.toml", cfg_toml),
+    ])
+    is Loaded(settings=root_settings, ..) else {
+    fail("expected config load")
+  }
+  let policy = @core.build_server_policy_layer(
+    root_settings,
+    openspec=@openspec.OpenSpecProfile(),
+    dictionary=@core.DictionaryProfile(findings=[], audited_paths=[]),
+    ordered_root_sources=[
+      PackSource(
+        @packs.PackLoad::read(rp_origin("rules/notes.yaml"), pack_yaml),
+      ),
+    ],
+  )
+  // The check gives the first fix two findings that differ only in their points, the
+  // second fix a finding with no points, and the third fix a finding with 6 points.
+  let port = RpCheckPort::{
+    reply: "{\"findings\":[{\"part\":\"0.0\",\"message\":\"a\",\"points\":\"2\"},{\"part\":\"0.0\",\"message\":\"a\",\"points\":\"1\"},{\"part\":\"0.1\",\"message\":\"b\"},{\"part\":\"0.2\",\"message\":\"c\",\"points\":\"6\"}]}",
+  }
+  let extensions = @packs.ExtensionSource(() => {
+    @extension.ExtensionSet(_ => Some(Loaded(port)))
+  })
+  let rule_sets = [@okf.okf_v03_conformance(), @okf.advisory()]
+  let root_plan = @packs.RulePlan::merge(rule_sets, policy, [], extensions~)
+  let note = "---\ntype: Release Note\ntitle: Release\ndescription: A release\n---\n## Fixes\n\nPAY-1042 No crash on start.\n\nFaster start of the app.\n\nFaster export.\n"
+  let b_notes = rp_load_bundle("notes", [
+    ("notes/index.md", "---\nokf_version: \"0.3\"\n---\n# Notes\n"),
+    ("notes/releases/1.5.md", note),
+  ])
+  // The bundle `design` sets the weight of the rule to 4.
+  let b_design = rp_load_bundle("design", [
+    (
+      "design/index.md", "---\nokf_version: \"0.3\"\nx-mission-control:\n  weight:\n    release-note-fix-has-ticket: \"4\"\n---\n# Design\n",
+    ),
+    ("design/releases/1.5.md", note),
+  ])
+  let (design_own, _) = @packs.KbSettings::of_bundle(b_design)
+  let design_plan = @packs.RulePlan::merge(
+    rule_sets,
+    policy,
+    [
+      @packs.Layer::bundle(
+        b_design.label(),
+        weights=design_own.weights[:],
+        provenance=design_own.origins[:],
+      ),
+    ],
+    extensions~,
+  )
+  let bundle_inputs : Array[@core.RulePlanBundleInput] = [
+    @core.RulePlanBundleInput(
+      root_rel="design",
+      source=@core.workspace_bundle_source_id(ws_id, "design"),
+      bundle=b_design,
+      plan=design_plan,
+      has_layer=true,
+      own_settings=design_own,
+    ),
+    @core.RulePlanBundleInput(
+      root_rel="notes",
+      source=@core.workspace_bundle_source_id(ws_id, "notes"),
+      bundle=b_notes,
+      plan=root_plan,
+      has_layer=false,
+    ),
+  ]
+  let root_files : Array[@core.PolicyFileInput] = [
+    Read(
+      path="rules/notes.yaml",
+      is_rego=false,
+      raw_text=pack_yaml,
+      admission_refusal=None,
+      fixtures=[],
+      companion_rego_test=Absent,
+    ),
+  ]
+  let reply = rp_expect_plan(
+    @core.build_workspace_rule_plan(
+      workspace=ws_id,
+      scope=PolicyRoot,
+      root=@core.RulePlanRootInput(
+        plan=root_plan,
+        settings=root_settings,
+        file_inputs=ReadOnlyArray::from_array(root_files),
+      ),
+      bundles=ReadOnlyArray::from_array(bundle_inputs),
+      gates=rp_empty_gates(),
+    ),
+  )
+  let rule = rp_find_rule(reply, "release-note-fix-has-ticket")
+  let found : Array[(String, Int32, String, String)] = rule.findings
+    .iter()
+    .map(finding => {
+      let path = match finding.subject {
+        Document(path~) => path
+        _ => "not a document"
+      }
+      (path, finding.line.unwrap_or(0), finding.message, "\{finding.points}")
+    })
+    .collect()
+  // A finding has the points of its check, or the weight of its rule in its bundle when
+  // the check gives no points or more points. These are its points in a scorecard (the
+  // tests "Scoring rules" of `moonrockz/okf/scoring`). Two findings that differ only in
+  // their points are in the order of their points.
+  assert_eq(found, [
+    ("design/releases/1.5.md", 8, "a", "1"),
+    ("design/releases/1.5.md", 8, "a", "2"),
+    ("design/releases/1.5.md", 10, "b", "4"),
+    ("design/releases/1.5.md", 12, "c", "4"),
+    ("notes/releases/1.5.md", 8, "a", "1"),
+    ("notes/releases/1.5.md", 8, "a", "2"),
+    ("notes/releases/1.5.md", 10, "b", "8"),
+    ("notes/releases/1.5.md", 12, "c", "6"),
+  ])
+}

@@ -21,6 +21,8 @@ pub fn default_formula_lines() -> ReadOnlyArray[FormulaLine]
 
 pub fn default_grade_bands() -> ReadOnlyArray[GradeBand]
 
+pub fn finding_points(@packs.PlannedRule, @okf.Finding) -> @okf.Points
+
 pub fn members_of(ContainerRef, ArrayView[@view.ResourceView]) -> Array[@view.ResourceView]
 
 pub fn score_container(Rubric, ContainerRef, ArrayView[Scorecard], ArrayView[@okf.Finding], ArrayView[RuleProblem]) -> Scorecard raise ScoringError

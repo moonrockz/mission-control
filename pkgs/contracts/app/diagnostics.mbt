@@ -326,12 +326,12 @@ pub(all) enum DiagnosticSource {
 ///|
 fn DiagnosticSource::json_name(self : DiagnosticSource) -> String {
   match self {
-    ServerLifecycle => "server_lifecycle"
-    RpcCommand => "rpc_command"
-    ServerEvent => "server_event"
-    AuthSession => "auth_session"
-    ClientAction => "client_action"
-    ClientConnection => "client_connection"
+    ServerLifecycle => "ServerLifecycle"
+    RpcCommand => "RpcCommand"
+    ServerEvent => "ServerEvent"
+    AuthSession => "AuthSession"
+    ClientAction => "ClientAction"
+    ClientConnection => "ClientConnection"
   }
 }
 
@@ -372,9 +372,9 @@ pub(all) enum DiagnosticSeverity {
 ///|
 fn DiagnosticSeverity::json_name(self : DiagnosticSeverity) -> String {
   match self {
-    Info => "info"
-    Warn => "warn"
-    Error => "error"
+    Info => "Info"
+    Warn => "Warn"
+    Error => "Error"
   }
 }
 

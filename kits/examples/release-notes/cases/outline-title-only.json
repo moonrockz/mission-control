@@ -1,0 +1,39 @@
+{
+  "export": "outline_v1",
+  "request": {
+    "media_type": "text/x-team-notes",
+    "text": "Fixes\n\nKnown problems\n"
+  },
+  "reply": {
+    "parts": [
+      {
+        "kind": {
+          "Section": {
+            "level": 1
+          }
+        },
+        "title": "Fixes",
+        "selector": {
+          "TextSpan": {
+            "start": 0,
+            "end": 5
+          }
+        }
+      },
+      {
+        "kind": {
+          "Section": {
+            "level": 1
+          }
+        },
+        "title": "Known problems",
+        "selector": {
+          "TextSpan": {
+            "start": 7,
+            "end": 21
+          }
+        }
+      }
+    ]
+  }
+}

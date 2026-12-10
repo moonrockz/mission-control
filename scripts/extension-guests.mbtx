@@ -5,6 +5,7 @@ import {
   "moonbitlang/async@0.22.10/process",
   "moonbitlang/async@0.22.10/stdio",
   "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
   "moonrockz/expect@0.7.0",
 }
@@ -22,9 +23,15 @@ import {
 /// of the guest names. `--check` compares with the committed file and writes
 /// nothing.
 ///
+/// `--smoke-project <folder>` writes the project of the release check into a
+/// folder: the module of the guest `team_facts`, the rule pack of the example
+/// and two release notes. The Release workflow runs `mission-control kb
+/// validate` in that project with the program of each archive for Linux and
+/// macOS, so a release has run a real module before the publication.
+///
 /// Usage: `mise run extension:guests` and
 /// `mise run validate:extension-guests`, or
-/// `moonx scripts/extension-guests.mbtx [--check]`.
+/// `moonx scripts/extension-guests.mbtx [--check | --smoke-project <folder>]`.
 
 ///|
 /// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
@@ -49,7 +56,7 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 // End of the exit codes.
 
 ///|
-let usage : String = "Usage: extension-guests.mbtx [--check]"
+let usage : String = "Usage: extension-guests.mbtx [--check | --smoke-project <folder>]"
 
 ///|
 /// The folder with the guest packages, in the repository.
@@ -66,11 +73,41 @@ let output_path : String = "tests/resource-extism-acceptance/guests.generated.mb
 ///|
 /// The guest packages, in the order of their names. `guest` is not in the
 /// list: it is the library that each guest uses, and it makes no module.
-let guests : ReadOnlyArray[String] = ["facts", "launch", "notes", "team_notes"]
+let guests : ReadOnlyArray[String] = [
+  "facts", "launch", "notes", "team_checks", "team_facts", "team_notes",
+]
 
 ///|
 /// The number of Base64 characters in one line of the generated file.
 const LINE_LENGTH : Int32 = 76
+
+///|
+/// The folder into which the script writes the project of the release check.
+/// Its text is not empty and does not start with `-`, so it is not an option
+/// of the command line.
+#derive(Eq, Debug)
+struct SmokeFolder {
+  text : String
+}
+
+///|
+/// The folder of an argument. It is `None` for an empty text and for a text
+/// that starts with `-`.
+fn SmokeFolder::parse(text : String) -> SmokeFolder? {
+  guard !text.is_empty() && !text.has_prefix("-") else { return None }
+  Some({ text, })
+}
+
+///|
+/// The path of a file of the project in the folder.
+fn SmokeFolder::path_of(self : SmokeFolder, file : String) -> String {
+  "\{self.text}/\{file}"
+}
+
+///|
+impl Show for SmokeFolder with fn output(self, logger) {
+  logger.write_string(self.text)
+}
 
 ///|
 /// What the script does with the generated file.
@@ -80,6 +117,8 @@ enum Mode {
   Write
   /// Compare with the committed file and write nothing.
   Check
+  /// Write the project of the release check into this folder.
+  SmokeProject(SmokeFolder)
 }
 
 ///|
@@ -89,6 +128,7 @@ fn Mode::parse(args : ArrayView[String]) -> Mode? {
   match args {
     [] => Some(Write)
     ["--check"] => Some(Check)
+    ["--smoke-project", folder] => SmokeFolder::parse(folder).map(folder => SmokeProject(folder))
     _ => None
   }
 }
@@ -186,27 +226,105 @@ fn generated_source(modules : ArrayView[(String, Bytes)]) -> String {
 }
 
 ///|
+/// The guest whose module the project of the release check has.
+let smoke_guest : String = "team_facts"
+
+///|
+/// The path of the module in the project of the release check.
+let smoke_module : String = "extensions/team-facts.wasm"
+
+///|
+/// The text files of the project of the release check, with their paths in
+/// the project. The rule pack is the rule pack of the example of
+/// `docs/guides/extensions.md`. The release note 1.4 names a ticket and the
+/// release note 1.5 names none. A program that runs the module thus reports
+/// `note-needs-fix` for 1.5 and nothing for 1.4, and a program that does not
+/// run it reports a different set of findings.
+let smoke_files : ReadOnlyArray[(String, String)] = [
+  (
+    "mission-control.toml",
+    "[kb]\nuse = [\"./rules/notes.yaml\"]\n\n[kb.extensions.team-facts]\nfile = \"extensions/team-facts.wasm\"\n",
+  ),
+  (
+    "rules/notes.yaml",
+    "pack: team-notes\nclassify:\n  - name: release-note-fixes\n    in: { type: Release Note }\n    extension: team-facts\nrules:\n  - name: note-needs-fix\n    severity: error\n    select: { type: Release Note }\n    parts: { of: { type: Fix }, min: 1 }\n",
+  ),
+  (
+    "docs/index.md",
+    "---\nokf_version: \"0.3\"\ntitle: Notes\ndescription: Release notes\n---\n* [Release 1.4](/releases/1.4.md) - Release 1.4\n* [Release 1.5](/releases/1.5.md) - Release 1.5\n",
+  ),
+  (
+    "docs/releases/1.4.md",
+    "---\ntype: Release Note\ntitle: Release 1.4\ndescription: Release 1.4\n---\n## Fixes\n\nPAY-1042 No crash on start.\n",
+  ),
+  (
+    "docs/releases/1.5.md",
+    "---\ntype: Release Note\ntitle: Release 1.5\ndescription: Release 1.5\n---\n## Fixes\n\nSometimes no crash on start.\n",
+  ),
+]
+
+///|
+/// The folder of a path in the project of the release check, or `None` for a
+/// file at the root of the project.
+fn parent_folder(path : String) -> String? {
+  match path.rev_find("/") {
+    Some(at) => Some(path[:at].to_owned())
+    None => None
+  }
+}
+
+///|
+/// Build one guest and give its module.
+async fn build_guest(guest : String) -> Bytes? {
+  run_or_fail("moon", build_args(guest))
+  let path = module_path(guest)
+  let bytes = @fs.read_file(path).binary() catch {
+    error => {
+      fail_with("Cannot read \{path}: \{error}")
+      return None
+    }
+  }
+  if bytes.length() == 0 {
+    fail_with("\{path} is empty.")
+    return None
+  }
+  Some(bytes)
+}
+
+///|
+/// Write the project of the release check into `folder`.
+async fn write_smoke_project(folder : SmokeFolder) -> Unit {
+  println("📦 Building the guest of the release check...")
+  guard build_guest(smoke_guest) is Some(module_) else { return }
+  let write = async fn(path : String, bytes : Bytes) {
+    let target = folder.path_of(path)
+    if parent_folder(target) is Some(parent) {
+      @fs.mkdir(parent, recursive=true, allow_exist=true)
+    }
+    @fs.write_file(target, bytes, create_mode=CreateOrTruncate)
+  }
+  for file in smoke_files {
+    write(file.0, @utf8.encode(file.1))
+  }
+  write(smoke_module, module_)
+  println("✅ The project of the release check is in \{folder}")
+}
+
+///|
 async fn main {
   guard Mode::parse(@env.args()[1:]) is Some(mode) else {
     eprintln(usage)
     ExitCode::Usage.exit()
     return
   }
+  if mode is SmokeProject(folder) {
+    write_smoke_project(folder)
+    return
+  }
   println("📦 Building the guests of the extension host tests...")
   let modules : Array[(String, Bytes)] = []
   for guest in guests {
-    run_or_fail("moon", build_args(guest))
-    let path = module_path(guest)
-    let bytes = @fs.read_file(path).binary() catch {
-      error => {
-        fail_with("Cannot read \{path}: \{error}")
-        return
-      }
-    }
-    if bytes.length() == 0 {
-      fail_with("\{path} is empty.")
-      return
-    }
+    guard build_guest(guest) is Some(bytes) else { return }
     modules.push((guest, bytes))
   }
   let work_dir = @fs.tmpdir(prefix="extension-guests")
@@ -233,7 +351,7 @@ async fn main {
       @fs.write_file(output_path, generated, create_mode=CreateOrTruncate)
       println("✏️  \{output_path}")
     }
-    Check | Write => ()
+    Check | Write | SmokeProject(_) => ()
   }
   println("✅ \{modules.length()} guest modules are up to date")
 }
@@ -245,7 +363,126 @@ test "the arguments select the mode" {
     s.expect(Mode::parse(["--check"])).to_equal(Some(Check))
     s.expect(Mode::parse(["check"])).to_equal(None)
     s.expect(Mode::parse(["--check", "--check"])).to_equal(None)
+    s
+    .expect(Mode::parse(["--smoke-project", "out/smoke"]))
+    .to_equal(SmokeFolder::parse("out/smoke").map(folder => SmokeProject(folder)))
+    s.expect(Mode::parse(["--smoke-project"])).to_equal(None)
+    s.expect(Mode::parse(["--smoke-project", ""])).to_equal(None)
+    s.expect(Mode::parse(["--smoke-project", "--check"])).to_equal(None)
   })
+}
+
+///|
+test "the folder of the release check project is not empty and is not an option" {
+  @expect.expect_all(s => {
+    s.expect(SmokeFolder::parse("")).to_equal(None)
+    s.expect(SmokeFolder::parse("-")).to_equal(None)
+    s.expect(SmokeFolder::parse("-o")).to_equal(None)
+    s.expect(SmokeFolder::parse("--check")).to_equal(None)
+    // One character that is not `-`, and a `-` after the first character.
+    s.expect(SmokeFolder::parse("o").map(f => "\{f}")).to_equal(Some("o"))
+    s.expect(SmokeFolder::parse("o-ut").map(f => "\{f}")).to_equal(Some("o-ut"))
+    s
+    .expect(
+      SmokeFolder::parse("out/smoke").map(f => f.path_of("rules/notes.yaml")),
+    )
+    .to_equal(Some("out/smoke/rules/notes.yaml"))
+  })
+}
+
+///|
+test "the project of the release check has the module of a guest and the rule pack of the example" {
+  let paths : Array[String] = smoke_files.iter().map(file => file.0).collect()
+  let text = (path : String) => {
+    smoke_files
+    .iter()
+    .find_first(file => file.0 == path)
+    .map(file => file.1)
+    .unwrap_or("")
+  }
+  @expect.expect_all(s => {
+    s
+    .expect(paths)
+    .to_equal([
+      "mission-control.toml", "rules/notes.yaml", "docs/index.md", "docs/releases/1.4.md",
+      "docs/releases/1.5.md",
+    ])
+    let listed : Array[String] = guests.iter().collect()
+    s.expect(listed.contains(smoke_guest)).to_be_true()
+    // The declaration names the module file, and the rule pack names the extension.
+    s
+    .expect(text("mission-control.toml").contains("file = \"\{smoke_module}\""))
+    .to_be_true()
+    s
+    .expect(text("rules/notes.yaml").contains("extension: team-facts"))
+    .to_be_true()
+    // Only the first release note starts its paragraph with a ticket.
+    s
+    .expect(text("docs/releases/1.4.md").contains("\nPAY-1042 No crash"))
+    .to_be_true()
+    s.expect(text("docs/releases/1.5.md").contains("PAY-")).to_be_false()
+    s.expect(parent_folder("out/extensions/team-facts.wasm")).to_equal(Some("out/extensions"))
+    s.expect(parent_folder("mission-control.toml")).to_equal(None)
+    for file in smoke_files {
+      s.expect(file.1.contains("\r")).to_be_false()
+      s.expect(file.1.has_suffix("\n")).to_be_true()
+    }
+  })
+}
+
+///|
+/// The doc string of a feature file for the text of a file: the two marks and
+/// each line that is not empty have six spaces before them.
+fn doc_string_of(text : String) -> String {
+  let indent = "      "
+  let lines : Array[String] = text
+    .split("\n")
+    .map(line => line.to_owned())
+    .collect()
+  // The text ends with a line end, so the last piece is not a line.
+  if lines.last() is Some("") {
+    lines.pop() |> ignore
+  }
+  let buf = StringBuilder()
+  buf.write_string("\{indent}\"\"\"\n")
+  for line in lines {
+    if line.is_empty() {
+      buf.write_string("\n")
+    } else {
+      buf.write_string("\{indent}\{line}\n")
+    }
+  }
+  buf.write_string("\{indent}\"\"\"")
+  buf.to_string()
+}
+
+///|
+/// The features that run the project of the release check with a program that
+/// `moon` builds: the scenario of the command, and the launch scenarios.
+let smoke_features : ReadOnlyArray[String] = [
+  "../tests/cli-acceptance/features/extension-classifiers.feature", "../tests/launch-acceptance/features/extensions.feature",
+]
+
+///|
+/// A change of a file of the project needs the same change in each feature.
+/// The test finds the text of each file in each feature. It does not find a
+/// change of a feature that keeps a second copy of the old text.
+async test "each feature of the release check project has the text of each file of the project" {
+  for feature in smoke_features {
+    let text = @fs.read_file(feature).text().replace_all(old="\r\n", new="\n")
+    let missing : Array[String] = smoke_files
+      .iter()
+      .filter(file => !text.contains(doc_string_of(file.1)))
+      .map(file => file.0)
+      .collect()
+    @expect.expect((feature, missing)).to_equal((feature, []))
+  }
+}
+
+///|
+test "the doc string of a feature has each line of a text after six spaces" {
+  @expect.expect(doc_string_of("a\n\n  b\n"))
+  .to_equal("      \"\"\"\n      a\n\n        b\n      \"\"\"")
 }
 
 ///|
@@ -254,7 +491,11 @@ test "the guests are in the order of their names, and each has a path and a valu
   @expect.expect_all(s => {
     // The order of the code units. The order of `String` puts a shorter text
     // first, so the test states the list.
-    s.expect(listed).to_equal(["facts", "launch", "notes", "team_notes"])
+    s
+    .expect(listed)
+    .to_equal([
+      "facts", "launch", "notes", "team_checks", "team_facts", "team_notes",
+    ])
     s
     .expect(build_args("notes"))
     .to_equal([

@@ -45,6 +45,7 @@ fn compact_iri_jsonld(iri : Iri, prefixes : Array[(String, Iri)]) -> String {
 }
 
 ///|
+/// External format: W3C JSON-LD 1.1 (`@id`, `@value`, `@language`, `@type`).
 fn object_to_jsonld(obj : ObjectTerm, prefixes : Array[(String, Iri)]) -> Json {
   match obj {
     IriObject(iri) =>
@@ -72,8 +73,9 @@ fn object_to_jsonld(obj : ObjectTerm, prefixes : Array[(String, Iri)]) -> Json {
 }
 
 ///|
-/// Serializes RDF triples into pretty-printed JSON-LD 1.1 with `@context` and
-/// `@graph` (or a single top-level node when exactly one subject is present).
+/// Serializes RDF triples into pretty-printed W3C JSON-LD 1.1 with `@context`
+/// and `@graph` (or a single top-level node when exactly one subject is
+/// present). External format: W3C JSON-LD 1.1.
 pub fn serialize_jsonld(
   triples : ReadOnlyArray[Triple],
   prefixes~ : Array[(String, Iri)] = standard_prefixes(),

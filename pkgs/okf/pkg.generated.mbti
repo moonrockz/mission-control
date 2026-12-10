@@ -641,8 +641,9 @@ pub struct Finding {
   part : @view.PartKey?
   message : String
   hint : String?
+  points : Points?
 }
-pub fn Finding::Finding(severity~ : Severity, rule~ : RuleName, subject~ : FindingSubject, line? : Int32, part? : @view.PartKey, message~ : String, hint? : String) -> Self
+pub fn Finding::Finding(severity~ : Severity, rule~ : RuleName, subject~ : FindingSubject, line? : Int32, part? : @view.PartKey, message~ : String, hint? : String, points? : Points) -> Self
 pub fn Finding::equal(Self, Self) -> Bool
 pub fn Finding::not_equal(Self, Self) -> Bool
 pub fn Finding::to_repr(Self) -> @debug.Repr
@@ -839,11 +840,12 @@ pub struct Issue {
   message : String
   hint : String?
   severity : Severity?
+  points : Points?
 }
-pub fn Issue::at(Bundle, Document, String, line? : Int32, part? : @view.PartKey, hint? : String) -> Self
+pub fn Issue::at(Bundle, Document, String, line? : Int32, part? : @view.PartKey, hint? : String, points? : Points) -> Self
 pub fn Issue::config(String, hint? : String) -> Self
 pub fn Issue::equal(Self, Self) -> Bool
-pub fn Issue::in_bundle(DocKey, String, line? : Int32, part? : @view.PartKey, hint? : String) -> Self
+pub fn Issue::in_bundle(DocKey, String, line? : Int32, part? : @view.PartKey, hint? : String, points? : Points) -> Self
 pub fn Issue::not_equal(Self, Self) -> Bool
 pub fn Issue::pack(String, String, line? : Int32, hint? : String, severity? : Severity) -> Self
 pub fn Issue::stray(StorePath, String, hint? : String) -> Self

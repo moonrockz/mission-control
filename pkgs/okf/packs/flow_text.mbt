@@ -185,6 +185,7 @@ fn check_flow_text(chk : Check) -> String {
       }
     Rego(rc) =>
       "rego: { rule: \{yaml_flow_scalar(rc.rule_name())}, budget: \{rc.budget().limit()} }"
+    Extension(name) => "extension: \{name}"
   }
 }
 

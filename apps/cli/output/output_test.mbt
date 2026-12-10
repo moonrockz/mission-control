@@ -301,13 +301,13 @@ test "the lines of the project and workspace commands" {
   inspect(
     text(project_record(opened=1764756673000L)),
     content=(
-      #|{"v":"0.1.0","project":{"id":"urn:mc:proj:docs-01234567","title":"Docs","caption":"Team docs","name":"docs","backend":"folder","path":"C:\\work\\docs","folder":"present","added":"2025-12-03T10:11:12.345Z","opened":"2025-12-03T10:11:13.000Z"}}
+      #|{"v":"0.2.0","project":{"id":"urn:mc:proj:docs-01234567","title":"Docs","caption":"Team docs","name":"docs","backend":"folder","path":"C:\\work\\docs","folder":"Present","added":"2025-12-03T10:11:12.345Z","opened":"2025-12-03T10:11:13.000Z"}}
     ),
   )
   inspect(
     text(project_record()),
     content=(
-      #|{"v":"0.1.0","project":{"id":"urn:mc:proj:docs-01234567","title":"Docs","name":"docs","backend":"folder","path":"C:\\work\\docs","folder":"missing","added":"2025-12-03T10:11:12.345Z"}}
+      #|{"v":"0.2.0","project":{"id":"urn:mc:proj:docs-01234567","title":"Docs","name":"docs","backend":"folder","path":"C:\\work\\docs","folder":"Missing","added":"2025-12-03T10:11:12.345Z"}}
     ),
   )
   inspect(
@@ -335,7 +335,7 @@ test "the lines of the project and workspace commands" {
   inspect(
     text(ws),
     content=(
-      #|{"v":"0.1.0","workspace":{"id":"urn:mc:ws:docs-89abcdef","project":"urn:mc:proj:docs-01234567","name":"docs","backend":"git","folder":"present","position":{"kind":"on_line","line":"main","revision":"0123456789abcdef0123456789abcdef01234567"},"path":"/work/docs","opened":"2025-12-03T10:11:13.000Z","default":true}}
+      #|{"v":"0.2.0","workspace":{"id":"urn:mc:ws:docs-89abcdef","project":"urn:mc:proj:docs-01234567","name":"docs","backend":"git","folder":"Present","position":{"OnLine":{"line":"main","revision":"0123456789abcdef0123456789abcdef01234567"}},"path":"/work/docs","opened":"2025-12-03T10:11:13.000Z","default":true}}
     ),
   )
   assert_eq(@output.Line::parse(text(ws)).record(), ws)
@@ -347,37 +347,43 @@ test "a project or workspace line with a value that breaks a rule is refused" {
     item in [
       (
         (
-          #|{"v":"0.1.0","project":{"id":"bad","title":"A","name":"a","backend":"folder","path":"/a","folder":"present","added":"2025-12-03T10:11:12Z"}}
+          #|{"v":"0.2.0","project":{"id":"bad","title":"A","name":"a","backend":"folder","path":"/a","folder":"Present","added":"2025-12-03T10:11:12Z"}}
         ),
         "id",
       ),
       (
         (
-          #|{"v":"0.1.0","project":{"id":"urn:mc:proj:a-01234567","title":"   ","name":"a","backend":"folder","path":"/a","folder":"present","added":"2025-12-03T10:11:12Z"}}
+          #|{"v":"0.2.0","project":{"id":"urn:mc:proj:a-01234567","title":"   ","name":"a","backend":"folder","path":"/a","folder":"Present","added":"2025-12-03T10:11:12Z"}}
         ),
         "title",
       ),
       (
         (
-          #|{"v":"0.1.0","project":{"id":"urn:mc:proj:a-01234567","title":"A","name":"a","backend":"folder","path":"/a","folder":"gone","added":"2025-12-03T10:11:12Z"}}
+          #|{"v":"0.2.0","project":{"id":"urn:mc:proj:a-01234567","title":"A","name":"a","backend":"folder","path":"/a","folder":"gone","added":"2025-12-03T10:11:12Z"}}
         ),
         "folder",
       ),
       (
         (
-          #|{"v":"0.1.0","project":{"id":"urn:mc:proj:a-01234567","title":"A","name":"a","backend":"folder","path":"/a","folder":"present"}}
+          #|{"v":"0.2.0","project":{"id":"urn:mc:proj:a-01234567","title":"A","name":"a","backend":"folder","path":"/a","folder":"present","added":"2025-12-03T10:11:12Z"}}
+        ),
+        "folder",
+      ),
+      (
+        (
+          #|{"v":"0.2.0","project":{"id":"urn:mc:proj:a-01234567","title":"A","name":"a","backend":"folder","path":"/a","folder":"Present"}}
         ),
         "added",
       ),
       (
         (
-          #|{"v":"0.1.0","project":{"id":"urn:mc:proj:a-01234567","title":"A","name":"a","backend":"folder","path":"/a","folder":"present","added":"1969-12-31T23:59:59Z"}}
+          #|{"v":"0.2.0","project":{"id":"urn:mc:proj:a-01234567","title":"A","name":"a","backend":"folder","path":"/a","folder":"Present","added":"1969-12-31T23:59:59Z"}}
         ),
         "added",
       ),
       (
         (
-          #|{"v":"0.1.0","project":{"id":"urn:mc:proj:a-01234567","title":"A","name":"a","backend":"folder","path":"/a","folder":"present","added":"2025-12-03T10:11:12Z","opened":"now"}}
+          #|{"v":"0.2.0","project":{"id":"urn:mc:proj:a-01234567","title":"A","name":"a","backend":"folder","path":"/a","folder":"Present","added":"2025-12-03T10:11:12Z","opened":"now"}}
         ),
         "opened",
       ),
@@ -389,13 +395,19 @@ test "a project or workspace line with a value that breaks a rule is refused" {
       ),
       (
         (
-          #|{"v":"0.1.0","workspace":{"id":"bad","project":"urn:mc:proj:a-01234567","name":"a","backend":"folder","folder":"present","position":{"kind":"unversioned"},"path":"/a","default":true}}
+          #|{"v":"0.2.0","workspace":{"id":"bad","project":"urn:mc:proj:a-01234567","name":"a","backend":"folder","folder":"Present","position":"Unversioned","path":"/a","default":true}}
         ),
         "id",
       ),
       (
         (
-          #|{"v":"0.1.0","workspace":{"id":"urn:mc:ws:a-01234567","project":"urn:mc:proj:a-01234567","name":"a","backend":"folder","folder":"present","position":{"kind":"nope"},"path":"/a","default":true}}
+          #|{"v":"0.2.0","workspace":{"id":"urn:mc:ws:a-01234567","project":"urn:mc:proj:a-01234567","name":"a","backend":"folder","folder":"Present","position":{"kind":"unversioned"},"path":"/a","default":true}}
+        ),
+        "position",
+      ),
+      (
+        (
+          #|{"v":"0.2.0","workspace":{"id":"urn:mc:ws:a-01234567","project":"urn:mc:proj:a-01234567","name":"a","backend":"folder","folder":"Present","position":{"kind":"nope"},"path":"/a","default":true}}
         ),
         "position",
       ),
@@ -406,6 +418,22 @@ test "a project or workspace line with a value that breaks a rule is refused" {
     }
     assert_eq(name, field)
   }
+  assert_eq(
+    refusal(
+      (
+        #|{"v":"0.1.0","project":{"id":"urn:mc:proj:a-01234567","title":"A","name":"a","backend":"folder","path":"/a","folder":"present","added":"2025-12-03T10:11:12Z"}}
+      ),
+    ),
+    Some(UnsupportedVersion(ProjectType, version("0.1.0"))),
+  )
+  assert_eq(
+    refusal(
+      (
+        #|{"v":"0.1.0","workspace":{"id":"urn:mc:ws:a-01234567","project":"urn:mc:proj:a-01234567","name":"a","backend":"folder","folder":"present","position":{"kind":"unversioned"},"path":"/a","default":true}}
+      ),
+    ),
+    Some(UnsupportedVersion(WorkspaceType, version("0.1.0"))),
+  )
 }
 
 ///|
@@ -434,7 +462,8 @@ test "a written line reads back as the same line" {
 test "every record type is at its version" {
   for t in @output.record_types {
     let expected = match t {
-      WorkspaceSourceType | WorkspaceSourceProblemType => "0.2.0"
+      ProjectType | WorkspaceType => "0.2.0"
+      WorkspaceSourceType | WorkspaceSourceProblemType => "0.3.0"
       _ => "0.1.0"
     }
     inspect(t.version(), content=expected)
@@ -580,22 +609,42 @@ test "a count is 0 or more" {
 }
 
 ///|
-test "a discovery limit record needs a known limit_kind" {
-  let missing = refusal(
+test "a discovery limit record uses wrapper form and refuses legacy encodings" {
+  assert_eq(
+    refusal(
+      (
+        #|{"v":"0.2.0","workspace.source.problem":{"workspace":"urn:mc:ws:payments-a1b2c3d4","kind":"discovery_limit_reached","strategy":"okf-scan","container":"workspace","limit":32,"limit_kind":"depth"}}
+      ),
+    ),
+    Some(UnsupportedVersion(WorkspaceSourceProblemType, version("0.2.0"))),
+  )
+  let legacy_flat = refusal(
     (
-      #|{"v":"0.2.0","workspace.source.problem":{"workspace":"urn:mc:ws:payments-a1b2c3d4","kind":"discovery_limit_reached","strategy":"okf-scan","container":"workspace","limit":32}}
+      #|{"v":"0.3.0","workspace.source.problem":{"workspace":"urn:mc:ws:payments-a1b2c3d4","kind":"discovery_limit_reached","strategy":"okf-scan","container":"workspace","limit":32,"limit_kind":"depth"}}
     ),
   )
-  assert_true(missing is Some(_))
-  let unknown = refusal(
+  assert_true(legacy_flat is Some(InvalidField(_, "problem", _)))
+  let missing_limit = refusal(
     (
-      #|{"v":"0.2.0","workspace.source.problem":{"workspace":"urn:mc:ws:payments-a1b2c3d4","kind":"discovery_limit_reached","strategy":"okf-scan","container":"workspace","limit":32,"limit_kind":"files"}}
+      #|{"v":"0.3.0","workspace.source.problem":{"workspace":"urn:mc:ws:payments-a1b2c3d4","problem":{"DiscoveryLimitReached":{"strategy":"okf-scan","container":"Workspace"}}}}
     ),
   )
-  assert_true(unknown is Some(_))
+  assert_true(missing_limit is Some(InvalidField(_, "problem", _)))
+  let unknown_limit = refusal(
+    (
+      #|{"v":"0.3.0","workspace.source.problem":{"workspace":"urn:mc:ws:payments-a1b2c3d4","problem":{"DiscoveryLimitReached":{"strategy":"okf-scan","container":"Workspace","limit":{"Files":32}}}}}
+    ),
+  )
+  assert_true(unknown_limit is Some(InvalidField(_, "problem", _)))
+  let legacy_limit = refusal(
+    (
+      #|{"v":"0.3.0","workspace.source.problem":{"workspace":"urn:mc:ws:payments-a1b2c3d4","problem":{"DiscoveryLimitReached":{"strategy":"okf-scan","container":"Workspace","limit":32,"limit_kind":"depth"}}}}
+    ),
+  )
+  assert_true(legacy_limit is Some(InvalidField(_, "problem", _)))
   let line = @output.Line::parse(
     (
-      #|{"v":"0.2.0","workspace.source.problem":{"workspace":"urn:mc:ws:payments-a1b2c3d4","kind":"discovery_limit_reached","strategy":"okf-scan","container":"workspace","limit":32,"limit_kind":"depth"}}
+      #|{"v":"0.3.0","workspace.source.problem":{"workspace":"urn:mc:ws:payments-a1b2c3d4","problem":{"DiscoveryLimitReached":{"strategy":"okf-scan","container":"Workspace","limit":{"Depth":32}}}}}
     ),
   )
   guard line.record() is WorkspaceSourceProblem({ problem, .. }) else {

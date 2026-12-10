@@ -505,17 +505,20 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | DesktopInstalledType
     | ServerStatusType
     | ServerStoppedType
-    | ProjectType
     | ProjectRemovedType
-    | WorkspaceType
     | DoctorCheckType
     | DoctorSummaryType
     | DeliveryRunType
     | DeliveryParkedRunType
     | ErrorType => RecordVersion::initial()
-    // Bundle sources and the discovery problems are a breaking change.
-    WorkspaceSourceType | WorkspaceSourceProblemType =>
+    // Wrapper union encoding for FolderState and Position is a breaking change.
+    ProjectType | WorkspaceType =>
       RecordVersion::RecordVersion("0.2.0") catch {
+        _ => panic()
+      }
+    // Wrapper union encoding for embedded source unions and SourceProblem.
+    WorkspaceSourceType | WorkspaceSourceProblemType =>
+      RecordVersion::RecordVersion("0.3.0") catch {
         _ => panic()
       }
   }

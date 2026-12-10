@@ -32,11 +32,44 @@ fn write_code_point_at(
 }
 
 ///|
+/// Whether a UTF-16 unit is a control character: U+0000 to U+001F, U+007F,
+/// and U+0080 to U+009F. This is the one definition of the range for a text
+/// that goes into a finding.
+pub fn is_control_unit(unit : Int32) -> Bool {
+  unit <= 0x1F || (unit >= 0x7F && unit <= 0x9F)
+}
+
+///|
+/// The text with U+FFFD in the place of each control character and of each
+/// surrogate that is not in a pair. It keeps each other code point, so it does
+/// not cut the text as `GuestMessage` does.
+///
+/// A text that a guest decides, such as the value of a fact or the title of a
+/// part, goes through this function before it is a part of the message of a
+/// finding. A guest thus cannot start a new line of a report or give a command
+/// to a terminal with it.
+pub fn without_control_characters(text : String) -> String {
+  let length = text.length()
+  let buf = StringBuilder()
+  for index = 0; index < length; {
+    let width = if is_control_unit(text.code_unit_at(index).to_int()) {
+      buf.write_char('\u{FFFD}')
+      1
+    } else {
+      write_code_point_at(buf, text, index)
+    }
+    continue index + width
+  }
+  buf.to_string()
+}
+
+///|
 /// A message of a guest or of the engine that is safe to put into a finding.
 ///
-/// It has at most 1024 code points, and it has no surrogate that is not in a
-/// pair. Thus a guest does not decide the size of a finding, and a program
-/// can write the message as UTF-8.
+/// It has at most 1024 code points, it has no surrogate that is not in a
+/// pair, and it has no control character. Thus a guest does not decide the
+/// size of a finding, a program can write the message as UTF-8, and a guest
+/// cannot start a new line of a report or give a command to a terminal.
 #derive(Eq, Debug)
 pub struct GuestMessage {
   priv value : String
@@ -52,14 +85,20 @@ pub extend GuestMessage with @debug.Debug::{to_repr}
 /// Makes a message from a text that a guest or the engine gave.
 ///
 /// It keeps the first 1024 code points and cuts between two code points. It
-/// writes U+FFFD in the place of each surrogate that is not in a pair. Each
-/// text gives a message, so this constructor raises no error.
+/// writes U+FFFD in the place of each surrogate that is not in a pair and of
+/// each control character. Each text gives a message, so this constructor
+/// raises no error.
 pub fn GuestMessage::GuestMessage(text : String) -> GuestMessage {
   let length = text.length()
   let buf = StringBuilder()
   for index = 0, count = 0; index < length &&
      count < MAX_GUEST_MESSAGE_CODE_POINTS; {
-    let width = write_code_point_at(buf, text, index)
+    let width = if is_control_unit(text.code_unit_at(index).to_int()) {
+      buf.write_char('\u{FFFD}')
+      1
+    } else {
+      write_code_point_at(buf, text, index)
+    }
     continue index + width, count + 1
   }
   { value: buf.to_string(), }

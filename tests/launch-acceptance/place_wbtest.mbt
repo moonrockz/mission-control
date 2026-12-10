@@ -88,6 +88,8 @@ priv struct Place {
   mut agent_turn_result : (Int32, String, String)?
   /// The last resource view that a view of the scenario read.
   mut resource_view : @app.ResourceViewReply?
+  /// The last scorecard that a view of the scenario read.
+  mut scorecard : @app.ScorecardReply?
   /// Responsiveness metrics captured by an analysis-worker board-load step.
   mut analysis_metrics : AnalysisRunMetrics?
   /// Worker PIDs parsed from `server.log` before stopping the server.
@@ -146,6 +148,7 @@ async fn with_place(
       answer: None,
       agent_turn_result: None,
       resource_view: None,
+      scorecard: None,
       analysis_metrics: None,
       worker_pids: [],
     }

@@ -1,0 +1,344 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/workspace.source.problem/0.3.json",
+  "title": "workspace.source.problem record, version 0.3",
+  "description": "One configuration or discovery problem encountered while composing workspace sources. The object under the key \"workspace.source.problem\" of a JSONL line with v 0.3.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "workspace",
+    "problem"
+  ],
+  "properties": {
+    "workspace": {
+      "description": "The deterministic URN identifier of the workspace being inspected.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "problem": {
+      "description": "The structured configuration or discovery problem in wrapper union form.",
+      "oneOf": [
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "required": [
+            "ConfigReadFailed"
+          ],
+          "properties": {
+            "ConfigReadFailed": {
+              "type": "object",
+              "required": [
+                "origin",
+                "reason"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "origin": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "required": [
+            "ConfigParseFailed"
+          ],
+          "properties": {
+            "ConfigParseFailed": {
+              "type": "object",
+              "required": [
+                "origin",
+                "reason"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "origin": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "required": [
+            "ConfigTooLarge"
+          ],
+          "properties": {
+            "ConfigTooLarge": {
+              "type": "object",
+              "required": [
+                "origin"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "origin": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "required": [
+            "InvalidMountName"
+          ],
+          "properties": {
+            "InvalidMountName": {
+              "type": "object",
+              "required": [
+                "origin",
+                "name",
+                "rule"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "origin": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "rule": {
+                  "type": "string",
+                  "enum": [
+                    "Empty",
+                    "TooLong",
+                    "InvalidStart",
+                    "InvalidChar"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "required": [
+            "InvalidBundleEntry"
+          ],
+          "properties": {
+            "InvalidBundleEntry": {
+              "type": "object",
+              "required": [
+                "origin",
+                "name",
+                "reason"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "origin": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "required": [
+            "InvalidDiscoverySetting"
+          ],
+          "properties": {
+            "InvalidDiscoverySetting": {
+              "type": "object",
+              "required": [
+                "origin",
+                "key",
+                "reason"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "origin": {
+                  "type": "string"
+                },
+                "key": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "required": [
+            "DiscoveryLimitReached"
+          ],
+          "properties": {
+            "DiscoveryLimitReached": {
+              "type": "object",
+              "required": [
+                "strategy",
+                "container",
+                "limit"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "strategy": {
+                  "type": "string"
+                },
+                "container": {
+                  "oneOf": [
+                    {
+                      "const": "Workspace"
+                    },
+                    {
+                      "type": "object",
+                      "minProperties": 1,
+                      "maxProperties": 1,
+                      "additionalProperties": false,
+                      "required": [
+                        "Mount"
+                      ],
+                      "properties": {
+                        "Mount": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "limit": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "minProperties": 1,
+                      "maxProperties": 1,
+                      "additionalProperties": false,
+                      "required": [
+                        "Folders"
+                      ],
+                      "properties": {
+                        "Folders": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "minProperties": 1,
+                      "maxProperties": 1,
+                      "additionalProperties": false,
+                      "required": [
+                        "Depth"
+                      ],
+                      "properties": {
+                        "Depth": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "minProperties": 1,
+                      "maxProperties": 1,
+                      "additionalProperties": false,
+                      "required": [
+                        "Names"
+                      ],
+                      "properties": {
+                        "Names": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "required": [
+            "DiscoveryScopeUnreadable"
+          ],
+          "properties": {
+            "DiscoveryScopeUnreadable": {
+              "type": "object",
+              "required": [
+                "strategy",
+                "container",
+                "reason"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "strategy": {
+                  "type": "string"
+                },
+                "container": {
+                  "oneOf": [
+                    {
+                      "const": "Workspace"
+                    },
+                    {
+                      "type": "object",
+                      "minProperties": 1,
+                      "maxProperties": 1,
+                      "additionalProperties": false,
+                      "required": [
+                        "Mount"
+                      ],
+                      "properties": {
+                        "Mount": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "x-since": "0.3.0"
+    }
+  }
+}

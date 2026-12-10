@@ -266,24 +266,26 @@ test "the channel of a build from the repository is stable" {
 test "channel names and their JSON" {
   for
     item in [
-      (Channel::Stable, "stable"),
-      (Insiders, "insiders"),
-      (Nightly, "nightly"),
+      (Channel::Stable, "stable", "Stable"),
+      (Insiders, "insiders", "Insiders"),
+      (Nightly, "nightly", "Nightly"),
     ] {
-    let (channel, name) = item
+    let (channel, name, ctor) = item
     assert_eq(channel.name(), name)
-    assert_eq(channel.to_json(), Json::string(name))
-    let read : Channel = @json.from_json(Json::string(name))
+    assert_eq(channel.to_json(), Json::string(ctor))
+    let read : Channel = @json.from_json(Json::string(ctor))
     assert_eq(read, channel)
   }
-  let refused = try {
-    let _ : Channel = @json.from_json(Json::string("Stable"))
-  } catch {
-    _ => true
-  } noraise {
-    _ => false
+  for legacy in ["stable", "insiders", "nightly", "other"] {
+    let refused = try {
+      let _ : Channel = @json.from_json(Json::string(legacy))
+    } catch {
+      _ => true
+    } noraise {
+      _ => false
+    }
+    assert_true(refused)
   }
-  assert_true(refused)
 }
 
 ///|
