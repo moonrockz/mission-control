@@ -5,6 +5,8 @@ import {
   "moonrockz/mission-control-factory" @factory,
   "moonrockz/openspec-ext" @extension,
   "moonrockz/openspec-ext/host",
+  "moonrockz/mission-control-tools/converge",
+  "moonrockz/mission-control-tools/converge/git" @converge_git,
   "moonrockz/eventing",
   "moonrockz/eventing-jsonl" @jsonl,
   "moonrockz/eventing-jsonl/core" @jsonl_core,

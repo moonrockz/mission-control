@@ -113,7 +113,7 @@ The `converge` package has no I/O. Its `moon.pkg` has `supported_targets = "wasm
 
 - the domain types of the current check, with their custom constructors (`Budget::Budget`, `BaseRef::BaseRef`);
 - `Options::parse(args) -> Options raise ConvergeUsageError` for `--base`, `--max-lines`, `--max-commits` and `--json`. It gives a usage error for an unknown argument, an option without a value, an option that comes two times, and a budget that is not a whole number above zero. `parse` in `apps/tools/cli.mbt` changes the error into a `UsageError` of the tools, so the usage text and exit code 2 stay the same (design CMD-2);
-- `log_args`, `parse_log`, `change_folders`, `TaskCount::of`, `Report::Report`, `Report::exceeded`, `Report::render` and the JSON encoder of design OUT-2.
+- `log_args`, `parse_log`, `change_folders`, `TaskCount::of`, `Report::Report`, `Report::exceeded`, `Report::render` and the JSON encoder of design OUT-2, `report_json(report, options, tool : @extension.Tool) -> Json`. The caller gives the `Tool` value, so the core does not read the name and the version of the binary. `apps/tools` gives `tool()` of `apps/tools/version.mbt`.
 
 The `converge/git` package has the shell. Its `moon.pkg` has `supported_targets = "wasm+native"`. It has a `GitReader` with the folder of the repository as a typed path, and `read_report(base) -> Report raise ConvergeReadError`. The folder is a value of a path type, not a `String`: the reader uses the `RepositoryPath` type of the tools (`@extension.RepositoryPath`, as `Command::OpenSpec` does), or a path type of the `converge/git` package with a smart constructor when that type does not fit. The paths of the files in the repository, such as `openspec/changes/add-codec/tasks.md`, are values of a type of the `converge` package, made from the parsed `git log` output.
 
@@ -224,7 +224,9 @@ The keys:
 | --- | --- | --- |
 | The scenarios of `convergence.feature` | `tests/factory-converge-acceptance/` (moonspec, wbtest) | The report, the tasks, the budgets and the argument errors of the code that the binary runs |
 | The Git tests: merge from the base, moved file, binary file, branch at its base, Git errors, Git settings, `tasks.md` folder | `tests/factory-converge-acceptance/` | The reader against real Git, with `@core.isolated_git_settings()`, the fixture environment of this section and `remove_tree` of `pkgs/server` |
-| Dispatch of `factory converge`, storage option, help, JSON text, ledger settings of the repository | `apps/tools/factory_cli_wbtest.mbt` and `apps/tools/cli_wbtest.mbt` | The binary uses the package, the exit codes, and the dispatch before the ledger setup |
+| A repository without a ledger, a `.config` that is a link (a junction on Windows), a `factory-owners.json` that is not valid, a report over a budget, a `tasks.md` with bytes that are not UTF-8, a change with a name that is not ASCII | `tests/factory-converge-acceptance/git_wbtest.mbt` | The reader reads no ledger setting and writes nothing, with `remove_tree` of `pkgs/server` for each temporary repository |
+| Dispatch of `factory converge`, storage option, help, JSON text, exit codes of a read error | `apps/tools/converge_cli_wbtest.mbt` | The binary uses the package, and `FactoryConverge` is a command value of its own, which `execute` runs without the ledger setup. `execute_converge` takes a read function, so these tests start no Git and write no folder |
+| The laws of the core | `tests/factory-converge-laws/` | `parse_log` of rendered commits, the counts after the last delivery commit, `ok` and the order of `exceeded`, the range of `Budget` (design LAW-1) |
 | Real binary | `scripts/smoke-tools.mbtx` | The release binary on each system, without MoonBit on `PATH` (design TEST-2) |
 | Thin caller | `checks/drafts/delivery-convergence/check.mbtx` | The arguments go to the command unchanged |
 
@@ -237,6 +239,20 @@ The Git fixtures of the suite do not read the environment of the caller for Git.
 - uses the isolated Git settings of `@core.isolated_git_settings()`.
 
 Thus `GIT_DIR=.git mise exec -- moon test tests/factory-converge-acceptance --target wasm`, which a Git hook can start, tests the temporary repositories and not the repository of the caller. The CLI itself keeps the environment of the caller (design GIT-1).
+
+### LAW-1. Laws, contracts and proofs
+
+`tests/factory-converge-laws/` has the property-based laws of the core, with `@expect.for_all`, explicit seeds and case counts, on wasm and native:
+
+- `parse_log` of rendered commits gives the same commits. The generator makes paths with characters that Git writes as escapes (a tab, a quote, a backslash, control characters and characters that are not ASCII), and the renderer quotes them as `quote_c_style` of Git does.
+- `commits_since_delivery <= commits` and `requirement_lines_since_delivery <= requirement_lines`.
+- `ok` of the JSON form is true only when `exceeded` is empty, and `exceeded` has `LineBudget` before `CommitBudget`, each one only when its count is above its budget.
+- `Budget` accepts exactly the numbers from 1 to 999999999.
+
+The assessment of `CODING_STANDARDS.md` section 5:
+
+- `declare`: not used. The API and its implementation are in one change, and `pkg.generated.mbti` already records each signature. A declaration would only repeat that check.
+- `moon prove`: not used. The parsers read `String` values with iterators, and `Report::Report` folds an array of commits. These are out of the practical subset of the verifier. The `ok` rule is one comparison in `report_json`. The laws above and the boundary unit tests of `Budget` are the evidence.
 
 ### TEST-2. The smoke check without MoonBit
 
@@ -266,7 +282,7 @@ This change adds the import to the tools family of `scripts/versions.mbtx`:
 
 ### CI-1. The release workflow
 
-The `validate` job of `release-tools.yml` (lines 97-98) adds `apps/tools/converge`, `apps/tools/converge/git` and `tests/factory-converge-acceptance` to its two `moon test` commands, on wasm and on native. `moon test apps/tools` already includes the packages under `apps/tools`; the job names them so that a change of the package list cannot drop them.
+The `validate` job of `release-tools.yml` (lines 97-98) adds `apps/tools/converge`, `apps/tools/converge/git`, `tests/factory-converge-acceptance` and `tests/factory-converge-laws` to its two `moon test` commands, on wasm and on native. `moon test apps/tools` already includes the packages under `apps/tools`; the job names them so that a change of the package list cannot drop them.
 
 ### SKILL-1. The delivery-manager skill
 
@@ -287,6 +303,7 @@ The skill names the minimum version of `mission-control-tools` that has the comm
 | `moon run apps/tools` in the thin caller builds the tools on wasm | The `factory` mise tasks already run the tools so. The draft runner trial shows the result |
 | Consumers get the command only after a tools release | The release is a later pull request, out of scope. The skill names the minimum tools version |
 | The settings test cannot set `log.showSignature` without a key | The setting changes only the output of signed commits. The test sets it and makes unsigned commits; the option `--no-show-signature` stays in `log_args`, and a unit test checks it there |
+| Only one unit test holds `-c core.quotePath=true`, `--no-color` and `--no-show-signature` | The Git test "the settings of Git do not change the report" sets `core.quotePath=false`, `color.ui=always` and `log.showSignature=true`, but its report does not change when one of these options goes: the path with `é` is below the folder of the change, `--numstat` has no colors, and the commits have no signature. Only the unit test "log arguments fix the output of each setting of Git" in `apps/tools/converge/converge_wbtest.mbt` fails when one of the three options goes. Keep that test when `log_args` changes |
 | `$GIT_DIR/info/attributes` or a committed `.gitattributes` with `*.md binary` gives 0 requirement lines | Git has no option to turn these files off. They are settings of the repository that mark files on purpose. The README of the tools states it |
 | The Windows form of the smoke `PATH` does not start Git | Task 3.2 verifies it on the Windows runner before the wave lands, and records the result in issue #149 |
 | The smoke check of `converge` needs the change of `ci/tools-release-smoke` | Task 3.2 starts after that change is on the integration branch |

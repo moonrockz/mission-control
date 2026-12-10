@@ -5,6 +5,7 @@ import {
   "moonbitlang/core/debug",
   "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-factory",
+  "moonrockz/mission-control-tools/converge",
   "moonrockz/openspec-ext",
 }
 
@@ -138,6 +139,7 @@ pub enum Command {
   Version(Format)
   OpenSpec(OpenSpecCommand, @openspec-ext.RepositoryPath)
   Factory(FactoryCommand)
+  FactoryConverge(@converge.Options)
 }
 
 #derive(Eq, @debug.Debug)

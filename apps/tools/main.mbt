@@ -24,6 +24,12 @@ async fn execute(command : Command) -> Outcome {
       @host.setup(repository)
       setup_outcome()
     }
+    FactoryConverge(options) => {
+      let reader = @converge_git.GitReader(
+        @extension.RepositoryPath::RepositoryPath("."),
+      )
+      execute_converge(options, base => reader.read_report(base))
+    }
     Factory(factory_cmd) =>
       execute_factory(factory_cmd) catch {
         err => factory_failure_outcome(["\{err}"])

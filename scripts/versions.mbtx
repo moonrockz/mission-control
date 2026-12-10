@@ -76,14 +76,17 @@ let version_files : Array[(String, String)] = [
 let tools_mod : String = "apps/tools/moon.mod"
 
 ///|
-/// The source files that hold the tools version, with the text that comes right before it. The
-/// extension lock records the version of the tools CLI that wrote it.
+/// The files other than `tools_mod` that hold the tools version, with the text that comes right
+/// before it. The extension lock records the version of the tools CLI that wrote it. The `tests`
+/// module imports the tools module for the acceptance suite of `factory converge`; that import has
+/// the tools version, not the workspace version.
 let tools_version_files : Array[(String, String)] = [
   ("apps/tools/version.mbt", "let tools_version : String = \""),
   ("apps/tools/cli_wbtest.mbt", "inspect(version(), content=\""),
   (
     "tests/openspec-ext-fixtures/openspec/extensions.lock.json", "\"version\": \"",
   ),
+  ("tests/moon.mod", "\"moonrockz/mission-control-tools@"),
 ]
 
 ///|
@@ -384,7 +387,7 @@ fn sibling_names(
 }
 
 ///|
-/// The lines `<path>: found X, expected Y` for the tools family: the version line of a `moon.mod`, and
+/// The lines `<path>: found X, expected Y` for the tools family: the version line of `tools_mod`, and
 /// the version strings of any other file after the text of `tools_version_files`.
 fn tools_mismatches(
   files : Array[(String, String)],
@@ -393,7 +396,7 @@ fn tools_mismatches(
   let lines = []
   for file in files {
     let (path, text) = file
-    let found : Array[String] = if path.has_suffix("moon.mod") {
+    let found : Array[String] = if path == tools_mod {
       match mod_version(text) {
         Some(v) => [v]
         None => ["none"]
@@ -535,7 +538,7 @@ async fn set_tools(version : Version, root~ : String = ".") -> Unit {
   let version = "\{version}"
   for file in tools_files(root~) {
     let (path, text) = file
-    let updated = if path.has_suffix("moon.mod") {
+    let updated = if path == tools_mod {
       match set_mod_version(text, version) {
         Some(t) => t
         None => {
@@ -798,6 +801,12 @@ async test "set-tools to a new version keeps the tools tests green" {
       "\{repo}/tests/openspec-ext-fixtures/openspec/extensions.lock.json",
     ),
   )
+  // Only the manifest of the `tests` module: `set-tools` changes its import of the tools module.
+  // The copy is not a member of the workspace, so the test does not build the module.
+  @fs.write_file(
+    "\{copy}/tests/moon.mod",
+    read_text("\{repo}/tests/moon.mod"),
+  )
   @fs.write_file(
     "\{copy}/moon.work",
     "members = [\n  \"./pkgs/numerics\",\n  \"./pkgs/contracts\",\n  \"./pkgs/factory\",\n  \"./apps/openspec-ext\",\n  \"./apps/tools\",\n]\n",
@@ -805,9 +814,17 @@ async test "set-tools to a new version keeps the tools tests green" {
   let bumped = Version::{ major: 0, minor: 98, patch: 7, }
   set_tools(bumped, root=copy)
   @expect.expect(tools_mismatches(tools_files(root=copy), "0.98.7")).to_equal([])
+  @expect.expect(
+    read_text("\{copy}/tests/moon.mod").contains(
+      "\"moonrockz/mission-control-tools@0.98.7\"",
+    ),
+  ).to_equal(true)
   let (code, out, err) = @process.collect_output(
     "moon",
-    ["test", "apps/tools", "--target", "wasm"],
+    [
+      "test", "apps/tools", "apps/tools/converge", "apps/tools/converge/git", "--target",
+      "wasm",
+    ],
     cwd=copy,
   )
   if code != 0 {

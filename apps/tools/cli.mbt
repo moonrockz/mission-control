@@ -62,6 +62,9 @@ pub enum Command {
   Version(Format)
   OpenSpec(OpenSpecCommand, @extension.RepositoryPath)
   Factory(FactoryCommand)
+  /// `factory converge`. It reads only Git, so it has no `FactoryContext`, and `execute` runs it
+  /// before and without the ledger setup.
+  FactoryConverge(@converge.Options)
 }
 
 ///|
@@ -94,7 +97,7 @@ pub fn UsageError::message(self : UsageError) -> String {
     UnexpectedArgument(text) => "version takes no argument, found '\{text}'"
     MissingCommand => "openspec needs a command: check, install or setup"
     MissingFactoryCommand =>
-      "factory needs a command: open, close, record-review, authorize-review, close-finding, record-evidence, open-situation, record-attempt, escalate-situation, resolve-situation, can-attempt, brief, summary, health or sync"
+      "factory needs a command: converge, open, close, record-review, authorize-review, close-finding, record-evidence, open-situation, record-attempt, escalate-situation, resolve-situation, can-attempt, brief, summary, health or sync"
     MissingOptionValue(name) => "option '\{name}' requires a value"
     MissingRequiredOption(name) => "missing required option '\{name}'"
     MissingRequiredArgument(name) => "missing required argument '\{name}'"
@@ -113,6 +116,7 @@ pub fn usage() -> String {
     "  openspec install [REPOSITORY]                    Install or update html-design and its lock",
     "  openspec setup [REPOSITORY]                      Check the snapshot and regenerate the core agent skills",
     "  factory <subcommand> [OPTIONS] [CHANGE]          Manage the factory situation and verification ledger",
+    "  factory converge [--base <ref>] [--max-lines <n>] [--max-commits <n>] [--json]  Report the delivery convergence facts of the current branch",
     "  help                                             Print this help", "", "REPOSITORY is the repository root. The default is the current directory.",
     "--bundle also compares the lock tool version and the files with this binary.",
   ].join("\n")
@@ -193,6 +197,7 @@ pub fn parse(args : ArrayView[String]) -> Command raise UsageError {
     }
     ["factory"] => raise MissingFactoryCommand
     ["factory", "help" | "--help" | "-h"] => Help
+    ["factory", "converge", .. rest] => FactoryConverge(parse_converge(rest))
     ["factory", .. rest] => Factory(parse_factory(rest))
     [name, ..] => raise UnknownCommand(name)
   }

@@ -5,6 +5,14 @@ with its highlights written releases that version when it reaches main (see `app
 
 ## [Unreleased]
 
+The new command `mission-control-tools factory converge` reports, from Git only, if the work of a branch
+moves toward delivery: the commits, the requirement and delivery lines, the work after the last delivery
+commit and the tasks of each changed OpenSpec change. It names each exceeded budget and exits with 1.
+`--json` gives the same facts as one JSON line. It needs no MoonBit toolchain, so a consumer repository
+can run the delivery manager with the binary that it pins. The first line of the text report is
+`factory converge: base <ref>`; the draft check printed `delivery-convergence: base <ref>`. An option that
+comes two times is now a usage error.
+
 ## [0.2.0] - 2026-12-10
 
 The tools CLI has a new `factory` command group. It records the reviews, findings, evidence and

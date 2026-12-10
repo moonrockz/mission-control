@@ -78,6 +78,7 @@ mission-control-tools openspec check [--bundle] [--json] [REPOSITORY]
 mission-control-tools openspec install [REPOSITORY]
 mission-control-tools openspec setup [REPOSITORY]
 mission-control-tools factory <subcommand> [OPTIONS] [CHANGE]
+mission-control-tools factory converge [--base <ref>] [--max-lines <n>] [--max-commits <n>] [--json]
 ```
 
 `REPOSITORY` is the repository root. The default is the current directory. Options and the path can come
@@ -107,7 +108,7 @@ mission-control-tools factory brief add-widget --json
 mission-control-tools factory sync --remote origin
 ```
 
-Common storage options accepted by all `factory` subcommands:
+Common storage options accepted by all `factory` subcommands except `converge`:
 
 - `--repo <path>` — Target repository root (defaults to the current directory).
 - `--storage branch|local|in-tree` — Storage layout (default `branch`).
@@ -117,6 +118,94 @@ Common storage options accepted by all `factory` subcommands:
 
 To restrict owner authorizations (`authorize-review` and `resolve-situation --waived-by`), add
 `.config/factory-owners.json` with `{"owners": ["alice", "bob"]}` to the repository root.
+
+### `factory converge`
+
+`factory converge` tells you, from the facts of Git, if the work of a branch moves toward delivery or
+stays in requirements. The `delivery-manager` agent reads its report at each delivery checkpoint (see
+`.agents/skills/delivery-manager/SKILL.md`).
+
+```shell
+mission-control-tools factory converge --base origin/main
+mission-control-tools factory converge --base origin/main --json
+```
+
+In Mission Control, which runs the tools from source, use `mise run factory -- converge --base origin/main`.
+
+It reads the Git repository of the current folder and nothing else. It does not use the ledger, the
+`factory-ledger` branch or `.config/factory-owners.json`, and it takes no storage option. It starts no
+program other than `git`, so it needs no MoonBit toolchain.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--base <ref>` | `origin/main` | The base reference. Fetch it first: an old base counts the commits that the branch merged from it |
+| `--max-lines <n>` | `2000` | The line budget: requirement lines after the last delivery commit |
+| `--max-commits <n>` | `5` | The commit budget: commits after the last delivery commit |
+| `--json` | Off | One JSON line in place of the text report |
+
+Each option can come one time. A budget is a whole number above zero.
+
+The command reads each commit that is not a merge commit, from the merge base of `HEAD` and the base to
+`HEAD`. A file under `openspec/changes/` is a requirement file. Each other file is a delivery file. A
+delivery commit adds or removes a line of a delivery file, or changes a binary delivery file or a
+submodule. Line counts are the lines that the commits add.
+
+The text report, for a branch with two requirement commits:
+
+```text
+factory converge: base origin/campaign/x/integration
+commits: 2
+requirement lines: 1540
+delivery lines: 0
+commits after the last delivery commit: 2
+requirement lines after the last delivery commit: 1540
+tasks of add-codec: 2 ticked, 6 open
+```
+
+The `tasks of` lines give the ticked and open tasks of the `tasks.md` file at `HEAD` of each change that
+the branch changes, in the order of their names. Each exceeded budget is one line on standard error:
+
+```text
+mission-control-tools factory: line budget exceeded: 3698 requirement lines after the last delivery commit, budget 2000
+mission-control-tools factory: commit budget exceeded: 6 commits after the last delivery commit, budget 5
+```
+
+With `--json`, standard output is one line with one JSON object, and standard error has no budget line:
+
+```json
+{"tool":"mission-control-tools","version":"0.3.0","command":"factory converge","base":"origin/campaign/x/integration","ok":false,"commits":2,"requirement_lines":1540,"delivery_lines":0,"commits_after_last_delivery":2,"requirement_lines_after_last_delivery":1540,"tasks":[{"change":"add-codec","ticked":2,"open":6}],"budgets":{"lines":1000,"commits":5},"exceeded":[{"LineBudget":{"lines":1540,"budget":1000}}]}
+```
+
+| Key | JSON type | Value |
+| --- | --- | --- |
+| `tool` | string | `mission-control-tools` |
+| `version` | string | The version of the binary |
+| `command` | string | `factory converge` |
+| `base` | string | The base reference of the run |
+| `ok` | boolean | `true` only when `exceeded` is empty |
+| `commits` | whole number | The commits after the merge base |
+| `requirement_lines` | whole number | The lines added to requirement files |
+| `delivery_lines` | whole number | The lines added to delivery files |
+| `commits_after_last_delivery` | whole number | The commits after the last delivery commit |
+| `requirement_lines_after_last_delivery` | whole number | The requirement lines after the last delivery commit |
+| `tasks` | array of `{"change", "ticked", "open"}` | One object for each changed change with a `tasks.md` file, in the order of the names; `[]` when none |
+| `budgets` | object `{"lines", "commits"}` | The budgets of the run |
+| `exceeded` | array | The exceeded budgets, `LineBudget` before `CommitBudget`; `[]` when the run is in budget |
+
+The keys come in the order of the table. An exceeded budget is an object with its name as its one key:
+`{"LineBudget":{"lines":1540,"budget":1000}}` or `{"CommitBudget":{"commits":6,"budget":5}}`. A later
+version can add a key. A release that removes or renames a key, or changes its type, is a breaking change
+in the changelog.
+
+Exit codes: 0 when the branch is in budget, 1 when a budget is exceeded or Git fails, and 2 for a usage
+error, before Git starts. A Git error, such as an unknown base or a branch without a merge base, prints
+the error of Git on standard error and nothing on standard output, also with `--json`.
+
+The settings of Git do not change the report: the command gives Git the options that fix its output,
+turns off the attribute file of the user (`core.attributesFile`) and of the system, and reads `tasks.md`
+from the commit. The attribute files of the repository stay in effect: a committed `.gitattributes` and
+`.git/info/attributes`. A `*.md binary` line there makes the requirement files binary, so the report
+counts 0 requirement lines for them.
 
 | Command | What it does | Writes files |
 |---------|--------------|--------------|

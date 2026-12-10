@@ -94,8 +94,12 @@ jobs:
 
       - name: Test the tools CLI and the OpenSpec extension on wasm and native
         run: |
-          moon test apps/tools apps/openspec-ext tests/openspec-ext-acceptance --target wasm --deny-warn
-          moon test apps/tools apps/openspec-ext tests/openspec-ext-acceptance --target native --deny-warn
+          moon test apps/tools apps/tools/converge apps/tools/converge/git apps/openspec-ext \
+            tests/openspec-ext-acceptance tests/factory-converge-acceptance tests/factory-converge-laws \
+            --target wasm --deny-warn
+          moon test apps/tools apps/tools/converge apps/tools/converge/git apps/openspec-ext \
+            tests/openspec-ext-acceptance tests/factory-converge-acceptance tests/factory-converge-laws \
+            --target native --deny-warn
 
       - name: Run the task script tests
         run: mise run test:scripts
