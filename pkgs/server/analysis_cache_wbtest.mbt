@@ -248,7 +248,9 @@ async test "PooledWorkerExecutor and InProcessAnalysisExecutor return identical 
       "---\ntype: Concept\ntitle: Mounted Term\ndescription: From user mount\n---\n# Mounted Term\n",
       create_mode=CreateOrTruncate,
     )
-    let escaped_ext = ext_kb.replace(old="\\", new="\\\\")
+    // A Windows path has a `\` between each two names, and TOML reads each one
+    // as an escape.
+    let escaped_ext = ext_kb.replace_all(old="\\", new="\\\\")
     @fs.write_file(
       "\{user_cfg}/mission-control.toml",
       "[workspace.mounts.team-kb]\nkind = \"folder\"\nrole = \"knowledge-base\"\npath = \"\{escaped_ext}\"\n",

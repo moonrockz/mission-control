@@ -38,6 +38,25 @@ async fn init_temp_git_repo(
 }
 
 ///|
+/// Makes a link to a file. Gives `false`, and the caller skips the check of
+/// the link, only on Windows when the system refuses the privilege of a
+/// symbolic link (error 1314): Windows makes a link to a file only with that
+/// privilege, which an account without administrator rights or Developer Mode
+/// does not have. On each other system a failure fails the test.
+async fn file_link(target : String, link : String) -> Bool {
+  @async_fs.symlink(link, target~, force_symlink=true) catch {
+    @os_error.OSError(1314, ..) if @async.platform is Windows => {
+      println(
+        "skip: Windows refused the privilege of a symbolic link (error 1314); the link test of a file runs on Linux and macOS",
+      )
+      return false
+    }
+    error => raise error
+  }
+  true
+}
+
+///|
 async fn run_factory_args(args : Array[String]) -> Outcome {
   let cmd = parse(args[:])
   execute(cmd)
@@ -46,7 +65,7 @@ async fn run_factory_args(args : Array[String]) -> Outcome {
 ///|
 async test "host: local mode full lifecycle, auto input-digest staleness, atomic loop escalation, and reopen" {
   let tmp = @async_fs.tmpdir(prefix="mc-factory-local")
-  defer @async_fs.rmdir(tmp, recursive=true)
+  defer remove_tree(tmp)
   let clean_env = clean_git_environment()
   let repo = "\{tmp}/repo"
   init_temp_git_repo(repo, clean_env)
@@ -170,7 +189,7 @@ async test "host: local mode full lifecycle, auto input-digest staleness, atomic
 ///|
 async test "host: symlink escape inside changes/ is rejected without touching outside target" {
   let tmp = @async_fs.tmpdir(prefix="mc-factory-symlink")
-  defer @async_fs.rmdir(tmp, recursive=true)
+  defer remove_tree(tmp)
   let clean_env = clean_git_environment()
   let repo = "\{tmp}/repo"
   let outside = "\{tmp}/outside-secret"
@@ -194,7 +213,7 @@ async test "host: symlink escape inside changes/ is rejected without touching ou
 ///|
 async test "host (AR-5): owner allowlist blocks unauthorized commands AND rejects tampered logs on load" {
   let tmp = @async_fs.tmpdir(prefix="mc-factory-owner")
-  defer @async_fs.rmdir(tmp, recursive=true)
+  defer remove_tree(tmp)
   let clean_env = clean_git_environment()
   let repo = "\{tmp}/repo"
   init_temp_git_repo(repo, clean_env)
@@ -235,7 +254,7 @@ async test "host (AR-5): owner allowlist blocks unauthorized commands AND reject
 ///|
 async test "host: orphan factory-ledger branch isolates product hooks, shares across worktrees, and runs 4-phase sync including conflict abort" {
   let tmp = @async_fs.tmpdir(prefix="mc-factory-sync")
-  defer @async_fs.rmdir(tmp, recursive=true)
+  defer remove_tree(tmp)
   let clean_env = clean_git_environment()
 
   // Bare remote + Clone A
@@ -385,7 +404,7 @@ async test "host: orphan factory-ledger branch isolates product hooks, shares ac
 ///|
 async test "host (AR-5 & P1-5): sync reconciles unrelated orphan roots and rejects unauthorized remote owner grants" {
   let tmp = @async_fs.tmpdir(prefix="mc-factory-roots")
-  defer @async_fs.rmdir(tmp, recursive=true)
+  defer remove_tree(tmp)
   let clean_env = clean_git_environment()
   let remote_bare = "\{tmp}/remote.git"
   let clone_a = "\{tmp}/clone-a"
@@ -467,7 +486,7 @@ async test "host (AR-5 & P1-5): sync reconciles unrelated orphan roots and rejec
 ///|
 async test "host (S2CR-1): interrupted merge before and after update-ref preserves every accepted event exactly once" {
   let tmp = @async_fs.tmpdir(prefix="mc-factory-crash")
-  defer @async_fs.rmdir(tmp, recursive=true)
+  defer remove_tree(tmp)
   let clean_env = clean_git_environment()
   let remote_bare = "\{tmp}/remote.git"
   let clone_a = "\{tmp}/clone-a"
@@ -580,7 +599,7 @@ async test "host (S2CR-1): interrupted merge before and after update-ref preserv
 ///|
 async test "host (S2CR-2): fresh clone rejects unauthorized remote grant leaving local ref absent, and single-branch clone adopts cleanly" {
   let tmp = @async_fs.tmpdir(prefix="mc-factory-adopt")
-  defer @async_fs.rmdir(tmp, recursive=true)
+  defer remove_tree(tmp)
   let clean_env = clean_git_environment()
   let remote_bare = "\{tmp}/remote.git"
   let clone_a = "\{tmp}/clone-a"
@@ -660,7 +679,7 @@ async test "host (S2CR-2): fresh clone rejects unauthorized remote grant leaving
 ///|
 async test "host (S2CR-3 & S2CR-12): invocation-scoped fetch refs isolate distinct remotes, and interleaved writes & rejected push preserve exact-once events" {
   let tmp = @async_fs.tmpdir(prefix="mc-factory-conc")
-  defer @async_fs.rmdir(tmp, recursive=true)
+  defer remove_tree(tmp)
   let clean_env = clean_git_environment()
   let origin_bare = "\{tmp}/origin.git"
   let backup_bare = "\{tmp}/backup.git"
@@ -831,7 +850,7 @@ async test "host (S2CR-3 & S2CR-12): invocation-scoped fetch refs isolate distin
 ///|
 async test "host (S2CR-4, S2CR-5, S2CR-6, S2CR-7, S2CR-8, S2CR-9): in-tree self-freshness, lock containment, product-branch guard, stream invariants, Unicode/binary hashing, and executable hooks" {
   let tmp = @async_fs.tmpdir(prefix="mc-factory-hardening")
-  defer @async_fs.rmdir(tmp, recursive=true)
+  defer remove_tree(tmp)
   let clean_env = clean_git_environment()
   let repo = "\{tmp}/repo"
   init_temp_git_repo(repo, clean_env)
@@ -900,16 +919,16 @@ async test "host (S2CR-4, S2CR-5, S2CR-6, S2CR-7, S2CR-8, S2CR-9): in-tree self-
     recursive=true,
     allow_exist=true,
   )
-  @async_fs.symlink(
-    "\{lock_store}/changes/lock-ch/store.lock",
-    target=outside_lock,
-  )
-  let lock_escape = run_factory_args([
-    "factory", "open", "lock-ch", "--repo", repo, "--storage", "local", "--store-path",
-    lock_store,
-  ])
-  assert_true(lock_escape.exit_code() is Failure)
-  assert_true(lock_escape.stderr()[0].contains("containment error"))
+  // Windows without the privilege of a link skips only this check; the other
+  // checks of the test still run there.
+  if file_link(outside_lock, "\{lock_store}/changes/lock-ch/store.lock") {
+    let lock_escape = run_factory_args([
+      "factory", "open", "lock-ch", "--repo", repo, "--storage", "local", "--store-path",
+      lock_store,
+    ])
+    assert_true(lock_escape.exit_code() is Failure)
+    assert_true(lock_escape.stderr()[0].contains("containment error"))
+  }
 
   // S2CR-6: Pointing --branch at a product branch (`release`) is rejected with unchanged SHA!
   assert_eq(run_git(["-C", repo, "branch", "release"], clean_env).0, 0)
@@ -1008,7 +1027,7 @@ async test "host (S2CR-4, S2CR-5, S2CR-6, S2CR-7, S2CR-8, S2CR-9): in-tree self-
 ///|
 async test "host (HAR-1..HAR-9): ignore-proof staging, single-lock recovery, append-only FF, worktree identity, manifest/mode admission, fail-closed policy, hooks emptiness, and ledger-only commit freshness" {
   let tmp = @async_fs.tmpdir(prefix="mc-factory-har")
-  defer @async_fs.rmdir(tmp, recursive=true)
+  defer remove_tree(tmp)
   let clean_env = clean_git_environment()
 
   // HAR-1: `.git/info/exclude` ignoring `changes/` must NOT stop accepted events from syncing!
@@ -1347,7 +1366,7 @@ async test "host (HAR-1..HAR-9): ignore-proof staging, single-lock recovery, app
 async test "PR-review P2: sync validates local streams before first publish and push-ahead" {
   let clean_env = clean_git_environment()
   let tmp = @async_fs.tmpdir(prefix="mc-factory-local-validate")
-  defer (@async_fs.rmdir(tmp, recursive=true) catch { _ => () })
+  defer remove_tree(tmp)
 
   // Case 1: first publish (remote branch absent) rejects corrupt local events.jsonl
   let origin1 = "\{tmp}/origin1.git"

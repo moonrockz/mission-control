@@ -82,6 +82,29 @@ async fn plant(path : String) -> Unit {
 }
 
 ///|
+/// Removes the folder of a test in which `web` starts a server.
+///
+/// When `web` fails, for example because the server did not answer in time on a busy
+/// machine, the server can still start after `stop`. Its working directory is the folder
+/// of its instance, and Windows does not delete the working directory of a process. The
+/// error of that removal must not hide the failure of the test, so after a failure the
+/// function writes it and does not raise it. After a test that passed, a folder that
+/// stays fails the test.
+async fn remove_test_folder(
+  folder : String,
+  test_passed~ : Bool,
+) -> Unit nocancel {
+  let path = @core.FolderPath(folder, @server.machine_platform())
+  if test_passed {
+    @server.remove_tree(path)
+  } else {
+    @server.remove_tree(path) catch {
+      error => println("note: the folder \{folder} stays: \{error}")
+    }
+  }
+}
+
+///|
 /// A cloned repository can have a program with the name of the desktop app.
 async test "desktop does not run a program in the working directory" {
   let command = built_command()
@@ -115,7 +138,8 @@ async test "desktop does not run a program in the working directory" {
 async test "web does not run a program in the working directory" {
   let command = built_command()
   let folder = @fs.realpath(@fs.tmpdir(prefix="mc-planted-"))
-  defer @async.protect_from_cancel(() => @fs.rmdir(folder, recursive=true))
+  let passed = Ref(false)
+  defer remove_test_folder(folder, test_passed=passed.val)
   let browser = "mission-control-planted"
   plant("\{folder}/\{browser}")
   let env_vars = user_environment(folder, browser)
@@ -138,4 +162,5 @@ async test "web does not run a program in the working directory" {
     err.contains("The browser did not open: \{browser} is not installed."),
     msg=err,
   )
+  passed.val = true
 }
