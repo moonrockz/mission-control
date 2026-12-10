@@ -167,6 +167,9 @@
             "linked"
           ]
         },
+        "bundle_label": {
+          "type": "string"
+        },
         "document_path": {
           "type": "string"
         },

@@ -1366,7 +1366,7 @@ pub impl @json.ToJson for ChangeTasks
 #derive(Eq, @debug.Debug)
 pub(all) enum CharterSource {
   InlineSection
-  LinkedDocument(String)
+  LinkedDocument(bundle_label~ : String, document_path~ : String)
 }
 pub fn CharterSource::equal(Self, Self) -> Bool
 pub fn CharterSource::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError

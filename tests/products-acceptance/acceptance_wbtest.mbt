@@ -359,7 +359,12 @@ impl @moonspec.World for ProductsWorld with fn configure(self, setup) {
           .find_first(c => c.title == comp_title)
           .unwrap()
         let matches_linked = match comp.charter {
-          Present(ch) => ch.source == LinkedDocument(charter_path)
+          Present(ch) =>
+            ch.source ==
+            LinkedDocument(
+              bundle_label=comp.bundle_label,
+              document_path=charter_path,
+            )
           Missing => false
         }
         @expect.expect(matches_linked, label="linked charter").to_equal(true)

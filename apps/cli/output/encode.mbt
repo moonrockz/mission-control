@@ -125,9 +125,10 @@ fn charter_status_record_json(status : @app.CharterStatus) -> Json {
       obj["status"] = Json::string("present")
       match ch.source {
         InlineSection => obj["source"] = Json::string("inline")
-        LinkedDocument(path) => {
+        LinkedDocument(bundle_label~, document_path~) => {
           obj["source"] = Json::string("linked")
-          obj["document_path"] = Json::string(path)
+          obj["bundle_label"] = Json::string(bundle_label)
+          obj["document_path"] = Json::string(document_path)
         }
       }
       obj["title"] = Json::string(ch.title)

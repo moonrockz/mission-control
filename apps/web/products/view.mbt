@@ -93,7 +93,10 @@ fn attributes_strip(
 }
 
 ///|
-fn charter_card(status : @app.CharterStatus) -> @html.Html {
+fn charter_card(
+  status : @app.CharterStatus,
+  owner_bundle_label : String,
+) -> @html.Html {
   match status {
     Missing =>
       @html.div(
@@ -122,7 +125,12 @@ fn charter_card(status : @app.CharterStatus) -> @html.Html {
     Present(summary) => {
       let source_label = match summary.source {
         InlineSection => "Inline"
-        LinkedDocument(path) => "Linked · \{path}"
+        LinkedDocument(bundle_label~, document_path~) =>
+          if bundle_label == owner_bundle_label {
+            "Linked · \{document_path}"
+          } else {
+            "Linked · \{bundle_label}:\{document_path}"
+          }
       }
       let extra_fields : Array[@html.Html] = []
       fn add_field(label : String, value : String?) {
@@ -524,16 +532,18 @@ fn product_detail_view(
   let owned_keys : Map[String, Bool] = Map([
     (resource_key(prod.bundle_label, prod.document_path), true),
   ])
-  if prod.charter is Present({ source: LinkedDocument(path), .. }) {
-    owned_keys[resource_key(prod.bundle_label, path)] = true
+  if prod.charter
+    is Present({ source: LinkedDocument(bundle_label~, document_path~), .. }) {
+    owned_keys[resource_key(bundle_label, document_path)] = true
   }
   for req in prod.requirements {
     owned_keys[resource_key(req.bundle_label, req.document_path)] = true
   }
   for comp in prod.components {
     owned_keys[resource_key(comp.bundle_label, comp.document_path)] = true
-    if comp.charter is Present({ source: LinkedDocument(path), .. }) {
-      owned_keys[resource_key(comp.bundle_label, path)] = true
+    if comp.charter
+      is Present({ source: LinkedDocument(bundle_label~, document_path~), .. }) {
+      owned_keys[resource_key(bundle_label, document_path)] = true
     }
     for req in comp.requirements {
       owned_keys[resource_key(req.bundle_label, req.document_path)] = true
@@ -687,7 +697,7 @@ fn product_detail_view(
   let tab_body : @html.Html = match model.product_detail_tab {
     Overview =>
       @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
-        charter_card(prod.charter),
+        charter_card(prod.charter, prod.bundle_label),
         member_card,
         requirements_card(prod.requirements),
         components_card,
@@ -828,8 +838,9 @@ fn standalone_component_detail_view(
   let owned_keys : Map[String, Bool] = Map([
     (resource_key(comp.bundle_label, comp.document_path), true),
   ])
-  if comp.charter is Present({ source: LinkedDocument(path), .. }) {
-    owned_keys[resource_key(comp.bundle_label, path)] = true
+  if comp.charter
+    is Present({ source: LinkedDocument(bundle_label~, document_path~), .. }) {
+    owned_keys[resource_key(bundle_label, document_path)] = true
   }
   for req in comp.requirements {
     owned_keys[resource_key(req.bundle_label, req.document_path)] = true
@@ -843,7 +854,7 @@ fn standalone_component_detail_view(
   let tab_body : @html.Html = match model.product_detail_tab {
     Overview =>
       @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
-        charter_card(comp.charter),
+        charter_card(comp.charter, comp.bundle_label),
         requirements_card(comp.requirements),
         connections_table_card(conn_rows),
         findings_card(scoped_findings),

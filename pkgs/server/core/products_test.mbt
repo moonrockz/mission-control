@@ -307,3 +307,47 @@ test "extract_custom_attributes excludes all built-in OKF concept keys while kee
   assert_eq(attrs.length(), 1)
   assert_eq(attrs[0], { key: "x-tier", value: "enterprise", })
 }
+
+///|
+test "inspect_workspace_products preserves cross-bundle linked charter bundle_label and findings" {
+  let ws_id = prod_ws_id()
+  let root = prod_linux("/work/demo")
+  let b_billing = prod_bundle_source(ws_id, root, "kb/billing")
+  let b_shared = prod_bundle_source(ws_id, root, "kb/shared")
+  let files : Map[String, String] = Map([
+    ("/work/demo/kb/billing/index.md", "---\nokf_version: \"0.3\"\n---\n"),
+    (
+      "/work/demo/kb/billing/product.md", "---\ntype: Product\ntitle: Billing\ncharter: ../shared/charter.md\n---\n\nBilling product.\n",
+    ),
+    ("/work/demo/kb/shared/index.md", "---\nokf_version: \"0.3\"\n---\n"),
+    (
+      "/work/demo/kb/shared/charter.md", "---\ntype: Charter\ntitle: Shared Billing Charter\n---\n\nDefines shared billing mission without recommended sections.\n",
+    ),
+  ])
+  let sources : @core.DomainWorkspaceSources = {
+    workspace: ws_id,
+    sources: [Bundle(b_billing), Bundle(b_shared)],
+    problems: [],
+  }
+  let reply = run_products_inquiry(
+    @core.inspect_workspace_products(ws_id, root, sources),
+    files,
+  )
+  guard reply is Available(report) else { fail("expected Available") }
+  assert_eq(report.products.length(), 1)
+  let billing = report.products[0]
+  guard billing.charter is Present(ch) else { fail("expected Present charter") }
+  assert_eq(
+    ch.source,
+    LinkedDocument(bundle_label="kb/shared", document_path="/charter.md"),
+  )
+  assert_true(
+    report.findings
+    .iter()
+    .any(f => {
+      f.bundle_label == "kb/shared" &&
+      f.document_path == "/charter.md" &&
+      f.rule == "charter-recommended-section"
+    }),
+  )
+}

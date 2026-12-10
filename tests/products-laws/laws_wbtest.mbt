@@ -126,7 +126,7 @@ fn charter_status_of(dice : Dice) -> @app.CharterStatus {
         source: if dice.roll(2) == 0 {
           InlineSection
         } else {
-          LinkedDocument("/charter.md")
+          LinkedDocument(bundle_label="kb/shared", document_path="/charter.md")
         },
         title: "Charter",
         body: "Body text.",

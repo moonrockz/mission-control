@@ -394,15 +394,20 @@ pub(all) enum CharterSource {
   /// Inline `## Charter` heading section inside the product/component document.
   InlineSection
   /// Standalone `type: Charter` document linked explicitly or bound as a sole sibling.
-  LinkedDocument(String)
+  LinkedDocument(bundle_label~ : String, document_path~ : String)
 }
 
 ///|
 pub impl ToJson for CharterSource with fn to_json(self) {
   match self {
     InlineSection => Json::string("InlineSection")
-    LinkedDocument(path) =>
-      Json::object({ "LinkedDocument": Json::string(path) })
+    LinkedDocument(bundle_label~, document_path~) =>
+      Json::object({
+        "LinkedDocument": Json::object({
+          "bundle_label": Json::string(bundle_label),
+          "document_path": Json::string(document_path),
+        }),
+      })
   }
 }
 
@@ -415,7 +420,11 @@ pub impl @json.FromJson for CharterSource with fn from_json(json, path) {
     Object(cases) => {
       let (name, payload, at) = single_case(cases, path, "CharterSource")
       match name {
-        "LinkedDocument" => LinkedDocument(@json.from_json(payload, path=at))
+        "LinkedDocument" =>
+          LinkedDocument(
+            bundle_label=required_field(payload, at, "bundle_label"),
+            document_path=required_field(payload, at, "document_path"),
+          )
         _ => raise at.error("unknown CharterSource variant \"\{name}\"")
       }
     }

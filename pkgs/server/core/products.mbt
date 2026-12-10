@@ -129,6 +129,7 @@ fn stable_bundle_label_of(
 ///|
 fn charter_status_of_resolved(
   resolved : @product.ResolvedCharter,
+  stable_label_of : (@okf.BundleLabel) -> String,
 ) -> @app.CharterStatus {
   match resolved {
     Inline(ch) =>
@@ -140,9 +141,12 @@ fn charter_status_of_resolved(
         who_it_serves: ch.who_it_serves,
         what_it_does_not_do: ch.what_it_does_not_do,
       })
-    Linked(document_path~, charter~, ..) =>
+    Linked(bundle_label~, document_path~, charter~, ..) =>
       Present({
-        source: LinkedDocument(document_path.to_string()),
+        source: LinkedDocument(
+          bundle_label=stable_label_of(bundle_label),
+          document_path=document_path.to_string(),
+        ),
         title: charter.title,
         body: charter.body,
         why_it_exists: charter.why_it_exists,
@@ -531,7 +535,7 @@ pub fn project_products_from_knowledge(
       owner: clean_meta_opt(doc, "owner"),
       repositories: extract_repositories(doc),
       attributes: extract_custom_attributes(doc),
-      charter: charter_status_of_resolved(resolved_ch),
+      charter: charter_status_of_resolved(resolved_ch, stable_label_of),
       requirements: ReadOnlyArray::from_array(reqs),
       connections: connections_of(knowledge, bundle, doc, stable_label_of),
       problem_count: charter_problem_count(bl, dp, resolved_ch),
@@ -600,7 +604,7 @@ pub fn project_products_from_knowledge(
       suite: suite_of.get(key).bind(ref_of_key),
       member_products: ReadOnlyArray::from_array(member_refs),
       attributes: extract_custom_attributes(doc),
-      charter: charter_status_of_resolved(resolved_ch),
+      charter: charter_status_of_resolved(resolved_ch, stable_label_of),
       requirements: ReadOnlyArray::from_array(reqs),
       connections: connections_of(knowledge, bundle, doc, stable_label_of),
       components: ReadOnlyArray::from_array(comps),

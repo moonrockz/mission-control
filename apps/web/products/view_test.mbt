@@ -187,12 +187,15 @@ test "Products view renders empty state naming type: Product and ## Charter" {
 }
 
 ///|
-test "Products view renders Warning findings with mc-pill-warn and includes linked Charter findings" {
+test "Products view renders Warning findings with mc-pill-warn and scopes cross-bundle linked Charter findings" {
   let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
   let prod : @app.DeclaredProduct = {
     ..mk_prod("Billing", "kb/billing", "/product.md"),
     charter: Present({
-      source: LinkedDocument("/charter.md"),
+      source: LinkedDocument(
+        bundle_label="kb/shared",
+        document_path="/charter.md",
+      ),
       title: "Billing Charter",
       body: "Billing purpose.",
       why_it_exists: None,
@@ -216,9 +219,16 @@ test "Products view renders Warning findings with mc-pill-warn and includes link
       {
         rule: "charter-recommended-section",
         severity: Info,
+        bundle_label: "kb/shared",
+        document_path: "/charter.md",
+        message: "Shared charter omits Why it exists.",
+      },
+      {
+        rule: "charter-recommended-section",
+        severity: Info,
         bundle_label: "kb/billing",
         document_path: "/charter.md",
-        message: "Charter omits Why it exists.",
+        message: "Unrelated local charter finding.",
       },
     ],
     problems: [],
@@ -229,8 +239,9 @@ test "Products view renders Warning findings with mc-pill-warn and includes link
       ProductsSelectionChosen(SelectedProduct("kb/billing", "/product.md")),
     ).0
   let html = @products.view(m1, emit).render_to_string()
+  assert_true(html.contains("Linked · kb/shared:/charter.md"))
   assert_true(html.contains("Validation Findings (2)"))
   assert_true(html.contains("class=\"mc-pill-warn\">warning<"))
-  assert_true(html.contains("charter-recommended-section"))
-  assert_true(html.contains("Charter omits Why it exists."))
+  assert_true(html.contains("Shared charter omits Why it exists."))
+  assert_false(html.contains("Unrelated local charter finding."))
 }

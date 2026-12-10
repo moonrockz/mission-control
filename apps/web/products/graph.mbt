@@ -414,11 +414,53 @@ pub fn product_graph_mermaid(
   lines.push("  subgraph sg_focus[\"\{focus_title}\"]")
   let has_members = product.kind == Suite && !product.member_products.is_empty()
   let has_components = !product.components.is_empty()
+  let has_incoming_to_focus : Bool = {
+    let mut found = false
+    for other in report.products {
+      for conn in other.connections {
+        if connection_target_key(conn) == Some(focus_pk) {
+          found = true
+          break
+        }
+      }
+      if found {
+        break
+      }
+      for comp in other.components {
+        for conn in comp.connections {
+          if connection_target_key(conn) == Some(focus_pk) {
+            found = true
+            break
+          }
+        }
+        if found {
+          break
+        }
+      }
+      if found {
+        break
+      }
+    }
+    if !found {
+      for comp in report.standalone_components {
+        for conn in comp.connections {
+          if connection_target_key(conn) == Some(focus_pk) {
+            found = true
+            break
+          }
+        }
+        if found {
+          break
+        }
+      }
+    }
+    found
+  }
   if !has_components && !has_members {
     internal_id[focus_pk] = "focus"
     lines.push("    focus[\"\{focus_title}\"]")
   } else {
-    if !product.connections.is_empty() {
+    if !product.connections.is_empty() || has_incoming_to_focus {
       internal_id[focus_pk] = "focus"
       lines.push("    focus[\"\{focus_title}\"]")
     }

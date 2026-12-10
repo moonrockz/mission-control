@@ -168,7 +168,7 @@ DeclaredComponent     = { title, description, bundle_label, document_path,
                           problem_count : Int32 }
 ProductRequirementDoc = { title, bundle_label, document_path,
                           version : String?, date : String?, status : String? }
-CharterSource         = InlineSection | LinkedDocument(String)
+CharterSource         = InlineSection | LinkedDocument(bundle_label~ : String, document_path~ : String)
 CharterStatus         = Present(CharterSummary) | Missing
 CharterSummary        = { source : CharterSource, title : String, body : String,
                           why_it_exists : String?, who_it_serves : String?,

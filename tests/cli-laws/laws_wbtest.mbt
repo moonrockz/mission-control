@@ -517,7 +517,10 @@ fn RecordCase::product_record(self : RecordCase) -> @output.Record {
       })
     _ =>
       Present({
-        source: LinkedDocument("/charter.md"),
+        source: LinkedDocument(
+          bundle_label="kb/demo",
+          document_path="/charter.md",
+        ),
         title: self.text(3),
         body: self.text(4),
         why_it_exists: None,

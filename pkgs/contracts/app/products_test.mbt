@@ -143,7 +143,10 @@ test "WorkspaceProducts available and unavailable replies round-trip through JSO
       { key: "x-subscription", value: "Office 365", },
     ],
     charter: Present({
-      source: LinkedDocument("/charter.md"),
+      source: LinkedDocument(
+        bundle_label="kb/office",
+        document_path="/charter.md",
+      ),
       title: "Office Charter",
       body: "Integrated office apps.",
       why_it_exists: None,

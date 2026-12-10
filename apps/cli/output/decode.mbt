@@ -568,7 +568,11 @@ fn Fields::product_charter(self : Fields) -> @app.CharterStatus raise LineError 
     "present" => {
       let source : @app.CharterSource = match obj.text("source") {
         "inline" => InlineSection
-        "linked" => LinkedDocument(obj.text("document_path"))
+        "linked" =>
+          LinkedDocument(
+            bundle_label=obj.text("bundle_label"),
+            document_path=obj.text("document_path"),
+          )
         other =>
           raise self.fail("charter", "`\{other}` is not inline or linked")
       }

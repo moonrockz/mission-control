@@ -233,3 +233,49 @@ test "product_connections includes outgoing external connections of a suite's me
   assert_eq(rows[0].to_title, "Identity")
   assert_eq(rows[0].protocol, Some("OIDC"))
 }
+
+///|
+test "product_graph_mermaid registers focused product with components for incoming-only connections" {
+  let ledger = mk_comp(
+    "Ledger",
+    "kb/billing",
+    "/ledger/component.md",
+    kind=Some("service"),
+  )
+  let billing = mk_prod("Billing", "kb/billing", "/product.md", components=[
+    ledger,
+  ])
+  let portal = mk_prod("Customer Portal", "kb/portal", "/product.md", connections=[
+    {
+      target_kind: Product,
+      target_bundle: "kb/billing",
+      target_path: "/product.md",
+      target_title: "Billing",
+      relation: "submits_invoices",
+      protocol: Some("HTTPS"),
+      description: Some("Creates monthly invoices"),
+    },
+  ])
+  let report : @app.ProductsReport = {
+    workspace: mk_ws(),
+    products: [billing, portal],
+    standalone_components: [],
+    findings: [],
+    problems: [],
+  }
+  let rows = @products.product_connections(report, billing)
+  assert_eq(rows.length(), 1)
+  assert_eq(rows[0].from_title, "Customer Portal")
+  assert_eq(rows[0].to_title, "Billing")
+  let src = @products.product_graph_mermaid(report, billing)
+  assert_true(src.contains("focus[\"Billing\"]"))
+  assert_true(src.contains("submits_invoices (HTTPS)"))
+  assert_true(src.contains("-->|\"submits_invoices (HTTPS)\"| focus"))
+  match @diagrams.render_fenced_diagram(Mermaid, src) {
+    RenderedSvg(svg) => assert_true(svg.contains("<svg"))
+    RenderFailed(errs) => {
+      let msg = errs.join("; ")
+      fail("Incoming-only focused product Mermaid render failed: \{msg}")
+    }
+  }
+}
