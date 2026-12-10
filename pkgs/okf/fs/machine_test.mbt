@@ -51,14 +51,9 @@ async test "a listing hides each name that starts with a dot on each system" {
 ///|
 async test "a listing gives an entry whose kind cannot be read as unreadable" {
   // On Linux and macOS a folder without the right `x` lets a process list the
-  // names in it, but not read the kind of each name. Windows has no such mode
-  // without a change of an access list, which task 7.2 checks by hand.
-  guard !(@async.platform is Windows) else {
-    println(
-      "skipped: Windows needs an access list to make an entry that cannot be read",
-    )
-    return
-  }
+  // names in it, but not read the kind of each name. Windows has no modes: the
+  // next test makes such an entry with an access list.
+  guard !(@async.platform is Windows) else { return }
   let dir = @afs.tmpdir(prefix="okf-machine-locked-")
   @afs.mkdir(dir + "/kb")
   @afs.write_file(dir + "/kb/a.md", "# A", create_mode=CreateOrTruncate)
@@ -149,6 +144,7 @@ async test "the machine store follows a link to a folder outside the folder" {
 
 ///|
 async test "the machine store follows a junction to another drive" {
+  // Only Windows has drives; Linux and macOS have one root.
   guard @async.platform is Windows else { return }
   // The first other drive with a folder that this process can write.
   let mut other : String? = None
@@ -179,4 +175,69 @@ async test "the machine store follows a junction to another drive" {
   @afs.rmdir(base, recursive=true)
   @afs.rmdir(target, recursive=true)
   assert_eq(text, "# A")
+}
+
+///|
+/// Runs a program of Windows with no console window, and fails with its output when it
+/// does not end with 0.
+async fn windows_tool(program : String, args : Array[String]) -> Unit {
+  let (code, out, err) = @process.collect_output(
+    program,
+    args,
+    no_console_window=true,
+  )
+  guard code == 0 else {
+    fail(
+      "\{program} \{args.join(" ")} ended with \{code}: \{out.text()}\{err.text()}",
+    )
+  }
+}
+
+///|
+async test "on Windows a listing gives an entry that an access list locks as unreadable" {
+  // Linux and macOS: the test before this one uses the mode of a folder.
+  guard @async.platform is Windows else { return }
+  let dir = @afs.tmpdir(prefix="okf-machine-acl-")
+  @afs.write_file(dir + "\\a.md", "# A", create_mode=CreateOrTruncate)
+  @afs.write_file(dir + "\\locked.md", "# B", create_mode=CreateOrTruncate)
+  // `S-1-1-0` is Everyone. The owner keeps the right to change the list back.
+  let locked = dir + "\\locked.md"
+  windows_tool("icacls", [locked, "/deny", "*S-1-1-0:(R)"])
+  let machine = @fs.MachineStore(machine_layout())
+  let entries : Result[Array[@provider.StoreEntry], Error] = Ok(
+    machine.list(store_dir_of(dir)),
+  ) catch {
+    e => Err(e)
+  }
+  windows_tool("icacls", [locked, "/remove:d", "*S-1-1-0"])
+  @afs.rmdir(dir, recursive=true)
+  let entries = match entries {
+    Ok(entries) => entries
+    Err(e) => fail("the listing failed: \{e}")
+  }
+  assert_eq(names_of(entries), ["a.md", "locked.md"])
+  assert_eq(entries[0].kind, File)
+  guard entries[1].kind is Unreadable(reason) else {
+    fail("the locked entry is not unreadable")
+  }
+  assert_true(reason != "", msg=reason)
+  assert_false(reason.contains("OSError"), msg=reason)
+}
+
+///|
+async test "on Windows a listing hides an entry with the attribute hidden" {
+  // Linux and macOS have no attribute "hidden": the name rule is the only rule there.
+  guard @async.platform is Windows else { return }
+  let dir = @afs.tmpdir(prefix="okf-machine-attrib-")
+  @afs.mkdir(dir + "\\docs")
+  @afs.write_file(
+    dir + "\\desktop.ini",
+    "[.ShellClassInfo]",
+    create_mode=CreateOrTruncate,
+  )
+  windows_tool("attrib", ["+h", dir + "\\desktop.ini"])
+  let machine = @fs.MachineStore(machine_layout())
+  let names = names_of(machine.list(store_dir_of(dir)))
+  @afs.rmdir(dir, recursive=true)
+  assert_eq(names, ["docs"])
 }
