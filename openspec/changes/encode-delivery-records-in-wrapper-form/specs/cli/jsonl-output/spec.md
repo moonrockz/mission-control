@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Wrapper union encoding in JSONL records
-WHEN a JSONL record embeds a contract discriminated union, the command SHALL encode that union in wrapper form according to the union encoding rule in `CODING_STANDARDS.md`. WHEN a change of a record type breaks an encoding that a release wrote, the command SHALL advance the record compatibility line before `1.0.0`, and the repository SHALL retain each earlier compatibility-line JSON Schema file unchanged.
+WHEN a JSONL record embeds a contract discriminated union, the command SHALL encode that union in wrapper form according to the union encoding rule in `CODING_STANDARDS.md` and SHALL advance the record compatibility line before `1.0.0`. The repository SHALL retain each earlier compatibility-line JSON Schema file unchanged.
 
 #### Scenario: Workspace record uses wrapper position on line 0.2
 - **WHEN** `mission-control workspace list --format jsonl` emits a `workspace` record
