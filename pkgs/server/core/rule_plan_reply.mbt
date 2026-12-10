@@ -611,9 +611,29 @@ fn push_unique_string(items : Array[String], value : String) -> Unit {
 }
 
 ///|
+/// The inputs of the test cases of the rule packs of a request that the shell gives
+/// (RUN-7): the source of the extensions that it read, and the Rego classifier limits
+/// of its rule plans.
+priv struct PackTestEnv {
+  extensions : @packs.ExtensionSource
+  classifier_limits : @packs.RegoClassifierLimits
+}
+
+///|
+/// The inputs of a run without extensions, with the default classifier limits.
+fn PackTestEnv::none() -> PackTestEnv {
+  {
+    extensions: @packs.ExtensionSource::none(),
+    classifier_limits: @packs.RegoClassifierLimits::default(),
+  }
+}
+
+///|
 /// Runs all fixture test cases of a loaded YAML `RulePack` using the shell's
 /// pre-read `PackFixtureSnapshot` entries and the shared SRV-6 Rego step
-/// budget (SRV-3, SRV-4, SRV-6).
+/// budget (SRV-3, SRV-4, SRV-6). A test case of a pack that names an extension
+/// runs the pack alone with the extensions of the request, and a test case with
+/// an extension fault is an error with one problem for each fault (RUN-7).
 fn run_pack_tests_pure(
   policy_key : String,
   pack : @packs.RulePack,
@@ -622,6 +642,7 @@ fn run_pack_tests_pure(
   remaining_steps : Ref[Int64],
   problems : Array[@app.WireRulePlanProblem],
   omitted_test_keys : Array[String],
+  env : PackTestEnv,
 ) -> @app.WirePolicyTests {
   let tests = pack.tests()
   if tests.is_empty() {
@@ -681,13 +702,15 @@ fn run_pack_tests_pure(
               let reason = "the fixture `\{fixture_name}` has no OKF bundle"
               errors += 1
               push_unique_problem(problems, File(path=fixture_name, reason~))
-            } else if uses_rego {
+              continue
+            }
+            let step_budget = if uses_rego {
               let start_steps = if remaining_steps.val < 0L {
                 0L
               } else {
                 remaining_steps.val
               }
-              let pack_budget = @packs.PackStepBudget(start_steps) catch {
+              let budget = @packs.PackStepBudget(start_steps) catch {
                 _ => {
                   push_unique_string(omitted_test_keys, policy_key)
                   if idx == 0 {
@@ -700,11 +723,21 @@ fn run_pack_tests_pure(
                   break
                 }
               }
-              let report = @okf.validate(knowledge, [], clock, profiles=[
-                pack.profile_with_step_budget(pack_budget),
-              ])
-              remaining_steps.val = pack_budget.remaining()
-              if pack_budget.limit_reached() {
+              Some(budget)
+            } else {
+              None
+            }
+            let run = test_case.run(
+              pack,
+              knowledge,
+              clock,
+              extensions=env.extensions,
+              limits=env.classifier_limits,
+              step_budget?,
+            )
+            if step_budget is Some(budget) {
+              remaining_steps.val = budget.remaining()
+              if budget.limit_reached() {
                 remaining_steps.val = 0L
                 push_unique_string(omitted_test_keys, policy_key)
                 if idx == 0 {
@@ -716,22 +749,19 @@ fn run_pack_tests_pure(
                 })
                 break
               }
-              let outcome = test_case.compare(pack, report.findings()[:])
-              if outcome.passed() {
-                passed += 1
-              } else {
-                failed += 1
+            }
+            // An extension fault makes the test case an error, whatever its findings
+            // are, and each fault is a problem that names the fixture (RUN-5, RUN-7).
+            let faults = run.fault_messages()
+            if !faults.is_empty() {
+              errors += 1
+              for reason in faults {
+                push_unique_problem(problems, File(path=fixture_name, reason~))
               }
+            } else if run.outcome.passed() {
+              passed += 1
             } else {
-              let report = @okf.validate(knowledge, [], clock, profiles=[
-                pack.profile(),
-              ])
-              let outcome = test_case.compare(pack, report.findings()[:])
-              if outcome.passed() {
-                passed += 1
-              } else {
-                failed += 1
-              }
+              failed += 1
             }
           }
         }
@@ -875,6 +905,7 @@ fn evaluate_policy_file_input(
   remaining_steps : Ref[Int64],
   problems : Array[@app.WireRulePlanProblem],
   omitted_test_keys : Array[String],
+  pack_tests : PackTestEnv,
 ) -> (Int32, @app.WirePolicyFile) {
   match input {
     TooLarge(path~, size_bytes~, limit_bytes~, ..) => {
@@ -939,6 +970,7 @@ fn evaluate_policy_file_input(
           Loaded(pack) => {
             let tests = run_pack_tests_pure(
               policy_key, pack, fixtures, clock, remaining_steps, problems, omitted_test_keys,
+              pack_tests,
             )
             (pack.rules().length(), Read(check=Passed, tests~, digest~))
           }
@@ -1527,6 +1559,8 @@ priv struct RulePlanEvalEnv {
   lexicon : @ears.Lexicon?
   classifier_limits : @packs.RegoClassifierLimits
   clock : &@okf.Clock
+  /// The inputs of the test cases of the rule packs (RUN-7).
+  pack_tests : PackTestEnv
 }
 
 ///|
@@ -1797,6 +1831,7 @@ fn assemble_root_policies(
       ctx.state.remaining_rego_steps,
       ctx.state.problems,
       ctx.state.omitted_test_keys,
+      ctx.env.pack_tests,
     )
     let kind : @app.WirePolicyKind = if is_rego { RegoPolicy } else { RulePack }
     ctx.state.policies.push({
@@ -1942,6 +1977,7 @@ fn assemble_bundle_and_gate_policies(
             ctx.state.remaining_rego_steps,
             ctx.state.problems,
             ctx.state.omitted_test_keys,
+            ctx.env.pack_tests,
           )
           let kind : @app.WirePolicyKind = if is_rego {
             RegoPolicy
@@ -2346,6 +2382,10 @@ pub fn build_workspace_rule_plan(
     lexicon: options.lexicon,
     classifier_limits: options.classifier_limits,
     clock: options.clock,
+    pack_tests: {
+      extensions: options.test_extensions,
+      classifier_limits: options.classifier_limits,
+    },
   }
   let state = RulePlanBuildState::new(
     ReadOnlyArray::from_array(wire_bundles.map(b => b.source)),
