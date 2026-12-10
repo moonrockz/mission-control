@@ -252,7 +252,8 @@ fn products_list_column(
               @html.span(class="mc-cut mc-list-title", "Landscape Graph"),
               @html.span(
                 class="mc-list-note",
-                "\{report.products.length()} products · \{report.standalone_components.length()} standalone",
+                @ui.count_text(report.products.length(), "product", "products") +
+                " · \{report.standalone_components.length()} standalone",
               ),
             ]),
           ),

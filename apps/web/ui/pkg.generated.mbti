@@ -68,6 +68,8 @@ pub fn comments_section(CommentsSection, (CommentAction) -> @cmd.Cmd) -> @html.H
 
 pub let composer_input_id : String
 
+pub fn count_text(Int32, String, String) -> String
+
 pub fn curate_speech_voices(ReadOnlyArray[SpeechVoiceInfo], browser_lang~ : LanguageTag, saved~ : VoiceChoice, max_pref_variants? : Int32) -> ReadOnlyArray[SpeechVoiceInfo]
 
 pub fn ears_keyword_span(String) -> @html.Html
