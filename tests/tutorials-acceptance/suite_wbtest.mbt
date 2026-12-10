@@ -557,28 +557,8 @@ fn setting_variables(environment : Map[String, String]) -> Array[String] {
 }
 
 ///|
-/// The first folder of a path whose name starts with `.`, from the root.
-fn dot_folder(path : String, platform : @core.Platform) -> String? {
-  let mut folder = try @core.FolderPath(path, platform) catch {
-    _ => None
-  } noraise {
-    folder => Some(folder)
-  }
-  let mut found = None
-  while folder is Some(current) {
-    let name = current.name()
-    if name.has_prefix(".") {
-      found = Some(name)
-    }
-    folder = current.parent()
-  }
-  found
-}
-
-///|
-/// The checks before the first chain (SUITE-2): no variable of a setting, no dot folder in
-/// the path of the temporary folder, and no setting that `config show` prints in an empty
-/// folder.
+/// The checks before the first chain (SUITE-2): no variable of a setting, and no setting
+/// that `config show` prints in an empty folder.
 async fn before_first_chain(
   suite : Suite,
   environment : Map[String, String],
@@ -590,11 +570,6 @@ async fn before_first_chain(
       return Some(
         "the variables \{names.join(", ")} of the environment change a setting of each command; remove them before you run the tutorials",
       )
-  }
-  if dot_folder(temp, suite.platform) is Some(name) {
-    return Some(
-      "the temporary folder \{temp} is below the folder `\{name}`, and `kb` does not find a bundle below a folder whose name starts with `.`; set TMPDIR (TEMP on Windows) to another folder",
-    )
   }
   let folder = suite.join(temp, ["config-check"])
   let work = suite.join(folder, ["work"])

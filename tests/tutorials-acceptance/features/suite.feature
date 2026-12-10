@@ -75,7 +75,10 @@ Feature: Tutorial suite
     Then the run fails before the first chain with "kb.use"
     And the run fails before the first chain with "mission-control.toml"
 
-  Scenario: Temporary folder below a dot folder
+  # The kb commands find a bundle below a folder whose name starts with `.`, such as the
+  # temporary folder `~/.t3/tmp` of an agent environment, so the suite runs there.
+  Scenario: Chain with a kb command below a dot folder
     Given the temporary folder of the suite is below a folder ".tmp"
-    When the suite runs the tutorials of the fixture folder "passing"
-    Then the run fails before the first chain with "the folder `.tmp`"
+    When the suite runs the tutorials of the fixture folder "kb-bundle"
+    Then the run has 1 chains
+    And the chain "bundle.md" passes

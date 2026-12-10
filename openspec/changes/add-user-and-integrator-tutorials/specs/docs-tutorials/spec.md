@@ -236,12 +236,9 @@ The tutorial suite SHALL run each chain of tutorials in a new empty folder, with
 - **WHEN** a folder above the folder of a chain has a file `mission-control.toml` with `[kb]` and `use = ["./rules/house.yaml"]`
 - **THEN** `mission-control config show` prints the setting `kb.use`, and the suite fails before the first tutorial and names the file
 
-### Requirement: Temporary folder below a dot folder
-WHEN the real path of the temporary folder of the tutorial suite has a folder whose name starts with `.`, the suite SHALL fail before the first tutorial with a message that names that folder, until the `kb` commands find a bundle below such a folder.
-
 #### Scenario: Temporary folder of an agent environment
-- **WHEN** `TMPDIR` is `/home/ana/.t3/tmp`
-- **THEN** the suite fails before the first tutorial and names the folder `.t3`
+- **WHEN** `TMPDIR` is `/home/ana/.t3/tmp`, and a tutorial runs `mission-control kb validate docs` on a bundle that it made
+- **THEN** the suite runs the chain below that folder, and the command finds the bundle
 
 ### Requirement: Program that is not on the path
 WHEN the program of a command of a run block is not on the `PATH` of the suite, the tutorial suite SHALL fail the tutorial with a message that names the program and the task `mise run test:tutorials`, which installs the tools of the tutorials.
