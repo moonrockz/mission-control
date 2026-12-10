@@ -83,11 +83,13 @@ pub fn PackTestRun::passed(self : PackTestRun) -> Bool {
 
 ///|
 /// The messages of the faults, in their order, and then the text `12 more
-/// faults` when the run counted faults after the first 8. A program shows each
-/// one as an error of the test case.
+/// faults` (or `1 more fault`) when the run counted faults after the first 8.
+/// A program shows each one as an error of the test case.
 pub fn PackTestRun::fault_messages(self : PackTestRun) -> Array[String] {
   let out = self.faults.iter().map(fault => fault.message).collect()
-  if self.more_faults > 0 {
+  if self.more_faults == 1 {
+    out.push("1 more fault")
+  } else if self.more_faults > 1 {
     out.push("\{self.more_faults} more faults")
   }
   out
