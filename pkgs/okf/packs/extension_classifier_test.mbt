@@ -175,14 +175,15 @@ impl @extension.ExtensionPort for FactsPort with fn stop_reason(self) {
 }
 
 ///|
-/// The source of a caller that declares `team-facts`. Each question for the
-/// name gives a new port, so each rule layer of each rule plan has its own
-/// port, in the order of `ports`.
+/// The source of a caller that declares `team-facts`, or the names that a
+/// test gives. Each question for a name gives a new port, so each rule layer
+/// of each rule plan has its own port, in the order of `ports`.
 priv struct FactsSource {
   ports : Array[FactsPort]
   log : Array[String]
   answer : (Int32, String) -> String raise @extension.ExtensionCallError
   unavailable : @extension.UnavailableReason?
+  names : Array[String]
 }
 
 ///|
@@ -192,15 +193,16 @@ fn FactsSource::new(
     request,
   ) => tf_guest(request),
   unavailable? : @extension.UnavailableReason,
+  names~ : Array[String] = ["team-facts"],
 ) -> FactsSource {
-  { ports: [], log: [], answer, unavailable, }
+  { ports: [], log: [], answer, unavailable, names, }
 }
 
 ///|
 fn FactsSource::source(self : FactsSource) -> @packs.ExtensionSource {
   @packs.ExtensionSource(() => {
     @extension.ExtensionSet(name => {
-      guard name.as_str() == "team-facts" else { return None }
+      guard self.names.contains(name.as_str()) else { return None }
       match self.unavailable {
         Some(reason) => Some(Unavailable(reason))
         None => {

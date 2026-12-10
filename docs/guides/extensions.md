@@ -1,6 +1,6 @@
 ---
 title: Extensions
-summary: Declare a WebAssembly module as an extension of Mission Control, give the permit for the extensions of a project, make an extension the structure provider of a file format or the classifier of a rule pack, set the limits of a module, and find the cause of an extension that is unavailable.
+summary: Declare a WebAssembly module as an extension of Mission Control, give the permit for the extensions of a project, make an extension the structure provider of a file format, the classifier of a rule pack or the check of a rule, set the limits of a module, and find the cause of an extension that is unavailable.
 order: 10
 ---
 # Extensions
@@ -352,7 +352,9 @@ classifier. The message names the rule, the rule pack, the extension and the cau
 
 The cause has at most 1024 code points, and it is one line: Mission Control writes the
 character `�` (U+FFFD) in the place of each control character, such as a line end. A
-module thus cannot start a line that looks like a second finding.
+module thus cannot start a line that looks like a second finding with the text of its
+error. The value of a fact and the title of a part are also text of a module. A
+finding that names a part by such a text has the same replacement.
 
 An extension that is unavailable gives no fact and no `classifier-problem`: the rule
 plan has the one finding `extension-unavailable`. After the host stops a call port,
@@ -382,6 +384,199 @@ The key `in` keeps the calls of a classifier away from the documents that it doe
 need.
 
 `tests/extension-guests/team_facts` is the module of the example, in MoonBit.
+
+## A check
+
+A rule of a rule pack can ask an extension for its findings. A team can thus write a
+check in its own language and with its own libraries, and a finding can say how many
+points it costs. The key `extension` of the rule names the extension:
+
+```yaml
+# rules/notes.yaml
+pack: team-notes
+classify:
+  - name: release-note-fixes
+    in: { type: Release Note }
+    match: { kind: paragraph }
+    assert: { type: Fix }
+rules:
+  - name: release-note-fix-has-ticket
+    severity: warn
+    weight: "8"
+    select: { type: Release Note, part: { type: Fix } }
+    extension: team-checks
+```
+
+```toml
+# mission-control.toml
+[kb]
+use = ["./rules/notes.yaml"]
+
+[kb.extensions.team-checks]
+file = "extensions/team-checks.wasm"
+```
+
+The key `extension` is the check of the rule, so the rule has no other check, such as
+`rego` or `parts`. The value is the name of a declared extension. The rule keeps its
+other keys, such as `severity`, `weight` and `select`. A rule pack of the
+configuration, of a bundle or of the command line can have such a rule.
+
+The module exports `check_v1`. Mission Control calls it one time for each document
+that the rule selects. A rule with a part selector, as in the example, makes a call
+only for a document in which it selects one or more parts. The request is a JSON
+object:
+
+| Key | Value |
+| --- | --- |
+| `rule` | the name of the rule |
+| `view` | the document, as a classifier gets it: `resource.facts`, `parts`, `lines` and `ranges`. It has only the facts that the rule counts, so a fact of a layer that the rule does not trust is not in it |
+| `targets` | the keys of the parts that the rule selects, in the order of the outline. Only the request of a rule with a part selector has this key |
+
+The reply is a JSON object with the one key `findings`, which has a list of finding
+objects. An empty list is a document without a finding. A finding object has these
+keys:
+
+| Key | Value |
+| --- | --- |
+| `message` | the text of the finding. It is necessary |
+| `part` | the key of the part that the finding is about. For a rule with a part selector it is necessary, and it is one of the targets. A finding object of a rule without a part selector can name each part of the outline, or no part, for a finding about the document |
+| `line` | the line of the finding. It is a line of the document, and with `part` it is a line of that part. Without `line`, the finding has the line where its part starts |
+| `hint` | what the writer of the document can do |
+| `points` | the points that the finding costs, as the text of a number, such as `"2"` or `"0.5"` |
+
+The reply names no rule, no severity and no document: the finding has the name and the
+severity of the rule, and its subject is the document of the call. A key that the
+table does not have, such as `severity`, makes the reply not valid.
+
+This release note has two fixes. The first names the open ticket `PAY-1042`, and the
+second names no ticket:
+
+```markdown
+---
+type: Release Note
+---
+## Fixes
+
+PAY-1042 No crash on start.
+
+Faster start of the app.
+```
+
+The request has `"targets": ["0.0", "0.1"]`, and the module of the example gives this
+reply:
+
+```json
+{
+  "findings": [
+    { "part": "0.0", "message": "PAY-1042 is still open", "hint": "Close the ticket or move the fix.", "points": "2" },
+    { "part": "0.1", "message": "the fix names no ticket" }
+  ]
+}
+```
+
+`kb validate` then reports two warnings of the rule `release-note-fix-has-ticket` for
+the note: `PAY-1042 is still open` on line 6, with the hint, and
+`the fix names no ticket` on line 8.
+
+### The points and the weight
+
+The weight of the rule is the most that one finding of the rule costs in a scorecard:
+
+- A finding without `points` costs the weight of the rule.
+- A finding with `points` costs its points, or the weight of the rule when the weight
+  is lower. So a finding can cost less than the weight, and not more.
+- A rule with the weight 0 is no scoring rule. Its findings cost nothing, also with
+  `points`.
+
+In the example, the part of the first fix has the score 98, because its finding has 2
+points. The part of the second fix has the score 92, because its finding has no points
+and the weight of the rule is 8. The configuration and a bundle set the weight as for
+each other rule, and the request does not have the weight.
+
+The value of `points` is text, with digits, and optionally a decimal point and one to
+six digits after it. It is a number from 0 to 100. A JSON number, a sign, an exponent
+and a number above 100 are not valid.
+
+### The text of a finding
+
+The `message` and the `hint` of a finding object are not empty. Each has at most 2000
+code points, and no control character: no code point from U+0000 to U+001F and none
+from U+007F to U+009F. A message with a line end is thus not valid, so a module cannot
+start a line that looks like a second finding.
+
+### Rules of a check
+
+These rules apply:
+
+- **An export is a function of its request.** Write the module so that an equal
+  request gives an equal reply. A module that keeps state between its calls gives
+  findings that depend on the order and on the number of the documents.
+- **A request has little more than the document.** Mission Control writes no path, no
+  identifier of the document, no other document, no link of the knowledge, no weight,
+  no origin of a fact and no time into a request. Two documents with equal text and
+  equal facts that the rule counts get equal requests. As for a classifier, one fact
+  of the program can have an identifier: `member-of`, for a document of a live
+  OpenSpec change.
+- **The order of the calls is fixed.** A validation makes the calls of its extension
+  checks in the order of the rules of the rule plan. For one rule, the order is the
+  bundles in the order of their labels and the documents of a bundle in the order of
+  their paths.
+- **The order of a reply does not count.** Two replies with the same finding objects
+  in a different order give an equal report. Two finding objects of one reply that
+  give equal findings are one finding, and it takes its points one time.
+- **A reply is used as a whole or not at all.** When one finding object is not valid,
+  the rule reports no finding of that reply.
+- **A rule plan has at most 64 rules with an extension check.** The rule pack that
+  goes above the count is refused with the finding `rule-pack-invalid`, and the rules
+  before it run.
+- **A reply has at most 4194304 bytes and at most 10000 finding objects.** The call
+  has the limits of the declaration.
+
+### A check that fails
+
+When the call for a document fails, or its reply is not valid, the rule reports no
+finding of that call. `kb validate` reports one error finding with the name of the
+rule, on the rule pack of the rule. The rule still runs for each other document, and
+each other rule runs. The message names the document, its bundle, the extension and
+the cause:
+
+| Cause | Example of the message |
+| --- | --- |
+| The call reached a limit | `/releases/1.5.md in the bundle notes: extension team-checks: the call reached the instruction limit` |
+| The module reports an error | `... extension team-checks: it reported the error: ticket table is absent` |
+| The module has no export `check_v1` | ``... extension team-checks: it has no export `check_v1` `` |
+| The reply has a key that the contract does not have | ``... extension team-checks: the reply has the key `score`, which the contract does not have`` |
+| A finding object has no valid message | ``... extension team-checks: the finding object at index 1 is not valid: the value of `message` is empty`` |
+| A finding object names a part that is not a target | ``... extension team-checks: the finding object at index 0 is not valid: the value of `part` is `0.2`, which is not a target of the request`` |
+| A line is outside its part | ``... extension team-checks: the finding object at index 0 is not valid: the value of `line` is 12, and the part `0.0` has the lines 6 to 9`` |
+| The points are a JSON number | ``... extension team-checks: the finding object at index 0 is not valid: the value of `points` is not a text`` |
+
+The finding of a failure has the severity error, also when the rule has the severity
+`warn`: a check that did not run is not a document that passed. In a scorecard, a
+failure takes no points from a part or a document. The scorecard has one rule problem
+that names the rule and the rule pack, and the score is not complete.
+
+An extension that is unavailable makes no call: the rule reports no finding, and the
+rule plan has the one finding `extension-unavailable`. After the host stops a call
+port, the rule reports no finding for each later document and no finding of a failure
+for it, and the rule plan has the one finding `extension-stopped`. The findings of the
+documents before the stop stay.
+
+A rule that the configuration turns off is no use of its extension. When nothing else
+uses the extension, the program reads no byte of its file.
+
+An extension can be a classifier and a check in one rule layer. `kb validate` then
+makes the calls of the two through one call port, so they share one instance, one
+count of failures and one `total_ms`. The server makes the views of a request before
+it validates, with a second set of rule plans. There, the classifier calls have one
+call port and the check calls have a second one, each with its own instance, its own
+count of failures and its own `total_ms`. A stop of the first call port also stops the
+second: after the host stops the extension for its classifier, the check makes no
+call in the two programs. The findings of the two programs can still be different
+when calls of the two kinds fail, or when the calls together come near `total_ms`:
+the command counts them together, and the server counts them apart.
+
+`tests/extension-guests/team_checks` is the module of the example, in MoonBit.
 
 ## The limits
 
@@ -443,5 +638,5 @@ The requests and the replies of an extension are in the package
 `moonrockz/resource/extension`, and `kits/contract` has its conformance fixtures.
 `tests/resource-extism-acceptance` runs the real engine with the small guest modules
 of `tests/extension-guests`, which are examples of a module. `mise run
-extension:guests` builds them. `mise run test:launch` gives the module `team_notes`
-to the server of the real command.
+extension:guests` builds them. `mise run test:launch` gives the modules `team_notes`,
+`team_facts` and `team_checks` to the real command and to its server.

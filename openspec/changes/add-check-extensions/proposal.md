@@ -11,7 +11,7 @@ Example: the team of the repository `notes` has a rule that a fix in a release n
 ```yaml
 rules:
   - name: release-note-fix-has-ticket
-    severity: warning
+    severity: warn
     weight: 8
     select: { type: Release Note, part: { type: Fix } }
     extension: team-checks

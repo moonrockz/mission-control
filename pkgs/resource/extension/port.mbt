@@ -33,9 +33,34 @@ fn write_code_point_at(
 
 ///|
 /// Whether a UTF-16 unit is a control character: U+0000 to U+001F, U+007F,
-/// and U+0080 to U+009F.
-fn is_control_unit(unit : Int32) -> Bool {
+/// and U+0080 to U+009F. This is the one definition of the range for a text
+/// that goes into a finding.
+pub fn is_control_unit(unit : Int32) -> Bool {
   unit <= 0x1F || (unit >= 0x7F && unit <= 0x9F)
+}
+
+///|
+/// The text with U+FFFD in the place of each control character and of each
+/// surrogate that is not in a pair. It keeps each other code point, so it does
+/// not cut the text as `GuestMessage` does.
+///
+/// A text that a guest decides, such as the value of a fact or the title of a
+/// part, goes through this function before it is a part of the message of a
+/// finding. A guest thus cannot start a new line of a report or give a command
+/// to a terminal with it.
+pub fn without_control_characters(text : String) -> String {
+  let length = text.length()
+  let buf = StringBuilder()
+  for index = 0; index < length; {
+    let width = if is_control_unit(text.code_unit_at(index).to_int()) {
+      buf.write_char('\u{FFFD}')
+      1
+    } else {
+      write_code_point_at(buf, text, index)
+    }
+    continue index + width
+  }
+  buf.to_string()
 }
 
 ///|

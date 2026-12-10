@@ -23,9 +23,10 @@ import {
 /// each system. `--check` compares with the committed file and writes nothing.
 ///
 /// The fixtures of the classify call are the JSON files of
-/// `kits/contract/v1/classify`. The script checks their form and writes no
-/// file for them: `tests/okf-acceptance` runs on the targets with a file
-/// system and reads the files of the folder.
+/// `kits/contract/v1/classify`, and the fixtures of the check call are the
+/// JSON files of `kits/contract/v1/check`. The script checks their form and
+/// writes no file for them: `tests/okf-acceptance` runs on the targets with a
+/// file system and reads the files of the two folders.
 ///
 /// Usage: `mise run extension:fixtures` and
 /// `mise run validate:extension-fixtures`, or
@@ -65,6 +66,10 @@ let fixture_folder : String = "kits/contract/v1/outline"
 let classify_folder : String = "kits/contract/v1/classify"
 
 ///|
+/// The folder with the fixtures of the check call, in the repository.
+let check_folder : String = "kits/contract/v1/check"
+
+///|
 /// A call of the contract that has fixtures.
 #derive(Eq, Debug)
 enum Call {
@@ -72,6 +77,8 @@ enum Call {
   Outline
   /// The facts of one document, `classify_v1`.
   Classify
+  /// The findings of one document for one rule, `check_v1`.
+  Check
 }
 
 ///|
@@ -80,6 +87,7 @@ fn Call::folder(self : Call) -> String {
   match self {
     Outline => fixture_folder
     Classify => classify_folder
+    Check => check_folder
   }
 }
 
@@ -89,7 +97,8 @@ fn Call::folder(self : Call) -> String {
 fn Call::keys(self : Call) -> ReadOnlyArray[String] {
   match self {
     Outline => fixture_keys
-    Classify => ["document", "request", "reply", "reply_base64", "expected"]
+    Classify | Check =>
+      ["document", "request", "reply", "reply_base64", "expected"]
   }
 }
 
@@ -98,7 +107,7 @@ fn Call::keys(self : Call) -> ReadOnlyArray[String] {
 fn Call::necessary_keys(self : Call) -> ReadOnlyArray[String] {
   match self {
     Outline => ["request", "expected"]
-    Classify => ["document", "request", "expected"]
+    Classify | Check => ["document", "request", "expected"]
   }
 }
 
@@ -390,31 +399,47 @@ async fn main {
     }
     Check | Write => ()
   }
-  // The fixtures of the classify call have no generated file. The script checks their form.
-  let classify_files = read_files(call=Classify) catch {
-    error => {
-      fail_with("Cannot read \{classify_folder}: \{error}")
+  // The fixtures of the classify call and of the check call have no generated
+  // file. The script checks their form.
+  let counts : Array[Int32] = []
+  let calls : Array[Call] = [Call::Classify, Call::Check]
+  for call in calls {
+    let files = read_files(call~) catch {
+      error => {
+        fail_with("Cannot read \{call.folder()}: \{error}")
+        return
+      }
+    }
+    let checked = checked_fixtures(files[:], call~) catch {
+      fault => {
+        fail_with(fault_message(fault, call~))
+        return
+      }
+    }
+    if checked.is_empty() {
+      fail_with("\{call.folder()} has no fixture.")
       return
     }
-  }
-  let classify_fixtures = checked_fixtures(classify_files[:], call=Classify) catch {
-    fault => {
-      fail_with(fault_message(fault, call=Classify))
-      return
-    }
-  }
-  if classify_fixtures.is_empty() {
-    fail_with("\{classify_folder} has no fixture.")
-    return
+    counts.push(checked.length())
   }
   println(
-    "✅ \{fixtures.length()} conformance fixtures are up to date, and \{classify_fixtures.length()} fixtures of the classify call have the form of a fixture",
+    "✅ \{fixtures.length()} conformance fixtures are up to date, and \{counts[0]} fixtures of the classify call and \{counts[1]} fixtures of the check call have the form of a fixture",
   )
 }
 
 ///|
 fn fixture_fault(file : String, text : String) -> FixtureError? {
   try checked_fixtures([(file, text)]) catch {
+    fault => Some(fault)
+  } noraise {
+    _ => None
+  }
+}
+
+///|
+/// The fault of the fixture `a.json` of a call, or `None`.
+fn fixture_fault_of(text : String, call~ : Call) -> FixtureError? {
+  try checked_fixtures([("a.json", text)], call~) catch {
     fault => Some(fault)
   } noraise {
     _ => None
@@ -592,6 +617,41 @@ test "a fixture of the classify call has a document and no limits" {
       ),
     )
     .to_equal(Some(UnknownKey(file="a.json", key="document")))
+    // A fixture of the check call has the keys of a fixture of the classify
+    // call.
+    s
+    .expect(
+      fixture_fault_of(
+        (
+          #|{"document": "# A\n", "request": {}, "reply": {}, "expected": {}}
+        ),
+        call=Call::Check,
+      ),
+    )
+    .to_equal(None)
+    s
+    .expect(
+      fixture_fault_of(
+        (
+          #|{"request": {}, "reply": {}, "expected": {}}
+        ),
+        call=Call::Check,
+      ),
+    )
+    .to_equal(Some(MissingKey(file="a.json", key="document")))
+    s
+    .expect(
+      fixture_fault_of(
+        (
+          #|{"document": "", "request": {}, "reply": {}, "limits": {}, "expected": {}}
+        ),
+        call=Call::Check,
+      ),
+    )
+    .to_equal(Some(UnknownKey(file="a.json", key="limits")))
+    s
+    .expect(fault_message(NotJson("a.json"), call=Call::Check))
+    .to_equal("kits/contract/v1/check/a.json is not one JSON document.")
     s
     .expect(fault_message(NotJson("a.json"), call=Classify))
     .to_equal("kits/contract/v1/classify/a.json is not one JSON document.")

@@ -593,6 +593,56 @@ test "Extension classifier reply that is not valid: control characters of the re
 }
 
 ///|
+test "Extension classifier reply: control characters of a fact value do not reach the finding of a rule" {
+  // A valid fact has a value that the guest decides. The check `parts` writes the value
+  // of the fact `name` of a part into its message.
+  let pack =
+    #|pack: team-notes
+    #|classify:
+    #|  - name: release-note-fixes
+    #|    extension: team-facts
+    #|rules:
+    #|  - name: fix-names-a-ticket
+    #|    severity: error
+    #|    select: { part: { type: Fix } }
+    #|    parts: { of: { type: Ticket }, min: 1 }
+    #|
+  let reply = "{\"facts\":[{\"part\":\"0.0\",\"key\":\"type\",\"value\":\"Fix\"},{\"part\":\"0.0\",\"key\":\"name\",\"value\":\"x\\nerror fake /a.md\\u001b[2J\"}]}"
+  let plan = tf_plan(tf_fixed(reply), root=[tf_pack("rules/notes.yaml", pack)])
+  // A rule selects a document that has metadata.
+  let kb = rp_knowledge([
+    (
+      "notes",
+      [
+        (
+          "releases/1.4.md", "---\ntype: Release Note\n---\n## Ab\nPAY-1042 No crash on start of app.\n",
+        ),
+      ],
+    ),
+  ])
+  let messages = tf_report(plan, kb)
+    .findings()
+    .filter(finding => finding.rule.to_string() == "fix-names-a-ticket")
+    .map(finding => finding.message)
+  let has_control = (text : String) => {
+    text
+    .iter()
+    .any(char => {
+      let code = char.to_int()
+      code <= 0x1F || (code >= 0x7F && code <= 0x9F)
+    })
+  }
+  @expect.expect_all(s => {
+    s
+    .expect(messages)
+    .to_equal([
+      "`x\u{FFFD}error fake /a.md\u{FFFD}[2J` has 0 matching parts, and the rule needs at least 1",
+    ])
+    s.expect(messages.any(has_control)).to_equal(false)
+  })
+}
+
+///|
 test "Extension classifier reply that is not valid: origin in the reply" {
   let (facts, problems) = tf_refused(
     "{\"facts\":[{\"part\":\"0.0\",\"key\":\"type\",\"value\":\"Fix\",\"origin\":\"policy-root\"}]}",

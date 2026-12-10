@@ -81,9 +81,39 @@ Write each weight as text (for example `"0.125"`) so every decimal digit stays e
 A bundle and the command line can add rules, raise a severity, raise the weight of a rule that already has a positive weight at the configuration, and replace a rule defined in the same layer (`replaces:`). They can lower a severity, lower a weight, turn off a rule, or replace an inherited rule only when the configuration marks it as overridable. They can never give a weight to a rule whose configuration weight is zero, and never replace a policy rule of the merge itself. Each refused change is a `rule-override-refused` finding, so a copied bundle cannot hide or weaken a house rule.
 
 The [rule pack format](../../pkgs/okf/packs/README.mbt.md) lists every check:
-`require`, `field` with `one-of`, `links`, `unique`, `section`, `parts`, and `rego`. The
-[configuration guide](../../apps/cli/settings/README.mbt.md) lists every file
-that the command reads.
+`require`, `field` with `one-of`, `links`, `unique`, `section`, `parts`, `rego`, and
+`extension`. The [configuration guide](../../apps/cli/settings/README.mbt.md) lists
+every file that the command reads.
+
+### Extension checks
+
+A rule can ask an extension for its findings. An extension is a WebAssembly module
+that your team writes in its own language. The rule has the key `extension` with the
+name of a declared extension, and no other check:
+
+```yaml
+classify:
+  - name: release-note-fixes
+    in: { type: Release Note }
+    match: { kind: paragraph }
+    assert: { type: Fix }
+rules:
+  - name: release-note-fix-has-ticket
+    severity: warn
+    weight: "8"
+    select: { type: Release Note, part: { type: Fix } }
+    extension: team-checks
+```
+
+The extension gets one request for each document that the rule selects, with the
+document and the keys of the selected parts. It replies with finding objects: a
+message, and optionally a part, a line, a hint and points. Each finding has the name
+and the severity of the rule. A finding with points costs its points in a scorecard,
+or the weight of the rule when the weight is lower, and a finding without points costs
+the weight. A call that fails gives one error finding with the name of the rule on the
+rule pack, and takes no points. A rule plan admits at most `64` rules with an
+extension check. [Extensions](extensions.md#a-check) has the declaration, the permit,
+the request, the reply, the points and the limits.
 
 ## Classify document parts and control fact trust
 
@@ -210,6 +240,10 @@ The server builds a scorecard for each document, live intent item and workspace
 using exact decimal arithmetic:
 
 - **Part score:** `max(0, 100 - sum of weights of findings on the part)`.
+- **Points of a finding:** A finding costs the weight of its rule. A finding of an
+  [extension check](#extension-checks) can state its own points, and it then costs
+  the lower of its points and the weight of the rule. The formulas of this section
+  count that number for such a finding.
 - **Document score:** When the document has scored parts, the mean of its part
   scores (rounded to 2 decimal places, half away from zero), minus the weights
   of findings on the document itself, clamped to `0`. When the document has no

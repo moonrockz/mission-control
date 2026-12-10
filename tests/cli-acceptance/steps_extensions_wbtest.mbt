@@ -153,8 +153,9 @@ impl @settings.ConfigFiles for ProbingFiles with fn probe(self, path) {
 }
 
 ///|
-/// A call port that replies with the number of its load. For the export `classify_v1` it
-/// is the guest of the module that the host got: see `classifier_guest_reply`.
+/// A call port that replies with the number of its load. For the exports `classify_v1` and
+/// `check_v1` it is the guest of the module that the host got: see `classifier_guest_reply`
+/// and `check_guest_reply`.
 priv struct NumberedPort {
   number : Int32
   /// The text of the module file, which names the guest.
@@ -163,6 +164,10 @@ priv struct NumberedPort {
   mut classified : Int32
   /// The classifier requests of each port of the host, in the order of the calls.
   requests : Array[String]
+  /// The number of the check requests of this port.
+  mut checked : Int32
+  /// The check requests of each port of the host, in the order of the calls.
+  check_requests : Array[String]
 }
 
 ///|
@@ -171,6 +176,13 @@ impl @extension.ExtensionPort for NumberedPort with fn call(
   export_name,
   request,
 ) {
+  if export_name.as_str() == "check_v1" {
+    let text = @utf8.decode_lossy(request)
+    let earlier = self.checked
+    self.checked += 1
+    self.check_requests.push(text)
+    return @utf8.encode(check_guest_reply(self.guest, earlier, text))
+  }
   guard export_name.as_str() == "classify_v1" else {
     return Bytes::makei(1, _ => self.number.to_byte())
   }
@@ -192,11 +204,13 @@ priv struct CountingHost {
   modules : Array[@extension.ExtensionModule]
   /// The classifier requests of each call port, in the order of the calls.
   requests : Array[String]
+  /// The check requests of each call port, in the order of the calls.
+  check_requests : Array[String]
 }
 
 ///|
 fn CountingHost::new() -> CountingHost {
-  { modules: [], requests: [], }
+  { modules: [], requests: [], check_requests: [], }
 }
 
 ///|
@@ -207,6 +221,8 @@ impl @extension.ExtensionHost for CountingHost with fn load(self, module_) {
     guest: @utf8.decode_lossy(module_.bytes),
     classified: 0,
     requests: self.requests,
+    checked: 0,
+    check_requests: self.check_requests,
   })
 }
 

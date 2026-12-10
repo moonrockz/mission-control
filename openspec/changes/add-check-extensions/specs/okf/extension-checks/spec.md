@@ -114,8 +114,8 @@ The request of `check_v1` SHALL NOT have the path or the identifier of the docum
 The library SHALL read the reply of `check_v1`, with the encoding rules of the capability `resource/extensions`, as an object with the key `findings`, which has a list of finding objects. Each finding object SHALL have the key `message`, and can have the keys `part`, `line`, `hint` and `points`. WHERE the rule has a part selector, each finding object SHALL have the key `part` with the key of one of the targets of the request.
 
 #### Scenario: Reply of the example
-- **WHEN** the extension gives the reply of the example for a release note in which the part `0.0` starts on line 3 and the part `0.1` starts on line 4
-- **THEN** the rule reports two findings for that release note: one on the part `0.0` and line 3 with the message `PAY-1042 is still open`, its hint and 2 points, and one on the part `0.1` and line 4 with the message `the fix names no ticket`, no hint and no points
+- **WHEN** the extension gives the reply of the example for a release note in which the part `0.0` starts on line 6 and the part `0.1` starts on line 8
+- **THEN** the rule reports two findings for that release note: one on the part `0.0` and line 6 with the message `PAY-1042 is still open`, its hint and 2 points, and one on the part `0.1` and line 8 with the message `the fix names no ticket`, no hint and no points
 
 #### Scenario: Reply without a finding
 - **WHEN** the extension gives the reply `{ "findings": [] }`
@@ -129,12 +129,19 @@ The library SHALL make one finding for each finding object, with the name and th
 - **THEN** the two findings have the severity error
 
 #### Scenario: Line inside a part
-- **WHEN** a finding object has `"part": "0.0"` and `"line": 5`, and the part `0.0` has the lines 3 to 6
-- **THEN** the finding has the part `0.0` and the line 5
+- **WHEN** a finding object has `"part": "0.0"` and `"line": 8`, and the part `0.0` has the lines 6 to 9
+- **THEN** the finding has the part `0.0` and the line 8
 
 #### Scenario: Finding on a document
 - **WHEN** a rule without a part selector gets a finding object with only the key `message`
 - **THEN** the finding has the path of the document, no part and no line
+
+### Requirement: Equal finding objects of a reply
+WHEN two finding objects of one reply give equal findings, the library SHALL make one finding for them.
+
+#### Scenario: Two equal finding objects
+- **WHEN** a reply has two finding objects with the part `0.0`, the message `PAY-1042 is still open` and 2 points, the second also has `"line": 6`, and the part `0.0` starts on line 6
+- **THEN** the rule reports one finding for that release note, on the part `0.0` and line 6 with 2 points
 
 ### Requirement: Report that does not depend on the order of a reply
 The report of a validation SHALL be equal for two replies of an extension check that have the same finding objects in a different order.
