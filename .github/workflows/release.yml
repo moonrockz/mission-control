@@ -8,8 +8,8 @@
 #   binaries  builds each native binary in its own job (.github/workflows/binaries.yml) and uploads it.
 #   build-desktop  builds the desktop app on each of its platforms and uploads its files.
 #   build     builds the wasm files, packs the binaries and the desktop app into dist/ and uploads dist/.
-#   smoke     runs each binary on a real runner of its OS. The binaries for Linux and macOS also run a real
-#             extension module with `kb validate`, in the project that build wrote.
+#   smoke     runs each binary on a real runner of its OS. Each binary also runs a real extension module with
+#             `kb validate`, in the project that build wrote.
 #   smoke-desktop  installs the desktop app from dist/ on each of its platforms and starts its server.
 #   smoke-engine  bundles policies with the Rego engine of dist/ and runs them in the OPA SDK for npm.
 #   smoke-tests  runs the launch scenarios and the desktop checks on macOS and Windows. A pull request can be merged
@@ -312,11 +312,11 @@ jobs:
           - runner: windows-latest
             asset: windows-x64
             unpack: zip
-            extension: false
+            extension: true
           - runner: windows-11-arm
             asset: windows-arm64
             unpack: zip
-            extension: false
+            extension: true
     steps:
       - name: Download dist/
         uses: actions/download-artifact@v4
@@ -365,8 +365,7 @@ jobs:
       # The programs for Linux and macOS are built with zig, and the tests of the extension host build the engine with
       # the C compiler of each system. So this step is the first run of the engine of a released program. The release
       # note 1.4 of the project names a ticket and the release note 1.5 names none: a program that runs the module
-      # reports `note-needs-fix` only for 1.5. `kb validate` does not support Windows. The smoke tests on Windows build
-      # the command as the release does, and they give a real module to its server.
+      # reports `note-needs-fix` only for 1.5.
       - name: Run a real extension module with mission-control kb validate
         if: matrix.extension
         shell: bash
@@ -375,6 +374,7 @@ jobs:
         run: |
           set -euo pipefail
           bin="$PWD/smoke/mission-control"
+          if [ "${{ matrix.unpack }}" = "zip" ]; then bin="$PWD/smoke/mission-control.exe"; fi
           cd extension-smoke
           # The release note 1.5 has an error finding, so the command exits with 1. A different exit code is a
           # failure of the program, also when its lines are correct: for example an end by a signal after the last line.
