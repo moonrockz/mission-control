@@ -1049,6 +1049,267 @@ test "a delivery.parked_run line with a value that breaks a rule is refused" {
 }
 
 ///|
+/// A `product` line in the new form. `extra` is empty or starts with a comma,
+/// and goes after `document_path`.
+fn product_line(
+  kind~ : String = "\"Product\"",
+  extra~ : String = "",
+  members~ : String = "[]",
+  charter~ : String = "\"Missing\"",
+  connections~ : String = "[]",
+  components~ : String = "[]",
+) -> String {
+  "{\"v\":\"0.1.0\",\"product\":{\"project\":\"urn:mc:proj:demo-01234567\",\"workspace\":\"urn:mc:ws:demo-01234567\",\"kind\":\{kind},\"title\":\"t\",\"description\":\"\",\"bundle_label\":\"kb/x\",\"document_path\":\"/p.md\"\{extra},\"member_products\":\{members},\"attributes\":[],\"charter\":\{charter},\"requirements\":[],\"connections\":\{connections},\"components\":\{components},\"problem_count\":0}}"
+}
+
+///|
+test "the product record writes the kind, the charter and the target kind in the wrapper form" {
+  let project = @app.ProjectId("urn:mc:proj:demo-01234567")
+  let workspace = @app.WorkspaceId("urn:mc:ws:demo-01234567")
+  let product : @output.Record = Product({
+    project,
+    workspace,
+    kind: Product,
+    title: "Billing",
+    description: "",
+    bundle_label: "kb/billing",
+    document_path: "/product.md",
+    version: None,
+    versioning_strategy: None,
+    lifecycle: None,
+    owner: None,
+    suite: Some({
+      title: "Office",
+      bundle_label: "kb/office",
+      document_path: "/suite.md",
+    }),
+    member_products: [],
+    attributes: [],
+    charter: Present({
+      source: LinkedDocument(
+        bundle_label="kb/billing",
+        document_path="/charter.md",
+      ),
+      title: "Billing charter",
+      body: "Invoices.",
+      why_it_exists: None,
+      who_it_serves: None,
+      what_it_does_not_do: None,
+    }),
+    requirements: [],
+    connections: [],
+    components: [],
+    problem_count: @output.Count::Count(0),
+  })
+  let suite : @output.Record = Product({
+    project,
+    workspace,
+    kind: Suite,
+    title: "Office",
+    description: "",
+    bundle_label: "kb/office",
+    document_path: "/suite.md",
+    version: None,
+    versioning_strategy: None,
+    lifecycle: None,
+    owner: None,
+    suite: None,
+    member_products: [
+      { title: "Word", bundle_label: "kb/office", document_path: "/word.md", },
+    ],
+    attributes: [],
+    charter: Present({
+      source: InlineSection,
+      title: "Office",
+      body: "Charter body.",
+      why_it_exists: None,
+      who_it_serves: None,
+      what_it_does_not_do: None,
+    }),
+    requirements: [],
+    connections: [],
+    components: [],
+    problem_count: @output.Count::Count(0),
+  })
+  let connection = (title : String, kind : @app.ConnectionTargetKind) => {
+    let c : @app.ResourceConnection = {
+      target_title: title,
+      target_bundle: "kb/pay",
+      target_path: "/\{title}.md",
+      target_kind: kind,
+      relation: "depends_on",
+      protocol: None,
+      description: None,
+    }
+    c
+  }
+  let component : @output.Record = Product({
+    project,
+    workspace,
+    kind: Component,
+    title: "payments-api",
+    description: "",
+    bundle_label: "kb/pay",
+    document_path: "/component.md",
+    version: None,
+    versioning_strategy: None,
+    lifecycle: None,
+    owner: None,
+    suite: None,
+    member_products: [],
+    attributes: [],
+    charter: Missing,
+    requirements: [],
+    connections: [
+      connection("billing", Product),
+      connection("ledger", Component),
+      connection("nowhere", Unresolved),
+    ],
+    components: [],
+    problem_count: @output.Count::Count(1),
+  })
+  assert_eq(
+    @output.Line::Line(product).to_text(),
+    (
+      #|{"v":"0.1.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Product","title":"Billing","description":"","bundle_label":"kb/billing","document_path":"/product.md","suite":{"title":"Office","bundle_label":"kb/office","document_path":"/suite.md"},"member_products":[],"attributes":[],"charter":{"Present":{"source":{"LinkedDocument":{"bundle_label":"kb/billing","document_path":"/charter.md"}},"title":"Billing charter","body":"Invoices."}},"requirements":[],"connections":[],"components":[],"problem_count":0}}
+    ),
+  )
+  assert_eq(
+    @output.Line::Line(suite).to_text(),
+    (
+      #|{"v":"0.1.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Suite","title":"Office","description":"","bundle_label":"kb/office","document_path":"/suite.md","member_products":[{"title":"Word","bundle_label":"kb/office","document_path":"/word.md"}],"attributes":[],"charter":{"Present":{"source":"InlineSection","title":"Office","body":"Charter body."}},"requirements":[],"connections":[],"components":[],"problem_count":0}}
+    ),
+  )
+  assert_eq(
+    @output.Line::Line(component).to_text(),
+    (
+      #|{"v":"0.1.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Component","title":"payments-api","description":"","bundle_label":"kb/pay","document_path":"/component.md","member_products":[],"attributes":[],"charter":"Missing","requirements":[],"connections":[{"target_title":"billing","target_bundle":"kb/pay","target_path":"/billing.md","target_kind":"Product","relation":"depends_on"},{"target_title":"ledger","target_bundle":"kb/pay","target_path":"/ledger.md","target_kind":"Component","relation":"depends_on"},{"target_title":"nowhere","target_bundle":"kb/pay","target_path":"/nowhere.md","target_kind":"Unresolved","relation":"depends_on"}],"components":[],"problem_count":1}}
+    ),
+  )
+  for record in [product, suite, component] {
+    let line = @output.Line::Line(record)
+    assert_eq(@output.Line::parse(line.to_text()), line)
+  }
+}
+
+///|
+test "a product line with an old form is refused" {
+  let item = "{\"title\":\"c\",\"description\":\"\",\"bundle_label\":\"kb/x\",\"document_path\":\"/c.md\",\"problem_count\":0"
+  let suite = ",\"suite\":{\"title\":\"s\",\"bundle_label\":\"kb/x\",\"document_path\":\"/s.md\"}"
+  let one_member = "[{\"title\":\"m\",\"bundle_label\":\"kb/x\",\"document_path\":\"/m.md\"}]"
+  let present = "\"title\":\"t\",\"body\":\"b\""
+  for
+    case in [
+      (product_line(kind="\"product\""), "kind"),
+      (product_line(kind="\"suite\""), "kind"),
+      (product_line(kind="\"component\""), "kind"),
+      (product_line(charter="{\"status\":\"missing\"}"), "charter"),
+      (
+        product_line(
+          charter="{\"status\":\"present\",\"source\":\"inline\",\{present}}",
+        ),
+        "charter",
+      ),
+      (
+        product_line(
+          charter="{\"Present\":{\"source\":\"linked\",\"bundle_label\":\"kb/x\",\"document_path\":\"/c.md\",\{present}}}",
+        ),
+        "charter",
+      ),
+      (
+        product_line(extra=",\"versioning_strategy\":\"semver\""),
+        "versioning_strategy",
+      ),
+      (
+        product_line(extra=",\"versioning_strategy\":\"yearly\""),
+        "versioning_strategy",
+      ),
+      (
+        product_line(extra=",\"versioning_strategy\":{\"Custom\":\" \"}"),
+        "versioning_strategy",
+      ),
+      (product_line(extra=",\"lifecycle\":\"active\""), "lifecycle"),
+      (product_line(extra=",\"lifecycle\":\"beta\""), "lifecycle"),
+      (
+        product_line(
+          connections="[{\"target_title\":\"a\",\"target_bundle\":\"kb/x\",\"target_path\":\"a\",\"target_kind\":\"unresolved\",\"relation\":\"depends_on\"}]",
+        ),
+        "connections",
+      ),
+      (
+        product_line(components="[\{item},\"lifecycle\":\"active\"}]"),
+        "components",
+      ),
+      (
+        product_line(components="[\{item},\"versioning_strategy\":\"semver\"}]"),
+        "components",
+      ),
+      // A standalone component has no suite, no member products and no
+      // components.
+      (product_line(kind="\"Component\"", extra=suite), "suite"),
+      (
+        product_line(kind="\"Component\"", members=one_member),
+        "member_products",
+      ),
+      (
+        product_line(kind="\"Component\"", components="[\{item}}]"),
+        "components",
+      ),
+    ] {
+    let (text, field) = case
+    guard refusal(text) is Some(InvalidField(ProductType, name, _)) else {
+      fail("no refusal: \{text}")
+    }
+    assert_eq(name, field)
+  }
+  // The same fields with no fault give a record.
+  for
+    text in [
+      product_line(kind="\"Suite\"", extra=suite, members=one_member),
+      product_line(components="[\{item}}]"),
+      product_line(kind="\"Component\""),
+    ] {
+    guard refusal(text) is None else { fail("refused: \{text}") }
+  }
+}
+
+///|
+test "the error of a connection names the target kind only when it is wrong" {
+  let connection = (target_kind : String) => {
+    product_line(
+      connections="[{\"target_title\":\"a\",\"target_bundle\":\"kb/x\",\"target_path\":\"a\",\"target_kind\":\{target_kind}}]",
+    )
+  }
+  // No relation, with a correct target kind.
+  guard refusal(connection("\"Product\""))
+    is Some(InvalidField(ProductType, "connections", problem)) else {
+    fail("no refusal on connections")
+  }
+  assert_false(problem.contains("target_kind"))
+  assert_true(problem.contains("relation"))
+  guard refusal(connection("\"product\""))
+    is Some(InvalidField(ProductType, "connections", problem)) else {
+    fail("no refusal on connections")
+  }
+  assert_true(problem.contains("target_kind"))
+}
+
+///|
+test "a product line with no or null versioning strategy and lifecycle has no value for them" {
+  let text = product_line(
+    extra=",\"lifecycle\":null",
+    components="[{\"title\":\"c\",\"description\":\"\",\"bundle_label\":\"kb/x\",\"document_path\":\"/c.md\",\"problem_count\":0,\"lifecycle\":null}]",
+  )
+  guard @output.Line::parse(text).record() is Product(p) else {
+    fail("not a product record")
+  }
+  assert_true(p.versioning_strategy is None)
+  assert_true(p.lifecycle is None)
+  assert_true(p.components[0].versioning_strategy is None)
+  assert_true(p.components[0].lifecycle is None)
+}
+
+///|
 test "Task 5.2: product record key is not reserved and round-trips through JSONL" {
   assert_eq(@output.RecordType::ProductType.key(), "product")
   assert_false(@output.reserved_keys.contains("product"))
@@ -1064,8 +1325,8 @@ test "Task 5.2: product record key is not reserved and round-trips through JSONL
     bundle_label: "kb/office",
     document_path: "/suite.md",
     version: Some("365"),
-    versioning_strategy: Some("custom"),
-    lifecycle: Some("active"),
+    versioning_strategy: Some(Custom("yearly")),
+    lifecycle: Some(Active),
     owner: Some("it"),
     suite: None,
     member_products: [
@@ -1110,7 +1371,7 @@ test "Task 5.2: product record key is not reserved and round-trips through JSONL
         kind: Some("ui"),
         version: None,
         versioning_strategy: None,
-        lifecycle: Some("active"),
+        lifecycle: Some(Active),
         owner: None,
         problem_count: @output.Count::Count(0),
       },
@@ -1119,5 +1380,76 @@ test "Task 5.2: product record key is not reserved and round-trips through JSONL
   })
   let line = @output.Line::Line(rec)
   assert_eq(line.version().to_string(), "0.1.0")
+  // The worked example of design REC-7.
+  assert_eq(
+    line.to_text(),
+    (
+      #|{"v":"0.1.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Suite","title":"Office","description":"Suite","bundle_label":"kb/office","document_path":"/suite.md","version":"365","versioning_strategy":{"Custom":"yearly"},"lifecycle":"Active","owner":"it","member_products":[{"title":"Word","bundle_label":"kb/office","document_path":"/word.md"}],"attributes":[{"key":"x-tier","value":"enterprise"}],"charter":{"Present":{"source":"InlineSection","title":"Office","body":"Charter body.","why_it_exists":"Reason"}},"requirements":[{"title":"v1","bundle_label":"kb/office","document_path":"/reqs/v1.md","version":"1.0.0","date":"2026-12-09","status":"stable"}],"connections":[{"target_title":"Auth","target_bundle":"kb/auth","target_path":"/product.md","target_kind":"Product","relation":"calls","protocol":"HTTPS"}],"components":[{"title":"Editor","description":"UI","bundle_label":"kb/office","document_path":"/editor.md","problem_count":0,"kind":"ui","lifecycle":"Active"}],"problem_count":1}}
+    ),
+  )
   assert_eq(@output.Line::parse(line.to_text()), line)
+}
+
+///|
+test "the product record writes each versioning strategy and lifecycle in the wrapper form" {
+  let cases : Array[
+    (@app.VersioningStrategy?, @app.ProductLifecycle?, String, String),
+  ] = [
+    (Some(SemVer), Some(Experimental), "\"SemVer\"", "\"Experimental\""),
+    (Some(CalVer), Some(Active), "\"CalVer\"", "\"Active\""),
+    (Some(DateBased), Some(Deprecated), "\"DateBased\"", "\"Deprecated\""),
+    (
+      Some(Custom("yearly")),
+      Some(Custom("beta")),
+      "{\"Custom\":\"yearly\"}",
+      "{\"Custom\":\"beta\"}",
+    ),
+  ]
+  for case in cases {
+    let (versioning_strategy, lifecycle, strategy_json, lifecycle_json) = case
+    let rec : @output.Record = Product({
+      project: @app.ProjectId("urn:mc:proj:demo-01234567"),
+      workspace: @app.WorkspaceId("urn:mc:ws:demo-01234567"),
+      kind: Product,
+      title: "t",
+      description: "",
+      bundle_label: "kb/x",
+      document_path: "/p.md",
+      version: None,
+      versioning_strategy,
+      lifecycle,
+      owner: None,
+      suite: None,
+      member_products: [],
+      attributes: [],
+      charter: Missing,
+      requirements: [],
+      connections: [],
+      components: [
+        {
+          title: "c",
+          description: "",
+          bundle_label: "kb/x",
+          document_path: "/c.md",
+          kind: None,
+          version: None,
+          versioning_strategy,
+          lifecycle,
+          owner: None,
+          problem_count: @output.Count::Count(0),
+        },
+      ],
+      problem_count: @output.Count::Count(0),
+    })
+    let line = @output.Line::Line(rec)
+    let fields = "\"versioning_strategy\":\{strategy_json},\"lifecycle\":\{lifecycle_json}"
+    assert_eq(
+      line.to_text(),
+      product_line(
+        extra="," + fields,
+        components="[{\"title\":\"c\",\"description\":\"\",\"bundle_label\":\"kb/x\",\"document_path\":\"/c.md\",\"problem_count\":0,\{fields}}]",
+      ),
+    )
+    assert_eq(@output.Line::parse(line.to_text()), line)
+  }
 }

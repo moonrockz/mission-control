@@ -361,7 +361,8 @@ pub(all) struct DoctorSummaryRecord {
 }
 
 ///|
-/// Kind of a `product` JSONL record.
+/// Kind of a `product` JSONL record. A standalone component is not a case of
+/// `@app.ProductKind`, so the record has its own union (design REC-7).
 #derive(Eq, Debug)
 pub(all) enum ProductRecordKind {
   Product
@@ -370,11 +371,24 @@ pub(all) enum ProductRecordKind {
 }
 
 ///|
-pub fn ProductRecordKind::wire_name(self : ProductRecordKind) -> String {
+/// The constructor name in a string, such as `"Suite"`.
+pub impl ToJson for ProductRecordKind with fn to_json(self) {
   match self {
-    Product => "product"
-    Suite => "suite"
-    Component => "component"
+    Product => Json::string("Product")
+    Suite => Json::string("Suite")
+    Component => Json::string("Component")
+  }
+}
+
+///|
+/// Reads only the constructor names, and refuses the lower-case names of
+/// earlier builds.
+pub impl @json.FromJson for ProductRecordKind with fn from_json(json, path) {
+  match json {
+    String("Product") => Product
+    String("Suite") => Suite
+    String("Component") => Component
+    _ => raise path.error("expected \"Product\", \"Suite\" or \"Component\"")
   }
 }
 
@@ -389,8 +403,8 @@ pub(all) struct ProductComponentSummary {
   document_path : String
   kind : String?
   version : String?
-  versioning_strategy : String?
-  lifecycle : String?
+  versioning_strategy : @app.VersioningStrategy?
+  lifecycle : @app.ProductLifecycle?
   owner : String?
   problem_count : Count
 }
@@ -408,8 +422,8 @@ pub(all) struct ProductRecord {
   bundle_label : String
   document_path : String
   version : String?
-  versioning_strategy : String?
-  lifecycle : String?
+  versioning_strategy : @app.VersioningStrategy?
+  lifecycle : @app.ProductLifecycle?
   owner : String?
   suite : @app.ProductRef?
   member_products : ReadOnlyArray[@app.ProductRef]
@@ -812,6 +826,12 @@ pub extend ProductRecordKind with Eq::{not_equal, equal}
 
 ///|
 pub extend ProductRecordKind with @debug.Debug::{to_repr}
+
+///|
+pub extend ProductRecordKind with ToJson::{to_json}
+
+///|
+pub extend ProductRecordKind with @json.FromJson::{from_json}
 
 ///|
 pub extend ProductComponentSummary with Eq::{not_equal, equal}
