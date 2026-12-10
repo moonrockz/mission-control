@@ -110,8 +110,31 @@ fn Files::file(
 fn Files::reason(self : Files, error : Error) -> String {
   match self.reach {
     Inside(root) => root.relative_message(error.to_string())
-    Machine(_) => error.to_string()
+    // A store of the machine gives the text of the system, such as `Access is denied.`,
+    // and the caller names the path.
+    Machine(_) =>
+      match error {
+        @os_error.OSError(errno, ..) => system_text(errno)
+        other => other.to_string()
+      }
   }
+}
+
+///|
+/// The text of the system for an error number, such as `Access is denied.`.
+/// `moonbitlang/async` gives the text only through `Show`, which writes
+/// `OSError("<context>: <text>")` as a quoted string; with an empty context only
+/// the text remains.
+fn system_text(errno : Int32) -> String {
+  let shown = @os_error.OSError(errno, context="").to_string()
+  guard shown.strip_prefix("OSError(\": ") is Some(rest) &&
+    rest.strip_suffix("\")") is Some(quoted) else {
+    return shown
+  }
+  quoted
+  .to_owned()
+  .replace_all(old="\\\"", new="\"")
+  .replace_all(old="\\\\", new="\\")
 }
 
 ///|

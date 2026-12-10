@@ -95,7 +95,9 @@ async test "an error of the machine store names the full store path" {
   } catch {
     e => Some(e)
   }
-  // The text of the system, with each path that it gave.
+  // The error of the system, with its context. The store gives only the text of the
+  // system, such as `Is a directory` or `Incorrect function.`, and the caller names
+  // the path.
   let system = try {
     @afs.read_file(dir + "/a.md") |> ignore
     ""
@@ -106,7 +108,10 @@ async test "an error of the machine store names the full store path" {
   match error {
     Some(Failed(FileAt(at), message)) => {
       assert_eq(at, path)
-      assert_eq(message, system)
+      assert_true(message != "", msg=system)
+      assert_false(message.contains("OSError"), msg=message)
+      assert_false(message.contains("@fs."), msg=message)
+      assert_true(system.contains(": \{message}"), msg=system)
     }
     _ => fail("not a failure at the file")
   }
