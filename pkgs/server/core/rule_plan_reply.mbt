@@ -649,6 +649,19 @@ fn PackTestEnv::new(
 }
 
 ///|
+/// The inputs of a run without extensions, with the default classifier limits. A source
+/// without extensions loads no module, so the run has no limit of the loads: a test case
+/// of a pack that names an extension is an error with the reason of the source, and not
+/// a test that did not run.
+fn PackTestEnv::none() -> PackTestEnv {
+  PackTestEnv::new(
+    @packs.ExtensionSource::none(),
+    @packs.RegoClassifierLimits::default(),
+    2147483647,
+  )
+}
+
+///|
 /// Runs all fixture test cases of a loaded YAML `RulePack` using the shell's
 /// pre-read `PackFixtureSnapshot` entries and the shared SRV-6 Rego step
 /// budget (SRV-3, SRV-4, SRV-6). A test case of a pack that names an extension
