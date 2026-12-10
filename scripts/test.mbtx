@@ -20,7 +20,9 @@ import {
 ///
 /// It does not run `tests/launch-acceptance`. `mise run test:launch` builds the programs
 /// that this package needs, and runs it. It does not run `tests/extension-kits-acceptance`.
-/// `mise run test:extension-kits` builds the modules that this package needs, and runs it.
+/// `mise run test:extension-kits` builds the modules that this package needs, and runs it. It
+/// does not run `tests/tutorials-acceptance`. `mise run test:tutorials` builds the command
+/// that this package needs, and runs it.
 
 ///|
 /// The exit codes of the task scripts: 0 for success, 1 for a failure and 2

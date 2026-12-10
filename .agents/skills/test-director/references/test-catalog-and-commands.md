@@ -8,6 +8,7 @@ This reference catalogs Mission Control's test suites, package target rules, git
 - Package-wide `moon test` excludes standalone `.mbtx` scripts. Test one script with `mise exec -- moon test scripts/<name>.mbtx`, or test all scripts with `mise run test:scripts`.
 - `mise run test` excludes `tests/launch-acceptance` because it requires built release CLI binaries; run it with `mise run test:launch`.
 - `mise run test` excludes `tests/extension-kits-acceptance` because it requires the example modules of the guest kits, which the tools of TypeScript and Scala build; run it with `mise run test:extension-kits`.
+- `mise run test` excludes `tests/tutorials-acceptance` because it runs the release build of the `mission-control` command and the tools of the kit tutorials; run it with `mise run test:tutorials`.
 
 ## Workspace test suite catalog
 
@@ -18,6 +19,7 @@ This reference catalogs Mission Control's test suites, package target rules, git
 | `tests/cli-acceptance` | `mission-control kb validate`, `kb rules`, config, JSONL output (in-memory FS) | `js+native` | `mise run test` / `moon test` |
 | `tests/ears-acceptance` | All six EARS patterns, malformed sentences, Markdown extraction, spans | `js+native` | `mise run test` / `moon test` |
 | `tests/extension-kits-acceptance` | The example extension of the guest kits (`kits/examples/release-notes`) in each language, through the real extension host: shared cases, the readers of Mission Control, two call orders | `native` | `mise run test:extension-kits` |
+| `tests/tutorials-acceptance` | The tutorial suite: its fixture tutorials, and each chain of `docs/tutorials/` with the real `mission-control` command, in a new empty folder with no setting of the machine | `native` | `mise run test:tutorials` |
 | `tests/launch-acceptance` | Real `mission-control web`, `status`, `stop`, `serve`, `project` processes | `native` | `mise run test:launch` |
 | `tests/mdc-acceptance` | MDC frontmatter, Markdown parsing, traversal, cursors, reducers, traits | `js+native` | `mise run test` / `moon test` |
 | `tests/okf-acceptance` | OKF documents, links, indexes, validation, rule layers, Rego rules, golden/morphir checks | `js+native` | `mise run test` / `moon test` |
@@ -176,6 +178,9 @@ mise run test:rego-wasm
 # Build the modules only: mise run extension:kits
 mise run test:extension-kits
 
+# Run each tutorial chain of docs/tutorials with the release build of the command and the tools of the kit tutorials
+mise run test:tutorials
+
 # Query pinned OPA v1.23.0 oracle (version | parse <file> | verify-negative [dir] | verify-corpus [dir])
 mise run rego:oracle -- version
 
@@ -188,7 +193,7 @@ mise run test:native-zig
 # Run docs site tests and browser smoke test
 mise run test:site
 
-# Full local CI gate: lint, validate, test, test:launch, test:rego-wasm, test:extension-kits, build
+# Full local CI gate: lint, validate, test, test:launch, test:rego-wasm, test:extension-kits, test:tutorials, build
 mise run check
 ```
 
