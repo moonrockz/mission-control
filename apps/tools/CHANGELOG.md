@@ -5,9 +5,18 @@ with its highlights written releases that version when it reaches main (see `app
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-10
+
+The tools CLI has a new `factory` command group. It records the reviews, findings, evidence and
+situations of a change in an event-sourced ledger, on an orphan `factory-ledger` branch by default. See
+`docs/guides/factory-ledger.md`.
+
 The `html-design` bundle and `moonrockz-design.zip` guide authors in choosing state, sequence, data
 flow, and BPMN diagrams. Designs explain the behavior in prose and link figures to the text they
 support.
+
+The README now shows the `[tool_alias]` form of the mise entry first. The plain key hides a main
+`mission-control` CLI that comes from the same repository.
 
 ## [0.1.4] - 2026-12-04
 
