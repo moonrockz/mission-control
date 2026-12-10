@@ -16,9 +16,9 @@ after:  "kind":"Campaign","health":"OffPlan",...,"pull_request":{"Open":{"number
 ## What Changes
 
 - **BREAKING** (unreleased record types only): `delivery.run` gives `kind` and `health` as the constructor names of `RunKind` and `RunHealth`, such as `"Campaign"` and `"OffPlan"`.
-- **BREAKING** (unreleased): `delivery.run` gives `pull_request` as one of three wrapper forms: `{"Unknown":"<reason>"}`, `"NotOpen"` or `{"Open":{...}}`. The object of `Open` is the JSON of the contract `PullRequest`, with `head_branch`. The field `state` goes away.
+- **BREAKING** (unreleased): `delivery.run` gives `pull_request` as one of three wrapper forms: `{"Unknown":"<reason>"}`, `"NotOpen"` or `{"Open":{...}}`. The object of `Open` has `number`, `title`, `draft` and `url`, as the old form has. The head branch of the pull request is the field `branch` of the record. The field `state` goes away.
 - **BREAKING** (unreleased): `delivery.parked_run` gives `reason` as `{"Merged":96}` or `"Idle"`. The field `merged_pull_request` goes away.
-- The JSONL reader reads only the new forms. It refuses each old form with an invalid field error that names the record type and the field.
+- The JSONL reader reads only the new forms. It refuses each old form, an `Open` pull request with no `branch`, and the reason `Merged` with no `branch`, with an invalid field error that names the record type and the field.
 - The schemas `apps/cli/schemas/delivery.run/0.1.json` and `apps/cli/schemas/delivery.parked_run/0.1.json` change in place. The version of both record types stays `0.1.0`.
 - The requirement "Wrapper union encoding in JSONL records" states when a record type keeps its compatibility line: when no release wrote it.
 - Out of scope:
@@ -44,7 +44,7 @@ None.
 
 ## Impact
 
-- Published module: `moonrockz/mission-control-cli` only (package `apps/cli/output`). `moonrockz/mission-control-contracts` does not change: the change reuses the `ToJson` and `FromJson` of `RunKind`, `RunHealth`, `ParkedReason` and `PullRequest`.
+- Published module: `moonrockz/mission-control-cli` only (package `apps/cli/output`). `moonrockz/mission-control-contracts` does not change: the change reuses the `ToJson` and `FromJson` of `RunKind`, `RunHealth` and `ParkedReason`.
 - Code: `apps/cli/output/encode.mbt`, `apps/cli/output/decode.mbt`, and a new record-local union of the pull request of a run in `apps/cli/output`.
 - Schemas: `apps/cli/schemas/delivery.run/0.1.json`, `apps/cli/schemas/delivery.parked_run/0.1.json`.
 - Tests: `apps/cli/output/output_test.mbt`, `tests/cli-laws/schema_wbtest.mbt` (the schema check reads an `if` with a sub-schema), `tests/cli-acceptance/features/run-list.feature` and `tests/cli-acceptance/features/jsonl-output.feature`.

@@ -88,17 +88,31 @@ pub fn PackTest::run(
   knowledge : @okf.Knowledge,
   clock : &@okf.Clock,
   extensions~ : ExtensionSource = ExtensionSource::none(),
+  limits~ : RegoClassifierLimits = RegoClassifierLimits::default(),
   step_budget? : PackStepBudget,
 ) -> PackTestRun
 
 pub struct PackTestRun {
   outcome : TestOutcome
-  /// One fault for each cause, in the order of the findings of the run.
+  /// At most 8 faults, one for each cause, in the order of the findings of the run.
   faults : ReadOnlyArray[ExtensionFault]
+  /// The number of the faults after the first 8.
+  more_faults : Int
+  /// The extension loads of the test case: the uses of its fixture plan. 0 for a pack
+  /// that names no extension and for a pack that the merge refused.
+  loads : Int
 }
+
+/// The loads that a test case of the pack needs, without a run and without a question to
+/// a source: the uses of a merge of the pack alone with `ExtensionSource::none()`.
+pub fn PackTest::extension_loads(self : PackTest, pack : RulePack) -> Int
 ```
 
-`ExtensionFault` is a value with the message of the fault. A test case passes only when `outcome.passed()` and `faults` is empty.
+`ExtensionFault` is a value with the message of the fault. A test case passes only when `outcome.passed()`, `faults` is empty and `more_faults` is 0.
+
+`limits` goes to `RulePlan::merge(limits~)` of the fixture plan. The server gives the classifier limits of its loaded plans (`loaded.limits`, `pkgs/server/analysis_executor.mbt:785-790`), so a test plan has the same Rego classifier limits as the live plan. The CLI gives the default, as `kb validate` does (its merge passes no `limits`, `apps/cli/command/validate.mbt:1220-1228`). The profile path of a pack without extension keeps its default limits (`pkgs/okf/packs/classify.mbt:1000-1002`), as today.
+
+The cap of 8 faults keeps a reply and a line of output small when a guest fails for each document of a large fixture. A guest error does not count toward the stop of a call port, so such a fixture can give one fault for each document.
 
 For a pack that names no extension (`RulePack::extension_names` is empty, `pkgs/okf/packs/pack.mbt:495`), the function runs `pack.profile()` or `pack.profile_with_step_budget(budget)` as the two programs do today, gives no fault, and asks the source nothing. A law in `tests/okf-laws` states this: for each pack without an extension, the outcome is equal to the outcome of the old path.
 
@@ -119,6 +133,10 @@ For a pack that names an extension, the runner makes a rule plan for each test c
 - `extension_uses` of that source in the policy root, and the source of the caller.
 
 It then validates the fixture with `plan.rule_sets()`, `plan.config()` and `plan.profiles()`, as `kb validate` does (`apps/cli/command/validate.mbt:1278-1284`).
+
+Because the fixture plan has no settings, a rule that the configuration turns off still runs in a test case, and it is a use of its extension. The two programs therefore load the extension of such a rule for a test case. `kb validate` and the live plans of the server do not load it, because their merge has the setting (`tests/cli-acceptance/features/extension-checks.feature:118-135`). In the server, the uses that `load_workspace_rule_plans` keeps have the names of each admitted pack, also of a turned-off rule (`pkgs/server/scorecards.mbt:1137-1139`), so `read_used` with them reads that file (RUN-7).
+
+The merge applies the admission limits, for example at most 64 extension checks (`pkgs/okf/packs/layers.mbt:1312-1323`). A pack above a limit is refused with `rule-pack-invalid`, and the merge asks the source nothing for a use of a refused pack (`pkgs/okf/packs/extensions.mbt:158-173`). Its test case thus has one fault and 0 loads.
 
 The policy root keeps the origin of the facts that the profile path gives (`pkgs/okf/packs/checks.mbt:601`), so a rule counts the facts of the classifiers of its pack in the two paths. Without settings, each rule has its default severity and weight, as in a test case today. Without a scope, the plan calls the extension for each document of the fixture.
 
@@ -154,6 +172,9 @@ The runner reads the faults from typed data of the fixture plan and of its repor
 | A check call failed or its reply is not valid | each finding about the pack (subject `Pack`) of a rule of the pack with an extension check | `/releases/1.5.md in the bundle notes: extension team-checks: the call reached the instruction limit` |
 | A classifier call failed or its reply is not valid | each finding of `rego-classifier-failed` | `release-note-fixes in rules/notes.yaml: extension team-facts: it reported the error: bad ticket table` |
 | The merge refused the pack, for example for more than 64 extension checks | each finding of `rule-pack-invalid` | the message of the refusal |
+| The configuration does not load (CLI only, RUN-6) | the `ConfigError` of `load_extensions`, before the run | `cannot read the configuration: ...` |
+
+The runner keeps the first 8 faults and counts the others in `more_faults` (RUN-1).
 
 A finding of `rego-classifier-failed` can also come from a Rego classifier of the same pack. The runner counts it as a fault too, because the facts of the test case are then not complete. A pack without an extension keeps the profile path, where such a failure gives no finding (out of scope, see the proposal).
 
@@ -189,7 +210,9 @@ sequenceDiagram
 
 The command first reads the packs and collects the names of the extensions that they name. When there is a name, it calls `load_extensions(host, names)` one time (see [Run of `kb rules test`](#run-of-kb-rules-test)). This is the function that `kb validate` uses through `run_extensions`, with the same configuration of the working folder, the same permit and the same trust of a declaration. It reads no file for a pack without an extension.
 
-When the configuration does not load, `load_extensions` raises `ConfigError`. Each test case of a pack that names an extension then has one fault with the message `cannot read the configuration: ...`. A pack without an extension runs as before.
+When the configuration does not load, `load_extensions` raises `ConfigError` (`apps/cli/command/extensions.mbt:350-357`). The command then runs no test case of a pack that names an extension: each one fails with the one fault `cannot read the configuration: ...`, the message that `pack_paths` gives for the same error (`apps/cli/command/rules.mbt:115-117`). A pack without an extension runs as before. With explicit pack paths, `pack_paths` returns before it reads the configuration (`apps/cli/command/rules.mbt:112-114`), so this is the first place where the error shows. Without pack paths, `pack_paths` already stops the command with that message.
+
+The command has no limit on the extension loads of a run. A user runs `kb rules test` on purpose and can stop it, and each call still has the limits of its declaration. The server has a limit (RUN-8), because each `read_rule_plan` request of the UI runs the tests again.
 
 The command prints `RunExtensions.warnings` with `out.warn`, as `kb validate` does.
 
@@ -201,7 +224,7 @@ fail rules/notes.yaml fixtures/open-ticket
   error: the extension `team-checks` is unavailable: the file `mission-control.toml` of a project declares it, and the user configuration does not have the permit `extensions.project = "allow"`
 ```
 
-The JSONL record `test` has the messages of the faults in `error`, joined by `; ` in their order. A program without a host, such as the WebAssembly form, gets the reason `NoHost` from `run_extensions` (`apps/cli/command/extensions.mbt:335-336`), so each test case of an extension pack fails with ``the extension `team-checks` is unavailable: the program has no extension host``.
+The JSONL record `test` has the messages of the faults in `error`, joined by `; ` in their order. When `more_faults` is not 0, the text form has one more line `  error: 12 more faults`, and the JSONL `error` ends with `; 12 more faults`. A program without a host, such as the WebAssembly form, gets the reason `NoHost` from `run_extensions` (`apps/cli/command/extensions.mbt:335-336`), so each test case of an extension pack fails with ``the extension `team-checks` is unavailable: the program has no extension host``.
 
 ### RUN-7. The server gives the source to the pure core
 
@@ -209,19 +232,37 @@ The JSONL record `test` has the messages of the faults in `error`, joined by `; 
 
 Before the call of `build_workspace_rule_plan`, `exec_read_rule_plan` calls `loaded.extensions.read_used(paths, uses)` with the uses of the policy root and of each bundle that `load_workspace_rule_plans` kept. These uses have each name of each admitted pack, also a name of a rule that the configuration turns off, which the merge did not read. `read_used` reads a name only one time for the loaded plans (`pkgs/server/extensions.mbt:199`).
 
-For a test case with faults, `run_pack_tests_pure` counts one error, and adds one problem `File(path=fixture, reason=message)` for each fault, as it does for a fixture that it cannot read. A server without a host, as in the desktop app, thus gives an error with the reason of `NoHost` for each such test case.
+`run_pack_tests_pure` gives `PackTest::run` the classifier limits of `RulePlanEvalOptions` (`classifier_limits`, which the shell sets to `loaded.limits`).
+
+For a test case with faults, `run_pack_tests_pure` counts one error, and adds one problem `File(path=fixture, reason=message)` for each fault, and one problem `File(path=fixture, reason="12 more faults")` when `more_faults` is not 0, as it does for a fixture that it cannot read. `push_unique_problem` keeps an equal problem one time (`pkgs/server/core/rule_plan_reply.mbt:579-586`). So two test cases on one fixture with an unavailable extension give two errors and one problem. The requirement states this: the problems are a list of causes, and the test result counts the test cases. A server without a host, as in the desktop app, thus gives an error with the reason of `NoHost` for each such test case.
 
 `verify_rego_rule_overlay` keeps the default source. A test case of a proposal that names an extension is thus an error with the reason "no declaration names it", and the proposal is blocked.
 
-### RUN-8. A limit of the extension test cases of a request
+### RUN-8. A limit of the extension loads of a request
 
-A `read_rule_plan` request runs each test case of each pack again. Each call has the limits of its declaration, and the calls of one call port have `total_ms`, but a workspace with many test cases could keep a request busy for a long time.
+A `read_rule_plan` request runs each test case of each pack again. Each call has the limits of its declaration, and the calls of one call port have `total_ms`. But a count of test cases does not bound the work: each test case loads each extension that its pack names (the merge asks the source one time for each use, `pkgs/okf/packs/extensions.mbt:179-210`), each load gives a call port with its own `total_ms`, and many test cases can name one large fixture.
 
-`RulePlanLimits` gets `max_extension_test_cases`, with the default 64, and the worker protocol writes it as the other limits. The pure core keeps the remaining count of the request in a `Ref`, as it does for the Rego steps. Before a test case of a pack that names an extension, it checks the count. At 0, it gives that pack `NotRun(LimitReached)` for its first test case, or `not_run` with the count of the remaining test cases, and adds the key of the pack to the omitted work, as for the Rego steps (`pkgs/server/core/rule_plan_reply.mbt:617-625`). A pack without an extension does not use the count.
+So the unit of the limit is an **extension load**: one extension for one test case. The work of one load is bounded by the `total_ms` of its declaration, so the work of a request is bounded by the limit times the largest `total_ms`.
+
+`RulePlanLimits` gets `max_extension_loads`, with the default 32, and the worker protocol writes it as the other limits. 32 is a guess: no measurement of a request with many extension test cases exists. With the 0.2 seconds of a load of a guest-kit module, the loads alone take about 6 seconds.
+
+The pure core keeps the remaining loads of the request in a `Ref`, as it does for the Rego steps:
+
+1. A test case whose fixture fails, whose fixture has no bundle, or whose pack names no extension spends nothing. Neither does a test case of a pack that the merge refuses, because its fixture plan has no use (RUN-2).
+2. Before each other test case, the core asks `PackTest::extension_loads(pack)`, which merges with `ExtensionSource::none()` and asks no source.
+3. When that number is not more than the remaining loads, the core runs the test case and takes the number from the remaining loads.
+4. When it is more, the core sets the remaining loads to 0. That test case and each later test case of a pack that names an extension do not run: the pack gets `NotRun(LimitReached)` when its first test case did not run, or `not_run` with the count of its test cases that did not run, and the key of the pack goes to the omitted work, as for the Rego steps (`pkgs/server/core/rule_plan_reply.mbt:617-625`). A pack without an extension runs its test cases as before.
+
+The count is of questions to the source, not of modules that load. A test case on a machine without the permit spends the same number as on a machine with it, so the same request stops at the same test case on each machine.
 
 The parent server and its worker are the same program, so the new key of the worker protocol needs no compatibility rule.
 
-Alternative: a limit of the time of all extension calls of a request. Rejected: the pure core has no clock that measures time, and a count gives the same result on each machine.
+The command `kb rules test` has no such limit (RUN-6).
+
+Alternatives:
+
+- A count of test cases. Rejected by the review: it does not bound the work, as the first paragraph shows.
+- A limit of the time of all extension calls of a request. Rejected: the pure core has no clock that measures time, and a count gives the same result on each machine.
 
 ### RUN-9. Order and determinism
 
@@ -237,7 +278,9 @@ Because each test case has new call ports (RUN-3), level 3 is the only order tha
 
 | Risk | Mitigation |
 | --- | --- |
-| A slow module makes `read_rule_plan` slow. The worst case is 64 test cases, each with the `total_ms` of each extension of its pack. | RUN-8 bounds the count. The guide tells a team to keep its fixtures small and to set `total_ms`. |
+| A slow module makes `read_rule_plan` slow. The worst case is 32 extension loads, each with the `total_ms` of its declaration (120 seconds by default). | RUN-8 bounds the loads. The guide tells a team to keep its fixtures small and to set `total_ms`. |
+| A rule that the configuration turns off loads its extension in a test case, but not in `kb validate` (RUN-2). | The requirements state it, with a scenario in each program. A test case is a unit test of the pack, not of the configuration. |
+| The cap of 8 faults hides causes after the eighth. | The number of the others is in the result, and the first faults are in the order of the paths, so a rerun gives the same first 8. |
 | A test case of an extension pack now fails on a machine without the permit or without the module, where it passed before. | This is the goal. The message names the cause, and the guide says how to give the permit. CI with the permit runs the tests. |
 | A failed Rego classifier is a fault only in a pack that names an extension (RUN-5). | The proposal states it as out of scope. A later change can use the plan path for each pack. |
 | The fixture plan differs from the profile path, so a pack can give a different result after it names an extension. | The law of RUN-1 covers the packs without extension. A unit test runs one pack with a Rego rule, a pattern classifier and an extension check on both paths and compares the findings of the rules without extension. |
@@ -249,4 +292,4 @@ No migration. A pack that names no extension gives the same results. A pack that
 
 ## Open Questions
 
-- The default of `max_extension_test_cases` (64) is a guess. The adversarial review or a measurement with the TypeScript kit can change it before task 4.2 without a change of the approach.
+- The default of `max_extension_loads` (32) is a guess. A measurement with the TypeScript kit can change it before task 4.3 without a change of the approach.

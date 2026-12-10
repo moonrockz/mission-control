@@ -17,10 +17,11 @@ A review of pull request #135 found this. The owner decided on 2026-12-09, in is
 
 - The tests of a rule pack that names an extension run with the extensions of the program. `kb rules test` loads them with the declarations, the permit `extensions.project` and the limits of `kb validate`. The server loads them with the declarations of the committed project configuration and the permit that the program gave, as for its rule plans.
 - Each test case of such a pack gets its own call ports. A guest that keeps state thus gives the same result for a test case in each order of the test cases.
-- A test case whose extension cannot run is an error, not a pass. This includes an extension that is unavailable (no declaration, no host, no permit, a file that is refused, a digest that does not agree, a module that does not load), a call that fails or gives a reply that is not valid, a classifier of the pack that fails, and a call port that the host stopped. The error has a message that names the extension and the cause.
+- A test case whose extension cannot run is an error, not a pass. This includes an extension that is unavailable (no declaration, no host, no permit, a file that is refused, a digest that does not agree, a module that does not load), a call that fails or gives a reply that is not valid, a classifier of the pack that fails, a call port that the host stopped, a pack that the rule plan refuses, and, in `kb rules test`, a configuration that does not load. The error has a message that names the cause. A test case keeps the first 8 faults and the number of the others.
 - `kb rules test` prints each such message on a line `error:` below the line `fail` of the test case, and writes it in the key `error` of the JSONL record `test`. It prints the warnings of the permit, as `kb validate` does.
 - The server counts such a test case as an error in the test result of the pack, and the reply has a problem that names the fixture and gives the message.
-- The server has a new limit of each `read_rule_plan` request: the number of test cases that call an extension. A test case after the limit does not run, and the reply names it as omitted work with the existing reason `LimitReached`.
+- A rule that the configuration turns off still runs in a test case, and its extension loads, because a test case runs the pack alone.
+- The server has a new limit of each `read_rule_plan` request: 32 extension loads, where one load is one extension for one test case. A test case after the limit does not run, and the reply names it as omitted work with the existing reason `LimitReached`. `kb rules test` has no such limit.
 - A rule pack that names no extension runs its tests as before. The program reads no module for it.
 
 No wire format changes. The JSONL record `test` already has the key `error`, and the test result of a policy already has `errors` and `not_run`.
@@ -36,8 +37,8 @@ None.
 - `okf/rule-packs`: a test case of a pack that names an extension runs with the extensions of the caller, with its own call ports, in a fixed order, and a test case with an extension fault is an error.
 - `okf/extension-checks`: the finding of an extension check counts in the comparison of a test case, and a failed call is an error of the test case.
 - `okf/extension-classifiers`: the facts of an extension classifier reach the rules of a test case, and a failed call is an error of the test case.
-- `cli/kb-rules`: `kb rules test` loads the extensions as `kb validate` does, and reports an extension fault as an error of the test case.
-- `app/rule-views`: the server runs the tests of a pack with the extensions of the workspace, reports an extension fault as an error, and has a limit of the test cases that call an extension.
+- `cli/kb-rules`: `kb rules test` loads the extensions as `kb validate` does, reports an extension fault as an error of the test case, and has no limit of extension loads.
+- `app/rule-views`: the server runs the tests of a pack with the extensions of the workspace, reports an extension fault as an error, and has a limit of the extension loads of a request.
 
 ## Tracking
 

@@ -11,7 +11,8 @@ See [proposal.md](proposal.md) for the reason of the change. This section gives 
   - The case `DeliveryParkedRun` gives `"reason":"merged"` with `merged_pull_request`, or `"reason":"idle"`.
 - `apps/cli/output/decode.mbt` reads the same forms back (`Fields::run_kind`, `Fields::run_health`, `Fields::run_pull_request`, `Fields::delivery_parked_run`). The law "a written line reads back as the same line" in `tests/cli-laws/laws_wbtest.mbt` and the law "every written record matches the schema of its type" in `tests/cli-laws/schema_wbtest.mbt` cover both record types with generated runs and parked runs.
 - The contracts in `pkgs/contracts/app/runs.mbt` already encode each union in the wrapper form: `RunKind` and `RunHealth` as the constructor name in a string, `ParkedReason` as `{"Merged":96}` or `"Idle"`, and `PullRequestState` as `{"Known":"GhCli"}` or `{"Unknown":"<reason>"}`. `PullRequest` is a struct with `number`, `title`, `draft`, `url` and `head_branch`.
-- `DeliveryRunRecord` keeps the run and the pull request state of the project. It does not keep one value for the pull request field of the record. The encoder makes that field from two values: the state of the project, and the optional pull request of the run.
+- `DeliveryRunRecord` keeps the run and the pull request state of the project. It does not keep one value for the pull request field of the record. The encoder makes that field from two values: the state of the project, and the optional pull request of the run. Its doc comment (`apps/cli/output/record.mbt:309-310`) says that with `Unknown` the run has no pull request, but the type does not stop it. The reply cannot have it: the constructor `RunsReport` refuses a run with a pull request when the state is `Unknown` (`pkgs/contracts/app/runs.mbt:1100-1106`).
+- The record already differs from the reply of `list_runs` in fields that are not unions: `tasks` in place of `changes`, and `last_commit_at` in RFC 3339 in place of milliseconds.
 - No release has the two record types. `git tag --contains a01047ab` (the commit of #132) gives no tag. The last release is v0.13.0.
 - The schema check of `tests/cli-laws/schema_wbtest.mbt` reads a subset of draft-07. In `allOf`, its `condition_holds` reads only a `const` of a property of `if`.
 
@@ -46,7 +47,7 @@ flowchart LR
   line -. "law" .-> schema["schema 0.1"]
 ```
 
-The command reads the reply of the server, makes one record value for each run and each parked run, and writes it as a line. The reader turns the line back into the same record value. See [Data flow of a delivery record](#data-flow-of-a-delivery-record).
+The command reads the reply of the server, makes one record value for each run and each parked run, and writes it as a line. The reader turns the line back into the same record value, except for the one value that REC-2 names. See [Data flow of a delivery record](#data-flow-of-a-delivery-record).
 
 ### REC-1. Kind, health and reason use the JSON of the contracts
 
@@ -55,7 +56,7 @@ The encoder gives `kind`, `health` and `reason` with the `ToJson` of `RunKind`, 
 For the example:
 
 ```json
-{"v":"0.1.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"extensions-wave-a","kind":"Campaign","health":"OffPlan","branch":"campaign/extensions-wave-a","tasks":[{"change":"add-a","ticked":4,"total":100}],"size":{"commits":12,"requirement_lines":400,"delivery_lines":900,"commits_after_delivery":6,"requirement_lines_after_delivery":237},"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":{"Open":{"number":121,"title":"Extensions wave A","draft":true,"url":"https://github.com/acme/payments/pull/121","head_branch":"campaign/extensions-wave-a"}}}}
+{"v":"0.1.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"extensions-wave-a","kind":"Campaign","health":"OffPlan","branch":"campaign/extensions-wave-a","tasks":[{"change":"add-a","ticked":4,"total":100}],"size":{"commits":12,"requirement_lines":400,"delivery_lines":900,"commits_after_delivery":6,"requirement_lines_after_delivery":237},"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":{"Open":{"number":121,"title":"Extensions wave A","draft":true,"url":"https://github.com/acme/payments/pull/121"}}}}
 {"v":"0.1.0","delivery.parked_run":{"project":"urn:mc:proj:docs-01234567","name":"feat/old","branch":"feat/old","last_commit_at":"2026-11-27T10:00:00.000Z","reason":{"Merged":96}}}
 {"v":"0.1.0","delivery.parked_run":{"project":"urn:mc:proj:docs-01234567","name":"add-docx-format-adapter","last_commit_at":"2026-11-25T10:00:00.000Z","reason":"Idle"}}
 ```
@@ -87,7 +88,10 @@ priv enum RunPullRequest {
 | --- | --- | --- |
 | `Unknown("gh is not installed")`, any run | `Unknown` | `{"Unknown":"gh is not installed"}` |
 | `Known(GhCli)`, no pull request | `NotOpen` | `"NotOpen"` |
-| `Known(GhCli)`, pull request #121 | `Open` | `{"Open":{"number":121,"title":"Extensions wave A","draft":true,"url":"https://github.com/acme/payments/pull/121","head_branch":"campaign/extensions-wave-a"}}` |
+| `Known(GhCli)`, pull request #121 | `Open` | `{"Open":{"number":121,"title":"Extensions wave A","draft":true,"url":"https://github.com/acme/payments/pull/121"}}` |
+| `Unknown("gh is not installed")`, and the run has a pull request | `Unknown` | `{"Unknown":"gh is not installed"}` |
+
+The last row is a record value that the reply cannot give (see [Context](#context)), but a caller can make it, because `DeliveryRunRecord` is `pub(all)`. The writer gives `Unknown` precedence: it writes the reason and does not write the pull request, as `run_pull_request_json` does now (`apps/cli/output/encode.mbt:102`). The reader then gives the run with no pull request, so this one value does not read back as the same value. The generators of the laws do not make it (`tests/cli-laws/laws_wbtest.mbt:468-469`). A unit test of task 2.1 fixes the precedence.
 
 Why these names:
 
@@ -101,15 +105,15 @@ Alternative: a field `pull_requests` with the JSON of `PullRequestState`, and an
 
 Alternative: keep the field `DeliveryRunRecord.pull_requests` and change the record to hold `RunPullRequest`. Rejected for this change: the public record type is in `pkg.generated.mbti`, and tests and the command make it from the reply. The enum stays private, and two total functions connect it with the record: one makes the case from the record, and one gives the state and the pull request of the run from the case.
 
-### REC-3. The object of `Open` is the JSON of the contract, with `head_branch`
+### REC-3. The object of `Open` has no `head_branch`
 
-The encoder gives the object of `Open` with `PullRequest::to_json`, and the reader reads it with the `FromJson` of `PullRequest`. So the object has `head_branch`, which the old form did not have.
+The object of `Open` has the four fields of the old form: `number`, `title`, `draft` and `url`. It has no `head_branch`. The encoder writes the four fields of the `PullRequest` of the run. The reader reads them, and takes the head branch from the field `branch` of the record, as `Fields::run_pull_request` does now (`apps/cli/output/decode.mbt:491-506`).
 
-Why: the object is the same as the `pull_request` of the run in the reply of `list_runs`, and the record needs no second codec of a pull request.
+Why: the head branch of the open pull request of a run is always the branch of the run (the constructor `Run` refuses another head, `pkgs/contracts/app/runs.mbt:828-831`). A field `head_branch` in the record repeats `branch`, and in a line from another program the two can disagree. `CODING_STANDARDS.md` (section "Boundary DTOs vs. core business models") forbids a redundant field that can contradict its source.
 
-Cost: `head_branch` is the same as the field `branch` of the record, so the two fields can disagree in a line that another program wrote. The reader refuses that line with `InvalidField(DeliveryRunType, "pull_request", ...)`. It also refuses an `Open` case in a run with no `branch`. The reader checks both before it calls the constructor `Run`. Then the error names `pull_request` and not `name`, which is the field that the reader gives for each other `InvalidRun`.
+The reader keeps its rule that an `Open` case needs a `branch`. It refuses an `Open` case in a run with no `branch` with `InvalidField(DeliveryRunType, "pull_request", ...)`, before it calls the constructor `Run`, as it does now (`decode.mbt:492-494`).
 
-Alternative: the four fields of the old form, with the head from `branch`. Rejected: it needs a record-local codec of a pull request, and the record differs from the reply.
+Alternative: the JSON of the contract, with `PullRequest::to_json`, so that the object of `Open` is the same as the `pull_request` of the run in the reply of `list_runs`. Rejected: it adds the redundant field `head_branch`, and the reader then needs a rule for a head that differs from `branch`. Equality with the reply is not a reason here, because the record already differs from the reply in other fields (`tasks` in place of `changes`, and RFC 3339 times in place of milliseconds). REC-1 reuses the codecs of the contracts for the unions only.
 
 ### REC-4. The schemas change in place, and the schema check reads a sub-schema in `if`
 
@@ -119,7 +123,7 @@ The `0.1` schema of each record type changes. Each field keeps `"x-since": "0.1.
 
 - `kind`: `"enum": ["Spike", "Campaign", "Change", "Branch"]`.
 - `health`: `"enum": ["OffPlan", "Stuck", "Drifting", "OnPlan", "Idle"]`. The description says that the records come in the order of health, `OffPlan` first.
-- `pull_request`: `oneOf` with three branches, in the form of `position` in `workspace/0.2.json`: `{"const": "NotOpen"}`; an object with the one key `Unknown` and a string; an object with the one key `Open` and an object with the required keys `number` (an integer, at least 1), `title`, `draft`, `url` and `head_branch`, and `"additionalProperties": false`. The old `allOf` on `state` goes away.
+- `pull_request`: `oneOf` with three branches, in the form of `position` in `workspace/0.2.json`: `{"const": "NotOpen"}`; an object with the one key `Unknown` and a string; an object with the one key `Open` and an object with the required keys `number` (an integer, at least 1), `title`, `draft` and `url`, and `"additionalProperties": false`. The old `allOf` on `state` goes away.
 
 `delivery.parked_run/0.1.json`:
 
@@ -149,7 +153,7 @@ Alternative: remove the `allOf` rule from the parked run schema and keep the rul
 
 "Wrapper union encoding in JSONL records" says that a record with a contract union advances its compatibility line. The decision of the owner keeps the line for a record type that no release wrote, so the requirement gets that condition. Its text still names only contract unions. It does not cover the lower-case fields of `finding`, `workspace.source` and `doctor.check`. Those record types are released, and each needs its own change with a new compatibility line.
 
-The two record type requirements name the exact JSON of each case. The new requirement "Reader of the delivery records" makes the refusal of the old forms a contract, with one scenario for each old form.
+The two record type requirements name the exact JSON of each case. The new requirement "Reader of the delivery records" makes the refusal of the old forms a contract, with one scenario for each old form. It also covers the two combinations of fields that the record types do not allow: an `Open` pull request with no `branch`, and the reason `Merged` with no `branch`. The reader stops at the first wrong field, so each refusal scenario gives a line with the new form in each field except the one that it tests.
 
 ### REC-6. The parked subject keeps the fields `name` and `branch`
 
@@ -159,9 +163,11 @@ The two record type requirements name the exact JSON of each case. The new requi
 
 | Risk | Mitigation |
 | --- | --- |
-| A release is cut from `main` before wave C lands, and it has the old forms. Then the in-place change breaks released output. | Task 7.1 runs `git tag --contains a01047ab` before the integration pull request merges. If a tag contains it, stop and ask the owner for a new compatibility line. |
+| A release is cut from `main` before wave C lands, and it has the old forms. Then the in-place change breaks released output. | Task 6.1 runs `git tag --contains a01047ab` before the integration pull request merges. If a tag contains it, stop and ask the owner for a new compatibility line. |
 | A script that reads output of a build of `main` after #132 stops with an invalid field error. | No released program wrote the old forms. The error names the record type and the field, and the proposal names the consumers. |
-| `head_branch` can disagree with `branch` in a line from another writer. | The reader refuses it on the field `pull_request` (REC-3). A scenario covers it. |
+| A record value with `Unknown` and a pull request loses the pull request in the line. | The reply cannot give that value (`RunsReport` refuses it). The writer gives `Unknown` precedence (REC-2), and a unit test of task 2.1 fixes it. |
+| A line has more than one wrong field, and the error names only the first field that the reader reads. | The reader stops at the first wrong field. Each refusal scenario gives a line with the new form in each other field, so the field in the error is certain. |
+| The law "every written record matches the schema of its type" fails between the change of the encoder and the change of the schemas. | No task between them runs the whole package `tests/cli-laws`. Task 3.2 runs it after the schemas change. |
 | The schema check change could change the result of an existing `allOf` rule. | A `const` is a sub-schema, so the result is the same. The law "every written record matches the schema of its type" runs on all record types, and the test "the schema check enforces wrapper unions" keeps its expected problems. |
 | A second GitHub adapter cannot be shown in the record. | The record type requirement names three cases. A new adapter needs a new compatibility line (REC-2). |
 

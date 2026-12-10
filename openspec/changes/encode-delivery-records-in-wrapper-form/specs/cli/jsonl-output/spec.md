@@ -34,7 +34,7 @@ WHEN the `run list` command writes JSONL, the command SHALL write one record of 
 
 #### Scenario: Run with an open pull request
 - **WHEN** `run list` completes in JSONL mode, the server knows the pull requests, and the campaign run `extensions-wave-a` on `campaign/extensions-wave-a` has the health `OffPlan` and the open draft pull request #121
-- **THEN** the `delivery.run` object has `"kind":"Campaign"`, `"health":"OffPlan"` and `"pull_request":{"Open":{"number":121,"title":"Extensions wave A","draft":true,"url":"https://github.com/acme/payments/pull/121","head_branch":"campaign/extensions-wave-a"}}`, and it has no field `state`
+- **THEN** the `delivery.run` object has `"kind":"Campaign"`, `"health":"OffPlan"` and `"pull_request":{"Open":{"number":121,"title":"Extensions wave A","draft":true,"url":"https://github.com/acme/payments/pull/121"}}`, and it has no field `state` and no field `head_branch`
 
 #### Scenario: Run with no open pull request
 - **WHEN** `run list` completes in JSONL mode, the server knows the pull requests, and a run has no open pull request
@@ -66,32 +66,36 @@ WHEN the `run list` command writes JSONL, the command SHALL write one record of 
 ## ADDED Requirements
 
 ### Requirement: Reader of the delivery records
-IF a `delivery.run` line or a `delivery.parked_run` line gives `kind`, `health`, `pull_request` or `reason` in a form that its record type requirement does not name, THEN the JSONL reader SHALL refuse the line with an invalid field error that names the record type and the field.
+IF a `delivery.run` line or a `delivery.parked_run` line gives `kind`, `health`, `pull_request` or `reason` in a form that its record type requirement does not name, or gives an `Open` pull request or the reason `Merged` with no `branch`, THEN the JSONL reader SHALL refuse the line with an invalid field error that names the record type and that union field.
 
-#### Scenario: Lower-case kind and health
-- **WHEN** the JSONL reader reads a `delivery.run` line with `"v":"0.1.0"` and `"kind":"campaign"`, or with `"health":"off_plan"`
-- **THEN** the reader refuses the line with an invalid field error that names `delivery.run` and `kind`, or `delivery.run` and `health`
+#### Scenario: Lower-case kind
+- **WHEN** the JSONL reader reads a `delivery.run` line with `"v":"0.1.0"` that has the new form in each field except `kind`, which is `"kind":"campaign"`
+- **THEN** the reader refuses the line with an invalid field error that names `delivery.run` and `kind`
+
+#### Scenario: Snake-case health
+- **WHEN** the JSONL reader reads a `delivery.run` line with `"v":"0.1.0"` that has the new form in each field except `health`, which is `"health":"off_plan"`
+- **THEN** the reader refuses the line with an invalid field error that names `delivery.run` and `health`
 
 #### Scenario: Pull request with a state field
-- **WHEN** the JSONL reader reads a `delivery.run` line with `"pull_request":{"state":"none"}` or `"pull_request":{"state":"open","number":121,"title":"t","draft":false,"url":"u"}`
+- **WHEN** the JSONL reader reads a `delivery.run` line that has the new form in each field except `pull_request`, which is `{"state":"none"}` or `{"state":"open","number":121,"title":"t","draft":false,"url":"u"}`
 - **THEN** the reader refuses the line with an invalid field error that names `delivery.run` and `pull_request`
 
-#### Scenario: Pull request of another branch
-- **WHEN** the JSONL reader reads a `delivery.run` line with `"branch":"feat/a"` and an `Open` pull request whose `head_branch` is `feat/b`, or a line with no `branch` and an `Open` pull request
+#### Scenario: Open pull request with no branch
+- **WHEN** the JSONL reader reads a `delivery.run` line that has the new form in each field, has no `branch`, and has `"pull_request":{"Open":{"number":1,"title":"t","draft":false,"url":"u"}}`
 - **THEN** the reader refuses the line with an invalid field error that names `delivery.run` and `pull_request`
 
 #### Scenario: Wrapper object with two cases
-- **WHEN** the JSONL reader reads a `delivery.run` line with `"pull_request":{"Unknown":"x","Open":{}}`
+- **WHEN** the JSONL reader reads a `delivery.run` line that has the new form in each field except `pull_request`, which is `{"Unknown":"x","Open":{}}`
 - **THEN** the reader refuses the line with an invalid field error that names `delivery.run` and `pull_request`
 
 #### Scenario: Lower-case reason of a parked run
-- **WHEN** the JSONL reader reads a `delivery.parked_run` line with `"reason":"merged","merged_pull_request":96` or with `"reason":"idle"`
+- **WHEN** the JSONL reader reads a `delivery.parked_run` line that has the new form in each field except `reason`, which is `"reason":"merged","merged_pull_request":96` or `"reason":"idle"`
 - **THEN** the reader refuses the line with an invalid field error that names `delivery.parked_run` and `reason`
 
 #### Scenario: Merged change with no branch
-- **WHEN** the JSONL reader reads a `delivery.parked_run` line with no `branch` and `"reason":{"Merged":5}`
+- **WHEN** the JSONL reader reads a `delivery.parked_run` line that has the new form in each field, has no `branch`, and has `"reason":{"Merged":5}`
 - **THEN** the reader refuses the line with an invalid field error that names `delivery.parked_run` and `reason`
 
 #### Scenario: Old line on standard input
-- **WHEN** a user gives `mission-control kb validate --stdin` a `delivery.run` line with `"kind":"campaign"`
+- **WHEN** a user gives `mission-control kb validate --stdin` a `delivery.run` line that has the new form in each field except `kind`, which is `"kind":"campaign"`
 - **THEN** the command prints a message that names line 1 and the field `kind`, and exits with 2
