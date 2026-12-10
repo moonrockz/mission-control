@@ -1,4 +1,39 @@
 ///|
+/// Release v0.14.0 wrote `delivery.run`, `delivery.parked_run` and `product`
+/// on the line 0.1, and the command now writes them on the line 0.2 (design
+/// REC-10). The `0.1.json` file of each type keeps the bytes of v0.14.0 for
+/// the readers of the line 0.1. Each digest is the SHA-256 of
+/// `git show v0.14.0:apps/cli/schemas/<type>/0.1.json`. `.gitattributes`
+/// gives these files LF line ends on each system.
+test "the 0.1 schemas of the delivery and product records keep the bytes of v0.14.0" {
+  let pinned = [
+    (
+      "delivery.run", "f16dcc5879a2219be53afa76425196a462121c4ad15d9fd3b5618b5a566dce23",
+    ),
+    (
+      "delivery.parked_run", "e4fdcf3e0917937029d89113fe679621980fa80354af48f792a797a7fd948f52",
+    ),
+    (
+      "product", "cc392a8f3a719f14ddf794484852f8d67c2e388faa6c02ca498e23ca7f7c030b",
+    ),
+  ]
+  // Each file whose bytes differ from v0.14.0, with its digest.
+  let changed : Array[(String, String)] = []
+  for item in pinned {
+    let (key, digest) = item
+    let path = "../apps/cli/schemas/\{key}/0.1.json"
+    let bytes = @fs.read_file_to_bytes(path) catch {
+      _ => abort("cannot read \{path}")
+    }
+    let actual = @crypto.bytes_to_hex_string(@crypto.sha256(bytes))
+    if actual != digest {
+      changed.push((path, actual))
+    }
+  }
+  assert_eq(changed, [])
+}
+
+///|
 /// The checked-in schema of a record type.
 fn schema_of(t : @output.RecordType) -> Json {
   let path = "../apps/cli/schemas/\{t.key()}/\{t.version().line_name()}.json"

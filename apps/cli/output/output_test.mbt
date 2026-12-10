@@ -441,6 +441,8 @@ test "a project or workspace line with a value that breaks a rule is refused" {
 /// The reader refuses a line of that line in the old form and in the wrapper
 /// form, before it reads a field.
 test "a delivery or product line of the line 0.1 is refused" {
+  // Each case that the reader does not refuse with the expected error.
+  let wrong : Array[(String, @output.LineError?)] = []
   for
     item in [
       (
@@ -481,11 +483,12 @@ test "a delivery or product line of the line 0.1 is refused" {
       ),
     ] {
     let (text, record_type) = item
-    assert_eq(
-      refusal(text),
-      Some(UnsupportedVersion(record_type, version("0.1.0"))),
-    )
+    let got = refusal(text)
+    if got != Some(UnsupportedVersion(record_type, version("0.1.0"))) {
+      wrong.push((text, got))
+    }
   }
+  assert_eq(wrong, [])
 }
 
 ///|
