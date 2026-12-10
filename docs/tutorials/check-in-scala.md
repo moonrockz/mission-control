@@ -51,14 +51,14 @@ gives it to your handler, and writes the reply. It is not a package of a
 registry: you copy it into your project, at the release tag of your
 `mission-control` command.
 
-Download the repository at the tag, and copy the kit to `extension/kit`:
+Download the repository at the tag, and copy the kit to `extension/kit`. In a POSIX shell (Linux, macOS):
 
 ```shell norun stand-in=kit-scala:extension/kit
 git clone --depth 1 --branch "v0.13.0" https://github.com/moonrockz/mission-control.git mission-control-src
 cp -R mission-control-src/kits/scala/kit extension/kit
 ```
 
-In PowerShell:
+In PowerShell (Windows):
 
 ```powershell norun
 git clone --depth 1 --branch "v0.13.0" https://github.com/moonrockz/mission-control.git mission-control-src
@@ -252,7 +252,7 @@ its own modules on your machine.
 
 The permit is for the machine: with `extensions.project = "allow"` in your user
 file, each project that you open later loads its modules. Give the permit only
-to one command, with the variable `MISSION_CONTROL__EXTENSIONS__PROJECT`:
+to one command, with the variable `MISSION_CONTROL__EXTENSIONS__PROJECT`. In a POSIX shell (Linux, macOS):
 
 ```shell exit=1
 MISSION_CONTROL__EXTENSIONS__PROJECT=allow mission-control kb validate docs
@@ -263,7 +263,7 @@ docs/releases/1.5.md:8: error release-note-fix-has-ticket: the fix names no tick
 1 errors, 0 warnings, 0 info in 3 documents: the check fails
 ```
 
-In PowerShell, set the variable, run the command, and remove the variable:
+In PowerShell (Windows), set the variable, run the command, and remove the variable:
 
 ```powershell norun
 $env:MISSION_CONTROL__EXTENSIONS__PROJECT = "allow"
@@ -290,7 +290,7 @@ description: Release 1.5
 PAY-1077 Sometimes no crash on start.
 ```
 
-Check the bundle again, with the permit:
+Check the bundle again, with the permit. In a POSIX shell (Linux, macOS):
 
 ```shell
 MISSION_CONTROL__EXTENSIONS__PROJECT=allow mission-control kb validate docs
@@ -299,6 +299,8 @@ MISSION_CONTROL__EXTENSIONS__PROJECT=allow mission-control kb validate docs
 ```text stdout
 0 errors, 0 warnings, 0 info in 3 documents: the check passes
 ```
+
+In PowerShell (Windows):
 
 ```powershell norun
 $env:MISSION_CONTROL__EXTENSIONS__PROJECT = "allow"
