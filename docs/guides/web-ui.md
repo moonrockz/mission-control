@@ -433,6 +433,51 @@ in Review. Mission Control adds the comments of the old file to
 `.mission-control/comments.jsonl` with their identifiers, and then removes the
 old file. Commit the two files together.
 
+## See the workflow and its contracts in Plan
+
+**Plan** has five views: `Board`, `Intents`, `Specifications`, `State Machine`
+and `BPMN 2.0`. The last two draw the workflow of the workspace and show what
+each stage needs.
+
+![Mission Control Plan State Machine view showing the five stages of the workflow with Propose active, one workflow problem for a refused waiver, and the State Contract panel with Proposal present and Task list missing](/assets/screenshots/plan-state-machine.png)
+
+| Part | What it shows |
+| --- | --- |
+| Diagram | One node for each stage of the workflow that is on, in order, with the number of changes in the stage. A workflow with more than six stages scrolls sideways. |
+| Stage controls | One button for each stage, below the diagram. A stage with a change opens its first change. A stage without a change shows its contract with no status. |
+| **State Contract** panel | The **Required Inputs** and the **Expected Outputs** of the stage of the selected change. |
+| **Workflow problems** | The number of problems of the workflow, and each problem with its message and its source. It shows only when there is a problem. |
+
+Each entry of the panel has the label of its artifact kind and, when the
+workflow names one, its producer. For the selected change, an entry also has a
+status as text:
+
+| Status | Meaning |
+| --- | --- |
+| `Present` | Mission Control found the artifact. The panel shows its path in the workspace. |
+| `Stale` | The artifact is there, and it is not valid now. |
+| `Missing` | The change does not have the artifact. When the stage expects it from one producer, the panel names that producer. |
+| `Not tracked` | Mission Control has no source for this kind. The artifact can exist. |
+
+Below each entry, the panel names the layer and the file that set it, such as
+`Preset` and `openspec-sdlc-v1`. When a layer tried a change that it has no
+permit for, the entry shows that refused step with its file and its reason.
+
+- **Workflow that does not have the stage of a change:** The panel names the
+  stage and the workflow, and shows no entry. This occurs when the selected
+  workflow is for a different method, such as `lid-v1` for an OpenSpec change.
+- **Reply that did not load:** The panel says that the workflow is not loaded,
+  and shows no entry.
+- **Name of the workflow:** The top bar and the project facts show the title of
+  the effective workflow and the score floor that the gates use.
+- **Workflow of your own:** `Settings` lists the four built-in workflows. When
+  `.mission-control/workflow.toml` selects a workflow pack of the workspace,
+  `Settings` shows its name first and keeps it when you save a different
+  setting.
+
+The [workflow packs guide](workflow-packs.md) has the format of a pack, the
+layers and their permits, and each problem of a workflow.
+
 ## Scorecards, gates and the Scoring tab
 
 Mission Control scores documents, live intent items and workspaces from

@@ -51,10 +51,21 @@ test "presets, rollup score, doc read toggle, and workflow studio editing behave
   assert_false(ws.studio_source().contains("SecurityGate"))
   assert_true(ws.config_yaml().contains("openspec-sdlc-v1"))
 
-  // Lightweight RFC removes VerifyGate (4 stages).
+  // Scenario `Lightweight preset in the demonstration data`: the preset has
+  // the stages of the built-in pack `lightweight-rfc-v1`, with `verify`.
   let light = ws.with_preset(LightweightRfcV1)
-  assert_eq(light.stages().length(), 4)
+  assert_eq(light.stages().map(stage => stage.id.label()).iter().collect(), [
+    "Explore", "Propose", "Implement", "Verify Gate", "Archived",
+  ])
   assert_true(light.config_yaml().contains("lightweight-rfc-v1"))
+  // The stage `security` is in the demonstration data only when its gate is on.
+  assert_true(
+    light
+    .toggle_security_gate()
+    .stages()
+    .iter()
+    .any(stage => stage.id == SecurityGate),
+  )
 
   // Regulated BPMN enables SecurityGate (6 stages) and switches diagram to BPMN.
   let reg = ws.with_preset(RegulatedBpmnV1)

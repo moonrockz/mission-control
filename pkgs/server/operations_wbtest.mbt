@@ -1452,6 +1452,160 @@ async test "evaluate_workspace_sdlc and save_workspace_workflow evaluate Rego ga
 }
 
 ///|
+/// The text of the workflow settings file of the workspace folder.
+async fn saved_workflow_settings(ws_dir : String) -> String {
+  @fs.read_file(below(below(ws_dir, ".mission-control"), "workflow.toml")).text()
+}
+
+///|
+async test "save_workspace_workflow: preset that is a pack of the workspace" {
+  with_workspace_app(
+    "save-pack-preset",
+    async fn(ws_dir) { write_below(ws_dir, wf_team_file, wf_team_strict_pack) },
+    async fn(app, ws_ref, ws_dir) {
+      let reply = app.save_workspace_workflow({
+        workspace: ws_ref,
+        preset: "team-strict",
+        min_scorecard: 85,
+        require_security_gate: false,
+      })
+      assert_true(
+        saved_workflow_settings(ws_dir).contains("preset = \"team-strict\""),
+      )
+      assert_eq(reply.workflow.preset, "team-strict")
+      assert_eq(reply.effective_workflow.name.to_string(), "team-strict")
+      assert_eq(reply.effective_workflow.problems.length(), 0)
+    },
+  )
+}
+
+///|
+async test "save_workspace_workflow: preset that no pack has" {
+  with_workspace_app(
+    "save-no-such-flow",
+    async fn(ws_dir) {
+      write_below(ws_dir, wf_team_file, wf_team_strict_pack)
+      write_below(
+        ws_dir, ".mission-control/workflow.toml", "[workflow]\npreset = \"team-strict\"\nmin_scorecard = 70\n",
+      )
+    },
+    async fn(app, ws_ref, ws_dir) {
+      let before = saved_workflow_settings(ws_dir)
+      let refusal = try {
+        let _ = app.save_workspace_workflow({
+          workspace: ws_ref,
+          preset: "no-such-flow",
+          min_scorecard: 85,
+          require_security_gate: false,
+        })
+        ""
+      } catch {
+        Refusal(message) => message
+      }
+      assert_true(refusal.contains("no-such-flow"))
+      assert_eq(saved_workflow_settings(ws_dir), before)
+      // The name of a pack that does not parse is not a valid preset.
+      write_below(
+        ws_dir, ".mission-control/workflows/broken.yaml", "workflow: broken-flow\nextends: [\n",
+      )
+      let broken = try {
+        let _ = app.save_workspace_workflow({
+          workspace: ws_ref,
+          preset: "broken-flow",
+          min_scorecard: 85,
+          require_security_gate: false,
+        })
+        ""
+      } catch {
+        Refusal(message) => message
+      }
+      assert_true(broken.contains("broken-flow"))
+      assert_eq(saved_workflow_settings(ws_dir), before)
+    },
+  )
+}
+
+///|
+async test "save_workspace_workflow: pack of the workspace with a project configuration that the server cannot read" {
+  with_workspace_app(
+    "save-config-unreadable",
+    async fn(ws_dir) {
+      write_below(ws_dir, "mission-control.toml", "workflow = 1\n")
+      write_below(
+        ws_dir, ".mission-control/workflows/loose.yaml", wf_team_loose_pack,
+      )
+      write_below(
+        ws_dir, ".mission-control/workflow.toml", "[workflow]\nmin_scorecard = 70\n",
+      )
+    },
+    async fn(app, ws_ref, ws_dir) {
+      let before = saved_workflow_settings(ws_dir)
+      let refusal = try {
+        let _ = app.save_workspace_workflow({
+          workspace: ws_ref,
+          preset: "team-loose",
+          min_scorecard: 85,
+          require_security_gate: false,
+        })
+        ""
+      } catch {
+        Refusal(message) => message
+      }
+      assert_true(refusal.contains("team-loose"))
+      assert_eq(saved_workflow_settings(ws_dir), before)
+      // Without the file, the server accepts the pack of the workspace.
+      @fs.remove(below(ws_dir, "mission-control.toml"))
+      let reply = app.save_workspace_workflow({
+        workspace: ws_ref,
+        preset: "team-loose",
+        min_scorecard: 85,
+        require_security_gate: false,
+      })
+      assert_eq(reply.effective_workflow.name.to_string(), "team-loose")
+      assert_eq(reply.effective_workflow.problems.length(), 0)
+    },
+  )
+}
+
+///|
+async test "save_workspace_workflow: setting that a layer refuses" {
+  with_workspace_app(
+    "save-refused-setting",
+    async fn(ws_dir) {
+      write_below(
+        ws_dir, "mission-control.toml", "[workflow]\nuse = [\"policies/delivery.yaml\"]\n",
+      )
+      write_below(ws_dir, "policies/delivery.yaml", wf_delivery_policy_pack)
+    },
+    async fn(app, ws_ref, ws_dir) {
+      let reply = app.save_workspace_workflow({
+        workspace: ws_ref,
+        preset: "openspec-sdlc-v1",
+        min_scorecard: 60,
+        require_security_gate: false,
+      })
+      // The file has the setting, and the reply shows the refused step.
+      assert_true(
+        saved_workflow_settings(ws_dir).contains("min_scorecard = 60"),
+      )
+      assert_eq(reply.workflow.min_scorecard, 60)
+      assert_eq(reply.effective_workflow.score_floor.value.to_int(), 90)
+      assert_eq(wf_problem_codes(reply.effective_workflow), ["OverrideRefused"])
+      let steps = reply.effective_workflow.score_floor.steps
+      assert_eq(steps[steps.length() - 1], {
+        layer: Workspace,
+        source: Setting(
+          file=".mission-control/workflow.toml",
+          key="min_scorecard",
+        ),
+        change: ScoreFloorSet(@app.WireScoreFloor::WireScoreFloor(60)),
+        result: Refused(NotOverridable),
+      })
+    },
+  )
+}
+
+///|
 async test "create_workspace, rename_workspace, reset_workspace, and delete_workspace manage real Git worktrees" {
   with_case(async fn(case) {
     let repo_dir = case.make("lifecycle-repo")

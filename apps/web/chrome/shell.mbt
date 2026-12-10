@@ -283,13 +283,21 @@ fn project_header(
         },
       )
     }
+    // The title and the score floor of the effective workflow: the floor is
+    // the value that the gates use.
     chips.push(
-      @html.span(class="mc-pill-brand", live_preset_title(sdlc.workflow.preset)),
+      @html.span(
+        class="mc-pill-brand",
+        attrs=@html.Attrs::build().title(
+          "Workflow \{sdlc.effective_workflow.name}",
+        ),
+        sdlc.effective_workflow.title,
+      ),
     )
     chips.push(
       @html.span(
         class="mc-pill-warn",
-        "Floor >= \{sdlc.workflow.min_scorecard}",
+        "Floor >= \{sdlc.effective_workflow.score_floor.value.to_int()}",
       ),
     )
   }

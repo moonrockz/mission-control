@@ -2128,6 +2128,7 @@ test "workspace sources load on workspace activation and refetch on every open o
       require_security_gate: false,
       source_origin: "default",
     },
+    effective_workflow: default_test_workflow(),
     evaluations: [],
     policy_notes: [],
   }

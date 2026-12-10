@@ -84,7 +84,7 @@ fn rp_empty_gates() -> @app.WireGatePolicy {
       ws_id,
       intent,
       dict,
-      @core.default_workflow_config(),
+      @core.WorkspaceWorkflow::default(),
     ),
   ) catch {
     err => Err("\{err}")
@@ -1648,7 +1648,7 @@ test "Task 4.2 Findings of merge rules: rego-classifier-failed weight refused, 0
     workspace=ws_id,
     intent~,
     dict=ws_dict,
-    workflow=@core.default_workflow_config(),
+    workflow=@core.WorkspaceWorkflow::default(),
     root_plan~,
     bundles=[
       @core.ScoringBundleInput(root_rel="openspec", bundle=b_os, plan=root_plan),

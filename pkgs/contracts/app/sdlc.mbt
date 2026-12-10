@@ -335,6 +335,8 @@ pub(all) struct WireItemEvaluation {
   gates_passed : Bool
   gates : ReadOnlyArray[WireGateCheck]
   documents : ReadOnlyArray[WireDocumentScorecard]
+  /// The contract of the stage of the item in the effective workflow.
+  contract : WireItemContract
 }
 
 ///|
@@ -354,6 +356,7 @@ pub impl ToJson for WireItemEvaluation with fn to_json(self) {
       "documents",
       Json::array(self.documents.iter().map(d => d.to_json()).collect()),
     ),
+    ("contract", self.contract.to_json()),
   ])
   if self.lowest_member_score is Some(low) {
     obj["lowest_member_score"] = low.to_json()
@@ -386,6 +389,7 @@ pub impl @json.FromJson for WireItemEvaluation with fn from_json(json, path) {
     gates_passed: required_field(json, path, "gates_passed"),
     gates: ReadOnlyArray::from_array(gates),
     documents: ReadOnlyArray::from_array(documents),
+    contract: required_field(json, path, "contract"),
   }
 }
 
@@ -405,7 +409,10 @@ pub(all) struct WireWorkflowConfig {
 pub(all) struct WorkspaceSdlc {
   workspace : WorkspaceId
   rollup_outcome : WireScoreOutcome
+  /// The settings that the workflow file of the workspace has.
   workflow : WireWorkflowConfig
+  /// The workflow that the server uses, after the merge of the layers.
+  effective_workflow : WireEffectiveWorkflow
   evaluations : ReadOnlyArray[WireItemEvaluation]
   policy_notes : ReadOnlyArray[String]
 }
@@ -416,6 +423,7 @@ pub impl ToJson for WorkspaceSdlc with fn to_json(self) {
     "workspace": self.workspace.to_json(),
     "rollup_outcome": self.rollup_outcome.to_json(),
     "workflow": self.workflow.to_json(),
+    "effective_workflow": self.effective_workflow.to_json(),
     "evaluations": Json::array(
       self.evaluations.iter().map(e => e.to_json()).collect(),
     ),
@@ -435,6 +443,7 @@ pub impl @json.FromJson for WorkspaceSdlc with fn from_json(json, path) {
     workspace: required_field(json, path, "workspace"),
     rollup_outcome: required_field(json, path, "rollup_outcome"),
     workflow: required_field(json, path, "workflow"),
+    effective_workflow: required_field(json, path, "effective_workflow"),
     evaluations: ReadOnlyArray::from_array(evaluations),
     policy_notes: ReadOnlyArray::from_array(policy_notes),
   }

@@ -26,6 +26,7 @@ Keep context focused by reading these references when your task enters their are
 | Releases, versioning, publish lists, and tools CLI releases | [docs/guides/release-process.md](docs/guides/release-process.md) |
 | Server trial runs and web UI architecture | [docs/guides/web-ui.md](docs/guides/web-ui.md) |
 | Extensions: declarations, the permit `extensions.project`, limits, the reasons of an unavailable extension, and the guest kits for TypeScript and Scala (`kits/`) | [docs/guides/extensions.md](docs/guides/extensions.md) |
+| Workflow packs: the format, the layers and their permits, the section `workflow` of the configuration, and the packs of the delivery flows in `.mission-control/workflows/` | [docs/guides/workflow-packs.md](docs/guides/workflow-packs.md) |
 | Desktop shell builds and trials | [apps/desktop-host/README.md](apps/desktop-host/README.md) |
 | Tools CLI release and consumer migration | [apps/tools/README.md](apps/tools/README.md) |
 

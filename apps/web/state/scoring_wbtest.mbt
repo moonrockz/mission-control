@@ -127,6 +127,7 @@ test "save_workspace_workflow decode failure preserves existing Ready SDLC state
       require_security_gate: false,
       source_origin: "default",
     },
+    effective_workflow: default_test_workflow(),
     evaluations: [],
     policy_notes: [],
   }

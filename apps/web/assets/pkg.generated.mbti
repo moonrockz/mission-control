@@ -31,7 +31,7 @@ pub fn workflow_svg_connector(x1~ : Int32, x2~ : Int32) -> @svg.Svg
 
 pub fn workflow_svg_gate_loop(cx~ : Int32, prev_cx~ : Int32, label~ : String) -> ReadOnlyArray[@svg.Svg]
 
-pub fn workflow_svg_lane(String) -> ReadOnlyArray[@svg.Svg]
+pub fn workflow_svg_lane(String, width? : Int32) -> ReadOnlyArray[@svg.Svg]
 
 pub fn workflow_svg_stage(cx~ : Int32, title~ : String, subtitle~ : String, is_bpmn~ : Bool, fill~ : String, stroke~ : String, active~ : Bool) -> ReadOnlyArray[@svg.Svg]
 

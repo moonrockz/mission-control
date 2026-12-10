@@ -1183,6 +1183,7 @@ test "workspace sdlc reply and save workflow request round-trip through JSON" {
       require_security_gate: false,
       source_origin: ".mission-control/workflow.toml",
     },
+    effective_workflow: regulated_wire_workflow([]),
     evaluations: [
       {
         item_id: "urn:mc:intent:audit-11111111",
@@ -1220,6 +1221,7 @@ test "workspace sdlc reply and save workflow request round-trip through JSON" {
             ],
           },
         ],
+        contract: StageNotInWorkflow,
       },
     ],
     policy_notes: ["Evaluated with Rego v1 package mc.gates"],

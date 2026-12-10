@@ -902,7 +902,7 @@ test "Task 5.1: counting classifier runs once per document in a project-and-scor
     workspace=ws_id,
     intent~,
     dict~,
-    workflow=@core.default_workflow_config(),
+    workflow=@core.WorkspaceWorkflow::default(),
     root_plan=plan,
     bundles=[
       @core.ScoringBundleInput(root_rel="openspec", bundle=os_bundle, plan~),

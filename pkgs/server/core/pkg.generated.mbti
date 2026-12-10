@@ -16,6 +16,7 @@ import {
   "moonrockz/okf/openspec",
   "moonrockz/okf/packs",
   "moonrockz/okf/scoring",
+  "moonrockz/okf/workflows",
   "moonrockz/rdf",
   "moonrockz/rego/value",
   "moonrockz/resource",
@@ -28,6 +29,8 @@ import {
 pub let access_code_life_seconds : Int32
 
 pub fn agent_action_target_kind(@app.AgentActionTargetDto) -> @app.AgentActionTargetKindDto
+
+pub fn artifact_kind_labels(@app.WorkspaceDictionary) -> (@workflows.ArtifactKind) -> String
 
 pub fn audit_intent_prose(ReadOnlyArray[@app.WireDictionaryConcept], @app.WorkspaceIntent, replaced_by? : Map[String, ReadOnlyArray[String]]) -> ReadOnlyArray[@app.WireTermAuditFinding]
 
@@ -71,6 +74,8 @@ pub fn compose_workspace_sources(@app.WorkspaceId, FolderPath, SourceAdapters, M
 
 pub fn counted_facts_to_wire(@packs.CountedFacts) -> @app.WireCountedFacts
 
+pub let custom_file_preset : String
+
 pub let dcterms_ns : String
 
 pub fn decode_frame_header(BytesView, FrameByteLimit) -> Int32 raise WorkerFrameError
@@ -105,8 +110,6 @@ pub fn default_project_title(Anchor) -> @app.ProjectTitle
 
 pub fn default_source_adapters() -> SourceAdapters
 
-pub fn default_workflow_config() -> @app.WireWorkflowConfig
-
 pub fn default_workspace_name(FolderPath) -> @app.WorkspaceName
 
 pub fn desktop_candidates(BaseFolder, @app.InstanceName, @mission-control-contracts.Channel, Map[String, String]) -> ReadOnlyArray[FolderPath]
@@ -127,9 +130,9 @@ pub fn effective_allowed_mutations(ReadOnlyArray[@app.AgentMutationPolicyDto], @
 
 pub fn encode_frame(Bytes, FrameByteLimit) -> Bytes raise WorkerFrameError
 
-pub fn evaluate_sdlc_pure(@app.WorkspaceId, @app.WorkspaceIntent, @app.WorkspaceDictionary, @app.WireWorkflowConfig, docs? : ArrayView[(String, String)], settings? : @packs.KbSettings, loaded_root_sources? : Map[String, @packs.RuleSource], config_failure? : (String, String), lexicon? : @ears.Lexicon, initial_notes? : Array[String], inject_error? : (String) -> @scoring.ScoringError?) -> WorkspaceScorecards raise @scoring.ScoringError
+pub fn evaluate_sdlc_pure(@app.WorkspaceId, @app.WorkspaceIntent, @app.WorkspaceDictionary, WorkspaceWorkflow, docs? : ArrayView[(String, String)], settings? : @packs.KbSettings, loaded_root_sources? : Map[String, @packs.RuleSource], config_failure? : (String, String), lexicon? : @ears.Lexicon, initial_notes? : Array[String], inject_error? : (String) -> @scoring.ScoringError?) -> WorkspaceScorecards raise @scoring.ScoringError
 
-pub fn evaluate_workspace_scorecards(workspace~ : @app.WorkspaceId, intent~ : @app.WorkspaceIntent, dict~ : @app.WorkspaceDictionary, workflow~ : @app.WireWorkflowConfig, root_plan~ : @packs.RulePlan, bundles~ : ArrayView[ScoringBundleInput], stray_docs? : ArrayView[(String, String)], lexicon? : @ears.Lexicon, subjects? : Map[String, @view.Subject], precomputed_views? : Map[String, (@text.DocumentText, @view.ResourceView)], limits? : @packs.RegoClassifierLimits, root_extra_problems? : ArrayView[String], initial_notes? : Array[String], clock? : &@okf.Clock, inject_error? : (String) -> @scoring.ScoringError?) -> WorkspaceScorecards raise @scoring.ScoringError
+pub fn evaluate_workspace_scorecards(workspace~ : @app.WorkspaceId, intent~ : @app.WorkspaceIntent, dict~ : @app.WorkspaceDictionary, workflow~ : WorkspaceWorkflow, root_plan~ : @packs.RulePlan, bundles~ : ArrayView[ScoringBundleInput], stray_docs? : ArrayView[(String, String)], lexicon? : @ears.Lexicon, subjects? : Map[String, @view.Subject], precomputed_views? : Map[String, (@text.DocumentText, @view.ResourceView)], limits? : @packs.RegoClassifierLimits, root_extra_problems? : ArrayView[String], initial_notes? : Array[String], clock? : &@okf.Clock, inject_error? : (String) -> @scoring.ScoringError?) -> WorkspaceScorecards raise @scoring.ScoringError
 
 pub fn extension_absent_file_reason(String) -> String
 
@@ -247,6 +250,8 @@ pub let max_frame_byte_limit : Int32
 
 pub let max_pool_size : Int32
 
+pub let max_workflow_pack_files : Int32
+
 pub fn merge_local_concept_turtle(String, pref_label~ : String, definition~ : String, alt_labels? : ReadOnlyArray[String]) -> String raise DictionaryConceptError
 
 pub fn merge_problem_to_wire(@packs.MergeProblem) -> @app.WireRulePlanProblem
@@ -277,9 +282,15 @@ pub fn pack_rego_rule_context(target~ : @app.AgentActionTargetDto, target_rel_pa
 
 pub fn pack_resolve_findings_context(target~ : @app.AgentActionTargetDto, target_rel_path~ : AuthoringRelPath, prompt~ : String, finding~ : ResolvedFindingContext, full_document~ : String, ears_guidance? : String, extra_sections? : ArrayView[ContextSection], budget_bytes? : Int32, include_proposal_schema? : Bool) -> PackedAuthoringContext raise ContextPackError
 
+pub fn packet_artifact_facts(@app.WireIntentItem, subject_iri~ : (String) -> @rdf.Iri, observed~ : @okf.Instant) -> Array[PacketArtifactFact]
+
+pub fn packet_tracked_kinds() -> Array[@workflows.ArtifactKind]
+
 pub fn parse_active_login(String) -> GitHubLogin? raise GhOutputError
 
 pub fn parse_committed_project_kb_settings(ArrayView[(String, String)]) -> CommittedProjectKbConfig
+
+pub fn parse_committed_project_workflow_policy(ArrayView[(String, String)]) -> CommittedWorkflowPolicy
 
 pub fn parse_merged_pull_requests(String) -> ReadOnlyArray[MergedPullRequest] raise GhOutputError
 
@@ -287,7 +298,7 @@ pub fn parse_offset_datetime(String) -> @app.UnixMillis raise TimestampError
 
 pub fn parse_open_pull_requests(String) -> ReadOnlyArray[OpenPullRequest] raise GhOutputError
 
-pub fn parse_workflow_toml(String, origin? : String) -> (@app.WireWorkflowConfig, Array[String])
+pub fn parse_workflow_settings(String, origin? : String) -> (WorkflowSettings, Array[String])
 
 pub fn plan_dictionary_edit(LoadedDictionary, DictionaryEdit) -> DictionaryWrite raise DictionaryEditError
 
@@ -315,7 +326,7 @@ pub let recent_merge_window_millis : Int64
 
 pub fn refusal_reason_to_wire(@packs.RefusalReason) -> @app.WireRefusalReason
 
-pub fn rego_gate_input_of(@app.WireIntentItem, @scoring.Scorecard, @app.WireWorkflowConfig, Int32) -> @value.Value
+pub fn rego_gate_input_of(@app.WireIntentItem, @scoring.Scorecard, WorkspaceWorkflow, Int32) -> @value.Value
 
 pub fn resolve_agent_sessions_dir(AgentsConfigResult, InstanceFolder) -> FolderPath
 
@@ -349,7 +360,7 @@ pub fn scorecard_to_wire(target~ : @app.ScorecardTarget, card~ : @scoring.Scorec
 
 pub fn scored_finding_to_wire(@scoring.ScoredFinding, document_path? : String) -> @app.WireScoreFinding
 
-pub fn serialize_workflow_toml(preset~ : String, min_scorecard~ : Int32, require_security_gate~ : Bool) -> String raise WorkflowConfigError
+pub fn serialize_workflow_toml(preset~ : String, min_scorecard~ : Int32, require_security_gate~ : Bool, files? : WorkflowFiles) -> String raise WorkflowConfigError
 
 pub fn set_cookie(CookieName, Secret) -> String
 
@@ -385,7 +396,7 @@ pub fn validate_config_file_content(FolderPath, String) -> Unit raise ConfigFile
 
 pub fn verify_data_dictionary_overlay(target_rel_path~ : String, proposed_content~ : String, intent~ : @app.WorkspaceIntent, platform? : Platform) -> AuthoringVerificationOutcome
 
-pub fn verify_document_overlay(workspace~ : @app.WorkspaceId, target_rel_path~ : String, proposed_content~ : String, root_plan~ : @packs.RulePlan, after_root_plan? : @packs.RulePlan?, bundles~ : ArrayView[OverlayBundleSnapshot], before_stray_text? : String?, after_bundle_plans? : Map[String, @packs.RulePlan], intent? : @app.WorkspaceIntent, dict? : @app.WorkspaceDictionary, workflow? : @app.WireWorkflowConfig, lexicon? : @ears.Lexicon, platform? : Platform, clock? : &@okf.Clock) -> AuthoringVerificationOutcome
+pub fn verify_document_overlay(workspace~ : @app.WorkspaceId, target_rel_path~ : String, proposed_content~ : String, root_plan~ : @packs.RulePlan, after_root_plan? : @packs.RulePlan?, bundles~ : ArrayView[OverlayBundleSnapshot], before_stray_text? : String?, after_bundle_plans? : Map[String, @packs.RulePlan], intent? : @app.WorkspaceIntent, dict? : @app.WorkspaceDictionary, workflow? : WorkspaceWorkflow, lexicon? : @ears.Lexicon, platform? : Platform, clock? : &@okf.Clock) -> AuthoringVerificationOutcome
 
 pub fn verify_hello_ack(ProtocolVersion, String, WorkerReplyEnvelope) -> Unit raise WorkerHandshakeError
 
@@ -402,6 +413,12 @@ pub fn worker_reply_to_json(WorkerReplyEnvelope) -> @json.Json
 pub fn worker_request_from_json(@json.Json) -> WorkerRequestEnvelope raise WorkerCodecError
 
 pub fn worker_request_to_json(WorkerRequestEnvelope) -> @json.Json
+
+pub fn workflow_pack_file_names(ArrayView[String]) -> (Array[String], Int32?)
+
+pub let workflow_packs_folder : String
+
+pub let workflow_settings_file : String
 
 pub fn workspace_bundle_source_id(@app.WorkspaceId, String) -> @app.SourceId raise @app.TreePathError
 
@@ -1164,6 +1181,16 @@ pub fn CheckoutManifestDiff::status(Self) -> ManifestScanStatus
 pub fn CheckoutManifestDiff::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum CommittedPreset {
+  NotStated
+  Stated(text~ : String, file~ : String)
+  NotText(file~ : String)
+}
+pub fn CommittedPreset::equal(Self, Self) -> Bool
+pub fn CommittedPreset::not_equal(Self, Self) -> Bool
+pub fn CommittedPreset::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum CommittedProjectKbConfig {
   Loaded(settings~ : @packs.KbSettings, problems~ : ReadOnlyArray[@packs.SettingProblem], structure_problems~ : ReadOnlyArray[@packs.SettingProblem], extension_files~ : ReadOnlyArray[(@extension.ExtensionName, String)])
   Failed(file~ : String, reason~ : String)
@@ -1171,6 +1198,17 @@ pub(all) enum CommittedProjectKbConfig {
 pub fn CommittedProjectKbConfig::equal(Self, Self) -> Bool
 pub fn CommittedProjectKbConfig::not_equal(Self, Self) -> Bool
 pub fn CommittedProjectKbConfig::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CommittedWorkflowPolicy {
+  Loaded(preset~ : CommittedPreset, uses~ : ReadOnlyArray[String], problems~ : ReadOnlyArray[WorkflowSectionProblem])
+  NotReadable(file~ : String, problem~ : WorkflowSectionProblem)
+}
+pub fn CommittedWorkflowPolicy::equal(Self, Self) -> Bool
+pub fn CommittedWorkflowPolicy::none() -> Self
+pub fn CommittedWorkflowPolicy::not_equal(Self, Self) -> Bool
+pub fn CommittedWorkflowPolicy::not_readable(String, String) -> Self
+pub fn CommittedWorkflowPolicy::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum CompanionRegoTest {
@@ -2118,6 +2156,11 @@ pub fn PackedAuthoringContext::system_context(Self) -> String
 pub fn PackedAuthoringContext::to_repr(Self) -> @debug.Repr
 pub fn PackedAuthoringContext::used_bytes(Self) -> Int32
 
+pub struct PacketArtifactFact {
+  fact : @workflows.ArtifactFact
+  path : String
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct ParkedBranch {
   branch : BranchTip
@@ -2198,6 +2241,19 @@ pub(all) struct PreferredTerm {
 pub fn PreferredTerm::equal(Self, Self) -> Bool
 pub fn PreferredTerm::not_equal(Self, Self) -> Bool
 pub fn PreferredTerm::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PresetSetting {
+  Named(@workflows.WorkflowName)
+  CustomFile
+  Invalid(String)
+}
+pub fn PresetSetting::equal(Self, Self) -> Bool
+pub fn PresetSetting::not_equal(Self, Self) -> Bool
+pub fn PresetSetting::parse(String) -> Self
+pub fn PresetSetting::text(Self) -> String
+pub fn PresetSetting::to_repr(Self) -> @debug.Repr
+pub fn PresetSetting::workflow_name(Self) -> @workflows.WorkflowName?
 
 #derive(Eq, @debug.Debug)
 pub struct PriorityCallQueue {
@@ -2935,6 +2991,53 @@ pub fn WorkerSupervisor::state(Self) -> SupervisorState
 pub fn WorkerSupervisor::step(Self, SupervisorEvent) -> (Self, ReadOnlyArray[SupervisorAction])
 pub fn WorkerSupervisor::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkflowFiles {
+  settings_text : String?
+  policy : CommittedWorkflowPolicy
+  policy_packs : ReadOnlyArray[WorkflowPackFile]
+  workspace_packs : ReadOnlyArray[WorkflowPackFile]
+  folder_file_count : Int32?
+}
+pub fn WorkflowFiles::accepts_preset(Self, String) -> Bool
+pub fn WorkflowFiles::digest(Self) -> String
+pub fn WorkflowFiles::equal(Self, Self) -> Bool
+pub fn WorkflowFiles::none() -> Self
+pub fn WorkflowFiles::not_equal(Self, Self) -> Bool
+pub fn WorkflowFiles::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkflowPackFile {
+  PackText(path~ : String, text~ : String)
+  PackRefused(path~ : String, reason~ : String)
+}
+pub fn WorkflowPackFile::equal(Self, Self) -> Bool
+pub fn WorkflowPackFile::not_equal(Self, Self) -> Bool
+pub fn WorkflowPackFile::path(Self) -> String
+pub fn WorkflowPackFile::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkflowSectionProblem {
+  key : String
+  file : String
+  message : String
+}
+pub fn WorkflowSectionProblem::equal(Self, Self) -> Bool
+pub fn WorkflowSectionProblem::not_equal(Self, Self) -> Bool
+pub fn WorkflowSectionProblem::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkflowSettings {
+  preset : PresetSetting?
+  min_scorecard : @workflows.ScoreFloor?
+  require_security_gate : Bool?
+  origin : String
+}
+pub fn WorkflowSettings::equal(Self, Self) -> Bool
+pub fn WorkflowSettings::none() -> Self
+pub fn WorkflowSettings::not_equal(Self, Self) -> Bool
+pub fn WorkflowSettings::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, Hash, @debug.Debug)
 pub(all) struct WorkspaceCacheKey {
   workspace_id : @app.WorkspaceId
@@ -2966,6 +3069,22 @@ pub struct WorkspaceScorecards {
   item_replies : Map[String, @app.ScorecardReply]
   doc_replies : Map[String, @app.ScorecardReply]
 }
+
+pub struct WorkspaceWorkflow {
+  settings : WorkflowSettings
+  effective : @workflows.EffectiveWorkflow
+  file_problems : ReadOnlyArray[@app.WireWorkflowProblem]
+  notes : ReadOnlyArray[String]
+}
+pub fn WorkspaceWorkflow::config_to_wire(Self) -> @app.WireWorkflowConfig
+pub fn WorkspaceWorkflow::default() -> Self
+pub fn WorkspaceWorkflow::item_contract(Self, @app.WireIntentItem, facts~ : ArrayView[PacketArtifactFact], time~ : @okf.Instant, label~ : (@workflows.ArtifactKind) -> String) -> @app.WireItemContract
+pub fn WorkspaceWorkflow::next_stage(Self, String) -> String?
+pub fn WorkspaceWorkflow::of_files(WorkflowFiles) -> Self
+pub fn WorkspaceWorkflow::of_settings(WorkflowSettings) -> Self
+pub fn WorkspaceWorkflow::score_floor(Self) -> Int32
+pub fn WorkspaceWorkflow::security_gate(Self) -> Bool
+pub fn WorkspaceWorkflow::to_wire(Self, label~ : (@workflows.ArtifactKind) -> String) -> @app.WireEffectiveWorkflow
 
 // Type aliases
 

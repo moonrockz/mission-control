@@ -356,8 +356,12 @@ async fn exec_evaluate_all_scorecards(
     @core.load_workspace_mounts(Some(workspace), Some(ws_root), rt.host_env),
     rt.machine,
   )
+  // The workflow files are one snapshot for the key of the cache and for the
+  // evaluation: the settings file, the section `workflow` of the committed
+  // project configuration and each workflow pack file (SRV-6).
+  let workflow_files = read_workspace_workflow_files(paths, listings)
   let workflow_digest = if can_cache_scorecards {
-    compute_workflow_config_digest(paths, listings)
+    workflow_files.digest()
   } else {
     ""
   }
@@ -483,7 +487,7 @@ async fn exec_evaluate_all_scorecards(
   }
 
   let t_score = (rt.cache.now)().to_int64()
-  let (workflow, wf_notes) = read_workspace_workflow_config(paths, listings)
+  let workflow = @core.WorkspaceWorkflow::of_files(workflow_files)
   let dictionary = @core.DictionaryProfile::of_workspace(dict, intent)
   let loaded = loaded_base.with_dictionary(dictionary)
   let stray_docs : Array[(String, String)] = match extra_stray {
@@ -503,7 +507,6 @@ async fn exec_evaluate_all_scorecards(
     precomputed_views=shared_views,
     limits=loaded.limits,
     root_extra_problems=loaded.root_extra_problems[:],
-    initial_notes=wf_notes,
     inject_error?=rt.scoring_error_hook,
   ) catch {
     err => raise Refusal("scoring failed: \{err}")
@@ -741,7 +744,7 @@ async fn exec_read_rule_plan(
     ws_root,
     intent,
   )
-  let (workflow, wf_notes) = read_workspace_workflow_config(paths, listings)
+  let workflow = read_workspace_workflow(paths, listings)
   let dictionary = @core.DictionaryProfile::of_workspace(dict, intent)
   let loaded = loaded_base.with_dictionary(dictionary)
   let stray_docs : Array[(String, String)] = if loaded.all_skip_dirs.contains(
@@ -770,7 +773,6 @@ async fn exec_read_rule_plan(
       precomputed_views=shared_views,
       limits=loaded.limits,
       root_extra_problems=loaded.root_extra_problems[:],
-      initial_notes=wf_notes,
       inject_error?=rt.scoring_error_hook,
     ),
   ) catch {

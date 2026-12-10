@@ -514,10 +514,13 @@ fn project_panel_content(
         ]),
       )
     }
+    facts.push(project_fact("Workflow", sdlc.effective_workflow.title))
     facts.push(
-      project_fact("Workflow", live_preset_title(sdlc.workflow.preset)),
+      project_fact(
+        "Floor",
+        "Score >= \{sdlc.effective_workflow.score_floor.value.to_int()}",
+      ),
     )
-    facts.push(project_fact("Floor", "Score >= \{sdlc.workflow.min_scorecard}"))
     sections.push(
       @html.section(class="mc-side-section", [
         @html.span(class="mc-kicker", "Gates"),

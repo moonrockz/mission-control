@@ -27,8 +27,10 @@ import {
   "moonrockz/eventing-jsonl@0.2.0",
   "moonrockz/moon-lander-core@0.20.0",
   "moonrockz/moon-lander-config@0.20.0",
+  "moonrockz/ion@0.8.0",
   "moonbit-community/proton_contract@0.11.1",
   "moonbit-community/toml@0.5.2",
+  "moonbit-community/yaml@0.0.10",
   "moonbitlang/async@0.22.10",
   "moonrockz/signalr@0.15.0",
 }

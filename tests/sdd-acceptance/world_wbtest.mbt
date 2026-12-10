@@ -372,7 +372,7 @@ fn SddWorld::score(self : SddWorld) -> Unit raise {
       workspace,
       intent,
       dict,
-      @core.default_workflow_config(),
+      @core.WorkspaceWorkflow::default(),
       docs=fixture.files_under("openspec")[:],
     ),
   )

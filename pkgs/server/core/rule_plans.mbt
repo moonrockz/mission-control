@@ -34,7 +34,14 @@ pub(all) enum CommittedProjectKbConfig {
 
 ///|
 fn kb_section_json(config : @config.Config) -> Json? {
-  let wrapped = Some(@config.get_json(config, "kb")) catch { _ => None }
+  config_section_json(config, "kb")
+}
+
+///|
+/// The value of the section with this name, or `None` when the configuration
+/// has no such key.
+fn config_section_json(config : @config.Config, name : String) -> Json? {
+  let wrapped = Some(@config.get_json(config, name)) catch { _ => None }
   match wrapped {
     Some(Object(fields)) => fields.get("value")
     other => other
@@ -59,24 +66,77 @@ fn kb_origin_of(config : @config.Config, key : String) -> String? {
 }
 
 ///|
-/// Parses and merges the supplied committed project configuration files
-/// `(rel_path, content)` in precedence order and decodes their `kb` section.
-/// Reads no environment variables, user files, system files, or local overrides.
-///
-/// If any file fails syntax parsing, returns empty settings with
-/// `config_failure = Some((rel_path, reason))`.
-pub fn parse_committed_project_kb_settings(
-  files : ArrayView[(String, String)],
-) -> CommittedProjectKbConfig {
-  if files.is_empty() {
-    return Loaded(
-      settings=@packs.KbSettings::empty(),
-      problems=[],
-      structure_problems=[],
-      extension_files=[],
-    )
+/// Stops YAML parsing as soon as an alias event appears, so committed project
+/// YAML files cannot trigger unbounded alias expansion while still permitting
+/// empty sections such as `workflow:`.
+priv struct YamlAliasGuard {
+  mut alias_mark : @yaml.Marker?
+}
+
+///|
+impl @yaml.MarkedEventReceiver for YamlAliasGuard with fn on_event(
+  self,
+  event,
+  mark,
+) {
+  if event is Alias(..) {
+    self.alias_mark = Some(mark)
+    raise @yaml.YamlError(mark~, info="YAML aliases are not supported")
   }
-  let formats = mount_formats()
+}
+
+///|
+/// The YAML format for committed project configuration files: rejects YAML
+/// aliases without expanding them, while keeping `workflow:` (empty section)
+/// valid.
+fn committed_yaml_format() -> @config.Format {
+  let base = @config_yaml.format()
+  {
+    name: base.name,
+    extensions: base.extensions,
+    parse: (text, origin) => {
+      let guard_ : YamlAliasGuard = { alias_mark: None, }
+      @yaml.Parser::Parser(text[:]).load(guard_, true) catch {
+        @yaml.YamlError(mark~, info~) =>
+          if guard_.alias_mark is Some(alias_mark) {
+            raise @config.ConfigError::UnsupportedYaml(
+              origin~,
+              feature="alias",
+              line=alias_mark.line,
+              column=alias_mark.col,
+            )
+          } else {
+            raise @config.ConfigError::Parse(
+              format="YAML",
+              origin~,
+              message=info,
+              line=Some(mark.line),
+              column=Some(mark.col),
+            )
+          }
+      }
+      (base.parse)(text, origin)
+    },
+  }
+}
+
+///|
+fn committed_formats() -> Array[@config.Format] {
+  [@config_toml.format(), committed_yaml_format()]
+}
+
+///|
+/// Parses and merges the committed project configuration files `(rel_path,
+/// content)` in precedence order. Gives `Ok(None)` when the caller gives no
+/// file, and `Err((rel_path, reason))` when a file does not parse. Reads no
+/// environment variable, user file, system file or local override.
+fn load_committed_project_config(
+  files : ArrayView[(String, String)],
+) -> Result[@config.Config?, (String, String)] {
+  if files.is_empty() {
+    return Ok(None)
+  }
+  let formats = committed_formats()
   // Validate each file individually so any syntax error names that exact file.
   for pair in files {
     let (rel, raw_content) = pair
@@ -88,13 +148,13 @@ pub fn parse_committed_project_kb_settings(
       continue
     }
     let _ = @config.parse_file(formats, "/" + rel, content) catch {
-      err => return Failed(file=rel, reason=err.message())
+      err => return Err((rel, err.message()))
     }
   }
   let mut builder = @config.builder()
     |> @config.secret_syntax(@config.SecretSyntax::none())
     |> @config.format(@config_toml.format())
-    |> @config.format(@config_yaml.format())
+    |> @config.format(committed_yaml_format())
   let by_path : Map[String, String] = Map([])
   for pair in files {
     let (rel, raw_content) = pair
@@ -107,12 +167,14 @@ pub fn parse_committed_project_kb_settings(
     builder = builder |> @config.file(path_str)
   }
   let mut tree = @config.FileTree::new()
-  let mut loaded_cfg : Result[@config.Config, String] = Err("unloaded")
+  let mut loaded_cfg : Result[@config.Config?, (String, String)] = Err(
+    (files[0].0, "unloaded"),
+  )
   try {
     while true {
       match @config.load(builder, tree) {
         Done(cfg) => {
-          loaded_cfg = Ok(cfg)
+          loaded_cfg = Ok(Some(cfg))
           break
         }
         Need(requests) =>
@@ -129,29 +191,48 @@ pub fn parse_committed_project_kb_settings(
       }
     }
   } catch {
-    err => loaded_cfg = Err(err.message())
+    err => loaded_cfg = Err((files[0].0, err.message()))
   }
-  match loaded_cfg {
-    Err(reason) => Failed(file=files[0].0, reason~)
-    Ok(cfg) =>
+  loaded_cfg
+}
+
+///|
+/// The committed file that gives a key of the configuration, without the `/`
+/// that the load puts before each path.
+fn committed_origin_of(config : @config.Config, key : String) -> String? {
+  kb_origin_of(config, key).map(loc => {
+    if loc.has_prefix("/") {
+      loc[1:].to_owned()
+    } else {
+      loc
+    }
+  })
+}
+
+///|
+/// Parses and merges the supplied committed project configuration files
+/// `(rel_path, content)` in precedence order and decodes their `kb` section.
+/// Reads no environment variables, user files, system files, or local overrides.
+///
+/// If any file fails syntax parsing, returns `Failed` with the file and the
+/// reason.
+pub fn parse_committed_project_kb_settings(
+  files : ArrayView[(String, String)],
+) -> CommittedProjectKbConfig {
+  let empty : CommittedProjectKbConfig = Loaded(
+    settings=@packs.KbSettings::empty(),
+    problems=[],
+    structure_problems=[],
+    extension_files=[],
+  )
+  match load_committed_project_config(files) {
+    Err((file, reason)) => Failed(file~, reason~)
+    Ok(None) => empty
+    Ok(Some(cfg)) =>
       match kb_section_json(cfg) {
-        None =>
-          Loaded(
-            settings=@packs.KbSettings::empty(),
-            problems=[],
-            structure_problems=[],
-            extension_files=[],
-          )
+        None => empty
         Some(json) => {
-          let origin = (key : String) => {
-            kb_origin_of(cfg, key).map(loc => {
-              if loc.has_prefix("/") {
-                loc[1:].to_owned()
-              } else {
-                loc
-              }
-            })
-          }
+          let origin = (key : String) => committed_origin_of(cfg, key)
           let (settings, probs) = @packs.KbSettings::of_json(
             json,
             scope=ConfigScope,
@@ -175,6 +256,231 @@ pub fn parse_committed_project_kb_settings(
         }
       }
   }
+}
+
+///|
+/// One problem of the section `workflow` of the committed project
+/// configuration: the key, the committed file that gives the key, and a
+/// sentence that says what is wrong.
+#derive(Eq, Debug)
+pub(all) struct WorkflowSectionProblem {
+  key : String
+  file : String
+  message : String
+}
+
+///|
+pub extend WorkflowSectionProblem with Eq::{not_equal, equal}
+
+///|
+pub extend WorkflowSectionProblem with @debug.Debug::{to_repr}
+
+///|
+/// What the key `preset` of the section `workflow` of the committed project
+/// configuration states. The key names the workflow of the policy root.
+#derive(Eq, Debug)
+pub(all) enum CommittedPreset {
+  /// The section does not have the key.
+  NotStated
+  /// The text of the key, and the committed file that gives the key. The text
+  /// is not always the name of a workflow.
+  Stated(text~ : String, file~ : String)
+  /// The key has a value that is not a text, in this committed file.
+  NotText(file~ : String)
+}
+
+///|
+pub extend CommittedPreset with Eq::{not_equal, equal}
+
+///|
+pub extend CommittedPreset with @debug.Debug::{to_repr}
+
+///|
+/// The section `workflow` of the committed project configuration: the
+/// workflow policy of the policy root. Either all committed files parsed and
+/// every `workflow` key was a section or empty (`Loaded`), or a committed file
+/// could not be read or parsed or its `workflow` key was not a section
+/// (`NotReadable`).
+#derive(Eq, Debug)
+pub(all) enum CommittedWorkflowPolicy {
+  /// All committed project configuration files parsed and any `workflow` key
+  /// was a section or empty.
+  /// What the key `preset` states.
+  Loaded(
+    preset~ : CommittedPreset,
+    /// The workflow pack files of the key `use`, as paths from the workspace
+    /// root, in the order of the list (capped at `max_workflow_pack_files`).
+    uses~ : ReadOnlyArray[String],
+    /// The problems of the section.
+    problems~ : ReadOnlyArray[WorkflowSectionProblem],
+  )
+  /// The server cannot read the section `workflow`: this committed file
+  /// cannot be read or does not parse, or its key `workflow` is not a
+  /// section. The server then cannot know the workflow policy of the policy
+  /// root and refuses every workspace selection.
+  NotReadable(file~ : String, problem~ : WorkflowSectionProblem)
+}
+
+///|
+pub extend CommittedWorkflowPolicy with Eq::{not_equal, equal}
+
+///|
+pub extend CommittedWorkflowPolicy with @debug.Debug::{to_repr}
+
+///|
+/// The policy of a workspace whose committed project configuration has no
+/// section `workflow`.
+pub fn CommittedWorkflowPolicy::none() -> CommittedWorkflowPolicy {
+  Loaded(preset=NotStated, uses=[], problems=[])
+}
+
+///|
+/// The policy of a workspace with a committed project configuration file
+/// that the server cannot read or parse. The server cannot know the workflow
+/// policy of the policy root then: the policy is `NotReadable` with one
+/// problem that names the file and the reason.
+pub fn CommittedWorkflowPolicy::not_readable(
+  file : String,
+  reason : String,
+) -> CommittedWorkflowPolicy {
+  NotReadable(file~, problem={
+    key: "workflow",
+    file,
+    message: "the project configuration `\{file}` cannot be read, so the server cannot know the workflow policy of the policy root and uses the default workflow: \{reason}",
+  })
+}
+
+///|
+/// Parses and merges the committed project configuration files `(rel_path,
+/// content)` in precedence order directly on the raw Ion AST and reads their
+/// section `workflow`: the key `preset` and the key `use`. Each other key of
+/// the section gives a problem. A key `preset` whose value is not a text
+/// (including YAML `null`/`~`/empty and TOML timestamps or tables) gives a
+/// problem, and the policy keeps the fact that the section states the key.
+/// When a file does not parse, uses YAML aliases, or has a top-level
+/// `workflow` key whose value is neither a section nor YAML null, the policy
+/// is `NotReadable` and names that file. This is also the result when a file
+/// of higher precedence has a section. A top-level `workflow` key with no
+/// value (YAML `workflow:`) is an empty section. With no file, the policy has
+/// no setting and no problem. Reads no local override file.
+pub fn parse_committed_project_workflow_policy(
+  files : ArrayView[(String, String)],
+) -> CommittedWorkflowPolicy {
+  if files.is_empty() {
+    return CommittedWorkflowPolicy::none()
+  }
+  let formats = committed_formats()
+  // Parse each file individually on the raw Ion AST (before struct merging,
+  // null stripping, or JSON conversion) so NaN/Inf, nulls, timestamps, empty
+  // subtables, YAML aliases, and per-file field origins remain exact.
+  let parsed_files : Array[(String, @ion.Ion)] = []
+  for pair in files {
+    let (rel, raw_content) = pair
+    let content = match raw_content {
+      ['\u{feff}', .. rest] => rest.to_owned()
+      _ => raw_content
+    }
+    if content.trim().is_empty() {
+      continue
+    }
+    let parsed = @config.parse_file(formats, "/" + rel, content) catch {
+      err => return CommittedWorkflowPolicy::not_readable(rel, err.message())
+    }
+    parsed_files.push((rel, parsed.to_ion()))
+  }
+  let merged_fields : Map[String, (String, @ion.Ion)] = Map([])
+  for pair in parsed_files {
+    let (rel, root) = pair
+    guard root.kind() is Struct(root_fields) else {
+      return CommittedWorkflowPolicy::not_readable(
+        rel, "root must be a table or mapping",
+      )
+    }
+    for field in root_fields {
+      if field.name().text() != Some("workflow") {
+        continue
+      }
+      match field.value().kind() {
+        Null(_) => ()
+        Struct(section_fields) =>
+          for entry in section_fields {
+            if entry.name().text() is Some(name) {
+              merged_fields[name] = (rel, entry.value())
+            }
+          }
+        _ =>
+          return NotReadable(file=rel, problem={
+            key: "workflow",
+            file: rel,
+            message: "the key `workflow` of `\{rel}` must be a section with the keys `preset` and `use`, so the server cannot know the workflow policy of the policy root and uses the default workflow",
+          })
+      }
+    }
+  }
+  if merged_fields.is_empty() {
+    return CommittedWorkflowPolicy::none()
+  }
+  let problems : Array[WorkflowSectionProblem] = []
+  let uses : Array[String] = []
+  let mut preset : CommittedPreset = NotStated
+  for name, origin_and_value in merged_fields {
+    let (file, value) = origin_and_value
+    let key = "workflow.\{name}"
+    match (name, value.kind()) {
+      ("preset", String(text)) => preset = Stated(text~, file~)
+      ("preset", _) => {
+        preset = NotText(file~)
+        problems.push({
+          key,
+          file,
+          message: "the key `\{key}` of `\{file}` must be the name of a workflow",
+        })
+      }
+      ("use", List(items)) => {
+        let mut total_valid = 0
+        for item in items {
+          match item.kind() {
+            String(path) if !path.trim().is_empty() => {
+              total_valid += 1
+              if uses.length() < max_workflow_pack_files {
+                uses.push(path)
+              }
+            }
+            _ =>
+              problems.push({
+                key,
+                file,
+                message: "the key `\{key}` of `\{file}` must be a list of paths of workflow pack files",
+              })
+          }
+        }
+        if total_valid > max_workflow_pack_files {
+          problems.push({
+            key,
+            file,
+            message: "the key `\{key}` of `\{file}` lists \{total_valid} workflow pack files, and the server reads only the first \{max_workflow_pack_files}",
+          })
+        }
+      }
+      ("use", _) =>
+        problems.push({
+          key,
+          file,
+          message: "the key `\{key}` of `\{file}` must be a list of paths of workflow pack files",
+        })
+      _ =>
+        problems.push({
+          key,
+          file,
+          message: "the key `\{key}` of `\{file}` is not a key of the section `workflow`, which has the keys `preset` and `use`",
+        })
+    }
+  }
+  Loaded(
+    preset~,
+    uses=ReadOnlyArray::from_array(uses),
+    problems=ReadOnlyArray::from_array(problems),
+  )
 }
 
 ///|

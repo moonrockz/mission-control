@@ -64,6 +64,8 @@ There are three delivery flows:
 | [CI-optimized campaign flow](#ci-optimized-campaign-flow) | A campaign. This is the default campaign flow |
 | [Campaign flow with landing waves](#campaign-flow-with-landing-waves) | A campaign that needs a change on `main` early, or whose diff is too large for one review |
 
+The workflow packs `.mission-control/workflows/standard-flow.yaml` and `.mission-control/workflows/ci-optimized-campaign-flow.yaml` give the stages of the standard flow and of the CI-optimized campaign flow to Mission Control, and when a pack and this guide disagree, this guide wins.
+
 ### Work during a wait
 
 This rule applies to each delivery flow.

@@ -300,6 +300,7 @@ test "plan Board truncates 89.99 to B · 89.9 and shows No score for unscored it
       require_security_gate: false,
       source_origin: "default",
     },
+    effective_workflow: openspec_workflow(),
     evaluations: [
       {
         item_id: "urn:mc:intent:dock-1",
@@ -315,6 +316,7 @@ test "plan Board truncates 89.99 to B · 89.9 and shows No score for unscored it
         documents: [],
         gates: [],
         gates_passed: true,
+        contract: StageNotInWorkflow,
       },
       {
         item_id: "urn:mc:intent:audit-2",
@@ -330,6 +332,7 @@ test "plan Board truncates 89.99 to B · 89.9 and shows No score for unscored it
         documents: [],
         gates: [],
         gates_passed: true,
+        contract: StageNotInWorkflow,
       },
     ],
     policy_notes: [],

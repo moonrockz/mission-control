@@ -5,6 +5,8 @@ import {
   "moonrockz/okf/edit",
   "moonrockz/okf/packs",
   "moonrockz/okf/scoring",
+  "moonrockz/okf/workflows",
+  "moonrockz/rdf",
   "moonrockz/resource/extension",
   "moonrockz/resource/text",
   "moonrockz/resource/view",

@@ -453,6 +453,10 @@ pub struct Model {
   intents : ReadOnlyArray[(@app.WorkspaceId, IntentLoad)]
   /// Currently focused live intent item ID (when live OpenSpec items are loaded).
   selected_live_intent : String?
+  /// The stage that the user selected in the `State Machine` or `BPMN 2.0`
+  /// view of Plan with the control of a stage that has no live intent item.
+  /// `None` when the diagram shows the stage of the selected item.
+  plan_diagram_stage : @app.WireStageId?
   /// Live Change & Gate Inspector sheet state in Plan or Build.
   live_inspector : LiveInspector
   /// Whether the Change & Gate Inspector floats or is pinned as a right sidebar.
@@ -742,6 +746,7 @@ pub fn Model::Model(
     sources: [],
     intents: [],
     selected_live_intent: None,
+    plan_diagram_stage: None,
     live_inspector: LiveInspectorClosed,
     inspector_dock: Floating,
     live_review_target: ActiveChangePacket,
@@ -1742,6 +1747,9 @@ pub(all) enum Msg {
   LiveIntentSelected(String)
   /// Selects a live OpenSpec change and opens the live Change & Gate Inspector sheet.
   LiveIntentOpened(String, String)
+  /// Selects a stage of the Plan diagram that has no live intent item, so the
+  /// State Contract panel shows the contract of that stage with no status.
+  PlanStageChosen(@app.WireStageId)
   /// Closes the live Change & Gate Inspector sheet and restores focus to its trigger.
   CloseLiveInspector
   /// Toggles the Change & Gate Inspector between floating pop-out and pinned sidebar.
@@ -4324,6 +4332,14 @@ fn record_client_diagnostic(
         "Opened change inspector for \{item_id}",
         true,
       )
+    PlanStageChosen(stage) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.plan_stage",
+        "Selected stage \{stage} in the Plan diagram",
+        true,
+      )
     CloseLiveInspector =>
       rec(
         ClientAction,
@@ -4817,8 +4833,16 @@ pub fn step(
       model.active_workspace_id() is Some(_) &&
       next.active_workspace_id() != model.active_workspace_id()
     )
-  let next = if place_changed && next.selected_run == model.selected_run {
-    { ..next, selected_run: None, }
+  let next = if place_changed {
+    {
+      ..next,
+      selected_run: if next.selected_run == model.selected_run {
+        None
+      } else {
+        next.selected_run
+      },
+      plan_diagram_stage: None,
+    }
   } else {
     next
   }
@@ -5070,6 +5094,7 @@ fn step_alone(
         {
           ..model,
           selected_live_intent: Some(item_id),
+          plan_diagram_stage: None,
           live_review_target: ActiveChangePacket,
           review_surface: ReviewReader,
           selected_live_doc: 0,
@@ -5079,11 +5104,14 @@ fn step_alone(
         },
         [],
       )
+    PlanStageChosen(stage) =>
+      ({ ..model, plan_diagram_stage: Some(stage), }, [])
     LiveIntentOpened(item_id, trigger_id) =>
       (
         {
           ..model,
           selected_live_intent: Some(item_id),
+          plan_diagram_stage: None,
           live_inspector: LiveInspectorOpen(
             item_id~,
             trigger=LiveItemTrigger(trigger_id),
@@ -5119,6 +5147,7 @@ fn step_alone(
         {
           ..moved,
           selected_live_intent: Some(item_id),
+          plan_diagram_stage: None,
           live_review_target: ActiveChangePacket,
           review_surface: ReviewReader,
           selected_live_doc: doc_idx,
@@ -5651,12 +5680,7 @@ fn step_alone(
       let updated = model.with_sdlc_load(workspace, Ready(eval))
       let hydrated = if eval.workflow.source_origin != "default" &&
         updated.active_workspace_value().map(w => w.id) == Some(workspace) {
-        let preset : WorkflowPreset = match eval.workflow.preset {
-          "regulated-bpmn-v1" => RegulatedBpmnV1
-          "lightweight-rfc-v1" => LightweightRfcV1
-          "custom-file" => CustomProjectFile
-          _ => OpenSpecSdlcV1
-        }
+        let preset = WorkflowPreset::of_settings_name(eval.workflow.preset)
         let score = Score::clamped(eval.workflow.min_scorecard)
         updated.update_active_mockup(ws => {
           let w1 = ws.with_preset(preset).with_min_scorecard(score)

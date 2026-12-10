@@ -21,40 +21,24 @@ pub extend WorkflowConfigError with @debug.Debug::{to_repr}
 pub fn WorkflowConfigError::message(self : WorkflowConfigError) -> String {
   match self {
     InvalidPreset(preset) =>
-      "Unknown workflow preset '\{preset}'. Expected openspec-sdlc-v1, regulated-bpmn-v1, lightweight-rfc-v1, or custom-file."
+      "Unknown workflow preset '\{preset}'. Expected the name of a built-in workflow pack, custom-file, or the name of a workflow pack that the server can use."
     ScorecardOutOfRange(score) =>
       "Minimum scorecard floor \{score} is out of range (expected 0 to 100)."
   }
 }
 
 ///|
-let valid_workflow_presets : ReadOnlyArray[String] = [
-  "openspec-sdlc-v1", "regulated-bpmn-v1", "lightweight-rfc-v1", "custom-file",
-]
-
-///|
-/// Default workspace workflow configuration when `.mission-control/workflow.toml`
-/// does not exist.
-pub fn default_workflow_config() -> @app.WireWorkflowConfig {
-  {
-    preset: "openspec-sdlc-v1",
-    min_scorecard: 85,
-    require_security_gate: false,
-    source_origin: "default",
-  }
-}
-
-///|
 /// Validates and serializes a workspace workflow configuration to TOML for
-/// `.mission-control/workflow.toml`.
+/// `.mission-control/workflow.toml`. The preset must be a name that
+/// `files.accepts_preset` accepts: a built-in workflow pack, `custom-file`, or
+/// a workflow pack of the files that the server can use.
 pub fn serialize_workflow_toml(
   preset~ : String,
   min_scorecard~ : Int32,
   require_security_gate~ : Bool,
+  files~ : WorkflowFiles = WorkflowFiles::none(),
 ) -> String raise WorkflowConfigError {
-  guard valid_workflow_presets.contains(preset) else {
-    raise InvalidPreset(preset)
-  }
+  guard files.accepts_preset(preset) else { raise InvalidPreset(preset) }
   guard min_scorecard >= 0 && min_scorecard <= 100 else {
     raise ScorecardOutOfRange(min_scorecard)
   }
@@ -65,56 +49,6 @@ pub fn serialize_workflow_toml(
     $|min_scorecard = \{min_scorecard}
     $|require_security_gate = \{sec}
     $|
-  )
-}
-
-///|
-/// Parses `.mission-control/workflow.toml` into a `WireWorkflowConfig`, falling
-/// back to defaults for omitted fields.
-pub fn parse_workflow_toml(
-  text : String,
-  origin~ : String = ".mission-control/workflow.toml",
-) -> (@app.WireWorkflowConfig, Array[String]) {
-  let def = default_workflow_config()
-  let notes : Array[String] = []
-  let parsed : @toml.TomlValue? = Some(@toml.parse(text)) catch {
-    err => {
-      notes.push("Workflow TOML parse error in \{origin}: \{err}")
-      None
-    }
-  }
-  guard parsed is Some(TomlTable(root)) else {
-    return ({ ..def, source_origin: origin, }, notes)
-  }
-  let wf_table : Map[String, @toml.TomlValue] = match root.get("workflow") {
-    Some(TomlTable(tbl)) => tbl
-    _ => root
-  }
-  let preset = match wf_table.get("preset") {
-    Some(TomlString(s)) if valid_workflow_presets.contains(s) => s
-    Some(TomlString(bad)) => {
-      notes.push("Ignored unknown workflow preset '\{bad}' in \{origin}")
-      def.preset
-    }
-    _ => def.preset
-  }
-  let min_scorecard = match wf_table.get("min_scorecard") {
-    Some(TomlInteger(n)) =>
-      if n >= 0L && n <= 100L {
-        n.to_int()
-      } else {
-        notes.push("Ignored out-of-range min_scorecard \{n} in \{origin}")
-        def.min_scorecard
-      }
-    _ => def.min_scorecard
-  }
-  let require_security_gate = match wf_table.get("require_security_gate") {
-    Some(TomlBoolean(b)) => b
-    _ => preset == "regulated-bpmn-v1"
-  }
-  (
-    { preset, min_scorecard, require_security_gate, source_origin: origin, },
-    notes,
   )
 }
 
@@ -456,29 +390,14 @@ fn eval_rego_bool(
 }
 
 ///|
-fn next_stage_for(stage : String, require_security : Bool) -> String? {
-  match stage {
-    "explore" => Some("propose")
-    "propose" =>
-      if require_security {
-        Some("security")
-      } else {
-        Some("implement")
-      }
-    "security" => Some("implement")
-    "implement" => Some("verify")
-    "verify" => Some("archived")
-    _ => None
-  }
-}
-
-///|
 /// Builds the Rego gate input object for one live intent item from its
-/// container scorecard, workflow configuration, and Prose Term Audit count.
+/// container scorecard, the workflow of the workspace, and Prose Term Audit
+/// count. The score floor is the score floor of the effective workflow
+/// (SRV-5).
 pub fn rego_gate_input_of(
   item : @app.WireIntentItem,
   card : @scoring.Scorecard,
-  workflow : @app.WireWorkflowConfig,
+  workflow : WorkspaceWorkflow,
   audit_findings : Int32,
 ) -> @rego_value.Value {
   let fields : Array[(String, @rego_value.Value)] = []
@@ -507,7 +426,7 @@ pub fn rego_gate_input_of(
   fields.push(
     (
       "min_scorecard",
-      Number(@numerics.Decimal::from_int(workflow.min_scorecard)),
+      Number(@numerics.Decimal::from_int(workflow.score_floor())),
     ),
   )
   fields.push(("stage", String(item.stage)))
@@ -532,7 +451,7 @@ pub fn rego_gate_input_of(
   fields.push(
     ("audit_findings", Number(@numerics.Decimal::from_int(audit_findings))),
   )
-  fields.push(("require_security_gate", Bool(workflow.require_security_gate)))
+  fields.push(("require_security_gate", Bool(workflow.security_gate())))
   @rego_value.Value::Object(@rego_value.RegoObject::from_strings(fields))
 }
 
@@ -628,6 +547,9 @@ fn score_with_hook(
 /// 5. Resolve each live intent item's members via `@scoring.members_of` and
 ///    score each item and the workspace via `@scoring.score_container`.
 /// 6. Evaluate Rego gates (`mc.gates`) and map to wire DTOs.
+/// 7. State the artifact facts of the packet of each live intent item, and
+///    evaluate the contract of its stage in the effective workflow (SRV-3,
+///    SRV-4).
 ///
 /// Raises `@scoring.ScoringError` on any scoring error so no partial score is
 /// returned.
@@ -635,7 +557,7 @@ pub fn evaluate_workspace_scorecards(
   workspace~ : @app.WorkspaceId,
   intent~ : @app.WorkspaceIntent,
   dict~ : @app.WorkspaceDictionary,
-  workflow~ : @app.WireWorkflowConfig,
+  workflow~ : WorkspaceWorkflow,
   root_plan~ : @packs.RulePlan,
   bundles~ : ArrayView[ScoringBundleInput],
   stray_docs~ : ArrayView[(String, String)] = [],
@@ -652,6 +574,9 @@ pub fn evaluate_workspace_scorecards(
 ) -> WorkspaceScorecards raise @scoring.ScoringError {
   let notes : Array[String] = []
   for n in initial_notes {
+    notes.push(n)
+  }
+  for n in workflow.notes {
     notes.push(n)
   }
   let compiled_opt : @rego.CompiledPolicy? = Some(
@@ -883,6 +808,16 @@ pub fn evaluate_workspace_scorecards(
   }
 
   let evals : Array[@app.WireItemEvaluation] = []
+  let kind_label = artifact_kind_labels(dict)
+  let contract_time = clock.now()
+  // The IRI of the subject of the resource view that the evaluation has for
+  // a document, and the IRI of an unbound subject for a document without one.
+  let subject_iri = (path : String) => {
+    match view_cache.get(path) {
+      Some((_, view)) => view.subject().iri()
+      None => make_unbound_subject(path).iri()
+    }
+  }
   let item_cards : Array[@scoring.Scorecard] = []
   let item_replies : Map[String, @app.ScorecardReply] = Map([])
   let container_by_item : Map[String, @app.WireContainerSummary] = Map([])
@@ -978,7 +913,7 @@ pub fn evaluate_workspace_scorecards(
     }
 
     let floor_detail = match item_card.outcome {
-      Scored(score, _) => "\{score} vs floor >= \{workflow.min_scorecard}"
+      Scored(score, _) => "\{score} vs floor >= \{workflow.score_floor()}"
       Unscored => "no score"
     }
     let err_count = item_card.error_findings
@@ -1040,6 +975,11 @@ pub fn evaluate_workspace_scorecards(
       }
     }
 
+    let packet_facts = packet_artifact_facts(
+      item,
+      subject_iri~,
+      observed=contract_time,
+    )
     evals.push({
       item_id: item.id,
       slug: item.slug,
@@ -1050,10 +990,16 @@ pub fn evaluate_workspace_scorecards(
       error_findings: item_card.error_findings,
       rule_problems: item_card.rule_problems.length(),
       rubric_digest: item_card.rubric_digest.to_string(),
-      next_stage: next_stage_for(item.stage, workflow.require_security_gate),
+      next_stage: workflow.next_stage(item.stage),
       gates_passed: allow_ok,
       gates: ReadOnlyArray::from_array(gates),
       documents: ReadOnlyArray::from_array(wire_docs),
+      contract: workflow.item_contract(
+        item,
+        facts=packet_facts[:],
+        time=contract_time,
+        label=kind_label,
+      ),
     })
   }
 
@@ -1097,7 +1043,8 @@ pub fn evaluate_workspace_scorecards(
   let sdlc : @app.WorkspaceSdlc = {
     workspace,
     rollup_outcome: outcome_to_wire(ws_card.outcome),
-    workflow,
+    workflow: workflow.config_to_wire(),
+    effective_workflow: workflow.to_wire(label=kind_label),
     evaluations: ReadOnlyArray::from_array(evals),
     policy_notes: ReadOnlyArray::from_array(notes),
   }
@@ -1113,7 +1060,7 @@ pub fn evaluate_sdlc_pure(
   workspace : @app.WorkspaceId,
   intent : @app.WorkspaceIntent,
   dict : @app.WorkspaceDictionary,
-  workflow : @app.WireWorkflowConfig,
+  workflow : WorkspaceWorkflow,
   docs~ : ArrayView[(String, String)] = [],
   settings~ : @packs.KbSettings = @packs.KbSettings::empty(),
   loaded_root_sources~ : Map[String, @packs.RuleSource] = Map([]),

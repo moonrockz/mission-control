@@ -9,6 +9,9 @@ pub(all) enum WorkflowPreset {
   RegulatedBpmnV1
   LightweightRfcV1
   CustomProjectFile
+  /// A workflow that `Settings` does not list: a workflow pack of the
+  /// workspace or of the policy root, or a built-in pack such as `lid-v1`.
+  NamedWorkflow(@app.WireWorkflowName)
 }
 
 ///|
@@ -24,6 +27,43 @@ pub fn WorkflowPreset::all() -> ReadOnlyArray[WorkflowPreset] {
 }
 
 ///|
+/// The preset for the name of the workflow settings of a reply. A name that
+/// `Settings` does not list stays that name (UI-2), so a save sends it again.
+/// A text that is not a workflow name gives `OpenSpecSdlcV1`.
+pub fn WorkflowPreset::of_settings_name(name : String) -> WorkflowPreset {
+  match name {
+    "openspec-sdlc-v1" => OpenSpecSdlcV1
+    "regulated-bpmn-v1" => RegulatedBpmnV1
+    "lightweight-rfc-v1" => LightweightRfcV1
+    "custom-file" => CustomProjectFile
+    _ =>
+      NamedWorkflow(@app.WireWorkflowName::WireWorkflowName(name)) catch {
+        _ => OpenSpecSdlcV1
+      }
+  }
+}
+
+///|
+/// The presets that `Settings` shows for the selected preset: the four listed
+/// presets, and before them a selected workflow that is not one of the four.
+pub fn WorkflowPreset::choices(
+  selected : WorkflowPreset,
+) -> ReadOnlyArray[WorkflowPreset] {
+  match selected {
+    NamedWorkflow(_) =>
+      [
+        selected,
+        OpenSpecSdlcV1,
+        RegulatedBpmnV1,
+        LightweightRfcV1,
+        CustomProjectFile,
+      ]
+    OpenSpecSdlcV1 | RegulatedBpmnV1 | LightweightRfcV1 | CustomProjectFile =>
+      WorkflowPreset::all()
+  }
+}
+
+///|
 /// Returns the stable machine identifier of a workflow preset.
 pub fn WorkflowPreset::id(self : WorkflowPreset) -> String {
   match self {
@@ -31,6 +71,7 @@ pub fn WorkflowPreset::id(self : WorkflowPreset) -> String {
     RegulatedBpmnV1 => "regulated-bpmn-v1"
     LightweightRfcV1 => "lightweight-rfc-v1"
     CustomProjectFile => "custom-file"
+    NamedWorkflow(name) => name.to_string()
   }
 }
 
@@ -42,6 +83,7 @@ pub fn WorkflowPreset::title(self : WorkflowPreset) -> String {
     RegulatedBpmnV1 => "Regulated / PCI BPMN 2.0"
     LightweightRfcV1 => "Lightweight RFC -> Ship"
     CustomProjectFile => "Custom Project Diagram"
+    NamedWorkflow(name) => name.to_string()
   }
 }
 
@@ -52,6 +94,7 @@ pub fn WorkflowPreset::badge(self : WorkflowPreset) -> String {
     OpenSpecSdlcV1 => "Canned Default"
     RegulatedBpmnV1 | LightweightRfcV1 => "Canned Preset"
     CustomProjectFile => "Project File"
+    NamedWorkflow(_) => "Workflow Pack"
   }
 }
 
@@ -62,6 +105,7 @@ pub fn WorkflowPreset::diagram_kind(self : WorkflowPreset) -> String {
     OpenSpecSdlcV1 | LightweightRfcV1 => "Mermaid stateDiagram-v2"
     RegulatedBpmnV1 => "BPMN 2.0 XML"
     CustomProjectFile => "Mermaid / BPMN 2.0"
+    NamedWorkflow(_) => "Workflow pack (YAML)"
   }
 }
 
@@ -74,9 +118,11 @@ pub fn WorkflowPreset::summary(self : WorkflowPreset) -> String {
     RegulatedBpmnV1 =>
       "Adds a mandatory Security and Data Dictionary sign-off gateway before Implementation."
     LightweightRfcV1 =>
-      "Four-stage flow (Explore -> Propose -> Implement -> Archived) for personal workspaces or spikes."
+      "Explore -> Propose -> Implement -> Verify Gate -> Archived, without a security gate, for personal workspaces or spikes."
     CustomProjectFile =>
       "Repository .mmd or .bpmn diagram rendered with moonrockz/diagrams.mbt."
+    NamedWorkflow(_) =>
+      "Workflow pack of this workspace or of the policy root. The Plan views show its stages and contracts."
   }
 }
 
@@ -3184,16 +3230,18 @@ pub fn MockupWorkspace::with_preset(
   let has_security_gate = match preset {
     RegulatedBpmnV1 => true
     OpenSpecSdlcV1 | LightweightRfcV1 => false
-    CustomProjectFile => self.has_security_gate
+    CustomProjectFile | NamedWorkflow(_) => self.has_security_gate
   }
+  // Each built-in pack of the three presets has the stage `verify`, so the
+  // demonstration data and the server show the same stages for a preset.
   let include_verify = match preset {
-    LightweightRfcV1 => false
-    OpenSpecSdlcV1 | RegulatedBpmnV1 => true
-    CustomProjectFile => self.include_verify
+    OpenSpecSdlcV1 | RegulatedBpmnV1 | LightweightRfcV1 => true
+    CustomProjectFile | NamedWorkflow(_) => self.include_verify
   }
   let studio_diagram = match preset {
     RegulatedBpmnV1 => BpmnFlow
-    OpenSpecSdlcV1 | LightweightRfcV1 | CustomProjectFile => self.studio_diagram
+    OpenSpecSdlcV1 | LightweightRfcV1 | CustomProjectFile | NamedWorkflow(_) =>
+      self.studio_diagram
   }
   {
     ..self,

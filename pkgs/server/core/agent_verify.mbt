@@ -342,7 +342,7 @@ pub fn verify_document_overlay(
   after_bundle_plans~ : Map[String, @packs.RulePlan] = Map([]),
   intent? : @app.WorkspaceIntent,
   dict? : @app.WorkspaceDictionary,
-  workflow? : @app.WireWorkflowConfig,
+  workflow? : WorkspaceWorkflow,
   lexicon? : @ears.Lexicon,
   platform~ : Platform = Linux,
   clock~ : &@okf.Clock = @okf.FixedClock(
@@ -446,7 +446,7 @@ pub fn verify_document_overlay(
   }
   let intent = intent.unwrap_or(empty_workspace_intent(workspace))
   let dict = dict.unwrap_or(empty_workspace_dictionary(workspace))
-  let workflow = workflow.unwrap_or(default_workflow_config())
+  let workflow = workflow.unwrap_or(WorkspaceWorkflow::default())
   let before_eval = evaluate_workspace_scorecards(
     workspace~,
     intent~,

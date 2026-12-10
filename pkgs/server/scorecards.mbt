@@ -1432,19 +1432,141 @@ async fn load_workspace_rule_plans(
 }
 
 ///|
-/// Reads `.mission-control/workflow.toml` via bounded workspace-confined read.
-async fn read_workspace_workflow_config(
+/// Reads one workflow pack file with the read of a policy file: the real path
+/// is in the workspace root, and the file is a regular file of at most 2 MiB.
+/// A file that the server cannot read gives `PackRefused` with the reason.
+async fn read_workflow_pack_file(
+  paths : CommentsPaths,
+  display_path : String,
+) -> @core.WorkflowPackFile noraise {
+  guard resolve_candidate_path(paths.root, display_path) is Some(target) else {
+    return PackRefused(
+      path=display_path,
+      reason="the path `\{display_path}` is not a path in the workspace root",
+    )
+  }
+  match
+    read_policy_file_checked(display_path~, target, paths.root, paths.real_root) {
+    PolicyMissing =>
+      PackRefused(path=display_path, reason="file not found: `\{display_path}`")
+    PolicyRefused(reason) => PackRefused(path=display_path, reason~)
+    PolicyText(text) => PackText(path=display_path, text~)
+  }
+}
+
+///|
+/// Reads the section `workflow` of the committed project configuration files
+/// of the workspace root. Reads no local override, user, system or
+/// environment setting. A file that is not there gives no setting. A file
+/// that the read refuses gives the policy of a configuration that the server
+/// cannot read, with one problem that names the file: the server then cannot
+/// know if the policy root names a workflow.
+async fn read_committed_workflow_policy(
+  paths : CommentsPaths,
+) -> @core.CommittedWorkflowPolicy noraise {
+  let found : Array[(String, String)] = []
+  for rel in @core.committed_project_config_files {
+    let refused = (reason : String) => {
+      @core.CommittedWorkflowPolicy::not_readable(rel, reason)
+    }
+    guard resolve_candidate_path(paths.root, rel) is Some(target) else {
+      return refused("cannot resolve committed configuration path `\{rel}`")
+    }
+    match
+      read_policy_file_checked(
+        display_path=rel,
+        target,
+        paths.root,
+        paths.real_root,
+      ) {
+      PolicyMissing => ()
+      PolicyRefused(reason) => return refused(reason)
+      PolicyText(content) => found.push((rel, content))
+    }
+  }
+  @core.parse_committed_project_workflow_policy(found[:])
+}
+
+///|
+/// Reads the workflow files of a workspace (SRV-1): the settings file
+/// `.mission-control/workflow.toml`, the section `workflow` of the committed
+/// project configuration, each pack file of its key `use`, and the first 64
+/// files with the extension `.yaml` of `.mission-control/workflows/` in the
+/// order of the names. A file of the folder that the key `use` names is a pack
+/// of the policy root only.
+async fn read_workspace_workflow_files(
   paths : CommentsPaths,
   listings : Listings,
-) -> (@app.WireWorkflowConfig, Array[String]) noraise {
-  let wf_path = @resource.WorkspacePath(".mission-control/workflow.toml") catch {
+) -> @core.WorkflowFiles noraise {
+  let wf_path = @resource.WorkspacePath(@core.workflow_settings_file) catch {
     _ => abort(".mission-control/workflow.toml is valid")
   }
-  match read_document(paths, listings, wf_path) {
-    DocumentOf(text, _) => @core.parse_workflow_toml(text.as_str())
-    NotThere | Outside | Large | Unreadable(_) =>
-      (@core.default_workflow_config(), [])
+  let settings_text : String? = match read_document(paths, listings, wf_path) {
+    DocumentOf(text, _) => Some(text.as_str())
+    NotThere | Outside | Large | Unreadable(_) => None
   }
+  let policy = read_committed_workflow_policy(paths)
+  // The files of the key `use`, one time each, capped at
+  // `max_workflow_pack_files`.
+  let policy_targets : Set[String] = Set([])
+  let policy_packs : Array[@core.WorkflowPackFile] = []
+  let policy_uses : ReadOnlyArray[String] = match policy {
+    Loaded(uses~, ..) => uses
+    NotReadable(..) => []
+  }
+  for path in policy_uses {
+    if policy_packs.length() >= @core.max_workflow_pack_files {
+      break
+    }
+    match resolve_candidate_path(paths.root, path) {
+      Some(target) => {
+        let key = target.canonical_key()
+        if policy_targets.contains(key) {
+          continue
+        }
+        policy_targets.insert(key)
+      }
+      None => ()
+    }
+    policy_packs.push(read_workflow_pack_file(paths, path))
+  }
+  let workspace_packs : Array[@core.WorkflowPackFile] = []
+  let mut folder_file_count : Int32? = None
+  match listings.names_of(@core.workflow_packs_folder) {
+    Listed(names) => {
+      let (selected, count) = @core.workflow_pack_file_names(names[:])
+      folder_file_count = count
+      for name in selected {
+        let display_path = "\{@core.workflow_packs_folder}/\{name}"
+        let of_policy = match resolve_candidate_path(paths.root, display_path) {
+          Some(target) => policy_targets.contains(target.canonical_key())
+          None => false
+        }
+        if !of_policy {
+          workspace_packs.push(read_workflow_pack_file(paths, display_path))
+        }
+      }
+    }
+    OutsideRoot | Unlisted => ()
+  }
+  {
+    settings_text,
+    policy,
+    policy_packs: ReadOnlyArray::from_array(policy_packs),
+    workspace_packs: ReadOnlyArray::from_array(workspace_packs),
+    folder_file_count,
+  }
+}
+
+///|
+/// Reads the workflow files of a workspace and makes its workflow.
+async fn read_workspace_workflow(
+  paths : CommentsPaths,
+  listings : Listings,
+) -> @core.WorkspaceWorkflow noraise {
+  @core.WorkspaceWorkflow::of_files(
+    read_workspace_workflow_files(paths, listings),
+  )
 }
 
 ///|

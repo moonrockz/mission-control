@@ -1223,10 +1223,20 @@ async fn App::save_workspace_workflow(
     Failed(reason) =>
       raise Refusal("Cannot access workspace folder: \{reason}.")
   }
+  // The name of a usable workflow pack of the workspace or of the policy root
+  // is a valid preset, so the save reads the workflow files. The server writes
+  // the settings also when a layer refuses one: the reply then has the refused
+  // step and its problem (SRV-2).
+  let workflow_paths = CommentsPaths(ws_root)
+  let workflow_files = read_workspace_workflow_files(
+    workflow_paths,
+    Listings(workflow_paths),
+  )
   let toml = @core.serialize_workflow_toml(
     preset=request.preset,
     min_scorecard=request.min_scorecard,
     require_security_gate=request.require_security_gate,
+    files=workflow_files,
   ) catch {
     err => raise Refusal(err.message())
   }

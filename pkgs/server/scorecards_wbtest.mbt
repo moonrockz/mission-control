@@ -1520,7 +1520,7 @@ async test "truncated openspec bundle discovery prioritizes live change deltas a
           ws_folder,
           intent,
         ).0
-      let (workflow, _) = read_workspace_workflow_config(paths, listings)
+      let workflow = read_workspace_workflow(paths, listings)
       let scored = @core.evaluate_workspace_scorecards(
         workspace=ws_ref.workspace,
         intent~,

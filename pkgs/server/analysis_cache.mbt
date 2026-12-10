@@ -577,35 +577,6 @@ async fn hash_policy_candidate(
 }
 
 ///|
-/// Computes a digest of `.mission-control/workflow.toml` for Layer 2 scorecard
-/// caching (dictionary inputs are fingerprinted separately from the composed
-/// workspace dictionary so every local, bundle, and mounted RDF source is
-/// covered).
-async fn compute_workflow_config_digest(
-  paths : CommentsPaths,
-  listings : Listings,
-) -> String noraise {
-  let entries : Array[(String, String)] = []
-  let wf_path = @resource.WorkspacePath(".mission-control/workflow.toml") catch {
-    _ => abort(".mission-control/workflow.toml is valid")
-  }
-  match read_document(paths, listings, wf_path) {
-    DocumentOf(text, _) =>
-      entries.push(
-        (
-          "workflow.toml",
-          @core.raw_byte_fingerprint(@utf8.encode(text.as_str())),
-        ),
-      )
-    NotThere => entries.push(("workflow.toml", "missing"))
-    Large => entries.push(("workflow.toml", "large"))
-    Outside => entries.push(("workflow.toml", "outside"))
-    Unreadable(r) => entries.push(("workflow.toml", "unreadable:\{r}"))
-  }
-  @core.PolicySignature::from_entries(entries[:]).as_str()
-}
-
-///|
 /// Loads or refreshes `LoadedWorkspaceRulePlans` using Layer 1 policy hashing,
 /// open-once handle `FileStamp` validation, and incremental `Bundle::update`.
 /// Always bypasses Layer 1 cache if `on_policy_file_read` is set (white-box
