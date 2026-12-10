@@ -483,12 +483,11 @@ fn Fields::run_pull_request(
             raise self.fail(key, "is open, but the run has no branch")
           }
           let part = (name : String) => pr.get(name).unwrap_or(Json::null())
+          let n = self.int_of(key, part("number"))
           Open({
-            number: self.decoded(
-              key,
-              part("number"),
-              "a pull request with a number of 1 or more",
-            ),
+            number: @app.PullRequestNumber(n) catch {
+              _ => raise self.fail(key, "the number \{n} is not 1 or more")
+            },
             title: self.decoded(
               key,
               part("title"),

@@ -941,6 +941,17 @@ test "a delivery.run line with a value that breaks a rule is refused" {
         ),
         "pull_request",
       ),
+      // The number of a pull request is an integer.
+      (
+        run_fields(
+          kind="\"Branch\"",
+          health="\"Idle\"",
+          branch~,
+          size=with_size,
+          pull_request="{\"Open\":{\"number\":121.5,\"title\":\"t\",\"draft\":false,\"url\":\"u\"}}",
+        ),
+        "pull_request",
+      ),
       // An open pull request needs the branch of the run.
       (
         run_fields(
@@ -1018,6 +1029,11 @@ test "a delivery.parked_run line with a value that breaks a rule is refused" {
         "reason",
       ),
       ("\"name\":\"add-x\",\"reason\":\"idle\"", "reason"),
+      // The number of a pull request is an integer.
+      (
+        "\"name\":\"feat/old\",\"branch\":\"feat/old\",\"reason\":{\"Merged\":96.5}",
+        "reason",
+      ),
       (
         "\"name\":\"feat/old\",\"branch\":\"feat/old\",\"reason\":{\"Merged\":0}",
         "reason",
