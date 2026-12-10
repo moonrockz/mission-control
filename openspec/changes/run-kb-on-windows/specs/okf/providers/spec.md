@@ -68,8 +68,8 @@ The machine store SHALL follow a link to each place of the machine, also to anot
 - **THEN** the listing has the entries of `D:\kb`
 
 ### Requirement: Errors of the machine store
-An error of the machine store SHALL name its location as the full store path, with the drive on Windows, and its message SHALL keep each path of the machine that the system gave.
+An error of the machine store SHALL name its location as the full store path, with the drive on Windows, and its message SHALL be the text that the system gave for the error, without the location and without a form of the library.
 
 #### Scenario: Error that names the drive
 - **WHEN** a caller reads `C:/Users/ana/kb/a.md` from a machine store with the layout of Windows drives, and the system refuses the read
-- **THEN** the error names the file `C:/Users/ana/kb/a.md`, and its message names the path that the system gave
+- **THEN** the error names the file `C:/Users/ana/kb/a.md`, and its message is the text of the system, such as `Access is denied.`

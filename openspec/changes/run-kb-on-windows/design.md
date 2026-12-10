@@ -231,7 +231,7 @@ The CLI keeps its own checks of a project file (`check_extension_file`, `check_c
 
 ### STORE-3. Errors that name the real path
 
-An error of `MachineStore` names its location as the full store path, with the drive (`FileAt(C:/Users/ana/kb/a.md)`). Its message keeps the text of the system, with each path that the system gave. `MachineStore` does not call `StoreRoot::relative_message`: its store paths are the paths of the machine, so a message has nothing to hide. `FsStore` keeps `relative_message`.
+An error of `MachineStore` names its location as the full store path, with the drive (`FileAt(C:/Users/ana/kb/a.md)`). Its message is the text of the system for the error, such as `Access is denied.`, without the location: the location names the path, and the caller shows it in the form of its output. The library gives that text only in the `Show` form of `OSError`, so `MachineStore` reads it from that form with an empty context (decision after the code review, which found the debug form with the full path of the host in a message). `MachineStore` does not call `StoreRoot::relative_message`: its store paths are the paths of the machine, so a message has nothing to hide. `FsStore` keeps `relative_message`.
 
 The CLI shows a store error with one function. It maps the location to a `FolderPath` with `RunPaths::folder_of`, and shows it with `RunPaths::shown`:
 
