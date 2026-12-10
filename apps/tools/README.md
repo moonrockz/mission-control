@@ -11,14 +11,17 @@ main `mission-control` CLI.
 
 ## Install with mise
 
-Each release lists the exact entry in its release notes. For version 0.1.3:
+Each release lists the exact entry in its release notes. For version 0.2.0:
 
 ```toml
-[tools."github:moonrockz/mission-control"]
-version = "0.1.3"
+[tool_alias]
+mission-control-tools = "github:moonrockz/mission-control"
+
+[tools.mission-control-tools]
+version = "0.2.0"
 version_prefix = "tools-v"
 
-[tools."github:moonrockz/mission-control".platforms]
+[tools.mission-control-tools.platforms]
 linux-x64 = { asset_pattern = "mission-control-tools-linux-x64.tar.gz" }
 linux-arm64 = { asset_pattern = "mission-control-tools-linux-arm64.tar.gz" }
 macos-arm64 = { asset_pattern = "mission-control-tools-darwin-arm64.tar.gz" }
@@ -28,25 +31,25 @@ windows-x64 = { asset_pattern = "mission-control-tools-windows-x64.zip" }
 windows-arm64 = { asset_pattern = "mission-control-tools-windows-x64.zip" }
 ```
 
+- The alias is necessary when the main `mission-control` CLI also comes from
+  `github:moonrockz/mission-control`, for example from a global `mise use -g`. mise allows only one entry
+  for each backend key. Without the alias, the tools entry hides the main CLI in your repository:
+  `mission-control is not provided by the active github:moonrockz/mission-control@0.2.0`.
 - `version_prefix` makes mise read only the `tools-v` releases.
 - mise checks each download against its GitHub asset digest (SHA-256) and against its GitHub artifact
   attestation. Enable `mise.lock` to keep the digest of each platform in your repository.
-- Renovate's mise manager can bump this entry: it reads the `github` backend and turns `version_prefix`
-  into `extractVersion`. The asset patterns have no version, so a bump changes only `version`.
+- Renovate does not read aliases, so you move this version yourself.
 
-If your repository also installs the main CLI from `github:moonrockz/mission-control`, give the tools CLI
-an alias. mise allows only one entry for each backend key. Renovate does not read aliases, so you move
-this version yourself:
+If nobody uses the main CLI in your repository, you can use the plain key. Renovate's mise manager can
+bump it: it reads the `github` backend and turns `version_prefix` into `extractVersion`. The asset
+patterns have no version, so a bump changes only `version`.
 
 ```toml
-[tool_alias]
-mission-control-tools = "github:moonrockz/mission-control"
-
-[tools.mission-control-tools]
-version = "0.1.3"
+[tools."github:moonrockz/mission-control"]
+version = "0.2.0"
 version_prefix = "tools-v"
 
-[tools.mission-control-tools.platforms]
+[tools."github:moonrockz/mission-control".platforms]
 # The same six asset patterns as above.
 ```
 
@@ -225,7 +228,7 @@ To roll back, revert the pull request. The old lock and the script come back wit
 
 ## Use the Markdown schema
 
-1. Download `moonrockz-design.zip` from the [tools release](https://github.com/moonrockz/mission-control/releases/tag/tools-v0.1.4).
+1. Download `moonrockz-design.zip` from the [tools release](https://github.com/moonrockz/mission-control/releases/tag/tools-v0.2.0).
 2. Extract it into `openspec/schemas/` in your repository. The resulting file is `openspec/schemas/moonrockz-design/schema.yaml`.
 3. Set `schema: moonrockz-design` in `openspec/config.yaml`. Keep your other project settings.
 4. Run `openspec schema validate moonrockz-design`. New changes use the Markdown design template.
