@@ -2824,3 +2824,25 @@ test "Limit of the extension loads of a request: refused pack after the limit" {
   assert_eq(rtc_tests_of(plan, "rules/many.yaml"), NotRun(LimitReached))
   assert_eq(source.questions, 0)
 }
+
+///|
+test "Extensions in the tests of a rule pack: only a pack with a test case uses its extensions" {
+  let with_tests = rtc_check_pack +
+    rtc_tests("release-note-fix-has-ticket", [("fixtures/open", [])])
+  let uses = @core.pack_test_extension_uses(
+    [
+      rtc_input("rules/untested.yaml", rtc_check_pack, []),
+      rtc_input("rules/notes.yaml", with_tests, []),
+      rtc_input("rules/again.yaml", with_tests, []),
+    ],
+    PolicyRoot,
+  )
+  assert_eq(uses.map(use_ => use_.name.as_str()), ["team-checks"])
+  assert_eq(
+    @core.pack_test_extension_uses(
+      [rtc_input("rules/untested.yaml", rtc_check_pack, [])],
+      PolicyRoot,
+    ),
+    [],
+  )
+}

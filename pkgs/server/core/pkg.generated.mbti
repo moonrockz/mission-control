@@ -238,6 +238,8 @@ pub fn pack_rego_rule_context(target~ : @app.AgentActionTargetDto, target_rel_pa
 
 pub fn pack_resolve_findings_context(target~ : @app.AgentActionTargetDto, target_rel_path~ : AuthoringRelPath, prompt~ : String, finding~ : ResolvedFindingContext, full_document~ : String, ears_guidance? : String, extra_sections? : ArrayView[ContextSection], budget_bytes? : Int32, include_proposal_schema? : Bool) -> PackedAuthoringContext raise ContextPackError
 
+pub fn pack_test_extension_uses(ArrayView[PolicyFileInput], @packs.LayerOrigin) -> Array[@packs.ExtensionUse]
+
 pub fn parse_active_login(String) -> GitHubLogin? raise GhOutputError
 
 pub fn parse_committed_project_kb_settings(ArrayView[(String, String)]) -> CommittedProjectKbConfig

@@ -678,21 +678,6 @@ async fn exec_read_rule_plan(
     err => Err("\{err}")
   }
   let gates = @core.wire_gate_policy_of(gate_eval)
-  // A test case of a rule pack runs the pack alone, so it uses each extension that an
-  // admitted pack names, also one of a rule that the configuration turns off. The server
-  // reads the file of each such extension at most one time for the request, with the
-  // permit and the checks of the file of the other reads (RUN-7).
-  let test_uses : Array[@packs.ExtensionUse] = loaded.root_uses.iter().collect()
-  for b in loaded.bundles {
-    for use_ in loaded.bundle_uses.get(b.root_rel).unwrap_or([]) {
-      test_uses.push(use_)
-    }
-  }
-  loaded.extensions.read_used(
-    paths,
-    test_uses[:],
-    on_file_read?=rt.on_policy_file_read,
-  )
   let limits = rt.rule_plan_limits
   let fixture_budget : FixtureReadBudget = {
     files_read: 0,
@@ -705,6 +690,10 @@ async fn exec_read_rule_plan(
       hydrate_policy_file_input(pair.0, pair.1, limits, fixture_budget),
     )
   }
+  let test_uses = @core.pack_test_extension_uses(
+    root_file_inputs[:],
+    PolicyRoot,
+  )
   let ordered_bundles = loaded.bundles.copy()
   ordered_bundles.sort_by((a, b) => {
     @core.code_point_compare(
@@ -781,6 +770,35 @@ async fn exec_read_rule_plan(
         index_failed?,
         file_inputs=b_file_inputs[:],
       ),
+    )
+    test_uses.append(
+      @core.pack_test_extension_uses(
+        b_file_inputs[:],
+        BundleLayer(b.bundle.label()),
+      ),
+    )
+  }
+  // A test case of a rule pack runs the pack alone, so it uses each extension that its
+  // pack names, also one of a rule that the configuration turns off. Only a pack with a
+  // test case uses an extension here, and only an admitted pack, whose names the loaded
+  // rule plans keep. The server reads the file of each such extension at most one time
+  // for the request, with the permit and the checks of the file of the other reads
+  // (RUN-7).
+  let admitted : Array[@extension.ExtensionName] = loaded.root_uses
+    .iter()
+    .map(use_ => use_.name)
+    .collect()
+  for b in loaded.bundles {
+    for use_ in loaded.bundle_uses.get(b.root_rel).unwrap_or([]) {
+      admitted.push(use_.name)
+    }
+  }
+  let used = test_uses.filter(use_ => admitted.contains(use_.name))
+  if !used.is_empty() {
+    loaded.extensions.read_used(
+      paths,
+      used[:],
+      on_file_read?=rt.on_policy_file_read,
     )
   }
   @core.build_workspace_rule_plan(

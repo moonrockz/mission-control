@@ -677,3 +677,27 @@ async test "Extensions in the tests of a rule pack: classifier limits of the ser
     },
   )
 }
+
+///|
+async test "Use of an extension by a rule: the rule plan reply reads no module file for a pack without a test case" {
+  with_checks(
+    "checks-plan-off",
+    async fn(folder) {
+      checks_workspace(folder)
+      write_text(
+        below(folder, "mission-control.toml"),
+        "[kb]\nuse = [\"rules/notes.yaml\"]\ndisable = [\"release-note-fix-has-ticket\"]\n\n[kb.extensions.team-checks]\nfile = \"extensions/team-checks.wasm\"\n",
+      )
+      two_fix_bundle(folder, "notes")
+    },
+    async fn(app, workspace, host) {
+      let reads = []
+      app.on_policy_file_read.val = Some(path => reads.push(path))
+      ignore(expect_rule_plan(app, workspace, PolicyRoot))
+      // The rule is turned off and the pack has no test case, so nothing uses
+      // `team-checks`.
+      assert_eq(module_reads(reads), 0)
+      assert_eq(host.loads.val, 0)
+    },
+  )
+}

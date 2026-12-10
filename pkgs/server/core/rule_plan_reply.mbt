@@ -662,6 +662,36 @@ fn PackTestEnv::none() -> PackTestEnv {
 }
 
 ///|
+/// The uses of the extensions of the test cases of the rule pack files that the shell
+/// read, in the layer that the caller gives: each name of each admitted pack that has
+/// a test case. A pack without a test case uses no extension in its tests, so the shell
+/// reads no file for it (RUN-7).
+pub fn pack_test_extension_uses(
+  inputs : ArrayView[PolicyFileInput],
+  layer : @packs.LayerOrigin,
+) -> Array[@packs.ExtensionUse] {
+  let uses : Array[@packs.ExtensionUse] = []
+  for input in inputs {
+    guard input
+      is Read(path~, is_rego=false, raw_text~, admission_refusal=None, ..) else {
+      continue
+    }
+    guard @packs.PackLoad::read(make_pack_origin(path), raw_text)
+      is Loaded(pack) &&
+      !pack.tests().is_empty() else {
+      continue
+    }
+    for name in pack.extension_names() {
+      let use_ = @packs.ExtensionUse(name, layer)
+      if !uses.contains(use_) {
+        uses.push(use_)
+      }
+    }
+  }
+  uses
+}
+
+///|
 /// Runs all fixture test cases of a loaded YAML `RulePack` using the shell's
 /// pre-read `PackFixtureSnapshot` entries and the shared SRV-6 Rego step
 /// budget (SRV-3, SRV-4, SRV-6). A test case of a pack that names an extension
