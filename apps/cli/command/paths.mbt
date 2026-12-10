@@ -1,59 +1,181 @@
 ///|
-/// The store path text of a path that a user gave: absolute, or relative to
-/// the working directory, with `.` and `..` resolved. The store is rooted at
-/// the file system root, so the text has no leading `/`; the root is "".
-fn store_text(working_dir : String, text : String) -> String {
-  let joined = if text.has_prefix("/") {
-    text
+/// The paths of a run of a `kb` command, with the form that its output gives a
+/// path: the text form of the platform, or the JSONL form with `/` (OUT-1).
+priv struct KbPaths {
+  paths : @paths.RunPaths
+  format : @request.OutputFormat
+}
+
+///|
+/// The paths of a run of a `kb` command in the working folder of the host. A
+/// working folder on a network share, or one that is no path, stops the command
+/// with exit code 1: the user gave no wrong argument.
+fn kb_paths(host : Host, format : @request.OutputFormat) -> KbPaths raise Stop {
+  let paths = @paths.RunPaths(host.working_dir, host_core_platform(host)) catch {
+    refused => raise Failure(refused.message())
+  }
+  { paths, format, }
+}
+
+///|
+/// The working folder.
+fn KbPaths::working(self : KbPaths) -> @core.FolderPath {
+  self.paths.working()
+}
+
+///|
+/// A path in the form of a person: the text form.
+fn KbPaths::shown(self : KbPaths, path : @core.FolderPath) -> String {
+  self.paths.shown(path)
+}
+
+///|
+/// A path in the form of the output of the run: the text form for the text
+/// output, and the JSONL form for the records.
+fn KbPaths::form(self : KbPaths, path : @core.FolderPath) -> String {
+  match self.format {
+    Text => self.paths.shown(path)
+    Jsonl => self.paths.written(path)
+  }
+}
+
+///|
+/// A path in the form of the output of the run, relative to `base` when it is
+/// at or below it, such as the folder of a fixture relative to its pack.
+fn KbPaths::form_in(
+  self : KbPaths,
+  base : @core.FolderPath,
+  path : @core.FolderPath,
+) -> String {
+  guard base.contains(path) else { return self.form(path) }
+  let names = path.names().iter().drop(base.names().length()).collect()
+  guard !names.is_empty() else { return "." }
+  match self.format {
+    Text => names.join(path.separator())
+    Jsonl => names.join("/")
+  }
+}
+
+///|
+/// A path of the command line, relative to the working folder. A refused path
+/// is a usage error.
+fn KbPaths::resolve(
+  self : KbPaths,
+  text : String,
+) -> @core.FolderPath raise Stop {
+  self.paths.resolve(text) catch {
+    refused => raise Stop(refused.message())
+  }
+}
+
+///|
+/// A path of a committed file, relative to the folder `base` of the file.
+fn KbPaths::in_file(
+  self : KbPaths,
+  text : String,
+  base : @core.FolderPath,
+) -> @core.FolderPath raise Stop {
+  self.paths.resolve_in_file(text, base) catch {
+    refused => raise Stop(refused.message())
+  }
+}
+
+///|
+/// The store directory of a path in the store of the machine.
+fn KbPaths::dir(
+  self : KbPaths,
+  path : @core.FolderPath,
+) -> @okf.StoreDir raise Stop {
+  self.paths.store_dir(path) catch {
+    refused => raise Stop(refused.message())
+  }
+}
+
+///|
+/// The store path of a file in the store of the machine.
+fn KbPaths::file(
+  self : KbPaths,
+  path : @core.FolderPath,
+) -> @okf.StorePath raise Stop {
+  let dir = self.dir(path)
+  @okf.StorePath(dir.to_string()) catch {
+    _ => raise Stop(@paths.PathRefused::NotAPath(self.shown(path)).message())
+  }
+}
+
+///|
+/// The path of a store directory of the store of the machine.
+fn KbPaths::of_dir(self : KbPaths, dir : @okf.StoreDir) -> @core.FolderPath {
+  self.paths.folder_of(dir)
+}
+
+///|
+/// The path of a file of the store of the machine.
+fn KbPaths::of_file(self : KbPaths, path : @okf.StorePath) -> @core.FolderPath {
+  // The names of a store path are names of a store directory.
+  let dir = @okf.StoreDir(path.to_string()) catch {
+    _ => return self.paths.folder_of(path.parent())
+  }
+  self.paths.folder_of(dir)
+}
+
+///|
+/// The message of a store error (STORE-3): the path that the command read, in
+/// the form `form`, and the reason of the system.
+fn KbPaths::store_message(
+  self : KbPaths,
+  error : @provider.StoreError,
+  form : (@core.FolderPath) -> String,
+) -> String {
+  let (location, reason) = match error {
+    NotFound(at) => (at, "it does not exist")
+    PermissionDenied(at) => (at, "the permission is denied")
+    Failed(at, reason) => (at, reason)
+    InvalidPath(text) => return "cannot read '\{text}': it is not a path"
+  }
+  let path = match location {
+    FileAt(file) => self.of_file(file)
+    DirectoryAt(dir) => self.of_dir(dir)
+  }
+  if self.paths.over_limit(path) {
+    self.paths.limit_message(path)
   } else {
-    working_dir + "/" + text
-  }
-  let names : Array[String] = []
-  for part in joined.split("/") {
-    match part.to_owned() {
-      "" | "." => ()
-      ".." => names.pop() |> ignore
-      name => names.push(name)
-    }
-  }
-  names.join("/")
-}
-
-///|
-fn store_dir(text : String) -> @okf.StoreDir raise @okf.PathError {
-  if text == "" {
-    @okf.StoreDir::root()
-  } else {
-    @okf.StoreDir::StoreDir(text)
+    "cannot read '\{form(path)}': \{reason}"
   }
 }
 
 ///|
-/// The directory part of a store path text.
-fn parent_text(text : String) -> String {
-  match text.rev_find("/") {
-    Some(at) => text[:at].to_owned()
-    None => ""
+/// The message of a store error in the form of the output of the run.
+fn KbPaths::read_failure(
+  self : KbPaths,
+  error : @provider.StoreError,
+) -> String {
+  self.store_message(error, path => self.form(path))
+}
+
+///|
+/// The stop of a command that cannot read what it needs: the message in the
+/// text form, and in the JSONL form for the `error` record.
+fn KbPaths::unreadable(self : KbPaths, error : @provider.StoreError) -> Stop {
+  FailureAt(
+    self.store_message(error, path => self.paths.shown(path)),
+    self.store_message(error, path => self.paths.written(path)),
+  )
+}
+
+///|
+/// The store path of the file `name` in a store directory.
+fn store_file(dir : @okf.StoreDir, name : String) -> @okf.StorePath? {
+  Some(dir.file(@okf.EntryName(name))) catch {
+    _ => None
   }
 }
 
 ///|
-/// True when `path` is `dir` or below it.
-fn within(path : String, dir : String) -> Bool {
-  dir == "" || path == dir || path.has_prefix(dir + "/")
-}
-
-///|
-/// A path for people: relative to the working directory when it is below it,
-/// else absolute.
-fn display_path(working_dir : String, text : String) -> String {
-  let cwd = store_text("/", working_dir)
-  if cwd != "" && text.has_prefix(cwd + "/") {
-    text[cwd.length() + 1:].to_owned()
-  } else if cwd == "" {
-    text
-  } else {
-    "/" + text
+/// The store directory `name` in a store directory.
+fn store_child(dir : @okf.StoreDir, name : String) -> @okf.StoreDir? {
+  Some(dir.child(@okf.EntryName(name))) catch {
+    _ => None
   }
 }
 
@@ -65,12 +187,14 @@ priv enum Entry {
 }
 
 ///|
-async fn entry_at(
+/// What is at a store directory: a folder when the store lists it, a file when
+/// the store reads it.
+async fn entry_in(
   store : &@provider.DocumentStore,
-  text : String,
+  dir : @okf.StoreDir,
 ) -> Entry? noraise {
   let is_dir = try {
-    store.list(store_dir(text)) |> ignore
+    store.list(dir) |> ignore
     true
   } catch {
     _ => false
@@ -78,8 +202,9 @@ async fn entry_at(
   if is_dir {
     return Some(Dir)
   }
+  let file = @okf.StorePath(dir.to_string()) catch { _ => return None }
   try {
-    store.read_text(@okf.StorePath::StorePath(text)) |> ignore
+    store.read_text(file) |> ignore
     Some(File)
   } catch {
     _ => None
@@ -87,72 +212,100 @@ async fn entry_at(
 }
 
 ///|
-/// True when the directory holds the root `index.md` of an OKF bundle.
-async fn is_bundle_root(
+/// What is at a path of the machine.
+async fn entry_at(
   store : &@provider.DocumentStore,
-  dir : String,
-) -> Bool noraise {
-  let index = if dir == "" { "index.md" } else { dir + "/index.md" }
-  let text = store.read_text(@okf.StorePath::StorePath(index)) catch {
-    _ => return false
-  }
-  let set = @okf.DocumentSet::of_texts([(index, text)]) catch {
-    _ => return false
-  }
-  @okf.discover(set).bundles().length() > 0
+  paths : KbPaths,
+  path : @core.FolderPath,
+) -> Entry? noraise {
+  let dir = paths.dir(path) catch { _ => return None }
+  entry_in(store, dir)
 }
 
 ///|
-/// The root of the outermost bundle that holds the directory, walking up to
-/// the file system root. `discover` treats a bundle inside a bundle as part of
-/// the outer one, so the command does the same.
+/// True when the directory holds the root `index.md` of an OKF bundle. The dot
+/// rule of `discover` applies below the directory only (DOT-1).
+async fn is_bundle_root(
+  store : &@provider.DocumentStore,
+  dir : @okf.StoreDir,
+) -> Bool noraise {
+  guard store_file(dir, "index.md") is Some(index) else { return false }
+  let text = store.read_text(index) catch { _ => return false }
+  let set = @okf.DocumentSet::of_texts([(index.to_string(), text)]) catch {
+    _ => return false
+  }
+  @okf.discover(set, under=dir).bundles().length() > 0
+}
+
+///|
+/// True when the folder holds the root `index.md` of an OKF bundle.
+async fn is_bundle_folder(
+  store : &@provider.DocumentStore,
+  paths : KbPaths,
+  folder : @core.FolderPath,
+) -> Bool noraise {
+  let dir = paths.dir(folder) catch { _ => return false }
+  is_bundle_root(store, dir)
+}
+
+///|
+/// The root of the outermost bundle that holds the folder, walking up to the
+/// root of its drive. `discover` treats a bundle inside a bundle as part of the
+/// outer one, so the command does the same.
 async fn enclosing_root(
   store : &@provider.DocumentStore,
-  dir : String,
-) -> String? noraise {
+  paths : KbPaths,
+  folder : @core.FolderPath,
+) -> @core.FolderPath? noraise {
   let mut found = None
-  let mut current = dir
+  let mut current = folder
   while true {
-    if is_bundle_root(store, current) {
+    if is_bundle_folder(store, paths, current) {
       found = Some(current)
     }
-    if current == "" {
-      break
+    match current.parent() {
+      Some(parent) => current = parent
+      None => break
     }
-    current = parent_text(current)
   }
   found
 }
 
 ///|
-/// True when the directory is the root of an OpenSpec tree: it has a `specs`
-/// or `changes` directory, and it is named `openspec` or has a `config.yaml`.
+/// True when the folder is the root of an OpenSpec tree: it has a `specs` or
+/// `changes` folder, and it is named `openspec` or has a `config.yaml`.
 async fn is_openspec_root(
   store : &@provider.DocumentStore,
-  dir : String,
+  paths : KbPaths,
+  folder : @core.FolderPath,
 ) -> Bool noraise {
-  let child = (name : String) => if dir == "" { name } else { dir + "/" + name }
-  let has_tree = entry_at(store, child("specs")) is Some(Dir) ||
-    entry_at(store, child("changes")) is Some(Dir)
-  let named = dir == "openspec" || dir.has_suffix("/openspec")
-  has_tree && (named || entry_at(store, child("config.yaml")) is Some(File))
+  let dir = paths.dir(folder) catch { _ => return false }
+  let at = async fn(name : String) -> Entry? noraise {
+    match store_child(dir, name) {
+      Some(child) => entry_in(store, child)
+      None => None
+    }
+  }
+  let has_tree = at("specs") is Some(Dir) || at("changes") is Some(Dir)
+  has_tree && (folder.name() == "openspec" || at("config.yaml") is Some(File))
 }
 
 ///|
-/// The nearest OpenSpec tree root at or above the directory.
+/// The nearest OpenSpec tree root at or above the folder.
 async fn enclosing_openspec_root(
   store : &@provider.DocumentStore,
-  dir : String,
-) -> String? noraise {
-  let mut current = dir
+  paths : KbPaths,
+  folder : @core.FolderPath,
+) -> @core.FolderPath? noraise {
+  let mut current = folder
   while true {
-    if is_openspec_root(store, current) {
+    if is_openspec_root(store, paths, current) {
       return Some(current)
     }
-    if current == "" {
-      return None
+    match current.parent() {
+      Some(parent) => current = parent
+      None => return None
     }
-    current = parent_text(current)
   }
   None
 }

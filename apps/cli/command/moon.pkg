@@ -2,6 +2,7 @@ import {
   "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-cli/output",
+  "moonrockz/mission-control-cli/paths",
   "moonrockz/mission-control-cli/request",
   "moonrockz/mission-control-cli/settings",
   "moonrockz/okf",

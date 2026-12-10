@@ -320,7 +320,8 @@ async test "a bundle on another drive has the label of its drive, and reads back
       None
     }
   })
-  assert_eq(found, ["D/kb /bad.md"])
+  // The error and the warning of `bad.md` both name it.
+  assert_eq(found, ["D/kb /bad.md", "D/kb /bad.md"])
   let piped = stdout(outcome)
     .filter(line => line.contains("\"finding\""))
     .join("\n")

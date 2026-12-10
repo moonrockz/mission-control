@@ -2,14 +2,14 @@
 /// A target after the shell found what is at its path.
 priv enum TargetRef {
   /// A directory: every document at or below it.
-  DirTarget(String)
+  DirTarget(@core.FolderPath)
   /// A Markdown file: one document of its bundle.
-  FileTarget(String)
+  FileTarget(@core.FolderPath)
   /// A document that a JSONL record names, by bundle label and path.
   DocTarget(@okf.BundleLabel, @okf.BundlePath)
-  /// A record's document after its label is resolved: its store path text.
-  /// Labels can differ between runs, so the command matches the store path.
-  StoreDoc(String)
+  /// A record's document after its label is resolved: its path. Labels can
+  /// differ between runs, so the command matches the path.
+  StoreDoc(@core.FolderPath)
 }
 
 ///|
@@ -18,6 +18,9 @@ priv enum TargetRef {
 priv suberror Stop {
   Stop(String)
   Failure(String)
+  /// A failure whose message names a path: the message with the text form of
+  /// the path, and the message of the `error` record with its JSONL form.
+  FailureAt(String, String)
 }
 
 ///|
@@ -26,6 +29,7 @@ fn Writer::stop(self : Writer, stop : Stop) -> Outcome {
   match stop {
     Stop(message) => usage_outcome(message)
     Failure(message) => self.fail(message)
+    FailureAt(message, record) => self.fail(message, record~)
   }
 }
 
@@ -36,9 +40,17 @@ fn usage_outcome(message : String) -> Outcome {
 
 ///|
 /// One target path: a directory or a file that exists.
-async fn path_target(host : Host, text : String) -> TargetRef raise Stop {
-  let path = store_text(host.working_dir, text)
-  match entry_at(host.store, path) {
+async fn path_target(
+  host : Host,
+  paths : KbPaths,
+  text : String,
+) -> TargetRef raise Stop {
+  let path = paths.resolve(text)
+  // A path that is too long exists, but the command cannot open it.
+  if paths.paths.over_limit(path) {
+    raise Stop(paths.paths.limit_message(path))
+  }
+  match entry_at(host.store, paths, path) {
     Some(Dir) => DirTarget(path)
     Some(File) => FileTarget(path)
     None => raise Stop("the target '\{text}' does not exist")
@@ -48,7 +60,10 @@ async fn path_target(host : Host, text : String) -> TargetRef raise Stop {
 ///|
 /// The targets of standard input: a JSONL record that names a document, or a
 /// path, on each line.
-async fn stdin_targets(host : Host) -> Array[TargetRef] raise Stop {
+async fn stdin_targets(
+  host : Host,
+  paths : KbPaths,
+) -> Array[TargetRef] raise Stop {
   let out = []
   let text = (host.read_stdin)() catch {
     e => raise Failure("cannot read standard input: \{@debug.to_string(e)}")
@@ -71,7 +86,7 @@ async fn stdin_targets(host : Host) -> Array[TargetRef] raise Stop {
           )
       }
     } else {
-      out.push(path_target(host, line))
+      out.push(path_target(host, paths, line))
     }
   }
   out
@@ -81,88 +96,93 @@ async fn stdin_targets(host : Host) -> Array[TargetRef] raise Stop {
 /// The bundle roots that hold the targets.
 async fn roots_of(
   host : Host,
+  paths : KbPaths,
   targets : Array[TargetRef],
-  scan_root : String,
   openspec~ : Bool,
-) -> (Array[String], Array[TargetRef]) raise Stop {
+) -> (Array[@core.FolderPath], Array[TargetRef]) raise Stop {
   let resolved : Array[TargetRef] = []
   // An OpenSpec tree is a bundle when the OpenSpec profile is active.
-  let fallback = async fn(dir : String) -> String? noraise {
-    match enclosing_root(host.store, dir) {
+  let fallback = async fn(dir : @core.FolderPath) -> @core.FolderPath? noraise {
+    match enclosing_root(host.store, paths, dir) {
       Some(root) => Some(root)
       None =>
         if openspec {
-          enclosing_openspec_root(host.store, dir)
+          enclosing_openspec_root(host.store, paths, dir)
         } else {
           None
         }
     }
   }
-  let roots : Array[String] = []
-  let add = (root : String) => if !roots.contains(root) { roots.push(root) }
+  // One folder with two spellings is one root, with the first spelling (OUT-3).
+  let roots : Array[@core.FolderPath] = []
+  let keys : Map[String, Unit] = Map([])
+  let add = (root : @core.FolderPath) => {
+    let key = root.canonical_key()
+    if !keys.contains(key) {
+      keys[key] = ()
+      roots.push(root)
+    }
+  }
   for target in targets {
     match target {
       DirTarget(dir) =>
         // A directory inside a bundle belongs to the outermost bundle that
         // holds it; otherwise it holds its own bundles.
-        match enclosing_root(host.store, dir) {
+        match enclosing_root(host.store, paths, dir) {
           Some(root) => add(root)
           None => {
             // The search for bundles needs only the Markdown files. It reads no other
             // file, so it reads no module of an extension that is outside each bundle.
-            let set = @provider.load_set(
-              host.store,
-              under=store_dir(dir),
-              assets=false,
-            ) catch {
-              e => raise Failure("cannot read '\{dir}': \{@debug.to_string(e)}")
+            let under = paths.dir(dir)
+            // A target exists, so only the working folder can be missing here;
+            // it then holds no bundle, like an empty folder.
+            let set = @provider.load_set(host.store, under~, assets=false) catch {
+              NotFound(_) => @okf.DocumentSet([])
+              e => raise paths.unreadable(e)
             }
-            let found = @okf.discover(set).bundles()
+            let found = @okf.discover(set, under~).bundles()
             for bundle in found {
-              add(bundle.root().to_string())
+              add(paths.of_dir(bundle.root()))
             }
             if found.length() == 0 {
               match fallback(dir) {
                 Some(root) => add(root)
                 None =>
                   raise Stop(
-                    "no OKF bundle is at or above '\{display_path(host.working_dir, dir)}'",
+                    "no OKF bundle is at or above '\{paths.shown(dir)}'",
                   )
               }
             }
           }
         }
       FileTarget(file) =>
-        match fallback(parent_text(file)) {
+        match fallback(file.parent().unwrap_or(file)) {
           Some(root) => add(root)
-          None =>
-            raise Stop(
-              "no OKF bundle holds '\{display_path(host.working_dir, file)}'",
-            )
+          None => raise Stop("no OKF bundle holds '\{paths.shown(file)}'")
         }
       DocTarget(label, path) => {
-        // A label is the root relative to the working directory, or to the
-        // file system root when the run that wrote it had a bundle outside the
-        // working directory.
+        // A label is the root relative to the working folder, or from the root
+        // of the machine when the run that wrote it had a bundle outside the
+        // working folder (OUT-2).
         let text = label.to_string()
-        let near = if text == "." {
-          scan_root
-        } else {
-          store_text("/" + scan_root, text)
+        let (near, far) = paths.paths.label_folders(text)
+        let is_root = async fn(folder : @core.FolderPath) -> Bool noraise {
+          is_bundle_folder(host.store, paths, folder) ||
+          is_openspec_root(host.store, paths, folder)
         }
-        let far = store_text("/", text)
-        let root = if text != "." &&
-          !is_bundle_root(host.store, near) &&
-          !is_openspec_root(host.store, near) &&
-          (is_bundle_root(host.store, far) || is_openspec_root(host.store, far)) {
-          far
-        } else {
-          near
+        let root = match far {
+          Some(far) if text != "." =>
+            if !is_root(near) && is_root(far) {
+              far
+            } else {
+              near
+            }
+          _ => near
         }
         add(root)
-        // A bundle path starts with `/`; it is relative to the bundle root.
-        let relative = path.to_string().trim_start(chars="/").to_owned()
-        resolved.push(StoreDoc(store_text("/" + root, relative)))
+        // A bundle path is relative to the bundle root.
+        let file = paths.dir(root).resolve(path)
+        resolved.push(StoreDoc(paths.of_file(file)))
         continue
       }
       StoreDoc(_) => ()
@@ -170,23 +190,25 @@ async fn roots_of(
     resolved.push(target)
   }
   // A root inside another root is part of the outer bundle.
-  (roots.filter(r => !roots.iter().any(o => o != r && within(r, o))), resolved)
+  let outer = roots.filter(r => {
+    !roots.iter().any(o => !o.same_folder(r) && o.contains(r))
+  })
+  (outer, resolved)
 }
 
 ///|
 /// The files of every root, each one time.
 async fn load_roots(
   host : Host,
-  roots : Array[String],
+  paths : KbPaths,
+  roots : Array[@core.FolderPath],
 ) -> @okf.DocumentSet raise Stop {
   let entries : Array[@okf.FileEntry] = []
   let seen : Map[@okf.StorePath, Unit] = Map([])
   for root in roots {
-    let set = @provider.load_set(host.store, under=store_dir(root), assets=true) catch {
-      e =>
-        raise Failure(
-          "cannot read the bundle at '\{root}': \{@debug.to_string(e)}",
-        )
+    let under = paths.dir(root)
+    let set = @provider.load_set(host.store, under~, assets=true) catch {
+      e => raise paths.unreadable(e)
     }
     for entry in set.entries() {
       if !seen.contains(entry.path) {
@@ -199,18 +221,17 @@ async fn load_roots(
 }
 
 ///|
-/// The directory that relative pack paths of the configuration start from:
-/// the project root of the file that set `kb.use`.
-fn config_base(config : @config.Config, working_dir : String) -> String {
-  let path = @config.KeyPath::parse("kb.use") catch {
-    _ => return store_text("/", working_dir)
-  }
+/// The folder that relative pack paths of the configuration start from: the
+/// project root of the file that set `kb.use`.
+fn config_base(config : @config.Config, paths : KbPaths) -> @core.FolderPath {
+  let working = paths.working()
+  let path = @config.KeyPath::parse("kb.use") catch { _ => return working }
   match config.origins(path) {
-    [] => store_text("/", working_dir)
+    [] => working
     list =>
       match list[list.length() - 1].location {
-        Some(file) => base_of_config_file(file)
-        None => store_text("/", working_dir)
+        Some(file) => base_of_config_file(paths.paths, file).unwrap_or(working)
+        None => working
       }
   }
 }
@@ -220,30 +241,23 @@ fn config_base(config : @config.Config, working_dir : String) -> String {
 /// has an `ears.yaml`.
 fn openspec_profile(
   set : @okf.DocumentSet,
-  roots : Array[String],
+  paths : KbPaths,
+  roots : Array[@core.FolderPath],
 ) -> @openspec.OpenSpecProfile {
   for root in roots {
-    let lexicon = if root == "" { "ears.yaml" } else { root + "/ears.yaml" }
-    let path = @okf.StorePath::StorePath(lexicon) catch { _ => continue }
-    if set.contains(path) {
-      return @openspec.OpenSpecProfile::of_tree(
-        set,
-        store_dir(root) catch {
-          _ => @okf.StoreDir::root()
-        },
-      )
+    let dir = paths.dir(root) catch { _ => continue }
+    guard store_file(dir, "ears.yaml") is Some(lexicon) else { continue }
+    if set.contains(lexicon) {
+      return @openspec.OpenSpecProfile::of_tree(set, dir)
     }
   }
   @openspec.OpenSpecProfile::OpenSpecProfile()
 }
 
 ///|
-fn is_rego_path(path : String) -> Bool {
-  path.has_suffix(".rego")
+fn is_rego_path(path : @core.FolderPath) -> Bool {
+  path.name().has_suffix(".rego")
 }
-
-///|
-/// Checks a rule pack or Rego policy file with `@packs.check_policy_file`
 
 ///|
 fn host_core_platform(host : Host) -> @core.Platform {
@@ -255,43 +269,26 @@ fn host_core_platform(host : Host) -> @core.Platform {
 }
 
 ///|
-fn is_windows_drive_path(path : String) -> Bool {
-  path.length() >= 2 &&
-  path.code_unit_at(1) == 58 &&
-  (
-    (path.code_unit_at(0) >= 65 && path.code_unit_at(0) <= 90) ||
-    (path.code_unit_at(0) >= 97 && path.code_unit_at(0) <= 122)
-  )
-}
-
-///|
-/// Converts a store-relative or OS path string to an OS path string for
-/// `FolderPath` / `FileTreePath` without prepending `/` to Windows drive paths.
-fn to_os_path_str(path : String, platform : @core.Platform) -> String {
-  let slash = path.replace_all(old="\\", new="/")
-  if slash.is_empty() {
-    return "/"
-  }
-  if platform is Windows && is_windows_drive_path(slash) {
-    slash
-  } else if slash.has_prefix("/") {
-    slash
-  } else {
-    "/" + slash
-  }
-}
-
-///|
-fn to_file_tree_path(
-  os_path : String,
-  platform : @config.Platform?,
-) -> @config.FileTreePath? {
-  match platform {
-    Some(p) =>
-      Some(@config.FileTreePath::from_native(os_path, p)) catch {
+/// The path of the configuration files for a path of the machine.
+fn tree_path(host : Host, path : @core.FolderPath) -> @config.FileTreePath? {
+  match host.platform {
+    Some(platform) =>
+      Some(@config.FileTreePath::from_native(path.to_string(), platform)) catch {
         _ => None
       }
-    None => Some(@config.FileTreePath::parse(os_path)) catch { _ => None }
+    None =>
+      Some(@config.FileTreePath::parse(path.to_string())) catch {
+        _ => None
+      }
+  }
+}
+
+///|
+/// The style of the paths of the platform for the checks of a policy file.
+fn path_style(paths : KbPaths) -> @packs.PolicyPathStyle {
+  match paths.paths.platform() {
+    Windows => Windows
+    Linux | MacOs => Posix
   }
 }
 
@@ -304,81 +301,53 @@ fn to_file_tree_path(
 /// Returns `Ok(probed_size)` when allowed (`None` if the backend cannot probe).
 async fn check_cli_policy_file_size(
   host : Host,
+  paths : KbPaths,
   display_path : String,
-  store_path : String,
-  required_root : String?,
+  file : @core.FolderPath,
+  required_root : @core.FolderPath?,
   fallback_size? : Int64,
 ) -> Result[Int64?, String] noraise {
-  let platform = host_core_platform(host)
-  let os_path = to_os_path_str(store_path, platform)
-  let (real_str, root_real) : (String, String?) = match required_root {
-    Some(r) => {
-      let r_os = to_os_path_str(r, platform)
-      let root_fp = @core.FolderPath(r_os, platform) catch {
-        _ =>
-          return Err(
-            "refused policy file `\{display_path}`: invalid root path `\{r}`",
-          )
-      }
-      guard (host.real_folder_strict)(root_fp) is Some(resolved_root) else {
+  let style = path_style(paths)
+  let (real_path, root_real) : (@core.FolderPath, String?) = match
+    required_root {
+    Some(root) => {
+      guard (host.real_folder_strict)(root) is Some(resolved_root) else {
         return Err(
-          "refused policy file `\{display_path}`: cannot resolve real path of root `\{r}`",
+          "refused policy file `\{display_path}`: cannot resolve real path of root `\{paths.form(root)}`",
         )
       }
       let root_real_str = resolved_root.to_string()
-      let target_fp = @core.FolderPath(os_path, platform) catch {
-        _ =>
-          return Err(
-            @packs.PolicyFileError::OutsideRoot(
-              path=display_path,
-              root=root_real_str,
-            ).message(),
-          )
-      }
-      guard (host.real_folder_strict)(target_fp) is Some(resolved_target) else {
+      guard (host.real_folder_strict)(file) is Some(resolved_target) else {
         return Err("cannot resolve real path of policy file `\{display_path}`")
       }
-      let target_real_str = resolved_target.to_string()
       // Check containment BEFORE probing/opening the file so out-of-root
       // symlink targets are never opened.
-      let path_style : @packs.PolicyPathStyle = match platform {
-        Windows => Windows
-        Linux | MacOs => Posix
-      }
       if !@packs.policy_path_contained_in(
-          target_real_str,
+          resolved_target.to_string(),
           root_real_str,
-          style=Some(path_style),
+          style=Some(style),
         ) {
         return Err(
           @packs.PolicyFileError::OutsideRoot(
             path=display_path,
-            root=root_real_str,
+            root=paths.form(resolved_root),
           ).message(),
         )
       }
-      (target_real_str, Some(root_real_str))
+      (resolved_target, Some(root_real_str))
     }
-    None => {
-      let resolved = match
-        (Some(@core.FolderPath(os_path, platform)) catch { _ => None }) {
-        Some(fp) => (host.real_folder)(fp).to_string()
-        None => os_path
-      }
-      (resolved, None)
-    }
+    None => ((host.real_folder)(file), None)
   }
-  let probe_target = if root_real is Some(_) { real_str } else { os_path }
-  let probed = match to_file_tree_path(probe_target, host.platform) {
-    Some(ftp) => host.config_files.probe(ftp)
+  let probe_target = if root_real is Some(_) { real_path } else { file }
+  let probed = match tree_path(host, probe_target) {
+    Some(path) => host.config_files.probe(path)
     None => None
   }
   let (kind, size, probed_size) : (@packs.PolicyFileKind, Int64, Int64?) = match
     probed {
     Some((k, sz)) => (k, sz, Some(sz))
     None => {
-      let is_dir = match
-        (Some(@okf.StoreDir::StoreDir(store_path)) catch { _ => None }) {
+      let is_dir = match (Some(paths.dir(file)) catch { _ => None }) {
         Some(dir) => (Some(host.store.list(dir)) catch { _ => None }) is Some(_)
         None => false
       }
@@ -393,18 +362,14 @@ async fn check_cli_policy_file_size(
       )
     }
   }
-  let check_style : @packs.PolicyPathStyle = match platform {
-    Windows => Windows
-    Linux | MacOs => Posix
-  }
   match
     @packs.check_policy_file(
       display_path~,
-      real_path=real_str,
+      real_path=real_path.to_string(),
       required_root=root_real,
       kind~,
       size~,
-      style=Some(check_style),
+      style=Some(style),
     ) {
     Ok(_) => Ok(probed_size)
     Err(e) => Err(e.message())
@@ -416,7 +381,10 @@ async fn check_cli_policy_file_size(
 /// configuration file (`Workspace`, `Member`, or `Legacy`), and `None` when it
 /// came from system, user/global, local override, explicit, or environment
 /// sources.
-fn config_use_required_root(config : @config.Config, base : String) -> String? {
+fn config_use_required_root(
+  config : @config.Config,
+  base : @core.FolderPath,
+) -> @core.FolderPath? {
   let path = @config.KeyPath::parse("kb.use") catch { _ => return None }
   match config.origins(path) {
     [] => None
@@ -434,22 +402,47 @@ priv enum CliSourceSpec {
   BuiltinSource(@packs.RuleSource)
   FileSource(
     origin~ : @packs.PackOrigin,
-    store_path~ : String,
+    file~ : @core.FolderPath,
     raw_text~ : String,
     kind~ : @packs.CandidateSourceKind,
     strict_file~ : Bool,
-    required_root~ : String?,
+    required_root~ : @core.FolderPath?,
   )
 }
 
 ///|
+/// The specification of a pack file. Its origin names the file in the form of
+/// the output of the run.
+fn file_source(
+  paths : KbPaths,
+  file : @core.FolderPath,
+  raw_text : String,
+  strict_file~ : Bool,
+  required_root~ : @core.FolderPath?,
+) -> CliSourceSpec raise Stop {
+  let origin = @packs.PackOrigin(paths.form(file)) catch {
+    _ => raise Stop("the rule pack path is empty")
+  }
+  let kind : @packs.CandidateSourceKind = if is_rego_path(file) {
+    StandaloneRego
+  } else {
+    YamlPack
+  }
+  FileSource(origin~, file~, raw_text~, kind~, strict_file~, required_root~)
+}
+
+///|
+/// The specification of a rule source. A pack path of the command line is
+/// relative to the working folder, and a pack path of a file is relative to
+/// `base`.
 fn cli_source_spec(
-  host : Host,
+  paths : KbPaths,
   source : @request.RuleSourceRef,
-  base : String,
+  base : @core.FolderPath,
   openspec : @openspec.OpenSpecProfile,
   strict_file~ : Bool,
-  required_root~ : String? = None,
+  required_root~ : @core.FolderPath? = None,
+  on_command_line~ : Bool = false,
 ) -> CliSourceSpec raise Stop {
   match source {
     Builtin(OpenSpec) => BuiltinSource(ProfileSource(openspec))
@@ -460,24 +453,12 @@ fn cli_source_spec(
         ProfileSource(@openspec.OpenSpecQualityProfile(profile=openspec)),
       )
     PackPath(text) => {
-      let path = store_text("/" + base, text)
-      let shown = display_path(host.working_dir, path)
-      let origin = @packs.PackOrigin(shown) catch {
-        _ => raise Stop("the rule pack path is empty")
-      }
-      let kind : @packs.CandidateSourceKind = if is_rego_path(path) {
-        StandaloneRego
+      let file = if on_command_line {
+        paths.resolve(text)
       } else {
-        YamlPack
+        paths.in_file(text, base)
       }
-      FileSource(
-        origin~,
-        store_path=path,
-        raw_text=text,
-        kind~,
-        strict_file~,
-        required_root~,
-      )
+      file_source(paths, file, text, strict_file~, required_root~)
     }
   }
 }
@@ -501,12 +482,13 @@ fn byte_size_of(n : Int64) -> @packs.SourceByteSize {
 /// source, reading its text ONLY when slot < 256 and probed size <= 262,144.
 async fn prepare_cli_candidate(
   host : Host,
+  paths : KbPaths,
   origin : @packs.PackOrigin,
-  store_path : String,
+  file : @core.FolderPath,
   raw_text : String,
   kind : @packs.CandidateSourceKind,
   strict_file : Bool,
-  required_root : String?,
+  required_root : @core.FolderPath?,
   slot_index : Int32,
 ) -> @packs.CandidateSource raise Stop {
   if slot_index >= @packs.admission_max_sources {
@@ -516,7 +498,7 @@ async fn prepare_cli_candidate(
   }
   let shown = origin.to_string()
   let probed_size = match
-    check_cli_policy_file_size(host, shown, store_path, required_root) {
+    check_cli_policy_file_size(host, paths, shown, file, required_root) {
     Err(why) =>
       if strict_file {
         raise Stop(why)
@@ -532,10 +514,9 @@ async fn prepare_cli_candidate(
       Err("source exceeds admission size limit")
     })
   }
-  let read : Result[String, String] = Ok(
-    host.store.read_text(@okf.StorePath::StorePath(store_path)),
-  ) catch {
-    e => Err(@debug.to_string(e))
+  let store_path = paths.file(file)
+  let read : Result[String, String] = Ok(host.store.read_text(store_path)) catch {
+    e => Err(paths.read_failure(e))
   }
   match read {
     Err(why) =>
@@ -573,8 +554,9 @@ async fn prepare_cli_candidate(
       match
         check_cli_policy_file_size(
           host,
+          paths,
           shown,
-          store_path,
+          file,
           required_root,
           fallback_size=actual_bytes,
         ) {
@@ -603,6 +585,7 @@ async fn prepare_cli_candidate(
 /// `PolicyRoot`, then `BundleLayer`, then `CommandLine`.
 async fn load_cli_plan_sources(
   host : Host,
+  paths : KbPaths,
   root_specs : Array[CliSourceSpec],
   bundle_label : @okf.BundleLabel,
   bundle_specs : Array[CliSourceSpec],
@@ -618,7 +601,7 @@ async fn load_cli_plan_sources(
     if spec
       is FileSource(
         origin~,
-        store_path~,
+        file~,
         raw_text~,
         kind~,
         strict_file~,
@@ -626,7 +609,8 @@ async fn load_cli_plan_sources(
       ) {
       root_cands.push(
         prepare_cli_candidate(
-          host, origin, store_path, raw_text, kind, strict_file, required_root, slot,
+          host, paths, origin, file, raw_text, kind, strict_file, required_root,
+          slot,
         ),
       )
       slot += 1
@@ -637,7 +621,7 @@ async fn load_cli_plan_sources(
     if spec
       is FileSource(
         origin~,
-        store_path~,
+        file~,
         raw_text~,
         kind~,
         strict_file~,
@@ -645,7 +629,8 @@ async fn load_cli_plan_sources(
       ) {
       bundle_cands.push(
         prepare_cli_candidate(
-          host, origin, store_path, raw_text, kind, strict_file, required_root, slot,
+          host, paths, origin, file, raw_text, kind, strict_file, required_root,
+          slot,
         ),
       )
       slot += 1
@@ -656,7 +641,7 @@ async fn load_cli_plan_sources(
     if spec
       is FileSource(
         origin~,
-        store_path~,
+        file~,
         raw_text~,
         kind~,
         strict_file~,
@@ -664,7 +649,8 @@ async fn load_cli_plan_sources(
       ) {
       cli_cands.push(
         prepare_cli_candidate(
-          host, origin, store_path, raw_text, kind, strict_file, required_root, slot,
+          host, paths, origin, file, raw_text, kind, strict_file, required_root,
+          slot,
         ),
       )
       slot += 1
@@ -746,10 +732,19 @@ fn conformance_of(bundle : @okf.Bundle) -> @okf.RuleSet {
 
 ///|
 /// The subject of a finding as the output names it.
-fn subject_of(subject : @okf.FindingSubject) -> @output.Subject {
+fn subject_of(
+  paths : KbPaths,
+  subject : @okf.FindingSubject,
+) -> @output.Subject {
   match subject {
     InBundle(label, path) => Document(label, path)
-    Stray(path) => Stray(path)
+    // A record names the path of a stray file in the JSONL form (OUT-1).
+    Stray(path) => {
+      let written = paths.paths.written(paths.of_file(path))
+      Stray(@okf.StorePath(written)) catch {
+        _ => Stray(path)
+      }
+    }
     ProfileSubject(name) => Profile(name)
     PackSubject(path) => Pack(path)
     ConfigSubject => Config
@@ -759,14 +754,14 @@ fn subject_of(subject : @okf.FindingSubject) -> @output.Subject {
 ///|
 fn finding_text(
   knowledge : @okf.Knowledge,
-  working_dir : String,
+  paths : KbPaths,
   f : @okf.Finding,
 ) -> String {
   let place = match f.subject {
     InBundle(label, path) => {
       let file = match
         knowledge.bundles().iter().find_first(b => b.label() == label) {
-        Some(b) => display_path(working_dir, b.store_path_of(path).to_string())
+        Some(b) => paths.shown(paths.of_file(b.store_path_of(path)))
         None => "\{label}:\{path}"
       }
       match f.line {
@@ -774,7 +769,7 @@ fn finding_text(
         None => file
       }
     }
-    Stray(path) => display_path(working_dir, path.to_string())
+    Stray(path) => paths.shown(paths.of_file(path))
     ProfileSubject(name) => "profile \{name}"
     PackSubject(path) =>
       match f.line {
@@ -797,12 +792,12 @@ priv struct Loaded {
   /// The merged configuration that gave `config_settings`.
   config : @config.Config
   config_settings : @settings.KbSettings
-  config_base : String
-  config_use_required_root : String?
+  config_base : @core.FolderPath
+  config_use_required_root : @core.FolderPath?
   problems : Array[@settings.SettingProblem]
   knowledge : @okf.Knowledge
   set : @okf.DocumentSet
-  roots : Array[String]
+  roots : Array[@core.FolderPath]
   targets : Array[TargetRef]
 }
 
@@ -810,58 +805,46 @@ priv struct Loaded {
 /// Reads the configuration, the targets and their bundles.
 async fn load_inputs(
   host : Host,
+  paths : KbPaths,
   request : @request.ValidateRequest,
 ) -> Loaded raise Stop {
   let config = load_config(host) catch {
     e => raise Failure("cannot read the configuration: \{e.message()}")
   }
   let (config_settings, problems) = kb_settings(host, config)
-  let scan_root = store_text("/", host.working_dir)
+  let working = paths.working()
   let targets = match request.targets {
-    CurrentDir => [DirTarget(scan_root)]
-    Paths(paths) => {
+    CurrentDir => [DirTarget(working)]
+    Paths(texts) => {
       let out = []
-      for p in paths {
-        out.push(path_target(host, p.to_string()))
+      for text in texts {
+        out.push(path_target(host, paths, text.to_string()))
       }
       out
     }
-    Stdin => stdin_targets(host)
+    Stdin => stdin_targets(host, paths)
   }
   let uses_openspec = config_settings.uses
     .iter()
     .any(u => u is Builtin(OpenSpec)) ||
     request.rules.uses.iter().any(u => u is Builtin(OpenSpec))
-  let (roots, targets) = roots_of(
-    host,
-    targets,
-    scan_root,
-    openspec=uses_openspec,
-  )
-  let set = load_roots(host, roots)
-  // Labels are relative to the working directory when every bundle is below it.
-  let under = if roots.iter().all(r => within(r, scan_root)) {
-    scan_root
-  } else {
-    ""
-  }
-  let openspec = openspec_profile(set, roots)
+  let (roots, targets) = roots_of(host, paths, targets, openspec=uses_openspec)
+  let set = load_roots(host, paths, roots)
+  // Labels are relative to the working folder when every bundle is at or below
+  // it, and else each label is from the root of the machine (OUT-2).
+  let all_below = roots.iter().all(root => working.contains(root))
+  let openspec = openspec_profile(set, paths, roots)
   let bundles = []
   for root in roots {
-    let relative = if root == under {
-      "."
-    } else if under == "" {
-      root
+    let text = if all_below {
+      paths.paths.label(root)
     } else {
-      root[under.length() + 1:].to_owned()
+      paths.paths.absolute_label(root)
     }
-    let label = @okf.BundleLabel::BundleLabel(relative) catch {
-      _ =>
-        raise Stop(
-          "cannot name the bundle at '\{display_path(host.working_dir, root)}'",
-        )
+    let label = @okf.BundleLabel::BundleLabel(text) catch {
+      _ => raise Stop("cannot name the bundle at '\{paths.shown(root)}'")
     }
-    let dir = store_dir(root) catch { _ => @okf.StoreDir::root() }
+    let dir = paths.dir(root)
     // A profile changes how documents load (derived metadata, assets), so a
     // bundle that turns one on in its own settings loads with it — unless its
     // root index.md exceeds the 2 MiB policy-file limit.
@@ -888,7 +871,7 @@ async fn load_inputs(
     )
   }
   let knowledge = @okf.Knowledge(bundles)
-  let base = config_base(config, host.working_dir)
+  let base = config_base(config, paths)
   {
     config,
     config_settings,
@@ -903,22 +886,29 @@ async fn load_inputs(
 }
 
 ///|
-/// The documents that the targets name.
-fn target_keys(loaded : Loaded) -> (Array[@okf.DocKey], Array[@okf.StorePath]) {
+/// The documents that the targets name. A path target names a document of the
+/// same folder or file, which on Windows ignores the case of letters (OUT-3).
+fn target_keys(
+  loaded : Loaded,
+  paths : KbPaths,
+) -> (Array[@okf.DocKey], Array[@okf.StorePath]) {
   let keys : Array[@okf.DocKey] = []
   let missing : Array[@okf.StorePath] = []
   let add = (key : @okf.DocKey) => if !keys.contains(key) { keys.push(key) }
+  let path_of = (document : @okf.Document) => {
+    paths.of_file(document.store_path())
+  }
   for target in loaded.targets {
     match target {
       DirTarget(dir) =>
         for pair in loaded.knowledge.documents() {
-          if within(pair.1.store_path().to_string(), dir) {
+          if dir.contains(path_of(pair.1)) {
             add(@okf.DocKey::of(pair.0, pair.1))
           }
         }
       FileTarget(file) =>
         for pair in loaded.knowledge.documents() {
-          if pair.1.store_path().to_string() == file {
+          if file.same_folder(path_of(pair.1)) {
             add(@okf.DocKey::of(pair.0, pair.1))
           }
         }
@@ -926,11 +916,11 @@ fn target_keys(loaded : Loaded) -> (Array[@okf.DocKey], Array[@okf.StorePath]) {
         let found = loaded.knowledge
           .documents()
           .iter()
-          .find_first(pair => pair.1.store_path().to_string() == file)
+          .find_first(pair => file.same_folder(path_of(pair.1)))
         match found {
           Some(pair) => add(@okf.DocKey::of(pair.0, pair.1))
           None =>
-            match (Some(@okf.StorePath::StorePath(file)) catch { _ => None }) {
+            match (Some(paths.file(file)) catch { _ => None }) {
               Some(path) => missing.push(path)
               None => ()
             }
@@ -958,6 +948,8 @@ fn target_keys(loaded : Loaded) -> (Array[@okf.DocKey], Array[@okf.StorePath]) {
 /// The inputs and the rule plans of `kb validate` and of the commands that
 /// show its rules.
 priv struct Prepared {
+  /// The paths of the run.
+  paths : KbPaths
   loaded : Loaded
   /// The bundles that share a plan, and the plan.
   groups : Array[(Array[@okf.Bundle], @packs.RulePlan)]
@@ -1005,26 +997,13 @@ fn PlanDraft::for_each_call_port(
 }
 
 ///|
-/// Computes the parent folder OS path of an OpenSpec bundle root (or `None`
-/// when `root_str` is not an OpenSpec bundle).
-fn openspec_parent_folder(
-  root_str : String,
-  platform : @core.Platform,
-) -> @core.FolderPath? {
-  let parent_opt : String? = if root_str == "openspec" {
-    Some("/")
-  } else if root_str.has_suffix("/openspec") {
-    let raw = root_str[:root_str.length() - "/openspec".length()].to_owned()
-    Some(to_os_path_str(raw, platform))
+/// The folder that holds an OpenSpec bundle root, or `None` when the root is
+/// not an OpenSpec bundle.
+fn openspec_parent_folder(root : @core.FolderPath) -> @core.FolderPath? {
+  if root.name() == "openspec" {
+    root.parent()
   } else {
     None
-  }
-  match parent_opt {
-    Some(parent_str) =>
-      Some(@core.FolderPath(parent_str, platform)) catch {
-        _ => None
-      }
-    None => None
   }
 }
 
@@ -1063,15 +1042,16 @@ async fn prepare(
   host : Host,
   request : @request.ValidateRequest,
 ) -> Prepared raise Stop {
-  let loaded = load_inputs(host, request)
+  let paths = kb_paths(host, request.format)
+  let loaded = load_inputs(host, paths, request)
   let knowledge = loaded.knowledge
-  let openspec = openspec_profile(loaded.set, loaded.roots)
-  let path_platform = host_core_platform(host)
+  let openspec = openspec_profile(loaded.set, paths, loaded.roots)
   let workspace_by_bundle_root : Map[String, @app.WorkspaceId] = Map([])
   for bundle in knowledge.bundles() {
     let root_str = bundle.root().to_string()
     if !workspace_by_bundle_root.contains(root_str) {
-      if openspec_parent_folder(root_str, path_platform) is Some(parent_folder) {
+      if openspec_parent_folder(paths.of_dir(bundle.root()))
+        is Some(parent_folder) {
         let resolved = (host.real_folder)(parent_folder)
         workspace_by_bundle_root[root_str] = @core.workspace_id_of(resolved)
       }
@@ -1087,7 +1067,7 @@ async fn prepare(
   for source in loaded.config_settings.uses {
     root_specs.push(
       cli_source_spec(
-        host,
+        paths,
         source,
         loaded.config_base,
         openspec,
@@ -1096,11 +1076,17 @@ async fn prepare(
       ),
     )
   }
-  let cwd = store_text("/", host.working_dir)
   let cli_specs : Array[CliSourceSpec] = []
   for source in request.rules.uses {
     cli_specs.push(
-      cli_source_spec(host, source, cwd, openspec, strict_file=true),
+      cli_source_spec(
+        paths,
+        source,
+        paths.working(),
+        openspec,
+        strict_file=true,
+        on_command_line=true,
+      ),
     )
   }
   // Group the bundles: bundles without their own settings and with the same
@@ -1112,10 +1098,7 @@ async fn prepare(
       Some(index) => {
         let size = @utf8.encode(index.text()).length().to_int64()
         if size > @packs.max_policy_file_bytes {
-          let shown = display_path(
-            host.working_dir,
-            index.store_path().to_string(),
-          )
+          let shown = paths.form(paths.of_file(index.store_path()))
           problems.push({
             key: @settings.bundle_key,
             origin: Some(shown),
@@ -1147,15 +1130,13 @@ async fn prepare(
         continue
       }
     }
-    let base = bundle.root().to_string()
+    let base = paths.of_dir(bundle.root())
     let bundle_specs : Array[CliSourceSpec] = []
     for source in own.uses {
       // A bundle pack path is relative to the bundle root and stays inside it.
-      let source = match source {
-        PackPath(text) =>
-          @request.RuleSourceRef::PackPath(
-            "/" + @settings.bundle_pack_path(bundle, text).to_string(),
-          ) catch {
+      let spec = match source {
+        PackPath(text) => {
+          let pack = @settings.bundle_pack_path(bundle, text) catch {
             _ => {
               problems.push({
                 key: @settings.bundle_key + ".use",
@@ -1165,21 +1146,22 @@ async fn prepare(
               continue
             }
           }
-        Builtin(_) | BuiltinRuleSet(_) => source
+          file_source(
+            paths,
+            paths.of_file(pack),
+            text,
+            strict_file=false,
+            required_root=Some(base),
+          )
+        }
+        Builtin(_) | BuiltinRuleSet(_) =>
+          cli_source_spec(paths, source, base, openspec, strict_file=false)
       }
-      bundle_specs.push(
-        cli_source_spec(
-          host,
-          source,
-          base,
-          openspec,
-          strict_file=false,
-          required_root=Some(base),
-        ),
-      )
+      bundle_specs.push(spec)
     }
     let (root_sources, sources, cli_sources) = load_cli_plan_sources(
       host,
+      paths,
       root_specs,
       bundle.label(),
       bundle_specs,
@@ -1250,6 +1232,7 @@ async fn prepare(
   }
   let extensions = run_extensions(
     host,
+    paths,
     loaded.config,
     loaded.config_settings,
     used,
@@ -1258,7 +1241,7 @@ async fn prepare(
   for draft in split {
     groups.push((draft.bundles, merge_draft(draft, extensions.source())))
   }
-  { loaded, groups, problems, extension_warnings: extensions.warnings, }
+  { paths, loaded, groups, problems, extension_warnings: extensions.warnings, }
 }
 
 ///|
@@ -1268,7 +1251,9 @@ async fn kb_validate(
   request : @request.ValidateRequest,
 ) -> Outcome {
   let out = Writer::new(request.format)
-  let { loaded, groups, problems, extension_warnings, } = prepare(host, request) catch {
+  let { paths, loaded, groups, problems, extension_warnings, } = prepare(
+    host, request,
+  ) catch {
     stop => return out.stop(stop)
   }
   out.warn(extension_warnings, host.search_place())
@@ -1294,7 +1279,7 @@ async fn kb_validate(
   }
   let all = @okf.Report::merge(reports)
   // The target set: the targets, the select filters, then related documents.
-  let (keys, missing) = target_keys(loaded)
+  let (keys, missing) = target_keys(loaded, paths)
   let selected = keys.filter(key => {
     guard knowledge.document(key) is Some(doc) &&
       knowledge.bundles().iter().find_first(b => b.label() == key.bundle)
@@ -1324,12 +1309,12 @@ async fn kb_validate(
       Finding({
         severity: f.severity,
         rule: f.rule,
-        subject: subject_of(f.subject),
+        subject: subject_of(paths, f.subject),
         line: f.line,
         message: f.message,
         hint: f.hint,
       }),
-      finding_text(knowledge, host.working_dir, f),
+      finding_text(knowledge, paths, f),
     )
   }
   let count = (severity : @okf.Severity) => {

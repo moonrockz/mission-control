@@ -134,9 +134,15 @@ fn Writer::stderr_record(
 ///|
 /// A failure after the command started: an `error` record as the last JSONL
 /// line, and a message.
-fn Writer::fail(self : Writer, message : String, path? : String) -> Outcome {
+fn Writer::fail(
+  self : Writer,
+  message : String,
+  path? : String,
+  record? : String,
+) -> Outcome {
   self.logger.error("{Failure}", [message])
   if self.format is Jsonl {
+    let message = record.unwrap_or(message)
     self.lines.push(
       Stdout(@output.Line::Line(Error({ message, path, })).to_text()),
     )
