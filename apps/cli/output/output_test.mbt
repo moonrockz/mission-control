@@ -437,6 +437,58 @@ test "a project or workspace line with a value that breaks a rule is refused" {
 }
 
 ///|
+/// Release v0.14.0 writes these record types on the line 0.1 (design REC-10).
+/// The reader refuses a line of that line in the old form and in the wrapper
+/// form, before it reads a field.
+test "a delivery or product line of the line 0.1 is refused" {
+  for
+    item in [
+      (
+        (
+          #|{"v":"0.1.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"extensions-wave-a","kind":"campaign","health":"off_plan","branch":"campaign/extensions-wave-a","tasks":[{"change":"add-a","ticked":4,"total":100},{"change":"add-b","ticked":3,"total":28}],"size":{"commits":12,"requirement_lines":400,"delivery_lines":900,"commits_after_delivery":6,"requirement_lines_after_delivery":237},"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":{"state":"open","number":121,"title":"Extensions wave A","draft":true,"url":"https://github.com/acme/payments/pull/121"}}}
+        ),
+        @output.RecordType::DeliveryRunType,
+      ),
+      (
+        (
+          #|{"v":"0.1.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"add-factory-situation-ledger","kind":"Change","health":"Stuck","tasks":[{"change":"add-factory-situation-ledger","ticked":13,"total":13}],"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":{"Unknown":"gh is not installed"}}}
+        ),
+        DeliveryRunType,
+      ),
+      (
+        (
+          #|{"v":"0.1.0","delivery.parked_run":{"project":"urn:mc:proj:docs-01234567","name":"feat/old","branch":"feat/old","last_commit_at":"2026-11-27T10:00:00.000Z","reason":"merged","merged_pull_request":96}}
+        ),
+        DeliveryParkedRunType,
+      ),
+      (
+        (
+          #|{"v":"0.1.0","delivery.parked_run":{"project":"urn:mc:proj:docs-01234567","name":"feat/old","branch":"feat/old","last_commit_at":"2026-11-27T10:00:00.000Z","reason":{"Merged":96}}}
+        ),
+        DeliveryParkedRunType,
+      ),
+      (
+        (
+          #|{"v":"0.1.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"component","title":"payments-api","description":"","bundle_label":"kb/pay","document_path":"/component.md","member_products":[],"attributes":[],"charter":{"status":"missing"},"requirements":[],"connections":[],"components":[],"problem_count":0}}
+        ),
+        ProductType,
+      ),
+      (
+        (
+          #|{"v":"0.1.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Component","title":"payments-api","description":"","bundle_label":"kb/pay","document_path":"/component.md","member_products":[],"attributes":[],"charter":"Missing","requirements":[],"connections":[],"components":[],"problem_count":0}}
+        ),
+        ProductType,
+      ),
+    ] {
+    let (text, record_type) = item
+    assert_eq(
+      refusal(text),
+      Some(UnsupportedVersion(record_type, version("0.1.0"))),
+    )
+  }
+}
+
+///|
 test "the text of a time is RFC 3339 in UTC" {
   for
     item in [
@@ -462,7 +514,11 @@ test "a written line reads back as the same line" {
 test "every record type is at its version" {
   for t in @output.record_types {
     let expected = match t {
-      ProjectType | WorkspaceType => "0.2.0"
+      ProjectType
+      | WorkspaceType
+      | DeliveryRunType
+      | DeliveryParkedRunType
+      | ProductType => "0.2.0"
       WorkspaceSourceType | WorkspaceSourceProblemType => "0.3.0"
       _ => "0.1.0"
     }
@@ -709,7 +765,7 @@ test "the lines of the run list command" {
   inspect(
     text(open),
     content=(
-      #|{"v":"0.1.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"extensions-wave-a","kind":"Campaign","health":"OffPlan","branch":"campaign/extensions-wave-a","tasks":[{"change":"add-a","ticked":4,"total":100},{"change":"add-b","ticked":3,"total":28}],"size":{"commits":12,"requirement_lines":400,"delivery_lines":900,"commits_after_delivery":6,"requirement_lines_after_delivery":237},"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":{"Open":{"number":121,"title":"Extensions wave A","draft":true,"url":"https://github.com/acme/payments/pull/121"}}}}
+      #|{"v":"0.2.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"extensions-wave-a","kind":"Campaign","health":"OffPlan","branch":"campaign/extensions-wave-a","tasks":[{"change":"add-a","ticked":4,"total":100},{"change":"add-b","ticked":3,"total":28}],"size":{"commits":12,"requirement_lines":400,"delivery_lines":900,"commits_after_delivery":6,"requirement_lines_after_delivery":237},"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":{"Open":{"number":121,"title":"Extensions wave A","draft":true,"url":"https://github.com/acme/payments/pull/121"}}}}
     ),
   )
   let change : @output.Record = DeliveryRun({
@@ -735,7 +791,7 @@ test "the lines of the run list command" {
   inspect(
     text(change),
     content=(
-      #|{"v":"0.1.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"add-factory-situation-ledger","kind":"Change","health":"Stuck","tasks":[{"change":"add-factory-situation-ledger","ticked":13,"total":13}],"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":{"Unknown":"gh is not installed"}}}
+      #|{"v":"0.2.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"add-factory-situation-ledger","kind":"Change","health":"Stuck","tasks":[{"change":"add-factory-situation-ledger","ticked":13,"total":13}],"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":{"Unknown":"gh is not installed"}}}
     ),
   )
   let none : @output.Record = DeliveryRun({
@@ -746,7 +802,7 @@ test "the lines of the run list command" {
   inspect(
     text(none),
     content=(
-      #|{"v":"0.1.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"extensions-wave-a","kind":"Campaign","health":"OffPlan","branch":"campaign/extensions-wave-a","tasks":[{"change":"add-a","ticked":4,"total":100},{"change":"add-b","ticked":3,"total":28}],"size":{"commits":12,"requirement_lines":400,"delivery_lines":900,"commits_after_delivery":6,"requirement_lines_after_delivery":237},"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":"NotOpen"}}
+      #|{"v":"0.2.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"extensions-wave-a","kind":"Campaign","health":"OffPlan","branch":"campaign/extensions-wave-a","tasks":[{"change":"add-a","ticked":4,"total":100},{"change":"add-b","ticked":3,"total":28}],"size":{"commits":12,"requirement_lines":400,"delivery_lines":900,"commits_after_delivery":6,"requirement_lines_after_delivery":237},"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":"NotOpen"}}
     ),
   )
   for record in [open, change, none] {
@@ -794,7 +850,7 @@ test "the lines of the parked runs of the run list command" {
   inspect(
     text(merged),
     content=(
-      #|{"v":"0.1.0","delivery.parked_run":{"project":"urn:mc:proj:docs-01234567","name":"feat/old","branch":"feat/old","last_commit_at":"2026-11-27T10:00:00.000Z","reason":{"Merged":96}}}
+      #|{"v":"0.2.0","delivery.parked_run":{"project":"urn:mc:proj:docs-01234567","name":"feat/old","branch":"feat/old","last_commit_at":"2026-11-27T10:00:00.000Z","reason":{"Merged":96}}}
     ),
   )
   let idle : @output.Record = DeliveryParkedRun({
@@ -808,7 +864,7 @@ test "the lines of the parked runs of the run list command" {
   inspect(
     text(idle),
     content=(
-      #|{"v":"0.1.0","delivery.parked_run":{"project":"urn:mc:proj:docs-01234567","name":"add-docx-format-adapter","last_commit_at":"2026-11-25T10:00:00.000Z","reason":"Idle"}}
+      #|{"v":"0.2.0","delivery.parked_run":{"project":"urn:mc:proj:docs-01234567","name":"add-docx-format-adapter","last_commit_at":"2026-11-25T10:00:00.000Z","reason":"Idle"}}
     ),
   )
   for record in [merged, idle] {
@@ -976,7 +1032,7 @@ test "a delivery.run line with a value that breaks a rule is refused" {
       ),
     ] {
     let (fields, field) = item
-    let text = "{\"v\":\"0.1.0\",\"delivery.run\":{\{base},\{fields}}}"
+    let text = "{\"v\":\"0.2.0\",\"delivery.run\":{\{base},\{fields}}}"
     guard refusal(text) is Some(InvalidField(DeliveryRunType, name, _)) else {
       fail("no refusal: \{text}")
     }
@@ -990,7 +1046,7 @@ test "a delivery.run line with a value that breaks a rule is refused" {
     size=with_size,
     pull_request=open,
   )
-  let good = "{\"v\":\"0.1.0\",\"delivery.run\":{\{base},\{good_fields}}}"
+  let good = "{\"v\":\"0.2.0\",\"delivery.run\":{\{base},\{good_fields}}}"
   guard @output.Line::parse(good).record() is DeliveryRun(record) else {
     fail("not a delivery.run record")
   }
@@ -1040,7 +1096,7 @@ test "a delivery.parked_run line with a value that breaks a rule is refused" {
       ),
     ] {
     let (fields, field) = item
-    let text = "{\"v\":\"0.1.0\",\"delivery.parked_run\":{\{base},\{fields}}}"
+    let text = "{\"v\":\"0.2.0\",\"delivery.parked_run\":{\{base},\{fields}}}"
     guard refusal(text) is Some(InvalidField(DeliveryParkedRunType, name, _)) else {
       fail("no refusal: \{text}")
     }
@@ -1059,7 +1115,7 @@ fn product_line(
   connections~ : String = "[]",
   components~ : String = "[]",
 ) -> String {
-  "{\"v\":\"0.1.0\",\"product\":{\"project\":\"urn:mc:proj:demo-01234567\",\"workspace\":\"urn:mc:ws:demo-01234567\",\"kind\":\{kind},\"title\":\"t\",\"description\":\"\",\"bundle_label\":\"kb/x\",\"document_path\":\"/p.md\"\{extra},\"member_products\":\{members},\"attributes\":[],\"charter\":\{charter},\"requirements\":[],\"connections\":\{connections},\"components\":\{components},\"problem_count\":0}}"
+  "{\"v\":\"0.2.0\",\"product\":{\"project\":\"urn:mc:proj:demo-01234567\",\"workspace\":\"urn:mc:ws:demo-01234567\",\"kind\":\{kind},\"title\":\"t\",\"description\":\"\",\"bundle_label\":\"kb/x\",\"document_path\":\"/p.md\"\{extra},\"member_products\":\{members},\"attributes\":[],\"charter\":\{charter},\"requirements\":[],\"connections\":\{connections},\"components\":\{components},\"problem_count\":0}}"
 }
 
 ///|
@@ -1171,19 +1227,19 @@ test "the product record writes the kind, the charter and the target kind in the
   assert_eq(
     @output.Line::Line(product).to_text(),
     (
-      #|{"v":"0.1.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Product","title":"Billing","description":"","bundle_label":"kb/billing","document_path":"/product.md","suite":{"title":"Office","bundle_label":"kb/office","document_path":"/suite.md"},"member_products":[],"attributes":[],"charter":{"Present":{"source":{"LinkedDocument":{"bundle_label":"kb/billing","document_path":"/charter.md"}},"title":"Billing charter","body":"Invoices."}},"requirements":[],"connections":[],"components":[],"problem_count":0}}
+      #|{"v":"0.2.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Product","title":"Billing","description":"","bundle_label":"kb/billing","document_path":"/product.md","suite":{"title":"Office","bundle_label":"kb/office","document_path":"/suite.md"},"member_products":[],"attributes":[],"charter":{"Present":{"source":{"LinkedDocument":{"bundle_label":"kb/billing","document_path":"/charter.md"}},"title":"Billing charter","body":"Invoices."}},"requirements":[],"connections":[],"components":[],"problem_count":0}}
     ),
   )
   assert_eq(
     @output.Line::Line(suite).to_text(),
     (
-      #|{"v":"0.1.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Suite","title":"Office","description":"","bundle_label":"kb/office","document_path":"/suite.md","member_products":[{"title":"Word","bundle_label":"kb/office","document_path":"/word.md"}],"attributes":[],"charter":{"Present":{"source":"InlineSection","title":"Office","body":"Charter body."}},"requirements":[],"connections":[],"components":[],"problem_count":0}}
+      #|{"v":"0.2.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Suite","title":"Office","description":"","bundle_label":"kb/office","document_path":"/suite.md","member_products":[{"title":"Word","bundle_label":"kb/office","document_path":"/word.md"}],"attributes":[],"charter":{"Present":{"source":"InlineSection","title":"Office","body":"Charter body."}},"requirements":[],"connections":[],"components":[],"problem_count":0}}
     ),
   )
   assert_eq(
     @output.Line::Line(component).to_text(),
     (
-      #|{"v":"0.1.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Component","title":"payments-api","description":"","bundle_label":"kb/pay","document_path":"/component.md","member_products":[],"attributes":[],"charter":"Missing","requirements":[],"connections":[{"target_title":"billing","target_bundle":"kb/pay","target_path":"/billing.md","target_kind":"Product","relation":"depends_on"},{"target_title":"ledger","target_bundle":"kb/pay","target_path":"/ledger.md","target_kind":"Component","relation":"depends_on"},{"target_title":"nowhere","target_bundle":"kb/pay","target_path":"/nowhere.md","target_kind":"Unresolved","relation":"depends_on"}],"components":[],"problem_count":1}}
+      #|{"v":"0.2.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Component","title":"payments-api","description":"","bundle_label":"kb/pay","document_path":"/component.md","member_products":[],"attributes":[],"charter":"Missing","requirements":[],"connections":[{"target_title":"billing","target_bundle":"kb/pay","target_path":"/billing.md","target_kind":"Product","relation":"depends_on"},{"target_title":"ledger","target_bundle":"kb/pay","target_path":"/ledger.md","target_kind":"Component","relation":"depends_on"},{"target_title":"nowhere","target_bundle":"kb/pay","target_path":"/nowhere.md","target_kind":"Unresolved","relation":"depends_on"}],"components":[],"problem_count":1}}
     ),
   )
   for record in [product, suite, component] {
@@ -1379,12 +1435,12 @@ test "Task 5.2: product record key is not reserved and round-trips through JSONL
     problem_count: @output.Count::Count(1),
   })
   let line = @output.Line::Line(rec)
-  assert_eq(line.version().to_string(), "0.1.0")
+  assert_eq(line.version().to_string(), "0.2.0")
   // The worked example of design REC-7.
   assert_eq(
     line.to_text(),
     (
-      #|{"v":"0.1.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Suite","title":"Office","description":"Suite","bundle_label":"kb/office","document_path":"/suite.md","version":"365","versioning_strategy":{"Custom":"yearly"},"lifecycle":"Active","owner":"it","member_products":[{"title":"Word","bundle_label":"kb/office","document_path":"/word.md"}],"attributes":[{"key":"x-tier","value":"enterprise"}],"charter":{"Present":{"source":"InlineSection","title":"Office","body":"Charter body.","why_it_exists":"Reason"}},"requirements":[{"title":"v1","bundle_label":"kb/office","document_path":"/reqs/v1.md","version":"1.0.0","date":"2026-12-09","status":"stable"}],"connections":[{"target_title":"Auth","target_bundle":"kb/auth","target_path":"/product.md","target_kind":"Product","relation":"calls","protocol":"HTTPS"}],"components":[{"title":"Editor","description":"UI","bundle_label":"kb/office","document_path":"/editor.md","problem_count":0,"kind":"ui","lifecycle":"Active"}],"problem_count":1}}
+      #|{"v":"0.2.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Suite","title":"Office","description":"Suite","bundle_label":"kb/office","document_path":"/suite.md","version":"365","versioning_strategy":{"Custom":"yearly"},"lifecycle":"Active","owner":"it","member_products":[{"title":"Word","bundle_label":"kb/office","document_path":"/word.md"}],"attributes":[{"key":"x-tier","value":"enterprise"}],"charter":{"Present":{"source":"InlineSection","title":"Office","body":"Charter body.","why_it_exists":"Reason"}},"requirements":[{"title":"v1","bundle_label":"kb/office","document_path":"/reqs/v1.md","version":"1.0.0","date":"2026-12-09","status":"stable"}],"connections":[{"target_title":"Auth","target_bundle":"kb/auth","target_path":"/product.md","target_kind":"Product","relation":"calls","protocol":"HTTPS"}],"components":[{"title":"Editor","description":"UI","bundle_label":"kb/office","document_path":"/editor.md","problem_count":0,"kind":"ui","lifecycle":"Active"}],"problem_count":1}}
     ),
   )
   assert_eq(@output.Line::parse(line.to_text()), line)
