@@ -23,6 +23,12 @@
   ],
   "nav": [
     {
+      "group": "Tutorials",
+      "items": [
+        "tutorials/"
+      ]
+    },
+    {
       "group": "Guides",
       "items": [
         "guides/"

@@ -23,6 +23,7 @@ This file is the map of the parts. It is the source of truth for one subject, th
 | Situation and verification ledger | Event-sourced record of reviews, findings, evidence, and non-converging loops (opt-in trial) | `pkgs/factory`, `apps/tools` (`mission-control-tools factory`), and `openspec/changes/add-factory-situation-ledger/` |
 | Git hooks | Run the checks before a commit and before a push | `lefthook.yml` |
 | CI | Runs the checks for a pull request and for `main`. `ci-ok` is the gate for a merge | `.github/workflows/`, and "CI checks" in [AGENTS.md](AGENTS.md) |
+| Tutorials | Take a user or an integrator from an empty folder to a working result. The suite runs each tutorial with the real command | `docs/tutorials/`, `tests/tutorials-acceptance` and `mise run test:tutorials` |
 | Releases | The version, the changelog and the publication | [docs/guides/release-process.md](docs/guides/release-process.md) |
 
 ## Stages of a change
@@ -145,6 +146,7 @@ A file of the factory is code for CI. A requirements pull request that also chan
 #### Releases
 
 - The release pull request is the pull request that `mise run release:prepare` opens. Add the document updates and the archives as commits on its branch. Push them, then run `mise run release:refresh`.
+- The document updates of the release pull request are the documents of the campaign as a whole, such as the highlights. For the user documentation of a change, see the user-documentation item of section 7 of the [code-review checklist](.agents/skills/code-review/SKILL.md).
 - The release pull request has the title `chore(release): vX.Y.Z`, so its contents get no line of their own in the changelog. Code that needs a line goes into an integration pull request.
 - Merge an integration pull request with a squash merge. It gives one line in the changelog for its wave. Write its title for the changelog, and name each change in the highlights of the release.
 

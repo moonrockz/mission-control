@@ -61,7 +61,12 @@ All rules in `.agents/skills/test-director/references/non-negotiables.md` apply 
 - `mise run test` excludes `tests/extension-kits-acceptance` because it requires the example modules of the guest kits.
 - Run `mise run test:extension-kits` whenever you change `kits/`, the extension contract or its readers, the extension host, or `scripts/extension-kits.mbtx`. It checks the types and runs the unit tests of each kit, builds the example extension in TypeScript and in Scala, and runs each module through the real extension host. CI runs it in the smoke tests on Linux, macOS and Windows (the job `test-extension-kits`).
 
-### 10. Declared contracts and formal proofs
+### 10. Tutorials of the docs site (`mise run test:tutorials`)
+
+- `mise run test` excludes `tests/tutorials-acceptance` because it runs the release build of the `mission-control` command and the tools of the kit tutorials.
+- Run `mise run test:tutorials` whenever you change `docs/tutorials/`, `tests/tutorials-support`, `tests/tutorials-acceptance`, `scripts/test-tutorials.mbtx`, a kit of `kits/`, or the output of a command that a tutorial runs. It runs each chain of tutorials in a new empty folder and compares the output of each command with the tutorial. The rules of a tutorial are in the section [Tutorials](../../../../docs/WRITING_FOR_THE_SITE.md#tutorials) of `docs/WRITING_FOR_THE_SITE.md`. CI runs it in the smoke tests on Linux, macOS and Windows, as a step of the job `test-extension-kits`.
+
+### 11. Declared contracts and formal proofs
 
 - When a change uses `declare` contracts or proof obligations, run the additional checks in [Compiler contracts and formal proofs](contracts-and-proofs.md). Include affected dependency contracts. These checks supplement the gate below.
 
@@ -83,7 +88,7 @@ In the campaign flow of `SOFTWARE_FACTORY.md`, this gate applies to the integrat
    ```shell
    mise run check
    ```
-   (`mise run check` executes `lint`, `validate`, `test` on all 4 targets, `test:launch` on `native` and `wasm`, `test:rego-wasm`, `test:extension-kits`, and `build`.)
+   (`mise run check` executes `lint`, `validate`, `test` on all 4 targets, `test:launch` on `native` and `wasm`, `test:rego-wasm`, `test:extension-kits`, `test:tutorials`, and `build`.)
    Do not run lint and validate separately as preliminary steps in the same uninterrupted gate. If a check fails or its relevant inputs change, correct the fault and rerun the affected checks. Record which checks passed for the resulting revision; an incomplete or failed run does not pass this gate. Existing git hooks and the `ci-ok` merge gate still apply.
 4. **Run cross-browser E2E checks when relevant:**
    ```shell

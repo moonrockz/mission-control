@@ -8,7 +8,8 @@ import {
 ----
 
 ///|
-/// Run the full local gate: lint, validate, test, test:launch, test:rego-wasm, test:extension-kits, build.
+/// Run the full local gate: lint, validate, test, test:launch, test:rego-wasm, test:extension-kits,
+/// test:tutorials, build.
 ///
 /// Usage: `mise run check`, or `moonx scripts/check.mbtx`.
 
@@ -48,7 +49,7 @@ async fn main {
   for
     task in [
       "lint", "validate", "test", "test:launch", "test:rego-wasm", "test:extension-kits",
-      "build",
+      "test:tutorials", "build",
     ] {
     println("")
     println("=== \{task} ===")

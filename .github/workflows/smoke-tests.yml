@@ -1,7 +1,7 @@
 name: Smoke tests
 
-# These tests exercise launch, the desktop app, the workspace comment files and the guest kits of
-# the extension contract on each system.
+# These tests exercise launch, the desktop app, the workspace comment files, the guest kits of the
+# extension contract and the tutorials of the docs site on each system.
 # CI calls this workflow for Linux and Windows, and again for macOS. The Release workflow calls
 # it for macOS and Windows before it publishes.
 on:
@@ -130,11 +130,12 @@ jobs:
 
   # The guest kits of the extension contract (`kits/`). The tools of two languages build the example
   # extension, and each system has its own build of each tool. The job runs the unit tests of each
-  # kit, builds the modules and runs them through the host.
+  # kit, builds the modules and runs them through the host. Then it runs the tutorials of
+  # docs/tutorials/, which use the same tools, with the real command.
   test-extension-kits:
     name: Test extension kits (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -198,6 +199,16 @@ jobs:
         run: |
           mise trust
           mise run test:extension-kits
+
+      # The task builds the native command for release and runs each chain of tutorials in a new
+      # folder.
+      - name: Run the tutorials with the real command
+        if: ${{ !cancelled() }}
+        env:
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+          MISE_LOCKFILE: '0'
+          MISE_DISABLE_TOOLS: ${{ runner.os == 'Windows' && 'http:moonbit' || '' }}
+        run: mise run test:tutorials
 
   # The desktop app has its own moon.work, so only this job sees it on macOS and Windows. The
   # job checks the types and the C files, and builds no app: with PROTON_CEF_SETUP_BOOTSTRAP the
