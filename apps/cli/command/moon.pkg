@@ -32,6 +32,8 @@ import {
   "moonrockz/mission-control-cli/output",
   "moonrockz/okf",
   "moonrockz/okf/memory",
+  "moonrockz/okf/provider",
+  "moonrockz/resource/extension",
   "moonrockz/mission-control-server/core",
   "moonrockz/mission-control-desktop" @desktop,
   "moonrockz/moon-lander-config" @config,
