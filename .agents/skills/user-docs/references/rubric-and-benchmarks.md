@@ -55,6 +55,7 @@ Every rule below appears with the **exact same ID, severity, threshold, and defa
 | `user-docs-image-missing-alt` | `error` | `10` | A Markdown image `![](...)` has empty or whitespace-only alt text (one finding per offending image) |
 | `user-docs-long-section` | `warn` | `5` | Any single section between headings has `> 500` body words (one finding per offending section) |
 | `user-docs-page-overload` | `warn` | `8` | Page exceeds `3000` body words, signaling a page that should split or progressively disclose |
+| `user-docs-ui-needs-screenshots` | `warn` | `10` | UI documentation (frontmatter `has_ui: true` or `tags` contains `ui`, or `>= 4` distinct UI orientation terms when `has_ui` is not `false`) has fewer than `1` screenshot (`< 2` when `> 1200` body words) |
 
 ### Opt-in `doc_type` rules (`rules/user-docs.yaml`)
 
@@ -79,5 +80,5 @@ A document can score 100 mechanically and still fail a real human if the content
 | **2. Time to first win** | A newcomer reaches a concrete working result quickly without wading through architecture backstory first. |
 | **3. Genre purity** | The page serves one clear reader goal (learning, task, lookup, troubleshooting, explanation, or suite routing) and links out for the rest. |
 | **4. Reader empathy & tone** | Active voice, direct "you", zero condescending filler (*"simply"*, *"just"*, *"obviously"*), and honest notes on prerequisites and limits. |
-| **5. Visual clarity** | Every diagram, screenshot, table, and callout earns its space and matches the current UI/CLI. |
+| **5. Visual clarity & UI orientation** | Every UI guide includes current orientation screenshots matching the live app (with neutral paths and descriptive alt text), and every diagram, table, and callout earns its space. |
 | **6. Suite cohesion & next steps** | Shared terms match the rest of the product suite, cross-links work, and the page ends with clear **Next steps**. |

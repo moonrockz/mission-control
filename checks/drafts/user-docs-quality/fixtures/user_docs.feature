@@ -206,3 +206,61 @@ Feature: User documentation quality scoring
     When the document is analyzed
     Then the score is 100
     And there are no findings
+
+  Scenario: UI guide without screenshots is flagged
+    Given a Markdown document "ui-guide.md" with:
+      """
+      ---
+      title: Workspace UI Guide
+      summary: Navigate the sidebar, top bar, command palette, and dialog controls.
+      ---
+      # Workspace UI Guide
+
+      Open the web UI and use the sidebar, top bar, command palette, and modal dialog to manage projects.
+
+      ## Navigation landmarks
+
+      - Use the sidebar to pick a project.
+      - Open the command palette from the top bar button.
+      """
+    When the document is analyzed
+    Then the score is 90
+    And findings include rule "user-docs-ui-needs-screenshots"
+
+  Scenario: UI guide with orientation screenshot passes
+    Given a Markdown document "ui-with-shot.md" with:
+      """
+      ---
+      title: Workspace UI Guide
+      summary: Navigate the sidebar, top bar, command palette, and dialog controls.
+      ---
+      # Workspace UI Guide
+
+      ![Mission Control workspace showing the icon strip, project sidebar, and main area](/assets/app-light.png)
+
+      Open the web UI and use the sidebar, top bar, command palette, and modal dialog to manage projects.
+
+      ## Navigation landmarks
+
+      - Use the sidebar to pick a project.
+      - Open the command palette from the top bar button.
+      """
+    When the document is analyzed
+    Then the score is 100
+    And there are no findings
+
+  Scenario: Architecture doc opts out of UI screenshot heuristic with has_ui false
+    Given a Markdown document "ui-arch.md" with:
+      """
+      ---
+      title: UI Architecture Notes
+      summary: Explains internal layout layers without guiding end-user clicks.
+      has_ui: false
+      ---
+      # UI Architecture Notes
+
+      The web UI separates the sidebar, top bar, command palette, drawer, and dialog state into pure transitions.
+      """
+    When the document is analyzed
+    Then the score is 100
+    And there are no findings

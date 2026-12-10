@@ -16,7 +16,7 @@ Keep context focused by reading only the reference files your task needs:
 | When your task involves | Read |
 | --- | --- |
 | Choosing a genre or following a page blueprint (tutorial, walkthrough, how-to guide, recipe, hint, troubleshooting, manual, FAQ, explanation, or product-suite landing page) | [references/document-types.md](references/document-types.md) |
-| Breaking up walls of text with visuals, tables, callouts, quotes, lists, headings, and approachable plain language (using ASD-STE100 as an anti-slop guardrail without sounding robotic) | [references/readability-and-structure.md](references/readability-and-structure.md) |
+| Breaking up walls of text with visuals, UI orientation screenshots, tables, callouts, quotes, lists, headings, and approachable plain language (using ASD-STE100 as an anti-slop guardrail without sounding robotic) | [references/readability-and-structure.md](references/readability-and-structure.md) |
 | Benchmark traits from top-rated docs projects, the 100-point scoring rubric (`A`–`F`), exact automated rule weights, and manual review checks | [references/rubric-and-benchmarks.md](references/rubric-and-benchmarks.md) |
 | Scoring docs with Mission Control's OKF rule pack (`rules/user-docs.yaml`), `mission-control.toml` policy root, or the draft factory check (`checks/drafts/user-docs-quality/`) | [references/mission-control-integration.md](references/mission-control-integration.md) |
 | Publishing pages to Mission Control's own Telescope docs site (`docs/`, frontmatter keys, `nav`, `api:` links, Mermaid, `layers`, `build:site`) | `docs/WRITING_FOR_THE_SITE.md` |
@@ -37,6 +37,7 @@ flowchart LR
    - Keep prose paragraphs short (2–4 sentences, `<= 100` words).
    - Never run more than `3` consecutive prose paragraphs (or `> 250` unbroken prose words) without a heading, list, table, callout, blockquote, labeled code block, diagram, or image.
    - Mix at least two distinct visual/structural elements on every page over `350` words.
+   - Include orientation screenshots in every UI guide (at least 1 screenshot on shorter UI pages, and at least 2 on UI guides over `1200` words so readers can see the main layout and key views).
    - Label every fenced code block with a language/info string and give every image descriptive alt text.
    - End guides and tutorials with clear **Next steps** links so the reader knows where to go next.
 4. **Score the page against our rules and rubric.** Run the automated checks in [references/mission-control-integration.md](references/mission-control-integration.md):

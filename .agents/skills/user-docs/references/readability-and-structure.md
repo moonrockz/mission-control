@@ -18,6 +18,7 @@ These budgets are enforced directly by `rules/user-docs.yaml` and `checks/drafts
 | **Page length** | Focused single-purpose pages | `user-docs-page-overload`: flags pages `> 3000` body words | Prevents cognitive overload; prompts splitting or progressive disclosure |
 | **Code fences** | Always specify language/info string | `user-docs-unlabeled-code-fence`: non-empty fence tag required | Enables syntax highlighting and clarifies shell vs. config vs. output |
 | **Images** | Always include descriptive alt text | `user-docs-image-missing-alt` (`error`): non-empty alt text required | Required for accessibility and clarity when images load slowly |
+| **UI orientation screenshots** | Show the workspace layout and key screens | `user-docs-ui-needs-screenshots`: UI pages need `>= 1` screenshot (`>= 2` when `> 1200` body words) | Orients readers visually in the UI instead of describing layouts in text alone |
 
 ---
 
@@ -48,6 +49,20 @@ Use callouts selectively so they keep their visual weight:
 
 > [!WARNING]
 > **Do not stack callouts back-to-back** and never hide mandatory step instructions inside a callout. If everything is highlighted, nothing stands out.
+
+## UI screenshots and visual orientation
+
+Text alone rarely orients a reader in a graphical interface. Whenever a page documents a web app, desktop app, sidebar, panel, dialog, or interactive screen, **show the UI early and often**:
+
+1. **Lead with an orientation screenshot:** Near the top of a UI guide, show the full workspace with neutral example data so the reader immediately maps names like *strip*, *sidebar*, *top bar*, and *main area* to what is on their screen.
+2. **Pair major views and workflows with focused screenshots:** On UI guides over `1200` words, include at least two screenshots — one full-workspace overview plus cropped shots for key dialogs, tabs, or drawers so labels remain legible without squinting.
+3. **Keep captures clean and reproducible:**
+   - Use realistic example projects and neutral paths (never personal usernames or private local paths).
+   - Capture at `2x` HiDPI (for example, `960x560` viewport rendered at `1920x1120` for full-app orientation shots).
+   - Keep screenshots legible in both light and dark documentation themes (pair light/dark captures where the site supports theme switching, or use clean borders).
+   - Script captures with Playwright or a headless browser against deterministic fixtures whenever possible so screenshots can be refreshed cleanly as the UI evolves.
+4. **Write descriptive alt text:** Describe the visible view and key landmarks (for example, `![Mission Control workspace showing the left icon strip, project sidebar, and Knowledge Scoring tab](/assets/screenshots/knowledge-scoring.png)`), never generic names like `screenshot.png`.
+5. **Opt out explicitly when needed:** For an architecture or reference page that discusses UI internals without guiding users through screens, set `has_ui: false` in frontmatter to suppress the UI screenshot heuristic.
 
 ### Before and after: breaking a wall of text
 

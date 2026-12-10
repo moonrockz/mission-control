@@ -214,6 +214,12 @@ test "user-docs pack evaluates 543-line docs/guides/web-ui.md without Rego budge
       label="flags 4749-word web-ui.md as page-overload",
     )
     .to_equal(true)
+    s
+    .expect(
+      user_doc_rules.contains("user-docs-ui-needs-screenshots"),
+      label="flags web-ui.md as missing UI orientation screenshots",
+    )
+    .to_equal(true)
     s.expect(score_text(card.outcome) is Some(_)).to_equal(true)
   })
 }

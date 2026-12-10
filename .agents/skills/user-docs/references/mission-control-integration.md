@@ -52,6 +52,7 @@ mission-control kb validate docs-kb --format jsonl
 - Docs migrated from Telescope or static site generators often use `title` + `summary`.
 - `rules/user-docs.yaml` accepts **either** `summary` or `description` for `user-docs-missing-orientation` and registers `summary` and `doc_type` in `vocabulary:` so neither triggers `frontmatter-unknown-key`.
 - Add optional `doc_type:` (`tutorial`, `walkthrough`, `how-to`, `recipe`, `reference`, `manual`, `explanation`, `troubleshooting`, `faq`, `overview`, `suite-index`) to opt into genre-specific checks.
+- Set `has_ui: true` to explicitly require UI orientation screenshots on a page, or `has_ui: false` to opt a non-UI architectural discussion out of the UI screenshot heuristic.
 
 > [!NOTE]
 > Embedded Rego checks in `rules/user-docs.yaml` inspect `input.document.body` (which omits frontmatter), so they intentionally omit file line numbers and include heading/snippet context in each message and hint instead.
@@ -98,3 +99,4 @@ mise exec -- moonx checks/drafts/user-docs-quality/check.mbtx --path docs --json
 | `user-docs-image-missing-alt` | Describe what the image shows inside `![Description here](path.png)` |
 | `user-docs-long-section` | Add `###` subheadings inside sections longer than 500 words |
 | `user-docs-page-overload` | Split guides over 3,000 words into focused pages (quickstart + task guide + reference) linked together |
+| `user-docs-ui-needs-screenshots` | Add an orientation screenshot near the top (and a second focused view shot if `> 1200` words), or set `has_ui: false` for non-UI pages |

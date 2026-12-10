@@ -2,7 +2,7 @@
 
 Draft executable factory check that scores plain Markdown user documentation
 directories (such as Mission Control's Telescope `docs/` site) against the same
-ten core rules, thresholds, weights, and `A`–`F` grade bands as
+eleven core rules, thresholds, weights, and `A`–`F` grade bands as
 `rules/user-docs.yaml` and `.agents/skills/user-docs/references/rubric-and-benchmarks.md`.
 
 ## Commands

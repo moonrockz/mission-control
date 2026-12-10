@@ -35,7 +35,7 @@ A tutorial takes a newcomer by the hand to a working result in under 5–10 minu
 1. **Title & one-sentence outcome:** State what the reader will build.
 2. **Before you start (Prerequisites):** Short bulleted list with exact versions and verify commands.
 3. **Numbered steps (`1.`, `2.`, `3.` or `## Step 1: ...`):** One clear action per step, copy-pasteable code block, and **Expected output** right after each command so the reader knows they succeeded.
-4. **Checkpoint visual or diagram:** Show what the running state looks like (screenshot, ASCII/Mermaid flow, or JSON output).
+4. **Checkpoint visual or diagram:** Show what the running state looks like — include a cropped UI screenshot for graphical flows (or ASCII/Mermaid flow / JSON output for CLI flows) so the reader knows they are looking at the right screen.
 5. **What you learned & Next steps:** 2–3 links to the next tutorial, a how-to guide, or a reference page.
 
 **Avoid:** Explaining every optional flag, offering three competing ways to install in step 1, or leaving the reader unsure whether a step worked.
@@ -75,7 +75,7 @@ Assumes basic familiarity and solves one real-world goal cleanly. Headings start
 **Blueprint:**
 
 1. **Goal & prerequisites:** 2–3 bullets; skip conceptual preamble.
-2. **Ordered procedure:** Numbered steps with minimal, runnable code/config blocks.
+2. **Ordered procedure:** Numbered steps with minimal, runnable code/config blocks — and for UI tasks, include a focused screenshot showing the target panel, tab, or dialog.
 3. **Verify it works:** One command or UI check that proves success.
 4. **Variations or troubleshooting hints:** Optional short callouts or links.
 

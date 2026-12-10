@@ -6,6 +6,11 @@ description: >-
 vocabulary:
   - key: summary
     description: One-sentence page summary used in search results and previews
+  - key: has_ui
+    description: Set true to require UI orientation screenshots or false to opt out
+    values:
+      - "true"
+      - "false"
   - key: doc_type
     description: Optional user documentation genre
     values:
@@ -479,6 +484,110 @@ rules:
           }
         }
 
+  - name: user-docs-ui-needs-screenshots
+    description: UI documentation needs orientation screenshots to guide readers.
+    severity: warn
+    weight: 10
+    rego:
+      budget: 250000
+      module: |
+        package check
+
+        strip_fences(raw) := out if {
+          s0 := replace(raw, "\r\n", "\n")
+          p4b := "(?ms)^ {0,3}````+[^\\n]*\\n(?:.*?\\n)? {0,3}````+[ \\t]*$"
+          p4t := "(?ms)^ {0,3}~~~~+[^\\n]*\\n(?:.*?\\n)? {0,3}~~~~+[ \\t]*$"
+          p3b := "(?ms)^ {0,3}```[^\\n]*\\n(?:.*?\\n)? {0,3}```[ \\t]*$"
+          p3t := "(?ms)^ {0,3}~~~[^\\n]*\\n(?:.*?\\n)? {0,3}~~~[ \\t]*$"
+          s1 := regex.replace(s0, p4b, "")
+          s2 := regex.replace(s1, p4t, "")
+          s3 := regex.replace(s2, p3b, "")
+          out := regex.replace(s3, p3t, "")
+        }
+
+        cleaned := strip_fences(input.document.body)
+        lower_body := lower(cleaned)
+        no_inline := regex.replace(cleaned, "`[^`\\n]+`", "")
+
+        has_ui_flag := object.get(input.document.fields, "has_ui", null)
+
+        opt_out if {
+          has_ui_flag == false
+        }
+
+        opt_out if {
+          is_string(has_ui_flag)
+          lower(trim_space(has_ui_flag)) == "false"
+        }
+
+        explicit_ui if {
+          has_ui_flag == true
+        }
+
+        explicit_ui if {
+          is_string(has_ui_flag)
+          lower(trim_space(has_ui_flag)) == "true"
+        }
+
+        explicit_ui if {
+          some tag in input.document.tags
+          lower(trim_space(tag)) == "ui"
+        }
+
+        ui_terms := [
+          "web ui",
+          "sidebar",
+          "top bar",
+          "command palette",
+          "drawer",
+          "dialog",
+          "modal",
+          "toolbar",
+          "button",
+          "tooltip",
+          "viewport",
+          "window",
+          "strip",
+          "tab",
+        ]
+
+        matched_ui_terms := [t |
+          some t in ui_terms
+          regex.match(concat("", ["\\b", t, "\\b"]), lower_body)
+        ]
+
+        is_ui_doc if {
+          not opt_out
+          explicit_ui
+        }
+
+        is_ui_doc if {
+          not opt_out
+          count(matched_ui_terms) >= 4
+        }
+
+        words := count(regex.find_n("\\S+", cleaned, -1))
+
+        required_shots := 2 if {
+          words > 1200
+        } else := 1
+
+        md_imgs := regex.find_n("!\\[[^\\]]*\\S[^\\]]*\\]\\([^\\)]+\\)", no_inline, -1)
+        html_imgs := regex.find_n("(?i)<img\\b[^>]*>", no_inline, -1)
+        shot_count := count(md_imgs) + count(html_imgs)
+
+        deny contains res if {
+          is_ui_doc
+          shot_count < required_shots
+          res := {
+            "message": sprintf(
+              "UI guide has %d screenshot(s); need at least %d to orient readers",
+              [shot_count, required_shots],
+            ),
+            "hint": "Add an orientation screenshot near the top (and focused view shots on long guides).",
+          }
+        }
+
   - name: user-docs-invalid-doc-type
     description: Optional doc_type must use a recognized user documentation genre.
     severity: warn
@@ -654,6 +763,8 @@ tests:
         path: /broken.md
       - rule: user-docs-image-missing-alt
         path: /broken.md
+      - rule: user-docs-ui-needs-screenshots
+        path: /ui-no-shots.md
   - fixture: fixtures/user-docs/doc-types
     expect:
       - rule: user-docs-invalid-doc-type

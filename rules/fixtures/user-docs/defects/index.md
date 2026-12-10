@@ -5,3 +5,4 @@ title: Defects Fixture
 # Defects Fixture
 
 - [Broken](broken.md)
+- [UI Without Screenshots](ui-no-shots.md)

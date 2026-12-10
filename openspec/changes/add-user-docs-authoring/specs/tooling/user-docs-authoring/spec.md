@@ -34,7 +34,7 @@ The skill reference `references/rubric-and-benchmarks.md` SHALL define a 100-poi
 - **THEN** every core automated rule has the same kebab-case rule name, severity, threshold, and default weight in all three places
 
 ### Requirement: Reusable OKF user documentation rule pack
-The repository SHALL provide a reusable OKF YAML rule pack at `rules/user-docs.yaml` with self-test fixtures under `rules/fixtures/user-docs/` that defines weighted scoring rules for orientation (`title` plus `summary` or `description`), heading hierarchy, sectioning, paragraph length, unbroken prose runs, visual variety, labeled code fences, image alt text, section length, page length, and optional `doc_type` checks.
+The repository SHALL provide a reusable OKF YAML rule pack at `rules/user-docs.yaml` with self-test fixtures under `rules/fixtures/user-docs/` that defines weighted scoring rules for orientation (`title` plus `summary` or `description`), heading hierarchy, sectioning, paragraph length, unbroken prose runs, visual variety, labeled code fences, image alt text, section length, page length, UI orientation screenshots, and optional `doc_type` checks.
 
 #### Scenario: Rule pack parses and passes its self-tests
 - **WHEN** a contributor runs `mission-control kb rules check rules/user-docs.yaml` and `mission-control kb rules test rules/user-docs.yaml`

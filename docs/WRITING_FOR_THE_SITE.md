@@ -51,6 +51,22 @@ theme, with the same content. They have 1920 by 1120 pixels, from a page of 960 
 560 pixels. Make both again when the UI changes much. Use example projects and
 neutral paths, not your own.
 
+### Screenshots in documentation pages
+
+Pages that guide users through the web UI or desktop app should include
+orientation screenshots so readers can orient themselves quickly on screen.
+
+- Store shared screenshots under `site/assets/screenshots/` and embed them with
+  `![Descriptive alt text](/assets/screenshots/example.png)`. Telescope adds the
+  active site base path automatically and checks the file during `check:site`.
+- Or place page-specific images beside the Markdown page (for example
+  `docs/guides/images/example.png`, **never** under `docs/assets/`, which
+  `site/site.json` excludes) and link them with a relative path so they render
+  on both GitHub and the site.
+- Use example projects, neutral paths, `2x` HiDPI captures (such as `960x560`
+  rendered at `1920x1120`), and descriptive alt text. Refresh screenshots when
+  the documented UI changes.
+
 For the API index only, use `mission-control-route://api-index` until Telescope
 accepts `/api/` in content-link resolution. The native compatibility pass turns
 that marker into the active tree's `/api/` link and checks the generated target.

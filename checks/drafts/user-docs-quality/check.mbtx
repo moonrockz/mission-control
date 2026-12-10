@@ -256,7 +256,7 @@ fn Grade::label(self : Grade) -> String {
 }
 
 ///|
-/// The ten canonical core rules shared with `rules/user-docs.yaml`.
+/// The eleven canonical core rules shared with `rules/user-docs.yaml`.
 #derive(Eq, Debug)
 enum RuleId {
   MissingOrientation
@@ -269,6 +269,7 @@ enum RuleId {
   ImageMissingAlt
   LongSection
   PageOverload
+  UiNeedsScreenshots
 }
 
 ///|
@@ -284,6 +285,7 @@ fn all_core_rules() -> Array[RuleId] {
     ImageMissingAlt,
     LongSection,
     PageOverload,
+    UiNeedsScreenshots,
   ]
 }
 
@@ -300,6 +302,7 @@ fn RuleId::name(self : RuleId) -> String {
     ImageMissingAlt => "user-docs-image-missing-alt"
     LongSection => "user-docs-long-section"
     PageOverload => "user-docs-page-overload"
+    UiNeedsScreenshots => "user-docs-ui-needs-screenshots"
   }
 }
 
@@ -324,6 +327,7 @@ fn RuleId::weight(self : RuleId) -> Int32 {
     ImageMissingAlt => 10
     LongSection => 5
     PageOverload => 8
+    UiNeedsScreenshots => 10
   }
 }
 
@@ -706,12 +710,23 @@ fn is_standalone_image_line(line : StringView) -> Bool {
 }
 
 ///|
+/// Explicit UI screenshot classification flag from frontmatter `has_ui`.
+#derive(Eq, Debug)
+enum UiFlag {
+  Unset
+  ExplicitTrue
+  ExplicitFalse
+}
+
+///|
 enum FrontmatterResult {
   NoFrontmatter
   HasFrontmatter(
     body_start_idx~ : Int32,
     has_title~ : Bool,
     has_summary_or_desc~ : Bool,
+    ui_flag~ : UiFlag,
+    has_ui_tag~ : Bool,
   )
 }
 
@@ -730,6 +745,8 @@ fn parse_frontmatter(lines : Array[StringView]) -> FrontmatterResult {
   guard end_idx > 0 else { return NoFrontmatter }
   let mut has_title = false
   let mut has_summary_or_desc = false
+  let mut ui_flag = UiFlag::Unset
+  let mut has_ui_tag = false
   let mut i = 1
   while i < end_idx {
     let line = lines[i]
@@ -766,12 +783,184 @@ fn parse_frontmatter(lines : Array[StringView]) -> FrontmatterResult {
           has_title = true
         } else if (key == "summary" || key == "description") && non_empty {
           has_summary_or_desc = true
+        } else if key == "has_ui" {
+          let unquoted = lower_val.trim(chars="\"'")
+          if unquoted == "true" {
+            ui_flag = ExplicitTrue
+          } else if unquoted == "false" {
+            ui_flag = ExplicitFalse
+          }
+        } else if key == "tags" {
+          if lower_val.has_prefix("[") && lower_val.has_suffix("]") {
+            let inner = lower_val[1:lower_val.length() - 1]
+            for raw_tag in inner.split(",") {
+              if raw_tag.trim(chars=" \t\"'") == "ui" {
+                has_ui_tag = true
+              }
+            }
+          } else if val.is_empty() {
+            let mut j = i + 1
+            while j < end_idx &&
+                  (lines[j].has_prefix(" ") || lines[j].has_prefix("\t")) {
+              let item = lines[j].trim()
+              if item.has_prefix("- ") {
+                if item[2:].trim(chars=" \t\"'").to_lower() == "ui" {
+                  has_ui_tag = true
+                }
+              }
+              j += 1
+            }
+          }
         }
       }
     }
     i += 1
   }
-  HasFrontmatter(body_start_idx=end_idx + 1, has_title~, has_summary_or_desc~)
+  HasFrontmatter(
+    body_start_idx=end_idx + 1,
+    has_title~,
+    has_summary_or_desc~,
+    ui_flag~,
+    has_ui_tag~,
+  )
+}
+
+///|
+fn is_word_char(c : UInt16) -> Bool {
+  (c >= 'a' && c <= 'z') ||
+  (c >= 'A' && c <= 'Z') ||
+  (c >= '0' && c <= '9') ||
+  c == '_'
+}
+
+///|
+/// Whole-word case-insensitive substring check matching `\b<term>\b`.
+fn contains_whole_word(lower_haystack : String, term : String) -> Bool {
+  let hlen = lower_haystack.length()
+  let tlen = term.length()
+  guard tlen > 0 && tlen <= hlen else { return false }
+  let mut pos = 0
+  while pos + tlen <= hlen {
+    guard lower_haystack[pos:].find(term) is Some(rel) else { return false }
+    let idx = pos + rel
+    let left_ok = idx == 0 ||
+      !is_word_char(lower_haystack.code_unit_at(idx - 1))
+    let end = idx + tlen
+    let right_ok = end == hlen ||
+      !is_word_char(lower_haystack.code_unit_at(end))
+    if left_ok && right_ok {
+      return true
+    }
+    pos = idx + 1
+  }
+  false
+}
+
+///|
+fn ui_orientation_terms() -> Array[String] {
+  [
+    "web ui", "sidebar", "top bar", "command palette", "drawer", "dialog", "modal",
+    "toolbar", "button", "tooltip", "viewport", "window", "strip", "tab",
+  ]
+}
+
+///|
+/// Strips inline code spans delimited by backticks from a single non-fence line.
+fn strip_inline_code(line : StringView) -> String {
+  let buf = StringBuilder()
+  let len = line.length()
+  let mut i = 0
+  while i < len {
+    if line.code_unit_at(i) == '`' {
+      let mut tick_len = 0
+      while i + tick_len < len && line.code_unit_at(i + tick_len) == '`' {
+        tick_len += 1
+      }
+      let mut j = i + tick_len
+      let mut closed = false
+      while j < len {
+        if line.code_unit_at(j) == '`' {
+          let mut close_len = 0
+          while j + close_len < len && line.code_unit_at(j + close_len) == '`' {
+            close_len += 1
+          }
+          if close_len == tick_len {
+            i = j + close_len
+            closed = true
+            break
+          }
+          j += close_len
+        } else {
+          j += 1
+        }
+      }
+      if !closed {
+        buf.write_stringview(line[i:i + tick_len])
+        i += tick_len
+      }
+      continue
+    }
+    buf.write_stringview(line[i:i + 1])
+    i += 1
+  }
+  buf.to_string()
+}
+
+///|
+/// Counts `<img ...>` HTML tags outside inline code spans on a single line.
+fn count_html_img_tags(line : StringView) -> Int32 {
+  let clean = strip_inline_code(line).to_lower()
+  let len = clean.length()
+  let mut count = 0
+  let mut pos = 0
+  while pos + 4 < len {
+    guard clean[pos:].find("<img") is Some(rel) else { break }
+    let idx = pos + rel
+    let after = idx + 4
+    let boundary_ok = after < len && !is_word_char(clean.code_unit_at(after))
+    if boundary_ok {
+      if clean[after:].find(">") is Some(close_rel) {
+        count += 1
+        pos = after + close_rel + 1
+        continue
+      }
+    }
+    pos = idx + 1
+  }
+  count
+}
+
+///|
+fn count_valid_md_images(line : StringView) -> Int32 {
+  let clean = strip_inline_code(line)
+  let len = clean.length()
+  let mut count = 0
+  let mut i = 0
+  while i + 4 < len {
+    if clean.code_unit_at(i) == '!' && clean.code_unit_at(i + 1) == '[' {
+      let mut j = i + 2
+      while j < len && clean.code_unit_at(j) != ']' {
+        j += 1
+      }
+      if j + 2 < len &&
+        clean.code_unit_at(j) == ']' &&
+        clean.code_unit_at(j + 1) == '(' {
+        let mut k = j + 2
+        while k < len && clean.code_unit_at(k) != ')' {
+          k += 1
+        }
+        if k < len && clean.code_unit_at(k) == ')' {
+          if !clean[i + 2:j].trim().is_empty() {
+            count += 1
+          }
+          i = k + 1
+          continue
+        }
+      }
+    }
+    i += 1
+  }
+  count
 }
 
 ///|
@@ -843,6 +1032,8 @@ fn analyze_document(path : TargetPath, raw : String) -> DocReport {
   let mut run_start_line = 0
 
   let visual_kinds : Array[VisualKind] = []
+  let non_fence_lines : Array[String] = []
+  let mut screenshot_count = 0
 
   fn flush_para() -> Unit {
     if in_para {
@@ -937,9 +1128,12 @@ fn analyze_document(path : TargetPath, raw : String) -> DocReport {
 
     let line_words = count_words(line)
     body_words += line_words
+    non_fence_lines.push(line.to_owned())
 
     let (has_img, bad_imgs) = scan_images_on_line(line)
-    if has_img {
+    let html_imgs = count_html_img_tags(line)
+    screenshot_count += count_valid_md_images(line) + html_imgs
+    if has_img || html_imgs > 0 {
       add_visual_kind(visual_kinds, Image)
     }
     for bad in bad_imgs {
@@ -1090,6 +1284,41 @@ fn analyze_document(path : TargetPath, raw : String) -> DocReport {
         "Split into focused pages (quickstart, how-to, reference) and link them.",
       ),
     )
+  }
+
+  let (ui_flag, has_ui_tag) = match fm {
+    NoFrontmatter => (UiFlag::Unset, false)
+    HasFrontmatter(ui_flag~, has_ui_tag~, ..) => (ui_flag, has_ui_tag)
+  }
+  let is_ui_doc = match ui_flag {
+    ExplicitFalse => false
+    ExplicitTrue => true
+    Unset =>
+      if has_ui_tag {
+        true
+      } else {
+        let lower_body = non_fence_lines.join("\n").to_lower()
+        let mut matched = 0
+        for term in ui_orientation_terms() {
+          if contains_whole_word(lower_body, term) {
+            matched += 1
+          }
+        }
+        matched >= 4
+      }
+  }
+  if is_ui_doc {
+    let required_shots = if body_words > 1200 { 2 } else { 1 }
+    if screenshot_count < required_shots {
+      findings.push(
+        Finding(
+          UiNeedsScreenshots,
+          body_start + 1,
+          "UI guide has \{screenshot_count} screenshot(s); need at least \{required_shots} to orient readers",
+          "Add an orientation screenshot near the top (and focused view shots on long guides).",
+        ),
+      )
+    }
   }
 
   let mut deducted = 0

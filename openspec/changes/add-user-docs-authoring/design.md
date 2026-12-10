@@ -65,7 +65,7 @@ Both engines use the same definitions so scores agree on identical Markdown inpu
 
 #### Shared core rules
 
-The ten core rules apply to every user documentation page (both OKF concepts and plain Markdown pages):
+The eleven core rules apply to every user documentation page (both OKF concepts and plain Markdown pages):
 
 | Rule ID | Severity | Weight | Trigger condition (outside fenced code blocks unless noted) |
 | --- | --- | --- | --- |
@@ -79,14 +79,16 @@ The ten core rules apply to every user documentation page (both OKF concepts and
 | `user-docs-image-missing-alt` | `error` | `10` | A Markdown image `![](...)` has empty or whitespace-only alt text (one finding per offending image) |
 | `user-docs-long-section` | `warn` | `5` | Any single section between headings has more than `500` body words (one finding per offending section) |
 | `user-docs-page-overload` | `warn` | `8` | Page exceeds `3000` body words, signaling a page that should split or progressively disclose |
+| `user-docs-ui-needs-screenshots` | `warn` | `10` | UI documentation (`has_ui: true` or `tags` includes `ui`, or `>= 4` distinct UI orientation terms when `has_ui` is not `false`) has fewer than `1` screenshot (`< 2` when `> 1200` body words) |
 
 Scoring follows `openspec/specs/okf/scoring/spec.md`: each document starts at `100`, subtracts the weight of each finding on that document (clamped at `0`), and containers (directories) take the arithmetic mean rounded half-away-from-zero to two decimal places. Grade bands are `A` ≥ 90, `B` ≥ 80, `C` ≥ 70, `D` ≥ 60, and `F` < 60.
 
 #### Opt-in `doc_type` vocabulary and rules (`rules/user-docs.yaml`)
 
-`rules/user-docs.yaml` declares two vocabulary keys:
+`rules/user-docs.yaml` declares three vocabulary keys:
 
 - `summary`: one-sentence page summary (so Telescope-style OKF concepts with `summary:` do not trigger `frontmatter-unknown-key`, while standard OKF concepts with `description:` remain equally valid).
+- `has_ui`: optional boolean (`true` / `false`) to explicitly opt a page into or out of `user-docs-ui-needs-screenshots`.
 - `doc_type`: optional documentation genre (`tutorial`, `walkthrough`, `how-to`, `recipe`, `reference`, `manual`, `explanation`, `troubleshooting`, `faq`, `overview`, `suite-index`).
 
 Four opt-in rules activate only when a document sets `doc_type` (using native `field`/`one-of`, single-value `select:`, or an explicit Rego guard on `input.document.fields.doc_type`, because `moonrockz/okf/packs` `select:` accepts scalar strings only):

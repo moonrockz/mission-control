@@ -14,7 +14,7 @@
 
 ## 3. Reusable OKF rule pack, fixtures, and PolicyRoot scoring tests
 
-- [x] 3.1 Create `rules/user-docs.yaml` with `summary` and `doc_type` vocabulary, the ten core weighted scoring rules using Pike-VM `regex.replace` fence normalization (omitting shifted body line numbers), the four opt-in `doc_type` rules, and `tests:` entries, plus positive and defect fixture bundles under `rules/fixtures/user-docs/`.
+- [x] 3.1 Create `rules/user-docs.yaml` with `summary`, `has_ui`, and `doc_type` vocabulary, the eleven core weighted scoring rules (including `user-docs-ui-needs-screenshots`) using Pike-VM `regex.replace` fence normalization (omitting shifted body line numbers), the four opt-in `doc_type` rules, and `tests:` entries, plus positive and defect fixture bundles under `rules/fixtures/user-docs/`.
 - [x] 3.2 Verify `rules/user-docs.yaml` with `mise run lint:yaml`, `mise exec -- moon run -q apps/cli -- kb rules check rules/user-docs.yaml`, `mise exec -- moon run -q apps/cli -- kb rules test rules/user-docs.yaml`, and `kb validate` on a 500+ line concept fixture with zero `BudgetExceeded` or Rego evaluation errors (closes adversarial P0-1, P1-1, P1-2).
 - [x] 3.3 Add `tests/okf-acceptance/user_docs_pack_wbtest.mbt` verifying `rules/user-docs.yaml` loaded as a `PolicyRoot` via `@packs.RulePlan::merge` and scored via `@scoring.score_resource` / `@scoring.score_container` on clean (`title` + `description` and `title` + `summary`), wall-of-text, `doc_type`, and 543-line `docs/guides/web-ui.md` fixtures (closes adversarial P0-1, P1-1, P1-3, P2-1); verify `mise exec -- moon test tests/okf-acceptance --deny-warn --target js` and `--target native` pass.
 
