@@ -46,6 +46,58 @@ priv struct Inputs {
   /// The time of the clock, in milliseconds since 1970.
   now : Int64
   args : Array[String]
+  /// The machine of the command.
+  machine : Machine
+}
+
+///|
+/// The machine that a command runs on: its system, its working folder, and how its folders
+/// read names.
+priv struct Machine {
+  windows : Bool
+  /// The working folder, in the form of the system.
+  working : String
+  /// True when the folders ignore the case of letters, as the folders of Windows do.
+  folding : Bool
+  /// The path of an entry that the machine lists but cannot read, in the form of the system.
+  locked : String?
+}
+
+///|
+/// A machine of Linux that works in `/w`.
+fn Machine::linux() -> Machine {
+  { windows: false, working: "/w", folding: false, locked: None, }
+}
+
+///|
+fn Machine::key(self : Machine) -> String {
+  "\{self.windows} \{self.working} \{self.folding} \{self.locked.unwrap_or("")}"
+}
+
+///|
+/// The store path of a path of a scenario on the machine. A path that starts with `w/` is
+/// in the working folder; a path with a drive or a root is absolute.
+fn Machine::store_text(self : Machine, path : String) -> String {
+  let slashed = path.replace_all(old="\\", new="/")
+  match slashed.strip_prefix("w/") {
+    Some(rest) => {
+      let working = self.working.replace_all(old="\\", new="/")
+      let base = match working.strip_prefix("/") {
+        Some(tail) => tail.to_owned()
+        None => working
+      }
+      if base == "" {
+        rest.to_owned()
+      } else {
+        "\{base}/\{rest}"
+      }
+    }
+    None =>
+      match slashed.strip_prefix("/") {
+        Some(rest) => rest.to_owned()
+        None => slashed
+      }
+  }
 }
 
 ///|
@@ -60,6 +112,7 @@ fn Inputs::key(self : Inputs) -> String {
   parts.push("\u{8}" + self.runs.unwrap_or("") + "\u{4}" + self.now.to_string())
   parts.push("\u{9}" + self.products.unwrap_or(""))
   parts.push("\u{3}" + self.args.join("\u{4}"))
+  parts.push("\u{a}" + self.machine.key())
   parts.join("\u{5}")
 }
 
@@ -74,7 +127,10 @@ struct CliWorld {
   mut products : String?
   mut now : Int64
   mut outcome : @command.Outcome?
+  /// The outcome of the run before the last run of the scenario.
+  mut previous : @command.Outcome?
   mut effects : Effects?
+  mut machine : Machine
 }
 
 ///|
@@ -88,7 +144,9 @@ fn CliWorld::CliWorld() -> CliWorld {
     products: None,
     now: 0L,
     outcome: None,
+    previous: None,
     effects: None,
+    machine: Machine::linux(),
   }
 }
 
@@ -420,16 +478,19 @@ impl @command.Launcher for AcceptanceLauncher with fn copy_to_clipboard(_, _) {
 /// of a file through the document store, and the third value is the extension host of the
 /// program, which keeps each module that it gets.
 fn host_of(inputs : Inputs) -> (@command.Host, CountingStore, CountingHost) {
+  let machine = inputs.machine
   let store = @memory.MemoryStore()
+  let double = MachineDouble::new(store, machine)
   let counting = CountingStore::{
-    inner: store,
+    inner: double,
     reads: Map([]),
     lists: Map([]),
   }
   let extension_host = CountingHost::new()
   let file_map : Map[String, String] = Map([])
   let folder_map : Map[String, Bool] = Map([("/w", true)])
-  for file in inputs.files {
+  for given in inputs.files {
+    let file = (double.stored(machine.store_text(given.0)), given.1)
     store.put(@okf.StorePath(file.0) catch { _ => panic() }, file.1)
     let abs = "/" + file.0
     file_map[abs] = file.1
@@ -452,10 +513,14 @@ fn host_of(inputs : Inputs) -> (@command.Host, CountingStore, CountingHost) {
   let stdin = inputs.stdin
   let host : @command.Host = {
     store: counting,
-    config_files: @settings.StoreFiles(store),
-    working_dir: "/w",
+    config_files: @settings.StoreFiles(double),
+    working_dir: machine.working,
     env_vars: env_map,
-    platform: Some(Linux),
+    platform: if machine.windows {
+      Some(Windows)
+    } else {
+      Some(Linux)
+    },
     read_stdin: fn() { stdin },
     clock: @okf.FixedClock(@okf.Instant::of_millis(inputs.now)),
     launcher: AcceptanceLauncher::{
@@ -526,4 +591,5 @@ impl @moonspec.World for CliWorld with fn configure(self, setup) {
   configure_classifier_steps(self, setup)
   configure_check_steps(self, setup)
   configure_rule_test_steps(self, setup)
+  configure_windows_steps(self, setup)
 }

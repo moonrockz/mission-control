@@ -72,11 +72,13 @@ fn configure_steps(world : CliWorld, setup : @moonspec.Setup) -> Unit {
       products: world.products,
       now: world.now,
       args: rest.to_owned(),
+      machine: world.machine,
     }
     let key = inputs.key()
     match phase.val {
       Record => recorded[key] = inputs
       Check => {
+        world.previous = world.outcome
         world.outcome = outcomes.get(key)
         world.effects = effects.get(key)
       }
@@ -112,7 +114,15 @@ fn configure_steps(world : CliWorld, setup : @moonspec.Setup) -> Unit {
   )
   setup.then1("standard error mentions {string}", (text : String) => {
     guard world.result() is Some(o) else { return }
-    @expect.expect(stderr_text(o).contains(text)).to_equal(true)
+    @expect.expect(stderr_text(o).contains(text), label=stderr_text(o)).to_equal(
+      true,
+    )
+  })
+  setup.then1("standard error does not mention {string}", (text : String) => {
+    guard world.result() is Some(o) else { return }
+    @expect.expect(stderr_text(o).contains(text), label=stderr_text(o)).to_equal(
+      false,
+    )
   })
   setup.then1("standard output has the line {string}", (text : String) => {
     guard world.result() is Some(o) else { return }
