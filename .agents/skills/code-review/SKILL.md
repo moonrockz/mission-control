@@ -164,6 +164,9 @@ or on ARM64.
 - Behavior, a public API or a requirement changing without an OpenSpec change,
   or code disagreeing with its spec, design or ticked tasks.
 - A ticked task in `tasks.md` whose behavior or test is missing.
+- A change that a user or an integrator sees without its guide, package guide or
+  tutorial, in the same change or in the integration pull request of its wave
+  (see [Guides and tutorials of a change](../../../SOFTWARE_FACTORY.md#guides-and-tutorials-of-a-change)).
 - Files under `.dev/` staged or committed.
 - Documentation, comments, specs or commit messages not written in ASD-STE100
   Simplified Technical English, or README examples disagreeing with the API.
