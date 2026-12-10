@@ -199,6 +199,7 @@ pub fn build_server_policy_layer(
         has_openspec = true
         sources.push(ProfileSource(openspec))
       }
+      Builtin(Product) => sources.push(ProfileSource(@product.ProductProfile()))
       BuiltinRuleSet(OpenSpecQuality) => {
         has_openspec_quality = true
         sources.push(

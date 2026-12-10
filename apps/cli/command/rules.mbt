@@ -554,7 +554,8 @@ async fn rules_test(
 ///|
 fn profile_of(profile : @request.BuiltinProfile) -> &@okf.Profile {
   match profile {
-    OpenSpec => @openspec.OpenSpecProfile::OpenSpecProfile()
+    OpenSpec => @openspec.OpenSpecProfile::OpenSpecProfile() as &@okf.Profile
+    Product => @product.ProductProfile::ProductProfile() as &@okf.Profile
   }
 }
 
@@ -563,6 +564,8 @@ fn profile_description(profile : @request.BuiltinProfile) -> String {
   match profile {
     OpenSpec =>
       "OpenSpec trees: specs, changes, requirements and the EARS check"
+    Product =>
+      "Products, product suites, components, charters, requirements and connections"
   }
 }
 

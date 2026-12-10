@@ -1,9 +1,67 @@
 ///|
+/// The origin of a named graph in the workspace Data Dictionary.
+#derive(Eq, Debug)
+pub(all) enum DictionaryGraphOrigin {
+  /// The workspace-local writable dictionary (`.mission-control/dictionary`).
+  Local
+  /// A configured mounted dictionary folder.
+  Mount
+  /// RDF files discovered inside an available knowledge bundle.
+  Bundle
+  /// Mission Control's built-in read-only intrinsic vocabulary (`urn:mc:dict:intrinsic`).
+  Intrinsic
+}
+
+///|
+/// Infers the graph origin from a graph identifier for older JSON payloads that
+/// omit `origin`.
+pub fn DictionaryGraphOrigin::infer_from_graph_id(
+  graph_id : String,
+) -> DictionaryGraphOrigin {
+  if graph_id == "urn:mc:dict:intrinsic" {
+    Intrinsic
+  } else if graph_id == "urn:mc:dict:local" {
+    Local
+  } else if graph_id.has_prefix("urn:mc:dict:mount:") {
+    Mount
+  } else {
+    Bundle
+  }
+}
+
+///|
+/// Constructor name used on the wire for `DictionaryGraphOrigin`.
+pub fn DictionaryGraphOrigin::wire_name(self : DictionaryGraphOrigin) -> String {
+  match self {
+    Local => "Local"
+    Mount => "Mount"
+    Bundle => "Bundle"
+    Intrinsic => "Intrinsic"
+  }
+}
+
+///|
+pub impl ToJson for DictionaryGraphOrigin with fn to_json(self) {
+  Json::string(self.wire_name())
+}
+
+///|
+pub impl @json.FromJson for DictionaryGraphOrigin with fn from_json(json, path) {
+  case_of_name(
+    json,
+    path,
+    [Local, Mount, Bundle, Intrinsic],
+    DictionaryGraphOrigin::wire_name,
+  )
+}
+
+///|
 /// Wire DTO for one named graph loaded into the workspace Data Dictionary.
 #derive(Eq, Debug)
 pub(all) struct WireDictionaryGraph {
   id : String
   name : String
+  origin : DictionaryGraphOrigin
   access : SourceAccess
   origin_path : String
   concept_count : Int32
@@ -14,6 +72,7 @@ pub impl ToJson for WireDictionaryGraph with fn to_json(self) {
   Json::object({
     "id": Json::string(self.id),
     "name": Json::string(self.name),
+    "origin": self.origin.to_json(),
     "access": self.access.to_json(),
     "origin_path": Json::string(self.origin_path),
     "concept_count": @json.to_json(self.concept_count),
@@ -22,9 +81,16 @@ pub impl ToJson for WireDictionaryGraph with fn to_json(self) {
 
 ///|
 pub impl @json.FromJson for WireDictionaryGraph with fn from_json(json, path) {
+  let id : String = required_field(json, path, "id")
+  let origin : DictionaryGraphOrigin = match
+    (optional_field(json, path, "origin") : DictionaryGraphOrigin?) {
+    Some(o) => o
+    None => DictionaryGraphOrigin::infer_from_graph_id(id)
+  }
   {
-    id: required_field(json, path, "id"),
+    id,
     name: required_field(json, path, "name"),
+    origin,
     access: required_field(json, path, "access"),
     origin_path: required_field(json, path, "origin_path"),
     concept_count: required_field(json, path, "concept_count"),
@@ -80,6 +146,7 @@ pub(all) struct WireDictionaryConcept {
   source_graph : String?
   graph_id : String
   graph_name : String
+  origin : DictionaryGraphOrigin
   access : SourceAccess
   pref_label : String
   definition : String
@@ -100,6 +167,7 @@ pub impl ToJson for WireDictionaryConcept with fn to_json(self) {
     "kind": self.kind.to_json(),
     "graph_id": Json::string(self.graph_id),
     "graph_name": Json::string(self.graph_name),
+    "origin": self.origin.to_json(),
     "access": self.access.to_json(),
     "pref_label": Json::string(self.pref_label),
     "definition": Json::string(self.definition),
@@ -135,12 +203,19 @@ pub impl @json.FromJson for WireDictionaryConcept with fn from_json(json, path) 
   let narrower : Array[String] = required_field(json, path, "narrower")
   let related : Array[String] = required_field(json, path, "related")
   let constraints : Array[String] = required_field(json, path, "constraints")
+  let graph_id : String = required_field(json, path, "graph_id")
+  let origin : DictionaryGraphOrigin = match
+    (optional_field(json, path, "origin") : DictionaryGraphOrigin?) {
+    Some(o) => o
+    None => DictionaryGraphOrigin::infer_from_graph_id(graph_id)
+  }
   {
     iri: required_field(json, path, "iri"),
     kind: required_field(json, path, "kind"),
     source_graph: optional_field(json, path, "source_graph"),
-    graph_id: required_field(json, path, "graph_id"),
+    graph_id,
     graph_name: required_field(json, path, "graph_name"),
+    origin,
     access: required_field(json, path, "access"),
     pref_label: required_field(json, path, "pref_label"),
     definition: required_field(json, path, "definition"),
@@ -248,6 +323,18 @@ pub impl @json.FromJson for AddDictionaryConcept with fn from_json(json, path) {
     alt_labels: ReadOnlyArray::from_array(alt_labels),
   }
 }
+
+///|
+pub extend DictionaryGraphOrigin with Eq::{not_equal, equal}
+
+///|
+pub extend DictionaryGraphOrigin with @debug.Debug::{to_repr}
+
+///|
+pub extend DictionaryGraphOrigin with ToJson::{to_json}
+
+///|
+pub extend DictionaryGraphOrigin with @json.FromJson::{from_json}
 
 ///|
 pub extend WireDictionaryGraph with Eq::{not_equal, equal}

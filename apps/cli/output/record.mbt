@@ -360,6 +360,67 @@ pub(all) struct DoctorSummaryRecord {
 }
 
 ///|
+/// Kind of a `product` JSONL record.
+#derive(Eq, Debug)
+pub(all) enum ProductRecordKind {
+  Product
+  Suite
+  Component
+}
+
+///|
+pub fn ProductRecordKind::wire_name(self : ProductRecordKind) -> String {
+  match self {
+    Product => "product"
+    Suite => "suite"
+    Component => "component"
+  }
+}
+
+///|
+/// Summary of one component declared under a product in a `product` JSONL
+/// record.
+#derive(Eq, Debug)
+pub(all) struct ProductComponentSummary {
+  title : String
+  description : String
+  bundle_label : String
+  document_path : String
+  kind : String?
+  version : String?
+  versioning_strategy : String?
+  lifecycle : String?
+  owner : String?
+  problem_count : Count
+}
+
+///|
+/// One declared product, product suite, or standalone component of a project
+/// workspace (`product` JSONL record, version `0.1.0`).
+#derive(Eq, Debug)
+pub(all) struct ProductRecord {
+  project : @app.ProjectId
+  workspace : @app.WorkspaceId
+  kind : ProductRecordKind
+  title : String
+  description : String
+  bundle_label : String
+  document_path : String
+  version : String?
+  versioning_strategy : String?
+  lifecycle : String?
+  owner : String?
+  suite : @app.ProductRef?
+  member_products : ReadOnlyArray[@app.ProductRef]
+  attributes : ReadOnlyArray[@app.ResourceAttribute]
+  charter : @app.CharterStatus
+  requirements : ReadOnlyArray[@app.ProductRequirementDoc]
+  connections : ReadOnlyArray[@app.ResourceConnection]
+  components : ReadOnlyArray[ProductComponentSummary]
+  problem_count : Count
+}
+
+///|
 /// A failure that stopped a command.
 #derive(Eq, Debug)
 pub(all) struct ErrorRecord {
@@ -394,6 +455,7 @@ pub(all) enum Record {
   DoctorSummary(DoctorSummaryRecord)
   DeliveryRun(DeliveryRunRecord)
   DeliveryParkedRun(DeliveryParkedRunRecord)
+  Product(ProductRecord)
   Error(ErrorRecord)
 }
 
@@ -422,6 +484,7 @@ pub(all) enum RecordType {
   DoctorSummaryType
   DeliveryRunType
   DeliveryParkedRunType
+  ProductType
   ErrorType
 }
 
@@ -449,6 +512,7 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   DoctorSummaryType,
   DeliveryRunType,
   DeliveryParkedRunType,
+  ProductType,
   ErrorType,
 ]
 
@@ -479,6 +543,7 @@ pub fn RecordType::key(self : RecordType) -> String {
     // command.
     DeliveryRunType => "delivery.run"
     DeliveryParkedRunType => "delivery.parked_run"
+    ProductType => "product"
     ErrorType => "error"
   }
 }
@@ -512,6 +577,7 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | DoctorSummaryType
     | DeliveryRunType
     | DeliveryParkedRunType
+    | ProductType
     | ErrorType => RecordVersion::initial()
     // Bundle sources and the discovery problems are a breaking change.
     WorkspaceSourceType | WorkspaceSourceProblemType =>
@@ -545,6 +611,7 @@ pub fn Record::record_type(self : Record) -> RecordType {
     DoctorSummary(_) => DoctorSummaryType
     DeliveryRun(_) => DeliveryRunType
     DeliveryParkedRun(_) => DeliveryParkedRunType
+    Product(_) => ProductType
     Error(_) => ErrorType
   }
 }
@@ -733,6 +800,26 @@ pub extend DeliveryRunRecord with @debug.Debug::{to_repr}
 
 ///|
 pub extend ErrorRecord with Eq::{not_equal, equal}
+
+///|
+
+///|
+pub extend ProductRecordKind with Eq::{not_equal, equal}
+
+///|
+pub extend ProductRecordKind with @debug.Debug::{to_repr}
+
+///|
+pub extend ProductComponentSummary with Eq::{not_equal, equal}
+
+///|
+pub extend ProductComponentSummary with @debug.Debug::{to_repr}
+
+///|
+pub extend ProductRecord with Eq::{not_equal, equal}
+
+///|
+pub extend ProductRecord with @debug.Debug::{to_repr}
 
 ///|
 pub extend ErrorRecord with @debug.Debug::{to_repr}

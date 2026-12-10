@@ -213,6 +213,7 @@ test "nouns list their commands in help order" {
     Noun::Project,
     Noun::Workspace,
     Noun::Run,
+    Noun::Product,
     Noun::Agent,
   ])
   assert_eq(Noun::Kb.commands().length(), 7)
@@ -388,9 +389,25 @@ test "the help nouns and single commands include run" {
   }
   for
     word in [
-      "kb", "config", "project", "workspace", "run", "web", "desktop", "status",
-      "stop", "serve", "doctor", "help", "version",
+      "kb", "config", "project", "workspace", "run", "product", "web", "desktop",
+      "status", "stop", "serve", "doctor", "help", "version",
     ] {
     assert_true(words.contains(word), msg=word)
   }
+}
+
+///|
+test "product is a noun with the verb list" {
+  let list = Command::Command("product list")
+  assert_eq(list, Product(List))
+  inspect(list.path_text(), content="product list")
+  inspect(list.proton_id(), content="mission-control.product.list")
+  assert_eq(list.noun(), Some(Noun::Product))
+  assert_eq(Noun::Product.commands(), [Product(List)])
+  inspect(Noun::Product.path_text(), content="product")
+  let (command, rest) = Command::parse(["product", "list", "billing"])
+  assert_eq(command, Product(List))
+  assert_eq(rest.iter().collect(), ["billing"])
+  assert_eq(refusal("product"), Some(MissingVerb(Product)))
+  assert_eq(refusal("product nope"), Some(UnknownCommand("product nope")))
 }

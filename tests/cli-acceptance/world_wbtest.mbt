@@ -37,6 +37,8 @@ priv struct Inputs {
   stdin : String
   /// The reply of the server to `list_runs`, as JSON text.
   runs : String?
+  /// Optional override reply of the server to `list_products`, as JSON text.
+  products : String?
   /// The time of the clock, in milliseconds since 1970.
   now : Int64
   args : Array[String]
@@ -52,6 +54,7 @@ fn Inputs::key(self : Inputs) -> String {
   parts.push("\u{7}" + self.env_vars.map(e => e.0 + "=" + e.1).join("\u{4}"))
   parts.push("\u{2}" + self.stdin)
   parts.push("\u{8}" + self.runs.unwrap_or("") + "\u{4}" + self.now.to_string())
+  parts.push("\u{9}" + self.products.unwrap_or(""))
   parts.push("\u{3}" + self.args.join("\u{4}"))
   parts.join("\u{5}")
 }
@@ -64,6 +67,7 @@ struct CliWorld {
   env_vars : Array[(String, String)]
   mut stdin : String
   mut runs : String?
+  mut products : String?
   mut now : Int64
   mut outcome : @command.Outcome?
   mut effects : Effects?
@@ -77,6 +81,7 @@ fn CliWorld::CliWorld() -> CliWorld {
     env_vars: [],
     stdin: "",
     runs: None,
+    products: None,
     now: 0L,
     outcome: None,
     effects: None,
@@ -111,6 +116,7 @@ struct AcceptanceLauncher {
   folders : Map[String, Bool]
   env_vars : ReadOnlyArray[(String, String)]
   runs : String?
+  products : String?
   /// What each `serve` gave to the server: the permit and the extension host.
   served : Array[(@core.ProjectExtensions, &@extension.ExtensionHost?)]
 }
@@ -302,6 +308,35 @@ impl @command.Launcher for AcceptanceLauncher with fn call(
         Some(text) => @json.parse(text) catch { _ => panic() }
         None => raise Refused("the scenario has no runs")
       }
+    ("list_products", { "workspace": String(ws_id), .. }) if ws_id ==
+      ws.id.to_string() =>
+      match self.products {
+        Some(text) => @json.parse(text) catch { _ => panic() }
+        None => {
+          let host_env : @core.HostEnv = {
+            platform: Linux,
+            system_config_dir: None,
+            user_config_dir: None,
+            env_vars: self.env_vars,
+          }
+          let cfg = self.run_inquiry(
+            @core.load_workspace_mounts(Some(ws.id), Some(root), host_env),
+          )
+          let composed = self.run_inquiry(
+            @core.compose_workspace_sources(
+              ws.id,
+              root,
+              @core.default_source_adapters(),
+              @core.default_mount_providers(),
+              cfg.mounts,
+              cfg.problems,
+            ),
+          )
+          self
+          .run_inquiry(@core.inspect_workspace_products(ws.id, root, composed))
+          .to_json()
+        }
+      }
     _ => raise Refused("unknown call")
   }
 }
@@ -394,6 +429,14 @@ fn host_of(inputs : Inputs) -> (@command.Host, CountingStore, CountingHost) {
     store.put(@okf.StorePath(file.0) catch { _ => panic() }, file.1)
     let abs = "/" + file.0
     file_map[abs] = file.1
+    // Register every ancestor directory of the file so in-memory folder probes
+    // (`Look` / `RealPath`) observe nested bundle folders like `/w/kb/billing`.
+    let parts = file.0.split("/").collect()
+    let mut acc = ""
+    for i in 0..<(parts.length() - 1) {
+      acc = acc + "/" + parts[i].to_owned()
+      folder_map[acc] = true
+    }
   }
   for folder in inputs.folders {
     folder_map[folder] = true
@@ -416,6 +459,7 @@ fn host_of(inputs : Inputs) -> (@command.Host, CountingStore, CountingHost) {
       folders: folder_map,
       env_vars: ReadOnlyArray::from_array(inputs.env_vars),
       runs: inputs.runs,
+      products: inputs.products,
       served: [],
     },
     desktop_app: (_, _) => {

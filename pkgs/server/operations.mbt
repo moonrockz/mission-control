@@ -377,6 +377,13 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.show_project, App::show_project),
   on(@app.list_workspaces, App::list_workspaces),
   on(@app.list_runs, App::list_runs),
+  on_analysis(
+    @app.list_products,
+    ListProducts,
+    req => req,
+    _ => Batch,
+    App::list_products,
+  ),
   on(@app.list_profiles, (app, _) => app.list_profiles()),
   on(@app.open_workspace, App::open_workspace),
   on(@app.list_workspace_sources, App::list_workspace_sources),
@@ -1008,6 +1015,17 @@ async fn App::list_workspace_knowledge(
 }
 
 ///|
+/// Composes and returns the declared products, product suites, components,
+/// charters, requirements, connections, and validation findings through
+/// `AnalysisExecutor`.
+async fn App::list_products(
+  self : App,
+  target : @app.WorkspaceRef,
+) -> @app.WorkspaceProducts raise Refusal {
+  self.analysis_executor().list_products(target)
+}
+
+///|
 async fn ensure_folder(path : String) -> Unit {
   @fs.mkdir(path, permission=0o755) catch {
     @os_error.OSError(_) as err if err.is_EEXIST() => ()
@@ -1574,9 +1592,25 @@ async fn App::save_ui_config(
         "Could not read configuration file \{target.to_string()}: \{reason}.",
       )
   }
-  let updated = match request.panels {
-    Some(panels) => @core.upsert_ui_panels_toml(existing, panels)
-    None => @core.upsert_ui_nav_panel_toml(existing, request.nav_panel)
+  let has_dictionary = match request.dictionary {
+    Some(d) => !d.is_empty()
+    None => false
+  }
+  if request.panels is None && request.nav_panel is None && !has_dictionary {
+    raise Refusal(
+      "At least one UI configuration section (`nav_panel`, `panels`, or `dictionary`) must be provided.",
+    )
+  }
+  let mut updated = existing
+  match request.panels {
+    Some(panels) => updated = @core.upsert_ui_panels_toml(updated, panels)
+    None =>
+      if request.nav_panel is Some(nav_panel) {
+        updated = @core.upsert_ui_nav_panel_toml(updated, nav_panel)
+      }
+  }
+  if request.dictionary is Some(dictionary) {
+    updated = @core.upsert_ui_dictionary_toml(updated, dictionary)
   }
   @core.validate_config_file_content(target, updated) catch {
     InvalidSyntax(message~, ..) =>

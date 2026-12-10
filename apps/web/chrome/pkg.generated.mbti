@@ -15,7 +15,7 @@ pub let delivery_parked_folder_id : String
 
 pub let delivery_parked_rows_id : String
 
-pub fn screen(@rui.SidebarScope, @state.Model, @cmd.Emit[@state.Msg], mac~ : Bool, perspective_toggle~ : @html.Html, perspective_view~ : (@app.Project) -> @ui.PerspectiveView, home_view? : @html.Html, settings_view~ : (@state.SettingsTab) -> @html.Html, agents_drawer? : @html.Html, diagram_overlay~ : @html.Html) -> @html.Html
+pub fn screen(@rui.SidebarScope, @state.Model, @cmd.Emit[@state.Msg], mac~ : Bool, perspective_toggle~ : @html.Html, perspective_view~ : (@app.Project) -> @ui.PerspectiveView, home_view? : @html.Html, products_view? : @html.Html, settings_view~ : (@state.SettingsTab) -> @html.Html, agents_drawer? : @html.Html, diagram_overlay~ : @html.Html) -> @html.Html
 
 // Errors
 

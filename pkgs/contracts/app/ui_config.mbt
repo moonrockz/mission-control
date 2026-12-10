@@ -438,6 +438,95 @@ pub impl @json.FromJson for UiConfigSourceKind with fn from_json(json, path) {
 }
 
 ///|
+/// Data Dictionary display preferences configured under `[ui.dictionary]`.
+#derive(Eq, Debug)
+pub(all) struct DictionaryDisplayConfig {
+  /// Whether Mission Control's built-in intrinsic vocabulary graph is displayed
+  /// in Knowledge → Data Dictionary and Command Palette `@` symbol search.
+  show_intrinsic : Bool
+}
+
+///|
+/// Default dictionary display preferences (`show_intrinsic = false`).
+pub fn DictionaryDisplayConfig::default() -> DictionaryDisplayConfig {
+  { show_intrinsic: false, }
+}
+
+///|
+pub impl ToJson for DictionaryDisplayConfig with fn to_json(self) {
+  Json::object({ "show_intrinsic": Json::boolean(self.show_intrinsic) })
+}
+
+///|
+pub impl @json.FromJson for DictionaryDisplayConfig with fn from_json(
+  json,
+  path,
+) {
+  { show_intrinsic: required_field(json, path, "show_intrinsic"), }
+}
+
+///|
+/// Optional Data Dictionary display overrides found in one configuration layer.
+#derive(Eq, Debug)
+pub(all) struct PartialDictionaryDisplayConfig {
+  show_intrinsic : Bool?
+}
+
+///|
+/// Empty partial dictionary display override set.
+pub fn PartialDictionaryDisplayConfig::empty() -> PartialDictionaryDisplayConfig {
+  { show_intrinsic: None, }
+}
+
+///|
+/// True when no dictionary display key is configured in this layer.
+pub fn PartialDictionaryDisplayConfig::is_empty(
+  self : PartialDictionaryDisplayConfig,
+) -> Bool {
+  self.show_intrinsic is None
+}
+
+///|
+/// Overlays any present fields from `self` on top of `base`.
+pub fn PartialDictionaryDisplayConfig::apply_to(
+  self : PartialDictionaryDisplayConfig,
+  base : DictionaryDisplayConfig,
+) -> DictionaryDisplayConfig {
+  { show_intrinsic: self.show_intrinsic.unwrap_or(base.show_intrinsic), }
+}
+
+///|
+/// Merges a higher-precedence partial override on top of `self`.
+pub fn PartialDictionaryDisplayConfig::merge(
+  self : PartialDictionaryDisplayConfig,
+  higher : PartialDictionaryDisplayConfig,
+) -> PartialDictionaryDisplayConfig {
+  {
+    show_intrinsic: match higher.show_intrinsic {
+      Some(v) => Some(v)
+      None => self.show_intrinsic
+    },
+  }
+}
+
+///|
+pub impl ToJson for PartialDictionaryDisplayConfig with fn to_json(self) {
+  let obj : Map[String, Json] = Map([])
+  if self.show_intrinsic is Some(v) {
+    obj["show_intrinsic"] = Json::boolean(v)
+  }
+  Json::object(obj)
+}
+
+///|
+pub impl @json.FromJson for PartialDictionaryDisplayConfig with fn from_json(
+  json,
+  path,
+) {
+  { show_intrinsic: optional_field(json, path, "show_intrinsic"), }
+}
+
+///|
 /// Resolved target file and currently configured value for one writable scope.
 #derive(Eq, Debug)
 pub(all) struct UiConfigScopeInfo {
@@ -448,6 +537,8 @@ pub(all) struct UiConfigScopeInfo {
   configured_nav_panel : NavPanelPlacement?
   /// Per-panel `[ui.panels]` overrides configured at this scope, if any.
   configured_panels : PartialPanelDockConfig?
+  /// Data Dictionary `[ui.dictionary]` overrides configured at this scope, if any.
+  configured_dictionary : PartialDictionaryDisplayConfig?
   /// Actual loaded file in this scope (may be `.yaml`/`.yml` or `.toml`), if any.
   active_origin : ConfigOrigin?
   /// Whether this scope currently has a resolvable write target.
@@ -469,6 +560,9 @@ pub impl ToJson for UiConfigScopeInfo with fn to_json(self) {
   if self.configured_panels is Some(panels) {
     obj["configured_panels"] = panels.to_json()
   }
+  if self.configured_dictionary is Some(dictionary) {
+    obj["configured_dictionary"] = dictionary.to_json()
+  }
   if self.active_origin is Some(origin) {
     obj["active_origin"] = origin.to_json()
   }
@@ -482,6 +576,7 @@ pub impl @json.FromJson for UiConfigScopeInfo with fn from_json(json, path) {
     target_path: optional_field(json, path, "target_path"),
     configured_nav_panel: optional_field(json, path, "configured_nav_panel"),
     configured_panels: optional_field(json, path, "configured_panels"),
+    configured_dictionary: optional_field(json, path, "configured_dictionary"),
     active_origin: optional_field(json, path, "active_origin"),
     writable: required_field(json, path, "writable"),
   }
@@ -510,47 +605,70 @@ pub impl @json.FromJson for UiConfigRequest with fn from_json(json, path) {
 }
 
 ///|
-/// Request payload for `save_ui_config`.
+/// Request payload for `save_ui_config`. Layout (`nav_panel` / `panels`) and
+/// Data Dictionary (`dictionary`) sections can be saved independently so saving
+/// `[ui.dictionary]` writes no layout keys.
 #derive(Eq, Debug)
 pub(all) struct SaveUiConfigRequest {
   /// Active workspace (required when `scope` is `LocalProject`).
   workspace : WorkspaceRef?
   /// Scope to save into (`LocalProject`, `User`, or `Global`).
   scope : UiConfigScope
-  /// Navigation panel placement value (legacy `[ui] nav_panel` compatibility).
-  nav_panel : NavPanelPlacement
-  /// Full per-panel dock placement values to persist under `[ui.panels]`.
+  /// Optional navigation panel placement value (legacy `[ui] nav_panel` compatibility).
+  nav_panel : NavPanelPlacement?
+  /// Optional full per-panel dock placement values to persist under `[ui.panels]`.
   panels : PanelDockConfig?
+  /// Optional Data Dictionary display preferences to persist under `[ui.dictionary]`.
+  dictionary : PartialDictionaryDisplayConfig?
 }
 
 ///|
 pub impl ToJson for SaveUiConfigRequest with fn to_json(self) {
-  let obj : Map[String, Json] = {
-    "scope": self.scope.to_json(),
-    "nav_panel": self.nav_panel.to_json(),
-  }
+  let obj : Map[String, Json] = { "scope": self.scope.to_json() }
   if self.workspace is Some(ws) {
     obj["workspace"] = ws.to_json()
   }
+  if self.nav_panel is Some(nav_panel) {
+    obj["nav_panel"] = nav_panel.to_json()
+  }
   if self.panels is Some(panels) {
     obj["panels"] = panels.to_json()
+  }
+  if self.dictionary is Some(dictionary) {
+    obj["dictionary"] = dictionary.to_json()
   }
   Json::object(obj)
 }
 
 ///|
 pub impl @json.FromJson for SaveUiConfigRequest with fn from_json(json, path) {
+  let nav_panel : NavPanelPlacement? = optional_field(json, path, "nav_panel")
+  let panels : PanelDockConfig? = optional_field(json, path, "panels")
+  let dictionary : PartialDictionaryDisplayConfig? = optional_field(
+    json, path, "dictionary",
+  )
+  let has_dictionary = match dictionary {
+    Some(d) => !d.is_empty()
+    None => false
+  }
+  guard nav_panel is Some(_) || panels is Some(_) || has_dictionary else {
+    raise path.error(
+      "SaveUiConfigRequest requires at least one of nav_panel, panels, or dictionary",
+    )
+  }
   {
     workspace: optional_field(json, path, "workspace"),
     scope: required_field(json, path, "scope"),
-    nav_panel: required_field(json, path, "nav_panel"),
-    panels: optional_field(json, path, "panels"),
+    nav_panel,
+    panels,
+    dictionary,
   }
 }
 
 ///|
-/// Effective UI layout configuration resolved through `moon-lander-config`
-/// conventions, together with provenance and writable scope targets.
+/// Effective UI layout and Data Dictionary configuration resolved through
+/// `moon-lander-config` conventions, together with provenance and writable
+/// scope targets.
 #derive(Eq, Debug)
 pub(all) struct WorkspaceUiConfig {
   /// Effective navigation panel placement (derived from `panels.navigation`).
@@ -559,8 +677,14 @@ pub(all) struct WorkspaceUiConfig {
   panels : PanelDockConfig
   /// Which configuration layer supplied the highest-precedence UI dock value.
   source_kind : UiConfigSourceKind
-  /// Exact file path or environment variable name that supplied the effective value.
+  /// Exact file path or environment variable name that supplied the effective dock value.
   source_origin : ConfigOrigin?
+  /// Effective Data Dictionary display preferences after full layer precedence.
+  dictionary : DictionaryDisplayConfig
+  /// Which configuration layer supplied the effective `[ui.dictionary]` value.
+  dictionary_source_kind : UiConfigSourceKind
+  /// Exact file path or environment variable name that supplied `[ui.dictionary]`.
+  dictionary_source_origin : ConfigOrigin?
   /// Per-scope status (`LocalProject`, `User`, `Global`).
   scopes : ReadOnlyArray[UiConfigScopeInfo]
   /// Any parse or invalid-value problems encountered while loading config files.
@@ -573,6 +697,8 @@ pub impl ToJson for WorkspaceUiConfig with fn to_json(self) {
     "nav_panel": self.nav_panel.to_json(),
     "panels": self.panels.to_json(),
     "source_kind": self.source_kind.to_json(),
+    "dictionary": self.dictionary.to_json(),
+    "dictionary_source_kind": self.dictionary_source_kind.to_json(),
     "scopes": Json::array(self.scopes.iter().map(s => s.to_json()).collect()),
     "problems": Json::array(
       self.problems.iter().map(p => p.to_json()).collect(),
@@ -580,6 +706,9 @@ pub impl ToJson for WorkspaceUiConfig with fn to_json(self) {
   }
   if self.source_origin is Some(origin) {
     obj["source_origin"] = origin.to_json()
+  }
+  if self.dictionary_source_origin is Some(origin) {
+    obj["dictionary_source_origin"] = origin.to_json()
   }
   Json::object(obj)
 }
@@ -597,6 +726,16 @@ pub impl @json.FromJson for WorkspaceUiConfig with fn from_json(json, path) {
         project: Secondary,
       }
   }
+  let dictionary : DictionaryDisplayConfig = match
+    (optional_field(json, path, "dictionary") : DictionaryDisplayConfig?) {
+    Some(d) => d
+    None => DictionaryDisplayConfig::default()
+  }
+  let dictionary_source_kind : UiConfigSourceKind = match
+    (optional_field(json, path, "dictionary_source_kind") : UiConfigSourceKind?) {
+    Some(k) => k
+    None => Default
+  }
   let scopes : Array[UiConfigScopeInfo] = required_field(json, path, "scopes")
   let problems : Array[SourceProblem] = required_field(json, path, "problems")
   {
@@ -604,6 +743,11 @@ pub impl @json.FromJson for WorkspaceUiConfig with fn from_json(json, path) {
     panels,
     source_kind: required_field(json, path, "source_kind"),
     source_origin: optional_field(json, path, "source_origin"),
+    dictionary,
+    dictionary_source_kind,
+    dictionary_source_origin: optional_field(
+      json, path, "dictionary_source_origin",
+    ),
     scopes: ReadOnlyArray::from_array(scopes),
     problems: ReadOnlyArray::from_array(problems),
   }
@@ -680,6 +824,30 @@ pub extend UiConfigSourceKind with ToJson::{to_json}
 
 ///|
 pub extend UiConfigSourceKind with @json.FromJson::{from_json}
+
+///|
+pub extend DictionaryDisplayConfig with Eq::{not_equal, equal}
+
+///|
+pub extend DictionaryDisplayConfig with @debug.Debug::{to_repr}
+
+///|
+pub extend DictionaryDisplayConfig with ToJson::{to_json}
+
+///|
+pub extend DictionaryDisplayConfig with @json.FromJson::{from_json}
+
+///|
+pub extend PartialDictionaryDisplayConfig with Eq::{not_equal, equal}
+
+///|
+pub extend PartialDictionaryDisplayConfig with @debug.Debug::{to_repr}
+
+///|
+pub extend PartialDictionaryDisplayConfig with ToJson::{to_json}
+
+///|
+pub extend PartialDictionaryDisplayConfig with @json.FromJson::{from_json}
 
 ///|
 pub extend UiConfigScopeInfo with Eq::{not_equal, equal}

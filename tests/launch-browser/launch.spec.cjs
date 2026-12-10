@@ -855,7 +855,7 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
   for (const name of ["Work in flight", "Action items", "Recent"]) {
     await expect(page.getByRole("region", { name })).toBeVisible();
   }
-  await page.keyboard.press("2");
+  await page.keyboard.press("7");
   await expect(page.getByRole("main").getByText("This view is not ready.")).toBeVisible();
   await page.keyboard.press("1");
   await title(page, "Home / Today");
@@ -2865,4 +2865,181 @@ test("AI Agent Sessions drawer enforces effective_allowed_mutations, reconciles 
   await drawer.locator("#mc-agent-composer-prompt").fill("Second session after reload");
   await drawer.locator('[data-agent-submit="start"]').click();
   await expect.poll(countLaunches, { timeout: 15_000 }).toBe(2);
+});
+
+test("Products strip view renders Landscape Graph, suites, component interactions, and Data Dictionary toggles intrinsic concepts", async ({ page, machine }) => {
+  const repo = path.join(machine.root, "products-ui-demo");
+  fs.mkdirSync(path.join(repo, "kb", "office", "word"), { recursive: true });
+  fs.mkdirSync(path.join(repo, "kb", "billing", "api"), { recursive: true });
+  fs.mkdirSync(path.join(repo, "kb", "billing", "ledger"), { recursive: true });
+  fs.mkdirSync(path.join(repo, "kb", "billing", "reqs"), { recursive: true });
+
+  fs.writeFileSync(
+    path.join(repo, "kb", "office", "index.md"),
+    "---\nokf_version: \"0.3\"\ntitle: Office Bundle\n---\n",
+  );
+  fs.writeFileSync(
+    path.join(repo, "kb", "office", "suite.md"),
+    [
+      "---",
+      "type: Product Suite",
+      "title: Microsoft Office",
+      "version: \"365\"",
+      "versioning_strategy: custom",
+      "lifecycle: active",
+      "owner: workplace-it",
+      "products: [/word/product.md]",
+      "x-subscription: Office 365",
+      "---",
+      "",
+      "## Charter",
+      "",
+      "Integrated office productivity suite.",
+      "",
+    ].join("\n"),
+  );
+  fs.writeFileSync(
+    path.join(repo, "kb", "office", "word", "product.md"),
+    [
+      "---",
+      "type: Product",
+      "title: Word",
+      "version: \"2024\"",
+      "lifecycle: active",
+      "---",
+      "",
+      "## Charter",
+      "",
+      "Word processing application.",
+      "",
+    ].join("\n"),
+  );
+  fs.writeFileSync(
+    path.join(repo, "kb", "billing", "index.md"),
+    "---\nokf_version: \"0.3\"\ntitle: Billing Bundle\n---\n",
+  );
+  fs.writeFileSync(
+    path.join(repo, "kb", "billing", "product.md"),
+    [
+      "---",
+      "type: Product",
+      "title: Billing",
+      "version: \"2.1.0\"",
+      "versioning_strategy: semver",
+      "lifecycle: active",
+      "owner: finance-team",
+      "---",
+      "",
+      "## Charter",
+      "",
+      "Manages customer invoicing and payment collection.",
+      "",
+    ].join("\n"),
+  );
+  fs.writeFileSync(
+    path.join(repo, "kb", "billing", "ledger", "component.md"),
+    [
+      "---",
+      "type: Component",
+      "title: Ledger",
+      "kind: service",
+      "lifecycle: active",
+      "---",
+      "",
+      "## Charter",
+      "",
+      "Stores financial journal entries.",
+      "",
+    ].join("\n"),
+  );
+  fs.writeFileSync(
+    path.join(repo, "kb", "billing", "api", "component.md"),
+    [
+      "---",
+      "type: Component",
+      "title: Billing API",
+      "kind: api",
+      "lifecycle: active",
+      "connections:",
+      "  - target: ../ledger/component.md",
+      "    relation: calls",
+      "    protocol: gRPC",
+      "    description: Writes journal entries",
+      "---",
+      "",
+      "## Charter",
+      "",
+      "Exposes billing endpoints.",
+      "",
+    ].join("\n"),
+  );
+  fs.writeFileSync(
+    path.join(repo, "kb", "billing", "reqs", "v2.md"),
+    [
+      "---",
+      "type: Requirements",
+      "title: Billing Spec v2",
+      "version: \"2.1.0\"",
+      "date: \"2026-12-09\"",
+      "---",
+      "",
+      "Must reconcile daily.",
+      "",
+    ].join("\n"),
+  );
+
+  fs.writeFileSync(path.join(repo, "mission-control.toml"), "");
+  fs.writeFileSync(path.join(repo, "mission-control.local.toml"), "");
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("products-ui-demo");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "products-ui-demo");
+
+  // 1. Open Knowledge -> Data Dictionary: intrinsic mc: concepts are hidden by default.
+  await stripItem(page, "Knowledge").click();
+  const toggleIntrinsic = page.locator("#mc-toggle-intrinsic-concepts");
+  await expect(toggleIntrinsic).toBeVisible({ timeout: 15_000 });
+  await expect(toggleIntrinsic).toContainText(/Show intrinsic \(\d+\)/);
+  await expect(page.getByRole("main")).not.toContainText("urn:mc:vocab#Product");
+
+  // Toggle Show intrinsic on -> intrinsic concepts appear and local TOML writes only [ui.dictionary].
+  await toggleIntrinsic.click();
+  await expect(page.getByRole("main")).toContainText("urn:mc:vocab#", { timeout: 15_000 });
+  const localTomlPath = path.join(repo, "mission-control.local.toml");
+  await expect.poll(() => fs.readFileSync(localTomlPath, "utf8"), { timeout: 10_000 }).toContain("show_intrinsic = true");
+  const savedToml = fs.readFileSync(localTomlPath, "utf8");
+  expect(savedToml).toContain("[ui.dictionary]");
+  expect(savedToml).toContain("show_intrinsic = true");
+  expect(savedToml).not.toContain("nav_panel");
+
+  // 2. Switch to Products strip -> Landscape Graph renders SVG + Connections table.
+  await stripItem(page, "Products").click();
+  await expect(stripItem(page, "Products")).toHaveAttribute("aria-current", "page");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { name: "Landscape Graph" })).toBeVisible({ timeout: 15_000 });
+  await expect(main.locator("img.mc-diagram-img").first()).toBeVisible();
+  await expect(main.locator("img.mc-diagram-img").first()).toHaveAttribute("src", /^data:image\/svg\+xml/);
+  await expect(main.getByRole("table", { name: "Connections" })).toContainText("gRPC");
+
+  // 3. Select Microsoft Office suite -> verifies Suite badge, version, custom attribute, and member product.
+  const sidebar = page.getByRole("complementary", { name: "Primary sidebar" });
+  await sidebar.getByRole("button", { name: /Microsoft Office/ }).click();
+  await expect(main.getByRole("heading", { name: "Microsoft Office" })).toBeVisible();
+  await expect(main).toContainText("x-subscription=Office 365");
+  await expect(main).toContainText("Member Products (1)");
+  await expect(main).toContainText("Word");
+
+  // 4. Select Billing -> inspect Overview and switch to Graph tab for component interactions.
+  await sidebar.getByRole("button", { name: /^Billing/ }).click();
+  await expect(main.getByRole("heading", { name: "Billing" })).toBeVisible();
+  await expect(main).toContainText("Billing API");
+  await expect(main).toContainText("Ledger");
+  await expect(main).toContainText("Billing Spec v2");
+
+  await page.locator("#mc-product-tab-graph").click();
+  await expect(main).toContainText("Component Interaction Graph");
+  await expect(main.locator("img.mc-diagram-img").first()).toBeVisible();
+  await expect(main.locator("img.mc-diagram-img").first()).toHaveAttribute("src", /^data:image\/svg\+xml/);
+  await expect(main.getByRole("table", { name: "Connections" })).toContainText("Writes journal entries");
 });

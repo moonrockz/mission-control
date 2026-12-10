@@ -34,7 +34,8 @@ Keep dependencies strictly downward (higher layers may import lower layers; sibl
 | 4 | `apps/web/review` | Live OpenSpec and mockup `Review` reading packet (`Structured`, `Preview`, `Source`, Concept Peek) | Pure — zero `extern "js"` |
 | 4 | `apps/web/knowledge` | Live and mockup `Knowledge` perspective (Data Dictionary, Prose Term Audit, Knowledge Base) | Pure — zero `extern "js"` |
 | 4 | `apps/web/home` | The `Today` view of Home: the four numbers, the table `Work in flight`, and the panels `Action items` and `Recent` from `@state.Model::today` | Pure — zero `extern "js"` |
-| 4 | `apps/web/settings` | Full-page `Settings` overlay (Workflow presets, Workflow Studio host container, Appearance & Branding, Mounts) | Pure — zero `extern "js"` |
+| 4 | `apps/web/products` | The `Products` strip view: pure Mermaid Landscape and Component interaction graph builders, product/suite/standalone-component detail canvas, and accessible `Connections` tables | Pure — zero `extern "js"` |
+| 4 | `apps/web/settings` | Full-page `Settings` overlay (Workflow presets, Workflow Studio host container, Appearance & Branding, Data Dictionary, Mounts) | Pure — zero `extern "js"` |
 | 4 | `apps/web/chrome` | Top bar, workspace pill, left strip, the list column of each strip item in the primary sidebar, mobile sheet, command palette, Add Project / Confirm Stop / Reconnect dialogs, floating gate inspector, status bar, ended/stopped screens | Pure — zero `extern "js"` |
 | 5 | `apps/web/connection` | Sole owner of `@signalr`, `@proton_client`, `@proton_contract`, `@proton_rabbita`, and `@http` | Imperative transport boundary |
 | 5 | `apps/web/browser` | Sole owner of browser DOM `extern "js"` adapters: startup marks (`read_page_icon_href`), `localStorage`, focus/scroll, clipboard, diagram pan/fullscreen/tab host, vertical splitter drag, keyboard shortcuts, CodeMirror Studio host, file picker, token redemption, navigation | Imperative browser boundary |

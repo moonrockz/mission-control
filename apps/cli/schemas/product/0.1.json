@@ -1,0 +1,322 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/product/0.1.json",
+  "title": "product record, version 0.1",
+  "description": "One declared product, product suite, or standalone component of a project workspace. The object under the key \"product\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "project",
+    "workspace",
+    "kind",
+    "title",
+    "description",
+    "bundle_label",
+    "document_path",
+    "member_products",
+    "attributes",
+    "charter",
+    "requirements",
+    "connections",
+    "components",
+    "problem_count"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "workspace": {
+      "description": "The deterministic URN identifier of the workspace.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "kind": {
+      "description": "Whether this record is a product, product suite, or standalone component.",
+      "type": "string",
+      "enum": [
+        "product",
+        "suite",
+        "component"
+      ],
+      "x-since": "0.1.0"
+    },
+    "title": {
+      "description": "Display title of the product, suite, or component.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "description": {
+      "description": "Short description from frontmatter, or empty when omitted.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "bundle_label": {
+      "description": "Stable bundle location key, such as kb/billing or shared:auth.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "document_path": {
+      "description": "Bundle-rooted Markdown path of the declaring document.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "version": {
+      "description": "Optional version label declared in frontmatter.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "versioning_strategy": {
+      "description": "Optional versioning strategy label (semver, calver, date, or custom).",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "lifecycle": {
+      "description": "Optional lifecycle stage label (experimental, active, deprecated, or custom).",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "owner": {
+      "description": "Optional owning team or person.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "suite": {
+      "description": "Optional parent product suite reference.",
+      "type": "object",
+      "required": [
+        "title",
+        "bundle_label",
+        "document_path"
+      ],
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "bundle_label": {
+          "type": "string"
+        },
+        "document_path": {
+          "type": "string"
+        }
+      },
+      "x-since": "0.1.0"
+    },
+    "member_products": {
+      "description": "Member products belonging to this product suite.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "title",
+          "bundle_label",
+          "document_path"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "bundle_label": {
+            "type": "string"
+          },
+          "document_path": {
+            "type": "string"
+          }
+        }
+      },
+      "x-since": "0.1.0"
+    },
+    "attributes": {
+      "description": "Open custom frontmatter attributes (including x-* keys).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "key",
+          "value"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "x-since": "0.1.0"
+    },
+    "charter": {
+      "description": "Charter availability and extracted summary.",
+      "type": "object",
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "present",
+            "missing"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "inline",
+            "linked"
+          ]
+        },
+        "document_path": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "why_it_exists": {
+          "type": "string"
+        },
+        "who_it_serves": {
+          "type": "string"
+        },
+        "what_it_does_not_do": {
+          "type": "string"
+        }
+      },
+      "x-since": "0.1.0"
+    },
+    "requirements": {
+      "description": "Requirements documents attached to this resource.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "title",
+          "bundle_label",
+          "document_path"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "bundle_label": {
+            "type": "string"
+          },
+          "document_path": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "x-since": "0.1.0"
+    },
+    "connections": {
+      "description": "Outgoing dependencies and typed connections.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "target_title",
+          "target_bundle",
+          "target_path",
+          "target_kind",
+          "relation"
+        ],
+        "properties": {
+          "target_title": {
+            "type": "string"
+          },
+          "target_bundle": {
+            "type": "string"
+          },
+          "target_path": {
+            "type": "string"
+          },
+          "target_kind": {
+            "type": "string",
+            "enum": [
+              "product",
+              "component",
+              "unresolved"
+            ]
+          },
+          "relation": {
+            "type": "string"
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
+      "x-since": "0.1.0"
+    },
+    "components": {
+      "description": "Components declared under this product or suite.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "title",
+          "description",
+          "bundle_label",
+          "document_path",
+          "problem_count"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "bundle_label": {
+            "type": "string"
+          },
+          "document_path": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "versioning_strategy": {
+            "type": "string"
+          },
+          "lifecycle": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "problem_count": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "x-since": "0.1.0"
+    },
+    "problem_count": {
+      "description": "Number of error and warning findings on this resource or its charter.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    }
+  }
+}

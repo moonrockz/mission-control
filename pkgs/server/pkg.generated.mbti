@@ -19,6 +19,10 @@ pub fn default_backends() -> @core.Backends
 
 pub fn default_derivers() -> @core.MetadataDerivers
 
+pub async fn derive_dictionary(&Machine, @core.FolderPath, @core.HostEnv) -> @app.WorkspaceDictionary noraise
+
+pub async fn derive_products(&Machine, @core.FolderPath, @core.HostEnv) -> @app.WorkspaceProducts noraise
+
 pub async fn derive_runs(&Machine, @core.FolderPath, pull_requests~ : async () -> @core.GitHubReport noraise, now~ : @app.UnixMillis, limit? : Int32) -> @app.ProjectRuns noraise
 
 pub async fn existing_folder(@core.FolderPath) -> @core.FolderPath raise Refusal

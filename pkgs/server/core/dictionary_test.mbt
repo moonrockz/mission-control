@@ -139,10 +139,15 @@ test "Local and mounted Turtle glossaries loaded together" {
     @core.inspect_workspace_dictionary(ws_id, root, sources, intent),
   )
   tree.assert_dictionary_reads()
-  assert_eq(dict.graphs.length(), 2)
+  assert_eq(dict.graphs.length(), 3)
   assert_eq(dict.graphs[0].access, ReadWrite)
+  assert_eq(dict.graphs[0].origin, Local)
   assert_eq(dict.graphs[1].access, ReadOnly)
-  assert_eq(dict.concepts.length(), 3)
+  assert_eq(dict.graphs[1].origin, Mount)
+  assert_eq(dict.graphs[2].id, "urn:mc:dict:intrinsic")
+  assert_eq(dict.graphs[2].access, ReadOnly)
+  assert_eq(dict.graphs[2].origin, Intrinsic)
+  assert_eq(workspace_concepts(dict).length(), 3)
   assert_eq(dict.findings.length(), 1)
   assert_eq(dict.findings[0].kind, "deprecated_synonym")
   assert_eq(dict.findings[0].term, "CC#")
@@ -442,8 +447,22 @@ fn repo_ws_id() -> @app.WorkspaceId raise {
 }
 
 ///|
+fn workspace_graphs(
+  dict : @app.WorkspaceDictionary,
+) -> Array[@app.WireDictionaryGraph] {
+  dict.graphs.iter().filter(g => g.origin != Intrinsic).collect()
+}
+
+///|
+fn workspace_concepts(
+  dict : @app.WorkspaceDictionary,
+) -> Array[@app.WireDictionaryConcept] {
+  dict.concepts.iter().filter(c => c.origin != Intrinsic).collect()
+}
+
+///|
 fn concept_iris(dict : @app.WorkspaceDictionary) -> Array[String] {
-  let iris = dict.concepts.iter().map(c => c.iri).collect()
+  let iris = workspace_concepts(dict).map(c => c.iri)
   iris.sort_by((a, b) => a.lexical_compare(b))
   iris
 }
@@ -489,9 +508,10 @@ test "FIBO in an OKF bundle at depth" {
   ])
   let dict = inspect_repo([Bundle(bundle)], tree)
   assert_eq(dict.problems, [])
-  assert_eq(dict.graphs.length(), 1)
+  assert_eq(workspace_graphs(dict).length(), 1)
   assert_eq(dict.graphs[0].id, bundle.id.to_string())
   assert_eq(dict.graphs[0].name, "kb/finance")
+  assert_eq(dict.graphs[0].origin, Bundle)
   assert_eq(dict.graphs[0].access, ReadOnly)
   assert_eq(dict.graphs[0].concept_count, 2)
   assert_eq(concept_iris(dict), [
@@ -522,12 +542,14 @@ test "Declared folder bundle with a dictionary" {
   let tree = DictTree([("/repo/glossary/terms.ttl", terms)])
   let dict = inspect_repo([Bundle(bundle)], tree)
   assert_eq(dict.problems, [])
-  assert_eq(dict.graphs.length(), 1)
+  assert_eq(workspace_graphs(dict).length(), 1)
   assert_eq(dict.graphs[0].name, "glossary")
   assert_eq(dict.graphs[0].access, ReadOnly)
-  assert_eq(dict.concepts.map(c => c.pref_label), ["Payment", "Refund"])
-  assert_eq(dict.concepts[0].kind, Concept)
-  assert_eq(dict.concepts[0].definition, "A transfer of money.")
+  assert_eq(workspace_concepts(dict).map(c => c.pref_label), [
+    "Payment", "Refund",
+  ])
+  assert_eq(workspace_concepts(dict)[0].kind, Concept)
+  assert_eq(workspace_concepts(dict)[0].definition, "A transfer of money.")
   tree.assert_dictionary_reads()
 }
 
@@ -557,7 +579,7 @@ test "Bundle in a knowledge base mount" {
   let tree = DictTree([("/mnt/org-kb/vocab/org.jsonld", org_jsonld)])
   let dict = inspect_repo([Mounted(Resolved(mount)), Bundle(bundle)], tree)
   assert_eq(dict.problems, [])
-  assert_eq(dict.graphs.length(), 1)
+  assert_eq(workspace_graphs(dict).length(), 1)
   assert_eq(dict.graphs[0].id, bundle.id.to_string())
   assert_eq(dict.graphs[0].name, "org-kb:.")
   assert_eq(dict.graphs[0].origin_path, "org-kb:.")
@@ -565,7 +587,7 @@ test "Bundle in a knowledge base mount" {
   assert_eq(concept_iris(dict), [
     "https://mission-control.local/files/mount/org-kb/vocab/org.jsonld#Team",
   ])
-  assert_eq(dict.concepts[0].access, ReadWrite)
+  assert_eq(workspace_concepts(dict)[0].access, ReadWrite)
   tree.assert_dictionary_reads()
 }
 
@@ -588,7 +610,7 @@ test "Bundle in a mount subfolder has no host path in its origin" {
   let tree = DictTree([("/mnt/org-kb/teams/finance/glossary.ttl", glossary_ttl)])
   let dict = inspect_repo([Mounted(Resolved(mount)), Bundle(bundle)], tree)
   assert_eq(dict.problems, [])
-  assert_eq(dict.graphs.length(), 1)
+  assert_eq(workspace_graphs(dict).length(), 1)
   assert_eq(dict.graphs[0].name, "org-kb:teams/finance")
   assert_eq(dict.graphs[0].origin_path, "org-kb:teams/finance")
 }
@@ -620,14 +642,16 @@ test "Dictionary files in subfolders and other formats" {
   ])
   let dict = inspect_repo([Mounted(Resolved(mount))], tree)
   assert_eq(dict.problems, [])
-  assert_eq(dict.graphs.length(), 1)
+  assert_eq(workspace_graphs(dict).length(), 1)
   assert_eq(dict.graphs[0].id, "urn:mc:dict:mount:pci-org")
   assert_eq(dict.graphs[0].concept_count, 2)
   assert_eq(concept_iris(dict), [
     "https://org.example/pci/Product", "https://org.example/pci/pan",
   ])
   assert_true(
-    dict.concepts.iter().all(c => c.graph_id == "urn:mc:dict:mount:pci-org"),
+    workspace_concepts(dict)
+    .iter()
+    .all(c => c.graph_id == "urn:mc:dict:mount:pci-org"),
   )
   tree.assert_dictionary_reads()
 }
@@ -667,7 +691,7 @@ test "Nested bundle files load once" {
     tree,
   )
   assert_eq(dict.problems, [])
-  assert_eq(dict.graphs.map(g => g.name), [".", "kb/finance"])
+  assert_eq(workspace_graphs(dict).map(g => g.name), [".", "kb/finance"])
   assert_eq(concept_iris(dict), [
     "https://example.org/glossary/Loan", "https://example.org/top/Workspace",
   ])
@@ -706,7 +730,9 @@ test "A dictionary mount that is also a bundle loads its files once, into the di
   for sources in [[mounted, found], [found, mounted]] {
     let dict = inspect_repo(sources, tree)
     assert_eq(dict.problems, [])
-    assert_eq(dict.graphs.map(g => g.id), ["urn:mc:dict:mount:finance"])
+    assert_eq(workspace_graphs(dict).map(g => g.id), [
+      "urn:mc:dict:mount:finance",
+    ])
     assert_eq(concept_iris(dict), ["https://example.org/glossary/Loan"])
   }
 }
@@ -727,7 +753,7 @@ test "Symbolic link out of the workspace" {
     "kb/finance/external.ttl: skipped (outside the source root)",
   ])
   assert_eq(tree.read_paths(), ["/repo/kb/finance/glossary.ttl"])
-  assert_eq(dict.concepts.length(), 1)
+  assert_eq(workspace_concepts(dict).length(), 1)
   tree.assert_dictionary_reads()
 }
 
@@ -947,8 +973,11 @@ test "bundle without RDF files gives no graph" {
     ("/repo/kb/notes/meeting.md", "# Meeting\n"),
   ])
   let dict = inspect_repo([Bundle(bundle)], tree)
-  assert_eq(dict.graphs, [])
-  assert_eq(dict.concepts, [])
+  assert_eq(workspace_graphs(dict), [])
+  assert_eq(workspace_concepts(dict), [])
+  assert_eq(dict.graphs.length(), 1)
+  assert_eq(dict.graphs[0].id, "urn:mc:dict:intrinsic")
+  assert_eq(dict.graphs[0].origin, Intrinsic)
   assert_eq(dict.problems, [])
   assert_eq(tree.limited_reads, [])
   assert_eq(tree.standard_reads, [])
@@ -970,7 +999,7 @@ test "walk skips node_modules and hidden folders" {
   let dict = inspect_repo([Bundle(bundle)], tree)
   assert_eq(dict.problems, [])
   assert_eq(tree.read_paths(), ["/repo/kb/finance/glossary.ttl"])
-  assert_eq(dict.concepts.length(), 1)
+  assert_eq(workspace_concepts(dict).length(), 1)
   tree.assert_dictionary_reads()
 }
 
@@ -991,7 +1020,7 @@ test "file limit" {
   let tree = DictTree(files)
   let dict = inspect_repo([Bundle(bundle)], tree)
   assert_eq(dict.problems, ["kb/big: stopped at 4096 RDF files"])
-  assert_eq(dict.concepts.length(), 4096)
+  assert_eq(workspace_concepts(dict).length(), 4096)
   assert_eq(tree.limited_reads.length(), 4096)
   assert_false(tree.read_paths().contains("/repo/kb/big/f14096.nt"))
   tree.assert_dictionary_reads()
@@ -1089,7 +1118,7 @@ test "file link into another bundle is skipped" {
   assert_eq(tree.read_paths(), [
     "/repo/kb/finance/glossary.ttl", "/repo/kb/ops/ops.ttl",
   ])
-  assert_eq(dict.graphs.map(g => g.concept_count), [1, 1])
+  assert_eq(workspace_graphs(dict).map(g => g.concept_count), [1, 1])
   tree.assert_dictionary_reads()
 }
 
@@ -1212,6 +1241,7 @@ fn audit_concept(
     source_graph: None,
     graph_id: "urn:mc:dict:local",
     graph_name: "Local Dictionary",
+    origin: Local,
     access: ReadWrite,
     pref_label: label,
     definition: "",
@@ -1324,4 +1354,126 @@ test "prose term audit findings" {
       ),
     ],
   )
+}
+
+///|
+test "Task 3.1: embedded mc: intrinsic vocabulary parses classes, properties, and mc:/dcterms: prefixes" {
+  let terms = @core.intrinsic_vocabulary_terms()
+  let class_iris = terms
+    .iter()
+    .filter(t => t.kind() == Class)
+    .map(t => t.iri().as_str())
+    .collect()
+  for
+    expected in [
+      "urn:mc:vocab#Resource", "urn:mc:vocab#KnowledgeBundle", "urn:mc:vocab#Product",
+      "urn:mc:vocab#ProductSuite", "urn:mc:vocab#Component", "urn:mc:vocab#Charter",
+      "urn:mc:vocab#RequirementsDocument", "urn:mc:vocab#Connection",
+    ] {
+    assert_true(class_iris.contains(expected), msg="missing class \{expected}")
+  }
+  let prop_iris = terms
+    .iter()
+    .filter(t => t.kind() == Property)
+    .map(t => t.iri().as_str())
+    .collect()
+  assert_true(prop_iris.contains("urn:mc:vocab#version"))
+  assert_true(prop_iris.contains("urn:mc:vocab#owner"))
+  let (graph, concepts) = @core.intrinsic_dictionary_entries()
+  assert_eq(graph.id, "urn:mc:dict:intrinsic")
+  assert_eq(graph.origin, Intrinsic)
+  assert_eq(graph.access, ReadOnly)
+  let owner = concepts
+    .iter()
+    .find_first(c => c.iri == "urn:mc:vocab#owner")
+    .unwrap()
+  assert_true(owner.turtle.contains("mc:owner"))
+  assert_true(owner.turtle.contains("dcterms:creator"))
+  assert_true(
+    owner.jsonld.contains("mc:") || owner.jsonld.contains("urn:mc:vocab#"),
+  )
+}
+
+///|
+test "Task 3.2: intrinsic graph coexists with local mc:ProductSuite subclass and is excluded from Prose Term Audit" {
+  let root = linux_path("/repo")
+  let ws_id = repo_ws_id()
+  let local_dict = linux_path("/repo/.mission-control/dictionary")
+  let local_src : @core.DomainWorkspaceSource = InTree({
+    id: @app.SourceId("urn:mc:src:dict-local-1"),
+    name: @app.SourceName("dictionary"),
+    adapter: @app.AdapterId::dictionary(),
+    role: Dictionary,
+    location: Subpath(@app.TreePath(".mission-control/dictionary")),
+    path: local_dict,
+    access: ReadWrite,
+    status: Available,
+  })
+  let custom_ttl =
+    #|@prefix mc: <urn:mc:vocab#> .
+    #|@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+    #|@prefix local: <https://mission-control.local/dict/> .
+    #|local:EnterpriseSuite a rdfs:Class ;
+    #|  rdfs:subClassOf mc:ProductSuite ;
+    #|  rdfs:label "Enterprise Suite" .
+  let tree = DictTree([
+    ("/repo/.mission-control/dictionary/local.ttl", custom_ttl),
+  ])
+  let intent : @app.WorkspaceIntent = {
+    workspace: ws_id,
+    items: [
+      {
+        id: "urn:mc:intent:product-prose",
+        slug: "product-prose",
+        title: "Product Prose",
+        adapter: @app.AdapterId::openspec(),
+        stage: "implement",
+        status: Active,
+        origin_path: "openspec/changes/product-prose",
+        task_progress: { completed: 0, total: 1, },
+        packet: {
+          documents: [
+            {
+              step: 1,
+              role: Proposal,
+              title: "Product Prose",
+              path: "openspec/changes/product-prose/proposal.md",
+              summary: "Mentions Product, Product Suite, Component, Charter, and Owner.",
+              source_lines: [
+                "Each Product and Component has a Charter and Owner.",
+              ],
+              requirements: [],
+              tasks: [],
+            },
+          ],
+        },
+      },
+    ],
+    specs: [],
+    diagnostics: [],
+  }
+  let dict = tree.run(
+    @core.inspect_workspace_dictionary(
+      ws_id,
+      root,
+      { workspace: ws_id, sources: [local_src], problems: [], },
+      intent,
+    ),
+  )
+  assert_true(dict.graphs.iter().any(g => g.origin == Local))
+  assert_true(dict.graphs.iter().any(g => g.origin == Intrinsic))
+  let sub = find_concept(
+    dict, "https://mission-control.local/dict/EnterpriseSuite",
+  )
+  assert_eq(sub.origin, Local)
+  assert_true(sub.broader.contains("urn:mc:vocab#ProductSuite"))
+  // Even if an Intrinsic concept were marked deprecated or had alt_labels,
+  // audit_intent_prose must skip Intrinsic concepts.
+  let fake_intrinsic : @app.WireDictionaryConcept = {
+    ..audit_concept("mc-prod", "Product", alt_labels=["Prod"], deprecated=true),
+    origin: Intrinsic,
+    graph_id: "urn:mc:dict:intrinsic",
+  }
+  assert_eq(@core.audit_intent_prose([fake_intrinsic], intent), [])
+  assert_eq(dict.findings, [])
 }

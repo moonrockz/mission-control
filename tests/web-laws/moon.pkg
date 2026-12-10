@@ -5,6 +5,7 @@ import {
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-web/assets",
   "moonrockz/mission-control-web/diagrams",
+  "moonrockz/mission-control-web/products",
   "moonrockz/mission-control-web/reconnect",
   "moonrockz/mission-control-web/review",
   "moonrockz/mission-control-web/state",

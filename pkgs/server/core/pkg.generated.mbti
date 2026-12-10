@@ -16,6 +16,7 @@ import {
   "moonrockz/okf/openspec",
   "moonrockz/okf/packs",
   "moonrockz/okf/scoring",
+  "moonrockz/rdf",
   "moonrockz/rego/value",
   "moonrockz/resource",
   "moonrockz/resource/extension",
@@ -64,6 +65,8 @@ pub fn compose_workspace_sources(@app.WorkspaceId, FolderPath, SourceAdapters, M
 
 pub fn counted_facts_to_wire(@packs.CountedFacts) -> @app.WireCountedFacts
 
+pub let dcterms_ns : String
+
 pub fn decode_frame_header(BytesView, FrameByteLimit) -> Int32 raise WorkerFrameError
 
 pub fn decode_lossless_utf8(Bytes) -> String?
@@ -105,6 +108,8 @@ pub fn desktop_candidates(BaseFolder, @app.InstanceName, @mission-control-contra
 pub fn desktop_program(FolderPath) -> FolderPath
 
 pub let desktop_variable : String
+
+pub fn dictionary_prefixes() -> Array[(String, @rdf.Iri)]
 
 pub fn diff_checkout_manifests(Map[String, String], Map[String, String], origin? : ManifestOrigin, status? : ManifestScanStatus) -> CheckoutManifestDiff
 
@@ -162,7 +167,19 @@ pub fn inspect_workspace_intent(@app.WorkspaceId, FolderPath, adapters? : Array[
 
 pub fn inspect_workspace_knowledge(@app.WorkspaceId, FolderPath, DomainWorkspaceSources) -> Inquiry[@app.WorkspaceKnowledge]
 
+pub fn inspect_workspace_products(@app.WorkspaceId, FolderPath, DomainWorkspaceSources, disabled_rules? : ReadOnlyArray[@okf.RuleName], severity_overrides? : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]) -> Inquiry[@app.WorkspaceProducts]
+
 pub fn intent_projection_to_wire(@app.WorkspaceId, @intent.IntentProjection) -> @app.WorkspaceIntent
+
+pub fn intrinsic_dictionary_entries() -> (@app.WireDictionaryGraph, Array[@app.WireDictionaryConcept])
+
+pub let intrinsic_graph_id : String
+
+pub let intrinsic_vocab_ns : String
+
+pub fn intrinsic_vocabulary_terms() -> ReadOnlyArray[@rdf.VocabularyTerm]
+
+pub let intrinsic_vocabulary_turtle : String
 
 pub fn is_diagnostic_self_traffic(String) -> Bool
 
@@ -256,6 +273,8 @@ pub fn project_extension_step(@packs.ExtensionDeclaration, has_host~ : Bool, per
 
 pub fn project_id_of(Anchor) -> @app.ProjectId
 
+pub fn project_products_from_knowledge(@app.WorkspaceId, @okf.Knowledge, (@okf.BundleLabel) -> String, (@okf.BundleLabel) -> @app.SourceAccess, disabled_rules? : ReadOnlyArray[@okf.RuleName], severity_overrides? : ReadOnlyArray[(@okf.RuleName, @okf.Severity)], problems? : ReadOnlyArray[String]) -> @app.WorkspaceProducts
+
 pub fn pull_request_report(&GitHubSource, FolderPath) -> Inquiry[GitHubReport]
 
 pub let racy_clean_window_ms : Int64
@@ -325,6 +344,8 @@ pub fn step_change_to_wire(@packs.StepChange) -> @app.WireStepChange
 pub fn trust_tier_of_file_role(@moon-lander-config.FileRole) -> @app.TrustTier
 
 pub fn unlock_call(FolderPath) -> UnlockCall raise TreeRemovalError
+
+pub fn upsert_ui_dictionary_toml(String, @app.PartialDictionaryDisplayConfig) -> String
 
 pub fn upsert_ui_nav_panel_toml(String, @app.NavPanelPlacement) -> String
 
@@ -2548,6 +2569,7 @@ pub(all) enum WorkerOp {
   ReadResourceView
   ReadRulePlan
   ListWorkspaceKnowledge
+  ListProducts
 }
 pub fn WorkerOp::equal(Self, Self) -> Bool
 pub fn WorkerOp::hash(Self) -> Int32

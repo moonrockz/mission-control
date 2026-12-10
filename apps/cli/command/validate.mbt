@@ -453,6 +453,8 @@ fn cli_source_spec(
 ) -> CliSourceSpec raise Stop {
   match source {
     Builtin(OpenSpec) => BuiltinSource(ProfileSource(openspec))
+    Builtin(Product) =>
+      BuiltinSource(ProfileSource(@product.ProductProfile::ProductProfile()))
     BuiltinRuleSet(OpenSpecQuality) =>
       BuiltinSource(
         ProfileSource(@openspec.OpenSpecQualityProfile(profile=openspec)),

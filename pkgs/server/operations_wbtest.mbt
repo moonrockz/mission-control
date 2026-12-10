@@ -1335,9 +1335,15 @@ async test "list_workspace_dictionary and add_dictionary_concept persist Turtle 
       let initial : @app.WorkspaceDictionary = @json.from_json(
         app.call(@app.list_workspace_dictionary.name(), ws_ref.to_json()),
       )
-      assert_eq(initial.graphs.length(), 1)
+      assert_eq(
+        initial.graphs.iter().filter(g => g.origin != Intrinsic).count(),
+        1,
+      )
       assert_eq(initial.graphs[0].access, ReadOnly)
-      assert_eq(initial.concepts.length(), 2)
+      assert_eq(
+        initial.concepts.iter().filter(c => c.origin != Intrinsic).count(),
+        2,
+      )
       assert_eq(initial.findings.length(), 1)
       assert_eq(initial.findings[0].term, "CC#")
       // Add a new local concept and verify it persists to .mission-control/dictionary/local.ttl.
@@ -1350,8 +1356,14 @@ async test "list_workspace_dictionary and add_dictionary_concept persist Turtle 
       let after_add : @app.WorkspaceDictionary = @json.from_json(
         app.call(@app.add_dictionary_concept.name(), add_req.to_json()),
       )
-      assert_eq(after_add.graphs.length(), 2)
-      assert_eq(after_add.concepts.length(), 3)
+      assert_eq(
+        after_add.graphs.iter().filter(g => g.origin != Intrinsic).count(),
+        2,
+      )
+      assert_eq(
+        after_add.concepts.iter().filter(c => c.origin != Intrinsic).count(),
+        3,
+      )
       assert_true(
         after_add.concepts.iter().any(c => c.pref_label == "Merchant Account"),
       )
@@ -1696,7 +1708,10 @@ async test "list_workspace_dictionary loads bundle graphs from real folders" {
       let mounted = graph_named(dict, "org-kb:.")
       assert_eq(mounted.access, ReadWrite)
       assert_eq(concept_labels_in(dict, mounted), ["Team"])
-      assert_eq(dict.graphs.length(), 4)
+      assert_eq(
+        dict.graphs.iter().filter(g => g.origin != Intrinsic).count(),
+        4,
+      )
       assert_false(dict.concepts.iter().any(c => c.pref_label == "Skipped"))
       let mortgage = dict.concepts
         .iter()
@@ -1755,8 +1770,14 @@ async test "dictionary of 3000 terms" {
       )
       let dict : @app.WorkspaceDictionary = @json.from_json(reply)
       assert_eq(dict.problems, [])
-      assert_eq(dict.concepts.length(), 3000)
-      assert_eq(dict.graphs.length(), 1)
+      assert_eq(
+        dict.concepts.iter().filter(c => c.origin != Intrinsic).count(),
+        3000,
+      )
+      assert_eq(
+        dict.graphs.iter().filter(g => g.origin != Intrinsic).count(),
+        1,
+      )
     })
   })
 }
@@ -1915,12 +1936,13 @@ async test "get_ui_config and save_ui_config persist across Global, User, and Lo
           @app.SaveUiConfigRequest::{
             workspace: Some(ws_ref),
             scope: Global,
-            nav_panel: RightSecondary,
+            nav_panel: Some(RightSecondary),
             panels: Some({
               navigation: Secondary,
               inspector: Inspector,
               project: Secondary,
             }),
+            dictionary: None,
           }.to_json(),
         ),
       )
@@ -1935,12 +1957,13 @@ async test "get_ui_config and save_ui_config persist across Global, User, and Lo
           @app.SaveUiConfigRequest::{
             workspace: Some(ws_ref),
             scope: User,
-            nav_panel: RightNav,
+            nav_panel: Some(RightNav),
             panels: Some({
               navigation: Inspector,
               inspector: Secondary,
               project: Navigation,
             }),
+            dictionary: None,
           }.to_json(),
         ),
       )
@@ -1959,12 +1982,13 @@ async test "get_ui_config and save_ui_config persist across Global, User, and Lo
           @app.SaveUiConfigRequest::{
             workspace: Some(ws_ref),
             scope: LocalProject,
-            nav_panel: LeftNav,
+            nav_panel: Some(LeftNav),
             panels: Some({
               navigation: Navigation,
               inspector: Secondary,
               project: Secondary,
             }),
+            dictionary: None,
           }.to_json(),
         ),
       )

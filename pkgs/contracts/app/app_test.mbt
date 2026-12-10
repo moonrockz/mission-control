@@ -687,8 +687,8 @@ test "a field that is not optional must have a value" {
 test "names of the commands and events" {
   assert_eq(@app.server_commands.iter().collect(), [
     "app_info", "list_projects", "add_project", "open_project", "remove_project",
-    "show_project", "list_workspaces", "list_runs", "list_profiles", "open_workspace",
-    "list_workspace_sources", "list_workspace_intent", "list_workspace_dictionary",
+    "show_project", "list_workspaces", "list_runs", "list_products", "list_profiles",
+    "open_workspace", "list_workspace_sources", "list_workspace_intent", "list_workspace_dictionary",
     "list_workspace_knowledge", "add_dictionary_concept", "evaluate_workspace_sdlc",
     "save_workspace_workflow", "list_workspace_comments", "read_document_text", "read_resource_view",
     "read_scorecard", "read_rule_plan", "add_comment", "set_thread_state", "attach_resource",
@@ -706,6 +706,7 @@ test "names of the commands and events" {
   assert_eq(@app.show_project.name(), "show_project")
   assert_eq(@app.list_workspaces.name(), "list_workspaces")
   assert_eq(@app.list_runs.name(), "list_runs")
+  assert_eq(@app.list_products.name(), "list_products")
   assert_eq(@app.list_profiles.name(), "list_profiles")
   assert_eq(@app.open_workspace.name(), "open_workspace")
   assert_eq(@app.list_workspace_sources.name(), "list_workspace_sources")
@@ -1037,6 +1038,7 @@ test "workspace dictionary reply and add request round-trip through JSON" {
       {
         id: "urn:mc:dict:local",
         name: "Local Dictionary",
+        origin: Local,
         access: ReadWrite,
         origin_path: ".mission-control/dictionary",
         concept_count: 1,
@@ -1049,6 +1051,7 @@ test "workspace dictionary reply and add request round-trip through JSON" {
         source_graph: None,
         graph_id: "urn:mc:dict:local",
         graph_name: "Local Dictionary",
+        origin: Local,
         access: ReadWrite,
         pref_label: "Merchant Account",
         definition: "Settlement account for a merchant.",
@@ -1101,6 +1104,7 @@ fn dictionary_term(
     source_graph,
     graph_id: "urn:mc:dict:lending",
     graph_name: "kb/lending",
+    origin: Bundle,
     access: ReadOnly,
     pref_label: "Loan",
     definition: "",
@@ -1738,8 +1742,9 @@ test "UI layout config contracts round-trip JSON cleanly" {
   let save_req : @app.SaveUiConfigRequest = {
     workspace: Some({ project: research_id(), workspace: main_ws_id(), }),
     scope: LocalProject,
-    nav_panel: RightNav,
+    nav_panel: Some(RightNav),
     panels: Some(custom_panels),
+    dictionary: None,
   }
   let decoded_save : @app.SaveUiConfigRequest = @json.from_json(
     save_req.to_json(),
@@ -1754,12 +1759,16 @@ test "UI layout config contracts round-trip JSON cleanly" {
     panels: { navigation: Inspector, inspector: Secondary, project: Secondary, },
     source_kind: LocalProjectFile,
     source_origin: Some(origin),
+    dictionary: { show_intrinsic: true, },
+    dictionary_source_kind: UserFile,
+    dictionary_source_origin: None,
     scopes: [
       {
         scope: LocalProject,
         target_path: Some("/code/research/mission-control.local.toml"),
         configured_nav_panel: Some(RightNav),
         configured_panels: Some(partial_panels),
+        configured_dictionary: None,
         active_origin: Some(origin),
         writable: true,
       },
@@ -1770,6 +1779,7 @@ test "UI layout config contracts round-trip JSON cleanly" {
         ),
         configured_nav_panel: None,
         configured_panels: None,
+        configured_dictionary: Some({ show_intrinsic: Some(true), }),
         active_origin: None,
         writable: true,
       },
@@ -1778,6 +1788,7 @@ test "UI layout config contracts round-trip JSON cleanly" {
         target_path: Some("/etc/mission-control/mission-control.toml"),
         configured_nav_panel: Some(RightSecondary),
         configured_panels: None,
+        configured_dictionary: None,
         active_origin: Some(
           @app.ConfigOrigin::ConfigOrigin(
             "/etc/mission-control/mission-control.toml",

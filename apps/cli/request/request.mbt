@@ -229,6 +229,8 @@ pub(all) enum Request {
   WorkspaceDelete(WorkspaceDeleteRequest)
   /// `run list`. No project is the project of the current folder.
   RunList(String?, InstanceRequest)
+  /// `product list`. No project is the project of the current folder.
+  ProductList(String?, InstanceRequest)
   Web(WebRequest)
   Token(TokenRequest)
   Desktop(DesktopRequest)
@@ -276,6 +278,7 @@ pub fn Request::format(self : Request) -> OutputFormat {
     | WorkspaceShow(_, r)
     | WorkspaceSources(_, r)
     | RunList(_, r)
+    | ProductList(_, r)
     | Status(r)
     | Stop(r) => r.format
     Serve(r) => r.format

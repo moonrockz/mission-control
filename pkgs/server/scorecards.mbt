@@ -1246,6 +1246,20 @@ async fn load_workspace_rule_plans(
       b_slot += 1
     }
     let b_sources : Array[@packs.RuleSource] = []
+    if meta.index_failed is None {
+      for src_ref in meta.own.uses {
+        match src_ref {
+          Builtin(OpenSpec) => b_sources.push(ProfileSource(openspec))
+          Builtin(Product) =>
+            b_sources.push(ProfileSource(@product.ProductProfile()))
+          BuiltinRuleSet(OpenSpecQuality) =>
+            b_sources.push(
+              ProfileSource(@openspec.OpenSpecQualityProfile(profile=openspec)),
+            )
+          PackPath(_) => ()
+        }
+      }
+    }
     let b_file_metas_arr : Array[(PreparedPolicyFileMeta, String?)] = []
     if !b_cands.is_empty() {
       let b_load = @packs.load_plan_rule_sources(

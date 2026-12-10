@@ -66,7 +66,7 @@ As shown in [Product and dictionary data flow](#product-and-dictionary-data-flow
 
 The intrinsic vocabulary lives as a read-only embedded Turtle document in `pkgs/server/core/intrinsic_vocabulary.mbt` using namespace `<urn:mc:vocab#>` (`mc:`), aligned with `dcterms:` (`http://purl.org/dc/terms/`), `rdfs:`, `owl:`, `skos:`, and `sh:`. Using `<urn:mc:vocab#>` matches existing Mission Control URNs (`urn:mc:res:`, `urn:mc:dict:local`, `urn:mc:src:`), avoids coupling to an HTTP domain, and yields clean `#`-split local names (`mc:ProductSuite` → `ProductSuite`) in `pkgs/rdf/vocabulary.mbt`.
 
-The initial Turtle defines eight classes (`mc:Resource`, `mc:KnowledgeBundle`, `mc:Product`, `mc:ProductSuite` as `rdfs:subClassOf mc:Product`, `mc:Component`, `mc:Charter`, `mc:RequirementsDocument`, `mc:Connection`) and their identifying properties and relations (`mc:lifecycle`, `mc:owner`, `mc:version`, `mc:versioningStrategy`, `mc:repository`, `mc:componentKind`, `mc:hasCharter`, `mc:hasComponent`, `mc:partOfProduct`, `mc:includesProduct`, `mc:partOfSuite`, `mc:dependsOn`, `mc:connectsTo`, `mc:interactionKind`, `mc:protocol`, `mc:interactionLabel`, `mc:homeBundle`, `mc:charterOf`, `mc:purpose`, `mc:audience`, `mc:nonGoals`, `mc:hasRequirements`, `mc:requirementsFor`, `mc:effectiveDate`), with standard `rdfs:subPropertyOf` alignments (`dcterms:isPartOf`, `dcterms:hasPart`, `dcterms:date`) and `sh:message` notes documenting governance rules.
+The initial Turtle defines eight classes (`mc:Resource`, `mc:KnowledgeBundle`, `mc:Product`, `mc:ProductSuite` as `rdfs:subClassOf mc:Product`, `mc:Component`, `mc:Charter`, `mc:RequirementsDocument`, `mc:Connection`) and seventeen properties and relations (`mc:version`, `mc:versioningStrategy`, `mc:lifecycle`, `mc:owner`, `mc:repository`, `mc:componentKind`, `mc:date`, `mc:hasCharter`, `mc:partOfProduct`, `mc:partOfSuite`, `mc:hasMemberProduct`, `mc:hasRequirements`, `mc:dependsOn`, `mc:hasConnection`, `mc:connectionTarget`, `mc:connectionRelation`, `mc:connectionProtocol`), with standard `rdfs:subPropertyOf` alignments (`dcterms:creator`, `dcterms:source`, `dcterms:type`, `dcterms:date`, `dcterms:isPartOf`, `dcterms:hasPart`, `dcterms:references`, `dcterms:requires`, `dcterms:relation`).
 
 `inspect_workspace_dictionary` parses this embedded Turtle through `@rdf.parse_turtle` and `@rdf.extract_vocabulary_terms` into named graph `urn:mc:dict:intrinsic` (`ReadOnly`, origin `Intrinsic`). Serializers add `("dcterms", ...)` and `("mc", ...)` to dictionary prefixes so Turtle and JSON-LD views stay readable.
 
@@ -112,7 +112,7 @@ A new pure sub-package `pkgs/okf/product/` (`moonrockz/okf/product`) implements 
   2. Otherwise, a non-empty `## Charter` heading section in the document body satisfies the charter (`CharterSource::InlineSection`).
   3. Otherwise, a sole non-empty sibling `type: Charter` document in a single-owner folder binds as the charter (`CharterSource::LinkedDocument`).
   4. Otherwise, validation emits `product-missing-charter` or `component-missing-charter` (`Error`).
-- **Versioning strategies:** `versioning_strategy` accepts `semver`, `calver`, `date`, or any custom string. When `semver`, `calver`, or `date` is set on a document (or inherited by a `Requirements` document from its enclosing owner), `version` is checked against that format (`MAJOR.MINOR.PATCH[-pre][+build]` for `semver`; `YYYY.MM` or `YYYY.0M.PATCH` for `calver`; `YYYY-MM-DD` or `YYYY-MM` for `date`), emitting `version-strategy-mismatch` (`Warning`) on mismatch.
+- **Versioning strategies:** `versioning_strategy` accepts `semver`, `calver`, `date`, or any custom string. When `semver`, `calver`, or `date` is set on a document, `version` is checked against that format (`MAJOR.MINOR.PATCH[-pre][+build]` for `semver`; `YYYY.MM` or `YYYY.0M.PATCH` with optional valid `-pre`/`+build` for `calver`; `YYYY-MM-DD` or `YYYY-MM` for `date`), emitting `version-strategy-mismatch` (`Warning`) on mismatch.
 - **Relations:** emits typed OKF links for `charter`, `product`, `products`, `suite`, `component`, `depends_on`, `connections[].target`, and `requirements`.
 - **Rules (`product` rule set):**
   - `product-missing-charter` (`Error`), `component-missing-charter` (`Error`), `charter-empty` (`Error`)
@@ -174,7 +174,8 @@ CharterSummary        = { source : CharterSource, title : String, body : String,
                           why_it_exists : String?, who_it_serves : String?,
                           what_it_does_not_do : String? }
 ProductLifecycle      = Experimental | Active | Deprecated | Custom(String)
-ProductFinding        = { rule : String, severity : String, bundle_label : String,
+ProductFindingSeverity = Error | Warning | Info
+ProductFinding        = { rule : String, severity : ProductFindingSeverity, bundle_label : String,
                           document_path : String, message : String }
 ```
 
