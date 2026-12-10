@@ -84,8 +84,17 @@ system file and from the environment:
 project = "allow"
 ```
 
+On Windows, the user file is `%APPDATA%\mission-control\mission-control.toml`.
+
 ```shell
 MISSION_CONTROL__EXTENSIONS__PROJECT=allow mission-control kb validate
+```
+
+In PowerShell on Windows:
+
+```powershell
+$env:MISSION_CONTROL__EXTENSIONS__PROJECT = "allow"
+mission-control kb validate
 ```
 
 The key has no effect in a file of a project, and the command prints a warning for
