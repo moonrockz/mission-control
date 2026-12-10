@@ -556,25 +556,33 @@ The finding of a failure has the severity error, also when the rule has the seve
 failure takes no points from a part or a document. The scorecard has one rule problem
 that names the rule and the rule pack, and the score is not complete.
 
-An extension that is unavailable makes no call: the rule reports no finding, and the
-rule plan has the one finding `extension-unavailable`. After the host stops a call
-port, the rule reports no finding for each later document and no finding of a failure
-for it, and the rule plan has the one finding `extension-stopped`. The findings of the
-documents before the stop stay.
+#### When the extension makes no call
 
-A rule that the configuration turns off is no use of its extension. When nothing else
-uses the extension, the program reads no byte of its file.
+- **An unavailable extension.** The extension makes no call: the rule reports no
+  finding, and the rule plan has the one finding `extension-unavailable`.
+- **A stopped extension.** After the host stops a call port, the rule reports no
+  finding for each later document and no finding of a failure for it, and the rule
+  plan has the one finding `extension-stopped`. The findings of the documents before
+  the stop stay.
+- **A rule that is turned off.** A rule that the configuration turns off is no use of
+  its extension. When nothing else uses the extension, the program reads no byte of
+  its file.
 
-An extension can be a classifier and a check in one rule layer. `kb validate` then
-makes the calls of the two through one call port, so they share one instance, one
-count of failures and one `total_ms`. The server makes the views of a request before
-it validates, with a second set of rule plans. There, the classifier calls have one
-call port and the check calls have a second one, each with its own instance, its own
-count of failures and its own `total_ms`. A stop of the first call port also stops the
-second: after the host stops the extension for its classifier, the check makes no
-call in the two programs. The findings of the two programs can still be different
-when calls of the two kinds fail, or when the calls together come near `total_ms`:
-the command counts them together, and the server counts them apart.
+#### An extension that is a classifier and a check
+
+An extension can be a classifier and a check in one rule layer. `kb validate` and the
+server then count its calls in a different way:
+
+| Program | Instances of the module | Failed calls and `total_ms` |
+| --- | --- | --- |
+| `kb validate` | one for the classifier calls and the check calls together | counted together |
+| The server | one for the classifier calls, and a second one for the check calls | counted apart |
+
+The server makes its views before it validates, with a second set of rule plans, so
+it has the second instance. When the host stops the extension for its classifier, the
+check makes no call in either program. The findings of the two programs can still be
+different when calls of the two kinds fail, or when the calls together come near
+`total_ms`.
 
 `tests/extension-guests/team_checks` is the module of the example, in MoonBit.
 
@@ -582,24 +590,43 @@ the command counts them together, and the server counts them apart.
 
 A rule pack can have test cases: a fixture folder and the findings that the rules of
 the pack give on it. `mission-control kb rules test` and the Rules view of the server
-run each test case, and a test case of a pack that names an extension runs the
-extension as `kb validate` does.
+run each test case. When the pack names an extension, each test case runs the
+extension as `kb validate` does. The tutorial "Test a rule pack with an
+extension" takes you through it step by step.
 
-- **The load.** The command loads the extensions that the tested packs name one time
-  for a run, with the declarations, the permit `extensions.project` and the limits of
-  `kb validate` in the same folder, and it prints the warnings of the permit as
-  `kb validate` does. The server reads the file of each such extension at most one
-  time for a request, with the declarations of the committed project configuration
-  and the permit that the program gave to it. Each program reads the file of an
-  extension at most one time, and checks its trust and its digest as for the other
-  uses.
+Run the tests of a pack with the permit for the extensions of the project:
+
+```shell
+MISSION_CONTROL__EXTENSIONS__PROJECT=allow mission-control kb rules test rules/notes.yaml
+```
+
+For a pack with two test cases that pass, the command prints:
+
+```text
+pass rules/notes.yaml fixtures/open-ticket
+pass rules/notes.yaml fixtures/closed-ticket
+```
+
+The command prints one line for each test case on standard output, and the count,
+such as `2 test cases, 0 failed`, on standard error. It exits with 0 when each test
+case passes, and with 1 when a test case fails.
+
+### How a test case loads its extensions
+
+- **One read of each file.** The command reads the file of each extension that the
+  tested packs name one time for a run, and checks its trust and its digest as for
+  the other uses. It uses the declarations, the permit `extensions.project` and the
+  limits of `kb validate` in the same folder, and it prints the same warnings of the
+  permit.
 - **The pack alone.** A test case runs its pack alone, without the settings of the
   configuration. A rule that the configuration turns off thus runs in a test case,
   and its extension loads, also when `kb validate` reads no byte of its file.
-- **New call ports.** Each test case gets new call ports, so each one has its own
-  instance of each module, its own count of failures and its own `total_ms`. A guest
-  that counts its calls starts from zero in each test case, and a stop in one test
-  case does not stop the calls of the next one.
+- **A fresh start for each test case.** Each test case gets a new instance of each
+  module, a new count of failed calls and a new time budget (`total_ms`). A guest that
+  counts its calls starts from zero in each test case. When the host stops an
+  extension in one test case, the next test case calls it again.
+
+### Faults
 
 A test case with an extension fault does not pass, also when its findings are the
 expected ones: a check that did not run is not a test that passed. The faults are in
@@ -613,8 +640,8 @@ the order of the report, each equal fault one time:
 | A classifier failed | `release-note-fixes in rules/notes.yaml: extension team-facts: it reported the error: bad ticket table` |
 | The pack is above a limit of the extensions, such as 64 extension checks | the message of the finding `rule-pack-invalid` |
 
-A test case keeps its first 8 faults, and the next line gives the number of the
-others, such as `12 more faults`. A failed Rego classifier, such as
+A test case keeps its first 8 faults, and one more line gives the number of the
+others, such as `12 more faults` or `1 more fault`. A failed Rego classifier, such as
 ``release-note-work in rules/notes.yaml: host limit of 1000 steps for one classifier exceeded``,
 is a fault only in a pack that names an extension.
 
@@ -628,31 +655,50 @@ fail rules/notes.yaml fixtures/many
   error: 12 more faults
 ```
 
-The JSONL record `test` has the messages in the key `error`, joined by `; `. When the
-configuration does not load, each test case of a pack that names an extension fails
-with an `error:` line that starts with `cannot read the configuration:`, and the test
-cases of the other packs run as before. The command exits with 1 when a test case
-fails.
+With `--format jsonl`, the record `test` has the messages in the key `error`, joined
+by `; `. When the configuration does not load, each test case of a pack that names
+an extension fails with an `error:` line that starts with
+`cannot read the configuration:`, and the test cases of the other packs run as
+before.
 
-In the Rules view, a test case with a fault counts as an error, not as passed or
-failed. The reply has one problem that names the fixture for each fault, and each
-equal problem one time: two test cases on one fixture with an unavailable extension
-give two errors and one problem. The test cases use the Rego classifier limits of the
-rule plans of the server.
+> [!NOTE]
+> A program without an extension host, such as the WebAssembly program that `moonx`
+> runs or the server of the desktop app, fails each test case of a pack that names an
+> extension with ``the extension `team-checks` is unavailable: the program has no extension host``.
 
-The server has a limit of 32 extension loads for one `read_rule_plan` request. One
-load is one extension for one test case. A test case whose fixture cannot be read or
-has no bundle, and a test case of a pack without an extension, spend nothing. When a
-test case needs more loads than remain, it does not run, and neither does a later
-test case of a pack that names an extension: the pack gets the result not run because
-a limit was reached, and the reply names its tests as omitted work. A pack without an
-extension runs its test cases as before. `kb rules test` has no such limit: a person
-runs it on purpose and can stop it, and each call still has the limits of its
-declaration.
+### The tests in the Rules view
 
-A program without an extension host, such as the WebAssembly program that `moonx`
-runs or the server of the desktop app, fails each test case of a pack that names an
-extension with ``the extension `team-checks` is unavailable: the program has no extension host``.
+The Rules view reads the file of each extension at most one time each time it reads
+the rule plan. It uses the declarations of the committed project configuration and
+the permit that the command that started the server read.
+
+- **The test counts.** The header of the pack counts a test case with a fault as an
+  error, not as passed or failed, such as `0 passed, 2 errors`.
+- **The notices.** A notice above the rules names the fixture and the fault, such as
+  `fixtures/many: 12 more faults`. An equal notice shows one time: two test cases on
+  one fixture with an unavailable extension give two errors and one notice.
+- **The Rego classifiers.** The Rego classifiers of a test case have the same step
+  limits as in the other views of the server.
+
+### The limit of extension loads
+
+The Rules view loads at most 32 extensions for the tests each time it reads the rule
+plan, such as when you select **Refresh**. One load is one extension for one test
+case. A test case whose fixture cannot be read or has no bundle, and a test case of a
+pack without an extension, spend nothing.
+
+When a test case needs more loads than remain:
+
+1. That test case does not run, and neither does a later test case of a pack that
+   names an extension.
+2. The header of the pack counts these test cases as not run, such as
+   `2 passed, 3 not run (limit reached)`.
+3. A notice above the rules starts with
+   `Plan is incomplete because a request limit omitted: tests of` and names the pack.
+
+A pack without an extension runs its test cases as before. `kb rules test` has no
+such limit: you run it on purpose and can stop it, and each call still has the limits
+of its declaration.
 
 ## Write an extension with a guest kit
 
