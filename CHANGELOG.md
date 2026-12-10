@@ -8,7 +8,17 @@ is 0.x, a minor release can contain breaking changes.
 
 ## [0.14.0] - 2026-12-10
 
-<!-- Highlights: replace this comment with a few sentences on what this release brings. -->
+Mission Control 0.14.0 changes how you move through the app. A strip of seven items on the left replaces the four tabs, with the keys 1 to 7. Home is now the first page: it shows the work in flight on each branch and change, with its health against the plan, the open pull requests, the merges of the last day and a folder of parked branches. The command `mission-control run list` prints the same runs.
+
+The new Products view shows the products, suites and components of a workspace as two graphs: the landscape and the interactions of the components. The opt-in OKF profile `product` reads and validates these documents, and `mission-control product list` prints them. Settings has a new Data Dictionary page, and the dictionary can show or hide the read-only `mc:` vocabulary.
+
+Extensions can now also be a classifier or a check of a rule pack. A classifier gives facts about the parts of a document, and a check gives findings with their own points. Teams can write an extension in TypeScript or in Scala with the guest kits in `kits/`. The guide is `docs/guides/extensions.md`.
+
+This release has a breaking change. Each discriminated union of the contracts now has one JSON form: an object with the constructor name as its one key, or the constructor name as a text for a variant without a payload. Readers refuse the old forms. The CLI JSONL records `project` and `workspace` are now version 0.2.0, `workspace.source` and `workspace.source.problem` are 0.3.0, and `server.json` is format 2. A client of an older version must change with the server.
+
+The server now runs the expensive analysis of a workspace (scan, parse, validation, views and scores) in supervised child worker processes, so the server answers other requests while it works. It keeps the results in a cache and updates a bundle only for the documents that changed.
+
+For this repository's software factory, the release adds the `user-docs` skill and the `docs-writer` agent, with a 100-point scoring rubric, a doc review mode and screenshots of the web UI in the guides.
 
 ### ⚠️ Breaking changes
 
