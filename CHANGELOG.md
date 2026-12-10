@@ -6,6 +6,48 @@ is 0.x, a minor release can contain breaking changes.
 
 <!-- git-cliff: end of header -->
 
+## [0.14.0] - 2026-12-10
+
+Mission Control 0.14.0 changes how you move through the app. A strip of seven items on the left replaces the four tabs, with the keys 1 to 7. Home is now the first page: it shows the work in flight on each branch and change, with its health against the plan, the open pull requests, the merges of the last day and a folder of parked branches. The command `mission-control run list` prints the same runs.
+
+The new Products view shows the products, suites and components of a workspace as two graphs: the landscape and the interactions of the components. The opt-in OKF profile `product` reads and validates these documents, and `mission-control product list` prints them. Settings has a new Data Dictionary page, and the dictionary can show or hide the read-only `mc:` vocabulary.
+
+Extensions can now also be a classifier or a check of a rule pack. A classifier gives facts about the parts of a document, and a check gives findings with their own points. Teams can write an extension in TypeScript or in Scala with the guest kits in `kits/`. The guide is `docs/guides/extensions.md`.
+
+This release has a breaking change. Each discriminated union of the contracts now has one JSON form: an object with the constructor name as its one key, or the constructor name as a text for a variant without a payload. Readers refuse the old forms. The CLI JSONL records `project` and `workspace` are now version 0.2.0, `workspace.source` and `workspace.source.problem` are 0.3.0, and `server.json` is format 2. A client of an older version must change with the server.
+
+The server now runs the expensive analysis of a workspace (scan, parse, validation, views and scores) in supervised child worker processes, so the server answers other requests while it works. It keeps the results in a cache and updates a bundle only for the documents that changed.
+
+For this repository's software factory, the release adds the `user-docs` skill and the `docs-writer` agent, with a 100-point scoring rubric, a doc review mode and screenshots of the web UI in the guides.
+
+### ⚠️ Breaking changes
+
+- *(extensions)* JSON wire representations of discriminated unions, unit-only enums, suberrors, CLI JSONL records (project/workspace 0.2.0, workspace.source/workspace.source.problem 0.3.0), and server.json now use exact MoonBit constructor wrapper objects and strings and refuse legacy discriminator or derived-array forms. ([#135](https://github.com/moonrockz/mission-control/pull/135))
+
+### 🚀 Features
+
+- *(server)* Run workspace analysis in supervised child workers ([#133](https://github.com/moonrockz/mission-control/pull/133)) by @DamianReeves
+- Add the shell strip and Home on the work of today ([#132](https://github.com/moonrockz/mission-control/pull/132)) by @DamianReeves
+- *(extensions)* [**breaking**] Add classifier and check extensions and guest kits, and encode unions in the wrapper form ([#135](https://github.com/moonrockz/mission-control/pull/135)) by @DamianReeves
+- *(products)* Add product vocabulary, ProductProfile, CLI list, and Products view ([#138](https://github.com/moonrockz/mission-control/pull/138)) by @DamianReeves
+- *(factory)* Add user-docs skill, scoring rubric, UI screenshots, and doc review triggers ([#139](https://github.com/moonrockz/mission-control/pull/139)) by @DamianReeves
+
+### 📚 Documentation
+
+- *(openspec)* Archive the server analysis workers change ([#136](https://github.com/moonrockz/mission-control/pull/136)) by @DamianReeves
+- *(openspec)* Archive the shell strip and Home change ([#137](https://github.com/moonrockz/mission-control/pull/137)) by @DamianReeves
+- *(openspec)* Archive product vocabulary and Products view change ([#140](https://github.com/moonrockz/mission-control/pull/140)) by @DamianReeves
+
+### 🧪 Testing
+
+- *(server)* Make the pipes of the start commands before the first command starts ([#131](https://github.com/moonrockz/mission-control/pull/131)) by @DamianReeves
+
+### ⚙️ Maintenance
+
+- *(tools)* Release mission-control-tools 0.2.0 ([#151](https://github.com/moonrockz/mission-control/pull/151)) by @DamianReeves
+
+**Full changelog**: https://github.com/moonrockz/mission-control/compare/v0.13.0...v0.14.0
+
 ## [0.13.0] - 2026-12-09
 
 Mission Control 0.13.0 restores the load time of a large workspace. Since the fact-driven scoring of 0.11.0 ([#98](https://github.com/moonrockz/mission-control/pull/98)), the server did the same work again for each rule and each position in a document, and it answered no other request while it built the views of a workspace. On a workspace of 573 documents on Windows, 0.12.0 needed about 81 seconds to load the five workspace sections together, and the browser lost its connection before the last one arrived. 0.13.0 loads them in about 10 seconds, and the server answers a small request in about 2 seconds during that time. Scores, classifications, findings and freshness are the same as in 0.12.0.
