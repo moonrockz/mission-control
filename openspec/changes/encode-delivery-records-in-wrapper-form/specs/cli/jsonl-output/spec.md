@@ -98,6 +98,10 @@ WHEN `mission-control product list` writes a declared product, product suite, or
 - **WHEN** `mission-control product list --format jsonl` writes a product with a connection to a product, a connection to a component and a connection whose target the server cannot find
 - **THEN** the field `target_kind` of the three items of `connections` is `"Product"`, `"Component"` and `"Unresolved"`
 
+#### Scenario: Standalone component holds no members
+- **WHEN** `mission-control product list --format jsonl` writes a standalone component
+- **THEN** the `product` object has `"kind":"Component"`, no field `suite`, `"member_products":[]` and `"components":[]`
+
 #### Scenario: Free text stays text
 - **WHEN** `mission-control product list --format jsonl` writes a product whose component has `kind: ui` and whose requirements document has `status: stable`
 - **THEN** the item of the component in `components` has `"kind":"ui"`, and the item of the document in `requirements` has `"status":"stable"`
@@ -140,7 +144,7 @@ IF a `delivery.run` line or a `delivery.parked_run` line gives `kind`, `health`,
 - **THEN** the command prints a message that names line 1 and the field `kind`, and exits with 2
 
 ### Requirement: Reader of the product record
-IF a `product` line gives `kind`, `charter`, `versioning_strategy`, `lifecycle`, the `target_kind` of a connection, or the `versioning_strategy` or `lifecycle` of a component in a form that the requirement "Product record type" does not name, THEN the JSONL reader SHALL refuse the line with an invalid field error that names `product` and the top-level field.
+IF a `product` line gives `kind`, `charter`, `versioning_strategy`, `lifecycle`, the `target_kind` of a connection, or the `versioning_strategy` or `lifecycle` of a component in a form that the requirement "Product record type" does not name, or gives `"kind":"Component"` with a `suite`, a member product or a component, THEN the JSONL reader SHALL refuse the line with an invalid field error that names `product` and the top-level field.
 
 #### Scenario: Lower-case kind of a product
 - **WHEN** the JSONL reader reads a `product` line with `"v":"0.1.0"` that has the new form in each field except `kind`, which is `"kind":"product"`
@@ -166,6 +170,21 @@ IF a `product` line gives `kind`, `charter`, `versioning_strategy`, `lifecycle`,
 - **WHEN** the JSONL reader reads a `product` line that has the new form in each field except one item of `components`, which has `"lifecycle":"active"`
 - **THEN** the reader refuses the line with an invalid field error that names `product` and `components`
 
+#### Scenario: Blank custom text
+- **WHEN** the JSONL reader reads a `product` line that has the new form in each field except `versioning_strategy`, which is `{"Custom":" "}`
+- **THEN** the reader refuses the line with an invalid field error that names `product` and `versioning_strategy`
+
+#### Scenario: Standalone component with a suite, a member product or a component
+- **WHEN** the JSONL reader reads a `product` line with `"kind":"Component"` that has the new form in each field and has a `suite`, or one item in `member_products`, or one item in `components`
+- **THEN** the reader refuses the line with an invalid field error that names `product` and `suite`, `member_products` or `components`
+
 #### Scenario: Old product line on standard input
 - **WHEN** a user gives `mission-control kb validate --stdin` a `product` line that has the new form in each field except `charter`, which is `{"status":"missing"}`
 - **THEN** the command prints a message that names line 1 and the field `charter`, and exits with 2
+
+### Requirement: Optional unions of the product record
+WHEN a `product` line has no field `versioning_strategy` or `lifecycle`, or has the field with the value `null`, at the top level or in an item of `components`, the JSONL reader SHALL read the line with no value for that field.
+
+#### Scenario: Absent and null versioning strategy and lifecycle
+- **WHEN** the JSONL reader reads a `product` line that has the new form in each field, has no field `versioning_strategy`, and has `"lifecycle":null`
+- **THEN** the reader gives a `product` record with no versioning strategy and no lifecycle

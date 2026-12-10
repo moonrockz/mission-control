@@ -30,7 +30,7 @@ after:  "kind":"Suite",...,"versioning_strategy":{"Custom":"yearly"},"lifecycle"
 - **BREAKING** (unreleased): `product` gives `kind` as `"Product"`, `"Suite"` or `"Component"`.
 - **BREAKING** (unreleased): `product` gives `charter` in the JSON of `CharterStatus`: `"Missing"`, or `{"Present":{...}}` with `source` as `"InlineSection"` or `{"LinkedDocument":{"bundle_label":...,"document_path":...}}`. The fields `status` and the flat `bundle_label` and `document_path` of the charter go away.
 - **BREAKING** (unreleased): `product` gives `versioning_strategy` and `lifecycle`, at the top level and in each item of `components`, in the JSON of `VersioningStrategy` and `ProductLifecycle`, such as `"SemVer"`, `"Active"` or `{"Custom":"yearly"}`. Each connection gives `target_kind` as `"Product"`, `"Component"` or `"Unresolved"`.
-- The JSONL reader reads only the new forms of the `product` record. It refuses each old form with an invalid field error that names `product` and the top-level field.
+- The JSONL reader reads only the new forms of the `product` record. It refuses each old form, a blank `Custom` text, and a standalone component with a `suite`, a member product or a component, with an invalid field error that names `product` and the top-level field. It reads an absent or `null` versioning strategy or lifecycle as no value. The schema has the same rule for a standalone component.
 - The schema `apps/cli/schemas/product/0.1.json` changes in place. The version of the record type stays `0.1.0`.
 - The requirement "Wrapper union encoding in JSONL records" states when a record type keeps its compatibility line: when no release wrote it.
 - Out of scope:
@@ -50,7 +50,7 @@ None.
 
 ### Modified Capabilities
 
-- `cli/jsonl-output`: the requirements "Wrapper union encoding in JSONL records", "Delivery run record type", "Delivery parked run record type" and "Product record type" change. A new requirement states that the reader refuses the old forms of the two delivery records, and a second new requirement states the same for the `product` record.
+- `cli/jsonl-output`: the requirements "Wrapper union encoding in JSONL records", "Delivery run record type", "Delivery parked run record type" and "Product record type" change. A new requirement states that the reader refuses the old forms of the two delivery records, a second new requirement states the same for the `product` record, and a third states how the reader reads an absent or `null` optional union of the `product` record.
 - `cli/product`: the requirement "Product list in JSONL" changes. It names the kinds `"Product"`, `"Suite"` and `"Component"`.
 
 ## Tracking
@@ -64,6 +64,6 @@ None.
 - Public API of `apps/cli/output` (unreleased): the fields `versioning_strategy` and `lifecycle` of `ProductRecord` and `ProductComponentSummary` change from `String?` to `@app.VersioningStrategy?` and `@app.ProductLifecycle?`. `ProductRecordKind::wire_name` goes away, and `ProductRecordKind` gets `ToJson` and `FromJson`.
 - Code: `apps/cli/output/encode.mbt`, `apps/cli/output/decode.mbt`, `apps/cli/output/record.mbt`, `apps/cli/command/product.mbt`, and a new record-local union of the pull request of a run in `apps/cli/output`.
 - Schemas: `apps/cli/schemas/delivery.run/0.1.json`, `apps/cli/schemas/delivery.parked_run/0.1.json`, `apps/cli/schemas/product/0.1.json`.
-- Tests: `apps/cli/output/output_test.mbt`, `tests/cli-laws/schema_wbtest.mbt` (the schema check reads an `if` with a sub-schema), `tests/cli-laws/laws_wbtest.mbt` (the generator of the `product` record), `tests/cli-acceptance/features/run-list.feature`, `tests/cli-acceptance/features/product-list.feature` and `tests/cli-acceptance/features/jsonl-output.feature`.
+- Tests: `apps/cli/output/output_test.mbt`, `tests/cli-laws/schema_wbtest.mbt` (the schema check reads an `if` with a sub-schema, `maxItems`, and `not` and `properties` in `then`), `tests/cli-laws/laws_wbtest.mbt` (the generator of the `product` record), `tests/cli-acceptance/features/run-list.feature`, `tests/cli-acceptance/features/product-list.feature` and `tests/cli-acceptance/features/jsonl-output.feature`.
 - Documents: `docs/guides/web-ui.md` (the `run list` section and the section "List the products of a project").
 - Consumers: a script that read the records of a build of `main` after #132 or #138 must read the new forms. No released program wrote the old forms.

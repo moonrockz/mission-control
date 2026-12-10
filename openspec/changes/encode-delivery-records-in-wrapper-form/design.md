@@ -213,7 +213,9 @@ Alternative: keep `String?` in the record, and give the wrapper form with `Versi
 
 Alternative: use `ProductKind` of the contracts for `kind`. Rejected: it has no case for a standalone component.
 
-A value that the server does not give does not read back as the same value: `Custom` with a blank text, or with spaces at its start or end. The decoders of the contracts refuse a blank text and trim the text (see [Context](#context)). `of_text` trims the text and gives `None` for a blank text, so the reply never has these values. The generators of the laws make only trimmed text that is not blank.
+A value that the server does not give does not read back as the same value: `Custom` with a blank text, or with spaces at its start or end. The decoders of the contracts refuse a blank text and trim the text (see [Context](#context)). `of_text` trims the text and gives `None` for a blank text, so the reply never has these values. The generators of the laws make only trimmed text that is not blank. The reader refuses `{"Custom":" "}` on the field of the union (a unit test of task 6.1 fixes it).
+
+The reader reads an absent `versioning_strategy` or `lifecycle`, and the value `null`, as no value, at the top level and in each item of `components`. This is the rule of each other optional field of the record and of `delivery.run`: `Fields::text_opt` (`decode.mbt:77-83`) and the reads of `suite` (`decode.mbt:665-668`) and of `size` (`decode.mbt:533-536`) give `None` for an absent field and for `null`. The writer never writes `null`, and the schema does not permit it.
 
 ### REC-8. The product schema changes in place
 
@@ -225,15 +227,45 @@ A value that the server does not give does not read back as the same value: `Cus
 - `charter`: `oneOf` with `{"const": "Missing"}` and an object with the one key `Present`. The object of `Present` has the required keys `source`, `title` and `body`, the optional keys `why_it_exists`, `who_it_serves` and `what_it_does_not_do`, and `"additionalProperties": false`. Its `source` is `oneOf` with `{"const": "InlineSection"}` and an object with the one key `LinkedDocument`, whose object has the required keys `bundle_label` and `document_path` and `"additionalProperties": false`.
 - `target_kind` in the items of `connections`: `"enum": ["Product", "Component", "Unresolved"]`.
 
-Each object with one key has `"minProperties": 1`, `"maxProperties": 1` and `"additionalProperties": false`, in the form of `pull_request` in `delivery.run/0.1.json` (REC-4). The subset of draft-07 has no `minLength`, so the schema does not refuse a blank `Custom` text. The reader refuses it (REC-7).
+Each object with one key has `"minProperties": 1`, `"maxProperties": 1` and `"additionalProperties": false`, in the form of `pull_request` in `delivery.run/0.1.json` (REC-4). The schema does not refuse a blank `Custom` text such as `" "`: the subset of draft-07 that the schema check reads has no `pattern`, and `minLength` does not refuse spaces. The reader refuses it (REC-7).
 
-The schema check reads the new schema with no change: it has `oneOf`, `const`, `enum`, `minProperties`, `maxProperties` and `additionalProperties`.
+The schema also has the rule of a standalone component of REC-9, as one more item of `allOf`:
 
-### REC-9. The free text fields and the shape of the `product` record stay
+```json
+{
+  "if": {
+    "required": ["kind"],
+    "properties": { "kind": { "const": "Component" } }
+  },
+  "then": {
+    "not": { "required": ["suite"] },
+    "properties": {
+      "member_products": { "maxItems": 0 },
+      "components": { "maxItems": 0 }
+    }
+  }
+}
+```
+
+The schema check of the laws reads only `required` in `then`, and it has no `maxItems`. It changes in two ways:
+
+- `schema_problems` reads `maxItems` of an array.
+- When the condition of a rule of `allOf` holds, the check reads three parts of `then`: each key of `required` must be present; for `not` with `required`, the keys of that list must not all be present; and each property of `properties` that is present in the value must have no problem against its sub-schema. The check does not apply its rule "a field that the schema does not declare" to `then`, because the properties of `then` add rules to the properties of the schema and do not replace them.
+
+A test of the check (task 6.3) fixes each of these parts with a small schema, so that a change of the product schema cannot hide a fault of the check.
+
+### REC-9. The free text fields and the shape of the `product` record stay, and the reader checks the fields of a standalone component
 
 The fields that [Context](#context) names as free text stay strings. A union has a closed set of cases. These fields have none: the server copies the text of the frontmatter. A type with rules for one of them is a change of the contracts and of the reply, not of the record.
 
-The record stays one object with the field `kind`. The alternative is a union with one case for each kind, such as `{"Product":{...}}`, where a component has no `suite`, `member_products` or `components`. Rejected for this change: the record type key `product` already names the object, the reply of `list_products` has the same flat form for `DeclaredProduct` with the field `kind`, and the approved decision of the owner names the encoding of the unions, not the shape. The flat form has no field that can contradict another field: a component has `member_products` and `components` as empty arrays and no `suite`.
+The record stays one object with the field `kind`. The alternative is a union with one case for each kind, such as `{"Product":{...}}`, where a component has no `suite`, `member_products` or `components`. Rejected for this change: the record type key `product` already names the object, the reply of `list_products` has the same flat form for `DeclaredProduct` with the field `kind`, and the approved decision of the owner names the encoding of the unions, not the shape.
+
+The flat form can contradict itself: a line with `"kind":"Component"` and a `suite`, a member product or a component is not a record that the command writes. The command makes a standalone component with no `suite` and empty `member_products` and `components` (`product_record_of_standalone`, `apps/cli/command/product.mbt:102-108`). The adversarial review found that the reader and the schema accept such a line (finding F1). So the reader, the schema (REC-8) and the generator of the laws get the rule:
+
+- The reader refuses a line with `"kind":"Component"` and a `suite` (field `suite`), a `member_products` that is not empty (field `member_products`), or a `components` that is not empty (field `components`).
+- The generator `RecordCase::product_record` makes a component with no `suite`, no member products and no components.
+
+The rule is only for `Component`. The server gives no rule that keeps a `Product` and a `Suite` apart: each of them can have a `suite`, member products and components. An explicit `suite` can name a `Product` (`pkgs/server/core/products.mbt:433-444`), the list `products` adds members to each product document (`products.mbt:457-472`), and the components of each product document are grouped under it (`products.mbt:543-548`, `578`).
 
 ## Risks / Trade-offs
 
