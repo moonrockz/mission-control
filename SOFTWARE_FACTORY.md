@@ -65,16 +65,6 @@ This rule applies to each delivery flow.
 - An agent that works without a user ends its turn only when no task can start. It then names the step that blocks each remaining task, for example a merge that waits for the owner.
 - Before an agent without a user ends its turn, it runs the `delivery-manager` agent. See [Stages of a change](#stages-of-a-change).
 
-### Guides and tutorials of a change
-
-This rule applies to each delivery flow.
-
-- A change that alters what a user or an integrator sees updates a guide (`docs/guides/`), a package guide (the README of a package in `packages` of `site/site.json`) or a tutorial (`docs/tutorials/`) in the same change.
-- What a user or an integrator sees: a CLI command or its output, a configuration key, the web UI, the extension contract, and the public API of a published module. A change of only private code of a package, of a test or of a task script is not such a change.
-- The page lands in the same pull request as the change: in the standard flow, the pull request of the change; in the campaign flow, the integration pull request of its wave. A reviewer of a working branch thus looks for the page in the diff of the change. The release pull request keeps the documents of the campaign as a whole, such as the highlights.
-- When a page already describes the new behavior, for example after a fix that makes the command do what the guide says, no page changes. The author or the reviewer names that page and its section. A claim without a page and a section is a finding of the code review.
-- `mise run test:tutorials` finds a tutorial that the change makes wrong. The code review finds a missing page. The section [Tutorials](docs/WRITING_FOR_THE_SITE.md#tutorials) of `docs/WRITING_FOR_THE_SITE.md` gives the rules of a tutorial.
-
 ### Standard flow
 
 One change has one branch and one pull request. This is the default. Use it for a single change, for a fix, and for work that is not a part of a campaign.
@@ -156,7 +146,7 @@ A file of the factory is code for CI. A requirements pull request that also chan
 #### Releases
 
 - The release pull request is the pull request that `mise run release:prepare` opens. Add the document updates and the archives as commits on its branch. Push them, then run `mise run release:refresh`.
-- The document updates of the release pull request are the documents of the campaign as a whole, such as the highlights. The guide or the tutorial of a change lands in the integration pull request of its wave, as [Guides and tutorials of a change](#guides-and-tutorials-of-a-change) states.
+- The document updates of the release pull request are the documents of the campaign as a whole, such as the highlights. The user documentation of a change, such as a guide or a tutorial, lands in the integration pull request of its wave, as the user-documentation item of section 7 of the [code-review checklist](.agents/skills/code-review/SKILL.md) states.
 - The release pull request has the title `chore(release): vX.Y.Z`, so its contents get no line of their own in the changelog. Code that needs a line goes into an integration pull request.
 - Merge an integration pull request with a squash merge. It gives one line in the changelog for its wave. Write its title for the changelog, and name each change in the highlights of the release.
 

@@ -42,7 +42,7 @@ The tests and CI that the design reuses:
 - No run of the commands of `docs/guides/`. A later change can apply the same markup to a guide.
 - No tutorial that needs a browser, a pipe or a network download in the suite.
 - No change of the command for the tutorials. A tutorial shows what the product does with the changes of wave C.
-- No factory check that finds a visible change without a page. The code review finds it (FAC-1).
+- No factory check that finds a visible change without a page. The code review finds it with the user-documentation item of its checklist (FAC-1).
 
 ## Decisions
 
@@ -388,19 +388,19 @@ Alternatives:
 - A new job in `ci.yml` for Linux only. Rejected: it must be in the `needs` of `ci-ok`, it installs the tools again, and it does not run on macOS and Windows.
 - Run the tutorials only in the Release workflow. Rejected: a broken tutorial would then show only at the release.
 
-### FAC-1. The factory rule for guides and tutorials
+### FAC-1. One rule for the documentation of a change
 
-`SOFTWARE_FACTORY.md` gets a section "Guides and tutorials of a change" below "Work during a wait", because the rule applies to each delivery flow. It is the one place of the rule:
+The owner decided on 2026-12-10 that the factory has one rule for the documentation of a change, and that the rule of `add-user-docs-authoring` (#139) is its base. That rule is the user-documentation item of section 7 of `.agents/skills/code-review/SKILL.md`, with the `user-docs` skill. This change adds no section to `SOFTWARE_FACTORY.md` and no checklist item of its own. It extends the item of #139 in three points:
 
-- A change that alters what a user or an integrator sees updates a guide (`docs/guides/`), a package guide (the README of a package in `packages` of `site/site.json`) or a tutorial (`docs/tutorials/`) in the same change.
-- What a user or an integrator sees: a CLI command or its output, a configuration key, the web UI, the extension contract, and the public API of a published module.
-- The same change lands in one pull request: in the standard flow, the pull request of the change; in the campaign flow, the integration pull request of its wave. A reviewer of a working branch thus looks for the page in the diff of the change. The release pull request keeps the documents of the campaign as a whole, such as the highlights.
-- When a page already describes the new behavior, for example after a fix that makes the command do what the guide says, no page changes. The author or the reviewer names that page and its section. A claim without a page and a section is a finding.
-- `mise run test:tutorials` finds a tutorial that the change makes wrong. The code review finds a missing page.
+- A user-documentation update is a guide (`docs/guides/`), a package guide or a tutorial (`docs/tutorials/`).
+- In the campaign flow, the update can land in the integration pull request of the wave, not in the release pull request. A reviewer of a working branch reports a missing update as a finding that must close before that integration pull request opens. The finding can close on the working branch or on the integration branch.
+- The explicit note of the item, which explains why no visible user surface changed, can also name the page and the section that already describe the new behavior. A fix that makes the product agree with its guide thus needs no change of a correct page. A note without a page and a section does not close the finding.
 
-The checklist of `.agents/skills/code-review/SKILL.md`, section 7, gets one item that points to the section, and does not copy the rule: "A change that a user or an integrator sees without its guide, package guide or tutorial, in the same change or in the integration pull request of its wave (see [Guides and tutorials of a change](../../../SOFTWARE_FACTORY.md#guides-and-tutorials-of-a-change))." The requirement "Guides and tutorials of a change" of `tooling/software-factory` states the rule, so the guide and the requirement change together, as the requirement "Rules in a guide and in a requirement" asks. The table of parts gets the row "Tutorials", with `docs/tutorials/`, `tests/tutorials-acceptance` and `mise run test:tutorials`.
+The item keeps the triggers of #139 (visible UI, CLI commands and user workflows) and its screenshot rule. `mise run test:tutorials` finds a tutorial that a change makes wrong, and the code review finds a missing page. The release section of the campaign flow in `SOFTWARE_FACTORY.md` points to the checklist item. The requirements "One rule for the documentation of a change", "Documentation of a change in the campaign flow" and "Page that already describes a change" of `tooling/software-factory` name the checklist item and the skill as the source, so the requirements and the item change together, as the requirement "Rules in a guide and in a requirement" asks. The table of parts gets the row "Tutorials", with `docs/tutorials/`, `tests/tutorials-acceptance` and `mise run test:tutorials`.
 
-The exception for a page that already describes the behavior is an addition to the rule of the owner. Without it, a fix that makes the product agree with its guide would need a change of a page that is already correct.
+The tutorials follow the tutorial blueprint of `.agents/skills/user-docs/references/document-types.md`: a section `Before you start`, numbered step sections (`## Step 1: ...`), the expected output after each command, a section `What you learned` and a section `Next steps`. `checks/drafts/user-docs-quality` scores `docs/tutorials/`. `rules/user-docs.yaml` applies to an OKF bundle, and `docs/tutorials/` is not one; a run on a copy of the pages with `type` and `doc_type: tutorial` found only the missing numbered steps, which the tutorials now have.
+
+Alternative: a section of `SOFTWARE_FACTORY.md` for guides and tutorials, beside the item of #139. Rejected by the owner: two rules for the same review give two answers.
 
 Alternative: a factory check that compares the changed files with the changed pages. Rejected for this change: a change of a public API or of an output is not visible from the names of the files. The draft check can come later through the lifecycle of `checks/README.md`.
 
