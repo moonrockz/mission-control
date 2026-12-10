@@ -280,7 +280,7 @@ fn checked_finding_text(
   let mut code_points = 0
   while index < length {
     let unit = text.code_unit_at(index).to_int()
-    if unit <= 0x1F || (unit >= 0x7F && unit <= 0x9F) {
+    if @extension.is_control_unit(unit) {
       raise ControlCharacter(key)
     }
     let pair = unit >= 0xD800 &&
@@ -531,6 +531,10 @@ fn run_extension_check(
           )
       }
       let issues : Array[@okf.Issue] = []
+      // A report has a finding one time, so two finding objects that give
+      // equal findings are one finding. The text of a finding object has no
+      // control character, so U+0000 keeps the texts of the key apart.
+      let seen : Map[(String, @okf.Points?), Unit] = Map([])
       for finding in findings {
         // A finding on a part with a range of text and no line has the line
         // where the part starts.
@@ -543,6 +547,14 @@ fn run_extension_check(
             }
           (None, None) => None
         }
+        let place = [
+          finding.part.map(key => key.as_str()).unwrap_or(""),
+          line.map(line => line.to_string()).unwrap_or(""),
+          finding.message,
+          finding.hint.unwrap_or(""),
+        ].join("\u{0}")
+        guard !seen.contains((place, finding.points)) else { continue }
+        seen[(place, finding.points)] = ()
         issues.push(
           @okf.Issue::at(
             bundle,

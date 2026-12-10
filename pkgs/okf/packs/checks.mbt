@@ -296,15 +296,23 @@ fn part_start_line_in(text : @text.DocumentText, part : @view.Part) -> Int32? {
 }
 
 ///|
+/// The name of a part in the message of a finding: the value of its fact
+/// `name`, or its title, or its key.
+///
+/// A classifier decides the value of a fact and a structure provider decides
+/// a title, and each can be an extension. So the name has U+FFFD in the place
+/// of each control character: a line end in it does not start a line of a
+/// report that looks like a second finding.
 fn part_display_name(view : @view.ResourceView, part : @view.Part) -> String {
   let name_key = @view.FactKey("name") catch {
     _ => abort("'name' is a valid fact key")
   }
   match view.value_of(Part(part.key()), name_key) {
-    Some(n) => "`\{n}`"
+    Some(n) => "`\{@extension.without_control_characters(n)}`"
     None =>
       match part.title() {
-        Some(t) if !t.is_empty() => "`\{t}`"
+        Some(t) if !t.is_empty() =>
+          "`\{@extension.without_control_characters(t)}`"
         _ => "part `\{part.key()}`"
       }
   }

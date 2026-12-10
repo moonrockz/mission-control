@@ -277,6 +277,23 @@ pub fn RulePlan::extensions(self : RulePlan) -> ReadOnlyArray[PlannedExtension] 
 }
 
 ///|
+/// The uses of the plan: each pair of an extension and a rule layer for which
+/// the merge asked its source. A rule with an extension check that a layer
+/// turned off or replaced is no use, and a rule pack that the merge refused
+/// has none.
+///
+/// The uses do not depend on the source. A caller that must read the file of
+/// an extension before the merge thus makes a first merge with
+/// `ExtensionSource::none()`, reads the files of these uses, and then makes
+/// the merge with its source.
+pub fn RulePlan::extension_uses(self : RulePlan) -> Array[ExtensionUse] {
+  self.extensions
+  .iter()
+  .map(planned => ExtensionUse(planned.name, planned.layer))
+  .collect()
+}
+
+///|
 /// The bundles of the scope, or `None` for a plan without a scope.
 pub fn RulePlan::scope(self : RulePlan) -> ReadOnlyArray[@okf.BundleLabel]? {
   self.scope
@@ -359,9 +376,14 @@ pub fn RulePlan::stopped_extensions(
 /// A caller that makes the views of a request with one rule plan, and then
 /// validates with a second rule plan of the same rule sources, calls this for
 /// the second plan after the calls of the first. The second plan has its own
-/// call ports, which made no call, so without this the stop of a call port of
-/// the first plan has no finding `extension-stopped`. The plan keeps the
-/// reasons as values: it does not keep or call a call port of `earlier`.
+/// call ports, so without this the stop of a call port of the first plan has
+/// no finding `extension-stopped`, and a check of the second plan calls an
+/// extension that the host stopped for its classifier.
+///
+/// The copy makes no call for a pair of an extension and a rule layer that
+/// `earlier` stopped: such a call ends as a call through a stopped call port.
+/// The plan keeps the reasons as values: it does not keep or call a call port
+/// of `earlier`, and a later stop of such a port changes nothing.
 pub fn RulePlan::with_stops_of(self : RulePlan, earlier : RulePlan) -> RulePlan {
   let stops = self.earlier_stops.iter().collect()
   for stop in earlier.stops() {
@@ -410,8 +432,9 @@ pub fn RulePlan::call_extension(
 /// The call port of the extension `name` in the rule layer `layer` for a
 /// document of `bundle`, or the outcome of a call that the plan does not make:
 /// the document is outside the scope, the plan has no call port, or the host
-/// stopped the call port. A plan with a scope has no call for a document
-/// without a bundle.
+/// stopped the call port, in this plan or in an earlier plan whose stops the
+/// plan has (`RulePlan::with_stops_of`). A plan with a scope has no call for a
+/// document without a bundle.
 fn RulePlan::ready_port(
   self : RulePlan,
   name : @extension.ExtensionName,
@@ -430,7 +453,12 @@ fn RulePlan::ready_port(
     is Some({ state: Some(Loaded(port)), .. }) else {
     return Err(NoPort)
   }
-  guard port.stop_reason() is None else { return Err(Stopped) }
+  let stopped_earlier = self.earlier_stops
+    .iter()
+    .any(stop => stop.0.name == name && stop.0.layer == layer)
+  guard port.stop_reason() is None && !stopped_earlier else {
+    return Err(Stopped)
+  }
   Ok(port)
 }
 

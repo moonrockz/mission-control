@@ -248,6 +248,38 @@ test "GuestMessage writes U+FFFD for a control character" {
 }
 
 ///|
+test "without_control_characters writes U+FFFD for each control character and keeps each other code point" {
+  let high = Int32::unsafe_to_char(0xD83D).to_string()
+  @expect.expect_all(s => {
+    // Each side of the three limits of the range.
+    s
+    .expect(@extension.without_control_characters("a\u{1F}\u{20}b"))
+    .to_equal("a\u{FFFD} b")
+    s
+    .expect(@extension.without_control_characters("a\u{7E}\u{7F}b"))
+    .to_equal("a~\u{FFFD}b")
+    s
+    .expect(@extension.without_control_characters("a\u{9F}\u{A0}b"))
+    .to_equal("a\u{FFFD}\u{A0}b")
+    s
+    .expect(
+      @extension.without_control_characters("x\nerror fake /a.md\u{1B}[2J"),
+    )
+    .to_equal("x\u{FFFD}error fake /a.md\u{FFFD}[2J")
+    // A pair stays, and a surrogate that is not in a pair does not.
+    s.expect(@extension.without_control_characters("a😀b")).to_equal("a😀b")
+    s
+    .expect(@extension.without_control_characters("a" + high + "b"))
+    .to_equal("a\u{FFFD}b")
+    // It does not cut the text.
+    s
+    .expect(@extension.without_control_characters(repeat("a", 5000)).length())
+    .to_equal(5000)
+    s.expect(@extension.without_control_characters("")).to_equal("")
+  })
+}
+
+///|
 test "a call error has the cause of its failure" {
   let guest = failing_port(Guest(@extension.GuestMessage("line 3: no heading")))
   let denied = failing_port(

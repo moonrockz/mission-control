@@ -397,10 +397,15 @@ test "Extension that the host stopped: a second plan of the same rule sources re
   let alone = second.stopped_extensions()
   let of_first = reports.stopped_extensions()
   // The plan keeps the reasons as values: a later stop of a port of the first
-  // plan changes nothing, and the port of the second plan still gives a reply.
+  // plan changes nothing, and the port of the second plan for that pair still
+  // gives a reply. The pair that the first plan stopped before gets no call.
   source.ports[0].stop = Some(FailedCalls)
   let after_late_stop = reports.stopped_extensions()
-  let call = ex_call(reports, "team-checks", design, "design")
+  let call = ex_call(reports, "team-checks", PolicyRoot, "design")
+  let stopped_call = ex_call(reports, "team-checks", design, "design")
+  let calls_of_stopped_pair = source.ports[3].calls
+  // The second plan alone has no stop, so it calls its own port for that pair.
+  let alone_call = ex_call(second, "team-checks", design, "design")
   // A stop of a port of the second plan itself is in the same list.
   source.ports[2].stop = Some(FailedCalls)
   let with_own = reports.stopped_extensions()
@@ -414,6 +419,9 @@ test "Extension that the host stopped: a second plan of the same rule sources re
     s.expect(of_first).to_equal([design_stop(TotalTime)])
     s.expect(after_late_stop).to_equal([design_stop(TotalTime)])
     s.expect(call).to_equal("1")
+    s.expect(stopped_call).to_equal("stopped")
+    s.expect(calls_of_stopped_pair).to_equal(0)
+    s.expect(alone_call).to_equal("1")
     s.expect(with_own).to_equal([root_stop, design_stop(TotalTime)])
     s.expect(same_pair).to_equal([root_stop, design_stop(FailedCalls)])
     // The same stops two times give each problem one time.

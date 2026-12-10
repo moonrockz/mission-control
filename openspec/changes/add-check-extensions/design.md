@@ -113,6 +113,8 @@ The strict reader refuses a reply as a whole. A reply with one wrong finding is 
 
 `compare_findings` gets the hint and the points as its last two keys, after the message. Two findings are then in a fixed order unless they are equal in each field, and two equal findings have no order to see. A law gives a rule each order of a list of finding objects and checks that the reports are equal.
 
+Two finding objects of one reply that give equal findings are one finding. `kb validate` merges the reports of its rule plans and keeps an equal finding one time, and the server does not merge reports. Without this rule the command showed such a finding one time, and a scorecard of the server took its points two times.
+
 The requirement "Finding order" of `okf/validation` gets the part, the hint and the points. The part is in the code today and not in the requirement, so the new text also corrects the requirement.
 
 ### PTS-1. The points of a finding are the lower of its points and the weight

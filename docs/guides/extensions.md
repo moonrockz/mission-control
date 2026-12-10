@@ -352,7 +352,9 @@ classifier. The message names the rule, the rule pack, the extension and the cau
 
 The cause has at most 1024 code points, and it is one line: Mission Control writes the
 character `�` (U+FFFD) in the place of each control character, such as a line end. A
-module thus cannot start a line that looks like a second finding.
+module thus cannot start a line that looks like a second finding with the text of its
+error. The value of a fact and the title of a part are also text of a module. A
+finding that names a part by such a text has the same replacement.
 
 An extension that is unavailable gives no fact and no `classifier-problem`: the rule
 plan has the one finding `extension-unavailable`. After the host stops a call port,
@@ -520,7 +522,8 @@ These rules apply:
   bundles in the order of their labels and the documents of a bundle in the order of
   their paths.
 - **The order of a reply does not count.** Two replies with the same finding objects
-  in a different order give an equal report.
+  in a different order give an equal report. Two finding objects of one reply that
+  give equal findings are one finding, and it takes its points one time.
 - **A reply is used as a whole or not at all.** When one finding object is not valid,
   the rule reports no finding of that reply.
 - **A rule plan has at most 64 rules with an extension check.** The rule pack that
@@ -560,7 +563,18 @@ for it, and the rule plan has the one finding `extension-stopped`. The findings 
 documents before the stop stay.
 
 A rule that the configuration turns off is no use of its extension. When nothing else
-names the extension, the program reads no byte of its file.
+uses the extension, the program reads no byte of its file.
+
+An extension can be a classifier and a check in one rule layer. `kb validate` then
+makes the calls of the two through one call port, so they share one instance, one
+count of failures and one `total_ms`. The server makes the views of a request before
+it validates, with a second set of rule plans. There, the classifier calls have one
+call port and the check calls have a second one, each with its own instance, its own
+count of failures and its own `total_ms`. A stop of the first call port also stops the
+second: after the host stops the extension for its classifier, the check makes no
+call in the two programs. The findings of the two programs can still be different
+when calls of the two kinds fail, or when the calls together come near `total_ms`:
+the command counts them together, and the server counts them apart.
 
 `tests/extension-guests/team_checks` is the module of the example, in MoonBit.
 

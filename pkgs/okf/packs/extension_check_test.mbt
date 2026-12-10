@@ -481,8 +481,9 @@ test "Use of an extension by a rule: rule that the caller named and the configur
 }
 
 ///|
-test "Use of an extension by a rule: rule that a bundle layer turns off for its bundle" {
-  // The rule stays active in the plan, so the plan uses the extension.
+test "Use of an extension by a rule: rule that a bundle layer cannot turn off" {
+  // The configuration does not mark the rule as overridable, so the merge refuses the
+  // change of the bundle layer. The rule stays active, and the plan uses the extension.
   let source = tc_source()
   let plan = tc_plan(source, layers=[
     @packs.Layer::bundle(rp_label("notes"), disabled=[tc_rule_name()]),
@@ -491,6 +492,60 @@ test "Use of an extension by a rule: rule that a bundle layer turns off for its 
       "team-checks",
     ],
   )
+}
+
+///|
+test "Use of an extension by a rule: overridable rule that a bundle layer turns off" {
+  let source = tc_source()
+  let plan = tc_plan(
+    source,
+    policy=@packs.PolicyLayer(
+      sources=[tf_pack("rules/notes.yaml", tc_notes_pack)],
+      overridable=[tc_rule_name()],
+    ),
+    layers=[@packs.Layer::bundle(rp_label("notes"), disabled=[tc_rule_name()])],
+  )
+  let report = tf_report(plan, tc_kb([("releases/1.5.md", tc_release_note)]))
+  @expect.expect_all(s => {
+    s
+    .expect(plan.extensions().map(planned => planned.name.as_str()))
+    .to_equal([])
+    s.expect(tc_rows(report)).to_equal([])
+    s.expect(source.log).to_equal([])
+    s.expect(source.ports.length()).to_equal(0)
+  })
+}
+
+///|
+test "Use of an extension by a rule: the uses of a merge without a source are the uses of the merge with it" {
+  // A caller reads the file of an extension before the merge, so it makes a first merge
+  // without a source and reads the files of these uses only.
+  let policy_on = @packs.PolicyLayer(sources=[
+    tf_pack("rules/notes.yaml", tc_notes_pack),
+  ])
+  let policy_off = @packs.PolicyLayer(
+    sources=[tf_pack("rules/notes.yaml", tc_notes_pack)],
+    disabled=[tc_rule_name()],
+  )
+  let given = [ex_use("team-checks", PolicyRoot)]
+  let first = (policy : @packs.PolicyLayer) => {
+    @packs.RulePlan::merge([], policy, [], extension_uses=given).extension_uses()
+  }
+  let second = (policy : @packs.PolicyLayer) => {
+    @packs.RulePlan::merge(
+      [],
+      policy,
+      [],
+      extensions=tc_source().source(),
+      extension_uses=given,
+    ).extension_uses()
+  }
+  @expect.expect_all(s => {
+    s.expect(first(policy_on)).to_equal(given)
+    s.expect(second(policy_on)).to_equal(given)
+    s.expect(first(policy_off)).to_equal([])
+    s.expect(second(policy_off)).to_equal([])
+  })
 }
 
 ///|
@@ -1115,6 +1170,69 @@ test "Findings of an extension check: finding on a document" {
   let report = tf_report(plan, tc_kb([("releases/1.5.md", tc_release_note)]))
   @expect.expect(tc_rows(report)).to_equal([
     "warning notes:/releases/1.5.md line - part -: the note has no date | - | -",
+  ])
+}
+
+///|
+test "Extension check request: fact of the program about the full resource" {
+  // The program gives a document of a live OpenSpec change the fact
+  // `member-of` about the full resource, with the origin of the program. Each
+  // rule counts a fact of the program, so the view of the request has it. The
+  // same fact with the origin of a bundle layer is not in the request of a
+  // rule of the policy root.
+  let request_of = (origin : @view.FactOrigin) => {
+    let source = tc_source()
+    let plan = @packs.RulePlan::merge(
+      [],
+      @packs.PolicyLayer(sources=[tf_pack("rules/notes.yaml", tc_notes_pack)]),
+      [],
+      extensions=source.source(),
+      caller_facts=(_, _) => {
+        [
+          (
+            @view.Fact(
+              target=@view.Target::Whole,
+              key=rp_fkey("member-of"),
+              value="change-add-notes",
+            ),
+            origin,
+          ),
+        ]
+      },
+    )
+    ignore(tf_report(plan, tc_kb([("releases/1.5.md", tc_release_note)])))
+    source.log
+  }
+  guard request_of(BuiltIn) is [of_program] else {
+    fail("the extension has no single request for the fact of the program")
+  }
+  guard request_of(BundleLayer(@view.LayerLabel("notes"))) is [of_bundle] else {
+    fail("the extension has no single request for the fact of the bundle")
+  }
+  @expect.expect_all(s => {
+    s
+    .expect(of_program.contains("\"member-of\":[\"change-add-notes\"]"))
+    .to_equal(true)
+    s.expect(of_bundle.contains("change-add-notes")).to_equal(false)
+  })
+}
+
+///|
+test "Findings of an extension check: two equal finding objects" {
+  // The second object states the line where its part starts, so the two give
+  // equal findings. The third and the fourth are different in the points and
+  // in the hint, so each is its own finding.
+  let source = tc_fixed(
+    "{\"findings\":[{\"part\":\"0.0\",\"message\":\"PAY-1042 is still open\",\"points\":\"2\"},{\"part\":\"0.0\",\"line\":6,\"message\":\"PAY-1042 is still open\",\"points\":\"2\"},{\"part\":\"0.0\",\"message\":\"PAY-1042 is still open\",\"points\":\"3\"},{\"part\":\"0.0\",\"message\":\"PAY-1042 is still open\",\"hint\":\"h\",\"points\":\"2\"}]}",
+  )
+  let report = tf_report(
+    tc_plan(source),
+    tc_kb([("releases/1.5.md", tc_release_note)]),
+  )
+  @expect.expect(tc_rows(report)).to_equal([
+    "warning notes:/releases/1.5.md line 6 part 0.0: PAY-1042 is still open | - | 2",
+    "warning notes:/releases/1.5.md line 6 part 0.0: PAY-1042 is still open | - | 3",
+    "warning notes:/releases/1.5.md line 6 part 0.0: PAY-1042 is still open | h | 2",
   ])
 }
 

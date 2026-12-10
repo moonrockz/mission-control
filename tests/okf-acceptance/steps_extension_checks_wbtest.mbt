@@ -1224,7 +1224,7 @@ async test "Extension checks of a rule pack" {
     "Problem fact of a classifier", "Line with a surrogate that is not in a pair",
     "Equal documents at two paths", "Weight that a bundle layer sets", "Reply of the example",
     "Reply without a finding", "Severity of the rule", "Line inside a part", "Finding on a document",
-    "Two findings that differ only in the hint", "One finding object that is not valid",
+    "Two equal finding objects", "Two findings that differ only in the hint", "One finding object that is not valid",
     "Second key in the reply", "Reply that is nested too deep", "Part that is not a target",
     "Points as a number", "Points above the limit of a points value", "Severity in a reply",
     "Line for a part in a named scheme", "Message with a line break", "Hint with an escape character",

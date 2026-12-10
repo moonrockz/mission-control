@@ -366,6 +366,24 @@ Feature: Extension checks of a rule pack
       warning notes:/releases/1.5.md line - part -: the note has no date | - | -
       """
 
+  Scenario: Two equal finding objects
+    Given the rule pack of the example
+    And the guest gives the reply:
+      """
+      {
+        "findings": [
+          { "part": "0.0", "message": "PAY-1042 is still open", "points": "2" },
+          { "part": "0.0", "line": 6, "message": "PAY-1042 is still open", "points": "2" }
+        ]
+      }
+      """
+    And the release note of the example at "releases/1.5.md" of the bundle "notes"
+    When the knowledge is validated
+    Then the findings of the rule "release-note-fix-has-ticket" are:
+      """
+      warning notes:/releases/1.5.md line 6 part 0.0: PAY-1042 is still open | - | 2
+      """
+
   Scenario: Two findings that differ only in the hint
     Given the rule pack of the example
     And the release note of the example at "releases/1.5.md" of the bundle "notes"

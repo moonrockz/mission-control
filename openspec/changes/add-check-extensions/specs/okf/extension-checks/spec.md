@@ -136,6 +136,13 @@ The library SHALL make one finding for each finding object, with the name and th
 - **WHEN** a rule without a part selector gets a finding object with only the key `message`
 - **THEN** the finding has the path of the document, no part and no line
 
+### Requirement: Equal finding objects of a reply
+WHEN two finding objects of one reply give equal findings, the library SHALL make one finding for them.
+
+#### Scenario: Two equal finding objects
+- **WHEN** a reply has two finding objects with the part `0.0`, the message `PAY-1042 is still open` and 2 points, the second also has `"line": 6`, and the part `0.0` starts on line 6
+- **THEN** the rule reports one finding for that release note, on the part `0.0` and line 6 with 2 points
+
 ### Requirement: Report that does not depend on the order of a reply
 The report of a validation SHALL be equal for two replies of an extension check that have the same finding objects in a different order.
 

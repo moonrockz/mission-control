@@ -22,6 +22,8 @@ priv struct ChecksHost {
   kind : ChecksGuestKind
   /// The check requests of all the guests of this host, in the order of the calls.
   requests : Array[String]
+  /// The number of modules that the server gave to this host.
+  loads : Ref[Int32]
 }
 
 ///|
@@ -34,6 +36,7 @@ priv struct ChecksGuest {
 
 ///|
 impl @extension.ExtensionHost for ChecksHost with fn load(self, _) {
+  self.loads.val += 1
   Loaded(ChecksGuest::{ kind: self.kind, requests: self.requests, calls: 0, })
 }
 
@@ -179,7 +182,7 @@ async fn with_checks(
   run : async (App, @app.WorkspaceRef, ChecksHost) -> Unit,
   kind~ : ChecksGuestKind = Example,
 ) -> Unit {
-  let host = ChecksHost::{ kind, requests: [], }
+  let host = ChecksHost::{ kind, requests: [], loads: Ref(0), }
   with_workspace_app(
     name,
     setup,
@@ -285,7 +288,8 @@ async test "Call port of an extension check: the count of a guest starts from ze
         ("design/releases/1.5.md", "call 0"),
         ("notes/releases/1.5.md", "call 0"),
       ])
-      assert_true(host.requests.length() >= 2)
+      // Each of the two requests of the server validates the two bundles.
+      assert_eq(host.requests.length(), 4)
     },
     kind=CountsInMessage,
   )
@@ -317,5 +321,118 @@ async test "Extension check failure: the scorecard has one rule problem for a fa
       )
     },
     kind=ReportsError,
+  )
+}
+
+///|
+/// The number of reads of content of the module file of `team-checks`.
+fn module_reads(reads : Array[String]) -> Int32 {
+  reads.filter(path => path.has_suffix("team-checks.wasm")).length()
+}
+
+///|
+async test "Use of an extension by a rule: the server reads no module file for a rule that the configuration turns off" {
+  with_checks(
+    "checks-off",
+    async fn(folder) {
+      checks_workspace(folder)
+      write_text(
+        below(folder, "mission-control.toml"),
+        "[kb]\nuse = [\"rules/notes.yaml\"]\ndisable = [\"release-note-fix-has-ticket\"]\n\n[kb.extensions.team-checks]\nfile = \"extensions/team-checks.wasm\"\n",
+      )
+      two_fix_bundle(folder, "notes")
+    },
+    async fn(app, workspace, host) {
+      let reads = []
+      app.on_policy_file_read.val = Some(path => reads.push(path))
+      let card = check_scorecard(app, workspace, "notes/releases/1.5.md")
+      // The permit is `allow` and the program has a host, so only the rule plan decides:
+      // it does not use `team-checks`.
+      assert_eq(module_reads(reads), 0)
+      assert_eq(host.loads.val, 0)
+      assert_eq(host.requests, [])
+      assert_eq(card.rule_problems.length(), 0)
+      for entry in check_entries(card) {
+        assert_eq(entry.1, [])
+      }
+    },
+  )
+}
+
+///|
+async test "Use of an extension by a rule: the server reads the module file one time for a request with an active rule" {
+  with_checks(
+    "checks-on",
+    async fn(folder) {
+      checks_workspace(folder)
+      two_fix_bundle(folder, "notes")
+    },
+    async fn(app, workspace, host) {
+      let reads = []
+      app.on_policy_file_read.val = Some(path => reads.push(path))
+      ignore(check_scorecard(app, workspace, "notes/releases/1.5.md"))
+      assert_eq(module_reads(reads), 1)
+      assert_true(host.loads.val > 0)
+      assert_eq(host.requests.length(), 1)
+    },
+  )
+}
+
+///|
+/// A rule pack in which one extension is the classifier of the release notes and the check
+/// of a rule that selects each release note.
+let classifies_and_checks_pack : String =
+  #|pack: team-notes
+  #|classify:
+  #|  - name: release-note-fixes
+  #|    in: { type: Release Note }
+  #|    extension: team-facts
+  #|rules:
+  #|  - name: release-note-is-reviewed
+  #|    severity: warn
+  #|    weight: "8"
+  #|    select: { type: Release Note }
+  #|    extension: team-facts
+  #|
+
+///|
+async test "Extension check and a stopped call port: the server makes no check call after the stop of the classifier of the same extension" {
+  with_facts(
+    "checks-after-stop",
+    async fn(folder) {
+      facts_workspace(folder)
+      write_text(
+        below(below(folder, "rules"), "notes.yaml"),
+        classifies_and_checks_pack,
+      )
+      facts_bundle(folder, "notes", [
+        ("n1", "First"),
+        ("n2", "Second"),
+        ("n3", "Third"),
+        ("n4", "Fourth"),
+        ("n5", "Fifth"),
+        ("n6", "Sixth"),
+      ])
+    },
+    async fn(case) {
+      let card = case.document_scorecard("notes/releases/n6.md")
+      // The server makes the views with one set of rule plans and validates with a second
+      // set, which has new call ports. The four classifier calls reach the limit, and the
+      // host stops the call port of the first set. The command has one rule plan, so its
+      // check makes no call after that stop, and the server does the same.
+      let check_requests = case.host.requests.filter(request => {
+        request.has_prefix("{\"rule\":")
+      })
+      assert_eq(check_requests, [])
+      assert_eq(case.host.requests.length(), 4)
+      // The stop has its one problem, and the check has no finding of a failure.
+      let stop = "the host stopped it in the configuration: four of its calls failed"
+      let problems = card.rule_problems
+        .iter()
+        .map(problem => (problem.rule, problem.subject, problem.message))
+        .collect()
+      assert_eq(problems, [(None, "extension team-facts", stop)])
+    },
+    kind=ReachesLimit,
   )
 }

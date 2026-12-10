@@ -958,6 +958,7 @@ type RulePlan
 pub fn RulePlan::call_extension(Self, @extension.ExtensionName, LayerOrigin, @okf.BundleLabel, @extension.ExportName, BytesView) -> ExtensionCallOutcome
 pub fn RulePlan::classifiers_for(Self, bundle? : @okf.Bundle, doc? : @okf.Document, limits? : RegoClassifierLimits, exclude_profiles? : ArrayView[String]) -> Array[(&@view.Classifier, @view.FactOrigin)]
 pub fn RulePlan::config(Self) -> @okf.ValidationConfig
+pub fn RulePlan::extension_uses(Self) -> Array[ExtensionUse]
 pub fn RulePlan::extensions(Self) -> ReadOnlyArray[PlannedExtension]
 pub fn RulePlan::failed_root_sources(Self) -> ReadOnlyArray[PlanProblem]
 pub fn RulePlan::in_scope(Self, @okf.BundleLabel) -> Bool

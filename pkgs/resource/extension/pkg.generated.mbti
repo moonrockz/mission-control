@@ -34,6 +34,8 @@ pub fn describe_call_error(ExtensionCallError) -> String
 
 pub fn describe_outline_reply_error(OutlineReplyError) -> String
 
+pub fn is_control_unit(Int32) -> Bool
+
 pub fn outline_reply(@view.Outline) -> Bytes
 
 pub fn outline_request(@view.MediaType, @text.DocumentText) -> Bytes
@@ -43,6 +45,8 @@ pub fn read_outline_reply(BytesView, @text.DocumentText, limits? : ReplyLimits) 
 pub fn read_reply_document(BytesView, ByteLimit) -> @json.Json raise ReplyError
 
 pub fn request_outline(&ExtensionPort, @view.MediaType, @text.DocumentText, limits? : ReplyLimits) -> @view.Outline raise OutlineCallError
+
+pub fn without_control_characters(String) -> String
 
 pub fn write_json_text(StringBuilder, String) -> Unit
 

@@ -490,8 +490,8 @@ fn RulePack::classifier_extension_names(
 /// time.
 ///
 /// A rule plan uses the extension of a check only when the rule is active
-/// after the merge. A caller prepares each name of this list before the
-/// merge, because only the merge knows which rules are active.
+/// after the merge, so this list can have a name that no rule plan uses.
+/// `RulePlan::extension_uses` gives the uses of a merge.
 pub fn RulePack::extension_names(
   self : RulePack,
 ) -> ReadOnlyArray[@extension.ExtensionName] {

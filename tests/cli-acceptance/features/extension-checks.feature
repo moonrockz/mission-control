@@ -112,6 +112,28 @@ Feature: Extension checks in kb validate
     And the finding "warn release-note-fix-has-ticket /releases/n1.md" has the message "call 0"
     And the finding "warn release-note-fix-has-ticket /releases/n2.md" has the message "call 1"
 
+  # The permit is `allow`, and the program has a host. So only the rule plan decides: a
+  # rule that the configuration turns off is no use of its extension, and the command
+  # reads no content of the module file.
+  Scenario: Rule that the configuration turns off
+    Given the file "mission-control.toml":
+      """
+      [kb]
+      use = ["rules/notes.yaml"]
+      disable = ["release-note-fix-has-ticket"]
+
+      [kb.extensions.team-checks]
+      file = "extensions/team-checks.wasm"
+      """
+    And the bundle "notes"
+    And the release note "1.4" of the bundle "notes" starts with "PAY-1042"
+    When I run "mission-control kb validate --format jsonl"
+    Then the command reads no content of the file "/w/extensions/team-checks.wasm"
+    And the extension host of the program gets no module
+    And the extension gets no check request
+    And the report has 0 findings of the rule "release-note-fix-has-ticket"
+    And the report has 0 findings of the rule "extension-unavailable"
+
   Scenario: Rule that the configuration turns off, in a program without the permit
     Given the environment variable "MISSION_CONTROL__EXTENSIONS__PROJECT" is "deny"
     And the file "mission-control.toml":
