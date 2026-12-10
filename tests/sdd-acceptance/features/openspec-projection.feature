@@ -1,9 +1,10 @@
 Feature: Canonical intent projection of the OpenSpec fixture
   The OpenSpec adapter is the only SDD adapter today. Its projection of the
   OpenSpec fixture is the reference for the projection targets of the other
-  frameworks (expected-projection.md). The names are the current names of the
-  canonical model: SpecDelta is a requirements specification with the scope of
-  a change, and MainSpec is one with the scope of the current requirements.
+  frameworks (expected-projection.md). The names are the names of the canonical
+  model: the specification of a change is a requirements specification with
+  the baseline proposed, and a main specification of OpenSpec is one with the
+  baseline current.
 
   Scenario: Live change
     Given the fixture "openspec"
@@ -15,7 +16,7 @@ Feature: Canonical intent projection of the OpenSpec fixture
       """
       Proposal openspec/changes/add-bookmark-removal/proposal.md
       Design openspec/changes/add-bookmark-removal/design.md
-      Spec Delta openspec/changes/add-bookmark-removal/specs/bookmarks/spec.md
+      Proposed requirements specification openspec/changes/add-bookmark-removal/specs/bookmarks/spec.md
       Tasks openspec/changes/add-bookmark-removal/tasks.md
       """
     And the requirements of the document "openspec/changes/add-bookmark-removal/specs/bookmarks/spec.md" of "add-bookmark-removal" are:

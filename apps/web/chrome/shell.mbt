@@ -917,11 +917,11 @@ fn live_change_inspector(
     let (role_mod, chip_label) = match doc.role {
       Proposal => ("role-proposal", "Intent")
       Design => ("role-design", "Arch")
-      SpecDelta => {
+      RequirementsSpecification(Proposed) => {
         let n = doc.requirements.length()
         ("role-spec", if n > 0 { "Spec · \{n}" } else { "Spec" })
       }
-      MainSpec => {
+      RequirementsSpecification(Current) => {
         let n = doc.requirements.length()
         ("role-spec", if n > 0 { "\{n} req" } else { "Spec" })
       }

@@ -49,6 +49,8 @@ test "worked example matches STR-2 outline, SRV-1 fingerprint, FACT-1 facts, and
   }
   let type_key = @view.FactKey::type_key()
   let op_key = @view.FactKey("operation")
+  let baseline_key = @view.FactKey("baseline")
+  let change_key = @view.FactKey(@openspec.requirement_change_key)
   let name_key = @view.FactKey("name")
   let kw_key = @view.FactKey("keyword")
   let clause_role_key = @view.FactKey("clause-role")
@@ -107,9 +109,21 @@ test "worked example matches STR-2 outline, SRV-1 fingerprint, FACT-1 facts, and
       ("0.0.0.1.0.1.0", Paragraph, None, 193, 216),
     ])
     // FACT-1: facts, ranges, and BuiltIn origin.
-    check.expect(view.value_of(Whole, type_key)).to_equal(Some("Spec Delta"))
     check
-    .expect(view.origins_of(Whole, type_key, "Spec Delta"))
+    .expect(view.value_of(Whole, type_key))
+    .to_equal(Some("Requirements Specification"))
+    check
+    .expect(view.origins_of(Whole, type_key, "Requirements Specification"))
+    .to_equal([@view.FactOrigin::BuiltIn])
+    check.expect(view.value_of(Whole, baseline_key)).to_equal(Some("proposed"))
+    check
+    .expect(view.origins_of(Whole, baseline_key, "proposed"))
+    .to_equal([@view.FactOrigin::BuiltIn])
+    check
+    .expect(view.value_of(@view.Target::Part(req_key), change_key))
+    .to_equal(Some("added"))
+    check
+    .expect(view.origins_of(@view.Target::Part(req_key), change_key, "added"))
     .to_equal([@view.FactOrigin::BuiltIn])
     check
     .expect(view.value_of(@view.Target::Part(delta_key), type_key))

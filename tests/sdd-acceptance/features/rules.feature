@@ -44,7 +44,7 @@ Feature: Profiles, findings and scores of SDD framework fixtures
       """
     When the suite loads the fixture as one bundle at the workspace root with the profile gate of the server
     Then the profile gate gives the OpenSpec profile
-    And the document "specs/001-bookmarks/spec.md" has the type "Specification"
+    And the document "specs/001-bookmarks/spec.md" has the type "Requirements Specification"
 
   Scenario: The view of a Spec Kit specification has no type
     Given the fixture "spec-kit"
@@ -54,4 +54,4 @@ Feature: Profiles, findings and scores of SDD framework fixtures
   Scenario: The view of an OpenSpec main specification has its type
     Given the fixture "openspec"
     When the server makes the resource view of "openspec/specs/bookmarks/spec.md"
-    Then the view has the type "Specification"
+    Then the view has the type "Requirements Specification"

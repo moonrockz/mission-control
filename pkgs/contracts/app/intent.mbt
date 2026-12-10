@@ -1,25 +1,83 @@
 ///|
-/// Wire DTO for the role of a document inside a reading packet.
+/// Wire DTO for the baseline of a requirements specification: `Proposed`
+/// when a change proposes the specification, `Current` when it is accepted.
+#derive(Eq, Debug)
+pub(all) enum WireSpecificationBaseline {
+  Proposed
+  Current
+}
+
+///|
+fn WireSpecificationBaseline::json_name(
+  self : WireSpecificationBaseline,
+) -> String {
+  match self {
+    Proposed => "Proposed"
+    Current => "Current"
+  }
+}
+
+///|
+/// Human-readable display label of a baseline: `Proposed` or `Current`.
+pub fn WireSpecificationBaseline::label(
+  self : WireSpecificationBaseline,
+) -> String {
+  self.json_name()
+}
+
+///|
+pub impl ToJson for WireSpecificationBaseline with fn to_json(self) {
+  Json::string(self.json_name())
+}
+
+///|
+pub impl @json.FromJson for WireSpecificationBaseline with fn from_json(
+  json,
+  path,
+) {
+  case_of_name(
+    json,
+    path,
+    [Proposed, Current],
+    WireSpecificationBaseline::json_name,
+  )
+}
+
+///|
+/// Wire DTO for the role of a document inside a reading packet. A
+/// requirements specification holds its baseline.
 #derive(Eq, Debug)
 pub(all) enum WireArtifactRole {
   Proposal
   Design
-  SpecDelta
+  RequirementsSpecification(WireSpecificationBaseline)
   Tasks
-  MainSpec
   Custom(String)
 }
 
 ///|
-/// Human-readable display label of a wire artifact role.
+/// Human-readable display label of a wire artifact role. A requirements
+/// specification has the label `Requirements specification` for each
+/// baseline; `WireArtifactRole::baseline` gives the baseline.
 pub fn WireArtifactRole::label(self : WireArtifactRole) -> String {
   match self {
     Proposal => "Proposal"
     Design => "Design"
-    SpecDelta => "Spec Delta"
+    RequirementsSpecification(_) => "Requirements specification"
     Tasks => "Tasks"
-    MainSpec => "Main Spec"
     Custom(id) => id
+  }
+}
+
+///|
+/// The baseline of a requirements specification, and `None` for each other
+/// role.
+pub fn WireArtifactRole::baseline(
+  self : WireArtifactRole,
+) -> WireSpecificationBaseline? {
+  match self {
+    RequirementsSpecification(baseline) => Some(baseline)
+    Proposal | Design | Tasks | Custom(_) => None
   }
 }
 
@@ -28,9 +86,9 @@ pub impl ToJson for WireArtifactRole with fn to_json(self) {
   match self {
     Proposal => Json::string("Proposal")
     Design => Json::string("Design")
-    SpecDelta => Json::string("SpecDelta")
+    RequirementsSpecification(baseline) =>
+      union_variant("RequirementsSpecification", baseline.to_json())
     Tasks => Json::string("Tasks")
-    MainSpec => Json::string("MainSpec")
     Custom(id) => union_variant("Custom", Json::string(id))
   }
 }
@@ -40,19 +98,20 @@ pub impl @json.FromJson for WireArtifactRole with fn from_json(json, path) {
   match json {
     String("Proposal") => Proposal
     String("Design") => Design
-    String("SpecDelta") => SpecDelta
     String("Tasks") => Tasks
-    String("MainSpec") => MainSpec
     String(other) =>
-      raise path.error(
-        "\"\{other}\" is not one of: Proposal, Design, SpecDelta, Tasks, MainSpec",
-      )
+      raise path.error("\"\{other}\" is not one of: Proposal, Design, Tasks")
     Object(_) => {
       let (ctor, payload) = expect_union_object(json, path)
       let inner = path.add_key(ctor)
       match ctor {
+        "RequirementsSpecification" =>
+          RequirementsSpecification(@json.from_json(payload, path=inner))
         "Custom" => Custom(@json.from_json(payload, path=inner))
-        other => raise inner.error("\"\{other}\" is not Custom")
+        other =>
+          raise inner.error(
+            "\"\{other}\" is not one of: RequirementsSpecification, Custom",
+          )
       }
     }
     _ =>
@@ -61,43 +120,59 @@ pub impl @json.FromJson for WireArtifactRole with fn from_json(json, path) {
 }
 
 ///|
-/// Wire DTO for the requirement delta operation kind.
+/// Wire DTO for the change that a document states for a requirement.
+/// `Renamed` holds the earlier title of the requirement.
 #derive(Eq, Debug)
-pub(all) enum WireRequirementDeltaKind {
+pub(all) enum WireRequirementChange {
   Added
   Modified
   Removed
-  Renamed
+  Renamed(from~ : String)
 }
 
 ///|
-fn WireRequirementDeltaKind::json_name(
-  self : WireRequirementDeltaKind,
-) -> String {
+/// Human-readable display label of a requirement change, such as `Modified`.
+pub fn WireRequirementChange::label(self : WireRequirementChange) -> String {
   match self {
     Added => "Added"
     Modified => "Modified"
     Removed => "Removed"
-    Renamed => "Renamed"
+    Renamed(..) => "Renamed"
   }
 }
 
 ///|
-pub impl ToJson for WireRequirementDeltaKind with fn to_json(self) {
-  Json::string(self.json_name())
+pub impl ToJson for WireRequirementChange with fn to_json(self) {
+  match self {
+    Added => Json::string("Added")
+    Modified => Json::string("Modified")
+    Removed => Json::string("Removed")
+    Renamed(from~) =>
+      union_variant("Renamed", Json::object({ "from": Json::string(from) }))
+  }
 }
 
 ///|
-pub impl @json.FromJson for WireRequirementDeltaKind with fn from_json(
-  json,
-  path,
-) {
-  case_of_name(
-    json,
-    path,
-    [Added, Modified, Removed, Renamed],
-    WireRequirementDeltaKind::json_name,
-  )
+pub impl @json.FromJson for WireRequirementChange with fn from_json(json, path) {
+  match json {
+    String("Added") => Added
+    String("Modified") => Modified
+    String("Removed") => Removed
+    String(other) =>
+      raise path.error("\"\{other}\" is not one of: Added, Modified, Removed")
+    Object(_) => {
+      let (ctor, payload) = expect_union_object(json, path)
+      let inner = path.add_key(ctor)
+      match ctor {
+        "Renamed" => Renamed(from=required_field(payload, inner, "from"))
+        other => raise inner.error("\"\{other}\" is not Renamed")
+      }
+    }
+    _ =>
+      raise path.error(
+        "expected a WireRequirementChange string or wrapper object",
+      )
+  }
 }
 
 ///|
@@ -110,32 +185,44 @@ pub(all) struct WireScenario {
 }
 
 ///|
-/// Wire DTO for a single requirement delta entry.
+/// Wire DTO for a single requirement. `change` is `None` when the document
+/// states no change for the requirement; the JSON then has no member
+/// `change`. A decode refuses the member `kind` of an earlier version,
+/// because a reader that ignores it gives a requirement with no change.
 #derive(Eq, Debug)
-pub(all) struct WireRequirementDelta {
-  kind : WireRequirementDeltaKind
+pub(all) struct WireRequirement {
+  change : WireRequirementChange?
   title : String
   text : String
   scenarios : ReadOnlyArray[WireScenario]
 }
 
 ///|
-pub impl ToJson for WireRequirementDelta with fn to_json(self) {
-  Json::object({
-    "kind": self.kind.to_json(),
-    "title": Json::string(self.title),
-    "text": Json::string(self.text),
-    "scenarios": Json::array(
-      self.scenarios.iter().map(s => s.to_json()).collect(),
-    ),
-  })
+pub impl ToJson for WireRequirement with fn to_json(self) {
+  let fields : Map[String, Json] = Map([])
+  if self.change is Some(change) {
+    fields["change"] = change.to_json()
+  }
+  fields["title"] = Json::string(self.title)
+  fields["text"] = Json::string(self.text)
+  fields["scenarios"] = Json::array(
+    self.scenarios.iter().map(s => s.to_json()).collect(),
+  )
+  Json::object(fields)
 }
 
 ///|
-pub impl @json.FromJson for WireRequirementDelta with fn from_json(json, path) {
+pub impl @json.FromJson for WireRequirement with fn from_json(json, path) {
+  if json is Object(members) && members.contains("kind") {
+    raise path
+      .add_key("kind")
+      .error(
+        "the member `kind` is of an earlier version: use the member `change`",
+      )
+  }
   let scenarios : Array[WireScenario] = required_field(json, path, "scenarios")
   {
-    kind: required_field(json, path, "kind"),
+    change: optional_field(json, path, "change"),
     title: required_field(json, path, "title"),
     text: required_field(json, path, "text"),
     scenarios: ReadOnlyArray::from_array(scenarios),
@@ -170,7 +257,8 @@ pub fn WireTaskProgress::percent(self : WireTaskProgress) -> Int32 {
 }
 
 ///|
-/// Wire DTO for one document inside a reading packet or main spec collection.
+/// Wire DTO for one document inside a reading packet or the collection of the
+/// current requirements specifications.
 #derive(Eq, Debug)
 pub(all) struct WirePacketDocument {
   step : Int32
@@ -179,7 +267,7 @@ pub(all) struct WirePacketDocument {
   path : String
   summary : String
   source_lines : ReadOnlyArray[String]
-  requirements : ReadOnlyArray[WireRequirementDelta]
+  requirements : ReadOnlyArray[WireRequirement]
   tasks : ReadOnlyArray[WireTaskItem]
 }
 
@@ -204,7 +292,7 @@ pub impl ToJson for WirePacketDocument with fn to_json(self) {
 ///|
 pub impl @json.FromJson for WirePacketDocument with fn from_json(json, path) {
   let source_lines : Array[String] = required_field(json, path, "source_lines")
-  let requirements : Array[WireRequirementDelta] = required_field(
+  let requirements : Array[WireRequirement] = required_field(
     json, path, "requirements",
   )
   let tasks : Array[WireTaskItem] = required_field(json, path, "tasks")
@@ -370,16 +458,28 @@ pub extend WireArtifactRole with ToJson::{to_json}
 pub extend WireArtifactRole with @json.FromJson::{from_json}
 
 ///|
-pub extend WireRequirementDeltaKind with Eq::{not_equal, equal}
+pub extend WireSpecificationBaseline with Eq::{not_equal, equal}
 
 ///|
-pub extend WireRequirementDeltaKind with @debug.Debug::{to_repr}
+pub extend WireSpecificationBaseline with @debug.Debug::{to_repr}
 
 ///|
-pub extend WireRequirementDeltaKind with ToJson::{to_json}
+pub extend WireSpecificationBaseline with ToJson::{to_json}
 
 ///|
-pub extend WireRequirementDeltaKind with @json.FromJson::{from_json}
+pub extend WireSpecificationBaseline with @json.FromJson::{from_json}
+
+///|
+pub extend WireRequirementChange with Eq::{not_equal, equal}
+
+///|
+pub extend WireRequirementChange with @debug.Debug::{to_repr}
+
+///|
+pub extend WireRequirementChange with ToJson::{to_json}
+
+///|
+pub extend WireRequirementChange with @json.FromJson::{from_json}
 
 ///|
 pub extend WireScenario with Eq::{not_equal, equal}
@@ -394,16 +494,16 @@ pub extend WireScenario with ToJson::{to_json}
 pub extend WireScenario with @json.FromJson::{from_json}
 
 ///|
-pub extend WireRequirementDelta with Eq::{not_equal, equal}
+pub extend WireRequirement with Eq::{not_equal, equal}
 
 ///|
-pub extend WireRequirementDelta with @debug.Debug::{to_repr}
+pub extend WireRequirement with @debug.Debug::{to_repr}
 
 ///|
-pub extend WireRequirementDelta with ToJson::{to_json}
+pub extend WireRequirement with ToJson::{to_json}
 
 ///|
-pub extend WireRequirementDelta with @json.FromJson::{from_json}
+pub extend WireRequirement with @json.FromJson::{from_json}
 
 ///|
 pub extend WireTaskItem with Eq::{not_equal, equal}

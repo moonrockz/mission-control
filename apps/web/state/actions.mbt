@@ -70,7 +70,7 @@ pub(all) enum Action {
   OpenWorkspace(@app.Project, @app.Workspace)
   /// Opens a live Data Dictionary concept in Knowledge -> Data Dictionary (`@` mode).
   JumpToSymbol(iri~ : String, label~ : String, kind~ : String)
-  /// Opens a live OpenSpec main specification in Review (`#` mode).
+  /// Opens a live current requirements specification in Review (`#` mode).
   JumpToSpec(index~ : Int32, title~ : String, path~ : String)
   /// Opens a live Knowledge Base document in Knowledge (`#` mode).
   JumpToKbDoc(doc_id~ : String, title~ : String, path~ : String)

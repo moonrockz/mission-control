@@ -184,7 +184,7 @@ fn plan_diagram_card(
           "Active: \{item.title} (\{@state.live_stage_of(item.stage).label()})"
         None =>
           if !intent.specs.is_empty() {
-            "Active: none (\{intent.specs.length()} main specs)"
+            "Active: none (\{intent.specs.length()} current specifications)"
           } else {
             "Active: none"
           }
@@ -1233,7 +1233,7 @@ fn live_intents_view(
 }
 
 ///|
-fn live_main_specs_view(
+fn live_current_specs_view(
   specs : ReadOnlyArray[@app.WirePacketDocument],
   query : String,
   layout : @state.SpecsLayout,
@@ -1242,7 +1242,7 @@ fn live_main_specs_view(
 ) -> @html.Html {
   if specs.is_empty() {
     return @ui.status_notice_card(
-      "No committed Main Specifications", "Add specifications under openspec/specs/<domain>/spec.md to browse, filter, and open them in Review.",
+      "No current specifications", "Add specifications under openspec/specs/<domain>/spec.md to browse, filter, and open them in Review.",
     )
   }
   let q = query.trim().to_owned().to_lower()
@@ -1491,7 +1491,7 @@ fn live_main_specs_view(
             @html.thead([
               @html.tr([
                 @html.th("#"),
-                @html.th("Specification"),
+                @html.th("Requirements specification"),
                 @html.th("Domain"),
                 @html.th("Requirements"),
                 @html.th("Scenarios"),
@@ -1623,7 +1623,7 @@ fn live_main_specs_view(
         @html.div(style=["display:flex;flex-direction:column;gap:0.15rem"], [
           @html.span(
             class="mc-kicker",
-            "Committed Main Specifications (\{specs.length()})",
+            "Current specifications (\{specs.length()})",
           ),
           @html.span(
             style=[
@@ -1757,10 +1757,10 @@ pub fn live_view(
                   type_="button",
                   class="mc-md-link mc-md-link-btn",
                   on_click=emit(@state.PlanViewChosen(Specs)),
-                  "\{intent.specs.length()} main spec(s)",
+                  "\{intent.specs.length()} current specification(s)",
                 )
               } else {
-                @html.text("0 main spec(s)")
+                @html.text("0 current specification(s)")
               },
             ],
           ),
@@ -1828,7 +1828,7 @@ pub fn live_view(
         emit,
       )
     Specs =>
-      live_main_specs_view(
+      live_current_specs_view(
         intent.specs,
         model.plan_specs_query,
         model.plan_specs_layout,

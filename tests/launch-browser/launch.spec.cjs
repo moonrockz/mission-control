@@ -2067,8 +2067,8 @@ test("Spec structured view includes Purpose and renders fenced diagrams in Struc
   await page.getByRole("button", { name: "Source", exact: true }).click();
   await expect(canvas.locator(".mc-diagram-card")).toHaveCount(0);
 
-  // Switch back to Structured and inspect a Main Specification (via Spec Delta or main spec without active changes).
-  // Remove the active change so Review opens Main Specifications directly and verify Purpose + diagram + requirement cards.
+  // Switch back to Structured and inspect a current specification.
+  // Remove the active change so Review opens the current specifications directly and verify Purpose + diagram + requirement cards.
   fs.rmSync(chgDir, { recursive: true, force: true });
   await page.reload();
   await connected(page);
@@ -2492,7 +2492,7 @@ test("Rules view opens from the palette, navigates a refused replacement with ke
       "    description: A requirement has at most three scenarios.",
       "    severity: info",
       '    weight: "0.25"',
-      "    select: { type: Spec Delta, part: { type: Requirement } }",
+      "    select: { type: Requirements Specification, baseline: proposed, part: { type: Requirement } }",
       "    parts: { of: { type: Scenario }, min: 0, max: 3 }",
       "",
     ].join("\n"),

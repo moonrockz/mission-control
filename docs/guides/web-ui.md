@@ -313,7 +313,7 @@ mode above the document:
 The cards of the Knowledge Base do not show the frontmatter of the document.
 **Source** shows it.
 
-![Mission Control Review reading packet in Structured mode showing a spec delta requirement card with highlighted EARS clauses and the Scorecard and Rego Gates panel](/assets/screenshots/review-packet.png)
+![Mission Control Review reading packet in Structured mode showing a requirement card of a proposed requirements specification with highlighted EARS clauses and the Scorecard and Rego Gates panel](/assets/screenshots/review-packet.png)
 
 ### Resource views, cards and tags
 
@@ -329,15 +329,22 @@ and pairs them only when their fingerprints match.
   cards.
 - **Tags:** A section card shows one tag for each `type` fact attached to its
   part (for example, `Purpose` or `Delta Section`).
-- **Requirements in Review:** For an OpenSpec specification or delta in Review,
-  each trusted `Requirement` part with a `name` renders as a requirement card
-  with its delta badge, EARS pattern badge, highlighted EARS role spans, marks
-  for sentences that do not parse as EARS, and scenario cards with one row per
-  clause. Any prose before the first requirement of a section stays in a section
-  card above those requirement cards. The Knowledge Base reader renders the same
-  file as section cards with tags only.
+- **Requirements in Review:** Review names each specification file a
+  **Requirements specification** and shows its baseline: **Current** for an
+  accepted specification, and **Proposed** for a specification that a change
+  proposes. Each trusted `Requirement` part with a `name` renders as a
+  requirement card with its EARS pattern badge, highlighted EARS role spans,
+  marks for sentences that do not parse as EARS, and scenario cards with one row
+  per clause. Any prose before the first requirement of a section stays in a
+  section card above those requirement cards. The Knowledge Base reader renders
+  the same file as section cards with tags only.
+- **Change badges:** A requirement card of a proposed requirements
+  specification shows the badge **Added**, **Modified** or **Removed**, from
+  the built-in `requirement-change` fact about its part. A requirement of a
+  current requirements specification, and a requirement outside each delta
+  section, has no change badge.
 - **One OpenSpec reader across Plan, Build, Review, and `kb validate`:** The
-  server OpenSpec adapter builds its requirement deltas, scenario clauses, task
+  server OpenSpec adapter builds its requirements, scenario clauses, task
   items, and diagnostics from the same `ResourceView` projections (including
   the built-in Rego classifiers `openspec-renames` and `openspec-tasks`) that
   Review cards and `kb validate` read. A heading without a name (`### Requirement:`)
@@ -349,7 +356,7 @@ and pairs them only when their fingerprints match.
   | Text | Before | After |
   | --- | --- | --- |
   | `## added requirements` in lower case | Not read | Read |
-  | `### Requirement:` before the first delta heading or under another level-2 heading | Not read | Read with kind `Added` |
+  | `### Requirement:` before the first delta section or under another level-2 heading | Not read | Read, with no change badge |
   | `### Requirement:` with no name | Card titled `Requirement` | No card and not counted |
   | A requirement heading or task line in a fenced code block | Read | Not read |
   | `- WHEN ...` without `**` marks | Read | Not read |
@@ -357,7 +364,7 @@ and pairs them only when their fingerprints match.
   | Two `- **WHEN**` clauses in one scenario | Joined with a space | Joined with ` AND ` |
   | `* [x] 2.1 ...` and `- [~] 2.2 ...` | Not a task | Read as tasks (the second is not done) |
   | `- [ ] 1. Write the docs` | Code `1.` | Empty code; label keeps `1.` |
-  | A spec delta with only renames | `EmptySpec` diagnostic | No `EmptySpec` diagnostic |
+  | A proposed requirements specification with only renames | `EmptySpec` diagnostic | No `EmptySpec` diagnostic |
 
   For the full table of intended differences from the removed line parsers, see
   [OKF and OpenSpec](okf-and-openspec.md#one-reader-for-openspec-files).

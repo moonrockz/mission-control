@@ -4,12 +4,12 @@
 
 Hold what Mission Control knows about a resource as facts: statements about the full resource, about one of its parts, or about a range of text in a part. The resource view puts the outline and the facts of one text of a resource together, and it is the one read model for rules, scores and the web UI.
 
-Example, for the requirement `Score floor` in a spec delta whose resource has the identifier `urn:mc:res:01jf2k…`:
+Example, for the requirement `Score floor` in a proposed requirements specification whose resource has the identifier `urn:mc:res:01jf2k…`:
 
 | Target | Fact |
 | --- | --- |
-| The full resource | `type: Spec Delta` |
-| The part `0.0` | `type: Requirement`, `name: Score floor` |
+| The full resource | `type: Requirements Specification`, `baseline: proposed` |
+| The part `0.0` | `type: Requirement`, `name: Score floor`, `requirement-change: added` |
 | The range of the words `WHEN a score is below the floor` in the part `0.0.0` | `ears-role: trigger` |
 
 Each fact has an origin: the resource itself, built-in code, or a rule layer. A rule or a classifier of a layer reads only the facts that the layer trusts, so a lower layer cannot change what a higher layer reads.

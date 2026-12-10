@@ -35,7 +35,7 @@ fn configure_scoring(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
     let team_pack = @packs.PackSource(
       @packs.PackLoad::read(
         @packs.PackOrigin(".rules/team-requirements.yaml"),
-        "pack: team-requirements\nclassify:\n  - name: req-sec\n    match: { kind: section, level: 3, title: \"Requirement: {name}\" }\n    assert: { type: Requirement, name: \"{name}\" }\n  - name: scen-sec\n    match: { kind: section, level: 4, title: \"Scenario: {name}\" }\n    assert: { type: Scenario, name: \"{name}\" }\nrules:\n  - name: requirement-scenario-limit\n    severity: info\n    weight: \{world.scoring.default_weight}\n    select: { type: Spec Delta, part: { type: Requirement } }\n    parts: { of: { type: Scenario }, min: 0, max: 3 }\n  - name: openspec-requirement-no-scenario\n    severity: error\n    weight: 8\n    select: { type: Spec Delta, part: { type: Requirement } }\n    parts: { of: { type: Scenario }, min: 1 }\n  - name: openspec-document-too-short\n    severity: warn\n    weight: 15\n    select: { type: Doc }\n    section: Overview\n  - name: dictionary-deprecated-synonym\n    severity: warn\n    weight: 15\n    select: { type: Proposal }\n    require: { fields: [preferred_term] }\n",
+        "pack: team-requirements\nclassify:\n  - name: req-sec\n    match: { kind: section, level: 3, title: \"Requirement: {name}\" }\n    assert: { type: Requirement, name: \"{name}\" }\n  - name: scen-sec\n    match: { kind: section, level: 4, title: \"Scenario: {name}\" }\n    assert: { type: Scenario, name: \"{name}\" }\nrules:\n  - name: requirement-scenario-limit\n    severity: info\n    weight: \{world.scoring.default_weight}\n    select: { type: Requirements Specification, baseline: proposed, part: { type: Requirement } }\n    parts: { of: { type: Scenario }, min: 0, max: 3 }\n  - name: openspec-requirement-no-scenario\n    severity: error\n    weight: 8\n    select: { type: Requirements Specification, baseline: proposed, part: { type: Requirement } }\n    parts: { of: { type: Scenario }, min: 1 }\n  - name: openspec-document-too-short\n    severity: warn\n    weight: 15\n    select: { type: Doc }\n    section: Overview\n  - name: dictionary-deprecated-synonym\n    severity: warn\n    weight: 15\n    select: { type: Proposal }\n    require: { fields: [preferred_term] }\n",
       ),
     )
     let plan = @packs.RulePlan::merge(
@@ -53,7 +53,8 @@ fn configure_scoring(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
     let change_id = "urn:mc:intent:\{slug}-5f0c9a1b"
     let spec_md =
       #|---
-      #|type: Spec Delta
+      #|type: Requirements Specification
+      #|baseline: proposed
       #|---
       #|# Spec
       #|

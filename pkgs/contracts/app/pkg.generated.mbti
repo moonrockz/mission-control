@@ -3706,11 +3706,11 @@ pub impl @json.ToJson for ViewCount
 pub(all) enum WireArtifactRole {
   Proposal
   Design
-  SpecDelta
+  RequirementsSpecification(WireSpecificationBaseline)
   Tasks
-  MainSpec
   Custom(String)
 }
+pub fn WireArtifactRole::baseline(Self) -> WireSpecificationBaseline?
 pub fn WireArtifactRole::equal(Self, Self) -> Bool
 pub fn WireArtifactRole::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn WireArtifactRole::label(Self) -> String
@@ -4344,7 +4344,7 @@ pub(all) struct WirePacketDocument {
   path : String
   summary : String
   source_lines : ReadOnlyArray[String]
-  requirements : ReadOnlyArray[WireRequirementDelta]
+  requirements : ReadOnlyArray[WireRequirement]
   tasks : ReadOnlyArray[WireTaskItem]
 }
 pub fn WirePacketDocument::equal(Self, Self) -> Bool
@@ -4558,34 +4558,35 @@ pub impl @json.FromJson for WireReplacedScoring
 pub impl @json.ToJson for WireReplacedScoring
 
 #derive(Eq, @debug.Debug)
-pub(all) struct WireRequirementDelta {
-  kind : WireRequirementDeltaKind
+pub(all) struct WireRequirement {
+  change : WireRequirementChange?
   title : String
   text : String
   scenarios : ReadOnlyArray[WireScenario]
 }
-pub fn WireRequirementDelta::equal(Self, Self) -> Bool
-pub fn WireRequirementDelta::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireRequirementDelta::not_equal(Self, Self) -> Bool
-pub fn WireRequirementDelta::to_json(Self) -> @json.Json
-pub fn WireRequirementDelta::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireRequirementDelta
-pub impl @json.ToJson for WireRequirementDelta
+pub fn WireRequirement::equal(Self, Self) -> Bool
+pub fn WireRequirement::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireRequirement::not_equal(Self, Self) -> Bool
+pub fn WireRequirement::to_json(Self) -> @json.Json
+pub fn WireRequirement::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireRequirement
+pub impl @json.ToJson for WireRequirement
 
 #derive(Eq, @debug.Debug)
-pub(all) enum WireRequirementDeltaKind {
+pub(all) enum WireRequirementChange {
   Added
   Modified
   Removed
-  Renamed
+  Renamed(from~ : String)
 }
-pub fn WireRequirementDeltaKind::equal(Self, Self) -> Bool
-pub fn WireRequirementDeltaKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn WireRequirementDeltaKind::not_equal(Self, Self) -> Bool
-pub fn WireRequirementDeltaKind::to_json(Self) -> @json.Json
-pub fn WireRequirementDeltaKind::to_repr(Self) -> @debug.Repr
-pub impl @json.FromJson for WireRequirementDeltaKind
-pub impl @json.ToJson for WireRequirementDeltaKind
+pub fn WireRequirementChange::equal(Self, Self) -> Bool
+pub fn WireRequirementChange::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireRequirementChange::label(Self) -> String
+pub fn WireRequirementChange::not_equal(Self, Self) -> Bool
+pub fn WireRequirementChange::to_json(Self) -> @json.Json
+pub fn WireRequirementChange::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireRequirementChange
+pub impl @json.ToJson for WireRequirementChange
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WireRubric {
@@ -4825,6 +4826,20 @@ pub fn WireSelector::to_json(Self) -> @json.Json
 pub fn WireSelector::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireSelector
 pub impl @json.ToJson for WireSelector
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireSpecificationBaseline {
+  Proposed
+  Current
+}
+pub fn WireSpecificationBaseline::equal(Self, Self) -> Bool
+pub fn WireSpecificationBaseline::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireSpecificationBaseline::label(Self) -> String
+pub fn WireSpecificationBaseline::not_equal(Self, Self) -> Bool
+pub fn WireSpecificationBaseline::to_json(Self) -> @json.Json
+pub fn WireSpecificationBaseline::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireSpecificationBaseline
+pub impl @json.ToJson for WireSpecificationBaseline
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct WireStepChange {

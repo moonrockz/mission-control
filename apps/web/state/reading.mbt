@@ -700,7 +700,7 @@ fn Model::resolved_reader_doc(self : Model) -> ResolvedReaderDoc? {
               guard self.review_surface is ReviewReader else { return None }
               match self.open_review_document(intent) {
                 Some(doc) => {
-                  let intent_id = if self.resolves_main_specs_review(intent) {
+                  let intent_id = if self.resolves_current_specs_review(intent) {
                     None
                   } else {
                     self.selected_live_intent_item(intent).map(i => i.id)
@@ -790,7 +790,7 @@ fn Model::sync_cached_reading(self : Model) -> (Model, Bool) {
               Ready(intent) =>
                 match self.open_review_document(intent) {
                   Some(doc) => {
-                    let doc_key = if self.resolves_main_specs_review(intent) {
+                    let doc_key = if self.resolves_current_specs_review(intent) {
                       "review-spec:\{doc.path}"
                     } else {
                       match self.selected_live_intent_item(intent) {

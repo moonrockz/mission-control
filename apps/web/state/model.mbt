@@ -395,8 +395,8 @@ pub fn Route::workspace(self : Route) -> @app.WorkspaceId? {
 pub(all) enum LiveReviewTarget {
   /// Reads the active change reading packet identified by `selected_live_intent`.
   ActiveChangePacket
-  /// Reads the workspace's committed Main Specifications (`intent.specs`).
-  MainSpecifications
+  /// Reads the current requirements specifications of the workspace (`intent.specs`).
+  CurrentSpecifications
 }
 
 ///|
@@ -457,7 +457,7 @@ pub struct Model {
   live_inspector : LiveInspector
   /// Whether the Change & Gate Inspector floats or is pinned as a right sidebar.
   inspector_dock : InspectorDock
-  /// Whether Review is focused on an active change packet or Main Specifications.
+  /// Whether Review is focused on an active change packet or the current specifications.
   live_review_target : LiveReviewTarget
   /// Active surface inside live Review (`ReviewLanding` or `ReviewReader`).
   review_surface : ReviewSurface
@@ -469,9 +469,9 @@ pub struct Model {
   selected_live_doc : Int32
   /// Whether the inline active-change picker drawer is expanded in Review.
   review_change_picker_open : Bool
-  /// Filter text for narrowing active changes or main specifications in Review.
+  /// Filter text for narrowing active changes or current specifications in Review.
   review_change_query : String
-  /// Filter text for narrowing Main Specifications in the Plan → Specifications view.
+  /// Filter text for narrowing current specifications in the Plan → Specifications view.
   plan_specs_query : String
   /// Active display layout inside Plan → Specifications (`SmallCards`, `DataGrid`, `CardPanels`).
   plan_specs_layout : SpecsLayout
@@ -1328,11 +1328,11 @@ pub fn Model::selected_live_intent_item(
 ///|
 /// Returns `true` when Review should render the workspace's committed Main
 /// Specifications rather than an active change reading packet.
-pub fn Model::resolves_main_specs_review(
+pub fn Model::resolves_current_specs_review(
   self : Model,
   intent : @app.WorkspaceIntent,
 ) -> Bool {
-  (self.live_review_target is MainSpecifications && !intent.specs.is_empty()) ||
+  (self.live_review_target is CurrentSpecifications && !intent.specs.is_empty()) ||
   self.selected_live_intent_item(intent) is None
 }
 
@@ -1750,11 +1750,11 @@ pub(all) enum Msg {
   LivePacketOpened(String, Int32)
   /// Selects a 0-based document index inside the active live reading packet.
   LiveDocSelected(Int32)
-  /// Selects a 0-based live main specification and switches to Review.
+  /// Selects a 0-based live current specification and switches to Review.
   LiveSpecOpened(Int32)
   /// Toggles the inline active-change picker drawer in Review.
   ReviewChangePickerToggled
-  /// Updates the filter query for active changes or main specifications in Review.
+  /// Updates the filter query for active changes or current specifications in Review.
   ReviewChangeQueryTyped(String)
   /// Switches between the Review landing page and the three-pane document reader.
   ReviewSurfaceChosen(ReviewSurface)
@@ -3413,7 +3413,7 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
       (
         {
           ..moved,
-          live_review_target: MainSpecifications,
+          live_review_target: CurrentSpecifications,
           review_surface: ReviewReader,
           selected_live_doc: index,
           live_inspector: LiveInspectorClosed,
@@ -4364,8 +4364,8 @@ fn record_client_diagnostic(
       rec(
         ClientAction,
         Info,
-        "ui.open_main_spec",
-        "Opened main specification #\{doc_idx + 1}",
+        "ui.open_current_spec",
+        "Opened current specification #\{doc_idx + 1}",
         true,
       )
     ReviewChangePickerToggled =>
@@ -5151,7 +5151,7 @@ fn step_alone(
       (
         {
           ..moved,
-          live_review_target: MainSpecifications,
+          live_review_target: CurrentSpecifications,
           review_surface: ReviewReader,
           selected_live_doc: doc_idx,
           live_inspector: LiveInspectorClosed,

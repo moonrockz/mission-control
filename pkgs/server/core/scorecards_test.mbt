@@ -151,14 +151,14 @@ test "Rego v1 gates evaluate scorecards, decimal floor 94.99 vs 95, error findin
             },
             {
               step: 2,
-              role: SpecDelta,
+              role: RequirementsSpecification(Proposed),
               title: "Mask Spec",
               path: "openspec/changes/mask-logs/specs/mask/spec.md",
               summary: "Redaction rules.",
               source_lines: ReadOnlyArray::from_array(spec_lines),
               requirements: [
                 {
-                  kind: Added,
+                  change: Some(Added),
                   title: "Mask",
                   text: "The server SHALL mask PANs.",
                   scenarios: [
@@ -276,7 +276,8 @@ test "worked example: add-status scores 95.54, lowest 85, 4 members, 1 error fin
     #|    severity: info
     #|    weight: 0.5
     #|    select:
-    #|      type: Spec Delta
+    #|      type: Requirements Specification
+    #|      baseline: proposed
     #|      part:
     #|        type: Requirement
     #|    parts:

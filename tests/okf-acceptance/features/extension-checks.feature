@@ -645,20 +645,20 @@ Feature: Extension checks of a rule pack
       pack: team-specs
       classify:
         - name: spec-requirement
-          in: { type: Spec Delta }
+          in: { type: Requirements Specification }
           match: { kind: section, level: 3, title: "Requirement: {name}" }
           assert: { type: Requirement, name: "{name}" }
       rules:
         - name: requirement-needs-scenario
           severity: warn
-          select: { type: Spec Delta, part: { type: Requirement, name: Score floor } }
+          select: { type: Requirements Specification, part: { type: Requirement, name: Score floor } }
           parts: { of: { type: Scenario }, min: 1 }
       """
     # The requirement `Score floor` starts on line 12 and ends on line 20.
     And the document "specs/scoring.md" of the bundle "notes":
       """
       ---
-      type: Spec Delta
+      type: Requirements Specification
       ---
       # Spec Delta
 

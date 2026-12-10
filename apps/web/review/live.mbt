@@ -88,7 +88,7 @@ fn packet_role_style(doc : @app.WirePacketDocument) -> PacketRoleStyle {
         task_percent: None,
         tasks_complete: false,
       }
-    SpecDelta => {
+    RequirementsSpecification(Proposed) => {
       let reqs = doc.requirements.length()
       let chip_label = if reqs > 0 { "Spec · \{reqs}" } else { "Spec" }
       {
@@ -98,7 +98,7 @@ fn packet_role_style(doc : @app.WirePacketDocument) -> PacketRoleStyle {
         tasks_complete: false,
       }
     }
-    MainSpec => {
+    RequirementsSpecification(Current) => {
       let reqs = doc.requirements.length()
       let chip_label = if reqs > 0 { "\{reqs} req" } else { "Spec" }
       {
@@ -144,6 +144,27 @@ fn packet_role_style(doc : @app.WirePacketDocument) -> PacketRoleStyle {
 }
 
 ///|
+/// The chip with the baseline of a requirements specification, `Proposed` or
+/// `Current`, and nothing for each other role.
+fn baseline_chip(role : @app.WireArtifactRole) -> @html.Html {
+  match role.baseline() {
+    Some(baseline) => @html.span(class="mc-pill-muted", baseline.label())
+    None => @html.nothing
+  }
+}
+
+///|
+/// The details row with the baseline of a requirements specification, and
+/// nothing for each other role.
+fn baseline_detail_row(role : @app.WireArtifactRole) -> @html.Html {
+  match role.baseline() {
+    Some(baseline) =>
+      @html.div([@html.strong("Baseline: "), @html.span(baseline.label())])
+    None => @html.nothing
+  }
+}
+
+///|
 /// Computes a distinct primary label and non-redundant context subtitle for a
 /// reading packet document row.
 fn packet_doc_presentation(
@@ -182,13 +203,13 @@ fn packet_doc_presentation(
       }
       (label, meta)
     }
-    SpecDelta => {
+    RequirementsSpecification(Proposed) => {
       let domain = short_spec_domain(doc.path)
       let req_count = doc.requirements.length()
       let meta = if req_count > 0 {
         "\{req_count} req · \{domain}"
       } else {
-        "Spec delta · \{domain}"
+        "\{doc.role.label()} · \{domain}"
       }
       (doc.title, meta)
     }
@@ -202,7 +223,7 @@ fn packet_doc_presentation(
       }
       ("Tasks", meta)
     }
-    MainSpec | Custom(_) => {
+    RequirementsSpecification(Current) | Custom(_) => {
       let domain = short_spec_domain(doc.path)
       let req_count = doc.requirements.length()
       let meta = if req_count > 0 {
@@ -229,9 +250,9 @@ fn live_change_context_line(item : @app.WireIntentItem) -> String {
 }
 
 ///|
-/// Renders the Review reader for main `openspec/specs/` documents when a live
-/// workspace has no active changes.
-fn live_main_specs_review(
+/// Renders the Review reader for the current requirements specifications
+/// (`openspec/specs/` documents) when a live workspace has no active changes.
+fn live_current_specs_review(
   model : Model,
   intent : @app.WorkspaceIntent,
   read_mode : ReadMode,
@@ -274,7 +295,7 @@ fn live_main_specs_review(
       "mc-out-item mc-packet-item \{role_style.css_mod}"
     }
     let base_attrs = @html.Attrs::build()
-      .data_set("hover-kind", "main_spec")
+      .data_set("hover-kind", "current_spec")
       .data_set("project-id", "\{idx}")
     let row_attrs = if active {
       base_attrs.aria_current("true")
@@ -348,12 +369,12 @@ fn live_main_specs_review(
         diagram_host,
       )
   }
-  // Navigation dock panel for live main specifications.
+  // Navigation dock panel for the live current specifications.
   let navigation : DockPanel = {
     id: "specs",
     icon: List,
     label: "Specs",
-    title: "Main Specifications",
+    title: "Current specifications",
     count: "\{docs.length()}",
     content: [
       @html.div(class="mc-pane-header", [
@@ -382,7 +403,7 @@ fn live_main_specs_review(
             value=model.review_change_query,
             placeholder="Filter \{docs.length()} specs…",
             attrs=@html.Attrs::build()
-              .aria_label("Filter main specifications")
+              .aria_label("Filter current specifications")
               .spellcheck(false),
             on_input=@cmd.Emit(text => emit(ReviewChangeQueryTyped(text))),
           )
@@ -423,6 +444,7 @@ fn live_main_specs_review(
           ],
           [
             @html.div([@html.strong("Role: "), @html.span(doc.role.label())]),
+            baseline_detail_row(doc.role),
             @html.div([
               @html.strong("Path: "),
               @html.span(style=["font-family:var(--mc-mono)"], doc.path),
@@ -482,6 +504,7 @@ fn live_main_specs_review(
               class="mc-doc-role-chip \{packet_role_style(doc).css_mod}",
               doc.role.label(),
             ),
+            baseline_chip(doc.role),
             @html.span(class="mc-pill-good", "Live OpenSpec"),
           ]),
           @html.div(style=["display:flex;align-items:center;gap:0.375rem"], [
@@ -514,7 +537,7 @@ fn live_main_specs_review(
 
 ///|
 /// Live Review perspective displaying the selected live OpenSpec reading packet,
-/// or browsing live Main Specifications when there are no active changes. The reader
+/// or browsing live current specifications when there are no active changes. The reader
 /// gives its outline as a panel for the secondary sidebar of the shell.
 pub fn live_view(
   model : Model,
@@ -528,11 +551,15 @@ pub fn live_view(
       live_review_landing_view(model, intent, emit),
     )
   }
-  if model.resolves_main_specs_review(intent) {
-    return live_main_specs_review(model, intent, read_mode, emit, diagram_host)
+  if model.resolves_current_specs_review(intent) {
+    return live_current_specs_review(
+      model, intent, read_mode, emit, diagram_host,
+    )
   }
   guard model.selected_live_intent_item(intent) is Some(active_item) else {
-    return live_main_specs_review(model, intent, read_mode, emit, diagram_host)
+    return live_current_specs_review(
+      model, intent, read_mode, emit, diagram_host,
+    )
   }
   let docs = active_item.packet.documents
   let doc_idx = if model.selected_live_doc >= 0 &&
@@ -787,7 +814,7 @@ pub fn live_view(
       None => @html.nothing
     }
     let meta_cls = match d.role {
-      SpecDelta | MainSpec => "mc-cut mc-out-meta-mono"
+      RequirementsSpecification(_) => "mc-cut mc-out-meta-mono"
       _ => "mc-cut mc-out-meta"
     }
     let base_attrs = @html.Attrs::build()
@@ -1011,8 +1038,10 @@ pub fn live_view(
                 "\{active_item.task_progress.completed}/\{active_item.task_progress.total}",
               ),
             ]),
+            @html.div([@html.strong("Role: "), @html.span(doc.role.label())]),
+            baseline_detail_row(doc.role),
             @html.div([
-              @html.strong("Main specs: "),
+              @html.strong("Current specifications: "),
               @html.span("\{intent.specs.length()}"),
             ]),
             @html.div([
@@ -1083,6 +1112,7 @@ pub fn live_view(
               class="mc-doc-role-chip \{packet_role_style(doc).css_mod}",
               doc.role.label(),
             ),
+            baseline_chip(doc.role),
             @html.span(class="mc-pill-good", "Live OpenSpec"),
           ]),
           @html.div(style=["display:flex;align-items:center;gap:0.375rem"], [

@@ -376,7 +376,9 @@ fn example_rule_plans() -> (
     state: Active,
     overridable: false,
     counted: TrustedBy(PolicyRoot),
-    selector_text: Some("{ type: Spec Delta, part: { type: Requirement } }"),
+    selector_text: Some(
+      "{ type: Requirements Specification, baseline: proposed, part: { type: Requirement } }",
+    ),
     check_text: "parts: { of: { type: Scenario }, min: 0, max: 3 }",
     steps: [
       {
@@ -719,7 +721,9 @@ test "Rules view renders 3 panes, policy header, short digest, chips, rule/layer
   assert_true(scen_html.contains("0.5 points"))
   assert_true(scen_html.contains("Findings 4"))
   assert_true(
-    scen_html.contains("{ type: Spec Delta, part: { type: Requirement } }"),
+    scen_html.contains(
+      "{ type: Requirements Specification, baseline: proposed, part: { type: Requirement } }",
+    ),
   )
   assert_true(
     scen_html.contains("parts: { of: { type: Scenario }, min: 0, max: 3 }"),

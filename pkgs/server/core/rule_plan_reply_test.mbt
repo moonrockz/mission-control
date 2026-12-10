@@ -126,7 +126,7 @@ let rp_decisions_yaml : String =
   #|    description: A requirement has more than three scenarios.
   #|    severity: info
   #|    weight: 0.25
-  #|    select: { type: Spec Delta, part: { type: Requirement } }
+  #|    select: { type: Requirements Specification, baseline: proposed, part: { type: Requirement } }
   #|    parts: { of: { type: Scenario }, min: 0, max: 3 }
   #|
 
@@ -167,7 +167,7 @@ let rp_team_design_yaml : String =
   #|    description: Checks wording of requirements.
   #|    severity: warn
   #|    replaces: openspec-requirement-no-shall
-  #|    select: { type: Specification }
+  #|    select: { type: Requirements Specification, baseline: current }
   #|    section: Requirements
   #|
 

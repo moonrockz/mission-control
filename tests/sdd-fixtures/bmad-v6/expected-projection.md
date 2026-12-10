@@ -2,7 +2,7 @@
 
 The canonical intent projection that a future BMAD adapter must give for `workspace/`. No test reads this file. The adapter change turns these tables into scenarios.
 
-Names: a requirements specification has a scope. The scope `current` is the requirements of the product now. The scope `change` is the requirements of one change, with the name of that change.
+Names: a requirements specification has a baseline. The baseline `current` is the requirements of the product now. The baseline `proposed` is the requirements that one change proposes, with the name of that change.
 
 ## Work items
 
@@ -20,19 +20,19 @@ One work item for each story key of `sprint-status.yaml`. The epic keys and the 
 
 ## Requirements specifications
 
-| Document | Scope | Requirements |
+| Document | Baseline | Requirements |
 | --- | --- | --- |
 | `_bmad-output/planning-artifacts/prd.md` | current | `FR1`, `FR2`, `FR3`, `FR4`, `NFR1` |
 
-- BMAD edits the PRD in place. It has no requirements specification with the scope `change`.
-- `FR4` is in the current scope although its story is in progress. The open work is the work item, not the requirement.
+- BMAD edits the PRD in place. It has no requirements specification with the baseline `proposed`.
+- `FR4` is in the baseline `current` although its story is in progress. The open work is the work item, not the requirement.
 - The text of a requirement is the text after `FRn:`. The EARS classifier finds its pattern only in that range (see design SUITE-3 of `add-sdd-fixtures`).
 
 ## Artifact kinds
 
 | File | Kind |
 | --- | --- |
-| `_bmad-output/planning-artifacts/prd.md` | requirements specification, scope `current` |
+| `_bmad-output/planning-artifacts/prd.md` | requirements specification, baseline `current` |
 | `_bmad-output/planning-artifacts/architecture.md` | design |
 | `_bmad-output/planning-artifacts/epics.md` | plan: epics and stories, with the coverage of each requirement |
 | `_bmad-output/implementation-artifacts/sprint-status.yaml` | status of the work items |

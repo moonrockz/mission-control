@@ -282,7 +282,7 @@ impl @moonspec.World for SddWorld with fn configure(self, setup) {
       .packet()
       .documents()
       .iter()
-      .map(d => "\{d.role().label()} \{d.path().as_str()}")
+      .map(d => "\{role_name(d.role())} \{d.path().as_str()}")
       .collect()
     @expect.expect(documents).to_equal(lines_of(doc))
   })
@@ -301,7 +301,12 @@ impl @moonspec.World for SddWorld with fn configure(self, setup) {
     let requirements = d
       .requirements()
       .iter()
-      .map(r => "\{@debug.to_string(r.kind())} \{r.title().as_str()}")
+      .map(r => {
+        match r.change() {
+          Some(change) => "\{@debug.to_string(change)} \{r.title().as_str()}"
+          None => r.title().as_str()
+        }
+      })
       .collect()
     @expect.expect(requirements).to_equal(lines_of(doc))
   })
@@ -322,8 +327,8 @@ impl @moonspec.World for SddWorld with fn configure(self, setup) {
       .collect()
     @expect.expect_all(s => {
       s
-      .expect(d.role().label())
-      .to_equal(@intent.ArtifactRole::MainSpec.label())
+      .expect(role_name(d.role()))
+      .to_equal("Current requirements specification")
       s.expect(requirements).to_equal(lines_of(doc))
     })
   })

@@ -286,7 +286,7 @@ pub fn live_view(
         ],
         [
           @html.span(
-            "Live OpenSpec delivery pipeline · \{intent.items.length()} active change(s) · \{intent.specs.length()} main spec(s)",
+            "Live OpenSpec delivery pipeline · \{intent.items.length()} active change(s) · \{intent.specs.length()} current specification(s)",
           ),
           if !intent.items.is_empty() || !intent.specs.is_empty() {
             @rui.button(
@@ -294,7 +294,7 @@ pub fn live_view(
               size=Sm,
               on_click=emit(@state.ActionChosen(SetPerspective(Review))),
               if intent.items.is_empty() {
-                "Browse Main Specs in Review ->"
+                "Browse current specifications in Review ->"
               } else {
                 "Open Reading Packet ->"
               },

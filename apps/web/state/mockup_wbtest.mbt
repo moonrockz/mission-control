@@ -302,3 +302,25 @@ test "review reading packets and read flags are scoped per workflow item and mod
     .any(span => span is Term(Pan, "Credit Card Number", deprecated=false)),
   )
 }
+
+///|
+test "mockup data names each EARS document Requirements specification" {
+  let ws = MockupWorkspace::seed()
+  assert_eq(DocKind::RequirementsSpecDoc.label(), "Requirements specification")
+  let mut ears_docs = 0
+  let mut neutral_titles = 0
+  for pair in ws.docs_by_item {
+    for doc in pair.1 {
+      // No document of the mockup data has the OpenSpec name in its title.
+      assert_false(doc.title.contains("Spec Delta"))
+      if doc.kind == RequirementsSpecDoc {
+        ears_docs += 1
+        if doc.title.has_prefix("Requirements specification: ") {
+          neutral_titles += 1
+        }
+      }
+    }
+  }
+  assert_true(ears_docs > 0)
+  assert_true(neutral_titles > 0)
+}

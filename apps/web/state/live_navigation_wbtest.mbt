@@ -37,18 +37,18 @@ test "LiveIntentOpened opens inspector, re-opens after close, and CloseLiveInspe
 test "LivePacketOpened and LiveSpecOpened jump to Review, record Back history, and close live inspector" {
   let view = connected_view()
   view.send(HashChanged(ProjectRoute(id(1))))
-  // Opening a Main Specification from Plan pushes Back history and switches to Review.
+  // Opening a current specification from Plan pushes Back history and switches to Review.
   view.send(LiveSpecOpened(1))
   assert_eq(view.model.perspective, Review)
-  assert_eq(view.model.live_review_target, MainSpecifications)
+  assert_eq(view.model.live_review_target, CurrentSpecifications)
   assert_true(view.model.history.can_go_back())
   view.send(ActionChosen(NavigateBack))
   assert_eq(view.model.perspective, Plan)
   assert_false(view.model.is_live_inspector_open())
 
-  // Re-enter Main Specifications, then jump from Build via LivePacketOpened to verify override.
+  // Re-enter the current specifications, then jump from Build via LivePacketOpened to verify override.
   view.send(LiveSpecOpened(1))
-  assert_eq(view.model.live_review_target, MainSpecifications)
+  assert_eq(view.model.live_review_target, CurrentSpecifications)
   view.send(ActionChosen(SetPerspective(Build)))
   let trigger = live_item_trigger_id(Build, Board, "chg-payments")
   view.send(LiveIntentOpened("chg-payments", trigger))

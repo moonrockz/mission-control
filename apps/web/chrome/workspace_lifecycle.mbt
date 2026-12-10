@@ -34,13 +34,13 @@ fn packet_doc_popover_view(
   let (role_mod, chip_label) = match doc.role {
     Proposal => ("role-proposal", "Intent")
     Design => ("role-design", "Arch")
-    SpecDelta => {
+    RequirementsSpecification(Proposed) => {
       let n = doc.requirements.length()
       ("role-spec", if n > 0 { "Spec · \{n}" } else { "Spec" })
     }
-    MainSpec => {
+    RequirementsSpecification(Current) => {
       let n = doc.requirements.length()
-      ("role-spec", if n > 0 { "\{n} req" } else { "Main Spec" })
+      ("role-spec", if n > 0 { "\{n} req" } else { "Current" })
     }
     Tasks => {
       let total = doc.tasks.length()
@@ -202,7 +202,7 @@ fn sidebar_hover_popover_view(model : Model) -> @html.Html {
         "Step \{doc.step} of \{total}",
       )
     }
-    HoveredMainSpec(idx) => {
+    HoveredCurrentSpec(idx) => {
       guard model.perspective == Review else { return @html.nothing }
       guard model.active_live_intent() is Some(intent) else {
         return @html.nothing
@@ -284,7 +284,7 @@ fn sidebar_hover_popover_view(model : Model) -> @html.Html {
         Some(ws),
       )
     }
-    HoveredPacketDoc(_) | HoveredMainSpec(_) => return @html.nothing
+    HoveredPacketDoc(_) | HoveredCurrentSpec(_) => return @html.nothing
   }
   let (grade_opt, summary_opt) = match ws_opt {
     Some(ws) => live_sidebar_telemetry(model, ws)

@@ -5,6 +5,14 @@ pub(all) suberror ConvertError {
   /// A concept has a `capability`, `change` or `requirement` value that is not
   /// a valid name, so no safe path can be built from it.
   BadName(NameError)
+  /// The concept at `path` states requirements and has no kind: its type is a
+  /// name of an earlier version, or its `baseline` is missing or not valid.
+  /// The export cannot select the file of the concept. `problem` names the
+  /// key, its value and the correction.
+  NoSpecificationKind(
+    path~ : @okf.BundlePath,
+    problem~ : SpecificationKindProblem,
+  )
   /// An index or log edit cannot apply.
   EditFailed(@edit.EditError)
 }
@@ -12,7 +20,7 @@ pub(all) suberror ConvertError {
 ///|
 /// The keys that import writes, in order, from the derived metadata.
 let import_keys : Array[String] = [
-  "type", "title", "description", "capability", "change", "state", "heading",
+  "type", "baseline", "title", "description", "capability", "change", "state", "heading",
 ]
 
 ///|
@@ -153,8 +161,13 @@ fn index_text(
 ///|
 /// The bundle path of an OpenSpec file for a native concept, from its type
 /// and its names. A concept without a name that its type needs has no path;
-/// a name that is not valid raises `BadName`.
+/// a name that is not valid raises `BadName`. A concept that states
+/// requirements and has no kind raises `NoSpecificationKind`: an export that
+/// leaves it out gives a tree with fewer files and no error.
 fn export_path(doc : @okf.Document) -> @okf.BundlePath? raise ConvertError {
+  if SpecificationKindProblem::of_document(doc) is Some(problem) {
+    raise NoSpecificationKind(path=doc.path(), problem~)
+  }
   guard type_of(doc) is Some(t) else { return None }
   let meta = doc.metadata()
   let capability = match meta.text("capability") {
@@ -213,6 +226,10 @@ fn export_requirement(
 /// `openspec/` tree at `target_root`. Each OpenSpec concept becomes its file
 /// without frontmatter; Requirement and Scenario concepts merge into their
 /// capability spec, in order. Assets are copied; `index.md` and `log.md` are not.
+///
+/// The export raises `NoSpecificationKind` for a concept with the type
+/// `Specification` or `Spec Delta` of an earlier version, and for a
+/// `Requirements Specification` concept without a valid `baseline`.
 pub fn export_openspec(
   set : @okf.DocumentSet,
   source_root : @okf.StoreDir,

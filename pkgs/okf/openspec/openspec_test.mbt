@@ -105,12 +105,14 @@ test "a tree loads as a bundle with derived types" {
   assert_eq(types, [
     ("/changes/archive/2026-01-01-first/proposal.md", "Change"),
     (
-      "/changes/archive/2026-01-01-first/specs/okf/documents/spec.md", "Spec Delta",
+      "/changes/archive/2026-01-01-first/specs/okf/documents/spec.md", "Requirements Specification",
     ),
     ("/changes/fix-ids/proposal.md", "Change"),
-    ("/changes/fix-ids/specs/okf/documents/spec.md", "Spec Delta"),
+    (
+      "/changes/fix-ids/specs/okf/documents/spec.md", "Requirements Specification",
+    ),
     ("/changes/fix-ids/tasks.md", "Tasks"),
-    ("/specs/okf/documents/spec.md", "Specification"),
+    ("/specs/okf/documents/spec.md", "Requirements Specification"),
   ])
   guard b.document(
       @okf.BundlePath("/changes/archive/2026-01-01-first/proposal.md"),
@@ -312,7 +314,7 @@ test "export merges native Requirement and Scenario concepts" {
   let set = @okf.DocumentSet::of_texts([
     ("kb/index.md", "---\nokf_version: \"0.2\"\n---\n"),
     (
-      "kb/specs/a.md", "---\ntype: Specification\ncapability: a\n---\n# a Specification\n\n## Purpose\n\nA thing.\n",
+      "kb/specs/a.md", "---\ntype: Requirements Specification\nbaseline: current\ncapability: a\n---\n# a Specification\n\n## Purpose\n\nA thing.\n",
     ),
     (
       "kb/reqs/r1.md", "---\ntype: Requirement\ncapability: a\nrequirement: Works\norder: 1\n---\nIt SHALL work.\n",
@@ -387,7 +389,7 @@ test "export refuses capability and change names that leave the target" {
     ] {
     let (key, value) = bad
     let concept = if key == "capability" {
-      "---\ntype: Specification\ncapability: \{value}\n---\n# x\n"
+      "---\ntype: Requirements Specification\nbaseline: current\ncapability: \{value}\n---\n# x\n"
     } else {
       "---\ntype: Change\nchange: \{value}\n---\n## Why\n"
     }
@@ -542,7 +544,9 @@ test "a rename without TO gives no rename and a finding" {
 test "a native concept with an invalid name is left out of the view and reported" {
   let set = @okf.DocumentSet::of_texts([
     ("kb/index.md", "---\nokf_version: \"0.2\"\n---\n"),
-    ("kb/x.md", "---\ntype: Specification\ncapability: ../x\n---\n# x\n"),
+    (
+      "kb/x.md", "---\ntype: Requirements Specification\nbaseline: current\ncapability: ../x\n---\n# x\n",
+    ),
   ])
   let b = @okf.load_bundle(set, root=@okf.StoreDir("kb"), profiles=profiles())
   assert_eq(@openspec.view(b).specs.length(), 0)
@@ -624,7 +628,7 @@ test "a Scenario concept attaches to a requirement name with backticks" {
   let set = @okf.DocumentSet::of_texts([
     ("kb/index.md", "---\nokf_version: \"0.2\"\n---\n"),
     (
-      "kb/specs/a.md", "---\ntype: Specification\ncapability: a\n---\n## Requirements\n\n### Requirement: Parse `x`\nIt SHALL parse.\n",
+      "kb/specs/a.md", "---\ntype: Requirements Specification\nbaseline: current\ncapability: a\n---\n## Requirements\n\n### Requirement: Parse `x`\nIt SHALL parse.\n",
     ),
     (
       "kb/s1.md", "---\ntype: Scenario\ncapability: a\nrequirement: Parse `x`\nscenario: Simple\n---\n- **WHEN** used\n- **THEN** it parses\n",
@@ -643,7 +647,9 @@ test "an invalid change state and a missing name are reported" {
   let set = @okf.DocumentSet::of_texts([
     ("kb/index.md", "---\nokf_version: \"0.2\"\n---\n"),
     ("kb/c.md", "---\ntype: Change\nchange: c\nstate: done\n---\n## Why\n"),
-    ("kb/s.md", "---\ntype: Specification\n---\n# s\n"),
+    (
+      "kb/s.md", "---\ntype: Requirements Specification\nbaseline: current\n---\n# s\n",
+    ),
   ])
   let b = @okf.load_bundle(set, root=@okf.StoreDir("kb"), profiles=profiles())
   let report = @okf.validate(
@@ -667,7 +673,7 @@ test "an invalid change state and a missing name are reported" {
       (
         "openspec-invalid-name",
         None,
-        "the Specification concept has no `capability`",
+        "the Requirements Specification concept has no `capability`",
       ),
     ],
   )
@@ -677,7 +683,9 @@ test "an invalid change state and a missing name are reported" {
 test "export refuses an invalid requirement name instead of dropping it" {
   let set = @okf.DocumentSet::of_texts([
     ("kb/index.md", "---\nokf_version: \"0.2\"\n---\n"),
-    ("kb/a.md", "---\ntype: Specification\ncapability: a\n---\n# a\n"),
+    (
+      "kb/a.md", "---\ntype: Requirements Specification\nbaseline: current\ncapability: a\n---\n# a\n",
+    ),
     (
       "kb/r.md", "---\ntype: Requirement\ncapability: a\nrequirement: \"  \"\n---\nIt SHALL work.\n",
     ),
@@ -859,7 +867,9 @@ test "an invalid lexicon file under a root that no bundle has is still reported"
 test "native Requirement concepts are checked as EARS at their own path and line" {
   let set = @okf.DocumentSet::of_texts([
     ("kb/index.md", "---\nokf_version: \"0.2\"\n---\n"),
-    ("kb/specs/a.md", "---\ntype: Specification\ncapability: a\n---\n# a\n"),
+    (
+      "kb/specs/a.md", "---\ntype: Requirements Specification\nbaseline: current\ncapability: a\n---\n# a\n",
+    ),
     (
       "kb/reqs/r1.md", "---\ntype: Requirement\ncapability: a\nrequirement: Works\n---\nIt SHALL work.\nFast responses are important.\n",
     ),
@@ -953,7 +963,9 @@ test "Task 4.2: two-lexicon fixture gives distinct subjects across view, SpecMod
 
   let native_set = @okf.DocumentSet::of_texts([
     ("kb/index.md", "---\nokf_version: \"0.2\"\n---\n"),
-    ("kb/specs/a.md", "---\ntype: Specification\ncapability: a\n---\n# a\n"),
+    (
+      "kb/specs/a.md", "---\ntype: Requirements Specification\nbaseline: current\ncapability: a\n---\n# a\n",
+    ),
     (
       "kb/reqs/save.md",
       "---\ntype: Requirement\ncapability: a\nrequirement: Save\n---\n\{sentence}\n",

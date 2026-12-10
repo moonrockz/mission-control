@@ -37,7 +37,7 @@ test "a spec of the openspec tree gets the OpenSpec type" {
   let files = [("openspec/specs/bookmarks/spec.md", "# Bookmarks\n")]
   assert_eq(
     scoring_bundle_type("openspec", files, "specs/bookmarks/spec.md"),
-    Some("Specification"),
+    Some("Requirements Specification"),
   )
 }
 
@@ -51,6 +51,6 @@ test "a bundle that uses the openspec profile gets OpenSpec types" {
   ]
   assert_eq(
     scoring_bundle_type("", files, "specs/bookmarks/spec.md"),
-    Some("Specification"),
+    Some("Requirements Specification"),
   )
 }

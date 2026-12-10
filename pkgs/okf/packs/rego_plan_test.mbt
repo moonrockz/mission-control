@@ -782,20 +782,20 @@ test "TIER-2..5, FMT-1, LAYER-1 Task 2.5: RulePlan wiring, standalone order, ori
 }
 
 ///|
-struct ProductSpecDeltaProfile {}
+struct ProductSpecificationProfile {}
 
 ///|
-impl @okf.Profile for ProductSpecDeltaProfile with fn name(_self) {
+impl @okf.Profile for ProductSpecificationProfile with fn name(_self) {
   "fake-product-openspec"
 }
 
 ///|
-impl @okf.Profile for ProductSpecDeltaProfile with fn derive_metadata(
+impl @okf.Profile for ProductSpecificationProfile with fn derive_metadata(
   _self,
   doc,
 ) {
   if doc.path().to_string().has_suffix("spec.md") {
-    Some(@okf.Fields([("type", @okf.Scalar("Spec Delta"))]))
+    Some(@okf.Fields([("type", @okf.Scalar("Requirements Specification"))]))
   } else {
     None
   }
@@ -827,18 +827,18 @@ impl @okf.Profile for FailingBuiltinProfile with fn classifiers(_self) {
 test "LIMIT-1 & ADMIT-1 Task 2.6: RulePlan host limits, vocabulary isolation, 128+builtin problems, and admission bounds" {
   let clock = rp_clock()
 
-  // 1. Product profile turned on by bundle -> policy root Rego classifier sees derived `Spec Delta`.
-  let prod_prof : &@okf.Profile = ProductSpecDeltaProfile::{ }
+  // 1. Product profile turned on by bundle -> policy root Rego classifier sees derived `Requirements Specification`.
+  let prod_prof : &@okf.Profile = ProductSpecificationProfile::{ }
   let root_reads_type = @packs.PackLoad::read(
     rp_origin("rules/root-type.yaml"),
     (
       #|pack: root-type
       #|classify:
-      #|  - name: mark-spec-delta
+      #|  - name: mark-requirements-specification
       #|    rego: |
       #|      package rtype
-      #|      facts contains {"part": p.key, "key": "type", "value": "SawSpecDelta"} if {
-      #|        "Spec Delta" in input.resource.facts.type
+      #|      facts contains {"part": p.key, "key": "type", "value": "SawRequirementsSpecification"} if {
+      #|        "Requirements Specification" in input.resource.facts.type
       #|        some p in input.parts
       #|        p.kind == "section"
       #|      }
@@ -918,8 +918,10 @@ test "LIMIT-1 & ADMIT-1 Task 2.6: RulePlan host limits, vocabulary isolation, 12
     profiles=plan_without_vocab.profiles(),
   )
   @expect.expect_all(s => {
-    // Policy root classifier sees product profile derived `Spec Delta`.
-    s.expect(v_prod.parts_with(type_="SawSpecDelta").length()).to_equal(1)
+    // Policy root classifier sees product profile derived `Requirements Specification`.
+    s
+    .expect(v_prod.parts_with(type_="SawRequirementsSpecification").length())
+    .to_equal(1)
     // Bundle pack vocabulary does NOT inject `Runbook` into policy root classifier input.
     s
     .expect(v_ops_with.parts_with(type_="SawRunbook").is_empty())

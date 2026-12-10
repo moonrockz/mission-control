@@ -90,7 +90,7 @@ pub extend ViewScenario with @debug.Debug::{to_repr}
 pub(all) struct ViewRequirement {
   part_key : @view.PartKey
   name : String
-  delta_op : String?
+  change : @ui.RequirementChange?
   pattern : String?
   scenarios : ReadOnlyArray[ViewScenario]
 }
@@ -158,7 +158,7 @@ pub fn extract_view_requirements(
   let trusted = view.trusted_by(BuiltIn)
   let type_key = @view.FactKey::type_key()
   let name_key = review_fact_key("name")
-  let op_key = review_fact_key("operation")
+  let change_key = @ui.RequirementChange::fact_key()
   let pattern_key = review_fact_key("ears-pattern")
   let out : Array[ViewRequirement] = []
   for part in trusted.outline().all_parts() {
@@ -168,21 +168,15 @@ pub fn extract_view_requirements(
       !req_name.trim().is_empty() else {
       continue
     }
-    let mut delta_op : String? = None
-    for anc in trusted.outline().ancestors_of(part.key()) {
-      let at = @view.Target::Part(anc.key())
-      if trusted.has_fact(at, type_key, "Delta Section") {
-        if trusted.value_of(at, op_key) is Some(op) {
-          delta_op = Some(op.to_upper())
-        }
-      }
-    }
+    let change = trusted
+      .value_of(target, change_key)
+      .bind(@ui.RequirementChange::of_fact_value)
     let pattern = trusted.value_of(target, pattern_key)
     let scenarios = extract_part_scenarios(text, trusted, part)
     out.push({
       part_key: part.key(),
       name: req_name,
-      delta_op,
+      change,
       pattern,
       scenarios,
     })
@@ -302,13 +296,13 @@ fn render_view_scenario_card(sc : ViewScenario) -> @html.Html {
 
 ///|
 /// Renders one requirement card directly from `(text, view)` facts with
-/// `data-card="part-<key>"`, delta badge, EARS pattern badge, role highlights,
+/// `data-card="part-<key>"`, change badge, EARS pattern badge, role highlights,
 /// problem marks, scenarios, and add-comment control (no range marks/pins).
 fn render_requirement_card_from_view(
   idx : Int32,
   part_key : @view.PartKey,
   name : String,
-  delta_op : String?,
+  change : @ui.RequirementChange?,
   text : @text.DocumentText,
   view : @view.ResourceView,
   card_comments? : @ui.CardComments,
@@ -321,28 +315,25 @@ fn render_requirement_card_from_view(
   let part_pattern = trusted
     .value_of(@view.Target::Part(part_key), pattern_key)
     .bind(ears_pattern_info_of_name)
-  let op_upper = delta_op.map(op => op.to_upper())
-  let rail_cls = match op_upper {
-    Some("ADDED") => "mc-spec-req delta-added"
-    Some("MODIFIED") => "mc-spec-req delta-modified"
-    Some("REMOVED") => "mc-spec-req delta-removed"
-    Some("RENAMED") => "mc-spec-req delta-renamed"
-    _ =>
+  let rail_cls = match change {
+    Some(change) => "mc-spec-req \{change.css_class()}"
+    None =>
       match part_pattern {
         Some(info) => "mc-spec-req \{info.css_mod}"
         None => "mc-spec-req"
       }
   }
   let meta_badges : Array[@html.Html] = []
-  match op_upper {
-    Some("ADDED") => meta_badges.push(@html.span(class="mc-pill-good", "ADDED"))
-    Some("MODIFIED") =>
-      meta_badges.push(@html.span(class="mc-pill-brand", "MODIFIED"))
-    Some("REMOVED") =>
-      meta_badges.push(@html.span(class="mc-pill-warn", "REMOVED"))
-    Some("RENAMED") =>
-      meta_badges.push(@html.span(class="mc-pill-brand", "RENAMED"))
-    _ => ()
+  match change {
+    Some(change) => {
+      let pill = match change {
+        Added => "mc-pill-good"
+        Modified => "mc-pill-brand"
+        Removed => "mc-pill-warn"
+      }
+      meta_badges.push(@html.span(class=pill, change.label()))
+    }
+    None => ()
   }
   match part_pattern {
     Some(info) =>
@@ -460,9 +451,7 @@ fn render_requirement_card_from_view(
 
 ///|
 /// Counts total scenarios across payload requirements for summary chips.
-fn count_spec_scenarios(
-  reqs : ReadOnlyArray[@app.WireRequirementDelta],
-) -> Int32 {
+fn count_spec_scenarios(reqs : ReadOnlyArray[@app.WireRequirement]) -> Int32 {
   let mut total = 0
   for req in reqs {
     total += req.scenarios.length()
@@ -759,7 +748,7 @@ pub fn render_review_structured_from_pair(
         }
         sec_idx += 1
       }
-      RequirementCard(part_key~, name~, delta_op~) => {
+      RequirementCard(part_key~, name~, change~) => {
         if enclosing_level2_section(pair.view.outline(), part_key) is Some(anc) {
           let sec_key = anc.key().as_str()
           if !emitted_req_header.contains(sec_key) {
@@ -793,7 +782,7 @@ pub fn render_review_structured_from_pair(
             req_idx,
             part_key,
             name,
-            delta_op,
+            change,
             pair.text,
             pair.view,
             card_comments?,

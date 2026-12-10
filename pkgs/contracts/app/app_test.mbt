@@ -954,14 +954,14 @@ test "workspace intent reply round-trips through JSON" {
             },
             {
               step: 2,
-              role: SpecDelta,
-              title: "Audit Spec Delta",
+              role: RequirementsSpecification(Proposed),
+              title: "Audit",
               path: "openspec/changes/add-audit/specs/audit/spec.md",
               summary: "Adds audit log requirements.",
               source_lines: ["## ADDED Requirements"],
               requirements: [
                 {
-                  kind: Added,
+                  change: Some(Added),
                   title: "Audit logging",
                   text: "The system SHALL log writes.",
                   scenarios: [
@@ -971,6 +971,12 @@ test "workspace intent reply round-trips through JSON" {
                       then_text: "an audit entry is emitted",
                     },
                   ],
+                },
+                {
+                  change: Some(Renamed(from="Audit store")),
+                  title: "Audit log store",
+                  text: "",
+                  scenarios: [],
                 },
               ],
               tasks: [],
@@ -995,12 +1001,19 @@ test "workspace intent reply round-trips through JSON" {
     specs: [
       {
         step: 1,
-        role: MainSpec,
+        role: RequirementsSpecification(Current),
         title: "CLI Version",
         path: "openspec/specs/cli/version/spec.md",
         summary: "Version printing.",
         source_lines: ["# CLI Version"],
-        requirements: [],
+        requirements: [
+          {
+            change: None,
+            title: "Version output",
+            text: "The CLI SHALL print its version.",
+            scenarios: [],
+          },
+        ],
         tasks: [],
       },
     ],
@@ -2214,7 +2227,7 @@ test "resource view DTO round-trips with bound subject, parts, multi-origin fact
       {
         key: "0",
         kind: Section(level=1),
-        title: Some("Spec Delta"),
+        title: Some("Gates"),
         selector: TextSpan(start=0, end=217),
       },
       {
@@ -2234,7 +2247,7 @@ test "resource view DTO round-trips with bound subject, parts, multi-origin fact
       {
         target: Whole,
         key: "type",
-        value: "Spec Delta",
+        value: "Requirements Specification",
         origins: [BuiltIn],
         asserted: [],
       },
@@ -2668,7 +2681,9 @@ fn rule_plan_minimal_rule(
     state: Active,
     overridable: false,
     counted: TrustedBy(PolicyRoot),
-    selector_text: Some("{ type: Spec Delta, part: { type: Requirement } }"),
+    selector_text: Some(
+      "{ type: Requirements Specification, baseline: proposed, part: { type: Requirement } }",
+    ),
     check_text: "parts: { of: { type: Scenario }, min: 0, max: 3 }",
     steps: [],
     finding_count,
@@ -2957,7 +2972,9 @@ test "rule plan reply round-trip covers every union case, partial tests, TooLarg
       state: Replaced(by="design-requirement-limit"),
       overridable: true,
       counted: EachFact,
-      selector_text: Some("{ type: Spec Delta, part: { type: Requirement } }"),
+      selector_text: Some(
+        "{ type: Requirements Specification, baseline: proposed, part: { type: Requirement } }",
+      ),
       check_text: "parts: { of: { type: Scenario }, min: 0, max: 3 }",
       steps: [
         {
@@ -3982,8 +3999,12 @@ test "all migrated unit enums and suberrors round-trip and refuse legacy forms" 
   assert_true(refuses("\"read-only\"", (_ : @app.SourceAccess) => ()))
   assert_json(@app.TrustTier::ProjectMount, "\"ProjectMount\"")
   assert_true(refuses("\"project_mount\"", (_ : @app.TrustTier) => ()))
-  assert_json(@app.WireRequirementDeltaKind::Added, "\"Added\"")
-  assert_true(refuses("\"added\"", (_ : @app.WireRequirementDeltaKind) => ()))
+  assert_json(@app.WireRequirementChange::Added, "\"Added\"")
+  assert_true(refuses("\"added\"", (_ : @app.WireRequirementChange) => ()))
+  assert_json(@app.WireSpecificationBaseline::Proposed, "\"Proposed\"")
+  assert_true(
+    refuses("\"proposed\"", (_ : @app.WireSpecificationBaseline) => ()),
+  )
   assert_json(@app.DictionaryTermKind::Concept, "\"Concept\"")
   assert_true(refuses("\"concept\"", (_ : @app.DictionaryTermKind) => ()))
   assert_json(@app.WireKnowledgeDocKind::RootIndex, "\"RootIndex\"")

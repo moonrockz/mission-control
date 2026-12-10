@@ -30,13 +30,18 @@ test "document_view extracts written metadata with OfResource and derived metada
   )
   let v1 = out1.view()
 
-  // Spec delta without frontmatter, with derived metadata.
+  // Proposed requirements specification without frontmatter, with derived
+  // metadata.
   let bp2 = @okf.BundlePath(
     "openspec/changes/add-thing/specs/app/gates/spec.md",
   )
   let sp2 = @okf.StorePath("openspec/changes/add-thing/specs/app/gates/spec.md")
   let doc2 = @okf.Document(bp2, sp2, "# Spec Delta\n\n## ADDED Requirements\n").with_derived(
-    @okf.Fields([("type", Scalar("Spec Delta")), ("bundle", Scalar("design"))]),
+    @okf.Fields([
+      ("type", Scalar("Requirements Specification")),
+      ("baseline", Scalar("proposed")),
+      ("bundle", Scalar("design")),
+    ]),
   )
   let out2 = @okf.document_view(
     doc2,
@@ -71,9 +76,19 @@ test "document_view extracts written metadata with OfResource and derived metada
     s.expect(out2.problem()).to_equal(None)
     s
     .expect(v2.values_of(Whole, @view.FactKey::type_key()))
-    .to_equal(["Spec Delta"])
+    .to_equal(["Requirements Specification"])
     s
-    .expect(v2.origins_of(Whole, @view.FactKey::type_key(), "Spec Delta"))
+    .expect(
+      v2.origins_of(
+        Whole,
+        @view.FactKey::type_key(),
+        "Requirements Specification",
+      ),
+    )
+    .to_equal([BuiltIn])
+    s.expect(v2.values_of(Whole, fkey("baseline"))).to_equal(["proposed"])
+    s
+    .expect(v2.origins_of(Whole, fkey("baseline"), "proposed"))
     .to_equal([BuiltIn])
     s.expect(v2.asserted_values(fkey("bundle"))).to_equal([])
 

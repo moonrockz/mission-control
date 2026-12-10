@@ -100,7 +100,7 @@ test "worked example scores parts, resource, container, tie rounding, and resour
         #|  - name: requirement-scenario-limit
         #|    severity: info
         #|    weight: 0.25
-        #|    select: { type: Spec Delta, part: { type: Requirement } }
+        #|    select: { type: Requirements Specification, part: { type: Requirement } }
         #|    parts: { of: { type: Scenario }, min: 0, max: 3 }
         #|
       ),

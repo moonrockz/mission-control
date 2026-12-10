@@ -46,7 +46,7 @@ pub fn HighlightSegment::to_repr(Self) -> @debug.Repr
 pub(all) struct ViewRequirement {
   part_key : @view.PartKey
   name : String
-  delta_op : String?
+  change : @ui.RequirementChange?
   pattern : String?
   scenarios : ReadOnlyArray[ViewScenario]
 }

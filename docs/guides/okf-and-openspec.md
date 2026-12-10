@@ -67,10 +67,11 @@ flowchart LR
 The built-in OpenSpec classifier pack attaches facts to the outline parts and
 text ranges with the built-in origin, including two built-in Rego classifiers:
 
-- `openspec-renames` (`in: { type: Spec Delta }`): pairs `- FROM:` and `- TO:`
-  lines inside `## RENAMED Requirements` sections (ignoring letter case) and
-  marks them with `rename-from` and `rename-to` range facts, skipping fenced and
-  indented code blocks.
+- `openspec-renames`
+  (`in: { type: Requirements Specification, baseline: proposed }`): pairs
+  `- FROM:` and `- TO:` lines inside `## RENAMED Requirements` sections
+  (ignoring letter case) and marks them with `rename-from` and `rename-to` range
+  facts, skipping fenced and indented code blocks.
 - `openspec-tasks` (`in: { type: Tasks }`): marks `- [ ]` and `* [ ]` checklist
   lines with `task-done` and `task-text` range facts (counting each Unicode code
   point as one character and skipping code blocks). `task_groups_of_view` parses
@@ -81,6 +82,75 @@ Projections (`SpecModel::of_view`, `task_groups_of_view`,
 `native_requirement_of_view`, `native_scenario_of_view`) read only facts trusted
 by `BuiltIn`, so classifiers in workspace or bundle rule packs cannot alter
 OpenSpec structured content.
+
+## Requirements specifications, baselines and changes
+
+OpenSpec has two specification files: the main specification of a capability
+and the spec delta of a change. Mission Control gives the two files one type,
+`Requirements Specification`, and states the difference with facts:
+
+| Fact | About | Values | Meaning |
+| --- | --- | --- | --- |
+| `type` | The document | `Requirements Specification` | A main specification or a spec delta |
+| `baseline` | The document | `current`, `proposed` | `current` for a main specification, `proposed` for a spec delta |
+| `requirement-change` | A requirement part | `added`, `modified`, `removed` | The delta section that holds the requirement |
+
+- The profile derives `type` and `baseline` from the path of the file, so an
+  `openspec/` tree needs no edit.
+- A spec delta of an archived change keeps `baseline: proposed` and has
+  `state: archived`.
+- The built-in classifier `openspec-requirement-change` gives
+  `requirement-change` with the built-in origin, and only in a spec delta. A
+  requirement of a main specification has no such fact, also below a heading
+  such as `## MODIFIED Requirements`. A requirement outside each delta section
+  has no such fact.
+- The fact has no value for a rename. A rename is a pair of `FROM:` and `TO:`
+  lines, and the `rename-from` and `rename-to` facts mark it.
+
+Select the documents of one baseline with the `baseline` key, in a rule and in
+a classifier:
+
+```yaml
+pack: team-requirements
+classify:
+  - name: proposed-title
+    in: { type: Requirements Specification, baseline: proposed }
+    match: { kind: section, level: 1, title: "{name}" }
+    assert: { type: Proposed Title }
+rules:
+  - name: proposed-requirement-needs-scenario
+    select: { type: Requirements Specification, baseline: proposed, part: { type: Requirement } }
+    parts: { of: { type: Scenario }, min: 1 }
+  - name: current-requirement-needs-scenario
+    select: { type: Requirements Specification, baseline: current, part: { type: Requirement } }
+    parts: { of: { type: Scenario }, min: 1 }
+  - name: requirement-needs-scenario
+    select: { type: Requirements Specification, part: { type: Requirement } }
+    parts: { of: { type: Scenario }, min: 1 }
+```
+
+A selector with no `baseline` selects the two baselines.
+
+### Migrate from `Spec Delta` and `Specification`
+
+> [!WARNING]
+> Earlier releases gave the types `Spec Delta` and `Specification`. A selector
+> with an old type selects nothing after the upgrade, and reports no error.
+
+| File | Old text | New text |
+| --- | --- | --- |
+| Rule pack selector for spec deltas | `type: Spec Delta` | `type: Requirements Specification` and `baseline: proposed` |
+| Rule pack selector for main specifications | `type: Specification` | `type: Requirements Specification` and `baseline: current` |
+| Rego rule | `"Spec Delta" in input.resource.facts.type` | `"Requirements Specification" in input.resource.facts.type` and `"proposed" in input.resource.facts.baseline` |
+| Frontmatter of a native OKF bundle | `type: Spec Delta` or `type: Specification` | `type: Requirements Specification` with `baseline: proposed` or `baseline: current` |
+
+A selector that replaces only the type now selects the main specifications
+also. Add the `baseline` key to keep the old selection. A native concept that
+keeps an old type gets an `openspec-invalid-name` finding that names the new
+type and the baseline. The export of a native bundle to an `openspec/` tree
+stops with an error for such a concept, and for a
+`Requirements Specification` concept with no valid `baseline`. The error
+names the file, the key and its value.
 
 ### Intended differences from the removed line parsers
 
@@ -106,7 +176,7 @@ projections that `kb validate` and Review cards use, so counts and cards agree:
 | Text | Before | After |
 | --- | --- | --- |
 | `## added requirements` in a different letter case | Not read | Read |
-| `### Requirement:` below another level-2 heading or before the first one | Not read | Read with kind `Added` |
+| `### Requirement:` below another level-2 heading or before the first one | Not read | Read, with no change |
 | `### Requirement:` with no name | Card titled `Requirement` | No card and not counted; validation reports it |
 | A requirement heading or task line in a fenced code block | Read | Not read |
 | `- WHEN ...` with no `**` marks | Read | Not read |

@@ -684,7 +684,7 @@ test "command palette parses mode and category prefixes and filters accurately" 
     specs: [
       {
         step: 0,
-        role: MainSpec,
+        role: RequirementsSpecification(Current),
         title: "cli/launch Specification",
         path: "openspec/specs/cli/launch/spec.md",
         summary: "Launch CLI.",

@@ -1315,7 +1315,7 @@ pub fn DocContent::to_repr(Self) -> @debug.Repr
 pub(all) enum DocKind {
   ProposalDoc
   DesignDoc
-  SpecDeltaDoc
+  RequirementsSpecDoc
   AdrDoc
   MountedKbDoc
   TasksDoc
@@ -1736,7 +1736,7 @@ pub(all) enum LiveInspector {
 #derive(Eq, @debug.Debug)
 pub(all) enum LiveReviewTarget {
   ActiveChangePacket
-  MainSpecifications
+  CurrentSpecifications
 }
 
 #derive(Eq, @debug.Debug)
@@ -2021,7 +2021,7 @@ pub fn Model::profile_list(Self) -> ReadOnlyArray[@app.Profile]
 pub fn Model::prose_marks(Self, ReadOnlyArray[String], offset? : Int32) -> ReadOnlyArray[@ui.ProseMark]
 pub fn Model::quick_dictionary_save_scope(Self) -> @app.UiConfigScope
 pub fn Model::range_composer(Self) -> (@text.TextRange, @ui.ComposerView)?
-pub fn Model::resolves_main_specs_review(Self, @app.WorkspaceIntent) -> Bool
+pub fn Model::resolves_current_specs_review(Self, @app.WorkspaceIntent) -> Bool
 pub fn Model::resource_view_load(Self, CommentDocKey) -> ResourceViewLoad?
 pub fn Model::results(Self, String) -> Array[Action]
 pub fn Model::route(Self) -> Route
@@ -3181,7 +3181,7 @@ pub(all) enum SidebarHoverTarget {
   HoveredProject(@app.ProjectId)
   HoveredWorkspace(@app.ProjectId, @app.WorkspaceId)
   HoveredPacketDoc(Int32)
-  HoveredMainSpec(Int32)
+  HoveredCurrentSpec(Int32)
 }
 pub fn SidebarHoverTarget::equal(Self, Self) -> Bool
 pub fn SidebarHoverTarget::not_equal(Self, Self) -> Bool

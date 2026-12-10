@@ -268,8 +268,16 @@ of the finos/morphir knowledge base.
 ## OpenSpec
 
 `@openspec.OpenSpecProfile` reads an `openspec/` tree as a bundle. It derives
-the types `Specification`, `Change` (the change's `proposal.md`), `Design`,
-`Tasks` and `Spec Delta`, links changes to their capabilities, and adds checks:
+the types `Requirements Specification`, `Change` (the change's `proposal.md`),
+`Design` and `Tasks`. A main specification and a spec delta have the same type,
+`Requirements Specification`, and the derived field `baseline` tells them
+apart: `current` for a main specification and `proposed` for a spec delta
+(`@openspec.Baseline`). The built-in classifier `openspec-requirement-change`
+gives each requirement in an `ADDED`, `MODIFIED` or `REMOVED` section of a spec
+delta the fact `requirement-change` with the value `added`, `modified` or
+`removed`. A requirement of a main specification has no such fact.
+
+The profile links changes to their capabilities, and adds checks:
 the three that `openspec validate --strict` runs (a requirement without a
 scenario, without `SHALL` or `MUST`, or with a wrong scenario heading) and two
 that OpenSpec runs only at archive time (a `MODIFIED` or `REMOVED` requirement
@@ -283,6 +291,23 @@ deltas and tasks with typed names (`CapabilityPath`, `ChangeName`,
 `RequirementName`, `TaskNumber`), types (`OpenSpecType`) and states
 (`ChangeState`). Native bundles can also use `Requirement` and `Scenario`
 concepts.
+
+Breaking change: earlier versions gave the types `Specification` and
+`Spec Delta`, and found the kind of a document from its type text with
+`OpenSpecType::of_concept_type`. That function is removed, because the type
+text no longer tells the two files apart. Use `OpenSpecType::of_document` for
+a document, `OpenSpecType::of_view` for a resource view, or
+`OpenSpecType::of_type_and_baseline` for the two texts. A native concept needs
+`type: Requirements Specification` with `baseline: current` or
+`baseline: proposed`, and a concept with an old type gets an
+`openspec-invalid-name` finding. `export_openspec` raises
+`NoSpecificationKind` for a concept with an old type and for a
+`Requirements Specification` concept without a valid `baseline`; its
+`SpecificationKindProblem` names the key, the value and the correction. A rule pack selector changes in the same way:
+`type: Spec Delta` becomes `type: Requirements Specification` with
+`baseline: proposed`, and `type: Specification` becomes
+`type: Requirements Specification` with `baseline: current`.
+[OKF and OpenSpec](../../docs/guides/okf-and-openspec.md) has the full table.
 
 The profile parses each requirement text as EARS with `moonrockz/ears`: the
 OpenSpec dialect (`SHALL` and `MUST`, the usual determiners, `it` and `they`,

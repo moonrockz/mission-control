@@ -4,7 +4,7 @@ Tracking: https://github.com/moonrockz/mission-control/issues/141
 
 ## 1. Start condition and server gate
 
-- [ ] 1.1 Merge `campaign/delivery-visibility/integration` into the branch. Use the current names of the adapter (`SpecDelta`, `MainSpec`); the orchestrator reconciles them with `use-neutral-requirements-language` when that change lands. Verify: `moon check` passes.
+- [ ] 1.1 Merge `campaign/delivery-visibility/integration` into the branch. The suite uses the names of the adapter after `use-neutral-requirements-language`: the role `RequirementsSpecification` with the baseline `Proposed` or `Current`. Verify: `moon check` passes.
 - [ ] 1.2 Add `bundle_uses_openspec_profile` to `pkgs/server/core/rule_plans.mbt` and use it in `build_scoring_bundle_from_files` of `pkgs/server/core/agent_verify.mbt` (SRV-1). Add `pkgs/server/core/agent_verify_wbtest.mbt` with the three cases of SRV-1. Verify: the tests pass on `js`, and the Spec Kit case fails when the gate is removed.
 
 ## 2. Fixtures

@@ -9,6 +9,201 @@ fn review_test_subject(path : String) -> @view.Subject raise {
 }
 
 ///|
+/// The fact `requirement-change` about a part.
+fn change_fact(part : String, value : String) -> @view.Fact raise {
+  @view.Fact(
+    target=@view.Target::Part(@view.PartKey(part)),
+    key=@ui.RequirementChange::fact_key(),
+    value~,
+  )
+}
+
+///|
+/// The text and the view of a requirements specification with the section
+/// `MODIFIED Requirements` and the requirement `Score floor`, which has two
+/// scenarios. The section has the facts `type: Delta Section` and
+/// `operation: MODIFIED` with the built-in origin. `extra` gives more facts
+/// with their origins. The part of the requirement has the key `0.0.0`.
+fn score_floor_view(
+  extra : Array[(@view.Fact, @view.FactOrigin)],
+) -> (@text.DocumentText, @view.ResourceView) raise {
+  let content = "# Gates\n\n## MODIFIED Requirements\n\n### Requirement: Score floor\nThe gate SHALL fail.\n\n#### Scenario: Low score\n- **WHEN** a score is 80\n- **THEN** the gate fails\n\n#### Scenario: High score\n- **WHEN** a score is 99\n- **THEN** the gate passes\n"
+  let doc = @text.document_text(content)
+  let len = doc.length()
+  let sec = content.find("## MODIFIED").unwrap()
+  let req = content.find("### Requirement").unwrap()
+  let low = content.find("#### Scenario: Low").unwrap()
+  let high = content.find("#### Scenario: High").unwrap()
+  let subject = review_test_subject(
+    "openspec/changes/add-status/specs/app/gates/spec.md",
+  )
+  let fp = @text.fingerprint(doc)
+  let outline = @view.Outline::from_drafts(text_length=len, drafts=[
+    @view.PartDraft(
+      kind=Section(level=1),
+      title="Gates",
+      selector=TextSpan(@text.TextRange(start=0, end=len)),
+      parts=[
+        @view.PartDraft(
+          kind=Section(level=2),
+          title="MODIFIED Requirements",
+          selector=TextSpan(@text.TextRange(start=sec, end=len)),
+          parts=[
+            @view.PartDraft(
+              kind=Section(level=3),
+              title="Requirement: Score floor",
+              selector=TextSpan(@text.TextRange(start=req, end=len)),
+              parts=[
+                @view.PartDraft(
+                  kind=Section(level=4),
+                  title="Scenario: Low score",
+                  selector=TextSpan(@text.TextRange(start=low, end=high)),
+                ),
+                @view.PartDraft(
+                  kind=Section(level=4),
+                  title="Scenario: High score",
+                  selector=TextSpan(@text.TextRange(start=high, end=len)),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    ),
+  ])
+  let type_key = @view.FactKey::type_key()
+  let name_key = @view.FactKey("name")
+  let built_in : Array[(String, @view.FactKey, String)] = [
+    ("0.0", type_key, "Delta Section"),
+    ("0.0", @view.FactKey("operation"), "MODIFIED"),
+    ("0.0.0", type_key, "Requirement"),
+    ("0.0.0", name_key, "Score floor"),
+    ("0.0.0.0", type_key, "Scenario"),
+    ("0.0.0.0", name_key, "Low score"),
+    ("0.0.0.1", type_key, "Scenario"),
+    ("0.0.0.1", name_key, "High score"),
+  ]
+  let mut cls = @view.Classification::empty(
+    subject~,
+    fingerprint=fp,
+    outline=outline.digest(),
+  )
+  for entry in built_in {
+    let (part, key, value) = entry
+    cls = cls.with_fact(
+      @view.Fact(target=@view.Target::Part(@view.PartKey(part)), key~, value~),
+      BuiltIn,
+    )
+  }
+  for entry in extra {
+    cls = cls.with_fact(entry.0, entry.1)
+  }
+  (
+    doc,
+    @view.ResourceView(subject~, fingerprint=fp, outline~, classification=cls),
+  )
+}
+
+///|
+/// The HTML of the requirement cards of a view. The card model gives the
+/// change of each card, as it does for the Structured mode of Review.
+fn requirement_cards_html(
+  doc : @text.DocumentText,
+  view : @view.ResourceView,
+) -> String {
+  let buf = StringBuilder()
+  let mut idx = 0
+  for card in @ui.build_structured_cards(doc, view, include_requirements=true) {
+    if card is RequirementCard(part_key~, name~, change~) {
+      buf.write_string(
+        render_requirement_card_from_view(
+          idx, part_key, name, change, doc, view,
+        ).render_to_string(),
+      )
+      idx += 1
+    }
+  }
+  buf.to_string()
+}
+
+///|
+test "requirement card of a modified requirement has the badge Modified and two scenario cards" {
+  let (doc, view) = score_floor_view([
+    (change_fact("0.0.0", "modified"), BuiltIn),
+  ])
+  let reqs = extract_view_requirements(doc, view)
+  assert_eq(reqs.map(r => (r.name, r.change, r.scenarios.length())), [
+    ("Score floor", Some(@ui.RequirementChange::Modified), 2),
+  ])
+  let html = requirement_cards_html(doc, view)
+  assert_true(html.contains("Score floor"))
+  assert_true(html.contains("mc-spec-req change-modified"))
+  assert_true(html.contains(">Modified<"))
+  assert_true(html.contains("Verification scenarios (2)"))
+  assert_true(html.contains("Low score"))
+  assert_true(html.contains("High score"))
+  // The badge has the neutral word, and not the heading word of the section.
+  assert_false(html.contains("MODIFIED"))
+}
+
+///|
+test "requirement card shows the badge of each requirement-change value" {
+  let cases : Array[(String, @ui.RequirementChange, String, String)] = [
+    ("added", Added, "change-added", ">Added<"),
+    ("modified", Modified, "change-modified", ">Modified<"),
+    ("removed", Removed, "change-removed", ">Removed<"),
+  ]
+  for entry in cases {
+    let (value, change, css_class, badge) = entry
+    let (doc, view) = score_floor_view([(change_fact("0.0.0", value), BuiltIn)])
+    assert_eq(extract_view_requirements(doc, view)[0].change, Some(change))
+    let html = requirement_cards_html(doc, view)
+    assert_true(html.contains("mc-spec-req \{css_class}"))
+    assert_true(html.contains(badge))
+  }
+  // A value that is not a change gives no badge.
+  let (doc, view) = score_floor_view([
+    (change_fact("0.0.0", "renamed"), BuiltIn),
+  ])
+  assert_eq(extract_view_requirements(doc, view)[0].change, None)
+  assert_false(requirement_cards_html(doc, view).contains("change-"))
+}
+
+///|
+test "requirement card without a requirement-change fact has no change badge" {
+  // The section of the requirement has the facts of a delta section. The
+  // card does not read the facts of the ancestors of its part.
+  let (doc, view) = score_floor_view([])
+  assert_eq(extract_view_requirements(doc, view).map(r => (r.name, r.change)), [
+    ("Score floor", None),
+  ])
+  let cards = @ui.build_structured_cards(doc, view, include_requirements=true)
+  assert_true(
+    cards
+    .iter()
+    .any(c => c is RequirementCard(name="Score floor", change=None, ..)),
+  )
+  let html = requirement_cards_html(doc, view)
+  assert_true(html.contains("Score floor"))
+  assert_false(html.contains("change-"))
+  assert_false(html.contains(">Modified<"))
+  assert_false(html.contains("MODIFIED"))
+}
+
+///|
+test "requirement-change fact from a pack of a bundle gives no change badge" {
+  let team_x = @view.FactOrigin::BundleLayer(@view.LayerLabel("team-x"))
+  let (doc, view) = score_floor_view([(change_fact("0.0.0", "removed"), team_x)])
+  assert_eq(extract_view_requirements(doc, view).map(r => (r.name, r.change)), [
+    ("Score floor", None),
+  ])
+  let html = requirement_cards_html(doc, view)
+  assert_true(html.contains("Score floor"))
+  assert_false(html.contains("change-"))
+  assert_false(html.contains(">Removed<"))
+}
+
+///|
 test "build_sentence_segments partitions sentence into plain and role spans" {
   let sent = @text.TextRange(start=66, end=119)
   let roles : Array[(@text.TextRange, String)] = [
@@ -41,7 +236,7 @@ test "build_sentence_segments partitions sentence into plain and role spans" {
 }
 
 ///|
-test "requirement card renders ADDED badge, Event-driven badge, role highlights, scenarios, and problem marks from facts" {
+test "requirement card renders Added badge, Event-driven badge, role highlights, scenarios, and problem marks from facts" {
   let content = "# Spec Delta\n\n## ADDED Requirements\n\n### Requirement: Score floor\nWHEN a score is below the floor, the gate SHALL fail. Score floors are good.\n\n#### Scenario: Low score\n- **WHEN** a score is 80 and the floor is 95\n- **THEN** the gate fails\n"
   let doc = @text.document_text(content)
   let subject = review_test_subject(
@@ -266,12 +461,13 @@ test "requirement card renders ADDED badge, Event-driven badge, role highlights,
     0,
     req_k,
     "Score floor",
-    Some("ADDED"),
+    Some(Added),
     doc,
     view,
   ).render_to_string()
   assert_true(html.contains("data-card=\"part-0.0.0\""))
-  assert_true(html.contains("ADDED"))
+  assert_true(html.contains("mc-spec-req change-added"))
+  assert_true(html.contains(">Added<"))
   assert_true(html.contains("Event-driven"))
   assert_true(html.contains("data-ears-role=\"trigger\""))
   assert_true(html.contains("WHEN a score is below the floor"))
@@ -420,6 +616,7 @@ test "section with only requirements emits no section card; paragraph before fir
       ),
       BuiltIn,
     )
+    .with_fact(change_fact("0.0.0", "added"), BuiltIn)
   let v1 = @view.ResourceView(
     subject=s1,
     fingerprint=fp1,
@@ -429,7 +626,7 @@ test "section with only requirements emits no section card; paragraph before fir
   let cards1 = @ui.build_structured_cards(d1, v1, include_requirements=true)
   assert_eq(cards1.length(), 1)
   assert_true(
-    cards1[0] is RequirementCard(name="Alpha", delta_op=Some("ADDED"), ..),
+    cards1[0] is RequirementCard(name="Alpha", change=Some(Added), ..),
   )
 
   // 2. Paragraph before first requirement -> section card ADDED Requirements (with tag Delta Section) BEFORE requirement card.
@@ -937,6 +1134,7 @@ test "extract_view_requirements matches expected requirement and scenario names 
       ),
       BuiltIn,
     )
+    .with_fact(change_fact("0.0.0", "added"), BuiltIn)
     .with_fact(
       @view.Fact(
         target=@view.Target::Part(@view.PartKey("1.0")),
@@ -952,7 +1150,9 @@ test "extract_view_requirements matches expected requirement and scenario names 
     classification=cls3,
   )
   let reqs3 = extract_view_requirements(d3, v3)
-  assert_eq(reqs3.map(r => (r.name, r.delta_op)), [("Alpha", Some("ADDED"))])
+  assert_eq(reqs3.map(r => (r.name, r.change)), [
+    ("Alpha", Some(@ui.RequirementChange::Added)),
+  ])
 
   // 4. level-one-heading ends an earlier ADDED Requirements delta section,
   // and heading-in-list-item / underlined-heading produce no false Requirement cards.
@@ -1056,6 +1256,7 @@ test "extract_view_requirements matches expected requirement and scenario names 
       ),
       BuiltIn,
     )
+    .with_fact(change_fact("0.0.0", "added"), BuiltIn)
     .with_fact(
       @view.Fact(
         target=@view.Target::Part(@view.PartKey("1.0")),
@@ -1079,8 +1280,8 @@ test "extract_view_requirements matches expected requirement and scenario names 
     classification=cls4,
   )
   let reqs4 = extract_view_requirements(d4, v4)
-  assert_eq(reqs4.map(r => (r.name, r.delta_op)), [
-    ("First", Some("ADDED")),
+  assert_eq(reqs4.map(r => (r.name, r.change)), [
+    ("First", Some(@ui.RequirementChange::Added)),
     ("OutsideDelta", None),
   ])
 }
@@ -1117,7 +1318,7 @@ test "UI-5 & UI-4: invalid openspec/ears.yaml renders requirement card Publish w
     specs: [
       {
         step: 1,
-        role: MainSpec,
+        role: RequirementsSpecification(Current),
         title: "Release",
         path,
         summary: "",

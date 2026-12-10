@@ -17,7 +17,7 @@ This change makes the claim a tested fact. Small fixture projects, one for each 
   - the scores and rule findings where a profile applies;
   - for the OpenSpec fixture, the canonical intent projection of the OpenSpec adapter.
 - Add, next to the BMAD, LID and Spec Kit fixtures, an `expected-projection.md` file. It states the canonical projection that a future adapter for that framework must give: the work items, the requirements specifications with their `scope`, and the artifact kinds. No test reads these files in this change. Each later adapter change turns its file into a test.
-- Load a bundle for an overlay verification with the OpenSpec profile only when the bundle is the `openspec` folder or uses the built-in `openspec` profile, as the other loaders of the server do. Today a Spec Kit file `specs/001-bookmarks/spec.md` in a workspace-root bundle gets the OpenSpec type `Specification`. The adversarial review of this change found this.
+- Load a bundle for an overlay verification with the OpenSpec profile only when the bundle is the `openspec` folder or uses the built-in `openspec` profile, as the other loaders of the server do. Today a Spec Kit file `specs/001-bookmarks/spec.md` in a workspace-root bundle gets the type `Requirements Specification` from the OpenSpec profile. The adversarial review of this change found this.
 - Add a `README.md` to `tests/sdd-fixtures/` that gives the sources and the version of each framework layout, and the rules for a change to a fixture.
 
 Out of scope:
@@ -25,7 +25,7 @@ Out of scope:
 - An adapter for BMAD, LID or Spec Kit. Each one is a later change.
 - Failing, skipped or pending tests for an adapter that does not exist.
 - Framework mapping schemes in the project dictionary (`.mission-control/dictionary/frameworks/<id>.ttl`). A parallel change adds them. This change does not use them.
-- The rename of "Spec Delta" to "Requirements specification". The parallel change `use-neutral-requirements-language` does it. This change uses the current names, and the orchestrator reconciles them when that change lands.
+- The rename of "Spec Delta" to "Requirements specification". The parallel change `use-neutral-requirements-language` does it, and its branch moves the suite and the fixture documents of this change to the new names.
 - BMAD v7 and BMAD v4 layouts. The fixture follows v6. See design.md.
 - A change to the OpenSpec adapter, to discovery, to the structure providers, to the classifiers or to the scoring. The only change of behavior is the gate of the OpenSpec profile for an overlay verification.
 

@@ -114,7 +114,7 @@ fn Model::symbol_actions(self : Model) -> Array[Action] {
 }
 
 ///|
-/// Projects live OpenSpec main specifications and Knowledge Base documents into `#` entries.
+/// Projects the live current requirements specifications and Knowledge Base documents into `#` entries.
 fn Model::document_actions(self : Model) -> Array[Action] {
   let items : Array[Action] = []
   if self.active_live_intent() is Some(intent) {

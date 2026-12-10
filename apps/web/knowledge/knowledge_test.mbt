@@ -1027,7 +1027,7 @@ test "KB Structured mode from paired view places range mark with 4-line frontmat
 }
 
 ///|
-test "KB Structured mode renders a spec delta as section cards with Delta Section tag and mounted doc without comment control or notice" {
+test "KB Structured mode renders a proposed requirements specification as section cards with Delta Section tag and mounted doc without comment control or notice" {
   let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
   let project_id = @app.ProjectId("urn:mc:proj:p-00000001")
   let ws_id = @app.WorkspaceId("urn:mc:ws:w-00000001")

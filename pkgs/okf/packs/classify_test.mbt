@@ -1020,3 +1020,109 @@ test "5.4: TRUST-1 team-x bundle isolation, permits in pack and config, two-orig
     .to_equal(0)
   })
 }
+
+///|
+test "selector with a baseline selects the requirements of the specifications with that baseline" {
+  // The selectors of this pack are the selector examples of
+  // `docs/guides/okf-and-openspec.md`.
+  let pack =
+    #|pack: team-requirements
+    #|classify:
+    #|  - name: requirement
+    #|    in: { type: Requirements Specification }
+    #|    match: { kind: section, level: 3, title: "Requirement: {name}" }
+    #|    assert: { type: Requirement, name: "{name}" }
+    #|  - name: proposed-title
+    #|    in: { type: Requirements Specification, baseline: proposed }
+    #|    match: { kind: section, level: 1, title: "{name}" }
+    #|    assert: { type: Proposed Title }
+    #|rules:
+    #|  - name: proposed-requirement-needs-scenario
+    #|    select: { type: Requirements Specification, baseline: proposed, part: { type: Requirement } }
+    #|    parts: { of: { type: Scenario }, min: 1 }
+    #|  - name: current-requirement-needs-scenario
+    #|    select: { type: Requirements Specification, baseline: current, part: { type: Requirement } }
+    #|    parts: { of: { type: Scenario }, min: 1 }
+    #|  - name: requirement-needs-scenario
+    #|    select: { type: Requirements Specification, part: { type: Requirement } }
+    #|    parts: { of: { type: Scenario }, min: 1 }
+  let body = "# Gates\n\n### Requirement: Score floor\nThe gate SHALL fail.\n\n### Requirement: Grade bands\nThe gate SHALL grade.\n"
+  let knowledge = discover_bundles([
+    (
+      "specs",
+      [
+        (
+          "proposed.md",
+          "---\ntype: Requirements Specification\nbaseline: proposed\n---\n" +
+          body,
+        ),
+        (
+          "current.md",
+          "---\ntype: Requirements Specification\nbaseline: current\n---\n" +
+          body,
+        ),
+      ],
+    ),
+  ])
+  let plan = @packs.RulePlan::merge(
+    [],
+    @packs.PolicyLayer(sources=[
+      PackSource(@packs.PackLoad::read(mk_origin("team.yaml"), pack)),
+    ]),
+    [],
+  )
+  let report = @okf.validate(
+    knowledge,
+    plan.rule_sets(),
+    test_clock(),
+    config=plan.config(),
+    profiles=plan.profiles(),
+  )
+  // No requirement has a scenario, thus each rule reports each of its targets.
+  let targets = (rule : String) => {
+    let paths = report
+      .of_rule(mk_rule_name(rule))
+      .map(f => f.subject.path_text().unwrap_or(""))
+    paths.sort()
+    paths
+  }
+  let specs = find_bundle(knowledge, "specs")
+  let proposed_titles = (file : String) => {
+    plan
+    .view_of(specs, specs.document(@okf.BundlePath(file)).unwrap())
+    .view()
+    .parts_with(type_="Proposed Title")
+    .length()
+  }
+  @expect.expect_all(s => {
+    s.expect(report.of_rule(@packs.rule_pack_invalid())).to_equal([])
+    // A classifier with a baseline in its `in` selector reads only the
+    // documents with that baseline.
+    s.expect(proposed_titles("proposed.md")).to_equal(1)
+    s.expect(proposed_titles("current.md")).to_equal(0)
+    // The baseline `proposed`: two targets, one for each requirement, and
+    // no target in the current requirements specification.
+    s
+    .expect(targets("proposed-requirement-needs-scenario"))
+    .to_equal(["/proposed.md", "/proposed.md"])
+    s
+    .expect(targets("current-requirement-needs-scenario"))
+    .to_equal(["/current.md", "/current.md"])
+    // A selector with no baseline selects the two baselines.
+    s
+    .expect(targets("requirement-needs-scenario"))
+    .to_equal(["/current.md", "/current.md", "/proposed.md", "/proposed.md"])
+    s
+    .expect(
+      plan
+      .rule(mk_rule_name("proposed-requirement-needs-scenario"))
+      .unwrap()
+      .selector_text(),
+    )
+    .to_equal(
+      Some(
+        "{ type: Requirements Specification, baseline: proposed, part: { type: Requirement } }",
+      ),
+    )
+  })
+}

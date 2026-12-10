@@ -338,7 +338,7 @@ test "inspect layer steps, merge rules, and selector/check text" {
       #|  - name: requirement-scenario-limit
       #|    severity: info
       #|    weight: 0.25
-      #|    select: { part: { type: Requirement }, type: Spec Delta }
+      #|    select: { part: { type: Requirement }, type: Requirements Specification }
       #|    parts: { of: { type: Scenario }, min: 0, max: 3 }
       #|
     ),
@@ -367,7 +367,7 @@ test "inspect layer steps, merge rules, and selector/check text" {
   let rule = plan.rule(@okf.RuleName("requirement-scenario-limit")).unwrap()
   assert_eq(
     rule.selector_text(),
-    Some("{ type: Spec Delta, part: { type: Requirement } }"),
+    Some("{ type: Requirements Specification, part: { type: Requirement } }"),
   )
   assert_eq(
     rule.check_text(),

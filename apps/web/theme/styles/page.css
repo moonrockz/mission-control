@@ -670,9 +670,9 @@ div.CodeMirror-dragcursors { visibility:visible; }
 .mc-spec-req.pattern-optional { border-left-color:var(--mc-good); }
 .mc-spec-req.pattern-unwanted { border-left-color:var(--rui-destructive); }
 .mc-spec-req.pattern-complex { border-left-color:var(--mc-brand); }
-.mc-spec-req.delta-added { border-left-color:var(--mc-good); }
-.mc-spec-req.delta-modified, .mc-spec-req.delta-renamed { border-left-color:var(--mc-cobalt); }
-.mc-spec-req.delta-removed { border-left-color:var(--mc-wait); }
+.mc-spec-req.change-added { border-left-color:var(--mc-good); }
+.mc-spec-req.change-modified { border-left-color:var(--mc-cobalt); }
+.mc-spec-req.change-removed { border-left-color:var(--mc-wait); }
 .mc-spec-req-head { display:flex; align-items:center; justify-content:space-between; gap:0.65rem; flex-wrap:wrap; padding:0.65rem 1rem; border-bottom:1px solid var(--rui-border); background:var(--rui-background); }
 .mc-spec-req-head-left { display:flex; align-items:center; gap:0.5rem; min-width:0; flex:1; }
 .mc-spec-req-num { font-family:var(--mc-mono); font-size:0.6875rem; font-weight:700; letter-spacing:0.02em; padding:0.12rem 0.42rem; border-radius:0.3rem; background:var(--rui-muted); color:var(--rui-muted-foreground); font-variant-numeric:tabular-nums; flex:none; }

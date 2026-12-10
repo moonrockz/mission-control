@@ -446,9 +446,9 @@ pub fn sync_sidebar_hover_cmd(
               parse_non_neg_index(project_raw).map(idx => {
                 @state.HoveredPacketDoc(idx)
               })
-            "main_spec" =>
+            "current_spec" =>
               parse_non_neg_index(project_raw).map(idx => {
-                @state.HoveredMainSpec(idx)
+                @state.HoveredCurrentSpec(idx)
               })
             _ => None
           }

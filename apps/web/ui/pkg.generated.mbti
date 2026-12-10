@@ -533,6 +533,20 @@ pub fn ReadingDuration::to_repr(Self) -> @debug.Repr
 pub fn ReadingDuration::zero() -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) enum RequirementChange {
+  Added
+  Modified
+  Removed
+}
+pub fn RequirementChange::css_class(Self) -> String
+pub fn RequirementChange::equal(Self, Self) -> Bool
+pub fn RequirementChange::fact_key() -> @view.FactKey
+pub fn RequirementChange::label(Self) -> String
+pub fn RequirementChange::not_equal(Self, Self) -> Bool
+pub fn RequirementChange::of_fact_value(String) -> Self?
+pub fn RequirementChange::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ScoringAction {
   LineChosen(SourceLine)
   ContainerChosen(String)
@@ -823,7 +837,7 @@ pub fn SpeechVoiceInfo::uri(Self) -> VoiceUri
 
 pub(all) enum StructuredCard {
   SectionCard(MdSection)
-  RequirementCard(part_key~ : @view.PartKey, name~ : String, delta_op~ : String?)
+  RequirementCard(part_key~ : @view.PartKey, name~ : String, change~ : RequirementChange?)
 }
 
 #derive(Eq, @debug.Debug)

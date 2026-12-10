@@ -2,7 +2,7 @@
 
 The canonical intent projection that a future LID adapter must give for `workspace/`. No test reads this file. The adapter change turns these tables into scenarios.
 
-Names: a requirements specification has a scope. The scope `current` is the requirements of the product now. LID edits its specs in place and has no changes, so it has no scope `change`.
+Names: a requirements specification has a baseline. The baseline `current` is the requirements of the product now. LID edits its specs in place and has no changes, so it has no requirements specification with the baseline `proposed`.
 
 A real LID project also has a `## LID` section in `CLAUDE.md` or `AGENTS.md`. The fixture leaves it out, because an agent in this repository would read it as an instruction.
 
@@ -19,7 +19,7 @@ One work item for each spec with the marker `[ ]` (an active gap). A spec with `
 
 ## Requirements specifications
 
-| Document | Scope | Requirements |
+| Document | Baseline | Requirements |
 | --- | --- | --- |
 | `docs/intent/bookmarks/bookmarks-specs.md` | current | `BKMK-SAVE-001` `[x]`, `BKMK-SAVE-002` `[x]`, `BKMK-LIST-001` `[x]`, `BKMK-DEL-001` `[ ]` |
 
@@ -32,7 +32,7 @@ One work item for each spec with the marker `[ ]` (an active gap). A spec with `
 | --- | --- |
 | `docs/high-level-design.md` | design, root of the design tree |
 | `docs/intent/bookmarks/bookmarks-design.md` | design of the node `bookmarks` |
-| `docs/intent/bookmarks/bookmarks-specs.md` | requirements specification, scope `current` |
+| `docs/intent/bookmarks/bookmarks-specs.md` | requirements specification, baseline `current` |
 | `docs/arrows/index.yaml` | status of the nodes of the design tree |
 | `docs/arrows/bookmarks.md` | status of the node `bookmarks`: coverage and drift |
 | `docs/decisions/bookmark-storage.md` | decision |

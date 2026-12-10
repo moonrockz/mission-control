@@ -225,7 +225,7 @@ pub extend WorkflowItemKind with @debug.Debug::{to_repr}
 pub(all) enum DocKind {
   ProposalDoc
   DesignDoc
-  SpecDeltaDoc
+  RequirementsSpecDoc
   AdrDoc
   MountedKbDoc
   TasksDoc
@@ -243,7 +243,7 @@ pub fn DocKind::label(self : DocKind) -> String {
   match self {
     ProposalDoc => "Proposal"
     DesignDoc => "Design"
-    SpecDeltaDoc => "Spec Delta"
+    RequirementsSpecDoc => "Requirements specification"
     AdrDoc => "ADR"
     MountedKbDoc => "Mounted KB"
     TasksDoc => "Tasks"
@@ -775,7 +775,7 @@ pub fn spans_plain_text(spans : ReadOnlyArray[ProseSpan]) -> String {
 }
 
 ///|
-/// Whether a requirement delta clause is newly added or modifies an earlier clause.
+/// Whether a requirement clause is new or modifies an earlier clause.
 #derive(Eq, Debug)
 pub(all) enum ClauseChange {
   Added
@@ -838,7 +838,7 @@ pub extend ClauseFinding with Eq::{equal, not_equal}
 pub extend ClauseFinding with @debug.Debug::{to_repr}
 
 ///|
-/// One structured EARS requirement delta shared by Structured, Preview, and Source modes.
+/// One structured EARS requirement clause shared by Structured, Preview, and Source modes.
 #derive(Eq, Debug)
 pub struct RequirementClause {
   id : String
@@ -1054,8 +1054,8 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
           {
             id: Spec,
             step: seed_step(3),
-            title: "Spec Delta: Log Redaction (EARS)",
-            kind: SpecDeltaDoc,
+            title: "Requirements specification: Log Redaction (EARS)",
+            kind: RequirementsSpecDoc,
             file: "openspec/changes/mask-card-numbers-in-logs/specs/logging/spec.md",
             score: Score::clamped(74),
             grade: C,
@@ -1119,8 +1119,8 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
           {
             id: Spec,
             step: seed_step(3),
-            title: "Spec Delta: Refund Ledger (EARS)",
-            kind: SpecDeltaDoc,
+            title: "Requirements specification: Refund Ledger (EARS)",
+            kind: RequirementsSpecDoc,
             file: "openspec/changes/idempotent-refund-posting/specs/refunds/spec.md",
             score: Score::clamped(94),
             grade: A,
@@ -1185,7 +1185,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
             id: Spec,
             step: seed_step(3),
             title: "Spec Draft: SCA Challenge (EARS)",
-            kind: SpecDeltaDoc,
+            kind: RequirementsSpecDoc,
             file: "intent/3ds2-challenge-orchestration/specs/sca/spec.md",
             score: Score::clamped(84),
             grade: B,
@@ -1220,7 +1220,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
             id: Spec,
             step: seed_step(2),
             title: "Draft Requirements: SDD Portability",
-            kind: SpecDeltaDoc,
+            kind: RequirementsSpecDoc,
             file: "intent/q3-bmad-migration-spike/specs/portability/spec.md",
             score: Score::clamped(72),
             grade: C,
@@ -1255,7 +1255,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
             id: Spec,
             step: seed_step(2),
             title: "Synced Spec: Vault Storage (EARS)",
-            kind: SpecDeltaDoc,
+            kind: RequirementsSpecDoc,
             file: "openspec/specs/vault/spec.md",
             score: Score::clamped(96),
             grade: A,
@@ -1605,7 +1605,7 @@ pub fn MockupWorkspace::evaluate_gates(
           },
           {
             passed: has_spec,
-            label: "EARS spec deltas authored",
+            label: "EARS requirements authored",
             source: Ears,
           },
           {

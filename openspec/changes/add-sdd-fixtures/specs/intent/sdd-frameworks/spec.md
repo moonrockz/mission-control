@@ -170,7 +170,7 @@ WHEN the server loads a bundle for scoring, the server SHALL load it with the Op
 #### Scenario: Bundle that uses the OpenSpec profile
 
 - **WHEN** the server loads a workspace-root bundle whose `index.md` uses the built-in `openspec` profile
-- **THEN** the document `specs/bookmarks/spec.md` has the type `Specification`
+- **THEN** the document `specs/bookmarks/spec.md` has the type `Requirements Specification`
 
 ### Requirement: Projection of the OpenSpec fixture
 
@@ -179,7 +179,7 @@ WHEN the OpenSpec adapter projects the files of the OpenSpec fixture, the adapte
 #### Scenario: Live change
 
 - **WHEN** the OpenSpec adapter projects the OpenSpec fixture
-- **THEN** the item `add-bookmark-removal` has a reading packet with the proposal, the design, one requirements specification with the scope of a change that adds the remove behavior, and the tasks, and its task progress counts the done and the open tasks of `tasks.md`
+- **THEN** the item `add-bookmark-removal` has a reading packet with the proposal, the design, one proposed requirements specification that adds the remove behavior, and the tasks, and its task progress counts the done and the open tasks of `tasks.md`
 
 #### Scenario: Main specification
 
@@ -193,7 +193,7 @@ The repository SHALL keep the file `expected-projection.md` next to the workspac
 #### Scenario: Target of the LID fixture
 
 - **WHEN** a reader opens `tests/sdd-fixtures/lid/expected-projection.md`
-- **THEN** the reader finds the requirements specification `docs/intent/bookmarks/bookmarks-specs.md` with the scope of the current requirements, and the open work of the spec `BKMK-DEL-001`
+- **THEN** the reader finds the requirements specification `docs/intent/bookmarks/bookmarks-specs.md` with the baseline `current`, and the open work of the spec `BKMK-DEL-001`
 
 #### Scenario: No test for a missing adapter
 

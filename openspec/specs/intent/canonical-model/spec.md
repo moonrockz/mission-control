@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Provide a pure, adapter-agnostic canonical intent and reading packet domain model unifying workflow items, specification deltas, task checklists, and diagnostics across SDD adapters.
+Provide a pure, adapter-agnostic canonical intent and reading packet domain model unifying workflow items, requirements specifications with a baseline, changes of requirements, task checklists, and diagnostics across SDD adapters.
 
 ## Requirements
 

@@ -173,8 +173,8 @@ pub let list_workspace_sources : @proton_contract.Command[
 ] = @proton_contract.command("list_workspace_sources")
 
 ///|
-/// Lists the live canonical intent items, main specs, and diagnostics of one
-/// peer workspace.
+/// Lists the live canonical intent items, the current requirements
+/// specifications, and the diagnostics of one peer workspace.
 pub let list_workspace_intent : @proton_contract.Command[
   WorkspaceRef,
   WorkspaceIntent,

@@ -164,6 +164,18 @@ fn kind_name(kind : @view.PartKind) -> String {
 }
 
 ///|
+/// The name of an artifact role in a feature file. The name of a requirements
+/// specification starts with its baseline, because the label of the role is
+/// the same for the two baselines.
+fn role_name(role : @intent.ArtifactRole) -> String {
+  match role {
+    RequirementsSpecification(Proposed) => "Proposed requirements specification"
+    RequirementsSpecification(Current) => "Current requirements specification"
+    _ => role.label()
+  }
+}
+
+///|
 /// The offset of the first line that contains `marker`, and the range of the
 /// EARS sentence on that line or on a later line: from its first `WHEN ` or
 /// `IF ` to the end of the line. With `whole_line`, the range is the whole
