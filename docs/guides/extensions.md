@@ -601,8 +601,9 @@ different when calls of the two kinds fail, or when the calls together come near
 A rule pack can have test cases: a fixture folder and the findings that the rules of
 the pack give on it. `mission-control kb rules test` and the Rules view of the server
 run each test case. When the pack names an extension, each test case runs the
-extension as `kb validate` does. The tutorial "Test a rule pack with an
-extension" takes you through it step by step.
+extension as `kb validate` does. The tutorial
+[Test a rule pack with an extension](../tutorials/test-a-rule-pack-with-an-extension.md)
+takes you through it step by step.
 
 Run the tests of a pack with the permit for the extensions of the project:
 

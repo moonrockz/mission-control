@@ -231,8 +231,11 @@ Check the bundle:
 mission-control kb validate docs
 ```
 
+The command prints a problem of the configuration, one finding for each release
+note, and a summary. On Windows, the paths have `\` in place of `/`:
+
 ```text stdout
-configuration: error extension-unavailable: the extension `team-facts` is unavailable: the file `.../notes/mission-control.toml` of a project declares it, and the user configuration does not have the permit `extensions.project = "allow"`
+configuration: error extension-unavailable: the extension `team-facts` is unavailable: the file `mission-control.toml` of a project declares it, and the user configuration does not have the permit `extensions.project = "allow"`
 docs/releases/1.4.md: error note-needs-fix: the concept has 0 matching parts, and the rule needs at least 1
 docs/releases/1.5.md: error note-needs-fix: the concept has 0 matching parts, and the rule needs at least 1
 3 errors, 0 warnings, 0 info in 3 documents: the check fails

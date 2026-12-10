@@ -125,12 +125,17 @@ Run the test cases of the pack:
 mission-control kb rules test rules/notes.yaml
 ```
 
+The command prints a line for each test case, and below it a line for each
+difference and each fault. On Windows, the pack and the fixture have `\` in
+place of `/`, such as `rules\notes.yaml`. A path in a bundle, such as
+`/releases/1.4.md`, keeps its `/`:
+
 ```text stdout
 fail rules/notes.yaml fixtures/fix-with-ticket
   unexpected: note-needs-fix /releases/1.4.md
-  error: the extension `team-facts` is unavailable: the file `.../notes/mission-control.toml` of a project declares it, and the user configuration does not have the permit `extensions.project = "allow"`
+  error: the extension `team-facts` is unavailable: the file `mission-control.toml` of a project declares it, and the user configuration does not have the permit `extensions.project = "allow"`
 fail rules/notes.yaml fixtures/fix-without-ticket
-  error: the extension `team-facts` is unavailable: the file `.../notes/mission-control.toml` of a project declares it, and the user configuration does not have the permit `extensions.project = "allow"`
+  error: the extension `team-facts` is unavailable: the file `mission-control.toml` of a project declares it, and the user configuration does not have the permit `extensions.project = "allow"`
 ```
 
 `kb rules test` loads the extensions of a pack as `kb validate` does, with the

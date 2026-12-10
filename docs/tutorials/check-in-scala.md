@@ -239,7 +239,7 @@ mission-control kb validate docs
 ```
 
 ```text stdout
-configuration: error extension-unavailable: the extension `team-checks` is unavailable: the file `.../notes/mission-control.toml` of a project declares it, and the user configuration does not have the permit `extensions.project = "allow"`
+configuration: error extension-unavailable: the extension `team-checks` is unavailable: the file `mission-control.toml` of a project declares it, and the user configuration does not have the permit `extensions.project = "allow"`
 1 errors, 0 warnings, 0 info in 3 documents: the check fails
 ```
 
@@ -257,6 +257,9 @@ to one command, with the variable `MISSION_CONTROL__EXTENSIONS__PROJECT`. In a P
 ```shell exit=1
 MISSION_CONTROL__EXTENSIONS__PROJECT=allow mission-control kb validate docs
 ```
+
+The command prints one finding and a summary. On Windows, the path has `\` in
+place of `/`:
 
 ```text stdout
 docs/releases/1.5.md:8: error release-note-fix-has-ticket: the fix names no ticket (Start the fix with its ticket, such as PAY-1042.)
