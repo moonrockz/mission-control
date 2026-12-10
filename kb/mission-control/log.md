@@ -15,3 +15,7 @@
 * **Creation**: Added [Each AI step selects its model](/decisions/0022-each-ai-step-selects-its-model.md), which the owner decided. The levels of its rules are open.
 * **Update**: The owner accepted five levels for the model rules, from the workspace to the run, and each level can only narrow the one above it.
 * **Creation**: Added the findings of the spike of the shell ([issue #115](https://github.com/moonrockz/mission-control/issues/115)) as three decisions that the owner accepted: [Review is a view of Delivery](/decisions/0023-review-is-a-view-of-delivery.md), [The keys of the strip follow its order](/decisions/0024-the-keys-of-the-strip-follow-its-order.md) and [The server derives the runs](/decisions/0025-the-server-derives-the-runs.md). The spike showed that the strip can sit on top of the perspectives of today.
+
+## 2026-12-10
+
+* **Update**: Accepted [A charter is one short document](/decisions/0014-a-charter-is-one-short-document.md), [Components are declared](/decisions/0015-components-are-declared.md), and [A product is a resource](/decisions/0016-a-product-is-a-resource.md) after landing Project 2 ([issue #116](https://github.com/moonrockz/mission-control/issues/116), PR #138 and archive PR #140), noting inline `## Charter` and linked `type: Charter` forms, `Product Suite` resources, optional `version` / `versioning_strategy`, versioned `Requirements`, structured `connections`, and the intrinsic `mc:` vocabulary.

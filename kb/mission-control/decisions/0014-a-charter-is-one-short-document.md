@@ -1,29 +1,28 @@
 ---
 type: Decision Record
 title: A charter is one short document
-state: Proposed
+state: Accepted
+decided: 2026-12-10
 tags: [charter, rule, intake]
-status: draft
-description: One name, three sections, a rule that fails a product without one, and a check of intent at intake.
+status: stable
+description: One name, three recommended sections, inline or linked form, a rule that fails a product or component without one, and a check of intent at intake.
 ---
 
 # A charter is one short document
 
-An agent proposed this record in the design conversation of 2026-12-09. The owner has not confirmed it.
-
 ## One name
 
-The document has the name charter. Vision and mission are sections of a charter, not separate documents.
+The charter has the name charter. Vision and mission are sections of a charter, not separate documents.
 
 "Mission statement" is not a good name here. "Mission" is in the name of the product, and the owner also uses it for the work that he tunes.
 
 ## Three sections
 
-A charter says why the thing exists, who it serves and what it does not do. It stays short.
+A charter says why the thing exists, who it serves and what it does not do. It stays short. `ProductProfile` requires non-empty charter content (`charter-empty` at error severity) and emits an informational advisory (`charter-recommended-section`) when any of the three sub-sections (`Why it exists`, `Who it serves`, `What it does not do`) is omitted.
 
-## A resource with a rule
+## Inline or linked resource with a rule
 
-A charter is a resource of type `Charter` with a link to its product or its component. A rule fails a product or a component that has no charter. The rules and the scorecards of Mission Control can do this today.
+A charter can be either an inline `## Charter` section inside a `Product`, `Product Suite`, or `Component` document, or a standalone resource of type `Charter` linked via `charter:` (or bound as a sole sibling in a single-owner folder). `ProductProfile` fails a product, suite, or component that has no charter (`product-missing-charter` and `component-missing-charter` at error severity).
 
 ## A check at intake
 

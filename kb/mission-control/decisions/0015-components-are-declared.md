@@ -1,17 +1,18 @@
 ---
 type: Decision Record
 title: Components are declared
-state: Proposed
+state: Accepted
+decided: 2026-12-10
 tags: [component, product, charter]
-status: draft
+status: stable
 description: The owner names the components of a product, and a package is not a component by default.
 ---
 
 # Components are declared
 
-An agent proposed this record in the design conversation of 2026-12-09. The owner has not confirmed it.
+The owner of a product declares its components as resources of type `Component`. Mission Control does not find them from packages or folders.
 
-The owner of a product declares its components. Mission Control does not find them from packages or folders.
+A component attaches to its owning product either through an explicit `product:` link or through single-owner folder containment (without implicit guessing in mixed folders). A component-only bundle with no loaded parent product remains valid without `--strict` (`component-missing-product` at warning severity) and appears under `standalone_components`. Components can declare interactions and dependencies through `depends_on` and structured `connections` (`target`, `relation`, `protocol`, `description`), and can attach versioned `Requirements` documents.
 
 ## Why
 

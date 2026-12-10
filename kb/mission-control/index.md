@@ -38,6 +38,9 @@ The owner made these decisions.
 * [Review is a view of Delivery](/decisions/0023-review-is-a-view-of-delivery.md) - Review has no item in the strip, and Delivery switches between Build and Review.
 * [The keys of the strip follow its order](/decisions/0024-the-keys-of-the-strip-follow-its-order.md) - The keys 1 to 7 select the items of the strip in their order from the top.
 * [The server derives the runs](/decisions/0025-the-server-derives-the-runs.md) - The server reads Git, the changes and GitHub in parallel, and calculates the convergence numbers itself.
+* [A charter is one short document](/decisions/0014-a-charter-is-one-short-document.md) - One name, three recommended sections, inline or linked form, a rule that fails a product or component without one, and a check of intent at intake.
+* [Components are declared](/decisions/0015-components-are-declared.md) - The owner names the components of a product, and a package is not a component by default.
+* [A product is a resource](/decisions/0016-a-product-is-a-resource.md) - A product or product suite is a resource of type Product or Product Suite, with its core vocabulary in the intrinsic dictionary and open extensibility.
 
 ## Proposals
 
@@ -45,9 +48,6 @@ An agent proposed these in the conversation. The owner has not confirmed them.
 
 * [Delivery work lives with the code](/decisions/0012-delivery-work-lives-with-the-code.md) - After Ready, the changes and the tasks stay in the component repositories and link back to the product intent.
 * [The improvement loop is a workflow](/decisions/0013-the-improvement-loop-is-a-workflow.md) - Improve is a stage, so an improvement plan is a run that the dashboard and the triggers see.
-* [A charter is one short document](/decisions/0014-a-charter-is-one-short-document.md) - One name, three sections, a rule that fails a product without one, and a check of intent at intake.
-* [Components are declared](/decisions/0015-components-are-declared.md) - The owner names the components of a product, and a package is not a component by default.
-* [A product is a resource](/decisions/0016-a-product-is-a-resource.md) - A product is a resource of type Product, with its shape in the dictionary.
 * [A bundle link is an open extension point](/decisions/0017-a-bundle-link-is-an-open-extension-point.md) - In-tree bundles and folder mounts come first, and a repository link comes later.
 * [Perspectives come from the workflow](/decisions/0019-perspectives-come-from-the-workflow.md) - Each stage names the roles that act in it, and a person sees their products and their stages. This is a guess.
 

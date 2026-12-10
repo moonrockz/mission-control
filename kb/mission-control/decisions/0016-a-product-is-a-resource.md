@@ -1,19 +1,20 @@
 ---
 type: Decision Record
 title: A product is a resource
-state: Proposed
+state: Accepted
+decided: 2026-12-10
 tags: [product, resource, vocabulary, dictionary]
-status: draft
-description: A product is a resource of type Product, with its shape in the dictionary.
+status: stable
+description: A product or product suite is a resource of type Product or Product Suite, with its core vocabulary in the intrinsic dictionary and open extensibility.
 ---
 
 # A product is a resource
 
-An agent proposed this record in the design conversation of 2026-12-09. The owner has not confirmed it.
-
 The owner asked if "entity" is the correct word for a product. It is not the word of this repository. The specifications do not use "entity". They use [resource](/glossary.md#resource) for a document with a stable identifier that holds facts, and [concept](/glossary.md#concept) for a term of the dictionary.
 
-A product is a resource of type `Product`. The dictionary defines the shape that a product must have.
+A product is a resource of type `Product`, and a suite grouping member products is a resource of type `Product Suite`. Mission Control ships an intrinsic read-only `mc:` (`<urn:mc:vocab#>`) vocabulary aligned with `dcterms:` in the Data Dictionary (`urn:mc:dict:intrinsic`, hidden by default behind `[ui.dictionary] show_intrinsic`), defining `mc:Resource`, `mc:KnowledgeBundle`, `mc:Product`, `mc:ProductSuite`, `mc:Component`, `mc:Charter`, `mc:RequirementsDocument`, and `mc:Connection`.
+
+Products, suites, components, and requirements documents support optional `version` and `versioning_strategy` (`semver`, `calver`, `date`, or custom), structured `connections`, and open custom attributes (`x-*` frontmatter keys and RDF extensions).
 
 ## Why
 
