@@ -364,11 +364,15 @@ The UI SHALL show a narrow strip of icons at the left edge with the items `Home`
 - **THEN** the `Delivery` button has `aria-current="page"` and no other strip item has it
 
 ### Requirement: Strip items open views
-WHEN a user selects a strip item, the UI SHALL open its view: `Home` opens the Today view, `Intent` opens `Plan`, `Delivery` opens `Build` or the last of `Build` and `Review` that the user opened, and `Knowledge` opens `Knowledge`. WHEN a user selects `Products`, `Agents` or `Process`, the UI SHALL show a placeholder that says the view is not ready.
+WHEN a user selects a strip item, the UI SHALL open its view: `Home` opens the Today view, `Products` opens the Products view, `Intent` opens `Plan`, `Delivery` opens `Build` or the last of `Build` and `Review` that the user opened, and `Knowledge` opens `Knowledge`. WHEN a user selects `Agents` or `Process`, the UI SHALL show a placeholder that says the view is not ready.
 
 #### Scenario: Intent opens Plan
 - **WHEN** a project is open and a user selects `Intent`
 - **THEN** the main area shows the `Plan` perspective of that project
+
+#### Scenario: Products opens the Products view
+- **WHEN** a project is open and a user selects `Products` or presses `2`
+- **THEN** the strip marks `Products` and the main area opens the Products view instead of a placeholder
 
 #### Scenario: Placeholder
 - **WHEN** a user selects `Process`

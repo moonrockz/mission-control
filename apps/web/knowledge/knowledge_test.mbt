@@ -285,6 +285,7 @@ fn dict_concept(
     source_graph,
     graph_id: "urn:mc:src:x-11111111",
     graph_name: "kb/x",
+    origin: Bundle,
     access: ReadOnly,
     pref_label: label,
     definition: "",
@@ -1458,4 +1459,100 @@ test "KB reader enables Enlist agent for writable workspace docs and disables mo
   assert_false(saw_enlist_msg)
   // Command palette EnlistAgent on mounted doc falls back safely to General (never binds mounted path).
   assert_eq(m_mounted.active_contextual_enlist_target().0, General)
+}
+
+///|
+test "Data Dictionary hides Intrinsic graph by default and shows Show intrinsic (N) toggle in graph bar and empty state" {
+  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
+  let project = @app.ProjectId("urn:mc:proj:p-00000001")
+  let w1 : @app.Workspace = {
+    id: @app.WorkspaceId("urn:mc:ws:w-00000001"),
+    name: @app.WorkspaceName("main"),
+    path: "/code/payments",
+    position: Unversioned,
+    backend: @app.BackendId::folder(),
+    folder: Present,
+    opened: None,
+  }
+  let intrinsic_concept : @app.WireDictionaryConcept = {
+    iri: "urn:mc:vocab#Product",
+    kind: Class,
+    source_graph: Some("urn:mc:dict:intrinsic"),
+    graph_id: "urn:mc:dict:intrinsic",
+    graph_name: "Mission Control Intrinsic",
+    origin: Intrinsic,
+    access: ReadOnly,
+    pref_label: "Product",
+    definition: "A managed product.",
+    alt_labels: [],
+    deprecated: false,
+    broader: [],
+    narrower: [],
+    related: [],
+    constraints: [],
+    turtle: "@prefix mc: <urn:mc:vocab#> .",
+    jsonld: "{}",
+  }
+  let dict : @app.WorkspaceDictionary = {
+    workspace: w1.id,
+    graphs: [
+      {
+        id: "urn:mc:dict:intrinsic",
+        name: "Mission Control Intrinsic",
+        origin: Intrinsic,
+        access: ReadOnly,
+        origin_path: "builtin:mc",
+        concept_count: 1,
+      },
+    ],
+    concepts: [intrinsic_concept],
+    findings: [],
+    problems: [],
+  }
+  let mut m = @state.Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+  for
+    msg in [
+      @state.Msg::ConnectionChanged(Connected),
+      ProjectsListed([kb_test_project(project)]),
+      HashChanged(ProjectRoute(project)),
+      WorkspacesListed(
+        project,
+        Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
+      ),
+      DictionaryListed(w1.id, dict),
+      ActionChosen(SetKnowledgeView(Dictionary)),
+    ] {
+    m = @state.step(m, msg).0
+  }
+  let ws = @state.MockupWorkspace::seed()
+  // Default: show_intrinsic == false -> hides intrinsic graph & concept, shows quick toggle in nav & empty canvas.
+  let hidden_view = @knowledge.view(m, ws, emit)
+  let nav_hidden = hidden_view.navigation
+    .map(p => @html.div(p.content).render_to_string())
+    .unwrap_or("")
+  let canvas_hidden = hidden_view.canvas.render_to_string()
+  assert_false(nav_hidden.contains("Mission Control Intrinsic (RO)"))
+  assert_true(nav_hidden.contains("Show intrinsic (1)"))
+  assert_true(
+    canvas_hidden.contains("No dictionary concepts in this workspace yet"),
+  )
+  assert_true(canvas_hidden.contains("Show intrinsic (1)"))
+  assert_false(canvas_hidden.contains("urn:mc:vocab#Product"))
+
+  // Enabled: intrinsic graph & concept become visible with Intrinsic badge.
+  let m_shown = @state.step(m, QuickToggleIntrinsicConcepts).0
+  let shown_view = @knowledge.view(m_shown, ws, emit)
+  let nav_shown = shown_view.navigation
+    .map(p => @html.div(p.content).render_to_string())
+    .unwrap_or("")
+  let canvas_shown = shown_view.canvas.render_to_string()
+  assert_true(nav_shown.contains("Mission Control Intrinsic (RO)"))
+  assert_true(nav_shown.contains("Show intrinsic (1)"))
+  assert_true(canvas_shown.contains("urn:mc:vocab#Product"))
+  assert_true(canvas_shown.contains("Intrinsic"))
 }

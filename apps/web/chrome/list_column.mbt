@@ -12,6 +12,8 @@ priv enum ListColumn {
   Projects
   /// The runs of the open project.
   Runs(@app.Project)
+  /// The declared products, suites, and standalone components of the open project.
+  ProductsList(@app.Project)
   /// The name of a strip item whose view is not ready.
   NotReady(StripItem)
 }
@@ -28,7 +30,12 @@ fn ListColumn::of_model(model : Model) -> ListColumn {
         Some(project) => Runs(project)
         None => Projects
       }
-    Products | Agents | Process => NotReady(model.strip)
+    Products =>
+      match model.open_project() {
+        Some(project) => ProductsList(project)
+        None => Projects
+      }
+    Agents | Process => NotReady(model.strip)
   }
 }
 
@@ -39,6 +46,7 @@ fn ListColumn::sheet_label(self : ListColumn) -> String {
     HomeViews => "Home"
     Projects => "Projects"
     Runs(_) => "Runs"
+    ProductsList(_) => "Products"
     NotReady(item) => item.label()
   }
 }
@@ -50,6 +58,7 @@ fn ListColumn::sheet_trigger_label(self : ListColumn) -> String {
     HomeViews => "Show the views of Home"
     Projects => "Show the project list"
     Runs(_) => "Show the run list"
+    ProductsList(_) => "Show the products list"
     NotReady(item) => "Show the list of \{item.label()}"
   }
 }
@@ -61,6 +70,7 @@ fn ListColumn::sheet_close_label(self : ListColumn) -> String {
     HomeViews => "Close the views of Home"
     Projects => "Close the project list"
     Runs(_) => "Close the run list"
+    ProductsList(_) => "Close the products list"
     NotReady(item) => "Close the list of \{item.label()}"
   }
 }
@@ -79,6 +89,7 @@ fn list_column_content(
     HomeViews => home_list_column()
     Projects => projects_list_column(model, emit, act~, sheet~)
     Runs(project) => runs_list_column(model, project, emit, leave~)
+    ProductsList(project) => products_list_column(model, project, leave~)
     NotReady(item) =>
       @rui.sidebar_group([
         @rui.sidebar_group_label(item.label()),
@@ -195,6 +206,213 @@ fn runs_list_column(
   @rui.sidebar_group([
     @rui.sidebar_group_label(
       @html.span(class="mc-cut", "Runs of \{project.title}"),
+    ),
+    @rui.sidebar_group_content(body),
+  ])
+}
+
+///|
+/// The declared products, product suites (with member products indented), and
+/// standalone components of the open project's active workspace, preceded by
+/// `Landscape Graph` when at least one product or component exists.
+fn products_list_column(
+  model : Model,
+  project : @app.Project,
+  leave~ : (Msg) -> @cmd.Cmd,
+) -> @html.Html {
+  let body : @html.Html = match model.active_products_load() {
+    Idle | Loading => @html.p(class="mc-list-note", "Reading the products…")
+    Failed(reason) =>
+      @html.p(class="mc-list-note", "The products are unavailable: \{reason}")
+    Ready(Unavailable(reason)) =>
+      @html.p(class="mc-list-note", "The products are unavailable: \{reason}")
+    Ready(Available(report)) if report.products.is_empty() &&
+      report.standalone_components.is_empty() =>
+      @html.p(class="mc-list-note", "No products declared in \{project.title}.")
+    Ready(Available(report)) => {
+      let rows : Array[@html.Html] = []
+      let landscape_active = model.products_selection == LandscapeGraph
+      let landscape_attrs = @html.Attrs::build()
+      if landscape_active {
+        landscape_attrs.aria_current("page") |> ignore
+      }
+      rows.push(
+        @rui.sidebar_menu_item(
+          @rui.sidebar_menu_button(
+            is_active=landscape_active,
+            class=if landscape_active {
+              "mc-row mc-tree-card mc-tree-active"
+            } else {
+              "mc-row mc-tree-card"
+            },
+            attrs=landscape_attrs,
+            on_click=leave(ProductsSelectionChosen(LandscapeGraph)),
+            style=[list_row_style],
+            @html.span(class="mc-list-lines", [
+              @html.span(class="mc-cut mc-list-title", "Landscape Graph"),
+              @html.span(
+                class="mc-list-note",
+                "\{report.products.length()} products · \{report.standalone_components.length()} standalone",
+              ),
+            ]),
+          ),
+        ),
+      )
+
+      // Group member products under their parent suites with cycle protection.
+      let by_key : Map[String, @app.DeclaredProduct] = Map([])
+      let children_of : Map[String, Array[String]] = Map([])
+      let has_parent : Map[String, Bool] = Map([])
+      for prod in report.products {
+        let pk = "\{prod.bundle_label}::\{prod.document_path}"
+        by_key[pk] = prod
+      }
+      fn attach(parent_k : String, child_k : String) {
+        guard parent_k != child_k else { return }
+        guard by_key.contains(parent_k) && by_key.contains(child_k) else {
+          return
+        }
+        let list = match children_of.get(parent_k) {
+          Some(existing) => existing
+          None => {
+            let fresh : Array[String] = []
+            children_of[parent_k] = fresh
+            fresh
+          }
+        }
+        if !list.contains(child_k) {
+          list.push(child_k)
+        }
+        has_parent[child_k] = true
+      }
+      for prod in report.products {
+        let pk = "\{prod.bundle_label}::\{prod.document_path}"
+        for mref in prod.member_products {
+          attach(pk, "\{mref.bundle_label}::\{mref.document_path}")
+        }
+        if prod.suite is Some(sref) {
+          attach("\{sref.bundle_label}::\{sref.document_path}", pk)
+        }
+      }
+      let emitted : Map[String, Bool] = Map([])
+      fn push_product_tree(pk : String, depth : Int32) {
+        guard !emitted.contains(pk) else { return }
+        guard by_key.get(pk) is Some(prod) else { return }
+        emitted[pk] = true
+        let sel = @state.ProductsSelection::SelectedProduct(
+          prod.bundle_label,
+          prod.document_path,
+        )
+        let active = model.products_selection == sel
+        let attrs = @html.Attrs::build()
+        if active {
+          attrs.aria_current("page") |> ignore
+        }
+        let kind_badge = match prod.kind {
+          Suite => "Suite"
+          Product => "Product"
+        }
+        let indent_style = if depth > 0 {
+          "padding-left:\{0.55 + depth.to_double() * 0.85}rem"
+        } else {
+          ""
+        }
+        let row_styles = if indent_style.is_empty() {
+          [list_row_style]
+        } else {
+          [list_row_style, indent_style]
+        }
+        rows.push(
+          @rui.sidebar_menu_item(
+            @rui.sidebar_menu_button(
+              is_active=active,
+              class=if active {
+                "mc-row mc-tree-card mc-tree-active"
+              } else {
+                "mc-row mc-tree-card"
+              },
+              title="\{prod.title} (\{prod.bundle_label})",
+              attrs~,
+              on_click=leave(ProductsSelectionChosen(sel)),
+              style=row_styles,
+              @html.span(class="mc-list-lines", [
+                @html.span(class="mc-cut mc-list-title", prod.title),
+                @html.span(class="mc-list-meta", [
+                  @html.span(kind_badge),
+                  match prod.version {
+                    Some(v) => @html.span(v)
+                    None => @html.nothing
+                  },
+                ]),
+              ]),
+            ),
+          ),
+        )
+        for child_k in children_of.get(pk).unwrap_or([]) {
+          push_product_tree(child_k, depth + 1)
+        }
+      }
+      for prod in report.products {
+        let pk = "\{prod.bundle_label}::\{prod.document_path}"
+        if !has_parent.contains(pk) {
+          push_product_tree(pk, 0)
+        }
+      }
+      for prod in report.products {
+        let pk = "\{prod.bundle_label}::\{prod.document_path}"
+        push_product_tree(pk, 0)
+      }
+      if !report.standalone_components.is_empty() {
+        rows.push(
+          @rui.sidebar_menu_item(
+            @html.span(
+              class="mc-kicker",
+              style=["display:block;padding:0.5rem 0.55rem 0.2rem"],
+              "Standalone Components",
+            ),
+          ),
+        )
+        for comp in report.standalone_components {
+          let sel = @state.ProductsSelection::SelectedStandaloneComponent(
+            comp.bundle_label,
+            comp.document_path,
+          )
+          let active = model.products_selection == sel
+          let attrs = @html.Attrs::build()
+          if active {
+            attrs.aria_current("page") |> ignore
+          }
+          rows.push(
+            @rui.sidebar_menu_item(
+              @rui.sidebar_menu_button(
+                is_active=active,
+                class=if active {
+                  "mc-row mc-tree-card mc-tree-active"
+                } else {
+                  "mc-row mc-tree-card"
+                },
+                title="\{comp.title} (\{comp.bundle_label})",
+                attrs~,
+                on_click=leave(ProductsSelectionChosen(sel)),
+                style=[list_row_style],
+                @html.span(class="mc-list-lines", [
+                  @html.span(class="mc-cut mc-list-title", comp.title),
+                  @html.span(class="mc-list-meta", [
+                    @html.span(comp.kind.unwrap_or("Component")),
+                    @html.span(comp.bundle_label),
+                  ]),
+                ]),
+              ),
+            ),
+          )
+        }
+      }
+      @rui.sidebar_menu(style=["gap:0.25rem"], rows)
+    }
+  }
+  @rui.sidebar_group([
+    @rui.sidebar_group_label(
+      @html.span(class="mc-cut", "Products of \{project.title}"),
     ),
     @rui.sidebar_group_content(body),
   ])

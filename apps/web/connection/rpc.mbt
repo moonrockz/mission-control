@@ -116,6 +116,15 @@ pub fn start_server_call(
           send(@state.KnowledgeFailed(ws_ref.workspace, failure_text(error)))
         },
       )
+    ReadWorkspaceProducts(ws_ref) =>
+      client.invoke_with_callbacks(
+        @app.list_products,
+        ws_ref,
+        reply => send(@state.ProductsListed(ws_ref.workspace, reply)),
+        error => {
+          send(@state.ProductsFailed(ws_ref.workspace, failure_text(error)))
+        },
+      )
     CreateDictionaryConcept(req) =>
       client.invoke_with_callbacks(
         @app.add_dictionary_concept,

@@ -8,6 +8,7 @@ import {
   "moonrockz/okf/provider",
   "moonrockz/okf/packs",
   "moonrockz/okf/openspec",
+  "moonrockz/okf/product",
   "moonrockz/okf/scoring",
   "moonrockz/resource/view",
   "moonrockz/resource/extension",

@@ -610,6 +610,14 @@ pub struct Model {
   nav_panel_placement : @app.NavPanelPlacement
   /// Effective per-panel dock slot assignments resolved under `[ui.panels]`.
   panel_docks : @app.PanelDockConfig
+  /// Effective Data Dictionary display settings resolved under `[ui.dictionary]`.
+  dictionary_display : @app.DictionaryDisplayConfig
+  /// Per-workspace `list_products` replies for the `Products` strip view.
+  products : ReadOnlyArray[(@app.WorkspaceId, ProductsLoad)]
+  /// Active selection in the `Products` strip view (keyed by stable bundle label + doc path).
+  products_selection : ProductsSelection
+  /// Active detail tab (`Overview` or `Graph`) for a selected product, suite, or standalone component.
+  product_detail_tab : ProductDetailTab
   /// Server-resolved `moon-lander-config` UI layout configuration & provenance.
   ui_config : UiConfigLoad
   /// Workspace for which `ui_config` was last requested.
@@ -814,6 +822,10 @@ pub fn Model::Model(
     brand_error: None,
     nav_panel_placement: @app.NavPanelPlacement::default(),
     panel_docks: @app.PanelDockConfig::default(),
+    dictionary_display: @app.DictionaryDisplayConfig::default(),
+    products: [],
+    products_selection: LandscapeGraph,
+    product_detail_tab: Overview,
     ui_config: Idle,
     ui_config_workspace: None,
     ui_config_scope: LocalProject,
@@ -874,6 +886,9 @@ pub fn Model::route(self : Model) -> Route {
 /// The strip item after a step that opens a place: an item with a view of its own
 /// gives way to the item of the perspective, so the user sees the place.
 fn Model::strip_for_place(self : Model) -> StripItem {
+  if self.strip is Products {
+    return Products
+  }
   match self.strip.perspective(self.delivery_view) {
     Some(_) => self.strip
     None => StripItem::of_perspective(self.perspective)
@@ -1984,6 +1999,22 @@ pub(all) enum Msg {
   UiConfigScopeChosen(@app.UiConfigScope)
   /// User requested saving the current navigation panel placement to the selected scope.
   SaveUiConfigRequested
+  /// User toggled `Show intrinsic concepts` in Settings -> Data Dictionary.
+  ShowIntrinsicConceptsToggled(Bool)
+  /// User requested saving `[ui.dictionary]` independently to the selected scope.
+  SaveDictionaryDisplayConfig
+  /// User clicked the quick `Show intrinsic (N)` toggle inside Knowledge -> Data Dictionary.
+  QuickToggleIntrinsicConcepts
+  /// Server returned `list_products` for one workspace.
+  ProductsListed(@app.WorkspaceId, @app.WorkspaceProducts)
+  /// Loading `list_products` for one workspace failed at the transport layer.
+  ProductsFailed(@app.WorkspaceId, String)
+  /// User selected Landscape Graph, a product/suite, or a standalone component in `Products`.
+  ProductsSelectionChosen(ProductsSelection)
+  /// User switched between `Overview` and `Graph` inside the `Products` detail canvas.
+  ProductDetailTabChosen(ProductDetailTab)
+  /// User requested refreshing `list_products` for the active workspace.
+  ProductsRefreshRequested
   /// Server returned all resolved configuration files for the Config Editor,
   /// tagged with the originating workspace reference so stale replies are ignored.
   ConfigFilesLoaded(@app.WorkspaceRef?, @app.WorkspaceConfigFiles)
@@ -2303,6 +2334,7 @@ pub(all) enum ServerCall {
   ReadWorkspaceIntent(@app.WorkspaceRef)
   ReadWorkspaceDictionary(@app.WorkspaceRef)
   ReadWorkspaceKnowledge(@app.WorkspaceRef)
+  ReadWorkspaceProducts(@app.WorkspaceRef)
   CreateDictionaryConcept(@app.AddDictionaryConcept)
   EvaluateWorkspaceSdlc(@app.WorkspaceRef)
   PersistWorkspaceWorkflow(@app.SaveWorkspaceWorkflow)
@@ -2683,7 +2715,87 @@ fn Model::ensure_sources(
     force~,
   )
   effects.append(comments_effects)
-  (after_comments, effects)
+  if after_comments.strip is Products {
+    let (after_products, products_effects) = after_comments.ensure_products(
+      project_id,
+      workspace_id,
+      force~,
+    )
+    effects.append(products_effects)
+    (after_products, effects)
+  } else {
+    (after_comments, effects)
+  }
+}
+
+///|
+/// Whether intrinsic `mc:` vocabulary concepts are shown in Knowledge -> Data
+/// Dictionary and the `@` Command Palette search.
+pub fn Model::show_intrinsic_concepts(self : Model) -> Bool {
+  self.dictionary_display.show_intrinsic
+}
+
+///|
+/// Target scope used by the quick `Show intrinsic` toggle in Knowledge -> Data
+/// Dictionary: `LocalProject` when an active workspace has a writable local
+/// config path, or `User` otherwise.
+pub fn Model::quick_dictionary_save_scope(self : Model) -> @app.UiConfigScope {
+  guard self.active_workspace_ref() is Some(_) else { return User }
+  match self.ui_config {
+    Ready(cfg) =>
+      match cfg.scopes.iter().find_first(s => s.scope == LocalProject) {
+        Some(info) =>
+          if info.writable && info.target_path is Some(_) {
+            LocalProject
+          } else {
+            User
+          }
+        None => User
+      }
+    Idle | Loading | Failed(_) => LocalProject
+  }
+}
+
+///|
+/// Clears selected graph/concept pointers if they point to an `Intrinsic`
+/// resource while intrinsic concepts are hidden.
+fn Model::cleared_hidden_intrinsic_selection(self : Model) -> Model {
+  if self.show_intrinsic_concepts() {
+    return self
+  }
+  let mut next_graph = self.selected_live_dict_graph
+  let mut next_concept = self.selected_live_concept
+  match self.active_live_dictionary() {
+    Some(dict) => {
+      if next_graph is Some(gid) {
+        let is_intrinsic_graph = dict.graphs
+          .iter()
+          .any(g => g.id == gid && g.origin == Intrinsic)
+        if is_intrinsic_graph {
+          next_graph = None
+        }
+      }
+      if next_concept is Some(iri) {
+        let is_intrinsic_concept = dict.concepts
+          .iter()
+          .any(c => c.iri == iri && c.origin == Intrinsic)
+        if is_intrinsic_concept {
+          next_concept = None
+        }
+      }
+    }
+    None => if next_graph == Some("urn:mc:dict:intrinsic") { next_graph = None }
+  }
+  if next_graph == self.selected_live_dict_graph &&
+    next_concept == self.selected_live_concept {
+    self
+  } else {
+    {
+      ..self,
+      selected_live_dict_graph: next_graph,
+      selected_live_concept: next_concept,
+    }
+  }
 }
 
 ///|
@@ -3380,17 +3492,23 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
         // project (spec "Strip items open views", "No open project").
         _ => {
           let base = { ..self, strip: item, }
-          (
-            {
-              ..base,
-              main_surface: PerspectiveSurface,
-              settings: Closed,
-              sidebar_hover: None,
-              live_inspector: LiveInspectorClosed,
-              history: self.history.push(base.nav_target()),
-            },
-            [],
-          )
+          let next_model = {
+            ..base,
+            main_surface: PerspectiveSurface,
+            settings: Closed,
+            sidebar_hover: None,
+            live_inspector: LiveInspectorClosed,
+            history: self.history.push(base.nav_target()),
+          }
+          if item is Products {
+            match next_model.active_workspace_ref() {
+              Some({ project, workspace, }) =>
+                next_model.ensure_products(project, workspace)
+              None => (next_model, [])
+            }
+          } else {
+            (next_model, [])
+          }
         }
       }
     SetPerspective(perspective) => {
@@ -3778,6 +3896,7 @@ fn settings_tab_label(tab : SettingsTab) -> String {
     Scorecards => "Scorecards"
     Mounts => "Mounts"
     Appearance => "Appearance"
+    Dictionary => "Data Dictionary"
     Reading => "Reading"
     Perspectives => "Perspectives"
   }
@@ -5609,8 +5728,13 @@ fn step_alone(
         )
       guard !unchanged else { ({ ..model, start_address: AddressRead, }, []) }
       let (resolved_route, reconciled) = model.reconcile_route(route)
-      // A project route opens the strip item of the perspective (design UI-3).
-      let strip = StripItem::of_perspective(model.perspective)
+      // A project route keeps `Products` if the user is already on `Products`,
+      // otherwise opens the strip item of the perspective (design UI-3).
+      let strip = if model.strip is Products {
+        StripItem::Products
+      } else {
+        StripItem::of_perspective(model.perspective)
+      }
       let target : NavTarget = {
         ..model.nav_target(),
         route: resolved_route,
@@ -6160,7 +6284,7 @@ fn step_alone(
       }
       if tab == Mounts {
         base.ensure_active_sources(force=true)
-      } else if tab == Appearance {
+      } else if tab == Appearance || tab == Dictionary {
         base.ensure_ui_config(workspace=base.active_workspace_ref(), force=true)
       } else {
         (base, [])
@@ -6360,16 +6484,15 @@ fn step_alone(
       } else {
         model.ui_config_scope
       }
-      (
-        {
-          ..model,
-          nav_panel_placement: cfg.nav_panel,
-          panel_docks: cfg.panels,
-          ui_config: Ready(cfg),
-          ui_config_scope: next_scope,
-        },
-        [],
-      )
+      let updated : Model = {
+        ..model,
+        nav_panel_placement: cfg.nav_panel,
+        panel_docks: cfg.panels,
+        dictionary_display: cfg.dictionary,
+        ui_config: Ready(cfg),
+        ui_config_scope: next_scope,
+      }
+      (updated.cleared_hidden_intrinsic_selection(), [])
     }
     UiConfigFailed(reason) => ({ ..model, ui_config: Failed(reason), }, [])
     UiConfigSaved(scope, cfg) => {
@@ -6378,16 +6501,15 @@ fn step_alone(
         .find_first(s => s.scope == scope)
         .bind(s => s.target_path)
         .unwrap_or(scope.label())
-      (
-        {
-          ..model,
-          nav_panel_placement: cfg.nav_panel,
-          panel_docks: cfg.panels,
-          ui_config: Ready(cfg),
-          ui_config_save: UiConfigSaved(scope, saved_path),
-        },
-        [],
-      )
+      let updated : Model = {
+        ..model,
+        nav_panel_placement: cfg.nav_panel,
+        panel_docks: cfg.panels,
+        dictionary_display: cfg.dictionary,
+        ui_config: Ready(cfg),
+        ui_config_save: UiConfigSaved(scope, saved_path),
+      }
+      (updated.cleared_hidden_intrinsic_selection(), [])
     }
     UiConfigSaveFailed(reason) =>
       ({ ..model, ui_config_save: UiConfigSaveFailed(reason), }, [])
@@ -6457,13 +6579,111 @@ fn step_alone(
             SaveUiConfig({
               workspace,
               scope,
-              nav_panel: model.panel_docks.navigation.to_nav_panel(),
+              nav_panel: Some(model.panel_docks.navigation.to_nav_panel()),
               panels: Some(model.panel_docks),
+              dictionary: None,
             }),
           ),
         ],
       )
     }
+    ShowIntrinsicConceptsToggled(show_intrinsic) => {
+      let updated : Model = {
+        ..model,
+        dictionary_display: { show_intrinsic, },
+        ui_config_save: UiConfigSaveIdle,
+      }
+      (updated.cleared_hidden_intrinsic_selection(), [])
+    }
+    SaveDictionaryDisplayConfig => {
+      guard model.connection is Connected else {
+        return (
+          {
+            ..model,
+            ui_config_save: UiConfigSaveFailed(
+              "Reconnect to Mission Control before saving configuration.",
+            ),
+          },
+          [],
+        )
+      }
+      let scope = model.ui_config_scope
+      let workspace = model.active_workspace_ref()
+      if scope == LocalProject && workspace is None {
+        return (
+          {
+            ..model,
+            ui_config_save: UiConfigSaveFailed(
+              "Open a project workspace before saving at the Local Project level.",
+            ),
+          },
+          [],
+        )
+      }
+      (
+        { ..model, ui_config_save: UiConfigSaving(scope), },
+        [
+          Call(
+            SaveUiConfig({
+              workspace,
+              scope,
+              nav_panel: None,
+              panels: None,
+              dictionary: Some({
+                show_intrinsic: Some(model.dictionary_display.show_intrinsic),
+              }),
+            }),
+          ),
+        ],
+      )
+    }
+    QuickToggleIntrinsicConcepts => {
+      let next_show = !model.show_intrinsic_concepts()
+      let updated : Model = {
+        ..model,
+        dictionary_display: { show_intrinsic: next_show, },
+      }.cleared_hidden_intrinsic_selection()
+      guard model.connection is Connected else { return (updated, []) }
+      let scope = updated.quick_dictionary_save_scope()
+      let workspace = updated.active_workspace_ref()
+      (
+        { ..updated, ui_config_save: UiConfigSaving(scope), },
+        [
+          Call(
+            SaveUiConfig({
+              workspace,
+              scope,
+              nav_panel: None,
+              panels: None,
+              dictionary: Some({ show_intrinsic: Some(next_show), }),
+            }),
+          ),
+        ],
+      )
+    }
+    ProductsListed(ws_id, reply) => {
+      let base = model.with_products_load(ws_id, Ready(reply))
+      let next_sel = if base.active_workspace_id() == Some(ws_id) {
+        match reply {
+          Available(report) => base.reconcile_products_selection(report)
+          Unavailable(_) => LandscapeGraph
+        }
+      } else {
+        base.products_selection
+      }
+      ({ ..base, products_selection: next_sel, }, [])
+    }
+    ProductsFailed(ws_id, reason) =>
+      (model.with_products_load(ws_id, Failed(reason)), [])
+    ProductsSelectionChosen(selection) =>
+      ({ ..model, products_selection: selection, }, [])
+    ProductDetailTabChosen(tab) => ({ ..model, product_detail_tab: tab, }, [])
+    ProductsRefreshRequested =>
+      match model.active_workspace_ref() {
+        Some({ project, workspace, }) =>
+          model.ensure_products(project, workspace, force=true)
+        None => (model, [])
+      }
     ConfigFilesLoaded(req_ws, files) => {
       guard req_ws == model.active_workspace_ref() else { return (model, []) }
       let next_scope = if model.active_workspace_ref() is None &&
@@ -6488,6 +6708,7 @@ fn step_alone(
           config_editor_version: model.config_editor_version + 1,
           nav_panel_placement: files.effective_ui.nav_panel,
           panel_docks: files.effective_ui.panels,
+          dictionary_display: files.effective_ui.dictionary,
           ui_config: Ready(files.effective_ui),
         },
         [],
@@ -6511,9 +6732,10 @@ fn step_alone(
         config_files: Ready(files),
         nav_panel_placement: files.effective_ui.nav_panel,
         panel_docks: files.effective_ui.panels,
+        dictionary_display: files.effective_ui.dictionary,
         ui_config: Ready(files.effective_ui),
         config_file_save: ConfigFileSaved(scope, saved_path),
-      }
+      }.cleared_hidden_intrinsic_selection()
       let updated = if has_newer_edits {
         // Preserve edits typed while the save RPC was in flight without
         // bumping `config_editor_version` (so CodeMirror keeps the live buffer).

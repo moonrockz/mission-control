@@ -143,6 +143,15 @@ pub let list_runs : @proton_contract.Command[ProjectId, ProjectRuns] = @proton_c
 )
 
 ///|
+/// Lists the declared products, product suites, standalone components,
+/// charters, versioned requirements, connections, and validation findings of a
+/// workspace.
+pub let list_products : @proton_contract.Command[
+  WorkspaceRef,
+  WorkspaceProducts,
+] = @proton_contract.command("list_products")
+
+///|
 /// Gives the profiles of the person who uses this computer, each with its
 /// source, and the default profile (design ACC-1).
 pub let list_profiles : @proton_contract.Command[
@@ -431,6 +440,7 @@ pub let server_commands : ReadOnlyArray[String] = [
   show_project.name(),
   list_workspaces.name(),
   list_runs.name(),
+  list_products.name(),
   list_profiles.name(),
   open_workspace.name(),
   list_workspace_sources.name(),

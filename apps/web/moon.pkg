@@ -13,6 +13,7 @@ import {
   "moonrockz/mission-control-web/chrome",
   "moonrockz/mission-control-web/connection",
   "moonrockz/mission-control-web/home",
+  "moonrockz/mission-control-web/products",
   "moonrockz/mission-control-web/diagrams",
   "moonrockz/mission-control-web/knowledge",
   "moonrockz/mission-control-web/plan",

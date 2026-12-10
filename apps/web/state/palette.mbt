@@ -96,8 +96,12 @@ pub fn PaletteQuery::parse(raw : String) -> PaletteQuery {
 /// Projects live Data Dictionary concepts in the active workspace into `@` symbol entries.
 fn Model::symbol_actions(self : Model) -> Array[Action] {
   let items : Array[Action] = []
+  let show_intrinsic = self.show_intrinsic_concepts()
   if self.active_live_dictionary() is Some(dict) {
     for concept in dict.concepts {
+      if !show_intrinsic && concept.origin == Intrinsic {
+        continue
+      }
       let kind = match concept.kind {
         Class => "Class"
         Property => "Property"

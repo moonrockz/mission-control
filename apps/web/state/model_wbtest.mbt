@@ -142,6 +142,17 @@ fn TestApp::record_call(
         },
         failure: msg => send(KnowledgeFailed(ws_ref.workspace, msg)),
       })
+    ReadWorkspaceProducts(ws_ref) =>
+      self.calls.push({
+        route: @app.wire_name("list_products"),
+        request: ws_ref.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(ProductsListed(ws_ref.workspace, v)), msg => {
+            send(ProductsFailed(ws_ref.workspace, msg))
+          })
+        },
+        failure: msg => send(ProductsFailed(ws_ref.workspace, msg)),
+      })
     CreateDictionaryConcept(req) =>
       self.calls.push({
         route: @app.wire_name("add_dictionary_concept"),
@@ -840,8 +851,11 @@ fn default_ui_config() -> @app.WorkspaceUiConfig {
   {
     nav_panel: LeftNav,
     panels: @app.PanelDockConfig::default(),
+    dictionary: @app.DictionaryDisplayConfig::default(),
     source_kind: Default,
     source_origin: None,
+    dictionary_source_kind: Default,
+    dictionary_source_origin: None,
     scopes: [],
     problems: [],
   }
@@ -2369,8 +2383,11 @@ test "main-canvas config editor opens outside Settings, preserves drafts, and ap
   let updated_ui : @app.WorkspaceUiConfig = {
     nav_panel: RightSecondary,
     panels: { navigation: Secondary, inspector: Secondary, project: Secondary, },
+    dictionary: @app.DictionaryDisplayConfig::default(),
     source_kind: ProjectFile,
     source_origin: None,
+    dictionary_source_kind: Default,
+    dictionary_source_origin: None,
     scopes: [],
     problems: [],
   }
@@ -2407,8 +2424,11 @@ test "stale workspace config replies are ignored and in-flight edits survive sav
   let default_ui : @app.WorkspaceUiConfig = {
     nav_panel: LeftNav,
     panels: @app.PanelDockConfig::default(),
+    dictionary: @app.DictionaryDisplayConfig::default(),
     source_kind: Default,
     source_origin: None,
+    dictionary_source_kind: Default,
+    dictionary_source_origin: None,
     scopes: [],
     problems: [],
   }
@@ -2464,6 +2484,108 @@ test "stale workspace config replies are ignored and in-flight edits survive sav
   assert_eq(view.model.config_editor_text(User), v2)
   assert_true(view.model.config_editor_is_dirty(User))
   assert_eq(view.model.config_editor_version, ver_before)
+}
+
+///|
+test "Settings Data Dictionary saves [ui.dictionary] independently and quick toggle picks LocalProject or User" {
+  let view = connected_view()
+  let ws_id = try! @app.WorkspaceId("urn:mc:ws:w-00000001")
+  let ws : @app.Workspace = {
+    id: ws_id,
+    name: try! @app.WorkspaceName("main"),
+    path: "/code/research",
+    backend: @app.BackendId::git(),
+    folder: Present,
+    position: Unversioned,
+    opened: None,
+  }
+  view.send(HashChanged(ProjectRoute(id(1))))
+  view.send(
+    WorkspacesListed(
+      id(1),
+      Populated(try! @app.WorkspaceSet([ws], default_id=ws.id)),
+    ),
+  )
+  assert_false(view.model.show_intrinsic_concepts())
+
+  // Open Settings -> Data Dictionary, toggle show_intrinsic on, choose User scope, and save.
+  let (m1, fx1) = step(view.model, OpenSettingsTab(Dictionary))
+  assert_eq(m1.settings, Open(Dictionary))
+  assert_true(fx1.iter().any(e => e is Call(ReadUiConfig(_))))
+  let (m2, _) = step(m1, ShowIntrinsicConceptsToggled(true))
+  assert_true(m2.show_intrinsic_concepts())
+  let (m3, _) = step(m2, UiConfigScopeChosen(User))
+  let (m4, fx4) = step(m3, SaveDictionaryDisplayConfig)
+  assert_eq(m4.ui_config_save, UiConfigSaving(User))
+  let mut saw_dict_only = false
+  for fx in fx4 {
+    if fx is Call(SaveUiConfig(req)) {
+      assert_eq(req.scope, User)
+      assert_eq(req.nav_panel, None)
+      assert_eq(req.panels, None)
+      assert_eq(req.dictionary, Some({ show_intrinsic: Some(true), }))
+      saw_dict_only = true
+    }
+  }
+  assert_true(saw_dict_only)
+
+  // Quick toggle uses LocalProject when a writable local target path exists,
+  // and falls back to User when LocalProject has no target_path.
+  let cfg_writable : @app.WorkspaceUiConfig = {
+    ..default_ui_config(),
+    scopes: [
+      {
+        scope: LocalProject,
+        target_path: Some("/code/research/mission-control.local.toml"),
+        active_origin: None,
+        writable: true,
+        configured_nav_panel: None,
+        configured_panels: None,
+        configured_dictionary: None,
+      },
+    ],
+  }
+  let (m5, _) = step(view.model, UiConfigLoaded(cfg_writable))
+  let (m6, fx6) = step(m5, QuickToggleIntrinsicConcepts)
+  assert_true(m6.show_intrinsic_concepts())
+  let mut saw_local_quick = false
+  for fx in fx6 {
+    if fx is Call(SaveUiConfig(req)) {
+      assert_eq(req.scope, LocalProject)
+      assert_eq(req.nav_panel, None)
+      assert_eq(req.panels, None)
+      assert_eq(req.dictionary, Some({ show_intrinsic: Some(true), }))
+      saw_local_quick = true
+    }
+  }
+  assert_true(saw_local_quick)
+
+  let cfg_unwritable : @app.WorkspaceUiConfig = {
+    ..default_ui_config(),
+    scopes: [
+      {
+        scope: LocalProject,
+        target_path: None,
+        active_origin: None,
+        writable: false,
+        configured_nav_panel: None,
+        configured_panels: None,
+        configured_dictionary: None,
+      },
+    ],
+  }
+  let (m7, _) = step(view.model, UiConfigLoaded(cfg_unwritable))
+  let (_, fx7) = step(m7, QuickToggleIntrinsicConcepts)
+  let mut saw_user_fallback = false
+  for fx in fx7 {
+    if fx is Call(SaveUiConfig(req)) {
+      assert_eq(req.scope, User)
+      assert_eq(req.nav_panel, None)
+      assert_eq(req.panels, None)
+      saw_user_fallback = true
+    }
+  }
+  assert_true(saw_user_fallback)
 }
 
 ///|

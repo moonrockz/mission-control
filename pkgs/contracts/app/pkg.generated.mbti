@@ -60,6 +60,10 @@ pub let idle_after_millis : Int64
 
 pub let instance_launch_link : @proton_contract.Command[LaunchInstanceLinkRequest, LaunchInstanceLinkResult]
 
+pub fn is_valid_iso_date(String) -> Bool
+
+pub fn is_valid_semver(String) -> Bool
+
 pub let list_activity : @proton_contract.Command[@proton_contract.EmptyRequest, ActivityMonitorSnapshot]
 
 pub let list_agent_actions : @proton_contract.Command[ListAgentActionsRequest, Array[AgentActionDescriptorDto]]
@@ -71,6 +75,8 @@ pub let list_agent_sessions : @proton_contract.Command[ListAgentSessionsRequest,
 pub let list_config_files : @proton_contract.Command[ListConfigFilesRequest, WorkspaceConfigFiles]
 
 pub let list_diagnostics : @proton_contract.Command[@proton_contract.EmptyRequest, DiagnosticsSnapshot]
+
+pub let list_products : @proton_contract.Command[WorkspaceRef, WorkspaceProducts]
 
 pub let list_profiles : @proton_contract.Command[@proton_contract.EmptyRequest, Profiles]
 
@@ -1357,6 +1363,49 @@ pub fn ChangeTasks::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ChangeTasks
 pub impl @json.ToJson for ChangeTasks
 
+#derive(Eq, @debug.Debug)
+pub(all) enum CharterSource {
+  InlineSection
+  LinkedDocument(bundle_label~ : String, document_path~ : String)
+}
+pub fn CharterSource::equal(Self, Self) -> Bool
+pub fn CharterSource::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CharterSource::not_equal(Self, Self) -> Bool
+pub fn CharterSource::to_json(Self) -> @json.Json
+pub fn CharterSource::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for CharterSource
+pub impl @json.ToJson for CharterSource
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CharterStatus {
+  Present(CharterSummary)
+  Missing
+}
+pub fn CharterStatus::equal(Self, Self) -> Bool
+pub fn CharterStatus::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CharterStatus::not_equal(Self, Self) -> Bool
+pub fn CharterStatus::to_json(Self) -> @json.Json
+pub fn CharterStatus::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for CharterStatus
+pub impl @json.ToJson for CharterStatus
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CharterSummary {
+  source : CharterSource
+  title : String
+  body : String
+  why_it_exists : String?
+  who_it_serves : String?
+  what_it_does_not_do : String?
+}
+pub fn CharterSummary::equal(Self, Self) -> Bool
+pub fn CharterSummary::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CharterSummary::not_equal(Self, Self) -> Bool
+pub fn CharterSummary::to_json(Self) -> @json.Json
+pub fn CharterSummary::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for CharterSummary
+pub impl @json.ToJson for CharterSummary
+
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct ChosenFolder {
   path : String?
@@ -1489,6 +1538,21 @@ pub fn ConnectedClientEntry::not_equal(Self, Self) -> Bool
 pub fn ConnectedClientEntry::to_json(Self) -> @json.Json
 pub fn ConnectedClientEntry::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) enum ConnectionTargetKind {
+  Product
+  Component
+  Unresolved
+}
+pub fn ConnectionTargetKind::equal(Self, Self) -> Bool
+pub fn ConnectionTargetKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ConnectionTargetKind::not_equal(Self, Self) -> Bool
+pub fn ConnectionTargetKind::to_json(Self) -> @json.Json
+pub fn ConnectionTargetKind::to_repr(Self) -> @debug.Repr
+pub fn ConnectionTargetKind::wire_name(Self) -> String
+pub impl @json.FromJson for ConnectionTargetKind
+pub impl @json.ToJson for ConnectionTargetKind
+
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct CreateWorkspace {
   project : ProjectId
@@ -1502,6 +1566,66 @@ pub fn CreateWorkspace::not_equal(Self, Self) -> Bool
 pub fn CreateWorkspace::to_json(Self) -> @json.Json
 pub fn CreateWorkspace::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for CreateWorkspace
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DeclaredComponent {
+  title : String
+  description : String
+  bundle_label : String
+  document_path : String
+  access : SourceAccess
+  kind : String?
+  version : String?
+  versioning_strategy : VersioningStrategy?
+  lifecycle : ProductLifecycle?
+  owner : String?
+  repositories : ReadOnlyArray[String]
+  attributes : ReadOnlyArray[ResourceAttribute]
+  charter : CharterStatus
+  requirements : ReadOnlyArray[ProductRequirementDoc]
+  connections : ReadOnlyArray[ResourceConnection]
+  problem_count : Int32
+}
+pub fn DeclaredComponent::compare(Self, Self) -> Int32
+pub fn DeclaredComponent::equal(Self, Self) -> Bool
+pub fn DeclaredComponent::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DeclaredComponent::not_equal(Self, Self) -> Bool
+pub fn DeclaredComponent::to_json(Self) -> @json.Json
+pub fn DeclaredComponent::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for DeclaredComponent
+pub impl @json.ToJson for DeclaredComponent
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DeclaredProduct {
+  kind : ProductKind
+  title : String
+  description : String
+  bundle_label : String
+  document_path : String
+  access : SourceAccess
+  version : String?
+  versioning_strategy : VersioningStrategy?
+  lifecycle : ProductLifecycle?
+  owner : String?
+  repositories : ReadOnlyArray[String]
+  tags : ReadOnlyArray[String]
+  suite : ProductRef?
+  member_products : ReadOnlyArray[ProductRef]
+  attributes : ReadOnlyArray[ResourceAttribute]
+  charter : CharterStatus
+  requirements : ReadOnlyArray[ProductRequirementDoc]
+  connections : ReadOnlyArray[ResourceConnection]
+  components : ReadOnlyArray[DeclaredComponent]
+  problem_count : Int32
+}
+pub fn DeclaredProduct::compare(Self, Self) -> Int32
+pub fn DeclaredProduct::equal(Self, Self) -> Bool
+pub fn DeclaredProduct::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DeclaredProduct::not_equal(Self, Self) -> Bool
+pub fn DeclaredProduct::to_json(Self) -> @json.Json
+pub fn DeclaredProduct::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for DeclaredProduct
+pub impl @json.ToJson for DeclaredProduct
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct DeleteWorkspace {
@@ -1660,6 +1784,36 @@ pub fn DiagnosticsSnapshot::to_json(Self) -> @json.Json
 pub fn DiagnosticsSnapshot::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for DiagnosticsSnapshot
 pub impl @json.ToJson for DiagnosticsSnapshot
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DictionaryDisplayConfig {
+  show_intrinsic : Bool
+}
+pub fn DictionaryDisplayConfig::default() -> Self
+pub fn DictionaryDisplayConfig::equal(Self, Self) -> Bool
+pub fn DictionaryDisplayConfig::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DictionaryDisplayConfig::not_equal(Self, Self) -> Bool
+pub fn DictionaryDisplayConfig::to_json(Self) -> @json.Json
+pub fn DictionaryDisplayConfig::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for DictionaryDisplayConfig
+pub impl @json.ToJson for DictionaryDisplayConfig
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DictionaryGraphOrigin {
+  Local
+  Mount
+  Bundle
+  Intrinsic
+}
+pub fn DictionaryGraphOrigin::equal(Self, Self) -> Bool
+pub fn DictionaryGraphOrigin::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DictionaryGraphOrigin::infer_from_graph_id(String) -> Self
+pub fn DictionaryGraphOrigin::not_equal(Self, Self) -> Bool
+pub fn DictionaryGraphOrigin::to_json(Self) -> @json.Json
+pub fn DictionaryGraphOrigin::to_repr(Self) -> @debug.Repr
+pub fn DictionaryGraphOrigin::wire_name(Self) -> String
+pub impl @json.FromJson for DictionaryGraphOrigin
+pub impl @json.ToJson for DictionaryGraphOrigin
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DictionaryTermKind {
@@ -2110,6 +2264,22 @@ pub fn ParkedSubject::not_equal(Self, Self) -> Bool
 pub fn ParkedSubject::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct PartialDictionaryDisplayConfig {
+  show_intrinsic : Bool?
+}
+pub fn PartialDictionaryDisplayConfig::apply_to(Self, DictionaryDisplayConfig) -> DictionaryDisplayConfig
+pub fn PartialDictionaryDisplayConfig::empty() -> Self
+pub fn PartialDictionaryDisplayConfig::equal(Self, Self) -> Bool
+pub fn PartialDictionaryDisplayConfig::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PartialDictionaryDisplayConfig::is_empty(Self) -> Bool
+pub fn PartialDictionaryDisplayConfig::merge(Self, Self) -> Self
+pub fn PartialDictionaryDisplayConfig::not_equal(Self, Self) -> Bool
+pub fn PartialDictionaryDisplayConfig::to_json(Self) -> @json.Json
+pub fn PartialDictionaryDisplayConfig::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PartialDictionaryDisplayConfig
+pub impl @json.ToJson for PartialDictionaryDisplayConfig
+
+#derive(Eq, @debug.Debug)
 pub(all) struct PartialPanelDockConfig {
   navigation : DockSlot?
   inspector : DockSlot?
@@ -2141,6 +2311,118 @@ pub fn Position::to_json(Self) -> @json.Json
 pub fn Position::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for Position
 pub impl @json.ToJson for Position
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductFinding {
+  rule : String
+  severity : ProductFindingSeverity
+  bundle_label : String
+  document_path : String
+  message : String
+}
+pub fn ProductFinding::equal(Self, Self) -> Bool
+pub fn ProductFinding::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductFinding::not_equal(Self, Self) -> Bool
+pub fn ProductFinding::to_json(Self) -> @json.Json
+pub fn ProductFinding::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProductFinding
+pub impl @json.ToJson for ProductFinding
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProductFindingSeverity {
+  Error
+  Warning
+  Info
+}
+pub fn ProductFindingSeverity::equal(Self, Self) -> Bool
+pub fn ProductFindingSeverity::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductFindingSeverity::label(Self) -> String
+pub fn ProductFindingSeverity::not_equal(Self, Self) -> Bool
+pub fn ProductFindingSeverity::rank(Self) -> Int32
+pub fn ProductFindingSeverity::to_json(Self) -> @json.Json
+pub fn ProductFindingSeverity::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProductFindingSeverity
+pub impl @json.ToJson for ProductFindingSeverity
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProductKind {
+  Product
+  Suite
+}
+pub fn ProductKind::equal(Self, Self) -> Bool
+pub fn ProductKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductKind::not_equal(Self, Self) -> Bool
+pub fn ProductKind::to_json(Self) -> @json.Json
+pub fn ProductKind::to_repr(Self) -> @debug.Repr
+pub fn ProductKind::wire_name(Self) -> String
+pub impl @json.FromJson for ProductKind
+pub impl @json.ToJson for ProductKind
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProductLifecycle {
+  Experimental
+  Active
+  Deprecated
+  Custom(String)
+}
+pub fn ProductLifecycle::equal(Self, Self) -> Bool
+pub fn ProductLifecycle::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductLifecycle::label(Self) -> String
+pub fn ProductLifecycle::not_equal(Self, Self) -> Bool
+pub fn ProductLifecycle::of_text(String) -> Self?
+pub fn ProductLifecycle::to_json(Self) -> @json.Json
+pub fn ProductLifecycle::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProductLifecycle
+pub impl @json.ToJson for ProductLifecycle
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductRef {
+  title : String
+  bundle_label : String
+  document_path : String
+}
+pub fn ProductRef::compare(Self, Self) -> Int32
+pub fn ProductRef::equal(Self, Self) -> Bool
+pub fn ProductRef::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductRef::not_equal(Self, Self) -> Bool
+pub fn ProductRef::to_json(Self) -> @json.Json
+pub fn ProductRef::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProductRef
+pub impl @json.ToJson for ProductRef
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductRequirementDoc {
+  title : String
+  bundle_label : String
+  document_path : String
+  version : String?
+  date : String?
+  status : String?
+}
+pub fn ProductRequirementDoc::compare(Self, Self) -> Int32
+pub fn ProductRequirementDoc::equal(Self, Self) -> Bool
+pub fn ProductRequirementDoc::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductRequirementDoc::not_equal(Self, Self) -> Bool
+pub fn ProductRequirementDoc::to_json(Self) -> @json.Json
+pub fn ProductRequirementDoc::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProductRequirementDoc
+pub impl @json.ToJson for ProductRequirementDoc
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductsReport {
+  workspace : WorkspaceId
+  products : ReadOnlyArray[DeclaredProduct]
+  standalone_components : ReadOnlyArray[DeclaredComponent]
+  findings : ReadOnlyArray[ProductFinding]
+  problems : ReadOnlyArray[String]
+}
+pub fn ProductsReport::equal(Self, Self) -> Bool
+pub fn ProductsReport::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductsReport::not_equal(Self, Self) -> Bool
+pub fn ProductsReport::to_json(Self) -> @json.Json
+pub fn ProductsReport::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProductsReport
+pub impl @json.ToJson for ProductsReport
 
 #derive(Eq, @debug.Debug)
 pub struct Profile {
@@ -2564,6 +2846,39 @@ pub fn ResolvedMountStatus::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ResolvedMountStatus
 pub impl @json.ToJson for ResolvedMountStatus
 
+#derive(Eq, @debug.Debug)
+pub(all) struct ResourceAttribute {
+  key : String
+  value : String
+}
+pub fn ResourceAttribute::compare(Self, Self) -> Int32
+pub fn ResourceAttribute::equal(Self, Self) -> Bool
+pub fn ResourceAttribute::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ResourceAttribute::not_equal(Self, Self) -> Bool
+pub fn ResourceAttribute::to_json(Self) -> @json.Json
+pub fn ResourceAttribute::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ResourceAttribute
+pub impl @json.ToJson for ResourceAttribute
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ResourceConnection {
+  target_title : String
+  target_bundle : String
+  target_path : String
+  target_kind : ConnectionTargetKind
+  relation : String
+  protocol : String?
+  description : String?
+}
+pub fn ResourceConnection::compare(Self, Self) -> Int32
+pub fn ResourceConnection::equal(Self, Self) -> Bool
+pub fn ResourceConnection::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ResourceConnection::not_equal(Self, Self) -> Bool
+pub fn ResourceConnection::to_json(Self) -> @json.Json
+pub fn ResourceConnection::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ResourceConnection
+pub impl @json.ToJson for ResourceConnection
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 type ResourceId
 pub fn ResourceId::ResourceId(String) -> Self raise ResourceIdError
@@ -2804,8 +3119,9 @@ pub impl @json.ToJson for SaveConfigFileRequest
 pub(all) struct SaveUiConfigRequest {
   workspace : WorkspaceRef?
   scope : UiConfigScope
-  nav_panel : NavPanelPlacement
+  nav_panel : NavPanelPlacement?
   panels : PanelDockConfig?
+  dictionary : PartialDictionaryDisplayConfig?
 }
 pub fn SaveUiConfigRequest::equal(Self, Self) -> Bool
 pub fn SaveUiConfigRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
@@ -3266,6 +3582,7 @@ pub(all) struct UiConfigScopeInfo {
   target_path : String?
   configured_nav_panel : NavPanelPlacement?
   configured_panels : PartialPanelDockConfig?
+  configured_dictionary : PartialDictionaryDisplayConfig?
   active_origin : ConfigOrigin?
   writable : Bool
 }
@@ -3347,6 +3664,23 @@ pub fn UrnRule::to_json(Self) -> @json.Json
 pub fn UrnRule::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for UrnRule
 pub impl @json.ToJson for UrnRule
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VersioningStrategy {
+  SemVer
+  CalVer
+  DateBased
+  Custom(String)
+}
+pub fn VersioningStrategy::equal(Self, Self) -> Bool
+pub fn VersioningStrategy::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn VersioningStrategy::label(Self) -> String
+pub fn VersioningStrategy::not_equal(Self, Self) -> Bool
+pub fn VersioningStrategy::of_text(String) -> Self?
+pub fn VersioningStrategy::to_json(Self) -> @json.Json
+pub fn VersioningStrategy::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for VersioningStrategy
+pub impl @json.ToJson for VersioningStrategy
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 type ViewCount
@@ -3524,6 +3858,7 @@ pub(all) struct WireDictionaryConcept {
   source_graph : String?
   graph_id : String
   graph_name : String
+  origin : DictionaryGraphOrigin
   access : SourceAccess
   pref_label : String
   definition : String
@@ -3548,6 +3883,7 @@ pub impl @json.ToJson for WireDictionaryConcept
 pub(all) struct WireDictionaryGraph {
   id : String
   name : String
+  origin : DictionaryGraphOrigin
   access : SourceAccess
   origin_path : String
   concept_count : Int32
@@ -4788,6 +5124,19 @@ pub impl Show for WorkspaceName
 pub impl @json.FromJson for WorkspaceName
 pub impl @json.ToJson for WorkspaceName
 
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkspaceProducts {
+  Available(ProductsReport)
+  Unavailable(String)
+}
+pub fn WorkspaceProducts::equal(Self, Self) -> Bool
+pub fn WorkspaceProducts::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkspaceProducts::not_equal(Self, Self) -> Bool
+pub fn WorkspaceProducts::to_json(Self) -> @json.Json
+pub fn WorkspaceProducts::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkspaceProducts
+pub impl @json.ToJson for WorkspaceProducts
+
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct WorkspaceRef {
   project : ProjectId
@@ -4883,6 +5232,9 @@ pub(all) struct WorkspaceUiConfig {
   panels : PanelDockConfig
   source_kind : UiConfigSourceKind
   source_origin : ConfigOrigin?
+  dictionary : DictionaryDisplayConfig
+  dictionary_source_kind : UiConfigSourceKind
+  dictionary_source_origin : ConfigOrigin?
   scopes : ReadOnlyArray[UiConfigScopeInfo]
   problems : ReadOnlyArray[SourceProblem]
 }

@@ -73,11 +73,15 @@ WHERE the server starts without a spawnable worker starter, the server SHALL run
 - **THEN** all analysis commands return the same wire replies and `app_info` answers between document view builds
 
 ### Requirement: Hub and worker analysis boundary
-The server SHALL dispatch all seven workspace-scaling analysis RPCs (`list_workspace_intent`, `list_workspace_dictionary`, `evaluate_workspace_sdlc`, `read_scorecard`, `read_resource_view`, `read_rule_plan`, and `list_workspace_knowledge`) through the `AnalysisExecutor` boundary rather than calling analysis helpers directly in hub handlers. An executable check under `checks/` SHALL fail if a hub handler calls analysis helpers directly.
+The server SHALL dispatch all eight workspace-scaling analysis RPCs (`list_workspace_intent`, `list_workspace_dictionary`, `evaluate_workspace_sdlc`, `read_scorecard`, `read_resource_view`, `read_rule_plan`, `list_workspace_knowledge`, and `list_products`) through the `AnalysisExecutor` boundary rather than calling analysis helpers directly in hub handlers. An executable check under `checks/` SHALL fail if a hub handler calls analysis helpers directly.
 
 #### Scenario: Heavy board load does not stall light hub commands
-- **WHEN** a client sends concurrent `list_workspace_intent`, `list_workspace_dictionary`, `evaluate_workspace_sdlc`, and `list_workspace_knowledge` calls for a large workspace while another task sends `app_info` and `list_workspace_sources` every 100 milliseconds
+- **WHEN** a client sends concurrent `list_workspace_intent`, `list_workspace_dictionary`, `evaluate_workspace_sdlc`, `list_workspace_knowledge`, and `list_products` calls for a large workspace while another task sends `app_info` and `list_workspace_sources` every 100 milliseconds
 - **THEN** the SignalR connection stays open with zero disconnects and every `app_info` and `list_workspace_sources` call completes within the hub responsiveness bound
+
+#### Scenario: Worker and in-process executor agree on list_products
+- **WHEN** a workspace has local and mounted product bundles and a client invokes `list_products`
+- **THEN** the pooled worker executor and the in-process executor return identical `WorkspaceProducts` replies
 
 ### Requirement: Hub write then worker refresh
 WHEN a hub mutation modifies workspace files (`add_dictionary_concept`, `save_workspace_workflow`, `apply_agent_proposal`, or `reset_workspace`), the hub SHALL write or mutate under its lock, SHALL increment the workspace mutation generation, and SHALL pass the updated generation and `force_rehash` flag to the worker on follow-up analysis calls.

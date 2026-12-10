@@ -12,6 +12,7 @@ fn wb_concept(
     source_graph: None,
     graph_id: "urn:mc:dict:local",
     graph_name: "Local Dictionary",
+    origin: Local,
     access: ReadWrite,
     pref_label: label,
     definition: "",

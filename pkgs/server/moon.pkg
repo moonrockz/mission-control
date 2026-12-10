@@ -16,6 +16,7 @@ import {
   "moonrockz/okf",
   "moonrockz/okf/openspec",
   "moonrockz/okf/packs",
+  "moonrockz/okf/product",
   "moonrockz/okf/scoring",
   "moonrockz/resource",
   "moonrockz/resource/extension",

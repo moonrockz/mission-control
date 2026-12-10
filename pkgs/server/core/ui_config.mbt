@@ -175,15 +175,82 @@ fn resolve_toml_target_from_reports(
 }
 
 ///|
+fn extract_ui_dictionary_from_config(
+  cfg : @config.Config,
+  origin : @app.ConfigOrigin,
+  problems : Array[@app.SourceProblem],
+) -> @app.PartialDictionaryDisplayConfig {
+  let maybe_json : Result[Json?, @config.ConfigError] = Ok(
+    config_table_json(cfg, "ui.dictionary.show_intrinsic"),
+  ) catch {
+    err => Err(err)
+  }
+  match maybe_json {
+    Ok(None) => @app.PartialDictionaryDisplayConfig::empty()
+    Ok(Some(True)) => { show_intrinsic: Some(true), }
+    Ok(Some(False)) => { show_intrinsic: Some(false), }
+    Ok(Some(String(raw))) =>
+      match raw.trim().to_owned().to_lower() {
+        "true" | "1" | "yes" => { show_intrinsic: Some(true), }
+        "false" | "0" | "no" => { show_intrinsic: Some(false), }
+        _ => {
+          problems.push(
+            @app.SourceProblem::ConfigParseFailed(
+              origin~,
+              reason="`ui.dictionary.show_intrinsic` has invalid value '\{raw}'; expected `true` or `false`.",
+            ),
+          )
+          @app.PartialDictionaryDisplayConfig::empty()
+        }
+      }
+    Ok(Some(_)) => {
+      problems.push(
+        @app.SourceProblem::ConfigParseFailed(
+          origin~,
+          reason="`ui.dictionary.show_intrinsic` must be a boolean (`true` or `false`).",
+        ),
+      )
+      @app.PartialDictionaryDisplayConfig::empty()
+    }
+    Err(err) => {
+      problems.push(
+        @app.SourceProblem::ConfigParseFailed(origin~, reason=err.message()),
+      )
+      @app.PartialDictionaryDisplayConfig::empty()
+    }
+  }
+}
+
+///|
+priv struct UiPassExtract {
+  panels : @app.PartialPanelDockConfig
+  panels_origin : @app.ConfigOrigin?
+  dictionary : @app.PartialDictionaryDisplayConfig
+  dictionary_origin : @app.ConfigOrigin?
+}
+
+///|
+fn UiPassExtract::empty() -> UiPassExtract {
+  {
+    panels: @app.PartialPanelDockConfig::empty(),
+    panels_origin: None,
+    dictionary: @app.PartialDictionaryDisplayConfig::empty(),
+    dictionary_origin: None,
+  }
+}
+
+///|
 fn extract_ui_pass(
   output : PassLoadOutput,
   platform : Platform,
   skip_paths : Map[String, Bool]?,
   record_paths : Map[String, Bool]?,
   problems : Array[@app.SourceProblem],
-) -> (@app.PartialPanelDockConfig, @app.ConfigOrigin?) {
-  let mut found_value = @app.PartialPanelDockConfig::empty()
-  let mut found_origin : @app.ConfigOrigin? = None
+) -> UiPassExtract {
+  let mut found_panels = @app.PartialPanelDockConfig::empty()
+  let mut found_panels_origin : @app.ConfigOrigin? = None
+  let mut found_dict = @app.PartialDictionaryDisplayConfig::empty()
+  let mut found_dict_origin : @app.ConfigOrigin? = None
   for report in output.reports {
     guard report.status == Loaded &&
       report.kind is File(role) &&
@@ -211,13 +278,25 @@ fn extract_ui_pass(
       Ok(cfg) => {
         let partial = extract_ui_panels_from_config(cfg, origin, problems)
         if !partial.is_empty() {
-          found_value = found_value.merge(partial)
-          found_origin = Some(origin)
+          found_panels = found_panels.merge(partial)
+          found_panels_origin = Some(origin)
+        }
+        let dict_partial = extract_ui_dictionary_from_config(
+          cfg, origin, problems,
+        )
+        if !dict_partial.is_empty() {
+          found_dict = found_dict.merge(dict_partial)
+          found_dict_origin = Some(origin)
         }
       }
     }
   }
-  (found_value, found_origin)
+  {
+    panels: found_panels,
+    panels_origin: found_panels_origin,
+    dictionary: found_dict,
+    dictionary_origin: found_dict_origin,
+  }
 }
 
 ///|
@@ -274,14 +353,15 @@ fn extract_workspace_ui_pass(
   platform : Platform,
   skip_paths : Map[String, Bool],
   problems : Array[@app.SourceProblem],
-) -> (
-  (@app.PartialPanelDockConfig, @app.ConfigOrigin?),
-  (@app.PartialPanelDockConfig, @app.ConfigOrigin?),
-) {
-  let mut project_value = @app.PartialPanelDockConfig::empty()
-  let mut project_origin : @app.ConfigOrigin? = None
-  let mut local_value = @app.PartialPanelDockConfig::empty()
-  let mut local_origin : @app.ConfigOrigin? = None
+) -> (UiPassExtract, UiPassExtract) {
+  let mut project_panels = @app.PartialPanelDockConfig::empty()
+  let mut project_panels_origin : @app.ConfigOrigin? = None
+  let mut project_dict = @app.PartialDictionaryDisplayConfig::empty()
+  let mut project_dict_origin : @app.ConfigOrigin? = None
+  let mut local_panels = @app.PartialPanelDockConfig::empty()
+  let mut local_panels_origin : @app.ConfigOrigin? = None
+  let mut local_dict = @app.PartialDictionaryDisplayConfig::empty()
+  let mut local_dict_origin : @app.ConfigOrigin? = None
   for report in output.reports {
     guard report.status == Loaded &&
       report.kind is File(role) &&
@@ -305,22 +385,48 @@ fn extract_workspace_ui_pass(
         )
       Ok(cfg) => {
         let partial = extract_ui_panels_from_config(cfg, origin, problems)
-        if !partial.is_empty() {
-          match role {
-            LocalOverride | UserOverride => {
-              local_value = local_value.merge(partial)
-              local_origin = Some(origin)
+        let dict_partial = extract_ui_dictionary_from_config(
+          cfg, origin, problems,
+        )
+        match role {
+          LocalOverride | UserOverride => {
+            if !partial.is_empty() {
+              local_panels = local_panels.merge(partial)
+              local_panels_origin = Some(origin)
             }
-            _ => {
-              project_value = project_value.merge(partial)
-              project_origin = Some(origin)
+            if !dict_partial.is_empty() {
+              local_dict = local_dict.merge(dict_partial)
+              local_dict_origin = Some(origin)
+            }
+          }
+          _ => {
+            if !partial.is_empty() {
+              project_panels = project_panels.merge(partial)
+              project_panels_origin = Some(origin)
+            }
+            if !dict_partial.is_empty() {
+              project_dict = project_dict.merge(dict_partial)
+              project_dict_origin = Some(origin)
             }
           }
         }
       }
     }
   }
-  ((project_value, project_origin), (local_value, local_origin))
+  (
+    {
+      panels: project_panels,
+      panels_origin: project_panels_origin,
+      dictionary: project_dict,
+      dictionary_origin: project_dict_origin,
+    },
+    {
+      panels: local_panels,
+      panels_origin: local_panels_origin,
+      dictionary: local_dict,
+      dictionary_origin: local_dict_origin,
+    },
+  )
 }
 
 ///|
@@ -331,10 +437,10 @@ fn env_origin_const(name : String) -> @app.ConfigOrigin {
 }
 
 ///|
-fn extract_env_ui_panels(
+fn extract_env_ui_settings(
   host_env : HostEnv,
   problems : Array[@app.SourceProblem],
-) -> (@app.PartialPanelDockConfig, @app.ConfigOrigin?) {
+) -> UiPassExtract {
   let builder = base_mount_builder(host_env, None)
     |> @config.env(prefix="MISSION_CONTROL_")
   let loaded : Result[@config.LoadStep[@config.Config], @config.ConfigError] = Ok(
@@ -375,12 +481,12 @@ fn extract_env_ui_panels(
         Some(slot) => Some(slot)
         None => legacy_nav.map(@app.NavPanelPlacement::to_dock_slot)
       }
-      let partial : @app.PartialPanelDockConfig = {
+      let panels : @app.PartialPanelDockConfig = {
         navigation,
         inspector,
         project,
       }
-      let origin : @app.ConfigOrigin? = if nav_explicit is Some(_) {
+      let panels_origin : @app.ConfigOrigin? = if nav_explicit is Some(_) {
         Some(env_origin_const("MISSION_CONTROL__UI__PANELS__NAVIGATION"))
       } else if inspector is Some(_) {
         Some(env_origin_const("MISSION_CONTROL__UI__PANELS__INSPECTOR"))
@@ -391,9 +497,20 @@ fn extract_env_ui_panels(
       } else {
         None
       }
-      (partial, origin)
+      let dict_env_origin = env_origin_const(
+        "MISSION_CONTROL__UI__DICTIONARY__SHOW_INTRINSIC",
+      )
+      let dictionary = extract_ui_dictionary_from_config(
+        cfg, dict_env_origin, problems,
+      )
+      let dictionary_origin : @app.ConfigOrigin? = if dictionary.is_empty() {
+        None
+      } else {
+        Some(dict_env_origin)
+      }
+      { panels, panels_origin, dictionary, dictionary_origin, }
     }
-    Ok(Need(_)) | Err(_) => (@app.PartialPanelDockConfig::empty(), None)
+    Ok(Need(_)) | Err(_) => UiPassExtract::empty()
   }
 }
 
@@ -419,7 +536,7 @@ pub fn resolve_ui_config(
     reported_io,
     8,
   ).then(sys_out => {
-    let (global_val, global_origin) = extract_ui_pass(
+    let global_ext = extract_ui_pass(
       sys_out,
       host_env.platform,
       None,
@@ -442,7 +559,7 @@ pub fn resolve_ui_config(
       reported_io,
       8,
     ).then(user_out => {
-      let (user_val, user_origin) = extract_ui_pass(
+      let user_ext = extract_ui_pass(
         user_out,
         host_env.platform,
         None,
@@ -455,21 +572,9 @@ pub fn resolve_ui_config(
           resolve_toml_target_from_reports(user_out.reports, host_env.platform)
       }
       // Pass 3: Workspace (Project + LocalOverride)
-      let ws_step : Inquiry[
-        (
-          (@app.PartialPanelDockConfig, @app.ConfigOrigin?),
-          (@app.PartialPanelDockConfig, @app.ConfigOrigin?),
-          FolderPath?,
-        ),
-      ] = match workspace_root {
-        None =>
-          Done(
-            (
-              (@app.PartialPanelDockConfig::empty(), None),
-              (@app.PartialPanelDockConfig::empty(), None),
-              None,
-            ),
-          )
+      let ws_step : Inquiry[(UiPassExtract, UiPassExtract, FolderPath?)] = match
+        workspace_root {
+        None => Done((UiPassExtract::empty(), UiPassExtract::empty(), None))
         Some(root) =>
           drive_config_pass(
             workspace_mount_builder(host_env, root),
@@ -497,44 +602,83 @@ pub fn resolve_ui_config(
           })
       }
       ws_step.map(ws_tuple => {
-        let (
-          (project_val, project_origin),
-          (local_val, local_origin),
-          local_target,
-        ) = ws_tuple
-        let (env_val, env_origin) = extract_env_ui_panels(host_env, problems)
+        let (project_ext, local_ext, local_target) = ws_tuple
+        let env_ext = extract_env_ui_settings(host_env, problems)
         let mut effective_panels = @app.PanelDockConfig::default()
         let mut source_kind : @app.UiConfigSourceKind = Default
         let mut source_origin : @app.ConfigOrigin? = None
-        if !global_val.is_empty() {
-          effective_panels = global_val.apply_to(effective_panels)
+        if !global_ext.panels.is_empty() {
+          effective_panels = global_ext.panels.apply_to(effective_panels)
           source_kind = GlobalFile
-          source_origin = global_origin
+          source_origin = global_ext.panels_origin
         }
-        if !user_val.is_empty() {
-          effective_panels = user_val.apply_to(effective_panels)
+        if !user_ext.panels.is_empty() {
+          effective_panels = user_ext.panels.apply_to(effective_panels)
           source_kind = UserFile
-          source_origin = user_origin
+          source_origin = user_ext.panels_origin
         }
-        if !project_val.is_empty() {
-          effective_panels = project_val.apply_to(effective_panels)
+        if !project_ext.panels.is_empty() {
+          effective_panels = project_ext.panels.apply_to(effective_panels)
           source_kind = ProjectFile
-          source_origin = project_origin
+          source_origin = project_ext.panels_origin
         }
-        if !local_val.is_empty() {
-          effective_panels = local_val.apply_to(effective_panels)
+        if !local_ext.panels.is_empty() {
+          effective_panels = local_ext.panels.apply_to(effective_panels)
           source_kind = LocalProjectFile
-          source_origin = local_origin
+          source_origin = local_ext.panels_origin
         }
-        if !env_val.is_empty() {
-          effective_panels = env_val.apply_to(effective_panels)
+        if !env_ext.panels.is_empty() {
+          effective_panels = env_ext.panels.apply_to(effective_panels)
           source_kind = Environment
-          source_origin = env_origin
+          source_origin = env_ext.panels_origin
         }
-        let ws_merged = project_val.merge(local_val)
-        let ws_origin = match local_origin {
+        let mut effective_dictionary = @app.DictionaryDisplayConfig::default()
+        let mut dictionary_source_kind : @app.UiConfigSourceKind = Default
+        let mut dictionary_source_origin : @app.ConfigOrigin? = None
+        if !global_ext.dictionary.is_empty() {
+          effective_dictionary = global_ext.dictionary.apply_to(
+            effective_dictionary,
+          )
+          dictionary_source_kind = GlobalFile
+          dictionary_source_origin = global_ext.dictionary_origin
+        }
+        if !user_ext.dictionary.is_empty() {
+          effective_dictionary = user_ext.dictionary.apply_to(
+            effective_dictionary,
+          )
+          dictionary_source_kind = UserFile
+          dictionary_source_origin = user_ext.dictionary_origin
+        }
+        if !project_ext.dictionary.is_empty() {
+          effective_dictionary = project_ext.dictionary.apply_to(
+            effective_dictionary,
+          )
+          dictionary_source_kind = ProjectFile
+          dictionary_source_origin = project_ext.dictionary_origin
+        }
+        if !local_ext.dictionary.is_empty() {
+          effective_dictionary = local_ext.dictionary.apply_to(
+            effective_dictionary,
+          )
+          dictionary_source_kind = LocalProjectFile
+          dictionary_source_origin = local_ext.dictionary_origin
+        }
+        if !env_ext.dictionary.is_empty() {
+          effective_dictionary = env_ext.dictionary.apply_to(
+            effective_dictionary,
+          )
+          dictionary_source_kind = Environment
+          dictionary_source_origin = env_ext.dictionary_origin
+        }
+        let ws_merged_panels = project_ext.panels.merge(local_ext.panels)
+        let ws_merged_dict = project_ext.dictionary.merge(local_ext.dictionary)
+        let ws_panels_origin = match local_ext.panels_origin {
           Some(o) => Some(o)
-          None => project_origin
+          None => project_ext.panels_origin
+        }
+        let ws_dict_origin = match local_ext.dictionary_origin {
+          Some(o) => Some(o)
+          None => project_ext.dictionary_origin
         }
         let opt_partial = (p : @app.PartialPanelDockConfig) => {
           if p.is_empty() {
@@ -543,35 +687,57 @@ pub fn resolve_ui_config(
             Some(p)
           }
         }
+        let opt_dict = (d : @app.PartialDictionaryDisplayConfig) => {
+          if d.is_empty() {
+            None
+          } else {
+            Some(d)
+          }
+        }
+        let pick_origin = (a : @app.ConfigOrigin?, b : @app.ConfigOrigin?) => {
+          match a {
+            Some(o) => Some(o)
+            None => b
+          }
+        }
         let scopes : ReadOnlyArray[@app.UiConfigScopeInfo] = [
           {
             scope: LocalProject,
             target_path: local_target.map(p => p.to_string()),
-            configured_nav_panel: ws_merged.navigation.map(
+            configured_nav_panel: ws_merged_panels.navigation.map(
               @app.DockSlot::to_nav_panel,
             ),
-            configured_panels: opt_partial(ws_merged),
-            active_origin: ws_origin,
+            configured_panels: opt_partial(ws_merged_panels),
+            configured_dictionary: opt_dict(ws_merged_dict),
+            active_origin: pick_origin(ws_panels_origin, ws_dict_origin),
             writable: local_target is Some(_),
           },
           {
             scope: User,
             target_path: user_target.map(p => p.to_string()),
-            configured_nav_panel: user_val.navigation.map(
+            configured_nav_panel: user_ext.panels.navigation.map(
               @app.DockSlot::to_nav_panel,
             ),
-            configured_panels: opt_partial(user_val),
-            active_origin: user_origin,
+            configured_panels: opt_partial(user_ext.panels),
+            configured_dictionary: opt_dict(user_ext.dictionary),
+            active_origin: pick_origin(
+              user_ext.panels_origin,
+              user_ext.dictionary_origin,
+            ),
             writable: user_target is Some(_),
           },
           {
             scope: Global,
             target_path: global_target.map(p => p.to_string()),
-            configured_nav_panel: global_val.navigation.map(
+            configured_nav_panel: global_ext.panels.navigation.map(
               @app.DockSlot::to_nav_panel,
             ),
-            configured_panels: opt_partial(global_val),
-            active_origin: global_origin,
+            configured_panels: opt_partial(global_ext.panels),
+            configured_dictionary: opt_dict(global_ext.dictionary),
+            active_origin: pick_origin(
+              global_ext.panels_origin,
+              global_ext.dictionary_origin,
+            ),
             writable: global_target is Some(_),
           },
         ]
@@ -579,8 +745,11 @@ pub fn resolve_ui_config(
           wire: {
             nav_panel: effective_panels.navigation.to_nav_panel(),
             panels: effective_panels,
+            dictionary: effective_dictionary,
             source_kind,
             source_origin,
+            dictionary_source_kind,
+            dictionary_source_origin,
             scopes,
             problems: ReadOnlyArray::from_array(problems),
           },
@@ -1037,6 +1206,152 @@ pub fn upsert_ui_panels_toml(
         out.push(insp_line)
         out.push(proj_line)
       }
+  }
+  let buf = StringBuilder()
+  for line in out {
+    buf.write_string(line)
+    buf.write_char('\n')
+  }
+  buf.to_string()
+}
+
+///|
+/// Pure TOML updater that sets `[ui.dictionary] show_intrinsic = true|false`
+/// in place while preserving all other sections, keys, and comments without
+/// writing `ui.nav_panel` or `[ui.panels]`.
+pub fn upsert_ui_dictionary_toml(
+  existing : String,
+  dictionary : @app.PartialDictionaryDisplayConfig,
+) -> String {
+  guard dictionary.show_intrinsic is Some(show_intrinsic) else {
+    return existing
+  }
+  let bool_text = if show_intrinsic { "true" } else { "false" }
+  let value_line = "show_intrinsic = \{bool_text}"
+  let normalized = existing.replace_all(old="\r\n", new="\n")
+  if normalized.trim().is_empty() {
+    return "[ui.dictionary]\n\{value_line}\n"
+  }
+  let raw_lines : Array[String] = normalized
+    .split("\n")
+    .map(part => part.to_owned())
+    .collect()
+  if raw_lines.length() > 0 && raw_lines[raw_lines.length() - 1] == "" {
+    raw_lines.pop() |> ignore
+  }
+  let mut current_section : String? = None
+  let mut dict_header_idx : Int32? = None
+  let mut dict_end_idx : Int32? = None
+  let mut key_idx : Int32? = None
+  let mut ui_inline_dict_idx : Int32? = None
+  let mut ui_dotted_idx : Int32? = None
+  let mut top_dotted_idx : Int32? = None
+  for i in 0..<raw_lines.length() {
+    let trimmed = raw_lines[i].trim().to_owned()
+    if trimmed.is_empty() || trimmed.has_prefix("#") {
+      continue
+    }
+    if trimmed.has_prefix("[[") {
+      if current_section == Some("ui.dictionary") && dict_end_idx is None {
+        dict_end_idx = Some(i)
+      }
+      current_section = Some("__array__")
+      continue
+    }
+    match toml_table_header_name(trimmed) {
+      Some(name) => {
+        if current_section == Some("ui.dictionary") && dict_end_idx is None {
+          dict_end_idx = Some(i)
+        }
+        current_section = Some(name)
+        if name == "ui.dictionary" && dict_header_idx is None {
+          dict_header_idx = Some(i)
+        }
+        continue
+      }
+      None => ()
+    }
+    if current_section == Some("ui.dictionary") {
+      if toml_assignment_key(trimmed) == Some("show_intrinsic") {
+        key_idx = Some(i)
+      }
+    } else if current_section == Some("ui") {
+      match toml_assignment_key(trimmed) {
+        Some("dictionary") => ui_inline_dict_idx = Some(i)
+        Some("dictionary.show_intrinsic") => ui_dotted_idx = Some(i)
+        _ => ()
+      }
+    } else if current_section is None {
+      if toml_assignment_key(trimmed) == Some("ui.dictionary.show_intrinsic") {
+        top_dotted_idx = Some(i)
+      }
+    }
+  }
+  let out : Array[String] = []
+  match
+    (
+      key_idx, dict_header_idx, ui_inline_dict_idx, ui_dotted_idx, top_dotted_idx,
+    ) {
+    (Some(idx), _, _, _, _) =>
+      for i in 0..<raw_lines.length() {
+        out.push(if i == idx { value_line } else { raw_lines[i] })
+      }
+    (None, Some(_), _, _, _) => {
+      let section_end = dict_end_idx.unwrap_or(raw_lines.length())
+      let mut insert_at = section_end
+      while insert_at > 0 && raw_lines[insert_at - 1].trim().is_empty() {
+        insert_at -= 1
+      }
+      for i in 0..<raw_lines.length() {
+        if i == insert_at {
+          out.push(value_line)
+        }
+        out.push(raw_lines[i])
+      }
+      if insert_at == raw_lines.length() {
+        out.push(value_line)
+      }
+    }
+    (None, None, Some(idx), _, _) =>
+      for i in 0..<raw_lines.length() {
+        out.push(
+          if i == idx {
+            "dictionary = { show_intrinsic = \{bool_text} }"
+          } else {
+            raw_lines[i]
+          },
+        )
+      }
+    (None, None, None, Some(idx), _) =>
+      for i in 0..<raw_lines.length() {
+        out.push(
+          if i == idx {
+            "dictionary.show_intrinsic = \{bool_text}"
+          } else {
+            raw_lines[i]
+          },
+        )
+      }
+    (None, None, None, None, Some(idx)) =>
+      for i in 0..<raw_lines.length() {
+        out.push(
+          if i == idx {
+            "ui.dictionary.show_intrinsic = \{bool_text}"
+          } else {
+            raw_lines[i]
+          },
+        )
+      }
+    (None, None, None, None, None) => {
+      for line in raw_lines {
+        out.push(line)
+      }
+      if out.length() > 0 && !out[out.length() - 1].trim().is_empty() {
+        out.push("")
+      }
+      out.push("[ui.dictionary]")
+      out.push(value_line)
+    }
   }
   let buf = StringBuilder()
   for line in out {

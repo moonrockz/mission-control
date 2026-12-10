@@ -39,14 +39,16 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 let forbidden_calls : ReadOnlyArray[String] = [
   "load_workspace_rule_plans(", "prebuild_request_views(", "evaluate_all_scorecards(",
   "inspect_workspace_intent(", "inspect_workspace_dictionary(", "inspect_workspace_knowledge(",
+  "inspect_workspace_products(",
 ]
 
 ///|
-/// The seven workspace-scaling RPCs that must be wired through `on_analysis`
+/// The eight workspace-scaling RPCs that must be wired through `on_analysis`
 /// in `pkgs/server/operations.mbt`.
 let required_analysis_rpcs : ReadOnlyArray[String] = [
   "@app.list_workspace_intent", "@app.list_workspace_dictionary", "@app.evaluate_workspace_sdlc",
   "@app.read_scorecard", "@app.read_resource_view", "@app.read_rule_plan", "@app.list_workspace_knowledge",
+  "@app.list_products",
 ]
 
 ///|
@@ -123,7 +125,7 @@ fn scan_file_for_violations(
 }
 
 ///|
-/// Verifies that `operations.mbt` registers all seven workspace-scaling RPCs
+/// Verifies that `operations.mbt` registers all eight workspace-scaling RPCs
 /// via `on_analysis(...)`.
 fn check_operations_wiring(
   file_path : String,
@@ -194,7 +196,7 @@ async fn main {
     }
     ExitCode::Failure.exit()
   }
-  println("analysis-boundary: ok (7 RPCs routed through AnalysisExecutor)")
+  println("analysis-boundary: ok (8 RPCs routed through AnalysisExecutor)")
 }
 
 ///|
@@ -220,7 +222,7 @@ async test "direct analysis helper call fails boundary scan with line number" {
 }
 
 ///|
-test "operations wiring requires all seven RPCs to use on_analysis" {
+test "operations wiring requires all eight RPCs to use on_analysis" {
   let incomplete =
     #|let operations = [
     #|  on_analysis(@app.list_workspace_intent, ...),
@@ -229,5 +231,23 @@ test "operations wiring requires all seven RPCs to use on_analysis" {
   let findings = check_operations_wiring(
     "pkgs/server/operations.mbt", incomplete,
   )
-  @expect.expect(findings.length() >= 6).to_equal(true)
+  @expect.expect(findings.length() >= 7).to_equal(true)
+}
+
+///|
+test "direct inspect_workspace_products call fails boundary scan" {
+  let bad_products =
+    #|async fn App::list_products(self : App, target : @app.WorkspaceRef) {
+    #|  answer(@core.inspect_workspace_products(target.workspace, root, composed), self.machine)
+    #|}
+  let findings = scan_file_for_violations("operations.mbt", bad_products)
+  @expect.expect_all(s => {
+    s.expect(findings.length(), label="one finding").to_equal(1)
+    s
+    .expect(
+      findings[0].contains("inspect_workspace_products("),
+      label="names inspect_workspace_products",
+    )
+    .to_equal(true)
+  })
 }
