@@ -20,11 +20,18 @@ Facts that the adversarial review found, each with the task that proves it in th
 - mise installs the ARM64 build of `scala-cli` on Windows ARM64, and not the x64 build (task 1.2).
 - `bun test` does not check types (task 2.1).
 
+Facts that task 1.2 and the work on the kits found, on Windows ARM64 with the x64 toolchain:
+
+- `bun build --format=cjs` writes one CommonJS file that `extism-js` accepts. The module of the TypeScript example has 2.5 MB.
+- A CommonJS file that Scala.js links does not load in `extism-js` 1.7.0: the build answers "exports is not defined", also after `bun build` made a CommonJS file from it. The first proof had a prefix that a person wrote by hand. An ES module that Scala.js links, which `bun build` then makes a CommonJS file from, loads. The module of the Scala example has 5.0 MB.
+- The release of `extism-js` for Windows is one file without a file extension, and mise installs it with that name. Windows starts no such file, and `mise which` does not find it.
+- `scala-cli` 1.19.0 on Windows ARM64 is the ARM64 build. It has no native build of the Scala.js linker for that system, tries a download that fails, and then runs the linker on the JDK. The option `--js-cli-on-jvm` runs the linker on the JDK on each system, with no download of a second program.
+- `scala-cli package` does not make the folder of its output.
+
 Facts that no one checked, each with the task that checks it:
 
 - `extism-py` builds a module that `moonrockz/extism` loads, and that module answers within the default limits (task 5.1). A guess: the module has more than 10 MB, because it has the Python interpreter.
-- `bun build` writes one CommonJS file that `extism-js` accepts (task 2.1).
-- `scala-cli` links Scala.js with the pinned JDK on each system of a developer (task 3.1).
+- `scala-cli` links Scala.js with the pinned JDK on Linux and on macOS (task 4.5, in the job `test-extension-kits`).
 
 ## Goals / Non-Goals
 
@@ -62,7 +69,7 @@ The [From a handler to a module](#from-a-handler-to-a-module) diagram shows the 
 
 A kit folder has the types, the three export functions, the code point functions, its unit tests and a README. It imports only the Extism kit of its language. A team copies the folder at a release tag.
 
-Cost: a team gets a correction by a new copy, and no tool tells the team that its copy is old. The header of each file names the contract version and the release, so a person can compare.
+Cost: a team gets a correction by a new copy, and no tool tells the team that its copy is old. The header of each file names the contract version, and the README tells the team to write the release tag in its copy, so a person can compare. The first form of this design put the release into each header. That number would change in each file at each release, which is a new step of the release for a value that the tag already gives.
 
 Alternative: packages on npm, Maven Central and PyPI. A publication cannot be undone, each registry needs an account and a name of the owner, and the release workflow needs three new steps with secrets. It is a follow-up that the owner decides.
 
@@ -114,7 +121,7 @@ The request has no surrogate that is not in a pair, because the contract writes 
 
 Each kit has one test that lists the files of `kits/contract/v1/` at the time of the test, so a new fixture needs no new test. The comparison is by JSON value, because the contract fixes the bytes of a request and not the key order of a reply.
 
-A fixture has the keys `request`, `reply` or `reply_base64`, `expected` and, for some, `limits` (FIX-1 of the contract change). A kit reads `request`, and it reads `reply` when the expected result is not an error. A fixture with `reply_base64` has bytes that a guest cannot write as a text, such as bytes that are not UTF-8 or a nesting of 2,000,000 levels, and it tests the reader of Mission Control and not a kit.
+A fixture has the keys `request`, `reply` or `reply_base64`, `expected` and, for some, `limits` (FIX-1 of the contract change). A kit reads `request`, and it reads `reply` when the expected result is not an error. From `expected`, a kit reads only whether the result is an error. A fixture with `reply_base64` has bytes that a guest cannot write as a text, such as bytes that are not UTF-8 or a nesting of 2,000,000 levels, and it tests the reader of Mission Control and not a kit.
 
 Runners: `tsc --noEmit` and `bun test` for TypeScript, `scala-cli test` with the Scala.js platform and Node.js for Scala, and `uv run python -m unittest` for Python. Each has a pin already or gets one in this change.
 
@@ -128,9 +135,11 @@ The modules are not in the repository. A JavaScript module has 3.8 MB, and its b
 
 ### TASK-1. One script builds and tests, and the smoke tests run it on each system
 
-`scripts/extension-kits.mbtx` has two commands. `build` writes the three modules. `test` runs the unit tests of each kit, then `build`, then the native suite with the folder of the modules as an argument. The mise tasks are `extension:kits` and `test:extension-kits`.
+`scripts/extension-kits.mbtx` has two commands. `build` writes the module of each language. `test` runs the unit tests of each kit, then `build`, then the native suite with the folder of the modules in the variable `MISSION_CONTROL_TEST_EXTENSION_KITS`, as the launch suite gets its programs. The mise tasks are `extension:kits` and `test:extension-kits`.
 
-Each of the two tasks names its tools in its own `tools` entry: `extism-js`, `scala-cli`, the TypeScript compiler, Binaryen, uv, the JDK and, on Linux and macOS, `extism-py`. Binaryen, uv and the JDK are tools of other single tasks today, and a task does not get the tools of a different task.
+The build of the Scala example has three steps: `scala-cli` links an ES module, `bun build` makes one CommonJS file from it, and `extism-js` makes the module. On Windows, the script copies `extism-js` to a file with the ending `.exe` in `_build/extension-kits/tools/` and runs the copy. The script runs `scala-cli` with `--server=false`, so a run leaves no process, and with `--js-cli-on-jvm`, so the linker is the same program on each system.
+
+Each of the two tasks names its tools in its own `tools` entry: `extism-js`, `scala-cli`, the TypeScript compiler, Binaryen and the JDK. The Python group adds uv and, on Linux and macOS, `extism-py`. Binaryen, uv and the JDK are tools of other single tasks today, and a task does not get the tools of a different task.
 
 `mise run test` does not run the suite, as it does not run the launch scenarios: the suite needs tools of three languages. `mise run check` runs it.
 
@@ -138,7 +147,9 @@ The workflow `.github/workflows/smoke-tests.yml` gets the job `test-extension-ki
 
 The first form of this design had one job on Linux. The requirement "Systems that build a module" promises a build on three systems, and the cross-platform rules of `CODING_STANDARDS.md` say that a capability is verified on each system where it is claimed. A job on Linux alone leaves the Scala and TypeScript builds on Windows with no result. The adversarial review found this.
 
-The job has steps that keep the stores of Coursier, Bun and uv between runs. The setup action does not keep them.
+The job has a step that keeps the store of Coursier between runs. The setup action does not keep it. The two kits have no npm dependency, so Bun has no store to keep, and the store of uv comes with the Python group.
+
+On Linux and macOS the job uses the setup action with the task tools. The setup action does not run on Windows. There, the job gets MoonBit from its own action, as the launch job does, and mise from `jdx/mise-action`. The task then installs its tools. The variable `MISE_DISABLE_TOOLS` keeps the MoonBit of mise away, because its archive has no core library.
 
 ### TOOL-1. The tools of the TypeScript and Scala kits have a build for each system
 
@@ -175,7 +186,7 @@ The guide states the rule that an export is a function of its request: the host 
 | `extism-py` does not build a module that the host loads, or the module is above a default limit. | Task 5.1 proves it before any other Python task. A failed proof removes the Python kit by an update of this change, and issue #106 records it. |
 | The tool of the Python kit gets no more releases. | The pin is exact. The contract does not depend on the tool, and a different route replaces only the build command of the kit. |
 | A copy of a kit in a repository of a team is old. | KIT-1: each file names the contract version and the release. A package in a registry is a follow-up. |
-| The new CI job is slow or fails for a reason of a registry (npm, Maven Central, PyPI). | The job has a time limit of 20 minutes. Task 1.2 measures a run with empty stores, and the job keeps the stores of Coursier, Bun and uv between runs (TASK-1). |
+| The new CI job is slow or fails for a reason of a registry (npm, Maven Central, PyPI). | The job has a time limit of 20 minutes. Task 1.2 measures a run with empty stores, and the job keeps the store of Coursier between runs (TASK-1). |
 | The job adds a failure on Windows that is not a fault of the product. | It runs in the smoke tests, which CI needs for Linux and Windows. A failure there stops a merge, as each smoke test does. Task 1.2 proves the two builds on Windows before the job exists. |
 | The Release workflow runs the smoke tests for macOS and Windows again, so a failure of this job stops a publication. | Stated. The job has no network call after its tools and packages are in the stores, and a failure of a registry is a reason to run the job again. |
 | The stand-in for the module `extism` in the Python unit tests differs from the real module. | KIT-2: one small module has each use of `extism`, a test compares the names, and the host suite runs the built module on Linux and macOS. |
