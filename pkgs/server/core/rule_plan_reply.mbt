@@ -627,16 +627,24 @@ priv struct PackTestEnv {
   /// The extension loads that remain for the request (RUN-8). One load is one
   /// extension for one test case.
   remaining_loads : Ref[Int32]
+  /// True after a test case needed more loads than remained. No later test case of a
+  /// pack that names an extension runs then, also not one of a pack that the merge
+  /// refuses and that needs no load (RUN-8).
+  limit_reached : Ref[Bool]
 }
 
 ///|
-/// The inputs of a run without extensions, with the default classifier limits and
-/// the limit of the extension loads that the caller gives.
-fn PackTestEnv::none(max_extension_loads : Int32) -> PackTestEnv {
+/// The inputs of a run of the test cases of the rule packs of a request (RUN-7, RUN-8).
+fn PackTestEnv::new(
+  extensions : @packs.ExtensionSource,
+  classifier_limits : @packs.RegoClassifierLimits,
+  max_extension_loads : Int32,
+) -> PackTestEnv {
   {
-    extensions: @packs.ExtensionSource::none(),
-    classifier_limits: @packs.RegoClassifierLimits::default(),
+    extensions,
+    classifier_limits,
     remaining_loads: Ref(max_extension_loads),
+    limit_reached: Ref(false),
   }
 }
 
@@ -665,8 +673,10 @@ fn run_pack_tests_pure(
   let mut failed = 0
   let mut errors = 0
   let mut not_run : @app.WireTestsNotRun? = None
+  let names_extension = !pack.extension_names().is_empty()
   for idx, test_case in tests {
-    if uses_rego && remaining_steps.val <= 0L {
+    if (uses_rego && remaining_steps.val <= 0L) ||
+      (names_extension && env.limit_reached.val) {
       push_unique_string(omitted_test_keys, policy_key)
       if idx == 0 {
         return NotRun(LimitReached)
@@ -721,6 +731,7 @@ fn run_pack_tests_pure(
             let loads = test_case.extension_loads(pack)
             if loads > env.remaining_loads.val {
               env.remaining_loads.val = 0
+              env.limit_reached.val = true
               push_unique_string(omitted_test_keys, policy_key)
               if idx == 0 {
                 return NotRun(LimitReached)
@@ -2410,11 +2421,11 @@ pub fn build_workspace_rule_plan(
     lexicon: options.lexicon,
     classifier_limits: options.classifier_limits,
     clock: options.clock,
-    pack_tests: {
-      extensions: options.test_extensions,
-      classifier_limits: options.classifier_limits,
-      remaining_loads: Ref(options.limits.max_extension_loads()),
-    },
+    pack_tests: PackTestEnv::new(
+      options.test_extensions,
+      options.classifier_limits,
+      options.limits.max_extension_loads(),
+    ),
   }
   let state = RulePlanBuildState::new(
     ReadOnlyArray::from_array(wire_bundles.map(b => b.source)),

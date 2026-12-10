@@ -2791,3 +2791,34 @@ test "Limit of the extension loads of a request: pack without an extension after
     Ran(passed=6, failed=0, skipped=0, errors=0, not_run=None),
   )
 }
+
+///|
+test "Limit of the extension loads of a request: refused pack after the limit" {
+  let source = RtcSource::new(names=["team-checks", "team-facts"])
+  let two = rtc_two_extensions_pack +
+    rtc_tests("release-note-fix-has-ticket", [
+      ("fixtures/open", ["/releases/1.4.md"]),
+    ])
+  // A pack with 65 extension checks, one more than the merge admits: its fixture plan
+  // has no use, so its test case needs no load.
+  let refused = StringBuilder()
+  refused.write_string("pack: many-checks\nrules:\n")
+  for index in 0..<65 {
+    refused.write_string(
+      "  - name: check-\{index}\n    select: { type: Release Note }\n    extension: team-checks\n",
+    )
+  }
+  refused.write_string(rtc_tests("check-0", [("fixtures/open", [])]))
+  let fixture = rtc_fixture([("1.4", "PAY-1042")])
+  let plan = rtc_reply(
+    [
+      ("rules/notes.yaml", two, [("fixtures/open", fixture)]),
+      ("rules/many.yaml", refused.to_string(), [("fixtures/open", fixture)]),
+    ],
+    source,
+    limits=@core.RulePlanLimits(max_extension_loads=1),
+  )
+  assert_eq(rtc_tests_of(plan, "rules/notes.yaml"), NotRun(LimitReached))
+  assert_eq(rtc_tests_of(plan, "rules/many.yaml"), NotRun(LimitReached))
+  assert_eq(source.questions, 0)
+}

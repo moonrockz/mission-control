@@ -697,7 +697,11 @@ pub fn verify_rego_rule_overlay(
     omitted_keys,
     // A test case of a proposal runs without extensions, so a test case of a
     // pack that names an extension is an error (RUN-7).
-    PackTestEnv::none(limits.max_extension_loads()),
+    PackTestEnv::new(
+      @packs.ExtensionSource::none(),
+      @packs.RegoClassifierLimits::default(),
+      limits.max_extension_loads(),
+    ),
   )
   let checks : Array[@app.AgentVerificationCheckDto] = []
   match wire_file {
