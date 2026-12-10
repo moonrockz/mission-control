@@ -13,6 +13,10 @@ WHERE the command runs on Windows, the command SHALL read the targets and the pa
 - **WHEN** `C:\code\rules\notes.yaml` has a test case with `fixture: fixtures/open-ticket`, and a user runs `mission-control kb rules test rules\notes.yaml` on Windows in `C:\code`
 - **THEN** the command runs the test case on `C:\code\rules\fixtures\open-ticket`
 
+#### Scenario: Extension of a test case on Windows
+- **WHEN** the permit is `allow`, `C:\code\mission-control.toml` declares `team-checks` with the file `extensions/team_checks.wasm`, and a user runs `mission-control kb rules test rules\notes.yaml` on Windows in `C:\code`
+- **THEN** the command reads `C:\code\extensions\team_checks.wasm` for the test case of `release-note-fix-has-ticket`, and reports the test case as passed
+
 ### Requirement: Paths in the output of the rule commands
 The rule commands SHALL name the file of a pack and the folder of a fixture in the text output in the form of the platform, and in a JSONL record with `/` between names on each system.
 

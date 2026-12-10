@@ -47,9 +47,8 @@ GitHub issue #106, landing wave C of the extensions campaign. The campaign has n
 
 This change interacts with two other changes of wave C:
 
-- `run-extensions-in-rule-tests` (branch `wave-c/rule-tests-extensions`) changes `kb rules test` and adds launch scenarios with the tag `@unix`. This change lands after it in the integration branch, and removes `@unix` from those scenarios.
-- `add-user-and-integrator-tutorials` (branch `wave-c/tutorials`) says that no tutorial runs on Windows, and its suite reports a skip when the command refuses the `kb` commands. This change lands before it. After this change, that suite finds no refusal, and the tutorials run on Windows. The tutorial change must then remove the text "no tutorial runs on Windows" from its design, its requirement "Tutorials on Windows" and the first section of each tutorial.
-
+- `run-extensions-in-rule-tests` is in the integration branch, and this branch has it. It made `kb rules test` read the files of extensions, and it added three launch scenarios of `kb rules test` with the tag `@unix`. This change reads those paths as typed paths and removes `@unix` from those scenarios.
+- `add-user-and-integrator-tutorials` (branch `wave-c/tutorials`) lands after this change. It expects each tutorial to run on Windows with no skip, and its runs on Windows wait for this change: the `kb` commands, paths with `/`, a temporary folder below a dot folder, and a text output that differs from Linux only in `\`.
 ## Impact
 
 Published modules that change:

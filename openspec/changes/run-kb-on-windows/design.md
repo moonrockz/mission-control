@@ -2,42 +2,48 @@
 
 ## Context
 
-See [proposal.md](proposal.md) for the motivation. This section gives the current code that the design builds on. The author read each fact in the code on 2026-12-10, at commit `da60cadf` of the branch `campaign/extensions-wave-c`. The facts marked "seen" come from a scratch build without the guard on Windows 11 ARM64 (the x64 build of the command).
+See [proposal.md](proposal.md) for the motivation. This section gives the current code that the design builds on. The author read each fact in the code on 2026-12-10, at commit `547882a4` of the local branch `campaign/extensions-wave-c`, after the merge of `run-extensions-in-rule-tests` and of `main` up to `5082a5fb`. The facts marked "seen" come from a scratch build without the guard on Windows 11 ARM64 (the x64 build of the command).
 
 The store and the paths of the command:
 
-- The shell makes one `FsStore(StoreRoot("/"))` for the machine (`apps/cli/shell/run.mbt:64-65`). The `Host` says: "The file system, rooted at its root: the store path `w/a.md` is `/w/a.md`" (`apps/cli/command/host.mbt:6`). `host.working_dir` is a `String` (`:10`).
-- `store_text` joins the working folder and the text with `/`, splits on `/` only, and reads a path as absolute only when it starts with `/` (`apps/cli/command/paths.mbt:5-20`). `display_path`, `parent_text` and `within` also work on `/` text (`:35-58`). Each `kb` command gets its paths from these functions.
+- The shell makes one `FsStore(StoreRoot("/"))` for the machine (`apps/cli/shell/run.mbt:64-65`). The `Host` says: "The file system, rooted at its root: the store path `w/a.md` is `/w/a.md`" (`apps/cli/command/host.mbt:6`). `host.working_dir` is a `String` (`:11`).
+- `store_text` joins the working folder and the text with `/`, splits on `/` only, and reads a path as absolute only when it starts with `/` (`apps/cli/command/paths.mbt:5-20`). `parent_text`, `within` and `display_path` also work on `/` text (`:33-58`). Each `kb` command gets its paths from these functions.
 - `validate.mbt` and `extensions.mbt` have a second model: `is_windows_drive_path`, `to_os_path_str` and `to_file_tree_path` (`apps/cli/command/validate.mbt:258-295`). `to_os_path_str` changes each `\` to `/` on each platform (`:271`), which is wrong on Linux and macOS, where `\` is a character of a name. This code never ran on Windows, because the guard (`apps/cli/command/execute.mbt:19-31`) stops each `kb` command first.
-- `@core.FolderPath` (`pkgs/server/core/folder_path.mbt`) is the typed path of the machine that `CODING_STANDARDS.md` section 6 names. It carries its platform. `FolderPath::resolve(text, base)` reads drive paths, `\\?\` paths, shares, a root without a drive (`\a`, on the drive of the base), one pair of double quotes, and `.` and `..`. It refuses `C:a` and device paths with `RelativePath` (`:268-301`). `contains` and `same_folder` ignore the case of letters on Windows (`:356-382`). It has no public function that gives its root or its names.
+- `@core.FolderPath` (`pkgs/server/core/folder_path.mbt`) is the typed path of the machine that `CODING_STANDARDS.md` section 6 names. It carries its platform. `FolderPath::resolve(text, base)` reads drive paths, `\\?\` paths, shares, a root without a drive (`\a`, on the drive of the base), one pair of double quotes, and `.` and `..`. It refuses `C:a` and device paths with `RelativePath` (`:226`, `:248`, `:255-260`). `contains` and `same_folder` ignore the case of letters on Windows (`:365-383`). It has no public function that gives its root or its names.
 - A store path splits on `/` and `\` on each system (`pkgs/okf/path.mbt:16`), and an entry name cannot contain either (`pkgs/okf/types.mbt:237`). So the store cannot name a file of Linux or macOS whose name has `\`. `FsStore::list` leaves such an entry out (`pkgs/okf/fs/fs.mbt:129-130`).
+- The path of the file of an extension declaration goes through the same text code: `read_extension` joins it to the folder of its configuration file with `store_text`, and treats a text with a drive with `is_windows_drive_path` (`apps/cli/command/extensions.mbt:222-278`, `:69-80`). `check_extension_file` changes it to a path of the system with `to_os_path_str` (`:101-218`). `kb validate` reads these files through `run_extensions` (`:303-344`). Since the merge of `run-extensions-in-rule-tests`, `kb rules test` reads them too: `test_extensions` collects the extension names of the packs with test cases and calls `load_extensions` (`apps/cli/command/rules.mbt:399-421`, `apps/cli/command/extensions.mbt:350-357`). The fixture folder of a test case is `store_text("/" + parent_text(path), fixture)` (`rules.mbt:576`).
+
+Code that the merge of `main` added, and that this change does not touch:
+
+- The fix "preserve Windows UNC roots" of #139 is in `TargetPath` of the draft factory check `checks/drafts/user-docs-quality/check.mbtx:66-100`. It is a standalone script that reads the files of a documentation folder by itself and does not run the `kb` commands, so the refusal of a network path (PATH-2) does not apply to it. It also changes each `\` to `/` on each system (`:73`), as `to_os_path_str` does. That is a fault of the script on Linux and macOS, out of scope here.
+- The `product` noun of #138 (`mission-control product list`) is a command of a project: it asks the server through the launcher and reads no store path (`apps/cli/command/product.mbt:153-235`). It is `Command::Product`, not `Kb` (`pkgs/contracts/contract.mbt:9`, `:14`), so the guard never stopped it. #138 also adds the built-in profile `product` to `kb validate` and `kb profiles` (`apps/cli/command/validate.mbt:456`, `rules.mbt:641`, `:650`). The profile reads the documents that the store already loaded and has no path code.
 
 The file system store:
 
-- `FsStore` refuses each path whose real path is outside its root, and lists a link only when its target is inside the root (`pkgs/okf/fs/fs.mbt:85-104`, `:137-146`).
-- A probe showed that `FsStore(StoreRoot("C:/"))` reads files on Windows (seen). `StoreRoot` keeps `C:/` as the root of the drive (`pkgs/okf/provider/provider.mbt:69-82`).
-- An error of `FsStore` goes through `StoreRoot::relative_message`, which removes the root from each path of the message (`pkgs/okf/fs/fs.mbt:35-43`). With the root `/`, the message for `/C:/Users/...` showed `C:/Users/...` (seen).
+- `FsStore` refuses each path whose real path is outside its root, and lists a link only when its target is inside the root (`pkgs/okf/fs/fs.mbt:94-112`, `:136-147`).
+- A probe showed that `FsStore(StoreRoot("C:/"))` reads files on Windows (seen). `StoreRoot` keeps `C:/` as the root of the drive (`pkgs/okf/provider/provider.mbt:73-83`).
+- An error of `FsStore` goes through `StoreRoot::relative_message`, which removes the root from each path of the message (`pkgs/okf/fs/fs.mbt:39-45`). With the root `/`, the message for `/C:/Users/...` showed `C:/Users/...` (seen).
 - `FsStore::list` calls `@fs.readdir(include_hidden=false)` (`pkgs/okf/fs/fs.mbt:124`). In `moonbitlang/async`, "hidden" is a name that starts with `.` on Linux and macOS, and the attribute `FILE_ATTRIBUTE_HIDDEN` on Windows (`moonbitlang/async/src/fs/dir.c:177-190`). So on Windows the store lists `.claude`, `.dev` and each other dot folder without the attribute, and `load_set` reads their files.
 - `FsStore::list` raises for the whole folder when `@fs.kind` of one entry fails (`pkgs/okf/fs/fs.mbt:133-135`). The listing of `C:\` failed on `DumpStack.log` with "Access is denied" (seen).
 
 The search for bundles:
 
 - `@okf.discover(set, under~)` leaves out an entry when its path relative to `under` has a name that starts with `.` (`pkgs/okf/knowledge.mbt:62-67`, `:115-119`). `load_bundle` applies the same rule relative to the root of the bundle (`pkgs/okf/bundle.mbt:36-46`).
-- Four calls in the CLI load a set below a folder and then call `discover(set)` without `under`, so the rule sees the full path: `is_bundle_root` (`apps/cli/command/paths.mbt:102`), `pack_paths` (`apps/cli/command/rules.mbt:135`), the rule plan of `kb rules list` (`rules.mbt:263`) and `roots_of` (`apps/cli/command/validate.mbt:120`). `run_fixture` passes `under` (`rules.mbt:397`). An in-memory test showed that a bundle under `/.t3/w/docs` is invisible and one under `/w/docs` is found (seen).
-- The server has no such call. Its fixture reader gives paths relative to the fixture (`pkgs/server/rule_plan.mbt:101-200`, read by `pkgs/server/core/rule_plan_reply.mbt:661`), and the other server code calls `load_bundle` with the root of the bundle (`pkgs/server/scorecards.mbt:1015`, `pkgs/server/analysis_cache.mbt:517`, `pkgs/server/core/knowledge.mbt:500`).
+- Four calls in the CLI load a set below a folder and then call `discover(set)` without `under`, so the rule sees the full path: `is_bundle_root` (`apps/cli/command/paths.mbt:102`), `pack_paths` (`apps/cli/command/rules.mbt:135`), the rule plan of `kb rules list` (`rules.mbt:263`) and `roots_of` (`apps/cli/command/validate.mbt:120`). `fixture_knowledge`, which `kb rules test` calls for each fixture, passes `under` (`rules.mbt:423-433`). An in-memory test showed that a bundle under `/.t3/w/docs` is invisible and one under `/w/docs` is found (seen).
+- The server has no such call. Its fixture reader gives paths relative to the fixture (`pkgs/server/rule_plan.mbt:101-200`, read by `pkgs/server/core/rule_plan_reply.mbt:765`), and the other server code calls `load_bundle` with the root of the bundle (`pkgs/server/scorecards.mbt:1015`, `pkgs/server/analysis_cache.mbt:517`, `pkgs/server/core/knowledge.mbt:500`).
 
 The output:
 
-- The label of a bundle is its root relative to the working folder when each bundle is below it, and else the full store text, such as `srv/kb` (`apps/cli/command/validate.mbt:840-861`). A label cannot contain `:` (`pkgs/okf/types.mbt:49-60`). So on Windows the label `C:/Users/ana/kb` of a bundle outside the working folder fails with "cannot name the bundle". The scratch build did not try this case.
-- `--stdin` reads a label back: first relative to the working folder, and then as a full store text (`validate.mbt:144-160`).
-- The text form of a finding names the file with `display_path` (`validate.mbt:758-790`). The `source` of a `rule` record and the `pack` and `fixture` of a `test` record are display text from `display_path` (`apps/cli/output/record.mbt:84`, `:121-123`).
-- The `project` records already have the path of the platform, such as `C:\code\docs` (`apps/cli/command/launch_test.mbt:1180`).
+- The label of a bundle is its root relative to the working folder when each bundle is below it, and else the full store text, such as `srv/kb` (`apps/cli/command/validate.mbt:842-863`). A label cannot contain `:` (`pkgs/okf/types.mbt:49-60`). So on Windows the label `C:/Users/ana/kb` of a bundle outside the working folder fails with "cannot name the bundle". The scratch build did not try this case.
+- `--stdin` reads a label back: first relative to the working folder, and then as a full store text (`validate.mbt:143-160`).
+- The text form of a finding names the file with `display_path` (`validate.mbt:760-792`). The `source` of a `rule` record and the `pack` and `fixture` of a `test` record are display text from `display_path` (`apps/cli/output/record.mbt:86`, `:121-123`).
+- The `project` records already have the path of the platform, such as `C:\code\docs` (`apps/cli/command/launch_test.mbt:1182`).
 
 The tests:
 
-- The in-memory host of the unit tests and of `tests/cli-acceptance` has the platform `Linux` and the working folder `/w` (`apps/cli/command/command_test.mbt:3-30`, `tests/cli-acceptance/world_wbtest.mbt:409-417`).
-- The launch scenarios skip the tag `@unix` on Windows (`tests/launch-acceptance/acceptance_wbtest.mbt:19-30`). Each scenario with a `kb` command has `@unix` (`tests/launch-acceptance/features/extensions.feature:31-32`, `:131`, `:197`, `:252`, `:310`). The change `run-extensions-in-rule-tests` adds more on its branch.
-- The Release workflow runs the real extension module only with the programs for Linux and macOS (`.github/workflows/release.yml:288-320`, `:364-385`).
+- The in-memory host of the unit tests and of `tests/cli-acceptance` has the platform `Linux` and the working folder `/w` (`apps/cli/command/command_test.mbt:3-30`, `tests/cli-acceptance/world_wbtest.mbt:450-460`).
+- The launch scenarios skip the tag `@unix` on Windows (`tests/launch-acceptance/acceptance_wbtest.mbt:19-30`). Each scenario with a `kb` command has `@unix` (`tests/launch-acceptance/features/extensions.feature:31-32`, `:131`, `:197`, `:252`, `:310`), and the change `run-extensions-in-rule-tests` added three more for `kb rules test` (`:483`, `:537`, `:601`). Each of these has a comment that says that the `kb` commands do not run on Windows yet (`:31`, `:128`, `:251`, `:482`).
+- The Release workflow runs the real extension module only with the programs for Linux and macOS (`.github/workflows/release.yml:283-320`, `:365-385`).
 
 ## Goals / Non-Goals
 
@@ -306,20 +312,11 @@ Each rule that differs on Windows is a pure function with the platform as a valu
 4. The law of DOT-1 in `tests/okf-laws`.
 5. A new feature `tests/cli-acceptance/features/windows.feature` with a step `Given the command runs on Windows in "C:\w"`, which gives the in-memory world the platform Windows and puts its files below `C:/w`. It has a scenario for each scenario of the ADDED requirements of `cli/kb-validate` and `cli/kb-rules`. It runs on each CI machine, because the host is in memory.
 6. `pkgs/okf/fs` tests of `MachineStore` on the real layout of the machine: the conformance tests with a temporary folder as the prefix, a dot folder without the attribute "hidden" on Windows, an unreadable entry (`chmod 0444` on a folder on Linux and macOS, `icacls /deny` on Windows), and on Windows a link to another drive when the machine has one. A new step of `.github/workflows/smoke-tests.yml` runs them with `--target native` on Windows.
-7. The launch scenarios: `@unix` goes away from each scenario with a `kb` command, also from the scenarios of `run-extensions-in-rule-tests`. New scenarios with the real command: a worktree below a dot folder (each system), a drive path with `\` and the text form `docs\...` (`@windows`), a network path that the command refuses (`@windows`). The smoke tests run them on Windows in the native and the wasm forms.
+7. The launch scenarios: `@unix` and the comment "do not run on Windows yet" go away from each scenario with a `kb` command in `tests/launch-acceptance/features/extensions.feature`, also from the three scenarios of `kb rules test` that `run-extensions-in-rule-tests` added. The scenarios with `@native_form` or `@wasm_form` keep that tag. New scenarios with the real command: a worktree below a dot folder (each system), a drive path with `\` and the text form `docs\...` (`@windows`), a network path that the command refuses (`@windows`). The smoke tests run them on Windows in the native and the wasm forms.
 8. The Release workflow sets `extension: true` for `windows-x64` and `windows-arm64`, and runs `mission-control.exe` in the step of the real module.
-9. A run of each `kb` command on this Windows ARM64 machine, by hand, in the native and the wasm forms, recorded in issue #106 (task 7.2).
-
-### ORDER-1. Order with the other changes of wave C
-
-```mermaid
-flowchart LR
-    A[run-extensions-in-rule-tests] --> B[run-kb-on-windows]
-    B --> C[add-user-and-integrator-tutorials]
-```
-
-- `run-extensions-in-rule-tests` lands first. Its implementation is on its branch, and it changes `apps/cli/command/rules.mbt`, which this change rewrites. This change then removes `@unix` from its launch scenarios, and its `kb rules test` runs on Windows.
-- `add-user-and-integrator-tutorials` lands after this change. Its suite probes the refusal of the `kb` commands (its SUITE-3). After this change, the probe finds no refusal, and each tutorial runs on Windows. Before that change lands, its author removes the text "no tutorial runs on Windows" from its design, its requirement "Tutorials on Windows" and the first section of each tutorial, and adds the PowerShell forms that its MARK-2 needs. When it lands first, this change must make each tutorial pass on Windows.
+9. A run of each `kb` command on this Windows ARM64 machine, by hand, in the native and the wasm forms, recorded in issue #106 (task - `run-extensions-in-rule-tests` is in the integration branch (`547882a4`), and this branch has it. This change rewrites the code of `kb rules test` that it added: the fixture folder of a test case (`rules.mbt:576`) and the read of the extension files through `load_extensions` (PATH-1). This change removes `@unix` from its three launch scenarios, so its `kb rules test` runs on Windows.
+- `add-user-and-integrator-tutorials` (branch `wave-c/tutorials`) lands after this change and depends on it. Its design and requirements already say that each tutorial runs on Linux, macOS and Windows with no skip. Its suite refuses a temporary folder below a dot folder until this change merges (its SUITE-2), and its task 5.7 and its run of each chain on Windows wait for this change. It depends on four parts of this change: the refusal goes away (PATH-1), a path with `/` works on Windows (PATH-2), a bundle below a dot folder is found (DOT-1), and the text form on Windows differs from the text form on Linux only in `\` (OUT-1), which its comparison changes to `/` (its MARK-3). This change does not run the tutorials, because they are not in the integration branch yet. A bullet of the workflow follow-up of [tasks.md](tasks.md) tells its author when this change is in the integration branch.
+ement "Tutorials on Windows" and the first section of each tutorial, and adds the PowerShell forms that its MARK-2 needs. When it lands first, this change must make each tutorial pass on Windows.
 
 ## Risks / Trade-offs
 
@@ -331,7 +328,7 @@ flowchart LR
 | A new case `DriveRelative` of `FolderPathError` changes the case that `resolve` raises for `C:a`. | Task 2.2 finds each match on `RelativePath` in the server and the CLI and keeps its behavior. |
 | The text form on Windows has `\`, so a test that compares the text output must know the platform. | The text form comes from `FolderPath::separator`, and the tests give the platform as a value. The JSONL form is the same on each system. |
 | A project file with `\` in `kb.use` works on Windows and fails on Linux. | Out of scope. The guide says to use `/` in a project file. |
-| The rewrite of `paths.mbt`, `rules.mbt` and `validate.mbt` conflicts with `run-extensions-in-rule-tests`. | ORDER-1: that change lands first, and this change rebases on it. |
+| A text output on Windows that differs from Linux in more than `\`, such as an absolute path `C:\...`, fails a tutorial of `add-user-and-integrator-tutorials` on Windows. | The tutorials run in a temporary folder and show paths below it, which OUT-1 gives as relative paths. Task 4.3 checks that the text form of each `kb` output below the working folder differs from Linux only in `\`. |
 | The CLI reads no files of dot folders on Windows after LIST-1. A user who keeps a bundle in a dot folder below the search loses it on Windows. | This was already the rule of `discover` on each system, so no bundle in such a folder was ever validated. |
 
 ## Migration Plan
