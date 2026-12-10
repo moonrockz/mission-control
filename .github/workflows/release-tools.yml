@@ -322,11 +322,14 @@ jobs:
           set -euo pipefail
           gh attestation verify dist-tools/moonrockz-design.zip --repo "$GITHUB_REPOSITORY" \
             --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-tools.yml"
+          tools_bin="$(realpath smoke/mission-control-tools)"
+          archive_zip="$(realpath dist-tools/moonrockz-design.zip)"
+          moonx scripts/smoke-tools.mbtx check-archive "$tools_bin" "$archive_zip"
           openspec_bin="$(mise which openspec)"
           export PATH="$(dirname "$(mise which node)"):$PATH"
           consumer="$(mktemp -d)"
           mkdir -p "$consumer/openspec/schemas"
-          unzip -q dist-tools/moonrockz-design.zip -d "$consumer/openspec/schemas"
+          unzip -q "$archive_zip" -d "$consumer/openspec/schemas"
           cd "$consumer"
           test -s openspec/schemas/moonrockz-design/LICENSE
           test -s openspec/schemas/moonrockz-design/NOTICE
