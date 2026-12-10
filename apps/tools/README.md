@@ -430,9 +430,16 @@ The download works with the OpenSpec CLI alone, but nothing then checks the file
 
 ## Install the factory skills
 
-The factory bundle has the portable skills of the Mission Control software factory. Each skill has its
-canonical files under `.agents/skills/<skill>/`. Each agent tool that does not read `.agents/skills/`
-also gets a short wrapper that points to the canonical `SKILL.md`. In the root of your repository:
+The factory bundle ships the portable skills of the Mission Control software factory. Its first skill
+is `mission-control`, the entry skill for AI agents in a consumer repository. It tells an agent which
+`mission-control-tools` and `mission-control` commands to run, and how OpenSpec setup and managed
+files work. It links to the factory flow and ledger guides at the matching `tools-vX.Y.Z` tag and
+states that your repository's `AGENTS.md` always has priority. Because it names no MoonBit commands,
+it works in repositories of any language.
+
+Each skill has its canonical files under `.agents/skills/<skill>/`. Each agent tool that does not
+read `.agents/skills/` also gets a short wrapper that points to the canonical `SKILL.md`. In the root
+of your repository:
 
 ```shell
 mission-control-tools factory install --agents claude,codex
@@ -468,6 +475,20 @@ for example:
 .agents/skills/mission-control/** text eol=lf
 .claude/skills/mission-control/** text eol=lf
 ```
+
+### Migrate from a hand copy
+
+If your repository already has a hand-written `.agents/skills/mission-control/SKILL.md`, `factory
+install` refuses it as a local file before writing anything. Migrate in one pull request:
+
+1. Move any repository-specific rules from your hand copy into `AGENTS.md` or another local file.
+2. Remove the hand-written `.agents/skills/mission-control/SKILL.md` (and any hand-written wrappers).
+3. Pin `mission-control-tools` (`0.3.0` or later) in `.config/mise/config.toml` and run
+   `mission-control-tools factory install --agents <list>`.
+4. Add the `.gitattributes` lines above, commit the managed files and `.config/factory.lock.json`,
+   and add `mission-control-tools factory check --bundle` to CI.
+
+To roll back, remove the installed files and `.config/factory.lock.json`, or revert the pull request.
 
 ### The factory lock
 
@@ -546,13 +567,14 @@ moon test apps/tools apps/tools/commands apps/tools/factory_bundle apps/openspec
 
 The version is in `apps/tools/moon.mod`. It is not the workspace version. `mise run validate:versions`
 checks both families. `moonx scripts/versions.mbtx set-tools X.Y.Z` changes the tools family only: the
-module, the version text in `version.mbt` and its test, and the locks in
+module, the version text in `version.mbt` and its test, the release line and link tags of
+`apps/tools/factory_bundle/files/skills/mission-control/SKILL.md`, and the locks in
 `tests/openspec-ext-fixtures/` and `tests/bundle-fixtures/`.
 
 To release:
 
-1. On a branch, run `moonx scripts/versions.mbtx set-tools X.Y.Z`, `mise run openspec:install` and
-   `mise run factory:bundle:install`.
+1. On a branch, run `moonx scripts/versions.mbtx set-tools X.Y.Z`, `mise run tools:bundles`,
+   `mise run openspec:install` and `mise run factory:bundle:install`.
 2. In `apps/tools/CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` with a few sentences
    of highlights.
 3. Before the first merge of a workflow change, or whenever you want proof, run

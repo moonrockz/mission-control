@@ -22,6 +22,10 @@ MoonBit toolchain.
   install keeps the selection of the lock. `factory check` compares the files with the lock, and
   `--bundle` also compares them with the binary. `factory help` lists the bundle verbs, the ledger
   subcommands, and the factory checks in separate sections.
+- The factory bundle ships the `mission-control` consumer skill (`.agents/skills/mission-control/SKILL.md`
+  and its per-agent wrappers). It covers the `mission-control-tools` and `mission-control` commands,
+  managed files and `.gitattributes` rules, OpenSpec setup, release-tagged links to `SOFTWARE_FACTORY.md`
+  and `docs/guides/factory-ledger.md`, and consumer-first rule precedence, with no MoonBit commands.
 - `factory converge` reports commits, requirement and delivery lines, work after the last delivery
   commit, and the tasks of each changed OpenSpec change, naming each exceeded budget and exiting with 1.
   `--json` gives the same facts as one JSON line. The first line of the text report is

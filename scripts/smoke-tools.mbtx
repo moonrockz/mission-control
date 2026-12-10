@@ -357,6 +357,38 @@ async fn main {
     ] {
     println(must_run(parsed.binary, args, bare_env).trim())
   }
+  let consumer_subset = "\{tmp}/consumer-claude-codex"
+  ignore(must_run("git", ["init", "-b", "main", consumer_subset], bare_env))
+  println(
+    must_run(
+      parsed.binary,
+      ["factory", "install", "--agents", "claude,codex", "--repo", consumer_subset],
+      bare_env,
+    ).trim(),
+  )
+  for
+    rel in [
+      ".agents/skills/mission-control/SKILL.md",
+      ".claude/skills/mission-control/SKILL.md",
+    ] {
+    if !@fs.exists("\{consumer_subset}/\{rel}") {
+      eprintln("Expected \{rel} after factory install --agents claude,codex")
+      ExitCode::Failure.exit()
+      return
+    }
+  }
+  if @fs.exists("\{consumer_subset}/.cursor/skills/mission-control/SKILL.md") {
+    eprintln("Unexpected .cursor wrapper after factory install --agents claude,codex")
+    ExitCode::Failure.exit()
+    return
+  }
+  println(
+    must_run(
+      parsed.binary,
+      ["factory", "check", "--bundle", "--repo", consumer_subset],
+      bare_env,
+    ).trim(),
+  )
 
   // 3. Real-binary factory write, brief, sync, and fresh-clone adoption round-trip
   let remote_bare = "\{tmp}/remote.git"
