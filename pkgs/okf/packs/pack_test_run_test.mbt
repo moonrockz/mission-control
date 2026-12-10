@@ -659,3 +659,39 @@ test "Number of the faults of a rule pack test case: guest error for twenty docu
     s.expect(run.passed()).to_equal(false)
   })
 }
+
+///|
+test "Step budget of a rule pack test case: pack with a Rego rule and an extension check" {
+  let yaml =
+    #|pack: team-notes
+    #|rules:
+    #|  - name: release-note-numbers
+    #|    select: { type: Release Note }
+    #|    rego: |
+    #|      package notes
+    #|      deny contains msg if {
+    #|        some x in numbers.range(1, 500)
+    #|        msg := sprintf("%d", [x])
+    #|      }
+    #|  - name: release-note-fix-has-ticket
+    #|    select: { type: Release Note }
+    #|    extension: team-checks
+    #|tests:
+    #|  - fixture: fixtures/any
+    #|    expect: []
+    #|
+  let pack = rt_pack(yaml)
+  let budget = @packs.PackStepBudget(20L)
+  let run = pack.tests()[0].run(
+    pack,
+    tc_kb([("releases/1.4.md", rt_note("PAY-2000 Fix."))]),
+    rp_clock(),
+    extensions=RtSource::new(answer=(_, _) => "{\"findings\":[]}").source(),
+    step_budget=budget,
+  )
+  @expect.expect_all(s => {
+    s.expect(budget.limit_reached()).to_equal(true)
+    s.expect(budget.remaining()).to_equal(0L)
+    s.expect(run.loads).to_equal(1)
+  })
+}
