@@ -265,6 +265,8 @@ The flat form can contradict itself: a line with `"kind":"Component"` and a `sui
 - The reader refuses a line with `"kind":"Component"` and a `suite` (field `suite`), a `member_products` that is not empty (field `member_products`), or a `components` that is not empty (field `components`).
 - The generator `RecordCase::product_record` makes a component with no `suite`, no member products and no components.
 
+The writer does not check the rule. `ProductRecord` is `pub(all)`, as each other record of `apps/cli/output`, so a caller of the package can make a `Component` with a `suite` and write a line that the reader and the schema refuse. The command is the only writer in the repository, and it cannot make that value (`product_record_of_standalone`). A type that makes the value impossible is a union shape of the record or a smart constructor of `ProductRecord`. Both change the public API again, and the shape is out of scope (see above). They are a follow-up for the next compatibility line of the record.
+
 The rule is only for `Component`. The server gives no rule that keeps a `Product` and a `Suite` apart: each of them can have a `suite`, member products and components. An explicit `suite` can name a `Product` (`pkgs/server/core/products.mbt:433-444`), the list `products` adds members to each product document (`products.mbt:457-472`), and the components of each product document are grouped under it (`products.mbt:543-548`, `578`).
 
 ## Risks / Trade-offs

@@ -324,8 +324,9 @@ lifecycle and the target kind of a connection as the union encoding of
 is `"InlineSection"` or `{"LinkedDocument":{"bundle_label":...,"document_path":...}}`;
 `"SemVer"`, `"CalVer"`, `"DateBased"` or `{"Custom":"<text>"}`;
 `"Experimental"`, `"Active"`, `"Deprecated"` or `{"Custom":"<text>"}`; and
-`"Product"`, `"Component"` or `"Unresolved"`. The text table shows the same
-values in lower case. The version, the owner, the kind of a component, the
+`"Product"`, `"Component"` or `"Unresolved"`. The `KIND` column of the text
+table shows the kind in lower case, and the `LIFECYCLE` column shows
+`experimental`, `active`, `deprecated` or the custom text. The version, the owner, the kind of a component, the
 relation of a connection and the status of a requirements document are text as
 the frontmatter gives them. A standalone component has no `suite` and empty
 `member_products` and `components`.

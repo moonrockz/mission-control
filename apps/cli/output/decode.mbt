@@ -530,10 +530,7 @@ fn Fields::delivery_run(self : Fields) -> DeliveryRunRecord raise LineError {
   let changes : Array[@app.ChangeTasks] = self
     .array("tasks")
     .map(json => self.decoded("tasks", json, "the tasks of a change"))
-  let size : @app.RunSize? = match self.fields.get("size") {
-    None | Some(Null) => None
-    Some(json) => Some(self.decoded("size", json, "the size of a run"))
-  }
+  let size : @app.RunSize? = self.decoded_opt("size", "the size of a run")
   let last_commit_at = self.time_of(
     "last_commit_at",
     self.text("last_commit_at"),
@@ -569,9 +566,10 @@ let versioning_strategy_forms = "\"SemVer\", \"CalVer\", \"DateBased\" or {\"Cus
 let lifecycle_forms = "\"Experimental\", \"Active\", \"Deprecated\" or {\"Custom\": text}"
 
 ///|
-/// An optional field that a contract union decodes. An absent field and `null`
-/// give `None`, as each other optional field of a record (design REC-7).
-fn[T : @json.FromJson] Fields::union_opt(
+/// An optional field that the contracts decode, such as the size of a run or
+/// the lifecycle of a product. An absent field and `null` give `None` (design
+/// REC-7).
+fn[T : @json.FromJson] Fields::decoded_opt(
   self : Fields,
   key : String,
   what : String,
@@ -580,6 +578,31 @@ fn[T : @json.FromJson] Fields::union_opt(
     None | Some(Null) => None
     Some(json) => Some(self.decoded(key, json, what))
   }
+}
+
+///|
+/// A connection of a product. The target kind is read first, so that an error
+/// names the target kind only when the target kind is wrong.
+fn Fields::product_connection(
+  self : Fields,
+  json : Json,
+) -> @app.ResourceConnection raise LineError {
+  let key = "connections"
+  guard json is Object(item) else {
+    raise self.fail(key, "has an item that is not an object")
+  }
+  guard item.get("target_kind") is Some(kind) else {
+    raise self.fail(key, "has an item with no target_kind")
+  }
+  let _ : @app.ConnectionTargetKind = @json.from_json(kind) catch {
+    _ =>
+      raise self.fail(
+        key, "has a target_kind that is not \"Product\", \"Component\" or \"Unresolved\"",
+      )
+  }
+  self.decoded(
+    key, json, "a connection with the texts target_title, target_bundle, target_path and relation",
+  )
 }
 
 ///|
@@ -600,10 +623,10 @@ fn Fields::product_component_summary(
     document_path: sub.text("document_path"),
     kind: sub.text_opt("kind"),
     version: sub.text_opt("version"),
-    versioning_strategy: sub.union_opt(
+    versioning_strategy: sub.decoded_opt(
       "versioning_strategy", versioning_strategy_forms,
     ),
-    lifecycle: sub.union_opt("lifecycle", lifecycle_forms),
+    lifecycle: sub.decoded_opt("lifecycle", lifecycle_forms),
     owner: sub.text_opt("owner"),
     problem_count: sub.count("problem_count"),
   } catch {
@@ -646,10 +669,9 @@ fn Fields::product_record(self : Fields) -> ProductRecord raise LineError {
   let kind : ProductRecordKind = self.union(
     "kind", "\"Product\", \"Suite\" or \"Component\"",
   )
-  let suite : @app.ProductRef? = match self.fields.get("suite") {
-    None | Some(Null) => None
-    Some(json) => Some(self.decoded("suite", json, "a product reference"))
-  }
+  let suite : @app.ProductRef? = self.decoded_opt(
+    "suite", "a product reference",
+  )
   let member_products : Array[@app.ProductRef] = self
     .array("member_products")
     .map(json => self.decoded("member_products", json, "a product reference"))
@@ -664,11 +686,7 @@ fn Fields::product_record(self : Fields) -> ProductRecord raise LineError {
     .map(json => self.decoded("requirements", json, "a requirement document"))
   let connections : Array[@app.ResourceConnection] = self
     .array("connections")
-    .map(json => {
-      self.decoded(
-        "connections", json, "a connection with a target kind \"Product\", \"Component\" or \"Unresolved\"",
-      )
-    })
+    .map(json => self.product_connection(json))
   let components : Array[ProductComponentSummary] = self
     .array("components")
     .map(json => self.product_component_summary(json))
@@ -684,10 +702,10 @@ fn Fields::product_record(self : Fields) -> ProductRecord raise LineError {
     bundle_label: self.text("bundle_label"),
     document_path: self.text("document_path"),
     version: self.text_opt("version"),
-    versioning_strategy: self.union_opt(
+    versioning_strategy: self.decoded_opt(
       "versioning_strategy", versioning_strategy_forms,
     ),
-    lifecycle: self.union_opt("lifecycle", lifecycle_forms),
+    lifecycle: self.decoded_opt("lifecycle", lifecycle_forms),
     owner: self.text_opt("owner"),
     suite,
     member_products: ReadOnlyArray::from_array(member_products),

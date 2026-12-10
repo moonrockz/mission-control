@@ -1274,6 +1274,27 @@ test "a product line with an old form is refused" {
 }
 
 ///|
+test "the error of a connection names the target kind only when it is wrong" {
+  let connection = (target_kind : String) => {
+    product_line(
+      connections="[{\"target_title\":\"a\",\"target_bundle\":\"kb/x\",\"target_path\":\"a\",\"target_kind\":\{target_kind}}]",
+    )
+  }
+  // No relation, with a correct target kind.
+  guard refusal(connection("\"Product\""))
+    is Some(InvalidField(ProductType, "connections", problem)) else {
+    fail("no refusal on connections")
+  }
+  assert_false(problem.contains("target_kind"))
+  assert_true(problem.contains("relation"))
+  guard refusal(connection("\"product\""))
+    is Some(InvalidField(ProductType, "connections", problem)) else {
+    fail("no refusal on connections")
+  }
+  assert_true(problem.contains("target_kind"))
+}
+
+///|
 test "a product line with no or null versioning strategy and lifecycle has no value for them" {
   let text = product_line(
     extra=",\"lifecycle\":null",
