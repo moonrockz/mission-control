@@ -210,7 +210,7 @@ fn supports(config : String, target : Backend) -> Bool {
 ///|
 /// The packages that another task runs.
 let other_tasks : Array[String] = [
-  "tests/launch-acceptance", "tests/extension-kits-acceptance",
+  "tests/launch-acceptance", "tests/extension-kits-acceptance", "tests/tutorials-acceptance",
 ]
 
 ///|
