@@ -23,6 +23,18 @@ pub async fn FsStore::write_bytes(Self, @okf.StorePath, Bytes) -> Unit raise @pr
 pub async fn FsStore::write_text(Self, @okf.StorePath, String) -> Unit raise @provider.StoreError
 pub impl @provider.DocumentStore for FsStore
 
+type MachineStore
+pub fn MachineStore::MachineStore(@provider.MachineLayout) -> Self
+pub async fn MachineStore::delete(Self, @okf.StorePath) -> Unit raise @provider.StoreError
+pub fn MachineStore::layout(Self) -> @provider.MachineLayout
+pub async fn MachineStore::list(Self, @okf.StoreDir) -> Array[@provider.StoreEntry] raise @provider.StoreError
+pub async fn MachineStore::modified(Self, @okf.StorePath) -> @okf.Instant? raise @provider.StoreError
+pub async fn MachineStore::read_bytes(Self, @okf.StorePath) -> Bytes raise @provider.StoreError
+pub async fn MachineStore::read_text(Self, @okf.StorePath) -> String raise @provider.StoreError
+pub async fn MachineStore::write_bytes(Self, @okf.StorePath, Bytes) -> Unit raise @provider.StoreError
+pub async fn MachineStore::write_text(Self, @okf.StorePath, String) -> Unit raise @provider.StoreError
+pub impl @provider.DocumentStore for MachineStore
+
 // Type aliases
 
 // Traits
