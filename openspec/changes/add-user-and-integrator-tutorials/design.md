@@ -66,7 +66,7 @@ okf_version: "0.3"
 title: Design
 description: Decisions of the team
 ---
-* [Use YAML](/decisions/0001.md) - Use YAML
+* [Use YAML](/decisions/0001.md) - Use YAML for the configuration
 ```
 
 Make one decision, with a link to a document that does not exist:
@@ -228,7 +228,7 @@ Alternatives:
 
 An expected output block belongs to the nearest run block before it. No other run block or file block can be between them, and the run block must have one command. The suite compares:
 
-1. It changes each CRLF to LF, and removes the spaces at the end of each line, in the expected lines and in the actual lines. It removes the last empty line. On Windows, it also changes each `\` of the actual output to `/`, because the command prints the paths of Windows. A writer shows the paths with `/`, and the text of the page tells a Windows reader that the paths have `\` there.
+1. It changes each CRLF to LF, and removes the spaces at the end of each line, in the expected lines and in the actual lines. It removes the empty lines at the end of the text, all of them, so that a second normalization gives the same text (a law of SUITE-1). On Windows, it also changes each `\` of the actual output to `/`, because the command prints the paths of Windows. A writer shows the paths with `/`, and the text of the page tells a Windows reader that the paths have `\` there.
 2. A line that is only `...` matches zero or more lines. The text `...` in a longer line matches zero or more characters of that line.
 3. Each other line must be equal.
 

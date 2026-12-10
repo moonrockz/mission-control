@@ -175,7 +175,7 @@ WHEN a fenced block with the word `stdout` or `stderr` comes after a run block, 
 - **THEN** the suite does not compare the standard error, and the tutorial passes when the standard output is equal
 
 ### Requirement: Comparison of expected output
-The tutorial suite SHALL change each CRLF line end to LF, and remove the spaces at the end of each line, before it compares an expected output. WHEN it runs on Windows, the suite SHALL also change each `\` of the actual output to `/`. The comparison SHALL pass when one assignment of actual lines to each line `...` and of actual text to each `...` in a longer line makes the two texts equal.
+The tutorial suite SHALL change each CRLF line end to LF, remove the spaces at the end of each line, and remove the empty lines at the end of the text, before it compares an expected output. WHEN it runs on Windows, the suite SHALL also change each `\` of the actual output to `/`. The comparison SHALL pass when one assignment of actual lines to each line `...` and of actual text to each `...` in a longer line makes the two texts equal.
 
 #### Scenario: Version of the command
 - **WHEN** a `stdout` block has the line `mission-control ...`, and `mission-control version` prints `mission-control 0.14.0`
