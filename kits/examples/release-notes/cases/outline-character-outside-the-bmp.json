@@ -1,0 +1,61 @@
+{
+  "export": "outline_v1",
+  "request": {
+    "media_type": "text/x-team-notes",
+    "text": "😀 Intro\nWelcome 😀.\n\nFixes\nNo crash on start.\n"
+  },
+  "reply": {
+    "parts": [
+      {
+        "kind": {
+          "Section": {
+            "level": 1
+          }
+        },
+        "title": "😀 Intro",
+        "selector": {
+          "TextSpan": {
+            "start": 0,
+            "end": 18
+          }
+        },
+        "parts": [
+          {
+            "kind": "Paragraph",
+            "selector": {
+              "TextSpan": {
+                "start": 8,
+                "end": 18
+              }
+            }
+          }
+        ]
+      },
+      {
+        "kind": {
+          "Section": {
+            "level": 1
+          }
+        },
+        "title": "Fixes",
+        "selector": {
+          "TextSpan": {
+            "start": 20,
+            "end": 44
+          }
+        },
+        "parts": [
+          {
+            "kind": "Paragraph",
+            "selector": {
+              "TextSpan": {
+                "start": 26,
+                "end": 44
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
