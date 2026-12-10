@@ -710,6 +710,22 @@ fn output_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
       @expect.expect(stdout.contains(text), label=text).to_equal(true)
     })
   })
+  // `plain` changes `\` to `/` on Windows, so a step about the form of a path of Windows
+  // reads the output as the command wrote it.
+  setup.then1("standard output has the raw text {string}", (text : String) => {
+    world.step(place => {
+      let stdout = place.last().stdout
+      @expect.expect(stdout.contains(text), label=stdout).to_equal(true)
+    })
+  })
+  setup.then1("standard output does not have the raw text {string}", (
+    text : String,
+  ) => {
+    world.step(place => {
+      let stdout = place.last().stdout
+      @expect.expect(stdout.contains(text), label=stdout).to_equal(false)
+    })
+  })
   setup.then1("standard output does not have {string}", (text : String) => {
     world.step(place => {
       let stdout = place.plain(place.last().stdout)
