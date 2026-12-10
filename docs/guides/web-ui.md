@@ -181,6 +181,9 @@ Every workspace Data Dictionary includes Mission Control's read-only built-in
   **Environment**), and save to a chosen **Save Scope** (**Local Project**,
   **User**, or **Global**).
 
+To add, edit, format, and audit project terms from the terminal, see
+[Record and audit domain terms](domain-terms.md).
+
 ## Add a project
 
 Add a folder from a terminal or from the page. The list is the same, and each
@@ -343,31 +346,33 @@ and pairs them only when their fingerprints match.
   the built-in `requirement-change` fact about its part. A requirement of a
   current requirements specification, and a requirement outside each delta
   section, has no change badge.
-- **One OpenSpec reader across Plan, Build, Review, and `kb validate`:** The
-  server OpenSpec adapter builds its requirements, scenario clauses, task
-  items, and diagnostics from the same `ResourceView` projections (including
-  the built-in Rego classifiers `openspec-renames` and `openspec-tasks`) that
-  Review cards and `kb validate` read. A heading without a name (`### Requirement:`)
-  or a section tagged `type: Requirement` only by a workspace pack produces no
-  requirement card and is not counted. If a Rego classifier fails or exceeds a
-  host limit, the view records a `classifier-problem` fact and the intent
-  projection records a `ParseProblem` diagnostic for that document.
 
-  | Text | Before | After |
-  | --- | --- | --- |
-  | `## added requirements` in lower case | Not read | Read |
-  | `### Requirement:` before the first delta section or under another level-2 heading | Not read | Read, with no change badge |
-  | `### Requirement:` with no name | Card titled `Requirement` | No card and not counted |
-  | A requirement heading or task line in a fenced code block | Read | Not read |
-  | `- WHEN ...` without `**` marks | Read | Not read |
-  | `- **when** ...` in lower case or `- **GIVEN** ...` | Not read | Read as a WHEN clause |
-  | Two `- **WHEN**` clauses in one scenario | Joined with a space | Joined with ` AND ` |
-  | `* [x] 2.1 ...` and `- [~] 2.2 ...` | Not a task | Read as tasks (the second is not done) |
-  | `- [ ] 1. Write the docs` | Code `1.` | Empty code; label keeps `1.` |
-  | A proposed requirements specification with only renames | `EmptySpec` diagnostic | No `EmptySpec` diagnostic |
+#### One OpenSpec reader across Plan, Build, Review, and `kb validate`
 
-  For the full table of intended differences from the removed line parsers, see
-  [OKF and OpenSpec](okf-and-openspec.md#one-reader-for-openspec-files).
+The server OpenSpec adapter builds its requirements, scenario clauses, task
+items, and diagnostics from the same `ResourceView` projections (including
+the built-in Rego classifiers `openspec-renames` and `openspec-tasks`) that
+Review cards and `kb validate` read. A heading without a name (`### Requirement:`)
+or a section tagged `type: Requirement` only by a workspace pack produces no
+requirement card and is not counted. If a Rego classifier fails or exceeds a
+host limit, the view records a `classifier-problem` fact and the intent
+projection records a `ParseProblem` diagnostic for that document.
+
+| Text | Before | After |
+| --- | --- | --- |
+| `## added requirements` in lower case | Not read | Read |
+| `### Requirement:` before the first delta section or under another level-2 heading | Not read | Read, with no change badge |
+| `### Requirement:` with no name | Card titled `Requirement` | No card and not counted |
+| A requirement heading or task line in a fenced code block | Read | Not read |
+| `- WHEN ...` without `**` marks | Read | Not read |
+| `- **when** ...` in lower case or `- **GIVEN** ...` | Not read | Read as a WHEN clause |
+| Two `- **WHEN**` clauses in one scenario | Joined with a space | Joined with ` AND ` |
+| `* [x] 2.1 ...` and `- [~] 2.2 ...` | Not a task | Read as tasks (the second is not done) |
+| `- [ ] 1. Write the docs` | Code `1.` | Empty code; label keeps `1.` |
+| A proposed requirements specification with only renames | `EmptySpec` diagnostic | No `EmptySpec` diagnostic |
+
+For the full table of intended differences from the removed line parsers, see
+[OKF and OpenSpec](okf-and-openspec.md#one-reader-for-openspec-files).
 - **Documents without a view:** While the first view is loading, **Structured**
   mode shows untagged section cards from the document lines. Documents from a
   mounted folder outside the workspace tree also use those untagged section
@@ -470,10 +475,11 @@ permit for, the entry shows that refused step with its file and its reason.
   and shows no entry.
 - **Name of the workflow:** The top bar and the project facts show the title of
   the effective workflow and the score floor that the gates use.
-- **Workflow of your own:** `Settings` lists the four built-in workflows. When
-  `.mission-control/workflow.toml` selects a workflow pack of the workspace,
-  `Settings` shows its name first and keeps it when you save a different
-  setting.
+- **Workflow of your own:** `Settings` lists three built-in workflows
+  (`openspec-sdlc-v1`, `regulated-bpmn-v1`, `lightweight-rfc-v1`) plus
+  `Custom Project Diagram`. When `.mission-control/workflow.toml` selects
+  another workflow (a workspace or policy pack, or `lid-v1`), `Settings` shows
+  its name first and keeps it when you save a different setting.
 
 The [workflow packs guide](workflow-packs.md) has the format of a pack, the
 layers and their permits, and each problem of a workflow.

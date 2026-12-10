@@ -15,7 +15,8 @@ The commands start no server. They run on Linux, macOS and Windows.
 ## Before you start
 
 - You have the `mission-control` command. See [Getting started](getting-started.md).
-- You are in the **workspace root**, the folder that holds `.mission-control/`.
+- You are in the **workspace root**, the folder that holds
+  `.mission-control/dictionary/` (the first `add --root` creates it).
   From a different folder, add `--root FOLDER` to each command.
 
 The dictionary is a set of Turtle files in `.mission-control/dictionary/`.
@@ -129,6 +130,9 @@ lines of that term. After an edit by hand, put the file back in that form:
 mission-control dictionary format
 ```
 
+Pass one or more file paths (`mission-control dictionary format [FILE...]`) to
+format or check specific dictionary files instead of the whole folder.
+
 ```text
 formatted  .mission-control/dictionary/local.ttl
 ```
@@ -206,4 +210,4 @@ The [record schemas](../../apps/cli/schemas/README.md) describe each field.
 
 - [Validate knowledge bundles](validate-knowledge.md) checks the structure of
   your documents with rules.
-- [Web UI and projects](web-ui.md) shows the same dictionary in the browser.
+- [Web UI and projects](web-ui.md#intrinsic-concepts-in-data-dictionary) shows the same dictionary in the browser.

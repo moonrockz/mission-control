@@ -49,6 +49,7 @@ ends it.
 | `mission-control desktop` | Opens the same page in its own window, on Windows, macOS and Linux x64. `mission-control desktop install` gets the app. | [Desktop window](desktop.md) |
 | `mission-control project` | Adds, lists, shows and removes projects in a terminal | [Use projects from a terminal](web-ui.md#use-projects-from-a-terminal) |
 | `mission-control kb` | Checks OKF knowledge bundles, also with your own rules | [Validate knowledge bundles](validate-knowledge.md) |
+| `mission-control dictionary` | Manages project domain terms in `.mission-control/dictionary/` and audits Markdown prose | [Record and audit domain terms](domain-terms.md) |
 | `mission-control-tools` | Installs and checks the shared OpenSpec schema and manages the `factory` situation ledger. It has its own releases. | [OKF and OpenSpec](okf-and-openspec.md), [Factory situation ledger](factory-ledger.md) |
 
 ## Add libraries to a MoonBit project

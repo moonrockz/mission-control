@@ -1,7 +1,7 @@
 ---
 title: Workflow packs
 summary: Describe how your team delivers work as a YAML workflow pack with stages, transitions and a contract for each stage, make a preset stricter for one workspace, set the workflow of an organization from the policy root, and read the State Contract panel of Plan.
-order: 11
+order: 12
 ---
 # Workflow packs
 
@@ -129,7 +129,7 @@ times in one mapping is also an error, at the line of its second place.
 | `score-floor` | pack | `value` from 0 through 100, and the mark `overridable`. A definition without the key has 85 without the mark. |
 | `initial` | definition | The first stage. No layer can turn it off. |
 | `stages` | pack | In a definition: each stage. In a change pack: the changes of stages, by `id`. |
-| `id`, `label` | stage | The identifier, with the rule of a name, and the text for people. |
+| `id`, `label` | stage | The identifier, with the rule of a name, and the text for people (`label` is allowed only in a definition, not in a change pack). |
 | `enabled` | stage | `false` turns the stage off. The default is `true`. |
 | `overridable` | stage, entry, `score-floor` | The mark that lets the workspace layer make the item less strict. |
 | `requires`, `produces` | stage | The contract: two lists of entries. |
@@ -151,10 +151,10 @@ The built-in packs use these names: `proposal`, `design`,
 `documentation`, `pull-request`, `check-result`, `review-verdict`, `approval`,
 `owner-approval`, `security-sign-off`, `issue` and `release`.
 
-The panel shows the preferred label of the kind from a data dictionary of the
-workspace. Without one, it makes a label from the name: `task-list` gives
-`Task list`. A kind matches only the same IRI, so `owner-approval` does not
-satisfy `approval`.
+The panel shows the preferred label of the kind from a
+[data dictionary](domain-terms.md) of the workspace. Without one, it makes a
+label from the name: `task-list` gives `Task list`. A kind matches only the
+same IRI, so `owner-approval` does not satisfy `approval`.
 
 ### Producers
 
@@ -278,13 +278,15 @@ use = [".mission-control/workflows/team-delivery.yaml", "policies/delivery.yaml"
 | Key | Meaning |
 | --- | --- |
 | `preset` | The workflow of each workspace. The workspace layer can then select only this workflow, or a pack that extends it. |
-| `use` | Paths of workflow pack files, from the root folder of the project. Each pack has the permits of the policy root. |
+| `use` | Paths of up to 64 workflow pack files, from the root folder of the project. Each pack has the permits of the policy root. |
 
 The policy root must also give the definition of the workflow that `preset`
 names: a built-in pack, or a file of the list `use`, as in the example. A file
 that only the folder `.mission-control/workflows/` gives cannot define that
 workflow. Mission Control then does not use the file, and reports
 `workflow-name-conflict` and `workflow-not-usable`.
+
+### Fail-closed policy rules
 
 > [!WARNING]
 > A wrong value of `preset` does not let a workspace select its own workflow.
@@ -311,6 +313,8 @@ selects its workflow.
 > A syntax error in a different section of a committed file, for example `kb`,
 > has the same result, because Mission Control cannot read the section
 > `workflow` of a file that does not parse.
+
+### Lock values with `overridable: false`
 
 A pack of the list `use` can do each change of the table, also for an item
 without the mark:
@@ -357,6 +361,8 @@ With only this pack, a workspace that sets `min_scorecard = 60` gets the score
 floor 60: the top bar shows `Floor >= 60`, and the view shows no problem. With
 `overridable: false` below `value: 90`, the score floor stays 90, and the view
 shows one `workflow-override-refused` problem.
+
+### Layer precedence and bases
 
 A name belongs to the layer with the higher right: a built-in pack, then a pack
 of the policy root, then a pack of the workspace. So a workspace file with the
@@ -411,3 +417,10 @@ The two packs of this repository,
 `.mission-control/workflows/ci-optimized-campaign-flow.yaml`, are complete
 examples with tests. `mise run test` parses them, merges them and runs their
 tests.
+
+## Next steps
+
+- [Web UI and projects](web-ui.md#see-the-workflow-and-its-contracts-in-plan)
+  shows how the effective workflow and State Contract panel appear in `Plan`.
+- [Record and audit domain terms](domain-terms.md) shows how to define
+  preferred labels for artifact kinds in the workspace data dictionary.
