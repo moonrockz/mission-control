@@ -235,8 +235,10 @@ test "RulePlanLimits smart constructor enforces non-negative work limits and pos
     max_fixture_bytes=0L,
     max_rego_test_steps=0L,
     max_reply_bytes=1L,
+    max_extension_loads=0,
   )
   assert_eq(zero_work.max_fixture_files(), 0)
+  assert_eq(zero_work.max_extension_loads(), 0)
   assert_eq(zero_work.max_reply_bytes(), 1L)
   let neg_files : Result[@core.RulePlanLimits, @core.RulePlanLimitsError] = Ok(
     @core.RulePlanLimits(max_fixture_files=-1),
