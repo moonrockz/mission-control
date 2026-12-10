@@ -1,0 +1,281 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/async@0.22.10/stdio",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+/// Run the Mission Control server analysis phase-timing benchmark.
+///
+/// Builds the real CLI binary for the requested target (`native` or `wasm`), runs the
+/// `pkgs/server` benchmark harness against a synthetic ~300-doc + two 1 MB doc workspace,
+/// and reports all 10 phase timings (`stat_walk_ms`, `rule_plan_ms`, `bundle_parse_ms`,
+/// `views_ms`, `validate_ms`, `score_ms`, `hub_max_reply_parse_ms`, `warm_board_ms`,
+/// `edit_1_doc_ms`, `max_hub_ping_ms`).
+///
+/// Usage: `mise run bench:server [-- native|wasm] [--json]`, or `moonx scripts/bench-server.mbtx`.
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+let usage : String = "Usage: mise run bench:server [-- native|wasm] [--json]"
+
+///|
+let artifacts_dir : String = "_build/bench-server"
+
+///|
+let required_metrics : ReadOnlyArray[String] = [
+  "stat_walk_ms", "rule_plan_ms", "bundle_parse_ms", "views_ms", "validate_ms", "score_ms",
+  "hub_max_reply_parse_ms", "warm_board_ms", "edit_1_doc_ms", "max_hub_ping_ms",
+]
+
+///|
+#derive(Eq, Debug)
+enum BenchTarget {
+  Native
+  Wasm
+}
+
+///|
+fn BenchTarget::name(self : BenchTarget) -> String {
+  match self {
+    Native => "native"
+    Wasm => "wasm"
+  }
+}
+
+///|
+fn BenchTarget::ending(self : BenchTarget) -> String {
+  match self {
+    Native => "exe"
+    Wasm => "wasm"
+  }
+}
+
+///|
+#derive(Eq, Debug)
+struct BenchOptions {
+  target : BenchTarget
+  json_only : Bool
+}
+
+///|
+fn parse_options(args : ArrayView[String]) -> Result[BenchOptions, String] {
+  let mut target : BenchTarget? = None
+  let mut json_only = false
+  for arg in args {
+    match arg {
+      "native" =>
+        match target {
+          None => target = Some(Native)
+          Some(_) => return Err("multiple targets specified")
+        }
+      "wasm" =>
+        match target {
+          None => target = Some(Wasm)
+          Some(_) => return Err("multiple targets specified")
+        }
+      "--json" => json_only = true
+      other => return Err("unknown argument: \{other}")
+    }
+  }
+  Ok({ target: target.unwrap_or(Native), json_only, })
+}
+
+///|
+/// Extracts and validates the `BENCH_SERVER_JSON:` payload from test output.
+fn extract_metrics_json(output : String) -> Result[Map[String, Double], String] {
+  let prefix = "BENCH_SERVER_JSON:"
+  for raw_line in output.split("\n") {
+    let line = raw_line.trim_end(chars="\r").to_owned()
+    match line.find(prefix) {
+      Some(idx) => {
+        let json_text = line[idx + prefix.length():].to_owned()
+        let parsed = @json.parse(json_text) catch {
+          err => return Err("invalid benchmark JSON: \{err}")
+        }
+        guard parsed is Object(obj) else {
+          return Err("benchmark payload is not a JSON object")
+        }
+        let metrics : Map[String, Double] = Map([])
+        for key in required_metrics {
+          match obj.get(key) {
+            Some(Number(v, ..)) => metrics[key] = v
+            _ => return Err("missing numeric metric: \{key}")
+          }
+        }
+        return Ok(metrics)
+      }
+      None => ()
+    }
+  }
+  Err("benchmark output did not contain \{prefix}")
+}
+
+///|
+fn format_metrics_json(
+  target : BenchTarget,
+  metrics : Map[String, Double],
+) -> String {
+  let obj : Map[String, Json] = Map([])
+  obj["target"] = Json::string(target.name())
+  for key in required_metrics {
+    obj[key] = Json::number(metrics[key])
+  }
+  Json::object(obj).stringify()
+}
+
+///|
+async fn build_cli(target : BenchTarget) -> String {
+  let (pkg, built, copy_name) = match target {
+    Native =>
+      ("apps/cli/native", "mission-control-cli/native", "mission-control-cli")
+    Wasm => ("apps/cli", "mission-control-cli", "mission-control-cli")
+  }
+  let code = @process.run(
+    "moon",
+    ["build", pkg, "--target", target.name(), "--release"],
+    stdout=@stdio.stderr,
+    stderr=@stdio.stderr,
+  )
+  if code != 0 {
+    eprintln("❌ moon build \{pkg} --target \{target.name()} --release failed")
+    ExitCode::Failure.exit()
+  }
+  let leaf = built
+    .rev_split_once("/")
+    .map(parts => parts.1.to_owned())
+    .unwrap_or(built)
+  let src = "_build/\{target.name()}/release/build/moonrockz/\{built}/\{leaf}.\{target.ending()}"
+  @fs.mkdir(artifacts_dir, recursive=true, allow_exist=true)
+  let dst = "\{artifacts_dir}/\{copy_name}.\{target.ending()}"
+  @fs.write_file(dst, @fs.read_file(src).binary(), permission=0o755)
+  @fs.realpath(dst)
+}
+
+///|
+async fn main {
+  let opts = match parse_options(@env.args()[1:]) {
+    Ok(o) => o
+    Err(msg) => {
+      eprintln("❌ \{msg}\n\{usage}")
+      ExitCode::Usage.exit()
+      return
+    }
+  }
+  if !opts.json_only {
+    println("🔨 Building CLI worker binary for \{opts.target.name()}...")
+  }
+  let cli_path = build_cli(opts.target)
+  if !opts.json_only {
+    println(
+      "⏱️ Running server analysis benchmark (\{opts.target.name()}, --release)...",
+    )
+  }
+  let (code, stdout, stderr) = @process.collect_output(
+    "moon",
+    [
+      "test",
+      "pkgs/server",
+      "--target",
+      opts.target.name(),
+      "--release",
+      "-F",
+      "*bench server phases*",
+    ],
+    extra_env={
+      "MISSION_CONTROL_BENCH_SERVER": "1",
+      "MISSION_CONTROL_BENCH_CLI": cli_path,
+    },
+  )
+  let out_text = stdout.text()
+  let err_text = stderr.text()
+  if code != 0 {
+    eprintln("❌ Benchmark run failed (exit \{code})")
+    if !out_text.is_empty() {
+      eprintln(out_text)
+    }
+    if !err_text.is_empty() {
+      eprintln(err_text)
+    }
+    ExitCode::Failure.exit()
+    return
+  }
+  let metrics = match extract_metrics_json(out_text + "\n" + err_text) {
+    Ok(m) => m
+    Err(msg) => {
+      eprintln("❌ \{msg}")
+      if !out_text.is_empty() {
+        eprintln(out_text)
+      }
+      ExitCode::Failure.exit()
+      return
+    }
+  }
+  let json_line = format_metrics_json(opts.target, metrics)
+  if opts.json_only {
+    println(json_line)
+  } else {
+    println("")
+    println("Server Analysis Benchmark (\{opts.target.name()}, release)")
+    println("--------------------------------------------------")
+    for key in required_metrics {
+      println("  \{key}: \{metrics[key].to_int64()} ms")
+    }
+    println("")
+    println(json_line)
+  }
+}
+
+///|
+test "bench-server parses arguments" {
+  assert_eq(parse_options([]), Ok({ target: Native, json_only: false, }))
+  assert_eq(parse_options(["wasm"]), Ok({ target: Wasm, json_only: false, }))
+  assert_eq(
+    parse_options(["native", "--json"]),
+    Ok({ target: Native, json_only: true, }),
+  )
+  assert_true(parse_options(["js"]) is Err(_))
+  assert_true(parse_options(["native", "wasm"]) is Err(_))
+}
+
+///|
+test "bench-server extracts and validates all 10 metrics" {
+  let sample = "noise\nBENCH_SERVER_JSON:{\"stat_walk_ms\":12,\"rule_plan_ms\":34,\"bundle_parse_ms\":56,\"views_ms\":78,\"validate_ms\":9,\"score_ms\":10,\"hub_max_reply_parse_ms\":45,\"warm_board_ms\":14,\"edit_1_doc_ms\":22,\"max_hub_ping_ms\":3}\ndone\n"
+  match extract_metrics_json(sample) {
+    Ok(m) => {
+      assert_eq(m["stat_walk_ms"].to_int64(), 12L)
+      assert_eq(m["hub_max_reply_parse_ms"].to_int64(), 45L)
+      assert_eq(m["max_hub_ping_ms"].to_int64(), 3L)
+    }
+    Err(err) => fail("unexpected error: \{err}")
+  }
+  assert_true(
+    extract_metrics_json("BENCH_SERVER_JSON:{\"stat_walk_ms\":1}") is Err(_),
+  )
+}

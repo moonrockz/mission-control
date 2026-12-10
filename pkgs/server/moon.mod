@@ -25,6 +25,7 @@ import {
   "moonrockz/mission-control-contracts@0.13.0",
   "moonrockz/eventing@0.2.0",
   "moonrockz/eventing-jsonl@0.2.0",
+  "moonrockz/moon-lander-core@0.20.0",
   "moonrockz/moon-lander-config@0.20.0",
   "moonbit-community/proton_contract@0.11.1",
   "moonbit-community/toml@0.5.2",

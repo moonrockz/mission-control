@@ -118,6 +118,8 @@ let record_end : String = "\u{1E}"
 /// A view that is connected to the hub, and what it knows.
 priv struct View {
   ws : @websocket.Conn
+  send_lock : @async.Mutex
+  mut closed : Bool
   /// The last list that the server gave.
   mut projects : Array[@app.Project]?
   /// The number of the events that tell a view to open a project.
@@ -143,9 +145,20 @@ async fn Place::connect_view(self : Place, session : Session) -> View {
     "ws://127.0.0.1:\{session.port}/hub?id=\{id}&access_token=\{session.key}",
     headers={ "Cookie": session.cookie },
   )
-  let view = { ws, projects: None, shown: 0, next_id: 1, replies: Map([]), }
+  let view = {
+    ws,
+    send_lock: @async.Mutex(),
+    closed: false,
+    projects: None,
+    shown: 0,
+    next_id: 1,
+    replies: Map([]),
+  }
   self.group.spawn_bg(no_wait=true, allow_failure=true, () => {
-    defer ws.close()
+    defer {
+      view.closed = true
+      ws.close()
+    }
     for ;; {
       for text in ws.recv().read_all().text().split(record_end) {
         if !text.is_empty() {
@@ -195,28 +208,57 @@ fn View::read(self : View, message : Json) -> Unit raise {
 }
 
 ///|
-/// Sends a call, and does not wait for its reply.
-async fn View::call(self : View, name : String, request : Json) -> Unit {
+/// Sends a call, returns its invocation identifier, and does not wait for its reply.
+async fn View::send_call(self : View, name : String, request : Json) -> String {
+  self.send_lock.acquire()
+  defer self.send_lock.release()
+  let id = self.next_id.to_string()
+  self.next_id += 1
   let message : Json = {
     "type": 1,
-    "invocationId": self.next_id.to_string(),
+    "invocationId": id,
     "target": @app.wire_name(name),
     "arguments": [request],
   }
-  self.next_id += 1
   self.ws.send_text(message.stringify() + record_end)
+  id
+}
+
+///|
+/// Sends a call, and does not wait for its reply.
+async fn View::call(self : View, name : String, request : Json) -> Unit {
+  ignore(self.send_call(name, request))
+}
+
+///|
+/// Sends a call, waits up to `limit_ms` for its reply, and gives the result.
+async fn View::ask_within(
+  self : View,
+  name : String,
+  request : Json,
+  limit_ms : Int32,
+) -> Json {
+  let id = self.send_call(name, request)
+  let end = @async.now() + limit_ms.to_int64()
+  while !self.replies.contains(id) {
+    if self.closed {
+      fail("the view disconnected before the reply to \{name}")
+    }
+    guard @async.now() < end else {
+      fail("the reply to \{name}: not in \{limit_ms} ms")
+    }
+    @async.sleep(20)
+  }
+  match self.replies[id] {
+    Ok(result) => result
+    Err(error) => fail("the server refused \{name}: \{error}")
+  }
 }
 
 ///|
 /// Sends a call, waits for its reply, and gives the result.
 async fn View::ask(self : View, name : String, request : Json) -> Json {
-  let id = self.next_id.to_string()
-  self.call(name, request)
-  wait_until("the reply to \{name}", () => self.replies.contains(id))
-  match self.replies[id] {
-    Ok(result) => result
-    Err(error) => fail("the server refused \{name}: \{error}")
-  }
+  self.ask_within(name, request, wait_limit)
 }
 
 ///|

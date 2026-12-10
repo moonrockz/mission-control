@@ -8,7 +8,7 @@
 /// an extension runs in the process of the program, so a repository of another person does
 /// not give this permit to itself. A program reads it from the configuration of the machine,
 /// and the server gets it from the program that starts it.
-#derive(Eq, Debug)
+#derive(Eq, Hash, Debug)
 pub(all) enum ProjectExtensions {
   /// The machine loads the extensions that a project declares.
   Allow
@@ -94,6 +94,9 @@ pub fn project_extension_step(
 
 ///|
 pub extend ProjectExtensions with Eq::{not_equal, equal}
+
+///|
+pub extend ProjectExtensions with Hash::{hash, hash_combine}
 
 ///|
 pub extend ProjectExtensions with @debug.Debug::{to_repr}
