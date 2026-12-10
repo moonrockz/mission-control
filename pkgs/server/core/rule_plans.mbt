@@ -279,6 +279,23 @@ pub fn should_include_openspec_classifiers(
 }
 
 ///|
+/// True when a bundle rooted at `root_rel` loads with `OpenSpecProfile`, which
+/// derives OpenSpec types from paths such as `specs/<capability>/spec.md`: the
+/// bundle is the `openspec/` tree, or its `index.md` opts into the built-in
+/// `openspec` profile. Other bundles keep their documents untyped, so a Spec
+/// Kit `specs/001-feature/spec.md` under a workspace-root bundle is not an
+/// OpenSpec specification.
+pub fn bundle_uses_openspec_profile(
+  root_rel : String,
+  bundle : @okf.Bundle,
+) -> Bool {
+  root_rel == "openspec" ||
+  @packs.KbSettings::of_bundle(bundle).0.uses
+  .iter()
+  .any(u => u is Builtin(OpenSpec))
+}
+
+///|
 /// Returns the ordered classifiers of a rule plan for passing into `ViewContext`
 /// (with `classifier_mode=PlanOrdered`), preserving the plan's exact TIER-4
 /// order between `OpenSpecProfile` and `PolicyRoot`/bundle pack classifiers.

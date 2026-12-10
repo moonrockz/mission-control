@@ -45,6 +45,8 @@ pub fn builtin_agent_actions() -> Array[@app.AgentActionDescriptorDto]
 
 pub fn bundle_location_key(String) -> String
 
+pub fn bundle_uses_openspec_profile(String, @okf.Bundle) -> Bool
+
 pub fn candidate_plan(FolderPath, RunsBase) -> Array[Inquiry[Result[CandidateFact, RunsUnavailable]]]
 
 pub fn change_result_to_wire(@packs.ChangeResult) -> @app.WireChangeResult
