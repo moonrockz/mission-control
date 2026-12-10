@@ -38,8 +38,12 @@ The native and wasm file system stores SHALL leave out of a listing each entry w
 - **THEN** the listing has only `docs`
 
 #### Scenario: Same listing on each system
-- **WHEN** a caller lists the same Git checkout on Linux, macOS and Windows
-- **THEN** the three listings have the same names
+- **WHEN** a caller lists a directory with `docs`, `notes.md`, `.claude` and `.env`, none with the attribute "hidden", on Linux, on macOS and on Windows
+- **THEN** each of the three listings has only `docs` and `notes.md`
+
+#### Scenario: Hidden attribute on Windows
+- **WHEN** a caller lists a directory on Windows that has `docs` and `desktop.ini` with the attribute "hidden"
+- **THEN** the listing has only `docs`
 
 ### Requirement: Machine store
 The library SHALL ship a file system store of the whole machine for the native and wasm targets, with a layout that the caller gives. WHERE the layout is a root `/`, the machine store SHALL read a store path as the names below `/`. WHERE the layout is Windows drives, the machine store SHALL read the first name of a store path as the drive, such as `C:`, and the other names as the names below the root of that drive.

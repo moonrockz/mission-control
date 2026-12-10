@@ -17,6 +17,13 @@ WHERE the command runs on Windows, the command SHALL read the targets and the pa
 - **WHEN** the permit is `allow`, `C:\code\mission-control.toml` declares `team-checks` with the file `extensions/team_checks.wasm`, and a user runs `mission-control kb rules test rules\notes.yaml` on Windows in `C:\code`
 - **THEN** the command reads `C:\code\extensions\team_checks.wasm` for the test case of `release-note-fix-has-ticket`, and reports the test case as passed
 
+### Requirement: Backslash in the paths of packs and fixtures on Linux and macOS
+WHERE the command runs on Linux or macOS, the command SHALL read `\` as a separator between names in each `kb.use` path of a project file and in each fixture path of a pack, as on Windows.
+
+#### Scenario: Pack and fixture with a backslash on Linux
+- **WHEN** `/code/mission-control.toml` has `kb.use = ["rules\notes.yaml"]`, `/code/rules/notes.yaml` has a test case with `fixture: fixtures\open-ticket`, and a user runs `mission-control kb rules test` on Linux in `/code`
+- **THEN** the command tests the pack `/code/rules/notes.yaml`, and runs the test case on `/code/rules/fixtures/open-ticket`
+
 ### Requirement: Paths in the output of the rule commands
 The rule commands SHALL name the file of a pack and the folder of a fixture in the text output in the form of the platform, and in a JSONL record with `/` between names on each system.
 

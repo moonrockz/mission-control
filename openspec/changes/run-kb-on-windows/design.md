@@ -12,6 +12,11 @@ The store and the paths of the command:
 - `@core.FolderPath` (`pkgs/server/core/folder_path.mbt`) is the typed path of the machine that `CODING_STANDARDS.md` section 6 names. It carries its platform. `FolderPath::resolve(text, base)` reads drive paths, `\\?\` paths, shares, a root without a drive (`\a`, on the drive of the base), one pair of double quotes, and `.` and `..`. It refuses `C:a` and device paths with `RelativePath` (`:226`, `:248`, `:255-260`). `contains` and `same_folder` ignore the case of letters on Windows (`:365-383`). It has no public function that gives its root or its names.
 - A store path splits on `/` and `\` on each system (`pkgs/okf/path.mbt:16`), and an entry name cannot contain either (`pkgs/okf/types.mbt:237`). So the store cannot name a file of Linux or macOS whose name has `\`. `FsStore::list` leaves such an entry out (`pkgs/okf/fs/fs.mbt:129-130`).
 - The path of the file of an extension declaration goes through the same text code: `read_extension` joins it to the folder of its configuration file with `store_text`, and treats a text with a drive with `is_windows_drive_path` (`apps/cli/command/extensions.mbt:222-278`, `:69-80`). `check_extension_file` changes it to a path of the system with `to_os_path_str` (`:101-218`). `kb validate` reads these files through `run_extensions` (`:303-344`). Since the merge of `run-extensions-in-rule-tests`, `kb rules test` reads them too: `test_extensions` collects the extension names of the packs with test cases and calls `load_extensions` (`apps/cli/command/rules.mbt:399-421`, `apps/cli/command/extensions.mbt:350-357`). The fixture folder of a test case is `store_text("/" + parent_text(path), fixture)` (`rules.mbt:576`).
+- A path in a committed file (`kb.use`, a fixture of a pack, the file of an extension declaration) becomes a store path, and a store path splits on `\`. So today `kb.use = ["rules\notes.yaml"]` or `fixture: fixtures\open-ticket` works on Linux and macOS.
+- The reasons of a refused or absent extension file contain `shown`, the display text of the file (`apps/cli/command/extensions.mbt:103-185`; `@core.extension_absent_file_reason` at `pkgs/server/core/extensions.mbt:42-44`). `OutsideRoot` contains the absolute real path of the project folder (`extensions.mbt:119`, `:137-183`). These reasons go into the `extension-unavailable` findings, in the text output and in the JSONL records. The JSONL scenario at `tests/launch-acceptance/features/extensions.feature:299` shows the `/` form.
+- `target_keys` compares a `FileTarget` or a `StoreDoc` with the store text of each document as an exact string (`apps/cli/command/validate.mbt:919-930`).
+- `RunPaths` would be private in `apps/cli/command`. `tests/cli-laws` does not import that package, and it runs only on js and native, because its schema law reads files with `moonbitlang/x/fs` (`tests/cli-laws/moon.pkg`).
+- The adversarial review saw two faults of the scratch build on Windows. `kb validate b b.` reported a bad file two times, because Win32 opens `b.` as `b`. A path longer than 260 characters gave "does not exist", although the path exists.
 
 Code that the merge of `main` added, and that this change does not touch:
 
@@ -42,6 +47,7 @@ The output:
 The tests:
 
 - The in-memory host of the unit tests and of `tests/cli-acceptance` has the platform `Linux` and the working folder `/w` (`apps/cli/command/command_test.mbt:3-30`, `tests/cli-acceptance/world_wbtest.mbt:450-460`).
+- The launch suite changes each `\` to `/` in the output before a step compares it (`Place::plain`, `tests/launch-acceptance/place_wbtest.mbt:308-311`). So no step of the suite can see the `\` of the text form today.
 - The launch scenarios skip the tag `@unix` on Windows (`tests/launch-acceptance/acceptance_wbtest.mbt:19-30`). Each scenario with a `kb` command has `@unix` (`tests/launch-acceptance/features/extensions.feature:31-32`, `:131`, `:197`, `:252`, `:310`), and the change `run-extensions-in-rule-tests` added three more for `kb rules test` (`:483`, `:537`, `:601`). Each of these has a comment that says that the `kb` commands do not run on Windows yet (`:31`, `:128`, `:251`, `:482`).
 - The Release workflow runs the real extension module only with the programs for Linux and macOS (`.github/workflows/release.yml:283-320`, `:365-385`).
 
@@ -71,33 +77,40 @@ PS C:\Users\ana\.t3\worktrees\shop> mission-control kb validate docs\releases\1.
 
 ### PATH-1. A user path is a `FolderPath`
 
-Each `kb` command reads each path text with one function, and gets a `@core.FolderPath`:
+Each `kb` command reads each path text with one of two functions, and gets a `@core.FolderPath`. The types are public, in a new pure package `apps/cli/paths` (`moonrockz/mission-control-cli/paths`) that builds on the four targets and imports only `pkgs/server/core`, `moonrockz/okf` and `moonrockz/okf/provider`:
 
 ```moonbit
 /// The paths of one run of a `kb` command.
-priv struct RunPaths {
+pub struct RunPaths {
   /// The working folder, with the platform of the host.
   working : @core.FolderPath
 }
 
-priv suberror PathRefused {
+pub(all) suberror PathRefused {
   DriveRelative(String)   // `C:x`
   NetworkPath(String)     // `\\server\share\x`, `\\?\UNC\...`, also as the working folder
   NotAPath(String)        // a device path such as `\\.\x`, or an empty text
-  BackslashInName(String) // Linux and macOS: `notes\old`
+  BackslashInName(String) // Linux and macOS, a path of the command line only: `notes\old`
 }
 
-fn RunPaths::of_host(host : Host) -> RunPaths raise PathRefused
-fn RunPaths::resolve(self : RunPaths, text : String) -> @core.FolderPath raise PathRefused
-fn RunPaths::store_dir(self : RunPaths, path : @core.FolderPath) -> @okf.StoreDir raise PathRefused
-fn RunPaths::folder_of(self : RunPaths, dir : @okf.StoreDir) -> @core.FolderPath
-fn RunPaths::shown(self : RunPaths, path : @core.FolderPath) -> String  // text form (OUT-1)
-fn RunPaths::written(self : RunPaths, path : @core.FolderPath) -> String  // JSONL form (OUT-1)
+pub fn RunPaths::RunPaths(working : String, platform : @core.Platform) -> RunPaths raise PathRefused
+pub fn RunPaths::resolve(self : RunPaths, text : String) -> @core.FolderPath raise PathRefused
+pub fn RunPaths::resolve_in_file(self : RunPaths, text : String, file : @core.FolderPath) -> @core.FolderPath raise PathRefused
+pub fn RunPaths::store_dir(self : RunPaths, path : @core.FolderPath) -> @okf.StoreDir raise PathRefused
+pub fn RunPaths::folder_of(self : RunPaths, dir : @okf.StoreDir) -> @core.FolderPath
+pub fn RunPaths::shown(self : RunPaths, path : @core.FolderPath) -> String  // text form (OUT-1)
+pub fn RunPaths::written(self : RunPaths, path : @core.FolderPath) -> String  // JSONL form (OUT-1)
 ```
 
-`RunPaths::of_host` parses `host.working_dir` with the platform of the host (`host_core_platform`, `apps/cli/command/validate.mbt:249`). `resolve` calls `FolderPath::resolve(text, working)`. The paths of a configuration file (`@config` locations), of `kb.use`, of a fixture and of an extension declaration go through the same function, with the folder of their file as the base.
+`apps/cli/command` makes a `RunPaths` from `host.working_dir` and the platform of the host (`host_core_platform`, `apps/cli/command/validate.mbt:249`).
+
+`resolve` reads a path of the command line with `FolderPath::resolve(text, working)`. On Windows it first removes the dots and spaces at the end of each name, as Win32 does when it opens a path, so `b.` and `b` are one folder (OUT-3).
+
+`resolve_in_file` reads a path of a committed file: a configuration file (`@config` locations), `kb.use`, a fixture of a pack, or the file of an extension declaration. It splits the text on `/` and `\` on each system, as a store path does, and resolves the names below the folder of `file`. A path with a drive or a root is resolved with the platform of the host. So a committed `rules\notes.yaml` works on Linux, macOS and Windows, as it does today on Linux and macOS (see Context). The refusals of PATH-2 apply to it, except `BackslashInName`.
 
 In the example, `docs\releases\1.4.md` gives `C:\Users\ana\.t3\worktrees\shop\docs\releases\1.4.md`, and `D:\kb` gives `D:\kb`.
+
+The package is public so that `tests/cli-laws` can state the laws of TEST-1 on it. `pkgs/server/core` is not its home. `FolderPath`, `FolderVolume`, `volume` and `names` are domain types that the server can share, and they go there. But `RunPaths` maps a path to a store path of the machine store (PATH-3), which needs `okf/provider`, and its refusals are the rules of the `kb` commands, not of the server. Whitebox laws in `apps/cli/command` were also possible. Rejected: the laws suites of the repository are in `tests/`, and a pure package keeps the path rules apart from the commands that call them. The campaign driver left this choice to the author for review finding F3.
 
 `store_text`, `display_path`, `parent_text`, `within`, `is_windows_drive_path`, `to_os_path_str` and `to_file_tree_path` go away. A parent is `FolderPath::parent`, and "below" is `FolderPath::contains`. `to_file_tree_path` becomes `@config.FileTreePath::from_native(path.to_string(), platform)`.
 
@@ -133,8 +146,11 @@ Alternatives:
 | `C:x` | refused, `DriveRelative`, exit 2 |
 | `\\server\share\x`, `\\?\UNC\server\share\x` | refused, `NetworkPath`, exit 2 |
 | `\\.\x`, `\\\x` | refused, `NotAPath`, exit 2 |
+| `docs.`, `docs ` (dots or spaces at the end of a name) | `docs`, as Win32 opens it |
 
-On Linux and macOS, a name with `\` is refused with `BackslashInName`, exit 2. A store path cannot name it (see Context), and before this change the command read it as two names.
+On Linux and macOS, a name with `\` in a path of the command line is refused with `BackslashInName`, exit 2. A store path cannot name it (see Context), and before this change the command read it as two names. In a committed file, `\` stays a separator on each system (`resolve_in_file`, PATH-1), so a project file that works today keeps working, and a project file works on each system (decision of the campaign driver for review finding F4).
+
+A path that is longer than the limit of Windows (260 characters, with the end character) can exist, but the command cannot open it, because the program does not declare `longPathAware`. When a read fails with `ERROR_PATH_NOT_FOUND` or `ERROR_FILENAME_EXCED_RANGE` and the path has 260 characters or more, the message names the path and the limit, and does not say that the path does not exist. Support of long paths is out of scope (see Risks). This is the decision of the campaign driver for review finding F6.
 
 The messages:
 
@@ -143,6 +159,7 @@ mission-control: the path 'C:acme_retail' has a drive and no '\' after it. Windo
 mission-control: the kb commands do not read a network path yet: '\\fileserver\team\kb'. Map the share to a drive letter, or copy the files to a local folder.
 mission-control: '\\.\x' is not a path of a file or a folder.
 mission-control: the path 'notes\old' has a name with '\', which the kb commands cannot read.
+mission-control: cannot read 'C:\Users\ana\...\a.md': the path has more than 259 characters, which is the limit of Windows for this command.
 ```
 
 A refused target ends the command with the usage exit code 2, as a missing target does. A working folder on a share ends each `kb` command with 1, because the user gave no wrong argument.
@@ -230,6 +247,10 @@ Today the CLI writes `@debug.to_string(e)` of a store error, such as `Failed(Dir
 
 In the example, the command no longer reads the files below `.t3`, `.claude` or `.dev` of the worktree. Before, on Windows it read them with `load_set` and then `discover` left them out.
 
+A profile that names a file whose name starts with `.` never sees that file through a file system store. This is already true on Linux and macOS, and it is now true on Windows also.
+
+The listings of one fixture tree are stated for each system (TEST-1 item 6). The names that start with `.` are out on each system. On Windows, an entry with the attribute "hidden" is also out. On Linux and macOS the attribute does not exist. So a Git checkout, which has no attribute except on `.git`, gives the same names on each system.
+
 Alternatives:
 
 - Only the name rule. Rejected: a Windows folder of a user can have `desktop.ini` or `Thumbs.db` with the attributes "hidden" and "system". The command would read them as assets, and a lock on `Thumbs.db` would fail the load.
@@ -252,7 +273,7 @@ pub(all) enum EntryKind {
 
 `load_set` raises `Failed(FileAt(path), reason)` for each `Unreadable` entry below the loaded folder. It cannot know if the entry is a Markdown file or a folder with Markdown files, so it never skips one. This keeps the requirement "Read failure": a load reports a store error that names the file.
 
-So a walk that needs only one entry, such as `entry_at`, `is_listed` and the search for a bundle above the working folder, works in a folder with such an entry. A load of the folder fails with a message that names the entry. On Windows, `C:\DumpStack.log` no longer stops the listing of `C:\`, and `kb validate C:\` fails with `cannot read 'C:\DumpStack.log': Access is denied.`.
+So a walk that needs only one entry, such as `entry_at` and `is_listed`, works in a folder with such an entry. A load of the folder fails with a message that names the entry, such as `cannot read 'C:\code\docs\locked.md': Access is denied.`. The search for a bundle above the working folder (`enclosing_root`) reads only the `index.md` of each folder and lists no folder above, so the tests of the walk use `entry_at` or a store double with an unreadable entry beside the entry that the walk needs (TEST-1 item 1).
 
 Alternatives:
 
@@ -278,12 +299,14 @@ Alternative: change `discover` to ignore dot names in `under` and above it, so t
 | --- | --- | --- | --- |
 | A message to a person | the form of the platform, `FolderPath::to_string` or the names below the working folder with `FolderPath::separator` | `docs\releases\1.4.md`, `D:\kb\a.md` | `docs/releases/1.4.md`, `/srv/kb/a.md` |
 | The text form of a finding, a rule source, a test result | the same | `docs\releases\1.4.md:3: error ...` | `docs/releases/1.4.md:3: error ...` |
-| A JSONL record of a `kb` command | `/` between names; below the working folder relative; else the absolute path with `/`, such as `D:/kb/a.md` | `docs/releases/1.4.md` | `docs/releases/1.4.md` |
+| Each field of a JSONL record of a `kb` command, also a message or a reason | `/` between names; below the working folder relative; else the absolute path with `/`, such as `D:/kb/a.md` | `docs/releases/1.4.md` | `docs/releases/1.4.md` |
 | A bundle label and a bundle path | not a path of the machine; `/` on each system (OUT-2) | `docs`, `/releases/1.4.md` | the same |
 
 The JSONL form makes a run in the same folder layout write the same records on each system, and a record that `--stdin` reads works on each system. The text form is what a Windows user can paste into Explorer or PowerShell. The tutorial suite of `add-user-and-integrator-tutorials` changes `\` to `/` in the actual output on Windows (its MARK-3), so its expected output works with this text form.
 
 The CLI keeps the typed path until it writes the line. `RuleRecord.source`, `TestRecord.pack` and `TestRecord.fixture` get the JSONL form in a record and the text form in the text line. A `project` record keeps its path of the platform (out of scope).
+
+A message or a reason that names a path is part of the record, so it follows the same rule (decision of the campaign driver for review finding F1). The CLI builds such a reason from typed paths, and renders it for each output form: the text form with `shown`, the JSONL form with `written`. This applies to the reasons of a refused or absent extension file and to each other reason with a path that a `kb` command writes. A reason of `OutsideRoot` names the project folder in the same way, relative to the working folder when it is below it. No JSONL record of a `kb` command names an absolute root of the host that is not a target of the run. So the record of an absent extension file on Windows is equal to the record on Linux. This closes the part of issue #152 (absolute host paths in reasons) that is in the CLI. The server part of #152 is out of scope.
 
 Alternative: `/` in the text form also. Rejected: a Windows user sees paths that no tool of the system gives, and a message such as `cannot read 'C:/Users/...'` does not look like the path that the user typed.
 
@@ -302,38 +325,54 @@ Alternatives:
 
 On Windows, `C:\Code\Docs` and `c:\code\docs` are one folder. The CLI keeps the roots of the bundles in a map by `FolderPath::canonical_key`, and checks "below" with `FolderPath::contains`, which ignores the case of letters on Windows. The label and the messages use the first spelling that the command met. On Linux and macOS the comparison stays exact, as today.
 
+A file target follows the same rule. `target_keys` (`validate.mbt:919-930`) compares a `FileTarget` and a `StoreDoc` with `FolderPath::same_folder` on the typed path of each document, and not with the exact store text. Today `kb validate B/other.md b/bad.md` on Windows never validates `bad.md`, and reports no missing target: a pass that is not true. A failing scenario comes first (task 4.3).
+
+`RunPaths::resolve` removes the dots and spaces at the end of a name on Windows (PATH-1), so `b.` and `b` are one folder. Other aliases of one folder are not made equal: a short 8.3 name such as `PROGRA~1`, a junction and a drive of `subst`. This is the same as a symbolic link on Linux and macOS today. Such an alias can make a bundle load two times (decision of the campaign driver for review finding F5).
+
 ### TEST-1. Tests
 
 Each rule that differs on Windows is a pure function with the platform as a value, so its unit test and its law run on each machine:
 
-1. Unit tests in `apps/cli/command` with an in-memory host whose platform is Windows and whose working folder is `C:\w`. The store paths start with `C:/w/`. They cover each row of the table of PATH-2, the dot folder, the label `D/kb` and its read back, two spellings, an unreadable entry in a `MemoryStore` double, and each form of OUT-1. The tests that state the refusal (`apps/cli/command/command_test.mbt:166-173`, `apps/cli/command/launch_test.mbt:1185-1190`) change to tests that the commands run.
+1. Unit tests in `apps/cli/command` with an in-memory host whose platform is Windows and whose working folder is `C:\w`. The store paths start with `C:/w/`. They cover each row of the table of PATH-2, the dot folder, the label `D/kb` and its read back, two spellings of a folder and of a file target, a name with a dot at the end, an unreadable entry in a `MemoryStore` double (with `entry_at` of an entry beside it), each form of OUT-1, and the reason of an absent extension file in both forms. The tests that state the refusal (`apps/cli/command/command_test.mbt:166-173`, `apps/cli/command/launch_test.mbt:1185-1190`) change to tests that the commands run.
 2. Unit tests in `pkgs/server/core` for `FolderPath::volume`, `FolderPath::names` and `DriveRelative`, and in `pkgs/okf/provider` for `MachineLayout::split` with both layouts.
-3. Laws in `tests/cli-laws`, with generated paths for each platform: `folder_of(store_dir(p)) == p` for each path with a drive or `/`; `store_dir(folder_of(d)) == d` for each store path with a drive on Windows; `resolve(shown(p), working)` is the same folder as `p`; `resolve(written(p), working)` is the same folder as `p`; on Linux and macOS a name with `\` is refused and never split; each label of OUT-2 reads back to its folder.
+3. Laws in a new package `tests/cli-laws/paths`, which imports `apps/cli/paths` and no file system package, so it runs on the four targets (the package `tests/cli-laws` stays on js and native). With generated paths for each platform: `folder_of(store_dir(p)) == p` for each path with a drive or `/`; `store_dir(folder_of(d)) == d` for each store path with a drive on Windows; `resolve(shown(p), working)` is the same folder as `p`; `resolve(written(p), working)` is the same folder as `p`; on Linux and macOS a name with `\` on the command line is refused and never split; `resolve_in_file` with `\` gives the same folder as with `/` on each platform; on Windows `resolve` of a name with dots or spaces at the end gives the folder without them; each label of OUT-2 reads back to its folder.
 4. The law of DOT-1 in `tests/okf-laws`.
 5. A new feature `tests/cli-acceptance/features/windows.feature` with a step `Given the command runs on Windows in "C:\w"`, which gives the in-memory world the platform Windows and puts its files below `C:/w`. It has a scenario for each scenario of the ADDED requirements of `cli/kb-validate` and `cli/kb-rules`. It runs on each CI machine, because the host is in memory.
-6. `pkgs/okf/fs` tests of `MachineStore` on the real layout of the machine: the conformance tests with a temporary folder as the prefix, a dot folder without the attribute "hidden" on Windows, an unreadable entry (`chmod 0444` on a folder on Linux and macOS, `icacls /deny` on Windows), and on Windows a link to another drive when the machine has one. A new step of `.github/workflows/smoke-tests.yml` runs them with `--target native` on Windows.
-7. The launch scenarios: `@unix` and the comment "do not run on Windows yet" go away from each scenario with a `kb` command in `tests/launch-acceptance/features/extensions.feature`, also from the three scenarios of `kb rules test` that `run-extensions-in-rule-tests` added. The scenarios with `@native_form` or `@wasm_form` keep that tag. New scenarios with the real command: a worktree below a dot folder (each system), a drive path with `\` and the text form `docs\...` (`@windows`), a network path that the command refuses (`@windows`). The smoke tests run them on Windows in the native and the wasm forms.
+6. `pkgs/okf/fs` tests of `MachineStore` on the real layout of the machine: the conformance tests with a temporary folder as the prefix; a fixture tree with a dot folder, a dot file, and on Windows an entry with the attribute "hidden", whose expected listing the test states for each system; an unreadable entry (`chmod 0444` on a folder on Linux and macOS, `icacls /deny` on Windows). A link on Windows is a junction, made by a test helper that runs `mklink /J` in a process with no window (`CreateNoWindow`), because a symbolic link needs a privilege that a developer machine often does not have. The test follows a junction to a folder outside the temporary folder, and to another drive when the machine has one. A new step of `.github/workflows/smoke-tests.yml` runs them with `--target native` on Windows.
+7. The launch scenarios: `@unix` and the comment "do not run on Windows yet" go away from each scenario with a `kb` command in `tests/launch-acceptance/features/extensions.feature`, also from the three scenarios of `kb rules test` that `run-extensions-in-rule-tests` added. The scenarios with `@native_form` or `@wasm_form` keep that tag. New scenarios with the real command: a worktree below a dot folder (each system), a drive path with `\` and the text form `docs\...` (`@windows`), a network path that the command refuses (`@windows`). `Place::plain` changes `\` to `/` (see Context), so the scenario of the text form needs a new step that compares the raw output, such as `Then the raw standard output has the line "docs\releases\1.4.md:3: ..."`. The smoke tests run them on Windows in the native and the wasm forms.
 8. The Release workflow sets `extension: true` for `windows-x64` and `windows-arm64`, and runs `mission-control.exe` in the step of the real module.
-9. A run of each `kb` command on this Windows ARM64 machine, by hand, in the native and the wasm forms, recorded in issue #106 (task - `run-extensions-in-rule-tests` is in the integration branch (`547882a4`), and this branch has it. This change rewrites the code of `kb rules test` that it added: the fixture folder of a test case (`rules.mbt:576`) and the read of the extension files through `load_extensions` (PATH-1). This change removes `@unix` from its three launch scenarios, so its `kb rules test` runs on Windows.
+9. A run of each `kb` command on this Windows ARM64 machine, by hand, in the native and the wasm forms, recorded in issue #106 (task 7.2).
+
+A test that must fail first fails for the right reason only when its package compiles. So each failing-first task of `tasks.md` first adds the new types and functions as stubs that raise or return a wrong value, such as `RunPaths::resolve` that always raises `NotAPath`, and the next task replaces the stubs.
+
+### ORDER-1. Order with the other changes of wave C
+
+```mermaid
+flowchart LR
+    A[run-extensions-in-rule-tests] --> B[run-kb-on-windows]
+    B --> C[add-user-and-integrator-tutorials]
+```
+
+- `run-extensions-in-rule-tests` is in the integration branch (`547882a4`), and this branch has it. This change rewrites the code of `kb rules test` that it added: the fixture folder of a test case (`rules.mbt:576`) and the read of the extension files through `load_extensions` (PATH-1). This change removes `@unix` from its three launch scenarios, so its `kb rules test` runs on Windows.
 - `add-user-and-integrator-tutorials` (branch `wave-c/tutorials`) lands after this change and depends on it. Its design and requirements already say that each tutorial runs on Linux, macOS and Windows with no skip. Its suite refuses a temporary folder below a dot folder until this change merges (its SUITE-2), and its task 5.7 and its run of each chain on Windows wait for this change. It depends on four parts of this change: the refusal goes away (PATH-1), a path with `/` works on Windows (PATH-2), a bundle below a dot folder is found (DOT-1), and the text form on Windows differs from the text form on Linux only in `\` (OUT-1), which its comparison changes to `/` (its MARK-3). This change does not run the tutorials, because they are not in the integration branch yet. A bullet of the workflow follow-up of [tasks.md](tasks.md) tells its author when this change is in the integration branch.
-ement "Tutorials on Windows" and the first section of each tutorial, and adds the PowerShell forms that its MARK-2 needs. When it lands first, this change must make each tutorial pass on Windows.
 
 ## Risks / Trade-offs
 
 | Risk | Mitigation |
 | --- | --- |
 | The wasm form of the command on Windows reads paths through `moonrun`, which no test ran with a drive path (a guess that it works as the native form). | The launch scenarios run the wasm form on Windows (TEST-1 item 7), and task 7.2 runs each command in the wasm form. |
-| A link to another drive was never tested in CI. A GitHub Windows runner has `C:` and `D:` (a guess for each runner image). | The `pkgs/okf/fs` test makes the link when a second drive exists, and reports a skip with the reason on a machine with one drive. Task 7.2 uses `subst` to make a second drive on this machine. |
+| A link to another drive was never tested in CI. A GitHub Windows runner has `C:` and `D:` (a guess for each runner image). | The `pkgs/okf/fs` test makes a junction to a folder outside its temporary folder on each Windows machine, and a junction to a second drive when one exists, and reports a skip with the reason on a machine with one drive. A drive of `subst` proves nothing here: the real path of a file on it is on `C:`. |
 | `EntryKind::Unreadable` breaks code outside this repository that matches each kind. | The proposal marks it as breaking. The modules are before 1.0 and share one version. |
-| A new case `DriveRelative` of `FolderPathError` changes the case that `resolve` raises for `C:a`. | Task 2.2 finds each match on `RelativePath` in the server and the CLI and keeps its behavior. |
+| A new case `DriveRelative` of `FolderPathError` changes the case that `resolve` raises for `C:a`. | Task 2.2 changes each exhaustive match of `FolderPathError` and keeps its behavior for `C:a`: `apps/desktop/arguments.mbt:166-167`, `pkgs/server/files.mbt:200-206`, `pkgs/server/core/project_file.mbt:355`, `pkgs/server/core/project_ref.mbt:6` and `:100`. The tests that expect `RelativePath("C:a")` change (`pkgs/server/core/core_test.mbt:264`, `:411`). |
+| A path of 260 characters or more fails on Windows, because the program does not declare `longPathAware`. | The message names the limit (PATH-2). Support of long paths is a later change. |
 | The text form on Windows has `\`, so a test that compares the text output must know the platform. | The text form comes from `FolderPath::separator`, and the tests give the platform as a value. The JSONL form is the same on each system. |
-| A project file with `\` in `kb.use` works on Windows and fails on Linux. | Out of scope. The guide says to use `/` in a project file. |
+| A committed `\` in `kb.use`, a fixture or an extension declaration stops working on Linux and macOS if it is read as a name. | `resolve_in_file` keeps `\` as a separator in a committed file on each system (PATH-1). Only a path of the command line is refused. The guide still says to use `/`. |
 | A text output on Windows that differs from Linux in more than `\`, such as an absolute path `C:\...`, fails a tutorial of `add-user-and-integrator-tutorials` on Windows. | The tutorials run in a temporary folder and show paths below it, which OUT-1 gives as relative paths. Task 4.3 checks that the text form of each `kb` output below the working folder differs from Linux only in `\`. |
 | The CLI reads no files of dot folders on Windows after LIST-1. A user who keeps a bundle in a dot folder below the search loses it on Windows. | This was already the rule of `discover` on each system, so no bundle in such a folder was ever validated. |
 
 ## Migration Plan
 
-No migration of data. A user on Windows can run the `kb` commands after the release. A user on Linux or macOS sees three changes: a bundle below a dot folder is found, a target with `\` in a name is refused with a message, and a message of a store error has the path in place of a debug text. Code that uses `moonrockz/okf` and matches `EntryKind` adds the case `Unreadable`.
+No migration of data. A user on Windows can run the `kb` commands after the release. A user on Linux or macOS sees four changes: a bundle below a dot folder is found, a target on the command line with `\` in a name is refused with a message, a message of a store error has the path in place of a debug text, and a JSONL reason with a path has the relative `/` form. A project file with `\` in a path keeps working on each system, so no project file changes. A script that passed a target with `\` on Linux, which the command read as two names, must use `/`. Code that uses `moonrockz/okf` and matches `EntryKind` adds the case `Unreadable`.
 
 ## Open Questions
 

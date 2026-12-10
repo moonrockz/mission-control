@@ -40,11 +40,22 @@ IF the working folder of a `kb` command on Windows is a network path, THEN the c
 - **THEN** the command prints the message that names `\\fileserver\team\kb`, and exits with 1
 
 ### Requirement: Backslash in a name on Linux and macOS
-IF the command runs on Linux or macOS, and a target has a name that contains `\`, THEN the command SHALL print a message that names the path and says that the `kb` commands cannot read a name with `\`, and SHALL exit with 2.
+IF the command runs on Linux or macOS, and a target on the command line has a name that contains `\`, THEN the command SHALL print a message that names the path and says that the `kb` commands cannot read a name with `\`, and SHALL exit with 2.
 
 #### Scenario: Name with a backslash
 - **WHEN** a user runs `mission-control kb validate 'notes\old'` on Linux
 - **THEN** the command prints a message that names `notes\old`, reads no file of `notes` or `old`, and exits with 2
+
+### Requirement: Backslash in a path of a project file
+WHEN the command reads a path from a committed file, such as the file of an extension declaration in a project file, the command SHALL read `\` and `/` as separators between names on each system.
+
+#### Scenario: Extension file with a backslash on Linux
+- **WHEN** the permit is `allow`, `/code/mission-control.toml` declares `team-checks` with the file `extensions\team_checks.wasm`, and a user runs `mission-control kb validate docs` on Linux in `/code`
+- **THEN** the command reads `/code/extensions/team_checks.wasm` for the rules of `team-checks`
+
+#### Scenario: Extension file with a backslash on Windows
+- **WHEN** the permit is `allow`, `C:\code\mission-control.toml` declares `team-checks` with the file `extensions\team_checks.wasm`, and a user runs `mission-control kb validate docs` on Windows in `C:\code`
+- **THEN** the command reads `C:\code\extensions\team_checks.wasm` for the rules of `team-checks`
 
 ### Requirement: Bundles below a folder whose name starts with a dot
 WHEN the command looks for bundles at, above or below a folder, the command SHALL find a bundle whose path has a name that starts with `.` above the folder of the search. It SHALL ignore a name that starts with `.` only below the folder of the search.
@@ -69,22 +80,26 @@ WHERE the command runs on Windows, the label of a bundle outside the working fol
 - **THEN** the target set is `/a.md` of the bundle at `D:\kb`
 
 ### Requirement: One folder with two spellings on Windows
-WHERE the command runs on Windows, the command SHALL treat two paths that differ only in the case of letters as one folder or one file, and SHALL load and report each bundle one time.
+WHERE the command runs on Windows, the command SHALL treat two paths that differ only in the case of letters, or in dots and spaces at the end of a name, as one folder or one file, and SHALL load and report each bundle and each file target one time.
 
 #### Scenario: Two spellings of one bundle
 - **WHEN** a user runs `mission-control kb validate C:\Code\Docs c:\code\docs` on Windows, and the folder is a bundle with one finding
 - **THEN** the command reports the finding one time
 
+#### Scenario: Two spellings in two file targets
+- **WHEN** a user runs `mission-control kb validate B\other.md b\bad.md` on Windows in `C:\code`, `C:\code\b` is a bundle, and `bad.md` has one finding
+- **THEN** the command reports the finding of `bad.md`, and exits with 1
+
+#### Scenario: Name with a dot at the end
+- **WHEN** a user runs `mission-control kb validate b b.` on Windows in `C:\code`, and `C:\code\b` is a bundle with one finding
+- **THEN** the command reports the finding one time
+
 ### Requirement: Entry that the command cannot read
-IF a folder that the command loads has an entry that the command cannot read, THEN the command SHALL print a message that names the path of the entry in the form of the platform and the reason that the system gave, and SHALL exit with 1. The command SHALL still look up a single file or folder in a folder that has such an entry.
+IF a folder that the command loads has an entry that the command cannot read, THEN the command SHALL print a message that names the path of the entry in the form of the platform and the reason that the system gave, and SHALL exit with 1. The command SHALL still find a folder that has such an entry as a folder.
 
 #### Scenario: Locked entry in a bundle
 - **WHEN** `C:\code\docs\locked.md` cannot be opened ("Access is denied"), and a user runs `mission-control kb validate docs` on Windows in `C:\code`
-- **THEN** the command prints a message that names `C:\code\docs\locked.md` and the reason `Access is denied`, and exits with 1
-
-#### Scenario: Other entry of the same folder
-- **WHEN** `C:\DumpStack.log` cannot be read, and a user runs `mission-control kb validate` on Windows in `C:\code`
-- **THEN** the search for a bundle above `C:\code` does not fail because of `C:\DumpStack.log`
+- **THEN** the command prints a message that names `C:\code\docs\locked.md` and the reason `Access is denied`, does not say that `C:\code\docs` does not exist, and exits with 1
 
 ### Requirement: Paths in the messages and the text output
 The `kb` commands SHALL name each path of the machine in a message and in the text output in the form of the platform: relative to the working folder with the separator of the platform when the path is below it, and else absolute. A message SHALL name the path that the command read, with its drive or root.
@@ -97,13 +112,21 @@ The `kb` commands SHALL name each path of the machine in a message and in the te
 - **WHEN** a user runs `mission-control kb validate C:\Users\ana\empty` on Windows, and no bundle is at or above the folder
 - **THEN** the message names `C:\Users\ana\empty`
 
+#### Scenario: Path longer than the limit of Windows
+- **WHEN** a user runs `mission-control kb validate` with a target of 300 characters on Windows, and the target exists
+- **THEN** the message names the target and the limit of 260 characters, and does not say that the target does not exist
+
 #### Scenario: Missing bundle on Linux
 - **WHEN** a user runs `mission-control kb validate /srv/empty` on Linux in `/home/ana`, and no bundle is at or above the folder
 - **THEN** the message names `/srv/empty`
 
 ### Requirement: Paths in the JSONL records of the knowledge commands
-The `kb` commands SHALL write each path in a JSONL record with `/` between names on each system. WHEN two runs on two systems have the same folders below the working folder, the records SHALL be equal.
+The `kb` commands SHALL write each path in each field of a JSONL record, also in a message or a reason, with `/` between names on each system, and SHALL name no absolute folder of the host that is not a target. WHEN two runs on two systems have the same folders below the working folder, the records SHALL be equal.
 
 #### Scenario: Same records on Windows and Linux
 - **WHEN** a user runs `mission-control kb validate docs --format jsonl` in a copy of the same project on Windows and on Linux
 - **THEN** the two outputs are equal
+
+#### Scenario: Absent extension file on Windows
+- **WHEN** the permit is `allow`, the project file declares `team-checks` with the file `extensions/absent.wasm`, which does not exist, and a user runs `mission-control kb validate docs --format jsonl` on Windows in `C:\code` and on Linux in `/code`
+- **THEN** the `extension-unavailable` finding of the run on Windows names `extensions/absent.wasm`, and is equal to the finding of the run on Linux
