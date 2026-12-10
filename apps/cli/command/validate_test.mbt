@@ -631,3 +631,51 @@ async test "review fix: broken policy-root pack with 128 pre-counted Rego classi
   assert_true(f.contains("rule-pack-invalid rules/broken.yaml"))
   assert_true(f.contains("check-good-tag /a.md"))
 }
+
+///|
+async test "Task 5.1: kb validate --use product catches missing charter and allows standalone component without --strict" {
+  let missing_charter_files = [
+    (
+      "w/kb/billing/index.md", "---\nokf_version: \"0.3\"\ntitle: Billing\n---\n* [Billing](/product.md) - Billing product\n",
+    ),
+    (
+      "w/kb/billing/product.md", "---\ntype: Product\ntitle: Billing\ndescription: Billing product\n---\n# Billing\n",
+    ),
+  ]
+  let fail_outcome = run(
+    ["kb", "validate", "kb/billing", "--use", "product", "--format", "jsonl"],
+    files=missing_charter_files,
+  )
+  assert_eq(fail_outcome.exit.to_int(), 1)
+  assert_true(
+    records(fail_outcome)
+    .iter()
+    .any(r => {
+      r is Finding({ rule, severity: Error, .. }) &&
+      rule.to_string() == "product-missing-charter"
+    }),
+  )
+  let standalone_files = [
+    (
+      "w/kb/payments-api/index.md", "---\nokf_version: \"0.3\"\ntitle: Payments API\n---\n* [API](/component.md) - API\n",
+    ),
+    (
+      "w/kb/payments-api/component.md", "---\ntype: Component\ntitle: API\ndescription: API\n---\n## Charter\n\nHandles payments.\n",
+    ),
+  ]
+  let pass_outcome = run(
+    [
+      "kb", "validate", "kb/payments-api", "--use", "product", "--format", "jsonl",
+    ],
+    files=standalone_files,
+  )
+  assert_eq(pass_outcome.exit.to_int(), 0)
+  assert_true(
+    records(pass_outcome)
+    .iter()
+    .any(r => {
+      r is Finding({ rule, severity: Warning, .. }) &&
+      rule.to_string() == "component-missing-product"
+    }),
+  )
+}

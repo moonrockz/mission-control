@@ -135,6 +135,7 @@ fn options_of(
         ],
       )
     Run(List) => ("[PROJECT]", [instance, format])
+    Product(List) => ("[PROJECT]", [instance, format])
     Web =>
       (
         "[FOLDER]",

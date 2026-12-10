@@ -4,7 +4,7 @@
 // (`run_analysis_worker`) (BND-1, IPC-1, CACHE-1, CACHE-2).
 
 ///|
-/// Boundary trait separating hub RPC handlers from the 7 workspace-scaling
+/// Boundary trait separating hub RPC handlers from the 8 workspace-scaling
 /// analysis RPCs (BND-1, P1-1, P2-1).
 priv trait AnalysisExecutor {
   async fn list_workspace_intent(Self, @app.WorkspaceRef) -> @app.WorkspaceIntent raise Refusal
@@ -14,6 +14,7 @@ priv trait AnalysisExecutor {
   async fn read_resource_view(Self, @app.ReadResourceView) -> @app.ResourceViewReply raise Refusal
   async fn read_rule_plan(Self, @app.ReadRulePlan) -> @app.WireRulePlanReply raise Refusal
   async fn list_workspace_knowledge(Self, @app.WorkspaceRef) -> @app.WorkspaceKnowledge raise Refusal
+  async fn list_products(Self, @app.WorkspaceRef) -> @app.WorkspaceProducts raise Refusal
 }
 
 ///|
@@ -218,6 +219,104 @@ async fn exec_list_workspace_knowledge(
   answer(
     @core.inspect_workspace_knowledge(workspace, ws_root, composed),
     rt.machine,
+  )
+}
+
+///|
+/// Runs `list_products` against a resolved workspace root inside the analysis
+/// boundary.
+async fn exec_list_products(
+  rt : AnalysisRuntime,
+  workspace : @app.WorkspaceId,
+  ws_root : @core.FolderPath,
+) -> @app.WorkspaceProducts noraise {
+  let cfg = answer(
+    @core.load_workspace_mounts(Some(workspace), Some(ws_root), rt.host_env),
+    rt.machine,
+  )
+  let composed = answer(
+    @core.compose_workspace_sources(
+      workspace,
+      ws_root,
+      rt.source_adapters,
+      rt.mount_providers,
+      cfg.mounts,
+      cfg.problems,
+      plan=cfg.plan,
+    ),
+    rt.machine,
+  )
+  answer(
+    @core.inspect_workspace_products(workspace, ws_root, composed),
+    rt.machine,
+  )
+}
+
+///|
+/// Derives the `WorkspaceProducts` report for a resolved workspace root using
+/// `machine` and `host_env` (used by acceptance tests and the `product list`
+/// CLI command).
+pub async fn derive_products(
+  machine : &Machine,
+  ws_root : @core.FolderPath,
+  host_env : @core.HostEnv,
+) -> @app.WorkspaceProducts noraise {
+  let workspace = @core.workspace_id_of(ws_root)
+  let cfg = answer(
+    @core.load_workspace_mounts(Some(workspace), Some(ws_root), host_env),
+    machine,
+  )
+  let composed = answer(
+    @core.compose_workspace_sources(
+      workspace,
+      ws_root,
+      @core.default_source_adapters(),
+      @core.default_mount_providers(),
+      cfg.mounts,
+      cfg.problems,
+      plan=cfg.plan,
+    ),
+    machine,
+  )
+  answer(
+    @core.inspect_workspace_products(workspace, ws_root, composed),
+    machine,
+  )
+}
+
+///|
+/// Derives the `WorkspaceDictionary` for a resolved workspace root using
+/// `machine` and `host_env` (used by acceptance tests).
+pub async fn derive_dictionary(
+  machine : &Machine,
+  ws_root : @core.FolderPath,
+  host_env : @core.HostEnv,
+) -> @app.WorkspaceDictionary noraise {
+  let workspace = @core.workspace_id_of(ws_root)
+  let cfg = answer(
+    @core.load_workspace_mounts(Some(workspace), Some(ws_root), host_env),
+    machine,
+  )
+  let composed = answer(
+    @core.compose_workspace_sources(
+      workspace,
+      ws_root,
+      @core.default_source_adapters(),
+      @core.default_mount_providers(),
+      cfg.mounts,
+      cfg.problems,
+      plan=cfg.plan,
+    ),
+    machine,
+  )
+  answer(
+    @core.inspect_workspace_dictionary(workspace, ws_root, composed, {
+      workspace,
+      items: [],
+      specs: [],
+      diagnostics: [],
+    }),
+    machine,
   )
 }
 
@@ -690,6 +789,10 @@ async fn exec_read_rule_plan(
       hydrate_policy_file_input(pair.0, pair.1, limits, fixture_budget),
     )
   }
+  let test_uses = @core.pack_test_extension_uses(
+    root_file_inputs[:],
+    PolicyRoot,
+  )
   let ordered_bundles = loaded.bundles.copy()
   ordered_bundles.sort_by((a, b) => {
     @core.code_point_compare(
@@ -767,6 +870,35 @@ async fn exec_read_rule_plan(
         file_inputs=b_file_inputs[:],
       ),
     )
+    test_uses.append(
+      @core.pack_test_extension_uses(
+        b_file_inputs[:],
+        BundleLayer(b.bundle.label()),
+      ),
+    )
+  }
+  // A test case of a rule pack runs the pack alone, so it uses each extension that its
+  // pack names, also one of a rule that the configuration turns off. Only a pack with a
+  // test case uses an extension here, and only an admitted pack, whose names the loaded
+  // rule plans keep. The server reads the file of each such extension at most one time
+  // for the request, with the permit and the checks of the file of the other reads
+  // (RUN-7).
+  let admitted : Array[@extension.ExtensionName] = loaded.root_uses
+    .iter()
+    .map(use_ => use_.name)
+    .collect()
+  for b in loaded.bundles {
+    for use_ in loaded.bundle_uses.get(b.root_rel).unwrap_or([]) {
+      admitted.push(use_.name)
+    }
+  }
+  let used = test_uses.filter(use_ => admitted.contains(use_.name))
+  if !used.is_empty() {
+    loaded.extensions.read_used(
+      paths,
+      used[:],
+      on_file_read?=rt.on_policy_file_read,
+    )
   }
   @core.build_workspace_rule_plan(
     workspace=request.workspace.workspace,
@@ -787,6 +919,7 @@ async fn exec_read_rule_plan(
       precomputed_views=shared_views,
       classifier_limits=loaded.limits,
       limits~,
+      test_extensions=loaded.extensions.source(),
     ),
   ) catch {
     err => raise Refusal(err.message())
@@ -895,6 +1028,16 @@ impl AnalysisExecutor for InProcessAnalysisExecutor with fn list_workspace_knowl
   let ws_root = self.app.resolve_workspace_root(target)
   let rt = self.app.in_process_analysis_runtime(target.workspace)
   exec_list_workspace_knowledge(rt, target.workspace, ws_root)
+}
+
+///|
+impl AnalysisExecutor for InProcessAnalysisExecutor with fn list_products(
+  self,
+  target,
+) {
+  let ws_root = self.app.resolve_workspace_root(target)
+  let rt = self.app.in_process_analysis_runtime(target.workspace)
+  exec_list_products(rt, target.workspace, ws_root)
 }
 
 ///|
@@ -1063,6 +1206,15 @@ impl AnalysisExecutor for PooledWorkerExecutor with fn list_workspace_knowledge(
 }
 
 ///|
+impl AnalysisExecutor for PooledWorkerExecutor with fn list_products(
+  self,
+  target,
+) {
+  let json = self.dispatch_raw(target, ListProducts, Batch, target.to_json())
+  decode_worker_ok(json)
+}
+
+///|
 /// Dispatches one decoded `WorkerCallRequest` inside a worker process using
 /// the worker's long-lived `AnalysisCache` (`in_process_yield = false`).
 async fn dispatch_worker_call(
@@ -1127,6 +1279,11 @@ async fn dispatch_worker_call(
       ListWorkspaceKnowledge => {
         let target : @app.WorkspaceRef = @json.from_json(req.payload)
         let res = exec_list_workspace_knowledge(rt, target.workspace, ws_root)
+        Ok(res.to_json())
+      }
+      ListProducts => {
+        let target : @app.WorkspaceRef = @json.from_json(req.payload)
+        let res = exec_list_products(rt, target.workspace, ws_root)
         Ok(res.to_json())
       }
     }

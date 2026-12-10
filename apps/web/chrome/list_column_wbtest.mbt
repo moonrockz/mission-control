@@ -155,8 +155,8 @@ test "scenario Open a project: Intent and Knowledge list the projects" {
 }
 
 ///|
-test "Products, Agents and Process show the name of the item" {
-  for item in [StripItem::Products, StripItem::Agents, StripItem::Process] {
+test "Agents and Process show the name of the item" {
+  for item in [StripItem::Agents, StripItem::Process] {
     let model = apply_msgs(connected_model(), [
       ActionChosen(SelectStripItem(item)),
     ])
@@ -165,6 +165,124 @@ test "Products, Agents and Process show the name of the item" {
     assert_true(html.contains("This view is not ready."))
     assert_false(html.contains("/code/research"))
   }
+}
+
+///|
+test "Products list column shows projects with no open project and Landscape Graph, suites, products, and standalone components when open" {
+  let no_proj = apply_msgs(connected_model(), [
+    ActionChosen(SelectStripItem(Products)),
+  ])
+  let no_proj_html = sidebar_html(no_proj)
+  assert_true(no_proj_html.contains(">Projects<"))
+  assert_true(no_proj_html.contains("/code/research"))
+
+  let ws_id = try! @app.WorkspaceId("urn:mc:ws:w-00000001")
+  let ws : @app.Workspace = {
+    id: ws_id,
+    name: try! @app.WorkspaceName("main"),
+    path: "/code/research",
+    backend: @app.BackendId::folder(),
+    folder: Present,
+    position: Unversioned,
+    opened: None,
+  }
+  let report : @app.ProductsReport = {
+    workspace: ws_id,
+    products: [
+      {
+        kind: Suite,
+        title: "Microsoft Office",
+        description: "",
+        bundle_label: "kb/office",
+        document_path: "/suite.md",
+        access: ReadWrite,
+        lifecycle: Some(Active),
+        owner: None,
+        version: Some("365"),
+        versioning_strategy: None,
+        suite: None,
+        member_products: [
+          {
+            bundle_label: "kb/office",
+            document_path: "/word/product.md",
+            title: "Word",
+          },
+        ],
+        tags: [],
+        repositories: [],
+        attributes: [],
+        charter: Missing,
+        requirements: [],
+        connections: [],
+        components: [],
+        problem_count: 0,
+      },
+      {
+        kind: Product,
+        title: "Word",
+        description: "",
+        bundle_label: "kb/office",
+        document_path: "/word/product.md",
+        access: ReadWrite,
+        lifecycle: Some(Active),
+        owner: None,
+        version: Some("2024"),
+        versioning_strategy: None,
+        suite: Some({
+          bundle_label: "kb/office",
+          document_path: "/suite.md",
+          title: "Microsoft Office",
+        }),
+        member_products: [],
+        tags: [],
+        repositories: [],
+        attributes: [],
+        charter: Missing,
+        requirements: [],
+        connections: [],
+        components: [],
+        problem_count: 0,
+      },
+    ],
+    standalone_components: [
+      {
+        title: "Standalone CLI",
+        description: "",
+        bundle_label: "kb/cli",
+        document_path: "/component.md",
+        access: ReadWrite,
+        kind: Some("cli"),
+        lifecycle: Some(Active),
+        owner: None,
+        version: None,
+        versioning_strategy: None,
+        repositories: [],
+        attributes: [],
+        charter: Missing,
+        requirements: [],
+        connections: [],
+        problem_count: 1,
+      },
+    ],
+    findings: [],
+    problems: [],
+  }
+  let base_open = open_model()
+  let open_pid = base_open.open_id().unwrap()
+  let open_m = apply_msgs(base_open, [
+    WorkspacesListed(
+      open_pid,
+      Populated(try! @app.WorkspaceSet([ws], default_id=ws.id)),
+    ),
+    ActionChosen(SelectStripItem(Products)),
+    ProductsListed(ws.id, Available(report)),
+  ])
+  let open_html = sidebar_html(open_m)
+  assert_true(open_html.contains("Landscape Graph"))
+  assert_true(open_html.contains("Microsoft Office"))
+  assert_true(open_html.contains("Word"))
+  assert_true(open_html.contains("Standalone Components"))
+  assert_true(open_html.contains("Standalone CLI"))
 }
 
 ///|

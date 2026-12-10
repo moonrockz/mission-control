@@ -262,6 +262,7 @@ pub(all) enum Request {
   WorkspaceReset(WorkspaceResetRequest)
   WorkspaceDelete(WorkspaceDeleteRequest)
   RunList(String?, InstanceRequest)
+  ProductList(String?, InstanceRequest)
   Web(WebRequest)
   Token(TokenRequest)
   Desktop(DesktopRequest)

@@ -190,3 +190,63 @@ Feature: Extension classifiers in kb validate
     And the finding "error rego-classifier-failed /releases/d2.md" has the message "release-note-fixes in rules/notes.yaml: extension team-facts: invalid part key `call-1`"
     And the finding "error rego-classifier-failed /releases/n1.md" has the message "release-note-fixes in rules/notes.yaml: extension team-facts: invalid part key `call-0`"
     And the finding "error rego-classifier-failed /releases/n2.md" has the message "release-note-fixes in rules/notes.yaml: extension team-facts: invalid part key `call-1`"
+
+  # The scenarios of `kb rules test` (the change `run-extensions-in-rule-tests`). Each test
+  # case gets new call ports, so the count of a guest starts from zero in each test case.
+  Scenario: Test case of an extension classifier in kb rules test
+    Given the file "rules/notes.yaml":
+      """
+      pack: team-notes
+      classify:
+        - name: release-note-fixes
+          in: { type: Release Note }
+          extension: team-facts
+      rules:
+        - name: note-needs-fix
+          severity: error
+          select: { type: Release Note }
+          parts: { of: { type: Fix }, min: 1 }
+      tests:
+        - fixture: fixtures/notes
+          expect:
+            - { rule: note-needs-fix, path: /releases/1.5.md }
+      """
+    And the bundle "rules/fixtures/notes/notes"
+    And the release note "1.4" of the bundle "rules/fixtures/notes/notes" starts with "PAY-1042"
+    And the release note "1.5" of the bundle "rules/fixtures/notes/notes" starts with "Sometimes"
+    When I run "mission-control kb rules test rules/notes.yaml"
+    Then the exit code is 0
+    And standard output has the line "pass rules/notes.yaml fixtures/notes"
+    And the command reads the content of the file "/w/extensions/team-facts.wasm" 1 times
+    And the extension gets one classifier request for each of the release notes "PAY-1042, Sometimes"
+
+  Scenario: Guest that counts its calls in two test cases of kb rules test
+    Given the file "extensions/team-facts.wasm":
+      """
+      counting
+      """
+    And the file "rules/notes.yaml":
+      """
+      pack: team-notes
+      classify:
+        - name: release-note-fixes
+          in: { type: Release Note }
+          extension: team-facts
+      rules:
+        - name: note-needs-fix
+          severity: error
+          select: { type: Release Note }
+          parts: { of: { type: Fix }, min: 1 }
+      tests:
+        - fixture: fixtures/notes
+          expect: []
+        - fixture: fixtures/notes
+          expect: []
+      """
+    And the bundle "rules/fixtures/notes/notes"
+    And the release note "1.4" of the bundle "rules/fixtures/notes/notes" starts with "PAY-1042"
+    When I run "mission-control kb rules test rules/notes.yaml"
+    Then the exit code is 1
+    And standard output has 2 lines "fail rules/notes.yaml fixtures/notes"
+    And standard output has 2 lines "  error: release-note-fixes in rules/notes.yaml: extension team-facts: invalid part key `call-0`"
+    And standard output has 0 lines that start with "  error: release-note-fixes in rules/notes.yaml: extension team-facts: invalid part key `call-1`"

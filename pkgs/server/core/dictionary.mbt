@@ -26,13 +26,7 @@ pub fn DictionaryConceptError::message(self : DictionaryConceptError) -> String 
 
 ///|
 fn local_dictionary_prefixes() -> Array[(String, @rdf.Iri)] {
-  let base = @rdf.standard_prefixes()
-  match
-    (Some(@rdf.Iri("https://mission-control.local/dict/")) catch { _ => None }) {
-    Some(local_iri) => base.push(("local", local_iri))
-    None => ()
-  }
-  base
+  dictionary_prefixes()
 }
 
 ///|
@@ -162,6 +156,7 @@ fn render_concept_wire(
     source_graph: source_graph_of(term.graph(), spec.graph_name()),
     graph_id: spec.id,
     graph_name: spec.name,
+    origin: spec.origin,
     access: spec.access,
     pref_label: term.label(),
     definition: term.definition(),
@@ -261,6 +256,9 @@ pub fn audit_intent_prose(
   }
   let audited : Array[(@app.WireDictionaryConcept, AuditTerms)] = []
   for c in concepts {
+    if c.origin == Intrinsic {
+      continue
+    }
     if audit_terms_of(c) is Some(terms) {
       audited.push((c, terms))
     }
@@ -349,6 +347,7 @@ priv struct DictGraphSpec {
   id : String
   name : String
   kind : DictSourceKind
+  origin : @app.DictionaryGraphOrigin
   access : @app.SourceAccess
   origin_path : String
   /// The lexical folder of the source.
@@ -491,6 +490,7 @@ fn load_graph_specs(
       graphs_acc.push({
         id: spec.id,
         name: spec.name,
+        origin: spec.origin,
         access: spec.access,
         origin_path: spec.origin_path,
         concept_count: terms.length(),
@@ -628,6 +628,7 @@ fn dictionary_graph_specs(
               id: "urn:mc:dict:local",
               name: "Local Dictionary",
               kind: DictionaryFolder,
+              origin: Local,
               access: ReadWrite,
               origin_path: in_tree.location.key(),
               folder: in_tree.path,
@@ -650,6 +651,7 @@ fn dictionary_graph_specs(
             id: "urn:mc:dict:mount:\{mount.name.to_string()}",
             name: mount.name.to_string(),
             kind: DictionaryFolder,
+            origin: Mount,
             access: mount.access,
             origin_path: mount.target.display(),
             folder: mount.resolved_root,
@@ -667,6 +669,7 @@ fn dictionary_graph_specs(
                   id: bundle.id.to_string(),
                   name: bundle.location.key(),
                   kind: KnowledgeBundle,
+                  origin: Bundle,
                   access: ReadOnly,
                   origin_path: bundle.location.key(),
                   folder: bundle.path,
@@ -697,6 +700,7 @@ fn dictionary_graph_specs(
                     id: bundle.id.to_string(),
                     name: "\{m.name.to_string()}:\{bundle.location.key()}",
                     kind: KnowledgeBundle,
+                    origin: Bundle,
                     access: m.access,
                     origin_path: "\{m.name.to_string()}:\{bundle.location.key()}",
                     folder: bundle.path,
@@ -764,6 +768,11 @@ pub fn inspect_workspace_dictionary(
       load_graph_specs(
         specs, 0, source_roots, graphs_acc, concepts_acc, problems,
       ).map(_ => {
+        let (intrinsic_graph, intrinsic_concepts) = intrinsic_dictionary_entries()
+        graphs_acc.push(intrinsic_graph)
+        for c in intrinsic_concepts {
+          concepts_acc.push(c)
+        }
         concepts_acc.sort_by((a, b) => {
           a.pref_label.lexical_compare(b.pref_label)
         })

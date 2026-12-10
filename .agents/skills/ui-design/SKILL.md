@@ -20,6 +20,7 @@ Read on demand before designing or editing UI code:
 | Keyboard navigation, ARIA roles, `<dialog>` focus traps, focus recovery, and mobile sheets | `.agents/skills/ui-design/references/accessibility-and-focus.md` |
 | Reusable SVG icons (`apps/web/assets`), CSS theme tokens (`apps/web/theme`), WCAG AA contrast, and `@rui` style overrides | `.agents/skills/ui-design/references/svg-and-styling.md` |
 | Choosing Strict, opt-in Focused, or opt-in Rapid Prototyping test scopes, inner-loop filters, and browser/bundle verification gates | `.agents/skills/test-director/SKILL.md` |
+| Updating user-facing guides, refreshing UI orientation screenshots, or running a doc review after a visible UI change | `.agents/skills/user-docs/SKILL.md` and `docs/WRITING_FOR_THE_SITE.md` |
 
 ## Design & implementation workflow
 
@@ -42,3 +43,6 @@ Read on demand before designing or editing UI code:
    - Regenerate and verify the server bundle with `mise run web:bundle` and `mise run validate:web-bundle`.
    - Run `mise run test:browser` for interactive changes before opening a pull request.
    - Review the diff against `.agents/skills/code-review/SKILL.md`.
+6. **Pair documentation and screenshot updates for visible UI changes.**
+   - Whenever a change adds or alters visible screens, navigation, labels, controls, dialogs, drawers, keyboard shortcuts, or layout, follow the **UI-change documentation trigger** in `.agents/skills/user-docs/SKILL.md`: update the affected guides (`docs/guides/web-ui.md`, `docs/guides/desktop.md`, or the project's UI docs), recapture stale screenshots in `site/assets/screenshots/`, and verify with `mise run checks -- draft user-docs-quality` and `mise run build:site -- --main && mise run check:site`.
+   - Run a read-only `user-docs` doc review before opening a pull request, or explicitly record why no visible user surface changed.

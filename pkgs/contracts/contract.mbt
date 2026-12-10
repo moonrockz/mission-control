@@ -11,6 +11,7 @@ pub(all) enum Command {
   Project(ProjectCommand)
   Workspace(WorkspaceCommand)
   Run(RunCommand)
+  Product(ProductCommand)
   Agent(AgentCommand)
   /// Opens Mission Control in the browser.
   Web
@@ -96,6 +97,14 @@ pub(all) enum RunCommand {
 }
 
 ///|
+/// A verb of the `product` noun, which lists declared products, suites, and
+/// standalone components of a project.
+#derive(Eq, Debug)
+pub(all) enum ProductCommand {
+  List
+}
+
+///|
 /// A verb of the `agent` noun, which lists providers and runs interactive AI
 /// agent sessions.
 #derive(Eq, Debug)
@@ -132,6 +141,7 @@ pub(all) enum Noun {
   Project
   Workspace
   Run
+  Product
   Agent
 }
 
@@ -169,6 +179,7 @@ pub let commands : ReadOnlyArray[Command] = [
   Workspace(Reset),
   Workspace(Delete),
   Run(List),
+  Product(List),
   Agent(Providers),
   Agent(Actions),
   Agent(Start),
@@ -198,6 +209,7 @@ pub let nouns : ReadOnlyArray[Noun] = [
   Project,
   Workspace,
   Run,
+  Product,
   Agent,
 ]
 
@@ -305,6 +317,12 @@ pub fn Command::parse(
         Some("list") => (Run(List), args[2:])
         Some(_) => raise unknown(2)
       }
+    Some("product") =>
+      match verb(1) {
+        None => raise MissingVerb(Product)
+        Some("list") => (Product(List), args[2:])
+        Some(_) => raise unknown(2)
+      }
     Some("agent") =>
       match verb(1) {
         None => raise MissingVerb(Agent)
@@ -374,6 +392,7 @@ pub fn Command::path(self : Command) -> Array[String] {
         },
       ]
     Run(List) => ["run", "list"]
+    Product(List) => ["product", "list"]
     Agent(verb) =>
       [
         "agent",
@@ -427,6 +446,7 @@ pub fn Command::noun(self : Command) -> Noun? {
     Project(_) => Some(Project)
     Workspace(_) => Some(Workspace)
     Run(_) => Some(Run)
+    Product(_) => Some(Product)
     Agent(_) => Some(Agent)
   }
 }
@@ -466,6 +486,8 @@ pub fn Command::description(self : Command) -> String {
     Workspace(Reset) => "Reset a Git workspace to a target commit or HEAD"
     Workspace(Delete) => "Remove a non-default Git worktree workspace"
     Run(List) => "List the runs of a project and the health of each run"
+    Product(List) =>
+      "List declared products, suites, and standalone components of a project"
     Agent(Providers) => "List discovered AI agent providers and capabilities"
     Agent(Actions) => "List available AI agent authoring actions"
     Agent(Start) => "Start a new AI agent session and stream the first turn"
@@ -497,6 +519,7 @@ pub fn Noun::path(self : Noun) -> Array[String] {
     Project => ["project"]
     Workspace => ["workspace"]
     Run => ["run"]
+    Product => ["product"]
     Agent => ["agent"]
   }
 }
@@ -518,6 +541,7 @@ pub fn Noun::description(self : Noun) -> String {
     Project => "Add, remove, list and show projects"
     Workspace => "List and show peer workspaces"
     Run => "List the work in flight of a project"
+    Product => "List declared products, suites, and components"
     Agent => "List providers and run AI agent sessions"
   }
 }
@@ -734,6 +758,12 @@ pub extend RunCommand with Eq::{not_equal, equal}
 
 ///|
 pub extend RunCommand with @debug.Debug::{to_repr}
+
+///|
+pub extend ProductCommand with Eq::{not_equal, equal}
+
+///|
+pub extend ProductCommand with @debug.Debug::{to_repr}
 
 ///|
 pub extend AgentCommand with Eq::{not_equal, equal}

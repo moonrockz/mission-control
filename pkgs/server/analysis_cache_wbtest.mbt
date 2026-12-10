@@ -290,6 +290,7 @@ async test "PooledWorkerExecutor and InProcessAnalysisExecutor return identical 
       let in_intent = app.list_workspace_intent(ws_ref)
       let in_dict = app.list_workspace_dictionary(ws_ref)
       let in_knowledge = app.list_workspace_knowledge(ws_ref)
+      let in_products = app.list_products(ws_ref)
       let in_sdlc = app.evaluate_workspace_sdlc(ws_ref)
       let in_view = app.read_resource_view({
         workspace: ws_ref,
@@ -318,6 +319,7 @@ async test "PooledWorkerExecutor and InProcessAnalysisExecutor return identical 
       let wk_intent = app.list_workspace_intent(ws_ref)
       let wk_dict = app.list_workspace_dictionary(ws_ref)
       let wk_knowledge = app.list_workspace_knowledge(ws_ref)
+      let wk_products = app.list_products(ws_ref)
       let wk_sdlc = app.evaluate_workspace_sdlc(ws_ref)
       let wk_view = app.read_resource_view({
         workspace: ws_ref,
@@ -332,6 +334,7 @@ async test "PooledWorkerExecutor and InProcessAnalysisExecutor return identical 
       assert_eq(wk_intent, in_intent)
       assert_eq(wk_dict, in_dict)
       assert_eq(wk_knowledge, in_knowledge)
+      assert_eq(wk_products, in_products)
       assert_eq(wk_sdlc, in_sdlc)
       assert_eq(wk_view, in_view)
       assert_eq(wk_card, in_card)

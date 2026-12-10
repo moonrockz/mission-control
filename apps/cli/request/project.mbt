@@ -123,3 +123,9 @@ fn parse_run_list(args : ArrayView[String]) -> Request raise UsageError {
   let (project, request) = parse_single_argument(args)
   RunList(project, request)
 }
+
+///|
+fn parse_product_list(args : ArrayView[String]) -> Request raise UsageError {
+  let (project, request) = parse_single_argument(args)
+  ProductList(project, request)
+}

@@ -476,3 +476,235 @@ Feature: Extensions of the real command
     And the view "notes" reads the scorecard of "docs/releases/1.5.md" in the project "/notes"
     Then the scorecard has no finding of the rule "release-note-fix-has-ticket"
     And a rule problem of the scorecard has "the program has no extension host"
+
+  # The tests of a rule pack: `kb rules test` runs the real module of the example in a test
+  # case of the pack, with the permit and the declaration of `kb validate`. The kb commands
+  # do not run on Windows yet, and only the native form has an extension host.
+  @unix @native_form
+  Scenario: Test case of a pack with the check of the example in the native form
+    Given the environment variable "MISSION_CONTROL__EXTENSIONS__PROJECT" is "allow"
+    And the file "/notes/mission-control.toml" with the lines:
+      """
+      [kb.extensions.team-checks]
+      file = "extensions/team-checks.wasm"
+      """
+    And the module of the guest "team_checks" in the file "/notes/extensions/team-checks.wasm"
+    And the file "/notes/rules/notes.yaml" with the lines:
+      """
+      pack: team-notes
+      classify:
+        - name: release-note-fixes
+          in: { type: Release Note }
+          match: { kind: paragraph }
+          assert: { type: Fix }
+      rules:
+        - name: release-note-fix-has-ticket
+          severity: warn
+          weight: "8"
+          select: { type: Release Note, part: { type: Fix } }
+          extension: team-checks
+      tests:
+        - fixture: fixtures/open
+          expect:
+            - { rule: release-note-fix-has-ticket, path: /releases/1.5.md }
+      """
+    And the file "/notes/rules/fixtures/open/notes/index.md" with the lines:
+      """
+      ---
+      okf_version: "0.3"
+      title: Notes
+      description: Release notes
+      ---
+      * [Release 1.5](/releases/1.5.md) - Release 1.5
+      """
+    And the file "/notes/rules/fixtures/open/notes/releases/1.5.md" with the lines:
+      """
+      ---
+      type: Release Note
+      title: Release 1.5
+      description: Release 1.5
+      ---
+      ## Fixes
+
+      PAY-1042 No crash on start.
+      """
+    When a user runs "mission-control kb rules test rules/notes.yaml" in "/notes"
+    Then the command exits with 0
+    And standard output has "pass rules/notes.yaml fixtures/open"
+    And standard output does not have "missing:"
+    And standard output does not have "error:"
+
+  @unix @native_form
+  Scenario: Test case of a pack with the classifier of the example in the native form
+    Given the environment variable "MISSION_CONTROL__EXTENSIONS__PROJECT" is "allow"
+    And the file "/notes/mission-control.toml" with the lines:
+      """
+      [kb.extensions.team-facts]
+      file = "extensions/team-facts.wasm"
+      """
+    And the module of the guest "team_facts" in the file "/notes/extensions/team-facts.wasm"
+    And the file "/notes/rules/notes.yaml" with the lines:
+      """
+      pack: team-notes
+      classify:
+        - name: release-note-fixes
+          in: { type: Release Note }
+          extension: team-facts
+      rules:
+        - name: note-needs-fix
+          severity: error
+          select: { type: Release Note }
+          parts: { of: { type: Fix }, min: 1 }
+      tests:
+        - fixture: fixtures/notes
+          expect:
+            - { rule: note-needs-fix, path: /releases/1.5.md }
+      """
+    And the file "/notes/rules/fixtures/notes/notes/index.md" with the lines:
+      """
+      ---
+      okf_version: "0.3"
+      title: Notes
+      description: Release notes
+      ---
+      * [Release 1.4](/releases/1.4.md) - Release 1.4
+      * [Release 1.5](/releases/1.5.md) - Release 1.5
+      """
+    And the file "/notes/rules/fixtures/notes/notes/releases/1.4.md" with the lines:
+      """
+      ---
+      type: Release Note
+      title: Release 1.4
+      description: Release 1.4
+      ---
+      ## Fixes
+
+      PAY-1042 No crash on start.
+      """
+    And the file "/notes/rules/fixtures/notes/notes/releases/1.5.md" with the lines:
+      """
+      ---
+      type: Release Note
+      title: Release 1.5
+      description: Release 1.5
+      ---
+      ## Fixes
+
+      Sometimes no crash on start.
+      """
+    When a user runs "mission-control kb rules test rules/notes.yaml" in "/notes"
+    Then the command exits with 0
+    And standard output has "pass rules/notes.yaml fixtures/notes"
+    And standard output does not have "unexpected:"
+    And standard output does not have "error:"
+
+  @unix @wasm_form
+  Scenario: Test case of a pack with the check of the example in the wasm form
+    Given the environment variable "MISSION_CONTROL__EXTENSIONS__PROJECT" is "allow"
+    And the file "/notes/mission-control.toml" with the lines:
+      """
+      [kb.extensions.team-checks]
+      file = "extensions/team-checks.wasm"
+      """
+    And the module of the guest "team_checks" in the file "/notes/extensions/team-checks.wasm"
+    And the file "/notes/rules/notes.yaml" with the lines:
+      """
+      pack: team-notes
+      classify:
+        - name: release-note-fixes
+          in: { type: Release Note }
+          match: { kind: paragraph }
+          assert: { type: Fix }
+      rules:
+        - name: release-note-fix-has-ticket
+          severity: warn
+          weight: "8"
+          select: { type: Release Note, part: { type: Fix } }
+          extension: team-checks
+      tests:
+        - fixture: fixtures/open
+          expect:
+            - { rule: release-note-fix-has-ticket, path: /releases/1.5.md }
+      """
+    And the file "/notes/rules/fixtures/open/notes/index.md" with the lines:
+      """
+      ---
+      okf_version: "0.3"
+      title: Notes
+      description: Release notes
+      ---
+      * [Release 1.5](/releases/1.5.md) - Release 1.5
+      """
+    And the file "/notes/rules/fixtures/open/notes/releases/1.5.md" with the lines:
+      """
+      ---
+      type: Release Note
+      title: Release 1.5
+      description: Release 1.5
+      ---
+      ## Fixes
+
+      PAY-1042 No crash on start.
+      """
+    When a user runs "mission-control kb rules test rules/notes.yaml" in "/notes"
+    Then the command exits with 1
+    And standard output has "fail rules/notes.yaml fixtures/open"
+    And standard output has "error: the extension `team-checks` is unavailable: the program has no extension host"
+  # The tests of a rule pack in the server of the real command: the analysis worker reads
+  # the module of the example for the test case of the pack, with the permit that the
+  # command gave to the server.
+  @native_form
+  Scenario: Rule plan of a pack with a test case of the check of the example in the native form
+    Given the environment variable "MISSION_CONTROL__EXTENSIONS__PROJECT" is "allow"
+    And the project "/notes"
+    And the file "/notes/mission-control.toml" with the lines:
+      """
+      [kb]
+      use = ["rules/notes.yaml"]
+
+      [kb.extensions.team-checks]
+      file = "extensions/team-checks.wasm"
+      """
+    And the module of the guest "team_checks" in the file "/notes/extensions/team-checks.wasm"
+    And the file "/notes/rules/notes.yaml" with the lines:
+      """
+      pack: team-notes
+      classify:
+        - name: release-note-fixes
+          in: { type: Release Note }
+          match: { kind: paragraph }
+          assert: { type: Fix }
+      rules:
+        - name: release-note-fix-has-ticket
+          severity: warn
+          weight: "8"
+          select: { type: Release Note, part: { type: Fix } }
+          extension: team-checks
+      tests:
+        - fixture: fixtures/open
+          expect:
+            - { rule: release-note-fix-has-ticket, path: /releases/1.5.md }
+      """
+    And the file "/notes/rules/fixtures/open/notes/index.md" with the lines:
+      """
+      ---
+      okf_version: "0.3"
+      title: Notes
+      description: Release notes
+      ---
+      * [Release 1.5](/releases/1.5.md) - Release 1.5
+      """
+    And the file "/notes/rules/fixtures/open/notes/releases/1.5.md" with the lines:
+      """
+      ---
+      type: Release Note
+      title: Release 1.5
+      description: Release 1.5
+      ---
+      ## Fixes
+
+      PAY-1042 No crash on start.
+      """
+    When the view "notes" connects
+    And the view "notes" reads the rule plan of the project "/notes"
+    Then the rule plan gives the pack "rules/notes.yaml" the tests "1 passed, 0 failed, 0 errors"

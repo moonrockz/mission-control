@@ -32,34 +32,48 @@
       "x-since": "0.1.0"
     },
     "reason": {
-      "description": "Why the run is parked: merged when the branch is the head of a merged pull request of the same repository and has no open pull request, idle when it has no recent work.",
-      "type": "string",
-      "enum": [
-        "merged",
-        "idle"
+      "description": "Why the run is parked, in wrapper union form: {\"Merged\": number} when the branch is the head of a merged pull request of the same repository and has no open pull request, with the number of the newest merged pull request of the branch, or \"Idle\" when it has no recent work.",
+      "oneOf": [
+        {
+          "const": "Idle"
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "required": [
+            "Merged"
+          ],
+          "properties": {
+            "Merged": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
       ],
-      "x-since": "0.1.0"
-    },
-    "merged_pull_request": {
-      "description": "The number of the newest merged pull request of the branch. Present only for the reason merged.",
-      "type": "integer",
-      "minimum": 1,
       "x-since": "0.1.0"
     }
   },
   "allOf": [
     {
       "if": {
+        "required": [
+          "reason"
+        ],
         "properties": {
           "reason": {
-            "const": "merged"
+            "type": "object",
+            "required": [
+              "Merged"
+            ]
           }
         }
       },
       "then": {
         "required": [
-          "branch",
-          "merged_pull_request"
+          "branch"
         ]
       }
     }

@@ -689,7 +689,15 @@ pub fn verify_rego_rule_overlay(
   let problems : Array[@app.WireRulePlanProblem] = []
   let omitted_keys : Array[String] = []
   let (_, wire_file) = evaluate_policy_file_input(
-    target_path, policy_input, clock, remaining_steps, problems, omitted_keys,
+    target_path,
+    policy_input,
+    clock,
+    remaining_steps,
+    problems,
+    omitted_keys,
+    // A test case of a proposal runs without extensions, so a test case of a
+    // pack that names an extension is an error (RUN-7).
+    PackTestEnv::none(),
   )
   let checks : Array[@app.AgentVerificationCheckDto] = []
   match wire_file {
@@ -966,6 +974,7 @@ pub fn verify_data_dictionary_overlay(
       source_graph: None,
       graph_id: "https://mission-control.local/dict/local",
       graph_name: "Local Dictionary",
+      origin: Local,
       access: ReadWrite,
       pref_label: term.label(),
       definition: term.definition(),

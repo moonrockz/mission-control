@@ -499,6 +499,11 @@ pub fn app(
         } else {
           @html.nothing
         },
+        products_view=if model.strip is Products {
+          @products.view(model, emit, host~)
+        } else {
+          @html.nothing
+        },
         settings_view=tab => @settings.overlay(model, tab, emit),
         agents_drawer=@agents.drawer(model, emit),
         diagram_overlay=if model.is_over() {

@@ -1912,6 +1912,10 @@ pub struct Model {
   brand_error : String?
   nav_panel_placement : @app.NavPanelPlacement
   panel_docks : @app.PanelDockConfig
+  dictionary_display : @app.DictionaryDisplayConfig
+  products : ReadOnlyArray[(@app.WorkspaceId, ProductsLoad)]
+  products_selection : ProductsSelection
+  product_detail_tab : ProductDetailTab
   ui_config : UiConfigLoad
   ui_config_workspace : @app.WorkspaceRef?
   ui_config_scope : @app.UiConfigScope
@@ -1956,6 +1960,8 @@ pub fn Model::active_live_knowledge(Self) -> @app.WorkspaceKnowledge?
 pub fn Model::active_live_sdlc(Self) -> @app.WorkspaceSdlc?
 pub fn Model::active_mockup(Self) -> MockupWorkspace
 pub fn Model::active_narration_section(Self, @ui.DocumentKey) -> @ui.SectionIndex?
+pub fn Model::active_products_load(Self) -> ProductsLoad
+pub fn Model::active_products_report(Self) -> @app.ProductsReport?
 pub fn Model::active_profile(Self) -> @app.Profile?
 pub fn Model::active_rule_plan_load(Self) -> RulePlanLoad?
 pub fn Model::active_sdlc_load(Self) -> SdlcLoad
@@ -2010,8 +2016,10 @@ pub fn Model::open_review_document(Self, @app.WorkspaceIntent) -> @app.WirePacke
 pub fn Model::open_runs(Self) -> RunsLoad?
 pub fn Model::open_workspaces(Self) -> WorkspaceLoad?
 pub fn Model::other_instance(Self) -> String?
+pub fn Model::products_load(Self, @app.WorkspaceId) -> ProductsLoad
 pub fn Model::profile_list(Self) -> ReadOnlyArray[@app.Profile]
 pub fn Model::prose_marks(Self, ReadOnlyArray[String], offset? : Int32) -> ReadOnlyArray[@ui.ProseMark]
+pub fn Model::quick_dictionary_save_scope(Self) -> @app.UiConfigScope
 pub fn Model::range_composer(Self) -> (@text.TextRange, @ui.ComposerView)?
 pub fn Model::resolves_main_specs_review(Self, @app.WorkspaceIntent) -> Bool
 pub fn Model::resource_view_load(Self, CommentDocKey) -> ResourceViewLoad?
@@ -2024,8 +2032,11 @@ pub fn Model::scoring_section(Self) -> @ui.ScoringSection?
 pub fn Model::sdlc_load(Self, @app.WorkspaceId) -> SdlcLoad
 pub fn Model::selected_inspector_panel(Self, ReadOnlyArray[@ui.DockPanel]) -> @ui.DockPanel?
 pub fn Model::selected_live_intent_item(Self, @app.WorkspaceIntent) -> @app.WireIntentItem?
+pub fn Model::selected_product(Self) -> @app.DeclaredProduct?
 pub fn Model::selected_run_facts(Self) -> (@app.Run, RunsReply)?
+pub fn Model::selected_standalone_component(Self) -> @app.DeclaredComponent?
 pub fn Model::shortcut_msg(Self, Shortcut) -> Msg?
+pub fn Model::show_intrinsic_concepts(Self) -> Bool
 pub fn Model::shown_project_header(Self) -> ProjectHeader
 pub fn Model::shows_perspective(Self) -> Bool
 pub fn Model::shows_source(Self) -> Bool
@@ -2192,6 +2203,14 @@ pub(all) enum Msg {
   InspectorPanelChosen(@app.DockSlot, String)
   UiConfigScopeChosen(@app.UiConfigScope)
   SaveUiConfigRequested
+  ShowIntrinsicConceptsToggled(Bool)
+  SaveDictionaryDisplayConfig
+  QuickToggleIntrinsicConcepts
+  ProductsListed(@app.WorkspaceId, @app.WorkspaceProducts)
+  ProductsFailed(@app.WorkspaceId, String)
+  ProductsSelectionChosen(ProductsSelection)
+  ProductDetailTabChosen(ProductDetailTab)
+  ProductsRefreshRequested
   ConfigFilesLoaded(@app.WorkspaceRef?, @app.WorkspaceConfigFiles)
   ConfigFilesFailed(@app.WorkspaceRef?, String)
   ConfigFileSaved(@app.WorkspaceRef?, @app.ConfigFileScope, String, @app.WorkspaceConfigFiles)
@@ -2602,6 +2621,37 @@ pub fn PrimarySidebar::of_stored(String) -> Self
 pub fn PrimarySidebar::other(Self) -> Self
 pub fn PrimarySidebar::stored(Self) -> String
 pub fn PrimarySidebar::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProductDetailTab {
+  Overview
+  Graph
+}
+pub fn ProductDetailTab::equal(Self, Self) -> Bool
+pub fn ProductDetailTab::label(Self) -> String
+pub fn ProductDetailTab::not_equal(Self, Self) -> Bool
+pub fn ProductDetailTab::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProductsLoad {
+  Idle
+  Loading
+  Ready(@app.WorkspaceProducts)
+  Failed(String)
+}
+pub fn ProductsLoad::equal(Self, Self) -> Bool
+pub fn ProductsLoad::not_equal(Self, Self) -> Bool
+pub fn ProductsLoad::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProductsSelection {
+  LandscapeGraph
+  SelectedProduct(String, String)
+  SelectedStandaloneComponent(String, String)
+}
+pub fn ProductsSelection::equal(Self, Self) -> Bool
+pub fn ProductsSelection::not_equal(Self, Self) -> Bool
+pub fn ProductsSelection::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ProfilesLoad {
@@ -3032,6 +3082,7 @@ pub(all) enum ServerCall {
   ReadWorkspaceIntent(@app.WorkspaceRef)
   ReadWorkspaceDictionary(@app.WorkspaceRef)
   ReadWorkspaceKnowledge(@app.WorkspaceRef)
+  ReadWorkspaceProducts(@app.WorkspaceRef)
   CreateDictionaryConcept(@app.AddDictionaryConcept)
   EvaluateWorkspaceSdlc(@app.WorkspaceRef)
   PersistWorkspaceWorkflow(@app.SaveWorkspaceWorkflow)
@@ -3091,6 +3142,7 @@ pub(all) enum SettingsTab {
   Scorecards
   Mounts
   Appearance
+  Dictionary
   Reading
   Perspectives
 }

@@ -523,6 +523,10 @@ fn rule_plan_limits_to_json(limits : RulePlanLimits) -> Json {
         Json::number(limits.max_rego_test_steps().to_double()),
       ),
       ("max_reply_bytes", Json::number(limits.max_reply_bytes().to_double())),
+      (
+        "max_extension_loads",
+        Json::number(limits.max_extension_loads().to_double()),
+      ),
     ]),
   )
 }
@@ -544,11 +548,15 @@ fn rule_plan_limits_from_json(
   let max_reply_bytes = require_int64(
     map, "max_reply_bytes", "rule_plan_limits",
   )
+  let max_extension_loads = require_int32(
+    map, "max_extension_loads", "rule_plan_limits",
+  )
   RulePlanLimits(
     max_fixture_files~,
     max_fixture_bytes~,
     max_rego_test_steps~,
     max_reply_bytes~,
+    max_extension_loads~,
   ) catch {
     error =>
       raise InvalidEnvelope(

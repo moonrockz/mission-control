@@ -1,0 +1,15 @@
+import {
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonrockz/expect",
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server" @server,
+  "moonrockz/mission-control-server/core",
+  "moonrockz/moonspec/async" @moonspec,
+} for "wbtest"
+
+// Native and wasm only: exercises real temporary workspace directories on disk
+// with `RealMachine` and `@core.inspect_workspace_products` /
+// `@core.inspect_workspace_dictionary`.
+
+supported_targets = "native+wasm"

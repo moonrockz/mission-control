@@ -45,6 +45,9 @@ fn configure_steps(world : CliWorld, setup : @moonspec.Setup) -> Unit {
   setup.given1("the server gives the runs:", (doc : @moonspec.DocString) => {
     world.runs = Some(doc.content)
   })
+  setup.given1("the server gives the products:", (doc : @moonspec.DocString) => {
+    world.products = Some(doc.content)
+  })
   setup.given1("the time is {string}", (text : String) => {
     guard @okf.Instant::parse(text) is Some(instant) else {
       fail("not an RFC 3339 time: \{text}")
@@ -66,6 +69,7 @@ fn configure_steps(world : CliWorld, setup : @moonspec.Setup) -> Unit {
       env_vars: world.env_vars.copy(),
       stdin: world.stdin,
       runs: world.runs,
+      products: world.products,
       now: world.now,
       args: rest.to_owned(),
     }

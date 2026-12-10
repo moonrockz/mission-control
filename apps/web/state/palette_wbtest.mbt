@@ -660,6 +660,7 @@ test "command palette parses mode and category prefixes and filters accurately" 
         source_graph: None,
         graph_id: "g1",
         graph_name: "local",
+        origin: Local,
         access: ReadWrite,
         pref_label: "Account",
         definition: "A ledger account.",
@@ -708,4 +709,99 @@ test "command palette parses mode and category prefixes and filters accurately" 
   assert_eq(view.model.perspective, Review)
   assert_eq(view.model.review_surface, ReviewReader)
   assert_eq(view.model.selected_live_doc, 0)
+}
+
+///|
+test "Command Palette @ search hides Intrinsic concepts by default and shows them when show_intrinsic is enabled" {
+  let view = connected_view()
+  let ws_id = try! @app.WorkspaceId("urn:mc:ws:w-00000001")
+  let ws : @app.Workspace = {
+    id: ws_id,
+    name: try! @app.WorkspaceName("main"),
+    path: "/code/research",
+    backend: @app.BackendId::git(),
+    folder: Present,
+    position: Unversioned,
+    opened: None,
+  }
+  view.send(HashChanged(ProjectRoute(id(1))))
+  view.send(
+    WorkspacesListed(
+      id(1),
+      Populated(try! @app.WorkspaceSet([ws], default_id=ws.id)),
+    ),
+  )
+  let dict : @app.WorkspaceDictionary = {
+    workspace: ws_id,
+    graphs: [
+      {
+        id: "urn:mc:dict:intrinsic",
+        name: "Mission Control Intrinsic",
+        origin: Intrinsic,
+        access: ReadOnly,
+        origin_path: "builtin:mc",
+        concept_count: 1,
+      },
+      {
+        id: "urn:mc:dict:local",
+        name: "Local",
+        origin: Local,
+        access: ReadWrite,
+        origin_path: ".mission-control/dictionary",
+        concept_count: 1,
+      },
+    ],
+    concepts: [
+      {
+        iri: "urn:mc:vocab#Product",
+        kind: Class,
+        source_graph: Some("urn:mc:dict:intrinsic"),
+        graph_id: "urn:mc:dict:intrinsic",
+        graph_name: "Mission Control Intrinsic",
+        origin: Intrinsic,
+        access: ReadOnly,
+        pref_label: "Product",
+        definition: "A managed product.",
+        alt_labels: [],
+        deprecated: false,
+        broader: [],
+        narrower: [],
+        related: [],
+        constraints: [],
+        turtle: "",
+        jsonld: "",
+      },
+      {
+        iri: "https://example.org/Account",
+        kind: Class,
+        source_graph: Some("urn:mc:dict:local"),
+        graph_id: "urn:mc:dict:local",
+        graph_name: "Local",
+        origin: Local,
+        access: ReadWrite,
+        pref_label: "Account",
+        definition: "A ledger account.",
+        alt_labels: [],
+        deprecated: false,
+        broader: [],
+        narrower: [],
+        related: [],
+        constraints: [],
+        turtle: "",
+        jsonld: "",
+      },
+    ],
+    findings: [],
+    problems: [],
+  }
+  view.send(DictionaryListed(ws_id, dict))
+  // Hidden by default: @Product returns nothing while @Account works.
+  assert_eq(view.model.results("@Product").length(), 0)
+  assert_eq(view.model.results("@Account").length(), 1)
+
+  // Enabled: @Product lists Product (Class) pointing to urn:mc:vocab#Product.
+  view.send(ShowIntrinsicConceptsToggled(true))
+  let shown = view.model.results("@Product")
+  assert_eq(shown.length(), 1)
+  assert_eq(shown[0].title(), "Product")
 }
