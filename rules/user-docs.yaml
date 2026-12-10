@@ -80,14 +80,18 @@ rules:
 
         strip_fences(raw) := out if {
           s0 := replace(raw, "\r\n", "\n")
-          p4b := "(?ms)^ {0,3}````+[^\\n]*\\n(?:.*?\\n)? {0,3}````+[ \\t]*$"
-          p4t := "(?ms)^ {0,3}~~~~+[^\\n]*\\n(?:.*?\\n)? {0,3}~~~~+[ \\t]*$"
-          p3b := "(?ms)^ {0,3}```[^\\n]*\\n(?:.*?\\n)? {0,3}```[ \\t]*$"
-          p3t := "(?ms)^ {0,3}~~~[^\\n]*\\n(?:.*?\\n)? {0,3}~~~[ \\t]*$"
-          s1 := regex.replace(s0, p4b, "")
-          s2 := regex.replace(s1, p4t, "")
-          s3 := regex.replace(s2, p3b, "")
-          out := regex.replace(s3, p3t, "")
+          p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
+          p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
+          p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
+          p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
+          p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
+          p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
+          p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
+          p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
+          s1 := regex.replace(regex.replace(s0, p6b, ""), p6t, "")
+          s2 := regex.replace(regex.replace(s1, p5b, ""), p5t, "")
+          s3 := regex.replace(regex.replace(s2, p4b, ""), p4t, "")
+          out := regex.replace(regex.replace(s3, p3b, ""), p3t, "")
         }
 
         heading_level(h) := lvl if {
@@ -132,14 +136,18 @@ rules:
 
         strip_fences(raw) := out if {
           s0 := replace(raw, "\r\n", "\n")
-          p4b := "(?ms)^ {0,3}````+[^\\n]*\\n(?:.*?\\n)? {0,3}````+[ \\t]*$"
-          p4t := "(?ms)^ {0,3}~~~~+[^\\n]*\\n(?:.*?\\n)? {0,3}~~~~+[ \\t]*$"
-          p3b := "(?ms)^ {0,3}```[^\\n]*\\n(?:.*?\\n)? {0,3}```[ \\t]*$"
-          p3t := "(?ms)^ {0,3}~~~[^\\n]*\\n(?:.*?\\n)? {0,3}~~~[ \\t]*$"
-          s1 := regex.replace(s0, p4b, "")
-          s2 := regex.replace(s1, p4t, "")
-          s3 := regex.replace(s2, p3b, "")
-          out := regex.replace(s3, p3t, "")
+          p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
+          p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
+          p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
+          p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
+          p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
+          p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
+          p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
+          p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
+          s1 := regex.replace(regex.replace(s0, p6b, ""), p6t, "")
+          s2 := regex.replace(regex.replace(s1, p5b, ""), p5t, "")
+          s3 := regex.replace(regex.replace(s2, p4b, ""), p4t, "")
+          out := regex.replace(regex.replace(s3, p3b, ""), p3t, "")
         }
 
         deny contains res if {
@@ -165,14 +173,19 @@ rules:
 
         strip_fences(raw) := out if {
           s0 := replace(raw, "\r\n", "\n")
-          p4b := "(?ms)^ {0,3}````+[^\\n]*\\n(?:.*?\\n)? {0,3}````+[ \\t]*$"
-          p4t := "(?ms)^ {0,3}~~~~+[^\\n]*\\n(?:.*?\\n)? {0,3}~~~~+[ \\t]*$"
-          p3b := "(?ms)^ {0,3}```[^\\n]*\\n(?:.*?\\n)? {0,3}```[ \\t]*$"
-          p3t := "(?ms)^ {0,3}~~~[^\\n]*\\n(?:.*?\\n)? {0,3}~~~[ \\t]*$"
-          s1 := regex.replace(s0, p4b, "\n\n<<<FENCE>>>\n\n")
-          s2 := regex.replace(s1, p4t, "\n\n<<<FENCE>>>\n\n")
-          s3 := regex.replace(s2, p3b, "\n\n<<<FENCE>>>\n\n")
-          out := regex.replace(s3, p3t, "\n\n<<<FENCE>>>\n\n")
+          p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
+          p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
+          p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
+          p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
+          p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
+          p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
+          p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
+          p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
+          sep := "\n\n<<<FENCE>>>\n\n"
+          s1 := regex.replace(regex.replace(s0, p6b, sep), p6t, sep)
+          s2 := regex.replace(regex.replace(s1, p5b, sep), p5t, sep)
+          s3 := regex.replace(regex.replace(s2, p4b, sep), p4t, sep)
+          out := regex.replace(regex.replace(s3, p3b, sep), p3t, sep)
         }
 
         non_prose := concat("", [
@@ -215,14 +228,19 @@ rules:
 
         strip_fences(raw) := out if {
           s0 := replace(raw, "\r\n", "\n")
-          p4b := "(?ms)^ {0,3}````+[^\\n]*\\n(?:.*?\\n)? {0,3}````+[ \\t]*$"
-          p4t := "(?ms)^ {0,3}~~~~+[^\\n]*\\n(?:.*?\\n)? {0,3}~~~~+[ \\t]*$"
-          p3b := "(?ms)^ {0,3}```[^\\n]*\\n(?:.*?\\n)? {0,3}```[ \\t]*$"
-          p3t := "(?ms)^ {0,3}~~~[^\\n]*\\n(?:.*?\\n)? {0,3}~~~[ \\t]*$"
-          s1 := regex.replace(s0, p4b, "\n<<<BREAK>>>\n")
-          s2 := regex.replace(s1, p4t, "\n<<<BREAK>>>\n")
-          s3 := regex.replace(s2, p3b, "\n<<<BREAK>>>\n")
-          out := regex.replace(s3, p3t, "\n<<<BREAK>>>\n")
+          p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
+          p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
+          p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
+          p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
+          p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
+          p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
+          p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
+          p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
+          brk := "\n<<<BREAK>>>\n"
+          s1 := regex.replace(regex.replace(s0, p6b, brk), p6t, brk)
+          s2 := regex.replace(regex.replace(s1, p5b, brk), p5t, brk)
+          s3 := regex.replace(regex.replace(s2, p4b, brk), p4t, brk)
+          out := regex.replace(regex.replace(s3, p3b, brk), p3t, brk)
         }
 
         breaker := concat("", [
@@ -268,14 +286,18 @@ rules:
 
         strip_fences(raw) := out if {
           s0 := replace(raw, "\r\n", "\n")
-          p4b := "(?ms)^ {0,3}````+[^\\n]*\\n(?:.*?\\n)? {0,3}````+[ \\t]*$"
-          p4t := "(?ms)^ {0,3}~~~~+[^\\n]*\\n(?:.*?\\n)? {0,3}~~~~+[ \\t]*$"
-          p3b := "(?ms)^ {0,3}```[^\\n]*\\n(?:.*?\\n)? {0,3}```[ \\t]*$"
-          p3t := "(?ms)^ {0,3}~~~[^\\n]*\\n(?:.*?\\n)? {0,3}~~~[ \\t]*$"
-          s1 := regex.replace(s0, p4b, "")
-          s2 := regex.replace(s1, p4t, "")
-          s3 := regex.replace(s2, p3b, "")
-          out := regex.replace(s3, p3t, "")
+          p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
+          p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
+          p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
+          p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
+          p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
+          p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
+          p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
+          p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
+          s1 := regex.replace(regex.replace(s0, p6b, ""), p6t, "")
+          s2 := regex.replace(regex.replace(s1, p5b, ""), p5t, "")
+          s3 := regex.replace(regex.replace(s2, p4b, ""), p4t, "")
+          out := regex.replace(regex.replace(s3, p3b, ""), p3t, "")
         }
 
         raw := replace(input.document.body, "\r\n", "\n")
@@ -303,18 +325,37 @@ rules:
           regex.match("(?i)<img\\b[^>]*>", no_inline)
         }
 
-        p4b := "(?ms)^ {0,3}````+[^\\n]*\\n(?:.*?\\n)? {0,3}````+[ \\t]*$"
-        p4t := "(?ms)^ {0,3}~~~~+[^\\n]*\\n(?:.*?\\n)? {0,3}~~~~+[ \\t]*$"
+        p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
+        p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
+        p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
+        p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
+        p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
+        p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
+        p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
+        p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
+        blocks6 := array.concat(
+          regex.find_n(p6b, raw, -1),
+          regex.find_n(p6t, raw, -1),
+        )
+        w6 := regex.replace(regex.replace(raw, p6b, ""), p6t, "")
+        blocks5 := array.concat(
+          regex.find_n(p5b, w6, -1),
+          regex.find_n(p5t, w6, -1),
+        )
+        w5 := regex.replace(regex.replace(w6, p5b, ""), p5t, "")
         blocks4 := array.concat(
-          regex.find_n(p4b, raw, -1),
-          regex.find_n(p4t, raw, -1),
+          regex.find_n(p4b, w5, -1),
+          regex.find_n(p4t, w5, -1),
         )
-        without4 := regex.replace(regex.replace(raw, p4b, ""), p4t, "")
+        w4 := regex.replace(regex.replace(w5, p4b, ""), p4t, "")
         blocks3 := array.concat(
-          regex.find_n("(?ms)^ {0,3}```[^\\n]*\\n(?:.*?\\n)? {0,3}```[ \\t]*$", without4, -1),
-          regex.find_n("(?ms)^ {0,3}~~~[^\\n]*\\n(?:.*?\\n)? {0,3}~~~[ \\t]*$", without4, -1),
+          regex.find_n(p3b, w4, -1),
+          regex.find_n(p3t, w4, -1),
         )
-        outer_fences := array.concat(blocks4, blocks3)
+        outer_fences := array.concat(
+          array.concat(blocks6, blocks5),
+          array.concat(blocks4, blocks3),
+        )
 
         is_diagram_fence(blk) if {
           first := lower(split(blk, "\n")[0])
@@ -358,22 +399,42 @@ rules:
 
         raw := replace(input.document.body, "\r\n", "\n")
 
-        p4b := "(?ms)^ {0,3}````+[^\\n]*\\n(?:.*?\\n)? {0,3}````+[ \\t]*$"
-        p4t := "(?ms)^ {0,3}~~~~+[^\\n]*\\n(?:.*?\\n)? {0,3}~~~~+[ \\t]*$"
+        p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
+        p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
+        p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
+        p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
+        p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
+        p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
+        p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
+        p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
+
+        blocks6 := array.concat(
+          regex.find_n(p6b, raw, -1),
+          regex.find_n(p6t, raw, -1),
+        )
+        w6 := regex.replace(regex.replace(raw, p6b, ""), p6t, "")
+
+        blocks5 := array.concat(
+          regex.find_n(p5b, w6, -1),
+          regex.find_n(p5t, w6, -1),
+        )
+        w5 := regex.replace(regex.replace(w6, p5b, ""), p5t, "")
 
         blocks4 := array.concat(
-          regex.find_n(p4b, raw, -1),
-          regex.find_n(p4t, raw, -1),
+          regex.find_n(p4b, w5, -1),
+          regex.find_n(p4t, w5, -1),
         )
-
-        without4 := regex.replace(regex.replace(raw, p4b, ""), p4t, "")
+        w4 := regex.replace(regex.replace(w5, p4b, ""), p4t, "")
 
         blocks3 := array.concat(
-          regex.find_n("(?ms)^ {0,3}```[^\\n]*\\n(?:.*?\\n)? {0,3}```[ \\t]*$", without4, -1),
-          regex.find_n("(?ms)^ {0,3}~~~[^\\n]*\\n(?:.*?\\n)? {0,3}~~~[ \\t]*$", without4, -1),
+          regex.find_n(p3b, w4, -1),
+          regex.find_n(p3t, w4, -1),
         )
 
-        all_blocks := array.concat(blocks4, blocks3)
+        all_blocks := array.concat(
+          array.concat(blocks6, blocks5),
+          array.concat(blocks4, blocks3),
+        )
 
         deny contains res if {
           some idx, blk in all_blocks
@@ -396,14 +457,18 @@ rules:
 
         strip_fences(raw) := out if {
           s0 := replace(raw, "\r\n", "\n")
-          p4b := "(?ms)^ {0,3}````+[^\\n]*\\n(?:.*?\\n)? {0,3}````+[ \\t]*$"
-          p4t := "(?ms)^ {0,3}~~~~+[^\\n]*\\n(?:.*?\\n)? {0,3}~~~~+[ \\t]*$"
-          p3b := "(?ms)^ {0,3}```[^\\n]*\\n(?:.*?\\n)? {0,3}```[ \\t]*$"
-          p3t := "(?ms)^ {0,3}~~~[^\\n]*\\n(?:.*?\\n)? {0,3}~~~[ \\t]*$"
-          s1 := regex.replace(s0, p4b, "")
-          s2 := regex.replace(s1, p4t, "")
-          s3 := regex.replace(s2, p3b, "")
-          out := regex.replace(s3, p3t, "")
+          p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
+          p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
+          p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
+          p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
+          p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
+          p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
+          p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
+          p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
+          s1 := regex.replace(regex.replace(s0, p6b, ""), p6t, "")
+          s2 := regex.replace(regex.replace(s1, p5b, ""), p5t, "")
+          s3 := regex.replace(regex.replace(s2, p4b, ""), p4t, "")
+          out := regex.replace(regex.replace(s3, p3b, ""), p3t, "")
         }
 
         deny contains res if {
@@ -428,14 +493,18 @@ rules:
 
         strip_fences(raw) := out if {
           s0 := replace(raw, "\r\n", "\n")
-          p4b := "(?ms)^ {0,3}````+[^\\n]*\\n(?:.*?\\n)? {0,3}````+[ \\t]*$"
-          p4t := "(?ms)^ {0,3}~~~~+[^\\n]*\\n(?:.*?\\n)? {0,3}~~~~+[ \\t]*$"
-          p3b := "(?ms)^ {0,3}```[^\\n]*\\n(?:.*?\\n)? {0,3}```[ \\t]*$"
-          p3t := "(?ms)^ {0,3}~~~[^\\n]*\\n(?:.*?\\n)? {0,3}~~~[ \\t]*$"
-          s1 := regex.replace(s0, p4b, "")
-          s2 := regex.replace(s1, p4t, "")
-          s3 := regex.replace(s2, p3b, "")
-          out := regex.replace(s3, p3t, "")
+          p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
+          p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
+          p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
+          p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
+          p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
+          p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
+          p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
+          p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
+          s1 := regex.replace(regex.replace(s0, p6b, ""), p6t, "")
+          s2 := regex.replace(regex.replace(s1, p5b, ""), p5t, "")
+          s3 := regex.replace(regex.replace(s2, p4b, ""), p4t, "")
+          out := regex.replace(regex.replace(s3, p3b, ""), p3t, "")
         }
 
         heading_re := "(?m)^ {0,3}#{1,6}[ \\t]+[^\\n]+$"
@@ -469,14 +538,18 @@ rules:
 
         strip_fences(raw) := out if {
           s0 := replace(raw, "\r\n", "\n")
-          p4b := "(?ms)^ {0,3}````+[^\\n]*\\n(?:.*?\\n)? {0,3}````+[ \\t]*$"
-          p4t := "(?ms)^ {0,3}~~~~+[^\\n]*\\n(?:.*?\\n)? {0,3}~~~~+[ \\t]*$"
-          p3b := "(?ms)^ {0,3}```[^\\n]*\\n(?:.*?\\n)? {0,3}```[ \\t]*$"
-          p3t := "(?ms)^ {0,3}~~~[^\\n]*\\n(?:.*?\\n)? {0,3}~~~[ \\t]*$"
-          s1 := regex.replace(s0, p4b, "")
-          s2 := regex.replace(s1, p4t, "")
-          s3 := regex.replace(s2, p3b, "")
-          out := regex.replace(s3, p3t, "")
+          p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
+          p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
+          p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
+          p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
+          p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
+          p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
+          p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
+          p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
+          s1 := regex.replace(regex.replace(s0, p6b, ""), p6t, "")
+          s2 := regex.replace(regex.replace(s1, p5b, ""), p5t, "")
+          s3 := regex.replace(regex.replace(s2, p4b, ""), p4t, "")
+          out := regex.replace(regex.replace(s3, p3b, ""), p3t, "")
         }
 
         deny contains res if {
@@ -500,14 +573,18 @@ rules:
 
         strip_fences(raw) := out if {
           s0 := replace(raw, "\r\n", "\n")
-          p4b := "(?ms)^ {0,3}````+[^\\n]*\\n(?:.*?\\n)? {0,3}````+[ \\t]*$"
-          p4t := "(?ms)^ {0,3}~~~~+[^\\n]*\\n(?:.*?\\n)? {0,3}~~~~+[ \\t]*$"
-          p3b := "(?ms)^ {0,3}```[^\\n]*\\n(?:.*?\\n)? {0,3}```[ \\t]*$"
-          p3t := "(?ms)^ {0,3}~~~[^\\n]*\\n(?:.*?\\n)? {0,3}~~~[ \\t]*$"
-          s1 := regex.replace(s0, p4b, "")
-          s2 := regex.replace(s1, p4t, "")
-          s3 := regex.replace(s2, p3b, "")
-          out := regex.replace(s3, p3t, "")
+          p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
+          p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
+          p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
+          p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
+          p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
+          p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
+          p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
+          p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
+          s1 := regex.replace(regex.replace(s0, p6b, ""), p6t, "")
+          s2 := regex.replace(regex.replace(s1, p5b, ""), p5t, "")
+          s3 := regex.replace(regex.replace(s2, p4b, ""), p4t, "")
+          out := regex.replace(regex.replace(s3, p3b, ""), p3t, "")
         }
 
         cleaned := strip_fences(input.document.body)
@@ -622,14 +699,18 @@ rules:
 
         strip_fences(raw) := out if {
           s0 := replace(raw, "\r\n", "\n")
-          p4b := "(?ms)^ {0,3}````+[^\\n]*\\n(?:.*?\\n)? {0,3}````+[ \\t]*$"
-          p4t := "(?ms)^ {0,3}~~~~+[^\\n]*\\n(?:.*?\\n)? {0,3}~~~~+[ \\t]*$"
-          p3b := "(?ms)^ {0,3}```[^\\n]*\\n(?:.*?\\n)? {0,3}```[ \\t]*$"
-          p3t := "(?ms)^ {0,3}~~~[^\\n]*\\n(?:.*?\\n)? {0,3}~~~[ \\t]*$"
-          s1 := regex.replace(s0, p4b, "")
-          s2 := regex.replace(s1, p4t, "")
-          s3 := regex.replace(s2, p3b, "")
-          out := regex.replace(s3, p3t, "")
+          p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
+          p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
+          p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
+          p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
+          p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
+          p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
+          p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
+          p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
+          s1 := regex.replace(regex.replace(s0, p6b, ""), p6t, "")
+          s2 := regex.replace(regex.replace(s1, p5b, ""), p5t, "")
+          s3 := regex.replace(regex.replace(s2, p4b, ""), p4t, "")
+          out := regex.replace(regex.replace(s3, p3b, ""), p3t, "")
         }
 
         is_tutorial if {
@@ -672,14 +753,18 @@ rules:
 
         strip_fences(raw) := out if {
           s0 := replace(raw, "\r\n", "\n")
-          p4b := "(?ms)^ {0,3}````+[^\\n]*\\n(?:.*?\\n)? {0,3}````+[ \\t]*$"
-          p4t := "(?ms)^ {0,3}~~~~+[^\\n]*\\n(?:.*?\\n)? {0,3}~~~~+[ \\t]*$"
-          p3b := "(?ms)^ {0,3}```[^\\n]*\\n(?:.*?\\n)? {0,3}```[ \\t]*$"
-          p3t := "(?ms)^ {0,3}~~~[^\\n]*\\n(?:.*?\\n)? {0,3}~~~[ \\t]*$"
-          s1 := regex.replace(s0, p4b, "")
-          s2 := regex.replace(s1, p4t, "")
-          s3 := regex.replace(s2, p3b, "")
-          out := regex.replace(s3, p3t, "")
+          p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
+          p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
+          p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
+          p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
+          p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
+          p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
+          p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
+          p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
+          s1 := regex.replace(regex.replace(s0, p6b, ""), p6t, "")
+          s2 := regex.replace(regex.replace(s1, p5b, ""), p5t, "")
+          s3 := regex.replace(regex.replace(s2, p4b, ""), p4t, "")
+          out := regex.replace(regex.replace(s3, p3b, ""), p3t, "")
         }
 
         is_troubleshoot if {
@@ -712,14 +797,18 @@ rules:
 
         strip_fences(raw) := out if {
           s0 := replace(raw, "\r\n", "\n")
-          p4b := "(?ms)^ {0,3}````+[^\\n]*\\n(?:.*?\\n)? {0,3}````+[ \\t]*$"
-          p4t := "(?ms)^ {0,3}~~~~+[^\\n]*\\n(?:.*?\\n)? {0,3}~~~~+[ \\t]*$"
-          p3b := "(?ms)^ {0,3}```[^\\n]*\\n(?:.*?\\n)? {0,3}```[ \\t]*$"
-          p3t := "(?ms)^ {0,3}~~~[^\\n]*\\n(?:.*?\\n)? {0,3}~~~[ \\t]*$"
-          s1 := regex.replace(s0, p4b, "")
-          s2 := regex.replace(s1, p4t, "")
-          s3 := regex.replace(s2, p3b, "")
-          out := regex.replace(s3, p3t, "")
+          p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
+          p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
+          p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
+          p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
+          p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
+          p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
+          p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
+          p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
+          s1 := regex.replace(regex.replace(s0, p6b, ""), p6t, "")
+          s2 := regex.replace(regex.replace(s1, p5b, ""), p5t, "")
+          s3 := regex.replace(regex.replace(s2, p4b, ""), p4t, "")
+          out := regex.replace(regex.replace(s3, p3b, ""), p3t, "")
         }
 
         is_reference if {

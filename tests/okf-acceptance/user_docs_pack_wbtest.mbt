@@ -333,3 +333,50 @@ test "user-docs pack enforces UI screenshot boundaries and multiline HTML img vi
     .to_equal(false)
   })
 }
+
+///|
+test "user-docs pack matches five-backtick closing fence length and ignores inner 4-backtick lines" {
+  let plan = load_user_docs_plan()
+  let doc =
+    #|---
+    #|type: Guide
+    #|title: Nested Fences
+    #|summary: Shows a five-backtick block containing a four-backtick line and an empty-alt image.
+    #|---
+    #|# Nested Fences
+    #|
+    #|`````markdown
+    #|sample
+    #|````
+    #|![](example.png)
+    #|`````
+    #|
+  let kb = @okf.discover(
+    @okf.DocumentSet::of_texts([
+      ("index.md", "---\nokf_version: \"0.3\"\n---\n# Nested Fences\n"),
+      ("nested.md", doc),
+    ]),
+  )
+  let (report, cards, _) = score_bundle_docs(plan, kb)
+  let card = cards.get("/nested.md").unwrap()
+  let doc_findings = report
+    .findings()
+    .iter()
+    .filter(f => f.rule.to_string().has_prefix("user-docs-"))
+    .collect()
+  @expect.expect_all(s => {
+    s
+    .expect(
+      doc_findings.length(),
+      label="no user-docs findings inside 5-backtick block",
+    )
+    .to_equal(0)
+    s.expect(card.error_findings, label="zero error findings").to_equal(0)
+    s
+    .expect(card.rule_problems.length(), label="zero rule problems")
+    .to_equal(0)
+    s
+    .expect(score_text(card.outcome), label="score 100 Grade A")
+    .to_equal(Some(("100", @scoring.Grade::A)))
+  })
+}

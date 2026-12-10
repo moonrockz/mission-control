@@ -74,7 +74,8 @@ fn TargetPath::TargetPath(raw : String) -> TargetPath raise CheckError {
   guard !normalized.contains("\u0000") else {
     raise InvalidPath("target path must not contain NUL bytes")
   }
-  let is_abs = normalized.has_prefix("/")
+  let is_unc = normalized.has_prefix("//") && !normalized.has_prefix("///")
+  let is_abs = !is_unc && normalized.has_prefix("/")
   let kept : Array[String] = []
   for seg in normalized.split("/") {
     if seg == ".." {
@@ -85,7 +86,12 @@ fn TargetPath::TargetPath(raw : String) -> TargetPath raise CheckError {
     }
     kept.push(seg.to_owned())
   }
-  let cleaned = if is_abs {
+  let cleaned = if is_unc {
+    guard kept.length() >= 2 else {
+      raise InvalidPath("UNC target path must include server and share: \{raw}")
+    }
+    "//" + kept.join("/")
+  } else if is_abs {
     "/" + kept.join("/")
   } else if kept.is_empty() {
     "."
@@ -2011,5 +2017,54 @@ test "inline code stripping, multiline img, empty URL, and UI screenshot boundar
       label=">1200 words with 2 shots passes",
     )
     .to_equal(false)
+  })
+}
+
+///|
+test "TargetPath preserves Windows UNC roots and five-backtick fences ignore inner 4-backtick lines" {
+  let unc_win = TargetPath("\\\\server\\share\\docs")
+  let unc_slash = TargetPath("//server/share/sub/./docs")
+  let triple_slash = TargetPath("///local/docs")
+  let unc_bad = try {
+    TargetPath("\\\\server") |> ignore
+    false
+  } catch {
+    InvalidPath(_) => true
+    _ => false
+  }
+  let five_tick_doc =
+    #|---
+    #|title: Nested Fences
+    #|summary: Demonstrates five-backtick fenced blocks.
+    #|---
+    #|# Nested Fences
+    #|
+    #|`````markdown
+    #|sample
+    #|````
+    #|![](example.png)
+    #|`````
+    #|
+  let five_report = analyze_document(TargetPath("nested.md"), five_tick_doc)
+  @expect.expect_all(s => {
+    s
+    .expect(unc_win.as_str(), label="UNC backslash root preserved")
+    .to_equal("//server/share/docs")
+    s
+    .expect(unc_slash.as_str(), label="UNC slash root normalized")
+    .to_equal("//server/share/sub/docs")
+    s
+    .expect(
+      triple_slash.as_str(),
+      label="POSIX triple slash collapses to single root",
+    )
+    .to_equal("/local/docs")
+    s.expect(unc_bad, label="incomplete UNC path rejected").to_equal(true)
+    s
+    .expect(
+      five_report.findings.length(),
+      label="5-backtick block ignores inner 4-backtick and image",
+    )
+    .to_equal(0)
   })
 }
