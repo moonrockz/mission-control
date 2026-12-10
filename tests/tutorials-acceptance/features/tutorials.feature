@@ -8,3 +8,7 @@ Feature: Tutorials of the docs site
   Scenario: Validate your first knowledge bundle
     When the suite runs the chain of "validate-your-first-bundle.md"
     Then the chain "validate-your-first-bundle.md" passes
+
+  Scenario: Write a classifier extension in TypeScript
+    When the suite runs the chain of "classifier-in-typescript.md"
+    Then the chain "classifier-in-typescript.md" passes
