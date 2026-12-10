@@ -69,6 +69,16 @@ Feature: JSONL output
     And standard error mentions "line 1"
     And standard error mentions "kind"
 
+  Scenario: Old product line on standard input
+    Given standard input:
+      """
+      {"v":"0.1.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Component","title":"payments-api","description":"","bundle_label":"kb/pay","document_path":"/component.md","member_products":[],"attributes":[],"charter":{"status":"missing"},"requirements":[],"connections":[],"components":[],"problem_count":0}}
+      """
+    When I run "mission-control kb validate --stdin"
+    Then the exit code is 2
+    And standard error mentions "line 1"
+    And standard error mentions "charter"
+
   Scenario: Text mode writes no records
     When I run "mission-control kb validate docs"
     Then standard output has the line "0 errors, 1 warnings, 0 info in 2 documents: the check passes"

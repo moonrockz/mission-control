@@ -33,10 +33,8 @@ fn component_summary_of(
     document_path: comp.document_path,
     kind: comp.kind,
     version: comp.version,
-    versioning_strategy: comp.versioning_strategy.map(
-      @app.VersioningStrategy::label,
-    ),
-    lifecycle: comp.lifecycle.map(@app.ProductLifecycle::label),
+    versioning_strategy: comp.versioning_strategy,
+    lifecycle: comp.lifecycle,
     owner: comp.owner,
     problem_count: product_count_of(comp.problem_count),
   }
@@ -61,10 +59,8 @@ fn product_record_of_declared(
     bundle_label: prod.bundle_label,
     document_path: prod.document_path,
     version: prod.version,
-    versioning_strategy: prod.versioning_strategy.map(
-      @app.VersioningStrategy::label,
-    ),
-    lifecycle: prod.lifecycle.map(@app.ProductLifecycle::label),
+    versioning_strategy: prod.versioning_strategy,
+    lifecycle: prod.lifecycle,
     owner: prod.owner,
     suite: prod.suite,
     member_products: prod.member_products,
@@ -94,10 +90,8 @@ fn product_record_of_standalone(
     bundle_label: comp.bundle_label,
     document_path: comp.document_path,
     version: comp.version,
-    versioning_strategy: comp.versioning_strategy.map(
-      @app.VersioningStrategy::label,
-    ),
-    lifecycle: comp.lifecycle.map(@app.ProductLifecycle::label),
+    versioning_strategy: comp.versioning_strategy,
+    lifecycle: comp.lifecycle,
     owner: comp.owner,
     suite: None,
     member_products: [],

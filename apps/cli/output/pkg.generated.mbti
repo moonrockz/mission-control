@@ -194,8 +194,8 @@ pub(all) struct ProductComponentSummary {
   document_path : String
   kind : String?
   version : String?
-  versioning_strategy : String?
-  lifecycle : String?
+  versioning_strategy : @app.VersioningStrategy?
+  lifecycle : @app.ProductLifecycle?
   owner : String?
   problem_count : Count
 }
@@ -213,8 +213,8 @@ pub(all) struct ProductRecord {
   bundle_label : String
   document_path : String
   version : String?
-  versioning_strategy : String?
-  lifecycle : String?
+  versioning_strategy : @app.VersioningStrategy?
+  lifecycle : @app.ProductLifecycle?
   owner : String?
   suite : @app.ProductRef?
   member_products : ReadOnlyArray[@app.ProductRef]
@@ -236,9 +236,12 @@ pub(all) enum ProductRecordKind {
   Component
 }
 pub fn ProductRecordKind::equal(Self, Self) -> Bool
+pub fn ProductRecordKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn ProductRecordKind::not_equal(Self, Self) -> Bool
+pub fn ProductRecordKind::to_json(Self) -> @json.Json
 pub fn ProductRecordKind::to_repr(Self) -> @debug.Repr
-pub fn ProductRecordKind::wire_name(Self) -> String
+pub impl @json.FromJson for ProductRecordKind
+pub impl @json.ToJson for ProductRecordKind
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ProfileRecord {

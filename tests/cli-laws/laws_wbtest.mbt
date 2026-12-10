@@ -498,12 +498,49 @@ fn RecordCase::delivery_run(self : RecordCase) -> @output.Record {
 }
 
 ///|
+/// Custom texts as the server gives them: trimmed and not blank (design REC-7).
+let custom_texts : Array[String] = [
+  "yearly", "quote \" and \\ backslash", "ünïcödé 🌙 目標", "/slash/",
+]
+
+///|
+fn RecordCase::versioning_strategy(
+  self : RecordCase,
+  i : Int32,
+) -> @app.VersioningStrategy? {
+  match self.pick(i, 5) {
+    0 => None
+    1 => Some(SemVer)
+    2 => Some(CalVer)
+    3 => Some(DateBased)
+    _ => Some(Custom(custom_texts[self.pick(i + 1, custom_texts.length())]))
+  }
+}
+
+///|
+fn RecordCase::lifecycle(
+  self : RecordCase,
+  i : Int32,
+) -> @app.ProductLifecycle? {
+  match self.pick(i, 5) {
+    0 => None
+    1 => Some(Experimental)
+    2 => Some(Active)
+    3 => Some(Deprecated)
+    _ => Some(Custom(custom_texts[self.pick(i + 1, custom_texts.length())]))
+  }
+}
+
+///|
+/// A `product` record. A standalone component has no suite, no member products
+/// and no components, as the command writes it (design REC-9).
 fn RecordCase::product_record(self : RecordCase) -> @output.Record {
   let kind : @output.ProductRecordKind = match self.pick(1, 3) {
     0 => Product
     1 => Suite
     _ => Component
   }
+  let grouped = !(kind is Component)
   let charter : @app.CharterStatus = match self.pick(2, 3) {
     0 => Missing
     1 =>
@@ -537,18 +574,10 @@ fn RecordCase::product_record(self : RecordCase) -> @output.Record {
     bundle_label: "kb/demo",
     document_path: "/product.md",
     version: self.text_opt(12),
-    versioning_strategy: if self.pick(13, 2) == 0 {
-      None
-    } else {
-      Some("semver")
-    },
-    lifecycle: if self.pick(14, 2) == 0 {
-      None
-    } else {
-      Some("active")
-    },
+    versioning_strategy: self.versioning_strategy(13),
+    lifecycle: self.lifecycle(39),
     owner: self.text_opt(15),
-    suite: if self.pick(16, 2) == 0 {
+    suite: if !grouped || self.pick(16, 2) == 0 {
       None
     } else {
       Some({
@@ -557,7 +586,7 @@ fn RecordCase::product_record(self : RecordCase) -> @output.Record {
         document_path: "/suite.md",
       })
     },
-    member_products: if self.pick(18, 2) == 0 {
+    member_products: if !grouped || self.pick(18, 2) == 0 {
       []
     } else {
       [
@@ -607,7 +636,7 @@ fn RecordCase::product_record(self : RecordCase) -> @output.Record {
         },
       ]
     },
-    components: if self.pick(31, 2) == 0 {
+    components: if !grouped || self.pick(31, 2) == 0 {
       []
     } else {
       [
@@ -618,8 +647,8 @@ fn RecordCase::product_record(self : RecordCase) -> @output.Record {
           document_path: "/comp.md",
           kind: self.text_opt(34),
           version: self.text_opt(35),
-          versioning_strategy: None,
-          lifecycle: Some("active"),
+          versioning_strategy: self.versioning_strategy(41),
+          lifecycle: self.lifecycle(43),
           owner: self.text_opt(36),
           problem_count: @output.Count::of_length(
             Array::make(self.pick(37, 5), 0),
