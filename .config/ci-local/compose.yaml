@@ -1,0 +1,28 @@
+# The Linux container of the local CI proxy. `mise run ci:local -- --linux` runs
+# `docker compose -f .config/ci-local/compose.yaml run --rm --build ci-local` and gives each CI_LOCAL_* value.
+# See scripts/ci-local.mbtx. The container has no volume: each run starts from a new clone.
+name: mission-control-ci-local
+
+services:
+  ci-local:
+    build:
+      context: ../..
+      dockerfile: .config/ci-local/Dockerfile
+      secrets:
+        - github_token
+    environment:
+      CI_LOCAL_COMMIT: ${CI_LOCAL_COMMIT:?the commit under test}
+      CI_LOCAL_LEVEL: ${CI_LOCAL_LEVEL:?the level}
+      CI_LOCAL_FAIL_FAST: ${CI_LOCAL_FAIL_FAST:-false}
+    volumes:
+      - type: bind
+        source: ${CI_LOCAL_GIT_DIR:?the Git directory of the repository}
+        target: /source.git
+        read_only: true
+      - type: bind
+        source: ${CI_LOCAL_REPORT_DIR:?the report folder}
+        target: /report
+
+secrets:
+  github_token:
+    environment: GITHUB_TOKEN

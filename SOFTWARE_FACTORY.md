@@ -231,9 +231,9 @@ The requirements wave and the archive wave are not in the diagram. `change-c` ne
 
 #### Gate of a squash wave
 
-- Before you push a squash wave, the integration branch with the wave passes `mise run lint`, `mise run validate` and `mise run test` on the platform that runs the work.
-- A run on a different platform is optional, unless the user asks for strict checks on each system. Then each squash wave also passes on each system that the user names, before you push it. See [Execution environments](#execution-environments).
-- Record the platform and the commit of each run.
+- Before you push a squash wave, the integration branch with the wave passes `mise run ci:local` (the `wave` level: lint, validate and test) on the platform that runs the work. See [Local CI proxy](#local-ci-proxy).
+- A run on a different platform is optional, unless the user asks for strict checks on each system. Then each squash wave also passes on each system that the user names, before you push it. `mise run ci:local -- --linux` is optional. See [Execution environments](#execution-environments).
+- Record the platform and the commit of each run: put the text report of `mise run ci:local` in the body of the squash commit and in the comment on the issue of the campaign.
 
 #### Recovery of a squash wave
 
@@ -363,6 +363,23 @@ Some users have a shared environment for agents, such as Rex, Orca, T3 Code or H
 - Say in the pull request which systems you used, and for which commit.
 - Such a run is evidence for the pull request. It does not replace a CI job. `ci-ok` stays the gate for a merge, and the smoke tests of the Release workflow for macOS and Windows stay the gate for a publication.
 - The machines of one user are not a resource of the project. Ask the user which systems are available. Do not write the name of a machine into this file, a requirement or a script.
+
+### Local CI proxy
+
+`mise run ci:local` runs the CI checks on a local machine, as a proxy for GitHub CI. It runs mise tasks, one after the other, and gives a report with the platform and the result of each step.
+
+| Level | Command | Steps |
+| --- | --- | --- |
+| `wave` (default) | `mise run ci:local -- --level wave` | `lint`, `validate`, `test`. The pre-push hook runs this level. |
+| `check` | `mise run ci:local -- --level check` | The steps of `wave`, then `test:launch`, `test:rego-wasm`, `test:extension-kits`, `build`. `mise run check` runs this level. |
+| `full` | `mise run ci:local -- --level full` | One step for each check of the jobs of `ci-ok` and of the smoke tests. The report names the steps that it does not run, with the reason. |
+
+- `--fail-fast` stops after the first failed step. Without it, the proxy runs each step and reports each result.
+- `--report <file>` writes the report as JSON. The text report goes to the standard output.
+- `--linux` also runs the level in a Linux container of Docker Compose (`.config/ci-local/`), from a new clone of the commit of `HEAD`. `--linux-platform linux/amd64` or `linux/arm64` selects the platform of the container. When no container runtime answers in 60 seconds, the report shows the Linux run as unavailable with the reason, and the native run alone gives the exit code. The container run is not yet verified on a machine of the project.
+- A run of the proxy is evidence. It does not replace a CI job, and `ci-ok` stays the gate for a merge.
+- `Strict` mode stays `mise run check`. A `full` run is optional evidence and not a gate.
+- When the orchestrator of a CI-optimized campaign gates a squash wave, it runs `mise run ci:local` on the integration branch, on the platform that runs the work. `--linux` is optional. The orchestrator puts the text report in the body of the squash commit and in the comment on the issue of the campaign.
 
 ## Metrics
 

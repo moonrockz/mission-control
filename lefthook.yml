@@ -8,11 +8,8 @@ pre-commit:
     lint-check:
       run: moon check --deny-warn
 
+# The pre-push hook runs the wave level of the local CI proxy: lint, validate and test (scripts/ci-local.mbtx).
 pre-push:
   commands:
-    lint:
-      run: mise run lint
-    validate:
-      run: mise run validate
-    test:
-      run: mise run test
+    ci-local:
+      run: mise run ci:local -- --level wave
