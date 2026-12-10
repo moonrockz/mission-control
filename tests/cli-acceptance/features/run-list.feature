@@ -76,7 +76,7 @@ Feature: Run list command
     And standard output has 1 "delivery.run" records
     And standard output has 2 "delivery.parked_run" records
     And each line has the key v and one record key
-    And the "delivery.parked_run" records have the version "0.1.0"
+    And the "delivery.parked_run" records have the version "0.2.0"
     And standard output mentions "\"delivery.parked_run\":{\"project\":\"urn:mc:proj:"
     And standard output mentions "\"name\":\"feat/old\",\"branch\":\"feat/old\",\"last_commit_at\":\"2026-11-27T10:00:00.000Z\",\"reason\":{\"Merged\":96}}"
     And standard output does not mention "merged_pull_request"
@@ -127,7 +127,7 @@ Feature: Run list command
     Then the exit code is 0
     And standard output has 3 "delivery.run" records
     And each line has the key v and one record key
-    And the "delivery.run" records have the version "0.1.0"
+    And the "delivery.run" records have the version "0.2.0"
 
   Scenario: Not a repository
     Given the server gives the runs:

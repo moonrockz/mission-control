@@ -411,7 +411,7 @@ pub(all) struct ProductComponentSummary {
 
 ///|
 /// One declared product, product suite, or standalone component of a project
-/// workspace (`product` JSONL record, version `0.1.0`).
+/// workspace (`product` JSONL record, version `0.2.0`).
 #derive(Eq, Debug)
 pub(all) struct ProductRecord {
   project : @app.ProjectId
@@ -588,12 +588,15 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | ProjectRemovedType
     | DoctorCheckType
     | DoctorSummaryType
-    | DeliveryRunType
-    | DeliveryParkedRunType
-    | ProductType
     | ErrorType => RecordVersion::initial()
     // Wrapper union encoding for FolderState and Position is a breaking change.
     ProjectType | WorkspaceType =>
+      RecordVersion::RecordVersion("0.2.0") catch {
+        _ => panic()
+      }
+    // Wrapper union encoding of the run, parked run and product unions, after
+    // release v0.14.0 wrote the old forms on the line 0.1.
+    DeliveryRunType | DeliveryParkedRunType | ProductType =>
       RecordVersion::RecordVersion("0.2.0") catch {
         _ => panic()
       }

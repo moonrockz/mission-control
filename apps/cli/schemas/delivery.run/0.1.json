@@ -25,25 +25,25 @@
       "x-since": "0.1.0"
     },
     "kind": {
-      "description": "The kind of the run, as the constructor name of RunKind.",
+      "description": "The kind of the run.",
       "type": "string",
       "enum": [
-        "Spike",
-        "Campaign",
-        "Change",
-        "Branch"
+        "spike",
+        "campaign",
+        "change",
+        "branch"
       ],
       "x-since": "0.1.0"
     },
     "health": {
-      "description": "The health of the run, as the constructor name of RunHealth. The records come in the order of health: OffPlan first.",
+      "description": "The health of the run. The records come in the order of health: off_plan first.",
       "type": "string",
       "enum": [
-        "OffPlan",
-        "Stuck",
-        "Drifting",
-        "OnPlan",
-        "Idle"
+        "off_plan",
+        "stuck",
+        "drifting",
+        "on_plan",
+        "idle"
       ],
       "x-since": "0.1.0"
     },
@@ -123,60 +123,68 @@
       "x-since": "0.1.0"
     },
     "pull_request": {
-      "description": "The pull request of the run in wrapper union form: {\"Unknown\": reason} when the server does not know the pull requests, \"NotOpen\" when the run has no open pull request, or {\"Open\": pull request}. The head branch of the open pull request is the field branch.",
-      "oneOf": [
-        {
-          "const": "NotOpen"
+      "description": "The pull request state of the run: unknown with the reason when the server does not know the pull requests, none when the branch has no open pull request, or open with the pull request.",
+      "type": "object",
+      "required": [
+        "state"
+      ],
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "unknown",
+            "none",
+            "open"
+          ]
         },
+        "reason": {
+          "description": "Why the server does not know the pull requests. Text for people.",
+          "type": "string"
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "title": {
+          "type": "string"
+        },
+        "draft": {
+          "type": "boolean"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "allOf": [
         {
-          "type": "object",
-          "minProperties": 1,
-          "maxProperties": 1,
-          "additionalProperties": false,
-          "required": [
-            "Unknown"
-          ],
-          "properties": {
-            "Unknown": {
-              "description": "Why the server does not know the pull requests. Text for people.",
-              "type": "string"
+          "if": {
+            "properties": {
+              "state": {
+                "const": "unknown"
+              }
             }
+          },
+          "then": {
+            "required": [
+              "reason"
+            ]
           }
         },
         {
-          "type": "object",
-          "minProperties": 1,
-          "maxProperties": 1,
-          "additionalProperties": false,
-          "required": [
-            "Open"
-          ],
-          "properties": {
-            "Open": {
-              "type": "object",
-              "required": [
-                "number",
-                "title",
-                "draft",
-                "url"
-              ],
-              "additionalProperties": false,
-              "properties": {
-                "number": {
-                  "type": "integer",
-                  "minimum": 1
-                },
-                "title": {
-                  "type": "string"
-                },
-                "draft": {
-                  "type": "boolean"
-                },
-                "url": {
-                  "type": "string"
-                }
+          "if": {
+            "properties": {
+              "state": {
+                "const": "open"
               }
             }
+          },
+          "then": {
+            "required": [
+              "number",
+              "title",
+              "draft",
+              "url"
+            ]
           }
         }
       ],

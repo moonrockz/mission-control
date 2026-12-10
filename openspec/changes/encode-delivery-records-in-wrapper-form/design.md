@@ -13,7 +13,7 @@ See [proposal.md](proposal.md) for the reason of the change. This section gives 
 - The contracts in `pkgs/contracts/app/runs.mbt` already encode each union in the wrapper form: `RunKind` and `RunHealth` as the constructor name in a string, `ParkedReason` as `{"Merged":96}` or `"Idle"`, and `PullRequestState` as `{"Known":"GhCli"}` or `{"Unknown":"<reason>"}`. `PullRequest` is a struct with `number`, `title`, `draft`, `url` and `head_branch`.
 - `DeliveryRunRecord` keeps the run and the pull request state of the project. It does not keep one value for the pull request field of the record. The encoder makes that field from two values: the state of the project, and the optional pull request of the run. Its doc comment (`apps/cli/output/record.mbt:309-310`) says that with `Unknown` the run has no pull request, but the type does not stop it. The reply cannot have it: the constructor `RunsReport` refuses a run with a pull request when the state is `Unknown` (`pkgs/contracts/app/runs.mbt:1100-1106`).
 - The record already differs from the reply of `list_runs` in fields that are not unions: `tasks` in place of `changes`, and `last_commit_at` in RFC 3339 in place of milliseconds.
-- No release has the two record types. `git tag --contains a01047ab` (the commit of #132) gives no tag. The last release is v0.13.0.
+- Release v0.14.0 (tag `v0.14.0`, commit `1a17db68`, published on 2026-12-10) has the two record types in the old form at `"v":"0.1.0"`. `git tag --contains a01047ab` (the commit of #132) gives `v0.14.0`. The encoder of the release gives the old names (`git show v0.14.0:apps/cli/output/encode.mbt`, lines 79 and 89), `RecordType::version` of the release gives `0.1.0` for both types, and the release has the old `apps/cli/schemas/delivery.run/0.1.json` and `apps/cli/schemas/delivery.parked_run/0.1.json`.
 - The schema check of `tests/cli-laws/schema_wbtest.mbt` reads a subset of draft-07. In `allOf`, its `condition_holds` reads only a `const` of a property of `if`.
 
 The facts of the `product` record (#138), which the owner folded into this change on 2026-12-10:
@@ -33,7 +33,16 @@ The facts of the `product` record (#138), which the owner folded into this chang
   - `status` and `date` of a requirements document: `clean_opt` (`pkgs/server/core/products.mbt:177-178`). An invalid date is valid data; the contracts sort it after the valid dates (`products.mbt:768-804`).
   - `relation`, `protocol` and `description` of a connection: any text of the frontmatter, with the default `connects_to` or `depends_on` (`pkgs/okf/product/profile.mbt:75`, `91-94`).
   - `value` of an attribute: text, or compact JSON for a value that is not a scalar (`products.mbt:236-244`).
-- No release has the `product` record. `git tag --contains f492b11c` (the commit of #138) gives no tag. The archive of the change of #138 (`39432c4a`) put the requirements "Product record type" in `openspec/specs/cli/jsonl-output/spec.md` and "Product list in JSONL" in `openspec/specs/cli/product/spec.md`. Both name the old kinds `product`, `suite` and `component`.
+- Release v0.14.0 has the `product` record in the old form at `"v":"0.1.0"`. `git tag --contains f492b11c` (the commit of #138) gives `v0.14.0`, and the encoder of the release gives `"product"` for the kind (`git show v0.14.0:apps/cli/output/encode.mbt`, line 151). The archive of the change of #138 (`39432c4a`) put the requirements "Product record type" in `openspec/specs/cli/jsonl-output/spec.md` and "Product list in JSONL" in `openspec/specs/cli/product/spec.md`. Both name the old kinds `product`, `suite` and `component`.
+
+The facts of the compatibility line, which shape REC-10:
+
+- The first plan of this change kept the line `0.1`, because no release had the records. The owner decided this on 2026-12-09 in issue #106. The task 7.1 had to stop the change if a release had them. Release v0.14.0 came first, so the premise is false.
+- The requirement "Wrapper union encoding in JSONL records" (`openspec/specs/cli/jsonl-output/spec.md:140`) states that a record with a contract union in wrapper form SHALL advance the compatibility line before `1.0.0`, and that the repository SHALL keep each earlier schema file unchanged.
+- The precedent is the change `migrate-union-wire-encoding` (`openspec/changes/archive/2026-12-09-migrate-union-wire-encoding/design.md:227-240`). It moved `project` and `workspace` to `0.2.0` and `workspace.source` and `workspace.source.problem` to `0.3.0`. `RecordType::version` gives the version of each type (`apps/cli/output/record.mbt:574-606`), with one comment for each group that names the reason. Each new schema file is a copy of the earlier file with a new `$id`, `title` and `description` (`v 0.2.x`) and the new forms. Each field keeps the `x-since` of the version that added it: the changed field `folder` keeps `"x-since": "0.1.0"` in `apps/cli/schemas/project/0.2.json:47-54`.
+- The reader reads one compatibility line for each record type. `Line::parse` (`apps/cli/output/decode.mbt:46-48`) compares the version of the line with `RecordType::version` through `RecordVersion::reads` (`apps/cli/output/version.mbt:58-67`), and raises `UnsupportedVersion(<record type>, <version>)` for another line, before it reads a field. The test at `apps/cli/output/output_test.mbt:420-436` fixes this for a `project` line and a `workspace` line with `"v":"0.1.0"`, and the scenario "Older compatibility-line record refused on input" (`openspec/specs/cli/jsonl-output/spec.md:150-152`) states it. `kb validate --stdin` gives the error as `standard input line <n>: ...` and stops with the exit code 2 (`apps/cli/command/validate.mbt:78-80`).
+- The laws read the schema of the line of each type: `schema_of` (`tests/cli-laws/schema_wbtest.mbt:3-4`) reads `apps/cli/schemas/<type>/<line>.json` with `RecordType::version().line_name()`. When the version changes, the laws and the tests "the delivery schemas enforce wrapper unions" and "the product schema enforces wrapper unions" read the `0.2.json` files with no other change.
+- The code of the wrapper forms (groups 2 to 6 of `tasks.md`) is already on the integration branch: commits `597d62bd`, `0c8d75db` and `d1724b25` for the delivery records, and `33d1d8bf` and `ad288861` for the `product` record. It writes the new forms at `"v":"0.1.0"` and changed the three `0.1.json` files in place. No tag contains these commits.
 
 ## Goals / Non-Goals
 
@@ -41,19 +50,20 @@ The facts of the `product` record (#138), which the owner folded into this chang
 
 - Each union in the two delivery records and in the `product` record has the wrapper form of `CODING_STANDARDS.md`, with the constructor names as they are in the code.
 - A union that a record takes from the contracts has the same JSON as in the reply of `list_runs` or `list_products`.
-- The reader reads only the new forms, and it refuses each old form with an error that names the field.
-- The three `0.1` schemas describe the new forms exactly, and the schema law checks them.
+- The three record types move to the compatibility line `0.2`, because release v0.14.0 wrote the old forms on the line `0.1` (REC-10).
+- The reader reads only the new forms on the line `0.2`. It refuses each old form with an error that names the field, and it refuses a line on the line `0.1` with an unsupported version error.
+- The three new `0.2` schemas describe the new forms exactly, and the schema law checks them. The three `0.1` schemas are the same as in v0.14.0.
 
 **Non-Goals:**
 
-- A new compatibility line, or a reader that accepts the old forms. No release wrote them.
+- A reader of the line `0.1` of the three record types, or a reader that accepts the old forms (REC-10).
 - A change of the other fields of the two delivery records (`project`, `name`, `branch`, `tasks`, `size`, `last_commit_at`).
 - A change of the free text fields of the `product` record, or of its shape (REC-9).
 - A change of the text output of `run list` or `product list`, or of the contracts.
 
 ## Decisions
 
-The decisions follow one run and one parked run through the encoder, the schema and the reader. The worked example is the campaign run `extensions-wave-a` on the branch `campaign/extensions-wave-a`, with the health `OffPlan` and the open draft pull request #121, and the parked branch `feat/old` of the merged pull request #96. REC-7 to REC-9 follow the `product` record of one suite in the same way. Its data flow is the same, with the reply of `list_products` and `ProductRecord`.
+The decisions follow one run and one parked run through the encoder, the schema and the reader. The worked example is the campaign run `extensions-wave-a` on the branch `campaign/extensions-wave-a`, with the health `OffPlan` and the open draft pull request #121, and the parked branch `feat/old` of the merged pull request #96. REC-7 to REC-9 follow the `product` record of one suite in the same way. Its data flow is the same, with the reply of `list_products` and `ProductRecord`. REC-10 gives the compatibility line of the three record types, which each line of the examples carries.
 
 #### Data flow of a delivery record
 
@@ -61,13 +71,16 @@ The decisions follow one run and one parked run through the encoder, the schema 
 flowchart LR
   reply["list_runs reply<br/>(contracts JSON)"] --> record["DeliveryRunRecord<br/>DeliveryParkedRunRecord"]
   record --> encoder["Record::payload<br/>(contract to_json)"]
-  encoder --> line["JSONL line, v 0.1.0"]
-  line --> reader["Line::parse<br/>(contract from_json)"]
+  encoder --> line["JSONL line, v 0.2.0"]
+  line --> reader["Line::parse<br/>(version check, then contract from_json)"]
   reader --> record2["the same record value"]
-  line -. "law" .-> schema["schema 0.1"]
+  line -. "law" .-> schema["schema 0.2"]
+  old["v0.14.0 line, v 0.1.0"] --> reader
+  reader -. "UnsupportedVersion" .-> refused["refused"]
+  old -. "unchanged" .-> schema01["schema 0.1"]
 ```
 
-The command reads the reply of the server, makes one record value for each run and each parked run, and writes it as a line. The reader turns the line back into the same record value, except for the one value that REC-2 names. See [Data flow of a delivery record](#data-flow-of-a-delivery-record).
+The command reads the reply of the server, makes one record value for each run and each parked run, and writes it as a line at `"v":"0.2.0"`. The reader turns the line back into the same record value, except for the one value that REC-2 names. It refuses a line that release v0.14.0 wrote at `"v":"0.1.0"` before it reads a field (REC-10). The `0.1` schema stays the description of that old line. See [Data flow of a delivery record](#data-flow-of-a-delivery-record).
 
 ### REC-1. Kind, health and reason use the JSON of the contracts
 
@@ -76,9 +89,9 @@ The encoder gives `kind`, `health` and `reason` with the `ToJson` of `RunKind`, 
 For the example:
 
 ```json
-{"v":"0.1.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"extensions-wave-a","kind":"Campaign","health":"OffPlan","branch":"campaign/extensions-wave-a","tasks":[{"change":"add-a","ticked":4,"total":100}],"size":{"commits":12,"requirement_lines":400,"delivery_lines":900,"commits_after_delivery":6,"requirement_lines_after_delivery":237},"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":{"Open":{"number":121,"title":"Extensions wave A","draft":true,"url":"https://github.com/acme/payments/pull/121"}}}}
-{"v":"0.1.0","delivery.parked_run":{"project":"urn:mc:proj:docs-01234567","name":"feat/old","branch":"feat/old","last_commit_at":"2026-11-27T10:00:00.000Z","reason":{"Merged":96}}}
-{"v":"0.1.0","delivery.parked_run":{"project":"urn:mc:proj:docs-01234567","name":"add-docx-format-adapter","last_commit_at":"2026-11-25T10:00:00.000Z","reason":"Idle"}}
+{"v":"0.2.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"extensions-wave-a","kind":"Campaign","health":"OffPlan","branch":"campaign/extensions-wave-a","tasks":[{"change":"add-a","ticked":4,"total":100}],"size":{"commits":12,"requirement_lines":400,"delivery_lines":900,"commits_after_delivery":6,"requirement_lines_after_delivery":237},"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":{"Open":{"number":121,"title":"Extensions wave A","draft":true,"url":"https://github.com/acme/payments/pull/121"}}}}
+{"v":"0.2.0","delivery.parked_run":{"project":"urn:mc:proj:docs-01234567","name":"feat/old","branch":"feat/old","last_commit_at":"2026-11-27T10:00:00.000Z","reason":{"Merged":96}}}
+{"v":"0.2.0","delivery.parked_run":{"project":"urn:mc:proj:docs-01234567","name":"add-docx-format-adapter","last_commit_at":"2026-11-25T10:00:00.000Z","reason":"Idle"}}
 ```
 
 Why: one codec for each union means that the record and the reply cannot disagree. A script that reads both sees `"OffPlan"` in both. The `merged_pull_request` field goes away, because `{"Merged":96}` holds the number.
@@ -135,17 +148,17 @@ The reader keeps its rule that an `Open` case needs a `branch`. It refuses an `O
 
 Alternative: the JSON of the contract, with `PullRequest::to_json`, so that the object of `Open` is the same as the `pull_request` of the run in the reply of `list_runs`. Rejected: it adds the redundant field `head_branch`, and the reader then needs a rule for a head that differs from `branch`. Equality with the reply is not a reason here, because the record already differs from the reply in other fields (`tasks` in place of `changes`, and RFC 3339 times in place of milliseconds). REC-1 reuses the codecs of the contracts for the unions only.
 
-### REC-4. The schemas change in place, and the schema check reads a sub-schema in `if`
+### REC-4. New schemas of the line `0.2`, and the schema check reads a sub-schema in `if`
 
-The `0.1` schema of each record type changes. Each field keeps `"x-since": "0.1.0"`, because no other version of the record exists.
+Each record type gets a new schema of the line `0.2` (REC-10). The `0.1` schema of each type stays as in v0.14.0. Each new file starts from the `0.1` file and has the `$id` of the new file, the `title` `<type> record, version 0.2`, and a `description` that names `v 0.2.x`. Each field keeps the `x-since` of the version that added it, as the precedent `project/0.2.json` does: the fields of the line `0.1` keep `"x-since": "0.1.0"`, also a field whose form changes, such as `kind` and `pull_request`. The line `0.2` adds no field.
 
-`delivery.run/0.1.json`:
+`delivery.run/0.2.json`:
 
 - `kind`: `"enum": ["Spike", "Campaign", "Change", "Branch"]`.
 - `health`: `"enum": ["OffPlan", "Stuck", "Drifting", "OnPlan", "Idle"]`. The description says that the records come in the order of health, `OffPlan` first.
 - `pull_request`: `oneOf` with three branches, in the form of `position` in `workspace/0.2.json`: `{"const": "NotOpen"}`; an object with the one key `Unknown` and a string; an object with the one key `Open` and an object with the required keys `number` (an integer, at least 1), `title`, `draft` and `url`, and `"additionalProperties": false`. The old `allOf` on `state` goes away.
 
-`delivery.parked_run/0.1.json`:
+`delivery.parked_run/0.2.json`:
 
 - `reason`: `oneOf` with `{"const": "Idle"}` and an object with the one key `Merged` and an integer, at least 1.
 - The property `merged_pull_request` goes away.
@@ -171,9 +184,9 @@ Alternative: remove the `allOf` rule from the parked run schema and keep the rul
 
 ### REC-5. The record type requirement names the exact forms, and a new requirement names the refusals
 
-"Wrapper union encoding in JSONL records" says that a record with a contract union advances its compatibility line. The decision of the owner keeps the line for a record type that no release wrote, so the requirement gets that condition. Its text still names only contract unions. It does not cover the lower-case fields of `finding`, `workspace.source` and `doctor.check`. Those record types are released, and each needs its own change with a new compatibility line.
+"Wrapper union encoding in JSONL records" says that a record with a contract union advances its compatibility line. The first plan of this change added a condition that kept the line for a record type that no release wrote. Release v0.14.0 wrote the three record types, so this change does not use that condition, and the requirement does not get it (REC-10). The text of the requirement stays the text of the main spec: the line advances, and each earlier schema file stays unchanged. This change follows that rule. The requirement gets scenarios for the three record types on the line `0.2`, with the unchanged `0.1` files, and a scenario for the refusal of a `0.1.0` line of these types. Its text still names only contract unions. It does not cover the lower-case fields of `finding`, `workspace.source` and `doctor.check`. Those record types are released, and each needs its own change with a new compatibility line.
 
-The two record type requirements name the exact JSON of each case. The new requirement "Reader of the delivery records" makes the refusal of the old forms a contract, with one scenario for each old form. It also covers the two combinations of fields that the record types do not allow: an `Open` pull request with no `branch`, and the reason `Merged` with no `branch`. The reader stops at the first wrong field, so each refusal scenario gives a line with the new form in each field except the one that it tests.
+The two record type requirements name the exact JSON of each case. The new requirement "Reader of the delivery records" makes the refusal of the old forms a contract, with one scenario for each old form. It also covers the two combinations of fields that the record types do not allow: an `Open` pull request with no `branch`, and the reason `Merged` with no `branch`. The reader stops at the first wrong field, so each refusal scenario gives a line with the new form in each field except the one that it tests. Each refusal scenario gives a line at `"v":"0.2.0"`: the reader refuses a line at `"v":"0.1.0"` with `UnsupportedVersion` before it reads a field, so a `0.1.0` line cannot test a field (REC-10).
 
 ### REC-6. The parked subject keeps the fields `name` and `branch`
 
@@ -195,7 +208,7 @@ The record has six union fields. The encoder gives each with a `ToJson`, and the
 The worked example is the suite `Office` of the test "product record key is not reserved and round-trips through JSONL" in `apps/cli/output/output_test.mbt`, with a custom versioning strategy `yearly`:
 
 ```json
-{"v":"0.1.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Suite","title":"Office","description":"Suite","bundle_label":"kb/office","document_path":"/suite.md","version":"365","versioning_strategy":{"Custom":"yearly"},"lifecycle":"Active","owner":"it","member_products":[{"title":"Word","bundle_label":"kb/office","document_path":"/word.md"}],"attributes":[{"key":"x-tier","value":"enterprise"}],"charter":{"Present":{"source":"InlineSection","title":"Office","body":"Charter body.","why_it_exists":"Reason"}},"requirements":[{"title":"v1","bundle_label":"kb/office","document_path":"/reqs/v1.md","version":"1.0.0","date":"2026-12-09","status":"stable"}],"connections":[{"target_title":"Auth","target_bundle":"kb/auth","target_path":"/product.md","target_kind":"Product","relation":"calls","protocol":"HTTPS"}],"components":[{"title":"Editor","description":"UI","bundle_label":"kb/office","document_path":"/editor.md","problem_count":0,"kind":"ui","lifecycle":"Active"}],"problem_count":1}}
+{"v":"0.2.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Suite","title":"Office","description":"Suite","bundle_label":"kb/office","document_path":"/suite.md","version":"365","versioning_strategy":{"Custom":"yearly"},"lifecycle":"Active","owner":"it","member_products":[{"title":"Word","bundle_label":"kb/office","document_path":"/word.md"}],"attributes":[{"key":"x-tier","value":"enterprise"}],"charter":{"Present":{"source":"InlineSection","title":"Office","body":"Charter body.","why_it_exists":"Reason"}},"requirements":[{"title":"v1","bundle_label":"kb/office","document_path":"/reqs/v1.md","version":"1.0.0","date":"2026-12-09","status":"stable"}],"connections":[{"target_title":"Auth","target_bundle":"kb/auth","target_path":"/product.md","target_kind":"Product","relation":"calls","protocol":"HTTPS"}],"components":[{"title":"Editor","description":"UI","bundle_label":"kb/office","document_path":"/editor.md","problem_count":0,"kind":"ui","lifecycle":"Active"}],"problem_count":1}}
 ```
 
 The changes in the code:
@@ -217,9 +230,9 @@ A value that the server does not give does not read back as the same value: `Cus
 
 The reader reads an absent `versioning_strategy` or `lifecycle`, and the value `null`, as no value, at the top level and in each item of `components`. This is the rule of each other optional field of the record and of `delivery.run`: `Fields::text_opt` (`decode.mbt:77-83`) and the reads of `suite` (`decode.mbt:665-668`) and of `size` (`decode.mbt:533-536`) give `None` for an absent field and for `null`. The writer never writes `null`, and the schema does not permit it.
 
-### REC-8. The product schema changes in place
+### REC-8. The product schema of the line `0.2`
 
-`apps/cli/schemas/product/0.1.json` changes. Each property keeps `"x-since": "0.1.0"`. The schema check of the laws does not read `$ref`, so each sub-schema is written in full where it is used:
+The new file `apps/cli/schemas/product/0.2.json` describes the new forms, and `apps/cli/schemas/product/0.1.json` stays as in v0.14.0 (REC-10). The new file has the `$id`, `title` and `description` of the line `0.2`, as REC-4 states. Each property keeps `"x-since": "0.1.0"`, because each property is a field of the line `0.1`. The schema check of the laws does not read `$ref`, so each sub-schema is written in full where it is used:
 
 - `kind`: `"enum": ["Product", "Suite", "Component"]`.
 - `versioning_strategy`, at the top level and in the items of `components`: `oneOf` with `{"enum": ["SemVer", "CalVer", "DateBased"]}` and an object with the one key `Custom` and a string.
@@ -227,7 +240,7 @@ The reader reads an absent `versioning_strategy` or `lifecycle`, and the value `
 - `charter`: `oneOf` with `{"const": "Missing"}` and an object with the one key `Present`. The object of `Present` has the required keys `source`, `title` and `body`, the optional keys `why_it_exists`, `who_it_serves` and `what_it_does_not_do`, and `"additionalProperties": false`. Its `source` is `oneOf` with `{"const": "InlineSection"}` and an object with the one key `LinkedDocument`, whose object has the required keys `bundle_label` and `document_path` and `"additionalProperties": false`.
 - `target_kind` in the items of `connections`: `"enum": ["Product", "Component", "Unresolved"]`.
 
-Each object with one key has `"minProperties": 1`, `"maxProperties": 1` and `"additionalProperties": false`, in the form of `pull_request` in `delivery.run/0.1.json` (REC-4). The schema does not refuse a blank `Custom` text such as `" "`: the subset of draft-07 that the schema check reads has no `pattern`, and `minLength` does not refuse spaces. The reader refuses it (REC-7).
+Each object with one key has `"minProperties": 1`, `"maxProperties": 1` and `"additionalProperties": false`, in the form of `pull_request` in `delivery.run/0.2.json` (REC-4). The schema does not refuse a blank `Custom` text such as `" "`: the subset of draft-07 that the schema check reads has no `pattern`, and `minLength` does not refuse spaces. The reader refuses it (REC-7).
 
 The schema also has the rule of a standalone component of REC-9, as one more item of `allOf`:
 
@@ -265,20 +278,53 @@ The flat form can contradict itself: a line with `"kind":"Component"` and a `sui
 - The reader refuses a line with `"kind":"Component"` and a `suite` (field `suite`), a `member_products` that is not empty (field `member_products`), or a `components` that is not empty (field `components`).
 - The generator `RecordCase::product_record` makes a component with no `suite`, no member products and no components.
 
-The writer does not check the rule. `ProductRecord` is `pub(all)`, as each other record of `apps/cli/output`, so a caller of the package can make a `Component` with a `suite` and write a line that the reader and the schema refuse. The command is the only writer in the repository, and it cannot make that value (`product_record_of_standalone`). A type that makes the value impossible is a union shape of the record or a smart constructor of `ProductRecord`. Both change the public API again, and the shape is out of scope (see above). They are a follow-up for the next compatibility line of the record.
+The writer does not check the rule. `ProductRecord` is `pub(all)`, as each other record of `apps/cli/output`, so a caller of the package can make a `Component` with a `suite` and write a line that the reader and the schema refuse. The command is the only writer in the repository, and it cannot make that value (`product_record_of_standalone`). A type that makes the value impossible is a union shape of the record or a smart constructor of `ProductRecord`. Both change the public API again, and the shape is out of scope (see above). They are a follow-up for a later compatibility line of the record, after `0.2`.
 
 The rule is only for `Component`. The server gives no rule that keeps a `Product` and a `Suite` apart: each of them can have a `suite`, member products and components. An explicit `suite` can name a `Product` (`pkgs/server/core/products.mbt:433-444`), the list `products` adds members to each product document (`products.mbt:457-472`), and the components of each product document are grouped under it (`products.mbt:543-548`, `578`).
+
+### REC-10. The three record types move to the compatibility line `0.2`
+
+Decision of the campaign driver, 2026-12-10, after release v0.14.0 (see [Context](#context)). The owner can overrule it in issue #106.
+
+- `RecordType::version` gives `0.2.0` for `DeliveryRunType`, `DeliveryParkedRunType` and `ProductType`, in one new group with a comment that names the reason, as the groups of `ProjectType | WorkspaceType` and `WorkspaceSourceType | WorkspaceSourceProblemType` do (`apps/cli/output/record.mbt:595-605`). The command writes the three types at `"v":"0.2.0"`.
+- The new files `apps/cli/schemas/delivery.run/0.2.json`, `apps/cli/schemas/delivery.parked_run/0.2.json` and `apps/cli/schemas/product/0.2.json` describe the new forms (REC-4, REC-8).
+- The three `0.1.json` files go back to the bytes of v0.14.0 (`git show v0.14.0:apps/cli/schemas/<type>/0.1.json`), and they stay unchanged after that. The integration branch changed them in place (see [Context](#context)), so this is a restore, not a no-op. `git diff --exit-code v0.14.0 -- apps/cli/schemas/delivery.run/0.1.json apps/cli/schemas/delivery.parked_run/0.1.json apps/cli/schemas/product/0.1.json` checks it.
+- `apps/cli/schemas/README.md` names the three types among the types that write a version `0.2.x`.
+
+The reader follows the precedent of `project` and `workspace`: it reads only the line `0.2` of the three types. A line with `"v":"0.1.x"` of one of these types gets `UnsupportedVersion(<record type>, <version>)` from the version check of `Line::parse` (`apps/cli/output/decode.mbt:46-48`), before the reader reads a field. This is true for a line in the form of v0.14.0, and also for a line in the new form at `"v":"0.1.0"` that a build of the integration branch wrote before this revision. The version check needs no new code: it follows from `RecordType::version`. A unit test fixes it for each of the three types, as the test at `apps/cli/output/output_test.mbt:420-436` does for `project` and `workspace`, and a scenario of the requirement "Wrapper union encoding in JSONL records" states it.
+
+For the worked example, release v0.14.0 writes the run as:
+
+```json
+{"v":"0.1.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"extensions-wave-a","kind":"campaign","health":"off_plan","branch":"campaign/extensions-wave-a",...,"pull_request":{"state":"open","number":121,"title":"Extensions wave A","draft":true,"url":"https://github.com/acme/payments/pull/121"}}}
+```
+
+The new command writes the line of REC-1 at `"v":"0.2.0"`. When it reads the v0.14.0 line, for example in `kb validate --stdin`, it stops with `standard input line 1: ` and the unsupported version error, and exits with 2.
+
+Why:
+
+- The requirement "Wrapper union encoding in JSONL records" requires the new line and the unchanged earlier schema file. The first plan used a condition for a record type that no release wrote. That condition is now false for the three types.
+- A reader that checks the line, such as the reader of the command, then refuses an old line with an error that names the version. With the line `0.1` kept, the same reader reads a v0.14.0 line and a new line as the same version, and refuses the one that it does not know with an invalid field error. That error names a field and not the cause.
+- A script that reads the `0.1` schema of v0.14.0 still has the description of the lines that v0.14.0 writes.
+
+Alternative: keep the line `0.1` and change the `0.1` schemas in place, as the first plan did. Rejected: it breaks the requirement, and the `0.1` schema of v0.14.0 then describes two forms that cannot both be true.
+
+Alternative: a reader that reads the line `0.1` and the line `0.2` of the three types. Rejected: the precedent reads one line for each record type, no consumer in the repository reads the old line, and the reader of the old forms is code that must stay until `1.0.0`. The server record format 1 has such a reader (`migrate-union-wire-encoding`, SRV-1), because a running server writes that file. No running program needs a JSONL line of v0.14.0.
+
+Alternative: put the version change in a new change of its own. Rejected: the code of the wrapper forms is already on the integration branch, and the requirements of this change name the version of each record. Two changes would each name a different version for the same records.
 
 ## Risks / Trade-offs
 
 | Risk | Mitigation |
 | --- | --- |
-| A release is cut from `main` before wave C lands, and it has the old forms. Then the in-place change breaks released output. | Task 7.1 runs `git tag --contains a01047ab` and `git tag --contains f492b11c` before the integration pull request merges. If a tag contains one of them, stop and ask the owner for a new compatibility line. |
-| A script that reads `product` lines of a build of `main` after #138 stops with an invalid field error. | No released program wrote the old forms. The error names `product` and the field. |
-| The public types `ProductRecord`, `ProductComponentSummary` and `ProductRecordKind` change. | No release has them. The command and the tests are their only users in the repository (task 6.2). |
+| A release is cut from `main` before wave C lands, and it has the old forms. Then the in-place change breaks released output. | This risk occurred: release v0.14.0 (2026-12-10) has #132 and #138. The check of the first plan (task 7.1) was to stop and ask the owner. The mitigation became REC-10: the three record types move to the line `0.2`, and the `0.1` schemas keep the bytes of v0.14.0. The campaign driver records the release fact and the question to the owner in issue #106 (task 7.1). |
+| A script that reads the records of v0.14.0 reads a line of the new command. | The line has `"v":"0.2.0"`, so a reader that checks the compatibility line refuses it with a clear error, and the `0.2` schema describes it. The `BREAKING CHANGE:` footer of task 7.4 puts the break in the changelog of the next release. |
+| The reader of the new command gets a line that v0.14.0 wrote. | It refuses the line with `UnsupportedVersion` and the record type and the version, before it reads a field (REC-10). A unit test of task 8.1 fixes it for each of the three types. |
+| A `0.1.json` file differs from v0.14.0 after the change, for example from a merge of the integration branch. | Task 8.3 restores the files from the tag and adds a test of `tests/cli-laws` that compares the SHA-256 of each file with v0.14.0, so `mise run test` fails on any change of a byte. `.gitattributes` gives the files LF line ends on each system. Tasks 7.3 and 8.3 also run `git diff --exit-code v0.14.0`. |
+| The documents, the acceptance scenarios or the expected lines of the tests still name `"v":"0.1.0"` for the three types. | Task 8.1 changes the expected version first, so that each such test fails before the version changes. Task 8.4 changes the documents and checks them with a search. |
+| The public types `ProductRecord`, `ProductComponentSummary` and `ProductRecordKind`, and the version of three record types, change in the published package `apps/cli/output` that v0.14.0 has. | The change is a breaking change in Conventional Commits (`!` and a `BREAKING CHANGE:` footer), so the changelog names it (task 7.4). The command and the tests are the only users in the repository (task 6.2). |
 | A `Custom` value with a blank text, or with spaces at its start or end, does not read back as the same value. | The server does not give such a value (REC-7), and the generators of the laws do not make it. |
 | The law "every written record matches the schema of its type" fails between the change of the `product` encoder and the change of its schema. | Task 6.2 does not run the whole package `tests/cli-laws`, task 6.3 expects this one failure, and task 6.4 runs the whole package after the schema changes. |
-| A script that reads output of a build of `main` after #132 stops with an invalid field error. | No released program wrote the old forms. The error names the record type and the field, and the proposal names the consumers. |
 | A record value with `Unknown` and a pull request loses the pull request in the line. | The reply cannot give that value (`RunsReport` refuses it). The writer gives `Unknown` precedence (REC-2), and a unit test of task 2.1 fixes it. |
 | A line has more than one wrong field, and the error names only the first field that the reader reads. | The reader stops at the first wrong field. Each refusal scenario gives a line with the new form in each other field, so the field in the error is certain. |
 | The law "every written record matches the schema of its type" fails between the change of the encoder and the change of the schemas. | No task between them runs the whole package `tests/cli-laws`. Task 3.2 runs it after the schemas change. |
@@ -287,4 +333,10 @@ The rule is only for `Component`. The server gives no rule that keeps a `Product
 
 ## Migration Plan
 
-The change lands with wave C in the integration pull request of `campaign/extensions-wave-c`, before the next release. No data on disk changes. To roll back, revert the commits: the old forms come back on the same version `0.1.0`, which is safe only while no release has the new forms. The delivery records and the `product` record are in different commits, so each can be reverted alone.
+The change lands with wave C in the integration pull request of `campaign/extensions-wave-c`, in the release after v0.14.0. The title of that pull request marks a breaking change (`!`), and its squash-merge message has a `BREAKING CHANGE:` footer that names the move to the line `0.2` and the refusal of a `0.1.x` line. `scripts/release.mbtx` (lines 756-790 and 1210) and `cliff.toml` (lines 32-36) read that footer for the changelog (task 7.4). No data on disk changes.
+
+To roll back before a release has the line `0.2`, revert all commits of the change: the old forms come back at `0.1.0`, as in v0.14.0, and the `0.1` schemas are already the same as in v0.14.0. Do not revert only the commit of the version (task 8.2): the new forms then come back at `0.1.0`, and the `0.1` schemas do not describe them. After a release has the line `0.2`, a roll back is a new change with a new compatibility line. The delivery records and the `product` record are in different commits of groups 2 to 6, so each can be reverted alone, with its part of group 8.
+
+## Open Questions
+
+- The owner can overrule REC-10 in issue #106. The other choice is the first plan (keep the line `0.1` and change its schemas in place), which breaks the requirement "Wrapper union encoding in JSONL records" for a released record type. Until the owner answers, the change follows REC-10.
