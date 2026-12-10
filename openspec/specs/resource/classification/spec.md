@@ -235,7 +235,7 @@ The library SHALL give, for a classifier input and a fact key, a copy with the s
 - **THEN** the classifier gets each fact of the input except the facts with the key `classifier-problem`, and the input still has those facts
 
 ### Requirement: Classifier order
-The view builder SHALL run the classifiers in the order that the caller gives. The view builder SHALL give each classifier only those facts of the caller and of the classifiers before it that the origin of the classifier trusts. The view builder SHALL give equal views for an equal subject, an equal text, equal facts of the caller and equal classifiers with equal origins.
+The view builder SHALL run the classifiers in the order that the caller gives. The view builder SHALL give each classifier only those facts of the caller and of the classifiers before it that the origin of the classifier trusts. The view builder SHALL give equal views for an equal subject, an equal text, equal facts of the caller and equal classifiers with equal origins that each give equal facts for equal inputs.
 
 #### Scenario: Second classifier reads the first
 - **WHEN** the first classifier gives the fact `type: Requirement` about the part `0.0`, the second classifier marks sentences only in parts of the type `Requirement`, and the two classifiers have the built-in origin
@@ -248,6 +248,10 @@ The view builder SHALL run the classifiers in the order that the caller gives. T
 #### Scenario: Classifier of a lower layer changes nothing for a higher layer
 - **WHEN** a caller makes one view with a classifier of the command line and one view without it
 - **THEN** the facts that the policy root trusts, with their origins, are equal in the two views
+
+#### Scenario: Classifier that counts its calls
+- **WHEN** a caller makes two views of one text with one classifier, and that classifier gives the number of its earlier calls as the value of a fact about the full resource
+- **THEN** the two views have different values of that fact, and each other fact of the two views is equal
 
 ### Requirement: Fact origin from the view builder
 The view builder SHALL take one origin from the caller for each classifier and for each fact that the caller gives. The view builder SHALL give each fact of a classifier the origin of that classifier. A classifier SHALL NOT give an origin to a fact.
