@@ -5,6 +5,14 @@ name: mission-control-ci-local
 
 services:
   ci-local:
+    # An init process as PID 1, as on a GitHub runner: it collects each process whose parent ended. Without it such
+    # a process stays as a zombie after its end, and the tests that wait for the end of a helper process fail.
+    init: true
+    # The 4 processors of a GitHub Linux runner: `nproc` and the runtimes see 4 processors, as on a runner. With the
+    # 12 processors of an arm64 host, a start test of the server on wasm missed its limit of 3 seconds in 3 of 6
+    # runs, because its program got no processor time while many wasm programs started; with 4, in none of 6.
+    # The host needs at least 4 processors.
+    cpuset: "0-3"
     build:
       context: ../..
       dockerfile: .config/ci-local/Dockerfile

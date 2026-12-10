@@ -1,0 +1,13 @@
+import {
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/process",
+  "moonbitlang/core/string",
+}
+
+// Test support of the providers: the checks of the POSIX helper processes
+// that a cancellation must end. Only the tests of the providers import it.
+// Native and wasm only, as the providers: `moonbitlang/async/process` has no
+// js or wasm-gc backend.
+
+supported_targets = "native+wasm"

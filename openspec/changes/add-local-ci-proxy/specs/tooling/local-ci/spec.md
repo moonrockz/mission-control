@@ -180,7 +180,7 @@ WHEN the caller gives `--linux`, the local CI proxy SHALL run the same level, wi
 - **THEN** the report states that the Linux run tested only the commit of `HEAD`
 
 ### Requirement: Unavailable container runtime
-IF the caller gives `--linux` and the `docker` command, Docker Compose or a Linux engine is not available, THEN the local CI proxy SHALL report the Linux run as unavailable with the reason, and SHALL NOT change the result of the native run.
+IF the caller gives `--linux` and the `docker` command, Docker Compose or a Linux engine with at least 4 processors is not available, THEN the local CI proxy SHALL report the Linux run as unavailable with the reason, and SHALL NOT change the result of the native run.
 
 #### Scenario: No docker command
 - **WHEN** the `docker` command cannot start and the caller gives `--linux`
@@ -189,6 +189,10 @@ IF the caller gives `--linux` and the `docker` command, Docker Compose or a Linu
 #### Scenario: Engine does not answer
 - **WHEN** the `docker` command starts but its engine does not answer
 - **THEN** the report shows the Linux run as unavailable and gives the message of the engine
+
+#### Scenario: Engine with 2 processors
+- **WHEN** `docker info` gives a Linux engine with 2 processors and the caller gives `--linux`
+- **THEN** the report shows the Linux run as unavailable with the reason that the engine has 2 processors and the container needs 4, and the exit code comes from the native run
 
 ### Requirement: Time limit of a runtime probe
 IF a probe of the container runtime does not end in 60 seconds, THEN the local CI proxy SHALL stop the probe and report the Linux run as unavailable with the reason that the probe did not end.
@@ -214,6 +218,21 @@ The image of the Linux container SHALL install mise at the version that the CI s
 #### Scenario: New mise version in CI
 - **WHEN** a contributor changes `MISE_VERSION` in `.github/actions/setup/action.yml` and not in the Dockerfile
 - **THEN** `mise run test:scripts` fails and names the two versions
+
+### Requirement: Processes of the container as on a runner
+The Linux container SHALL run the level as a user that is not `root`, on 4 processors, with an init process that collects each process whose parent ended, as a GitHub Linux runner does. IF the Dockerfile runs the container as `root`, or the Compose file gives no init process or not the 4 processors, THEN the tests of the local CI proxy SHALL fail.
+
+#### Scenario: File that the user cannot read
+- **WHEN** a test makes a fixture file with mode `000` and reads it in the Linux container
+- **THEN** the read fails, as on a GitHub Linux runner
+
+#### Scenario: Helper process after its parent
+- **WHEN** a test ends a process whose helper process outlives it, and then checks that the helper ended
+- **THEN** the helper is not left as a zombie, and the check sees its end
+
+#### Scenario: Processors of the container
+- **WHEN** a step runs `nproc` in the Linux container on a host with more than 4 processors
+- **THEN** it gets 4, as on a GitHub Linux runner
 
 ### Requirement: Names of machines and tools
 The local CI proxy, its container files and its report SHALL NOT name a machine of a user. The local CI proxy SHALL NOT start Dagger.

@@ -7,12 +7,14 @@ import {
 
 import {
   "moonbitlang/async",
+  "moonbitlang/async/cond_var",
   "moonbitlang/async/fs",
   "moonbitlang/async/process",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
   "moonrockz/expect",
   "moonrockz/mission-control-agents/dialects/claude" @claude_dialect,
+  "moonrockz/mission-control-agents/providers/testkit",
 } for "test"
 
 // Native and wasm only: ClaudeCliProvider spawns local `claude` subprocesses

@@ -228,10 +228,22 @@ async test "ClaudeCliProvider cancellation retains late usage on grace SIGTERM a
     env_vars=env_map,
     platform~,
   )
+  let grace_ready_cond = @cond_var.Cond()
+  let grace_ready = Ref(false)
   let grace_outcome = prov_g.run_turn_with_cancel(
     claude_turn_req(root, "grace"),
-    _ => (),
-    cancel_signal=async fn() { @async.sleep(150) },
+    item => {
+      if item is @core.ExternalHandleObserved(_) {
+        grace_ready.val = true
+        grace_ready_cond.broadcast()
+      }
+    },
+    cancel_signal=async fn() {
+      while !grace_ready.val {
+        grace_ready_cond.wait()
+      }
+      @async.sleep(40)
+    },
   )
 
   // Fake 2: ignores SIGTERM and spawns a helper holding stdout open; tree kill
@@ -262,24 +274,28 @@ async test "ClaudeCliProvider cancellation retains late usage on grace SIGTERM a
     env_vars=env_map,
     platform~,
   )
+  let ignore_ready_cond = @cond_var.Cond()
+  let ignore_ready = Ref(false)
   let ignore_outcome = prov_i.run_turn_with_cancel(
     claude_turn_req(root, "ignore"),
-    _ => (),
-    cancel_signal=async fn() { @async.sleep(150) },
+    item => {
+      if item is @core.ExternalHandleObserved(_) {
+        ignore_ready.val = true
+        ignore_ready_cond.broadcast()
+      }
+    },
+    cancel_signal=async fn() {
+      while !ignore_ready.val {
+        ignore_ready_cond.wait()
+      }
+      @async.sleep(40)
+    },
   )
-  // Verify helper process is no longer alive.
-  let helper_alive = try {
-    let pid_text = @utf8.decode_lossy(@fs.read_file(helper_pid_file).binary())
-      .trim()
-      .to_owned()
-    let (code, _, _) = @process.collect_output(
-      "/bin/kill",
-      ["-0", pid_text],
-      inherit_env=false,
-    )
-    code == 0
-  } catch {
-    _ => false
+  // Verify that the helper process ended. A missing pid file fails the test.
+  let helper = @testkit.ProcessId::read(helper_pid_file)
+  let helper_alive = !helper.ends_within()
+  if helper_alive {
+    helper.kill()
   }
   let _ = @fs.rmdir(root, recursive=true) catch { _ => () }
   @expect.expect_all(s => {

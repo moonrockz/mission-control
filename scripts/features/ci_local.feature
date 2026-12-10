@@ -325,6 +325,71 @@ Feature: Local CI proxy
     Given the workflows and the tasks of the repository
     Then the Dockerfile and the CI setup action install the same mise version
 
+  Scenario: Container user, init process and processors as on a GitHub runner
+    Given the workflows and the tasks of the repository
+    Then the container runs as a user that is not root, under an init process, on 4 processors
+
+  Scenario Outline: User of a Dockerfile
+    Then the user of the Dockerfile line "<line>" is root: <root>
+
+    Examples:
+      | line             | root |
+      | USER runner      | no   |
+      | user runner      | no   |
+      | USER 1001:1001   | no   |
+      | USER root        | yes  |
+      | user root:runner | yes  |
+      | USER 0           | yes  |
+      | USER 0:0         | yes  |
+      | RUN true         | yes  |
+
+  Scenario: Multi-stage Dockerfile resets user on FROM
+    Then the user of the Dockerfile is root: yes:
+      """dockerfile
+      FROM ubuntu:24.04 AS build
+      USER runner
+      from ubuntu:24.04
+      RUN true
+      """
+
+  Scenario Outline: Service of the Compose file
+    Then the Compose service with init '<init>' and cpuset '<cpuset>' has the faults '<faults>'
+
+    Examples:
+      | init  | cpuset | faults                                                                                 |
+      | true  | 0-3    | none                                                                                   |
+      | false | 0-3    | the service ci-local has no `init: true`                                               |
+      | true  | 0-11   | the service ci-local has no `cpuset: "0-3"`                                            |
+      | none  | none   | the service ci-local has no `init: true`; the service ci-local has no `cpuset: "0-3"` |
+
+  Scenario: Compose service accepts single-quoted cpuset
+    Then the Compose file has the faults 'none':
+      """yaml
+      services:
+        ci-local:
+          init: true
+          cpuset: '0-3'
+      """
+
+  Scenario Outline: Compose service rejects root user override
+    Then the Compose file has the faults '<fault>':
+      """yaml
+      services:
+        ci-local:
+          init: true
+          cpuset: "0-3"
+          user: <user>
+      """
+
+    Examples:
+      | user        | fault                                                  |
+      | root        | the service ci-local overrides user to root (root)     |
+      | "root:root" | the service ci-local overrides user to root (root:root) |
+      | "0"         | the service ci-local overrides user to root (0)        |
+      | "0:0"       | the service ci-local overrides user to root (0:0)      |
+      | 0           | the service ci-local overrides user to root (0)        |
+      | "1001:1001" | none                                                   |
+
   # --- Platform (task 1.3) ---
 
   Scenario Outline: Platform on Windows
@@ -490,9 +555,29 @@ Feature: Local CI proxy
       | timeout  | timeout  | timeout       | the probe `docker version` did not end in its time limit            |
       | ok       | exit 1   | missing       | Docker Compose v2 is not installed (docker compose version failed)  |
       | ok       | ok       | exit 1 down   | the container engine does not answer: down                          |
-      | ok       | ok       | ok windows    | the container engine runs windows containers, not Linux containers  |
+      | ok       | ok       | ok windows 12 | the container engine runs windows containers, not Linux containers  |
       | ok       | ok       | timeout       | the probe `docker info` did not end in its time limit               |
-      | ok       | ok       | ok linux      | none                                                                |
+      | ok       | ok       | ok linux 2    | the container engine has 2 processors, and the container needs 4, as a GitHub runner has |
+      | ok       | ok       | ok linux      | the container engine gave no number of processors, and the container needs 4 |
+      | ok       | ok       | ok linux 4    | none                                                                |
+      | ok       | ok       | ok linux 12   | none                                                                |
+
+  Scenario Outline: JSON form of too few processors
+    Then the reason of too few processors "<count>" reads back from its JSON form
+
+    Examples:
+      | count |
+      | 2     |
+      | none  |
+
+  Scenario Outline: Rights of the report folders
+    Then the report folders on <os> have the rights "<rights>"
+
+    Examples:
+      | os      | rights    |
+      | Windows | none      |
+      | Linux   | 700 1777  |
+      | MacOS   | 700 1777  |
 
   Scenario: Call of Docker Compose
     When the host prepares the container run for "LinuxAmd64" with fail-fast true
@@ -509,10 +594,19 @@ Feature: Local CI proxy
   Scenario: Commands of the container mode
     Then the commands of the container mode for the commit "abc123" at the level "full" with fail-fast true are:
       """
-      / git -c safe.directory=/source.git clone --no-checkout --no-hardlinks /source.git /work
+      / git clone --no-checkout --no-hardlinks /source.git /work
       /work git checkout --detach abc123
       /work mise trust
       /work mise run ci:local -- --level full --fail-fast --report /report/linux.json
+      """
+
+  Scenario: Global Git config is scoped to git clone only
+    Then the Git config environment of the container mode with home "/root" is:
+      """
+      git clone GIT_CONFIG_GLOBAL=/root/.ci-local.gitconfig GIT_CONFIG_NOSYSTEM=1
+      git checkout GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+      mise trust GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+      mise run GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
       """
 
   Scenario: Programs of the script

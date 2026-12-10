@@ -749,6 +749,71 @@ fn action_mise_version(text : String) -> String? {
   None
 }
 
+///|
+/// The processors of a GitHub Linux runner, which the container gets.
+let container_processors : Int32 = 4
+
+///|
+/// The user of the last `USER` instruction in the final stage of a Dockerfile, as `user` or `user:group`.
+/// Docker reads the name of an instruction in any case, and each `FROM` starts a new stage as `root`.
+/// Without a `USER` instruction in the final stage the container runs as `root`.
+fn dockerfile_user(text : String) -> String {
+  let mut user = "root"
+  for raw in text.split("\n") {
+    let words = words_of(raw.trim().to_owned())
+    match words {
+      [instruction, ..] if instruction.to_upper() == "FROM" => user = "root"
+      [instruction, value, ..] if instruction.to_upper() == "USER" =>
+        user = value
+      _ => ()
+    }
+  }
+  user
+}
+
+///|
+/// Whether a user of a Dockerfile or Compose service, as `user` or `user:group`, is `root` by its name or by its ID.
+fn is_root_user(user : String) -> Bool {
+  let name = match user.find(":") {
+    Some(index) => user[:index].to_owned()
+    None => user
+  }
+  let trimmed = name.trim().to_owned()
+  trimmed == "root" || trimmed == "0" || int_of_text(trimmed) == Some(0)
+}
+
+///|
+/// The faults of the settings of the service `ci-local` in a Compose file against the processes of a runner: an
+/// init process, the processors of a runner, and no override to `root`.
+fn compose_faults(text : String) -> Array[String] {
+  let documents = @yaml.Yaml::load_from_string(text) catch { _ => [] }
+  let service = match documents {
+    [Map({ "services": Map({ "ci-local": Map(service), .. }), .. })] => service
+    _ => return ["the Compose file has no service ci-local"]
+  }
+  let faults = []
+  if !(service.get("init") is Some(Boolean(true))) {
+    faults.push("the service ci-local has no `init: true`")
+  }
+  let cpuset = "0-\{container_processors - 1}"
+  if !(service.get("cpuset") is Some(String(value)) && value == cpuset) {
+    faults.push("the service ci-local has no `cpuset: \"\{cpuset}\"`")
+  }
+  match service.get("user") {
+    None | Some(Null) => ()
+    Some(String(value)) =>
+      if is_root_user(value) {
+        faults.push("the service ci-local overrides user to root (\{value})")
+      }
+    Some(Integer(uid)) =>
+      if uid == 0L {
+        faults.push("the service ci-local overrides user to root (0)")
+      }
+    Some(_) => faults.push("the service ci-local has an invalid user override")
+  }
+  faults
+}
+
 // ---------------------------------------------------------------------------
 // Request
 // ---------------------------------------------------------------------------
@@ -1146,6 +1211,8 @@ enum UnavailableReason {
   NoCompose
   EngineNotAnswering(String)
   NotLinuxEngine(String)
+  /// The engine has fewer processors than the container needs. `None` when `docker info` gave no number.
+  TooFewProcessors(Int32?)
   ProbeTimedOut(String)
 }
 
@@ -1159,6 +1226,10 @@ fn UnavailableReason::text(self : UnavailableReason) -> String {
       "the container engine does not answer: \{message}"
     NotLinuxEngine(os_type) =>
       "the container engine runs \{os_type} containers, not Linux containers"
+    TooFewProcessors(Some(count)) =>
+      "the container engine has \{count} processors, and the container needs \{container_processors}, as a GitHub runner has"
+    TooFewProcessors(None) =>
+      "the container engine gave no number of processors, and the container needs \{container_processors}"
     ProbeTimedOut(probe) => "the probe `\{probe}` did not end in its time limit"
   }
 }
@@ -1343,6 +1414,15 @@ fn reason_to_json(reason : UnavailableReason) -> Json {
       Json::object({
         "NotLinuxEngine": Json::object({ "os_type": Json::string(os_type) }),
       })
+    TooFewProcessors(count) =>
+      Json::object({
+        "TooFewProcessors": Json::object(
+          match count {
+            Some(n) => { "processors": Json::number(n.to_double()) }
+            None => {}
+          },
+        ),
+      })
     ProbeTimedOut(probe) =>
       Json::object({
         "ProbeTimedOut": Json::object({ "probe": Json::string(probe) }),
@@ -1494,6 +1574,13 @@ fn reason_of_json(json : Json) -> UnavailableReason raise DecodeError {
       EngineNotAnswering(text_of(field(payload, "message"), "message"))
     ("NotLinuxEngine", payload) =>
       NotLinuxEngine(text_of(field(payload, "os_type"), "os_type"))
+    ("TooFewProcessors", payload) =>
+      TooFewProcessors(
+        match payload.get("processors") {
+          Some(count) => Some(int_of(count, "processors"))
+          None => None
+        },
+      )
     ("ProbeTimedOut", payload) =>
       ProbeTimedOut(text_of(field(payload, "probe"), "probe"))
     (name, _) => raise DecodeError("\{name} is not a reason")
@@ -1862,10 +1949,18 @@ fn runtime_reason(
             },
           ),
         )
-      } else if stdout.trim() != "linux" {
-        Some(NotLinuxEngine(stdout.trim().to_owned()))
       } else {
-        None
+        // `docker info --format "{{.OSType}} {{.NCPU}}"`, such as `linux 12`.
+        let words = words_of(stdout.trim().to_owned())
+        let os_type = words.get(0).unwrap_or("")
+        let count = words.get(1).bind(int_of_text)
+        if os_type != "linux" {
+          Some(NotLinuxEngine(os_type))
+        } else if count is Some(n) && n >= container_processors {
+          None
+        } else {
+          Some(TooFewProcessors(count))
+        }
       }
   }
 }
@@ -1888,11 +1983,39 @@ async fn probe_runtime(
   }
   let compose = probe(docker, ["compose", "version"], env, limit_ms)
   let info = if compose is Finished(code=0, ..) {
-    probe(docker, ["info", "--format", "{{.OSType}}"], env, limit_ms)
+    probe(docker, ["info", "--format", "{{.OSType}} {{.NCPU}}"], env, limit_ms)
   } else {
     TimedOut
   }
   runtime_reason(version, compose, info)
+}
+
+///|
+/// The folder of the report folders of the container runs, from the root of the repository.
+let report_parent : String = "_build/ci-local"
+
+///|
+/// The rights of the report folders on a host.
+#derive(Eq, Debug)
+struct ReportModes {
+  /// `_build/ci-local`, and the run folder after the container exits: only the user of the host (`700`).
+  parent : Int32
+  /// The folder of one run while the container runs: world-writable with the sticky bit (`1777`),
+  /// because the user `runner` of the container (UID 1001) writes the report.
+  folder : Int32
+}
+
+///|
+/// The rights of the report folders on a host with the system `os`, or `None` when the host keeps the rights of
+/// the system. On Linux and macOS a bind mount keeps the owner and the rights of a folder, so while the container
+/// runs the folder of the run gets mode `1777` (sticky bit) and its parent stays `700`; after the container exits
+/// the folder is tightened back to `700` (or removed if empty). Docker Desktop on Windows gives the container
+/// each right on a bind mount.
+fn report_modes(os : Os) -> ReportModes? {
+  match os {
+    Windows => None
+    Linux | MacOS => Some({ parent: 0o700, folder: 0o1777, })
+  }
 }
 
 ///|
@@ -1929,12 +2052,35 @@ fn compose_call(
 }
 
 ///|
+/// The global Git configuration for one command of the container mode.
+#derive(Eq, Debug)
+enum ContainerGitConfig {
+  /// `/dev/null`, so no global Git configuration reaches the command.
+  Isolated
+  /// The temporary file in `$HOME` that marks `/source.git` as safe for `git clone`.
+  SafeSource
+}
+
+///|
+/// The `GIT_CONFIG_GLOBAL` path for this configuration choice.
+fn ContainerGitConfig::path(
+  self : ContainerGitConfig,
+  home : String,
+) -> String {
+  match self {
+    Isolated => "/dev/null"
+    SafeSource => container_git_config(home)
+  }
+}
+
+///|
 /// One command of the container mode.
 #derive(Eq, Debug)
 struct ContainerCommand {
   program : Program
   args : Array[String]
   cwd : String
+  git_config : ContainerGitConfig
 }
 
 ///|
@@ -1957,19 +2103,55 @@ fn container_commands(
     {
       program: Git,
       args: [
-        "-c", "safe.directory=/source.git", "clone", "--no-checkout", "--no-hardlinks",
-        "/source.git", container_work,
+        "clone", "--no-checkout", "--no-hardlinks", "/source.git", container_work,
       ],
       cwd: "/",
+      git_config: SafeSource,
     },
     {
       program: Git,
       args: ["checkout", "--detach", commit],
       cwd: container_work,
+      git_config: Isolated,
     },
-    { program: Mise, args: ["trust"], cwd: container_work, },
-    { program: Mise, args: run_args, cwd: container_work, },
+    {
+      program: Mise,
+      args: ["trust"],
+      cwd: container_work,
+      git_config: Isolated,
+    },
+    {
+      program: Mise,
+      args: run_args,
+      cwd: container_work,
+      git_config: Isolated,
+    },
   ]
+}
+
+///|
+/// The global Git configuration of the container mode, in the home folder of the container user, and its text.
+/// `/source.git` belongs to another user than `runner`, so Git needs it as a safe folder for `git clone`.
+/// `git -c safe.directory=...` is not enough: the `upload-pack` of a clone from a local path does not read it.
+fn container_git_config(home : String) -> String {
+  "\{home}/.ci-local.gitconfig"
+}
+
+///|
+let container_git_config_text : String = "[safe]\n\tdirectory = /source.git\n"
+
+///|
+/// The environment of one command of the container mode: system Git config disabled, and global Git config set
+/// according to the command's `git_config` choice.
+fn container_command_env(
+  env : Map[String, String],
+  command : ContainerCommand,
+  home : String,
+) -> Map[String, String] {
+  let out = env.copy()
+  out["GIT_CONFIG_NOSYSTEM"] = "1"
+  out["GIT_CONFIG_GLOBAL"] = command.git_config.path(home)
+  out
 }
 
 ///|
@@ -1984,21 +2166,66 @@ async fn in_container(env : Map[String, String]) -> Int32 {
     return 2
   }
   let fail_fast = env.get("CI_LOCAL_FAIL_FAST") == Some("true")
-  let git_env = env.copy()
-  git_env["GIT_CONFIG_NOSYSTEM"] = "1"
-  git_env["GIT_CONFIG_GLOBAL"] = "/dev/null"
+  guard env.get("HOME") is Some(home) && home != "" else {
+    eprintln("❌ HOME is not set")
+    return 2
+  }
+  let git_config = container_git_config(home)
   for command in container_commands(commit, level, fail_fast) {
-    println("=== \{command.program.name()} \{command.args.join(" ")} ===")
-    let code = @process.run(
-      command.program.name(),
-      command.args,
-      inherit_env=false,
-      extra_env=git_env,
-      cwd=command.cwd,
-      stdout=@stdio.stdout,
-      stderr=@stdio.stderr,
-      no_console_window=true,
-    )
+    let code = if command.git_config is SafeSource {
+      @fs.write_file(git_config, container_git_config_text) catch {
+        error => {
+          eprintln("❌ \{git_config} cannot be written: \{error}")
+          return 1
+        }
+      }
+      println("=== \{command.program.name()} \{command.args.join(" ")} ===")
+      let run_result = try {
+        Ok(
+          @process.run(
+            command.program.name(),
+            command.args,
+            inherit_env=false,
+            extra_env=container_command_env(env, command, home),
+            cwd=command.cwd,
+            stdout=@stdio.stdout,
+            stderr=@stdio.stderr,
+            no_console_window=true,
+          ),
+        )
+      } catch {
+        error => Err(error)
+      }
+      let remove_err = try {
+        @fs.remove(git_config, allow_missing=true)
+        None
+      } catch {
+        error => Some(error)
+      }
+      match run_result {
+        Ok(exit_code) =>
+          match remove_err {
+            Some(error) => {
+              eprintln("❌ \{git_config} cannot be removed: \{error}")
+              return if exit_code != 0 { exit_code } else { 1 }
+            }
+            None => exit_code
+          }
+        Err(error) => raise error
+      }
+    } else {
+      println("=== \{command.program.name()} \{command.args.join(" ")} ===")
+      @process.run(
+        command.program.name(),
+        command.args,
+        inherit_env=false,
+        extra_env=container_command_env(env, command, home),
+        cwd=command.cwd,
+        stdout=@stdio.stdout,
+        stderr=@stdio.stderr,
+        no_console_window=true,
+      )
+    }
     if code != 0 {
       return code
     }
@@ -2013,9 +2240,10 @@ async fn linux_run(
   level : Level,
   fail_fast : Bool,
   commit : String,
-  host_machine : Arch,
+  host : Platform,
   env : Map[String, String],
 ) -> Run {
+  let host_machine = host.machine_arch
   let place = Container(platform)
   if probe_runtime(Docker.name(), env, probe_limit_ms) is Some(reason) {
     return { place, outcome: Unavailable(reason), }
@@ -2029,16 +2257,41 @@ async fn linux_run(
     eprintln("❌ git did not give the Git directory of the repository")
     return { place, outcome: SetupFailed(exit_code=1), }
   }
-  let folder = "_build/ci-local/\{@async.now()}"
+  let modes = report_modes(host.os)
+  let folder = "\{report_parent}/\{@async.now()}"
   let report_dir = try {
     @fs.mkdir(folder, recursive=true, allow_exist=true)
+    if modes is Some(modes) {
+      @fs.chmod(report_parent, modes.parent)
+      @fs.chmod(folder, modes.folder)
+    }
     @fs.realpath(folder)
   } catch {
     error => {
+      if modes is Some(modes) {
+        @fs.chmod(folder, modes.parent) catch {
+          _ => ()
+        }
+      }
+      @fs.rmdir(folder) catch {
+        _ => ()
+      }
       eprintln("❌ The report folder \{folder} cannot be made: \{error}")
       return { place, outcome: SetupFailed(exit_code=1), }
     }
   }
+  defer (@async.protect_from_cancel(() => {
+    if modes is Some(modes) {
+      @fs.chmod(report_dir, modes.parent) catch {
+        _ => ()
+      }
+    }
+    @fs.rmdir(report_dir) catch {
+      _ => ()
+    }
+  }) catch {
+    _ => ()
+  })
   let (args, values) = compose_call(
     platform,
     git_dir,
@@ -2147,16 +2400,7 @@ async fn main {
   ]
   match (linux, head) {
     (Some(container), Some(commit)) =>
-      runs.push(
-        linux_run(
-          container,
-          level,
-          fail_fast,
-          commit,
-          platform.machine_arch,
-          env,
-        ),
-      )
+      runs.push(linux_run(container, level, fail_fast, commit, platform, env))
     (Some(container), None) => {
       eprintln(
         "❌ The container clones the commit of HEAD, and git gave no commit.",
@@ -2207,6 +2451,7 @@ struct LocalCiWorld {
   /// The `run` value of each task of `.config/mise/config.toml`.
   repo_task_runs : Map[String, String]
   dockerfile : String
+  compose : String
   setup_action : String
   mut request : Result[Request, String]?
   mut workflows : Map[String, Map[String, @yaml.Yaml]]
@@ -2229,12 +2474,14 @@ fn LocalCiWorld::new(
   repo_workflows : Map[String, Map[String, @yaml.Yaml]],
   repo_task_runs : Map[String, String],
   dockerfile : String,
+  compose : String,
   setup_action : String,
 ) -> LocalCiWorld {
   {
     repo_workflows,
     repo_task_runs,
     dockerfile,
+    compose,
     setup_action,
     request: None,
     workflows: Map([]),
@@ -2545,6 +2792,60 @@ impl @moonspec.World for LocalCiWorld with fn configure(self, setup) {
       @expect.expect(image).to_equal(ci)
     },
   )
+  setup.then0(
+    "the container runs as a user that is not root, under an init process, on 4 processors",
+    fn() raise {
+      let user = dockerfile_user(self.dockerfile)
+      guard !is_root_user(user) else {
+        fail("the Dockerfile runs the container as \{user}")
+      }
+      @expect.expect(compose_faults(self.compose)).to_equal([])
+    },
+  )
+  setup.then2("the user of the Dockerfile line {string} is root: {word}", fn(
+    line : String,
+    root : String,
+  ) raise {
+    @expect.expect(is_root_user(dockerfile_user(line))).to_equal(root == "yes")
+  })
+  setup.then2("the user of the Dockerfile is root: {word}:", fn(
+    root : String,
+    doc : @moonspec.DocString,
+  ) raise {
+    @expect.expect(is_root_user(dockerfile_user(doc.content))).to_equal(
+      root == "yes",
+    )
+  })
+  setup.then3(
+    "the Compose service with init {string} and cpuset {string} has the faults {string}",
+    fn(init : String, cpuset : String, faults : String) raise {
+      let lines = ["services:", "  ci-local:", "    image: ubuntu"]
+      if init != "none" {
+        lines.push("    init: \{init}")
+      }
+      if cpuset != "none" {
+        lines.push("    cpuset: \"\{cpuset}\"")
+      }
+      let text = lines.join("\n") + "\n"
+      let expected = if faults == "none" {
+        []
+      } else {
+        faults.split("; ").map(f => f.to_owned()).collect()
+      }
+      @expect.expect(compose_faults(text)).to_equal(expected)
+    },
+  )
+  setup.then2("the Compose file has the faults {string}:", fn(
+    faults : String,
+    doc : @moonspec.DocString,
+  ) raise {
+    let expected = if faults == "none" {
+      []
+    } else {
+      faults.split("; ").map(f => f.to_owned()).collect()
+    }
+    @expect.expect(compose_faults(doc.content)).to_equal(expected)
+  })
   setup.when2("the platform probe on Windows finds {string} and {string}", fn(
     architecture : String,
     identifier : String,
@@ -2690,6 +2991,27 @@ impl @moonspec.World for LocalCiWorld with fn configure(self, setup) {
     }
     @expect.expect(actual).to_equal(text)
   })
+  setup.then1(
+    "the reason of too few processors {string} reads back from its JSON form",
+    fn(count : String) raise {
+      let reason = TooFewProcessors(int_of_text(count))
+      @expect.expect(reason_of_json(reason_to_json(reason))).to_equal(reason)
+    },
+  )
+  setup.then2("the report folders on {word} have the rights {string}", fn(
+    os : String,
+    rights : String,
+  ) raise {
+    guard Os::of_case_name(os) is Some(os) else {
+      fail("\{os} is not a system")
+    }
+    let actual = match report_modes(os) {
+      Some(modes) =>
+        "\{modes.parent.to_string(radix=8)} \{modes.folder.to_string(radix=8)}"
+      None => "none"
+    }
+    @expect.expect(actual).to_equal(rights)
+  })
   setup.when2(
     "the host prepares the container run for {string} with fail-fast {word}",
     fn(platform : String, fail_fast : String) {
@@ -2737,6 +3059,20 @@ impl @moonspec.World for LocalCiWorld with fn configure(self, setup) {
       @expect.expect(lines.join("\n")).to_equal(doc.content.trim().to_owned())
     },
   )
+  setup.then2(
+    "the Git config environment of the container mode with home {string} is:",
+    fn(home : String, doc : @moonspec.DocString) raise {
+      let base = Map([("PATH", "/usr/bin")])
+      let lines = container_commands("abc123", Wave, false).map(c => {
+        let env = container_command_env(base, c, home)
+        let sub = c.args.get(0).unwrap_or("")
+        let global = env.get("GIT_CONFIG_GLOBAL").unwrap_or("")
+        let nosystem = env.get("GIT_CONFIG_NOSYSTEM").unwrap_or("")
+        "\{c.program.name()} \{sub} GIT_CONFIG_GLOBAL=\{global} GIT_CONFIG_NOSYSTEM=\{nosystem}"
+      })
+      @expect.expect(lines.join("\n")).to_equal(doc.content.trim().to_owned())
+    },
+  )
   setup.then1("the programs of the script are {string}", fn(
     text : String,
   ) raise {
@@ -2760,9 +3096,12 @@ async test "local ci feature" {
     @fs.read_file("../.config/mise/config.toml").text(),
   )
   let dockerfile = @fs.read_file("../.config/ci-local/Dockerfile").text()
+  let compose = @fs.read_file("../.config/ci-local/compose.yaml").text()
   let setup_action = @fs.read_file("../.github/actions/setup/action.yml").text()
   @moonspec.run_or_fail(
-    () => LocalCiWorld::new(workflows, task_runs, dockerfile, setup_action),
+    () => {
+      LocalCiWorld::new(workflows, task_runs, dockerfile, compose, setup_action)
+    },
     @moonspec.RunOptions::RunOptions([
       @moonspec.FeatureSource::File("features/ci_local.feature"),
     ]),
