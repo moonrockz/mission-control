@@ -40,6 +40,23 @@ fn KbPaths::form(self : KbPaths, path : @core.FolderPath) -> String {
 }
 
 ///|
+/// The path of a committed file, such as the file of an extension, which a
+/// project file names with `text`. In a JSONL record a path outside the working
+/// folder keeps the text of the project with `/`, so the record names no folder
+/// of the host (OUT-1).
+fn KbPaths::declared(
+  self : KbPaths,
+  path : @core.FolderPath,
+  text : String,
+) -> String {
+  match self.format {
+    Jsonl if !self.paths.working().contains(path) =>
+      text.replace_all(old="\\", new="/")
+    _ => self.form(path)
+  }
+}
+
+///|
 /// A path in the form of the output of the run, relative to `base` when it is
 /// at or below it, such as the folder of a fixture relative to its pack.
 fn KbPaths::form_in(
@@ -137,7 +154,9 @@ fn KbPaths::store_message(
     FileAt(file) => self.of_file(file)
     DirectoryAt(dir) => self.of_dir(dir)
   }
-  if self.paths.over_limit(path) {
+  // Windows cannot find a path that is too long. A failure with a reason of the system,
+  // such as `Access is denied.`, keeps its reason.
+  if error is NotFound(_) && self.paths.over_limit(path) {
     self.paths.limit_message(path)
   } else {
     "cannot read '\{form(path)}': \{reason}"

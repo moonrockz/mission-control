@@ -110,6 +110,9 @@ test "the forms of a path in the output" {
   let other = run.resolve("D:\\kb\\a.md")
   assert_eq(run.shown(other), "D:\\kb\\a.md")
   assert_eq(run.written(other), "D:/kb/a.md")
+  // A record names the working folder without a folder of the host.
+  assert_eq(run.written(run.working()), ".")
+  assert_eq(run.shown(run.working()), "C:\\Users\\ana\\.t3\\worktrees\\shop")
   assert_eq(run.label(run.resolve("D:\\kb")), "D/kb")
   assert_eq(run.label(run.working()), ".")
   assert_eq(run.label(run.resolve("docs")), "docs")

@@ -3,11 +3,12 @@
 /// working directory, environment and standard input; tests give an in-memory
 /// store.
 pub(all) struct Host {
-  /// The file system, rooted at its root: the store path `w/a.md` is `/w/a.md`.
+  /// The file system of the whole machine: the store path `w/a.md` is `/w/a.md`, and on
+  /// Windows `C:/w/a.md` is `C:\w\a.md`.
   store : &@provider.DocumentStore
   /// The configuration files, with the paths of the platform.
   config_files : &@settings.ConfigFiles
-  /// The absolute working directory, with `/` between names.
+  /// The absolute working directory, in the form of the platform, such as `/w` or `C:\w`.
   working_dir : String
   env_vars : Map[String, String]
   platform : @config.Platform?

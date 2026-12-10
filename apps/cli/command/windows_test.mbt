@@ -384,6 +384,27 @@ async test "a target longer than the limit of Windows names the limit" {
 }
 
 ///|
+async test "a long path that the system refuses keeps the reason of the system" {
+  let names = Array::makei(27, i => "folder\{i}")
+  let folder = "w/" + names.join("/")
+  let target = "C:\\" + folder.replace_all(old="/", new="\\")
+  assert_true(target.length() < 260)
+  let locked = "locked-entry-with-a-long-name.md"
+  assert_true(target.length() + 1 + locked.length() > 260)
+  let store = LockedStore::{
+    inner: memory(on_c(broken_bundle(folder))),
+    folder: "C:/" + folder,
+    locked,
+  }
+  let outcome = @command.execute(["kb", "validate", target], windows_on(store))
+  assert_eq(outcome.exit.to_int(), 1)
+  let message = stderr(outcome).join("\n")
+  assert_true(message.contains(locked), msg=message)
+  assert_true(message.has_suffix(": Access is denied."), msg=message)
+  assert_false(message.contains("260"), msg=message)
+}
+
+///|
 async test "an entry that the command cannot read is named in the message" {
   let store = LockedStore::{
     inner: memory(on_c(decisions)),
@@ -582,6 +603,33 @@ fn extension_project(root : String, file : String) -> Array[(String, String)] {
 /// The `extension-unavailable` finding of a run, as its JSONL line.
 fn unavailable_lines(outcome : @command.Outcome) -> Array[String] {
   stdout(outcome).filter(line => line.contains("extension-unavailable"))
+}
+
+///|
+async test "the reason of an extension file outside the project names no folder of the host" {
+  let permit = Map([("MISSION_CONTROL__EXTENSIONS__PROJECT", "allow")])
+  let on_windows = @command.execute(
+    ["kb", "validate", "docs", "--format", "jsonl"],
+    windows(
+      files=extension_project("C:/w", "../other/team-checks.wasm"),
+      env_vars=permit,
+      extension_host=Some(NoModules::{ }),
+    ),
+  )
+  let on_linux = @command.execute(
+    ["kb", "validate", "docs", "--format", "jsonl"],
+    {
+      ..host(files=extension_project("w", "../other/team-checks.wasm")),
+      env_vars: permit,
+      extension_host: Some(NoModules::{ }),
+    },
+  )
+  let lines = unavailable_lines(on_windows)
+  assert_eq(lines.length(), 1, msg=stdout(on_windows).join("\n"))
+  assert_true(lines[0].contains("`../other/team-checks.wasm`"), msg=lines[0])
+  assert_true(lines[0].contains("project folder `.`"), msg=lines[0])
+  assert_false(lines[0].contains("C:"), msg=lines[0])
+  assert_eq(lines, unavailable_lines(on_linux))
 }
 
 ///|

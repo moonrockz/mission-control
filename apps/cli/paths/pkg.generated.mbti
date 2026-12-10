@@ -9,6 +9,7 @@ import {
 }
 
 // Values
+pub fn machine_layout(@core.Platform) -> @provider.MachineLayout
 
 // Errors
 #derive(Eq, @debug.Debug)

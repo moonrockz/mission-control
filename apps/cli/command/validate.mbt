@@ -330,7 +330,8 @@ async fn check_cli_policy_file_size(
         return Err(
           @packs.PolicyFileError::OutsideRoot(
             path=display_path,
-            root=paths.form(resolved_root),
+            // The root as the project names it: its real path is a path of the host.
+            root=paths.form(root),
           ).message(),
         )
       }

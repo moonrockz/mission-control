@@ -26,7 +26,12 @@ pub(all) struct StoreFiles(&@provider.DocumentStore)
 fn store_names(path : @config.FileTreePath) -> String? {
   let volume = match path.root().to_string() {
     "/" => []
-    [letter, ':', ..] => ["\{letter.to_ascii_uppercase()}:"]
+    [letter, ':', ..] =>
+      [
+        @provider.MachineVolume::Drive(letter.to_ascii_uppercase())
+        .segment()
+        .unwrap_or(""),
+      ]
     _ => return None
   }
   Some((volume + path.names()).join("/"))

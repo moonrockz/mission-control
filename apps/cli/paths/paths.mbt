@@ -57,7 +57,14 @@ pub fn RunPaths::platform(self : RunPaths) -> @core.Platform {
 ///|
 /// The layout of the store paths of the store of the machine.
 pub fn RunPaths::layout(self : RunPaths) -> @provider.MachineLayout {
-  match self.platform() {
+  machine_layout(self.platform())
+}
+
+///|
+/// The layout of the store of the whole machine of a platform: each drive on
+/// Windows, and `/` on Linux and macOS.
+pub fn machine_layout(platform : @core.Platform) -> @provider.MachineLayout {
+  match platform {
     Windows => WindowsDrives
     Linux | MacOs => RootSlash
   }
@@ -206,7 +213,8 @@ pub fn RunPaths::store_dir(
       }
       names
     }
-    Drive(letter) => ["\{letter}:"] + names
+    Drive(letter) =>
+      [@provider.MachineVolume::Drive(letter).segment().unwrap_or("")] + names
     Share(..) => raise NetworkPath(path.to_string())
   }
   if segments.is_empty() {
@@ -281,8 +289,12 @@ pub fn RunPaths::shown(self : RunPaths, path : @core.FolderPath) -> String {
 
 ///|
 /// The JSONL form of a path (OUT-1): `/` between names, relative to the
-/// working folder when it is below it, else absolute, such as `D:/kb/a.md`.
+/// working folder when it is below it, `.` for the working folder, so that a
+/// record names no folder of the host, and else absolute, such as `D:/kb/a.md`.
 pub fn RunPaths::written(self : RunPaths, path : @core.FolderPath) -> String {
+  if self.working.same_folder(path) {
+    return "."
+  }
   match self.below(path) {
     Some(names) => names.join("/")
     None => slashed(path)

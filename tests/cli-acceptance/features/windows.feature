@@ -241,6 +241,19 @@ Feature: The kb commands on Windows
     And standard output mentions "extensions/absent.wasm"
     And the "finding" records of the two runs are equal
 
+  Scenario: Extension file outside the project on Windows
+    Given the command runs on Windows in "C:\code"
+    And the project declares the extension "team-checks" with the file "../other/team_checks.wasm"
+    And the rule pack "rules/notes.yaml" of the example
+    And the bundle "docs"
+    And the release note "1.4" of the bundle "docs" starts with "PAY-1042"
+    When I run "mission-control kb validate docs --format jsonl"
+    And the command runs on Linux in "/code"
+    And I run "mission-control kb validate docs --format jsonl"
+    Then the report has 1 findings of the rule "extension-unavailable"
+    And standard output mentions "`../other/team_checks.wasm` is outside the project folder `.`"
+    And the "finding" records of the two runs are equal
+
   # Rule commands on Windows
 
   Scenario: Pack path with backslash

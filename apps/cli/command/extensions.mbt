@@ -143,9 +143,7 @@ async fn check_extension_file(
         )
       }
       let real_root = resolved_root.to_string()
-      let outside = refused_file(
-        OutsideRoot(path=shown, root=paths.form(resolved_root)),
-      )
+      let outside = refused_file(OutsideRoot(path=shown, root=paths.form(root)))
       guard (host.real_folder_strict)(file) is Some(resolved_target) else {
         // A file that is absent has no real path. Its nearest folder that exists shows if
         // the path leaves the project through a link, and the command lists no folder
@@ -239,7 +237,7 @@ async fn read_extension(
   let file = paths.paths.resolve_in_file(text, base) catch {
     error => return refused(error.message())
   }
-  let shown = paths.form(file)
+  let shown = paths.declared(file, text)
   let required_root = if of_project {
     guard extension.project_origin is Some(origin) &&
       base_of_config_file(paths.paths, origin) is Some(root) else {
@@ -347,7 +345,9 @@ async fn run_extensions(
 ///|
 /// The extensions of a run of the command in the working directory of the host, for the
 /// names that the run uses. A caller with rule plans gives the source of the result to
-/// `RulePlan::merge`.
+/// `RulePlan::merge`. `format` gives the form of the paths in a reason: the text form of the
+/// platform, or `/` for JSONL. When the `kb` commands refuse the working directory, such as
+/// a network share on Windows, the run has no extension.
 pub async fn load_extensions(
   host : Host,
   uses : ArrayView[@extension.ExtensionName],
