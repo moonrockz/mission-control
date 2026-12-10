@@ -1,6 +1,7 @@
 name: Smoke tests
 
-# These tests exercise launch, the desktop app and the workspace comment files on each system.
+# These tests exercise launch, the desktop app, the workspace comment files and the guest kits of
+# the extension contract on each system.
 # CI calls this workflow for Linux and Windows, and again for macOS. The Release workflow calls
 # it for macOS and Windows before it publishes.
 on:
@@ -109,6 +110,77 @@ jobs:
       - name: Test the extension classifiers of a workspace in the server
         if: ${{ !cancelled() }}
         run: moon test pkgs/server/extension_classifiers_wbtest.mbt --deny-warn --target native
+
+  # The guest kits of the extension contract (`kits/`). The tools of two languages build the example
+  # extension, and each system has its own build of each tool. The job runs the unit tests of each
+  # kit, builds the modules and runs them through the host.
+  test-extension-kits:
+    name: Test extension kits (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.runners) }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Install mise and the pinned toolchain
+        if: runner.os != 'Windows'
+        uses: ./.github/actions/setup
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          include-task-tools: 'true'
+
+      - name: Provide unzip on Windows
+        uses: ./.github/actions/windows-unzip
+
+      # The setup action is for Linux and macOS. On Windows, MoonBit comes from its own action,
+      # because the archive that mise installs has no core library.
+      - name: Install the pinned MoonBit toolchain
+        if: runner.os == 'Windows'
+        uses: hustcer/setup-moonbit@v1
+        with:
+          version: '1.0.0-rc1+3c0520448'
+          core-version: '1.0.0-rc1+3c0520448'
+
+      - name: Update the registry
+        if: runner.os == 'Windows'
+        run: moon update
+
+      # The task installs its tools. The version is the version of the setup action.
+      - name: Install mise on Windows
+        if: runner.os == 'Windows'
+        uses: jdx/mise-action@v5
+        with:
+          version: 2026.12.0
+          install: false
+          env: false
+          export_path: false
+
+      # scala-cli gets the compiler, the linker and the test library from Maven Central.
+      - name: Keep the store of Coursier between runs
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/coursier
+            ~/Library/Caches/Coursier
+            ~/AppData/Local/Coursier/cache
+          key: >-
+            coursier-${{ runner.os }}-${{ runner.arch }}-${{
+            hashFiles('.config/mise/config.toml', 'kits/scala/project.scala') }}
+          restore-keys: coursier-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Test the guest kits and their example modules
+        env:
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+          MISE_LOCKFILE: '0'
+          # mise must not put its MoonBit before the complete one on Windows.
+          MISE_DISABLE_TOOLS: ${{ runner.os == 'Windows' && 'http:moonbit' || '' }}
+        run: |
+          mise trust
+          mise run test:extension-kits
 
   # The desktop app has its own moon.work, so only this job sees it on macOS and Windows. The
   # job checks the types and the C files, and builds no app: with PROTON_CEF_SETUP_BOOTSTRAP the
