@@ -37,12 +37,14 @@ WORKDIR /opt/ci-local
 COPY .config/mise/config.toml /opt/ci-local/.config/mise/config.toml
 
 # The optional build secret `github_token` keeps mise under the rate limit of GitHub. An empty secret gives no token.
+# yamllint installs through uv, and the shim of uv exists only after a reshim. When the first install stops on that,
+# the second install finds uv, as the retry of the setup action does.
 RUN --mount=type=secret,id=github_token,required=false \
     token="$(cat /run/secrets/github_token 2>/dev/null || true)"; \
     if [ -n "$token" ]; then export GITHUB_TOKEN="$token" MISE_GITHUB_TOKEN="$token"; fi; \
     mise --version \
     && mise trust \
-    && mise install --include-task-tools \
+    && { mise install --include-task-tools || { mise reshim && mise install --include-task-tools; }; } \
     && mise reshim
 
 # Complete the MoonBit toolchain: the archive that mise installs has no core library and no moonx.
