@@ -556,6 +556,151 @@ fn Fields::delivery_run(self : Fields) -> DeliveryRunRecord raise LineError {
 }
 
 ///|
+fn Fields::product_charter(self : Fields) -> @app.CharterStatus raise LineError {
+  let obj : Fields = match self.fields.get("charter") {
+    Some(Object(map)) => { record_type: self.record_type, fields: map, }
+    Some(_) => raise self.fail("charter", "is not an object")
+    None => raise self.fail("charter", "is missing")
+  }
+  let status = obj.text("status")
+  match status {
+    "missing" => Missing
+    "present" => {
+      let source : @app.CharterSource = match obj.text("source") {
+        "inline" => InlineSection
+        "linked" =>
+          LinkedDocument(
+            bundle_label=obj.text("bundle_label"),
+            document_path=obj.text("document_path"),
+          )
+        other =>
+          raise self.fail("charter", "`\{other}` is not inline or linked")
+      }
+      Present({
+        source,
+        title: obj.text("title"),
+        body: obj.text("body"),
+        why_it_exists: obj.text_opt("why_it_exists"),
+        who_it_serves: obj.text_opt("who_it_serves"),
+        what_it_does_not_do: obj.text_opt("what_it_does_not_do"),
+      })
+    }
+    other => raise self.fail("charter", "`\{other}` is not present or missing")
+  }
+}
+
+///|
+fn Fields::product_connection(
+  self : Fields,
+  json : Json,
+) -> @app.ResourceConnection raise LineError {
+  guard json is Object(map) else {
+    raise self.fail("connections", "expected a connection object")
+  }
+  let sub : Fields = { record_type: self.record_type, fields: map, }
+  let target_kind : @app.ConnectionTargetKind = match sub.text("target_kind") {
+    "product" => Product
+    "component" => Component
+    "unresolved" => Unresolved
+    other =>
+      raise self.fail(
+        "connections",
+        "`\{other}` is not product, component or unresolved",
+      )
+  }
+  {
+    target_title: sub.text("target_title"),
+    target_bundle: sub.text("target_bundle"),
+    target_path: sub.text("target_path"),
+    target_kind,
+    relation: sub.text("relation"),
+    protocol: sub.text_opt("protocol"),
+    description: sub.text_opt("description"),
+  }
+}
+
+///|
+fn Fields::product_component_summary(
+  self : Fields,
+  json : Json,
+) -> ProductComponentSummary raise LineError {
+  guard json is Object(map) else {
+    raise self.fail("components", "expected a component summary object")
+  }
+  let sub : Fields = { record_type: self.record_type, fields: map, }
+  {
+    title: sub.text("title"),
+    description: sub.text("description"),
+    bundle_label: sub.text("bundle_label"),
+    document_path: sub.text("document_path"),
+    kind: sub.text_opt("kind"),
+    version: sub.text_opt("version"),
+    versioning_strategy: sub.text_opt("versioning_strategy"),
+    lifecycle: sub.text_opt("lifecycle"),
+    owner: sub.text_opt("owner"),
+    problem_count: sub.count("problem_count"),
+  }
+}
+
+///|
+fn Fields::product_record(self : Fields) -> ProductRecord raise LineError {
+  let project = self.project_id("project", self.text("project"))
+  let workspace_text = self.text("workspace")
+  let workspace = @app.WorkspaceId(workspace_text) catch {
+    _ =>
+      raise self.fail("workspace", "`\{workspace_text}` is not a workspace id")
+  }
+  let kind : ProductRecordKind = match self.text("kind") {
+    "product" => Product
+    "suite" => Suite
+    "component" => Component
+    other =>
+      raise self.fail("kind", "`\{other}` is not product, suite or component")
+  }
+  let suite : @app.ProductRef? = match self.fields.get("suite") {
+    None | Some(Null) => None
+    Some(json) => Some(self.decoded("suite", json, "a product reference"))
+  }
+  let member_products : Array[@app.ProductRef] = self
+    .array("member_products")
+    .map(json => self.decoded("member_products", json, "a product reference"))
+  let attributes : Array[@app.ResourceAttribute] = self
+    .array("attributes")
+    .map(json => self.decoded("attributes", json, "a resource attribute"))
+  let charter = self.product_charter()
+  let requirements : Array[@app.ProductRequirementDoc] = self
+    .array("requirements")
+    .map(json => self.decoded("requirements", json, "a requirement document"))
+  let connections : Array[@app.ResourceConnection] = self
+    .array("connections")
+    .map(json => self.product_connection(json))
+  let components : Array[ProductComponentSummary] = self
+    .array("components")
+    .map(json => self.product_component_summary(json))
+  {
+    project,
+    workspace,
+    kind,
+    title: self.text("title"),
+    description: self.text("description"),
+    bundle_label: self.text("bundle_label"),
+    document_path: self.text("document_path"),
+    version: self.text_opt("version"),
+    versioning_strategy: self.text_opt("versioning_strategy"),
+    lifecycle: self.text_opt("lifecycle"),
+    owner: self.text_opt("owner"),
+    suite,
+    member_products: ReadOnlyArray::from_array(member_products),
+    attributes: ReadOnlyArray::from_array(attributes),
+    charter,
+    requirements: ReadOnlyArray::from_array(requirements),
+    connections: ReadOnlyArray::from_array(connections),
+    components: ReadOnlyArray::from_array(components),
+    problem_count: self.count("problem_count"),
+  }
+}
+
+///|
 fn Fields::delivery_parked_run(
   self : Fields,
 ) -> DeliveryParkedRunRecord raise LineError {
@@ -954,6 +1099,7 @@ fn decode_record(
       })
     DeliveryRunType => DeliveryRun(f.delivery_run())
     DeliveryParkedRunType => DeliveryParkedRun(f.delivery_parked_run())
+    ProductType => Product(f.product_record())
     ErrorType =>
       Error({ message: f.text("message"), path: f.text_opt("path"), })
   }

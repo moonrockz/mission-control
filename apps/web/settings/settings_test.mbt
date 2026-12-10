@@ -164,3 +164,78 @@ test "active Settings screen shows visible role=alert notice on save_workspace_w
   assert_false(html.to_lower().contains("save failed"))
   assert_false(html.to_lower().contains("not saved"))
 }
+
+///|
+test "Settings Data Dictionary tab renders show_intrinsic toggle and dedicated dictionary provenance" {
+  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
+  let project = @app.ProjectId("urn:mc:proj:p-00000001")
+  let w1 : @app.Workspace = {
+    id: @app.WorkspaceId("urn:mc:ws:w-00000001"),
+    name: @app.WorkspaceName("main"),
+    path: "/code/payments",
+    position: Unversioned,
+    backend: @app.BackendId::folder(),
+    folder: Present,
+    opened: None,
+  }
+  let ui_cfg : @app.WorkspaceUiConfig = {
+    nav_panel: LeftNav,
+    panels: @app.PanelDockConfig::default(),
+    dictionary: { show_intrinsic: true, },
+    source_kind: Default,
+    source_origin: None,
+    dictionary_source_kind: UserFile,
+    dictionary_source_origin: Some(
+      @app.ConfigOrigin(
+        "/home/dev/.config/mission-control/mission-control.toml",
+      ),
+    ),
+    scopes: [
+      {
+        scope: User,
+        target_path: Some(
+          "/home/dev/.config/mission-control/mission-control.toml",
+        ),
+        active_origin: Some(
+          @app.ConfigOrigin(
+            "/home/dev/.config/mission-control/mission-control.toml",
+          ),
+        ),
+        writable: true,
+        configured_nav_panel: None,
+        configured_panels: None,
+        configured_dictionary: Some({ show_intrinsic: Some(true), }),
+      },
+    ],
+    problems: [],
+  }
+  let mut model = @state.Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+  for
+    msg in [
+      @state.Msg::ConnectionChanged(Connected),
+      HashChanged(ProjectRoute(project)),
+      WorkspacesListed(
+        project,
+        Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
+      ),
+      UiConfigLoaded(ui_cfg),
+      OpenSettingsTab(Dictionary),
+      UiConfigScopeChosen(User),
+    ] {
+    model = @state.step(model, msg).0
+  }
+  let html = @settings.overlay(model, Dictionary, emit).render_to_string()
+  assert_true(html.contains("Data Dictionary"))
+  assert_true(html.contains("Show intrinsic concepts"))
+  assert_true(html.contains("Active: User"))
+  assert_true(
+    html.contains("/home/dev/.config/mission-control/mission-control.toml"),
+  )
+  assert_true(html.contains("show_intrinsic=true"))
+  assert_true(html.contains("Save to User"))
+}

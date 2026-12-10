@@ -188,12 +188,20 @@ async test "rules test: a passing and a failing test case" {
 ///|
 async test "profiles list and show" {
   let list = run(["kb", "profiles", "list", "--format", "jsonl"])
-  guard records(list) is [Profile(p)] else { fail("one profile") }
-  inspect(p.name, content="openspec")
-  assert_true(p.rules.length() > 0)
+  guard records(list) is [Profile(p1), Profile(p2)] else {
+    fail("two profiles")
+  }
+  inspect(p1.name, content="openspec")
+  assert_true(p1.rules.length() > 0)
+  inspect(p2.name, content="product")
+  assert_true(p2.keys.contains("versioning_strategy"))
+  assert_true(p2.rules.length() == 10)
   let show = run(["kb", "profiles", "show", "openspec"])
   assert_true(stdout(show)[0].has_prefix("openspec"))
   assert_true(stdout(show).join("\n").contains("rules: "))
+  let show_prod = run(["kb", "profiles", "show", "product"])
+  assert_true(stdout(show_prod)[0].has_prefix("product"))
+  assert_true(stdout(show_prod).join("\n").contains("product-missing-charter"))
   let unknown = run(["kb", "profiles", "show", "nope"])
   assert_eq(unknown.exit.to_int(), 1)
   assert_true(stderr(unknown)[0].contains("nope"))

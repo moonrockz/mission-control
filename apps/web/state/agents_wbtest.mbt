@@ -830,6 +830,7 @@ test "mounted and read-only dictionary graphs disable EnlistDictionary and fall 
       {
         id: "urn:mc:dict:local",
         name: "Local Dictionary",
+        origin: Local,
         access: ReadWrite,
         origin_path: ".mission-control/dictionary",
         concept_count: 1,
@@ -837,6 +838,7 @@ test "mounted and read-only dictionary graphs disable EnlistDictionary and fall 
       {
         id: "urn:mc:dict:mount:shared",
         name: "Shared Mount",
+        origin: Mount,
         access: ReadWrite,
         origin_path: "/external/shared-dict",
         concept_count: 2,
@@ -844,6 +846,7 @@ test "mounted and read-only dictionary graphs disable EnlistDictionary and fall 
       {
         id: "urn:mc:bundle:team",
         name: "Team Bundle",
+        origin: Bundle,
         access: ReadOnly,
         origin_path: "bundles/team",
         concept_count: 3,

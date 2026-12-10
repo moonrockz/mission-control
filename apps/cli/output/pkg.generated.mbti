@@ -187,6 +187,60 @@ pub fn Line::to_text(Self) -> String
 pub fn Line::version(Self) -> RecordVersion
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ProductComponentSummary {
+  title : String
+  description : String
+  bundle_label : String
+  document_path : String
+  kind : String?
+  version : String?
+  versioning_strategy : String?
+  lifecycle : String?
+  owner : String?
+  problem_count : Count
+}
+pub fn ProductComponentSummary::equal(Self, Self) -> Bool
+pub fn ProductComponentSummary::not_equal(Self, Self) -> Bool
+pub fn ProductComponentSummary::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductRecord {
+  project : @app.ProjectId
+  workspace : @app.WorkspaceId
+  kind : ProductRecordKind
+  title : String
+  description : String
+  bundle_label : String
+  document_path : String
+  version : String?
+  versioning_strategy : String?
+  lifecycle : String?
+  owner : String?
+  suite : @app.ProductRef?
+  member_products : ReadOnlyArray[@app.ProductRef]
+  attributes : ReadOnlyArray[@app.ResourceAttribute]
+  charter : @app.CharterStatus
+  requirements : ReadOnlyArray[@app.ProductRequirementDoc]
+  connections : ReadOnlyArray[@app.ResourceConnection]
+  components : ReadOnlyArray[ProductComponentSummary]
+  problem_count : Count
+}
+pub fn ProductRecord::equal(Self, Self) -> Bool
+pub fn ProductRecord::not_equal(Self, Self) -> Bool
+pub fn ProductRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProductRecordKind {
+  Product
+  Suite
+  Component
+}
+pub fn ProductRecordKind::equal(Self, Self) -> Bool
+pub fn ProductRecordKind::not_equal(Self, Self) -> Bool
+pub fn ProductRecordKind::to_repr(Self) -> @debug.Repr
+pub fn ProductRecordKind::wire_name(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ProfileRecord {
   name : String
   description : String
@@ -246,6 +300,7 @@ pub(all) enum Record {
   DoctorSummary(DoctorSummaryRecord)
   DeliveryRun(DeliveryRunRecord)
   DeliveryParkedRun(DeliveryParkedRunRecord)
+  Product(ProductRecord)
   Error(ErrorRecord)
 }
 pub fn Record::document(Self) -> (@okf.BundleLabel, @okf.BundlePath)?
@@ -278,6 +333,7 @@ pub(all) enum RecordType {
   DoctorSummaryType
   DeliveryRunType
   DeliveryParkedRunType
+  ProductType
   ErrorType
 }
 pub fn RecordType::equal(Self, Self) -> Bool

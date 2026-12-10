@@ -47,7 +47,7 @@ field or a dialog has the focus.
 | Item | Key | List in the primary sidebar | Main area |
 | --- | --- | --- | --- |
 | **Home** | `1` | **Today** and the views of each persona | Today |
-| **Products** | `2` | the name of the item | a text that says the view is not ready |
+| **Products** | `2` | **Landscape Graph**, suites, products, and **Standalone Components** (or the projects when none is open) | Landscape Graph or the **Overview** / **Graph** view of the selected product, suite, or component |
 | **Intent** | `3` | the projects | **Plan** of the open project |
 | **Delivery** | `4` | the runs of the open project | **Build** or **Review** of the open project |
 | **Knowledge** | `5` | the projects | **Knowledge** of the open project |
@@ -128,6 +128,55 @@ workspace of its branch. When no workspace has the branch, the page marks the
 run and shows its numbers above the view, and the open workspace does not
 change.
 
+### Products
+
+Select **Products** in the strip (or press `2`) to inspect the products,
+product suites, and standalone components declared in the open workspace's
+knowledge bundles.
+
+- **List column:** When a project is open and at least one product, suite, or
+  component is declared, the primary sidebar shows **Landscape Graph** first,
+  then declared suites and products (with member products indented under their
+  suite), and then **Standalone Components** when a bundle declares a component
+  without a parent product. When no project is open, the sidebar shows the
+  project list and the main area asks you to select a project.
+- **Landscape Graph:** Renders a Mermaid relationship diagram grouping member
+  products inside suites and components inside products, with labeled
+  connections and zoom controls, paired with an accessible **Connections**
+  table (`From`, `Relation`, `Protocol`, `To`, `Description`).
+- **Product, suite, and component detail (`Overview` | `Graph`):**
+  - **Overview** shows the resource badge (`Product`, `Suite`, or
+    `Standalone Component`), version and versioning strategy, lifecycle, owner,
+    bundle location, open custom **Attributes**, the **Charter** (inline
+    `## Charter` or linked `type: Charter`), **Member Products** for suites,
+    versioned **Requirements**, **Components**, **Connections**, and any
+    **Validation Findings** from `ProductProfile`.
+  - **Graph** shows the focused **Component Interaction Graph** for the
+    selected product, suite, or standalone component together with external
+    connected targets and the **Connections** table.
+- **Empty workspace:** When no `type: Product`, `type: Product Suite`, or
+  `type: Component` document exists in the workspace, the view explains how to
+  declare one with a `## Charter` section and shows an example.
+
+### Intrinsic concepts in Data Dictionary
+
+Every workspace Data Dictionary includes Mission Control's read-only built-in
+`mc:` (`<urn:mc:vocab#>`) vocabulary defining `mc:Product`, `mc:ProductSuite`,
+`mc:Component`, `mc:Charter`, `mc:RequirementsDocument`, `mc:Connection`,
+`mc:Resource`, and `mc:KnowledgeBundle`.
+
+- By default, `[ui.dictionary] show_intrinsic` is `false`, so intrinsic
+  concepts are hidden from **Knowledge** → **Data Dictionary** and the `@`
+  Command Palette search (and never trigger Prose Term Audit findings).
+- Select **Show intrinsic (N)** in the Data Dictionary graph bar or empty state
+  to toggle visibility immediately (saving only `[ui.dictionary]` to the local
+  project override when writable, or to the user configuration otherwise).
+- Open **Settings** → **Data Dictionary** to configure **Show intrinsic
+  concepts** (**Hidden** / **Shown**), inspect the active provenance
+  (**Default**, **Global**, **User**, **Project**, **Local Project**, or
+  **Environment**), and save to a chosen **Save Scope** (**Local Project**,
+  **User**, or **Global**).
+
 ## Add a project
 
 Add a folder from a terminal or from the page. The list is the same, and each
@@ -203,6 +252,46 @@ record for each parked run (schema
 the command still lists the runs, writes the reason to standard error, and exits
 with 0. When the folder of the project is not a Git repository, the command
 writes the reason and exits with 1.
+
+### List the products of a project
+
+`product list` shows the declared products, product suites, and standalone
+components of a project's default workspace, using the same `list_products`
+server operation that the **Products** view shows. Without an argument, the
+command uses the project that contains the current folder. It accepts an ID, a
+path, or a name, as `project show` does.
+
+```shell
+mission-control product list
+mission-control product list --format jsonl
+mission-control kb validate --use product kb/billing
+mission-control kb profiles show product
+```
+
+```console
+NAME          KIND       VERSION  LIFECYCLE  OWNER         COMPONENTS  REQS  CHARTER  PROBLEMS  BUNDLE
+Billing       product    2.1.0    active     finance-team  2           3     ok       0         kb/billing
+payments-api  component  -        active     payments      0           1     ok       1         kb/payments-api
+```
+
+| Column | Meaning |
+| --- | --- |
+| `KIND` | `product`, `suite`, or `component` (for a standalone component) |
+| `VERSION` | declared `version` of the product, suite, or component, or `-` when omitted |
+| `LIFECYCLE` | declared `lifecycle` (`experimental`, `active`, `deprecated`, or a custom value), or `-` |
+| `OWNER` | declared `owner`, or `-` |
+| `COMPONENTS` | count of components linked to the product or suite (`0` for standalone components) |
+| `REQS` | count of requirements documents linked to the product, suite, or standalone component |
+| `CHARTER` | `ok` when an inline `## Charter` or linked `type: Charter` exists, or `missing` |
+| `PROBLEMS` | count of validation problems on the resource and its owned children |
+| `BUNDLE` | stable bundle location label |
+
+`--format jsonl` writes one `product` record for each declared product or suite
+and then one `product` record for each standalone component (schema
+`apps/cli/schemas/product/0.1.json`). To validate a knowledge bundle against
+the built-in product rules from the terminal without running the server, pass
+`--use product` to `mission-control kb validate`, or inspect the profile rules
+with `mission-control kb profiles show product`.
 
 ## Read documents
 

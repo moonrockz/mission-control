@@ -966,6 +966,7 @@ pub fn verify_data_dictionary_overlay(
       source_graph: None,
       graph_id: "https://mission-control.local/dict/local",
       graph_name: "Local Dictionary",
+      origin: Local,
       access: ReadWrite,
       pref_label: term.label(),
       definition: term.definition(),

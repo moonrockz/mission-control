@@ -1,0 +1,11 @@
+import {
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/okf",
+  "moonrockz/okf/packs",
+  "moonrockz/okf/product",
+  "moonrockz/expect",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonbitlang/core/quickcheck",
+  "moonbitlang/core/quickcheck/shrink",
+} for "wbtest"

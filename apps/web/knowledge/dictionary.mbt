@@ -43,16 +43,38 @@ fn live_dictionary_workbench(
   dict : @app.WorkspaceDictionary,
   emit : @cmd.Emit[Msg],
 ) -> PerspectiveView {
-  let filtered = dict.concepts
+  let show_intrinsic = model.show_intrinsic_concepts()
+  let intrinsic_count = dict.concepts
+    .iter()
+    .filter(c => c.origin == Intrinsic)
+    .count()
+  let visible_graphs = dict.graphs
+    .iter()
+    .filter(g => show_intrinsic || g.origin != Intrinsic)
+    .collect()
+  let visible_concepts = dict.concepts
+    .iter()
+    .filter(c => show_intrinsic || c.origin != Intrinsic)
+    .collect()
+  let effective_graph_filter : String? = match model.selected_live_dict_graph {
+    Some(gid) =>
+      if visible_graphs.iter().any(g => g.id == gid) {
+        Some(gid)
+      } else {
+        None
+      }
+    None => None
+  }
+  let filtered = visible_concepts
     .iter()
     .filter(c => {
-      live_concept_matches(c, model.selected_live_dict_graph, model.dict_query)
+      live_concept_matches(c, effective_graph_filter, model.dict_query)
     })
     .collect()
   let active_concept : @app.WireDictionaryConcept? = match
     model.selected_live_concept {
     Some(iri) =>
-      match dict.concepts.iter().find_first(c => c.iri == iri) {
+      match visible_concepts.iter().find_first(c => c.iri == iri) {
         Some(found) => Some(found)
         None => filtered.get(0)
       }
@@ -61,20 +83,20 @@ fn live_dictionary_workbench(
 
   let graph_chips : Array[@html.Html] = [
     @html.button(
-      class=if model.selected_live_dict_graph is None {
+      class=if effective_graph_filter is None {
         "mc-chip-btn active"
       } else {
         "mc-chip-btn"
       },
       attrs=@html.Attrs::build().aria_pressed(
-        (model.selected_live_dict_graph is None).to_string(),
+        (effective_graph_filter is None).to_string(),
       ),
       on_click=emit(LiveDictGraphSelected(None)),
       "All Graphs",
     ),
   ]
-  for g in dict.graphs {
-    let active = model.selected_live_dict_graph == Some(g.id)
+  for g in visible_graphs {
+    let active = effective_graph_filter == Some(g.id)
     let access_badge = match g.access {
       ReadWrite => "RW"
       ReadOnly => "RO"
@@ -85,6 +107,17 @@ fn live_dictionary_workbench(
         attrs=@html.Attrs::build().aria_pressed(active.to_string()),
         on_click=emit(LiveDictGraphSelected(Some(g.id))),
         "\{g.name} (\{access_badge})",
+      ),
+    )
+  }
+  if intrinsic_count > 0 {
+    graph_chips.push(
+      @html.button(
+        id="mc-toggle-intrinsic-concepts",
+        class=if show_intrinsic { "mc-chip-btn active" } else { "mc-chip-btn" },
+        attrs=@html.Attrs::build().aria_pressed(show_intrinsic.to_string()),
+        on_click=emit(QuickToggleIntrinsicConcepts),
+        "Show intrinsic (\{intrinsic_count})",
       ),
     )
   }
@@ -192,7 +225,7 @@ fn live_dictionary_workbench(
               @html.span(class="mc-kicker", "Live RDF Data Dictionary"),
               @html.h2(
                 style=["margin:0;font-size:1rem;font-weight:650"],
-                if dict.concepts.is_empty() {
+                if visible_concepts.is_empty() {
                   "No dictionary concepts in this workspace yet"
                 } else {
                   "No concepts match the active filter"
@@ -204,6 +237,30 @@ fn live_dictionary_workbench(
                 ],
                 "Use the form in the Dictionary panel of the secondary sidebar to add a local SKOS concept to .mission-control/dictionary/local.ttl, or mount a shared dictionary under Settings -> Mounts & Workspaces.",
               ),
+              if !show_intrinsic && intrinsic_count > 0 {
+                @html.div(
+                  style=[
+                    "display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;padding-top:0.5rem;border-top:1px solid var(--rui-border)",
+                  ],
+                  [
+                    @html.span(
+                      style=[
+                        "font-size:0.75rem;color:var(--rui-muted-foreground)",
+                      ],
+                      "\{intrinsic_count} built-in Mission Control (`mc:`) concepts are currently hidden.",
+                    ),
+                    @rui.button(
+                      id="mc-empty-show-intrinsic",
+                      variant=Outline,
+                      size=Sm,
+                      on_click=emit(QuickToggleIntrinsicConcepts),
+                      "Show intrinsic (\{intrinsic_count})",
+                    ),
+                  ],
+                )
+              } else {
+                @html.nothing
+              },
             ],
           ),
         ],
@@ -311,6 +368,11 @@ fn live_dictionary_workbench(
                 [
                   @html.span(class="mc-pill-good", "Live RDF"),
                   kind_badge(c.kind),
+                  if c.origin == Intrinsic {
+                    @html.span(class="mc-pill-brand", "Intrinsic")
+                  } else {
+                    @html.nothing
+                  },
                   @html.span(
                     class=match c.access {
                       ReadWrite => "mc-pill-good"

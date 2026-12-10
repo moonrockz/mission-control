@@ -824,3 +824,77 @@ test "a delivery.parked_run line with a change and the reason merged is refused"
     fail("not refused")
   }
 }
+
+///|
+test "Task 5.2: product record key is not reserved and round-trips through JSONL" {
+  assert_eq(@output.RecordType::ProductType.key(), "product")
+  assert_false(@output.reserved_keys.contains("product"))
+  assert_eq(@output.RecordType::of_key("product"), Some(ProductType))
+  let proj = @app.ProjectId("urn:mc:proj:demo-01234567")
+  let ws = @app.WorkspaceId("urn:mc:ws:demo-01234567")
+  let rec : @output.Record = Product({
+    project: proj,
+    workspace: ws,
+    kind: Suite,
+    title: "Office",
+    description: "Suite",
+    bundle_label: "kb/office",
+    document_path: "/suite.md",
+    version: Some("365"),
+    versioning_strategy: Some("custom"),
+    lifecycle: Some("active"),
+    owner: Some("it"),
+    suite: None,
+    member_products: [
+      { title: "Word", bundle_label: "kb/office", document_path: "/word.md", },
+    ],
+    attributes: [{ key: "x-tier", value: "enterprise", }],
+    charter: Present({
+      source: InlineSection,
+      title: "Office",
+      body: "Charter body.",
+      why_it_exists: Some("Reason"),
+      who_it_serves: None,
+      what_it_does_not_do: None,
+    }),
+    requirements: [
+      {
+        title: "v1",
+        bundle_label: "kb/office",
+        document_path: "/reqs/v1.md",
+        version: Some("1.0.0"),
+        date: Some("2026-12-09"),
+        status: Some("stable"),
+      },
+    ],
+    connections: [
+      {
+        target_title: "Auth",
+        target_bundle: "kb/auth",
+        target_path: "/product.md",
+        target_kind: Product,
+        relation: "calls",
+        protocol: Some("HTTPS"),
+        description: None,
+      },
+    ],
+    components: [
+      {
+        title: "Editor",
+        description: "UI",
+        bundle_label: "kb/office",
+        document_path: "/editor.md",
+        kind: Some("ui"),
+        version: None,
+        versioning_strategy: None,
+        lifecycle: Some("active"),
+        owner: None,
+        problem_count: @output.Count::Count(0),
+      },
+    ],
+    problem_count: @output.Count::Count(1),
+  })
+  let line = @output.Line::Line(rec)
+  assert_eq(line.version().to_string(), "0.1.0")
+  assert_eq(@output.Line::parse(line.to_text()), line)
+}

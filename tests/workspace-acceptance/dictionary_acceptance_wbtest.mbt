@@ -123,7 +123,13 @@ impl @moonspec.World for DictionaryWorld with fn configure(self, setup) {
     raw_root : String,
   ) => self.list(raw_root))
   setup.then1("the dictionary has {int} graphs", (expected : Int32) => {
-    @expect.expect(self.reply().graphs.length()).to_equal(expected)
+    let graphs = self.reply().graphs
+    @expect.expect(graphs.iter().any(g => g.origin == Intrinsic)).to_equal(true)
+    let workspace_graphs = graphs
+      .iter()
+      .filter(g => g.origin != Intrinsic)
+      .count()
+    @expect.expect(workspace_graphs).to_equal(expected)
   })
   setup.then2(
     "the dictionary graph with the term {string} has access {string}",

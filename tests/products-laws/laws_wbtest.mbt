@@ -1,0 +1,322 @@
+// Property-based laws for `list_products` contracts: class-partitioned
+// transitive total orders (including mixed SemVer/non-SemVer versions and
+// valid/invalid ISO dates) and JSON round-trip laws across all four targets.
+
+///|
+#derive(@debug.Debug)
+priv struct Seeds {
+  a : UInt32
+  b : UInt32
+  c : UInt32
+}
+
+///|
+impl @quickcheck.Arbitrary for Seeds with fn arbitrary(size, state) {
+  {
+    a: @quickcheck.Arbitrary::arbitrary(size, state),
+    b: @quickcheck.Arbitrary::arbitrary(size, state),
+    c: @quickcheck.Arbitrary::arbitrary(size, state),
+  }
+}
+
+///|
+impl @shrink.Shrink for Seeds with fn shrink(self) {
+  @shrink.Shrink::shrink((self.a, self.b, self.c)).map(t => {
+    a: t.0,
+    b: t.1,
+    c: t.2,
+  })
+}
+
+///|
+priv struct Dice {
+  mut state : UInt32
+}
+
+///|
+fn Dice::Dice(seed : UInt32) -> Dice {
+  { state: seed, }
+}
+
+///|
+fn Dice::roll(self : Dice, n : Int32) -> Int32 {
+  self.state = self.state * 1664525U + 1013904223U
+  ((self.state >> 8) % n.reinterpret_as_uint()).reinterpret_as_int()
+}
+
+///|
+fn[T] Dice::pick(self : Dice, items : ReadOnlyArray[T]) -> T {
+  items[self.roll(items.length())]
+}
+
+///|
+fn sign(n : Int32) -> Int32 {
+  if n < 0 {
+    -1
+  } else if n > 0 {
+    1
+  } else {
+    0
+  }
+}
+
+///|
+let version_pool : ReadOnlyArray[String?] = [
+  None,
+  Some("0.1.0"),
+  Some("1.0.0-alpha.1"),
+  Some("1.0.0"),
+  Some("2.2.0"),
+  Some("2.10.0"),
+  Some("2.10.0+build.1"),
+  Some("2.15"),
+  Some("365"),
+  Some("v2"),
+  Some("spring-2026"),
+]
+
+///|
+let date_pool : ReadOnlyArray[String?] = [
+  None,
+  Some("2025-01-01"),
+  Some("2026-11"),
+  Some("2026-11-01"),
+  Some("2026-12-09"),
+  Some("Dec 2026"),
+  Some("not-a-date"),
+]
+
+///|
+fn req_doc_of(dice : Dice) -> @app.ProductRequirementDoc {
+  {
+    title: dice.pick(["Alpha", "Beta", "Gamma"]),
+    bundle_label: dice.pick(["kb/a", "kb/b"]),
+    document_path: dice.pick(["/reqs/1.md", "/reqs/2.md"]),
+    version: dice.pick(version_pool),
+    date: dice.pick(date_pool),
+    status: dice.pick([None, Some("draft"), Some("stable")]),
+  }
+}
+
+///|
+fn connection_of(dice : Dice) -> @app.ResourceConnection {
+  let target_title = dice.pick(["api", "ledger", "auth"])
+  let target_kind : @app.ConnectionTargetKind = match dice.roll(3) {
+    0 => Product
+    1 => Component
+    _ => Unresolved
+  }
+  {
+    target_title,
+    target_bundle: dice.pick(["kb/a", "kb/b"]),
+    target_path: "/\{target_title}.md",
+    target_kind,
+    relation: dice.pick(["calls", "depends_on", "reads"]),
+    protocol: dice.pick([None, Some("gRPC"), Some("HTTP/JSON")]),
+    description: dice.pick([None, Some("Syncs state")]),
+  }
+}
+
+///|
+fn charter_status_of(dice : Dice) -> @app.CharterStatus {
+  match dice.roll(2) {
+    0 => Missing
+    _ =>
+      Present({
+        source: if dice.roll(2) == 0 {
+          InlineSection
+        } else {
+          LinkedDocument(bundle_label="kb/shared", document_path="/charter.md")
+        },
+        title: "Charter",
+        body: "Body text.",
+        why_it_exists: dice.pick([None, Some("Reason")]),
+        who_it_serves: dice.pick([None, Some("Users")]),
+        what_it_does_not_do: dice.pick([None, Some("Out of scope")]),
+      })
+  }
+}
+
+///|
+fn strategy_of(dice : Dice) -> @app.VersioningStrategy? {
+  match dice.roll(5) {
+    0 => None
+    1 => Some(SemVer)
+    2 => Some(CalVer)
+    3 => Some(DateBased)
+    _ => Some(Custom(dice.pick(["annual", "edition"])))
+  }
+}
+
+///|
+fn lifecycle_of(dice : Dice) -> @app.ProductLifecycle? {
+  match dice.roll(5) {
+    0 => None
+    1 => Some(Experimental)
+    2 => Some(Active)
+    3 => Some(Deprecated)
+    _ => Some(Custom(dice.pick(["retired", "sunset"])))
+  }
+}
+
+///|
+fn workspace_products_of(dice : Dice) -> @app.WorkspaceProducts raise {
+  if dice.roll(4) == 0 {
+    return Unavailable(dice.pick(["workspace not found", "io error"]))
+  }
+  let ws_id = @app.WorkspaceId("urn:mc:ws:01jf2k00000000000000000001")
+  let comp : @app.DeclaredComponent = {
+    title: dice.pick(["api", "worker"]),
+    description: "Component description",
+    bundle_label: "kb/a",
+    document_path: "/comp.md",
+    access: if dice.roll(2) == 0 {
+      ReadWrite
+    } else {
+      ReadOnly
+    },
+    kind: dice.pick([None, Some("service")]),
+    version: dice.pick(version_pool),
+    versioning_strategy: strategy_of(dice),
+    lifecycle: lifecycle_of(dice),
+    owner: dice.pick([None, Some("platform")]),
+    repositories: if dice.roll(2) == 0 {
+      []
+    } else {
+      ["https://github.com/org/repo"]
+    },
+    attributes: if dice.roll(2) == 0 {
+      []
+    } else {
+      [{ key: "x-tier", value: "core", }]
+    },
+    charter: charter_status_of(dice),
+    requirements: [req_doc_of(dice)],
+    connections: [connection_of(dice)],
+    problem_count: dice.roll(3),
+  }
+  let prod : @app.DeclaredProduct = {
+    kind: if dice.roll(2) == 0 {
+      Product
+    } else {
+      Suite
+    },
+    title: dice.pick(["Core", "Suite"]),
+    description: "Product description",
+    bundle_label: "kb/a",
+    document_path: "/product.md",
+    access: if dice.roll(2) == 0 {
+      ReadWrite
+    } else {
+      ReadOnly
+    },
+    version: dice.pick(version_pool),
+    versioning_strategy: strategy_of(dice),
+    lifecycle: lifecycle_of(dice),
+    owner: dice.pick([None, Some("team-a")]),
+    repositories: [],
+    tags: ["core"],
+    suite: if dice.roll(2) == 0 {
+      None
+    } else {
+      Some({ title: "Suite", bundle_label: "kb/a", document_path: "/suite.md", })
+    },
+    member_products: [],
+    attributes: [{ key: "x-license", value: "enterprise", }],
+    charter: charter_status_of(dice),
+    requirements: [req_doc_of(dice)],
+    connections: [connection_of(dice)],
+    components: [comp],
+    problem_count: dice.roll(3),
+  }
+  Available({
+    workspace: ws_id,
+    products: [prod],
+    standalone_components: if dice.roll(2) == 0 {
+      []
+    } else {
+      [comp]
+    },
+    findings: [
+      {
+        rule: "product-missing-charter",
+        severity: Error,
+        bundle_label: "kb/a",
+        document_path: "/product.md",
+        message: "Missing charter.",
+      },
+    ],
+    problems: [],
+  })
+}
+
+///|
+test "law: ProductRequirementDoc::compare is a transitive total order" {
+  @expect.for_all(
+    (seeds : Seeds) => {
+      let a = req_doc_of(Dice(seeds.a))
+      let b = req_doc_of(Dice(seeds.b))
+      let c = req_doc_of(Dice(seeds.c))
+      let ab = a.compare(b)
+      let bc = b.compare(c)
+      let ac = a.compare(c)
+      @expect.expect_all(s => {
+        s.expect(a.compare(a), label="reflexive").to_equal(0)
+        s.expect(sign(ab), label="antisymmetric").to_equal(-sign(b.compare(a)))
+        s.expect(ab <= 0 || b.compare(a) <= 0, label="total").to_equal(true)
+        s
+        .expect(!(ab <= 0 && bc <= 0) || ac <= 0, label="transitive")
+        .to_equal(true)
+        s
+        .expect(!(ab == 0 && bc == 0) || ac == 0, label="transitive ties")
+        .to_equal(true)
+      })
+    },
+    count=500U,
+    max_size=20U,
+    seed=0x50524401UL,
+  )
+}
+
+///|
+test "law: ResourceConnection::compare is a transitive total order" {
+  @expect.for_all(
+    (seeds : Seeds) => {
+      let a = connection_of(Dice(seeds.a))
+      let b = connection_of(Dice(seeds.b))
+      let c = connection_of(Dice(seeds.c))
+      let ab = a.compare(b)
+      let bc = b.compare(c)
+      let ac = a.compare(c)
+      @expect.expect_all(s => {
+        s.expect(a.compare(a), label="reflexive").to_equal(0)
+        s.expect(sign(ab), label="antisymmetric").to_equal(-sign(b.compare(a)))
+        s.expect(ab <= 0 || b.compare(a) <= 0, label="total").to_equal(true)
+        s
+        .expect(!(ab <= 0 && bc <= 0) || ac <= 0, label="transitive")
+        .to_equal(true)
+        s
+        .expect(!(ab == 0 && bc == 0) || ac == 0, label="transitive ties")
+        .to_equal(true)
+      })
+    },
+    count=500U,
+    max_size=20U,
+    seed=0x50524402UL,
+  )
+}
+
+///|
+test "law: WorkspaceProducts survives JSON round trip across available and unavailable replies" {
+  @expect.for_all(
+    (seeds : Seeds) => {
+      let reply = workspace_products_of(Dice(seeds.a ^ seeds.b ^ seeds.c))
+      let text = @json.to_json(reply).stringify()
+      let decoded : @app.WorkspaceProducts = @json.from_json(@json.parse(text))
+      @expect.expect(decoded, label=text).to_equal(reply)
+    },
+    count=300U,
+    max_size=20U,
+    seed=0x50524403UL,
+  )
+}

@@ -311,3 +311,74 @@ test "upsert_ui_panels_toml preserves unrelated sections and comments" {
     updated, "# Team config\n[kb]\nuse = [\"./docs\"]\n\n[ui.panels]\nnavigation = \"secondary\"\n# Keep comment\ninspector = \"secondary\"\nproject = \"navigation\"\n\n[logging]\nlevel = \"info\"\n",
   )
 }
+
+///|
+test "Task 3.3: resolve_ui_config resolves [ui.dictionary] show_intrinsic with dedicated provenance and env override" {
+  let ws = @core.FolderPath("/work/demo", Linux)
+  let base_env : @core.HostEnv = {
+    platform: Linux,
+    system_config_dir: None,
+    user_config_dir: None,
+    env_vars: [
+      ("HOME", "/home/alice"),
+      ("MISSION_CONTROL__UI__DICTIONARY__SHOW_INTRINSIC", "true"),
+    ],
+  }
+  let user_path = "/home/alice/.config/mission-control/mission-control.toml"
+  let proj_path = "/work/demo/mission-control.toml"
+  let local_path = "/work/demo/mission-control.local.toml"
+  let resolved = run_ui_inquiry(
+    @core.resolve_ui_config(Some(ws), base_env),
+    Map([
+      (user_path, "[ui.dictionary]\nshow_intrinsic = false\n"),
+      (proj_path, "[kb]\nuse = [\"product\"]\n"),
+      (local_path, "[ui.panels]\nnavigation = \"secondary\"\n"),
+    ]),
+  )
+  // Layout provenance comes from LocalProjectFile while dictionary provenance
+  // comes independently from Environment.
+  assert_eq(resolved.wire.source_kind, LocalProjectFile)
+  assert_eq(resolved.wire.dictionary.show_intrinsic, true)
+  assert_eq(resolved.wire.dictionary_source_kind, Environment)
+  assert_eq(
+    resolved.wire.dictionary_source_origin.map(o => o.to_string()),
+    Some("MISSION_CONTROL__UI__DICTIONARY__SHOW_INTRINSIC"),
+  )
+  // Without env override, User file wins over default while LocalProject sets only panels.
+  let no_env : @core.HostEnv = {
+    ..base_env,
+    env_vars: [("HOME", "/home/alice")],
+  }
+  let resolved_file = run_ui_inquiry(
+    @core.resolve_ui_config(Some(ws), no_env),
+    Map([
+      (user_path, "[ui.dictionary]\nshow_intrinsic = true\n"),
+      (proj_path, "[kb]\nuse = [\"product\"]\n"),
+      (local_path, "[ui.panels]\nnavigation = \"secondary\"\n"),
+    ]),
+  )
+  assert_eq(resolved_file.wire.source_kind, LocalProjectFile)
+  assert_eq(resolved_file.wire.dictionary.show_intrinsic, true)
+  assert_eq(resolved_file.wire.dictionary_source_kind, UserFile)
+}
+
+///|
+test "Task 3.3: upsert_ui_dictionary_toml writes only [ui.dictionary] without nav_panel or panels" {
+  let fresh = @core.upsert_ui_dictionary_toml("", {
+    show_intrinsic: Some(true),
+  })
+  assert_eq(fresh, "[ui.dictionary]\nshow_intrinsic = true\n")
+  assert_false(fresh.contains("nav_panel"))
+  assert_false(fresh.contains("panels"))
+  let toggled = @core.upsert_ui_dictionary_toml(fresh, {
+    show_intrinsic: Some(false),
+  })
+  assert_eq(toggled, "[ui.dictionary]\nshow_intrinsic = false\n")
+  let existing = "# Keep comment\n[kb]\nuse = [\"product\"]\n"
+  let appended = @core.upsert_ui_dictionary_toml(existing, {
+    show_intrinsic: Some(true),
+  })
+  assert_eq(
+    appended, "# Keep comment\n[kb]\nuse = [\"product\"]\n\n[ui.dictionary]\nshow_intrinsic = true\n",
+  )
+}

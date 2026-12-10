@@ -1315,6 +1315,7 @@ pub(all) enum SettingsTab {
   Scorecards
   Mounts
   Appearance
+  Dictionary
   Reading
   Perspectives
 }
