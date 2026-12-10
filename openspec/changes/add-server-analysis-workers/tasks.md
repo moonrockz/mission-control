@@ -41,7 +41,7 @@ Tracking: one cohesive change settled in the server performance design conversat
 
 - [x] 7.1 Add the live large-workspace responsiveness, warm-cache reuse, and zero-orphan-worker scenario to `tests/launch-acceptance/` (VER-1, P3-7: generated temporary ~300-doc workspace plus two 1 MB docs, concurrent board calls, 100 ms `app_info` and `list_workspace_sources` pings, SignalR stay-alive check, warm reload verified via one `worker_started` log line, and OS process inspection confirming zero surviving worker PIDs after `stop`); verify `mise run test:launch` passes for both `native` and `wasm`.
 - [x] 7.2 Add `scripts/bench-server.mbtx` and the `bench:server` task in `.config/mise/config.toml` outputting structured phase timings (`stat_walk_ms`, `rule_plan_ms`, `bundle_parse_ms`, `views_ms`, `validate_ms`, `score_ms`, `hub_max_reply_parse_ms`, `warm_board_ms`, `edit_1_doc_ms`, `max_hub_ping_ms` — VER-1, P2-8, P3-5); verify `mise run bench:server` runs cleanly and record the Windows `stat_walk_ms`, idle-timeout, and Windows wasm ping numbers in `design.md`.
-- [ ] 7.3 Run the full Strict gate (`mise run check` and code review via `.agents/skills/code-review/SKILL.md`), confirm CI smoke tests pass on Linux and Windows (and inspect macOS smoke test results before merge), and verify zero warnings or regressions.
+- [x] 7.3 Run the full Strict gate (`mise run check` and code review via `.agents/skills/code-review/SKILL.md`), confirm CI smoke tests pass on Linux and Windows (and inspect macOS smoke test results before merge), and verify zero warnings or regressions.
 
 ## Adversarial review closure map
 
