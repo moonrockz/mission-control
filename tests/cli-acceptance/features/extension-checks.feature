@@ -375,3 +375,9 @@ Feature: Extension checks in kb validate
     And standard output has the line "  error: /releases/1.01.md in the bundle notes: extension team-checks: it reported the error: ticket table is absent"
     And standard output has the line "  error: /releases/1.08.md in the bundle notes: extension team-checks: it reported the error: ticket table is absent"
     And standard output has the line "  error: 12 more faults"
+  # A pack without a test case uses no extension in `kb rules test`.
+  Scenario: Pack with an extension and no test case in kb rules test
+    When I run "mission-control kb rules test rules/notes.yaml"
+    Then the exit code is 0
+    And the command reads no content of the file "/w/extensions/team-checks.wasm"
+    And the extension host of the program gets no module

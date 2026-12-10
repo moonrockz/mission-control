@@ -394,8 +394,8 @@ priv enum TestExtensions {
 
 ///|
 /// Loads the extensions that the packs of a run name, one time for the run, and prints the
-/// warnings of the permit as `kb validate` does. A run whose packs name no extension reads
-/// no configuration here.
+/// warnings of the permit as `kb validate` does. Only a pack with a test case uses its
+/// extensions, so a run whose tested packs name no extension reads no configuration here.
 async fn test_extensions(
   host : Host,
   out : Writer,
@@ -403,7 +403,7 @@ async fn test_extensions(
 ) -> TestExtensions {
   let names : Array[@extension.ExtensionName] = []
   for load in packs {
-    guard load is Loaded(pack) else { continue }
+    guard load is Loaded(pack) && !pack.tests().is_empty() else { continue }
     for name in pack.extension_names() {
       if !names.contains(name) {
         names.push(name)
