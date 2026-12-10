@@ -709,11 +709,14 @@ async fn load_cli_plan_sources(
 
 ///|
 /// The rule that reports configuration and bundle settings that the command
-/// does not use.
-fn config_invalid(problems : Array[@settings.SettingProblem]) -> @okf.RuleSet {
+/// does not use. The file of a setting has the form of the output (OUT-1).
+fn config_invalid(
+  paths : KbPaths,
+  problems : Array[@settings.SettingProblem],
+) -> @okf.RuleSet {
   let issues = problems.map(p => {
     let place = match p.origin {
-      Some(o) => "\{o}: "
+      Some(o) => "\{paths.origin(o, path => paths.form(path))}: "
       None => ""
     }
     @okf.Issue::config(place + p.message)
@@ -1103,7 +1106,7 @@ async fn prepare(
           problems.push({
             key: @settings.bundle_key,
             origin: Some(shown),
-            message: "\{shown}: file size \{size} bytes exceeds the limit of 2 MiB; bundle layer ignored",
+            message: "file size \{size} bytes exceeds the limit of 2 MiB; bundle layer ignored",
           })
           true
         } else {
@@ -1257,7 +1260,7 @@ async fn kb_validate(
   ) catch {
     stop => return out.stop(stop)
   }
-  out.warn(extension_warnings, host.search_place())
+  out.warn_in(paths, extension_warnings)
   let knowledge = loaded.knowledge
   // One validation run for each group, over all the knowledge.
   let reports = []
@@ -1265,7 +1268,7 @@ async fn kb_validate(
     let (bundles, plan) = group
     let report = @okf.validate(
       knowledge,
-      plan.rule_sets() + [config_invalid(problems)],
+      plan.rule_sets() + [config_invalid(paths, problems)],
       host.clock,
       config=plan.config(),
       profiles=plan.profiles(),

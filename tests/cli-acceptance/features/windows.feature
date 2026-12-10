@@ -254,6 +254,31 @@ Feature: The kb commands on Windows
     And standard output mentions "`../other/team_checks.wasm` is outside the project folder `.`"
     And the "finding" records of the two runs are equal
 
+  Scenario: Setting that is not a setting on Windows
+    Given the command runs on Windows in "C:\code"
+    And the file "mission-control.toml":
+      """
+      [kb]
+      bogus = 1
+      """
+    And the bundle "docs"
+    When I run "mission-control kb validate docs --format jsonl"
+    Then standard output mentions "\"message\":\"mission-control.toml: `kb.bogus` is not a setting\""
+    And standard output does not mention "C:/"
+
+  Scenario: Setting that is not a setting in the text form on Windows
+    Given the command runs on Windows in "C:\code"
+    And the file "mission-control.toml":
+      """
+      [kb]
+      bogus = 1
+      """
+    And the bundle "docs"
+    When I run "mission-control kb validate docs"
+    Then standard output mentions "mission-control.toml: `kb.bogus` is not a setting"
+    And standard output does not mention "C:/"
+    And standard error does not mention "C:/"
+
   # Rule commands on Windows
 
   Scenario: Pack path with backslash

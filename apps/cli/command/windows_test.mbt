@@ -543,6 +543,51 @@ async test "kb.use of a project file on Windows" {
 }
 
 ///|
+/// The messages of the `config-invalid` findings of a run.
+fn config_messages(outcome : @command.Outcome) -> Array[String] {
+  records(outcome).filter_map(record => {
+    if record is Finding(finding) &&
+      finding.rule.to_string() == "config-invalid" {
+      Some(finding.message)
+    } else {
+      None
+    }
+  })
+}
+
+///|
+async test "a setting that is not a setting names its file below the working folder on Windows" {
+  let files = on_c(
+    decisions + [("w/mission-control.toml", "[kb]\nbogus = 1\n")],
+  )
+  let jsonl = @command.execute(
+    ["kb", "validate", "docs", "--format", "jsonl"],
+    windows(files~),
+  )
+  assert_eq(config_messages(jsonl), [
+    "mission-control.toml: `kb.bogus` is not a setting",
+  ])
+  let text = @command.execute(["kb", "validate", "docs"], windows(files~))
+  let lines = stdout(text) + stderr(text)
+  assert_true(
+    lines.iter().any(line => line.contains("mission-control.toml: `kb.bogus`")),
+  )
+  assert_true(lines.iter().all(line => !line.contains("C:/")))
+}
+
+///|
+async test "a setting that is not a setting names its file below the working folder on Linux" {
+  let files = decisions + [("w/mission-control.toml", "[kb]\nbogus = 1\n")]
+  let jsonl = @command.execute(
+    ["kb", "validate", "docs", "--format", "jsonl"],
+    host(files~),
+  )
+  assert_eq(config_messages(jsonl), [
+    "mission-control.toml: `kb.bogus` is not a setting",
+  ])
+}
+
+///|
 async test "a pack of kb.use from a parent folder is absolute in a record on Linux" {
   let files = decisions +
     [

@@ -433,7 +433,7 @@ async fn test_extensions(
   let run = run_extensions_in(host, paths, names[:]) catch {
     e => return NotLoaded("cannot read the configuration: \{e.message()}")
   }
-  out.warn(run.warnings, host.search_place())
+  out.warn_in(paths, run.warnings)
   Loaded(run.source())
 }
 

@@ -57,6 +57,40 @@ fn KbPaths::declared(
 }
 
 ///|
+/// The origin of a setting, in the form `form`: the file of the configuration
+/// that sets it, or the name of a variable, which is not a path and stays as it
+/// is (OUT-1).
+fn KbPaths::origin(
+  self : KbPaths,
+  origin : String,
+  form : (@core.FolderPath) -> String,
+) -> String {
+  let file = @core.FolderPath(origin, self.paths.platform()) catch {
+    _ => return origin
+  }
+  form(file)
+}
+
+///|
+/// Tells a person about the settings that a `kb` command ignores, with the file
+/// of each setting in the text form (OUT-1).
+fn Writer::warn_in(
+  self : Writer,
+  paths : KbPaths,
+  problems : ReadOnlyArray[@settings.SettingProblem],
+) -> Unit {
+  for problem in problems {
+    match problem.origin {
+      Some(origin) =>
+        self.message(
+          "Warning: \{problem.message} (\{paths.origin(origin, path => paths.shown(path))})",
+        )
+      None => self.message("Warning: \{problem.message}")
+    }
+  }
+}
+
+///|
 /// A path in the form of the output of the run, relative to `base` when it is
 /// at or below it, such as the folder of a fixture relative to its pack.
 fn KbPaths::form_in(
