@@ -37,7 +37,7 @@ You give the command your own classifier or check, as a WebAssembly module.
 | Step | Page |
 | --- | --- |
 | 1 | [Validate your first knowledge bundle](validate-your-first-bundle.md) |
-| 2 | [Write a classifier extension in TypeScript](classifier-in-typescript.md), or Write a check extension in Scala |
+| 2 | [Write a classifier extension in TypeScript](classifier-in-typescript.md), or [Write a check extension in Scala](check-in-scala.md) |
 | 3 | Test a rule pack with an extension |
 | 4 | [Extensions](../guides/extensions.md) |
 

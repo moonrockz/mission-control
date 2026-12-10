@@ -308,4 +308,6 @@ Each release note now has a fix, and the check passes.
 - [Extensions](../guides/extensions.md#a-classifier) gives the request and the
   reply of a classifier, its limits, and the reasons of an unavailable
   extension.
+- [Write a check extension in Scala](check-in-scala.md) writes the check of a
+  rule, with the guest kit for Scala.
 - [Where to start](start-here.md) gives the next pages for your work.

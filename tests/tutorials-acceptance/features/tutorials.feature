@@ -12,3 +12,7 @@ Feature: Tutorials of the docs site
   Scenario: Write a classifier extension in TypeScript
     When the suite runs the chain of "classifier-in-typescript.md"
     Then the chain "classifier-in-typescript.md" passes
+
+  Scenario: Write a check extension in Scala
+    When the suite runs the chain of "check-in-scala.md"
+    Then the chain "check-in-scala.md" passes
