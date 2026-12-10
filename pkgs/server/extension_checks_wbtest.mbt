@@ -264,7 +264,7 @@ async test "Scoring rules: the scorecard reply has the points of each finding of
 }
 
 ///|
-async test "Findings of a rule: the rule plan reply has the points that the scorecard takes for each finding of an extension check" {
+async test "Findings now of a rule: the rule plan reply has the points that the scorecard takes for each finding of an extension check" {
   with_checks(
     "checks-plan-points",
     async fn(folder) {

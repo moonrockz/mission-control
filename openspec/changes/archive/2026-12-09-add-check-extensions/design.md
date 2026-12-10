@@ -121,6 +121,8 @@ The requirement "Finding order" of `okf/validation` gets the part, the hint and 
 
 `Issue` and `Finding` each get the optional field `points`, a points value, and each constructor gets an optional parameter, so no caller of today changes. A rule reports an `Issue`, so the points must be in that type to reach the `Finding`. The first form of this design named only `Finding`, and the adversarial review found that the value had no path from the check to the finding. The scoring takes `min(weight, points)` for a finding with points and the weight for a finding without points. A rule with the weight zero is not a scoring rule, and its findings have zero points, as today.
 
+One public function of `moonrockz/okf/scoring`, `finding_points`, makes this decision from the planned rule and the finding. The scorecard of a resource and the rule plan reply of the server call it, because a copy of the decision in the server gave a finding the weight in the rule plan and the points of its check in the scorecard.
+
 The weight is thus the most that one finding of a rule can cost, in each layer. The policy root, or a bundle layer for its bundle, lowers the cost of each finding of an extension by a lower weight.
 
 The first plan was that points above the weight make a reply that is not valid. This design changed it. An extension does not know the weight, a bundle layer can set a different weight for one bundle, and a change of a weight in the configuration would then break a check that did not change.

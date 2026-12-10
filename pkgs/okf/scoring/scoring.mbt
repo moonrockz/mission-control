@@ -643,20 +643,32 @@ fn part_label(view : @view.ResourceView, part : @view.Part) -> String {
 }
 
 ///|
-/// The points of one finding of a scoring rule (PTS-1 of the change
-/// `add-check-extensions`): the weight of the rule, or the points that the
-/// check of the rule gave when these are lower. The weight is thus the most
-/// that one finding of a rule costs. Each caller that shows the points of a
-/// finding uses this function, so a scorecard and a rule plan give one
-/// finding the same points.
-pub fn points_of_finding(
-  weight : @okf.Points,
-  given : @okf.Points?,
-) -> @okf.Points {
+/// The lower of the weight of a scoring rule and the points that its check
+/// gave (PTS-1 of the change `add-check-extensions`). The weight is thus the
+/// most that one finding of a rule costs.
+fn points_of_finding(weight : @okf.Points, given : @okf.Points?) -> @okf.Points {
   match given {
     Some(points) if points < weight => points
     _ => weight
   }
+}
+
+///|
+/// The points that a finding costs in a score (the requirement "Scoring
+/// rules"). `rule` is the planned rule of the finding in the rule plan that
+/// evaluated it. The points are zero when the rule is not a scoring rule, and
+/// when the subject of the finding is not a resource. Otherwise they are the
+/// weight of the rule, or the points that its check gave when these are
+/// lower. The scorecard of a resource and each other reply that shows the
+/// points of a finding take them from this function.
+pub fn finding_points(
+  rule : @packs.PlannedRule,
+  finding : @okf.Finding,
+) -> @okf.Points {
+  guard rule.is_scoring() && finding.subject is (InBundle(_, _) | Stray(_)) else {
+    return @okf.Points::zero()
+  }
+  points_of_finding(rule.weight, finding.points)
 }
 
 ///|
@@ -680,9 +692,9 @@ pub fn score_resource(
     )
   }
   let rubric = Rubric::of_plan(plan)
-  let scoring_weights : Map[@okf.RuleName, @okf.Points] = Map([])
+  let scoring_rules : Map[@okf.RuleName, @packs.PlannedRule] = Map([])
   for r in plan.scoring_rules() {
-    scoring_weights[r.name] = r.weight
+    scoring_rules[r.name] = r
   }
   // Index outline parts and their 1-based line spans.
   let outline = view.outline()
@@ -699,7 +711,7 @@ pub fn score_resource(
   let selected_parts_map : Map[@view.PartKey, Unit] = Map([])
   let rule_selected_parts : Map[@okf.RuleName, Array[@view.PartKey]] = Map([])
   for rs in selections {
-    guard scoring_weights.contains(rs.rule) else { continue }
+    guard scoring_rules.contains(rs.rule) else { continue }
     match rs.selection {
       NotSelected => ()
       Resource => resource_selected = true
@@ -738,7 +750,7 @@ pub fn score_resource(
     match f.subject {
       ProfileSubject(_) | ConfigSubject | PackSubject(_) => {
         // Merge rules and weight-0 rules never create rule problems.
-        guard scoring_weights.contains(f.rule) && !@packs.is_merge_rule(f.rule) else {
+        guard scoring_rules.contains(f.rule) && !@packs.is_merge_rule(f.rule) else {
           continue
         }
         let subj = subject_display_text(f.subject)
@@ -760,8 +772,8 @@ pub fn score_resource(
         let (points, is_scoring) = if is_merge {
           (@okf.Points::zero(), false)
         } else {
-          match scoring_weights.get(f.rule) {
-            Some(w) => (points_of_finding(w, f.points), true)
+          match scoring_rules.get(f.rule) {
+            Some(rule) => (finding_points(rule, f), true)
             None => (@okf.Points::zero(), false)
           }
         }

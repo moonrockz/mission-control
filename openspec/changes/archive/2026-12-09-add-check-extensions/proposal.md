@@ -63,8 +63,8 @@ Out of scope:
 
 ## Impact
 
-- Published module `moonrockz/okf`: `pkgs/okf/packs` parses the check, makes the request, reads the reply and makes the findings; `pkgs/okf` gives `Issue` and `Finding` an optional points value and sorts a report also by the hint and the points; `pkgs/okf/scoring` uses the points.
-- Published modules `moonrockz/mission-control-cli` and `moonrockz/mission-control-server`: they collect the extension names of the rules before the merge. No new wire type: a scored finding already has its points.
+- Published module `moonrockz/okf`: `pkgs/okf/packs` parses the check, makes the request, reads the reply and makes the findings; `pkgs/okf` gives `Issue` and `Finding` an optional points value and sorts a report also by the hint and the points; `pkgs/okf/scoring` uses the points, and gives the public function `finding_points`, which is the one place that decides the points of a finding; `pkgs/okf/packs` gives `PlannedRule::is_scoring`.
+- Published modules `moonrockz/mission-control-cli` and `moonrockz/mission-control-server`: they collect the extension names of the rules before the merge. No new wire type: a scored finding already has its points. The reply of `read_rule_plan` gives a finding of an extension check the points of its check when they are lower than the weight, where it gave the weight before.
 - `kits/contract/v1/check/` and the generated fixture file.
 - Tests: a guest `team_checks` in `tests/extension-guests/`, laws in `tests/okf-laws/`, scenarios in `tests/okf-acceptance/` and a launch scenario in `tests/launch-acceptance/`.
 - Documents: `docs/guides/extensions.md` and the guide of the rule packs.

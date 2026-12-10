@@ -755,6 +755,7 @@ pub fn PlannedRule::active(Self) -> Bool
 pub fn PlannedRule::check_text(Self) -> String
 pub fn PlannedRule::counted(Self) -> CountedFacts
 pub fn PlannedRule::counted_facts(Self, @view.ResourceView) -> @view.ResourceView
+pub fn PlannedRule::is_scoring(Self) -> Bool
 pub fn PlannedRule::selector_text(Self) -> String?
 pub fn PlannedRule::steps(Self) -> ReadOnlyArray[LayerStep]
 pub fn PlannedRule::to_repr(Self) -> @debug.Repr

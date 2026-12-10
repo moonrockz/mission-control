@@ -300,3 +300,167 @@ test "Extension check failure: failure of a scoring rule in a scorecard" {
     }
   })
 }
+
+///|
+/// The points that `finding_points` gives each finding of the rule of the
+/// example in one validation with `plan`, with the part of the finding.
+fn check_plan_points(
+  plan : @packs.RulePlan,
+  knowledge : @okf.Knowledge,
+) -> Array[String] raise {
+  let name = rn("release-note-fix-has-ticket")
+  guard plan.rule(name) is Some(rule) else {
+    fail("the plan does not have the rule of the example")
+  }
+  let validation = plan.validate_with_selections(
+    knowledge,
+    @okf.FixedClock(@okf.Instant::of_millis(0L)),
+  )
+  let points = validation
+    .report()
+    .findings()
+    .iter()
+    .filter(finding => finding.rule == name)
+    .map(finding => {
+      let part = match finding.part {
+        Some(part) => part.as_str()
+        None => "-"
+      }
+      "\{part} \{@scoring.finding_points(rule, finding)}"
+    })
+    .collect()
+  points.sort()
+  points
+}
+
+///|
+test "Scoring rules: the points of a finding from its planned rule are its points in the scorecard" {
+  let above = "{\"findings\":[{\"part\":\"0.0\",\"message\":\"m\",\"points\":\"8\"}]}"
+  let port_of = (reply : String) => {
+    let port : CheckPort = { reply, error: None, calls: 0, }
+    source_of(Some(Loaded(port)))
+  }
+  let name = rn("release-note-fix-has-ticket")
+  // The name of each case, its plan, its bundle and the points that it expects.
+  let cases : Array[(String, @packs.RulePlan, String, Array[String])] = [
+    (
+      "the points of the check and the weight",
+      @packs.RulePlan::merge(
+        [],
+        @packs.PolicyLayer(sources=[check_pack("8")]),
+        [],
+        extensions=port_of(check_example_reply),
+      ),
+      "notes",
+      ["0.0 2", "0.1 8"],
+    ),
+    (
+      "points above the weight of a bundle layer",
+      @packs.RulePlan::merge(
+        [],
+        @packs.PolicyLayer(sources=[check_pack("8")], overridable=[name]),
+        [@packs.Layer::bundle(bl("design"), weights=[(name, pts("4"))])],
+        extensions=port_of(above),
+      ),
+      "design",
+      ["0.0 4"],
+    ),
+    (
+      "a rule without a weight",
+      @packs.RulePlan::merge(
+        [],
+        @packs.PolicyLayer(sources=[check_pack("0")]),
+        [],
+        extensions=port_of(above),
+      ),
+      "notes",
+      ["0.0 0"],
+    ),
+  ]
+  let found : Array[(String, Array[String], Array[String], Array[String])] = []
+  for item in cases {
+    let (title, plan, bundle, expected) = item
+    let knowledge = check_knowledge(bundle, [("releases/1.5.md", check_note)])
+    let cards = check_cards(plan, knowledge)
+    guard cards is [card] else {
+      fail("there are \{cards.length()} scorecards")
+    }
+    found.push(
+      (
+        title,
+        check_plan_points(plan, knowledge),
+        check_summary(card).0,
+        expected,
+      ),
+    )
+  }
+  @expect.expect_all(s => {
+    for item in found {
+      let (title, of_function, of_scorecard, expected) = item
+      s.expect((title, of_function)).to_equal((title, expected))
+      s.expect((title, of_scorecard)).to_equal((title, expected))
+    }
+  })
+}
+
+///|
+test "Scoring rules: a finding of a rule of the merge or with no resource has no points" {
+  let plan = @packs.RulePlan::merge(
+    [],
+    @packs.PolicyLayer(sources=[check_pack("8")]),
+    [],
+  )
+  let name = rn("release-note-fix-has-ticket")
+  guard plan.rule(name) is Some(rule) else {
+    fail("the plan does not have the rule of the example")
+  }
+  let on_note : @okf.FindingSubject = InBundle(
+    bl("notes"),
+    bp("/releases/1.5.md"),
+  )
+  let subjects : Array[(String, @okf.FindingSubject)] = [
+    ("a rule pack", PackSubject("rules/notes.yaml")),
+    ("the configuration", ConfigSubject),
+    ("a profile", ProfileSubject("openspec")),
+  ]
+  @expect.expect_all(s => {
+    // A finding on a resource has the points of its check.
+    s
+    .expect(
+      "\{@scoring.finding_points(rule, @okf.Finding(severity=Warning, rule=name, subject=on_note, message="m", points=pts("2")))}",
+    )
+    .to_equal("2")
+    for pair in subjects {
+      let (title, subject) = pair
+      let finding = @okf.Finding(
+        severity=Warning,
+        rule=name,
+        subject~,
+        message="m",
+        points=pts("2"),
+      )
+      s
+      .expect((title, "\{@scoring.finding_points(rule, finding)}"))
+      .to_equal((title, "0"))
+    }
+    // A rule of the merge itself takes no points, also for a resource.
+    s.expect(plan.merge_rules().length() > 0).to_equal(true)
+    for merge_rule in plan.merge_rules() {
+      let finding = @okf.Finding(
+        severity=Error,
+        rule=merge_rule.name,
+        subject=on_note,
+        message="m",
+        points=pts("2"),
+      )
+      s
+      .expect(
+        (
+          merge_rule.name.to_string(),
+          "\{@scoring.finding_points(merge_rule, finding)}",
+        ),
+      )
+      .to_equal((merge_rule.name.to_string(), "0"))
+    }
+  })
+}

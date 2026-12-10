@@ -2341,14 +2341,18 @@ pub fn RulePlan::problems(self : RulePlan) -> ReadOnlyArray[MergeProblem] {
 }
 
 ///|
-/// Every active rule of the plan with an effective weight above zero, excluding
-/// rules of the merge itself.
+/// True for a scoring rule: an active rule with an effective weight above
+/// zero that is not a rule of the merge itself.
+pub fn PlannedRule::is_scoring(self : PlannedRule) -> Bool {
+  self.active() && self.weight.is_positive() && !is_merge_rule(self.name)
+}
+
+///|
+/// Every scoring rule of the plan: each active rule with an effective weight
+/// above zero, excluding rules of the merge itself.
 pub fn RulePlan::scoring_rules(self : RulePlan) -> ReadOnlyArray[PlannedRule] {
   ReadOnlyArray::from_array(
-    self.rules
-    .iter()
-    .filter(r => r.active() && r.weight.is_positive() && !is_merge_rule(r.name))
-    .collect(),
+    self.rules.iter().filter(r => r.is_scoring()).collect(),
   )
 }
 
