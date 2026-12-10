@@ -1,6 +1,6 @@
 name = "moonrockz/mission-control-tools"
 
-version = "0.2.0"
+version = "0.3.0"
 
 description = "Repository tools for Mission Control consumers, released as native binaries"
 

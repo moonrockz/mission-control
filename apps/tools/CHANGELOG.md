@@ -3,7 +3,7 @@
 The tools CLI has its own version and its own tags (`tools-vX.Y.Z`). A section `## [X.Y.Z] - YYYY-MM-DD`
 with its highlights written releases that version when it reaches main (see `apps/tools/README.md`).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-10
 
 `openspec install --schema moonrockz-design` installs the Markdown design schema that Mission Control
 uses, with a lock that names it. This replaces the manual steps of `moonrockz-design.zip` as the first
