@@ -147,6 +147,11 @@ Alternatives:
 | `\\server\share\x`, `\\?\UNC\server\share\x` | refused, `NetworkPath`, exit 2 |
 | `\\.\x`, `\\\x` | refused, `NotAPath`, exit 2 |
 | `docs.`, `docs ` (dots or spaces at the end of a name) | `docs`, as Win32 opens it |
+| `...`, `docs\.. `, ` ` (a name of only dots and spaces, other than `.` and `..`) | refused, `NotAPath`, exit 2 |
+| `NUL`, `con.md`, `aux .txt`, `COM1` to `COM9`, `LPT1` to `LPT9` (a device name in any case, with or without an extension) | refused, `NotAPath`, exit 2 |
+| `a.md::$DATA`, `docs\a:b` (a `:` in a name after the drive, which names a stream of a file) | refused, `NotAPath`, exit 2 |
+
+Win32 opens a device name as the device and a name with `:` as a stream of a file, so such a target validated nothing and passed with exit 0, and a name of only dots and spaces is a name that Win32 cannot open. `resolve` and `resolve_in_file` refuse each of them on Windows (decision of the campaign driver after the adversarial review of the implementation). On Linux and macOS each of them is a name, as today. A dot file stays a name on each system.
 
 On Linux and macOS, a name with `\` in a path of the command line is refused with `BackslashInName`, exit 2. A store path cannot name it (see Context), and before this change the command read it as two names. In a committed file, `\` stays a separator on each system (`resolve_in_file`, PATH-1), so a project file that works today keeps working, and a project file works on each system (decision of the campaign driver for review finding F4).
 
@@ -306,7 +311,7 @@ The JSONL form makes a run in the same folder layout write the same records on e
 
 The CLI keeps the typed path until it writes the line. `RuleRecord.source`, `TestRecord.pack` and `TestRecord.fixture` get the JSONL form in a record and the text form in the text line. A `project` record keeps its path of the platform (out of scope).
 
-A message or a reason that names a path is part of the record, so it follows the same rule (decision of the campaign driver for review finding F1). The CLI builds such a reason from typed paths, and renders it for each output form: the text form with `shown`, the JSONL form with `written`. This applies to the reasons of a refused or absent extension file and to each other reason with a path that a `kb` command writes. A reason of `OutsideRoot` names the project folder as the project names it, not its real path. So the record of an absent extension file on Windows is equal to the record on Linux.
+A message or a reason that names a path is part of the record, so it follows the same rule (decision of the campaign driver for review finding F1). The CLI builds such a reason from typed paths, and renders it for each output form: the text form with `shown`, the JSONL form with `written`. This applies to the reasons of a refused or absent extension file and to each other reason with a path that a `kb` command writes. A reason of `OutsideRoot` names the project folder as the project names it, not its real path. The file of a setting in a `config-invalid` finding follows the same rule, and a warning about a setting names its file in the text form (decision of the campaign driver after the adversarial review of the implementation). So the record of an absent extension file on Windows is equal to the record on Linux.
 
 A JSONL record names an absolute folder of the host in one case only: a path that is outside the working folder and outside each target of the run. The example is a rule pack that `kb.use` of a project file in a parent folder names: run in `C:\code\docs`, the `source` of its rules is `C:/code/rules/house.yaml`, and run in `/code/docs` on Linux it is `/code/rules/house.yaml`. The two records differ only in the root of the volume. The code review of the implementation found this case (P3 #8). Decision of the campaign driver: keep the behavior of the implementation, the absolute form with `/`, and state this exception in the new requirement "Paths outside the working folder in the JSONL records" of `cli/kb-validate`, with the scenario "Rule pack of a parent folder on Windows and Linux". A path relative to the working folder with `..` cannot name another drive. This closes the part of issue #152 (absolute host paths in reasons) that is in the CLI. The server part of #152 is out of scope.
 
@@ -328,6 +333,8 @@ Alternatives:
 On Windows, `C:\Code\Docs` and `c:\code\docs` are one folder. The CLI keeps the roots of the bundles in a map by `FolderPath::canonical_key`, and checks "below" with `FolderPath::contains`, which ignores the case of letters on Windows. The label and the messages use the first spelling that the command met. On Linux and macOS the comparison stays exact, as today.
 
 A file target follows the same rule. `target_keys` (`validate.mbt:919-930`) compares a `FileTarget` and a `StoreDoc` with `FolderPath::same_folder` on the typed path of each document, and not with the exact store text. Today `kb validate B/other.md b/bad.md` on Windows never validates `bad.md`, and reports no missing target: a pass that is not true. A failing scenario comes first (task 4.3).
+
+A rule pack follows the same rule. `kb validate` keeps one specification for each pack file of a layer by `canonical_key` (`distinct_files`), and `kb rules list`, `kb rules check` and `kb rules test` collect each pack path one time, so `rules/n.yaml` and `RULES/N.YAML` in `kb.use` load one pack and not two packs that override each other (decision of the campaign driver after the adversarial review of the implementation).
 
 `RunPaths::resolve` removes the dots and spaces at the end of a name on Windows (PATH-1), so `b.` and `b` are one folder. Other aliases of one folder are not made equal: a short 8.3 name such as `PROGRA~1`, a junction and a drive of `subst`. This is the same as a symbolic link on Linux and macOS today. Such an alias can make a bundle load two times (decision of the campaign driver for review finding F5).
 

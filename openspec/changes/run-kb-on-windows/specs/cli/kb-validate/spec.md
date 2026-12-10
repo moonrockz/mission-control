@@ -32,6 +32,21 @@ IF a target is a path relative to the current folder of a drive (`C:x`), a netwo
 - **WHEN** a user runs `mission-control kb validate \\fileserver\team\kb` on Windows
 - **THEN** the command prints a message that names `\\fileserver\team\kb`, says that the `kb` commands do not read a network path, and tells the user to map the share to a drive letter, and exits with 2
 
+### Requirement: Names that Windows does not open as a file
+IF the command runs on Windows and a name of a target or of a path of a committed file is a name of only dots and spaces other than `.` and `..` (such as `...`), a device name in any case with or without an extension (`CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9`), or a name with `:`, THEN the command SHALL refuse the path as not a path of a file or a folder, SHALL read no file, and SHALL exit with the usage exit code 2.
+
+#### Scenario: Name of only dots on Windows
+- **WHEN** a user runs `mission-control kb validate docs\...` on Windows
+- **THEN** the command prints a message that names `docs\...` and says that it is not a path of a file or a folder, and exits with 2
+
+#### Scenario: Device name on Windows
+- **WHEN** a user runs `mission-control kb validate NUL` or `mission-control kb validate docs\a.md::$DATA` on Windows
+- **THEN** the command prints a message that names the target and says that it is not a path of a file or a folder, reads no file, and exits with 2
+
+#### Scenario: Device name on Linux
+- **WHEN** a user runs `mission-control kb validate nul` on Linux in a folder with the bundle `nul`
+- **THEN** the command validates the bundle `nul`
+
 ### Requirement: Working folder on a network path
 IF the working folder of a `kb` command on Windows is a network path, THEN the command SHALL print a message that names the folder, says that the `kb` commands do not read a network path, and tells the user to map the share to a drive letter, and SHALL exit with 1.
 
@@ -80,7 +95,7 @@ WHERE the command runs on Windows, the label of a bundle outside the working fol
 - **THEN** the target set is `/a.md` of the bundle at `D:\kb`
 
 ### Requirement: One folder with two spellings on Windows
-WHERE the command runs on Windows, the command SHALL treat two paths that differ only in the case of letters, or in dots and spaces at the end of a name, as one folder or one file, and SHALL load and report each bundle and each file target one time.
+WHERE the command runs on Windows, the command SHALL treat two paths that differ only in the case of letters, or in dots and spaces at the end of a name, as one folder or one file, and SHALL load and report each bundle, each file target and each rule pack one time.
 
 #### Scenario: Two spellings of one bundle
 - **WHEN** a user runs `mission-control kb validate C:\Code\Docs c:\code\docs` on Windows, and the folder is a bundle with one finding
@@ -93,6 +108,10 @@ WHERE the command runs on Windows, the command SHALL treat two paths that differ
 #### Scenario: Name with a dot at the end
 - **WHEN** a user runs `mission-control kb validate b b.` on Windows in `C:\code`, and `C:\code\b` is a bundle with one finding
 - **THEN** the command reports the finding one time
+
+#### Scenario: Two spellings of one pack in kb.use
+- **WHEN** `kb.use` of the project file names `rules/notes.yaml` and `RULES/Notes.yaml`, and a user runs `mission-control kb validate docs --format jsonl` on Windows in `C:\code`
+- **THEN** the command loads the pack one time and reports no `rule-override-refused` finding
 
 ### Requirement: Entry that the command cannot read
 IF a folder that the command loads has an entry that the command cannot read, THEN the command SHALL print a message that names the path of the entry in the form of the platform and the reason that the system gave, and SHALL exit with 1. The command SHALL still find a folder that has such an entry as a folder.

@@ -69,6 +69,26 @@ The code review of the implementation and the run of task 7.2 found these points
 - P2 #1 to #4 and P3 #5 to #7 and #9: closed in `da661533` (a JSONL record names the working folder as `.`, a reason of `OutsideRoot` names the root of the project as the project names it, the reason of an extension file outside the working folder keeps its declared text with `/`, the message of the length limit only for a path that is not found, one copy of the store path of a drive and of the layout of the machine) and in `7dcfc89e` (the tests of the attribute "hidden" and of an access list on Windows with `attrib` and `icacls`).
 - Task 7.2 found the debug form of `OSError`, with the full path of the host, in a message of the machine store: closed in `174e83ac`, which gives only the text of the system. Decision of the campaign driver: the wording of the requirement "Errors of the machine store" in `d3f34249` is approved: the message is the text of the system, and the location names the path (STORE-3).
 - P3 #8, a JSONL record names an absolute folder of the host when a path is outside the working folder and outside each target, such as a rule pack that `kb.use` of a project file in a parent folder names. Decision of the campaign driver: keep the behavior, and narrow the requirement "Paths in the JSONL records of the knowledge commands" to name this exception, which the new requirement "Paths outside the working folder in the JSONL records" states: a record writes such a path absolute with `/`. Closed in OUT-1, the proposal and the scenario "Rule pack of a parent folder on Windows and Linux", with the unit tests "kb.use of a project file on Windows" and "a pack of kb.use from a parent folder is absolute in a record on Linux" of `apps/cli/command/windows_test.mbt`.
+- The requirement "Paths outside the working folder in the JSONL records" also states that the reason of an extension file outside the working folder keeps the text of the declaration with `/` (`KbPaths::declared`), so that it does not contradict the absolute form. Decision of the campaign driver: approved.
+
+### Adversarial review of the implementation
+
+The adversarial review of revision `d3f34249` found no P0 and no P1, and no escape from the confinement of the store: `FsStore` keeps its confinement, and the checks of an extension path hold against junctions, dots at the end of a name, `..`, drive paths and network paths. It checked DOT-1, LIST-1, LIST-2 and OUT-3 on this machine. Each finding below has a failing test first.
+
+- P2, a `config-invalid` finding named the absolute path of the host, such as `C:/Users/.../mission-control.toml` for the key `kb.bogus`, in a record and in the text form: closed in `d8ece76a`. The file of a setting has the form of OUT-1 (`KbPaths::origin`), and the warnings of the extension settings of a `kb` command name the file in the text form. Scenarios "Setting that is not a setting on Windows" and "Setting that is not a setting in the text form on Windows" of `windows.feature`; three scenarios of `configuration.feature` now expect the relative file.
+- P3a, a name of only dots and spaces (`docs\decisions\.. `, a single space, `docs\...`) was kept as a name, and P3b, a device name (`NUL`, `CON`, `PRN`, `AUX`, `COM1` to `COM9`, `LPT1` to `LPT9`, with or without an extension) or a name with `:` (`::$DATA`) validated nothing and passed with exit 0. Decision of the campaign driver: refuse them with `NotAPath` and exit 2 on Windows; a dot file stays a name, as on Linux. Closed in `11c2b735`, PATH-2 and the new requirement "Names that Windows does not open as a file", with its scenarios "Name of only dots on Windows", "Device name on Windows" and "Device name on Linux".
+- P3c, `kb validate` loaded `rules/n.yaml` and `RULES/N.YAML` of `kb.use` as two packs and reported `rule-override-refused`: closed in `409e0fe0`. `kb validate` keeps one source for each pack file of a layer by `canonical_key`, and `kb rules list`, `kb rules check` and `kb rules test` collect each pack path one time. OUT-3 and the scenario "Two spellings of one pack in kb.use".
+- P3d, a relative folder hides a drive label in `--stdin`: the documented limit of OUT-2. Decision of the campaign driver: no change.
+
+### User-docs review of the guides
+
+- F2 (blocking), `docs/guides/validate-knowledge.md` fell from 88 to 70, below the floor of 80: the section "On Windows" has `###` headings in place of bold lead-ins, a table of the keys of a committed path and their files, and fewer words, and the page has less than 3000 words. Two long paragraphs of "Add your own rules" are shorter. Score after: 100.
+- F5, the PowerShell example of the permit in `docs/guides/extensions.md` removes the variable after the run.
+- F9, the guide says that two spellings are one folder on a folder that ignores case (the Windows default).
+- F10, the guide says that a long entry inside a bundle gets the same message with exit 1.
+- F11, the guide says that `Access is denied.` is the text of the system, in the language of the system.
+- F12, the section "On Windows" starts with a PowerShell run of `mission-control kb validate` with its real output.
+- The guide names the new refusals of P3a and P3b.
 
 ## Workflow follow-up
 
