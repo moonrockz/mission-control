@@ -331,6 +331,33 @@ test "each markup error names the line of its block" {
 }
 
 ///|
+test "a repeated word and an exit code of a folder command are markup errors" {
+  @expect.expect_all(s => {
+    s
+    .expect(
+      problems(page(fence("shell exit=1 exit=0", ["mission-control version"]))),
+    )
+    .to_equal([(11, WordsInConflict("exit=1", "exit=0"))])
+    let twice = "shell norun stand-in=kit-scala:a stand-in=kit-typescript:b"
+    s
+    .expect(problems(page(fence(twice, ["git clone x"]))))
+    .to_equal([
+      (11, WordsInConflict("stand-in=kit-scala:a", "stand-in=kit-typescript:b")),
+    ])
+    s
+    .expect(
+      problems(
+        page(fence("shell exit=1", ["mission-control version", "mkdir notes"])),
+      ),
+    )
+    .to_equal([(11, ExitOfFolderCommand("mkdir notes"))])
+    s
+    .expect(problems(page(fence("shell exit=0", ["mkdir notes"]))))
+    .to_equal([])
+  })
+}
+
+///|
 test "a markup error names the file and the line" {
   let error = MarkupError::{
     file: TutorialName("example.md"),

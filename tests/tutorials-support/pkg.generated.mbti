@@ -9,7 +9,7 @@ import {
 // Values
 pub fn actual_lines(String, @core.Platform) -> ReadOnlyArray[String]
 
-pub fn chains(ArrayView[Tutorial]) -> ReadOnlyArray[Chain] raise MarkupErrors
+pub fn chains(ArrayView[Tutorial], broken? : ArrayView[TutorialName]) -> Chains
 
 pub let command_under_test : String
 
@@ -17,15 +17,15 @@ pub let entry_page : String
 
 pub fn expected_lines(String) -> ReadOnlyArray[ExpectedLine]
 
-pub fn find_program(String, ArrayView[String], @core.Platform, ArrayView[String]) -> ProgramFile
+pub fn find_program(String, ArrayView[@core.FolderPath], ArrayView[String]) -> ProgramFile
 
 pub fn normalize(String) -> ReadOnlyArray[String]
 
 pub fn output_matches(ReadOnlyArray[ExpectedLine], ReadOnlyArray[String]) -> Bool
 
-pub fn path_folders(String, @core.Platform) -> ReadOnlyArray[String]
+pub fn path_folders(String, @core.Platform) -> ReadOnlyArray[@core.FolderPath]
 
-pub fn program_files(String, String, @core.Platform) -> ReadOnlyArray[String]
+pub fn program_files(@core.FolderPath, String) -> ReadOnlyArray[String]
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -71,6 +71,18 @@ pub struct Chain {
 pub fn Chain::last(Self) -> Tutorial
 
 #derive(Eq, @debug.Debug)
+pub struct ChainFailure {
+  last : TutorialName
+  error : MarkupError
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Chains {
+  chains : ReadOnlyArray[Chain]
+  failures : ReadOnlyArray[ChainFailure]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Command {
   ChangeFolder(TutorialPath)
   MakeFolder(TutorialPath)
@@ -93,7 +105,7 @@ pub fn ExitCode::code(Self) -> Int32
 pub fn ExitCode::success() -> Self
 
 #derive(Eq, @debug.Debug)
-pub(all) enum ExpectedLine {
+pub enum ExpectedLine {
   Text(ReadOnlyArray[Piece])
   AnyLines
 }
@@ -131,7 +143,7 @@ pub struct MarkupError {
 pub impl Show for MarkupError
 
 #derive(Eq, @debug.Debug)
-pub(all) enum Piece {
+pub enum Piece {
   Literal(String)
   Any
 }
@@ -159,7 +171,9 @@ pub(all) enum Problem {
   OpenFence
   UnknownComment(String)
   NoSuchTutorial(String)
+  BrokenTutorial(String)
   Loop(String)
+  ExitOfFolderCommand(String)
 }
 pub fn Problem::message(Self) -> String
 
@@ -171,7 +185,7 @@ pub struct ProgramCall {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) enum ProgramFile {
+pub enum ProgramFile {
   Found(String)
   NeedsCopy(String)
   Absent

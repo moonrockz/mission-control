@@ -51,54 +51,49 @@ test "the folders of a PATH are absolute" {
   @expect.expect_all(s => {
     s
     .expect(
-      path_folders("C:\\tools;relative;/x;\"C:\\Program Files\\bun\"", Windows)
+      path_folders(
+        "C:\\tools;relative;/x;\"C:\\Program Files\\bun\";D:/bin/",
+        Windows,
+      )
       .iter()
+      .map(folder => folder.to_string())
       .collect(),
     )
-    .to_equal(["C:\\tools", "C:\\Program Files\\bun"])
+    .to_equal(["C:\\tools", "C:\\Program Files\\bun", "D:\\bin"])
     s
-    .expect(path_folders("/usr/bin:relative:/opt/bin", Linux).iter().collect())
+    .expect(
+      path_folders("/usr/bin:relative:/opt/bin:C:\\x", Linux)
+      .iter()
+      .map(folder => folder.to_string())
+      .collect(),
+    )
     .to_equal(["/usr/bin", "/opt/bin"])
   })
 }
 
 ///|
 test "a program without a file extension needs a copy on Windows" {
-  let folders = ["C:\\tools", "C:\\bin"]
+  let folders = path_folders("C:\\tools;C:\\bin", Windows).iter().collect()
+  let unix = path_folders("/usr/bin:/opt/bin:/", MacOs).iter().collect()
   @expect.expect_all(s => {
     s
-    .expect(program_files("C:\\tools", "extism-js", Windows).iter().collect())
-    .to_equal(["C:\\tools/extism-js.exe", "C:\\tools/extism-js"])
+    .expect(program_files(folders[0], "extism-js").iter().collect())
+    .to_equal(["C:\\tools\\extism-js.exe", "C:\\tools\\extism-js"])
     s
-    .expect(program_files("/usr/bin", "bun", Linux).iter().collect())
+    .expect(program_files(unix[0], "bun").iter().collect())
     .to_equal(["/usr/bin/bun"])
+    s.expect(program_files(unix[2], "bun").iter().collect()).to_equal(["/bun"])
+    s
+    .expect(find_program("extism-js", folders[:], ["C:\\bin\\extism-js"][:]))
+    .to_equal(NeedsCopy("C:\\bin\\extism-js"))
     s
     .expect(
-      find_program("extism-js", folders[:], Windows, ["C:\\bin/extism-js"][:]),
+      find_program("bun", folders[:], ["C:\\tools\\bun.exe", "C:\\bin\\bun"][:]),
     )
-    .to_equal(NeedsCopy("C:\\bin/extism-js"))
+    .to_equal(Found("C:\\tools\\bun.exe"))
     s
-    .expect(
-      find_program(
-        "bun",
-        folders[:],
-        Windows,
-        ["C:\\tools/bun.exe", "C:\\bin/bun"][:],
-      ),
-    )
-    .to_equal(Found("C:\\tools/bun.exe"))
-    s
-    .expect(
-      find_program(
-        "bun",
-        ["/usr/bin", "/opt/bin"][:],
-        MacOs,
-        ["/opt/bin/bun"][:],
-      ),
-    )
+    .expect(find_program("bun", unix[:], ["/opt/bin/bun"][:]))
     .to_equal(Found("/opt/bin/bun"))
-    s
-    .expect(find_program("scala-cli", folders[:], Windows, [][:]))
-    .to_equal(Absent)
+    s.expect(find_program("scala-cli", folders[:], [][:])).to_equal(Absent)
   })
 }

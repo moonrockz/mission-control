@@ -261,7 +261,7 @@ pub impl Show for Stream with fn output(self, logger) {
 /// A part of an expected line: literal text, or `...`, which matches zero or more
 /// characters.
 #derive(Eq, Debug)
-pub(all) enum Piece {
+pub enum Piece {
   Literal(String)
   Any
 }
@@ -269,7 +269,7 @@ pub(all) enum Piece {
 ///|
 /// A line of an expected output.
 #derive(Eq, Debug)
-pub(all) enum ExpectedLine {
+pub enum ExpectedLine {
   /// A line of literal text, with `...` as `Any` between the pieces.
   Text(ReadOnlyArray[Piece])
   /// A line that is only `...`. It matches zero or more lines.
@@ -400,8 +400,12 @@ pub(all) enum Problem {
   UnknownComment(String)
   /// A tutorial continues a tutorial that does not exist.
   NoSuchTutorial(String)
+  /// A tutorial continues a tutorial that has a markup error.
+  BrokenTutorial(String)
   /// A loop of tutorials that continue each other.
   Loop(String)
+  /// A run block with `exit=` whose last command is a folder command of the suite.
+  ExitOfFolderCommand(String)
 }
 
 ///|
@@ -448,7 +452,11 @@ pub fn Problem::message(self : Problem) -> String {
       "the comment `\{comment}` is not known; the suite knows `<!-- tutorial-run: continues <file> -->`"
     NoSuchTutorial(name) =>
       "the tutorial continues `\{name}`, which is not a tutorial of the folder"
+    BrokenTutorial(name) =>
+      "the tutorial continues `\{name}`, which has a markup error"
     Loop(names) => "the tutorials \{names} continue each other in a loop"
+    ExitOfFolderCommand(line) =>
+      "the block has `exit=`, and its last command `\{line}` is a folder command, which has no exit code"
   }
 }
 

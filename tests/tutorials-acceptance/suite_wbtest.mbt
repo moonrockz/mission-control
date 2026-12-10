@@ -46,11 +46,14 @@ priv struct Source {
 }
 
 ///|
-/// A folder of fixture tutorials. The test runs in the folder `tests`.
-fn Suite::fixtures(self : Suite, folder : String) -> Source {
-  ignore(self)
-  let shown = "tutorials-acceptance/fixtures/\{folder}"
-  { path: shown, shown, }
+/// A folder of fixture tutorials, in the repository.
+fn Suite::fixtures(self : Suite, folder : String) -> Source raise {
+  {
+    path: self.join(self.repo, [
+      "tests", "tutorials-acceptance", "fixtures", folder,
+    ]),
+    shown: "tutorials-acceptance/fixtures/\{folder}",
+  }
 }
 
 ///|
@@ -291,7 +294,7 @@ async fn ChainRun::program(self : ChainRun, name : String) -> String {
   )
   let present = []
   for folder in folders {
-    for file in @support.program_files(folder, name, platform) {
+    for file in @support.program_files(folder, name) {
       if @fs.exists(file) &&
         @fs.kind(file) is Regular &&
         (platform is Windows || @fs.can_execute(file)) {
@@ -299,13 +302,7 @@ async fn ChainRun::program(self : ChainRun, name : String) -> String {
       }
     }
   }
-  match
-    @support.find_program(
-      name,
-      folders.iter().collect()[:],
-      platform,
-      present[:],
-    ) {
+  match @support.find_program(name, folders.iter().collect()[:], present[:]) {
     Found(file) => file
     NeedsCopy(file) => {
       let copy = self.suite.join(self.tools, ["\{name}.exe"])
@@ -432,9 +429,10 @@ async fn ChainRun::block(self : ChainRun, block : @support.Block) -> Unit {
       if !@support.output_matches(lines, actual) {
         raise self.fail(
           [
-            "the \{stream} of `\{ran.line}` differs",
+            "the \{stream} of `\{ran.line}` differs (exit code \{ran.exit})",
             labeled("  expected: ", lines.iter().map(expected_text).collect()),
             labeled("  actual:   ", actual.iter().collect()),
+            ran.outputs(),
           ].join("\n"),
         )
       }
@@ -476,8 +474,12 @@ async fn chain_variables(suite : Suite, folder : String) -> Map[String, String] 
   let home = suite.join(folder, ["home"])
   let config = suite.join(home, [".config"])
   let app_data = suite.join(home, ["AppData", "Roaming"])
+  // With a new USERPROFILE, Windows gives the local application folder below it, and a
+  // program such as `extism-js` fails when that folder does not exist. The suite does not
+  // set LOCALAPPDATA, so the caches of the tools, such as that of Coursier, stay.
+  let local_app_data = suite.join(home, ["AppData", "Local"])
   let base = suite.join(folder, ["base"])
-  for path in [config, app_data, base] {
+  for path in [config, app_data, local_app_data, base] {
     @fs.mkdir(path, recursive=true)
   }
   {
@@ -555,13 +557,22 @@ fn setting_variables(environment : Map[String, String]) -> Array[String] {
 }
 
 ///|
-/// The first folder of a path whose name starts with `.`.
-fn dot_folder(path : String) -> String? {
-  path
-  .split("/")
-  .flat_map(part => part.split("\\"))
-  .find_first(name => name.has_prefix(".") && name != "." && name != "..")
-  .map(name => name.to_owned())
+/// The first folder of a path whose name starts with `.`, from the root.
+fn dot_folder(path : String, platform : @core.Platform) -> String? {
+  let mut folder = try @core.FolderPath(path, platform) catch {
+    _ => None
+  } noraise {
+    folder => Some(folder)
+  }
+  let mut found = None
+  while folder is Some(current) {
+    let name = current.name()
+    if name.has_prefix(".") {
+      found = Some(name)
+    }
+    folder = current.parent()
+  }
+  found
 }
 
 ///|
@@ -580,7 +591,7 @@ async fn before_first_chain(
         "the variables \{names.join(", ")} of the environment change a setting of each command; remove them before you run the tutorials",
       )
   }
-  if dot_folder(temp) is Some(name) {
+  if dot_folder(temp, suite.platform) is Some(name) {
     return Some(
       "the temporary folder \{temp} is below the folder `\{name}`, and `kb` does not find a bundle below a folder whose name starts with `.`; set TMPDIR (TEMP on Windows) to another folder",
     )
@@ -624,6 +635,7 @@ async fn before_first_chain(
 /// Reads the tutorial pages of a folder. Gives the tutorials and a failed chain for each
 /// page with a markup error.
 async fn read_tutorials(
+  suite : Suite,
   source : Source,
 ) -> (Array[@support.Tutorial], Array[ChainReport]) {
   let tutorials = []
@@ -652,7 +664,7 @@ async fn read_tutorials(
         continue
       }
     }
-    let text = @fs.read_file(source.path + "/" + file).text()
+    let text = @fs.read_file(suite.join(source.path, [file])).text()
     let tutorial = @support.Tutorial::parse(name, text) catch {
       MarkupErrors(errors) => {
         failed(
@@ -717,25 +729,28 @@ async fn run_all(
   temp : String,
   only : String?,
 ) -> RunReport {
-  let (tutorials, failures) = read_tutorials(source)
-  let chains = @support.chains(tutorials[:]) catch {
-    MarkupErrors(errors) => {
-      for error in errors {
-        failures.push({
-          names: ["\{error.file}"],
-          failure: Some("  \{source.shown}/\{error}"),
-          commands: 0,
-          ran: [],
-          entries: [],
-        })
-      }
-      []
+  let (tutorials, failures) = read_tutorials(suite, source)
+  let broken = failures.filter_map(report => {
+    try @support.TutorialName(report.names[0]) catch {
+      _ => None
+    } noraise {
+      name => Some(name)
     }
+  })
+  let found = @support.chains(tutorials[:], broken=broken[:])
+  for failure in found.failures {
+    failures.push({
+      names: ["\{failure.last}"],
+      failure: Some("  \{source.shown}/\{failure.error}"),
+      commands: 0,
+      ran: [],
+      entries: [],
+    })
   }
   let reports = failures.filter(report => {
     only is None || report.names.last() == only
   })
-  for i, chain in chains {
+  for i, chain in found.chains {
     let last = "\{chain.last().name}"
     guard only is None || only == Some(last) else { continue }
     reports.push(run_chain(suite, source, chain, temp, i))
@@ -780,7 +795,7 @@ async fn Suite::check_scenarios(self : Suite, feature : String) -> Unit {
       scenarios.push(name.to_owned())
     }
   }
-  let (tutorials, failures) = read_tutorials(self.tutorials())
+  let (tutorials, failures) = read_tutorials(self, self.tutorials())
   let continued = tutorials.filter_map(t => t.continues.map(name => "\{name}"))
   let ends = []
   for tutorial in tutorials {

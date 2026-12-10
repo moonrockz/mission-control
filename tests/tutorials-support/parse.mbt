@@ -266,7 +266,11 @@ fn run_block(fence : RawFence, exit : ExitCode) -> Block raise MarkupProblem {
       commands.push(command)
     }
   }
-  guard !commands.is_empty() else { raise MarkupProblem(NoCommand) }
+  guard commands.last() is Some(last) else { raise MarkupProblem(NoCommand) }
+  // The suite runs a folder command itself, so it has no exit code to compare.
+  if exit != ExitCode::success() && !(last.command is Start(_)) {
+    raise MarkupProblem(ExitOfFolderCommand(last.text))
+  }
   Run({ commands: ReadOnlyArray::from_array(commands[:]), exit, })
 }
 
@@ -325,6 +329,9 @@ fn block(fence : RawFence) -> Block raise MarkupProblem {
       kind(word)
       file = Some(block_path(path.to_owned()))
     } else if word.strip_prefix("exit=") is Some(code) {
+      if exit is Some((other, _)) {
+        raise MarkupProblem(WordsInConflict(other, word))
+      }
       exit = Some(
         (
           word,
@@ -334,6 +341,9 @@ fn block(fence : RawFence) -> Block raise MarkupProblem {
         ),
       )
     } else if word.strip_prefix("stand-in=") is Some(text) {
+      if stand is Some((other, _)) {
+        raise MarkupProblem(WordsInConflict(other, word))
+      }
       stand = Some((word, stand_in(text.to_owned())))
     } else {
       raise MarkupProblem(UnknownWord(word))

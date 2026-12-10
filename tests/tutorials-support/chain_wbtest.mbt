@@ -12,22 +12,29 @@ fn tutorial(name : String, continues? : String) -> Tutorial raise {
 }
 
 ///|
-/// The names of the tutorials of each chain.
-fn chain_names(tutorials : Array[Tutorial]) -> Array[Array[String]] raise {
-  chains(tutorials[:])
+/// The names of the tutorials of each chain that can run.
+fn chain_names(
+  tutorials : Array[Tutorial],
+  broken~ : Array[String] = [],
+) -> Array[Array[String]] raise {
+  let broken = broken.map(name => TutorialName(name))
+  chains(tutorials[:], broken=broken[:]).chains
   .iter()
   .map(chain => chain.tutorials.iter().map(t => "\{t.name}").collect())
   .collect()
 }
 
 ///|
-/// The problems of the chains of a set of tutorials.
-fn chain_problems(tutorials : Array[Tutorial]) -> Array[Problem] {
-  try chains(tutorials[:]) catch {
-    MarkupErrors(errors) => errors.iter().map(error => error.problem).collect()
-  } noraise {
-    _ => []
-  }
+/// The last tutorial and the problem of each chain that cannot run.
+fn chain_problems(
+  tutorials : Array[Tutorial],
+  broken~ : Array[String] = [],
+) -> Array[(String, Problem)] raise {
+  let broken = broken.map(name => TutorialName(name))
+  chains(tutorials[:], broken=broken[:]).failures
+  .iter()
+  .map(failure => ("\{failure.last}", failure.error.problem))
+  .collect()
 }
 
 ///|
@@ -51,8 +58,29 @@ test "a loop and a missing tutorial are markup errors" {
   @expect.expect_all(s => {
     s
     .expect(chain_problems([a, b]))
-    .to_equal([Loop("a.md, b.md"), Loop("b.md, a.md")])
-    s.expect(chain_problems([lost])).to_equal([NoSuchTutorial("missing.md")])
+    .to_equal([("a.md", Loop("a.md, b.md")), ("b.md", Loop("b.md, a.md"))])
+    s
+    .expect(chain_problems([lost]))
+    .to_equal([("lost.md", NoSuchTutorial("missing.md"))])
+  })
+}
+
+///|
+test "a broken chain does not stop the other chains" {
+  let alone = tutorial("alone.md")
+  let lost = tutorial("lost.md", continues="missing.md")
+  let after = tutorial("after.md", continues="lost.md")
+  let next = tutorial("next.md", continues="broken.md")
+  @expect.expect_all(s => {
+    s
+    .expect(chain_names([alone, lost, after, next], broken=["broken.md"]))
+    .to_equal([["alone.md"]])
+    s
+    .expect(chain_problems([alone, lost, after, next], broken=["broken.md"]))
+    .to_equal([
+      ("after.md", NoSuchTutorial("missing.md")),
+      ("next.md", BrokenTutorial("broken.md")),
+    ])
   })
 }
 

@@ -275,7 +275,7 @@ Alternatives:
 
 ### MARK-5. A tutorial that continues another tutorial
 
-The test tutorial has the comment `<!-- tutorial-run: continues classifier-in-typescript.md -->` after its front matter. Its first section tells the reader to complete the TypeScript tutorial first and to stay in its folder. The suite makes a chain of the two tutorials and runs it in one folder. It runs the TypeScript tutorial only in that chain, not a second time alone. A loop of tutorials is a markup error.
+The test tutorial has the comment `<!-- tutorial-run: continues classifier-in-typescript.md -->` after its front matter. Its first section tells the reader to complete the TypeScript tutorial first and to stay in its folder. The suite makes a chain of the two tutorials and runs it in one folder. It runs the TypeScript tutorial only in that chain, not a second time alone. A loop of tutorials, a tutorial that continues a missing page, and a tutorial that continues a page with a markup error are markup errors. Such an error fails only its chain, and the other chains run (SUITE-4).
 
 The prefix `tutorial-run:` is different from the `tutorial:` comments of Telescope 0.7.0, so a later upgrade of Telescope does not read it.
 
@@ -416,6 +416,10 @@ Alternative: a factory check that compares the changed files with the changed pa
 | The tutorial suite and the guides use the same example, so a change of the example needs a change in two places. | The suite fails for the tutorial. The guide has no run, as today. |
 | An output of `bun` or `scala-cli` changes with a new version of the tool. | The tutorials compare only the output of `mission-control`. Their build blocks have no `stdout` block. |
 | The HTML comment of MARK-5 shows on the page with Telescope 0.6.0. | Task 5.6 verifies it with `mise run build:site`. If it shows, the chain moves to a word of the first run block of the tutorial (`continues=<file>`). |
+| MARK-2 accepts some text that a shell reads differently from the suite: single quotes, `~`, `#` inside a line, `(` and `)`, and `$` or a backtick inside double quotes. | No tutorial has such a text, and most such commands fail in the suite, because their arguments differ. The code review checks a new command line. A later change can add the characters to the markup errors. |
+| The limit of 10 minutes stops only the process that the suite started. A program that starts its own process, such as the JVM of `scala-cli` without `--server=false`, can stay. | The tutorials start `scala-cli` with `--server=false`, so it starts no build server. The suite removes its temporary folder with retries, and reports a folder that stays. |
+| The suite gives each command a new `HOME` and `USERPROFILE`. A tool with a cache below the home folder downloads again in each run. | On Linux and macOS, `scala-cli` and Coursier take the home folder from the account (`user.home` of the JVM), not from `HOME`, so the cache stays. A run in WSL with a new `HOME` wrote the downloads into `~/.cache/coursier` of the account; macOS is a guess. On Windows, the suite does not set `LOCALAPPDATA`, and it makes `AppData/Local` in the new home folder, because `extism-js` fails without that folder. |
+| The Scala tutorial builds as the guide does, without `--js-cli-on-jvm`, which `scripts/extension-kits.mbtx` adds. The linker is then a native program where `scala-cli` has one, and the JVM elsewhere. | The tutorial gives the reader the command of the guide. A difference of the linker shows as a failure of the chain on that system. |
 | A real output contains the text `...`. | A line of the expected output then matches more than one text. No output of the command has `...` today (a guess). The comparison gives the literal text no other meaning. |
 
 ## Migration Plan

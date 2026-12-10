@@ -173,6 +173,122 @@ test "law: the law of `...` finds the fault of a first match" {
 }
 
 ///|
+/// The characters of a generated line. Two letters give repeated text, which a first match
+/// of `...` in a line does not handle.
+let letters : Array[Char] = ['a', 'b', '-']
+
+///|
+/// One line of the characters of `letters`.
+fn OutputCase::line(self : OutputCase) -> String {
+  let out = StringBuilder()
+  for choice in self.choices {
+    out.write_char(
+      letters[(choice % letters.length().reinterpret_as_uint()).reinterpret_as_int()],
+    )
+  }
+  out.to_string()
+}
+
+///|
+/// The expected line: the line with the characters from `start` for `length` characters
+/// changed to `...`.
+fn OutputCase::with_inline_wildcard(self : OutputCase) -> String {
+  let chars = self.line().to_array()
+  let n = chars.length().reinterpret_as_uint()
+  let start = (self.start % (n + 1)).reinterpret_as_int()
+  let rest = chars.length() - start
+  let length = (self.length % (rest + 1).reinterpret_as_uint()).reinterpret_as_int()
+  String::from_array(chars[:start]) +
+  "..." +
+  String::from_array(chars[start + length:])
+}
+
+///|
+/// True when the pieces of an expected line match a line, with the first match of each
+/// `...` and no return. The law of `...` in a line must find its fault.
+fn first_match_in_line(
+  pieces : ReadOnlyArray[@support.Piece],
+  text : String,
+) -> Bool {
+  let chars = text.to_array()
+  let mut at = 0
+  let mut i = 0
+  let starts_with = (from : Int32, literal : String) => {
+    let wanted = literal.to_array()
+    from + wanted.length() <= chars.length() &&
+    wanted.mapi((k, c) => chars[from + k] == c).iter().all(same => same)
+  }
+  while i < pieces.length() {
+    match pieces[i] {
+      Literal(literal) => {
+        guard starts_with(at, literal) else { return false }
+        at += literal.length()
+        i += 1
+      }
+      Any =>
+        match pieces.get(i + 1) {
+          None => return true
+          Some(Any) => i += 1
+          Some(Literal(literal)) => {
+            while at <= chars.length() && !starts_with(at, literal) {
+              at += 1
+            }
+            guard at <= chars.length() else { return false }
+            i += 1
+          }
+        }
+    }
+  }
+  at == chars.length()
+}
+
+///|
+/// A comparison of one line that takes the first match of each `...` in the line.
+fn first_match_of_line(
+  expected : ReadOnlyArray[@support.ExpectedLine],
+  actual : ReadOnlyArray[String],
+) -> Bool {
+  match (expected.get(0), actual.get(0)) {
+    (Some(Text(pieces)), Some(line)) if expected.length() == 1 &&
+      actual.length() == 1 => first_match_in_line(pieces, line)
+    _ => @support.output_matches(expected, actual)
+  }
+}
+
+///|
+/// The law that a run of characters of a line changed to `...` matches, with a comparison.
+fn inline_wildcard_law(
+  compare : (ReadOnlyArray[@support.ExpectedLine], ReadOnlyArray[String]) -> Bool,
+) -> Unit raise {
+  @expect.for_all(
+    (input : OutputCase) => {
+      @expect.expect(
+        matches(input.with_inline_wildcard(), input.line(), compare~),
+      ).to_be_true()
+    },
+    count=300,
+    max_size=10,
+    max_shrinks=200,
+    seed=4223,
+  )
+}
+
+///|
+test "law: a run of characters of a line changed to `...` matches" {
+  inline_wildcard_law(@support.output_matches)
+}
+
+///|
+test "law: the law of `...` in a line finds the fault of a first match" {
+  let failed = try inline_wildcard_law(first_match_of_line) catch {
+    _ => true
+  } noraise {
+    _ => false
+  }
+  @expect.expect(failed).to_be_true()
+}
+
+///|
 test "law: one changed literal line does not match" {
   @expect.for_all(
     (input : OutputCase) => {

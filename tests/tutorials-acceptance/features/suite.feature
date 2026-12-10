@@ -15,6 +15,8 @@ Feature: Tutorial suite
     When the suite runs the tutorials of the fixture folder "wrong-output"
     Then the chain "version.md" fails with "tutorials-acceptance/fixtures/wrong-output/version.md:19: the standard output of `mission-control version` differs"
     And the chain "version.md" fails with "  expected: mission-control has another version"
+    And the chain "version.md" fails with "differs (exit code 0)"
+    And the chain "version.md" fails with "standard error (last 40 lines):"
 
   Scenario: Wrong exit code
     When the suite runs the tutorials of the fixture folder "wrong-exit"
@@ -35,6 +37,15 @@ Feature: Tutorial suite
     Then the run has 1 chains
     And the chain "second.md" passes
     And the chain "second.md" runs the tutorials "first.md, second.md"
+
+  Scenario: Chain that continues a missing or broken tutorial
+    When the suite runs the tutorials of the fixture folder "broken-chain"
+    Then the run has 4 chains
+    And the chain "good.md" passes
+    And the chain "lost.md" fails with "broken-chain/lost.md:4: the tutorial continues `missing.md`, which is not a tutorial of the folder"
+    And the chain "lost.md" runs no command
+    And the chain "bad.md" fails with "broken-chain/bad.md:11: the command `mission-control version | more` has `|`"
+    And the chain "after-bad.md" fails with "broken-chain/after-bad.md:4: the tutorial continues `bad.md`, which has a markup error"
 
   Scenario: Folder commands that a shell refuses
     When the suite runs the tutorials of the fixture folder "folders"

@@ -157,7 +157,7 @@ The tutorial suite SHALL run the commands `cd <folder>` and `mkdir <folder>` its
 - **THEN** the suite reports a markup error with the file and the line of the block
 
 ### Requirement: Exit code of a run block
-WHEN a run block has the word `exit=<n>`, the tutorial suite SHALL fail the tutorial unless the last command of the block exits with `<n>`. Each other command SHALL exit with 0, and the last command of a block without the word SHALL exit with 0.
+WHEN a run block has the word `exit=<n>`, the tutorial suite SHALL fail the tutorial unless the last command of the block exits with `<n>`. Each other command SHALL exit with 0, and the last command of a block without the word SHALL exit with 0. A block with the word `exit=<n>` whose last command is `cd` or `mkdir` SHALL be a markup error.
 
 #### Scenario: Check that fails on purpose
 - **WHEN** a run block has the word `exit=1`, and its command `mission-control kb validate docs` exits with 0
@@ -208,7 +208,7 @@ WHEN a block has the word `norun`, the tutorial suite SHALL not run it. WHEN the
 - **THEN** the suite runs no `git`, no `cp` and no `Copy-Item`, and copies `kits/typescript/kit` of the commit under test to `extension/kit` in the current folder one time
 
 ### Requirement: Tutorial that continues another tutorial
-WHEN a tutorial has the comment `<!-- tutorial-run: continues <file> -->`, the tutorial suite SHALL run the named tutorial first and then this tutorial, in one folder, as one chain. The suite SHALL run each chain one time and SHALL refuse a loop of tutorials.
+WHEN a tutorial has the comment `<!-- tutorial-run: continues <file> -->`, the tutorial suite SHALL run the named tutorial first and then this tutorial, in one folder, as one chain. The suite SHALL run each chain one time. WHEN a chain has a loop of tutorials, or a tutorial that continues a missing page or a page with a markup error, the suite SHALL fail that chain with a markup error and SHALL run the other chains.
 
 #### Scenario: Test of a rule pack after the TypeScript tutorial
 - **WHEN** the suite runs "Test a rule pack with an extension", which continues "Write a classifier extension in TypeScript"
