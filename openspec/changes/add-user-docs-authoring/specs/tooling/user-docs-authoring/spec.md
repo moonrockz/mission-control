@@ -58,3 +58,14 @@ The repository SHALL provide a draft factory check at `checks/drafts/user-docs-q
 #### Scenario: Draft check flags defects and invalid arguments
 - **WHEN** a caller runs `checks/drafts/user-docs-quality/check.mbtx` with `--path` pointing to an empty directory, a symlink, or a directory whose mean score is below `--min-score` or that has an image without alt text
 - **THEN** the check prints the findings or error and exits with status 1, and IF the caller passes an unknown flag or out-of-range score floor, THEN the check prints usage on standard error and exits with status 2
+
+### Requirement: Doc review mode and UI-change documentation triggers
+The factory guidance SHALL define a read-only doc review mode in `.agents/skills/user-docs/SKILL.md` (with report format in `references/rubric-and-benchmarks.md`) and route UI and code-review entrypoints (`apps/web/AGENTS.md`, `.agents/skills/ui-design/SKILL.md`, `.agents/skills/code-review/SKILL.md`, `AGENTS.md`, and `SOFTWARE_FACTORY.md`) to require paired user-doc updates and refreshed orientation screenshots when visible UI or CLI surfaces change.
+
+#### Scenario: Visible UI change triggers paired doc and screenshot guidance
+- **WHEN** an agent reads `apps/web/AGENTS.md` or `.agents/skills/ui-design/SKILL.md` before changing visible screens, navigation, controls, dialogs, drawers, or shortcuts
+- **THEN** the guidance instructs the agent to update matching user guides, refresh affected screenshots in `site/assets/screenshots/`, and run a `user-docs` doc review or record why no visible surface changed
+
+#### Scenario: Code review checks UI-to-docs and screenshot parity
+- **WHEN** a reviewer follows `.agents/skills/code-review/SKILL.md` on a diff that changes visible UI (`apps/web/`, `apps/desktop*`) or CLI commands (`apps/cli/`)
+- **THEN** the checklist checks for paired documentation and screenshot updates and flags when a read-only `user-docs` doc review is needed

@@ -82,3 +82,15 @@ A document can score 100 mechanically and still fail a real human if the content
 | **4. Reader empathy & tone** | Active voice, direct "you", zero condescending filler (*"simply"*, *"just"*, *"obviously"*), and honest notes on prerequisites and limits. |
 | **5. Visual clarity & UI orientation** | Every UI guide includes current orientation screenshots matching the live app (with neutral paths and descriptive alt text), and every diagram, table, and callout earns its space. |
 | **6. Suite cohesion & next steps** | Shared terms match the rest of the product suite, cross-links work, and the page ends with clear **Next steps**. |
+
+---
+
+## Doc review report format
+
+When running `.agents/skills/user-docs/SKILL.md` in read-only **doc review mode**, return a concise report with these five sections:
+
+1. **Scope:** Branch, PR, or files reviewed, plus whether user-facing UI/CLI code changed.
+2. **Automated rubric results:** Command run, per-file scores and grade letters (`A`–`F`), container mean score, and any `error` findings.
+3. **UI & screenshot parity:** `Aligned`, `Missing doc/screenshot upgrade`, or `Not applicable (internal change only — explain why)`. List every visible UI/CLI change and the matching doc/screenshot path.
+4. **Findings (`P0` / `P1` / `P2` / `P3`):** Ordered by severity. For each finding give `path:line`, the rule or qualitative dimension violated, the reader impact in one sentence, and the concrete fix (for example, which screenshot to recapture or which wall of text to break up). Mark each finding as **confirmed** or **question**. If there are no findings, say `No findings.` in one line.
+5. **Verdict:** `Ready to ship` or `Needs doc update` with the specific closure checks required.

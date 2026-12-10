@@ -28,6 +28,11 @@
 - [x] 5.1 Complete adversarial review of `openspec/changes/add-user-docs-authoring/` before implementation (and close every finding), code review of the finished diff against `.agents/skills/code-review/SKILL.md`, and delivery-manager checkpoints.
 - [x] 5.2 Run `mise run lint`, `mise run validate`, `mise run test:scripts`, `mise run checks`, `mise run checks -- draft user-docs-quality`, `mise run build:site -- --main`, `mise run check:site`, and `mise run test` and verify all pass before ticking tasks.
 
+## 6. UI orientation screenshots, doc review mode, and UI-change triggers
+
+- [x] 6.1 Capture live HiDPI Mission Control UI orientation screenshots into `site/assets/screenshots/` and embed them in `docs/guides/web-ui.md` and `docs/guides/desktop.md`; verify `user-docs-ui-needs-screenshots` clears on both guides and `mise run build:site -- --main && mise run check:site` passes.
+- [x] 6.2 Add read-only doc review mode and UI-change documentation/screenshot parity triggers across `.agents/skills/user-docs/`, `apps/web/AGENTS.md`, `.agents/skills/ui-design/SKILL.md`, `.agents/skills/code-review/SKILL.md`, `AGENTS.md`, `SOFTWARE_FACTORY.md`, and per-tool `docs-writer`/`user-docs` wrappers; verify `mise run lint`, `mise run validate`, `mise run checks`, and `mise run checks -- draft user-docs-quality`.
+
 ## Workflow follow-up
 
 - Review baseline `docs/` scores from `mise run checks -- draft user-docs-quality` to plan follow-up improvements to dense guides (such as `docs/guides/web-ui.md`).

@@ -1,6 +1,6 @@
 ---
 name: user-docs
-description: Plan, write, refactor, and score approachable user documentation for a project, product, or suite of products. Routes on demand to document-type blueprints (tutorials, walkthroughs, guides, recipes, hints, troubleshooting, manuals, FAQs, suite indexes), anti-wall-of-text readability craft, a research-backed 100-point rubric, and Mission Control OKF scoring rules.
+description: Plan, write, refactor, review, and score approachable user documentation for a project, product, or suite of products, including pairing documentation and screenshot updates with UI changes. Routes on demand to document-type blueprints (tutorials, walkthroughs, guides, recipes, hints, troubleshooting, manuals, FAQs, suite indexes), anti-wall-of-text readability craft, a research-backed 100-point rubric, doc review reporting, and Mission Control OKF scoring rules.
 ---
 
 # User Documentation (`user-docs`)
@@ -45,6 +45,24 @@ flowchart LR
    - For plain Markdown trees (such as Mission Control's `docs/`): run `mise exec -- moonx checks/drafts/user-docs-quality/check.mbtx --path <dir>`.
    - Target Grade `A` (`>= 90`) on every new or revised page, with zero `error` findings.
 5. **Run the qualitative check.** Automation catches structure and density, not truth. Before finishing, verify every command/code snippet runs as written, confirm prerequisites and expected outputs are explicit, check that error/edge-case hints are visible, and review against the manual checklist in [references/rubric-and-benchmarks.md](references/rubric-and-benchmarks.md).
+
+## UI-change documentation trigger
+
+Whenever a change adds or alters visible user-facing surfaces — screens, navigation, labels, controls, dialogs, drawers, keyboard shortcuts, theme defaults, desktop shell flows, or CLI commands (`apps/web/`, `apps/desktop*`, `apps/cli/`, or the equivalent UI/CLI paths of another project) — pair the code change with documentation upgrades in the same change:
+
+1. **Identify affected guides.** Check `docs/guides/web-ui.md`, `docs/guides/desktop.md`, `docs/guides/getting-started.md`, or the project's user-facing guides and recipes for every changed label, shortcut, navigation path, or behavior.
+2. **Refresh stale screenshots.** Recapture any orientation screenshot (`site/assets/screenshots/` in Mission Control, or the project's screenshot folder) whose visible layout, controls, or labels changed, and capture new screenshots for newly added screens or major views. Use neutral sample workspaces, HiDPI capture, and descriptive alt text (see [references/readability-and-structure.md](references/readability-and-structure.md)).
+3. **Run the rubric and site checks.** Verify scores with `mise run checks -- draft user-docs-quality` (or `mission-control kb validate` for OKF bundles) and confirm broken-link/image checks pass (`mise run build:site -- --main && mise run check:site` in Mission Control).
+4. **If no user-facing surface changed** (for example, an internal state refactor with identical visible behavior), state that explicitly in the PR or review summary so reviewers know documentation parity was checked.
+
+## Doc review mode (read-only)
+
+Use this skill in **doc review mode** when asked to review documentation or when reviewing a branch/PR that touches user-facing UI, CLI commands, or user guides. In doc review mode, **do not edit files** — report actionable findings instead:
+
+1. **Inspect the scope.** Read the changed docs and, if the diff touches UI or CLI code (`apps/web/`, `apps/desktop*`, `apps/cli/`), inspect the visible behavioral changes against the corresponding user guides and screenshots.
+2. **Run automated scoring.** Run `mise run checks -- draft user-docs-quality` (for plain Markdown trees like `docs/`) or `mission-control kb validate` / OKF scoring (for OKF bundles) and record exact per-file scores, grade letters, and any `error` findings.
+3. **Check UI-to-docs and screenshot parity.** Verify that visible UI or CLI changes are reflected in the matching guides, that screenshots match the updated UI (and are present on UI guides), and that no stale labels, shortcuts, or old screenshots remain.
+4. **Apply the qualitative checklist.** Check all six qualitative dimensions (technical accuracy, time to first win, genre purity, reader empathy & tone without robotic STE or AI slop, visual clarity & UI orientation, suite cohesion & next steps) and emit the structured report defined in [references/rubric-and-benchmarks.md](references/rubric-and-benchmarks.md).
 
 ## Site build verification (Mission Control `docs/`)
 

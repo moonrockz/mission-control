@@ -16,6 +16,8 @@ Adding a progressive-disclosure `user-docs` skill, a cross-tool `docs-writer` ag
 - Register the `docs-writer` agent and `user-docs` skill wrappers across all nine supported agent tools (`.claude/`, `.codex/`, `.cursor/`, `.github/`, `.gemini/`, `.grok/`, `.opencode/`, Antigravity, and Muse) as thin pointers to `.agents/skills/user-docs/SKILL.md`, with routing tables in `AGENTS.md` and entries in `SOFTWARE_FACTORY.md` and `docs/WRITING_FOR_THE_SITE.md`.
 - Add a reusable OKF YAML rule pack at `rules/user-docs.yaml` with self-test fixtures under `rules/fixtures/user-docs/` that defines weighted scoring rules and optional `doc_type` vocabulary so any OKF knowledge bundle can validate and score user documentation with `mission-control kb validate` and Mission Control's `Scoring` view.
 - Add a draft executable factory check at `checks/drafts/user-docs-quality/` (`check.mbtx`, `README.md`, and `fixtures/user_docs.feature`) that evaluates non-OKF Markdown documentation directories (such as Mission Control's own Telescope `docs/` tree) with the same rule IDs, thresholds, weights, and grade bands as `rules/user-docs.yaml`.
+- Add read-only **doc review mode** and **UI-change documentation triggers** across `.agents/skills/user-docs/`, `.agents/skills/ui-design/SKILL.md`, `apps/web/AGENTS.md`, `.agents/skills/code-review/SKILL.md`, `AGENTS.md`, and `SOFTWARE_FACTORY.md` so visible UI and CLI updates pair matching guide edits and refreshed screenshots.
+- Capture live HiDPI UI orientation screenshots under `site/assets/screenshots/` and embed them in `docs/guides/web-ui.md` and `docs/guides/desktop.md` to orient readers across Home, Command Palette, Intent, Review, Scoring, and Knowledge Rules.
 
 Out of scope:
 
@@ -41,5 +43,5 @@ Work branch: `t3/friendly-user-docs`.
 ## Impact
 
 - Published modules affected: none. No file under `pkgs/` or published `apps/` changes.
-- Files added or updated: `AGENTS.md`, `CODING_STANDARDS.md`, `SOFTWARE_FACTORY.md`, `docs/WRITING_FOR_THE_SITE.md`, `.agents/skills/code-review/SKILL.md`, `.agents/skills/user-docs/`, per-tool agent and skill wrappers across `.claude/`, `.codex/`, `.cursor/`, `.github/`, `.gemini/`, `.grok/`, and `.opencode/`, `rules/user-docs.yaml` with `rules/fixtures/user-docs/`, `tests/okf-acceptance/user_docs_pack_wbtest.mbt`, and `checks/drafts/user-docs-quality/`.
+- Files added or updated: `AGENTS.md`, `apps/web/AGENTS.md`, `CODING_STANDARDS.md`, `SOFTWARE_FACTORY.md`, `docs/WRITING_FOR_THE_SITE.md`, `docs/guides/web-ui.md`, `docs/guides/desktop.md`, `site/assets/screenshots/*.png`, `.agents/skills/code-review/SKILL.md`, `.agents/skills/ui-design/SKILL.md`, `.agents/skills/user-docs/`, per-tool agent and skill wrappers across `.claude/`, `.codex/`, `.cursor/`, `.github/`, `.gemini/`, `.grok/`, and `.opencode/`, `rules/user-docs.yaml` with `rules/fixtures/user-docs/`, `tests/okf-acceptance/user_docs_pack_wbtest.mbt`, and `checks/drafts/user-docs-quality/`.
 - Because the change modifies factory guidance and adds checks outside `openspec/`, a pull request runs full CI.

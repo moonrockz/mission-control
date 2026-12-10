@@ -128,6 +128,14 @@ To guarantee linear-time evaluation well inside step budgets on large guides:
 3. **Single-finding orientation rule:** `user-docs-missing-orientation` uses an embedded Rego check (not native `require: { fields: [...] }`) so it accepts `title` + (`summary` OR `description`) and emits at most one finding (`-10` points), matching `check.mbtx`.
 4. **Real PolicyRoot + `pkgs/okf/scoring` acceptance test:** Because `kb rules test` validates `pack.profile()` directly without `RulePlan::merge` or `pkgs/okf/scoring` (and CLI `--use` cannot activate weights), an automated test in `tests/okf-acceptance/user_docs_pack_wbtest.mbt` loads `rules/user-docs.yaml` into a `PolicyRoot` via `@packs.RulePlan::merge`, validates both the fixtures in `rules/fixtures/user-docs/` and a 543-line concept copy of `docs/guides/web-ui.md`, asserts zero `EvalError`/`BudgetExceeded`/rule problems, and verifies exact scores and grades (`A` on clean guide, reduced score + all four findings on wall-of-text draft) via `@scoring.score_resource` and `@scoring.score_container`.
 
+### DOCS-5. Read-only doc review mode and UI-change documentation triggers
+
+To keep user docs and UI screenshots synchronized as the interface evolves, `.agents/skills/user-docs/SKILL.md` defines both a **UI-change documentation trigger** and a read-only **doc review mode** (with a five-part report format in `references/rubric-and-benchmarks.md`). Three factory entrypoints route directly to that single source of truth without duplicating rules:
+
+- `apps/web/AGENTS.md` and `.agents/skills/ui-design/SKILL.md` require visible UI changes to pair matching guide edits and refreshed screenshots (`site/assets/screenshots/` in Mission Control), or explicitly record why no visible surface changed.
+- `.agents/skills/code-review/SKILL.md` (§7) checks diffs touching `apps/web/`, `apps/desktop*`, or `apps/cli/` for paired doc/screenshot updates and notes when a `user-docs` doc review is needed.
+- `AGENTS.md` and `SOFTWARE_FACTORY.md` surface `user-docs` (doc review mode) alongside `code-review` for user-facing changes.
+
 ## Risks / Trade-offs
 
 | Risk | Mitigation |

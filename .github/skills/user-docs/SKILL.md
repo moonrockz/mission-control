@@ -1,6 +1,6 @@
 ---
 name: user-docs
-description: Plan, write, refactor, and score approachable user documentation for a project, product, or suite of products.
+description: Plan, write, refactor, review, and score approachable user documentation (including UI-change doc and screenshot parity) for a project, product, or suite of products.
 ---
 
 # User documentation
