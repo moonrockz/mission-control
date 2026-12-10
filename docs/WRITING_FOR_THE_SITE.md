@@ -4,9 +4,17 @@ summary: Where site content goes, how to write a page, and how to preview and ch
 ---
 # Writing for the site
 
-This guide tells you how to add content to the Mission Control docs site. Write
-all content in ASD-STE100 Simplified Technical English. Use short sections, and
+This guide tells you how to add content to the Mission Control docs site. Aim
+for clear, direct prose (using ASD-STE100 Simplified Technical English as a
+guardrail against filler and AI slop, without forcing it where it would sound
+robotic or get in the way of great user documentation). Use short sections, and
 mix prose with tables, code and diagrams. Do not write long walls of text.
+
+> [!TIP]
+> For document-type blueprints (tutorials, walkthroughs, guides, recipes,
+> troubleshooting, manuals, FAQs, and suite indexes), readability budgets, and
+> the 100-point scoring rubric, read `.agents/skills/user-docs/SKILL.md` (or
+> use the `docs-writer` agent).
 
 ## Where content goes
 
@@ -190,6 +198,7 @@ Run these tasks from the repository root.
 | `mise run build:site -- --main` | Builds the site as `main` does, into `_site/` |
 | `mise run check:site` | Checks the built site: links, titles, the feed and planning documents |
 | `mise run test:site` | Tests the site packages, highlighting and browser behavior against the built site |
+| `mise run checks -- draft user-docs-quality` | Scores pages under `docs/` against the user documentation quality rubric |
 
 Use `mise run test:site -- --port 4178` if another project uses the default
 browser test port, 4174.

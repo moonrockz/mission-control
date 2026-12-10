@@ -1,0 +1,666 @@
+pack: user-docs
+description: >-
+  Weighted quality rules and rubric for friendly, scannable user documentation.
+  See .agents/skills/user-docs/references/rubric-and-benchmarks.md for the full
+  rubric, grade bands, and qualitative review checklist.
+vocabulary:
+  - key: summary
+    description: One-sentence page summary used in search results and previews
+  - key: doc_type
+    description: Optional user documentation genre
+    values:
+      - tutorial
+      - walkthrough
+      - how-to
+      - recipe
+      - reference
+      - manual
+      - explanation
+      - troubleshooting
+      - faq
+      - overview
+      - suite-index
+
+rules:
+  - name: user-docs-missing-orientation
+    description: Every user doc needs a title and a summary or description.
+    severity: warn
+    weight: 10
+    rego:
+      budget: 250000
+      module: |
+        package check
+
+        has_text(obj, k) if {
+          v := object.get(obj, k, "")
+          is_string(v)
+          trim_space(v) != ""
+        }
+
+        has_summary_or_desc(fields) if {
+          has_text(fields, "summary")
+        }
+
+        has_summary_or_desc(fields) if {
+          has_text(fields, "description")
+        }
+
+        deny contains res if {
+          fields := input.document.fields
+          not has_text(fields, "title")
+          res := {
+            "message": "missing orientation: frontmatter needs a non-empty `title`",
+            "hint": "Add `title` and `summary` (or `description`) to frontmatter.",
+          }
+        }
+
+        deny contains res if {
+          fields := input.document.fields
+          has_text(fields, "title")
+          not has_summary_or_desc(fields)
+          res := {
+            "message": "missing orientation: frontmatter needs `summary` or `description`",
+            "hint": "Add a one-sentence `summary` or `description` in frontmatter.",
+          }
+        }
+
+  - name: user-docs-heading-hierarchy
+    description: Keep at most one H1 and do not skip heading levels.
+    severity: warn
+    weight: 8
+    rego:
+      budget: 250000
+      module: |
+        package check
+
+        strip_fences(raw) := out if {
+          s0 := replace(raw, "\r\n", "\n")
+          p4b := "(?ms)^ {0,3}````+[^\\n]*\\n(?:.*?\\n)? {0,3}````+[ \\t]*$"
+          p4t := "(?ms)^ {0,3}~~~~+[^\\n]*\\n(?:.*?\\n)? {0,3}~~~~+[ \\t]*$"
+          p3b := "(?ms)^ {0,3}```[^\\n]*\\n(?:.*?\\n)? {0,3}```[ \\t]*$"
+          p3t := "(?ms)^ {0,3}~~~[^\\n]*\\n(?:.*?\\n)? {0,3}~~~[ \\t]*$"
+          s1 := regex.replace(s0, p4b, "")
+          s2 := regex.replace(s1, p4t, "")
+          s3 := regex.replace(s2, p3b, "")
+          out := regex.replace(s3, p3t, "")
+        }
+
+        heading_level(h) := lvl if {
+          t := trim_space(h)
+          hashes := regex.find_n("^#{1,6}", t, 1)[0]
+          lvl := count(hashes)
+        }
+
+        cleaned := strip_fences(input.document.body)
+        headings := regex.find_n("(?m)^ {0,3}#{1,6}[ \\t]+[^\\n]+$", cleaned, -1)
+        levels := [heading_level(h) | some h in headings]
+
+        deny contains res if {
+          h1s := [l | some l in levels; l == 1]
+          count(h1s) > 1
+          res := {
+            "message": sprintf("document has %d H1 headings; keep at most one `#` title", [count(h1s)]),
+            "hint": "Use one `#` title at the top and `##` for major sections.",
+          }
+        }
+
+        deny contains res if {
+          some i, lvl in levels
+          i > 0
+          prev := levels[i - 1]
+          lvl > prev + 1
+          title := trim_space(headings[i])
+          res := {
+            "message": sprintf("heading `%s` skips from H%d to H%d", [title, prev, lvl]),
+            "hint": "Step heading levels down one level at a time (`##` -> `###`).",
+          }
+        }
+
+  - name: user-docs-missing-sections
+    description: Pages over 250 body words need at least two H2 sections.
+    severity: warn
+    weight: 12
+    rego:
+      budget: 250000
+      module: |
+        package check
+
+        strip_fences(raw) := out if {
+          s0 := replace(raw, "\r\n", "\n")
+          p4b := "(?ms)^ {0,3}````+[^\\n]*\\n(?:.*?\\n)? {0,3}````+[ \\t]*$"
+          p4t := "(?ms)^ {0,3}~~~~+[^\\n]*\\n(?:.*?\\n)? {0,3}~~~~+[ \\t]*$"
+          p3b := "(?ms)^ {0,3}```[^\\n]*\\n(?:.*?\\n)? {0,3}```[ \\t]*$"
+          p3t := "(?ms)^ {0,3}~~~[^\\n]*\\n(?:.*?\\n)? {0,3}~~~[ \\t]*$"
+          s1 := regex.replace(s0, p4b, "")
+          s2 := regex.replace(s1, p4t, "")
+          s3 := regex.replace(s2, p3b, "")
+          out := regex.replace(s3, p3t, "")
+        }
+
+        deny contains res if {
+          cleaned := strip_fences(input.document.body)
+          words := count(regex.find_n("\\S+", cleaned, -1))
+          words > 250
+          h2s := count(regex.find_n("(?m)^ {0,3}##[ \\t]+[^\\n]+$", cleaned, -1))
+          h2s < 2
+          res := {
+            "message": sprintf("page has %d body words with only %d `##` section(s)", [words, h2s]),
+            "hint": "Break pages over 250 words into at least two descriptive `##` sections.",
+          }
+        }
+
+  - name: user-docs-long-paragraph
+    description: Keep prose paragraphs at or below 100 words.
+    severity: warn
+    weight: 6
+    rego:
+      budget: 250000
+      module: |
+        package check
+
+        strip_fences(raw) := out if {
+          s0 := replace(raw, "\r\n", "\n")
+          p4b := "(?ms)^ {0,3}````+[^\\n]*\\n(?:.*?\\n)? {0,3}````+[ \\t]*$"
+          p4t := "(?ms)^ {0,3}~~~~+[^\\n]*\\n(?:.*?\\n)? {0,3}~~~~+[ \\t]*$"
+          p3b := "(?ms)^ {0,3}```[^\\n]*\\n(?:.*?\\n)? {0,3}```[ \\t]*$"
+          p3t := "(?ms)^ {0,3}~~~[^\\n]*\\n(?:.*?\\n)? {0,3}~~~[ \\t]*$"
+          s1 := regex.replace(s0, p4b, "\n\n<<<FENCE>>>\n\n")
+          s2 := regex.replace(s1, p4t, "\n\n<<<FENCE>>>\n\n")
+          s3 := regex.replace(s2, p3b, "\n\n<<<FENCE>>>\n\n")
+          out := regex.replace(s3, p3t, "\n\n<<<FENCE>>>\n\n")
+        }
+
+        non_prose := concat("", [
+          "(?m)^ {0,3}(?:",
+          "#{1,6}(?:[ \\t]|$)|",
+          ">|",
+          "\\||",
+          "(?:[-*+]|\\d+[.)])[ \\t]+|",
+          "(?:---+|_{3,}|\\*{3,})[ \\t]*$|",
+          "!\\[[^\\]]*\\]\\([^\\)]+\\)[ \\t]*$|",
+          "<<<FENCE>>>|",
+          "<!--",
+          ").*$",
+        ])
+
+        deny contains res if {
+          cleaned := strip_fences(input.document.body)
+          prose := regex.replace(cleaned, non_prose, "\n\n")
+          paras := regex.split("\\n[ \\t]*\\n+", trim_space(prose))
+          some idx, p in paras
+          t := trim_space(p)
+          t != ""
+          w := count(regex.find_n("\\S+", t, -1))
+          w > 100
+          snippet := substring(replace(t, "\n", " "), 0, 48)
+          res := {
+            "message": sprintf("prose paragraph #%d has %d words (limit 100): `%s...`", [idx + 1, w, snippet]),
+            "hint": "Split into 2-4 sentence paragraphs or convert items into a list or table.",
+          }
+        }
+
+  - name: user-docs-unbroken-prose-run
+    description: Break consecutive prose runs after 3 paragraphs or 250 words.
+    severity: warn
+    weight: 10
+    rego:
+      budget: 250000
+      module: |
+        package check
+
+        strip_fences(raw) := out if {
+          s0 := replace(raw, "\r\n", "\n")
+          p4b := "(?ms)^ {0,3}````+[^\\n]*\\n(?:.*?\\n)? {0,3}````+[ \\t]*$"
+          p4t := "(?ms)^ {0,3}~~~~+[^\\n]*\\n(?:.*?\\n)? {0,3}~~~~+[ \\t]*$"
+          p3b := "(?ms)^ {0,3}```[^\\n]*\\n(?:.*?\\n)? {0,3}```[ \\t]*$"
+          p3t := "(?ms)^ {0,3}~~~[^\\n]*\\n(?:.*?\\n)? {0,3}~~~[ \\t]*$"
+          s1 := regex.replace(s0, p4b, "\n<<<BREAK>>>\n")
+          s2 := regex.replace(s1, p4t, "\n<<<BREAK>>>\n")
+          s3 := regex.replace(s2, p3b, "\n<<<BREAK>>>\n")
+          out := regex.replace(s3, p3t, "\n<<<BREAK>>>\n")
+        }
+
+        breaker := concat("", [
+          "(?m)^ {0,3}(?:",
+          "#{1,6}(?:[ \\t]|$)|",
+          ">|",
+          "\\||",
+          "(?:[-*+]|\\d+[.)])[ \\t]+|",
+          "(?:---+|_{3,}|\\*{3,})[ \\t]*$|",
+          "!\\[[^\\]]*\\]\\([^\\)]+\\)[ \\t]*$",
+          ").*$",
+        ])
+
+        deny contains res if {
+          cleaned := strip_fences(input.document.body)
+          no_comments := regex.replace(cleaned, "(?m)^ {0,3}<!--.*$", "")
+          marked := regex.replace(no_comments, breaker, "\n<<<BREAK>>>\n")
+          runs := split(marked, "<<<BREAK>>>")
+          some idx, run in runs
+          t := trim_space(run)
+          t != ""
+          paras := [p | some p in regex.split("\\n[ \\t]*\\n+", t); trim_space(p) != ""]
+          pcount := count(paras)
+          words := count(regex.find_n("\\S+", t, -1))
+          any([pcount > 3, words > 250])
+          res := {
+            "message": sprintf(
+              "unbroken prose run #%d has %d paragraphs and %d words (limits 3 paragraphs, 250 words)",
+              [idx + 1, pcount, words],
+            ),
+            "hint": "Insert a heading, list, table, callout, diagram, image, or code example.",
+          }
+        }
+
+  - name: user-docs-low-visual-variety
+    description: Pages over 350 words need at least two visual/structural kinds.
+    severity: warn
+    weight: 10
+    rego:
+      budget: 250000
+      module: |
+        package check
+
+        strip_fences(raw) := out if {
+          s0 := replace(raw, "\r\n", "\n")
+          p4b := "(?ms)^ {0,3}````+[^\\n]*\\n(?:.*?\\n)? {0,3}````+[ \\t]*$"
+          p4t := "(?ms)^ {0,3}~~~~+[^\\n]*\\n(?:.*?\\n)? {0,3}~~~~+[ \\t]*$"
+          p3b := "(?ms)^ {0,3}```[^\\n]*\\n(?:.*?\\n)? {0,3}```[ \\t]*$"
+          p3t := "(?ms)^ {0,3}~~~[^\\n]*\\n(?:.*?\\n)? {0,3}~~~[ \\t]*$"
+          s1 := regex.replace(s0, p4b, "")
+          s2 := regex.replace(s1, p4t, "")
+          s3 := regex.replace(s2, p3b, "")
+          out := regex.replace(s3, p3t, "")
+        }
+
+        raw := replace(input.document.body, "\r\n", "\n")
+        cleaned := strip_fences(raw)
+
+        has_kind("table") if {
+          regex.match("(?m)^ {0,3}\\|.+\\|[ \\t]*\\n {0,3}\\|[ :\\-|]+\\|", cleaned)
+        }
+
+        has_kind("list") if {
+          regex.match("(?m)^ {0,3}(?:[-*+]|\\d+[.)])[ \\t]+\\S", cleaned)
+        }
+
+        has_kind("callout-or-quote") if {
+          regex.match("(?m)^ {0,3}>", cleaned)
+        }
+
+        has_kind("image") if {
+          no_inline := regex.replace(cleaned, "`[^`\\n]+`", "")
+          regex.match("!\\[[^\\]]*\\]\\([^\\)]+\\)", no_inline)
+        }
+
+        p4b := "(?ms)^ {0,3}````+[^\\n]*\\n(?:.*?\\n)? {0,3}````+[ \\t]*$"
+        p4t := "(?ms)^ {0,3}~~~~+[^\\n]*\\n(?:.*?\\n)? {0,3}~~~~+[ \\t]*$"
+        blocks4 := array.concat(
+          regex.find_n(p4b, raw, -1),
+          regex.find_n(p4t, raw, -1),
+        )
+        without4 := regex.replace(regex.replace(raw, p4b, ""), p4t, "")
+        blocks3 := array.concat(
+          regex.find_n("(?ms)^ {0,3}```[^\\n]*\\n(?:.*?\\n)? {0,3}```[ \\t]*$", without4, -1),
+          regex.find_n("(?ms)^ {0,3}~~~[^\\n]*\\n(?:.*?\\n)? {0,3}~~~[ \\t]*$", without4, -1),
+        )
+        outer_fences := array.concat(blocks4, blocks3)
+
+        is_diagram_fence(blk) if {
+          first := lower(split(blk, "\n")[0])
+          regex.match("^ {0,3}(?:`{3,}|~{3,})[ \\t]*(?:mermaid|layers)(?:[ \\t]|$)", first)
+        }
+
+        has_kind("diagram") if {
+          some blk in outer_fences
+          is_diagram_fence(blk)
+        }
+
+        has_kind("code-block") if {
+          some blk in outer_fences
+          not is_diagram_fence(blk)
+        }
+
+        all_kinds := ["table", "list", "callout-or-quote", "image", "diagram", "code-block"]
+
+        deny contains res if {
+          words := count(regex.find_n("\\S+", cleaned, -1))
+          words > 350
+          found := [k | some k in all_kinds; has_kind(k)]
+          count(found) < 2
+          res := {
+            "message": sprintf(
+              "page has %d body words but only %d visual/structural kind(s)",
+              [words, count(found)],
+            ),
+            "hint": "Mix at least two of: tables, lists, callouts/quotes, code blocks, diagrams, or images.",
+          }
+        }
+
+  - name: user-docs-unlabeled-code-fence
+    description: Every fenced code block needs a language or info tag.
+    severity: warn
+    weight: 5
+    rego:
+      budget: 250000
+      module: |
+        package check
+
+        raw := replace(input.document.body, "\r\n", "\n")
+
+        p4b := "(?ms)^ {0,3}````+[^\\n]*\\n(?:.*?\\n)? {0,3}````+[ \\t]*$"
+        p4t := "(?ms)^ {0,3}~~~~+[^\\n]*\\n(?:.*?\\n)? {0,3}~~~~+[ \\t]*$"
+
+        blocks4 := array.concat(
+          regex.find_n(p4b, raw, -1),
+          regex.find_n(p4t, raw, -1),
+        )
+
+        without4 := regex.replace(regex.replace(raw, p4b, ""), p4t, "")
+
+        blocks3 := array.concat(
+          regex.find_n("(?ms)^ {0,3}```[^\\n]*\\n(?:.*?\\n)? {0,3}```[ \\t]*$", without4, -1),
+          regex.find_n("(?ms)^ {0,3}~~~[^\\n]*\\n(?:.*?\\n)? {0,3}~~~[ \\t]*$", without4, -1),
+        )
+
+        all_blocks := array.concat(blocks4, blocks3)
+
+        deny contains res if {
+          some idx, blk in all_blocks
+          first := split(blk, "\n")[0]
+          regex.match("^ {0,3}(?:`{3,}|~{3,})[ \\t]*$", first)
+          res := {
+            "message": sprintf("fenced code block #%d has no language tag", [idx + 1]),
+            "hint": "Add a language/info string such as `shell`, `yaml`, `json`, or `text`.",
+          }
+        }
+
+  - name: user-docs-image-missing-alt
+    description: Every Markdown image needs descriptive alt text.
+    severity: error
+    weight: 10
+    rego:
+      budget: 250000
+      module: |
+        package check
+
+        strip_fences(raw) := out if {
+          s0 := replace(raw, "\r\n", "\n")
+          p4b := "(?ms)^ {0,3}````+[^\\n]*\\n(?:.*?\\n)? {0,3}````+[ \\t]*$"
+          p4t := "(?ms)^ {0,3}~~~~+[^\\n]*\\n(?:.*?\\n)? {0,3}~~~~+[ \\t]*$"
+          p3b := "(?ms)^ {0,3}```[^\\n]*\\n(?:.*?\\n)? {0,3}```[ \\t]*$"
+          p3t := "(?ms)^ {0,3}~~~[^\\n]*\\n(?:.*?\\n)? {0,3}~~~[ \\t]*$"
+          s1 := regex.replace(s0, p4b, "")
+          s2 := regex.replace(s1, p4t, "")
+          s3 := regex.replace(s2, p3b, "")
+          out := regex.replace(s3, p3t, "")
+        }
+
+        deny contains res if {
+          cleaned := strip_fences(input.document.body)
+          no_inline := regex.replace(cleaned, "`[^`\\n]+`", "")
+          bad := regex.find_n("!\\[[ \\t]*\\]\\([^\\)]+\\)", no_inline, -1)
+          some idx, img in bad
+          res := {
+            "message": sprintf("image #%d `%s` has empty alt text", [idx + 1, img]),
+            "hint": "Describe what the image shows inside `![description](path)`.",
+          }
+        }
+
+  - name: user-docs-long-section
+    description: Split sections over 500 body words with subheadings.
+    severity: warn
+    weight: 5
+    rego:
+      budget: 250000
+      module: |
+        package check
+
+        strip_fences(raw) := out if {
+          s0 := replace(raw, "\r\n", "\n")
+          p4b := "(?ms)^ {0,3}````+[^\\n]*\\n(?:.*?\\n)? {0,3}````+[ \\t]*$"
+          p4t := "(?ms)^ {0,3}~~~~+[^\\n]*\\n(?:.*?\\n)? {0,3}~~~~+[ \\t]*$"
+          p3b := "(?ms)^ {0,3}```[^\\n]*\\n(?:.*?\\n)? {0,3}```[ \\t]*$"
+          p3t := "(?ms)^ {0,3}~~~[^\\n]*\\n(?:.*?\\n)? {0,3}~~~[ \\t]*$"
+          s1 := regex.replace(s0, p4b, "")
+          s2 := regex.replace(s1, p4t, "")
+          s3 := regex.replace(s2, p3b, "")
+          out := regex.replace(s3, p3t, "")
+        }
+
+        heading_re := "(?m)^ {0,3}#{1,6}[ \\t]+[^\\n]+$"
+
+        section_label(headings, idx) := "(opening section)" if {
+          idx == 0
+        } else := trim_space(headings[idx - 1])
+
+        deny contains res if {
+          cleaned := strip_fences(input.document.body)
+          headings := regex.find_n(heading_re, cleaned, -1)
+          sections := regex.split(heading_re, cleaned)
+          some idx, sec in sections
+          w := count(regex.find_n("\\S+", sec, -1))
+          w > 500
+          label := section_label(headings, idx)
+          res := {
+            "message": sprintf("section `%s` has %d body words (limit 500)", [label, w]),
+            "hint": "Add `###` subheadings to break long sections into scannable parts.",
+          }
+        }
+
+  - name: user-docs-page-overload
+    description: Flag pages over 3000 body words for splitting or progressive disclosure.
+    severity: warn
+    weight: 8
+    rego:
+      budget: 250000
+      module: |
+        package check
+
+        strip_fences(raw) := out if {
+          s0 := replace(raw, "\r\n", "\n")
+          p4b := "(?ms)^ {0,3}````+[^\\n]*\\n(?:.*?\\n)? {0,3}````+[ \\t]*$"
+          p4t := "(?ms)^ {0,3}~~~~+[^\\n]*\\n(?:.*?\\n)? {0,3}~~~~+[ \\t]*$"
+          p3b := "(?ms)^ {0,3}```[^\\n]*\\n(?:.*?\\n)? {0,3}```[ \\t]*$"
+          p3t := "(?ms)^ {0,3}~~~[^\\n]*\\n(?:.*?\\n)? {0,3}~~~[ \\t]*$"
+          s1 := regex.replace(s0, p4b, "")
+          s2 := regex.replace(s1, p4t, "")
+          s3 := regex.replace(s2, p3b, "")
+          out := regex.replace(s3, p3t, "")
+        }
+
+        deny contains res if {
+          cleaned := strip_fences(input.document.body)
+          w := count(regex.find_n("\\S+", cleaned, -1))
+          w > 3000
+          res := {
+            "message": sprintf("page has %d body words (limit 3000)", [w]),
+            "hint": "Split into focused pages (quickstart, how-to, reference) and link them.",
+          }
+        }
+
+  - name: user-docs-invalid-doc-type
+    description: Optional doc_type must use a recognized user documentation genre.
+    severity: warn
+    weight: 5
+    field: doc_type
+    one-of:
+      - tutorial
+      - walkthrough
+      - how-to
+      - recipe
+      - reference
+      - manual
+      - explanation
+      - troubleshooting
+      - faq
+      - overview
+      - suite-index
+
+  - name: user-docs-tutorial-needs-steps
+    description: Tutorials and walkthroughs need ordered steps and a worked code example.
+    severity: warn
+    weight: 8
+    rego:
+      budget: 250000
+      module: |
+        package check
+
+        strip_fences(raw) := out if {
+          s0 := replace(raw, "\r\n", "\n")
+          p4b := "(?ms)^ {0,3}````+[^\\n]*\\n(?:.*?\\n)? {0,3}````+[ \\t]*$"
+          p4t := "(?ms)^ {0,3}~~~~+[^\\n]*\\n(?:.*?\\n)? {0,3}~~~~+[ \\t]*$"
+          p3b := "(?ms)^ {0,3}```[^\\n]*\\n(?:.*?\\n)? {0,3}```[ \\t]*$"
+          p3t := "(?ms)^ {0,3}~~~[^\\n]*\\n(?:.*?\\n)? {0,3}~~~[ \\t]*$"
+          s1 := regex.replace(s0, p4b, "")
+          s2 := regex.replace(s1, p4t, "")
+          s3 := regex.replace(s2, p3b, "")
+          out := regex.replace(s3, p3t, "")
+        }
+
+        is_tutorial if {
+          dt := object.get(input.document.fields, "doc_type", "")
+          is_string(dt)
+          lower(trim_space(dt)) in {"tutorial", "walkthrough"}
+        }
+
+        raw := replace(input.document.body, "\r\n", "\n")
+        cleaned := strip_fences(raw)
+
+        tutorial_incomplete if {
+          ordered := count(regex.find_n("(?m)^ {0,3}\\d+[.)][ \\t]+\\S", cleaned, -1))
+          step_heads := count(regex.find_n("(?im)^ {0,3}#{2,4}[ \\t]+step\\b", cleaned, -1))
+          ordered < 2
+          step_heads < 2
+        }
+
+        tutorial_incomplete if {
+          not regex.match("(?m)^ {0,3}(?:`{3,}|~{3,})", raw)
+        }
+
+        deny contains res if {
+          is_tutorial
+          tutorial_incomplete
+          res := {
+            "message": "tutorial or walkthrough needs at least 2 ordered steps and a code example",
+            "hint": "Add numbered steps (`1.`, `2.` or `## Step 1`) and a runnable code block.",
+          }
+        }
+
+  - name: user-docs-troubleshooting-needs-symptoms
+    description: Troubleshooting guides and FAQs need distinct symptom or question entries.
+    severity: warn
+    weight: 8
+    rego:
+      budget: 250000
+      module: |
+        package check
+
+        strip_fences(raw) := out if {
+          s0 := replace(raw, "\r\n", "\n")
+          p4b := "(?ms)^ {0,3}````+[^\\n]*\\n(?:.*?\\n)? {0,3}````+[ \\t]*$"
+          p4t := "(?ms)^ {0,3}~~~~+[^\\n]*\\n(?:.*?\\n)? {0,3}~~~~+[ \\t]*$"
+          p3b := "(?ms)^ {0,3}```[^\\n]*\\n(?:.*?\\n)? {0,3}```[ \\t]*$"
+          p3t := "(?ms)^ {0,3}~~~[^\\n]*\\n(?:.*?\\n)? {0,3}~~~[ \\t]*$"
+          s1 := regex.replace(s0, p4b, "")
+          s2 := regex.replace(s1, p4t, "")
+          s3 := regex.replace(s2, p3b, "")
+          out := regex.replace(s3, p3t, "")
+        }
+
+        is_troubleshoot if {
+          dt := object.get(input.document.fields, "doc_type", "")
+          is_string(dt)
+          lower(trim_space(dt)) in {"troubleshooting", "faq"}
+        }
+
+        deny contains res if {
+          is_troubleshoot
+          cleaned := strip_fences(input.document.body)
+          subheads := count(regex.find_n("(?m)^ {0,3}#{2,3}[ \\t]+\\S", cleaned, -1))
+          table_lines := count(regex.find_n("(?m)^ {0,3}\\|[^\\n]+\\|[ \\t]*$", cleaned, -1))
+          subheads < 2
+          table_lines < 4
+          res := {
+            "message": "troubleshooting or FAQ page needs at least 2 symptom/question entries",
+            "hint": "Add `##`/`###` headings per error or question, or a symptom-to-fix table.",
+          }
+        }
+
+  - name: user-docs-reference-needs-tables-or-lists
+    description: Reference docs and manuals need lookup tables or structured lists.
+    severity: warn
+    weight: 8
+    rego:
+      budget: 250000
+      module: |
+        package check
+
+        strip_fences(raw) := out if {
+          s0 := replace(raw, "\r\n", "\n")
+          p4b := "(?ms)^ {0,3}````+[^\\n]*\\n(?:.*?\\n)? {0,3}````+[ \\t]*$"
+          p4t := "(?ms)^ {0,3}~~~~+[^\\n]*\\n(?:.*?\\n)? {0,3}~~~~+[ \\t]*$"
+          p3b := "(?ms)^ {0,3}```[^\\n]*\\n(?:.*?\\n)? {0,3}```[ \\t]*$"
+          p3t := "(?ms)^ {0,3}~~~[^\\n]*\\n(?:.*?\\n)? {0,3}~~~[ \\t]*$"
+          s1 := regex.replace(s0, p4b, "")
+          s2 := regex.replace(s1, p4t, "")
+          s3 := regex.replace(s2, p3b, "")
+          out := regex.replace(s3, p3t, "")
+        }
+
+        is_reference if {
+          dt := object.get(input.document.fields, "doc_type", "")
+          is_string(dt)
+          lower(trim_space(dt)) in {"reference", "manual"}
+        }
+
+        deny contains res if {
+          is_reference
+          cleaned := strip_fences(input.document.body)
+          has_table := regex.match("(?m)^ {0,3}\\|.+\\|[ \\t]*\\n {0,3}\\|[ :\\-|]+\\|", cleaned)
+          items := count(regex.find_n("(?m)^ {0,3}(?:[-*+]|\\d+[.)])[ \\t]+\\S", cleaned, -1))
+          not has_table
+          items < 3
+          res := {
+            "message": "reference or manual page needs a lookup table or structured list",
+            "hint": "Present flags, fields, or limits in a Markdown table or bulleted list.",
+          }
+        }
+
+tests:
+  - fixture: fixtures/user-docs/clean
+    expect: []
+  - fixture: fixtures/user-docs/wall-of-text
+    expect:
+      - rule: user-docs-missing-sections
+        path: /dense.md
+      - rule: user-docs-long-paragraph
+        path: /dense.md
+      - rule: user-docs-unbroken-prose-run
+        path: /dense.md
+      - rule: user-docs-low-visual-variety
+        path: /dense.md
+      - rule: user-docs-low-visual-variety
+        path: /nested-mermaid.md
+  - fixture: fixtures/user-docs/defects
+    expect:
+      - rule: user-docs-missing-orientation
+        path: /broken.md
+      - rule: user-docs-heading-hierarchy
+        path: /broken.md
+      - rule: user-docs-heading-hierarchy
+        path: /broken.md
+      - rule: user-docs-unlabeled-code-fence
+        path: /broken.md
+      - rule: user-docs-image-missing-alt
+        path: /broken.md
+  - fixture: fixtures/user-docs/doc-types
+    expect:
+      - rule: user-docs-invalid-doc-type
+        path: /bad-type.md
+      - rule: user-docs-tutorial-needs-steps
+        path: /bad-tutorial.md
+      - rule: user-docs-troubleshooting-needs-symptoms
+        path: /bad-troubleshooting.md
+      - rule: user-docs-reference-needs-tables-or-lists
+        path: /bad-reference.md

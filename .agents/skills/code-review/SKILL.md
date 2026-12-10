@@ -165,8 +165,11 @@ or on ARM64.
   or code disagreeing with its spec, design or ticked tasks.
 - A ticked task in `tasks.md` whose behavior or test is missing.
 - Files under `.dev/` staged or committed.
-- Documentation, comments, specs or commit messages not written in ASD-STE100
-  Simplified Technical English, or README examples disagreeing with the API.
+- Comments, specs or commit messages not written in ASD-STE100 Simplified
+  Technical English, user-facing docs that drift into bloated AI slop instead of
+  clear, approachable prose (do not force strict ASD-STE100 on user docs when it
+  would sound robotic or restrict great documentation), or README examples
+  disagreeing with the API.
 - A commit message that is not a Conventional Commit, or contains AI attribution
   or `Co-Authored-By` lines.
 

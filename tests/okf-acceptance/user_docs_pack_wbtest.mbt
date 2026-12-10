@@ -1,0 +1,219 @@
+///|
+fn load_user_docs_plan() -> @packs.RulePlan raise {
+  let yaml = @fs.read_file_to_string("../rules/user-docs.yaml")
+  let load = @packs.PackLoad::read(
+    @packs.PackOrigin("rules/user-docs.yaml"),
+    yaml,
+  )
+  guard !(load is Invalid(_, _)) else {
+    fail("rules/user-docs.yaml failed to parse")
+  }
+  @packs.RulePlan::merge(
+    [@okf.okf_v03_conformance(), @okf.advisory()],
+    @packs.PolicyLayer(sources=[PackSource(load)]),
+    [],
+  )
+}
+
+///|
+fn score_text(outcome : @scoring.Outcome) -> (String, @scoring.Grade)? {
+  match outcome {
+    Scored(score, grade) => Some((score.to_string(), grade))
+    Unscored => None
+  }
+}
+
+///|
+fn score_bundle_docs(
+  plan : @packs.RulePlan,
+  kb : @okf.Knowledge,
+) -> (@okf.Report, Map[String, @scoring.Scorecard], @scoring.Scorecard) raise {
+  let clock = @okf.FixedClock(@okf.Instant::of_millis(0L))
+  let validated = plan.validate_with_selections(kb, clock)
+  let report = validated.report()
+  let bundle = kb.bundles()[0]
+  let cards : Map[String, @scoring.Scorecard] = Map([])
+  let members : Array[@scoring.Scorecard] = []
+  for doc in bundle.documents() {
+    if !doc.is_concept() {
+      continue
+    }
+    let view = plan.view_of(bundle, doc).view()
+    let text = @text.document_text(doc.text())
+    let key = @okf.DocKey::of(bundle, doc)
+    let doc_findings = report
+      .findings()
+      .iter()
+      .filter(f => {
+        match f.subject {
+          InBundle(lbl, p) => lbl == key.bundle && p == key.path
+          _ => true
+        }
+      })
+      .collect()
+    let card = @scoring.score_resource(
+      plan,
+      view,
+      text,
+      doc_findings[:],
+      validated.selections_for(key)[:],
+    )
+    cards[doc.path().to_string()] = card
+    members.push(card)
+  }
+  let rubric = @scoring.Rubric::of_plan(plan)
+  let container = @scoring.ContainerRef(id="urn:mc:docs:fixture", label="docs")
+  let container_card = @scoring.score_container(
+    rubric,
+    container,
+    members[:],
+    [],
+    [],
+  )
+  (report, cards, container_card)
+}
+
+///|
+test "user-docs pack scores clean OKF and summary guides as grade A with zero unknown keys" {
+  let plan = load_user_docs_plan()
+  let kb = @okf.discover(load_fixture("../rules/fixtures/user-docs/clean"))
+  let (report, cards, container) = score_bundle_docs(plan, kb)
+  let unknown_keys = report
+    .findings()
+    .iter()
+    .filter(f => f.rule.to_string() == "frontmatter-unknown-key")
+    .collect()
+  let guide = cards.get("/guide.md").unwrap()
+  let site_guide = cards.get("/site-guide.md").unwrap()
+  @expect.expect_all(s => {
+    s.expect(unknown_keys.length(), label="frontmatter-unknown-key").to_equal(0)
+    s
+    .expect(score_text(guide.outcome), label="guide score")
+    .to_equal(Some(("100", @scoring.Grade::A)))
+    s.expect(guide.rule_problems.length()).to_equal(0)
+    s
+    .expect(score_text(site_guide.outcome), label="site-guide score")
+    .to_equal(Some(("100", @scoring.Grade::A)))
+    s.expect(site_guide.rule_problems.length()).to_equal(0)
+    s
+    .expect(score_text(container.outcome), label="container score")
+    .to_equal(Some(("100", @scoring.Grade::A)))
+  })
+}
+
+///|
+test "user-docs pack scores wall-of-text draft with all four readability findings" {
+  let plan = load_user_docs_plan()
+  let kb = @okf.discover(
+    load_fixture("../rules/fixtures/user-docs/wall-of-text"),
+  )
+  let (report, cards, _) = score_bundle_docs(plan, kb)
+  let rules = report
+    .findings()
+    .iter()
+    .filter(f => f.rule.to_string().has_prefix("user-docs-"))
+    .map(f => f.rule.to_string())
+    .collect()
+  let dense = cards.get("/dense.md").unwrap()
+  @expect.expect_all(s => {
+    s.expect(rules.contains("user-docs-missing-sections")).to_equal(true)
+    s.expect(rules.contains("user-docs-long-paragraph")).to_equal(true)
+    s.expect(rules.contains("user-docs-unbroken-prose-run")).to_equal(true)
+    s.expect(rules.contains("user-docs-low-visual-variety")).to_equal(true)
+    s
+    .expect(score_text(dense.outcome), label="dense score")
+    .to_equal(Some(("62", @scoring.Grade::D)))
+    s.expect(dense.rule_problems.length()).to_equal(0)
+  })
+}
+
+///|
+test "user-docs pack scores opt-in doc_type rules through PolicyRoot and scoring" {
+  let plan = load_user_docs_plan()
+  let kb = @okf.discover(load_fixture("../rules/fixtures/user-docs/doc-types"))
+  let (report, cards, _) = score_bundle_docs(plan, kb)
+  let unknown_keys = report
+    .findings()
+    .iter()
+    .filter(f => f.rule.to_string() == "frontmatter-unknown-key")
+    .collect()
+  let good_tut = cards.get("/good-tutorial.md").unwrap()
+  let good_ref = cards.get("/good-reference.md").unwrap()
+  let bad_type = cards.get("/bad-type.md").unwrap()
+  let bad_tut = cards.get("/bad-tutorial.md").unwrap()
+  let bad_ts = cards.get("/bad-troubleshooting.md").unwrap()
+  let bad_ref = cards.get("/bad-reference.md").unwrap()
+  @expect.expect_all(s => {
+    s.expect(unknown_keys.length(), label="frontmatter-unknown-key").to_equal(0)
+    s
+    .expect(score_text(good_tut.outcome), label="good-tutorial")
+    .to_equal(Some(("100", @scoring.Grade::A)))
+    s
+    .expect(score_text(good_ref.outcome), label="good-reference")
+    .to_equal(Some(("100", @scoring.Grade::A)))
+    s
+    .expect(score_text(bad_type.outcome), label="bad-type (-5)")
+    .to_equal(Some(("95", @scoring.Grade::A)))
+    s
+    .expect(score_text(bad_tut.outcome), label="bad-tutorial (-8)")
+    .to_equal(Some(("92", @scoring.Grade::A)))
+    s
+    .expect(score_text(bad_ts.outcome), label="bad-troubleshooting (-8)")
+    .to_equal(Some(("92", @scoring.Grade::A)))
+    s
+    .expect(score_text(bad_ref.outcome), label="bad-reference (-8)")
+    .to_equal(Some(("92", @scoring.Grade::A)))
+    s.expect(bad_type.rule_problems.length()).to_equal(0)
+    s.expect(bad_tut.rule_problems.length()).to_equal(0)
+    s.expect(bad_ts.rule_problems.length()).to_equal(0)
+    s.expect(bad_ref.rule_problems.length()).to_equal(0)
+  })
+}
+
+///|
+test "user-docs pack evaluates 543-line docs/guides/web-ui.md without Rego budget errors" {
+  let plan = load_user_docs_plan()
+  let raw_web_ui = @fs.read_file_to_string("../docs/guides/web-ui.md").replace_all(
+    old="\r\n",
+    new="\n",
+  )
+  let concept_web_ui = raw_web_ui.replace(
+    old="---\ntitle:",
+    new="---\ntype: Guide\ntitle:",
+  )
+  @expect.expect(
+    concept_web_ui.contains("type: Guide"),
+    label="injected type: Guide on both LF and CRLF checkouts",
+  ).to_equal(true)
+  let kb = @okf.discover(
+    @okf.DocumentSet::of_texts([
+      ("index.md", "---\nokf_version: \"0.3\"\n---\n# Docs\n"),
+      ("web-ui.md", concept_web_ui),
+    ]),
+  )
+  let (report, cards, _) = score_bundle_docs(plan, kb)
+  let card = cards.get("/web-ui.md").unwrap()
+  let user_doc_rules = report
+    .findings()
+    .iter()
+    .filter(f => f.rule.to_string().has_prefix("user-docs-"))
+    .map(f => f.rule.to_string())
+    .collect()
+  let pack_errors = report
+    .findings()
+    .iter()
+    .filter(f => f.subject is PackSubject(_))
+    .collect()
+  @expect.expect_all(s => {
+    s.expect(pack_errors.length(), label="pack/rego runtime errors").to_equal(0)
+    s.expect(card.rule_problems.length(), label="rule problems").to_equal(0)
+    s.expect(card.error_findings, label="error findings").to_equal(0)
+    s
+    .expect(
+      user_doc_rules.contains("user-docs-page-overload"),
+      label="flags 4749-word web-ui.md as page-overload",
+    )
+    .to_equal(true)
+    s.expect(score_text(card.outcome) is Some(_)).to_equal(true)
+  })
+}
