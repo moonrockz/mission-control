@@ -59,6 +59,20 @@ pub fn start_server_call(
         },
         failed,
       )
+    ReadProfiles =>
+      client.invoke_with_callbacks(
+        @app.list_profiles,
+        @proton_contract.EmptyRequest::{ },
+        profiles => send(@state.ProfilesListed(profiles)),
+        error => send(@state.ProfilesFailed(failure_text(error))),
+      )
+    ReadRuns(project) =>
+      client.invoke_with_callbacks(
+        @app.list_runs,
+        project,
+        runs => send(@state.RunsListed(project, runs)),
+        error => send(@state.RunsFailed(project, failure_text(error))),
+      )
     ReadWorkspaces(project) =>
       client.invoke_with_callbacks(
         @app.list_workspaces,

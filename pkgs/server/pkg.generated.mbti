@@ -19,6 +19,8 @@ pub fn default_backends() -> @core.Backends
 
 pub fn default_derivers() -> @core.MetadataDerivers
 
+pub async fn derive_runs(&Machine, @core.FolderPath, pull_requests~ : async () -> @core.GitHubReport noraise, now~ : @app.UnixMillis, limit? : Int32) -> @app.ProjectRuns noraise
+
 pub async fn existing_folder(@core.FolderPath) -> @core.FolderPath raise Refusal
 
 pub async fn find(@core.InstanceFolder) -> FoundServer? noraise
@@ -31,7 +33,13 @@ pub async fn load_agents_config_from_disk(@core.FolderPath?, @core.HostEnv) -> @
 
 pub fn machine_platform() -> @core.Platform
 
+pub let max_tools_at_a_time : Int32
+
 pub async fn probe_agent_providers(@core.AgentsConfigResult, @core.HostEnv) -> Array[@app.AgentProviderStatus] noraise
+
+pub let profiles_cache_millis : Int64
+
+pub let pull_request_cache_millis : Int64
 
 pub async fn[X] real_folder(@core.FolderPath, reads~ : @async.TaskGroup[X]) -> @core.FolderPath noraise
 
@@ -170,7 +178,7 @@ pub fn MachineTimeout::to_repr(Self) -> @debug.Repr
 pub struct RealMachine {
   // private fields
 }
-pub fn[X] RealMachine::RealMachine(@async.TaskGroup[X], timeout? : MachineTimeout) -> Self
+pub fn[X] RealMachine::RealMachine(@async.TaskGroup[X], timeout? : MachineTimeout, tool_env? : Map[String, String]) -> Self
 pub async fn RealMachine::look(Self, @core.FolderPath) -> @core.Looked noraise
 pub async fn RealMachine::names(Self, @core.FolderPath) -> @core.Listing noraise
 pub async fn RealMachine::read_file(Self, @core.FolderPath, @core.ReadLimit) -> @core.FileText noraise

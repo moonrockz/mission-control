@@ -223,6 +223,7 @@ async fn run_load(inputs : LoadInputs) -> LoadOutcome {
     files: Map([]),
     folders: Map([]),
     env_vars: ReadOnlyArray::from_array(inputs.env_vars),
+    runs: None,
     served: [],
   }
   let host : @command.Host = {

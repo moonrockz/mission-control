@@ -359,6 +359,8 @@ pub extend ConfigFileSaveState with @debug.Debug::{to_repr}
 #derive(Eq, Debug)
 pub(all) enum Route {
   NoRoute
+  /// `#/home`: the strip item `Home`. It names no project (design UI-3).
+  HomeRoute
   ProjectRoute(@app.ProjectId)
   WorkspaceRoute(@app.ProjectId, @app.WorkspaceId)
 }
@@ -373,7 +375,7 @@ pub extend Route with @debug.Debug::{to_repr}
 /// The project ID of a route, if any.
 pub fn Route::project(self : Route) -> @app.ProjectId? {
   match self {
-    NoRoute => None
+    NoRoute | HomeRoute => None
     ProjectRoute(id) | WorkspaceRoute(id, _) => Some(id)
   }
 }
@@ -383,7 +385,7 @@ pub fn Route::project(self : Route) -> @app.ProjectId? {
 pub fn Route::workspace(self : Route) -> @app.WorkspaceId? {
   match self {
     WorkspaceRoute(_, id) => Some(id)
-    NoRoute | ProjectRoute(_) => None
+    NoRoute | HomeRoute | ProjectRoute(_) => None
   }
 }
 
@@ -439,9 +441,10 @@ pub struct Model {
   /// The list of the server, or `None` before the first one. It stays while the
   /// connection is lost.
   projects : ReadOnlyArray[@app.Project]?
-  /// The active route (home, project, or project + workspace).
-  /// The list can be without the project: see `Model::open_project`.
-  route : Route
+  /// The open project, or the open project and workspace: the last place that a
+  /// project route gave. It is never `HomeRoute`, so Home keeps the open project
+  /// (design UI-3). The list can be without the project: see `Model::open_project`.
+  open_place : Route
   /// Live workspace loading state per project ID.
   workspaces : ReadOnlyArray[(@app.ProjectId, WorkspaceLoad)]
   /// Live composed source loading state per workspace ID.
@@ -539,6 +542,10 @@ pub struct Model {
   notice : String?
   /// Active activity perspective over the open project.
   perspective : Perspective
+  /// The selected item of the left strip (design UI-1).
+  strip : StripItem
+  /// The last view of Delivery, which a return to Delivery opens.
+  delivery_view : DeliveryView
   /// Active view inside the Plan perspective.
   plan_view : PlanView
   /// Active document reading mode inside the Review perspective.
@@ -626,6 +633,9 @@ pub struct Model {
   settings : SettingsSurface
   /// Immutable Back/Forward shell navigation history.
   history : NavHistory
+  /// The page read the address that it opened with, or not yet. See
+  /// `Model::visit`.
+  start_address : StartAddress
   /// Isolated local preview state per project ID.
   mockups : ReadOnlyArray[(@app.ProjectId, MockupWorkspace)]
   /// Bounded server/client diagnostics monitor state.
@@ -645,6 +655,24 @@ pub struct Model {
   rule_plans : RulePlansState
   /// AI Agent Sessions drawer, composer, streaming transcript, and proposal state (`UI-1`, `UI-2`).
   agents : AgentsState
+  /// The profiles of the account item (design ACC-2).
+  profiles : ProfilesLoad
+  /// The profile that the user chose. The browser keeps it.
+  chosen_profile : @app.ProfileId?
+  /// The account menu is open. The page tells it after each change.
+  account_menu_open : Bool
+  /// The runs of each project for Home and Delivery (design UI-2, UI-4).
+  runs : ReadOnlyArray[(@app.ProjectId, RunsLoad)]
+  /// The page is in view or hidden, as the browser tells it.
+  page_visibility : PageVisibility
+  /// The run of the open project that the user selected in the list column of
+  /// Delivery, when no workspace has its branch. Another open project or
+  /// workspace clears it.
+  selected_run : RunKey?
+  /// The offset of the local time of the browser, for the times of Home.
+  utc_offset : UtcOffset
+  /// The folder of parked runs is open or closed. The browser keeps it.
+  parked_folder : ParkedFolder
 }
 
 ///|
@@ -681,9 +709,14 @@ pub fn Model::Model(
   browser_lang~ : @ui.LanguageTag = @ui.LanguageTag::default(),
   brand~ : BrandConfig = BrandConfig::default(),
   client_nonce~ : String = "default",
+  chosen_profile~ : @app.ProfileId? = None,
+  utc_offset~ : UtcOffset = UtcOffset::utc(),
+  parked_folder~ : ParkedFolder = FolderClosed,
 ) -> Model {
+  // The first page is Home (spec "Home opens on Today").
   let initial_target = NavTarget(
     route=NoRoute,
+    strip=Home,
     perspective=Plan,
     plan_view=Board,
     review_doc=Spec,
@@ -696,7 +729,7 @@ pub fn Model::Model(
     default_icon_url,
     info: None,
     projects: None,
-    route: NoRoute,
+    open_place: NoRoute,
     workspaces: [],
     sources: [],
     intents: [],
@@ -747,6 +780,8 @@ pub fn Model::Model(
     window,
     notice: None,
     perspective: Plan,
+    strip: Home,
+    delivery_view: DeliveryBuild,
     plan_view: Board,
     read_mode: Structured,
     review_doc: Spec,
@@ -790,6 +825,7 @@ pub fn Model::Model(
     config_file_save: ConfigFileSaveIdle,
     settings: Closed,
     history: NavHistory(initial_target),
+    start_address: AddressAwaited,
     mockups: [],
     diagnostics: DiagnosticsState::initial(),
     sidebar_hover: None,
@@ -799,31 +835,125 @@ pub fn Model::Model(
     scorecards: ScorecardsState::initial(),
     rule_plans: RulePlansState::initial(),
     agents: AgentsState::initial(client_nonce~),
+    profiles: Idle,
+    chosen_profile,
+    account_menu_open: false,
+    runs: [],
+    page_visibility: PageVisible,
+    selected_run: None,
+    utc_offset,
+    parked_folder,
   }
 }
 
 ///|
 /// The project ID in the current route, if any.
 pub fn Model::open_id(self : Model) -> @app.ProjectId? {
-  self.route.project()
+  self.open_place.project()
 }
 
 ///|
 /// The active workspace ID in the current route, if any.
 pub fn Model::active_workspace_id(self : Model) -> @app.WorkspaceId? {
-  self.route.workspace()
+  self.open_place.workspace()
+}
+
+///|
+/// The route of the address of the page: `HomeRoute` while the strip item `Home`
+/// is selected, and the open place otherwise. The other strip items have no
+/// route of their own (design UI-3).
+pub fn Model::route(self : Model) -> Route {
+  match self.strip {
+    Home => HomeRoute
+    Products | Intent | Delivery | Knowledge | Agents | Process =>
+      self.open_place
+  }
+}
+
+///|
+/// The strip item after a step that opens a place: an item with a view of its own
+/// gives way to the item of the perspective, so the user sees the place.
+fn Model::strip_for_place(self : Model) -> StripItem {
+  match self.strip.perspective(self.delivery_view) {
+    Some(_) => self.strip
+    None => StripItem::of_perspective(self.perspective)
+  }
 }
 
 ///|
 /// The current shell location captured as a `NavTarget`.
 fn Model::nav_target(self : Model) -> NavTarget {
   NavTarget(
-    route=self.route,
+    route=self.open_place,
+    strip=self.strip,
     perspective=self.perspective,
     plan_view=self.plan_view,
     review_doc=self.review_doc,
     knowledge_view=self.knowledge_view,
   )
+}
+
+///|
+/// The strip item shows the open place: it is the item of a perspective. Home and
+/// the items that are not ready have a view of their own.
+fn Model::strip_shows_place(self : Model) -> Bool {
+  self.strip.perspective(self.delivery_view) is Some(_)
+}
+
+///|
+/// The model with `target` in the history, as a step that opens a place sets it.
+/// The target is a new entry, so Back goes to the place before it, also to Home.
+/// Before the page read the address that it opened with, the target takes the
+/// position of the first entry, because the user did not see that entry (design
+/// UI-3).
+fn Model::visit(self : Model, target : NavTarget) -> Model {
+  let history = match self.start_address {
+    AddressAwaited => self.history.replace_current(target)
+    AddressRead => self.history.push(target)
+  }
+  { ..self, history, start_address: AddressRead, }
+}
+
+///|
+/// Shows the open place again, after a step that opens the same place. When the
+/// strip item has a view of its own, such as Home, the strip goes back to the
+/// item of the perspective, the history gets an entry and the address follows.
+/// When the strip shows the place already, the step only closes the settings.
+fn Model::show_place_again(self : Model) -> (Model, Array[Effect]) {
+  guard !self.strip_shows_place() else {
+    if self.settings is Open(_) {
+      ({ ..self, settings: Closed, }, [])
+    } else {
+      (self, [])
+    }
+  }
+  let moved = { ..self, strip: self.strip_for_place(), }
+  let next = {
+    ..moved.visit(moved.nav_target()),
+    settings: Closed,
+    diagram_overlay: None,
+    live_inspector: LiveInspectorClosed,
+  }
+  let effects : Array[Effect] = if next.route() != self.route() {
+    [PushHash(next.route())]
+  } else {
+    []
+  }
+  (next, effects)
+}
+
+///|
+/// The model with this perspective, the strip item of the perspective and the last
+/// view of Delivery (design UI-1). Each step that changes the perspective calls it.
+fn Model::with_perspective(self : Model, perspective : Perspective) -> Model {
+  {
+    ..self,
+    perspective,
+    strip: StripItem::of_perspective(perspective),
+    delivery_view: DeliveryView::of_perspective(perspective).unwrap_or(
+      self.delivery_view,
+    ),
+  }
 }
 
 ///|
@@ -933,7 +1063,7 @@ fn Model::open_folder(self : Model) -> @app.FolderState {
 /// its folder is there. A missing folder keeps the header expanded, because the header
 /// has the warning and the control that removes the project.
 pub fn Model::can_change_project_header(self : Model) -> Bool {
-  self.has_perspectives() && self.open_folder() is Present
+  self.shows_perspective() && self.open_folder() is Present
 }
 
 ///|
@@ -956,6 +1086,14 @@ pub fn Model::has_perspectives(self : Model) -> Bool {
     Some(Ready(Empty)) | Some(Ready(Unavailable(..))) | Some(Failed(_)) => false
     None | Some(Loading) | Some(Ready(Populated(_))) => true
   }
+}
+
+///|
+/// Reports whether the main area shows a perspective of the open project: the open
+/// project has perspectives, and the strip item opens one.
+pub fn Model::shows_perspective(self : Model) -> Bool {
+  self.has_perspectives() &&
+  self.strip.perspective(self.delivery_view) is Some(_)
 }
 
 ///|
@@ -1130,6 +1268,23 @@ fn Model::clear_in_flight_loads(self : Model) -> Model {
     dictionaries: self.dictionaries.filter(pair => !(pair.1 is Loading)),
     knowledge: self.knowledge.filter(pair => !(pair.1 is Loading)),
     sdlc: self.sdlc.filter(pair => !(pair.1 is Loading)),
+    runs: ReadOnlyArray::from_array(
+      self.runs
+      .iter()
+      .filter_map(pair => {
+        match pair.1 {
+          Waiting(Some(reply)) => Some((pair.0, Received(reply)))
+          Waiting(None) => None
+          Received(_) => Some(pair)
+        }
+      })
+      .collect(),
+    ),
+    profiles: if self.profiles is Loading {
+      Idle
+    } else {
+      self.profiles
+    },
     diagnostics: self.diagnostics.clear_in_flight(),
     comments: self.comments.clear_in_flight(),
     resource_views: self.resource_views.clear_in_flight(),
@@ -1453,6 +1608,10 @@ pub fn Model::is_over(self : Model) -> Bool {
 }
 
 ///|
+/// The address of the strip item `Home`.
+let home_hash : String = "#/home"
+
+///|
 /// The part of an address before the ID of a project.
 let project_hash : String = "#/projects/"
 
@@ -1464,10 +1623,12 @@ fn decode_urn_segment(text : String) -> String {
 
 ///|
 /// Parses a URL hash fragment into a typed `Route`:
+/// - `#/home` -> `HomeRoute`
 /// - `#/projects/<project-urn>` -> `ProjectRoute`
 /// - `#/projects/<project-urn>/workspaces/<workspace-urn>` -> `WorkspaceRoute`
 /// - anything else -> `NoRoute`
 pub fn parse_route(hash : String) -> Route {
+  guard hash != home_hash else { return HomeRoute }
   guard hash.strip_prefix(project_hash) is Some(rest) else { return NoRoute }
   match rest.split_once("/workspaces/") {
     Some((proj_part, ws_part)) => {
@@ -1496,6 +1657,7 @@ pub fn parse_route(hash : String) -> Route {
 pub fn Route::to_hash(self : Route) -> String {
   match self {
     NoRoute => "#/"
+    HomeRoute => home_hash
     ProjectRoute(id) => "\{project_hash}\{id}"
     WorkspaceRoute(proj, ws) => "\{project_hash}\{proj}/workspaces/\{ws}"
   }
@@ -1525,6 +1687,28 @@ pub(all) enum Msg {
   InfoRead(@app.AppInfo)
   /// The server gave its list, as a reply or as an event.
   ProjectsListed(ReadOnlyArray[@app.Project])
+  /// The server gave the profiles of the account item.
+  ProfilesListed(@app.Profiles)
+  /// Reading the profiles failed.
+  ProfilesFailed(String)
+  /// The user chose a profile in the account menu.
+  ProfileChosen(@app.ProfileId)
+  /// The account menu opened or closed.
+  AccountMenuChanged(Bool)
+  /// The server gave the runs of a project.
+  RunsListed(@app.ProjectId, @app.ProjectRuns)
+  /// The call of the runs of a project failed. The text is for the user.
+  RunsFailed(@app.ProjectId, String)
+  /// The refresh timer of Home fired (design UI-4).
+  HomeRefreshDue
+  /// The page came into view or was hidden.
+  PageVisibilityChanged(PageVisibility)
+  /// The user selected a run in the list column of Delivery.
+  RunSelected(RunKey)
+  /// The user selected `Show` for a run of a project on Home.
+  RunShown(@app.ProjectId, RunKey)
+  /// The user opened or closed the folder of parked runs.
+  SetParkedFolder(ParkedFolder)
   /// The server returned live workspaces for one project.
   WorkspacesListed(@app.ProjectId, @app.ProjectWorkspaces)
   /// Live workspaces for one project changed on the server.
@@ -2112,6 +2296,8 @@ pub(all) enum Msg {
 pub(all) enum ServerCall {
   ReadInfo
   ReadProjects
+  ReadProfiles
+  ReadRuns(@app.ProjectId)
   ReadWorkspaces(@app.ProjectId)
   ReadWorkspaceSources(@app.WorkspaceRef)
   ReadWorkspaceIntent(@app.WorkspaceRef)
@@ -2253,6 +2439,10 @@ pub(all) enum Effect {
   FocusProjectHeaderControl
   /// Keeps the state for the next page of the same browser.
   StorePrimarySidebar(PrimarySidebar)
+  /// Keeps the chosen profile for the next page of the same browser.
+  StoreProfile(@app.ProfileId)
+  /// Keeps the choice of the folder of parked runs for the next page.
+  StoreParkedFolder(ParkedFolder)
   /// Keeps the resized primary sidebar width for the next page of the same browser.
   StoreSidebarWidth(SidebarWidth)
   /// Puts the focus in the top-bar Navigation Pane toggle control.
@@ -2712,7 +2902,7 @@ fn Model::apply_workspaces(
           let history = updated.history.replace_current(target)
           let next = {
             ..updated,
-            route: next_route,
+            open_place: next_route,
             live_inspector: LiveInspectorClosed,
             history,
           }
@@ -2729,7 +2919,7 @@ fn Model::apply_workspaces(
           let history = updated.history.replace_current(target)
           let next = {
             ..updated,
-            route: next_route,
+            open_place: next_route,
             live_inspector: LiveInspectorClosed,
             history,
           }
@@ -2744,7 +2934,7 @@ fn Model::apply_workspaces(
         (
           {
             ..updated,
-            route: next_route,
+            open_place: next_route,
             live_inspector: LiveInspectorClosed,
             history,
           },
@@ -2766,11 +2956,7 @@ fn Model::show(
 ) -> (Model, Array[Effect]) {
   guard self.open_id() != Some(id) ||
     (workspace is Some(w) && Some(w) != self.active_workspace_id()) else {
-    if self.settings is Open(_) {
-      ({ ..self, settings: Closed, }, [])
-    } else {
-      (self, [])
-    }
+    self.show_place_again()
   }
   let resolved_route : Route = match workspace {
     Some(w) => WorkspaceRoute(id, w)
@@ -2780,18 +2966,19 @@ fn Model::show(
         _ => ProjectRoute(id)
       }
   }
-  let target : NavTarget = { ..self.nav_target(), route: resolved_route, }
-  let history = match self.open_id() {
-    Some(_) => self.history.push(target)
-    None => self.history.replace_current(target)
+  let strip = self.strip_for_place()
+  let target : NavTarget = {
+    ..self.nav_target(),
+    route: resolved_route,
+    strip,
   }
   let next = {
-    ..self.reset_workspace_config_state(),
-    route: resolved_route,
+    ..self.visit(target).reset_workspace_config_state(),
+    open_place: resolved_route,
+    strip,
     settings: Closed,
     diagram_overlay: None,
     live_inspector: LiveInspectorClosed,
-    history,
   }
   let (next, ws_effects) = next.ensure_workspaces(id, force=true)
   let hash_route : Route = match workspace {
@@ -2827,25 +3014,16 @@ fn Model::show_workspace(
   record~ : Bool,
 ) -> (Model, Array[Effect]) {
   let next_route = Route::WorkspaceRoute(project_id, workspace_id)
-  guard self.route != next_route else {
-    if self.settings is Open(_) {
-      ({ ..self, settings: Closed, }, [])
-    } else {
-      (self, [])
-    }
-  }
-  let target : NavTarget = { ..self.nav_target(), route: next_route, }
-  let history = match self.open_id() {
-    Some(_) => self.history.push(target)
-    None => self.history.replace_current(target)
-  }
+  guard self.open_place != next_route else { self.show_place_again() }
+  let strip = self.strip_for_place()
+  let target : NavTarget = { ..self.nav_target(), route: next_route, strip, }
   let next = {
-    ..self.reset_workspace_config_state(),
-    route: next_route,
+    ..self.visit(target).reset_workspace_config_state(),
+    open_place: next_route,
+    strip,
     settings: Closed,
     diagram_overlay: None,
     live_inspector: LiveInspectorClosed,
-    history,
   }
   let (next, ws_effects) = if self.open_id() != Some(project_id) {
     next.ensure_workspaces(project_id, force=true)
@@ -2879,7 +3057,7 @@ fn Model::show_workspace(
 /// unavailable). Returns `(resolved_route, changed)`.
 fn Model::reconcile_route(self : Model, route : Route) -> (Route, Bool) {
   match route {
-    NoRoute => (NoRoute, false)
+    NoRoute | HomeRoute => (route, false)
     ProjectRoute(pid) =>
       match self.workspace_load(pid) {
         Some(Ready(Populated(set))) =>
@@ -2913,13 +3091,17 @@ fn Model::apply_history(
   } else {
     history
   }
-  let route_changed = resolved_route != self.route
+  let place_changed = resolved_route != self.open_place
   let workspace_changed = resolved_route.project() != self.open_id() ||
     resolved_route.workspace() != self.active_workspace_id()
   let next = {
     ..self,
-    route: resolved_route,
+    open_place: resolved_route,
     perspective: target.perspective,
+    strip: target.strip,
+    delivery_view: DeliveryView::of_perspective(target.perspective).unwrap_or(
+      self.delivery_view,
+    ),
     plan_view: target.plan_view,
     review_doc: target.review_doc,
     knowledge_view: target.knowledge_view,
@@ -2935,14 +3117,18 @@ fn Model::apply_history(
   }
   let effects : Array[Effect] = []
   let mut final_model = next
-  if route_changed {
+  // The address follows the place and the strip, so Back from Delivery to Home
+  // writes `#/home` (design UI-3).
+  if next.route() != self.route() {
     effects.push(
       if reconciled {
-        ReplaceHash(resolved_route)
+        ReplaceHash(next.route())
       } else {
-        PushHash(resolved_route)
+        PushHash(next.route())
       },
     )
+  }
+  if place_changed {
     match resolved_route {
       WorkspaceRoute(pid, wid) => {
         if self.connection is Connected && self.find(pid) is Some(_) {
@@ -2963,7 +3149,7 @@ fn Model::apply_history(
         final_model = loaded
         effects.append(ws_effects)
       }
-      NoRoute => ()
+      NoRoute | HomeRoute => ()
     }
     if self.loses_control(final_model) {
       effects.push(KeepFocus)
@@ -3086,16 +3272,15 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
       ({ ..next, main_surface: PerspectiveSurface, }, effects)
     }
     JumpToSymbol(iri~, ..) => {
-      let target : NavTarget = { ..self.nav_target(), perspective: Knowledge, }
+      let moved = self.with_perspective(Knowledge)
       let history = if self.perspective != Knowledge {
-        self.history.push(target)
+        self.history.push(moved.nav_target())
       } else {
         self.history
       }
       (
         {
-          ..self,
-          perspective: Knowledge,
+          ..moved,
           knowledge_view: Dictionary,
           selected_live_concept: Some(iri),
           main_surface: PerspectiveSurface,
@@ -3107,16 +3292,15 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
       )
     }
     JumpToSpec(index~, ..) => {
-      let target : NavTarget = { ..self.nav_target(), perspective: Review, }
+      let moved = self.with_perspective(Review)
       let history = if self.perspective != Review {
-        self.history.push(target)
+        self.history.push(moved.nav_target())
       } else {
         self.history
       }
       (
         {
-          ..self,
-          perspective: Review,
+          ..moved,
           live_review_target: MainSpecifications,
           review_surface: ReviewReader,
           selected_live_doc: index,
@@ -3132,16 +3316,15 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
       )
     }
     JumpToKbDoc(doc_id~, ..) => {
-      let target : NavTarget = { ..self.nav_target(), perspective: Knowledge, }
+      let moved = self.with_perspective(Knowledge)
       let history = if self.perspective != Knowledge {
-        self.history.push(target)
+        self.history.push(moved.nav_target())
       } else {
         self.history
       }
       (
         {
-          ..self,
-          perspective: Knowledge,
+          ..moved,
           knowledge_view: KnowledgeBase,
           kb_surface: KbReader,
           selected_live_kb_doc: Some(doc_id),
@@ -3188,6 +3371,28 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
       let (model, effects) = self.dismiss_notice()
       (model, [Call(Remove(project.id)), ..effects])
     }
+    SelectStripItem(item) =>
+      match item.perspective(self.delivery_view) {
+        // With an open project, the item opens its perspective.
+        Some(perspective) if self.has_perspectives() =>
+          self.do_action(SetPerspective(perspective))
+        // Without one, the strip marks the item, and the main area asks for a
+        // project (spec "Strip items open views", "No open project").
+        _ => {
+          let base = { ..self, strip: item, }
+          (
+            {
+              ..base,
+              main_surface: PerspectiveSurface,
+              settings: Closed,
+              sidebar_hover: None,
+              live_inspector: LiveInspectorClosed,
+              history: self.history.push(base.nav_target()),
+            },
+            [],
+          )
+        }
+      }
     SetPerspective(perspective) => {
       let keep_pinned = self.inspector_dock is Pinned &&
         (perspective is Plan || perspective is Build)
@@ -3196,12 +3401,11 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
       } else {
         self.update_active_mockup(ws => ws.close_inspector())
       }
-      let target : NavTarget = { ..base.nav_target(), perspective, }
-      let history = base.history.push(target)
+      let moved = base.with_perspective(perspective)
+      let history = base.history.push(moved.nav_target())
       (
         {
-          ..base,
-          perspective,
+          ..moved,
           main_surface: PerspectiveSurface,
           settings: Closed,
           sidebar_hover: None,
@@ -3217,17 +3421,11 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
     }
     SetKnowledgeView(knowledge_view) => {
       let base = self.update_active_mockup(ws => ws.close_inspector())
-      let target : NavTarget = {
-        ..base.nav_target(),
-        perspective: Knowledge,
-        knowledge_view,
-      }
-      let history = base.history.push(target)
+      let moved = { ..base.with_perspective(Knowledge), knowledge_view, }
+      let history = base.history.push(moved.nav_target())
       (
         {
-          ..base,
-          perspective: Knowledge,
-          knowledge_view,
+          ..moved,
           main_surface: PerspectiveSurface,
           settings: Closed,
           sidebar_hover: None,
@@ -4490,7 +4688,23 @@ pub fn step(
   guard !model.is_over() || is_reconnect_msg(msg) || is_diagnostics_msg(msg) else {
     (model, [])
   }
-  let (next, effects) = step_alone(model, msg)
+  let (next, effects) = step_alone(model, msg, now~)
+  let effects = sync_hash(model, next, msg, effects)
+  // Another open project, or another workspace that the user opens, clears the run
+  // that the user selected in Delivery. The first workspace of a project that
+  // loads does not.
+  let place_changed = next.open_id() != model.open_id() ||
+    (
+      model.active_workspace_id() is Some(_) &&
+      next.active_workspace_id() != model.active_workspace_id()
+    )
+  let next = if place_changed && next.selected_run == model.selected_run {
+    { ..next, selected_run: None, }
+  } else {
+    next
+  }
+  let (next, run_effects) = next.sync_runs(before=model, msg)
+  let effects = [..effects, ..run_effects]
   let next = next.reconcile_open_resource_view()
   let (next, scorecard_effects) = next.reconcile_open_scorecard()
   let (next, speech_effects) = next.sync_narration_after_step(before=model)
@@ -4505,8 +4719,53 @@ pub fn step(
 }
 
 ///|
+/// The effects of a step, with an address that follows `Model::route`: while Home
+/// is selected the address stays `#/home`, and a change of the strip alone pushes
+/// the new address (design UI-3). The address of a `HashChanged` is already there.
+fn sync_hash(
+  before : Model,
+  next : Model,
+  msg : Msg,
+  effects : Array[Effect],
+) -> Array[Effect] {
+  let shown = next.route()
+  let synced : Array[Effect] = []
+  let mut has_hash = false
+  for effect in effects {
+    match effect {
+      PushHash(_) if next.strip is Home => {
+        has_hash = true
+        if shown != before.route() {
+          synced.push(PushHash(shown))
+        }
+      }
+      ReplaceHash(_) if next.strip is Home => {
+        has_hash = true
+        synced.push(ReplaceHash(shown))
+      }
+      PushHash(_) | ReplaceHash(_) => {
+        has_hash = true
+        synced.push(effect)
+      }
+      _ => synced.push(effect)
+    }
+  }
+  if !has_hash &&
+    !(msg is HashChanged(_)) &&
+    before.strip != next.strip &&
+    shown != before.route() {
+    synced.push(PushHash(shown))
+  }
+  synced
+}
+
+///|
 /// The step without its result for the selection in the palette.
-fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
+fn step_alone(
+  model : Model,
+  msg : Msg,
+  now~ : @app.UnixMillis? = None,
+) -> (Model, Array[Effect]) {
   match msg {
     ConnectionChanged(Connected) => {
       let (base, close_effects) = match model.dialog {
@@ -4554,6 +4813,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         []
       }
       let (next, agent_effects) = next.reconcile_agents_on_connect()
+      let (next, profile_effects) = next.ensure_profiles()
       (
         next,
         [
@@ -4565,6 +4825,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
           ..src_effects,
           ..diag_effects,
           ..agent_effects,
+          ..profile_effects,
         ],
       )
     }
@@ -4577,6 +4838,39 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       (model, [EndConnection, ..effects])
     }
     InfoRead(info) => ({ ..model, info: Some(info), }, [])
+    ProfilesListed(profiles) => ({ ..model, profiles: Ready(profiles), }, [])
+    // The account item waits for the next connection. A failure has no notice,
+    // because the profiles are a placeholder (design ACC-1).
+    ProfilesFailed(text) => ({ ..model, profiles: Failed(text), }, [])
+    ProfileChosen(id) => model.choose_profile(id)
+    AccountMenuChanged(open) => ({ ..model, account_menu_open: open, }, [])
+    RunsListed(project, runs) =>
+      (
+        model.receive_runs(
+          project,
+          runs,
+          at=now.unwrap_or(@app.UnixMillis::zero()),
+        ),
+        [],
+      )
+    // A failed call, such as an older server that has no `list_runs`, shows as
+    // runs that are unavailable.
+    RunsFailed(project, text) =>
+      (
+        model.receive_runs(
+          project,
+          Unavailable(text),
+          at=now.unwrap_or(@app.UnixMillis::zero()),
+        ),
+        [],
+      )
+    // The refresh is in `sync_runs`, after each step.
+    HomeRefreshDue => (model, [])
+    PageVisibilityChanged(visibility) =>
+      ({ ..model, page_visibility: visibility, }, [])
+    RunSelected(key) => model.select_run(key)
+    RunShown(project, key) => model.show_run(project, key)
+    SetParkedFolder(state) => model.set_parked_folder(state)
     ProjectsListed(projects) => {
       let history = model.history.retain_projects(projects)
       let mockups = model.mockups.filter(pair => {
@@ -4696,15 +4990,15 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       ({ ..model, inspector_dock, }, [])
     }
     LivePacketOpened(item_id, doc_idx) => {
-      let target : NavTarget = { ..model.nav_target(), perspective: Review, }
+      let moved = model.with_perspective(Review)
       let history = if model.perspective != Review {
-        model.history.push(target)
+        model.history.push(moved.nav_target())
       } else {
         model.history
       }
       (
         {
-          ..model,
+          ..moved,
           selected_live_intent: Some(item_id),
           live_review_target: ActiveChangePacket,
           review_surface: ReviewReader,
@@ -4712,7 +5006,6 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
           live_inspector: LiveInspectorClosed,
           review_change_picker_open: false,
           review_change_query: "",
-          perspective: Review,
           settings: Closed,
           history,
         },
@@ -4730,22 +5023,21 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
         [],
       )
     LiveSpecOpened(doc_idx) => {
-      let target : NavTarget = { ..model.nav_target(), perspective: Review, }
+      let moved = model.with_perspective(Review)
       let history = if model.perspective != Review {
-        model.history.push(target)
+        model.history.push(moved.nav_target())
       } else {
         model.history
       }
       (
         {
-          ..model,
+          ..moved,
           live_review_target: MainSpecifications,
           review_surface: ReviewReader,
           selected_live_doc: doc_idx,
           live_inspector: LiveInspectorClosed,
           review_change_picker_open: false,
           review_change_query: "",
-          perspective: Review,
           settings: Closed,
           history,
         },
@@ -5284,25 +5576,53 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       } else {
         (model, [])
       }
+    // `#/home` changes only the strip, and keeps the open project (design UI-3).
+    HashChanged(HomeRoute) => {
+      let model = { ..model, start_address: AddressRead, }
+      guard !(model.strip is Home) else { (model, []) }
+      let next = { ..model, strip: Home, }
+      (
+        {
+          ..next,
+          main_surface: PerspectiveSurface,
+          settings: Closed,
+          diagram_overlay: None,
+          sidebar_hover: None,
+          live_inspector: LiveInspectorClosed,
+          history: model.history.push(next.nav_target()),
+        },
+        [],
+      )
+    }
     HashChanged(route) => {
       let open = route.project()
       let ws = route.workspace()
-      let unchanged = open == model.open_id() &&
-        (ws is None || ws == model.active_workspace_id())
-      guard !unchanged else { (model, []) }
+      // A change from Home or from another item with a view of its own to a
+      // project route is a change, also for the same project. An address with no
+      // route and no open project changes nothing, so the first page stays on
+      // Home (spec "Home opens on Today").
+      let unchanged = (route is NoRoute && model.open_id() is None) ||
+        (
+          model.strip_shows_place() &&
+          open == model.open_id() &&
+          (ws is None || ws == model.active_workspace_id())
+        )
+      guard !unchanged else { ({ ..model, start_address: AddressRead, }, []) }
       let (resolved_route, reconciled) = model.reconcile_route(route)
-      let target : NavTarget = { ..model.nav_target(), route: resolved_route, }
-      let history = match model.open_id() {
-        Some(_) => model.history.push(target)
-        None => model.history.replace_current(target)
+      // A project route opens the strip item of the perspective (design UI-3).
+      let strip = StripItem::of_perspective(model.perspective)
+      let target : NavTarget = {
+        ..model.nav_target(),
+        route: resolved_route,
+        strip,
       }
       let next = {
-        ..model,
-        route: resolved_route,
+        ..model.visit(target),
+        open_place: resolved_route,
+        strip,
         settings: Closed,
         diagram_overlay: None,
         live_inspector: LiveInspectorClosed,
-        history,
         agents: model.agents.clear_workspace_scoped_composer(),
       }
       let effects : Array[Effect] = []
@@ -5340,7 +5660,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
           final_model = loaded
           effects.append(ws_effects)
         }
-        NoRoute => ()
+        NoRoute | HomeRoute => ()
       }
       if model.loses_control(final_model) {
         effects.push(KeepFocus)
@@ -5558,7 +5878,7 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
           {
             ..model.reset_workspace_config_state(),
             projects,
-            route: NoRoute,
+            open_place: NoRoute,
             settings: Closed,
             live_inspector: LiveInspectorClosed,
             history,
@@ -5721,17 +6041,14 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       let base = model.update_active_mockup(ws => {
         ws.close_inspector().select_concept(concept_id)
       })
-      let target : NavTarget = {
-        ..base.nav_target(),
-        perspective: Knowledge,
+      let moved = {
+        ..base.with_perspective(Knowledge),
         knowledge_view: Dictionary,
       }
-      let history = base.history.push(target)
+      let history = base.history.push(moved.nav_target())
       (
         {
-          ..base,
-          perspective: Knowledge,
-          knowledge_view: Dictionary,
+          ..moved,
           dict_graph: AllGraphs,
           dict_query: "",
           settings: Closed,
@@ -5744,16 +6061,9 @@ fn step_alone(model : Model, msg : Msg) -> (Model, Array[Effect]) {
       let base = model.update_active_mockup(ws => {
         ws.close_inspector().select_item(item_id)
       })
-      let target : NavTarget = {
-        ..base.nav_target(),
-        perspective: Review,
-        review_doc,
-      }
-      let history = base.history.push(target)
-      (
-        { ..base, perspective: Review, review_doc, settings: Closed, history, },
-        [],
-      )
+      let moved = { ..base.with_perspective(Review), review_doc, }
+      let history = base.history.push(moved.nav_target())
+      ({ ..moved, settings: Closed, history, }, [])
     }
     KbSourceChosen(kb_source) => ({ ..model, kb_source, }, [])
     KbQueryChanged(kb_query) => ({ ..model, kb_query, }, [])

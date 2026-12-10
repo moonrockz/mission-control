@@ -48,6 +48,28 @@ fn TestApp::record_call(
         success: raw => decode_or_fail(raw, v => send(InfoRead(v)), failed),
         failure: failed,
       })
+    ReadProfiles =>
+      self.calls.push({
+        route: @app.wire_name("list_profiles"),
+        request: "{}",
+        success: raw => {
+          decode_or_fail(raw, v => send(ProfilesListed(v)), msg => {
+            send(ProfilesFailed(msg))
+          })
+        },
+        failure: msg => send(ProfilesFailed(msg)),
+      })
+    ReadRuns(project) =>
+      self.calls.push({
+        route: @app.wire_name("list_runs"),
+        request: project.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(RunsListed(project, v)), msg => {
+            send(RunsFailed(project, msg))
+          })
+        },
+        failure: msg => send(RunsFailed(project, msg)),
+      })
     ReadProjects =>
       self.calls.push({
         route: @app.wire_name("list_projects"),
@@ -646,12 +668,36 @@ fn TestView::TestView(
   instance~ : @app.InstanceName = @app.InstanceName::of_channel(Stable),
   primary_sidebar~ : PrimarySidebar = Shown,
   window~ : WindowSize = Wide,
+  chosen_profile~ : @app.ProfileId? = None,
+  strip~ : StripItem = Intent,
 ) -> TestView {
-  {
-    app: { calls: [], },
-    model: Model::Model(surface~, instance~, primary_sidebar~, window~),
-    page: [],
+  let model = Model::Model(
+    surface~,
+    instance~,
+    primary_sidebar~,
+    window~,
+    chosen_profile~,
+  )
+  // Most tests are about the projects, so the view starts on `Intent`, as after
+  // a user selected it. A test of Home gives `strip=Home`, the first page.
+  let model = if strip == model.strip {
+    model
+  } else {
+    {
+      ..model,
+      strip,
+      history: NavHistory(
+        NavTarget(
+          route=NoRoute,
+          strip~,
+          perspective=Plan,
+          plan_view=Board,
+          review_doc=Spec,
+        ),
+      ),
+    }
   }
+  { app: { calls: [], }, model, page: [], }
 }
 
 ///|
@@ -813,6 +859,7 @@ fn connected_view(surface~ : @app.Surface = Browser) -> TestView raise {
     project(2, "/work/docs"),
   ])
   view.reply("get_ui_config", default_ui_config())
+  view.reply("list_profiles", profiles())
   view.take_page() |> ignore
   view
 }
@@ -826,11 +873,12 @@ test "a view reads the instance and the projects after each connection" {
   assert_true(view.model.projects is None)
   view.send(ConnectionChanged(Connected))
   assert_eq(view.waiting(), [
-    "app:app_info", "app:list_projects", "app:get_ui_config",
+    "app:app_info", "app:list_projects", "app:get_ui_config", "app:list_profiles",
   ])
   view.reply("app_info", info(instance="nightly"))
   view.reply("list_projects", [project(1, "/code/research")])
   view.reply("get_ui_config", default_ui_config())
+  view.reply("list_profiles", profiles())
   assert_eq(view.model.info, Some(info(instance="nightly")))
   assert_eq(view.model.projects, Some([project(1, "/code/research")]))
   // The server does not repeat the events that the view missed.
@@ -881,6 +929,7 @@ test "the address of the page opens a project" {
   view.reply("app_info", info())
   view.reply("list_projects", [project(2, "/work/docs")])
   view.reply("get_ui_config", default_ui_config())
+  view.reply("list_profiles", profiles())
   assert_eq(view.model.open_project(), Some(project(2, "/work/docs")))
   // The program that gave the link did the open_project record; list_workspaces loads live workspaces.
   assert_eq(view.waiting(), ["app:list_workspaces"])
@@ -1653,7 +1702,7 @@ test "HashChanged to a workspace route collapses immediately when Empty or Unava
   view.reply("list_workspaces", @app.ProjectWorkspaces::Empty)
   view.take_page() |> ignore
   view.send(HashChanged(WorkspaceRoute(p1.id, ws_id(77))))
-  assert_eq(view.model.route, ProjectRoute(p1.id))
+  assert_eq(view.model.open_place, ProjectRoute(p1.id))
   assert_eq(view.model.active_workspace_id(), None)
   assert_eq(view.take_page(), [ReplaceHash(ProjectRoute(p1.id))])
   view.send(
@@ -1664,7 +1713,7 @@ test "HashChanged to a workspace route collapses immediately when Empty or Unava
   )
   view.take_page() |> ignore
   view.send(HashChanged(WorkspaceRoute(p1.id, ws_id(88))))
-  assert_eq(view.model.route, ProjectRoute(p1.id))
+  assert_eq(view.model.open_place, ProjectRoute(p1.id))
   assert_eq(view.take_page(), [ReplaceHash(ProjectRoute(p1.id))])
 }
 
@@ -1726,7 +1775,7 @@ test "adding a checkout via the add-project dialog records open_workspace for th
     target: WorkspaceRoot(target_ws),
   }
   view.reply("add_project", reply)
-  assert_eq(view.model.route, WorkspaceRoute(existing.id, target_ws))
+  assert_eq(view.model.open_place, WorkspaceRoute(existing.id, target_ws))
   assert_eq(view.waiting(), ["app:open_workspace", "app:list_workspaces"])
   let call = view.take("open_workspace")
   assert_eq(
@@ -1806,7 +1855,7 @@ test "navigating back reconciles a disappeared workspace URN to the cached defau
 
   // Navigating Back reconciles p1/w2 to p1/w1 and replaces the hash cleanly.
   view.send(ActionChosen(NavigateBack))
-  assert_eq(view.model.route, WorkspaceRoute(p1.id, w1.id))
+  assert_eq(view.model.open_place, WorkspaceRoute(p1.id, w1.id))
   assert_eq(view.take_page(), [
     ReplaceHash(WorkspaceRoute(p1.id, w1.id)),
     KeepFocus,

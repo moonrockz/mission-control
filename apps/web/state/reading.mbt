@@ -688,7 +688,7 @@ fn Model::resolved_reader_doc(self : Model) -> ResolvedReaderDoc? {
   if self.is_over() || !(self.main_surface is PerspectiveSurface) {
     return None
   }
-  if self.route is NoRoute {
+  if self.open_place is NoRoute {
     return None
   }
   match self.perspective {
@@ -719,7 +719,7 @@ fn Model::resolved_reader_doc(self : Model) -> ResolvedReaderDoc? {
             _ => None
           }
         None =>
-          Some(MockupReviewDoc(route=self.route, mock_doc=self.review_doc))
+          Some(MockupReviewDoc(route=self.open_place, mock_doc=self.review_doc))
       }
     Knowledge => {
       guard self.knowledge_view is KnowledgeBase else { return None }
@@ -735,7 +735,7 @@ fn Model::resolved_reader_doc(self : Model) -> ResolvedReaderDoc? {
             }
             _ => None
           }
-        None => Some(MockupKbDoc(route=self.route, mock_doc=self.kb_doc))
+        None => Some(MockupKbDoc(route=self.open_place, mock_doc=self.kb_doc))
       }
     }
     Plan | Build => None
@@ -782,7 +782,7 @@ fn Model::sync_cached_reading(self : Model) -> (Model, Bool) {
   let target : (String, String, ReadOnlyArray[String], Bool)? = match
     self.perspective {
     Review if self.main_surface is PerspectiveSurface &&
-      !(self.route is NoRoute) =>
+      !(self.open_place is NoRoute) =>
       match self.active_workspace_value() {
         Some(ws) =>
           if self.review_surface is ReviewReader {
@@ -837,7 +837,7 @@ fn Model::sync_cached_reading(self : Model) -> (Model, Bool) {
       }
     Knowledge if self.main_surface is PerspectiveSurface &&
       self.knowledge_view is KnowledgeBase &&
-      !(self.route is NoRoute) =>
+      !(self.open_place is NoRoute) =>
       match self.active_workspace_value() {
         Some(ws) =>
           if self.kb_surface is KbReader {

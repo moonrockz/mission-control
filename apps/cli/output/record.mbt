@@ -300,6 +300,26 @@ pub(all) struct WorkspaceSourceProblemRecord {
 }
 
 ///|
+/// One run of a project, as `run list` writes it.
+#derive(Eq, Debug)
+pub(all) struct DeliveryRunRecord {
+  project : @app.ProjectId
+  /// The run. Its pull request is the open pull request of its branch.
+  run : @app.Run
+  /// Whether the server knows the pull requests. With `Unknown`, the run has
+  /// no pull request, as in `@app.RunsReport`.
+  pull_requests : @app.PullRequestState
+}
+
+///|
+/// One parked run of a project, as `run list` writes it (design RUN-6).
+#derive(Eq, Debug)
+pub(all) struct DeliveryParkedRunRecord {
+  project : @app.ProjectId
+  parked : @app.ParkedRun
+}
+
+///|
 /// Status of a single `mission-control doctor` diagnostic check.
 #derive(Eq, Debug)
 pub(all) enum DoctorCheckStatus {
@@ -372,6 +392,8 @@ pub(all) enum Record {
   WorkspaceSourceProblem(WorkspaceSourceProblemRecord)
   DoctorCheck(DoctorCheckRecord)
   DoctorSummary(DoctorSummaryRecord)
+  DeliveryRun(DeliveryRunRecord)
+  DeliveryParkedRun(DeliveryParkedRunRecord)
   Error(ErrorRecord)
 }
 
@@ -398,6 +420,8 @@ pub(all) enum RecordType {
   WorkspaceSourceProblemType
   DoctorCheckType
   DoctorSummaryType
+  DeliveryRunType
+  DeliveryParkedRunType
   ErrorType
 }
 
@@ -423,6 +447,8 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   WorkspaceSourceProblemType,
   DoctorCheckType,
   DoctorSummaryType,
+  DeliveryRunType,
+  DeliveryParkedRunType,
   ErrorType,
 ]
 
@@ -449,6 +475,10 @@ pub fn RecordType::key(self : RecordType) -> String {
     WorkspaceSourceProblemType => "workspace.source.problem"
     DoctorCheckType => "doctor.check"
     DoctorSummaryType => "doctor.summary"
+    // Not `run`: the output reserves `run` for the ID of a later run of the
+    // command.
+    DeliveryRunType => "delivery.run"
+    DeliveryParkedRunType => "delivery.parked_run"
     ErrorType => "error"
   }
 }
@@ -480,6 +510,8 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | WorkspaceType
     | DoctorCheckType
     | DoctorSummaryType
+    | DeliveryRunType
+    | DeliveryParkedRunType
     | ErrorType => RecordVersion::initial()
     // Bundle sources and the discovery problems are a breaking change.
     WorkspaceSourceType | WorkspaceSourceProblemType =>
@@ -511,6 +543,8 @@ pub fn Record::record_type(self : Record) -> RecordType {
     WorkspaceSourceProblem(_) => WorkspaceSourceProblemType
     DoctorCheck(_) => DoctorCheckType
     DoctorSummary(_) => DoctorSummaryType
+    DeliveryRun(_) => DeliveryRunType
+    DeliveryParkedRun(_) => DeliveryParkedRunType
     Error(_) => ErrorType
   }
 }
@@ -684,6 +718,18 @@ pub extend WorkspaceSourceProblemRecord with Eq::{not_equal, equal}
 
 ///|
 pub extend WorkspaceSourceProblemRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend DeliveryParkedRunRecord with Eq::{not_equal, equal}
+
+///|
+pub extend DeliveryParkedRunRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend DeliveryRunRecord with Eq::{not_equal, equal}
+
+///|
+pub extend DeliveryRunRecord with @debug.Debug::{to_repr}
 
 ///|
 pub extend ErrorRecord with Eq::{not_equal, equal}

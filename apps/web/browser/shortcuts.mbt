@@ -44,7 +44,7 @@ pub fn on_shortcuts(
           )
           is Some(shortcut) &&
           (current.val)(shortcut) is Some(cmd) {
-          if !(shortcut is (DismissOverlay | SwitchPerspective(_))) {
+          if !(shortcut is (DismissOverlay | SelectStrip(_))) {
             event.prevent_default()
           }
           if !event.repeat() {

@@ -68,8 +68,60 @@ pub fn MachineTimeout::millis(self : MachineTimeout) -> Int32 {
 }
 
 ///|
-/// Allowed external tool names that `RealMachine::run` may execute.
-let allowed_tools : ReadOnlyArray[@core.ToolName] = [@core.ToolName::git()]
+/// Allowed external tool names that `RealMachine::run` may execute. `gh` runs
+/// only with the arguments that `tool_refusal` accepts.
+let allowed_tools : ReadOnlyArray[@core.ToolName] = [
+  @core.ToolName::git(),
+  @core.ToolName::gh(),
+]
+
+///|
+/// The environment that each tool gets in addition to the environment of the
+/// server. No tool asks for input or for a password (design RUN-3).
+let tool_prompts_off : ReadOnlyArray[(String, String)] = [
+  ("GH_PROMPT_DISABLED", "1"),
+  ("GIT_TERMINAL_PROMPT", "0"),
+]
+
+///|
+/// The reason that `RealMachine::run` refuses a call, or `None` when it runs
+/// the call. A tool must be in `allowed_tools`. `gh` runs only as `gh pr list`
+/// or `gh auth status`, and `gh auth status` never with the option that prints
+/// the token (`--show-token`, `-t`, or `t` in a group of short options), so a
+/// call cannot write to GitHub or read a token (design RUN-3, ACC-1).
+fn tool_refusal(call : @core.ToolCall) -> String? {
+  let outside = Some("tool \"\{call.program}\" is not in the allowed tool list")
+  guard allowed_tools.contains(call.program) else { return outside }
+  guard call.program == @core.ToolName::gh() else { return None }
+  let args = call.args
+  match (args.get(0), args.get(1)) {
+    (Some("pr"), Some("list")) => None
+    (Some("auth"), Some("status")) =>
+      if args.iter().any(shows_token) {
+        Some(
+          "tool \"gh\" with an option that prints the token is not in the allowed tool list",
+        )
+      } else {
+        None
+      }
+    _ =>
+      Some("tool \"gh\" with these arguments is not in the allowed tool list")
+  }
+}
+
+///|
+/// True when an argument of `gh auth status` asks for the token: the long
+/// option `--show-token` (also with a value), or a group of short options
+/// with `t`, such as `-t` or `-at`.
+fn shows_token(arg : String) -> Bool {
+  if arg.has_prefix("--") {
+    arg == "--show-token" || arg.has_prefix("--show-token=")
+  } else if arg.has_prefix("-") {
+    arg.contains_char('t')
+  } else {
+    false
+  }
+}
 
 ///|
 /// Production `Machine` implementation enforcing an allow-list of tools,
@@ -78,6 +130,9 @@ let allowed_tools : ReadOnlyArray[@core.ToolName] = [@core.ToolName::git()]
 pub struct RealMachine {
   priv spawn : (async () -> Unit) -> Unit
   priv timeout : MachineTimeout
+  /// The environment that each tool gets in addition to the environment of
+  /// the server and to `tool_prompts_off`.
+  priv tool_env : Map[String, String]
   priv read_kind : async (@core.FolderPath) -> @core.Looked noraise
   priv read_names : async (@core.FolderPath) -> @core.Listing noraise
   priv read_text : async (@core.FolderPath, @core.ReadLimit) -> @core.FileText noraise
@@ -86,14 +141,26 @@ pub struct RealMachine {
 
 ///|
 /// Constructs a `RealMachine` running filesystem probes in `reads` with a
-/// validated positive per-call `timeout` (default 5000 ms).
+/// validated positive per-call `timeout` (default 5000 ms). Each tool gets
+/// the variables of `tool_env` in addition to the environment of the server,
+/// so a test can turn off the settings of the machine for Git. The variables
+/// that turn off the prompts of the tools always win.
 pub fn[X] RealMachine::RealMachine(
   reads : @async.TaskGroup[X],
   timeout~ : MachineTimeout = MachineTimeout::default(),
+  tool_env~ : Map[String, String] = Map([]),
 ) -> RealMachine {
+  let env = Map([])
+  for name, value in tool_env {
+    env[name] = value
+  }
+  for pair in tool_prompts_off {
+    env[pair.0] = pair.1
+  }
   {
     spawn: run => reads.spawn_bg(run, no_wait=true),
     timeout,
+    tool_env: env,
     read_kind: look_path,
     read_names: list_path,
     read_text: read_text_path,
@@ -215,15 +282,24 @@ async fn[T] run_detached(
 }
 
 ///|
+/// Runs an allowed tool with an empty standard input, no console window on
+/// Windows, and the prompts of the tools turned off, so a tool cannot wait for
+/// input.
 pub impl Machine for RealMachine with fn run(self, call) {
-  guard allowed_tools.contains(call.program) else {
-    return Failed("tool \"\{call.program}\" is not in the allowed tool list")
+  if tool_refusal(call) is Some(reason) {
+    return Failed(reason)
   }
   let res = @async.with_timeout_opt(self.timeout.millis(), () => {
+    let (input, writer) = @process.write_to_process()
+    // The tool reads the end of the input at once.
+    writer.close()
     @process.collect_output(
       call.program.to_string(),
       call.args.iter().collect(),
+      extra_env=self.tool_env,
+      stdin=input,
       cwd=call.cwd.to_string(),
+      no_console_window=true,
     )
   }) catch {
     @os_error.OSError(_) as err if err.is_ENOENT() =>

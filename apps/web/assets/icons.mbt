@@ -123,6 +123,16 @@ pub(all) enum Icon {
   Square
   /// A gauge dial, for the scoring inspector tab.
   Gauge
+  /// A house, for the strip item `Home`.
+  House
+  /// A box, for the strip item `Products`.
+  Package
+  /// Rings around a point, for the strip item `Intent`.
+  Target
+  /// A robot head, for the strip item `Agents`.
+  Bot
+  /// Two steps joined by a line, for the strip item `Process`.
+  Workflow
 }
 
 ///|
@@ -189,6 +199,11 @@ pub fn Icon::all() -> ReadOnlyArray[Icon] {
     VolumeX,
     Square,
     Gauge,
+    House,
+    Package,
+    Target,
+    Bot,
+    Workflow,
   ]
 }
 
@@ -251,6 +266,11 @@ pub fn Icon::svg_source(self : Icon) -> String {
     VolumeX => svg.icons.volume_x_svg
     Square => svg.icons.square_svg
     Gauge => svg.icons.gauge_svg
+    House => svg.icons.house_svg
+    Package => svg.icons.package_svg
+    Target => svg.icons.target_svg
+    Bot => svg.icons.bot_svg
+    Workflow => svg.icons.workflow_svg
   }
 }
 

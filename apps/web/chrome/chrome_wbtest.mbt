@@ -78,7 +78,10 @@ fn connected_model(surface~ : @app.Surface = Browser) -> Model raise {
     version: @contracts.Version::Version("0.5.0"),
     instance: @app.InstanceName::of_channel(Stable),
   }
+  // Most tests are about the projects, so the view starts on `Intent`, as after a
+  // user selected it. The first page is Home.
   apply_msgs(base, [
+    ActionChosen(SelectStripItem(Intent)),
     ConnectionChanged(Connected),
     InfoRead(info),
     ProjectsListed([
@@ -109,7 +112,11 @@ fn views_with_controls() -> Array[Model] raise {
       primary_sidebar=Shown,
       window=Wide,
     ),
-    [ConnectionChanged(Connected), ProjectsListed([])],
+    [
+      ActionChosen(SelectStripItem(Intent)),
+      ConnectionChanged(Connected),
+      ProjectsListed([]),
+    ],
   )
   let closed = connected_model()
   let open = apply_msgs(connected_model(), [
@@ -400,19 +407,20 @@ test "four-slot dock renders default layout and shared-slot icon tabs cleanly" {
 }
 
 ///|
-test "the control of the secondary sidebar is to the right of the Settings control" {
+test "the top bar has no Settings control, and the secondary sidebar control is at its right" {
   let p2 = make_project(2, "/work/docs")
   let open = apply_msgs(connected_model(), [HashChanged(ProjectRoute(p2.id))])
   let emit : @cmd.Emit[Msg] = @cmd.Emit(_ => @cmd.none)
   let bar = shell_top_bar(open, emit, mac=false, has_project=true).render_to_string()
-  guard bar.find("mc-settings-label") is Some(settings_at) &&
+  assert_false(bar.contains(Action::OpenSettings.title()))
+  guard bar.find(@state.agent_drawer_toggle_id) is Some(agents_at) &&
     bar.find(secondary_sidebar_control_id) is Some(control_at) else {
     fail("the top bar must have the two controls")
   }
-  assert_true(control_at > settings_at)
+  assert_true(control_at > agents_at)
   // A view with no open project has no secondary sidebar, and no control for it.
   let none = shell_top_bar(connected_model(), emit, mac=false).render_to_string()
-  assert_true(none.contains("mc-settings-label"))
+  assert_false(none.contains(Action::OpenSettings.title()))
   assert_false(none.contains(secondary_sidebar_control_id))
 }
 
@@ -677,7 +685,8 @@ test "each button uses the action list" {
     }
     let main = sent_actions(emit => main_content(model, emit) |> ignore)
     let status = sent_actions(emit => status_bar(model, emit) |> ignore)
-    let controls = [..sidebar, ..top, ..main, ..status]
+    let strip = sent_actions(emit => strip_view(model, emit) |> ignore)
+    let controls = [..strip, ..sidebar, ..top, ..main, ..status]
     let buttons = controls.filter_map(action => action)
     let card_hover_set = hover_actions.filter_map(action => action)
     assert_true(
@@ -689,6 +698,9 @@ test "each button uses the action list" {
             true
           OpenWorkspace(project, _) if model.is_project_collapsed(project.id) =>
             true
+          // The strip items and the switch of Delivery show the perspectives,
+          // and the palette keeps an action for each one (design UI-3).
+          SetPerspective(_) => true
           OpenConfigEditor(_)
           | SetKnowledgeView(_)
           | OpenAgentSessions

@@ -136,6 +136,21 @@ pub let list_workspaces : @proton_contract.Command[ProjectId, ProjectWorkspaces]
 )
 
 ///|
+/// Lists the runs of one project: its branches, its OpenSpec changes and its
+/// pull requests, with the size and the health of each run. It writes nothing.
+pub let list_runs : @proton_contract.Command[ProjectId, ProjectRuns] = @proton_contract.command(
+  "list_runs",
+)
+
+///|
+/// Gives the profiles of the person who uses this computer, each with its
+/// source, and the default profile (design ACC-1).
+pub let list_profiles : @proton_contract.Command[
+  @proton_contract.EmptyRequest,
+  Profiles,
+] = @proton_contract.command("list_profiles")
+
+///|
 /// Records that the user opens one peer workspace of a project.
 pub let open_workspace : @proton_contract.Command[WorkspaceRef, Workspace] = @proton_contract.command(
   "open_workspace",
@@ -415,6 +430,8 @@ pub let server_commands : ReadOnlyArray[String] = [
   remove_project.name(),
   show_project.name(),
   list_workspaces.name(),
+  list_runs.name(),
+  list_profiles.name(),
   open_workspace.name(),
   list_workspace_sources.name(),
   list_workspace_intent.name(),

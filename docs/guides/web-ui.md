@@ -33,10 +33,100 @@ environment variable `BROWSER` selects another browser.
 Press Ctrl+K (Cmd+K on macOS) in the page to find a project or a command.
 
 Press Ctrl+B (Cmd+B on macOS) to hide or show the primary sidebar, which has the
-projects. The browser keeps your choice for the next page.
+list of the selected strip item. The browser keeps your choice for the next page.
 
 `mission-control desktop` opens the same page in its own window, after
 `mission-control desktop install`. See [Desktop window](desktop.md).
+
+## Find your way with the strip
+
+The strip of icons at the left edge selects what the page shows. Each item has a
+key, and its tooltip shows its name and its key. A key does nothing while a text
+field or a dialog has the focus.
+
+| Item | Key | List in the primary sidebar | Main area |
+| --- | --- | --- | --- |
+| **Home** | `1` | **Today** and the views of each persona | Today |
+| **Products** | `2` | the name of the item | a text that says the view is not ready |
+| **Intent** | `3` | the projects | **Plan** of the open project |
+| **Delivery** | `4` | the runs of the open project | **Build** or **Review** of the open project |
+| **Knowledge** | `5` | the projects | **Knowledge** of the open project |
+| **Agents** | `6` | the name of the item | a text that says the view is not ready |
+| **Process** | `7` | the name of the item | a text that says the view is not ready |
+
+> [!NOTE]
+> The keys changed. Before, `1` to `4` selected **Plan**, **Build**, **Review**
+> and **Knowledge**. Now `3` selects **Intent** (Plan), and `4` selects
+> **Delivery**.
+
+**Settings** is at the bottom of the strip, and no longer in the top bar. Below it,
+the account item shows the initials of a profile of this computer: your GitHub
+login when `gh` has one, your Git name, or your user name. Select it to choose
+another profile. Mission Control has no user accounts yet, so a profile changes
+only this item.
+
+**Delivery** has a switch between **Build** and **Review** in the top bar. The Left
+and Right arrow keys move between the two. Delivery opens the last of the two
+that you used.
+
+**Agents** in the strip shows a placeholder. **Agents** in the top bar opens the
+drawer of agent sessions.
+
+### Home
+
+The page opens on **Home**, with the view **Today**, when the address has no
+project. The address of Home is `#/home`. Home keeps the open project, so a
+return to **Delivery** shows the same project and workspace.
+
+Today shows the runs of each project in the list, the same runs that
+`mission-control run list` shows. The server parks two kinds of runs, so that
+they do not hide the work in flight:
+
+- a branch whose pull request merged, and that has no open pull request. GitHub
+  merges a pull request with a squash, so Git still finds the commits of its
+  branch. The row says `merged #96`.
+- a branch with no commit in the last 3 days, or a change on the base with the
+  health **Idle**. The row says `idle`.
+
+Today has these parts:
+
+- Four numbers: **Action items**, **Runs in flight** (the active runs with a
+  branch), **Off plan** (the active runs with that health) and **Open pull
+  requests** (all open pull requests of each project). No number counts a parked
+  run. **Open pull requests** shows `—` when `gh` is missing or has no login, and
+  a note gives the reason.
+- The table **Work in flight**, with one row for each active run: its name and
+  branch, its tasks (the column **Tasks**), its size after the last delivery
+  commit against its budget, its idle time and its health. A full red bar means that the run is above the
+  budget of 2,000 requirement lines or 5 commits. When the list has more than one
+  project, each row names its project. The table ends with the folder
+  **Parked (N)**. It is closed when you open the page for the first time. Select
+  it, or press `Enter` or `Space` on it, to show one row for each parked run with
+  its branch, its reason and the time since its last commit. The browser keeps
+  your choice, and the same choice applies to the folder in **Delivery**.
+- The panel **Action items**: each open pull request that is not a draft, with
+  **Open**, and each active run that is **Stuck** or **Off plan**, with **Show**. **Show**
+  opens **Delivery** on the run.
+- The panel **Recent**: the 10 newest merges of the last 24 hours and the last
+  commits of the runs, the newest first.
+
+Below the title, Today shows the time of the last reply and the time since the
+last update of the base, such as `origin/main`. The server does not fetch, so
+run `git fetch` to see new work of other people. While Home is in view, the page
+asks again each 30 seconds. A hidden tab and the other items do not ask.
+
+The views of the personas show **No view yet**, and you cannot select them.
+
+### Runs in Delivery
+
+In **Delivery**, the primary sidebar lists the active runs of the open project,
+in the order of Home, each with its name, its branch (or **On the base** for a
+change with no branch), its kind and its health, and then the folder
+**Parked (N)** of Home. Two runs of one change have the same name, and their
+branches tell them apart. Select a run to open the peer
+workspace of its branch. When no workspace has the branch, the page marks the
+run and shows its numbers above the view, and the open workspace does not
+change.
 
 ## Add a project
 
@@ -74,6 +164,45 @@ mission-control project remove 1    # remove it from the list, and keep its file
 > [!NOTE]
 > The server owns the project list. So each `project` command, also `list`, starts
 > the server if it does not run, and the server continues after the command.
+
+### List the runs of a project
+
+`run list` shows the work in flight of a project: each OpenSpec change, campaign,
+spike and branch, with the same values that Home shows. Without an argument, the
+command uses the project that contains the current folder. It accepts an ID, a
+path or a name, as `project show` does.
+
+```shell
+mission-control project add .
+mission-control run list
+```
+
+```console
+HEALTH    KIND      RUN                           BRANCH                      TASKS  SIZE AFTER DELIVERY   IDLE  PULL REQUEST  PARKED
+Off plan  Campaign  extensions-wave-a             campaign/extensions-wave-a  7/128  237 lines, 6 commits  6m    #121 draft    -
+Stuck     Change    add-factory-situation-ledger  -                           13/13  -                     1d    -             -
+-         -         feat/old                      feat/old                    -      -                     12d   -             merged #96
+```
+
+The runs come in the order of health, then the newest commit first. The parked
+runs come after them, the newest commit first. The server does not read the
+commits of a parked branch, so its row has `-` in the columns of the numbers.
+
+| Column | Meaning |
+| --- | --- |
+| `TASKS` | the ticked tasks and all tasks of the changes of the run |
+| `SIZE AFTER DELIVERY` | the requirement lines and the commits after the last commit with delivery lines |
+| `IDLE` | the time since the last commit |
+| `PULL REQUEST` | the open pull request of the branch. `unknown` when the server cannot read the pull requests. |
+| `PARKED` | `merged #N` for a branch whose pull request merged, `idle` for a run with no recent work, or `-` for an active run |
+
+`--format jsonl` writes one `delivery.run` record for each run (schema
+`apps/cli/schemas/delivery.run/0.1.json`), and then one `delivery.parked_run`
+record for each parked run (schema
+`apps/cli/schemas/delivery.parked_run/0.1.json`). When `gh` is missing or has no login,
+the command still lists the runs, writes the reason to standard error, and exits
+with 0. When the folder of the project is not a Git repository, the command
+writes the reason and exits with 1.
 
 ## Read documents
 

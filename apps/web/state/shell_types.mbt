@@ -966,29 +966,22 @@ pub fn Perspective::tab_id(self : Perspective) -> String {
 }
 
 ///|
-/// Computes the next perspective for WAI-ARIA tablist keyboard navigation.
-pub fn Perspective::move_tab(self : Perspective, key : String) -> Perspective? {
+/// Computes the next perspective for WAI-ARIA tablist keyboard navigation
+/// inside `tabs`, the perspectives that the switch shows in their order. The
+/// arrow keys go around, and a perspective outside `tabs` moves nowhere.
+pub fn Perspective::move_tab(
+  self : Perspective,
+  key : String,
+  tabs : ReadOnlyArray[Perspective],
+) -> Perspective? {
+  let count = tabs.length()
+  guard count > 0 else { None }
+  guard tabs.search(self) is Some(index) else { None }
   match key {
-    "ArrowRight" =>
-      Some(
-        match self {
-          Plan => Build
-          Build => Review
-          Review => Knowledge
-          Knowledge => Plan
-        },
-      )
-    "ArrowLeft" =>
-      Some(
-        match self {
-          Plan => Knowledge
-          Build => Plan
-          Review => Build
-          Knowledge => Review
-        },
-      )
-    "Home" => Some(Plan)
-    "End" => Some(Knowledge)
+    "ArrowRight" => Some(tabs[(index + 1) % count])
+    "ArrowLeft" => Some(tabs[(index + count - 1) % count])
+    "Home" => Some(tabs[0])
+    "End" => Some(tabs[count - 1])
     _ => None
   }
 }
@@ -1370,6 +1363,8 @@ pub extend MainCanvasSurface with @debug.Debug::{to_repr}
 #derive(Eq, Debug)
 pub struct NavTarget {
   route : Route
+  /// The selected item of the left strip.
+  strip : StripItem
   perspective : Perspective
   plan_view : PlanView
   review_doc : ReviewDocId
@@ -1383,15 +1378,21 @@ pub extend NavTarget with Eq::{equal, not_equal}
 pub extend NavTarget with @debug.Debug::{to_repr}
 
 ///|
-/// Constructs a `NavTarget` for a visited shell location.
+/// Constructs a `NavTarget` for a visited shell location. Without `strip`, the
+/// target selects the strip item of its perspective.
 pub fn NavTarget::NavTarget(
   route~ : Route,
+  strip? : StripItem,
   perspective~ : Perspective,
   plan_view~ : PlanView,
   review_doc~ : ReviewDocId,
   knowledge_view~ : KnowledgeView = Dictionary,
 ) -> NavTarget {
-  { route, perspective, plan_view, review_doc, knowledge_view, }
+  let strip = match strip {
+    Some(item) => item
+    None => StripItem::of_perspective(perspective)
+  }
+  { route, strip, perspective, plan_view, review_doc, knowledge_view, }
 }
 
 ///|
@@ -1405,6 +1406,25 @@ pub fn NavTarget::project(self : NavTarget) -> @app.ProjectId? {
 pub fn NavTarget::workspace(self : NavTarget) -> @app.WorkspaceId? {
   self.route.workspace()
 }
+
+///|
+/// The page read the address that it opened with, or not yet. Before it reads
+/// that address, the first entry of the history is a place that the user did not
+/// see, so the place of the address takes its position (design UI-3).
+#derive(Eq, Debug)
+pub(all) enum StartAddress {
+  /// The page waits for the address that it opened with.
+  AddressAwaited
+  /// The page read the address. Each entry of the history is a place that the
+  /// user saw, also Home.
+  AddressRead
+}
+
+///|
+pub extend StartAddress with Eq::{equal, not_equal}
+
+///|
+pub extend StartAddress with @debug.Debug::{to_repr}
 
 ///|
 /// The maximum number of entries kept in the back stack of `NavHistory`.

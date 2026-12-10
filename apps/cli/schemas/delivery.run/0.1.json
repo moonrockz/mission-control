@@ -1,0 +1,194 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/delivery.run/0.1.json",
+  "title": "delivery.run record, version 0.1",
+  "description": "One run of a project: an OpenSpec change, a campaign, a spike or a branch in no flow. The object under the key \"delivery.run\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "project",
+    "name",
+    "kind",
+    "health",
+    "tasks",
+    "last_commit_at",
+    "pull_request"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project, such as urn:mc:proj:payments-a1b2c3d4.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "name": {
+      "description": "The name of the run: the change name for a change run, the part after campaign/ for a campaign, and the branch name otherwise.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "kind": {
+      "description": "The kind of the run.",
+      "type": "string",
+      "enum": [
+        "spike",
+        "campaign",
+        "change",
+        "branch"
+      ],
+      "x-since": "0.1.0"
+    },
+    "health": {
+      "description": "The health of the run. The records come in the order of health: off_plan first.",
+      "type": "string",
+      "enum": [
+        "off_plan",
+        "stuck",
+        "drifting",
+        "on_plan",
+        "idle"
+      ],
+      "x-since": "0.1.0"
+    },
+    "branch": {
+      "description": "The branch of the run. Absent for a change on the base with no branch.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "tasks": {
+      "description": "The ticked tasks and all tasks of each change that the run names, in the order of the names.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "change",
+          "ticked",
+          "total"
+        ],
+        "properties": {
+          "change": {
+            "description": "The name of the change folder.",
+            "type": "string"
+          },
+          "ticked": {
+            "description": "The number of ticked tasks.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "description": "The number of all tasks. 0 when the change has no tasks.md.",
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "x-since": "0.1.0"
+    },
+    "size": {
+      "description": "The size of a branch run. Absent for a run with no branch. A requirement line is an added line under openspec/changes/, except under openspec/changes/archive/. Each other added line is a delivery line.",
+      "type": "object",
+      "required": [
+        "commits",
+        "requirement_lines",
+        "delivery_lines",
+        "commits_after_delivery",
+        "requirement_lines_after_delivery"
+      ],
+      "properties": {
+        "commits": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "requirement_lines": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "delivery_lines": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "commits_after_delivery": {
+          "description": "The commits after the last commit with delivery lines.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "requirement_lines_after_delivery": {
+          "description": "The requirement lines after the last commit with delivery lines.",
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "x-since": "0.1.0"
+    },
+    "last_commit_at": {
+      "description": "The time of the last commit of the run, in RFC 3339 and UTC.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "pull_request": {
+      "description": "The pull request state of the run: unknown with the reason when the server does not know the pull requests, none when the branch has no open pull request, or open with the pull request.",
+      "type": "object",
+      "required": [
+        "state"
+      ],
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "unknown",
+            "none",
+            "open"
+          ]
+        },
+        "reason": {
+          "description": "Why the server does not know the pull requests. Text for people.",
+          "type": "string"
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "title": {
+          "type": "string"
+        },
+        "draft": {
+          "type": "boolean"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "unknown"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "reason"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "open"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "number",
+              "title",
+              "draft",
+              "url"
+            ]
+          }
+        }
+      ],
+      "x-since": "0.1.0"
+    }
+  }
+}

@@ -16,6 +16,20 @@ pub fn now_millis() -> @app.UnixMillis {
 }
 
 ///|
+/// The difference between the local time of the browser and UTC now, in minutes.
+extern "js" fn utc_offset_minutes_js() -> Int32 =
+  #| () => -new Date().getTimezoneOffset()
+
+///|
+/// The offset of the local time of the browser now, or UTC when the browser
+/// gives a number out of range.
+pub fn utc_offset() -> @state.UtcOffset {
+  @state.UtcOffset(utc_offset_minutes_js()) catch {
+    _ => @state.UtcOffset::utc()
+  }
+}
+
+///|
 /// Generates a fresh per-page-load unique nonce (UUID when available, else
 /// timestamp + random hex) so `client_request_id` values never collide across
 /// page reloads or parallel browser tabs.
@@ -446,6 +460,36 @@ pub fn sync_sidebar_hover_cmd(
         },
         () => scheduler.add(emit(@state.SidebarHoverCleared)),
       )
+    },
+    kind=@cmd.after_render,
+  )
+}
+
+///|
+extern "js" fn bind_popover_toggle_js(
+  id : String,
+  on_toggle : (Bool) -> Unit,
+) -> Unit =
+  #| (id, onToggle) => {
+  #|   if (typeof document === "undefined") return;
+  #|   const el = document.getElementById(id);
+  #|   if (!el || el._mcToggleBound) return;
+  #|   el._mcToggleBound = true;
+  #|   el.addEventListener("toggle", (event) => onToggle(event.newState === "open"));
+  #| }
+
+///|
+/// Post-render command that tells the open state of the native popover `id`
+/// after each change, also after a light dismiss of the browser (Escape or a
+/// click outside it).
+pub fn sync_popover_cmd(
+  id : String,
+  emit : @cmd.Emit[@state.Msg],
+  msg : (Bool) -> @state.Msg,
+) -> @cmd.Cmd {
+  @cmd.custom_cmd(
+    scheduler => {
+      bind_popover_toggle_js(id, open => scheduler.add(emit(msg(open))))
     },
     kind=@cmd.after_render,
   )

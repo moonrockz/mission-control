@@ -441,6 +441,8 @@ test "the project commands take a project or a folder, the instance and the form
       ["payments/payments-billing-7c1f8a2b", ..options],
       WorkspaceShow(Some("payments/payments-billing-7c1f8a2b"), nightly),
     ),
+    (Run(List), [], RunList(None, plain)),
+    (Run(List), ["payments", ..options], RunList(Some("payments"), nightly)),
   ]
   for item in cases {
     let (command, args, expected) = item
@@ -490,6 +492,8 @@ test "each project and workspace command refuses what it does not know" {
     (Workspace(Show), ["a", "b"], UnexpectedArgument("b")),
     (Workspace(List), ["--port", "1"], UnknownOption("--port")),
     (Workspace(Show), ["--no-open"], UnknownOption("--no-open")),
+    (Run(List), ["a", "b"], UnexpectedArgument("b")),
+    (Run(List), ["--port", "1"], UnknownOption("--port")),
   ]
   for item in cases {
     assert_eq(refusal(item.0, item.1), Some(item.2))

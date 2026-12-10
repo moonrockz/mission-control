@@ -1,0 +1,67 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/delivery.parked_run/0.1.json",
+  "title": "delivery.parked_run record, version 0.1",
+  "description": "One parked run of a project: a branch whose pull request merged, a branch with no commit in the last 3 days, or an idle change on the base. The server did not read its commits, so the record has no kind, size or tasks. The object under the key \"delivery.parked_run\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "project",
+    "name",
+    "last_commit_at",
+    "reason"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project, such as urn:mc:proj:payments-a1b2c3d4.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "name": {
+      "description": "The branch name for a parked branch, or the change name for a change on the base.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "branch": {
+      "description": "The branch of the parked run. Absent for a change on the base with no branch.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "last_commit_at": {
+      "description": "The time of the last commit of the parked run, in RFC 3339 and UTC. The records come newest first.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "reason": {
+      "description": "Why the run is parked: merged when the branch is the head of a merged pull request of the same repository and has no open pull request, idle when it has no recent work.",
+      "type": "string",
+      "enum": [
+        "merged",
+        "idle"
+      ],
+      "x-since": "0.1.0"
+    },
+    "merged_pull_request": {
+      "description": "The number of the newest merged pull request of the branch. Present only for the reason merged.",
+      "type": "integer",
+      "minimum": 1,
+      "x-since": "0.1.0"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "reason": {
+            "const": "merged"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "branch",
+          "merged_pull_request"
+        ]
+      }
+    }
+  ]
+}
