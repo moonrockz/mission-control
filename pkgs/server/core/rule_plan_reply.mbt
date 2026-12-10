@@ -1241,15 +1241,20 @@ fn lookup_planned_rule_in(
 }
 
 ///|
+/// The points of a finding in a rule plan reply: zero for a rule of the merge
+/// itself, for a subject that is not a document and for a rule that scores
+/// nothing, and otherwise the points that a scorecard takes for the finding.
+/// These are the weight of the rule, or the points of an extension check when
+/// they are lower.
 fn finding_points_in(
   rule : @packs.PlannedRule,
-  subject : @okf.FindingSubject,
+  finding : @okf.Finding,
 ) -> @numerics.Decimal {
-  if @packs.is_merge_rule(rule.name) || is_non_document_subject(subject) {
+  if @packs.is_merge_rule(rule.name) || is_non_document_subject(finding.subject) {
     return @numerics.Decimal::zero()
   }
   if rule.active() && rule.weight.is_positive() {
-    rule.weight.to_decimal()
+    @scoring.points_of_finding(rule.weight, finding.points).to_decimal()
   } else {
     @numerics.Decimal::zero()
   }
@@ -2008,7 +2013,7 @@ fn record_scope_finding(
     evaluated_in,
     severity: rule_severity_to_wire(f.severity),
     message: f.message,
-    points: finding_points_in(planned, f.subject),
+    points: finding_points_in(planned, f),
   }
   match findings_by_rule.get(group_key) {
     Some(arr) => arr.push(wire_f)

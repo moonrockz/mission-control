@@ -23,6 +23,8 @@ pub fn default_grade_bands() -> ReadOnlyArray[GradeBand]
 
 pub fn members_of(ContainerRef, ArrayView[@view.ResourceView]) -> Array[@view.ResourceView]
 
+pub fn points_of_finding(@okf.Points, @okf.Points?) -> @okf.Points
+
 pub fn score_container(Rubric, ContainerRef, ArrayView[Scorecard], ArrayView[@okf.Finding], ArrayView[RuleProblem]) -> Scorecard raise ScoringError
 
 pub fn score_resource(@packs.RulePlan, @view.ResourceView, @text.DocumentText, ArrayView[@okf.Finding], ArrayView[@okf.RuleSelection]) -> Scorecard raise ScoringError

@@ -264,6 +264,35 @@ async test "Scoring rules: the scorecard reply has the points of each finding of
 }
 
 ///|
+async test "Findings of a rule: the rule plan reply has the points that the scorecard takes for each finding of an extension check" {
+  with_checks(
+    "checks-plan-points",
+    async fn(folder) {
+      checks_workspace(folder)
+      two_fix_bundle(folder, "notes")
+    },
+    async fn(app, workspace, _) {
+      let plan = expect_rule_plan(app, workspace, PolicyRoot)
+      let found : Array[Array[(String, String)]] = plan.rules
+        .iter()
+        .filter(rule => rule.name == "release-note-fix-has-ticket")
+        .map(rule => {
+          rule.findings
+          .iter()
+          .map(finding => (finding.message, "\{finding.points}"))
+          .collect()
+        })
+        .collect()
+      // The first finding has its 2 points, and the second has the weight of the rule, as
+      // in the scorecard of the document.
+      assert_eq(found, [
+        [("PAY-1042 is still open", "2"), ("the fix names no ticket", "8")],
+      ])
+    },
+  )
+}
+
+///|
 async test "Call port of an extension check: the count of a guest starts from zero for each bundle" {
   with_checks(
     "checks-count",

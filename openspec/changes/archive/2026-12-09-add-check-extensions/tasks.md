@@ -50,6 +50,7 @@ The record of the adversarial review of revision `3404a383` is in issue #106. A 
 - P3a, an `Issue` without points: task 3.1. Closure: a unit test in which the points of a finding of an extension check are in `Report::findings()`.
 - P3b, the order of a reply in a report: tasks 3.1 and 3.5. Closure: the law that each order of the finding objects of a reply gives an equal report.
 - P3c, control characters in a message: task 3.3. Closure: the reader refuses a reply whose message has a line break.
+- Found with the local demo, after the code review: the reply of `read_rule_plan` gave a finding of an extension check the weight of its rule as its points, and the scorecard gave it the points of the check. Closure: the server takes the points of a finding from one function of `moonrockz/okf/scoring` for the two replies. The test "Findings of a rule" of `pkgs/server/extension_checks_wbtest.mbt` fails without the correction, and "Findings now of a rule" of `app/rule-views` has the scenario "Points of a finding of an extension check".
 
 ## Workflow follow-up
 

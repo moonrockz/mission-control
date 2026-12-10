@@ -247,6 +247,10 @@ The server SHALL give for each rule the number of its findings in the scope now 
 - **WHEN** the bundle layer of `design` raises the weight of `requirement-scenario-limit` to 2, and the rule reports one requirement in the bundle `design`
 - **THEN** in the reply of the policy root, that finding has the bundle `design` as its scope of evaluation and 2 points
 
+#### Scenario: Points of a finding of an extension check
+- **WHEN** `release-note-fix-has-ticket` has the weight 8, and its extension check reports one finding with 2 points and one finding with no points
+- **THEN** the reply gives the first finding 2 points and the second finding 8 points, which are the points of these findings in the scorecard of the document
+
 ### Requirement: Findings of a rule outside the plan of the policy root
 WHILE the scope is the policy root, the server SHALL NOT give a finding of a rule that the plan of the policy root does not have. WHEN the scope is a bundle whose plan has that rule, the server SHALL give its findings in that bundle.
 

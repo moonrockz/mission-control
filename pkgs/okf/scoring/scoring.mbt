@@ -646,8 +646,13 @@ fn part_label(view : @view.ResourceView, part : @view.Part) -> String {
 /// The points of one finding of a scoring rule (PTS-1 of the change
 /// `add-check-extensions`): the weight of the rule, or the points that the
 /// check of the rule gave when these are lower. The weight is thus the most
-/// that one finding of a rule costs.
-fn points_of_finding(weight : @okf.Points, given : @okf.Points?) -> @okf.Points {
+/// that one finding of a rule costs. Each caller that shows the points of a
+/// finding uses this function, so a scorecard and a rule plan give one
+/// finding the same points.
+pub fn points_of_finding(
+  weight : @okf.Points,
+  given : @okf.Points?,
+) -> @okf.Points {
   match given {
     Some(points) if points < weight => points
     _ => weight

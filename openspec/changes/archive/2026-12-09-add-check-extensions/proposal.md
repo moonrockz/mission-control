@@ -54,6 +54,7 @@ Out of scope:
 - `okf/rule-packs`: the requirement "Checks of a rule with a part selector" states that the check `extension` reads a part; the sentences about the line of a finding move from "Part selectors of a rule" into the new requirement "Line of a finding on a part", which allows a line of the part from an extension check.
 - `okf/scoring`: the requirement "Scoring rules" gives a finding the lower of the points of its check and the weight of its rule.
 - `okf/validation`: the requirement "Findings" gets optional points, and the requirement "Finding order" gets the part, the hint and the points.
+- `app/rule-views`: the requirement "Findings now of a rule" gets a scenario for the points of a finding of an extension check, which are the points of the scorecard.
 
 ## Tracking
 
