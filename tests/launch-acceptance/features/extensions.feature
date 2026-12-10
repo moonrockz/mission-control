@@ -123,3 +123,356 @@ Feature: Extensions of the real command
     Then the resource view has no part
     And the one problem of the resource view is of the kind no outline and has "team-notes"
     And the one problem of the resource view is of the kind no outline and has "the program has no extension host"
+
+  # The classifier of an extension: the real command asks the real module of the example for
+  # the facts of each release note. The kb commands do not run on Windows yet, and only the
+  # native form has an extension host. The note 1.4 names a ticket, and the note 1.5 names
+  # none.
+  @unix @native_form
+  Scenario: Release notes with the classifier of the example in the native form
+    Given the environment variable "MISSION_CONTROL__EXTENSIONS__PROJECT" is "allow"
+    And the file "/notes/mission-control.toml" with the lines:
+      """
+      [kb]
+      use = ["./rules/notes.yaml"]
+
+      [kb.extensions.team-facts]
+      file = "extensions/team-facts.wasm"
+      """
+    And the module of the guest "team_facts" in the file "/notes/extensions/team-facts.wasm"
+    And the file "/notes/rules/notes.yaml" with the lines:
+      """
+      pack: team-notes
+      classify:
+        - name: release-note-fixes
+          in: { type: Release Note }
+          extension: team-facts
+      rules:
+        - name: note-needs-fix
+          severity: error
+          select: { type: Release Note }
+          parts: { of: { type: Fix }, min: 1 }
+      """
+    And the file "/notes/docs/index.md" with the lines:
+      """
+      ---
+      okf_version: "0.3"
+      title: Notes
+      description: Release notes
+      ---
+      * [Release 1.4](/releases/1.4.md) - Release 1.4
+      * [Release 1.5](/releases/1.5.md) - Release 1.5
+      """
+    And the file "/notes/docs/releases/1.4.md" with the lines:
+      """
+      ---
+      type: Release Note
+      title: Release 1.4
+      description: Release 1.4
+      ---
+      ## Fixes
+
+      PAY-1042 No crash on start.
+      """
+    And the file "/notes/docs/releases/1.5.md" with the lines:
+      """
+      ---
+      type: Release Note
+      title: Release 1.5
+      description: Release 1.5
+      ---
+      ## Fixes
+
+      Sometimes no crash on start.
+      """
+    When a user runs "mission-control kb validate docs --format jsonl" in "/notes"
+    Then the command exits with 1
+    And standard output has "note-needs-fix"
+    And standard output has "/releases/1.5.md"
+    And standard output does not have "/releases/1.4.md"
+    And standard output does not have "rego-classifier-failed"
+    And standard output does not have "extension-unavailable"
+    And standard output does not have "extension-stopped"
+
+  @unix @wasm_form
+  Scenario: Release notes with the classifier of the example in the wasm form
+    Given the environment variable "MISSION_CONTROL__EXTENSIONS__PROJECT" is "allow"
+    And the file "/notes/mission-control.toml" with the lines:
+      """
+      [kb]
+      use = ["./rules/notes.yaml"]
+
+      [kb.extensions.team-facts]
+      file = "extensions/team-facts.wasm"
+      """
+    And the module of the guest "team_facts" in the file "/notes/extensions/team-facts.wasm"
+    And the file "/notes/rules/notes.yaml" with the lines:
+      """
+      pack: team-notes
+      classify:
+        - name: release-note-fixes
+          in: { type: Release Note }
+          extension: team-facts
+      rules:
+        - name: note-needs-fix
+          severity: error
+          select: { type: Release Note }
+          parts: { of: { type: Fix }, min: 1 }
+      """
+    And the file "/notes/docs/index.md" with the lines:
+      """
+      ---
+      okf_version: "0.3"
+      title: Notes
+      description: Release notes
+      ---
+      * [Release 1.4](/releases/1.4.md) - Release 1.4
+      """
+    And the file "/notes/docs/releases/1.4.md" with the lines:
+      """
+      ---
+      type: Release Note
+      title: Release 1.4
+      description: Release 1.4
+      ---
+      ## Fixes
+
+      PAY-1042 No crash on start.
+      """
+    When a user runs "mission-control kb validate docs --format jsonl" in "/notes"
+    Then the command exits with 1
+    And standard output has "extension-unavailable"
+    And standard output has "the program has no extension host"
+    And standard output does not have "rego-classifier-failed"
+
+  # The check of an extension: the real command asks the real module of the example about
+  # the fixes of a release note. The first fix names the open ticket PAY-1042, which costs
+  # 2 points, and the second names no ticket, which costs the weight of the rule. The kb
+  # commands do not run on Windows yet, and only the native form has an extension host.
+  @unix @native_form
+  Scenario: Release note with the check of the example in the native form
+    Given the environment variable "MISSION_CONTROL__EXTENSIONS__PROJECT" is "allow"
+    And the file "/notes/mission-control.toml" with the lines:
+      """
+      [kb]
+      use = ["./rules/notes.yaml"]
+
+      [kb.extensions.team-checks]
+      file = "extensions/team-checks.wasm"
+      """
+    And the module of the guest "team_checks" in the file "/notes/extensions/team-checks.wasm"
+    And the file "/notes/rules/notes.yaml" with the lines:
+      """
+      pack: team-notes
+      classify:
+        - name: release-note-fixes
+          in: { type: Release Note }
+          match: { kind: paragraph }
+          assert: { type: Fix }
+      rules:
+        - name: release-note-fix-has-ticket
+          severity: warn
+          weight: "8"
+          select: { type: Release Note, part: { type: Fix } }
+          extension: team-checks
+      """
+    And the file "/notes/docs/index.md" with the lines:
+      """
+      ---
+      okf_version: "0.3"
+      title: Notes
+      description: Release notes
+      ---
+      * [Release 1.5](/releases/1.5.md) - Release 1.5
+      """
+    And the file "/notes/docs/releases/1.5.md" with the lines:
+      """
+      ---
+      type: Release Note
+      title: Release 1.5
+      description: Release 1.5
+      ---
+      ## Fixes
+
+      PAY-1042 No crash on start.
+
+      Faster start of the app.
+      """
+    When a user runs "mission-control kb validate docs --format jsonl" in "/notes"
+    Then the command exits with 0
+    And standard output has "release-note-fix-has-ticket"
+    And standard output has "PAY-1042 is still open"
+    And standard output has "Close the ticket or move the fix."
+    And standard output has "the fix names no ticket"
+    And standard output does not have "extension-unavailable"
+    And standard output does not have "extension-stopped"
+
+  @unix @wasm_form
+  Scenario: Release note with the check of the example in the wasm form
+    Given the environment variable "MISSION_CONTROL__EXTENSIONS__PROJECT" is "allow"
+    And the file "/notes/mission-control.toml" with the lines:
+      """
+      [kb]
+      use = ["./rules/notes.yaml"]
+
+      [kb.extensions.team-checks]
+      file = "extensions/team-checks.wasm"
+      """
+    And the module of the guest "team_checks" in the file "/notes/extensions/team-checks.wasm"
+    And the file "/notes/rules/notes.yaml" with the lines:
+      """
+      pack: team-notes
+      classify:
+        - name: release-note-fixes
+          in: { type: Release Note }
+          match: { kind: paragraph }
+          assert: { type: Fix }
+      rules:
+        - name: release-note-fix-has-ticket
+          severity: warn
+          weight: "8"
+          select: { type: Release Note, part: { type: Fix } }
+          extension: team-checks
+      """
+    And the file "/notes/docs/index.md" with the lines:
+      """
+      ---
+      okf_version: "0.3"
+      title: Notes
+      description: Release notes
+      ---
+      * [Release 1.5](/releases/1.5.md) - Release 1.5
+      """
+    And the file "/notes/docs/releases/1.5.md" with the lines:
+      """
+      ---
+      type: Release Note
+      title: Release 1.5
+      description: Release 1.5
+      ---
+      ## Fixes
+
+      PAY-1042 No crash on start.
+
+      Faster start of the app.
+      """
+    When a user runs "mission-control kb validate docs --format jsonl" in "/notes"
+    Then the command exits with 1
+    And standard output has "extension-unavailable"
+    And standard output has "the program has no extension host"
+    And standard output does not have "release-note-fix-has-ticket"
+    And standard output does not have "PAY-1042 is still open"
+    And standard output does not have "the fix names no ticket"
+
+  # The server of the real command gives the scorecard of the release note on each system.
+  # Each fix is a part with its own score: 100 minus the points of its finding.
+  @native_form
+  Scenario: Scorecard of a release note with the check of the example in the native form
+    Given the environment variable "MISSION_CONTROL__EXTENSIONS__PROJECT" is "allow"
+    And the project "/notes"
+    And the file "/notes/mission-control.toml" with the lines:
+      """
+      [kb]
+      use = ["./rules/notes.yaml"]
+
+      [kb.extensions.team-checks]
+      file = "extensions/team-checks.wasm"
+      """
+    And the module of the guest "team_checks" in the file "/notes/extensions/team-checks.wasm"
+    And the file "/notes/rules/notes.yaml" with the lines:
+      """
+      pack: team-notes
+      classify:
+        - name: release-note-fixes
+          in: { type: Release Note }
+          match: { kind: paragraph }
+          assert: { type: Fix }
+      rules:
+        - name: release-note-fix-has-ticket
+          severity: warn
+          weight: "8"
+          select: { type: Release Note, part: { type: Fix } }
+          extension: team-checks
+      """
+    And the file "/notes/docs/index.md" with the lines:
+      """
+      ---
+      okf_version: "0.3"
+      title: Notes
+      description: Release notes
+      ---
+      * [Release 1.5](/releases/1.5.md) - Release 1.5
+      """
+    And the file "/notes/docs/releases/1.5.md" with the lines:
+      """
+      ---
+      type: Release Note
+      title: Release 1.5
+      description: Release 1.5
+      ---
+      ## Fixes
+
+      PAY-1042 No crash on start.
+
+      Faster start of the app.
+      """
+    When the view "notes" connects
+    And the view "notes" reads the scorecard of "docs/releases/1.5.md" in the project "/notes"
+    Then the scorecard has parts with the scores "98, 92"
+    And the findings of the rule "release-note-fix-has-ticket" in the scorecard are "PAY-1042 is still open with 2 points; the fix names no ticket with 8 points"
+    And the scorecard has no rule problem
+
+  @wasm_form
+  Scenario: Scorecard of a release note with the check of the example in the wasm form
+    Given the environment variable "MISSION_CONTROL__EXTENSIONS__PROJECT" is "allow"
+    And the project "/notes"
+    And the file "/notes/mission-control.toml" with the lines:
+      """
+      [kb]
+      use = ["./rules/notes.yaml"]
+
+      [kb.extensions.team-checks]
+      file = "extensions/team-checks.wasm"
+      """
+    And the module of the guest "team_checks" in the file "/notes/extensions/team-checks.wasm"
+    And the file "/notes/rules/notes.yaml" with the lines:
+      """
+      pack: team-notes
+      classify:
+        - name: release-note-fixes
+          in: { type: Release Note }
+          match: { kind: paragraph }
+          assert: { type: Fix }
+      rules:
+        - name: release-note-fix-has-ticket
+          severity: warn
+          weight: "8"
+          select: { type: Release Note, part: { type: Fix } }
+          extension: team-checks
+      """
+    And the file "/notes/docs/index.md" with the lines:
+      """
+      ---
+      okf_version: "0.3"
+      title: Notes
+      description: Release notes
+      ---
+      * [Release 1.5](/releases/1.5.md) - Release 1.5
+      """
+    And the file "/notes/docs/releases/1.5.md" with the lines:
+      """
+      ---
+      type: Release Note
+      title: Release 1.5
+      description: Release 1.5
+      ---
+      ## Fixes
+
+      PAY-1042 No crash on start.
+
+      Faster start of the app.
+      """
+    When the view "notes" connects
+    And the view "notes" reads the scorecard of "docs/releases/1.5.md" in the project "/notes"
+    Then the scorecard has no finding of the rule "release-note-fix-has-ticket"
+    And a rule problem of the scorecard has "the program has no extension host"

@@ -14,25 +14,25 @@ test "DictionaryGraphOrigin round-trips and legacy JSON infers origin from graph
     assert_eq(decoded, origin)
   }
   let raw_intrinsic =
-    #|{"id":"urn:mc:dict:intrinsic","name":"Intrinsic","access":"read-only","origin_path":"intrinsic","concept_count":8}
+    #|{"id":"urn:mc:dict:intrinsic","name":"Intrinsic","access":"ReadOnly","origin_path":"intrinsic","concept_count":8}
   let legacy_intrinsic : @app.WireDictionaryGraph = @json.from_json(
     @json.parse(raw_intrinsic),
   )
   assert_eq(legacy_intrinsic.origin, Intrinsic)
   let raw_local =
-    #|{"id":"urn:mc:dict:local","name":"Local","access":"read-write","origin_path":".mission-control/dictionary","concept_count":0}
+    #|{"id":"urn:mc:dict:local","name":"Local","access":"ReadWrite","origin_path":".mission-control/dictionary","concept_count":0}
   let legacy_local : @app.WireDictionaryGraph = @json.from_json(
     @json.parse(raw_local),
   )
   assert_eq(legacy_local.origin, Local)
   let raw_mount =
-    #|{"id":"urn:mc:dict:mount:org","name":"org","access":"read-only","origin_path":"/org","concept_count":1}
+    #|{"id":"urn:mc:dict:mount:org","name":"org","access":"ReadOnly","origin_path":"/org","concept_count":1}
   let legacy_mount : @app.WireDictionaryGraph = @json.from_json(
     @json.parse(raw_mount),
   )
   assert_eq(legacy_mount.origin, Mount)
   let raw_bundle =
-    #|{"id":"urn:mc:src:kb-1","name":"kb/finance","access":"read-only","origin_path":"kb/finance","concept_count":1}
+    #|{"id":"urn:mc:src:kb-1","name":"kb/finance","access":"ReadOnly","origin_path":"kb/finance","concept_count":1}
   let legacy_bundle : @app.WireDictionaryGraph = @json.from_json(
     @json.parse(raw_bundle),
   )
@@ -56,7 +56,7 @@ test "SaveUiConfigRequest supports dictionary-only save and rejects empty save" 
   )
   assert_eq(decoded, dict_only)
   let raw_empty =
-    #|{"scope":"user"}
+    #|{"scope":"User"}
   let empty_ok : Bool = try {
     let _ : @app.SaveUiConfigRequest = @json.from_json(@json.parse(raw_empty))
     true
@@ -65,7 +65,7 @@ test "SaveUiConfigRequest supports dictionary-only save and rejects empty save" 
   }
   assert_false(empty_ok)
   let raw_legacy_ui =
-    #|{"nav_panel":"left-nav","source_kind":"default","scopes":[],"problems":[]}
+    #|{"nav_panel":"LeftNav","source_kind":"Default","scopes":[],"problems":[]}
   let legacy_ui : @app.WorkspaceUiConfig = @json.from_json(
     @json.parse(raw_legacy_ui),
   )

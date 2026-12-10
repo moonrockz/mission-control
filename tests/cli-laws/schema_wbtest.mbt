@@ -26,8 +26,9 @@ fn json_type(value : Json) -> String {
 
 ///|
 /// The problems of `value` against the subset of draft-07 that the record
-/// schemas use: `type`, `enum`, `minimum`, `required`, `properties` and
-/// `items`. Unknown object fields are allowed, as the contract says.
+/// schemas use: `type`, `const`, `enum`, `minimum`, `required`, `properties`,
+/// `minProperties`, `maxProperties`, `additionalProperties`, `oneOf`, `allOf`
+/// (`if`/`then`/`required`), and `items`.
 fn schema_problems(schema : Json, value : Json, at : String) -> Array[String] {
   let out = []
   guard schema is Object(s) else {
@@ -43,6 +44,9 @@ fn schema_problems(schema : Json, value : Json, at : String) -> Array[String] {
     }
     _ => ()
   }
+  if s.get("const") is Some(expected) && value != expected {
+    out.push("\{at}: \{value.stringify()} is not \{expected.stringify()}")
+  }
   if s.get("enum") is Some(Array(allowed)) && !allowed.contains(value) {
     out.push("\{at}: \{value.stringify()} is not in the enum")
   }
@@ -52,6 +56,14 @@ fn schema_problems(schema : Json, value : Json, at : String) -> Array[String] {
     out.push("\{at}: \{d} is less than \{min}")
   }
   if value is Object(fields) {
+    if s.get("minProperties") is Some(Number(min, ..)) &&
+      fields.length().to_double() < min {
+      out.push("\{at}: has fewer than \{min.to_int()} properties")
+    }
+    if s.get("maxProperties") is Some(Number(max, ..)) &&
+      fields.length().to_double() > max {
+      out.push("\{at}: has more than \{max.to_int()} properties")
+    }
     if s.get("required") is Some(Array(required)) {
       for key in required {
         if key is String(k) && !fields.contains(k) {
@@ -59,16 +71,32 @@ fn schema_problems(schema : Json, value : Json, at : String) -> Array[String] {
         }
       }
     }
-    let properties = match s.get("properties") {
-      Some(Object(p)) => p
-      _ => Map([])
+    match s.get("properties") {
+      Some(Object(properties)) =>
+        for key, item in fields {
+          match properties.get(key) {
+            Some(p) => out.append(schema_problems(p, item, "\{at}.\{key}"))
+            // The writer must not write a field that the schema does not declare.
+            None => out.push("\{at}: \{key} is not in the schema")
+          }
+        }
+      _ =>
+        if s.get("additionalProperties") is Some(False) {
+          for key, _ in fields {
+            out.push("\{at}: \{key} is not in the schema")
+          }
+        }
     }
-    for key, item in fields {
-      match properties.get(key) {
-        Some(p) => out.append(schema_problems(p, item, "\{at}.\{key}"))
-        // The writer must not write a field that the schema does not declare.
-        None => out.push("\{at}: \{key} is not in the schema")
+  }
+  if s.get("oneOf") is Some(Array(branches)) {
+    let mut matches = 0
+    for branch in branches {
+      if schema_problems(branch, value, at).is_empty() {
+        matches += 1
       }
+    }
+    if matches != 1 {
+      out.push("\{at}: matched \{matches} branches of oneOf, expected 1")
     }
   }
   // A rule of `allOf` with `if` and `then` adds the required keys of `then`
@@ -160,22 +188,39 @@ test "law: every written record matches the schema of its type" {
 }
 
 ///|
-test "the schema check finds a discovery limit without its kind" {
-  let schema = schema_of(WorkspaceSourceProblemType)
-  let wrong = @json.parse(
+test "the schema check enforces wrapper unions and refuses legacy discriminator forms" {
+  let problem_schema = schema_of(WorkspaceSourceProblemType)
+  let legacy_problem = @json.parse(
     (
-      #|{"workspace":"urn:mc:ws:payments-a1b2c3d4","kind":"discovery_limit_reached","strategy":"okf-scan","container":"workspace","limit":32}
+      #|{"workspace":"urn:mc:ws:payments-a1b2c3d4","kind":"discovery_limit_reached","strategy":"okf-scan","container":"workspace","limit":32,"limit_kind":"depth"}
     ),
   )
-  assert_eq(schema_problems(schema, wrong, "problem"), [
-    "problem: limit_kind is missing",
+  assert_false(
+    schema_problems(problem_schema, legacy_problem, "problem").is_empty(),
+  )
+  let missing_limit = @json.parse(
+    (
+      #|{"workspace":"urn:mc:ws:payments-a1b2c3d4","problem":{"DiscoveryLimitReached":{"strategy":"okf-scan","container":"Workspace"}}}
+    ),
+  )
+  assert_eq(schema_problems(problem_schema, missing_limit, "problem"), [
+    "problem.problem: matched 0 branches of oneOf, expected 1",
   ])
-  let other = @json.parse(
+  let valid_problem = @json.parse(
     (
-      #|{"workspace":"urn:mc:ws:payments-a1b2c3d4","kind":"config_too_large","origin":"/code/mission-control.toml"}
+      #|{"workspace":"urn:mc:ws:payments-a1b2c3d4","problem":{"ConfigTooLarge":{"origin":"/code/mission-control.toml"}}}
     ),
   )
-  assert_eq(schema_problems(schema, other, "problem"), [])
+  assert_eq(schema_problems(problem_schema, valid_problem, "problem"), [])
+  let workspace_schema = schema_of(WorkspaceType)
+  let legacy_position = @json.parse(
+    (
+      #|{"id":"urn:mc:ws:docs-89abcdef","project":"urn:mc:proj:docs-01234567","name":"docs","backend":"git","folder":"Present","position":{"kind":"on_line","line":"main","revision":"0123456789abcdef0123456789abcdef01234567"},"path":"/work/docs","default":true}
+    ),
+  )
+  assert_eq(schema_problems(workspace_schema, legacy_position, "workspace"), [
+    "workspace.position: matched 0 branches of oneOf, expected 1",
+  ])
 }
 
 ///|
@@ -193,7 +238,7 @@ test "the schema check finds a wrong field" {
 }
 
 ///|
-test "every workspace.source and workspace.source.problem variant matches its 0.2 schema" {
+test "every workspace.source and workspace.source.problem variant matches its 0.3 schema" {
   let ws_id = @app.WorkspaceId("urn:mc:ws:payments-a1b2c3d4")
   let src_id = @app.SourceId("urn:mc:src:openspec-a1b2c3d4")
   let name = @app.SourceName("shared")

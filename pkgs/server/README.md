@@ -271,4 +271,11 @@ legacy = false             # default: true
   the secret, so write it only to the private file of the instance.
 - `of_text` raises `Damaged` or `NewerFormat`. These errors never contain a text
   from the file, because that text can be the secret.
-- `server.json` and `projects.toml` have the same rule for the format number: a whole number of 1 or more. A number above 1 raises `NewerFormat`. A number above 2147483647 has the value 2147483647 in the error.
+- `to_text` writes format 2, where the record is a wrapper object:
+  `{"format":2,"record":{"Running":{"port":...,"version":...,"secret":...}}}` or
+  `{"format":2,"record":{"Failed":{"at":...,"failure":{"PortInUse":...}}}}`.
+- `of_text` also reads format 1, which older versions wrote, with a `"state"`
+  field and flat fields. After an upgrade, this version can still find
+  and stop a server that an older version started. Each format reads only its
+  own layout.
+- `server.json` and `projects.toml` have the same rule for the format number: a whole number of 1 or more. A number above the newest known format (2 for `server.json`, 1 for `projects.toml`) raises `NewerFormat`. A number above 2147483647 has the value 2147483647 in the error.

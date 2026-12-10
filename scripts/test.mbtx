@@ -19,7 +19,8 @@ import {
 /// Packages declare target restrictions in their `moon.pkg`.
 ///
 /// It does not run `tests/launch-acceptance`. `mise run test:launch` builds the programs
-/// that this package needs, and runs it.
+/// that this package needs, and runs it. It does not run `tests/extension-kits-acceptance`.
+/// `mise run test:extension-kits` builds the modules that this package needs, and runs it.
 
 ///|
 /// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
@@ -208,7 +209,9 @@ fn supports(config : String, target : Backend) -> Bool {
 
 ///|
 /// The packages that another task runs.
-let other_tasks : Array[String] = ["tests/launch-acceptance"]
+let other_tasks : Array[String] = [
+  "tests/launch-acceptance", "tests/extension-kits-acceptance",
+]
 
 ///|
 /// Find each package once, including newly added and internal packages.

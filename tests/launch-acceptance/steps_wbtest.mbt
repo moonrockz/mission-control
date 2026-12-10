@@ -68,7 +68,64 @@ fn no_outline_reason(reply : @app.ResourceViewReply) -> String raise {
 }
 
 ///|
-/// The extensions of a project, and the resource view that a structure provider gives.
+/// The last scorecard of the scenario.
+fn Place::the_scorecard(self : Place) -> @app.ScorecardReply raise {
+  guard self.scorecard is Some(reply) else { fail("no view read a scorecard") }
+  reply
+}
+
+///|
+/// The score of each entry of a scorecard, such as `98, 92`.
+fn scores_text(reply : @app.ScorecardReply) -> String {
+  reply.entries
+  .iter()
+  .map(entry => {
+    match entry.outcome {
+      Scored(score~, ..) => "\{score}"
+      Unscored => "unscored"
+    }
+  })
+  .collect()
+  .join(", ")
+}
+
+///|
+/// The findings of a rule in the entries of a scorecard, such as
+/// `PAY-1042 is still open with 2 points; the fix names no ticket with 8 points`.
+fn rule_findings_text(reply : @app.ScorecardReply, rule : String) -> String {
+  let found = []
+  for entry in reply.entries {
+    for finding in entry.findings {
+      if finding.rule == rule {
+        found.push("\{finding.message} with \{finding.points} points")
+      }
+    }
+  }
+  found.join("; ")
+}
+
+///|
+/// The workspace of a project that is no repository: it has one workspace, which is the
+/// folder.
+fn Place::workspace_of(
+  self : Place,
+  view : View,
+  project : String,
+) -> @app.WorkspaceRef raise {
+  let folder = self.path(project)
+  guard view.projects is Some(projects) &&
+    projects.iter().find_first(found => found.path == folder) is Some(found) else {
+    fail("the view does not list \{folder}")
+  }
+  {
+    project: found.id,
+    workspace: @core.workspace_id_of(@core.FolderPath(found.path, platform())),
+  }
+}
+
+///|
+/// The extensions of a project: the resource view that a structure provider gives, and the
+/// scorecard with the findings of an extension check.
 fn extension_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
   setup.given2("the module of the guest {string} in the file {string}", (
     guest : String,
@@ -88,19 +145,7 @@ fn extension_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
     (name : String, path : String, project : String) => {
       world.step(place => {
         let view = place.views[name]
-        let folder = place.path(project)
-        guard view.projects is Some(projects) &&
-          projects.iter().find_first(found => found.path == folder)
-          is Some(found) else {
-          fail("the view does not list \{folder}")
-        }
-        // A folder that is no repository has one workspace, which is the folder.
-        let workspace : @app.WorkspaceRef = {
-          project: found.id,
-          workspace: @core.workspace_id_of(
-            @core.FolderPath(found.path, platform()),
-          ),
-        }
+        let workspace = place.workspace_of(view, project)
         let request : @app.ReadResourceView = { workspace, path, }
         place.resource_view = Some(
           @json.from_json(
@@ -134,6 +179,78 @@ fn extension_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
       })
     },
   )
+  setup.when3(
+    "the view {string} reads the scorecard of {string} in the project {string}",
+    (name : String, path : String, project : String) => {
+      world.step(place => {
+        let view = place.views[name]
+        let workspace = place.workspace_of(view, project)
+        let request : @app.ReadScorecardRequest = {
+          workspace,
+          target: Document(path~),
+        }
+        place.scorecard = Some(
+          @json.from_json(
+            view.ask(@app.read_scorecard.name(), request.to_json()),
+          ),
+        )
+      })
+    },
+  )
+  setup.then1("the scorecard has parts with the scores {string}", (
+    scores : String,
+  ) => {
+    world.step(place => {
+      @expect.expect(scores_text(place.the_scorecard())).to_equal(scores)
+    })
+  })
+  setup.then2(
+    "the findings of the rule {string} in the scorecard are {string}",
+    (rule : String, findings : String) => {
+      world.step(place => {
+        @expect.expect(rule_findings_text(place.the_scorecard(), rule)).to_equal(
+          findings,
+        )
+      })
+    },
+  )
+  setup.then1("the scorecard has no finding of the rule {string}", (
+    rule : String,
+  ) => {
+    world.step(place => {
+      let card = place.the_scorecard()
+      // The findings of the document itself, and then the findings of its parts.
+      let of_document = card.findings
+        .iter()
+        .filter(finding => finding.rule == rule)
+        .map(finding => finding.message)
+        .collect()
+      @expect.expect((of_document, rule_findings_text(card, rule))).to_equal(
+        ([], ""),
+      )
+    })
+  })
+  setup.then0("the scorecard has no rule problem", () => {
+    world.step(place => {
+      @expect.expect(
+        place.the_scorecard().rule_problems
+        .iter()
+        .map(problem => problem.message)
+        .collect(),
+      ).to_equal([])
+    })
+  })
+  setup.then1("a rule problem of the scorecard has {string}", (text : String) => {
+    world.step(place => {
+      let messages = place.the_scorecard().rule_problems
+        .iter()
+        .map(problem => problem.message)
+        .collect()
+      @expect.expect(
+        (messages, messages.any(message => message.contains(text))),
+      ).to_equal((messages, true))
+    })
+  })
 }
 
 ///|

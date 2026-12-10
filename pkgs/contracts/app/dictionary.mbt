@@ -120,8 +120,17 @@ pub fn DictionaryTermKind::wire_name(self : DictionaryTermKind) -> String {
 }
 
 ///|
+fn DictionaryTermKind::json_name(self : DictionaryTermKind) -> String {
+  match self {
+    Concept => "Concept"
+    Class => "Class"
+    Property => "Property"
+  }
+}
+
+///|
 pub impl ToJson for DictionaryTermKind with fn to_json(self) {
-  Json::string(self.wire_name())
+  Json::string(self.json_name())
 }
 
 ///|
@@ -130,7 +139,7 @@ pub impl @json.FromJson for DictionaryTermKind with fn from_json(json, path) {
     json,
     path,
     [Concept, Class, Property],
-    DictionaryTermKind::wire_name,
+    DictionaryTermKind::json_name,
   )
 }
 

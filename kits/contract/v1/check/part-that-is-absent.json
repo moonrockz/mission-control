@@ -1,0 +1,127 @@
+{
+  "document": "---\ntype: Release Note\n---\n## Fixes\n\nPAY-1042 No crash on start.\n\nFaster start of the app.\n",
+  "request": {
+    "rule": "release-note-fix-has-ticket",
+    "view": {
+      "lines": [
+        {
+          "end": 3,
+          "number": 1,
+          "start": 0,
+          "text": "---"
+        },
+        {
+          "end": 22,
+          "number": 2,
+          "start": 4,
+          "text": "type: Release Note"
+        },
+        {
+          "end": 26,
+          "number": 3,
+          "start": 23,
+          "text": "---"
+        },
+        {
+          "end": 35,
+          "number": 4,
+          "part": "0",
+          "start": 27,
+          "text": "## Fixes"
+        },
+        {
+          "end": 36,
+          "number": 5,
+          "part": "0",
+          "start": 36,
+          "text": ""
+        },
+        {
+          "end": 64,
+          "number": 6,
+          "part": "0.0",
+          "start": 37,
+          "text": "PAY-1042 No crash on start."
+        },
+        {
+          "end": 65,
+          "number": 7,
+          "part": "0",
+          "start": 65,
+          "text": ""
+        },
+        {
+          "end": 90,
+          "number": 8,
+          "part": "0.1",
+          "start": 66,
+          "text": "Faster start of the app."
+        }
+      ],
+      "parts": [
+        {
+          "end": 91,
+          "facts": {},
+          "first_line": 4,
+          "key": "0",
+          "kind": "section",
+          "last_line": 8,
+          "level": 2,
+          "start": 27,
+          "title": "Fixes"
+        },
+        {
+          "end": 64,
+          "facts": {
+            "type": [
+              "Fix"
+            ]
+          },
+          "first_line": 6,
+          "key": "0.0",
+          "kind": "paragraph",
+          "last_line": 6,
+          "parent": "0",
+          "start": 37
+        },
+        {
+          "end": 90,
+          "facts": {
+            "type": [
+              "Fix"
+            ]
+          },
+          "first_line": 8,
+          "key": "0.1",
+          "kind": "paragraph",
+          "last_line": 8,
+          "parent": "0",
+          "start": 66
+        }
+      ],
+      "ranges": [],
+      "resource": {
+        "facts": {
+          "type": [
+            "Release Note"
+          ]
+        }
+      }
+    },
+    "targets": [
+      "0.0",
+      "0.1"
+    ]
+  },
+  "reply": {
+    "findings": [
+      {
+        "part": "9",
+        "message": "m"
+      }
+    ]
+  },
+  "expected": {
+    "Error": "the finding object at index 0 is not valid: the value of `part` is `9`, and the outline has no such part"
+  }
+}

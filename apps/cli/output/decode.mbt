@@ -360,7 +360,29 @@ fn Fields::folder_state(
 ) -> @app.FolderState raise LineError {
   let text = self.text(key)
   @json.from_json(Json::string(text)) catch {
-    _ => raise self.fail(key, "`\{text}` is not present or missing")
+    _ => raise self.fail(key, "`\{text}` is not Present or Missing")
+  }
+}
+
+///|
+fn Fields::source_role(
+  self : Fields,
+  key : String,
+) -> @app.SourceRole raise LineError {
+  let text = self.text(key)
+  @json.from_json(Json::string(text)) catch {
+    _ => raise self.fail(key, "`\{text}` is not a source role")
+  }
+}
+
+///|
+fn Fields::source_access(
+  self : Fields,
+  key : String,
+) -> @app.SourceAccess raise LineError {
+  let text = self.text(key)
+  @json.from_json(Json::string(text)) catch {
+    _ => raise self.fail(key, "`\{text}` is not a source access")
   }
 }
 
@@ -375,14 +397,6 @@ fn Fields::time_of(
   }
   @app.UnixMillis(instant.millis()) catch {
     _ => raise self.fail(key, "`\{text}` is before 1970")
-  }
-}
-
-///|
-fn Fields::config_origin(self : Fields) -> @app.ConfigOrigin raise LineError {
-  let text = self.text("origin")
-  @app.ConfigOrigin::ConfigOrigin(text) catch {
-    _ => raise self.fail("origin", "`\{text}` is not a config origin")
   }
 }
 
@@ -540,8 +554,6 @@ fn Fields::delivery_run(self : Fields) -> DeliveryRunRecord raise LineError {
   }
   { project, run, pull_requests, }
 }
-
-///|
 
 ///|
 fn Fields::product_charter(self : Fields) -> @app.CharterStatus raise LineError {
@@ -894,19 +906,8 @@ fn decode_record(
             _ =>
               raise f.fail("adapter", "`\{adapter_text}` is not an adapter ID")
           }
-          let role_text = f.text("role")
-          let role : @app.SourceRole = match
-            @app.SourceRole::of_wire_name(role_text) {
-            Some(r) => r
-            None => raise f.fail("role", "`\{role_text}` is not a source role")
-          }
-          let access_text = f.text("access")
-          let access : @app.SourceAccess = match
-            @app.SourceAccess::of_wire_name(access_text) {
-            Some(a) => a
-            None =>
-              raise f.fail("access", "`\{access_text}` is not a source access")
-          }
+          let role = f.source_role("role")
+          let access = f.source_access("access")
           let location : @app.InTreeLocation = match fields.get("location") {
             Some(json) =>
               @json.from_json(json) catch {
@@ -957,10 +958,11 @@ fn decode_record(
             let role : @app.SourceRole? = match f.text_opt("role") {
               None => None
               Some(r) =>
-                match @app.SourceRole::of_wire_name(r) {
-                  Some(v) => Some(v)
-                  None => raise f.fail("role", "`\{r}` is not a source role")
-                }
+                Some(
+                  @json.from_json(Json::string(r)) catch {
+                    _ => raise f.fail("role", "`\{r}` is not a source role")
+                  },
+                )
             }
             let reason : @app.MountRefusalReason = match fields.get("refusal") {
               Some(json) =>
@@ -987,23 +989,8 @@ fn decode_record(
               _ =>
                 raise f.fail("mount_kind", "`\{kind_text}` is not a mount kind")
             }
-            let role_text = f.text("role")
-            let role : @app.SourceRole = match
-              @app.SourceRole::of_wire_name(role_text) {
-              Some(r) => r
-              None =>
-                raise f.fail("role", "`\{role_text}` is not a source role")
-            }
-            let access_text = f.text("access")
-            let access : @app.SourceAccess = match
-              @app.SourceAccess::of_wire_name(access_text) {
-              Some(a) => a
-              None =>
-                raise f.fail(
-                  "access",
-                  "`\{access_text}` is not a source access",
-                )
-            }
+            let role = f.source_role("role")
+            let access = f.source_access("access")
             let status : @app.ResolvedMountStatus = match status_text {
               "available" => Available
               "missing" => Missing
@@ -1037,13 +1024,7 @@ fn decode_record(
             other =>
               raise f.fail("bundle_kind", "`\{other}` is not okf or folder")
           }
-          let access_text = f.text("access")
-          let access : @app.SourceAccess = match
-            @app.SourceAccess::of_wire_name(access_text) {
-            Some(a) => a
-            None =>
-              raise f.fail("access", "`\{access_text}` is not a source access")
-          }
+          let access = f.source_access("access")
           let location : @app.BundleLocation = match fields.get("location") {
             Some(json) =>
               @json.from_json(json) catch {
@@ -1081,54 +1062,12 @@ fn decode_record(
     }
     WorkspaceSourceProblemType => {
       let workspace = f.workspace_id("workspace", f.text("workspace"))
-      let problem : @app.SourceProblem = match f.text("kind") {
-        "config_read_failed" =>
-          ConfigReadFailed(origin=f.config_origin(), reason=f.text("reason"))
-        "config_parse_failed" =>
-          ConfigParseFailed(origin=f.config_origin(), reason=f.text("reason"))
-        "config_too_large" => ConfigTooLarge(origin=f.config_origin())
-        "invalid_mount_name" => {
-          let rule : @app.SourceNameRule = @json.from_json(
-            Json::string(f.text("rule")),
-          ) catch {
-            _ => raise f.fail("rule", "is not a source name rule")
+      let problem : @app.SourceProblem = match fields.get("problem") {
+        Some(json) =>
+          @json.from_json(json) catch {
+            _ => raise f.fail("problem", "is not a source problem")
           }
-          InvalidMountName(origin=f.config_origin(), name=f.text("name"), rule~)
-        }
-        "invalid_bundle_entry" =>
-          InvalidBundleEntry(
-            origin=f.config_origin(),
-            name=f.text("name"),
-            reason=f.text("reason"),
-          )
-        "invalid_discovery_setting" =>
-          InvalidDiscoverySetting(
-            origin=f.config_origin(),
-            key=f.text("key"),
-            reason=f.text("reason"),
-          )
-        "discovery_limit_reached" => {
-          let kind = f.text("limit_kind")
-          guard @app.DiscoveryLimit::of_kind(kind, f.int("limit"))
-            is Some(limit) else {
-            raise f.fail(
-              "limit_kind",
-              "`\{kind}` is not folders, depth or names",
-            )
-          }
-          DiscoveryLimitReached(
-            strategy=f.strategy_id("strategy", f.text("strategy")),
-            container=f.bundle_container("container"),
-            limit~,
-          )
-        }
-        "discovery_scope_unreadable" =>
-          DiscoveryScopeUnreadable(
-            strategy=f.strategy_id("strategy", f.text("strategy")),
-            container=f.bundle_container("container"),
-            reason=f.text("reason"),
-          )
-        other => raise f.fail("kind", "`\{other}` is not a source problem kind")
+        None => raise f.fail("problem", "is missing")
       }
       WorkspaceSourceProblem({ workspace, problem, })
     }

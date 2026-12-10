@@ -626,8 +626,9 @@ fn render_go_template(
 }
 
 ///|
-// ---- OPA JSON AST serialization for rego.parse_module ----
-
+/// Serializes an AST term into the OPA Rego AST JSON format (`{"type": ...,
+/// "value": ...}`) required by `rego.parse_module`. External format: OPA Rego
+/// AST JSON.
 fn ast_term_to_json_value(term : @ast.Term) -> @value.Value raise BuiltinError {
   match term.kind() {
     Null =>

@@ -3,10 +3,35 @@ let workspace_urn_prefix : String = "urn:mc:ws:"
 
 ///|
 /// Raised when a text is not a workspace URN identifier.
-#derive(Eq, Debug, ToJson, FromJson)
+#derive(Eq, Debug)
 pub(all) suberror WorkspaceIdError {
   /// The text, and the first rule that it breaks.
   InvalidWorkspaceId(text~ : String, rule~ : UrnRule)
+}
+
+///|
+pub impl ToJson for WorkspaceIdError with fn to_json(self) {
+  match self {
+    InvalidWorkspaceId(text~, rule~) =>
+      union_variant(
+        "InvalidWorkspaceId",
+        Json::object({ "text": Json::string(text), "rule": rule.to_json() }),
+      )
+  }
+}
+
+///|
+pub impl @json.FromJson for WorkspaceIdError with fn from_json(json, path) {
+  let (ctor, payload) = expect_union_object(json, path)
+  let inner = path.add_key(ctor)
+  match ctor {
+    "InvalidWorkspaceId" =>
+      InvalidWorkspaceId(
+        text=required_field(payload, inner, "text"),
+        rule=required_field(payload, inner, "rule"),
+      )
+    other => raise inner.error("\"\{other}\" is not InvalidWorkspaceId")
+  }
 }
 
 ///|
@@ -79,9 +104,9 @@ pub(all) enum BackendIdRule {
 ///|
 fn BackendIdRule::json_name(self : BackendIdRule) -> String {
   match self {
-    Length => "length"
-    FirstCharacter => "first_character"
-    Characters => "characters"
+    Length => "Length"
+    FirstCharacter => "FirstCharacter"
+    Characters => "Characters"
   }
 }
 
@@ -102,10 +127,35 @@ pub impl @json.FromJson for BackendIdRule with fn from_json(json, path) {
 
 ///|
 /// Raised when a text is not a VCS backend identifier.
-#derive(Eq, Debug, ToJson, FromJson)
+#derive(Eq, Debug)
 pub(all) suberror BackendIdError {
   /// The text, and the first rule that it breaks.
   InvalidBackendId(text~ : String, rule~ : BackendIdRule)
+}
+
+///|
+pub impl ToJson for BackendIdError with fn to_json(self) {
+  match self {
+    InvalidBackendId(text~, rule~) =>
+      union_variant(
+        "InvalidBackendId",
+        Json::object({ "text": Json::string(text), "rule": rule.to_json() }),
+      )
+  }
+}
+
+///|
+pub impl @json.FromJson for BackendIdError with fn from_json(json, path) {
+  let (ctor, payload) = expect_union_object(json, path)
+  let inner = path.add_key(ctor)
+  match ctor {
+    "InvalidBackendId" =>
+      InvalidBackendId(
+        text=required_field(payload, inner, "text"),
+        rule=required_field(payload, inner, "rule"),
+      )
+    other => raise inner.error("\"\{other}\" is not InvalidBackendId")
+  }
 }
 
 ///|
@@ -178,10 +228,35 @@ pub impl @json.FromJson for BackendId with fn from_json(json, path) {
 
 ///|
 /// Raised when a text is not a valid workspace name.
-#derive(Eq, Debug, ToJson, FromJson)
+#derive(Eq, Debug)
 pub(all) suberror WorkspaceNameError {
   /// The text, and the first rule that it breaks.
   InvalidWorkspaceName(text~ : String, rule~ : SingleLineRule)
+}
+
+///|
+pub impl ToJson for WorkspaceNameError with fn to_json(self) {
+  match self {
+    InvalidWorkspaceName(text~, rule~) =>
+      union_variant(
+        "InvalidWorkspaceName",
+        Json::object({ "text": Json::string(text), "rule": rule.to_json() }),
+      )
+  }
+}
+
+///|
+pub impl @json.FromJson for WorkspaceNameError with fn from_json(json, path) {
+  let (ctor, payload) = expect_union_object(json, path)
+  let inner = path.add_key(ctor)
+  match ctor {
+    "InvalidWorkspaceName" =>
+      InvalidWorkspaceName(
+        text=required_field(payload, inner, "text"),
+        rule=required_field(payload, inner, "rule"),
+      )
+    other => raise inner.error("\"\{other}\" is not InvalidWorkspaceName")
+  }
 }
 
 ///|
@@ -247,9 +322,9 @@ pub(all) enum LineNameRule {
 ///|
 fn LineNameRule::json_name(self : LineNameRule) -> String {
   match self {
-    Empty => "empty"
-    TooLong => "too_long"
-    WhitespaceOrControl => "whitespace_or_control"
+    Empty => "Empty"
+    TooLong => "TooLong"
+    WhitespaceOrControl => "WhitespaceOrControl"
   }
 }
 
@@ -270,10 +345,35 @@ pub impl @json.FromJson for LineNameRule with fn from_json(json, path) {
 
 ///|
 /// Raised when a text is not a valid VCS line name.
-#derive(Eq, Debug, ToJson, FromJson)
+#derive(Eq, Debug)
 pub(all) suberror LineNameError {
   /// The text, and the first rule that it breaks.
   InvalidLineName(text~ : String, rule~ : LineNameRule)
+}
+
+///|
+pub impl ToJson for LineNameError with fn to_json(self) {
+  match self {
+    InvalidLineName(text~, rule~) =>
+      union_variant(
+        "InvalidLineName",
+        Json::object({ "text": Json::string(text), "rule": rule.to_json() }),
+      )
+  }
+}
+
+///|
+pub impl @json.FromJson for LineNameError with fn from_json(json, path) {
+  let (ctor, payload) = expect_union_object(json, path)
+  let inner = path.add_key(ctor)
+  match ctor {
+    "InvalidLineName" =>
+      InvalidLineName(
+        text=required_field(payload, inner, "text"),
+        rule=required_field(payload, inner, "rule"),
+      )
+    other => raise inner.error("\"\{other}\" is not InvalidLineName")
+  }
 }
 
 ///|
@@ -349,8 +449,8 @@ pub(all) enum RevisionIdRule {
 ///|
 fn RevisionIdRule::json_name(self : RevisionIdRule) -> String {
   match self {
-    Length => "length"
-    Characters => "characters"
+    Length => "Length"
+    Characters => "Characters"
   }
 }
 
@@ -366,10 +466,35 @@ pub impl @json.FromJson for RevisionIdRule with fn from_json(json, path) {
 
 ///|
 /// Raised when a text is not a VCS revision identifier.
-#derive(Eq, Debug, ToJson, FromJson)
+#derive(Eq, Debug)
 pub(all) suberror RevisionIdError {
   /// The text, and the first rule that it breaks.
   InvalidRevisionId(text~ : String, rule~ : RevisionIdRule)
+}
+
+///|
+pub impl ToJson for RevisionIdError with fn to_json(self) {
+  match self {
+    InvalidRevisionId(text~, rule~) =>
+      union_variant(
+        "InvalidRevisionId",
+        Json::object({ "text": Json::string(text), "rule": rule.to_json() }),
+      )
+  }
+}
+
+///|
+pub impl @json.FromJson for RevisionIdError with fn from_json(json, path) {
+  let (ctor, payload) = expect_union_object(json, path)
+  let inner = path.add_key(ctor)
+  match ctor {
+    "InvalidRevisionId" =>
+      InvalidRevisionId(
+        text=required_field(payload, inner, "text"),
+        rule=required_field(payload, inner, "rule"),
+      )
+    other => raise inner.error("\"\{other}\" is not InvalidRevisionId")
+  }
 }
 
 ///|
@@ -447,41 +572,46 @@ pub(all) enum Position {
 ///|
 pub impl ToJson for Position with fn to_json(self) {
   match self {
-    Unversioned => Json::object({ "kind": Json::string("unversioned") })
+    Unversioned => Json::string("Unversioned")
     Unborn(line~) =>
-      Json::object({ "kind": Json::string("unborn"), "line": line.to_json() })
+      union_variant("Unborn", Json::object({ "line": line.to_json() }))
     OnLine(line~, revision~) =>
-      Json::object({
-        "kind": Json::string("on_line"),
-        "line": line.to_json(),
-        "revision": revision.to_json(),
-      })
+      union_variant(
+        "OnLine",
+        Json::object({ "line": line.to_json(), "revision": revision.to_json() }),
+      )
     Detached(revision~) =>
-      Json::object({
-        "kind": Json::string("detached"),
-        "revision": revision.to_json(),
-      })
+      union_variant(
+        "Detached",
+        Json::object({ "revision": revision.to_json() }),
+      )
   }
 }
 
 ///|
 pub impl @json.FromJson for Position with fn from_json(json, path) {
-  let kind : String = required_field(json, path, "kind")
-  match kind {
-    "unversioned" => Unversioned
-    "unborn" => Unborn(line=required_field(json, path, "line"))
-    "on_line" =>
-      OnLine(
-        line=required_field(json, path, "line"),
-        revision=required_field(json, path, "revision"),
-      )
-    "detached" => Detached(revision=required_field(json, path, "revision"))
-    _ =>
-      raise path
-        .add_key("kind")
-        .error(
-          "\"\{kind}\" is not one of: unversioned, unborn, on_line, detached",
-        )
+  match json {
+    String("Unversioned") => Unversioned
+    String(other) => raise path.error("\"\{other}\" is not Unversioned")
+    Object(_) => {
+      let (ctor, payload) = expect_union_object(json, path)
+      let inner = path.add_key(ctor)
+      match ctor {
+        "Unborn" => Unborn(line=required_field(payload, inner, "line"))
+        "OnLine" =>
+          OnLine(
+            line=required_field(payload, inner, "line"),
+            revision=required_field(payload, inner, "revision"),
+          )
+        "Detached" =>
+          Detached(revision=required_field(payload, inner, "revision"))
+        other =>
+          raise inner.error(
+            "\"\{other}\" is not one of: Unborn, OnLine, Detached",
+          )
+      }
+    }
+    _ => raise path.error("expected a Position string or wrapper object")
   }
 }
 
@@ -514,7 +644,7 @@ pub impl @json.FromJson for Workspace with fn from_json(json, path) {
 
 ///|
 /// Raised when constructing a `WorkspaceSet` breaks one of its invariants.
-#derive(Eq, Debug, ToJson, FromJson)
+#derive(Eq, Debug)
 pub(all) suberror WorkspaceSetError {
   /// The workspace list is empty.
   NoWorkspace
@@ -522,6 +652,39 @@ pub(all) suberror WorkspaceSetError {
   DuplicateWorkspace(WorkspaceId)
   /// The default workspace ID is not a member of the set.
   DefaultNotMember(WorkspaceId)
+}
+
+///|
+pub impl ToJson for WorkspaceSetError with fn to_json(self) {
+  match self {
+    NoWorkspace => Json::string("NoWorkspace")
+    DuplicateWorkspace(id) => union_variant("DuplicateWorkspace", id.to_json())
+    DefaultNotMember(id) => union_variant("DefaultNotMember", id.to_json())
+  }
+}
+
+///|
+pub impl @json.FromJson for WorkspaceSetError with fn from_json(json, path) {
+  match json {
+    String("NoWorkspace") => NoWorkspace
+    String(other) => raise path.error("\"\{other}\" is not NoWorkspace")
+    Object(_) => {
+      let (ctor, payload) = expect_union_object(json, path)
+      let inner = path.add_key(ctor)
+      match ctor {
+        "DuplicateWorkspace" =>
+          DuplicateWorkspace(@json.from_json(payload, path=inner))
+        "DefaultNotMember" =>
+          DefaultNotMember(@json.from_json(payload, path=inner))
+        other =>
+          raise inner.error(
+            "\"\{other}\" is not one of: DuplicateWorkspace, DefaultNotMember",
+          )
+      }
+    }
+    _ =>
+      raise path.error("expected a WorkspaceSetError string or wrapper object")
+  }
 }
 
 ///|
@@ -664,38 +827,40 @@ pub(all) enum UnavailableReason {
 ///|
 pub impl ToJson for UnavailableReason with fn to_json(self) {
   match self {
-    StoreMissing => Json::object({ "kind": Json::string("store_missing") })
+    StoreMissing => Json::string("StoreMissing")
     BackendNotKnown(backend) =>
-      Json::object({
-        "kind": Json::string("backend_not_known"),
-        "backend": backend.to_json(),
-      })
-    ToolMissing => Json::object({ "kind": Json::string("tool_missing") })
-    TimedOut => Json::object({ "kind": Json::string("timed_out") })
-    Failed(message) =>
-      Json::object({
-        "kind": Json::string("failed"),
-        "message": Json::string(message),
-      })
+      union_variant("BackendNotKnown", backend.to_json())
+    ToolMissing => Json::string("ToolMissing")
+    TimedOut => Json::string("TimedOut")
+    Failed(message) => union_variant("Failed", Json::string(message))
   }
 }
 
 ///|
 pub impl @json.FromJson for UnavailableReason with fn from_json(json, path) {
-  let kind : String = required_field(json, path, "kind")
-  match kind {
-    "store_missing" => StoreMissing
-    "backend_not_known" =>
-      BackendNotKnown(required_field(json, path, "backend"))
-    "tool_missing" => ToolMissing
-    "timed_out" => TimedOut
-    "failed" => Failed(required_field(json, path, "message"))
+  match json {
+    String("StoreMissing") => StoreMissing
+    String("ToolMissing") => ToolMissing
+    String("TimedOut") => TimedOut
+    String(other) =>
+      raise path.error(
+        "\"\{other}\" is not one of: StoreMissing, ToolMissing, TimedOut",
+      )
+    Object(_) => {
+      let (ctor, payload) = expect_union_object(json, path)
+      let inner = path.add_key(ctor)
+      match ctor {
+        "BackendNotKnown" =>
+          BackendNotKnown(@json.from_json(payload, path=inner))
+        "Failed" => Failed(@json.from_json(payload, path=inner))
+        other =>
+          raise inner.error(
+            "\"\{other}\" is not one of: BackendNotKnown, Failed",
+          )
+      }
+    }
     _ =>
-      raise path
-        .add_key("kind")
-        .error(
-          "\"\{kind}\" is not one of: store_missing, backend_not_known, tool_missing, timed_out, failed",
-        )
+      raise path.error("expected an UnavailableReason string or wrapper object")
   }
 }
 
@@ -718,37 +883,48 @@ pub(all) enum ProjectWorkspaces {
 ///|
 pub impl ToJson for ProjectWorkspaces with fn to_json(self) {
   match self {
-    Empty => Json::object({ "kind": Json::string("empty") })
-    Populated(set) =>
-      Json::object({ "kind": Json::string("populated"), "set": set.to_json() })
+    Empty => Json::string("Empty")
+    Populated(set) => union_variant("Populated", set.to_json())
     Unavailable(reason~, remembered~) =>
-      Json::object({
-        "kind": Json::string("unavailable"),
-        "reason": reason.to_json(),
-        "remembered": Json::array(
-          remembered.iter().map(ws => ws.to_json()).collect(),
-        ),
-      })
+      union_variant(
+        "Unavailable",
+        Json::object({
+          "reason": reason.to_json(),
+          "remembered": Json::array(
+            remembered.iter().map(ws => ws.to_json()).collect(),
+          ),
+        }),
+      )
   }
 }
 
 ///|
 pub impl @json.FromJson for ProjectWorkspaces with fn from_json(json, path) {
-  let kind : String = required_field(json, path, "kind")
-  match kind {
-    "empty" => Empty
-    "populated" => Populated(required_field(json, path, "set"))
-    "unavailable" => {
-      let reason : UnavailableReason = required_field(json, path, "reason")
-      let list : Array[RememberedWorkspace] = required_field(
-        json, path, "remembered",
-      )
-      Unavailable(reason~, remembered=ReadOnlyArray::from_iter(list.iter()))
+  match json {
+    String("Empty") => Empty
+    String(other) => raise path.error("\"\{other}\" is not Empty")
+    Object(_) => {
+      let (ctor, payload) = expect_union_object(json, path)
+      let inner = path.add_key(ctor)
+      match ctor {
+        "Populated" => Populated(@json.from_json(payload, path=inner))
+        "Unavailable" => {
+          let reason : UnavailableReason = required_field(
+            payload, inner, "reason",
+          )
+          let list : Array[RememberedWorkspace] = required_field(
+            payload, inner, "remembered",
+          )
+          Unavailable(reason~, remembered=ReadOnlyArray::from_iter(list.iter()))
+        }
+        other =>
+          raise inner.error(
+            "\"\{other}\" is not one of: Populated, Unavailable",
+          )
+      }
     }
     _ =>
-      raise path
-        .add_key("kind")
-        .error("\"\{kind}\" is not one of: empty, populated, unavailable")
+      raise path.error("expected a ProjectWorkspaces string or wrapper object")
   }
 }
 
@@ -766,24 +942,25 @@ pub(all) enum AddedTarget {
 pub impl ToJson for AddedTarget with fn to_json(self) {
   match self {
     WorkspaceRoot(workspace) =>
-      Json::object({
-        "kind": Json::string("workspace_root"),
-        "workspace": workspace.to_json(),
-      })
-    RepositoryOnly => Json::object({ "kind": Json::string("repository_only") })
+      union_variant("WorkspaceRoot", workspace.to_json())
+    RepositoryOnly => Json::string("RepositoryOnly")
   }
 }
 
 ///|
 pub impl @json.FromJson for AddedTarget with fn from_json(json, path) {
-  let kind : String = required_field(json, path, "kind")
-  match kind {
-    "workspace_root" => WorkspaceRoot(required_field(json, path, "workspace"))
-    "repository_only" => RepositoryOnly
-    _ =>
-      raise path
-        .add_key("kind")
-        .error("\"\{kind}\" is not one of: workspace_root, repository_only")
+  match json {
+    String("RepositoryOnly") => RepositoryOnly
+    String(other) => raise path.error("\"\{other}\" is not RepositoryOnly")
+    Object(_) => {
+      let (ctor, payload) = expect_union_object(json, path)
+      let inner = path.add_key(ctor)
+      match ctor {
+        "WorkspaceRoot" => WorkspaceRoot(@json.from_json(payload, path=inner))
+        other => raise inner.error("\"\{other}\" is not WorkspaceRoot")
+      }
+    }
+    _ => raise path.error("expected an AddedTarget string or wrapper object")
   }
 }
 

@@ -249,3 +249,31 @@ test "Wave A StartAgentSessionRequest decodes without action/target and authorin
     assert_eq(decoded_r, r)
   }
 }
+
+///|
+test "agent action target kinds use their exact constructor names" {
+  let kinds : Array[(@app.AgentActionTargetKindDto, String)] = [
+    (WorkspaceKind, "WorkspaceKind"),
+    (DocumentPathKind, "DocumentPathKind"),
+    (ResourceIdKind, "ResourceIdKind"),
+    (PartRangeKind, "PartRangeKind"),
+    (FindingRefKind, "FindingRefKind"),
+    (DictionaryTargetKind, "DictionaryTargetKind"),
+    (RulePackTargetKind, "RulePackTargetKind"),
+  ]
+  for pair in kinds {
+    let (kind, name) = pair
+    assert_eq(kind.to_json(), Json::string(name))
+    let decoded : @app.AgentActionTargetKindDto = @json.from_json(
+      Json::string(name),
+    )
+    assert_eq(decoded, kind)
+  }
+  // The names without the suffix are refused.
+  let refused : @app.AgentActionTargetKindDto? = Some(
+    @json.from_json(Json::string("Workspace")),
+  ) catch {
+    _ => None
+  }
+  assert_true(refused is None)
+}

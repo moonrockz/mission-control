@@ -41,6 +41,7 @@ check:
 | `section: Consequences` | has no heading with that text |
 | `parts: { of: FACTS, min: 1, max: 9 }` | has fewer than `min` or more than `max` matching parts inside the target (`min` defaults to 1, `max` to no limit); works on document targets and `select: { part: FACTS }` targets |
 | `rego: \| ...` or `rego: { module: ..., rule: deny, budget: 50000 }` | triggers a Rego v1 rule against `input.document` and the projected knowledge graph |
+| `extension: team-checks` | gets one or more findings from the export `check_v1` of the declared extension, which gets one request for each selected document. A finding can state its points, and it costs the lower of its points and the weight of the rule. See the [extensions guide](../../../docs/guides/extensions.md#a-check) |
 
 ## Use a pack
 

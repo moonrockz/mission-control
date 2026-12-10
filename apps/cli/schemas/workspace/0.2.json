@@ -1,0 +1,145 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/workspace/0.2.json",
+  "title": "workspace record, version 0.2",
+  "description": "One peer workspace of a project. The object under the key \"workspace\" of a JSONL line with v 0.2.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "id",
+    "project",
+    "name",
+    "backend",
+    "folder",
+    "position",
+    "path",
+    "default"
+  ],
+  "properties": {
+    "id": {
+      "description": "The deterministic URN identifier of the workspace, such as urn:mc:ws:payments-a1b2c3d4.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "project": {
+      "description": "The deterministic URN identifier of the owning project.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "name": {
+      "description": "The display name of the workspace.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "backend": {
+      "description": "The backend identifier of the workspace, such as folder or git.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "folder": {
+      "description": "Whether the workspace folder exists.",
+      "type": "string",
+      "enum": [
+        "Present",
+        "Missing"
+      ],
+      "x-since": "0.1.0"
+    },
+    "position": {
+      "description": "The checkout history position of the workspace in wrapper union form.",
+      "oneOf": [
+        {
+          "const": "Unversioned"
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "required": [
+            "Unborn"
+          ],
+          "properties": {
+            "Unborn": {
+              "type": "object",
+              "required": [
+                "line"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "line": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "required": [
+            "OnLine"
+          ],
+          "properties": {
+            "OnLine": {
+              "type": "object",
+              "required": [
+                "line",
+                "revision"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "line": {
+                  "type": "string"
+                },
+                "revision": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "required": [
+            "Detached"
+          ],
+          "properties": {
+            "Detached": {
+              "type": "object",
+              "required": [
+                "revision"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "revision": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "x-since": "0.1.0"
+    },
+    "path": {
+      "description": "The complete path of the workspace root.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "opened": {
+      "description": "The time when the user opened the workspace last, in RFC 3339 and UTC. Absent when never opened.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "default": {
+      "description": "True when this workspace is the default workspace of its project.",
+      "type": "boolean",
+      "x-since": "0.1.0"
+    }
+  }
+}

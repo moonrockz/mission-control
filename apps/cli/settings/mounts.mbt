@@ -123,10 +123,10 @@ pub fn WorkspaceMountsConfig::settings(
         let key = "workspace.mounts.\{spec.name}"
         let value = Json::object({
           "kind": spec.kind.to_json(),
-          "role": spec.role.to_json(),
+          "role": Json::string(spec.role.wire_name()),
           "path": Json::string(spec.target().display()),
-          "access": spec.access().to_json(),
-          "trust": spec.trust().to_json(),
+          "access": Json::string(spec.access().wire_name()),
+          "trust": Json::string(spec.trust().wire_name()),
         })
         out.push((key, value, spec.origin.to_string()))
       }
@@ -138,13 +138,13 @@ pub fn WorkspaceMountsConfig::settings(
         let fields : Map[String, Json] = {
           "status": Json::string("refused"),
           "reason": Json::string(@core.mount_refusal_summary(r.reason)),
-          "trust": r.trust.to_json(),
+          "trust": Json::string(r.trust.wire_name()),
         }
         if r.kind is Some(k) {
           fields["kind"] = k.to_json()
         }
         if r.role is Some(role) {
-          fields["role"] = role.to_json()
+          fields["role"] = Json::string(role.wire_name())
         }
         if r.target is Some(t) {
           fields["path"] = Json::string(t)

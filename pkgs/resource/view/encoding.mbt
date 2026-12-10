@@ -35,12 +35,30 @@ let hex_digits : FixedArray[Char] = [
 ]
 
 ///|
+/// The UTF-8 bytes of a text. A surrogate that is not in a pair has the bytes
+/// of U+FFFD, which is what the encoder of the js target writes. The encoder
+/// of each other target stops the program for such a text, and the title of
+/// a part and the value of a fact can have one.
+fn utf8_bytes(text : String) -> Bytes {
+  let buf = StringBuilder()
+  for ch in text {
+    let code = ch.to_int()
+    if code >= 0xD800 && code <= 0xDFFF {
+      buf.write_char('\u{FFFD}')
+    } else {
+      buf.write_char(ch)
+    }
+  }
+  @utf8.encode(buf.to_string())
+}
+
+///|
 /// Encodes a single URN component (fact key, type name, or bundle label) using
 /// RFC 3986 unreserved characters only, percent-encoding all other UTF-8 bytes
 /// (including spaces and `/`).
 fn percent_encode_component(text : String) -> String {
   let out = StringBuilder()
-  for byte in @utf8.encode(text) {
+  for byte in utf8_bytes(text) {
     let code = byte.to_int()
     if code < 0x80 && is_unreserved_byte(code) {
       out.write_char(code.unsafe_to_char())
@@ -58,7 +76,7 @@ fn percent_encode_component(text : String) -> String {
 /// the RFC 3986 `pchar` segment rule used for workspace file IRIs.
 fn percent_encode_segment(segment : String) -> String {
   let out = StringBuilder()
-  for byte in @utf8.encode(segment) {
+  for byte in utf8_bytes(segment) {
     let code = byte.to_int()
     if code < 0x80 && is_pchar_byte(code) {
       out.write_char(code.unsafe_to_char())

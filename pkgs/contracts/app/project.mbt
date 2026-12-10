@@ -16,10 +16,10 @@ pub(all) enum SingleLineRule {
 ///|
 fn SingleLineRule::json_name(self : SingleLineRule) -> String {
   match self {
-    Empty => "empty"
-    TooLong => "too_long"
-    Padding => "padding"
-    ControlCharacter => "control_character"
+    Empty => "Empty"
+    TooLong => "TooLong"
+    Padding => "Padding"
+    ControlCharacter => "ControlCharacter"
   }
 }
 
@@ -104,10 +104,10 @@ pub(all) enum UrnRule {
 ///|
 fn UrnRule::json_name(self : UrnRule) -> String {
   match self {
-    Prefix => "prefix"
-    Length => "length"
-    FirstCharacter => "first_character"
-    Characters => "characters"
+    Prefix => "Prefix"
+    Length => "Length"
+    FirstCharacter => "FirstCharacter"
+    Characters => "Characters"
   }
 }
 
@@ -157,10 +157,35 @@ let project_urn_prefix : String = "urn:mc:proj:"
 
 ///|
 /// Raised when a text is not a project URN identifier.
-#derive(Eq, Debug, ToJson, FromJson)
+#derive(Eq, Debug)
 pub(all) suberror ProjectIdError {
   /// The text, and the first rule that it breaks.
   InvalidProjectId(text~ : String, rule~ : UrnRule)
+}
+
+///|
+pub impl ToJson for ProjectIdError with fn to_json(self) {
+  match self {
+    InvalidProjectId(text~, rule~) =>
+      union_variant(
+        "InvalidProjectId",
+        Json::object({ "text": Json::string(text), "rule": rule.to_json() }),
+      )
+  }
+}
+
+///|
+pub impl @json.FromJson for ProjectIdError with fn from_json(json, path) {
+  let (ctor, payload) = expect_union_object(json, path)
+  let inner = path.add_key(ctor)
+  match ctor {
+    "InvalidProjectId" =>
+      InvalidProjectId(
+        text=required_field(payload, inner, "text"),
+        rule=required_field(payload, inner, "rule"),
+      )
+    other => raise inner.error("\"\{other}\" is not InvalidProjectId")
+  }
 }
 
 ///|
@@ -218,10 +243,35 @@ pub impl @json.FromJson for ProjectId with fn from_json(json, path) {
 
 ///|
 /// Raised when a text is not a valid project display title.
-#derive(Eq, Debug, ToJson, FromJson)
+#derive(Eq, Debug)
 pub(all) suberror ProjectTitleError {
   /// The text, and the first rule that it breaks.
   InvalidProjectTitle(text~ : String, rule~ : SingleLineRule)
+}
+
+///|
+pub impl ToJson for ProjectTitleError with fn to_json(self) {
+  match self {
+    InvalidProjectTitle(text~, rule~) =>
+      union_variant(
+        "InvalidProjectTitle",
+        Json::object({ "text": Json::string(text), "rule": rule.to_json() }),
+      )
+  }
+}
+
+///|
+pub impl @json.FromJson for ProjectTitleError with fn from_json(json, path) {
+  let (ctor, payload) = expect_union_object(json, path)
+  let inner = path.add_key(ctor)
+  match ctor {
+    "InvalidProjectTitle" =>
+      InvalidProjectTitle(
+        text=required_field(payload, inner, "text"),
+        rule=required_field(payload, inner, "rule"),
+      )
+    other => raise inner.error("\"\{other}\" is not InvalidProjectTitle")
+  }
 }
 
 ///|
@@ -275,10 +325,35 @@ pub impl @json.FromJson for ProjectTitle with fn from_json(json, path) {
 
 ///|
 /// Raised when a text is not a valid project caption.
-#derive(Eq, Debug, ToJson, FromJson)
+#derive(Eq, Debug)
 pub(all) suberror ProjectCaptionError {
   /// The text, and the first rule that it breaks.
   InvalidProjectCaption(text~ : String, rule~ : SingleLineRule)
+}
+
+///|
+pub impl ToJson for ProjectCaptionError with fn to_json(self) {
+  match self {
+    InvalidProjectCaption(text~, rule~) =>
+      union_variant(
+        "InvalidProjectCaption",
+        Json::object({ "text": Json::string(text), "rule": rule.to_json() }),
+      )
+  }
+}
+
+///|
+pub impl @json.FromJson for ProjectCaptionError with fn from_json(json, path) {
+  let (ctor, payload) = expect_union_object(json, path)
+  let inner = path.add_key(ctor)
+  match ctor {
+    "InvalidProjectCaption" =>
+      InvalidProjectCaption(
+        text=required_field(payload, inner, "text"),
+        rule=required_field(payload, inner, "rule"),
+      )
+    other => raise inner.error("\"\{other}\" is not InvalidProjectCaption")
+  }
 }
 
 ///|
@@ -332,10 +407,27 @@ pub impl @json.FromJson for ProjectCaption with fn from_json(json, path) {
 
 ///|
 /// Raised when a number is not a time.
-#derive(Eq, Debug, ToJson, FromJson)
+#derive(Eq, Debug)
 pub(all) suberror UnixMillisError {
   /// The number is less than 0.
   BelowZero(Int64)
+}
+
+///|
+pub impl ToJson for UnixMillisError with fn to_json(self) {
+  match self {
+    BelowZero(value) => union_variant("BelowZero", ToJson::to_json(value))
+  }
+}
+
+///|
+pub impl @json.FromJson for UnixMillisError with fn from_json(json, path) {
+  let (ctor, payload) = expect_union_object(json, path)
+  let inner = path.add_key(ctor)
+  match ctor {
+    "BelowZero" => BelowZero(@json.from_json(payload, path=inner))
+    other => raise inner.error("\"\{other}\" is not BelowZero")
+  }
 }
 
 ///|
@@ -398,8 +490,8 @@ pub(all) enum FolderState {
 ///|
 fn FolderState::json_name(self : FolderState) -> String {
   match self {
-    Present => "present"
-    Missing => "missing"
+    Present => "Present"
+    Missing => "Missing"
   }
 }
 

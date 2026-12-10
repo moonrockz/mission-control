@@ -23,6 +23,13 @@ bisect.coverage
 # Node.js dependencies used in JS target workflows.
 node_modules/
 
+# Guest Kit Artifacts
+
+# Build output and editor settings of scala-cli (kits/scala and the Scala example). The file of the
+# editor settings has paths of the machine.
+.scala-build/
+.bsp/
+
 # WebAssembly Target Artifacts
 
 # Compiled WebAssembly binaries.

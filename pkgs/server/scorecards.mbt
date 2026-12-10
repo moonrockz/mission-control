@@ -756,6 +756,16 @@ fn LoadedWorkspaceRulePlans::with_dictionary(
     ordered_root_sources=self.ordered_root_sources[:],
   )
   // A new rule plan asks the host again, so it has its own call ports. It reads no file.
+  //
+  // The views of a request come from the plans of `self`, so the calls of the extension
+  // classifiers went through the call ports of those plans. The new plans validate with
+  // these views, and their extension checks call through the new call ports. An extension
+  // that is a classifier and a check in one rule layer thus has two instances in a
+  // request, each with its own count of failures and its own total time.
+  //
+  // Each new plan gets the stops of the plan that it replaces. Without them the stop of a
+  // call port has no finding `extension-stopped`, and a check calls an extension that the
+  // host stopped for its classifier, which the command does not do.
   let mut root_plan = @packs.RulePlan::merge(
     [@okf.okf_v03_conformance(), @okf.advisory()],
     policy,
@@ -763,7 +773,7 @@ fn LoadedWorkspaceRulePlans::with_dictionary(
     limits=self.limits,
     extensions=self.extensions.source(),
     extension_uses=self.root_uses[:],
-  )
+  ).with_stops_of(self.root_plan)
   if self.config_failure is Some((file, reason)) {
     root_plan = root_plan.with_configuration_problem(file, reason)
   }
@@ -783,7 +793,7 @@ fn LoadedWorkspaceRulePlans::with_dictionary(
       extensions=self.extensions.source(),
       extension_uses=b_uses[:],
       scope=[b.bundle.label()],
-    )
+    ).with_stops_of(b.plan)
     if self.config_failure is Some((file, reason)) {
       b_plan = b_plan.with_configuration_problem(file, reason)
     }
@@ -1099,8 +1109,10 @@ async fn load_workspace_rule_plans(
               ),
               None,
             )
-          TooManySources(_) | TooManyRegoClassifiers(..) =>
-            (meta, Some(r.message()))
+          TooManySources(_)
+          | TooManyRegoClassifiers(..)
+          | TooManyExtensionClassifiers(..)
+          | TooManyExtensionChecks(..) => (meta, Some(r.message()))
           PackOrRegoError(_) | ReadFailed(_) | ParseOrCompileFailed(_) =>
             (meta, None)
         }
@@ -1116,24 +1128,33 @@ async fn load_workspace_rule_plans(
     dictionary~,
     ordered_root_sources=ordered_root_sources[:],
   )
-  // The server reads the file of an extension only for a rule plan that uses it. The rule
-  // plan of the policy root has no bundle, so it has no scope.
+  // The server reads the file of an extension only for a rule plan that uses it. Only the
+  // merge knows the uses: a rule with an extension check that a layer turns off is no use
+  // of its extension. The merge is synchronous, and the read of a file is not. So a first
+  // merge without extensions gives the uses, and the server reads the files of these
+  // before the merge that has the extensions. The rule plan of the policy root has no
+  // bundle, so it has no scope.
   let root_uses = ReadOnlyArray::from_array(
     @packs.extension_uses_of(ordered_root_sources[:], PolicyRoot),
   )
-  workspace_extensions.read_used(
-    paths,
-    root_uses[:],
-    on_file_read?=on_policy_file_read,
-  )
-  let mut root_plan = @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance(), @okf.advisory()],
-    policy,
-    [],
-    limits~,
-    extensions=workspace_extensions.source(),
-    extension_uses=root_uses[:],
-  )
+  let merge_root = (source : @packs.ExtensionSource) => {
+    @packs.RulePlan::merge(
+      [@okf.okf_v03_conformance(), @okf.advisory()],
+      policy,
+      [],
+      limits~,
+      extensions=source,
+      extension_uses=root_uses[:],
+    )
+  }
+  if !root_uses.is_empty() {
+    workspace_extensions.read_used(
+      paths,
+      merge_root(@packs.ExtensionSource::none()).extension_uses()[:],
+      on_file_read?=on_policy_file_read,
+    )
+  }
+  let mut root_plan = merge_root(workspace_extensions.source())
   if config_failure is Some((file, reason)) {
     root_plan = root_plan.with_configuration_problem(file, reason)
   }
@@ -1296,8 +1317,10 @@ async fn load_workspace_rule_plans(
                     ),
                     None,
                   )
-                TooManySources(_) | TooManyRegoClassifiers(..) =>
-                  (fmeta, Some(r.message()))
+                TooManySources(_)
+                | TooManyRegoClassifiers(..)
+                | TooManyExtensionClassifiers(..)
+                | TooManyExtensionChecks(..) => (fmeta, Some(r.message()))
                 PackOrRegoError(_) | ReadFailed(_) | ParseOrCompileFailed(_) =>
                   (fmeta, None)
               }
@@ -1333,20 +1356,27 @@ async fn load_workspace_rule_plans(
     } else {
       root_uses
     }
-    workspace_extensions.read_used(
-      paths,
-      b_uses[:],
-      on_file_read?=on_policy_file_read,
-    )
-    let mut b_plan = @packs.RulePlan::merge(
-      [okf_conformance_of(meta.bundle), @okf.advisory()],
-      policy,
-      layers[:],
-      limits~,
-      extensions=workspace_extensions.source(),
-      extension_uses=b_uses[:],
-      scope=[meta.label],
-    )
+    let merge_bundle = (source : @packs.ExtensionSource) => {
+      @packs.RulePlan::merge(
+        [okf_conformance_of(meta.bundle), @okf.advisory()],
+        policy,
+        layers[:],
+        limits~,
+        extensions=source,
+        extension_uses=b_uses[:],
+        scope=[meta.label],
+      )
+    }
+    // As for the policy root: the first merge gives the uses of the rule plan of this
+    // bundle, and the server reads only their files.
+    if !b_uses.is_empty() {
+      workspace_extensions.read_used(
+        paths,
+        merge_bundle(@packs.ExtensionSource::none()).extension_uses()[:],
+        on_file_read?=on_policy_file_read,
+      )
+    }
+    let mut b_plan = merge_bundle(workspace_extensions.source())
     if config_failure is Some((file, reason)) {
       b_plan = b_plan.with_configuration_problem(file, reason)
     }

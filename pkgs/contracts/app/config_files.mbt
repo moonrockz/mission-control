@@ -68,8 +68,18 @@ pub fn ConfigFileScope::description(self : ConfigFileScope) -> String {
 }
 
 ///|
+fn ConfigFileScope::json_name(self : ConfigFileScope) -> String {
+  match self {
+    Project => "Project"
+    LocalOverride => "LocalOverride"
+    User => "User"
+    Global => "Global"
+  }
+}
+
+///|
 pub impl ToJson for ConfigFileScope with fn to_json(self) {
-  Json::string(self.wire_name())
+  Json::string(self.json_name())
 }
 
 ///|
@@ -78,7 +88,7 @@ pub impl @json.FromJson for ConfigFileScope with fn from_json(json, path) {
     json,
     path,
     [Project, LocalOverride, User, Global],
-    ConfigFileScope::wire_name,
+    ConfigFileScope::json_name,
   )
 }
 
@@ -109,13 +119,21 @@ pub fn ConfigFileFormat::label(self : ConfigFileFormat) -> String {
 }
 
 ///|
+fn ConfigFileFormat::json_name(self : ConfigFileFormat) -> String {
+  match self {
+    Toml => "Toml"
+    Yaml => "Yaml"
+  }
+}
+
+///|
 pub impl ToJson for ConfigFileFormat with fn to_json(self) {
-  Json::string(self.wire_name())
+  Json::string(self.json_name())
 }
 
 ///|
 pub impl @json.FromJson for ConfigFileFormat with fn from_json(json, path) {
-  case_of_name(json, path, [Toml, Yaml], ConfigFileFormat::wire_name)
+  case_of_name(json, path, [Toml, Yaml], ConfigFileFormat::json_name)
 }
 
 ///|

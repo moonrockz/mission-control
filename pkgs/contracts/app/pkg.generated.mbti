@@ -155,7 +155,7 @@ pub fn wire_name(String) -> String
 pub let workspaces_changed : @proton_contract.Event[WorkspacesChanged]
 
 // Errors
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror AdapterIdError {
   InvalidAdapterId(text~ : String, rule~ : OpenIdRule)
 }
@@ -164,6 +164,8 @@ pub fn AdapterIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise 
 pub fn AdapterIdError::not_equal(Self, Self) -> Bool
 pub fn AdapterIdError::to_json(Self) -> @json.Json
 pub fn AdapterIdError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for AdapterIdError
+pub impl @json.ToJson for AdapterIdError
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror AgentCliStreamError {
@@ -176,7 +178,7 @@ pub fn AgentCliStreamError::equal(Self, Self) -> Bool
 pub fn AgentCliStreamError::not_equal(Self, Self) -> Bool
 pub fn AgentCliStreamError::to_repr(Self) -> @debug.Repr
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror BackendIdError {
   InvalidBackendId(text~ : String, rule~ : BackendIdRule)
 }
@@ -185,6 +187,8 @@ pub fn BackendIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise 
 pub fn BackendIdError::not_equal(Self, Self) -> Bool
 pub fn BackendIdError::to_json(Self) -> @json.Json
 pub fn BackendIdError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for BackendIdError
+pub impl @json.ToJson for BackendIdError
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror ChangeNameError {
@@ -202,7 +206,7 @@ pub fn ChangeTasksError::equal(Self, Self) -> Bool
 pub fn ChangeTasksError::not_equal(Self, Self) -> Bool
 pub fn ChangeTasksError::to_repr(Self) -> @debug.Repr
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror CommentIdError {
   InvalidCommentId(text~ : String, rule~ : UrnRule)
 }
@@ -211,8 +215,10 @@ pub fn CommentIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise 
 pub fn CommentIdError::not_equal(Self, Self) -> Bool
 pub fn CommentIdError::to_json(Self) -> @json.Json
 pub fn CommentIdError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for CommentIdError
+pub impl @json.ToJson for CommentIdError
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror ConfigOriginError {
   InvalidConfigOrigin(text~ : String, rule~ : SingleLineRule)
 }
@@ -221,6 +227,8 @@ pub fn ConfigOriginError::from_json(@json.Json, @json.DecodeContext) -> Self rai
 pub fn ConfigOriginError::not_equal(Self, Self) -> Bool
 pub fn ConfigOriginError::to_json(Self) -> @json.Json
 pub fn ConfigOriginError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ConfigOriginError
+pub impl @json.ToJson for ConfigOriginError
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror DiagnosticCapacityError {
@@ -256,7 +264,7 @@ pub fn DiagnosticNameError::equal(Self, Self) -> Bool
 pub fn DiagnosticNameError::not_equal(Self, Self) -> Bool
 pub fn DiagnosticNameError::to_repr(Self) -> @debug.Repr
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror InstanceNameError {
   InvalidInstanceName(text~ : String, rule~ : InstanceNameRule)
 }
@@ -265,8 +273,10 @@ pub fn InstanceNameError::from_json(@json.Json, @json.DecodeContext) -> Self rai
 pub fn InstanceNameError::not_equal(Self, Self) -> Bool
 pub fn InstanceNameError::to_json(Self) -> @json.Json
 pub fn InstanceNameError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for InstanceNameError
+pub impl @json.ToJson for InstanceNameError
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror LineNameError {
   InvalidLineName(text~ : String, rule~ : LineNameRule)
 }
@@ -275,8 +285,10 @@ pub fn LineNameError::from_json(@json.Json, @json.DecodeContext) -> Self raise @
 pub fn LineNameError::not_equal(Self, Self) -> Bool
 pub fn LineNameError::to_json(Self) -> @json.Json
 pub fn LineNameError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for LineNameError
+pub impl @json.ToJson for LineNameError
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror MountKindError {
   InvalidMountKind(text~ : String, rule~ : OpenIdRule)
 }
@@ -285,6 +297,8 @@ pub fn MountKindError::from_json(@json.Json, @json.DecodeContext) -> Self raise 
 pub fn MountKindError::not_equal(Self, Self) -> Bool
 pub fn MountKindError::to_json(Self) -> @json.Json
 pub fn MountKindError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for MountKindError
+pub impl @json.ToJson for MountKindError
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror ParkedRunError {
@@ -318,7 +332,7 @@ pub fn ProfilesError::equal(Self, Self) -> Bool
 pub fn ProfilesError::not_equal(Self, Self) -> Bool
 pub fn ProfilesError::to_repr(Self) -> @debug.Repr
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror ProjectCaptionError {
   InvalidProjectCaption(text~ : String, rule~ : SingleLineRule)
 }
@@ -327,8 +341,10 @@ pub fn ProjectCaptionError::from_json(@json.Json, @json.DecodeContext) -> Self r
 pub fn ProjectCaptionError::not_equal(Self, Self) -> Bool
 pub fn ProjectCaptionError::to_json(Self) -> @json.Json
 pub fn ProjectCaptionError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProjectCaptionError
+pub impl @json.ToJson for ProjectCaptionError
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror ProjectIdError {
   InvalidProjectId(text~ : String, rule~ : UrnRule)
 }
@@ -337,8 +353,10 @@ pub fn ProjectIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise 
 pub fn ProjectIdError::not_equal(Self, Self) -> Bool
 pub fn ProjectIdError::to_json(Self) -> @json.Json
 pub fn ProjectIdError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProjectIdError
+pub impl @json.ToJson for ProjectIdError
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror ProjectTitleError {
   InvalidProjectTitle(text~ : String, rule~ : SingleLineRule)
 }
@@ -347,6 +365,8 @@ pub fn ProjectTitleError::from_json(@json.Json, @json.DecodeContext) -> Self rai
 pub fn ProjectTitleError::not_equal(Self, Self) -> Bool
 pub fn ProjectTitleError::to_json(Self) -> @json.Json
 pub fn ProjectTitleError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProjectTitleError
+pub impl @json.ToJson for ProjectTitleError
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror PullRequestNumberError {
@@ -356,7 +376,7 @@ pub fn PullRequestNumberError::equal(Self, Self) -> Bool
 pub fn PullRequestNumberError::not_equal(Self, Self) -> Bool
 pub fn PullRequestNumberError::to_repr(Self) -> @debug.Repr
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror ResourceIdError {
   InvalidResourceId(text~ : String, rule~ : UrnRule)
 }
@@ -365,8 +385,10 @@ pub fn ResourceIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise
 pub fn ResourceIdError::not_equal(Self, Self) -> Bool
 pub fn ResourceIdError::to_json(Self) -> @json.Json
 pub fn ResourceIdError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ResourceIdError
+pub impl @json.ToJson for ResourceIdError
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror RevisionIdError {
   InvalidRevisionId(text~ : String, rule~ : RevisionIdRule)
 }
@@ -375,6 +397,8 @@ pub fn RevisionIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise
 pub fn RevisionIdError::not_equal(Self, Self) -> Bool
 pub fn RevisionIdError::to_json(Self) -> @json.Json
 pub fn RevisionIdError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for RevisionIdError
+pub impl @json.ToJson for RevisionIdError
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror RunError {
@@ -410,7 +434,7 @@ pub fn RunsReportError::equal(Self, Self) -> Bool
 pub fn RunsReportError::not_equal(Self, Self) -> Bool
 pub fn RunsReportError::to_repr(Self) -> @debug.Repr
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror SourceIdError {
   InvalidSourceId(text~ : String, rule~ : UrnRule)
 }
@@ -419,8 +443,10 @@ pub fn SourceIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise @
 pub fn SourceIdError::not_equal(Self, Self) -> Bool
 pub fn SourceIdError::to_json(Self) -> @json.Json
 pub fn SourceIdError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for SourceIdError
+pub impl @json.ToJson for SourceIdError
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror SourceNameError {
   InvalidSourceName(text~ : String, rule~ : SourceNameRule)
 }
@@ -429,8 +455,10 @@ pub fn SourceNameError::from_json(@json.Json, @json.DecodeContext) -> Self raise
 pub fn SourceNameError::not_equal(Self, Self) -> Bool
 pub fn SourceNameError::to_json(Self) -> @json.Json
 pub fn SourceNameError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for SourceNameError
+pub impl @json.ToJson for SourceNameError
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror StrategyIdError {
   InvalidStrategyId(text~ : String, rule~ : StrategyIdRule)
 }
@@ -439,8 +467,10 @@ pub fn StrategyIdError::from_json(@json.Json, @json.DecodeContext) -> Self raise
 pub fn StrategyIdError::not_equal(Self, Self) -> Bool
 pub fn StrategyIdError::to_json(Self) -> @json.Json
 pub fn StrategyIdError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for StrategyIdError
+pub impl @json.ToJson for StrategyIdError
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror TreePathError {
   InvalidTreePath(text~ : String, rule~ : TreePathRule)
 }
@@ -449,8 +479,10 @@ pub fn TreePathError::from_json(@json.Json, @json.DecodeContext) -> Self raise @
 pub fn TreePathError::not_equal(Self, Self) -> Bool
 pub fn TreePathError::to_json(Self) -> @json.Json
 pub fn TreePathError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for TreePathError
+pub impl @json.ToJson for TreePathError
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror UnixMillisError {
   BelowZero(Int64)
 }
@@ -459,6 +491,8 @@ pub fn UnixMillisError::from_json(@json.Json, @json.DecodeContext) -> Self raise
 pub fn UnixMillisError::not_equal(Self, Self) -> Bool
 pub fn UnixMillisError::to_json(Self) -> @json.Json
 pub fn UnixMillisError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for UnixMillisError
+pub impl @json.ToJson for UnixMillisError
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror ViewCountError {
@@ -468,7 +502,7 @@ pub fn ViewCountError::equal(Self, Self) -> Bool
 pub fn ViewCountError::not_equal(Self, Self) -> Bool
 pub fn ViewCountError::to_repr(Self) -> @debug.Repr
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror WorkspaceIdError {
   InvalidWorkspaceId(text~ : String, rule~ : UrnRule)
 }
@@ -477,8 +511,10 @@ pub fn WorkspaceIdError::from_json(@json.Json, @json.DecodeContext) -> Self rais
 pub fn WorkspaceIdError::not_equal(Self, Self) -> Bool
 pub fn WorkspaceIdError::to_json(Self) -> @json.Json
 pub fn WorkspaceIdError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkspaceIdError
+pub impl @json.ToJson for WorkspaceIdError
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror WorkspaceNameError {
   InvalidWorkspaceName(text~ : String, rule~ : SingleLineRule)
 }
@@ -487,8 +523,10 @@ pub fn WorkspaceNameError::from_json(@json.Json, @json.DecodeContext) -> Self ra
 pub fn WorkspaceNameError::not_equal(Self, Self) -> Bool
 pub fn WorkspaceNameError::to_json(Self) -> @json.Json
 pub fn WorkspaceNameError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkspaceNameError
+pub impl @json.ToJson for WorkspaceNameError
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) suberror WorkspaceSetError {
   NoWorkspace
   DuplicateWorkspace(WorkspaceId)
@@ -499,6 +537,8 @@ pub fn WorkspaceSetError::from_json(@json.Json, @json.DecodeContext) -> Self rai
 pub fn WorkspaceSetError::not_equal(Self, Self) -> Bool
 pub fn WorkspaceSetError::to_json(Self) -> @json.Json
 pub fn WorkspaceSetError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkspaceSetError
+pub impl @json.ToJson for WorkspaceSetError
 
 // Types and methods
 #derive(Eq, @debug.Debug)
@@ -1797,11 +1837,15 @@ pub(all) enum DiscoveryLimit {
   Names(Int32)
 }
 pub fn DiscoveryLimit::equal(Self, Self) -> Bool
+pub fn DiscoveryLimit::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn DiscoveryLimit::kind_name(Self) -> String
 pub fn DiscoveryLimit::not_equal(Self, Self) -> Bool
 pub fn DiscoveryLimit::of_kind(String, Int32) -> Self?
+pub fn DiscoveryLimit::to_json(Self) -> @json.Json
 pub fn DiscoveryLimit::to_repr(Self) -> @debug.Repr
 pub fn DiscoveryLimit::value(Self) -> Int32
+pub impl @json.FromJson for DiscoveryLimit
+pub impl @json.ToJson for DiscoveryLimit
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DockSlot {

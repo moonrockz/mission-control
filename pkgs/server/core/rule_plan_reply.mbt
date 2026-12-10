@@ -1159,7 +1159,12 @@ fn compare_wire_finding(
   if c2 != 0 {
     return c2
   }
-  compare_wire_scope(a.evaluated_in, b.evaluated_in)
+  let c3 = compare_wire_scope(a.evaluated_in, b.evaluated_in)
+  if c3 != 0 {
+    return c3
+  }
+  // Two findings of an extension check can differ only in their points.
+  a.points.compare(b.points)
 }
 
 ///|
@@ -1238,21 +1243,6 @@ fn lookup_planned_rule_in(
     return plan.merge_rules().iter().find_first(r => r.name == name)
   }
   plan.rule(name)
-}
-
-///|
-fn finding_points_in(
-  rule : @packs.PlannedRule,
-  subject : @okf.FindingSubject,
-) -> @numerics.Decimal {
-  if @packs.is_merge_rule(rule.name) || is_non_document_subject(subject) {
-    return @numerics.Decimal::zero()
-  }
-  if rule.active() && rule.weight.is_positive() {
-    rule.weight.to_decimal()
-  } else {
-    @numerics.Decimal::zero()
-  }
 }
 
 ///|
@@ -2043,7 +2033,8 @@ fn record_scope_finding(
     evaluated_in,
     severity: rule_severity_to_wire(f.severity),
     message: f.message,
-    points: finding_points_in(planned, f.subject),
+    // The points that a scorecard takes for the finding.
+    points: @scoring.finding_points(planned, f).to_decimal(),
   }
   match findings_by_rule.get(group_key) {
     Some(arr) => arr.push(wire_f)

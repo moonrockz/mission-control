@@ -12,6 +12,8 @@ import {
   "moonrockz/expect",
   "moonbitlang/core/json",
   "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/encoding/utf8",
 } for "wbtest"
 
 supported_targets = "js+native"

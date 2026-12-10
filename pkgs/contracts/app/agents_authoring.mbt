@@ -189,13 +189,13 @@ pub(all) enum AgentActionTargetKindDto {
 ///|
 pub impl ToJson for AgentActionTargetKindDto with fn to_json(self) {
   match self {
-    WorkspaceKind => Json::string("Workspace")
-    DocumentPathKind => Json::string("DocumentPath")
-    ResourceIdKind => Json::string("ResourceId")
-    PartRangeKind => Json::string("PartRange")
-    FindingRefKind => Json::string("FindingRef")
-    DictionaryTargetKind => Json::string("DictionaryTarget")
-    RulePackTargetKind => Json::string("RulePackTarget")
+    WorkspaceKind => Json::string("WorkspaceKind")
+    DocumentPathKind => Json::string("DocumentPathKind")
+    ResourceIdKind => Json::string("ResourceIdKind")
+    PartRangeKind => Json::string("PartRangeKind")
+    FindingRefKind => Json::string("FindingRefKind")
+    DictionaryTargetKind => Json::string("DictionaryTargetKind")
+    RulePackTargetKind => Json::string("RulePackTargetKind")
   }
 }
 
@@ -205,13 +205,13 @@ pub impl @json.FromJson for AgentActionTargetKindDto with fn from_json(
   path,
 ) {
   match json {
-    String("Workspace") => WorkspaceKind
-    String("DocumentPath") => DocumentPathKind
-    String("ResourceId") => ResourceIdKind
-    String("PartRange") => PartRangeKind
-    String("FindingRef") => FindingRefKind
-    String("DictionaryTarget") => DictionaryTargetKind
-    String("RulePackTarget") => RulePackTargetKind
+    String("WorkspaceKind") => WorkspaceKind
+    String("DocumentPathKind") => DocumentPathKind
+    String("ResourceIdKind") => ResourceIdKind
+    String("PartRangeKind") => PartRangeKind
+    String("FindingRefKind") => FindingRefKind
+    String("DictionaryTargetKind") => DictionaryTargetKind
+    String("RulePackTargetKind") => RulePackTargetKind
     _ => raise path.error("expected AgentActionTargetKindDto")
   }
 }

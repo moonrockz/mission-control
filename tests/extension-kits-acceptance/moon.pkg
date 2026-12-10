@@ -1,0 +1,23 @@
+import {
+  "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/x/fs",
+  "moonrockz/expect",
+  // The modules of the guests of the extension host tests, in Base64.
+  "moonrockz/mission-control-tests/resource-extism-acceptance" @guests,
+  "moonrockz/moonspec",
+  "moonrockz/okf/markdown",
+  "moonrockz/okf/packs",
+  "moonrockz/resource-extism" @host,
+  "moonrockz/resource/extension",
+  "moonrockz/resource/text",
+  "moonrockz/resource/view",
+} for "wbtest"
+
+// Native only: the host has the C code of the engine. The modules of the
+// example are not in the repository. `mise run test:extension-kits` builds
+// them and runs this package, so `mise run test` does not.
+
+supported_targets = "native"

@@ -16,6 +16,7 @@ import {
   "moonrockz/moonspec/async" @moonspec,
   "moonrockz/expect",
   "moonbitlang/core/json",
+  "moonbitlang/core/encoding/utf8",
 } for "wbtest"
 
 // JS and native only: moonspec reads the feature files from disk.

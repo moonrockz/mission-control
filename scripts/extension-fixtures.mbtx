@@ -22,6 +22,12 @@ import {
 /// their names and with LF line ends, so the generated file is the same on
 /// each system. `--check` compares with the committed file and writes nothing.
 ///
+/// The fixtures of the classify call are the JSON files of
+/// `kits/contract/v1/classify`, and the fixtures of the check call are the
+/// JSON files of `kits/contract/v1/check`. The script checks their form and
+/// writes no file for them: `tests/okf-acceptance` runs on the targets with a
+/// file system and reads the files of the two folders.
+///
 /// Usage: `mise run extension:fixtures` and
 /// `mise run validate:extension-fixtures`, or
 /// `moonx scripts/extension-fixtures.mbtx [--check]`.
@@ -54,6 +60,56 @@ let usage : String = "Usage: extension-fixtures.mbtx [--check]"
 ///|
 /// The folder with the fixtures of the outline call, in the repository.
 let fixture_folder : String = "kits/contract/v1/outline"
+
+///|
+/// The folder with the fixtures of the classify call, in the repository.
+let classify_folder : String = "kits/contract/v1/classify"
+
+///|
+/// The folder with the fixtures of the check call, in the repository.
+let check_folder : String = "kits/contract/v1/check"
+
+///|
+/// A call of the contract that has fixtures.
+#derive(Eq, Debug)
+enum Call {
+  /// The outline of one resource, `outline_v1`.
+  Outline
+  /// The facts of one document, `classify_v1`.
+  Classify
+  /// The findings of one document for one rule, `check_v1`.
+  Check
+}
+
+///|
+/// The folder with the fixtures of the call.
+fn Call::folder(self : Call) -> String {
+  match self {
+    Outline => fixture_folder
+    Classify => classify_folder
+    Check => check_folder
+  }
+}
+
+///|
+/// The keys that a fixture of the call can have. `kits/contract/README.md`
+/// states them.
+fn Call::keys(self : Call) -> ReadOnlyArray[String] {
+  match self {
+    Outline => fixture_keys
+    Classify | Check =>
+      ["document", "request", "reply", "reply_base64", "expected"]
+  }
+}
+
+///|
+/// The keys that each fixture of the call has.
+fn Call::necessary_keys(self : Call) -> ReadOnlyArray[String] {
+  match self {
+    Outline => ["request", "expected"]
+    Classify | Check => ["document", "request", "expected"]
+  }
+}
 
 ///|
 /// The generated file, in the repository.
@@ -126,7 +182,7 @@ fn FixtureName::value_name(self : FixtureName) -> String {
 }
 
 ///|
-/// The keys that a fixture can have. `kits/contract/README.md` states them.
+/// The keys that a fixture of the outline call can have.
 let fixture_keys : ReadOnlyArray[String] = [
   "request", "reply", "reply_base64", "limits", "expected",
 ]
@@ -135,15 +191,19 @@ let fixture_keys : ReadOnlyArray[String] = [
 /// Checks that the text of a fixture is a JSON object with the keys of a
 /// fixture. The tests of `tests/resource-extension-acceptance` check the
 /// values.
-fn check_fixture(name : FixtureName, text : String) -> Unit raise FixtureError {
+fn check_fixture(
+  name : FixtureName,
+  text : String,
+  call~ : Call = Outline,
+) -> Unit raise FixtureError {
   let json = @json.parse(text) catch { _ => raise NotJson(name.file) }
   guard json is Object(fields) else { raise NotAnObject(name.file) }
   for key, _ in fields {
-    guard fixture_keys.contains(key) else {
+    guard call.keys().contains(key) else {
       raise UnknownKey(file=name.file, key~)
     }
   }
-  for key in ["request", "expected"] {
+  for key in call.necessary_keys() {
     guard fields.contains(key) else { raise MissingKey(file=name.file, key~) }
   }
   guard fields.contains("reply") != fields.contains("reply_base64") else {
@@ -196,19 +256,20 @@ fn fail_with(message : String) -> Unit {
 }
 
 ///|
-/// The message for a file that is not a fixture.
-fn fault_message(error : FixtureError) -> String {
+/// The message for a file of the folder of a call that is not a fixture.
+fn fault_message(error : FixtureError, call~ : Call = Outline) -> String {
+  let folder = call.folder()
   match error {
     InvalidName(file) =>
-      "\{fixture_folder}/\{file}: the name of a fixture has lower-case letters, digits and hyphens, with a letter first, and then '.json'."
-    NotJson(file) => "\{fixture_folder}/\{file} is not one JSON document."
-    NotAnObject(file) => "\{fixture_folder}/\{file} is not a JSON object."
+      "\{folder}/\{file}: the name of a fixture has lower-case letters, digits and hyphens, with a letter first, and then '.json'."
+    NotJson(file) => "\{folder}/\{file} is not one JSON document."
+    NotAnObject(file) => "\{folder}/\{file} is not a JSON object."
     UnknownKey(file~, key~) =>
-      "\{fixture_folder}/\{file} has the key '\{key}', which a fixture does not have."
+      "\{folder}/\{file} has the key '\{key}', which a fixture does not have."
     MissingKey(file~, key~) =>
-      "\{fixture_folder}/\{file} does not have the key '\{key}'."
+      "\{folder}/\{file} does not have the key '\{key}'."
     NotOneReply(file) =>
-      "\{fixture_folder}/\{file} must have 'reply' or 'reply_base64', and not the two keys."
+      "\{folder}/\{file} must have 'reply' or 'reply_base64', and not the two keys."
   }
 }
 
@@ -234,11 +295,12 @@ async fn run_or_fail(command : String, args : Array[String]) -> Unit {
 }
 
 ///|
-/// The name and the text of each file of the fixture folder.
-async fn read_files() -> Array[(String, String)] {
+/// The name and the text of each file of the fixture folder of a call.
+async fn read_files(call~ : Call = Outline) -> Array[(String, String)] {
+  let folder = call.folder()
   let files = []
-  for file in @fs.readdir(fixture_folder) {
-    files.push((file, @fs.read_file("\{fixture_folder}/\{file}").text()))
+  for file in @fs.readdir(folder) {
+    files.push((file, @fs.read_file("\{folder}/\{file}").text()))
   }
   files
 }
@@ -267,6 +329,7 @@ fn compare_names(first : String, second : String) -> Int32 {
 /// read a hidden file. Raises for the first other file that is not a fixture.
 fn checked_fixtures(
   files : ArrayView[(String, String)],
+  call~ : Call = Outline,
 ) -> Array[(FixtureName, String)] raise FixtureError {
   // A name that starts with `.` is a file of the system, such as `.DS_Store`.
   let sorted : Array[(String, String)] = files.filter(entry => {
@@ -278,7 +341,7 @@ fn checked_fixtures(
     let (file, file_text) = entry
     let name = FixtureName(file)
     let text = fixture_text(file_text)
-    check_fixture(name, text)
+    check_fixture(name, text, call~)
     fixtures.push((name, text))
   }
   fixtures
@@ -336,12 +399,47 @@ async fn main {
     }
     Check | Write => ()
   }
-  println("✅ \{fixtures.length()} conformance fixtures are up to date")
+  // The fixtures of the classify call and of the check call have no generated
+  // file. The script checks their form.
+  let counts : Array[Int32] = []
+  let calls : Array[Call] = [Call::Classify, Call::Check]
+  for call in calls {
+    let files = read_files(call~) catch {
+      error => {
+        fail_with("Cannot read \{call.folder()}: \{error}")
+        return
+      }
+    }
+    let checked = checked_fixtures(files[:], call~) catch {
+      fault => {
+        fail_with(fault_message(fault, call~))
+        return
+      }
+    }
+    if checked.is_empty() {
+      fail_with("\{call.folder()} has no fixture.")
+      return
+    }
+    counts.push(checked.length())
+  }
+  println(
+    "✅ \{fixtures.length()} conformance fixtures are up to date, and \{counts[0]} fixtures of the classify call and \{counts[1]} fixtures of the check call have the form of a fixture",
+  )
 }
 
 ///|
 fn fixture_fault(file : String, text : String) -> FixtureError? {
   try checked_fixtures([(file, text)]) catch {
+    fault => Some(fault)
+  } noraise {
+    _ => None
+  }
+}
+
+///|
+/// The fault of the fixture `a.json` of a call, or `None`.
+fn fixture_fault_of(text : String, call~ : Call) -> FixtureError? {
+  try checked_fixtures([("a.json", text)], call~) catch {
     fault => Some(fault)
   } noraise {
     _ => None
@@ -456,6 +554,110 @@ test "a fixture has a request, one reply and an expected result" {
       ),
     )
     .to_equal(Some(NotOneReply("a.json")))
+  })
+}
+
+///|
+test "a fixture of the classify call has a document and no limits" {
+  let fault = (text : String) => {
+    let found : FixtureError? = try
+      checked_fixtures([("a.json", text)], call=Classify)
+    catch {
+      fault => Some(fault)
+    } noraise {
+      _ => None
+    }
+    found
+  }
+  @expect.expect_all(s => {
+    s
+    .expect(
+      fault(
+        (
+          #|{"document": "# A\n", "request": {}, "reply": {}, "expected": {}}
+        ),
+      ),
+    )
+    .to_equal(None)
+    s
+    .expect(
+      fault(
+        (
+          #|{"document": "# A\n", "request": {}, "reply_base64": "e30=", "expected": {}}
+        ),
+      ),
+    )
+    .to_equal(None)
+    s
+    .expect(
+      fault(
+        (
+          #|{"request": {}, "reply": {}, "expected": {}}
+        ),
+      ),
+    )
+    .to_equal(Some(MissingKey(file="a.json", key="document")))
+    s
+    .expect(
+      fault(
+        (
+          #|{"document": "", "request": {}, "reply": {}, "limits": {}, "expected": {}}
+        ),
+      ),
+    )
+    .to_equal(Some(UnknownKey(file="a.json", key="limits")))
+    // A fixture of the outline call has no document.
+    s
+    .expect(
+      fixture_fault(
+        "a.json",
+        (
+          #|{"document": "", "request": {}, "reply": {}, "expected": {}}
+        ),
+      ),
+    )
+    .to_equal(Some(UnknownKey(file="a.json", key="document")))
+    // A fixture of the check call has the keys of a fixture of the classify
+    // call.
+    s
+    .expect(
+      fixture_fault_of(
+        (
+          #|{"document": "# A\n", "request": {}, "reply": {}, "expected": {}}
+        ),
+        call=Call::Check,
+      ),
+    )
+    .to_equal(None)
+    s
+    .expect(
+      fixture_fault_of(
+        (
+          #|{"request": {}, "reply": {}, "expected": {}}
+        ),
+        call=Call::Check,
+      ),
+    )
+    .to_equal(Some(MissingKey(file="a.json", key="document")))
+    s
+    .expect(
+      fixture_fault_of(
+        (
+          #|{"document": "", "request": {}, "reply": {}, "limits": {}, "expected": {}}
+        ),
+        call=Call::Check,
+      ),
+    )
+    .to_equal(Some(UnknownKey(file="a.json", key="limits")))
+    s
+    .expect(fault_message(NotJson("a.json"), call=Call::Check))
+    .to_equal("kits/contract/v1/check/a.json is not one JSON document.")
+    s
+    .expect(fault_message(NotJson("a.json"), call=Classify))
+    .to_equal("kits/contract/v1/classify/a.json is not one JSON document.")
+    s
+    .expect(fault_message(NotJson("a.json")))
+    .to_equal("kits/contract/v1/outline/a.json is not one JSON document.")
   })
 }
 

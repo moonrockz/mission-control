@@ -232,3 +232,98 @@ test "merged reports keep each finding once, in order" {
   assert_eq(merged.findings().length(), two.findings().length())
   assert_eq(merged.findings().iter().collect(), two.findings().iter().collect())
 }
+
+///|
+/// The findings of `rule` for one note, from a rule that reports `issues` of
+/// that note.
+fn findings_of_issues(
+  issues : (@okf.DocKey) -> Array[@okf.Issue],
+) -> ReadOnlyArray[@okf.Finding] raise {
+  let k = related_bundle([("a.md", "---\ntype: Note\n---\n")])
+  let key : @okf.DocKey = {
+    bundle: k.bundles()[0].label(),
+    path: @okf.BundlePath("/a.md"),
+  }
+  let rule = @okf.Rule::Rule(@okf.RuleName("note-check"), Warning, _ => {
+    issues(key)
+  })
+  let report = @okf.validate(
+    k,
+    [@okf.RuleSet("test", [rule])],
+    @okf.FixedClock(@okf.Instant::of_millis(0L)),
+  )
+  ReadOnlyArray::from_array(report.of_rule(@okf.RuleName("note-check")))
+}
+
+///|
+test "Findings: finding with points" {
+  let two = @okf.Points("2")
+  let found = findings_of_issues(key => {
+    [
+      @okf.Issue::in_bundle(key, "PAY-1042 is still open", points=two),
+      @okf.Issue::in_bundle(key, "the fix names no ticket"),
+    ]
+  })
+  @expect.expect(found.iter().map(f => (f.message, f.points)).collect()).to_equal([
+      ("PAY-1042 is still open", Some(two)),
+      ("the fix names no ticket", None),
+    ],
+  )
+}
+
+///|
+test "Finding order: findings that differ only in the hint" {
+  let in_order = (hints : Array[String]) => {
+    findings_of_issues(key => {
+      hints.map(hint => {
+        @okf.Issue::in_bundle(key, "the fix names no ticket", hint~)
+      })
+    })
+    .iter()
+    .map(f => f.hint)
+    .collect()
+  }
+  @expect.expect_all(s => {
+    s.expect(in_order(["a", "b"])).to_equal([Some("a"), Some("b")])
+    s.expect(in_order(["b", "a"])).to_equal([Some("a"), Some("b")])
+  })
+}
+
+///|
+test "Finding order: findings that differ only in the points" {
+  let two = @okf.Points("2")
+  let three = @okf.Points("3")
+  let in_order = (points : Array[@okf.Points?]) => {
+    findings_of_issues(key => {
+      points.map(points => {
+        @okf.Issue::in_bundle(key, "the fix names no ticket", points?)
+      })
+    })
+    .iter()
+    .map(f => f.points)
+    .collect()
+  }
+  @expect.expect_all(s => {
+    // A finding with no points is before a finding with points.
+    s.expect(in_order([None, Some(two)])).to_equal([None, Some(two)])
+    s.expect(in_order([Some(two), None])).to_equal([None, Some(two)])
+    // Two findings with points have the order of the points.
+    s
+    .expect(in_order([Some(three), None, Some(two)]))
+    .to_equal([None, Some(two), Some(three)])
+  })
+}
+
+///|
+test "Finding order: a finding without a hint is before a finding with a hint" {
+  let found = findings_of_issues(key => {
+    [
+      @okf.Issue::in_bundle(key, "the fix names no ticket", hint="a"),
+      @okf.Issue::in_bundle(key, "the fix names no ticket"),
+    ]
+  })
+  @expect.expect(found.iter().map(f => f.hint).collect()).to_equal([
+    None,
+    Some("a"),
+  ])
+}

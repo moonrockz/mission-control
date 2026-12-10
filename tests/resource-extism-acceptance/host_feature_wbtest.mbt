@@ -265,6 +265,57 @@ let host_feature : String =
   #|    Then the call ends with the cause "guest error"
   #|    And the message of the error is "line 3: no heading"
   #|
+  #|  Scenario: Release note of the example in the classifier guest of the example
+  #|    Given the guest "team_facts"
+  #|    When the caller loads the extension
+  #|    And the caller calls the export "classify" with the request "{\"classifier\":\"release-note-fixes\",\"view\":{\"lines\":[{\"end\":5,\"number\":1,\"part\":\"0\",\"start\":0,\"text\":\"## Ab\"},{\"end\":40,\"number\":2,\"part\":\"0.0\",\"start\":6,\"text\":\"PAY-1042 No crash on start of app.\"}],\"parts\":[{\"end\":41,\"facts\":{},\"first_line\":1,\"key\":\"0\",\"kind\":\"section\",\"last_line\":2,\"level\":2,\"start\":0,\"title\":\"Ab\"},{\"end\":40,\"facts\":{},\"first_line\":2,\"key\":\"0.0\",\"kind\":\"paragraph\",\"last_line\":2,\"parent\":\"0\",\"start\":6}],\"ranges\":[],\"resource\":{\"facts\":{}}}}"
+  #|    Then the reply is "{\"facts\":[{\"part\":\"0.0\",\"key\":\"type\",\"value\":\"Fix\"},{\"part\":\"0.0\",\"start\":6,\"end\":14,\"key\":\"ticket\",\"value\":\"PAY-1042\"}]}"
+  #|
+  #|  Scenario: Release note with three paragraphs
+  #|    Given the guest "team_facts"
+  #|    When the caller loads the extension
+  #|    And the caller calls the export "classify" with the request "{\"classifier\":\"release-note-fixes\",\"view\":{\"lines\":[{\"end\":8,\"number\":1,\"part\":\"0\",\"start\":0,\"text\":\"## Fixes\"},{\"end\":22,\"number\":2,\"part\":\"0.0\",\"start\":9,\"text\":\"OPS-7 Faster.\"},{\"end\":23,\"number\":3,\"part\":\"0\",\"start\":23,\"text\":\"\"},{\"end\":39,\"number\":4,\"part\":\"0.1\",\"start\":24,\"text\":\"pay-1 lower case\"},{\"end\":40,\"number\":5,\"part\":\"0\",\"start\":40,\"text\":\"\"},{\"end\":63,\"number\":6,\"part\":\"0.2\",\"start\":41,\"text\":\"TEAMS-204 Search again\"}],\"parts\":[{\"end\":63,\"facts\":{},\"first_line\":1,\"key\":\"0\",\"kind\":\"section\",\"last_line\":6,\"level\":2,\"start\":0,\"title\":\"Fixes\"},{\"end\":22,\"facts\":{},\"first_line\":2,\"key\":\"0.0\",\"kind\":\"paragraph\",\"last_line\":2,\"parent\":\"0\",\"start\":9},{\"end\":39,\"facts\":{},\"first_line\":4,\"key\":\"0.1\",\"kind\":\"paragraph\",\"last_line\":4,\"parent\":\"0\",\"start\":24},{\"end\":63,\"facts\":{},\"first_line\":6,\"key\":\"0.2\",\"kind\":\"paragraph\",\"last_line\":6,\"parent\":\"0\",\"start\":41}],\"ranges\":[],\"resource\":{\"facts\":{}}}}"
+  #|    Then the reply is "{\"facts\":[{\"part\":\"0.0\",\"key\":\"type\",\"value\":\"Fix\"},{\"part\":\"0.0\",\"start\":9,\"end\":14,\"key\":\"ticket\",\"value\":\"OPS-7\"},{\"part\":\"0.2\",\"key\":\"type\",\"value\":\"Fix\"},{\"part\":\"0.2\",\"start\":41,\"end\":50,\"key\":\"ticket\",\"value\":\"TEAMS-204\"}]}"
+  #|
+  #|  Scenario: Release note without a ticket
+  #|    Given the guest "team_facts"
+  #|    When the caller loads the extension
+  #|    And the caller calls the export "classify" with the request "{\"classifier\":\"release-note-fixes\",\"view\":{\"lines\":[{\"end\":5,\"number\":1,\"part\":\"0\",\"start\":0,\"text\":\"## Ab\"},{\"end\":24,\"number\":2,\"part\":\"0.0\",\"start\":6,\"text\":\"No crash on start.\"}],\"parts\":[{\"end\":25,\"facts\":{},\"first_line\":1,\"key\":\"0\",\"kind\":\"section\",\"last_line\":2,\"level\":2,\"start\":0,\"title\":\"Ab\"},{\"end\":24,\"facts\":{},\"first_line\":2,\"key\":\"0.0\",\"kind\":\"paragraph\",\"last_line\":2,\"parent\":\"0\",\"start\":6}],\"ranges\":[],\"resource\":{\"facts\":{}}}}"
+  #|    Then the reply is "{\"facts\":[]}"
+  #|
+  #|  Scenario: Request without a view
+  #|    Given the guest "team_facts"
+  #|    When the caller loads the extension
+  #|    And the caller calls the export "classify" with the request "{\"classifier\":\"release-note-fixes\"}"
+  #|    Then the call ends with the cause "guest error"
+  #|    And the message of the error is "the request has no view"
+  #|
+  #|  Scenario: Release note of the example in the check guest of the example
+  #|    Given the guest "team_checks"
+  #|    When the caller loads the extension
+  #|    And the caller calls the export "check" with the request "{\"rule\":\"release-note-fix-has-ticket\",\"view\":{\"lines\":[{\"end\":3,\"number\":1,\"start\":0,\"text\":\"---\"},{\"end\":22,\"number\":2,\"start\":4,\"text\":\"type: Release Note\"},{\"end\":26,\"number\":3,\"start\":23,\"text\":\"---\"},{\"end\":35,\"number\":4,\"part\":\"0\",\"start\":27,\"text\":\"## Fixes\"},{\"end\":36,\"number\":5,\"part\":\"0\",\"start\":36,\"text\":\"\"},{\"end\":64,\"number\":6,\"part\":\"0.0\",\"start\":37,\"text\":\"PAY-1042 No crash on start.\"},{\"end\":65,\"number\":7,\"part\":\"0\",\"start\":65,\"text\":\"\"},{\"end\":90,\"number\":8,\"part\":\"0.1\",\"start\":66,\"text\":\"Faster start of the app.\"}],\"parts\":[{\"end\":91,\"facts\":{},\"first_line\":4,\"key\":\"0\",\"kind\":\"section\",\"last_line\":8,\"level\":2,\"start\":27,\"title\":\"Fixes\"},{\"end\":64,\"facts\":{\"type\":[\"Fix\"]},\"first_line\":6,\"key\":\"0.0\",\"kind\":\"paragraph\",\"last_line\":6,\"parent\":\"0\",\"start\":37},{\"end\":90,\"facts\":{\"type\":[\"Fix\"]},\"first_line\":8,\"key\":\"0.1\",\"kind\":\"paragraph\",\"last_line\":8,\"parent\":\"0\",\"start\":66}],\"ranges\":[],\"resource\":{\"facts\":{\"type\":[\"Release Note\"]}}},\"targets\":[\"0.0\",\"0.1\"]}"
+  #|    Then the reply is "{\"findings\":[{\"part\":\"0.0\",\"message\":\"PAY-1042 is still open\",\"hint\":\"Close the ticket or move the fix.\",\"points\":\"2\"},{\"part\":\"0.1\",\"message\":\"the fix names no ticket\"}]}"
+  #|
+  #|  Scenario: Release note with a ticket that is not open
+  #|    Given the guest "team_checks"
+  #|    When the caller loads the extension
+  #|    And the caller calls the export "check" with the request "{\"rule\":\"release-note-fix-has-ticket\",\"view\":{\"lines\":[{\"end\":3,\"number\":1,\"start\":0,\"text\":\"---\"},{\"end\":22,\"number\":2,\"start\":4,\"text\":\"type: Release Note\"},{\"end\":26,\"number\":3,\"start\":23,\"text\":\"---\"},{\"end\":35,\"number\":4,\"part\":\"0\",\"start\":27,\"text\":\"## Fixes\"},{\"end\":36,\"number\":5,\"part\":\"0\",\"start\":36,\"text\":\"\"},{\"end\":57,\"number\":6,\"part\":\"0.0\",\"start\":37,\"text\":\"OPS-7 Faster search.\"},{\"end\":58,\"number\":7,\"part\":\"0\",\"start\":58,\"text\":\"\"},{\"end\":86,\"number\":8,\"part\":\"0.1\",\"start\":59,\"text\":\"PAY-1042 No crash on start.\"},{\"end\":87,\"number\":9,\"part\":\"0\",\"start\":87,\"text\":\"\"},{\"end\":105,\"number\":10,\"part\":\"0.2\",\"start\":88,\"text\":\"pay-1 lower case.\"}],\"parts\":[{\"end\":106,\"facts\":{},\"first_line\":4,\"key\":\"0\",\"kind\":\"section\",\"last_line\":10,\"level\":2,\"start\":27,\"title\":\"Fixes\"},{\"end\":57,\"facts\":{\"type\":[\"Fix\"]},\"first_line\":6,\"key\":\"0.0\",\"kind\":\"paragraph\",\"last_line\":6,\"parent\":\"0\",\"start\":37},{\"end\":86,\"facts\":{\"type\":[\"Fix\"]},\"first_line\":8,\"key\":\"0.1\",\"kind\":\"paragraph\",\"last_line\":8,\"parent\":\"0\",\"start\":59},{\"end\":105,\"facts\":{\"type\":[\"Fix\"]},\"first_line\":10,\"key\":\"0.2\",\"kind\":\"paragraph\",\"last_line\":10,\"parent\":\"0\",\"start\":88}],\"ranges\":[],\"resource\":{\"facts\":{\"type\":[\"Release Note\"]}}},\"targets\":[\"0.0\",\"0.1\",\"0.2\"]}"
+  #|    Then the reply is "{\"findings\":[{\"part\":\"0.1\",\"message\":\"PAY-1042 is still open\",\"hint\":\"Close the ticket or move the fix.\",\"points\":\"2\"},{\"part\":\"0.2\",\"message\":\"the fix names no ticket\"}]}"
+  #|
+  #|  Scenario: Check request without targets
+  #|    Given the guest "team_checks"
+  #|    When the caller loads the extension
+  #|    And the caller calls the export "check" with the request "{\"rule\":\"release-note-fix-has-ticket\",\"view\":{\"lines\":[],\"parts\":[],\"ranges\":[],\"resource\":{\"facts\":{}}}}"
+  #|    Then the call ends with the cause "guest error"
+  #|    And the message of the error is "the request has no targets"
+  #|
+  #|  Scenario: Check request without a view
+  #|    Given the guest "team_checks"
+  #|    When the caller loads the extension
+  #|    And the caller calls the export "check" with the request "{\"rule\":\"release-note-fix-has-ticket\",\"targets\":[]}"
+  #|    Then the call ends with the cause "guest error"
+  #|    And the message of the error is "the request has no view"
+  #|
 
 ///|
 test "acceptance: extension host" {
@@ -276,5 +327,5 @@ test "acceptance: extension host" {
   // The count shows that the runner read each scenario of the feature.
   let ran : Array[String] = []
   @moonspec.run_or_fail_sync(() => HostWorld(ran), options)
-  @expect.expect(ran.length()).to_equal(37)
+  @expect.expect(ran.length()).to_equal(45)
 }

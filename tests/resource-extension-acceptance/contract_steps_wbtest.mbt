@@ -289,6 +289,17 @@ fn configure_port_steps(world : ContractWorld, setup : @moonspec.Setup) -> Unit 
       )
     },
   )
+  setup.given3(
+    "a call port whose guest reports an error with {string}, a line end, {string}, the character U+001B and {string}",
+    (first : String, second : String, third : String) => {
+      world.reported_message = "\{first}\n\{second}\u{1B}\{third}"
+      world.ports.push(
+        ScriptedPort::for_outline(
+          Err(Guest(@extension.GuestMessage(world.reported_message))),
+        ),
+      )
+    },
+  )
   setup.given0("a call port that its host stopped for the failed calls", () => {
     world.ports.push(
       ScriptedPort(
@@ -378,6 +389,27 @@ fn configure_port_steps(world : ContractWorld, setup : @moonspec.Setup) -> Unit 
       )
     },
   )
+  setup.then3(
+    "the message of the call error is {string}, the character U+FFFD, {string}, the character U+FFFD and {string}",
+    (first : String, second : String, third : String) => {
+      @expect.expect(message_text(world.the_call_error())).to_equal(
+        Some("\{first}\u{FFFD}\{second}\u{FFFD}\{third}"),
+      )
+    },
+  )
+  setup.then0("the message of the call error has no control character", () => {
+    guard message_text(world.the_call_error()) is Some(message) else {
+      fail("the call error has no message")
+    }
+    let controls : Array[Int32] = []
+    for char in message {
+      let code = char.to_int()
+      if code <= 0x1F || (code >= 0x7F && code <= 0x9F) {
+        controls.push(code)
+      }
+    }
+    @expect.expect(controls).to_equal([])
+  })
   setup.then1("a program writes the message as UTF-8 in {int} bytes", (
     count : Int32,
   ) => {

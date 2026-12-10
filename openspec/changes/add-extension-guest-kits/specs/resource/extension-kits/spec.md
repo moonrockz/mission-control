@@ -91,7 +91,7 @@ The TypeScript kit and the Scala kit SHALL each have a function that gives the c
 - **THEN** the kit raises an error that names the index 9
 
 ### Requirement: Conformance fixtures in the tests of a kit
-The tests of each guest kit SHALL read each fixture file of `kits/contract/v1/`. For each fixture, the tests SHALL read the request with the types of the kit. For each fixture that has the key `reply` and whose expected result is not an error, the tests SHALL read the reply with the types of the kit, SHALL write it again, and SHALL fail when the two JSON values are not equal. The tests SHALL read no other key of a fixture.
+The tests of each guest kit SHALL read each fixture file of `kits/contract/v1/`. For each fixture, the tests SHALL read the request with the types of the kit. For each fixture that has the key `reply` and whose expected result is not an error, the tests SHALL read the reply with the types of the kit, SHALL write it again, and SHALL fail when the two JSON values are not equal. The tests SHALL read no key of a fixture except `request`, `reply` and `expected`.
 
 #### Scenario: New fixture
 - **WHEN** a person adds a fixture file to `kits/contract/v1/check/`

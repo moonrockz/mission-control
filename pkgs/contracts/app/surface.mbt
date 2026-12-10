@@ -26,8 +26,8 @@ pub fn Surface::open_command(self : Surface, instance : InstanceName) -> String 
 ///|
 fn Surface::json_name(self : Surface) -> String {
   match self {
-    Browser => "browser"
-    Desktop => "desktop"
+    Browser => "Browser"
+    Desktop => "Desktop"
   }
 }
 
@@ -39,6 +39,32 @@ pub impl ToJson for Surface with fn to_json(self) {
 ///|
 pub impl @json.FromJson for Surface with fn from_json(json, path) {
   case_of_name(json, path, [Browser, Desktop], Surface::json_name)
+}
+
+///|
+/// Encodes a payload-carrying discriminated union variant as a single-key JSON
+/// object whose key is the exact MoonBit constructor name.
+fn union_variant(ctor : String, payload : Json) -> Json {
+  Json::object(Map([(ctor, payload)]))
+}
+
+///|
+/// Decodes a single-key JSON object representing a payload-carrying union
+/// variant and returns its exact constructor key and payload value.
+fn expect_union_object(
+  json : Json,
+  path : @json.DecodeContext,
+) -> (String, Json) raise @json.JsonDecodeError {
+  guard json is Object(fields) else { raise path.error("expected an object") }
+  guard fields.length() == 1 else {
+    raise path.error(
+      "expected a union wrapper object with 1 key, got \{fields.length()}",
+    )
+  }
+  for key, value in fields {
+    return (key, value)
+  }
+  raise path.error("expected a union wrapper object with 1 key")
 }
 
 ///|

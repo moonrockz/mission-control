@@ -23,44 +23,52 @@ pub(all) enum InstanceRuntimeState {
 pub impl ToJson for InstanceRuntimeState with fn to_json(self) {
   match self {
     Running(version~, address~, total_views~, browser_views~, desktop_views~) =>
-      {
-        "state": "running",
-        "version": version.to_json(),
-        "address": Json::string(address),
-        "total_views": total_views.to_json(),
-        "browser_views": browser_views.to_json(),
-        "desktop_views": desktop_views.to_json(),
-      }
-    Silent => { "state": "silent" }
-    NewerFormat(format) =>
-      { "state": "newer_format", "format": ToJson::to_json(format) }
+      union_variant(
+        "Running",
+        Json::object({
+          "version": version.to_json(),
+          "address": Json::string(address),
+          "total_views": total_views.to_json(),
+          "browser_views": browser_views.to_json(),
+          "desktop_views": desktop_views.to_json(),
+        }),
+      )
+    Silent => Json::string("Silent")
+    NewerFormat(format) => union_variant("NewerFormat", ToJson::to_json(format))
   }
 }
 
 ///|
 pub impl @json.FromJson for InstanceRuntimeState with fn from_json(json, path) {
   match json {
-    Object(map) =>
-      match map.get("state") {
-        Some(String("running")) => {
+    String("Silent") => Silent
+    String(other) => raise path.error("\"\{other}\" is not Silent")
+    Object(_) => {
+      let (ctor, payload) = expect_union_object(json, path)
+      let inner = path.add_key(ctor)
+      match ctor {
+        "Running" => {
+          guard payload is Object(map) else {
+            raise inner.error("expected Running payload object")
+          }
           let version : @contracts.Version = match map.get("version") {
-            Some(v) => @json.from_json(v, path=path.add_key("version"))
-            None => raise path.error("missing running instance version")
+            Some(v) => @json.from_json(v, path=inner.add_key("version"))
+            None => raise inner.error("missing running instance version")
           }
           let address : String = match map.get("address") {
-            Some(v) => @json.from_json(v, path=path.add_key("address"))
-            None => raise path.error("missing running instance address")
+            Some(v) => @json.from_json(v, path=inner.add_key("address"))
+            None => raise inner.error("missing running instance address")
           }
           let total_views : ViewCount = match map.get("total_views") {
-            Some(v) => @json.from_json(v, path=path.add_key("total_views"))
+            Some(v) => @json.from_json(v, path=inner.add_key("total_views"))
             None => ViewCount::zero()
           }
           let browser_views : ViewCount = match map.get("browser_views") {
-            Some(v) => @json.from_json(v, path=path.add_key("browser_views"))
+            Some(v) => @json.from_json(v, path=inner.add_key("browser_views"))
             None => ViewCount::zero()
           }
           let desktop_views : ViewCount = match map.get("desktop_views") {
-            Some(v) => @json.from_json(v, path=path.add_key("desktop_views"))
+            Some(v) => @json.from_json(v, path=inner.add_key("desktop_views"))
             None => ViewCount::zero()
           }
           Running(
@@ -71,16 +79,15 @@ pub impl @json.FromJson for InstanceRuntimeState with fn from_json(json, path) {
             desktop_views~,
           )
         }
-        Some(String("silent")) => Silent
-        Some(String("newer_format")) =>
-          match map.get("format") {
-            Some(fmt) =>
-              NewerFormat(@json.from_json(fmt, path=path.add_key("format")))
-            None => raise path.error("missing newer_format format number")
-          }
-        _ => raise path.error("unknown instance runtime state")
+        "NewerFormat" => NewerFormat(@json.from_json(payload, path=inner))
+        other =>
+          raise inner.error("\"\{other}\" is not one of: Running, NewerFormat")
       }
-    _ => raise path.error("expected instance runtime state object")
+    }
+    _ =>
+      raise path.error(
+        "expected an InstanceRuntimeState string or wrapper object",
+      )
   }
 }
 

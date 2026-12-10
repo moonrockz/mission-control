@@ -12,10 +12,35 @@ pub(all) enum InstanceNameRule {
 
 ///|
 /// Raised when a text is not an instance name.
-#derive(Eq, Debug, ToJson, FromJson)
+#derive(Eq, Debug)
 pub(all) suberror InstanceNameError {
   /// The text, and the first rule that it breaks.
   InvalidInstanceName(text~ : String, rule~ : InstanceNameRule)
+}
+
+///|
+pub impl ToJson for InstanceNameError with fn to_json(self) {
+  match self {
+    InvalidInstanceName(text~, rule~) =>
+      union_variant(
+        "InvalidInstanceName",
+        Json::object({ "text": Json::string(text), "rule": rule.to_json() }),
+      )
+  }
+}
+
+///|
+pub impl @json.FromJson for InstanceNameError with fn from_json(json, path) {
+  let (ctor, payload) = expect_union_object(json, path)
+  let inner = path.add_key(ctor)
+  match ctor {
+    "InvalidInstanceName" =>
+      InvalidInstanceName(
+        text=required_field(payload, inner, "text"),
+        rule=required_field(payload, inner, "rule"),
+      )
+    other => raise inner.error("\"\{other}\" is not InvalidInstanceName")
+  }
 }
 
 ///|
@@ -87,9 +112,9 @@ pub impl @json.FromJson for InstanceName with fn from_json(json, path) {
 ///|
 fn InstanceNameRule::json_name(self : InstanceNameRule) -> String {
   match self {
-    Length => "length"
-    FirstCharacter => "first_character"
-    Characters => "characters"
+    Length => "Length"
+    FirstCharacter => "FirstCharacter"
+    Characters => "Characters"
   }
 }
 

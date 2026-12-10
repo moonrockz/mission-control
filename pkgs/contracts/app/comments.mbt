@@ -11,10 +11,35 @@ let comment_urn_prefix : String = "urn:mc:comment:"
 
 ///|
 /// Raised when a text is not a comment URN identifier.
-#derive(Eq, Debug, ToJson, FromJson)
+#derive(Eq, Debug)
 pub(all) suberror CommentIdError {
   /// The text, and the first rule that it breaks.
   InvalidCommentId(text~ : String, rule~ : UrnRule)
+}
+
+///|
+pub impl ToJson for CommentIdError with fn to_json(self) {
+  match self {
+    InvalidCommentId(text~, rule~) =>
+      union_variant(
+        "InvalidCommentId",
+        Json::object({ "text": Json::string(text), "rule": rule.to_json() }),
+      )
+  }
+}
+
+///|
+pub impl @json.FromJson for CommentIdError with fn from_json(json, path) {
+  let (ctor, payload) = expect_union_object(json, path)
+  let inner = path.add_key(ctor)
+  match ctor {
+    "InvalidCommentId" =>
+      InvalidCommentId(
+        text=required_field(payload, inner, "text"),
+        rule=required_field(payload, inner, "rule"),
+      )
+    other => raise inner.error("\"\{other}\" is not InvalidCommentId")
+  }
 }
 
 ///|
@@ -68,10 +93,35 @@ let resource_urn_prefix : String = "urn:mc:res:"
 
 ///|
 /// Raised when a text is not a resource URN identifier.
-#derive(Eq, Debug, ToJson, FromJson)
+#derive(Eq, Debug)
 pub(all) suberror ResourceIdError {
   /// The text, and the first rule that it breaks.
   InvalidResourceId(text~ : String, rule~ : UrnRule)
+}
+
+///|
+pub impl ToJson for ResourceIdError with fn to_json(self) {
+  match self {
+    InvalidResourceId(text~, rule~) =>
+      union_variant(
+        "InvalidResourceId",
+        Json::object({ "text": Json::string(text), "rule": rule.to_json() }),
+      )
+  }
+}
+
+///|
+pub impl @json.FromJson for ResourceIdError with fn from_json(json, path) {
+  let (ctor, payload) = expect_union_object(json, path)
+  let inner = path.add_key(ctor)
+  match ctor {
+    "InvalidResourceId" =>
+      InvalidResourceId(
+        text=required_field(payload, inner, "text"),
+        rule=required_field(payload, inner, "rule"),
+      )
+    other => raise inner.error("\"\{other}\" is not InvalidResourceId")
+  }
 }
 
 ///|

@@ -792,3 +792,52 @@ test "ResourceView construction, derived vs asserted facts, classifier trust iso
     )
   })
 }
+
+///|
+/// An outline of one section with the title that the caller gives.
+fn outline_with_title(title : String) -> @view.Outline raise {
+  @view.Outline(text_length=12, parts=[
+    @view.Part::Part(
+      key=make_key("0"),
+      kind=Section(level=2),
+      title~,
+      selector=TextSpan(make_range(0, 12)),
+    ),
+  ])
+}
+
+///|
+test "A surrogate that is not in a pair counts as U+FFFD in an outline digest and in an IRI" {
+  // The UTF-8 encoder of the wasm, wasm-gc and native targets stops the
+  // program for such a text, so the digest of a title and the IRI of a type
+  // name write U+FFFD, as the encoder of the js target does.
+  let lone = StringBuilder()
+  lone.write_string("Fix")
+  lone.write_char((0xD83D).unsafe_to_char())
+  lone.write_string("es")
+  let lone = lone.to_string()
+  let low = StringBuilder()
+  low.write_char((0xDE00).unsafe_to_char())
+  low.write_string("es")
+  let low = low.to_string()
+  @expect.expect_all(s => {
+    s
+    .expect(outline_with_title(lone).digest())
+    .to_equal(outline_with_title("Fix\u{FFFD}es").digest())
+    s
+    .expect(outline_with_title(low).digest())
+    .to_equal(outline_with_title("\u{FFFD}es").digest())
+    s
+    .expect(
+      outline_with_title(lone).digest() == outline_with_title("Fixes").digest(),
+    )
+    .to_equal(false)
+    // A pair stays the code point that it is.
+    s
+    .expect(@view.type_iri("a😀b").as_str())
+    .to_equal("urn:mc:type:a%F0%9F%98%80b")
+    s
+    .expect(@view.type_iri(lone).as_str())
+    .to_equal("urn:mc:type:Fix%EF%BF%BDes")
+  })
+}

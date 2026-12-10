@@ -73,7 +73,7 @@ The server SHALL make each resource view with one pure function that takes the t
 - **THEN** the function gives the view of that text, with the fingerprint of that text
 
 #### Scenario: Same text and same context
-- **WHEN** a caller gives the function the same text and the same context two times, and each provider of the context gives equal outlines for equal texts
+- **WHEN** a caller gives the function the same text and the same context two times, each provider of the context gives equal outlines for equal texts, and each classifier of the context gives equal facts for equal inputs
 - **THEN** the two views are equal
 
 #### Scenario: Context with the provider of an extension
@@ -311,6 +311,10 @@ The server SHALL use a new call port of an extension for each request for a view
 #### Scenario: Guest that counts its calls
 - **WHEN** the guest of `team-notes` adds the number of its earlier calls to the title of each section, and a client invokes `read_resource_view` for `releases/1.4.tnote` two times with no change of the file
 - **THEN** the two replies have equal parts and equal titles
+
+#### Scenario: Classifier guest that counts its calls
+- **WHEN** the guest of `team-facts` gives in each reply one fact whose value is the number of its earlier requests, and a client invokes `read_resource_view` for `releases/1.4.md` two times with no change of the file
+- **THEN** that fact has the value `0` in each of the two replies
 
 ### Requirement: Document whose extension gives no outline
 IF the structure provider of an extension returns an error for a document, THEN the server SHALL reply with a view without parts and with a problem of the kind no outline, which names the extension and the cause, and SHALL NOT refuse the command.

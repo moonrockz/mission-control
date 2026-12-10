@@ -26,27 +26,37 @@ pub fn WireArtifactRole::label(self : WireArtifactRole) -> String {
 ///|
 pub impl ToJson for WireArtifactRole with fn to_json(self) {
   match self {
-    Proposal => Json::object({ "kind": Json::string("proposal") })
-    Design => Json::object({ "kind": Json::string("design") })
-    SpecDelta => Json::object({ "kind": Json::string("spec_delta") })
-    Tasks => Json::object({ "kind": Json::string("tasks") })
-    MainSpec => Json::object({ "kind": Json::string("main_spec") })
-    Custom(id) =>
-      Json::object({ "kind": Json::string("custom"), "id": Json::string(id) })
+    Proposal => Json::string("Proposal")
+    Design => Json::string("Design")
+    SpecDelta => Json::string("SpecDelta")
+    Tasks => Json::string("Tasks")
+    MainSpec => Json::string("MainSpec")
+    Custom(id) => union_variant("Custom", Json::string(id))
   }
 }
 
 ///|
 pub impl @json.FromJson for WireArtifactRole with fn from_json(json, path) {
-  let kind : String = required_field(json, path, "kind")
-  match kind {
-    "proposal" => Proposal
-    "design" => Design
-    "spec_delta" => SpecDelta
-    "tasks" => Tasks
-    "main_spec" => MainSpec
-    "custom" => Custom(required_field(json, path, "id"))
-    other => raise path.error("unknown wire artifact role kind \"\{other}\"")
+  match json {
+    String("Proposal") => Proposal
+    String("Design") => Design
+    String("SpecDelta") => SpecDelta
+    String("Tasks") => Tasks
+    String("MainSpec") => MainSpec
+    String(other) =>
+      raise path.error(
+        "\"\{other}\" is not one of: Proposal, Design, SpecDelta, Tasks, MainSpec",
+      )
+    Object(_) => {
+      let (ctor, payload) = expect_union_object(json, path)
+      let inner = path.add_key(ctor)
+      match ctor {
+        "Custom" => Custom(@json.from_json(payload, path=inner))
+        other => raise inner.error("\"\{other}\" is not Custom")
+      }
+    }
+    _ =>
+      raise path.error("expected a WireArtifactRole string or wrapper object")
   }
 }
 
@@ -65,10 +75,10 @@ fn WireRequirementDeltaKind::json_name(
   self : WireRequirementDeltaKind,
 ) -> String {
   match self {
-    Added => "added"
-    Modified => "modified"
-    Removed => "removed"
-    Renamed => "renamed"
+    Added => "Added"
+    Modified => "Modified"
+    Removed => "Removed"
+    Renamed => "Renamed"
   }
 }
 
@@ -247,26 +257,33 @@ pub(all) enum WireIntentStatus {
 ///|
 pub impl ToJson for WireIntentStatus with fn to_json(self) {
   match self {
-    Active => Json::object({ "kind": Json::string("active") })
-    ReadyToVerify => Json::object({ "kind": Json::string("ready_to_verify") })
-    Archived => Json::object({ "kind": Json::string("archived") })
-    Blocked(reason) =>
-      Json::object({
-        "kind": Json::string("blocked"),
-        "reason": Json::string(reason),
-      })
+    Active => Json::string("Active")
+    ReadyToVerify => Json::string("ReadyToVerify")
+    Archived => Json::string("Archived")
+    Blocked(reason) => union_variant("Blocked", Json::string(reason))
   }
 }
 
 ///|
 pub impl @json.FromJson for WireIntentStatus with fn from_json(json, path) {
-  let kind : String = required_field(json, path, "kind")
-  match kind {
-    "active" => Active
-    "ready_to_verify" => ReadyToVerify
-    "archived" => Archived
-    "blocked" => Blocked(required_field(json, path, "reason"))
-    other => raise path.error("unknown wire intent status kind \"\{other}\"")
+  match json {
+    String("Active") => Active
+    String("ReadyToVerify") => ReadyToVerify
+    String("Archived") => Archived
+    String(other) =>
+      raise path.error(
+        "\"\{other}\" is not one of: Active, ReadyToVerify, Archived",
+      )
+    Object(_) => {
+      let (ctor, payload) = expect_union_object(json, path)
+      let inner = path.add_key(ctor)
+      match ctor {
+        "Blocked" => Blocked(@json.from_json(payload, path=inner))
+        other => raise inner.error("\"\{other}\" is not Blocked")
+      }
+    }
+    _ =>
+      raise path.error("expected a WireIntentStatus string or wrapper object")
   }
 }
 

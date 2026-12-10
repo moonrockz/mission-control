@@ -40,8 +40,8 @@ pub(all) enum Addition {
 ///|
 fn Addition::json_name(self : Addition) -> String {
   match self {
-    New => "new"
-    AlreadyListed => "already_listed"
+    New => "New"
+    AlreadyListed => "AlreadyListed"
   }
 }
 

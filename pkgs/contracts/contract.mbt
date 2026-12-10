@@ -689,20 +689,25 @@ pub fn Channel::current() -> Channel {
 }
 
 ///|
-/// The JSON form of a channel is its name.
+/// The JSON form of a channel is its exact MoonBit constructor name.
 pub impl ToJson for Channel with fn to_json(self) {
-  Json::string(self.name())
+  let name = match self {
+    Stable => "Stable"
+    Insiders => "Insiders"
+    Nightly => "Nightly"
+  }
+  Json::string(name)
 }
 
 ///|
 pub impl @json.FromJson for Channel with fn from_json(json, path) {
   let text : String = @json.from_json(json, path~)
   match text {
-    "stable" => Stable
-    "insiders" => Insiders
-    "nightly" => Nightly
+    "Stable" => Stable
+    "Insiders" => Insiders
+    "Nightly" => Nightly
     _ =>
-      raise path.error("\"\{text}\" is not one of: stable, insiders, nightly")
+      raise path.error("\"\{text}\" is not one of: Stable, Insiders, Nightly")
   }
 }
 
