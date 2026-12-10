@@ -307,7 +307,8 @@ pub(all) struct DeliveryRunRecord {
   /// The run. Its pull request is the open pull request of its branch.
   run : @app.Run
   /// Whether the server knows the pull requests. With `Unknown`, the run has
-  /// no pull request, as in `@app.RunsReport`.
+  /// no pull request, as in `@app.RunsReport`. When the run has one, the line
+  /// gives `Unknown` and not the pull request.
   pull_requests : @app.PullRequestState
 }
 
