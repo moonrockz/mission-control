@@ -653,6 +653,7 @@ declaration.
 A program without an extension host, such as the WebAssembly program that `moonx`
 runs or the server of the desktop app, fails each test case of a pack that names an
 extension with ``the extension `team-checks` is unavailable: the program has no extension host``.
+
 ## Write an extension with a guest kit
 
 A guest kit is a folder of source files for one language. You write a handler from a
