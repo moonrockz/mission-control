@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/product/0.1.json",
   "title": "product record, version 0.1",
-  "description": "One declared product, product suite, or standalone component of a project workspace. The object under the key \"product\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "description": "One declared product, product suite, or standalone component of a project workspace. The object under the key \"product\" of a JSONL line with v 0.1.x. Each union is in wrapper form: the constructor name in a string, or an object with the constructor name as its one key. Readers ignore fields that they do not know.",
   "type": "object",
   "required": [
     "project",
@@ -32,12 +32,12 @@
       "x-since": "0.1.0"
     },
     "kind": {
-      "description": "Whether this record is a product, product suite, or standalone component.",
+      "description": "The kind of the record as a constructor name: \"Product\", \"Suite\", or \"Component\" for a standalone component.",
       "type": "string",
       "enum": [
-        "product",
-        "suite",
-        "component"
+        "Product",
+        "Suite",
+        "Component"
       ],
       "x-since": "0.1.0"
     },
@@ -62,27 +62,73 @@
       "x-since": "0.1.0"
     },
     "version": {
-      "description": "Optional version label declared in frontmatter.",
+      "description": "Optional version declared in frontmatter. Free text.",
       "type": "string",
       "x-since": "0.1.0"
     },
     "versioning_strategy": {
-      "description": "Optional versioning strategy label (semver, calver, date, or custom).",
-      "type": "string",
+      "description": "Optional versioning strategy: \"SemVer\", \"CalVer\", \"DateBased\", or {\"Custom\": text} for another strategy.",
+      "oneOf": [
+        {
+          "enum": [
+            "SemVer",
+            "CalVer",
+            "DateBased"
+          ]
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "required": [
+            "Custom"
+          ],
+          "properties": {
+            "Custom": {
+              "description": "The name of the strategy, trimmed and not blank.",
+              "type": "string"
+            }
+          }
+        }
+      ],
       "x-since": "0.1.0"
     },
     "lifecycle": {
-      "description": "Optional lifecycle stage label (experimental, active, deprecated, or custom).",
-      "type": "string",
+      "description": "Optional lifecycle stage: \"Experimental\", \"Active\", \"Deprecated\", or {\"Custom\": text} for another stage.",
+      "oneOf": [
+        {
+          "enum": [
+            "Experimental",
+            "Active",
+            "Deprecated"
+          ]
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "required": [
+            "Custom"
+          ],
+          "properties": {
+            "Custom": {
+              "description": "The name of the stage, trimmed and not blank.",
+              "type": "string"
+            }
+          }
+        }
+      ],
       "x-since": "0.1.0"
     },
     "owner": {
-      "description": "Optional owning team or person.",
+      "description": "Optional owning team or person. Free text.",
       "type": "string",
       "x-since": "0.1.0"
     },
     "suite": {
-      "description": "Optional parent product suite reference.",
+      "description": "Optional parent product suite reference. A standalone component has none.",
       "type": "object",
       "required": [
         "title",
@@ -103,7 +149,7 @@
       "x-since": "0.1.0"
     },
     "member_products": {
-      "description": "Member products belonging to this product suite.",
+      "description": "Member products of this product or suite. Empty for a standalone component.",
       "type": "array",
       "items": {
         "type": "object",
@@ -147,52 +193,88 @@
       "x-since": "0.1.0"
     },
     "charter": {
-      "description": "Charter availability and extracted summary.",
-      "type": "object",
-      "required": [
-        "status"
-      ],
-      "properties": {
-        "status": {
-          "type": "string",
-          "enum": [
-            "present",
-            "missing"
-          ]
+      "description": "The charter: \"Missing\", or {\"Present\": charter} with the source of the charter, its title, its body and its optional sections.",
+      "oneOf": [
+        {
+          "const": "Missing"
         },
-        "source": {
-          "type": "string",
-          "enum": [
-            "inline",
-            "linked"
-          ]
-        },
-        "bundle_label": {
-          "type": "string"
-        },
-        "document_path": {
-          "type": "string"
-        },
-        "title": {
-          "type": "string"
-        },
-        "body": {
-          "type": "string"
-        },
-        "why_it_exists": {
-          "type": "string"
-        },
-        "who_it_serves": {
-          "type": "string"
-        },
-        "what_it_does_not_do": {
-          "type": "string"
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "required": [
+            "Present"
+          ],
+          "properties": {
+            "Present": {
+              "type": "object",
+              "required": [
+                "source",
+                "title",
+                "body"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "source": {
+                  "description": "\"InlineSection\" for a ## Charter section of the document, or {\"LinkedDocument\": {\"bundle_label\", \"document_path\"}} for a linked type: Charter document.",
+                  "oneOf": [
+                    {
+                      "const": "InlineSection"
+                    },
+                    {
+                      "type": "object",
+                      "minProperties": 1,
+                      "maxProperties": 1,
+                      "additionalProperties": false,
+                      "required": [
+                        "LinkedDocument"
+                      ],
+                      "properties": {
+                        "LinkedDocument": {
+                          "type": "object",
+                          "required": [
+                            "bundle_label",
+                            "document_path"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "bundle_label": {
+                              "type": "string"
+                            },
+                            "document_path": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "title": {
+                  "type": "string"
+                },
+                "body": {
+                  "type": "string"
+                },
+                "why_it_exists": {
+                  "type": "string"
+                },
+                "who_it_serves": {
+                  "type": "string"
+                },
+                "what_it_does_not_do": {
+                  "type": "string"
+                }
+              }
+            }
+          }
         }
-      },
+      ],
       "x-since": "0.1.0"
     },
     "requirements": {
-      "description": "Requirements documents attached to this resource.",
+      "description": "Requirements documents attached to this resource. The version, the date and the status are free text.",
       "type": "array",
       "items": {
         "type": "object",
@@ -225,7 +307,7 @@
       "x-since": "0.1.0"
     },
     "connections": {
-      "description": "Outgoing dependencies and typed connections.",
+      "description": "Outgoing dependencies and typed connections. The relation, the protocol and the description are free text.",
       "type": "array",
       "items": {
         "type": "object",
@@ -247,11 +329,12 @@
             "type": "string"
           },
           "target_kind": {
+            "description": "\"Product\" for a product or a suite, \"Component\", or \"Unresolved\" when the server cannot find the target.",
             "type": "string",
             "enum": [
-              "product",
-              "component",
-              "unresolved"
+              "Product",
+              "Component",
+              "Unresolved"
             ]
           },
           "relation": {
@@ -268,7 +351,7 @@
       "x-since": "0.1.0"
     },
     "components": {
-      "description": "Components declared under this product or suite.",
+      "description": "Components declared under this product or suite. Empty for a standalone component.",
       "type": "array",
       "items": {
         "type": "object",
@@ -293,16 +376,63 @@
             "type": "string"
           },
           "kind": {
+            "description": "Optional kind of the component, such as ui or service. Free text.",
             "type": "string"
           },
           "version": {
             "type": "string"
           },
           "versioning_strategy": {
-            "type": "string"
+            "description": "Optional versioning strategy: \"SemVer\", \"CalVer\", \"DateBased\", or {\"Custom\": text}.",
+            "oneOf": [
+              {
+                "enum": [
+                  "SemVer",
+                  "CalVer",
+                  "DateBased"
+                ]
+              },
+              {
+                "type": "object",
+                "minProperties": 1,
+                "maxProperties": 1,
+                "additionalProperties": false,
+                "required": [
+                  "Custom"
+                ],
+                "properties": {
+                  "Custom": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
           },
           "lifecycle": {
-            "type": "string"
+            "description": "Optional lifecycle stage: \"Experimental\", \"Active\", \"Deprecated\", or {\"Custom\": text}.",
+            "oneOf": [
+              {
+                "enum": [
+                  "Experimental",
+                  "Active",
+                  "Deprecated"
+                ]
+              },
+              {
+                "type": "object",
+                "minProperties": 1,
+                "maxProperties": 1,
+                "additionalProperties": false,
+                "required": [
+                  "Custom"
+                ],
+                "properties": {
+                  "Custom": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
           },
           "owner": {
             "type": "string"
@@ -321,5 +451,34 @@
       "minimum": 0,
       "x-since": "0.1.0"
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "const": "Component"
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "required": [
+            "suite"
+          ]
+        },
+        "properties": {
+          "member_products": {
+            "maxItems": 0
+          },
+          "components": {
+            "maxItems": 0
+          }
+        }
+      }
+    }
+  ]
 }

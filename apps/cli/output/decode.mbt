@@ -530,10 +530,7 @@ fn Fields::delivery_run(self : Fields) -> DeliveryRunRecord raise LineError {
   let changes : Array[@app.ChangeTasks] = self
     .array("tasks")
     .map(json => self.decoded("tasks", json, "the tasks of a change"))
-  let size : @app.RunSize? = match self.fields.get("size") {
-    None | Some(Null) => None
-    Some(json) => Some(self.decoded("size", json, "the size of a run"))
-  }
+  let size : @app.RunSize? = self.decoded_opt("size", "the size of a run")
   let last_commit_at = self.time_of(
     "last_commit_at",
     self.text("last_commit_at"),
@@ -561,76 +558,62 @@ fn Fields::delivery_run(self : Fields) -> DeliveryRunRecord raise LineError {
 }
 
 ///|
-fn Fields::product_charter(self : Fields) -> @app.CharterStatus raise LineError {
-  let obj : Fields = match self.fields.get("charter") {
-    Some(Object(map)) => { record_type: self.record_type, fields: map, }
-    Some(_) => raise self.fail("charter", "is not an object")
-    None => raise self.fail("charter", "is missing")
-  }
-  let status = obj.text("status")
-  match status {
-    "missing" => Missing
-    "present" => {
-      let source : @app.CharterSource = match obj.text("source") {
-        "inline" => InlineSection
-        "linked" =>
-          LinkedDocument(
-            bundle_label=obj.text("bundle_label"),
-            document_path=obj.text("document_path"),
-          )
-        other =>
-          raise self.fail("charter", "`\{other}` is not inline or linked")
-      }
-      Present({
-        source,
-        title: obj.text("title"),
-        body: obj.text("body"),
-        why_it_exists: obj.text_opt("why_it_exists"),
-        who_it_serves: obj.text_opt("who_it_serves"),
-        what_it_does_not_do: obj.text_opt("what_it_does_not_do"),
-      })
-    }
-    other => raise self.fail("charter", "`\{other}` is not present or missing")
+/// The text of each wrapper form of a versioning strategy, for an error.
+let versioning_strategy_forms = "\"SemVer\", \"CalVer\", \"DateBased\" or {\"Custom\": text}"
+
+///|
+/// The text of each wrapper form of a lifecycle, for an error.
+let lifecycle_forms = "\"Experimental\", \"Active\", \"Deprecated\" or {\"Custom\": text}"
+
+///|
+/// An optional field that the contracts decode, such as the size of a run or
+/// the lifecycle of a product. An absent field and `null` give `None` (design
+/// REC-7).
+fn[T : @json.FromJson] Fields::decoded_opt(
+  self : Fields,
+  key : String,
+  what : String,
+) -> T? raise LineError {
+  match self.fields.get(key) {
+    None | Some(Null) => None
+    Some(json) => Some(self.decoded(key, json, what))
   }
 }
 
 ///|
+/// A connection of a product. The target kind is read first, so that an error
+/// names the target kind only when the target kind is wrong.
 fn Fields::product_connection(
   self : Fields,
   json : Json,
 ) -> @app.ResourceConnection raise LineError {
-  guard json is Object(map) else {
-    raise self.fail("connections", "expected a connection object")
+  let key = "connections"
+  guard json is Object(item) else {
+    raise self.fail(key, "has an item that is not an object")
   }
-  let sub : Fields = { record_type: self.record_type, fields: map, }
-  let target_kind : @app.ConnectionTargetKind = match sub.text("target_kind") {
-    "product" => Product
-    "component" => Component
-    "unresolved" => Unresolved
-    other =>
+  guard item.get("target_kind") is Some(kind) else {
+    raise self.fail(key, "has an item with no target_kind")
+  }
+  let _ : @app.ConnectionTargetKind = @json.from_json(kind) catch {
+    _ =>
       raise self.fail(
-        "connections",
-        "`\{other}` is not product, component or unresolved",
+        key, "has a target_kind that is not \"Product\", \"Component\" or \"Unresolved\"",
       )
   }
-  {
-    target_title: sub.text("target_title"),
-    target_bundle: sub.text("target_bundle"),
-    target_path: sub.text("target_path"),
-    target_kind,
-    relation: sub.text("relation"),
-    protocol: sub.text_opt("protocol"),
-    description: sub.text_opt("description"),
-  }
+  self.decoded(
+    key, json, "a connection with the texts target_title, target_bundle, target_path and relation",
+  )
 }
 
 ///|
+/// A component of a product. Each error names the field `components` of the
+/// record (design REC-7).
 fn Fields::product_component_summary(
   self : Fields,
   json : Json,
 ) -> ProductComponentSummary raise LineError {
   guard json is Object(map) else {
-    raise self.fail("components", "expected a component summary object")
+    raise self.fail("components", "has an item that is not an object")
   }
   let sub : Fields = { record_type: self.record_type, fields: map, }
   {
@@ -640,10 +623,38 @@ fn Fields::product_component_summary(
     document_path: sub.text("document_path"),
     kind: sub.text_opt("kind"),
     version: sub.text_opt("version"),
-    versioning_strategy: sub.text_opt("versioning_strategy"),
-    lifecycle: sub.text_opt("lifecycle"),
+    versioning_strategy: sub.decoded_opt(
+      "versioning_strategy", versioning_strategy_forms,
+    ),
+    lifecycle: sub.decoded_opt("lifecycle", lifecycle_forms),
     owner: sub.text_opt("owner"),
     problem_count: sub.count("problem_count"),
+  } catch {
+    InvalidField(_, key, problem) =>
+      raise self.fail("components", "has an item whose \{key} \{problem}")
+    other => raise other
+  }
+}
+
+///|
+/// The rule of a standalone component (design REC-9): the command writes it
+/// with no suite, no member products and no components.
+fn Fields::check_standalone_component(
+  self : Fields,
+  suite : @app.ProductRef?,
+  member_products : Array[@app.ProductRef],
+  components : Array[ProductComponentSummary],
+) -> Unit raise LineError {
+  guard suite is None else {
+    raise self.fail("suite", "is not empty, but the record is a Component")
+  }
+  guard member_products.is_empty() else {
+    raise self.fail(
+      "member_products", "is not empty, but the record is a Component",
+    )
+  }
+  guard components.is_empty() else {
+    raise self.fail("components", "is not empty, but the record is a Component")
   }
 }
 
@@ -655,24 +666,21 @@ fn Fields::product_record(self : Fields) -> ProductRecord raise LineError {
     _ =>
       raise self.fail("workspace", "`\{workspace_text}` is not a workspace id")
   }
-  let kind : ProductRecordKind = match self.text("kind") {
-    "product" => Product
-    "suite" => Suite
-    "component" => Component
-    other =>
-      raise self.fail("kind", "`\{other}` is not product, suite or component")
-  }
-  let suite : @app.ProductRef? = match self.fields.get("suite") {
-    None | Some(Null) => None
-    Some(json) => Some(self.decoded("suite", json, "a product reference"))
-  }
+  let kind : ProductRecordKind = self.union(
+    "kind", "\"Product\", \"Suite\" or \"Component\"",
+  )
+  let suite : @app.ProductRef? = self.decoded_opt(
+    "suite", "a product reference",
+  )
   let member_products : Array[@app.ProductRef] = self
     .array("member_products")
     .map(json => self.decoded("member_products", json, "a product reference"))
   let attributes : Array[@app.ResourceAttribute] = self
     .array("attributes")
     .map(json => self.decoded("attributes", json, "a resource attribute"))
-  let charter = self.product_charter()
+  let charter : @app.CharterStatus = self.union(
+    "charter", "\"Missing\" or {\"Present\": charter}",
+  )
   let requirements : Array[@app.ProductRequirementDoc] = self
     .array("requirements")
     .map(json => self.decoded("requirements", json, "a requirement document"))
@@ -682,6 +690,9 @@ fn Fields::product_record(self : Fields) -> ProductRecord raise LineError {
   let components : Array[ProductComponentSummary] = self
     .array("components")
     .map(json => self.product_component_summary(json))
+  if kind is Component {
+    self.check_standalone_component(suite, member_products, components)
+  }
   {
     project,
     workspace,
@@ -691,8 +702,10 @@ fn Fields::product_record(self : Fields) -> ProductRecord raise LineError {
     bundle_label: self.text("bundle_label"),
     document_path: self.text("document_path"),
     version: self.text_opt("version"),
-    versioning_strategy: self.text_opt("versioning_strategy"),
-    lifecycle: self.text_opt("lifecycle"),
+    versioning_strategy: self.decoded_opt(
+      "versioning_strategy", versioning_strategy_forms,
+    ),
+    lifecycle: self.decoded_opt("lifecycle", lifecycle_forms),
     owner: self.text_opt("owner"),
     suite,
     member_products: ReadOnlyArray::from_array(member_products),

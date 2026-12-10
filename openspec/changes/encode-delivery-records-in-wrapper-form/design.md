@@ -16,24 +16,44 @@ See [proposal.md](proposal.md) for the reason of the change. This section gives 
 - No release has the two record types. `git tag --contains a01047ab` (the commit of #132) gives no tag. The last release is v0.13.0.
 - The schema check of `tests/cli-laws/schema_wbtest.mbt` reads a subset of draft-07. In `allOf`, its `condition_holds` reads only a `const` of a property of `if`.
 
+The facts of the `product` record (#138), which the owner folded into this change on 2026-12-10:
+
+- `product list --format jsonl` writes one `product` record for each declared product or suite, and then one for each standalone component. The case `Product(p)` of `Record::payload` (`apps/cli/output/encode.mbt:407`) does not use the JSON of the contracts for the unions:
+  - `kind` comes from `ProductRecordKind::wire_name`: `product`, `suite` or `component` (`apps/cli/output/record.mbt:373`).
+  - `charter_status_record_json` (`encode.mbt:75`) gives `{"status":"missing"}`, or `{"status":"present","source":"inline",...}`, or `{"status":"present","source":"linked","bundle_label":...,"document_path":...,...}`. The fields of the charter and the fields of the linked document are in one flat object.
+  - `connection_record_json` (`encode.mbt:113`) gives `target_kind` from `connection_kind_record_name` (`encode.mbt:104`): `product`, `component` or `unresolved`.
+  - `versioning_strategy` and `lifecycle` are text, at the top level and in each item of `components` (`component_summary_json`, `encode.mbt:127`). The command makes the text with `VersioningStrategy::label` and `ProductLifecycle::label` (`apps/cli/command/product.mbt:36-39`, `64-67`, `97-100`): `semver`, `calver`, `date`, `experimental`, `active`, `deprecated`, or the custom text. So the fields of `ProductRecord` and `ProductComponentSummary` are `String?`.
+- `apps/cli/output/decode.mbt` reads the same forms back: `Fields::product_charter` (`decode.mbt:564`), `Fields::product_connection` (`decode.mbt:598`), `Fields::product_component_summary` (`decode.mbt:628`) and `Fields::product_record` (`decode.mbt:651`). It reads `versioning_strategy` and `lifecycle` as text with no rule.
+- The contracts in `pkgs/contracts/app/products.mbt` already encode each of these unions in the wrapper form: `ProductKind` (lines 27-34), `VersioningStrategy` (79-115), `ProductLifecycle` (155-191), `ConnectionTargetKind` (295-307), `CharterSource` (401-436) and `CharterStatus` (490-515). `ResourceConnection` (360-388) and `CharterSummary` (451-479) are structs that use them. Each decoder refuses a lower-case name and an object that does not have exactly one key (`single_case`, `pkgs/contracts/app/rules.mbt:17-26`). The decoders of `VersioningStrategy::Custom` and `ProductLifecycle::Custom` trim the text and refuse a blank text (`products.mbt:100-105`, `176-181`).
+- `ProductRecordKind` has three cases (`Product`, `Suite`, `Component`). It is record-local: `ProductKind` of the contracts has only `Product` and `Suite`, and a standalone component is a `DeclaredComponent`.
+- These fields of the record are free text, not unions. Each value comes from the frontmatter with no closed set:
+  - `version` of a product, a component and a requirements document: `DeclaredProduct.version : String?` (`products.mbt:1048`). The contracts sort a version as SemVer or as other text (`version_order_class`, `products.mbt:816-825`), so any text is valid.
+  - `owner`: `String?` (`products.mbt:1051`).
+  - `kind` of a component: `clean_meta_opt(doc, "kind")` (`pkgs/server/core/products.mbt:527`), such as `ui` or `service`.
+  - `status` and `date` of a requirements document: `clean_opt` (`pkgs/server/core/products.mbt:177-178`). An invalid date is valid data; the contracts sort it after the valid dates (`products.mbt:768-804`).
+  - `relation`, `protocol` and `description` of a connection: any text of the frontmatter, with the default `connects_to` or `depends_on` (`pkgs/okf/product/profile.mbt:75`, `91-94`).
+  - `value` of an attribute: text, or compact JSON for a value that is not a scalar (`products.mbt:236-244`).
+- No release has the `product` record. `git tag --contains f492b11c` (the commit of #138) gives no tag. The archive of the change of #138 (`39432c4a`) put the requirements "Product record type" in `openspec/specs/cli/jsonl-output/spec.md` and "Product list in JSONL" in `openspec/specs/cli/product/spec.md`. Both name the old kinds `product`, `suite` and `component`.
+
 ## Goals / Non-Goals
 
 **Goals:**
 
-- Each union in the two delivery records has the wrapper form of `CODING_STANDARDS.md`, with the constructor names as they are in the code.
-- A union that the record takes from the contracts has the same JSON as in the reply of `list_runs`.
+- Each union in the two delivery records and in the `product` record has the wrapper form of `CODING_STANDARDS.md`, with the constructor names as they are in the code.
+- A union that a record takes from the contracts has the same JSON as in the reply of `list_runs` or `list_products`.
 - The reader reads only the new forms, and it refuses each old form with an error that names the field.
-- The two `0.1` schemas describe the new forms exactly, and the schema law checks them.
+- The three `0.1` schemas describe the new forms exactly, and the schema law checks them.
 
 **Non-Goals:**
 
 - A new compatibility line, or a reader that accepts the old forms. No release wrote them.
-- A change of the other fields of the two records (`project`, `name`, `branch`, `tasks`, `size`, `last_commit_at`).
-- A change of the text output of `run list`, or of the contracts.
+- A change of the other fields of the two delivery records (`project`, `name`, `branch`, `tasks`, `size`, `last_commit_at`).
+- A change of the free text fields of the `product` record, or of its shape (REC-9).
+- A change of the text output of `run list` or `product list`, or of the contracts.
 
 ## Decisions
 
-The decisions follow one run and one parked run through the encoder, the schema and the reader. The worked example is the campaign run `extensions-wave-a` on the branch `campaign/extensions-wave-a`, with the health `OffPlan` and the open draft pull request #121, and the parked branch `feat/old` of the merged pull request #96.
+The decisions follow one run and one parked run through the encoder, the schema and the reader. The worked example is the campaign run `extensions-wave-a` on the branch `campaign/extensions-wave-a`, with the health `OffPlan` and the open draft pull request #121, and the parked branch `feat/old` of the merged pull request #96. REC-7 to REC-9 follow the `product` record of one suite in the same way. Its data flow is the same, with the reply of `list_products` and `ProductRecord`.
 
 #### Data flow of a delivery record
 
@@ -159,11 +179,105 @@ The two record type requirements name the exact JSON of each case. The new requi
 
 `ParkedSubject` is a union in the contracts (`Branch(LineName)` or `BaseChange(ChangeName)`). The record gives it as `name` and an optional `branch`, in the same form as `delivery.run`, and the reply of `list_runs` gives it as `branch` or `change`. Neither form has a lower-case name or a discriminator field. The approved wave plan in issue #106 names the kind, the health, the reason and the pull request, and not the subject. This change does not touch it.
 
+### REC-7. The unions of the `product` record use the JSON of the contracts
+
+The record has six union fields. The encoder gives each with a `ToJson`, and the reader reads each with the `FromJson` of the same type:
+
+| Field | Type | Old form | New form |
+| --- | --- | --- | --- |
+| `kind` | `ProductRecordKind` (record-local) | `"product"`, `"suite"`, `"component"` | `"Product"`, `"Suite"`, `"Component"` |
+| `charter` | `CharterStatus` | `{"status":"missing"}`, `{"status":"present","source":"inline",...}` | `"Missing"`, `{"Present":{"source":"InlineSection","title":...,"body":...}}` |
+| `source` in `charter` | `CharterSource` | `"source":"linked","bundle_label":"kb/x","document_path":"/c.md"` beside the charter fields | `"source":{"LinkedDocument":{"bundle_label":"kb/x","document_path":"/c.md"}}` |
+| `versioning_strategy`, at the top level and in each item of `components` | `VersioningStrategy` | `"semver"`, `"calver"`, `"date"`, `"yearly"` | `"SemVer"`, `"CalVer"`, `"DateBased"`, `{"Custom":"yearly"}` |
+| `lifecycle`, at the top level and in each item of `components` | `ProductLifecycle` | `"experimental"`, `"active"`, `"deprecated"`, `"beta"` | `"Experimental"`, `"Active"`, `"Deprecated"`, `{"Custom":"beta"}` |
+| `target_kind` in each item of `connections` | `ConnectionTargetKind` | `"product"`, `"component"`, `"unresolved"` | `"Product"`, `"Component"`, `"Unresolved"` |
+
+The worked example is the suite `Office` of the test "product record key is not reserved and round-trips through JSONL" in `apps/cli/output/output_test.mbt`, with a custom versioning strategy `yearly`:
+
+```json
+{"v":"0.1.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Suite","title":"Office","description":"Suite","bundle_label":"kb/office","document_path":"/suite.md","version":"365","versioning_strategy":{"Custom":"yearly"},"lifecycle":"Active","owner":"it","member_products":[{"title":"Word","bundle_label":"kb/office","document_path":"/word.md"}],"attributes":[{"key":"x-tier","value":"enterprise"}],"charter":{"Present":{"source":"InlineSection","title":"Office","body":"Charter body.","why_it_exists":"Reason"}},"requirements":[{"title":"v1","bundle_label":"kb/office","document_path":"/reqs/v1.md","version":"1.0.0","date":"2026-12-09","status":"stable"}],"connections":[{"target_title":"Auth","target_bundle":"kb/auth","target_path":"/product.md","target_kind":"Product","relation":"calls","protocol":"HTTPS"}],"components":[{"title":"Editor","description":"UI","bundle_label":"kb/office","document_path":"/editor.md","problem_count":0,"kind":"ui","lifecycle":"Active"}],"problem_count":1}}
+```
+
+The changes in the code:
+
+- The encoder gives `charter` with `CharterStatus::to_json` and each connection with `ResourceConnection::to_json`. The helpers `charter_status_record_json`, `connection_kind_record_name` and `connection_record_json` go away. `component_summary_json` keeps the order of its fields, and gives `versioning_strategy` and `lifecycle` with the `ToJson` of the contracts.
+- The fields `versioning_strategy` and `lifecycle` of `ProductRecord` and `ProductComponentSummary` change from `String?` to `@app.VersioningStrategy?` and `@app.ProductLifecycle?`. The command (`apps/cli/command/product.mbt`) copies the values of the reply, and does not call `label`. The text output keeps `label`.
+- `ProductRecordKind` gets `ToJson` and `@json.FromJson` with the constructor names, and `ProductRecordKind::wire_name` goes away. Its only caller is the encoder; the text column `KIND` has its own lower-case names in `apps/cli/command/product.mbt`.
+- The reader reads `kind`, `charter`, `versioning_strategy` and `lifecycle` with `Fields::union` or `Fields::decoded`, and each connection with `ResourceConnection::from_json`. It reads `versioning_strategy` and `lifecycle` of a component with the `FromJson` of the contracts. Each error is `InvalidField(ProductType, <field>, ...)`, where `<field>` is the top-level field: `kind`, `charter`, `versioning_strategy`, `lifecycle`, `connections` or `components`. `Fields::product_charter` and `Fields::product_connection` go away.
+
+Why: one codec for each union means that the record and the reply of `list_products` cannot disagree, as in REC-1. The record keeps the domain types, so the encoder does not parse a label again, and the type does not permit a text that is not a case. A label is a second name for a case (`active` for `Active`), and a custom text in a plain string cannot be told apart from a case by its type: only the rules of `of_text` keep them apart.
+
+Why `kind` stays a field: the record is one object for three kinds, and `kind` is a value in it, as `"kind":"Campaign"` in `delivery.run` (REC-1) and `"kind":"Product"` in `DeclaredProduct` of the reply (`products.mbt:1085`). The archived change `migrate-union-wire-encoding` keeps such `kind` data fields (its task 1.4). REC-9 gives the reason not to make the record a union.
+
+Alternative: keep `String?` in the record, and give the wrapper form with `VersioningStrategy::of_text` in the encoder. Rejected: the encoder parses a value that the command made from a parsed value, and a caller can put any text in the field.
+
+Alternative: use `ProductKind` of the contracts for `kind`. Rejected: it has no case for a standalone component.
+
+A value that the server does not give does not read back as the same value: `Custom` with a blank text, or with spaces at its start or end. The decoders of the contracts refuse a blank text and trim the text (see [Context](#context)). `of_text` trims the text and gives `None` for a blank text, so the reply never has these values. The generators of the laws make only trimmed text that is not blank. The reader refuses `{"Custom":" "}` on the field of the union (a unit test of task 6.1 fixes it).
+
+The reader reads an absent `versioning_strategy` or `lifecycle`, and the value `null`, as no value, at the top level and in each item of `components`. This is the rule of each other optional field of the record and of `delivery.run`: `Fields::text_opt` (`decode.mbt:77-83`) and the reads of `suite` (`decode.mbt:665-668`) and of `size` (`decode.mbt:533-536`) give `None` for an absent field and for `null`. The writer never writes `null`, and the schema does not permit it.
+
+### REC-8. The product schema changes in place
+
+`apps/cli/schemas/product/0.1.json` changes. Each property keeps `"x-since": "0.1.0"`. The schema check of the laws does not read `$ref`, so each sub-schema is written in full where it is used:
+
+- `kind`: `"enum": ["Product", "Suite", "Component"]`.
+- `versioning_strategy`, at the top level and in the items of `components`: `oneOf` with `{"enum": ["SemVer", "CalVer", "DateBased"]}` and an object with the one key `Custom` and a string.
+- `lifecycle`, at the top level and in the items of `components`: `oneOf` with `{"enum": ["Experimental", "Active", "Deprecated"]}` and an object with the one key `Custom` and a string.
+- `charter`: `oneOf` with `{"const": "Missing"}` and an object with the one key `Present`. The object of `Present` has the required keys `source`, `title` and `body`, the optional keys `why_it_exists`, `who_it_serves` and `what_it_does_not_do`, and `"additionalProperties": false`. Its `source` is `oneOf` with `{"const": "InlineSection"}` and an object with the one key `LinkedDocument`, whose object has the required keys `bundle_label` and `document_path` and `"additionalProperties": false`.
+- `target_kind` in the items of `connections`: `"enum": ["Product", "Component", "Unresolved"]`.
+
+Each object with one key has `"minProperties": 1`, `"maxProperties": 1` and `"additionalProperties": false`, in the form of `pull_request` in `delivery.run/0.1.json` (REC-4). The schema does not refuse a blank `Custom` text such as `" "`: the subset of draft-07 that the schema check reads has no `pattern`, and `minLength` does not refuse spaces. The reader refuses it (REC-7).
+
+The schema also has the rule of a standalone component of REC-9, as one more item of `allOf`:
+
+```json
+{
+  "if": {
+    "required": ["kind"],
+    "properties": { "kind": { "const": "Component" } }
+  },
+  "then": {
+    "not": { "required": ["suite"] },
+    "properties": {
+      "member_products": { "maxItems": 0 },
+      "components": { "maxItems": 0 }
+    }
+  }
+}
+```
+
+The schema check of the laws reads only `required` in `then`, and it has no `maxItems`. It changes in two ways:
+
+- `schema_problems` reads `maxItems` of an array.
+- When the condition of a rule of `allOf` holds, the check reads three parts of `then`: each key of `required` must be present; for `not` with `required`, the keys of that list must not all be present; and each property of `properties` that is present in the value must have no problem against its sub-schema. The check does not apply its rule "a field that the schema does not declare" to `then`, because the properties of `then` add rules to the properties of the schema and do not replace them.
+
+A test of the check (task 6.3) fixes each of these parts with a small schema, so that a change of the product schema cannot hide a fault of the check.
+
+### REC-9. The free text fields and the shape of the `product` record stay, and the reader checks the fields of a standalone component
+
+The fields that [Context](#context) names as free text stay strings. A union has a closed set of cases. These fields have none: the server copies the text of the frontmatter. A type with rules for one of them is a change of the contracts and of the reply, not of the record.
+
+The record stays one object with the field `kind`. The alternative is a union with one case for each kind, such as `{"Product":{...}}`, where a component has no `suite`, `member_products` or `components`. Rejected for this change: the record type key `product` already names the object, the reply of `list_products` has the same flat form for `DeclaredProduct` with the field `kind`, and the approved decision of the owner names the encoding of the unions, not the shape.
+
+The flat form can contradict itself: a line with `"kind":"Component"` and a `suite`, a member product or a component is not a record that the command writes. The command makes a standalone component with no `suite` and empty `member_products` and `components` (`product_record_of_standalone`, `apps/cli/command/product.mbt:102-108`). The adversarial review found that the reader and the schema accept such a line (finding F1). So the reader, the schema (REC-8) and the generator of the laws get the rule:
+
+- The reader refuses a line with `"kind":"Component"` and a `suite` (field `suite`), a `member_products` that is not empty (field `member_products`), or a `components` that is not empty (field `components`).
+- The generator `RecordCase::product_record` makes a component with no `suite`, no member products and no components.
+
+The writer does not check the rule. `ProductRecord` is `pub(all)`, as each other record of `apps/cli/output`, so a caller of the package can make a `Component` with a `suite` and write a line that the reader and the schema refuse. The command is the only writer in the repository, and it cannot make that value (`product_record_of_standalone`). A type that makes the value impossible is a union shape of the record or a smart constructor of `ProductRecord`. Both change the public API again, and the shape is out of scope (see above). They are a follow-up for the next compatibility line of the record.
+
+The rule is only for `Component`. The server gives no rule that keeps a `Product` and a `Suite` apart: each of them can have a `suite`, member products and components. An explicit `suite` can name a `Product` (`pkgs/server/core/products.mbt:433-444`), the list `products` adds members to each product document (`products.mbt:457-472`), and the components of each product document are grouped under it (`products.mbt:543-548`, `578`).
+
 ## Risks / Trade-offs
 
 | Risk | Mitigation |
 | --- | --- |
-| A release is cut from `main` before wave C lands, and it has the old forms. Then the in-place change breaks released output. | Task 6.1 runs `git tag --contains a01047ab` before the integration pull request merges. If a tag contains it, stop and ask the owner for a new compatibility line. |
+| A release is cut from `main` before wave C lands, and it has the old forms. Then the in-place change breaks released output. | Task 7.1 runs `git tag --contains a01047ab` and `git tag --contains f492b11c` before the integration pull request merges. If a tag contains one of them, stop and ask the owner for a new compatibility line. |
+| A script that reads `product` lines of a build of `main` after #138 stops with an invalid field error. | No released program wrote the old forms. The error names `product` and the field. |
+| The public types `ProductRecord`, `ProductComponentSummary` and `ProductRecordKind` change. | No release has them. The command and the tests are their only users in the repository (task 6.2). |
+| A `Custom` value with a blank text, or with spaces at its start or end, does not read back as the same value. | The server does not give such a value (REC-7), and the generators of the laws do not make it. |
+| The law "every written record matches the schema of its type" fails between the change of the `product` encoder and the change of its schema. | Task 6.2 does not run the whole package `tests/cli-laws`, task 6.3 expects this one failure, and task 6.4 runs the whole package after the schema changes. |
 | A script that reads output of a build of `main` after #132 stops with an invalid field error. | No released program wrote the old forms. The error names the record type and the field, and the proposal names the consumers. |
 | A record value with `Unknown` and a pull request loses the pull request in the line. | The reply cannot give that value (`RunsReport` refuses it). The writer gives `Unknown` precedence (REC-2), and a unit test of task 2.1 fixes it. |
 | A line has more than one wrong field, and the error names only the first field that the reader reads. | The reader stops at the first wrong field. Each refusal scenario gives a line with the new form in each other field, so the field in the error is certain. |
@@ -173,4 +287,4 @@ The two record type requirements name the exact JSON of each case. The new requi
 
 ## Migration Plan
 
-The change lands with wave C in the integration pull request of `campaign/extensions-wave-c`, before the next release. No data on disk changes. To roll back, revert the commit: the old forms come back on the same version `0.1.0`, which is safe only while no release has the new forms.
+The change lands with wave C in the integration pull request of `campaign/extensions-wave-c`, before the next release. No data on disk changes. To roll back, revert the commits: the old forms come back on the same version `0.1.0`, which is safe only while no release has the new forms. The delivery records and the `product` record are in different commits, so each can be reverted alone.

@@ -310,7 +310,28 @@ payments-api  component  -        active     payments      0           1     ok 
 
 `--format jsonl` writes one `product` record for each declared product or suite
 and then one `product` record for each standalone component (schema
-`apps/cli/schemas/product/0.1.json`). To validate a knowledge bundle against
+`apps/cli/schemas/product/0.1.json`).
+
+```console
+$ mission-control product list --format jsonl
+{"v":"0.1.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Suite","title":"Office","description":"Suite","bundle_label":"kb/office","document_path":"/suite.md","version":"365","versioning_strategy":{"Custom":"yearly"},"lifecycle":"Active","owner":"it","member_products":[{"title":"Word","bundle_label":"kb/office","document_path":"/word.md"}],"attributes":[{"key":"x-tier","value":"enterprise"}],"charter":{"Present":{"source":"InlineSection","title":"Office","body":"Charter body.","why_it_exists":"Reason"}},"requirements":[{"title":"v1","bundle_label":"kb/office","document_path":"/reqs/v1.md","version":"1.0.0","date":"2026-12-09","status":"stable"}],"connections":[{"target_title":"Auth","target_bundle":"kb/auth","target_path":"/product.md","target_kind":"Product","relation":"calls","protocol":"HTTPS"}],"components":[{"title":"Editor","description":"UI","bundle_label":"kb/office","document_path":"/editor.md","problem_count":0,"kind":"ui","lifecycle":"Active"}],"problem_count":1}}
+```
+
+The record encodes the kind, the charter, the versioning strategy, the
+lifecycle and the target kind of a connection as the union encoding of
+`CODING_STANDARDS.md` states, with the names of the code: `"Product"`,
+`"Suite"` or `"Component"`; `"Missing"` or `{"Present":{...}}`, whose `source`
+is `"InlineSection"` or `{"LinkedDocument":{"bundle_label":...,"document_path":...}}`;
+`"SemVer"`, `"CalVer"`, `"DateBased"` or `{"Custom":"<text>"}`;
+`"Experimental"`, `"Active"`, `"Deprecated"` or `{"Custom":"<text>"}`; and
+`"Product"`, `"Component"` or `"Unresolved"`. The `KIND` column of the text
+table shows the kind in lower case, and the `LIFECYCLE` column shows
+`experimental`, `active`, `deprecated` or the custom text. The version, the owner, the kind of a component, the
+relation of a connection and the status of a requirements document are text as
+the frontmatter gives them. A standalone component has no `suite` and empty
+`member_products` and `components`.
+
+To validate a knowledge bundle against
 the built-in product rules from the terminal without running the server, pass
 `--use product` to `mission-control kb validate`, or inspect the profile rules
 with `mission-control kb profiles show product`.
