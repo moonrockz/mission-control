@@ -6,7 +6,7 @@ The docs site has reference guides (`docs/guides/`), but no page that takes a ne
 
 The examples in the guides also go stale without a signal. No check runs the commands of a page. When a command or its output changes, the page stays wrong until a reader finds the fault.
 
-The owner decided on 2026-12-10, in issue #106 (wave C of the extensions campaign), to add a group of tutorials, to run the commands of each tutorial in CI, and to add a factory rule: a change that alters what a user or an integrator sees updates a guide or a tutorial in the same pull request.
+The owner decided on 2026-12-10, in issue #106 (wave C of the extensions campaign), to add a group of tutorials, to run the commands of each tutorial in CI, and to add a factory rule: a change that alters what a user or an integrator sees updates a guide or a tutorial in the same pull request. A later decision of the same day made the user-documentation item of the code review checklist from #139 the one rule, extended for the changes that an integrator sees and for the timing of the campaign flow (design, FAC-1).
 
 Example: the tutorial "Validate your first knowledge bundle" has the command `mission-control kb validate docs` and the output that it prints. When a change alters that output, `mise run test:tutorials` fails and names the line of the tutorial.
 
@@ -23,7 +23,7 @@ Example: the tutorial "Validate your first knowledge bundle" has the command `mi
 - Each tutorial runs on Linux, macOS and Windows. A command of a `shell` block has the same words in a POSIX shell and in PowerShell, with `/` in its paths. A command with a variable for one command, such as the permit `MISSION_CONTROL__EXTENSIONS__PROJECT=allow`, has a PowerShell form in a `powershell norun` block after it, and the suite checks that the two forms agree.
 - A tutorial suite, `tests/tutorials-acceptance`, and a task, `mise run test:tutorials`. The suite builds the native `mission-control` command and runs each tutorial in a new empty folder, with no setting of the machine. A difference from the expected output fails the suite with the file and the line of the block.
 - CI runs `mise run test:tutorials` in the smoke tests job `test-extension-kits` on Linux, macOS and Windows. That job already has the tools of the TypeScript and Scala kits.
-- An extension of the user-documentation item of the checklist of `.agents/skills/code-review/SKILL.md`, which `add-user-docs-authoring` (#139) added, and a requirement of `tooling/software-factory` that names that item as the one rule: a guide, a package guide or a tutorial is a user-documentation update, in the campaign flow the update can land in the integration pull request of the wave, and the explicit note of the item can name the page and the section that already describe the new behavior.
+- An extension of the user-documentation item of the checklist of `.agents/skills/code-review/SKILL.md`, which `add-user-docs-authoring` (#139) added, and requirements of `tooling/software-factory` that name that item as the one rule: a change to the public API of a package, the extension contract or a guest kit needs an update as a change of UI or of a command does; a guide, a tutorial or a package guide (the `README.md` or `README.mbt.md` of a module or a package) is a user-documentation update; in the campaign flow the update can land in the integration pull request of the wave; and the explicit note of the item can name the page and the section that already describe the new behavior, and a note without them does not close the finding.
 
 Out of scope:
 
@@ -42,7 +42,7 @@ Out of scope:
 
 ### Modified Capabilities
 
-- `tooling/software-factory`: three new requirements, "One rule for the documentation of a change", "Documentation of a change in the campaign flow" and "Page that already describes a change", which name the user-documentation item of the code review checklist and the `user-docs` skill as the one rule for the documentation of a change.
+- `tooling/software-factory`: four new requirements, "One rule for the documentation of a change", "Change that an integrator sees", "Documentation of a change in the campaign flow" and "Page that already describes a change", which name the user-documentation item of the code review checklist and the `user-docs` skill as the one rule for the documentation of a change.
 
 ## Tracking
 

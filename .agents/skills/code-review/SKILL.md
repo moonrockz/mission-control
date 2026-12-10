@@ -170,18 +170,25 @@ or on ARM64.
   clear, approachable prose (do not force strict ASD-STE100 on user docs when it
   would sound robotic or restrict great documentation), or README examples
   disagreeing with the API.
-- A change to visible user-facing UI (`apps/web/`, `apps/desktop*`), CLI
-  commands (`apps/cli/`), or user workflows that omits paired user-documentation
-  updates and refreshed orientation screenshots (or an explicit note explaining
-  why no visible user surface changed, or naming the page and section that
-  already describe the new behavior). A user-documentation update is a guide
-  (`docs/guides/`), a package guide or a tutorial (`docs/tutorials/`). In the
-  campaign flow of `SOFTWARE_FACTORY.md`, the update can land in the integration
-  pull request of the wave, not in the release pull request: on a working branch,
-  report a missing update as a finding that must close before that integration
-  pull request opens. When user docs or visible UI changed, note in the report
-  whether a `user-docs` doc review (`.agents/skills/user-docs/SKILL.md`) is
-  needed.
+- A change that a user or an integrator sees, without a paired
+  user-documentation update and without an explicit note. Such a change alters
+  visible UI (`apps/web/`, `apps/desktop*`), CLI commands (`apps/cli/`), a user
+  workflow, the public API of a package, the extension contract, or a guest kit
+  (`kits/`). A change to visible UI also refreshes its orientation screenshots.
+  - A user-documentation update is a guide (`docs/guides/`), a tutorial
+    (`docs/tutorials/`), or a package guide: the `README.md` or `README.mbt.md`
+    of a module or a package, such as `apps/tools/README.md`.
+  - The explicit note explains why no user or integrator surface changed, or
+    names the page and the section that already describe the new behavior. A
+    note that says a page describes the behavior, but names no page and no
+    section, does not close the finding.
+  - In the campaign flow of `SOFTWARE_FACTORY.md`, the update can land in the
+    integration pull request of the wave, not in the release pull request: on a
+    working branch, report a missing update as a finding that must close before
+    that integration pull request opens. The update that closes it can be on the
+    working branch or on the integration branch.
+  - When user docs or visible UI changed, note in the report whether a
+    `user-docs` doc review (`.agents/skills/user-docs/SKILL.md`) is needed.
 - A commit message that is not a Conventional Commit, or contains AI attribution
   or `Co-Authored-By` lines.
 
