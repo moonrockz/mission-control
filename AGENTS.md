@@ -12,6 +12,7 @@ Keep context focused by reading these references when your task enters their are
 | MoonBit language syntax, `moon` / `moon ide` tooling, or `.mbt.md` / `.mbtx` conventions | [.agents/skills/moonbit-agent-guide/SKILL.md](.agents/skills/moonbit-agent-guide/SKILL.md) |
 | Reviewing a diff, branch, or pull request | [.agents/skills/code-review/SKILL.md](.agents/skills/code-review/SKILL.md) |
 | Trying to prove a proposal, design, plan, format, security boundary or tool claim wrong | [.agents/skills/adversarial-review/SKILL.md](.agents/skills/adversarial-review/SKILL.md) |
+| Defining, changing or using a domain term in a conversation, a proposal, a design, a guide or a diff | [.agents/skills/domain-language/SKILL.md](.agents/skills/domain-language/SKILL.md) |
 | Planning or running tests, choosing verification modes (Strict, Focused, Rapid Prototyping), or locating test suites | [.agents/skills/test-director/SKILL.md](.agents/skills/test-director/SKILL.md) |
 | Working inside `apps/web/` (Rabbita UI sub-packages, purity, SVG assets, bundle) | [apps/web/AGENTS.md](apps/web/AGENTS.md) |
 | Designing, implementing, or reviewing Mission Control web UI in Rabbita and `rui` | [.agents/skills/ui-design/SKILL.md](.agents/skills/ui-design/SKILL.md) |
@@ -73,6 +74,29 @@ The software factory is the guidance, the skills, the agents and the automation 
 - The standard flow is the default: one change, one branch, one pull request.
 - A campaign is a group of related changes that you deliver together. At the start of a campaign, ask the user if it uses a campaign flow, and which one. The CI-optimized campaign flow is the default: squash waves on one integration branch without pull requests, and one final pull request. The campaign flow with landing waves has one integration pull request for each landing wave; for it, propose the wave plan for the owner to approve. Do not select a campaign flow without an answer.
 - When no user is available, decide with the metrics rule in that file.
+
+## Domain language
+
+The project data dictionary is the RDF files under `.mission-control/dictionary/`. It is the single source of the domain terms: the delivery model, the artifact kinds, the terms of the software factory and the terms of the frameworks that Mission Control maps.
+
+- This repository has no `CONTEXT.md`. Do not make one. A domain term goes to the project data dictionary.
+- `moon run -q apps/cli -- dictionary show` lists the terms, and `moon run -q apps/cli -- dictionary show <term>` shows one term with its definition.
+- Change the dictionary with `dictionary add`, `dictionary alias` and `dictionary deprecate`. After an edit by hand, run `dictionary format`, because a test compares each file with the canonical form.
+- Record a decision about a term in the `design.md` of the OpenSpec change that does the work. Do not make an ADR file.
+
+[.agents/skills/domain-language/SKILL.md](.agents/skills/domain-language/SKILL.md) is the single source of truth for the method: compare each domain term with the dictionary, name each conflict, make a vague word precise, and record a settled term at once. Every per-tool skill only points to it; change rules only in that file. The skill has no agent, because an agent uses it inside a conversation.
+
+| Agent | Domain language | Domain language skill |
+| --- | --- | --- |
+| Claude Code | `domain-language` skill | `.claude/skills/domain-language/SKILL.md` |
+| Codex | `domain-language` skill | `.agents/skills/domain-language/SKILL.md` |
+| Cursor | `domain-language` skill | `.cursor/skills/domain-language/SKILL.md` |
+| GitHub Copilot | `domain-language` skill | `.github/skills/domain-language/SKILL.md` |
+| Antigravity | `domain-language` skill | `.agents/skills/domain-language/SKILL.md` |
+| Gemini CLI | `domain-language` skill | `.gemini/skills/domain-language/SKILL.md` |
+| Grok Build | `domain-language` skill | `.grok/skills/domain-language/SKILL.md` |
+| OpenCode | `domain-language` skill | `.opencode/skills/domain-language/SKILL.md` |
+| Muse | `domain-language` skill | `.agents/skills/domain-language/SKILL.md` |
 
 ## Design conversations
 

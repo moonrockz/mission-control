@@ -421,6 +421,76 @@ pub(all) struct ProductRecord {
 }
 
 ///|
+/// One term of the Data Dictionary, as `dictionary show` writes it.
+#derive(Eq, Debug)
+pub(all) struct DictionaryTermRecord {
+  /// The IRI of the term. Text of the dictionary file.
+  iri : String
+  /// The preferred label.
+  label : String
+  kind : @app.DictionaryTermKind
+  deprecated : Bool
+  /// The non-preferred labels.
+  alt_labels : ReadOnlyArray[String]
+  origin : @app.DictionaryGraphOrigin
+  /// The ID of the graph of the source that has the term.
+  graph : String
+  definition : String?
+  /// The IRI of each term that replaces this term.
+  replaced_by : ReadOnlyArray[String]
+  /// The path of the dictionary file from the workspace root, with `/` between
+  /// the names, for a term of one file of the local dictionary folder.
+  file : String?
+}
+
+///|
+/// What a write command did to one dictionary file.
+#derive(Eq, Debug)
+pub(all) struct DictionaryWriteRecord {
+  /// The path of the file from the workspace root, with `/` between the names.
+  file : String
+  /// False when the command did not write the file.
+  changed : Bool
+  change : @core.DictionaryChange
+}
+
+///|
+/// One line of a Markdown file with a label that `dictionary audit` reports.
+#derive(Eq, Debug)
+pub(all) struct DictionaryFindingRecord {
+  /// The path of the file from the workspace root, with `/` between the names.
+  file : String
+  line : @core.LineNumber
+  /// The label, in the spelling of the dictionary.
+  label : String
+  kind : @core.TermOccurrenceKind
+  /// The IRI of the term that has the label.
+  iri : String
+  /// The text of the line.
+  excerpt : String
+  /// The term to use in place of the label.
+  preferred : @core.PreferredTerm?
+}
+
+///|
+/// The totals of one run of `dictionary audit`.
+#derive(Eq, Debug)
+pub(all) struct DictionaryAuditRecord {
+  /// The number of Markdown files that the audit read.
+  files : Count
+  findings : Count
+}
+
+///|
+/// A problem of the load of the dictionary, or of the walk of an audit. The
+/// command continues after it.
+#derive(Eq, Debug)
+pub(all) struct DictionaryProblemRecord {
+  /// Free text for people. It names the file.
+  message : String
+}
+
+///|
 /// A failure that stopped a command.
 #derive(Eq, Debug)
 pub(all) struct ErrorRecord {
@@ -456,6 +526,11 @@ pub(all) enum Record {
   DeliveryRun(DeliveryRunRecord)
   DeliveryParkedRun(DeliveryParkedRunRecord)
   Product(ProductRecord)
+  DictionaryTerm(DictionaryTermRecord)
+  DictionaryWrite(DictionaryWriteRecord)
+  DictionaryFinding(DictionaryFindingRecord)
+  DictionaryAudit(DictionaryAuditRecord)
+  DictionaryProblem(DictionaryProblemRecord)
   Error(ErrorRecord)
 }
 
@@ -485,6 +560,11 @@ pub(all) enum RecordType {
   DeliveryRunType
   DeliveryParkedRunType
   ProductType
+  DictionaryTermType
+  DictionaryWriteType
+  DictionaryFindingType
+  DictionaryAuditType
+  DictionaryProblemType
   ErrorType
 }
 
@@ -513,6 +593,11 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   DeliveryRunType,
   DeliveryParkedRunType,
   ProductType,
+  DictionaryTermType,
+  DictionaryWriteType,
+  DictionaryFindingType,
+  DictionaryAuditType,
+  DictionaryProblemType,
   ErrorType,
 ]
 
@@ -544,6 +629,11 @@ pub fn RecordType::key(self : RecordType) -> String {
     DeliveryRunType => "delivery.run"
     DeliveryParkedRunType => "delivery.parked_run"
     ProductType => "product"
+    DictionaryTermType => "dictionary.term"
+    DictionaryWriteType => "dictionary.write"
+    DictionaryFindingType => "dictionary.finding"
+    DictionaryAuditType => "dictionary.audit"
+    DictionaryProblemType => "dictionary.problem"
     ErrorType => "error"
   }
 }
@@ -576,6 +666,11 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | DeliveryRunType
     | DeliveryParkedRunType
     | ProductType
+    | DictionaryTermType
+    | DictionaryWriteType
+    | DictionaryFindingType
+    | DictionaryAuditType
+    | DictionaryProblemType
     | ErrorType => RecordVersion::initial()
     // Wrapper union encoding for FolderState and Position is a breaking change.
     ProjectType | WorkspaceType =>
@@ -615,6 +710,11 @@ pub fn Record::record_type(self : Record) -> RecordType {
     DeliveryRun(_) => DeliveryRunType
     DeliveryParkedRun(_) => DeliveryParkedRunType
     Product(_) => ProductType
+    DictionaryTerm(_) => DictionaryTermType
+    DictionaryWrite(_) => DictionaryWriteType
+    DictionaryFinding(_) => DictionaryFindingType
+    DictionaryAudit(_) => DictionaryAuditType
+    DictionaryProblem(_) => DictionaryProblemType
     Error(_) => ErrorType
   }
 }
@@ -823,6 +923,36 @@ pub extend ProductRecord with Eq::{not_equal, equal}
 
 ///|
 pub extend ProductRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend DictionaryTermRecord with Eq::{not_equal, equal}
+
+///|
+pub extend DictionaryTermRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend DictionaryWriteRecord with Eq::{not_equal, equal}
+
+///|
+pub extend DictionaryWriteRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend DictionaryFindingRecord with Eq::{not_equal, equal}
+
+///|
+pub extend DictionaryFindingRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend DictionaryAuditRecord with Eq::{not_equal, equal}
+
+///|
+pub extend DictionaryAuditRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend DictionaryProblemRecord with Eq::{not_equal, equal}
+
+///|
+pub extend DictionaryProblemRecord with @debug.Debug::{to_repr}
 
 ///|
 pub extend ErrorRecord with @debug.Debug::{to_repr}

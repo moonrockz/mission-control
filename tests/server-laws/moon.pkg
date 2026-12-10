@@ -1,6 +1,7 @@
 import {
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-server/core",
+  "moonrockz/rdf",
   "moonrockz/moon-lander-core" @lander_core,
   "moonrockz/okf/packs",
   "moonrockz/expect",

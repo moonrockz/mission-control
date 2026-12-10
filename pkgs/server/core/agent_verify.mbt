@@ -993,9 +993,12 @@ pub fn verify_data_dictionary_overlay(
       jsonld: @rdf.serialize_jsonld(ro_triples, prefixes~),
     })
   }
+  let replaced : Map[String, Array[String]] = Map([])
+  collect_replacements(terms, replaced)
   let prose_findings = audit_intent_prose(
     ReadOnlyArray::from_array(concepts),
     intent,
+    replaced_by=read_only_replacements(replaced),
   )
   let checks : Array[@app.AgentVerificationCheckDto] = [
     {

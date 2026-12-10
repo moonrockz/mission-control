@@ -301,6 +301,7 @@ async fn run_load(inputs : LoadInputs) -> LoadOutcome {
     write: fn(line) noraise { if line is Stderr(text) { written.push(text) } },
     stderr_is_terminal: false,
     extension_host,
+    workspace_files: @command.MemoryFiles::new(),
   }
   let names = inputs.uses.map(name => @extension.ExtensionName(name))
   let run = @command.load_extensions(host, names)

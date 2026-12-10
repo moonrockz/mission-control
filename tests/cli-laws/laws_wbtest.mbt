@@ -632,8 +632,86 @@ fn RecordCase::product_record(self : RecordCase) -> @output.Record {
 }
 
 ///|
+/// The records of the dictionary commands, which `kind` chooses.
+fn RecordCase::dictionary_record(
+  self : RecordCase,
+  kind : Int32,
+) -> @output.Record {
+  let count = (i : Int32) => {
+    @output.Count::of_length(Array::make(self.pick(i, 50), 0))
+  }
+  match kind {
+    0 =>
+      DictionaryTerm({
+        iri: self.text(1),
+        label: self.text(2),
+        kind: match self.pick(3, 3) {
+          0 => Concept
+          1 => Class
+          _ => Property
+        },
+        deprecated: self.pick(4, 2) == 0,
+        alt_labels: ReadOnlyArray::from_array(
+          Array::makei(self.pick(5, 3), i => self.text(6 + i)),
+        ),
+        origin: match self.pick(9, 4) {
+          0 => Local
+          1 => Mount
+          2 => Bundle
+          _ => Intrinsic
+        },
+        graph: self.text(10),
+        definition: self.text_opt(11),
+        replaced_by: ReadOnlyArray::from_array(
+          Array::makei(self.pick(13, 3), i => self.text(14 + i)),
+        ),
+        file: self.text_opt(17),
+      })
+    1 =>
+      DictionaryWrite({
+        file: self.text(1),
+        changed: self.pick(2, 2) == 0,
+        change: match self.pick(3, 4) {
+          0 => Add(iri=self.text(4), label=self.text(5))
+          1 =>
+            Alias(iri=self.text(4), label=self.text(5), alt_label=self.text(6))
+          2 =>
+            Deprecate(
+              iri=self.text(4),
+              label=self.text(5),
+              replaced_by=self.text_opt(6),
+            )
+          _ => Format(canonical=self.pick(4, 2) == 0)
+        },
+      })
+    2 =>
+      DictionaryFinding({
+        file: self.text(1),
+        line: @core.LineNumber::LineNumber(1 + self.pick(2, 5000)) catch {
+          _ => abort("a line number from 1")
+        },
+        label: self.text(3),
+        kind: if self.pick(4, 2) == 0 {
+          Deprecated
+        } else {
+          NonPreferred
+        },
+        iri: self.text(5),
+        excerpt: self.text(6),
+        preferred: if self.pick(7, 2) == 0 {
+          None
+        } else {
+          Some({ label: self.text(8), iri: self.text(9), })
+        },
+      })
+    3 => DictionaryAudit({ files: count(1), findings: count(2), })
+    _ => DictionaryProblem({ message: self.text(1), })
+  }
+}
+
+///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 23) {
+  match self.pick(0, 28) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -967,6 +1045,11 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
     19 => self.delivery_run()
     20 => self.delivery_parked_run()
     21 => self.product_record()
+    22 => self.dictionary_record(0)
+    23 => self.dictionary_record(1)
+    24 => self.dictionary_record(2)
+    25 => self.dictionary_record(3)
+    26 => self.dictionary_record(4)
     _ => Error({ message: self.text(1), path: self.text_opt(2), })
   }
 }

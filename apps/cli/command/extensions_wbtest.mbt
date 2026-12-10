@@ -108,6 +108,7 @@ fn plain_host(files : Array[(String, String)]) -> Host {
     write: fn(_) noraise {  },
     stderr_is_terminal: false,
     extension_host: None,
+    workspace_files: MemoryFiles::new(),
   }
 }
 

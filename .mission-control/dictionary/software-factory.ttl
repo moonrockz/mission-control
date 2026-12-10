@@ -1,0 +1,75 @@
+@prefix factory: <https://mission-control.local/ns/factory#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+
+factory:campaign a skos:Concept ;
+    skos:definition "A group of related changes that a team delivers together."@en ;
+    skos:inScheme factory:scheme ;
+    skos:prefLabel "Campaign"@en .
+
+factory:campaign-flow-with-landing-waves a skos:Concept ;
+    skos:broader factory:delivery-flow ;
+    skos:definition "The delivery flow of a campaign with one requirements pull request, one integration pull request for each landing wave, and one release pull request."@en ;
+    skos:inScheme factory:scheme ;
+    skos:prefLabel "Campaign flow with landing waves"@en .
+
+factory:ci-optimized-campaign-flow a skos:Concept ;
+    skos:broader factory:delivery-flow ;
+    skos:definition "The delivery flow of a campaign that integrates the changes on an integration branch without pull requests, and delivers them in one final pull request."@en ;
+    skos:inScheme factory:scheme ;
+    skos:prefLabel "CI-optimized campaign flow"@en .
+
+factory:delivery-checkpoint a skos:Concept ;
+    skos:definition "A fixed point at which the agent that does the work runs the agent `delivery-manager` and follows its verdict."@en ;
+    skos:inScheme factory:scheme ;
+    skos:prefLabel "Delivery checkpoint"@en .
+
+factory:delivery-flow a skos:Concept ;
+    skos:definition "A set of rules that take a change from its requirements to the target branch."@en ;
+    skos:inScheme factory:scheme ;
+    skos:prefLabel "Delivery flow"@en .
+
+factory:final-pull-request a skos:Concept ;
+    skos:definition "The one pull request from the integration branch to the target branch in the CI-optimized campaign flow."@en ;
+    skos:inScheme factory:scheme ;
+    skos:prefLabel "Final pull request"@en .
+
+factory:integration-branch a skos:Concept ;
+    skos:definition "The branch that collects the changes of a campaign before they go to the target branch."@en ;
+    skos:inScheme factory:scheme ;
+    skos:prefLabel "Integration branch"@en .
+
+factory:landing-wave a skos:Concept ;
+    skos:definition "A group of changes that land in one integration pull request of the campaign flow with landing waves."@en ;
+    skos:inScheme factory:scheme ;
+    skos:prefLabel "Landing wave"@en .
+
+factory:orchestrator a skos:Concept ;
+    skos:definition "The agent or the person that owns the integration branch of a campaign."@en ;
+    skos:inScheme factory:scheme ;
+    skos:prefLabel "Orchestrator"@en .
+
+factory:scheme a skos:ConceptScheme ;
+    rdfs:comment "The terms of the delivery flows of this repository."@en ;
+    rdfs:label "Software factory"@en .
+
+factory:squash-wave a skos:Concept ;
+    skos:definition "One squash merge into the integration branch of a CI-optimized campaign."@en ;
+    skos:inScheme factory:scheme ;
+    skos:prefLabel "Squash wave"@en .
+
+factory:standard-flow a skos:Concept ;
+    skos:broader factory:delivery-flow ;
+    skos:definition "The delivery flow with one change, one branch and one pull request."@en ;
+    skos:inScheme factory:scheme ;
+    skos:prefLabel "Standard flow"@en .
+
+factory:worker a skos:Concept ;
+    skos:definition "The agent or the person that owns one change of a campaign in its own worktree."@en ;
+    skos:inScheme factory:scheme ;
+    skos:prefLabel "Worker"@en .
+
+factory:working-branch a skos:Concept ;
+    skos:definition "The branch of one change of a campaign."@en ;
+    skos:inScheme factory:scheme ;
+    skos:prefLabel "Working branch"@en .

@@ -178,6 +178,11 @@ or on ARM64.
   (`.agents/skills/user-docs/SKILL.md`) is needed.
 - A commit message that is not a Conventional Commit, or contains AI attribution
   or `Co-Authored-By` lines.
+- A new domain term without its entry. A diff that introduces a domain term
+  adds the term to the project data dictionary (`.mission-control/dictionary/`).
+  A type, a field, a command or a text with a new meaning introduces a term.
+  The finding names the term and the missing entry. The method for a term is
+  `.agents/skills/domain-language/SKILL.md`; the review does not run the audit.
 
 ## Report
 

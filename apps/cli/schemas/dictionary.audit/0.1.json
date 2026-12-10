@@ -1,0 +1,25 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/dictionary.audit/0.1.json",
+  "title": "dictionary.audit record, version 0.1",
+  "description": "The totals of one run of the command dictionary audit. The command writes it after the findings. The object under the key \"dictionary.audit\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "files",
+    "findings"
+  ],
+  "properties": {
+    "files": {
+      "description": "The number of Markdown files that the audit read.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "findings": {
+      "description": "The number of findings.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    }
+  }
+}

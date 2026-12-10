@@ -76,6 +76,9 @@ fn options_of(
   let instance = (
     "--instance NAME", "Use this instance, not the one of MISSION_CONTROL_INSTANCE",
   )
+  let root = (
+    "--root FOLDER", "The workspace root (the working directory by default)",
+  )
   let port = ("--port PORT", "Start the server on this port (0 is a free port)")
   let verbose = (
     "--verbose", "Also write the steps of the log to standard error",
@@ -136,6 +139,51 @@ fn options_of(
       )
     Run(List) => ("[PROJECT]", [instance, format])
     Product(List) => ("[PROJECT]", [instance, format])
+    Dictionary(Show) =>
+      (
+        "[TERM]",
+        [
+          ("--intrinsic", "Also show the terms of the intrinsic vocabulary"),
+          root,
+          format,
+        ],
+      )
+    Dictionary(Add) =>
+      (
+        "LABEL --definition TEXT",
+        [
+          ("--definition TEXT", "The definition of the concept, in English"),
+          ("--alt LABEL", "A non-preferred label (use the option for each one)"),
+          (
+            "--file PATH", "The Turtle file in .mission-control/dictionary (local.ttl by default)",
+          ),
+          ("--iri IRI", "The IRI of the concept, not one from the label"),
+          root,
+          format,
+        ],
+      )
+    Dictionary(Alias) => ("TERM LABEL", [root, format])
+    Dictionary(Deprecate) =>
+      (
+        "TERM",
+        [
+          ("--replaced-by OTHER", "The term to use in place of this term"),
+          root,
+          format,
+        ],
+      )
+    Dictionary(Audit) => ("PATH...", [root, format])
+    Dictionary(Format) =>
+      (
+        "[FILE...]",
+        [
+          (
+            "--check", "Write no file, and exit with 1 when a file is not canonical",
+          ),
+          root,
+          format,
+        ],
+      )
     Web =>
       (
         "[FOLDER]",

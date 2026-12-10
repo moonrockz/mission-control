@@ -752,6 +752,45 @@ fn Fields::delivery_parked_run(
 }
 
 ///|
+/// The change of a `dictionary.write` record: an object with the name of the
+/// case as its one key.
+fn Fields::dictionary_change(
+  self : Fields,
+) -> @core.DictionaryChange raise LineError {
+  guard self.fields.get("change") is Some(json) else {
+    raise self.fail("change", "is missing")
+  }
+  guard json is Object(wrapper) && wrapper.length() == 1 else {
+    raise self.fail("change", "is not an object with one key")
+  }
+  guard wrapper.iter().head() is Some((name, Object(payload))) else {
+    raise self.fail("change", "has a case that is not an object")
+  }
+  let f : Fields = { record_type: self.record_type, fields: payload, }
+  match name {
+    "Add" => Add(iri=f.text("iri"), label=f.text("label"))
+    "Alias" =>
+      Alias(
+        iri=f.text("iri"),
+        label=f.text("label"),
+        alt_label=f.text("alt_label"),
+      )
+    "Deprecate" =>
+      Deprecate(
+        iri=f.text("iri"),
+        label=f.text("label"),
+        replaced_by=f.text_opt("replaced_by"),
+      )
+    "Format" => Format(canonical=f.bool("canonical"))
+    other =>
+      raise self.fail(
+        "change",
+        "`\{other}` is not Add, Alias, Deprecate or Format",
+      )
+  }
+}
+
+///|
 fn decode_record(
   record_type : RecordType,
   fields : Map[String, Json],
@@ -1100,6 +1139,77 @@ fn decode_record(
     DeliveryRunType => DeliveryRun(f.delivery_run())
     DeliveryParkedRunType => DeliveryParkedRun(f.delivery_parked_run())
     ProductType => Product(f.product_record())
+    DictionaryTermType =>
+      DictionaryTerm({
+        iri: f.text("iri"),
+        label: f.text("label"),
+        kind: match f.text("kind") {
+          "Concept" => Concept
+          "Class" => Class
+          "Property" => Property
+          other =>
+            raise f.fail("kind", "`\{other}` is not Concept, Class or Property")
+        },
+        deprecated: f.bool("deprecated"),
+        alt_labels: ReadOnlyArray::from_array(f.texts("alt_labels")),
+        origin: match f.text("origin") {
+          "Local" => Local
+          "Mount" => Mount
+          "Bundle" => Bundle
+          "Intrinsic" => Intrinsic
+          other =>
+            raise f.fail(
+              "origin",
+              "`\{other}` is not Local, Mount, Bundle or Intrinsic",
+            )
+        },
+        graph: f.text("graph"),
+        definition: f.text_opt("definition"),
+        replaced_by: if fields.contains("replaced_by") {
+          ReadOnlyArray::from_array(f.texts("replaced_by"))
+        } else {
+          []
+        },
+        file: f.text_opt("file"),
+      })
+    DictionaryWriteType =>
+      DictionaryWrite({
+        file: f.text("file"),
+        changed: f.bool("changed"),
+        change: f.dictionary_change(),
+      })
+    DictionaryFindingType => {
+      let number = f.int("line")
+      let preferred : @core.PreferredTerm? = match
+        (f.text_opt("preferred"), f.text_opt("preferred_iri")) {
+        (Some(label), Some(iri)) => Some({ label, iri, })
+        (None, None) => None
+        (Some(_), None) => raise f.fail("preferred_iri", "is missing")
+        (None, Some(_)) => raise f.fail("preferred", "is missing")
+      }
+      DictionaryFinding({
+        file: f.text("file"),
+        line: @core.LineNumber::LineNumber(number) catch {
+          _ => raise f.fail("line", "is less than 1")
+        },
+        label: f.text("label"),
+        kind: match f.text("kind") {
+          "Deprecated" => Deprecated
+          "NonPreferred" => NonPreferred
+          other =>
+            raise f.fail("kind", "`\{other}` is not Deprecated or NonPreferred")
+        },
+        iri: f.text("iri"),
+        excerpt: f.text("excerpt"),
+        preferred,
+      })
+    }
+    DictionaryAuditType =>
+      DictionaryAudit({
+        files: f.count("files"),
+        findings: f.count("findings"),
+      })
+    DictionaryProblemType => DictionaryProblem({ message: f.text("message"), })
     ErrorType =>
       Error({ message: f.text("message"), path: f.text_opt("path"), })
   }

@@ -10,7 +10,7 @@ This file is the map of the parts. It is the source of truth for one subject, th
 | --- | --- | --- |
 | Entry guidance | Tells an agent which file to read for a task | [AGENTS.md](AGENTS.md). `CLAUDE.md` imports it |
 | Coding standards | The rules for architecture, domain types, tests, task scripts and platforms | [CODING_STANDARDS.md](CODING_STANDARDS.md) |
-| Domain language | The terms of the product | [CONTEXT.md](CONTEXT.md) |
+| Domain language | The terms of the product, of the delivery model and of the software factory | The project data dictionary in [.mission-control/dictionary/](.mission-control/dictionary/). `mission-control dictionary show` lists the terms |
 | Skills | The method for one kind of work | `.agents/skills/<name>/SKILL.md`. Each tool has a wrapper that points to it |
 | Agents | A skill that runs with its own context: `code-reviewer`, `adversarial-reviewer`, `ui-designer`, `test-director`, `delivery-manager`, `docs-writer` | The agent tables in [AGENTS.md](AGENTS.md) |
 | User documentation | Progressive-disclosure authoring blueprints, read-only doc review mode, UI-change documentation and screenshot parity triggers, anti-wall-of-text rubric, reusable OKF rule pack, and draft docs quality check | [.agents/skills/user-docs/SKILL.md](.agents/skills/user-docs/SKILL.md), `rules/user-docs.yaml`, and `checks/drafts/user-docs-quality/` |

@@ -190,6 +190,69 @@ fn component_summary_json(comp : ProductComponentSummary) -> Json {
 }
 
 ///|
+/// The name of the kind of a term in a `dictionary.term` record.
+fn term_kind_name(kind : @app.DictionaryTermKind) -> String {
+  match kind {
+    Concept => "Concept"
+    Class => "Class"
+    Property => "Property"
+  }
+}
+
+///|
+/// The name of the origin of a term in a `dictionary.term` record.
+fn graph_origin_name(origin : @app.DictionaryGraphOrigin) -> String {
+  match origin {
+    Local => "Local"
+    Mount => "Mount"
+    Bundle => "Bundle"
+    Intrinsic => "Intrinsic"
+  }
+}
+
+///|
+/// The name of the kind of a finding in a `dictionary.finding` record.
+fn occurrence_kind_name(kind : @core.TermOccurrenceKind) -> String {
+  match kind {
+    Deprecated => "Deprecated"
+    NonPreferred => "NonPreferred"
+  }
+}
+
+///|
+/// The change of a `dictionary.write` record, as a union in the wrapper form:
+/// an object with the name of the case as its one key.
+fn dictionary_change_json(change : @core.DictionaryChange) -> Json {
+  let payload : Map[String, Json] = Map([])
+  let name = match change {
+    Add(iri~, label~) => {
+      payload["iri"] = Json::string(iri)
+      payload["label"] = Json::string(label)
+      "Add"
+    }
+    Alias(iri~, label~, alt_label~) => {
+      payload["iri"] = Json::string(iri)
+      payload["label"] = Json::string(label)
+      payload["alt_label"] = Json::string(alt_label)
+      "Alias"
+    }
+    Deprecate(iri~, label~, replaced_by~) => {
+      payload["iri"] = Json::string(iri)
+      payload["label"] = Json::string(label)
+      put_some(payload, "replaced_by", replaced_by.map(Json::string))
+      "Deprecate"
+    }
+    Format(canonical~) => {
+      payload["canonical"] = Json::boolean(canonical)
+      "Format"
+    }
+  }
+  let wrapper : Map[String, Json] = Map([])
+  wrapper[name] = Json::object(payload)
+  Json::object(wrapper)
+}
+
+///|
 /// The fields of the record, as the object under its key.
 pub fn Record::payload(self : Record) -> Json {
   let fields : Map[String, Json] = Map([])
@@ -490,6 +553,46 @@ pub fn Record::payload(self : Record) -> Json {
       )
       fields["problem_count"] = int_json(p.problem_count.to_int())
     }
+    DictionaryTerm(t) => {
+      fields["iri"] = Json::string(t.iri)
+      fields["label"] = Json::string(t.label)
+      fields["kind"] = Json::string(term_kind_name(t.kind))
+      fields["deprecated"] = Json::boolean(t.deprecated)
+      fields["alt_labels"] = Json::array(
+        t.alt_labels.iter().map(Json::string).collect(),
+      )
+      fields["origin"] = Json::string(graph_origin_name(t.origin))
+      fields["graph"] = Json::string(t.graph)
+      put_some(fields, "definition", t.definition.map(Json::string))
+      if !t.replaced_by.is_empty() {
+        fields["replaced_by"] = Json::array(
+          t.replaced_by.iter().map(Json::string).collect(),
+        )
+      }
+      put_some(fields, "file", t.file.map(Json::string))
+    }
+    DictionaryWrite(w) => {
+      fields["file"] = Json::string(w.file)
+      fields["changed"] = Json::boolean(w.changed)
+      fields["change"] = dictionary_change_json(w.change)
+    }
+    DictionaryFinding(f) => {
+      fields["file"] = Json::string(f.file)
+      fields["line"] = int_json(f.line.to_int())
+      fields["label"] = Json::string(f.label)
+      fields["kind"] = Json::string(occurrence_kind_name(f.kind))
+      fields["iri"] = Json::string(f.iri)
+      fields["excerpt"] = Json::string(f.excerpt)
+      if f.preferred is Some(preferred) {
+        fields["preferred"] = Json::string(preferred.label)
+        fields["preferred_iri"] = Json::string(preferred.iri)
+      }
+    }
+    DictionaryAudit(a) => {
+      fields["files"] = int_json(a.files.to_int())
+      fields["findings"] = int_json(a.findings.to_int())
+    }
+    DictionaryProblem(p) => fields["message"] = Json::string(p.message)
     Error(e) => {
       fields["message"] = Json::string(e.message)
       put_some(fields, "path", e.path.map(Json::string))

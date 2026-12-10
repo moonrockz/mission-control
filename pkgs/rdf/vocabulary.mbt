@@ -46,6 +46,7 @@ pub struct VocabularyTerm {
   priv broader : ReadOnlyArray[Iri]
   priv narrower : ReadOnlyArray[Iri]
   priv related : ReadOnlyArray[Iri]
+  priv replaced_by : ReadOnlyArray[Iri]
   priv constraints : ReadOnlyArray[ShaclConstraint]
   priv quads : ReadOnlyArray[Quad]
 }
@@ -71,6 +72,7 @@ pub fn VocabularyTerm::VocabularyTerm(
   broader~ : Array[Iri] = [],
   narrower~ : Array[Iri] = [],
   related~ : Array[Iri] = [],
+  replaced_by~ : Array[Iri] = [],
   constraints~ : Array[ShaclConstraint] = [],
   quads~ : Array[Quad] = [],
 ) -> VocabularyTerm {
@@ -86,6 +88,7 @@ pub fn VocabularyTerm::VocabularyTerm(
     broader: ReadOnlyArray::from_array(broader.copy()),
     narrower: ReadOnlyArray::from_array(narrower.copy()),
     related: ReadOnlyArray::from_array(related.copy()),
+    replaced_by: ReadOnlyArray::from_array(replaced_by.copy()),
     constraints: ReadOnlyArray::from_array(constraints.copy()),
     quads: ReadOnlyArray::from_array(quads.copy()),
   }
@@ -148,6 +151,14 @@ pub fn VocabularyTerm::narrower(self : VocabularyTerm) -> ReadOnlyArray[Iri] {
 ///|
 pub fn VocabularyTerm::related(self : VocabularyTerm) -> ReadOnlyArray[Iri] {
   self.related
+}
+
+///|
+/// The terms that replace this term: the IRI objects of its
+/// `dcterms:isReplacedBy` statements, in dataset order. A literal or a blank
+/// node object is not a replacement.
+pub fn VocabularyTerm::replaced_by(self : VocabularyTerm) -> ReadOnlyArray[Iri] {
+  self.replaced_by
 }
 
 ///|
@@ -421,6 +432,7 @@ pub fn extract_vocabulary_terms(
           ]),
           narrower=distinct_iris(triples, [Iri::skos_narrower()]),
           related=distinct_iris(triples, [Iri::skos_related()]),
+          replaced_by=distinct_iris(triples, [Iri::dcterms_is_replaced_by()]),
           constraints=constraints_of(triples),
           quads~,
         ),

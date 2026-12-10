@@ -39,8 +39,13 @@ impl @shrink.Shrink for TripleSeed with fn shrink(self) {
 ///|
 fn literal_of_word(word : UInt32) -> @rdf.Literal {
   let value = escaped_values[pick_index(word, 12, escaped_values.length())].0
-  match pick_index(word, 16, 3) {
+  match pick_index(word, 16, 6) {
     0 => @rdf.Literal::Plain(value)
+    // The writer gives the words `true` and `false` for these two literals,
+    // and the full form for a boolean with a different text.
+    3 => @rdf.Literal::Typed(value="true", datatype=@rdf.Iri::xsd_boolean())
+    4 => @rdf.Literal::Typed(value="false", datatype=@rdf.Iri::xsd_boolean())
+    5 => @rdf.Literal::Typed(value="1", datatype=@rdf.Iri::xsd_boolean())
     1 =>
       @rdf.Literal::LangString(
         value~,

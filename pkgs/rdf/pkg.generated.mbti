@@ -18,13 +18,15 @@ pub fn parse_jsonld_full(String, GraphName, Iri?, ContextDocuments, expand_conte
 
 pub fn parse_rdf(String, RdfFormat, graph? : GraphName, base? : Iri, contexts? : ContextDocuments, expand_context? : String) -> Dataset raise RdfParseError
 
-pub fn parse_turtle(String, graph? : GraphName) -> Dataset raise TurtleParseError
+pub fn parse_turtle(String, graph? : GraphName, base? : Iri) -> Dataset raise TurtleParseError
 
 pub fn serialize_jsonld(ReadOnlyArray[Triple], prefixes? : Array[(String, Iri)]) -> String
 
 pub fn serialize_turtle(ReadOnlyArray[Triple], prefixes? : Array[(String, Iri)]) -> String
 
 pub fn standard_prefixes() -> Array[(String, Iri)]
+
+pub fn turtle_prefixes(String, base? : Iri) -> Array[(String, Iri)] raise TurtleParseError
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -164,6 +166,7 @@ pub struct Iri {
 pub fn Iri::Iri(String) -> Self raise IriError
 pub fn Iri::as_str(Self) -> String
 pub fn Iri::compare(Self, Self) -> Int32
+pub fn Iri::dcterms_is_replaced_by() -> Self
 pub fn Iri::equal(Self, Self) -> Bool
 pub fn Iri::hash_combine(Self, Hasher) -> Unit
 pub fn Iri::not_equal(Self, Self) -> Bool
@@ -355,7 +358,7 @@ pub fn Triple::to_repr(Self) -> @debug.Repr
 pub struct VocabularyTerm {
   // private fields
 }
-pub fn VocabularyTerm::VocabularyTerm(iri~ : Iri, graph? : GraphName, kind~ : TermKind, label~ : String, definition? : String, alt_labels? : Array[String], hidden_labels? : Array[String], deprecated? : Bool, broader? : Array[Iri], narrower? : Array[Iri], related? : Array[Iri], constraints? : Array[ShaclConstraint], quads? : Array[Quad]) -> Self
+pub fn VocabularyTerm::VocabularyTerm(iri~ : Iri, graph? : GraphName, kind~ : TermKind, label~ : String, definition? : String, alt_labels? : Array[String], hidden_labels? : Array[String], deprecated? : Bool, broader? : Array[Iri], narrower? : Array[Iri], related? : Array[Iri], replaced_by? : Array[Iri], constraints? : Array[ShaclConstraint], quads? : Array[Quad]) -> Self
 pub fn VocabularyTerm::alt_labels(Self) -> ReadOnlyArray[String]
 pub fn VocabularyTerm::broader(Self) -> ReadOnlyArray[Iri]
 pub fn VocabularyTerm::constraints(Self) -> ReadOnlyArray[ShaclConstraint]
@@ -370,6 +373,7 @@ pub fn VocabularyTerm::label(Self) -> String
 pub fn VocabularyTerm::narrower(Self) -> ReadOnlyArray[Iri]
 pub fn VocabularyTerm::not_equal(Self, Self) -> Bool
 pub fn VocabularyTerm::related(Self) -> ReadOnlyArray[Iri]
+pub fn VocabularyTerm::replaced_by(Self) -> ReadOnlyArray[Iri]
 pub fn VocabularyTerm::to_quads(Self) -> ReadOnlyArray[Quad]
 pub fn VocabularyTerm::to_repr(Self) -> @debug.Repr
 

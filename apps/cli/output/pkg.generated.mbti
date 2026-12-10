@@ -109,6 +109,64 @@ pub fn DesktopStartedRecord::not_equal(Self, Self) -> Bool
 pub fn DesktopStartedRecord::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DictionaryAuditRecord {
+  files : Count
+  findings : Count
+}
+pub fn DictionaryAuditRecord::equal(Self, Self) -> Bool
+pub fn DictionaryAuditRecord::not_equal(Self, Self) -> Bool
+pub fn DictionaryAuditRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DictionaryFindingRecord {
+  file : String
+  line : @core.LineNumber
+  label : String
+  kind : @core.TermOccurrenceKind
+  iri : String
+  excerpt : String
+  preferred : @core.PreferredTerm?
+}
+pub fn DictionaryFindingRecord::equal(Self, Self) -> Bool
+pub fn DictionaryFindingRecord::not_equal(Self, Self) -> Bool
+pub fn DictionaryFindingRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DictionaryProblemRecord {
+  message : String
+}
+pub fn DictionaryProblemRecord::equal(Self, Self) -> Bool
+pub fn DictionaryProblemRecord::not_equal(Self, Self) -> Bool
+pub fn DictionaryProblemRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DictionaryTermRecord {
+  iri : String
+  label : String
+  kind : @app.DictionaryTermKind
+  deprecated : Bool
+  alt_labels : ReadOnlyArray[String]
+  origin : @app.DictionaryGraphOrigin
+  graph : String
+  definition : String?
+  replaced_by : ReadOnlyArray[String]
+  file : String?
+}
+pub fn DictionaryTermRecord::equal(Self, Self) -> Bool
+pub fn DictionaryTermRecord::not_equal(Self, Self) -> Bool
+pub fn DictionaryTermRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DictionaryWriteRecord {
+  file : String
+  changed : Bool
+  change : @core.DictionaryChange
+}
+pub fn DictionaryWriteRecord::equal(Self, Self) -> Bool
+pub fn DictionaryWriteRecord::not_equal(Self, Self) -> Bool
+pub fn DictionaryWriteRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct DoctorCheckRecord {
   id : String
   category : String
@@ -301,6 +359,11 @@ pub(all) enum Record {
   DeliveryRun(DeliveryRunRecord)
   DeliveryParkedRun(DeliveryParkedRunRecord)
   Product(ProductRecord)
+  DictionaryTerm(DictionaryTermRecord)
+  DictionaryWrite(DictionaryWriteRecord)
+  DictionaryFinding(DictionaryFindingRecord)
+  DictionaryAudit(DictionaryAuditRecord)
+  DictionaryProblem(DictionaryProblemRecord)
   Error(ErrorRecord)
 }
 pub fn Record::document(Self) -> (@okf.BundleLabel, @okf.BundlePath)?
@@ -334,6 +397,11 @@ pub(all) enum RecordType {
   DeliveryRunType
   DeliveryParkedRunType
   ProductType
+  DictionaryTermType
+  DictionaryWriteType
+  DictionaryFindingType
+  DictionaryAuditType
+  DictionaryProblemType
   ErrorType
 }
 pub fn RecordType::equal(Self, Self) -> Bool

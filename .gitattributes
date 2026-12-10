@@ -14,3 +14,5 @@ tests/resource-extension-acceptance/fixtures.generated.mbt text eol=lf linguist-
 tests/resource-extism-acceptance/guests.generated.mbt text eol=lf linguist-generated -whitespace
 # The SDD framework fixtures have the same bytes on each system, so the offsets of the suite agree.
 tests/sdd-fixtures/** text eol=lf
+# A test compares the bytes of the project data dictionary with the canonical form.
+.mission-control/dictionary/** text eol=lf

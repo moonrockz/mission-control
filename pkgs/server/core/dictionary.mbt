@@ -193,140 +193,52 @@ fn ascii_lower(text : String) -> String {
 }
 
 ///|
-/// The terms of one concept that the prose term audit looks for, each with
-/// its lower-case form. The audit computes them one time for each concept.
-/// A term must have two or more characters after the trim.
-priv enum AuditTerms {
-  /// A deprecated concept: its preferred label and its alternative labels.
-  DeprecatedLabels(Array[(String, String)])
-  /// A concept that is not deprecated: the lower-case preferred label, and
-  /// the alternative labels.
-  AltLabels(pref_lower~ : String, alts~ : Array[(String, String)])
-}
-
-///|
-/// Each label that has two or more characters after the trim, with its
-/// lower-case form.
-fn audit_labels(labels : Array[String]) -> Array[(String, String)] {
-  let out : Array[(String, String)] = []
-  for label in labels {
-    let clean = label.trim().to_owned()
-    if clean.length() >= 2 {
-      out.push((clean, ascii_lower(clean)))
-    }
-  }
-  out
-}
-
-///|
-/// The audit terms of a concept, or `None` when the concept can give no
-/// finding.
-fn audit_terms_of(concept : @app.WireDictionaryConcept) -> AuditTerms? {
-  if concept.deprecated {
-    let labels = [concept.pref_label]
-    for alt in concept.alt_labels {
-      labels.push(alt)
-    }
-    let terms = audit_labels(labels)
-    if terms.is_empty() {
-      None
-    } else {
-      Some(DeprecatedLabels(terms))
-    }
-  } else {
-    let alts = audit_labels(concept.alt_labels.iter().collect())
-    if alts.is_empty() {
-      None
-    } else {
-      Some(AltLabels(pref_lower=ascii_lower(concept.pref_label), alts~))
-    }
-  }
-}
-
-///|
-/// Runs deterministic Prose Term Audit over live workspace intent documents
-/// against all loaded Data Dictionary concepts.
+/// Runs the Prose Term Audit over the live intent documents of a workspace
+/// against all loaded Data Dictionary concepts, and gives one finding for each
+/// label of each document: the first line that has it.
+///
+/// `replaced_by` gives the replacements of a deprecated concept by its IRI
+/// (`dcterms:isReplacedBy`). The suggested term of a deprecated concept is its
+/// replacement, then its first related concept, then the concept itself.
 pub fn audit_intent_prose(
   concepts : ReadOnlyArray[@app.WireDictionaryConcept],
   intent : @app.WorkspaceIntent,
+  replaced_by~ : Map[String, ReadOnlyArray[String]] = Map([]),
 ) -> ReadOnlyArray[@app.WireTermAuditFinding] {
-  let by_iri : Map[String, @app.WireDictionaryConcept] = Map([])
-  for c in concepts {
-    by_iri[c.iri] = c
-  }
-  let audited : Array[(@app.WireDictionaryConcept, AuditTerms)] = []
-  for c in concepts {
-    if c.origin == Intrinsic {
-      continue
-    }
-    if audit_terms_of(c) is Some(terms) {
-      audited.push((c, terms))
-    }
-  }
-  let findings : Array[@app.WireTermAuditFinding] = []
-  let seen : Map[String, Bool] = Map([])
-  let mut seq = 1
+  let documents : Array[AuditDocument] = []
   for item in intent.items {
     for doc in item.packet.documents {
-      for line in doc.source_lines {
-        let trimmed = line.trim().to_owned()
-        if trimmed.is_empty() {
-          continue
-        }
-        let lower_line = ascii_lower(trimmed)
-        for entry in audited {
-          let (c, terms) = entry
-          match terms {
-            DeprecatedLabels(labels) =>
-              for label in labels {
-                let (clean_term, term_lower) = label
-                if lower_line.contains(term_lower) {
-                  let dedup = "\{doc.path}::\{clean_term}"
-                  if !seen.contains(dedup) {
-                    seen[dedup] = true
-                    let (suggested_label, suggested_iri) = match
-                      c.related.get(0).bind(iri => by_iri.get(iri)) {
-                      Some(target) => (target.pref_label, target.iri)
-                      None => (c.pref_label, c.iri)
-                    }
-                    findings.push({
-                      id: "audit-\{seq}",
-                      kind: "deprecated_synonym",
-                      term: clean_term,
-                      suggested_label,
-                      suggested_iri,
-                      document_path: doc.path,
-                      excerpt: truncate_chars(trimmed, 160),
-                    })
-                    seq += 1
-                  }
-                }
-              }
-            AltLabels(pref_lower~, alts~) =>
-              for alt in alts {
-                let (clean_alt, alt_lower) = alt
-                if lower_line.contains(alt_lower) &&
-                  !lower_line.contains(pref_lower) {
-                  let dedup = "\{doc.path}::\{clean_alt}"
-                  if !seen.contains(dedup) {
-                    seen[dedup] = true
-                    findings.push({
-                      id: "audit-\{seq}",
-                      kind: "synonym_normalization",
-                      term: clean_alt,
-                      suggested_label: c.pref_label,
-                      suggested_iri: c.iri,
-                      document_path: doc.path,
-                      excerpt: truncate_chars(trimmed, 160),
-                    })
-                    seq += 1
-                  }
-                }
-              }
-          }
-        }
-      }
+      documents.push({ path: doc.path, lines: doc.source_lines, })
     }
+  }
+  let occurrences = audit_prose(
+    audit_terms(concepts, replaced_by~),
+    ReadOnlyArray::from_array(documents),
+  )
+  let findings : Array[@app.WireTermAuditFinding] = []
+  let seen : Map[String, Bool] = Map([])
+  for occurrence in occurrences {
+    let dedup = "\{occurrence.path}::\{occurrence.label}"
+    if seen.contains(dedup) {
+      continue
+    }
+    seen[dedup] = true
+    let (suggested_label, suggested_iri) = match occurrence.preferred {
+      Some(term) => (term.label, term.iri)
+      None => (occurrence.term_label, occurrence.iri)
+    }
+    findings.push({
+      id: "audit-\{findings.length() + 1}",
+      kind: match occurrence.kind {
+        Deprecated => "deprecated_synonym"
+        NonPreferred => "synonym_normalization"
+      },
+      term: occurrence.label,
+      suggested_label,
+      suggested_iri,
+      document_path: occurrence.path,
+      excerpt: occurrence.excerpt,
+    })
   }
   ReadOnlyArray::from_array(findings)
 }
@@ -456,48 +368,149 @@ fn other_roots(
 }
 
 ///|
+/// One file of the local dictionary folder that the loader read.
+#derive(Eq, Debug)
+pub(all) struct LocalDictionaryFile {
+  /// The path from the local dictionary folder, with `/` between the names.
+  path : String
+  /// The path from the workspace root, with `/` between the names.
+  workspace_path : String
+  /// The real path of the file, which the loader read.
+  real : FolderPath
+  text : String
+  /// The IRI of each subject of a statement of the file, in dataset order.
+  /// `None` when the file has an error.
+  subjects : ReadOnlyArray[String]?
+}
+
+///|
+/// A loaded Data Dictionary, with the facts that the dictionary commands need
+/// and that the wire type does not have.
+pub(all) struct LoadedDictionary {
+  dictionary : @app.WorkspaceDictionary
+  /// The replacements of a term (`dcterms:isReplacedBy`), by the IRI of the
+  /// term, in dataset order.
+  replaced_by : Map[String, ReadOnlyArray[String]]
+  /// The files of the local dictionary folder, in the order of the walk.
+  local_files : ReadOnlyArray[LocalDictionaryFile]
+  /// The IRI of each subject of a statement of a graph of the dictionary, and
+  /// of each term of the intrinsic vocabulary.
+  subjects : Map[String, Unit]
+}
+
+///|
+/// What the load of the graphs of a dictionary collects.
+priv struct DictLoad {
+  source_roots : Array[SourceRoot]
+  graphs : Array[@app.WireDictionaryGraph]
+  concepts : Array[@app.WireDictionaryConcept]
+  problems : Array[String]
+  replaced : Map[String, Array[String]]
+  local_files : Array[LocalDictionaryFile]
+  subjects : Map[String, Unit]
+}
+
+///|
+/// The IRI of each subject of a dataset, one time each, in dataset order.
+fn iri_subjects(dataset : @rdf.Dataset) -> Array[String] {
+  let seen : Map[String, Unit] = Map([])
+  for quad in dataset.quads() {
+    if quad.subject() is IriSubject(iri) {
+      seen.set(iri.as_str(), ())
+    }
+  }
+  seen.keys().collect()
+}
+
+///|
+/// Adds the replacements of each term to `replaced`, one time each.
+fn collect_replacements(
+  terms : ReadOnlyArray[@rdf.VocabularyTerm],
+  replaced : Map[String, Array[String]],
+) -> Unit {
+  for term in terms {
+    let targets = term.replaced_by()
+    if targets.is_empty() {
+      continue
+    }
+    let key = term.iri().as_str()
+    let list = match replaced.get(key) {
+      Some(list) => list
+      None => {
+        let list = []
+        replaced.set(key, list)
+        list
+      }
+    }
+    for target in targets {
+      if !list.contains(target.as_str()) {
+        list.push(target.as_str())
+      }
+    }
+  }
+}
+
+///|
+/// The replacements of each term, as the audit reads them.
+fn read_only_replacements(
+  replaced : Map[String, Array[String]],
+) -> Map[String, ReadOnlyArray[String]] {
+  let out : Map[String, ReadOnlyArray[String]] = Map([])
+  for iri, targets in replaced {
+    out.set(iri, ReadOnlyArray::from_array(targets))
+  }
+  out
+}
+
+///|
 fn load_graph_specs(
   specs : Array[DictGraphSpec],
   idx : Int32,
-  source_roots : Array[SourceRoot],
-  graphs_acc : Array[@app.WireDictionaryGraph],
-  concepts_acc : Array[@app.WireDictionaryConcept],
-  problems : Array[String],
+  load : DictLoad,
 ) -> Inquiry[Unit] {
   if idx >= specs.length() {
     return Done(())
   }
   let spec = specs[idx]
-  let next = () => {
-    load_graph_specs(
-      specs,
-      idx + 1,
-      source_roots,
-      graphs_acc,
-      concepts_acc,
-      problems,
-    )
-  }
-  walk_rdf_files(spec, other_roots(spec, source_roots), problems).then(files => {
-    if files.is_empty() && spec.kind is KnowledgeBundle {
-      return next()
-    }
-    read_rdf_files(spec, files, problems).then(dataset => {
-      let terms = @rdf.extract_vocabulary_terms(dataset)
-      for term in terms {
-        concepts_acc.push(render_concept_wire(term, spec))
-      }
-      graphs_acc.push({
-        id: spec.id,
-        name: spec.name,
-        origin: spec.origin,
-        access: spec.access,
-        origin_path: spec.origin_path,
-        concept_count: terms.length(),
+  let next = () => load_graph_specs(specs, idx + 1, load)
+  let on_file = (file : RdfFileToRead, text : String, parsed : @rdf.Dataset?) => {
+    if spec.origin is Local {
+      load.local_files.push({
+        path: file.rel,
+        workspace_path: spec.container_path(file.rel),
+        real: file.real,
+        text,
+        subjects: parsed.map(dataset => {
+          ReadOnlyArray::from_array(iri_subjects(dataset))
+        }),
       })
-      next()
-    })
-  })
+    }
+  }
+  walk_rdf_files(spec, other_roots(spec, load.source_roots), load.problems).then(files => {
+      if files.is_empty() && spec.kind is KnowledgeBundle {
+        return next()
+      }
+      read_rdf_files(spec, files, load.problems, on_file~).then(dataset => {
+        let terms = @rdf.extract_vocabulary_terms(dataset)
+        for term in terms {
+          load.concepts.push(render_concept_wire(term, spec))
+        }
+        collect_replacements(terms, load.replaced)
+        for subject in iri_subjects(dataset) {
+          load.subjects.set(subject, ())
+        }
+        load.graphs.push({
+          id: spec.id,
+          name: spec.name,
+          origin: spec.origin,
+          access: spec.access,
+          origin_path: spec.origin_path,
+          concept_count: terms.length(),
+        })
+        next()
+      })
+    },
+  )
 }
 
 ///|
@@ -729,6 +742,21 @@ pub fn inspect_workspace_dictionary(
   sources : DomainWorkspaceSources,
   intent : @app.WorkspaceIntent,
 ) -> Inquiry[@app.WorkspaceDictionary] {
+  load_workspace_dictionary(workspace_id, workspace_root, sources, intent).map(loaded => {
+    loaded.dictionary
+  })
+}
+
+///|
+/// The load of `inspect_workspace_dictionary`, with the replacements of the
+/// terms, the files of the local dictionary folder and the subjects of the
+/// statements. The dictionary commands read these facts.
+pub fn load_workspace_dictionary(
+  workspace_id : @app.WorkspaceId,
+  workspace_root : FolderPath,
+  sources : DomainWorkspaceSources,
+  intent : @app.WorkspaceIntent,
+) -> Inquiry[LoadedDictionary] {
   RealPath(workspace_root, root_ans => {
     let problems : Array[String] = []
     let real_root_opt : FolderPath? = match root_ans {
@@ -763,27 +791,39 @@ pub fn inspect_workspace_dictionary(
         dictionary_graph_specs(sources, real_root_opt, mount_roots, problems),
         source_roots,
       )
-      let graphs_acc : Array[@app.WireDictionaryGraph] = []
-      let concepts_acc : Array[@app.WireDictionaryConcept] = []
-      load_graph_specs(
-        specs, 0, source_roots, graphs_acc, concepts_acc, problems,
-      ).map(_ => {
+      let load : DictLoad = {
+        source_roots,
+        graphs: [],
+        concepts: [],
+        problems,
+        replaced: Map([]),
+        local_files: [],
+        subjects: Map([]),
+      }
+      load_graph_specs(specs, 0, load).map(_ => {
         let (intrinsic_graph, intrinsic_concepts) = intrinsic_dictionary_entries()
-        graphs_acc.push(intrinsic_graph)
+        load.graphs.push(intrinsic_graph)
         for c in intrinsic_concepts {
-          concepts_acc.push(c)
+          load.concepts.push(c)
+          load.subjects.set(c.iri, ())
         }
-        concepts_acc.sort_by((a, b) => {
+        load.concepts.sort_by((a, b) => {
           a.pref_label.lexical_compare(b.pref_label)
         })
-        let ro_concepts = ReadOnlyArray::from_array(concepts_acc)
-        let findings = audit_intent_prose(ro_concepts, intent)
+        let ro_concepts = ReadOnlyArray::from_array(load.concepts)
+        let replaced_by = read_only_replacements(load.replaced)
+        let findings = audit_intent_prose(ro_concepts, intent, replaced_by~)
         {
-          workspace: workspace_id,
-          graphs: ReadOnlyArray::from_array(graphs_acc),
-          concepts: ro_concepts,
-          findings,
-          problems: ReadOnlyArray::from_array(problems),
+          dictionary: {
+            workspace: workspace_id,
+            graphs: ReadOnlyArray::from_array(load.graphs),
+            concepts: ro_concepts,
+            findings,
+            problems: ReadOnlyArray::from_array(problems),
+          },
+          replaced_by,
+          local_files: ReadOnlyArray::from_array(load.local_files),
+          subjects: load.subjects,
         }
       })
     })

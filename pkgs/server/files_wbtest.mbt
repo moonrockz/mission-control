@@ -106,6 +106,219 @@ async test "private files and folders are for the current user only" {
 }
 
 ///|
+/// What a probe found about the rights of Linux and macOS in a folder.
+priv enum ModeProbe {
+  /// The system keeps the rights that a program gives to a file.
+  KeepsModes
+  /// The system does not keep them, or has no program `stat`. The text is what
+  /// the probe saw.
+  NoModes(String)
+}
+
+///|
+/// Finds if the system keeps the rights of a file in `folder`. The probe sets
+/// the rights of a file two times with `@fs.chmod` and reads them with `stat`,
+/// so it uses no function that a test checks.
+async fn probe_modes(folder : String) -> ModeProbe {
+  let probe = below(folder, "mode-probe")
+  let rights : Array[(Int32, String)] = [(0o600, "600"), (0o644, "644")]
+  try {
+    @fs.write_file(probe, "")
+    for entry in rights {
+      let (mode, text) = entry
+      @fs.chmod(probe, mode)
+      let args = if @async.platform is MacOS {
+        ["-f", "%Lp"]
+      } else {
+        ["-c", "%a"]
+      }
+      let (code, output, _) = @process.collect_output(
+        "stat",
+        [..args, probe],
+        no_console_window=true,
+      )
+      let found = output.text().trim().to_owned()
+      guard code == 0 && found == text else {
+        return NoModes("after chmod \{text}, stat exits with \{code}: \{found}")
+      }
+    }
+    @fs.remove(probe)
+    KeepsModes
+  } catch {
+    error => NoModes(error.to_string())
+  }
+}
+
+///|
+async test "a shared file has the rights 644, also in place of a private file" {
+  with_folder("mc-files-shared-mode-", async fn(folder) {
+    match probe_modes(folder) {
+      KeepsModes => ()
+      // Only Windows has no such rights: there the rights of the folder
+      // apply. On Linux and macOS a probe that fails is a failure.
+      NoModes(seen) => {
+        assert_true(@async.platform is Windows, msg=seen)
+        return
+      }
+    }
+    let shared = (name : String) => {
+      @core.FolderPath(below(folder, name), test_platform())
+    }
+    // The new file is private while the function writes it, so the rights
+    // `644` show that the function set them: the mask of the process gives
+    // no right to a file.
+    let fresh = shared("local.ttl")
+    write_shared_file(fresh, "new")
+    assert_eq(mode_of(fresh.to_string()), "644")
+    assert_eq(@fs.read_file(fresh.to_string()).text(), "new")
+    let old = shared("terms.ttl")
+    @fs.write_file(old.to_string(), "old", permission=0o600)
+    @fs.chmod(old.to_string(), 0o600)
+    write_shared_file(old, "new")
+    assert_eq(mode_of(old.to_string()), "644")
+    assert_eq(@fs.read_file(old.to_string()).text(), "new")
+    assert_eq(names_in(folder), ["local.ttl", "terms.ttl"])
+  })
+}
+
+///|
+async test "a new shared folder has the rights 755, and a folder that exists keeps its rights" {
+  with_folder("mc-files-shared-folder-mode-", async fn(folder) {
+    match probe_modes(folder) {
+      KeepsModes => ()
+      // Only Windows has no such rights.
+      NoModes(seen) => {
+        assert_true(@async.platform is Windows, msg=seen)
+        return
+      }
+    }
+    // The new folder is private until the function sets its rights, so the
+    // rights `755` show that the function set them.
+    let made = below(folder, "dictionary")
+    make_shared_folder(@core.FolderPath(made, test_platform()))
+    assert_eq(mode_of(made), "755")
+    let closed = below(folder, "closed")
+    @fs.mkdir(closed, permission=0o700)
+    @fs.chmod(closed, 0o700)
+    make_shared_folder(@core.FolderPath(closed, test_platform()))
+    assert_eq(mode_of(closed), "700")
+  })
+}
+
+///|
+async test "a shared folder can be there already, and a file there is a refusal" {
+  with_folder("mc-files-shared-folder-", async fn(folder) {
+    let made = @core.FolderPath(below(folder, "dictionary"), test_platform())
+    make_shared_folder(made)
+    make_shared_folder(made)
+    assert_true(@fs.kind(made.to_string()) is Directory)
+    let file = below(folder, "a.txt")
+    @fs.write_file(file, "text")
+    let reason = refusal_of(async fn() {
+      make_shared_folder(@core.FolderPath(file, test_platform()))
+    })
+    assert_true(reason.length() > 5, msg=reason)
+    assert_eq(@fs.read_file(file).text(), "text")
+    // A folder in a folder that does not exist is a refusal.
+    let deep = below(below(folder, "nope"), "dictionary")
+    let reason = refusal_of(async fn() {
+      make_shared_folder(@core.FolderPath(deep, test_platform()))
+    })
+    assert_true(reason.length() > 5, msg=reason)
+    assert_eq(names_in(folder), ["a.txt", "dictionary"])
+  })
+}
+
+///|
+async test "a shared file that the system does not replace is a refusal, and its new file is gone" {
+  with_folder("mc-files-shared-fail-", async fn(folder) {
+    // A folder at the path stops each try to replace it, on each system.
+    let path = below(folder, "local.ttl")
+    @fs.mkdir(path)
+    @fs.write_file(below(path, "kept.txt"), "kept")
+    let reason = refusal_of(async fn() {
+      write_shared_file(@core.FolderPath(path, test_platform()), "new")
+    })
+    assert_true(reason.length() > 5, msg=reason)
+    for part in ["OSError", "@fs"] {
+      assert_false(reason.contains(part), msg=reason)
+    }
+    assert_eq(names_in(folder), ["local.ttl"])
+    assert_eq(@fs.read_file(below(path, "kept.txt")).text(), "kept")
+  })
+}
+
+///|
+/// What a probe found about a folder with the rights `555`.
+priv enum ClosedFolderProbe {
+  /// The system refuses a new file in the folder.
+  RefusesNewFile
+  /// The system makes a new file in the folder, as for the user `root`.
+  MakesNewFile
+}
+
+///|
+/// Gives a folder the rights `755` again. A failure does not stop the test.
+async fn open_folder_again(folder : String) -> Unit nocancel {
+  @async.protect_from_cancel(() => @fs.chmod(folder, 0o755) catch { _ => () })
+}
+
+///|
+/// Finds if the system refuses a new file in a folder with the rights `555`.
+/// The probe uses `@fs.write_file`, and no function that a test checks.
+async fn probe_closed_folder(folder : String) -> ClosedFolderProbe {
+  let closed = below(folder, "closed-probe")
+  @fs.mkdir(closed)
+  @fs.chmod(closed, 0o555)
+  // `with_folder` removes the folder after it has its rights back.
+  defer open_folder_again(closed)
+  try @fs.write_file(below(closed, "probe"), "") catch {
+    _ => RefusesNewFile
+  } noraise {
+    _ => MakesNewFile
+  }
+}
+
+///|
+async test "on Linux and macOS a shared file keeps its old text when the system refuses the write" {
+  guard !(@async.platform is Windows) else { return }
+  with_folder("mc-files-shared-old-", async fn(folder) {
+    match probe_closed_folder(folder) {
+      RefusesNewFile => ()
+      // The user `root` can write each folder, so the system refuses nothing.
+      MakesNewFile => return
+    }
+    let dictionary = below(folder, "dictionary")
+    @fs.mkdir(dictionary)
+    let path = below(dictionary, "local.ttl")
+    @fs.write_file(path, "old", permission=0o600)
+    @fs.chmod(path, 0o600)
+    @fs.chmod(dictionary, 0o555)
+    // The folder gets its rights back before `with_folder` removes it.
+    defer open_folder_again(dictionary)
+    let reason = refusal_of(async fn() {
+      write_shared_file(@core.FolderPath(path, test_platform()), "new")
+    })
+    assert_true(reason.length() > 5, msg=reason)
+    assert_eq(@fs.read_file(path).text(), "old")
+    assert_eq(mode_of(path), "600")
+    assert_eq(names_in(dictionary), ["local.ttl"])
+  })
+}
+
+///|
+async test "a shared file has the new text and leaves no other file" {
+  with_folder("mc-files-shared-", async fn(folder) {
+    let path = @core.FolderPath(below(folder, "local.ttl"), test_platform())
+    write_shared_file(path, "one é")
+    assert_eq(@fs.read_file(path.to_string()).text(), "one é")
+    write_shared_file(path, "two")
+    assert_eq(@fs.read_file(path.to_string()).text(), "two")
+    assert_eq(names_in(folder), ["local.ttl"])
+  })
+}
+
+///|
 async test "a private folder can be there already, and a file there is a failure" {
   with_folder("mc-files-folder-", async fn(folder) {
     let private_folder = below(below(folder, "instances"), "dev")

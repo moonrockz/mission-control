@@ -1,0 +1,70 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/dictionary.finding/0.1.json",
+  "title": "dictionary.finding record, version 0.1",
+  "description": "One line of a Markdown file with a label that the command dictionary audit reports. The file is in no knowledge bundle, so the record has the field file and not the fields bundle and path. The object under the key \"dictionary.finding\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "file",
+    "line",
+    "label",
+    "kind",
+    "iri",
+    "excerpt"
+  ],
+  "properties": {
+    "file": {
+      "description": "The path of the Markdown file from the workspace root, with / between the names.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "line": {
+      "description": "The number of the line. The first line has the number 1.",
+      "type": "integer",
+      "minimum": 1,
+      "x-since": "0.1.0"
+    },
+    "label": {
+      "description": "The label that the line has, in the spelling of the dictionary.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "kind": {
+      "description": "Why the audit reports the label, as the name of its case: a label of a deprecated term, or a non-preferred label of a term.",
+      "type": "string",
+      "enum": [
+        "Deprecated",
+        "NonPreferred"
+      ],
+      "x-since": "0.1.0"
+    },
+    "iri": {
+      "description": "The IRI of the term that has the label.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "excerpt": {
+      "description": "The text of the line, without the space at its ends, with at most 160 characters.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "preferred": {
+      "description": "The preferred label of the term to use in place of the label. A record has this field and preferred_iri together, or it has none of the two.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "preferred_iri": {
+      "description": "The IRI of the term to use in place of the label.",
+      "type": "string",
+      "x-since": "0.1.0"
+    }
+  },
+  "dependencies": {
+    "preferred": [
+      "preferred_iri"
+    ],
+    "preferred_iri": [
+      "preferred"
+    ]
+  }
+}

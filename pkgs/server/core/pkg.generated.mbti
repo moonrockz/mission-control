@@ -29,7 +29,11 @@ pub let access_code_life_seconds : Int32
 
 pub fn agent_action_target_kind(@app.AgentActionTargetDto) -> @app.AgentActionTargetKindDto
 
-pub fn audit_intent_prose(ReadOnlyArray[@app.WireDictionaryConcept], @app.WorkspaceIntent) -> ReadOnlyArray[@app.WireTermAuditFinding]
+pub fn audit_intent_prose(ReadOnlyArray[@app.WireDictionaryConcept], @app.WorkspaceIntent, replaced_by? : Map[String, ReadOnlyArray[String]]) -> ReadOnlyArray[@app.WireTermAuditFinding]
+
+pub fn audit_prose(ReadOnlyArray[AuditTerm], ReadOnlyArray[AuditDocument]) -> ReadOnlyArray[TermOccurrence]
+
+pub fn audit_terms(ReadOnlyArray[@app.WireDictionaryConcept], replaced_by? : Map[String, ReadOnlyArray[String]]) -> ReadOnlyArray[AuditTerm]
 
 pub fn base_plan(FolderPath) -> Inquiry[Result[RunsBase, RunsUnavailable]]
 
@@ -113,6 +117,8 @@ pub let desktop_variable : String
 
 pub fn dictionary_prefixes() -> Array[(String, @rdf.Iri)]
 
+pub fn dictionary_term_matches(@app.WireDictionaryConcept, DictionaryText) -> Bool
+
 pub fn diff_checkout_manifests(Map[String, String], Map[String, String], origin? : ManifestOrigin, status? : ManifestScanStatus) -> CheckoutManifestDiff
 
 pub fn discover_bundles(@app.WorkspaceId, ReadOnlyArray[BundleScope], BundleDiscoveryStrategies, DiscoveryPlan) -> Inquiry[(ReadOnlyArray[DomainBundleSource], ReadOnlyArray[@app.SourceProblem])]
@@ -138,6 +144,10 @@ pub fn extra_classifiers_from_plan(@packs.RulePlan, bundle? : @okf.Bundle, doc? 
 pub fn extract_frames(Bytes, FrameByteLimit) -> (ReadOnlyArray[Bytes], Bytes) raise WorkerFrameError
 
 pub fn extract_single_file_proposal(@json.Json?, String, platform? : Platform, max_bytes? : Int32, max_depth? : Int32) -> ExtractedSingleFileProposal raise ProposalParseError
+
+pub fn find_audit_files(FolderPath, ReadOnlyArray[String]) -> Inquiry[Result[AuditFiles, AuditPathError]]
+
+pub fn find_dictionary_write_place(FolderPath, DictionaryFilePath) -> Inquiry[DictionaryWritePlace]
 
 pub fn fnv1a_32_hex(String) -> String
 
@@ -195,6 +205,8 @@ pub fn isolated_git_settings() -> ReadOnlyArray[GitSetting]
 
 pub let jsonl_attributes_line : String
 
+pub fn label_rule_problems(ReadOnlyArray[AuditTerm]) -> ReadOnlyArray[LabelRuleProblem]
+
 pub fn last_opened(ArrayView[@app.Project]) -> @app.Project?
 
 pub fn layer_step_to_wire(@packs.LayerStep) -> @app.WireLayerStep
@@ -209,7 +221,17 @@ pub fn live_openspec_change_role(String) -> (String, @intent.ArtifactRole)?
 
 pub fn load_agents_config(FolderPath?, HostEnv) -> Inquiry[AgentsConfigResult]
 
+pub fn load_root_dictionary(FolderPath, HostEnv) -> Inquiry[LoadedDictionary]
+
+pub fn load_workspace_dictionary(@app.WorkspaceId, FolderPath, DomainWorkspaceSources, @app.WorkspaceIntent) -> Inquiry[LoadedDictionary]
+
 pub fn load_workspace_mounts(@app.WorkspaceId?, FolderPath?, HostEnv) -> Inquiry[MountConfigResult]
+
+pub fn local_dictionary_file(FolderPath, DictionaryFilePath) -> FolderPath
+
+pub fn local_dictionary_folder(FolderPath) -> FolderPath
+
+pub let local_dictionary_location : String
 
 pub fn local_user(Platform, ArrayView[(String, String)]) -> String?
 
@@ -267,6 +289,10 @@ pub fn parse_open_pull_requests(String) -> ReadOnlyArray[OpenPullRequest] raise 
 
 pub fn parse_workflow_toml(String, origin? : String) -> (@app.WireWorkflowConfig, Array[String])
 
+pub fn plan_dictionary_edit(LoadedDictionary, DictionaryEdit) -> DictionaryWrite raise DictionaryEditError
+
+pub fn plan_dictionary_format(LoadedDictionary, ReadOnlyArray[DictionaryFilePath]) -> Array[DictionaryWrite] raise DictionaryEditError
+
 pub fn planned_rule_to_wire(@packs.PlannedRule, policy_key~ : String, finding_count~ : Int32, findings~ : ReadOnlyArray[@app.WireRuleFinding]) -> @app.WirePlannedRule
 
 pub fn priority_for_op(WorkerOp, is_document_scorecard? : Bool) -> CallPriority
@@ -282,6 +308,8 @@ pub fn pull_request_report(&GitHubSource, FolderPath) -> Inquiry[GitHubReport]
 pub let racy_clean_window_ms : Int64
 
 pub fn raw_byte_fingerprint(Bytes) -> String
+
+pub fn read_audit_files(ReadOnlyArray[AuditFile]) -> Inquiry[AuditDocuments]
 
 pub let recent_merge_window_millis : Int64
 
@@ -448,6 +476,56 @@ pub fn DictionaryConceptError::not_equal(Self, Self) -> Bool
 pub fn DictionaryConceptError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) suberror DictionaryEditError {
+  NoTerm(String)
+  ManyTerms(term~ : String, iris~ : ReadOnlyArray[String])
+  NotLocal(label~ : String, iri~ : String)
+  NotOnlyLocal(label~ : String, iri~ : String)
+  NotTurtle(iri~ : String, file~ : String)
+  ManyFiles(iri~ : String, files~ : ReadOnlyArray[String])
+  IriNotAbsolute(String)
+  IriTaken(String)
+  LabelTaken(label~ : String, term~ : String, iri~ : String)
+  LabelIsPreferred(label~ : String)
+  NoReplacement(String)
+  ManyReplacements(term~ : String, iris~ : ReadOnlyArray[String])
+  ReplacementIsTerm(String)
+  ReplacementDeprecated(String)
+  NotCanonical(String)
+  FileHasError(file~ : String, detail~ : String)
+  NoStatement(String)
+  NoSuchFile(String)
+  NotVerified(String)
+}
+pub fn DictionaryEditError::equal(Self, Self) -> Bool
+pub fn DictionaryEditError::message(Self) -> String
+pub fn DictionaryEditError::not_equal(Self, Self) -> Bool
+pub fn DictionaryEditError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror DictionaryFilePathError {
+  EmptyFilePath
+  AbsoluteFilePath(String)
+  DotSegment(String)
+  PlatformCharacter(String)
+  NotTurtleFile(String)
+  SkippedName(String)
+}
+pub fn DictionaryFilePathError::equal(Self, Self) -> Bool
+pub fn DictionaryFilePathError::message(Self) -> String
+pub fn DictionaryFilePathError::not_equal(Self, Self) -> Bool
+pub fn DictionaryFilePathError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror DictionaryTextError {
+  BlankDictionaryText
+}
+pub fn DictionaryTextError::equal(Self, Self) -> Bool
+pub fn DictionaryTextError::message(Self) -> String
+pub fn DictionaryTextError::not_equal(Self, Self) -> Bool
+pub fn DictionaryTextError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror DuplicateAdapter {
   DuplicateAdapter(@app.AdapterId)
 }
@@ -506,6 +584,14 @@ pub(all) suberror GitHubLoginError {
 pub fn GitHubLoginError::equal(Self, Self) -> Bool
 pub fn GitHubLoginError::not_equal(Self, Self) -> Bool
 pub fn GitHubLoginError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror LineNumberError {
+  NotALineNumber(Int32)
+}
+pub fn LineNumberError::equal(Self, Self) -> Bool
+pub fn LineNumberError::not_equal(Self, Self) -> Bool
+pub fn LineNumberError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror OpenWorkspaceError {
@@ -855,6 +941,64 @@ pub fn Anchor::same_anchor(Self, Self) -> Bool
 pub fn Anchor::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct AuditDocument {
+  path : String
+  lines : ReadOnlyArray[String]
+}
+pub fn AuditDocument::equal(Self, Self) -> Bool
+pub fn AuditDocument::not_equal(Self, Self) -> Bool
+pub fn AuditDocument::to_repr(Self) -> @debug.Repr
+
+pub(all) struct AuditDocuments {
+  documents : ReadOnlyArray[AuditDocument]
+  problems : ReadOnlyArray[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AuditFile {
+  path : String
+  real : FolderPath
+}
+pub fn AuditFile::equal(Self, Self) -> Bool
+pub fn AuditFile::not_equal(Self, Self) -> Bool
+pub fn AuditFile::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AuditFiles {
+  files : ReadOnlyArray[AuditFile]
+  problems : ReadOnlyArray[String]
+}
+pub fn AuditFiles::equal(Self, Self) -> Bool
+pub fn AuditFiles::not_equal(Self, Self) -> Bool
+pub fn AuditFiles::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AuditPathError {
+  NotAPath(String)
+  NotFound(String)
+  OutsideRoot(String)
+  NotReadable(path~ : String, reason~ : String)
+}
+pub fn AuditPathError::equal(Self, Self) -> Bool
+pub fn AuditPathError::message(Self) -> String
+pub fn AuditPathError::not_equal(Self, Self) -> Bool
+pub fn AuditPathError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AuditTerm {
+  iri : String
+  label : String
+  alt_labels : ReadOnlyArray[String]
+  deprecated : Bool
+  audited : Bool
+  replaced_by : ReadOnlyArray[String]
+  related : ReadOnlyArray[String]
+}
+pub fn AuditTerm::equal(Self, Self) -> Bool
+pub fn AuditTerm::not_equal(Self, Self) -> Bool
+pub fn AuditTerm::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum AuthDiagnosticEvent {
   CodeIssued(@app.Surface)
   LinkIssued(@app.Surface)
@@ -1118,6 +1262,40 @@ pub fn DiagnosticLog::record_auth(Self, AuthDiagnosticEvent, @app.UnixMillis) ->
 pub fn DiagnosticLog::snapshot(Self, instance~ : @app.InstanceName, version~ : @mission-control-contracts.Version, active_views~ : @app.ViewCount) -> @app.DiagnosticsSnapshot
 pub fn DiagnosticLog::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) enum DictionaryChange {
+  Add(iri~ : String, label~ : String)
+  Alias(iri~ : String, label~ : String, alt_label~ : String)
+  Deprecate(iri~ : String, label~ : String, replaced_by~ : String?)
+  Format(canonical~ : Bool)
+}
+pub fn DictionaryChange::equal(Self, Self) -> Bool
+pub fn DictionaryChange::not_equal(Self, Self) -> Bool
+pub fn DictionaryChange::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DictionaryEdit {
+  Add(label~ : DictionaryText, definition~ : DictionaryText, alt_labels~ : ReadOnlyArray[DictionaryText], file~ : DictionaryFilePath, iri~ : DictionaryText?)
+  Alias(term~ : DictionaryText, label~ : DictionaryText)
+  Deprecate(term~ : DictionaryText, replaced_by~ : DictionaryText?)
+}
+pub fn DictionaryEdit::equal(Self, Self) -> Bool
+pub fn DictionaryEdit::not_equal(Self, Self) -> Bool
+pub fn DictionaryEdit::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct DictionaryFilePath {
+  // private fields
+}
+pub fn DictionaryFilePath::DictionaryFilePath(String) -> Self raise DictionaryFilePathError
+pub fn DictionaryFilePath::equal(Self, Self) -> Bool
+pub fn DictionaryFilePath::local_file() -> Self
+pub fn DictionaryFilePath::not_equal(Self, Self) -> Bool
+pub fn DictionaryFilePath::segments(Self) -> ReadOnlyArray[String]
+pub fn DictionaryFilePath::to_repr(Self) -> @debug.Repr
+pub fn DictionaryFilePath::to_string(Self) -> String
+pub fn DictionaryFilePath::workspace_path(Self) -> String
+
 pub struct DictionaryProfile {
   // private fields
 }
@@ -1144,6 +1322,36 @@ pub fn DictionarySourceAdapter::DictionarySourceAdapter() -> Self
 pub fn DictionarySourceAdapter::discover(Self, @app.WorkspaceId, FolderPath, FolderPath) -> Inquiry[ReadOnlyArray[DomainInTreeSource]]
 pub fn DictionarySourceAdapter::id(Self) -> @app.AdapterId
 pub impl SourceAdapter for DictionarySourceAdapter
+
+#derive(Eq, @debug.Debug)
+pub struct DictionaryText {
+  // private fields
+}
+pub fn DictionaryText::DictionaryText(String) -> Self raise DictionaryTextError
+pub fn DictionaryText::equal(Self, Self) -> Bool
+pub fn DictionaryText::not_equal(Self, Self) -> Bool
+pub fn DictionaryText::to_repr(Self) -> @debug.Repr
+pub fn DictionaryText::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DictionaryWrite {
+  file : DictionaryFilePath
+  original : String?
+  text : String?
+  change : DictionaryChange
+}
+pub fn DictionaryWrite::equal(Self, Self) -> Bool
+pub fn DictionaryWrite::not_equal(Self, Self) -> Bool
+pub fn DictionaryWrite::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DictionaryWritePlace {
+  Inside(path~ : FolderPath, make~ : ReadOnlyArray[FolderPath])
+  Refused(String)
+}
+pub fn DictionaryWritePlace::equal(Self, Self) -> Bool
+pub fn DictionaryWritePlace::not_equal(Self, Self) -> Bool
+pub fn DictionaryWritePlace::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DiscoveryPlan {
@@ -1584,6 +1792,14 @@ pub fn JsonWorkerCodec::encode_reply(Self, WorkerReplyEnvelope) -> Bytes raise W
 pub fn JsonWorkerCodec::encode_request(Self, WorkerRequestEnvelope) -> Bytes raise WorkerCodecError
 pub impl WorkerCodec for JsonWorkerCodec
 
+#derive(Eq, @debug.Debug)
+pub(all) enum LabelRuleProblem {
+  OneWord(iri~ : String, label~ : String)
+  LabelOfOtherTerm(iri~ : String, label~ : String, other~ : String)
+  ContainsPreferred(iri~ : String, label~ : String, preferred~ : String)
+}
+pub fn LabelRuleProblem::message(Self) -> String
+
 pub(all) struct LegacyStrategy {
 }
 pub fn LegacyStrategy::LegacyStrategy() -> Self
@@ -1599,6 +1815,23 @@ pub(all) enum LifecycleOutcome {
 pub fn LifecycleOutcome::equal(Self, Self) -> Bool
 pub fn LifecycleOutcome::not_equal(Self, Self) -> Bool
 pub fn LifecycleOutcome::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, @debug.Debug)
+pub struct LineNumber {
+  // private fields
+}
+pub fn LineNumber::LineNumber(Int32) -> Self raise LineNumberError
+pub fn LineNumber::compare(Self, Self) -> Int32
+pub fn LineNumber::equal(Self, Self) -> Bool
+pub fn LineNumber::first() -> Self
+pub fn LineNumber::next(Self) -> Self
+pub fn LineNumber::not_equal(Self, Self) -> Bool
+pub fn LineNumber::op_ge(Self, Self) -> Bool
+pub fn LineNumber::op_gt(Self, Self) -> Bool
+pub fn LineNumber::op_le(Self, Self) -> Bool
+pub fn LineNumber::op_lt(Self, Self) -> Bool
+pub fn LineNumber::to_int(Self) -> Int32
+pub fn LineNumber::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum LinkEffect {
@@ -1624,6 +1857,22 @@ pub(all) enum Listing {
 pub fn Listing::equal(Self, Self) -> Bool
 pub fn Listing::not_equal(Self, Self) -> Bool
 pub fn Listing::to_repr(Self) -> @debug.Repr
+
+pub(all) struct LoadedDictionary {
+  dictionary : @app.WorkspaceDictionary
+  replaced_by : Map[String, ReadOnlyArray[String]]
+  local_files : ReadOnlyArray[LocalDictionaryFile]
+  subjects : Map[String, Unit]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LocalDictionaryFile {
+  path : String
+  workspace_path : String
+  real : FolderPath
+  text : String
+  subjects : ReadOnlyArray[String]?
+}
 
 pub struct LocalFolderMountProvider {
 }
@@ -1940,6 +2189,15 @@ pub(all) enum PortChoice {
 }
 pub fn PortChoice::for_command(@app.InstanceName) -> Self
 pub fn PortChoice::for_desktop(@app.InstanceName) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PreferredTerm {
+  label : String
+  iri : String
+}
+pub fn PreferredTerm::equal(Self, Self) -> Bool
+pub fn PreferredTerm::not_equal(Self, Self) -> Bool
+pub fn PreferredTerm::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct PriorityCallQueue {
@@ -2360,6 +2618,30 @@ pub(all) enum SupervisorState {
 pub fn SupervisorState::equal(Self, Self) -> Bool
 pub fn SupervisorState::not_equal(Self, Self) -> Bool
 pub fn SupervisorState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TermOccurrence {
+  path : String
+  line : LineNumber
+  label : String
+  kind : TermOccurrenceKind
+  iri : String
+  term_label : String
+  preferred : PreferredTerm?
+  excerpt : String
+}
+pub fn TermOccurrence::equal(Self, Self) -> Bool
+pub fn TermOccurrence::not_equal(Self, Self) -> Bool
+pub fn TermOccurrence::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TermOccurrenceKind {
+  Deprecated
+  NonPreferred
+}
+pub fn TermOccurrenceKind::equal(Self, Self) -> Bool
+pub fn TermOccurrenceKind::not_equal(Self, Self) -> Bool
+pub fn TermOccurrenceKind::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ToolAnswer {

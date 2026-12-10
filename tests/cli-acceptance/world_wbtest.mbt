@@ -475,6 +475,7 @@ fn host_of(inputs : Inputs) -> (@command.Host, CountingStore, CountingHost) {
     write: fn(_) noraise {  },
     stderr_is_terminal: false,
     extension_host: Some(extension_host),
+    workspace_files: @command.MemoryFiles::new(),
   }
   (host, counting, extension_host)
 }
