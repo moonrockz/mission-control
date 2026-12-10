@@ -204,6 +204,22 @@ the command still lists the runs, writes the reason to standard error, and exits
 with 0. When the folder of the project is not a Git repository, the command
 writes the reason and exits with 1.
 
+```console
+$ mission-control run list --format jsonl
+{"v":"0.1.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"extensions-wave-a","kind":"Campaign","health":"OffPlan","branch":"campaign/extensions-wave-a","tasks":[{"change":"add-a","ticked":4,"total":100},{"change":"add-b","ticked":3,"total":28}],"size":{"commits":12,"requirement_lines":400,"delivery_lines":900,"commits_after_delivery":6,"requirement_lines_after_delivery":237},"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":{"Open":{"number":121,"title":"Extensions wave A","draft":true,"url":"https://github.com/acme/payments/pull/121"}}}}
+{"v":"0.1.0","delivery.parked_run":{"project":"urn:mc:proj:docs-01234567","name":"feat/old","branch":"feat/old","last_commit_at":"2026-11-27T10:00:00.000Z","reason":{"Merged":96}}}
+{"v":"0.1.0","delivery.parked_run":{"project":"urn:mc:proj:docs-01234567","name":"add-docx-format-adapter","last_commit_at":"2026-11-25T10:00:00.000Z","reason":"Idle"}}
+```
+
+The records encode the kind, the health, the pull request and the reason as
+the union encoding of `CODING_STANDARDS.md` states: the constructor name of the
+code, such as `"Campaign"`, `"OffPlan"` and `"Idle"`, or an object with the
+constructor name as its one key, such as `{"Merged":96}`. The pull request of a
+run is `{"Unknown":"<reason>"}` when the server cannot read the pull requests,
+`"NotOpen"` when the branch has no open pull request, or `{"Open":{...}}` with
+the number, the title, the draft flag and the URL. The head branch of the pull
+request is the field `branch`.
+
 ## Read documents
 
 Review and the Knowledge Base show a document in three reading modes. Select the
