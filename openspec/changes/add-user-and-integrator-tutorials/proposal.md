@@ -20,8 +20,9 @@ Example: the tutorial "Validate your first knowledge bundle" has the command `mi
   - "Write a check extension in Scala" (integrator): the kit `kits/scala`, the build, a rule with the key `extension`, and `kb validate`.
   - "Test a rule pack with an extension" (integrator): `kb rules test` with test cases that run the classifier of the TypeScript tutorial. This tutorial continues the TypeScript tutorial in the same folder.
 - A small markup in the fenced blocks of a tutorial: a `shell` block is a command that the tutorial suite runs, unless it has the word `norun`. A block can give the file that it writes (`file=<path>`), the expected standard output or standard error (`stdout`, `stderr`), and the exit code (`exit=<n>`). `WRITING_FOR_THE_SITE.md` describes it.
+- Each tutorial runs on Linux, macOS and Windows. A command of a `shell` block has the same words in a POSIX shell and in PowerShell, with `/` in its paths. A command with a variable for one command, such as the permit `MISSION_CONTROL__EXTENSIONS__PROJECT=allow`, has a PowerShell form in a `powershell norun` block after it, and the suite checks that the two forms agree.
 - A tutorial suite, `tests/tutorials-acceptance`, and a task, `mise run test:tutorials`. The suite builds the native `mission-control` command and runs each tutorial in a new empty folder, with no setting of the machine. A difference from the expected output fails the suite with the file and the line of the block.
-- CI runs `mise run test:tutorials` in the smoke tests job `test-extension-kits` on Linux, macOS and Windows. That job already has the tools of the TypeScript and Scala kits. On Windows the `kb` commands do not run yet, so the suite reports a skip with the reason that the command gave.
+- CI runs `mise run test:tutorials` in the smoke tests job `test-extension-kits` on Linux, macOS and Windows. That job already has the tools of the TypeScript and Scala kits.
 - A factory rule in `SOFTWARE_FACTORY.md`, in the checklist of `.agents/skills/code-review/SKILL.md`, and in a requirement of `tooling/software-factory`: a change that alters a CLI command or its output, a configuration key, the web UI, the extension contract or the public API of a published module updates a guide, a package guide or a tutorial in the same pull request.
 
 Out of scope:
@@ -29,7 +30,6 @@ Out of scope:
 - A tutorial for the web UI. The suite runs only shell commands. The entry page sends a web UI user to `docs/guides/web-ui.md`.
 - A tutorial for a pipeline with `jq`. The suite runs no pipe. The entry page sends a reader to the section "Use the output in a pipeline" of `docs/guides/validate-knowledge.md`.
 - A tutorial for the MoonBit libraries. The entry page sends a reader to the package guides.
-- A run of the `kb` commands on Windows. The command refuses them today (`apps/cli/command/execute.mbt:19-31`). The tutorials state that they are for Linux and macOS.
 - A run of the commands in the guides of `docs/guides/`. Only the tutorials run.
 - A change of a command, of an output or of the extension contract.
 - The tutorial manifest of Telescope 0.7.0, which makes lessons that run in the browser. The site pins Telescope 0.6.0, and a tutorial of Mission Control runs a native command.
@@ -48,7 +48,10 @@ Out of scope:
 
 GitHub issue #106, landing wave C of the extensions campaign, on the integration branch `campaign/extensions-wave-c`. The campaign has no Beads issue.
 
-The tutorial "Test a rule pack with an extension" needs the change `run-extensions-in-rule-tests` (branch `wave-c/rule-tests-extensions`). Its task starts after that change merges into the integration branch.
+This change needs two other changes of wave C:
+
+- `run-kb-on-windows` (branch `wave-c/kb-windows`) removes the refusal of the `kb` commands on Windows (`apps/cli/command/execute.mbt:19-31`) and makes a bundle below a folder whose name starts with `.` visible to `kb`. The tasks that run a tutorial with a `kb` command on Windows, and the CI step on Windows, start after that change merges into the integration branch.
+- `run-extensions-in-rule-tests` (branch `wave-c/rule-tests-extensions`) runs the extensions of a test case of a rule pack. The task of the tutorial "Test a rule pack with an extension" starts after that change merges into the integration branch.
 
 ## Impact
 
@@ -56,6 +59,7 @@ No published module changes. The change adds pages, tests, a script and CI steps
 
 - Pages: `docs/tutorials/` (five pages), `site/site.json` (`nav`), `docs/WRITING_FOR_THE_SITE.md` (the section "Tutorials"), `docs/guides/getting-started.md` (a link to the entry page).
 - Tests: a new support package `tests/tutorials-support` (the parser of the markup and the comparison of the output, on the four targets), laws in `tests/tutorials-laws`, and the native suite `tests/tutorials-acceptance` with its fixture tutorials. The new packages are in the unpublished `tests` module, so `moon.work` does not change.
-- Scripts and tasks: `scripts/test-tutorials.mbtx`, the task `test:tutorials` in `.config/mise/config.toml`, `scripts/check.mbtx` (runs the new task), and `scripts/versions.mbtx` (the release tag in the two kit tutorials).
+- Scripts and tasks: `scripts/test-tutorials.mbtx`, the task `test:tutorials` and the description of the task `check` in `.config/mise/config.toml`, `scripts/check.mbtx` (runs the new task, and its doc comment), `scripts/test.mbtx` (`other_tasks` gets `tests/tutorials-acceptance`, so `mise run test` does not run it), and `scripts/versions.mbtx` (the release tag in the two kit tutorials).
 - CI: one step and a longer timeout in the job `test-extension-kits` of `.github/workflows/smoke-tests.yml`. `ci.yml` and the `needs` of `ci-ok` do not change, because `ci-ok` already needs `smoke-tests`.
 - Factory: `SOFTWARE_FACTORY.md`, `.agents/skills/code-review/SKILL.md`, `AGENTS.md` (the pre-push checks and the table "Read on demand").
+- The lists of what `mise run check` runs: `README.md`, `docs/guides/getting-started.md`, `.agents/skills/test-director/SKILL.md`, `.agents/skills/test-director/references/strict-mode.md` and `.agents/skills/test-director/references/test-catalog-and-commands.md` (which also list the suites that `mise run test` does not run).

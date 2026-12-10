@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Give a new user and a new integrator step-by-step pages that start in an empty folder and end with a working result, and keep these pages correct: a tutorial suite runs the commands of each tutorial with the real `mission-control` command, so CI fails when a tutorial is wrong.
+Give a new user and a new integrator step-by-step pages that start in an empty folder and end with a working result, and keep these pages correct: a tutorial suite runs the commands of each tutorial with the real `mission-control` command on Linux, macOS and Windows, so CI fails when a tutorial is wrong.
 
 A tutorial is a Markdown page below `docs/tutorials/`. Its fenced blocks have a small markup in the info string, after the language. The language stays the first word, so the site and GitHub show the block as before. Example:
 
@@ -50,18 +50,29 @@ The tutorial group SHALL have the page "Where to start" (`docs/tutorials/start-h
 - **WHEN** a reader who uses only the browser reads "Where to start"
 - **THEN** the page links to `docs/guides/getting-started.md` and to `docs/guides/web-ui.md`, and to no tutorial of an extension
 
-### Requirement: Form of a tutorial
-Each tutorial SHALL first state its result, the systems on which it runs, and the tools that the reader needs. It SHALL start in an empty folder, or name the tutorial that it continues, and SHALL end with the working result.
+#### Scenario: Links of the entry page
+- **WHEN** a contributor runs `mise run build:site -- --main` and `mise run check:site`
+- **THEN** each link of the entry page goes to a page or a heading that exists
 
-#### Scenario: Tutorial for Linux and macOS
-- **WHEN** a reader on Windows opens a tutorial that runs a `kb` command
-- **THEN** the first section of the tutorial states that it runs on Linux and macOS
+### Requirement: Form of a tutorial
+Each tutorial SHALL have a first section with the heading `Before you start` that states its result, the systems Linux, macOS and Windows, and each program other than `mission-control` that its run blocks start. Each tutorial SHALL start in an empty folder, or name the tutorial that it continues, and SHALL end with the working result.
+
+#### Scenario: Tools of the Scala tutorial
+- **WHEN** a reader opens "Write a check extension in Scala"
+- **THEN** its section `Before you start` names Linux, macOS and Windows, and the programs `scala-cli`, `bun` and `extism-js`
+
+### Requirement: Check of the form of a tutorial
+The tutorial suite SHALL report a markup error for a tutorial whose first section is not `Before you start`, or whose section `Before you start` does not name Linux, macOS and Windows and, in backticks, each program other than `mission-control` that its run blocks start.
+
+#### Scenario: Program that the first section does not name
+- **WHEN** a tutorial runs `scala-cli`, and its section `Before you start` does not name `scala-cli`
+- **THEN** the suite reports a markup error with the file and the program, and runs no command of that tutorial
 
 ### Requirement: Tutorial to validate a first knowledge bundle
 The tutorial group SHALL have the tutorial "Validate your first knowledge bundle". The tutorial SHALL take a reader through these steps: make a bundle of two documents, run `mission-control kb validate`, read the parts of a finding, correct the document, run the check again, and read the JSONL form of the result.
 
 #### Scenario: Bundle with a broken link
-- **WHEN** a reader follows the tutorial on Linux or macOS with a release binary
+- **WHEN** a reader follows the tutorial on Linux, macOS or Windows with a release binary
 - **THEN** the first check prints one finding with its file, line, severity, rule and message, and the check after the correction passes with exit code 0
 
 ### Requirement: Tutorial of a classifier extension in TypeScript
@@ -79,7 +90,7 @@ The tutorial group SHALL have the tutorial "Write a classifier extension in Type
 The tutorial group SHALL have the tutorial "Write a check extension in Scala". The tutorial SHALL take a reader through these steps: copy `kits/scala` at a release tag, write the handler of `check_v1`, build the module with `scala-cli`, `bun` and `extism-js`, declare the extension, write a rule with the key `extension`, and run `kb validate`.
 
 #### Scenario: Finding of the check
-- **WHEN** a reader follows the tutorial on Linux or macOS with a release binary
+- **WHEN** a reader follows the tutorial on Linux, macOS or Windows with a release binary
 - **THEN** `kb validate` prints the finding that the module gives, with the name and the severity of the rule
 
 ### Requirement: Tutorial to test a rule pack with an extension
@@ -94,25 +105,56 @@ The tutorial group SHALL have the tutorial "Test a rule pack with an extension".
 - **THEN** each test case of the pack prints a line `fail` and a line `error:` that names the permit, and the command exits with 1
 
 ### Requirement: Run block of a tutorial
-WHEN a fenced block of a tutorial has the language `shell` and does not have the word `norun`, the tutorial suite SHALL run each line of the block as one command, in order, in the current folder of the tutorial. The suite SHALL use the command under test for the program `mission-control`.
+WHEN a fenced block of a tutorial has the language `shell` and does not have the word `norun`, the tutorial suite SHALL run each line of the block as one command, in order, in the current folder of the tutorial, without a shell. The suite SHALL use the command under test for the program `mission-control`, and the `PATH` of the suite for each other program.
 
 #### Scenario: Two commands in one block
 - **WHEN** a run block has the lines `bun build extension/src/index.ts --format=cjs --outfile=build/index.js` and `extism-js build/index.js -i extension/index.d.ts -o extensions/team-facts.wasm`
-- **THEN** the suite runs `bun` and then `extism-js`, from the `PATH` of the suite, in the current folder
+- **THEN** the suite runs `bun` and then `extism-js`, from the `PATH` of the suite, in the current folder, on each system
 
 ### Requirement: Command line of a run block
-The tutorial suite SHALL read a line of a run block as words separated by spaces, where a word in double quotes can have spaces. Each word of the form `NAME=value` before the program SHALL set a variable of the environment of that one command. An empty line and a line that starts with `#` SHALL not be a command.
+The tutorial suite SHALL read a line of a run block as words separated by spaces, where a word in double quotes can have spaces. Each word of the form `NAME=value` before the program SHALL set a variable of the environment of that one command. An empty line and a line that starts with `#` SHALL not be a command. A path in a command SHALL have `/` between its names.
 
 #### Scenario: Permit for one command
 - **WHEN** a line is `MISSION_CONTROL__EXTENSIONS__PROJECT=allow mission-control kb validate docs`
 - **THEN** the suite runs the command under test with the arguments `kb validate docs` and with the variable `MISSION_CONTROL__EXTENSIONS__PROJECT` set to `allow` for that command only
 
+#### Scenario: Path with a backslash
+- **WHEN** a line of a run block is `mission-control kb validate docs\decisions`
+- **THEN** the suite reports a markup error with the file and the line of the block
+
+### Requirement: PowerShell form of a variable for one command
+WHEN a line of a run block has a word of the form `NAME=value`, the tutorial SHALL have a `powershell norun` block after that run block, before the next run block or file block, with the lines `$env:NAME = "value"`, the command without the variables, and `Remove-Item Env:NAME`. The tutorial suite SHALL report a markup error when that block is absent or does not agree with the run block.
+
+#### Scenario: Permit in PowerShell
+- **WHEN** a run block has `MISSION_CONTROL__EXTENSIONS__PROJECT=allow mission-control kb validate docs`, and the next block is `powershell norun` with `$env:MISSION_CONTROL__EXTENSIONS__PROJECT = "allow"`, `mission-control kb validate docs` and `Remove-Item Env:MISSION_CONTROL__EXTENSIONS__PROJECT`
+- **THEN** the suite reports no markup error, and runs the command one time
+
+#### Scenario: PowerShell form with another command
+- **WHEN** the `powershell norun` block has `mission-control kb validate`, without `docs`
+- **THEN** the suite reports a markup error that names the two commands
+
 ### Requirement: Folder commands of a run block
-The tutorial suite SHALL run the commands `cd <folder>` and `mkdir <folder>` itself, on each system. The current folder SHALL stay the same for the next blocks of the tutorial. A folder outside the folder of the tutorial SHALL be an error.
+The tutorial suite SHALL run the commands `cd <folder>` and `mkdir <folder>` itself, on each system. The current folder SHALL stay the same for the next blocks of the tutorial. The suite SHALL fail the tutorial for a folder outside the folder of the tutorial, for `cd` to a folder that does not exist, and for `mkdir` of a folder that exists or whose parent does not exist. A flag of `cd` or `mkdir`, such as `-p`, SHALL be a markup error.
 
 #### Scenario: Folder of the next block
 - **WHEN** a run block has the lines `mkdir notes` and `cd notes`, and the next block has `file=docs/index.md`
 - **THEN** the suite writes the file `notes/docs/index.md` in the folder of the tutorial
+
+#### Scenario: Nested folder with a parent that exists
+- **WHEN** the folder `extension` exists, and a run block has `mkdir extension/src`
+- **THEN** the suite makes the folder `extension/src`
+
+#### Scenario: Nested folder without its parent
+- **WHEN** the folder `build` does not exist, and a run block has `mkdir build/js`
+- **THEN** the suite fails the tutorial, because a POSIX shell refuses this command
+
+#### Scenario: Folder that exists
+- **WHEN** a run block has `mkdir notes`, and the folder `notes` exists
+- **THEN** the suite fails the tutorial, because a POSIX shell and PowerShell refuse this command
+
+#### Scenario: Flag of mkdir
+- **WHEN** a run block has `mkdir -p build`
+- **THEN** the suite reports a markup error with the file and the line of the block
 
 ### Requirement: Exit code of a run block
 WHEN a run block has the word `exit=<n>`, the tutorial suite SHALL fail the tutorial unless the last command of the block exits with `<n>`. Each other command SHALL exit with 0, and the last command of a block without the word SHALL exit with 0.
@@ -133,7 +175,7 @@ WHEN a fenced block with the word `stdout` or `stderr` comes after a run block, 
 - **THEN** the suite does not compare the standard error, and the tutorial passes when the standard output is equal
 
 ### Requirement: Comparison of expected output
-The tutorial suite SHALL change each CRLF line end to LF, and remove the spaces at the end of each line, before it compares an expected output. A line of an expected output block that is only `...` SHALL match zero or more lines, and the text `...` in a longer line SHALL match zero or more characters of one line.
+The tutorial suite SHALL change each CRLF line end to LF, and remove the spaces at the end of each line, before it compares an expected output. WHEN it runs on Windows, the suite SHALL also change each `\` of the actual output to `/`. The comparison SHALL pass when one assignment of actual lines to each line `...` and of actual text to each `...` in a longer line makes the two texts equal.
 
 #### Scenario: Version of the command
 - **WHEN** a `stdout` block has the line `mission-control ...`, and `mission-control version` prints `mission-control 0.14.0`
@@ -143,19 +185,27 @@ The tutorial suite SHALL change each CRLF line end to LF, and remove the spaces 
 - **WHEN** a `stdout` block has a first line, a line `...` and a last line, and the output has the same first and last lines and four lines between them
 - **THEN** the lines are equal
 
+#### Scenario: Repeated line after a wildcard line
+- **WHEN** a `stdout` block has the lines `...`, `B` and `C`, and the output has the lines `B`, `B` and `C`
+- **THEN** the lines are equal, because `...` matches the first `B`
+
+#### Scenario: Path of a finding on Windows
+- **WHEN** a `stdout` block has `docs/decisions/0001.md:6: warn ...`, and the command on Windows prints `docs\decisions\0001.md:6: warn ...`
+- **THEN** the lines are equal on Windows
+
 ### Requirement: File block of a tutorial
-WHEN a fenced block of a tutorial has the word `file=<path>`, the tutorial suite SHALL write the text of the block, with LF line ends, to that path relative to the current folder, and SHALL make the folders of the path. The suite SHALL replace a file that exists, and SHALL refuse an absolute path and a path that leaves the folder of the tutorial.
+WHEN a fenced block of a tutorial has the word `file=<path>`, the tutorial suite SHALL write the text of the block, with LF line ends, to that path relative to the current folder, and SHALL make the folders of the path. The suite SHALL replace a file that exists, and SHALL refuse an absolute path, a path with `\` and a path that leaves the folder of the tutorial.
 
 #### Scenario: Corrected document
 - **WHEN** a tutorial has two blocks with `file=docs/decisions/0001.md`, the second with a corrected link
 - **THEN** the run block after the second file block reads the corrected text
 
 ### Requirement: Block that the suite does not run
-WHEN a run block has the word `norun`, the tutorial suite SHALL not run it. WHEN the block also has the word `stand-in=<name>:<folder>`, the suite SHALL do the stand-in action of that name into that folder. The stand-ins SHALL be `kit-typescript` and `kit-scala`, which copy the folder `kits/typescript/kit` or `kits/scala/kit` of the commit under test.
+WHEN a block has the word `norun`, the tutorial suite SHALL not run it. WHEN the block also has the word `stand-in=<name>:<folder>`, the suite SHALL do the stand-in action of that name into that folder. The stand-ins SHALL be `kit-typescript` and `kit-scala`, which copy the folder `kits/typescript/kit` or `kits/scala/kit` of the commit under test.
 
 #### Scenario: Download of the TypeScript kit
-- **WHEN** a block has the words `norun stand-in=kit-typescript:extension/kit` and the lines `git clone ...` and `cp -R ...`
-- **THEN** the suite runs no `git` and no `cp`, and copies `kits/typescript/kit` of the commit under test to `extension/kit` in the current folder
+- **WHEN** a block has the words `norun stand-in=kit-typescript:extension/kit` and the lines `git clone ...` and `cp -R ...`, and the next block is its `powershell norun` form with `Copy-Item -Recurse ...`
+- **THEN** the suite runs no `git`, no `cp` and no `Copy-Item`, and copies `kits/typescript/kit` of the commit under test to `extension/kit` in the current folder one time
 
 ### Requirement: Tutorial that continues another tutorial
 WHEN a tutorial has the comment `<!-- tutorial-run: continues <file> -->`, the tutorial suite SHALL run the named tutorial first and then this tutorial, in one folder, as one chain. The suite SHALL run each chain one time and SHALL refuse a loop of tutorials.
@@ -183,8 +233,15 @@ The tutorial suite SHALL run each chain of tutorials in a new empty folder, with
 - **THEN** the suite fails before the first tutorial and names the variable
 
 #### Scenario: Configuration file above the folder of the run
-- **WHEN** a folder above the temporary folder of the suite has a file `mission-control.toml`
-- **THEN** `mission-control config show` prints its settings, and the suite fails before the first tutorial and names the file
+- **WHEN** a folder above the folder of a chain has a file `mission-control.toml` with `[kb]` and `use = ["./rules/house.yaml"]`
+- **THEN** `mission-control config show` prints the setting `kb.use`, and the suite fails before the first tutorial and names the file
+
+### Requirement: Temporary folder below a dot folder
+WHEN the real path of the temporary folder of the tutorial suite has a folder whose name starts with `.`, the suite SHALL fail before the first tutorial with a message that names that folder, until the `kb` commands find a bundle below such a folder.
+
+#### Scenario: Temporary folder of an agent environment
+- **WHEN** `TMPDIR` is `/home/ana/.t3/tmp`
+- **THEN** the suite fails before the first tutorial and names the folder `.t3`
 
 ### Requirement: Program that is not on the path
 WHEN the program of a command of a run block is not on the `PATH` of the suite, the tutorial suite SHALL fail the tutorial with a message that names the program and the task `mise run test:tutorials`, which installs the tools of the tutorials.
@@ -194,40 +251,40 @@ WHEN the program of a command of a run block is not on the `PATH` of the suite, 
 - **THEN** the Scala tutorial fails with a message that names `scala-cli` and `mise run test:tutorials`
 
 ### Requirement: Report of a tutorial run
-The tutorial suite SHALL give a result for each chain of tutorials: passed, failed or skipped. WHEN a chain fails, the suite SHALL report the file and the line of the block, the command, its exit code, and the expected and actual lines, and SHALL continue with the next chain. The suite SHALL fail when a chain fails.
+The tutorial suite SHALL give a result for each chain of tutorials: passed or failed. WHEN a chain fails, the suite SHALL report the file and the line of the block, the command, its exit code, and the expected and actual lines, and SHALL continue with the next chain. The suite SHALL fail when a chain fails.
 
 #### Scenario: Two broken tutorials
 - **WHEN** two tutorials each have a wrong expected output
 - **THEN** the suite reports both, each with its file and line, and fails
 
-### Requirement: Tutorials on Windows
-WHEN the tutorial suite runs on Windows, and `mission-control kb validate` in an empty folder exits with 1 and writes the text `does not support Windows yet`, the suite SHALL report each chain with a `kb` command as skipped, with that text as the reason. The suite SHALL report such a refusal on Linux and macOS as a failure.
+### Requirement: Tutorials on each system
+The tutorial suite SHALL run each chain of tutorials on Linux, macOS and Windows, with the same blocks and the same expected output, and SHALL give no skip for a system.
 
 #### Scenario: Smoke tests on Windows
-- **WHEN** the smoke tests run the tutorial suite on Windows, and the command refuses the `kb` commands
-- **THEN** the suite reports a skip for each tutorial chain with the reason of the command, and passes
-
-#### Scenario: Windows support of the kb commands
-- **WHEN** a later change lets the `kb` commands run on Windows
-- **THEN** the suite runs the tutorials on Windows, and a tutorial that does not work there fails
+- **WHEN** the smoke tests run the tutorial suite on Windows
+- **THEN** the suite runs each chain, and a tutorial whose command does not work on Windows fails
 
 ### Requirement: Task of the tutorial suite
 The task `mise run test:tutorials` SHALL build the native `mission-control` command and run the tutorial suite with it, with the tools of the TypeScript and Scala kits. The task `mise run check` SHALL run it, and the task `mise run test` SHALL not run it.
 
 #### Scenario: Run on a developer machine
-- **WHEN** a developer runs `mise run test:tutorials` on Linux or macOS
+- **WHEN** a developer runs `mise run test:tutorials` on Linux, macOS or Windows
 - **THEN** mise installs the tools of the task, the task builds the command, and the suite runs each tutorial chain
 
+#### Scenario: Run of the other tests
+- **WHEN** a developer runs `mise run test`
+- **THEN** it does not run `tests/tutorials-acceptance`, and it does not fail for the absence of `MISSION_CONTROL_TEST_CLI`
+
 ### Requirement: Tutorials in CI
-WHEN CI runs the smoke tests, the job `test-extension-kits` SHALL run `mise run test:tutorials` on each system of the job. A tutorial that the code makes wrong SHALL thus fail `ci-ok` on Linux, `smoke-tests-macos` on macOS, and the smoke tests of a release.
+WHEN CI runs the smoke tests, the job `test-extension-kits` SHALL run `mise run test:tutorials` on each system of the job. A tutorial that the code makes wrong SHALL thus fail `ci-ok` on Linux and Windows, `smoke-tests-macos` on macOS, and the smoke tests of a release.
 
 #### Scenario: Pull request that changes an output
 - **WHEN** a pull request changes the text of the summary line of `kb validate`, and a tutorial shows the old text
-- **THEN** the smoke tests job `test-extension-kits` for Linux fails, and `ci-ok` fails
+- **THEN** the smoke tests job `test-extension-kits` for Linux and for Windows fails, and `ci-ok` fails
 
 ### Requirement: Release tag of a kit in a tutorial
-WHEN the release scripts set the version X.Y.Z, the script `scripts/versions.mbtx` SHALL set the release tag in the command that downloads a kit in a tutorial to `vX.Y.Z`. The task `mise run validate:versions` SHALL fail when that tag has a different version from the root `moon.mod`.
+WHEN the release scripts set the version X.Y.Z, the script `scripts/versions.mbtx` SHALL set the release tag in each command that downloads a kit in a tutorial to `vX.Y.Z`. The task `mise run validate:versions` SHALL fail when such a tag has a different version from the root `moon.mod`.
 
 #### Scenario: Release pull request
 - **WHEN** `mise run release:prepare` sets the version 0.14.0
-- **THEN** the TypeScript and Scala tutorials have `--branch "v0.14.0"` in their download command
+- **THEN** the TypeScript and Scala tutorials have `--branch "v0.14.0"` in each download command, in the POSIX form and in the PowerShell form
