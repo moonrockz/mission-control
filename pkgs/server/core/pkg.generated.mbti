@@ -2114,6 +2114,7 @@ pub(all) enum RulePlanLimitField {
   MaxFixtureBytes
   MaxRegoTestSteps
   MaxReplyBytes
+  MaxExtensionLoads
 }
 pub fn RulePlanLimitField::equal(Self, Self) -> Bool
 pub fn RulePlanLimitField::not_equal(Self, Self) -> Bool

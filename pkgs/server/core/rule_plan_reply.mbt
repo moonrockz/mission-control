@@ -37,6 +37,7 @@ pub(all) enum RulePlanLimitField {
   MaxFixtureBytes
   MaxRegoTestSteps
   MaxReplyBytes
+  MaxExtensionLoads
 }
 
 ///|
@@ -100,6 +101,12 @@ pub fn RulePlanLimits::RulePlanLimits(
   }
   if max_reply_bytes <= 0L {
     raise NonPositiveReplyLimit(value=max_reply_bytes)
+  }
+  if max_extension_loads < 0 {
+    raise NegativeLimit(
+      field=MaxExtensionLoads,
+      value=max_extension_loads.to_int64(),
+    )
   }
   {
     max_fixture_files,
@@ -617,14 +624,19 @@ fn push_unique_string(items : Array[String], value : String) -> Unit {
 priv struct PackTestEnv {
   extensions : @packs.ExtensionSource
   classifier_limits : @packs.RegoClassifierLimits
+  /// The extension loads that remain for the request (RUN-8). One load is one
+  /// extension for one test case.
+  remaining_loads : Ref[Int32]
 }
 
 ///|
-/// The inputs of a run without extensions, with the default classifier limits.
-fn PackTestEnv::none() -> PackTestEnv {
+/// The inputs of a run without extensions, with the default classifier limits and
+/// the limit of the extension loads that the caller gives.
+fn PackTestEnv::none(max_extension_loads : Int32) -> PackTestEnv {
   {
     extensions: @packs.ExtensionSource::none(),
     classifier_limits: @packs.RegoClassifierLimits::default(),
+    remaining_loads: Ref(max_extension_loads),
   }
 }
 
@@ -704,6 +716,22 @@ fn run_pack_tests_pure(
               push_unique_problem(problems, File(path=fixture_name, reason~))
               continue
             }
+            // A test case spends the extension loads of its fixture plan, which a
+            // pack without an extension and a refused pack do not have (RUN-8).
+            let loads = test_case.extension_loads(pack)
+            if loads > env.remaining_loads.val {
+              env.remaining_loads.val = 0
+              push_unique_string(omitted_test_keys, policy_key)
+              if idx == 0 {
+                return NotRun(LimitReached)
+              }
+              not_run = Some({
+                count: tests.length() - idx,
+                reason: LimitReached,
+              })
+              break
+            }
+            env.remaining_loads.val -= loads
             let step_budget = if uses_rego {
               let start_steps = if remaining_steps.val < 0L {
                 0L
@@ -2385,6 +2413,7 @@ pub fn build_workspace_rule_plan(
     pack_tests: {
       extensions: options.test_extensions,
       classifier_limits: options.classifier_limits,
+      remaining_loads: Ref(options.limits.max_extension_loads()),
     },
   }
   let state = RulePlanBuildState::new(

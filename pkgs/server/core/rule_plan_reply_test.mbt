@@ -262,6 +262,13 @@ test "RulePlanLimits smart constructor enforces non-negative work limits and pos
     err => Err(err)
   }
   assert_eq(zero_reply, Err(NonPositiveReplyLimit(value=0L)))
+  assert_eq(def.max_extension_loads(), 32)
+  let neg_loads : Result[@core.RulePlanLimits, @core.RulePlanLimitsError] = Ok(
+    @core.RulePlanLimits(max_extension_loads=-1),
+  ) catch {
+    err => Err(err)
+  }
+  assert_eq(neg_loads, Err(NegativeLimit(field=MaxExtensionLoads, value=-1L)))
 }
 
 ///|
