@@ -58,6 +58,51 @@ test "the path forms that the kb commands refuse on Windows" {
 }
 
 ///|
+test "a name of only dots and spaces is refused on Windows" {
+  let run = windows_run()
+  for text in ["docs\\decisions\\.. ", " ", "docs\\...", "docs\\. .\\a"] {
+    assert_eq(refused(run, text), Some(NotAPath(text)), msg=text)
+  }
+  // `.` and `..` name the folder and its parent.
+  assert_eq(refused(run, "docs\\.\\a\\.."), None)
+}
+
+///|
+test "a device name and a stream name are refused on Windows" {
+  let run = windows_run()
+  let texts = [
+    "NUL", "nul", "con", "PRN", "aux", "COM1", "com9", "LPT1", "lpt9", "nul.txt",
+    "docs\\CON.md", "docs\\aux .md", "docs\\nul.", "C:\\docs::$DATA", "docs\\a.md:x",
+    "docs\\a:b\\c",
+  ]
+  for text in texts {
+    assert_eq(refused(run, text), Some(NotAPath(text)), msg=text)
+  }
+  // A name that only starts like a device is a name.
+  for text in ["nullable", "console.md", "COM10", "LPT", "auxiliary\\a.md"] {
+    assert_eq(refused(run, text), None, msg=text)
+  }
+  // A committed file is read with the same rule.
+  let error = try {
+    ignore(run.resolve_in_file("rules/nul.yaml", run.working()))
+    None
+  } catch {
+    e => Some(e)
+  }
+  assert_eq(error, Some(NotAPath("rules/nul.yaml")))
+}
+
+///|
+test "device names and dots are names on Linux and macOS" {
+  for platform in [@core.Platform::Linux, MacOs] {
+    let run = @paths.RunPaths("/home/ana", platform) catch { _ => panic() }
+    for text in ["nul", "CON.md", "...", "a:b", " "] {
+      assert_eq(refused(run, text), None, msg=text)
+    }
+  }
+}
+
+///|
 test "a name with a backslash is refused on Linux and macOS" {
   for platform in [@core.Platform::Linux, MacOs] {
     let run = @paths.RunPaths("/home/ana", platform) catch { _ => panic() }

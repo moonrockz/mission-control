@@ -114,12 +114,45 @@ fn opened(path : @core.FolderPath) -> @core.FolderPath {
 }
 
 ///|
-/// Refuses a path on a network share.
+/// True when Win32 opens the name as a device, such as `NUL`, `con.md` or
+/// `aux .txt`, and not as a file: the part before the first dot, without the
+/// spaces at its end, is a reserved name in any case of letters.
+fn is_device_name(name : String) -> Bool {
+  let base = match name.find(".") {
+    Some(index) => name[:index].to_owned()
+    None => name
+  }
+  let upper = base.trim_end(chars=" ").to_owned().to_upper()
+  match upper {
+    "CON" | "PRN" | "AUX" | "NUL" => true
+    _ =>
+      upper.length() == 4 &&
+      (upper.has_prefix("COM") || upper.has_prefix("LPT")) &&
+      upper[3] is ('1'..<='9')
+  }
+}
+
+///|
+/// True when Win32 cannot open the name as a file or a folder of its own: a
+/// name of only dots and spaces, a device name, or a name with `:`, which names
+/// a stream of a file.
+fn is_windows_non_name(name : String) -> Bool {
+  name.trim_end(chars=". ").is_empty() ||
+  name.contains(":") ||
+  is_device_name(name)
+}
+
+///|
+/// Refuses a path on a network share and, on Windows, a path with a name that
+/// Win32 does not open as a file or a folder.
 fn on_local_volume(
   text : String,
   path : @core.FolderPath,
 ) -> @core.FolderPath raise PathRefused {
   guard !(path.volume() is Share(..)) else { raise NetworkPath(text) }
+  if path.platform() is Windows && path.names().iter().any(is_windows_non_name) {
+    raise NotAPath(text)
+  }
   opened(path)
 }
 

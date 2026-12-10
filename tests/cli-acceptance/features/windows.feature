@@ -52,6 +52,35 @@ Feature: The kb commands on Windows
     And standard error mentions "the kb commands do not read a network path yet: '\\fileserver\team\kb'"
     And standard error mentions "Map the share to a drive letter"
 
+  Scenario: Name of only dots on Windows
+    Given the command runs on Windows in "C:\code"
+    And the bundle "docs" has the concept "bad.md" without a type
+    When I run "mission-control kb validate docs\..."
+    Then the exit code is 2
+    And standard error mentions "'docs\...' is not a path of a file or a folder."
+
+  Scenario: Device name on Windows
+    Given the command runs on Windows in "C:\code"
+    And the bundle "docs" has the concept "bad.md" without a type
+    When I run "mission-control kb validate NUL"
+    Then the exit code is 2
+    And standard error mentions "'NUL' is not a path of a file or a folder."
+
+  Scenario: Stream name on Windows
+    Given the command runs on Windows in "C:\code"
+    And the bundle "docs" has the concept "bad.md" without a type
+    When I run "mission-control kb validate docs\bad.md::$DATA"
+    Then the exit code is 2
+    And standard error mentions "'docs\bad.md::$DATA' is not a path of a file or a folder."
+    And the command reads the content of the Windows file "C:\code\docs\bad.md" 0 times
+
+  Scenario: Device name on Linux
+    Given the command runs on Linux in "/code"
+    And the bundle "nul" has the concept "bad.md" without a type
+    When I run "mission-control kb validate nul --format jsonl"
+    Then the exit code is 1
+    And the report has 1 findings of the rule "concept-missing-type"
+
   # Working folder on a network path
 
   Scenario: Shell in a share
