@@ -26,7 +26,7 @@ Out of scope:
 - The local CI proxy: one mise task for the CI checks, and containers for runs on Linux. The change `add-local-ci-proxy` adds them. This change names the gates by their mise tasks, which run natively now.
 - Automation of the squash merges or of the orchestration. The orchestrator follows the guide.
 - Changes to `.github/workflows/`. The flow uses the triggers that CI has now.
-- The terms of the flow in the project data dictionary. The change `add-project-domain-language` adds the dictionary, and a later change adds the terms.
+- The terms of the flow in the project data dictionary. The change `add-project-domain-language` adds the dictionary and these terms.
 
 ## Capabilities
 

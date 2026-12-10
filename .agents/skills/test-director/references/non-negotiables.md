@@ -47,11 +47,27 @@ These rules apply in **every** verification mode (`Strict`, `Focused`, `Rapid Pr
 
 ### Campaign flow exception
 
-The campaign flow of `SOFTWARE_FACTORY.md` delivers a group of changes through one integration branch for each landing wave. It has one exception to the graduation rule above. It has no exception to a different invariant in this file.
+`SOFTWARE_FACTORY.md` has two campaign flows. Each has one exception to the graduation rule above, and no exception to a different invariant in this file. This subsection is the exception of the campaign flow with landing waves. The next subsection is the exception of the CI-optimized campaign flow.
+
+The campaign flow with landing waves delivers a group of changes through one integration branch for each landing wave.
 
 - The yes of the user to the question at the start of a campaign is the explicit signal for `Focused` or `Rapid Prototyping` mode on the working branches of that campaign. In `Focused` mode, the capability set of a working branch is the capabilities of its change.
 - A merge of a working branch into the integration branch of its landing wave is not the merge that needs `Strict`. The working branch can merge with the checks of its mode, when its change is complete and reviewed, and you reported each deferred check.
 - The integration branch graduates to `Strict` mode before its pull request opens, and again before each later push to that pull request. It passes the pre-push and pre-PR gate of `.agents/skills/test-director/references/strict-mode.md`. No deferred check of a working branch stays open after that.
 - Tick an OpenSpec task complete only after the integration branch that has its code passes `Strict`.
 - A push of a working branch to a remote still runs the pre-push hook of `lefthook.yml` (`mise run lint`, `mise run validate` and `mise run test`). The exception does not change the hook.
-- Without a yes to the campaign flow, the exception does not apply, and each merge needs `Strict`.
+- Without a yes to this flow, this exception does not apply.
+
+### CI-optimized campaign flow exception
+
+The CI-optimized campaign flow of `SOFTWARE_FACTORY.md` integrates a group of changes on one integration branch in squash waves, without pull requests, and delivers them in one final pull request. A squash wave is one squash commit on the integration branch.
+
+- The yes of the user to this flow at the start of a campaign is the explicit signal for `Focused` mode on the working branches of that campaign. The capability set of a working branch is the capabilities of its change.
+- A squash wave is not the merge that needs `Strict`. Its gate is `mise run lint`, `mise run validate` and `mise run test` on the integration branch with the wave, on the platform that runs the work. A run on a different platform is optional, unless the user asks for strict checks on each system. Record the platform and the commit of each run.
+- The integration branch graduates to `Strict` mode before the final pull request opens, and again before each later push to that pull request, for example a squash wave that corrects a failed CI job. It passes the pre-push and pre-PR gate of `.agents/skills/test-director/references/strict-mode.md`. No deferred check of a working branch stays open after that.
+- The archive wave comes after the `Strict` gate and changes only `openspec/`. It needs no second `Strict` run, but it passes `mise run validate:openspec`.
+- Tick an OpenSpec task complete only after the integration branch passes `Strict`. The ticks go into the first push of the final pull request, and no squash wave before it has a tick.
+- A push of a working branch to a remote still runs the pre-push hook of `lefthook.yml`. The exception does not change the hook.
+- Without a yes to this flow, this exception does not apply.
+
+Without a yes to a campaign flow, each merge needs `Strict`.

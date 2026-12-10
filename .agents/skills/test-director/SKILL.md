@@ -19,7 +19,7 @@ Mission Control uses three testing modes:
 
 - Never silently downgrade from `Strict` to `Focused` or `Rapid Prototyping`.
 - Every task that uses `Focused` or `Rapid Prototyping` MUST graduate back to `Strict` mode before you push to a pull request, merge, or tick an OpenSpec task complete.
-- The campaign flow of `SOFTWARE_FACTORY.md` has one exception: a merge of a working branch into the integration branch of its landing wave is not the merge that needs `Strict`. The integration branch graduates before its pull request opens and before each later push. The rule is in section 6 of `.agents/skills/test-director/references/non-negotiables.md`.
+- Each campaign flow of `SOFTWARE_FACTORY.md` has one exception. In the campaign flow with landing waves, a merge of a working branch into the integration branch of its landing wave is not the merge that needs `Strict`; the integration branch graduates before its pull request opens and before each later push. In the CI-optimized campaign flow, a squash wave is not the merge that needs `Strict`; the integration branch graduates before the final pull request opens and before each later push. The rules are in section 6 of `.agents/skills/test-director/references/non-negotiables.md`.
 
 ## Progressive disclosure map
 

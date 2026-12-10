@@ -69,7 +69,9 @@ All rules in `.agents/skills/test-director/references/non-negotiables.md` apply 
 
 Before pushing to a pull request, merging, or ticking tasks complete in `openspec/changes/<name>/tasks.md`, run and pass the steps below.
 
-In the campaign flow of `SOFTWARE_FACTORY.md`, this gate applies to the integration branch of a landing wave, before its pull request opens and before each later push to that pull request. A merge of a working branch into the integration branch does not need this gate. See the campaign flow exception in section 6 of `.agents/skills/test-director/references/non-negotiables.md`.
+In the campaign flow with landing waves of `SOFTWARE_FACTORY.md`, this gate applies to the integration branch of a landing wave, before its pull request opens and before each later push to that pull request. A merge of a working branch into the integration branch does not need this gate. See the campaign flow exception in section 6 of `.agents/skills/test-director/references/non-negotiables.md`.
+
+In the CI-optimized campaign flow of `SOFTWARE_FACTORY.md`, this gate applies to the integration branch before the final pull request opens and before each later push to that pull request. A squash wave does not need this gate: its gate is lint, validate and test on the platform that runs the work. Tick the tasks after this gate, in the first push of the final pull request. See the CI-optimized campaign flow exception in section 6 of `.agents/skills/test-director/references/non-negotiables.md`.
 
 1. **Refresh generated assets and bundle (if web UI or its dependencies changed):**
    ```shell

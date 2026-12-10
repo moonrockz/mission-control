@@ -24,6 +24,29 @@ The guide SHALL tell an agent that works without a user to select the flow with 
 - **WHEN** the issue of a campaign records that the owner selected the CI-optimized campaign flow, and an agent continues the campaign without a user
 - **THEN** the agent uses the CI-optimized campaign flow
 
+### Requirement: Checks in the campaign flow
+The guide SHALL state that, in the campaign flow, a merge of a working branch into the integration branch of its wave does not need the `Strict` gate, and that the gate applies to each later push to an integration pull request. The testing skill SHALL state the same exception. The guide SHALL state that a push of a working branch to a remote runs the pre-push hook.
+
+#### Scenario: Merge of a working branch
+- **WHEN** the user selected the campaign flow, and a working branch in `Focused` mode has a complete and reviewed change
+- **THEN** the agent merges the branch into the integration branch of its wave without `mise run check`, and reports each check that it deferred
+
+#### Scenario: Integration branch
+- **WHEN** each working branch of a wave is in the integration branch
+- **THEN** the integration branch passes the pre-push and pre-PR gate of `Strict` mode before its pull request opens, and no deferred check stays open
+
+#### Scenario: Push of a working branch
+- **WHEN** an agent pushes a working branch of a campaign to a remote
+- **THEN** the pre-push hook of `lefthook.yml` runs lint, validate and test, and no CI run starts for the push
+
+#### Scenario: Skill and guide agree
+- **WHEN** a reader compares the `Checks` part of the campaign flow in the guide with section 6 of `.agents/skills/test-director/references/non-negotiables.md`
+- **THEN** the two texts give the same exception, and the skill keeps each other invariant
+
+#### Scenario: No campaign flow
+- **WHEN** the user did not select a campaign flow
+- **THEN** each merge needs the `Strict` gate
+
 ## ADDED Requirements
 
 ### Requirement: CI-optimized campaign flow
@@ -107,7 +130,7 @@ IF a squash wave fails its gate or its squash merge has a conflict, THEN the gui
 - **THEN** the worker merges the integration branch into its working branch, resolves the conflict there, and the orchestrator tries the squash merge again
 
 ### Requirement: Checks in the CI-optimized campaign flow
-The guide SHALL state that, in the CI-optimized campaign flow, a working branch can use `Focused` mode and a squash wave does not need the `Strict` gate. The guide SHALL state that the integration branch passes the `Strict` gate before the final pull request opens. The testing skill SHALL state the same exception.
+The guide SHALL state that, in the CI-optimized campaign flow, a working branch can use `Focused` mode and a squash wave does not need the `Strict` gate. The guide SHALL state that the integration branch passes the `Strict` gate before the final pull request opens and before each later push to it. The testing skill SHALL state the same exception.
 
 #### Scenario: Skill and guide agree on the CI-optimized flow
 - **WHEN** a reader compares the checks of the CI-optimized campaign flow in the guide with section 6 of `.agents/skills/test-director/references/non-negotiables.md`
@@ -139,7 +162,7 @@ WHEN a CI-optimized campaign starts, the guide SHALL tell the orchestrator to in
 - **THEN** the first squash wave has the three OpenSpec changes, and each change has its adversarial review before a squash wave with its code
 
 ### Requirement: Delivery checks of a CI-optimized campaign
-WHEN an agent runs the agent `delivery-manager` in a CI-optimized campaign, the guide SHALL tell it to use the integration branch as the base for a working branch, and the target branch as the base for the integration branch. For the requirements wave, the guide SHALL give a line budget of 2,000 lines for each change of the wave.
+WHEN an agent runs the agent `delivery-manager` in a CI-optimized campaign, the guide SHALL tell it to use the integration branch as the base for a working branch, and the target branch as the base for the integration branch. The guide SHALL give a line budget of 2,000 lines for each change of the requirements wave.
 
 #### Scenario: Requirements wave of five changes
 - **WHEN** the orchestrator runs the delivery check after the requirements wave of five changes
@@ -153,7 +176,7 @@ WHILE a CI-optimized campaign is open, the guide SHALL tell the orchestrator to 
 - **THEN** the orchestrator merges `main` into the integration branch, runs the tasks that make generated files, adds their result to the merge commit, and does not rebase the integration branch
 
 ### Requirement: Working branch on a different change
-WHEN a worker starts a working branch from the working branch of a different change, the guide SHALL tell the worker to record the fork commit. After the squash merge of that change, the guide SHALL tell the worker to move the branch with `git rebase --onto <integration branch> <fork commit>`.
+WHEN a worker starts a working branch from the working branch of a different change, the guide SHALL tell the worker to record the fork commit. WHEN that change is squash merged, the guide SHALL tell the worker to move the branch with `git rebase --onto <integration branch> <fork commit>`.
 
 #### Scenario: Dependent change after a squash merge
 - **WHEN** the branch of change B starts from the branch of change A at commit F, and change A is later amended and squash merged
@@ -178,7 +201,7 @@ WHEN the integration branch passes the `Strict` gate before the final pull reque
 - **THEN** the archive wave archives the four changes, and the description of the final pull request names the fifth change and its open tasks
 
 ### Requirement: Final pull request
-WHEN each squash wave of a CI-optimized campaign is on the integration branch, the guide SHALL require the `Strict` gate on the integration branch and a run of the agent `delivery-manager` before the final pull request opens. The guide SHALL tell the reviewer to check the integration of the waves and not to review each wave again, and SHALL tell the orchestrator to merge it with a merge commit after `ci-ok` passes.
+WHEN each squash wave of a CI-optimized campaign is on the integration branch, the guide SHALL require the `Strict` gate on the integration branch and a run of the agent `delivery-manager` before the final pull request opens, and the `Strict` gate again before each later push to it. The guide SHALL tell the reviewer to check the integration of the waves and not to review each wave again, and SHALL tell the orchestrator to merge it with a merge commit after `ci-ok` passes.
 
 #### Scenario: Merge that keeps each squash wave
 - **WHEN** the final pull request of a campaign with four squash waves merges
@@ -190,7 +213,7 @@ WHEN each squash wave of a CI-optimized campaign is on the integration branch, t
 
 #### Scenario: Failed CI of the final pull request
 - **WHEN** a CI job of the final pull request fails
-- **THEN** the orchestrator adds a squash wave with the correction to the integration branch and pushes it, and the pull request runs CI again
+- **THEN** the orchestrator adds a squash wave with the correction to the integration branch, the integration branch passes the `Strict` gate again before the push, and the pull request runs CI again
 
 ### Requirement: Release after a campaign
 WHEN the final pull request of a CI-optimized campaign merges and the owner wants a release, the guide SHALL tell the orchestrator to cut the release with the release process from the target branch, in its own release pull request.
