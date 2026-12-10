@@ -94,6 +94,69 @@ pub fn PackTestRun::fault_messages(self : PackTestRun) -> Array[String] {
 }
 
 ///|
+/// The rule plan of a test case of a pack that names an extension (RUN-2): no
+/// built-in rule set, the pack alone in the policy root without settings, no
+/// other rule layer, no scope and no facts of the caller. Each call makes a new
+/// plan, and so the merge asks `extensions` for new call ports (RUN-3).
+fn fixture_plan(
+  pack : RulePack,
+  extensions : ExtensionSource,
+  limits : RegoClassifierLimits,
+) -> RulePlan {
+  let sources = [RuleSource::PackSource(Loaded(pack))]
+  RulePlan::merge(
+    [],
+    PolicyLayer(sources~),
+    [],
+    limits~,
+    extensions~,
+    extension_uses=extension_uses_of(sources[:], PolicyRoot),
+  )
+}
+
+///|
+/// The report of the validation of `knowledge` with the fixture plan, as
+/// `kb validate` validates with a rule plan.
+fn fixture_report(
+  plan : RulePlan,
+  knowledge : @okf.Knowledge,
+  clock : &@okf.Clock,
+) -> @okf.Report {
+  @okf.validate(
+    knowledge,
+    plan.rule_sets(),
+    clock,
+    config=plan.config(),
+    profiles=plan.profiles(),
+  )
+}
+
+///|
+/// The fault that a finding of the fixture plan reports (RUN-5), from the rule
+/// and the subject of the finding. `check_rules` are the rules of the pack
+/// with an extension check.
+fn fault_of(
+  finding : @okf.Finding,
+  check_rules : ArrayView[@okf.RuleName],
+) -> ExtensionFault? {
+  let rule = finding.rule
+  let cause : ExtensionFaultCause? = if rule == rule_extension_unavailable() {
+    Some(Unavailable)
+  } else if rule == rule_extension_stopped() {
+    Some(Stopped)
+  } else if rule == rule_rego_classifier_failed() {
+    Some(ClassifierFailed)
+  } else if rule == rule_pack_invalid() {
+    Some(PackRefused)
+  } else if finding.subject is PackSubject(_) && check_rules.contains(rule) {
+    Some(CheckFailed)
+  } else {
+    None
+  }
+  cause.map(cause => { cause, message: finding.message, })
+}
+
+///|
 /// The extension loads that a test case of `pack` needs: the uses of a merge
 /// of the pack alone with `ExtensionSource::none()`. It runs nothing and asks
 /// no source. A pack that names no extension and a pack that the merge refuses
@@ -101,12 +164,22 @@ pub fn PackTestRun::fault_messages(self : PackTestRun) -> Array[String] {
 pub fn PackTest::extension_loads(self : PackTest, pack : RulePack) -> Int32 {
   ignore(self)
   guard !pack.extension_names().is_empty() else { return 0 }
-  0
+  fixture_plan(pack, ExtensionSource::none(), RegoClassifierLimits::default())
+  .extensions()
+  .length()
 }
 
 ///|
 /// Runs one test case of `pack` on `knowledge`, and compares the findings of
 /// the rules of the pack with the findings that the test case expects.
+///
+/// A pack that names no extension runs as a profile, with `step_budget` when
+/// the caller gives one, and the run asks `extensions` nothing. A pack that
+/// names an extension runs in a new rule plan of the pack alone (RUN-2), with
+/// the Rego classifier limits `limits` and new call ports from `extensions`
+/// (RUN-3). Each finding of that plan that shows that an extension did not run
+/// or failed is a fault (RUN-5). The run keeps the first 8 faults and counts
+/// the others.
 pub fn PackTest::run(
   self : PackTest,
   pack : RulePack,
@@ -116,17 +189,41 @@ pub fn PackTest::run(
   limits~ : RegoClassifierLimits = RegoClassifierLimits::default(),
   step_budget? : PackStepBudget,
 ) -> PackTestRun {
-  ignore(extensions)
-  ignore(limits)
-  let profile = match step_budget {
-    Some(budget) => pack.profile_with_step_budget(budget)
-    None => pack.profile()
+  guard !pack.extension_names().is_empty() else {
+    let profile = match step_budget {
+      Some(budget) => pack.profile_with_step_budget(budget)
+      None => pack.profile()
+    }
+    let report = @okf.validate(knowledge, [], clock, profiles=[profile])
+    return {
+      outcome: self.compare(pack, report.findings()[:]),
+      faults: [],
+      more_faults: 0,
+      loads: 0,
+    }
   }
-  let report = @okf.validate(knowledge, [], clock, profiles=[profile])
+  let plan = fixture_plan(pack, extensions, limits)
+  let report = fixture_report(plan, knowledge, clock)
+  let check_rules = pack.rules
+    .iter()
+    .filter(rule => rule.extension_name() is Some(_))
+    .map(rule => rule.name)
+    .collect()
+  let all : Array[ExtensionFault] = []
+  for finding in report.findings() {
+    if fault_of(finding, check_rules[:]) is Some(fault) && !all.contains(fault) {
+      all.push(fault)
+    }
+  }
+  let kept = if all.length() > pack_test_max_faults {
+    all[:pack_test_max_faults].to_owned()
+  } else {
+    all
+  }
   {
     outcome: self.compare(pack, report.findings()[:]),
-    faults: [],
-    more_faults: 0,
-    loads: 0,
+    faults: ReadOnlyArray::from_array(kept),
+    more_faults: all.length() - kept.length(),
+    loads: plan.extensions().length(),
   }
 }
