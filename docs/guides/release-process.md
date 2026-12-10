@@ -51,7 +51,8 @@ The GitHub release also has the desktop app for three platforms.
 
 1. Run `mise run release:prepare [X.Y.Z]` on a clean working tree. It computes
    the next version with git-cliff (`cliff.toml`), sets the version everywhere,
-   writes the UI bundle, prepends the section to `CHANGELOG.md`, commits
+   writes the UI bundle and the extension guest modules (they have the contract
+   version), prepends the section to `CHANGELOG.md`, commits
    `chore(release): vX.Y.Z` on `release/vX.Y.Z`, pushes it and opens a draft
    pull request. `--local` stops before the push.
 2. Replace the highlights comment in `CHANGELOG.md` with a few sentences. Push,
