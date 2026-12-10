@@ -543,6 +543,28 @@ async test "kb.use of a project file on Windows" {
 }
 
 ///|
+async test "a pack of kb.use from a parent folder is absolute in a record on Linux" {
+  let files = decisions +
+    [
+      ("w/mission-control.toml", "[kb]\nuse = [\"rules/house.yaml\"]\n"),
+      ("w/rules/house.yaml", owner_pack),
+    ]
+  let outcome = @command.execute(["kb", "rules", "list", "--format", "jsonl"], {
+    ..host(files~),
+    working_dir: "/w/docs",
+  })
+  assert_eq(outcome.exit.to_int(), 0)
+  let sources = records(outcome).filter_map(record => {
+    if record is Rule(rule) && rule.name.to_string() == "decision-needs-owner" {
+      Some(rule.source)
+    } else {
+      None
+    }
+  })
+  assert_eq(sources, ["/w/rules/house.yaml"])
+}
+
+///|
 async test "a backslash in kb.use and in a fixture works on Linux" {
   let pack = tested_pack.replace_all(
     old="fixtures/missing-owner",
