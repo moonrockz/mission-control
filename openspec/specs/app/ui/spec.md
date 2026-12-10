@@ -13,15 +13,19 @@ The browser and the desktop window SHALL show the same UI from the same server. 
 - **THEN** both show the same projects in the same order
 
 ### Requirement: Primary sidebar
-The UI SHALL show the projects in the primary sidebar on the left, with a control that adds a project, and SHALL show the name and the path of the open project in the main area.
+The UI SHALL show in the primary sidebar on the left the list column of the selected strip item. WHILE `Intent` or `Knowledge` is selected, the list column SHALL show the projects with a control that adds a project, and the UI SHALL show the name and the path of the open project in the main area.
 
 #### Scenario: Open a project
-- **WHEN** a user selects the project `research` in the primary sidebar
+- **WHEN** `Intent` is selected and a user selects the project `research` in the primary sidebar
 - **THEN** the primary sidebar marks `research`, and the main area shows its name and its path
 
 #### Scenario: Empty list
-- **WHEN** the project list is empty
+- **WHEN** `Intent` is selected and the project list is empty
 - **THEN** the main area shows `Add a project to start`
+
+#### Scenario: List column of Home
+- **WHEN** a user selects `Home` in the strip
+- **THEN** the primary sidebar shows the views of Home and not the projects
 
 ### Requirement: Hide the primary sidebar
 WHERE the window is wide, the UI SHALL have a control that hides the primary sidebar, and a control in the main area that shows it again. WHEN the user presses Ctrl+B, or Cmd+B on macOS, the UI SHALL do the same as the control. The UI SHALL keep the choice for the next page of the same browser. WHEN the primary sidebar changes, the UI SHALL NOT keep the focus on a hidden element. WHERE the window is small, the UI SHALL show the same content in a sheet.
