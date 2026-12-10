@@ -90,6 +90,10 @@ priv struct Place {
   mut resource_view : @app.ResourceViewReply?
   /// The last scorecard that a view of the scenario read.
   mut scorecard : @app.ScorecardReply?
+  /// Responsiveness metrics captured by an analysis-worker board-load step.
+  mut analysis_metrics : AnalysisRunMetrics?
+  /// Worker PIDs parsed from `server.log` before stopping the server.
+  mut worker_pids : Array[Int32]
 }
 
 ///|
@@ -145,6 +149,8 @@ async fn with_place(
       agent_turn_result: None,
       resource_view: None,
       scorecard: None,
+      analysis_metrics: None,
+      worker_pids: [],
     }
     let failure = try run(place) catch {
       error => Some(error)

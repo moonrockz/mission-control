@@ -52,6 +52,15 @@ async fn write_lines(lines : ArrayView[@command.Out]) -> Unit noraise {
 /// gives none.
 pub async fn run(extension_host? : &@extension.ExtensionHost) -> Unit {
   @async.with_task_group(reads => {
+    let args = program_args()
+    if args == [analysis_worker_subcommand] {
+      @server.run_analysis_worker(
+        reads~,
+        app_version=@contracts.version().to_string(),
+        extension_host?,
+      )
+      @env.exit(0)
+    }
     let root = @provider.StoreRoot("/") catch { _ => panic() }
     let store : &@provider.DocumentStore = @okf_fs.FsStore(root)
     let env_vars = @env.get_env_vars()

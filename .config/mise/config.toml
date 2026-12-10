@@ -416,3 +416,7 @@ run = "moonx scripts/extension-kits.mbtx build"
 description = "Test the guest kits, build their example extension and run each module through the host"
 tools = { "github:extism/js-pdk" = "1.7.0", scala-cli = "1.19.0", "npm:typescript" = "5.9.3", "github:WebAssembly/binaryen" = { version = "126", version_prefix = "version_" }, java = "microsoft-25.0.5.1" }
 run = "moonx scripts/extension-kits.mbtx test"
+
+[tasks."bench:server"]
+description = "Run the server analysis phase-timing benchmark (args: native|wasm, --json; default: native)"
+run = "moonx scripts/bench-server.mbtx"

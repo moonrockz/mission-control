@@ -22,8 +22,17 @@ The server process, with the functions that find, start, call and stop it.
 
 - The root package is boundary code and builds on `native` and `wasm`.
 - Its pure package `core` has no I/O and builds on four targets: it has the
-  rules for instance folders, ports, folder paths, the project list and the
-  login.
+  rules for instance folders, ports, folder paths, the project list, the
+  login, and the OTP-inspired child worker supervision core (`WorkerSupervisor`,
+  `WorkerSpec`, `RestartBudget`, framed pipe codec, workspace-affinity routing,
+  and `FileStamp` racy-clean invalidation).
+- When `serve` receives a `worker_starter`, a supervised `WorkerPool` offloads
+  the seven workspace-scaling analysis RPCs (`list_workspace_intent`,
+  `list_workspace_dictionary`, `evaluate_workspace_sdlc`, `read_scorecard`,
+  `read_resource_view`, `read_rule_plan`, `list_workspace_knowledge`) across an
+  `AnalysisExecutor` boundary with two-layer in-memory worker caching. The
+  baseline factory check `checks/baseline/analysis-boundary/` fails if a hub
+  handler calls analysis helpers directly outside the executor.
 - The ports are `3090` (`stable`), `3091` (`insiders`), `3092` (`nightly`) and
   `3093` (`dev`); each other instance gets a free port.
 - A build from the repository uses `stable`, which can be the server of the

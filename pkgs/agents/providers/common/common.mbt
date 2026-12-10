@@ -652,11 +652,9 @@ pub fn collect_descendant_pids(
 }
 
 ///|
-/// Resolves `taskkill.exe` strictly under `%SystemRoot%\System32\taskkill.exe`
-/// so Windows cancellation never performs a CWD/relative executable lookup.
-pub fn windows_taskkill_path(
-  env_vars : Map[String, String],
-) -> AbsoluteExecutable? {
+/// Extracts and normalizes `%SystemRoot%` from `env_vars` (trimming whitespace
+/// and any trailing path separator).
+fn windows_system_root(env_vars : Map[String, String]) -> String? {
   let mut sys_root : String? = None
   env_vars.each((k, v) => {
     if k.to_upper() == "SYSTEMROOT" && !v.trim().is_empty() {
@@ -664,15 +662,42 @@ pub fn windows_taskkill_path(
     }
   })
   guard sys_root is Some(root) else { return None }
-  let clean = if root.has_suffix("\\") || root.has_suffix("/") {
-    root[:root.length() - 1].to_owned()
+  if root.has_suffix("\\") || root.has_suffix("/") {
+    Some(root[:root.length() - 1].to_owned())
   } else {
-    root
+    Some(root)
   }
+}
+
+///|
+/// Resolves `taskkill.exe` strictly under `%SystemRoot%\System32\taskkill.exe`
+/// so Windows cancellation never performs a CWD/relative executable lookup.
+pub fn windows_taskkill_path(
+  env_vars : Map[String, String],
+) -> AbsoluteExecutable? {
+  guard windows_system_root(env_vars) is Some(clean) else { return None }
   let candidate = "\{clean}\\System32\\taskkill.exe"
   Some(AbsoluteExecutable(candidate, Windows)) catch {
     _ => None
   }
+}
+
+///|
+/// Builds the minimal isolated environment (`SystemRoot`, `WINDIR`, `PATH`)
+/// required for Windows `taskkill.exe` to load its WMI/COM DLLs while keeping
+/// `inherit_env=false` (verified on Windows 11 ARM64 for Claim 33).
+pub fn windows_taskkill_env(
+  env_vars : Map[String, String],
+) -> Map[String, String] {
+  guard windows_taskkill_path(env_vars) is Some(_) &&
+    windows_system_root(env_vars) is Some(clean) else {
+    return Map([])
+  }
+  Map([
+    ("SystemRoot", clean),
+    ("WINDIR", clean),
+    ("PATH", "\{clean}\\System32;\{clean}"),
+  ])
 }
 
 ///|
@@ -762,10 +787,12 @@ pub async fn kill_process_tree_hard(
 ) -> Unit {
   match platform {
     Windows => {
-      if windows_taskkill_path(host_env_map()) is Some(taskkill_exe) {
+      let host_env = host_env_map()
+      if windows_taskkill_path(host_env) is Some(taskkill_exe) {
         let _ = @process.collect_output(
           taskkill_exe.as_string(),
           ["/PID", pid.to_string(), "/T", "/F"],
+          extra_env=windows_taskkill_env(host_env),
           inherit_env=false,
           no_console_window=true,
         ) catch {

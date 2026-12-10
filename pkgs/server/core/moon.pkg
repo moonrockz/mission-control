@@ -18,6 +18,7 @@ import {
   "moonrockz/resource/view",
   "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/moon-lander-core" @lander_core,
   "moonrockz/moon-lander-config" @config,
   "moonrockz/moon-lander-config/conventions",
   "moonrockz/moon-lander-config/parsers/toml" @config_toml,

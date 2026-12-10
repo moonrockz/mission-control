@@ -1,0 +1,578 @@
+///|
+/// In-memory pipe-backed `WorkerSession` running the REAL `run_analysis_worker_io`
+/// loop in a background coroutine — exercises the full JSON framing, `Hello`
+/// handshake, `Call` envelope forwarding (`host_env`, `project_extensions`,
+/// limits), and `FrameByteLimit` check without spawning an external binary.
+priv struct InMemoryPipeWorkerSession {
+  pid_val : Int32
+  to_worker : @io.PipeWrite
+  from_worker : @io.PipeRead
+  codec : &@core.WorkerCodec
+  frame_limit : @core.FrameByteLimit
+  exited : Ref[Bool]
+  exit_cond : @cond_var.Cond
+}
+
+///|
+impl WorkerSession for InMemoryPipeWorkerSession with fn pid(self) {
+  self.pid_val
+}
+
+///|
+impl WorkerSession for InMemoryPipeWorkerSession with fn send_request(
+  self,
+  envelope,
+) {
+  let bytes = self.codec.encode_request(envelope) catch {
+    err => raise CodecError(err)
+  }
+  write_length_prefixed_frame(self.to_worker, bytes, self.frame_limit)
+}
+
+///|
+impl WorkerSession for InMemoryPipeWorkerSession with fn recv_reply(self) {
+  let bytes = read_length_prefixed_frame(self.from_worker, self.frame_limit)
+  self.codec.decode_reply(bytes[:]) catch {
+    err => raise CodecError(err)
+  }
+}
+
+///|
+impl WorkerSession for InMemoryPipeWorkerSession with fn close_input(self) {
+  self.to_worker.close()
+}
+
+///|
+impl WorkerSession for InMemoryPipeWorkerSession with fn kill(self) {
+  self.to_worker.close()
+  self.from_worker.close()
+}
+
+///|
+impl WorkerSession for InMemoryPipeWorkerSession with fn wait_exit(self) {
+  while !self.exited.val {
+    self.exit_cond.wait()
+  }
+  0
+}
+
+///|
+priv struct InMemoryPipeWorkerDriver[X] {
+  group : @async.TaskGroup[X]
+  app_version : String
+  frame_limit : @core.FrameByteLimit
+  next_pid : Ref[Int32]
+}
+
+///|
+impl[X] WorkerDriver for InMemoryPipeWorkerDriver[X] with fn spawn(self, slot~) {
+  ignore(slot)
+  let (worker_in, hub_out) = @io.pipe()
+  let (hub_in, worker_out) = @io.pipe()
+  let exited = Ref(false)
+  let exit_cond = @cond_var.Cond()
+  let pid_val = self.next_pid.val
+  self.next_pid.val += 1
+  let group = self.group
+  let app_version = self.app_version
+  let frame_limit = self.frame_limit
+  self.group.spawn_bg(no_wait=true, () => {
+    defer {
+      worker_in.close()
+      worker_out.close()
+      exited.val = true
+      exit_cond.broadcast()
+    }
+    run_analysis_worker_io(
+      worker_in,
+      worker_out,
+      reads=group,
+      app_version~,
+      frame_limit~,
+    )
+  })
+  let session : InMemoryPipeWorkerSession = {
+    pid_val,
+    to_worker: hub_out,
+    from_worker: hub_in,
+    codec: @core.JsonWorkerCodec() as &@core.WorkerCodec,
+    frame_limit,
+    exited,
+    exit_cond,
+  }
+  session as &WorkerSession
+}
+
+///|
+/// Creates a synthetic workspace with `doc_count` KB Markdown concepts, 1 KB
+/// `index.md`, and 2 OpenSpec Markdown documents (`doc_count + 3` total docs).
+async fn seed_synthetic_workspace(root : String, doc_count : Int32) -> Unit {
+  @fs.mkdir("\{root}/kb", permission=0o755, recursive=true, allow_exist=true)
+  @fs.mkdir(
+    "\{root}/openspec/changes/feat-alpha",
+    permission=0o755,
+    recursive=true,
+    allow_exist=true,
+  )
+  @fs.mkdir(
+    "\{root}/openspec/specs/core",
+    permission=0o755,
+    recursive=true,
+    allow_exist=true,
+  )
+  @fs.write_file(
+    "\{root}/kb/index.md",
+    "---\nokf_version: \"0.3\"\ntitle: Synthetic KB\n---\n# Synthetic KB\n",
+    create_mode=CreateOrTruncate,
+  )
+  for i in 0..<doc_count {
+    @fs.write_file(
+      "\{root}/kb/doc-\{i}.md",
+      "---\ntype: Concept\ntitle: Concept \{i}\ndescription: Synthetic concept \{i}\n---\n# Concept \{i}\n\nBody for concept \{i}.\n",
+      create_mode=CreateOrTruncate,
+    )
+  }
+  @fs.write_file(
+    "\{root}/openspec/changes/feat-alpha/proposal.md",
+    "# Proposal\n\n## Why\n\nSynthetic performance check.\n\n## What Changes\n\n- Keep analysis fast.\n",
+    create_mode=CreateOrTruncate,
+  )
+  @fs.write_file(
+    "\{root}/openspec/specs/core/spec.md",
+    "# Core Spec\n\n### Requirement: Fast reads\nThe system SHALL answer quickly.\n",
+    create_mode=CreateOrTruncate,
+  )
+}
+
+///|
+async test "AnalysisCache work counts: cold board load, warm repeat, single-file edit, and policy edit" {
+  // 97 KB concepts + 1 kb/index.md + 2 openspec docs = 100 Markdown documents
+  with_workspace_app(
+    "cache-work-100",
+    async fn(ws_dir) { seed_synthetic_workspace(ws_dir, 97) },
+    async fn(app, ws_ref, ws_dir) {
+      // 1. Cold board load: intent + dictionary + sdlc
+      ignore(app.list_workspace_intent(ws_ref))
+      ignore(app.list_workspace_dictionary(ws_ref))
+      let sdlc1 = app.evaluate_workspace_sdlc(ws_ref)
+      let stats = app.in_process_cache.stats
+      assert_eq(stats.rule_plan_loads, 1)
+      assert_eq(stats.views_built, 100)
+      assert_eq(stats.intent_computations, 1)
+      assert_eq(stats.scorecard_computations, 1)
+
+      // 2. Warm repeat of intent + sdlc: 0 rule plan loads, 0 views built, 0 reparses
+      let rp_before = stats.rule_plan_loads
+      let views_before = stats.views_built
+      let reparsed_before = stats.docs_reparsed
+      let sc_before = stats.scorecard_computations
+      ignore(app.list_workspace_intent(ws_ref))
+      let sdlc2 = app.evaluate_workspace_sdlc(ws_ref)
+      assert_eq(stats.rule_plan_loads - rp_before, 0)
+      assert_eq(stats.views_built - views_before, 0)
+      assert_eq(stats.docs_reparsed - reparsed_before, 0)
+      assert_eq(stats.scorecard_computations - sc_before, 0)
+      assert_eq(sdlc2, sdlc1)
+
+      // 3. Single-file edit: 0 rule plan loads, 1 doc reparsed, 1 view rebuilt
+      let rp_e = stats.rule_plan_loads
+      let views_e = stats.views_built
+      let reparsed_e = stats.docs_reparsed
+      @fs.write_file(
+        "\{ws_dir}/kb/doc-0.md",
+        "---\ntype: Concept\ntitle: Concept 0 Edited\ndescription: Edited body\n---\n# Concept 0 Edited\n\nUpdated.\n",
+        create_mode=CreateOrTruncate,
+      )
+      ignore(app.evaluate_workspace_sdlc(ws_ref))
+      assert_eq(stats.rule_plan_loads - rp_e, 0)
+      assert_eq(stats.docs_reparsed - reparsed_e, 1)
+      assert_eq(stats.views_built - views_e, 1)
+
+      // 4. Policy file edit invalidates Layer 1 rule plans immediately
+      let rp_p = stats.rule_plan_loads
+      @fs.write_file(
+        "\{ws_dir}/mission-control.toml",
+        "[kb]\n",
+        create_mode=CreateOrTruncate,
+      )
+      ignore(app.evaluate_workspace_sdlc(ws_ref))
+      assert_eq(stats.rule_plan_loads - rp_p, 1)
+    },
+  )
+}
+
+///|
+async test "AnalysisCache scaling ratio: 4x workspace size stays strictly below 10x work" {
+  let v1 = Ref(0)
+  let v4 = Ref(0)
+  with_workspace_app(
+    "cache-scale-25",
+    async fn(ws_dir) { seed_synthetic_workspace(ws_dir, 22) },
+    async fn(app, ws_ref, _) {
+      let start = app.in_process_cache.stats.views_built
+      ignore(app.list_workspace_intent(ws_ref))
+      ignore(app.evaluate_workspace_sdlc(ws_ref))
+      v1.val = app.in_process_cache.stats.views_built - start
+    },
+  )
+  with_workspace_app(
+    "cache-scale-100",
+    async fn(ws_dir) { seed_synthetic_workspace(ws_dir, 97) },
+    async fn(app, ws_ref, _) {
+      let start = app.in_process_cache.stats.views_built
+      ignore(app.list_workspace_intent(ws_ref))
+      ignore(app.evaluate_workspace_sdlc(ws_ref))
+      v4.val = app.in_process_cache.stats.views_built - start
+    },
+  )
+  assert_eq(v1.val, 25)
+  assert_eq(v4.val, 100)
+  assert_true(v4.val < v1.val * 10)
+}
+
+///|
+async test "PooledWorkerExecutor and InProcessAnalysisExecutor return identical replies on mounted workspace (P1-3)" {
+  with_case(async fn(case) {
+    let platform = test_platform()
+    let ws_dir = case.make("worker-parity-ws")
+    let ext_kb = case.make("mounted-kb")
+    let user_cfg = case.make("user-cfg")
+    seed_synthetic_workspace(ws_dir, 4)
+    @fs.write_file(
+      "\{ext_kb}/index.md",
+      "---\nokf_version: \"0.3\"\ntitle: External Mount\n---\n# External Mount\n",
+      create_mode=CreateOrTruncate,
+    )
+    @fs.write_file(
+      "\{ext_kb}/term.md",
+      "---\ntype: Concept\ntitle: Mounted Term\ndescription: From user mount\n---\n# Mounted Term\n",
+      create_mode=CreateOrTruncate,
+    )
+    let escaped_ext = ext_kb.replace(old="\\", new="\\\\")
+    @fs.write_file(
+      "\{user_cfg}/mission-control.toml",
+      "[workspace.mounts.team-kb]\nkind = \"folder\"\nrole = \"knowledge-base\"\npath = \"\{escaped_ext}\"\n",
+      create_mode=CreateOrTruncate,
+    )
+    let host_env : @core.HostEnv = {
+      platform,
+      system_config_dir: None,
+      user_config_dir: Some(@core.FolderPath(user_cfg, platform)),
+      env_vars: [],
+    }
+    let ws_path = @core.FolderPath::FolderPath(ws_dir, platform)
+    let ws_id = @core.workspace_id_of(ws_path)
+    let (list1, admission, _) = @core.ProjectList::empty().admit(
+      PlainFolder(@core.ValidatedFolder::of_path(ws_path)),
+      title=@app.ProjectTitle::ProjectTitle("worker-parity"),
+      caption=None,
+      millis(1000L),
+    )
+    let proj_id = match admission {
+      Added(entry, _) | Existing(entry, _) => entry.id
+    }
+    let ws_ref : @app.WorkspaceRef = { project: proj_id, workspace: ws_id, }
+    @async.with_task_group(group => {
+      let app = App(
+        case.app.folder,
+        case.app.version,
+        list1,
+        states=FolderStates(group, check=folder_state),
+        machine=RealMachine::RealMachine(group) as &Machine,
+        host_env~,
+        publish=(_, _) => (),
+        has_view=_ => false,
+        stop=() => (),
+        now=case.app.now,
+      )
+
+      // 1. Run all 7 RPCs in-process
+      let in_intent = app.list_workspace_intent(ws_ref)
+      let in_dict = app.list_workspace_dictionary(ws_ref)
+      let in_knowledge = app.list_workspace_knowledge(ws_ref)
+      let in_sdlc = app.evaluate_workspace_sdlc(ws_ref)
+      let in_view = app.read_resource_view({
+        workspace: ws_ref,
+        path: "kb/doc-0.md",
+      })
+      let in_card = app.read_scorecard({
+        workspace: ws_ref,
+        target: Document(path="kb/doc-0.md"),
+      })
+      let in_plan = app.read_rule_plan({ workspace: ws_ref, scope: PolicyRoot, })
+
+      // 2. Attach real framed worker loop over @io.pipe() and re-run all 7 RPCs
+      let driver = InMemoryPipeWorkerDriver::{
+        group,
+        app_version: case.app.version.to_string(),
+        frame_limit: @core.FrameByteLimit::default(),
+        next_pid: Ref(9001),
+      }
+      let pool = WorkerPool(
+        group,
+        driver as &WorkerDriver,
+        app_version=case.app.version.to_string(),
+      )
+      app.worker_pool.val = Some(pool)
+
+      let wk_intent = app.list_workspace_intent(ws_ref)
+      let wk_dict = app.list_workspace_dictionary(ws_ref)
+      let wk_knowledge = app.list_workspace_knowledge(ws_ref)
+      let wk_sdlc = app.evaluate_workspace_sdlc(ws_ref)
+      let wk_view = app.read_resource_view({
+        workspace: ws_ref,
+        path: "kb/doc-0.md",
+      })
+      let wk_card = app.read_scorecard({
+        workspace: ws_ref,
+        target: Document(path="kb/doc-0.md"),
+      })
+      let wk_plan = app.read_rule_plan({ workspace: ws_ref, scope: PolicyRoot, })
+
+      assert_eq(wk_intent, in_intent)
+      assert_eq(wk_dict, in_dict)
+      assert_eq(wk_knowledge, in_knowledge)
+      assert_eq(wk_sdlc, in_sdlc)
+      assert_eq(wk_view, in_view)
+      assert_eq(wk_card, in_card)
+      assert_eq(wk_plan, in_plan)
+      assert_true(
+        wk_knowledge.bundles.iter().any(b => b.title == "External Mount"),
+      )
+
+      // 3. Cache completeness (P2-5): mutating workflow.toml and external mount
+      // immediately invalidates scorecards and knowledge replies.
+      let wf_saved = app.save_workspace_workflow({
+        workspace: ws_ref,
+        preset: "regulated-bpmn-v1",
+        min_scorecard: 90,
+        require_security_gate: true,
+      })
+      assert_eq(wf_saved.workflow.preset, "regulated-bpmn-v1")
+      @fs.write_file(
+        "\{ext_kb}/term2.md",
+        "---\ntype: Concept\ntitle: Mounted Term 2\ndescription: Added later\n---\n# Mounted Term 2\n",
+        create_mode=CreateOrTruncate,
+      )
+      let wk_knowledge2 = app.list_workspace_knowledge(ws_ref)
+      assert_true(wk_knowledge2 != wk_knowledge)
+
+      // 4. Direct target-file read guarantees exact fnv1a64 agreement with
+      // read_document_text for BOTH read_resource_view and read_scorecard(Document) (CACHE-2, Finding #6).
+      @fs.write_file(
+        "\{ws_dir}/kb/doc-0.md",
+        "---\ntype: Concept\ntitle: Fresh Fingerprint\n---\n# Fresh Fingerprint\n",
+        create_mode=CreateOrTruncate,
+      )
+      let doc_text = app.read_document_text({
+        workspace: ws_ref,
+        path: "kb/doc-0.md",
+      })
+      let doc_view = app.read_resource_view({
+        workspace: ws_ref,
+        path: "kb/doc-0.md",
+      })
+      let doc_scorecard = app.read_scorecard({
+        workspace: ws_ref,
+        target: Document(path="kb/doc-0.md"),
+      })
+      assert_eq(doc_view.fingerprint, doc_text.fingerprint)
+      assert_eq(doc_scorecard.fingerprint, Some(doc_text.fingerprint))
+
+      // 5. Mutation generation survives an intervening list_workspace_knowledge
+      // call so the next evaluate_workspace_sdlc still forces rehash (Finding #3).
+      ignore(
+        app.save_workspace_workflow({
+          workspace: ws_ref,
+          preset: "openspec-sdlc-v1",
+          min_scorecard: 80,
+          require_security_gate: false,
+        }),
+      )
+      ignore(app.list_workspace_knowledge(ws_ref))
+      let sdlc_after_wf = app.evaluate_workspace_sdlc(ws_ref)
+      assert_eq(sdlc_after_wf.workflow.preset, "openspec-sdlc-v1")
+
+      pool.shutdown()
+    })
+  })
+}
+
+///|
+async test "Wasm extension declaration bypasses Layer 2 cache and reloads per request" {
+  with_workspace_app(
+    "cache-wasm-ext",
+    async fn(ws_dir) {
+      seed_synthetic_workspace(ws_dir, 2)
+      @fs.write_file(
+        "\{ws_dir}/mission-control.toml",
+        "[kb.extensions.demo]\nfile = \"extensions/demo.wasm\"\n",
+        create_mode=CreateOrTruncate,
+      )
+    },
+    async fn(app, ws_ref, _) {
+      ignore(app.evaluate_workspace_sdlc(ws_ref))
+      let loads_after_1 = app.in_process_cache.stats.rule_plan_loads
+      let views_after_1 = app.in_process_cache.stats.views_built
+      ignore(app.evaluate_workspace_sdlc(ws_ref))
+      assert_eq(app.in_process_cache.stats.rule_plan_loads, loads_after_1 + 1)
+      // Structure-provider / declared Wasm extensions also bypass Layer 2 views (Finding #4).
+      assert_true(app.in_process_cache.stats.views_built > views_after_1)
+    },
+  )
+}
+
+///|
+async test "Warm scorecard cache invalidates when a bundle Turtle dictionary file changes" {
+  with_workspace_app(
+    "cache-bundle-ttl",
+    async fn(ws_dir) {
+      seed_synthetic_workspace(ws_dir, 2)
+      @fs.write_file(
+        "\{ws_dir}/openspec/changes/feat-alpha/proposal.md",
+        "# Proposal\n\n## Why\n\nUses CC# in the legacy API.\n\n## What Changes\n\n- Replace CC# references.\n",
+        create_mode=CreateOrTruncate,
+      )
+      @fs.write_file(
+        "\{ws_dir}/kb/glossary.ttl",
+        (
+          #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+          #|@prefix ex: <https://example.org/dict/> .
+          #|ex:pan a skos:Concept ;
+          #|  skos:prefLabel "Credit Card Number (PAN)" ;
+          #|  skos:definition "Primary Account Number." .
+          #|ex:cc-legacy a skos:Concept ;
+          #|  skos:prefLabel "CC#" ;
+          #|  skos:related ex:pan .
+          #|
+        ),
+        create_mode=CreateOrTruncate,
+      )
+    },
+    async fn(app, ws_ref, ws_dir) {
+      let sdlc1 = app.evaluate_workspace_sdlc(ws_ref)
+      let sc_after_1 = app.in_process_cache.stats.scorecard_computations
+      assert_eq(sc_after_1, 1)
+
+      // Unchanged repeat hits warm scorecard cache
+      let sdlc_warm = app.evaluate_workspace_sdlc(ws_ref)
+      assert_eq(app.in_process_cache.stats.scorecard_computations, sc_after_1)
+      assert_eq(sdlc_warm, sdlc1)
+
+      // Deprecating CC# inside the bundle's Turtle dictionary must invalidate
+      // scorecards even when no external mounts are configured.
+      @fs.write_file(
+        "\{ws_dir}/kb/glossary.ttl",
+        (
+          #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+          #|@prefix owl: <http://www.w3.org/2002/07/owl#> .
+          #|@prefix ex: <https://example.org/dict/> .
+          #|ex:pan a skos:Concept ;
+          #|  skos:prefLabel "Credit Card Number (PAN)" ;
+          #|  skos:definition "Primary Account Number." .
+          #|ex:cc-legacy a skos:Concept ;
+          #|  skos:prefLabel "CC#" ;
+          #|  owl:deprecated true ;
+          #|  skos:related ex:pan .
+          #|
+        ),
+        create_mode=CreateOrTruncate,
+      )
+      let sdlc2 = app.evaluate_workspace_sdlc(ws_ref)
+      assert_eq(
+        app.in_process_cache.stats.scorecard_computations,
+        sc_after_1 + 1,
+      )
+      assert_true(sdlc2 != sdlc1)
+      assert_true(sdlc2.to_json().stringify().contains("deprecated"))
+    },
+  )
+}
+
+///|
+async test "Layer 1 cache refreshes incomplete-scan diagnostics when bundle crosses file limit in either direction" {
+  with_case(async fn(case) {
+    let platform = test_platform()
+    let ws_dir = case.make("cache-truncation-transitions")
+    seed_synthetic_workspace(ws_dir, 2) // kb/index.md + doc-0.md + doc-1.md = 3 files
+    let ws_path = @core.FolderPath::FolderPath(ws_dir, platform)
+    let ws_id = @core.workspace_id_of(ws_path)
+    let paths = CommentsPaths(ws_path)
+    let cache = AnalysisCache()
+    let limits = @packs.RegoClassifierLimits::default()
+    let extensions : ServerExtensions = {
+      host: None,
+      permit: @core.ProjectExtensions::Deny,
+    }
+    let has_trunc_warning = (loaded : LoadedWorkspaceRulePlans) => {
+      let mut in_extra = false
+      let mut in_plan = false
+      for b in loaded.bundles {
+        if b.root_rel == "kb" {
+          in_extra = b.extra_problems
+            .iter()
+            .any(msg => msg.contains("scan limit"))
+          in_plan = b.plan
+            .plan_problems()
+            .iter()
+            .any(p => p.reason.contains("scan limit"))
+        }
+      }
+      (in_extra, in_plan)
+    }
+
+    // 1. Warm below the 4-file limit (3 files): not truncated, no warning
+    let (loaded1, ws1) = cache.load_or_refresh_workspace(
+      workspace_id=ws_id,
+      paths,
+      Listings(paths),
+      limits~,
+      extensions~,
+      force_rehash=false,
+      max_bundle_files=4,
+    )
+    assert_eq(cache.stats.rule_plan_loads, 1)
+    assert_eq(has_trunc_warning(loaded1), (false, false))
+    assert_eq(ws1.unwrap().bundles.get("kb").unwrap().truncated, false)
+
+    // 2. Grow past the 4-file limit (5 files): Layer 1 invalidates and adds warning
+    @fs.write_file(
+      "\{ws_dir}/kb/doc-2.md",
+      "---\ntype: Concept\ntitle: Concept 2\n---\n# Concept 2\n",
+      create_mode=CreateOrTruncate,
+    )
+    @fs.write_file(
+      "\{ws_dir}/kb/doc-3.md",
+      "---\ntype: Concept\ntitle: Concept 3\n---\n# Concept 3\n",
+      create_mode=CreateOrTruncate,
+    )
+    let (loaded2, ws2) = cache.load_or_refresh_workspace(
+      workspace_id=ws_id,
+      paths,
+      Listings(paths),
+      limits~,
+      extensions~,
+      force_rehash=false,
+      max_bundle_files=4,
+    )
+    assert_eq(cache.stats.rule_plan_loads, 2)
+    assert_eq(has_trunc_warning(loaded2), (true, true))
+    assert_eq(ws2.unwrap().bundles.get("kb").unwrap().truncated, true)
+
+    // 3. Shrink back below the 4-file limit (3 files): Layer 1 invalidates and clears warning
+    @fs.remove("\{ws_dir}/kb/doc-2.md")
+    @fs.remove("\{ws_dir}/kb/doc-3.md")
+    let (loaded3, ws3) = cache.load_or_refresh_workspace(
+      workspace_id=ws_id,
+      paths,
+      Listings(paths),
+      limits~,
+      extensions~,
+      force_rehash=false,
+      max_bundle_files=4,
+    )
+    assert_eq(cache.stats.rule_plan_loads, 3)
+    assert_eq(has_trunc_warning(loaded3), (false, false))
+    assert_eq(ws3.unwrap().bundles.get("kb").unwrap().truncated, false)
+  })
+}

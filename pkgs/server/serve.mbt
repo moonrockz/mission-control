@@ -33,6 +33,10 @@ priv struct ServerRuntime {
   host_env : @core.HostEnv
   /// The permit and the host for the extensions of the workspaces.
   extensions : ServerExtensions
+  /// Optional starter for supervised child analysis worker processes.
+  worker_starter : Starter?
+  /// Number of worker slots when `worker_starter` is provided.
+  worker_pool_size : @core.PoolSize
   now : () -> @app.UnixMillis
   /// Writes a line of the log.
   log : async (String) -> Unit noraise
@@ -91,6 +95,8 @@ pub async fn[X] serve(
   ready : async (RunningServer) -> Unit noraise,
   reads~ : @async.TaskGroup[X],
   extensions~ : ServerExtensions = ServerExtensions(),
+  worker_starter? : Starter,
+  worker_pool_size~ : @core.PoolSize = @core.PoolSize::default(),
 ) -> Unit raise ServeError {
   if @env.get_env_var("MISSION_CONTROL_BACKGROUND") == Some("1") {
     @signal.set_global_cancellation_signals([SIGTERM])
@@ -104,6 +110,8 @@ pub async fn[X] serve(
     mount_providers: @core.default_mount_providers(),
     host_env: host_env_snapshot(),
     extensions,
+    worker_starter,
+    worker_pool_size,
     now: system_time,
     log: write_log,
     lock_limit: Duration(1000),
@@ -187,7 +195,13 @@ async fn serve_instance(
     // cancelled.
     group.spawn_bg(() => {
       @async.protect_from_cancel(() => {
-        run_until_stop(site, hub, machine.drain_limit)
+        run_until_stop(
+          site,
+          hub,
+          machine.drain_limit,
+          worker_starter=machine.worker_starter,
+          worker_pool_size=machine.worker_pool_size,
+        )
       })
     })
     group.spawn_bg(no_wait=true, () => {
@@ -530,10 +544,27 @@ async fn run_until_stop(
   site : Site,
   hub : HubServer,
   drain_limit : Duration,
+  worker_starter~ : Starter? = None,
+  worker_pool_size~ : @core.PoolSize = @core.PoolSize::default(),
 ) -> Unit {
   let failure : Ref[Error?] = Ref(None)
   @async.with_task_group(group => {
     site.app.agents.set_spawner(task => group.spawn_bg(no_wait=true, task))
+    let worker_pool : WorkerPool? = match worker_starter {
+      Some(starter) => {
+        let pool = WorkerPool::from_starter(
+          group,
+          starter,
+          app_version=site.app.version.to_string(),
+          pool_size=worker_pool_size,
+          now=site.app.now,
+          log=site.log,
+        )
+        site.app.worker_pool.val = Some(pool)
+        Some(pool)
+      }
+      None => None
+    }
     group.spawn_bg(() => {
       hub.run(site.log) catch {
         error => failure.val = Some(error)
@@ -543,11 +574,17 @@ async fn run_until_stop(
     site.stop.wait()
     if failure.val is Some(error) {
       site.app.agents.shutdown(drain_limit)
+      if worker_pool is Some(pool) {
+        pool.shutdown()
+      }
       raise Ended(reason_of(error))
     }
     let end = drain_limit.after(@async.now())
     site.app.agents.shutdown(drain_limit)
     site.finish_calls(Duration::between(@async.now(), end))
+    if worker_pool is Some(pool) {
+      pool.shutdown()
+    }
     @async.sleep(reply_limit.millis())
     hub.stop(Duration::between(@async.now(), end))
   })

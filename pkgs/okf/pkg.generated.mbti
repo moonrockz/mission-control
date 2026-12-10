@@ -220,6 +220,7 @@ pub fn Attribution::equal(Self, Self) -> Bool
 pub fn Attribution::not_equal(Self, Self) -> Bool
 pub fn Attribution::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 type Bundle
 pub fn Bundle::assets(Self) -> ReadOnlyArray[BundlePath]
 pub fn Bundle::attestability(Self, Document, resolver? : &LinkResolver) -> Attestability
@@ -231,6 +232,7 @@ pub fn Bundle::description(Self) -> String?
 pub fn Bundle::description_drift(Self) -> Array[Drift]
 pub fn Bundle::document(Self, BundlePath) -> Document?
 pub fn Bundle::documents(Self) -> ReadOnlyArray[Document]
+pub fn Bundle::equal(Self, Self) -> Bool
 pub fn Bundle::group(Self) -> ReadOnlyArray[String]
 pub fn Bundle::ignored_logs(Self) -> ReadOnlyArray[BundlePath]
 pub fn Bundle::index_entries_for(Self, BundlePath) -> Array[(Document, IndexEntry)]
@@ -242,6 +244,7 @@ pub fn Bundle::locate_computation(Self, Document, resolver? : &LinkResolver) -> 
 pub fn Bundle::logs(Self) -> Array[Document]
 pub fn Bundle::name(Self) -> String
 pub fn Bundle::non_concepts(Self) -> Array[Document]
+pub fn Bundle::not_equal(Self, Self) -> Bool
 pub fn Bundle::okf_version(Self) -> OkfVersion?
 pub fn Bundle::options(Self) -> Options
 pub fn Bundle::replacement_of(Self, Document) -> Document?
@@ -250,7 +253,9 @@ pub fn Bundle::root_index(Self) -> Document?
 pub fn Bundle::root_log(Self) -> Document?
 pub fn Bundle::store_path_of(Self, BundlePath) -> StorePath
 pub fn Bundle::title(Self) -> String?
+pub fn Bundle::to_repr(Self) -> @debug.Repr
 pub fn Bundle::unindexed_concepts(Self) -> Array[Document]
+pub fn Bundle::update(Self, DocumentSet, profiles? : ArrayView[&Profile], on_parse? : (StorePath) -> Unit) -> Self
 
 #derive(Eq, Hash, @debug.Debug)
 type BundleLabel
@@ -429,6 +434,7 @@ pub fn DocRef::not_equal(Self, Self) -> Bool
 pub fn DocRef::path(Self) -> BundlePath
 pub fn DocRef::to_repr(Self) -> @debug.Repr
 
+#derive(@debug.Debug)
 type Document
 pub fn Document::Document(BundlePath, StorePath, String) -> Self
 pub fn Document::body(Self) -> String
@@ -440,6 +446,7 @@ pub fn Document::concept_id(Self) -> ConceptId?
 pub fn Document::concept_type(Self) -> ConceptType?
 pub fn Document::derived_metadata(Self) -> Metadata?
 pub fn Document::display_title(Self) -> String
+pub fn Document::equal(Self, Self) -> Bool
 pub fn Document::has_frontmatter_block(Self) -> Bool
 pub fn Document::header(Self) -> Header
 pub fn Document::index_model(Self) -> IndexModel
@@ -453,14 +460,17 @@ pub fn Document::log_model(Self) -> LogModel
 pub fn Document::markdown(Self) -> @mdc.Document?
 pub fn Document::metadata(Self) -> Metadata
 pub fn Document::metadata_error(Self) -> MetadataError?
+pub fn Document::not_equal(Self, Self) -> Bool
 pub fn Document::outline(Self) -> Array[Heading]
 pub fn Document::path(Self) -> BundlePath
 pub fn Document::prose_lines(Self) -> Array[(Int32, String)]
 pub fn Document::section(Self, String) -> SectionContent?
 pub fn Document::store_path(Self) -> StorePath
 pub fn Document::text(Self) -> String
+pub fn Document::to_repr(Self) -> @debug.Repr
 pub fn Document::with_derived(Self, Fields) -> Self
 pub fn Document::written_metadata(Self) -> Metadata?
+pub impl Eq for Document
 
 type DocumentSet
 pub fn DocumentSet::DocumentSet(ArrayView[FileEntry]) -> Self

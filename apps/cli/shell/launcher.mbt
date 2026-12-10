@@ -69,6 +69,23 @@ fn MachineLauncher::server_of(
 }
 
 ///|
+/// The program that runs a child analysis worker process, if one can be spawned.
+async fn MachineLauncher::worker_starter(
+  self : MachineLauncher,
+) -> @server.Starter? noraise {
+  let build = this_build()
+  let runtimes = match build {
+    Native(_) => { moonrun: None, moonx: None, }
+    Wasm(_) => {
+      let folders = path_folders(self.env_vars, self.platform)
+      let program = name => find_program(name, folders, self.platform)
+      { moonrun: program("moonrun"), moonx: program("moonx"), }
+    }
+  }
+  starter_of(build, runtimes, analysis_worker_args())
+}
+
+///|
 /// The program that runs the server in the background, if there is one.
 async fn MachineLauncher::starter(
   self : MachineLauncher,
@@ -377,7 +394,8 @@ impl @command.Launcher for MachineLauncher with fn serve(
     version: @contracts.version(),
   }
   let extensions = @server.ServerExtensions(permit~, host?=extension_host)
-  @server.serve(options, reads=self.reads, extensions~, server => {
+  let worker_starter = self.worker_starter()
+  @server.serve(options, reads=self.reads, extensions~, worker_starter?, server => {
     ready(self.remember(server))
   }) catch {
     NotStarted(failure) => raise start_failure(failure)

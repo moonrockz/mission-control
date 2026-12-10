@@ -9,6 +9,7 @@ import {
   "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-contracts/app",
   "moonrockz/moon-lander-config",
+  "moonrockz/moon-lander-core",
   "moonrockz/numerics",
   "moonrockz/okf",
   "moonrockz/okf/openspec",
@@ -46,6 +47,8 @@ pub fn change_source_to_wire(@packs.ChangeSource) -> @app.WireChangeSource
 
 pub fn check_proposal_in_action_scope(AuthoringAction, AuthoringRelPath, String, Platform) -> AuthoringRelPath raise ScopeError
 
+pub fn classifier_limits_key(@packs.RegoClassifierLimits) -> String
+
 pub fn code_point_compare(String, String) -> Int32
 
 pub fn comments_actor(FolderPath) -> Inquiry[@resource.Actor]
@@ -56,11 +59,15 @@ pub fn compose_workspace_sources(@app.WorkspaceId, FolderPath, SourceAdapters, M
 
 pub fn counted_facts_to_wire(@packs.CountedFacts) -> @app.WireCountedFacts
 
+pub fn decode_frame_header(BytesView, FrameByteLimit) -> Int32 raise WorkerFrameError
+
 pub fn decode_lossless_utf8(Bytes) -> String?
 
 pub let default_authoring_context_budget_bytes : Int32
 
 pub fn default_bundle_strategies() -> BundleDiscoveryStrategies
+
+pub let default_frame_byte_limit : Int32
 
 pub fn default_gate_policy_digest() -> String
 
@@ -100,6 +107,8 @@ pub fn discover_bundles(@app.WorkspaceId, ReadOnlyArray[BundleScope], BundleDisc
 
 pub fn effective_allowed_mutations(ReadOnlyArray[@app.AgentMutationPolicyDto], @app.AgentMutationPolicyDto?, @app.AgentMutationPolicyDto?) -> ReadOnlyArray[@app.AgentMutationPolicyDto]
 
+pub fn encode_frame(Bytes, FrameByteLimit) -> Bytes raise WorkerFrameError
+
 pub fn evaluate_sdlc_pure(@app.WorkspaceId, @app.WorkspaceIntent, @app.WorkspaceDictionary, @app.WireWorkflowConfig, docs? : ArrayView[(String, String)], settings? : @packs.KbSettings, loaded_root_sources? : Map[String, @packs.RuleSource], config_failure? : (String, String), lexicon? : @ears.Lexicon, initial_notes? : Array[String], inject_error? : (String) -> @scoring.ScoringError?) -> WorkspaceScorecards raise @scoring.ScoringError
 
 pub fn evaluate_workspace_scorecards(workspace~ : @app.WorkspaceId, intent~ : @app.WorkspaceIntent, dict~ : @app.WorkspaceDictionary, workflow~ : @app.WireWorkflowConfig, root_plan~ : @packs.RulePlan, bundles~ : ArrayView[ScoringBundleInput], stray_docs? : ArrayView[(String, String)], lexicon? : @ears.Lexicon, subjects? : Map[String, @view.Subject], precomputed_views? : Map[String, (@text.DocumentText, @view.ResourceView)], limits? : @packs.RegoClassifierLimits, root_extra_problems? : ArrayView[String], initial_notes? : Array[String], clock? : &@okf.Clock, inject_error? : (String) -> @scoring.ScoringError?) -> WorkspaceScorecards raise @scoring.ScoringError
@@ -114,9 +123,13 @@ pub fn extension_refused_file_reason(@packs.PolicyFileError) -> String
 
 pub fn extra_classifiers_from_plan(@packs.RulePlan, bundle? : @okf.Bundle, doc? : @okf.Document, limits? : @packs.RegoClassifierLimits, include_openspec? : Bool) -> Array[(&@view.Classifier, @view.FactOrigin)]
 
+pub fn extract_frames(Bytes, FrameByteLimit) -> (ReadOnlyArray[Bytes], Bytes) raise WorkerFrameError
+
 pub fn extract_single_file_proposal(@json.Json?, String, platform? : Platform, max_bytes? : Int32, max_depth? : Int32) -> ExtractedSingleFileProposal raise ProposalParseError
 
 pub fn fnv1a_32_hex(String) -> String
+
+pub fn fnv1a_64_string(String) -> UInt64
 
 pub fn format_plan_merge_problems(@packs.RulePlan) -> Array[String]
 
@@ -178,13 +191,21 @@ pub let max_diagnostic_summary_chars : Int32
 
 pub let max_extension_file_bytes : Int64
 
+pub let max_frame_byte_limit : Int32
+
+pub let max_pool_size : Int32
+
 pub fn merge_local_concept_turtle(String, pref_label~ : String, definition~ : String, alt_labels? : ReadOnlyArray[String]) -> String raise DictionaryConceptError
 
 pub fn merge_problem_to_wire(@packs.MergeProblem) -> @app.WireRulePlanProblem
 
+pub let min_frame_byte_limit : Int32
+
 pub fn mount_refusal_summary(@app.MountRefusalReason) -> String
 
 pub fn nearest_project(ArrayView[@app.Project], FolderPath) -> @app.Project?
+
+pub fn needs_rehash(CachedFileHash?, FileStamp, force_rehash~ : Bool) -> Bool
 
 pub fn not_applied_reason_to_wire(@packs.NotAppliedReason) -> @app.WireNotAppliedReason
 
@@ -210,9 +231,13 @@ pub fn parse_workflow_toml(String, origin? : String) -> (@app.WireWorkflowConfig
 
 pub fn planned_rule_to_wire(@packs.PlannedRule, policy_key~ : String, finding_count~ : Int32, findings~ : ReadOnlyArray[@app.WireRuleFinding]) -> @app.WirePlannedRule
 
+pub fn priority_for_op(WorkerOp, is_document_scorecard? : Bool) -> CallPriority
+
 pub fn project_extension_step(@packs.ExtensionDeclaration, has_host~ : Bool, permit~ : ProjectExtensions, project_file~ : String?) -> ProjectExtensionStep
 
 pub fn project_id_of(Anchor) -> @app.ProjectId
+
+pub let racy_clean_window_ms : Int64
 
 pub fn raw_byte_fingerprint(Bytes) -> String
 
@@ -262,6 +287,8 @@ pub fn single_file_proposal_output_schema() -> @json.Json
 
 pub fn site_decision(Port, host~ : String?, origin~ : String?) -> SiteDecision
 
+pub fn slot_for_workspace(@app.WorkspaceId, PoolSize) -> Int32
+
 pub fn source_id_bundle(@app.WorkspaceId, @app.BundleContainer, @app.BundleLocation, @app.SourceName) -> @app.SourceId
 
 pub fn source_id_in_tree(@app.WorkspaceId, @app.AdapterId, @app.SourceName, @app.InTreeLocation) -> @app.SourceId
@@ -284,11 +311,21 @@ pub fn verify_data_dictionary_overlay(target_rel_path~ : String, proposed_conten
 
 pub fn verify_document_overlay(workspace~ : @app.WorkspaceId, target_rel_path~ : String, proposed_content~ : String, root_plan~ : @packs.RulePlan, after_root_plan? : @packs.RulePlan?, bundles~ : ArrayView[OverlayBundleSnapshot], before_stray_text? : String?, after_bundle_plans? : Map[String, @packs.RulePlan], intent? : @app.WorkspaceIntent, dict? : @app.WorkspaceDictionary, workflow? : @app.WireWorkflowConfig, lexicon? : @ears.Lexicon, platform? : Platform, clock? : &@okf.Clock) -> AuthoringVerificationOutcome
 
+pub fn verify_hello_ack(ProtocolVersion, String, WorkerReplyEnvelope) -> Unit raise WorkerHandshakeError
+
 pub fn verify_rego_rule_overlay(PolicyFileInput, limits? : RulePlanLimits, clock? : &@okf.Clock) -> AuthoringVerificationOutcome
 
 pub fn wire_gate_policy_of(Result[WorkspaceScorecards, String]) -> @app.WireGatePolicy
 
 pub fn with_jsonl_attributes(String) -> String?
+
+pub fn worker_reply_from_json(@json.Json) -> WorkerReplyEnvelope raise WorkerCodecError
+
+pub fn worker_reply_to_json(WorkerReplyEnvelope) -> @json.Json
+
+pub fn worker_request_from_json(@json.Json) -> WorkerRequestEnvelope raise WorkerCodecError
+
+pub fn worker_request_to_json(WorkerRequestEnvelope) -> @json.Json
 
 pub fn workspace_bundle_source_id(@app.WorkspaceId, String) -> @app.SourceId raise @app.TreePathError
 
@@ -390,6 +427,15 @@ pub fn DuplicateMountProvider::to_repr(Self) -> @debug.Repr
 pub(all) suberror DuplicateStrategy {
   DuplicateStrategy(@app.StrategyId)
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror FileStampError {
+  NegativeSize(Int64)
+  InvalidNanoseconds(field~ : FileStampField, value~ : Int32)
+}
+pub fn FileStampError::equal(Self, Self) -> Bool
+pub fn FileStampError::not_equal(Self, Self) -> Bool
+pub fn FileStampError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror FolderPathError {
@@ -546,6 +592,52 @@ pub(all) suberror WireViewError {
 pub fn WireViewError::equal(Self, Self) -> Bool
 pub fn WireViewError::not_equal(Self, Self) -> Bool
 pub fn WireViewError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror WorkerCodecError {
+  InvalidUtf8(String)
+  InvalidJson(String)
+  InvalidEnvelope(String)
+}
+pub fn WorkerCodecError::equal(Self, Self) -> Bool
+pub fn WorkerCodecError::not_equal(Self, Self) -> Bool
+pub fn WorkerCodecError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror WorkerConfigError {
+  InvalidRestartCount(Int32)
+  InvalidPoolSize(Int32)
+  InvalidFrameByteLimit(Int32)
+  EmptyBackoffSchedule
+  InvalidWorkerGeneration(Int64)
+  InvalidProtocolVersion(Int32)
+  InvalidCallId(Int64)
+  InvalidSearchLimit(field~ : SearchLimitField, value~ : Int32)
+  InvalidMaxBundleFiles(Int32)
+}
+pub fn WorkerConfigError::equal(Self, Self) -> Bool
+pub fn WorkerConfigError::not_equal(Self, Self) -> Bool
+pub fn WorkerConfigError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror WorkerFrameError {
+  EmptyFrame
+  FrameTooLarge(byte_length~ : Int32, limit~ : FrameByteLimit)
+  TruncatedHeader(actual_bytes~ : Int32)
+}
+pub fn WorkerFrameError::equal(Self, Self) -> Bool
+pub fn WorkerFrameError::not_equal(Self, Self) -> Bool
+pub fn WorkerFrameError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror WorkerHandshakeError {
+  UnexpectedReply(String)
+  ProtocolVersionMismatch(expected~ : ProtocolVersion, actual~ : ProtocolVersion)
+  AppVersionMismatch(expected~ : String, actual~ : String)
+}
+pub fn WorkerHandshakeError::equal(Self, Self) -> Bool
+pub fn WorkerHandshakeError::not_equal(Self, Self) -> Bool
+pub fn WorkerHandshakeError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror WorkflowConfigError {
@@ -786,6 +878,40 @@ pub(all) struct BundleScope {
   access : @app.SourceAccess
   root_name : @app.SourceName
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CachedFileHash {
+  stamp : FileStamp
+  content_hash : String
+  hashed_at : @app.UnixMillis
+}
+pub fn CachedFileHash::equal(Self, Self) -> Bool
+pub fn CachedFileHash::not_equal(Self, Self) -> Bool
+pub fn CachedFileHash::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct CallId {
+  // private fields
+}
+pub fn CallId::CallId(Int64) -> Self raise WorkerConfigError
+pub fn CallId::compare(Self, Self) -> Int32
+pub fn CallId::equal(Self, Self) -> Bool
+pub fn CallId::first() -> Self
+pub fn CallId::hash(Self) -> Int32
+pub fn CallId::hash_combine(Self, Hasher) -> Unit
+pub fn CallId::next(Self) -> Self
+pub fn CallId::not_equal(Self, Self) -> Bool
+pub fn CallId::to_int64(Self) -> Int64
+pub fn CallId::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CallPriority {
+  Interactive
+  Batch
+}
+pub fn CallPriority::equal(Self, Self) -> Bool
+pub fn CallPriority::not_equal(Self, Self) -> Bool
+pub fn CallPriority::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Checkout {
@@ -1151,6 +1277,32 @@ pub fn ExtractedSingleFileProposal::path(Self) -> AuthoringRelPath
 pub fn ExtractedSingleFileProposal::summary(Self) -> String
 pub fn ExtractedSingleFileProposal::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, Hash, @debug.Debug)
+pub struct FileStamp {
+  // private fields
+}
+pub fn FileStamp::FileStamp(size~ : Int64, mtime_sec~ : Int64, mtime_nsec~ : Int32, ctime_sec~ : Int64, ctime_nsec~ : Int32) -> Self raise FileStampError
+pub fn FileStamp::ctime_nsec(Self) -> Int32
+pub fn FileStamp::ctime_sec(Self) -> Int64
+pub fn FileStamp::equal(Self, Self) -> Bool
+pub fn FileStamp::hash(Self) -> Int32
+pub fn FileStamp::hash_combine(Self, Hasher) -> Unit
+pub fn FileStamp::mtime_millis(Self) -> Int64
+pub fn FileStamp::mtime_nsec(Self) -> Int32
+pub fn FileStamp::mtime_sec(Self) -> Int64
+pub fn FileStamp::not_equal(Self, Self) -> Bool
+pub fn FileStamp::size(Self) -> Int64
+pub fn FileStamp::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FileStampField {
+  MtimeNsec
+  CtimeNsec
+}
+pub fn FileStampField::equal(Self, Self) -> Bool
+pub fn FileStampField::not_equal(Self, Self) -> Bool
+pub fn FileStampField::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub(all) enum FileText {
   Found(String)
@@ -1167,12 +1319,14 @@ pub(all) struct FnMetadataDeriver((Located) -> Inquiry[DerivedMetadata])
 pub fn FnMetadataDeriver::infer(Self, Located) -> Inquiry[DerivedMetadata]
 pub impl MetadataDeriver for FnMetadataDeriver
 
-#derive(Eq, @debug.Debug)
+#derive(Eq, Hash, @debug.Debug)
 type FolderPath
 pub fn FolderPath::FolderPath(String, Platform) -> Self raise FolderPathError
 pub fn FolderPath::canonical_key(Self) -> String
 pub fn FolderPath::contains(Self, Self) -> Bool
 pub fn FolderPath::equal(Self, Self) -> Bool
+pub fn FolderPath::hash(Self) -> Int32
+pub fn FolderPath::hash_combine(Self, Hasher) -> Unit
 pub fn FolderPath::join_tree(Self, @app.TreePath) -> Self
 pub fn FolderPath::name(Self) -> String
 pub fn FolderPath::not_equal(Self, Self) -> Bool
@@ -1189,6 +1343,20 @@ pub(all) struct FolderPathDeriver {
 }
 pub fn FolderPathDeriver::infer(Self, Located) -> Inquiry[DerivedMetadata]
 pub impl MetadataDeriver for FolderPathDeriver
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct FrameByteLimit {
+  // private fields
+}
+pub fn FrameByteLimit::FrameByteLimit(Int32) -> Self raise WorkerConfigError
+pub fn FrameByteLimit::compare(Self, Self) -> Int32
+pub fn FrameByteLimit::default() -> Self
+pub fn FrameByteLimit::equal(Self, Self) -> Bool
+pub fn FrameByteLimit::hash(Self) -> Int32
+pub fn FrameByteLimit::hash_combine(Self, Hasher) -> Unit
+pub fn FrameByteLimit::not_equal(Self, Self) -> Bool
+pub fn FrameByteLimit::to_int(Self) -> Int32
+pub fn FrameByteLimit::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct GateSpec {
@@ -1253,6 +1421,15 @@ pub fn InstanceFolder::platform(Self) -> Platform
 pub fn InstanceFolder::projects(Self) -> String
 pub fn InstanceFolder::record(Self) -> String
 pub fn InstanceFolder::to_repr(Self) -> @debug.Repr
+
+pub struct JsonWorkerCodec {
+}
+pub fn JsonWorkerCodec::JsonWorkerCodec() -> Self
+pub fn JsonWorkerCodec::decode_reply(Self, BytesView) -> WorkerReplyEnvelope raise WorkerCodecError
+pub fn JsonWorkerCodec::decode_request(Self, BytesView) -> WorkerRequestEnvelope raise WorkerCodecError
+pub fn JsonWorkerCodec::encode_reply(Self, WorkerReplyEnvelope) -> Bytes raise WorkerCodecError
+pub fn JsonWorkerCodec::encode_request(Self, WorkerRequestEnvelope) -> Bytes raise WorkerCodecError
+pub impl WorkerCodec for JsonWorkerCodec
 
 pub(all) struct LegacyStrategy {
 }
@@ -1354,6 +1531,19 @@ pub(all) enum ManifestScanStatus {
 pub fn ManifestScanStatus::equal(Self, Self) -> Bool
 pub fn ManifestScanStatus::not_equal(Self, Self) -> Bool
 pub fn ManifestScanStatus::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct MaxBundleFiles {
+  // private fields
+}
+pub fn MaxBundleFiles::MaxBundleFiles(Int32) -> Self raise WorkerConfigError
+pub fn MaxBundleFiles::compare(Self, Self) -> Int32
+pub fn MaxBundleFiles::equal(Self, Self) -> Bool
+pub fn MaxBundleFiles::hash(Self) -> Int32
+pub fn MaxBundleFiles::hash_combine(Self, Hasher) -> Unit
+pub fn MaxBundleFiles::not_equal(Self, Self) -> Bool
+pub fn MaxBundleFiles::to_int(Self) -> Int32
+pub fn MaxBundleFiles::to_repr(Self) -> @debug.Repr
 
 type MetadataDerivers
 pub fn MetadataDerivers::MetadataDerivers(ArrayView[&MetadataDeriver]) -> Self
@@ -1501,12 +1691,14 @@ pub fn PackedAuthoringContext::system_context(Self) -> String
 pub fn PackedAuthoringContext::to_repr(Self) -> @debug.Repr
 pub fn PackedAuthoringContext::used_bytes(Self) -> Int32
 
-#derive(Eq, @debug.Debug)
+#derive(Eq, Hash, @debug.Debug)
 pub(all) enum Platform {
   Windows
   MacOs
   Linux
 }
+pub fn Platform::hash(Self) -> Int32
+pub fn Platform::hash_combine(Self, Hasher) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PolicyFileInput {
@@ -1517,6 +1709,32 @@ pub(all) enum PolicyFileInput {
 pub fn PolicyFileInput::equal(Self, Self) -> Bool
 pub fn PolicyFileInput::not_equal(Self, Self) -> Bool
 pub fn PolicyFileInput::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct PolicySignature {
+  // private fields
+}
+pub fn PolicySignature::as_str(Self) -> String
+pub fn PolicySignature::equal(Self, Self) -> Bool
+pub fn PolicySignature::from_entries(ArrayView[(String, String)]) -> Self
+pub fn PolicySignature::hash(Self) -> Int32
+pub fn PolicySignature::hash_combine(Self, Hasher) -> Unit
+pub fn PolicySignature::not_equal(Self, Self) -> Bool
+pub fn PolicySignature::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct PoolSize {
+  // private fields
+}
+pub fn PoolSize::PoolSize(Int32) -> Self raise WorkerConfigError
+pub fn PoolSize::compare(Self, Self) -> Int32
+pub fn PoolSize::default() -> Self
+pub fn PoolSize::equal(Self, Self) -> Bool
+pub fn PoolSize::hash(Self) -> Int32
+pub fn PoolSize::hash_combine(Self, Hasher) -> Unit
+pub fn PoolSize::not_equal(Self, Self) -> Bool
+pub fn PoolSize::to_int(Self) -> Int32
+pub fn PoolSize::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 type Port
@@ -1537,6 +1755,21 @@ pub fn PortChoice::for_command(@app.InstanceName) -> Self
 pub fn PortChoice::for_desktop(@app.InstanceName) -> Self
 
 #derive(Eq, @debug.Debug)
+pub struct PriorityCallQueue {
+  // private fields
+}
+pub fn PriorityCallQueue::dequeue(Self) -> (QueuedCall?, Self)
+pub fn PriorityCallQueue::drain_all(Self) -> (ReadOnlyArray[QueuedCall], Self)
+pub fn PriorityCallQueue::empty() -> Self
+pub fn PriorityCallQueue::enqueue(Self, CallId, CallPriority) -> Self
+pub fn PriorityCallQueue::equal(Self, Self) -> Bool
+pub fn PriorityCallQueue::is_empty(Self) -> Bool
+pub fn PriorityCallQueue::length(Self) -> Int32
+pub fn PriorityCallQueue::not_equal(Self, Self) -> Bool
+pub fn PriorityCallQueue::remove(Self, CallId) -> (Bool, Self)
+pub fn PriorityCallQueue::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ProjectExtensionStep {
   NoRead(@extension.UnavailableReason)
   CheckFile
@@ -1545,12 +1778,14 @@ pub fn ProjectExtensionStep::equal(Self, Self) -> Bool
 pub fn ProjectExtensionStep::not_equal(Self, Self) -> Bool
 pub fn ProjectExtensionStep::to_repr(Self) -> @debug.Repr
 
-#derive(Eq, @debug.Debug)
+#derive(Eq, Hash, @debug.Debug)
 pub(all) enum ProjectExtensions {
   Allow
   Deny
 }
 pub fn ProjectExtensions::equal(Self, Self) -> Bool
+pub fn ProjectExtensions::hash(Self) -> Int32
+pub fn ProjectExtensions::hash_combine(Self, Hasher) -> Unit
 pub fn ProjectExtensions::not_equal(Self, Self) -> Bool
 pub fn ProjectExtensions::to_repr(Self) -> @debug.Repr
 
@@ -1585,6 +1820,29 @@ pub fn ProjectRef::equal(Self, Self) -> Bool
 pub fn ProjectRef::find(Self, ArrayView[@app.Project]) -> @app.Project raise ProjectRefError
 pub fn ProjectRef::not_equal(Self, Self) -> Bool
 pub fn ProjectRef::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ProtocolVersion {
+  // private fields
+}
+pub fn ProtocolVersion::ProtocolVersion(Int32) -> Self raise WorkerConfigError
+pub fn ProtocolVersion::compare(Self, Self) -> Int32
+pub fn ProtocolVersion::current() -> Self
+pub fn ProtocolVersion::equal(Self, Self) -> Bool
+pub fn ProtocolVersion::hash(Self) -> Int32
+pub fn ProtocolVersion::hash_combine(Self, Hasher) -> Unit
+pub fn ProtocolVersion::not_equal(Self, Self) -> Bool
+pub fn ProtocolVersion::to_int(Self) -> Int32
+pub fn ProtocolVersion::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QueuedCall {
+  call_id : CallId
+  priority : CallPriority
+}
+pub fn QueuedCall::equal(Self, Self) -> Bool
+pub fn QueuedCall::not_equal(Self, Self) -> Bool
+pub fn QueuedCall::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 type ReadLimit
@@ -1622,6 +1880,43 @@ pub fn ResolvedFindingContext::ResolvedFindingContext(rule_id~ : String, part_la
 pub fn ResolvedFindingContext::equal(Self, Self) -> Bool
 pub fn ResolvedFindingContext::not_equal(Self, Self) -> Bool
 pub fn ResolvedFindingContext::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct RestartBudget {
+  // private fields
+}
+pub fn RestartBudget::RestartBudget(max_restarts~ : RestartCount, window~ : @moon-lander-core.TimeLimit, backoff~ : ReadOnlyArray[@moon-lander-core.TimeLimit]) -> Self raise WorkerConfigError
+pub fn RestartBudget::backoff(Self) -> ReadOnlyArray[@moon-lander-core.TimeLimit]
+pub fn RestartBudget::backoff_for(Self, RestartCount) -> @moon-lander-core.TimeLimit
+pub fn RestartBudget::default() -> Self
+pub fn RestartBudget::equal(Self, Self) -> Bool
+pub fn RestartBudget::max_restarts(Self) -> RestartCount
+pub fn RestartBudget::not_equal(Self, Self) -> Bool
+pub fn RestartBudget::to_repr(Self) -> @debug.Repr
+pub fn RestartBudget::window(Self) -> @moon-lander-core.TimeLimit
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct RestartCount {
+  // private fields
+}
+pub fn RestartCount::RestartCount(Int32) -> Self raise WorkerConfigError
+pub fn RestartCount::compare(Self, Self) -> Int32
+pub fn RestartCount::equal(Self, Self) -> Bool
+pub fn RestartCount::hash(Self) -> Int32
+pub fn RestartCount::hash_combine(Self, Hasher) -> Unit
+pub fn RestartCount::not_equal(Self, Self) -> Bool
+pub fn RestartCount::to_int(Self) -> Int32
+pub fn RestartCount::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RestartPolicy {
+  Permanent
+  Transient
+  Temporary
+}
+pub fn RestartPolicy::equal(Self, Self) -> Bool
+pub fn RestartPolicy::not_equal(Self, Self) -> Bool
+pub fn RestartPolicy::to_repr(Self) -> @debug.Repr
 
 pub struct RulePlanBundleInput {
   root_rel : String
@@ -1688,6 +1983,16 @@ pub struct ScoringBundleInput {
   extra_problems : ReadOnlyArray[String]
 }
 pub fn ScoringBundleInput::ScoringBundleInput(root_rel~ : String, bundle~ : @okf.Bundle, plan~ : @packs.RulePlan, extra_problems? : ArrayView[String]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SearchLimitField {
+  Levels
+  Folders
+  Files
+}
+pub fn SearchLimitField::equal(Self, Self) -> Bool
+pub fn SearchLimitField::not_equal(Self, Self) -> Bool
+pub fn SearchLimitField::to_repr(Self) -> @debug.Repr
 
 type Secret
 pub fn Secret::equal(Self, Self) -> Bool
@@ -1771,6 +2076,57 @@ pub(all) enum StartFailure {
 pub fn StartFailure::equal(Self, Self) -> Bool
 pub fn StartFailure::not_equal(Self, Self) -> Bool
 pub fn StartFailure::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SupervisorAction {
+  SpawnWorker
+  DispatchCall(call_id~ : CallId)
+  FailCall(call_id~ : CallId, reason~ : String)
+  FailRestartBudgetExhausted(call_id~ : CallId)
+  FailStopping(call_id~ : CallId)
+  CloseWorkerInput
+  KillWorker
+  RecordUnexpectedExit(reason~ : String)
+  ScheduleBackoffRetry(until~ : @app.UnixMillis)
+  ScheduleIdleCheck(until~ : @app.UnixMillis)
+}
+pub fn SupervisorAction::equal(Self, Self) -> Bool
+pub fn SupervisorAction::not_equal(Self, Self) -> Bool
+pub fn SupervisorAction::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SupervisorEvent {
+  CallArrived(call_id~ : CallId, priority~ : CallPriority, now~ : @app.UnixMillis)
+  CancelQueued(call_id~ : CallId)
+  HandshakeOk(now~ : @app.UnixMillis)
+  SpawnOrHandshakeFailed(reason~ : String, now~ : @app.UnixMillis)
+  CallFinished(call_id~ : CallId, now~ : @app.UnixMillis)
+  WorkerExitedUnexpectedly(reason~ : String, now~ : @app.UnixMillis)
+  WorkerCrashedOrTimedOut(reason~ : String, timed_out~ : Bool, now~ : @app.UnixMillis)
+  BackoffElapsed(now~ : @app.UnixMillis)
+  IdleExpired(now~ : @app.UnixMillis)
+  StopRequested(now~ : @app.UnixMillis)
+  ChildExitedOrKilled(now~ : @app.UnixMillis)
+}
+pub fn SupervisorEvent::equal(Self, Self) -> Bool
+pub fn SupervisorEvent::not_equal(Self, Self) -> Bool
+pub fn SupervisorEvent::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SupervisorState {
+  Idle
+  Starting
+  Ready(idle_since~ : @app.UnixMillis)
+  Busy(active_call~ : CallId, started_at~ : @app.UnixMillis)
+  Backoff(until~ : @app.UnixMillis)
+  Escalated
+  IdleRetiring
+  ShuttingDown(active_call~ : CallId?)
+  Stopped
+}
+pub fn SupervisorState::equal(Self, Self) -> Bool
+pub fn SupervisorState::not_equal(Self, Self) -> Bool
+pub fn SupervisorState::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ToolAnswer {
@@ -1874,6 +2230,23 @@ pub fn ValidatedFolder::of_path(FolderPath) -> Self
 pub fn ValidatedFolder::path(Self) -> FolderPath
 pub fn ValidatedFolder::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct ViewCacheKey {
+  workspace_id : @app.WorkspaceId
+  rel_path : String
+  doc_hash : String
+  bundle_classifier_signature : String
+  lexicon_hash : String
+  classifier_limits_digest : String
+  subject_key : String
+  live_intent_container : Bool
+}
+pub fn ViewCacheKey::equal(Self, Self) -> Bool
+pub fn ViewCacheKey::hash(Self) -> Int32
+pub fn ViewCacheKey::hash_combine(Self, Hasher) -> Unit
+pub fn ViewCacheKey::not_equal(Self, Self) -> Bool
+pub fn ViewCacheKey::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub(all) enum ViewClassifierMode {
   DefaultForPath
@@ -1912,6 +2285,153 @@ pub fn WaitingProject::none() -> Self
 pub fn WaitingProject::not_equal(Self, Self) -> Bool
 pub fn WaitingProject::take(Self, @app.UnixMillis) -> (@app.ProjectId?, Self)
 pub fn WaitingProject::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkerCallRequest {
+  op : WorkerOp
+  workspace_id : @app.WorkspaceId
+  real_root : FolderPath
+  host_env : HostEnv
+  project_extensions : ProjectExtensions
+  classifier_limits : @packs.RegoClassifierLimits
+  rule_plan_limits : RulePlanLimits
+  search_limits : WorkerSearchLimits
+  generation : WorkerGeneration
+  force_rehash : Bool
+  payload : @json.Json
+}
+pub fn WorkerCallRequest::equal(Self, Self) -> Bool
+pub fn WorkerCallRequest::not_equal(Self, Self) -> Bool
+pub fn WorkerCallRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkerEnvPolicy {
+  InheritAll
+  Allowlist(ReadOnlyArray[String])
+}
+pub fn WorkerEnvPolicy::equal(Self, Self) -> Bool
+pub fn WorkerEnvPolicy::not_equal(Self, Self) -> Bool
+pub fn WorkerEnvPolicy::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct WorkerGeneration {
+  // private fields
+}
+pub fn WorkerGeneration::WorkerGeneration(Int64) -> Self raise WorkerConfigError
+pub fn WorkerGeneration::compare(Self, Self) -> Int32
+pub fn WorkerGeneration::equal(Self, Self) -> Bool
+pub fn WorkerGeneration::hash(Self) -> Int32
+pub fn WorkerGeneration::hash_combine(Self, Hasher) -> Unit
+pub fn WorkerGeneration::next(Self) -> Self
+pub fn WorkerGeneration::not_equal(Self, Self) -> Bool
+pub fn WorkerGeneration::to_int64(Self) -> Int64
+pub fn WorkerGeneration::to_repr(Self) -> @debug.Repr
+pub fn WorkerGeneration::zero() -> Self
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum WorkerOp {
+  ListWorkspaceIntent
+  ListWorkspaceDictionary
+  EvaluateWorkspaceSdlc
+  ReadScorecard
+  ReadResourceView
+  ReadRulePlan
+  ListWorkspaceKnowledge
+}
+pub fn WorkerOp::equal(Self, Self) -> Bool
+pub fn WorkerOp::hash(Self) -> Int32
+pub fn WorkerOp::hash_combine(Self, Hasher) -> Unit
+pub fn WorkerOp::not_equal(Self, Self) -> Bool
+pub fn WorkerOp::parse(String) -> Self?
+pub fn WorkerOp::to_repr(Self) -> @debug.Repr
+pub fn WorkerOp::wire_name(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkerReply {
+  Ok(@json.Json)
+  Refusal(String)
+  Error(String)
+}
+pub fn WorkerReply::equal(Self, Self) -> Bool
+pub fn WorkerReply::not_equal(Self, Self) -> Bool
+pub fn WorkerReply::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkerReplyEnvelope {
+  HelloAck(protocol_version~ : ProtocolVersion, app_version~ : String)
+  Reply(id~ : CallId, reply~ : WorkerReply)
+}
+pub fn WorkerReplyEnvelope::equal(Self, Self) -> Bool
+pub fn WorkerReplyEnvelope::not_equal(Self, Self) -> Bool
+pub fn WorkerReplyEnvelope::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkerRequestEnvelope {
+  Hello(protocol_version~ : ProtocolVersion, app_version~ : String)
+  Call(id~ : CallId, request~ : WorkerCallRequest)
+}
+pub fn WorkerRequestEnvelope::equal(Self, Self) -> Bool
+pub fn WorkerRequestEnvelope::not_equal(Self, Self) -> Bool
+pub fn WorkerRequestEnvelope::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct WorkerSearchLimits {
+  // private fields
+}
+pub fn WorkerSearchLimits::WorkerSearchLimits(levels? : Int32, folders? : Int32, files? : Int32) -> Self raise WorkerConfigError
+pub fn WorkerSearchLimits::default() -> Self
+pub fn WorkerSearchLimits::equal(Self, Self) -> Bool
+pub fn WorkerSearchLimits::files(Self) -> Int32
+pub fn WorkerSearchLimits::folders(Self) -> Int32
+pub fn WorkerSearchLimits::levels(Self) -> Int32
+pub fn WorkerSearchLimits::not_equal(Self, Self) -> Bool
+pub fn WorkerSearchLimits::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct WorkerSpec {
+  // private fields
+}
+pub fn WorkerSpec::WorkerSpec(restart_policy? : RestartPolicy, restart_budget? : RestartBudget, call_timeout? : @moon-lander-core.TimeLimit, idle_timeout? : @moon-lander-core.TimeLimit, stop_grace? : @moon-lander-core.TimeLimit, frame_byte_limit? : FrameByteLimit, env_policy? : WorkerEnvPolicy) -> Self
+pub fn WorkerSpec::call_timeout(Self) -> @moon-lander-core.TimeLimit
+pub fn WorkerSpec::default() -> Self
+pub fn WorkerSpec::env_policy(Self) -> WorkerEnvPolicy
+pub fn WorkerSpec::equal(Self, Self) -> Bool
+pub fn WorkerSpec::frame_byte_limit(Self) -> FrameByteLimit
+pub fn WorkerSpec::idle_timeout(Self) -> @moon-lander-core.TimeLimit
+pub fn WorkerSpec::not_equal(Self, Self) -> Bool
+pub fn WorkerSpec::restart_budget(Self) -> RestartBudget
+pub fn WorkerSpec::restart_policy(Self) -> RestartPolicy
+pub fn WorkerSpec::stop_grace(Self) -> @moon-lander-core.TimeLimit
+pub fn WorkerSpec::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct WorkerSupervisor {
+  // private fields
+}
+pub fn WorkerSupervisor::WorkerSupervisor(spec? : WorkerSpec) -> Self
+pub fn WorkerSupervisor::equal(Self, Self) -> Bool
+pub fn WorkerSupervisor::not_equal(Self, Self) -> Bool
+pub fn WorkerSupervisor::queue(Self) -> PriorityCallQueue
+pub fn WorkerSupervisor::restart_timestamps(Self) -> ReadOnlyArray[@app.UnixMillis]
+pub fn WorkerSupervisor::spec(Self) -> WorkerSpec
+pub fn WorkerSupervisor::state(Self) -> SupervisorState
+pub fn WorkerSupervisor::step(Self, SupervisorEvent) -> (Self, ReadOnlyArray[SupervisorAction])
+pub fn WorkerSupervisor::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct WorkspaceCacheKey {
+  workspace_id : @app.WorkspaceId
+  real_root : FolderPath
+  project_extensions : ProjectExtensions
+  classifier_limits_digest : String
+  max_bundle_files : MaxBundleFiles
+  policy_signature : PolicySignature
+}
+pub fn WorkspaceCacheKey::equal(Self, Self) -> Bool
+pub fn WorkspaceCacheKey::hash(Self) -> Int32
+pub fn WorkspaceCacheKey::hash_combine(Self, Hasher) -> Unit
+pub fn WorkspaceCacheKey::not_equal(Self, Self) -> Bool
+pub fn WorkspaceCacheKey::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkspaceRoot {
@@ -1956,4 +2476,11 @@ pub(open) trait VcsBackend {
   fn id(Self) -> @app.BackendId
   fn locate(Self, FolderPath) -> Inquiry[Located?]
   fn observe(Self, FolderPath) -> Inquiry[Observation]
+}
+
+pub(open) trait WorkerCodec {
+  fn encode_request(Self, WorkerRequestEnvelope) -> Bytes raise WorkerCodecError
+  fn decode_request(Self, BytesView) -> WorkerRequestEnvelope raise WorkerCodecError
+  fn encode_reply(Self, WorkerReplyEnvelope) -> Bytes raise WorkerCodecError
+  fn decode_reply(Self, BytesView) -> WorkerReplyEnvelope raise WorkerCodecError
 }
