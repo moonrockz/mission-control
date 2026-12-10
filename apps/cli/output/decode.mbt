@@ -443,70 +443,72 @@ fn[T : @json.FromJson] Fields::decoded(
 }
 
 ///|
-fn Fields::run_kind(self : Fields) -> @app.RunKind raise LineError {
-  match self.text("kind") {
-    "spike" => Spike
-    "campaign" => Campaign
-    "change" => Change
-    "branch" => Branch
-    other =>
-      raise self.fail(
-        "kind",
-        "`\{other}` is not spike, campaign, change or branch",
-      )
+/// A field that a contract union decodes in the wrapper form, such as the kind
+/// of a run.
+fn[T : @json.FromJson] Fields::union(
+  self : Fields,
+  key : String,
+  what : String,
+) -> T raise LineError {
+  guard self.fields.get(key) is Some(json) else {
+    raise self.fail(key, "is missing")
   }
+  self.decoded(key, json, what)
 }
 
 ///|
-fn Fields::run_health(self : Fields) -> @app.RunHealth raise LineError {
-  match self.text("health") {
-    "off_plan" => OffPlan
-    "stuck" => Stuck
-    "drifting" => Drifting
-    "on_plan" => OnPlan
-    "idle" => Idle
-    other =>
-      raise self.fail(
-        "health",
-        "`\{other}` is not off_plan, stuck, drifting, on_plan or idle",
-      )
-  }
-}
-
-///|
-/// The pull request of a run, and whether the server knows the pull requests.
-/// The head of an open pull request is the branch of the run.
+/// The pull request of a run (design REC-2). The head of an open pull request is
+/// the branch of the run (design REC-3), so an open pull request needs a branch.
 fn Fields::run_pull_request(
   self : Fields,
   branch : @app.LineName?,
-) -> (@app.PullRequestState, @app.PullRequest?) raise LineError {
+) -> RunPullRequest raise LineError {
   let key = "pull_request"
-  guard self.fields.get(key) is Some(Object(pr)) else {
-    raise self.fail(key, "is not an object")
+  let forms = "is not \"NotOpen\", {\"Unknown\": reason} or {\"Open\": pull request}"
+  guard self.fields.get(key) is Some(json) else {
+    raise self.fail(key, "is missing")
   }
-  let f : Fields = { record_type: self.record_type, fields: pr, }
-  match f.text("state") {
-    "unknown" => (Unknown(f.text("reason")), None)
-    "none" => (Known(GhCli), None)
-    "open" => {
-      guard branch is Some(head_branch) else {
-        raise self.fail(key, "is open, but the run has no branch")
+  match json {
+    String("NotOpen") => NotOpen
+    Object(cases) => {
+      guard cases.length() == 1 && cases.iter().head() is Some((name, payload)) else {
+        raise self.fail(key, forms)
       }
-      let n = f.int("number")
-      let number = @app.PullRequestNumber(n) catch {
-        _ => raise self.fail(key, "the number \{n} is not 1 or more")
+      match (name, payload) {
+        ("Unknown", String(reason)) => Unknown(reason)
+        ("Unknown", _) =>
+          raise self.fail(key, "has a reason that is not a text")
+        ("Open", Object(pr)) => {
+          guard branch is Some(head_branch) else {
+            raise self.fail(key, "is open, but the run has no branch")
+          }
+          let part = (name : String) => pr.get(name).unwrap_or(Json::null())
+          Open({
+            number: self.decoded(
+              key,
+              part("number"),
+              "a pull request with a number of 1 or more",
+            ),
+            title: self.decoded(
+              key,
+              part("title"),
+              "a pull request with a title",
+            ),
+            draft: self.decoded(
+              key,
+              part("draft"),
+              "a pull request with a draft flag",
+            ),
+            url: self.decoded(key, part("url"), "a pull request with a URL"),
+            head_branch,
+          })
+        }
+        ("Open", _) =>
+          raise self.fail(key, "has an open pull request that is not an object")
+        _ => raise self.fail(key, forms)
       }
-      let pull_request : @app.PullRequest = {
-        number,
-        title: f.text("title"),
-        draft: f.bool("draft"),
-        url: f.text("url"),
-        head_branch,
-      }
-      (Known(GhCli), Some(pull_request))
     }
-    other =>
-      raise self.fail(key, "the state `\{other}` is not unknown, none or open")
+    _ => raise self.fail(key, forms)
   }
 }
 
@@ -537,9 +539,13 @@ fn Fields::delivery_run(self : Fields) -> DeliveryRunRecord raise LineError {
     "last_commit_at",
     self.text("last_commit_at"),
   )
-  let (pull_requests, pull_request) = self.run_pull_request(branch)
-  let kind = self.run_kind()
-  let health = self.run_health()
+  let (pull_requests, pull_request) = self.run_pull_request(branch).facts()
+  let kind : @app.RunKind = self.union(
+    "kind", "\"Spike\", \"Campaign\", \"Change\" or \"Branch\"",
+  )
+  let health : @app.RunHealth = self.union(
+    "health", "\"OffPlan\", \"Stuck\", \"Drifting\", \"OnPlan\" or \"Idle\"",
+  )
   let run = @app.Run(
     name~,
     kind~,
@@ -582,23 +588,9 @@ fn Fields::delivery_parked_run(
     "last_commit_at",
     self.text("last_commit_at"),
   )
-  let reason : @app.ParkedReason = match self.text("reason") {
-    "idle" => Idle
-    "merged" => {
-      let n = self.int("merged_pull_request")
-      Merged(
-        @app.PullRequestNumber(n) catch {
-          _ =>
-            raise self.fail(
-              "merged_pull_request",
-              "the number \{n} is not 1 or more",
-            )
-        },
-      )
-    }
-    other =>
-      raise self.fail("reason", "the reason `\{other}` is not merged or idle")
-  }
+  let reason : @app.ParkedReason = self.union(
+    "reason", "\"Idle\" or {\"Merged\": number}, with a number of 1 or more",
+  )
   let parked = @app.ParkedRun(subject~, last_commit_at~, reason~) catch {
     MergedWithoutBranch(_) =>
       raise self.fail("reason", "a change with no branch cannot be merged")
