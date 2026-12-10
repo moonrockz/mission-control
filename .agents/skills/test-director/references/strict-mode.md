@@ -64,7 +64,7 @@ All rules in `.agents/skills/test-director/references/non-negotiables.md` apply 
 ### 10. Tutorials of the docs site (`mise run test:tutorials`)
 
 - `mise run test` excludes `tests/tutorials-acceptance` because it runs the release build of the `mission-control` command and the tools of the kit tutorials.
-- Run `mise run test:tutorials` whenever you change `docs/tutorials/`, `tests/tutorials-support`, `tests/tutorials-acceptance`, `scripts/test-tutorials.mbtx`, a kit of `kits/`, or the output of a command that a tutorial runs. It runs each chain of tutorials in a new empty folder and compares the output of each command with the tutorial. The rules of a tutorial are in the section [Tutorials](../../../../docs/WRITING_FOR_THE_SITE.md#tutorials) of `docs/WRITING_FOR_THE_SITE.md`.
+- Run `mise run test:tutorials` whenever you change `docs/tutorials/`, `tests/tutorials-support`, `tests/tutorials-acceptance`, `scripts/test-tutorials.mbtx`, a kit of `kits/`, or the output of a command that a tutorial runs. It runs each chain of tutorials in a new empty folder and compares the output of each command with the tutorial. The rules of a tutorial are in the section [Tutorials](../../../../docs/WRITING_FOR_THE_SITE.md#tutorials) of `docs/WRITING_FOR_THE_SITE.md`. CI runs it in the smoke tests on Linux, macOS and Windows, as a step of the job `test-extension-kits`.
 
 ### 11. Declared contracts and formal proofs
 
