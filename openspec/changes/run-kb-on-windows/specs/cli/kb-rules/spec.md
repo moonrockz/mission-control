@@ -1,0 +1,25 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: Rule commands on Windows
+WHERE the command runs on Windows, the command SHALL read the targets and the pack paths of `kb rules list`, `kb rules show`, `kb rules check` and `kb rules test` as paths of Windows, and SHALL read each `kb.use` path of a project file and each fixture path of a pack relative to its file, with `/` or `\` between names.
+
+#### Scenario: Pack path with backslash
+- **WHEN** a user runs `mission-control kb rules check rules\notes.yaml` on Windows in `C:\code`, and the pack has no problem
+- **THEN** the command checks `C:\code\rules\notes.yaml` and exits with 0
+
+#### Scenario: Fixture of a pack on Windows
+- **WHEN** `C:\code\rules\notes.yaml` has a test case with `fixture: fixtures/open-ticket`, and a user runs `mission-control kb rules test rules\notes.yaml` on Windows in `C:\code`
+- **THEN** the command runs the test case on `C:\code\rules\fixtures\open-ticket`
+
+### Requirement: Paths in the output of the rule commands
+The rule commands SHALL name the file of a pack and the folder of a fixture in the text output in the form of the platform, and in a JSONL record with `/` between names on each system.
+
+#### Scenario: Rule list on Windows
+- **WHEN** a user runs `mission-control kb rules list` on Windows in `C:\code`, and the configuration uses `rules/notes.yaml`
+- **THEN** the text output names `rules\notes.yaml` as the source of each rule of the pack, and each JSONL `rule` record of the pack has `"source":"rules/notes.yaml"`
+
+#### Scenario: Test result on Windows
+- **WHEN** a user runs `mission-control kb rules test rules\notes.yaml --format jsonl` on Windows in `C:\code`
+- **THEN** each `test` record has `"pack":"rules/notes.yaml"`, and its `fixture` has `/` between names
