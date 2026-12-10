@@ -95,8 +95,9 @@ such as `.config/mission-control/config.toml` in a repository, and from the root
 The command exits with 0 for success, 1 for a failure and 2 for a usage error,
 such as an unknown command. `--help` after any command prints its options.
 
-On Windows, the `kb` and `config` commands stop with a message: they read paths
-with `/` between names only. All other commands work.
+Each command runs on Linux, macOS and Windows. On Windows, the `kb` commands read
+a path with a drive, `\` or `/`; see
+[On Windows](../../docs/guides/validate-knowledge.md#on-windows).
 
 Install a native binary from a GitHub release:
 

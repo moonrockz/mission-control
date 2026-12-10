@@ -20,6 +20,46 @@ pub(all) suberror FolderPathError {
   /// UNC path, a device path (`\\.\C:\a`) and a text with three leading
   /// separators.
   RelativePath(String)
+  /// Windows: a drive with no separator after it (`C:a`). Windows reads it from
+  /// the current folder of the drive, which a path text cannot say. Only
+  /// `resolve` raises it; the constructor raises `RelativePath`.
+  DriveRelative(String)
+}
+
+///|
+/// Where the names of a folder path start.
+#derive(Eq, Debug)
+pub(all) enum FolderVolume {
+  /// The root `/` of Linux and macOS.
+  Slash
+  /// A drive of Windows, such as `C:\`. The letter is in upper case.
+  Drive(Char)
+  /// A network share of Windows, `\\server\share`.
+  Share(server~ : String, share~ : String)
+}
+
+///|
+/// The volume of the path: the root `/`, a drive or a share.
+pub fn FolderPath::volume(self : FolderPath) -> FolderVolume {
+  match self.platform {
+    MacOs | Linux => Slash
+    Windows =>
+      match self.root.iter().collect() {
+        [letter, ':', ..] => Drive(letter.to_ascii_uppercase())
+        _ =>
+          match split_names(self.root.iter(), Windows) {
+            [server, share] => Share(server~, share~)
+            // `FolderPath` makes no other root on Windows.
+            _ => Drive('C')
+          }
+      }
+  }
+}
+
+///|
+/// The folder names after the root. A name has no separator.
+pub fn FolderPath::names(self : FolderPath) -> ReadOnlyArray[String] {
+  ReadOnlyArray::from_array(self.names.copy())
 }
 
 ///|
@@ -256,7 +296,7 @@ pub fn FolderPath::resolve(
       // `C:a` is the folder `a` on the current folder of the drive `C`, which
       // a path text cannot say. Refuse it.
       if platform == Windows && has_drive_prefix(text) {
-        raise RelativePath(text)
+        raise DriveRelative(text)
       } else {
         {
           platform,

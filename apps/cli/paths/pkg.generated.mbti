@@ -1,0 +1,49 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-cli/paths"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-server/core",
+  "moonrockz/okf",
+  "moonrockz/okf/provider",
+}
+
+// Values
+pub fn machine_layout(@core.Platform) -> @provider.MachineLayout
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror PathRefused {
+  DriveRelative(String)
+  NetworkPath(String)
+  NotAPath(String)
+  BackslashInName(String)
+}
+pub fn PathRefused::equal(Self, Self) -> Bool
+pub fn PathRefused::message(Self) -> String
+pub fn PathRefused::not_equal(Self, Self) -> Bool
+pub fn PathRefused::to_repr(Self) -> @debug.Repr
+
+// Types and methods
+pub struct RunPaths {
+  working : @core.FolderPath
+}
+pub fn RunPaths::RunPaths(String, @core.Platform) -> Self raise PathRefused
+pub fn RunPaths::absolute_label(Self, @core.FolderPath) -> String
+pub fn RunPaths::folder_of(Self, @okf.StoreDir) -> @core.FolderPath
+pub fn RunPaths::label(Self, @core.FolderPath) -> String
+pub fn RunPaths::label_folders(Self, String) -> (@core.FolderPath, @core.FolderPath?)
+pub fn RunPaths::layout(Self) -> @provider.MachineLayout
+pub fn RunPaths::limit_message(Self, @core.FolderPath) -> String
+pub fn RunPaths::over_limit(Self, @core.FolderPath) -> Bool
+pub fn RunPaths::platform(Self) -> @core.Platform
+pub fn RunPaths::resolve(Self, String) -> @core.FolderPath raise PathRefused
+pub fn RunPaths::resolve_in_file(Self, String, @core.FolderPath) -> @core.FolderPath raise PathRefused
+pub fn RunPaths::shown(Self, @core.FolderPath) -> String
+pub fn RunPaths::store_dir(Self, @core.FolderPath) -> @okf.StoreDir raise PathRefused
+pub fn RunPaths::working(Self) -> @core.FolderPath
+pub fn RunPaths::written(Self, @core.FolderPath) -> String
+
+// Type aliases
+
+// Traits

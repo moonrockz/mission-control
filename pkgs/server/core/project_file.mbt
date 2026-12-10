@@ -352,7 +352,7 @@ fn parse_saved_folder(
   place : String,
 ) -> FolderPath raise ProjectFileError {
   FolderPath::FolderPath(path, platform) catch {
-    EmptyPath | RelativePath(_) =>
+    EmptyPath | RelativePath(_) | DriveRelative(_) =>
       raise Damaged("\{place}: \"\{path}\" is not an absolute path")
   }
 }

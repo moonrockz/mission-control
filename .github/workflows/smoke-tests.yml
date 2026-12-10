@@ -72,6 +72,16 @@ jobs:
         if: ${{ !cancelled() }}
         run: moon test apps/cli/archives --deny-warn --target wasm
 
+      # The file system stores read the entries of each system: dot names, entries that the
+      # store cannot read, and junctions of Windows.
+      - name: Test the file system stores of moonrockz/okf
+        if: ${{ !cancelled() }}
+        run: moon test pkgs/okf/fs --deny-warn --target native
+
+      - name: Test the file system stores of moonrockz/okf with the wasm build
+        if: ${{ !cancelled() }}
+        run: moon test pkgs/okf/fs --deny-warn --target wasm
+
       - name: Test workspace comment files, path spelling and links
         if: ${{ !cancelled() }}
         run: moon test pkgs/server/comments_wbtest.mbt --deny-warn --target native

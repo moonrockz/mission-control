@@ -18,7 +18,7 @@ Feature: Extensions of a run of the command
     Then the command reads the file "/w/extensions/team-notes.wasm" 0 times
     And the host loads 0 modules
     And the extension "team-notes" is unavailable because "the user configuration does not have the permit `extensions.project"
-    And the reason of "team-notes" names "/w/mission-control.toml"
+    And the reason of "team-notes" names "the file `mission-control.toml` of a project"
 
   Scenario: Permit of the user file
     Given the configuration file "/home/ana/.config/mission-control/mission-control.toml":
