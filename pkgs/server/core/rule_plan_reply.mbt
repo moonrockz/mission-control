@@ -23,6 +23,13 @@ pub let default_max_rego_test_steps : Int64 = 10_000_000L
 pub let default_max_reply_bytes : Int64 = 8_388_608L
 
 ///|
+/// Default maximum extension loads of the tests of the rule packs during one
+/// `read_rule_plan` request (RUN-8). One load is one extension for one test case.
+/// The number is a guess: no measurement of a request with many extension test
+/// cases exists.
+pub let default_max_extension_loads : Int32 = 32
+
+///|
 /// Which field of `RulePlanLimits` violated its domain constraint.
 #derive(Eq, Debug)
 pub(all) enum RulePlanLimitField {
@@ -60,6 +67,7 @@ pub struct RulePlanLimits {
   priv max_fixture_bytes : Int64
   priv max_rego_test_steps : Int64
   priv max_reply_bytes : Int64
+  priv max_extension_loads : Int32
 }
 
 ///|
@@ -76,6 +84,7 @@ pub fn RulePlanLimits::RulePlanLimits(
   max_fixture_bytes~ : Int64 = default_max_fixture_bytes,
   max_rego_test_steps~ : Int64 = default_max_rego_test_steps,
   max_reply_bytes~ : Int64 = default_max_reply_bytes,
+  max_extension_loads~ : Int32 = default_max_extension_loads,
 ) -> RulePlanLimits raise RulePlanLimitsError {
   if max_fixture_files < 0 {
     raise NegativeLimit(
@@ -97,6 +106,7 @@ pub fn RulePlanLimits::RulePlanLimits(
     max_fixture_bytes,
     max_rego_test_steps,
     max_reply_bytes,
+    max_extension_loads,
   }
 }
 
@@ -108,6 +118,7 @@ pub fn RulePlanLimits::default() -> RulePlanLimits {
     max_fixture_bytes: default_max_fixture_bytes,
     max_rego_test_steps: default_max_rego_test_steps,
     max_reply_bytes: default_max_reply_bytes,
+    max_extension_loads: default_max_extension_loads,
   }
 }
 
@@ -159,6 +170,13 @@ pub fn RulePlanLimits::max_rego_test_steps(self : RulePlanLimits) -> Int64 {
 /// Returns the maximum encoded JSON byte length of a `read_rule_plan` reply.
 pub fn RulePlanLimits::max_reply_bytes(self : RulePlanLimits) -> Int64 {
   self.max_reply_bytes
+}
+
+///|
+/// Returns the maximum extension loads of the tests of the rule packs during one
+/// `read_rule_plan` request (RUN-8).
+pub fn RulePlanLimits::max_extension_loads(self : RulePlanLimits) -> Int32 {
+  self.max_extension_loads
 }
 
 ///|
@@ -2241,6 +2259,9 @@ pub struct RulePlanEvalOptions {
   classifier_limits : @packs.RegoClassifierLimits
   limits : RulePlanLimits
   clock : &@okf.Clock
+  /// The extensions of the test cases of the rule packs (RUN-7). The shell gives the
+  /// source of the extensions that it read for the request.
+  test_extensions : @packs.ExtensionSource
 }
 
 ///|
@@ -2253,8 +2274,16 @@ pub fn RulePlanEvalOptions::RulePlanEvalOptions(
   clock~ : &@okf.Clock = @okf.FixedClock(
     @okf.Instant::parse("2026-01-01T00:00:00Z").unwrap(),
   ),
+  test_extensions~ : @packs.ExtensionSource = @packs.ExtensionSource::none(),
 ) -> RulePlanEvalOptions {
-  { lexicon, precomputed_views, classifier_limits, limits, clock, }
+  {
+    lexicon,
+    precomputed_views,
+    classifier_limits,
+    limits,
+    clock,
+    test_extensions,
+  }
 }
 
 ///|

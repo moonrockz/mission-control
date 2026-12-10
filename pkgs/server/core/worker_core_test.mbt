@@ -496,3 +496,19 @@ test "workspace-affinity routing and interactive priority queue" {
   )
   assert_eq(@core.priority_for_op(ListWorkspaceIntent), Batch)
 }
+
+///|
+test "JSON codec round-trips the limit of the extension loads of a call" {
+  let codec = @core.JsonWorkerCodec()
+  let request = {
+    ..sample_call_request(),
+    rule_plan_limits: try! @core.RulePlanLimits(max_extension_loads=5),
+  }
+  let call_env : @core.WorkerRequestEnvelope = Call(id=cid(9L), request~)
+  let json = @core.worker_request_to_json(call_env).stringify()
+  assert_true(json.contains("\"max_extension_loads\":5"), msg=json)
+  let decoded = try! codec.decode_request(
+    (try! codec.encode_request(call_env))[:],
+  )
+  assert_eq(decoded, call_env)
+}

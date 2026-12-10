@@ -82,6 +82,8 @@ pub let default_gate_specs : ReadOnlyArray[GateSpec]
 
 pub fn default_intent_adapters() -> Array[&@intent.IntentAdapter]
 
+pub let default_max_extension_loads : Int32
+
 pub let default_max_fixture_bytes : Int64
 
 pub let default_max_fixture_files : Int32
@@ -2102,8 +2104,9 @@ pub struct RulePlanEvalOptions {
   classifier_limits : @packs.RegoClassifierLimits
   limits : RulePlanLimits
   clock : &@okf.Clock
+  test_extensions : @packs.ExtensionSource
 }
-pub fn RulePlanEvalOptions::RulePlanEvalOptions(lexicon? : @ears.Lexicon, precomputed_views? : Map[String, (@text.DocumentText, @view.ResourceView)], classifier_limits? : @packs.RegoClassifierLimits, limits? : RulePlanLimits, clock? : &@okf.Clock) -> Self
+pub fn RulePlanEvalOptions::RulePlanEvalOptions(lexicon? : @ears.Lexicon, precomputed_views? : Map[String, (@text.DocumentText, @view.ResourceView)], classifier_limits? : @packs.RegoClassifierLimits, limits? : RulePlanLimits, clock? : &@okf.Clock, test_extensions? : @packs.ExtensionSource) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum RulePlanLimitField {
@@ -2120,9 +2123,10 @@ pub fn RulePlanLimitField::to_repr(Self) -> @debug.Repr
 pub struct RulePlanLimits {
   // private fields
 }
-pub fn RulePlanLimits::RulePlanLimits(max_fixture_files? : Int32, max_fixture_bytes? : Int64, max_rego_test_steps? : Int64, max_reply_bytes? : Int64) -> Self raise RulePlanLimitsError
+pub fn RulePlanLimits::RulePlanLimits(max_fixture_files? : Int32, max_fixture_bytes? : Int64, max_rego_test_steps? : Int64, max_reply_bytes? : Int64, max_extension_loads? : Int32) -> Self raise RulePlanLimitsError
 pub fn RulePlanLimits::default() -> Self
 pub fn RulePlanLimits::equal(Self, Self) -> Bool
+pub fn RulePlanLimits::max_extension_loads(Self) -> Int32
 pub fn RulePlanLimits::max_fixture_bytes(Self) -> Int64
 pub fn RulePlanLimits::max_fixture_files(Self) -> Int32
 pub fn RulePlanLimits::max_rego_test_steps(Self) -> Int64
