@@ -1,0 +1,252 @@
+// Built-in read-only Mission Control intrinsic vocabulary (`mc:` at
+// `<urn:mc:vocab#>`) aligned with Dublin Core Terms (`dcterms:`) (design VOC-1).
+//
+// Loaded into the Data Dictionary as named graph `urn:mc:dict:intrinsic` with
+// `DictionaryGraphOrigin::Intrinsic`. Workspace RDF files can subclass or
+// reference `mc:` terms without duplicating or overwriting them.
+
+///|
+/// Named graph IRI of the built-in read-only intrinsic vocabulary.
+pub let intrinsic_graph_id : String = "urn:mc:dict:intrinsic"
+
+///|
+/// Namespace IRI for built-in Mission Control vocabulary terms.
+pub let intrinsic_vocab_ns : String = "urn:mc:vocab#"
+
+///|
+/// Dublin Core Terms namespace IRI.
+pub let dcterms_ns : String = "http://purl.org/dc/terms/"
+
+///|
+/// Embedded Turtle source of the built-in Mission Control `mc:` vocabulary.
+pub let intrinsic_vocabulary_turtle : String =
+  #|@prefix mc: <urn:mc:vocab#> .
+  #|@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+  #|@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+  #|@prefix dcterms: <http://purl.org/dc/terms/> .
+  #|
+  #|mc:Resource a rdfs:Class ;
+  #|  rdfs:label "Resource" ;
+  #|  rdfs:comment "A documented resource managed inside a Mission Control workspace." .
+  #|
+  #|mc:KnowledgeBundle a rdfs:Class ;
+  #|  rdfs:subClassOf mc:Resource ;
+  #|  rdfs:label "Knowledge Bundle" ;
+  #|  rdfs:comment "An OKF knowledge bundle containing Markdown concepts, indices, and optional RDF vocabularies." .
+  #|
+  #|mc:Product a rdfs:Class ;
+  #|  rdfs:subClassOf mc:Resource ;
+  #|  rdfs:label "Product" ;
+  #|  rdfs:comment "A declared product governed by a charter, optional requirements, and components." .
+  #|
+  #|mc:ProductSuite a rdfs:Class ;
+  #|  rdfs:subClassOf mc:Product ;
+  #|  rdfs:label "Product Suite" ;
+  #|  rdfs:comment "A declared product suite grouping one or more member products under a shared charter." .
+  #|
+  #|mc:Component a rdfs:Class ;
+  #|  rdfs:subClassOf mc:Resource ;
+  #|  rdfs:label "Component" ;
+  #|  rdfs:comment "A buildable or deployable part of a product such as a service, library, CLI, or UI." .
+  #|
+  #|mc:Charter a rdfs:Class ;
+  #|  rdfs:subClassOf mc:Resource ;
+  #|  rdfs:label "Charter" ;
+  #|  rdfs:comment "A statement of purpose defining why a product or component exists, who it serves, and what it does not do." .
+  #|
+  #|mc:RequirementsDocument a rdfs:Class ;
+  #|  rdfs:subClassOf mc:Resource ;
+  #|  rdfs:label "Requirements Document" ;
+  #|  rdfs:comment "A versioned or dated document recording requirements for a product, suite, or component." .
+  #|
+  #|mc:Connection a rdfs:Class ;
+  #|  rdfs:subClassOf mc:Resource ;
+  #|  rdfs:label "Connection" ;
+  #|  rdfs:comment "A typed dependency or runtime interaction between products or components." .
+  #|
+  #|mc:version a rdf:Property ;
+  #|  rdfs:label "Version" ;
+  #|  rdfs:comment "Version label of a product, suite, component, or requirements document." .
+  #|
+  #|mc:versioningStrategy a rdf:Property ;
+  #|  rdfs:label "Versioning Strategy" ;
+  #|  rdfs:comment "Versioning scheme such as semver, calver, date, or a team-defined strategy." .
+  #|
+  #|mc:lifecycle a rdf:Property ;
+  #|  rdfs:label "Lifecycle" ;
+  #|  rdfs:comment "Lifecycle stage of a product, suite, or component such as experimental, active, or deprecated." .
+  #|
+  #|mc:owner a rdf:Property ;
+  #|  rdfs:subPropertyOf dcterms:creator ;
+  #|  rdfs:label "Owner" ;
+  #|  rdfs:comment "Team or person accountable for a product, suite, or component." .
+  #|
+  #|mc:repository a rdf:Property ;
+  #|  rdfs:subPropertyOf dcterms:source ;
+  #|  rdfs:label "Repository" ;
+  #|  rdfs:comment "Source code repository URL associated with a product or component." .
+  #|
+  #|mc:componentKind a rdf:Property ;
+  #|  rdfs:subPropertyOf dcterms:type ;
+  #|  rdfs:label "Component Kind" ;
+  #|  rdfs:comment "Architectural kind of a component such as service, library, cli, or ui." .
+  #|
+  #|mc:date a rdf:Property ;
+  #|  rdfs:subPropertyOf dcterms:date ;
+  #|  rdfs:label "Date" ;
+  #|  rdfs:comment "ISO date (YYYY-MM-DD or YYYY-MM) associated with a requirements document." .
+  #|
+  #|mc:hasCharter a rdf:Property ;
+  #|  rdfs:label "Has Charter" ;
+  #|  rdfs:comment "Relates a product, suite, or component to its charter." .
+  #|
+  #|mc:partOfProduct a rdf:Property ;
+  #|  rdfs:subPropertyOf dcterms:isPartOf ;
+  #|  rdfs:label "Part Of Product" ;
+  #|  rdfs:comment "Relates a component or requirements document to its owning product." .
+  #|
+  #|mc:partOfSuite a rdf:Property ;
+  #|  rdfs:subPropertyOf dcterms:isPartOf ;
+  #|  rdfs:label "Part Of Suite" ;
+  #|  rdfs:comment "Relates a product to its parent product suite." .
+  #|
+  #|mc:hasMemberProduct a rdf:Property ;
+  #|  rdfs:subPropertyOf dcterms:hasPart ;
+  #|  rdfs:label "Has Member Product" ;
+  #|  rdfs:comment "Relates a product suite to a member product." .
+  #|
+  #|mc:hasRequirements a rdf:Property ;
+  #|  rdfs:subPropertyOf dcterms:references ;
+  #|  rdfs:label "Has Requirements" ;
+  #|  rdfs:comment "Relates a product, suite, or component to a requirements document." .
+  #|
+  #|mc:dependsOn a rdf:Property ;
+  #|  rdfs:subPropertyOf dcterms:requires ;
+  #|  rdfs:label "Depends On" ;
+  #|  rdfs:comment "Relates a product or component to another product or component it depends on." .
+  #|
+  #|mc:hasConnection a rdf:Property ;
+  #|  rdfs:subPropertyOf dcterms:relation ;
+  #|  rdfs:label "Has Connection" ;
+  #|  rdfs:comment "Relates a product or component to a typed connection." .
+  #|
+  #|mc:connectionTarget a rdf:Property ;
+  #|  rdfs:subPropertyOf dcterms:references ;
+  #|  rdfs:label "Connection Target" ;
+  #|  rdfs:comment "Target product or component of a typed connection." .
+  #|
+  #|mc:connectionRelation a rdf:Property ;
+  #|  rdfs:subPropertyOf dcterms:type ;
+  #|  rdfs:label "Connection Relation" ;
+  #|  rdfs:comment "Verb describing the relationship of a typed connection." .
+  #|
+  #|mc:connectionProtocol a rdf:Property ;
+  #|  rdfs:label "Connection Protocol" ;
+  #|  rdfs:comment "Transport or wire protocol used by a typed connection." .
+  #|
+
+///|
+/// Prefix bindings used for Turtle and JSON-LD rendering across the Data
+/// Dictionary, including `mc:`, `dcterms:`, and `local:`.
+pub fn dictionary_prefixes() -> Array[(String, @rdf.Iri)] {
+  let base = @rdf.standard_prefixes()
+  let add_prefix = (prefix : String, iri_text : String) => {
+    if !base.iter().any(p => p.0 == prefix) {
+      match (Some(@rdf.Iri(iri_text)) catch { _ => None }) {
+        Some(iri) => base.push((prefix, iri))
+        None => ()
+      }
+    }
+  }
+  add_prefix("mc", intrinsic_vocab_ns)
+  add_prefix("dcterms", dcterms_ns)
+  add_prefix("local", "https://mission-control.local/dict/")
+  base
+}
+
+///|
+/// Parses the embedded `mc:` vocabulary Turtle into a named-graph RDF dataset
+/// and projects all intrinsic `VocabularyTerm` items.
+pub fn intrinsic_vocabulary_terms() -> ReadOnlyArray[@rdf.VocabularyTerm] {
+  let parsed = @rdf.parse_turtle(intrinsic_vocabulary_turtle) catch {
+    err =>
+      abort(
+        "embedded intrinsic vocabulary Turtle is invalid: \{@debug.to_string(err)}",
+      )
+  }
+  let graph_iri = @rdf.Iri(intrinsic_graph_id) catch {
+    _ => abort("intrinsic_graph_id is a valid IRI")
+  }
+  let graph = @rdf.GraphName::NamedGraph(graph_iri)
+  let quads : Array[@rdf.Quad] = parsed
+    .quads()
+    .iter()
+    .map(q => {
+      @rdf.Quad::Quad(
+        graph~,
+        subject=q.subject(),
+        predicate=q.predicate(),
+        object=q.object(),
+      )
+    })
+    .collect()
+  @rdf.extract_vocabulary_terms(@rdf.Dataset(quads))
+}
+
+///|
+/// Renders the read-only `urn:mc:dict:intrinsic` graph summary and all
+/// intrinsic vocabulary concepts with `origin: Intrinsic`.
+pub fn intrinsic_dictionary_entries() -> (
+  @app.WireDictionaryGraph,
+  Array[@app.WireDictionaryConcept],
+) {
+  let terms = intrinsic_vocabulary_terms()
+  let prefixes = dictionary_prefixes()
+  let concepts : Array[@app.WireDictionaryConcept] = []
+  for term in terms {
+    let triples : Array[@rdf.Triple] = term
+      .to_quads()
+      .iter()
+      .map(q => q.triple())
+      .collect()
+    let ro_triples = ReadOnlyArray::from_array(triples)
+    let turtle = @rdf.serialize_turtle(ro_triples, prefixes~)
+    let jsonld = @rdf.serialize_jsonld(ro_triples, prefixes~)
+    concepts.push({
+      iri: term.iri().as_str(),
+      kind: term_kind_wire(term.kind()),
+      source_graph: None,
+      graph_id: intrinsic_graph_id,
+      graph_name: "Mission Control Intrinsic",
+      origin: Intrinsic,
+      access: ReadOnly,
+      pref_label: term.label(),
+      definition: term.definition(),
+      alt_labels: term.alt_labels(),
+      deprecated: term.deprecated(),
+      broader: ReadOnlyArray::from_array(
+        term.broader().iter().map(i => i.as_str()).collect(),
+      ),
+      narrower: ReadOnlyArray::from_array(
+        term.narrower().iter().map(i => i.as_str()).collect(),
+      ),
+      related: ReadOnlyArray::from_array(
+        term.related().iter().map(i => i.as_str()).collect(),
+      ),
+      constraints: ReadOnlyArray::from_array(
+        term.constraints().iter().map(c => c.summary()).collect(),
+      ),
+      turtle,
+      jsonld,
+    })
+  }
+  let graph : @app.WireDictionaryGraph = {
+    id: intrinsic_graph_id,
+    name: "Mission Control Intrinsic",
+    origin: Intrinsic,
+    access: ReadOnly,
+    origin_path: "built-in:mc",
+    concept_count: concepts.length(),
+  }
+  (graph, concepts)
+}

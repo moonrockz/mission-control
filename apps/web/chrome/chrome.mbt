@@ -96,6 +96,7 @@ pub fn screen(
   perspective_toggle~ : @html.Html,
   perspective_view~ : (@app.Project) -> PerspectiveView,
   home_view~ : @html.Html = @html.nothing,
+  products_view~ : @html.Html = @html.nothing,
   settings_view~ : (SettingsTab) -> @html.Html,
   agents_drawer~ : @html.Html = @html.nothing,
   diagram_overlay~ : @html.Html,
@@ -160,6 +161,7 @@ pub fn screen(
                   perspective_toggle~,
                   perspective_view~,
                   home_view~,
+                  products_view~,
                 ),
               ],
             ),
@@ -1043,6 +1045,7 @@ fn main_area(
   perspective_toggle~ : @html.Html,
   perspective_view~ : (@app.Project) -> PerspectiveView,
   home_view~ : @html.Html,
+  products_view~ : @html.Html,
 ) -> @html.Html {
   // The top bar and the workbench use the same view of the open perspective.
   let view = match model.open_project() {
@@ -1083,6 +1086,7 @@ fn main_area(
       perspective_toggle~,
       perspective_view=view,
       home_view~,
+      products_view~,
     ),
   ])
 }
@@ -1122,14 +1126,17 @@ fn main_content(
     @html.nothing,
   ),
   home_view~ : @html.Html = @html.nothing,
+  products_view~ : @html.Html = @html.nothing,
 ) -> @html.Html {
   // A strip item with a view of its own shows it, also with an open project.
+  // `Products` requires an open project; without one it falls through to the
+  // no-open-project message view ("Select a project").
   if model.strip.perspective(model.delivery_view) is None &&
     !(model.main_surface is ConfigEditorSurface(_)) {
-    return if model.strip is Home {
-      home_view
-    } else {
-      strip_placeholder(model.strip)
+    match model.strip {
+      Home => return home_view
+      Products => if model.open_project() is Some(_) { return products_view }
+      _ => return strip_placeholder(model.strip)
     }
   }
   match (model.open_project(), model.projects) {

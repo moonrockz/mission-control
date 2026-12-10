@@ -168,8 +168,17 @@ or on ARM64.
   tutorial, in the same change or in the integration pull request of its wave
   (see [Guides and tutorials of a change](../../../SOFTWARE_FACTORY.md#guides-and-tutorials-of-a-change)).
 - Files under `.dev/` staged or committed.
-- Documentation, comments, specs or commit messages not written in ASD-STE100
-  Simplified Technical English, or README examples disagreeing with the API.
+- Comments, specs or commit messages not written in ASD-STE100 Simplified
+  Technical English, user-facing docs that drift into bloated AI slop instead of
+  clear, approachable prose (do not force strict ASD-STE100 on user docs when it
+  would sound robotic or restrict great documentation), or README examples
+  disagreeing with the API.
+- A change to visible user-facing UI (`apps/web/`, `apps/desktop*`), CLI
+  commands (`apps/cli/`), or user workflows that omits paired user-documentation
+  updates and refreshed orientation screenshots (or an explicit note explaining
+  why no visible user surface changed). When user docs or visible UI changed,
+  note in the report whether a `user-docs` doc review
+  (`.agents/skills/user-docs/SKILL.md`) is needed.
 - A commit message that is not a Conventional Commit, or contains AI attribution
   or `Co-Authored-By` lines.
 

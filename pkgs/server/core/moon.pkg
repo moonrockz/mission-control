@@ -6,6 +6,7 @@ import {
   "moonrockz/okf/markdown",
   "moonrockz/okf/openspec",
   "moonrockz/okf/packs",
+  "moonrockz/okf/product",
   "moonrockz/okf/scoring",
   "moonrockz/rdf",
   "moonrockz/rego",

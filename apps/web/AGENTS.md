@@ -14,6 +14,7 @@ Read only what your task enters:
 | Monorepo workflow, CI scope, OpenSpec rules, and pre-push checks | [../../AGENTS.md](../../AGENTS.md) |
 | Module boundaries, target rules, and ports | [../../docs/guides/product-layout.md](../../docs/guides/product-layout.md) |
 | Server trial runs and user-facing web UI flow | [../../docs/guides/web-ui.md](../../docs/guides/web-ui.md) |
+| Updating user-facing docs, capturing UI screenshots, or running a doc review after a visible UI change | [../../.agents/skills/user-docs/SKILL.md](../../.agents/skills/user-docs/SKILL.md) and [../../docs/WRITING_FOR_THE_SITE.md](../../docs/WRITING_FOR_THE_SITE.md) |
 | Web UI bundle contract and runtime page attributes | [README.md](README.md) |
 | Diff review before opening a pull request | [../../.agents/skills/code-review/SKILL.md](../../.agents/skills/code-review/SKILL.md) |
 
@@ -34,7 +35,8 @@ Keep dependencies strictly downward (higher layers may import lower layers; sibl
 | 4 | `apps/web/review` | Live OpenSpec and mockup `Review` reading packet (`Structured`, `Preview`, `Source`, Concept Peek) | Pure — zero `extern "js"` |
 | 4 | `apps/web/knowledge` | Live and mockup `Knowledge` perspective (Data Dictionary, Prose Term Audit, Knowledge Base) | Pure — zero `extern "js"` |
 | 4 | `apps/web/home` | The `Today` view of Home: the four numbers, the table `Work in flight`, and the panels `Action items` and `Recent` from `@state.Model::today` | Pure — zero `extern "js"` |
-| 4 | `apps/web/settings` | Full-page `Settings` overlay (Workflow presets, Workflow Studio host container, Appearance & Branding, Mounts) | Pure — zero `extern "js"` |
+| 4 | `apps/web/products` | The `Products` strip view: pure Mermaid Landscape and Component interaction graph builders, product/suite/standalone-component detail canvas, and accessible `Connections` tables | Pure — zero `extern "js"` |
+| 4 | `apps/web/settings` | Full-page `Settings` overlay (Workflow presets, Workflow Studio host container, Appearance & Branding, Data Dictionary, Mounts) | Pure — zero `extern "js"` |
 | 4 | `apps/web/chrome` | Top bar, workspace pill, left strip, the list column of each strip item in the primary sidebar, mobile sheet, command palette, Add Project / Confirm Stop / Reconnect dialogs, floating gate inspector, status bar, ended/stopped screens | Pure — zero `extern "js"` |
 | 5 | `apps/web/connection` | Sole owner of `@signalr`, `@proton_client`, `@proton_contract`, `@proton_rabbita`, and `@http` | Imperative transport boundary |
 | 5 | `apps/web/browser` | Sole owner of browser DOM `extern "js"` adapters: startup marks (`read_page_icon_href`), `localStorage`, focus/scroll, clipboard, diagram pan/fullscreen/tab host, vertical splitter drag, keyboard shortcuts, CodeMirror Studio host, file picker, token redemption, navigation | Imperative browser boundary |
@@ -54,6 +56,14 @@ Keep dependencies strictly downward (higher layers may import lower layers; sibl
 - **Static CSS assets:** Edit global page rules in `apps/web/theme/styles/page.css` and run `mise run web:assets` to update `apps/web/theme/page_css.generated.mbt` (composed into `@theme.page_styles` in `apps/web/theme/styles.mbt`). Never edit `*.generated.mbt` files by hand.
 - **Brand emblem fallback:** Default Moonrockz branding uses the server `<link rel="icon">` URL captured once at startup (`Model.default_icon_url`) and falls back to `@assets.moonrockz_emblem()` (never plain `"MC"` text).
 - **Theme contrast invariant:** All theme tokens live in `apps/web/theme`. Every foreground/background pair across `Moonrockz`, `Minimal`, and `WarmEditorial` in both `Light` and `Dark` modes must maintain WCAG AA contrast `>= 4.5:1`, verified by `SchemeTokens::min_required_contrast()` in `apps/web/theme/theme_test.mbt` and `tests/web-laws/`.
+
+## Documentation and screenshot parity
+
+When a change under `apps/web/` adds or alters visible screens, navigation, labels, controls, dialogs, drawers, keyboard shortcuts, or theme defaults:
+
+- Update the matching user guides (`docs/guides/web-ui.md`, and `docs/guides/desktop.md` when desktop window behavior also changes) in the same change.
+- Refresh affected UI orientation screenshots in `site/assets/screenshots/` (and add screenshots for new major screens) using a neutral sample workspace so readers see the current interface.
+- Follow [../../.agents/skills/user-docs/SKILL.md](../../.agents/skills/user-docs/SKILL.md) (and run a `user-docs` doc review plus `mise run checks -- draft user-docs-quality` and `mise run build:site -- --main && mise run check:site`) before opening a pull request. If a UI change is purely internal with no visible user impact, note that explicitly in the pull request.
 
 ## Commands
 

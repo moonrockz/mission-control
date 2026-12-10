@@ -709,7 +709,7 @@ test "the lines of the run list command" {
   inspect(
     text(open),
     content=(
-      #|{"v":"0.1.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"extensions-wave-a","kind":"campaign","health":"off_plan","branch":"campaign/extensions-wave-a","tasks":[{"change":"add-a","ticked":4,"total":100},{"change":"add-b","ticked":3,"total":28}],"size":{"commits":12,"requirement_lines":400,"delivery_lines":900,"commits_after_delivery":6,"requirement_lines_after_delivery":237},"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":{"state":"open","number":121,"title":"Extensions wave A","draft":true,"url":"https://github.com/acme/payments/pull/121"}}}
+      #|{"v":"0.1.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"extensions-wave-a","kind":"Campaign","health":"OffPlan","branch":"campaign/extensions-wave-a","tasks":[{"change":"add-a","ticked":4,"total":100},{"change":"add-b","ticked":3,"total":28}],"size":{"commits":12,"requirement_lines":400,"delivery_lines":900,"commits_after_delivery":6,"requirement_lines_after_delivery":237},"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":{"Open":{"number":121,"title":"Extensions wave A","draft":true,"url":"https://github.com/acme/payments/pull/121"}}}}
     ),
   )
   let change : @output.Record = DeliveryRun({
@@ -735,7 +735,7 @@ test "the lines of the run list command" {
   inspect(
     text(change),
     content=(
-      #|{"v":"0.1.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"add-factory-situation-ledger","kind":"change","health":"stuck","tasks":[{"change":"add-factory-situation-ledger","ticked":13,"total":13}],"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":{"state":"unknown","reason":"gh is not installed"}}}
+      #|{"v":"0.1.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"add-factory-situation-ledger","kind":"Change","health":"Stuck","tasks":[{"change":"add-factory-situation-ledger","ticked":13,"total":13}],"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":{"Unknown":"gh is not installed"}}}
     ),
   )
   let none : @output.Record = DeliveryRun({
@@ -743,10 +743,78 @@ test "the lines of the run list command" {
     run: campaign_run(pull_request=false),
     pull_requests: Known(GhCli),
   })
+  inspect(
+    text(none),
+    content=(
+      #|{"v":"0.1.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"extensions-wave-a","kind":"Campaign","health":"OffPlan","branch":"campaign/extensions-wave-a","tasks":[{"change":"add-a","ticked":4,"total":100},{"change":"add-b","ticked":3,"total":28}],"size":{"commits":12,"requirement_lines":400,"delivery_lines":900,"commits_after_delivery":6,"requirement_lines_after_delivery":237},"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":"NotOpen"}}
+    ),
+  )
   for record in [open, change, none] {
     assert_eq(@output.Line::parse(text(record)).record(), record)
+    assert_false(text(record).contains("head_branch"))
   }
-  assert_true(text(none).contains("\"pull_request\":{\"state\":\"none\"}"))
+}
+
+///|
+test "the record of a run with unknown pull requests gives no open pull request" {
+  // The reply cannot give this value, but the record type can hold it. The
+  // reason has precedence, and the pull request of the run is not written.
+  let record : @output.Record = DeliveryRun({
+    project: project_id(),
+    run: campaign_run(pull_request=true),
+    pull_requests: Unknown("gh is not installed"),
+  })
+  let text = @output.Line(record).to_text()
+  assert_true(
+    text.contains("\"pull_request\":{\"Unknown\":\"gh is not installed\"}"),
+  )
+  assert_false(text.contains("Open"))
+  assert_false(text.contains("\"number\""))
+  assert_eq(
+    @output.Line::parse(text).record(),
+    DeliveryRun({
+      project: project_id(),
+      run: campaign_run(pull_request=false),
+      pull_requests: Unknown("gh is not installed"),
+    }),
+  )
+}
+
+///|
+test "the lines of the parked runs of the run list command" {
+  let text = record => @output.Line(record).to_text()
+  let merged : @output.Record = DeliveryParkedRun({
+    project: project_id(),
+    parked: @app.ParkedRun(
+      subject=Branch(@app.LineName("feat/old")),
+      last_commit_at=@app.UnixMillis(1795773600000L),
+      reason=Merged(@app.PullRequestNumber(96)),
+    ),
+  })
+  inspect(
+    text(merged),
+    content=(
+      #|{"v":"0.1.0","delivery.parked_run":{"project":"urn:mc:proj:docs-01234567","name":"feat/old","branch":"feat/old","last_commit_at":"2026-11-27T10:00:00.000Z","reason":{"Merged":96}}}
+    ),
+  )
+  let idle : @output.Record = DeliveryParkedRun({
+    project: project_id(),
+    parked: @app.ParkedRun(
+      subject=BaseChange(@app.ChangeName("add-docx-format-adapter")),
+      last_commit_at=@app.UnixMillis(1795600800000L),
+      reason=Idle,
+    ),
+  })
+  inspect(
+    text(idle),
+    content=(
+      #|{"v":"0.1.0","delivery.parked_run":{"project":"urn:mc:proj:docs-01234567","name":"add-docx-format-adapter","last_commit_at":"2026-11-25T10:00:00.000Z","reason":"Idle"}}
+    ),
+  )
+  for record in [merged, idle] {
+    assert_eq(@output.Line::parse(text(record)).record(), record)
+    assert_false(text(record).contains("merged_pull_request"))
+  }
 }
 
 ///|
@@ -761,33 +829,149 @@ test "the record key of a run is delivery.run, which is not reserved" {
 }
 
 ///|
+/// The union fields of a `delivery.run` line, and its branch and size, as JSON
+/// text. `branch` and `size` are empty or start with a comma.
+fn run_fields(
+  kind~ : String,
+  health~ : String,
+  branch~ : String,
+  size~ : String,
+  pull_request~ : String,
+) -> String {
+  "\"kind\":\{kind},\"health\":\{health}\{branch}\{size},\"pull_request\":\{pull_request}"
+}
+
+///|
 test "a delivery.run line with a value that breaks a rule is refused" {
   let base = "\"project\":\"urn:mc:proj:a-01234567\",\"name\":\"a\",\"tasks\":[],\"last_commit_at\":\"2025-12-03T10:11:12Z\""
+  let size = "\"size\":{\"commits\":0,\"requirement_lines\":0,\"delivery_lines\":0,\"commits_after_delivery\":0,\"requirement_lines_after_delivery\":0}"
+  let open = "{\"Open\":{\"number\":1,\"title\":\"t\",\"draft\":false,\"url\":\"u\"}}"
+  // Each line has the new form in each field except the field of its case.
+  let branch = ",\"branch\":\"a\""
+  let with_size = ",\{size}"
   for
     item in [
       (
-        "\"kind\":\"wave\",\"health\":\"idle\",\"branch\":\"a\",\"size\":{\"commits\":0,\"requirement_lines\":0,\"delivery_lines\":0,\"commits_after_delivery\":0,\"requirement_lines_after_delivery\":0},\"pull_request\":{\"state\":\"none\"}",
+        run_fields(
+          kind="\"wave\"",
+          health="\"Idle\"",
+          branch~,
+          size=with_size,
+          pull_request="\"NotOpen\"",
+        ),
         "kind",
       ),
       (
-        "\"kind\":\"branch\",\"health\":\"late\",\"branch\":\"a\",\"size\":{\"commits\":0,\"requirement_lines\":0,\"delivery_lines\":0,\"commits_after_delivery\":0,\"requirement_lines_after_delivery\":0},\"pull_request\":{\"state\":\"none\"}",
+        run_fields(
+          kind="\"campaign\"",
+          health="\"Idle\"",
+          branch~,
+          size=with_size,
+          pull_request="\"NotOpen\"",
+        ),
+        "kind",
+      ),
+      (
+        run_fields(
+          kind="\"Branch\"",
+          health="\"late\"",
+          branch~,
+          size=with_size,
+          pull_request="\"NotOpen\"",
+        ),
         "health",
       ),
       (
-        "\"kind\":\"branch\",\"health\":\"idle\",\"branch\":\"a\",\"size\":{\"commits\":-1,\"requirement_lines\":0,\"delivery_lines\":0,\"commits_after_delivery\":0,\"requirement_lines_after_delivery\":0},\"pull_request\":{\"state\":\"none\"}",
+        run_fields(
+          kind="\"Branch\"",
+          health="\"off_plan\"",
+          branch~,
+          size=with_size,
+          pull_request="\"NotOpen\"",
+        ),
+        "health",
+      ),
+      (
+        run_fields(
+          kind="\"Branch\"",
+          health="\"Idle\"",
+          branch~,
+          size=with_size.replace(old="\"commits\":0", new="\"commits\":-1"),
+          pull_request="\"NotOpen\"",
+        ),
         "size",
       ),
       (
-        "\"kind\":\"branch\",\"health\":\"idle\",\"branch\":\"a\",\"size\":{\"commits\":0,\"requirement_lines\":0,\"delivery_lines\":0,\"commits_after_delivery\":0,\"requirement_lines_after_delivery\":0},\"pull_request\":{\"state\":\"merged\"}",
+        run_fields(
+          kind="\"Branch\"",
+          health="\"Idle\"",
+          branch~,
+          size=with_size,
+          pull_request="{\"state\":\"merged\"}",
+        ),
         "pull_request",
       ),
       (
-        "\"kind\":\"branch\",\"health\":\"idle\",\"pull_request\":{\"state\":\"open\",\"number\":1,\"title\":\"t\",\"draft\":false,\"url\":\"u\"}",
+        run_fields(
+          kind="\"Branch\"",
+          health="\"Idle\"",
+          branch~,
+          size=with_size,
+          pull_request="{\"state\":\"none\"}",
+        ),
+        "pull_request",
+      ),
+      (
+        run_fields(
+          kind="\"Branch\"",
+          health="\"Idle\"",
+          branch~,
+          size=with_size,
+          pull_request="{\"state\":\"open\",\"number\":121,\"title\":\"t\",\"draft\":false,\"url\":\"u\"}",
+        ),
+        "pull_request",
+      ),
+      (
+        run_fields(
+          kind="\"Branch\"",
+          health="\"Idle\"",
+          branch~,
+          size=with_size,
+          pull_request="{\"Unknown\":\"x\",\"Open\":{}}",
+        ),
+        "pull_request",
+      ),
+      // The number of a pull request is an integer.
+      (
+        run_fields(
+          kind="\"Branch\"",
+          health="\"Idle\"",
+          branch~,
+          size=with_size,
+          pull_request="{\"Open\":{\"number\":121.5,\"title\":\"t\",\"draft\":false,\"url\":\"u\"}}",
+        ),
+        "pull_request",
+      ),
+      // An open pull request needs the branch of the run.
+      (
+        run_fields(
+          kind="\"Change\"",
+          health="\"Idle\"",
+          branch="",
+          size="",
+          pull_request=open,
+        ),
         "pull_request",
       ),
       // A branch run needs a size.
       (
-        "\"kind\":\"branch\",\"health\":\"idle\",\"branch\":\"a\",\"pull_request\":{\"state\":\"none\"}",
+        run_fields(
+          kind="\"Branch\"",
+          health="\"Idle\"",
+          branch~,
+          size="",
+          pull_request="\"NotOpen\"",
+        ),
         "name",
       ),
     ] {
@@ -798,6 +982,22 @@ test "a delivery.run line with a value that breaks a rule is refused" {
     }
     assert_eq(name, field)
   }
+  // The same fields with no fault give a run.
+  let good_fields = run_fields(
+    kind="\"Branch\"",
+    health="\"Idle\"",
+    branch~,
+    size=with_size,
+    pull_request=open,
+  )
+  let good = "{\"v\":\"0.1.0\",\"delivery.run\":{\{base},\{good_fields}}}"
+  guard @output.Line::parse(good).record() is DeliveryRun(record) else {
+    fail("not a delivery.run record")
+  }
+  assert_eq(
+    record.run.pull_request.map(pr => pr.head_branch.to_string()),
+    Some("a"),
+  )
 }
 
 ///|
@@ -818,9 +1018,106 @@ test "the record key of a parked run is delivery.parked_run, which is not reserv
 }
 
 ///|
-test "a delivery.parked_run line with a change and the reason merged is refused" {
-  let text = "{\"v\":\"0.1.0\",\"delivery.parked_run\":{\"project\":\"urn:mc:proj:docs-01234567\",\"name\":\"add-x\",\"last_commit_at\":\"2025-12-03T10:11:12.345Z\",\"reason\":\"merged\",\"merged_pull_request\":5}}"
-  guard refusal(text) is Some(InvalidField(DeliveryParkedRunType, "reason", _)) else {
-    fail("not refused")
+test "a delivery.parked_run line with a value that breaks a rule is refused" {
+  let base = "\"project\":\"urn:mc:proj:docs-01234567\",\"last_commit_at\":\"2025-12-03T10:11:12.345Z\""
+  for
+    item in [
+      // A change on the base cannot be merged.
+      ("\"name\":\"add-x\",\"reason\":{\"Merged\":5}", "reason"),
+      (
+        "\"name\":\"feat/old\",\"branch\":\"feat/old\",\"reason\":\"merged\",\"merged_pull_request\":96",
+        "reason",
+      ),
+      ("\"name\":\"add-x\",\"reason\":\"idle\"", "reason"),
+      // The number of a pull request is an integer.
+      (
+        "\"name\":\"feat/old\",\"branch\":\"feat/old\",\"reason\":{\"Merged\":96.5}",
+        "reason",
+      ),
+      (
+        "\"name\":\"feat/old\",\"branch\":\"feat/old\",\"reason\":{\"Merged\":0}",
+        "reason",
+      ),
+    ] {
+    let (fields, field) = item
+    let text = "{\"v\":\"0.1.0\",\"delivery.parked_run\":{\{base},\{fields}}}"
+    guard refusal(text) is Some(InvalidField(DeliveryParkedRunType, name, _)) else {
+      fail("no refusal: \{text}")
+    }
+    assert_eq(name, field)
   }
+}
+
+///|
+test "Task 5.2: product record key is not reserved and round-trips through JSONL" {
+  assert_eq(@output.RecordType::ProductType.key(), "product")
+  assert_false(@output.reserved_keys.contains("product"))
+  assert_eq(@output.RecordType::of_key("product"), Some(ProductType))
+  let proj = @app.ProjectId("urn:mc:proj:demo-01234567")
+  let ws = @app.WorkspaceId("urn:mc:ws:demo-01234567")
+  let rec : @output.Record = Product({
+    project: proj,
+    workspace: ws,
+    kind: Suite,
+    title: "Office",
+    description: "Suite",
+    bundle_label: "kb/office",
+    document_path: "/suite.md",
+    version: Some("365"),
+    versioning_strategy: Some("custom"),
+    lifecycle: Some("active"),
+    owner: Some("it"),
+    suite: None,
+    member_products: [
+      { title: "Word", bundle_label: "kb/office", document_path: "/word.md", },
+    ],
+    attributes: [{ key: "x-tier", value: "enterprise", }],
+    charter: Present({
+      source: InlineSection,
+      title: "Office",
+      body: "Charter body.",
+      why_it_exists: Some("Reason"),
+      who_it_serves: None,
+      what_it_does_not_do: None,
+    }),
+    requirements: [
+      {
+        title: "v1",
+        bundle_label: "kb/office",
+        document_path: "/reqs/v1.md",
+        version: Some("1.0.0"),
+        date: Some("2026-12-09"),
+        status: Some("stable"),
+      },
+    ],
+    connections: [
+      {
+        target_title: "Auth",
+        target_bundle: "kb/auth",
+        target_path: "/product.md",
+        target_kind: Product,
+        relation: "calls",
+        protocol: Some("HTTPS"),
+        description: None,
+      },
+    ],
+    components: [
+      {
+        title: "Editor",
+        description: "UI",
+        bundle_label: "kb/office",
+        document_path: "/editor.md",
+        kind: Some("ui"),
+        version: None,
+        versioning_strategy: None,
+        lifecycle: Some("active"),
+        owner: None,
+        problem_count: @output.Count::Count(0),
+      },
+    ],
+    problem_count: @output.Count::Count(1),
+  })
+  let line = @output.Line::Line(rec)
+  assert_eq(line.version().to_string(), "0.1.0")
+  assert_eq(@output.Line::parse(line.to_text()), line)
 }

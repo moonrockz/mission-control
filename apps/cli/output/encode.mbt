@@ -72,48 +72,76 @@ pub fn time_text(time : @app.UnixMillis) -> String {
 }
 
 ///|
-/// The name of the kind of a run in a `delivery.run` record.
-fn run_kind_name(kind : @app.RunKind) -> String {
+fn charter_status_record_json(status : @app.CharterStatus) -> Json {
+  let obj : Map[String, Json] = Map([])
+  match status {
+    Missing => obj["status"] = Json::string("missing")
+    Present(ch) => {
+      obj["status"] = Json::string("present")
+      match ch.source {
+        InlineSection => obj["source"] = Json::string("inline")
+        LinkedDocument(bundle_label~, document_path~) => {
+          obj["source"] = Json::string("linked")
+          obj["bundle_label"] = Json::string(bundle_label)
+          obj["document_path"] = Json::string(document_path)
+        }
+      }
+      obj["title"] = Json::string(ch.title)
+      obj["body"] = Json::string(ch.body)
+      put_some(obj, "why_it_exists", ch.why_it_exists.map(Json::string))
+      put_some(obj, "who_it_serves", ch.who_it_serves.map(Json::string))
+      put_some(
+        obj,
+        "what_it_does_not_do",
+        ch.what_it_does_not_do.map(Json::string),
+      )
+    }
+  }
+  Json::object(obj)
+}
+
+///|
+fn connection_kind_record_name(kind : @app.ConnectionTargetKind) -> String {
   match kind {
-    Spike => "spike"
-    Campaign => "campaign"
-    Change => "change"
-    Branch => "branch"
+    Product => "product"
+    Component => "component"
+    Unresolved => "unresolved"
   }
 }
 
 ///|
-/// The name of the health of a run in a `delivery.run` record.
-fn run_health_name(health : @app.RunHealth) -> String {
-  match health {
-    OffPlan => "off_plan"
-    Stuck => "stuck"
-    Drifting => "drifting"
-    OnPlan => "on_plan"
-    Idle => "idle"
-  }
+fn connection_record_json(conn : @app.ResourceConnection) -> Json {
+  let obj : Map[String, Json] = Map([
+    ("target_title", Json::string(conn.target_title)),
+    ("target_bundle", Json::string(conn.target_bundle)),
+    ("target_path", Json::string(conn.target_path)),
+    ("target_kind", Json::string(connection_kind_record_name(conn.target_kind))),
+    ("relation", Json::string(conn.relation)),
+  ])
+  put_some(obj, "protocol", conn.protocol.map(Json::string))
+  put_some(obj, "description", conn.description.map(Json::string))
+  Json::object(obj)
 }
 
 ///|
-/// The pull request of a run: `unknown` with the reason, `none`, or `open` with
-/// the pull request.
-fn run_pull_request_json(record : DeliveryRunRecord) -> Json {
-  match (record.pull_requests, record.run.pull_request) {
-    (Unknown(reason), _) =>
-      Json::object({
-        "state": Json::string("unknown"),
-        "reason": Json::string(reason),
-      })
-    (Known(_), None) => Json::object({ "state": Json::string("none") })
-    (Known(_), Some(pr)) =>
-      Json::object({
-        "state": Json::string("open"),
-        "number": int_json(pr.number.to_int()),
-        "title": Json::string(pr.title),
-        "draft": Json::boolean(pr.draft),
-        "url": Json::string(pr.url),
-      })
-  }
+fn component_summary_json(comp : ProductComponentSummary) -> Json {
+  let obj : Map[String, Json] = Map([
+    ("title", Json::string(comp.title)),
+    ("description", Json::string(comp.description)),
+    ("bundle_label", Json::string(comp.bundle_label)),
+    ("document_path", Json::string(comp.document_path)),
+    ("problem_count", int_json(comp.problem_count.to_int())),
+  ])
+  put_some(obj, "kind", comp.kind.map(Json::string))
+  put_some(obj, "version", comp.version.map(Json::string))
+  put_some(
+    obj,
+    "versioning_strategy",
+    comp.versioning_strategy.map(Json::string),
+  )
+  put_some(obj, "lifecycle", comp.lifecycle.map(Json::string))
+  put_some(obj, "owner", comp.owner.map(Json::string))
+  Json::object(obj)
 }
 
 ///|
@@ -358,15 +386,15 @@ pub fn Record::payload(self : Record) -> Json {
       let run = d.run
       fields["project"] = d.project.to_json()
       fields["name"] = run.name.to_json()
-      fields["kind"] = Json::string(run_kind_name(run.kind))
-      fields["health"] = Json::string(run_health_name(run.health))
+      fields["kind"] = run.kind.to_json()
+      fields["health"] = run.health.to_json()
       put_some(fields, "branch", run.branch.map(b => b.to_json()))
       fields["tasks"] = Json::array(
         run.changes.iter().map(c => c.to_json()).collect(),
       )
       put_some(fields, "size", run.size.map(s => s.to_json()))
       fields["last_commit_at"] = Json::string(time_text(run.last_commit_at))
-      fields["pull_request"] = run_pull_request_json(d)
+      fields["pull_request"] = RunPullRequest::of_record(d).to_json()
     }
     DeliveryParkedRun(d) => {
       let parked = d.parked
@@ -374,13 +402,42 @@ pub fn Record::payload(self : Record) -> Json {
       fields["name"] = parked.name().to_json()
       put_some(fields, "branch", parked.branch().map(b => b.to_json()))
       fields["last_commit_at"] = Json::string(time_text(parked.last_commit_at))
-      match parked.reason {
-        Merged(number) => {
-          fields["reason"] = Json::string("merged")
-          fields["merged_pull_request"] = int_json(number.to_int())
-        }
-        Idle => fields["reason"] = Json::string("idle")
-      }
+      fields["reason"] = parked.reason.to_json()
+    }
+    Product(p) => {
+      fields["project"] = p.project.to_json()
+      fields["workspace"] = Json::string(p.workspace.to_string())
+      fields["kind"] = Json::string(p.kind.wire_name())
+      fields["title"] = Json::string(p.title)
+      fields["description"] = Json::string(p.description)
+      fields["bundle_label"] = Json::string(p.bundle_label)
+      fields["document_path"] = Json::string(p.document_path)
+      put_some(fields, "version", p.version.map(Json::string))
+      put_some(
+        fields,
+        "versioning_strategy",
+        p.versioning_strategy.map(Json::string),
+      )
+      put_some(fields, "lifecycle", p.lifecycle.map(Json::string))
+      put_some(fields, "owner", p.owner.map(Json::string))
+      put_some(fields, "suite", p.suite.map(s => s.to_json()))
+      fields["member_products"] = Json::array(
+        p.member_products.iter().map(m => m.to_json()).collect(),
+      )
+      fields["attributes"] = Json::array(
+        p.attributes.iter().map(a => a.to_json()).collect(),
+      )
+      fields["charter"] = charter_status_record_json(p.charter)
+      fields["requirements"] = Json::array(
+        p.requirements.iter().map(r => r.to_json()).collect(),
+      )
+      fields["connections"] = Json::array(
+        p.connections.iter().map(connection_record_json).collect(),
+      )
+      fields["components"] = Json::array(
+        p.components.iter().map(component_summary_json).collect(),
+      )
+      fields["problem_count"] = int_json(p.problem_count.to_int())
     }
     Error(e) => {
       fields["message"] = Json::string(e.message)

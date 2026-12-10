@@ -72,6 +72,7 @@ pub(all) enum Command {
   Project(ProjectCommand)
   Workspace(WorkspaceCommand)
   Run(RunCommand)
+  Product(ProductCommand)
   Agent(AgentCommand)
   Web
   Token
@@ -129,6 +130,7 @@ pub(all) enum Noun {
   Project
   Workspace
   Run
+  Product
   Agent
 }
 pub fn Noun::commands(Self) -> Array[Command]
@@ -138,6 +140,14 @@ pub fn Noun::not_equal(Self, Self) -> Bool
 pub fn Noun::path(Self) -> Array[String]
 pub fn Noun::path_text(Self) -> String
 pub fn Noun::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProductCommand {
+  List
+}
+pub fn ProductCommand::equal(Self, Self) -> Bool
+pub fn ProductCommand::not_equal(Self, Self) -> Bool
+pub fn ProductCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ProfilesCommand {

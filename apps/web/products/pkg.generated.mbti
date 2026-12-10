@@ -1,0 +1,47 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-web/products"
+
+import {
+  "moonbit-community/rabbita/cmd",
+  "moonbit-community/rabbita/html",
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-web/diagrams",
+  "moonrockz/mission-control-web/state",
+}
+
+// Values
+pub fn component_connections(@app.ProductsReport, @app.DeclaredComponent) -> ReadOnlyArray[GraphConnectionRow]
+
+pub fn component_graph_mermaid(@app.ProductsReport, @app.DeclaredComponent) -> String
+
+pub fn landscape_connections(@app.ProductsReport) -> ReadOnlyArray[GraphConnectionRow]
+
+pub fn landscape_graph_mermaid(@app.ProductsReport) -> String
+
+pub fn product_connections(@app.ProductsReport, @app.DeclaredProduct) -> ReadOnlyArray[GraphConnectionRow]
+
+pub fn product_graph_mermaid(@app.ProductsReport, @app.DeclaredProduct) -> String
+
+pub fn sanitize_mermaid_label(String, fallback? : String) -> String
+
+pub fn view(@state.Model, @cmd.Emit[@state.Msg], host? : @diagrams.DiagramHost) -> @html.Html
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct GraphConnectionRow {
+  from_title : String
+  relation : String
+  protocol : String?
+  to_title : String
+  description : String?
+}
+pub fn GraphConnectionRow::equal(Self, Self) -> Bool
+pub fn GraphConnectionRow::not_equal(Self, Self) -> Bool
+pub fn GraphConnectionRow::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+
+// Traits

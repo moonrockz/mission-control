@@ -100,7 +100,7 @@ fn schema_problems(schema : Json, value : Json, at : String) -> Array[String] {
     }
   }
   // A rule of `allOf` with `if` and `then` adds the required keys of `then`
-  // when each `const` of `if` holds.
+  // when each property of `if` holds.
   if value is Object(fields) && s.get("allOf") is Some(Array(rules)) {
     for rule in rules {
       guard rule is Object(r) &&
@@ -127,16 +127,16 @@ fn schema_problems(schema : Json, value : Json, at : String) -> Array[String] {
 }
 
 ///|
-/// True when each property of `condition` with a `const` has that value in `fields`.
+/// True when each property of `condition` is in `fields`, and its value has no
+/// problem against the sub-schema of the property, such as a `const`.
 fn condition_holds(condition : Json, fields : Map[String, Json]) -> Bool {
   guard condition is Object(c) &&
     c.get("properties") is Some(Object(properties)) else {
     return false
   }
   for key, property in properties {
-    if property is Object(p) &&
-      p.get("const") is Some(expected) &&
-      fields.get(key) != Some(expected) {
+    guard fields.get(key) is Some(value) &&
+      schema_problems(property, value, key).is_empty() else {
       return false
     }
   }
@@ -221,6 +221,94 @@ test "the schema check enforces wrapper unions and refuses legacy discriminator 
   assert_eq(schema_problems(workspace_schema, legacy_position, "workspace"), [
     "workspace.position: matched 0 branches of oneOf, expected 1",
   ])
+}
+
+///|
+test "the delivery schemas enforce wrapper unions" {
+  let run_schema = schema_of(DeliveryRunType)
+  let parked_schema = schema_of(DeliveryParkedRunType)
+  let problems = (schema, text : String, at : String) => {
+    schema_problems(schema, @json.parse(text), at)
+  }
+  @expect.expect_all(s => {
+    s
+    .expect(
+      problems(
+        run_schema,
+        (
+          #|{"project":"urn:mc:proj:docs-01234567","name":"a","kind":"campaign","health":"off_plan","branch":"a","tasks":[],"size":{"commits":0,"requirement_lines":0,"delivery_lines":0,"commits_after_delivery":0,"requirement_lines_after_delivery":0},"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":{"state":"none"}}
+        ),
+        "run",
+      ),
+      label="old delivery.run",
+    )
+    .to_equal([
+      "run.kind: \"campaign\" is not in the enum", "run.health: \"off_plan\" is not in the enum",
+      "run.pull_request: matched 0 branches of oneOf, expected 1",
+    ])
+    s
+    .expect(
+      problems(
+        run_schema,
+        (
+          #|{"project":"urn:mc:proj:docs-01234567","name":"a","kind":"Campaign","health":"OffPlan","branch":"a","tasks":[],"size":{"commits":0,"requirement_lines":0,"delivery_lines":0,"commits_after_delivery":0,"requirement_lines_after_delivery":0},"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":{"Open":{"number":121,"title":"t","draft":false,"url":"u","head_branch":"a"}}}
+        ),
+        "run",
+      ),
+      label="Open with head_branch",
+    )
+    .to_equal(["run.pull_request: matched 0 branches of oneOf, expected 1"])
+    s
+    .expect(
+      problems(
+        run_schema,
+        (
+          #|{"project":"urn:mc:proj:docs-01234567","name":"a","kind":"Campaign","health":"OffPlan","branch":"a","tasks":[],"size":{"commits":0,"requirement_lines":0,"delivery_lines":0,"commits_after_delivery":0,"requirement_lines_after_delivery":0},"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":{"Open":{"number":121,"title":"t","draft":false,"url":"u"}}}
+        ),
+        "run",
+      ),
+      label="Open",
+    )
+    .to_equal([])
+    s
+    .expect(
+      problems(
+        parked_schema,
+        (
+          #|{"project":"urn:mc:proj:docs-01234567","name":"feat/old","branch":"feat/old","last_commit_at":"2026-11-27T10:00:00.000Z","reason":"merged","merged_pull_request":96}
+        ),
+        "parked",
+      ),
+      label="old delivery.parked_run",
+    )
+    .to_equal([
+      "parked.reason: matched 0 branches of oneOf, expected 1", "parked: merged_pull_request is not in the schema",
+    ])
+    s
+    .expect(
+      problems(
+        parked_schema,
+        (
+          #|{"project":"urn:mc:proj:docs-01234567","name":"add-x","last_commit_at":"2026-11-27T10:00:00.000Z","reason":{"Merged":5}}
+        ),
+        "parked",
+      ),
+      label="merged change with no branch",
+    )
+    .to_equal(["parked: branch is missing"])
+    s
+    .expect(
+      problems(
+        parked_schema,
+        (
+          #|{"project":"urn:mc:proj:docs-01234567","name":"add-docx-format-adapter","last_commit_at":"2026-11-25T10:00:00.000Z","reason":"Idle"}
+        ),
+        "parked",
+      ),
+      label="idle change on the base",
+    )
+    .to_equal([])
+  })
 }
 
 ///|

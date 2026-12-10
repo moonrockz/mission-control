@@ -76,13 +76,36 @@ test "scenario Settings at the bottom keeps the selected item" {
 ///|
 test "scenario Placeholder shows the name of the item and says that it is not ready" {
   let emit : @cmd.Emit[Msg] = @cmd.Emit(_ => @cmd.none)
-  for item in [StripItem::Products, Agents, Process] {
+  for item in [StripItem::Agents, Process] {
     let model = apply_msgs(open_model(), [ActionChosen(SelectStripItem(item))])
     let html = main_content(model, emit).render_to_string()
     assert_true(html.contains(">\{item.label()}<"))
     assert_true(html.contains("This view is not ready."))
     assert_false(html.contains(perspective_panel_id))
   }
+}
+
+///|
+test "scenario Products opens products_view when a project is open and asks for a project when none is open" {
+  let emit : @cmd.Emit[Msg] = @cmd.Emit(_ => @cmd.none)
+  let open_m = apply_msgs(open_model(), [
+    ActionChosen(SelectStripItem(Products)),
+  ])
+  let open_html = main_content(
+    open_m,
+    emit,
+    products_view=@html.p("Products workspace canvas"),
+  ).render_to_string()
+  assert_true(open_html.contains("Products workspace canvas"))
+  assert_false(open_html.contains("This view is not ready."))
+
+  let no_proj = apply_msgs(connected_model(), [
+    ActionChosen(SelectStripItem(Products)),
+  ])
+  assert_eq(no_proj.strip, Products)
+  let no_proj_html = main_content(no_proj, emit).render_to_string()
+  assert_true(no_proj_html.contains("Select a project"))
+  assert_false(no_proj_html.contains("This view is not ready."))
 }
 
 ///|

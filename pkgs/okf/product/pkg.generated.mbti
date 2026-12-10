@@ -1,0 +1,135 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/okf/product"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/okf",
+  "moonrockz/resource/view",
+}
+
+// Values
+pub fn detect_suite_cycles(@okf.Knowledge) -> Map[@okf.DocKey, Bool]
+
+pub fn doc_type(@okf.Document) -> ProductDocType?
+
+pub fn extract_charter_doc(@okf.Document) -> ExtractedCharter
+
+pub fn extract_inline_charter(@okf.Document) -> ExtractedCharter?
+
+pub fn folder_owner_of(@okf.Bundle, Array[String]) -> FolderOwner
+
+pub fn is_valid_calver(String) -> Bool
+
+pub fn is_valid_iso_date(String) -> Bool
+
+pub fn is_valid_semver(String) -> Bool
+
+pub fn parse_connections(@okf.Document) -> Array[ParsedConnection]
+
+pub fn product_rules() -> @okf.RuleSet raise @okf.ValueError
+
+pub fn resolve_charter(@okf.Knowledge, @okf.Bundle, @okf.Document) -> ResolvedCharter
+
+pub fn resolve_component_product(@okf.Knowledge, @okf.Bundle, @okf.Document) -> Result[@okf.DocKey?, String]
+
+pub fn resolve_enclosing_component(@okf.Bundle, @okf.Document) -> @okf.DocKey?
+
+pub fn resolve_enclosing_product(@okf.Bundle, @okf.Document) -> @okf.DocKey?
+
+pub fn resolve_enclosing_suite(@okf.Bundle, @okf.Document) -> @okf.DocKey?
+
+pub fn resolve_path_ref(@okf.Knowledge, @okf.Bundle, @okf.Document, String) -> (@okf.Bundle, @okf.Document)?
+
+pub fn version_matches_strategy(String, String) -> Bool
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct ExtractedCharter {
+  title : String
+  body : String
+  why_it_exists : String?
+  who_it_serves : String?
+  what_it_does_not_do : String?
+}
+pub fn ExtractedCharter::equal(Self, Self) -> Bool
+pub fn ExtractedCharter::is_non_empty(Self) -> Bool
+pub fn ExtractedCharter::not_equal(Self, Self) -> Bool
+pub fn ExtractedCharter::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FolderOwner {
+  SingleProduct(@okf.DocKey)
+  SingleComponent(@okf.DocKey)
+  Ambiguous
+  NoOwner
+}
+pub fn FolderOwner::equal(Self, Self) -> Bool
+pub fn FolderOwner::not_equal(Self, Self) -> Bool
+pub fn FolderOwner::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParsedConnection {
+  target : String
+  relation : String
+  protocol : String?
+  description : String?
+  from_depends_on : Bool
+}
+pub fn ParsedConnection::equal(Self, Self) -> Bool
+pub fn ParsedConnection::not_equal(Self, Self) -> Bool
+pub fn ParsedConnection::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProductDocType {
+  Product
+  ProductSuite
+  Component
+  Charter
+  Requirements
+}
+pub fn ProductDocType::equal(Self, Self) -> Bool
+pub fn ProductDocType::is_connectable(Self) -> Bool
+pub fn ProductDocType::is_product_like(Self) -> Bool
+pub fn ProductDocType::not_equal(Self, Self) -> Bool
+pub fn ProductDocType::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductProfile {
+}
+pub fn ProductProfile::ProductProfile() -> Self
+pub fn ProductProfile::bundle_keys(Self) -> Array[@okf.KeyDefinition] raise @okf.ValueError
+pub fn ProductProfile::classifiers(Self) -> Array[&@view.Classifier]
+pub fn ProductProfile::derive_metadata(Self, @okf.Document) -> @okf.Fields?
+pub fn ProductProfile::equal(Self, Self) -> Bool
+pub fn ProductProfile::name(Self) -> String
+pub fn ProductProfile::not_equal(Self, Self) -> Bool
+pub fn ProductProfile::options(Self) -> @okf.Options?
+pub fn ProductProfile::reference_fields(Self) -> Array[@okf.ReferenceField] raise @okf.ValueError
+pub fn ProductProfile::registers(Self) -> Array[@okf.Register] raise @okf.ValueError
+pub fn ProductProfile::relations(Self, @okf.Bundle, @okf.Document) -> Array[@okf.Link]
+pub fn ProductProfile::rule_sets(Self) -> Array[@okf.RuleSet] raise @okf.ValueError
+pub fn ProductProfile::severities(Self) -> Array[(@okf.RuleName, @okf.Severity)] raise @okf.ValueError
+pub fn ProductProfile::templates(Self) -> Array[@okf.Template] raise @okf.ValueError
+pub fn ProductProfile::to_repr(Self) -> @debug.Repr
+pub fn ProductProfile::treats_as_asset(Self, @okf.BundlePath) -> Bool
+pub fn ProductProfile::vocabulary(Self) -> Array[@okf.KeyDefinition] raise @okf.ValueError
+pub impl @okf.Profile for ProductProfile
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ResolvedCharter {
+  Inline(ExtractedCharter)
+  Linked(bundle_label~ : @okf.BundleLabel, document_path~ : @okf.BundlePath, charter~ : ExtractedCharter, explicit~ : Bool)
+  BrokenLink(target~ : String)
+  EmptyInline
+  EmptyLinked(bundle_label~ : @okf.BundleLabel, document_path~ : @okf.BundlePath, explicit~ : Bool)
+  Missing
+}
+pub fn ResolvedCharter::equal(Self, Self) -> Bool
+pub fn ResolvedCharter::not_equal(Self, Self) -> Bool
+pub fn ResolvedCharter::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+
+// Traits

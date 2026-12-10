@@ -129,7 +129,7 @@ pub(all) enum CallPriority {
 }
 
 ///|
-/// The seven workspace-scaling RPC operations dispatched across the
+/// The eight workspace-scaling RPC operations dispatched across the
 /// `AnalysisExecutor` boundary (BND-1, P1-1).
 #derive(Eq, Hash, Debug)
 pub(all) enum WorkerOp {
@@ -140,6 +140,7 @@ pub(all) enum WorkerOp {
   ReadResourceView
   ReadRulePlan
   ListWorkspaceKnowledge
+  ListProducts
 }
 
 ///|
@@ -153,6 +154,7 @@ pub fn WorkerOp::wire_name(self : WorkerOp) -> String {
     ReadResourceView => "read_resource_view"
     ReadRulePlan => "read_rule_plan"
     ListWorkspaceKnowledge => "list_workspace_knowledge"
+    ListProducts => "list_products"
   }
 }
 
@@ -167,6 +169,7 @@ pub fn WorkerOp::parse(name : String) -> WorkerOp? {
     "read_resource_view" => Some(ReadResourceView)
     "read_rule_plan" => Some(ReadRulePlan)
     "list_workspace_knowledge" => Some(ListWorkspaceKnowledge)
+    "list_products" => Some(ListProducts)
     _ => None
   }
 }

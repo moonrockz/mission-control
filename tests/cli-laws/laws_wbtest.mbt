@@ -498,8 +498,142 @@ fn RecordCase::delivery_run(self : RecordCase) -> @output.Record {
 }
 
 ///|
+fn RecordCase::product_record(self : RecordCase) -> @output.Record {
+  let kind : @output.ProductRecordKind = match self.pick(1, 3) {
+    0 => Product
+    1 => Suite
+    _ => Component
+  }
+  let charter : @app.CharterStatus = match self.pick(2, 3) {
+    0 => Missing
+    1 =>
+      Present({
+        source: InlineSection,
+        title: self.text(3),
+        body: self.text(4),
+        why_it_exists: self.text_opt(5),
+        who_it_serves: self.text_opt(6),
+        what_it_does_not_do: self.text_opt(7),
+      })
+    _ =>
+      Present({
+        source: LinkedDocument(
+          bundle_label="kb/demo",
+          document_path="/charter.md",
+        ),
+        title: self.text(3),
+        body: self.text(4),
+        why_it_exists: None,
+        who_it_serves: None,
+        what_it_does_not_do: None,
+      })
+  }
+  Product({
+    project: self.project_id(8),
+    workspace: self.workspace_id(9),
+    kind,
+    title: self.text(10),
+    description: self.text(11),
+    bundle_label: "kb/demo",
+    document_path: "/product.md",
+    version: self.text_opt(12),
+    versioning_strategy: if self.pick(13, 2) == 0 {
+      None
+    } else {
+      Some("semver")
+    },
+    lifecycle: if self.pick(14, 2) == 0 {
+      None
+    } else {
+      Some("active")
+    },
+    owner: self.text_opt(15),
+    suite: if self.pick(16, 2) == 0 {
+      None
+    } else {
+      Some({
+        title: self.text(17),
+        bundle_label: "kb/demo",
+        document_path: "/suite.md",
+      })
+    },
+    member_products: if self.pick(18, 2) == 0 {
+      []
+    } else {
+      [
+        {
+          title: self.text(19),
+          bundle_label: "kb/demo",
+          document_path: "/member.md",
+        },
+      ]
+    },
+    attributes: if self.pick(20, 2) == 0 {
+      []
+    } else {
+      [{ key: "x-tier", value: self.text(21), }]
+    },
+    charter,
+    requirements: if self.pick(22, 2) == 0 {
+      []
+    } else {
+      [
+        {
+          title: self.text(23),
+          bundle_label: "kb/demo",
+          document_path: "/reqs/v1.md",
+          version: self.text_opt(24),
+          date: Some("2026-12-09"),
+          status: self.text_opt(25),
+        },
+      ]
+    },
+    connections: if self.pick(26, 2) == 0 {
+      []
+    } else {
+      [
+        {
+          target_title: self.text(27),
+          target_bundle: "kb/demo",
+          target_path: "/other.md",
+          target_kind: match self.pick(28, 3) {
+            0 => Product
+            1 => Component
+            _ => Unresolved
+          },
+          relation: "calls",
+          protocol: self.text_opt(29),
+          description: self.text_opt(30),
+        },
+      ]
+    },
+    components: if self.pick(31, 2) == 0 {
+      []
+    } else {
+      [
+        {
+          title: self.text(32),
+          description: self.text(33),
+          bundle_label: "kb/demo",
+          document_path: "/comp.md",
+          kind: self.text_opt(34),
+          version: self.text_opt(35),
+          versioning_strategy: None,
+          lifecycle: Some("active"),
+          owner: self.text_opt(36),
+          problem_count: @output.Count::of_length(
+            Array::make(self.pick(37, 5), 0),
+          ),
+        },
+      ]
+    },
+    problem_count: @output.Count::of_length(Array::make(self.pick(38, 5), 0)),
+  })
+}
+
+///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 22) {
+  match self.pick(0, 23) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -832,6 +966,7 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
       })
     19 => self.delivery_run()
     20 => self.delivery_parked_run()
+    21 => self.product_record()
     _ => Error({ message: self.text(1), path: self.text_opt(2), })
   }
 }

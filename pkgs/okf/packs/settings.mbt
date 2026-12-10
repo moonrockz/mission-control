@@ -7,16 +7,18 @@
 #derive(Eq, Debug)
 pub(all) enum BuiltinProfile {
   OpenSpec
+  Product
 }
 
 ///|
 /// Every built-in profile.
-pub let builtin_profiles : ReadOnlyArray[BuiltinProfile] = [OpenSpec]
+pub let builtin_profiles : ReadOnlyArray[BuiltinProfile] = [OpenSpec, Product]
 
 ///|
 pub fn BuiltinProfile::name(self : BuiltinProfile) -> String {
   match self {
     OpenSpec => "openspec"
+    Product => "product"
   }
 }
 

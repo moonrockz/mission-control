@@ -96,6 +96,10 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
       run_list(host, project, r) catch {
         e => usage_failure(command, e)
       }
+    ProductList(project, r) =>
+      product_list(host, project, r) catch {
+        e => usage_failure(command, e)
+      }
     Web(r) => web(host, r) catch { e => usage_failure(command, e) }
     Token(r) => token(host, r) catch { e => usage_failure(command, e) }
     Desktop(r) => desktop(host, r) catch { e => usage_failure(command, e) }

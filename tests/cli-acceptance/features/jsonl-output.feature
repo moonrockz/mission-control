@@ -59,6 +59,16 @@ Feature: JSONL output
     And standard error mentions "line 1"
     And standard error mentions "summary"
 
+  Scenario: Old delivery line on standard input
+    Given standard input:
+      """
+      {"v":"0.1.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"extensions-wave-a","kind":"campaign","health":"OffPlan","branch":"campaign/extensions-wave-a","tasks":[],"size":{"commits":0,"requirement_lines":0,"delivery_lines":0,"commits_after_delivery":0,"requirement_lines_after_delivery":0},"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":"NotOpen"}}
+      """
+    When I run "mission-control kb validate --stdin"
+    Then the exit code is 2
+    And standard error mentions "line 1"
+    And standard error mentions "kind"
+
   Scenario: Text mode writes no records
     When I run "mission-control kb validate docs"
     Then standard output has the line "0 errors, 1 warnings, 0 info in 2 documents: the check passes"

@@ -73,6 +73,7 @@ pub fn overlay(
         emit,
       )
     Appearance => settings_appearance_tab(model, emit)
+    Dictionary => settings_dictionary_tab(model, emit)
     Reading => settings_reading_tab(model, emit)
     Mounts => settings_mounts_tab(model, emit)
     Adapters | Scorecards | Perspectives =>
@@ -112,6 +113,15 @@ pub fn overlay(
             Appearance,
             "Appearance & Layout",
             model.color_scheme.label(),
+          ),
+          rail_item(
+            Dictionary,
+            "Data Dictionary",
+            if model.show_intrinsic_concepts() {
+              "Intrinsic on"
+            } else {
+              "Intrinsic off"
+            },
           ),
           rail_item(
             Reading,
@@ -163,6 +173,7 @@ pub fn overlay(
               Scorecards => "settings-scorecards"
               Mounts => "settings-mounts"
               Appearance => "settings-appearance"
+              Dictionary => "settings-dictionary"
               Reading => "settings-reading"
               Perspectives => "settings-perspectives"
             },
@@ -1243,6 +1254,309 @@ fn settings_appearance_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
 }
 
 ///|
+fn settings_dictionary_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+  let has_workspace = model.active_workspace_ref() is Some(_)
+  let resolved_cfg : @app.WorkspaceUiConfig? = match model.ui_config {
+    Ready(cfg) => Some(cfg)
+    _ => None
+  }
+  let show_intrinsic = model.show_intrinsic_concepts()
+  let provenance_pill = match resolved_cfg {
+    Some(cfg) =>
+      @html.span(
+        class=if cfg.dictionary_source_kind == Default {
+          "mc-chip-tag"
+        } else {
+          "mc-pill-brand"
+        },
+        "Active: \{cfg.dictionary_source_kind.label()}",
+      )
+    None =>
+      match model.ui_config {
+        Loading => @html.span(class="mc-chip-tag", "Loading config…")
+        Failed(_) => @html.span(class="mc-pill-warn", "Config unavailable")
+        Idle | Ready(_) => @html.span(class="mc-chip-tag", "Default")
+      }
+  }
+  let provenance_detail = match resolved_cfg {
+    Some(cfg) =>
+      match cfg.dictionary_source_origin {
+        Some(origin) =>
+          @html.div(
+            style=[
+              "font-family:var(--mc-mono);font-size:0.7rem;color:var(--rui-muted-foreground);overflow-wrap:anywhere",
+            ],
+            "Loaded `[ui.dictionary]` (show_intrinsic=\{cfg.dictionary.show_intrinsic}) from \{origin.to_string()}",
+          )
+        None =>
+          @html.div(
+            style=["font-size:0.72rem;color:var(--rui-muted-foreground)"],
+            "Using default `[ui.dictionary]`: show_intrinsic = false (built-in `mc:` terms are hidden until enabled).",
+          )
+      }
+    None =>
+      match model.ui_config {
+        Failed(err) =>
+          @html.p(class="mc-warning", style=["margin:0;font-size:0.75rem"], err)
+        _ => @html.nothing
+      }
+  }
+  let scope_btns = @app.UiConfigScope::all()
+    .iter()
+    .map(scope => {
+      let active = model.ui_config_scope == scope
+      let disabled = scope == LocalProject && !has_workspace
+      @html.button(
+        id="mc-dict-scope-\{scope.wire_name()}",
+        type_="button",
+        class=if active { "mc-seg-btn active" } else { "mc-seg-btn" },
+        attrs=enabled_attrs(!disabled).aria_pressed(active.to_string()),
+        on_click=if disabled {
+          @cmd.none
+        } else {
+          emit(UiConfigScopeChosen(scope))
+        },
+        scope.label(),
+      )
+    })
+    .to_array()
+  let selected_scope_info : @app.UiConfigScopeInfo? = match resolved_cfg {
+    Some(cfg) =>
+      cfg.scopes.iter().find_first(s => s.scope == model.ui_config_scope)
+    None => None
+  }
+  let scope_target_line = match selected_scope_info {
+    Some(info) =>
+      match info.target_path {
+        Some(path) =>
+          @html.div(
+            style=[
+              "display:flex;flex-direction:column;gap:0.2rem;padding:0.5rem 0.625rem;border-radius:0.45rem;background:var(--rui-background);border:1px solid var(--rui-border)",
+            ],
+            [
+              @html.div(
+                style=[
+                  "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap",
+                ],
+                [
+                  @html.span(
+                    class="mc-kicker",
+                    "Target file (\{model.ui_config_scope.label()})",
+                  ),
+                  match info.configured_dictionary {
+                    Some(d) =>
+                      @html.span(
+                        class="mc-chip-tag",
+                        "Configured: show_intrinsic=\{d.show_intrinsic.map(Bool::to_string).unwrap_or("-")}",
+                      )
+                    None =>
+                      @html.span(
+                        style=[
+                          "font-size:0.6875rem;color:var(--rui-muted-foreground)",
+                        ],
+                        "Not set in this file",
+                      )
+                  },
+                ],
+              ),
+              @html.span(
+                style=[
+                  "font-family:var(--mc-mono);font-size:0.72rem;color:var(--rui-foreground);overflow-wrap:anywhere",
+                ],
+                path,
+              ),
+              @html.span(
+                style=["font-size:0.72rem;color:var(--rui-muted-foreground)"],
+                model.ui_config_scope.description(),
+              ),
+            ],
+          )
+        None =>
+          @html.div(
+            style=["font-size:0.75rem;color:var(--rui-muted-foreground)"],
+            if model.ui_config_scope == LocalProject && !has_workspace {
+              "Open a project workspace to save at the Local Project level, or choose User or Global."
+            } else {
+              "Target file path is unavailable for this scope."
+            },
+          )
+      }
+    None =>
+      @html.div(
+        style=["font-size:0.75rem;color:var(--rui-muted-foreground)"],
+        model.ui_config_scope.description(),
+      )
+  }
+  let is_saving = model.ui_config_save is UiConfigSaving(_)
+  let can_save = model.connection is Connected &&
+    !is_saving &&
+    (model.ui_config_scope != LocalProject || has_workspace)
+  let save_feedback = match model.ui_config_save {
+    UiConfigSaveIdle => @html.nothing
+    UiConfigSaving(scope) =>
+      @html.span(
+        style=["font-size:0.75rem;color:var(--rui-muted-foreground)"],
+        "Saving to \{scope.label()}…",
+      )
+    UiConfigSaved(scope, path) =>
+      @html.div(
+        style=[
+          "display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;font-size:0.75rem",
+        ],
+        [
+          @html.span(class="mc-pill-good", "Saved (\{scope.label()})"),
+          @html.span(
+            style=[
+              "font-family:var(--mc-mono);font-size:0.7rem;color:var(--rui-muted-foreground);overflow-wrap:anywhere",
+            ],
+            path,
+          ),
+        ],
+      )
+    UiConfigSaveFailed(reason) =>
+      @html.p(
+        class="mc-warning",
+        style=["margin:0;font-size:0.75rem;font-weight:500"],
+        reason,
+      )
+  }
+  let intrinsic_btns = [(false, "Hidden"), (true, "Shown")]
+    .iter()
+    .map(pair => {
+      let (flag, label) = pair
+      let active = show_intrinsic == flag
+      @html.button(
+        id=if flag {
+          "mc-settings-show-intrinsic-on"
+        } else {
+          "mc-settings-show-intrinsic-off"
+        },
+        type_="button",
+        class=if active { "mc-seg-btn active" } else { "mc-seg-btn" },
+        attrs=@html.Attrs::build().aria_pressed(active.to_string()),
+        on_click=emit(ShowIntrinsicConceptsToggled(flag)),
+        label,
+      )
+    })
+    .to_array()
+  @html.div(
+    style=[
+      "display:flex;flex-direction:column;gap:1.25rem;max-width:48rem;width:100%",
+    ],
+    [
+      @html.div([
+        @html.span(class="mc-kicker", "Application · Data Dictionary"),
+        @html.h1(
+          style=[
+            "margin:0.25rem 0 0;font-size:1.35rem;font-weight:700;letter-spacing:-0.02em",
+          ],
+          "Data Dictionary",
+        ),
+        @html.p(
+          style=[text_style, "margin-top:0.35rem"],
+          "Control how Mission Control's built-in `mc:` (`urn:mc:vocab#`) vocabulary concepts appear in Knowledge → Data Dictionary and the `@` Command Palette search.",
+        ),
+      ]),
+      @html.div(
+        class="mc-surface-card",
+        style=["padding:1rem;display:flex;flex-direction:column;gap:0.875rem"],
+        [
+          @html.div(
+            style=[
+              "display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:0.5rem",
+            ],
+            [
+              @html.div([
+                @html.strong("Show intrinsic concepts"),
+                @html.p(
+                  style=[text_style, "font-size:0.75rem;margin-top:0.2rem"],
+                  "Include Mission Control's read-only built-in vocabulary (`mc:Product`, `mc:ProductSuite`, `mc:Component`, `mc:Charter`, `mc:RequirementsDocument`, `mc:Connection`, `mc:Resource`, `mc:KnowledgeBundle`) alongside workspace dictionaries.",
+                ),
+              ]),
+              provenance_pill,
+            ],
+          ),
+          provenance_detail,
+          @html.div(
+            style=[
+              "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem",
+            ],
+            [
+              @html.div([
+                @html.strong(
+                  style=["font-size:0.8125rem"],
+                  "Intrinsic Vocabulary Visibility",
+                ),
+                @html.p(
+                  style=[text_style, "font-size:0.75rem"],
+                  "Override via `MISSION_CONTROL__UI__DICTIONARY__SHOW_INTRINSIC` or persist `[ui.dictionary]` below.",
+                ),
+              ]),
+              @html.div(
+                id="mc-settings-show-intrinsic",
+                class="mc-seg",
+                attrs=@html.Attrs::build()
+                  .role("group")
+                  .aria_label("Show intrinsic concepts"),
+                intrinsic_btns,
+              ),
+            ],
+          ),
+          @html.div(
+            style=[
+              "display:flex;flex-direction:column;gap:0.625rem;padding-top:0.5rem;border-top:1px solid var(--rui-border)",
+            ],
+            [
+              @html.div(
+                style=[
+                  "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem",
+                ],
+                [
+                  @html.div([
+                    @html.strong(style=["font-size:0.8125rem"], "Save Scope"),
+                    @html.p(
+                      style=[text_style, "font-size:0.75rem"],
+                      "Persist `[ui.dictionary]` independently without changing layout keys.",
+                    ),
+                  ]),
+                  @html.div(
+                    class="mc-seg",
+                    attrs=@html.Attrs::build()
+                      .role("group")
+                      .aria_label("Dictionary configuration save scope"),
+                    scope_btns,
+                  ),
+                ],
+              ),
+              scope_target_line,
+              @html.div(
+                style=[
+                  "display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.625rem",
+                ],
+                [
+                  save_feedback,
+                  @rui.button(
+                    id="mc-save-dictionary-config",
+                    size=Sm,
+                    attrs=enabled_attrs(can_save),
+                    on_click=emit(SaveDictionaryDisplayConfig),
+                    if is_saving {
+                      "Saving…"
+                    } else {
+                      "Save to \{model.ui_config_scope.label()}"
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    ],
+  )
+}
+
+///|
 fn trust_tier_label(tier : @app.TrustTier) -> String {
   match tier {
     ProjectMount => "Project"
@@ -1811,7 +2125,7 @@ fn settings_summary_tab(
     Adapters => "Intent & SDD Adapter"
     Scorecards => "Scorecards & Rego"
     Perspectives => "Perspectives & Keyboard Shortcuts"
-    Workflow | Studio | Mounts | Appearance | Reading => "Settings"
+    Workflow | Studio | Mounts | Appearance | Dictionary | Reading => "Settings"
   }
   @html.div(
     style=["display:flex;flex-direction:column;gap:0.875rem;max-width:46rem"],
