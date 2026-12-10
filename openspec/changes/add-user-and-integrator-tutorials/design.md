@@ -336,7 +336,7 @@ Alternative: remove the variables from the environment of each command. Rejected
 
 The suite runs each chain on Linux, macOS and Windows, with the same blocks and the same expected output, and gives no skip for a system. The rules of MARK-2 and step 1 of MARK-3 make one form of a tutorial work on the three systems. A tutorial that does not work on one system is a failure on that system.
 
-The tutorials run a `kb` command, so on Windows they need `run-kb-on-windows`. The tasks that run a chain on Windows, and the CI step on Windows, start after that change merges into the integration branch. Until then, a developer runs the suite on Linux or macOS. The fixture scenarios of `features/suite.feature` run no `kb` command, so they run on Windows from the start.
+The tutorials run a `kb` command, so on Windows they need `run-kb-on-windows`. The tasks that run a chain on Windows, and the CI step on Windows, start after that change merges into the integration branch. Until then, a developer runs the suite on Linux or macOS. Until task 5.7, the fixture scenarios of `features/suite.feature` ran no `kb` command, so they ran on Windows from the start. Task 5.7, after that merge, adds the fixture chain `kb-bundle`, which runs `kb validate` below a folder `.tmp`, so the fixture scenarios now also need `run-kb-on-windows`.
 
 Alternative: skip Windows after the command refuses `kb`. Rejected after the owner decided on 2026-12-10 that `kb` runs on Windows in this wave.
 

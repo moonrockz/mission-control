@@ -205,8 +205,11 @@ the tutorials, builds the command and runs each tutorial.
 A tutorial follows the tutorial blueprint of the `user-docs` skill
 (`.agents/skills/user-docs/references/document-types.md`): the section
 `Before you start`, one section for each step with a heading such as
-`## Step 1: Make a bundle`, the expected output after each command, a section
-`What you learned`, and a section `Next steps`.
+`## Step 1: Make a bundle`, the expected output after each `mission-control`
+command, a section `What you learned`, and a section `Next steps`. A build
+command of another tool, such as `bun` or `scala-cli`, has no expected output,
+because its output changes with the version of the tool: say in the text what
+the reader gets, such as the module file and its size.
 
 ### Words of a block
 
