@@ -9,9 +9,11 @@ Feature: Tutorials of the docs site
     When the suite runs the chain of "validate-your-first-bundle.md"
     Then the chain "validate-your-first-bundle.md" passes
 
-  Scenario: Write a classifier extension in TypeScript
-    When the suite runs the chain of "classifier-in-typescript.md"
-    Then the chain "classifier-in-typescript.md" passes
+  # "Test a rule pack with an extension" continues the TypeScript tutorial in its folder,
+  # so one chain runs both, and the TypeScript tutorial runs one time.
+  Scenario: Write a classifier extension in TypeScript and test a rule pack with it
+    When the suite runs the chain of "test-a-rule-pack-with-an-extension.md"
+    Then the chain "test-a-rule-pack-with-an-extension.md" passes
 
   Scenario: Write a check extension in Scala
     When the suite runs the chain of "check-in-scala.md"
