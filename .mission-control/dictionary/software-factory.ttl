@@ -53,6 +53,12 @@ factory:scheme a skos:ConceptScheme ;
     rdfs:comment "The terms of the delivery flows of this repository."@en ;
     rdfs:label "Software factory"@en .
 
+factory:spike-flow a skos:Concept ;
+    skos:broader factory:delivery-flow ;
+    skos:definition "The time-limited delivery flow that answers concrete questions on a branch that is never merged and produces a written finding."@en ;
+    skos:inScheme factory:scheme ;
+    skos:prefLabel "Spike flow"@en .
+
 factory:squash-wave a skos:Concept ;
     skos:definition "One squash merge into the integration branch of a CI-optimized campaign."@en ;
     skos:inScheme factory:scheme ;

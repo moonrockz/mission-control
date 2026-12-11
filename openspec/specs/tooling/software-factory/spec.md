@@ -4,7 +4,7 @@
 
 Give people and agents one map of the guidance, the skills, the agents and the automation of the repository, one source of truth for the delivery flows, and measured facts about the load on CI. The selection of a delivery flow then does not depend on an estimate.
 
-A delivery flow is the path of the work from a branch to `main`. The standard flow has one pull request for one change. The campaign flow delivers a group of related changes in one requirements pull request, one integration pull request for each landing wave, and one release pull request. The guide is `SOFTWARE_FACTORY.md`, and the metrics script is `scripts/factory-metrics.mbtx`.
+A delivery flow is the path of a piece of work from a branch to its result: code on `main`, or for a spike a written finding. The standard flow has one pull request for one change. The campaign flows deliver a group of related changes together, either in squash waves with one final pull request or in one requirements pull request, one integration pull request for each landing wave, and one release pull request. The spike flow answers concrete questions in a time-limited investigation on a branch that is never merged and produces a written finding. The guide is `SOFTWARE_FACTORY.md`, and the metrics script is `scripts/factory-metrics.mbtx`.
 
 ## Requirements
 
@@ -27,7 +27,7 @@ WHEN a requirement or a scenario of this capability states a rule of a delivery 
 - **THEN** the same pull request changes the guide and the requirement `Evidence of a task`
 
 ### Requirement: Delivery flows
-The guide SHALL define the standard flow, with one pull request for one change, as the default flow. The guide SHALL define the campaign flow, which delivers a group of related changes in one requirements pull request with the OpenSpec changes of the first wave, one integration pull request for each landing wave, and one release pull request. The guide SHALL state that the integration branch of a wave passes the `Strict` gate before its pull request opens.
+The guide SHALL define the standard flow (one pull request for one change) as the default, the campaign flow (one requirements pull request for the first wave, one integration pull request per landing wave and one release pull request), and the spike flow (a time-limited investigation producing a written finding). The guide SHALL state that a wave's integration branch passes the `Strict` gate before its pull request opens.
 
 #### Scenario: Single fix
 - **WHEN** an agent has one fix that is not a part of a campaign
@@ -786,3 +786,47 @@ The testing skill (`.agents/skills/test-director/`) SHALL direct contributors to
 #### Scenario: Code review of a workflow regression
 - **WHEN** a reviewer checks a pull request that adds a separate `macos-latest` job or an OS-agnostic unit test to `.github/actions/smoke-tests` against `.agents/skills/code-review/SKILL.md`
 - **THEN** the checklist flags the scarce-runner budget violation or non-platform smoke test as a finding
+
+### Requirement: Spike flow
+The guide SHALL define the spike flow as a time-limited investigation that answers concrete architectural, design or performance questions with real code and measured evidence before a change is designed. The guide SHALL require an owner-approved tracking issue stating the questions, plan and wall-clock time limit before work starts. WHEN the time limit ends, the guide SHALL tell the agent to stop work and write the findings, finished or not.
+
+#### Scenario: Time-limited architectural investigation
+- **WHEN** an agent needs measured evidence to answer whether a new navigation strip can sit on top of an existing view model before designing a change
+- **THEN** the guide gives the spike flow, with a tracking issue stating the questions, what the spike will build and the wall-clock time limit approved by the owner
+
+#### Scenario: Time limit expires before the spike finishes
+- **WHEN** a spike reaches its wall-clock time limit with part of the planned prototype unfinished
+- **THEN** the agent stops work at once and writes the findings from the evidence collected so far
+
+### Requirement: Branch and cleanup of a spike
+WHEN an agent runs a spike, the guide SHALL tell the agent to branch `spike/<name>` from `main`, SHALL forbid merging it or opening a pull request, and SHALL require deleting it locally and remotely after findings and decisions are recorded. IF visual evidence lives on an `evidence/<name>` branch referenced by links, THEN the guide SHALL tell the agent to keep that branch.
+
+#### Scenario: Spike branch is never merged
+- **WHEN** a spike produces working prototype code on `spike/shell-home`
+- **THEN** the agent opens no pull request and does not merge the branch into `main` or an integration branch
+
+#### Scenario: Cleanup after findings are recorded
+- **WHEN** the findings of a spike and its settled decisions are recorded, and screenshots live on `evidence/spike-shell-home`
+- **THEN** the agent deletes `spike/shell-home` locally and on `origin`, removes any worktree and stops and clears any temporary test instance, and keeps `evidence/spike-shell-home`
+
+### Requirement: Skipped and retained rules of a spike
+The guide SHALL state that a spike skips tests, code review, adversarial review, OpenSpec changes, delivery checkpoints, pull requests, release files and the `Strict` gate. The guide SHALL require spike commits to pass the pre-commit hook without `--no-verify` and keep secret-handling rules intact. The testing skill SHALL state the same exception for an unmerged spike branch.
+
+#### Scenario: Commit on a spike branch
+- **WHEN** an agent commits prototype code on `spike/shell-home`
+- **THEN** the commit passes the pre-commit hook without `--no-verify`, and the spike needs no tests, no code review and no OpenSpec change
+
+#### Scenario: Skill and guide agree on the spike flow
+- **WHEN** a reader compares the skipped checks of the spike flow in the guide with section 6 of `.agents/skills/test-director/references/non-negotiables.md`
+- **THEN** the two texts give the same exception for a spike branch that is never merged, and the skill keeps formatting, clean compilation and secret-handling invariants
+
+### Requirement: Written finding of a spike
+WHEN a spike ends, the guide SHALL require a written finding in the tracking issue, with settled decisions recorded in the product knowledge bundle or tracking issue to feed the next change's design. The guide SHALL require the finding to state the branch, commit, wall time used, measured answers, what was built or hard-coded, design inputs and rules followed.
+
+#### Scenario: Complete spike finding
+- **WHEN** a spike finishes inside its time limit
+- **THEN** the tracking issue records the branch, commit and wall time used, measured answers to each question, what was hard-coded, the design inputs and open decisions for the next change, and confirmation that the spike rules were followed
+
+#### Scenario: Findings feed the next change
+- **WHEN** the owner settles decisions from a spike finding
+- **THEN** those decisions are recorded in the product knowledge bundle or the tracking issue and inform the proposal and design of the following change

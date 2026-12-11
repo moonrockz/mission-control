@@ -70,7 +70,15 @@ The CI-optimized campaign flow of `SOFTWARE_FACTORY.md` integrates a group of ch
 - A push of a working branch to a remote still runs the pre-push hook of `lefthook.yml`. The exception does not change the hook.
 - Without a yes to this flow, this exception does not apply.
 
-Without a yes to a campaign flow, each merge needs `Strict`.
+### Spike flow exception
+
+The spike flow of `SOFTWARE_FACTORY.md` runs a time-limited investigation on a `spike/<name>` branch that is never merged and opens no pull request.
+
+- Because a spike branch is never merged and opens no pull request, it skips writing or running tests and skips the `Strict` gate.
+- Invariants 2, 4 and 5 still apply: every commit must compile cleanly without warnings, pass the pre-commit hook of `lefthook.yml` (`moon fmt --check` and `moon check --deny-warn`, never `--no-verify`), and keep secret-handling rules intact (no tokens, secrets, cookies or view keys in code, screenshots or findings).
+- Without owner approval of the spike plan and time limit, this exception does not apply. A spike branch must never be merged into `main` or an integration branch.
+
+Without a yes to a campaign flow or an approved spike, each merge needs `Strict`.
 
 ## 7. CI and scarce-runner hygiene
 
