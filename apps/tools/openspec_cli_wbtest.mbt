@@ -120,11 +120,13 @@ async test "a check of a linked file names the link as a path" {
   @async_fs.write_file("\{outside}/x", "x")
   let linked = "\{root}/openspec/schemas/moonrockz-design/NOTICE"
   @async_fs.remove(linked)
-  @async_fs.symlink(target="\{outside}/x", linked)
-  let checked = run_line(["openspec", "check", root])
-  assert_true(checked.exit_code is Failure)
-  assert_eq(
-    checked.stderr[0],
-    "openspec-ext: Refusing symlink path: \{@async_fs.realpath(root)}/openspec/schemas/moonrockz-design/NOTICE",
-  )
+  if file_link("\{outside}/x", linked) {
+    let checked = run_line(["openspec", "check", root])
+    assert_true(checked.exit_code is Failure)
+    let sep = if @async.platform is Windows { "\\" } else { "/" }
+    assert_eq(
+      checked.stderr[0],
+      "openspec-ext: Refusing symlink path: \{@async_fs.realpath(root)}\{sep}openspec\{sep}schemas\{sep}moonrockz-design\{sep}NOTICE",
+    )
+  }
 }

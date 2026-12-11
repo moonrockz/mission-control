@@ -32,6 +32,20 @@ async fn error_text(run : async () -> Unit) -> String {
 }
 
 ///|
+async fn file_link(target : String, link : String) -> Bool {
+  @fs.symlink(link, target~, force_symlink=true) catch {
+    @os_error.OSError(1314, ..) if @async.platform is Windows => {
+      println(
+        "skip: Windows refused the privilege of a symbolic link (error 1314); the link test of a file runs on Linux and macOS",
+      )
+      return false
+    }
+    error => raise error
+  }
+  true
+}
+
+///|
 async test "a check refuses a linked managed file before it reads through the link" {
   let root = @fs.tmpdir(prefix="guard-check-file")
   defer @fs.rmdir(root, recursive=true)
@@ -43,7 +57,9 @@ async test "a check refuses a linked managed file before it reads through the li
   @fs.write_file(secret, "secret")
   let linked = path_in(root, "openspec/schemas/moonrockz-design/schema.yaml")
   @fs.remove(linked)
-  @fs.symlink(target=secret, linked)
+  if !file_link(secret, linked) {
+    return
+  }
   let message = error_text(() => {
     let _ = check_schema(repository, Snapshot)
   })
@@ -259,6 +275,11 @@ async test "guard refuses a path mutated to a symlink between preflight and each
   defer @fs.rmdir(outside, recursive=true)
   let secret = join_segment(platform, outside, "secret.txt")
   @fs.write_file(secret, "secret\n")
+  let probe = join_segment(platform, outside, "probe.link")
+  if !file_link(secret, probe) {
+    return
+  }
+  @fs.remove(probe)
   let eng_tool = engine_tool(test_tool("0.3.0"))
 
   // 1. Mutate lock to symlink between preflight and read.
