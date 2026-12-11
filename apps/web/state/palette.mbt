@@ -141,29 +141,41 @@ fn action_matches(action : Action, term : String) -> Bool {
 }
 
 ///|
-/// The actions that the text of the user finds, in the order of the list.
-pub fn Model::results(self : Model, query : String) -> Array[Action] {
-  let parsed = PaletteQuery::parse(query)
+fn filter_actions(
+  all : ReadOnlyArray[Action],
+  parsed : PaletteQuery,
+) -> Array[Action] {
   match parsed.mode {
     Unified =>
-      actions(self)
+      all
       .iter()
       .filter(action => action_matches(action, parsed.term))
       .to_array()
     CommandsOnly =>
-      actions(self)
+      all
       .iter()
       .filter(action => {
         action.group() == Commands && action_matches(action, parsed.term)
       })
       .to_array()
     CategoryFilter(cat) =>
-      actions(self)
+      all
       .iter()
       .filter(action => {
         action.category() == Some(cat) && action_matches(action, parsed.term)
       })
       .to_array()
+    SymbolsMode | DocumentsMode => []
+  }
+}
+
+///|
+/// The actions that the text of the user finds, in the order of the list.
+pub fn Model::results(self : Model, query : String) -> Array[Action] {
+  let parsed = PaletteQuery::parse(query)
+  match parsed.mode {
+    Unified | CommandsOnly | CategoryFilter(_) =>
+      filter_actions(actions(self), parsed)
     SymbolsMode =>
       self
       .symbol_actions()
@@ -263,9 +275,19 @@ fn Model::run_selection(
       self.choose(action)
     }
     Unified | CommandsOnly | CategoryFilter(_) => {
-      let actions = actions(self)
-      guard look_same(actions, seen) else { (self, []) }
-      guard actions.iter().find_first(action => action.id() == selected)
+      // Compare the filtered results for the current query rather than the
+      // full unfiltered action list so an unrelated background action (such as
+      // `RefreshProblems` appearing when workspaces finish loading) never
+      // discards Enter on an unchanged visible selection.
+      let current = filter_actions(actions(self), parsed)
+      let shown = filter_actions(seen, parsed)
+      guard look_same(
+        ReadOnlyArray::from_array(current),
+        ReadOnlyArray::from_array(shown),
+      ) else {
+        (self, [])
+      }
+      guard current.iter().find_first(action => action.id() == selected)
         is Some(action) else {
         (self, [])
       }
