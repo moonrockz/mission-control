@@ -32,11 +32,11 @@ The contracts SHALL parse a command path, which is a noun and a verb such as `kb
 - **THEN** the parse raises the unknown command error with the path `kb nope`
 
 ### Requirement: Command tree
-The contracts SHALL list the commands as a tree covering the `kb`, `config`, `project`, `workspace`, `run`, and `product` nouns (including `workspace create`, `rename`, `reset`, and `delete`, `run list`, and `product list`), the `desktop` command with `install` and `update`, and the single commands `web`, `status`, `stop`, `serve`, `doctor`, `help`, and `version`.
+The contracts SHALL list the commands as a tree covering the `kb`, `config`, `project`, `workspace`, `run`, `product`, `dictionary`, and `agent` nouns (including `workspace create`, `rename`, `reset`, and `delete`, `run list`, `product list`, and `dictionary show`, `add`, `alias`, `deprecate`, `audit`, and `format`), the `desktop` command with `install` and `update`, and the single commands `web`, `token`, `status`, `stop`, `serve`, `doctor`, `help`, and `version`.
 
 #### Scenario: Help lists the nouns
 - **WHEN** the CLI prints its help text
-- **THEN** the text lists `kb`, `config`, `project`, `workspace`, `run`, `product`, `web`, `desktop`, `status`, `stop`, `serve`, `doctor`, `help` and `version`
+- **THEN** the text lists `kb`, `config`, `project`, `workspace`, `run`, `product`, `dictionary`, `agent`, `web`, `token`, `desktop`, `status`, `stop`, `serve`, `doctor`, `help` and `version`
 
 #### Scenario: Command with verbs
 - **WHEN** a caller parses the command paths `desktop`, `desktop install`, `desktop update` and `desktop upgrade`
@@ -57,6 +57,18 @@ The contracts SHALL list the commands as a tree covering the `kb`, `config`, `pr
 #### Scenario: Product command
 - **WHEN** a caller parses the command path `product list`
 - **THEN** the result has the CLI path `product list` and the Proton ID `mission-control.product.list`
+
+#### Scenario: Token command
+- **WHEN** a caller parses the command path `token`
+- **THEN** the result has the CLI path `token` and the Proton ID `mission-control.token`
+
+#### Scenario: Dictionary commands
+- **WHEN** a caller parses the command paths `dictionary show`, `dictionary add`, `dictionary alias`, `dictionary deprecate`, `dictionary audit` and `dictionary format`
+- **THEN** the Proton IDs are `mission-control.dictionary.show`, `mission-control.dictionary.add`, `mission-control.dictionary.alias`, `mission-control.dictionary.deprecate`, `mission-control.dictionary.audit` and `mission-control.dictionary.format`
+
+#### Scenario: Dictionary noun without a verb
+- **WHEN** a caller parses the command path `dictionary`
+- **THEN** the parse raises the missing verb error with the noun `dictionary`, as it does for `kb`
 
 ### Requirement: Build channel
 The contracts SHALL give the channel of the build as a channel value: `stable`, `insiders` or `nightly`. The channel of a build from the repository SHALL be `stable`.
@@ -92,7 +104,7 @@ The contracts SHALL give one typed definition of each command and each event tha
 - **THEN** the decoded value equals the server value
 
 #### Scenario: Workspace intent reply round-trip
-- **WHEN** the server encodes a `WorkspaceIntent` reply containing live intent items, reading packet documents, requirement deltas, tasks, and diagnostics as JSON and the UI decodes it
+- **WHEN** the server encodes a `WorkspaceIntent` reply containing live intent items, reading packet documents, requirements, tasks, and diagnostics as JSON and the UI decodes it
 - **THEN** the decoded value equals the server value
 
 #### Scenario: Workspace dictionary reply round-trip
@@ -487,3 +499,235 @@ The contracts SHALL extend `WorkspaceUiConfig` with `dictionary : DictionaryDisp
 #### Scenario: Save dictionary section without layout keys
 - **WHEN** a client sends a `SaveUiConfigRequest` containing only `dictionary` (`show_intrinsic = true`)
 - **THEN** the server writes only `[ui.dictionary]` and writes no `ui.nav_panel` or `[ui.panels]` keys
+
+### Requirement: Wire form of the role of a requirements specification
+The contracts SHALL encode the role of a requirements specification as the wrapper object `{"RequirementsSpecification": "Proposed"}` or `{"RequirementsSpecification": "Current"}`. IF the JSON of a role is the string `SpecDelta` or the string `MainSpec`, THEN the contracts SHALL fail the decode with an error that names that string.
+
+#### Scenario: Round trip of the two baselines
+- **WHEN** the server encodes a reading packet document with the role of a requirements specification and the baseline `Proposed`, and a second document with the baseline `Current`, and the UI decodes them
+- **THEN** the JSON of the roles is `{"RequirementsSpecification":"Proposed"}` and `{"RequirementsSpecification":"Current"}`, and each decoded value equals the server value
+
+#### Scenario: Role string of an earlier version
+- **WHEN** a client decodes a reading packet document whose role is the string `SpecDelta`
+- **THEN** the decode fails with an error that names `SpecDelta`
+
+### Requirement: Wire form of the change of a requirement
+The contracts SHALL encode the change of a requirement as the member `change`: the string `Added`, `Modified` or `Removed`, or the wrapper object `{"Renamed": {"from": <earlier title>}}`. The contracts SHALL write no member `change` for a requirement that has no change, and SHALL read a requirement without that member, or with the value `null`, as a requirement that has no change. The contracts SHALL write no member `kind` for a requirement.
+
+#### Scenario: Modified requirement
+- **WHEN** the server encodes the requirement `Score floor` with the change `Modified` and no scenario
+- **THEN** the JSON has the members `change` with the value `Modified`, `title`, `text` and `scenarios`, and no member `kind`
+
+#### Scenario: Requirement without a change
+- **WHEN** the server encodes a requirement that has no change, and the UI decodes it
+- **THEN** the JSON has no member `change`, and the decoded requirement has no change
+
+#### Scenario: Null change
+- **WHEN** a client decodes a requirement whose member `change` is `null`
+- **THEN** the decoded requirement has no change
+
+#### Scenario: Renamed requirement
+- **WHEN** the server encodes the requirement `Score floor` with the change `Renamed` and the earlier title `Minimum score`, and the UI decodes it
+- **THEN** the member `change` of the JSON is `{"Renamed":{"from":"Minimum score"}}`, and the decoded value equals the server value
+
+#### Scenario: Renamed string of an earlier version
+- **WHEN** a client decodes a requirement whose member `change` is the string `Renamed`
+- **THEN** the decode fails with an error that names `Renamed`
+
+### Requirement: Member kind of an earlier version
+IF the JSON of a requirement has the member `kind`, THEN the contracts SHALL fail the decode with an error that names the member `kind` and the member `change`.
+
+#### Scenario: Requirement of an earlier version
+- **WHEN** a client decodes a requirement with the member `kind` and the value `Modified`, and no member `change`
+- **THEN** the decode fails with an error that names `kind` and `change`, and the client gets no requirement without a change
+
+#### Scenario: Requirement in a reading packet document
+- **WHEN** a client decodes a reading packet document that has one requirement with the member `kind`
+- **THEN** the decode of the document fails with an error that names `kind`
+
+### Requirement: Effective workflow on the wire
+The contracts SHALL give each `WorkspaceSdlc` reply one effective workflow, with its name, its title, its score floor, its stages in the order of the definition, its transitions, its gates and its problems. Each stage SHALL have its identifier, its label, the fact whether it is on, its mark `overridable`, its merge steps, and the entries of its required kinds and of its produced kinds. The score floor SHALL have its value, its mark and its merge steps.
+
+#### Scenario: Effective workflow round-trip
+- **WHEN** the server encodes a `WorkspaceSdlc` reply whose effective workflow has six stages, one stage that is off, five transitions, five gates and one problem, and the UI decodes it
+- **THEN** the decoded value is equal to the value that the server had
+
+#### Scenario: Reply of the release before this change
+- **WHEN** a caller decodes a `WorkspaceSdlc` reply without an effective workflow, as the release before this change writes it
+- **THEN** JSON decoding fails with a validation error
+
+#### Scenario: Reply to a save of the workflow settings
+- **WHEN** the server encodes the reply of `save_workspace_workflow`
+- **THEN** the reply has an effective workflow in the same form as the reply of `evaluate_workspace_sdlc`
+
+### Requirement: Contract entries on the wire
+The contracts SHALL give each entry of a contract on the wire with its artifact kind, which has the IRI and the label of the kind, with its producer when the entry has one, with its mark `overridable`, with the fact whether it is waived, and with its merge steps. The contracts SHALL write a producer as the text of the OKF actor.
+
+#### Scenario: Entry with a producer
+- **WHEN** the server encodes the entry `security-sign-off` with the producer team `security`, without the mark and with one step of the preset layer
+- **THEN** the JSON of the entry has `"artifact_kind":{"iri":"https://mission-control.local/ns/artifact-kind#security-sign-off","label":"Security sign off"}`, `"producer":"team:security"`, `"overridable":false` and `"waived":false`
+
+#### Scenario: Entry without a producer
+- **WHEN** the server encodes an entry that has no producer
+- **THEN** the JSON of the entry has no producer, and the UI decodes an entry without a producer
+
+### Requirement: Merge steps on the wire
+The contracts SHALL write each merge step with its layer, its source, its change and its result. The layer SHALL be a union of `Preset`, `PolicyRoot` and `Workspace`. The source SHALL be a union of `BuiltIn` with the name of a pack, `PackFile` with a workspace path, and `Setting` with a file and a key. The result SHALL be a union of `Applied`, `Refused` with a reason and `NotApplied` with a reason. The contracts SHALL write each of these unions in the union encoding of the coding standards.
+
+#### Scenario: Step of a refused setting
+- **WHEN** the server encodes the step of the setting `min_scorecard` of `.mission-control/workflow.toml` that gives the score floor 60 and that the merge refused because the score floor is not overridable
+- **THEN** the JSON is `{"layer":"Workspace","source":{"Setting":{"file":".mission-control/workflow.toml","key":"min_scorecard"}},"change":{"ScoreFloorSet":60},"result":{"Refused":"NotOverridable"}}`
+
+#### Scenario: Step of a built-in pack
+- **WHEN** the server encodes the step with which the pack `openspec-sdlc-v1` defines an entry
+- **THEN** the JSON is `{"layer":"Preset","source":{"BuiltIn":"openspec-sdlc-v1"},"change":"Defined","result":"Applied"}`
+
+#### Scenario: Step with a tag field
+- **WHEN** a caller decodes a step whose source is `{"kind":"setting","file":".mission-control/workflow.toml","key":"min_scorecard"}`
+- **THEN** JSON decoding fails with a JSON decode error
+
+### Requirement: Changes and reasons of a merge step on the wire
+The contracts SHALL write the change of a merge step as a union of `Defined`, `EntryAdded`, `ProducerSet` with the text of the producer, `Waived`, `ScoreFloorSet` with the value, `StageTurnedOn`, `StageTurnedOff` and `MarkSet` with the mark. The contracts SHALL write the reason of a refused step as a union of `NotOverridable`, `MarkNotPermitted` and `InitialStage`, and the reason of a step that is not applied as `SameValue`.
+
+#### Scenario: Refused mark of the workspace layer
+- **WHEN** the server encodes the step of a workspace pack that gives an entry the mark `overridable` and that the merge refused
+- **THEN** the JSON of the step has `"change":{"MarkSet":true}` and `"result":{"Refused":"MarkNotPermitted"}`
+
+#### Scenario: Setting with the same value
+- **WHEN** the server encodes the step of the setting `min_scorecard` that gives the score floor that the workflow already has
+- **THEN** the JSON of the step has `"result":{"NotApplied":"SameValue"}`
+
+#### Scenario: Change that is not known
+- **WHEN** a caller decodes a step with `"change":"Removed"`
+- **THEN** JSON decoding fails with a validation error
+
+### Requirement: Problems of an effective workflow on the wire
+The contracts SHALL give each problem of an effective workflow one code and one message. The code SHALL be a union of `OverrideRefused`, `ChangeRefused`, `ChangeNotApplied`, `NameConflict`, `NotUsable`, `PolicyNotApplied` and `PackInvalid`. The contracts SHALL give with a problem the source of the change when the problem has one. IF a problem has a code that is not one of these, THEN the JSON decoder of the contracts SHALL fail with a validation error.
+
+#### Scenario: Problems round-trip
+- **WHEN** the server encodes an effective workflow with one problem of each code, and the UI decodes it
+- **THEN** each decoded problem has the code, the message and the source that the server gave
+
+#### Scenario: Problem code that is not known
+- **WHEN** a caller decodes an effective workflow in which a problem has the code `Other`
+- **THEN** JSON decoding fails with a validation error
+
+### Requirement: Contract of an item on the wire
+The contracts SHALL give each item evaluation of a `WorkspaceSdlc` reply the contract of the stage of the item, as a union of `StageNotInWorkflow` and `Evaluated`, which has the status entries of the required kinds and of the produced kinds. Each status entry SHALL have the artifact kind, the status as a union of `Present`, `Stale`, `Missing` and `NotTracked`, and the artifacts that count for the entry.
+
+#### Scenario: Evaluated contract
+- **WHEN** the server encodes the contract of an item whose one required kind `proposal` is present with the file `openspec/changes/add-status/proposal.md` and the built-in origin, and that has no produced kind
+- **THEN** the JSON is `{"Evaluated":{"requires":[{"artifact_kind":{"iri":"https://mission-control.local/ns/artifact-kind#proposal","label":"Proposal"},"status":"Present","artifacts":[{"iri":"https://mission-control.local/files/workspace/openspec/changes/add-status/proposal.md","path":"openspec/changes/add-status/proposal.md","origin":"BuiltIn"}]}],"produces":[]}}`
+
+#### Scenario: Stage that the workflow does not have
+- **WHEN** the server encodes the contract of an item whose stage the effective workflow does not have
+- **THEN** the JSON is the string `"StageNotInWorkflow"`
+
+### Requirement: Detail of a status entry on the wire
+WHEN the evaluation gives a detail for a status entry, the contracts SHALL write the detail as the union case `ProducerExpected` with the text of the expected producer. IF a status entry has a detail and a status that is not `Missing`, THEN the JSON decoder of the contracts SHALL fail with a validation error.
+
+#### Scenario: Missing entry with an expected producer
+- **WHEN** the server encodes a status entry of the kind `security-sign-off` with the status `missing` and the expected producer `team:security`
+- **THEN** the JSON of the entry has `"status":"Missing"`, `"artifacts":[]` and `"detail":{"ProducerExpected":"team:security"}`
+
+#### Scenario: Status entry without a detail
+- **WHEN** the server encodes a status entry that has no detail
+- **THEN** the JSON of the entry has no detail, and the UI decodes an entry without a detail
+
+#### Scenario: Detail with a status that is not missing
+- **WHEN** a caller decodes a status entry with `"status":"Present"` and `"detail":{"ProducerExpected":"team:security"}`
+- **THEN** JSON decoding fails with a validation error
+
+#### Scenario: Item evaluation of the release before this change
+- **WHEN** a caller decodes an item evaluation without a contract, as the release before this change writes it
+- **THEN** JSON decoding fails with a validation error
+
+### Requirement: Artifacts of a status entry on the wire
+The contracts SHALL give each artifact of a status entry with its IRI, with its workspace path when it is a file of the workspace, and with the origin of its fact in the form of the requirement `Fact origin on the wire`. IF an artifact has an IRI that is not an absolute IRI, or an origin that is not valid, THEN the JSON decoder of the contracts SHALL fail with a validation error.
+
+#### Scenario: Artifact that is not a file of the workspace
+- **WHEN** the server encodes an artifact with the IRI `https://example.org/pull/12`, no workspace path and the origin of the policy root
+- **THEN** the JSON is `{"iri":"https://example.org/pull/12","origin":"PolicyRoot"}`, and the UI decodes an artifact without a path
+
+#### Scenario: Origin that is not valid
+- **WHEN** a caller decodes an artifact with `"origin":"Adapter"`
+- **THEN** JSON decoding fails with a validation error
+
+### Requirement: Validation of an effective workflow on decode
+IF an effective workflow on the wire has a name or a stage identifier that is not a valid name of `okf/workflow-packs`, two stages with one identifier, a score floor that is not from 0 through 100, a transition with an end that is not a stage of the workflow, or an artifact kind whose IRI is not an absolute IRI, THEN the JSON decoder of the contracts SHALL fail with a validation error.
+
+#### Scenario: Transition to a stage that the workflow does not have
+- **WHEN** a caller decodes an effective workflow with the stages `explore` and `propose` and a transition from `propose` to `review`
+- **THEN** JSON decoding fails with a validation error
+
+#### Scenario: Score floor out of range
+- **WHEN** a caller decodes an effective workflow with the score floor 150
+- **THEN** JSON decoding fails with a validation error
+
+#### Scenario: Kind that is not an IRI
+- **WHEN** a caller decodes a contract entry whose artifact kind has the IRI `task list`
+- **THEN** JSON decoding fails with a validation error
+
+### Requirement: Workspace problems command
+The contracts SHALL give one typed definition of the command `list_workspace_problems`, of its request with the workspace, and of its reply with the problems, the numbers of errors, warnings and infos, and the number of omitted problems. The contracts SHALL name the command in the list of the server commands. Each problem SHALL have a severity, a source, a subject, an optional line and a message.
+
+#### Scenario: Problems reply round-trip
+- **WHEN** the server encodes a reply with a `Warning` of the rule `openspec-requirement-not-ears` for a document on line 14, an `Error` of the rule plan for the configuration file `mission-control.toml` and a `Warning` of the Prose Term Audit with no line, as JSON, and the UI decodes it
+- **THEN** the decoded value equals the server value, and only the first problem has a line
+
+#### Scenario: Empty reply
+- **WHEN** the server encodes a reply with no problem, the numbers 0, 0 and 0, and 0 omitted problems
+- **THEN** the decoded value equals the server value
+
+### Requirement: Problem source and subject on the wire
+The contracts SHALL write the source of a problem as one case of a discriminated union: a rule with its name, the rule plan, the configuration, the Prose Term Audit, or a workflow problem with its code. The contracts SHALL write the subject of a problem with the subject kinds of a rule finding. The contracts SHALL write the severity of a problem as `Error`, `Warning` or `Info`.
+
+#### Scenario: JSON of each source
+- **WHEN** the contracts encode the sources of a rule finding of `link-broken`, a rule plan problem, a configuration problem, a Prose Term Audit finding and a workflow problem with the code `NotUsable`
+- **THEN** the JSON values are `{"Rule":{"rule":"link-broken"}}`, `"RulePlan"`, `"Configuration"`, `"TermAudit"` and `{"Workflow":{"code":"NotUsable"}}`, and no value has a `kind` field
+
+#### Scenario: Subject of a configuration problem
+- **WHEN** the contracts encode a problem whose subject is the configuration file `mission-control.toml`
+- **THEN** the JSON of the subject is `{"Configuration":{"path":"mission-control.toml"}}`
+
+#### Scenario: Source that is not known
+- **WHEN** a caller decodes a problem with the source `"Lint"`
+- **THEN** JSON decoding fails with a validation error
+
+### Requirement: Valid problems reply
+IF a problems reply has more than 1,000 problems, a line that is less than 1, a number that is less than 0, or a message that is longer than 4,096 bytes in UTF-8, THEN the JSON decoder of the contracts SHALL fail with a validation error.
+
+#### Scenario: Line zero
+- **WHEN** a caller decodes a reply in which a problem has the line 0
+- **THEN** JSON decoding fails with a validation error
+
+#### Scenario: Message that is too long
+- **WHEN** a caller decodes a reply in which a problem has a message of 4,097 bytes
+- **THEN** JSON decoding fails with a validation error
+
+#### Scenario: Reply at the limit
+- **WHEN** a caller decodes a reply with 1,000 problems (40 errors, 900 warnings and 60 infos), 240 omitted problems, and the numbers 40, 900 and 300
+- **THEN** the decoded reply has 1,000 problems and 240 omitted problems
+
+### Requirement: Counts of a problems reply
+IF a problems reply has omitted problems and fewer than 1,000 problems, a number for a severity that is less than the number of its problems of that severity, numbers whose sum is not the number of its problems plus the number of omitted problems, or a problem of a lower severity while it omits a problem of a higher severity, THEN the JSON decoder of the contracts SHALL fail with a validation error. The decoder SHALL calculate the sums in 64 bits.
+
+#### Scenario: Counts that do not agree
+- **WHEN** a caller decodes a reply with two problems, 0 omitted problems, and the numbers 1, 0 and 0
+- **THEN** JSON decoding fails with a validation error
+
+#### Scenario: Omitted problems below the limit
+- **WHEN** a caller decodes a reply with no problem, 5 omitted problems, and the numbers 5, 0 and 0
+- **THEN** JSON decoding fails with a validation error
+
+#### Scenario: Counts that contradict the problems
+- **WHEN** a caller decodes a reply with two `Error` problems, 0 omitted problems, and the numbers 0, 2 and 0
+- **THEN** JSON decoding fails with a validation error
+
+#### Scenario: Omitted error with a warning in the reply
+- **WHEN** a caller decodes a reply with 100 `Error` and 900 `Warning` problems, 10 omitted problems, and the numbers 110, 900 and 0
+- **THEN** JSON decoding fails with a validation error
+
+#### Scenario: Sum that does not fit in 32 bits
+- **WHEN** a caller decodes a reply with no problem, 0 omitted problems, and the numbers 2,147,483,647, 2,147,483,647 and 2
+- **THEN** JSON decoding fails with a validation error

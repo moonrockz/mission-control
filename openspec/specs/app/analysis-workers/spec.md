@@ -73,7 +73,7 @@ WHERE the server starts without a spawnable worker starter, the server SHALL run
 - **THEN** all analysis commands return the same wire replies and `app_info` answers between document view builds
 
 ### Requirement: Hub and worker analysis boundary
-The server SHALL dispatch all eight workspace-scaling analysis RPCs (`list_workspace_intent`, `list_workspace_dictionary`, `evaluate_workspace_sdlc`, `read_scorecard`, `read_resource_view`, `read_rule_plan`, `list_workspace_knowledge`, and `list_products`) through the `AnalysisExecutor` boundary rather than calling analysis helpers directly in hub handlers. An executable check under `checks/` SHALL fail if a hub handler calls analysis helpers directly.
+The server SHALL dispatch all nine workspace-scaling analysis RPCs (`list_workspace_intent`, `list_workspace_dictionary`, `evaluate_workspace_sdlc`, `read_scorecard`, `read_resource_view`, `read_rule_plan`, `list_workspace_knowledge`, `list_products`, and `list_workspace_problems`) through the `AnalysisExecutor` boundary rather than calling analysis helpers directly in hub handlers. An executable check under `checks/` SHALL fail if a hub handler calls analysis helpers directly.
 
 #### Scenario: Heavy board load does not stall light hub commands
 - **WHEN** a client sends concurrent `list_workspace_intent`, `list_workspace_dictionary`, `evaluate_workspace_sdlc`, `list_workspace_knowledge`, and `list_products` calls for a large workspace while another task sends `app_info` and `list_workspace_sources` every 100 milliseconds
@@ -82,6 +82,10 @@ The server SHALL dispatch all eight workspace-scaling analysis RPCs (`list_works
 #### Scenario: Worker and in-process executor agree on list_products
 - **WHEN** a workspace has local and mounted product bundles and a client invokes `list_products`
 - **THEN** the pooled worker executor and the in-process executor return identical `WorkspaceProducts` replies
+
+#### Scenario: Worker and in-process executor agree on list_workspace_problems
+- **WHEN** a workspace has a rule finding, a rule plan problem and a Prose Term Audit finding, and a client invokes `list_workspace_problems`
+- **THEN** the pooled worker executor and the in-process executor return identical replies
 
 ### Requirement: Hub write then worker refresh
 WHEN a hub mutation modifies workspace files (`add_dictionary_concept`, `save_workspace_workflow`, `apply_agent_proposal`, or `reset_workspace`), the hub SHALL write or mutate under its lock, SHALL increment the workspace mutation generation, and SHALL pass the updated generation and `force_rehash` flag to the worker on follow-up analysis calls.

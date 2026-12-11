@@ -85,11 +85,11 @@ The library SHALL record in each validation run, for each scoring rule and each 
 The library SHALL take the selected parts of a pack rule from the key `part` of its selector. The library SHALL take the selection of a rule in profile code from the function that the rule declares, which gives for each resource no selection, the resource, or one or more parts. The library SHALL give no selected part to a pack rule without the key `part` and to a standalone Rego policy.
 
 #### Scenario: Pack rule with a part selector
-- **WHEN** the pack rule `requirement-scenario-limit` has `select: { type: Spec Delta, part: { type: Requirement } }`, the check `parts: { of: { type: Scenario }, min: 0, max: 3 }` and a weight
+- **WHEN** the pack rule `requirement-scenario-limit` has `select: { type: Requirements Specification, part: { type: Requirement } }`, the check `parts: { of: { type: Scenario }, min: 0, max: 3 }` and a weight
 - **THEN** the rule has the three requirement parts of `spec.md` as its selected targets
 
 #### Scenario: Rule in profile code
-- **WHEN** a rule in profile code declares a function that gives the parts with the fact `type: Requirement` of a spec delta, and no part of a different document
+- **WHEN** a rule in profile code declares a function that gives the parts with the fact `type: Requirement` of a proposed requirements specification, and no part of a different document
 - **THEN** the rule has the three requirement parts of `spec.md` as its selected targets, and no part of `proposal.md`
 
 #### Scenario: Dictionary rule on a document that the audit did not read
@@ -108,7 +108,7 @@ The library SHALL select the scored parts of each scoring rule with only the fac
 - **THEN** the rule `openspec-requirement-no-scenario` of the policy root has the three requirements as its scored parts, and the resource has the score 97.17
 
 #### Scenario: Lists that a bundle names scenarios
-- **WHEN** a classifier of the bundle layer gives the fact `type: Scenario` to each list, `Hide status` has a list and no scenario, the configuration turns off `openspec-requirement-no-scenario`, and a pack rule of the policy root has `select: { type: Spec Delta, part: { type: Requirement } }`, `parts: { of: { type: Scenario } }` and the weight 8
+- **WHEN** a classifier of the bundle layer gives the fact `type: Scenario` to each list, `Hide status` has a list and no scenario, the configuration turns off `openspec-requirement-no-scenario`, and a pack rule of the policy root has `select: { type: Requirements Specification, part: { type: Requirement } }`, `parts: { of: { type: Scenario } }` and the weight 8
 - **THEN** the pack rule reports `Hide status`, and the part of `Hide status` stays a scored part with the score 92
 
 #### Scenario: Fact of the policy root
