@@ -70,7 +70,7 @@ pub(all) enum Action {
   OpenWorkspace(@app.Project, @app.Workspace)
   /// Opens a live Data Dictionary concept in Knowledge -> Data Dictionary (`@` mode).
   JumpToSymbol(iri~ : String, label~ : String, kind~ : String)
-  /// Opens a live OpenSpec main specification in Review (`#` mode).
+  /// Opens a live current requirements specification in Review (`#` mode).
   JumpToSpec(index~ : Int32, title~ : String, path~ : String)
   /// Opens a live Knowledge Base document in Knowledge (`#` mode).
   JumpToKbDoc(doc_id~ : String, title~ : String, path~ : String)
@@ -99,8 +99,18 @@ pub(all) enum Action {
   OpenSettings
   /// Opens a multi-scope TOML/YAML configuration editor directly on the Main Canvas.
   OpenConfigEditor(@app.ConfigFileScope)
-  /// Opens or closes the in-app Diagnostics Monitor drawer.
+  /// Shows the diagnostics tab of the bottom drawer that the user selected
+  /// last (`true`), or closes the drawer (`false`).
   ToggleDiagnostics(Bool)
+  /// Shows the `Problems` tab of the bottom drawer (`true`), or closes the
+  /// drawer (`false`).
+  ToggleProblems(Bool)
+  /// Selects the next matching problem and opens its document or its view.
+  GoToNextProblem
+  /// Selects the previous matching problem and opens its document or its view.
+  GoToPreviousProblem
+  /// Reads the problems of the open workspace again.
+  RefreshProblems
   /// Idempotently opens and focuses the AI Agent Sessions drawer (Command Palette).
   OpenAgentSessions
   /// Opens the AI Agent Sessions drawer in composer mode pre-bound to the active target.
@@ -187,6 +197,10 @@ pub(all) enum ActionId {
   SettingsId
   ConfigEditorId(@app.ConfigFileScope)
   DiagnosticsId
+  ProblemsId
+  NextProblemId
+  PreviousProblemId
+  RefreshProblemsId
   OpenAgentSessionsId
   EnlistAgentId
   ToggleAgentDrawerId
@@ -237,6 +251,10 @@ pub fn Action::id(self : Action) -> ActionId {
     OpenSettings => SettingsId
     OpenConfigEditor(scope) => ConfigEditorId(scope)
     ToggleDiagnostics(_) => DiagnosticsId
+    ToggleProblems(_) => ProblemsId
+    GoToNextProblem => NextProblemId
+    GoToPreviousProblem => PreviousProblemId
+    RefreshProblems => RefreshProblemsId
     OpenAgentSessions => OpenAgentSessionsId
     EnlistAgent => EnlistAgentId
     ToggleAgentDrawer => ToggleAgentDrawerId
@@ -338,6 +356,10 @@ pub fn ActionId::key(self : ActionId) -> String {
     SettingsId => "settings"
     ConfigEditorId(scope) => "config-\{scope.wire_name()}"
     DiagnosticsId => "diagnostics"
+    ProblemsId => "problems"
+    NextProblemId => "problems-next"
+    PreviousProblemId => "problems-previous"
+    RefreshProblemsId => "problems-refresh"
     OpenAgentSessionsId => "agent-sessions-open"
     EnlistAgentId => "agent-enlist"
     ToggleAgentDrawerId => "agent-drawer-toggle"
@@ -404,6 +426,10 @@ fn look_same(
       | OpenSettings
       | OpenConfigEditor(_)
       | ToggleDiagnostics(_)
+      | ToggleProblems(_)
+      | GoToNextProblem
+      | GoToPreviousProblem
+      | RefreshProblems
       | OpenAgentSessions
       | EnlistAgent
       | ToggleAgentDrawer
@@ -501,7 +527,17 @@ pub fn actions(model : Model) -> ReadOnlyArray[Action] {
   commands.push(OpenConfigEditor(LocalOverride))
   commands.push(OpenConfigEditor(User))
   commands.push(OpenConfigEditor(Global))
-  commands.push(ToggleDiagnostics(!model.diagnostics.open))
+  // Each entry of the drawer shows its tab, and closes the drawer when its
+  // tab is in view (design UI-3 of `add-problems-panel`).
+  commands.push(ToggleDiagnostics(!model.diagnostics.shows_monitor()))
+  commands.push(ToggleProblems(!model.diagnostics.shows_problems()))
+  if model.has_matching_problem() {
+    commands.push(GoToNextProblem)
+    commands.push(GoToPreviousProblem)
+  }
+  if Action::RefreshProblems.enabled(model) {
+    commands.push(RefreshProblems)
+  }
   if model.open_project() is Some(_) {
     commands.push(OpenAgentSessions)
     commands.push(EnlistAgent)
@@ -549,12 +585,16 @@ pub fn Action::category(self : Action) -> ActionCategory? {
     | ToggleNavigationPane(_)
     | ToggleInspectorPane(_)
     | ToggleSecondarySidebar(_)
-    | SetProjectHeader(_) => Some(View)
+    | SetProjectHeader(_)
+    | ToggleProblems(_)
+    | RefreshProblems => Some(View)
     SelectStripItem(_)
     | SetPerspective(_)
     | SetKnowledgeView(_)
     | NavigateBack
-    | NavigateForward => Some(Navigation)
+    | NavigateForward
+    | GoToNextProblem
+    | GoToPreviousProblem => Some(Navigation)
     AddProject
     | RemoveProject(_)
     | CreateWorkspaceAction(_)
@@ -605,6 +645,11 @@ pub fn Action::title(self : Action) -> String {
     OpenConfigEditor(Global) => "Open Global Config (TOML)"
     ToggleDiagnostics(true) => "Open Diagnostics"
     ToggleDiagnostics(false) => "Close Diagnostics"
+    ToggleProblems(true) => "Show Problems"
+    ToggleProblems(false) => "Hide Problems"
+    GoToNextProblem => "Go to Next Problem"
+    GoToPreviousProblem => "Go to Previous Problem"
+    RefreshProblems => "Refresh Problems"
     OpenAgentSessions => "Open Agent Sessions"
     EnlistAgent => "Enlist Agent"
     ToggleAgentDrawer => "Toggle Agent Sessions"
@@ -675,6 +720,10 @@ pub fn Action::group(self : Action) -> ActionGroup {
     | OpenSettings
     | OpenConfigEditor(_)
     | ToggleDiagnostics(_)
+    | ToggleProblems(_)
+    | GoToNextProblem
+    | GoToPreviousProblem
+    | RefreshProblems
     | OpenAgentSessions
     | EnlistAgent
     | ToggleAgentDrawer
@@ -805,6 +854,17 @@ pub fn Action::search_words(self : Action) -> Array[String] {
       ]
     ToggleDiagnostics(_) =>
       ["diagnostics", "logs", "rpc", "events", "monitor", "debug", "trace"]
+    ToggleProblems(_) =>
+      [
+        "view", "toggle", "problems", "errors", "warnings", "findings", "panel",
+        "bottom", "drawer",
+      ]
+    GoToNextProblem =>
+      ["problems", "next", "error", "warning", "finding", "marker"]
+    GoToPreviousProblem =>
+      ["problems", "previous", "error", "warning", "finding", "marker"]
+    RefreshProblems =>
+      ["view", "problems", "reload", "update", "errors", "warnings", "findings"]
     OpenAgentSessions =>
       [
         "agents", "agent", "sessions", "ai", "claude", "codex", "gemini", "opencode",
@@ -878,8 +938,12 @@ pub fn Action::enabled(self : Action, model : Model) -> Bool {
       model.connection is Connected && model.active_workspace_ref() is Some(_)
     OpenConfigEditor(User | Global) => model.connection is Connected
     ToggleDiagnostics(_)
+    | ToggleProblems(_)
     | ToggleSectionReadingTime(_)
     | ToggleVoiceNarration(_) => true
+    GoToNextProblem | GoToPreviousProblem => model.has_matching_problem()
+    RefreshProblems =>
+      model.connection is Connected && model.active_workspace_ref() is Some(_)
     OpenAgentSessions | ToggleAgentDrawer =>
       model.connection is Connected && model.open_project() is Some(_)
     EnlistAgent | EnlistDocument(..) | EnlistFinding(..) | EnlistRulePack(..) =>

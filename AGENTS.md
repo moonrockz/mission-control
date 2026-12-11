@@ -12,6 +12,7 @@ Keep context focused by reading these references when your task enters their are
 | MoonBit language syntax, `moon` / `moon ide` tooling, or `.mbt.md` / `.mbtx` conventions | [.agents/skills/moonbit-agent-guide/SKILL.md](.agents/skills/moonbit-agent-guide/SKILL.md) |
 | Reviewing a diff, branch, or pull request | [.agents/skills/code-review/SKILL.md](.agents/skills/code-review/SKILL.md) |
 | Trying to prove a proposal, design, plan, format, security boundary or tool claim wrong | [.agents/skills/adversarial-review/SKILL.md](.agents/skills/adversarial-review/SKILL.md) |
+| Defining, changing or using a domain term in a conversation, a proposal, a design, a guide or a diff | [.agents/skills/domain-language/SKILL.md](.agents/skills/domain-language/SKILL.md) |
 | Planning or running tests, choosing verification modes (Strict, Focused, Rapid Prototyping), or locating test suites | [.agents/skills/test-director/SKILL.md](.agents/skills/test-director/SKILL.md) |
 | Working inside `apps/web/` (Rabbita UI sub-packages, purity, SVG assets, bundle) | [apps/web/AGENTS.md](apps/web/AGENTS.md) |
 | Designing, implementing, or reviewing Mission Control web UI in Rabbita and `rui` | [.agents/skills/ui-design/SKILL.md](.agents/skills/ui-design/SKILL.md) |
@@ -25,6 +26,8 @@ Keep context focused by reading these references when your task enters their are
 | Releases, versioning, publish lists, and tools CLI releases | [docs/guides/release-process.md](docs/guides/release-process.md) |
 | Server trial runs and web UI architecture | [docs/guides/web-ui.md](docs/guides/web-ui.md) |
 | Extensions: declarations, the permit `extensions.project`, limits, the reasons of an unavailable extension, and the guest kits for TypeScript and Scala (`kits/`) | [docs/guides/extensions.md](docs/guides/extensions.md) |
+| Workflow packs: the format, the layers and their permits, the section `workflow` of the configuration, and the packs of the delivery flows in `.mission-control/workflows/` | [docs/guides/workflow-packs.md](docs/guides/workflow-packs.md) |
+| Project domain terms: `mission-control dictionary` CLI commands, JSONL schemas, and prose auditing | [docs/guides/domain-terms.md](docs/guides/domain-terms.md) |
 | Desktop shell builds and trials | [apps/desktop-host/README.md](apps/desktop-host/README.md) |
 | Tools CLI release and consumer migration | [apps/tools/README.md](apps/tools/README.md) |
 
@@ -44,7 +47,7 @@ All MoonBit architecture, domain modeling, error handling, testing, property-bas
 
 ## Pre-push checks
 
-`mise run lint` and `mise run validate` must pass before a push. `mise run test:browser` runs the OKF browser store checks, the checks of the web UI and the Rego policy modules in headless Chromium, WebKit and Firefox (`-- --install` installs the three browsers first). `mise run test:launch` runs the launch scenarios with the real `mission-control` command, native and wasm; `mise run test` does not run them. `mise run test:rego-wasm` runs Rego policy modules in the OPA SDKs for npm and Java and compares them with `opa build`; `mise run test` does not run it. `mise run test:extension-kits` tests the guest kits of the extension contract (`kits/typescript`, `kits/scala`), builds their example extension with the tools of each language and runs each module through the extension host; `mise run test` does not run it, and `mise run extension:kits` only builds the modules. The git hooks are managed by [lefthook](https://lefthook.dev/) and defined in `lefthook.yml`. Install them once with `mise run hooks:install`. The pre-commit hook runs `moon fmt --check` and `moon check --deny-warn`. The pre-push hook runs lint, validate and test. `mise run check` runs lint, validate, test, test:launch, test:rego-wasm, test:extension-kits and build, which is what CI runs.
+`mise run lint` and `mise run validate` must pass before a push. `mise run test:browser` runs the OKF browser store checks, the checks of the web UI and the Rego policy modules in headless Chromium, WebKit and Firefox (`-- --install` installs the three browsers first). `mise run test:launch` runs the launch scenarios with the real `mission-control` command, native and wasm; `mise run test` does not run them. `mise run test:rego-wasm` runs Rego policy modules in the OPA SDKs for npm and Java and compares them with `opa build`; `mise run test` does not run it. `mise run test:extension-kits` tests the guest kits of the extension contract (`kits/typescript`, `kits/scala`), builds their example extension with the tools of each language and runs each module through the extension host; `mise run test` does not run it, and `mise run extension:kits` only builds the modules. The git hooks are managed by [lefthook](https://lefthook.dev/) and defined in `lefthook.yml`. Install them once with `mise run hooks:install`. The pre-commit hook runs `moon fmt --check` and `moon check --deny-warn`. `mise run ci:local` runs the CI checks on the local machine at a level: `wave` (lint, validate and test), `check` and `full` (each check of the jobs of `ci-ok`); `--linux` also runs it in a Linux container. See "Local CI proxy" in [SOFTWARE_FACTORY.md](SOFTWARE_FACTORY.md#local-ci-proxy). The pre-push hook runs `mise run ci:local -- --level wave`. `mise run check` runs the `check` level: lint, validate, test, test:launch, test:rego-wasm, test:extension-kits and build. It covers less than `ci-ok`.
 
 `apps/web/assets/svg.generated.mbt` and `apps/web/theme/page_css.generated.mbt` embed the real `.svg` and `.css` source files (`apps/web/assets/svg/` and `apps/web/theme/styles/page.css`) via `moonbit-community/embed@0.1.7`. Run `mise run web:assets` after changing those source files (`mise run web:bundle` runs it automatically, and `mise run validate` checks freshness via `mise run validate:web-assets`). Do not edit the `.generated.mbt` files by hand.
 
@@ -71,8 +74,31 @@ All MoonBit architecture, domain modeling, error handling, testing, property-bas
 The software factory is the guidance, the skills, the agents and the automation of this repository. [SOFTWARE_FACTORY.md](SOFTWARE_FACTORY.md) is its map, and it is the single source of truth for the delivery flows. Change the rules of a flow in that file. When a requirement or a scenario of `tooling/software-factory` in `openspec/specs/` also states the rule, change it in the same pull request.
 
 - The standard flow is the default: one change, one branch, one pull request.
-- A campaign is a group of related changes that you deliver together. At the start of a campaign, ask the user if it uses the campaign flow: one requirements pull request for the first wave, one integration pull request for each landing wave, one release pull request, narrowed checks on the working branches, and `Strict` checks at the landing. When the answer is yes, propose the wave plan for the owner to approve. Do not select that flow without an answer.
+- A campaign is a group of related changes that you deliver together. At the start of a campaign, ask the user if it uses a campaign flow, and which one. The CI-optimized campaign flow is the default: squash waves on one integration branch without pull requests, and one final pull request. The campaign flow with landing waves has one integration pull request for each landing wave; for it, propose the wave plan for the owner to approve. Do not select a campaign flow without an answer.
 - When no user is available, decide with the metrics rule in that file.
+
+## Domain language
+
+The project data dictionary is the RDF files under `.mission-control/dictionary/`. It is the single source of the domain terms: the delivery model, the artifact kinds, the terms of the software factory and the terms of the frameworks that Mission Control maps.
+
+- This repository has no `CONTEXT.md`. Do not make one. A domain term goes to the project data dictionary.
+- `moon run -q apps/cli -- dictionary show` lists the terms, and `moon run -q apps/cli -- dictionary show <term>` shows one term with its definition.
+- Change the dictionary with `dictionary add`, `dictionary alias` and `dictionary deprecate`. After an edit by hand, run `dictionary format`, because a test compares each file with the canonical form.
+- Record a decision about a term in the `design.md` of the OpenSpec change that does the work. Do not make an ADR file.
+
+[.agents/skills/domain-language/SKILL.md](.agents/skills/domain-language/SKILL.md) is the single source of truth for the method: compare each domain term with the dictionary, name each conflict, make a vague word precise, and record a settled term at once. Every per-tool skill only points to it; change rules only in that file. The skill has no agent, because an agent uses it inside a conversation.
+
+| Agent | Domain language | Domain language skill |
+| --- | --- | --- |
+| Claude Code | `domain-language` skill | `.claude/skills/domain-language/SKILL.md` |
+| Codex | `domain-language` skill | `.agents/skills/domain-language/SKILL.md` |
+| Cursor | `domain-language` skill | `.cursor/skills/domain-language/SKILL.md` |
+| GitHub Copilot | `domain-language` skill | `.github/skills/domain-language/SKILL.md` |
+| Antigravity | `domain-language` skill | `.agents/skills/domain-language/SKILL.md` |
+| Gemini CLI | `domain-language` skill | `.gemini/skills/domain-language/SKILL.md` |
+| Grok Build | `domain-language` skill | `.grok/skills/domain-language/SKILL.md` |
+| OpenCode | `domain-language` skill | `.opencode/skills/domain-language/SKILL.md` |
+| Muse | `domain-language` skill | `.agents/skills/domain-language/SKILL.md` |
 
 ## Design conversations
 
@@ -155,7 +181,7 @@ For web UI work in `apps/web/`, read [apps/web/AGENTS.md](apps/web/AGENTS.md) an
 
 ## Test director agent
 
-For testing strategy, mode selection, and verification commands, read [.agents/skills/test-director/SKILL.md](.agents/skills/test-director/SKILL.md). `Strict` mode is always the default; opt-in `Focused` mode (selected capability set without full integration/E2E) and `Rapid Prototyping` mode (fast inner loop) require an explicit user signal and must graduate back to `Strict` mode before a pull request, merge, or ticked OpenSpec task. The campaign flow has one exception, for a merge of a working branch into the integration branch of its landing wave (section 6 of `.agents/skills/test-director/references/non-negotiables.md`). `.agents/skills/test-director/` is the single source of truth for Mission Control testing discipline (routing non-negotiable invariants, Strict mode gates, Focused capability rules, Rapid Prototyping inner-loop rules, and the suite/command catalog to `.agents/skills/test-director/references/*`). Every agent wrapper and per-tool skill only points to those files; change rules only under `.agents/skills/test-director/`.
+For testing strategy, mode selection, and verification commands, read [.agents/skills/test-director/SKILL.md](.agents/skills/test-director/SKILL.md). `Strict` mode is always the default; opt-in `Focused` mode (selected capability set without full integration/E2E) and `Rapid Prototyping` mode (fast inner loop) require an explicit user signal and must graduate back to `Strict` mode before a pull request, merge, or ticked OpenSpec task. Each campaign flow has one exception (section 6 of `.agents/skills/test-director/references/non-negotiables.md`): in the campaign flow with landing waves, for a merge of a working branch into the integration branch of its landing wave; in the CI-optimized campaign flow, for a squash wave, because the integration branch passes `Strict` before the final pull request. `.agents/skills/test-director/` is the single source of truth for Mission Control testing discipline (routing non-negotiable invariants, Strict mode gates, Focused capability rules, Rapid Prototyping inner-loop rules, and the suite/command catalog to `.agents/skills/test-director/references/*`). Every agent wrapper and per-tool skill only points to those files; change rules only under `.agents/skills/test-director/`.
 
 | Agent | Test director agent | Test director skill |
 | --- | --- | --- |

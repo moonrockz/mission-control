@@ -15,11 +15,24 @@ async fn with_workspace_app(
   setup : async (String) -> Unit,
   run : async (App, @app.WorkspaceRef, String) -> Unit,
   extensions~ : ServerExtensions = ServerExtensions(),
+  user_config_dir? : String,
 ) -> Unit {
   with_case(async fn(case) {
     let platform = test_platform()
     let ws_dir = case.make(case_name)
     setup(ws_dir)
+    // A test of the configuration of the user gives the folder of that
+    // configuration. Without it the app reads no configuration of the host.
+    let host_env : @core.HostEnv = match user_config_dir {
+      Some(name) =>
+        {
+          platform,
+          system_config_dir: None,
+          user_config_dir: Some(@core.FolderPath(case.make(name), platform)),
+          env_vars: [],
+        }
+      None => @core.HostEnv::empty(platform)
+    }
     let ws_path = @core.FolderPath::FolderPath(ws_dir, platform)
     let ws_id = @core.workspace_id_of(ws_path)
     let (list1, admission, _) = @core.ProjectList::empty().admit(
@@ -38,6 +51,7 @@ async fn with_workspace_app(
         list1,
         states=FolderStates(group, check=folder_state),
         machine=RealMachine::RealMachine(group) as &Machine,
+        host_env~,
         extensions~,
         publish=(_, _) => (),
         has_view=_ => false,
@@ -1520,7 +1534,7 @@ async test "truncated openspec bundle discovery prioritizes live change deltas a
           ws_folder,
           intent,
         ).0
-      let (workflow, _) = read_workspace_workflow_config(paths, listings)
+      let workflow = read_workspace_workflow(paths, listings)
       let scored = @core.evaluate_workspace_scorecards(
         workspace=ws_ref.workspace,
         intent~,

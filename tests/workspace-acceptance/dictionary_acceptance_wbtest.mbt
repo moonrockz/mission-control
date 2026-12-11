@@ -29,7 +29,7 @@ fn DictionaryWorld::list(
       @core.default_source_adapters(),
       @core.default_mount_providers(),
       cfg.mounts,
-      cfg.problems,
+      cfg.source_problems(),
       plan=cfg.plan,
     ),
   )

@@ -1,0 +1,22 @@
+schema_version: 2
+last_updated: 2026-12-01
+
+taxonomy:
+  bookmarks: standalone
+
+arrows:
+  bookmarks:
+    status: PARTIAL
+    parent: null
+    sampled: 2026-11-03
+    audited: 2026-12-01
+    audited_sha: null
+    blocks: []
+    blockedBy: []
+    detail: bookmarks.md
+    next: "Implement BKMK-DEL-001: remove a bookmark."
+    drift: null
+
+unmapped:
+  docs:
+    intent: []

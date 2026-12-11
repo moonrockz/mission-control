@@ -350,6 +350,7 @@ test "the arrow keys go through the results and around" {
     ConfigEditorId(User),
     ConfigEditorId(Global),
     DiagnosticsId,
+    ProblemsId,
     PrimarySidebarId,
     SectionReadingTimeId,
     VoiceNarrationId,
@@ -523,6 +524,80 @@ test "Enter never removes a project that came after the last look at the page" {
 }
 
 ///|
+test "Enter runs an unchanged filtered selection when an unrelated action appears" {
+  let view = connected_view()
+  view.send(HashChanged(ProjectRoute(id(1))))
+  ignore(view.take("list_workspaces"))
+  view.send(PaletteOpened)
+  view.send(PaletteTyped("remove"))
+  view.send(ProjectShown({ project: id(2), surface: Browser, }))
+  assert_eq(view.selected(), Some(RemoveId(id(2))))
+  view.take("open_project") |> ignore
+  view.take("list_workspaces") |> ignore
+  // The page renders `Remove docs` before `beta`'s workspaces finish loading,
+  // so `RefreshProblems` is not yet in `seen`.
+  let seen = actions(view.model)
+  assert_false(seen.contains(RefreshProblems))
+  let ws_id = @app.WorkspaceId("urn:mc:ws:docs-00000002")
+  let ws : @app.Workspace = {
+    id: ws_id,
+    name: @app.WorkspaceName("main"),
+    path: "/work/docs",
+    backend: @app.BackendId::folder(),
+    position: Unversioned,
+    folder: Present,
+    opened: None,
+  }
+  view.send(
+    WorkspacesListed(
+      id(2),
+      Populated(@app.WorkspaceSet([ws], default_id=ws_id)),
+    ),
+  )
+  assert_true(actions(view.model).contains(RefreshProblems))
+  // `RefreshProblems` does not match `"remove"`, so the visible results never
+  // changed and Enter must still remove project 2.
+  view.send(PaletteEntered(seen~))
+  assert_true(view.waiting().contains("app:remove_project"))
+  assert_true(view.take("remove_project").request.contains("p-00000002"))
+}
+
+///|
+test "Enter still waits when a newly added action matches the active query" {
+  let view = connected_view()
+  view.send(HashChanged(ProjectRoute(id(1))))
+  ignore(view.take("list_workspaces"))
+  view.send(PaletteOpened)
+  view.send(PaletteTyped("refresh problems"))
+  assert_eq(view.selected(), None)
+  let seen = actions(view.model)
+  assert_false(seen.contains(RefreshProblems))
+  let ws_id = @app.WorkspaceId("urn:mc:ws:research-00000001")
+  let ws : @app.Workspace = {
+    id: ws_id,
+    name: @app.WorkspaceName("main"),
+    path: "/code/research",
+    backend: @app.BackendId::folder(),
+    position: Unversioned,
+    folder: Present,
+    opened: None,
+  }
+  view.send(
+    WorkspacesListed(
+      id(1),
+      Populated(@app.WorkspaceSet([ws], default_id=ws_id)),
+    ),
+  )
+  assert_eq(view.selected(), Some(RefreshProblemsId))
+  let before_calls = view.waiting().length()
+  // `RefreshProblems` matches `"refresh problems"`, so Enter with stale `seen`
+  // must not run it until the page has shown the updated results.
+  view.send(PaletteEntered(seen~))
+  assert_eq(view.waiting().length(), before_calls)
+  assert_true(view.model.dialog is Palette(..))
+}
+
+///|
 test "the first result that comes is selected, and needs a new look" {
   let view = connected_view()
   view.send(PaletteOpened)
@@ -579,10 +654,10 @@ test "each entry has its own element" {
     "palette-strip-intent", "palette-strip-delivery", "palette-strip-knowledge",
     "palette-strip-agents", "palette-strip-process", "palette-nav-back", "palette-nav-forward",
     "palette-settings", "palette-config-project", "palette-config-local-override",
-    "palette-config-user", "palette-config-global", "palette-diagnostics", "palette-agent-sessions-open",
-    "palette-agent-enlist", "palette-primary-sidebar", "palette-navigation-pane",
-    "palette-inspector-pane", "palette-secondary-sidebar", "palette-section-reading-time",
-    "palette-voice-narration", "palette-stop",
+    "palette-config-user", "palette-config-global", "palette-diagnostics", "palette-problems",
+    "palette-agent-sessions-open", "palette-agent-enlist", "palette-primary-sidebar",
+    "palette-navigation-pane", "palette-inspector-pane", "palette-secondary-sidebar",
+    "palette-section-reading-time", "palette-voice-narration", "palette-stop",
   ])
 }
 
@@ -684,7 +759,7 @@ test "command palette parses mode and category prefixes and filters accurately" 
     specs: [
       {
         step: 0,
-        role: MainSpec,
+        role: RequirementsSpecification(Current),
         title: "cli/launch Specification",
         path: "openspec/specs/cli/launch/spec.md",
         summary: "Launch CLI.",

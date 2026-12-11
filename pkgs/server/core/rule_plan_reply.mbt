@@ -1453,6 +1453,34 @@ fn enforce_reply_size_limit(
 }
 
 ///|
+/// The configuration file that a problem of the policy root names when the
+/// problem names no file: the last of the committed configuration files with
+/// a `kb` setting or a problem, or `mission-control.toml` when no file has
+/// one.
+fn default_config_file_of(config_files : Array[String]) -> String {
+  if config_files.is_empty() {
+    default_root_config_file
+  } else {
+    config_files[config_files.length() - 1]
+  }
+}
+
+///|
+/// The configuration file of the policy root for a problem that names no
+/// file, from the settings of the committed configuration, their problems and
+/// the file that did not load. The rule plan reply and the list of problems
+/// use the same file.
+pub fn root_config_file_of(
+  settings : @packs.KbSettings,
+  problems : ReadOnlyArray[@packs.SettingProblem],
+  config_failure : (String, String)?,
+) -> String {
+  default_config_file_of(
+    committed_config_files_with_settings(settings, problems, config_failure),
+  )
+}
+
+///|
 /// Collects the committed project configuration files that contributed at
 /// least one `kb` setting or problem, in committed-file precedence order.
 fn committed_config_files_with_settings(
@@ -2339,11 +2367,7 @@ pub fn build_workspace_rule_plan(
     root.setting_problems,
     root.config_failure,
   )
-  let default_config_name = if config_files.is_empty() {
-    "mission-control.toml"
-  } else {
-    config_files[config_files.length() - 1]
-  }
+  let default_config_name = default_config_file_of(config_files)
   let env : RulePlanEvalEnv = {
     workspace,
     scope,

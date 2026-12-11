@@ -283,13 +283,21 @@ fn project_header(
         },
       )
     }
+    // The title and the score floor of the effective workflow: the floor is
+    // the value that the gates use.
     chips.push(
-      @html.span(class="mc-pill-brand", live_preset_title(sdlc.workflow.preset)),
+      @html.span(
+        class="mc-pill-brand",
+        attrs=@html.Attrs::build().title(
+          "Workflow \{sdlc.effective_workflow.name}",
+        ),
+        sdlc.effective_workflow.title,
+      ),
     )
     chips.push(
       @html.span(
         class="mc-pill-warn",
-        "Floor >= \{sdlc.workflow.min_scorecard}",
+        "Floor >= \{sdlc.effective_workflow.score_floor.value.to_int()}",
       ),
     )
   }
@@ -917,11 +925,11 @@ fn live_change_inspector(
     let (role_mod, chip_label) = match doc.role {
       Proposal => ("role-proposal", "Intent")
       Design => ("role-design", "Arch")
-      SpecDelta => {
+      RequirementsSpecification(Proposed) => {
         let n = doc.requirements.length()
         ("role-spec", if n > 0 { "Spec · \{n}" } else { "Spec" })
       }
-      MainSpec => {
+      RequirementsSpecification(Current) => {
         let n = doc.requirements.length()
         ("role-spec", if n > 0 { "\{n} req" } else { "Spec" })
       }

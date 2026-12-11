@@ -36,6 +36,8 @@ pub fn openspec_quality(profile? : OpenSpecProfile) -> @okf.RuleSet
 
 pub let openspec_types : ReadOnlyArray[OpenSpecType]
 
+pub let requirement_change_key : String
+
 pub fn task_groups_of_view(@view.ResourceView, @text.DocumentText) -> ReadOnlyArray[TaskGroup]
 
 pub fn view(@okf.Bundle, profile? : OpenSpecProfile) -> OpenSpecView
@@ -44,6 +46,7 @@ pub fn view(@okf.Bundle, profile? : OpenSpecProfile) -> OpenSpecView
 #derive(Eq, @debug.Debug)
 pub(all) suberror ConvertError {
   BadName(NameError)
+  NoSpecificationKind(path~ : @okf.BundlePath, problem~ : SpecificationKindProblem)
   EditFailed(@edit.EditError)
 }
 pub fn ConvertError::equal(Self, Self) -> Bool
@@ -59,6 +62,21 @@ pub fn NameError::not_equal(Self, Self) -> Bool
 pub fn NameError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum Baseline {
+  Current
+  Proposed
+}
+pub fn Baseline::equal(Self, Self) -> Bool
+pub fn Baseline::hash(Self) -> Int32
+pub fn Baseline::hash_combine(Self, Hasher) -> Unit
+pub fn Baseline::not_equal(Self, Self) -> Bool
+pub fn Baseline::output(Self, &Logger) -> Unit
+pub fn Baseline::parse(String) -> Self?
+pub fn Baseline::to_repr(Self) -> @debug.Repr
+pub fn Baseline::to_string(Self) -> String
+pub impl Show for Baseline
+
 #derive(Eq, Hash, @debug.Debug)
 type CapabilityPath
 pub fn CapabilityPath::CapabilityPath(String) -> Self raise NameError
@@ -132,6 +150,7 @@ pub(all) enum DeltaOp {
 }
 pub fn DeltaOp::equal(Self, Self) -> Bool
 pub fn DeltaOp::not_equal(Self, Self) -> Bool
+pub fn DeltaOp::requirement_change(Self) -> String?
 pub fn DeltaOp::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
@@ -215,12 +234,15 @@ pub(all) enum OpenSpecType {
   RequirementConcept
   ScenarioConcept
 }
+pub fn OpenSpecType::baseline(Self) -> Baseline?
 pub fn OpenSpecType::concept_type(Self) -> @okf.ConceptType
 pub fn OpenSpecType::equal(Self, Self) -> Bool
 pub fn OpenSpecType::hash(Self) -> Int32
 pub fn OpenSpecType::hash_combine(Self, Hasher) -> Unit
 pub fn OpenSpecType::not_equal(Self, Self) -> Bool
-pub fn OpenSpecType::of_concept_type(@okf.ConceptType) -> Self?
+pub fn OpenSpecType::of_document(@okf.Document) -> Self?
+pub fn OpenSpecType::of_type_and_baseline(String, String?) -> Self?
+pub fn OpenSpecType::of_view(@view.ResourceView) -> Self?
 pub fn OpenSpecType::output(Self, &Logger) -> Unit
 pub fn OpenSpecType::to_repr(Self) -> @debug.Repr
 pub fn OpenSpecType::to_string(Self) -> String
@@ -295,6 +317,18 @@ pub fn SpecModel::equal(Self, Self) -> Bool
 pub fn SpecModel::not_equal(Self, Self) -> Bool
 pub fn SpecModel::of_view(@view.ResourceView, @text.DocumentText, capability? : CapabilityPath, dialects? : ArrayView[&@ears.Dialect]) -> Self
 pub fn SpecModel::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SpecificationKindProblem {
+  EarlierTypeName(Baseline)
+  InvalidBaseline(value~ : String)
+  MissingBaseline
+}
+pub fn SpecificationKindProblem::hint(Self) -> String?
+pub fn SpecificationKindProblem::key(Self) -> String
+pub fn SpecificationKindProblem::message(Self) -> String
+pub fn SpecificationKindProblem::of_document(@okf.Document) -> Self?
+pub fn SpecificationKindProblem::value(Self) -> String?
 
 #derive(Eq, @debug.Debug)
 pub struct Task {

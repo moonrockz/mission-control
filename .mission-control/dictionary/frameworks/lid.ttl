@@ -1,0 +1,48 @@
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix kind: <https://mission-control.local/ns/artifact-kind#> .
+@prefix lid: <https://mission-control.local/ns/framework/lid#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+
+lid:code a skos:Concept ;
+    dcterms:source <https://github.com/jszmajda/lid/blob/main/README.md> ;
+    skos:definition "The source code, which is the output of the chain from the intent to the code."@en ;
+    skos:exactMatch kind:code ;
+    skos:inScheme lid:scheme ;
+    skos:prefLabel "Code"@en .
+
+lid:ears-specs a skos:Concept ;
+    dcterms:source <https://github.com/jszmajda/lid/blob/main/README.md> ;
+    skos:closeMatch kind:requirements-specification ;
+    skos:definition "The requirements of one design document in EARS form, each with an identifier that a test can cite."@en ;
+    skos:inScheme lid:scheme ;
+    skos:note "File: <node>-specs.md below docs/intent/."@en ;
+    skos:prefLabel "EARS specs"@en .
+
+lid:hld a skos:Concept ;
+    dcterms:source <https://github.com/jszmajda/lid/blob/main/README.md> ;
+    skos:broadMatch kind:design ;
+    skos:definition "The high-level design: the root document of the chain from the intent to the code."@en ;
+    skos:inScheme lid:scheme ;
+    skos:note "File: docs/high-level-design.md."@en ;
+    skos:prefLabel "HLD"@en .
+
+lid:lld a skos:Concept ;
+    dcterms:source <https://github.com/jszmajda/lid/blob/main/README.md> ;
+    skos:broadMatch kind:design ;
+    skos:definition "A low-level design: a detailed design document with the data models, the error handling, the decisions and the open questions of one part."@en ;
+    skos:inScheme lid:scheme ;
+    skos:note "Folder: docs/intent/."@en ;
+    skos:prefLabel "LLD"@en .
+
+lid:scheme a skos:ConceptScheme ;
+    dcterms:source <https://github.com/jszmajda/lid> ;
+    rdfs:comment "The artifact terms of the framework Linked-Intent Development (LID), with their mappings to the artifact kinds."@en ;
+    rdfs:label "Linked-Intent Development"@en .
+
+lid:tests a skos:Concept ;
+    dcterms:source <https://github.com/jszmajda/lid/blob/main/README.md> ;
+    skos:definition "The tests of the code, each with an annotation that cites the EARS identifiers that it verifies."@en ;
+    skos:exactMatch kind:test ;
+    skos:inScheme lid:scheme ;
+    skos:prefLabel "Tests"@en .

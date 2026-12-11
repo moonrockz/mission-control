@@ -679,12 +679,13 @@ test "names of the commands and events" {
     "open_workspace", "list_workspace_sources", "list_workspace_intent", "list_workspace_dictionary",
     "list_workspace_knowledge", "add_dictionary_concept", "evaluate_workspace_sdlc",
     "save_workspace_workflow", "list_workspace_comments", "read_document_text", "read_resource_view",
-    "read_scorecard", "read_rule_plan", "add_comment", "set_thread_state", "attach_resource",
-    "convert_notes_log", "create_workspace", "rename_workspace", "reset_workspace",
-    "delete_workspace", "list_diagnostics", "list_activity", "stop_instance", "instance_launch_link",
-    "get_ui_config", "save_ui_config", "list_config_files", "save_config_file", "list_agent_providers",
-    "list_agent_actions", "list_agent_sessions", "read_agent_session", "start_agent_session",
-    "send_agent_turn", "cancel_agent_session", "apply_agent_proposal", "stop_app",
+    "read_scorecard", "read_rule_plan", "list_workspace_problems", "add_comment",
+    "set_thread_state", "attach_resource", "convert_notes_log", "create_workspace",
+    "rename_workspace", "reset_workspace", "delete_workspace", "list_diagnostics",
+    "list_activity", "stop_instance", "instance_launch_link", "get_ui_config", "save_ui_config",
+    "list_config_files", "save_config_file", "list_agent_providers", "list_agent_actions",
+    "list_agent_sessions", "read_agent_session", "start_agent_session", "send_agent_turn",
+    "cancel_agent_session", "apply_agent_proposal", "stop_app",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")
@@ -954,14 +955,14 @@ test "workspace intent reply round-trips through JSON" {
             },
             {
               step: 2,
-              role: SpecDelta,
-              title: "Audit Spec Delta",
+              role: RequirementsSpecification(Proposed),
+              title: "Audit",
               path: "openspec/changes/add-audit/specs/audit/spec.md",
               summary: "Adds audit log requirements.",
               source_lines: ["## ADDED Requirements"],
               requirements: [
                 {
-                  kind: Added,
+                  change: Some(Added),
                   title: "Audit logging",
                   text: "The system SHALL log writes.",
                   scenarios: [
@@ -971,6 +972,12 @@ test "workspace intent reply round-trips through JSON" {
                       then_text: "an audit entry is emitted",
                     },
                   ],
+                },
+                {
+                  change: Some(Renamed(from="Audit store")),
+                  title: "Audit log store",
+                  text: "",
+                  scenarios: [],
                 },
               ],
               tasks: [],
@@ -995,12 +1002,19 @@ test "workspace intent reply round-trips through JSON" {
     specs: [
       {
         step: 1,
-        role: MainSpec,
+        role: RequirementsSpecification(Current),
         title: "CLI Version",
         path: "openspec/specs/cli/version/spec.md",
         summary: "Version printing.",
         source_lines: ["# CLI Version"],
-        requirements: [],
+        requirements: [
+          {
+            change: None,
+            title: "Version output",
+            text: "The CLI SHALL print its version.",
+            scenarios: [],
+          },
+        ],
         tasks: [],
       },
     ],
@@ -1170,6 +1184,7 @@ test "workspace sdlc reply and save workflow request round-trip through JSON" {
       require_security_gate: false,
       source_origin: ".mission-control/workflow.toml",
     },
+    effective_workflow: regulated_wire_workflow([]),
     evaluations: [
       {
         item_id: "urn:mc:intent:audit-11111111",
@@ -1207,6 +1222,7 @@ test "workspace sdlc reply and save workflow request round-trip through JSON" {
             ],
           },
         ],
+        contract: StageNotInWorkflow,
       },
     ],
     policy_notes: ["Evaluated with Rego v1 package mc.gates"],
@@ -2214,7 +2230,7 @@ test "resource view DTO round-trips with bound subject, parts, multi-origin fact
       {
         key: "0",
         kind: Section(level=1),
-        title: Some("Spec Delta"),
+        title: Some("Gates"),
         selector: TextSpan(start=0, end=217),
       },
       {
@@ -2234,7 +2250,7 @@ test "resource view DTO round-trips with bound subject, parts, multi-origin fact
       {
         target: Whole,
         key: "type",
-        value: "Spec Delta",
+        value: "Requirements Specification",
         origins: [BuiltIn],
         asserted: [],
       },
@@ -2668,7 +2684,9 @@ fn rule_plan_minimal_rule(
     state: Active,
     overridable: false,
     counted: TrustedBy(PolicyRoot),
-    selector_text: Some("{ type: Spec Delta, part: { type: Requirement } }"),
+    selector_text: Some(
+      "{ type: Requirements Specification, baseline: proposed, part: { type: Requirement } }",
+    ),
     check_text: "parts: { of: { type: Scenario }, min: 0, max: 3 }",
     steps: [],
     finding_count,
@@ -2957,7 +2975,9 @@ test "rule plan reply round-trip covers every union case, partial tests, TooLarg
       state: Replaced(by="design-requirement-limit"),
       overridable: true,
       counted: EachFact,
-      selector_text: Some("{ type: Spec Delta, part: { type: Requirement } }"),
+      selector_text: Some(
+        "{ type: Requirements Specification, baseline: proposed, part: { type: Requirement } }",
+      ),
       check_text: "parts: { of: { type: Scenario }, min: 0, max: 3 }",
       steps: [
         {
@@ -3982,8 +4002,12 @@ test "all migrated unit enums and suberrors round-trip and refuse legacy forms" 
   assert_true(refuses("\"read-only\"", (_ : @app.SourceAccess) => ()))
   assert_json(@app.TrustTier::ProjectMount, "\"ProjectMount\"")
   assert_true(refuses("\"project_mount\"", (_ : @app.TrustTier) => ()))
-  assert_json(@app.WireRequirementDeltaKind::Added, "\"Added\"")
-  assert_true(refuses("\"added\"", (_ : @app.WireRequirementDeltaKind) => ()))
+  assert_json(@app.WireRequirementChange::Added, "\"Added\"")
+  assert_true(refuses("\"added\"", (_ : @app.WireRequirementChange) => ()))
+  assert_json(@app.WireSpecificationBaseline::Proposed, "\"Proposed\"")
+  assert_true(
+    refuses("\"proposed\"", (_ : @app.WireSpecificationBaseline) => ()),
+  )
   assert_json(@app.DictionaryTermKind::Concept, "\"Concept\"")
   assert_true(refuses("\"concept\"", (_ : @app.DictionaryTermKind) => ()))
   assert_json(@app.WireKnowledgeDocKind::RootIndex, "\"RootIndex\"")

@@ -38,6 +38,13 @@ let _embed_copy_svg : String =
   #|
 
 ///|
+let _embed_info_svg : String =
+  #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  #|  <path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01" />
+  #|</svg>
+  #|
+
+///|
 let _embed_link_svg : String =
   #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   #|  <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
@@ -331,6 +338,13 @@ let _embed_file_text_svg : String =
   #|
 
 ///|
+let _embed_octagon_x_svg : String =
+  #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  #|  <path d="M7.86 2h8.28L22 7.86v8.28L16.14 22H7.86L2 16.14V7.86L7.86 2zM15 9l-6 6M9 9l6 6" />
+  #|</svg>
+  #|
+
+///|
 let _embed_wrap_text_svg : String =
   #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   #|  <path d="M3 6h18M3 12h15a3 3 0 1 1 0 6h-4M16 16l-2 2 2 2M3 18h7" />
@@ -445,6 +459,7 @@ pub struct IconsFixture {
   pin_svg : String
   sun_svg : String
   copy_svg : String
+  info_svg : String
   link_svg : String
   list_svg : String
   menu_svg : String
@@ -486,6 +501,7 @@ pub struct IconsFixture {
   workflow_svg : String
   book_open_svg : String
   file_text_svg : String
+  octagon_x_svg : String
   wrap_text_svg : String
   chevron_up_svg : String
   rotate_ccw_svg : String
@@ -510,6 +526,7 @@ pub let svg : SvgFixture = {
     pin_svg: _embed_pin_svg,
     sun_svg: _embed_sun_svg,
     copy_svg: _embed_copy_svg,
+    info_svg: _embed_info_svg,
     link_svg: _embed_link_svg,
     list_svg: _embed_list_svg,
     menu_svg: _embed_menu_svg,
@@ -551,6 +568,7 @@ pub let svg : SvgFixture = {
     workflow_svg: _embed_workflow_svg,
     book_open_svg: _embed_book_open_svg,
     file_text_svg: _embed_file_text_svg,
+    octagon_x_svg: _embed_octagon_x_svg,
     wrap_text_svg: _embed_wrap_text_svg,
     chevron_up_svg: _embed_chevron_up_svg,
     rotate_ccw_svg: _embed_rotate_ccw_svg,

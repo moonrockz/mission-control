@@ -195,6 +195,12 @@ pub fn Iri::owl_deprecated() -> Iri {
 }
 
 ///|
+/// Standard `dcterms:isReplacedBy` IRI.
+pub fn Iri::dcterms_is_replaced_by() -> Iri {
+  { value: "http://purl.org/dc/terms/isReplacedBy", }
+}
+
+///|
 /// Standard `sh:minLength` IRI.
 pub fn Iri::sh_min_length() -> Iri {
   { value: "http://www.w3.org/ns/shacl#minLength", }
@@ -330,12 +336,17 @@ pub extend BlankNodeId with Hash::{hash_combine}
 pub extend BlankNodeId with @debug.Debug::{to_repr}
 
 ///|
-/// Parses a validated blank node label (`[A-Za-z0-9_.-]+`, not starting or
-/// ending with `.`).
+/// Parses a validated blank node label (`[A-Za-z0-9_.-]+`, not starting with
+/// `.` or `-` and not ending with `.`). These are the labels that the Turtle
+/// family reads back (BLANK_NODE_LABEL), so a label that the constructor
+/// accepts keeps its text in a round trip through `serialize_turtle`.
 pub fn BlankNodeId::BlankNodeId(
   raw : String,
 ) -> BlankNodeId raise BlankNodeIdError {
-  if raw.is_empty() || raw.has_prefix(".") || raw.has_suffix(".") {
+  if raw.is_empty() ||
+    raw.has_prefix(".") ||
+    raw.has_prefix("-") ||
+    raw.has_suffix(".") {
     raise InvalidBlankNodeId(input=raw)
   }
   for ch in raw {

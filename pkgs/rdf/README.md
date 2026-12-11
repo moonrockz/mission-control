@@ -46,6 +46,39 @@ fn read_terms(text : String) -> @rdf.Dataset raise {
 - The readers are recursive, so each reader has a nesting limit of 128 levels: `[ ]` and `( )` in the Turtle family (`TurtleParseError::TooDeep`), elements in RDF/XML (`RdfXmlParseError::Xml`), arrays and objects in JSON-LD (`JsonLdParseError::InvalidJson`), and nested remote and scoped contexts in JSON-LD (`context overflow`, or `invalid scoped context` in a scoped context). A deeper document gives the parse error with its line, not a stack overflow. A JSON-LD term definition that uses a later term of the same context does not recurse: the reader keeps the waiting terms on a list, so a chain of terms such as `{"a0": "a1", "a1": "a2", ...}` has no length limit.
 - The JSON-LD reader has a processing budget of 1,000,000 units of context work: one unit for each context that it processes and one for each term definition. More work gives `JsonLdParseError::Processing(code="processing budget exceeded", line~)`.
 - `Dataset::relabel_blank_nodes(prefix)` puts `prefix` in front of each blank node label. The prefix must give labels that the Turtle family reads: one or more of `A-Z a-z 0-9 _ - .`, with a letter, a digit or `_` first. Another prefix raises `BlankNodeIdError::InvalidBlankNodeId`.
+- `BlankNodeId` accepts the same labels: one or more of `A-Z a-z 0-9 _ - .`, not `.` or `-` first, and not `.` last. A label that starts with `-` raises `InvalidBlankNodeId`, because Turtle and N-Triples cannot write it.
+
+## Turtle text
+
+`serialize_turtle(triples, prefixes~)` writes one text for one set of triples and one list of prefixes. A tool can thus compare the bytes of a file with the text of its triples.
+
+- The order of the triples does not change the text, and a triple that the caller gives more than one time is in the text one time.
+- The text has a declaration only for a prefix that a triple uses. The declarations are in the order of `prefixes`, not in the order of first use, so a new triple does not move a declaration.
+- When `prefixes` has one prefix name more than one time, the writer uses the first entry of that name.
+- A term gets the first prefix of the list whose namespace starts its IRI, when the rest of the IRI has only `A-Z a-z 0-9 _ -` and does not start with `-`. Each other IRI is written in full.
+- The subjects are in the order of the characters of their IRIs, with each IRI before each blank node. For one subject, `rdf:type` is first, as `a`, and the other predicates are in the order of the characters of their IRIs. For one predicate, the objects are the IRIs, then the blank nodes, then the literals, each in the order of its characters. This is not the order of `Triple`, which compares two texts by length first.
+- An `xsd:boolean` literal with the text `true` or `false` is the word `true` or `false`. A boolean with a different text, such as `"1"^^xsd:boolean`, keeps its quoted form.
+- An `xsd:string` literal is the same statement as the plain literal with its text. The text has it one time, as a plain string, in the place of the plain literal.
+- The text is a fixed point: when you parse it and serialize the result with the same prefixes, you get the same text.
+- The line ends are LF on each system.
+
+`turtle_prefixes(text, base?)` gives the prefix declarations of a Turtle document, in the order of the first declaration of each prefix. A prefix that the document declares again has its last namespace IRI. The empty prefix has the name `""`. The function reads the whole document, so it raises `TurtleParseError` for a document that `parse_turtle` refuses.
+
+`parse_turtle(text, graph~, base?)` and `turtle_prefixes(text, base?)` resolve relative references against the same `base`. Give both the same value, and the triples serialize with the declarations to a text with no relative reference:
+
+```mbt nocheck
+fn canonical_text(text : String, base : @rdf.Iri) -> String raise {
+  let triples = @rdf.parse_turtle(text, base~)
+    .quads()
+    .iter()
+    .map(q => q.triple())
+    .collect()
+  @rdf.serialize_turtle(
+    ReadOnlyArray::from_array(triples),
+    prefixes=@rdf.turtle_prefixes(text, base~),
+  )
+}
+```
 
 ## Vocabulary terms
 
@@ -58,6 +91,7 @@ fn read_terms(text : String) -> @rdf.Dataset raise {
 - When a field has values in more than one language, the projection takes the `en` value, then the value with no language tag, then the first value in dataset order.
 - `broader` has the IRI objects of `skos:broader`, `rdfs:subClassOf` and `rdfs:subPropertyOf`, in first-seen order. It has no duplicates and no blank node objects.
 - `narrower`, `related`, `alt_labels`, `hidden_labels`, `deprecated` and `constraints` follow `SkosConcept`.
+- `replaced_by` has the IRI objects of `dcterms:isReplacedBy`, in dataset order. A literal or a blank node object is not a replacement.
 - `to_quads` gives the quads of the source dataset that have the term as subject, in its graph, with their original predicates.
 
 `extract_skos_concepts` and `SkosConcept` do not change.
@@ -103,6 +137,6 @@ These are results of this implementation against those copied files at the pinne
 
 ## Tests
 
-- `tests/rdf-laws` has the property laws. Two of them check the Turtle family readers: the output of `serialize_turtle` gives an isomorphic dataset when it is read as Turtle or as TriG, and N-Triples lines give the same dataset in all four formats.
-- `tests/rdf-acceptance` has the Gherkin scenarios: format selection, the Turtle family, RDF/XML and JSON-LD readers (`features/formats.feature`), and the vocabulary term projection of an OWL ontology in RDF/XML (`features/vocabulary.feature`).
+- `tests/rdf-laws` has the property laws. Two of them check the Turtle family readers: the output of `serialize_turtle` gives an isomorphic dataset when it is read as Turtle or as TriG, and N-Triples lines give the same dataset in all four formats. Eight of them check the Turtle text (`turtle_text_laws_wbtest.mbt`): one text for each order of the triples, no effect of a repeated triple or prefix name, the declarations in the order of the list, the fixed point, each blank node label that the constructor accepts, the declarations with a base IRI, the subjects in the order of their characters with `rdf:type` first, and an `xsd:string` literal as the plain literal with its text.
+- `tests/rdf-acceptance` has the Gherkin scenarios: format selection, the Turtle family, RDF/XML and JSON-LD readers (`features/formats.feature`), the vocabulary term projection of an OWL ontology in RDF/XML (`features/vocabulary.feature`), and the prefix declarations and the stable Turtle text (`features/turtle_text.feature`).
 - `tests/rdf-conformance` has the conformance suites. `mise run test:rdf-conformance` runs them on the native target. `mise run test:rdf-conformance -- --earl <file>` also writes the EARL implementation report to `<file>`.

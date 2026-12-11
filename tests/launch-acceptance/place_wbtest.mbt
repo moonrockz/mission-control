@@ -94,6 +94,8 @@ priv struct Place {
   mut analysis_metrics : AnalysisRunMetrics?
   /// Worker PIDs parsed from `server.log` before stopping the server.
   mut worker_pids : Array[Int32]
+  /// The last list of problems that a view of the scenario read.
+  mut problems : @app.WorkspaceProblems?
 }
 
 ///|
@@ -151,6 +153,7 @@ async fn with_place(
       scorecard: None,
       analysis_metrics: None,
       worker_pids: [],
+      problems: None,
     }
     let failure = try run(place) catch {
       error => Some(error)

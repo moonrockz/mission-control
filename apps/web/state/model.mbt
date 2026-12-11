@@ -395,8 +395,8 @@ pub fn Route::workspace(self : Route) -> @app.WorkspaceId? {
 pub(all) enum LiveReviewTarget {
   /// Reads the active change reading packet identified by `selected_live_intent`.
   ActiveChangePacket
-  /// Reads the workspace's committed Main Specifications (`intent.specs`).
-  MainSpecifications
+  /// Reads the current requirements specifications of the workspace (`intent.specs`).
+  CurrentSpecifications
 }
 
 ///|
@@ -453,11 +453,15 @@ pub struct Model {
   intents : ReadOnlyArray[(@app.WorkspaceId, IntentLoad)]
   /// Currently focused live intent item ID (when live OpenSpec items are loaded).
   selected_live_intent : String?
+  /// The stage that the user selected in the `State Machine` or `BPMN 2.0`
+  /// view of Plan with the control of a stage that has no live intent item.
+  /// `None` when the diagram shows the stage of the selected item.
+  plan_diagram_stage : @app.WireStageId?
   /// Live Change & Gate Inspector sheet state in Plan or Build.
   live_inspector : LiveInspector
   /// Whether the Change & Gate Inspector floats or is pinned as a right sidebar.
   inspector_dock : InspectorDock
-  /// Whether Review is focused on an active change packet or Main Specifications.
+  /// Whether Review is focused on an active change packet or the current specifications.
   live_review_target : LiveReviewTarget
   /// Active surface inside live Review (`ReviewLanding` or `ReviewReader`).
   review_surface : ReviewSurface
@@ -469,9 +473,9 @@ pub struct Model {
   selected_live_doc : Int32
   /// Whether the inline active-change picker drawer is expanded in Review.
   review_change_picker_open : Bool
-  /// Filter text for narrowing active changes or main specifications in Review.
+  /// Filter text for narrowing active changes or current specifications in Review.
   review_change_query : String
-  /// Filter text for narrowing Main Specifications in the Plan → Specifications view.
+  /// Filter text for narrowing current specifications in the Plan → Specifications view.
   plan_specs_query : String
   /// Active display layout inside Plan → Specifications (`SmallCards`, `DataGrid`, `CardPanels`).
   plan_specs_layout : SpecsLayout
@@ -648,6 +652,8 @@ pub struct Model {
   mockups : ReadOnlyArray[(@app.ProjectId, MockupWorkspace)]
   /// Bounded server/client diagnostics monitor state.
   diagnostics : DiagnosticsState
+  /// The problems of the workspaces, and the state of the `Problems` tab.
+  problems : ProblemsState
   /// Active viewport-positioned hover detail popover for a primary sidebar card.
   sidebar_hover : SidebarHoverPopover?
   /// Monotonic correlation ID for in-flight workspace lifecycle dialog RPCs.
@@ -720,6 +726,7 @@ pub fn Model::Model(
   chosen_profile~ : @app.ProfileId? = None,
   utc_offset~ : UtcOffset = UtcOffset::utc(),
   parked_folder~ : ParkedFolder = FolderClosed,
+  bottom_panel~ : BottomPanelPrefs = BottomPanelPrefs::default(),
 ) -> Model {
   // The first page is Home (spec "Home opens on Today").
   let initial_target = NavTarget(
@@ -742,6 +749,7 @@ pub fn Model::Model(
     sources: [],
     intents: [],
     selected_live_intent: None,
+    plan_diagram_stage: None,
     live_inspector: LiveInspectorClosed,
     inspector_dock: Floating,
     live_review_target: ActiveChangePacket,
@@ -839,7 +847,8 @@ pub fn Model::Model(
     history: NavHistory(initial_target),
     start_address: AddressAwaited,
     mockups: [],
-    diagnostics: DiagnosticsState::initial(),
+    diagnostics: DiagnosticsState::restored(bottom_panel),
+    problems: ProblemsState::initial(),
     sidebar_hover: None,
     next_mutation_id: 1L,
     comments: CommentsState::initial(),
@@ -1301,6 +1310,7 @@ fn Model::clear_in_flight_loads(self : Model) -> Model {
       self.profiles
     },
     diagnostics: self.diagnostics.clear_in_flight(),
+    problems: self.problems.disconnected(),
     comments: self.comments.clear_in_flight(),
     resource_views: self.resource_views.clear_in_flight(),
     scorecards: self.scorecards.clear_in_flight(),
@@ -1328,11 +1338,11 @@ pub fn Model::selected_live_intent_item(
 ///|
 /// Returns `true` when Review should render the workspace's committed Main
 /// Specifications rather than an active change reading packet.
-pub fn Model::resolves_main_specs_review(
+pub fn Model::resolves_current_specs_review(
   self : Model,
   intent : @app.WorkspaceIntent,
 ) -> Bool {
-  (self.live_review_target is MainSpecifications && !intent.specs.is_empty()) ||
+  (self.live_review_target is CurrentSpecifications && !intent.specs.is_empty()) ||
   self.selected_live_intent_item(intent) is None
 }
 
@@ -1742,6 +1752,9 @@ pub(all) enum Msg {
   LiveIntentSelected(String)
   /// Selects a live OpenSpec change and opens the live Change & Gate Inspector sheet.
   LiveIntentOpened(String, String)
+  /// Selects a stage of the Plan diagram that has no live intent item, so the
+  /// State Contract panel shows the contract of that stage with no status.
+  PlanStageChosen(@app.WireStageId)
   /// Closes the live Change & Gate Inspector sheet and restores focus to its trigger.
   CloseLiveInspector
   /// Toggles the Change & Gate Inspector between floating pop-out and pinned sidebar.
@@ -1750,11 +1763,11 @@ pub(all) enum Msg {
   LivePacketOpened(String, Int32)
   /// Selects a 0-based document index inside the active live reading packet.
   LiveDocSelected(Int32)
-  /// Selects a 0-based live main specification and switches to Review.
+  /// Selects a 0-based live current specification and switches to Review.
   LiveSpecOpened(Int32)
   /// Toggles the inline active-change picker drawer in Review.
   ReviewChangePickerToggled
-  /// Updates the filter query for active changes or main specifications in Review.
+  /// Updates the filter query for active changes or current specifications in Review.
   ReviewChangeQueryTyped(String)
   /// Switches between the Review landing page and the three-pane document reader.
   ReviewSurfaceChosen(ReviewSurface)
@@ -2116,8 +2129,34 @@ pub(all) enum Msg {
   DiagnosticsHeightReset
   /// Toggles the Diagnostics Monitor drawer between docked and maximized layout.
   DiagnosticsMaximizeToggled
-  /// Switches between the Event Stream and Activity Monitor tabs inside Diagnostics.
+  /// Selects a tab of the bottom drawer.
   DiagnosticsTabChosen(DiagnosticsTab)
+  /// Selects a tab of the bottom drawer with a key of the tab list, and puts
+  /// the focus on it.
+  DiagnosticsTabKeyMoved(DiagnosticsTab)
+  /// The server returned the problems of a workspace, for the call with this
+  /// number.
+  ProblemsLoaded(@app.WorkspaceId, Int32, @app.WorkspaceProblems)
+  /// The call of `list_workspace_problems` with this number failed.
+  ProblemsFailed(@app.WorkspaceId, Int32, String)
+  /// The timer of the `Problems` tab fired.
+  ProblemsRefreshDue
+  /// Sets the toggle of a severity in the `Problems` tab to its other state.
+  ProblemsSeverityToggled(@app.WireFindingSeverity)
+  /// Updates the text filter of the `Problems` tab.
+  ProblemsQueryChanged(String)
+  /// Sets each toggle of the `Problems` tab to on, and removes the text of its
+  /// filter.
+  ProblemsFiltersCleared
+  /// Collapses (`true`) or expands a group of the `Problems` tab, and puts the
+  /// focus on its header.
+  ProblemsGroupCollapseSet(@app.WireFindingSubject, Bool)
+  /// Collapses each group of the `Problems` tab.
+  ProblemsAllCollapsed
+  /// Moves the focus of the list of the `Problems` tab to an item.
+  ProblemsFocusMoved(ProblemsTreeItem)
+  /// Selects a problem and opens its document or its view.
+  ProblemActivated(ProblemKey)
   /// The server returned an Activity Monitor snapshot of running instances and clients.
   ActivityLoaded(@app.ActivityMonitorSnapshot)
   /// Loading the Activity Monitor snapshot failed.
@@ -2337,6 +2376,9 @@ pub(all) enum ServerCall {
   ReadWorkspaceProducts(@app.WorkspaceRef)
   CreateDictionaryConcept(@app.AddDictionaryConcept)
   EvaluateWorkspaceSdlc(@app.WorkspaceRef)
+  /// Reads the problems of a workspace. The number is of this call: a reply
+  /// with an older number is ignored.
+  ReadWorkspaceProblems(@app.WorkspaceRef, Int32)
   PersistWorkspaceWorkflow(@app.SaveWorkspaceWorkflow)
   Add(String)
   /// Records that the user opens the project.
@@ -2400,6 +2442,10 @@ pub(all) enum FocusTarget {
   AgentDrawerHeading
   AgentComposerPrompt
   AgentDrawerToggle
+  /// A tab of the bottom drawer.
+  BottomPanelTab(DiagnosticsTab)
+  /// The header or the row at a place of the list of the `Problems` tab.
+  ProblemsTreeItemAt(ProblemsTreePlace)
 }
 
 ///|
@@ -2427,6 +2473,8 @@ pub fn FocusTarget::id(self : FocusTarget) -> String {
     AgentDrawerHeading => agent_drawer_heading_id
     AgentComposerPrompt => agent_composer_prompt_id
     AgentDrawerToggle => agent_drawer_toggle_id
+    BottomPanelTab(tab) => tab.tab_id()
+    ProblemsTreeItemAt(place) => place.id()
   }
 }
 
@@ -2501,6 +2549,8 @@ pub(all) enum Effect {
   StoreSecondarySidebarWidth(SecondarySidebarWidth)
   /// Keeps the right companion panel open/collapsed state.
   StoreCompanionPanel(CompanionPanel)
+  /// Keeps the open state, the tab and the docked height of the bottom drawer.
+  StoreBottomPanel(BottomPanelPrefs)
   /// Keeps the project header expanded/collapsed state.
   StoreProjectHeader(ProjectHeader)
   /// Keeps the color scheme for the next page of the same browser.
@@ -2704,6 +2754,12 @@ fn Model::ensure_sources(
     force~,
   )
   effects.append(sdlc_effects)
+  let (after_sdlc, problems_effects) = after_sdlc.ensure_problems(
+    project_id,
+    workspace_id,
+    force~,
+  )
+  effects.append(problems_effects)
   let (after_ui, ui_effects) = after_sdlc.ensure_ui_config(
     workspace=Some({ project: project_id, workspace: workspace_id, }),
     force~,
@@ -3413,7 +3469,7 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
       (
         {
           ..moved,
-          live_review_target: MainSpecifications,
+          live_review_target: CurrentSpecifications,
           review_surface: ReviewReader,
           selected_live_doc: index,
           live_inspector: LiveInspectorClosed,
@@ -3620,14 +3676,17 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
       effects.push(FocusSecondarySidebarControl)
       ({ ..self, secondary_sidebar: state, sidebar_hover: None, }, effects)
     }
+    // The control shows the diagnostics tab that the user selected last, also
+    // when the drawer is open on `Problems` (design UI-3).
     ToggleDiagnostics(open) =>
       if open {
         let should_fetch = self.connection is Connected
-        let fetch_activity = should_fetch &&
-          self.diagnostics.tab is ActivityMonitor
+        let tab = self.diagnostics.monitor_tab.tab()
+        let fetch_activity = should_fetch && tab is ActivityMonitor
         let next_diag : DiagnosticsState = {
           ..self.diagnostics,
           open: true,
+          tab,
           loading: should_fetch,
           activity_loading: fetch_activity,
         }
@@ -3642,18 +3701,32 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
         }
         ({ ..self, sidebar_hover: None, diagnostics: next_diag, }, effects)
       } else {
-        (
-          {
-            ..self,
-            diagnostics: {
-              ..self.diagnostics,
-              open: false,
-              instance_action: NoInstanceAction,
-            },
-          },
-          [KeepFocus],
-        )
+        self.close_bottom_drawer()
       }
+    ToggleProblems(show) =>
+      if show {
+        let shown = {
+          ..self,
+          sidebar_hover: None,
+          diagnostics: {
+            ..self.diagnostics,
+            open: true,
+            tab: Problems,
+            instance_action: NoInstanceAction,
+          },
+        }
+        // A list that is not current, or that the UI does not have, loads now.
+        match (shown.open_id(), shown.active_workspace_value()) {
+          (Some(project_id), Some(ws)) =>
+            shown.ensure_problems(project_id, ws.id)
+          _ => (shown, [])
+        }
+      } else {
+        self.close_bottom_drawer()
+      }
+    GoToNextProblem => self.go_to_problem(forward=true)
+    GoToPreviousProblem => self.go_to_problem(forward=false)
+    RefreshProblems => self.refresh_problems()
     OpenAgentSessions =>
       self.open_agent_sessions(return_focus_id=Some(agent_drawer_toggle_id))
     EnlistAgent => {
@@ -3786,6 +3859,22 @@ fn Model::choose(self : Model, action : Action) -> (Model, Array[Effect]) {
 }
 
 ///|
+/// The model with the bottom drawer closed.
+fn Model::close_bottom_drawer(self : Model) -> (Model, Array[Effect]) {
+  (
+    {
+      ..self,
+      diagnostics: {
+        ..self.diagnostics,
+        open: false,
+        instance_action: NoInstanceAction,
+      },
+    },
+    [KeepFocus],
+  )
+}
+
+///|
 fn is_reconnect_msg(msg : Msg) -> Bool {
   match msg {
     ReconnectOpened
@@ -3806,6 +3895,7 @@ fn is_reconnect_msg(msg : Msg) -> Bool {
 fn is_diagnostics_msg(msg : Msg) -> Bool {
   match msg {
     ActionChosen(ToggleDiagnostics(_))
+    | ActionChosen(ToggleProblems(_))
     | DiagnosticsLoaded(_)
     | DiagnosticsFailed(_)
     | DiagnosticRecorded(_)
@@ -3819,6 +3909,7 @@ fn is_diagnostics_msg(msg : Msg) -> Bool {
     | DiagnosticsHeightReset
     | DiagnosticsMaximizeToggled
     | DiagnosticsTabChosen(_)
+    | DiagnosticsTabKeyMoved(_)
     | ActivityLoaded(_)
     | ActivityFailed(_)
     | ActivityRefreshRequested
@@ -4274,6 +4365,8 @@ fn record_client_diagnostic(
       rec(ClientAction, Error, "rpc.add_dictionary_concept", err, false)
     DiagnosticsFailed(err) =>
       rec(ClientAction, Error, "rpc.list_diagnostics", err, false)
+    ProblemsFailed(_, _, err) =>
+      rec(ClientAction, Error, "rpc.list_workspace_problems", err, false)
     WorkspaceMutated(_, mutation) =>
       rec(
         ClientAction,
@@ -4324,6 +4417,14 @@ fn record_client_diagnostic(
         "Opened change inspector for \{item_id}",
         true,
       )
+    PlanStageChosen(stage) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.plan_stage",
+        "Selected stage \{stage} in the Plan diagram",
+        true,
+      )
     CloseLiveInspector =>
       rec(
         ClientAction,
@@ -4364,8 +4465,8 @@ fn record_client_diagnostic(
       rec(
         ClientAction,
         Info,
-        "ui.open_main_spec",
-        "Opened main specification #\{doc_idx + 1}",
+        "ui.open_current_spec",
+        "Opened current specification #\{doc_idx + 1}",
         true,
       )
     ReviewChangePickerToggled =>
@@ -4817,10 +4918,32 @@ pub fn step(
       model.active_workspace_id() is Some(_) &&
       next.active_workspace_id() != model.active_workspace_id()
     )
-  let next = if place_changed && next.selected_run == model.selected_run {
-    { ..next, selected_run: None, }
+  let next = if place_changed {
+    {
+      ..next,
+      selected_run: if next.selected_run == model.selected_run {
+        None
+      } else {
+        next.selected_run
+      },
+      plan_diagram_stage: None,
+    }
   } else {
     next
+  }
+  // The selection and the collapsed groups of the `Problems` tab are of the
+  // workspace in view.
+  let next = if place_changed {
+    { ..next, problems: next.problems.for_other_workspace(), }
+  } else {
+    next
+  }
+  // The browser keeps the drawer when its open state, its tab or its docked
+  // height changes (design UI-6 of `add-problems-panel`).
+  let effects = if next.diagnostics.prefs() != model.diagnostics.prefs() {
+    [..effects, StoreBottomPanel(next.diagnostics.prefs())]
+  } else {
+    effects
   }
   let (next, run_effects) = next.sync_runs(before=model, msg)
   let effects = [..effects, ..run_effects]
@@ -4896,7 +5019,7 @@ fn step_alone(
       let next = {
         ..base,
         connection: Connected,
-        diagnostics: if base.diagnostics.open {
+        diagnostics: if base.diagnostics.shows_monitor() {
           {
             ..base.diagnostics,
             loading: true,
@@ -4922,7 +5045,7 @@ fn step_alone(
       } else {
         (next, [])
       }
-      let diag_effects : Array[Effect] = if next.diagnostics.open {
+      let diag_effects : Array[Effect] = if next.diagnostics.shows_monitor() {
         if fetch_activity {
           [Call(ReadDiagnostics), Call(ReadActivity)]
         } else {
@@ -5070,6 +5193,7 @@ fn step_alone(
         {
           ..model,
           selected_live_intent: Some(item_id),
+          plan_diagram_stage: None,
           live_review_target: ActiveChangePacket,
           review_surface: ReviewReader,
           selected_live_doc: 0,
@@ -5079,11 +5203,14 @@ fn step_alone(
         },
         [],
       )
+    PlanStageChosen(stage) =>
+      ({ ..model, plan_diagram_stage: Some(stage), }, [])
     LiveIntentOpened(item_id, trigger_id) =>
       (
         {
           ..model,
           selected_live_intent: Some(item_id),
+          plan_diagram_stage: None,
           live_inspector: LiveInspectorOpen(
             item_id~,
             trigger=LiveItemTrigger(trigger_id),
@@ -5119,6 +5246,7 @@ fn step_alone(
         {
           ..moved,
           selected_live_intent: Some(item_id),
+          plan_diagram_stage: None,
           live_review_target: ActiveChangePacket,
           review_surface: ReviewReader,
           selected_live_doc: doc_idx,
@@ -5151,7 +5279,7 @@ fn step_alone(
       (
         {
           ..moved,
-          live_review_target: MainSpecifications,
+          live_review_target: CurrentSpecifications,
           review_surface: ReviewReader,
           selected_live_doc: doc_idx,
           live_inspector: LiveInspectorClosed,
@@ -5651,12 +5779,7 @@ fn step_alone(
       let updated = model.with_sdlc_load(workspace, Ready(eval))
       let hydrated = if eval.workflow.source_origin != "default" &&
         updated.active_workspace_value().map(w => w.id) == Some(workspace) {
-        let preset : WorkflowPreset = match eval.workflow.preset {
-          "regulated-bpmn-v1" => RegulatedBpmnV1
-          "lightweight-rfc-v1" => LightweightRfcV1
-          "custom-file" => CustomProjectFile
-          _ => OpenSpecSdlcV1
-        }
+        let preset = WorkflowPreset::of_settings_name(eval.workflow.preset)
         let score = Score::clamped(eval.workflow.min_scorecard)
         updated.update_active_mockup(ws => {
           let w1 = ws.with_preset(preset).with_min_scorecard(score)
@@ -6979,6 +7102,7 @@ fn step_alone(
     DiagnosticsRefreshRequested =>
       if model.connection is Connected {
         match model.diagnostics.tab {
+          Problems => model.refresh_problems()
           EventStream =>
             (
               { ..model, diagnostics: { ..model.diagnostics, loading: true, }, },
@@ -7000,12 +7124,18 @@ fn step_alone(
       } else {
         (model, [])
       }
+    // A tab starts the call of its content when the user selects it: the
+    // drawer can be open on `Problems`, with no diagnostics call (design UI-6
+    // of `add-problems-panel`).
     DiagnosticsTabChosen(tab) => {
-      let fetch_activity = tab is ActivityMonitor &&
-        model.connection is Connected
+      let connected = model.connection is Connected
+      let fetch_activity = tab is ActivityMonitor && connected
+      let fetch_events = tab is EventStream &&
+        connected &&
+        !(model.diagnostics.tab is EventStream)
       let next_diag : DiagnosticsState = {
-        ..model.diagnostics,
-        tab,
+        ..model.diagnostics.with_tab(tab),
+        loading: fetch_events || model.diagnostics.loading,
         activity_loading: if fetch_activity {
           true
         } else {
@@ -7018,15 +7148,65 @@ fn step_alone(
         },
         instance_action: NoInstanceAction,
       }
-      (
-        { ..model, diagnostics: next_diag, },
-        if fetch_activity {
-          [Call(ReadActivity)]
-        } else {
-          []
-        },
-      )
+      let next = { ..model, diagnostics: next_diag, }
+      match tab {
+        Problems =>
+          match (next.open_id(), next.active_workspace_value()) {
+            (Some(project_id), Some(ws)) =>
+              next.ensure_problems(project_id, ws.id)
+            _ => (next, [])
+          }
+        EventStream =>
+          (next, if fetch_events { [Call(ReadDiagnostics)] } else { [] })
+        ActivityMonitor =>
+          (next, if fetch_activity { [Call(ReadActivity)] } else { [] })
+      }
     }
+    DiagnosticsTabKeyMoved(tab) => {
+      let (next, effects) = step_alone(model, DiagnosticsTabChosen(tab))
+      (next, [..effects, Focus(BottomPanelTab(tab))])
+    }
+    ProblemsLoaded(workspace, generation, reply) =>
+      (model.problems_replied(workspace, generation, reply), [])
+    ProblemsFailed(workspace, generation, reason) =>
+      (
+        {
+          ..model,
+          problems: model.problems.refused(workspace, generation, reason),
+        },
+        [],
+      )
+    ProblemsRefreshDue => model.problems_refresh_due()
+    ProblemsSeverityToggled(severity) =>
+      (
+        {
+          ..model,
+          problems: {
+            ..model.problems,
+            severities: model.problems.severities.toggled(severity),
+          },
+        },
+        [],
+      )
+    ProblemsQueryChanged(query) =>
+      ({ ..model, problems: { ..model.problems, query, }, }, [])
+    ProblemsFiltersCleared =>
+      (
+        {
+          ..model,
+          problems: {
+            ..model.problems,
+            severities: SeverityFilter(),
+            query: "",
+          },
+        },
+        [],
+      )
+    ProblemsGroupCollapseSet(subject, collapsed) =>
+      model.set_problem_group_collapsed(subject, collapsed)
+    ProblemsAllCollapsed => (model.collapse_all_problem_groups(), [])
+    ProblemsFocusMoved(item) => model.move_problems_focus(item)
+    ProblemActivated(key) => model.activate_problem(key)
     ActivityLoaded(snapshot) =>
       (
         { ..model, diagnostics: model.diagnostics.apply_activity(snapshot), },

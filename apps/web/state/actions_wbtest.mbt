@@ -43,16 +43,18 @@ test "a view with no project can add one, open settings, and stop" {
     "Add project…", "Go to Home", "Go to Products", "Go to Intent", "Go to Delivery",
     "Go to Knowledge", "Go to Agents", "Go to Process", "-Navigate Back", "-Navigate Forward",
     "Open Settings (UI)", "-Open Project Config (TOML)", "-Open Local Override Config (TOML)",
-    "Open User Config (TOML)", "Open Global Config (TOML)", "Open Diagnostics", "Hide primary sidebar",
-    "Show per-section reading times", "Disable voice narration", "Stop Mission Control",
+    "Open User Config (TOML)", "Open Global Config (TOML)", "Open Diagnostics", "Show Problems",
+    "Hide primary sidebar", "Show per-section reading times", "Disable voice narration",
+    "Stop Mission Control",
   ])
   view.send(ProjectsListed([]))
   assert_eq(titles(view), [
     "Add project…", "Go to Home", "Go to Products", "Go to Intent", "Go to Delivery",
     "Go to Knowledge", "Go to Agents", "Go to Process", "-Navigate Back", "-Navigate Forward",
     "Open Settings (UI)", "-Open Project Config (TOML)", "-Open Local Override Config (TOML)",
-    "Open User Config (TOML)", "Open Global Config (TOML)", "Open Diagnostics", "Hide primary sidebar",
-    "Show per-section reading times", "Disable voice narration", "Stop Mission Control",
+    "Open User Config (TOML)", "Open Global Config (TOML)", "Open Diagnostics", "Show Problems",
+    "Hide primary sidebar", "Show per-section reading times", "Disable voice narration",
+    "Stop Mission Control",
   ])
 }
 
@@ -63,8 +65,9 @@ test "the actions are the projects of the list and then the commands" {
     "research", "docs", "Add project…", "Go to Home", "Go to Products", "Go to Intent",
     "Go to Delivery", "Go to Knowledge", "Go to Agents", "Go to Process", "-Navigate Back",
     "-Navigate Forward", "Open Settings (UI)", "-Open Project Config (TOML)", "-Open Local Override Config (TOML)",
-    "Open User Config (TOML)", "Open Global Config (TOML)", "Open Diagnostics", "Hide primary sidebar",
-    "Show per-section reading times", "Disable voice narration", "Stop Mission Control",
+    "Open User Config (TOML)", "Open Global Config (TOML)", "Open Diagnostics", "Show Problems",
+    "Hide primary sidebar", "Show per-section reading times", "Disable voice narration",
+    "Stop Mission Control",
   ])
   // Only the open project can go from the list, and perspectives appear when a project is open.
   view.send(HashChanged(ProjectRoute(id(2))))
@@ -75,13 +78,14 @@ test "the actions are the projects of the list and then the commands" {
     "Go to Products", "Go to Intent", "Go to Delivery", "Go to Knowledge", "Go to Agents",
     "Go to Process", "-Navigate Back", "-Navigate Forward", "Open Settings (UI)",
     "-Open Project Config (TOML)", "-Open Local Override Config (TOML)", "Open User Config (TOML)",
-    "Open Global Config (TOML)", "Open Diagnostics", "Open Agent Sessions", "-Enlist Agent",
-    "Hide primary sidebar", "Hide navigation pane", "Hide inspector", "Show secondary sidebar",
-    "Show per-section reading times", "Disable voice narration", "Stop Mission Control",
+    "Open Global Config (TOML)", "Open Diagnostics", "Show Problems", "Open Agent Sessions",
+    "-Enlist Agent", "Hide primary sidebar", "Hide navigation pane", "Hide inspector",
+    "Show secondary sidebar", "Show per-section reading times", "Disable voice narration",
+    "Stop Mission Control",
   ])
   assert_eq(actions(view.model)[3], RemoveProject(project(2, "/work/docs")))
   view.send(HashChanged(ProjectRoute(id(99))))
-  assert_eq(titles(view).length(), 22)
+  assert_eq(titles(view).length(), 23)
 }
 
 ///|
@@ -97,9 +101,10 @@ test "an action that needs the server is disabled with no connection" {
       "Go to Products", "Go to Intent", "Go to Delivery", "Go to Knowledge", "Go to Agents",
       "Go to Process", "-Navigate Back", "-Navigate Forward", "Open Settings (UI)",
       "-Open Project Config (TOML)", "-Open Local Override Config (TOML)", "-Open User Config (TOML)",
-      "-Open Global Config (TOML)", "Open Diagnostics", "-Open Agent Sessions", "-Enlist Agent",
-      "Hide primary sidebar", "Hide navigation pane", "Hide inspector", "Show secondary sidebar",
-      "Show per-section reading times", "Disable voice narration", "-Stop Mission Control",
+      "-Open Global Config (TOML)", "Open Diagnostics", "Show Problems", "-Open Agent Sessions",
+      "-Enlist Agent", "Hide primary sidebar", "Hide navigation pane", "Hide inspector",
+      "Show secondary sidebar", "Show per-section reading times", "Disable voice narration",
+      "-Stop Mission Control",
     ])
   }
   view.send(ConnectionChanged(Connected))
@@ -111,9 +116,10 @@ test "an action that needs the server is disabled with no connection" {
     "Go to Products", "Go to Intent", "Go to Delivery", "Go to Knowledge", "Go to Agents",
     "Go to Process", "-Navigate Back", "-Navigate Forward", "Open Settings (UI)",
     "-Open Project Config (TOML)", "-Open Local Override Config (TOML)", "Open User Config (TOML)",
-    "Open Global Config (TOML)", "Open Diagnostics", "Open Agent Sessions", "-Enlist Agent",
-    "Hide primary sidebar", "Hide navigation pane", "Hide inspector", "Show secondary sidebar",
-    "Show per-section reading times", "Disable voice narration", "Stop Mission Control",
+    "Open Global Config (TOML)", "Open Diagnostics", "Show Problems", "Open Agent Sessions",
+    "-Enlist Agent", "Hide primary sidebar", "Hide navigation pane", "Hide inspector",
+    "Show secondary sidebar", "Show per-section reading times", "Disable voice narration",
+    "Stop Mission Control",
   ])
 }
 
@@ -156,10 +162,10 @@ test "the search finds an action by its title, a similar word or the path" {
   for word in ["ribbon", "minimize", "header", "strip compact"] {
     assert_eq(found(word), ["Collapse project header"])
   }
-  // Toggle finds the header and all four dock slot toggles.
+  // Toggle finds the header, the Problems tab and all four dock slot toggles.
   assert_eq(found("toggle"), [
-    "Collapse project header", "Hide primary sidebar", "Hide navigation pane", "Hide inspector",
-    "Show secondary sidebar",
+    "Collapse project header", "Show Problems", "Hide primary sidebar", "Hide navigation pane",
+    "Hide inspector", "Show secondary sidebar",
   ])
   assert_eq(found("xyz"), [])
 }

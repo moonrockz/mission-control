@@ -100,6 +100,15 @@ pub fn ExitCode::to_repr(Self) -> @debug.Repr
 pub fn ExitCode::usage() -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) enum FileChange {
+  Changed
+  Failed(String)
+}
+pub fn FileChange::equal(Self, Self) -> Bool
+pub fn FileChange::not_equal(Self, Self) -> Bool
+pub fn FileChange::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum FoundInstance {
   Running(ServerInfo, views~ : @output.Count)
   NoAnswer(reason~ : String)
@@ -124,6 +133,7 @@ pub(all) struct Host {
   write : async (Out) -> Unit noraise
   stderr_is_terminal : Bool
   extension_host : &@extension.ExtensionHost?
+  workspace_files : &WorkspaceFiles
 }
 
 #derive(Eq, @debug.Debug)
@@ -153,6 +163,28 @@ pub(all) struct LogPlan {
 pub fn LogPlan::equal(Self, Self) -> Bool
 pub fn LogPlan::not_equal(Self, Self) -> Bool
 pub fn LogPlan::to_repr(Self) -> @debug.Repr
+
+pub struct MemoryFiles {
+  // private fields
+}
+pub fn MemoryFiles::add_file(Self, @core.FolderPath, String) -> Unit
+pub fn MemoryFiles::add_folder(Self, @core.FolderPath) -> Unit
+pub fn MemoryFiles::add_link(Self, @core.FolderPath, @core.FolderPath) -> Unit
+pub fn MemoryFiles::change_after_read(Self, @core.FolderPath, String) -> Unit
+pub fn MemoryFiles::create_after_missing(Self, @core.FolderPath, String) -> Unit
+pub fn MemoryFiles::file_paths(Self) -> Array[@core.FolderPath]
+pub fn MemoryFiles::has_folder(Self, @core.FolderPath) -> Bool
+pub async fn MemoryFiles::look(Self, @core.FolderPath) -> @core.Looked noraise
+pub async fn MemoryFiles::make_folder(Self, @core.FolderPath) -> FileChange noraise
+pub async fn MemoryFiles::names(Self, @core.FolderPath) -> @core.Listing noraise
+pub fn MemoryFiles::new() -> Self
+pub async fn MemoryFiles::read_file(Self, @core.FolderPath, @core.ReadLimit) -> @core.FileText noraise
+pub async fn MemoryFiles::real_path(Self, @core.FolderPath) -> @core.RealPathAnswer noraise
+pub fn MemoryFiles::refuse_changes(Self, String) -> Unit
+pub fn MemoryFiles::refuse_read(Self, @core.FolderPath, String) -> Unit
+pub fn MemoryFiles::text(Self, @core.FolderPath) -> String?
+pub async fn MemoryFiles::write_file(Self, @core.FolderPath, String) -> FileChange noraise
+pub impl WorkspaceFiles for MemoryFiles
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Out {
@@ -235,4 +267,13 @@ pub(open) trait Launcher {
   async fn serve(Self, @app.InstanceName, @core.PortChoice, ready~ : async (ServerInfo) -> Unit noraise, permit~ : @core.ProjectExtensions, extension_host~ : &@extension.ExtensionHost?) -> Unit raise LaunchFailure
   async fn open_browser(Self, String) -> BrowserOutcome noraise
   async fn copy_to_clipboard(Self, String) -> ClipboardOutcome noraise
+}
+
+pub(open) trait WorkspaceFiles {
+  async fn look(Self, @core.FolderPath) -> @core.Looked noraise
+  async fn names(Self, @core.FolderPath) -> @core.Listing noraise
+  async fn read_file(Self, @core.FolderPath, @core.ReadLimit) -> @core.FileText noraise
+  async fn real_path(Self, @core.FolderPath) -> @core.RealPathAnswer noraise
+  async fn make_folder(Self, @core.FolderPath) -> FileChange noraise
+  async fn write_file(Self, @core.FolderPath, String) -> FileChange noraise
 }

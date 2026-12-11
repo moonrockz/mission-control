@@ -442,8 +442,9 @@ test "TIER-2: build_rego_classifier_input worked example, list-item deepest part
       @view.Fact(
         target=Whole,
         key=@view.FactKey::type_key(),
-        value="Spec Delta",
+        value="Requirements Specification",
       ),
+      @view.Fact(target=Whole, key=rc_fkey("baseline"), value="proposed"),
     ]
     for p in inp.outline().all_parts() {
       if p.title() == Some("RENAMED Requirements") {
@@ -555,7 +556,8 @@ test "TIER-2: build_rego_classifier_input worked example, list-item deepest part
   // - line 9 (`- FROM: Old name`) has `part == "0.1.0"` (the List, NOT the ListItem "0.1.0.0")
   // - `time.now_ns() == 0`
   // - `input.ranges` has the `ears-role` trigger fact
-  // - `input.resource.facts.type` contains "Spec Delta"
+  // - `input.resource.facts.type` contains "Requirements Specification", and
+  //   `input.resource.facts.baseline` contains "proposed"
   let check_input_rego = @packs.RegoClassifier::from_source(
     name=rc_rule_name("inspect-input"),
     source=rc_file("rules/check.yaml"),
@@ -576,7 +578,8 @@ test "TIER-2: build_rego_classifier_input worked example, list-item deepest part
       #|}
       #|
       #|facts contains {"part": "0.1", "key": "renamed-ok", "value": "yes"} if {
-      #|  "Spec Delta" in input.resource.facts.type
+      #|  "Requirements Specification" in input.resource.facts.type
+      #|  "proposed" in input.resource.facts.baseline
       #|  some p in input.parts
       #|  p.key == "0.1"
       #|  p.parent == "0"

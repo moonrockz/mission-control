@@ -386,6 +386,7 @@ async test "an archive has one line that changes in a terminal" {
       desktop_app: (_, _) => item.0,
       stderr_is_terminal: true,
       extension_host: None,
+      workspace_files: @command.MemoryFiles::new(),
     })
     |> ignore
     assert_eq(

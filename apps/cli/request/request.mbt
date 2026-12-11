@@ -231,6 +231,12 @@ pub(all) enum Request {
   RunList(String?, InstanceRequest)
   /// `product list`. No project is the project of the current folder.
   ProductList(String?, InstanceRequest)
+  DictionaryShow(DictionaryShowRequest)
+  DictionaryAdd(DictionaryAddRequest)
+  DictionaryAlias(DictionaryAliasRequest)
+  DictionaryDeprecate(DictionaryDeprecateRequest)
+  DictionaryAudit(DictionaryAuditRequest)
+  DictionaryFormat(DictionaryFormatRequest)
   Web(WebRequest)
   Token(TokenRequest)
   Desktop(DesktopRequest)
@@ -283,6 +289,12 @@ pub fn Request::format(self : Request) -> OutputFormat {
     | Stop(r) => r.format
     Serve(r) => r.format
     Doctor(r) => r.format
+    DictionaryShow(r) => r.scope.format
+    DictionaryAdd(r) => r.scope.format
+    DictionaryAlias(r) => r.scope.format
+    DictionaryDeprecate(r) => r.scope.format
+    DictionaryAudit(r) => r.scope.format
+    DictionaryFormat(r) => r.scope.format
     AgentProviders(r) => r.instance.format
     AgentActions(r) => r.instance.format
     AgentStart(r) => r.instance.format

@@ -25,6 +25,9 @@ async test "OKF acceptance scenarios" {
         "okf-acceptance/features/classifiers.feature",
       ),
       @moonspec.FeatureSource::File("okf-acceptance/features/scoring.feature"),
+      @moonspec.FeatureSource::File(
+        "okf-acceptance/features/workflow-packs.feature",
+      ),
     ]),
   )
 }

@@ -230,27 +230,12 @@ async test "cancellation kills surviving POSIX helper even when parent exits pro
     },
   )
   assert_true(result is Cancelled(..))
-  let helper_pid_str = @fs.read_file(helper_pid_file).text().trim().to_owned()
-  let helper_pid = @string.parse_int(helper_pid_str)
-  // Give the OS a moment to reap the SIGKILLed helper, then assert it is gone!
-  let mut alive = true
-  for _ in 0..<20 {
-    let code = @process.run("/bin/kill", ["-0", helper_pid.to_string()]) catch {
-      _ => 1
-    }
-    if code != 0 {
-      alive = false
-      break
-    }
-    @async.sleep(30)
-  }
+  // Give the init process time to collect the SIGKILLed helper, then assert it is gone!
+  let helper = @testkit.ProcessId::read(helper_pid_file)
+  let alive = !helper.ends_within()
   // Best-effort cleanup if the assertion fails so we never leak a test process.
   if alive {
-    ignore(
-      @process.run("/bin/kill", ["-9", helper_pid.to_string()]) catch {
-        _ => 0
-      },
-    )
+    helper.kill()
   }
   @expect.expect(alive).to_be_false()
 }

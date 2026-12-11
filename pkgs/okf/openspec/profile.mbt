@@ -69,7 +69,13 @@ fn first_heading(doc : @okf.Document) -> String? {
 pub fn derived_fields(doc : @okf.Document) -> @okf.Fields? {
   let pairs : Array[(String, @okf.Value)] = []
   let text = (k : String, v : String) => pairs.push((k, Scalar(v)))
-  let kind = (t : OpenSpecType) => text("type", t.to_string())
+  // A requirements specification gets its baseline with its type.
+  let kind = (t : OpenSpecType) => {
+    text("type", t.to_string())
+    if t.baseline() is Some(baseline) {
+      text(baseline_key, baseline.to_string())
+    }
+  }
   match classify(doc.path()) {
     None => return None
     Some(SpecFile(capability~)) => {
@@ -123,6 +129,11 @@ pub impl @okf.Profile for OpenSpecProfile with fn vocabulary(_) {
       description="The capability path, such as `okf/documents`.",
     ),
     @okf.KeyDefinition(@okf.FieldKey("change"), description="The change name."),
+    @okf.KeyDefinition(
+      @okf.FieldKey(baseline_key),
+      values=[Current.to_string(), Proposed.to_string()],
+      description="The baseline of a requirements specification: `current` for an accepted specification, `proposed` for a specification that a change proposes.",
+    ),
     @okf.KeyDefinition(
       @okf.FieldKey("state"),
       values=[Active.to_string(), Archived.to_string()],

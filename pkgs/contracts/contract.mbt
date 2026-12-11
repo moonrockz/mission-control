@@ -12,6 +12,7 @@ pub(all) enum Command {
   Workspace(WorkspaceCommand)
   Run(RunCommand)
   Product(ProductCommand)
+  Dictionary(DictionaryCommand)
   Agent(AgentCommand)
   /// Opens Mission Control in the browser.
   Web
@@ -105,6 +106,19 @@ pub(all) enum ProductCommand {
 }
 
 ///|
+/// A verb of the `dictionary` noun, which reads, changes and audits the Data
+/// Dictionary of a workspace without a server.
+#derive(Eq, Debug)
+pub(all) enum DictionaryCommand {
+  Show
+  Add
+  Alias
+  Deprecate
+  Audit
+  Format
+}
+
+///|
 /// A verb of the `agent` noun, which lists providers and runs interactive AI
 /// agent sessions.
 #derive(Eq, Debug)
@@ -142,6 +156,7 @@ pub(all) enum Noun {
   Workspace
   Run
   Product
+  Dictionary
   Agent
 }
 
@@ -180,6 +195,12 @@ pub let commands : ReadOnlyArray[Command] = [
   Workspace(Delete),
   Run(List),
   Product(List),
+  Dictionary(Show),
+  Dictionary(Add),
+  Dictionary(Alias),
+  Dictionary(Deprecate),
+  Dictionary(Audit),
+  Dictionary(Format),
   Agent(Providers),
   Agent(Actions),
   Agent(Start),
@@ -210,6 +231,7 @@ pub let nouns : ReadOnlyArray[Noun] = [
   Workspace,
   Run,
   Product,
+  Dictionary,
   Agent,
 ]
 
@@ -323,6 +345,17 @@ pub fn Command::parse(
         Some("list") => (Product(List), args[2:])
         Some(_) => raise unknown(2)
       }
+    Some("dictionary") =>
+      match verb(1) {
+        None => raise MissingVerb(Dictionary)
+        Some("show") => (Dictionary(Show), args[2:])
+        Some("add") => (Dictionary(Add), args[2:])
+        Some("alias") => (Dictionary(Alias), args[2:])
+        Some("deprecate") => (Dictionary(Deprecate), args[2:])
+        Some("audit") => (Dictionary(Audit), args[2:])
+        Some("format") => (Dictionary(Format), args[2:])
+        Some(_) => raise unknown(2)
+      }
     Some("agent") =>
       match verb(1) {
         None => raise MissingVerb(Agent)
@@ -393,6 +426,18 @@ pub fn Command::path(self : Command) -> Array[String] {
       ]
     Run(List) => ["run", "list"]
     Product(List) => ["product", "list"]
+    Dictionary(verb) =>
+      [
+        "dictionary",
+        match verb {
+          Show => "show"
+          Add => "add"
+          Alias => "alias"
+          Deprecate => "deprecate"
+          Audit => "audit"
+          Format => "format"
+        },
+      ]
     Agent(verb) =>
       [
         "agent",
@@ -447,6 +492,7 @@ pub fn Command::noun(self : Command) -> Noun? {
     Workspace(_) => Some(Workspace)
     Run(_) => Some(Run)
     Product(_) => Some(Product)
+    Dictionary(_) => Some(Dictionary)
     Agent(_) => Some(Agent)
   }
 }
@@ -488,6 +534,14 @@ pub fn Command::description(self : Command) -> String {
     Run(List) => "List the runs of a project and the health of each run"
     Product(List) =>
       "List declared products, suites, and standalone components of a project"
+    Dictionary(Show) => "Show the terms of the Data Dictionary, or one term"
+    Dictionary(Add) => "Add a concept to a file of the local dictionary"
+    Dictionary(Alias) => "Add a non-preferred label to a term"
+    Dictionary(Deprecate) => "Mark a term as deprecated, with its replacement"
+    Dictionary(Audit) =>
+      "Find deprecated and non-preferred labels in Markdown files"
+    Dictionary(Format) =>
+      "Write the files of the local dictionary in the canonical form"
     Agent(Providers) => "List discovered AI agent providers and capabilities"
     Agent(Actions) => "List available AI agent authoring actions"
     Agent(Start) => "Start a new AI agent session and stream the first turn"
@@ -520,6 +574,7 @@ pub fn Noun::path(self : Noun) -> Array[String] {
     Workspace => ["workspace"]
     Run => ["run"]
     Product => ["product"]
+    Dictionary => ["dictionary"]
     Agent => ["agent"]
   }
 }
@@ -542,6 +597,7 @@ pub fn Noun::description(self : Noun) -> String {
     Workspace => "List and show peer workspaces"
     Run => "List the work in flight of a project"
     Product => "List declared products, suites, and components"
+    Dictionary => "Show, change and audit the terms of the Data Dictionary"
     Agent => "List providers and run AI agent sessions"
   }
 }
@@ -764,6 +820,12 @@ pub extend ProductCommand with Eq::{not_equal, equal}
 
 ///|
 pub extend ProductCommand with @debug.Debug::{to_repr}
+
+///|
+pub extend DictionaryCommand with Eq::{not_equal, equal}
+
+///|
+pub extend DictionaryCommand with @debug.Debug::{to_repr}
 
 ///|
 pub extend AgentCommand with Eq::{not_equal, equal}

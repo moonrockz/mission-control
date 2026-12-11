@@ -54,6 +54,8 @@ pub let appearance_key : String
 
 pub fn assign_dock_roles(@app.PanelDockConfig, has_navigation~ : Bool, has_inspector~ : Bool, has_project~ : Bool) -> SlotRoleAssignment
 
+pub let bottom_panel_key : String
+
 pub let brand_key : String
 
 pub fn clock_text(@app.UnixMillis, UtcOffset) -> String
@@ -134,8 +136,6 @@ pub fn live_item_trigger_id(Perspective, PlanView, String) -> String
 
 pub fn live_kb_doc_matches(@app.WireKnowledgeDocument, @app.SourceId?, String) -> Bool
 
-pub fn live_preset_title(String) -> String
-
 pub fn live_stage_of(String) -> StageId
 
 pub fn live_status_label(@app.WireIntentStatus) -> (String, String)
@@ -143,6 +143,8 @@ pub fn live_status_label(@app.WireIntentStatus) -> (String, String)
 pub fn lower_case(String) -> String
 
 pub let main_title_id : String
+
+pub fn matching_problems(ReadOnlyArray[ProblemGroup]) -> ReadOnlyArray[ProblemKey]
 
 pub let max_diagnostics_height : Int32
 
@@ -172,6 +174,8 @@ pub let navigation_pane_width_key : String
 
 pub fn navigation_splitter_key(key~ : String, shift~ : Bool, NavigationPaneWidth) -> Msg?
 
+pub fn next_problem(ReadOnlyArray[ProblemGroup], ProblemKey?) -> ProblemKey?
+
 pub let parked_folder_key : String
 
 pub fn parked_folder_label(Int32) -> String
@@ -190,7 +194,41 @@ pub fn policy_groups(@app.WorkspaceRulePlan) -> ReadOnlyArray[PolicyGroup]
 
 pub fn policy_options(@app.WorkspaceRulePlan) -> ReadOnlyArray[PolicyChoice]
 
+pub fn previous_problem(ReadOnlyArray[ProblemGroup], ProblemKey?) -> ProblemKey?
+
 pub let primary_sidebar_key : String
+
+pub fn problem_groups(ReadOnlyArray[@app.WireProblem], SeverityFilter, String, ReadOnlyArray[@app.WireFindingSubject]) -> ReadOnlyArray[ProblemGroup]
+
+pub fn problem_keys(ReadOnlyArray[@app.WireProblem]) -> ReadOnlyArray[ProblemKey]
+
+pub fn problem_line_label(Int32) -> String
+
+pub fn problem_matches(@app.WireProblem, SeverityFilter, String) -> Bool
+
+pub fn problem_row_label(@app.WireProblem) -> String
+
+pub fn problem_severities() -> ReadOnlyArray[@app.WireFindingSeverity]
+
+pub fn problem_severity_label(@app.WireFindingSeverity) -> String
+
+pub fn problem_severity_plural(@app.WireFindingSeverity) -> String
+
+pub fn problem_source_label(@app.WireProblemSource) -> String
+
+pub fn problem_subject_label(@app.WireFindingSubject) -> String
+
+pub fn problems_control_label(@app.WireProblemCounts?) -> String
+
+pub let problems_not_connected : String
+
+pub fn problems_omitted_text(@app.WorkspaceProblems) -> String?
+
+pub let problems_refresh_millis : Int32
+
+pub let problems_tree_id : String
+
+pub fn problems_tree_key(ReadOnlyArray[ProblemGroup], ProblemsTreeItem, key~ : String) -> ProblemsTreeStep?
 
 pub fn profile_initials(String) -> String
 
@@ -296,7 +334,13 @@ pub let today_title_id : String
 
 pub fn token_command(@app.InstanceName) -> String
 
+pub fn tree_place_of(ReadOnlyArray[ProblemGroup], ProblemsTreeItem) -> ProblemsTreePlace?
+
+pub fn tree_tab_stop(ReadOnlyArray[ProblemGroup], ProblemsTreeItem?) -> ProblemsTreeItem?
+
 pub fn view_from_wire(@app.ResourceViewReply, Int32) -> @view.ResourceView raise WireViewError
+
+pub fn visible_tree_items(ReadOnlyArray[ProblemGroup]) -> ReadOnlyArray[ProblemsTreeItem]
 
 pub let word_wrap_key : String
 
@@ -448,6 +492,10 @@ pub(all) enum Action {
   OpenSettings
   OpenConfigEditor(@app.ConfigFileScope)
   ToggleDiagnostics(Bool)
+  ToggleProblems(Bool)
+  GoToNextProblem
+  GoToPreviousProblem
+  RefreshProblems
   OpenAgentSessions
   EnlistAgent
   ToggleAgentDrawer
@@ -527,6 +575,10 @@ pub(all) enum ActionId {
   SettingsId
   ConfigEditorId(@app.ConfigFileScope)
   DiagnosticsId
+  ProblemsId
+  NextProblemId
+  PreviousProblemId
+  RefreshProblemsId
   OpenAgentSessionsId
   EnlistAgentId
   ToggleAgentDrawerId
@@ -781,6 +833,20 @@ pub struct BaseAge {
 pub fn BaseAge::equal(Self, Self) -> Bool
 pub fn BaseAge::not_equal(Self, Self) -> Bool
 pub fn BaseAge::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct BottomPanelPrefs {
+  open : Bool
+  tab : DiagnosticsTab
+  height : DiagnosticsHeight
+}
+pub fn BottomPanelPrefs::BottomPanelPrefs(open~ : Bool, tab~ : DiagnosticsTab, height~ : DiagnosticsHeight) -> Self
+pub fn BottomPanelPrefs::default() -> Self
+pub fn BottomPanelPrefs::equal(Self, Self) -> Bool
+pub fn BottomPanelPrefs::not_equal(Self, Self) -> Bool
+pub fn BottomPanelPrefs::of_stored(String) -> Self
+pub fn BottomPanelPrefs::stored(Self) -> String
+pub fn BottomPanelPrefs::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct BrandConfig {
@@ -1185,6 +1251,7 @@ pub fn DiagnosticsLayout::toggle_maximize(Self) -> Self
 pub struct DiagnosticsState {
   open : Bool
   tab : DiagnosticsTab
+  monitor_tab : MonitorTab
   loading : Bool
   layout : DiagnosticsLayout
   stream : DiagnosticsStream
@@ -1214,15 +1281,20 @@ pub fn DiagnosticsState::is_paused(Self) -> Bool
 pub fn DiagnosticsState::merged_rows(Self) -> ReadOnlyArray[DiagnosticRow]
 pub fn DiagnosticsState::not_equal(Self, Self) -> Bool
 pub fn DiagnosticsState::paused_queued_count(Self) -> Int32
+pub fn DiagnosticsState::prefs(Self) -> BottomPanelPrefs
 pub fn DiagnosticsState::record_client(Self, source~ : @app.DiagnosticSource, severity~ : @app.DiagnosticSeverity, name~ : String, summary~ : String, ok? : Bool, at? : @app.UnixMillis?) -> Self
 pub fn DiagnosticsState::record_server(Self, @app.DiagnosticEntry) -> Self
 pub fn DiagnosticsState::reset_height(Self) -> Self
 pub fn DiagnosticsState::resize(Self, DiagnosticsHeight) -> Self
+pub fn DiagnosticsState::restored(BottomPanelPrefs) -> Self
+pub fn DiagnosticsState::shows_monitor(Self) -> Bool
+pub fn DiagnosticsState::shows_problems(Self) -> Bool
 pub fn DiagnosticsState::to_repr(Self) -> @debug.Repr
 pub fn DiagnosticsState::toggle_maximize(Self) -> Self
 pub fn DiagnosticsState::toggle_pause(Self) -> Self
 pub fn DiagnosticsState::total_count(Self) -> Int32
 pub fn DiagnosticsState::visible_rows(Self) -> ReadOnlyArray[DiagnosticRow]
+pub fn DiagnosticsState::with_tab(Self, DiagnosticsTab) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DiagnosticsStream {
@@ -1235,11 +1307,18 @@ pub fn DiagnosticsStream::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DiagnosticsTab {
+  Problems
   EventStream
   ActivityMonitor
 }
+pub fn DiagnosticsTab::all() -> ReadOnlyArray[Self]
 pub fn DiagnosticsTab::equal(Self, Self) -> Bool
+pub fn DiagnosticsTab::label(Self) -> String
+pub fn DiagnosticsTab::monitor(Self) -> MonitorTab?
 pub fn DiagnosticsTab::not_equal(Self, Self) -> Bool
+pub fn DiagnosticsTab::of_key(Self, key~ : String) -> Self?
+pub fn DiagnosticsTab::panel_id(Self) -> String
+pub fn DiagnosticsTab::tab_id(Self) -> String
 pub fn DiagnosticsTab::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
@@ -1315,7 +1394,7 @@ pub fn DocContent::to_repr(Self) -> @debug.Repr
 pub(all) enum DocKind {
   ProposalDoc
   DesignDoc
-  SpecDeltaDoc
+  RequirementsSpecDoc
   AdrDoc
   MountedKbDoc
   TasksDoc
@@ -1336,6 +1415,12 @@ pub fn DockPanelRole::not_equal(Self, Self) -> Bool
 pub fn DockPanelRole::tab_id(Self, @app.DockSlot, String) -> String
 pub fn DockPanelRole::to_repr(Self) -> @debug.Repr
 pub fn DockPanelRole::wire_name(Self) -> String
+
+pub struct DocumentDestinations {
+  // private fields
+}
+pub fn DocumentDestinations::get(Self, String) -> ProblemDestination?
+pub fn DocumentDestinations::length(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DocumentTextLoad {
@@ -1393,6 +1478,7 @@ pub(all) enum Effect {
   StoreSecondaryPanel(SecondaryPanel)
   StoreSecondarySidebarWidth(SecondarySidebarWidth)
   StoreCompanionPanel(CompanionPanel)
+  StoreBottomPanel(BottomPanelPrefs)
   StoreProjectHeader(ProjectHeader)
   StoreColorScheme(@theme.ColorScheme)
   StoreAppearance(@theme.Appearance)
@@ -1444,6 +1530,8 @@ pub(all) enum FocusTarget {
   AgentDrawerHeading
   AgentComposerPrompt
   AgentDrawerToggle
+  BottomPanelTab(DiagnosticsTab)
+  ProblemsTreeItemAt(ProblemsTreePlace)
 }
 pub fn FocusTarget::equal(Self, Self) -> Bool
 pub fn FocusTarget::id(Self) -> String
@@ -1736,7 +1824,7 @@ pub(all) enum LiveInspector {
 #derive(Eq, @debug.Debug)
 pub(all) enum LiveReviewTarget {
   ActiveChangePacket
-  MainSpecifications
+  CurrentSpecifications
 }
 
 #derive(Eq, @debug.Debug)
@@ -1833,6 +1921,7 @@ pub struct Model {
   sources : ReadOnlyArray[(@app.WorkspaceId, SourcesLoad)]
   intents : ReadOnlyArray[(@app.WorkspaceId, IntentLoad)]
   selected_live_intent : String?
+  plan_diagram_stage : @app.WireStageId?
   live_inspector : LiveInspector
   inspector_dock : InspectorDock
   live_review_target : LiveReviewTarget
@@ -1930,6 +2019,7 @@ pub struct Model {
   start_address : StartAddress
   mockups : ReadOnlyArray[(@app.ProjectId, MockupWorkspace)]
   diagnostics : DiagnosticsState
+  problems : ProblemsState
   sidebar_hover : SidebarHoverPopover?
   next_mutation_id : Int64
   comments : CommentsState
@@ -1947,7 +2037,7 @@ pub struct Model {
   parked_folder : ParkedFolder
   // private fields
 }
-pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, origin? : String, default_icon_url? : String?, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, navigation_pane? : NavigationPane, navigation_pane_width? : NavigationPaneWidth, secondary_sidebar? : SecondarySidebar, secondary_panel? : SecondaryPanel, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, inspector_width? : InspectorWidth, project_header? : ProjectHeader, window~ : WindowSize, color_scheme? : @theme.ColorScheme, appearance? : @theme.Appearance, word_wrap? : @ui.WordWrap, section_reading_time? : @ui.SectionReadingTime, voice_narration? : @ui.VoiceNarration, speech_rate? : @ui.SpeechRate, voice_choice? : @ui.VoiceChoice, browser_lang? : @ui.LanguageTag, brand? : BrandConfig, client_nonce? : String, chosen_profile? : @app.ProfileId?, utc_offset? : UtcOffset, parked_folder? : ParkedFolder) -> Self
+pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, origin? : String, default_icon_url? : String?, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, navigation_pane? : NavigationPane, navigation_pane_width? : NavigationPaneWidth, secondary_sidebar? : SecondarySidebar, secondary_panel? : SecondaryPanel, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, inspector_width? : InspectorWidth, project_header? : ProjectHeader, window~ : WindowSize, color_scheme? : @theme.ColorScheme, appearance? : @theme.Appearance, word_wrap? : @ui.WordWrap, section_reading_time? : @ui.SectionReadingTime, voice_narration? : @ui.VoiceNarration, speech_rate? : @ui.SpeechRate, voice_choice? : @ui.VoiceChoice, browser_lang? : @ui.LanguageTag, brand? : BrandConfig, client_nonce? : String, chosen_profile? : @app.ProfileId?, utc_offset? : UtcOffset, parked_folder? : ParkedFolder, bottom_panel? : BottomPanelPrefs) -> Self
 pub fn Model::active_agent_workspace_id(Self) -> String?
 pub fn Model::active_comments_load(Self) -> CommentsLoad
 pub fn Model::active_contextual_enlist_target(Self) -> (AgentAuthoringAction, @app.AgentActionTargetDto?, String?)
@@ -1960,6 +2050,9 @@ pub fn Model::active_live_knowledge(Self) -> @app.WorkspaceKnowledge?
 pub fn Model::active_live_sdlc(Self) -> @app.WorkspaceSdlc?
 pub fn Model::active_mockup(Self) -> MockupWorkspace
 pub fn Model::active_narration_section(Self, @ui.DocumentKey) -> @ui.SectionIndex?
+pub fn Model::active_problem_groups(Self) -> ReadOnlyArray[ProblemGroup]
+pub fn Model::active_problems(Self) -> @app.WorkspaceProblems?
+pub fn Model::active_problems_load(Self) -> ProblemsLoad?
 pub fn Model::active_products_load(Self) -> ProductsLoad
 pub fn Model::active_products_report(Self) -> @app.ProductsReport?
 pub fn Model::active_profile(Self) -> @app.Profile?
@@ -1981,10 +2074,12 @@ pub fn Model::config_editor_text(Self, @app.ConfigFileScope) -> String
 pub fn Model::config_file_entry(Self, @app.ConfigFileScope) -> @app.ConfigFileEntry?
 pub fn Model::diagram_zoom(Self, String) -> @diagrams.DiagramZoom
 pub fn Model::dictionary_load(Self, @app.WorkspaceId) -> DictionaryLoad
+pub fn Model::document_destinations(Self) -> DocumentDestinations
 pub fn Model::document_reading(Self, doc_key~ : String, doc_title~ : String, lines~ : ReadOnlyArray[String], has_frontmatter? : Bool) -> @ui.DocumentReading
 pub fn Model::document_text_load(Self, CommentDocKey) -> DocumentTextLoad?
 pub fn Model::equal(Self, Self) -> Bool
 pub fn Model::focused_source_line(Self) -> Int32?
+pub fn Model::has_matching_problem(Self) -> Bool
 pub fn Model::has_perspectives(Self) -> Bool
 pub fn Model::home_visible(Self) -> Bool
 pub fn Model::inspector_panel_id(Self) -> String?
@@ -2016,12 +2111,17 @@ pub fn Model::open_review_document(Self, @app.WorkspaceIntent) -> @app.WirePacke
 pub fn Model::open_runs(Self) -> RunsLoad?
 pub fn Model::open_workspaces(Self) -> WorkspaceLoad?
 pub fn Model::other_instance(Self) -> String?
+pub fn Model::problem_destination(Self, @app.WireProblem) -> ProblemDestination
+pub fn Model::problem_destination_among(Self, DocumentDestinations, @app.WireProblem) -> ProblemDestination
+pub fn Model::problems_not_current(Self) -> String?
+pub fn Model::problems_tab_body(Self) -> ProblemsTabBody
+pub fn Model::problems_timer_on(Self) -> Bool
 pub fn Model::products_load(Self, @app.WorkspaceId) -> ProductsLoad
 pub fn Model::profile_list(Self) -> ReadOnlyArray[@app.Profile]
 pub fn Model::prose_marks(Self, ReadOnlyArray[String], offset? : Int32) -> ReadOnlyArray[@ui.ProseMark]
 pub fn Model::quick_dictionary_save_scope(Self) -> @app.UiConfigScope
 pub fn Model::range_composer(Self) -> (@text.TextRange, @ui.ComposerView)?
-pub fn Model::resolves_main_specs_review(Self, @app.WorkspaceIntent) -> Bool
+pub fn Model::resolves_current_specs_review(Self, @app.WorkspaceIntent) -> Bool
 pub fn Model::resource_view_load(Self, CommentDocKey) -> ResourceViewLoad?
 pub fn Model::results(Self, String) -> Array[Action]
 pub fn Model::route(Self) -> Route
@@ -2051,6 +2151,16 @@ pub fn Model::workspace_load(Self, @app.ProjectId) -> WorkspaceLoad?
 pub fn Model::workspace_loading_stages(Self, @app.WorkspaceId) -> ReadOnlyArray[@ui.LoadingStage]
 pub fn Model::workspace_of_branch(Self, @app.LineName) -> @app.Workspace?
 
+#derive(Eq, @debug.Debug)
+pub(all) enum MonitorTab {
+  Events
+  Activity
+}
+pub fn MonitorTab::equal(Self, Self) -> Bool
+pub fn MonitorTab::not_equal(Self, Self) -> Bool
+pub fn MonitorTab::tab(Self) -> DiagnosticsTab
+pub fn MonitorTab::to_repr(Self) -> @debug.Repr
+
 pub(all) enum Msg {
   ConnectionChanged(ConnectionState)
   ConnectionFailed(String)
@@ -2076,6 +2186,7 @@ pub(all) enum Msg {
   IntentFailed(@app.WorkspaceId, String)
   LiveIntentSelected(String)
   LiveIntentOpened(String, String)
+  PlanStageChosen(@app.WireStageId)
   CloseLiveInspector
   InspectorDockToggled
   LivePacketOpened(String, Int32)
@@ -2258,6 +2369,17 @@ pub(all) enum Msg {
   DiagnosticsHeightReset
   DiagnosticsMaximizeToggled
   DiagnosticsTabChosen(DiagnosticsTab)
+  DiagnosticsTabKeyMoved(DiagnosticsTab)
+  ProblemsLoaded(@app.WorkspaceId, Int32, @app.WorkspaceProblems)
+  ProblemsFailed(@app.WorkspaceId, Int32, String)
+  ProblemsRefreshDue
+  ProblemsSeverityToggled(@app.WireFindingSeverity)
+  ProblemsQueryChanged(String)
+  ProblemsFiltersCleared
+  ProblemsGroupCollapseSet(@app.WireFindingSubject, Bool)
+  ProblemsAllCollapsed
+  ProblemsFocusMoved(ProblemsTreeItem)
+  ProblemActivated(ProblemKey)
   ActivityLoaded(@app.ActivityMonitorSnapshot)
   ActivityFailed(String)
   ActivityRefreshRequested
@@ -2621,6 +2743,118 @@ pub fn PrimarySidebar::of_stored(String) -> Self
 pub fn PrimarySidebar::other(Self) -> Self
 pub fn PrimarySidebar::stored(Self) -> String
 pub fn PrimarySidebar::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProblemDestination {
+  ChangeDocument(item_id~ : String, doc_index~ : Int32)
+  SpecDocument(index~ : Int32)
+  KnowledgeDocument(doc_id~ : String)
+  RulesView
+  WorkflowView
+  NoDestination
+}
+pub fn ProblemDestination::equal(Self, Self) -> Bool
+pub fn ProblemDestination::not_equal(Self, Self) -> Bool
+pub fn ProblemDestination::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ProblemGroup {
+  subject : @app.WireFindingSubject
+  rows : ReadOnlyArray[ProblemKey]
+  collapsed : Bool
+}
+pub fn ProblemGroup::equal(Self, Self) -> Bool
+pub fn ProblemGroup::header_label(Self) -> String
+pub fn ProblemGroup::label(Self) -> String
+pub fn ProblemGroup::not_equal(Self, Self) -> Bool
+pub fn ProblemGroup::severity(Self) -> @app.WireFindingSeverity
+pub fn ProblemGroup::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ProblemKey {
+  problem : @app.WireProblem
+  occurrence : Int32
+}
+pub fn ProblemKey::equal(Self, Self) -> Bool
+pub fn ProblemKey::not_equal(Self, Self) -> Bool
+pub fn ProblemKey::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProblemsLoad {
+  Loading
+  Ready(@app.WorkspaceProblems)
+  Refreshing(@app.WorkspaceProblems)
+  NotCurrent(@app.WorkspaceProblems, reason~ : String)
+  Failed(String)
+}
+pub fn ProblemsLoad::equal(Self, Self) -> Bool
+pub fn ProblemsLoad::in_progress(Self) -> Bool
+pub fn ProblemsLoad::list(Self) -> @app.WorkspaceProblems?
+pub fn ProblemsLoad::not_equal(Self, Self) -> Bool
+pub fn ProblemsLoad::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ProblemsState {
+  loads : ReadOnlyArray[(@app.WorkspaceId, ProblemsLoad)]
+  severities : SeverityFilter
+  query : String
+  collapsed : ReadOnlyArray[@app.WireFindingSubject]
+  selected : ProblemKey?
+  focus : ProblemsTreeItem?
+  // private fields
+}
+pub fn ProblemsState::equal(Self, Self) -> Bool
+pub fn ProblemsState::generation_of(Self, @app.WorkspaceId) -> Int32
+pub fn ProblemsState::has_filter(Self) -> Bool
+pub fn ProblemsState::initial() -> Self
+pub fn ProblemsState::load_of(Self, @app.WorkspaceId) -> ProblemsLoad?
+pub fn ProblemsState::not_equal(Self, Self) -> Bool
+pub fn ProblemsState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProblemsTabBody {
+  NoWorkspace
+  FirstLoad
+  NoList(String)
+  Clean
+  AllFiltered
+  Groups(ReadOnlyArray[ProblemGroup])
+}
+pub fn ProblemsTabBody::equal(Self, Self) -> Bool
+pub fn ProblemsTabBody::not_equal(Self, Self) -> Bool
+pub fn ProblemsTabBody::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProblemsTreeItem {
+  GroupHeader(@app.WireFindingSubject)
+  ProblemRow(ProblemKey)
+}
+pub fn ProblemsTreeItem::equal(Self, Self) -> Bool
+pub fn ProblemsTreeItem::not_equal(Self, Self) -> Bool
+pub fn ProblemsTreeItem::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub enum ProblemsTreePlace {
+  HeaderAt(Int32)
+  RowAt(Int32, Int32)
+}
+pub fn ProblemsTreePlace::equal(Self, Self) -> Bool
+pub fn ProblemsTreePlace::header_at(Int32) -> Self?
+pub fn ProblemsTreePlace::id(Self) -> String
+pub fn ProblemsTreePlace::not_equal(Self, Self) -> Bool
+pub fn ProblemsTreePlace::row_at(Int32, Int32) -> Self?
+pub fn ProblemsTreePlace::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProblemsTreeStep {
+  MoveFocus(ProblemsTreeItem)
+  SetCollapsed(@app.WireFindingSubject, Bool)
+  Activate(ProblemKey)
+}
+pub fn ProblemsTreeStep::equal(Self, Self) -> Bool
+pub fn ProblemsTreeStep::msg(Self) -> Msg
+pub fn ProblemsTreeStep::not_equal(Self, Self) -> Bool
+pub fn ProblemsTreeStep::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ProductDetailTab {
@@ -3085,6 +3319,7 @@ pub(all) enum ServerCall {
   ReadWorkspaceProducts(@app.WorkspaceRef)
   CreateDictionaryConcept(@app.AddDictionaryConcept)
   EvaluateWorkspaceSdlc(@app.WorkspaceRef)
+  ReadWorkspaceProblems(@app.WorkspaceRef, Int32)
   PersistWorkspaceWorkflow(@app.SaveWorkspaceWorkflow)
   Add(String)
   RecordOpen(@app.ProjectId)
@@ -3151,6 +3386,19 @@ pub fn SettingsTab::not_equal(Self, Self) -> Bool
 pub fn SettingsTab::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct SeverityFilter {
+  errors : Bool
+  warnings : Bool
+  infos : Bool
+}
+pub fn SeverityFilter::SeverityFilter(errors? : Bool, warnings? : Bool, infos? : Bool) -> Self
+pub fn SeverityFilter::equal(Self, Self) -> Bool
+pub fn SeverityFilter::not_equal(Self, Self) -> Bool
+pub fn SeverityFilter::shows(Self, @app.WireFindingSeverity) -> Bool
+pub fn SeverityFilter::to_repr(Self) -> @debug.Repr
+pub fn SeverityFilter::toggled(Self, @app.WireFindingSeverity) -> Self
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Shortcut {
   OpenPalette
   ChangePrimarySidebar
@@ -3158,6 +3406,8 @@ pub(all) enum Shortcut {
   GoForward
   SelectStrip(StripItem)
   DismissOverlay
+  NextProblem
+  PreviousProblem
 }
 pub fn Shortcut::aria(Self, mac~ : Bool) -> String
 pub fn Shortcut::equal(Self, Self) -> Bool
@@ -3181,7 +3431,7 @@ pub(all) enum SidebarHoverTarget {
   HoveredProject(@app.ProjectId)
   HoveredWorkspace(@app.ProjectId, @app.WorkspaceId)
   HoveredPacketDoc(Int32)
-  HoveredMainSpec(Int32)
+  HoveredCurrentSpec(Int32)
 }
 pub fn SidebarHoverTarget::equal(Self, Self) -> Bool
 pub fn SidebarHoverTarget::not_equal(Self, Self) -> Bool
@@ -3564,13 +3814,16 @@ pub(all) enum WorkflowPreset {
   RegulatedBpmnV1
   LightweightRfcV1
   CustomProjectFile
+  NamedWorkflow(@app.WireWorkflowName)
 }
 pub fn WorkflowPreset::all() -> ReadOnlyArray[Self]
 pub fn WorkflowPreset::badge(Self) -> String
+pub fn WorkflowPreset::choices(Self) -> ReadOnlyArray[Self]
 pub fn WorkflowPreset::diagram_kind(Self) -> String
 pub fn WorkflowPreset::equal(Self, Self) -> Bool
 pub fn WorkflowPreset::id(Self) -> String
 pub fn WorkflowPreset::not_equal(Self, Self) -> Bool
+pub fn WorkflowPreset::of_settings_name(String) -> Self
 pub fn WorkflowPreset::summary(Self) -> String
 pub fn WorkflowPreset::title(Self) -> String
 pub fn WorkflowPreset::to_repr(Self) -> @debug.Repr

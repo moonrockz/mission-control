@@ -1,0 +1,511 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/okf/workflows"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/okf",
+  "moonrockz/rdf",
+  "moonrockz/resource/view",
+}
+
+// Values
+pub let artifact_kind_namespace : String
+
+pub fn builtin_definition(WorkflowName) -> Definition?
+
+pub fn builtin_definitions() -> ReadOnlyArray[Definition]
+
+pub fn builtin_pack_texts() -> ReadOnlyArray[String]
+
+pub fn dcterms_is_part_of() -> @rdf.Iri
+
+pub fn default_workflow_name() -> WorkflowName
+
+pub let delivery_namespace : String
+
+pub let delivery_term_names : ReadOnlyArray[String]
+
+pub fn facts_dataset(ArrayView[ArtifactFact]) -> @rdf.Dataset
+
+pub let lid_v1_text : String
+
+pub let lightweight_rfc_v1_text : String
+
+pub fn merge(policy? : PolicyLayer, workspace? : WorkspaceLayer) -> EffectiveWorkflow
+
+pub let openspec_sdlc_v1_text : String
+
+pub let regulated_bpmn_v1_text : String
+
+pub fn run_tests(EffectiveWorkflow, ArrayView[PackTest]) -> Array[TestFailure]
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ArtifactFactError {
+  EndsBeforeObservation(observed~ : @okf.Instant, valid_until~ : @okf.Instant)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror PackProblem {
+  InvalidYaml(String)
+  Empty
+  WrongShape(key~ : String, expected~ : String)
+  UnknownKey(String)
+  DuplicateKey(String)
+  MissingKey(String)
+  BlankText(String)
+  InvalidName(String)
+  InvalidStage(String)
+  DuplicateStage(String)
+  InvalidKind(String)
+  InvalidProducerOf(stage~ : String, kind~ : String, text~ : String)
+  EntryWithoutKind(stage~ : String, list~ : ContractList)
+  DuplicateEntry(stage~ : String, list~ : ContractList, kind~ : String)
+  InvalidFloor(String)
+  FloorWithoutValue
+  NoStages
+  UnknownStage(String)
+  SelfTransition(String)
+  DuplicateTransition(from~ : String, to~ : String)
+  UnreachableStage(String)
+  InitialStageOff(String)
+  NotInChangePack(String)
+  WaiveInDefinition(stage~ : String, kind~ : String)
+  TestUnknownStage(test_name~ : String, stage~ : String)
+  TestInvalidProducer(test_name~ : String, text~ : String)
+  InvalidStatus(String)
+}
+pub fn PackProblem::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror WorkflowPackError {
+  WorkflowPackError(line~ : Int32, problem~ : PackProblem)
+}
+pub fn WorkflowPackError::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror WorkflowValueError {
+  InvalidWorkflowName(String)
+  InvalidStageId(String)
+  InvalidArtifactKind(String)
+  InvalidProducer(String)
+  InvalidScoreFloor(Int32)
+  BlankPackPath
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct AppliedPack {
+  layer : Layer
+  source : StepSource
+  name : WorkflowName
+}
+
+#derive(Eq, @debug.Debug)
+pub struct ArtifactFact {
+  artifact : @rdf.Iri
+  kind : ArtifactKind
+  work_item : @rdf.Iri
+  producer : Producer?
+  origin : @view.FactOrigin
+  observed : @okf.Instant
+  valid_until : @okf.Instant?
+}
+pub fn ArtifactFact::ArtifactFact(artifact~ : @rdf.Iri, kind~ : ArtifactKind, work_item~ : @rdf.Iri, producer? : Producer, origin~ : @view.FactOrigin, observed~ : @okf.Instant, valid_until? : @okf.Instant) -> Self raise ArtifactFactError
+pub fn ArtifactFact::is_valid_at(Self, @okf.Instant) -> Bool
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type ArtifactKind
+pub fn ArtifactKind::ArtifactKind(String) -> Self raise WorkflowValueError
+pub fn ArtifactKind::default_label(Self) -> String
+pub fn ArtifactKind::iri(Self) -> @rdf.Iri
+pub fn ArtifactKind::of_iri(@rdf.Iri) -> Self
+pub fn ArtifactKind::pack_text(Self) -> String
+pub fn ArtifactKind::to_string(Self) -> String
+pub impl Show for ArtifactKind
+
+#derive(Eq, @debug.Debug)
+pub struct ChangePack {
+  name : WorkflowName
+  title : String
+  description : String?
+  base : WorkflowName
+  score_floor : FloorChange?
+  stages : ReadOnlyArray[StageChange]
+  tests : ReadOnlyArray[PackTest]
+}
+pub fn ChangePack::ChangePack(WorkflowName, base~ : WorkflowName, title? : String, description? : String, score_floor? : FloorChange, stages? : ArrayView[StageChange], tests? : ArrayView[PackTest]) -> Self raise PackProblem
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ContractEvaluation {
+  StageNotInWorkflow
+  Evaluated(ContractStatuses)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ContractList {
+  Requires
+  Produces
+}
+pub fn ContractList::key(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ContractStatus {
+  Present
+  Stale
+  Missing
+  NotTracked
+}
+pub fn ContractStatus::key(Self) -> String
+pub fn ContractStatus::parse(String) -> Self?
+
+#derive(Eq, @debug.Debug)
+pub struct ContractStatuses {
+  requires : ReadOnlyArray[EntryStatus]
+  produces : ReadOnlyArray[EntryStatus]
+}
+pub fn ContractStatuses::entries(Self, ContractList) -> ReadOnlyArray[EntryStatus]
+
+#derive(Eq, @debug.Debug)
+pub struct DefinedEntry {
+  kind : ArtifactKind
+  producer : Producer?
+  overridable : Bool
+}
+pub fn DefinedEntry::DefinedEntry(ArtifactKind, producer? : Producer, overridable? : Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct DefinedStage {
+  id : StageId
+  label : String
+  enabled : Bool
+  overridable : Bool
+  requires : ReadOnlyArray[DefinedEntry]
+  produces : ReadOnlyArray[DefinedEntry]
+}
+pub fn DefinedStage::DefinedStage(StageId, label? : String, enabled? : Bool, overridable? : Bool, requires? : ArrayView[DefinedEntry], produces? : ArrayView[DefinedEntry]) -> Self raise PackProblem
+
+#derive(Eq, @debug.Debug)
+pub struct Definition {
+  name : WorkflowName
+  title : String
+  description : String?
+  score_floor : FloorSetting
+  initial : StageId
+  stages : ReadOnlyArray[DefinedStage]
+  transitions : ReadOnlyArray[StageTransition]
+  tests : ReadOnlyArray[PackTest]
+}
+pub fn Definition::Definition(WorkflowName, title? : String, description? : String, score_floor? : FloorSetting, initial~ : StageId, stages~ : ArrayView[DefinedStage], transitions? : ArrayView[StageTransition], tests? : ArrayView[PackTest]) -> Self raise PackProblem
+pub fn Definition::effective(Self, source? : StepSource) -> EffectiveWorkflow
+pub fn Definition::run_tests(Self) -> Array[TestFailure]
+pub fn Definition::stage(Self, StageId) -> DefinedStage?
+
+#derive(Eq, @debug.Debug)
+pub struct EffectiveEntry {
+  kind : ArtifactKind
+  producer : Producer?
+  overridable : Bool
+  waived : Bool
+  steps : ReadOnlyArray[MergeStep]
+}
+
+#derive(Eq, @debug.Debug)
+pub struct EffectiveFloor {
+  value : ScoreFloor
+  overridable : Bool
+  steps : ReadOnlyArray[MergeStep]
+}
+
+#derive(Eq, @debug.Debug)
+pub struct EffectiveStage {
+  id : StageId
+  label : String
+  enabled : Bool
+  overridable : Bool
+  steps : ReadOnlyArray[MergeStep]
+  requires : ReadOnlyArray[EffectiveEntry]
+  produces : ReadOnlyArray[EffectiveEntry]
+}
+pub fn EffectiveStage::entries(Self, ContractList) -> ReadOnlyArray[EffectiveEntry]
+
+#derive(Eq, @debug.Debug)
+pub struct EffectiveWorkflow {
+  name : WorkflowName
+  title : String
+  description : String?
+  definition : WorkflowName
+  initial : StageId
+  score_floor : EffectiveFloor
+  stages : ReadOnlyArray[EffectiveStage]
+  transitions : ReadOnlyArray[StageTransition]
+  problems : ReadOnlyArray[WorkflowProblem]
+  applied : ReadOnlyArray[AppliedPack]
+}
+pub fn EffectiveWorkflow::contract_iri(Self, StageId) -> @rdf.Iri
+pub fn EffectiveWorkflow::enabled_stages(Self) -> Array[EffectiveStage]
+pub fn EffectiveWorkflow::evaluate(Self, StageId, work_item~ : @rdf.Iri, facts~ : ArrayView[ArtifactFact], tracked~ : ArrayView[ArtifactKind], time~ : @okf.Instant) -> ContractEvaluation
+pub fn EffectiveWorkflow::iri(Self) -> @rdf.Iri
+pub fn EffectiveWorkflow::next_stage(Self, StageId) -> StageId?
+pub fn EffectiveWorkflow::profile(Self, @okf.ConceptType, @okf.FieldKey) -> WorkflowProfile
+pub fn EffectiveWorkflow::register(Self, @okf.ConceptType, @okf.FieldKey) -> @okf.Register raise @okf.ValueError
+pub fn EffectiveWorkflow::stage(Self, StageId) -> EffectiveStage?
+pub fn EffectiveWorkflow::stage_iri(Self, StageId) -> @rdf.Iri
+pub fn EffectiveWorkflow::to_dataset(Self) -> @rdf.Dataset
+pub fn EffectiveWorkflow::transition_iri(Self, StageTransition) -> @rdf.Iri
+
+#derive(Eq, @debug.Debug)
+pub struct EntryChange {
+  kind : ArtifactKind
+  producer : Producer?
+  overridable : Bool?
+  waive : Bool
+}
+pub fn EntryChange::EntryChange(ArtifactKind, producer? : Producer, overridable? : Bool, waive? : Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct EntryStatus {
+  kind : ArtifactKind
+  producer : Producer?
+  status : ContractStatus
+  artifacts : ReadOnlyArray[ArtifactFact]
+  detail : StatusDetail?
+}
+
+#derive(Eq, @debug.Debug)
+pub struct FloorChange {
+  value : ScoreFloor?
+  overridable : Bool?
+}
+pub fn FloorChange::FloorChange(value? : ScoreFloor, overridable? : Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct FloorSetting {
+  value : ScoreFloor
+  overridable : Bool
+}
+pub fn FloorSetting::FloorSetting(ScoreFloor, overridable? : Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum InvalidPreset {
+  NotAName(String)
+  NotAText
+  PolicyNotReadable
+}
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum Layer {
+  Preset
+  PolicyRoot
+  Workspace
+}
+
+#derive(Eq, @debug.Debug)
+pub struct MergeStep {
+  layer : Layer
+  source : StepSource
+  change : StepChange
+  result : StepResult
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NotAppliedReason {
+  SameValue
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type PackPath
+pub fn PackPath::PackPath(String) -> Self raise WorkflowValueError
+pub fn PackPath::to_string(Self) -> String
+pub impl Show for PackPath
+
+#derive(Eq, @debug.Debug)
+pub struct PackTest {
+  name : String
+  stage : StageId
+  facts : ReadOnlyArray[TestFact]
+  not_tracked : ReadOnlyArray[ArtifactKind]
+  expect_requires : ReadOnlyArray[(ArtifactKind, ContractStatus)]
+  expect_produces : ReadOnlyArray[(ArtifactKind, ContractStatus)]
+}
+pub fn PackTest::PackTest(name~ : String, stage~ : StageId, facts? : ArrayView[TestFact], not_tracked? : ArrayView[ArtifactKind], expect_requires? : ArrayView[(ArtifactKind, ContractStatus)], expect_produces? : ArrayView[(ArtifactKind, ContractStatus)]) -> Self raise PackProblem
+
+#derive(Eq, @debug.Debug)
+pub struct PolicyLayer {
+  preset : PolicyPreset
+  packs : ReadOnlyArray[SourcedPack]
+}
+pub fn PolicyLayer::PolicyLayer(preset? : PolicyPreset, packs? : ArrayView[SourcedPack]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PolicyPreset {
+  NoPreset
+  Named(WorkflowName)
+  Invalid(InvalidPreset)
+}
+pub fn PolicyPreset::of_name(WorkflowName?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProblemCode {
+  OverrideRefused
+  ChangeRefused
+  ChangeNotApplied
+  NameConflict
+  NotUsable
+  PolicyNotApplied
+}
+pub fn ProblemCode::key(Self) -> String
+
+#derive(Eq, @debug.Debug)
+type Producer
+pub fn Producer::Producer(String) -> Self raise WorkflowValueError
+pub fn Producer::actor(Self) -> @okf.Actor
+pub fn Producer::iri(Self) -> @rdf.Iri
+pub fn Producer::to_string(Self) -> String
+pub impl Show for Producer
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RefusalReason {
+  NotOverridable
+  MarkNotPermitted
+  InitialStage
+}
+
+#derive(Compare, Eq, @debug.Debug)
+type ScoreFloor
+pub fn ScoreFloor::ScoreFloor(Int32) -> Self raise WorkflowValueError
+pub fn ScoreFloor::default() -> Self
+pub fn ScoreFloor::to_int(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub struct Setting {
+  value : SettingValue
+  file : String
+  key : String
+}
+pub fn Setting::Setting(SettingValue, file~ : String, key~ : String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SettingValue {
+  FloorOf(ScoreFloor)
+  StageState(StageId, Bool)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct SourcedPack {
+  pack : WorkflowPack
+  path : PackPath
+}
+pub fn SourcedPack::SourcedPack(WorkflowPack, PackPath) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct StageChange {
+  id : StageId
+  enabled : Bool?
+  overridable : Bool?
+  requires : ReadOnlyArray[EntryChange]
+  produces : ReadOnlyArray[EntryChange]
+}
+pub fn StageChange::StageChange(StageId, enabled? : Bool, overridable? : Bool, requires? : ArrayView[EntryChange], produces? : ArrayView[EntryChange]) -> Self raise PackProblem
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type StageId
+pub fn StageId::StageId(String) -> Self raise WorkflowValueError
+pub fn StageId::to_string(Self) -> String
+pub impl Show for StageId
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct StageTransition {
+  from : StageId
+  to : StageId
+}
+pub fn StageTransition::StageTransition(from~ : StageId, to~ : StageId) -> Self raise PackProblem
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StatusDetail {
+  ProducerExpected(Producer)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StepChange {
+  Defined
+  EntryAdded
+  ProducerSet(Producer)
+  Waived
+  ScoreFloorSet(ScoreFloor)
+  StageTurnedOn
+  StageTurnedOff
+  MarkSet(Bool)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StepResult {
+  Applied
+  Refused(RefusalReason)
+  NotApplied(NotAppliedReason)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StepSource {
+  BuiltIn(WorkflowName)
+  PackFile(PackPath)
+  Setting(file~ : String, key~ : String)
+}
+pub fn StepSource::describe(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct TestFact {
+  kind : ArtifactKind
+  producer : Producer?
+  stale : Bool
+}
+pub fn TestFact::TestFact(ArtifactKind, producer? : Producer, stale? : Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TestFailure {
+  StatusDiffers(test_name~ : String, list~ : ContractList, kind~ : ArtifactKind, expected~ : ContractStatus, actual~ : ContractStatus)
+  KindNotInContract(test_name~ : String, list~ : ContractList, kind~ : ArtifactKind)
+  TestStageNotInWorkflow(test_name~ : String, stage~ : StageId)
+}
+pub fn TestFailure::message(Self) -> String
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type WorkflowName
+pub fn WorkflowName::WorkflowName(String) -> Self raise WorkflowValueError
+pub fn WorkflowName::to_string(Self) -> String
+pub impl Show for WorkflowName
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkflowPack {
+  Defines(Definition)
+  Changes(ChangePack)
+}
+pub fn WorkflowPack::description(Self) -> String?
+pub fn WorkflowPack::name(Self) -> WorkflowName
+pub fn WorkflowPack::parse(String) -> Self raise WorkflowPackError
+pub fn WorkflowPack::tests(Self) -> ReadOnlyArray[PackTest]
+pub fn WorkflowPack::title(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct WorkflowProblem {
+  code : ProblemCode
+  message : String
+  sources : ReadOnlyArray[StepSource]
+}
+
+pub struct WorkflowProfile {
+  // private fields
+}
+pub impl @okf.Profile for WorkflowProfile
+
+#derive(Eq, @debug.Debug)
+pub struct WorkspaceLayer {
+  preset : WorkflowName?
+  packs : ReadOnlyArray[SourcedPack]
+  settings : ReadOnlyArray[Setting]
+}
+pub fn WorkspaceLayer::WorkspaceLayer(preset? : WorkflowName, packs? : ArrayView[SourcedPack], settings? : ArrayView[Setting]) -> Self
+
+// Type aliases
+
+// Traits

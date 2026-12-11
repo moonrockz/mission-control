@@ -340,13 +340,13 @@ pub fn Model::open_kb_document(
 
 ///|
 /// The document that the Review reader shows for `intent`: a document of the
-/// selected change, or a main specification.
+/// selected change, or a current specification.
 pub fn Model::open_review_document(
   self : Model,
   intent : @app.WorkspaceIntent,
 ) -> @app.WirePacketDocument? {
   let docs = match self.selected_live_intent_item(intent) {
-    Some(item) if !self.resolves_main_specs_review(intent) =>
+    Some(item) if !self.resolves_current_specs_review(intent) =>
       item.packet.documents
     _ => intent.specs
   }
@@ -721,7 +721,7 @@ pub fn Model::open_document_selection(self : Model) -> @text.TextRange? {
 pub(all) enum CommentDocumentLink {
   /// A document of an active change: the change and the document index.
   ReviewChangeDocument(String, Int32)
-  /// A main specification: its index.
+  /// A current specification: its index.
   ReviewSpecification(Int32)
   /// A Knowledge Base document: its id.
   KnowledgeDocument(String)

@@ -117,8 +117,9 @@ async test "a linked .agents/skills folder stops the install before a write thro
   @async_fs.symlink(target=outside, "\{root}/.agents/skills")
   let outcome = install_example(root, Some("claude"))
   assert_true(outcome.exit_code is Failure)
+  let sep = if @async.platform is Windows { "\\" } else { "/" }
   assert_eq(outcome.stderr, [
-    "mission-control-tools factory: Refusing symlink destination: \{@async_fs.realpath(root)}/.agents/skills",
+    "mission-control-tools factory: Refusing symlink destination: \{@async_fs.realpath(root)}\{sep}.agents\{sep}skills",
   ])
   assert_eq(@async_fs.readdir(outside).length(), 0)
   assert_false(@async_fs.exists("\{root}/\{factory_lock}"))

@@ -74,7 +74,7 @@ let wb_decisions_yaml : String =
   #|    description: A requirement has more than three scenarios.
   #|    severity: info
   #|    weight: 0.25
-  #|    select: { type: Spec Delta, part: { type: Requirement } }
+  #|    select: { type: Requirements Specification, baseline: proposed, part: { type: Requirement } }
   #|    parts: { of: { type: Scenario }, min: 0, max: 3 }
   #|tests:
   #|  - fixture: tests/owner
@@ -138,7 +138,7 @@ let wb_team_design_yaml : String =
   #|    description: Checks wording of requirements.
   #|    severity: warn
   #|    replaces: openspec-requirement-no-shall
-  #|    select: { type: Specification }
+  #|    select: { type: Requirements Specification, baseline: current }
   #|    section: Requirements
   #|
 
@@ -206,7 +206,7 @@ async test "Task 4.3 & 4.4: design.md example, Same rules as the score, score ch
         "---\ntype: Decision\ntitle: ADR 1\n---\n# ADR 1\n",
       )
 
-      // OpenSpec tree with a spec delta triggering `requirement-scenario-limit`
+      // OpenSpec tree with a change for `requirement-scenario-limit`
       let os_dir = below(ws_dir, "openspec")
       mkdir_p(os_dir)
       let changes_dir = below(os_dir, "changes")

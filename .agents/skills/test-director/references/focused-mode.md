@@ -14,7 +14,7 @@ Enter `Focused` mode **only** when the user explicitly requests it and identifie
 
 Never infer this mode silently. If the user has not explicitly asked for `Focused` (or `Rapid Prototyping`), remain in `Strict` mode.
 
-In the campaign flow of `SOFTWARE_FACTORY.md`, the yes of the user to the question at the start of the campaign is this signal for the working branches of the campaign. The capability set of a working branch is the capabilities of its change. See the campaign flow exception in section 6 of `.agents/skills/test-director/references/non-negotiables.md`.
+In each campaign flow of `SOFTWARE_FACTORY.md`, the CI-optimized campaign flow and the campaign flow with landing waves, the yes of the user to the question at the start of the campaign is this signal for the working branches of the campaign. The capability set of a working branch is the capabilities of its change. See the exception of each flow in section 6 of `.agents/skills/test-director/references/non-negotiables.md`.
 
 ## Mandatory disclosure
 

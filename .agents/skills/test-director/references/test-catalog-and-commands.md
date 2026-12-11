@@ -191,7 +191,13 @@ mise run test:native-zig
 mise run test:site
 
 # Full local CI gate: lint, validate, test, test:launch, test:rego-wasm, test:extension-kits, build
+# (the check level of the local CI proxy)
 mise run check
+
+# Local CI proxy: --level wave (default) | check | full; --fail-fast; --report <file.json>
+# --linux also runs the level in a Linux container (.config/ci-local/); --linux-platform linux/amd64 | linux/arm64
+# The full level runs each check of the jobs of ci-ok and is optional evidence, not a gate
+mise run ci:local -- --level wave
 ```
 
 ## Git hooks (`lefthook.yml`)
@@ -199,4 +205,4 @@ mise run check
 Install once with `mise run hooks:install`:
 
 - **`pre-commit`:** `moon fmt --check` and `moon check --deny-warn`
-- **`pre-push`:** `mise run lint`, `mise run validate`, and `mise run test`
+- **`pre-push`:** `mise run ci:local -- --level wave` (`lint`, `validate`, and `test`)

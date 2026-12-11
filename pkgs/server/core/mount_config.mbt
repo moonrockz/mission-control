@@ -34,14 +34,33 @@ pub(all) struct MountConfigDiagnostic {
 }
 
 ///|
+/// A source or configuration problem paired with the configuration layer
+/// (`System`, `User`, or `Workspace`) from which the loader read it.
+#derive(Eq, Debug)
+pub(all) struct LayeredSourceProblem {
+  layer : ConfigLayer
+  problem : @app.SourceProblem
+}
+
+///|
 /// Result of loading `workspace.mounts` across isolated trust layers.
 #derive(Eq, Debug)
 pub(all) struct MountConfigResult {
   mounts : ReadOnlyArray[EvaluatedMount]
-  problems : ReadOnlyArray[@app.SourceProblem]
+  problems : ReadOnlyArray[LayeredSourceProblem]
   warnings : ReadOnlyArray[MountConfigDiagnostic]
   errors : ReadOnlyArray[MountConfigDiagnostic]
   plan : DiscoveryPlan
+}
+
+///|
+/// Returns the underlying `@app.SourceProblem` entries without their layers.
+pub fn MountConfigResult::source_problems(
+  self : MountConfigResult,
+) -> ReadOnlyArray[@app.SourceProblem] {
+  ReadOnlyArray::from_array(
+    self.problems.iter().map(entry => entry.problem).collect(),
+  )
 }
 
 ///|
@@ -424,6 +443,34 @@ fn drive_config_pass(
       }
     }
   }
+}
+
+///|
+/// Runs one configuration pass and pairs every recorded problem with `layer`.
+fn drive_layered_config_pass(
+  builder : @config.ConfigBuilder,
+  layer : ConfigLayer,
+  pass_label : String,
+  platform : Platform,
+  problems : Array[LayeredSourceProblem],
+  reported_io : Map[String, Bool],
+) -> Inquiry[PassLoadOutput] {
+  let pass_problems : Array[@app.SourceProblem] = []
+  drive_config_pass(
+    builder,
+    pass_label,
+    platform,
+    @config.FileTree::new(),
+    Map([]),
+    pass_problems,
+    reported_io,
+    8,
+  ).map(out => {
+    for problem in pass_problems {
+      problems.push({ layer, problem, })
+    }
+    out
+  })
 }
 
 ///|
@@ -854,16 +901,18 @@ fn extract_file_mounts(
 ///|
 fn extract_pass_reports(
   workspace_id : @app.WorkspaceId,
+  layer : ConfigLayer,
   output : PassLoadOutput,
   platform : Platform,
   skip_paths : Map[String, Bool]?,
   record_paths : Map[String, Bool]?,
   dest : Array[(@app.SourceName, EvaluatedMount)],
   layers : DiscoveryLayers,
-  problems : Array[@app.SourceProblem],
+  problems : Array[LayeredSourceProblem],
   warnings : Array[MountConfigDiagnostic],
   errors : Array[MountConfigDiagnostic],
 ) -> Unit {
+  let pass_problems : Array[@app.SourceProblem] = []
   for report in output.reports {
     guard report.status == Loaded &&
       report.kind is File(role) &&
@@ -884,7 +933,7 @@ fn extract_pass_reports(
     }
     match parsed {
       Err(err) =>
-        problems.push(
+        pass_problems.push(
           @app.SourceProblem::ConfigParseFailed(
             origin=display_origin_of(raw_path, platform),
             reason=err.message(),
@@ -892,12 +941,17 @@ fn extract_pass_reports(
         )
       Ok(cfg) => {
         extract_file_mounts(
-          workspace_id, raw_path, cfg, role, platform, dest, problems, warnings,
+          workspace_id, raw_path, cfg, role, platform, dest, pass_problems, warnings,
           errors,
         )
-        extract_file_discovery(cfg, raw_path, role, platform, layers, problems)
+        extract_file_discovery(
+          cfg, raw_path, role, platform, layers, pass_problems,
+        )
       }
     }
+  }
+  for problem in pass_problems {
+    problems.push({ layer, problem, })
   }
 }
 
@@ -951,7 +1005,7 @@ pub fn load_workspace_mounts(
   host_env : HostEnv,
 ) -> Inquiry[MountConfigResult] {
   let ws_id = effective_workspace_id(workspace_id, workspace_root)
-  let problems : Array[@app.SourceProblem] = []
+  let problems : Array[LayeredSourceProblem] = []
   let warnings : Array[MountConfigDiagnostic] = []
   let errors : Array[MountConfigDiagnostic] = []
   let trusted_paths : Map[String, Bool] = Map([])
@@ -960,18 +1014,17 @@ pub fn load_workspace_mounts(
   let layers = DiscoveryLayers::new()
   let reported_io : Map[String, Bool] = Map([])
   // Pass 1: System config (`SystemMount`)
-  drive_config_pass(
+  drive_layered_config_pass(
     system_mount_builder(host_env),
+    System,
     "system-config",
     host_env.platform,
-    @config.FileTree::new(),
-    Map([]),
     problems,
     reported_io,
-    8,
   ).then(sys_out => {
     extract_pass_reports(
       ws_id,
+      System,
       sys_out,
       host_env.platform,
       None,
@@ -983,18 +1036,17 @@ pub fn load_workspace_mounts(
       errors,
     )
     // Pass 2: User config (`UserMount`)
-    drive_config_pass(
+    drive_layered_config_pass(
       user_mount_builder(host_env),
+      User,
       "user-config",
       host_env.platform,
-      @config.FileTree::new(),
-      Map([]),
       problems,
       reported_io,
-      8,
     ).then(user_out => {
       extract_pass_reports(
         ws_id,
+        User,
         user_out,
         host_env.platform,
         None,
@@ -1009,18 +1061,17 @@ pub fn load_workspace_mounts(
       let ws_step : Inquiry[Unit] = match workspace_root {
         None => Done(())
         Some(root) =>
-          drive_config_pass(
+          drive_layered_config_pass(
             workspace_mount_builder(host_env, root),
+            Workspace,
             root.to_string(),
             host_env.platform,
-            @config.FileTree::new(),
-            Map([]),
             problems,
             reported_io,
-            8,
           ).map(ws_out => {
             extract_pass_reports(
               ws_id,
+              Workspace,
               ws_out,
               host_env.platform,
               Some(trusted_paths),
@@ -1056,6 +1107,12 @@ pub fn load_workspace_mounts(
     })
   })
 }
+
+///|
+pub extend LayeredSourceProblem with Eq::{not_equal, equal}
+
+///|
+pub extend LayeredSourceProblem with @debug.Debug::{to_repr}
 
 ///|
 pub extend MountConfigDiagnostic with Eq::{not_equal, equal}

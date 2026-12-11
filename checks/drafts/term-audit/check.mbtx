@@ -1,0 +1,784 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/core/env",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonrockz/moonspec@0.12.0/async" @moonspec,
+  "moonrockz/expect@0.7.0",
+}
+----
+
+///|
+/// Audit the guidance of a workspace root with `mission-control dictionary
+/// audit`, and count the findings for each term. Run from the repository root:
+/// moonx checks/drafts/term-audit/check.mbtx [--root <folder>]
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+#derive(Debug, Eq)
+suberror CheckError {
+  /// An argument that the check does not know, or an option with no value.
+  UsageError(String)
+  /// A line of the command that is not a JSONL record. The text is the line.
+  BadOutput(String)
+}
+
+///|
+/// The usage text of the check.
+let usage : String =
+  #|Usage: moonx checks/drafts/term-audit/check.mbtx [--root <folder>]
+  #|  --root  the workspace root to audit (default: the working directory)
+
+///|
+/// The paths that the check audits, when the workspace root has them.
+let default_paths : Array[String] = [
+  "SOFTWARE_FACTORY.md", "AGENTS.md", ".agents/skills", "docs/guides", "openspec/specs",
+]
+
+///|
+/// The workspace root of the audit, as the caller wrote it. It cannot start
+/// with `-`, so the command cannot read it as an option.
+#derive(Eq, Debug)
+struct RootFolder {
+  text : String
+}
+
+///|
+fn RootFolder::RootFolder(text : String) -> RootFolder raise CheckError {
+  guard !text.is_empty() && !text.has_prefix("-") else {
+    raise UsageError("not a folder: \{text}")
+  }
+  { text, }
+}
+
+///|
+#derive(Eq, Debug)
+struct Options {
+  root : RootFolder
+}
+
+///|
+/// Parses the arguments after the name of the script.
+fn Options::parse(args : ArrayView[String]) -> Options raise CheckError {
+  let mut root = RootFolder(".")
+  let mut rest = args
+  while rest is [name, .. tail] {
+    match (name, tail) {
+      ("--root", [value, .. after]) => {
+        root = RootFolder(value)
+        rest = after
+      }
+      ("--root", []) => raise UsageError("--root needs a folder")
+      _ => raise UsageError("unknown argument: \{name}")
+    }
+  }
+  { root, }
+}
+
+///|
+/// What the check does for a workspace root.
+#derive(Eq, Debug)
+enum Plan {
+  /// Audit these paths. Each path exists in the workspace root.
+  Audit(root~ : RootFolder, paths~ : ReadOnlyArray[String])
+  /// The workspace root has none of the default paths, so no audit runs. A
+  /// check that reads nothing must not pass.
+  NoPath(root~ : RootFolder)
+}
+
+///|
+/// The plan for a workspace root. `exists` says if the root has a path. The
+/// command stops with a usage error for a path that does not exist, so the
+/// check gives it only the paths that exist.
+fn Plan::of(root : RootFolder, exists : (String) -> Bool) -> Plan {
+  let paths = default_paths.filter(exists)
+  if paths.is_empty() {
+    NoPath(root~)
+  } else {
+    Audit(root~, paths=ReadOnlyArray::from_array(paths))
+  }
+}
+
+///|
+/// The program and the arguments of the audit. The check always gives
+/// `--root`, because the process of `moon run` starts in the repository and
+/// the command then reads the dictionary of the repository for each folder.
+fn audit_command(
+  root : RootFolder,
+  paths : ReadOnlyArray[String],
+) -> (String, Array[String]) {
+  let args = [
+    "run",
+    "-q",
+    "apps/cli",
+    "--",
+    "dictionary",
+    "audit",
+    "--root",
+    root.text,
+    "--format",
+    "jsonl",
+  ]
+  for path in paths {
+    args.push(path)
+  }
+  ("moon", args)
+}
+
+///|
+/// One line of a Markdown file that has a label that the audit reports.
+#derive(Eq, Debug)
+struct Finding {
+  file : String
+  line : Int32
+  label : String
+  /// The preferred label of the term to use. `None` for a deprecated term
+  /// that has no replacement.
+  preferred : String?
+}
+
+///|
+/// The term of the total of a finding.
+fn Finding::term(self : Finding) -> String {
+  match self.preferred {
+    Some(preferred) => preferred
+    None => "'\{self.label}' (deprecated, no term to use)"
+  }
+}
+
+///|
+fn Finding::render(self : Finding) -> String {
+  match self.preferred {
+    Some(preferred) =>
+      "\{self.file}:\{self.line}: '\{self.label}' is not preferred. Use '\{preferred}'."
+    None =>
+      "\{self.file}:\{self.line}: '\{self.label}' is deprecated, with no term to use."
+  }
+}
+
+///|
+/// One JSONL record of the command.
+#derive(Eq, Debug)
+enum Record {
+  FindingRecord(Finding)
+  /// The last record of an audit that read its files.
+  Summary(files~ : Int32, findings~ : Int32)
+  /// A problem of the load of the dictionary or of the walk of the files.
+  Problem(String)
+  /// The command failed. The text is its message.
+  CommandError(String)
+  /// A record of a type that the check does not read.
+  Other(String)
+}
+
+///|
+fn text_field(
+  body : Map[String, Json],
+  name : String,
+  line : String,
+) -> String raise CheckError {
+  guard body.get(name) is Some(String(text)) else { raise BadOutput(line) }
+  text
+}
+
+///|
+fn count_field(
+  body : Map[String, Json],
+  name : String,
+  line : String,
+) -> Int32 raise CheckError {
+  guard body.get(name) is Some(Number(number, ..)) && number >= 0.0 else {
+    raise BadOutput(line)
+  }
+  number.to_int()
+}
+
+///|
+/// Reads one line of the command: an object with the version `v` and one
+/// record type.
+fn Record::parse(line : String) -> Record raise CheckError {
+  let json = @json.parse(line) catch { _ => raise BadOutput(line) }
+  guard json is Object(fields) && fields.get("v") is Some(String(_)) else {
+    raise BadOutput(line)
+  }
+  for key, payload in fields {
+    guard key != "v" else { continue }
+    guard payload is Object(body) else { raise BadOutput(line) }
+    return match key {
+      "dictionary.finding" =>
+        FindingRecord({
+          file: text_field(body, "file", line),
+          line: count_field(body, "line", line),
+          label: text_field(body, "label", line),
+          preferred: match body.get("preferred") {
+            Some(String(preferred)) => Some(preferred)
+            None => None
+            Some(_) => raise BadOutput(line)
+          },
+        })
+      "dictionary.audit" =>
+        Summary(
+          files=count_field(body, "files", line),
+          findings=count_field(body, "findings", line),
+        )
+      "dictionary.problem" => Problem(text_field(body, "message", line))
+      "error" => CommandError(text_field(body, "message", line))
+      other => Other(other)
+    }
+  }
+  raise BadOutput(line)
+}
+
+///|
+/// What the command gave: its exit code and its two output streams.
+#derive(Eq, Debug)
+struct AuditRun {
+  code : Int32
+  stdout : String
+  stderr : String
+}
+
+///|
+/// The result of the audit.
+#derive(Eq, Debug)
+enum Verdict {
+  /// The audit read `files` Markdown files and has no finding.
+  Clean(files~ : Int32)
+  /// The audit has findings.
+  Findings(findings~ : ReadOnlyArray[Finding], files~ : Int32)
+  /// The command did not do the audit. The text is the reason.
+  Failed(String)
+}
+
+///|
+/// A reason with the standard error of the command.
+fn reason_with_stderr(reason : String, stderr : String) -> String {
+  let error = stderr.trim().to_owned()
+  if error.is_empty() {
+    reason
+  } else {
+    "\{reason}\n\{error}"
+  }
+}
+
+///|
+/// Reads the output of the command. The command exits with 0 for no finding
+/// and with 1 for a finding. A different code, an `error` record, a line that
+/// is not a record, or no `dictionary.audit` record is a failure of the
+/// command, and it is not a report of 0 findings.
+fn Verdict::of(run : AuditRun) -> Verdict {
+  let findings : Array[Finding] = []
+  let problems : Array[String] = []
+  let mut summary : (Int32, Int32)? = None
+  let mut failure : String? = None
+  for raw in run.stdout.split("\n") {
+    let line = raw.to_owned().trim().to_owned()
+    guard !line.is_empty() else { continue }
+    let record = Record::parse(line) catch {
+      _ =>
+        return Failed(
+          reason_with_stderr(
+            "the command wrote text that is not a record: \{line}",
+            run.stderr,
+          ),
+        )
+    }
+    match record {
+      FindingRecord(finding) => findings.push(finding)
+      Summary(files~, findings=count) => summary = Some((files, count))
+      Problem(message) => problems.push(message)
+      CommandError(message) => failure = Some(message)
+      Other(_) => ()
+    }
+  }
+  if failure is Some(message) {
+    problems.push(message)
+    return Failed(
+      reason_with_stderr(
+        "the command failed: \{problems.join("\n")}",
+        run.stderr,
+      ),
+    )
+  }
+  guard run.code == 0 || run.code == 1 else {
+    return Failed(
+      reason_with_stderr("the command exited with \{run.code}", run.stderr),
+    )
+  }
+  guard summary is Some((files, count)) else {
+    return Failed(
+      reason_with_stderr(
+        "the command wrote no dictionary.audit record",
+        run.stderr,
+      ),
+    )
+  }
+  guard count == findings.length() else {
+    return Failed(
+      "the record dictionary.audit has \{count} findings, and the command wrote \{findings.length()}",
+    )
+  }
+  match (findings.is_empty(), run.code) {
+    (true, 0) => Clean(files~)
+    (true, _) =>
+      Failed(
+        reason_with_stderr(
+          "the command exited with \{run.code} and wrote no finding and no error record",
+          run.stderr,
+        ),
+      )
+    (false, _) => Findings(findings=ReadOnlyArray::from_array(findings), files~)
+  }
+}
+
+///|
+/// The number of findings for each term, in the order of the first finding
+/// of each term.
+fn totals(findings : ReadOnlyArray[Finding]) -> Array[(String, Int32)] {
+  let order : Array[String] = []
+  let counts : Map[String, Int32] = Map([])
+  for finding in findings {
+    let term = finding.term()
+    match counts.get(term) {
+      Some(count) => counts[term] = count + 1
+      None => {
+        order.push(term)
+        counts[term] = 1
+      }
+    }
+  }
+  order.map(term => (term, counts.get(term).unwrap_or(0)))
+}
+
+///|
+/// A count with its noun: `1 finding`, `2 findings`.
+fn counted(count : Int32, noun : String) -> String {
+  if count == 1 {
+    "1 \{noun}"
+  } else {
+    "\{count} \{noun}s"
+  }
+}
+
+///|
+/// The text of the result: each finding, the total for each term, and the
+/// number of findings and of files.
+fn Verdict::render(self : Verdict) -> String {
+  match self {
+    Clean(files~) => "\{counted(0, "finding")} in \{counted(files, "file")}"
+    Findings(findings~, files~) => {
+      let lines = findings.iter().map(Finding::render).collect()
+      lines.push("totals:")
+      for total in totals(findings) {
+        lines.push("  \{total.1}  \{total.0}")
+      }
+      lines.push(
+        "\{counted(findings.length(), "finding")} in \{counted(files, "file")}",
+      )
+      lines.join("\n")
+    }
+    Failed(reason) => reason
+  }
+}
+
+///|
+/// The result of the check for one workspace root.
+#derive(Eq, Debug)
+enum CheckResult {
+  /// The root has none of the default paths.
+  NoDefaultPath(RootFolder)
+  Audited(paths~ : ReadOnlyArray[String], verdict~ : Verdict)
+}
+
+///|
+/// The exit code of the check, or `None` for success.
+fn CheckResult::exit_code(self : CheckResult) -> ExitCode? {
+  match self {
+    Audited(verdict=Clean(_), ..) => None
+    _ => Some(Failure)
+  }
+}
+
+///|
+/// True for a path that does not depend on a base folder.
+fn is_absolute(path : String) -> Bool {
+  path.has_prefix("/") ||
+  path.has_prefix("\\") ||
+  path.iter().drop(1).take(1).any(c => c == ':')
+}
+
+///|
+/// `path` from the folder `base`.
+///
+/// The function joins the two texts with `/`, which each system reads as a
+/// separator. The limit: the result is only for a call of the system
+/// (`@fs.kind`) and for the folder of a command. Do not write it into a file,
+/// and do not compare it with a path that the system gave, because Windows
+/// gives `\` there. The script has no typed path of the machine for this.
+fn path_from(base : String, path : String) -> String {
+  if is_absolute(path) || base == "." {
+    path
+  } else {
+    "\{base}/\{path}"
+  }
+}
+
+///|
+/// Runs the check for a workspace root. `repository` is the folder of the
+/// repository from the working directory. The command starts there, and a
+/// relative root is from there.
+async fn check_root(root : RootFolder, repository : String) -> CheckResult {
+  let folder = path_from(repository, root.text)
+  let present : Array[String] = []
+  for path in default_paths {
+    let found = try {
+      @fs.kind(path_from(folder, path)) |> ignore
+      true
+    } catch {
+      _ => false
+    }
+    if found {
+      present.push(path)
+    }
+  }
+  match Plan::of(root, path => present.contains(path)) {
+    NoPath(root~) => NoDefaultPath(root)
+    Audit(root~, paths~) => {
+      let (program, args) = audit_command(root, paths)
+      let verdict = try {
+        let (code, out, err) = @process.collect_output(
+          program,
+          args,
+          cwd=repository,
+          no_console_window=true,
+        )
+        Verdict::of({ code, stdout: out.text(), stderr: err.text(), })
+      } catch {
+        error => Failed("the command did not start: \{@debug.to_string(error)}")
+      }
+      Audited(paths~, verdict~)
+    }
+  }
+}
+
+///|
+async fn main {
+  let options = Options::parse(@env.args()[1:]) catch {
+    error => {
+      eprintln(
+        match error {
+          UsageError(text) => text
+          _ => @debug.to_string(error)
+        },
+      )
+      eprintln(usage)
+      ExitCode::Usage.exit()
+      return
+    }
+  }
+  let result = check_root(options.root, ".")
+  match result {
+    NoDefaultPath(root) =>
+      eprintln(
+        "term-audit: the folder \{root.text} has none of the paths \{default_paths.join(", ")}",
+      )
+    Audited(paths~, verdict~) => {
+      println(
+        "term-audit: root \{options.root.text}, paths \{paths.iter().collect().join(" ")}",
+      )
+      match verdict {
+        Failed(_) => eprintln(verdict.render())
+        _ => println(verdict.render())
+      }
+    }
+  }
+  if result.exit_code() is Some(code) {
+    code.exit()
+  }
+}
+
+///|
+/// The state of one scenario of `fixtures/term_audit.feature`.
+struct AuditWorld {
+  mut args : Array[String]
+  mut options : Options?
+  mut usage_error : Bool
+  /// The paths that the folder of the scenario has.
+  present : Array[String]
+  mut plan : Plan?
+  mut code : Int32
+  mut stdout : String
+  mut stderr : String
+  mut verdict : Verdict?
+}
+
+///|
+fn AuditWorld::result(self : AuditWorld) -> Verdict raise {
+  guard self.verdict is Some(verdict) else { fail("the output is not read") }
+  verdict
+}
+
+///|
+impl @moonspec.World for AuditWorld with fn configure(self, setup) {
+  setup.given1("the arguments {string}", fn(text : String) {
+    self.args = text
+      .split(" ")
+      .map(part => part.to_owned())
+      .filter(part => !part.is_empty())
+      .collect()
+  })
+  setup.when0("the arguments are parsed", fn() {
+    self.options = Some(Options::parse(self.args[:])) catch {
+      UsageError(_) => {
+        self.usage_error = true
+        None
+      }
+      _ => None
+    }
+  })
+  setup.then1("the workspace root is {string}", fn(root : String) raise {
+    guard self.options is Some(options) else {
+      fail("the arguments are not parsed")
+    }
+    @expect.expect(options.root.text).to_equal(root)
+  })
+  setup.then0("the check gives a usage error", fn() raise {
+    @expect.expect(self.usage_error).to_equal(true)
+  })
+  setup.given1("the folder has {string}", fn(path : String) {
+    self.present.push(path)
+  })
+  setup.given0("the folder has each default path", fn() {
+    for path in default_paths {
+      self.present.push(path)
+    }
+  })
+  setup.when1("the paths are chosen for the root {string}", fn(
+    root : String,
+  ) raise {
+    self.plan = Some(
+      Plan::of(RootFolder(root), path => self.present.contains(path)),
+    )
+  })
+  setup.then1("the check audits the paths {string}", fn(paths : String) raise {
+    guard self.plan is Some(Audit(paths=chosen, ..)) else {
+      fail("the check runs no audit")
+    }
+    @expect.expect(chosen.iter().collect().join(" ")).to_equal(paths)
+  })
+  setup.then1("the command line is {string}", fn(text : String) raise {
+    guard self.plan is Some(Audit(root~, paths~)) else {
+      fail("the check runs no audit")
+    }
+    let (program, args) = audit_command(root, paths)
+    @expect.expect("\{program} \{args.join(" ")}").to_equal(text)
+  })
+  setup.then1("the check runs no audit for the folder {string}", fn(
+    root : String,
+  ) raise {
+    guard self.plan is Some(NoPath(root=folder)) else {
+      fail("the check runs an audit")
+    }
+    @expect.expect(folder.text).to_equal(root)
+    @expect.expect(NoDefaultPath(folder).exit_code() is Some(Failure)).to_equal(
+      true,
+    )
+  })
+  setup.given1("the command exits with {int}", fn(code : Int32) {
+    self.code = code
+  })
+  setup.given1("the command writes:", fn(doc : @moonspec.DocString) {
+    self.stdout = doc.content + "\n"
+  })
+  setup.given1("the command writes to standard error {string}", fn(
+    text : String,
+  ) {
+    self.stderr = text + "\n"
+  })
+  setup.when0("the output is read", fn() {
+    self.verdict = Some(
+      Verdict::of({ code: self.code, stdout: self.stdout, stderr: self.stderr, }),
+    )
+  })
+  setup.then1("the check prints the line {string}", fn(line : String) raise {
+    let text = self.result().render()
+    @expect.expect(
+      text.split("\n").map(part => part.to_owned()).collect().contains(line),
+      label=text,
+    ).to_equal(true)
+  })
+  setup.then1("the check prints {string}", fn(part : String) raise {
+    let text = self.result().render()
+    @expect.expect(text.contains(part), label=text).to_equal(true)
+  })
+  setup.then1("the check does not print {string}", fn(part : String) raise {
+    let text = self.result().render()
+    @expect.expect(text.contains(part), label=text).to_equal(false)
+  })
+  setup.then2("the total for {string} is {int}", fn(
+    term : String,
+    count : Int32,
+  ) raise {
+    guard self.result() is Findings(findings~, ..) else {
+      fail("the audit has no finding: \{self.result().render()}")
+    }
+    @expect.expect(
+      totals(findings).contains((term, count)),
+      label=self.result().render(),
+    ).to_equal(true)
+  })
+  setup.then1("the check exits with {int}", fn(code : Int32) raise {
+    let result = Audited(paths=[], verdict=self.result())
+    let actual = match result.exit_code() {
+      None => 0
+      Some(Failure) => 1
+      Some(Usage) => 2
+    }
+    @expect.expect(actual, label=self.result().render()).to_equal(code)
+  })
+}
+
+///|
+async test "term audit feature" {
+  @moonspec.run_or_fail(
+    () => AuditWorld::{
+      args: [],
+      options: None,
+      usage_error: false,
+      present: [],
+      plan: None,
+      code: 0,
+      stdout: "",
+      stderr: "",
+      verdict: None,
+    },
+    @moonspec.RunOptions::RunOptions([
+      @moonspec.FeatureSource::File("fixtures/term_audit.feature"),
+    ]),
+  )
+  |> ignore
+}
+
+///|
+test "a root that the command can read as an option is refused" {
+  @expect.expect_all(s => {
+    for
+      text in [".", "checks/drafts/term-audit/fixtures/clean", "C:\\code\\app"] {
+      s
+      .expect(
+        (Some(RootFolder(text)) catch { _ => None }) is Some(_),
+        label=text,
+      )
+      .to_equal(true)
+    }
+    for text in ["", "-x", "--format"] {
+      s
+      .expect((Some(RootFolder(text)) catch { _ => None }) is None, label=text)
+      .to_equal(true)
+    }
+  })
+}
+
+///|
+test "a path from a base folder" {
+  @expect.expect_all(s => {
+    s.expect(path_from(".", "docs/guides")).to_equal("docs/guides")
+    s.expect(path_from("../../..", "checks")).to_equal("../../../checks")
+    s.expect(path_from("../../..", "/tmp/root")).to_equal("/tmp/root")
+    s.expect(path_from("../../..", "C:\\code\\app")).to_equal("C:\\code\\app")
+  })
+}
+
+///|
+/// The folder of the repository from the folder of this file, where the tests
+/// run.
+let repository_from_check : String = "../../.."
+
+///|
+async test "the fixture with a finding fails through the real command" {
+  let result = check_root(
+    RootFolder("checks/drafts/term-audit/fixtures/with-finding"),
+    repository_from_check,
+  )
+  @expect.expect(result).to_equal(
+    Audited(
+      paths=["SOFTWARE_FACTORY.md", "docs/guides"],
+      verdict=Findings(
+        findings=[
+          {
+            file: "docs/guides/flow.md",
+            line: 5,
+            label: "workflow state",
+            preferred: Some("Stage"),
+          },
+        ],
+        files=2,
+      ),
+    ),
+  )
+  guard result is Audited(verdict~, ..) else { fail("no audit") }
+  @expect.expect(verdict.render()).to_equal(
+    (
+      #|docs/guides/flow.md:5: 'workflow state' is not preferred. Use 'Stage'.
+      #|totals:
+      #|  1  Stage
+      #|1 finding in 2 files
+    ),
+  )
+  @expect.expect(result.exit_code() is Some(Failure)).to_equal(true)
+}
+
+///|
+async test "the clean fixture passes through the real command" {
+  let result = check_root(
+    RootFolder("checks/drafts/term-audit/fixtures/clean"),
+    repository_from_check,
+  )
+  @expect.expect(result).to_equal(
+    Audited(
+      paths=["SOFTWARE_FACTORY.md", "docs/guides"],
+      verdict=Clean(files=2),
+    ),
+  )
+  guard result is Audited(verdict~, ..) else { fail("no audit") }
+  @expect.expect(verdict.render()).to_equal("0 findings in 2 files")
+  @expect.expect(result.exit_code() is None).to_equal(true)
+}
+
+///|
+async test "a folder with no default path runs no audit" {
+  let result = check_root(
+    RootFolder("checks/drafts/term-audit/fixtures/with-finding/docs"),
+    repository_from_check,
+  )
+  @expect.expect(result).to_equal(
+    NoDefaultPath(
+      RootFolder("checks/drafts/term-audit/fixtures/with-finding/docs"),
+    ),
+  )
+  @expect.expect(result.exit_code() is Some(Failure)).to_equal(true)
+}

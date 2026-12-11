@@ -61,13 +61,82 @@ fn build_large_json_reply(target_bytes : Int32) -> String {
 }
 
 ///|
-/// Measures all 10 phase timings required by `mise run bench:server` (Task 7.2).
+/// Writes `count` Markdown files that are in no bundle, 30 in each folder
+/// `notes-<n>` of the workspace root.
+async fn seed_markdown_outside_bundles(root : String, count : Int32) -> Unit {
+  for i in 0..<count {
+    let folder = "\{root}/notes-\{i / 30}"
+    @fs.mkdir(folder, permission=0o755, recursive=true, allow_exist=true)
+    @fs.write_file(
+      "\{folder}/note-\{i}.md",
+      "# Note \{i}\n\nA note that is in no bundle.\n",
+      create_mode=CreateOrTruncate,
+    )
+  }
+}
+
+///|
+/// Declares a Wasm extension in the committed configuration of the workspace,
+/// and writes its module file. The module is not a program that a host can
+/// run: the declaration is what stops the cache of the scorecards.
+async fn seed_declared_extension(root : String) -> Unit {
+  @fs.mkdir(
+    "\{root}/extensions",
+    permission=0o755,
+    recursive=true,
+    allow_exist=true,
+  )
+  @fs.write_file(
+    "\{root}/extensions/team-checks.wasm",
+    module_bytes,
+    create_mode=CreateOrTruncate,
+  )
+  @fs.write_file(
+    "\{root}/mission-control.toml",
+    "[kb.extensions.team-checks]\nfile = \"extensions/team-checks.wasm\"\n",
+    create_mode=CreateOrTruncate,
+  )
+}
+
+///|
+/// The number of bytes of the JSON of a reply with 1,000 problems of one
+/// document, each with this text as its message. A text that is longer than
+/// the limit of a message is cut, as the server cuts it.
+fn bench_problems_reply_bytes(
+  workspace : @app.WorkspaceId,
+  text : String,
+) -> Int32 raise {
+  let problems : Array[@app.WireProblem] = []
+  for line in 1..<=@app.max_workspace_problems {
+    problems.push(
+      @app.WireProblem(
+        severity=Warning,
+        source=Rule(rule="openspec-requirement-not-ears"),
+        subject=Document(
+          path="openspec/changes/add-status/specs/status/spec.md",
+        ),
+        line~,
+        message=@app.ProblemMessage::cut(text),
+      ),
+    )
+  }
+  let reply = @app.WorkspaceProblems::of_all(
+    workspace~,
+    problems=ReadOnlyArray::from_array(problems),
+  )
+  @utf8.encode(reply.to_json().stringify()).length()
+}
+
+///|
+/// Measures all 10 phase timings required by `mise run bench:server` (Task 7.2),
+/// and the numbers of the list of problems (`add-problems-panel`, task 2.5).
 /// In normal `moon test` runs (`MISSION_CONTROL_BENCH_SERVER` unset), runs a tiny
 /// 5-document smoke pass so the benchmark harness stays continuously tested.
 async test "bench server phases" {
   let full_mode = @env.get_env_var("MISSION_CONTROL_BENCH_SERVER") == Some("1")
   let small_docs = if full_mode { 295 } else { 3 }
   let large_repeats = if full_mode { 4_200 } else { 0 }
+  let outside_docs = if full_mode { 300 } else { 3 }
   let reply_bytes = if full_mode {
     // Near the default 16 MiB FrameByteLimit (P3-5).
     16 * 1024 * 1024 - 4096
@@ -147,6 +216,11 @@ async test "bench server phases" {
       let mut max_hub_ping_ms = 0L
       let mut warm_board_ms = 0L
       let mut edit_1_doc_ms = 0L
+      let mut problems_warm_ms = 0L
+      let mut problems_outside_first_ms = 0L
+      let mut problems_outside_warm_ms = 0L
+      let mut problems_extension_first_ms = 0L
+      let mut problems_extension_repeat_ms = 0L
       @async.with_task_group(pool_group => {
         let pool = match @env.get_env_var("MISSION_CONTROL_BENCH_CLI") {
           Some(cli_path) if !cli_path.is_empty() => {
@@ -234,7 +308,51 @@ async test "bench server phases" {
         ignore(app.list_workspace_intent(ws_ref))
         ignore(app.evaluate_workspace_sdlc(ws_ref))
         edit_1_doc_ms = @async.now() - t_edit
+
+        // 6. The list of problems. A call without a change: the evaluation of
+        // the edit is in the cache.
+        ignore(app.list_workspace_problems(ws_ref))
+        let t_problems = @async.now()
+        let before_outside = app.list_workspace_problems(ws_ref)
+        problems_warm_ms = @async.now() - t_problems
+
+        // Markdown files outside the bundles: the first call after the files
+        // are new evaluates the rules, and the next call only lists the
+        // folders.
+        seed_markdown_outside_bundles(ws_dir, outside_docs)
+        let t_outside = @async.now()
+        let with_outside = app.list_workspace_problems(ws_ref)
+        problems_outside_first_ms = @async.now() - t_outside
+        let t_outside_warm = @async.now()
+        ignore(app.list_workspace_problems(ws_ref))
+        problems_outside_warm_ms = @async.now() - t_outside_warm
+        assert_eq(
+          with_outside.counts.total() - before_outside.counts.total(),
+          outside_docs.to_int64(),
+        )
+
+        // A workspace that declares a Wasm extension has no cache of the
+        // scorecards: each call evaluates the rules.
+        seed_declared_extension(ws_dir)
+        let t_extension = @async.now()
+        ignore(app.list_workspace_problems(ws_ref))
+        problems_extension_first_ms = @async.now() - t_extension
+        let t_extension_repeat = @async.now()
+        ignore(app.list_workspace_problems(ws_ref))
+        problems_extension_repeat_ms = @async.now() - t_extension_repeat
       })
+
+      // 7. The size of a reply with 1,000 problems: with the message of a real
+      // rule, and with messages at the limit whose characters have the longest
+      // JSON form.
+      let problems_reply_bytes = bench_problems_reply_bytes(
+        ws_ref.workspace,
+        "the requirement sentence `Status display SHALL show the value.` is not in EARS form",
+      )
+      let problems_reply_max_bytes = bench_problems_reply_bytes(
+        ws_ref.workspace,
+        "\"".repeat(20000),
+      )
 
       assert_true(stat_walk_ms >= 0L)
       assert_true(rule_plan_ms >= 0L)
@@ -246,6 +364,15 @@ async test "bench server phases" {
       assert_true(warm_board_ms >= 0L)
       assert_true(edit_1_doc_ms >= 0L)
       assert_true(max_hub_ping_ms >= 0L)
+      assert_true(problems_warm_ms >= 0L)
+      assert_true(problems_outside_first_ms >= 0L)
+      assert_true(problems_outside_warm_ms >= 0L)
+      assert_true(problems_extension_first_ms >= 0L)
+      assert_true(problems_extension_repeat_ms >= 0L)
+      assert_true(problems_reply_bytes <= problems_reply_max_bytes)
+      assert_true(
+        problems_reply_max_bytes < @core.FrameByteLimit::default().to_int(),
+      )
 
       if full_mode {
         let payload : Json = {
@@ -261,6 +388,23 @@ async test "bench server phases" {
           "warm_board_ms": Json::number(warm_board_ms.to_double()),
           "edit_1_doc_ms": Json::number(edit_1_doc_ms.to_double()),
           "max_hub_ping_ms": Json::number(max_hub_ping_ms.to_double()),
+          "problems_warm_ms": Json::number(problems_warm_ms.to_double()),
+          "problems_outside_first_ms": Json::number(
+            problems_outside_first_ms.to_double(),
+          ),
+          "problems_outside_warm_ms": Json::number(
+            problems_outside_warm_ms.to_double(),
+          ),
+          "problems_extension_first_ms": Json::number(
+            problems_extension_first_ms.to_double(),
+          ),
+          "problems_extension_repeat_ms": Json::number(
+            problems_extension_repeat_ms.to_double(),
+          ),
+          "problems_reply_bytes": Json::number(problems_reply_bytes.to_double()),
+          "problems_reply_max_bytes": Json::number(
+            problems_reply_max_bytes.to_double(),
+          ),
         }
         println("BENCH_SERVER_JSON:\{payload.stringify()}")
       }

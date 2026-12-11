@@ -73,6 +73,7 @@ pub(all) enum Command {
   Workspace(WorkspaceCommand)
   Run(RunCommand)
   Product(ProductCommand)
+  Dictionary(DictionaryCommand)
   Agent(AgentCommand)
   Web
   Token
@@ -112,6 +113,19 @@ pub fn DesktopCommand::not_equal(Self, Self) -> Bool
 pub fn DesktopCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum DictionaryCommand {
+  Show
+  Add
+  Alias
+  Deprecate
+  Audit
+  Format
+}
+pub fn DictionaryCommand::equal(Self, Self) -> Bool
+pub fn DictionaryCommand::not_equal(Self, Self) -> Bool
+pub fn DictionaryCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum KbCommand {
   Validate
   Rules(RulesCommand)
@@ -131,6 +145,7 @@ pub(all) enum Noun {
   Workspace
   Run
   Product
+  Dictionary
   Agent
 }
 pub fn Noun::commands(Self) -> Array[Command]

@@ -157,8 +157,109 @@ async fn is_pid_alive(pid : Int32) -> Bool {
 }
 
 ///|
+/// The last list of problems that a view of the scenario read.
+fn Place::the_problems(self : Place) -> @app.WorkspaceProblems raise {
+  guard self.problems is Some(reply) else {
+    fail("no view read a list of problems")
+  }
+  reply
+}
+
+///|
+/// One line for each problem of a reply: the severity, the source, the subject
+/// and the line, such as `warning link-broken docs/a.md:3`.
+fn problem_rows(reply : @app.WorkspaceProblems) -> Array[String] {
+  let rows = []
+  for problem in reply.problems {
+    let severity = match problem.severity {
+      Error => "error"
+      Warning => "warning"
+      Info => "info"
+    }
+    let source = match problem.source {
+      Rule(rule~) => rule
+      RulePlan => "rule-plan"
+      Configuration => "configuration"
+      TermAudit => "term-audit"
+      Workflow(code~) => "workflow:\{code.to_string()}"
+    }
+    let subject = match problem.subject {
+      Document(path~) | PolicyFile(path~) | Configuration(path~) => path
+      Other(label~) => label
+    }
+    let line = match problem.line {
+      Some(line) => ":\{line}"
+      None => ""
+    }
+    rows.push("\{severity} \{source} \{subject}\{line}")
+  }
+  rows
+}
+
+///|
 /// Steps verifying live analysis-worker responsiveness, warm reuse, and zero orphans.
 fn analysis_worker_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
+  setup.when2("the view {string} lists the problems of the project {string}", (
+    name : String,
+    project : String,
+  ) => {
+    world.step(place => {
+      let view = place.views[name]
+      let workspace = place.workspace_of(view, project)
+      place.problems = Some(
+        @json.from_json(
+          view.ask_within(
+            @app.list_workspace_problems.name(),
+            workspace.to_json(),
+            heavy_call_limit,
+          ),
+        ),
+      )
+    })
+  })
+  setup.then1("the problem list has {string}", (row : String) => {
+    world.step(place => {
+      let rows = problem_rows(place.the_problems())
+      @expect.expect((rows, rows.contains(row))).to_equal((rows, true))
+    })
+  })
+  setup.then1("the problem list has no problem of the rule {string}", (
+    rule : String,
+  ) => {
+    world.step(place => {
+      let of_rule = problem_rows(place.the_problems()).filter(row => {
+        row.contains(" \{rule} ")
+      })
+      @expect.expect(of_rule).to_equal([])
+    })
+  })
+  setup.then1("the problem list counts {int} error", (errors : Int32) => {
+    world.step(place => {
+      let reply = place.the_problems()
+      @expect.expect_all(s => {
+        s.expect(reply.counts.errors, label="errors").to_equal(errors)
+        s.expect(reply.omitted, label="omitted problems").to_equal(0)
+      })
+    })
+  })
+  setup.then2(
+    "the view {string} gets the same problem list of the project {string} again",
+    (name : String, project : String) => {
+      world.step(place => {
+        let before = place.the_problems()
+        let view = place.views[name]
+        let workspace = place.workspace_of(view, project)
+        let again : @app.WorkspaceProblems = @json.from_json(
+          view.ask_within(
+            @app.list_workspace_problems.name(),
+            workspace.to_json(),
+            heavy_call_limit,
+          ),
+        )
+        @expect.expect(again).to_equal(before)
+      })
+    },
+  )
   setup.given1("a large synthetic workspace {string}", (path : String) => {
     world.step(place => create_large_synthetic_workspace(place.path(path)))
   })

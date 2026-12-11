@@ -6,9 +6,14 @@ import {
   "moonbit-community/rabbita/html",
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-web/state",
+  "moonrockz/mission-control-web/ui",
 }
 
 // Values
+pub fn live_active_stage(@app.WorkspaceSdlc, @app.WireIntentItem?, @app.WireStageId?) -> @app.WireWorkflowStage?
+
+pub fn live_contract_panel(@app.WorkspaceSdlc?, @app.WireIntentItem?, @app.WireStageId?) -> @ui.ContractPanel
+
 pub fn live_view(@app.Project, @state.MockupWorkspace, @app.WorkspaceIntent, @state.Model, @state.PlanView, @cmd.Emit[@state.Msg]) -> @html.Html
 
 pub fn mockup_view(@app.Project, @state.MockupWorkspace, @state.PlanView, @cmd.Emit[@state.Msg]) -> @html.Html

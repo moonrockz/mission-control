@@ -1,0 +1,57 @@
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix delivery: <https://mission-control.local/ns/delivery#> .
+@prefix kind: <https://mission-control.local/ns/artifact-kind#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix speckit: <https://mission-control.local/ns/framework/spec-kit#> .
+
+speckit:Feature a rdfs:Class ;
+    dcterms:source <https://github.com/github/spec-kit/blob/main/spec-driven.md> ;
+    rdfs:comment "One unit of work of Spec Kit, with its own branch and its own folder below specs/."@en ;
+    rdfs:label "Feature"@en ;
+    rdfs:subClassOf delivery:WorkItem .
+
+speckit:contracts a skos:Concept ;
+    dcterms:source <https://github.com/github/spec-kit/blob/main/spec-driven.md> ;
+    skos:broadMatch kind:design ;
+    skos:definition "The supporting documents of an implementation plan that give the API contracts of a feature."@en ;
+    skos:inScheme speckit:scheme ;
+    skos:note "Folder: contracts/."@en ;
+    skos:prefLabel "Contracts"@en .
+
+speckit:data-model a skos:Concept ;
+    dcterms:source <https://github.com/github/spec-kit/blob/main/spec-driven.md> ;
+    skos:broadMatch kind:design ;
+    skos:definition "A supporting document of an implementation plan that gives the data models of a feature."@en ;
+    skos:inScheme speckit:scheme ;
+    skos:note "File: data-model.md."@en ;
+    skos:prefLabel "Data model"@en .
+
+speckit:feature-specification a skos:Concept ;
+    dcterms:source <https://github.com/github/spec-kit/blob/main/spec-driven.md> ;
+    skos:closeMatch kind:requirements-specification ;
+    skos:definition "A document that states what the users of a feature need and why, with user stories and acceptance criteria, and without the implementation."@en ;
+    skos:inScheme speckit:scheme ;
+    skos:note "File: spec.md in the folder of the feature."@en ;
+    skos:prefLabel "Feature specification"@en .
+
+speckit:implementation-plan a skos:Concept ;
+    dcterms:source <https://github.com/github/spec-kit/blob/main/spec-driven.md> ;
+    skos:closeMatch kind:design ;
+    skos:definition "A document that maps the requirements of a feature to technical decisions, with the technology choices and their reasons."@en ;
+    skos:inScheme speckit:scheme ;
+    skos:note "File: plan.md."@en ;
+    skos:prefLabel "Implementation plan"@en .
+
+speckit:scheme a skos:ConceptScheme ;
+    dcterms:source <https://github.com/github/spec-kit> ;
+    rdfs:comment "The artifact terms of the framework Spec Kit, with their mappings to the artifact kinds."@en ;
+    rdfs:label "Spec Kit"@en .
+
+speckit:tasks a skos:Concept ;
+    dcterms:source <https://github.com/github/spec-kit/blob/main/spec-driven.md> ;
+    skos:definition "The executable task list that a command makes from the implementation plan and its design documents, each task with a checkbox."@en ;
+    skos:exactMatch kind:task-list ;
+    skos:inScheme speckit:scheme ;
+    skos:note "File: tasks.md."@en ;
+    skos:prefLabel "Tasks"@en .

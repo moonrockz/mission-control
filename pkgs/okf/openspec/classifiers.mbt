@@ -1,6 +1,6 @@
 // Built-in OpenSpec classifiers: YAML classifier pack (Purpose, Delta Section,
-// Requirement, Scenario), clause classifier in code, and EARS classifier wiring
-// (OSP-1, CLS-3).
+// Requirement, Scenario), clause classifier in code, requirement change
+// classifier in code, and EARS classifier wiring (OSP-1, CLS-3).
 
 ///|
 /// The YAML classifier pack of the OpenSpec profile.
@@ -27,7 +27,7 @@ pub let openspec_classifier_pack_yaml : String =
   #|      type: Delta Section
   #|      operation: "{operation}"
   #|  - name: openspec-renames
-  #|    in: { type: Spec Delta }
+  #|    in: { type: Requirements Specification, baseline: proposed }
   #|    rego:
   #|      budget: 1000000
   #|      module: |
@@ -393,6 +393,75 @@ impl @view.Classifier for ClauseClassifier with fn classify(_, input) {
 }
 
 ///|
+/// The key of the fact that states the change of a requirement. The key
+/// `change` of the profile is the name of a change, thus this key has the
+/// longer name.
+pub let requirement_change_key : String = "requirement-change"
+
+///|
+/// Built-in classifier for the change of a requirement. In a proposed
+/// requirements specification, for each part with the type `Requirement` that
+/// is inside a delta section with the operation `ADDED`, `MODIFIED` or
+/// `REMOVED`, it gives the fact `requirement-change` with the operation in
+/// lower case. A requirement heading in a `RENAMED Requirements` section gets
+/// no fact: OpenSpec states a rename with `FROM:` and `TO:` lines. A document
+/// that is not a proposed requirements specification gets no fact, also when
+/// it has a delta heading. It reads only the outline and the facts.
+priv enum RequirementChangeClassifier {
+  RequirementChangeClassifier
+}
+
+///|
+impl @view.Classifier for RequirementChangeClassifier with fn name(_) {
+  "openspec-requirement-change"
+}
+
+///|
+/// Tells if the facts about the full resource give a proposed requirements
+/// specification: the type `Requirements Specification` and the baseline
+/// `proposed`. The selector of `openspec-renames` has the same limit. The view
+/// builder gives a classifier only the facts that its origin trusts, thus a
+/// baseline from a bundle pack has no effect.
+fn is_proposed_specification(input : @view.ClassifierInput) -> Bool {
+  guard input.value_of(Whole, @view.FactKey::type_key()) is Some(type_text) else {
+    return false
+  }
+  OpenSpecType::of_type_and_baseline(
+    type_text,
+    input.value_of(Whole, openspec_fact_key(baseline_key)),
+  )
+  is Some(SpecDelta)
+}
+
+///|
+impl @view.Classifier for RequirementChangeClassifier with fn classify(_, input) {
+  // Only a change proposes a change of a requirement. The OpenSpec adapter
+  // gives no change for a current requirements specification.
+  guard is_proposed_specification(input) else { return [] }
+  let type_key = @view.FactKey::type_key()
+  let op_key = openspec_fact_key("operation")
+  let change_key = openspec_fact_key(requirement_change_key)
+  let outline = input.outline()
+  let out : Array[@view.Fact] = []
+  for part in outline.all_parts() {
+    let target = @view.Target::Part(part.key())
+    guard input.has_fact(target, type_key, "Requirement") else { continue }
+    // The delta section of the part, by the rule of `SpecModel::of_view`.
+    let mut op : DeltaOp? = None
+    for anc in outline.ancestors_of(part.key()) {
+      let section = @view.Target::Part(anc.key())
+      if input.has_fact(section, type_key, "Delta Section") &&
+        input.value_of(section, op_key).bind(parse_delta_op_fact) is Some(found) {
+        op = Some(found)
+      }
+    }
+    guard op.bind(DeltaOp::requirement_change) is Some(value) else { continue }
+    out.push(@view.Fact(target~, key=change_key, value~))
+  }
+  ReadOnlyArray::from_array(out[:])
+}
+
+///|
 /// Finds the earliest scenario start code-point offset inside `req_part`.
 fn first_scenario_start(
   part : @view.Part,
@@ -454,7 +523,8 @@ fn requirement_text_range(
 /// 1. The six classifier rules from `openspec_classifier_pack_yaml` (four
 ///    pattern rules plus `openspec-renames` and `openspec-tasks`)
 /// 2. The scenario clause classifier
-/// 3. The EARS classifier configured with `dialects` (default: OpenSpec dialect)
+/// 3. The requirement change classifier (`openspec-requirement-change`)
+/// 4. The EARS classifier configured with `dialects` (default: OpenSpec dialect)
 pub fn openspec_classifiers(
   dialects? : ArrayView[&@ears.Dialect],
   limits~ : @packs.RegoClassifierLimits = @packs.RegoClassifierLimits::default(),
@@ -473,6 +543,7 @@ pub fn openspec_classifiers(
     )
   }
   out.push(@packs.without_classifier_problems(ClauseClassifier))
+  out.push(@packs.without_classifier_problems(RequirementChangeClassifier))
   let type_key = @view.FactKey::type_key()
   let name_key = openspec_fact_key("name")
   let ears = @okf.EarsClassifier(name="openspec-ears", active_dialects, input => {

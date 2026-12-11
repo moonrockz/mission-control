@@ -1,9 +1,14 @@
 import {
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-server/core",
+  "moonrockz/rdf",
   "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/okf",
+  "moonrockz/okf/openspec",
   "moonrockz/okf/packs",
+  "moonrockz/okf/workflows",
   "moonrockz/expect",
+  "moonbitlang/core/json",
   "moonbitlang/core/quickcheck",
   "moonbitlang/core/quickcheck/shrink",
 } for "wbtest"

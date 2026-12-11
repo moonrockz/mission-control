@@ -100,7 +100,10 @@ test "OpenSpecIntentAdapter parses active changes, deltas, tasks, and main specs
   assert_eq(item.task_progress().completed(), 1)
   assert_eq(item.task_progress().total(), 2)
   assert_eq(item.packet().step_count(), 4)
-  let spec_doc = item.packet().document_by_role(SpecDelta).unwrap()
+  let spec_doc = item
+    .packet()
+    .document_by_role(RequirementsSpecification(Proposed))
+    .unwrap()
   assert_eq(spec_doc.requirements().length(), 1)
   assert_eq(spec_doc.requirements()[0].title().as_str(), "Emit audit event")
   assert_eq(spec_doc.requirements()[0].scenarios().length(), 1)
@@ -108,8 +111,15 @@ test "OpenSpecIntentAdapter parses active changes, deltas, tasks, and main specs
     spec_doc.requirements()[0].scenarios()[0].when_text(),
     "a user writes a concept",
   )
+  assert_eq(spec_doc.requirements()[0].change(), Some(Added))
   assert_eq(proj.specs().length(), 1)
   assert_eq(proj.specs()[0].title().as_str(), "CLI Version")
+  // A main specification is a current requirements specification, and its
+  // requirements have no change.
+  assert_eq(proj.specs()[0].role(), RequirementsSpecification(Current))
+  assert_eq(proj.specs()[0].requirements().length(), 1)
+  assert_eq(proj.specs()[0].requirements()[0].title().as_str(), "Print version")
+  assert_eq(proj.specs()[0].requirements()[0].change(), None)
 }
 
 ///|
@@ -215,7 +225,7 @@ test "OpenSpecIntentAdapter replaces generic headings with slug/domain titles an
   assert_eq(packet_docs[0].title().as_str(), "Add Extension Packages")
   assert_eq(packet_docs[1].role(), Design)
   assert_eq(packet_docs[1].title().as_str(), "Design: Add Extension Packages")
-  assert_eq(packet_docs[2].role(), SpecDelta)
+  assert_eq(packet_docs[2].role(), RequirementsSpecification(Proposed))
   assert_eq(packet_docs[2].title().as_str(), "Extensions / Extension Packages")
   assert_eq(packet_docs[3].role(), Tasks)
   assert_eq(packet_docs[3].title().as_str(), "Tasks: Add Extension Packages")
@@ -244,7 +254,7 @@ test "OpenSpecIntentAdapter ignores commented-out requirements and keeps HTML-co
   let packet_docs = item.packet().documents()
   assert_eq(packet_docs.length(), 3)
   let spec_doc = packet_docs[1]
-  assert_eq(spec_doc.role(), SpecDelta)
+  assert_eq(spec_doc.role(), RequirementsSpecification(Proposed))
   assert_eq(spec_doc.requirements().length(), 1)
   assert_eq(spec_doc.requirements()[0].title().as_str(), "Visible")
   let tasks_doc = packet_docs[2]
@@ -318,9 +328,9 @@ test "OpenSpecIntentAdapter extracts requirements with multiple spaces after ATX
   assert_eq(proj.items().length(), 1)
   let spec_doc = proj.items()[0].packet().documents()[1]
   assert_eq(spec_doc.requirements().length(), 2)
-  assert_eq(spec_doc.requirements()[0].kind(), Added)
+  assert_eq(spec_doc.requirements()[0].change(), Some(Added))
   assert_eq(spec_doc.requirements()[0].title().as_str(), "A")
-  assert_eq(spec_doc.requirements()[1].kind(), Modified)
+  assert_eq(spec_doc.requirements()[1].change(), Some(Modified))
   assert_eq(spec_doc.requirements()[1].title().as_str(), "C")
 
   // Tab-separated headings establish block boundaries so backticks in an
@@ -564,9 +574,10 @@ test "Task 5.1: OpenSpecIntentAdapter maps all ADP-1 scenarios from ResourceView
     .unwrap()
   // Unnamed requirement and fenced code block requirement are excluded.
   assert_eq(demo.requirements().length(), 3)
-  // Requirement before first delta section -> Added, multiline text collapsed.
+  // Requirement before the first delta section -> no change, multiline text
+  // collapsed.
   let r0 = demo.requirements()[0]
-  assert_eq(r0.kind(), Added)
+  assert_eq(r0.change(), None)
   assert_eq(r0.title().as_str(), "Before delta")
   assert_eq(r0.text(), "WHEN a score is below the floor, the gate SHALL fail.")
   assert_eq(r0.scenarios().length(), 2)
@@ -583,12 +594,12 @@ test "Task 5.1: OpenSpecIntentAdapter maps all ADP-1 scenarios from ResourceView
   assert_eq(r0.scenarios()[1].then_text(), "the score is checked")
   // Lowercase `## added requirements` -> Added; AND joins with " AND ".
   let r1 = demo.requirements()[1]
-  assert_eq(r1.kind(), Added)
+  assert_eq(r1.change(), Some(Added))
   assert_eq(r1.title().as_str(), "Score floor")
   assert_eq(r1.scenarios()[0].when_text(), "a score is 80 AND the floor is 90")
   // MODIFIED requirement -> Modified.
   let r2 = demo.requirements()[2]
-  assert_eq(r2.kind(), Modified)
+  assert_eq(r2.change(), Some(Modified))
   assert_eq(r2.title().as_str(), "Updated floor")
 
   // Tasks: star mark, non-x mark, non-task-number first word, empty task skipped.
@@ -603,6 +614,18 @@ test "Task 5.1: OpenSpecIntentAdapter maps all ADP-1 scenarios from ResourceView
   assert_eq(tasks_doc.tasks()[2].code(), "")
   assert_eq(tasks_doc.tasks()[2].label().as_str(), "1. Write the docs")
   assert_eq(tasks_doc.tasks()[2].completed(), false)
+
+  // Rename-only delta -> one requirement with the change Renamed.
+  let renames = packet_docs
+    .iter()
+    .find_first(d => d.path().as_str().has_suffix("specs/renames/spec.md"))
+    .unwrap()
+  assert_eq(renames.requirements().length(), 1)
+  assert_eq(renames.requirements()[0].title().as_str(), "New export")
+  assert_eq(
+    renames.requirements()[0].change(),
+    Some(Renamed(from=@intent.IntentTitle("Legacy export"))),
+  )
 
   // Rename-only delta -> NO EmptySpec; empty delta -> 1 EmptySpec.
   let empty_paths = proj
@@ -651,7 +674,7 @@ test "Task 5.1: workspace pack Requirement fact ignored, snapshot stability, and
   ])
   let reqs = proj.items()[0]
     .packet()
-    .document_by_role(SpecDelta)
+    .document_by_role(RequirementsSpecification(Proposed))
     .unwrap()
     .requirements()
   assert_eq(reqs.length(), 1)
@@ -682,7 +705,7 @@ test "Task 5.1: workspace pack Requirement fact ignored, snapshot stability, and
   )
   let snap_reqs = snap_proj.items()[0]
     .packet()
-    .document_by_role(SpecDelta)
+    .document_by_role(RequirementsSpecification(Proposed))
     .unwrap()
     .requirements()
   assert_eq(snap_reqs.length(), 1)
@@ -694,7 +717,7 @@ test "Task 5.1: workspace pack Requirement fact ignored, snapshot stability, and
     [
       (
         @intent.DocumentPath("openspec/specs/a/spec.md"),
-        "---\ntype: Specification\nclassifier-problem: none\n---\n## Requirements\n\n### Requirement: Ok\nThe system SHALL work.\n",
+        "---\ntype: Requirements Specification\nbaseline: current\nclassifier-problem: none\n---\n## Requirements\n\n### Requirement: Ok\nThe system SHALL work.\n",
       ),
     ],
   )
@@ -722,7 +745,7 @@ test "Task 5.1: workspace pack Requirement fact ignored, snapshot stability, and
   )
   let fail_reqs = fail_proj.items()[0]
     .packet()
-    .document_by_role(SpecDelta)
+    .document_by_role(RequirementsSpecification(Proposed))
     .unwrap()
     .requirements()
   assert_eq(fail_reqs.length(), 1)
@@ -735,7 +758,7 @@ test "Task 5.1: workspace pack Requirement fact ignored, snapshot stability, and
 
   // 5. Frontmatter `classifier-problem` equal to the exact failure -> still 1 ParseProblem!
   let escaped_problem = exact_problem.replace_all(old="\"", new="\\\"")
-  let fm_dup_md = "---\ntype: Spec Delta\nclassifier-problem: \"\{escaped_problem}\"\n---\n" +
+  let fm_dup_md = "---\ntype: Requirements Specification\nbaseline: proposed\nclassifier-problem: \"\{escaped_problem}\"\n---\n" +
     fail_delta_md
   let fm_dup_proj = tight_adapter.project(
     workspace_urn="urn:mc:ws:demo-11223344",
@@ -879,16 +902,273 @@ test "Task 5.1: counting classifier runs once per document in a project-and-scor
     workspace=ws_id,
     intent~,
     dict~,
-    workflow=@core.default_workflow_config(),
+    workflow=@core.WorkspaceWorkflow::default(),
     root_plan=plan,
     bundles=[
       @core.ScoringBundleInput(root_rel="openspec", bundle=os_bundle, plan~),
     ],
     precomputed_views=shared_views,
   )
-  // Classifier STILL ran only once per document (2 total: 1 proposal + 1 spec delta)!
+  // Classifier STILL ran only once per document (2 total: 1 proposal + 1 requirements specification)!
   assert_eq(counter.val, 2)
   assert_true(scored.doc_replies.contains(delta_path))
   assert_eq(intent.items.length(), 1)
   assert_eq(intent.items[0].packet.documents[1].requirements.length(), 1)
+}
+
+///|
+/// The requirements of the one requirements specification of the change
+/// `add-status`, as `(title, change)` pairs.
+fn projected_requirements(
+  spec_text : String,
+) -> Array[(String, @intent.RequirementChange?)] raise {
+  let adapter = @core.OpenSpecIntentAdapter()
+  let docs : ReadOnlyArray[(@intent.DocumentPath, String)] = [
+    (
+      @intent.DocumentPath("openspec/changes/add-status/proposal.md"),
+      "# Add Status\n\n## Why\nShow the status of a gate.\n",
+    ),
+    (
+      @intent.DocumentPath(
+        "openspec/changes/add-status/specs/app/gates/spec.md",
+      ),
+      spec_text,
+    ),
+  ]
+  let proj = adapter.project(workspace_urn="urn:mc:ws:demo-11223344", docs)
+  let doc = proj.items()[0]
+    .packet()
+    .document_by_role(RequirementsSpecification(Proposed))
+    .unwrap()
+  doc.requirements().iter().map(r => (r.title().as_str(), r.change())).collect()
+}
+
+///|
+fn renamed_from(title : String) -> @intent.RequirementChange? raise {
+  Some(Renamed(from=@intent.IntentTitle(title)))
+}
+
+///|
+test "OpenSpecIntentAdapter gives the change of the delta section to each requirement" {
+  let requirements = projected_requirements(
+    (
+      #|# Spec Delta
+      #|
+      #|### Requirement: Before sections
+      #|The gate SHALL have a name.
+      #|
+      #|## ADDED Requirements
+      #|
+      #|### Requirement: Hide status
+      #|The gate SHALL hide its status.
+      #|
+      #|## MODIFIED Requirements
+      #|
+      #|### Requirement: Score floor
+      #|The score SHALL be at least 80.
+      #|
+      #|## REMOVED Requirements
+      #|
+      #|### Requirement: Old report
+      #|**Reason**: The report has no reader.
+      #|
+      #|## RENAMED Requirements
+      #|
+      #|### Requirement: Heading in a rename section
+      #|The gate SHALL keep this text.
+      #|
+    ),
+  )
+  assert_eq(requirements, [
+    ("Before sections", None),
+    ("Hide status", Some(Added)),
+    ("Score floor", Some(Modified)),
+    ("Old report", Some(Removed)),
+    ("Heading in a rename section", None),
+  ])
+}
+
+///|
+test "OpenSpecIntentAdapter gives one renamed requirement for each complete rename" {
+  // One rename.
+  assert_eq(
+    projected_requirements(
+      (
+        #|# Spec Delta
+        #|
+        #|## RENAMED Requirements
+        #|
+        #|- FROM: `### Requirement: Minimum score`
+        #|- TO: `### Requirement: Score floor`
+        #|
+      ),
+    ),
+    [("Score floor", renamed_from("Minimum score"))],
+  )
+  // A rename after a modified requirement: the order is the order of the lines.
+  assert_eq(
+    projected_requirements(
+      (
+        #|# Spec Delta
+        #|
+        #|## MODIFIED Requirements
+        #|
+        #|### Requirement: Gate report
+        #|The gate SHALL write a report.
+        #|
+        #|## RENAMED Requirements
+        #|
+        #|- FROM: `### Requirement: Minimum score`
+        #|- TO: `### Requirement: Score floor`
+        #|
+      ),
+    ),
+    [
+      ("Gate report", Some(Modified)),
+      ("Score floor", renamed_from("Minimum score")),
+    ],
+  )
+  // A rename before an added requirement.
+  assert_eq(
+    projected_requirements(
+      (
+        #|# Spec Delta
+        #|
+        #|## RENAMED Requirements
+        #|
+        #|- FROM: `### Requirement: Status row`
+        #|- TO: `### Requirement: Status line`
+        #|
+        #|## ADDED Requirements
+        #|
+        #|### Requirement: Hide status
+        #|The gate SHALL hide its status.
+        #|
+      ),
+    ),
+    [("Status line", renamed_from("Status row")), ("Hide status", Some(Added))],
+  )
+}
+
+///|
+test "OpenSpecIntentAdapter gives no requirement and no EmptySpec for an incomplete rename" {
+  let adapter = @core.OpenSpecIntentAdapter()
+  let docs : ReadOnlyArray[(@intent.DocumentPath, String)] = [
+    (
+      @intent.DocumentPath("openspec/changes/add-status/proposal.md"),
+      "# Add Status\n\n## Why\nShow the status of a gate.\n",
+    ),
+    (
+      @intent.DocumentPath(
+        "openspec/changes/add-status/specs/app/gates/spec.md",
+      ),
+      "# Spec Delta\n\n## RENAMED Requirements\n\n- FROM: `### Requirement: Minimum score`\n",
+    ),
+  ]
+  let proj = adapter.project(workspace_urn="urn:mc:ws:demo-11223344", docs)
+  let doc = proj.items()[0]
+    .packet()
+    .document_by_role(RequirementsSpecification(Proposed))
+    .unwrap()
+  assert_eq(doc.requirements().length(), 0)
+  assert_eq(
+    proj.diagnostics().iter().filter(d => d.kind() == EmptySpec).count(),
+    0,
+  )
+}
+
+///|
+test "intent_projection_to_wire writes the role, the change and the missing artifact text" {
+  let ws_id = @app.WorkspaceId::WorkspaceId("urn:mc:ws:demo-11223344")
+  let spec_path = @intent.DocumentPath(
+    "openspec/changes/add-status/specs/app/gates/spec.md",
+  )
+  let current = @intent.PacketDocument::standalone(
+    @intent.DocumentInput(
+      role=RequirementsSpecification(Current),
+      title=@intent.IntentTitle("Gates"),
+      path=@intent.DocumentPath("openspec/specs/app/gates/spec.md"),
+      requirements=[
+        @intent.Requirement(
+          title=@intent.IntentTitle("Score floor"),
+          text="The score SHALL be at least 80.",
+        ),
+        @intent.Requirement(
+          change=Renamed(from=@intent.IntentTitle("Minimum score")),
+          title=@intent.IntentTitle("Score limit"),
+          text="",
+        ),
+        @intent.Requirement(
+          change=Removed,
+          title=@intent.IntentTitle("Old report"),
+          text="",
+        ),
+      ],
+    ),
+  )
+  let projection = @intent.IntentProjection(specs=[current], diagnostics=[
+    @intent.IntentDiagnostic(
+      kind=MissingArtifact(RequirementsSpecification(Proposed)),
+      path=Some(spec_path),
+      message="The change has no requirements specification.",
+    ),
+    @intent.IntentDiagnostic(
+      kind=MissingArtifact(RequirementsSpecification(Current)),
+      message="The capability has no requirements specification.",
+    ),
+    @intent.IntentDiagnostic(
+      kind=MissingArtifact(Design),
+      message="The change has no design.",
+    ),
+  ])
+  let wire = @core.intent_projection_to_wire(ws_id, projection)
+  assert_eq(wire.specs[0].role, RequirementsSpecification(Current))
+  assert_eq(wire.specs[0].requirements.map(r => r.change), [
+    None,
+    Some(Renamed(from="Minimum score")),
+    Some(Removed),
+  ])
+  assert_eq(wire.diagnostics.map(d => d.kind), [
+    "missing_artifact:Requirements specification (proposed)", "missing_artifact:Requirements specification (current)",
+    "missing_artifact:Design",
+  ])
+}
+
+///|
+test "OpenSpecIntentAdapter gives no change and no rename to a current specification" {
+  let adapter = @core.OpenSpecIntentAdapter()
+  let docs : ReadOnlyArray[(@intent.DocumentPath, String)] = [
+    (
+      @intent.DocumentPath("openspec/specs/app/gates/spec.md"),
+      (
+        #|# Gates
+        #|
+        #|## Requirements
+        #|
+        #|### Requirement: Score floor
+        #|The score SHALL be at least 80.
+        #|
+        #|## ADDED Requirements
+        #|
+        #|### Requirement: Hide status
+        #|The gate SHALL hide its status.
+        #|
+        #|## RENAMED Requirements
+        #|
+        #|- FROM: `### Requirement: Minimum score`
+        #|- TO: `### Requirement: Score limit`
+        #|
+      ),
+    ),
+  ]
+  let proj = adapter.project(workspace_urn="urn:mc:ws:demo-11223344", docs)
+  assert_eq(proj.specs().length(), 1)
+  assert_eq(
+    proj.specs()[0]
+    .requirements()
+    .iter()
+    .map(r => (r.title().as_str(), r.change()))
+    .collect(),
+    [("Score floor", None), ("Hide status", None)],
+  )
 }

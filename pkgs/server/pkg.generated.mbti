@@ -37,6 +37,8 @@ pub async fn load_agents_config_from_disk(@core.FolderPath?, @core.HostEnv) -> @
 
 pub fn machine_platform() -> @core.Platform
 
+pub async fn make_shared_folder(@core.FolderPath) -> Unit raise Refusal
+
 pub let max_tools_at_a_time : Int32
 
 pub async fn probe_agent_providers(@core.AgentsConfigResult, @core.HostEnv) -> Array[@app.AgentProviderStatus] noraise
@@ -60,6 +62,8 @@ pub async fn run_hello_handshake(&WorkerSession, String) -> Unit raise WorkerTra
 pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X], extensions? : ServerExtensions, worker_starter? : Starter, worker_pool_size? : @core.PoolSize) -> Unit raise ServeError
 
 pub async fn wait_for(@core.InstanceFolder, since~ : @app.UnixMillis) -> RunningServer raise StartError
+
+pub async fn write_shared_file(@core.FolderPath, String) -> Unit raise Refusal
 
 // Errors
 #derive(Eq, @debug.Debug)

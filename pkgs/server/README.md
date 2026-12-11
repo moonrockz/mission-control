@@ -48,9 +48,10 @@ async fn main {
 - With `MISSION_CONTROL_BACKGROUND=1` in the environment, only `SIGTERM` cancels
   the program.
 - Pass optional `worker_starter?` and `worker_pool_size?` to `serve` to offload
-  the seven workspace-scaling analysis RPCs (`list_workspace_intent`,
+  the nine workspace-scaling analysis RPCs (`list_workspace_intent`,
   `list_workspace_dictionary`, `evaluate_workspace_sdlc`, `read_scorecard`,
-  `read_resource_view`, `read_rule_plan`, `list_workspace_knowledge`) to
+  `read_resource_view`, `read_rule_plan`, `list_workspace_knowledge`,
+  `list_products`, `list_workspace_problems`) to
   supervised child worker processes managed by `WorkerPool` and
   `@core.WorkerSupervisor` over 4-byte length-prefixed JSON stdin/stdout pipes.
   Without `worker_starter`, the server runs the same operations through

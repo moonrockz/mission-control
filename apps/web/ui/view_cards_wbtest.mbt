@@ -271,3 +271,121 @@ test "part_line_span handles empty text span and returns None for Scheme selecto
   assert_eq(part_line_span(doc, parts[0]), Some({ first: 1, last: 1, }))
   assert_eq(part_line_span(doc, parts[1]), None)
 }
+
+///|
+test "RequirementChange reads the three values of the requirement-change fact" {
+  assert_eq(RequirementChange::fact_key().as_str(), "requirement-change")
+  assert_eq(RequirementChange::of_fact_value("added"), Some(Added))
+  assert_eq(RequirementChange::of_fact_value("modified"), Some(Modified))
+  assert_eq(RequirementChange::of_fact_value("removed"), Some(Removed))
+  // The fact has no value for a rename, and the values are in lower case.
+  assert_eq(RequirementChange::of_fact_value("renamed"), None)
+  assert_eq(RequirementChange::of_fact_value("ADDED"), None)
+  assert_eq(
+    [Added, Modified, Removed].map((c : RequirementChange) => {
+      (c.label(), c.css_class())
+    }),
+    [
+      ("Added", "change-added"),
+      ("Modified", "change-modified"),
+      ("Removed", "change-removed"),
+    ],
+  )
+}
+
+///|
+test "requirement card gets its change from the fact about its part, and not from its section" {
+  let content = "# Gates\n\n## REMOVED Requirements\n\n### Requirement: Score floor\nThe gate SHALL fail.\n\n### Requirement: Grade bands\nThe gate SHALL grade.\n"
+  let sec = content.find("## REMOVED").unwrap()
+  let first = content.find("### Requirement: Score").unwrap()
+  let second = content.find("### Requirement: Grade").unwrap()
+  let len = content.length()
+  let type_key = @view.FactKey::type_key()
+  let name_key = @view.FactKey("name")
+  let part = (key : String) => @view.Target::Part(@view.PartKey(key))
+  let team_x = @view.FactOrigin::BundleLayer(@view.LayerLabel("team-x"))
+  let (doc, view) = make_ui_view(
+    "openspec/changes/c/specs/app/gates/spec.md",
+    content,
+    [
+      @view.PartDraft(
+        kind=Section(level=1),
+        title="Gates",
+        selector=TextSpan(@text.TextRange(start=0, end=len)),
+        parts=[
+          @view.PartDraft(
+            kind=Section(level=2),
+            title="REMOVED Requirements",
+            selector=TextSpan(@text.TextRange(start=sec, end=len)),
+            parts=[
+              @view.PartDraft(
+                kind=Section(level=3),
+                title="Requirement: Score floor",
+                selector=TextSpan(@text.TextRange(start=first, end=second)),
+              ),
+              @view.PartDraft(
+                kind=Section(level=3),
+                title="Requirement: Grade bands",
+                selector=TextSpan(@text.TextRange(start=second, end=len)),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ],
+    facts=[
+      (
+        @view.Fact(target=part("0.0"), key=type_key, value="Delta Section"),
+        BuiltIn,
+      ),
+      (
+        @view.Fact(
+          target=part("0.0"),
+          key=@view.FactKey("operation"),
+          value="REMOVED",
+        ),
+        BuiltIn,
+      ),
+      (
+        @view.Fact(target=part("0.0.0"), key=type_key, value="Requirement"),
+        BuiltIn,
+      ),
+      (
+        @view.Fact(target=part("0.0.0"), key=name_key, value="Score floor"),
+        BuiltIn,
+      ),
+      (
+        @view.Fact(
+          target=part("0.0.0"),
+          key=RequirementChange::fact_key(),
+          value="removed",
+        ),
+        BuiltIn,
+      ),
+      (
+        @view.Fact(target=part("0.0.1"), key=type_key, value="Requirement"),
+        BuiltIn,
+      ),
+      (
+        @view.Fact(target=part("0.0.1"), key=name_key, value="Grade bands"),
+        BuiltIn,
+      ),
+      // The built-in origin does not trust the layer of a bundle.
+      (
+        @view.Fact(
+          target=part("0.0.1"),
+          key=RequirementChange::fact_key(),
+          value="removed",
+        ),
+        team_x,
+      ),
+    ],
+  )
+  let changes : Array[(String, RequirementChange?)] = []
+  for card in build_structured_cards(doc, view, include_requirements=true) {
+    if card is RequirementCard(name~, change~, ..) {
+      changes.push((name, change))
+    }
+  }
+  assert_eq(changes, [("Score floor", Some(Removed)), ("Grade bands", None)])
+}

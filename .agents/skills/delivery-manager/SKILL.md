@@ -29,7 +29,7 @@ step:
 | --- | --- |
 | Requirements written | After the agent writes the proposal, specs, design and tasks of a change |
 | Review corrected | After the agent corrects a change for an adversarial review or a code review |
-| Pull request | Before the agent opens a pull request |
+| Pull request | Before the agent opens a pull request. In the CI-optimized campaign flow, this includes the final pull request, on the integration branch |
 | End of an unattended turn | Before an agent that works without a user ends its turn |
 
 A run without a user and each campaign use this skill from the first task. When
@@ -44,8 +44,11 @@ Give the delivery manager the work, not the argument for the work:
   (`git fetch origin`). The caller fetches, because the delivery manager
   changes no file, and an old base counts the commits of `main` that the
   branch merged after it;
-- the base reference: `origin/main`, or the integration branch of the wave for
-  a working branch of a campaign;
+- the base reference: `origin/main` for the standard flow. In a campaign, the
+  base of a working branch is the integration branch of its campaign or wave.
+  In the CI-optimized campaign flow, the base of the integration branch is the
+  target branch, for example `origin/main`. The flow is in
+  [SOFTWARE_FACTORY.md](../../../SOFTWARE_FACTORY.md#delivery-checks);
 - the approved plan: the issue of the change or of the campaign, with the wave
   plan and the decisions of the owner;
 - the checkpoint, and whether a user is available.
@@ -69,13 +72,16 @@ Give the delivery manager the work, not the argument for the work:
    mise run factory -- converge --base <base>
    ```
 
-   Add `--max-lines <n>` or `--max-commits <n>` only when the plan records other
-   budgets. Add `--json` to get the same facts as one JSON line. Exit code 0
-   means in budget, 1 means a budget is exceeded or Git failed, and 2 means a
-   usage error. Read the output: a report with a `budget exceeded` line is a
-   fact for the verdict. An error of Git with no report is a fault of the
-   input. Correct the base or the folder and run again, and do not give a
-   verdict from it.
+   Add `--max-lines <n>` or `--max-commits <n>` only when the plan or the flow
+   gives other budgets. For the bases and the budget of the requirements wave
+   of a CI-optimized campaign, see
+   [SOFTWARE_FACTORY.md](../../../SOFTWARE_FACTORY.md#delivery-checks). Add
+   `--json` to get the same facts as one JSON line. Exit code 0 means in
+   budget, 1 means a budget is exceeded or Git failed, and 2 means a usage
+   error. Read the output: a report with a `budget exceeded` line is a fact
+   for the verdict. An error of Git with no report is a fault of the input.
+   Correct the base or the folder and run again, and do not give a verdict
+   from it.
 3. Read the plan: the issue, the wave plan, and the `tasks.md` file of each
    change in the report. Read `git log --oneline <base>..HEAD` for the kind of
    each commit.

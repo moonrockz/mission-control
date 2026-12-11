@@ -121,7 +121,7 @@ fn comments_intent(workspace : @app.WorkspaceId) -> @app.WorkspaceIntent {
     specs: [
       {
         step: 1,
-        role: MainSpec,
+        role: RequirementsSpecification(Current),
         title: "Commands",
         path: "openspec/specs/contracts/commands/spec.md",
         summary: "",

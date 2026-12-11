@@ -3,7 +3,7 @@ priv struct IntentWorld {
   files : Map[String, String]
   folders : Map[String, Bool]
   mut last_intent : @app.WorkspaceIntent?
-  mut last_delta : @app.WirePacketDocument?
+  mut last_spec : @app.WirePacketDocument?
   mut last_tasks_doc : @app.WirePacketDocument?
 }
 
@@ -13,7 +13,7 @@ fn IntentWorld::IntentWorld() -> IntentWorld {
     files: Map([]),
     folders: Map([]),
     last_intent: None,
-    last_delta: None,
+    last_spec: None,
     last_tasks_doc: None,
   }
 }
@@ -96,13 +96,20 @@ fn IntentWorld::machine(self : IntentWorld) -> @server.FakeMachine {
 }
 
 ///|
-fn intent_delta_kind_name(k : @app.WireRequirementDeltaKind) -> String {
-  match k {
-    Added => "Added"
-    Modified => "Modified"
-    Removed => "Removed"
-    Renamed => "Renamed"
-  }
+/// The proposed requirements specification of the change `slug` at `path`.
+fn IntentWorld::proposed_spec(
+  self : IntentWorld,
+  slug : String,
+  path : String,
+) -> @app.WirePacketDocument raise {
+  let intent = self.last_intent.unwrap()
+  let item = intent.items.iter().find_first(i => i.slug == slug).unwrap()
+  let doc = item.packet.documents
+    .iter()
+    .find_first(d => d.path == path)
+    .unwrap()
+  @expect.expect(doc.role).to_equal(RequirementsSpecification(Proposed))
+  doc
 }
 
 ///|
@@ -124,38 +131,58 @@ impl @moonspec.World for IntentWorld with fn configure(self, setup) {
     self.last_intent = Some(intent)
   })
   setup.then3(
-    "the change {string} has spec delta {string} with {int} requirement",
+    "the change {string} has the proposed requirements specification {string} with {int} requirement",
     (slug : String, path : String, expected : Int32) => {
-      let intent = self.last_intent.unwrap()
-      let item = intent.items.iter().find_first(i => i.slug == slug).unwrap()
-      let doc = item.packet.documents
-        .iter()
-        .find_first(d => d.path == path)
-        .unwrap()
+      let doc = self.proposed_spec(slug, path)
       @expect.expect(doc.requirements.length()).to_equal(expected)
-      self.last_delta = Some(doc)
+      self.last_spec = Some(doc)
     },
   )
   setup.then3(
-    "the change {string} has spec delta {string} with {int} requirements",
+    "the change {string} has the proposed requirements specification {string} with {int} requirements",
     (slug : String, path : String, expected : Int32) => {
-      let intent = self.last_intent.unwrap()
-      let item = intent.items.iter().find_first(i => i.slug == slug).unwrap()
-      let doc = item.packet.documents
-        .iter()
-        .find_first(d => d.path == path)
-        .unwrap()
+      let doc = self.proposed_spec(slug, path)
       @expect.expect(doc.requirements.length()).to_equal(expected)
-      self.last_delta = Some(doc)
+      self.last_spec = Some(doc)
+    },
+  )
+  setup.then2(
+    "the current requirements specification {string} has {int} requirement",
+    (path : String, expected : Int32) => {
+      let intent = self.last_intent.unwrap()
+      let doc = intent.specs.iter().find_first(d => d.path == path).unwrap()
+      @expect.expect(doc.role).to_equal(RequirementsSpecification(Current))
+      @expect.expect(doc.requirements.length()).to_equal(expected)
+      self.last_spec = Some(doc)
     },
   )
   setup.then3(
-    "requirement {int} of that spec delta has kind {string} and title {string}",
-    (idx : Int32, kind : String, title : String) => {
-      let doc = self.last_delta.unwrap()
+    "requirement {int} of that specification has the change {string} and the title {string}",
+    (idx : Int32, change : String, title : String) => {
+      let doc = self.last_spec.unwrap()
       let req = doc.requirements[idx]
-      @expect.expect(intent_delta_kind_name(req.kind)).to_equal(kind)
+      @expect.expect(req.change.map(c => c.label())).to_equal(Some(change))
       @expect.expect(req.title).to_equal(title)
+    },
+  )
+  setup.then2(
+    "requirement {int} of that specification has no change and the title {string}",
+    (idx : Int32, title : String) => {
+      let doc = self.last_spec.unwrap()
+      let req = doc.requirements[idx]
+      @expect.expect(req.change).to_equal(None)
+      @expect.expect(req.title).to_equal(title)
+    },
+  )
+  setup.then3(
+    "requirement {int} of that specification is renamed from {string} to {string}",
+    (idx : Int32, from : String, to : String) => {
+      let doc = self.last_spec.unwrap()
+      let req = doc.requirements[idx]
+      @expect.expect(req.change).to_equal(Some(Renamed(from~)))
+      @expect.expect(req.title).to_equal(to)
+      @expect.expect(req.text).to_equal("")
+      @expect.expect(req.scenarios.length()).to_equal(0)
     },
   )
   setup.then2("the change {string} has tasks document with {int} task", (

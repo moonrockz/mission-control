@@ -27,8 +27,9 @@ fn json_type(value : Json) -> String {
 ///|
 /// The problems of `value` against the subset of draft-07 that the record
 /// schemas use: `type`, `const`, `enum`, `minimum`, `required`, `properties`,
-/// `minProperties`, `maxProperties`, `additionalProperties`, `oneOf`, `allOf`
-/// (`if`/`then`/`required`), and `items`.
+/// `minProperties`, `maxProperties`, `additionalProperties`, `dependencies`
+/// (a list of keys for a key), `oneOf`, `allOf` (`if`/`then`/`required`), and
+/// `items`.
 fn schema_problems(schema : Json, value : Json, at : String) -> Array[String] {
   let out = []
   guard schema is Object(s) else {
@@ -68,6 +69,17 @@ fn schema_problems(schema : Json, value : Json, at : String) -> Array[String] {
       for key in required {
         if key is String(k) && !fields.contains(k) {
           out.push("\{at}: \{k} is missing")
+        }
+      }
+    }
+    // A field of `dependencies` needs each field of its list.
+    if s.get("dependencies") is Some(Object(dependencies)) {
+      for key, needed in dependencies {
+        guard fields.contains(key) && needed is Array(names) else { continue }
+        for name in names {
+          if name is String(n) && !fields.contains(n) {
+            out.push("\{at}: \{key} needs \{n}")
+          }
         }
       }
     }
@@ -221,6 +233,113 @@ test "the schema check enforces wrapper unions and refuses legacy discriminator 
   assert_eq(schema_problems(workspace_schema, legacy_position, "workspace"), [
     "workspace.position: matched 0 branches of oneOf, expected 1",
   ])
+}
+
+///|
+test "the schema of dictionary.write accepts each change in the wrapper form and refuses a flat action field" {
+  let schema = schema_of(DictionaryWriteType)
+  let stage = "https://mission-control.local/dict/stage"
+  let changes : Array[@core.DictionaryChange] = [
+    Add(iri=stage, label="Stage"),
+    Alias(iri=stage, label="Stage", alt_label="workflow state"),
+    Deprecate(iri=stage, label="Stage", replaced_by=None),
+    Deprecate(
+      iri=stage,
+      label="Stage",
+      replaced_by=Some("https://mission-control.local/dict/place"),
+    ),
+    Format(canonical=true),
+    Format(canonical=false),
+  ]
+  for change in changes {
+    let record = @output.Record::DictionaryWrite({
+      file: ".mission-control/dictionary/local.ttl",
+      changed: true,
+      change,
+    })
+    assert_eq(schema_problems(schema, record.payload(), "write"), [])
+  }
+  let flat = @json.parse(
+    (
+      #|{"file":".mission-control/dictionary/local.ttl","changed":true,"action":"add","iri":"https://mission-control.local/dict/stage","label":"Stage"}
+    ),
+  )
+  assert_false(schema_problems(schema, flat, "write").is_empty())
+  let flat_in_change = @json.parse(
+    (
+      #|{"file":".mission-control/dictionary/local.ttl","changed":true,"change":{"action":"add","iri":"https://mission-control.local/dict/stage","label":"Stage"}}
+    ),
+  )
+  assert_eq(schema_problems(schema, flat_in_change, "write"), [
+    "write.change: matched 0 branches of oneOf, expected 1",
+  ])
+  let two_cases = @json.parse(
+    (
+      #|{"file":".mission-control/dictionary/local.ttl","changed":true,"change":{"Add":{"iri":"https://mission-control.local/dict/stage","label":"Stage"},"Format":{"canonical":true}}}
+    ),
+  )
+  assert_eq(schema_problems(schema, two_cases, "write"), [
+    "write.change: matched 0 branches of oneOf, expected 1",
+  ])
+  let check_without_canonical = @json.parse(
+    (
+      #|{"file":".mission-control/dictionary/local.ttl","changed":false,"change":{"Format":{}}}
+    ),
+  )
+  assert_eq(schema_problems(schema, check_without_canonical, "write"), [
+    "write.change: matched 0 branches of oneOf, expected 1",
+  ])
+}
+
+///|
+test "the schema of dictionary.finding needs a line number from 1" {
+  let schema = schema_of(DictionaryFindingType)
+  let line_zero = @json.parse(
+    (
+      #|{"file":"docs/guide.md","line":0,"label":"workflow state","kind":"NonPreferred","iri":"https://mission-control.local/dict/stage","excerpt":"A workflow state."}
+    ),
+  )
+  assert_eq(schema_problems(schema, line_zero, "finding"), [
+    "finding.line: 0 is less than 1",
+  ])
+  let wrong_kind = @json.parse(
+    (
+      #|{"file":"docs/guide.md","line":3,"label":"workflow state","kind":"non_preferred","iri":"https://mission-control.local/dict/stage","excerpt":"A workflow state."}
+    ),
+  )
+  assert_false(schema_problems(schema, wrong_kind, "finding").is_empty())
+}
+
+///|
+test "the schema of dictionary.finding has the preferred label and its IRI together, or none of the two" {
+  let schema = schema_of(DictionaryFindingType)
+  let finding = (extra : String) => {
+    @json.parse(
+      "{\"file\":\"docs/guide.md\",\"line\":3,\"label\":\"workflow state\",\"kind\":\"NonPreferred\",\"iri\":\"https://mission-control.local/dict/stage\",\"excerpt\":\"A workflow state.\"\{extra}}",
+    )
+  }
+  let label =
+    #|,"preferred":"Stage"
+  let iri =
+    #|,"preferred_iri":"https://mission-control.local/dict/stage"
+  assert_eq(schema_problems(schema, finding(""), "finding"), [])
+  assert_eq(schema_problems(schema, finding(label + iri), "finding"), [])
+  assert_eq(schema_problems(schema, finding(label), "finding"), [
+    "finding: preferred needs preferred_iri",
+  ])
+  assert_eq(schema_problems(schema, finding(iri), "finding"), [
+    "finding: preferred_iri needs preferred",
+  ])
+  // The reader of the record refuses the same two records.
+  for extra in [label, iri] {
+    let line = "{\"v\":\"0.1.0\",\"dictionary.finding\":\{finding(extra).stringify()}}"
+    let refused = try @output.Line::parse(line) catch {
+      _ => true
+    } noraise {
+      _ => false
+    }
+    assert_true(refused, msg=line)
+  }
 }
 
 ///|

@@ -555,7 +555,7 @@ test "recorded view fixtures: TEST-1 intended differences and hand-authored nati
   let native_files : Array[(String, String)] = [
     ("index.md", "---\nokf_version: \"0.3\"\n---\n"),
     (
-      "specs/demo.md", "---\ntype: Specification\ncapability: app/demo\n---\n# Demo\n\n## Purpose\nDemo purpose.\n",
+      "specs/demo.md", "---\ntype: Requirements Specification\nbaseline: current\ncapability: app/demo\n---\n# Demo\n\n## Purpose\nDemo purpose.\n",
     ),
     (
       "reqs/save.md", "---\ntype: Requirement\ncapability: app/demo\nrequirement: Save\n---\nThe store SHALL save.\n",

@@ -9,6 +9,9 @@ pub(all) enum WorkflowPreset {
   RegulatedBpmnV1
   LightweightRfcV1
   CustomProjectFile
+  /// A workflow that `Settings` does not list: a workflow pack of the
+  /// workspace or of the policy root, or a built-in pack such as `lid-v1`.
+  NamedWorkflow(@app.WireWorkflowName)
 }
 
 ///|
@@ -24,6 +27,43 @@ pub fn WorkflowPreset::all() -> ReadOnlyArray[WorkflowPreset] {
 }
 
 ///|
+/// The preset for the name of the workflow settings of a reply. A name that
+/// `Settings` does not list stays that name (UI-2), so a save sends it again.
+/// A text that is not a workflow name gives `OpenSpecSdlcV1`.
+pub fn WorkflowPreset::of_settings_name(name : String) -> WorkflowPreset {
+  match name {
+    "openspec-sdlc-v1" => OpenSpecSdlcV1
+    "regulated-bpmn-v1" => RegulatedBpmnV1
+    "lightweight-rfc-v1" => LightweightRfcV1
+    "custom-file" => CustomProjectFile
+    _ =>
+      NamedWorkflow(@app.WireWorkflowName::WireWorkflowName(name)) catch {
+        _ => OpenSpecSdlcV1
+      }
+  }
+}
+
+///|
+/// The presets that `Settings` shows for the selected preset: the four listed
+/// presets, and before them a selected workflow that is not one of the four.
+pub fn WorkflowPreset::choices(
+  selected : WorkflowPreset,
+) -> ReadOnlyArray[WorkflowPreset] {
+  match selected {
+    NamedWorkflow(_) =>
+      [
+        selected,
+        OpenSpecSdlcV1,
+        RegulatedBpmnV1,
+        LightweightRfcV1,
+        CustomProjectFile,
+      ]
+    OpenSpecSdlcV1 | RegulatedBpmnV1 | LightweightRfcV1 | CustomProjectFile =>
+      WorkflowPreset::all()
+  }
+}
+
+///|
 /// Returns the stable machine identifier of a workflow preset.
 pub fn WorkflowPreset::id(self : WorkflowPreset) -> String {
   match self {
@@ -31,6 +71,7 @@ pub fn WorkflowPreset::id(self : WorkflowPreset) -> String {
     RegulatedBpmnV1 => "regulated-bpmn-v1"
     LightweightRfcV1 => "lightweight-rfc-v1"
     CustomProjectFile => "custom-file"
+    NamedWorkflow(name) => name.to_string()
   }
 }
 
@@ -42,6 +83,7 @@ pub fn WorkflowPreset::title(self : WorkflowPreset) -> String {
     RegulatedBpmnV1 => "Regulated / PCI BPMN 2.0"
     LightweightRfcV1 => "Lightweight RFC -> Ship"
     CustomProjectFile => "Custom Project Diagram"
+    NamedWorkflow(name) => name.to_string()
   }
 }
 
@@ -52,6 +94,7 @@ pub fn WorkflowPreset::badge(self : WorkflowPreset) -> String {
     OpenSpecSdlcV1 => "Canned Default"
     RegulatedBpmnV1 | LightweightRfcV1 => "Canned Preset"
     CustomProjectFile => "Project File"
+    NamedWorkflow(_) => "Workflow Pack"
   }
 }
 
@@ -62,6 +105,7 @@ pub fn WorkflowPreset::diagram_kind(self : WorkflowPreset) -> String {
     OpenSpecSdlcV1 | LightweightRfcV1 => "Mermaid stateDiagram-v2"
     RegulatedBpmnV1 => "BPMN 2.0 XML"
     CustomProjectFile => "Mermaid / BPMN 2.0"
+    NamedWorkflow(_) => "Workflow pack (YAML)"
   }
 }
 
@@ -74,9 +118,11 @@ pub fn WorkflowPreset::summary(self : WorkflowPreset) -> String {
     RegulatedBpmnV1 =>
       "Adds a mandatory Security and Data Dictionary sign-off gateway before Implementation."
     LightweightRfcV1 =>
-      "Four-stage flow (Explore -> Propose -> Implement -> Archived) for personal workspaces or spikes."
+      "Explore -> Propose -> Implement -> Verify Gate -> Archived, without a security gate, for personal workspaces or spikes."
     CustomProjectFile =>
       "Repository .mmd or .bpmn diagram rendered with moonrockz/diagrams.mbt."
+    NamedWorkflow(_) =>
+      "Workflow pack of this workspace or of the policy root. The Plan views show its stages and contracts."
   }
 }
 
@@ -225,7 +271,7 @@ pub extend WorkflowItemKind with @debug.Debug::{to_repr}
 pub(all) enum DocKind {
   ProposalDoc
   DesignDoc
-  SpecDeltaDoc
+  RequirementsSpecDoc
   AdrDoc
   MountedKbDoc
   TasksDoc
@@ -243,7 +289,7 @@ pub fn DocKind::label(self : DocKind) -> String {
   match self {
     ProposalDoc => "Proposal"
     DesignDoc => "Design"
-    SpecDeltaDoc => "Spec Delta"
+    RequirementsSpecDoc => "Requirements specification"
     AdrDoc => "ADR"
     MountedKbDoc => "Mounted KB"
     TasksDoc => "Tasks"
@@ -775,7 +821,7 @@ pub fn spans_plain_text(spans : ReadOnlyArray[ProseSpan]) -> String {
 }
 
 ///|
-/// Whether a requirement delta clause is newly added or modifies an earlier clause.
+/// Whether a requirement clause is new or modifies an earlier clause.
 #derive(Eq, Debug)
 pub(all) enum ClauseChange {
   Added
@@ -838,7 +884,7 @@ pub extend ClauseFinding with Eq::{equal, not_equal}
 pub extend ClauseFinding with @debug.Debug::{to_repr}
 
 ///|
-/// One structured EARS requirement delta shared by Structured, Preview, and Source modes.
+/// One structured EARS requirement clause shared by Structured, Preview, and Source modes.
 #derive(Eq, Debug)
 pub struct RequirementClause {
   id : String
@@ -1054,8 +1100,8 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
           {
             id: Spec,
             step: seed_step(3),
-            title: "Spec Delta: Log Redaction (EARS)",
-            kind: SpecDeltaDoc,
+            title: "Requirements specification: Log Redaction (EARS)",
+            kind: RequirementsSpecDoc,
             file: "openspec/changes/mask-card-numbers-in-logs/specs/logging/spec.md",
             score: Score::clamped(74),
             grade: C,
@@ -1119,8 +1165,8 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
           {
             id: Spec,
             step: seed_step(3),
-            title: "Spec Delta: Refund Ledger (EARS)",
-            kind: SpecDeltaDoc,
+            title: "Requirements specification: Refund Ledger (EARS)",
+            kind: RequirementsSpecDoc,
             file: "openspec/changes/idempotent-refund-posting/specs/refunds/spec.md",
             score: Score::clamped(94),
             grade: A,
@@ -1185,7 +1231,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
             id: Spec,
             step: seed_step(3),
             title: "Spec Draft: SCA Challenge (EARS)",
-            kind: SpecDeltaDoc,
+            kind: RequirementsSpecDoc,
             file: "intent/3ds2-challenge-orchestration/specs/sca/spec.md",
             score: Score::clamped(84),
             grade: B,
@@ -1220,7 +1266,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
             id: Spec,
             step: seed_step(2),
             title: "Draft Requirements: SDD Portability",
-            kind: SpecDeltaDoc,
+            kind: RequirementsSpecDoc,
             file: "intent/q3-bmad-migration-spike/specs/portability/spec.md",
             score: Score::clamped(72),
             grade: C,
@@ -1255,7 +1301,7 @@ pub fn MockupWorkspace::seed() -> MockupWorkspace {
             id: Spec,
             step: seed_step(2),
             title: "Synced Spec: Vault Storage (EARS)",
-            kind: SpecDeltaDoc,
+            kind: RequirementsSpecDoc,
             file: "openspec/specs/vault/spec.md",
             score: Score::clamped(96),
             grade: A,
@@ -1605,7 +1651,7 @@ pub fn MockupWorkspace::evaluate_gates(
           },
           {
             passed: has_spec,
-            label: "EARS spec deltas authored",
+            label: "EARS requirements authored",
             source: Ears,
           },
           {
@@ -3184,16 +3230,18 @@ pub fn MockupWorkspace::with_preset(
   let has_security_gate = match preset {
     RegulatedBpmnV1 => true
     OpenSpecSdlcV1 | LightweightRfcV1 => false
-    CustomProjectFile => self.has_security_gate
+    CustomProjectFile | NamedWorkflow(_) => self.has_security_gate
   }
+  // Each built-in pack of the three presets has the stage `verify`, so the
+  // demonstration data and the server show the same stages for a preset.
   let include_verify = match preset {
-    LightweightRfcV1 => false
-    OpenSpecSdlcV1 | RegulatedBpmnV1 => true
-    CustomProjectFile => self.include_verify
+    OpenSpecSdlcV1 | RegulatedBpmnV1 | LightweightRfcV1 => true
+    CustomProjectFile | NamedWorkflow(_) => self.include_verify
   }
   let studio_diagram = match preset {
     RegulatedBpmnV1 => BpmnFlow
-    OpenSpecSdlcV1 | LightweightRfcV1 | CustomProjectFile => self.studio_diagram
+    OpenSpecSdlcV1 | LightweightRfcV1 | CustomProjectFile | NamedWorkflow(_) =>
+      self.studio_diagram
   }
   {
     ..self,

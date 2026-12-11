@@ -46,6 +46,8 @@ bin_path = "bin"
 
 [tools."http:moonbit".platforms]
 linux-x64 = { url = "https://cli.moonbitlang.com/binaries/1.0.0-rc1%2B3c0520448/moonbit-linux-x86_64.tar.gz" }
+# The Linux container of `mise run ci:local -- --linux` is arm64 on an ARM64 machine.
+linux-arm64 = { url = "https://cli.moonbitlang.com/binaries/1.0.0-rc1%2B3c0520448/moonbit-linux-aarch64.tar.gz" }
 macos-arm64 = { url = "https://cli.moonbitlang.com/binaries/1.0.0-rc1%2B3c0520448/moonbit-darwin-aarch64.tar.gz" }
 windows-x64 = { url = "https://cli.moonbitlang.com/binaries/1.0.0-rc1%2B3c0520448/moonbit-windows-x86_64.zip", format = "zip" }
 # MoonBit has no Windows arm64 build. The x64 build runs in emulation, as with the official installer.
@@ -289,8 +291,12 @@ description = "Sync the dedicated orphan factory-ledger branch with the remote (
 run = "moon run -q apps/tools -- factory sync"
 
 [tasks.check]
-description = "Run lint, validate, test, test:launch, test:rego-wasm, test:extension-kits and build"
-run = "moonx scripts/check.mbtx"
+description = "Run lint, validate, test, test:launch, test:rego-wasm, test:extension-kits and build (the check level of ci:local; args: --fail-fast, --report <path>)"
+run = "moonx scripts/ci-local.mbtx --level check"
+
+[tasks."ci:local"]
+description = "Run the CI checks on this machine and report the commit, platform and result of each step (args: --level wave|check|full, --fail-fast, --report <path>, --linux, --linux-platform linux/amd64|linux/arm64)"
+run = "moonx scripts/ci-local.mbtx"
 
 [tasks.clean]
 description = "Remove build artifacts"

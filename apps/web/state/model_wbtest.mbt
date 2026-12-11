@@ -179,6 +179,19 @@ fn TestApp::record_call(
         },
         failure: msg => send(SdlcFailed(ws_ref.workspace, msg)),
       })
+    ReadWorkspaceProblems(ws_ref, generation) =>
+      self.calls.push({
+        route: @app.wire_name("list_workspace_problems"),
+        request: ws_ref.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => send(ProblemsLoaded(ws_ref.workspace, generation, v)),
+            msg => send(ProblemsFailed(ws_ref.workspace, generation, msg)),
+          )
+        },
+        failure: msg => send(ProblemsFailed(ws_ref.workspace, generation, msg)),
+      })
     PersistWorkspaceWorkflow(req) =>
       self.calls.push({
         route: @app.wire_name("save_workspace_workflow"),
@@ -1687,10 +1700,11 @@ test "live workspace switching, missing workspace hash fallback, and empty/unava
   assert_eq(view.take_page(), [PushHash(WorkspaceRoute(p1.id, w2.id))])
   assert_eq(view.waiting(), [
     "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
-    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:get_ui_config",
-    "app:list_workspace_comments", "app:open_workspace", "app:list_workspace_sources",
+    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:list_workspace_problems",
+    "app:get_ui_config", "app:list_workspace_comments", "app:open_workspace", "app:list_workspace_sources",
     "app:list_workspace_intent", "app:list_workspace_dictionary", "app:list_workspace_knowledge",
-    "app:evaluate_workspace_sdlc", "app:get_ui_config", "app:list_workspace_comments",
+    "app:evaluate_workspace_sdlc", "app:list_workspace_problems", "app:get_ui_config",
+    "app:list_workspace_comments",
   ])
   // Empty workspace hides perspectives and clears workspace hash.
   view.send(WorkspacesChanged({ project: p1.id, workspaces: Empty, }))
@@ -1742,8 +1756,8 @@ test "reconnecting refreshes workspaces in the background while keeping Ready vi
   view.reply("list_workspaces", @app.ProjectWorkspaces::Populated(set))
   assert_eq(view.waiting(), [
     "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
-    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:get_ui_config",
-    "app:list_workspace_comments",
+    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:list_workspace_problems",
+    "app:get_ui_config", "app:list_workspace_comments",
   ])
   view.send(ConnectionChanged(Reconnecting))
   view.send(ConnectionChanged(Connected))
@@ -2096,8 +2110,8 @@ test "workspace sources load on workspace activation and refetch on every open o
   assert_eq(view.model.active_sources_load(), Loading)
   assert_eq(view.waiting(), [
     "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
-    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:get_ui_config",
-    "app:list_workspace_comments",
+    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:list_workspace_problems",
+    "app:get_ui_config", "app:list_workspace_comments",
   ])
   view.reply("list_workspace_sources", sample_sources)
   let empty_intent : @app.WorkspaceIntent = {
@@ -2128,6 +2142,7 @@ test "workspace sources load on workspace activation and refetch on every open o
       require_security_gate: false,
       source_origin: "default",
     },
+    effective_workflow: default_test_workflow(),
     evaluations: [],
     policy_notes: [],
   }
@@ -2135,6 +2150,10 @@ test "workspace sources load on workspace activation and refetch on every open o
   view.reply("list_workspace_dictionary", empty_dict)
   view.reply("list_workspace_knowledge", empty_kb)
   view.reply("evaluate_workspace_sdlc", empty_sdlc)
+  view.reply(
+    "list_workspace_problems",
+    @app.WorkspaceProblems::of_all(workspace=w1.id, problems=[]),
+  )
   view.reply("get_ui_config", default_ui_config())
   view.reply("list_workspace_comments", empty_comments(w1.id))
   assert_eq(view.model.active_sources_load(), Ready(sample_sources))
@@ -2144,14 +2163,18 @@ test "workspace sources load on workspace activation and refetch on every open o
   assert_eq(view.model.active_sources_load(), Ready(sample_sources))
   assert_eq(view.waiting(), [
     "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
-    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:get_ui_config",
-    "app:list_workspace_comments",
+    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:list_workspace_problems",
+    "app:get_ui_config", "app:list_workspace_comments",
   ])
   view.reply("list_workspace_sources", sample_sources)
   view.reply("list_workspace_intent", empty_intent)
   view.reply("list_workspace_dictionary", empty_dict)
   view.reply("list_workspace_knowledge", empty_kb)
   view.reply("evaluate_workspace_sdlc", empty_sdlc)
+  view.reply(
+    "list_workspace_problems",
+    @app.WorkspaceProblems::of_all(workspace=w1.id, problems=[]),
+  )
   view.reply("get_ui_config", default_ui_config())
   view.reply("list_workspace_comments", empty_comments(w1.id))
   // Switching to Workflow and back to Mounts refetches again so edits appear immediately.
@@ -2160,8 +2183,8 @@ test "workspace sources load on workspace activation and refetch on every open o
   view.send(SettingsTabChosen(Mounts))
   assert_eq(view.waiting(), [
     "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
-    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:get_ui_config",
-    "app:list_workspace_comments",
+    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:list_workspace_problems",
+    "app:get_ui_config", "app:list_workspace_comments",
   ])
   view.refuse("list_workspace_sources", "server error")
   assert_eq(view.model.active_sources_load(), Failed("server error"))
@@ -2217,7 +2240,7 @@ test "live workspace intent loads and selects live items and documents" {
     specs: [
       {
         step: 1,
-        role: MainSpec,
+        role: RequirementsSpecification(Current),
         title: "Access Spec",
         path: "openspec/specs/app/access/spec.md",
         summary: "Session access",
@@ -2227,7 +2250,7 @@ test "live workspace intent loads and selects live items and documents" {
       },
       {
         step: 2,
-        role: MainSpec,
+        role: RequirementsSpecification(Current),
         title: "Launch Spec",
         path: "openspec/specs/cli/launch/spec.md",
         summary: "CLI launch",
@@ -2244,22 +2267,22 @@ test "live workspace intent loads and selects live items and documents" {
   assert_eq(view.model.active_intent_load(), Loading)
   view.reply("list_workspace_intent", sample_intent)
   assert_eq(view.model.active_live_intent(), Some(sample_intent))
-  assert_false(view.model.resolves_main_specs_review(sample_intent))
+  assert_false(view.model.resolves_current_specs_review(sample_intent))
   view.send(LiveIntentSelected("urn:mc:intent:add-audit-11111111"))
   view.send(LiveDocSelected(1))
   assert_eq(view.model.selected_live_doc, 1)
   assert_eq(view.model.live_review_target, ActiveChangePacket)
-  // Opening a Main Specification card from Plan targets MainSpecifications even when active changes exist.
+  // Opening a current specification card from Plan targets CurrentSpecifications even when active changes exist.
   view.send(LiveSpecOpened(1))
   assert_eq(view.model.perspective, Review)
-  assert_eq(view.model.live_review_target, MainSpecifications)
+  assert_eq(view.model.live_review_target, CurrentSpecifications)
   assert_eq(view.model.selected_live_doc, 1)
-  assert_true(view.model.resolves_main_specs_review(sample_intent))
+  assert_true(view.model.resolves_current_specs_review(sample_intent))
   // Selecting an active change returns Review to the change reading packet.
   view.send(LiveIntentSelected("urn:mc:intent:add-audit-11111111"))
   assert_eq(view.model.live_review_target, ActiveChangePacket)
   assert_eq(view.model.selected_live_doc, 0)
-  assert_false(view.model.resolves_main_specs_review(sample_intent))
+  assert_false(view.model.resolves_current_specs_review(sample_intent))
 }
 
 ///|

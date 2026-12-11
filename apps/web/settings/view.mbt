@@ -240,7 +240,9 @@ fn settings_workflow_tab(
   word_wrap~ : WordWrap,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
-  let preset_cards = WorkflowPreset::all()
+  // A selected workflow that the four presets do not list is the first card,
+  // so a save keeps its name (UI-2).
+  let preset_cards = WorkflowPreset::choices(ws.preset())
     .iter()
     .map(preset => {
       let selected = ws.preset() == preset

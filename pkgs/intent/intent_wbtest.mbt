@@ -172,3 +172,76 @@ test "compose_projections preserves first duplicate item and emits DuplicateId d
     s.expect(combined.diagnostics()[0].kind()).to_equal(DuplicateId(id))
   })
 }
+
+///|
+test "the role of a requirements specification holds one baseline" {
+  let proposed : ArtifactRole = RequirementsSpecification(Proposed)
+  let current : ArtifactRole = RequirementsSpecification(Current)
+  @expect.expect_all(s => {
+    s.expect(proposed == current).to_equal(false)
+    s.expect(proposed.label()).to_equal("Requirements specification")
+    s.expect(current.label()).to_equal("Requirements specification")
+    s.expect(SpecificationBaseline::Proposed.label()).to_equal("Proposed")
+    s.expect(SpecificationBaseline::Current.label()).to_equal("Current")
+  })
+}
+
+///|
+test "ReadingPacket gives the requirements specification by role and baseline" {
+  let proposal = DocumentInput(
+    role=Proposal,
+    title=IntentTitle("Add status"),
+    path=DocumentPath("openspec/changes/add-status/proposal.md"),
+  )
+  let spec = DocumentInput(
+    role=RequirementsSpecification(Proposed),
+    title=IntentTitle("Status"),
+    path=DocumentPath("openspec/changes/add-status/specs/status/spec.md"),
+  )
+  let packet = ReadingPacket([proposal, spec])
+  @expect.expect_all(s => {
+    s
+    .expect(
+      packet
+      .document_by_role(RequirementsSpecification(Proposed))
+      .map(d => d.path().as_str()),
+    )
+    .to_equal(Some("openspec/changes/add-status/specs/status/spec.md"))
+    s
+    .expect(packet.document_by_role(RequirementsSpecification(Current)) is None)
+    .to_equal(true)
+  })
+}
+
+///|
+test "a requirement holds its title and no more than one change" {
+  let no_change = Requirement(
+    title=IntentTitle("Score floor"),
+    text="The score SHALL be at least 80.",
+  )
+  let modified = Requirement(
+    change=Modified,
+    title=IntentTitle("Score floor"),
+    text="The score SHALL be at least 80.",
+  )
+  let renamed = Requirement(
+    change=Renamed(from=IntentTitle("Minimum score")),
+    title=IntentTitle("Score floor"),
+    text="",
+  )
+  @expect.expect_all(s => {
+    s.expect(no_change.title().as_str()).to_equal("Score floor")
+    s.expect(no_change.change()).to_equal(None)
+    s.expect(modified.change()).to_equal(Some(Modified))
+    s.expect(renamed.title().as_str()).to_equal("Score floor")
+    s
+    .expect(
+      match renamed.change() {
+        Some(Renamed(from~)) => Some(from.as_str())
+        _ => None
+      },
+    )
+    .to_equal(Some("Minimum score"))
+    s.expect(renamed.scenarios().length()).to_equal(0)
+  })
+}

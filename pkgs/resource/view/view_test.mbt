@@ -337,7 +337,7 @@ test "Subject, Target, Fact vocabulary IRIs, LayerLabel, and FactOrigin trust ta
   let type_fact = @view.Fact(
     target=Whole,
     key=@view.FactKey::type_key(),
-    value="Spec Delta",
+    value="Requirements Specification",
   )
   let name_fact = @view.Fact(
     target=@view.Target::Part(make_key("0.0.0")),
@@ -364,7 +364,7 @@ test "Subject, Target, Fact vocabulary IRIs, LayerLabel, and FactOrigin trust ta
     .expect(type_fact.object_term())
     .to_equal(
       @rdf.ObjectTerm::IriObject(
-        @rdf.Iri("urn:mc:type:Spec%20Delta") catch {
+        @rdf.Iri("urn:mc:type:Requirements%20Specification") catch {
           _ => abort("valid iri")
         },
       ),

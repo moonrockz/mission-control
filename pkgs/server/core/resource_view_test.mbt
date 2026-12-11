@@ -19,7 +19,7 @@ test "resource_view_of builds worked example with no workspace folder" {
   assert_eq(outcome1.view.fingerprint().as_str(), "fnv1a64:4e1809f53124bf07")
   assert_eq(
     outcome1.view.value_of(Whole, @view.FactKey::type_key()),
-    Some("Spec Delta"),
+    Some("Requirements Specification"),
   )
   assert_eq(
     outcome1.view.value_of(

@@ -302,7 +302,7 @@ impl @command.Launcher for AcceptanceLauncher with fn call(
           @core.default_source_adapters(),
           @core.default_mount_providers(),
           cfg.mounts,
-          cfg.problems,
+          cfg.source_problems(),
         ),
       )
       composed.to_wire().to_json()
@@ -333,7 +333,7 @@ impl @command.Launcher for AcceptanceLauncher with fn call(
               @core.default_source_adapters(),
               @core.default_mount_providers(),
               cfg.mounts,
-              cfg.problems,
+              cfg.source_problems(),
             ),
           )
           self
@@ -475,6 +475,7 @@ fn host_of(inputs : Inputs) -> (@command.Host, CountingStore, CountingHost) {
     write: fn(_) noraise {  },
     stderr_is_terminal: false,
     extension_host: Some(extension_host),
+    workspace_files: @command.MemoryFiles::new(),
   }
   (host, counting, extension_host)
 }

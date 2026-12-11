@@ -197,7 +197,10 @@ pub impl Compare for TaskNumber with fn compare(self, other) {
 }
 
 ///|
-/// The OKF types that the OpenSpec profile defines.
+/// The OKF types that the OpenSpec profile defines. `Specification` (a main
+/// specification) and `SpecDelta` (a spec delta of a change) are the two kinds
+/// of an OpenSpec spec file. The two have the type text
+/// `Requirements Specification`, and the baseline tells them apart.
 #derive(Eq, Hash, Debug)
 pub(all) enum OpenSpecType {
   Specification
@@ -222,16 +225,32 @@ pub let openspec_types : ReadOnlyArray[OpenSpecType] = [
 ]
 
 ///|
-/// The concept type text, such as `Spec Delta`.
+/// The type text of a requirements specification, for each baseline.
+let requirements_specification : String = "Requirements Specification"
+
+///|
+/// The concept type text, such as `Requirements Specification`. A main
+/// specification and a spec delta have the same text.
 pub fn OpenSpecType::to_string(self : OpenSpecType) -> String {
   match self {
-    Specification => "Specification"
+    Specification | SpecDelta => requirements_specification
     ChangeProposal => "Change"
     Design => "Design"
     TaskList => "Tasks"
-    SpecDelta => "Spec Delta"
     RequirementConcept => "Requirement"
     ScenarioConcept => "Scenario"
+  }
+}
+
+///|
+/// The baseline of this type: `Current` for a main specification, `Proposed`
+/// for a spec delta, and `None` for each other type.
+pub fn OpenSpecType::baseline(self : OpenSpecType) -> Baseline? {
+  match self {
+    Specification => Some(Current)
+    SpecDelta => Some(Proposed)
+    ChangeProposal | Design | TaskList | RequirementConcept | ScenarioConcept =>
+      None
   }
 }
 
@@ -252,15 +271,197 @@ pub fn OpenSpecType::concept_type(self : OpenSpecType) -> @okf.ConceptType {
 }
 
 ///|
-/// The OpenSpec type of a concept type, ignoring letter case.
-pub fn OpenSpecType::of_concept_type(t : @okf.ConceptType) -> OpenSpecType? {
-  openspec_types.iter().find_first(o => o.concept_type() == t)
+/// The OpenSpec type for a type text and an optional baseline text. The type
+/// text is compared as a concept type. `Requirements Specification` needs a
+/// valid baseline: `current` gives `Specification`, `proposed` gives
+/// `SpecDelta`, and a missing or invalid baseline gives `None`. The baseline
+/// has no effect on each other type.
+pub fn OpenSpecType::of_type_and_baseline(
+  type_text : String,
+  baseline : String?,
+) -> OpenSpecType? {
+  let concept_type = @okf.ConceptType(type_text) catch { _ => return None }
+  if concept_type == OpenSpecType::Specification.concept_type() {
+    return match baseline.bind(Baseline::parse) {
+      Some(Current) => Some(Specification)
+      Some(Proposed) => Some(SpecDelta)
+      None => None
+    }
+  }
+  openspec_types.iter().find_first(o => o.concept_type() == concept_type)
 }
 
 ///|
-/// The OpenSpec type of a document, from its concept type.
+/// The OpenSpec type of a document, from its concept type and its `baseline`
+/// field.
+pub fn OpenSpecType::of_document(doc : @okf.Document) -> OpenSpecType? {
+  match doc.concept_type() {
+    Some(t) =>
+      OpenSpecType::of_type_and_baseline(
+        t.to_string(),
+        doc.metadata().text(baseline_key),
+      )
+    None => None
+  }
+}
+
+///|
+/// The OpenSpec type of a resource view, from the facts `type` and `baseline`
+/// about the full resource that the built-in origin trusts.
+pub fn OpenSpecType::of_view(view : @view.ResourceView) -> OpenSpecType? {
+  let trusted = view.trusted_by(BuiltIn)
+  match trusted.value_of(Whole, @view.FactKey::type_key()) {
+    Some(t) =>
+      OpenSpecType::of_type_and_baseline(
+        t,
+        trusted.value_of(Whole, openspec_fact_key(baseline_key)),
+      )
+    None => None
+  }
+}
+
+///|
+/// The OpenSpec type of a document, from its concept type and its baseline.
 fn type_of(doc : @okf.Document) -> OpenSpecType? {
-  doc.concept_type().bind(OpenSpecType::of_concept_type)
+  OpenSpecType::of_document(doc)
+}
+
+///|
+/// The field and the fact key of the baseline of a requirements specification.
+let baseline_key : String = "baseline"
+
+///|
+/// The baseline of a requirements specification: `Current` for a specification
+/// that is accepted, `Proposed` for a specification that a change proposes.
+#derive(Eq, Hash, Debug)
+pub(all) enum Baseline {
+  Current
+  Proposed
+}
+
+///|
+/// The text of the baseline: `current` or `proposed`.
+pub fn Baseline::to_string(self : Baseline) -> String {
+  match self {
+    Current => "current"
+    Proposed => "proposed"
+  }
+}
+
+///|
+pub impl Show for Baseline with fn output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+/// Parses `current` or `proposed`.
+pub fn Baseline::parse(text : String) -> Baseline? {
+  match text {
+    "current" => Some(Current)
+    "proposed" => Some(Proposed)
+    _ => None
+  }
+}
+
+///|
+/// The reason why a native concept that states requirements has no kind: the
+/// profile cannot tell if it is a main specification or a spec delta. The
+/// `openspec-invalid-name` rule reports it, and the export refuses it.
+#derive(Eq, Debug)
+pub(all) enum SpecificationKindProblem {
+  /// The type is a name of an earlier version: `Specification`, which is now
+  /// the type `Requirements Specification` with the baseline `Current`, or
+  /// `Spec Delta`, which is now that type with the baseline `Proposed`.
+  EarlierTypeName(Baseline)
+  /// The type is `Requirements Specification`, and the `baseline` value is not
+  /// `current` or `proposed`.
+  InvalidBaseline(value~ : String)
+  /// The type is `Requirements Specification`, and there is no `baseline`.
+  MissingBaseline
+}
+
+///|
+/// The type name of an earlier version for a requirements specification with
+/// the baseline `baseline`.
+fn earlier_type_name(baseline : Baseline) -> String {
+  match baseline {
+    Current => "Specification"
+    Proposed => "Spec Delta"
+  }
+}
+
+///|
+/// The problem of the type and the `baseline` of a document. `None` when the
+/// document is not a concept, when its type is not the type of a requirements
+/// specification, and when its `baseline` is valid.
+pub fn SpecificationKindProblem::of_document(
+  doc : @okf.Document,
+) -> SpecificationKindProblem? {
+  guard doc.concept_type() is Some(t) else { return None }
+  for baseline in [Baseline::Current, Baseline::Proposed] {
+    if concept_type_is(t, earlier_type_name(baseline)) {
+      return Some(EarlierTypeName(baseline))
+    }
+  }
+  guard concept_type_is(t, requirements_specification) else { return None }
+  match doc.metadata().text(baseline_key) {
+    Some(value) if Baseline::parse(value) is Some(_) => None
+    Some(value) => Some(InvalidBaseline(value~))
+    None => Some(MissingBaseline)
+  }
+}
+
+///|
+/// The frontmatter key that has the problem: `type` or `baseline`.
+pub fn SpecificationKindProblem::key(self : SpecificationKindProblem) -> String {
+  match self {
+    EarlierTypeName(_) => "type"
+    InvalidBaseline(..) | MissingBaseline => baseline_key
+  }
+}
+
+///|
+/// The value of the key that has the problem: the type name of an earlier
+/// version or the `baseline` value. `None` when there is no `baseline`.
+pub fn SpecificationKindProblem::value(
+  self : SpecificationKindProblem,
+) -> String? {
+  match self {
+    EarlierTypeName(baseline) => Some(earlier_type_name(baseline))
+    InvalidBaseline(value~) => Some(value)
+    MissingBaseline => None
+  }
+}
+
+///|
+/// The text of the problem. It names the key and its value. For a type name
+/// of an earlier version, it also names the type and the baseline to write.
+pub fn SpecificationKindProblem::message(
+  self : SpecificationKindProblem,
+) -> String {
+  match self {
+    EarlierTypeName(baseline) =>
+      "the type `\{earlier_type_name(baseline)}` is a name of an earlier version: write `type: \{requirements_specification}` and `\{baseline_key}: \{baseline}`"
+    InvalidBaseline(value~) =>
+      "the `\{baseline_key}` value `\{value}` is not `\{Baseline::Current}` or `\{Baseline::Proposed}`"
+    MissingBaseline =>
+      "the \{requirements_specification} concept has no `\{baseline_key}`"
+  }
+}
+
+///|
+/// The correction of a `baseline` that is missing or not valid. `None` for a
+/// type name of an earlier version, because its message has the correction.
+pub fn SpecificationKindProblem::hint(
+  self : SpecificationKindProblem,
+) -> String? {
+  match self {
+    EarlierTypeName(_) => None
+    InvalidBaseline(..) | MissingBaseline =>
+      Some(
+        "Write `\{baseline_key}: \{Baseline::Current}` for an accepted specification, or `\{baseline_key}: \{Baseline::Proposed}` for a specification that a change proposes.",
+      )
+  }
 }
 
 ///|
@@ -293,6 +494,18 @@ pub fn ChangeState::parse(text : String) -> ChangeState? {
     _ => None
   }
 }
+
+///|
+pub extend Baseline with Eq::{not_equal, equal}
+
+///|
+pub extend Baseline with Hash::{hash, hash_combine}
+
+///|
+pub extend Baseline with @debug.Debug::{to_repr}
+
+///|
+pub extend Baseline with Show::{output}
 
 ///|
 pub extend NameError with Eq::{not_equal, equal}

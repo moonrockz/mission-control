@@ -99,6 +99,9 @@ pub async fn run(extension_host? : &@extension.ExtensionHost) -> Unit {
       write: line => write_lines([line]),
       stderr_is_terminal: stderr_is_terminal(),
       extension_host,
+      workspace_files: MachineWorkspaceFiles::{
+        machine: @server.RealMachine::RealMachine(reads),
+      },
     }
     let outcome = @command.execute(program_args(), host)
     write_lines(outcome.lines)

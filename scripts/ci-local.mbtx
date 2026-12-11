@@ -1,0 +1,3177 @@
+----
+import {
+  "moonbit-community/yaml@0.0.10",
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/async@0.22.10/stdio",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonrockz/moonspec@0.12.0/async" @moonspec,
+  "moonrockz/expect@0.7.0",
+}
+----
+
+///|
+/// Run the checks of CI on this machine, and optionally in a Linux container (the local CI proxy).
+///
+/// Each check is a mise task. This script holds only the lists of steps, the levels:
+///
+/// - `wave` (default): `lint`, `validate` and `test`. The pre-push hook and the gate of a squash wave.
+/// - `check`: the tasks of `mise run check`, the `Strict` gate.
+/// - `full`: the check steps of the coverage table of the jobs that `ci-ok` needs. Optional evidence, not a
+///   gate. The report names each step that the level does not run, with the reason.
+///
+/// The script runs each step after a failure, unless the caller gives `--fail-fast`, and prints a report with
+/// the commit, the platform, the architectures and the result of each step. `--report <path>` also writes the
+/// report as JSON. `--linux` runs the same level in the container of `.config/ci-local/`, on a new clone of the
+/// commit of `HEAD`. The container mode `--in-container` is the entry point of that container.
+///
+/// The coverage test of the table reads the `run:` lines of the workflows. It does not read `if:`, so a step
+/// with `if: false` still needs an entry, and it does not see the commands that a command starts, such as the
+/// services of a `docker compose` file.
+///
+/// Usage: `mise run ci:local [-- OPTIONS]`, or `moonx scripts/ci-local.mbtx [OPTIONS]`.
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+let usage : String =
+  #|Usage: mise run ci:local [-- OPTIONS]
+  #|
+  #|  --level wave|check|full          The steps to run (default: wave)
+  #|  --fail-fast                      Stop after the first failed step
+  #|  --report <path>                  Also write the report as JSON to this file
+  #|  --linux                          Also run the level in the Linux container of .config/ci-local/
+  #|  --linux-platform linux/amd64|linux/arm64
+  #|                                   The platform of the container (default: the platform of the runtime)
+
+// ---------------------------------------------------------------------------
+// Steps and levels
+// ---------------------------------------------------------------------------
+
+///|
+/// One check: a mise task and its arguments.
+#derive(Eq, Debug)
+struct Step {
+  task : String
+  args : Array[String]
+}
+
+///|
+fn Step::Step(task : String, args~ : Array[String] = []) -> Step {
+  { task, args, }
+}
+
+///|
+/// The arguments of `mise` for this step.
+fn Step::mise_args(self : Step) -> Array[String] {
+  let out = ["run", self.task]
+  if !self.args.is_empty() {
+    out.push("--")
+    out.append(self.args)
+  }
+  out
+}
+
+///|
+/// The command of this step, as a user types it.
+fn Step::command(self : Step) -> String {
+  "mise " + self.mise_args().join(" ")
+}
+
+///|
+#derive(Eq, Debug)
+enum Level {
+  Wave
+  Check
+  Full
+}
+
+///|
+fn Level::parse(text : String) -> Level? {
+  match text {
+    "wave" => Some(Wave)
+    "check" => Some(Check)
+    "full" => Some(Full)
+    _ => None
+  }
+}
+
+///|
+fn Level::name(self : Level) -> String {
+  match self {
+    Wave => "wave"
+    Check => "check"
+    Full => "full"
+  }
+}
+
+///|
+/// The name of the case in the JSON report.
+fn Level::case_name(self : Level) -> String {
+  match self {
+    Wave => "Wave"
+    Check => "Check"
+    Full => "Full"
+  }
+}
+
+///|
+fn Level::of_case_name(text : String) -> Level? {
+  match text {
+    "Wave" => Some(Wave)
+    "Check" => Some(Check)
+    "Full" => Some(Full)
+    _ => None
+  }
+}
+
+///|
+/// The steps of a level, in their order.
+fn Level::steps(self : Level) -> Array[Step] {
+  match self {
+    Wave => [Step("lint"), Step("validate"), Step("test")]
+    Check =>
+      [
+        Step("lint"),
+        Step("validate"),
+        Step("test"),
+        Step("test:launch"),
+        Step("test:rego-wasm"),
+        Step("test:extension-kits"),
+        Step("build"),
+      ]
+    Full => full_steps(coverage_table())
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Coverage table of the jobs of ci-ok
+// ---------------------------------------------------------------------------
+
+///|
+/// What the full level does with one step of a CI job.
+#derive(Eq, Debug)
+enum StepUse {
+  /// The full level runs these mise steps.
+  Check(Array[Step])
+  /// The step installs or prepares tools. A local machine or the image has done that work.
+  Setup
+  /// The full level does not run the step, for this reason.
+  NotRun(String)
+}
+
+///|
+/// One step of a CI job: its workflow file, its job, its name and its use.
+#derive(Eq, Debug)
+struct Entry {
+  workflow : String
+  job : String
+  step : String
+  use_ : StepUse
+}
+
+///|
+fn entry(
+  workflow : String,
+  job : String,
+  step : String,
+  use_ : StepUse,
+) -> Entry {
+  { workflow, job, step, use_, }
+}
+
+///|
+/// A step of a CI job that the full level does not run.
+#derive(Eq, Debug)
+struct NotRunStep {
+  workflow : String
+  job : String
+  step : String
+  reason : String
+}
+
+///|
+let binaries_reason : String = "The build of each release binary: six targets, each about 3 minutes and most of the memory of one compiler process, and windows-x64 only on Windows. Run `mise run build:binary -- <target>` by hand."
+
+///|
+let cross_build_reason : String = "The steps pack the outputs of `binaries`, which the full level does not build."
+
+///|
+let moon_test_reason : String = "A plain `moon test` of a package, not a mise task. `test -- native` or `test -- wasm` of the full level tests the same package on this platform; CI runs the job on Linux and on Windows."
+
+///|
+let desktop_reason : String = "apps/desktop-host has its own moon.work, and no mise task checks its C files with clang or runs its `moon check`."
+
+///|
+let pages_reason : String = "The step runs only with `pages: true`, and ci.yml calls site-build.yml with `pages: false`."
+
+///|
+/// Each step of each job that `ci-ok` needs, and of the workflows that these jobs call. The order is the order of
+/// the `needs` of `ci-ok`. `scripts/features/ci_local.feature` tests the table against the workflows.
+fn coverage_table() -> Array[Entry] {
+  let setup_steps = ["Checkout code", "Install mise and the pinned toolchain"]
+  let out = []
+  fn add(workflow : String, job : String, step : String, use_ : StepUse) {
+    out.push(entry(workflow, job, step, use_))
+  }
+
+  fn add_setup(workflow : String, job : String) {
+    for step in setup_steps {
+      add(workflow, job, step, Setup)
+    }
+  }
+
+  let ci = "ci.yml"
+  // lint
+  add_setup(ci, "lint")
+  add(ci, "lint", "Find out what the other jobs must test", Setup)
+  add(ci, "lint", "Find out if the macOS tests must run", Setup)
+  add(ci, "lint", "Lint", Check([Step("lint")]))
+  add(
+    ci,
+    "lint",
+    "Validate the packages and the requirements",
+    Check([Step("validate")]),
+  )
+  // build
+  add_setup(ci, "build")
+  add(
+    ci,
+    "build",
+    "Build native",
+    Check([Step("build", args=["native", "--release"])]),
+  )
+  // build-portable
+  add_setup(ci, "build-portable")
+  for target in ["wasm", "wasm-gc", "js"] {
+    add(
+      ci,
+      "build-portable",
+      "Build \{target}",
+      Check([Step("build", args=[target, "--release"])]),
+    )
+  }
+  // test
+  add_setup(ci, "test")
+  add(ci, "test", "Test native", Check([Step("test", args=["native"])]))
+  // test-portable
+  add_setup(ci, "test-portable")
+  for target in ["wasm", "wasm-gc", "js"] {
+    add(
+      ci,
+      "test-portable",
+      "Test \{target}",
+      Check([Step("test", args=[target])]),
+    )
+  }
+  // binaries
+  let bin = "binaries.yml"
+  add_setup(bin, "binary")
+  add(bin, "binary", "Provide unzip on Windows", Setup)
+  add(bin, "binary", "Install the pinned MoonBit toolchain", Setup)
+  add(bin, "binary", "Update the registry", Setup)
+  add(
+    bin,
+    "binary",
+    "Build the binary of ${{ matrix.target }}",
+    NotRun(binaries_reason),
+  )
+  add(bin, "binary", "Upload the binary", NotRun(binaries_reason))
+  // cross-build
+  add_setup(ci, "cross-build")
+  for
+    step in [
+      "Download the native binaries", "Build the wasm files", "Pack the release outputs into dist/",
+      "Upload dist/",
+    ] {
+    add(ci, "cross-build", step, NotRun(cross_build_reason))
+  }
+  // test-native-zig
+  add_setup(ci, "test-native-zig")
+  add(
+    ci,
+    "test-native-zig",
+    "Run the native tests with zig as the C compiler",
+    Check([Step("test:native-zig")]),
+  )
+  // test-scripts
+  add_setup(ci, "test-scripts")
+  add(
+    ci,
+    "test-scripts",
+    "Run the task script tests",
+    Check([Step("test:scripts")]),
+  )
+  // test-browser
+  add_setup(ci, "test-browser")
+  add(ci, "test-browser", "Cache Playwright browsers", Setup)
+  add(
+    ci,
+    "test-browser",
+    "Run the browser store checks, the UI checks and the policy modules in Chromium, WebKit and Firefox",
+    Check([Step("test:browser", args=["--install"])]),
+  )
+  // test-rego-wasm
+  add_setup(ci, "test-rego-wasm")
+  add(
+    ci,
+    "test-rego-wasm",
+    "Run the policy modules in the OPA SDKs",
+    Check([Step("test:rego-wasm")]),
+  )
+  // smoke-tests
+  let smoke = "smoke-tests.yml"
+  for job in ["test-launch", "test-extension-kits"] {
+    add_setup(smoke, job)
+    add(smoke, job, "Provide unzip on Windows", Setup)
+    add(smoke, job, "Install the pinned MoonBit toolchain", Setup)
+    add(smoke, job, "Update the registry", Setup)
+  }
+  add(
+    smoke,
+    "test-launch",
+    "Run the launch scenarios with the native build",
+    Check([Step("test:launch", args=["native"])]),
+  )
+  add(
+    smoke,
+    "test-launch",
+    "Run the launch scenarios with the wasm build",
+    Check([Step("test:launch", args=["wasm"])]),
+  )
+  for
+    step in [
+      "Test the installation of the desktop app with the native build", "Test the installation of the desktop app with the wasm build",
+      "Test workspace comment files, path spelling and links", "Test the Git union merge of workspace comments",
+      "Test the conversion of a notes log of v0.9.0", "Test the conversion of a notes log of v0.9.0 with Git merges",
+      "Test rule plan fixture reads, policy file reads and gate evaluation", "Time the list of runs on a repository with 60 branches",
+      "Test the extension host with the real engine", "Test the extensions of a workspace in the server",
+      "Test the structure providers of a workspace in the server", "Test the extension classifiers of a workspace in the server",
+    ] {
+    add(smoke, "test-launch", step, NotRun(moon_test_reason))
+  }
+  add(smoke, "test-extension-kits", "Install mise on Windows", Setup)
+  add(
+    smoke,
+    "test-extension-kits",
+    "Keep the store of Coursier between runs",
+    Setup,
+  )
+  add(
+    smoke,
+    "test-extension-kits",
+    "Test the guest kits and their example modules",
+    Check([Step("test:extension-kits")]),
+  )
+  add(smoke, "check-desktop", "Checkout code", Setup)
+  add(smoke, "check-desktop", "Provide unzip on Windows", Setup)
+  add(smoke, "check-desktop", "Install the pinned MoonBit toolchain", Setup)
+  add(smoke, "check-desktop", "Update the registry", Setup)
+  add(
+    smoke,
+    "check-desktop",
+    "Check the syntax of the C files",
+    NotRun(desktop_reason),
+  )
+  add(
+    smoke,
+    "check-desktop",
+    "Check the types of the desktop app",
+    NotRun(desktop_reason),
+  )
+  // site
+  let site = "site-build.yml"
+  add(site, "build", "Checkout code", Setup)
+  add(site, "build", "Install pinned tools", Setup)
+  add(
+    site,
+    "build",
+    "Build site",
+    Check([Step("build:site", args=["--main", "--tree", "next"])]),
+  )
+  add(
+    site,
+    "build",
+    "Check site",
+    Check([Step("check:site", args=["--tree", "next"])]),
+  )
+  add(site, "build", "Cache Playwright browsers", Setup)
+  add(
+    site,
+    "build",
+    "Test site",
+    Check([Step("test:site", args=["--tree", "next"])]),
+  )
+  add(site, "build", "Assemble the versioned site", NotRun(pages_reason))
+  add(site, "build", "Check the assembled site", NotRun(pages_reason))
+  add(site, "build", "Upload Pages artifact", NotRun(pages_reason))
+  out
+}
+
+///|
+/// The steps of the full level: each check step of the table, in its order.
+fn full_steps(table : Array[Entry]) -> Array[Step] {
+  let out = []
+  for item in table {
+    if item.use_ is Check(steps) {
+      out.append(steps)
+    }
+  }
+  out
+}
+
+///|
+/// The steps of the table that the full level does not run.
+fn not_run_steps(table : Array[Entry]) -> Array[NotRunStep] {
+  table.filter_map(item => {
+    if item.use_ is NotRun(reason) {
+      Some({ workflow: item.workflow, job: item.job, step: item.step, reason, })
+    } else {
+      None
+    }
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Coverage test: the table against the workflows
+// ---------------------------------------------------------------------------
+
+///|
+/// A command line of a workflow step that a local machine or the image already did.
+let setup_lines : Array[String] = ["mise trust", "moon update"]
+
+///|
+/// The logical lines of a `run` value: a line that ends with `\` goes on in the next line, and blank lines and
+/// comments do not count. Each line has single spaces between its words.
+fn logical_lines(run : String) -> Array[String] {
+  let out = []
+  let mut pending = ""
+  for raw in run.split("\n") {
+    let line = raw.trim().to_owned()
+    if line.has_suffix("\\") {
+      pending = pending + line[:line.length() - 1].to_owned() + " "
+      continue
+    }
+    let whole = pending + line
+    pending = ""
+    let words = whole
+      .split(" ")
+      .map(w => w.trim().to_owned())
+      .filter(w => !w.is_empty())
+      .collect()
+    if words.is_empty() || words[0].has_prefix("#") {
+      continue
+    }
+    out.push(words.join(" "))
+  }
+  if pending.trim() != "" {
+    out.push(pending.trim().to_owned())
+  }
+  out
+}
+
+///|
+/// The step of a `mise run` line, or `None` for each other line.
+fn mise_line_step(line : String) -> Step? {
+  let words : Array[String] = line.split(" ").map(w => w.to_owned()).collect()
+  guard words.length() >= 3 && words[0] == "mise" && words[1] == "run" else {
+    return None
+  }
+  let rest = words[3:].to_owned()
+  let args = if !rest.is_empty() && rest[0] == "--" {
+    rest[1:].to_owned()
+  } else {
+    rest
+  }
+  Some(Step(words[2], args~))
+}
+
+///|
+/// The step of the entry that a line runs: `mise run <task> [-- <args>]`, or the `run` value of the task
+/// followed by the arguments.
+fn line_step(
+  line : String,
+  steps : Array[Step],
+  task_runs : Map[String, String],
+) -> Step? {
+  if mise_line_step(line) is Some(step) && steps.contains(step) {
+    return Some(step)
+  }
+  for step in steps {
+    guard task_runs.get(step.task) is Some(run) else { continue }
+    let command = if step.args.is_empty() {
+      run
+    } else {
+      run + " " + step.args.join(" ")
+    }
+    if logical_lines(command) == [line] {
+      return Some(step)
+    }
+  }
+  None
+}
+
+///|
+/// The `run` value of each task of `.config/mise/config.toml` that has a single text as its `run`.
+fn task_runs_of(toml : String) -> Map[String, String] {
+  let out = Map([])
+  let mut current : String? = None
+  for raw in toml.split("\n") {
+    let line = raw.trim().to_owned()
+    if line.has_prefix("[") {
+      current = if line.has_prefix("[tasks.") && line.has_suffix("]") {
+        let name = line[7:line.length() - 1].to_owned()
+        Some(
+          if name.has_prefix("\"") &&
+            name.has_suffix("\"") &&
+            name.length() >= 2 {
+            name[1:name.length() - 1].to_owned()
+          } else {
+            name
+          },
+        )
+      } else {
+        None
+      }
+      continue
+    }
+    guard current is Some(task) &&
+      line.has_prefix("run = \"") &&
+      line.has_suffix("\"") else {
+      continue
+    }
+    out[task] = line[7:line.length() - 1].to_owned()
+  }
+  out
+}
+
+///|
+/// The jobs that a job needs. GitHub accepts one name or a list.
+fn needs_of(job : Map[String, @yaml.Yaml]) -> Array[String] {
+  match job.get("needs") {
+    Some(String(name)) => [name]
+    Some(Array(names)) =>
+      names.filter_map(name => {
+        if name is String(text) {
+          Some(text)
+        } else {
+          None
+        }
+      })
+    _ => []
+  }
+}
+
+///|
+fn text_field(map : Map[String, @yaml.Yaml], key : String) -> String? {
+  if map.get(key) is Some(String(text)) {
+    Some(text)
+  } else {
+    None
+  }
+}
+
+///|
+/// The faults of the coverage table against the workflows. `workflows` maps a file name, such as `ci.yml`, to
+/// its jobs. An empty result means that the table accounts for each step of each job that `ci-ok` needs.
+fn coverage_faults(
+  workflows : Map[String, Map[String, @yaml.Yaml]],
+  task_runs : Map[String, String],
+  table : Array[Entry],
+) -> Array[String] {
+  let faults = []
+  guard workflows.get("ci.yml") is Some(ci) else {
+    return ["ci.yml is not in the workflows"]
+  }
+  guard ci.get("ci-ok") is Some(Map(ci_ok)) else {
+    return ["ci.yml has no job ci-ok"]
+  }
+  let used : Array[Entry] = []
+  for need in needs_of(ci_ok) {
+    guard ci.get(need) is Some(Map(job)) else {
+      faults.push("ci.yml has no job \{need}, which ci-ok needs")
+      continue
+    }
+    let jobs : Array[(String, String, Map[String, @yaml.Yaml])] = match
+      text_field(job, "uses") {
+      Some(uses) if uses.has_prefix("./.github/workflows/") => {
+        let file = uses[20:].to_owned()
+        match workflows.get(file) {
+          Some(called) =>
+            called
+            .to_array()
+            .filter_map(pair => {
+              if pair.1 is Map(map) {
+                Some((file, pair.0, map))
+              } else {
+                None
+              }
+            })
+          None => {
+            faults.push(
+              "ci.yml/\{need} calls \{file}, which is not in the workflows",
+            )
+            []
+          }
+        }
+      }
+      Some(uses) => {
+        faults.push(
+          "ci.yml/\{need} calls the outside workflow \{uses}, which the coverage test cannot read",
+        )
+        []
+      }
+      None => [("ci.yml", need, job)]
+    }
+    for item in jobs {
+      let (file, name, map) = item
+      // A job without a list of steps, such as a job that calls a workflow with `uses:`, has checks that the
+      // table cannot see.
+      guard map.get("steps") is Some(Array(steps)) else {
+        faults.push(
+          "\{file}/\{name} has no list of steps, so the coverage test cannot read its checks",
+        )
+        continue
+      }
+      for raw_step in steps {
+        guard raw_step is Map(step) else { continue }
+        let label = match (text_field(step, "name"), text_field(step, "run")) {
+          (Some(name), _) => name
+          (None, Some(run)) => run
+          (None, None) => text_field(step, "uses").unwrap_or("")
+        }
+        let found = table.search_by(e => {
+          e.workflow == file && e.job == name && e.step == label
+        })
+        guard found is Some(index) else {
+          faults.push(
+            "\{file}/\{name}: the step \"\{label}\" has no entry in the coverage table",
+          )
+          continue
+        }
+        let item = table[index]
+        used.push(item)
+        let run = text_field(step, "run")
+        match (item.use_, run) {
+          (NotRun(_), _) => ()
+          (Check(_), None) =>
+            faults.push(
+              "\{file}/\{name}: the step \"\{label}\" has no run, so it cannot be a check",
+            )
+          (Setup, None) => ()
+          (Setup, Some(run)) =>
+            for line in logical_lines(run) {
+              if !setup_lines.contains(line) {
+                faults.push(
+                  "\{file}/\{name}: the setup step \"\{label}\" has the command \"\{line}\", which is not a setup command",
+                )
+              }
+            }
+          (Check(checks), Some(run)) => {
+            let matched = []
+            for line in logical_lines(run) {
+              if setup_lines.contains(line) {
+                continue
+              }
+              match line_step(line, checks, task_runs) {
+                Some(step) => matched.push(step)
+                None =>
+                  faults.push(
+                    "\{file}/\{name}: the step \"\{label}\" has the command \"\{line}\", which is not a mise step of its entry",
+                  )
+              }
+            }
+            for check in checks {
+              if !matched.contains(check) {
+                faults.push(
+                  "\{file}/\{name}: the entry of \"\{label}\" has \"\{check.command()}\", which the step does not run",
+                )
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  for item in table {
+    if !used.contains(item) {
+      faults.push(
+        "\{item.workflow}/\{item.job}: the entry \"\{item.step}\" has no step in the workflows",
+      )
+    }
+  }
+  faults
+}
+
+///|
+/// The value of `ARG MISE_VERSION=` in a Dockerfile.
+fn dockerfile_mise_version(text : String) -> String? {
+  for raw in text.split("\n") {
+    let line = raw.trim()
+    if line.has_prefix("ARG MISE_VERSION=") {
+      return Some(line[17:].to_owned())
+    }
+  }
+  None
+}
+
+///|
+/// The value of `MISE_VERSION:` in the CI setup action.
+fn action_mise_version(text : String) -> String? {
+  for raw in text.split("\n") {
+    let line = raw.trim()
+    if line.has_prefix("MISE_VERSION:") {
+      return Some(line[13:].trim().to_owned())
+    }
+  }
+  None
+}
+
+///|
+/// The processors of a GitHub Linux runner, which the container gets.
+let container_processors : Int32 = 4
+
+///|
+/// The user of the last `USER` instruction in the final stage of a Dockerfile, as `user` or `user:group`.
+/// Docker reads the name of an instruction in any case, and each `FROM` starts a new stage as `root`.
+/// Without a `USER` instruction in the final stage the container runs as `root`.
+fn dockerfile_user(text : String) -> String {
+  let mut user = "root"
+  for raw in text.split("\n") {
+    let words = words_of(raw.trim().to_owned())
+    match words {
+      [instruction, ..] if instruction.to_upper() == "FROM" => user = "root"
+      [instruction, value, ..] if instruction.to_upper() == "USER" =>
+        user = value
+      _ => ()
+    }
+  }
+  user
+}
+
+///|
+/// Whether a user of a Dockerfile or Compose service, as `user` or `user:group`, is `root` by its name or by its ID.
+fn is_root_user(user : String) -> Bool {
+  let name = match user.find(":") {
+    Some(index) => user[:index].to_owned()
+    None => user
+  }
+  let trimmed = name.trim().to_owned()
+  trimmed == "root" || trimmed == "0" || int_of_text(trimmed) == Some(0)
+}
+
+///|
+/// The faults of the settings of the service `ci-local` in a Compose file against the processes of a runner: an
+/// init process, the processors of a runner, and no override to `root`.
+fn compose_faults(text : String) -> Array[String] {
+  let documents = @yaml.Yaml::load_from_string(text) catch { _ => [] }
+  let service = match documents {
+    [Map({ "services": Map({ "ci-local": Map(service), .. }), .. })] => service
+    _ => return ["the Compose file has no service ci-local"]
+  }
+  let faults = []
+  if !(service.get("init") is Some(Boolean(true))) {
+    faults.push("the service ci-local has no `init: true`")
+  }
+  let cpuset = "0-\{container_processors - 1}"
+  if !(service.get("cpuset") is Some(String(value)) && value == cpuset) {
+    faults.push("the service ci-local has no `cpuset: \"\{cpuset}\"`")
+  }
+  match service.get("user") {
+    None | Some(Null) => ()
+    Some(String(value)) =>
+      if is_root_user(value) {
+        faults.push("the service ci-local overrides user to root (\{value})")
+      }
+    Some(Integer(uid)) =>
+      if uid == 0L {
+        faults.push("the service ci-local overrides user to root (0)")
+      }
+    Some(_) => faults.push("the service ci-local has an invalid user override")
+  }
+  faults
+}
+
+// ---------------------------------------------------------------------------
+// Request
+// ---------------------------------------------------------------------------
+
+///|
+/// The platform of the Linux container.
+#derive(Eq, Debug)
+enum ContainerPlatform {
+  /// The platform that the container runtime selects.
+  RuntimeDefault
+  LinuxAmd64
+  LinuxArm64
+}
+
+///|
+fn ContainerPlatform::parse(text : String) -> ContainerPlatform? {
+  match text {
+    "linux/amd64" => Some(LinuxAmd64)
+    "linux/arm64" => Some(LinuxArm64)
+    _ => None
+  }
+}
+
+///|
+/// The value of `DOCKER_DEFAULT_PLATFORM`, or `None` for the platform of the runtime.
+fn ContainerPlatform::docker_name(self : ContainerPlatform) -> String? {
+  match self {
+    RuntimeDefault => None
+    LinuxAmd64 => Some("linux/amd64")
+    LinuxArm64 => Some("linux/arm64")
+  }
+}
+
+///|
+fn ContainerPlatform::case_name(self : ContainerPlatform) -> String {
+  match self {
+    RuntimeDefault => "RuntimeDefault"
+    LinuxAmd64 => "LinuxAmd64"
+    LinuxArm64 => "LinuxArm64"
+  }
+}
+
+///|
+fn ContainerPlatform::of_case_name(text : String) -> ContainerPlatform? {
+  match text {
+    "RuntimeDefault" => Some(RuntimeDefault)
+    "LinuxAmd64" => Some(LinuxAmd64)
+    "LinuxArm64" => Some(LinuxArm64)
+    _ => None
+  }
+}
+
+///|
+/// The path of the JSON report, as the caller gave it: relative to the working folder or absolute, with `/` or
+/// `\` between its names.
+#derive(Eq, Debug)
+struct ReportPath {
+  text : String
+}
+
+///|
+/// The folder that holds the report, or `None` when the report is in the working folder or in a root, such as
+/// `/` or `C:/`, which exists.
+fn ReportPath::folder(self : ReportPath) -> String? {
+  let text = self.text
+  let end = match (text.rev_find("/"), text.rev_find("\\")) {
+    (Some(a), Some(b)) => if a > b { a } else { b }
+    (Some(a), None) | (None, Some(a)) => a
+    (None, None) => return None
+  }
+  let folder = text[:end].to_owned()
+  if folder.is_empty() || (folder.length() == 2 && folder.has_suffix(":")) {
+    None
+  } else {
+    Some(folder)
+  }
+}
+
+///|
+/// The commit of the report when Git gives no commit of `HEAD`, for example in a tree without Git.
+let unknown_commit : String = "unknown"
+
+///|
+/// What the caller asked for.
+#derive(Eq, Debug)
+enum Request {
+  /// A run on this machine, and with `linux`, also in the container.
+  HostRun(
+    level~ : Level,
+    fail_fast~ : Bool,
+    report~ : ReportPath?,
+    linux~ : ContainerPlatform?,
+  )
+  /// The entry point of the container. It reads the `CI_LOCAL_*` values.
+  InContainer
+}
+
+///|
+/// The arguments are not a request.
+suberror UsageError {
+  UsageError(String)
+}
+
+///|
+/// The value after an option. A value cannot start with `--`.
+fn option_value(option : String, next : String?) -> String raise UsageError {
+  guard next is Some(value) && !value.has_prefix("--") else {
+    raise UsageError("\{option} needs a value")
+  }
+  value
+}
+
+///|
+/// Parses the arguments after the script name.
+fn Request::parse(args : ArrayView[String]) -> Request raise UsageError {
+  let seen : Array[String] = []
+  let mut level = None
+  let mut fail_fast = false
+  let mut report = None
+  let mut linux = false
+  let mut platform = None
+  let mut in_container = false
+  let mut i = 0
+  while i < args.length() {
+    let arg = args[i]
+    if seen.contains(arg) {
+      raise UsageError("\{arg} is given more than one time")
+    }
+    seen.push(arg)
+    let next = if i + 1 < args.length() { Some(args[i + 1]) } else { None }
+    match arg {
+      "--level" => {
+        let text = option_value(arg, next)
+        guard Level::parse(text) is Some(parsed) else {
+          raise UsageError("\{text} is not a level")
+        }
+        level = Some(parsed)
+        i += 2
+      }
+      "--report" => {
+        report = Some(ReportPath::{ text: option_value(arg, next), })
+        i += 2
+      }
+      "--linux-platform" => {
+        let text = option_value(arg, next)
+        guard ContainerPlatform::parse(text) is Some(parsed) else {
+          raise UsageError("\{text} is not a container platform")
+        }
+        platform = Some(parsed)
+        i += 2
+      }
+      "--fail-fast" => {
+        fail_fast = true
+        i += 1
+      }
+      "--linux" => {
+        linux = true
+        i += 1
+      }
+      "--in-container" => {
+        in_container = true
+        i += 1
+      }
+      _ => raise UsageError("\{arg} is not an option")
+    }
+  }
+  if in_container {
+    guard args.length() == 1 else {
+      raise UsageError("--in-container takes no other option")
+    }
+    return InContainer
+  }
+  if platform is Some(_) && !linux {
+    raise UsageError("--linux-platform needs --linux")
+  }
+  HostRun(
+    level=level.unwrap_or(Wave),
+    fail_fast~,
+    report~,
+    linux=if linux { Some(platform.unwrap_or(RuntimeDefault)) } else { None },
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Results and the exit code
+// ---------------------------------------------------------------------------
+
+///|
+#derive(Eq, Debug)
+enum StepResult {
+  Passed
+  Failed(exit_code~ : Int32)
+  NotRun
+}
+
+///|
+fn StepResult::of_exit_code(code : Int32) -> StepResult {
+  if code == 0 {
+    Passed
+  } else {
+    Failed(exit_code=code)
+  }
+}
+
+///|
+#derive(Eq, Debug)
+struct StepRecord {
+  step : Step
+  result : StepResult
+  seconds : Int32
+}
+
+///|
+/// True when the run goes on after these results.
+fn should_run_next(results : Array[StepRecord], fail_fast : Bool) -> Bool {
+  !fail_fast || results.iter().all(r => r.result is Passed)
+}
+
+///|
+/// The results of a level: the records of the steps that ran, then each other step as not run.
+fn complete_results(
+  steps : Array[Step],
+  ran : Array[StepRecord],
+) -> Array[StepRecord] {
+  let out = ran.copy()
+  for step in steps[ran.length():] {
+    out.push({ step, result: NotRun, seconds: 0, })
+  }
+  out
+}
+
+///|
+#derive(Eq, Debug)
+enum Os {
+  Windows
+  Linux
+  MacOS
+}
+
+///|
+fn Os::text(self : Os) -> String {
+  match self {
+    Windows => "Windows"
+    Linux => "Linux"
+    MacOS => "macOS"
+  }
+}
+
+///|
+fn Os::case_name(self : Os) -> String {
+  match self {
+    Windows => "Windows"
+    Linux => "Linux"
+    MacOS => "MacOS"
+  }
+}
+
+///|
+fn Os::of_case_name(text : String) -> Os? {
+  match text {
+    "Windows" => Some(Windows)
+    "Linux" => Some(Linux)
+    "MacOS" => Some(MacOS)
+    _ => None
+  }
+}
+
+///|
+#derive(Eq, Debug)
+enum Arch {
+  X64
+  Arm64
+  Unknown
+}
+
+///|
+fn Arch::text(self : Arch) -> String {
+  match self {
+    X64 => "x64"
+    Arm64 => "arm64"
+    Unknown => "unknown"
+  }
+}
+
+///|
+fn Arch::case_name(self : Arch) -> String {
+  match self {
+    X64 => "X64"
+    Arm64 => "Arm64"
+    Unknown => "Unknown"
+  }
+}
+
+///|
+fn Arch::of_case_name(text : String) -> Arch? {
+  match text {
+    "X64" => Some(X64)
+    "Arm64" => Some(Arm64)
+    "Unknown" => Some(Unknown)
+    _ => None
+  }
+}
+
+///|
+/// The architecture of a value of `uname -m`.
+fn Arch::of_uname(text : String?) -> Arch {
+  match text.map(t => t.trim().to_owned()) {
+    Some("x86_64" | "amd64") => X64
+    Some("aarch64" | "arm64") => Arm64
+    _ => Unknown
+  }
+}
+
+///|
+/// The architecture of a value of `PROCESSOR_ARCHITECTURE`, which is the architecture of the process.
+fn Arch::of_windows_process(text : String?) -> Arch {
+  match text.map(t => t.trim().to_owned()) {
+    Some("AMD64") => X64
+    Some("ARM64") => Arm64
+    _ => Unknown
+  }
+}
+
+///|
+/// The architecture of a value of `PROCESSOR_IDENTIFIER`, which names the processor of the machine.
+fn Arch::of_windows_identifier(text : String?) -> Arch {
+  guard text is Some(id) else { return Unknown }
+  if id.has_prefix("ARMv8") || id.has_prefix("ARM64") {
+    Arm64
+  } else if id.has_prefix("Intel64") ||
+    id.has_prefix("AMD64") ||
+    id.has_prefix("EM64T") {
+    X64
+  } else {
+    Unknown
+  }
+}
+
+///|
+/// The architecture of a value of `sysctl -n hw.optional.arm64` on macOS.
+fn Arch::of_macos_arm64_flag(text : String?) -> Arch {
+  match text.map(t => t.trim().to_owned()) {
+    Some("1") => Arm64
+    Some("0") => X64
+    _ => Unknown
+  }
+}
+
+///|
+/// The values that the script reads to find the platform of a run.
+#derive(Eq, Debug)
+enum PlatformProbe {
+  WindowsProbe(architecture~ : String?, identifier~ : String?)
+  LinuxProbe(uname~ : String?)
+  MacProbe(uname~ : String?, arm64_flag~ : String?)
+}
+
+///|
+/// The system of a run and its two architectures: the architecture of the programs and of the machine. They
+/// differ when the machine emulates the programs.
+#derive(Eq, Debug)
+struct Platform {
+  os : Os
+  program_arch : Arch
+  machine_arch : Arch
+}
+
+///|
+fn Platform::of_probe(probe : PlatformProbe) -> Platform {
+  match probe {
+    WindowsProbe(architecture~, identifier~) =>
+      {
+        os: Windows,
+        program_arch: Arch::of_windows_process(architecture),
+        machine_arch: Arch::of_windows_identifier(identifier),
+      }
+    LinuxProbe(uname~) => {
+      let arch = Arch::of_uname(uname)
+      { os: Linux, program_arch: arch, machine_arch: arch, }
+    }
+    MacProbe(uname~, arm64_flag~) =>
+      {
+        os: MacOS,
+        program_arch: Arch::of_uname(uname),
+        machine_arch: Arch::of_macos_arm64_flag(arm64_flag),
+      }
+  }
+}
+
+///|
+/// Why the container run did not start.
+#derive(Eq, Debug)
+enum UnavailableReason {
+  NoDockerCommand
+  NoCompose
+  EngineNotAnswering(String)
+  NotLinuxEngine(String)
+  /// The engine has fewer processors than the container needs. `None` when `docker info` gave no number.
+  TooFewProcessors(Int32?)
+  ProbeTimedOut(String)
+}
+
+///|
+fn UnavailableReason::text(self : UnavailableReason) -> String {
+  match self {
+    NoDockerCommand => "docker is not on the path"
+    NoCompose =>
+      "Docker Compose v2 is not installed (docker compose version failed)"
+    EngineNotAnswering(message) =>
+      "the container engine does not answer: \{message}"
+    NotLinuxEngine(os_type) =>
+      "the container engine runs \{os_type} containers, not Linux containers"
+    TooFewProcessors(Some(count)) =>
+      "the container engine has \{count} processors, and the container needs \{container_processors}, as a GitHub runner has"
+    TooFewProcessors(None) =>
+      "the container engine gave no number of processors, and the container needs \{container_processors}"
+    ProbeTimedOut(probe) => "the probe `\{probe}` did not end in its time limit"
+  }
+}
+
+///|
+#derive(Eq, Debug)
+enum Place {
+  Native
+  Container(ContainerPlatform)
+}
+
+///|
+#derive(Eq, Debug)
+enum RunOutcome {
+  Completed(Platform, Array[StepRecord])
+  Unavailable(UnavailableReason)
+  /// The container runtime started, but the container wrote no report.
+  SetupFailed(exit_code~ : Int32)
+}
+
+///|
+#derive(Eq, Debug)
+struct Run {
+  place : Place
+  outcome : RunOutcome
+}
+
+///|
+/// 0 when each step of each completed run passed and no container failed in its setup, else 1.
+fn exit_code_of(runs : Array[Run]) -> Int32 {
+  for run in runs {
+    match run.outcome {
+      Completed(_, steps) =>
+        if !steps.iter().all(s => s.result is Passed) {
+          return 1
+        }
+      Unavailable(_) => ()
+      SetupFailed(..) => return 1
+    }
+  }
+  0
+}
+
+// ---------------------------------------------------------------------------
+// Report
+// ---------------------------------------------------------------------------
+
+///|
+#derive(Eq, Debug)
+struct Report {
+  commit : String
+  local_changes : Bool
+  level : Level
+  runs : Array[Run]
+  not_run : Array[NotRunStep]
+}
+
+///|
+fn result_text(steps : Array[StepRecord]) -> String {
+  if steps.iter().all(s => s.result is Passed) {
+    "passed"
+  } else {
+    "failed"
+  }
+}
+
+///|
+fn ContainerPlatform::text(self : ContainerPlatform) -> String {
+  match self {
+    RuntimeDefault => "default platform"
+    LinuxAmd64 => "linux/amd64"
+    LinuxArm64 => "linux/arm64"
+  }
+}
+
+///|
+/// The text report: short lines that fit into the body of a commit and into an issue comment.
+fn Report::text(self : Report) -> String {
+  let lines = []
+  let short = if self.commit.length() > 12 {
+    self.commit[:12].to_owned()
+  } else {
+    self.commit
+  }
+  let tree = if self.local_changes {
+    "working tree has local changes"
+  } else {
+    "working tree clean"
+  }
+  lines.push("ci:local \{self.level.name()}  commit \{short}  \{tree}")
+  for run in self.runs {
+    let place = match run.place {
+      Native => "run native"
+      Container(platform) => "run container \{platform.text()}"
+    }
+    match run.outcome {
+      Completed(platform, steps) => {
+        lines.push(
+          "\{place}  \{platform.os.text()}  programs \{platform.program_arch.text()}  machine \{platform.machine_arch.text()}  \{result_text(steps)}",
+        )
+        if run.place is Container(_) && self.local_changes {
+          lines.push(
+            "  the container tested only the commit, not the local changes",
+          )
+        }
+        for record in steps {
+          let result = match record.result {
+            Passed => "passed"
+            Failed(exit_code~) => "failed (exit code \{exit_code})"
+            NotRun => "not run"
+          }
+          let time = if record.result is NotRun {
+            ""
+          } else {
+            "  \{record.seconds} s"
+          }
+          lines.push("  \{result}  \{record.step.command()}\{time}")
+        }
+      }
+      Unavailable(reason) =>
+        lines.push("\{place}  unavailable: \{reason.text()}")
+      SetupFailed(exit_code~) =>
+        lines.push(
+          "\{place}  setup failed: docker compose exited with code \{exit_code} and the container wrote no report",
+        )
+    }
+  }
+  if !self.not_run.is_empty() {
+    let groups : Array[(String, String, Int32)] = []
+    for item in self.not_run {
+      let key = "\{item.workflow} \{item.job}"
+      match groups.search_by(g => g.0 == key && g.1 == item.reason) {
+        Some(index) => groups[index] = (key, item.reason, groups[index].2 + 1)
+        None => groups.push((key, item.reason, 1))
+      }
+    }
+    for group in groups {
+      let count = if group.2 == 1 { "1 step" } else { "\{group.2} steps" }
+      lines.push("not run  \{group.0} (\{count}): \{group.1}")
+    }
+    lines.push("ci-ok stays the gate of a merge.")
+  }
+  let result = if exit_code_of(self.runs) == 0 { "passed" } else { "failed" }
+  lines.push("result \{result}")
+  lines.join("\n") + "\n"
+}
+
+///|
+/// The format version of the JSON report.
+let report_format : Int32 = 1
+
+///|
+fn step_to_json(record : StepRecord) -> Json {
+  let result = match record.result {
+    Passed => Json::string("Passed")
+    NotRun => Json::string("NotRun")
+    Failed(exit_code~) =>
+      Json::object({
+        "Failed": Json::object({
+          "exit_code": Json::number(exit_code.to_double()),
+        }),
+      })
+  }
+  Json::object({
+    "task": Json::string(record.step.task),
+    "args": Json::array(record.step.args.map(Json::string)),
+    "result": result,
+    "seconds": Json::number(record.seconds.to_double()),
+  })
+}
+
+///|
+fn reason_to_json(reason : UnavailableReason) -> Json {
+  match reason {
+    NoDockerCommand => Json::string("NoDockerCommand")
+    NoCompose => Json::string("NoCompose")
+    EngineNotAnswering(message) =>
+      Json::object({
+        "EngineNotAnswering": Json::object({ "message": Json::string(message) }),
+      })
+    NotLinuxEngine(os_type) =>
+      Json::object({
+        "NotLinuxEngine": Json::object({ "os_type": Json::string(os_type) }),
+      })
+    TooFewProcessors(count) =>
+      Json::object({
+        "TooFewProcessors": Json::object(
+          match count {
+            Some(n) => { "processors": Json::number(n.to_double()) }
+            None => {}
+          },
+        ),
+      })
+    ProbeTimedOut(probe) =>
+      Json::object({
+        "ProbeTimedOut": Json::object({ "probe": Json::string(probe) }),
+      })
+  }
+}
+
+///|
+fn run_to_json(run : Run) -> Json {
+  let place = match run.place {
+    Native => Json::string("Native")
+    Container(platform) =>
+      Json::object({
+        "Container": Json::object({
+          "platform": Json::string(platform.case_name()),
+        }),
+      })
+  }
+  let outcome = match run.outcome {
+    Completed(platform, steps) =>
+      Json::object({
+        "Completed": Json::object({
+          "os": Json::string(platform.os.case_name()),
+          "program_arch": Json::string(platform.program_arch.case_name()),
+          "machine_arch": Json::string(platform.machine_arch.case_name()),
+          "steps": Json::array(steps.map(step_to_json)),
+        }),
+      })
+    Unavailable(reason) =>
+      Json::object({
+        "Unavailable": Json::object({ "reason": reason_to_json(reason) }),
+      })
+    SetupFailed(exit_code~) =>
+      Json::object({
+        "SetupFailed": Json::object({
+          "exit_code": Json::number(exit_code.to_double()),
+        }),
+      })
+  }
+  Json::object({ "place": place, "outcome": outcome })
+}
+
+///|
+/// The JSON form of the report: the wire format of `--report` and of the report of the container.
+fn Report::to_json(self : Report) -> Json {
+  Json::object({
+    "format": Json::number(report_format.to_double()),
+    "commit": Json::string(self.commit),
+    "local_changes": Json::boolean(self.local_changes),
+    "level": Json::string(self.level.case_name()),
+    "runs": Json::array(self.runs.map(run_to_json)),
+    "not_run": Json::array(
+      self.not_run.map(item => {
+        Json::object({
+          "workflow": Json::string(item.workflow),
+          "job": Json::string(item.job),
+          "step": Json::string(item.step),
+          "reason": Json::string(item.reason),
+        })
+      }),
+    ),
+  })
+}
+
+///|
+/// The JSON text is not a report of the format of this script.
+suberror DecodeError {
+  DecodeError(String)
+}
+
+///|
+fn field(map : Map[String, Json], key : String) -> Json raise DecodeError {
+  guard map.get(key) is Some(value) else {
+    raise DecodeError("the field \{key} is missing")
+  }
+  value
+}
+
+///|
+fn text_of(json : Json, what : String) -> String raise DecodeError {
+  guard json is String(text) else { raise DecodeError("\{what} is not a text") }
+  text
+}
+
+///|
+fn int_of(json : Json, what : String) -> Int32 raise DecodeError {
+  guard json is Number(value, ..) else {
+    raise DecodeError("\{what} is not a number")
+  }
+  value.to_int()
+}
+
+///|
+fn object_of(json : Json, what : String) -> Map[String, Json] raise DecodeError {
+  guard json is Object(map) else {
+    raise DecodeError("\{what} is not an object")
+  }
+  map
+}
+
+///|
+fn array_of(json : Json, what : String) -> Array[Json] raise DecodeError {
+  guard json is Array(items) else { raise DecodeError("\{what} is not a list") }
+  items
+}
+
+///|
+/// The case name and the payload of a union value: a text for a case without a payload, or an object with one key.
+fn case_of(
+  json : Json,
+  what : String,
+) -> (String, Map[String, Json]) raise DecodeError {
+  match json {
+    String(name) => (name, Map([]))
+    Object(map) if map.length() == 1 => {
+      let (name, payload) = map.to_array()[0]
+      (name, object_of(payload, "the payload of \{name}"))
+    }
+    _ => raise DecodeError("\{what} is not a union case")
+  }
+}
+
+///|
+fn step_of_json(json : Json) -> StepRecord raise DecodeError {
+  let map = object_of(json, "a step")
+  let args = array_of(field(map, "args"), "args").map(a => {
+    text_of(a, "an argument")
+  })
+  let result = match case_of(field(map, "result"), "result") {
+    ("Passed", _) => Passed
+    ("NotRun", _) => NotRun
+    ("Failed", payload) =>
+      Failed(exit_code=int_of(field(payload, "exit_code"), "exit_code"))
+    (name, _) => raise DecodeError("\{name} is not a step result")
+  }
+  {
+    step: Step(text_of(field(map, "task"), "task"), args~),
+    result,
+    seconds: int_of(field(map, "seconds"), "seconds"),
+  }
+}
+
+///|
+fn reason_of_json(json : Json) -> UnavailableReason raise DecodeError {
+  match case_of(json, "reason") {
+    ("NoDockerCommand", _) => NoDockerCommand
+    ("NoCompose", _) => NoCompose
+    ("EngineNotAnswering", payload) =>
+      EngineNotAnswering(text_of(field(payload, "message"), "message"))
+    ("NotLinuxEngine", payload) =>
+      NotLinuxEngine(text_of(field(payload, "os_type"), "os_type"))
+    ("TooFewProcessors", payload) =>
+      TooFewProcessors(
+        match payload.get("processors") {
+          Some(count) => Some(int_of(count, "processors"))
+          None => None
+        },
+      )
+    ("ProbeTimedOut", payload) =>
+      ProbeTimedOut(text_of(field(payload, "probe"), "probe"))
+    (name, _) => raise DecodeError("\{name} is not a reason")
+  }
+}
+
+///|
+fn arch_of_json(json : Json, what : String) -> Arch raise DecodeError {
+  let text = text_of(json, what)
+  guard Arch::of_case_name(text) is Some(arch) else {
+    raise DecodeError("\{text} is not an architecture")
+  }
+  arch
+}
+
+///|
+fn run_of_json(json : Json) -> Run raise DecodeError {
+  let map = object_of(json, "a run")
+  let place = match case_of(field(map, "place"), "place") {
+    ("Native", _) => Native
+    ("Container", payload) => {
+      let text = text_of(field(payload, "platform"), "platform")
+      guard ContainerPlatform::of_case_name(text) is Some(platform) else {
+        raise DecodeError("\{text} is not a container platform")
+      }
+      Container(platform)
+    }
+    (name, _) => raise DecodeError("\{name} is not a place")
+  }
+  let outcome = match case_of(field(map, "outcome"), "outcome") {
+    ("Completed", payload) => {
+      let os_text = text_of(field(payload, "os"), "os")
+      guard Os::of_case_name(os_text) is Some(os) else {
+        raise DecodeError("\{os_text} is not a system")
+      }
+      let platform = {
+        os,
+        program_arch: arch_of_json(
+          field(payload, "program_arch"),
+          "program_arch",
+        ),
+        machine_arch: arch_of_json(
+          field(payload, "machine_arch"),
+          "machine_arch",
+        ),
+      }
+      Completed(
+        platform,
+        array_of(field(payload, "steps"), "steps").map(step_of_json),
+      )
+    }
+    ("Unavailable", payload) =>
+      Unavailable(reason_of_json(field(payload, "reason")))
+    ("SetupFailed", payload) =>
+      SetupFailed(exit_code=int_of(field(payload, "exit_code"), "exit_code"))
+    (name, _) => raise DecodeError("\{name} is not a run outcome")
+  }
+  { place, outcome, }
+}
+
+///|
+/// Reads the JSON form of a report.
+fn Report::of_json(json : Json) -> Report raise DecodeError {
+  let map = object_of(json, "the report")
+  let format = int_of(field(map, "format"), "format")
+  guard format == report_format else {
+    raise DecodeError(
+      "the report has the format \{format}, not \{report_format}",
+    )
+  }
+  let level_text = text_of(field(map, "level"), "level")
+  guard Level::of_case_name(level_text) is Some(level) else {
+    raise DecodeError("\{level_text} is not a level")
+  }
+  let local_changes = match field(map, "local_changes") {
+    True => true
+    False => false
+    _ => raise DecodeError("local_changes is not true or false")
+  }
+  {
+    commit: text_of(field(map, "commit"), "commit"),
+    local_changes,
+    level,
+    runs: array_of(field(map, "runs"), "runs").map(run_of_json),
+    not_run: array_of(field(map, "not_run"), "not_run").map(item => {
+      let fields = object_of(item, "a step that did not run")
+      {
+        workflow: text_of(field(fields, "workflow"), "workflow"),
+        job: text_of(field(fields, "job"), "job"),
+        step: text_of(field(fields, "step"), "step"),
+        reason: text_of(field(fields, "reason"), "reason"),
+      }
+    }),
+  }
+}
+
+///|
+/// The run of the container, from the report that the container wrote. The container sees only itself, so the
+/// machine architecture comes from the host.
+fn container_run(
+  inner : Report,
+  platform : ContainerPlatform,
+  host_machine : Arch,
+) -> Run raise DecodeError {
+  guard inner.runs is [{ outcome: Completed(found, steps), .. }, ..] else {
+    raise DecodeError("the report of the container has no completed run")
+  }
+  {
+    place: Container(platform),
+    outcome: Completed({ ..found, machine_arch: host_machine, }, steps),
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Programs and the environment
+// ---------------------------------------------------------------------------
+
+///|
+/// The programs that this script starts. The list is closed: a new program needs a change here and in the
+/// scenario that lists them.
+#derive(Eq, Debug)
+enum Program {
+  Mise
+  Git
+  Docker
+  Uname
+  Sysctl
+}
+
+///|
+fn Program::name(self : Program) -> String {
+  match self {
+    Mise => "mise"
+    Git => "git"
+    Docker => "docker"
+    Uname => "uname"
+    Sysctl => "sysctl"
+  }
+}
+
+///|
+let all_programs : Array[Program] = [Mise, Git, Docker, Uname, Sysctl]
+
+///|
+/// The environment without the variables that select a Git repository. A Git hook exports them, and they would
+/// send each Git call of a step to the repository of the hook.
+fn without_names(
+  env : Map[String, String],
+  names : Array[String],
+) -> Map[String, String] {
+  let out = Map([])
+  for key, value in env {
+    if !names.contains(key) {
+      out[key] = value
+    }
+  }
+  out
+}
+
+///|
+/// The names of `git rev-parse --local-env-vars`, one on each line.
+fn git_local_names(output : String) -> Array[String] {
+  output
+  .split("\n")
+  .map(line => line.trim().to_owned())
+  .filter(line => !line.is_empty())
+  .collect()
+}
+
+///|
+/// The result of a program whose output the script collects.
+#derive(Eq, Debug)
+enum Probed {
+  Finished(code~ : Int32, stdout~ : String, stderr~ : String)
+  /// The program did not start, for example because it is not on the path.
+  NotStarted(String)
+  TimedOut
+}
+
+///|
+/// Runs a program without a console window and collects its output, inside a time limit.
+async fn probe(
+  program : String,
+  args : Array[String],
+  env : Map[String, String],
+  limit_ms : Int32,
+  cwd? : String,
+) -> Probed {
+  let result = @async.with_timeout_opt(limit_ms, async fn() {
+    try {
+      let (code, out, err) = match cwd {
+        Some(dir) =>
+          @process.collect_output(
+            program,
+            args,
+            inherit_env=false,
+            extra_env=env,
+            cwd=dir,
+            no_console_window=true,
+          )
+        None =>
+          @process.collect_output(
+            program,
+            args,
+            inherit_env=false,
+            extra_env=env,
+            no_console_window=true,
+          )
+      }
+      Finished(code~, stdout=out.text(), stderr=err.text())
+    } catch {
+      error => NotStarted("\{error}")
+    }
+  })
+  result.unwrap_or(TimedOut)
+}
+
+///|
+/// The output of a program that ended with code 0, or `None`.
+async fn output_of(
+  program : Program,
+  args : Array[String],
+  env : Map[String, String],
+) -> String? {
+  match probe(program.name(), args, env, 60000) {
+    Finished(code=0, stdout~, ..) => Some(stdout.trim().to_owned())
+    _ => None
+  }
+}
+
+///|
+/// The environment of this process without the Git variables of a hook, or the reason that Git did not give
+/// their names. Without the names, a Git variable of a hook can reach the steps, so the caller stops.
+async fn clean_environment() -> Result[Map[String, String], String] {
+  let env = @env.get_env_vars()
+  let command = "git rev-parse --local-env-vars"
+  match probe(Git.name(), ["rev-parse", "--local-env-vars"], env, 60000) {
+    Finished(code=0, stdout~, ..) => {
+      let names = git_local_names(stdout)
+      if names.is_empty() {
+        Err("\{command} gave no names")
+      } else {
+        Ok(without_names(env, names))
+      }
+    }
+    Finished(code~, stderr~, ..) =>
+      Err("\{command} exited with code \{code}: \{stderr.trim()}")
+    NotStarted(error) => Err("git did not start: \{error}")
+    TimedOut => Err("\{command} did not end in 60 seconds")
+  }
+}
+
+///|
+/// The platform of this machine.
+async fn machine_platform(env : Map[String, String]) -> Platform {
+  let probe_values = match @async.platform {
+    Windows =>
+      WindowsProbe(
+        architecture=env.get("PROCESSOR_ARCHITECTURE"),
+        identifier=env.get("PROCESSOR_IDENTIFIER"),
+      )
+    Linux => LinuxProbe(uname=output_of(Uname, ["-m"], env))
+    MacOS =>
+      MacProbe(
+        uname=output_of(Uname, ["-m"], env),
+        arm64_flag=output_of(Sysctl, ["-n", "hw.optional.arm64"], env),
+      )
+  }
+  Platform::of_probe(probe_values)
+}
+
+// ---------------------------------------------------------------------------
+// Native run
+// ---------------------------------------------------------------------------
+
+///|
+/// Runs each step of a level with `mise run`, with the console of this script.
+async fn run_steps(
+  steps : Array[Step],
+  fail_fast : Bool,
+  env : Map[String, String],
+  cwd? : String,
+) -> Array[StepRecord] {
+  let ran = []
+  for step in steps {
+    if !should_run_next(ran, fail_fast) {
+      break
+    }
+    println("")
+    println("=== \{step.command()} ===")
+    let start = @async.now()
+    let code = try {
+      match cwd {
+        Some(dir) =>
+          @process.run(
+            Mise.name(),
+            step.mise_args(),
+            inherit_env=false,
+            extra_env=env,
+            cwd=dir,
+            stdout=@stdio.stdout,
+            stderr=@stdio.stderr,
+            no_console_window=true,
+          )
+        None =>
+          @process.run(
+            Mise.name(),
+            step.mise_args(),
+            inherit_env=false,
+            extra_env=env,
+            stdout=@stdio.stdout,
+            stderr=@stdio.stderr,
+            no_console_window=true,
+          )
+      }
+    } catch {
+      error => {
+        eprintln("❌ mise did not start: \{error}")
+        -1
+      }
+    }
+    let seconds = ((@async.now() - start) / 1000L).to_int()
+    ran.push({ step, result: StepResult::of_exit_code(code), seconds, })
+  }
+  complete_results(steps, ran)
+}
+
+// ---------------------------------------------------------------------------
+// Container run
+// ---------------------------------------------------------------------------
+
+///|
+/// The time limit of each probe of the container runtime.
+let probe_limit_ms : Int32 = 60000
+
+///|
+/// The result of the three probes of the runtime, in their order. The first failure decides.
+fn runtime_reason(
+  version : Probed,
+  compose : Probed,
+  info : Probed,
+) -> UnavailableReason? {
+  match version {
+    NotStarted(_) => return Some(NoDockerCommand)
+    TimedOut => return Some(ProbeTimedOut("docker version"))
+    Finished(code~, ..) if code != 0 => return Some(NoDockerCommand)
+    Finished(..) => ()
+  }
+  match compose {
+    TimedOut => return Some(ProbeTimedOut("docker compose version"))
+    NotStarted(_) => return Some(NoCompose)
+    Finished(code~, ..) if code != 0 => return Some(NoCompose)
+    Finished(..) => ()
+  }
+  match info {
+    TimedOut => Some(ProbeTimedOut("docker info"))
+    NotStarted(message) => Some(EngineNotAnswering(message))
+    Finished(code~, stdout~, stderr~) =>
+      if code != 0 {
+        Some(
+          EngineNotAnswering(
+            if stderr.trim() == "" {
+              stdout.trim().to_owned()
+            } else {
+              stderr.trim().to_owned()
+            },
+          ),
+        )
+      } else {
+        // `docker info --format "{{.OSType}} {{.NCPU}}"`, such as `linux 12`.
+        let words = words_of(stdout.trim().to_owned())
+        let os_type = words.get(0).unwrap_or("")
+        let count = words.get(1).bind(int_of_text)
+        if os_type != "linux" {
+          Some(NotLinuxEngine(os_type))
+        } else if count is Some(n) && n >= container_processors {
+          None
+        } else {
+          Some(TooFewProcessors(count))
+        }
+      }
+  }
+}
+
+///|
+/// Probes the container runtime with the program `docker`. A test gives a different program name.
+async fn probe_runtime(
+  docker : String,
+  env : Map[String, String],
+  limit_ms : Int32,
+) -> UnavailableReason? {
+  let version = probe(
+    docker,
+    ["version", "--format", "{{.Client.Version}}"],
+    env,
+    limit_ms,
+  )
+  if version is (NotStarted(_) | TimedOut) {
+    return runtime_reason(version, TimedOut, TimedOut)
+  }
+  let compose = probe(docker, ["compose", "version"], env, limit_ms)
+  let info = if compose is Finished(code=0, ..) {
+    probe(docker, ["info", "--format", "{{.OSType}} {{.NCPU}}"], env, limit_ms)
+  } else {
+    TimedOut
+  }
+  runtime_reason(version, compose, info)
+}
+
+///|
+/// The folder of the report folders of the container runs, from the root of the repository.
+let report_parent : String = "_build/ci-local"
+
+///|
+/// The rights of the report folders on a host.
+#derive(Eq, Debug)
+struct ReportModes {
+  /// `_build/ci-local`, and the run folder after the container exits: only the user of the host (`700`).
+  parent : Int32
+  /// The folder of one run while the container runs: world-writable with the sticky bit (`1777`),
+  /// because the user `runner` of the container (UID 1001) writes the report.
+  folder : Int32
+}
+
+///|
+/// The rights of the report folders on a host with the system `os`, or `None` when the host keeps the rights of
+/// the system. On Linux and macOS a bind mount keeps the owner and the rights of a folder, so while the container
+/// runs the folder of the run gets mode `1777` (sticky bit) and its parent stays `700`; after the container exits
+/// the folder is tightened back to `700` (or removed if empty). Docker Desktop on Windows gives the container
+/// each right on a bind mount.
+fn report_modes(os : Os) -> ReportModes? {
+  match os {
+    Windows => None
+    Linux | MacOS => Some({ parent: 0o700, folder: 0o1777, })
+  }
+}
+
+///|
+/// The path of the Compose file of the container, from the root of the repository.
+let compose_file : String = ".config/ci-local/compose.yaml"
+
+///|
+/// The arguments of `docker` and the values of the environment for the container run.
+fn compose_call(
+  platform : ContainerPlatform,
+  git_dir : String,
+  report_dir : String,
+  commit : String,
+  level : Level,
+  fail_fast : Bool,
+  github_token : String,
+) -> (Array[String], Map[String, String]) {
+  let env = {
+    "CI_LOCAL_GIT_DIR": git_dir,
+    "CI_LOCAL_REPORT_DIR": report_dir,
+    "CI_LOCAL_COMMIT": commit,
+    "CI_LOCAL_LEVEL": level.name(),
+    "CI_LOCAL_FAIL_FAST": if fail_fast {
+      "true"
+    } else {
+      "false"
+    },
+    "GITHUB_TOKEN": github_token,
+  }
+  if platform.docker_name() is Some(name) {
+    env["DOCKER_DEFAULT_PLATFORM"] = name
+  }
+  (["compose", "-f", compose_file, "run", "--rm", "--build", "ci-local"], env)
+}
+
+///|
+/// The global Git configuration for one command of the container mode.
+#derive(Eq, Debug)
+enum ContainerGitConfig {
+  /// `/dev/null`, so no global Git configuration reaches the command.
+  Isolated
+  /// The temporary file in `$HOME` that marks `/source.git` as safe for `git clone`.
+  SafeSource
+}
+
+///|
+/// The `GIT_CONFIG_GLOBAL` path for this configuration choice.
+fn ContainerGitConfig::path(
+  self : ContainerGitConfig,
+  home : String,
+) -> String {
+  match self {
+    Isolated => "/dev/null"
+    SafeSource => container_git_config(home)
+  }
+}
+
+///|
+/// One command of the container mode.
+#derive(Eq, Debug)
+struct ContainerCommand {
+  program : Program
+  args : Array[String]
+  cwd : String
+  git_config : ContainerGitConfig
+}
+
+///|
+/// The folder of the clone in the container.
+let container_work : String = "/work"
+
+///|
+/// The commands of the container mode, in their order. The last one is the run of the level.
+fn container_commands(
+  commit : String,
+  level : Level,
+  fail_fast : Bool,
+) -> Array[ContainerCommand] {
+  let run_args = ["run", "ci:local", "--", "--level", level.name()]
+  if fail_fast {
+    run_args.push("--fail-fast")
+  }
+  run_args.append(["--report", "/report/linux.json"])
+  [
+    {
+      program: Git,
+      args: [
+        "clone", "--no-checkout", "--no-hardlinks", "/source.git", container_work,
+      ],
+      cwd: "/",
+      git_config: SafeSource,
+    },
+    {
+      program: Git,
+      args: ["checkout", "--detach", commit],
+      cwd: container_work,
+      git_config: Isolated,
+    },
+    {
+      program: Mise,
+      args: ["trust"],
+      cwd: container_work,
+      git_config: Isolated,
+    },
+    {
+      program: Mise,
+      args: run_args,
+      cwd: container_work,
+      git_config: Isolated,
+    },
+  ]
+}
+
+///|
+/// The global Git configuration of the container mode, in the home folder of the container user, and its text.
+/// `/source.git` belongs to another user than `runner`, so Git needs it as a safe folder for `git clone`.
+/// `git -c safe.directory=...` is not enough: the `upload-pack` of a clone from a local path does not read it.
+fn container_git_config(home : String) -> String {
+  "\{home}/.ci-local.gitconfig"
+}
+
+///|
+let container_git_config_text : String = "[safe]\n\tdirectory = /source.git\n"
+
+///|
+/// The environment of one command of the container mode: system Git config disabled, and global Git config set
+/// according to the command's `git_config` choice.
+fn container_command_env(
+  env : Map[String, String],
+  command : ContainerCommand,
+  home : String,
+) -> Map[String, String] {
+  let out = env.copy()
+  out["GIT_CONFIG_NOSYSTEM"] = "1"
+  out["GIT_CONFIG_GLOBAL"] = command.git_config.path(home)
+  out
+}
+
+///|
+/// The container mode: clone the commit and run the level in the clone. Its exit code is the exit code of the run.
+async fn in_container(env : Map[String, String]) -> Int32 {
+  guard env.get("CI_LOCAL_COMMIT") is Some(commit) && commit != "" else {
+    eprintln("❌ CI_LOCAL_COMMIT is not set")
+    return 2
+  }
+  guard env.get("CI_LOCAL_LEVEL").bind(Level::parse) is Some(level) else {
+    eprintln("❌ CI_LOCAL_LEVEL is not a level")
+    return 2
+  }
+  let fail_fast = env.get("CI_LOCAL_FAIL_FAST") == Some("true")
+  guard env.get("HOME") is Some(home) && home != "" else {
+    eprintln("❌ HOME is not set")
+    return 2
+  }
+  let git_config = container_git_config(home)
+  for command in container_commands(commit, level, fail_fast) {
+    let code = if command.git_config is SafeSource {
+      @fs.write_file(git_config, container_git_config_text) catch {
+        error => {
+          eprintln("❌ \{git_config} cannot be written: \{error}")
+          return 1
+        }
+      }
+      println("=== \{command.program.name()} \{command.args.join(" ")} ===")
+      let run_result = try {
+        Ok(
+          @process.run(
+            command.program.name(),
+            command.args,
+            inherit_env=false,
+            extra_env=container_command_env(env, command, home),
+            cwd=command.cwd,
+            stdout=@stdio.stdout,
+            stderr=@stdio.stderr,
+            no_console_window=true,
+          ),
+        )
+      } catch {
+        error => Err(error)
+      }
+      let remove_err = try {
+        @fs.remove(git_config, allow_missing=true)
+        None
+      } catch {
+        error => Some(error)
+      }
+      match run_result {
+        Ok(exit_code) =>
+          match remove_err {
+            Some(error) => {
+              eprintln("❌ \{git_config} cannot be removed: \{error}")
+              return if exit_code != 0 { exit_code } else { 1 }
+            }
+            None => exit_code
+          }
+        Err(error) => raise error
+      }
+    } else {
+      println("=== \{command.program.name()} \{command.args.join(" ")} ===")
+      @process.run(
+        command.program.name(),
+        command.args,
+        inherit_env=false,
+        extra_env=container_command_env(env, command, home),
+        cwd=command.cwd,
+        stdout=@stdio.stdout,
+        stderr=@stdio.stderr,
+        no_console_window=true,
+      )
+    }
+    if code != 0 {
+      return code
+    }
+  }
+  0
+}
+
+///|
+/// The Linux run in the container.
+async fn linux_run(
+  platform : ContainerPlatform,
+  level : Level,
+  fail_fast : Bool,
+  commit : String,
+  host : Platform,
+  env : Map[String, String],
+) -> Run {
+  let host_machine = host.machine_arch
+  let place = Container(platform)
+  if probe_runtime(Docker.name(), env, probe_limit_ms) is Some(reason) {
+    return { place, outcome: Unavailable(reason), }
+  }
+  guard output_of(
+      Git,
+      ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+      env,
+    )
+    is Some(git_dir) else {
+    eprintln("❌ git did not give the Git directory of the repository")
+    return { place, outcome: SetupFailed(exit_code=1), }
+  }
+  let modes = report_modes(host.os)
+  let folder = "\{report_parent}/\{@async.now()}"
+  let report_dir = try {
+    @fs.mkdir(folder, recursive=true, allow_exist=true)
+    if modes is Some(modes) {
+      @fs.chmod(report_parent, modes.parent)
+      @fs.chmod(folder, modes.folder)
+    }
+    @fs.realpath(folder)
+  } catch {
+    error => {
+      if modes is Some(modes) {
+        @fs.chmod(folder, modes.parent) catch {
+          _ => ()
+        }
+      }
+      @fs.rmdir(folder) catch {
+        _ => ()
+      }
+      eprintln("❌ The report folder \{folder} cannot be made: \{error}")
+      return { place, outcome: SetupFailed(exit_code=1), }
+    }
+  }
+  defer (@async.protect_from_cancel(() => {
+    if modes is Some(modes) {
+      @fs.chmod(report_dir, modes.parent) catch {
+        _ => ()
+      }
+    }
+    @fs.rmdir(report_dir) catch {
+      _ => ()
+    }
+  }) catch {
+    _ => ()
+  })
+  let (args, values) = compose_call(
+    platform,
+    git_dir,
+    report_dir,
+    commit,
+    level,
+    fail_fast,
+    env.get("GITHUB_TOKEN").unwrap_or(""),
+  )
+  let compose_env = env.copy()
+  for key, value in values {
+    compose_env[key] = value
+  }
+  println("")
+  println("=== docker \{args.join(" ")} ===")
+  let code = @process.run(
+    Docker.name(),
+    args,
+    inherit_env=false,
+    extra_env=compose_env,
+    stdout=@stdio.stdout,
+    stderr=@stdio.stderr,
+    no_console_window=true,
+  ) catch {
+    error => {
+      eprintln("❌ docker did not start: \{error}")
+      -1
+    }
+  }
+  let file = "\{report_dir}/linux.json"
+  let run = try {
+    let inner = Report::of_json(@json.parse(@fs.read_file(file).text()))
+    container_run(inner, platform, host_machine)
+  } catch {
+    error => {
+      eprintln(
+        "❌ The container wrote no report that this script can read: \{error}",
+      )
+      {
+        place,
+        outcome: SetupFailed(exit_code=if code == 0 { 1 } else { code }),
+      }
+    }
+  }
+  run
+}
+
+// ---------------------------------------------------------------------------
+// Main
+// ---------------------------------------------------------------------------
+
+///|
+/// Writes the JSON report, with the folders of its path.
+async fn write_report(path : ReportPath, report : Report) -> Unit {
+  if path.folder() is Some(folder) {
+    @fs.mkdir(folder, recursive=true, allow_exist=true)
+  }
+  @fs.write_file(path.text, report.to_json().stringify(indent=2) + "\n")
+}
+
+///|
+async fn main {
+  let request = Request::parse(@env.args()[1:]) catch {
+    UsageError(message) => {
+      eprintln("❌ \{message}")
+      eprintln(usage)
+      ExitCode::Usage.exit()
+      return
+    }
+  }
+  let env = match clean_environment() {
+    Ok(env) => env
+    Err(message) => {
+      eprintln("❌ \{message}; no step ran.")
+      ExitCode::Failure.exit()
+      return
+    }
+  }
+  guard request is HostRun(level~, fail_fast~, report~, linux~) else {
+    let code = in_container(env)
+    if code == 2 {
+      ExitCode::Usage.exit()
+    } else if code != 0 {
+      ExitCode::Failure.exit()
+    }
+    return
+  }
+  // A tree without Git or without a commit still runs its steps, and the report gives the commit as unknown.
+  let head = output_of(Git, ["rev-parse", "HEAD"], env)
+  let commit = head.unwrap_or(unknown_commit)
+  let local_changes = match
+    probe(Git.name(), ["status", "--porcelain"], env, 60000) {
+    Finished(code=0, stdout~, ..) => stdout.trim() != ""
+    _ => true
+  }
+  let platform = machine_platform(env)
+  let steps = level.steps()
+  println(
+    "🔍 ci:local \{level.name()}: \{steps.length()} steps on \{platform.os.text()}",
+  )
+  let runs = [
+    {
+      place: Native,
+      outcome: Completed(platform, run_steps(steps, fail_fast, env)),
+    },
+  ]
+  match (linux, head) {
+    (Some(container), Some(commit)) =>
+      runs.push(linux_run(container, level, fail_fast, commit, platform, env))
+    (Some(container), None) => {
+      eprintln(
+        "❌ The container clones the commit of HEAD, and git gave no commit.",
+      )
+      runs.push({
+        place: Container(container),
+        outcome: SetupFailed(exit_code=1),
+      })
+    }
+    (None, _) => ()
+  }
+  let result = {
+    commit,
+    local_changes,
+    level,
+    runs,
+    not_run: if level is Full {
+      not_run_steps(coverage_table())
+    } else {
+      []
+    },
+  }
+  println("")
+  println(result.text().trim_end())
+  if report is Some(path) {
+    write_report(path, result) catch {
+      error => {
+        eprintln("❌ The report \{path.text} cannot be written: \{error}")
+        ExitCode::Failure.exit()
+        return
+      }
+    }
+  }
+  if exit_code_of(runs) != 0 {
+    ExitCode::Failure.exit()
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+///|
+/// Scenario state for `features/ci_local.feature`.
+struct LocalCiWorld {
+  /// The jobs of each workflow of the repository.
+  repo_workflows : Map[String, Map[String, @yaml.Yaml]]
+  /// The `run` value of each task of `.config/mise/config.toml`.
+  repo_task_runs : Map[String, String]
+  dockerfile : String
+  compose : String
+  setup_action : String
+  mut request : Result[Request, String]?
+  mut workflows : Map[String, Map[String, @yaml.Yaml]]
+  mut task_runs : Map[String, String]
+  mut table : Array[Entry]
+  mut faults : Array[String]
+  mut exit_codes : Array[Int32]
+  mut results : Array[StepRecord]
+  mut runs : Array[Run]
+  mut platform : Platform?
+  mut env : Map[String, String]
+  mut report : Report?
+  mut run : Run?
+  mut reason : UnavailableReason?
+  mut call : (Array[String], Map[String, String])?
+}
+
+///|
+fn LocalCiWorld::new(
+  repo_workflows : Map[String, Map[String, @yaml.Yaml]],
+  repo_task_runs : Map[String, String],
+  dockerfile : String,
+  compose : String,
+  setup_action : String,
+) -> LocalCiWorld {
+  {
+    repo_workflows,
+    repo_task_runs,
+    dockerfile,
+    compose,
+    setup_action,
+    request: None,
+    workflows: Map([]),
+    task_runs: Map([]),
+    table: [],
+    faults: [],
+    exit_codes: [],
+    results: [],
+    runs: [],
+    platform: None,
+    env: Map([]),
+    report: None,
+    run: None,
+    reason: None,
+    call: None,
+  }
+}
+
+///|
+/// The value of a text of decimal digits, or `None`.
+fn int_of_text(text : String) -> Int32? {
+  guard !text.is_empty() else { return None }
+  let mut value = 0
+  for c in text {
+    guard c is ('0'..<='9') else { return None }
+    value = value * 10 + (c.to_int() - '0'.to_int())
+  }
+  Some(value)
+}
+
+///|
+fn words_of(text : String) -> Array[String] {
+  text.split(" ").map(w => w.to_owned()).filter(w => !w.is_empty()).collect()
+}
+
+///|
+fn jobs_of_text(text : String) -> Map[String, @yaml.Yaml] raise {
+  match @yaml.Yaml::load_from_string(text) {
+    [Map({ "jobs": Map(jobs), .. })] => jobs
+    _ => fail("the workflow has no jobs")
+  }
+}
+
+///|
+/// The use of a row of a coverage table in a scenario.
+fn use_of_row(row : Map[String, String]) -> StepUse raise {
+  match row.get("use").unwrap_or("") {
+    "setup" => Setup
+    "not run" => NotRun("a reason")
+    "check" => {
+      let steps = []
+      for part in row.get("steps").unwrap_or("").split(";") {
+        let text = part.trim().to_owned()
+        guard mise_line_step("mise run " + text) is Some(step) else {
+          fail("\{text} is not a step")
+        }
+        steps.push(step)
+      }
+      Check(steps)
+    }
+    other => fail("\{other} is not a use")
+  }
+}
+
+///|
+fn example_report() -> Report {
+  {
+    commit: "3f9a1c2d4e5b6f708192a3b4c5d6e7f809102132",
+    local_changes: true,
+    level: Full,
+    runs: [
+      {
+        place: Native,
+        outcome: Completed(
+          { os: Windows, program_arch: X64, machine_arch: Arm64, },
+          [
+            { step: Step("lint"), result: Passed, seconds: 38, },
+            {
+              step: Step("test", args=["native"]),
+              result: Failed(exit_code=1),
+              seconds: 611,
+            },
+            { step: Step("build"), result: NotRun, seconds: 0, },
+          ],
+        ),
+      },
+      { place: Container(LinuxAmd64), outcome: Unavailable(NoDockerCommand), },
+      { place: Container(RuntimeDefault), outcome: SetupFailed(exit_code=17), },
+    ],
+    not_run: [
+      {
+        workflow: "ci.yml",
+        job: "cross-build",
+        step: "Upload dist/",
+        reason: "It needs the binaries.",
+      },
+    ],
+  }
+}
+
+///|
+fn probed_of_text(text : String) -> Probed {
+  let words = words_of(text)
+  match words {
+    ["missing", ..] => NotStarted("not found")
+    ["timeout", ..] => TimedOut
+    ["ok", .. rest] =>
+      Finished(code=0, stdout=rest.to_owned().join(" "), stderr="")
+    ["exit", code, .. rest] =>
+      Finished(
+        code=int_of_text(code).unwrap_or(1),
+        stdout="",
+        stderr=rest.to_owned().join(" "),
+      )
+    _ => NotStarted(text)
+  }
+}
+
+///|
+fn result_word(record : StepRecord) -> String {
+  match record.result {
+    Passed => "Passed"
+    NotRun => "NotRun"
+    Failed(exit_code~) => "Failed(\{exit_code})"
+  }
+}
+
+///|
+impl @moonspec.World for LocalCiWorld with fn configure(self, setup) {
+  setup.when1("the caller passes the arguments {string}", fn(text : String) {
+    self.request = Some(
+      Ok(Request::parse(words_of(text))) catch {
+        UsageError(message) => Err(message)
+      },
+    )
+  })
+  setup.then0("the arguments are a usage error", fn() raise {
+    guard self.request is Some(Err(_)) else {
+      fail("the arguments are not a usage error")
+    }
+  })
+  setup.then3(
+    "the request is the level {word}, fail-fast {word} and the Linux run {word}",
+    fn(level : String, fail_fast : String, linux : String) raise {
+      let expected = HostRun(
+        level=Level::parse(level).unwrap(),
+        fail_fast=fail_fast == "true",
+        report=None,
+        linux=if linux == "none" {
+          None
+        } else {
+          ContainerPlatform::of_case_name(linux)
+        },
+      )
+      @expect.expect(self.request).to_equal(Some(Ok(expected)))
+    },
+  )
+  setup.then2("the report path {string} has the folder {string}", fn(
+    path : String,
+    folder : String,
+  ) raise {
+    let expected = if folder == "none" { None } else { Some(folder) }
+    @expect.expect(ReportPath::{ text: path, }.folder()).to_equal(expected)
+  })
+  setup.then0("the request is the container mode", fn() raise {
+    @expect.expect(self.request).to_equal(Some(Ok(InContainer)))
+  })
+  setup.then2("the steps of the level {string} are:", fn(
+    level : String,
+    doc : @moonspec.DocString,
+  ) raise {
+    guard Level::parse(level) is Some(parsed) else { fail("no level \{level}") }
+    @expect.expect(parsed.steps().map(Step::command).join("\n")).to_equal(
+      doc.content.trim().to_owned(),
+    )
+  })
+  setup.then2(
+    "each task of the level {string} is the task of a step of the level {string}",
+    fn(small : String, large : String) raise {
+      let tasks = Level::parse(large).unwrap().steps().map(s => s.task)
+      let missing = Level::parse(small)
+        .unwrap()
+        .steps()
+        .filter(s => !tasks.contains(s.task))
+      @expect.expect(missing).to_equal([])
+    },
+  )
+  setup.then1("the full level does not run steps of these jobs:", fn(
+    table : @moonspec.DataTable,
+  ) raise {
+    let expected = table.as_maps().map(row => row.get("job").unwrap_or(""))
+    let actual = []
+    for item in not_run_steps(coverage_table()) {
+      let key = "\{item.workflow} \{item.job}"
+      if !actual.contains(key) {
+        actual.push(key)
+      }
+    }
+    @expect.expect(actual).to_equal(expected)
+  })
+  setup.given1("the steps of the wave level end with the exit codes {string}", fn(
+    text : String,
+  ) {
+    self.exit_codes = words_of(text).map(w => int_of_text(w).unwrap_or(-1))
+  })
+  setup.when1("the steps run with fail-fast {word}", fn(fail_fast : String) {
+    let steps = Level::Wave.steps()
+    let ran = []
+    for index, step in steps {
+      if !should_run_next(ran, fail_fast == "true") {
+        break
+      }
+      ran.push({
+        step,
+        result: StepResult::of_exit_code(self.exit_codes[index]),
+        seconds: 1,
+      })
+    }
+    self.results = complete_results(steps, ran)
+  })
+  setup.then1("the results are {string}", fn(text : String) raise {
+    @expect.expect(self.results.map(result_word).join(" ")).to_equal(text)
+  })
+  setup.given0("a native run that passed", fn() {
+    self.runs = [
+      {
+        place: Native,
+        outcome: Completed(
+          { os: Linux, program_arch: X64, machine_arch: X64, },
+          [{ step: Step("lint"), result: Passed, seconds: 1, }],
+        ),
+      },
+    ]
+  })
+  setup.given1("the container run {string}", fn(text : String) raise {
+    let outcome = match text {
+      "passed" =>
+        Completed({ os: Linux, program_arch: X64, machine_arch: X64, }, [
+          { step: Step("lint"), result: Passed, seconds: 1, },
+        ])
+      "is unavailable" => Unavailable(NoDockerCommand)
+      "failed a step" =>
+        Completed({ os: Linux, program_arch: X64, machine_arch: X64, }, [
+          { step: Step("lint"), result: Failed(exit_code=1), seconds: 1, },
+        ])
+      "failed in its setup" => SetupFailed(exit_code=1)
+      _ => fail("no container run \{text}")
+    }
+    self.runs.push({ place: Container(RuntimeDefault), outcome, })
+  })
+  setup.then1("the exit code is {int}", fn(code : Int32) raise {
+    @expect.expect(exit_code_of(self.runs)).to_equal(code)
+  })
+  setup.given0("the workflows and the tasks of the repository", fn() {
+    self.workflows = self.repo_workflows
+    self.task_runs = self.repo_task_runs
+  })
+  setup.when0("the coverage test runs with the table of the script", fn() {
+    self.faults = coverage_faults(
+      self.workflows,
+      self.task_runs,
+      coverage_table(),
+    )
+  })
+  setup.given2("the workflow {string}:", fn(
+    file : String,
+    doc : @moonspec.DocString,
+  ) raise {
+    self.workflows[file] = jobs_of_text(doc.content)
+  })
+  setup.given2("the task {string} runs {string}", fn(
+    task : String,
+    run : String,
+  ) {
+    self.task_runs[task] = run
+  })
+  setup.given1("the coverage table:", fn(table : @moonspec.DataTable) raise {
+    let rows = []
+    for row in table.as_maps() {
+      rows.push(
+        entry(
+          row.get("workflow").unwrap_or(""),
+          row.get("job").unwrap_or(""),
+          row.get("step").unwrap_or(""),
+          use_of_row(row),
+        ),
+      )
+    }
+    self.table = rows
+  })
+  setup.when0("the coverage test runs", fn() {
+    self.faults = coverage_faults(self.workflows, self.task_runs, self.table)
+  })
+  setup.then0("there is no fault", fn() raise {
+    @expect.expect(self.faults).to_equal([])
+  })
+  setup.then1("a fault names {string}", fn(text : String) raise {
+    guard self.faults.iter().any(f => f.contains(text)) else {
+      fail("no fault names \{text}: " + self.faults.join("; "))
+    }
+  })
+  setup.then0(
+    "the Dockerfile and the CI setup action install the same mise version",
+    fn() raise {
+      let image = dockerfile_mise_version(self.dockerfile)
+      let ci = action_mise_version(self.setup_action)
+      @expect.expect(image is Some(_)).to_equal(true)
+      @expect.expect(image).to_equal(ci)
+    },
+  )
+  setup.then0(
+    "the container runs as a user that is not root, under an init process, on 4 processors",
+    fn() raise {
+      let user = dockerfile_user(self.dockerfile)
+      guard !is_root_user(user) else {
+        fail("the Dockerfile runs the container as \{user}")
+      }
+      @expect.expect(compose_faults(self.compose)).to_equal([])
+    },
+  )
+  setup.then2("the user of the Dockerfile line {string} is root: {word}", fn(
+    line : String,
+    root : String,
+  ) raise {
+    @expect.expect(is_root_user(dockerfile_user(line))).to_equal(root == "yes")
+  })
+  setup.then2("the user of the Dockerfile is root: {word}:", fn(
+    root : String,
+    doc : @moonspec.DocString,
+  ) raise {
+    @expect.expect(is_root_user(dockerfile_user(doc.content))).to_equal(
+      root == "yes",
+    )
+  })
+  setup.then3(
+    "the Compose service with init {string} and cpuset {string} has the faults {string}",
+    fn(init : String, cpuset : String, faults : String) raise {
+      let lines = ["services:", "  ci-local:", "    image: ubuntu"]
+      if init != "none" {
+        lines.push("    init: \{init}")
+      }
+      if cpuset != "none" {
+        lines.push("    cpuset: \"\{cpuset}\"")
+      }
+      let text = lines.join("\n") + "\n"
+      let expected = if faults == "none" {
+        []
+      } else {
+        faults.split("; ").map(f => f.to_owned()).collect()
+      }
+      @expect.expect(compose_faults(text)).to_equal(expected)
+    },
+  )
+  setup.then2("the Compose file has the faults {string}:", fn(
+    faults : String,
+    doc : @moonspec.DocString,
+  ) raise {
+    let expected = if faults == "none" {
+      []
+    } else {
+      faults.split("; ").map(f => f.to_owned()).collect()
+    }
+    @expect.expect(compose_faults(doc.content)).to_equal(expected)
+  })
+  setup.when2("the platform probe on Windows finds {string} and {string}", fn(
+    architecture : String,
+    identifier : String,
+  ) {
+    self.platform = Some(
+      Platform::of_probe(
+        WindowsProbe(
+          architecture=Some(architecture),
+          identifier=Some(identifier),
+        ),
+      ),
+    )
+  })
+  setup.when1("the platform probe on Linux finds {string}", fn(uname : String) {
+    self.platform = Some(Platform::of_probe(LinuxProbe(uname=Some(uname))))
+  })
+  setup.when2("the platform probe on macOS finds {string} and {string}", fn(
+    uname : String,
+    flag : String,
+  ) {
+    self.platform = Some(
+      Platform::of_probe(
+        MacProbe(
+          uname=Some(uname),
+          arm64_flag=if flag == "" { None } else { Some(flag) },
+        ),
+      ),
+    )
+  })
+  setup.then2(
+    "the program architecture is {word} and the machine architecture is {word}",
+    fn(program : String, machine : String) raise {
+      guard self.platform is Some(platform) else { fail("no platform") }
+      @expect.expect(platform.program_arch.case_name()).to_equal(program)
+      @expect.expect(platform.machine_arch.case_name()).to_equal(machine)
+    },
+  )
+  setup.given2("the environment has {string} with {string}", fn(
+    key : String,
+    value : String,
+  ) {
+    self.env[key] = value
+  })
+  setup.when1("the names {string} leave the environment", fn(names : String) {
+    self.env = without_names(self.env, words_of(names))
+  })
+  setup.then1("the environment has no {string}", fn(key : String) raise {
+    @expect.expect(self.env.get(key)).to_equal(None)
+  })
+  setup.then2("the environment has {string} with {string}", fn(
+    key : String,
+    value : String,
+  ) raise {
+    @expect.expect(self.env.get(key)).to_equal(Some(value))
+  })
+  setup.given0("the example report", fn() {
+    self.report = Some(example_report())
+  })
+  setup.then1("the JSON form of the report is:", fn(
+    doc : @moonspec.DocString,
+  ) raise {
+    guard self.report is Some(report) else { fail("no report") }
+    @expect.expect(report.to_json().stringify(indent=2)).to_equal(
+      doc.content.trim().to_owned(),
+    )
+  })
+  setup.then0("the JSON form of the report reads back as the same report", fn() raise {
+    guard self.report is Some(report) else { fail("no report") }
+    let text = report.to_json().stringify(indent=2)
+    @expect.expect(Report::of_json(@json.parse(text))).to_equal(report)
+  })
+  setup.then1("the text form of the report is:", fn(
+    doc : @moonspec.DocString,
+  ) raise {
+    guard self.report is Some(report) else { fail("no report") }
+    @expect.expect(report.text()).to_equal(
+      doc.content.trim_end().to_owned() + "\n",
+    )
+  })
+  setup.given1(
+    "the container wrote a report with a completed run on Linux with the programs {word}",
+    fn(arch : String) raise {
+      let program = Arch::of_case_name(arch).unwrap()
+      let inner = {
+        commit: "abc",
+        local_changes: false,
+        level: Wave,
+        runs: [
+          {
+            place: Native,
+            outcome: Completed(
+              { os: Linux, program_arch: program, machine_arch: program, },
+              [{ step: Step("lint"), result: Passed, seconds: 3, }],
+            ),
+          },
+        ],
+        not_run: [],
+      }
+      let text = inner.to_json().stringify()
+      self.report = Some(Report::of_json(@json.parse(text)))
+    },
+  )
+  setup.when2(
+    "the host reads it for the platform {string} on a machine {word}",
+    fn(platform : String, machine : String) raise {
+      guard self.report is Some(inner) else { fail("no report") }
+      self.run = Some(
+        container_run(
+          inner,
+          ContainerPlatform::of_case_name(platform).unwrap(),
+          Arch::of_case_name(machine).unwrap(),
+        ),
+      )
+    },
+  )
+  setup.then3(
+    "the run is in the container {string} with the programs {word} and the machine {word}",
+    fn(platform : String, program : String, machine : String) raise {
+      guard self.run
+        is Some({ place: Container(found), outcome: Completed(p, _), }) else {
+        fail("the run is not a completed container run")
+      }
+      @expect.expect(found.case_name()).to_equal(platform)
+      @expect.expect(p.program_arch.case_name()).to_equal(program)
+      @expect.expect(p.machine_arch.case_name()).to_equal(machine)
+    },
+  )
+  setup.when3("the probes of docker end with {string}, {string} and {string}", fn(
+    version : String,
+    compose : String,
+    info : String,
+  ) {
+    self.reason = runtime_reason(
+      probed_of_text(version),
+      probed_of_text(compose),
+      probed_of_text(info),
+    )
+  })
+  setup.then1("the reason is {string}", fn(text : String) raise {
+    let actual = match self.reason {
+      Some(reason) => reason.text()
+      None => "none"
+    }
+    @expect.expect(actual).to_equal(text)
+  })
+  setup.then1(
+    "the reason of too few processors {string} reads back from its JSON form",
+    fn(count : String) raise {
+      let reason = TooFewProcessors(int_of_text(count))
+      @expect.expect(reason_of_json(reason_to_json(reason))).to_equal(reason)
+    },
+  )
+  setup.then2("the report folders on {word} have the rights {string}", fn(
+    os : String,
+    rights : String,
+  ) raise {
+    guard Os::of_case_name(os) is Some(os) else {
+      fail("\{os} is not a system")
+    }
+    let actual = match report_modes(os) {
+      Some(modes) =>
+        "\{modes.parent.to_string(radix=8)} \{modes.folder.to_string(radix=8)}"
+      None => "none"
+    }
+    @expect.expect(actual).to_equal(rights)
+  })
+  setup.when2(
+    "the host prepares the container run for {string} with fail-fast {word}",
+    fn(platform : String, fail_fast : String) {
+      self.call = Some(
+        compose_call(
+          ContainerPlatform::of_case_name(platform).unwrap(),
+          "/repo/.git",
+          "/repo/_build/ci-local/1",
+          "abc",
+          Wave,
+          fail_fast == "true",
+          "",
+        ),
+      )
+    },
+  )
+  setup.then1("the docker arguments are {string}", fn(text : String) raise {
+    guard self.call is Some((args, _)) else { fail("no call") }
+    @expect.expect(args.join(" ")).to_equal(text)
+  })
+  setup.then2("the value {string} is {string}", fn(
+    key : String,
+    value : String,
+  ) raise {
+    guard self.call is Some((_, env)) else { fail("no call") }
+    @expect.expect(env.get(key)).to_equal(Some(value))
+  })
+  setup.then1("the value {string} is not set", fn(key : String) raise {
+    guard self.call is Some((_, env)) else { fail("no call") }
+    @expect.expect(env.get(key)).to_equal(None)
+  })
+  setup.then4(
+    "the commands of the container mode for the commit {string} at the level {string} with fail-fast {word} are:",
+    fn(
+      commit : String,
+      level : String,
+      fail_fast : String,
+      doc : @moonspec.DocString,
+    ) raise {
+      let lines = container_commands(
+        commit,
+        Level::parse(level).unwrap(),
+        fail_fast == "true",
+      ).map(c => "\{c.cwd} \{c.program.name()} \{c.args.join(" ")}")
+      @expect.expect(lines.join("\n")).to_equal(doc.content.trim().to_owned())
+    },
+  )
+  setup.then2(
+    "the Git config environment of the container mode with home {string} is:",
+    fn(home : String, doc : @moonspec.DocString) raise {
+      let base = Map([("PATH", "/usr/bin")])
+      let lines = container_commands("abc123", Wave, false).map(c => {
+        let env = container_command_env(base, c, home)
+        let sub = c.args.get(0).unwrap_or("")
+        let global = env.get("GIT_CONFIG_GLOBAL").unwrap_or("")
+        let nosystem = env.get("GIT_CONFIG_NOSYSTEM").unwrap_or("")
+        "\{c.program.name()} \{sub} GIT_CONFIG_GLOBAL=\{global} GIT_CONFIG_NOSYSTEM=\{nosystem}"
+      })
+      @expect.expect(lines.join("\n")).to_equal(doc.content.trim().to_owned())
+    },
+  )
+  setup.then1("the programs of the script are {string}", fn(
+    text : String,
+  ) raise {
+    @expect.expect(all_programs.map(Program::name).join(" ")).to_equal(text)
+  })
+}
+
+///|
+/// Reads the jobs of a workflow of this repository.
+async fn repo_jobs(file : String) -> Map[String, @yaml.Yaml] {
+  jobs_of_text(@fs.read_file("../.github/workflows/\{file}").text())
+}
+
+///|
+async test "local ci feature" {
+  let workflows = Map([])
+  for file in ["ci.yml", "binaries.yml", "smoke-tests.yml", "site-build.yml"] {
+    workflows[file] = repo_jobs(file)
+  }
+  let task_runs = task_runs_of(
+    @fs.read_file("../.config/mise/config.toml").text(),
+  )
+  let dockerfile = @fs.read_file("../.config/ci-local/Dockerfile").text()
+  let compose = @fs.read_file("../.config/ci-local/compose.yaml").text()
+  let setup_action = @fs.read_file("../.github/actions/setup/action.yml").text()
+  @moonspec.run_or_fail(
+    () => {
+      LocalCiWorld::new(workflows, task_runs, dockerfile, compose, setup_action)
+    },
+    @moonspec.RunOptions::RunOptions([
+      @moonspec.FeatureSource::File("features/ci_local.feature"),
+    ]),
+  )
+  |> ignore
+}
+
+///|
+/// The no-runtime path with a real process: a program that does not exist gives the reason of a missing `docker`.
+async test "a docker program that is not there gives NoDockerCommand" {
+  let reason = probe_runtime(
+    "ci-local-no-such-program",
+    @env.get_env_vars(),
+    20000,
+  )
+  assert_eq(reason, Some(NoDockerCommand))
+}
+
+///|
+/// The time limit with a real process: `node` waits 60 seconds, and the probe stops it after 2 seconds.
+async test "a probe that does not end stops at its time limit" {
+  let start = @async.now()
+  let result = probe(
+    "node",
+    ["-e", "setTimeout(() => {}, 60000)"],
+    @env.get_env_vars(),
+    2000,
+  )
+  let elapsed = @async.now() - start
+  assert_eq(result, TimedOut)
+  assert_true(elapsed < 20000L, msg="the probe took \{elapsed} ms")
+}
+
+///|
+/// The report names the system and the architectures, and not the host name of the machine.
+async test "the report of this machine has no host name" {
+  let env = @env.get_env_vars()
+  let (code, out, _) = @process.collect_output(
+    "hostname",
+    [],
+    no_console_window=true,
+  )
+  assert_eq(code, 0)
+  let host = out.text().trim().to_owned()
+  assert_true(host != "")
+  let report = {
+    commit: "abc",
+    local_changes: false,
+    level: Wave,
+    runs: [
+      {
+        place: Native,
+        outcome: Completed(machine_platform(env), [
+          { step: Step("lint"), result: Passed, seconds: 1, },
+        ]),
+      },
+    ],
+    not_run: [],
+  }
+  assert_false(report.text().contains(host))
+  assert_false(report.to_json().stringify().contains(host))
+}
+
+///|
+/// Git names `GIT_DIR` as a variable that selects a repository, so the script removes it.
+async test "git names GIT_DIR as a local variable" {
+  match
+    probe("git", ["rev-parse", "--local-env-vars"], @env.get_env_vars(), 60000) {
+    Finished(code=0, stdout~, ..) =>
+      assert_true(git_local_names(stdout).contains("GIT_DIR"))
+    _ => fail("git rev-parse --local-env-vars failed")
+  }
+}

@@ -9,7 +9,7 @@ pub(open) trait IntentAdapter {
   /// Stable lowercase identifier of this adapter.
   fn adapter_id(Self) -> AdapterId
   /// Projects workspace-relative `(DocumentPath, content)` snapshots into
-  /// canonical intent items, main specifications, and diagnostics.
+  /// canonical intent items, current requirements specifications, and diagnostics.
   fn project(
     Self,
     workspace_urn~ : String,

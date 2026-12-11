@@ -111,6 +111,10 @@ fn effect_command(
       @cmd.custom_cmd(_ => {
         @browser.store_text(@state.project_header_key, state.stored())
       })
+    StoreBottomPanel(prefs) =>
+      @cmd.custom_cmd(_ => {
+        @browser.store_text(@state.bottom_panel_key, prefs.stored())
+      })
     StoreColorScheme(scheme) =>
       @cmd.custom_cmd(_ => {
         @browser.store_text(@theme.color_scheme_key, scheme.stored())
@@ -367,6 +371,7 @@ pub fn app(
   chosen_profile~ : @app.ProfileId? = None,
   utc_offset~ : @state.UtcOffset = @state.UtcOffset::utc(),
   parked_folder~ : @state.ParkedFolder = FolderClosed,
+  bottom_panel~ : @state.BottomPanelPrefs = @state.BottomPanelPrefs::default(),
 ) -> @rabbita.Val[@html.Html] {
   let host = @browser.diagram_host()
   // `rui` gives the command that closes the mobile sheet only to the sidebar view.
@@ -403,6 +408,7 @@ pub fn app(
           chosen_profile~,
           utc_offset~,
           parked_folder~,
+          bottom_panel~,
         ),
         @cmd.batch([
           @connection.run_connection_cmd(connection, emit),
@@ -467,6 +473,17 @@ pub fn app(
         // The timer of Home exists only while Home is in view (design UI-4).
         if model.home_visible() {
           @sub.every(@state.home_refresh_millis, emit(@state.HomeRefreshDue))
+        } else {
+          @sub.none
+        },
+        // The timer of the problems exists only while the `Problems` tab is in
+        // view, the page is visible and the UI is connected (design SRV-2 of
+        // `add-problems-panel`).
+        if model.problems_timer_on() {
+          @sub.every(
+            @state.problems_refresh_millis,
+            emit(@state.ProblemsRefreshDue),
+          )
         } else {
           @sub.none
         },
