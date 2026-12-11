@@ -1,9 +1,9 @@
 name = "moonrockz/rego"
 
-version = "0.14.0"
+version = "0.15.0"
 
 import {
-  "moonrockz/numerics@0.14.0",
+  "moonrockz/numerics@0.15.0",
   "moonbit-community/yaml@0.0.10",
 }
 

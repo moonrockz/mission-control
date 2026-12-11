@@ -286,7 +286,7 @@ test "nouns list their commands in help order" {
 
 ///|
 test "version is the workspace version" {
-  inspect(version(), content="0.14.0")
+  inspect(version(), content="0.15.0")
 }
 
 ///|

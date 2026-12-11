@@ -1,6 +1,6 @@
 name = "moonrockz/mission-control-contracts"
 
-version = "0.14.0"
+version = "0.15.0"
 
 description = "Shared Mission Control commands for the CLI, the web UI and the desktop shell"
 
@@ -13,6 +13,6 @@ keywords = [ "mission-control", "contract", "cli" ]
 readme = "README.md"
 
 import {
-  "moonrockz/numerics@0.14.0",
+  "moonrockz/numerics@0.15.0",
   "moonbit-community/proton_contract@0.11.1",
 }

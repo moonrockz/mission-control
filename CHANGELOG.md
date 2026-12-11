@@ -6,6 +6,68 @@ is 0.x, a minor release can contain breaking changes.
 
 <!-- git-cliff: end of header -->
 
+## [0.15.0] - 2026-12-11
+
+Mission Control 0.15.0 brings delivery visibility across workflows, workspace diagnostics, and domain language.
+
+Workspaces can now declare layered workflow contracts under `.mission-control/workflows/` and configure them in the `workflow` section of `mission-control.toml`. The server resolves and merges workflow packs fail-closed when a committed configuration cannot be read, and the Plan view shows the effective workflow contract alongside live stage evaluations. The guide is `docs/guides/workflow-packs.md`.
+
+The bottom drawer now includes a **Problems** tab backed by a new `list_workspace_problems` server command. It collects validation findings, rule-plan issues, workflow and configuration problems, and prose term audit findings in one place, sorted with errors first, with severity toggles, command-palette actions, and `F8` / `Shift+F8` navigation to each problem's document or view.
+
+Domain terminology now lives in the project data dictionary under `.mission-control/dictionary/` instead of `CONTEXT.md`. The new `mission-control dictionary` command group (`show`, `add`, `alias`, `deprecate`, `format`, and `audit`) manages local Turtle files in canonical deterministic form and audits workspace prose against non-preferred and deprecated terms (`docs/guides/domain-terms.md`).
+
+Mission Control's own model, contracts, OKF native format, and web UI now use framework-neutral requirements language: a "requirements specification" with a `current` or `proposed` baseline and a `requirement-change` fact, while keeping OpenSpec terms inside the OpenSpec profile and adapter.
+
+This release contains breaking changes across `moonrockz/intent`, `moonrockz/mission-control-contracts`, `moonrockz/okf`, `moonrockz/rdf`, `moonrockz/mission-control-server`, and `moonrockz/mission-control-web` (listed below). Reload open web UI pages after upgrading the server.
+
+For this repository's software factory, the release adds the local CI proxy (`mise run ci:local`, including a Linux container matching GitHub Linux runners), the CI-optimized campaign flow, SDD framework fixtures, and `mission-control-tools` 0.3.0 (`factory converge`, managed bundles, and the consumer skill).
+
+### ⚠️ Breaking changes
+
+- *(intent)* `moonrockz/intent` has one role `RequirementsSpecification` with a `baseline`, and a requirement with an optional `change`. `moonrockz/mission-control-contracts` sends the role as `{"RequirementsSpecification":"Proposed"}` and the member `change`; the old role names and the member `kind` are refused. `moonrockz/okf` uses the type `Requirements Specification` with `baseline: current` or `proposed` in native frontmatter; export refuses the earlier types `Specification` and `Spec Delta` and names the migration.
+- *(dictionary)* `moonrockz/rdf`: `serialize_turtle` writes subjects, predicates, and objects in character order with `rdf:type` first, writes prefix declarations in the order of its prefix list, writes `xsd:boolean` literals (`true`/`false`) as bare words, and writes `xsd:string` literals as plain literals; `BlankNodeId` refuses labels starting with a hyphen; `parse_turtle` and `VocabularyTerm::VocabularyTerm` gained optional labelled arguments. `moonrockz/mission-control-server`: `audit_intent_prose` gained the optional labelled argument `replaced_by`. `CONTEXT.md` is removed in favor of `.mission-control/dictionary/`.
+- *(workflows)* `moonrockz/mission-control-contracts`: replies of `evaluate_workspace_sdlc` and `save_workspace_workflow` require `effective_workflow` and `contract` (reload open web UI pages after upgrading the server); `next_stage` follows the first transition from the current stage in the effective workflow.
+- *(problems)* `moonrockz/mission-control-server`: `MountConfigResult` replaces separate `problems` with paired `LayeredSourceProblem` entries (with a `source_problems()` helper), `WorkerOp` gains `ListWorkspaceProblems`, and `WorkspaceScorecards` gains `problems`.
+
+### 🚀 Features
+
+- *(factory)* Add the local CI proxy by @DamianReeves
+- *(intent)* [**breaking**] Use framework-neutral requirements language by @DamianReeves
+- *(dictionary)* [**breaking**] Add the project data dictionary and domain language tooling by @DamianReeves
+- *(workflows)* [**breaking**] Add workflow contracts, layered packs, and Plan UI contract panel by @DamianReeves
+- *(problems)* [**breaking**] Add the workspace Problems panel, RPC, and keyboard navigation by @DamianReeves
+- *(tools)* Add factory converge, managed bundles, and consumer skill (tools 0.3.0) ([#160](https://github.com/moonrockz/mission-control/pull/160)) by @DamianReeves
+
+### 🐛 Bug fixes
+
+- *(factory)* Retry the tool install of the CI container after a reshim by @DamianReeves
+- *(factory)* Give uv a global version in the CI container by @DamianReeves
+- *(factory)* Match the local CI container to a GitHub Linux runner by @DamianReeves
+- *(tests)* Use MountConfigResult::source_problems in workspace-acceptance by @DamianReeves
+- *(dictionary)* Deduplicate format targets before planning writes by @DamianReeves
+- *(web)* Compare filtered palette results on Enter by @DamianReeves
+
+### 📚 Documentation
+
+- *(openspec)* Add the CI-optimized campaign flow change by @DamianReeves
+- *(factory)* Add the CI-optimized campaign flow by @DamianReeves
+- *(guides)* Address user-docs review findings across guides by @DamianReeves
+- *(openspec)* Tick tasks and archive all 7 delivery-visibility campaign changes by @DamianReeves
+- *(openspec)* Keep incomplete add-local-ci-proxy active and close domain-language task 1.1 by @DamianReeves
+
+### 🧪 Testing
+
+- *(intent)* Add SDD framework fixtures and scope the OpenSpec profile by @DamianReeves
+- Fix Windows faults of the link, removal and mount tests by @DamianReeves
+- *(tools)* Guard Windows file symlink privilege and path separator in bundle tests by @DamianReeves
+- *(server)* Align with_limited_folder timeout with with_case 60s limit by @DamianReeves
+
+### 🏗️ Build and CI
+
+- *(release-tools)* Run the smoke check on each platform ([#155](https://github.com/moonrockz/mission-control/pull/155)) by @DamianReeves
+
+**Full changelog**: https://github.com/moonrockz/mission-control/compare/v0.14.0...v0.15.0
+
 ## [0.14.0] - 2026-12-10
 
 Mission Control 0.14.0 changes how you move through the app. A strip of seven items on the left replaces the four tabs, with the keys 1 to 7. Home is now the first page: it shows the work in flight on each branch and change, with its health against the plan, the open pull requests, the merges of the last day and a folder of parked branches. The command `mission-control run list` prints the same runs.
