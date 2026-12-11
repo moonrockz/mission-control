@@ -9,14 +9,14 @@ The skill is the first content of the factory bundle. `mission-control-tools fac
 ## Requirements
 
 ### Requirement: Skill in the factory bundle
-The factory bundle of `mission-control-tools` SHALL contain the skill `mission-control`, with its canonical files under `.agents/skills/mission-control/` and a wrapper for each agent tool that has a wrapper path.
+The factory bundle of `mission-control-tools` SHALL contain the six skills `mission-control`, `test-director`, `code-review`, `adversarial-review`, `delivery-manager`, and `domain-language`, with their canonical files under `.agents/skills/<skill>/` and a wrapper for each agent tool that has a wrapper path.
 
 #### Scenario: Install with all agent tools
-- **WHEN** a user runs `mission-control-tools factory install --agents all` in a new Git repository
-- **THEN** `.agents/skills/mission-control/SKILL.md` exists, and `.claude/skills/mission-control/SKILL.md`, `.cursor/skills/mission-control/SKILL.md`, `.github/skills/mission-control/SKILL.md`, `.gemini/skills/mission-control/SKILL.md`, `.grok/skills/mission-control/SKILL.md` and `.opencode/skills/mission-control/SKILL.md` exist
+- **WHEN** a user runs `mission-control-tools factory install --agents all --profile scala3-sbt-kyo` in a new Git repository
+- **THEN** `.agents/skills/<skill>/SKILL.md` and the six per-agent wrappers exist for each of the six skills, `.agents/factory/profile.md` and `.agents/factory/SOFTWARE_FACTORY.template.md` exist, and the command exits with 0
 
 #### Scenario: Install in a Scala repository with no MoonBit
-- **WHEN** a user runs `mission-control-tools factory install --agents claude,codex` and then `mission-control-tools factory check --bundle` on a machine with no `moon` command
+- **WHEN** a user runs `mission-control-tools factory install --agents claude,codex --profile scala3-sbt-kyo` and then `mission-control-tools factory check --bundle` on a machine with no `moon` command
 - **THEN** both commands exit with 0
 
 ### Requirement: Drift of the skill
@@ -49,7 +49,7 @@ The canonical `SKILL.md` SHALL state the tools version that ships it, and that v
 - **THEN** `mise run validate:versions` fails and names the skill file
 
 ### Requirement: Topics of the skill
-The `mission-control` skill SHALL tell an agent the commands of `mission-control-tools` and `mission-control` that a consumer uses and when to use each, the factory ledger, the OpenSpec setup and where each rule lives, and SHALL point to the stages of a change, the delivery checkpoints and the delivery flows in `SOFTWARE_FACTORY.md` without a copy of their rules.
+The `mission-control` skill SHALL list consumer commands (`mission-control-tools` with `--profile`, `mission-control dictionary`), managed factory paths (six skills, `.agents/factory/profile.md`, `SOFTWARE_FACTORY.template.md`), optional `.agents/factory/local.md`, factory ledger, and OpenSpec setup, and SHALL point to `SOFTWARE_FACTORY.md` for stages, checkpoints, and delivery flows without copying their rules.
 
 #### Scenario: Agent asks how to check the OpenSpec schema
 - **WHEN** an agent in a consumer repository reads the skill to check its OpenSpec files
@@ -112,8 +112,8 @@ The `mission-control` skill SHALL name no `moon` command, SHALL have no word `mo
 - **THEN** the test fails and names the line
 
 ### Requirement: Line endings in a consumer
-The `mission-control` skill SHALL give the `.gitattributes` lines that keep the managed files of the factory bundle and of the OpenSpec schema with LF line endings.
+The `mission-control` skill SHALL give the `.gitattributes` lines that keep the managed files of the factory bundle (skills, wrappers, and `.agents/factory/`) and of the OpenSpec schema with LF line endings.
 
 #### Scenario: Consumer on Windows
 - **WHEN** an agent on Windows reads the skill before the first commit of the managed files
-- **THEN** the skill gives a `text eol=lf` line for `.agents/skills/mission-control/**` and for each wrapper folder of the selected agent tools
+- **THEN** the skill gives `text eol=lf` lines for `.agents/skills/**`, `.agents/factory/**`, and each wrapper folder of the selected agent tools

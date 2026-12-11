@@ -1240,10 +1240,42 @@ async fn main {
         args in [
           ["openspec", "install", "--schema", "moonrockz-design", consumer],
           ["openspec", "check", "--bundle", consumer],
-          ["factory", "install", "--agents", "all", "--repo", consumer],
+          [
+            "factory", "install", "--agents", "all", "--profile", "scala3-sbt-kyo",
+            "--repo", consumer,
+          ],
           ["factory", "check", "--bundle", "--repo", consumer],
         ] {
         println(must_run(abs_binary, args, bare_env).trim())
+      }
+      for
+        rel in [
+          ".agents/factory/profile.md",
+          ".agents/factory/SOFTWARE_FACTORY.template.md",
+          ".agents/skills/domain-language/SKILL.md",
+          ".claude/skills/domain-language/SKILL.md",
+        ] {
+        if !@fs.exists("\{consumer}/\{rel}") {
+          eprintln(
+            "Expected \{rel} after factory install --agents all --profile scala3-sbt-kyo",
+          )
+          ExitCode::Failure.exit()
+          return
+        }
+      }
+      for
+        args in [
+          ["factory", "install", "--profile", "custom", "--repo", consumer],
+          ["factory", "check", "--bundle", "--repo", consumer],
+        ] {
+        println(must_run(abs_binary, args, bare_env).trim())
+      }
+      if @fs.exists("\{consumer}/.agents/factory/profile.md") {
+        eprintln(
+          "Expected .agents/factory/profile.md to be retired after switching to --profile custom",
+        )
+        ExitCode::Failure.exit()
+        return
       }
       let consumer_subset = "\{tmp}/consumer-claude-codex"
       ignore(must_run("git", ["init", "-b", "main", consumer_subset], bare_env))
@@ -1251,19 +1283,24 @@ async fn main {
         must_run(
           abs_binary,
           [
-            "factory", "install", "--agents", "claude,codex", "--repo", consumer_subset,
+            "factory", "install", "--agents", "claude,codex", "--profile", "scala3-sbt-kyo",
+            "--repo", consumer_subset,
           ],
           bare_env,
         ).trim(),
       )
       for
         rel in [
+          ".agents/factory/profile.md",
+          ".agents/factory/SOFTWARE_FACTORY.template.md",
           ".agents/skills/mission-control/SKILL.md",
           ".claude/skills/mission-control/SKILL.md",
+          ".agents/skills/domain-language/SKILL.md",
+          ".claude/skills/domain-language/SKILL.md",
         ] {
         if !@fs.exists("\{consumer_subset}/\{rel}") {
           eprintln(
-            "Expected \{rel} after factory install --agents claude,codex",
+            "Expected \{rel} after factory install --agents claude,codex --profile scala3-sbt-kyo",
           )
           ExitCode::Failure.exit()
           return
@@ -1271,7 +1308,7 @@ async fn main {
       }
       if @fs.exists("\{consumer_subset}/.cursor/skills/mission-control/SKILL.md") {
         eprintln(
-          "Unexpected .cursor wrapper after factory install --agents claude,codex",
+          "Unexpected .cursor wrapper after factory install --agents claude,codex --profile scala3-sbt-kyo",
         )
         ExitCode::Failure.exit()
         return

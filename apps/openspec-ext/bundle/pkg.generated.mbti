@@ -213,6 +213,7 @@ pub struct SelectionRule {
   // private fields
 }
 pub fn SelectionRule::SelectionRule(String, Array[String]) -> Self
+pub fn SelectionRule::single(String, Array[String], required_at_same_version? : Bool) -> Self
 
 #derive(Eq)
 pub struct Tool {

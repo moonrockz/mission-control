@@ -19,6 +19,9 @@ let example_skill : String =
 let example_sources : Array[(String, String)] = [
   ("skills/example/SKILL.md", example_skill),
   ("skills/example/references/notes.md", "Notes.\n"),
+  ("profiles/moonbit.md", "# Factory language profile: moonbit\n"),
+  ("profiles/scala3-sbt-kyo.md", "# Factory language profile: scala3-sbt-kyo\n"),
+  ("templates/SOFTWARE_FACTORY.template.md", "# Software factory\n"),
 ]
 
 ///|
@@ -72,7 +75,7 @@ fn frontmatter_values(text : String) -> (@yaml.Yaml?, @yaml.Yaml?) raise {
 
 ///|
 test "each wrapper has the name and description of its canonical skill" {
-  let bundle = bundle_of(example_sources, selection(Agent::all()))
+  let bundle = bundle_of(example_sources, selection(Agent::all(), Moonbit))
   let canonical = frontmatter_values(example_skill)
   assert_true(canonical.1 is Some(String(text)) && text.contains("\"quotes\""))
   let mut wrappers = 0
@@ -93,37 +96,68 @@ test "each wrapper has the name and description of its canonical skill" {
 }
 
 ///|
-test "the bundle has the canonical files and the wrappers of the selection, sorted by path" {
-  let bundle = bundle_of(example_sources, selection([Cursor, Codex, Claude]))
+test "the bundle has the canonical files, selected profile, template, and wrappers sorted by path" {
+  let bundle = bundle_of(
+    example_sources,
+    selection([Cursor, Codex, Claude], Scala3SbtKyo),
+  )
   assert_eq(bundle.files().map(file => file.path().text()), [
+    ".agents/factory/SOFTWARE_FACTORY.template.md", ".agents/factory/profile.md",
     ".agents/skills/example/SKILL.md", ".agents/skills/example/references/notes.md",
     ".claude/skills/example/SKILL.md", ".cursor/skills/example/SKILL.md",
   ])
+  let profile_file = bundle
+    .file(@bundle.ManagedPath(profile_destination))
+    .unwrap()
+  assert_eq(
+    @utf8.decode(profile_file.content()),
+    "# Factory language profile: scala3-sbt-kyo\n",
+  )
   // A dropped agent tool can retire its wrappers, because each wrapper path is known.
   let known = bundle.known().map(path => path.text())
+  assert_true(known.contains(profile_destination))
   for agent in Agent::all() {
     if agent.wrapper_path("example") is Some(path) {
       assert_true(known.contains(path), msg=path)
     }
   }
-  assert_eq(agents_of(selection([Muse, Claude])), [Claude, Muse])
+  assert_eq(agents_of(selection([Muse, Claude], Moonbit)), [Claude, Muse])
+  assert_eq(profile_of(selection([Claude], Scala3SbtKyo)), Some(Scala3SbtKyo))
+  // Custom profile omits .agents/factory/profile.md from files while keeping it in known.
+  let custom = bundle_of(example_sources, selection([Codex], Custom))
+  assert_eq(custom.files().map(file => file.path().text()), [
+    ".agents/factory/SOFTWARE_FACTORY.template.md", ".agents/skills/example/SKILL.md",
+    ".agents/skills/example/references/notes.md",
+  ])
+  assert_true(
+    custom.known().map(path => path.text()).contains(profile_destination),
+  )
+  // Every Profile parses back from its id.
+  for profile in Profile::all() {
+    assert_eq(Profile::parse(profile.id()), Some(profile))
+  }
+  assert_eq(Profile::parse("rust"), None)
 }
 
 ///|
-test "a source outside skills and a skill without frontmatter are refused" {
+test "a source outside skills/profiles/templates and a skill without frontmatter are refused" {
   let refused = (sources : Array[(String, String)]) => {
-    let _ = bundle_of(sources, selection([Claude])) catch {
+    let _ = bundle_of(sources, selection([Claude], Custom)) catch {
       error => return error.message()
     }
     "built"
   }
   assert_eq(
     refused([("README.md", "x")]),
-    "README.md is not under skills/<skill>/",
+    "README.md is not under skills/<skill>/, profiles/<id>.md, or templates/SOFTWARE_FACTORY.template.md",
   )
   assert_eq(
     refused([("skills/README.md", "x")]),
-    "skills/README.md is not under skills/<skill>/",
+    "skills/README.md is not under skills/<skill>/, profiles/<id>.md, or templates/SOFTWARE_FACTORY.template.md",
+  )
+  assert_eq(
+    refused([("profiles/rust.md", "x")]),
+    "profiles/rust.md is not under skills/<skill>/, profiles/<id>.md, or templates/SOFTWARE_FACTORY.template.md",
   )
   assert_eq(
     refused([("skills/example/notes.md", "x")]),
@@ -140,28 +174,45 @@ test "a source outside skills and a skill without frontmatter are refused" {
     ]),
     "duplicate destination path .agents/skills/example/SKILL.md",
   )
+  let missing_profile = try {
+    let _ = bundle_of(
+      [("skills/example/SKILL.md", example_skill)],
+      selection([Claude], Moonbit),
+    )
+    "built"
+  } catch {
+    error => error.message()
+  }
+  assert_eq(missing_profile, "profiles/moonbit.md is missing")
 }
 
 ///|
 test "the embedded factory bundle builds, has LF bytes and no Git file" {
   for source in embedded_files() {
-    assert_true(source.0.has_prefix("skills/"), msg=source.0)
-  }
-  let bundle = factory_bundle(selection(Agent::all()))
-  for file in bundle.files() {
-    assert_false(
-      file.content().iter().any(byte => byte == b'\r'),
-      msg=file.path().text(),
+    assert_true(
+      source.0.has_prefix("skills/") ||
+      source.0.has_prefix("profiles/") ||
+      source.0 == template_source,
+      msg=source.0,
     )
   }
-  for path in [..bundle.files().map(file => file.path()), ..bundle.known()] {
-    for segment in path.segments() {
-      // `.github` is the wrapper folder of GitHub Copilot. Each other `.git` name is a file of
-      // Git, such as `.gitkeep`, and must not reach a consumer.
+  for profile in Profile::all() {
+    let bundle = factory_bundle(selection(Agent::all(), profile))
+    for file in bundle.files() {
       assert_false(
-        segment.has_prefix(".git") && segment != ".github",
-        msg=path.text(),
+        file.content().iter().any(byte => byte == b'\r'),
+        msg=file.path().text(),
       )
+    }
+    for path in [..bundle.files().map(file => file.path()), ..bundle.known()] {
+      for segment in path.segments() {
+        // `.github` is the wrapper folder of GitHub Copilot. Each other `.git` name is a file of
+        // Git, such as `.gitkeep`, and must not reach a consumer.
+        assert_false(
+          segment.has_prefix(".git") && segment != ".github",
+          msg=path.text(),
+        )
+      }
     }
   }
 }
@@ -176,15 +227,26 @@ test "the refusal texts of a factory install name the choice and the tool" {
   }
   let older = tool("0.3.0")
   assert_eq(
-    refusal_message(UnknownSelection(Key("profile")), older),
-    "Factory lock selects profile, which mission-control-tools 0.3.0 does not know. Use the tool version that the lock records.",
+    refusal_message(UnknownSelection(Key("tier")), older),
+    "Factory lock selects tier, which mission-control-tools 0.3.0 does not know. Use the tool version that the lock records.",
   )
   assert_eq(
     refusal_message(UnknownSelection(Value(key="agents", value="zed")), older),
     "Factory lock selects agent zed, which mission-control-tools 0.3.0 does not know. Use the tool version that the lock records.",
   )
   assert_eq(
+    refusal_message(
+      UnknownSelection(Value(key="profile", value="rust-cargo")),
+      older,
+    ),
+    "Factory lock selects profile rust-cargo, which mission-control-tools 0.3.0 does not know. Use the tool version that the lock records.",
+  )
+  assert_eq(
     refusal_message(FirstInstallNeedsAgents, older),
     "The first factory install needs --agents, for example --agents claude,codex or --agents all.",
+  )
+  assert_eq(
+    missing_profile_message(),
+    "Factory install needs --profile, for example --profile moonbit, --profile scala3-sbt-kyo or --profile custom.",
   )
 }

@@ -1,6 +1,6 @@
 ---
 name: adversarial-review
-description: Try to prove a Mission Control proposal, design, plan, format, security boundary, tool claim or platform claim wrong, with evidence. Use before the tasks of a proposal or plan start (OpenSpec, superpowers or a different spec-driven method), and for a change to a format on disk or on the wire, a security boundary, a claim about an outside tool or format, or platform behavior that CI does not run. Reports a verdict for each claim and does not edit files.
+description: Try to prove a proposal, design, plan, format, security boundary, tool claim, or platform claim wrong, with evidence. Use before the tasks of a proposal or plan start (OpenSpec, superpowers, or a different spec-driven method), and for a change to a format on disk or on the wire, a security boundary, a claim about an outside tool or format, or platform behavior that CI does not run. Reports a verdict for each claim and does not edit files.
 ---
 
 # Adversarial review
@@ -18,11 +18,8 @@ standards. This review looks for the case in which the work fails. Do not repeat
 the code review checklist here. When you see a fault against the standards, give
 it one line and send it to the code review.
 
-This file is the one method for every agent tool. The reviewer agents in
-`.claude/agents/`, `.cursor/agents/`, `.codex/agents/`, `.github/agents/`, and
-`.opencode/agents/`, and the per-tool `adversarial-review` skill wrappers in
-`.claude/skills/`, `.cursor/skills/`, `.github/skills/`, `.grok/skills/`,
-`.gemini/skills/`, and `.opencode/skills/`, only point here. Change the method
+This file is the one method for every agent tool. Per-tool reviewer agents and
+per-tool `adversarial-review` skill wrappers only point here. Change the method
 here, not in a wrapper.
 
 ## When this review is necessary
@@ -33,7 +30,7 @@ An adversarial review is necessary for these kinds of work:
 | --- | --- |
 | A proposal, design or plan of spec-driven work: an OpenSpec change, a superpowers spec or plan, or a document of a different spec-driven method | Before its first task starts |
 | A format that is kept on disk or sent on the wire | Before the format merges |
-| A security boundary: path containment, trust tiers, Rego policies that a user supplies | Before the change merges |
+| A security boundary: path containment, trust tiers, or untrusted user-supplied policies and inputs | Before the change merges |
 | A claim about an outside tool or format | Before a design or code depends on the claim |
 | Platform behavior that CI does not run | Before the change merges |
 
@@ -54,7 +51,8 @@ the author.
 
 ## Start
 
-1. Read `AGENTS.md` and `CODING_STANDARDS.md`.
+1. Read `AGENTS.md`, `CODING_STANDARDS.md` (when present),
+   `.agents/factory/profile.md`, and `.agents/factory/local.md` (when present).
 2. Find the work. Use the target that the caller gives.
    - For an OpenSpec change, read `proposal.md`, `design.md`, `tasks.md` and the
      spec deltas in `openspec/changes/<name>/`, and the main specs that the
@@ -74,7 +72,9 @@ the author.
    frontmatter", "these two parts always ship together" or "this cannot occur".
 2. **Select a test for each claim.** Select the test with the lowest cost that
    can show the claim is false:
-   - Run the tool. Do not reason about what the tool probably does.
+   - Run the tool (using the command roles in `.agents/factory/profile.md` or
+     the portable `mission-control` / `mission-control-tools` CLIs). Do not
+     reason about what the tool probably does.
    - Read the code that the claim is about.
    - Make a small case in a temporary folder outside the repository, or in
      `.dev/out/`, and run the tool or the tests on it.
@@ -100,15 +100,16 @@ the author.
 - Two writers at the same time, and a merge of two branches.
 - A write that stops before it is complete.
 - A value that the format cannot hold: empty, very large, not ASCII, a line break.
-- A union that does not use the union encoding rule in `CODING_STANDARDS.md`.
+- A union that does not follow the repository's union encoding rule (for
+  example, in `CODING_STANDARDS.md`).
 
 ### Security boundary
 
 - A path that leaves its container through a symbolic link, `..`, letter case, a
   drive letter or a UNC path.
 - Input from a lower trust tier that the code treats as a higher tier.
-- A Rego policy from a user that does not stop, or that reads data it must not
-  read.
+- An untrusted user-supplied policy, script, or query that does not stop, or
+  that reads data it must not read.
 - A limit on depth, size or count that is missing.
 
 ### Claim about an outside tool or format

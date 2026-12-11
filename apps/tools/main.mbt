@@ -26,8 +26,8 @@ async fn execute(command : Command) -> Outcome {
     OpenSpec(Install(schema), repository) =>
       install_outcome(@host.install_schema(repository, tool(), schema))
     OpenSpec(Setup, repository) => setup_outcome(@host.setup_schema(repository))
-    FactoryBundle(FactoryInstall(agents), repository) =>
-      install_factory(repository, agents)
+    FactoryBundle(FactoryInstall(agents, profile), repository) =>
+      install_factory(repository, agents, profile)
     FactoryBundle(FactoryCheck(scope, format), repository) =>
       check_factory(repository, scope, format)
     FactoryConverge(options) => {

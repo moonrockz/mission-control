@@ -185,3 +185,193 @@ test "law: a bundle check of the same version with an unknown key or agent id gi
     seed=0xB0D1_0007UL,
   )
 }
+
+///|
+fn profile_rules() -> Array[@bundle.SelectionRule] {
+  [
+    @bundle.SelectionRule("agents", ["claude", "codex"]),
+    @bundle.SelectionRule::single("profile", [
+      "moonbit", "scala3-sbt-kyo", "custom",
+    ]),
+  ]
+}
+
+///|
+fn agents_and_profile(
+  ids : Array[String],
+  profile : String,
+) -> @bundle.Selection {
+  @bundle.Selection([("agents", ids), ("profile", [profile])]) catch {
+    error => abort("generator agents_and_profile: \{error}")
+  }
+}
+
+///|
+test "law: a single-valued profile rule stays compatible with 0.3.0 locks and rejects malformed same-version locks with zero reads" {
+  @expect.for_all(
+    (s : Seeds) => {
+      let layout_030 = @bundle.factory_layout(rules_a())
+      let layout_040 = @bundle.factory_layout(profile_rules())
+      let b = generated_bundle(Factory, s.a, s.b, 0)
+      let tool_030 = tool("0.3.0")
+      let tool_040 = tool("0.4.0")
+      // 0.3.0 lock without profile: snapshot passes, cross-version bundle reports only
+      // tool-version + local drift.
+      let disk_030 = disk_of([])
+      apply(
+        disk_030,
+        layout_030,
+        install(disk_030, layout_030, b, tool_030, agents(["claude"])),
+      )
+      let snap_ok = factory_check(disk_030, profile_rules(), b, SnapshotLevel)
+      let drift = edit_some(disk_030, b, s.d)
+      let cross_problems = factory_check(
+        disk_030,
+        profile_rules(),
+        b,
+        BundleLevel(tool_040),
+      )
+      // Same-version 0.4.0 locks omitting profile, with 0 profiles, or with 2 profiles
+      // report only unsupported-lock and perform zero file reads.
+      let disk_040 = disk_of([])
+      apply(
+        disk_040,
+        layout_040,
+        install(
+          disk_040,
+          layout_040,
+          b,
+          tool_040,
+          agents_and_profile(["claude"], "moonbit"),
+        ),
+      )
+      let _ = edit_some(disk_040, b, s.c)
+      let valid_040 = lock_of(disk_040, layout_040).unwrap()
+      let omitted = @bundle.lock_text(
+        target_of(layout_030, b, agents(["claude"])),
+        tool_040,
+      )
+      let empty_profile = valid_040.replace(old="\"moonbit\"", new="")
+      let two_profiles = valid_040.replace(
+        old="\"moonbit\"",
+        new="\"moonbit\", \"custom\"",
+      )
+      let bad_results = []
+      let bad_read_counts = []
+      let bad_planned_counts = []
+      for bad_lock in [omitted, empty_profile, two_profiles] {
+        let reads = []
+        let problems = @bundle.check(
+          layout=layout_040,
+          bundle=_ => b,
+          expected=Factory,
+          lock=Some(bad_lock),
+          file=p => {
+            reads.push(p.text())
+            disk_040.get(p.text())
+          },
+          level=BundleLevel(tool_040),
+        )
+        let planned = @bundle.check_reads(
+          layout=layout_040,
+          bundle=_ => b,
+          expected=Factory,
+          lock=Some(bad_lock),
+          level=BundleLevel(tool_040),
+        )
+        bad_results.push(codes(problems))
+        bad_read_counts.push(reads.length())
+        bad_planned_counts.push(planned.length())
+      }
+      @expect.expect_all(e => {
+        e.expect(snap_ok).to_equal([])
+        e.expect(cross_problems).to_equal(["tool-version", ..drift])
+        for i in 0..<bad_results.length() {
+          e.expect(bad_results[i]).to_equal(["unsupported-lock"])
+          e.expect(bad_read_counts[i]).to_equal(0)
+          e.expect(bad_planned_counts[i]).to_equal(0)
+        }
+      })
+    },
+    count=80U,
+    max_size=20U,
+    seed=0xB0D1_0008UL,
+  )
+}
+
+///|
+test "law: switching from a named profile to custom retires an unedited profile.md and refuses an edited one" {
+  let profile_path = mpath(".agents/factory/profile.md")
+  @expect.for_all(
+    (s : Seeds) => {
+      let layout = @bundle.factory_layout(profile_rules())
+      let tool_040 = tool("0.4.0")
+      let base = generated_bundle(Factory, s.a, s.b, 0)
+      let profile_bytes = @utf8.encode(
+        content_pool[pick(s.c, content_pool.length())],
+      )
+      let known = [..base.known(), profile_path]
+      let named_files = [
+        ..base.files(),
+        @bundle.ManagedFile(profile_path, profile_bytes),
+      ]
+      let named_bundle = @bundle.Bundle(Factory, files=named_files, known~) catch {
+        error => abort("generator named_bundle: \{error}")
+      }
+      let custom_bundle = @bundle.Bundle(Factory, files=base.files(), known~) catch {
+        error => abort("generator custom_bundle: \{error}")
+      }
+      let disk = disk_of([])
+      apply(
+        disk,
+        layout,
+        install(
+          disk,
+          layout,
+          named_bundle,
+          tool_040,
+          agents_and_profile(["claude"], "scala3-sbt-kyo"),
+        ),
+      )
+      // Unedited profile.md is retired on switch to custom.
+      let unedited_disk = disk.copy()
+      let plan = install(
+        unedited_disk,
+        layout,
+        custom_bundle,
+        tool_040,
+        agents_and_profile(["claude"], "custom"),
+      )
+      let deleted_paths = plan.deletes().map(p => p.text())
+      apply(unedited_disk, layout, plan)
+      let retired_absent = unedited_disk.get(profile_path.text()) is None
+      // Edited profile.md causes EditedRetired refusal.
+      let edited_disk = disk.copy()
+      edited_disk.set(profile_path.text(), replace_one_byte(profile_bytes, s.d))
+      let refused = try {
+        let _ = install(
+          edited_disk,
+          layout,
+          custom_bundle,
+          tool_040,
+          agents_and_profile(["claude"], "custom"),
+        )
+        None
+      } catch {
+        error => Some(error)
+      }
+      let is_edited_retired = match refused {
+        Some(EditedRetired(p)) => p == profile_path
+        _ => false
+      }
+      @expect.expect_all(e => {
+        e.expect(deleted_paths).to_equal([".agents/factory/profile.md"])
+        e.expect(retired_absent).to_be_true()
+        e.expect(is_edited_retired).to_be_true()
+      })
+    },
+    count=80U,
+    max_size=20U,
+    seed=0xB0D1_0009UL,
+  )
+}

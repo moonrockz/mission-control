@@ -524,7 +524,7 @@ async test "the scheme of the artifact kinds has the sixteen kinds, each with tw
 }
 
 ///|
-async test "the scheme of the software factory has the fourteen terms and the four flows" {
+async test "the scheme of the software factory has the eighteen terms and the four flows" {
   let files = project_dictionary_files()
   let text = files.get("software-factory.ttl").unwrap_or("")
   let triples = project_triples(text)
@@ -539,10 +539,10 @@ async test "the scheme of the software factory has the fourteen terms and the fo
       "Delivery flow", "Standard flow", "Campaign", "Campaign flow with landing waves",
       "CI-optimized campaign flow", "Spike flow", "Squash wave", "Landing wave",
       "Integration branch", "Working branch", "Orchestrator", "Worker", "Final pull request",
-      "Delivery checkpoint",
+      "Delivery checkpoint", "Command role", "Core skill", "Language profile", "Local factory rules",
     ]),
   )
-  @expect.expect(labels.length()).to_equal(14)
+  @expect.expect(labels.length()).to_equal(18)
   let definition = (label : String) => {
     texts_of(triples, concepts.get(label).unwrap_or(""), skos_ns + "definition").join(
       " ",

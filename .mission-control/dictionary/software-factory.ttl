@@ -19,6 +19,16 @@ factory:ci-optimized-campaign-flow a skos:Concept ;
     skos:inScheme factory:scheme ;
     skos:prefLabel "CI-optimized campaign flow"@en .
 
+factory:command-role a skos:Concept ;
+    skos:definition "A language-neutral name for a verification or build action (such as format, type-check, unit-tests, or full-check) that core skills use and a language profile maps to concrete commands."@en ;
+    skos:inScheme factory:scheme ;
+    skos:prefLabel "Command role"@en .
+
+factory:core-skill a skos:Concept ;
+    skos:definition "A language-neutral shared factory skill under .agents/skills/ that defines delivery, review, or verification methods by command role."@en ;
+    skos:inScheme factory:scheme ;
+    skos:prefLabel "Core skill"@en .
+
 factory:delivery-checkpoint a skos:Concept ;
     skos:definition "A fixed point at which the agent that does the work runs the agent `delivery-manager` and follows its verdict."@en ;
     skos:inScheme factory:scheme ;
@@ -43,6 +53,16 @@ factory:landing-wave a skos:Concept ;
     skos:definition "A group of changes that land in one integration pull request of the campaign flow with landing waves."@en ;
     skos:inScheme factory:scheme ;
     skos:prefLabel "Landing wave"@en .
+
+factory:language-profile a skos:Concept ;
+    skos:definition "A Markdown file at .agents/factory/profile.md that maps standard command roles to concrete toolchain commands, target rules, suite invariants, and language review checks for one language stack."@en ;
+    skos:inScheme factory:scheme ;
+    skos:prefLabel "Language profile"@en .
+
+factory:local-factory-rules a skos:Concept ;
+    skos:definition "Optional repository-owned rules at .agents/factory/local.md that hold repository-specific test catalogs, extra gates, and overrides that take precedence over the language profile."@en ;
+    skos:inScheme factory:scheme ;
+    skos:prefLabel "Local factory rules"@en .
 
 factory:orchestrator a skos:Concept ;
     skos:definition "The agent or the person that owns the integration branch of a campaign."@en ;

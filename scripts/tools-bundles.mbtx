@@ -117,11 +117,39 @@ fn with_source_header(
 // End of the header of an embedded file.
 
 ///|
-/// A bundle folder and its generated MoonBit output file.
+/// A bundle folder, its optional extra mounted folders `(source_dir, bundle_prefix)`, and its
+/// generated MoonBit output file.
 #derive(Eq, Debug)
 struct BundleTarget {
   source : RepoPath
+  extra_mounts : Array[(RepoPath, String)]
   output : RepoPath
+}
+
+///|
+/// Raised when two mounts of a bundle target produce the same relative bundle path.
+#derive(Eq, Debug)
+suberror DuplicateBundlePathError {
+  DuplicateBundlePath(String)
+}
+
+///|
+/// Merge `(bundle_path, disk_path)` entries across mounts, refusing duplicate bundle paths and
+/// sorting lexically by bundle path.
+fn merge_mount_entries(
+  entries : Array[(String, String)],
+) -> Array[(String, String)] raise DuplicateBundlePathError {
+  let seen : Set[String] = Set([])
+  for entry in entries {
+    let (bundle_path, _) = entry
+    if seen.contains(bundle_path) {
+      raise DuplicateBundlePath(bundle_path)
+    }
+    seen.insert(bundle_path)
+  }
+  let sorted = entries.copy()
+  sorted.sort_by((a, b) => a.0.lexical_compare(b.0))
+  sorted
 }
 
 ///|
@@ -130,12 +158,26 @@ fn bundle_targets() -> Array[BundleTarget] raise RepoPathError {
   [
     {
       source: RepoPath("openspec/schemas/moonrockz-design"),
+      extra_mounts: [],
       output: RepoPath(
         "apps/openspec-ext/internal/moonrockz_design/content.generated.mbt",
       ),
     },
     {
       source: RepoPath("apps/tools/factory_bundle/files"),
+      extra_mounts: [
+        (
+          RepoPath(".agents/skills/adversarial-review"),
+          "skills/adversarial-review",
+        ),
+        (RepoPath(".agents/skills/code-review"), "skills/code-review"),
+        (
+          RepoPath(".agents/skills/delivery-manager"),
+          "skills/delivery-manager",
+        ),
+        (RepoPath(".agents/skills/domain-language"), "skills/domain-language"),
+        (RepoPath(".agents/skills/test-director"), "skills/test-director"),
+      ],
       output: RepoPath("apps/tools/factory_bundle/content.generated.mbt"),
     },
   ]
@@ -279,19 +321,42 @@ async fn bundle_files(dir : String, prefix : String) -> Array[String] {
 }
 
 ///|
-/// Embed each file of `target.source` and give the generated text.
+/// Collect `(bundle_path, disk_path)` pairs for one mounted folder under `dir` with `prefix`.
+async fn mounted_files(
+  dir : String,
+  bundle_prefix : String,
+) -> Array[(String, String)] {
+  let files = bundle_files(dir, "")
+  files.map(relative => {
+    let bundle_path = if bundle_prefix.is_empty() {
+      relative
+    } else {
+      "\{bundle_prefix}/\{relative}"
+    }
+    (bundle_path, "\{dir}/\{relative}")
+  })
+}
+
+///|
+/// Embed each file of `target.source` and `target.extra_mounts` and give the generated text.
 async fn generate(target : BundleTarget, work_dir : String) -> String {
-  let files = bundle_files(target.source.text, "")
+  let raw_entries = mounted_files(target.source.text, "")
+  for mount in target.extra_mounts {
+    let (mount_source, mount_prefix) = mount
+    raw_entries.push_iter(mounted_files(mount_source.text, mount_prefix).iter())
+  }
+  let entries = merge_mount_entries(raw_entries) catch {
+    DuplicateBundlePath(path) => {
+      fail_with("Duplicate bundle path across mounts: \{path}")
+      return ""
+    }
+  }
   let literals = []
   let mut header = "\{embed_header_start}\{target.source.text}."
-  for i, relative in files {
+  for i, entry in entries {
+    let (relative, disk_path) = entry
     let output = "\{work_dir}/file_\{i}.mbt"
-    run_or_fail("moonx", [
-      embed_package,
-      "\{target.source.text}/\{relative}",
-      "-o",
-      output,
-    ])
+    run_or_fail("moonx", [embed_package, disk_path, "-o", output])
     let embedded = normalize_lf(@fs.read_file(output).text())
     guard literal_lines(embedded) is Some(lines) else {
       fail_with("The embed tool wrote no literal for \{relative}")
@@ -331,6 +396,12 @@ async fn main {
     if !@fs.exists(target.source.text) {
       fail_with("Bundle folder is missing: \{target.source.text}")
       return
+    }
+    for mount in target.extra_mounts {
+      if !@fs.exists(mount.0.text) {
+        fail_with("Mounted bundle folder is missing: \{mount.0.text}")
+        return
+      }
     }
     let generated = generate(target, work_dir)
     let same = file_matches_generated(output, generated)
@@ -386,11 +457,45 @@ test "the generated source lists each file with its path" {
 }
 
 ///|
-test "each bundle has a source and an output in the repository" {
+test "each bundle has a source, expected extra mounts, and an output in the repository" {
   let targets = bundle_targets()
   @expect.expect(targets.map(target => target.source.text)).to_equal([
     "openspec/schemas/moonrockz-design", "apps/tools/factory_bundle/files",
   ])
+  @expect.expect(targets[0].extra_mounts.length()).to_equal(0)
+  @expect.expect(
+    targets[1].extra_mounts.map(mount => (mount.0.text, mount.1)),
+  ).to_equal([
+    (".agents/skills/adversarial-review", "skills/adversarial-review"),
+    (".agents/skills/code-review", "skills/code-review"),
+    (".agents/skills/delivery-manager", "skills/delivery-manager"),
+    (".agents/skills/domain-language", "skills/domain-language"),
+    (".agents/skills/test-director", "skills/test-director"),
+  ])
+}
+
+///|
+test "merge_mount_entries sorts lexically and rejects duplicate bundle paths across mounts" {
+  let merged = merge_mount_entries([
+    ("skills/test-director/SKILL.md", ".agents/skills/test-director/SKILL.md"),
+    ("profiles/moonbit.md", "apps/tools/factory_bundle/files/profiles/moonbit.md"),
+    ("skills/code-review/SKILL.md", ".agents/skills/code-review/SKILL.md"),
+  ])
+  @expect.expect(merged.map(e => e.0)).to_equal([
+    "profiles/moonbit.md", "skills/code-review/SKILL.md", "skills/test-director/SKILL.md",
+  ])
+  let dup = try {
+    let _ = merge_mount_entries([
+      ("skills/code-review/SKILL.md", "apps/tools/factory_bundle/files/skills/code-review/SKILL.md"),
+      ("skills/code-review/SKILL.md", ".agents/skills/code-review/SKILL.md"),
+    ])
+    None
+  } catch {
+    error => Some(error)
+  }
+  @expect.expect(dup).to_equal(
+    Some(DuplicateBundlePath("skills/code-review/SKILL.md")),
+  )
 }
 
 ///|

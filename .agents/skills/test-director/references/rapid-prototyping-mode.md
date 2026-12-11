@@ -2,7 +2,7 @@
 
 `Rapid Prototyping` mode minimizes feedback time while you explore an idea, validate a design hypothesis, or iterate on one vertical slice.
 
-All rules in `.agents/skills/test-director/references/non-negotiables.md` still apply.
+All rules in `.agents/skills/test-director/references/non-negotiables.md` still apply. Resolve each command role through `.agents/factory/profile.md` and check `.agents/factory/local.md` (when present) for repository-specific inner-loop shortcuts.
 
 ## Entry rule (explicit user signal only)
 
@@ -21,72 +21,44 @@ In the campaign flow with landing waves of `SOFTWARE_FACTORY.md`, the yes of the
 
 In every status update or handoff while in `Rapid Prototyping` mode, state:
 1. **Active mode:** `Rapid Prototyping`
-2. **Checks run:** Exact commands, packages, targets, and filters executed
+2. **Checks run:** Exact commands, packages or modules, targets, and filters executed
 3. **Checks deferred:** Every check skipped during the inner loop that must run before graduation
 
 ## Thin-slice inner-loop rules
 
 ### 1. Test one thin vertical slice
 
-- Focus on the single touched package or feature path that proves or disproves the current hypothesis.
+- Focus on the single touched package, module, or feature path that proves or disproves the current hypothesis.
 - Prefer fast feedback (seconds) so you can inspect results and adjust immediately.
 
 ### 2. Run one target only
 
-- Run only the single backend that matches the slice instead of all four targets (`wasm`, `wasm-gc`, `js`, `native`):
-  - Use `--target js` for pure library cores, contracts, and `apps/web/*` packages.
-  - Use `--target native` for `pkgs/server`, `apps/cli`, `apps/desktop`, and native process or filesystem slices.
-- Defer multi-target runs (`wasm`, `wasm-gc`, and secondary backends) until graduation.
+- Run only the single fast target that matches the slice (see `Targets and build rules` in `.agents/factory/profile.md`) instead of every cross-compilation target.
+- Defer secondary targets until graduation.
 
-### 3. Use package-scoped and test-filtered commands
+### 3. Use scoped and filtered commands
 
-- Compile-check only the touched package with warnings denied:
-  ```shell
-  mise exec -- moon check <pkg> --deny-warn --target <target>
-  ```
-- Run only the touched package and filter to relevant tests with `-f` (glob with `*` and `?`) or `-i` (test index in a single file):
-  ```shell
-  mise exec -- moon test <pkg> --target <target> -f "*<pattern>*"
-  ```
-- Remember that `moon test <pkg>` tests only the package at that exact path, not its sub-packages. Pass each touched sub-package explicitly (for example, `mise exec -- moon test apps/web/state apps/web/chrome --target js`).
-- Skip full workspace sweeps (`mise run test` and `mise run check`) during the inner loop.
+- Compile-check only the touched package or module with warnings denied using the `type-check` command in `.agents/factory/profile.md`.
+- Run only the touched tests using the `filtered-tests` command in `.agents/factory/profile.md`. Always confirm the filter executed at least one test.
+- Follow any single-package vs. sub-package discovery rules in `.agents/factory/profile.md`.
+- Skip full workspace sweeps (`full-check`) during the inner loop.
 
-### 4. Interactive UI and browser prototyping
+### 4. Interactive UI, browser, and secondary-matrix prototyping
 
-- Verify pure UI transitions first in `apps/web/state` on `js`:
-  ```shell
-  mise exec -- moon check apps/web/state --deny-warn --target js
-  mise exec -- moon test apps/web/state --target js -f "*<pattern>*"
-  ```
-- When you need real browser verification, rebuild only the web bundle and native CLI, then run **Chromium only** with a targeted test grep against `tests/launch-browser`:
-  ```shell
-  mise run web:bundle
-  mise exec -- moon build apps/cli/native --target native --release
-  NODE_PATH="$(mise where npm:@playwright/test)/lib/node_modules" \
-  MISSION_CONTROL_TEST_CLI="$(pwd)/_build/native/release/build/moonrockz/mission-control-cli/native/native.exe" \
-  mise exec -- playwright test -c tests/launch-browser/playwright.config.cjs --project=chromium -g "<pattern>"
-  ```
-- Defer WebKit, Firefox, `tests/okf-browser`, and `tests/rego-wasm-sdk/browser` until graduation.
+- Verify pure state transitions first with unit tests before launching a real browser or external harness.
+- When you need real browser or integration verification during prototyping, use the narrowed single-browser or single-SDK loop documented in `.agents/factory/local.md`, and defer full cross-browser, secondary-platform, and multi-target law matrices until graduation.
 
-### 5. Defer secondary platforms and cross-SDK matrices
+### 5. Keep test depth proportionate while prototyping
 
-While iterating inside the inner loop, defer:
-- `wasm` CLI launch scenarios (`mise run test:launch -- wasm`; if launch verification is needed during prototyping, run `mise run test:launch -- native` only)
-- Java OPA SDK and full cross-SDK Rego matrices (`mise run test:rego-wasm`; if needed during prototyping, run `mise run test:rego-wasm -- node`)
-- Multi-target property-based law sweeps across `wasm`, `wasm-gc`, `js`, and `native`
-- Full `mise run check`
-
-### 6. Keep test depth proportionate while prototyping
-
-- Start with focused unit, state, or slice tests that verify real behavior with `moonrockz/expect` and prove or disprove the hypothesis fast.
+- Start with focused unit, state, or slice tests that verify real behavior and prove or disprove the hypothesis fast.
 - Do not write fake or placeholder assertions.
-- Expand to full smart-constructor boundary matrices, QuickCheck property laws, Gherkin acceptance scenarios, and cross-browser/multi-target coverage when graduating to `Strict` mode.
+- Expand to full smart-constructor boundary matrices, property-based laws, acceptance scenarios, and multi-target coverage when graduating to `Strict` mode.
 
 ## Graduation checklist (`Rapid Prototyping` -> `Strict`)
 
 Complete every applicable item before pushing to a pull request, merging, or ticking an OpenSpec task complete. In the campaign flow with landing waves, the integration branch of the landing wave completes this checklist, and a merge of a working branch into it is not such a merge (section 6 of `non-negotiables.md`).
 
 - [ ] Expand prototype tests to cover both sides of every smart-constructor limit.
-- [ ] Add or update `tests/<area>-laws/` properties (valid-by-construction generators, validity-preserving shrinkers, explicit seeds, case counts, size limits) and `tests/<area>-acceptance/` Gherkin scenarios where required.
+- [ ] Add or update property-based laws (valid-by-construction generators, validity-preserving shrinkers, explicit seeds, case counts, size limits) and acceptance scenarios where required.
 - [ ] Pass the [Strict pre-push and pre-PR gate](strict-mode.md#pre-push-and-pre-pr-gate), including its conditional checks and review of the full diff.
 - [ ] State explicitly in your report that verification has graduated to `Strict` mode with no deferred checks remaining.

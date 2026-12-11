@@ -2,7 +2,7 @@
   "format": 2,
   "extension": "moonrockz-design",
   "tool": "moonrockz/mission-control-tools",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "files": {
     "openspec/schemas/moonrockz-design/LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
     "openspec/schemas/moonrockz-design/NOTICE": "080c8f30977f7f3486b52f9d3832e16d76f9690a85046c0172695462db0a1ffc",

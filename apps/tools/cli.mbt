@@ -86,6 +86,7 @@ pub suberror UsageError {
   InvalidFactoryArgument(field~ : String, message~ : String)
   InvalidRepository(String)
   UnknownSchema(String)
+  UnknownProfile(String)
   AgentList(@factory_bundle.AgentListError)
 }
 
@@ -108,6 +109,7 @@ pub fn UsageError::message(self : UsageError) -> String {
     InvalidFactoryArgument(field~, message~) => "invalid \{field}: \{message}"
     InvalidRepository(message) => message
     UnknownSchema(name) => "unknown schema '\{name}'"
+    UnknownProfile(name) => "unknown profile '\{name}'"
     AgentList(error) => error.message()
   }
 }

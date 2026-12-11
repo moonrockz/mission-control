@@ -400,8 +400,8 @@ run = [
 ]
 
 [tasks."factory:bundle:install"]
-description = "Install the factory bundle with each agent tool in its test fixture"
-run = "moon run -q apps/tools -- factory install --agents all --repo tests/bundle-fixtures/factory"
+description = "Install the factory bundle with each agent tool and the scala3-sbt-kyo profile in its test fixture"
+run = "moon run -q apps/tools -- factory install --agents all --profile scala3-sbt-kyo --repo tests/bundle-fixtures/factory"
 
 [tasks."factory:bundle:check"]
 description = "Check the factory fixture and its lock against the tools CLI in this checkout"

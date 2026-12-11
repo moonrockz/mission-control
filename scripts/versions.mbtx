@@ -920,15 +920,17 @@ async test "set-tools to a new version keeps the tools tests green" {
   for
     dir in [
       "pkgs/numerics", "pkgs/contracts", "pkgs/factory", "apps/openspec-ext", "apps/tools",
-      "openspec/schemas/moonrockz-design",
+      "openspec/schemas/moonrockz-design", ".agents/skills/adversarial-review", ".agents/skills/code-review",
+      ".agents/skills/delivery-manager", ".agents/skills/domain-language", ".agents/skills/test-director",
     ] {
     copy_tree("\{repo}/\{dir}", "\{copy}/\{dir}")
   }
-  // Copy the documents linked by the consumer skill and the bundle embed script so
-  // `tools-bundles.mbtx` and the skill link tests run against the bumped copy.
+  // Copy the documents linked by the consumer skill, the committed profile, and the bundle embed
+  // script so `tools-bundles.mbtx` and the skill/profile tests run against the bumped copy.
   for
     rel in [
-      "SOFTWARE_FACTORY.md", "docs/guides/factory-ledger.md", "scripts/tools-bundles.mbtx",
+      "SOFTWARE_FACTORY.md", "docs/guides/factory-ledger.md", ".agents/factory/profile.md",
+      "scripts/tools-bundles.mbtx",
     ] {
     if rel.rev_find("/") is Some(slash) {
       @fs.mkdir("\{copy}/\{rel[:slash]}", recursive=true, allow_exist=true)

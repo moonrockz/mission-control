@@ -28,10 +28,21 @@ priv enum SnapshotFiles {
 }
 
 ///|
+/// The cardinality of one key of a selection.
+priv enum SelectionArity {
+  /// One or more values.
+  OneOrMore
+  /// Exactly one value.
+  Single
+}
+
+///|
 /// One key of a selection and the values that this tool version knows for it, in their order.
 pub struct SelectionRule {
   priv key : String
   priv values : Array[String]
+  priv arity : SelectionArity
+  priv required_at_same_version : Bool
 }
 
 ///|
@@ -40,7 +51,25 @@ pub fn SelectionRule::SelectionRule(
   key : String,
   values : Array[String],
 ) -> SelectionRule {
-  { key, values: values.copy(), }
+  {
+    key,
+    values: values.copy(),
+    arity: OneOrMore,
+    required_at_same_version: false,
+  }
+}
+
+///|
+/// A single-valued selection key and its known values. When `required_at_same_version` is true
+/// (the default), a lock written by the same tool version must carry this key with one value,
+/// while older-version locks that predate the key stay readable for snapshot and cross-version
+/// checks.
+pub fn SelectionRule::single(
+  key : String,
+  values : Array[String],
+  required_at_same_version~ : Bool = true,
+) -> SelectionRule {
+  { key, values: values.copy(), arity: Single, required_at_same_version, }
 }
 
 ///|
@@ -106,8 +135,8 @@ pub suberror TargetError {
   WrongBundle(BundleName)
   /// A layout without a selection was given a non-empty selection.
   UnexpectedSelection
-  /// The selection omits a required key, gives an empty list for a required key, or contains an
-  /// empty or repeated value.
+  /// The selection omits a required key, gives an empty list for a required key, gives zero or
+  /// more than one value for a single-valued key, or contains an empty or repeated value.
   InvalidTargetSelection
   /// The selection names a key or a value that the layout does not know.
   UnknownTargetChoice(UnknownChoice)
@@ -120,7 +149,7 @@ pub fn TargetError::message(self : TargetError) -> String {
     WrongBundle(name) => "the bundle \{name} does not match the lock layout"
     UnexpectedSelection => "the lock layout takes no selection"
     InvalidTargetSelection =>
-      "the selection is missing a required non-empty key or has an empty or repeated value"
+      "the selection is missing a required non-empty key, has the wrong cardinality for a single-valued key, or has an empty or repeated value"
     UnknownTargetChoice(Key(key)) =>
       "the selection key \{key.escape()} is not known to the lock layout"
     UnknownTargetChoice(Value(key~, value~)) =>
@@ -154,6 +183,30 @@ pub struct LockTarget {
   priv layout : LockLayout
   priv bundle : Bundle
   priv selection : Selection
+}
+
+///|
+/// Whether `selection` satisfies the arity and same-version presence rules of `self`.
+fn LockLayout::selection_valid_at_same_version(
+  self : LockLayout,
+  selection : Selection,
+) -> Bool {
+  match self.selection {
+    None => true
+    Some(rules) => {
+      for rule in rules {
+        match selection.get(rule.key) {
+          None => if rule.required_at_same_version { return false }
+          Some(values) =>
+            match rule.arity {
+              Single => if values.length() != 1 { return false }
+              OneOrMore => ()
+            }
+        }
+      }
+      true
+    }
+  }
 }
 
 ///|
@@ -191,6 +244,9 @@ pub fn LockTarget::LockTarget(
           Some(values) if !values.is_empty() => ()
           _ => raise InvalidTargetSelection
         }
+      }
+      guard layout.selection_valid_at_same_version(selection) else {
+        raise InvalidTargetSelection
       }
     }
   }

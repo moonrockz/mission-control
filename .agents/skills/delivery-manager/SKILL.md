@@ -1,23 +1,20 @@
 ---
 name: delivery-manager
-description: Watch a Mission Control change or campaign at each delivery checkpoint and keep the work converging on delivered files. Runs the delivery-convergence check, compares the facts with the approved plan, and gives one verdict (continue, cut the scope, or ask the owner one question). Use after the requirements of a change are written, after review corrections, before a pull request opens, and before an agent that works without a user ends its turn. Does not edit files.
+description: Watch a change or campaign at each delivery checkpoint and keep the work converging on delivered files. Runs the delivery-convergence check, compares the facts with the approved plan, and gives one verdict (continue, cut the scope, or ask the owner one question). Use after the requirements of a change are written, after review corrections, before a pull request opens, and before an agent that works without a user ends its turn. Does not edit files.
 ---
 
 # Delivery manager
 
 Use this skill to find out, from facts, if the work moves toward delivery: code,
-tests, guidance and scripts that land on `main`. An agent that works alone can
-spend hours on requirements, reviews and records, and not know that it is off
-track. So this skill starts from a fixed checkpoint and a measured fact, not
-from the judgment of the agent that does the work.
+tests, guidance and scripts that land on the target branch (usually `main`). An
+agent that works alone can spend hours on requirements, reviews and records, and
+not know that it is off track. So this skill starts from a fixed checkpoint and
+a measured fact, not from the judgment of the agent that does the work.
 
-This file is the one method for every agent tool. The `delivery-manager` agents
-in `.claude/agents/`, `.cursor/agents/`, `.codex/agents/`, `.github/agents/` and
-`.opencode/agents/`, and the per-tool `delivery-manager` skill wrappers in
-`.claude/skills/`, `.cursor/skills/`, `.github/skills/`, `.grok/skills/`,
-`.gemini/skills/` and `.opencode/skills/`, only point here. Change the method
-here, not in a wrapper. The rules of the delivery flows stay in
-`SOFTWARE_FACTORY.md`; this skill applies them.
+This file is the one method for every agent tool. Per-tool `delivery-manager`
+agents and skill wrappers only point here. Change the method here, not in a
+wrapper. The rules of the delivery flows stay in `SOFTWARE_FACTORY.md`; this
+skill applies them.
 
 ## Delivery checkpoints
 
@@ -55,22 +52,20 @@ Give the delivery manager the work, not the argument for the work:
 
 ## Method
 
-1. Check that the base is fetched: `git log -1 --format=%cr <base>`. When the
+1. Read `AGENTS.md` and `.agents/factory/local.md` (when present) to see whether
+   the repository defines a local command override for `factory converge`.
+2. Check that the base is fetched: `git log -1 --format=%cr <base>`. When the
    caller did not fetch, say so in the verdict, and do not fetch yourself.
-2. Run the check from the folder of the work:
+3. Run the check from the folder of the work:
 
    ```shell
    mission-control-tools factory converge --base <base>
    ```
 
-   The command needs `mission-control-tools` later than 0.2.0: the first
-   release that has `factory converge`. It reads only Git, so a repository
-   without a MoonBit toolchain can run it. Mission Control does not pin the
-   binary, so in this repository run the same command from source:
-
-   ```shell
-   mise run factory -- converge --base <base>
-   ```
+   If `.agents/factory/local.md` specifies a repository source-run equivalent,
+   use that command instead. The command requires `mission-control-tools` later
+   than 0.2.0 and reads only Git, so it works in any repository regardless of
+   language.
 
    Add `--max-lines <n>` or `--max-commits <n>` only when the plan or the flow
    gives other budgets. For the bases and the budget of the requirements wave
@@ -82,12 +77,12 @@ Give the delivery manager the work, not the argument for the work:
    for the verdict. An error of Git with no report is a fault of the input.
    Correct the base or the folder and run again, and do not give a verdict
    from it.
-3. Read the plan: the issue, the wave plan, and the `tasks.md` file of each
+4. Read the plan: the issue, the wave plan, and the `tasks.md` file of each
    change in the report. Read `git log --oneline <base>..HEAD` for the kind of
    each commit.
-4. Compare the facts with the plan, with the signals in
+5. Compare the facts with the plan, with the signals in
    [references/signals.md](references/signals.md).
-5. Give one verdict in the form below.
+6. Give one verdict in the form below.
 
 ## Verdict
 
@@ -129,7 +124,6 @@ when a task can start, the verdict is `continue` with that task.
 - The check sees only committed work, and not the situation ledger or GitHub.
   A pull request that waits for a merge is not in its report; read the plan
   for it.
-- The budgets are estimates until a trial gives evidence. See the
-  [tools README](../../../apps/tools/README.md) for the command and the
-  [check README](../../../checks/drafts/delivery-convergence/README.md) for the
-  trial.
+- The budgets are estimates until a trial gives evidence. Run
+  `mission-control-tools factory help` for command options, and check
+  `.agents/factory/local.md` for any repository-specific trial notes.

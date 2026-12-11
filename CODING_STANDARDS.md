@@ -2,7 +2,7 @@
 
 These standards apply to all MoonBit libraries, apps, tests, and task scripts in Mission Control. Keep this file as the single reference for how code is modeled, written, tested, and reviewed.
 
-The automated and human review checklist that enforces these rules lives in [.agents/skills/code-review/SKILL.md](.agents/skills/code-review/SKILL.md).
+The automated and human review checklist that enforces these rules lives in [.agents/skills/code-review/SKILL.md](.agents/skills/code-review/SKILL.md), paired with MoonBit language rules in [.agents/factory/profile.md](.agents/factory/profile.md) and repository-specific rules in [.agents/factory/local.md](.agents/factory/local.md).
 
 ## 1. Functional Core, Imperative Shell
 
@@ -96,8 +96,8 @@ The same script conventions apply. The runner verifies each selected check's
 - **Acceptance tests:** Write Gherkin acceptance tests with `moonrockz/moonspec` under `tests/<area>-acceptance/`. Exercise public APIs, describe observable behavior, and keep scenario state local to each `World`.
 - **Workspace layout:** Acceptance and law suites belong to the unpublished `tests` module. Declare target restrictions per package in `moon.pkg`; `scripts/test.mbtx` discovers packages recursively and respects `supported_targets`.
 - **Standalone factory checks:** Keep their scenario and regression fixtures beside the check under `fixtures/`, and runner fixtures under `checks/fixtures/`. Their tests are in the standalone `.mbtx` file because package-wide tests exclude these scripts. Use the runner's wasm test gate; no new workspace module is needed for a check.
-- **Verification modes and test execution:** Follow [.agents/skills/test-director/SKILL.md](.agents/skills/test-director/SKILL.md) for mode-based testing workflows (`Strict` default vs. opt-in `Focused` and `Rapid Prototyping`) and on-demand testing references.
-- **Compiler contracts and formal proofs:** When defining an API contract or a pure invariant, assess whether `declare` or `moon prove` adds a useful check and record the choice briefly. Use them when they add material verification value. Follow the testing skill's [contracts and proofs reference](.agents/skills/test-director/references/contracts-and-proofs.md) for selection, proof evidence, toolchain integration, and the runtime tests that remain necessary.
+- **Verification modes and test execution:** Follow [.agents/skills/test-director/SKILL.md](.agents/skills/test-director/SKILL.md) for mode-based testing workflows (`Strict` default vs. opt-in `Focused` and `Rapid Prototyping`), [.agents/factory/profile.md](.agents/factory/profile.md) for MoonBit command roles and targets, and [.agents/factory/local.md](.agents/factory/local.md) for Mission Control's workspace test catalog and multi-suite gates.
+- **Compiler contracts and formal proofs:** When defining an API contract or a pure invariant, assess whether `declare` or `moon prove` adds a useful check and record the choice briefly. Use them when they add material verification value. Follow the testing skill's [contracts and proofs reference](.agents/skills/test-director/references/contracts-and-proofs.md) and [.agents/factory/profile.md](.agents/factory/profile.md) for selection, proof evidence, toolchain integration, and the runtime tests that remain necessary.
 
 ## 6. Cross-Platform Rules
 
@@ -117,6 +117,6 @@ Mission Control runs on Linux, macOS and Windows, on x64 and on ARM64. Most CI j
 
 ## 7. Standards Enforcement
 
-Every change is reviewed against this document and [AGENTS.md](AGENTS.md) before opening or merging a pull request using the single shared checklist in [.agents/skills/code-review/SKILL.md](.agents/skills/code-review/SKILL.md).
+Every change is reviewed against this document, [AGENTS.md](AGENTS.md), [.agents/factory/profile.md](.agents/factory/profile.md), and [.agents/factory/local.md](.agents/factory/local.md) before opening or merging a pull request using the single shared checklist in [.agents/skills/code-review/SKILL.md](.agents/skills/code-review/SKILL.md).
 
 Some kinds of work also need an adversarial review, which tries to prove the work wrong: a proposal, design or plan of spec-driven work (OpenSpec, superpowers or a different method), a format on disk or on the wire, a security boundary, a claim about an outside tool or format, and platform behavior that CI does not run. [.agents/skills/adversarial-review/SKILL.md](.agents/skills/adversarial-review/SKILL.md) gives the kinds and the method.

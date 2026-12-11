@@ -127,7 +127,8 @@ fn decide_lock(
           problems.push(ToolVersion(recorded~, expected=tool))
           (Some(lock), None)
         }
-        BundleLevel(_) if !lock.unknown.is_empty() => {
+        BundleLevel(_) if !lock.unknown.is_empty() ||
+          !layout.selection_valid_at_same_version(lock.selection) => {
           problems.push(UnsupportedLock)
           (None, None)
         }

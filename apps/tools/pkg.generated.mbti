@@ -54,7 +54,7 @@ pub fn format_merge_conflict(@mission-control-factory.StreamMergeConflict) -> St
 
 pub fn help_outcome() -> Outcome
 
-pub async fn install_factory(@openspec-ext.RepositoryPath, ReadOnlyArray[@factory_bundle.Agent]?, bundle? : (@bundle.Selection) -> @bundle.Bundle) -> Outcome
+pub async fn install_factory(@openspec-ext.RepositoryPath, ReadOnlyArray[@factory_bundle.Agent]?, @factory_bundle.Profile?, bundle? : (@bundle.Selection) -> @bundle.Bundle) -> Outcome
 
 pub fn install_outcome(@openspec-ext.SchemaName) -> Outcome
 
@@ -126,6 +126,7 @@ pub suberror UsageError {
   InvalidFactoryArgument(field~ : String, message~ : String)
   InvalidRepository(String)
   UnknownSchema(String)
+  UnknownProfile(String)
   AgentList(@factory_bundle.AgentListError)
 }
 pub fn UsageError::message(Self) -> String
@@ -193,7 +194,7 @@ pub(all) enum FactoryAction {
 }
 
 pub enum FactoryBundleCommand {
-  FactoryInstall(ReadOnlyArray[@factory_bundle.Agent]?)
+  FactoryInstall(ReadOnlyArray[@factory_bundle.Agent]?, @factory_bundle.Profile?)
   FactoryCheck(CheckScope, Format)
 }
 

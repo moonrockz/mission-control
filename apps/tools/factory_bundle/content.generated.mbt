@@ -2,24 +2,990 @@
 
 ///|
 let embedded_0 : String =
+  #|# Factory language profile: moonbit
+  #|
+  #|Language and toolchain rules for MoonBit repositories using `mise` and `moon`. Core factory skills under `.agents/skills/` name commands by role and resolve them through this file and any repository-specific `.agents/factory/local.md`.
+  #|
+  #|## Command roles
+  #|
+  #|| Role | Command | Notes |
+  #|| --- | --- | --- |
+  #|| `format` | `mise run format` | Formats all MoonBit packages and `.mbtx` files (`moon fmt`). |
+  #|| `format-check` | `mise exec -- moon fmt --check` | Verifies formatting without writing. |
+  #|| `type-check` | `mise exec -- moon check <pkg> --deny-warn --target <target>` | Compiles a package with warnings denied on one target. |
+  #|| `lint` | `mise run lint` | Runs format check, `moon check --deny-warn`, and repository linters. |
+  #|| `validate` | `mise run validate` | Runs workspace, manifest, generated-file, and spec validators. |
+  #|| `unit-tests` | `mise exec -- moon test <pkg> --target <target>` | Runs all unit and white-box tests in one exact package (`mise run test` sweeps the workspace across all four targets). |
+  #|| `filtered-tests` | `mise exec -- moon test <pkg> --target <target> -f "*<pattern>*"` | Filters tests by glob (`*` and `?`); use `--outline` to list test names or `<pkg/file_test.mbt> -i <index>` for one test. |
+  #|| `property-laws` | `for target in wasm wasm-gc js native; do mise exec -- moon test tests/<area>-laws --target "$target"; done` | Runs QuickCheck law packages across all supported targets. |
+  #|| `acceptance-tests` | `mise exec -- moon test tests/<area>-acceptance --target <js\|native\|wasm>` | Runs in-process Gherkin (`moonrockz/moonspec`) acceptance suites. |
+  #|| `build` | `mise run build` | Builds workspace packages (`mise exec -- moon build <pkg> --target <target>` for one package). |
+  #|| `full-check` | `mise run check` | Single full local CI parity gate (`lint`, `validate`, `test`, extra repository suites, and `build`). |
+  #|| `wave-gate` | `mise run lint && mise run validate && mise run test` | Squash-wave and pre-push gate (override in `.agents/factory/local.md` when the repository defines a single wave task). |
+  #|| `clean-build` | `mise exec -- moon clean && mise run build` | Removes `_build` artifacts and rebuilds cleanly. |
+  #|| `contracts-and-proofs` | `mise exec -- moon check <pkg> --target <target> --deny-warn --warn-list '+68'` and `mise exec -- moon prove <pkg>` | Checks `declare` interfaces (warning 68 `declaration_unimplemented`) and discharges `proof_enabled` obligations. |
+  #|
+  #|## Targets and build rules
+  #|
+  #|- **Four targets:** Multi-target library packages must build and test on `wasm`, `wasm-gc`, `js`, and `native`.
+  #|- **Target restrictions:** When a package intentionally restricts targets, declare `supported_targets` in `moon.pkg` with a comment explaining why. Use `options(targets: ...)` or `#cfg` for per-target source files.
+  #|- **Warnings denied:** Every touched package must pass `moon check --deny-warn`. Never add a `warnings` override in `moon.pkg` without a comment stating the reason and the condition to remove it, and keep overrides as narrow as possible.
+  #|- **Exact package paths:** `moon test <path>` tests only the package at that exact path, **not** its sub-packages. Pass each touched sub-package explicitly (for example, `mise exec -- moon test pkgs/core pkgs/codec --target js`), or run `mise run test` to discover packages recursively from `moon.work`.
+  #|- **Single-target inner loop (`Rapid Prototyping`):** Use `--target js` for pure library cores, contracts, and JS/web packages; use `--target native` for server, CLI, desktop, and native process or filesystem slices. Defer secondary targets until graduation.
+  #|- **Declared contracts (`declare`):** Run `mise exec -- moon check <pkg> --target <target> --deny-warn --warn-list '+68'`. Warning 68 is `declaration_unimplemented`; explicitly enabling it prevents a manifest suppression from hiding a missing implementation. See [MoonBit declarations](https://docs.moonbitlang.com/en/stable/language/fundamentals.html#functions).
+  #|- **Formal proofs (`moon prove`):** Enable proofs per package with `proof_enabled = true` in `moon.pkg`, write program contracts with `proof_require` and `proof_ensure` in `.mbt`, and put logical predicates and lemmas in `.mbtp`. Run `mise exec -- moon prove <pkg>` and inspect the goal report (never rely on exit status alone). Record the MoonBit, Why3, and solver versions, configuration, and any proof preludes or overrides. The verifier uses unbounded integers, package-targeted proofs assume their dependencies, and `proof_axiomatized` items are trusted rather than proved; keep runtime boundary, overflow, integration, and target-specific tests. See [MoonBit verification](https://docs.moonbitlang.com/en/stable/language/verification.html).
+  #|
+  #|## Suites and test invariants
+  #|
+  #|- **Unit and white-box tests:** Keep focused unit and regression tests beside each production package (`*_test.mbt` for black-box public API tests; `*_wbtest.mbt` only when white-box coverage of internal transitions is needed). Test every smart-constructor rule on both sides of every limit.
+  #|- **Assertions:** Use `moonrockz/expect`. Group related independent assertions with `expect_all` and `s.expect` so one failure does not hide others, keeping prerequisite assertions outside `expect_all`.
+  #|- **Property-based laws:** Place algebraic, domain, codec, and parser laws under `tests/<area>-laws/` using `moonrockz/expect`'s `for_all` and MoonBit QuickCheck. Generate valid domain inputs by construction, supply shrinkers that preserve validity, and set explicit seeds, case counts, and size limits so failures reproduce across all four targets.
+  #|- **Gherkin acceptance tests:** Write `.feature` scenarios with `moonrockz/moonspec` step definitions under `tests/<area>-acceptance/`. Exercise public APIs only and keep all mutable scenario state inside each `World`.
+  #|- **Zero-test guard:** Verify that filtered test runs actually execute tests (inspect `--outline` if a filter matches zero tests). Zero executed tests is never passing evidence.
+  #|- **Standalone task scripts:** Package-wide `moon test` excludes standalone `.mbtx` scripts. Test one script on the `wasm` backend with `mise exec -- moon test scripts/<name>.mbtx`, or run the repository's script-test task when `.agents/factory/local.md` defines one.
+  #|
+  #|## File kinds and formatting
+  #|
+  #|- **Source and manifest files:** `.mbt` production and test files, `.mbtp` proof predicate files, `.mbtx` standalone task scripts, `moon.pkg` package manifests, and `moon.mod` / `moon.work` module manifests.
+  #|- **Task scripts (`.mbtx`):** Write repository automation in MoonBit as standalone `.mbtx` files under `scripts/` (or under `checks/` for factory checks where permitted), never in bash or PowerShell. Run via `moonx scripts/<name>.mbtx` and declare tasks in `.config/mise/config.toml`.
+  #|  - Put `import { ... }` in frontmatter between `----` lines at the top of the file, with the doc comment after frontmatter (prevents `unfenced_import` warnings under `--deny-warn`).
+  #|  - Pin every import version and omit any shebang line.
+  #|  - Parse CLI arguments once into domain types (`@env.args()` puts the script at index 0) and exit with `1` (failure) or `2` (usage error) through the script's shared `ExitCode` block.
+  #|- **Formatting before commit:** Run `mise run format` before committing MoonBit code. Never bypass `moon fmt --check` or commit unformatted `.mbt` or `.mbtx` files.
+  #|
+  #|## Language review checklist
+  #|
+  #|Check these MoonBit-specific items alongside the language-neutral checklist in `.agents/skills/code-review/SKILL.md`:
+  #|
+  #|- **Custom constructors and visibility:** APIs we own use MoonBit custom constructors (`fn T::T(...) -> T raise SomeError`) rather than `::new`. No `pub(all)` struct or public tuple struct exposes fields that let a caller break a domain invariant.
+  #|- **Typed errors:** Parse and domain errors use typed `suberror` values. Never match on error message text, and never call `abort` or `panic` for a fault that caller or external input can trigger.
+  #|- **Open-closed traits:** Extensible axes use `pub(open) trait` rather than closed matches over hardcoded lists.
+  #|- **Immutability:** Public domain values do not leak mutable `Array` or `Map` aliases; use `ReadOnlyArray`, immutable views, or defensive copies.
+  #|- **Targets and warnings:** Libraries build and test on `wasm`, `wasm-gc`, `js`, and `native` unless `moon.pkg` documents a target restriction. Per-target code uses `options(targets: ...)` or `#cfg`. Every `warnings` override in `moon.pkg` states its reason and removal condition.
+  #|- **Task scripts (`.mbtx`):** No new bash or PowerShell automation; fenced `import { ... }`, pinned versions, no shebang, typed argument parsing, shared `ExitCode`, and shared script helper blocks.
+  #|- **Cross-platform MoonBit rules:** Pass the platform as a value (never read `@async.platform` or process environment variables in core domain code); use typed path types instead of raw strings or hardcoded separators; use `remove_tree` instead of `@fs.rmdir(recursive=true)` on Git or read-only trees; pass isolated Git settings to external Git calls; verify new or changed tool pins cover Linux x64, macOS ARM64, Windows x64, and Windows ARM64.
+  #|
+
+///|
+let embedded_1 : String =
+  #|# Factory language profile: scala3-sbt-kyo
+  #|
+  #|Language and toolchain rules for Scala 3 repositories built with sbt 2, Kyo, `kyo-test`, `scalafmt`, and `mise` (grounded in `moonrockz/eventing-scala`). Core factory skills under `.agents/skills/` name commands by role and resolve them through this file and any repository-specific `.agents/factory/local.md`.
+  #|
+  #|## Command roles
+  #|
+  #|| Role | Command | Notes |
+  #|| --- | --- | --- |
+  #|| `format` | `sbt "scalafmtAll; scalafmtSbt"` | Formats Scala sources, tests, and sbt build files with `scalafmt`. |
+  #|| `format-check` | `sbt "scalafmtCheckAll; scalafmtSbtCheck"` | Verifies formatting without modifying files. |
+  #|| `type-check` | `sbt Test/compile` | Compiles main and test sources across projects with compiler warnings enforced; scope to one project with `sbt "<project>/Test/compile"`. |
+  #|| `lint` | `sbt "scalafmtCheckAll; scalafmtSbtCheck"` | Runs format check (or `mise run lint` when the repository defines extra linters). |
+  #|| `validate` | `mise run validate` | Runs repository validators (`openspec`, bundle checks, or `n/a` when no separate task exists). |
+  #|| `unit-tests` | `sbt testFull` | Runs all `kyo-test` suites across JVM, Scala.js, and Scala Native (`sbt "<module>JVM/testFull"` runs one module on the JVM during `Rapid Prototyping`). |
+  #|| `filtered-tests` | `sbt "<module>JVM/testOnly <Suite> -- --filter=**<name>*"` | Runs matching `kyo-test` leaves in one module (`*` in one segment, `**` across segments); verify the `kyo-test: N tests` line reports `N > 0`. |
+  #|| `property-laws` | `sbt testFull` | Runs `kyo-test-prop` property-based laws across JVM, Scala.js, and Scala Native (scope with `sbt "<lawsModule>JVM/testFull; <lawsModule>JS/testFull; <lawsModule>Native/testFull"`). |
+  #|| `acceptance-tests` | `sbt "<acceptanceModule>JVM/testFull; <acceptanceModule>JS/testFull; <acceptanceModule>Native/testFull"` | Runs behavioral and integration test suites for the selected capability without reusing cached sbt 2 results. |
+  #|| `build` | `sbt Test/compile` | Compiles all cross-project targets (`mise run build` when the repository defines a build task). |
+  #|| `full-check` | `mise run check` | Single full local CI parity gate (`scalafmtCheckAll`, `scalafmtSbtCheck`, `Test/compile`, `testFull`, and repository validators). |
+  #|| `wave-gate` | `mise run check` | Squash-wave and pre-push gate (or `sbt "scalafmtCheckAll; scalafmtSbtCheck; testFull"`). |
+  #|| `clean-build` | `sbt shutdown && sbt clean && sbt Test/compile` | Stops the sbt server, removes build outputs, and compiles cleanly from scratch. |
+  #|| `contracts-and-proofs` | `n/a` | Express interface contracts and pure invariants via Scala 3 `opaque type`s, sealed `enum`s, trait laws, and `kyo-test-prop` properties. |
+  #|
+  #|## Targets and build rules
+  #|
+  #|- **Cross-project targets:** Cross-compiled libraries target JVM (`*JVM`), Scala.js (`*JS`), and Scala Native (`*Native`) under Scala 3 and sbt 2.
+  #|- **Target restrictions:** When a module intentionally targets only one runtime (for example, JVM-only or Native-only bindings), document the reason beside its project definition in `build.sbt`.
+  #|- **Warnings denied:** Keep strict compiler flags enabled (`-Werror`, `-Wunused:all`, `-Wvalue-discard`, or the repository's `scalacOptions` baseline). Never add a `-Wconf` suppression without a comment stating the reason and the condition to remove it.
+  #|- **sbt 2 command joining:** sbt 2 reads all its arguments as one command, so join multiple commands with `;` inside one argument (for example, `sbt "coreJVM/testFull; coreJS/testFull; coreNative/testFull"`).
+  #|- **sbt 2 server hygiene:** After editing `build.sbt`, `project/*.scala`, or plugin versions, run `sbt shutdown` before a clean compile so stale sbt 2 server state does not mask build errors.
+  #|- **Single-target inner loop (`Rapid Prototyping`):** Use `sbt "<module>JVM/Test/compile"`, `sbt "<module>JVM/testFull"`, or `sbt "<module>JVM/testOnly <Suite> -- --filter=**<name>*"` (add `~` to watch) for fast JVM feedback; defer Scala.js and Scala Native runs until graduation to `Strict`.
+  #|
+  #|## Suites and test invariants
+  #|
+  #|- **Test framework:** Use `kyo-test` (`kyo-test-runner` for effectful specs and `kyo-test-prop` for property-based laws). Do not add MUnit.
+  #|- **Zero-test failure rule:** The sbt summary line (`passed: total N`) is not proof: sbt counts a suite as passed when a filter selected none of its leaves. Read the `kyo-test` line of each module (`kyo-test: N tests, P passed, F failed, ...`) and check that `N > 0`. sbt 2 `test` reuses cached results (`cached N` in the summary) and prints no `kyo-test` line, so always use `testFull` for verification evidence.
+  #|- **Property-based laws:** Write algebraic, codec, parser, and state-transition laws with `kyo-test-prop`. Generate valid domain inputs by construction, keep shrinkers validity-preserving, and run law suites across JVM, Scala.js, and Scala Native before graduation.
+  #|- **Effect and state isolation:** Scope Kyo effect handlers (`Env`, `Var`, `Abort`, `Resource`, clocks, temporary directories) inside each test case so no shared mutable state leaks between tests.
+  #|- **Assertions:** Group related independent checks cleanly so one failure does not hide other defects, and keep a focused regression test for every bug or counterexample fixed.
+  #|
+  #|## File kinds and formatting
+  #|
+  #|- **Source and build files:** `.scala` files under `src/main/scala`, `src/test/scala`, and platform-specific source directories (`jvm/`, `js/`, `native/`), plus `build.sbt`, `project/*.scala`, `.scalafmt.conf`, and `.config/mise/config.toml`.
+  #|- **Formatting before commit:** Run `sbt "scalafmtAll; scalafmtSbt"` before every commit and verify with `sbt "scalafmtCheckAll; scalafmtSbtCheck"`. Never commit unformatted `.scala` or `.sbt` files.
+  #|
+  #|## Language review checklist
+  #|
+  #|Check these Scala 3 and Kyo items alongside the language-neutral checklist in `.agents/skills/code-review/SKILL.md`:
+  #|
+  #|- **Domain types and smart constructors:** Values with rules use Scala 3 `opaque type` or a `final case class` with a private constructor and a smart constructor returning a typed error (`Result[Error, T]` or `T < Abort[Error]`) rather than raw `String`, `Int`, or thrown exceptions.
+  #|- **Discriminated unions and typestate:** Closed alternatives use Scala 3 `enum` with exhaustive pattern matching. Avoid `null`, nullable field clusters, or boolean flags where an `enum` or typestate makes invalid states unrepresentable.
+  #|- **Kyo effect purity and boundaries:** Keep core domain logic pure or typed with explicit Kyo effects (`Abort`, `Env`, `Emit`, `Clock`); keep `IO` and external side effects at the shell boundary. Never hide side effects behind `Unsafe` or `.eval` inside pure core packages.
+  #|- **Immutability:** Public APIs return immutable collections (`Chunk`, `Vector`, `List`, `Map`); never expose mutable `Array`, `ArrayBuffer`, or `scala.collection.mutable` aliases.
+  #|- **Cross-target and test hygiene:** Cross-project changes compile and pass `sbt testFull` across JVM, Scala.js, and Scala Native; `kyo-test` runs execute non-zero tests; no `-Wconf` suppression is added without a documented reason and removal condition.
+  #|
+
+///|
+let embedded_2 : String =
+  #|---
+  #|name: adversarial-review
+  #|description: Try to prove a proposal, design, plan, format, security boundary, tool claim, or platform claim wrong, with evidence. Use before the tasks of a proposal or plan start (OpenSpec, superpowers, or a different spec-driven method), and for a change to a format on disk or on the wire, a security boundary, a claim about an outside tool or format, or platform behavior that CI does not run. Reports a verdict for each claim and does not edit files.
+  #|---
+  #|
+  #|# Adversarial review
+  #|
+  #|Use this skill to try to prove a piece of work wrong. The work can be a proposal,
+  #|a design or a plan of spec-driven work, a diff, or one claim that someone made.
+  #|The proposal, design or plan can be an OpenSpec change, a superpowers spec or
+  #|plan, or a document of a different spec-driven method. The review does not
+  #|edit files. It reports which claims hold, which claims fail, and which claims it
+  #|did not test.
+  #|
+  #|This review is different from the code review in
+  #|`.agents/skills/code-review/SKILL.md`. The code review compares a diff with the
+  #|standards. This review looks for the case in which the work fails. Do not repeat
+  #|the code review checklist here. When you see a fault against the standards, give
+  #|it one line and send it to the code review.
+  #|
+  #|This file is the one method for every agent tool. Per-tool reviewer agents and
+  #|per-tool `adversarial-review` skill wrappers only point here. Change the method
+  #|here, not in a wrapper.
+  #|
+  #|## When this review is necessary
+  #|
+  #|An adversarial review is necessary for these kinds of work:
+  #|
+  #|| Kind | When |
+  #|| --- | --- |
+  #|| A proposal, design or plan of spec-driven work: an OpenSpec change, a superpowers spec or plan, or a document of a different spec-driven method | Before its first task starts |
+  #|| A format that is kept on disk or sent on the wire | Before the format merges |
+  #|| A security boundary: path containment, trust tiers, or untrusted user-supplied policies and inputs | Before the change merges |
+  #|| A claim about an outside tool or format | Before a design or code depends on the claim |
+  #|| Platform behavior that CI does not run | Before the change merges |
+  #|
+  #|For other work, the review is optional. Do not run it on a routine diff.
+  #|
+  #|## Independence
+  #|
+  #|The value of this review is that the reviewer does not share the reasoning of
+  #|the author.
+  #|
+  #|- The reviewer is an agent that did not write the work, with a new context.
+  #|- Give the reviewer the work: the path of the change, the diff, or the claim.
+  #|  Do not give the reviewer the argument for the work or the result that you
+  #|  expect.
+  #|- Use a different model from the model that wrote the work when one is available.
+  #|- An agent must not do the adversarial review of its own work in the same
+  #|  context.
+  #|
+  #|## Start
+  #|
+  #|1. Read `AGENTS.md`, `CODING_STANDARDS.md` (when present),
+  #|   `.agents/factory/profile.md`, and `.agents/factory/local.md` (when present).
+  #|2. Find the work. Use the target that the caller gives.
+  #|   - For an OpenSpec change, read `proposal.md`, `design.md`, `tasks.md` and the
+  #|     spec deltas in `openspec/changes/<name>/`, and the main specs that the
+  #|     deltas change.
+  #|   - For a superpowers spec or plan, read the files in
+  #|     `.dev/docs/superpowers/specs/` and `.dev/docs/superpowers/plans/` that the
+  #|     caller names. When the plan argues from an OpenSpec change, read that
+  #|     change also.
+  #|   - For a document of a different spec-driven method, read each document of
+  #|     the plan.
+  #|3. Read the full files that the work changes or depends on.
+  #|
+  #|## Method
+  #|
+  #|1. **List the claims.** Write each fact that the work needs to be true. Include
+  #|   the claims that the work does not state, such as "this file has no
+  #|   frontmatter", "these two parts always ship together" or "this cannot occur".
+  #|2. **Select a test for each claim.** Select the test with the lowest cost that
+  #|   can show the claim is false:
+  #|   - Run the tool (using the command roles in `.agents/factory/profile.md` or
+  #|     the portable `mission-control` / `mission-control-tools` CLIs). Do not
+  #|     reason about what the tool probably does.
+  #|   - Read the code that the claim is about.
+  #|   - Make a small case in a temporary folder outside the repository, or in
+  #|     `.dev/out/`, and run the tool or the tests on it.
+  #|   - Run an existing test with an input that is hostile.
+  #|3. **Attack the work.** Use the list for its kind below.
+  #|4. **Record a verdict for each claim**, with the evidence.
+  #|
+  #|### Proposal, design or plan
+  #|
+  #|- A plan that disagrees with the requirements or the `tasks.md` of the OpenSpec
+  #|  change that it argues from.
+  #|- An assumption that the design does not state.
+  #|- A simpler design that the proposal did not compare.
+  #|- An input that satisfies each requirement and still gives a wrong result.
+  #|- A decision that a later change cannot undo, such as a format or an identifier.
+  #|- A second change that the scope hides.
+  #|- A requirement that no test can check.
+  #|
+  #|### Format on disk or on the wire
+  #|
+  #|- A reader of an older version that reads a file from a newer version.
+  #|- A reader of a newer version that reads a file from an older version.
+  #|- Two writers at the same time, and a merge of two branches.
+  #|- A write that stops before it is complete.
+  #|- A value that the format cannot hold: empty, very large, not ASCII, a line break.
+  #|- A union that does not follow the repository's union encoding rule (for
+  #|  example, in `CODING_STANDARDS.md`).
+  #|
+  #|### Security boundary
+  #|
+  #|- A path that leaves its container through a symbolic link, `..`, letter case, a
+  #|  drive letter or a UNC path.
+  #|- Input from a lower trust tier that the code treats as a higher tier.
+  #|- An untrusted user-supplied policy, script, or query that does not stop, or
+  #|  that reads data it must not read.
+  #|- A limit on depth, size or count that is missing.
+  #|
+  #|### Claim about an outside tool or format
+  #|
+  #|- Run the pinned version of the tool on a small project. Record the version.
+  #|- Test the opposite of the claim.
+  #|- Test the operations that move or write files, not only the operations that
+  #|  read them.
+  #|
+  #|### Platform behavior
+  #|
+  #|- Find the CI job that runs the code on each system. When no job runs it, say so.
+  #|- Path separators, line endings, a file system that ignores letter case, and how
+  #|  a process starts.
+  #|
+  #|## Rules
+  #|
+  #|- A finding needs evidence: a command and its output, or `path:line`. Do not
+  #|  report a finding without evidence.
+  #|- "No findings" is a correct result. Do not invent an objection.
+  #|- Say which claims you did not test, and give the reason.
+  #|- Stop when more tests are not likely to change a verdict.
+  #|- Do not edit files in the repository, push, or change the tracker. Put each
+  #|  experiment in a temporary folder outside the repository or in `.dev/out/`.
+  #|
+  #|## Number of reviews
+  #|
+  #|Use a test, a property law, a formal proof, a validator or direct inspection to check a
+  #|correction against its closure condition. Another review is not a substitute
+  #|for that evidence.
+  #|
+  #|- Run one adversarial review of a piece of work. The code review has a separate
+  #|  purpose and its own limit.
+  #|- The author records the review kind, reviewer, checked revision or diff,
+  #|  findings and closure evidence in the change, issue or pull request. Read that
+  #|  record before starting a review, also when a new agent context resumes work.
+  #|- Do not run another review of the same work to check corrections. Run another
+  #|  round only when the owner asks for it.
+  #|- Work added outside the recorded scope needs its first applicable review.
+  #|  Limit that review to the new work and its effects on the reviewed work.
+  #|  A correction that meets a recorded closure condition does not by itself
+  #|  start a new review.
+  #|
+  #|## Finding closure
+  #|
+  #|For each finding, state the condition that closes it and the lowest-cost check
+  #|that can test that condition. Use compilers, linters and validators for the
+  #|mechanical rules they check. Use tests or direct evidence for behavior and
+  #|review reasoning for requirements, assumptions and architectural consequences.
+  #|For declared interfaces and formal proof obligations, follow the testing skill's
+  #|[contracts and proofs reference](../test-director/references/contracts-and-proofs.md).
+  #|
+  #|- Distinguish **proposal structurally validated**, **behavior verified**, and
+  #|  **unresolved**. OpenSpec validation establishes artifact structure; it does
+  #|  not close a behavioral finding. A wording or structure finding can close
+  #|  with the relevant document check or inspected location.
+  #|- For a behavioral defect, prefer a regression test whose expectation comes
+  #|  from the requirement, counterexample or an independent oracle. Where
+  #|  practical, show that it fails before the fix and passes after it. If that is
+  #|  not practical, record the limit and direct evidence that meets the closure
+  #|  condition, or leave the finding unresolved.
+  #|- Record the checked revision or diff, command or inspected `path:line`, result,
+  #|  and relevant target or environment. If relevant source, dependencies,
+  #|  configuration, toolchain or targets change, rerun the affected checks before
+  #|  using that evidence to close the finding.
+  #|- When a proposal finding needs implementation to test it, add a blocking task
+  #|  that names the finding, closure condition and check. Keep the finding
+  #|  unresolved until the evidence meets that condition. Do not proceed with work
+  #|  that depends on an unproved design assumption as though it holds.
+  #|- A review limit, a passing unrelated validator, or a new task never waives a
+  #|  known blocker. Do not declare the affected work complete or land it while the
+  #|  blocker remains unresolved.
+  #|
+  #|## Report
+  #|
+  #|Start with one line: the work **holds**, **holds with conditions**, or **does not
+  #|hold**.
+  #|
+  #|Then give a table with one row for each claim:
+  #|
+  #|| Claim | Verdict | Evidence |
+  #|| --- | --- | --- |
+  #|| The claim in one sentence | `verified`, `refuted` or `not tested` | The command and the important output, or `path:line` |
+  #|
+  #|For each `refuted` claim, give a finding in order of severity (`P0` / `P1` / `P2`
+  #|/ `P3`):
+  #|
+  #|- The case that fails, with the steps to see it
+  #|- The effect on the work
+  #|- The smallest change that corrects it
+  #|- The closure condition and the check that can test it
+  #|
+  #|Do not praise. If you find nothing, say so in one line after the table.
+  #|
+
+///|
+let embedded_3 : String =
+  #|---
+  #|name: code-review
+  #|description: Review a diff, branch, or pull request against repository coding standards, language profile rules, and AGENTS.md. Enforces domain types (no primitive obsession; parse, do not validate; smart constructors; discriminated unions and typestate; separation of serializable DTOs and core business types; open-closed extensibility), pure domain code, I/O boundaries, property-based laws, OpenSpec agreement, targets, and warnings. Use after a change and before a pull request. Reports findings and does not edit files.
+  #|---
+  #|
+  #|# Code review
+  #|
+  #|Use this skill to review a change against the repository's coding standards,
+  #|language profile, and local rules. The review does not edit files. It reports
+  #|actionable findings that enforce `CODING_STANDARDS.md`, `AGENTS.md`,
+  #|`.agents/factory/profile.md`, and `.agents/factory/local.md` (when present).
+  #|
+  #|This file is the one checklist for every agent tool. Per-tool reviewer agents
+  #|and per-tool `code-review` skill wrappers only point here. Change the checklist
+  #|here, not in a wrapper.
+  #|
+  #|## Start
+  #|
+  #|1. Read `CODING_STANDARDS.md` (when present), `AGENTS.md`,
+  #|   `.agents/factory/profile.md` (especially its `Language review checklist` and
+  #|   `Command roles` sections), and `.agents/factory/local.md` (when present).
+  #|   Those files are the authoritative standard for the review. When this file and
+  #|   the repository's `CODING_STANDARDS.md`, `AGENTS.md`, or `.agents/factory/local.md`
+  #|   disagree, the repository files win. When `.agents/factory/local.md` maps a role
+  #|   or rule differently from `.agents/factory/profile.md`, `local.md` wins.
+  #|2. Find the change. Use the target that the caller gives. Else review
+  #|   `git diff origin/main...HEAD` and the uncommitted changes.
+  #|3. When the change belongs to an OpenSpec change, read its `proposal.md`,
+  #|   `design.md`, `tasks.md` and the spec deltas in `openspec/changes/<name>/`, and
+  #|   the main specs in `openspec/specs/` that the deltas change.
+  #|4. Read the full changed files, not only the diff lines, before you report a
+  #|   finding.
+  #|5. When the change is one of the kinds of work in
+  #|   `.agents/skills/adversarial-review/SKILL.md`, say in the report that it needs
+  #|   an adversarial review. That review is a different one, by a different agent.
+  #|   Do not do it here.
+  #|
+  #|Use the compiler and validators for mechanical questions. Run the `type-check`,
+  #|`unit-tests`, and `validate` commands mapped in `.agents/factory/profile.md`
+  #|(and `openspec validate --all --strict` when OpenSpec files changed). Do not run
+  #|commands that write to the repository, push, or change the tracker.
+  #|
+  #|## Checklist
+  #|
+  #|### 1. Domain types and functional modeling (highest priority)
+  #|
+  #|Enforce *Domain Modeling Made Functional*: no primitive obsession; parse, do not
+  #|validate; make invalid states unrepresentable. Also apply the language-specific
+  #|domain type rules in `.agents/factory/profile.md`.
+  #|
+  #|- A public function, field or step that takes or holds a raw primitive (`String`,
+  #|  integer, array/list, or map) for a value with rules. Look for names such as
+  #|  `name`, `title`, `caption`, `label`, `key`, `path`, `dir`, `id`, `urn`, `url`,
+  #|  `level`, `limit`, `width`, `code`, `version`, `type`, `revision` and `rule`.
+  #|  If the value has rules (non-empty, character set, range, format, fixed set),
+  #|  it needs a domain type.
+  #|- Public mutable fields or unchecked constructors that let a caller make a value
+  #|  that breaks its rules, for example a negative limit or an empty name.
+  #|- A smart constructor that is missing, does not follow the language profile's
+  #|  constructor convention, or can be bypassed.
+  #|- Validation in place of a parse: a boolean check such as `is_valid_*` or
+  #|  `validate_*`, emptiness or trimming checks far from the boundary, or the same
+  #|  rule checked in more than one place.
+  #|- A raw value that crosses past the boundary after a parse already made the type.
+  #|- Flat structs or records with nullable fields or boolean flag combinations
+  #|  where a discriminated union (`enum` with payloads) or typestate makes invalid
+  #|  states unrepresentable.
+  #|- A string or an integer code where a closed `enum` fits, or a closed `enum`
+  #|  switch on an open-ended axis where a validated open ID and an open extension
+  #|  trait/typeclass fit.
+  #|- Core business model types carrying wire JSON or file persistence serialization
+  #|  concerns instead of keeping boundary DTOs distinct with explicit mappers, or
+  #|  persisting redundant derived fields that can contradict truth on disk.
+  #|- A new JSON codec that encodes a discriminated union with a discriminator field
+  #|  (`"kind"`, `"type"`) or a lower-case case name, instead of an object with the
+  #|  constructor name as its one key (`{"OnLine": {...}}`, or `"Archived"` for a case
+  #|  without a payload). An external format that requires a different encoding is an
+  #|  exception when the doc comment names it. Do not report an older codec that the
+  #|  change does not touch.
+  #|- A parse error that is not a typed error naming the input and broken rule.
+  #|- Free text without rules kept as a raw string without a doc comment when the
+  #|  choice is not obvious.
+  #|
+  #|### 2. Purity, boundaries and immutability
+  #|
+  #|- I/O outside boundary packages (see `CODING_STANDARDS.md`,
+  #|  `.agents/factory/profile.md`, and `.agents/factory/local.md`). Library cores
+  #|  and pure sub-packages must stay pure.
+  #|- Domain functions that read hidden state (process environment, clock, working
+  #|  directory) instead of explicit inputs, providers, effects, or pure decision
+  #|  trees.
+  #|- Public values that can mutate after construction, or a mutable collection
+  #|  alias escaping a domain value. Transitions must return a new value and leave
+  #|  the earlier value unchanged.
+  #|
+  #|### 3. Testing and property-based laws
+  #|
+  #|- Missing boundary tests on both sides of each limit for a smart constructor.
+  #|- Independent assertions not grouped with soft/multi-assertion helpers where
+  #|  the language profile recommends them, or prerequisite checks placed inside a
+  #|  soft-assertion group.
+  #|- New domain models, state transitions, codecs or parsers lacking property-based
+  #|  laws (valid-by-construction generators, validity-preserving shrinkers,
+  #|  explicit seeds, case counts and size limits as specified in
+  #|  `.agents/factory/profile.md`).
+  #|- Acceptance tests mutating shared state outside an isolated scenario context
+  #|  or reaching into private internals instead of public APIs.
+  #|- Filtered or project-scoped test runs with zero executed tests treated as
+  #|  passing evidence.
+  #|- An API contract or pure invariant without the verification assessment that
+  #|  the standards require, or proof evidence that exceeds its checked obligations
+  #|  and assumptions. Use the testing skill's
+  #|  [contracts and proofs reference](../test-director/references/contracts-and-proofs.md).
+  #|
+  #|### 4. Public API, targets, warnings and errors
+  #|
+  #|- A public item without a doc comment, or a doc comment that disagrees with the
+  #|  behavior.
+  #|- An error matched by its message text instead of a typed error, or an
+  #|  abort/panic/unchecked throw reachable from external or caller input.
+  #|- Library code that does not build and test across the language profile's
+  #|  required targets without a documented restriction explaining why.
+  #|- Platform- or target-specific code that does not follow the target-scoping
+  #|  rules in `.agents/factory/profile.md`.
+  #|- A compiler warning suppression added without a comment stating the reason and
+  #|  removal condition, or wider than necessary.
+  #|
+  #|### 5. Language and task-script hygiene
+  #|
+  #|Apply every item in the `Language review checklist` and `File kinds and
+  #|formatting` sections of `.agents/factory/profile.md`, plus any repository-only
+  #|rules in `.agents/factory/local.md`.
+  #|
+  #|### 6. Cross-platform and scarce-runner rules
+  #|
+  #|Most CI jobs run only on Linux. Look for code that can fail on macOS or Windows,
+  #|or on ARM64, and check CI runner hygiene:
+  #|
+  #|- A decision of the core that reads the host platform or environment variables
+  #|  directly instead of taking platform rules as an explicit input, or a
+  #|  platform-specific rule without tests that run on every machine.
+  #|- A host file path passed as a raw string in the core, hardcoded `/` or `\`
+  #|  separators for machine paths, or a machine-specific path written into a
+  #|  generated or committed file.
+  #|- A generator whose output can differ on Windows (`\` in paths, CRLF line
+  #|  endings, or uncorrected tool output).
+  #|- A capability assumed from the presence of a method or tool without verifying
+  #|  the result of the operation.
+  #|- A test or harness that starts Git or another external tool with inherited user
+  #|  or system configuration instead of isolated test settings.
+  #|- Recursive directory removal on a Git repository or read-only tree without
+  #|  handling read-only files and symbolic links safely.
+  #|- A system command that modifies permissions or attributes across a folder tree
+  #|  while the tree can contain symbolic links.
+  #|- Duplicated shared script rules without a test keeping copies equal, or a tool
+  #|  pin missing a build for a supported developer platform.
+  #|- A test skip without a named reason and owner, or a skip triggered before the
+  #|  code under test reported the system limitation.
+  #|- Independent harness checks behind a single hard assertion that hides later
+  #|  failures.
+  #|- **Scarce-runner CI discipline:** Flag any workflow change that wastes scarce
+  #|  macOS/Windows runners (for example, running OS-agnostic unit tests on scarce
+  #|  runners, adding ungated scarce-runner jobs, or violating repository runner
+  #|  budgets documented in `.agents/factory/local.md`), or any PR touching
+  #|  OS-specific code without local cross-platform evidence or the minimal CI
+  #|  opt-in selector defined in `.agents/factory/local.md`.
+  #|
+  #|### 7. Specs, tasks, docs, domain terms and commits
+  #|
+  #|- Behavior, a public API or a requirement changing without an OpenSpec change,
+  #|  or code disagreeing with its spec, design or ticked tasks.
+  #|- A ticked task in `tasks.md` whose behavior or test is missing.
+  #|- Files under `.dev/` staged or committed.
+  #|- Comments, specs or commit messages that ignore the repository's writing rules
+  #|  (for example, ASD-STE100 Simplified Technical English in specs/comments/commits),
+  #|  user-facing docs that drift into bloated prose, or README examples disagreeing
+  #|  with the API.
+  #|- Visible user-facing UI, CLI, or workflow changes omitting paired documentation
+  #|  updates (check `.agents/factory/local.md` for repository-specific UI/docs
+  #|  triggers).
+  #|- A commit message that is not a Conventional Commit, or contains AI attribution
+  #|  or `Co-Authored-By` lines.
+  #|- A new domain term without its entry. When the repository keeps a project data
+  #|  dictionary (`.mission-control/dictionary/`), a diff that introduces a domain
+  #|  term adds the term to the dictionary. A type, a field, a command or a text
+  #|  with a new meaning introduces a term. The finding names the term and the
+  #|  missing entry. The method for a term is `.agents/skills/domain-language/SKILL.md`;
+  #|  the review does not run the audit.
+  #|
+  #|## Report
+  #|
+  #|Run one code review of the recorded scope. Further rounds of the same review
+  #|need the owner's request. Keep the adversarial review separate. Use
+  #|[Number of reviews](../adversarial-review/SKILL.md#number-of-reviews) for the
+  #|review record and new work outside that scope, and
+  #|[Finding closure](../adversarial-review/SKILL.md#finding-closure) to verify
+  #|corrections. Read the existing record before starting; a new context does not
+  #|restart a completed review.
+  #|
+  #|Give findings in order of severity (`P0` / `P1` / `P2` / `P3`). For each finding
+  #|give:
+  #|
+  #|- `path:line`
+  #|- The rule from `CODING_STANDARDS.md`, `AGENTS.md`, `.agents/factory/profile.md`,
+  #|  `.agents/factory/local.md`, or this checklist
+  #|- The problem in one sentence, and a concrete case where it fails or misleads
+  #|- The fix, for example the domain type, discriminated union, or smart constructor
+  #|  to add
+  #|- The closure condition and the check that can test it
+  #|
+  #|Mark each finding as **confirmed** (you read the code or ran the check) or as a
+  #|**question** (you need the author's intent). Do not praise and do not list style
+  #|points that the formatter or the linter already checks. If you find nothing, say
+  #|so in one line.
+  #|
+
+///|
+let embedded_4 : String =
+  #|---
+  #|name: delivery-manager
+  #|description: Watch a change or campaign at each delivery checkpoint and keep the work converging on delivered files. Runs the delivery-convergence check, compares the facts with the approved plan, and gives one verdict (continue, cut the scope, or ask the owner one question). Use after the requirements of a change are written, after review corrections, before a pull request opens, and before an agent that works without a user ends its turn. Does not edit files.
+  #|---
+  #|
+  #|# Delivery manager
+  #|
+  #|Use this skill to find out, from facts, if the work moves toward delivery: code,
+  #|tests, guidance and scripts that land on the target branch (usually `main`). An
+  #|agent that works alone can spend hours on requirements, reviews and records, and
+  #|not know that it is off track. So this skill starts from a fixed checkpoint and
+  #|a measured fact, not from the judgment of the agent that does the work.
+  #|
+  #|This file is the one method for every agent tool. Per-tool `delivery-manager`
+  #|agents and skill wrappers only point here. Change the method here, not in a
+  #|wrapper. The rules of the delivery flows stay in `SOFTWARE_FACTORY.md`; this
+  #|skill applies them.
+  #|
+  #|## Delivery checkpoints
+  #|
+  #|The agent that does the work runs the `delivery-manager` agent, with a new
+  #|context, at each of these checkpoints, and follows its verdict before its next
+  #|step:
+  #|
+  #|| Checkpoint | When |
+  #|| --- | --- |
+  #|| Requirements written | After the agent writes the proposal, specs, design and tasks of a change |
+  #|| Review corrected | After the agent corrects a change for an adversarial review or a code review |
+  #|| Pull request | Before the agent opens a pull request. In the CI-optimized campaign flow, this includes the final pull request, on the integration branch |
+  #|| End of an unattended turn | Before an agent that works without a user ends its turn |
+  #|
+  #|A run without a user and each campaign use this skill from the first task. When
+  #|no tool runs the agent for you, run the method below yourself in a new context,
+  #|for example in a subagent, and do not give it your argument for the work.
+  #|
+  #|## Input of the run
+  #|
+  #|Give the delivery manager the work, not the argument for the work:
+  #|
+  #|- the folder of the branch or worktree of the work, with the base fetched
+  #|  (`git fetch origin`). The caller fetches, because the delivery manager
+  #|  changes no file, and an old base counts the commits of `main` that the
+  #|  branch merged after it;
+  #|- the base reference: `origin/main` for the standard flow. In a campaign, the
+  #|  base of a working branch is the integration branch of its campaign or wave.
+  #|  In the CI-optimized campaign flow, the base of the integration branch is the
+  #|  target branch, for example `origin/main`. The flow is in
+  #|  [SOFTWARE_FACTORY.md](../../../SOFTWARE_FACTORY.md#delivery-checks);
+  #|- the approved plan: the issue of the change or of the campaign, with the wave
+  #|  plan and the decisions of the owner;
+  #|- the checkpoint, and whether a user is available.
+  #|
+  #|## Method
+  #|
+  #|1. Read `AGENTS.md` and `.agents/factory/local.md` (when present) to see whether
+  #|   the repository defines a local command override for `factory converge`.
+  #|2. Check that the base is fetched: `git log -1 --format=%cr <base>`. When the
+  #|   caller did not fetch, say so in the verdict, and do not fetch yourself.
+  #|3. Run the check from the folder of the work:
+  #|
+  #|   ```shell
+  #|   mission-control-tools factory converge --base <base>
+  #|   ```
+  #|
+  #|   If `.agents/factory/local.md` specifies a repository source-run equivalent,
+  #|   use that command instead. The command requires `mission-control-tools` later
+  #|   than 0.2.0 and reads only Git, so it works in any repository regardless of
+  #|   language.
+  #|
+  #|   Add `--max-lines <n>` or `--max-commits <n>` only when the plan or the flow
+  #|   gives other budgets. For the bases and the budget of the requirements wave
+  #|   of a CI-optimized campaign, see
+  #|   [SOFTWARE_FACTORY.md](../../../SOFTWARE_FACTORY.md#delivery-checks). Add
+  #|   `--json` to get the same facts as one JSON line. Exit code 0 means in
+  #|   budget, 1 means a budget is exceeded or Git failed, and 2 means a usage
+  #|   error. Read the output: a report with a `budget exceeded` line is a fact
+  #|   for the verdict. An error of Git with no report is a fault of the input.
+  #|   Correct the base or the folder and run again, and do not give a verdict
+  #|   from it.
+  #|4. Read the plan: the issue, the wave plan, and the `tasks.md` file of each
+  #|   change in the report. Read `git log --oneline <base>..HEAD` for the kind of
+  #|   each commit.
+  #|5. Compare the facts with the plan, with the signals in
+  #|   [references/signals.md](references/signals.md).
+  #|6. Give one verdict in the form below.
+  #|
+  #|## Verdict
+  #|
+  #|Give exactly one verdict:
+  #|
+  #|| Verdict | When | It names |
+  #|| --- | --- | --- |
+  #|| `continue` | The work is in budget, and its next step is in the plan | The next task |
+  #|| `cut` | A budget is exceeded, or the next step adds requirement work while a delivery task can start | The smaller next step, usually an open task that writes code or guidance for a change whose requirements are reviewed, and the requirement work that waits until that step is done |
+  #|| `ask` | The work is outside the approved plan, or no step can start without a decision of the owner | One question for the owner |
+  #|
+  #|Report it in this form:
+  #|
+  #|```text
+  #|Checkpoint: <requirements written | review corrected | pull request | end of an unattended turn>
+  #|Verdict: <continue | cut | ask>
+  #|Next step: <task, or the smaller step>
+  #|Waits: <requirement work or review that waits, or none>
+  #|Question: <one question for the owner, only for ask>
+  #|Facts: <the lines of the report that decide the verdict, and the plan item>
+  #|```
+  #|
+  #|The agent that does the work records the verdict in the issue of the change or
+  #|of the campaign, follows it, and does not argue with it in the same turn. When it
+  #|thinks that the verdict is wrong, it records why in the issue, and the trial of
+  #|the check uses that record.
+  #|
+  #|## Work during a wait
+  #|
+  #|The wait rule is in
+  #|[SOFTWARE_FACTORY.md](../../../SOFTWARE_FACTORY.md#work-during-a-wait), for each
+  #|delivery flow. A verdict at the checkpoint "end of an unattended turn" applies it:
+  #|when a task can start, the verdict is `continue` with that task.
+  #|
+  #|## Limits
+  #|
+  #|- The delivery manager changes no file, does not push, and does not write to
+  #|  the tracker. The caller records the verdict.
+  #|- The check sees only committed work, and not the situation ledger or GitHub.
+  #|  A pull request that waits for a merge is not in its report; read the plan
+  #|  for it.
+  #|- The budgets are estimates until a trial gives evidence. Run
+  #|  `mission-control-tools factory help` for command options, and check
+  #|  `.agents/factory/local.md` for any repository-specific trial notes.
+  #|
+
+///|
+let embedded_5 : String =
+  #|# Signals and budgets
+  #|
+  #|Read this file when you run the delivery manager method in
+  #|[../SKILL.md](../SKILL.md). Each signal has its source and the verdict that it
+  #|usually gives. A signal is a fact to weigh, not a rule that decides alone.
+  #|
+  #|## Budgets of the check
+  #|
+  #|| Budget | Default | Argument | Status |
+  #|| --- | --- | --- | --- |
+  #|| Requirement lines added after the last delivery commit | 2,000 | `--max-lines <n>` | Estimate |
+  #|| Commits after the last delivery commit | 5 | `--max-commits <n>` | Estimate |
+  #|
+  #|The defaults come from one run: on 2026-12-09 a branch had 6 commits and 3,976
+  #|added requirement lines, and no delivery commit. Its first commit held the
+  #|requirements of all six changes of a campaign. A plan can record other budgets
+  #|for its work. Use them with the arguments, and name them in the verdict.
+  #|
+  #|A requirement file is a file under `openspec/changes/`. Each other file,
+  #|including `openspec/specs/`, guidance and scripts, is a delivery file. Run
+  #|`mission-control-tools factory converge --help` (or check
+  #|`.agents/factory/local.md`) for exact option definitions.
+  #|
+  #|### Bases and budgets of a CI-optimized campaign
+  #|
+  #|[SOFTWARE_FACTORY.md](../../../../SOFTWARE_FACTORY.md#delivery-checks) gives
+  #|the base of each branch and the line budget of the requirements wave. Apply
+  #|them as follows:
+  #|
+  #|| Branch | Base | Line budget |
+  #|| --- | --- | --- |
+  #|| A working branch | The integration branch `campaign/<name>/integration` | The default |
+  #|| The integration branch, after the requirements wave | The target branch, for example `origin/main` | The budget of the requirements wave in the guide, with `--max-lines <n>` |
+  #|| The integration branch, before the final pull request | The target branch | The default |
+  #|
+  #|## Signals
+  #|
+  #|| Signal | Source | Usual verdict |
+  #|| --- | --- | --- |
+  #|| `line budget exceeded` or `commit budget exceeded` | Check | `cut` to a delivery task, or `ask` when none can start |
+  #|| Requirement work for a change of a later wave before the wave before it merged (campaign flow with landing waves) | Check (change names) and the wave plan | `cut`: move it to a scope note in the issue of the campaign |
+  #|| Squash waves of a CI-optimized campaign without a record in the issue of the campaign, or a final pull request before the `Strict` gate of the integration branch | The issue of the campaign: the record of each squash wave, and the platform and commit of the `Strict` run. Compare with `git log` of the integration branch | `cut` to the missing record or gate |
+  #|| More than one adversarial review round of the same change | Commit subjects and the issue | `cut`: the review skill allows one round; close the findings that hold and move on |
+  #|| Commits that only record (ticks, notes, answers to reviews) after the last delivery commit | Commit subjects | `cut` to the next delivery task |
+  #|| Open tasks that write code for a change whose requirements are reviewed, and no delivery commit | `tasks.md` and the issue | `cut`: name that task |
+  #|| The branch changes a change, a file or a capability that the approved plan does not name | Check and the plan | `ask` |
+  #|| A turn that is about to end while CI, a review or a merge runs, and a task can start | The caller and the plan | `continue` with that task |
+  #|| No task can start without a merge or a decision of the owner | The plan | `ask`, or end the turn and name the blocker of each remaining task |
+  #|| In budget, and the next step is in the plan | Check and the plan | `continue` |
+  #|
+  #|## Records for the trial
+  #|
+  #|The check is a draft. At each checkpoint of a campaign, record in the issue of
+  #|the campaign the report lines, the verdict, and whether the agent followed it.
+  #|A failure of a budget that the verdict judged normal is the evidence that a
+  #|later change needs to set the budgets.
+  #|
+
+///|
+let embedded_6 : String =
+  #|---
+  #|name: domain-language
+  #|description: Keep the domain terms of a conversation, proposal, or diff in agreement with the project data dictionary in `.mission-control/dictionary/`. Compares each term with the dictionary, names each conflict, makes a vague word precise, and records a settled term at once with `mission-control dictionary`. Use when a conversation, a proposal, a design, or a diff defines, changes, or uses a domain term.
+  #|---
+  #|
+  #|# Domain language
+  #|
+  #|Use this skill to keep one vocabulary for the people and the agents of this
+  #|repository. The project data dictionary is the RDF files under
+  #|`.mission-control/dictionary/`. It is the single source of the domain terms for
+  #|the repository's product, delivery model, artifact kinds, and mapped frameworks.
+  #|
+  #|This file is the one method for every agent tool. Per-tool `domain-language`
+  #|skill wrappers only point here. Change the method here, not in a wrapper. The
+  #|skill has no agent file, because an agent uses it inside a conversation and does
+  #|not start it with a new context.
+  #|
+  #|When the repository uses `.mission-control/dictionary/` instead of `CONTEXT.md`
+  #|or an ADR folder, follow `AGENTS.md` and this file when a habit from another
+  #|repository suggests writing a term or decision elsewhere. Check
+  #|`.agents/factory/local.md` (when present) for any repository-specific source-run
+  #|command or scheme file notes.
+  #|
+  #|## When to use it
+  #|
+  #|- A user or a document uses a word for a thing of the domain, and you are not
+  #|  sure that the dictionary has that word with that meaning.
+  #|- A proposal, a design, a requirement or a guide defines or changes a term.
+  #|- A diff adds a type, a field, a command or a text with a new domain term.
+  #|- Two people, or two documents, use two words for one thing, or one word for
+  #|  two things.
+  #|
+  #|## Words of the dictionary
+  #|
+  #|| Word | Meaning |
+  #|| --- | --- |
+  #|| Preferred label | The label to use: the `skos:prefLabel` of a concept, or the `rdfs:label` of a class or a property |
+  #|| Non-preferred label | A `skos:altLabel` of a term. The audit reports it and names the preferred label |
+  #|| Deprecated term | A term with `owl:deprecated true`. The audit reports each of its labels, with its replacement |
+  #|| Artifact term of a framework | The name that a framework gives to a kind of artifact, such as `Delta spec` of OpenSpec. It is a preferred label in the scheme of that framework, with a mapping to an artifact kind |
+  #|
+  #|## Method
+  #|
+  #|Do these steps during the conversation or the work, not at its end.
+  #|
+  #|### 1. Compare each term with the dictionary
+  #|
+  #|Read the terms before you write a domain word in a document:
+  #|
+  #|```console
+  #|mission-control dictionary show
+  #|mission-control dictionary show Stage
+  #|```
+  #|
+  #|The first command lists each term with its kind and its IRI. The second shows
+  #|one term with its definition, its non-preferred labels and its file. `show`
+  #|finds a term by its preferred label, by a non-preferred label or by its IRI.
+  #|
+  #|Name each conflict, and do not resolve it in silence. A conflict is one of
+  #|these:
+  #|
+  #|- The word is a non-preferred label or a label of a deprecated term.
+  #|- The word is a preferred label, and the speaker gives it a different meaning.
+  #|- The word is not in the dictionary, and a term of the dictionary has that
+  #|  meaning.
+  #|- The word is not in the dictionary, and no term has that meaning.
+  #|
+  #|Example: a user says `state` for the place where a work item is. The dictionary
+  #|has the term `Stage` for that place, and `state` has another meaning in the
+  #|codebase. Say that the two meanings exist, and ask which one the user intends,
+  #|before you write the word in a document.
+  #|
+  #|### 2. Make a vague word precise
+  #|
+  #|A word such as "item", "step", "flow" or "thing" hides a decision. Ask what the
+  #|word names, and propose the term of the dictionary that fits. When two terms
+  #|can fit, give the difference between them in one sentence and ask the user to
+  #|select one.
+  #|
+  #|### 3. Test the term with scenarios
+  #|
+  #|Give the user concrete scenarios at the limits of the meaning, and ask if the
+  #|term applies. Examples for `Work item`:
+  #|
+  #|- A change with a change folder moves through a workflow. Is it a work item?
+  #|- A wave of a campaign has no change folder. Is it a work item?
+  #|- A run is the record of the work on a change. Is the run a work item?
+  #|
+  #|A scenario that the definition does not decide shows that the definition is
+  #|not complete. Correct the definition, and record the decision (see
+  #|[Where a decision goes](#where-a-decision-goes)).
+  #|
+  #|### 4. Compare the term with the code and the requirements
+  #|
+  #|Find the places that use the term: the types and the functions of the code, and
+  #|the requirements under `openspec/specs/`. When the definition and the code
+  #|disagree, show the place with `path:line` and ask the user to change the
+  #|definition or the code. Do not select one in silence.
+  #|
+  #|Example: a user defines a work item as a thing with a change folder. The code
+  #|has a work item with no change folder. Show that place in the code and ask
+  #|which of the two is wrong.
+  #|
+  #|## Record a settled term at once
+  #|
+  #|When the user and you agree on a term, record it in the same turn. Do not wait
+  #|for the end of the conversation, because a conversation can stop before its
+  #|end, and a term that is only in a conversation is lost.
+  #|
+  #|| Case | Command |
+  #|| --- | --- |
+  #|| A new term | `mission-control dictionary add LABEL --definition TEXT`, with `--alt LABEL` for each non-preferred label |
+  #|| A new term in one of the scheme files | Add `--file <file>.ttl` for a specific scheme file in `.mission-control/dictionary/` |
+  #|| A second word for a term that exists | `mission-control dictionary alias TERM LABEL` |
+  #|| A term that is wrong or old | `mission-control dictionary deprecate TERM --replaced-by OTHER`. Without `--replaced-by` when no term replaces it |
+  #|
+  #|Example: the user and you agree that `Landing wave` is the term and that
+  #|"integration wave" is not preferred. When the dictionary does not have the
+  #|term, the first command records the term with its definition and the label.
+  #|When the dictionary has the term, the second command adds the label:
+  #|
+  #|```console
+  #|mission-control dictionary add "Landing wave" --definition "A group of changes that land in one integration pull request." --alt "integration wave" --file software-factory.ttl
+  #|mission-control dictionary alias "Landing wave" "integration wave"
+  #|```
+  #|
+  #|Each command prints the term, its IRI and the file that it changed.
+  #|
+  #|Run `mission-control dictionary show LABEL` before `mission-control dictionary
+  #|add LABEL`. A command refuses a label that is a non-preferred label of a
+  #|different term, and names that term. `add` refuses a preferred label only when
+  #|the target file already has it, because two schemes can have the same preferred
+  #|label, such as `Proposal` of the artifact kinds and `Proposal` of OpenSpec. An
+  #|`add` with no `--file` thus makes a second term in `local.ttl` for a label that
+  #|a scheme file has. When a command refuses a label, decide with the user if the
+  #|two terms are one term. When two terms have the same preferred label, a write
+  #|command asks for the IRI of the term.
+  #|
+  #|Rules for a write:
+  #|
+  #|- `add` makes a SKOS concept. Check `.agents/factory/local.md` when a repository
+  #|  scheme file needs extra class, property, or RDF type declarations edited by
+  #|  hand.
+  #|- After an edit by hand, run `mission-control dictionary format`. It writes each
+  #|  file in the canonical form, and it removes the comments of the file. Put a
+  #|  note in `skos:note` or `skos:scopeNote`, not in a comment.
+  #|- A command refuses a file that is not in the canonical form, and names
+  #|  `dictionary format`.
+  #|- Write each label and each definition in English. The commands give them the
+  #|  language `en`.
+  #|- Run the repository's `unit-tests` or `validate` command (from
+  #|  `.agents/factory/profile.md`) to verify dictionary loading, canonical
+  #|  formatting, and label rules.
+  #|
+  #|## Rules for the labels
+  #|
+  #|The audit looks for a label as a part of a line. A label that breaks one of
+  #|these rules gives findings that are not true, or gives no finding:
+  #|
+  #|1. A non-preferred label, and each label of a deprecated term, has two or more
+  #|   words. A label of one common word, such as "state", is in many correct
+  #|   lines.
+  #|2. A non-preferred label is not, without regard to letter case, a label of a
+  #|   different term.
+  #|3. A non-preferred label does not contain the preferred label of its term. The
+  #|   audit skips a line that has the preferred label, so it can never report
+  #|   "workflow stage" for the term `Stage`.
+  #|
+  #|An abbreviation of one word, such as "PR", is not a non-preferred label. Put it
+  #|in `skos:hiddenLabel` in the file. The audit does not read hidden labels.
+  #|
+  #|A term of a framework is not a non-preferred label of a term of this project.
+  #|"Delta spec" is the preferred label of a term of OpenSpec, with a mapping to
+  #|the artifact kind `Requirements specification`. Text about the kind of artifact
+  #|uses "requirements specification", and text about the OpenSpec file can use
+  #|"delta spec".
+  #|
+  #|## Audit a document
+  #|
+  #|Before you finish a guide, a skill or a requirement, audit it:
+  #|
+  #|```console
+  #|mission-control dictionary audit docs/guides AGENTS.md
+  #|```
+  #|
+  #|A relative path is from the workspace root, which is the working directory or
+  #|the folder of `--root`. The command reads the Markdown files of each path and
+  #|prints one line for each finding, with the file, the line number, the label
+  #|and the term to use. It exits with 1 when it has a finding.
+  #|
+  #|The audit is a substring search, so it also finds a label inside a longer word,
+  #|a code block or a file name. Read each finding before you change the text.
+  #|
+  #|## Where a decision goes
+  #|
+  #|| Thing | Place |
+  #|| --- | --- |
+  #|| A term, its definition and its labels | The project data dictionary, with the commands above |
+  #|| A decision between two meanings, and its reason | The `design.md` of the OpenSpec change that does the work |
+  #|| A rule about how the repository uses terms | `AGENTS.md` or this file |
+  #|
+  #|Do not make an ADR file, and do not make a `CONTEXT.md` file when the repository
+  #|uses the project data dictionary. When no OpenSpec change is open for the work,
+  #|tell the user that the decision needs one, and record the term in the dictionary
+  #|now.
+  #|
+  #|## Run the command
+  #|
+  #|Use the installed `mission-control` CLI (`>= 0.15.0`):
+  #|
+  #|```console
+  #|mission-control dictionary <command>
+  #|```
+  #|
+  #|If `.agents/factory/local.md` specifies a repository source-run equivalent, use
+  #|that command instead. Each command has `--help`, `--root FOLDER` and `--format
+  #|text|jsonl`. The commands run on Linux, macOS and Windows, and they start no
+  #|server.
+  #|
+
+///|
+let embedded_7 : String =
   #|---
   #|name: mission-control
-  #|description: Use when you work in a repository that uses Mission Control for commands, factory flow, ledger, and OpenSpec setup.
+  #|description: Use when you work in a repository that uses Mission Control for commands, language-neutral factory skills, language profiles, project data dictionary, factory ledger, and OpenSpec setup.
   #|---
   #|
   #|# Mission Control
   #|
-  #|This skill is the entry guide for an AI agent in a consumer repository that uses Mission Control. It lists the commands, managed files, OpenSpec setup, factory flow links, and ledger workflow. It points to source files instead of copying their rules.
+  #|This skill is the entry guide for an AI agent in a consumer repository that uses Mission Control. It lists the portable CLI commands, managed factory files, language profiles, domain dictionary workflow, OpenSpec setup, factory flow links, and ledger workflow. It points to source files instead of copying their rules.
   #|
   #|## Read first
   #|
-  #|Read the `AGENTS.md` file of this repository first, then read this skill.
+  #|Read the repository's own `AGENTS.md`, `.agents/factory/profile.md`, and `.agents/factory/local.md` (when present) first, then read this skill.
   #|
-  #|The repository's own `AGENTS.md` and local rule files always have priority over this skill. Put every local rule of this repository in a local file, not in a managed file, because `mission-control-tools factory install` refuses a local edit of a managed file.
+  #|The repository's own `AGENTS.md` and local rule files always have priority over this skill. When `.agents/factory/local.md` maps a role or rule differently from `.agents/factory/profile.md`, `local.md` wins. Put every local rule of this repository in a local file (such as `AGENTS.md`, `.agents/factory/local.md`, or `SOFTWARE_FACTORY.md`), not in a managed file, because `mission-control-tools factory install` refuses a local edit of a managed file.
   #|
   #|## Release
   #|
-  #|This skill is from `mission-control-tools` 0.3.0.
+  #|This skill is from `mission-control-tools` 0.4.0.
   #|
   #|Verify the installed binary and managed bundle files with these commands:
   #|
@@ -28,7 +994,7 @@ let embedded_0 : String =
   #|mission-control-tools factory check --bundle
   #|```
   #|
-  #|If the main `mission-control` CLI in this repository is a different version, run `mission-control --help` to see its exact commands.
+  #|If the main `mission-control` CLI in this repository is a different version, run `mission-control --help` to see its exact commands (`mission-control dictionary` requires `mission-control` `>= 0.15.0`).
   #|
   #|## Commands
   #|
@@ -43,8 +1009,8 @@ let embedded_0 : String =
   #|| `mission-control-tools openspec install --schema <schema>` | Install or update `moonrockz-design` or `html-design` and write its lock. Omit `--schema` to keep the locked schema. |
   #|| `mission-control-tools openspec setup` | Check the OpenSpec snapshot and regenerate the core OpenSpec agent skills. |
   #|| `mission-control-tools factory help` | List the factory bundle, ledger, and check subcommands. |
-  #|| `mission-control-tools factory install --agents <list>` | Install or update the factory skills and wrappers (`all` or comma-separated agent ids). |
-  #|| `mission-control-tools factory check --bundle` | Check the installed factory skills and lock against this binary without writing. |
+  #|| `mission-control-tools factory install --agents <list> --profile <profile>` | Install or update the six factory skills, selected wrappers, skeleton template, and language profile (`moonbit`, `scala3-sbt-kyo`, or `custom`). |
+  #|| `mission-control-tools factory check --bundle` | Check the installed factory files and lock against this binary without writing. |
   #|| `mission-control-tools factory converge` | Report Git delivery convergence facts for the current branch (add `--json` for machine output). |
   #|| `mission-control-tools factory open <change-id>` | Open a factory ledger stream for a change. |
   #|| `mission-control-tools factory record-review <change-id>` | Record a review and its findings for a change. |
@@ -55,27 +1021,44 @@ let embedded_0 : String =
   #|| `mission-control-tools factory sync` | Synchronize the orphan `factory-ledger` branch with a remote. |
   #|| `mission-control-tools factory close <change-id>` | Close a change ledger stream as merged or abandoned. |
   #|| `mission-control --help` | List the commands of the main `mission-control` CLI. |
+  #|| `mission-control doctor` | Diagnose local Mission Control workspace, toolchain, and configuration health. |
   #|| `mission-control kb validate` | Validate knowledge bundles, document sets, or a single document. |
+  #|| `mission-control run list` | List project runs (branches, OpenSpec changes, and pull requests) with health and size. |
+  #|| `mission-control dictionary show` | List project data dictionary terms under `.mission-control/dictionary/` (`mission-control` `>= 0.15.0`). |
+  #|| `mission-control dictionary audit <path>` | Audit Markdown files for non-preferred or deprecated dictionary labels. |
   #|
   #|## Managed files
   #|
   #|`mission-control-tools` manages two sets of files in a consumer repository and records their SHA-256 digests in two lock files:
   #|
-  #|- **Factory skills:** `.agents/skills/mission-control/` and the wrapper folders for the selected agent tools (`.claude/skills/mission-control/`, `.cursor/skills/mission-control/`, `.github/skills/mission-control/`, `.gemini/skills/mission-control/`, `.grok/skills/mission-control/`, `.opencode/skills/mission-control/`), locked in `.config/factory.lock.json`.
+  #|- **Six factory skills:** `mission-control`, `test-director`, `code-review`, `adversarial-review`, `delivery-manager`, and `domain-language` under `.agents/skills/<skill>/`, plus wrapper folders for selected agent tools (`.claude/skills/<skill>/`, `.cursor/skills/<skill>/`, `.github/skills/<skill>/`, `.gemini/skills/<skill>/`, `.grok/skills/<skill>/`, `.opencode/skills/<skill>/`), locked in `.config/factory.lock.json`.
+  #|- **Language profile and template:** `.agents/factory/profile.md` (managed for `--profile moonbit` or `--profile scala3-sbt-kyo`; omitted and unlocked for `--profile custom`) and `.agents/factory/SOFTWARE_FACTORY.template.md` (managed skeleton you can copy to your own unlocked `SOFTWARE_FACTORY.md`), locked in `.config/factory.lock.json`.
+  #|- **Optional consumer-owned files (unlocked):** `.agents/factory/local.md` (repository-specific test catalogs, extra CI gates, and local overrides) and `SOFTWARE_FACTORY.md` (local factory guide copied or adapted from `.agents/factory/SOFTWARE_FACTORY.template.md`).
   #|- **OpenSpec schema:** `openspec/schemas/<schema>/`, locked in `openspec/extensions.lock.json`.
   #|
-  #|> **Do not edit managed files:** Put local rules in your own repository files. Both `mission-control-tools factory install` and `mission-control-tools openspec install` stop before writing if a managed file has local edits.
+  #|> **Do not edit managed files:** Put local rules in `AGENTS.md`, `.agents/factory/local.md`, or `SOFTWARE_FACTORY.md`. Both `mission-control-tools factory install` and `mission-control-tools openspec install` stop before writing if a managed file has local edits.
   #|
-  #|`mission-control-tools` compares managed files byte for byte. Add these `.gitattributes` lines for your selected agent tools and schema so Windows checkouts keep LF line endings:
+  #|### Switching to a custom profile
+  #|
+  #|To customize `.agents/factory/profile.md` yourself, switch the repository to `--profile custom`:
+  #|
+  #|1. If `.agents/factory/profile.md` has no local edits, run `mission-control-tools factory install --profile custom` to retire the managed file, then write your custom `.agents/factory/profile.md` following the [six-section command-role contract](https://github.com/moonrockz/mission-control/blob/tools-v0.4.0/apps/tools/README.md#custom-profile-format---profile-custom).
+  #|2. If you already edited `.agents/factory/profile.md`, move it aside first, run `mission-control-tools factory install --profile custom`, and then move your edited file back to `.agents/factory/profile.md`.
+  #|3. To return from `--profile custom` to a named profile later, move any consumer-written `.agents/factory/profile.md` aside first, then run `mission-control-tools factory install --profile <profile>`.
+  #|
+  #|### Line endings (`.gitattributes`)
+  #|
+  #|`mission-control-tools` compares managed files byte for byte. Add these `.gitattributes` lines for `.agents/skills/**`, `.agents/factory/**`, your selected agent wrapper folders, and your OpenSpec schema so Windows checkouts keep LF line endings:
   #|
   #|```text
-  #|.agents/skills/mission-control/** text eol=lf
-  #|.claude/skills/mission-control/** text eol=lf
-  #|.cursor/skills/mission-control/** text eol=lf
-  #|.github/skills/mission-control/** text eol=lf
-  #|.gemini/skills/mission-control/** text eol=lf
-  #|.grok/skills/mission-control/** text eol=lf
-  #|.opencode/skills/mission-control/** text eol=lf
+  #|.agents/skills/** text eol=lf
+  #|.agents/factory/** text eol=lf
+  #|.claude/skills/** text eol=lf
+  #|.cursor/skills/** text eol=lf
+  #|.github/skills/** text eol=lf
+  #|.gemini/skills/** text eol=lf
+  #|.grok/skills/** text eol=lf
+  #|.opencode/skills/** text eol=lf
   #|openspec/schemas/moonrockz-design/** text eol=lf
   #|openspec/schemas/html-design/** text eol=lf
   #|```
@@ -88,33 +1071,543 @@ let embedded_0 : String =
   #|2. After a tools version bump, run `mission-control-tools openspec install` to update the managed schema files and lock.
   #|3. Run `mission-control-tools openspec setup` to check the snapshot and regenerate the core OpenSpec agent skills.
   #|
+  #|## Domain language
+  #|
+  #|Use `.agents/skills/domain-language/SKILL.md` to keep repository vocabulary aligned with `.mission-control/dictionary/` using `mission-control dictionary` (`mission-control` `>= 0.15.0`). Run `mission-control dictionary show` before introducing domain terms, record settled terms with `mission-control dictionary add <label> --definition <text>`, and audit guides and specs with `mission-control dictionary audit <path>`.
+  #|
   #|## Factory flow
   #|
-  #|The factory flow defines the stages of a change, the delivery checkpoints, and the standard and campaign delivery flows. Read this repository's `SOFTWARE_FACTORY.md` when present. Otherwise read Mission Control's `SOFTWARE_FACTORY.md` for this release: [Stages of a change](https://github.com/moonrockz/mission-control/blob/tools-v0.3.0/SOFTWARE_FACTORY.md#stages-of-a-change) and [Delivery flows](https://github.com/moonrockz/mission-control/blob/tools-v0.3.0/SOFTWARE_FACTORY.md#delivery-flows).
+  #|The factory flow defines the stages of a change, the delivery checkpoints, and the standard and campaign delivery flows. Read this repository's `SOFTWARE_FACTORY.md` when present (or copy `.agents/factory/SOFTWARE_FACTORY.template.md` to start one). Otherwise read Mission Control's `SOFTWARE_FACTORY.md` for this release: [Stages of a change](https://github.com/moonrockz/mission-control/blob/tools-v0.4.0/SOFTWARE_FACTORY.md#stages-of-a-change) and [Delivery flows](https://github.com/moonrockz/mission-control/blob/tools-v0.4.0/SOFTWARE_FACTORY.md#delivery-flows).
   #|
-  #|Its rules about MoonBit commands apply only to Mission Control; follow the commands of your own `AGENTS.md`. Use `mission-control-tools factory converge` to inspect branch convergence from Git.
+  #|Its rules about MoonBit commands apply only to Mission Control; resolve command roles through `.agents/factory/profile.md` and `.agents/factory/local.md`, and follow your own `AGENTS.md`. Use `mission-control-tools factory converge` to inspect branch convergence from Git.
   #|
   #|## Factory ledger
   #|
   #|Use the factory ledger to keep durable state across sessions. Open a stream with `mission-control-tools factory open <change-id>` and record reviews and verification evidence as work progresses. Run `mission-control-tools factory brief <change-id>` to resume work cleanly.
   #|
-  #|Run `mission-control-tools factory help` for subcommand usage, and read the [Factory situation ledger guide](https://github.com/moonrockz/mission-control/blob/tools-v0.3.0/docs/guides/factory-ledger.md) for the full workflow and storage modes.
+  #|Run `mission-control-tools factory help` for subcommand usage, and read the [Factory situation ledger guide](https://github.com/moonrockz/mission-control/blob/tools-v0.4.0/docs/guides/factory-ledger.md) for the full workflow and storage modes.
   #|
   #|## Where each rule lives
   #|
   #|| Kind of rule | File |
   #|| --- | --- |
-  #|| Repository rules, local commands, and overrides | `AGENTS.md` (and local `SOFTWARE_FACTORY.md`, if present) |
-  #|| Installed factory skills and agent selection | `.config/factory.lock.json` |
+  #|| Repository rules, local commands, and overrides | `AGENTS.md`, optional `.agents/factory/local.md`, and local `SOFTWARE_FACTORY.md` |
+  #|| Language command roles, targets, suites, and review additions | `.agents/factory/profile.md` |
+  #|| Shared method skills (testing, review, adversarial, delivery, domain terms) | `.agents/skills/<skill>/SKILL.md` |
+  #|| Installed factory skills, profile, and agent selection | `.config/factory.lock.json` |
+  #|| Managed factory skeleton template | `.agents/factory/SOFTWARE_FACTORY.template.md` |
   #|| Installed OpenSpec schema pin and digests | `openspec/extensions.lock.json` |
   #|| OpenSpec schema selection and templates | `openspec/config.yaml` and `openspec/schemas/<schema>/` |
-  #|| Stages of a change, checkpoints, and delivery flows | [SOFTWARE_FACTORY.md](https://github.com/moonrockz/mission-control/blob/tools-v0.3.0/SOFTWARE_FACTORY.md) |
-  #|| Factory situation ledger workflow and storage modes | [docs/guides/factory-ledger.md](https://github.com/moonrockz/mission-control/blob/tools-v0.3.0/docs/guides/factory-ledger.md) |
+  #|| Stages of a change, checkpoints, and delivery flows | [SOFTWARE_FACTORY.md](https://github.com/moonrockz/mission-control/blob/tools-v0.4.0/SOFTWARE_FACTORY.md) |
+  #|| Factory situation ledger workflow and storage modes | [docs/guides/factory-ledger.md](https://github.com/moonrockz/mission-control/blob/tools-v0.4.0/docs/guides/factory-ledger.md) |
   #|| Full CLI options and help text | `mission-control-tools help`, `mission-control-tools factory help`, `mission-control --help` |
+  #|
+
+///|
+let embedded_8 : String =
+  #|---
+  #|name: test-director
+  #|description: Directs testing strategy, verification mode selection, and test execution discipline. Enforces Strict mode by default, permits opt-in Focused (selected capability set) or Rapid Prototyping (fast inner loop) modes only on explicit user signal, and routes invariants, mode playbooks, and contract/proof guidance to on-demand reference files alongside `.agents/factory/profile.md` and optional `.agents/factory/local.md`.
+  #|---
+  #|
+  #|# Test Director (`test-director`)
+  #|
+  #|This skill is the single source of truth for testing strategy, verification mode selection, and test execution discipline. Per-tool `test-director` agent definitions and skill wrappers only point here. Change method rules only under `.agents/skills/test-director/`.
+  #|
+  #|Core files name commands only by **role** (for example, `format`, `type-check`, `unit-tests`, `filtered-tests`, `property-laws`, `acceptance-tests`, `full-check`, `wave-gate`). Always read `.agents/factory/profile.md` for language command mappings, target rules, and suite invariants, and read `.agents/factory/local.md` (when present) for repository-specific test catalogs, multi-suite gates, and CI rules. When `.agents/factory/local.md` maps a role or rule differently from `.agents/factory/profile.md`, `local.md` wins.
+  #|
+  #|## Verification modes
+  #|
+  #|The factory uses three testing modes:
+  #|
+  #|| Mode | Activation | Scope | Full integration & E2E |
+  #|| --- | --- | --- | --- |
+  #|| **`Strict`** | **Default** (always active unless user opts out) | Whole workspace, all required targets, laws, acceptance, lint, validate | Required: run the repository's `full-check` command plus any conditional checks and local cross-platform checks named in `.agents/factory/profile.md` and `.agents/factory/local.md` |
+  #|| **`Focused`** | **Opt-in** on explicit user signal + capability set | Full unit, boundary, multi-target law, and in-process acceptance rigor for the selected capability set | Deferred until graduation |
+  #|| **`Rapid Prototyping`** | **Opt-in** on explicit user signal | Fast inner loop on one thin vertical slice, single target, filtered tests | Deferred until graduation |
+  #|
+  #|- Never silently downgrade from `Strict` to `Focused` or `Rapid Prototyping`.
+  #|- Every task that uses `Focused` or `Rapid Prototyping` MUST graduate back to `Strict` mode before you push to a pull request, merge, or tick an OpenSpec task complete.
+  #|- Each campaign flow of `SOFTWARE_FACTORY.md` has one exception. In the campaign flow with landing waves, a merge of a working branch into the integration branch of its landing wave is not the merge that needs `Strict`; the integration branch graduates before its pull request opens and before each later push. In the CI-optimized campaign flow, a squash wave is not the merge that needs `Strict`; the integration branch graduates before the final pull request opens and before each later push. The rules are in section 6 of `.agents/skills/test-director/references/non-negotiables.md`.
+  #|
+  #|## Progressive disclosure map
+  #|
+  #|Keep context focused by reading only the reference files your task needs:
+  #|
+  #|| When your task involves | Read |
+  #|| --- | --- |
+  #|| Language command roles, targets, build rules, and suite invariants | `.agents/factory/profile.md` |
+  #|| Repository-specific test catalog, extra multi-suite gates, and scarce-runner rules (when present) | `.agents/factory/local.md` |
+  #|| Invariants that apply in every mode (correctness, warnings denied, security, isolation, graduation) | `.agents/skills/test-director/references/non-negotiables.md` |
+  #|| Verification on the working branches and on the integration branch of a campaign | Section 6 of `.agents/skills/test-director/references/non-negotiables.md`, and `SOFTWARE_FACTORY.md` |
+  #|| Default Strict mode requirements, multi-target laws, acceptance, and pre-PR gates | `.agents/skills/test-director/references/strict-mode.md` |
+  #|| Opt-in Focused mode for a selected capability set (full unit/boundary/law/in-process rigor, no full integration or E2E) | `.agents/skills/test-director/references/focused-mode.md` |
+  #|| Opt-in Rapid Prototyping thin-slice rules, single-target loops, and graduation checklist | `.agents/skills/test-director/references/rapid-prototyping-mode.md` |
+  #|| Selecting compiler-checked interface contracts or formal proofs for pure invariants, or verifying changes that use them | `.agents/skills/test-director/references/contracts-and-proofs.md` |
+  #|| Coding standards, domain modeling, and testing conventions | `CODING_STANDARDS.md` (when present) |
+  #|| Repository workflow, generated assets, CI scope, and pre-push checks | `AGENTS.md` |
+  #|| Pre-PR code review checklist | `.agents/skills/code-review/SKILL.md` |
+  #|
+  #|## Testing workflow
+  #|
+  #|1. **Read the profile and local rules.** Read `.agents/factory/profile.md` and `.agents/factory/local.md` (when present) to resolve command roles and repository suites.
+  #|2. **Select the mode explicitly.** Start in `Strict` mode. Switch to `Focused` or `Rapid Prototyping` only when the user explicitly requests it.
+  #|3. **Enforce non-negotiables in every mode.** Read `.agents/skills/test-director/references/non-negotiables.md`. Never weaken assertions, ignore warnings, accept zero-test runs as passing evidence, leak secrets, or skip formatting on commits.
+  #|4. **Run checks that match the active mode.**
+  #|   - In `Strict` mode, follow `.agents/skills/test-director/references/strict-mode.md`.
+  #|   - In `Focused` mode, follow `.agents/skills/test-director/references/focused-mode.md`.
+  #|   - In `Rapid Prototyping` mode, follow `.agents/skills/test-director/references/rapid-prototyping-mode.md`.
+  #|5. **Report scope and deferred checks honestly.** Whenever you run narrowed checks in `Focused` or `Rapid Prototyping` mode, state the active mode, the selected capability set or slice, the exact commands you ran, and every check deferred until graduation.
+  #|6. **Graduate before shipping.** Complete the mode's Graduation Checklist (`focused-mode.md` or `rapid-prototyping-mode.md`) and pass the full `Strict` gates before pushing to a pull request, merging, or ticking tasks in `openspec/changes/<name>/tasks.md`. In a campaign flow, the integration branch graduates as section 6 of `non-negotiables.md` specifies.
+  #|
+
+///|
+let embedded_9 : String =
+  #|# Compiler contracts and formal proofs
+  #|
+  #|Use this reference for the assessment required by `CODING_STANDARDS.md` (when present) and `.agents/factory/profile.md`, or when a change touches declared interface contracts, proof obligations, or their dependencies. Record the property, the chosen check, and why it adds value. A sentence is enough. Do not add declarations or proofs that only repeat an existing check.
+  #|
+  #|Check the `contracts-and-proofs` role and `Targets and build rules` in `.agents/factory/profile.md` for the exact commands, warning flags, and verifier rules of the repository's toolchain (or `n/a` when the toolchain relies on type-level contracts and property-based laws instead of a separate prover).
+  #|
+  #|## Select the check
+  #|
+  #|- Use a compiler-checked interface declaration when a separately agreed interface should constrain an implementation, such as an API designed before its implementation. Keep behavioral expectations in independent tests or proof contracts. A signature check verifies the contract shape, not the intended runtime result.
+  #|- Consider a formal proof for a precise pure invariant, such as an algorithm's bounds relationships or a state transition that must preserve an invariant. Use it when checking all modeled inputs adds value beyond sampled tests. Name the obligation and its required input domain before writing the proof.
+  #|- If the toolchain cannot express or discharge that obligation, record the limit and the alternative evidence (such as property-based laws or boundary tests). Leave any unmet closure condition unresolved. Documentation, I/O effects, and platform behavior still need their own relevant checks.
+  #|
+  #|## Check declared interfaces
+  #|
+  #|Distinguish three separate facts: a **declared interface**, a **matching implementation**, and a **discharged proof**.
+  #|
+  #|- Run the `contracts-and-proofs` declaration check from `.agents/factory/profile.md` across the affected packages and their supported targets with warnings denied and the unimplemented-declaration warning explicitly enabled, so manifest suppressions cannot hide a missing implementation.
+  #|- Require a matching implementation before completion. A signature check alone does not establish behavior.
+  #|
+  #|## Prove the stated obligation
+  #|
+  #|When the language profile supports a formal prover, run the `contracts-and-proofs` prover command from `.agents/factory/profile.md`:
+  #|
+  #|- Inspect the goal report, not only the process exit status. Require each obligation used as closure evidence to be discharged. Zero proved goals, unknown results, timeouts, and skipped obligations cannot establish that property.
+  #|- Check that preconditions admit the required valid inputs; an impossible precondition can make a false postcondition pass. Use valid witnesses and negative controls where practical to check that the contract detects the intended defect.
+  #|- Record the checked revision, command, required goals and results, input domain, assumptions, model limits, and toolchain/solver versions and configuration (including any preludes or overrides).
+  #|- Review verifier model limits documented in `.agents/factory/profile.md` (such as unbounded arithmetic models, assumed dependency contracts, or axiomatized items). Never add an assumption merely to close a failed goal. Run proofs for affected repository dependency contracts, identify trusted external contracts, and keep runtime boundary, overflow, integration, and target-specific tests.
+  #|
+  #|## Integrate production proofs
+  #|
+  #|- A change that introduces production proof obligations must pin the required proof toolchain in the repository's tool configuration and run those obligations through repository tasks and CI. Check tool availability on the supported platforms before relying on it, and include any new CI job in the repository's merge gate. A local probe with a system-installed solver establishes local capability only.
+  #|- Proof checks supplement the `Strict` gate and its conditional tests; they do not replace them. Rerun affected proofs when source, dependencies, specifications, assumptions, toolchain, prover configuration, or the proof model changes.
+  #|
+
+///|
+let embedded_10 : String =
+  #|# Focused Mode (Opt-In Selected Capability Set)
+  #|
+  #|`Focused` mode is the intermediate verification mode between `Rapid Prototyping` and `Strict`. Use it when you are implementing, refactoring, or hardening a **selected capability set** and want full unit, boundary, law, and in-process acceptance rigor for that capability set **without** running full cross-system integration or end-to-end (E2E) test suites.
+  #|
+  #|All rules in `.agents/skills/test-director/references/non-negotiables.md` still apply. Resolve each command role through `.agents/factory/profile.md` and check `.agents/factory/local.md` (when present) for repository capability scopes.
+  #|
+  #|## Entry rule (explicit user signal + named capability set)
+  #|
+  #|Enter `Focused` mode **only** when the user explicitly requests it and identifies (or confirms) the capability set in scope, for example:
+  #|- "focused mode on `<capability>`"
+  #|- "use focused capability testing for `<area>`"
+  #|- "test only `<capability>` and skip full integration and E2E for now"
+  #|- "intermediate mode for `<packages/suites>`"
+  #|
+  #|Never infer this mode silently. If the user has not explicitly asked for `Focused` (or `Rapid Prototyping`), remain in `Strict` mode.
+  #|
+  #|In each campaign flow of `SOFTWARE_FACTORY.md`, the CI-optimized campaign flow and the campaign flow with landing waves, the yes of the user to the question at the start of the campaign is this signal for the working branches of the campaign. The capability set of a working branch is the capabilities of its change. See the exception of each flow in section 6 of `.agents/skills/test-director/references/non-negotiables.md`.
+  #|
+  #|## Mandatory disclosure
+  #|
+  #|In every status update or handoff while in `Focused` mode, state:
+  #|1. **Active mode:** `Focused`
+  #|2. **Selected capability set:** Exact packages, modules, law suites, and in-process acceptance suites in scope
+  #|3. **Checks run:** Exact commands and targets executed
+  #|4. **Checks deferred:** Every full integration, E2E, cross-browser, and out-of-scope workspace check deferred until graduation to `Strict`
+  #|
+  #|## Required verification within the selected capability set
+  #|
+  #|Unlike `Rapid Prototyping`, `Focused` mode does **not** cut corners on domain rigor inside the selected capability set:
+  #|
+  #|### 1. Clean compilation with warnings denied across the capability set
+  #|
+  #|- Run the `type-check` command from `.agents/factory/profile.md` on every package or module in the selected capability set across its supported targets.
+  #|
+  #|### 2. Full unit and smart-constructor boundary tests
+  #|
+  #|- Run the full `unit-tests` command from `.agents/factory/profile.md` for every package or module in the selected capability set (no filtered cherry-picking once a slice stabilizes).
+  #|- Test every smart-constructor rule on **both sides** of each limit and keep regression tests for discovered bugs.
+  #|- Group related independent assertions with soft/multi-assertion helpers where supported, keeping prerequisites outside the group.
+  #|
+  #|### 3. Property-based laws for the selected capability set
+  #|
+  #|- Add or update property-based laws for the capability (valid-by-construction generators, validity-preserving shrinkers, explicit seeds, case counts, and size limits).
+  #|- Run the capability's `property-laws` command across **all of its supported targets** from `.agents/factory/profile.md` so cross-target issues are caught before graduation.
+  #|
+  #|### 4. In-process package acceptance tests for the selected capability set
+  #|
+  #|- Run the capability's in-process `acceptance-tests` suite from `.agents/factory/profile.md` on its supported targets.
+  #|- Exercise public APIs only and keep scenario state isolated in each test or `World`.
+  #|
+  #|### 5. Scoped local validators when relevant
+  #|
+  #|- If OpenSpec artifacts in the capability changed, run OpenSpec validation (`openspec validate --all --strict` and any repo OpenSpec validator in `.agents/factory/local.md`).
+  #|- If generated assets, bundles, or task scripts are part of the selected capability, run their scoped regeneration and validation checks from `.agents/factory/profile.md` and `.agents/factory/local.md`.
+  #|
+  #|## Explicitly deferred checks (outside `Focused` scope)
+  #|
+  #|`Focused` mode intentionally defers heavy cross-system integration, E2E, and unrelated workspace gates until graduation (see `.agents/factory/local.md` for repository-specific suite names):
+  #|- Real-process CLI launch E2E suites
+  #|- Cross-browser E2E and browser-storage/SDK suites
+  #|- External cross-SDK or oracle matrices (unless that matrix is itself the selected capability)
+  #|- Docs site E2E (unless the docs site is the selected capability)
+  #|- Unrelated workspace modules and the full workspace `full-check` gate
+  #|
+  #|## Graduation checklist (`Focused` -> `Strict`)
+  #|
+  #|Because unit, boundary, law, and in-process acceptance rigor for the selected capability is already in place, graduating from `Focused` to `Strict` focuses on full integration, E2E, and workspace-wide parity before pushing to a pull request, merging, or ticking an OpenSpec task complete. In a campaign flow, the integration branch completes this checklist, and a merge or squash wave of a working branch is governed by section 6 of `non-negotiables.md`.
+  #|
+  #|- [ ] Pass the [Strict pre-push and pre-PR gate](strict-mode.md#pre-push-and-pre-pr-gate), including its conditional checks and review of the full diff.
+  #|- [ ] State explicitly in your report that verification has graduated to `Strict` mode with no deferred checks remaining.
+  #|
+
+///|
+let embedded_11 : String =
+  #|# Non-Negotiable Testing Invariants
+  #|
+  #|These rules apply in **every** verification mode (`Strict`, `Focused`, `Rapid Prototyping`, and any future mode). Never relax them for speed or convenience. Resolve concrete commands through `.agents/factory/profile.md` and optional `.agents/factory/local.md`.
+  #|
+  #|## 1. Real behavioral correctness
+  #|
+  #|- Verify observable behavior with the repository's assertion library (see `.agents/factory/profile.md`).
+  #|- Group related independent assertions with soft/multi-assertion helpers where supported so one failure does not hide other failures. Keep prerequisite assertions outside the soft-assertion group when later assertions depend on their results.
+  #|- Verify that every filtered or scoped test command actually executes tests: zero executed tests is never passing evidence.
+  #|- Never weaken, delete, skip, comment out, or fake an assertion to make a failing test pass.
+  #|- Never ship or declare done a feature with known broken behavior or failing assertions.
+  #|
+  #|## 2. Clean compilation and zero warnings
+  #|
+  #|- Every touched package or module MUST compile cleanly with warnings denied using the `type-check` command in `.agents/factory/profile.md`.
+  #|- Never add a compiler warning suppression without a comment that states the reason and the condition to remove it. Keep any suppression as narrow as possible.
+  #|
+  #|## 3. Adherence to coding standards
+  #|
+  #|- Follow `CODING_STANDARDS.md` (when present) and `.agents/factory/profile.md` in both production code and test code:
+  #|  - Functional core / imperative shell.
+  #|  - Domain Modeling Made Functional (no primitive obsession; parse, do not validate; smart constructors; discriminated unions and typestate; immutable value graphs; separation of wire/persistence DTOs from core business types).
+  #|  - Follow the repository's task-script and automation conventions in `.agents/factory/profile.md` and `.agents/factory/local.md`.
+  #|
+  #|## 4. Formatting before commit
+  #|
+  #|- Run the `format` command in `.agents/factory/profile.md` before you commit code.
+  #|- Never bypass the `format-check` gate or leave unformatted source or build files in a commit.
+  #|
+  #|## 5. Security and test isolation
+  #|
+  #|- Never write tokens, secrets, cookies, or view keys into test traces, videos, screenshots, fixtures, or committed logs.
+  #|- Keep secret redaction and artifact-capture restrictions intact in test harnesses (see `.agents/factory/local.md` for repository-specific harness rules).
+  #|- Keep test state isolated per test or scenario:
+  #|  - In acceptance and behavior tests, keep all mutable state inside each scenario's isolated context or `World`.
+  #|  - In integration, process-launch, and browser tests, give each scenario its own temporary directory, isolated environment, and free port, and stop any started server on cleanup.
+  #|
+  #|## 6. Explicit mode signaling and graduation
+  #|
+  #|- `Strict` is always the default mode.
+  #|- Enter `Focused` or `Rapid Prototyping` only on an explicit user signal. Agents must never silently downgrade the verification level on their own.
+  #|- When working in `Focused` or `Rapid Prototyping` mode, explicitly list the selected capability set or slice, the checks you ran, and every check you deferred.
+  #|- Graduate back to `Strict` mode before pushing to a pull request, merging, or ticking an OpenSpec task complete.
+  #|
+  #|### Campaign flow exception
+  #|
+  #|`SOFTWARE_FACTORY.md` has two campaign flows. Each has one exception to the graduation rule above, and no exception to a different invariant in this file. This subsection is the exception of the campaign flow with landing waves. The next subsection is the exception of the CI-optimized campaign flow.
+  #|
+  #|The campaign flow with landing waves delivers a group of changes through one integration branch for each landing wave.
+  #|
+  #|- The yes of the user to the question at the start of a campaign is the explicit signal for `Focused` or `Rapid Prototyping` mode on the working branches of that campaign. In `Focused` mode, the capability set of a working branch is the capabilities of its change.
+  #|- A merge of a working branch into the integration branch of its landing wave is not the merge that needs `Strict`. The working branch can merge with the checks of its mode, when its change is complete and reviewed, and you reported each deferred check.
+  #|- The integration branch graduates to `Strict` mode before its pull request opens, and again before each later push to that pull request. It passes the pre-push and pre-PR gate of `.agents/skills/test-director/references/strict-mode.md`. No deferred check of a working branch stays open after that.
+  #|- Tick an OpenSpec task complete only after the integration branch that has its code passes `Strict`.
+  #|- A push of a working branch to a remote still runs the repository's pre-push hook (the `wave-gate` command in `.agents/factory/profile.md`). The exception does not change the hook.
+  #|- Without a yes to this flow, this exception does not apply.
+  #|
+  #|### CI-optimized campaign flow exception
+  #|
+  #|The CI-optimized campaign flow of `SOFTWARE_FACTORY.md` integrates a group of changes on one integration branch in squash waves, without pull requests, and delivers them in one final pull request. A squash wave is one squash commit on the integration branch.
+  #|
+  #|- The yes of the user to this flow at the start of a campaign is the explicit signal for `Focused` mode on the working branches of that campaign. The capability set of a working branch is the capabilities of its change.
+  #|- A squash wave is not the merge that needs `Strict`. Its gate is the `wave-gate` command in `.agents/factory/profile.md` on the integration branch with the wave, on the platform that runs the work. A run on a different platform is optional, unless the user asks for strict checks on each system. Record the platform and the commit of each run: the gate report goes into the body of the squash commit and the comment on the issue of the campaign.
+  #|- The integration branch graduates to `Strict` mode before the final pull request opens, and again before each later push to that pull request, for example a squash wave that corrects a failed CI job. It passes the pre-push and pre-PR gate of `.agents/skills/test-director/references/strict-mode.md`. No deferred check of a working branch stays open after that.
+  #|- The archive wave comes after the `Strict` gate and changes only `openspec/`. It needs no second `Strict` run, but it passes OpenSpec validation (`validate` role / `openspec validate --all --strict`).
+  #|- Tick an OpenSpec task complete only after the integration branch passes `Strict`. The ticks go into the first push of the final pull request, and no squash wave before it has a tick.
+  #|- A push of a working branch to a remote still runs the repository's pre-push hook. The exception does not change the hook.
+  #|- Without a yes to this flow, this exception does not apply.
+  #|
+  #|### Spike flow exception
+  #|
+  #|The spike flow of `SOFTWARE_FACTORY.md` runs a time-limited investigation on a `spike/<name>` branch that is never merged and opens no pull request.
+  #|
+  #|- Because a spike branch is never merged and opens no pull request, it skips writing or running tests and skips the `Strict` gate.
+  #|- Invariants 2, 4 and 5 still apply: every commit must compile cleanly without warnings, pass the repository's pre-commit hook (using the `format-check` and `type-check` roles from `.agents/factory/profile.md`, never `--no-verify`), and keep secret-handling rules intact (no tokens, secrets, cookies or view keys in code, screenshots or findings).
+  #|- Without owner approval of the spike plan and time limit, this exception does not apply. A spike branch must never be merged into `main` or an integration branch.
+  #|
+  #|Without a yes to a campaign flow or an approved spike, each merge needs `Strict`.
+  #|
+  #|## 7. CI and scarce-runner hygiene
+  #|
+  #|- Keep OS-agnostic unit, property-law, and acceptance tests on Linux. Reserve scarce macOS and Windows runners strictly for behavior that depends on the operating system (processes, paths/symlinks, native toolchains, packaging, or platform-specific harnesses).
+  #|- Follow any repository runner-budget checks, smoke-test scopes, and minimal CI opt-in label rules documented in `.agents/factory/local.md`. Never bypass or weaken a CI runner-budget check.
+  #|
+
+///|
+let embedded_12 : String =
+  #|# Rapid Prototyping Mode (Opt-In Fast Inner Loop)
+  #|
+  #|`Rapid Prototyping` mode minimizes feedback time while you explore an idea, validate a design hypothesis, or iterate on one vertical slice.
+  #|
+  #|All rules in `.agents/skills/test-director/references/non-negotiables.md` still apply. Resolve each command role through `.agents/factory/profile.md` and check `.agents/factory/local.md` (when present) for repository-specific inner-loop shortcuts.
+  #|
+  #|## Entry rule (explicit user signal only)
+  #|
+  #|Enter `Rapid Prototyping` mode **only** when the user explicitly requests it, for example:
+  #|- "rapid prototyping"
+  #|- "fast inner loop"
+  #|- "prototype quickly"
+  #|- "spike this first"
+  #|- "skip the full test matrix for now"
+  #|
+  #|Never infer this mode from urgency, task size, or time pressure. If the user has not explicitly asked for `Rapid Prototyping`, remain in `Strict` mode.
+  #|
+  #|In the campaign flow with landing waves of `SOFTWARE_FACTORY.md`, the yes of the user to the question at the start of the campaign is this signal for the working branches of the campaign. See the campaign flow exception in section 6 of `.agents/skills/test-director/references/non-negotiables.md`.
+  #|
+  #|## Mandatory disclosure
+  #|
+  #|In every status update or handoff while in `Rapid Prototyping` mode, state:
+  #|1. **Active mode:** `Rapid Prototyping`
+  #|2. **Checks run:** Exact commands, packages or modules, targets, and filters executed
+  #|3. **Checks deferred:** Every check skipped during the inner loop that must run before graduation
+  #|
+  #|## Thin-slice inner-loop rules
+  #|
+  #|### 1. Test one thin vertical slice
+  #|
+  #|- Focus on the single touched package, module, or feature path that proves or disproves the current hypothesis.
+  #|- Prefer fast feedback (seconds) so you can inspect results and adjust immediately.
+  #|
+  #|### 2. Run one target only
+  #|
+  #|- Run only the single fast target that matches the slice (see `Targets and build rules` in `.agents/factory/profile.md`) instead of every cross-compilation target.
+  #|- Defer secondary targets until graduation.
+  #|
+  #|### 3. Use scoped and filtered commands
+  #|
+  #|- Compile-check only the touched package or module with warnings denied using the `type-check` command in `.agents/factory/profile.md`.
+  #|- Run only the touched tests using the `filtered-tests` command in `.agents/factory/profile.md`. Always confirm the filter executed at least one test.
+  #|- Follow any single-package vs. sub-package discovery rules in `.agents/factory/profile.md`.
+  #|- Skip full workspace sweeps (`full-check`) during the inner loop.
+  #|
+  #|### 4. Interactive UI, browser, and secondary-matrix prototyping
+  #|
+  #|- Verify pure state transitions first with unit tests before launching a real browser or external harness.
+  #|- When you need real browser or integration verification during prototyping, use the narrowed single-browser or single-SDK loop documented in `.agents/factory/local.md`, and defer full cross-browser, secondary-platform, and multi-target law matrices until graduation.
+  #|
+  #|### 5. Keep test depth proportionate while prototyping
+  #|
+  #|- Start with focused unit, state, or slice tests that verify real behavior and prove or disprove the hypothesis fast.
+  #|- Do not write fake or placeholder assertions.
+  #|- Expand to full smart-constructor boundary matrices, property-based laws, acceptance scenarios, and multi-target coverage when graduating to `Strict` mode.
+  #|
+  #|## Graduation checklist (`Rapid Prototyping` -> `Strict`)
+  #|
+  #|Complete every applicable item before pushing to a pull request, merging, or ticking an OpenSpec task complete. In the campaign flow with landing waves, the integration branch of the landing wave completes this checklist, and a merge of a working branch into it is not such a merge (section 6 of `non-negotiables.md`).
+  #|
+  #|- [ ] Expand prototype tests to cover both sides of every smart-constructor limit.
+  #|- [ ] Add or update property-based laws (valid-by-construction generators, validity-preserving shrinkers, explicit seeds, case counts, size limits) and acceptance scenarios where required.
+  #|- [ ] Pass the [Strict pre-push and pre-PR gate](strict-mode.md#pre-push-and-pre-pr-gate), including its conditional checks and review of the full diff.
+  #|- [ ] State explicitly in your report that verification has graduated to `Strict` mode with no deferred checks remaining.
+  #|
+
+///|
+let embedded_13 : String =
+  #|# Strict Mode (Default)
+  #|
+  #|`Strict` mode is the default verification standard. Use it for all production changes, pre-push verification, pull requests, CI parity, and releases.
+  #|
+  #|All rules in `.agents/skills/test-director/references/non-negotiables.md` apply here. Resolve each command role through `.agents/factory/profile.md`, and check `.agents/factory/local.md` (when present) for repository-specific suites, generated-file tasks, and scarce-runner rules. When `.agents/factory/local.md` maps a role or rule differently from `.agents/factory/profile.md`, `local.md` wins.
+  #|
+  #|## Required test layers
+  #|
+  #|### 1. Package unit and smart-constructor boundary tests
+  #|
+  #|- Keep focused unit and regression tests beside each production package or module (following the layout in `.agents/factory/profile.md`).
+  #|- Test every smart-constructor rule with boundary values on **both sides** of each limit (valid minimum, valid maximum, just below minimum, just above maximum, empty/whitespace, invalid characters or formats).
+  #|- Group related independent assertions with soft/multi-assertion helpers where supported, keeping prerequisite checks outside the group.
+  #|- When you fix a bug found by a law test or user report, keep a focused regression test for the discovered counterexample.
+  #|
+  #|### 2. Property-based laws
+  #|
+  #|- Add or update property-based laws for domain types, state transitions, parsers, codecs, and pure models using the property testing framework in `.agents/factory/profile.md`.
+  #|- Generate valid domain inputs by construction, provide shrinkers that preserve validity, and declare explicit seeds, case counts, and size limits so failures reproduce across machines and targets.
+  #|- Verify law suites on all targets required by `.agents/factory/profile.md` unless a module explicitly documents its target restriction.
+  #|
+  #|### 3. Acceptance tests
+  #|
+  #|- Write behavioral scenarios in the repository's acceptance suite (`acceptance-tests` role in `.agents/factory/profile.md`).
+  #|- Test through public APIs only and verify observable outcomes, not private internals.
+  #|- Keep all scenario state isolated per test or `World`.
+  #|
+  #|### 4. Repository conditional suites and validators
+  #|
+  #|Check `.agents/factory/local.md` (when present) for additional conditional suites required when relevant areas change, such as:
+  #|
+  #|- real-process CLI launch or end-to-end suites;
+  #|- cross-browser E2E and browser-storage conformance suites;
+  #|- external SDK, oracle, or guest-kit conformance matrices;
+  #|- standalone task-script tests and documentation-site tests;
+  #|- OpenSpec validation (`validate` role / `openspec validate --all --strict`) whenever `openspec/` changes;
+  #|- local cross-platform runs on your host OS when changing shell code, scripts, generators, or test harnesses (record which systems ran them).
+  #|
+  #|### 5. Declared contracts and formal proofs
+  #|
+  #|- When a change defines an API contract or pure invariant that uses compiler-checked declarations or formal proofs, run the additional checks in [Compiler contracts and formal proofs](contracts-and-proofs.md) using the `contracts-and-proofs` role in `.agents/factory/profile.md`. Include affected dependency contracts. These checks supplement the gate below.
+  #|
+  #|## Pre-push and pre-PR gate
+  #|
+  #|Before pushing to a pull request, merging, or ticking tasks complete in `openspec/changes/<name>/tasks.md`, run and pass the steps below.
+  #|
+  #|In the campaign flow with landing waves of `SOFTWARE_FACTORY.md`, this gate applies to the integration branch of a landing wave, before its pull request opens and before each later push to that pull request. A merge of a working branch into the integration branch does not need this gate. See the campaign flow exception in section 6 of `.agents/skills/test-director/references/non-negotiables.md`.
+  #|
+  #|In the CI-optimized campaign flow of `SOFTWARE_FACTORY.md`, this gate applies to the integration branch before the final pull request opens and before each later push to that pull request. A squash wave does not need this gate: its gate is the `wave-gate` command in `.agents/factory/profile.md` on the platform that runs the work. Tick the tasks after this gate, in the first push of the final pull request. See the CI-optimized campaign flow exception in section 6 of `.agents/skills/test-director/references/non-negotiables.md`.
+  #|
+  #|1. **Refresh any generated assets or bundles** required by `.agents/factory/local.md` (when their inputs changed).
+  #|2. **Format code** using the `format` command in `.agents/factory/profile.md`.
+  #|3. **Run the repository's single full local gate** using the `full-check` command in `.agents/factory/profile.md`.
+  #|   Do not run `lint` and `validate` separately as preliminary steps in the same uninterrupted gate. If a check fails or its relevant inputs change, correct the fault and rerun the affected checks. Record which checks passed for the resulting revision; an incomplete or failed run does not pass this gate. Existing git hooks and the repository's CI merge gate still apply.
+  #|4. **Run applicable conditional suites** from `.agents/factory/local.md` (such as cross-browser E2E, task-script tests, docs-site tests, or local cross-platform checks when touching shell, scripts, generators, or harnesses) and record the systems that ran them.
+  #|5. **Review the diff** against `.agents/skills/code-review/SKILL.md`, `.agents/factory/profile.md`, and `.agents/factory/local.md`.
+  #|6. **Apply minimal CI opt-in selectors for OS-specific changes:** When CI defaults to Linux-only and the PR touches OS-specific behavior, run local cross-platform checks and apply only the minimal matching opt-in label or selector documented in `.agents/factory/local.md` rather than skipping cross-platform checks or over-requesting scarce runners.
+  #|7. **CI note:** Push a tick in `openspec/changes/<name>/tasks.md` only after the code checks pass, so a new push does not cancel an in-flight CI run.
+  #|
+
+///|
+let embedded_14 : String =
+  #|# Software factory
+  #|
+  #|This repository adopts the Mission Control software factory. Copy this template to `SOFTWARE_FACTORY.md` at the repository root and customize it for your project; `mission-control-tools factory install` manages `.agents/factory/SOFTWARE_FACTORY.template.md` and leaves your `SOFTWARE_FACTORY.md` unlocked.
+  #|
+  #|## Parts
+  #|
+  #|| Part | What it does | Where |
+  #|| --- | --- | --- |
+  #|| Entry guidance | Tells an agent which file to read for a task | `AGENTS.md` |
+  #|| Coding standards | The rules for architecture, domain types, tests, and platforms | `CODING_STANDARDS.md` (or your project standards file) |
+  #|| Language profile | Maps command roles, targets, suites, and language review rules | `.agents/factory/profile.md` |
+  #|| Local factory rules | Optional repository-specific suites, CI rules, and overrides | `.agents/factory/local.md` |
+  #|| Domain language | The terms of the product and delivery model | `.mission-control/dictionary/` (`mission-control dictionary show`) |
+  #|| Skills | The shared method for each kind of work | `.agents/skills/<name>/SKILL.md` and selected tool wrappers |
+  #|| Requirements and designs | Committed specs and active change proposals | `openspec/` |
+  #|| Working documents | Uncommitted scratch specs, plans, and outputs | `.dev/` |
+  #|| Tasks and checks | Repeatable local and CI verification commands | `.config/mise/config.toml` and `.github/workflows/` |
+  #|
+  #|## Stages of a change
+  #|
+  #|| Stage | Skill or command |
+  #|| --- | --- |
+  #|| Explore the problem | `openspec-explore` |
+  #|| Write the proposal, design, specs, and tasks | `openspec-propose` |
+  #|| Try to prove the proposal wrong | `adversarial-review` |
+  #|| Build and test | `openspec-apply-change`, `test-director` |
+  #|| Compare the diff with the standards | `code-review` |
+  #|| Land the change on the target branch | Pull request and CI gate |
+  #|| Move requirements into main specs | `openspec-archive-change` |
+  #|| Keep work converging on delivery | `delivery-manager` |
+  #|
+  #|### Delivery checkpoints
+  #|
+  #|Run the `delivery-manager` skill in a new context at each checkpoint and follow its verdict before the next step:
+  #|
+  #|- after writing the proposal, specs, design, and tasks of a change;
+  #|- after correcting a change for an adversarial review or a code review;
+  #|- before opening a pull request (including the final pull request of a campaign);
+  #|- before an agent working without a user ends its turn.
+  #|
+  #|## Delivery flows
+  #|
+  #|A delivery flow is the path of work from a branch to the target branch (usually `main`).
+  #|
+  #|| Flow | Use it for |
+  #|| --- | --- |
+  #|| [Standard flow](#standard-flow) | A single change, a fix, and work outside a campaign. Default |
+  #|| [CI-optimized campaign flow](#ci-optimized-campaign-flow) | A campaign of related changes delivered in squash waves and one final pull request |
+  #|| [Campaign flow with landing waves](#campaign-flow-with-landing-waves) | A campaign that needs an early landing on `main` or whose diff is too large for one review |
+  #|
+  #|### Work during a wait
+  #|
+  #|This rule applies to each delivery flow:
+  #|
+  #|- While a step waits for CI, a review, or a merge, start the next task that does not depend on that step.
+  #|- An agent working without a user ends its turn only when no task can start, and names the blocker for each remaining task.
+  #|- Before an agent without a user ends its turn, it runs the `delivery-manager` checkpoint.
+  #|
+  #|### Standard flow
+  #|
+  #|One change has one branch and one pull request. Pass the `Strict` pre-push and pre-PR gate (see `.agents/skills/test-director/references/strict-mode.md` and `.agents/factory/profile.md`) before pushing to a pull request, merging, or ticking tasks in `openspec/changes/<name>/tasks.md`.
+  #|
+  #|### Campaign flow with landing waves
+  #|
+  #|A campaign flow with landing waves groups related changes into landing waves, each delivered through one integration pull request:
+  #|
+  #|- Working branches may use `Focused` or `Rapid Prototyping` mode after the owner approves the campaign flow, and merge into the wave's integration branch once reviewed.
+  #|- The wave's integration branch graduates to `Strict` mode before its pull request opens and before each later push.
+  #|- Tick tasks in `tasks.md` after the integration branch passes `Strict`.
+  #|
+  #|### CI-optimized campaign flow
+  #|
+  #|The CI-optimized campaign flow integrates related changes on one integration branch (`campaign/<name>/integration`) in squash waves without intermediate pull requests, and delivers them in one final pull request:
+  #|
+  #|1. **Requirements wave:** OpenSpec proposals, designs, delta specs, and tasks. Run the adversarial review of each change before its first code task.
+  #|2. **Change squash waves:** One squash commit per reviewed change, gated locally by the `wave-gate` command in `.agents/factory/profile.md`.
+  #|3. **Strict gate and archive wave:** Pass the `Strict` gate on the integration branch, then tick tasks and archive completed changes in one archive wave before opening the final pull request.
+  #|
+  #|#### Delivery checks
+  #|
+  #|- Run `mission-control-tools factory converge --base <base>` at each delivery checkpoint.
+  #|- For a working branch, `<base>` is the integration branch (`campaign/<name>/integration`); for the integration branch, `<base>` is the target branch (`origin/main`).
+  #|- For a requirements wave containing multiple changes, scale the line budget (`--max-lines <n>`) to 2,000 lines per change in the wave.
+  #|- Run the `delivery-manager` checkpoint on the integration branch before opening the final pull request.
+  #|
+  #|## Execution environments
+  #|
+  #|Keep checks runnable locally through the commands mapped in `.agents/factory/profile.md` and `.agents/factory/local.md` (when `.agents/factory/local.md` maps a role or rule differently from `.agents/factory/profile.md`, `local.md` wins) so contributors and agents can reproduce CI locally. Keep OS-agnostic tests on your primary Linux runner and reserve scarce platform runners for OS-dependent behavior.
+  #|
+  #|## Differences from upstream
+  #|
+  #|Record every intentional difference between this repository and Mission Control's upstream `SOFTWARE_FACTORY.md` here:
+  #|
+  #|| Area | Upstream default | This repository | Reason |
+  #|| --- | --- | --- | --- |
+  #|| Language profile | `moonbit` | `<your-profile>` | Primary language and build tool of this repository |
+  #|| Local overrides | `.agents/factory/local.md` | `<summarize or none>` | Repository-specific suites and CI rules |
+  #|| Delivery flow | Standard flow | `<standard or campaign>` | Team workflow preference |
   #|
 
 ///|
 /// Each embedded file: its path under the bundle folder with `/`, sorted, and its text.
 pub fn embedded_files() -> Array[(String, String)] {
-  [("skills/mission-control/SKILL.md", embedded_0)]
+  [
+    ("profiles/moonbit.md", embedded_0),
+    ("profiles/scala3-sbt-kyo.md", embedded_1),
+    ("skills/adversarial-review/SKILL.md", embedded_2),
+    ("skills/code-review/SKILL.md", embedded_3),
+    ("skills/delivery-manager/SKILL.md", embedded_4),
+    ("skills/delivery-manager/references/signals.md", embedded_5),
+    ("skills/domain-language/SKILL.md", embedded_6),
+    ("skills/mission-control/SKILL.md", embedded_7),
+    ("skills/test-director/SKILL.md", embedded_8),
+    ("skills/test-director/references/contracts-and-proofs.md", embedded_9),
+    ("skills/test-director/references/focused-mode.md", embedded_10),
+    ("skills/test-director/references/non-negotiables.md", embedded_11),
+    ("skills/test-director/references/rapid-prototyping-mode.md", embedded_12),
+    ("skills/test-director/references/strict-mode.md", embedded_13),
+    ("templates/SOFTWARE_FACTORY.template.md", embedded_14),
+  ]
 }
