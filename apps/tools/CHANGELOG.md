@@ -5,6 +5,8 @@ with its highlights written releases that version when it reaches main (see `app
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-11
+
 Added the `mission-control-tools port` command group (`port help`, `port status`, `port check`) for
 tracking cross-language port campaigns through a committed `openspec/port.yaml` (`format: 1`) manifest.
 
