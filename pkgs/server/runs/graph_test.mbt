@@ -111,6 +111,35 @@ test "per-branch date-order ignores blocking commits from unrelated branches" {
 }
 
 ///|
+test "equal-timestamp ties follow branch-local parent order regardless of other branches" {
+  // A and B share base and committer timestamp (t=100).
+  // M merges A (first parent) then B (second parent) at t=200.
+  // Branch Z descends from B at t=300, causing a batched `rev-list` to emit
+  // Z, B, M, A (placing B ahead of A globally).
+  // Per-branch `--date-order` for M MUST still return [A, B], independent of Z.
+  let base = rev_id(1)
+  let a = rev_id(2)
+  let b = rev_id(3)
+  let m = rev_id(4)
+  let z = rev_id(5)
+  let graph_with_z = @runs.parse_rev_list(
+    "300 \{z} \{b}\n" +
+    "100 \{b} \{base}\n" +
+    "200 \{m} \{a} \{b}\n" +
+    "100 \{a} \{base}\n",
+  )
+  let graph_without_z = @runs.parse_rev_list(
+    "200 \{m} \{a} \{b}\n" + "100 \{a} \{base}\n" + "100 \{b} \{base}\n",
+  )
+  assert_eq(graph_with_z.non_merge_commits_in_date_order(m), [a, b])
+  assert_eq(
+    graph_with_z.non_merge_commits_in_date_order(m),
+    graph_without_z.non_merge_commits_in_date_order(m),
+  )
+  assert_eq(graph_with_z.non_merge_commits_in_date_order(z), [z, b])
+}
+
+///|
 test "stacked branches share commits cleanly and preserve topological order under clock skew" {
   // Child has older timestamp than parent (clock skew): topological order MUST
   // still emit child before parent.

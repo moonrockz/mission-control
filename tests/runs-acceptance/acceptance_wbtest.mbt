@@ -210,3 +210,70 @@ async test "batched list_runs handles merge commits, UTF-8/CRLF tasks, detached 
     })
   })
 }
+
+///|
+async test "equal-timestamp merge ties match per-branch git log regardless of other branches" {
+  // Regression for Codex review finding on batched rev-list tie breaking:
+  // A (requirements) and B (delivery code) share `main` and the exact same
+  // committer timestamp. M merges A (first parent) then B (second parent).
+  // Another branch Z descends from B with a later timestamp so the batched
+  // rev-list visits B before A. `list_runs` for M must still match per-branch
+  // `git log --date-order --no-merges main..M` (`commits_after_delivery == 1`).
+  with_repository(repository => {
+    repository.init("main")
+    repository.commit_lines("README.md", 1)
+    let shared_time = repository.clock + 60L
+    // Branch M starts at A (requirement commit at shared_time).
+    ignore(repository.git(["switch", "--quiet", "--create", "feat/merged"]))
+    repository.clock = shared_time
+    repository.commit_lines("openspec/changes/add-tie/proposal.md", 10)
+    // Branch Z starts from main at B (delivery commit at the EXACT same shared_time).
+    ignore(
+      repository.git(["switch", "--quiet", "--create", "feat/other", "main"]),
+    )
+    repository.clock = shared_time
+    repository.commit_lines("src/deliver.mbt", 5)
+    let rev_b = repository.git(["rev-parse", "HEAD"]).trim().to_owned()
+    // Advance Z on top of B with a later timestamp.
+    repository.clock = shared_time + 120L
+    repository.commit_lines("src/other-later.mbt", 2)
+    // On M, merge B (second parent) into A (first parent) at shared_time + 60.
+    ignore(repository.git(["switch", "--quiet", "feat/merged"]))
+    repository.clock = shared_time + 60L
+    let merge_env = repository.env.copy()
+    let merge_date = "\{repository.clock} +0000"
+    merge_env["GIT_AUTHOR_DATE"] = merge_date
+    merge_env["GIT_COMMITTER_DATE"] = merge_date
+    let (merge_code, _, merge_err) = @process.collect_output(
+      "git",
+      ["merge", "--quiet", "--no-ff", "--no-edit", rev_b, "-m", "Merge B"],
+      cwd=repository.root.to_string(),
+      extra_env=merge_env,
+      inherit_env=false,
+    )
+    assert_eq(merge_code, 0, msg=merge_err.text())
+
+    // Compute ground-truth size from per-branch `git log --date-order --no-merges`.
+    let base_rev = @app.RevisionId::RevisionId(
+      repository.git(["rev-parse", "main"]).trim().to_owned(),
+    )
+    let m_rev = @app.RevisionId::RevisionId(
+      repository.git(["rev-parse", "feat/merged"]).trim().to_owned(),
+    )
+    let per_branch_log = repository.git(@runs.log_arguments(base_rev, m_rev))
+    let expected_commits = @runs.parse_log(per_branch_log)
+    let expected_size = @runs.size_of(expected_commits[:])
+
+    // Derive runs via the batched pipeline with both M and Z present.
+    repository.list_runs()
+    let report = repository.report()
+    let m_run = report.runs
+      .iter()
+      .find_first(r => r.branch.map(b => b.to_string()) == Some("feat/merged"))
+    guard m_run is Some(run) else { fail("expected feat/merged run in report") }
+    @expect.expect_all(s => {
+      s.expect(expected_size.commits_after_delivery).to_equal(1)
+      s.expect(run.size).to_equal(Some(expected_size))
+    })
+  })
+}

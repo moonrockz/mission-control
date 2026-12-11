@@ -48,8 +48,6 @@ priv struct CommitNode {
   parents : ReadOnlyArray[@app.RevisionId]
   /// True when the commit has two or more parents (including duplicate parents).
   is_merge : Bool
-  /// Position in `git rev-list` output, used for deterministic tie-breaking.
-  order : Int32
 }
 
 ///|
@@ -84,7 +82,6 @@ fn signed_seconds_of(text : StringView) -> Int64? {
 /// non-empty line has the form `<unix_seconds> <commit_id> [<parent_id> ...]`.
 pub fn parse_rev_list(text : String) -> CommitGraph raise RevListError {
   let nodes : Map[@app.RevisionId, CommitNode] = Map([])
-  let mut order = 0
   for raw in text.split("\n") {
     let line = if raw.has_suffix("\r") { raw[:raw.length() - 1] } else { raw }
     if line.is_empty() {
@@ -113,9 +110,7 @@ pub fn parse_rev_list(text : String) -> CommitGraph raise RevListError {
       committed_at: seconds,
       parents: ReadOnlyArray::from_array(parents),
       is_merge: parent_count >= 2,
-      order,
     }
-    order += 1
   }
   { nodes, }
 }
@@ -149,22 +144,29 @@ pub fn CommitGraph::has_merge_base(
 }
 
 ///|
-/// True when the commit at `a` comes before `b` in Git `--date-order`
-/// (higher committer timestamp first, breaking ties by earlier `rev-list`
-/// output position).
-fn comes_before(a : CommitNode, b : CommitNode) -> Bool {
+/// True when `a` comes before `b` in per-branch Git `--date-order`: higher
+/// committer timestamp first, breaking equal-timestamp ties by earlier
+/// branch-local ready-queue insertion order (matching Git's `prio_queue`
+/// `insertion_ctr`, independent of any other branches in the batched graph).
+fn comes_before(
+  a : CommitNode,
+  a_seq : Int32,
+  b : CommitNode,
+  b_seq : Int32,
+) -> Bool {
   if a.committed_at != b.committed_at {
     a.committed_at > b.committed_at
   } else {
-    a.order < b.order
+    a_seq < b_seq
   }
 }
 
 ///|
 /// The non-merge commits reachable from `tip` and not in the base, ordered in
 /// exact per-branch Git `--date-order` (topological order with highest
-/// committer timestamp first among ready commits). Returns an empty array when
-/// `tip` is not in the graph or all commits after the base are merge commits.
+/// committer timestamp first among ready commits, and branch-local parent-order
+/// tie breaking). Returns an empty array when `tip` is not in the graph or all
+/// commits after the base are merge commits.
 pub fn CommitGraph::non_merge_commits_in_date_order(
   self : CommitGraph,
   tip : @app.RevisionId,
@@ -197,24 +199,30 @@ pub fn CommitGraph::non_merge_commits_in_date_order(
       }
     }
   }
-  // 3. Kahn's topological sort prioritizing highest committer timestamp.
-  let ready : Array[(@app.RevisionId, CommitNode)] = []
-  for id, deg in in_degree {
-    if deg == 0 {
-      if reachable.get(id) is Some(node) {
-        ready.push((id, node))
-      }
+  // 3. Kahn's topological sort prioritizing highest committer timestamp,
+  //    breaking ties by branch-local ready-queue insertion sequence.
+  let ready : Array[(@app.RevisionId, CommitNode, Int32)] = []
+  let mut next_seq = 0
+  if in_degree.get(tip) is Some(0) {
+    if reachable.get(tip) is Some(tip_node) {
+      ready.push((tip, tip_node, next_seq))
+      next_seq += 1
     }
   }
   let result : Array[@app.RevisionId] = []
   while !ready.is_empty() {
     let mut best_idx = 0
     for i in 1..<ready.length() {
-      if comes_before(ready[i].1, ready[best_idx].1) {
+      if comes_before(
+          ready[i].1,
+          ready[i].2,
+          ready[best_idx].1,
+          ready[best_idx].2,
+        ) {
         best_idx = i
       }
     }
-    let (id, node) = ready.remove(best_idx)
+    let (id, node, _) = ready.remove(best_idx)
     if !node.is_merge {
       result.push(id)
     }
@@ -224,7 +232,8 @@ pub fn CommitGraph::non_merge_commits_in_date_order(
         in_degree[parent] = next_deg
         if next_deg == 0 {
           if reachable.get(parent) is Some(parent_node) {
-            ready.push((parent, parent_node))
+            ready.push((parent, parent_node, next_seq))
+            next_seq += 1
           }
         }
       }
