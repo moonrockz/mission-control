@@ -1,6 +1,6 @@
 name = "moonrockz/mission-control-server"
 
-version = "0.14.0"
+version = "0.15.0"
 
 description = "The Mission Control server: instance folders, ports, folder paths and project rules"
 
@@ -13,16 +13,16 @@ keywords = [ "mission-control", "server", "instance" ]
 readme = "README.md"
 
 import {
-  "moonrockz/ears@0.14.0",
-  "moonrockz/intent@0.14.0",
-  "moonrockz/mdc@0.14.0",
-  "moonrockz/numerics@0.14.0",
-  "moonrockz/okf@0.14.0",
-  "moonrockz/rdf@0.14.0",
-  "moonrockz/rego@0.14.0",
-  "moonrockz/resource@0.14.0",
-  "moonrockz/mission-control-agents@0.14.0",
-  "moonrockz/mission-control-contracts@0.14.0",
+  "moonrockz/ears@0.15.0",
+  "moonrockz/intent@0.15.0",
+  "moonrockz/mdc@0.15.0",
+  "moonrockz/numerics@0.15.0",
+  "moonrockz/okf@0.15.0",
+  "moonrockz/rdf@0.15.0",
+  "moonrockz/rego@0.15.0",
+  "moonrockz/resource@0.15.0",
+  "moonrockz/mission-control-agents@0.15.0",
+  "moonrockz/mission-control-contracts@0.15.0",
   "moonrockz/eventing@0.2.0",
   "moonrockz/eventing-jsonl@0.2.0",
   "moonrockz/moon-lander-core@0.20.0",
