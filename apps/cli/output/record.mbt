@@ -395,29 +395,319 @@ pub(all) struct ProductComponentSummary {
 }
 
 ///|
+/// Raised when constructing a `ProductRecord` that violates the standalone
+/// component invariants.
+#derive(Eq, Debug)
+pub(all) suberror ProductRecordError {
+  /// A standalone component record cannot belong to a parent product suite.
+  ComponentWithSuite(@app.ProductRef)
+  /// A standalone component record cannot declare member products.
+  ComponentWithMemberProducts(Int32)
+  /// A standalone component record cannot declare nested components.
+  ComponentWithNestedComponents(Int32)
+}
+
+///|
+/// Human-readable message for a `ProductRecordError`.
+pub fn ProductRecordError::message(self : ProductRecordError) -> String {
+  match self {
+    ComponentWithSuite(suite) =>
+      "standalone component record cannot belong to suite `\{suite.title}`"
+    ComponentWithMemberProducts(count) =>
+      "standalone component record cannot have \{count} member product(s)"
+    ComponentWithNestedComponents(count) =>
+      "standalone component record cannot have \{count} nested component(s)"
+  }
+}
+
+///|
 /// One declared product, product suite, or standalone component of a project
 /// workspace (`product` JSONL record, version `0.1.0`).
+///
+/// Standalone `Component` records cannot have a parent `suite`,
+/// `member_products`, or nested `components`. Construct values via
+/// `ProductRecord::ProductRecord`, `ProductRecord::declared`, or
+/// `ProductRecord::standalone_component`.
 #derive(Eq, Debug)
-pub(all) struct ProductRecord {
-  project : @app.ProjectId
-  workspace : @app.WorkspaceId
-  kind : ProductRecordKind
-  title : String
-  description : String
-  bundle_label : String
-  document_path : String
-  version : String?
-  versioning_strategy : String?
-  lifecycle : String?
-  owner : String?
-  suite : @app.ProductRef?
-  member_products : ReadOnlyArray[@app.ProductRef]
-  attributes : ReadOnlyArray[@app.ResourceAttribute]
-  charter : @app.CharterStatus
-  requirements : ReadOnlyArray[@app.ProductRequirementDoc]
-  connections : ReadOnlyArray[@app.ResourceConnection]
-  components : ReadOnlyArray[ProductComponentSummary]
-  problem_count : Count
+pub struct ProductRecord {
+  priv project : @app.ProjectId
+  priv workspace : @app.WorkspaceId
+  priv kind : ProductRecordKind
+  priv title : String
+  priv description : String
+  priv bundle_label : String
+  priv document_path : String
+  priv version : String?
+  priv versioning_strategy : String?
+  priv lifecycle : String?
+  priv owner : String?
+  priv suite : @app.ProductRef?
+  priv member_products : ReadOnlyArray[@app.ProductRef]
+  priv attributes : ReadOnlyArray[@app.ResourceAttribute]
+  priv charter : @app.CharterStatus
+  priv requirements : ReadOnlyArray[@app.ProductRequirementDoc]
+  priv connections : ReadOnlyArray[@app.ResourceConnection]
+  priv components : ReadOnlyArray[ProductComponentSummary]
+  priv problem_count : Count
+}
+
+///|
+/// Constructs a `ProductRecord`, rejecting standalone `Component` records that
+/// carry a parent `suite`, non-empty `member_products`, or non-empty
+/// `components`.
+pub fn ProductRecord::ProductRecord(
+  project~ : @app.ProjectId,
+  workspace~ : @app.WorkspaceId,
+  kind~ : ProductRecordKind,
+  title~ : String,
+  description~ : String,
+  bundle_label~ : String,
+  document_path~ : String,
+  version~ : String?,
+  versioning_strategy~ : String?,
+  lifecycle~ : String?,
+  owner~ : String?,
+  suite~ : @app.ProductRef?,
+  member_products~ : ReadOnlyArray[@app.ProductRef],
+  attributes~ : ReadOnlyArray[@app.ResourceAttribute],
+  charter~ : @app.CharterStatus,
+  requirements~ : ReadOnlyArray[@app.ProductRequirementDoc],
+  connections~ : ReadOnlyArray[@app.ResourceConnection],
+  components~ : ReadOnlyArray[ProductComponentSummary],
+  problem_count~ : Count,
+) -> ProductRecord raise ProductRecordError {
+  if kind is Component {
+    if suite is Some(parent) {
+      raise ComponentWithSuite(parent)
+    }
+    if !member_products.is_empty() {
+      raise ComponentWithMemberProducts(member_products.length())
+    }
+    if !components.is_empty() {
+      raise ComponentWithNestedComponents(components.length())
+    }
+  }
+  {
+    project,
+    workspace,
+    kind,
+    title,
+    description,
+    bundle_label,
+    document_path,
+    version,
+    versioning_strategy,
+    lifecycle,
+    owner,
+    suite,
+    member_products,
+    attributes,
+    charter,
+    requirements,
+    connections,
+    components,
+    problem_count,
+  }
+}
+
+///|
+/// Constructs a `ProductRecord` for a declared product or product suite, which
+/// is valid by construction.
+pub fn ProductRecord::declared(
+  project~ : @app.ProjectId,
+  workspace~ : @app.WorkspaceId,
+  kind~ : @app.ProductKind,
+  title~ : String,
+  description~ : String,
+  bundle_label~ : String,
+  document_path~ : String,
+  version~ : String?,
+  versioning_strategy~ : String?,
+  lifecycle~ : String?,
+  owner~ : String?,
+  suite~ : @app.ProductRef?,
+  member_products~ : ReadOnlyArray[@app.ProductRef],
+  attributes~ : ReadOnlyArray[@app.ResourceAttribute],
+  charter~ : @app.CharterStatus,
+  requirements~ : ReadOnlyArray[@app.ProductRequirementDoc],
+  connections~ : ReadOnlyArray[@app.ResourceConnection],
+  components~ : ReadOnlyArray[ProductComponentSummary],
+  problem_count~ : Count,
+) -> ProductRecord {
+  let record_kind : ProductRecordKind = match kind {
+    Product => Product
+    Suite => Suite
+  }
+  {
+    project,
+    workspace,
+    kind: record_kind,
+    title,
+    description,
+    bundle_label,
+    document_path,
+    version,
+    versioning_strategy,
+    lifecycle,
+    owner,
+    suite,
+    member_products,
+    attributes,
+    charter,
+    requirements,
+    connections,
+    components,
+    problem_count,
+  }
+}
+
+///|
+/// Constructs a `ProductRecord` for a standalone component, which is valid by
+/// construction (`suite` is `None`, and `member_products` and `components` are
+/// empty).
+pub fn ProductRecord::standalone_component(
+  project~ : @app.ProjectId,
+  workspace~ : @app.WorkspaceId,
+  title~ : String,
+  description~ : String,
+  bundle_label~ : String,
+  document_path~ : String,
+  version~ : String?,
+  versioning_strategy~ : String?,
+  lifecycle~ : String?,
+  owner~ : String?,
+  attributes~ : ReadOnlyArray[@app.ResourceAttribute],
+  charter~ : @app.CharterStatus,
+  requirements~ : ReadOnlyArray[@app.ProductRequirementDoc],
+  connections~ : ReadOnlyArray[@app.ResourceConnection],
+  problem_count~ : Count,
+) -> ProductRecord {
+  {
+    project,
+    workspace,
+    kind: Component,
+    title,
+    description,
+    bundle_label,
+    document_path,
+    version,
+    versioning_strategy,
+    lifecycle,
+    owner,
+    suite: None,
+    member_products: [],
+    attributes,
+    charter,
+    requirements,
+    connections,
+    components: [],
+    problem_count,
+  }
+}
+
+///|
+pub fn ProductRecord::project(self : ProductRecord) -> @app.ProjectId {
+  self.project
+}
+
+///|
+pub fn ProductRecord::workspace(self : ProductRecord) -> @app.WorkspaceId {
+  self.workspace
+}
+
+///|
+pub fn ProductRecord::kind(self : ProductRecord) -> ProductRecordKind {
+  self.kind
+}
+
+///|
+pub fn ProductRecord::title(self : ProductRecord) -> String {
+  self.title
+}
+
+///|
+pub fn ProductRecord::description(self : ProductRecord) -> String {
+  self.description
+}
+
+///|
+pub fn ProductRecord::bundle_label(self : ProductRecord) -> String {
+  self.bundle_label
+}
+
+///|
+pub fn ProductRecord::document_path(self : ProductRecord) -> String {
+  self.document_path
+}
+
+///|
+pub fn ProductRecord::version(self : ProductRecord) -> String? {
+  self.version
+}
+
+///|
+pub fn ProductRecord::versioning_strategy(self : ProductRecord) -> String? {
+  self.versioning_strategy
+}
+
+///|
+pub fn ProductRecord::lifecycle(self : ProductRecord) -> String? {
+  self.lifecycle
+}
+
+///|
+pub fn ProductRecord::owner(self : ProductRecord) -> String? {
+  self.owner
+}
+
+///|
+pub fn ProductRecord::suite(self : ProductRecord) -> @app.ProductRef? {
+  self.suite
+}
+
+///|
+pub fn ProductRecord::member_products(
+  self : ProductRecord,
+) -> ReadOnlyArray[@app.ProductRef] {
+  self.member_products
+}
+
+///|
+pub fn ProductRecord::attributes(
+  self : ProductRecord,
+) -> ReadOnlyArray[@app.ResourceAttribute] {
+  self.attributes
+}
+
+///|
+pub fn ProductRecord::charter(self : ProductRecord) -> @app.CharterStatus {
+  self.charter
+}
+
+///|
+pub fn ProductRecord::requirements(
+  self : ProductRecord,
+) -> ReadOnlyArray[@app.ProductRequirementDoc] {
+  self.requirements
+}
+
+///|
+pub fn ProductRecord::connections(
+  self : ProductRecord,
+) -> ReadOnlyArray[@app.ResourceConnection] {
+  self.connections
+}
+
+///|
+pub fn ProductRecord::components(
+  self : ProductRecord,
+) -> ReadOnlyArray[ProductComponentSummary] {
+  self.components
+}
+
+///|
+pub fn ProductRecord::problem_count(self : ProductRecord) -> Count {
+  self.problem_count
 }
 
 ///|

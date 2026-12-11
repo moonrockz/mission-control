@@ -48,35 +48,31 @@ fn product_record_of_declared(
   workspace : @app.WorkspaceId,
   prod : @app.DeclaredProduct,
 ) -> @output.ProductRecord {
-  let kind : @output.ProductRecordKind = match prod.kind {
-    Product => Product
-    Suite => Suite
-  }
-  {
-    project,
-    workspace,
-    kind,
-    title: prod.title,
-    description: prod.description,
-    bundle_label: prod.bundle_label,
-    document_path: prod.document_path,
-    version: prod.version,
-    versioning_strategy: prod.versioning_strategy.map(
+  @output.ProductRecord::declared(
+    project~,
+    workspace~,
+    kind=prod.kind,
+    title=prod.title,
+    description=prod.description,
+    bundle_label=prod.bundle_label,
+    document_path=prod.document_path,
+    version=prod.version,
+    versioning_strategy=prod.versioning_strategy.map(
       @app.VersioningStrategy::label,
     ),
-    lifecycle: prod.lifecycle.map(@app.ProductLifecycle::label),
-    owner: prod.owner,
-    suite: prod.suite,
-    member_products: prod.member_products,
-    attributes: prod.attributes,
-    charter: prod.charter,
-    requirements: prod.requirements,
-    connections: prod.connections,
-    components: ReadOnlyArray::from_array(
+    lifecycle=prod.lifecycle.map(@app.ProductLifecycle::label),
+    owner=prod.owner,
+    suite=prod.suite,
+    member_products=prod.member_products,
+    attributes=prod.attributes,
+    charter=prod.charter,
+    requirements=prod.requirements,
+    connections=prod.connections,
+    components=ReadOnlyArray::from_array(
       prod.components.iter().map(component_summary_of).collect(),
     ),
-    problem_count: product_count_of(prod.problem_count),
-  }
+    problem_count=product_count_of(prod.problem_count),
+  )
 }
 
 ///|
@@ -85,29 +81,25 @@ fn product_record_of_standalone(
   workspace : @app.WorkspaceId,
   comp : @app.DeclaredComponent,
 ) -> @output.ProductRecord {
-  {
-    project,
-    workspace,
-    kind: Component,
-    title: comp.title,
-    description: comp.description,
-    bundle_label: comp.bundle_label,
-    document_path: comp.document_path,
-    version: comp.version,
-    versioning_strategy: comp.versioning_strategy.map(
+  @output.ProductRecord::standalone_component(
+    project~,
+    workspace~,
+    title=comp.title,
+    description=comp.description,
+    bundle_label=comp.bundle_label,
+    document_path=comp.document_path,
+    version=comp.version,
+    versioning_strategy=comp.versioning_strategy.map(
       @app.VersioningStrategy::label,
     ),
-    lifecycle: comp.lifecycle.map(@app.ProductLifecycle::label),
-    owner: comp.owner,
-    suite: None,
-    member_products: [],
-    attributes: comp.attributes,
-    charter: comp.charter,
-    requirements: comp.requirements,
-    connections: comp.connections,
-    components: [],
-    problem_count: product_count_of(comp.problem_count),
-  }
+    lifecycle=comp.lifecycle.map(@app.ProductLifecycle::label),
+    owner=comp.owner,
+    attributes=comp.attributes,
+    charter=comp.charter,
+    requirements=comp.requirements,
+    connections=comp.connections,
+    problem_count=product_count_of(comp.problem_count),
+  )
 }
 
 ///|

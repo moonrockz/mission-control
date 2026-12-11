@@ -677,26 +677,41 @@ fn Fields::product_record(self : Fields) -> ProductRecord raise LineError {
   let components : Array[ProductComponentSummary] = self
     .array("components")
     .map(json => self.product_component_summary(json))
-  {
-    project,
-    workspace,
-    kind,
-    title: self.text("title"),
-    description: self.text("description"),
-    bundle_label: self.text("bundle_label"),
-    document_path: self.text("document_path"),
-    version: self.text_opt("version"),
-    versioning_strategy: self.text_opt("versioning_strategy"),
-    lifecycle: self.text_opt("lifecycle"),
-    owner: self.text_opt("owner"),
-    suite,
-    member_products: ReadOnlyArray::from_array(member_products),
-    attributes: ReadOnlyArray::from_array(attributes),
-    charter,
-    requirements: ReadOnlyArray::from_array(requirements),
-    connections: ReadOnlyArray::from_array(connections),
-    components: ReadOnlyArray::from_array(components),
-    problem_count: self.count("problem_count"),
+  let title = self.text("title")
+  let description = self.text("description")
+  let bundle_label = self.text("bundle_label")
+  let document_path = self.text("document_path")
+  let version = self.text_opt("version")
+  let versioning_strategy = self.text_opt("versioning_strategy")
+  let lifecycle = self.text_opt("lifecycle")
+  let owner = self.text_opt("owner")
+  let problem_count = self.count("problem_count")
+  ProductRecord(
+    project~,
+    workspace~,
+    kind~,
+    title~,
+    description~,
+    bundle_label~,
+    document_path~,
+    version~,
+    versioning_strategy~,
+    lifecycle~,
+    owner~,
+    suite~,
+    member_products=ReadOnlyArray::from_array(member_products),
+    attributes=ReadOnlyArray::from_array(attributes),
+    charter~,
+    requirements=ReadOnlyArray::from_array(requirements),
+    connections=ReadOnlyArray::from_array(connections),
+    components=ReadOnlyArray::from_array(components),
+    problem_count~,
+  ) catch {
+    ComponentWithSuite(_) as err => raise self.fail("suite", err.message())
+    ComponentWithMemberProducts(_) as err =>
+      raise self.fail("member_products", err.message())
+    ComponentWithNestedComponents(_) as err =>
+      raise self.fail("components", err.message())
   }
 }
 

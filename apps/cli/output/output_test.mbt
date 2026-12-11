@@ -832,69 +832,228 @@ test "Task 5.2: product record key is not reserved and round-trips through JSONL
   assert_eq(@output.RecordType::of_key("product"), Some(ProductType))
   let proj = @app.ProjectId("urn:mc:proj:demo-01234567")
   let ws = @app.WorkspaceId("urn:mc:ws:demo-01234567")
-  let rec : @output.Record = Product({
-    project: proj,
-    workspace: ws,
-    kind: Suite,
-    title: "Office",
-    description: "Suite",
-    bundle_label: "kb/office",
-    document_path: "/suite.md",
-    version: Some("365"),
-    versioning_strategy: Some("custom"),
-    lifecycle: Some("active"),
-    owner: Some("it"),
-    suite: None,
-    member_products: [
-      { title: "Word", bundle_label: "kb/office", document_path: "/word.md", },
-    ],
-    attributes: [{ key: "x-tier", value: "enterprise", }],
-    charter: Present({
-      source: InlineSection,
-      title: "Office",
-      body: "Charter body.",
-      why_it_exists: Some("Reason"),
-      who_it_serves: None,
-      what_it_does_not_do: None,
-    }),
-    requirements: [
-      {
-        title: "v1",
-        bundle_label: "kb/office",
-        document_path: "/reqs/v1.md",
-        version: Some("1.0.0"),
-        date: Some("2026-12-09"),
-        status: Some("stable"),
-      },
-    ],
-    connections: [
-      {
-        target_title: "Auth",
-        target_bundle: "kb/auth",
-        target_path: "/product.md",
-        target_kind: Product,
-        relation: "calls",
-        protocol: Some("HTTPS"),
-        description: None,
-      },
-    ],
-    components: [
-      {
-        title: "Editor",
-        description: "UI",
-        bundle_label: "kb/office",
-        document_path: "/editor.md",
-        kind: Some("ui"),
-        version: None,
-        versioning_strategy: None,
-        lifecycle: Some("active"),
-        owner: None,
-        problem_count: @output.Count::Count(0),
-      },
-    ],
-    problem_count: @output.Count::Count(1),
-  })
+  let rec : @output.Record = Product(
+    @output.ProductRecord::declared(
+      project=proj,
+      workspace=ws,
+      kind=Suite,
+      title="Office",
+      description="Suite",
+      bundle_label="kb/office",
+      document_path="/suite.md",
+      version=Some("365"),
+      versioning_strategy=Some("custom"),
+      lifecycle=Some("active"),
+      owner=Some("it"),
+      suite=None,
+      member_products=[
+        { title: "Word", bundle_label: "kb/office", document_path: "/word.md", },
+      ],
+      attributes=[{ key: "x-tier", value: "enterprise", }],
+      charter=Present({
+        source: InlineSection,
+        title: "Office",
+        body: "Charter body.",
+        why_it_exists: Some("Reason"),
+        who_it_serves: None,
+        what_it_does_not_do: None,
+      }),
+      requirements=[
+        {
+          title: "v1",
+          bundle_label: "kb/office",
+          document_path: "/reqs/v1.md",
+          version: Some("1.0.0"),
+          date: Some("2026-12-09"),
+          status: Some("stable"),
+        },
+      ],
+      connections=[
+        {
+          target_title: "Auth",
+          target_bundle: "kb/auth",
+          target_path: "/product.md",
+          target_kind: Product,
+          relation: "calls",
+          protocol: Some("HTTPS"),
+          description: None,
+        },
+      ],
+      components=[
+        {
+          title: "Editor",
+          description: "UI",
+          bundle_label: "kb/office",
+          document_path: "/editor.md",
+          kind: Some("ui"),
+          version: None,
+          versioning_strategy: None,
+          lifecycle: Some("active"),
+          owner: None,
+          problem_count: @output.Count::Count(0),
+        },
+      ],
+      problem_count=@output.Count::Count(1),
+    ),
+  )
   let line = @output.Line::Line(rec)
   assert_eq(line.version().to_string(), "0.1.0")
   assert_eq(@output.Line::parse(line.to_text()), line)
+}
+
+///|
+test "ProductRecord smart constructor and decoder enforce standalone component invariants" {
+  let proj = @app.ProjectId("urn:mc:proj:demo-01234567")
+  let ws = @app.WorkspaceId("urn:mc:ws:demo-01234567")
+  let valid_component = @output.ProductRecord::standalone_component(
+    project=proj,
+    workspace=ws,
+    title="payments-api",
+    description="API",
+    bundle_label="kb/payments",
+    document_path="/component.md",
+    version=None,
+    versioning_strategy=None,
+    lifecycle=Some("active"),
+    owner=Some("payments"),
+    attributes=[],
+    charter=Missing,
+    requirements=[],
+    connections=[],
+    problem_count=@output.Count::Count(0),
+  )
+  assert_eq(valid_component.kind(), Component)
+  assert_eq(valid_component.suite(), None)
+  assert_eq(valid_component.member_products(), [])
+  assert_eq(valid_component.components(), [])
+  let comp_line = @output.Line::Line(Product(valid_component))
+  assert_eq(@output.Line::parse(comp_line.to_text()), comp_line)
+
+  let suite_ref : @app.ProductRef = {
+    title: "Core Suite",
+    bundle_label: "kb/core",
+    document_path: "/suite.md",
+  }
+  let nested_comp : @output.ProductComponentSummary = {
+    title: "Sub",
+    description: "Nested",
+    bundle_label: "kb/payments",
+    document_path: "/sub.md",
+    kind: None,
+    version: None,
+    versioning_strategy: None,
+    lifecycle: None,
+    owner: None,
+    problem_count: @output.Count::Count(0),
+  }
+
+  let zero = @output.Count::Count(0)
+  let with_suite : Result[@output.ProductRecord, @output.ProductRecordError] = Ok(
+    @output.ProductRecord::ProductRecord(
+      project=proj,
+      workspace=ws,
+      kind=Component,
+      title="payments-api",
+      description="",
+      bundle_label="kb/payments",
+      document_path="/component.md",
+      version=None,
+      versioning_strategy=None,
+      lifecycle=None,
+      owner=None,
+      suite=Some(suite_ref),
+      member_products=[],
+      attributes=[],
+      charter=Missing,
+      requirements=[],
+      connections=[],
+      components=[],
+      problem_count=zero,
+    ),
+  ) catch {
+    err => Err(err)
+  }
+  assert_eq(with_suite, Err(ComponentWithSuite(suite_ref)))
+
+  let with_members : Result[@output.ProductRecord, @output.ProductRecordError] = Ok(
+    @output.ProductRecord::ProductRecord(
+      project=proj,
+      workspace=ws,
+      kind=Component,
+      title="payments-api",
+      description="",
+      bundle_label="kb/payments",
+      document_path="/component.md",
+      version=None,
+      versioning_strategy=None,
+      lifecycle=None,
+      owner=None,
+      suite=None,
+      member_products=[suite_ref],
+      attributes=[],
+      charter=Missing,
+      requirements=[],
+      connections=[],
+      components=[],
+      problem_count=zero,
+    ),
+  ) catch {
+    err => Err(err)
+  }
+  assert_eq(with_members, Err(ComponentWithMemberProducts(1)))
+
+  let with_nested : Result[@output.ProductRecord, @output.ProductRecordError] = Ok(
+    @output.ProductRecord::ProductRecord(
+      project=proj,
+      workspace=ws,
+      kind=Component,
+      title="payments-api",
+      description="",
+      bundle_label="kb/payments",
+      document_path="/component.md",
+      version=None,
+      versioning_strategy=None,
+      lifecycle=None,
+      owner=None,
+      suite=None,
+      member_products=[],
+      attributes=[],
+      charter=Missing,
+      requirements=[],
+      connections=[],
+      components=[nested_comp],
+      problem_count=zero,
+    ),
+  ) catch {
+    err => Err(err)
+  }
+  assert_eq(with_nested, Err(ComponentWithNestedComponents(1)))
+
+  // Decoder also rejects invalid standalone component JSONL lines.
+  let base_json = comp_line.to_text()
+  let bad_suite_json = base_json.replace(
+    old="\"member_products\":[]",
+    new="\"suite\":{\"title\":\"Core\",\"bundle_label\":\"kb/core\",\"document_path\":\"/suite.md\"},\"member_products\":[]",
+  )
+  let bad_members_json = base_json.replace(
+    old="\"member_products\":[]",
+    new="\"member_products\":[{\"title\":\"Word\",\"bundle_label\":\"kb/office\",\"document_path\":\"/word.md\"}]",
+  )
+  let bad_components_json = base_json.replace(
+    old="\"components\":[]",
+    new="\"components\":[{\"title\":\"Sub\",\"description\":\"Nested\",\"bundle_label\":\"kb/payments\",\"document_path\":\"/sub.md\",\"problem_count\":0}]",
+  )
+  for
+    sample in [
+      ("suite", bad_suite_json),
+      ("member_products", bad_members_json),
+      ("components", bad_components_json),
+    ] {
+    let parsed : Result[@output.Line, @output.LineError] = Ok(
+      @output.Line::parse(sample.1),
+    ) catch {
+      err => Err(err)
+    }
+    assert_true(parsed is Err(_), msg=sample.0)
+  }
 }
