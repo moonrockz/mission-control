@@ -60,6 +60,7 @@ pub enum OpenSpecCommand {
 pub enum Command {
   Help
   FactoryHelp
+  PortHelp
   Version(Format)
   OpenSpec(OpenSpecCommand, @extension.RepositoryPath)
   Factory(FactoryCommand)
@@ -67,6 +68,7 @@ pub enum Command {
   /// before and without the ledger setup.
   FactoryConverge(@converge.Options)
   FactoryBundle(FactoryBundleCommand, @extension.RepositoryPath)
+  Port(@port.PortCommand)
 }
 
 ///|
@@ -79,6 +81,7 @@ pub suberror UsageError {
   UnexpectedArgument(String)
   MissingCommand
   MissingFactoryCommand
+  MissingPortCommand
   MissingOptionValue(String)
   MissingRequiredOption(String)
   MissingRequiredArgument(String)
@@ -102,6 +105,7 @@ pub fn UsageError::message(self : UsageError) -> String {
     UnexpectedArgument(text) => "version takes no argument, found '\{text}'"
     MissingCommand => "openspec needs a command: check, install or setup"
     MissingFactoryCommand => "factory needs a command: \{factory_commands()}"
+    MissingPortCommand => "port needs a command: status or check"
     MissingOptionValue(name) => "option '\{name}' requires a value"
     MissingRequiredOption(name) => "missing required option '\{name}'"
     MissingRequiredArgument(name) => "missing required argument '\{name}'"
@@ -244,6 +248,11 @@ pub fn parse(args : ArrayView[String]) -> Command raise UsageError {
       parse_factory_bundle(verb, rest)
     ["factory", "converge", .. rest] => FactoryConverge(parse_converge(rest))
     ["factory", .. rest] => Factory(parse_factory(rest))
+    ["port"] => raise MissingPortCommand
+    ["port", "help" | "--help" | "-h"] => PortHelp
+    ["port", "status", .. rest] => Port(PortStatus(parse_port_status(rest)))
+    ["port", "check", .. rest] => Port(PortCheck(parse_port_check(rest)))
+    ["port", name, ..] => raise UnknownCommand("port \{name}")
     [name, ..] => raise UnknownCommand(name)
   }
 }
@@ -300,6 +309,12 @@ pub fn help_outcome() -> Outcome {
 /// The help text of the factory commands on standard output.
 pub fn factory_help_outcome() -> Outcome {
   { stdout: [@commands.factory_help()], stderr: [], exit_code: Success, }
+}
+
+///|
+/// The help text of the port commands on standard output.
+pub fn port_help_outcome() -> Outcome {
+  { stdout: [@commands.port_help()], stderr: [], exit_code: Success, }
 }
 
 ///|

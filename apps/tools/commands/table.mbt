@@ -54,6 +54,7 @@ pub(all) enum Section {
   FactoryBundle
   FactoryCheck
   FactoryLedger
+  Port
 }
 
 ///|
@@ -341,6 +342,29 @@ pub fn table() -> Array[CommandRow] {
       "Synchronize the orphan factory-ledger branch with a remote",
       [value("--remote", "NAME"), flag("--json")],
       arguments=[],
+    ),
+    row(["port", "help"], Port, "Print the help of the port commands"),
+    row(
+      ["port", "status"],
+      Port,
+      "Check openspec/port.yaml and target specs without a source checkout",
+      options=[
+        value("--repo", "PATH"),
+        value("--manifest", "PATH"),
+        flag("--json"),
+      ],
+    ),
+    row(
+      ["port", "check"],
+      Port,
+      "Check source capability coverage and optional spec drift against a local source clone",
+      options=[
+        value("--source", "PATH"),
+        value("--compare", "REV"),
+        value("--repo", "PATH"),
+        value("--manifest", "PATH"),
+        flag("--json"),
+      ],
     ),
   ]
 }

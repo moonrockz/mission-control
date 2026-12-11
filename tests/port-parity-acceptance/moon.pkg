@@ -1,0 +1,22 @@
+import {
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/process",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonrockz/expect",
+  "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server" @server,
+  "moonrockz/mission-control-server/core",
+  "moonrockz/mission-control-tools/port",
+  "moonrockz/mission-control-tools/port/git" @port_git,
+  "moonrockz/moonspec/async" @moonspec,
+  "moonrockz/openspec-ext" @extension,
+} for "wbtest"
+
+// Native and wasm only: the Git reader of `port` starts Git with
+// moonbitlang/async/process, and the module `moonrockz/mission-control-tools`
+// supports only these targets.
+
+supported_targets = "wasm+native"

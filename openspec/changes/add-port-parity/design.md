@@ -161,13 +161,19 @@ Update `tests/cli-acceptance/project_dictionary_wbtest.mbt` for the 4 new terms 
   - **P2-5:** Specified empty-stdout / stderr / exit-1 behavior for manifest schema errors under `--json`, listed the exact four `problems[].code` strings, and fixed the problem sort key to `(code, capability)`.
   - **P3-1 to P3-7:** Required quoted YAML string scalars with `tag: 1.0` vs `"1.0"` tests; required `--source` to be the Git repo root (`--show-prefix == ""` + `-c diff.relative=false`); specified `supported_targets = "wasm+native"` in every new `moon.pkg`; fixed Task 5.2's exact `user-docs-quality` command; added a positive white-box test for `port` commands in `skill_text_wbtest.mbt`; required `git merge-base --is-ancestor` on `--compare`; documented many-to-one target cardinality in `PRT-1`.
 
+- **Code review:** Claude Opus 5.5 (High), revision `578f16fe`, verdict **approve** (0 P0, 0 P1, 2 non-blocking P2, P3 polish).
+- **Code-review polish applied before Wave C squash:**
+  - **P2-1:** Strengthened `tests/port-parity-laws/laws_wbtest.mbt` drift law with an independent longest-prefix two-set reference oracle so empty-return and shortest-match bugs fail the law.
+  - **P2-2:** Fixed `apps/tools/README.md` section ordering so the `openspec` command table stays outside `### port command group`.
+  - **P3:** Added `--compare` coverage inside the poisoned-Git-config acceptance test, added commit/ref context to source-tree parse and unknown `--compare` errors in `apps/tools/port/git/reader.mbt`, narrowed `Source drift` definition in `software-factory.ttl` to capability files, and recorded the symlink TOCTOU note below.
+
 ## Risks / Trade-offs
 
 | Risk | Mitigation |
 | --- | --- |
 | Temporary Git fixtures on Windows fail to delete read-only `.git/objects/` files under `@fs.rmdir`. | Put real-Git tests in `tests/port-parity-acceptance/` and clean up temporary repos with `@server.remove_tree`, matching `tests/factory-converge-acceptance/`. |
 | Caller Git hook environment (`GIT_DIR`, `GIT_WORK_TREE`), repo Git config, or `git replace` refs could distort `ls-tree` or `diff`. | Strip all local `GIT_*` env vars via shared `apps/tools/git_env/`, set `GIT_ATTR_NOSYSTEM=1` and `GIT_CONFIG_NOSYSTEM=1`, pass `--no-replace-objects` and `-c` overrides with `-z`, and test each vector in `tests/port-parity-acceptance/`. |
-| `--compare` or `--manifest` could be abused for Git flag injection or path traversal outside `--repo`. | Reject `--compare` starting with `-` at parse time, pass `--end-of-options`, parse `--manifest` as a safe repo-relative `ManifestPath`, and refuse symlinks on every path segment inside `--repo`. |
+| `--compare` or `--manifest` could be abused for Git flag injection or path traversal outside `--repo`. | Reject `--compare` starting with `-` at parse time, pass `--end-of-options`, parse `--manifest` as a safe repo-relative `ManifestPath`, and refuse symlinks on every path segment inside `--repo`. Known residual risk: a concurrent symlink swap between `@fs.kind(follow_symlink=false)` and `@fs.read_file` (same TOCTOU window as `apps/openspec-ext/host/guard.mbt`) is accepted for read-only manifest checks. |
 | In a local dev clone checked out at the pinned commit, `--compare HEAD` would silently report zero drift. | Emit an explicit informational note when `compare_commit == pinned_commit`, document `--compare origin/main` (after fetch) in README and `mission-control` skill, and run dual-checkout drift detection in consumer CI. |
 | Adding `port` commands to `mission-control/SKILL.md` must stay synchronized with `apps/tools/commands/table.mbt` and `user-docs-quality >= 80`. | `skill_text_wbtest.mbt` checks both skill -> table and presence of `port status` / `port check --source <path>`; run `user-docs-quality` before squash. |
 

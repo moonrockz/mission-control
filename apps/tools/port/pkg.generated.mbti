@@ -1,0 +1,295 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-tools/port"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonrockz/openspec-ext",
+}
+
+// Values
+pub fn classify_drift(ReadOnlyArray[CapabilityId], ReadOnlyArray[CapabilityId], ReadOnlyArray[String]) -> ReadOnlyArray[DriftEntry]
+
+pub fn evaluate_check(repository~ : String, manifest_path~ : ManifestPath, manifest~ : PortManifest, present_target_specs~ : ReadOnlyArray[CapabilityId], pinned_source_caps~ : ReadOnlyArray[CapabilityId], compare? : CompareSnapshot?) -> PortReport
+
+pub fn evaluate_status(repository~ : String, manifest_path~ : ManifestPath, manifest~ : PortManifest, present_target_specs~ : ReadOnlyArray[CapabilityId]) -> PortReport
+
+pub fn parse_diff_paths_z(String) -> ReadOnlyArray[String]
+
+pub fn parse_ls_tree_capabilities_z(String) -> ReadOnlyArray[CapabilityId] raise ManifestError
+
+pub fn parse_manifest(String) -> PortManifest raise ManifestError
+
+pub fn render_json(PortReport, @openspec-ext.Tool) -> @json.Json
+
+pub fn render_text(PortReport) -> String
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror ManifestError {
+  InvalidYaml(String)
+  MissingField(section~ : String, field~ : String)
+  UnknownKey(section~ : String, key~ : String)
+  ExpectedString(field~ : String)
+  ExpectedInteger(field~ : String)
+  ExpectedMapping(field~ : String)
+  ExpectedList(field~ : String)
+  UnsupportedFormat(Int64)
+  InvalidSourceRepository(String)
+  InvalidSourceTag(String)
+  InvalidCommitSha(String)
+  InvalidCapabilityId(String)
+  InvalidStatus(String)
+  MissingTarget(source~ : CapabilityId, status~ : String)
+  MissingNote(source~ : CapabilityId, status~ : String)
+  InvalidNote(String)
+  InvalidWaveLabel(String)
+  InvalidModuleName(String)
+  EmptyModulesList(source~ : CapabilityId)
+  DuplicateCapability(CapabilityId)
+  InvalidManifestPath(String)
+}
+pub fn ManifestError::message(Self) -> String
+pub impl Show for ManifestError
+
+#derive(Eq, @debug.Debug)
+pub suberror PortUsageError {
+  UnknownOption(String)
+  UnexpectedArgument(String)
+  MissingValue(String)
+  RepeatedOption(String)
+  MissingRequiredOption(String)
+  InvalidCompareRef(String)
+  InvalidManifestPath(String)
+  InvalidRepository(String)
+}
+pub fn PortUsageError::message(Self) -> String
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct CapabilityId {
+  // private fields
+}
+pub fn CapabilityId::CapabilityId(String) -> Self raise ManifestError
+pub fn CapabilityId::lexical_compare(Self, Self) -> Int32
+pub fn CapabilityId::segments(Self) -> Array[String]
+pub fn CapabilityId::spec_relative_path(Self) -> String
+pub fn CapabilityId::text(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct CommitSha {
+  // private fields
+}
+pub fn CommitSha::CommitSha(String) -> Self raise ManifestError
+pub fn CommitSha::text(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct CompareInfo {
+  // private fields
+}
+pub fn CompareInfo::CompareInfo(rev~ : CompareRef, commit~ : CommitSha, pinned~ : CommitSha) -> Self
+pub fn CompareInfo::commit(Self) -> CommitSha
+pub fn CompareInfo::equals_pin(Self) -> Bool
+pub fn CompareInfo::rev(Self) -> CompareRef
+
+#derive(Eq, @debug.Debug)
+pub struct CompareRef {
+  // private fields
+}
+pub fn CompareRef::CompareRef(String) -> Self raise PortUsageError
+pub fn CompareRef::text(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct CompareSnapshot {
+  // private fields
+}
+pub fn CompareSnapshot::CompareSnapshot(info~ : CompareInfo, compared_caps~ : ReadOnlyArray[CapabilityId], changed_paths~ : ReadOnlyArray[String]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct DriftEntry {
+  // private fields
+}
+pub fn DriftEntry::DriftEntry(capability~ : CapabilityId, change~ : DriftKind) -> Self
+pub fn DriftEntry::capability(Self) -> CapabilityId
+pub fn DriftEntry::change(Self) -> DriftKind
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DriftKind {
+  Added
+  Modified
+  Deleted
+}
+pub fn DriftKind::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct ManifestPath {
+  // private fields
+}
+pub fn ManifestPath::ManifestPath(String) -> Self raise ManifestError
+pub fn ManifestPath::default() -> Self
+pub fn ManifestPath::segments(Self) -> Array[String]
+pub fn ManifestPath::text(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct ModuleName {
+  // private fields
+}
+pub fn ModuleName::ModuleName(String) -> Self raise ManifestError
+pub fn ModuleName::text(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct NonEmptyNote {
+  // private fields
+}
+pub fn NonEmptyNote::NonEmptyNote(String) -> Self raise ManifestError
+pub fn NonEmptyNote::text(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct ParityCounts {
+  // private fields
+}
+pub fn ParityCounts::in_progress(Self) -> Int32
+pub fn ParityCounts::not_started(Self) -> Int32
+pub fn ParityCounts::of(PortManifest) -> Self
+pub fn ParityCounts::out_of_scope(Self) -> Int32
+pub fn ParityCounts::partial(Self) -> Int32
+pub fn ParityCounts::ported(Self) -> Int32
+pub fn ParityCounts::total(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub struct ParityEntry {
+  // private fields
+}
+pub fn ParityEntry::ParityEntry(source~ : CapabilityId, status~ : ParityStatus, wave? : WaveLabel?, modules? : ReadOnlyArray[ModuleName]) -> Self
+pub fn ParityEntry::modules(Self) -> ReadOnlyArray[ModuleName]
+pub fn ParityEntry::source(Self) -> CapabilityId
+pub fn ParityEntry::status(Self) -> ParityStatus
+pub fn ParityEntry::wave(Self) -> WaveLabel?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ParityStatus {
+  NotStarted(target~ : CapabilityId?, note~ : String?)
+  InProgress(target~ : CapabilityId?, note~ : String?)
+  Ported(target~ : CapabilityId, note~ : String?)
+  Partial(target~ : CapabilityId, note~ : NonEmptyNote)
+  OutOfScope(target~ : CapabilityId?, note~ : NonEmptyNote)
+}
+pub fn ParityStatus::name(Self) -> String
+pub fn ParityStatus::note_text(Self) -> String?
+pub fn ParityStatus::required_target(Self) -> CapabilityId?
+pub fn ParityStatus::target(Self) -> CapabilityId?
+
+pub struct PortCheckOptions {
+  // private fields
+}
+pub fn PortCheckOptions::compare(Self) -> CompareRef?
+pub fn PortCheckOptions::form(Self) -> PortForm
+pub fn PortCheckOptions::manifest(Self) -> ManifestPath
+pub fn PortCheckOptions::parse(ArrayView[String]) -> Self raise PortUsageError
+pub fn PortCheckOptions::repo(Self) -> @openspec-ext.RepositoryPath
+pub fn PortCheckOptions::source(Self) -> @openspec-ext.RepositoryPath
+
+pub(all) enum PortCommand {
+  PortStatus(PortStatusOptions)
+  PortCheck(PortCheckOptions)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PortCommandKind {
+  Status
+  Check
+}
+pub fn PortCommandKind::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PortForm {
+  TextForm
+  JsonForm
+}
+
+#derive(Eq, @debug.Debug)
+pub struct PortFormat {
+  // private fields
+}
+pub fn PortFormat::PortFormat(Int64) -> Self raise ManifestError
+pub fn PortFormat::v1() -> Self
+pub fn PortFormat::value(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub struct PortManifest {
+  // private fields
+}
+pub fn PortManifest::PortManifest(format~ : PortFormat, source~ : SourcePin, capabilities~ : ReadOnlyArray[ParityEntry]) -> Self raise ManifestError
+pub fn PortManifest::capabilities(Self) -> ReadOnlyArray[ParityEntry]
+pub fn PortManifest::format(Self) -> PortFormat
+pub fn PortManifest::required_targets(Self) -> ReadOnlyArray[CapabilityId]
+pub fn PortManifest::source(Self) -> SourcePin
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PortProblem {
+  MissingTargetSpec(source~ : CapabilityId, target~ : CapabilityId)
+  SourceDrift(capability~ : CapabilityId, change~ : DriftKind)
+  UnknownSourceCapability(capability~ : CapabilityId)
+  UnmappedSourceCapability(capability~ : CapabilityId)
+}
+pub fn PortProblem::capability(Self) -> CapabilityId
+pub fn PortProblem::code(Self) -> String
+pub fn PortProblem::compare_canonical(Self, Self) -> Int32
+pub fn PortProblem::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct PortReport {
+  // private fields
+}
+pub fn PortReport::capabilities(Self) -> ReadOnlyArray[ParityEntry]
+pub fn PortReport::command(Self) -> PortCommandKind
+pub fn PortReport::compare(Self) -> CompareInfo?
+pub fn PortReport::counts(Self) -> ParityCounts
+pub fn PortReport::drift(Self) -> ReadOnlyArray[DriftEntry]
+pub fn PortReport::manifest_path(Self) -> ManifestPath
+pub fn PortReport::ok(Self) -> Bool
+pub fn PortReport::problems(Self) -> ReadOnlyArray[PortProblem]
+pub fn PortReport::repository(Self) -> String
+pub fn PortReport::source(Self) -> SourcePin
+
+pub struct PortStatusOptions {
+  // private fields
+}
+pub fn PortStatusOptions::form(Self) -> PortForm
+pub fn PortStatusOptions::manifest(Self) -> ManifestPath
+pub fn PortStatusOptions::parse(ArrayView[String]) -> Self raise PortUsageError
+pub fn PortStatusOptions::repo(Self) -> @openspec-ext.RepositoryPath
+
+#derive(Eq, @debug.Debug)
+pub struct SourcePin {
+  // private fields
+}
+pub fn SourcePin::SourcePin(repository~ : SourceRepository, tag~ : SourceTag?, commit~ : CommitSha) -> Self
+pub fn SourcePin::commit(Self) -> CommitSha
+pub fn SourcePin::repository(Self) -> SourceRepository
+pub fn SourcePin::tag(Self) -> SourceTag?
+
+#derive(Eq, @debug.Debug)
+pub struct SourceRepository {
+  // private fields
+}
+pub fn SourceRepository::SourceRepository(String) -> Self raise ManifestError
+pub fn SourceRepository::text(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct SourceTag {
+  // private fields
+}
+pub fn SourceTag::SourceTag(String) -> Self raise ManifestError
+pub fn SourceTag::text(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct WaveLabel {
+  // private fields
+}
+pub fn WaveLabel::WaveLabel(String) -> Self raise ManifestError
+pub fn WaveLabel::text(Self) -> String
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,26 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-tools/git_env"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn filter_git_local_env(Map[String, String], ReadOnlyArray[String], EnvHost) -> Map[String, String]
+
+pub fn parse_git_local_env_vars(Int32, String) -> Result[ReadOnlyArray[String], String]
+
+pub fn set_env_var(Map[String, String], String, String, EnvHost) -> Unit
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum EnvHost {
+  Posix
+  Windows
+}
+
+// Type aliases
+
+// Traits

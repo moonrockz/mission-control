@@ -1,6 +1,6 @@
 ---
 name: mission-control
-description: Use when you work in a repository that uses Mission Control for commands, language-neutral factory skills, language profiles, project data dictionary, factory ledger, and OpenSpec setup.
+description: Use when you work in a repository that uses Mission Control for commands, language-neutral factory skills, language profiles, port parity checks, project data dictionary, factory ledger, and OpenSpec setup.
 ---
 
 # Mission Control
@@ -28,7 +28,7 @@ If the main `mission-control` CLI in this repository is a different version, run
 
 ## Commands
 
-Run `mission-control-tools help`, `mission-control-tools factory help`, or `mission-control --help` for full options and usage.
+Run `mission-control-tools help`, `mission-control-tools factory help`, `mission-control-tools port help`, or `mission-control --help` for full options and usage.
 
 | Command | When to use it |
 | --- | --- |
@@ -50,6 +50,9 @@ Run `mission-control-tools help`, `mission-control-tools factory help`, or `miss
 | `mission-control-tools factory summary <change-id>` | Print a Markdown summary of a change for a pull request. |
 | `mission-control-tools factory sync` | Synchronize the orphan `factory-ledger` branch with a remote. |
 | `mission-control-tools factory close <change-id>` | Close a change ledger stream as merged or abandoned. |
+| `mission-control-tools port help` | List the port parity subcommands and options. |
+| `mission-control-tools port status` | Validate `openspec/port.yaml` and target specs offline and report parity counts (add `--json` for machine output). |
+| `mission-control-tools port check --source <path>` | Verify all pinned source capabilities are mapped; add `--compare <ref>` (an upstream tip such as `origin/main`) to fail on upstream spec drift. |
 | `mission-control --help` | List the commands of the main `mission-control` CLI. |
 | `mission-control doctor` | Diagnose local Mission Control workspace, toolchain, and configuration health. |
 | `mission-control kb validate` | Validate knowledge bundles, document sets, or a single document. |
@@ -111,6 +114,14 @@ The factory flow defines the stages of a change, the delivery checkpoints, and t
 
 Its rules about MoonBit commands apply only to Mission Control; resolve command roles through `.agents/factory/profile.md` and `.agents/factory/local.md`, and follow your own `AGENTS.md`. Use `mission-control-tools factory converge` to inspect branch convergence from Git.
 
+## Port parity
+
+For cross-language port campaigns, commit a port manifest at `openspec/port.yaml` (`format: 1`) as the single source of truth for the upstream source pin, capability map, and parity status.
+
+1. Run `mission-control-tools port status` offline to validate `openspec/port.yaml`, verify target `openspec/specs/<target>/spec.md` files for `ported` and `partial` capabilities, and inspect parity counts.
+2. Run `mission-control-tools port check --source <path>` against a local Git clone of the upstream repository to confirm every capability at the pinned commit is mapped.
+3. Add `--compare <ref>` (for example `origin/main` after fetching, not a pin-checked-out `HEAD`) to detect upstream source drift under `openspec/specs/`. If `--compare` resolves to the pinned commit itself, the check exits 0 and prints a reminder note.
+
 ## Factory ledger
 
 Use the factory ledger to keep durable state across sessions. Open a stream with `mission-control-tools factory open <change-id>` and record reviews and verification evidence as work progresses. Run `mission-control-tools factory brief <change-id>` to resume work cleanly.
@@ -127,7 +138,8 @@ Run `mission-control-tools factory help` for subcommand usage, and read the [Fac
 | Installed factory skills, profile, and agent selection | `.config/factory.lock.json` |
 | Managed factory skeleton template | `.agents/factory/SOFTWARE_FACTORY.template.md` |
 | Installed OpenSpec schema pin and digests | `openspec/extensions.lock.json` |
+| Port campaign source pin, capability map, and parity status | `openspec/port.yaml` |
 | OpenSpec schema selection and templates | `openspec/config.yaml` and `openspec/schemas/<schema>/` |
 | Stages of a change, checkpoints, and delivery flows | [SOFTWARE_FACTORY.md](https://github.com/moonrockz/mission-control/blob/tools-v0.4.0/SOFTWARE_FACTORY.md) |
 | Factory situation ledger workflow and storage modes | [docs/guides/factory-ledger.md](https://github.com/moonrockz/mission-control/blob/tools-v0.4.0/docs/guides/factory-ledger.md) |
-| Full CLI options and help text | `mission-control-tools help`, `mission-control-tools factory help`, `mission-control --help` |
+| Full CLI options and help text | `mission-control-tools help`, `mission-control-tools factory help`, `mission-control-tools port help`, `mission-control --help` |

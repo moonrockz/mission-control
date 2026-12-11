@@ -13,6 +13,11 @@ factory:campaign-flow-with-landing-waves a skos:Concept ;
     skos:inScheme factory:scheme ;
     skos:prefLabel "Campaign flow with landing waves"@en .
 
+factory:capability-parity a skos:Concept ;
+    skos:definition "The mapping and status (not-started, in-progress, ported, partial, or out-of-scope) of one source OpenSpec capability in a port target repository."@en ;
+    skos:inScheme factory:scheme ;
+    skos:prefLabel "Capability parity"@en .
+
 factory:ci-optimized-campaign-flow a skos:Concept ;
     skos:broader factory:delivery-flow ;
     skos:definition "The delivery flow of a campaign that integrates the changes on an integration branch without pull requests, and delivers them in one final pull request."@en ;
@@ -69,9 +74,24 @@ factory:orchestrator a skos:Concept ;
     skos:inScheme factory:scheme ;
     skos:prefLabel "Orchestrator"@en .
 
+factory:port-manifest a skos:Concept ;
+    skos:definition "A committed YAML file at openspec/port.yaml that records the pinned source repository, capability map, and parity status of a port campaign."@en ;
+    skos:inScheme factory:scheme ;
+    skos:prefLabel "Port manifest"@en .
+
 factory:scheme a skos:ConceptScheme ;
     rdfs:comment "The terms of the delivery flows of this repository."@en ;
     rdfs:label "Software factory"@en .
+
+factory:source-drift a skos:Concept ;
+    skos:definition "Any addition, modification, or deletion of files of a capability under openspec/specs/ in the source repository between the source pin and a newer revision."@en ;
+    skos:inScheme factory:scheme ;
+    skos:prefLabel "Source drift"@en .
+
+factory:source-pin a skos:Concept ;
+    skos:definition "The upstream source repository, optional tag, and immutable commit SHA recorded in a port manifest."@en ;
+    skos:inScheme factory:scheme ;
+    skos:prefLabel "Source pin"@en .
 
 factory:spike-flow a skos:Concept ;
     skos:broader factory:delivery-flow ;

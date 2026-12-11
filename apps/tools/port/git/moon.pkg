@@ -1,0 +1,18 @@
+import {
+  "moonrockz/mission-control-tools/git_env",
+  "moonrockz/mission-control-tools/port",
+  "moonrockz/openspec-ext/host",
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/os_error",
+  "moonbitlang/async/process",
+  "moonbitlang/async/types",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+}
+
+// The reader inspects files and starts Git with moonbitlang/async/fs and async/process,
+// which have no js or wasm-gc backend. The module `moonrockz/mission-control-tools`
+// supports only wasm and native, and `mise run test` reads the targets from this line only.
+
+supported_targets = "wasm+native"

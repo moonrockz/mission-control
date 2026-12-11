@@ -12,25 +12,20 @@ pub(all) enum EnvHost {
 }
 
 ///|
+fn EnvHost::to_git_env(self : EnvHost) -> @git_env.EnvHost {
+  match self {
+    Posix => Posix
+    Windows => Windows
+  }
+}
+
+///|
 /// Parse the output of `git rev-parse --local-env-vars` into non-empty names.
 pub fn parse_git_local_env_vars(
   exit_code : Int32,
   stdout : String,
 ) -> Result[ReadOnlyArray[String], String] {
-  if exit_code != 0 {
-    return Err(
-      "git rev-parse --local-env-vars failed with exit code \{exit_code}",
-    )
-  }
-  let names = stdout
-    .split("\n")
-    .map(s => s.trim().to_owned())
-    .filter(s => !s.is_empty())
-    .collect()
-  if names.is_empty() {
-    return Err("git rev-parse --local-env-vars returned no variable names")
-  }
-  Ok(ReadOnlyArray::from_array(names))
+  @git_env.parse_git_local_env_vars(exit_code, stdout)
 }
 
 ///|
@@ -42,21 +37,7 @@ pub fn filter_git_local_env(
   local_names : ReadOnlyArray[String],
   host : EnvHost,
 ) -> Map[String, String] {
-  let normalized : Array[String] = match host {
-    Posix => local_names.iter().collect()
-    Windows => local_names.iter().map(s => s.to_upper()).collect()
-  }
-  let filtered : Map[String, String] = Map([])
-  for key, value in inherited {
-    let probe = match host {
-      Posix => key
-      Windows => key.to_upper()
-    }
-    if !normalized.contains(probe) {
-      filtered[key] = value
-    }
-  }
-  filtered
+  @git_env.filter_git_local_env(inherited, local_names, host.to_git_env())
 }
 
 ///|

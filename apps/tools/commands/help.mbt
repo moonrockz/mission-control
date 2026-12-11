@@ -36,7 +36,7 @@ fn is_help(row : CommandRow) -> Bool {
 pub fn usage() -> String {
   let entries = []
   for row in table() {
-    if row.section is (Main | OpenSpec | FactoryBundle | FactoryCheck) &&
+    if row.section is (Main | OpenSpec | FactoryBundle | FactoryCheck | Port) &&
       !is_help(row) {
       entries.push((synopsis(row, 0), row.summary))
     }
@@ -56,6 +56,28 @@ pub fn usage() -> String {
     "REPOSITORY is the repository root. The default is the current directory.",
     "--bundle also compares the lock tool version and the files with this binary.",
     "Run mission-control-tools factory help for the factory subcommands.",
+    "Run mission-control-tools port help for the port subcommands.",
+  ].join("\n")
+}
+
+///|
+/// The help text of `port help`: `port status` and `port check` with their options.
+pub fn port_help() -> String {
+  let entries = []
+  for row in table() {
+    if row.section is Port && !is_help(row) {
+      entries.push((synopsis(row, 1), row.summary))
+    }
+  }
+  [
+    "Usage: mission-control-tools port <subcommand> [OPTIONS]",
+    "",
+    "Port commands:",
+    ..columns(entries),
+    "",
+    "--source PATH is required for port check and must point to the root of a local source Git clone.",
+    "--compare REV compares source specs between the pinned commit and REV (for example origin/main).",
+    "--repo PATH defaults to the current directory; --manifest PATH defaults to openspec/port.yaml.",
   ].join("\n")
 }
 

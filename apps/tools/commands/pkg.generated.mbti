@@ -8,6 +8,8 @@ pub let help_aliases : ReadOnlyArray[String]
 
 pub fn longest_path(ArrayView[String]) -> CommandRow?
 
+pub fn port_help() -> String
+
 pub fn table() -> Array[CommandRow]
 
 pub fn usage() -> String
@@ -47,6 +49,7 @@ pub(all) enum Section {
   FactoryBundle
   FactoryCheck
   FactoryLedger
+  Port
 }
 
 // Type aliases
