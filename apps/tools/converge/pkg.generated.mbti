@@ -1,0 +1,146 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-tools/converge"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonrockz/openspec-ext",
+}
+
+// Values
+pub fn change_folders(ArrayView[Commit]) -> Array[ChangeFolder]
+
+pub let commit_marker : String
+
+pub fn log_args(CommitId) -> Array[String]
+
+pub fn parse_log(String) -> Array[Commit] raise LogError
+
+pub fn report_json(Report, Options, @openspec-ext.Tool) -> @json.Json
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror ConvergeUsageError {
+  UnknownOption(String)
+  UnexpectedArgument(String)
+  MissingValue(String)
+  RepeatedOption(String)
+  InvalidBudget(String)
+  InvalidBase(String)
+}
+pub fn ConvergeUsageError::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub suberror LogError {
+  BadOutput(String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct BaseRef {
+  // private fields
+}
+pub fn BaseRef::BaseRef(String) -> Self raise ConvergeUsageError
+pub fn BaseRef::default() -> Self
+pub fn BaseRef::text(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct Budget {
+  // private fields
+}
+pub fn Budget::Budget(String) -> Self raise ConvergeUsageError
+pub fn Budget::default_commits() -> Self
+pub fn Budget::default_lines() -> Self
+pub fn Budget::value(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub struct ChangeFolder {
+  // private fields
+}
+pub fn ChangeFolder::name(Self) -> String
+pub fn ChangeFolder::path(Self) -> String
+pub fn ChangeFolder::tasks_file(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct Commit {
+  id : CommitId
+  changes : ReadOnlyArray[FileChange]
+}
+pub fn Commit::added(Self, FileKind) -> Int32
+pub fn Commit::delivers(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub struct CommitId {
+  // private fields
+}
+pub fn CommitId::CommitId(String) -> Self raise LogError
+pub fn CommitId::text(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub enum Exceeded {
+  LineBudget(lines~ : Int32, budget~ : Budget)
+  CommitBudget(commits~ : Int32, budget~ : Budget)
+}
+pub fn Exceeded::describe(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct FileChange {
+  path : RepoFile
+  added : Int32?
+  removed : Int32?
+}
+pub fn FileChange::changes_content(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FileKind {
+  Requirement
+  Delivery
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Options {
+  base : BaseRef
+  max_lines : Budget
+  max_commits : Budget
+  form : ReportForm
+}
+pub fn Options::parse(ArrayView[String]) -> Self raise ConvergeUsageError
+
+#derive(Eq, @debug.Debug)
+pub struct RepoFile {
+  // private fields
+}
+pub fn RepoFile::kind(Self) -> FileKind
+pub fn RepoFile::text(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct Report {
+  commits : Int32
+  requirement_lines : Int32
+  delivery_lines : Int32
+  commits_since_delivery : Int32
+  requirement_lines_since_delivery : Int32
+  tasks : ReadOnlyArray[TaskCount]
+}
+pub fn Report::Report(ArrayView[Commit], Array[TaskCount]) -> Self
+pub fn Report::exceeded(Self, Options) -> Array[Exceeded]
+pub fn Report::render(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReportForm {
+  TextForm
+  JsonForm
+}
+
+#derive(Eq, @debug.Debug)
+pub struct TaskCount {
+  folder : ChangeFolder
+  ticked : Int32
+  open : Int32
+}
+pub fn TaskCount::change(Self) -> String
+pub fn TaskCount::of(ChangeFolder, String) -> Self
+
+// Type aliases
+
+// Traits

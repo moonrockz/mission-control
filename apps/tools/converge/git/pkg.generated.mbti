@@ -1,0 +1,35 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-tools/converge/git"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-tools/converge",
+  "moonrockz/openspec-ext",
+}
+
+// Values
+
+// Errors
+#derive(@debug.Debug)
+pub(all) suberror ConvergeReadError {
+  GitFailed(String)
+  GitNotStarted(String)
+  UnreadableOutput(String)
+}
+pub fn ConvergeReadError::message(Self) -> String
+
+// Types and methods
+pub(all) enum GitEnvironment {
+  Caller
+  Exactly(Map[String, String])
+}
+
+pub struct GitReader {
+  // private fields
+}
+pub fn GitReader::GitReader(@openspec-ext.RepositoryPath, environment? : GitEnvironment) -> Self
+pub async fn GitReader::read_report(Self, @converge.BaseRef) -> @converge.Report raise ConvergeReadError
+
+// Type aliases
+
+// Traits

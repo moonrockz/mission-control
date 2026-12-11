@@ -1,0 +1,54 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-tools/commands"
+
+// Values
+pub fn factory_help() -> String
+
+pub let help_aliases : ReadOnlyArray[String]
+
+pub fn longest_path(ArrayView[String]) -> CommandRow?
+
+pub fn table() -> Array[CommandRow]
+
+pub fn usage() -> String
+
+// Errors
+
+// Types and methods
+pub(all) enum Arity {
+  Flag
+  Value(String)
+  Repeated(String)
+}
+
+pub struct CommandOption {
+  // private fields
+}
+pub fn CommandOption::arity(Self) -> Arity
+pub fn CommandOption::name(Self) -> String
+pub fn CommandOption::synopsis(Self) -> String
+pub fn CommandOption::takes_value(Self) -> Bool
+
+pub struct CommandRow {
+  // private fields
+}
+pub fn CommandRow::arguments(Self) -> Array[String]
+pub fn CommandRow::name(Self) -> String
+pub fn CommandRow::option(Self, String) -> CommandOption?
+pub fn CommandRow::options(Self) -> Array[CommandOption]
+pub fn CommandRow::path(Self) -> Array[String]
+pub fn CommandRow::section(Self) -> Section
+pub fn CommandRow::summary(Self) -> String
+
+#derive(Eq)
+pub(all) enum Section {
+  Main
+  OpenSpec
+  FactoryBundle
+  FactoryCheck
+  FactoryLedger
+}
+
+// Type aliases
+
+// Traits

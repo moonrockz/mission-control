@@ -260,6 +260,56 @@ Feature: One version across the workspace
     When I look for tools versions other than "0.2.0"
     Then the mismatches are "apps/tools/version.mbt: found 0.1.0, expected 0.2.0"
 
+  Scenario: The tools family checks the import of the tools module in the tests module
+    Given a file "tests/moon.mod" with the text:
+      """
+      name = "moonrockz/mission-control-tests"
+
+      version = "0.13.0"
+
+      import {
+        "moonrockz/openspec-ext@0.13.0",
+        "moonrockz/mission-control-tools@0.1.0",
+      }
+      """
+    When I look for tools versions other than "0.2.0"
+    Then the mismatches are "tests/moon.mod: found 0.1.0, expected 0.2.0"
+
+  Scenario: The workspace check does not check the import of the tools module
+    Given a file "tests/moon.mod" with the text:
+      """
+      name = "moonrockz/mission-control-tests"
+
+      version = "0.13.0"
+
+      import {
+        "moonrockz/mission-control-tools@0.2.0",
+      }
+      """
+    And a file "apps/tools/moon.mod" with the text:
+      """
+      name = "moonrockz/mission-control-tools"
+
+      version = "0.2.0"
+      """
+    When I look for versions other than "0.13.0" with the independent module "apps/tools/moon.mod"
+    Then the mismatches are ""
+
+  Scenario: Set the tools version in the import of the tests module
+    Given a file "tests/moon.mod" with the text:
+      """
+      version = "0.13.0"
+        "moonrockz/openspec-ext@0.13.0",
+        "moonrockz/mission-control-tools@0.1.0",
+      """
+    When I set the versions of the files to "0.2.0"
+    Then the result is:
+      """
+      version = "0.13.0"
+        "moonrockz/openspec-ext@0.13.0",
+        "moonrockz/mission-control-tools@0.2.0",
+      """
+
   Scenario: A tools file without its version text is a mismatch
     Given a file "apps/tools/version.mbt" with the text:
       """
@@ -317,3 +367,31 @@ Feature: One version across the workspace
       """
     When I look for versions other than "0.5.0"
     Then the mismatches are "apps/desktop-host/moon.mod: found 0.4.0, expected 0.5.0|apps/desktop-host/moon.mod: found 0.4.0, expected 0.5.0|apps/desktop-host/proton.project.json: found 0.4.0, expected 0.5.0"
+
+  Scenario: An old version in the consumer skill release line and link tag is a tools mismatch
+    Given a file "apps/tools/factory_bundle/files/skills/mission-control/SKILL.md" with the text:
+      """
+      This skill is from `mission-control-tools` 0.1.0.
+
+      See [Stages](https://github.com/moonrockz/mission-control/blob/tools-v0.2.0/SOFTWARE_FACTORY.md#stages-of-a-change).
+      See [Ledger](https://github.com/moonrockz/mission-control/blob/tools-v0.1.0/docs/guides/factory-ledger.md).
+      """
+    When I look for tools versions other than "0.2.0"
+    Then the mismatches are "apps/tools/factory_bundle/files/skills/mission-control/SKILL.md: found 0.1.0, expected 0.2.0|apps/tools/factory_bundle/files/skills/mission-control/SKILL.md: found 0.1.0, expected 0.2.0"
+
+  Scenario: Set the tools version updates both the release line and link tags in the consumer skill
+    Given a file "apps/tools/factory_bundle/files/skills/mission-control/SKILL.md" with the text:
+      """
+      This skill is from `mission-control-tools` 0.2.0.
+
+      See [Stages](https://github.com/moonrockz/mission-control/blob/tools-v0.2.0/SOFTWARE_FACTORY.md#stages-of-a-change).
+      See [Ledger](https://github.com/moonrockz/mission-control/blob/tools-v0.2.0/docs/guides/factory-ledger.md).
+      """
+    When I set the versions of the files to "0.4.0"
+    Then the result is:
+      """
+      This skill is from `mission-control-tools` 0.4.0.
+
+      See [Stages](https://github.com/moonrockz/mission-control/blob/tools-v0.4.0/SOFTWARE_FACTORY.md#stages-of-a-change).
+      See [Ledger](https://github.com/moonrockz/mission-control/blob/tools-v0.4.0/docs/guides/factory-ledger.md).
+      """

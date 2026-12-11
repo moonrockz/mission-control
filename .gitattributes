@@ -16,3 +16,12 @@ tests/resource-extism-acceptance/guests.generated.mbt text eol=lf linguist-gener
 apps/cli/schemas/delivery.run/0.1.json text eol=lf
 apps/cli/schemas/delivery.parked_run/0.1.json text eol=lf
 apps/cli/schemas/product/0.1.json text eol=lf
+# The moonrockz-design schema is the source of the bundle of the tools CLI, which compares bytes.
+openspec/schemas/moonrockz-design/** text eol=lf
+# The files of the factory bundle of the tools CLI keep LF on each system.
+apps/tools/factory_bundle/files/** text eol=lf
+# Installed fixtures of the managed bundles keep the bytes that their locks record.
+tests/bundle-fixtures/** text eol=lf
+# `mise run tools:bundles` makes these files, and `mise run validate` compares them byte for byte.
+apps/openspec-ext/internal/moonrockz_design/content.generated.mbt text eol=lf linguist-generated -whitespace
+apps/tools/factory_bundle/content.generated.mbt text eol=lf linguist-generated -whitespace

@@ -3,26 +3,38 @@
 async fn execute(command : Command) -> Outcome {
   match command {
     Help => help_outcome()
+    FactoryHelp => factory_help_outcome()
     Version(format) => version_outcome(format)
     OpenSpec(Check(scope, format), repository) => {
-      let report = @host.check(repository, check_level(scope)) catch {
+      let report = @host.check_schema(repository, check_level(scope)) catch {
         error =>
           return check_error_outcome(
             repository.text(),
-            "\{error}",
+            check_error_text(error),
             scope,
             format,
           )
       }
-      check_outcome(report.root(), report.problems(), scope, format)
+      check_outcome(
+        report.root(),
+        report.schema(),
+        report.problems(),
+        scope,
+        format,
+      )
     }
-    OpenSpec(Install, repository) => {
-      @host.install(repository, tool())
-      install_outcome()
-    }
-    OpenSpec(Setup, repository) => {
-      @host.setup(repository)
-      setup_outcome()
+    OpenSpec(Install(schema), repository) =>
+      install_outcome(@host.install_schema(repository, tool(), schema))
+    OpenSpec(Setup, repository) => setup_outcome(@host.setup_schema(repository))
+    FactoryBundle(FactoryInstall(agents), repository) =>
+      install_factory(repository, agents)
+    FactoryBundle(FactoryCheck(scope, format), repository) =>
+      check_factory(repository, scope, format)
+    FactoryConverge(options) => {
+      let reader = @converge_git.GitReader(
+        @extension.RepositoryPath::RepositoryPath("."),
+      )
+      execute_converge(options, base => reader.read_report(base))
     }
     Factory(factory_cmd) =>
       execute_factory(factory_cmd) catch {
@@ -41,6 +53,8 @@ async fn main {
     Ok(command) =>
       execute(command) catch {
         @host.CheckFailed(problems) =>
+          failure_outcome(problems.map(p => p.message()))
+        @host.SchemaCheckFailed(problems) =>
           failure_outcome(problems.map(p => p.message()))
         error => failure_outcome(["\{error}"])
       }

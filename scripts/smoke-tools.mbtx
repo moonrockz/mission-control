@@ -3,16 +3,22 @@ import {
   "moonbitlang/async@0.22.10",
   "moonbitlang/async@0.22.10/fs",
   "moonbitlang/async@0.22.10/process",
+  "moonbitlang/async@0.22.10/types",
   "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbit-community/zipc@0.2.2",
 }
 ----
 
 ///|
 /// Run cross-platform release smoke checks against a built `mission-control-tools`
-/// binary (`version`, `openspec check`, and real-binary `factory` write, brief,
-/// reopen, and `sync` round-trip across two clones).
+/// binary (`version`, `openspec check`, bundle installs, real-binary `factory`
+/// ledger round-trip across two clones, and `factory converge`), or verify that
+/// `moonrockz-design.zip` matches the bundle embedded in the binary.
 ///
-/// Usage: `mise run smoke:tools -- <binary-path> <expected-version>`
+/// Usage:
+///   `mise run smoke:tools -- <binary-path> <expected-version>`
+///   `mise run smoke:tools -- check-archive <binary-path> <archive-path>`
 
 ///|
 /// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
@@ -37,7 +43,7 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 // End of the exit codes.
 
 ///|
-let usage : String = "Usage: mise run smoke:tools -- <binary-path> <expected-version>"
+let usage : String = "Usage: mise run smoke:tools -- <binary-path> <expected-version>\n       mise run smoke:tools -- check-archive <binary-path> <archive-path>"
 
 ///|
 /// The system whose rules remove a file. Each script that removes a folder
@@ -118,16 +124,25 @@ async fn has_link(path : String) -> Bool {
 // End of the removal of a folder tree.
 
 ///|
-struct SmokeArgs {
-  binary : String
-  expected_version : String
+/// What the smoke script runs.
+#derive(Eq, Debug)
+enum SmokeCommand {
+  /// Run the full smoke suite against a built binary and its expected version.
+  FullSmoke(binary~ : String, expected_version~ : String)
+  /// Verify that a Markdown schema archive matches the `moonrockz-design`
+  /// bundle in the built binary.
+  CheckArchive(binary~ : String, archive~ : String)
 }
 
 ///|
-fn parse_smoke_args(args : ArrayView[String]) -> SmokeArgs? {
+fn parse_smoke_args(args : ArrayView[String]) -> SmokeCommand? {
   match args {
+    ["check-archive", binary, archive] if !binary.is_empty() &&
+      !archive.is_empty() => Some(CheckArchive(binary~, archive~))
     [binary, expected_version] if !binary.is_empty() &&
-      !expected_version.is_empty() => Some({ binary, expected_version, })
+      !expected_version.is_empty() &&
+      binary != "check-archive" =>
+      Some(FullSmoke(binary~, expected_version~))
     _ => None
   }
 }
@@ -152,8 +167,123 @@ fn isolated_git_env(
     }
   }
   out["GIT_CONFIG_NOSYSTEM"] = "1"
+  out["GIT_ATTR_NOSYSTEM"] = "1"
   out["GIT_CONFIG_GLOBAL"] = empty_gitconfig
   out
+}
+
+///|
+/// The names of the MoonBit commands. The bundle checks run with no directory on the path that has
+/// one of them, so that they prove that the binary needs no MoonBit toolchain.
+let moon_programs : Array[String] = ["moon", "moon.exe", "moonx", "moonx.exe"]
+
+///|
+/// The name and the value of the path variable. Windows ignores the case of the name, so `Path`
+/// is the path variable there.
+fn path_variable(
+  env : Map[String, String],
+  windows~ : Bool,
+) -> (String, String)? {
+  for name, value in env {
+    if name == "PATH" || (windows && name.to_upper() == "PATH") {
+      return Some((name, value))
+    }
+  }
+  None
+}
+
+///|
+/// True for the absolute path of a folder: `/a`, `C:\a` or `\\server\share`.
+/// Each script that looks for a program in the folders of a `PATH` keeps this
+/// copy of the two functions, and `scripts/test-scripts.mbtx` checks that the
+/// copies are equal.
+fn is_absolute(path : String) -> Bool {
+  path
+  is (['/', ..] | ['\\', '\\', ..] | ['A'..<='Z' | 'a'..<='z', ':', '\\', ..])
+}
+
+///|
+/// The folders of a `PATH`. The text of a folder that is not absolute is for the working directory, and a program
+/// there is not the one that the user means.
+fn path_folders(text : String, platform : @types.Platform) -> Array[String] {
+  let separator = if platform is Windows { ";" } else { ":" }
+  text
+  .split(separator)
+  .map(folder => folder.trim(chars="\"").to_owned())
+  // On Windows `/a` is for the drive of the working directory.
+  .filter(folder => {
+    is_absolute(folder) && (folder is ['/', ..]) != (platform is Windows)
+  })
+  .collect()
+}
+// End of the folders of a PATH.
+
+///|
+/// The path value without each directory that `has_moon` names, with the remaining absolute
+/// directories in their order. Empty POSIX entries (which mean the working directory) are excluded
+/// and quoted Windows directories are unquoted before checking.
+fn path_without_moon(
+  value : String,
+  platform~ : @types.Platform,
+  has_moon~ : (String) -> Bool,
+) -> String {
+  path_folders(value, platform)
+  .filter(entry => !has_moon(entry))
+  .join(if platform is Windows { ";" } else { ":" })
+}
+
+///|
+/// The environment of the bundle checks: `env` with a path that has no MoonBit command.
+async fn env_without_moon(
+  env : Map[String, String],
+  platform : @types.Platform,
+) -> Map[String, String] {
+  guard path_variable(env, windows=platform is Windows) is Some((name, value)) else {
+    return env
+  }
+  let with_moon = []
+  for entry in path_folders(value, platform) {
+    for program in moon_programs {
+      if @fs.exists("\{entry}/\{program}") {
+        with_moon.push(entry)
+        break
+      }
+    }
+  }
+  let out = env.copy()
+  out[name] = path_without_moon(value, platform~, has_moon=entry => {
+    with_moon.contains(entry)
+  })
+  out
+}
+
+///|
+async fn collect_command(
+  program : String,
+  args : Array[String],
+  env : Map[String, String],
+  cwd? : String,
+) -> (Int32, String, String) {
+  let (code, stdout, stderr) = match cwd {
+    Some(dir) =>
+      @process.collect_output(
+        program,
+        args,
+        inherit_env=false,
+        extra_env=env,
+        cwd=dir,
+        no_console_window=true,
+      )
+    None =>
+      @process.collect_output(
+        program,
+        args,
+        inherit_env=false,
+        extra_env=env,
+        no_console_window=true,
+      )
+  }
+  (code, stdout.text(), stderr.text())
 }
 
 ///|
@@ -162,24 +292,821 @@ async fn must_run(
   args : Array[String],
   env : Map[String, String],
 ) -> String {
-  let (code, stdout, stderr) = @process.collect_output(
-    program,
-    args,
-    inherit_env=false,
-    extra_env=env,
-    no_console_window=true,
-  )
+  let (code, stdout, stderr) = collect_command(program, args, env)
   if code != 0 {
     let cmd = args.join(" ")
-    fail("\{program} \{cmd} failed (\{code}): \{stderr.text().trim()}")
+    fail("\{program} \{cmd} failed (\{code}): \{stderr.trim()}")
   }
-  stdout.text()
+  stdout
+}
+
+///|
+/// Compare strings by code unit (`String::compare` compares length first).
+fn compare_lexical(a : String, b : String) -> Int32 {
+  let n = if a.length() < b.length() { a.length() } else { b.length() }
+  for i in 0..<n {
+    let c = a.code_unit_at(i).compare(b.code_unit_at(i))
+    if c != 0 {
+      return c
+    }
+  }
+  a.length().compare(b.length())
+}
+
+///|
+/// One difference between the extracted archive files and the lock keys.
+#derive(Eq, Debug)
+enum ArchiveParityIssue {
+  MissingFromArchive(String)
+  ExtraInArchive(String)
+}
+
+///|
+fn ArchiveParityIssue::message(self : ArchiveParityIssue) -> String {
+  match self {
+    MissingFromArchive(path) =>
+      "archive is missing file recorded in lock: \{path}"
+    ExtraInArchive(path) =>
+      "archive has extra file not recorded in lock: \{path}"
+  }
+}
+
+///|
+/// Why the archive parity check failed.
+#derive(Eq, Debug)
+suberror ArchiveCheckError {
+  InvalidArchive(String)
+  UnsafeArchiveEntry(String)
+  InstallRefused(String)
+  BundleCheckFailed(String)
+  InvalidLock(String)
+  ParityMismatch(Array[ArchiveParityIssue])
+}
+
+///|
+fn ArchiveCheckError::message(self : ArchiveCheckError) -> String {
+  match self {
+    InvalidArchive(reason) => "invalid archive: \{reason}"
+    UnsafeArchiveEntry(path) => "unsafe archive entry: \{path}"
+    InstallRefused(details) => "openspec install refused archive: \{details}"
+    BundleCheckFailed(details) =>
+      "openspec check --bundle failed: \{details}"
+    InvalidLock(reason) => "invalid extension lock: \{reason}"
+    ParityMismatch(issues) =>
+      issues.map(issue => issue.message()).join("\n")
+  }
+}
+
+///|
+/// Validate a relative zip entry path and map it to its repository path under
+/// `openspec/schemas/`. Rejects absolute paths, traversal segments, drive
+/// letters, backslashes, and control characters.
+fn archive_entry_to_repo_path(entry : String) -> String raise ArchiveCheckError {
+  guard !entry.is_empty() && !entry.has_prefix("/") && !entry.has_suffix("/") else {
+    raise UnsafeArchiveEntry(entry)
+  }
+  for c in entry {
+    if c == '\\' || c == ':' || c.to_int() < 0x20 || c.to_int() == 0x7F {
+      raise UnsafeArchiveEntry(entry)
+    }
+  }
+  for segment in entry.split("/") {
+    let seg = segment.to_owned()
+    if seg.is_empty() || seg == "." || seg == ".." {
+      raise UnsafeArchiveEntry(entry)
+    }
+  }
+  "openspec/schemas/\{entry}"
+}
+
+///|
+/// Parse the sorted file keys of `openspec/extensions.lock.json` for
+/// `expected_extension`.
+fn parse_lock_files(
+  lock_text : String,
+  expected_extension~ : String,
+) -> Array[String] raise ArchiveCheckError {
+  let json = @json.parse(lock_text) catch {
+    error => raise InvalidLock("malformed JSON: \{error}")
+  }
+  guard json
+    is { "extension": String(extension), "files": Object(files), .. } else {
+    raise InvalidLock("missing 'extension' or 'files' object")
+  }
+  guard extension == expected_extension else {
+    raise InvalidLock(
+      "expected extension '\{expected_extension}', got '\{extension}'",
+    )
+  }
+  let keys = files.keys().collect()
+  keys.sort_by(compare_lexical)
+  keys
+}
+
+///|
+/// Compare the files extracted from the archive with the keys recorded in the
+/// extension lock. Returns missing files first, then extra files, each sorted
+/// lexically.
+fn compare_archive_and_lock(
+  archive_files : Array[String],
+  lock_files : Array[String],
+) -> Array[ArchiveParityIssue] {
+  let sorted_archive = archive_files.copy()
+  sorted_archive.sort_by(compare_lexical)
+  let sorted_lock = lock_files.copy()
+  sorted_lock.sort_by(compare_lexical)
+  let issues : Array[ArchiveParityIssue] = []
+  for path in sorted_lock {
+    if !sorted_archive.contains(path) {
+      issues.push(MissingFromArchive(path))
+    }
+  }
+  for path in sorted_archive {
+    if !sorted_lock.contains(path) {
+      issues.push(ExtraInArchive(path))
+    }
+  }
+  issues
+}
+
+///|
+/// Extract every file member of `archive_bytes` into `dest_schemas_dir` and
+/// return the sorted repository-relative paths under `openspec/schemas/`.
+async fn extract_archive_files(
+  archive_bytes : Bytes,
+  dest_schemas_dir : String,
+) -> Array[String] raise ArchiveCheckError {
+  let archive = @zipc.Archive::from_bytes(archive_bytes) catch {
+    error => raise InvalidArchive("\{error}")
+  }
+  let entries = archive.to_array()
+  entries.sort_by((a, b) => compare_lexical(a.path(), b.path()))
+  let extracted : Array[String] = []
+  for entry in entries {
+    let raw_path = entry.path()
+    match entry.kind() {
+      @zipc.MemberKind::Dir => {
+        let trimmed = raw_path.trim_end(chars="/").to_owned()
+        if !trimmed.is_empty() {
+          ignore(archive_entry_to_repo_path(trimmed))
+        }
+      }
+      @zipc.MemberKind::File(file) => {
+        let repo_path = archive_entry_to_repo_path(raw_path)
+        let bytes = file.to_bytes() catch {
+          error => raise InvalidArchive("cannot extract \{raw_path}: \{error}")
+        }
+        let target = "\{dest_schemas_dir}/\{raw_path}"
+        if target.rev_split_once("/") is Some((parent, _)) {
+          let dir = parent.to_owned()
+          let dir_exists = @fs.exists(dir) catch {
+            error => raise InvalidArchive("cannot inspect \{dir}: \{error}")
+          }
+          if !dir_exists {
+            @fs.mkdir(dir, recursive=true) catch {
+              error => raise InvalidArchive("cannot create \{dir}: \{error}")
+            }
+          }
+        }
+        @fs.write_file(target, bytes) catch {
+          error => raise InvalidArchive("cannot write \{target}: \{error}")
+        }
+        extracted.push(repo_path)
+      }
+    }
+  }
+  extracted.sort_by(compare_lexical)
+  extracted
+}
+
+///|
+/// Format the output of a failed tool invocation into one concise detail text.
+fn command_failure_details(
+  code : Int32,
+  stdout : String,
+  stderr : String,
+) -> String {
+  let err = stderr.trim().to_owned()
+  let out = stdout.trim().to_owned()
+  let body = if !err.is_empty() { err } else { out }
+  if body.is_empty() {
+    "exit code \{code}"
+  } else {
+    "exit code \{code}: \{body}"
+  }
+}
+
+///|
+/// Verify that `archive_bytes` matches the `moonrockz-design` bundle of a tool
+/// runner: extract the archive, run `openspec install --schema moonrockz-design`
+/// and `openspec check --bundle` on the extracted copy, and require the
+/// extracted file set to match the lock keys.
+async fn verify_archive_parity(
+  archive_bytes : Bytes,
+  run_tool : async (Array[String]) -> (Int32, String, String),
+) -> Int32 raise ArchiveCheckError {
+  let tmp = @fs.tmpdir(prefix="mc-archive-check") catch {
+    error => raise InvalidArchive("cannot create temp dir: \{error}")
+  }
+  defer (
+    @async.protect_from_cancel(() => remove_tree(tmp) catch { _ => () }) catch {
+      _ => ()
+    }
+  )
+  let consumer = "\{tmp}/consumer"
+  let schemas_dir = "\{consumer}/openspec/schemas"
+  @fs.mkdir(schemas_dir, recursive=true) catch {
+    error => raise InvalidArchive("cannot create \{schemas_dir}: \{error}")
+  }
+  let archive_files = extract_archive_files(archive_bytes, schemas_dir)
+  let (install_code, install_out, install_err) = run_tool([
+    "openspec", "install", "--schema", "moonrockz-design", consumer,
+  ]) catch {
+    error => raise InstallRefused("\{error}")
+  }
+  if install_code != 0 {
+    raise InstallRefused(
+      command_failure_details(install_code, install_out, install_err),
+    )
+  }
+  let (check_code, check_out, check_err) = run_tool([
+    "openspec", "check", "--bundle", consumer,
+  ]) catch {
+    error => raise BundleCheckFailed("\{error}")
+  }
+  if check_code != 0 {
+    raise BundleCheckFailed(
+      command_failure_details(check_code, check_out, check_err),
+    )
+  }
+  let lock_path = "\{consumer}/openspec/extensions.lock.json"
+  let lock_text = @fs.read_file(lock_path).text() catch {
+    error => raise InvalidLock("cannot read \{lock_path}: \{error}")
+  }
+  let lock_files = parse_lock_files(
+    lock_text,
+    expected_extension="moonrockz-design",
+  )
+  let issues = compare_archive_and_lock(archive_files, lock_files)
+  if !issues.is_empty() {
+    raise ParityMismatch(issues)
+  }
+  archive_files.length()
+}
+
+///|
+/// Programs that must not exist on the `PATH` of the `factory converge` smoke
+/// check (design TEST-2).
+let converge_forbidden_programs : Array[String] = [
+  "moon", "moon.exe", "moonx", "moonx.exe", "mise", "mise.exe",
+]
+
+///|
+/// The name of the Git executable on `platform`.
+fn git_program_name(platform : @types.Platform) -> String {
+  if platform is Windows {
+    "git.exe"
+  } else {
+    "git"
+  }
+}
+
+///|
+/// Find the first folder in `path_value` that contains `program`, returning
+/// `(folder, full_path)`.
+fn find_program_in_path(
+  path_value : String,
+  platform : @types.Platform,
+  program : String,
+  exists : (String) -> Bool,
+) -> (String, String)? {
+  for folder in path_folders(path_value, platform) {
+    let full = "\{folder}/\{program}"
+    if exists(full) {
+      return Some((folder, full))
+    }
+  }
+  None
+}
+
+///|
+/// Copy `env`, remove every `PATH` variable in any letter case, set `PATH` to
+/// `folder` only, and set `GIT_ATTR_NOSYSTEM=1`.
+fn with_single_path(
+  env : Map[String, String],
+  folder : String,
+) -> Map[String, String] {
+  let out : Map[String, String] = Map([])
+  for k, v in env {
+    if k.to_upper() != "PATH" {
+      out[k] = v
+    }
+  }
+  out["PATH"] = folder
+  out["GIT_ATTR_NOSYSTEM"] = "1"
+  out
+}
+
+///|
+/// Failure of the `factory converge` smoke check.
+suberror ConvergeSmokeError {
+  ConvergeSmokeFailed(String)
+}
+
+///|
+fn ConvergeSmokeError::message(self : ConvergeSmokeError) -> String {
+  match self {
+    ConvergeSmokeFailed(msg) => msg
+  }
+}
+
+///|
+/// How to provide a Git-only folder on `PATH` for each platform.
+#derive(Eq, Debug)
+enum GitFolderPlan {
+  /// Windows: keep the existing Git directory so `git.exe` finds its DLLs.
+  UseExistingFolder(String)
+  /// POSIX: symlink only `git` into a fresh temporary bin directory.
+  SymlinkInto(dir~ : String, link~ : String, target~ : String)
+}
+
+///|
+/// Join a folder and program name with the separator of `platform`.
+fn join_program(
+  folder : String,
+  program : String,
+  platform : @types.Platform,
+) -> String {
+  let sep = if platform is Windows { "\\" } else { "/" }
+  if folder.has_suffix("/") || folder.has_suffix("\\") {
+    "\{folder}\{program}"
+  } else {
+    "\{folder}\{sep}\{program}"
+  }
+}
+
+///|
+/// Pure platform decision for building the Git-only `PATH` folder.
+fn plan_git_folder(
+  platform : @types.Platform,
+  tmp : String,
+  git_folder : String,
+  git_full_path : String,
+) -> GitFolderPlan {
+  match platform {
+    Windows => UseExistingFolder(git_folder)
+    Linux | MacOS => {
+      let dir = "\{tmp}/git-only-bin"
+      SymlinkInto(dir~, link="\{dir}/git", target=git_full_path)
+    }
+  }
+}
+
+///|
+/// Validate the single-line JSON output of `factory converge --json` for the
+/// in-budget smoke repository.
+fn validate_converge_json(
+  stdout : String,
+  expected_version : String,
+  expected_base : String,
+) -> Unit raise ConvergeSmokeError {
+  let line = stdout.trim_end(chars="\r\n").to_owned()
+  if line.is_empty() {
+    raise ConvergeSmokeFailed("expected JSON output, got empty stdout")
+  }
+  if line.contains("\n") || line.contains("\r") {
+    raise ConvergeSmokeFailed(
+      "expected single-line JSON output, got multiple lines",
+    )
+  }
+  let json = @json.parse(line) catch {
+    error => raise ConvergeSmokeFailed("malformed JSON: \{error}")
+  }
+  guard json
+    is {
+      "tool": String(tool),
+      "version": String(version),
+      "command": String(command),
+      "base": String(base),
+      "ok": True,
+      "commits": Number(commits, ..),
+      "requirement_lines": Number(req_lines, ..),
+      "delivery_lines": Number(deliv_lines, ..),
+      "commits_after_last_delivery": Number(commits_after, ..),
+      "requirement_lines_after_last_delivery": Number(req_after, ..),
+      "exceeded": Array(exceeded),
+      ..
+    } else {
+    raise ConvergeSmokeFailed("unexpected converge JSON shape: \{line}")
+  }
+  if tool != "mission-control-tools" {
+    raise ConvergeSmokeFailed("unexpected tool '\{tool}'")
+  }
+  if version != expected_version {
+    raise ConvergeSmokeFailed(
+      "expected version '\{expected_version}', got '\{version}'",
+    )
+  }
+  if command != "factory converge" {
+    raise ConvergeSmokeFailed("unexpected command '\{command}'")
+  }
+  if base != expected_base {
+    raise ConvergeSmokeFailed(
+      "expected base '\{expected_base}', got '\{base}'",
+    )
+  }
+  if commits != 2.0 ||
+    req_lines != 5.0 ||
+    deliv_lines != 2.0 ||
+    commits_after != 0.0 ||
+    req_after != 0.0 ||
+    !exceeded.is_empty() {
+    raise ConvergeSmokeFailed("unexpected converge JSON counts: \{line}")
+  }
+}
+
+///|
+/// Validate the single-line JSON output of `factory converge --json` when the
+/// line budget is exceeded (exit code 1).
+fn validate_converge_over_budget_json(
+  stdout : String,
+  expected_version : String,
+  expected_base : String,
+  expected_lines : Int32,
+  expected_budget : Int32,
+) -> Unit raise ConvergeSmokeError {
+  let line = stdout.trim_end(chars="\r\n").to_owned()
+  if line.is_empty() {
+    raise ConvergeSmokeFailed("expected JSON output, got empty stdout")
+  }
+  if line.contains("\n") || line.contains("\r") {
+    raise ConvergeSmokeFailed(
+      "expected single-line JSON output, got multiple lines",
+    )
+  }
+  let json = @json.parse(line) catch {
+    error => raise ConvergeSmokeFailed("malformed JSON: \{error}")
+  }
+  guard json
+    is {
+      "tool": String(tool),
+      "version": String(version),
+      "command": String(command),
+      "base": String(base),
+      "ok": False,
+      "requirement_lines_after_last_delivery": Number(req_after, ..),
+      "exceeded": [
+        {
+          "LineBudget": {
+            "lines": Number(exceeded_lines, ..),
+            "budget": Number(exceeded_budget, ..),
+            ..
+          },
+          ..
+        },
+      ],
+      ..
+    } else {
+    raise ConvergeSmokeFailed(
+      "unexpected over-budget converge JSON shape: \{line}",
+    )
+  }
+  if tool != "mission-control-tools" ||
+    version != expected_version ||
+    command != "factory converge" ||
+    base != expected_base {
+    raise ConvergeSmokeFailed(
+      "unexpected over-budget converge JSON metadata: \{line}",
+    )
+  }
+  if req_after != expected_lines.to_double() ||
+    exceeded_lines != expected_lines.to_double() ||
+    exceeded_budget != expected_budget.to_double() {
+    raise ConvergeSmokeFailed(
+      "unexpected over-budget converge JSON counts: \{line}",
+    )
+  }
+}
+
+///|
+/// Build the Git-only environment for the `factory converge` smoke check
+/// (design TEST-2). Returns the environment and the optional POSIX symlink path
+/// to remove before deleting the temporary folder tree.
+async fn prepare_converge_env(
+  env : Map[String, String],
+  tmp : String,
+  platform : @types.Platform,
+) -> (Map[String, String], String?) raise ConvergeSmokeError {
+  guard path_variable(env, windows=platform is Windows)
+    is Some((_, path_value)) else {
+    raise ConvergeSmokeFailed("The environment has no PATH variable")
+  }
+  let program = git_program_name(platform)
+  let mut found : (String, String)? = None
+  for folder in path_folders(path_value, platform) {
+    let full = join_program(folder, program, platform)
+    let exists = @fs.exists(full) catch { _ => false }
+    if exists {
+      found = Some((folder, full))
+      break
+    }
+  }
+  guard found is Some((git_folder, git_full_path)) else {
+    raise ConvergeSmokeFailed("Could not find \{program} in PATH")
+  }
+  let (single_folder, symlink_path) = match
+    plan_git_folder(platform, tmp, git_folder, git_full_path) {
+    UseExistingFolder(folder) => (folder, None)
+    SymlinkInto(dir~, link~, target~) => {
+      @fs.mkdir(dir, recursive=true) catch {
+        e => raise ConvergeSmokeFailed("mkdir \{dir}: \{e}")
+      }
+      @fs.symlink(target~, link) catch {
+        e => raise ConvergeSmokeFailed("symlink \{link}: \{e}")
+      }
+      (dir, Some(link))
+    }
+  }
+  let converge_env = with_single_path(env, single_folder)
+  for entry in path_folders(single_folder, platform) {
+    for forbidden in converge_forbidden_programs {
+      let exists = @fs.exists(join_program(entry, forbidden, platform)) catch {
+        _ => false
+      }
+      if exists {
+        raise ConvergeSmokeFailed(
+          "\{entry}/\{forbidden} is still on the PATH of factory converge",
+        )
+      }
+    }
+  }
+  let git_probe = join_program(single_folder, program, platform)
+  let (probe_code, _, probe_err) = collect_command(
+    git_probe,
+    ["--version"],
+    converge_env,
+  ) catch {
+    e => raise ConvergeSmokeFailed("git probe failed: \{e}")
+  }
+  if probe_code != 0 {
+    raise ConvergeSmokeFailed(
+      "\{git_probe} --version failed (\{probe_code}): \{probe_err.trim()}",
+    )
+  }
+  (converge_env, symlink_path)
+}
+
+///|
+/// Run a git helper command inside `run_factory_converge_smoke`, turning
+/// failures into `ConvergeSmokeError`.
+async fn converge_git(
+  args : Array[String],
+  env : Map[String, String],
+) -> Unit raise ConvergeSmokeError {
+  let (code, _, err) = collect_command("git", args, env) catch {
+    e => raise ConvergeSmokeFailed("git \{args.join(" ")}: \{e}")
+  }
+  if code != 0 {
+    raise ConvergeSmokeFailed(
+      "git \{args.join(" ")} exited with \{code}: \{err.trim()}",
+    )
+  }
+}
+
+///|
+/// Run the real-binary `factory converge` smoke check in a temporary Git
+/// repository with a Git-only PATH (no `moon`, `moonx`, or `mise`).
+async fn run_factory_converge_smoke(
+  abs_binary : String,
+  expected_version : String,
+  tmp : String,
+  env : Map[String, String],
+  platform : @types.Platform,
+) -> Unit raise ConvergeSmokeError {
+  let (converge_env, git_link) = prepare_converge_env(env, tmp, platform)
+  defer (match git_link {
+    Some(link) => @fs.remove(link) catch { _ => () }
+    None => ()
+  })
+  let repo = "\{tmp}/converge-repo"
+  converge_git(["init", "-b", "main", repo], converge_env)
+  converge_git(["-C", repo, "config", "user.name", "Smoke Test"], converge_env)
+  converge_git(
+    ["-C", repo, "config", "user.email", "smoke@example.org"],
+    converge_env,
+  )
+  @fs.write_file("\{repo}/README.md", "hello\n") catch {
+    e => raise ConvergeSmokeFailed("write README.md: \{e}")
+  }
+  converge_git(["-C", repo, "add", "README.md"], converge_env)
+  converge_git(["-C", repo, "commit", "-m", "chore: init"], converge_env)
+  converge_git(["-C", repo, "checkout", "-b", "topic"], converge_env)
+
+  // Commit 1: requirement files with a tasks.md file.
+  let change_dir = "\{repo}/openspec/changes/smoke-change"
+  @fs.mkdir(change_dir, recursive=true) catch {
+    e => raise ConvergeSmokeFailed("mkdir \{change_dir}: \{e}")
+  }
+  @fs.write_file(
+    "\{change_dir}/proposal.md",
+    "# Proposal\n\nSmoke test proposal.\n",
+  ) catch {
+    e => raise ConvergeSmokeFailed("write proposal.md: \{e}")
+  }
+  @fs.write_file(
+    "\{change_dir}/tasks.md",
+    "- [x] 1.1 Done\n- [ ] 1.2 Open\n",
+  ) catch {
+    e => raise ConvergeSmokeFailed("write tasks.md: \{e}")
+  }
+  converge_git(["-C", repo, "add", "openspec"], converge_env)
+  converge_git(
+    ["-C", repo, "commit", "-m", "docs: add smoke change"],
+    converge_env,
+  )
+
+  // Commit 2: delivery file resets the counts after the last delivery commit.
+  let src_dir = "\{repo}/src"
+  @fs.mkdir(src_dir, recursive=true) catch {
+    e => raise ConvergeSmokeFailed("mkdir \{src_dir}: \{e}")
+  }
+  @fs.write_file("\{src_dir}/app.mbt", "///|\nlet ok : Bool = true\n") catch {
+    e => raise ConvergeSmokeFailed("write app.mbt: \{e}")
+  }
+  converge_git(["-C", repo, "add", "src/app.mbt"], converge_env)
+  converge_git(
+    ["-C", repo, "commit", "-m", "feat: add delivery file"],
+    converge_env,
+  )
+
+  // Text form in budget: exit 0 and expected report lines.
+  let (text_code, text_out, text_err) = collect_command(
+    abs_binary,
+    ["factory", "converge", "--base", "main"],
+    converge_env,
+    cwd=repo,
+  ) catch {
+    e => raise ConvergeSmokeFailed("factory converge text failed: \{e}")
+  }
+  if text_code != 0 || !text_err.trim().is_empty() {
+    raise ConvergeSmokeFailed(
+      "factory converge text check failed (\{text_code}): \{text_err.trim()}",
+    )
+  }
+  for
+    expected_line in [
+      "factory converge: base main",
+      "commits: 2",
+      "requirement lines: 5",
+      "delivery lines: 2",
+      "commits after the last delivery commit: 0",
+      "requirement lines after the last delivery commit: 0",
+      "tasks of smoke-change: 1 ticked, 1 open",
+    ] {
+    if !text_out.contains(expected_line) {
+      raise ConvergeSmokeFailed(
+        "factory converge text output missing '\{expected_line}':\n\{text_out}",
+      )
+    }
+  }
+
+  // JSON form in budget: exit 0, single-line JSON with ok: true.
+  let (json_code, json_out, json_err) = collect_command(
+    abs_binary,
+    ["factory", "converge", "--base", "main", "--json"],
+    converge_env,
+    cwd=repo,
+  ) catch {
+    e => raise ConvergeSmokeFailed("factory converge --json failed: \{e}")
+  }
+  if json_code != 0 || !json_err.trim().is_empty() {
+    raise ConvergeSmokeFailed(
+      "factory converge --json check failed (\{json_code}): \{json_err.trim()}",
+    )
+  }
+  validate_converge_json(json_out, expected_version, "main")
+
+  // Commit 3: 3 requirement lines after last delivery trigger an exceeded line budget.
+  @fs.write_file(
+    "\{change_dir}/proposal.md",
+    "# Proposal\n\nSmoke test proposal.\nLine 4.\nLine 5.\nLine 6.\n",
+  ) catch {
+    e => raise ConvergeSmokeFailed("write proposal.md: \{e}")
+  }
+  converge_git(
+    ["-C", repo, "add", "openspec/changes/smoke-change/proposal.md"],
+    converge_env,
+  )
+  converge_git(
+    ["-C", repo, "commit", "-m", "docs: add more requirements"],
+    converge_env,
+  )
+  let (over_code, over_out, over_err) = collect_command(
+    abs_binary,
+    ["factory", "converge", "--base", "main", "--max-lines", "2"],
+    converge_env,
+    cwd=repo,
+  ) catch {
+    e => raise ConvergeSmokeFailed("factory converge over-budget text: \{e}")
+  }
+  if over_code != 1 {
+    raise ConvergeSmokeFailed(
+      "Expected factory converge --max-lines 2 to exit 1, got \{over_code}",
+    )
+  }
+  if !over_out.contains("factory converge: base main") ||
+    !over_out.contains("requirement lines after the last delivery commit: 3") {
+    raise ConvergeSmokeFailed("Unexpected over-budget stdout:\n\{over_out}")
+  }
+  if !over_err.contains("line budget exceeded") ||
+    !over_err.contains("budget 2") {
+    raise ConvergeSmokeFailed(
+      "Expected exceeded line budget message on stderr, got:\n\{over_err}",
+    )
+  }
+
+  // JSON form over budget (factory-commands/spec.md): exit 1 and single-line JSON with LineBudget.
+  let (over_json_code, over_json_out, over_json_err) = collect_command(
+    abs_binary,
+    ["factory", "converge", "--base", "main", "--max-lines", "2", "--json"],
+    converge_env,
+    cwd=repo,
+  ) catch {
+    e => raise ConvergeSmokeFailed("factory converge over-budget json: \{e}")
+  }
+  if over_json_code != 1 {
+    raise ConvergeSmokeFailed(
+      "Expected factory converge --max-lines 2 --json to exit 1, got \{over_json_code}",
+    )
+  }
+  if !over_json_err.trim().is_empty() {
+    raise ConvergeSmokeFailed(
+      "Expected empty stderr for --json over budget, got:\n\{over_json_err}",
+    )
+  }
+  validate_converge_over_budget_json(
+    over_json_out, expected_version, "main", 3, 2,
+  )
+
+  // Security check (adversarial F1): a decoy `git` / `git.exe` at the repo root
+  // (and on Windows a decoy `git.cmd` in an earlier PATH folder) must never run.
+  let marker = "\{tmp}/decoy-git-ran.txt"
+  let decoy_env = Map::from_iter(converge_env.iter())
+  match platform {
+    Windows => {
+      @fs.write_file("\{repo}/git.exe", "not-a-pe-executable") catch {
+        e => raise ConvergeSmokeFailed("write decoy git.exe: \{e}")
+      }
+      let decoy_bin = "\{tmp}/decoy-cmd-bin"
+      @fs.mkdir(decoy_bin, recursive=true) catch {
+        e => raise ConvergeSmokeFailed("mkdir decoy-cmd-bin: \{e}")
+      }
+      @fs.write_file(
+        "\{decoy_bin}/git.cmd",
+        "@echo decoy > \"\{marker}\"\r\n@exit /b 99\r\n",
+      ) catch {
+        e => raise ConvergeSmokeFailed("write decoy git.cmd: \{e}")
+      }
+      let existing_path = decoy_env.get("PATH").unwrap_or("")
+      decoy_env["PATH"] = "\{decoy_bin};\{existing_path}"
+    }
+    Linux | MacOS => {
+      let decoy_git = "\{repo}/git"
+      @fs.write_file(
+        decoy_git,
+        "#!/bin/sh\necho decoy > \"\{marker}\"\nexit 99\n",
+      ) catch {
+        e => raise ConvergeSmokeFailed("write decoy git: \{e}")
+      }
+      @fs.chmod(decoy_git, 0o755) catch {
+        e => raise ConvergeSmokeFailed("chmod decoy git: \{e}")
+      }
+    }
+  }
+  let (decoy_code, decoy_out, decoy_err) = collect_command(
+    abs_binary,
+    ["factory", "converge", "--base", "main", "--max-lines", "2", "--json"],
+    decoy_env,
+    cwd=repo,
+  ) catch {
+    e => raise ConvergeSmokeFailed("factory converge decoy check: \{e}")
+  }
+  let marker_exists = @fs.exists(marker) catch { _ => false }
+  if marker_exists {
+    raise ConvergeSmokeFailed("decoy git was executed during factory converge")
+  }
+  if decoy_code != 1 || !decoy_err.trim().is_empty() || decoy_out != over_json_out {
+    raise ConvergeSmokeFailed(
+      "factory converge output changed with decoy git (exit \{decoy_code}): \{decoy_err.trim()}\n\{decoy_out}",
+    )
+  }
+  println("✅ factory converge smoke check passed")
 }
 
 ///|
 async fn main {
-  let parsed = match parse_smoke_args(@env.args()[1:]) {
-    Some(p) => p
+  let command = match parse_smoke_args(@env.args()[1:]) {
+    Some(cmd) => cmd
     None => {
       eprintln(usage)
       ExitCode::Usage.exit()
@@ -217,126 +1144,289 @@ async fn main {
     TreeHost::of_machine() is WindowsHost,
   )
 
-  // 1. Version and openspec bundle checks
-  let ver_out = must_run(parsed.binary, ["version"], env).trim().to_owned()
-  println(ver_out)
-  let expected_line = "mission-control-tools \{parsed.expected_version}"
-  if ver_out != expected_line {
-    eprintln("Expected '\{expected_line}', got '\{ver_out}'")
-    ExitCode::Failure.exit()
-    return
-  }
-  ignore(
-    must_run(
-      parsed.binary,
-      ["openspec", "check", "--bundle", "tests/openspec-ext-fixtures"],
-      env,
-    ),
-  )
-  ignore(
-    must_run(
-      parsed.binary,
-      ["openspec", "check", "--json", "tests/openspec-ext-fixtures"],
-      env,
-    ),
-  )
+  match command {
+    CheckArchive(binary~, archive~) => {
+      let abs_binary = @fs.realpath(binary) catch {
+        error => {
+          eprintln("❌ Cannot resolve binary '\{binary}': \{error}")
+          ExitCode::Failure.exit()
+          return
+        }
+      }
+      let abs_archive = @fs.realpath(archive) catch {
+        error => {
+          eprintln("❌ Cannot resolve archive '\{archive}': \{error}")
+          ExitCode::Failure.exit()
+          return
+        }
+      }
+      let archive_bytes = @fs.read_file(abs_archive).binary() catch {
+        error => {
+          eprintln("❌ Cannot read archive '\{abs_archive}': \{error}")
+          ExitCode::Failure.exit()
+          return
+        }
+      }
+      let bare_env = env_without_moon(env, @async.platform)
+      let count = verify_archive_parity(archive_bytes, args => {
+        collect_command(abs_binary, args, bare_env)
+      }) catch {
+        error => {
+          eprintln("❌ \{error.message()}")
+          ExitCode::Failure.exit()
+          return
+        }
+      }
+      println("✅ Archive matches moonrockz-design bundle (\{count} files)")
+      return
+    }
+    FullSmoke(binary~, expected_version~) => {
+      let abs_binary = @fs.realpath(binary) catch {
+        error => {
+          eprintln("❌ Cannot resolve binary '\{binary}': \{error}")
+          ExitCode::Failure.exit()
+          return
+        }
+      }
 
-  // 2. Real-binary factory write, brief, sync, and fresh-clone adoption round-trip
-  let remote_bare = "\{tmp}/remote.git"
-  let repo_a = "\{tmp}/repo-a"
-  let repo_b = "\{tmp}/repo-b"
-  ignore(must_run("git", ["init", "--bare", "-b", "main", remote_bare], env))
-  ignore(must_run("git", ["init", "-b", "main", repo_a], env))
-  ignore(
-    must_run("git", ["-C", repo_a, "config", "user.name", "Smoke Test"], env),
-  )
-  ignore(
-    must_run(
-      "git",
-      ["-C", repo_a, "config", "user.email", "smoke@example.org"],
-      env,
-    ),
-  )
-  @fs.write_file("\{repo_a}/README.md", "hello\n")
-  ignore(must_run("git", ["-C", repo_a, "add", "README.md"], env))
-  ignore(must_run("git", ["-C", repo_a, "commit", "-m", "chore: init"], env))
-  ignore(
-    must_run("git", ["-C", repo_a, "remote", "add", "origin", remote_bare], env),
-  )
-  ignore(must_run("git", ["-C", repo_a, "push", "-u", "origin", "main"], env))
+      // 1. Version and openspec bundle checks
+      let ver_out = must_run(abs_binary, ["version"], env).trim().to_owned()
+      println(ver_out)
+      let expected_line = "mission-control-tools \{expected_version}"
+      if ver_out != expected_line {
+        eprintln("Expected '\{expected_line}', got '\{ver_out}'")
+        ExitCode::Failure.exit()
+        return
+      }
+      ignore(
+        must_run(
+          abs_binary,
+          ["openspec", "check", "--bundle", "tests/openspec-ext-fixtures"],
+          env,
+        ),
+      )
+      ignore(
+        must_run(
+          abs_binary,
+          ["openspec", "check", "--json", "tests/openspec-ext-fixtures"],
+          env,
+        ),
+      )
 
-  ignore(
-    must_run(
-      parsed.binary,
-      [
-        "factory", "open", "smoke-change", "--repo", repo_a, "--require-check", "lint",
-      ],
-      env,
-    ),
-  )
-  ignore(
-    must_run(
-      parsed.binary,
-      [
-        "factory", "record-evidence", "smoke-change", "--repo", repo_a, "--evidence-id",
-        "ev-1", "--check", "lint", "--kind", "structural", "--revision", "rev1",
-        "--outcome", "passed",
-      ],
-      env,
-    ),
-  )
-  let brief_a = must_run(
-    parsed.binary,
-    ["factory", "brief", "smoke-change", "--repo", repo_a, "--json"],
-    env,
-  )
-  if !brief_a.contains("\"change_id\":\"smoke-change\"") ||
-    !brief_a.contains("Fresh") {
-    eprintln("Unexpected repo-a brief: \{brief_a}")
-    ExitCode::Failure.exit()
-    return
+      // 2. The bundles in a new Git repository, with no MoonBit command on the path
+      let platform = @async.platform
+      let bare_env = env_without_moon(env, platform)
+      ignore(must_run("git", ["--version"], bare_env))
+      guard path_variable(bare_env, windows=platform is Windows)
+        is Some((_, bare_path)) else {
+        eprintln("The environment has no PATH variable")
+        ExitCode::Failure.exit()
+        return
+      }
+      for entry in path_folders(bare_path, platform) {
+        for program in moon_programs {
+          if @fs.exists("\{entry}/\{program}") {
+            eprintln(
+              "\{entry}/\{program} is still on the path of the bundle checks",
+            )
+            ExitCode::Failure.exit()
+            return
+          }
+        }
+      }
+      let consumer = "\{tmp}/consumer"
+      ignore(must_run("git", ["init", "-b", "main", consumer], bare_env))
+      for
+        args in [
+          ["openspec", "install", "--schema", "moonrockz-design", consumer],
+          ["openspec", "check", "--bundle", consumer],
+          ["factory", "install", "--agents", "all", "--repo", consumer],
+          ["factory", "check", "--bundle", "--repo", consumer],
+        ] {
+        println(must_run(abs_binary, args, bare_env).trim())
+      }
+      let consumer_subset = "\{tmp}/consumer-claude-codex"
+      ignore(must_run("git", ["init", "-b", "main", consumer_subset], bare_env))
+      println(
+        must_run(
+          abs_binary,
+          [
+            "factory", "install", "--agents", "claude,codex", "--repo", consumer_subset,
+          ],
+          bare_env,
+        ).trim(),
+      )
+      for
+        rel in [
+          ".agents/skills/mission-control/SKILL.md",
+          ".claude/skills/mission-control/SKILL.md",
+        ] {
+        if !@fs.exists("\{consumer_subset}/\{rel}") {
+          eprintln(
+            "Expected \{rel} after factory install --agents claude,codex",
+          )
+          ExitCode::Failure.exit()
+          return
+        }
+      }
+      if @fs.exists("\{consumer_subset}/.cursor/skills/mission-control/SKILL.md") {
+        eprintln(
+          "Unexpected .cursor wrapper after factory install --agents claude,codex",
+        )
+        ExitCode::Failure.exit()
+        return
+      }
+      println(
+        must_run(
+          abs_binary,
+          ["factory", "check", "--bundle", "--repo", consumer_subset],
+          bare_env,
+        ).trim(),
+      )
+
+      // 3. Real-binary factory write, brief, sync, and fresh-clone adoption round-trip
+      let remote_bare = "\{tmp}/remote.git"
+      let repo_a = "\{tmp}/repo-a"
+      let repo_b = "\{tmp}/repo-b"
+      ignore(
+        must_run("git", ["init", "--bare", "-b", "main", remote_bare], env),
+      )
+      ignore(must_run("git", ["init", "-b", "main", repo_a], env))
+      ignore(
+        must_run(
+          "git",
+          ["-C", repo_a, "config", "user.name", "Smoke Test"],
+          env,
+        ),
+      )
+      ignore(
+        must_run(
+          "git",
+          ["-C", repo_a, "config", "user.email", "smoke@example.org"],
+          env,
+        ),
+      )
+      @fs.write_file("\{repo_a}/README.md", "hello\n")
+      ignore(must_run("git", ["-C", repo_a, "add", "README.md"], env))
+      ignore(
+        must_run("git", ["-C", repo_a, "commit", "-m", "chore: init"], env),
+      )
+      ignore(
+        must_run(
+          "git",
+          ["-C", repo_a, "remote", "add", "origin", remote_bare],
+          env,
+        ),
+      )
+      ignore(
+        must_run("git", ["-C", repo_a, "push", "-u", "origin", "main"], env),
+      )
+
+      ignore(
+        must_run(
+          abs_binary,
+          [
+            "factory", "open", "smoke-change", "--repo", repo_a,
+            "--require-check", "lint",
+          ],
+          env,
+        ),
+      )
+      ignore(
+        must_run(
+          abs_binary,
+          [
+            "factory", "record-evidence", "smoke-change", "--repo", repo_a,
+            "--evidence-id", "ev-1", "--check", "lint", "--kind", "structural",
+            "--revision", "rev1", "--outcome", "passed",
+          ],
+          env,
+        ),
+      )
+      let brief_a = must_run(
+        abs_binary,
+        ["factory", "brief", "smoke-change", "--repo", repo_a, "--json"],
+        env,
+      )
+      if !brief_a.contains("\"change_id\":\"smoke-change\"") ||
+        !brief_a.contains("Fresh") {
+        eprintln("Unexpected repo-a brief: \{brief_a}")
+        ExitCode::Failure.exit()
+        return
+      }
+      ignore(
+        must_run(abs_binary, ["factory", "sync", "--repo", repo_a], env),
+      )
+      ignore(
+        must_run(
+          "git",
+          ["clone", "--single-branch", "-b", "main", remote_bare, repo_b],
+          env,
+        ),
+      )
+      let sync_b = must_run(
+        abs_binary,
+        ["factory", "sync", "--repo", repo_b],
+        env,
+      )
+      if !sync_b.contains("adopted") {
+        eprintln("Expected repo-b sync to adopt remote ledger, got: \{sync_b}")
+        ExitCode::Failure.exit()
+        return
+      }
+      let brief_b = must_run(
+        abs_binary,
+        ["factory", "brief", "smoke-change", "--repo", repo_b, "--json"],
+        env,
+      )
+      if !brief_b.contains("\"change_id\":\"smoke-change\"") ||
+        !brief_b.contains("ev-1") ||
+        !brief_b.contains("Fresh") ||
+        !brief_b.contains("Ready") {
+        eprintln("Unexpected repo-b brief: \{brief_b}")
+        ExitCode::Failure.exit()
+        return
+      }
+
+      // 4. Real-binary factory converge round-trip with a Git-only PATH
+      run_factory_converge_smoke(
+        abs_binary, expected_version, tmp, env, platform,
+      ) catch {
+        error => {
+          eprintln("❌ \{error.message()}")
+          ExitCode::Failure.exit()
+          return
+        }
+      }
+      println("✅ tools binary smoke check passed")
+    }
   }
-  ignore(must_run(parsed.binary, ["factory", "sync", "--repo", repo_a], env))
-  ignore(
-    must_run(
-      "git",
-      ["clone", "--single-branch", "-b", "main", remote_bare, repo_b],
-      env,
-    ),
-  )
-  let sync_b = must_run(
-    parsed.binary,
-    ["factory", "sync", "--repo", repo_b],
-    env,
-  )
-  if !sync_b.contains("adopted") {
-    eprintln("Expected repo-b sync to adopt remote ledger, got: \{sync_b}")
-    ExitCode::Failure.exit()
-    return
-  }
-  let brief_b = must_run(
-    parsed.binary,
-    ["factory", "brief", "smoke-change", "--repo", repo_b, "--json"],
-    env,
-  )
-  if !brief_b.contains("\"change_id\":\"smoke-change\"") ||
-    !brief_b.contains("ev-1") ||
-    !brief_b.contains("Fresh") ||
-    !brief_b.contains("Ready") {
-    eprintln("Unexpected repo-b brief: \{brief_b}")
-    ExitCode::Failure.exit()
-    return
-  }
-  println("✅ tools binary smoke check passed")
 }
 
 ///|
-test "parse_smoke_args requires binary path and expected version" {
+test "parse_smoke_args supports full smoke and check-archive modes" {
   assert_true(parse_smoke_args([]) is None)
   assert_true(parse_smoke_args(["bin"]) is None)
   assert_true(parse_smoke_args(["", "0.1.4"]) is None)
-  assert_true(
-    parse_smoke_args(["smoke/mission-control-tools", "0.1.4"]) is Some(_),
+  assert_true(parse_smoke_args(["check-archive", "bin"]) is None)
+  assert_true(parse_smoke_args(["check-archive", "", "a.zip"]) is None)
+  assert_eq(
+    parse_smoke_args(["smoke/mission-control-tools", "0.1.4"]),
+    Some(
+      FullSmoke(binary="smoke/mission-control-tools", expected_version="0.1.4"),
+    ),
+  )
+  assert_eq(
+    parse_smoke_args([
+      "check-archive", "smoke/mission-control-tools",
+      "dist-tools/moonrockz-design.zip",
+    ]),
+    Some(
+      CheckArchive(
+        binary="smoke/mission-control-tools",
+        archive="dist-tools/moonrockz-design.zip",
+      ),
+    ),
   )
 }
 
@@ -357,5 +1447,439 @@ test "isolated_git_env strips local Git vars and pins empty global config" {
   assert_eq(env.get("GIT_DIR"), None)
   assert_eq(env.get("git_index_file"), None)
   assert_eq(env.get("GIT_CONFIG_NOSYSTEM"), Some("1"))
+  assert_eq(env.get("GIT_ATTR_NOSYSTEM"), Some("1"))
   assert_eq(env.get("GIT_CONFIG_GLOBAL"), Some("/tmp/empty.gitconfig"))
+}
+
+///|
+test "archive_entry_to_repo_path accepts valid entries and rejects unsafe ones" {
+  assert_eq(
+    try Ok(archive_entry_to_repo_path("moonrockz-design/LICENSE")) catch {
+      e => Err(e)
+    },
+    Ok("openspec/schemas/moonrockz-design/LICENSE"),
+  )
+  assert_eq(
+    try
+      Ok(archive_entry_to_repo_path("moonrockz-design/templates/design.md"))
+    catch {
+      e => Err(e)
+    },
+    Ok("openspec/schemas/moonrockz-design/templates/design.md"),
+  )
+  for
+    bad in [
+      "", "/abs/file", "dir/", "../escape", "a/../b", "a/./b", "a//b", "a\\b",
+      "C:file",
+    ] {
+    let result : Result[String, ArchiveCheckError] = try
+      Ok(archive_entry_to_repo_path(bad))
+    catch {
+      e => Err(e)
+    }
+    assert_true(result is Err(_))
+  }
+}
+
+///|
+test "compare_archive_and_lock detects matching, missing, and extra files" {
+  let lock_files = [
+    "openspec/schemas/moonrockz-design/LICENSE",
+    "openspec/schemas/moonrockz-design/NOTICE",
+    "openspec/schemas/moonrockz-design/schema.yaml",
+    "openspec/schemas/moonrockz-design/templates/design.md",
+  ]
+  assert_eq(compare_archive_and_lock(lock_files, lock_files), [])
+  let missing = [
+    "openspec/schemas/moonrockz-design/LICENSE",
+    "openspec/schemas/moonrockz-design/NOTICE",
+    "openspec/schemas/moonrockz-design/schema.yaml",
+  ]
+  assert_eq(compare_archive_and_lock(missing, lock_files), [
+    MissingFromArchive("openspec/schemas/moonrockz-design/templates/design.md"),
+  ])
+  let extra = lock_files.copy()
+  extra.push("openspec/schemas/moonrockz-design/extra.md")
+  assert_eq(compare_archive_and_lock(extra, lock_files), [
+    ExtraInArchive("openspec/schemas/moonrockz-design/extra.md"),
+  ])
+}
+
+///|
+test "parse_lock_files validates extension and extracts sorted file keys" {
+  let lock =
+    #|{
+    #|  "format": 2,
+    #|  "extension": "moonrockz-design",
+    #|  "tool": "moonrockz/mission-control-tools",
+    #|  "version": "0.2.0",
+    #|  "files": {
+    #|    "openspec/schemas/moonrockz-design/schema.yaml": "aaa",
+    #|    "openspec/schemas/moonrockz-design/LICENSE": "bbb"
+    #|  }
+    #|}
+  assert_eq(
+    try
+      Ok(parse_lock_files(lock, expected_extension="moonrockz-design"))
+    catch {
+      e => Err(e)
+    },
+    Ok([
+      "openspec/schemas/moonrockz-design/LICENSE",
+      "openspec/schemas/moonrockz-design/schema.yaml",
+    ]),
+  )
+  let wrong_ext : Result[Array[String], ArchiveCheckError] = try
+    Ok(parse_lock_files(lock, expected_extension="html-design"))
+  catch {
+    e => Err(e)
+  }
+  assert_true(wrong_ext is Err(_))
+  let bad_json : Result[Array[String], ArchiveCheckError] = try
+    Ok(parse_lock_files("{bad", expected_extension="moonrockz-design"))
+  catch {
+    e => Err(e)
+  }
+  assert_true(bad_json is Err(_))
+}
+
+///|
+/// Build a zip archive in memory from `(entry_path, content)` pairs for tests.
+fn make_test_zip(entries : Array[(String, String)]) -> Bytes raise {
+  let mut archive = @zipc.Archive::empty()
+  for item in entries {
+    let (path, content) = item
+    let bytes = Bytes::from_array(
+      content.iter().map(c => c.to_int().to_byte()).collect(),
+    )
+    archive = archive.add(
+      @zipc.Member::make(
+        path,
+        @zipc.MemberKind::File(@zipc.File::deflate_from_bytes(bytes)),
+        mode=0o644,
+      ),
+    )
+  }
+  archive.to_bytes()
+}
+
+///|
+/// Simulated `openspec install` / `openspec check --bundle` runner for
+/// deterministic archive-parity tests.
+async fn fake_bundle_runner(
+  bundle : Array[(String, String)],
+  args : Array[String],
+) -> (Int32, String, String) {
+  match args {
+    ["openspec", "install", "--schema", "moonrockz-design", root] => {
+      for item in bundle {
+        let (rel, expected) = item
+        let full = "\{root}/openspec/schemas/\{rel}"
+        if @fs.exists(full) {
+          let actual = @fs.read_file(full).text() catch { _ => "" }
+          if actual != expected {
+            return (
+              1,
+              "",
+              "openspec-ext: Local file exists at openspec/schemas/\{rel} and differs from the bundled extension",
+            )
+          }
+        } else {
+          if full.rev_split_once("/") is Some((parent, _)) {
+            @fs.mkdir(parent.to_owned(), recursive=true) catch {
+              _ => ()
+            }
+          }
+          @fs.write_file(full, expected) catch {
+            _ => return (1, "", "cannot write \{full}")
+          }
+        }
+      }
+      let files : Map[String, Json] = Map([])
+      for item in bundle {
+        files["openspec/schemas/\{item.0}"] = Json("stub-digest")
+      }
+      let lock : Json = {
+        "format": 2,
+        "extension": "moonrockz-design",
+        "tool": "moonrockz/mission-control-tools",
+        "version": "0.2.0",
+        "files": Json::object(files),
+      }
+      @fs.write_file("\{root}/openspec/extensions.lock.json", lock.stringify()) catch {
+        _ => return (1, "", "cannot write lock")
+      }
+      (0, "moonrockz-design: OK", "")
+    }
+    ["openspec", "check", "--bundle", _root] =>
+      (0, "moonrockz-design snapshot: OK", "")
+    _ => (2, "", "unexpected args")
+  }
+}
+
+///|
+async test "verify_archive_parity passes on matching archive and fails on missing, extra, or changed file" {
+  let bundle = [
+    ("moonrockz-design/LICENSE", "Apache-2.0\n"),
+    ("moonrockz-design/NOTICE", "Mission Control\n"),
+    ("moonrockz-design/schema.yaml", "name: moonrockz-design\n"),
+    ("moonrockz-design/templates/design.md", "# Design\n"),
+  ]
+  let run = async fn(args : Array[String]) -> (Int32, String, String) {
+    fake_bundle_runner(bundle, args)
+  }
+
+  // 1. Valid archive matching the binary bundle passes.
+  let valid_zip = make_test_zip(bundle)
+  assert_eq(verify_archive_parity(valid_zip, run), 4)
+
+  // 2. Missing file in archive fails and names the missing file.
+  let missing_zip = make_test_zip([
+    ("moonrockz-design/LICENSE", "Apache-2.0\n"),
+    ("moonrockz-design/NOTICE", "Mission Control\n"),
+    ("moonrockz-design/schema.yaml", "name: moonrockz-design\n"),
+  ])
+  let missing_res : Result[Int32, ArchiveCheckError] = try
+    Ok(verify_archive_parity(missing_zip, run))
+  catch {
+    e => Err(e)
+  }
+  assert_eq(
+    missing_res,
+    Err(
+      ParityMismatch([
+        MissingFromArchive("openspec/schemas/moonrockz-design/templates/design.md"),
+      ]),
+    ),
+  )
+
+  // 3. Extra file in archive fails and names the extra file.
+  let extra_entries = bundle.copy()
+  extra_entries.push(("moonrockz-design/extra.md", "extra\n"))
+  let extra_zip = make_test_zip(extra_entries)
+  let extra_res : Result[Int32, ArchiveCheckError] = try
+    Ok(verify_archive_parity(extra_zip, run))
+  catch {
+    e => Err(e)
+  }
+  assert_eq(
+    extra_res,
+    Err(
+      ParityMismatch([
+        ExtraInArchive("openspec/schemas/moonrockz-design/extra.md"),
+      ]),
+    ),
+  )
+
+  // 4. Changed byte in an archive file causes install refusal and fails.
+  let changed_zip = make_test_zip([
+    ("moonrockz-design/LICENSE", "Apache-2.0\n"),
+    ("moonrockz-design/NOTICE", "Mission Control\n"),
+    ("moonrockz-design/schema.yaml", "name: tampered\n"),
+    ("moonrockz-design/templates/design.md", "# Design\n"),
+  ])
+  let changed_res : Result[Int32, ArchiveCheckError] = try
+    Ok(verify_archive_parity(changed_zip, run))
+  catch {
+    e => Err(e)
+  }
+  match changed_res {
+    Err(InstallRefused(details)) =>
+      assert_true(
+        details.contains("openspec/schemas/moonrockz-design/schema.yaml"),
+      )
+    Err(other) => fail("Expected InstallRefused, got: \{other.message()}")
+    Ok(count) => fail("Expected InstallRefused, got Ok(\{count})")
+  }
+
+  // 5. A bundle check failure after install fails the parity check.
+  let failing_check_run = async fn(
+    args : Array[String],
+  ) -> (Int32, String, String) {
+    match args {
+      ["openspec", "check", "--bundle", _] =>
+        (1, "", "openspec-ext: Extension drift: schema.yaml")
+      _ => fake_bundle_runner(bundle, args)
+    }
+  }
+  let check_res : Result[Int32, ArchiveCheckError] = try
+    Ok(verify_archive_parity(valid_zip, failing_check_run))
+  catch {
+    e => Err(e)
+  }
+  match check_res {
+    Err(BundleCheckFailed(details)) =>
+      assert_true(details.contains("Extension drift: schema.yaml"))
+    Err(other) => fail("Expected BundleCheckFailed, got: \{other.message()}")
+    Ok(count) => fail("Expected BundleCheckFailed, got Ok(\{count})")
+  }
+}
+
+///|
+test "with_single_path replaces PATH in any case and sets GIT_ATTR_NOSYSTEM" {
+  let win_env : Map[String, String] = Map([
+    ("Path", "C:\\Users\\u\\.moon\\bin;C:\\Program Files\\Git\\cmd"),
+    ("PATH", "C:\\other"),
+    ("SYSTEMROOT", "C:\\Windows"),
+  ])
+  let out = with_single_path(win_env, "C:\\Program Files\\Git\\cmd")
+  assert_eq(out.get("Path"), None)
+  assert_eq(out.get("PATH"), Some("C:\\Program Files\\Git\\cmd"))
+  assert_eq(out.get("SYSTEMROOT"), Some("C:\\Windows"))
+  assert_eq(out.get("GIT_ATTR_NOSYSTEM"), Some("1"))
+}
+
+///|
+test "find_program_in_path finds git across POSIX and Windows PATHs" {
+  assert_eq(
+    find_program_in_path(
+      "/usr/local/bin:/usr/bin",
+      Linux,
+      git_program_name(Linux),
+      p => p == "/usr/bin/git",
+    ),
+    Some(("/usr/bin", "/usr/bin/git")),
+  )
+  assert_eq(
+    find_program_in_path(
+      "\"C:\\Windows\";\"C:\\Program Files\\Git\\cmd\"",
+      Windows,
+      git_program_name(Windows),
+      p => p == "C:\\Program Files\\Git\\cmd/git.exe",
+    ),
+    Some(("C:\\Program Files\\Git\\cmd", "C:\\Program Files\\Git\\cmd/git.exe")),
+  )
+}
+
+///|
+test "plan_git_folder picks platform-appropriate strategy" {
+  assert_eq(
+    plan_git_folder(Windows, "C:\\tmp", "C:\\Program Files\\Git\\cmd", "C:\\Program Files\\Git\\cmd\\git.exe"),
+    UseExistingFolder("C:\\Program Files\\Git\\cmd"),
+  )
+  assert_eq(
+    plan_git_folder(Linux, "/tmp/t", "/usr/bin", "/usr/bin/git"),
+    SymlinkInto(
+      dir="/tmp/t/git-only-bin",
+      link="/tmp/t/git-only-bin/git",
+      target="/usr/bin/git",
+    ),
+  )
+  assert_eq(
+    plan_git_folder(MacOS, "/tmp/t", "/opt/homebrew/bin", "/opt/homebrew/bin/git"),
+    SymlinkInto(
+      dir="/tmp/t/git-only-bin",
+      link="/tmp/t/git-only-bin/git",
+      target="/opt/homebrew/bin/git",
+    ),
+  )
+}
+
+///|
+fn check_converge_json_ok(
+  stdout : String,
+  expected_version : String,
+  expected_base : String,
+) -> Bool {
+  try {
+    validate_converge_json(stdout, expected_version, expected_base)
+    true
+  } catch {
+    _ => false
+  }
+}
+
+///|
+fn check_over_budget_json_ok(
+  stdout : String,
+  expected_version : String,
+  expected_base : String,
+  lines : Int32,
+  budget : Int32,
+) -> Bool {
+  try {
+    validate_converge_over_budget_json(
+      stdout, expected_version, expected_base, lines, budget,
+    )
+    true
+  } catch {
+    _ => false
+  }
+}
+
+///|
+test "validate_converge_json accepts valid single-line JSON and rejects bad output" {
+  let valid = "{\"tool\":\"mission-control-tools\",\"version\":\"0.2.0\",\"command\":\"factory converge\",\"base\":\"main\",\"ok\":true,\"commits\":2,\"requirement_lines\":5,\"delivery_lines\":2,\"commits_after_last_delivery\":0,\"requirement_lines_after_last_delivery\":0,\"tasks\":[],\"budgets\":{\"lines\":2000,\"commits\":5},\"exceeded\":[]}\n"
+  assert_true(check_converge_json_ok(valid, "0.2.0", "main"))
+  assert_false(check_converge_json_ok(valid + "extra\n", "0.2.0", "main"))
+  assert_false(check_converge_json_ok(valid, "0.9.9", "main"))
+  assert_false(check_converge_json_ok("{not json", "0.2.0", "main"))
+}
+
+///|
+test "validate_converge_over_budget_json checks exit-1 LineBudget JSON shape" {
+  let valid = "{\"tool\":\"mission-control-tools\",\"version\":\"0.2.0\",\"command\":\"factory converge\",\"base\":\"main\",\"ok\":false,\"commits\":3,\"requirement_lines\":8,\"delivery_lines\":2,\"commits_after_last_delivery\":1,\"requirement_lines_after_last_delivery\":3,\"tasks\":[],\"budgets\":{\"lines\":2,\"commits\":5},\"exceeded\":[{\"LineBudget\":{\"lines\":3,\"budget\":2}}]}\n"
+  assert_true(check_over_budget_json_ok(valid, "0.2.0", "main", 3, 2))
+  assert_false(check_over_budget_json_ok(valid, "0.2.0", "main", 5, 2))
+  assert_false(check_over_budget_json_ok(valid + "extra\n", "0.2.0", "main", 3, 2))
+  assert_false(check_over_budget_json_ok("{not json", "0.2.0", "main", 3, 2))
+}
+
+///|
+test "path_variable finds PATH, and Path only on Windows" {
+  let env : Map[String, String] = Map([("Path", "C:\\Windows"), ("HOME", "/h")])
+  assert_eq(path_variable(env, windows=true), Some(("Path", "C:\\Windows")))
+  assert_eq(path_variable(env, windows=false), None)
+  let posix : Map[String, String] = Map([("PATH", "/usr/bin")])
+  assert_eq(path_variable(posix, windows=false), Some(("PATH", "/usr/bin")))
+}
+
+///|
+test "path_without_moon removes the MoonBit directories and keeps the order" {
+  let moon_dirs = ["/home/u/.moon/bin", "C:\\Users\\u\\.moon\\bin"]
+  let has_moon = (entry : String) => moon_dirs.contains(entry)
+  assert_eq(
+    path_without_moon(
+      "/usr/local/bin:/home/u/.moon/bin:/usr/bin:/bin",
+      platform=Linux,
+      has_moon~,
+    ),
+    "/usr/local/bin:/usr/bin:/bin",
+  )
+  // macOS uses the same separator as Linux.
+  assert_eq(
+    path_without_moon(
+      "/opt/homebrew/bin:/home/u/.moon/bin",
+      platform=MacOS,
+      has_moon~,
+    ),
+    "/opt/homebrew/bin",
+  )
+  // Empty POSIX entries (working directory) and relative entries are excluded.
+  assert_eq(
+    path_without_moon(
+      ":/usr/local/bin::./local:/home/u/.moon/bin:/usr/bin:",
+      platform=Linux,
+      has_moon~,
+    ),
+    "/usr/local/bin:/usr/bin",
+  )
+  // On Windows `:` is part of a drive name, so only `;` separates the directories.
+  assert_eq(
+    path_without_moon(
+      "C:\\Windows;C:\\Users\\u\\.moon\\bin;C:\\Program Files\\Git\\cmd",
+      platform=Windows,
+      has_moon~,
+    ),
+    "C:\\Windows;C:\\Program Files\\Git\\cmd",
+  )
+  // Quoted Windows directories are unquoted before matching and excluding MoonBit.
+  assert_eq(
+    path_without_moon(
+      "\"C:\\Windows\";\"C:\\Users\\u\\.moon\\bin\";\"C:\\Program Files\\Git\\cmd\"",
+      platform=Windows,
+      has_moon~,
+    ),
+    "C:\\Windows;C:\\Program Files\\Git\\cmd",
+  )
 }

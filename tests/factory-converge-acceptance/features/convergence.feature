@@ -148,3 +148,53 @@ Feature: Delivery convergence of a branch
     Given the arguments "--base"
     When the arguments are parsed
     Then the check gives a usage error
+
+  Scenario: Option two times
+    Given the arguments "--base main --base topic"
+    When the arguments are parsed
+    Then the check gives a usage error
+
+  Scenario: JSON report in budget
+    Given the arguments "--json"
+    And commit "a" adds 500 lines to "openspec/changes/add-widget/proposal.md"
+    When the branch is measured
+    Then the check names no budget
+    And the JSON report is one line that contains:
+      """
+      "ok":true
+      "exceeded":[]
+      """
+
+  Scenario: JSON report over the line budget
+    Given the arguments "--json"
+    And commit "a" adds 3698 lines to "openspec/changes/add-widget/proposal.md"
+    When the branch is measured
+    Then the JSON report is one line that contains:
+      """
+      "ok":false
+      "exceeded":[{"LineBudget":{"lines":3698,"budget":2000}}]
+      """
+
+  Scenario: JSON report over the commit budget
+    Given the arguments "--json"
+    And commit "a" adds 10 lines to "openspec/changes/add-widget/proposal.md"
+    And commit "b" adds 10 lines to "openspec/changes/add-widget/design.md"
+    And commit "c" adds 10 lines to "openspec/changes/add-widget/tasks.md"
+    And commit "d" adds 10 lines to "openspec/changes/add-widget/design.md"
+    And commit "e" adds 10 lines to "openspec/changes/add-widget/design.md"
+    And commit "f" adds 10 lines to "openspec/changes/add-widget/design.md"
+    When the branch is measured
+    Then the JSON report is one line that contains:
+      """
+      "ok":false
+      "exceeded":[{"CommitBudget":{"commits":6,"budget":5}}]
+      """
+
+  Scenario: Keys of a JSON report
+    Given the arguments "--json"
+    When the branch is measured
+    Then the JSON report is one line that contains:
+      """
+      {"tool":"mission-control-tools","version":"
+      ","command":"factory converge","base":"origin/main","ok":true,"commits":0,"requirement_lines":0,"delivery_lines":0,"commits_after_last_delivery":0,"requirement_lines_after_last_delivery":0,"tasks":[],"budgets":{"lines":2000,"commits":5},"exceeded":[]}
+      """

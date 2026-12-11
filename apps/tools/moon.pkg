@@ -2,9 +2,14 @@ pkgtype(kind: "executable")
 
 import {
   "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-tools/commands",
+  "moonrockz/mission-control-tools/factory_bundle",
+  "moonrockz/openspec-ext/bundle",
   "moonrockz/mission-control-factory" @factory,
   "moonrockz/openspec-ext" @extension,
   "moonrockz/openspec-ext/host",
+  "moonrockz/mission-control-tools/converge",
+  "moonrockz/mission-control-tools/converge/git" @converge_git,
   "moonrockz/eventing",
   "moonrockz/eventing-jsonl" @jsonl,
   "moonrockz/eventing-jsonl/core" @jsonl_core,
@@ -21,6 +26,10 @@ import {
 // MoonBit 1.0.0-rc1 requires `moonbitlang/async` for `async fn main` and `async test` ([4037]),
 // yet reports it as `unused_package` ([0029]) when nothing references `@async` directly.
 // Remove this override once the compiler credits `async fn main` or the package moves to `moonbitlang/core/async`.
+
+import {
+  "moonbitlang/core/encoding/utf8",
+} for "wbtest"
 
 warnings = "-unused_package"
 

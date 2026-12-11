@@ -1,7 +1,12 @@
 import {
   "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/openspec-ext/bundle",
+  "moonrockz/openspec-ext/internal/moonrockz_design",
   "moonbit-community/yaml",
   "moonbitlang/x/crypto",
   "moonbitlang/core/encoding/utf8",
-  "moonbitlang/core/json",
 }
+
+import {
+  "moonbitlang/core/json",
+} for "wbtest"

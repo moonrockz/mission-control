@@ -1,7 +1,7 @@
 ///|
 test "factory help and missing subcommand behave like openspec" {
   for args in [["factory", "help"], ["factory", "--help"], ["factory", "-h"]] {
-    assert_true(parse(args[:]) is Help)
+    assert_true(parse(args[:]) is FactoryHelp)
   }
   assert_true(usage_error(["factory"]).contains("factory needs a command"))
   assert_eq(

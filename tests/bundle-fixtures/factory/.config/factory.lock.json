@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "bundle": "factory",
+  "tool": "moonrockz/mission-control-tools",
+  "version": "0.3.0",
+  "selection": {
+    "agents": [
+      "claude",
+      "codex",
+      "cursor",
+      "github-copilot",
+      "gemini",
+      "grok",
+      "opencode",
+      "antigravity",
+      "muse"
+    ]
+  },
+  "files": {
+    ".agents/skills/mission-control/SKILL.md": "b585766cd4f561d06247f8e7492894d7cb59cf939540829574dd1b2e87acd682",
+    ".claude/skills/mission-control/SKILL.md": "26be69acfe48e9b5aae4548a645ede09537c90b07179789bc9094e85337153fa",
+    ".cursor/skills/mission-control/SKILL.md": "26be69acfe48e9b5aae4548a645ede09537c90b07179789bc9094e85337153fa",
+    ".gemini/skills/mission-control/SKILL.md": "26be69acfe48e9b5aae4548a645ede09537c90b07179789bc9094e85337153fa",
+    ".github/skills/mission-control/SKILL.md": "26be69acfe48e9b5aae4548a645ede09537c90b07179789bc9094e85337153fa",
+    ".grok/skills/mission-control/SKILL.md": "26be69acfe48e9b5aae4548a645ede09537c90b07179789bc9094e85337153fa",
+    ".opencode/skills/mission-control/SKILL.md": "26be69acfe48e9b5aae4548a645ede09537c90b07179789bc9094e85337153fa"
+  }
+}

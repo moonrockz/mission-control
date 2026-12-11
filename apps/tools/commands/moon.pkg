@@ -1,0 +1,2 @@
+// The command table is pure. The tools CLI builds only for wasm and native.
+supported_targets = "wasm+native"

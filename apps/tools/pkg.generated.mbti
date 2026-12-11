@@ -5,7 +5,10 @@ import {
   "moonbitlang/core/debug",
   "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-factory",
+  "moonrockz/mission-control-tools/converge",
+  "moonrockz/mission-control-tools/factory_bundle",
   "moonrockz/openspec-ext",
+  "moonrockz/openspec-ext/bundle",
 }
 
 // Values
@@ -17,9 +20,13 @@ pub fn change_log_relative_path(@mission-control-factory.ChangeId) -> String
 
 pub fn check_error_outcome(String, String, CheckScope, Format) -> Outcome
 
+pub fn check_error_text(Error) -> String
+
+pub async fn check_factory(@openspec-ext.RepositoryPath, CheckScope, Format, bundle? : (@bundle.Selection) -> @bundle.Bundle) -> Outcome
+
 pub fn check_level(CheckScope) -> @openspec-ext.CheckLevel
 
-pub fn check_outcome(String, Array[@openspec-ext.Problem], CheckScope, Format) -> Outcome
+pub fn check_outcome(String, @openspec-ext.SchemaName, Array[@openspec-ext.SchemaProblem], CheckScope, Format) -> Outcome
 
 pub async fn clean_git_environment() -> Map[String, String]
 
@@ -35,6 +42,8 @@ pub async fn execute_factory(FactoryCommand) -> Outcome
 
 pub fn factory_failure_outcome(Array[String]) -> Outcome
 
+pub fn factory_help_outcome() -> Outcome
+
 pub fn failure_outcome(Array[String]) -> Outcome
 
 pub fn filter_git_local_env(Map[String, String], ReadOnlyArray[String], EnvHost) -> Map[String, String]
@@ -45,7 +54,9 @@ pub fn format_merge_conflict(@mission-control-factory.StreamMergeConflict) -> St
 
 pub fn help_outcome() -> Outcome
 
-pub fn install_outcome() -> Outcome
+pub async fn install_factory(@openspec-ext.RepositoryPath, ReadOnlyArray[@factory_bundle.Agent]?, bundle? : (@bundle.Selection) -> @bundle.Bundle) -> Outcome
+
+pub fn install_outcome(@openspec-ext.SchemaName) -> Outcome
 
 pub fn is_absolute_path(String, EnvHost) -> Bool
 
@@ -79,7 +90,7 @@ pub async fn resolve_ledger_worktree_paths(String, @mission-control-factory.Bran
 
 pub fn resolve_store_path(String, String, EnvHost) -> String
 
-pub fn setup_outcome() -> Outcome
+pub fn setup_outcome(@openspec-ext.SchemaName) -> Outcome
 
 pub async fn sync_factory_ledger(String, @mission-control-factory.BranchName, @mission-control-factory.BranchName, @mission-control-factory.OwnerPolicy, Map[String, String]) -> Result[SyncSummary, String]
 
@@ -114,6 +125,8 @@ pub suberror UsageError {
   UnexpectedFactoryArgument(String)
   InvalidFactoryArgument(field~ : String, message~ : String)
   InvalidRepository(String)
+  UnknownSchema(String)
+  AgentList(@factory_bundle.AgentListError)
 }
 pub fn UsageError::message(Self) -> String
 #deprecated
@@ -135,9 +148,12 @@ pub fn CheckScope::not_equal(Self, Self) -> Bool
 
 pub enum Command {
   Help
+  FactoryHelp
   Version(Format)
   OpenSpec(OpenSpecCommand, @openspec-ext.RepositoryPath)
   Factory(FactoryCommand)
+  FactoryConverge(@converge.Options)
+  FactoryBundle(FactoryBundleCommand, @openspec-ext.RepositoryPath)
 }
 
 #derive(Eq, @debug.Debug)
@@ -174,6 +190,11 @@ pub(all) enum FactoryAction {
   Summary(change_id~ : @mission-control-factory.ChangeId, extra_required_checks~ : @mission-control-factory.RequiredCheckSet, input_overrides~ : @mission-control-factory.CurrentInputs, format~ : Format)
   Health(format~ : Format)
   Sync(remote~ : @mission-control-factory.BranchName, format~ : Format)
+}
+
+pub enum FactoryBundleCommand {
+  FactoryInstall(ReadOnlyArray[@factory_bundle.Agent]?)
+  FactoryCheck(CheckScope, Format)
 }
 
 pub struct FactoryCommand {
@@ -213,7 +234,7 @@ pub fn LedgerWorktree::worktree_dir(Self) -> String
 
 pub enum OpenSpecCommand {
   Check(CheckScope, Format)
-  Install
+  Install(@openspec-ext.SchemaName?)
   Setup
 }
 

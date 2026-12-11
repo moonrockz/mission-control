@@ -8,6 +8,17 @@ pub suberror InstallError {
   OpenSpecVersion
   SetupFailed(Int32)
   CheckFailed(Array[@extension.Problem])
+  /// A managed html-design file differs from the bundle or its recorded digest only by CRLF in
+  /// place of LF.
+  LineEndings(@extension.BundleFile)
+  /// The kind of a guarded path cannot be read for a reason other than that it does not exist:
+  /// the path, `: ` and the reason.
+  CannotInspect(String)
+  /// The install engine refused an install. The message is the OpenSpec text; the factory
+  /// commands give their own text.
+  Refused(@bundle.Refusal, @bundle.Tool)
+  /// The snapshot check of a schema before setup found problems.
+  SchemaCheckFailed(Array[@extension.SchemaProblem])
 }
 
 ///|
@@ -25,28 +36,11 @@ pub fn InstallError::message(self : InstallError) -> String {
       "Setup requires OpenSpec \{@extension.supported_openspec}"
     SetupFailed(code) => "OpenSpec integration setup failed: \{code}"
     CheckFailed(problems) => problems.map(p => p.message()).iter().join("\n")
-  }
-}
-
-///|
-/// Reject symlink destinations, including dangling links and parent directories.
-async fn safe_path(root : String, relative : String) -> Unit {
-  let mut path = root
-  for part in relative.split("/") {
-    path = path + "/" + part.to_owned()
-    let kind = Some(@fs.kind(path, follow_symlink=false)) catch { _ => None }
-    if kind is Some(SymLink) {
-      raise Symlink(path)
-    }
-  }
-}
-
-///|
-async fn read_optional(path : String) -> String? {
-  if @fs.exists(path) {
-    Some(@fs.read_file(path).text())
-  } else {
-    None
+    LineEndings(file) => @extension.line_endings_message(fixed(file.path()))
+    CannotInspect(text) => "Cannot inspect \{text}"
+    Refused(refusal, tool) => @extension.schema_refusal_message(refusal, tool)
+    SchemaCheckFailed(problems) =>
+      problems.map(p => p.message()).iter().join("\n")
   }
 }
 
@@ -72,34 +66,51 @@ pub fn CheckReport::problems(self : CheckReport) -> Array[@extension.Problem] {
 }
 
 ///|
-/// Read the lock, the config and the managed files, and check them. This never writes files.
+/// Read the lock, the config and the managed html-design files through the guard, and check them.
+/// This never writes files.
 pub async fn check(
   repository : @extension.RepositoryPath,
   level : @extension.CheckLevel,
 ) -> CheckReport {
-  let root = @fs.realpath(repository.text())
-  safe_path(root, @extension.lock_path)
-  safe_path(root, @extension.config_path)
-  let texts = []
+  check_with(repository, level, inspect_path)
+}
+
+///|
+async fn check_with(
+  repository : @extension.RepositoryPath,
+  level : @extension.CheckLevel,
+  inspect : async (String) -> PathKind,
+) -> CheckReport {
+  let platform = @async.platform
+  let config_path = fixed(@extension.config_path)
+  let html_design = @extension.schema_bundle(HtmlDesign)
+  let report = check_bundle_with(
+    platform,
+    repository,
+    @bundle.openspec_layout(),
+    bundle=_ => html_design,
+    expected=HtmlDesign,
+    level=SnapshotLevel,
+    reads=[config_path],
+    inspect,
+  )
+  let texts : Map[String, String?] = Map([])
   for file in @extension.files() {
-    safe_path(root, file.path())
-    texts.push((file, read_optional("\{root}/\{file.path()}")))
+    let path = fixed(file.path())
+    texts.set(
+      file.path(),
+      read_guarded(platform, report.root, path, inspect).map(b => {
+        @utf8.decode_lossy(b)
+      }),
+    )
   }
   let problems = @extension.check_snapshot(
-    lock=read_optional("\{root}/\{@extension.lock_path}"),
-    config=read_optional("\{root}/\{@extension.config_path}"),
-    file=wanted => {
-      for entry in texts {
-        if entry.0 == wanted {
-          break entry.1
-        }
-      } nobreak {
-        None
-      }
-    },
+    lock=report.lock,
+    config=report.extra(config_path).map(b => @utf8.decode_lossy(b)),
+    file=wanted => texts.get(wanted.path()).unwrap_or(None),
     level~,
   )
-  { root, problems, }
+  { root: report.root, problems, }
 }
 
 ///|
@@ -109,89 +120,34 @@ pub async fn install(
   repository : @extension.RepositoryPath,
   tool : @extension.Tool,
 ) -> Unit {
-  let root = @fs.realpath(repository.text())
-  for
-    relative in [
-      @extension.config_path,
-      @extension.lock_path,
-      "\{@extension.lock_path}.next",
-      "openspec/specs",
-      "openspec/changes/archive",
-    ] {
-    safe_path(root, relative)
+  install_with(repository, tool, inspect_path)
+}
+
+///|
+async fn install_with(
+  repository : @extension.RepositoryPath,
+  tool : @extension.Tool,
+  inspect : async (String) -> PathKind,
+) -> Unit {
+  let file_at = (path : @bundle.ManagedPath) => {
+    @extension.files().iter().find_first(file => file.path() == path.text())
   }
-  let config_file = "\{root}/\{@extension.config_path}"
-  let config = match read_optional(config_file) {
-    Some(source) => @extension.configure(source)
-    None => @extension.initial_config()
+  let retired_at = (path : @bundle.ManagedPath) => {
+    @extension.retired_files()
+    .iter()
+    .find_first(file => file.path() == path.text())
   }
-  let previous = match read_optional("\{root}/\{@extension.lock_path}") {
-    None => None
-    Some(text) =>
-      Some(
-        @extension.parse_lock(text) catch {
-          reason => raise UnsupportedLock(reason)
-        },
-      )
-  }
-  for file in @extension.files() {
-    safe_path(root, file.path())
-    guard @extension.can_replace(
-      file,
-      read_optional("\{root}/\{file.path()}"),
-      previous.bind(lock => lock.files().get(file.path())),
-    ) else {
+  let _ = install_schema_with(repository, tool, Some(HtmlDesign), inspect) catch {
+    Refused(LocalEdit(path), _) if file_at(path) is Some(file) =>
       raise LocalEdit(file)
-    }
-  }
-  let retire = []
-  for file in @extension.retired_files() {
-    match
-      @extension.retirement(
-        file,
-        read_optional("\{root}/\{file.path()}"),
-        previous,
-      ) {
-      Delete => {
-        // Only a file that will be deleted needs the guard: never delete through a link.
-        safe_path(root, file.path())
-        retire.push(file)
-      }
-      Edited => raise EditedRetired(file)
-      Absent | Unmanaged => ()
-    }
-  }
-  @fs.mkdir(
-    "\{root}/openspec/schemas/html-design/templates",
-    recursive=true,
-    allow_exist=true,
-  )
-  @fs.mkdir("\{root}/openspec/specs", recursive=true, allow_exist=true)
-  @fs.mkdir(
-    "\{root}/openspec/changes/archive",
-    recursive=true,
-    allow_exist=true,
-  )
-  for file in @extension.files() {
-    let destination = "\{root}/\{file.path()}"
-    if read_optional(destination) != Some(file.content()) {
-      @fs.write_file(destination, file.content())
-    }
-  }
-  if read_optional(config_file) != Some(config) {
-    @fs.write_file(config_file, config)
-  }
-  // Retired files go after the managed writes and before the lock: a rerun after an
-  // interruption still finds the previous lock and repeats the same decisions.
-  for file in retire {
-    @fs.remove("\{root}/\{file.path()}")
-  }
-  // Commit the ownership record last, so a failed write cannot certify a partial install.
-  let lock = @extension.lock_text(tool)
-  if read_optional("\{root}/\{@extension.lock_path}") != Some(lock) {
-    let next = "\{root}/\{@extension.lock_path}.next"
-    @fs.write_file(next, lock)
-    @fs.rename(next, "\{root}/\{@extension.lock_path}", replace=true)
+    Refused(LineEndings(path), _) if file_at(path) is Some(file) =>
+      raise LineEndings(file)
+    Refused(EditedRetired(path), _) if retired_at(path) is Some(file) =>
+      raise EditedRetired(file)
+    Refused(UnsupportedLock(UnknownTopLevelField(_)), _) as error => raise error
+    Refused(UnsupportedLock(reason), _) =>
+      raise UnsupportedLock(@extension.lock_error_of(reason))
+    error => raise error
   }
 }
 
@@ -213,9 +169,10 @@ pub async fn isolated_init(
 ) -> Unit {
   let home = @fs.tmpdir(prefix="openspec-ext")
   defer @fs.rmdir(home, recursive=true)
-  @fs.mkdir("\{home}/openspec")
+  let openspec_dir = join_segment(@async.platform, home, "openspec")
+  @fs.mkdir(openspec_dir)
   @fs.write_file(
-    "\{home}/openspec/config.json",
+    join_segment(@async.platform, openspec_dir, "config.json"),
     setup_preferences().stringify(),
   )
   let code = run_init(home, {
@@ -288,7 +245,17 @@ pub async fn setup_with(
 ) -> Unit {
   let report = check(repository, Snapshot)
   guard report.problems.is_empty() else { raise CheckFailed(report.problems) }
-  let root = report.root
+  run_setup(report.root, version_in, run_init)
+}
+
+///|
+/// Require a supported OpenSpec CLI in `root` and run `openspec init` for the core profile with
+/// isolated preferences.
+async fn run_setup(
+  root : String,
+  version_in : async (String) -> String?,
+  run_init : async (String, String, Map[String, String], Array[String]) -> Int32,
+) -> Unit {
   // Parse the version text at the process boundary; a text that is not supported stops setup.
   let openspec : @extension.SupportedOpenSpec = match version_in(root) {
     Some(text) =>
