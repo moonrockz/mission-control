@@ -129,7 +129,7 @@ WHERE a framework has a term for a kind of work item, the file of the framework 
 - **THEN** the term is a class that has the statement `rdfs:subClassOf` with the class `Work item`
 
 ### Requirement: Terms of the software factory
-The file `software-factory.ttl` SHALL define one `skos:ConceptScheme` in the namespace `https://mission-control.local/ns/factory#`, with one concept for each of these terms: Delivery flow, Standard flow, Campaign, Campaign flow with landing waves, CI-optimized campaign flow, Squash wave, Landing wave, Integration branch, Working branch, Orchestrator, Worker, Final pull request and Delivery checkpoint. Each concept SHALL have a preferred label and a `skos:definition`.
+The file `software-factory.ttl` SHALL define one `skos:ConceptScheme` in the namespace `https://mission-control.local/ns/factory#`, with one concept for each of these terms: Delivery flow, Standard flow, Campaign, Campaign flow with landing waves, CI-optimized campaign flow, Spike flow, Squash wave, Landing wave, Integration branch, Working branch, Orchestrator, Worker, Final pull request and Delivery checkpoint. Each concept SHALL have a preferred label and a `skos:definition`.
 
 #### Scenario: Squash wave and landing wave
 - **WHEN** a reader looks at the concepts `Squash wave` and `Landing wave`
@@ -142,9 +142,9 @@ The project data dictionary SHALL NOT have a term with the label `Wave` alone, b
 - **WHEN** a reader looks at the preferred labels and the non-preferred labels of `software-factory.ttl`
 - **THEN** no label is `Wave`, and the two terms for a wave are `Squash wave` and `Landing wave`
 
-#### Scenario: Three delivery flows
-- **WHEN** a reader looks at the concepts `Standard flow`, `Campaign flow with landing waves` and `CI-optimized campaign flow`
-- **THEN** each of the three concepts has the statement `skos:broader` with the concept `Delivery flow`, and the file has no `skos:narrower` statement
+#### Scenario: Four delivery flows
+- **WHEN** a reader looks at the concepts `Standard flow`, `Campaign flow with landing waves`, `CI-optimized campaign flow` and `Spike flow`
+- **THEN** each of the four concepts has the statement `skos:broader` with the concept `Delivery flow`, and the file has no `skos:narrower` statement
 
 ### Requirement: Preferred label for a place in a workflow
 The project data dictionary SHALL give the preferred label `Stage` to the place where a work item is, and SHALL give that term the non-preferred labels `workflow state` and `workflow node`. The project data dictionary SHALL give the term `Work item` the non-preferred label `workflow item`.

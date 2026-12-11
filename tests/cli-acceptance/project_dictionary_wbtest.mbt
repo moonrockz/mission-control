@@ -524,7 +524,7 @@ async test "the scheme of the artifact kinds has the sixteen kinds, each with tw
 }
 
 ///|
-async test "the scheme of the software factory has the thirteen terms and the three flows" {
+async test "the scheme of the software factory has the fourteen terms and the four flows" {
   let files = project_dictionary_files()
   let text = files.get("software-factory.ttl").unwrap_or("")
   let triples = project_triples(text)
@@ -537,11 +537,12 @@ async test "the scheme of the software factory has the thirteen terms and the th
   @expect.expect(sorted_distinct(labels)).to_equal(
     sorted_distinct([
       "Delivery flow", "Standard flow", "Campaign", "Campaign flow with landing waves",
-      "CI-optimized campaign flow", "Squash wave", "Landing wave", "Integration branch",
-      "Working branch", "Orchestrator", "Worker", "Final pull request", "Delivery checkpoint",
+      "CI-optimized campaign flow", "Spike flow", "Squash wave", "Landing wave",
+      "Integration branch", "Working branch", "Orchestrator", "Worker", "Final pull request",
+      "Delivery checkpoint",
     ]),
   )
-  @expect.expect(labels.length()).to_equal(13)
+  @expect.expect(labels.length()).to_equal(14)
   let definition = (label : String) => {
     texts_of(triples, concepts.get(label).unwrap_or(""), skos_ns + "definition").join(
       " ",
@@ -559,6 +560,7 @@ async test "the scheme of the software factory has the thirteen terms and the th
   for
     label in [
       "Standard flow", "Campaign flow with landing waves", "CI-optimized campaign flow",
+      "Spike flow",
     ] {
     @expect.expect(
       iris_of(triples, concepts.get(label).unwrap_or(""), skos_ns + "broader"),

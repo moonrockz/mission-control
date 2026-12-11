@@ -52,17 +52,18 @@ An agent that is off track does not know it. So the checkpoint is fixed, and the
 
 ## Delivery flows
 
-A delivery flow is the path of the work from a branch to `main`.
+A delivery flow is the path of a piece of work from a branch to its result: code on `main`, or for a spike a written finding.
 
 CI runs for a pull request to `main`, for `main` and for the merge queue. It does not run for a branch that has no pull request. So the number of pull requests sets the load on CI and on the reviewers.
 
-There are three delivery flows:
+There are four delivery flows:
 
 | Flow | Use it for |
 | --- | --- |
 | [Standard flow](#standard-flow) | A single change, a fix, and work that is not a part of a campaign. This is the default |
 | [CI-optimized campaign flow](#ci-optimized-campaign-flow) | A campaign. This is the default campaign flow |
 | [Campaign flow with landing waves](#campaign-flow-with-landing-waves) | A campaign that needs a change on `main` early, or whose diff is too large for one review |
+| [Spike flow](#spike-flow) | A time-limited investigation that answers concrete architectural or performance questions with measured evidence before a change is designed |
 
 The workflow packs `.mission-control/workflows/standard-flow.yaml` and `.mission-control/workflows/ci-optimized-campaign-flow.yaml` give the stages of the standard flow and of the CI-optimized campaign flow to Mission Control, and when a pack and this guide disagree, this guide wins.
 
@@ -322,6 +323,48 @@ When the work has more than one change, ask the user before the first task:
 Record the answer and the name of the flow in the issue that tracks the campaign. For the campaign flow with landing waves, also propose the wave plan, ask the owner to approve it, and record the plan in the issue.
 
 Do not select a campaign flow before the user answers. An agent that works without a user decides with the metrics below.
+
+### Spike flow
+
+A spike is a time-limited investigation that answers concrete architectural, design or performance questions with real code and measured evidence before a change or campaign is designed. Its result is a written finding, not merged code.
+
+#### Before a spike starts
+
+- Open a tracking issue for the spike that states the concrete questions it must answer, what it will build to answer them, and the wall-clock time limit.
+- Get the owner's approval for the plan and the time limit before starting work, and record the approval in the tracking issue.
+
+#### Time limit
+
+- Every spike has an explicit wall-clock time limit (for example, 2 hours).
+- When the time limit ends, stop work at once and write the findings, finished or not. Do not extend the spike quietly or polish unfinished spike code.
+- Record the actual wall time used alongside the time limit in the findings.
+
+#### Branches and cleanup
+
+- Make the branch `spike/<name>` from `main` (for example, `spike/shell-home`).
+- A spike branch is never merged into `main` or any integration branch, and opens no pull request.
+- Pushing a spike branch to a remote is optional (for example, to inspect or run it on another machine). Because it has no pull request, pushing it starts no CI run unless it changes a workflow file with a path trigger.
+- After the findings are recorded and any resulting decisions are settled, delete `spike/<name>` locally and on each remote, remove any worktree created for the spike (using the tool of an orchestrated environment when one created it), and stop and clear any temporary test instance.
+- If screenshots or other visual evidence were pushed to a separate `evidence/<name>` branch (for example, `evidence/spike-shell-home`), keep that evidence branch when links in issues or documents point to it.
+
+#### What a spike skips and what still applies
+
+- A spike skips unit, law and acceptance tests, code review, adversarial review, OpenSpec changes (`openspec/`), delivery checkpoints, pull requests, release files and the `Strict` gate. The testing skill states the same exception for a spike branch that is never merged in section 6 of its [invariants](.agents/skills/test-director/references/non-negotiables.md).
+- Build only the generated or bundled artifacts needed to run the spike and answer its questions. For example, a web UI spike can skip release artifacts while still building `pkgs/server/ui/bundle.mbt` so the server can serve the running prototype.
+- The pre-commit hook of `lefthook.yml` (`moon fmt --check` and `moon check --deny-warn`) still runs on every commit. Never use `--no-verify`.
+- Security and secret-handling rules still apply: never commit tokens, secrets, cookies or view keys, and never include them in screenshots, logs or findings.
+
+#### Written findings
+
+A spike is not complete until its findings are written, even when the time limit ends before every planned piece is built.
+
+- Record the findings in the tracking issue of the spike. Record the decisions settled from the spike in the product knowledge bundle (when the work belongs to a product with one) or in the tracking issue, so they feed directly into the proposal and design of the next change.
+- Include each of these in the written finding:
+  - **Branch, commit and wall time:** the spike branch name, head commit SHA (and evidence branch, if any), and actual wall time used against the time limit.
+  - **Answers and measurements:** a direct answer to each question of the spike, backed by measured numbers, the commands run and concrete code references (`path:line`).
+  - **What was built and what is hard-coded:** what actually ran versus what was stubbed or hard-coded, so nobody mistakes spike output for live behavior.
+  - **Design inputs and open decisions:** concrete facts, rough scope and the open decisions that the proposal and design of the next change must settle.
+  - **Rules followed:** confirmation that the spike followed the rules above (no merge, no pull request, pre-commit hook passed without `--no-verify`).
 
 ## Factory check lifecycle
 
