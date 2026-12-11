@@ -2,7 +2,7 @@
 
 ## 1. Facts before the work
 
-- [ ] 1.1 Make the beads issue of the change with `bd`, with one child issue for each group below, and put the ID in `Tracking` of `proposal.md` and in the heading of each group. Verify: `bd show <id>` lists the child issues.
+- [x] 1.1 Make the beads issue of the change with `bd`, with one child issue for each group below, and put the ID in `Tracking` of `proposal.md` and in the heading of each group. Verify: `bd show <id>` lists the child issues. *(Closed via campaign decision: tracked on GitHub issue #141 instead of Beads; `proposal.md` cites #141.)*
 - [x] 1.2 Run `moon run -q apps/cli -- help` at the root of the repository on Windows, which is the form in which the draft check runs the command (CHECK-1). Verify: the command prints the help text and exits with 0. If it fails, stop and correct CHECK-1 in `design.md` before group 8.
 - [x] 1.3 Read the documentation of OpenSpec, BMAD, LID and Spec Kit again, at the addresses of the footnotes of `design.md`, and compare each term and each file name with the tables of DICT-4. For each exact or close mapping, record the address of the page that supports it; change a mapping with no such page to `skos:broadMatch`. Verify: the tables and the footnotes of `design.md` have the date of this read and the mappings of the files, and the issue of the change lists each term that changed.
 
