@@ -376,6 +376,8 @@ pub fn scored_finding_to_wire(@scoring.ScoredFinding, document_path? : String) -
 
 pub fn serialize_workflow_toml(preset~ : String, min_scorecard~ : Int32, require_security_gate~ : Bool, files? : WorkflowFiles) -> String raise WorkflowConfigError
 
+pub fn server_policy_file_error_reason(@packs.PolicyFileError) -> String
+
 pub fn set_cookie(CookieName, Secret) -> String
 
 pub fn severity_to_wire(@okf.Severity) -> @app.WireFindingSeverity

@@ -295,23 +295,26 @@ fn is_missing(error : Error) -> Bool {
 }
 
 ///|
-/// The reason of a failure as a text for people, such as `Permission denied`.
+/// The reason of a failure as a text for people, such as `Permission denied`,
+/// without ever exposing a host filesystem path.
 ///
 /// `OSError` gives the text of the system only as
 /// `OSError("<context>: <text>")`, so the function makes the error again without
-/// a context, and removes the part around the text.
+/// a context, and removes the part around the text. Non-OS errors return a
+/// generic message so arbitrary error strings cannot leak host paths.
 fn reason_of(error : Error) -> String {
-  let text = match error {
-    @os_error.OSError(code, ..) =>
-      @os_error.OSError(code, context="").to_string()
-    _ => error.to_string()
-  }
-  match text.strip_prefix("OSError(\": ") {
-    Some(rest) =>
-      match rest.strip_suffix("\")") {
-        Some(reason) => reason.to_owned()
-        None => text
+  match error {
+    @os_error.OSError(code, ..) => {
+      let text = @os_error.OSError(code, context="").to_string()
+      match text.strip_prefix("OSError(\": ") {
+        Some(rest) =>
+          match rest.strip_suffix("\")") {
+            Some(reason) => reason.to_owned()
+            None => "OS error \{code}"
+          }
+        None => "OS error \{code}"
       }
-    None => text
+    }
+    _ => "I/O error"
   }
 }

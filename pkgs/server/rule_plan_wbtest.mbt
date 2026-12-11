@@ -1513,6 +1513,9 @@ async test "Symlink existence oracle eliminated across policy, companion Rego, a
       fail("expected InspectRefused for sym_dir/missing.yaml")
     }
     assert_true(r_anc_e.contains("escapes"))
+    assert_false(r_anc_e.contains(ws_dir), msg=r_anc_e)
+    assert_false(r_anc_e.contains(real_ws.to_string()), msg=r_anc_e)
+    assert_false(r_anc_e.contains(outside_dir), msg=r_anc_e)
     assert_eq(r_anc_e, r_anc_m)
 
     // 2. Companion Rego test under escaping symlink_dir/missing MUST return Refused (NOT Absent)!
@@ -1558,6 +1561,9 @@ async test "Symlink existence oracle eliminated across policy, companion Rego, a
     }
     assert_true(f_ae.contains("escapes"))
     assert_true(f_am.contains("escapes"))
+    assert_false(f_ae.contains(ws_dir), msg=f_ae)
+    assert_false(f_ae.contains(real_ws.to_string()), msg=f_ae)
+    assert_false(f_ae.contains(outside_dir), msg=f_ae)
     assert_false(f_am.contains("not found"))
 
     if created_file_links {
@@ -1641,6 +1647,9 @@ async test "Symlink existence oracle eliminated across policy, companion Rego, a
         fail("expected Failed for fixture with dangling escaping entry")
       }
       assert_true(r_em.contains("escapes"))
+      assert_false(r_em.contains(ws_dir), msg=r_em)
+      assert_false(r_em.contains(real_ws.to_string()), msg=r_em)
+      assert_false(r_em.contains(outside_dir), msg=r_em)
       assert_false(r_em.contains("does not exist"))
     }
   })
