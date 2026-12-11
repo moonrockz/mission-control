@@ -1,0 +1,13 @@
+name: Defect Matrix Multi-Axis MacOS
+on:
+  push:
+    branches: [main]
+jobs:
+  multi:
+    strategy:
+      matrix:
+        os: [macos-latest]
+        target: [native, wasm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo ok

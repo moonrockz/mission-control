@@ -1,0 +1,15 @@
+name: CI
+on:
+  pull_request:
+    branches: [main]
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo lint
+  binaries:
+    needs: [lint]
+    if: needs.lint.outputs.linux-scope == 'run'
+    uses: ./.github/workflows/binaries.yml
+    with:
+      retention-days: 7

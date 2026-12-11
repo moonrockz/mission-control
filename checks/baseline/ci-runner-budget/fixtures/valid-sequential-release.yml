@@ -1,0 +1,30 @@
+name: Release
+on:
+  workflow_dispatch:
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo plan
+  build-desktop:
+    needs: [plan]
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        include:
+          - runner: macos-latest
+            platform: darwin-arm64
+          - runner: windows-latest
+            platform: windows-x64
+    steps:
+      - run: echo build
+  pack:
+    needs: [plan, build-desktop]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo pack
+  verify-macos:
+    needs: [plan, pack]
+    runs-on: macos-latest
+    steps:
+      - run: echo verify

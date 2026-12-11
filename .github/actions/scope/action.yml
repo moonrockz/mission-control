@@ -1,43 +1,108 @@
 name: Scope of a run
 description: >-
-  Find out if a run has new code to test. It needs the toolchain and a checkout with `fetch-depth: 2`.
+  Find out which CI slices must run. Needs the toolchain and a checkout with `fetch-depth: 2`.
 
 inputs:
-  record:
-    description: The name of the tests, such as `ci`. Each name has its own record of the code that passed.
-    required: true
+  github-token:
+    description: Token for live pull request label lookup on re-runs.
+    required: false
+    default: ''
+  slices:
+    description: Optional `workflow_dispatch` slice selection (`linux`, `windows`, `macos`, `binaries`, `full`).
+    required: false
+    default: ''
 
 outputs:
-  scope:
-    description: >-
-      `specs` when the run changes only requirements, or when the same code passed before in this pull request.
-      `full` in each other case.
+  linux-scope:
+    description: '`run` when the Linux slice must run, else `skip`.'
     value: >-
-      ${{ (steps.changes.outputs.changes == 'requirements' || steps.passed.outputs.cache-hit == 'true')
-      && 'specs' || 'full' }}
-  key:
-    description: The cache key to save after all these tests passed. A pull request saves it, and no other run.
-    value: ${{ inputs.record }}-passed-${{ steps.changes.outputs.code }}
+      ${{ (steps.changes.outputs.linux-selected == 'true' && steps.passed-linux.outputs.cache-hit != 'true')
+      && 'run' || 'skip' }}
+  windows-scope:
+    description: '`run` when the Windows smoke slice must run, else `skip`.'
+    value: >-
+      ${{ (steps.changes.outputs.windows-selected == 'true' && steps.passed-windows.outputs.cache-hit != 'true')
+      && 'run' || 'skip' }}
+  macos-scope:
+    description: '`run` when the macOS smoke slice must run, else `skip`.'
+    value: >-
+      ${{ (steps.changes.outputs.macos-selected == 'true' && steps.passed-macos.outputs.cache-hit != 'true')
+      && 'run' || 'skip' }}
+  binaries-scope:
+    description: '`run` when the binaries and cross-build slice must run, else `skip`.'
+    value: >-
+      ${{ (steps.changes.outputs.binaries-selected == 'true' && steps.passed-binaries.outputs.cache-hit != 'true')
+      && 'run' || 'skip' }}
+  linux-key:
+    description: Cache key saved after the Linux slice passes on a pull request.
+    value: ci-linux-passed-${{ steps.changes.outputs.code }}
+  windows-key:
+    description: Cache key saved after the Windows smoke slice passes on a pull request.
+    value: ci-windows-passed-${{ steps.changes.outputs.code }}
+  macos-key:
+    description: Cache key saved after the macOS smoke slice passes on a pull request.
+    value: ci-macos-passed-${{ steps.changes.outputs.code }}
+  binaries-key:
+    description: Cache key saved after the binaries slice passes on a pull request.
+    value: ci-binaries-passed-${{ steps.changes.outputs.code }}
 
 runs:
   using: composite
   steps:
-    - name: Find the changes
+    - name: Find the changes and selected slices
       id: changes
       shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        CI_SLICES: ${{ inputs.slices }}
       run: moonx scripts/ci-scope.mbtx
 
-    # GitHub keeps the cache of a pull request apart, so the record comes from an earlier run of this one. That run
-    # can have a changed workflow that writes a false record, so a pull request from a fork always runs in full.
-    # The path is a part of the identity of an entry, so the steps that save the record use the same path.
-    - name: Look for an earlier run with the same code
-      id: passed
+    # GitHub keeps the cache of a pull request apart, so the record comes from an earlier run of this one.
+    # A pull request from a fork always runs its selected slices in full.
+    - name: Look for an earlier Linux pass for this code
+      id: passed-linux
       if: >-
         github.event_name == 'pull_request'
         && github.event.pull_request.head.repo.full_name == github.repository
-        && steps.changes.outputs.changes == 'code'
+        && steps.changes.outputs.linux-selected == 'true'
       uses: actions/cache/restore@v4
       with:
         path: passed.txt
-        key: ${{ inputs.record }}-passed-${{ steps.changes.outputs.code }}
+        key: ci-linux-passed-${{ steps.changes.outputs.code }}
+        lookup-only: true
+
+    - name: Look for an earlier Windows smoke pass for this code
+      id: passed-windows
+      if: >-
+        github.event_name == 'pull_request'
+        && github.event.pull_request.head.repo.full_name == github.repository
+        && steps.changes.outputs.windows-selected == 'true'
+      uses: actions/cache/restore@v4
+      with:
+        path: passed.txt
+        key: ci-windows-passed-${{ steps.changes.outputs.code }}
+        lookup-only: true
+
+    - name: Look for an earlier macOS smoke pass for this code
+      id: passed-macos
+      if: >-
+        github.event_name == 'pull_request'
+        && github.event.pull_request.head.repo.full_name == github.repository
+        && steps.changes.outputs.macos-selected == 'true'
+      uses: actions/cache/restore@v4
+      with:
+        path: passed.txt
+        key: ci-macos-passed-${{ steps.changes.outputs.code }}
+        lookup-only: true
+
+    - name: Look for an earlier binaries pass for this code
+      id: passed-binaries
+      if: >-
+        github.event_name == 'pull_request'
+        && github.event.pull_request.head.repo.full_name == github.repository
+        && steps.changes.outputs.binaries-selected == 'true'
+      uses: actions/cache/restore@v4
+      with:
+        path: passed.txt
+        key: ci-binaries-passed-${{ steps.changes.outputs.code }}
         lookup-only: true

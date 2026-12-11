@@ -1,0 +1,22 @@
+name: Smoke tests
+on:
+  workflow_call:
+    inputs:
+      runners:
+        type: string
+        required: true
+jobs:
+  test-launch:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: ${{ fromJSON(inputs.runners) }}
+    steps:
+      - run: echo launch
+  check-desktop:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: ${{ fromJSON(inputs.runners) }}
+    steps:
+      - run: echo desktop

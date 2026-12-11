@@ -17,7 +17,9 @@ import {
 /// `dist-tools/`, and is never marked as the latest release, so `releases/latest` stays on the main CLI.
 ///
 /// - `plan` decides what a run of `.github/workflows/release-tools.yml` does, from GITHUB_EVENT_NAME,
-///   GITHUB_REF_TYPE, GITHUB_REF_NAME and DRY_RUN. It writes release, dry_run, version and tag to GITHUB_OUTPUT.
+///   GITHUB_REF_TYPE, GITHUB_REF_NAME, DRY_RUN, SKIP_MACOS_SMOKE, SKIP_WINDOWS_SMOKE and
+///   GITHUB_TRIGGERING_ACTOR (falling back to GITHUB_ACTOR). It writes release, dry_run, version, tag,
+///   skip-macos-smoke and skip-windows-smoke to GITHUB_OUTPUT.
 /// - `notes X.Y.Z` prints the release notes: the changelog section, the mise entries and the attestation check.
 /// - `github X.Y.Z` creates the GitHub release, or uploads the assets that it lacks (needs GITHUB_SHA and
 ///   RUNNER_TEMP, with the notes in `$RUNNER_TEMP/notes.md`).
@@ -377,6 +379,152 @@ fn RunTrigger::parse(
 }
 
 ///|
+/// Smoke-override selection for `workflow_dispatch` runs of release workflows.
+/// `scripts/release.mbtx` and `scripts/release-tools.mbtx` keep the same copy.
+#derive(Eq, Debug)
+struct SmokeOverride {
+  skip_macos : Bool
+  skip_windows : Bool
+}
+
+///|
+/// Repository permission role of the actor that started or re-ran a release workflow.
+#derive(Eq, Debug)
+enum ActorRole {
+  Admin
+  NonAdmin(String)
+}
+
+///|
+/// Raised when a smoke-override flag or its admin workflow guard fails.
+suberror SmokeOverrideError {
+  InvalidSkipFlag(flag~ : String, value~ : String)
+  OverrideNotDispatch(String)
+  OverrideActorMissing
+  OverrideNotAdmin(actor~ : String, permission~ : String)
+  OverrideLookupFailed(String)
+}
+
+///|
+fn SmokeOverrideError::message(self : SmokeOverrideError) -> String {
+  match self {
+    InvalidSkipFlag(flag~, value~) =>
+      "the \{flag} input `\{value}` is not true or false"
+    OverrideNotDispatch(event) =>
+      "smoke override flags are allowed only on workflow_dispatch, not `\{event}`"
+    OverrideActorMissing =>
+      "cannot verify administrator permission for smoke override: GITHUB_TRIGGERING_ACTOR and GITHUB_ACTOR are empty"
+    OverrideNotAdmin(actor~, permission~) =>
+      "only a repository administrator may skip platform smoke checks (`\{actor}` has permission `\{permission}`)"
+    OverrideLookupFailed(reason) =>
+      "cannot verify administrator permission for smoke override: \{reason}"
+  }
+}
+
+///|
+fn parse_skip_bool(
+  flag : String,
+  raw : String,
+) -> Bool raise SmokeOverrideError {
+  match raw {
+    "true" => true
+    "false" | "" => false
+    _ => raise InvalidSkipFlag(flag~, value=raw)
+  }
+}
+
+///|
+fn SmokeOverride::parse(
+  skip_macos : String,
+  skip_windows : String,
+) -> SmokeOverride raise SmokeOverrideError {
+  {
+    skip_macos: parse_skip_bool("skip_macos_smoke", skip_macos),
+    skip_windows: parse_skip_bool("skip_windows_smoke", skip_windows),
+  }
+}
+
+///|
+fn SmokeOverride::has_skip(self : SmokeOverride) -> Bool {
+  self.skip_macos || self.skip_windows
+}
+
+///|
+fn resolve_triggering_actor(
+  triggering_actor : String,
+  actor : String,
+) -> String raise SmokeOverrideError {
+  let primary = triggering_actor.trim().to_owned()
+  if primary != "" {
+    return primary
+  }
+  let fallback = actor.trim().to_owned()
+  if fallback != "" {
+    return fallback
+  }
+  raise OverrideActorMissing
+}
+
+///|
+fn ActorRole::parse_permission(text : String) -> ActorRole {
+  let perm = text.trim().to_owned()
+  if perm == "admin" {
+    Admin
+  } else {
+    NonAdmin(perm)
+  }
+}
+
+///|
+fn check_smoke_override(
+  event : String,
+  override_ : SmokeOverride,
+  actor : String?,
+  role : ActorRole?,
+) -> Unit raise SmokeOverrideError {
+  guard override_.has_skip() else { return }
+  guard event == "workflow_dispatch" else { raise OverrideNotDispatch(event) }
+  let name = match actor {
+    Some(value) if value.trim() != "" => value.trim().to_owned()
+    _ => raise OverrideActorMissing
+  }
+  match role {
+    Some(Admin) => ()
+    Some(NonAdmin(permission)) =>
+      raise OverrideNotAdmin(actor=name, permission~)
+    None =>
+      raise OverrideLookupFailed(
+        "collaborator permission lookup returned no role",
+      )
+  }
+}
+
+///|
+fn override_outputs(override_ : SmokeOverride) -> String {
+  let m = if override_.skip_macos { "true" } else { "false" }
+  let w = if override_.skip_windows { "true" } else { "false" }
+  "skip-macos-smoke=\{m}\nskip-windows-smoke=\{w}\n"
+}
+
+///|
+fn override_summary(override_ : SmokeOverride, actor : String) -> String? {
+  guard override_.has_skip() else { return None }
+  let skipped : Array[String] = []
+  if override_.skip_macos {
+    skipped.push("macOS")
+  }
+  if override_.skip_windows {
+    skipped.push("Windows")
+  }
+  Some(
+    "### Admin smoke override\n\n" +
+    "- Triggering actor: `\{actor}` (verified `admin`)\n" +
+    "- Skipped smoke checks: \{skipped.join(", ")}\n",
+  )
+}
+// End of the smoke override.
+
+///|
 /// The ref of a run: a branch, or a tools tag such as `tools-v0.1.0`.
 #derive(Eq, Debug)
 enum GitRef {
@@ -588,6 +736,8 @@ async fn run_plan() -> Unit {
   let ref_type = @env.get_env_var("GITHUB_REF_TYPE").unwrap_or("")
   let ref_name = @env.get_env_var("GITHUB_REF_NAME").unwrap_or("")
   let dry_run = @env.get_env_var("DRY_RUN").unwrap_or("")
+  let skip_macos = @env.get_env_var("SKIP_MACOS_SMOKE").unwrap_or("")
+  let skip_windows = @env.get_env_var("SKIP_WINDOWS_SMOKE").unwrap_or("")
   let (trigger, git_ref) = (
     RunTrigger::parse(event, dry_run),
     GitRef::parse(ref_type, ref_name),
@@ -595,6 +745,65 @@ async fn run_plan() -> Unit {
     e => {
       fail_with(e.message())
       return
+    }
+  }
+  let smoke_override = SmokeOverride::parse(skip_macos, skip_windows) catch {
+    e => {
+      fail_with(e.message())
+      return
+    }
+  }
+  let mut override_actor = ""
+  if smoke_override.has_skip() {
+    guard event == "workflow_dispatch" else {
+      fail_with(SmokeOverrideError::OverrideNotDispatch(event).message())
+      return
+    }
+    let actor = resolve_triggering_actor(
+      @env.get_env_var("GITHUB_TRIGGERING_ACTOR").unwrap_or(""),
+      @env.get_env_var("GITHUB_ACTOR").unwrap_or(""),
+    ) catch {
+      e => {
+        fail_with(e.message())
+        return
+      }
+    }
+    override_actor = actor
+    let repo = @env.get_env_var("GITHUB_REPOSITORY").unwrap_or(repository)
+    let endpoint = "repos/\{repo}/collaborators/\{actor}/permission"
+    let (perm_code, perm_out, perm_err) = @process.collect_output("gh", [
+      "api", endpoint, "--jq", ".permission",
+    ]) catch {
+      _ => {
+        fail_with(
+          SmokeOverrideError::OverrideLookupFailed(
+            "`gh api \{endpoint}` failed: cannot start gh",
+          ).message(),
+        )
+        return
+      }
+    }
+    let role : ActorRole? = if perm_code == 0 {
+      Some(ActorRole::parse_permission(perm_out.text()))
+    } else {
+      let detail = perm_err.text().trim()
+      let detail = if detail.is_empty() {
+        perm_out.text().trim()
+      } else {
+        detail
+      }
+      fail_with(
+        SmokeOverrideError::OverrideLookupFailed(
+          "`gh api \{endpoint}` failed: \{detail}",
+        ).message(),
+      )
+      return
+    }
+    check_smoke_override(event, smoke_override, Some(actor), role) catch {
+      e => {
+        fail_with(e.message())
+        return
+      }
     }
   }
   let changelog = ChangelogState::of_section(
@@ -634,10 +843,20 @@ async fn run_plan() -> Unit {
     DryRun(v) => println("Dry run of \{tag_of(v)}: nothing is released")
     Skip(reason) => println(reason)
   }
+  let out_text = plan_outputs(p) + override_outputs(smoke_override)
   match @env.get_env_var("GITHUB_OUTPUT") {
-    Some(path) if path != "" =>
-      @fs.write_file(path, plan_outputs(p), append=true)
-    _ => println(plan_outputs(p).trim_end())
+    Some(path) if path != "" => @fs.write_file(path, out_text, append=true)
+    _ => println(out_text.trim_end())
+  }
+  match override_summary(smoke_override, override_actor) {
+    Some(summary) => {
+      println("⚠️ \{summary.trim_end()}")
+      match @env.get_env_var("GITHUB_STEP_SUMMARY") {
+        Some(path) if path != "" => @fs.write_file(path, summary, append=true)
+        _ => ()
+      }
+    }
+    None => ()
   }
 }
 
@@ -963,6 +1182,13 @@ impl @moonspec.World for ReleaseToolsWorld with fn configure(self, setup) {
     @expect.expect(shared_block(self.own_source, start, end)).to_equal(
       shared_block(self.release_source, start, end),
     )
+  })
+  setup.then0("the smoke override block is the one in release.mbtx", fn() raise {
+    let start = "/// Smoke-override selection for `workflow_dispatch` runs of release workflows."
+    let end = "// End of the smoke override."
+    let own = shared_block(self.own_source, start, end)
+    @expect.expect(own is Some(_)).to_equal(true)
+    @expect.expect(own).to_equal(shared_block(self.release_source, start, end))
   })
 }
 

@@ -1,0 +1,161 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: Linux-only default CI
+WHEN a pull request without `ci:*` platform labels or a push to `main` changes code, the CI workflow SHALL run only the Linux jobs, and SHALL skip the Windows smoke tests, the macOS smoke tests, and the native binary cross-builds.
+
+#### Scenario: Unlabeled code pull request
+- **WHEN** a pull request with no `ci:*` label changes `apps/cli/main.mbt`
+- **THEN** the CI workflow runs the Linux build, test, browser, Rego, site, and Linux smoke jobs, skips Windows smoke tests, macOS smoke tests, `binaries`, and `cross-build`, and passes `ci-ok` when the Linux jobs pass
+
+#### Scenario: Release merge on main
+- **WHEN** a release pull request merges into `main` and changes `moon.mod`
+- **THEN** the CI workflow runs only the Linux jobs on `push` to `main`, and acquires no macOS or Windows runner while the Release workflow runs
+
+### Requirement: Label-gated non-Linux CI
+WHERE a pull request carries one or more of the labels `ci:windows`, `ci:macos`, `ci:binaries`, and `ci:full`, the CI workflow SHALL add the matching non-Linux slices to the Linux jobs for that pull request, where `ci:windows` selects `smoke-tests-windows`, `ci:macos` selects `smoke-tests-macos`, `ci:binaries` selects `binaries` and `cross-build`, and `ci:full` selects all three.
+
+#### Scenario: Single platform label
+- **WHEN** a code pull request carries the label `ci:macos`
+- **THEN** the CI workflow selects the Linux jobs and `smoke-tests-macos`, and skips `smoke-tests-windows`, `binaries`, and `cross-build`
+
+#### Scenario: Combined labels
+- **WHEN** a code pull request carries both `ci:windows` and `ci:macos`
+- **THEN** the CI workflow selects the Linux jobs, `smoke-tests-windows`, and `smoke-tests-macos`
+
+#### Scenario: Full label
+- **WHEN** a code pull request carries `ci:full`
+- **THEN** the CI workflow selects the Linux jobs, `smoke-tests-windows`, `smoke-tests-macos`, `binaries`, and `cross-build`
+
+### Requirement: Live labels on re-run
+WHEN a `pull_request` run of the CI workflow executes and `GITHUB_TOKEN` is available, the scope script SHALL fetch the live labels of the pull request from the GitHub API so that toggling a `ci:*` label and selecting "Re-run all jobs" selects the current slices without a new commit.
+
+#### Scenario: Label added before manual re-run
+- **WHEN** the Linux slice passed for a pull request, a maintainer adds `ci:macos`, and the maintainer selects "Re-run all jobs" on that pull request run
+- **THEN** the scope script reads `ci:macos` from the live GitHub API, hits the Linux slice cache, skips the Linux jobs, and runs only `smoke-tests-macos`
+
+#### Scenario: Label removed during a runner outage
+- **WHEN** `smoke-tests-macos` is cancelled on a pull request carrying `ci:macos`, the maintainer removes `ci:macos`, and the maintainer selects "Re-run all jobs"
+- **THEN** the scope script reads no `ci:*` labels, reuses the passed Linux slice, skips `smoke-tests-macos`, and `ci-ok` passes
+
+### Requirement: Consolidated smoke-test runner per system
+WHEN the CI workflow runs smoke tests for an operating system, the smoke-test workflow SHALL execute the desktop syntax and type check, the extension kit tests, and the launch and platform tests in one job on one runner of that operating system, invoked through separate caller jobs (`smoke-tests-linux`, `smoke-tests-windows`, `smoke-tests-macos`).
+
+#### Scenario: Labeled macOS pull request
+- **WHEN** a pull request carries `ci:macos` and the macOS smoke slice has no cached pass
+- **THEN** `smoke-tests-macos` acquires one `macos-latest` runner for all macOS smoke checks instead of three separate jobs
+
+### Requirement: Scarce-runner budget check
+The baseline factory validation (`mise run validate:factory`) SHALL run `ci-runner-budget` on `.github/workflows/*.yml`, and SHALL fail on any `pull_request` trigger in `release.yml` or `release-tools.yml`, any ungated macOS or Windows job in `ci.yml`, any pair of non-ancestor `macos-latest` jobs in one workflow, any unresolved runner expression, or more than one job per OS in `smoke-tests.yml`.
+
+#### Scenario: Ungated macOS job added to CI
+- **WHEN** a contributor adds a new `macos-latest` job or ungated `binaries.yml` call to `.github/workflows/ci.yml`
+- **THEN** `mise run validate:factory` fails and names the offending workflow and job
+
+#### Scenario: Release pull request trigger reintroduced
+- **WHEN** a contributor adds an `on.pull_request` trigger to `.github/workflows/release.yml`
+- **THEN** `mise run validate:factory` fails and reports the forbidden trigger
+
+#### Scenario: Parallel macOS overlap across different depths
+- **WHEN** a workflow has a `macos-latest` job needing `plan` and a second `macos-latest` job needing `site` (neither an ancestor of the other)
+- **THEN** `mise run validate:factory` fails and names both jobs that can run concurrently
+
+## MODIFIED Requirements
+
+### Requirement: Unknown scope
+IF the CI workflow cannot find the changed files or a safe earlier result, THEN the CI workflow SHALL run every job selected for the event (Linux jobs for `push` and `merge_group`, the selected `slices` input for `workflow_dispatch`, and Linux plus any labeled slices for `pull_request`).
+
+#### Scenario: First push of a branch
+- **WHEN** the commit before a push to `main` is not in the history
+- **THEN** every Linux job runs
+
+#### Scenario: Pull request from a fork
+- **WHEN** the Linux CI passed for a pull request from a fork that changes code, and the next push only ticks a task
+- **THEN** every job selected for that pull request runs, because an earlier run of a fork is no safe evidence
+
+#### Scenario: Merge group
+- **WHEN** the CI workflow runs for a merge group
+- **THEN** every Linux job runs
+
+#### Scenario: Run by hand
+- **WHEN** a person starts the CI workflow by hand with `workflow_dispatch`
+- **THEN** every job matching the `slices` input runs (default `linux`, or any chosen combination up to `full`)
+
+### Requirement: Only a complete result counts
+The CI workflow SHALL record a code pull request slice (`ci-linux`, `ci-windows`, `ci-macos`, or `ci-binaries`) as passed only when every job of that slice succeeded for the current code hash, and SHALL save the cache records from `ci-ok` only for the slices that ran and passed in that run.
+
+#### Scenario: No Windows machine
+- **WHEN** a pull request carries `ci:windows`, every Linux job passed, GitHub cancels `smoke-tests-windows` because no machine is free, and the next push only ticks a task
+- **THEN** the Linux slice is reused, and `smoke-tests-windows` runs again because its slice has no passed record
+
+#### Scenario: No macOS machine
+- **WHEN** a pull request carries `ci:macos`, every Linux job passed, GitHub cancels `smoke-tests-macos` because no machine is free, and the next push only ticks a task
+- **THEN** the Linux slice is reused, and `smoke-tests-macos` runs again because its slice has no passed record
+
+#### Scenario: Adding a label after Linux passed
+- **WHEN** the Linux slice passed and saved its record for a pull request, and a maintainer adds `ci:windows` and selects "Re-run all jobs"
+- **THEN** the re-run skips the Linux jobs and runs only `smoke-tests-windows`
+
+#### Scenario: Cancelled run
+- **WHEN** a new push cancels a run
+- **THEN** the cancelled run saves no passed record for any slice
+
+### Requirement: Result of ci-ok
+The check `ci-ok` SHALL pass only when every job of every slice whose scope output is `run` has result `success` and every other job has result `success` or `skipped`, and SHALL fail when any job failed, was cancelled, or was skipped despite its slice scope being `run`.
+
+#### Scenario: Unlabeled pull request
+- **WHEN** an unlabeled code pull request passes all Linux jobs and skips `smoke-tests-windows`, `smoke-tests-macos`, `binaries`, and `cross-build`
+- **THEN** `ci-ok` passes without waiting for a macOS or Windows runner
+
+#### Scenario: Failure on Windows
+- **WHEN** a pull request carries `ci:windows` and `smoke-tests-windows` fails
+- **THEN** `ci-ok` fails and names `smoke-tests-windows`
+
+#### Scenario: No macOS machine for a merge
+- **WHEN** GitHub has no macOS machine and a pull request has no `ci:macos` or `ci:full` label (or removes that label and re-runs), and each selected job passed
+- **THEN** `ci-ok` passes without waiting for a macOS runner
+
+#### Scenario: Failure on macOS
+- **WHEN** a pull request carries `ci:macos` and `smoke-tests-macos` fails or is cancelled
+- **THEN** `ci-ok` fails until `smoke-tests-macos` passes or the `ci:macos` label is removed and the run is re-run
+
+#### Scenario: Unexpected skip of a selected slice
+- **WHEN** `macos-scope` is `run` and `smoke-tests-macos` has result `skipped`
+- **THEN** `ci-ok` fails and names `smoke-tests-macos`
+
+### Requirement: Smoke tests before a release
+WHEN the Release workflow releases a version, the Release workflow SHALL publish only after the smoke tests passed on macOS and Windows. WHERE an administrator starts the Release workflow by hand with `skip_macos_smoke` or `skip_windows_smoke` set to `true`, the Release workflow SHALL allow publication without the smoke tests of the skipped operating system.
+
+#### Scenario: Fault on macOS that was merged
+- **WHEN** a pull request was merged with a macOS launch regression and a normal release starts on `main`
+- **THEN** `verify-macos` fails, `release-ok` fails, and the Release workflow publishes no module and creates no GitHub release
+
+#### Scenario: No macOS machine for a release
+- **WHEN** GitHub cancels `verify-macos` of a release and a person runs the failed jobs again
+- **THEN** `release-ok` blocks publication while cancelled, and the release continues after `verify-macos` passes
+
+#### Scenario: Administrator skips macOS smoke during runner outage
+- **WHEN** a repository administrator starts the Release workflow via `workflow_dispatch` on `main` with `skip_macos_smoke` set to `true`
+- **THEN** the Release workflow skips `verify-macos` and `smoke-darwin-x64`, `release-ok` passes, and `publish` and `release` both run after Linux and Windows checks pass
+
+### Requirement: Extension run before a release
+WHEN the Release workflow builds the archives, the Release workflow SHALL run `mission-control kb validate` with each Linux and macOS archive on its target OS against an extension-classifier fixture, and SHALL publish only after each run succeeds. WHERE an administrator starts the Release workflow by hand with `skip_macos_smoke` set to `true`, the Release workflow SHALL skip the macOS archive runs.
+
+#### Scenario: Program that does not run the module
+- **WHEN** the program of the archive `darwin-arm64` reports `rego-classifier-failed` or `extension-unavailable` for the project of the check in a normal release
+- **THEN** the Release workflow publishes no module and creates no GitHub release
+
+#### Scenario: Dry run of a pull request
+- **WHEN** a maintainer starts a manual Release dry run for a pull request branch via `workflow_dispatch` with `dry_run` set to `true`
+- **THEN** the dry run builds the archives and runs the module with the program of each archive for Linux and macOS (ordinary pull request pushes do not trigger `release.yml`)
+
+#### Scenario: Archive for Windows
+- **WHEN** the Release workflow has built the archive `windows-x64`
+- **THEN** `verify-windows` runs `mission-control version` with its program, checks desktop installation, and runs the platform smoke tests on Windows
+
+## REMOVED Requirements
+
+### Requirement: Release dry run of the same code
+**Reason**: The Release workflow no longer triggers on `pull_request` events. Running `release.yml` on pull requests duplicated CI binary builds and acquired up to 9 scarce macOS and Windows runners per pull request.
+**Migration**: Use `workflow_dispatch` with `dry_run: true` on `.github/workflows/release.yml` when testing release or desktop packaging changes on a branch.

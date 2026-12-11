@@ -71,3 +71,8 @@ The CI-optimized campaign flow of `SOFTWARE_FACTORY.md` integrates a group of ch
 - Without a yes to this flow, this exception does not apply.
 
 Without a yes to a campaign flow, each merge needs `Strict`.
+
+## 7. CI and scarce-runner hygiene
+
+- Keep OS-agnostic unit, law, and acceptance tests on Linux (`mise run test` / `mise run check`). Add a test to `.github/actions/smoke-tests/action.yml` **only** when its behavior depends on the operating system (processes, paths/symlinks, native C/Clang/Extism compilation, desktop packaging, archive installation, or guest-kit toolchains).
+- Never bypass or weaken `checks/baseline/ci-runner-budget/` (`mise run validate:factory`). Do not add unconditional macOS or Windows jobs to `.github/workflows/ci.yml`, do not add a `pull_request` trigger to release workflows, and do not schedule more than one `macos-latest` runner concurrently in any workflow.

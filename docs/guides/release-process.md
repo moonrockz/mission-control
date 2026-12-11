@@ -63,38 +63,49 @@ The GitHub release also has the desktop app for three platforms.
 
 The merge changes `moon.mod` on `main`, so the Release workflow
 (`.github/workflows/release.yml`) runs. The jobs are `plan`, `validate`,
-`binaries`, `build-desktop`, `build`, `smoke`, `smoke-desktop`,
-`smoke-engine`, `smoke-tests`, `publish` and `release`.
+`binaries`, `build-desktop`, `build`, `smoke-linux`, `smoke-desktop-linux`,
+`smoke-engine`, `verify-macos`, `smoke-darwin-x64`, `verify-windows`,
+`smoke-windows-arm64`, `site`, `release-ok`, `publish` and `release`.
 
-- `binaries` (`.github/workflows/binaries.yml`, which CI calls too) builds each
-  native binary in its own job, at the same time, with
-  `moonx scripts/dist.mbtx build-binary TARGET`. Five are built on Linux with
-  `moonx moonrockz/zig-cross@0.4.1`. Windows is built on a Windows runner,
-  because a cross-built Windows binary reads its arguments wrongly. `build`
-  downloads the binaries into `_build/binaries/` and packs them. Add a new
-  native target to the matrix of `binaries.yml` and to `scripts/dist.mbtx`
-  together.
+- `binaries` (`.github/workflows/binaries.yml`, which CI calls only when the
+  `ci:binaries` or `ci:full` label is present) builds each native binary in its
+  own job, at the same time, with `moonx scripts/dist.mbtx build-binary TARGET`.
+  Five are built on Linux with `moonx moonrockz/zig-cross@0.4.1`. Windows is
+  built on a Windows runner, because a cross-built Windows binary reads its
+  arguments wrongly. `build` downloads the binaries into `_build/binaries/` and
+  packs them. Add a new native target to the matrix of `binaries.yml` and to
+  `scripts/dist.mbtx` together.
 - `build-desktop` builds the app on a machine of each platform, and
   `mise run release:desktop` adds the files to `dist/` with one `desktop.json`.
-  `smoke-desktop` installs the app from `dist/` with the command of the release
-  and starts its server.
 - `build` also makes `rego-engine-vX.Y.Z.wasm`. `smoke-engine` checks the
   checksums of `dist/` and runs Rego policy modules with this engine in the OPA
   SDK for npm.
-- `smoke-tests` runs the launch scenarios and the desktop checks on macOS and
-  Windows, because a pull request can be merged without the macOS result.
-- `publish` needs the `MOONCAKES_USER_TOKEN` org secret. It runs after `smoke`,
-  `smoke-desktop`, `smoke-engine` and `smoke-tests`. A mooncakes.io version is
-  permanent.
+- After `build` finishes, Wave 2 verifies each platform on a clean runner:
+  `smoke-linux` and `smoke-desktop-linux` check Linux; `verify-macos` runs
+  archive smoke, desktop install smoke (before checkout) and the platform smoke
+  tests on one `macos-latest` runner; `verify-windows` does the same on one
+  `windows-latest` runner; `smoke-darwin-x64` (`macos-15-intel`) and
+  `smoke-windows-arm64` (`windows-11-arm`) verify the secondary architectures.
+  Keeping `build-desktop` in Wave 1 and `verify-macos` in Wave 2 limits peak
+  `macos-latest` concurrency to one runner.
+- `release-ok` gates `publish` and `release`. It requires every verification
+  job to succeed unless an administrator explicitly skipped macOS or Windows
+  smoke checks via `workflow_dispatch`.
+- `publish` needs the `MOONCAKES_USER_TOKEN` org secret. It runs after
+  `release-ok`. A mooncakes.io version is permanent.
 
-### Dry runs, cancellation, and retries
+### Dry runs, overrides, cancellation, and retries
 
-- A pull request that changes a release file, and a manual run with `dry_run`,
-  run the jobs before `publish` only. They never publish and never create a
-  release. A pull request does not run them again for the same code after they
-  passed.
-- A new push to a pull request cancels its older CI and Release runs. Runs on
-  `main`, manual runs and releases are never cancelled this way.
+- `.github/workflows/release.yml` has no `pull_request` trigger. For a branch
+  dry run, run `gh workflow run release.yml --ref <branch> -f dry_run=true`; it
+  runs the jobs before `publish` only and never creates a release.
+- **Administrator smoke overrides.** When macOS or Windows hosted runners are
+  starved, a repository administrator can start `release.yml` via
+  `workflow_dispatch` with `-f skip_macos_smoke=true` and/or
+  `-f skip_windows_smoke=true` (always running Linux checks). `plan` verifies
+  via the GitHub collaborator permission API that `GITHUB_TRIGGERING_ACTOR`
+  holds `admin` and records an audit warning in the step summary.
+- Runs on `main`, manual runs and releases are never cancelled by new pushes.
 - **Re-run failed jobs.** After a transient failure, use "Re-run failed jobs" on
   the run. `publish` skips a version that is already published. `release`
   uploads only the missing assets.
@@ -115,7 +126,11 @@ binaries and the `moonrockz-design.zip` schema archive:
   never marked latest.
 - The workflow has no pull request trigger. Use
   `gh workflow run release-tools.yml -f dry_run=true` for a dry run; it builds,
-  attests and smoke checks all five platforms.
+  attests and smoke checks all five platforms (`smoke-linux`, one consolidated
+  `smoke-macos` job covering both `darwin-arm64` and `darwin-x64` under Rosetta
+  2, and `smoke-windows`) through `release-tools-ok`. A repository administrator
+  can pass `-f skip_macos_smoke=true` or `-f skip_windows_smoke=true` via
+  `workflow_dispatch` when scarce runners are unavailable.
 - `mise run release:tools-status` checks the tag, the release and the latest
   release. The steps are in
   [apps/tools/README.md](../../apps/tools/README.md).

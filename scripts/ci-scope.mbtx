@@ -16,19 +16,21 @@ import {
 ///|
 /// Find out what a CI run must test (CI only). The action `.github/actions/scope` runs this script.
 ///
-/// The script writes two values to GITHUB_OUTPUT:
+/// The script writes six values to GITHUB_OUTPUT:
 ///
 /// - `changes`: `requirements` when the run changes only requirement files, and `code` for each other run. It is
-///   also `code` when the script cannot find what changed, because then the run must test everything.
+///   also `code` when the script cannot find what changed, because then the run must test everything selected.
 /// - `code`: a SHA-256 of the paths, the modes and the content of all code files of the commit. Two runs with the
 ///   same value test the same code.
+/// - `linux-selected`, `windows-selected`, `macos-selected`, `binaries-selected`: `true` or `false` for each slice.
 ///
-/// The requirement files are `openspec/changes/`, `openspec/specs/` and `openspec/ears.yaml`. Each other file is
-/// code. A test that reads the requirement files of the repository must be in `mise run validate:openspec`,
-/// because the other tests do not run for a change of only requirements.
+/// Default pull requests, pushes to `main`, and merge groups select only `linux`. Pull request labels (`ci:windows`,
+/// `ci:macos`, `ci:binaries`, `ci:full`) and `workflow_dispatch` `CI_SLICES` select optional slices additively.
+/// On `pull_request` runs with `GH_TOKEN` / `GITHUB_TOKEN`, the script reads live labels from the GitHub API so that
+/// toggling a label and selecting "Re-run all jobs" picks up the current labels without a new commit.
 ///
-/// Usage: `moonx scripts/ci-scope.mbtx` in the root of the repository. It reads GITHUB_EVENT_NAME and
-/// GITHUB_EVENT_PATH. Without GITHUB_OUTPUT, it prints the values only.
+/// Usage: `moonx scripts/ci-scope.mbtx` in the root of the repository. It reads GITHUB_EVENT_NAME,
+/// GITHUB_EVENT_PATH, GITHUB_REPOSITORY, GH_TOKEN / GITHUB_TOKEN, and CI_SLICES.
 
 ///|
 /// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
@@ -56,9 +58,21 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 let usage : String = "Usage: moonx scripts/ci-scope.mbtx"
 
 ///|
-/// `git` did not do what the script needs.
-suberror GitError {
+/// `git` or `gh` did not do what the script needs.
+suberror ScopeError {
   GitError(String)
+  GitHubError(String)
+  UnknownSlice(String)
+}
+
+///|
+fn ScopeError::message(self : ScopeError) -> String {
+  match self {
+    GitError(msg) => msg
+    GitHubError(msg) => msg
+    UnknownSlice(token) =>
+      "unknown CI slice `\{token}`; expected linux, windows, macos, binaries, or full"
+  }
 }
 
 ///|
@@ -114,7 +128,7 @@ enum Base {
   /// The first parent of the merge commit of a pull request, which is the head of `main`.
   MergeParent
   Commit(CommitId)
-  /// There is none, with the reason. The run tests everything.
+  /// There is none, with the reason. The run tests everything selected for the event.
   Missing(String)
 }
 
@@ -122,7 +136,7 @@ enum Base {
 /// Reads the base from the name of a GitHub event and its content.
 ///
 /// The event of a pull request can also have a `before`, the old head of the branch. It is not the base: after a
-/// failed run, the difference to the old head can be only a tick in a task list.
+/// failed run, the difference to it can be only a tick in a task list.
 fn Base::of_event(name : String, payload : Json) -> Base {
   let before = match (name, payload) {
     ("pull_request", _) => return MergeParent
@@ -169,6 +183,174 @@ fn Changes::name(self : Changes) -> String {
 }
 
 ///|
+/// The independently cacheable slices of `ci.yml`.
+#derive(Eq, Debug)
+enum CiSlice {
+  Linux
+  Windows
+  MacOS
+  Binaries
+}
+
+///|
+/// Pull request labels that add optional non-Linux slices to `ci.yml`.
+#derive(Eq, Debug)
+enum CiLabel {
+  CiWindows
+  CiMacOS
+  CiBinaries
+  CiFull
+}
+
+///|
+fn CiLabel::parse(text : StringView) -> CiLabel? {
+  match text.trim() {
+    "ci:windows" => Some(CiWindows)
+    "ci:macos" => Some(CiMacOS)
+    "ci:binaries" => Some(CiBinaries)
+    "ci:full" => Some(CiFull)
+    _ => None
+  }
+}
+
+///|
+/// Which slices are selected for a code change. Linux is always selected when code changed.
+#derive(Eq, Debug)
+struct SliceSelection {
+  windows : Bool
+  macos : Bool
+  binaries : Bool
+}
+
+///|
+fn SliceSelection::linux_only() -> SliceSelection {
+  { windows: false, macos: false, binaries: false, }
+}
+
+///|
+fn SliceSelection::from_labels(labels : ArrayView[String]) -> SliceSelection {
+  let mut windows = false
+  let mut macos = false
+  let mut binaries = false
+  for raw in labels {
+    match CiLabel::parse(raw) {
+      Some(CiWindows) => windows = true
+      Some(CiMacOS) => macos = true
+      Some(CiBinaries) => binaries = true
+      Some(CiFull) => {
+        windows = true
+        macos = true
+        binaries = true
+      }
+      None => ()
+    }
+  }
+  { windows, macos, binaries, }
+}
+
+///|
+/// Parses the `slices` input of `workflow_dispatch`: empty or `linux`, `full`,
+/// or a comma-separated list of `linux`, `windows`, `macos`, `binaries`, `full`.
+fn SliceSelection::parse_dispatch(
+  input : StringView,
+) -> SliceSelection raise ScopeError {
+  let trimmed = input.trim()
+  if trimmed == "" || trimmed == "linux" {
+    return SliceSelection::linux_only()
+  }
+  let mut windows = false
+  let mut macos = false
+  let mut binaries = false
+  for part in trimmed.split(",") {
+    match part.trim() {
+      "linux" => ()
+      "windows" => windows = true
+      "macos" => macos = true
+      "binaries" => binaries = true
+      "full" => {
+        windows = true
+        macos = true
+        binaries = true
+      }
+      other => raise UnknownSlice(other.to_owned())
+    }
+  }
+  { windows, macos, binaries, }
+}
+
+///|
+fn SliceSelection::includes(
+  self : SliceSelection,
+  changes : Changes,
+  slice : CiSlice,
+) -> Bool {
+  guard changes is Code(_) else { return false }
+  match slice {
+    Linux => true
+    Windows => self.windows
+    MacOS => self.macos
+    Binaries => self.binaries
+  }
+}
+
+///|
+fn SliceSelection::describe(self : SliceSelection) -> String {
+  let parts = ["linux"]
+  if self.windows {
+    parts.push("windows")
+  }
+  if self.macos {
+    parts.push("macos")
+  }
+  if self.binaries {
+    parts.push("binaries")
+  }
+  parts.join(", ")
+}
+
+///|
+/// Extracts the pull request number from a `pull_request` event payload.
+fn pull_request_number(payload : Json) -> Int32? {
+  match payload {
+    { "pull_request": { "number": Number(n, ..), .. }, .. } => Some(n.to_int())
+    { "number": Number(n, ..), .. } => Some(n.to_int())
+    _ => None
+  }
+}
+
+///|
+/// Extracts label names from a GitHub pull request JSON object (either the live API
+/// response or the `pull_request` object inside an event payload).
+fn labels_from_pr_json(pr : Json) -> Array[String] {
+  let out : Array[String] = []
+  let list = match pr {
+    { "labels": Array(items), .. } => items
+    { "pull_request": { "labels": Array(items), .. }, .. } => items
+    _ => []
+  }
+  for item in list {
+    if item is { "name": String(name), .. } {
+      out.push(name)
+    }
+  }
+  out
+}
+
+///|
+/// Decides the slice selection for a GitHub event.
+fn select_slices(
+  event : String,
+  labels : ArrayView[String],
+  dispatch_slices : StringView,
+) -> SliceSelection raise ScopeError {
+  match event {
+    "pull_request" => SliceSelection::from_labels(labels)
+    "workflow_dispatch" => SliceSelection::parse_dispatch(dispatch_slices)
+    _ => SliceSelection::linux_only()
+  }
+}
+
+///|
 /// The SHA-256 of the code files of a commit, as lower-case hexadecimal digits. Only `CodeId::of_tree` makes it.
 #derive(Eq, Debug)
 struct CodeId {
@@ -178,7 +360,7 @@ struct CodeId {
 ///|
 /// Reads the output of `git ls-tree -r -z`. Each entry has the mode, the type and the object name of a file, then
 /// a tab and its path. The order of the entries is the order of the paths, so it needs no sort.
-fn CodeId::of_tree(tree : String) -> CodeId raise GitError {
+fn CodeId::of_tree(tree : String) -> CodeId raise ScopeError {
   let hash = @crypto.SHA256::new()
   for entry in tree.split("\u{0}") {
     guard entry != "" else { continue }
@@ -196,9 +378,26 @@ fn CodeId::of_tree(tree : String) -> CodeId raise GitError {
 }
 
 ///|
+fn bool_text(value : Bool) -> String {
+  if value {
+    "true"
+  } else {
+    "false"
+  }
+}
+
+///|
 /// Lines for $GITHUB_OUTPUT.
-fn outputs(changes : Changes, code : CodeId) -> String {
-  "changes=\{changes.name()}\ncode=\{code.text}\n"
+fn outputs(changes : Changes, code : CodeId, slices : SliceSelection) -> String {
+  let lines = [
+    "changes=\{changes.name()}",
+    "code=\{code.text}",
+    "linux-selected=\{bool_text(slices.includes(changes, Linux))}",
+    "windows-selected=\{bool_text(slices.includes(changes, Windows))}",
+    "macos-selected=\{bool_text(slices.includes(changes, MacOS))}",
+    "binaries-selected=\{bool_text(slices.includes(changes, Binaries))}",
+  ]
+  lines.join("\n") + "\n"
 }
 
 ///|
@@ -211,6 +410,22 @@ async fn git(dir : String, args : Array[String]) -> String {
     )
   }
   out.text()
+}
+
+///|
+/// Fetches live pull request labels from the GitHub REST API using `gh api`.
+async fn fetch_live_pr_labels(repo : String, number : Int32) -> Array[String] {
+  let endpoint = "repos/\{repo}/pulls/\{number}"
+  let (code, out, err) = @process.collect_output("gh", ["api", endpoint])
+  guard code == 0 else {
+    raise GitHubError(
+      "`gh api \{endpoint}` failed with exit code \{code}: \{err.text().trim()}",
+    )
+  }
+  let parsed = @json.parse(out.text()) catch {
+    e => raise GitHubError("cannot parse `gh api \{endpoint}` JSON: \{e}")
+  }
+  labels_from_pr_json(parsed)
 }
 
 ///|
@@ -263,6 +478,13 @@ async fn code_of(dir : String) -> CodeId {
 }
 
 ///|
+fn has_github_token() -> Bool {
+  let gh = @env.get_env_var("GH_TOKEN").unwrap_or("")
+  let github = @env.get_env_var("GITHUB_TOKEN").unwrap_or("")
+  gh != "" || github != ""
+}
+
+///|
 async fn main {
   guard @env.args().length() <= 1 else {
     eprintln(usage)
@@ -281,21 +503,39 @@ async fn main {
   let text = try {
     let payload = @json.parse(@fs.read_file(path).text())
     let changes = changes_since(".", Base::of_event(event, payload))
+    let labels = if event == "pull_request" {
+      match
+        (
+          has_github_token(),
+          @env.get_env_var("GITHUB_REPOSITORY"),
+          pull_request_number(payload),
+        ) {
+        (true, Some(repo), Some(num)) if repo != "" =>
+          fetch_live_pr_labels(repo, num)
+        _ => labels_from_pr_json(payload)
+      }
+    } else {
+      []
+    }
+    let dispatch_slices = @env.get_env_var("CI_SLICES").unwrap_or("")
+    let slices = select_slices(event, labels, dispatch_slices)
     println(
       match changes {
         Requirements => "Only requirement files changed."
-        Code(reason) => "The run has code to test: \{reason}."
+        Code(reason) =>
+          "The run has code to test (\{slices.describe()}): \{reason}."
       },
     )
-    outputs(changes, code_of("."))
+    outputs(changes, code_of("."), slices)
   } catch {
-    GitError(message) => {
-      eprintln("❌ \{message}")
-      ExitCode::Failure.exit()
-      return
-    }
     error => {
-      eprintln("❌ The script cannot read the event: \{error}")
+      let msg = match error {
+        ScopeError::GitError(m) => m
+        ScopeError::GitHubError(m) => m
+        ScopeError::UnknownSlice(t) => ScopeError::UnknownSlice(t).message()
+        other => "The script cannot read the event: \{other}"
+      }
+      eprintln("❌ \{msg}")
       ExitCode::Failure.exit()
       return
     }
@@ -315,6 +555,8 @@ struct ScopeWorld {
   mut paths : Array[String]
   mut changes : Changes?
   mut base : Base?
+  labels : Array[String]
+  mut slices : SliceSelection
 }
 
 ///|
@@ -369,8 +611,12 @@ impl @moonspec.World for ScopeWorld with fn configure(self, setup) {
     self.paths.push(path)
   })
   setup.given0("a pull request without a changed file", fn() { self.paths = [] })
+  setup.given1("the pull request has the label {string}", fn(label : String) {
+    self.labels.push(label)
+  })
   setup.when0("the script looks at the changes", fn() {
     self.changes = Some(Changes::of_paths(self.paths))
+    self.slices = SliceSelection::from_labels(self.labels)
   })
   setup.then1("the pull request changes {word}", fn(kind : String) raise {
     @expect.expect(self.changes.map(Changes::name)).to_equal(Some(kind))
@@ -383,7 +629,7 @@ impl @moonspec.World for ScopeWorld with fn configure(self, setup) {
     doc : @moonspec.DocString,
   ) raise {
     guard self.changes is Some(changes) else { fail("no changes") }
-    @expect.expect(outputs(changes, { text: code, })).to_equal(
+    @expect.expect(outputs(changes, { text: code, }, self.slices)).to_equal(
       doc.content + "\n",
     )
   })
@@ -486,6 +732,52 @@ impl @moonspec.World for ScopeWorld with fn configure(self, setup) {
     })
     @expect.expect(names.join(",")).to_equal(targets)
   })
+  setup.then2("the workflow {string} has {int} job", fn(
+    file : String,
+    count : Int32,
+  ) raise {
+    guard self.workflows.get(file) is Some(jobs) else { fail("no \{file}") }
+    @expect.expect(jobs.length()).to_equal(count)
+  })
+  setup.then2(
+    "the job {string} of {string} saves passing slice caches before failing",
+    fn(name : String, file : String) raise {
+      let steps = match self.job(name, file).get("steps") {
+        Some(Array(steps)) => steps
+        _ => []
+      }
+      let mut eval_idx = -1
+      let mut fail_idx = -1
+      let save_slices : Array[String] = []
+      let mut last_save_idx = -1
+      for i, step in steps {
+        guard step is Map(s) else { continue }
+        if s.get("id") is Some(String("evaluate")) {
+          eval_idx = i
+        }
+        let cond = match s.get("if") {
+          Some(String(c)) => c
+          _ => ""
+        }
+        if s.get("uses") is Some(String(u)) &&
+          u.has_prefix("actions/cache/save@") {
+          @expect.expect(cond.contains("!cancelled()")).to_equal(true)
+          @expect.expect(cond.contains("steps.evaluate.outputs.")).to_equal(
+            true,
+          )
+          @expect.expect(cond.contains("-passed == 'true'")).to_equal(true)
+          save_slices.push(cond)
+          last_save_idx = i
+        }
+        if cond.contains("steps.evaluate.outputs.failed == 'true'") {
+          fail_idx = i
+        }
+      }
+      @expect.expect(eval_idx == 0).to_equal(true)
+      @expect.expect(save_slices.length()).to_equal(4)
+      @expect.expect(fail_idx > last_save_idx).to_equal(true)
+    },
+  )
 }
 
 ///|
@@ -502,11 +794,20 @@ async fn jobs_of(file : String) -> Map[String, @yaml.Yaml] {
 async test "ci scope feature" {
   let workflows = {
     "ci.yml": jobs_of("ci.yml"),
+    "smoke-tests.yml": jobs_of("smoke-tests.yml"),
     "release.yml": jobs_of("release.yml"),
+    "release-tools.yml": jobs_of("release-tools.yml"),
     "binaries.yml": jobs_of("binaries.yml"),
   }
   @moonspec.run_or_fail(
-    () => ScopeWorld::{ workflows, paths: [], changes: None, base: None, },
+    () => ScopeWorld::{
+      workflows,
+      paths: [],
+      changes: None,
+      base: None,
+      labels: [],
+      slices: SliceSelection::linux_only(),
+    },
     @moonspec.RunOptions::RunOptions([
       @moonspec.FeatureSource::File("features/ci_scope.feature"),
     ]),
@@ -591,6 +892,88 @@ async fn has_link(path : String) -> Bool {
   }
 }
 // End of the removal of a folder tree.
+
+///|
+test "labels and workflow_dispatch slices select optional platforms additively" {
+  @expect.expect_all(s => {
+    s
+    .expect(SliceSelection::from_labels([]))
+    .to_equal({ windows: false, macos: false, binaries: false, })
+    s
+    .expect(SliceSelection::from_labels(["bug", "enhancement"]))
+    .to_equal({ windows: false, macos: false, binaries: false, })
+    s
+    .expect(SliceSelection::from_labels(["ci:windows"]))
+    .to_equal({ windows: true, macos: false, binaries: false, })
+    s
+    .expect(SliceSelection::from_labels(["ci:macos", "ci:binaries"]))
+    .to_equal({ windows: false, macos: true, binaries: true, })
+    s
+    .expect(SliceSelection::from_labels(["ci:full"]))
+    .to_equal({ windows: true, macos: true, binaries: true, })
+    s
+    .expect(SliceSelection::parse_dispatch(""))
+    .to_equal({ windows: false, macos: false, binaries: false, })
+    s
+    .expect(SliceSelection::parse_dispatch("linux"))
+    .to_equal({ windows: false, macos: false, binaries: false, })
+    s
+    .expect(SliceSelection::parse_dispatch("windows, macos"))
+    .to_equal({ windows: true, macos: true, binaries: false, })
+    s
+    .expect(SliceSelection::parse_dispatch("full"))
+    .to_equal({ windows: true, macos: true, binaries: true, })
+  })
+}
+
+///|
+test "unknown workflow_dispatch slice raises UnknownSlice" {
+  let result : Result[SliceSelection, String] = Ok(
+    SliceSelection::parse_dispatch("windows,freebsd"),
+  ) catch {
+    error => Err(error.message())
+  }
+  @expect.expect(result).to_equal(
+    Err(
+      "unknown CI slice `freebsd`; expected linux, windows, macos, binaries, or full",
+    ),
+  )
+}
+
+///|
+test "push and merge_group always select linux only" {
+  @expect.expect_all(s => {
+    s
+    .expect(select_slices("push", ["ci:full"], "full"))
+    .to_equal({ windows: false, macos: false, binaries: false, })
+    s
+    .expect(select_slices("merge_group", ["ci:full"], "full"))
+    .to_equal({ windows: false, macos: false, binaries: false, })
+    s
+    .expect(select_slices("pull_request", ["ci:macos"], ""))
+    .to_equal({ windows: false, macos: true, binaries: false, })
+    s
+    .expect(select_slices("workflow_dispatch", [], "binaries"))
+    .to_equal({ windows: false, macos: false, binaries: true, })
+  })
+}
+
+///|
+test "pull request number and label names parse from event and live API JSON" {
+  let event_payload = @json.parse(
+    "{\"number\": 42, \"pull_request\": {\"number\": 42, \"labels\": [{\"name\": \"bug\"}, {\"name\": \"ci:macos\"}]}}",
+  )
+  let api_payload = @json.parse(
+    "{\"number\": 42, \"labels\": [{\"name\": \"ci:windows\"}, {\"name\": \"ci:binaries\"}]}",
+  )
+  @expect.expect_all(s => {
+    s.expect(pull_request_number(event_payload)).to_equal(Some(42))
+    s.expect(labels_from_pr_json(event_payload)).to_equal(["bug", "ci:macos"])
+    s
+    .expect(labels_from_pr_json(api_payload))
+    .to_equal(["ci:windows", "ci:binaries"])
+  })
+}
 
 ///|
 test "the unlock call of each system names the tree" {

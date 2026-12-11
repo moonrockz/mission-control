@@ -123,14 +123,14 @@ flowchart LR
 | Pull request | Contents | Cost in CI |
 | --- | --- | --- |
 | Requirements, one | The OpenSpec changes of the first wave: proposals, designs, delta specs and tasks. A change of a later wave has only a scope note in the issue of the campaign | A light run of lint and validate for each push, when the pull request changes only `openspec/changes/`, `openspec/specs/` or `openspec/ears.yaml`. When it also changes a different file, the same runs as an integration pull request |
-| Integration, one for each wave | The code of the changes of the wave, from the integration branch of the wave. Each complete change is archived. For a later wave, also the OpenSpec changes of the wave | A full run for the first push. A later push gets a light run only when the pull request comes from a branch of this repository and the same code already passed in this pull request (CI has a record of that passed code). The code of a run is the code files of the merge with `main`, so other code that merges into `main` gives a full run, while a change of only requirement files on `main` keeps the same code and can still get a light run. A pull request from a fork with code always gets a full run; a pull request from a fork that changes only requirement files gets a light run for each push |
+| Integration, one for each wave | The code of the changes of the wave, from the integration branch of the wave. Each complete change is archived. For a later wave, also the OpenSpec changes of the wave | A Linux-only CI run (`0` macOS, `0` Windows) for the first push when no `ci:*` label is set. Optional non-Linux slices (`ci:windows`, `ci:macos`, `ci:binaries`, `ci:full`) are selected additively by pull request labels; toggling a label and selecting **Re-run all jobs** reads the live labels and reuses per-slice cache records (`ci-linux`, `ci-windows`, `ci-macos`, `ci-binaries`) so passed slices do not run again. A later push gets a light run when the pull request comes from a branch of this repository and the same code already passed for every selected slice. Other code merged into `main` changes the merge commit and triggers a fresh run, while a change of only requirement files on `main` keeps the same code. A pull request from a fork with code always runs its selected slices in full; a pull request from a fork that changes only requirement files gets a light run for each push |
 | Release, one | The release pull request, with the document updates and the archive of each change that no wave archived | The same as an integration pull request |
 
-CI keeps a separate record for the macOS smoke tests. A later push with code that passed can thus still run them, until they passed for that code. Such a run skips most jobs and still takes minutes.
+CI keeps a separate cache record for each slice (`ci-linux`, `ci-windows`, `ci-macos`, `ci-binaries`), saved by `ci-ok` when that slice runs and passes. Adding `ci:macos` after the Linux slice passed and clicking **Re-run all jobs** skips all Linux jobs and runs only `smoke-tests-macos`.
 
-Each merge also starts one run for the push to `main`. That run is a full run when the merge has code, and a light run when the merge has only requirement files. CI keeps the record of the code that passed only for a pull request, so the run for `main` does not use it.
+Each merge also starts one Linux-only run for the push to `main` (or a light run when the merge has only requirement files), so `ci.yml` never competes with `release.yml` for macOS or Windows runners on release commits. CI keeps slice cache records only for a pull request, so the run for `main` does not reuse them.
 
-A campaign with one wave has three pull requests. Each more wave adds one pull request, and thus a minimum of two full CI runs: one for the pull request and one for the push to `main`. A fix that is not related to the campaign uses the standard flow.
+A campaign with one wave has three pull requests. Each more wave adds one pull request, and thus a minimum of two Linux-only CI runs: one for the pull request and one for the push to `main`. A fix that is not related to the campaign uses the standard flow.
 
 A file of the factory is code for CI. A requirements pull request that also changes `SOFTWARE_FACTORY.md`, `AGENTS.md`, a skill, or a different file outside `openspec/changes/`, `openspec/specs/` and `openspec/ears.yaml` gets a full run, and its merge gets a full run for `main`. Estimate the cost of a campaign from the files that its pull requests change.
 
@@ -166,7 +166,7 @@ A file of the factory is code for CI. A requirements pull request that also chan
 - The landing is strict. The integration branch of a wave graduates to `Strict` mode before its pull request opens. It passes the [pre-push and pre-PR gate](.agents/skills/test-director/references/strict-mode.md), which includes `mise run check`. The same rule applies to each later push.
 - Tick a task in `tasks.md` after its code passes `Strict`. Put the ticks into the first push of the integration pull request of its wave, because a later push cancels a run that is in progress.
 - A task must not need text in the description of a pull request, because the description does not exist before the first push. Record a measurement or other evidence of a task in the issue of the campaign, and verify it there. The description of the pull request then copies it.
-- Look at `smoke-tests-macos` before you merge an integration pull request. Its failure does not stop the merge. The Release workflow runs the smoke tests for macOS and Windows again on the release commit, and the publication needs them to pass. A fault that the pull request showed thus stops the release until it is corrected.
+- Apply the minimal matching `ci:*` label (`ci:windows`, `ci:macos`, `ci:binaries`, or `ci:full`) on an integration pull request when the wave touches OS-specific behavior (processes, paths/links, C files, `apps/desktop-host/`, `kits/`, `scripts/dist.mbtx`, or `.github/workflows/`). `ci-ok` gates on every selected slice; if a labeled macOS runner is starved during an outage, removing `ci:macos` and selecting **Re-run all jobs** unblocks `ci-ok`. Normal releases run consolidated macOS and Windows verification before publication (with an admin-only `workflow_dispatch` `skip_macos_smoke` / `skip_windows_smoke` guard available during prolonged runner outages).
 
 #### Reviews
 
@@ -290,7 +290,7 @@ The requirements wave and the archive wave are not in the diagram. `change-c` ne
 - The reviewer checks the integration of the squash waves. Each squash wave already had its code review, so do not review each wave again.
 - When a CI job fails, add a squash wave with the correction to the integration branch. The integration branch passes the `Strict` gate again before you push it, as before each later push to the final pull request. The pull request then runs CI again.
 - Merge it with a merge commit after `ci-ok` passes. The target branch then has each wave commit, and the changelog has one line for each squash wave and none for a merge commit. A squash merge gives one line for the whole campaign.
-- Look at `smoke-tests-macos` before you merge. Its failure does not stop the merge, but it stops the release until it is corrected.
+- Apply the minimal matching `ci:*` label (`ci:windows`, `ci:macos`, `ci:binaries`, or `ci:full`) on the final pull request when the campaign touches OS-specific behavior. `ci-ok` gates on every selected slice.
 
 #### Release
 
@@ -358,12 +358,12 @@ GitHub is not the only place that can run a check. Each check is a mise task or 
 
 Some users have a shared environment for agents, such as Rex, Orca, T3 Code or Herdr, with machines of more than one system. An agent in such an environment can run a scenario on a machine of the system that the scenario needs. This helps most for macOS, because GitHub often has no free macOS machine and cancels a job that waits for 15 minutes.
 
-- `.github/workflows/smoke-tests.yml` lists the tests that are different on each system. Each `run` step there is a command that you can run on a machine of that system.
+- `.github/actions/smoke-tests/action.yml` lists the tests that are different on each system. Each `run` step there is a command that you can run on a machine of that system.
 - In each campaign flow, a run on a different system is an option and not a gate. Use it when a change touches code that is different on each system, or when the queue for a macOS machine is long. See the [cross-platform rules](CODING_STANDARDS.md#6-cross-platform-rules).
 - The run becomes a gate when the user asks for strict checks on each system.
 - In the CI-optimized campaign flow, the gate of a squash wave runs on the platform that runs the work. See [Gate of a squash wave](#gate-of-a-squash-wave).
 - Say in the pull request which systems you used, and for which commit.
-- Such a run is evidence for the pull request. It does not replace a CI job. `ci-ok` stays the gate for a merge, and the smoke tests of the Release workflow for macOS and Windows stay the gate for a publication.
+- Such a run is evidence for the pull request. It does not replace a CI job. `ci-ok` stays the gate for a merge, and the consolidated macOS and Windows verification of the Release workflow stays the gate for publication unless an administrator explicitly invokes `skip_macos_smoke` or `skip_windows_smoke` via `workflow_dispatch`.
 - The machines of one user are not a resource of the project. Ask the user which systems are available. Do not write the name of a machine into this file, a requirement or a script.
 
 ### Local CI proxy

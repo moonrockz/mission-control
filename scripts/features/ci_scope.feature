@@ -1,6 +1,7 @@
 Feature: Scope of a CI run
-  A run without new code needs only lint, validate and the checks of the requirements. The script finds
-  what changed, and gives a name to the code, so a later run of the pull request finds an earlier result.
+  A run without new code needs only lint, validate and the checks of the requirements. A code run
+  defaults to Linux only; pull request labels (`ci:windows`, `ci:macos`, `ci:binaries`, `ci:full`)
+  select optional slices additively, each with its own cache record.
 
   Scenario Outline: A requirement file or a code file
     Given a pull request that changes "<path>"
@@ -71,32 +72,71 @@ Feature: Scope of a CI run
       | push              | {}                                                       | the event `push` names no base commit                    |
       | merge_group       | {"merge_group": {}}                                      | a merge group tests everything                           |
 
-  Scenario: Output for the workflow
+  Scenario: Output for a requirement-only change
     Given a pull request that changes "openspec/ears.yaml"
+    And the pull request has the label "ci:full"
     When the script looks at the changes
     Then the output with the code "ab12" is:
       """
       changes=requirements
       code=ab12
+      linux-selected=false
+      windows-selected=false
+      macos-selected=false
+      binaries-selected=false
       """
 
-  Scenario: Each job of the CI workflow reads the scope
-    Then each job of "ci.yml" has the condition "needs.lint.outputs.scope != 'specs'", except:
-      | job               |
-      | lint              |
-      | smoke-tests-macos |
-      | macos-passed      |
-      | ci-ok             |
-    And the job "smoke-tests-macos" of "ci.yml" has the condition "needs.lint.outputs.macos-scope != 'specs'"
+  Scenario: Output for an unlabeled code pull request is Linux only
+    Given a pull request that changes "apps/cli/main.mbt"
+    When the script looks at the changes
+    Then the output with the code "ab12" is:
+      """
+      changes=code
+      code=ab12
+      linux-selected=true
+      windows-selected=false
+      macos-selected=false
+      binaries-selected=false
+      """
 
-  Scenario: The necessary check has each job except the tests on macOS
+  Scenario: Output for a labeled code pull request adds only requested slices
+    Given a pull request that changes "apps/cli/main.mbt"
+    And the pull request has the label "ci:macos"
+    And the pull request has the label "ci:binaries"
+    When the script looks at the changes
+    Then the output with the code "ab12" is:
+      """
+      changes=code
+      code=ab12
+      linux-selected=true
+      windows-selected=false
+      macos-selected=true
+      binaries-selected=true
+      """
+
+  Scenario: Each job of the CI workflow reads its slice scope
+    Then each job of "ci.yml" has the condition "needs.lint.outputs.linux-scope == 'run'", except:
+      | job                 |
+      | lint                |
+      | binaries            |
+      | cross-build         |
+      | smoke-tests-windows |
+      | smoke-tests-macos   |
+      | ci-ok               |
+    And the job "binaries" of "ci.yml" has the condition "needs.lint.outputs.binaries-scope == 'run'"
+    And the job "cross-build" of "ci.yml" has the condition "needs.lint.outputs.binaries-scope == 'run'"
+    And the job "smoke-tests-windows" of "ci.yml" has the condition "needs.lint.outputs.windows-scope == 'run'"
+    And the job "smoke-tests-macos" of "ci.yml" has the condition "needs.lint.outputs.macos-scope == 'run'"
+
+  Scenario: ci-ok needs every other job in ci.yml and splits smoke tests per OS
     Then the job "ci-ok" of "ci.yml" needs each other job, except:
-      | job               |
-      | smoke-tests-macos |
-      | macos-passed      |
+      | job |
     And the job "ci-ok" of "ci.yml" has the condition "always()"
-    And the job "smoke-tests" of "ci.yml" runs on '["ubuntu-latest", "windows-latest"]'
+    And the job "smoke-tests-linux" of "ci.yml" runs on '["ubuntu-latest"]'
+    And the job "smoke-tests-windows" of "ci.yml" runs on '["windows-latest"]'
     And the job "smoke-tests-macos" of "ci.yml" runs on '["macos-latest"]'
+    And the workflow "smoke-tests.yml" has 1 job
+    And the job "ci-ok" of "ci.yml" saves passing slice caches before failing
 
   Scenario: Each native binary with a build of its own has its own job
     Then the job "binary" of "binaries.yml" builds "linux-x64,linux-x64-musl,linux-arm64,darwin-arm64,darwin-x64,windows-x64"
@@ -105,6 +145,17 @@ Feature: Scope of a CI run
     And the job "binaries" of "release.yml" calls "./.github/workflows/binaries.yml"
     And the job "build" of "release.yml" needs "binaries"
 
-  Scenario: A release needs the tests on macOS and Windows
-    Then the job "publish" of "release.yml" needs "smoke-tests"
-    And the job "smoke-tests" of "release.yml" runs on '["macos-latest", "windows-latest"]'
+  Scenario: Release workflows gate publication through release-ok and release-tools-ok
+    Then the job "release-ok" of "release.yml" has the condition "always() && (github.event_name != 'push' || github.event.before != '0000000000000000000000000000000000000000')"
+    And the job "release-ok" of "release.yml" needs "verify-macos"
+    And the job "release-ok" of "release.yml" needs "verify-windows"
+    And the job "release-ok" of "release.yml" needs "smoke-darwin-x64"
+    And the job "release-ok" of "release.yml" needs "smoke-windows-arm64"
+    And the job "publish" of "release.yml" needs "release-ok"
+    And the job "release" of "release.yml" needs "publish"
+    And the job "verify-macos" of "release.yml" has the condition "needs.plan.outputs.skip-macos-smoke != 'true'"
+    And the job "verify-windows" of "release.yml" has the condition "needs.plan.outputs.skip-windows-smoke != 'true'"
+    And the job "release-tools-ok" of "release-tools.yml" has the condition "always()"
+    And the job "release-tools-ok" of "release-tools.yml" needs "smoke-macos"
+    And the job "release-tools-ok" of "release-tools.yml" needs "smoke-windows"
+    And the job "release" of "release-tools.yml" needs "release-tools-ok"
