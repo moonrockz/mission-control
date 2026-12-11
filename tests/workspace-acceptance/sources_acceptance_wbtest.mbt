@@ -234,7 +234,7 @@ fn SourcesWorld::compose(self : SourcesWorld, raw_root : String) -> Unit raise {
       @core.default_source_adapters(),
       @core.default_mount_providers(),
       cfg.mounts,
-      cfg.problems,
+      cfg.source_problems(),
       plan=cfg.plan,
     ),
   )
@@ -585,7 +585,7 @@ async test "async answer composes workspace sources and mounts over Machine" {
       @core.default_source_adapters(),
       @core.default_mount_providers(),
       cfg.mounts,
-      cfg.problems,
+      cfg.source_problems(),
       plan=cfg.plan,
     ),
     machine,
