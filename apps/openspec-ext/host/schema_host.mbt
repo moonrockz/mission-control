@@ -173,21 +173,8 @@ async fn check_schema_with(
 pub async fn setup_schema(
   repository : @extension.RepositoryPath,
 ) -> @extension.SchemaName {
-  setup_schema_with(repository, openspec_version_in, (
-    root,
-    _,
-    environment,
-    arguments,
-  ) => {
-    @process.run(
-      "openspec",
-      arguments,
-      cwd=root,
-      extra_env=environment,
-      stdout=@stdio.stdout,
-      stderr=@stdio.stderr,
-    )
-  })
+  let (version_in, run_init) = openspec_setup_runners()
+  setup_schema_with(repository, version_in, run_init)
 }
 
 ///|

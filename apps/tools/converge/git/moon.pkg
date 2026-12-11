@@ -1,13 +1,17 @@
 import {
   "moonrockz/mission-control-tools/converge",
   "moonrockz/openspec-ext" @extension,
+  "moonrockz/openspec-ext/host",
   "moonbitlang/async",
-  "moonbitlang/async/fs",
   "moonbitlang/async/process",
   "moonbitlang/async/types",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
 }
+
+import {
+  "moonbitlang/async/fs",
+} for "wbtest"
 
 // The reader starts Git with moonbitlang/async/process, which has no js or wasm-gc backend. The
 // module `moonrockz/mission-control-tools` supports only wasm and native, and `mise run test`

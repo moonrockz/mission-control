@@ -44,9 +44,10 @@ pub async fn compute_repo_input_digest(
     None => None
     Some(raw) => canonicalize_relative_path(raw, current_env_host())
   }
+  let git_bin = resolve_git_bin(clean_env).text()
   let parts : Array[String] = []
   let (has_head_code, _, _) = @process.collect_output(
-    "git",
+    git_bin,
     ["-C", repo_root, "rev-parse", "--verify", "--quiet", "HEAD"],
     inherit_env=false,
     extra_env=clean_env,
@@ -55,7 +56,7 @@ pub async fn compute_repo_input_digest(
     // Derive committed input identity from the filtered tree (not raw HEAD SHA)
     // so commits touching ONLY the in-tree ledger store do not stale evidence!
     let (tree_code, tree_out, tree_err) = @process.collect_output(
-      "git",
+      git_bin,
       [
         "-C", repo_root, "-c", "core.quotepath=false", "ls-tree", "-r", "-z", "HEAD",
       ],
@@ -88,7 +89,7 @@ pub async fn compute_repo_input_digest(
     parts.push("TREE=" + @extension.digest(tree_entries.join("\n")).text())
   } else {
     let (inside_code, _, inside_err) = @process.collect_output(
-      "git",
+      git_bin,
       ["-C", repo_root, "rev-parse", "--is-inside-work-tree"],
       inherit_env=false,
       extra_env=clean_env,
@@ -114,7 +115,7 @@ pub async fn compute_repo_input_digest(
     cached_args.push(p)
   }
   let (cached_code, cached_out, cached_err) = @process.collect_output(
-    "git",
+    git_bin,
     cached_args,
     inherit_env=false,
     extra_env=clean_env,
@@ -136,7 +137,7 @@ pub async fn compute_repo_input_digest(
     diff_args.push(p)
   }
   let (diff_code, diff_out, diff_err) = @process.collect_output(
-    "git",
+    git_bin,
     diff_args,
     inherit_env=false,
     extra_env=clean_env,
@@ -149,7 +150,7 @@ pub async fn compute_repo_input_digest(
   // Untracked non-ignored files: NUL-delimited with quotepath disabled so Unicode
   // and special-character filenames are never mangled.
   let (untracked_code, untracked_out, untracked_err) = @process.collect_output(
-    "git",
+    git_bin,
     [
       "-C", repo_root, "-c", "core.quotepath=false", "ls-files", "--others", "--exclude-standard",
       "-z",
