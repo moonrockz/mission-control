@@ -778,6 +778,25 @@ impl @moonspec.World for ScopeWorld with fn configure(self, setup) {
       @expect.expect(fail_idx > last_save_idx).to_equal(true)
     },
   )
+  setup.then2(
+    "the job {string} of {string} rechecks admin permission on active smoke overrides",
+    fn(name : String, file : String) raise {
+      let steps = match self.job(name, file).get("steps") {
+        Some(Array(steps)) => steps
+        _ => []
+      }
+      let mut found = false
+      for step in steps {
+        guard step is Map(s) else { continue }
+        if s.get("run") is Some(String(script)) &&
+          script.contains("collaborators/$actor/permission") &&
+          script.contains("TRIGGERING_ACTOR") {
+          found = true
+        }
+      }
+      @expect.expect(found).to_equal(true)
+    },
+  )
 }
 
 ///|

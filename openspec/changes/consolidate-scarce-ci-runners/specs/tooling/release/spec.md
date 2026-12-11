@@ -18,7 +18,7 @@ WHERE a person starts the Release workflow by hand with `skip_macos_smoke` or `s
 - **THEN** the release script refuses the override with a typed error
 
 ### Requirement: Release verification gate
-The Release workflow SHALL gate `publish` and `release` through one `release-ok` job (`if: always()`) that inspects `toJSON(needs)` and `plan` outputs, allowing `skipped` only for jobs explicitly skipped by `skip_macos_smoke` or `skip_windows_smoke`, and failing on any `failure`, `cancelled`, or unexpected `skipped` job. The `publish` and `release` jobs SHALL depend on `release-ok` with standard `success()` propagation.
+The Release workflow SHALL gate `publish` and `release` through `release-ok` (`if: always()`), which re-verifies `admin` permission for `GITHUB_TRIGGERING_ACTOR` on active smoke overrides, allows `skipped` only for overridden jobs, and fails on any failure, cancellation, or unexpected skip. The `publish` and `release` jobs SHALL use explicit `!cancelled()` and `needs.<job>.result == 'success'` checks so intentional skips do not block publication.
 
 #### Scenario: Admin skip does not skip GitHub release
 - **WHEN** an administrator runs a release with `skip_macos_smoke=true`, `verify-macos` and `smoke-darwin-x64` are `skipped`, and every other required job is `success`

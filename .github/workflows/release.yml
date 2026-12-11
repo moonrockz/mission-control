@@ -727,6 +727,10 @@ jobs:
           IS_DRY_RUN: ${{ needs.plan.outputs.dry_run }}
           SKIP_MACOS: ${{ needs.plan.outputs.skip-macos-smoke }}
           SKIP_WINDOWS: ${{ needs.plan.outputs.skip-windows-smoke }}
+          EVENT_NAME: ${{ github.event_name }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          FALLBACK_ACTOR: ${{ github.actor }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           plan_result="$(jq -r '.plan.result' <<<"$NEEDS")"
@@ -737,6 +741,22 @@ jobs:
           if [ "$IS_RELEASE" != "true" ] && [ "$IS_DRY_RUN" != "true" ]; then
             echo "Plan skipped release and dry run."
             exit 0
+          fi
+          if [ "$SKIP_MACOS" = "true" ] || [ "$SKIP_WINDOWS" = "true" ]; then
+            if [ "$EVENT_NAME" != "workflow_dispatch" ]; then
+              echo "::error::smoke override requires workflow_dispatch, got '$EVENT_NAME'"
+              exit 1
+            fi
+            actor="${TRIGGERING_ACTOR:-$FALLBACK_ACTOR}"
+            if [ -z "$actor" ]; then
+              echo "::error::could not determine triggering actor for smoke override"
+              exit 1
+            fi
+            perm="$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$actor/permission" --jq .permission)"
+            if [ "$perm" != "admin" ]; then
+              echo "::error::actor '$actor' has permission '$perm'; only an admin may skip smoke checks"
+              exit 1
+            fi
           fi
           failed="$(jq -r \
             --arg skip_macos "$SKIP_MACOS" \
@@ -766,7 +786,11 @@ jobs:
     name: Publish to mooncakes.io
     runs-on: ubuntu-latest
     needs: [plan, release-ok]
-    if: needs.plan.outputs.release == 'true'
+    if: >-
+      !cancelled()
+      && needs.plan.result == 'success'
+      && needs.release-ok.result == 'success'
+      && needs.plan.outputs.release == 'true'
     timeout-minutes: 30
     steps:
       - name: Checkout code
@@ -792,7 +816,12 @@ jobs:
     name: GitHub release
     runs-on: ubuntu-latest
     needs: [plan, publish, site]
-    if: needs.plan.outputs.release == 'true'
+    if: >-
+      !cancelled()
+      && needs.plan.result == 'success'
+      && needs.publish.result == 'success'
+      && needs.site.result == 'success'
+      && needs.plan.outputs.release == 'true'
     timeout-minutes: 15
     # actions: write lets this job start the Site workflow. A release event from GITHUB_TOKEN starts
     # no workflow, but a workflow_dispatch does.

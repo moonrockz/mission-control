@@ -152,10 +152,15 @@ Feature: Scope of a CI run
     And the job "release-ok" of "release.yml" needs "smoke-darwin-x64"
     And the job "release-ok" of "release.yml" needs "smoke-windows-arm64"
     And the job "publish" of "release.yml" needs "release-ok"
+    And the job "publish" of "release.yml" has the condition "!cancelled() && needs.plan.result == 'success' && needs.release-ok.result == 'success' && needs.plan.outputs.release == 'true'"
     And the job "release" of "release.yml" needs "publish"
+    And the job "release" of "release.yml" has the condition "!cancelled() && needs.plan.result == 'success' && needs.publish.result == 'success' && needs.site.result == 'success' && needs.plan.outputs.release == 'true'"
+    And the job "release-ok" of "release.yml" rechecks admin permission on active smoke overrides
     And the job "verify-macos" of "release.yml" has the condition "needs.plan.outputs.skip-macos-smoke != 'true'"
     And the job "verify-windows" of "release.yml" has the condition "needs.plan.outputs.skip-windows-smoke != 'true'"
     And the job "release-tools-ok" of "release-tools.yml" has the condition "always()"
     And the job "release-tools-ok" of "release-tools.yml" needs "smoke-macos"
     And the job "release-tools-ok" of "release-tools.yml" needs "smoke-windows"
+    And the job "release-tools-ok" of "release-tools.yml" rechecks admin permission on active smoke overrides
     And the job "release" of "release-tools.yml" needs "release-tools-ok"
+    And the job "release" of "release-tools.yml" has the condition "!cancelled() && needs.plan.result == 'success' && needs.release-tools-ok.result == 'success' && needs.plan.outputs.release == 'true'"

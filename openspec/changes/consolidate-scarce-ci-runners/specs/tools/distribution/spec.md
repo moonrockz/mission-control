@@ -10,7 +10,7 @@ WHEN the tools release workflow checks the macOS archives, the `smoke-macos` job
 - **THEN** `smoke-macos` acquires one `macos-latest` runner that verifies and runs `mission-control-tools-darwin-arm64.tar.gz` natively and `mission-control-tools-darwin-x64.tar.gz` under Rosetta 2
 
 ### Requirement: Admin smoke override for tools release
-WHERE a person starts the tools release workflow by hand with `skip_macos_smoke` or `skip_windows_smoke` set to `true`, the tools release script SHALL enforce an audited workflow guard that verifies via the GitHub collaborator permission API that `GITHUB_TRIGGERING_ACTOR` (falling back to `GITHUB_ACTOR`) holds `admin`, and SHALL gate `release` through `release-tools-ok` (`if: always()`).
+WHERE a person starts the tools release workflow by hand with `skip_macos_smoke` or `skip_windows_smoke` set to `true`, the tools release script and `release-tools-ok` (`if: always()`) SHALL verify via the GitHub collaborator permission API that `GITHUB_TRIGGERING_ACTOR` (falling back to `GITHUB_ACTOR`) holds `admin`, and `release` SHALL use `!cancelled()` with `needs.release-tools-ok.result == 'success'` so intentional skips do not block publication.
 
 #### Scenario: Administrator skips macOS smoke for tools release
 - **WHEN** a triggering actor with repository permission `admin` starts `release-tools.yml` via `workflow_dispatch` on `main` with `skip_macos_smoke=true`
