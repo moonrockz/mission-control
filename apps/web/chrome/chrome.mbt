@@ -1329,6 +1329,7 @@ fn status_bar(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
     [
       status_indicator,
       instance,
+      problems_status_trigger(model, emit),
       diagnostics_status_trigger(model, emit),
       @html.span(style=["flex:1"], @html.nothing),
       @html.span(surface_text(model.surface)),

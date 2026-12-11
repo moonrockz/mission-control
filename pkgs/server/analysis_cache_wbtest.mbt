@@ -581,3 +581,233 @@ async test "Layer 1 cache refreshes incomplete-scan diagnostics when bundle cros
     assert_eq(ws3.unwrap().bundles.get("kb").unwrap().truncated, false)
   })
 }
+
+///|
+async test "list_workspace_problems: second call without a change" {
+  with_workspace_app(
+    "problems-cache-warm",
+    async fn(ws_dir) {
+      seed_synthetic_workspace(ws_dir, 2)
+      write_workspace_file(ws_dir, "README.md", "# Readme\n")
+    },
+    async fn(app, ws_ref, _) {
+      ignore(app.evaluate_workspace_sdlc(ws_ref))
+      let stats = app.in_process_cache.stats
+      assert_eq(stats.scorecard_computations, 1)
+      let loads = stats.rule_plan_loads
+      let views = stats.views_built
+      // The list comes from the pass that `evaluate_workspace_sdlc` made.
+      let first = call_problems(app, ws_ref)
+      let second = call_problems(app, ws_ref)
+      assert_eq(stats.scorecard_computations, 1)
+      assert_eq(stats.rule_plan_loads, loads)
+      assert_eq(stats.views_built, views)
+      assert_eq(second, first)
+      assert_true(
+        problem_rows(first).contains("warning stray-markdown README.md"),
+      )
+    },
+  )
+}
+
+///|
+async test "list_workspace_problems: Markdown file outside the bundles changes" {
+  with_workspace_app(
+    "problems-cache-outside",
+    async fn(ws_dir) { seed_synthetic_workspace(ws_dir, 2) },
+    async fn(app, ws_ref, ws_dir) {
+      let stray = "warning stray-markdown NOTES.md"
+      let stats = app.in_process_cache.stats
+      assert_false(problem_rows(call_problems(app, ws_ref)).contains(stray))
+      assert_eq(stats.scorecard_computations, 1)
+      // A new file outside the bundles changes no document of a bundle.
+      write_workspace_file(ws_dir, "NOTES.md", "# Notes\n")
+      assert_true(problem_rows(call_problems(app, ws_ref)).contains(stray))
+      assert_eq(stats.scorecard_computations, 2)
+      // No rule reads the text of the file. A change of its text is no change
+      // of the list.
+      write_workspace_file(ws_dir, "NOTES.md", "# Notes\n\nMore text.\n")
+      assert_true(problem_rows(call_problems(app, ws_ref)).contains(stray))
+      assert_eq(stats.scorecard_computations, 2)
+      @fs.remove("\{ws_dir}/NOTES.md")
+      assert_false(problem_rows(call_problems(app, ws_ref)).contains(stray))
+      assert_eq(stats.scorecard_computations, 3)
+    },
+  )
+}
+
+///|
+async test "list_workspace_problems: only a configuration file changes" {
+  with_workspace_app(
+    "problems-cache-config",
+    async fn(ws_dir) { seed_synthetic_workspace(ws_dir, 2) },
+    async fn(app, ws_ref, ws_dir) {
+      let stats = app.in_process_cache.stats
+      let first = call_problems(app, ws_ref)
+      assert_false(
+        problem_rows(first).any(row => row.contains(" configuration ")),
+      )
+      assert_eq(stats.scorecard_computations, 1)
+      // The file of the user is outside the workspace. No file of the
+      // workspace changes.
+      @fs.write_file(
+        "\{ws_dir}/../problems-user-config/mission-control.toml",
+        "[workspace.mounts.Team_KB]\nkind = \"folder\"\nrole = \"knowledge-base\"\npath = \"nowhere\"\n",
+        create_mode=CreateOrTruncate,
+      )
+      let second = call_problems(app, ws_ref)
+      assert_eq(
+        problem_rows(second).filter(row => row.contains(" configuration ")),
+        ["error configuration User configuration"],
+      )
+      assert_true(
+        second.problems
+        .iter()
+        .any(problem => {
+          problem.source == Configuration &&
+          problem.subject is Other(label="User configuration")
+        }),
+      )
+      assert_eq(second.counts.errors, first.counts.errors + 1)
+      // The reply has no path of the host.
+      assert_false(
+        second.to_json().stringify().contains("problems-user-config"),
+      )
+      // The user corrects the name. The problem goes.
+      @fs.write_file(
+        "\{ws_dir}/../problems-user-config/mission-control.toml",
+        "",
+        create_mode=CreateOrTruncate,
+      )
+      assert_eq(call_problems(app, ws_ref), first)
+    },
+    user_config_dir="problems-user-config",
+  )
+}
+
+///|
+/// Writes the workspace of the running example of the problem list: a
+/// requirement that is not in EARS form, a setting that names no rule, and a
+/// deprecated term of the dictionary.
+async fn write_three_problem_kinds(ws_dir : String) -> Unit {
+  write_status_change(ws_dir)
+  write_notes_bundle(ws_dir)
+  write_workspace_file(
+    ws_dir, "mission-control.toml", "[kb.severity]\nlink-brokn = \"warn\"\n",
+  )
+  write_workspace_file(
+    ws_dir,
+    "kb/glossary.ttl",
+    (
+      #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+      #|@prefix owl: <http://www.w3.org/2002/07/owl#> .
+      #|@prefix ex: <https://example.org/dict/> .
+      #|ex:workflow-status a skos:Concept ;
+      #|  skos:prefLabel "workflow status" ;
+      #|  skos:definition "The state of a workflow." .
+      #|ex:workflow-state a skos:Concept ;
+      #|  skos:prefLabel "workflow state" ;
+      #|  owl:deprecated true ;
+      #|  skos:related ex:workflow-status .
+      #|
+    ),
+  )
+}
+
+///|
+async test "Worker and in-process executor agree on list_workspace_problems" {
+  with_workspace_app(
+    "problems-worker-parity",
+    async fn(ws_dir) {
+      write_three_problem_kinds(ws_dir)
+      write_workspace_file(ws_dir, "README.md", "# Readme\n")
+      write_workspace_file(
+        ws_dir, ".mission-control/workflows/broken.yaml", "workflow: broken\nextends: [\n",
+      )
+    },
+    async fn(app, ws_ref, _) {
+      // 1. The executor without workers.
+      let in_process = call_problems(app, ws_ref)
+      let rows = problem_rows(in_process)
+      assert_true(rows.contains("error rule-plan mission-control.toml"))
+      assert_true(
+        rows.contains(
+          "error workflow:PackInvalid .mission-control/workflows/broken.yaml",
+        ),
+      )
+      assert_true(
+        rows.contains(
+          "warning term-audit openspec/changes/add-status/proposal.md",
+        ),
+      )
+      assert_true(
+        rows.contains(
+          "warning openspec-requirement-not-ears \{status_delta_path}:14",
+        ),
+      )
+      assert_true(rows.contains("warning stray-markdown README.md"))
+      // 2. The same call through the real worker loop, with its frames, over
+      // a pipe.
+      @async.with_task_group(group => {
+        let driver = InMemoryPipeWorkerDriver::{
+          group,
+          app_version: app.version.to_string(),
+          frame_limit: @core.FrameByteLimit::default(),
+          next_pid: Ref(9101),
+        }
+        let pool = WorkerPool(
+          group,
+          driver as &WorkerDriver,
+          app_version=app.version.to_string(),
+        )
+        app.worker_pool.val = Some(pool)
+        let from_worker = call_problems(app, ws_ref)
+        assert_eq(from_worker, in_process)
+        // The worker keeps the evaluation. The second call is equal.
+        assert_eq(call_problems(app, ws_ref), in_process)
+        pool.shutdown()
+        app.worker_pool.val = None
+      })
+    },
+  )
+}
+
+///|
+async test "list_workspace_problems: workflow pack or committed workflow config change invalidates cache" {
+  with_workspace_app(
+    "problems-cache-workflow",
+    async fn(ws_dir) { write_notes_bundle(ws_dir) },
+    async fn(app, ws_ref, ws_dir) {
+      let stats = app.in_process_cache.stats
+      let initial = call_problems(app, ws_ref)
+      assert_eq(problem_rows(initial), [])
+      let computations_after_first = stats.scorecard_computations
+      // Warm call does not re-evaluate.
+      let _ = call_problems(app, ws_ref)
+      assert_eq(stats.scorecard_computations, computations_after_first)
+      // Adding an invalid workflow pack invalidates the cache.
+      write_workspace_file(
+        ws_dir, ".mission-control/workflows/broken.yaml", "workflow: broken\nextends: [\n",
+      )
+      let after_pack = call_problems(app, ws_ref)
+      assert_true(stats.scorecard_computations > computations_after_first)
+      assert_true(
+        problem_rows(after_pack).contains(
+          "error workflow:PackInvalid .mission-control/workflows/broken.yaml",
+        ),
+      )
+      let computations_after_pack = stats.scorecard_computations
+      // Updating committed workflow config invalidates the cache again.
+      write_workspace_file(
+        ws_dir, "mission-control.toml", "[workflow]\npreset = \"not a valid name!\"\n",
+      )
+      let after_config = call_problems(app, ws_ref)
+      assert_true(stats.scorecard_computations > computations_after_pack)
+      assert_true(
+        problem_rows(after_config).contains(
+          "error workflow:PackInvalid mission-control.toml",
+        ),
+      )
+    },
+  )
+}

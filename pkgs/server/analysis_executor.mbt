@@ -4,7 +4,7 @@
 // (`run_analysis_worker`) (BND-1, IPC-1, CACHE-1, CACHE-2).
 
 ///|
-/// Boundary trait separating hub RPC handlers from the 8 workspace-scaling
+/// Boundary trait separating hub RPC handlers from the 9 workspace-scaling
 /// analysis RPCs (BND-1, P1-1, P2-1).
 priv trait AnalysisExecutor {
   async fn list_workspace_intent(Self, @app.WorkspaceRef) -> @app.WorkspaceIntent raise Refusal
@@ -15,6 +15,7 @@ priv trait AnalysisExecutor {
   async fn read_rule_plan(Self, @app.ReadRulePlan) -> @app.WireRulePlanReply raise Refusal
   async fn list_workspace_knowledge(Self, @app.WorkspaceRef) -> @app.WorkspaceKnowledge raise Refusal
   async fn list_products(Self, @app.WorkspaceRef) -> @app.WorkspaceProducts raise Refusal
+  async fn list_workspace_problems(Self, @app.WorkspaceRef) -> @app.WorkspaceProblems raise Refusal
 }
 
 ///|
@@ -140,7 +141,7 @@ async fn exec_list_workspace_dictionary_with_intent(
       rt.source_adapters,
       rt.mount_providers,
       cfg.mounts,
-      cfg.problems,
+      cfg.source_problems(),
       plan=cfg.plan,
     ),
     rt.machine,
@@ -211,7 +212,7 @@ async fn exec_list_workspace_knowledge(
       rt.source_adapters,
       rt.mount_providers,
       cfg.mounts,
-      cfg.problems,
+      cfg.source_problems(),
       plan=cfg.plan,
     ),
     rt.machine,
@@ -241,7 +242,7 @@ async fn exec_list_products(
       rt.source_adapters,
       rt.mount_providers,
       cfg.mounts,
-      cfg.problems,
+      cfg.source_problems(),
       plan=cfg.plan,
     ),
     rt.machine,
@@ -273,7 +274,7 @@ pub async fn derive_products(
       @core.default_source_adapters(),
       @core.default_mount_providers(),
       cfg.mounts,
-      cfg.problems,
+      cfg.source_problems(),
       plan=cfg.plan,
     ),
     machine,
@@ -304,7 +305,7 @@ pub async fn derive_dictionary(
       @core.default_source_adapters(),
       @core.default_mount_providers(),
       cfg.mounts,
-      cfg.problems,
+      cfg.source_problems(),
       plan=cfg.plan,
     ),
     machine,
@@ -449,7 +450,7 @@ async fn exec_evaluate_all_scorecards(
       rt.source_adapters,
       rt.mount_providers,
       mount_cfg.mounts,
-      mount_cfg.problems,
+      mount_cfg.source_problems(),
       plan=mount_cfg.plan,
     ),
     rt.machine,
@@ -463,9 +464,28 @@ async fn exec_evaluate_all_scorecards(
   } else {
     ""
   }
+  // The sources of the list of problems that no bundle has: the Markdown
+  // files outside the bundles, and the problems of the configuration. A change
+  // of one of them gives a new evaluation (design SRV-1 of
+  // `add-problems-panel`).
+  let outside_bundles = markdown_paths_outside_bundles(
+    paths, listings, loaded_base,
+  )
+  let configuration_problems = @core.configuration_problems_of(
+    mount_cfg,
+    composed.problems,
+    ws_root,
+  )
+  let problems_digest = if can_cache_scorecards {
+    problem_sources_digest(outside_bundles, configuration_problems)
+  } else {
+    ""
+  }
   if can_cache_scorecards {
     if ws_state is Some(ws) {
-      let digest = scorecards_snapshot_digest(ws, workflow_digest, dict_digest)
+      let digest = scorecards_snapshot_digest(
+        ws, workflow_digest, dict_digest, problems_digest,
+      )
       if ws.scorecards_digest == Some(digest) {
         if ws.scorecards is Some(hit) {
           return hit
@@ -495,6 +515,12 @@ async fn exec_evaluate_all_scorecards(
     None => []
   }
   rt.cache.stats.scorecard_computations += 1
+  let host_roots : ReadOnlyArray[@core.FolderPath] = if paths.real_root ==
+    ws_root {
+    [ws_root]
+  } else {
+    [ws_root, paths.real_root]
+  }
   let result = @core.evaluate_workspace_scorecards(
     workspace~,
     intent~,
@@ -508,13 +534,18 @@ async fn exec_evaluate_all_scorecards(
     limits=loaded.limits,
     root_extra_problems=loaded.root_extra_problems[:],
     inject_error?=rt.scoring_error_hook,
+    problem_sources=problem_sources_of(
+      loaded, outside_bundles, configuration_problems, host_roots,
+    ),
   ) catch {
     err => raise Refusal("scoring failed: \{err}")
   }
   rt.cache.stats.score_ms += (rt.cache.now)().to_int64() - t_score
   if can_cache_scorecards {
     if ws_state is Some(ws) {
-      let digest = scorecards_snapshot_digest(ws, workflow_digest, dict_digest)
+      let digest = scorecards_snapshot_digest(
+        ws, workflow_digest, dict_digest, problems_digest,
+      )
       ws.scorecards_digest = Some(digest)
       ws.scorecards = Some(result)
     }
@@ -1009,6 +1040,16 @@ impl AnalysisExecutor for InProcessAnalysisExecutor with fn list_products(
 }
 
 ///|
+impl AnalysisExecutor for InProcessAnalysisExecutor with fn list_workspace_problems(
+  self,
+  target,
+) {
+  let ws_root = self.app.resolve_workspace_root(target)
+  let rt = self.app.in_process_analysis_runtime(target.workspace)
+  exec_evaluate_all_scorecards(rt, target.workspace, ws_root).problems
+}
+
+///|
 /// Worker-pool implementation of `AnalysisExecutor`: resolves hub-owned
 /// workspace root, startup `HostEnv`, `ProjectExtensions`, limits, and mutation
 /// generation, sends the call over `WorkerPool`, and decodes the wire reply
@@ -1183,6 +1224,20 @@ impl AnalysisExecutor for PooledWorkerExecutor with fn list_products(
 }
 
 ///|
+impl AnalysisExecutor for PooledWorkerExecutor with fn list_workspace_problems(
+  self,
+  target,
+) {
+  let json = self.dispatch_raw(
+    target,
+    ListWorkspaceProblems,
+    Batch,
+    target.to_json(),
+  )
+  decode_worker_ok(json)
+}
+
+///|
 /// Dispatches one decoded `WorkerCallRequest` inside a worker process using
 /// the worker's long-lived `AnalysisCache` (`in_process_yield = false`).
 async fn dispatch_worker_call(
@@ -1252,6 +1307,11 @@ async fn dispatch_worker_call(
       ListProducts => {
         let target : @app.WorkspaceRef = @json.from_json(req.payload)
         let res = exec_list_products(rt, target.workspace, ws_root)
+        Ok(res.to_json())
+      }
+      ListWorkspaceProblems => {
+        let target : @app.WorkspaceRef = @json.from_json(req.payload)
+        let res = exec_evaluate_all_scorecards(rt, target.workspace, ws_root).problems
         Ok(res.to_json())
       }
     }

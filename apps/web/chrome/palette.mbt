@@ -303,6 +303,10 @@ fn palette_entry(
       attrs.aria_keyshortcuts(Shortcut::GoBack.aria(mac~)) |> ignore
     NavigateForward =>
       attrs.aria_keyshortcuts(Shortcut::GoForward.aria(mac~)) |> ignore
+    GoToNextProblem =>
+      attrs.aria_keyshortcuts(Shortcut::NextProblem.aria(mac~)) |> ignore
+    GoToPreviousProblem =>
+      attrs.aria_keyshortcuts(Shortcut::PreviousProblem.aria(mac~)) |> ignore
     OpenProject(_)
     | OpenWorkspace(_, _)
     | JumpToSymbol(..)
@@ -319,6 +323,8 @@ fn palette_entry(
     | OpenSettings
     | OpenConfigEditor(_)
     | ToggleDiagnostics(_)
+    | ToggleProblems(_)
+    | RefreshProblems
     | OpenAgentSessions
     | EnlistAgent
     | ToggleAgentDrawer
@@ -447,6 +453,16 @@ fn palette_entry(
           palette_command_label(action),
           shortcut_hint(ChangePrimarySidebar, mac~),
         ])
+      GoToNextProblem =>
+        @html.fragment([
+          palette_command_label(action),
+          shortcut_hint(NextProblem, mac~),
+        ])
+      GoToPreviousProblem =>
+        @html.fragment([
+          palette_command_label(action),
+          shortcut_hint(PreviousProblem, mac~),
+        ])
       OpenConfigEditor(scope) =>
         @html.span(
           style=[
@@ -472,6 +488,8 @@ fn palette_entry(
       | SetKnowledgeView(_)
       | OpenSettings
       | ToggleDiagnostics(_)
+      | ToggleProblems(_)
+      | RefreshProblems
       | OpenAgentSessions
       | EnlistAgent
       | ToggleAgentDrawer

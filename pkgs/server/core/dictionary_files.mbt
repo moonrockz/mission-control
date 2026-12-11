@@ -20,7 +20,7 @@ pub fn load_root_dictionary(
       default_source_adapters(),
       default_mount_providers(),
       config.mounts,
-      config.problems,
+      config.source_problems(),
       plan=config.plan,
     ).then(sources => {
       load_workspace_dictionary(workspace, root, sources, {

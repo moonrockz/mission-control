@@ -18,6 +18,14 @@ import {
 /// `views_ms`, `validate_ms`, `score_ms`, `hub_max_reply_parse_ms`, `warm_board_ms`,
 /// `edit_1_doc_ms`, `max_hub_ping_ms`).
 ///
+/// It also reports 7 numbers of the command `list_workspace_problems`: the time of a call
+/// without a change (`problems_warm_ms`), of the first and the next call after 300 Markdown
+/// files outside the bundles are new (`problems_outside_first_ms`, `problems_outside_warm_ms`),
+/// of two calls for a workspace that declares a Wasm extension (`problems_extension_first_ms`,
+/// `problems_extension_repeat_ms`), and the size of a reply with 1,000 problems, with the
+/// message of a real rule and with messages at the limit (`problems_reply_bytes`,
+/// `problems_reply_max_bytes`).
+///
 /// Usage: `mise run bench:server [-- native|wasm] [--json]`, or `moonx scripts/bench-server.mbtx`.
 
 ///|
@@ -52,7 +60,20 @@ let artifacts_dir : String = "_build/bench-server"
 let required_metrics : ReadOnlyArray[String] = [
   "stat_walk_ms", "rule_plan_ms", "bundle_parse_ms", "views_ms", "validate_ms", "score_ms",
   "hub_max_reply_parse_ms", "warm_board_ms", "edit_1_doc_ms", "max_hub_ping_ms",
+  "problems_warm_ms", "problems_outside_first_ms", "problems_outside_warm_ms", "problems_extension_first_ms",
+  "problems_extension_repeat_ms", "problems_reply_bytes", "problems_reply_max_bytes",
 ]
+
+///|
+/// The unit of a metric. The name of a size ends with `_bytes`, and each other metric is a
+/// time in milliseconds.
+fn unit_of(metric : String) -> String {
+  if metric.has_suffix("_bytes") {
+    "bytes"
+  } else {
+    "ms"
+  }
+}
 
 ///|
 #derive(Eq, Debug)
@@ -245,7 +266,7 @@ async fn main {
     println("Server Analysis Benchmark (\{opts.target.name()}, release)")
     println("--------------------------------------------------")
     for key in required_metrics {
-      println("  \{key}: \{metrics[key].to_int64()} ms")
+      println("  \{key}: \{metrics[key].to_int64()} \{unit_of(key)}")
     }
     println("")
     println(json_line)
@@ -265,16 +286,28 @@ test "bench-server parses arguments" {
 }
 
 ///|
-test "bench-server extracts and validates all 10 metrics" {
-  let sample = "noise\nBENCH_SERVER_JSON:{\"stat_walk_ms\":12,\"rule_plan_ms\":34,\"bundle_parse_ms\":56,\"views_ms\":78,\"validate_ms\":9,\"score_ms\":10,\"hub_max_reply_parse_ms\":45,\"warm_board_ms\":14,\"edit_1_doc_ms\":22,\"max_hub_ping_ms\":3}\ndone\n"
+test "bench-server extracts and validates all 17 metrics" {
+  let sample = "noise\nBENCH_SERVER_JSON:{\"stat_walk_ms\":12,\"rule_plan_ms\":34,\"bundle_parse_ms\":56,\"views_ms\":78,\"validate_ms\":9,\"score_ms\":10,\"hub_max_reply_parse_ms\":45,\"warm_board_ms\":14,\"edit_1_doc_ms\":22,\"max_hub_ping_ms\":3,\"problems_warm_ms\":4,\"problems_outside_first_ms\":40,\"problems_outside_warm_ms\":5,\"problems_extension_first_ms\":41,\"problems_extension_repeat_ms\":42,\"problems_reply_bytes\":300000,\"problems_reply_max_bytes\":8400000}\ndone\n"
   match extract_metrics_json(sample) {
     Ok(m) => {
       assert_eq(m["stat_walk_ms"].to_int64(), 12L)
       assert_eq(m["hub_max_reply_parse_ms"].to_int64(), 45L)
       assert_eq(m["max_hub_ping_ms"].to_int64(), 3L)
+      assert_eq(m["problems_warm_ms"].to_int64(), 4L)
+      assert_eq(m["problems_reply_max_bytes"].to_int64(), 8400000L)
     }
     Err(err) => fail("unexpected error: \{err}")
   }
+  assert_eq((unit_of("problems_warm_ms"), unit_of("problems_reply_bytes")), (
+    "ms", "bytes",
+  ))
+  // The reply without the numbers of the list of problems is not complete.
+  assert_true(
+    extract_metrics_json(
+      "BENCH_SERVER_JSON:{\"stat_walk_ms\":12,\"rule_plan_ms\":34,\"bundle_parse_ms\":56,\"views_ms\":78,\"validate_ms\":9,\"score_ms\":10,\"hub_max_reply_parse_ms\":45,\"warm_board_ms\":14,\"edit_1_doc_ms\":22,\"max_hub_ping_ms\":3}",
+    )
+    is Err(_),
+  )
   assert_true(
     extract_metrics_json("BENCH_SERVER_JSON:{\"stat_walk_ms\":1}") is Err(_),
   )

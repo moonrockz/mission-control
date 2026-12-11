@@ -179,6 +179,19 @@ fn TestApp::record_call(
         },
         failure: msg => send(SdlcFailed(ws_ref.workspace, msg)),
       })
+    ReadWorkspaceProblems(ws_ref, generation) =>
+      self.calls.push({
+        route: @app.wire_name("list_workspace_problems"),
+        request: ws_ref.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => send(ProblemsLoaded(ws_ref.workspace, generation, v)),
+            msg => send(ProblemsFailed(ws_ref.workspace, generation, msg)),
+          )
+        },
+        failure: msg => send(ProblemsFailed(ws_ref.workspace, generation, msg)),
+      })
     PersistWorkspaceWorkflow(req) =>
       self.calls.push({
         route: @app.wire_name("save_workspace_workflow"),
@@ -1687,10 +1700,11 @@ test "live workspace switching, missing workspace hash fallback, and empty/unava
   assert_eq(view.take_page(), [PushHash(WorkspaceRoute(p1.id, w2.id))])
   assert_eq(view.waiting(), [
     "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
-    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:get_ui_config",
-    "app:list_workspace_comments", "app:open_workspace", "app:list_workspace_sources",
+    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:list_workspace_problems",
+    "app:get_ui_config", "app:list_workspace_comments", "app:open_workspace", "app:list_workspace_sources",
     "app:list_workspace_intent", "app:list_workspace_dictionary", "app:list_workspace_knowledge",
-    "app:evaluate_workspace_sdlc", "app:get_ui_config", "app:list_workspace_comments",
+    "app:evaluate_workspace_sdlc", "app:list_workspace_problems", "app:get_ui_config",
+    "app:list_workspace_comments",
   ])
   // Empty workspace hides perspectives and clears workspace hash.
   view.send(WorkspacesChanged({ project: p1.id, workspaces: Empty, }))
@@ -1742,8 +1756,8 @@ test "reconnecting refreshes workspaces in the background while keeping Ready vi
   view.reply("list_workspaces", @app.ProjectWorkspaces::Populated(set))
   assert_eq(view.waiting(), [
     "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
-    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:get_ui_config",
-    "app:list_workspace_comments",
+    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:list_workspace_problems",
+    "app:get_ui_config", "app:list_workspace_comments",
   ])
   view.send(ConnectionChanged(Reconnecting))
   view.send(ConnectionChanged(Connected))
@@ -2096,8 +2110,8 @@ test "workspace sources load on workspace activation and refetch on every open o
   assert_eq(view.model.active_sources_load(), Loading)
   assert_eq(view.waiting(), [
     "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
-    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:get_ui_config",
-    "app:list_workspace_comments",
+    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:list_workspace_problems",
+    "app:get_ui_config", "app:list_workspace_comments",
   ])
   view.reply("list_workspace_sources", sample_sources)
   let empty_intent : @app.WorkspaceIntent = {
@@ -2136,6 +2150,10 @@ test "workspace sources load on workspace activation and refetch on every open o
   view.reply("list_workspace_dictionary", empty_dict)
   view.reply("list_workspace_knowledge", empty_kb)
   view.reply("evaluate_workspace_sdlc", empty_sdlc)
+  view.reply(
+    "list_workspace_problems",
+    @app.WorkspaceProblems::of_all(workspace=w1.id, problems=[]),
+  )
   view.reply("get_ui_config", default_ui_config())
   view.reply("list_workspace_comments", empty_comments(w1.id))
   assert_eq(view.model.active_sources_load(), Ready(sample_sources))
@@ -2145,14 +2163,18 @@ test "workspace sources load on workspace activation and refetch on every open o
   assert_eq(view.model.active_sources_load(), Ready(sample_sources))
   assert_eq(view.waiting(), [
     "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
-    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:get_ui_config",
-    "app:list_workspace_comments",
+    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:list_workspace_problems",
+    "app:get_ui_config", "app:list_workspace_comments",
   ])
   view.reply("list_workspace_sources", sample_sources)
   view.reply("list_workspace_intent", empty_intent)
   view.reply("list_workspace_dictionary", empty_dict)
   view.reply("list_workspace_knowledge", empty_kb)
   view.reply("evaluate_workspace_sdlc", empty_sdlc)
+  view.reply(
+    "list_workspace_problems",
+    @app.WorkspaceProblems::of_all(workspace=w1.id, problems=[]),
+  )
   view.reply("get_ui_config", default_ui_config())
   view.reply("list_workspace_comments", empty_comments(w1.id))
   // Switching to Workflow and back to Mounts refetches again so edits appear immediately.
@@ -2161,8 +2183,8 @@ test "workspace sources load on workspace activation and refetch on every open o
   view.send(SettingsTabChosen(Mounts))
   assert_eq(view.waiting(), [
     "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
-    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:get_ui_config",
-    "app:list_workspace_comments",
+    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:list_workspace_problems",
+    "app:get_ui_config", "app:list_workspace_comments",
   ])
   view.refuse("list_workspace_sources", "server error")
   assert_eq(view.model.active_sources_load(), Failed("server error"))

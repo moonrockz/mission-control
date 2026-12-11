@@ -679,12 +679,13 @@ test "names of the commands and events" {
     "open_workspace", "list_workspace_sources", "list_workspace_intent", "list_workspace_dictionary",
     "list_workspace_knowledge", "add_dictionary_concept", "evaluate_workspace_sdlc",
     "save_workspace_workflow", "list_workspace_comments", "read_document_text", "read_resource_view",
-    "read_scorecard", "read_rule_plan", "add_comment", "set_thread_state", "attach_resource",
-    "convert_notes_log", "create_workspace", "rename_workspace", "reset_workspace",
-    "delete_workspace", "list_diagnostics", "list_activity", "stop_instance", "instance_launch_link",
-    "get_ui_config", "save_ui_config", "list_config_files", "save_config_file", "list_agent_providers",
-    "list_agent_actions", "list_agent_sessions", "read_agent_session", "start_agent_session",
-    "send_agent_turn", "cancel_agent_session", "apply_agent_proposal", "stop_app",
+    "read_scorecard", "read_rule_plan", "list_workspace_problems", "add_comment",
+    "set_thread_state", "attach_resource", "convert_notes_log", "create_workspace",
+    "rename_workspace", "reset_workspace", "delete_workspace", "list_diagnostics",
+    "list_activity", "stop_instance", "instance_launch_link", "get_ui_config", "save_ui_config",
+    "list_config_files", "save_config_file", "list_agent_providers", "list_agent_actions",
+    "list_agent_sessions", "read_agent_session", "start_agent_session", "send_agent_turn",
+    "cancel_agent_session", "apply_agent_proposal", "stop_app",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")

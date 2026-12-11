@@ -42,6 +42,9 @@ priv struct LoadedBundleRuleMeta {
   own_settings : @packs.KbSettings
   own_problems : ReadOnlyArray[@packs.SettingProblem]
   index_failed : String?
+  /// True when the scan of the Markdown files of the bundle stopped at its
+  /// file limit.
+  truncated : Bool
   file_metas : ReadOnlyArray[(PreparedPolicyFileMeta, String?)]
 }
 
@@ -577,7 +580,8 @@ let default_max_bundle_markdown_files : Int32 = 1024
 ///|
 /// Traverses a single subtree (depth-first, bounded by `max_files` and depth
 /// 16), returning `true` if any Markdown file or subdirectory was omitted by a
-/// limit.
+/// limit. With `read_text=false` it reads no file: each name that ends with
+/// `.md` gives its path with an empty text.
 async fn walk_bundle_markdown_subtree(
   paths : CommentsPaths,
   listings : Listings,
@@ -588,6 +592,7 @@ async fn walk_bundle_markdown_subtree(
   max_files : Int32,
   out : Array[(String, String)],
   seen : Map[String, Bool],
+  read_text~ : Bool,
 ) -> Bool noraise {
   let mut truncated = false
   let stack : Array[(String, Int32)] = [(start_dir, start_depth)]
@@ -619,7 +624,9 @@ async fn walk_bundle_markdown_subtree(
               truncated = true
               return true
             }
-            if (Some(@resource.WorkspacePath(child)) catch { _ => None })
+            if !read_text {
+              out.push((child, ""))
+            } else if (Some(@resource.WorkspacePath(child)) catch { _ => None })
               is Some(ws_p) {
               if read_document_raw(paths, listings, ws_p) is RawOf(raw) {
                 out.push((child, raw))
@@ -652,13 +659,15 @@ async fn walk_bundle_markdown_subtree(
 /// `openspec/changes/<id>` (excluding `archive`) before `openspec/specs` and
 /// `openspec/changes/archive`. Returns `(files, truncated)` where `truncated`
 /// is `true` if any Markdown file or subdirectory was omitted by the file or
-/// depth cap.
+/// depth cap. With `read_text=false` it reads no file, and each file has an
+/// empty text.
 async fn read_bundle_markdown_files(
   paths : CommentsPaths,
   listings : Listings,
   root_dir : String,
   skip_dirs : ArrayView[String],
   max_files~ : Int32 = default_max_bundle_markdown_files,
+  read_text~ : Bool = true,
 ) -> (Array[(String, String)], Bool) noraise {
   let out : Array[(String, String)] = []
   let seen : Map[String, Bool] = Map([])
@@ -676,7 +685,16 @@ async fn read_bundle_markdown_files(
         let child = "openspec/changes/\{name}"
         if listings.names_of(child) is Listed(_) {
           if walk_bundle_markdown_subtree(
-              paths, listings, root_dir, child, 2, skip_dirs, max_files, out, seen,
+              paths,
+              listings,
+              root_dir,
+              child,
+              2,
+              skip_dirs,
+              max_files,
+              out,
+              seen,
+              read_text~,
             ) {
             truncated = true
           }
@@ -686,7 +704,16 @@ async fn read_bundle_markdown_files(
   }
   // Phase 2: walk remaining subtrees deterministically.
   if walk_bundle_markdown_subtree(
-      paths, listings, root_dir, root_dir, 0, skip_dirs, max_files, out, seen,
+      paths,
+      listings,
+      root_dir,
+      root_dir,
+      0,
+      skip_dirs,
+      max_files,
+      out,
+      seen,
+      read_text~,
     ) {
     truncated = true
   }
@@ -739,6 +766,8 @@ priv struct LoadedWorkspaceRulePlans {
   root_uses : ReadOnlyArray[@packs.ExtensionUse]
   /// The uses of an extension in the rule plan of each bundle, by its folder.
   bundle_uses : Map[String, ReadOnlyArray[@packs.ExtensionUse]]
+  /// The file limit of the scan of the Markdown files of a bundle.
+  max_bundle_files : Int32
 }
 
 ///|
@@ -1226,6 +1255,7 @@ async fn load_workspace_rule_plans(
           own_settings: @packs.KbSettings::empty(),
           own_problems: [],
           index_failed: None,
+          truncated: os_truncated,
           file_metas: [],
         }
       }
@@ -1407,6 +1437,7 @@ async fn load_workspace_rule_plans(
       own_settings: meta.own,
       own_problems: meta.own_problems,
       index_failed: meta.index_failed,
+      truncated: meta.truncated,
       file_metas: ReadOnlyArray::from_array(b_file_metas_arr),
     }
   }
@@ -1428,6 +1459,7 @@ async fn load_workspace_rule_plans(
     extensions: workspace_extensions,
     root_uses,
     bundle_uses,
+    max_bundle_files,
   }
 }
 

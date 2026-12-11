@@ -1,4 +1,6 @@
-// Non-intrusive bottom Diagnostics Monitor drawer and status-bar trigger (DIAG-4).
+// The bottom drawer with its tabs `Problems`, `Events` and `Activity`, and the
+// status-bar trigger of the Diagnostics Monitor (DIAG-4). The view of the
+// `Problems` tab is in `problems.mbt`.
 
 ///|
 fn pad2(n : Int64) -> String {
@@ -63,13 +65,17 @@ fn severity_dot_class(severity : @app.DiagnosticSeverity, ok : Bool) -> String {
 ///|
 /// Compact status-bar trigger for the Diagnostics Monitor. Always enabled, even
 /// when disconnected, and surfaces a live error count badge when errors exist.
+/// It shows the diagnostics tab that the user selected last, and closes the
+/// drawer when a diagnostics tab is in view (design UI-3 of
+/// `add-problems-panel`).
 fn diagnostics_status_trigger(
   model : Model,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
   let diag = model.diagnostics
   let errors = diag.error_count()
-  let action = Action::ToggleDiagnostics(!diag.open)
+  let shown = diag.shows_monitor()
+  let action = Action::ToggleDiagnostics(!shown)
   let badge = if errors > 0 {
     @html.span(
       class="mc-diag-error-badge",
@@ -82,18 +88,18 @@ fn diagnostics_status_trigger(
   @html.button(
     type_="button",
     id="mc-diagnostics-trigger",
-    class=if diag.open {
+    class=if shown {
       "mc-status-trigger mc-diag-trigger active"
     } else {
       "mc-status-trigger mc-diag-trigger"
     },
-    title=if diag.open {
+    title=if shown {
       "Close Diagnostics Monitor"
     } else {
       "Open Diagnostics Monitor"
     },
     attrs=@html.Attrs::build()
-      .aria_expanded(diag.open.to_string())
+      .aria_expanded(shown.to_string())
       .aria_controls("mc-diagnostics-drawer"),
     on_click=emit(ActionChosen(action)),
     [
@@ -455,55 +461,86 @@ fn activity_monitor_panel(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
 }
 
 ///|
-/// Renders the docked Diagnostics Monitor drawer above the status bar when open.
+/// The title of the header of the drawer for a tab. The problems are about the
+/// open workspace, and the diagnostics are about Mission Control, so the
+/// `Problems` tab does not have the title `Diagnostics` (design UI-1 of
+/// `add-problems-panel`).
+fn drawer_title(tab : @state.DiagnosticsTab) -> String {
+  match tab {
+    Problems => "Problems"
+    EventStream | ActivityMonitor => "Diagnostics"
+  }
+}
+
+///|
+/// Renders the bottom drawer above the status bar when it is open, with the
+/// tabs `Problems`, `Events` and `Activity`.
 fn diagnostics_drawer(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   let diag = model.diagnostics
   guard diag.open else { return @html.nothing }
   let rows = diag.visible_rows()
   let total = diag.total_count()
   let errors = diag.error_count()
-  let is_activity = diag.tab is ActivityMonitor
+  let is_events = diag.tab is EventStream
+  let is_problems = diag.tab is Problems
+  let title = drawer_title(diag.tab)
+  let connected = model.connection is Connected
   let views_count = diag.active_views.to_int()
-  let views_chip = if views_count > 0 {
+  // The chips of the header are about Mission Control, so the `Problems` tab
+  // does not show them.
+  let connection_chip = if is_problems {
+    @html.nothing
+  } else {
+    @html.span(class="mc-diag-meta", connection_text(model.connection))
+  }
+  let views_chip = if !is_problems && views_count > 0 {
     @html.span(class="mc-diag-meta", "\{views_count} views")
   } else {
     @html.nothing
   }
-  let error_chip = if errors > 0 {
+  let error_chip = if !is_problems && errors > 0 {
     @html.span(class="mc-diag-error-badge", "\{errors} errors")
   } else {
     @html.nothing
   }
   let paused = diag.is_paused()
   let paused_queued = diag.paused_queued_count()
-  let stream_chip = if is_activity {
+  let stream_chip = if !is_events {
     @html.nothing
   } else if paused {
     @html.span(class="mc-diag-paused-pill", "Paused")
-  } else if model.connection is Connected {
+  } else if connected {
     @html.span(class="mc-diag-live-pill", "Live")
   } else {
     @html.nothing
   }
-  let queued_chip = if !is_activity && paused && paused_queued > 0 {
+  let queued_chip = if is_events && paused && paused_queued > 0 {
     @html.span(class="mc-diag-meta", "+\{paused_queued} new")
   } else {
     @html.nothing
   }
-  let is_syncing = if is_activity {
-    diag.activity_loading
-  } else {
-    diag.loading
+  // The first call of the `Problems` tab has its text in the body of the tab.
+  // The chip is for a call that keeps the last list in view.
+  let (is_syncing, syncing_label, syncing_text) = match diag.tab {
+    Problems =>
+      (
+        model.active_problems_load() is Some(Refreshing(_)),
+        "Checking the workspace",
+        "Checking…",
+      )
+    EventStream => (diag.loading, "Syncing diagnostics", "Syncing…")
+    ActivityMonitor =>
+      (diag.activity_loading, "Syncing diagnostics", "Syncing…")
   }
   let loading_chip = if is_syncing {
     @html.span(
       class="mc-diag-meta",
       style=["display:inline-flex;align-items:center;gap:0.35rem"],
       [
-        @rui.spinner(label="Syncing diagnostics", style=[
+        @rui.spinner(label=syncing_label, style=[
           "width:0.75rem;height:0.75rem;flex-shrink:0",
         ]),
-        @html.span("Syncing…"),
+        @html.span(syncing_text),
       ],
     )
   } else {
@@ -580,105 +617,130 @@ fn diagnostics_drawer(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   let maximized = diag.is_maximized()
   let height = diag.height()
   let maximize_label = if maximized {
-    "Restore Diagnostics size"
+    "Restore \{title} size"
   } else {
-    "Maximize Diagnostics"
+    "Maximize \{title}"
   }
-  let activity_tab_label = match diag.activity {
-    Some(snap) => "Activity (\{snap.servers.length()})"
-    None => "Activity"
+  let header_hint = if maximized {
+    "Double-click to restore \{title} size"
+  } else {
+    "Double-click to maximize \{title}"
   }
-  let tab_keydown = (other : @state.DiagnosticsTab) => {
-    @html.Attrs::build().on_keydown(ev => {
-      match ev.key() {
-        "ArrowLeft" | "ArrowRight" => {
-          ev.prevent_default()
-          emit(DiagnosticsTabChosen(other))
+  let tab_text = (tab : @state.DiagnosticsTab) => {
+    match tab {
+      Problems => tab.label()
+      EventStream => "\{tab.label()} (\{total})"
+      ActivityMonitor =>
+        match diag.activity {
+          Some(snap) => "\{tab.label()} (\{snap.servers.length()})"
+          None => tab.label()
         }
-        _ => @cmd.none
-      }
-    })
+    }
   }
+  // The tab list has one tab stop. An arrow key, `Home` or `End` selects a tab
+  // and moves the focus to it. A key with `Ctrl`, `Alt` or the command key is
+  // not a key of the tab list, so `Alt+ArrowLeft` stays the shortcut that goes
+  // back.
+  let tab_buttons = @state.DiagnosticsTab::all()
+    .iter()
+    .map(tab => {
+      let selected = diag.tab == tab
+      @html.button(
+        id=tab.tab_id(),
+        type_="button",
+        class=if selected {
+          "mc-diag-tab-btn active"
+        } else {
+          "mc-diag-tab-btn"
+        },
+        attrs=@html.Attrs::build()
+          .on_keydown(ev => {
+            guard !ev.ctrl_key() && !ev.alt_key() && !ev.meta_key() else {
+              @cmd.none
+            }
+            match tab.of_key(key=ev.key()) {
+              Some(next) => {
+                ev.prevent_default()
+                emit(DiagnosticsTabKeyMoved(next))
+              }
+              None => @cmd.none
+            }
+          })
+          .role("tab")
+          .aria_selected(selected.to_string())
+          .aria_controls(tab.panel_id())
+          .tabindex(if selected { 0 } else { -1 }),
+        on_click=emit(DiagnosticsTabChosen(tab)),
+        tab_text(tab),
+      )
+    })
+    .to_array()
   let tabs = @html.div(
     class="mc-diag-tabs",
     attrs=@html.Attrs::build()
       .role("tablist")
-      .aria_label("Diagnostics sections"),
-    [
-      @html.button(
-        id="mc-diag-tab-events",
-        type_="button",
-        class=if !is_activity {
-          "mc-diag-tab-btn active"
-        } else {
-          "mc-diag-tab-btn"
-        },
-        attrs=tab_keydown(ActivityMonitor)
-          .role("tab")
-          .aria_selected((!is_activity).to_string())
-          .aria_controls("mc-diag-panel-events")
-          .tabindex(if !is_activity { 0 } else { -1 }),
-        on_click=emit(DiagnosticsTabChosen(EventStream)),
-        "Events (\{total})",
-      ),
-      @html.button(
-        id="mc-diag-tab-activity",
-        type_="button",
-        class=if is_activity {
-          "mc-diag-tab-btn active"
-        } else {
-          "mc-diag-tab-btn"
-        },
-        attrs=tab_keydown(EventStream)
-          .role("tab")
-          .aria_selected(is_activity.to_string())
-          .aria_controls("mc-diag-panel-activity")
-          .tabindex(if is_activity { 0 } else { -1 }),
-        on_click=emit(DiagnosticsTabChosen(ActivityMonitor)),
-        activity_tab_label,
-      ),
-    ],
+      .aria_label("Bottom panel sections"),
+    tab_buttons,
   )
-  let body_panel : @html.Html = if is_activity {
-    @html.div(
-      id="mc-diag-panel-activity",
-      style=["display:flex;flex-direction:column;flex:1;min-height:0"],
-      attrs=@html.Attrs::build()
-        .role("tabpanel")
-        .aria_labelledby("mc-diag-tab-activity"),
-      [activity_monitor_panel(model, emit)],
-    )
+  let body_panel : @html.Html = match diag.tab {
+    Problems => problems_panel(model, emit)
+    ActivityMonitor =>
+      @html.div(
+        id=diag.tab.panel_id(),
+        style=["display:flex;flex-direction:column;flex:1;min-height:0"],
+        attrs=@html.Attrs::build()
+          .role("tabpanel")
+          .aria_labelledby(diag.tab.tab_id()),
+        [activity_monitor_panel(model, emit)],
+      )
+    EventStream =>
+      @html.div(
+        id=diag.tab.panel_id(),
+        style=["display:flex;flex-direction:column;flex:1;min-height:0"],
+        attrs=@html.Attrs::build()
+          .role("tabpanel")
+          .aria_labelledby(diag.tab.tab_id()),
+        [
+          @html.div(class="mc-diag-toolbar", [
+            @html.div(
+              class="mc-diag-filters",
+              attrs=@html.Attrs::build()
+                .role("group")
+                .aria_label("Diagnostic category filters"),
+              filter_pills,
+            ),
+            @html.input(
+              id="mc-diag-search",
+              class="mc-diag-search",
+              input_type=Search,
+              value=diag.query,
+              placeholder="Filter by command, event, or summary…",
+              attrs=@html.Attrs::build()
+                .aria_label("Filter diagnostics")
+                .spellcheck(false),
+              on_input=@cmd.Emit(text => emit(DiagnosticsQueryChanged(text))),
+            ),
+          ]),
+          feed,
+        ],
+      )
+  }
+  // `Refresh` works for each tab. The `Problems` tab has the action that the
+  // palette also has.
+  let refresh_title = match diag.tab {
+    Problems => "Check the workspace again"
+    EventStream => "Refresh server diagnostics snapshot"
+    ActivityMonitor => "Refresh running servers and connected clients"
+  }
+  let refresh_enabled = if is_problems {
+    Action::RefreshProblems.enabled(model)
   } else {
-    @html.div(
-      id="mc-diag-panel-events",
-      style=["display:flex;flex-direction:column;flex:1;min-height:0"],
-      attrs=@html.Attrs::build()
-        .role("tabpanel")
-        .aria_labelledby("mc-diag-tab-events"),
-      [
-        @html.div(class="mc-diag-toolbar", [
-          @html.div(
-            class="mc-diag-filters",
-            attrs=@html.Attrs::build()
-              .role("group")
-              .aria_label("Diagnostic category filters"),
-            filter_pills,
-          ),
-          @html.input(
-            id="mc-diag-search",
-            class="mc-diag-search",
-            input_type=Search,
-            value=diag.query,
-            placeholder="Filter by command, event, or summary…",
-            attrs=@html.Attrs::build()
-              .aria_label("Filter diagnostics")
-              .spellcheck(false),
-            on_input=@cmd.Emit(text => emit(DiagnosticsQueryChanged(text))),
-          ),
-        ]),
-        feed,
-      ],
-    )
+    connected
+  }
+  let refresh_click = if is_problems {
+    emit(ActionChosen(RefreshProblems))
+  } else {
+    emit(DiagnosticsRefreshRequested)
   }
   @html.section(
     id="mc-diagnostics-drawer",
@@ -688,7 +750,7 @@ fn diagnostics_drawer(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
       "mc-diag-drawer"
     },
     attrs=@html.Attrs::build()
-      .aria_label("Diagnostics Monitor")
+      .aria_label("Bottom panel")
       .data_set("maximized", maximized.to_string()),
     [
       diagnostics_splitter_view(height, maximized~, emit),
@@ -696,17 +758,20 @@ fn diagnostics_drawer(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
         @html.div(class="mc-diag-header-left", [
           @html.span(
             style=["display:inline-flex;align-items:center;gap:0.45rem"],
-            title=if maximized {
-              "Double-click to restore Diagnostics size"
-            } else {
-              "Double-click to maximize Diagnostics"
-            },
+            title=header_hint,
             attrs=@html.Attrs::build().on_dblclick(_ => {
               emit(DiagnosticsMaximizeToggled)
             }),
             [
-              @assets.decorative_icon(Activity, size=Md),
-              @html.strong(class="mc-diag-title", "Diagnostics"),
+              @assets.decorative_icon(
+                if is_problems {
+                  Warning
+                } else {
+                  Activity
+                },
+                size=Md,
+              ),
+              @html.strong(class="mc-diag-title", title),
             ],
           ),
           tabs,
@@ -714,29 +779,18 @@ fn diagnostics_drawer(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
             style=[
               "display:inline-flex;align-items:center;gap:0.45rem;flex:1;min-width:0;flex-wrap:wrap",
             ],
-            title=if maximized {
-              "Double-click to restore Diagnostics size"
-            } else {
-              "Double-click to maximize Diagnostics"
-            },
+            title=header_hint,
             attrs=@html.Attrs::build().on_dblclick(_ => {
               emit(DiagnosticsMaximizeToggled)
             }),
             [
-              @html.span(
-                class="mc-diag-meta",
-                connection_text(model.connection),
-              ),
-              views_chip,
-              error_chip,
-              stream_chip,
-              queued_chip,
+              connection_chip, views_chip, error_chip, stream_chip, queued_chip,
               loading_chip,
             ],
           ),
         ]),
         @html.div(class="mc-diag-header-right", [
-          if !is_activity {
+          if is_events {
             @rui.button(
               id="mc-diag-pause",
               variant=Ghost,
@@ -766,16 +820,12 @@ fn diagnostics_drawer(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
             id="mc-diag-refresh",
             variant=Ghost,
             size=Sm,
-            title=if is_activity {
-              "Refresh running servers and connected clients"
-            } else {
-              "Refresh server diagnostics snapshot"
-            },
-            attrs=enabled_attrs(model.connection is Connected),
-            on_click=emit(DiagnosticsRefreshRequested),
+            title=refresh_title,
+            attrs=enabled_attrs(refresh_enabled),
+            on_click=refresh_click,
             [@assets.decorative_icon(Refresh, size=Sm), @html.span("Refresh")],
           ),
-          if !is_activity {
+          if is_events {
             @rui.button(
               id="mc-diag-clear",
               variant=Ghost,
@@ -809,8 +859,8 @@ fn diagnostics_drawer(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
             id="mc-diag-close",
             variant=Ghost,
             size=IconSm,
-            title="Close Diagnostics (Esc)",
-            attrs=@html.Attrs::build().aria_label("Close Diagnostics"),
+            title="Close \{title} (Esc)",
+            attrs=@html.Attrs::build().aria_label("Close \{title}"),
             on_click=emit(DiagnosticsClosed),
             @assets.decorative_icon(Close, size=Sm),
           ),

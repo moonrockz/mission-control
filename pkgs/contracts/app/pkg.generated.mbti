@@ -92,13 +92,19 @@ pub let list_workspace_intent : @proton_contract.Command[WorkspaceRef, Workspace
 
 pub let list_workspace_knowledge : @proton_contract.Command[WorkspaceRef, WorkspaceKnowledge]
 
+pub let list_workspace_problems : @proton_contract.Command[WorkspaceRef, WorkspaceProblems]
+
 pub let list_workspace_sources : @proton_contract.Command[WorkspaceRef, WorkspaceSources]
 
 pub let list_workspaces : @proton_contract.Command[ProjectId, ProjectWorkspaces]
 
 pub let max_diagnostic_name_chars : Int32
 
+pub let max_problem_message_bytes : Int32
+
 pub let max_rule_findings : Int32
+
+pub let max_workspace_problems : Int32
 
 pub let off_plan_commits : Int32
 
@@ -107,6 +113,8 @@ pub let off_plan_requirement_lines : Int32
 pub let open_project : @proton_contract.Command[ProjectId, Project]
 
 pub let open_workspace : @proton_contract.Command[WorkspaceRef, Workspace]
+
+pub let problem_message_cut_mark : String
 
 pub let project_shown : @proton_contract.Event[ShownProject]
 
@@ -309,6 +317,14 @@ pub fn ParkedRunError::not_equal(Self, Self) -> Bool
 pub fn ParkedRunError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) suberror ProblemMessageError {
+  MessageTooLong(bytes~ : Int64)
+}
+pub fn ProblemMessageError::equal(Self, Self) -> Bool
+pub fn ProblemMessageError::not_equal(Self, Self) -> Bool
+pub fn ProblemMessageError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror ProfileError {
   InvalidProfile(id~ : ProfileId, rule~ : ProfileRule)
 }
@@ -503,6 +519,22 @@ pub fn ViewCountError::not_equal(Self, Self) -> Bool
 pub fn ViewCountError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) suberror WireProblemCountsError {
+  NegativeCount(severity~ : WireFindingSeverity, count~ : Int32)
+}
+pub fn WireProblemCountsError::equal(Self, Self) -> Bool
+pub fn WireProblemCountsError::not_equal(Self, Self) -> Bool
+pub fn WireProblemCountsError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror WireProblemError {
+  LineBelowOne(Int32)
+}
+pub fn WireProblemError::equal(Self, Self) -> Bool
+pub fn WireProblemError::not_equal(Self, Self) -> Bool
+pub fn WireProblemError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror WireWorkflowError {
   WorkflowNameNotValid(String)
   StageIdNotValid(String)
@@ -539,6 +571,19 @@ pub fn WorkspaceNameError::to_json(Self) -> @json.Json
 pub fn WorkspaceNameError::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WorkspaceNameError
 pub impl @json.ToJson for WorkspaceNameError
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror WorkspaceProblemsError {
+  TooManyProblems(length~ : Int32)
+  NegativeOmitted(omitted~ : Int32)
+  OmittedBelowLimit(length~ : Int32, omitted~ : Int32)
+  CountBelowKept(severity~ : WireFindingSeverity, count~ : Int32, kept~ : Int32)
+  CountsDoNotAgree(total~ : Int64, length~ : Int32, omitted~ : Int32)
+  HigherSeverityOmitted(omitted~ : WireFindingSeverity, kept~ : WireFindingSeverity)
+}
+pub fn WorkspaceProblemsError::equal(Self, Self) -> Bool
+pub fn WorkspaceProblemsError::not_equal(Self, Self) -> Bool
+pub fn WorkspaceProblemsError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror WorkspaceSetError {
@@ -2325,6 +2370,25 @@ pub fn Position::to_json(Self) -> @json.Json
 pub fn Position::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for Position
 pub impl @json.ToJson for Position
+
+#derive(Eq, Hash, @debug.Debug)
+type ProblemMessage
+pub fn ProblemMessage::ProblemMessage(String) -> Self raise ProblemMessageError
+pub fn ProblemMessage::as_str(Self) -> String
+pub fn ProblemMessage::cut(String) -> Self
+pub fn ProblemMessage::equal(Self, Self) -> Bool
+pub fn ProblemMessage::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProblemMessage::hash(Self) -> Int32
+pub fn ProblemMessage::hash_combine(Self, Hasher) -> Unit
+pub fn ProblemMessage::not_equal(Self, Self) -> Bool
+pub fn ProblemMessage::output(Self, &Logger) -> Unit
+pub fn ProblemMessage::to_json(Self) -> @json.Json
+pub fn ProblemMessage::to_repr(Self) -> @debug.Repr
+pub fn ProblemMessage::to_string(Self) -> String
+pub fn ProblemMessage::utf8_bytes(Self) -> Int32
+pub impl Show for ProblemMessage
+pub impl @json.FromJson for ProblemMessage
+pub impl @json.ToJson for ProblemMessage
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ProductFinding {
@@ -4641,6 +4705,62 @@ pub fn WirePolicyTests::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WirePolicyTests
 pub impl @json.ToJson for WirePolicyTests
 
+#derive(Eq, @debug.Debug)
+pub struct WireProblem {
+  severity : WireFindingSeverity
+  source : WireProblemSource
+  subject : WireFindingSubject
+  line : Int32?
+  message : ProblemMessage
+}
+pub fn WireProblem::WireProblem(severity~ : WireFindingSeverity, source~ : WireProblemSource, subject~ : WireFindingSubject, line? : Int32, message~ : ProblemMessage) -> Self raise WireProblemError
+pub fn WireProblem::compare(Self, Self) -> Int32
+pub fn WireProblem::compare_in_subject(Self, Self) -> Int32
+pub fn WireProblem::equal(Self, Self) -> Bool
+pub fn WireProblem::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireProblem::not_equal(Self, Self) -> Bool
+pub fn WireProblem::to_json(Self) -> @json.Json
+pub fn WireProblem::to_repr(Self) -> @debug.Repr
+pub fn WireProblem::without_line(severity~ : WireFindingSeverity, source~ : WireProblemSource, subject~ : WireFindingSubject, message~ : ProblemMessage) -> Self
+pub impl @json.FromJson for WireProblem
+pub impl @json.ToJson for WireProblem
+
+#derive(Eq, @debug.Debug)
+pub struct WireProblemCounts {
+  errors : Int32
+  warnings : Int32
+  infos : Int32
+}
+pub fn WireProblemCounts::WireProblemCounts(errors~ : Int32, warnings~ : Int32, infos~ : Int32) -> Self raise WireProblemCountsError
+pub fn WireProblemCounts::equal(Self, Self) -> Bool
+pub fn WireProblemCounts::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireProblemCounts::not_equal(Self, Self) -> Bool
+pub fn WireProblemCounts::of_problems(ReadOnlyArray[WireProblem]) -> Self
+pub fn WireProblemCounts::of_severity(Self, WireFindingSeverity) -> Int32
+pub fn WireProblemCounts::to_json(Self) -> @json.Json
+pub fn WireProblemCounts::to_repr(Self) -> @debug.Repr
+pub fn WireProblemCounts::total(Self) -> Int64
+pub fn WireProblemCounts::zero() -> Self
+pub impl @json.FromJson for WireProblemCounts
+pub impl @json.ToJson for WireProblemCounts
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireProblemSource {
+  Rule(rule~ : String)
+  RulePlan
+  Configuration
+  TermAudit
+  Workflow(code~ : WireWorkflowProblemCode)
+}
+pub fn WireProblemSource::compare(Self, Self) -> Int32
+pub fn WireProblemSource::equal(Self, Self) -> Bool
+pub fn WireProblemSource::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireProblemSource::not_equal(Self, Self) -> Bool
+pub fn WireProblemSource::to_json(Self) -> @json.Json
+pub fn WireProblemSource::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireProblemSource
+pub impl @json.ToJson for WireProblemSource
+
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct WireRangeSelectors {
   exact : String
@@ -5540,6 +5660,23 @@ pub fn WorkspaceName::to_string(Self) -> String
 pub impl Show for WorkspaceName
 pub impl @json.FromJson for WorkspaceName
 pub impl @json.ToJson for WorkspaceName
+
+#derive(Eq, @debug.Debug)
+pub struct WorkspaceProblems {
+  workspace : WorkspaceId
+  problems : ReadOnlyArray[WireProblem]
+  counts : WireProblemCounts
+  omitted : Int32
+}
+pub fn WorkspaceProblems::WorkspaceProblems(workspace~ : WorkspaceId, problems~ : ReadOnlyArray[WireProblem], counts~ : WireProblemCounts, omitted~ : Int32) -> Self raise WorkspaceProblemsError
+pub fn WorkspaceProblems::equal(Self, Self) -> Bool
+pub fn WorkspaceProblems::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkspaceProblems::not_equal(Self, Self) -> Bool
+pub fn WorkspaceProblems::of_all(workspace~ : WorkspaceId, problems~ : ReadOnlyArray[WireProblem]) -> Self
+pub fn WorkspaceProblems::to_json(Self) -> @json.Json
+pub fn WorkspaceProblems::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkspaceProblems
+pub impl @json.ToJson for WorkspaceProblems
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkspaceProducts {

@@ -884,7 +884,7 @@ async fn App::read_dictionary_for_folder(
       self.source_adapters,
       self.mount_providers,
       cfg.mounts,
-      cfg.problems,
+      cfg.source_problems(),
       plan=cfg.plan,
     ),
     self.machine,

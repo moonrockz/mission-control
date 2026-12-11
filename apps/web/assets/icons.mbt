@@ -133,6 +133,10 @@ pub(all) enum Icon {
   Bot
   /// Two steps joined by a line, for the strip item `Process`.
   Workflow
+  /// An octagon with a cross, for a problem of the severity `Error`.
+  OctagonX
+  /// A circle with the letter i, for a problem of the severity `Info`.
+  Info
 }
 
 ///|
@@ -204,6 +208,8 @@ pub fn Icon::all() -> ReadOnlyArray[Icon] {
     Target,
     Bot,
     Workflow,
+    OctagonX,
+    Info,
   ]
 }
 
@@ -271,6 +277,8 @@ pub fn Icon::svg_source(self : Icon) -> String {
     Target => svg.icons.target_svg
     Bot => svg.icons.bot_svg
     Workflow => svg.icons.workflow_svg
+    OctagonX => svg.icons.octagon_x_svg
+    Info => svg.icons.info_svg
   }
 }
 

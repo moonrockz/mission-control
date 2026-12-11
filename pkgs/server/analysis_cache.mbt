@@ -1006,17 +1006,20 @@ fn openspec_snapshot_digest(ws : CachedWorkspaceState) -> String {
 }
 
 ///|
-/// Computes a digest of all in-workspace bundles, workflow config, and
-/// dictionary profile for Layer 2 scorecard caching.
+/// Computes a digest of all in-workspace bundles, workflow config,
+/// dictionary profile, and the sources of the list of problems that are not
+/// in a bundle (`problem_sources_digest`) for Layer 2 scorecard caching.
 fn scorecards_snapshot_digest(
   ws : CachedWorkspaceState,
   extras_digest : String,
   dict_digest : String,
+  problems_digest : String,
 ) -> String {
   let entries : Array[(String, String)] = [
     ("policy", ws.key.policy_signature.as_str()),
     ("extras", extras_digest),
     ("dict", dict_digest),
+    ("problems", problems_digest),
   ]
   for b_in in ws.loaded.bundles {
     if ws.bundles.get(b_in.root_rel) is Some(snap) {

@@ -349,7 +349,7 @@ test "section workflow: a value of the wrong type and a file that does not parse
   guard @core.parse_committed_project_workflow_policy([
       ("mission-control.toml", "[workflow\npreset = \n"),
     ])
-    is NotReadable(file=broken_file, problem=broken_problem) else {
+    is NotReadable(file=broken_file, problem=broken_problem, cause=LoadFailed) else {
     fail("expected NotReadable policy")
   }
   assert_eq(broken_file, "mission-control.toml")
@@ -359,7 +359,7 @@ test "section workflow: a value of the wrong type and a file that does not parse
   guard @core.parse_committed_project_workflow_policy([
       ("mission-control.toml", "workflow = \"regulated-bpmn-v1\"\n"),
     ])
-    is NotReadable(file=scalar_file, problem=scalar_problem) else {
+    is NotReadable(file=scalar_file, problem=scalar_problem, cause=SchemaError) else {
     fail("expected NotReadable policy")
   }
   assert_eq(scalar_file, "mission-control.toml")

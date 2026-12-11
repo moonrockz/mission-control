@@ -18,6 +18,11 @@ pub(all) enum Shortcut {
   SelectStrip(StripItem)
   /// Plain `Escape` dismisses overlays, Settings, or the floating gate inspector.
   DismissOverlay
+  /// `F8` selects the next problem of the `Problems` tab, also while a text
+  /// field has the focus.
+  NextProblem
+  /// `Shift+F8` selects the previous problem of the `Problems` tab.
+  PreviousProblem
 }
 
 ///|
@@ -45,6 +50,10 @@ pub fn Shortcut::of_key(
   typing~ : Bool = false,
 ) -> Shortcut? {
   guard !composing else { None }
+  // `F8` types no character, so it is a shortcut also in a text field.
+  if key == "F8" && !ctrl && !alt && !meta {
+    return if shift { Some(PreviousProblem) } else { Some(NextProblem) }
+  }
   let (command, other) = if mac { (meta, ctrl) } else { (ctrl, meta) }
   if command && !other && !alt {
     return match (key, code) {
@@ -89,6 +98,9 @@ pub fn Shortcut::text(self : Shortcut, mac~ : Bool) -> String {
     (GoForward, true) => "⌥→"
     (SelectStrip(item), _) => item.key()
     (DismissOverlay, _) => "Esc"
+    (NextProblem, _) => "F8"
+    (PreviousProblem, false) => "Shift+F8"
+    (PreviousProblem, true) => "⇧F8"
   }
 }
 
@@ -104,6 +116,8 @@ pub fn Shortcut::aria(self : Shortcut, mac~ : Bool) -> String {
     (GoForward, _) => "Alt+ArrowRight"
     (SelectStrip(item), _) => item.key()
     (DismissOverlay, _) => "Escape"
+    (NextProblem, _) => "F8"
+    (PreviousProblem, _) => "Shift+F8"
   }
 }
 
@@ -150,6 +164,25 @@ pub fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
       guard self.dialog is NoDialog &&
         self.diagram_overlay is None &&
         self.settings is Closed &&
+        !diag_maximized &&
+        action.enabled(self) else {
+        None
+      }
+      Some(ActionChosen(action))
+    }
+    // The keys of the problems have the guards of the other navigation
+    // shortcuts: behind a dialog, an overlay, Settings or the maximized drawer
+    // they do nothing (requirement `When the problem keys do nothing`).
+    NextProblem | PreviousProblem => {
+      let action : Action = if shortcut is NextProblem {
+        GoToNextProblem
+      } else {
+        GoToPreviousProblem
+      }
+      guard self.dialog is NoDialog &&
+        self.diagram_overlay is None &&
+        self.settings is Closed &&
+        !(self.main_surface is ConfigEditorSurface(_)) &&
         !diag_maximized &&
         action.enabled(self) else {
         None

@@ -296,6 +296,23 @@ pub extend CommittedPreset with Eq::{not_equal, equal}
 pub extend CommittedPreset with @debug.Debug::{to_repr}
 
 ///|
+/// Why a committed project configuration file could not supply a workflow
+/// policy: either the file itself failed to read or parse (`LoadFailed`), or
+/// it parsed cleanly as a table/mapping but its `workflow` key had an invalid
+/// schema (`SchemaError`).
+#derive(Eq, Debug)
+pub(all) enum WorkflowUnreadableCause {
+  LoadFailed
+  SchemaError
+}
+
+///|
+pub extend WorkflowUnreadableCause with Eq::{not_equal, equal}
+
+///|
+pub extend WorkflowUnreadableCause with @debug.Debug::{to_repr}
+
+///|
 /// The section `workflow` of the committed project configuration: the
 /// workflow policy of the policy root. Either all committed files parsed and
 /// every `workflow` key was a section or empty (`Loaded`), or a committed file
@@ -318,7 +335,11 @@ pub(all) enum CommittedWorkflowPolicy {
   /// cannot be read or does not parse, or its key `workflow` is not a
   /// section. The server then cannot know the workflow policy of the policy
   /// root and refuses every workspace selection.
-  NotReadable(file~ : String, problem~ : WorkflowSectionProblem)
+  NotReadable(
+    file~ : String,
+    problem~ : WorkflowSectionProblem,
+    cause~ : WorkflowUnreadableCause,
+  )
 }
 
 ///|
@@ -343,11 +364,15 @@ pub fn CommittedWorkflowPolicy::not_readable(
   file : String,
   reason : String,
 ) -> CommittedWorkflowPolicy {
-  NotReadable(file~, problem={
-    key: "workflow",
-    file,
-    message: "the project configuration `\{file}` cannot be read, so the server cannot know the workflow policy of the policy root and uses the default workflow: \{reason}",
-  })
+  NotReadable(
+    file~,
+    problem={
+      key: "workflow",
+      file,
+      message: "the project configuration `\{file}` cannot be read, so the server cannot know the workflow policy of the policy root and uses the default workflow: \{reason}",
+    },
+    cause=LoadFailed,
+  )
 }
 
 ///|
@@ -409,11 +434,15 @@ pub fn parse_committed_project_workflow_policy(
             }
           }
         _ =>
-          return NotReadable(file=rel, problem={
-            key: "workflow",
-            file: rel,
-            message: "the key `workflow` of `\{rel}` must be a section with the keys `preset` and `use`, so the server cannot know the workflow policy of the policy root and uses the default workflow",
-          })
+          return NotReadable(
+            file=rel,
+            problem={
+              key: "workflow",
+              file: rel,
+              message: "the key `workflow` of `\{rel}` must be a section with the keys `preset` and `use`, so the server cannot know the workflow policy of the policy root and uses the default workflow",
+            },
+            cause=SchemaError,
+          )
       }
     }
   }

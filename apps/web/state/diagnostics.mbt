@@ -335,9 +335,13 @@ pub fn diagnostics_splitter_key(
 }
 
 ///|
-/// Active sub-tab inside the Diagnostics Monitor drawer.
+/// The tab of the bottom drawer that is in view, in the order of the tab list.
+/// The name is from the time when the drawer had only the diagnostics tabs
+/// (design UI-1 of `add-problems-panel`).
 #derive(Eq, Debug)
 pub(all) enum DiagnosticsTab {
+  /// The problems of the open workspace.
+  Problems
   /// Realtime redacted server and client diagnostic event feed.
   EventStream
   /// Running Mission Control servers and connected local Desktop/Browser views.
@@ -349,6 +353,198 @@ pub extend DiagnosticsTab with Eq::{equal, not_equal}
 
 ///|
 pub extend DiagnosticsTab with @debug.Debug::{to_repr}
+
+///|
+/// Each tab of the bottom drawer, in the order of the tab list.
+pub fn DiagnosticsTab::all() -> ReadOnlyArray[DiagnosticsTab] {
+  [Problems, EventStream, ActivityMonitor]
+}
+
+///|
+/// The text of the tab. The view adds a count to `Events` and to `Activity`.
+pub fn DiagnosticsTab::label(self : DiagnosticsTab) -> String {
+  match self {
+    Problems => "Problems"
+    EventStream => "Events"
+    ActivityMonitor => "Activity"
+  }
+}
+
+///|
+/// The DOM id of the tab.
+pub fn DiagnosticsTab::tab_id(self : DiagnosticsTab) -> String {
+  match self {
+    Problems => "mc-diag-tab-problems"
+    EventStream => "mc-diag-tab-events"
+    ActivityMonitor => "mc-diag-tab-activity"
+  }
+}
+
+///|
+/// The DOM id of the panel of the tab.
+pub fn DiagnosticsTab::panel_id(self : DiagnosticsTab) -> String {
+  match self {
+    Problems => "mc-diag-panel-problems"
+    EventStream => "mc-diag-panel-events"
+    ActivityMonitor => "mc-diag-panel-activity"
+  }
+}
+
+///|
+/// The word of the tab in the storage of the browser.
+fn DiagnosticsTab::stored(self : DiagnosticsTab) -> String {
+  match self {
+    Problems => "problems"
+    EventStream => "events"
+    ActivityMonitor => "activity"
+  }
+}
+
+///|
+/// The tab that a key on this tab selects, or `None` for a key that does
+/// nothing in the tab list. The arrow keys go from the last tab to the first
+/// and from the first to the last.
+pub fn DiagnosticsTab::of_key(
+  self : DiagnosticsTab,
+  key~ : String,
+) -> DiagnosticsTab? {
+  let tabs = DiagnosticsTab::all()
+  let count = tabs.length()
+  guard tabs.search(self) is Some(index) else { return None }
+  match key {
+    "ArrowRight" => Some(tabs[(index + 1) % count])
+    "ArrowLeft" => Some(tabs[(index + count - 1) % count])
+    "Home" => Some(tabs[0])
+    "End" => Some(tabs[count - 1])
+    _ => None
+  }
+}
+
+///|
+/// A tab of the drawer that shows diagnostics. The status-bar control
+/// `Diagnostics` shows the one that the user selected last.
+#derive(Eq, Debug)
+pub(all) enum MonitorTab {
+  Events
+  Activity
+}
+
+///|
+pub extend MonitorTab with Eq::{equal, not_equal}
+
+///|
+pub extend MonitorTab with @debug.Debug::{to_repr}
+
+///|
+/// The tab of the drawer for this diagnostics tab.
+pub fn MonitorTab::tab(self : MonitorTab) -> DiagnosticsTab {
+  match self {
+    Events => EventStream
+    Activity => ActivityMonitor
+  }
+}
+
+///|
+/// The diagnostics tab of a tab of the drawer, or `None` for `Problems`.
+pub fn DiagnosticsTab::monitor(self : DiagnosticsTab) -> MonitorTab? {
+  match self {
+    Problems => None
+    EventStream => Some(Events)
+    ActivityMonitor => Some(Activity)
+  }
+}
+
+///|
+/// The key in the storage of the browser for the state of the bottom drawer.
+pub let bottom_panel_key : String = "mission-control-bottom-panel"
+
+///|
+/// What the browser keeps of the bottom drawer for the next page: if it is
+/// open, its tab, and its docked height. The maximized layout is not kept
+/// (design UI-6 of `add-problems-panel`).
+#derive(Eq, Debug)
+pub struct BottomPanelPrefs {
+  open : Bool
+  tab : DiagnosticsTab
+  height : DiagnosticsHeight
+}
+
+///|
+pub extend BottomPanelPrefs with Eq::{equal, not_equal}
+
+///|
+pub extend BottomPanelPrefs with @debug.Debug::{to_repr}
+
+///|
+/// Makes the state of the drawer that the browser keeps.
+pub fn BottomPanelPrefs::BottomPanelPrefs(
+  open~ : Bool,
+  tab~ : DiagnosticsTab,
+  height~ : DiagnosticsHeight,
+) -> BottomPanelPrefs {
+  { open, tab, height, }
+}
+
+///|
+/// The state of a browser that kept none: the drawer is closed, and it opens
+/// with the default height.
+pub fn BottomPanelPrefs::default() -> BottomPanelPrefs {
+  { open: false, tab: EventStream, height: DiagnosticsHeight::default(), }
+}
+
+///|
+/// The text that the browser keeps: three fields with `;` between them, such
+/// as `open=true;tab=problems;height=400`.
+pub fn BottomPanelPrefs::stored(self : BottomPanelPrefs) -> String {
+  "open=\{self.open};tab=\{self.tab.stored()};height=\{self.height.pixels()}"
+}
+
+///|
+/// The digits of a text as a number, or `None` for a text that has a different
+/// character, has no character, or has more than 6 digits.
+fn stored_pixels(text : StringView) -> Int32? {
+  guard text.length() > 0 && text.length() <= 6 else { return None }
+  let mut value = 0
+  for ch in text {
+    guard ch >= '0' && ch <= '9' else { return None }
+    value = value * 10 + (ch.to_int() - '0'.to_int())
+  }
+  Some(value)
+}
+
+///|
+/// Reads the text that the browser kept, which is empty when the browser kept
+/// none. Each field that is absent or not valid gets its default, and a height
+/// out of range goes to the nearest limit. The function is total: each text
+/// gives a state.
+pub fn BottomPanelPrefs::of_stored(text : String) -> BottomPanelPrefs {
+  let mut prefs = BottomPanelPrefs::default()
+  for field in text.split(";") {
+    guard field.find("=") is Some(at) else { continue }
+    let name = field[:at]
+    let value = field[at + 1:]
+    match (name, value) {
+      ("open", "true") => prefs = { ..prefs, open: true, }
+      ("open", "false") => prefs = { ..prefs, open: false, }
+      ("tab", word) =>
+        match
+          DiagnosticsTab::all()
+          .iter()
+          .find_first(tab => tab.stored() == word.to_owned()) {
+          Some(tab) => prefs = { ..prefs, tab, }
+          None => ()
+        }
+      ("height", digits) =>
+        match stored_pixels(digits) {
+          Some(px) =>
+            prefs = { ..prefs, height: DiagnosticsHeight::clamped(px), }
+          None => ()
+        }
+      _ => ()
+    }
+  }
+  prefs
+}
 
 ///|
 /// Mutually exclusive per-instance action state inside the Activity Monitor tab.
@@ -374,6 +570,9 @@ pub extend InstanceActionState with @debug.Debug::{to_repr}
 pub struct DiagnosticsState {
   open : Bool
   tab : DiagnosticsTab
+  /// The diagnostics tab that the user selected last, and `Events` when the
+  /// user selected none (design UI-3 of `add-problems-panel`).
+  monitor_tab : MonitorTab
   loading : Bool
   layout : DiagnosticsLayout
   stream : DiagnosticsStream
@@ -403,6 +602,7 @@ pub fn DiagnosticsState::initial() -> DiagnosticsState {
   {
     open: false,
     tab: EventStream,
+    monitor_tab: Events,
     loading: false,
     layout: DiagnosticsLayout::default(),
     stream: Live,
@@ -419,6 +619,48 @@ pub fn DiagnosticsState::initial() -> DiagnosticsState {
     instance_action: NoInstanceAction,
     activity_notice: None,
   }
+}
+
+///|
+/// The state at the start of a page, with the drawer as the browser kept it.
+/// The drawer is docked (design UI-6 of `add-problems-panel`).
+pub fn DiagnosticsState::restored(prefs : BottomPanelPrefs) -> DiagnosticsState {
+  {
+    ..DiagnosticsState::initial(),
+    open: prefs.open,
+    tab: prefs.tab,
+    monitor_tab: prefs.tab.monitor().unwrap_or(Events),
+    layout: Docked(prefs.height),
+  }
+}
+
+///|
+/// What the browser keeps of the drawer.
+pub fn DiagnosticsState::prefs(self : DiagnosticsState) -> BottomPanelPrefs {
+  { open: self.open, tab: self.tab, height: self.height(), }
+}
+
+///|
+/// A diagnostics tab is in view: the drawer is open and does not show
+/// `Problems`.
+pub fn DiagnosticsState::shows_monitor(self : DiagnosticsState) -> Bool {
+  self.open && self.tab.monitor() is Some(_)
+}
+
+///|
+/// The `Problems` tab is in view.
+pub fn DiagnosticsState::shows_problems(self : DiagnosticsState) -> Bool {
+  self.open && self.tab is Problems
+}
+
+///|
+/// The state with this tab in view. A diagnostics tab is then the one that the
+/// user selected last.
+pub fn DiagnosticsState::with_tab(
+  self : DiagnosticsState,
+  tab : DiagnosticsTab,
+) -> DiagnosticsState {
+  { ..self, tab, monitor_tab: tab.monitor().unwrap_or(self.monitor_tab), }
 }
 
 ///|

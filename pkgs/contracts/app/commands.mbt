@@ -263,6 +263,17 @@ pub let read_rule_plan : @proton_contract.Command[
 ] = @proton_contract.command("read_rule_plan")
 
 ///|
+/// Lists the problems of one peer workspace from each check: the rule findings
+/// of each document, the rule plan problems, the configuration and source
+/// problems, the Prose Term Audit findings, and the workflow problems. The
+/// reply has at most `max_workspace_problems` problems and the counts of all
+/// of them. It writes nothing.
+pub let list_workspace_problems : @proton_contract.Command[
+  WorkspaceRef,
+  WorkspaceProblems,
+] = @proton_contract.command("list_workspace_problems")
+
+///|
 /// Adds a comment on a document, on a range of its text or as a reply, and returns
 /// the refreshed `WorkspaceComments`.
 pub let add_comment : @proton_contract.Command[AddComment, WorkspaceComments] = @proton_contract.command(
@@ -455,6 +466,7 @@ pub let server_commands : ReadOnlyArray[String] = [
   read_resource_view.name(),
   read_scorecard.name(),
   read_rule_plan.name(),
+  list_workspace_problems.name(),
   add_comment.name(),
   set_thread_state.name(),
   attach_resource.name(),

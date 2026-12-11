@@ -2115,7 +2115,7 @@ test("Diagnostics Monitor streams live server RPCs and client actions, filters e
   const trigger = page.locator("#mc-diagnostics-trigger");
   await expect(trigger).toBeVisible();
   await trigger.click();
-  const drawer = page.getByRole("region", { name: "Diagnostics Monitor" });
+  const drawer = page.getByRole("region", { name: "Bottom panel" });
   await expect(drawer).toBeVisible();
 
   // Server snapshot RPC entries (e.g., list_projects) and auth event are visible.
@@ -2179,6 +2179,195 @@ test("Diagnostics Monitor streams live server RPCs and client actions, filters e
   await drawer.locator("#mc-diag-tab-activity").click();
   await expect(drawer.locator(".mc-activity-row.current")).toBeVisible();
   await expect(drawer.locator(".mc-activity-addr-link").first()).toBeVisible();
+});
+
+test("the Problems tab lists the problems of a workspace, and F8 and Shift+F8 go through them", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("problems-demo");
+  const changeDir = path.join(repo, "openspec", "changes", "add-status");
+  const specPath = "openspec/changes/add-status/specs/status/spec.md";
+  fs.mkdirSync(path.join(changeDir, "specs", "status"), { recursive: true });
+  fs.writeFileSync(
+    path.join(changeDir, "proposal.md"),
+    "# Add status\n\n## Why\n\nShow the workflow state.\n\n## What Changes\n\n- Status.\n",
+  );
+  // The sentence on line 14 is not in EARS form: no dialect knows its subject.
+  const sentence = "Status display SHALL show the value.";
+  fs.writeFileSync(
+    path.join(repo, ...specPath.split("/")),
+    [
+      "# Spec Delta",
+      "",
+      "## Purpose",
+      "",
+      "Show the status of a workflow.",
+      "",
+      "## ADDED Requirements",
+      "",
+      "### Requirement: Status",
+      "WHEN a user opens a change, the server SHALL show the status of its workflow.",
+      "",
+      "The server SHALL show the status as text.",
+      "",
+      sentence,
+      "",
+      "#### Scenario: One",
+      "- **WHEN** a user opens the change",
+      "- **THEN** the server shows the status",
+      "",
+    ].join("\n"),
+  );
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("problems-demo");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "problems-demo");
+
+  // The status bar counts the warning of the requirement while the drawer is closed.
+  const trigger = page.locator("#mc-problems-trigger");
+  await expect(trigger).toHaveAccessibleName(/^Problems: \d+ errors?, [1-9]\d* warnings?$/);
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  const drawer = page.getByRole("region", { name: "Bottom panel" });
+  await expect(drawer).toHaveCount(0);
+
+  // The control opens the drawer on the `Problems` tab, with the group of the document.
+  await trigger.click();
+  await expect(drawer).toBeVisible();
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  // The middle of the control is an icon. The focus of the click does not go to the `svg` of
+  // the icon.
+  expect(await page.evaluate(() => document.activeElement.tagName.toLowerCase())).not.toBe("svg");
+  await expect(drawer.getByRole("tab", { name: "Problems", exact: true })).toHaveAttribute("aria-selected", "true");
+  const tree = drawer.getByRole("tree", { name: "Problems of the workspace" });
+  await expect(tree.getByRole("treeitem", { name: new RegExp(`^${specPath}, \\d+ problems?$`) })).toBeVisible();
+  const earsRow = tree.getByRole("treeitem", { name: /^Warning: .*\(openspec-requirement-not-ears, line 14\)$/ });
+  await expect(earsRow).toBeVisible();
+  await expect(earsRow).toContainText("Ln 14");
+  await expect(earsRow.getByRole("img", { name: "Warning" })).toBeVisible();
+
+  // The text filter keeps the one problem of the rule, and the counts of the toggles stay.
+  const warnings = await drawer.getByRole("button", { name: /^Warnings/ }).innerText();
+  const filter = drawer.getByRole("searchbox", { name: "Filter problems" });
+  await filter.fill("openspec-requirement-not-ears");
+  await expect(tree.getByRole("treeitem")).toHaveCount(2);
+  expect(await drawer.getByRole("button", { name: /^Warnings/ }).innerText()).toBe(warnings);
+
+  // `F8` works also in the text field: it selects the problem and opens its document in the
+  // `Source` mode of Review, with line 14 in view. The drawer stays open.
+  await expect(filter).toBeFocused();
+  await page.keyboard.press("F8");
+  await expect(earsRow).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Switch to Review" })).toHaveAttribute("aria-selected", "true");
+  const line = page.locator('#mc-source-view [data-line="13"]');
+  await expect(line).toHaveText(sentence);
+  await expect(line).toBeInViewport();
+  await expect(drawer).toBeVisible();
+
+  // With each problem in the list again, `F8` selects a different problem, and `Shift+F8`
+  // selects the problem of the requirement again.
+  await filter.fill("");
+  await expect(tree.getByRole("treeitem", { name: /^Warning: .*\(stray-markdown\)$/ })).toBeVisible();
+  const chosen = tree.locator('[role="treeitem"][aria-selected="true"]');
+  await expect(chosen).toHaveCount(1);
+  const first = await chosen.getAttribute("aria-label");
+  await page.keyboard.press("F8");
+  await expect(chosen).toHaveCount(1);
+  await expect(chosen).not.toHaveAttribute("aria-label", first);
+  await page.keyboard.press("Shift+F8");
+  await expect(chosen).toHaveAttribute("aria-label", first);
+  await expect(earsRow).toHaveAttribute("aria-selected", "true");
+
+  // A click on the mark of a row goes to the row: the row takes the focus, so the keys of the
+  // list work from it.
+  await earsRow.getByRole("img", { name: "Warning" }).click();
+  await expect(earsRow).toHaveAttribute("aria-selected", "true");
+  await expect(earsRow).toBeFocused();
+
+  // The keys of the list: the first header has the tab stop, `ArrowDown` goes to its first row,
+  // and `ArrowLeft` on the header collapses the group.
+  const header = tree.locator("#mc-problems-group-0");
+  await header.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(tree.locator("#mc-problems-row-0-0")).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(header).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(header).toHaveAttribute("aria-expanded", "false");
+  await expect(header).toBeFocused();
+  await expect(tree.locator("#mc-problems-row-0-0")).toHaveCount(0);
+
+  // The state of the drawer stays after a reload of the page.
+  await page.reload();
+  await connected(page);
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole("tab", { name: "Problems", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(earsRow).toBeVisible();
+
+  // The control closes the drawer when its tab is in view.
+  await trigger.click();
+  await expect(drawer).toHaveCount(0);
+});
+
+test("the Problems tab shows workflow problems and opens the Plan State Machine view", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("problems-workflow-demo");
+  // Pin `org-strict` (score floor 90, not overridable), try to lower it,
+  // and add an invalid workflow pack so both Error (PackInvalid) and Warning
+  // (OverrideRefused) appear in the Problems tab.
+  fs.mkdirSync(path.join(repo, "policies"), { recursive: true });
+  fs.writeFileSync(
+    path.join(repo, "policies", "strict.yaml"),
+    "workflow: org-strict\nextends: regulated-bpmn-v1\nscore-floor: { value: 90, overridable: false }\n",
+  );
+  fs.writeFileSync(
+    path.join(repo, "mission-control.toml"),
+    '[workflow]\npreset = "org-strict"\nuse = ["policies/strict.yaml"]\n',
+  );
+  fs.mkdirSync(path.join(repo, ".mission-control", "workflows"), { recursive: true });
+  fs.writeFileSync(
+    path.join(repo, ".mission-control", "workflow.toml"),
+    "min_scorecard = 60\n",
+  );
+  fs.writeFileSync(
+    path.join(repo, ".mission-control", "workflows", "broken.yaml"),
+    "workflow: broken\nextends: [\n",
+  );
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("problems-workflow-demo");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "problems-workflow-demo");
+
+  // Status bar counts at least 1 error and 1 warning from the workflow problems.
+  const trigger = page.locator("#mc-problems-trigger");
+  await expect(trigger).toHaveAccessibleName(/^Problems: [1-9]\d* errors?, [1-9]\d* warnings?$/);
+
+  // Switch away from Plan to Knowledge so we prove activating a workflow
+  // problem switches back to Plan and selects State Machine.
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await nav.getByRole("button", { name: "Knowledge" }).click();
+  await expect(page.getByRole("group", { name: "Plan view" })).toHaveCount(0);
+
+  // Open the Problems tab and verify both workflow problems appear.
+  await trigger.click();
+  const drawer = page.getByRole("region", { name: "Bottom panel" });
+  const tree = drawer.getByRole("tree", { name: "Problems of the workspace" });
+  const packRow = tree.getByRole("treeitem", { name: /^Error: .*\(workflow-pack-invalid\)$/ });
+  const overrideRow = tree.getByRole("treeitem", { name: /^Warning: .*\(workflow-override-refused\)$/ });
+  await expect(packRow).toBeVisible();
+  await expect(overrideRow).toBeVisible();
+
+  // Clicking the workflow pack error opens Plan -> State Machine with the
+  // Workflow problems card visible, keeping the drawer open and row selected.
+  await packRow.click();
+  await expect(packRow).toHaveAttribute("aria-selected", "true");
+  await expect(
+    page.getByRole("group", { name: "Plan view" }).getByRole("button", { name: "State Machine" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText(/Workflow problems: 2 problems/)).toBeVisible();
+  await expect(drawer).toBeVisible();
 });
 
 test("Git workspace lifecycle dialogs, primary sidebar hover popover, and quick-action overlay work end to end", async ({ page, machine }) => {

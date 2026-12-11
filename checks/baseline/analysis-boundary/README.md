@@ -10,9 +10,10 @@ It verifies two invariants:
    outside the allowed engine/cache/executor files (`analysis_cache.mbt`,
    `analysis_executor.mbt`, `scorecards.mbt`) and the documented in-process
    agent snapshot exception (`agents_authoring.mbt`).
-2. `pkgs/server/operations.mbt` routes all seven workspace-scaling RPCs
+2. `pkgs/server/operations.mbt` routes all nine workspace-scaling RPCs
    (`list_workspace_intent`, `list_workspace_dictionary`,
    `evaluate_workspace_sdlc`, `read_scorecard`, `read_resource_view`,
-   `read_rule_plan`, and `list_workspace_knowledge`) through `on_analysis`.
+   `read_rule_plan`, `list_workspace_knowledge`, `list_products`, and
+   `list_workspace_problems`) through `on_analysis`.
 
 Run from the repository root with `mise run checks` or `mise run validate:factory`.

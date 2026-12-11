@@ -102,6 +102,9 @@ fn main {
   let parked_folder = @state.ParkedFolder::of_stored(
     @browser.stored_text(@state.parked_folder_key),
   )
+  let bottom_panel = @state.BottomPanelPrefs::of_stored(
+    @browser.stored_text(@state.bottom_panel_key),
+  )
   @rabbita.new(() => {
     app(
       connection,
@@ -132,6 +135,7 @@ fn main {
       chosen_profile~,
       utc_offset=@browser.utc_offset(),
       parked_folder~,
+      bottom_panel~,
     )
   }).mount("app")
 }

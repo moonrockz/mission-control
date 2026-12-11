@@ -220,7 +220,7 @@ test "load_workspace_mounts enforces project refusal rules, unknown-key warnings
   )
   // Invalid mount name emits SourceProblem::InvalidMountName without dropping others.
   assert_eq(res.problems.length(), 1)
-  guard res.problems[0]
+  guard res.problems[0].problem
     is InvalidMountName(name="Bad Name", rule=InvalidStart, ..) else {
     fail("expected InvalidMountName for Bad Name")
   }
@@ -293,7 +293,9 @@ test "load_workspace_mounts reports malformed and oversized project files withou
     malformed_files,
   )
   assert_eq(res_parse.mounts.length(), 1)
-  assert_true(res_parse.problems.iter().any(p => p is ConfigParseFailed(..)))
+  assert_true(
+    res_parse.problems.iter().any(p => p.problem is ConfigParseFailed(..)),
+  )
   // Oversized project TOML
   let oversized_files : Map[String, @core.FileText] = {
     "/home/ada/.config/mission-control/mission-control.toml": Found(
@@ -311,7 +313,7 @@ test "load_workspace_mounts reports malformed and oversized project files withou
     oversized_files,
   )
   assert_eq(res_big.mounts.length(), 1)
-  assert_true(res_big.problems.iter().any(p => p is ConfigTooLarge(..)))
+  assert_true(res_big.problems.iter().any(p => p.problem is ConfigTooLarge(..)))
 }
 
 ///|
@@ -410,7 +412,7 @@ test "workspace.bundles refuses bad paths" {
     ("up", "InvalidPath(PathTraversal)"),
   ]
   for i in 0..<4 {
-    guard res.problems[i] is InvalidBundleEntry(name~, reason~, ..) else {
+    guard res.problems[i].problem is InvalidBundleEntry(name~, reason~, ..) else {
       fail("expected InvalidBundleEntry")
     }
     assert_eq((name, reason), expected[i])
@@ -429,7 +431,7 @@ test "workspace.bundles in the user file is refused" {
   })
   assert_eq(res.plan.declared.length(), 0)
   assert_eq(res.problems.length(), 1)
-  guard res.problems[0] is InvalidBundleEntry(origin~, name~, reason~) else {
+  guard res.problems[0].problem is InvalidBundleEntry(origin~, name~, reason~) else {
     fail("expected InvalidBundleEntry")
   }
   assert_eq(name, "notes")
@@ -486,7 +488,7 @@ test "workspace.discovery precedence and type errors" {
   assert_false(res.plan.legacy)
   assert_false(res.plan.okf_scan)
   assert_eq(res.problems.length(), 1)
-  guard res.problems[0] is InvalidDiscoverySetting(key~, reason~, ..) else {
+  guard res.problems[0].problem is InvalidDiscoverySetting(key~, reason~, ..) else {
     fail("expected InvalidDiscoverySetting")
   }
   assert_eq(key, "legacy")
@@ -501,7 +503,7 @@ fn bundle_entry_problems(
   res.problems
   .iter()
   .filter_map(p => {
-    match p {
+    match p.problem {
       InvalidBundleEntry(name~, reason~, ..) => Some((name, reason))
       _ => None
     }
@@ -517,7 +519,7 @@ fn discovery_setting_problems(
   res.problems
   .iter()
   .filter_map(p => {
-    match p {
+    match p.problem {
       InvalidDiscoverySetting(key~, reason~, ..) => Some((key, reason))
       _ => None
     }

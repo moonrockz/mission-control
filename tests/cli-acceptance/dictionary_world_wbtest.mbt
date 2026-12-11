@@ -375,7 +375,7 @@ async fn Machine::server_dictionary(
       @core.default_source_adapters(),
       @core.default_mount_providers(),
       config.mounts,
-      config.problems,
+      config.source_problems(),
       plan=config.plan,
     ),
   )

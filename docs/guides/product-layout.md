@@ -27,9 +27,10 @@ The server process, with the functions that find, start, call and stop it.
   `WorkerSpec`, `RestartBudget`, framed pipe codec, workspace-affinity routing,
   and `FileStamp` racy-clean invalidation).
 - When `serve` receives a `worker_starter`, a supervised `WorkerPool` offloads
-  the seven workspace-scaling analysis RPCs (`list_workspace_intent`,
+  the nine workspace-scaling analysis RPCs (`list_workspace_intent`,
   `list_workspace_dictionary`, `evaluate_workspace_sdlc`, `read_scorecard`,
-  `read_resource_view`, `read_rule_plan`, `list_workspace_knowledge`) across an
+  `read_resource_view`, `read_rule_plan`, `list_workspace_knowledge`,
+  `list_products`, `list_workspace_problems`) across an
   `AnalysisExecutor` boundary with two-layer in-memory worker caching. The
   baseline factory check `checks/baseline/analysis-boundary/` fails if a hub
   handler calls analysis helpers directly outside the executor.

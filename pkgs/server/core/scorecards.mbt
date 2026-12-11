@@ -469,20 +469,36 @@ pub struct ScoringBundleInput {
   /// Additional merge/index/settings problems to attach to replies for this
   /// bundle.
   extra_problems : ReadOnlyArray[String]
+  /// Workspace-relative path of the `index.md` of the bundle. The list of
+  /// problems gives it as the subject of a finding about the settings of the
+  /// bundle that names no file.
+  index_rel : String
 }
 
 ///|
+/// `index_rel` is `index.md` in the folder of the bundle when the caller gives
+/// no path.
 pub fn ScoringBundleInput::ScoringBundleInput(
   root_rel~ : String,
   bundle~ : @okf.Bundle,
   plan~ : @packs.RulePlan,
   extra_problems~ : ArrayView[String] = [],
+  index_rel? : String,
 ) -> ScoringBundleInput {
   {
     root_rel,
     bundle,
     plan,
     extra_problems: ReadOnlyArray::from_array(extra_problems.to_owned()),
+    index_rel: match index_rel {
+      Some(path) => path
+      None =>
+        if root_rel.is_empty() {
+          "index.md"
+        } else {
+          "\{root_rel}/index.md"
+        }
+    },
   }
 }
 
@@ -495,6 +511,9 @@ pub struct WorkspaceScorecards {
   workspace_reply : @app.ScorecardReply
   item_replies : Map[String, @app.ScorecardReply]
   doc_replies : Map[String, @app.ScorecardReply]
+  /// The problems of the workspace from each check of the evaluation
+  /// (`list_workspace_problems`).
+  problems : @app.WorkspaceProblems
 }
 
 ///|
@@ -551,6 +570,12 @@ fn score_with_hook(
 ///    evaluate the contract of its stage in the effective workflow (SRV-3,
 ///    SRV-4).
 ///
+/// 7. Make the list of the problems of the workspace with `problems_of`, from
+///    the findings of each validation, the problems of each plan, the Prose
+///    Term Audit findings, and `problem_sources`. The findings of the files
+///    outside the bundles and the findings that are about no document come
+///    from one validation of the policy root, which has no document.
+///
 /// Raises `@scoring.ScoringError` on any scoring error so no partial score is
 /// returned.
 pub fn evaluate_workspace_scorecards(
@@ -571,6 +596,7 @@ pub fn evaluate_workspace_scorecards(
     @okf.Instant::parse("2026-01-01T00:00:00Z").unwrap(),
   ),
   inject_error? : (String) -> @scoring.ScoringError?,
+  problem_sources~ : ProblemSources = ProblemSources(),
 ) -> WorkspaceScorecards raise @scoring.ScoringError {
   let notes : Array[String] = []
   for n in initial_notes {
@@ -697,6 +723,10 @@ pub fn evaluate_workspace_scorecards(
     String,
     (@scoring.Scorecard, @packs.RulePlan, Array[String]),
   ] = Map([])
+  let validations : Array[ValidationFindings] = []
+  let plan_problems : Array[RulePlanProblemInput] = problem_sources.plan_problems
+    .iter()
+    .collect()
   for b_in in bundles {
     let knowledge = @okf.Knowledge([b_in.bundle])
     let lookup_view = (b : @okf.Bundle, d : @okf.Document) => {
@@ -709,6 +739,17 @@ pub fn evaluate_workspace_scorecards(
       views=lookup_view,
     )
     let all_findings = validation.report().findings()
+    validations.push(
+      ValidationFindings::of_bundle(
+        all_findings,
+        bundle=b_in.bundle,
+        plan=b_in.plan,
+        index_file=b_in.index_rel,
+      ),
+    )
+    for problem in b_in.plan.problems() {
+      plan_problems.push(Merge(problem))
+    }
     let merge_probs = format_plan_merge_problems(b_in.plan)
     for f in all_findings {
       if f.rule == @packs.rule_pack_invalid() {
@@ -1048,14 +1089,55 @@ pub fn evaluate_workspace_scorecards(
     evaluations: ReadOnlyArray::from_array(evals),
     policy_notes: ReadOnlyArray::from_array(notes),
   }
-  { sdlc, workspace_reply, item_replies, doc_replies, }
+
+  // Step 7: the list of the problems of the workspace. The validation of the
+  // policy root has no document, so it reports the findings that are about no
+  // document also for a workspace with no bundle. Its knowledge has the paths
+  // of the Markdown files outside the bundles, as the validation of
+  // `read_rule_plan` has, so it reports the findings of these files.
+  let outside_bundles : Array[@okf.StorePath] = []
+  for path in problem_sources.stray_paths {
+    if (Some(@okf.StorePath(path)) catch { _ => None }) is Some(store_path) {
+      outside_bundles.push(store_path)
+    }
+  }
+  let root_validation = root_plan.validate_with_selections(
+    @okf.Knowledge([], strays=outside_bundles[:]),
+    clock,
+  )
+  validations.push(
+    ValidationFindings::of_policy_root(
+      root_validation.report().findings(),
+      plan=root_plan,
+      config_file=problem_sources.root_config_file,
+    ),
+  )
+  for problem in root_plan.problems() {
+    plan_problems.push(Merge(problem))
+  }
+  let problems = problems_of(
+    workspace~,
+    inputs=ProblemInputs(
+      validations=ReadOnlyArray::from_array(validations),
+      plan_problems=ReadOnlyArray::from_array(plan_problems),
+      configuration=problem_sources.configuration,
+      scan_limits=problem_sources.scan_limits,
+      term_audit=dict.findings,
+      workflow_name=Some(sdlc.effective_workflow.name),
+      workflow_problems=sdlc.effective_workflow.problems,
+      unloaded_workflow_file=workflow.unloaded_policy_file,
+      host_roots=problem_sources.host_roots,
+    ),
+  )
+  { sdlc, workspace_reply, item_replies, doc_replies, problems, }
 }
 
 ///|
 /// Convenience wrapper for pure unit tests and default evaluations: builds an
 /// OpenSpec bundle from `docs` (or from `intent.items` packet documents when
 /// `docs` is omitted) and runs `evaluate_workspace_scorecards` with the default
-/// server policy root (`openspec`, `openspec-quality`, `dictionary`).
+/// server policy root (`openspec`, `openspec-quality`, `dictionary`). The list
+/// of problems of the result uses `problem_sources` when the caller gives it.
 pub fn evaluate_sdlc_pure(
   workspace : @app.WorkspaceId,
   intent : @app.WorkspaceIntent,
@@ -1068,6 +1150,7 @@ pub fn evaluate_sdlc_pure(
   lexicon? : @ears.Lexicon,
   initial_notes~ : Array[String] = [],
   inject_error? : (String) -> @scoring.ScoringError?,
+  problem_sources? : ProblemSources,
 ) -> WorkspaceScorecards raise @scoring.ScoringError {
   let all_docs : Array[(String, String)] = []
   let seen : Map[String, Bool] = Map([])
@@ -1147,5 +1230,16 @@ pub fn evaluate_sdlc_pure(
     lexicon?,
     initial_notes~,
     inject_error?,
+    // Without sources from the caller, the list of problems has the documents
+    // outside `openspec/` as the Markdown files outside the bundles.
+    problem_sources=match problem_sources {
+      Some(sources) => sources
+      None =>
+        ProblemSources(
+          stray_paths=ReadOnlyArray::from_array(
+            stray_docs.iter().map(pair => pair.0).collect(),
+          ),
+        )
+    },
   )
 }

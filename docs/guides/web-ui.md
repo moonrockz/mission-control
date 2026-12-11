@@ -601,6 +601,127 @@ When the main area is at most `48rem` wide, the policy list switches to a native
 grouped picker (`<select>` with one `<optgroup>` per group) and the rule list
 stacks above the rule detail in a single column.
 
+## See the problems of a workspace
+
+The **Problems** tab is one list of what the checks of the open workspace found:
+the findings of the rules, the terms that the Prose Term Audit reports, the
+problems of the configuration and of the rule plan, and the problems of the
+effective workflow. You do not open each view to find what is wrong.
+
+![Mission Control bottom panel open on the Problems tab below a Knowledge Base document, showing the severity toggles, the filter field, the problems in one group for each document with the selected error first, and the counts of the Problems control in the status bar](/assets/screenshots/problems-tab.png)
+
+The tab is in the bottom panel, which opens above the status bar. The panel also
+has the tabs **Events** and **Activity** of the diagnostics.
+
+### Open the list
+
+| To do this | Use |
+| --- | --- |
+| Show or hide the tab | **Problems** in the status bar, or `View: Show Problems` and `View: Hide Problems` in the command palette |
+| Go to the next problem | `F8`, or `Navigation: Go to Next Problem` |
+| Go to the previous problem | `Shift+F8`, or `Navigation: Go to Previous Problem` |
+| Check the workspace again | **Refresh** in the tab, or `View: Refresh Problems` |
+
+**Problems** in the status bar shows the number of errors and the number of
+warnings of the open workspace. It shows no number while no workspace is open,
+or while Mission Control has no list for the workspace. **Diagnostics**, next
+to it, opens the tab **Events** or **Activity**, the one that you used last.
+
+The browser keeps the state of the panel: open or closed, the tab, and the
+height. A page that you load again shows the panel as you left it.
+
+> [!NOTE]
+> On a Mac keyboard, `F8` is a media key. Press Fn+F8, or run the command from
+> the command palette.
+
+### Read and filter the list
+
+Each group is one subject: a document, a configuration file, a policy or
+workflow pack file, a workflow name, `User configuration`, `System
+configuration`, or a folder. A group with an error is first, then a group with
+a warning, then a group with only infos.
+
+Each row shows the severity, the message, the source, and the line (as `Ln 14`)
+when the check gave one. The source is the rule name for rule findings, or
+`Rule plan`, `Configuration`, `Prose Term Audit`, or a `workflow-*` code for
+other checks. Each severity has an icon with its own shape, so you do not need
+color alone to read it.
+
+- **Errors**, **Warnings** and **Infos:** Each toggle hides or shows the
+  problems of one severity. The number on a toggle counts the problems of the
+  workspace, and does not change with the filters.
+- **The filter field:** Type a text to keep only the problems whose message,
+  source or path contains it. Letter case does not matter.
+- **A group header:** Select it to collapse or expand its group. **Collapse
+  all** collapses each group.
+
+The list is one tab stop for the keyboard:
+
+| Key | What it does |
+| --- | --- |
+| `ArrowDown`, `ArrowUp` | Move between the headers and the rows |
+| `Home`, `End` | Go to the first and to the last |
+| `ArrowLeft`, `ArrowRight` | Collapse and expand a group |
+| `Enter`, `Space` | Open the place of a problem, or collapse or expand a group |
+
+### Go to the place of a problem
+
+Select a row, or press `Enter` on it. The panel stays open, so you can go
+through the list.
+
+| The problem is about | Mission Control opens |
+| --- | --- |
+| A document of a change, or a current specification | The document in **Review**. When the problem has a line, the reader changes to **Source** mode and shows that line |
+| A Knowledge Base document | The document in the Knowledge Base reader, in **Source** mode at the line when the problem has one |
+| The rule plan, or a rule policy file | The **Rules** view |
+| The effective workflow, or a workflow pack | The **State Machine** view in **Plan** |
+| A different subject, such as a configuration file that does not load or a Markdown file in no bundle | Nothing. The row is only text |
+
+`F8` and `Shift+F8` select the next and the previous problem and open its place.
+They also open the panel when it is closed. After the last problem, `F8` goes to
+the first one. The keys do not go to a problem that the filters hide, and they
+do nothing while a dialog, a diagram overlay, the Settings page, or a
+configuration editor is open, or while the panel is maximized.
+
+### When the list is current
+
+Mission Control gets the list again at these times:
+
+- when it loads the data of the workspace, for example when you open the
+  workspace
+- each 30 seconds while the **Problems** tab is in view, the page is visible and
+  the server is connected
+- when you select **Refresh**
+
+Each call reads the files as they are at that time. A problem that you corrected
+in your editor is not in the next list.
+
+> [!IMPORTANT]
+> The list has five limits.
+>
+> - **The counts can be old while the panel is closed.** Mission Control makes
+>   no timed call while the panel is closed or shows a different tab. Opening the
+>   **Problems** tab resumes the 30-second timer (and refreshes immediately only
+>   if no list is loaded yet). To update cached numbers immediately, select
+>   **Refresh** or run `View: Refresh Problems`.
+> - **The list has at most 1,000 problems.** When a workspace has more, Mission
+>   Control keeps errors first, then warnings, then infos, and shows a line such
+>   as `Showing 1,000 of 1,240 problems. Errors show first.` The numbers on the
+>   toggles and in the status bar still count every problem in the workspace.
+> - **Markdown scans cap at 1,024 files.** Each bundle scan and the outside-bundle
+>   scan stop at 1,024 Markdown files (depth 16) and emit a `Configuration`
+>   warning naming the folder and limit.
+> - **Messages cap at 4,096 bytes (4 KiB).** Control characters are replaced with
+>   spaces, and longer messages are truncated with `…`.
+> - **A configuration problem opens no file yet.** Selecting a configuration
+>   problem row does not open the file, so open it in your editor or run
+>   `Preferences: Open Project Config (TOML)` (or the Local Override, User, or
+>   Global command) in the command palette.
+
+When a call fails and Mission Control has no list, the tab shows the reason and
+**Retry**. When it has a list and a call fails or the connection is lost, the
+list stays in view with the note `Not current`.
+
 ## See and stop the server
 
 ```shell

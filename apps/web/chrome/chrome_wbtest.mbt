@@ -707,6 +707,10 @@ test "each button uses the action list" {
           | EnlistAgent
           | ToggleSectionReadingTime(_)
           | ToggleVoiceNarration(_) => true
+          // The keys `F8` and `Shift+F8` and the palette have the two problem
+          // actions. `Refresh` of the `Problems` tab is in the drawer, which
+          // these views do not open (`problems_wbtest.mbt` tests it).
+          GoToNextProblem | GoToPreviousProblem | RefreshProblems => true
           _ => buttons.contains(action)
         }
       }),

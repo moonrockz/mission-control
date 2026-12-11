@@ -238,7 +238,7 @@ pub fn WorkflowFiles::digest(self : WorkflowFiles) -> String {
     }
   }
   match self.policy {
-    NotReadable(file~, problem~) =>
+    NotReadable(file~, problem~, ..) =>
       entries.push(
         ("policy-not-readable", "\{file}\n\{problem.key}\n\{problem.message}"),
       )
@@ -384,6 +384,10 @@ pub struct WorkspaceWorkflow {
   /// cannot use, a key that the section `workflow` does not have, a pack with
   /// the name `custom-file`, and a preset that is not a workflow name.
   file_problems : ReadOnlyArray[@app.WireWorkflowProblem]
+  /// The committed configuration file that failed to load/parse for the
+  /// workflow policy (and not a post-parse schema error on the `workflow`
+  /// key), if any.
+  unloaded_policy_file : String?
   /// The notes of the settings file for `policy_notes` of the reply.
   notes : ReadOnlyArray[String]
 }
@@ -542,10 +546,15 @@ fn build_workspace_workflow(
   } noraise {
     _ => merged
   }
+  let unloaded_policy_file = match files.policy {
+    NotReadable(file~, cause=LoadFailed, ..) => Some(file)
+    NotReadable(cause=SchemaError, ..) | Loaded(..) => None
+  }
   {
     settings,
     effective,
     file_problems: ReadOnlyArray::from_array(problems),
+    unloaded_policy_file,
     notes: ReadOnlyArray::from_array(notes),
   }
 }

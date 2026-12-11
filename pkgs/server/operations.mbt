@@ -121,7 +121,7 @@ priv struct App {
   agents : AgentService
   /// Bounded two-layer analysis cache used by `InProcessAnalysisExecutor`.
   in_process_cache : AnalysisCache
-  /// Optional supervised child worker pool; when `Some`, all 7 analysis RPCs
+  /// Optional supervised child worker pool; when `Some`, all nine analysis RPCs
   /// execute out-of-process through `PooledWorkerExecutor`.
   worker_pool : Ref[WorkerPool?]
   /// Per-workspace mutation generation and pending `force_rehash` flag.
@@ -330,7 +330,7 @@ fn[Req : @json.FromJson, Res : ToJson] on_agent(
 }
 
 ///|
-/// Connects one of the 7 workspace-scaling analysis commands so that when a
+/// Connects one of the nine workspace-scaling analysis commands so that when a
 /// `WorkerPool` is active, raw worker reply `Json` passes directly to SignalR
 /// without redundant hub-side deserialization and re-serialization.
 fn[Req : @json.FromJson + ToJson, Res : ToJson] on_analysis(
@@ -444,6 +444,13 @@ let operations : ReadOnlyArray[Operation] = [
     req => req.workspace,
     _ => Batch,
     App::read_rule_plan,
+  ),
+  on_analysis(
+    @app.list_workspace_problems,
+    ListWorkspaceProblems,
+    req => req,
+    _ => Batch,
+    App::list_workspace_problems,
   ),
   on(@app.add_comment, App::add_comment),
   on(@app.set_thread_state, App::set_thread_state),
@@ -976,7 +983,7 @@ async fn App::list_workspace_sources(
       self.source_adapters,
       self.mount_providers,
       cfg.mounts,
-      cfg.problems,
+      cfg.source_problems(),
       plan=cfg.plan,
     ),
     self.machine,

@@ -170,8 +170,8 @@ pub fn WorkspaceMountsConfig::problems(
       message: d.message,
     })
     .collect()
-  for problem in self.result.problems {
-    match problem {
+  for entry in self.result.problems {
+    match entry.problem {
       ConfigTooLarge(origin~) =>
         errors.push({
           key: "workspace.mounts",

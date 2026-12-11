@@ -302,7 +302,7 @@ impl @command.Launcher for AcceptanceLauncher with fn call(
           @core.default_source_adapters(),
           @core.default_mount_providers(),
           cfg.mounts,
-          cfg.problems,
+          cfg.source_problems(),
         ),
       )
       composed.to_wire().to_json()
@@ -333,7 +333,7 @@ impl @command.Launcher for AcceptanceLauncher with fn call(
               @core.default_source_adapters(),
               @core.default_mount_providers(),
               cfg.mounts,
-              cfg.problems,
+              cfg.source_problems(),
             ),
           )
           self
