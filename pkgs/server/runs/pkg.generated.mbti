@@ -7,6 +7,10 @@ import {
 }
 
 // Values
+pub fn cat_file_batch_arguments() -> Array[String]
+
+pub fn cat_file_batch_stdin(ArrayView[TasksFileKey]) -> String
+
 pub fn change_of(String) -> @app.ChangeName?
 
 pub fn changes_of(ArrayView[Commit]) -> Array[@app.ChangeName]
@@ -17,13 +21,23 @@ pub fn count_tasks(@app.ChangeName, String?) -> @app.ChangeTasks
 
 pub fn log_arguments(@app.RevisionId, @app.RevisionId) -> Array[String]
 
+pub fn log_batch_arguments() -> Array[String]
+
 pub let log_format : String
 
 pub fn parked_of_base_change(@app.Run) -> @app.ParkedRun?
 
 pub fn parked_reason_of_branch(BranchPullRequests, last_commit_at~ : @app.UnixMillis, now~ : @app.UnixMillis) -> @app.ParkedReason?
 
+pub fn parse_cat_file_batch(Bytes, expected_count~ : Int32) -> Array[String?] raise CatFileError
+
 pub fn parse_log(String) -> Array[Commit] raise LogError
+
+pub fn parse_rev_list(String) -> CommitGraph raise RevListError
+
+pub fn rev_list_arguments() -> Array[String]
+
+pub fn rev_list_stdin(@app.RevisionId, ArrayView[@app.RevisionId]) -> String
 
 pub fn size_of(ArrayView[Commit]) -> @app.RunSize raise @app.RunSizeError
 
@@ -33,10 +47,23 @@ pub fn unquote_path(String) -> String?
 
 // Errors
 #derive(Eq, @debug.Debug)
+pub(all) suberror CatFileError {
+  BadHeader(String)
+  TruncatedBody(expected~ : Int32, remaining~ : Int32)
+  MissingTrailingNewline
+  CountMismatch(expected~ : Int32, actual~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror LogError {
   FileBeforeCommit(String)
   NotCommitLine(String)
   NotNumstat(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror RevListError {
+  BadRevListLine(String)
 }
 
 // Types and methods
@@ -56,6 +83,12 @@ pub struct Commit {
 pub fn Commit::Commit(@app.RevisionId, committed_at~ : @app.UnixMillis, changes~ : Array[FileChange]) -> Self
 pub fn Commit::added(Self, FileKind) -> Int32
 pub fn Commit::delivers(Self) -> Bool
+
+pub struct CommitGraph {
+  // private fields
+}
+pub fn CommitGraph::has_merge_base(Self, @app.RevisionId) -> Bool
+pub fn CommitGraph::non_merge_commits_in_date_order(Self, @app.RevisionId) -> Array[@app.RevisionId]
 
 #derive(Eq, @debug.Debug)
 pub struct FileChange {
@@ -101,6 +134,12 @@ pub fn Subject::kind(Self) -> @app.RunKind
 pub fn Subject::name(Self) -> @app.RunName
 pub fn Subject::of_branch(@app.LineName, ArrayView[Commit]) -> Self
 pub fn Subject::run(Self, RunFacts, now~ : @app.UnixMillis) -> @app.Run raise @app.RunError
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct TasksFileKey {
+  commit : @app.RevisionId
+  change : @app.ChangeName
+}
 
 // Type aliases
 

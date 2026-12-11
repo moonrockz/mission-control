@@ -44,6 +44,18 @@ pub fn log_arguments(
 }
 
 ///|
+/// The arguments of `git` (with no program name) that print the commits for
+/// multiple tips and a negated base read from standard input for `parse_log`.
+/// Keeps the exact formatting and diff flags of `log_arguments`.
+pub fn log_batch_arguments() -> Array[String] {
+  [
+    "-c", "core.quotePath=true", "-c", "log.showSignature=false", "log", "--no-merges",
+    "--no-renames", "--date-order", "--no-show-signature", "--numstat", "--no-color",
+    "--no-ext-diff", "--no-textconv", "--no-relative", log_format, "--stdin", "--",
+  ]
+}
+
+///|
 /// The folder of the OpenSpec changes.
 let changes_prefix : String = "openspec/changes/"
 

@@ -32,6 +32,8 @@ pub fn agent_action_target_kind(@app.AgentActionTargetDto) -> @app.AgentActionTa
 
 pub fn artifact_kind_labels(@app.WorkspaceDictionary) -> (@workflows.ArtifactKind) -> String
 
+pub fn assemble_run_facts(@app.RevisionId, BranchBatch, ArrayView[FinalFact]) -> Array[RunFact]
+
 pub fn audit_intent_prose(ReadOnlyArray[@app.WireDictionaryConcept], @app.WorkspaceIntent, replaced_by? : Map[String, ReadOnlyArray[String]]) -> ReadOnlyArray[@app.WireTermAuditFinding]
 
 pub fn audit_prose(ReadOnlyArray[AuditTerm], ReadOnlyArray[AuditDocument]) -> ReadOnlyArray[TermOccurrence]
@@ -44,6 +46,12 @@ pub fn base_purpose_classifiers() -> Array[&@view.Classifier]
 
 pub let base_purpose_pack_yaml : String
 
+pub fn base_ref_plan(FolderPath) -> Inquiry[Result[BaseRef, RunsUnavailable]]
+
+pub fn base_time_plan(FolderPath, BaseRef) -> Inquiry[Result[RunsBase, RunsUnavailable]]
+
+pub fn branch_batch_plan(FolderPath, @app.RevisionId, RunCandidates) -> Inquiry[Result[BranchBatch, RunsUnavailable]]
+
 pub fn build_server_policy_layer(@packs.KbSettings, openspec~ : @openspec.OpenSpecProfile, dictionary~ : DictionaryProfile, loaded_root_sources? : Map[String, @packs.RuleSource], ordered_root_sources? : ArrayView[@packs.RuleSource]) -> @packs.PolicyLayer
 
 pub fn build_workspace_rule_plan(workspace~ : @app.WorkspaceId, scope~ : @app.WireRuleScope, root~ : RulePlanRootInput, gates~ : @app.WireGatePolicy, bundles? : ReadOnlyArray[RulePlanBundleInput], stray_docs? : ReadOnlyArray[(String, String)], options? : RulePlanEvalOptions) -> @app.WireRulePlanReply raise RulePlanScopeError
@@ -54,7 +62,7 @@ pub fn bundle_location_key(String) -> String
 
 pub fn bundle_uses_openspec_profile(String, @okf.Bundle) -> Bool
 
-pub fn candidate_plan(FolderPath, RunsBase) -> Array[Inquiry[Result[CandidateFact, RunsUnavailable]]]
+pub fn candidate_plan(FolderPath, @app.RevisionId) -> Array[Inquiry[Result[CandidateFact, RunsUnavailable]]]
 
 pub fn change_result_to_wire(@packs.ChangeResult) -> @app.WireChangeResult
 
@@ -155,6 +163,8 @@ pub fn extra_classifiers_from_plan(@packs.RulePlan, bundle? : @okf.Bundle, doc? 
 pub fn extract_frames(Bytes, FrameByteLimit) -> (ReadOnlyArray[Bytes], Bytes) raise WorkerFrameError
 
 pub fn extract_single_file_proposal(@json.Json?, String, platform? : Platform, max_bytes? : Int32, max_depth? : Int32) -> ExtractedSingleFileProposal raise ProposalParseError
+
+pub fn final_facts_plan(FolderPath, @app.RevisionId, BranchBatch) -> Array[Inquiry[Result[FinalFact, RunsUnavailable]]]
 
 pub fn find_audit_files(FolderPath, ReadOnlyArray[String]) -> Inquiry[Result[AuditFiles, AuditPathError]]
 
@@ -365,8 +375,6 @@ pub fn rule_layer_to_wire(@packs.LayerOrigin) -> @app.WireRuleLayer
 pub fn rule_problem_to_wire(@scoring.RuleProblem) -> @app.WireRuleProblem
 
 pub fn rule_severity_to_wire(@okf.Severity) -> @app.WireRuleSeverity
-
-pub fn run_fact_plan(FolderPath, RunsBase, RunCandidates) -> Array[Inquiry[Result[RunFact, RunsUnavailable]]]
 
 pub fn same_relative_path(AuthoringRelPath, AuthoringRelPath, Platform) -> Bool
 
@@ -885,6 +893,16 @@ pub fn AccessCodes::redeem(Self, AccessCode, @app.UnixMillis) -> AccessCodeRedee
 pub fn AccessCodes::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ActiveBranchCommits {
+  branch : BranchTip
+  commits : ReadOnlyArray[@runs.Commit]
+  changes : ReadOnlyArray[@app.ChangeName]
+}
+pub fn ActiveBranchCommits::equal(Self, Self) -> Bool
+pub fn ActiveBranchCommits::not_equal(Self, Self) -> Bool
+pub fn ActiveBranchCommits::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Admission {
   Added(Entry, @app.AddedTarget)
   Existing(Entry, @app.AddedTarget)
@@ -1125,6 +1143,27 @@ pub fn BaseFolder::logs(Self) -> FolderPath
 pub fn BaseFolder::not_equal(Self, Self) -> Bool
 pub fn BaseFolder::of_env(Platform, Map[String, String]) -> Self raise BaseFolderError
 pub fn BaseFolder::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BaseRef {
+  name : @app.LineName
+  tip : @app.RevisionId
+  tip_committed_at : @app.UnixMillis
+}
+pub fn BaseRef::equal(Self, Self) -> Bool
+pub fn BaseRef::not_equal(Self, Self) -> Bool
+pub fn BaseRef::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BranchBatch {
+  active : ReadOnlyArray[ActiveBranchCommits]
+  parked : ReadOnlyArray[ParkedBranch]
+  no_runs : ReadOnlyArray[@app.LineName]
+  unclaimed_base_changes : ReadOnlyArray[@app.ChangeName]
+}
+pub fn BranchBatch::equal(Self, Self) -> Bool
+pub fn BranchBatch::not_equal(Self, Self) -> Bool
+pub fn BranchBatch::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct BranchTip {
@@ -1698,6 +1737,15 @@ pub(all) enum FileText {
 pub fn FileText::equal(Self, Self) -> Bool
 pub fn FileText::not_equal(Self, Self) -> Bool
 pub fn FileText::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FinalFact {
+  TasksBatch(ReadOnlyArray[(@runs.TasksFileKey, @app.ChangeTasks)])
+  BaseChangeTime(change~ : @app.ChangeName, last_commit_at~ : @app.UnixMillis)
+}
+pub fn FinalFact::equal(Self, Self) -> Bool
+pub fn FinalFact::not_equal(Self, Self) -> Bool
+pub fn FinalFact::to_repr(Self) -> @debug.Repr
 
 pub(all) struct FnMetadataDeriver((Located) -> Inquiry[DerivedMetadata])
 pub fn FnMetadataDeriver::infer(Self, Located) -> Inquiry[DerivedMetadata]
@@ -2831,6 +2879,7 @@ pub fn TermOccurrenceKind::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum ToolAnswer {
   Exited(code~ : Int32, stdout~ : String, stderr~ : String)
+  ExitedBytes(code~ : Int32, stdout~ : Bytes, stderr~ : String)
   NotInstalled
   TimedOut
   Failed(String)
@@ -2844,7 +2893,10 @@ pub(all) struct ToolCall {
   program : ToolName
   args : ReadOnlyArray[String]
   cwd : FolderPath
+  stdin : String
+  output : ToolOutput
 }
+pub fn ToolCall::ToolCall(program~ : ToolName, args~ : ReadOnlyArray[String], cwd~ : FolderPath, stdin? : String, output? : ToolOutput) -> Self
 pub fn ToolCall::equal(Self, Self) -> Bool
 pub fn ToolCall::not_equal(Self, Self) -> Bool
 pub fn ToolCall::to_repr(Self) -> @debug.Repr
@@ -2877,6 +2929,15 @@ pub(all) enum ToolNameRule {
 pub fn ToolNameRule::equal(Self, Self) -> Bool
 pub fn ToolNameRule::not_equal(Self, Self) -> Bool
 pub fn ToolNameRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ToolOutput {
+  Text
+  RawBytes
+}
+pub fn ToolOutput::equal(Self, Self) -> Bool
+pub fn ToolOutput::not_equal(Self, Self) -> Bool
+pub fn ToolOutput::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum TreeRemains {

@@ -25,6 +25,14 @@ fn git_error_text(answer : ToolAnswer, action : String) -> String {
       }
       "Could not \{action}: \{detail}"
     }
+    ExitedBytes(code~, stderr~, ..) => {
+      let detail = if !stderr.trim().is_empty() {
+        stderr.trim().to_owned()
+      } else {
+        "git exited with code \{code}"
+      }
+      "Could not \{action}: \{detail}"
+    }
     NotInstalled => "Could not \{action}: git is not installed or not on PATH."
     TimedOut => "Could not \{action}: git timed out."
     Failed(reason) => "Could not \{action}: \{reason}"
@@ -112,11 +120,11 @@ pub fn git_create_worktree(
       }
   }
   let branch_name = line.to_string()
-  let check_call : ToolCall = {
-    program: ToolName::git(),
-    args: ["show-ref", "--verify", "--quiet", "refs/heads/\{branch_name}"],
-    cwd: store,
-  }
+  let check_call = ToolCall(
+    program=ToolName::git(),
+    args=["show-ref", "--verify", "--quiet", "refs/heads/\{branch_name}"],
+    cwd=store,
+  )
   Run(check_call, check_ans => {
     let branch_exists = match check_ans {
       Exited(code=0, ..) => true
@@ -131,11 +139,11 @@ pub fn git_create_worktree(
       }
     }
     Run(
-      {
-        program: ToolName::git(),
-        args: ReadOnlyArray::from_array(add_args),
-        cwd: store,
-      },
+      ToolCall(
+        program=ToolName::git(),
+        args=ReadOnlyArray::from_array(add_args),
+        cwd=store,
+      ),
       ans => {
         match ans {
           Exited(code=0, ..) =>
@@ -162,11 +170,11 @@ pub fn git_rename_worktree(
   }
   let name = line.to_string()
   Run(
-    {
-      program: ToolName::git(),
-      args: ["branch", "-m", "--", name],
-      cwd: ws_root,
-    },
+    ToolCall(
+      program=ToolName::git(),
+      args=["branch", "-m", "--", name],
+      cwd=ws_root,
+    ),
     ans => {
       match ans {
         Exited(code=0, ..) => Done(Succeeded("Renamed branch to \{name}."))
@@ -194,11 +202,11 @@ pub fn git_reset_worktree(
   }
   let do_reset = () => {
     Run(
-      {
-        program: ToolName::git(),
-        args: ["reset", "--hard", reset_target, "--"],
-        cwd: ws_root,
-      },
+      ToolCall(
+        program=ToolName::git(),
+        args=["reset", "--hard", reset_target, "--"],
+        cwd=ws_root,
+      ),
       ans => {
         match ans {
           Exited(code=0, ..) =>
@@ -212,7 +220,11 @@ pub fn git_reset_worktree(
     return do_reset()
   }
   Run(
-    { program: ToolName::git(), args: ["status", "--porcelain"], cwd: ws_root, },
+    ToolCall(
+      program=ToolName::git(),
+      args=["status", "--porcelain"],
+      cwd=ws_root,
+    ),
     status_ans => {
       match status_ans {
         Exited(code=0, stdout~, ..) =>
@@ -244,7 +256,7 @@ pub fn git_delete_worktree(
   } else {
     ["worktree", "remove", ws_root.to_string()]
   }
-  Run({ program: ToolName::git(), args, cwd: store, }, ans => {
+  Run(ToolCall(program=ToolName::git(), args~, cwd=store), ans => {
     match ans {
       Exited(code=0, ..) =>
         Done(Succeeded("Removed worktree \{ws_root.to_string()}."))

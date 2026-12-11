@@ -85,23 +85,40 @@ pub async fn derive_runs(
       defer gate.slots.release()
       pull_requests()
     })
-    let base = match gate.answer(@core.base_plan(folder), machine) {
-      Ok(base) => base
+    let base_ref = match gate.answer(@core.base_ref_plan(folder), machine) {
+      Ok(base_ref) => base_ref
       Err(failure) => return Unavailable(failure.reason())
     }
+    let base_task = group.spawn(no_wait=true, () => {
+      gate.answer(@core.base_time_plan(folder, base_ref), machine)
+    })
     let candidates = match
-      gate.answer_all(@core.candidate_plan(folder, base), machine) {
+      gate.answer_all(@core.candidate_plan(folder, base_ref.tip), machine) {
       Ok(facts) => @core.RunCandidates::of(facts[:])
+      Err(failure) => return Unavailable(failure.reason())
+    }
+    let base = match base_task.wait() {
+      Ok(base) => base
       Err(failure) => return Unavailable(failure.reason())
     }
     // The parked branches need the pull requests before the reads of phase 2
     // (design RUN-6). The cache gives them at once when it is warm.
     let pull_requests = report.wait()
     let candidates = candidates.park(pull_requests, now~)
-    match
-      gate.answer_all(@core.run_fact_plan(folder, base, candidates), machine) {
-      Ok(facts) =>
+    let batch = match
+      gate.answer(
+        @core.branch_batch_plan(folder, base.tip, candidates),
+        machine,
+      ) {
+      Ok(batch) => batch
+      Err(failure) => return Unavailable(failure.reason())
+    }
+    let final_plans = @core.final_facts_plan(folder, base.tip, batch)
+    match gate.answer_all(final_plans, machine) {
+      Ok(final_facts) => {
+        let facts = @core.assemble_run_facts(base.tip, batch, final_facts[:])
         @core.fold_runs(base, candidates, facts[:], pull_requests, now~)
+      }
       Err(failure) => Unavailable(failure.reason())
     }
   }) catch {
