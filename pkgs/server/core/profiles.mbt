@@ -48,11 +48,11 @@ pub(all) struct GitProfileSource {
 /// The value of a global Git setting, or `None` when Git has no value or
 /// fails.
 fn global_git_setting(folder : FolderPath, name : String) -> Inquiry[String?] {
-  let call : ToolCall = {
-    program: ToolName::git(),
-    args: ["config", "--global", "--get", name],
-    cwd: folder,
-  }
+  let call = ToolCall(
+    program=ToolName::git(),
+    args=["config", "--global", "--get", name],
+    cwd=folder,
+  )
   Run(call, answer => {
     match answer {
       Exited(code=0, stdout~, ..) => {

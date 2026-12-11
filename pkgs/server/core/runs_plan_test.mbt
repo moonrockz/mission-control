@@ -1,22 +1,25 @@
-// Tests of the reads of the runs and of their fold, with a fake Git: one test
-// for each scenario of "Base reference", "Branch runs", "Change runs",
-// "Tasks of a run" and "Unavailable repository" of the spec `app/runs`.
+// Tests of the batched reads of the runs and of their fold, with a fake Git:
+// one test for each scenario of "Base reference", "Branch runs", "Change runs",
+// "Tasks of a run", "Parked by idle time", and "Unavailable repository" of the
+// spec `app/runs`.
 
 ///|
 /// A Git repository that the tests describe with the output of each command.
 priv struct FakeGit {
   /// The target of `origin/HEAD`, such as `origin/trunk`.
   mut origin_head : String?
-  /// The object ID of each reference that `rev-parse --verify` finds.
+  /// The object ID of each reference (`origin/main`, `main`, `origin/trunk`).
   refs : Map[String, String]
   /// The output of `reflog` for each reference.
   reflogs : Map[String, String]
-  /// The output of `for-each-ref`.
+  /// The output of `for-each-ref --no-merged`.
   mut branches : String
-  /// The output of `ls-tree`.
+  /// The output of `ls-tree -d`.
   mut base_changes : String
   /// The tips that have no merge base with the base.
   orphans : Array[String]
+  /// Tips whose commits after base are merge-only.
+  merge_only : Array[String]
   /// The output of `log` for each tip.
   logs : Map[String, String]
   /// The text of each file as `<commit>:<path>`.
@@ -25,10 +28,10 @@ priv struct FakeGit {
   folder_times : Map[String, String]
   /// False for a folder that is no repository.
   mut repository : Bool
-  /// A command that fails, such as `log`.
+  /// A command that fails, such as `rev-list` or `cat-file`.
   mut failing : String?
-  /// The commands that ran, with no settings.
-  calls : Array[Array[String]]
+  /// The commands that ran, with no settings, paired with their stdin.
+  calls : Array[(Array[String], String)]
 }
 
 ///|
@@ -55,6 +58,7 @@ fn FakeGit::FakeGit() -> FakeGit {
     branches: "",
     base_changes: "",
     orphans: [],
+    merge_only: [],
     logs: {},
     files: {},
     folder_times: {},
@@ -87,9 +91,72 @@ fn ok(stdout : String) -> @core.ToolAnswer {
 }
 
 ///|
+fn concat_bytes(parts : Array[Bytes]) -> Bytes {
+  let buf : Array[Byte] = []
+  for part in parts {
+    for b in part {
+      buf.push(b)
+    }
+  }
+  Bytes::from_array(buf)
+}
+
+///|
+fn stdin_tips(stdin : String) -> Array[String] {
+  stdin
+  .split("\n")
+  .map(line => line.trim().to_owned())
+  .filter(line => !line.is_empty() && !line.has_prefix("^"))
+  .collect()
+}
+
+///|
+fn FakeGit::answer_base_refs(self : FakeGit) -> @core.ToolAnswer {
+  let out = StringBuilder()
+  let tip_time = base_seconds - 100L
+  if self.origin_head is Some(target) && self.refs.get(target) is Some(id) {
+    out.write_string(
+      "refs/remotes/origin/HEAD\t\{target}\t\{id}\tcommit\t\{tip_time}\n",
+    )
+  }
+  if self.refs.get("origin/main") is Some(id) {
+    out.write_string("refs/remotes/origin/main\t\t\{id}\tcommit\t\{tip_time}\n")
+  }
+  if self.refs.get("main") is Some(id) {
+    out.write_string("refs/heads/main\t\t\{id}\tcommit\t\{tip_time}\n")
+  }
+  ok(out.to_string())
+}
+
+///|
+fn FakeGit::answer_cat_file_batch(
+  self : FakeGit,
+  stdin : String,
+) -> @core.ToolAnswer {
+  let chunks : Array[Bytes] = []
+  let blob_oid = "f".repeat(40)
+  for raw in stdin.split("\n") {
+    let spec = raw.trim().to_owned()
+    if spec.is_empty() {
+      continue
+    }
+    match self.files.get(spec) {
+      Some(text) => {
+        let body = @utf8.encode(text)
+        chunks.push(@utf8.encode("\{blob_oid} blob \{body.length()}\n"))
+        chunks.push(body)
+        chunks.push(b"\n")
+      }
+      None => chunks.push(@utf8.encode("\{spec} missing\n"))
+    }
+  }
+  ExitedBytes(code=0, stdout=concat_bytes(chunks), stderr="")
+}
+
+///|
 fn FakeGit::answer(self : FakeGit, call : @core.ToolCall) -> @core.ToolAnswer {
   let args = command_of(call.args)
-  self.calls.push(args)
+  self.calls.push((args, call.stdin))
   guard self.repository else {
     return Exited(
       code=128,
@@ -101,60 +168,38 @@ fn FakeGit::answer(self : FakeGit, call : @core.ToolCall) -> @core.ToolAnswer {
     return Exited(code=128, stdout="", stderr="fatal: bad object")
   }
   match args {
-    ["rev-parse", "--git-dir"] => ok(".git\n")
-    ["symbolic-ref", ..] =>
-      match self.origin_head {
-        Some(name) => ok("\{name}\n")
-        None => Exited(code=1, stdout="", stderr="")
-      }
-    ["rev-parse", "--verify", "--quiet", spec] => {
-      let name = spec.strip_suffix("^{commit}").unwrap().to_owned()
-      match self.refs.get(name) {
-        Some(id) => ok("\{id}\n")
-        None => Exited(code=1, stdout="", stderr="")
-      }
-    }
+    ["for-each-ref", _, "refs/remotes/origin/HEAD", ..] =>
+      self.answer_base_refs()
+    ["for-each-ref", ..] => ok(self.branches)
     ["reflog", _, _, _, name, "--"] => ok(self.reflogs.get(name).unwrap_or(""))
-    ["log", "-1", "--format=%ct", commit, "--"] if commit == base_sha =>
-      ok("\{base_seconds - 100L}\n")
     ["log", "-1", "--format=%ct", _, "--", folder] =>
       ok(self.folder_times.get(folder).unwrap_or(""))
-    ["for-each-ref", ..] => ok(self.branches)
-    ["ls-tree", "--name-only", commit, "--", .. paths] => {
-      let listed = StringBuilder()
-      for path in paths {
-        if self.files.contains("\{commit}:\{path}") {
-          listed.write_string("\{path}\n")
-        }
-      }
-      ok(listed.to_string())
-    }
     ["ls-tree", ..] => ok(self.base_changes)
-    ["merge-base", _, tip] =>
-      if self.orphans.contains(tip) {
-        Exited(code=1, stdout="", stderr="")
-      } else {
-        ok("\{base_sha}\n")
-      }
-    ["log", .. rest] => {
-      guard rest.iter().find_first(arg => arg.contains("..")) is Some(range) else {
-        return Exited(code=128, stdout="", stderr="no range")
-      }
-      let tip = range.split("..").collect()[1].to_owned()
-      ok(self.logs.get(tip).unwrap_or(""))
-    }
-    ["show", "--no-textconv", object] =>
-      match self.files.get(object) {
-        Some(text) => ok(text)
-        None => {
-          let path = object.split(":").collect()[1].to_owned()
-          Exited(
-            code=128,
-            stdout="",
-            stderr="fatal: path '\{path}' does not exist in '\{base_sha}'",
+    ["rev-list", "--parents", "--timestamp", "--stdin"] => {
+      let out = StringBuilder()
+      for tip in stdin_tips(call.stdin) {
+        if self.orphans.contains(tip) {
+          out.write_string("\{base_seconds + 5L} \{tip}\n")
+        } else if self.merge_only.contains(tip) {
+          out.write_string(
+            "\{base_seconds + 5L} \{tip} \{base_sha} \{base_sha}\n",
           )
+        } else {
+          out.write_string("\{base_seconds + 5L} \{tip} \{base_sha}\n")
         }
       }
+      ok(out.to_string())
+    }
+    ["log", .. rest] if rest.contains("--stdin") => {
+      let out = StringBuilder()
+      for tip in stdin_tips(call.stdin) {
+        if self.logs.get(tip) is Some(text) {
+          out.write_string(text)
+        }
+      }
+      ok(out.to_string())
+    }
+    ["cat-file", "--batch"] => self.answer_cat_file_batch(call.stdin)
     _ => Exited(code=129, stdout="", stderr="unknown call")
   }
 }
@@ -200,18 +245,29 @@ fn FakeGit::reply(
   pull_requests~ : @core.GitHubReport = Unknown("gh is not installed"),
 ) -> @app.ProjectRuns raise {
   let folder = @core.FolderPath::FolderPath("/repo", Linux)
-  let base = match self.run(@core.base_plan(folder)) {
+  let base_ref = match self.run(@core.base_ref_plan(folder)) {
+    Ok(base_ref) => base_ref
+    Err(failure) => return Unavailable(failure.reason())
+  }
+  let base = match self.run(@core.base_time_plan(folder, base_ref)) {
     Ok(base) => base
     Err(failure) => return Unavailable(failure.reason())
   }
   let now = @app.UnixMillis::UnixMillis(now_millis)
-  let candidates = match self.all(@core.candidate_plan(folder, base)) {
+  let candidates = match self.all(@core.candidate_plan(folder, base.tip)) {
     Ok(facts) => @core.RunCandidates::of(facts[:]).park(pull_requests, now~)
     Err(failure) => return Unavailable(failure.reason())
   }
-  match self.all(@core.run_fact_plan(folder, base, candidates)) {
-    Ok(facts) =>
+  let batch = match
+    self.run(@core.branch_batch_plan(folder, base.tip, candidates)) {
+    Ok(batch) => batch
+    Err(failure) => return Unavailable(failure.reason())
+  }
+  match self.all(@core.final_facts_plan(folder, base.tip, batch)) {
+    Ok(final_facts) => {
+      let facts = @core.assemble_run_facts(base.tip, batch, final_facts[:])
       @core.fold_runs(base, candidates, facts[:], pull_requests, now~)
+    }
     Err(failure) => Unavailable(failure.reason())
   }
 }
@@ -266,7 +322,7 @@ test "Base reference: with no remote, main is the base" {
   git.refs["main"] = base_sha
   let report = report_of(git.reply())
   assert_eq(report.base.to_string(), "main")
-  // `main` has no reflog: the time is the committer time of its tip.
+  // `main` has no reflog: the time is the committer time of its tip from `for-each-ref`.
   assert_eq(report.base_time_source, TipCommit)
   assert_eq(report.base_updated_at.to_int64(), (base_seconds - 100L) * 1000L)
 }
@@ -305,11 +361,17 @@ test "Branch runs: a local branch and its remote copy give one run with the late
   assert_eq(run.branch.map(b => b.to_string()), Some("feat/a"))
   assert_eq(run.last_commit_at.to_int64(), (base_seconds + 20L) * 1000L)
   assert_eq(run.size.map(size => size.delivery_lines), Some(9))
-  // Phase 2 names the commits by object ID, never by the branch name.
+  // Batched phase names the commits by object ID, never by the branch name.
   assert_true(
-    git.calls.iter().any(args => args == ["merge-base", base_sha, newer]),
+    git.calls
+    .iter()
+    .any(call => call.0.get(0) == Some("rev-list") && call.1.contains(newer)),
   )
-  assert_false(git.calls.iter().any(args => args.contains("feat/a")))
+  assert_false(
+    git.calls
+    .iter()
+    .any(call => call.0.contains("feat/a") || call.1.contains("feat/a")),
+  )
 }
 
 ///|
@@ -323,17 +385,19 @@ test "Branch runs: a branch without a merge base gives no run" {
   let report = report_of(git.reply())
   assert_eq(run_named(report, "evidence/screens"), None)
   assert_eq(report.runs.length(), 0)
+  // An orphan branch never triggers `git log`.
+  assert_false(git.calls.iter().any(call => call.0.get(0) == Some("log")))
 }
 
 ///|
 test "Branch runs: a branch with only merge commits after the base gives no run" {
   let git = FakeGit()
   let tip = sha('e')
-  // `for-each-ref --no-merged` drops a branch with no new commit. A branch
-  // with only merge commits stays, and its log has no commit.
   git.branches = branch_line("refs/heads/fix/old", tip, base_seconds)
-  git.logs[tip] = ""
+  git.merge_only.push(tip)
   assert_eq(report_of(git.reply()).runs.length(), 0)
+  // A merge-only branch is filtered in the graph phase and never triggers `git log`.
+  assert_false(git.calls.iter().any(call => call.0.get(0) == Some("log")))
 }
 
 ///|
@@ -368,6 +432,14 @@ test "Change runs: a change that a branch run names is no run of its own" {
   assert_eq(report.runs.length(), 1)
   let run = run_named(report, "add-x").unwrap()
   assert_eq(run.branch.map(b => b.to_string()), Some("feat/x"))
+  // Claimed base change does not trigger a base folder `git log -1` call.
+  assert_false(
+    git.calls
+    .iter()
+    .any(call => {
+      call.0.get(0) == Some("log") && call.0.contains("openspec/changes/add-x/")
+    }),
+  )
 }
 
 ///|
@@ -423,35 +495,32 @@ test "Unavailable repository: a failure of git gives no partial list" {
   git.branches = branch_line("refs/heads/feat/w", tip, base_seconds + 5L)
   git.base_changes = "openspec/changes/add-w\n"
   git.folder_times["openspec/changes/add-w/"] = "\{base_seconds}\n"
-  git.failing = Some("merge-base")
+  git.failing = Some("rev-list")
   guard git.reply() is Unavailable(reason) else { fail("available") }
-  assert_eq(reason, "git merge-base failed: fatal: bad object")
+  assert_eq(reason, "git rev-list failed: fatal: bad object")
 }
 
 ///|
-test "Unavailable repository: a failure of show on a listed tasks file fails" {
+test "Unavailable repository: a failure of cat-file fails without partial list" {
   let git = FakeGit()
   git.base_changes = "openspec/changes/add-v\n"
   git.folder_times["openspec/changes/add-v/"] = "\{base_seconds}\n"
   git.files["\{base_sha}:openspec/changes/add-v/tasks.md"] = "- [x] 1\n"
-  git.failing = Some("show")
+  git.failing = Some("cat-file")
   guard git.reply() is Unavailable(reason) else { fail("available") }
-  assert_eq(reason, "git show failed: fatal: bad object")
+  assert_eq(reason, "git cat-file failed: fatal: bad object")
 }
 
 ///|
-test "Tasks of a run: a missing tasks.md is found without git show or error text" {
+test "Tasks of a run: a missing tasks.md is handled via cat-file --batch missing line" {
   let git = FakeGit()
   git.base_changes = "openspec/changes/add-u\n"
   git.folder_times["openspec/changes/add-u/"] = "\{base_seconds}\n"
-  // A `git show` would fail. The listing shows that the file is not there,
-  // so the server does not call it.
-  git.failing = Some("show")
   // With 0 of 0 tasks the change is idle, so it is parked (spec "Parked by
   // idle time").
   let report = report_of(git.reply())
   assert_eq(report.parked.map(run => run.name().to_string()), ["add-u"])
-  assert_false(git.calls.iter().any(args => args.get(0) == Some("show")))
+  assert_false(git.calls.iter().any(call => call.0.get(0) == Some("show")))
 }
 
 ///|
@@ -460,7 +529,7 @@ test "each git call has the fixed settings and paths after --" {
   let seen : Array[@core.ToolCall] = []
   let folder = @core.FolderPath::FolderPath("/repo", Linux)
   let base = git.run(@core.base_plan(folder).then(base => Done(base))).unwrap()
-  let plans = @core.candidate_plan(folder, base)
+  let plans = @core.candidate_plan(folder, base.tip)
   for plan in plans {
     match plan {
       Run(call, _) => seen.push(call)
@@ -480,7 +549,7 @@ test "each git call has the fixed settings and paths after --" {
 }
 
 ///|
-test "Parked by idle time: an old branch gets only git merge-base" {
+test "Parked by idle time: an old branch gets only the rev-list check, never log or cat-file" {
   let git = FakeGit()
   let old_tip = sha('4')
   let new_tip = sha('5')
@@ -503,8 +572,10 @@ test "Parked by idle time: an old branch gets only git merge-base" {
   assert_eq(report.parked.length(), 1)
   assert_eq(report.parked[0].reason, Idle)
   assert_eq(report.parked[0].branch().map(b => b.to_string()), Some("feat/old"))
-  let reads_of_old = git.calls.filter(args => args.contains(old_tip))
-  assert_eq(reads_of_old.map(args => args[0]), ["merge-base"])
+  let reads_of_old = git.calls.filter(call => {
+    call.0.contains(old_tip) || call.1.contains(old_tip)
+  })
+  assert_eq(reads_of_old.map(call => call.0[0]), ["rev-list"])
 }
 
 ///|

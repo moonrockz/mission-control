@@ -194,10 +194,10 @@ random bytes, and gives them to the package.
 
 ### Runs and GitHub
 
-- `base_plan`, `candidate_plan` and `run_fact_plan` describe the Git reads of `list_runs` as `Inquiry` values (design RUN-2, RUN-4), and `fold_runs` makes the reply. Each call gets `--no-optional-locks`, `-c core.quotePath=true`, `-c log.showSignature=false` and `-c color.ui=false`, and names commits by object ID. The server never runs `git fetch`.
+- `base_ref_plan`, `base_time_plan`, `candidate_plan`, `branch_batch_plan`, `final_facts_plan`, and `assemble_run_facts` describe the batched Git reads of `list_runs` as `Inquiry` values (design RUN-2, RUN-4), and `fold_runs` makes the reply. Each call gets `--no-optional-locks`, `-c core.quotePath=true`, `-c log.showSignature=false` and `-c color.ui=false`, and names commits by object ID. The server never runs `git fetch`.
 - `GitHubSource` is the port for GitHub (design GH-1). `GhCliSource` runs `gh pr list` and `gh auth status`, and reads only the fields that the rules need. `pull_request_report` makes a `GitHubReport`: `Known` with the open pull requests and the merges, or `Unknown` with the reason.
 - `ProfileSource` gives one profile of the person who uses the computer (design ACC-1): `GitHubProfileSource` on the port `GitHubSource`, `GitProfileSource` from the global `user.name` and `user.email`, and `LocalProfileSource` from `local_user` (`USER`, or `USERNAME` on Windows). `fold_profiles` marks the default: `GitHub`, then `Git`, then `Local`. A source that fails gives no profile. The app keeps the reply of `list_profiles` for 5 minutes.
-- In the root package, `derive_runs` runs the plans with at most `max_tools_at_a_time` (8) tools at a time. The app keeps the `GitHubReport` of each project for 60 seconds, also a failure. `RealMachine::run` accepts `gh` only as `gh pr list` or `gh auth status` without the option that prints the token, and gives each tool an empty standard input, `GH_PROMPT_DISABLED=1`, `GIT_TERMINAL_PROMPT=0` and no console window.
+- In the root package, `derive_runs` runs the plans with at most `max_tools_at_a_time` (8) tools at a time. The app keeps the `GitHubReport` of each project for 60 seconds, also a failure. `RealMachine::run` accepts `gh` only as `gh pr list` or `gh auth status` without the option that prints the token, delivers optional standard input (or closes standard input immediately when empty), sets `GH_PROMPT_DISABLED=1` and `GIT_TERMINAL_PROMPT=0`, and opens no console window.
 
 ### Bundle discovery
 
