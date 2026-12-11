@@ -5,6 +5,8 @@ with its highlights written releases that version when it reaches main (see `app
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-11
+
 The factory bundle now ships all six software-factory skills (`mission-control`, `test-director`,
 `code-review`, `adversarial-review`, `delivery-manager`, and `domain-language`), selectable language
 profiles via `--profile moonbit|scala3-sbt-kyo|custom`, and a managed `SOFTWARE_FACTORY.template.md`

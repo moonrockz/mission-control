@@ -15,7 +15,7 @@ The repository's own `AGENTS.md` and local rule files always have priority over 
 
 ## Release
 
-This skill is from `mission-control-tools` 0.3.0.
+This skill is from `mission-control-tools` 0.4.0.
 
 Verify the installed binary and managed bundle files with these commands:
 
@@ -72,7 +72,7 @@ Run `mission-control-tools help`, `mission-control-tools factory help`, or `miss
 
 To customize `.agents/factory/profile.md` yourself, switch the repository to `--profile custom`:
 
-1. If `.agents/factory/profile.md` has no local edits, run `mission-control-tools factory install --profile custom` to retire the managed file, then write your custom `.agents/factory/profile.md` following the [six-section command-role contract](https://github.com/moonrockz/mission-control/blob/tools-v0.3.0/apps/tools/README.md#custom-profile-format---profile-custom).
+1. If `.agents/factory/profile.md` has no local edits, run `mission-control-tools factory install --profile custom` to retire the managed file, then write your custom `.agents/factory/profile.md` following the [six-section command-role contract](https://github.com/moonrockz/mission-control/blob/tools-v0.4.0/apps/tools/README.md#custom-profile-format---profile-custom).
 2. If you already edited `.agents/factory/profile.md`, move it aside first, run `mission-control-tools factory install --profile custom`, and then move your edited file back to `.agents/factory/profile.md`.
 3. To return from `--profile custom` to a named profile later, move any consumer-written `.agents/factory/profile.md` aside first, then run `mission-control-tools factory install --profile <profile>`.
 
@@ -107,7 +107,7 @@ Use `.agents/skills/domain-language/SKILL.md` to keep repository vocabulary alig
 
 ## Factory flow
 
-The factory flow defines the stages of a change, the delivery checkpoints, and the standard and campaign delivery flows. Read this repository's `SOFTWARE_FACTORY.md` when present (or copy `.agents/factory/SOFTWARE_FACTORY.template.md` to start one). Otherwise read Mission Control's `SOFTWARE_FACTORY.md` for this release: [Stages of a change](https://github.com/moonrockz/mission-control/blob/tools-v0.3.0/SOFTWARE_FACTORY.md#stages-of-a-change) and [Delivery flows](https://github.com/moonrockz/mission-control/blob/tools-v0.3.0/SOFTWARE_FACTORY.md#delivery-flows).
+The factory flow defines the stages of a change, the delivery checkpoints, and the standard and campaign delivery flows. Read this repository's `SOFTWARE_FACTORY.md` when present (or copy `.agents/factory/SOFTWARE_FACTORY.template.md` to start one). Otherwise read Mission Control's `SOFTWARE_FACTORY.md` for this release: [Stages of a change](https://github.com/moonrockz/mission-control/blob/tools-v0.4.0/SOFTWARE_FACTORY.md#stages-of-a-change) and [Delivery flows](https://github.com/moonrockz/mission-control/blob/tools-v0.4.0/SOFTWARE_FACTORY.md#delivery-flows).
 
 Its rules about MoonBit commands apply only to Mission Control; resolve command roles through `.agents/factory/profile.md` and `.agents/factory/local.md`, and follow your own `AGENTS.md`. Use `mission-control-tools factory converge` to inspect branch convergence from Git.
 
@@ -115,7 +115,7 @@ Its rules about MoonBit commands apply only to Mission Control; resolve command 
 
 Use the factory ledger to keep durable state across sessions. Open a stream with `mission-control-tools factory open <change-id>` and record reviews and verification evidence as work progresses. Run `mission-control-tools factory brief <change-id>` to resume work cleanly.
 
-Run `mission-control-tools factory help` for subcommand usage, and read the [Factory situation ledger guide](https://github.com/moonrockz/mission-control/blob/tools-v0.3.0/docs/guides/factory-ledger.md) for the full workflow and storage modes.
+Run `mission-control-tools factory help` for subcommand usage, and read the [Factory situation ledger guide](https://github.com/moonrockz/mission-control/blob/tools-v0.4.0/docs/guides/factory-ledger.md) for the full workflow and storage modes.
 
 ## Where each rule lives
 
@@ -128,6 +128,6 @@ Run `mission-control-tools factory help` for subcommand usage, and read the [Fac
 | Managed factory skeleton template | `.agents/factory/SOFTWARE_FACTORY.template.md` |
 | Installed OpenSpec schema pin and digests | `openspec/extensions.lock.json` |
 | OpenSpec schema selection and templates | `openspec/config.yaml` and `openspec/schemas/<schema>/` |
-| Stages of a change, checkpoints, and delivery flows | [SOFTWARE_FACTORY.md](https://github.com/moonrockz/mission-control/blob/tools-v0.3.0/SOFTWARE_FACTORY.md) |
-| Factory situation ledger workflow and storage modes | [docs/guides/factory-ledger.md](https://github.com/moonrockz/mission-control/blob/tools-v0.3.0/docs/guides/factory-ledger.md) |
+| Stages of a change, checkpoints, and delivery flows | [SOFTWARE_FACTORY.md](https://github.com/moonrockz/mission-control/blob/tools-v0.4.0/SOFTWARE_FACTORY.md) |
+| Factory situation ledger workflow and storage modes | [docs/guides/factory-ledger.md](https://github.com/moonrockz/mission-control/blob/tools-v0.4.0/docs/guides/factory-ledger.md) |
 | Full CLI options and help text | `mission-control-tools help`, `mission-control-tools factory help`, `mission-control --help` |

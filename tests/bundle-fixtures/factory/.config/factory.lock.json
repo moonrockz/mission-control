@@ -2,7 +2,7 @@
   "format": 1,
   "bundle": "factory",
   "tool": "moonrockz/mission-control-tools",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "selection": {
     "agents": [
       "claude",
@@ -27,7 +27,7 @@
     ".agents/skills/delivery-manager/SKILL.md": "1e9710a9d842018f3e5646c263b69c7393b8df65aeead0512e6b10fb97e7b0ec",
     ".agents/skills/delivery-manager/references/signals.md": "5c2f57d95c3a46bdf2a4a2729ba3952ef8c6968f9f383c399a8632fa3c6dcb8b",
     ".agents/skills/domain-language/SKILL.md": "6d3ab574d37965c71df43402cf48e97ce19e981311643a20497fd61a2c2b9ce8",
-    ".agents/skills/mission-control/SKILL.md": "123fc2bd34eba246e4aa23bfc944336fe756c81527f522d3e3ccb4a2dcacc670",
+    ".agents/skills/mission-control/SKILL.md": "2cccc903d01e1e0711a226cb240865d4d37ac9cdd7e8e36e12c83dd1a0c8792a",
     ".agents/skills/test-director/SKILL.md": "af833f306b7b8c3ac1dba44068e35f2e0f7cadd2236aa3cf49568149e21c22d2",
     ".agents/skills/test-director/references/contracts-and-proofs.md": "5a8f58fd5964ab72981fcbbb950a035eac992fb7c41698570c76b52f4e3fe370",
     ".agents/skills/test-director/references/focused-mode.md": "8986c4e87e389d3720875dd5418b1041f105951e689f3a878f2807a8da543743",
