@@ -76,14 +76,43 @@ let version_files : Array[(String, String)] = [
 let tools_mod : String = "apps/tools/moon.mod"
 
 ///|
-/// The source files that hold the tools version, with the text that comes right before it. The
-/// extension lock records the version of the tools CLI that wrote it.
-let tools_version_files : Array[(String, String)] = [
-  ("apps/tools/version.mbt", "let tools_version : String = \""),
-  ("apps/tools/cli_wbtest.mbt", "inspect(version(), content=\""),
+/// The skill file of the factory bundle whose release line and repository link tags carry the tools version.
+let consumer_skill_file : String = "apps/tools/factory_bundle/files/skills/mission-control/SKILL.md"
+
+///|
+/// How a file outside `moon.mod` holds a version string.
+enum VersionMatcher {
+  /// A version-like text between `head` and a closing `"`.
+  QuotedAfter(String)
+  /// The skill release line: ``This skill is from `mission-control-tools` X.Y.Z.``.
+  SkillReleaseLine
+  /// Each repository link tag: `/blob/tools-vX.Y.Z/`.
+  BlobToolsTag
+}
+
+///|
+/// The files other than `tools_mod` that hold the tools version, with the matchers for each file.
+/// The extension lock records the version of the tools CLI that wrote it. The `tests` module
+/// imports the tools module for the acceptance suite of `factory converge`; that import has the
+/// tools version, not the workspace version. The consumer skill carries the tools version in its
+/// release line and in its repository link tags.
+let tools_version_files : Array[(String, Array[VersionMatcher])] = [
+  ("apps/tools/version.mbt", [QuotedAfter("let tools_version : String = \"")]),
+  ("apps/tools/cli_wbtest.mbt", [QuotedAfter("inspect(version(), content=\"")]),
   (
-    "tests/openspec-ext-fixtures/openspec/extensions.lock.json", "\"version\": \"",
+    "tests/openspec-ext-fixtures/openspec/extensions.lock.json",
+    [QuotedAfter("\"version\": \"")],
   ),
+  ("tests/moon.mod", [QuotedAfter("\"moonrockz/mission-control-tools@")]),
+  (
+    "tests/bundle-fixtures/moonrockz-design/openspec/extensions.lock.json",
+    [QuotedAfter("\"version\": \"")],
+  ),
+  (
+    "tests/bundle-fixtures/factory/.config/factory.lock.json",
+    [QuotedAfter("\"version\": \"")],
+  ),
+  (consumer_skill_file, [SkillReleaseLine, BlobToolsTag]),
 ]
 
 ///|
@@ -309,11 +338,84 @@ fn replace_quoted(text : String, old : String, new : String) -> String {
 }
 
 ///|
-/// The text that comes right before the version in a file of `version_files`.
-fn head_of(path : String) -> String {
+/// Whether `c` can appear inside a version-like text.
+fn is_version_char(c : Char) -> Bool {
+  (c >= '0' && c <= '9') ||
+  (c >= 'a' && c <= 'z') ||
+  (c >= 'A' && c <= 'Z') ||
+  c == '.' ||
+  c == '-' ||
+  c == '+'
+}
+
+///|
+/// Each place in `text` where the skill release line
+/// ``This skill is from `mission-control-tools` X.Y.Z.`` appears.
+fn skill_release_versions(text : String) -> Array[(Int32, Int32, String)] {
+  let head = "This skill is from `mission-control-tools` "
+  let found = []
+  let mut from = 0
+  while from + head.length() < text.length() {
+    guard text[from:].find(head) is Some(at) else { break }
+    let start = from + at + head.length()
+    let mut end = start
+    while end < text.length() {
+      let cu = text.code_unit_at(end).to_int()
+      if cu < 128 && is_version_char(cu.unsafe_to_char()) {
+        end += 1
+      } else {
+        break
+      }
+    }
+    if end > start && text.code_unit_at(end - 1) == 0x2E {
+      let candidate = text[start:end - 1].to_owned()
+      if is_version_like(candidate) {
+        found.push((start, end - 1, candidate))
+      }
+    }
+    from = start
+  }
+  found
+}
+
+///|
+/// Each place in `text` where a tools release link tag `/blob/tools-vX.Y.Z/` appears.
+fn blob_tools_tag_versions(text : String) -> Array[(Int32, Int32, String)] {
+  let head = "/blob/tools-v"
+  let found = []
+  let mut from = 0
+  while from + head.length() < text.length() {
+    guard text[from:].find(head) is Some(at) else { break }
+    let start = from + at + head.length()
+    guard text[start:].find("/") is Some(len) else { break }
+    let candidate = text[start:start + len].to_owned()
+    if is_version_like(candidate) {
+      found.push((start, start + len, candidate))
+    }
+    from = start
+  }
+  found
+}
+
+///|
+/// Match version places in `text` using `matcher`.
+fn versions_for_matcher(
+  text : String,
+  matcher : VersionMatcher,
+) -> Array[(Int32, Int32, String)] {
+  match matcher {
+    QuotedAfter(head) => versions_after(text, head)
+    SkillReleaseLine => skill_release_versions(text)
+    BlobToolsTag => blob_tools_tag_versions(text)
+  }
+}
+
+///|
+/// The matchers for a file in `version_files` or `tools_version_files`.
+fn matchers_of(path : String) -> Array[VersionMatcher] {
   for entry in version_files {
     if entry.0 == path {
-      return entry.1
+      return [QuotedAfter(entry.1)]
     }
   }
   for entry in tools_version_files {
@@ -321,13 +423,29 @@ fn head_of(path : String) -> String {
       return entry.1
     }
   }
-  "\""
+  [QuotedAfter("\"")]
 }
 
 ///|
-/// The text of a file of `version_files` with its version set to `version`.
+/// All version places in `text` matched by `matchers`, in text order.
+fn all_version_places(
+  text : String,
+  matchers : Array[VersionMatcher],
+) -> Array[(Int32, Int32, String)] {
+  let places = []
+  for matcher in matchers {
+    for place in versions_for_matcher(text, matcher) {
+      places.push(place)
+    }
+  }
+  places.sort_by((a, b) => a.0.compare(b.0))
+  places
+}
+
+///|
+/// The text of a file of `version_files` or `tools_version_files` with its version set to `version`.
 fn set_source_version(path : String, text : String, version : String) -> String {
-  splice(text, versions_after(text, head_of(path)), version)
+  splice(text, all_version_places(text, matchers_of(path)), version)
 }
 
 ///|
@@ -355,7 +473,7 @@ fn mismatches(
       }
       versions
     } else {
-      versions_after(text, head_of(path)).map(place => place.2)
+      all_version_places(text, matchers_of(path)).map(place => place.2)
     }
     for v in found {
       if v != expected {
@@ -384,8 +502,8 @@ fn sibling_names(
 }
 
 ///|
-/// The lines `<path>: found X, expected Y` for the tools family: the version line of a `moon.mod`, and
-/// the version strings of any other file after the text of `tools_version_files`.
+/// The lines `<path>: found X, expected Y` for the tools family: the version line of `tools_mod`, and
+/// the version strings of any other file matched by `tools_version_files`.
 fn tools_mismatches(
   files : Array[(String, String)],
   expected : String,
@@ -393,20 +511,34 @@ fn tools_mismatches(
   let lines = []
   for file in files {
     let (path, text) = file
-    let found : Array[String] = if path.has_suffix("moon.mod") {
+    if path == tools_mod {
       match mod_version(text) {
-        Some(v) => [v]
-        None => ["none"]
+        Some(v) if v == expected => ()
+        Some(v) => lines.push("\{path}: found \{v}, expected \{expected}")
+        None => lines.push("\{path}: found none, expected \{expected}")
       }
     } else {
-      versions_after(text, head_of(path)).map(place => place.2)
-    }
-    if found.is_empty() {
-      lines.push("\{path}: found no version, expected \{expected}")
-    }
-    for v in found {
-      if v != expected {
-        lines.push("\{path}: found \{v}, expected \{expected}")
+      let matchers = matchers_of(path)
+      let places = []
+      let mut missing_matcher = false
+      for matcher in matchers {
+        let matched = versions_for_matcher(text, matcher)
+        if matched.is_empty() {
+          missing_matcher = true
+        }
+        for place in matched {
+          places.push(place)
+        }
+      }
+      places.sort_by((a, b) => a.0.compare(b.0))
+      if missing_matcher {
+        lines.push("\{path}: found no version, expected \{expected}")
+      }
+      for place in places {
+        let v = place.2
+        if v != expected {
+          lines.push("\{path}: found \{v}, expected \{expected}")
+        }
       }
     }
   }
@@ -535,7 +667,7 @@ async fn set_tools(version : Version, root~ : String = ".") -> Unit {
   let version = "\{version}"
   for file in tools_files(root~) {
     let (path, text) = file
-    let updated = if path.has_suffix("moon.mod") {
+    let updated = if path == tools_mod {
       match set_mod_version(text, version) {
         Some(t) => t
         None => {
@@ -788,16 +920,30 @@ async test "set-tools to a new version keeps the tools tests green" {
   for
     dir in [
       "pkgs/numerics", "pkgs/contracts", "pkgs/factory", "apps/openspec-ext", "apps/tools",
+      "openspec/schemas/moonrockz-design",
     ] {
     copy_tree("\{repo}/\{dir}", "\{copy}/\{dir}")
   }
-  @fs.mkdir("\{copy}/tests/openspec-ext-fixtures/openspec", recursive=true)
-  @fs.write_file(
-    "\{copy}/tests/openspec-ext-fixtures/openspec/extensions.lock.json",
-    read_text(
-      "\{repo}/tests/openspec-ext-fixtures/openspec/extensions.lock.json",
-    ),
-  )
+  // Copy the documents linked by the consumer skill and the bundle embed script so
+  // `tools-bundles.mbtx` and the skill link tests run against the bumped copy.
+  for
+    rel in [
+      "SOFTWARE_FACTORY.md", "docs/guides/factory-ledger.md", "scripts/tools-bundles.mbtx",
+    ] {
+    if rel.rev_find("/") is Some(slash) {
+      @fs.mkdir("\{copy}/\{rel[:slash]}", recursive=true, allow_exist=true)
+    }
+    @fs.write_file("\{copy}/\{rel}", read_text("\{repo}/\{rel}"))
+  }
+  // `set-tools` writes the version into each fixture lock and `tests/moon.mod`, so the copy has them.
+  for entry in tools_version_files {
+    let path = entry.0
+    guard path.has_prefix("tests/") && path.rev_find("/") is Some(slash) else {
+      continue
+    }
+    @fs.mkdir("\{copy}/\{path[:slash]}", recursive=true, allow_exist=true)
+    @fs.write_file("\{copy}/\{path}", read_text("\{repo}/\{path}"))
+  }
   @fs.write_file(
     "\{copy}/moon.work",
     "members = [\n  \"./pkgs/numerics\",\n  \"./pkgs/contracts\",\n  \"./pkgs/factory\",\n  \"./apps/openspec-ext\",\n  \"./apps/tools\",\n]\n",
@@ -805,14 +951,87 @@ async test "set-tools to a new version keeps the tools tests green" {
   let bumped = Version::{ major: 0, minor: 98, patch: 7, }
   set_tools(bumped, root=copy)
   @expect.expect(tools_mismatches(tools_files(root=copy), "0.98.7")).to_equal([])
+  @expect.expect(
+    read_text("\{copy}/tests/moon.mod").contains(
+      "\"moonrockz/mission-control-tools@0.98.7\"",
+    ),
+  ).to_equal(true)
+  let (embed_code, embed_out, embed_err) = @process.collect_output(
+    "moonx",
+    ["scripts/tools-bundles.mbtx"],
+    cwd=copy,
+  )
+  if embed_code != 0 {
+    fail(
+      "tools-bundles.mbtx failed after set-tools 0.98.7:\n\{embed_out.text()}\n\{embed_err.text()}",
+    )
+  }
   let (code, out, err) = @process.collect_output(
     "moon",
-    ["test", "apps/tools", "--target", "wasm"],
+    [
+      "test", "apps/tools", "apps/tools/commands", "apps/tools/factory_bundle",
+      "apps/tools/converge", "apps/tools/converge/git", "--target",
+      "wasm",
+    ],
     cwd=copy,
   )
   if code != 0 {
     fail(
       "the tools tests fail after set-tools 0.98.7:\n\{out.text()}\n\{err.text()}",
     )
+  }
+}
+
+///|
+/// The packages under `root` that have test files, by their path from the repository root.
+async fn tested_packages(repo : String, root : String) -> Array[String] {
+  let found = []
+  let names = @fs.readdir("\{repo}/\{root}", sort=true)
+  if names.iter().any(name => name.has_suffix("_test.mbt") || name.has_suffix("_wbtest.mbt")) {
+    found.push(root)
+  }
+  for name in names {
+    if name == "_build" || name == ".mooncakes" || name.has_prefix(".") {
+      continue
+    }
+    let path = "\{root}/\{name}"
+    if @fs.kind("\{repo}/\{path}") is Directory {
+      found.push_iter(tested_packages(repo, path).iter())
+    }
+  }
+  found
+}
+
+///|
+/// `moon test <path>` does not test the packages under the path, so the release workflow names
+/// each package of the tools CLI and of the OpenSpec extension in its test step.
+async test "the release workflow tests each package of the tools CLI that has tests" {
+  let repo = ".."
+  let workflow = read_text("\{repo}/.github/workflows/release-tools.yml")
+  // Each `moon test` command, with its continuation lines, as words.
+  let steps : Array[Array[String]] = []
+  let mut open = false
+  for line in workflow.split("\n") {
+    let text = line.trim().to_owned()
+    if text.has_prefix("moon test ") {
+      steps.push([])
+      open = true
+    }
+    if open {
+      steps[steps.length() - 1].push_iter(
+        text.split(" ").map(word => word.to_owned()).filter(word => word != "\\"),
+      )
+      open = text.has_suffix("\\")
+    }
+  }
+  @expect.expect(steps.length()).to_equal(2)
+  let packages = [
+    ..tested_packages(repo, "apps/openspec-ext"),
+    ..tested_packages(repo, "apps/tools"),
+    "tests/openspec-ext-acceptance", "tests/tools-bundle-acceptance", "tests/tools-bundle-laws",
+  ]
+  for words in steps {
+    let missing = packages.filter(name => !words.contains(name))
+    @expect.expect(missing).to_equal([])
   }
 }

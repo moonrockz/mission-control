@@ -1,0 +1,187 @@
+// Cross-version laws of design CHK-1 (task 1.6): a release A and a later release B whose bundle
+// has more files, a new selection key `profile` and a new agent id `zed`.
+
+///|
+fn rules_a() -> Array[@bundle.SelectionRule] {
+  [@bundle.SelectionRule("agents", ["claude", "codex"])]
+}
+
+///|
+fn rules_b() -> Array[@bundle.SelectionRule] {
+  [
+    @bundle.SelectionRule("agents", ["claude", "codex", "zed"]),
+    @bundle.SelectionRule("profile", ["scala"]),
+  ]
+}
+
+///|
+fn selection_b() -> @bundle.Selection {
+  @bundle.Selection([("agents", ["claude", "zed"]), ("profile", ["scala"])]) catch {
+    error => abort("generator selection_b: \{error}")
+  }
+}
+
+///|
+/// Edit a generated subset of the files that the lock records, and give the expected drift
+/// lines in path order.
+fn edit_some(
+  disk : Map[String, Bytes],
+  bundle : @bundle.Bundle,
+  seed : UInt32,
+) -> Array[String] {
+  let edited = []
+  for i, file in bundle.files() {
+    if bit(seed, i) {
+      disk.set(file.path().text(), replace_one_byte(file.content(), seed >> i))
+      edited.push(file.path())
+    }
+  }
+  edited.sort()
+  edited.map(p => "drift \{p.text()}")
+}
+
+///|
+fn factory_check(
+  disk : Map[String, Bytes],
+  rules : Array[@bundle.SelectionRule],
+  bundle : @bundle.Bundle,
+  level : @bundle.CheckLevel,
+) -> Array[String] {
+  let layout = @bundle.factory_layout(rules)
+  codes(
+    @bundle.check(
+      layout~,
+      bundle=_ => bundle,
+      expected=Factory,
+      lock=lock_of(disk, layout),
+      file=p => disk.get(p.text()),
+      level~,
+    ),
+  )
+}
+
+///|
+test "law: each release checks the lock of the other with no problem at the snapshot level and one tool-version line at the bundle level" {
+  @expect.for_all(
+    (s : Seeds) => {
+      // Guarantee that release B strictly adds at least one path that release A does not have.
+      let extra = pick(s.c, path_pool.length())
+      let extra_bit = 1U << extra
+      let raw_a = s.a & extra_bit.lnot() & 0xFFU
+      let mask_a = if raw_a == 0U {
+        1U << ((extra + 1) % path_pool.length())
+      } else {
+        raw_a
+      }
+      let mask_b = mask_a | s.c | extra_bit
+      let a = generated_bundle(Factory, mask_a, s.b, 0)
+      let b = generated_bundle(Factory, mask_b, s.b, 1)
+      let extra_path = mpath(path_pool[extra])
+      let tool_a = tool("0.3.0")
+      let tool_b = tool("0.4.0")
+      // Release A installed, release B checks.
+      let disk_a = disk_of([])
+      apply(
+        disk_a,
+        @bundle.factory_layout(rules_a()),
+        install(
+          disk_a,
+          @bundle.factory_layout(rules_a()),
+          a,
+          tool_a,
+          agents(["claude"]),
+        ),
+      )
+      let clean_b_on_a = factory_check(disk_a, rules_b(), b, SnapshotLevel)
+      let clean_bundle_b_on_a = factory_check(
+        disk_a,
+        rules_b(),
+        b,
+        BundleLevel(tool_b),
+      )
+      let drift_a = edit_some(disk_a, a, s.d)
+      let edited_b_on_a = factory_check(
+        disk_a,
+        rules_b(),
+        b,
+        BundleLevel(tool_b),
+      )
+      // Release B installed, release A checks.
+      let disk_b = disk_of([])
+      apply(
+        disk_b,
+        @bundle.factory_layout(rules_b()),
+        install(
+          disk_b,
+          @bundle.factory_layout(rules_b()),
+          b,
+          tool_b,
+          selection_b(),
+        ),
+      )
+      let clean_a_on_b = factory_check(disk_b, rules_a(), a, SnapshotLevel)
+      let clean_bundle_a_on_b = factory_check(
+        disk_b,
+        rules_a(),
+        a,
+        BundleLevel(tool_a),
+      )
+      let drift_b = edit_some(disk_b, b, s.d)
+      let edited_a_on_b = factory_check(
+        disk_b,
+        rules_a(),
+        a,
+        BundleLevel(tool_a),
+      )
+      @expect.expect_all(e => {
+        e.expect(a.file(extra_path) is None).to_be_true()
+        e.expect(b.file(extra_path) is Some(_)).to_be_true()
+        e.expect(b.files().length() > a.files().length()).to_be_true()
+        e.expect(clean_b_on_a).to_equal([])
+        e.expect(clean_bundle_b_on_a).to_equal(["tool-version"])
+        e.expect(edited_b_on_a).to_equal(["tool-version", ..drift_a])
+        e.expect(clean_a_on_b).to_equal([])
+        e.expect(clean_bundle_a_on_b).to_equal(["tool-version"])
+        e.expect(edited_a_on_b).to_equal(["tool-version", ..drift_b])
+      })
+    },
+    count=80U,
+    max_size=20U,
+    seed=0xB0D1_0006UL,
+  )
+}
+
+///|
+test "law: a bundle check of the same version with an unknown key or agent id gives only unsupported-lock" {
+  @expect.for_all(
+    (s : Seeds) => {
+      let layout = @bundle.factory_layout(rules_a())
+      let a = generated_bundle(Factory, s.a, s.b, 0)
+      let t = tool("0.3.0")
+      let disk = disk_of([])
+      apply(disk, layout, install(disk, layout, a, t, agents(["claude"])))
+      let _ = edit_some(disk, a, s.d)
+      let lock = lock_of(disk, layout).unwrap()
+      let results = []
+      for
+        edited in [
+          lock.replace(
+            old="\"selection\": {",
+            new="\"selection\": {\n    \"profile\": [],",
+          ),
+          lock.replace(old="\"claude\"", new="\"claude\",\n      \"zed\""),
+        ] {
+        disk.set(layout.path().text(), @utf8.encode(edited))
+        results.push(factory_check(disk, rules_a(), a, BundleLevel(t)))
+      }
+      @expect.expect_all(e => {
+        for r in results {
+          e.expect(r).to_equal(["unsupported-lock"])
+        }
+      })
+    },
+    count=60U,
+    max_size=20U,
+    seed=0xB0D1_0007UL,
+  )
+}

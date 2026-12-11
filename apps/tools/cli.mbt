@@ -48,10 +48,10 @@ pub(all) enum CheckScope {
 pub extend CheckScope with Eq::{equal, not_equal}
 
 ///|
-/// A command of the `openspec` group.
+/// A command of the `openspec` group. `Install` has the schema of `--schema`, if any.
 pub enum OpenSpecCommand {
   Check(CheckScope, Format)
-  Install
+  Install(@extension.SchemaName?)
   Setup
 }
 
@@ -59,9 +59,14 @@ pub enum OpenSpecCommand {
 /// A parsed command line. Parsing happens once, before any file is read.
 pub enum Command {
   Help
+  FactoryHelp
   Version(Format)
   OpenSpec(OpenSpecCommand, @extension.RepositoryPath)
   Factory(FactoryCommand)
+  /// `factory converge`. It reads only Git, so it has no `FactoryContext`, and `execute` runs it
+  /// before and without the ledger setup.
+  FactoryConverge(@converge.Options)
+  FactoryBundle(FactoryBundleCommand, @extension.RepositoryPath)
 }
 
 ///|
@@ -80,6 +85,8 @@ pub suberror UsageError {
   UnexpectedFactoryArgument(String)
   InvalidFactoryArgument(field~ : String, message~ : String)
   InvalidRepository(String)
+  UnknownSchema(String)
+  AgentList(@factory_bundle.AgentListError)
 }
 
 ///|
@@ -93,29 +100,36 @@ pub fn UsageError::message(self : UsageError) -> String {
       "expected at most one repository path, found '\{text}'"
     UnexpectedArgument(text) => "version takes no argument, found '\{text}'"
     MissingCommand => "openspec needs a command: check, install or setup"
-    MissingFactoryCommand =>
-      "factory needs a command: open, close, record-review, authorize-review, close-finding, record-evidence, open-situation, record-attempt, escalate-situation, resolve-situation, can-attempt, brief, summary, health or sync"
+    MissingFactoryCommand => "factory needs a command: \{factory_commands()}"
     MissingOptionValue(name) => "option '\{name}' requires a value"
     MissingRequiredOption(name) => "missing required option '\{name}'"
     MissingRequiredArgument(name) => "missing required argument '\{name}'"
     UnexpectedFactoryArgument(text) => "unexpected argument '\{text}'"
     InvalidFactoryArgument(field~, message~) => "invalid \{field}: \{message}"
     InvalidRepository(message) => message
+    UnknownSchema(name) => "unknown schema '\{name}'"
+    AgentList(error) => error.message()
   }
 }
 
 ///|
-/// The help text.
+/// The help text. It comes from the command table.
 pub fn usage() -> String {
-  [
-    "Usage: mission-control-tools <command>", "", "Commands:", "  version [--json]                                 Print the tools version",
-    "  openspec check [--bundle] [--json] [REPOSITORY]  Check the html-design snapshot without writing",
-    "  openspec install [REPOSITORY]                    Install or update html-design and its lock",
-    "  openspec setup [REPOSITORY]                      Check the snapshot and regenerate the core agent skills",
-    "  factory <subcommand> [OPTIONS] [CHANGE]          Manage the factory situation and verification ledger",
-    "  help                                             Print this help", "", "REPOSITORY is the repository root. The default is the current directory.",
-    "--bundle also compares the lock tool version and the files with this binary.",
-  ].join("\n")
+  @commands.usage()
+}
+
+///|
+/// The subcommands of `factory`, bundle verbs and checks first, from the command table.
+fn factory_commands() -> String {
+  let names = []
+  for row in @commands.table() {
+    let path = row.path()
+    if path[0] == "factory" && path[1] != "help" {
+      names.push(path[1])
+    }
+  }
+  let last = names.pop().unwrap_or("")
+  "\{names.iter().join(", ")} or \{last}"
 }
 
 ///|
@@ -156,6 +170,32 @@ fn format_of(options : Array[String]) -> Format {
 }
 
 ///|
+/// Take `--schema NAME` out of the arguments of `openspec install`, and parse the name.
+fn schema_option(
+  args : ArrayView[String],
+) -> (Array[String], @extension.SchemaName?) raise UsageError {
+  let rest = []
+  let mut schema = None
+  let mut i = 0
+  while i < args.length() {
+    if args[i] == "--schema" {
+      guard schema is None else { raise RepeatedOption("--schema") }
+      guard i + 1 < args.length() else { raise MissingOptionValue("--schema") }
+      let name = args[i + 1]
+      guard @extension.SchemaName::parse(name) is Some(parsed) else {
+        raise UnknownSchema(name)
+      }
+      schema = Some(parsed)
+      i += 2
+    } else {
+      rest.push(args[i])
+      i += 1
+    }
+  }
+  (rest, schema)
+}
+
+///|
 /// Parse the arguments after the program name.
 pub fn parse(args : ArrayView[String]) -> Command raise UsageError {
   match args {
@@ -170,9 +210,14 @@ pub fn parse(args : ArrayView[String]) -> Command raise UsageError {
     ["openspec"] => raise MissingCommand
     ["openspec", "help" | "--help" | "-h"] => Help
     ["openspec", name, .. rest] => {
+      let (rest, schema) = if name == "install" {
+        schema_option(rest)
+      } else {
+        ([..rest], None)
+      }
       let (command, allowed) = match name {
         "check" => (None, ["--bundle", "--json"])
-        "install" => (Some(Install), [])
+        "install" => (Some(Install(schema)), [])
         "setup" => (Some(Setup), [])
         _ => raise UnknownCommand("openspec \{name}")
       }
@@ -192,7 +237,10 @@ pub fn parse(args : ArrayView[String]) -> Command raise UsageError {
       OpenSpec(command, repository(path))
     }
     ["factory"] => raise MissingFactoryCommand
-    ["factory", "help" | "--help" | "-h"] => Help
+    ["factory", "help" | "--help" | "-h"] => FactoryHelp
+    ["factory", "install" | "check" as verb, .. rest] =>
+      parse_factory_bundle(verb, rest)
+    ["factory", "converge", .. rest] => FactoryConverge(parse_converge(rest))
     ["factory", .. rest] => Factory(parse_factory(rest))
     [name, ..] => raise UnknownCommand(name)
   }
@@ -247,6 +295,12 @@ pub fn help_outcome() -> Outcome {
 }
 
 ///|
+/// The help text of the factory commands on standard output.
+pub fn factory_help_outcome() -> Outcome {
+  { stdout: [@commands.factory_help()], stderr: [], exit_code: Success, }
+}
+
+///|
 /// The version, as text or as one JSON object.
 pub fn version_outcome(format : Format) -> Outcome {
   let t = tool()
@@ -257,6 +311,7 @@ pub fn version_outcome(format : Format) -> Outcome {
         "tool": t.name(),
         "version": t.version().to_string(),
         "bundle": "html-design",
+        "bundles": ["html-design", "moonrockz-design", "factory"],
       }
       json.stringify()
     }
@@ -275,13 +330,12 @@ pub fn failure_outcome(lines : Array[String]) -> Outcome {
 }
 
 ///|
-fn problem_json(problem : @extension.Problem) -> Json {
-  let fields : Map[String, Json] = { "code": Json(problem.code()) }
-  if problem.path() is Some(path) {
-    fields.set("path", Json(path))
+fn problem_json(problem : @extension.SchemaProblem) -> Json {
+  {
+    "code": Json(problem.code()),
+    "path": Json(problem.path()),
+    "message": Json(problem.message()),
   }
-  fields.set("message", Json(problem.message()))
-  Json(fields)
 }
 
 ///|
@@ -315,10 +369,11 @@ pub fn check_error_outcome(
 }
 
 ///|
-/// The outcome of a check of the repository at `root`.
+/// The outcome of a check of `schema` in the repository at `root`.
 pub fn check_outcome(
   root : String,
-  problems : Array[@extension.Problem],
+  schema : @extension.SchemaName,
+  problems : Array[@extension.SchemaProblem],
   scope : CheckScope,
   format : Format,
 ) -> Outcome {
@@ -326,7 +381,7 @@ pub fn check_outcome(
   match format {
     Text =>
       if problems.is_empty() {
-        { stdout: ["html-design snapshot: OK"], stderr: [], exit_code, }
+        { stdout: ["\{schema.text()} snapshot: OK"], stderr: [], exit_code, }
       } else {
         failure_outcome(problems.map(p => p.message()))
       }
@@ -350,20 +405,30 @@ pub fn check_outcome(
 }
 
 ///|
-/// The success line of install.
-pub fn install_outcome() -> Outcome {
+/// The success line of an install of `schema`.
+pub fn install_outcome(schema : @extension.SchemaName) -> Outcome {
   let t = tool()
   {
-    stdout: ["html-design: OK (\{t.name()} \{t.version()})"],
+    stdout: ["\{schema.text()}: OK (\{t.name()} \{t.version()})"],
     stderr: [],
     exit_code: Success,
   }
 }
 
 ///|
-/// The success line of setup, which is the line of the snapshot check.
-pub fn setup_outcome() -> Outcome {
-  { stdout: ["html-design snapshot: OK"], stderr: [], exit_code: Success, }
+/// The success line of setup, which is the line of the snapshot check of `schema`.
+pub fn setup_outcome(schema : @extension.SchemaName) -> Outcome {
+  { stdout: ["\{schema.text()} snapshot: OK"], stderr: [], exit_code: Success, }
+}
+
+///|
+/// The text of an error of a check. A check that meets a link names it as a path, not as a
+/// destination, because a check writes nothing.
+pub fn check_error_text(error : Error) -> String {
+  match error {
+    @host.Symlink(path) => "Refusing symlink path: \{path}"
+    error => "\{error}"
+  }
 }
 
 ///|

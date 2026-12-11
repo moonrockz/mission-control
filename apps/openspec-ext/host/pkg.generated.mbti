@@ -4,20 +4,33 @@ package "moonrockz/openspec-ext/host"
 import {
   "moonbitlang/core/json",
   "moonrockz/openspec-ext",
+  "moonrockz/openspec-ext/bundle",
 }
 
 // Values
 pub async fn check(@openspec-ext.RepositoryPath, @openspec-ext.CheckLevel) -> CheckReport
 
+pub async fn check_bundle(@openspec-ext.RepositoryPath, @bundle.LockLayout, bundle~ : (@bundle.Selection) -> @bundle.Bundle, expected~ : @bundle.BundleName, level~ : @bundle.CheckLevel, reads? : Array[@bundle.ManagedPath]) -> BundleReport
+
+pub async fn check_schema(@openspec-ext.RepositoryPath, @openspec-ext.CheckLevel) -> SchemaReport
+
 pub fn init_arguments(@openspec-ext.SupportedOpenSpec) -> Array[String]
 
 pub async fn install(@openspec-ext.RepositoryPath, @openspec-ext.Tool) -> Unit
+
+pub async fn install_bundle(@openspec-ext.RepositoryPath, @bundle.LockLayout, @bundle.Tool, reads? : Array[@bundle.ManagedPath], dirs? : Array[@bundle.ManagedPath], choose~ : async (@bundle.PreviousLock, async (@bundle.ManagedPath) -> Bytes?) -> Choice) -> @bundle.BundleName
+
+pub async fn install_schema(@openspec-ext.RepositoryPath, @openspec-ext.Tool, @openspec-ext.SchemaName?) -> @openspec-ext.SchemaName
 
 pub async fn isolated_init(async (String, Map[String, String]) -> Int32) -> Unit
 
 pub async fn setup(@openspec-ext.RepositoryPath) -> Unit
 
 pub fn setup_preferences() -> @json.Json
+
+pub async fn setup_schema(@openspec-ext.RepositoryPath) -> @openspec-ext.SchemaName
+
+pub async fn setup_schema_with(@openspec-ext.RepositoryPath, async (String) -> String?, async (String, String, Map[String, String], Array[String]) -> Int32) -> @openspec-ext.SchemaName
 
 pub async fn setup_with(@openspec-ext.RepositoryPath, async (String) -> String?, async (String, String, Map[String, String], Array[String]) -> Int32) -> Unit
 
@@ -30,6 +43,10 @@ pub suberror InstallError {
   OpenSpecVersion
   SetupFailed(Int32)
   CheckFailed(Array[@openspec-ext.Problem])
+  LineEndings(@openspec-ext.BundleFile)
+  CannotInspect(String)
+  Refused(@bundle.Refusal, @bundle.Tool)
+  SchemaCheckFailed(Array[@openspec-ext.SchemaProblem])
 }
 pub fn InstallError::message(Self) -> String
 #deprecated
@@ -39,11 +56,29 @@ pub fn InstallError::to_string(Self) -> String
 pub impl Show for InstallError
 
 // Types and methods
+pub struct BundleReport {
+  // private fields
+}
+pub fn BundleReport::problems(Self) -> Array[@bundle.Problem]
+pub fn BundleReport::root(Self) -> String
+
 pub struct CheckReport {
   // private fields
 }
 pub fn CheckReport::problems(Self) -> Array[@openspec-ext.Problem]
 pub fn CheckReport::root(Self) -> String
+
+pub struct Choice {
+  // private fields
+}
+pub fn Choice::Choice(@bundle.Bundle, selection~ : @bundle.Selection, writes? : Array[@bundle.ManagedFile]) -> Self
+
+pub struct SchemaReport {
+  // private fields
+}
+pub fn SchemaReport::problems(Self) -> Array[@openspec-ext.SchemaProblem]
+pub fn SchemaReport::root(Self) -> String
+pub fn SchemaReport::schema(Self) -> @openspec-ext.SchemaName
 
 // Type aliases
 

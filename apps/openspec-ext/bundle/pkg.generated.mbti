@@ -1,0 +1,234 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/openspec-ext/bundle"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-contracts",
+}
+
+// Values
+pub fn check(layout~ : LockLayout, bundle~ : (Selection) -> Bundle, expected~ : BundleName, lock~ : String?, file~ : (ManagedPath) -> Bytes?, level~ : CheckLevel) -> Array[Problem]
+
+pub fn check_reads(layout~ : LockLayout, bundle~ : (Selection) -> Bundle, expected~ : BundleName, lock~ : String?, level~ : CheckLevel) -> Array[ManagedPath]
+
+pub fn factory_layout(Array[SelectionRule]) -> LockLayout
+
+pub fn install_reads(Bundle, PreviousLock) -> Array[ManagedPath]
+
+pub fn lock_refusal(Bundle, PreviousLock) -> Refusal?
+
+pub fn lock_text(LockTarget, Tool) -> String
+
+pub fn openspec_layout() -> LockLayout
+
+pub fn parse_lock(LockLayout, String) -> BundleLock raise LockError
+
+pub fn plan_install(target~ : LockTarget, tool~ : Tool, previous~ : PreviousLock, current~ : (ManagedPath) -> Bytes?) -> InstallPlan raise Refusal
+
+pub fn read_lock(LockLayout, String?) -> PreviousLock
+
+// Errors
+pub suberror BundleError {
+  DuplicatePath(ManagedPath)
+}
+pub impl Show for BundleError
+
+pub suberror IdentityError {
+  InvalidDigest(String)
+  InvalidToolModule(String)
+}
+pub impl Show for IdentityError
+
+pub suberror LockError {
+  Syntax
+  MissingField(String)
+  UnknownFormat(String)
+  WrongName(String)
+  WrongModule(String)
+  InvalidToolName(String)
+  InvalidVersion(String)
+  InvalidDigest(String)
+  InvalidPath(String)
+  InvalidSelection
+  UnknownTopLevelField(String)
+}
+pub fn LockError::message(Self) -> String
+pub impl Show for LockError
+
+pub suberror PathError {
+  EmptyPath
+  EmptySegment(String)
+  DotSegment(String)
+  ForbiddenCharacter(String)
+  TrailingSpaceOrDot(String)
+  ReservedDeviceName(String)
+  GitMetadata(String)
+}
+pub fn PathError::message(Self) -> String
+pub impl Show for PathError
+
+pub(all) suberror Refusal {
+  LocalEdit(ManagedPath)
+  LineEndings(ManagedPath)
+  EditedRetired(ManagedPath)
+  UnknownLockedPath(ManagedPath)
+  UnsupportedLock(LockError)
+  UnknownSelection(UnknownChoice)
+  SchemaChange(locked~ : BundleName, selected~ : BundleName)
+  FirstInstallNeedsAgents
+}
+
+pub suberror SelectionError {
+  DuplicateKey(String)
+}
+pub fn SelectionError::message(Self) -> String
+pub impl Show for SelectionError
+
+pub suberror TargetError {
+  WrongBundle(BundleName)
+  UnexpectedSelection
+  InvalidTargetSelection
+  UnknownTargetChoice(UnknownChoice)
+}
+pub fn TargetError::message(Self) -> String
+pub impl Show for TargetError
+
+// Types and methods
+pub struct Bundle {
+  // private fields
+}
+pub fn Bundle::Bundle(BundleName, files~ : Array[ManagedFile], known~ : Array[ManagedPath]) -> Self raise BundleError
+pub fn Bundle::file(Self, ManagedPath) -> ManagedFile?
+pub fn Bundle::files(Self) -> Array[ManagedFile]
+pub fn Bundle::known(Self) -> Array[ManagedPath]
+pub fn Bundle::knows(Self, ManagedPath) -> Bool
+pub fn Bundle::name(Self) -> BundleName
+
+pub struct BundleLock {
+  // private fields
+}
+pub fn BundleLock::digest(Self, ManagedPath) -> Digest?
+pub fn BundleLock::files(Self) -> Array[(ManagedPath, Digest)]
+pub fn BundleLock::name(Self) -> BundleName
+pub fn BundleLock::selection(Self) -> Selection
+pub fn BundleLock::unknown(Self) -> Array[UnknownChoice]
+pub fn BundleLock::writer(Self) -> LockWriter
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum BundleName {
+  HtmlDesign
+  MoonrockzDesign
+  Factory
+}
+pub fn BundleName::parse(String) -> Self?
+pub fn BundleName::text(Self) -> String
+pub impl Show for BundleName
+
+pub(all) enum CheckLevel {
+  SnapshotLevel
+  BundleLevel(Tool)
+}
+
+#derive(Eq, Hash)
+pub struct Digest {
+  // private fields
+}
+pub fn Digest::Digest(String) -> Self raise IdentityError
+pub fn Digest::of(Bytes) -> Self
+pub fn Digest::text(Self) -> String
+pub impl Show for Digest
+
+pub struct InstallPlan {
+  // private fields
+}
+pub fn InstallPlan::deletes(Self) -> Array[ManagedPath]
+pub fn InstallPlan::lock(Self) -> String
+pub fn InstallPlan::writes(Self) -> Array[ManagedFile]
+
+pub struct LockLayout {
+  // private fields
+}
+pub fn LockLayout::path(Self) -> ManagedPath
+
+pub struct LockTarget {
+  // private fields
+}
+pub fn LockTarget::LockTarget(LockLayout, Bundle, Selection) -> Self raise TargetError
+
+#derive(Eq)
+pub enum LockWriter {
+  Script
+  WrittenBy(Tool)
+}
+
+pub struct ManagedFile {
+  // private fields
+}
+pub fn ManagedFile::ManagedFile(ManagedPath, Bytes) -> Self
+pub fn ManagedFile::content(Self) -> Bytes
+pub fn ManagedFile::path(Self) -> ManagedPath
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct ManagedPath {
+  // private fields
+}
+pub fn ManagedPath::ManagedPath(String) -> Self raise PathError
+pub fn ManagedPath::next(Self) -> Self
+pub fn ManagedPath::segments(Self) -> Array[String]
+pub fn ManagedPath::text(Self) -> String
+pub impl Compare for ManagedPath
+pub impl Show for ManagedPath
+
+pub enum PreviousLock {
+  NoLock
+  Unsupported(LockError)
+  Locked(BundleLock)
+}
+
+pub enum Problem {
+  MissingFile(ManagedPath)
+  UnsupportedLock
+  LegacyLock
+  FileSet
+  MissingDigest(ManagedPath)
+  Drift(ManagedPath)
+  LineEndings(ManagedPath)
+  ToolVersion(recorded~ : Tool, expected~ : Tool)
+  BundleDrift(ManagedPath, Tool)
+}
+pub fn Problem::code(Self) -> String
+pub fn Problem::file_path(Self) -> ManagedPath?
+
+#derive(Eq)
+pub struct Selection {
+  // private fields
+}
+pub fn Selection::Selection(Array[(String, Array[String])]) -> Self raise SelectionError
+pub fn Selection::empty() -> Self
+pub fn Selection::entries(Self) -> Array[(String, Array[String])]
+pub fn Selection::get(Self, String) -> Array[String]?
+pub fn Selection::single(String, Array[String]) -> Self
+
+pub struct SelectionRule {
+  // private fields
+}
+pub fn SelectionRule::SelectionRule(String, Array[String]) -> Self
+
+#derive(Eq)
+pub struct Tool {
+  // private fields
+}
+pub fn Tool::Tool(String, @mission-control-contracts.Version) -> Self raise IdentityError
+pub fn Tool::module_name(Self) -> String
+pub fn Tool::name(Self) -> String
+pub fn Tool::version(Self) -> @mission-control-contracts.Version
+
+#derive(Eq)
+pub(all) enum UnknownChoice {
+  Key(String)
+  Value(key~ : String, value~ : String)
+}
+
+// Type aliases
+
+// Traits

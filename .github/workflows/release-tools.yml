@@ -94,8 +94,18 @@ jobs:
 
       - name: Test the tools CLI and the OpenSpec extension on wasm and native
         run: |
-          moon test apps/tools apps/openspec-ext tests/openspec-ext-acceptance --target wasm --deny-warn
-          moon test apps/tools apps/openspec-ext tests/openspec-ext-acceptance --target native --deny-warn
+          moon test --target wasm --deny-warn \
+            apps/tools apps/tools/commands apps/tools/factory_bundle \
+            apps/tools/converge apps/tools/converge/git \
+            apps/openspec-ext apps/openspec-ext/bundle apps/openspec-ext/host \
+            tests/openspec-ext-acceptance tests/tools-bundle-acceptance tests/tools-bundle-laws \
+            tests/factory-converge-acceptance tests/factory-converge-laws
+          moon test --target native --deny-warn \
+            apps/tools apps/tools/commands apps/tools/factory_bundle \
+            apps/tools/converge apps/tools/converge/git \
+            apps/openspec-ext apps/openspec-ext/bundle apps/openspec-ext/host \
+            tests/openspec-ext-acceptance tests/tools-bundle-acceptance tests/tools-bundle-laws \
+            tests/factory-converge-acceptance tests/factory-converge-laws
 
       - name: Run the task script tests
         run: mise run test:scripts
@@ -312,11 +322,14 @@ jobs:
           set -euo pipefail
           gh attestation verify dist-tools/moonrockz-design.zip --repo "$GITHUB_REPOSITORY" \
             --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-tools.yml"
+          tools_bin="$(realpath smoke/mission-control-tools)"
+          archive_zip="$(realpath dist-tools/moonrockz-design.zip)"
+          moonx scripts/smoke-tools.mbtx check-archive "$tools_bin" "$archive_zip"
           openspec_bin="$(mise which openspec)"
           export PATH="$(dirname "$(mise which node)"):$PATH"
           consumer="$(mktemp -d)"
           mkdir -p "$consumer/openspec/schemas"
-          unzip -q dist-tools/moonrockz-design.zip -d "$consumer/openspec/schemas"
+          unzip -q "$archive_zip" -d "$consumer/openspec/schemas"
           cd "$consumer"
           test -s openspec/schemas/moonrockz-design/LICENSE
           test -s openspec/schemas/moonrockz-design/NOTICE

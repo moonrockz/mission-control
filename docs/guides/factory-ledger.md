@@ -60,6 +60,11 @@ In another repository, install the pinned `mission-control-tools` binary with
 `mise` (see [apps/tools/README.md](../../apps/tools/README.md)) and run
 `mission-control-tools factory <subcommand> ...`.
 
+`factory install` and `factory check` are not ledger subcommands. They install
+and check the files of the factory skills, take no change identifier, and never
+open the ledger store. See
+[Install the factory skills](../../apps/tools/README.md#install-the-factory-skills).
+
 Every read command (`brief`, `summary`, `health`, `can-attempt`) and `sync`
 accepts `--json` for machine-readable output.
 

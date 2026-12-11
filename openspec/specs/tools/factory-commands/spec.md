@@ -7,7 +7,7 @@ Expose the situation and verification ledger through the portable `mission-contr
 ## Requirements
 
 ### Requirement: Factory command group and exit codes
-The tools CLI SHALL provide a `factory` command group alongside `openspec` and `version`. WHEN arguments name an unknown subcommand, unknown option, or malformed domain identifier, the tools CLI SHALL print usage or parse diagnostics to standard error and exit with `2` before performing storage I/O. WHEN a domain rule rejects a command or storage fails, the tools CLI SHALL report the typed reason and exit with `1`.
+The tools CLI SHALL provide a `factory` command group alongside `openspec` and `version`. WHEN arguments name an unknown subcommand, unknown option, or malformed domain identifier, the tools CLI SHALL print usage or parse diagnostics to standard error and exit with `2` before performing storage I/O. WHEN a domain rule rejects a command, storage fails, or `factory converge` finds an exceeded budget or a Git error, the tools CLI SHALL report the typed reason and exit with `1`.
 
 #### Scenario: Unknown factory subcommand
 - **WHEN** a user runs `mission-control-tools factory unknown`
@@ -16,6 +16,14 @@ The tools CLI SHALL provide a `factory` command group alongside `openspec` and `
 #### Scenario: Domain rejection returns exit code 1
 - **WHEN** a user runs `mission-control-tools factory close-finding` with evidence that does not address the finding
 - **THEN** the tools CLI prints `EvidenceDoesNotAddressFinding` and exits with `1`
+
+#### Scenario: Exceeded budget returns exit code 1
+- **WHEN** a user runs `mission-control-tools factory converge` on a branch whose requirement lines after the last delivery commit are more than the line budget
+- **THEN** the tools CLI prints the report, names the line budget, and exits with `1`
+
+#### Scenario: Missing subcommand names both kinds
+- **WHEN** a user runs `mission-control-tools factory`
+- **THEN** the message names the bundle verbs `install` and `check`, `converge`, and each ledger subcommand, and the command exits with `2`
 
 ### Requirement: Ledger write commands and atomic loop escalation
 The tools CLI SHALL provide write subcommands under `factory` to open and close changes, record reviews and scope-bound owner authorizations, close findings, record evidence, check pre-flight attempt admissibility, and open, attempt, escalate, and resolve situations. WHEN `record-attempt` reaches the configured failure threshold on an unchanged input digest, the tools CLI SHALL persist both `AttemptRecorded` and `SituationEscalated` in one atomic batch.
@@ -96,3 +104,59 @@ The repository configuration SHALL expose thin `factory:*` mise tasks in `.confi
 #### Scenario: Cross-platform binary smoke check
 - **WHEN** the tools release workflow builds native binaries for Linux, macOS, and Windows
 - **THEN** each platform runner verifies a real-binary `mission-control-tools factory` write, brief, and sync round-trip in a temporary repository
+
+### Requirement: Delivery convergence subcommand
+The tools CLI SHALL provide `factory converge [--base <ref>] [--max-lines <n>] [--max-commits <n>] [--json]`. WHEN a user runs `factory converge`, the tools CLI SHALL read only the Git repository of the current folder, and SHALL not read, create or change the ledger store, the `factory-ledger` branch or the owner policy of the repository. The subcommand SHALL accept no storage option (`--repo`, `--storage`, `--branch`, `--store-path`).
+
+#### Scenario: Repository without a ledger
+- **WHEN** a user runs `mission-control-tools factory converge` in a repository that has no `factory-ledger` branch and no `.dev/factory` folder
+- **THEN** the tools CLI prints the report, and the repository still has no `factory-ledger` branch, no `.dev/factory` folder and no change to its files
+
+#### Scenario: Ledger settings of the repository that are not valid
+- **WHEN** a user runs `mission-control-tools factory converge` in a repository whose `.config` is a symbolic link, or whose `.config/factory-owners.json` is not valid
+- **THEN** the tools CLI prints the report and exits with `0`
+
+#### Scenario: Storage option
+- **WHEN** a user runs `mission-control-tools factory converge --storage local`
+- **THEN** the tools CLI prints usage to standard error and exits with `2`
+
+### Requirement: Usage of the delivery convergence subcommand
+The usage of the tools CLI SHALL list `factory converge` with its four options. WHEN a user runs `mission-control-tools factory help`, the tools CLI SHALL print that usage. IF `factory` has no subcommand, THEN the usage error SHALL name `converge` among the factory commands.
+
+#### Scenario: Help lists the subcommand
+- **WHEN** a user runs `mission-control-tools factory help`
+- **THEN** the tools CLI prints its usage, which lists `factory converge` with its four options, and exits with `0`
+
+#### Scenario: Factory group without a subcommand
+- **WHEN** a user runs `mission-control-tools factory`
+- **THEN** the tools CLI prints a usage error that names `converge` among the factory commands, and exits with `2`
+
+#### Scenario: Unknown option of the subcommand
+- **WHEN** a user runs `mission-control-tools factory converge --head topic`
+- **THEN** the tools CLI prints the unknown option `--head` and its usage, which lists `factory converge`, to standard error, and exits with `2`
+
+### Requirement: Real-binary smoke check of factory converge
+WHEN the tools release workflow smoke-checks a native binary, the smoke check SHALL run `mission-control-tools factory converge` in a temporary repository with isolated Git settings, with `GIT_ATTR_NOSYSTEM=1`, and with one `PATH` key whose only folder has `git` and no `moon` or `moonx` program, and SHALL check the text report, the JSON report and the exit codes 0 and 1. The smoke check SHALL not use `mise`.
+
+#### Scenario: Converge smoke round-trip
+- **WHEN** the smoke check makes a branch with one commit that adds 3 requirement lines, and runs the binary with `--base main` and then with `--base main --max-lines 2 --json`
+- **THEN** the first run exits with `0` and reports 3 requirement lines, and the second run exits with `1` and prints one JSON line with `"exceeded":[{"LineBudget":{"lines":3,"budget":2}}]`
+
+#### Scenario: MoonBit on the path of the smoke check
+- **WHEN** the `PATH` that the smoke check makes for the binary has a folder with a `moon` or `moonx` program
+- **THEN** the smoke check fails before it runs the binary
+
+### Requirement: Bundle verbs apart from ledger subcommands
+The tools CLI SHALL treat `install` and `check` after `factory` as bundle verbs that take no change identifier, open no ledger store, and refuse the ledger options `--storage`, `--branch` and `--store-path` with exit code 2, and the help text SHALL list the bundle verbs and the ledger subcommands in two separate sections.
+
+#### Scenario: Ledger option on a bundle verb
+- **WHEN** a user runs `mission-control-tools factory check --storage local`
+- **THEN** the command prints `unknown option '--storage'` and the usage to standard error and exits with `2`
+
+#### Scenario: Change named like a bundle verb
+- **WHEN** a user runs `mission-control-tools factory open install --base-branch main`
+- **THEN** the command opens the ledger of the change `install`, because a change identifier comes after the subcommand
+
+#### Scenario: Help sections
+- **WHEN** a user runs `mission-control-tools factory help`
+- **THEN** the output has a section for the factory bundle with `install` and `check` and a section for the factory ledger with the ledger subcommands

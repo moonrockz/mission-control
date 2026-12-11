@@ -12,3 +12,12 @@ kits/contract/** text eol=lf
 tests/resource-extension-acceptance/fixtures.generated.mbt text eol=lf linguist-generated -whitespace
 # `mise run extension:guests` makes this file, and `mise run validate` compares it byte for byte.
 tests/resource-extism-acceptance/guests.generated.mbt text eol=lf linguist-generated -whitespace
+# The moonrockz-design schema is the source of the bundle of the tools CLI, which compares bytes.
+openspec/schemas/moonrockz-design/** text eol=lf
+# The files of the factory bundle of the tools CLI keep LF on each system.
+apps/tools/factory_bundle/files/** text eol=lf
+# Installed fixtures of the managed bundles keep the bytes that their locks record.
+tests/bundle-fixtures/** text eol=lf
+# `mise run tools:bundles` makes these files, and `mise run validate` compares them byte for byte.
+apps/openspec-ext/internal/moonrockz_design/content.generated.mbt text eol=lf linguist-generated -whitespace
+apps/tools/factory_bundle/content.generated.mbt text eol=lf linguist-generated -whitespace

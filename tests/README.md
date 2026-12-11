@@ -159,7 +159,19 @@ mise exec -- moon test tests/runs-acceptance --target native
 
 `openspec-ext-fixtures/` is a small consumer repository with an installed copy of
 the `html-design` bundle. `mise run openspec:check` compares it with the bundle in
-this checkout, and `mise run openspec:install` updates it.
+this checkout, and `mise run openspec:install` updates it. The same tasks check and update
+`bundle-fixtures/moonrockz-design/`, a consumer repository with the `moonrockz-design` bundle
+(see `bundle-fixtures/README.md`). `bundle-fixtures/factory/` has the factory bundle with each
+agent tool; `mise run factory:bundle:check` checks it, and `mise run validate` runs that check.
+
+## Tools bundle tests
+
+`tools-bundle-laws/` has the laws of the install engine of managed bundles, in
+`moonrockz/openspec-ext/bundle`, and a differential test that compares html-design with a copy of
+the rules of tools 0.2.0. `tools-bundle-acceptance/features/` has the Gherkin scenarios of the
+install, the check and the setup of the schema bundles. Moonspec steps cannot wait for a file, so
+the suite records the inputs of each scenario, runs them in temporary folders, and then checks the
+outcomes in a second pass.
 
 ## CLI acceptance tests
 

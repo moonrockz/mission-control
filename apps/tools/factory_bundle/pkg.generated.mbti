@@ -1,0 +1,70 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-tools/factory_bundle"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/openspec-ext/bundle",
+}
+
+// Values
+pub fn agents_of(@bundle.Selection) -> Array[Agent]
+
+pub fn bundle_of(Array[(String, String)], @bundle.Selection) -> @bundle.Bundle raise FactorySourceError
+
+pub fn embedded_files() -> Array[(String, String)]
+
+pub fn factory_bundle(@bundle.Selection) -> @bundle.Bundle
+
+pub fn layout() -> @bundle.LockLayout
+
+pub fn parse_agents(String) -> Array[Agent] raise AgentListError
+
+pub fn problem_message(@bundle.Problem) -> String
+
+pub fn refusal_message(@bundle.Refusal, @bundle.Tool) -> String
+
+pub let retired : ReadOnlyArray[String]
+
+pub fn selection(ArrayView[Agent]) -> @bundle.Selection
+
+pub fn wrapper_text(String, String) -> String raise FactorySourceError
+
+// Errors
+pub(all) suberror AgentListError {
+  InvalidAgentList(String)
+  UnknownAgent(String)
+}
+pub fn AgentListError::message(Self) -> String
+
+#derive(@debug.Debug)
+pub(all) suberror FactorySourceError {
+  OutsideSkills(String)
+  MissingSkillFile(String)
+  MissingFrontmatter(String)
+  InvalidPath(String)
+  DuplicateDestination(String)
+}
+pub fn FactorySourceError::message(Self) -> String
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Agent {
+  Claude
+  Codex
+  Cursor
+  GithubCopilot
+  Gemini
+  Grok
+  Opencode
+  Antigravity
+  Muse
+}
+pub fn Agent::all() -> Array[Self]
+pub fn Agent::id(Self) -> String
+pub fn Agent::parse(String) -> Self?
+pub fn Agent::wrapper_folder(Self) -> String?
+pub fn Agent::wrapper_path(Self, String) -> String?
+
+// Type aliases
+
+// Traits
