@@ -146,11 +146,15 @@ pub fn FactoryCommand::action(self : FactoryCommand) -> FactoryAction {
 }
 
 ///|
+/// The prefix of each failure line of a `factory` command on standard error.
+let factory_problem_prefix : String = "mission-control-tools factory: "
+
+///|
 /// A failure outcome for `factory` commands: prefixed on stderr, exit code 1.
 pub fn factory_failure_outcome(lines : Array[String]) -> Outcome {
   {
     stdout: [],
-    stderr: lines.map(line => "mission-control-tools factory: " + line),
+    stderr: lines.map(line => factory_problem_prefix + line),
     exit_code: Failure,
   }
 }

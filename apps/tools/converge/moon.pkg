@@ -1,0 +1,13 @@
+import {
+  "moonrockz/openspec-ext" @extension,
+  "moonbitlang/core/encoding/utf8",
+}
+
+import {
+  "moonrockz/mission-control-contracts" @contracts,
+} for "wbtest"
+
+// The package has no I/O, but the module `moonrockz/mission-control-tools` supports only wasm and
+// native (`apps/tools/moon.mod`), and `mise run test` reads the targets from this line only.
+
+supported_targets = "wasm+native"

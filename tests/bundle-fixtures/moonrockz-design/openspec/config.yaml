@@ -1,0 +1,5 @@
+schema: moonrockz-design
+githubCopilot:
+  cloudAgent: false
+context: |
+  Follow AGENTS.md and README.md for repository conventions and local tracking.

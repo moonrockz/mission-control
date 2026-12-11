@@ -1,0 +1,24 @@
+import {
+  "moonrockz/openspec-ext" @extension,
+  "moonrockz/openspec-ext/bundle",
+  "moonbitlang/core/encoding/utf8",
+}
+
+import {
+  "moonbit-community/yaml",
+  "moonbitlang/async",
+  "moonbitlang/async/fs" @async_fs,
+  "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-tools/commands",
+} for "wbtest"
+
+// MoonBit 1.0.0-rc1 requires `moonbitlang/async` for `async test` ([4037]),
+// yet reports it as `unused_package` ([0029]) when nothing references `@async` directly.
+// Remove this override once the compiler credits `async test` or the package moves to `moonbitlang/core/async`.
+
+warnings = "-unused_package"
+
+// The factory bundle is pure. It builds and tests on wasm and native, the targets of the tools CLI
+// module, whose host packages have no JS or wasm-gc backend.
+
+supported_targets = "wasm+native"

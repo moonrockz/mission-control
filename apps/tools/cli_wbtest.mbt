@@ -5,7 +5,7 @@ test "the version text parses and names the tools module" {
   assert_eq(version().to_string(), tools_version)
   assert_eq(tool().module_name(), "moonrockz/mission-control-tools")
   assert_eq(tool().name(), "mission-control-tools")
-  inspect(version(), content="0.2.0")
+  inspect(version(), content="0.3.0")
 }
 
 ///|
@@ -39,10 +39,20 @@ test "openspec commands take options and one path in any order" {
     fail("check --bundle --json")
   }
   assert_eq(path.text(), "../repo")
-  guard parse(["openspec", "install", "/tmp/x"]) is OpenSpec(Install, path) else {
+  guard parse(["openspec", "install", "/tmp/x"])
+    is OpenSpec(Install(None), path) else {
     fail("install")
   }
   assert_eq(path.text(), "/tmp/x")
+  guard parse(["openspec", "install", "--schema", "moonrockz-design", "/tmp/y"])
+    is OpenSpec(Install(Some(MoonrockzDesign)), path) else {
+    fail("install --schema")
+  }
+  assert_eq(path.text(), "/tmp/y")
+  assert_true(
+    parse(["openspec", "install", "/tmp/y", "--schema", "html-design"])
+    is OpenSpec(Install(Some(HtmlDesign)), _),
+  )
   assert_true(parse(["openspec", "setup"]) is OpenSpec(Setup, _))
 }
 
@@ -53,6 +63,21 @@ test "usage errors name the argument" {
     (["openspec"], "openspec needs a command: check, install or setup"),
     (["openspec", "lint"], "unknown command 'openspec lint'"),
     (["openspec", "install", "--force"], "unknown option '--force'"),
+    (
+      ["openspec", "install", "--schema", "spec-driven"],
+      "unknown schema 'spec-driven'",
+    ),
+    (["openspec", "install", "--schema"], "option '--schema' requires a value"),
+    (
+      [
+        "openspec", "install", "--schema", "html-design", "--schema", "html-design",
+      ],
+      "option '--schema' is given more than one time",
+    ),
+    (
+      ["openspec", "check", "--schema", "html-design"],
+      "unknown option '--schema'",
+    ),
     (["openspec", "setup", "--json"], "unknown option '--json'"),
     (
       ["openspec", "check", "a", "b"],
@@ -91,14 +116,16 @@ test "version output in text and JSON" {
     "mission-control-tools \{tools_version}",
   ])
   assert_eq(version_outcome(JsonReport).stdout, [
-    "{\"tool\":\"mission-control-tools\",\"version\":\"\{tools_version}\",\"bundle\":\"html-design\"}",
+    "{\"tool\":\"mission-control-tools\",\"version\":\"\{tools_version}\",\"bundle\":\"html-design\",\"bundles\":[\"html-design\",\"moonrockz-design\",\"factory\"]}",
   ])
 }
 
 ///|
 /// Problems from a real check: an edited design template and, with `wrong_schema`, the old schema.
-fn drift_problems(wrong_schema : Bool) -> Array[@extension.Problem] {
-  @extension.check_snapshot(
+fn drift_problems(wrong_schema : Bool) -> Array[@extension.SchemaProblem] {
+  let bundle = @extension.schema_bundle(HtmlDesign)
+  @extension.check_schema(
+    HtmlDesign,
     lock=Some(@extension.lock_text(tool())),
     config=Some(
       if wrong_schema {
@@ -107,25 +134,40 @@ fn drift_problems(wrong_schema : Bool) -> Array[@extension.Problem] {
         "schema: html-design\n"
       },
     ),
-    file=f => Some(if f is Design { "Local edit" } else { f.content() }),
-    level=Snapshot,
+    file=path => {
+      if path.text().has_suffix("design.html") {
+        Some(b"Local edit")
+      } else {
+        bundle.file(path).map(f => f.content())
+      }
+    },
+    level=SnapshotLevel,
   )
 }
 
 ///|
 test "check output keeps the script lines" {
-  let ok = check_outcome("/repo", [], Snapshot, Text)
+  let ok = check_outcome("/repo", HtmlDesign, [], Snapshot, Text)
   assert_eq(ok.stdout, ["html-design snapshot: OK"])
   assert_true(ok.exit_code is Success)
-  let failed = check_outcome("/repo", drift_problems(true), Snapshot, Text)
+  let failed = check_outcome(
+    "/repo",
+    HtmlDesign,
+    drift_problems(true),
+    Snapshot,
+    Text,
+  )
   assert_true(failed.exit_code is Failure)
   assert_eq(failed.stdout, [])
   assert_eq(failed.stderr, [
     "openspec-ext: Extension drift: openspec/schemas/html-design/templates/design.html",
     "openspec-ext: Default schema must be html-design",
   ])
-  assert_eq(install_outcome().stdout, [
+  assert_eq(install_outcome(HtmlDesign).stdout, [
     "html-design: OK (mission-control-tools \{tools_version})",
+  ])
+  assert_eq(install_outcome(MoonrockzDesign).stdout, [
+    "moonrockz-design: OK (mission-control-tools \{tools_version})",
   ])
 }
 
@@ -133,6 +175,7 @@ test "check output keeps the script lines" {
 test "check JSON has the tool, the level, the repository and each problem" {
   let outcome = check_outcome(
     "/repo",
+    HtmlDesign,
     drift_problems(false),
     Bundle,
     JsonReport,
@@ -162,7 +205,7 @@ test "check JSON has the tool, the level, the repository and each problem" {
   }
   assert_eq(reported, tools_version)
   let ok = @json.parse(
-    check_outcome("/repo", [], Snapshot, JsonReport).stdout[0],
+    check_outcome("/repo", HtmlDesign, [], Snapshot, JsonReport).stdout[0],
   )
   guard ok is { "ok": True, "level": "snapshot", "problems": [], .. } else {
     fail("unexpected report")
@@ -174,7 +217,7 @@ async test "execute installs and checks another directory, and reports JSON" {
   let root = @async_fs.tmpdir(prefix="mission-control-tools")
   defer @async_fs.rmdir(root, recursive=true)
   let repository = @extension.RepositoryPath(root)
-  let installed = execute(OpenSpec(Install, repository))
+  let installed = execute(OpenSpec(Install(None), repository))
   assert_eq(installed.stdout, [
     "html-design: OK (mission-control-tools \{tools_version})",
   ])

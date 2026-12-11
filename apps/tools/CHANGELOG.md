@@ -3,7 +3,41 @@
 The tools CLI has its own version and its own tags (`tools-vX.Y.Z`). A section `## [X.Y.Z] - YYYY-MM-DD`
 with its highlights written releases that version when it reaches main (see `apps/tools/README.md`).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-10
+
+`openspec install --schema moonrockz-design` installs the Markdown design schema that Mission Control
+uses, with a lock that names it. This replaces the manual steps of `moonrockz-design.zip` as the first
+choice. The new `factory install` and `factory check` commands install and check the portable skills
+of the software factory and the wrappers of the agent tools that you select. The new
+`factory converge` command reports, from Git only, whether a branch moves toward delivery without a
+MoonBit toolchain.
+
+- `openspec install` takes `--schema html-design` or `--schema moonrockz-design`. Without the option, it
+  keeps the schema of the lock, then the schema of `openspec/config.yaml`, then `html-design`. It refuses
+  a change of the installed schema. `check` and `setup` check the schema of the lock.
+- The `html-design` lock and messages do not change, except that a new install refuses a lock key that
+  the binary does not know.
+- `factory install --agents LIST` writes the canonical skills under `.agents/skills/`, a wrapper for each
+  selected agent tool, and `.config/factory.lock.json`. The first install needs `--agents`; a later
+  install keeps the selection of the lock. `factory check` compares the files with the lock, and
+  `--bundle` also compares them with the binary. `factory help` lists the bundle verbs, the ledger
+  subcommands, and the factory checks in separate sections.
+- The factory bundle ships the `mission-control` consumer skill (`.agents/skills/mission-control/SKILL.md`
+  and its per-agent wrappers). It covers the `mission-control-tools` and `mission-control` commands,
+  managed files and `.gitattributes` rules, OpenSpec setup, release-tagged links to `SOFTWARE_FACTORY.md`
+  and `docs/guides/factory-ledger.md`, and consumer-first rule precedence, with no MoonBit commands.
+- `factory converge` reports commits, requirement and delivery lines, work after the last delivery
+  commit, and the tasks of each changed OpenSpec change, naming each exceeded budget and exiting with 1.
+  `--json` gives the same facts as one JSON line. The first line of the text report is
+  `factory converge: base <ref>`; the draft check printed `delivery-convergence: base <ref>`. An option
+  that comes two times is now a usage error.
+- A file that differs only by CRLF line endings gets the new `line-endings` problem, with the
+  `.gitattributes` line to add, in place of drift.
+- Each install and check refuses a symbolic link on a managed path, a path that it cannot inspect, and a
+  lock key that is not a path in the repository, before it reads or writes a file through it.
+- `check --bundle` of a lock of a different tool version reports the tool version first and then only
+  the problems of the snapshot check.
+- `version --json` adds `"bundles": ["html-design", "moonrockz-design", "factory"]`.
 
 ## [0.2.0] - 2026-12-10
 

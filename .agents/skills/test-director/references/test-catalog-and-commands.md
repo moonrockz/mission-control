@@ -23,6 +23,7 @@ This reference catalogs Mission Control's test suites, package target rules, git
 | `tests/okf-acceptance` | OKF documents, links, indexes, validation, rule layers, Rego rules, golden/morphir checks | `js+native` | `mise run test` / `moon test` |
 | `tests/okf-openspec-acceptance` | Validates this repository's real `openspec/` tree with the OpenSpec profile | `js+native` | `mise run validate:openspec`, `mise run test` |
 | `tests/openspec-ext-acceptance` | Portable `html-design` OpenSpec extension installation and checks | `wasm+native` | `mise run test` / `moon test` |
+| `tests/tools-bundle-acceptance` | Install, check and setup of the `html-design` and `moonrockz-design` schema bundles through the host of `moonrockz/openspec-ext`, in temporary folders | `wasm+native` | `mise run test` / `moon test` |
 | `tests/rego-acceptance` | Rego v1 syntax, engine, stdlib, OPA `v1.23.0` syntax and eval compliance corpus | `js+native` | `mise run test` / `moon test` |
 | `tests/rego-wasm-acceptance` | Prepared Rego policies, host built-ins, step budgets, OPA Wasm ABI | `js+native` | `mise run test` / `moon test` |
 | `tests/runs-acceptance` | Derivation of `list_runs` on real Git repositories, read-only, reply time with 60 branches | `native+wasm` | `mise run test` / `moon test` |
@@ -43,6 +44,7 @@ This reference catalogs Mission Control's test suites, package target rules, git
 | `tests/rego-laws` | CST round-trip, AST lowering, cursors, exact Decimal, Value ordering, stdlib, RE2 | All 4 | `mise run test` / `moon test` |
 | `tests/rego-wasm-laws` | OPA Wasm ABI and linear memory host invariants | All 4 | `mise run test` / `moon test` |
 | `tests/runs-laws` | Health and kind of a run, size after delivery, archive and moved files, `list_runs` and `list_profiles` JSON round trips, order of runs | All 4 | `mise run test` / `moon test` |
+| `tests/tools-bundle-laws` | The install engine of managed bundles: install, check, refusals, line endings, managed paths, check levels across versions, and agreement of html-design with tools 0.2.0 | All 4 | `mise run test` / `moon test` |
 | `tests/web-laws` | `AccessibleLabel`, `Icon`, `Rgb`/WCAG AA contrast, `Route`, `NavHistory`, `BrandConfig`, zoom, `LocalLaunchUrl`, `ReconnectDraft` | `js` | `mise run test` / `moon test` |
 | `tests/workspace-laws` | Workspace domain and transition invariants | All 4 | `mise run test` / `moon test` |
 

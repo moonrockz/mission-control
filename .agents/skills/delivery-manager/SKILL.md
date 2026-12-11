@@ -57,22 +57,31 @@ Give the delivery manager the work, not the argument for the work:
 
 1. Check that the base is fetched: `git log -1 --format=%cr <base>`. When the
    caller did not fetch, say so in the verdict, and do not fetch yourself.
-2. Run the check from the folder of the work, with `moonx` directly, because the
-   runner of the checks gives a check no arguments:
+2. Run the check from the folder of the work:
 
    ```shell
-   mise exec -- moonx checks/drafts/delivery-convergence/check.mbtx --base <base>
+   mission-control-tools factory converge --base <base>
+   ```
+
+   The command needs `mission-control-tools` later than 0.2.0: the first
+   release that has `factory converge`. It reads only Git, so a repository
+   without a MoonBit toolchain can run it. Mission Control does not pin the
+   binary, so in this repository run the same command from source:
+
+   ```shell
+   mise run factory -- converge --base <base>
    ```
 
    Add `--max-lines <n>` or `--max-commits <n>` only when the plan or the flow
    gives other budgets. For the bases and the budget of the requirements wave
    of a CI-optimized campaign, see
-   [SOFTWARE_FACTORY.md](../../../SOFTWARE_FACTORY.md#delivery-checks).
-   Exit code 0 means in budget, 1 means a budget is exceeded or Git failed,
-   and 2 means a usage error. Read the output: a report with a
-   `budget exceeded` line is a fact for the verdict. An error of Git with no
-   report is a fault of the input. Correct the base or the folder and run
-   again, and do not give a verdict from it.
+   [SOFTWARE_FACTORY.md](../../../SOFTWARE_FACTORY.md#delivery-checks). Add
+   `--json` to get the same facts as one JSON line. Exit code 0 means in
+   budget, 1 means a budget is exceeded or Git failed, and 2 means a usage
+   error. Read the output: a report with a `budget exceeded` line is a fact
+   for the verdict. An error of Git with no report is a fault of the input.
+   Correct the base or the folder and run again, and do not give a verdict
+   from it.
 3. Read the plan: the issue, the wave plan, and the `tasks.md` file of each
    change in the report. Read `git log --oneline <base>..HEAD` for the kind of
    each commit.
@@ -121,4 +130,6 @@ when a task can start, the verdict is `continue` with that task.
   A pull request that waits for a merge is not in its report; read the plan
   for it.
 - The budgets are estimates until a trial gives evidence. See the
-  [check README](../../../checks/drafts/delivery-convergence/README.md).
+  [tools README](../../../apps/tools/README.md) for the command and the
+  [check README](../../../checks/drafts/delivery-convergence/README.md) for the
+  trial.

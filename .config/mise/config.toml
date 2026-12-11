@@ -148,7 +148,7 @@ run = "moonx scripts/lint-yaml.mbtx"
 
 [tasks.validate]
 description = "Run all validation checks"
-depends = ["validate:packages", "validate:versions", "validate:web-assets", "validate:web-bundle", "validate:openspec", "validate:rdf-tests", "validate:extension-fixtures", "validate:extension-guests", "validate:factory", "openspec:check"]
+depends = ["validate:packages", "validate:versions", "validate:web-assets", "validate:web-bundle", "validate:openspec", "validate:rdf-tests", "validate:extension-fixtures", "validate:extension-guests", "validate:factory", "validate:tools-bundles", "openspec:check", "factory:bundle:check"]
 
 [tasks.checks]
 description = "Run baseline factory checks (args: draft <id> for one candidate)"
@@ -170,6 +170,15 @@ run = "moonx scripts/versions.mbtx check"
 description = "Verify that generated SVG and CSS literal files under apps/web match their source files"
 wait_for = ["validate:packages", "validate:versions", "openspec:check"]
 run = "moonx scripts/web-assets.mbtx --check"
+
+[tasks."tools:bundles"]
+description = "Embed the managed bundles of the tools CLI (openspec/schemas/moonrockz-design and apps/tools/factory_bundle/files) into their generated MoonBit files"
+run = "moonx scripts/tools-bundles.mbtx"
+
+[tasks."validate:tools-bundles"]
+description = "Verify that the generated MoonBit files of the managed bundles of the tools CLI match their source files"
+wait_for = ["validate:packages", "validate:versions", "openspec:check"]
+run = "moonx scripts/tools-bundles.mbtx --check"
 
 [tasks."validate:web-bundle"]
 description = "Verify that pkgs/server/ui has the script of apps/web and the icon"
@@ -377,12 +386,28 @@ description = "Run cross-platform smoke checks against a built mission-control-t
 run = "moonx scripts/smoke-tools.mbtx"
 
 [tasks."openspec:install"]
-description = "Install the shared html-design extension in its test fixture"
-run = "moon run -q apps/tools -- openspec install tests/openspec-ext-fixtures"
+description = "Install the html-design and moonrockz-design schema bundles in their test fixtures"
+run = [
+  "moon run -q apps/tools -- openspec install tests/openspec-ext-fixtures",
+  "moon run -q apps/tools -- openspec install --schema moonrockz-design tests/bundle-fixtures/moonrockz-design",
+]
 
 [tasks."openspec:check"]
-description = "Check the html-design fixture and its ownership lock against the tools CLI in this checkout"
-run = "moon run -q apps/tools -- openspec check --bundle tests/openspec-ext-fixtures"
+description = "Check the html-design and moonrockz-design fixtures and their locks against the tools CLI in this checkout"
+run = [
+  "moon run -q apps/tools -- openspec check --bundle tests/openspec-ext-fixtures",
+  "moon run -q apps/tools -- openspec check --bundle tests/bundle-fixtures/moonrockz-design",
+]
+
+[tasks."factory:bundle:install"]
+description = "Install the factory bundle with each agent tool in its test fixture"
+run = "moon run -q apps/tools -- factory install --agents all --repo tests/bundle-fixtures/factory"
+
+[tasks."factory:bundle:check"]
+description = "Check the factory fixture and its lock against the tools CLI in this checkout"
+# The other checks also start MoonBit programs, so this check waits for the OpenSpec fixture check.
+wait_for = ["openspec:check"]
+run = "moon run -q apps/tools -- factory check --bundle --repo tests/bundle-fixtures/factory"
 
 [tasks."openspec:setup"]
 description = "Check the moonrockz-design OpenSpec schema and regenerate the core agent skills"

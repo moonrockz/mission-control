@@ -2,23 +2,37 @@
 package "moonrockz/openspec-ext"
 
 import {
+  "moonbitlang/core/debug",
   "moonrockz/mission-control-contracts",
+  "moonrockz/openspec-ext/bundle",
 }
 
 // Values
 pub fn can_replace(BundleFile, String?, FileDigest?) -> Bool
 
+pub fn check_schema(SchemaName, lock~ : String?, config~ : String?, file~ : (@bundle.ManagedPath) -> Bytes?, level~ : @bundle.CheckLevel) -> Array[SchemaProblem]
+
 pub fn check_snapshot(lock~ : String?, config~ : String?, file~ : (BundleFile) -> String?, level~ : CheckLevel) -> Array[Problem]
+
+pub fn checked_schema(lock~ : String?, config~ : String?) -> SchemaName
 
 pub let config_path : String
 
 pub fn configure(String) -> String raise ExtensionError
+
+pub fn configure_schema(String, SchemaName) -> String raise ExtensionError
 
 pub fn digest(String) -> FileDigest
 
 pub fn files() -> Array[BundleFile]
 
 pub fn initial_config() -> String
+
+pub fn installed_schema(option~ : SchemaName?, previous~ : @bundle.PreviousLock, config~ : String?) -> SchemaName
+
+pub fn line_endings_message(@bundle.ManagedPath) -> String
+
+pub fn lock_error_of(@bundle.LockError) -> LockError
 
 pub let lock_path : String
 
@@ -29,6 +43,12 @@ pub fn parse_lock(String) -> Lock raise LockError
 pub fn retired_files() -> Array[RetiredFile]
 
 pub fn retirement(RetiredFile, String?, Lock?) -> Retirement
+
+pub fn schema_bundle(SchemaName) -> @bundle.Bundle
+
+pub fn schema_config(SchemaName) -> String
+
+pub fn schema_refusal_message(@bundle.Refusal, @bundle.Tool) -> String
 
 pub let supported_openspec : String
 
@@ -141,6 +161,7 @@ pub enum Problem {
   Schema
   ToolVersion(recorded~ : Tool, expected~ : Tool)
   BundleDrift(BundleFile, Tool)
+  LineEndings(BundleFile)
 }
 pub fn Problem::code(Self) -> String
 pub fn Problem::message(Self) -> String
@@ -169,6 +190,23 @@ pub enum Retirement {
   Edited
   Unmanaged
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SchemaName {
+  HtmlDesign
+  MoonrockzDesign
+}
+pub fn SchemaName::parse(String) -> Self?
+pub fn SchemaName::text(Self) -> String
+
+pub enum SchemaProblem {
+  Found(@bundle.Problem)
+  MissingConfig
+  WrongSchema(SchemaName)
+}
+pub fn SchemaProblem::code(Self) -> String
+pub fn SchemaProblem::message(Self) -> String
+pub fn SchemaProblem::path(Self) -> String
 
 pub struct SupportedOpenSpec {
   // private fields

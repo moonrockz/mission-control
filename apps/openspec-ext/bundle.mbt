@@ -824,3 +824,32 @@ pub fn BundleFile::content(self : BundleFile) -> String {
       )
   }
 }
+
+///|
+/// The managed path of a file of html-design. Each path is a fixed text that the bundle tests
+/// parse.
+fn BundleFile::managed_path(self : BundleFile) -> @bundle.ManagedPath {
+  @bundle.ManagedPath(self.path()) catch {
+    error => abort("html-design path \{self.path()}: \{error}")
+  }
+}
+
+///|
+/// The html-design bundle of the install engine: the seven files in the order of `files()`, as
+/// in tools 0.2.0, and the retired files of the bundled script as known paths.
+fn html_design_bundle() -> @bundle.Bundle {
+  let known = retired_files().map(file => {
+    @bundle.ManagedPath(file.path()) catch {
+      error => abort("retired path \{file.path()}: \{error}")
+    }
+  })
+  @bundle.Bundle(
+    HtmlDesign,
+    files=files().map(file => {
+      @bundle.ManagedFile(file.managed_path(), @utf8.encode(file.content()))
+    }),
+    known~,
+  ) catch {
+    error => abort("html-design bundle: \{error}")
+  }
+}
