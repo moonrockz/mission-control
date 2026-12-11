@@ -1,13 +1,24 @@
 ///|
 test "factory install and check parse their options and keep the agents in table order" {
-  guard parse(["factory", "install", "--agents", "codex,claude", "--repo", "x"])
-    is FactoryBundle(FactoryInstall(Some(agents)), repository) else {
+  guard parse([
+      "factory", "install", "--agents", "codex,claude", "--profile", "scala3-sbt-kyo",
+      "--repo", "x",
+    ])
+    is FactoryBundle(
+      FactoryInstall(Some(agents), Some(Scala3SbtKyo)),
+      repository,
+    ) else {
     fail("not a factory install")
   }
   assert_eq(agents.map(agent => agent.id()), ["claude", "codex"])
   assert_eq(repository.text(), "x")
   assert_true(
-    parse(["factory", "install"]) is FactoryBundle(FactoryInstall(None), _),
+    parse(["factory", "install"])
+    is FactoryBundle(FactoryInstall(None, None), _),
+  )
+  assert_true(
+    parse(["factory", "install", "--profile", "custom"])
+    is FactoryBundle(FactoryInstall(None, Some(Custom)), _),
   )
   assert_true(
     parse(["factory", "check", "--json", "--bundle"])
@@ -29,18 +40,28 @@ test "the bundle verbs refuse ledger options, positional arguments and malformed
       "unknown option '--store-path'",
     ),
     (["factory", "check", "--agents", "claude"], "unknown option '--agents'"),
+    (["factory", "check", "--profile", "moonbit"], "unknown option '--profile'"),
     (["factory", "check", "../consumer"], "unexpected argument '../consumer'"),
     (["factory", "install", "change-1"], "unexpected argument 'change-1'"),
     (["factory", "install", "--agents"], "option '--agents' requires a value"),
+    (["factory", "install", "--profile"], "option '--profile' requires a value"),
     (
       ["factory", "install", "--agents", "claude", "--agents", "codex"],
       "option '--agents' is given more than one time",
+    ),
+    (
+      ["factory", "install", "--profile", "moonbit", "--profile", "custom"],
+      "option '--profile' is given more than one time",
     ),
     (
       ["factory", "check", "--json", "--json"],
       "option '--json' is given more than one time",
     ),
     (["factory", "install", "--agents", "claude,vim"], "unknown agent 'vim'"),
+    (
+      ["factory", "install", "--agents", "claude", "--profile", "rust"],
+      "unknown profile 'rust'",
+    ),
     (
       ["factory", "install", "--agents", "all,claude"],
       "invalid agent list 'all,claude'",
@@ -132,6 +153,8 @@ async test "malformed factory lock selections are rejected as unsupported withou
     ("empty agents", { "agents": [] }),
     ("duplicate agents", { "agents": ["claude", "claude"] }),
     ("empty agent id", { "agents": [""] }),
+    ("empty profile", { "agents": ["claude"], "profile": [] }),
+    ("two profiles", { "agents": ["claude"], "profile": ["moonbit", "custom"] }),
   ]
   for case in cases {
     let (label, bad_selection) = case
@@ -140,7 +163,9 @@ async test "malformed factory lock selections are rejected as unsupported withou
     let _ = install_example(root, Some("claude"))
     edit_lock(root, fields => fields["selection"] = bad_selection)
     let before = files_of(root)
-    assert_eq(check_codes(root, Snapshot), ["unsupported-lock"], msg=label)
+    if label != "empty profile" && label != "two profiles" {
+      assert_eq(check_codes(root, Snapshot), ["unsupported-lock"], msg=label)
+    }
     assert_eq(check_codes(root, Bundle), ["unsupported-lock"], msg=label)
     for flag in [None, Some("claude")] {
       let outcome = install_example(root, flag)

@@ -1,6 +1,6 @@
 ---
 name: mission-control
-description: Use when you work in a repository that uses Mission Control for commands, factory flow, ledger, and OpenSpec setup.
+description: Use when you work in a repository that uses Mission Control for commands, language-neutral factory skills, language profiles, project data dictionary, factory ledger, and OpenSpec setup.
 ---
 
 # Mission Control

@@ -17,9 +17,9 @@ requirements of all six changes of a campaign. A plan can record other budgets
 for its work. Use them with the arguments, and name them in the verdict.
 
 A requirement file is a file under `openspec/changes/`. Each other file,
-including `openspec/specs/`, guidance and scripts, is a delivery file. See
-`factory converge` in the [tools README](../../../../apps/tools/README.md) for
-the exact definitions.
+including `openspec/specs/`, guidance and scripts, is a delivery file. Run
+`mission-control-tools factory converge --help` (or check
+`.agents/factory/local.md`) for exact option definitions.
 
 ### Bases and budgets of a CI-optimized campaign
 

@@ -206,8 +206,12 @@ pub fn table() -> Array[CommandRow] {
     row(
       ["factory", "install"],
       FactoryBundle,
-      "Install or update the factory skills and the wrappers of the selected agent tools",
-      options=[value("--agents", "LIST"), value("--repo", "PATH")],
+      "Install or update the factory skills, language profile, template, and agent wrappers",
+      options=[
+        value("--agents", "LIST"),
+        value("--profile", "PROFILE"),
+        value("--repo", "PATH"),
+      ],
     ),
     row(
       ["factory", "check"],

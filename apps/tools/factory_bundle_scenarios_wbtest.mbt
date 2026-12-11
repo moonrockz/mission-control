@@ -1,6 +1,7 @@
-// One test for each scenario of the delta `tools/factory-bundle`, with the name of the scenario.
-// `tests/okf-openspec-acceptance` compares the names with the delta. The tests use a test factory
-// bundle with the skill `example`, so that they do not depend on the content of the release.
+// One test for each scenario of the merged `tools/factory-bundle` spec, with the name of the
+// scenario. `tests/okf-openspec-acceptance` compares the names with the merged spec. The tests
+// use a test factory bundle with the skill `example`, built-in profiles, and template so that
+// they do not depend on the content of the release.
 
 ///|
 let example_skill : String =
@@ -19,6 +20,12 @@ let skill_path = ".agents/skills/example/SKILL.md"
 let notes_path = ".agents/skills/example/references/notes.md"
 
 ///|
+let profile_path = ".agents/factory/profile.md"
+
+///|
+let template_path = ".agents/factory/SOFTWARE_FACTORY.template.md"
+
+///|
 let claude_wrapper = ".claude/skills/example/SKILL.md"
 
 ///|
@@ -29,6 +36,11 @@ fn example_sources(grown~ : Bool = false) -> Array[(String, String)] {
   let sources = [
     ("skills/example/SKILL.md", example_skill),
     ("skills/example/references/notes.md", "Notes.\n"),
+    ("profiles/moonbit.md", "# Factory language profile: moonbit\n"),
+    (
+      "profiles/scala3-sbt-kyo.md", "# Factory language profile: scala3-sbt-kyo\n",
+    ),
+    ("templates/SOFTWARE_FACTORY.template.md", "# Software factory\n"),
   ]
   if grown {
     sources.push(
@@ -63,11 +75,13 @@ fn agents(value : String) -> ReadOnlyArray[@factory_bundle.Agent] {
 async fn install_example(
   root : String,
   value : String?,
+  profile~ : @factory_bundle.Profile? = Some(Scala3SbtKyo),
   grown~ : Bool = false,
 ) -> Outcome {
   install_factory(
     @extension.RepositoryPath(root),
     value.map(agents),
+    profile,
     bundle=example(grown~),
   )
 }
@@ -144,6 +158,14 @@ fn set_selection(
 }
 
 ///|
+fn remove_selection(fields : Map[String, Json], key : String) -> Unit {
+  guard fields.get("selection") is Some(Object(selection)) else {
+    abort("no selection")
+  }
+  selection.remove(key)
+}
+
+///|
 fn release(version : String) -> String {
   "mission-control-tools \{version}"
 }
@@ -157,12 +179,18 @@ fn tool_version_line(recorded : String) -> String {
 async test "Fresh consumer repository" {
   let root = @async_fs.tmpdir(prefix="factory-fresh")
   defer @async_fs.rmdir(root, recursive=true)
-  let outcome = install_example(root, Some("claude,codex"))
+  let outcome = install_example(
+    root,
+    Some("claude,codex"),
+    profile=Some(Scala3SbtKyo),
+  )
   let files = files_of(root).keys().collect()
   files.sort_by((a, b) => a.lexical_compare(b))
   assert_true(outcome.exit_code is Success)
   assert_eq(outcome.stdout, ["factory: OK (\{release(tools_version)})"])
-  assert_eq(files, [skill_path, notes_path, claude_wrapper, factory_lock])
+  assert_eq(files, [
+    template_path, profile_path, skill_path, notes_path, claude_wrapper, factory_lock,
+  ])
 }
 
 ///|
@@ -181,13 +209,14 @@ async test "No MoonBit toolchain" {
 async test "All agent tools" {
   let root = @async_fs.tmpdir(prefix="factory-all")
   defer @async_fs.rmdir(root, recursive=true)
-  let _ = install_example(root, Some("all"))
+  let _ = install_example(root, Some("all"), profile=Some(Scala3SbtKyo))
   let files = files_of(root)
   let lock = lock_json(files[factory_lock])
   assert_eq(
     selection_json(lock),
     Some({
       "agents": Json(@factory_bundle.Agent::all().map(agent => agent.id())),
+      "profile": ["scala3-sbt-kyo"],
     }),
   )
   let wrappers = files
@@ -205,7 +234,9 @@ async test "All agent tools" {
 
 ///|
 async test "Unknown agent id" {
-  let outcome = run_line(["factory", "install", "--agents", "claude,vim"])
+  let outcome = run_line([
+    "factory", "install", "--agents", "claude,vim", "--profile", "scala3-sbt-kyo",
+  ])
   assert_true(outcome.exit_code is Usage)
   assert_eq(outcome.stderr[0], "mission-control-tools: unknown agent 'vim'")
   assert_eq(outcome.stderr[1], usage())
@@ -215,9 +246,16 @@ async test "Unknown agent id" {
 async test "Order of the list" {
   let root = @async_fs.tmpdir(prefix="factory-order")
   defer @async_fs.rmdir(root, recursive=true)
-  let _ = install_example(root, Some("codex,claude"))
+  let _ = install_example(
+    root,
+    Some("codex,claude"),
+    profile=Some(Scala3SbtKyo),
+  )
   let lock = lock_json(files_of(root)[factory_lock])
-  assert_eq(selection_json(lock), Some({ "agents": ["claude", "codex"] }))
+  assert_eq(
+    selection_json(lock),
+    Some({ "agents": ["claude", "codex"], "profile": ["scala3-sbt-kyo"] }),
+  )
 }
 
 ///|
@@ -236,24 +274,33 @@ async test "Malformed lists" {
 async test "Update keeps the selection" {
   let root = @async_fs.tmpdir(prefix="factory-update")
   defer @async_fs.rmdir(root, recursive=true)
-  let _ = install_example(root, Some("claude,cursor"))
+  let _ = install_example(
+    root,
+    Some("claude,cursor"),
+    profile=Some(Scala3SbtKyo),
+  )
   // The lock of an earlier tool version.
   edit_lock(root, fields => fields["version"] = "0.1.0")
-  let outcome = install_example(root, None)
+  let outcome = install_example(root, None, profile=None)
   let files = files_of(root)
   let lock = lock_json(files[factory_lock])
   assert_true(outcome.exit_code is Success)
   assert_eq(lock.get("version"), Some(Json(tools_version)))
-  assert_eq(selection_json(lock), Some({ "agents": ["claude", "cursor"] }))
+  assert_eq(
+    selection_json(lock),
+    Some({ "agents": ["claude", "cursor"], "profile": ["scala3-sbt-kyo"] }),
+  )
   assert_true(files.contains(".cursor/skills/example/SKILL.md"))
   assert_true(files.contains(claude_wrapper))
+  assert_true(files.contains(profile_path))
+  assert_true(files.contains(template_path))
 }
 
 ///|
 async test "First install without a selection" {
   let root = @async_fs.tmpdir(prefix="factory-first")
   defer @async_fs.rmdir(root, recursive=true)
-  let outcome = install_example(root, None)
+  let outcome = install_example(root, None, profile=None)
   assert_true(outcome.exit_code is Failure)
   assert_eq(outcome.stderr, [
     "mission-control-tools factory: The first factory install needs --agents, for example --agents claude,codex or --agents all.",
@@ -265,15 +312,19 @@ async test "First install without a selection" {
 async test "Remove an agent tool" {
   let root = @async_fs.tmpdir(prefix="factory-remove")
   defer @async_fs.rmdir(root, recursive=true)
-  let _ = install_example(root, Some("claude,cursor"))
-  let outcome = install_example(root, Some("claude"))
+  let _ = install_example(
+    root,
+    Some("claude,cursor"),
+    profile=Some(Scala3SbtKyo),
+  )
+  let outcome = install_example(root, Some("claude"), profile=None)
   let files = files_of(root)
   assert_true(outcome.exit_code is Success)
   assert_false(files.contains(".cursor/skills/example/SKILL.md"))
   assert_true(files.contains(claude_wrapper))
   assert_eq(
     selection_json(lock_json(files[factory_lock])),
-    Some({ "agents": ["claude"] }),
+    Some({ "agents": ["claude"], "profile": ["scala3-sbt-kyo"] }),
   )
 }
 
@@ -281,11 +332,14 @@ async test "Remove an agent tool" {
 async test "Lock content" {
   let root = @async_fs.tmpdir(prefix="factory-lock")
   defer @async_fs.rmdir(root, recursive=true)
-  let _ = install_example(root, Some("claude"))
+  let _ = install_example(root, Some("claude"), profile=Some(Scala3SbtKyo))
   let files = files_of(root)
   let lock = lock_json(files[factory_lock])
   let digests : Map[String, Json] = Map([])
-  for path in [skill_path, notes_path, claude_wrapper] {
+  for
+    path in [
+      template_path, profile_path, skill_path, notes_path, claude_wrapper,
+    ] {
     digests[path] = Json(@bundle.Digest::of(@utf8.encode(files[path])).text())
   }
   assert_eq(Json::object(lock), {
@@ -293,24 +347,26 @@ async test "Lock content" {
     "bundle": "factory",
     "tool": "moonrockz/mission-control-tools",
     "version": Json(tools_version),
-    "selection": { "agents": ["claude"] },
+    "selection": { "agents": ["claude"], "profile": ["scala3-sbt-kyo"] },
     "files": Json::object(digests),
   })
 }
 
 ///|
 async test "Lock of a later release with a profile" {
-  let root = @async_fs.tmpdir(prefix="factory-profile")
+  let root = @async_fs.tmpdir(prefix="factory-unknown-key")
   defer @async_fs.rmdir(root, recursive=true)
   let _ = install_example(root, Some("claude"))
-  edit_lock(root, fields => set_selection(fields, "profile", ["rust"]))
+  edit_lock(root, fields => set_selection(fields, "tier", ["enterprise"]))
   let before = files_of(root)
   for value in [None, Some("claude")] {
-    let outcome = install_example(root, value)
-    assert_true(outcome.exit_code is Failure)
-    assert_eq(outcome.stderr, [
-      "mission-control-tools factory: Factory lock selects profile, which \{release(tools_version)} does not know. Use the tool version that the lock records.",
-    ])
+    for prof in [None, Some(@factory_bundle.Scala3SbtKyo)] {
+      let outcome = install_example(root, value, profile=prof)
+      assert_true(outcome.exit_code is Failure)
+      assert_eq(outcome.stderr, [
+        "mission-control-tools factory: Factory lock selects tier, which \{release(tools_version)} does not know. Use the tool version that the lock records.",
+      ])
+    }
   }
   assert_eq(files_of(root), before)
 }
@@ -363,6 +419,7 @@ async test "Snapshot of a newer lock" {
   @async_fs.write_file("\{root}/\{later}", "Later.\n")
   edit_lock(root, fields => {
     fields["version"] = "9.0.0"
+    set_selection(fields, "tier", ["enterprise"])
     set_selection(fields, "profile", ["rust"])
     set_selection(fields, "agents", ["claude", "zed"])
     guard fields.get("files") is Some(Object(files)) else { abort("no files") }
@@ -412,6 +469,7 @@ async test "Older tool on a newer lock" {
   let _ = install_example(root, Some("claude"))
   edit_lock(root, fields => {
     fields["version"] = "9.0.0"
+    set_selection(fields, "tier", ["enterprise"])
     set_selection(fields, "profile", ["rust"])
   })
   let outcome = check_example(root, Bundle)
@@ -439,12 +497,41 @@ async test "Edited selection" {
   let root = @async_fs.tmpdir(prefix="factory-edited-selection")
   defer @async_fs.rmdir(root, recursive=true)
   let _ = install_example(root, Some("claude"))
-  edit_lock(root, fields => set_selection(fields, "profile", ["rust"]))
+  edit_lock(root, fields => set_selection(fields, "tier", ["enterprise"]))
   let outcome = check_example(root, Bundle)
   assert_true(outcome.exit_code is Failure)
   assert_eq(outcome.stderr, [
     "mission-control-tools factory: Unsupported factory lock",
   ])
+}
+
+///|
+async test "Same-version lock without a profile or with two profiles" {
+  let cases : Array[(String, (Map[String, Json]) -> Unit)] = [
+    ("omitted profile", fields => remove_selection(fields, "profile")),
+    ("empty profile", fields => set_selection(fields, "profile", [])),
+    (
+      "two profiles",
+      fields => set_selection(fields, "profile", ["moonbit", "custom"]),
+    ),
+  ]
+  for case in cases {
+    let (label, mutate) = case
+    let root = @async_fs.tmpdir(prefix="factory-bad-profile")
+    defer @async_fs.rmdir(root, recursive=true)
+    let _ = install_example(root, Some("claude"))
+    // Remove a managed file so that any file read would produce MissingFile if the check did not
+    // stop at the unsupported lock decision.
+    @async_fs.remove("\{root}/\{skill_path}")
+    edit_lock(root, mutate)
+    let outcome = check_example(root, Bundle)
+    assert_true(outcome.exit_code is Failure, msg=label)
+    assert_eq(
+      outcome.stderr,
+      ["mission-control-tools factory: Unsupported factory lock"],
+      msg=label,
+    )
+  }
 }
 
 ///|
@@ -567,4 +654,144 @@ async test "Positional argument" {
     outcome.stderr[0],
     "mission-control-tools: unexpected argument '../consumer'",
   )
+}
+
+///|
+async test "Unknown profile id" {
+  let outcome = run_line([
+    "factory", "install", "--agents", "claude", "--profile", "rust",
+  ])
+  assert_true(outcome.exit_code is Usage)
+  assert_eq(outcome.stderr[0], "mission-control-tools: unknown profile 'rust'")
+  assert_eq(outcome.stderr[1], usage())
+}
+
+///|
+async test "Profile option on check" {
+  let outcome = run_line(["factory", "check", "--profile", "moonbit"])
+  assert_true(outcome.exit_code is Usage)
+  assert_eq(
+    outcome.stderr[0],
+    "mission-control-tools: unknown option '--profile'",
+  )
+  assert_eq(outcome.stderr[1], usage())
+}
+
+///|
+async test "First install without a profile" {
+  let root = @async_fs.tmpdir(prefix="factory-no-profile")
+  defer @async_fs.rmdir(root, recursive=true)
+  let outcome = install_example(root, Some("claude"), profile=None)
+  assert_true(outcome.exit_code is Failure)
+  assert_eq(outcome.stderr, [
+    "mission-control-tools factory: Factory install needs --profile, for example --profile moonbit, --profile scala3-sbt-kyo or --profile custom.",
+  ])
+  assert_eq(files_of(root).length(), 0)
+}
+
+///|
+async test "Upgrade from a lock without a profile" {
+  let root = @async_fs.tmpdir(prefix="factory-upgrade-030")
+  defer @async_fs.rmdir(root, recursive=true)
+  let _ = install_example(root, Some("claude,codex"), profile=Some(Custom))
+  // Simulate a 0.3.0 lock with agents ["claude", "codex"] and no "profile" key.
+  edit_lock(root, fields => {
+    fields["version"] = "0.3.0"
+    remove_selection(fields, "profile")
+  })
+  let before = files_of(root)
+  let refused = install_example(root, None, profile=None)
+  assert_true(refused.exit_code is Failure)
+  assert_eq(refused.stderr, [
+    "mission-control-tools factory: Factory install needs --profile, for example --profile moonbit, --profile scala3-sbt-kyo or --profile custom.",
+  ])
+  assert_eq(files_of(root), before)
+  // Passing --profile upgrades cleanly while keeping recorded agents.
+  let upgraded = install_example(root, None, profile=Some(Scala3SbtKyo))
+  assert_true(upgraded.exit_code is Success)
+  let files = files_of(root)
+  let lock = lock_json(files[factory_lock])
+  assert_eq(
+    selection_json(lock),
+    Some({ "agents": ["claude", "codex"], "profile": ["scala3-sbt-kyo"] }),
+  )
+  assert_true(files.contains(profile_path))
+  assert_true(files.contains(template_path))
+}
+
+///|
+async test "Fresh install with custom profile" {
+  let root = @async_fs.tmpdir(prefix="factory-custom-fresh")
+  defer @async_fs.rmdir(root, recursive=true)
+  @async_fs.mkdir("\{root}/.agents/factory", recursive=true)
+  @async_fs.write_file("\{root}/\{profile_path}", "# Custom consumer profile\n")
+  let outcome = install_example(root, Some("codex"), profile=Some(Custom))
+  assert_true(outcome.exit_code is Success)
+  let files = files_of(root)
+  assert_eq(files[profile_path], "# Custom consumer profile\n")
+  let lock = lock_json(files[factory_lock])
+  assert_eq(
+    selection_json(lock),
+    Some({ "agents": ["codex"], "profile": ["custom"] }),
+  )
+  guard lock.get("files") is Some(Object(locked_files)) else {
+    fail("no files object in lock")
+  }
+  assert_false(locked_files.contains(profile_path))
+  assert_true(locked_files.contains(template_path))
+}
+
+///|
+async test "Switch from named profile to custom" {
+  let root = @async_fs.tmpdir(prefix="factory-switch-custom")
+  defer @async_fs.rmdir(root, recursive=true)
+  let _ = install_example(root, Some("claude"), profile=Some(Scala3SbtKyo))
+  assert_true(files_of(root).contains(profile_path))
+  // Edited profile.md blocks switching to custom before writing anything.
+  @async_fs.write_file("\{root}/\{profile_path}", "# Local edit\n")
+  let before = files_of(root)
+  let refused = install_example(root, None, profile=Some(Custom))
+  assert_true(refused.exit_code is Failure)
+  assert_true(
+    refused.stderr[0].has_prefix(
+      "mission-control-tools factory: Edited retired file: .agents/factory/profile.md",
+    ),
+    msg=refused.stderr[0],
+  )
+  assert_eq(files_of(root), before)
+  // Restoring unedited profile.md lets switching to custom retire and delete it.
+  @async_fs.write_file(
+    "\{root}/\{profile_path}",
+    "# Factory language profile: scala3-sbt-kyo\n",
+  )
+  let switched = install_example(root, None, profile=Some(Custom))
+  assert_true(switched.exit_code is Success)
+  let after = files_of(root)
+  assert_false(after.contains(profile_path))
+  let lock = lock_json(after[factory_lock])
+  assert_eq(
+    selection_json(lock),
+    Some({ "agents": ["claude"], "profile": ["custom"] }),
+  )
+  guard lock.get("files") is Some(Object(locked_files)) else {
+    fail("no files object in lock")
+  }
+  assert_false(locked_files.contains(profile_path))
+}
+
+///|
+async test "Profile of a later release" {
+  let root = @async_fs.tmpdir(prefix="factory-unknown-profile")
+  defer @async_fs.rmdir(root, recursive=true)
+  let _ = install_example(root, Some("claude"))
+  edit_lock(root, fields => set_selection(fields, "profile", ["rust-cargo"]))
+  let before = files_of(root)
+  for prof in [None, Some(@factory_bundle.Scala3SbtKyo)] {
+    let outcome = install_example(root, None, profile=prof)
+    assert_true(outcome.exit_code is Failure)
+    assert_eq(outcome.stderr, [
+      "mission-control-tools factory: Factory lock selects profile rust-cargo, which \{release(tools_version)} does not know. Use the tool version that the lock records.",
+    ])
+  }
+  assert_eq(files_of(root), before)
 }

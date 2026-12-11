@@ -35,7 +35,11 @@ test "the factory help has one section for the bundle and one for the ledger" {
   let bundle_part = help[bundle:ledger].to_owned()
   let ledger_part = help[ledger:checks].to_owned()
   let checks_part = help[checks:].to_owned()
-  assert_true(bundle_part.contains("  install [--agents LIST] [--repo PATH]"))
+  assert_true(
+    bundle_part.contains(
+      "  install [--agents LIST] [--profile PROFILE] [--repo PATH]",
+    ),
+  )
   assert_true(bundle_part.contains("  check [--bundle] [--json] [--repo PATH]"))
   assert_true(
     checks_part.contains(

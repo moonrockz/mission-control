@@ -6,7 +6,7 @@ let repo_blob_prefix : String = "https://github.com/moonrockz/mission-control/bl
 
 ///|
 let moon_subcommands : ReadOnlyArray[String] = [
-  "build", "test", "check", "fmt", "run", "update", "add", "info", "install",
+  "build", "test", "check", "fmt", "run", "update", "add", "info", "install", "prove",
 ]
 
 ///|
@@ -964,44 +964,556 @@ test "coverage guard fails when an embedded skill file was not read by all three
 }
 
 ///|
-async test "every file of each skill in the embedded factory bundle passes all three checks" {
-  let sources = embedded_files()
-  let all_paths : Array[String] = []
-  for source in sources {
-    for path in linked_repo_paths(source.1) {
-      if !all_paths.contains(path) {
-        all_paths.push(path)
+/// The four mutually exclusive kinds of files embedded in the factory bundle (design TST-1).
+priv enum EmbeddedKind {
+  ConsumerSkill
+  SharedCoreSkill
+  LanguageProfile(Profile)
+  TemplateFile
+}
+
+///|
+let shared_core_skills : ReadOnlyArray[String] = [
+  "adversarial-review", "code-review", "delivery-manager", "domain-language", "test-director",
+]
+
+///|
+let required_profile_sections : ReadOnlyArray[String] = [
+  "Command roles", "Targets and build rules", "Suites and test invariants", "File kinds and formatting",
+  "Language review checklist",
+]
+
+///|
+let required_command_roles : ReadOnlyArray[String] = [
+  "format", "format-check", "type-check", "lint", "validate", "unit-tests", "filtered-tests",
+  "property-laws", "acceptance-tests", "build", "full-check", "wave-gate", "clean-build",
+  "contracts-and-proofs",
+]
+
+///|
+let core_skill_link_allowlist : ReadOnlyArray[String] = [
+  "AGENTS.md", "CODING_STANDARDS.md", "SOFTWARE_FACTORY.md", ".agents/factory/profile.md",
+  ".agents/factory/local.md",
+]
+
+///|
+let verified_scala_commands : ReadOnlyArray[String] = [
+  "sbt \"scalafmtAll; scalafmtSbt\"", "sbt \"scalafmtCheckAll; scalafmtSbtCheck\"",
+  "sbt Test/compile", "sbt testFull", "sbt shutdown", "mise run check", "coreJVM/testFull; coreJS/testFull; coreNative/testFull",
+  "--filter=**",
+]
+
+///|
+let forbidden_scala_tokens : ReadOnlyArray[String] = ["testJVM"]
+
+///|
+/// Classify an embedded factory bundle source path into one of the four checked kinds.
+fn classify_embedded(path : String) -> EmbeddedKind? {
+  if path == "skills/mission-control/SKILL.md" ||
+    path.has_prefix("skills/mission-control/") {
+    return Some(ConsumerSkill)
+  }
+  for skill in shared_core_skills {
+    if path.has_prefix("skills/\{skill}/") {
+      return Some(SharedCoreSkill)
+    }
+  }
+  for profile in Profile::all() {
+    if profile.source_path() == Some(path) {
+      return Some(LanguageProfile(profile))
+    }
+  }
+  if path == template_source {
+    return Some(TemplateFile)
+  }
+  None
+}
+
+///|
+/// Extract inline Markdown link targets `[label](target)` from `prose`.
+fn extract_markdown_links(prose : String) -> Array[String] {
+  let out : Array[String] = []
+  let chars = prose.iter().collect()
+  let mut i = 0
+  while i < chars.length() {
+    if chars[i] == '[' {
+      let mut close_bracket = -1
+      let mut j = i + 1
+      while j < chars.length() {
+        if chars[j] == ']' {
+          close_bracket = j
+          break
+        }
+        j += 1
+      }
+      if close_bracket > i &&
+        close_bracket + 1 < chars.length() &&
+        chars[close_bracket + 1] == '(' {
+        let mut close_paren = -1
+        let mut k = close_bracket + 2
+        while k < chars.length() {
+          if chars[k] == ')' {
+            close_paren = k
+            break
+          }
+          k += 1
+        }
+        if close_paren > close_bracket + 2 {
+          let buf = StringBuilder()
+          for idx in (close_bracket + 2)..<close_paren {
+            buf.write_char(chars[idx])
+          }
+          let target = buf.to_string().trim(chars=" \t").to_owned()
+          if !target.is_empty() {
+            out.push(target)
+          }
+          i = close_paren + 1
+          continue
+        }
+      }
+    }
+    i += 1
+  }
+  out
+}
+
+///|
+/// Resolve a relative path from `base_repo_path` (for example `.agents/skills/code-review/SKILL.md`).
+fn resolve_relative_path(base_repo_path : String, rel : String) -> String? {
+  let parts = base_repo_path.split("/").map(p => p.to_owned()).collect()
+  if parts.length() > 0 {
+    let _ = parts.pop()
+  }
+  for segment in rel.split("/") {
+    let seg = segment.to_owned()
+    if seg.is_empty() || seg == "." {
+      continue
+    } else if seg == ".." {
+      if parts.is_empty() {
+        return None
+      }
+      let _ = parts.pop()
+    } else {
+      parts.push(seg)
+    }
+  }
+  Some(parts.join("/"))
+}
+
+///|
+/// Check relative links inside a shared core skill file against embedded skill files,
+/// `templates/SOFTWARE_FACTORY.template.md` heading anchors, and the top-level allow-list.
+fn check_core_skill_links(
+  bundle_path : String,
+  content : String,
+  embedded_map : Map[String, String],
+  template_slugs : Array[String],
+) -> Array[String] {
+  let failures : Array[String] = []
+  let base_repo_path = ".agents/\{bundle_path}"
+  let self_slugs = heading_slugs(content)
+  let mut fence : FenceState? = None
+  let lines = content
+    .split("\n")
+    .map(l => l.trim_end(chars="\r").to_owned())
+    .collect()
+  for idx, line in lines {
+    let line_no = idx + 1
+    let (next_fence, is_delim) = step_fence(fence, line)
+    if is_delim {
+      fence = next_fence
+      continue
+    }
+    guard fence is None else { continue }
+    let (_, prose_segments) = split_inline_code(line)
+    for segment in prose_segments {
+      for target in extract_markdown_links(segment) {
+        if target.has_prefix("http://") ||
+          target.has_prefix("https://") ||
+          target.has_prefix("mailto:") {
+          continue
+        }
+        if target.has_prefix("#") {
+          let slug = target[1:].to_owned()
+          if !self_slugs.contains(slug) {
+            failures.push(
+              "line \{line_no}: broken self-anchor '\{target}' in '\{bundle_path}'",
+            )
+          }
+          continue
+        }
+        let (rel_path, anchor) = match target.find("#") {
+          Some(hash) =>
+            (target[:hash].to_owned(), Some(target[hash + 1:].to_owned()))
+          None => (target, None)
+        }
+        guard resolve_relative_path(base_repo_path, rel_path) is Some(resolved) else {
+          failures.push(
+            "line \{line_no}: link '\{target}' escapes repository root",
+          )
+          continue
+        }
+        if resolved.has_prefix(".agents/skills/") {
+          let embedded_key = resolved[".agents/".length():].to_owned()
+          match embedded_map.get(embedded_key) {
+            None =>
+              failures.push(
+                "line \{line_no}: link '\{target}' resolves to missing embedded skill path '\{embedded_key}'",
+              )
+            Some(target_content) =>
+              if anchor is Some(slug) {
+                if !heading_slugs(target_content).contains(slug) {
+                  failures.push(
+                    "line \{line_no}: link '\{target}' has broken anchor '#\{slug}' in '\{embedded_key}'",
+                  )
+                }
+              }
+          }
+        } else if resolved == "SOFTWARE_FACTORY.md" {
+          if anchor is Some(slug) {
+            if !template_slugs.contains(slug) {
+              failures.push(
+                "line \{line_no}: link '\{target}' anchor '#\{slug}' is missing from SOFTWARE_FACTORY.template.md",
+              )
+            }
+          }
+        } else if !core_skill_link_allowlist.contains(resolved) {
+          failures.push(
+            "line \{line_no}: link '\{target}' resolves to disallowed path '\{resolved}'",
+          )
+        }
       }
     }
   }
-  let (version, cache) = load_repo_files(all_paths)
-  let checked_commands : Array[String] = []
-  let checked_links : Array[String] = []
-  let checked_no_moonbit : Array[String] = []
+  failures
+}
+
+///|
+/// Check that a shared core skill `SKILL.md` has `name` and `description` in frontmatter,
+/// and that `description` does not mention `Mission Control`.
+fn check_neutral_frontmatter(path : String, content : String) -> Array[String] {
+  let failures : Array[String] = []
+  let entries = frontmatter_entries(content)
+  if entries.get("name") is None {
+    failures.push("\{path}: missing frontmatter 'name'")
+  }
+  match entries.get("description") {
+    None => failures.push("\{path}: missing frontmatter 'description'")
+    Some(lines) => {
+      let desc = lines.join("\n").to_lower()
+      if desc.contains("mission control") {
+        failures.push(
+          "\{path}: shared core skill frontmatter 'description' must not mention 'Mission Control'",
+        )
+      }
+    }
+  }
+  failures
+}
+
+///|
+/// Check the 6-section and 14-role contract on a built-in language profile (design PRF-1).
+fn check_profile_contract(id : String, content : String) -> Array[String] {
+  let failures : Array[String] = []
+  let expected_title = "# Factory language profile: \{id}"
+  let lines = content
+    .split("\n")
+    .map(l => l.trim_end(chars="\r").to_owned())
+    .collect()
+  if !lines.iter().any(line => line.trim(chars=" \t") == expected_title) {
+    failures.push("missing title '\{expected_title}'")
+  }
+  for heading in required_profile_sections {
+    if section_lines(content, heading) is None {
+      failures.push("missing required section '## \{heading}'")
+    }
+  }
+  match section_lines(content, "Command roles") {
+    None => ()
+    Some(role_lines) => {
+      let table = role_lines.join("\n")
+      for role in required_command_roles {
+        if !table.contains("`\{role}`") {
+          failures.push("missing required command role '\{role}'")
+        }
+      }
+    }
+  }
+  failures
+}
+
+///|
+/// Check that `scala3-sbt-kyo` contains no MUnit test commands or dependency declarations
+/// (while allowing a prose ban such as "Do not add MUnit.").
+fn check_no_munit_commands(content : String) -> Array[String] {
+  let failures : Array[String] = []
+  let mut fence : FenceState? = None
+  let lines = content
+    .split("\n")
+    .map(l => l.trim_end(chars="\r").to_owned())
+    .collect()
+  for idx, line in lines {
+    let line_no = idx + 1
+    let (next_fence, is_delim) = step_fence(fence, line)
+    if is_delim {
+      fence = next_fence
+      continue
+    }
+    let lower = line.to_lower()
+    if lower.contains("scalameta") && lower.contains("munit") {
+      failures.push(
+        "line \{line_no}: MUnit dependency declaration is forbidden",
+      )
+    }
+    match fence {
+      Some(_) =>
+        if lower.contains("munit") {
+          failures.push(
+            "line \{line_no}: MUnit command/config in code block is forbidden",
+          )
+        }
+      None => {
+        let (code_spans, _) = split_inline_code(line)
+        for span in code_spans {
+          if span.to_lower().contains("munit") {
+            failures.push(
+              "line \{line_no}: MUnit command/dependency in code span '\{span}' is forbidden",
+            )
+          }
+        }
+      }
+    }
+  }
+  failures
+}
+
+///|
+/// Check verified `eventing-scala` commands and forbidden sbt tokens on
+/// `profiles/scala3-sbt-kyo.md`.
+fn check_scala_profile_commands(content : String) -> Array[String] {
+  let failures : Array[String] = []
+  for cmd in verified_scala_commands {
+    if !content.contains(cmd) {
+      failures.push("missing verified eventing-scala command '\{cmd}'")
+    }
+  }
+  for token in forbidden_scala_tokens {
+    if content.contains(token) {
+      failures.push("forbidden non-existent sbt command '\{token}'")
+    }
+  }
+  failures
+}
+
+///|
+/// Exhaustive coverage guard: return any embedded path that does not classify into one of the
+/// four checked kinds.
+fn unclassified_embedded_files(
+  sources : Array[(String, String)],
+) -> Array[String] {
+  let unknown : Array[String] = []
+  for source in sources {
+    if classify_embedded(source.0) is None {
+      unknown.push(source.0)
+    }
+  }
+  unknown
+}
+
+///|
+async test "every embedded factory bundle file is classified and passes its kind checks" {
+  let sources = embedded_files()
+  assert_eq(unclassified_embedded_files(sources), [])
+  let embedded_map : Map[String, String] = Map([])
+  for source in sources {
+    embedded_map[source.0] = source.1
+  }
+  guard embedded_map.get(template_source) is Some(template_content) else {
+    fail("embedded \{template_source} is missing")
+  }
+  let template_slugs = heading_slugs(template_content)
+  let consumer_paths : Array[String] = []
+  for source in sources {
+    if classify_embedded(source.0) is Some(ConsumerSkill) {
+      for path in linked_repo_paths(source.1) {
+        if !consumer_paths.contains(path) {
+          consumer_paths.push(path)
+        }
+      }
+    }
+  }
+  let (version, cache) = load_repo_files(
+    [..consumer_paths, profile_destination],
+  )
+  let checked_consumer : Array[String] = []
+  let checked_core : Array[String] = []
+  let checked_profiles : Array[String] = []
+  let checked_templates : Array[String] = []
   let failures : Array[String] = []
   for source in sources {
     let (path, content) = source
-    checked_commands.push(path)
-    for f in check_commands(content) {
-      failures.push("\{path}: \{f}")
-    }
-    checked_links.push(path)
-    for f in check_links(content, version, p => cache.get(p)) {
-      failures.push("\{path}: \{f}")
-    }
-    checked_no_moonbit.push(path)
-    for f in check_no_moonbit(content) {
-      failures.push("\{path}: \{f}")
+    match classify_embedded(path) {
+      None => failures.push("\{path}: unclassified embedded file")
+      Some(ConsumerSkill) => {
+        checked_consumer.push(path)
+        for f in check_commands(content) {
+          failures.push("\{path}: \{f}")
+        }
+        for f in check_links(content, version, p => cache.get(p)) {
+          failures.push("\{path}: \{f}")
+        }
+        for f in check_no_moonbit(content) {
+          failures.push("\{path}: \{f}")
+        }
+      }
+      Some(SharedCoreSkill) => {
+        checked_core.push(path)
+        for f in check_no_moonbit(content) {
+          failures.push("\{path}: \{f}")
+        }
+        if path.has_suffix("/SKILL.md") {
+          for f in check_neutral_frontmatter(path, content) {
+            failures.push(f)
+          }
+        }
+        for
+          f in check_core_skill_links(
+            path, content, embedded_map, template_slugs,
+          ) {
+          failures.push("\{path}: \{f}")
+        }
+      }
+      Some(LanguageProfile(profile)) => {
+        checked_profiles.push(path)
+        for f in check_profile_contract(profile.id(), content) {
+          failures.push("\{path}: \{f}")
+        }
+        match profile {
+          Moonbit =>
+            match cache.get(profile_destination) {
+              None =>
+                failures.push(
+                  "\{profile_destination} is missing from repository root",
+                )
+              Some(committed) =>
+                if committed != content {
+                  failures.push(
+                    "\{profile_destination} differs from embedded \{path}",
+                  )
+                }
+            }
+          Scala3SbtKyo => {
+            for f in check_no_moonbit(content) {
+              failures.push("\{path}: \{f}")
+            }
+            for f in check_no_munit_commands(content) {
+              failures.push("\{path}: \{f}")
+            }
+            for f in check_scala_profile_commands(content) {
+              failures.push("\{path}: \{f}")
+            }
+          }
+          Custom => ()
+        }
+      }
+      Some(TemplateFile) => {
+        checked_templates.push(path)
+        for f in check_no_moonbit(content) {
+          failures.push("\{path}: \{f}")
+        }
+      }
     }
   }
+  assert_true(checked_consumer.contains("skills/mission-control/SKILL.md"))
+  for skill in shared_core_skills {
+    assert_true(
+      checked_core.contains("skills/\{skill}/SKILL.md"),
+      msg="missing core skill \{skill}",
+    )
+  }
+  assert_eq(checked_profiles, [
+    "profiles/moonbit.md", "profiles/scala3-sbt-kyo.md",
+  ])
+  assert_eq(checked_templates, [template_source])
   assert_eq(
-    unchecked_skill_files(
-      sources, checked_commands, checked_links, checked_no_moonbit,
-    ),
-    [],
+    checked_consumer.length() +
+    checked_core.length() +
+    checked_profiles.length() +
+    checked_templates.length(),
+    sources.length(),
   )
-  assert_true(checked_commands.contains("skills/mission-control/SKILL.md"))
   assert_eq(failures, [])
+}
+
+///|
+test "negative controls fail for moon prove, non-neutral frontmatter, missing profile role, broken template anchor, MUnit command, and unclassified file" {
+  // moon prove is rejected by check_no_moonbit.
+  let prove_failures = check_no_moonbit("Run `moon prove pkgs/foo`.\n")
+  assert_true(
+    prove_failures.iter().any(f => f.contains("moon prove")),
+    msg=prove_failures.join("\n"),
+  )
+  // Non-neutral frontmatter description is rejected.
+  let bad_fm =
+    #|---
+    #|name: code-review
+    #|description: Review a Mission Control diff.
+    #|---
+    #|
+  assert_true(
+    check_neutral_frontmatter("skills/code-review/SKILL.md", bad_fm).length() ==
+    1,
+  )
+  // Missing command role fails profile contract.
+  let missing_role =
+    #|# Factory language profile: demo
+    #|## Command roles
+    #|`format`
+    #|## Targets and build rules
+    #|## Suites and test invariants
+    #|## File kinds and formatting
+    #|## Language review checklist
+    #|
+  let role_failures = check_profile_contract("demo", missing_role)
+  assert_true(
+    role_failures.iter().any(f => f.contains("format-check")),
+    msg=role_failures.join("\n"),
+  )
+  // Broken SOFTWARE_FACTORY.md anchor and disallowed repo path fail core skill link check.
+  let bad_links =
+    #|See [Checks](../../../SOFTWARE_FACTORY.md#no-such-anchor)
+    #|and [Tools](../../../apps/tools/README.md).
+    #|
+  let link_failures = check_core_skill_links(
+    "skills/delivery-manager/SKILL.md",
+    bad_links,
+    Map([]),
+    ["delivery-checks", "work-during-a-wait"],
+  )
+  assert_eq(link_failures.length(), 2, msg=link_failures.join("\n"))
+  // MUnit prose ban is allowed, while MUnit dependency/command fails.
+  assert_eq(check_no_munit_commands("Use `kyo-test`. Do not add MUnit.\n"), [])
+  assert_true(check_no_munit_commands("Run `sbt munit/test`.\n").length() == 1)
+  assert_true(
+    check_no_munit_commands(
+      "libraryDependencies += \"org.scalameta\" %% \"munit\" % \"1.0.0\"\n",
+    ).length() ==
+    1,
+  )
+  // Non-existent `testJVM` alias is rejected by check_scala_profile_commands.
+  let bad_scala = check_scala_profile_commands("Run `sbt testJVM`.\n")
+  assert_true(
+    bad_scala.iter().any(f => f.contains("testJVM")),
+    msg=bad_scala.join("\n"),
+  )
+  // Exhaustive coverage guard flags unknown embedded paths.
+  assert_eq(
+    unclassified_embedded_files([
+      ("skills/mission-control/SKILL.md", "# ok\n"),
+      ("extras/unknown.md", "# surprise\n"),
+    ]),
+    ["extras/unknown.md"],
+  )
 }
 
 ///|
@@ -1092,42 +1604,46 @@ test "mission-control factory flow section links to SOFTWARE_FACTORY.md and copi
 }
 
 ///|
-test "mission-control canonical frontmatter and all six wrappers have matching name and description" {
-  let bundle = factory_bundle(selection(Agent::all()))
-  guard bundle
-    .files()
-    .iter()
-    .find_first(f => {
-      f.path().text() == ".agents/skills/mission-control/SKILL.md"
-    })
-    is Some(canonical_file) else {
-    fail(
-      "canonical .agents/skills/mission-control/SKILL.md missing from bundle",
-    )
-  }
-  let canonical_text = @utf8.decode(canonical_file.content())
-  let canonical = frontmatter_values(canonical_text)
-  assert_eq(canonical.0, Some(@yaml.Yaml::String("mission-control")))
-  guard canonical.1 is Some(String(desc)) && !desc.trim().is_empty() else {
-    fail("canonical mission-control skill description must be non-empty")
-  }
-  let mut wrappers = 0
-  for file in bundle.files() {
-    let path = file.path().text()
-    if path.has_suffix("/skills/mission-control/SKILL.md") &&
-      !path.has_prefix(".agents/") {
-      wrappers += 1
-      let wrapper = @utf8.decode(file.content())
-      assert_eq(frontmatter_values(wrapper), canonical, msg=path)
-      assert_true(
-        wrapper.contains(
-          "Read `.agents/skills/mission-control/SKILL.md` and follow it.",
-        ),
-        msg=path,
+test "all six factory skills have matching canonical and wrapper frontmatter across all six wrapper agents" {
+  let bundle = factory_bundle(selection(Agent::all(), Scala3SbtKyo))
+  let all_skills = ["mission-control", ..shared_core_skills]
+  for skill in all_skills {
+    let canonical_path = ".agents/skills/\{skill}/SKILL.md"
+    guard bundle
+      .files()
+      .iter()
+      .find_first(f => f.path().text() == canonical_path)
+      is Some(canonical_file) else {
+      fail("canonical \{canonical_path} missing from bundle")
+    }
+    let canonical_text = @utf8.decode(canonical_file.content())
+    let canonical = frontmatter_values(canonical_text)
+    assert_eq(canonical.0, Some(@yaml.Yaml::String(skill)))
+    guard canonical.1 is Some(String(desc)) && !desc.trim().is_empty() else {
+      fail("canonical \{skill} skill description must be non-empty")
+    }
+    if skill != "mission-control" {
+      assert_false(
+        desc.to_lower().contains("mission control"),
+        msg="core skill \{skill} description must not mention Mission Control",
       )
     }
+    let mut wrappers = 0
+    for file in bundle.files() {
+      let path = file.path().text()
+      if path.has_suffix("/skills/\{skill}/SKILL.md") &&
+        !path.has_prefix(".agents/") {
+        wrappers += 1
+        let wrapper = @utf8.decode(file.content())
+        assert_eq(frontmatter_values(wrapper), canonical, msg=path)
+        assert_true(
+          wrapper.contains("Read `\{canonical_path}` and follow it."),
+          msg=path,
+        )
+      }
+    }
+    assert_eq(wrappers, 6, msg=skill)
   }
-  assert_eq(wrappers, 6)
 }
 
 ///|

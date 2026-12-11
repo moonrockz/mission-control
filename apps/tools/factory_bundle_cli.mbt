@@ -2,10 +2,24 @@
 /// A bundle verb of the `factory` group. It acts on the files of the factory bundle, takes no
 /// change identifier and opens no ledger store.
 pub enum FactoryBundleCommand {
-  /// `factory install [--agents LIST]`. `None` keeps the selection of the lock.
-  FactoryInstall(ReadOnlyArray[@factory_bundle.Agent]?)
+  /// `factory install [--agents LIST] [--profile PROFILE]`. `None` keeps the selection of the
+  /// lock.
+  FactoryInstall(
+    ReadOnlyArray[@factory_bundle.Agent]?,
+    @factory_bundle.Profile?,
+  )
   /// `factory check [--bundle] [--json]`.
   FactoryCheck(CheckScope, Format)
+}
+
+///|
+/// Local factory-install refusals owned by `apps/tools` so `moonrockz/openspec-ext`'s `Refusal`
+/// stays unchanged.
+priv suberror FactoryInstallError {
+  /// The install has no `--profile` and the lock records no profile.
+  FactoryInstallNeedsProfile
+  /// The previous lock has a `profile` list whose length is not 1.
+  InvalidProfileCardinality(newer_version~ : Bool)
 }
 
 ///|
@@ -16,18 +30,26 @@ fn parse_factory_bundle(
   args : ArrayView[String],
 ) -> Command raise UsageError {
   let mut agents : ReadOnlyArray[@factory_bundle.Agent]? = None
+  let mut profile : @factory_bundle.Profile? = None
   let mut repo : String? = None
   let flags : Array[String] = []
   let mut i = 0
   while i < args.length() {
     let arg = args[i]
     match arg {
-      "--agents" | "--repo" if verb == "install" || arg == "--repo" => {
+      "--agents" | "--profile" | "--repo" if verb == "install" ||
+        arg == "--repo" => {
         guard i + 1 < args.length() else { raise MissingOptionValue(arg) }
         let value = args[i + 1]
         if arg == "--repo" {
           guard repo is None else { raise RepeatedOption(arg) }
           repo = Some(value)
+        } else if arg == "--profile" {
+          guard profile is None else { raise RepeatedOption(arg) }
+          guard @factory_bundle.Profile::parse(value) is Some(parsed) else {
+            raise UnknownProfile(value)
+          }
+          profile = Some(parsed)
         } else {
           guard agents is None else { raise RepeatedOption(arg) }
           let parsed = @factory_bundle.parse_agents(value) catch {
@@ -51,7 +73,7 @@ fn parse_factory_bundle(
     }
   }
   let command = if verb == "install" {
-    FactoryInstall(agents)
+    FactoryInstall(agents, profile)
   } else {
     FactoryCheck(
       if flags.contains("--bundle") {
@@ -91,6 +113,13 @@ fn factory_error_text(error : Error, writes : Bool) -> String {
       )
     @bundle.UnknownSelection(choice) =>
       @factory_bundle.refusal_message(UnknownSelection(choice), engine_tool())
+    FactoryInstallNeedsProfile => @factory_bundle.missing_profile_message()
+    InvalidProfileCardinality(newer_version~) =>
+      if newer_version {
+        "Factory lock has a profile selection that \{engine_tool().name()} \{engine_tool().version()} does not support. Use the tool version that the lock records."
+      } else {
+        "Unsupported factory lock (the lock selection is missing a required key or has an invalid list of strings); restore it from version control"
+      }
     @host.Symlink(path) =>
       if writes {
         "Refusing symlink destination: \{path}"
@@ -102,11 +131,13 @@ fn factory_error_text(error : Error, writes : Bool) -> String {
 }
 
 ///|
-/// Install or update the factory bundle in `repository`. Without `agents`, the install keeps the
-/// selection of the lock, and a repository without a lock stops before it writes a file.
+/// Install or update the factory bundle in `repository`. Without `agents` or `profile`, the
+/// install keeps the selection of the lock, and stops before writing when the lock lacks agents
+/// or a profile.
 pub async fn install_factory(
   repository : @extension.RepositoryPath,
   agents : ReadOnlyArray[@factory_bundle.Agent]?,
+  profile : @factory_bundle.Profile?,
   bundle~ : (@bundle.Selection) -> @bundle.Bundle = @factory_bundle.factory_bundle,
 ) -> Outcome {
   let tool = engine_tool()
@@ -114,17 +145,39 @@ pub async fn install_factory(
     previous,
     _,
   ) => {
-    let selected : ArrayView[@factory_bundle.Agent] = match (agents, previous) {
-      (_, Unsupported(reason)) => raise @bundle.UnsupportedLock(reason)
-      (_, Locked(lock)) if lock.name() != Factory =>
+    match previous {
+      Unsupported(reason) => raise @bundle.UnsupportedLock(reason)
+      Locked(lock) if lock.name() != Factory =>
         raise @bundle.SchemaChange(locked=lock.name(), selected=Factory)
-      (_, Locked(lock)) if lock.unknown().get(0) is Some(choice) =>
+      Locked(lock) if lock.unknown().get(0) is Some(choice) =>
         raise @bundle.UnknownSelection(choice)
+      Locked(lock) if lock.selection().get("profile") is Some(values) &&
+        values.length() != 1 => {
+        let newer_version = match lock.writer() {
+          WrittenBy(recorded) => recorded != tool
+          Script => false
+        }
+        raise InvalidProfileCardinality(newer_version~)
+      }
+      _ => ()
+    }
+    let selected_agents : ArrayView[@factory_bundle.Agent] = match
+      (agents, previous) {
       (Some(list), _) => list[:]
       (None, Locked(lock)) => @factory_bundle.agents_of(lock.selection())[:]
       (None, NoLock) => raise @bundle.FirstInstallNeedsAgents
+      (None, Unsupported(_)) => raise @bundle.FirstInstallNeedsAgents
     }
-    let selection = @factory_bundle.selection(selected)
+    let selected_profile : @factory_bundle.Profile = match (profile, previous) {
+      (Some(chosen), _) => chosen
+      (None, Locked(lock)) =>
+        match @factory_bundle.profile_of(lock.selection()) {
+          Some(recorded) => recorded
+          None => raise FactoryInstallNeedsProfile
+        }
+      (None, _) => raise FactoryInstallNeedsProfile
+    }
+    let selection = @factory_bundle.selection(selected_agents, selected_profile)
     @host.Choice(bundle(selection), selection~)
   }) catch {
     error => return factory_failure_outcome([factory_error_text(error, true)])

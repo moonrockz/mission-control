@@ -17,15 +17,25 @@ pub fn factory_bundle(@bundle.Selection) -> @bundle.Bundle
 
 pub fn layout() -> @bundle.LockLayout
 
+pub fn missing_profile_message() -> String
+
 pub fn parse_agents(String) -> Array[Agent] raise AgentListError
 
 pub fn problem_message(@bundle.Problem) -> String
+
+pub let profile_destination : String
+
+pub fn profile_of(@bundle.Selection) -> Profile?
 
 pub fn refusal_message(@bundle.Refusal, @bundle.Tool) -> String
 
 pub let retired : ReadOnlyArray[String]
 
-pub fn selection(ArrayView[Agent]) -> @bundle.Selection
+pub fn selection(ArrayView[Agent], Profile) -> @bundle.Selection
+
+pub let template_destination : String
+
+pub let template_source : String
 
 pub fn wrapper_text(String, String) -> String raise FactorySourceError
 
@@ -40,6 +50,7 @@ pub fn AgentListError::message(Self) -> String
 pub(all) suberror FactorySourceError {
   OutsideSkills(String)
   MissingSkillFile(String)
+  MissingProfileFile(String)
   MissingFrontmatter(String)
   InvalidPath(String)
   DuplicateDestination(String)
@@ -64,6 +75,17 @@ pub fn Agent::id(Self) -> String
 pub fn Agent::parse(String) -> Self?
 pub fn Agent::wrapper_folder(Self) -> String?
 pub fn Agent::wrapper_path(Self, String) -> String?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Profile {
+  Moonbit
+  Scala3SbtKyo
+  Custom
+}
+pub fn Profile::all() -> Array[Self]
+pub fn Profile::id(Self) -> String
+pub fn Profile::parse(String) -> Self?
+pub fn Profile::source_path(Self) -> String?
 
 // Type aliases
 

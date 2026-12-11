@@ -186,6 +186,15 @@ Every built-in and custom profile follows one documented Markdown section contra
   - **P2-4:** Corrected the `eventing-scala` journey and migration plan (`0.1.4`, no lock, hand-copied `mission-control`, `.claude/skills/*` symlinks, main CLI `>= 0.15.0` for `dictionary`).
   - **P3-1 to P3-6:** Defined `FactoryInstallNeedsProfile` in `apps/tools` (strictly additive `openspec-ext`), neutralized all five core skill descriptions, narrowed MUnit check to commands/dependencies, aligned 14 profile role names across spec/design/proposal, used an explicit allow-list + embedded targets for relative links so `set-tools` needs only the five skill folders + `profile.md`, and documented the edited-`profile.md` -> `--profile custom` workflow.
 
+- **Code review:** Claude Opus 5.5 (High), revision `de332c00`, verdict **approve** (0 P0, 0 P1, 5 non-blocking P2, P3 polish).
+- **Code-review polish applied before Wave B squash:**
+  - **P2-1:** Updated `profiles/scala3-sbt-kyo.md` with verified `sbt 2` / `kyo-test` commands (`sbt "<module>JVM/testFull"`, `/testFull` for scoped law/acceptance suites, `--filter=**` leaf filter, `;` command joining rule, and `kyo-test: N tests` proof rule) and added `testJVM` as a forbidden negative-control token in `skill_text_wbtest.mbt`.
+  - **P2-2:** Added the explicit precedence rule (`.agents/factory/local.md` wins over `.agents/factory/profile.md`) to `test-director/SKILL.md`, `test-director/references/strict-mode.md`, `code-review/SKILL.md`, `SOFTWARE_FACTORY.template.md`, `mission-control/SKILL.md`, and `.agents/factory/local.md`.
+  - **P2-3:** Kept `profiles/moonbit.md` generic for any MoonBit repository (moving Mission Control's `wave-gate` override `mise run ci:local -- --level wave` and `scripts/test-scripts.mbtx` references to `.agents/factory/local.md`).
+  - **P2-4 (Domain dictionary decision):** Added `Language profile`, `Command role`, `Core skill`, and `Local factory rules` to `.mission-control/dictionary/software-factory.ttl` via `mission-control dictionary add`.
+  - **P2-5:** Restored exact Task 3.5 parity notes (`rego:oracle` subcommands, `test:native-zig`, `lint`/`validate` scopes, exact `apps/web/*` package list, and `pkgs/contracts/app`) in `.agents/factory/local.md`.
+  - **P3 polish:** Deduplicated `LockTarget` selection arity checks with `selection_valid_at_same_version` and updated `InvalidTargetSelection` text in `layout.mbt`; documented the unreachable literal-key `abort` in `bundle.mbt`; differentiated newer-version multi-valued `profile` lock messages in `factory_bundle_cli.mbt`; linked the six-section contract from `mission-control/SKILL.md` and documented `custom` -> named-profile switching and hand-copy cleanup during `0.3.0 -> 0.4.0` upgrades in `apps/tools/README.md`.
+
 ## Risks / Trade-offs
 
 | Risk | Mitigation |

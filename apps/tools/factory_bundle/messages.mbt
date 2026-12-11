@@ -35,6 +35,8 @@ pub fn refusal_message(
       "Unsupported factory lock (\{reason.message()}); restore it from version control"
     UnknownSelection(Value(key="agents", value~)) =>
       "Factory lock selects agent \{value}, which \{release} does not know. Use the tool version that the lock records."
+    UnknownSelection(Value(key="profile", value~)) =>
+      "Factory lock selects profile \{value}, which \{release} does not know. Use the tool version that the lock records."
     UnknownSelection(Key(key)) | UnknownSelection(Value(key~, ..)) =>
       "Factory lock selects \{key}, which \{release} does not know. Use the tool version that the lock records."
     // The factory lock names one bundle, so a schema change cannot happen.
@@ -43,4 +45,10 @@ pub fn refusal_message(
     FirstInstallNeedsAgents =>
       "The first factory install needs --agents, for example --agents claude,codex or --agents all."
   }
+}
+
+///|
+/// The refusal text when `factory install` has no `--profile` and the lock records no profile.
+pub fn missing_profile_message() -> String {
+  "Factory install needs --profile, for example --profile moonbit, --profile scala3-sbt-kyo or --profile custom."
 }
