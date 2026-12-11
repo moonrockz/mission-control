@@ -48,7 +48,10 @@ pub(all) suberror ProductRecordError {
   ComponentWithMemberProducts(Int32)
   ComponentWithNestedComponents(Int32)
 }
+pub fn ProductRecordError::equal(Self, Self) -> Bool
 pub fn ProductRecordError::message(Self) -> String
+pub fn ProductRecordError::not_equal(Self, Self) -> Bool
+pub fn ProductRecordError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 #derive(Eq, @debug.Debug)

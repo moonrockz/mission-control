@@ -521,7 +521,7 @@ pub fn Record::payload(self : Record) -> Json {
     Product(p) => {
       fields["project"] = p.project.to_json()
       fields["workspace"] = Json::string(p.workspace.to_string())
-      fields["kind"] = Json::string(p.kind.wire_name())
+      fields["kind"] = Json::string(p.kind().wire_name())
       fields["title"] = Json::string(p.title)
       fields["description"] = Json::string(p.description)
       fields["bundle_label"] = Json::string(p.bundle_label)
@@ -534,10 +534,21 @@ pub fn Record::payload(self : Record) -> Json {
       )
       put_some(fields, "lifecycle", p.lifecycle.map(Json::string))
       put_some(fields, "owner", p.owner.map(Json::string))
-      put_some(fields, "suite", p.suite.map(s => s.to_json()))
-      fields["member_products"] = Json::array(
-        p.member_products.iter().map(m => m.to_json()).collect(),
-      )
+      match p.shape {
+        Declared(suite~, member_products~, components~, ..) => {
+          put_some(fields, "suite", suite.map(s => s.to_json()))
+          fields["member_products"] = Json::array(
+            member_products.iter().map(m => m.to_json()).collect(),
+          )
+          fields["components"] = Json::array(
+            components.iter().map(component_summary_json).collect(),
+          )
+        }
+        StandaloneComponent => {
+          fields["member_products"] = Json::array([])
+          fields["components"] = Json::array([])
+        }
+      }
       fields["attributes"] = Json::array(
         p.attributes.iter().map(a => a.to_json()).collect(),
       )
@@ -547,9 +558,6 @@ pub fn Record::payload(self : Record) -> Json {
       )
       fields["connections"] = Json::array(
         p.connections.iter().map(connection_record_json).collect(),
-      )
-      fields["components"] = Json::array(
-        p.components.iter().map(component_summary_json).collect(),
       )
       fields["problem_count"] = int_json(p.problem_count.to_int())
     }

@@ -211,22 +211,30 @@ fn is_prebuilt_wasm_missing(exit_code : Int32, output : String) -> Bool {
 }
 
 ///|
+/// Maximum cumulative wait time (milliseconds) for `verify-cli` across all
+/// transient retries (10 minutes).
+let verify_cli_max_wait_ms : Int32 = 600_000
+
+///|
 /// Pure retry decision for `verify-cli`:
-/// - `"Prebuilt wasm asset does not exist"` uses the long schedule (20 waits
-///   of 30 s = 10 minutes).
-/// - Other transient failures use the short schedule (`[5000, 20000, 60000]`).
+/// - `"Prebuilt wasm asset does not exist"` polls every 30 s up to the 10-minute
+///   (`verify_cli_max_wait_ms`) total wait cap (at most 20 waits, 21 attempts).
+/// - Other transient failures use the short schedule (`[5000, 20000, 60000]`),
+///   also bounded by `verify_cli_max_wait_ms`.
 /// - Successes and non-transient failures stop immediately.
 fn next_verify_cli_wait(
   exit_code : Int32,
   output : String,
   prebuilt_waits_used : Int32,
   short_waits_used : Int32,
+  elapsed_wait_ms : Int32,
 ) -> VerifyRetryDecision {
   if exit_code == 0 {
     return Stop
   }
   if is_prebuilt_wasm_missing(exit_code, output) {
-    if prebuilt_waits_used < prebuilt_wasm_max_waits {
+    if prebuilt_waits_used < prebuilt_wasm_max_waits &&
+      elapsed_wait_ms + prebuilt_wasm_wait_ms <= verify_cli_max_wait_ms {
       return WaitPrebuiltWasm(
         ms=prebuilt_wasm_wait_ms,
         attempt=prebuilt_waits_used + 2,
@@ -237,11 +245,14 @@ fn next_verify_cli_wait(
   }
   if is_transient(exit_code, output) {
     if short_waits_used < short_retry_waits.length() {
-      return WaitTransient(
-        ms=short_retry_waits[short_waits_used],
-        attempt=short_waits_used + 2,
-        max_attempts=short_retry_waits.length() + 1,
-      )
+      let wait_ms = short_retry_waits[short_waits_used]
+      if elapsed_wait_ms + wait_ms <= verify_cli_max_wait_ms {
+        return WaitTransient(
+          ms=wait_ms,
+          attempt=short_waits_used + 2,
+          max_attempts=short_retry_waits.length() + 1,
+        )
+      }
     }
     return Stop
   }
@@ -277,6 +288,7 @@ async fn with_retry_verify_cli_with(
 ) -> (Int32, String) {
   let mut prebuilt_waits_used = 0
   let mut short_waits_used = 0
+  let mut elapsed_wait_ms = 0
   let mut result = action()
   for ;; {
     match
@@ -285,10 +297,12 @@ async fn with_retry_verify_cli_with(
         result.1,
         prebuilt_waits_used,
         short_waits_used,
+        elapsed_wait_ms,
       ) {
       Stop => break
       WaitPrebuiltWasm(ms~, attempt~, max_attempts~) => {
         prebuilt_waits_used += 1
+        elapsed_wait_ms += ms
         eprintln(
           "↻ \{label}: waiting for prebuilt Wasm asset (attempt \{attempt}/\{max_attempts})",
         )
@@ -297,6 +311,7 @@ async fn with_retry_verify_cli_with(
       }
       WaitTransient(ms~, attempt~, max_attempts~) => {
         short_waits_used += 1
+        elapsed_wait_ms += ms
         eprintln("↻ \{label}: attempt \{attempt}/\{max_attempts}")
         sleep(ms)
         result = action()
@@ -804,4 +819,24 @@ async test "verify-cli stops immediately on non-transient and refused errors" {
       s.expect(sleeps).to_equal([])
     })
   }
+}
+
+///|
+async test "verify-cli caps cumulative wait at 10 minutes across interleaved transient errors" {
+  let sleeps : Array[Int32] = []
+  let mut calls = 0
+  let (code, _) = with_retry_verify_cli_with("verify", ms => sleeps.push(ms), () => {
+    calls += 1
+    if calls % 6 == 0 {
+      (1, "HTTP 503 Service Unavailable")
+    } else {
+      (255, "Error: Prebuilt wasm asset does not exist")
+    }
+  })
+  let total_ms = sleeps.iter().fold(init=0, (acc, ms) => acc + ms)
+  @expect.expect_all(s => {
+    s.expect(code != 0).to_equal(true)
+    s.expect(total_ms <= verify_cli_max_wait_ms).to_equal(true)
+    s.expect(total_ms > 500_000).to_equal(true)
+  })
 }

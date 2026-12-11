@@ -421,6 +421,21 @@ pub fn ProductRecordError::message(self : ProductRecordError) -> String {
 }
 
 ///|
+/// Internal discriminated representation ensuring a standalone `Component`
+/// cannot hold `suite`, `member_products`, or `components` even inside this
+/// package.
+#derive(Eq, Debug)
+priv enum ProductRecordShape {
+  Declared(
+    kind~ : @app.ProductKind,
+    suite~ : @app.ProductRef?,
+    member_products~ : ReadOnlyArray[@app.ProductRef],
+    components~ : ReadOnlyArray[ProductComponentSummary],
+  )
+  StandaloneComponent
+}
+
+///|
 /// One declared product, product suite, or standalone component of a project
 /// workspace (`product` JSONL record, version `0.1.0`).
 ///
@@ -432,7 +447,7 @@ pub fn ProductRecordError::message(self : ProductRecordError) -> String {
 pub struct ProductRecord {
   priv project : @app.ProjectId
   priv workspace : @app.WorkspaceId
-  priv kind : ProductRecordKind
+  priv shape : ProductRecordShape
   priv title : String
   priv description : String
   priv bundle_label : String
@@ -441,13 +456,10 @@ pub struct ProductRecord {
   priv versioning_strategy : String?
   priv lifecycle : String?
   priv owner : String?
-  priv suite : @app.ProductRef?
-  priv member_products : ReadOnlyArray[@app.ProductRef]
   priv attributes : ReadOnlyArray[@app.ResourceAttribute]
   priv charter : @app.CharterStatus
   priv requirements : ReadOnlyArray[@app.ProductRequirementDoc]
   priv connections : ReadOnlyArray[@app.ResourceConnection]
-  priv components : ReadOnlyArray[ProductComponentSummary]
   priv problem_count : Count
 }
 
@@ -476,21 +488,26 @@ pub fn ProductRecord::ProductRecord(
   components~ : ReadOnlyArray[ProductComponentSummary],
   problem_count~ : Count,
 ) -> ProductRecord raise ProductRecordError {
-  if kind is Component {
-    if suite is Some(parent) {
-      raise ComponentWithSuite(parent)
-    }
-    if !member_products.is_empty() {
-      raise ComponentWithMemberProducts(member_products.length())
-    }
-    if !components.is_empty() {
-      raise ComponentWithNestedComponents(components.length())
+  let shape : ProductRecordShape = match kind {
+    Product => Declared(kind=Product, suite~, member_products~, components~)
+    Suite => Declared(kind=Suite, suite~, member_products~, components~)
+    Component => {
+      if suite is Some(parent) {
+        raise ComponentWithSuite(parent)
+      }
+      if !member_products.is_empty() {
+        raise ComponentWithMemberProducts(member_products.length())
+      }
+      if !components.is_empty() {
+        raise ComponentWithNestedComponents(components.length())
+      }
+      StandaloneComponent
     }
   }
   {
     project,
     workspace,
-    kind,
+    shape,
     title,
     description,
     bundle_label,
@@ -499,13 +516,10 @@ pub fn ProductRecord::ProductRecord(
     versioning_strategy,
     lifecycle,
     owner,
-    suite,
-    member_products,
     attributes,
     charter,
     requirements,
     connections,
-    components,
     problem_count,
   }
 }
@@ -534,14 +548,10 @@ pub fn ProductRecord::declared(
   components~ : ReadOnlyArray[ProductComponentSummary],
   problem_count~ : Count,
 ) -> ProductRecord {
-  let record_kind : ProductRecordKind = match kind {
-    Product => Product
-    Suite => Suite
-  }
   {
     project,
     workspace,
-    kind: record_kind,
+    shape: Declared(kind~, suite~, member_products~, components~),
     title,
     description,
     bundle_label,
@@ -550,13 +560,10 @@ pub fn ProductRecord::declared(
     versioning_strategy,
     lifecycle,
     owner,
-    suite,
-    member_products,
     attributes,
     charter,
     requirements,
     connections,
-    components,
     problem_count,
   }
 }
@@ -585,7 +592,7 @@ pub fn ProductRecord::standalone_component(
   {
     project,
     workspace,
-    kind: Component,
+    shape: StandaloneComponent,
     title,
     description,
     bundle_label,
@@ -594,85 +601,112 @@ pub fn ProductRecord::standalone_component(
     versioning_strategy,
     lifecycle,
     owner,
-    suite: None,
-    member_products: [],
     attributes,
     charter,
     requirements,
     connections,
-    components: [],
     problem_count,
   }
 }
 
 ///|
+/// Returns the deterministic URN identifier of the project.
 pub fn ProductRecord::project(self : ProductRecord) -> @app.ProjectId {
   self.project
 }
 
 ///|
+/// Returns the deterministic URN identifier of the workspace.
 pub fn ProductRecord::workspace(self : ProductRecord) -> @app.WorkspaceId {
   self.workspace
 }
 
 ///|
+/// Returns whether this record is a product, product suite, or standalone
+/// component.
 pub fn ProductRecord::kind(self : ProductRecord) -> ProductRecordKind {
-  self.kind
+  match self.shape {
+    Declared(kind=Product, ..) => Product
+    Declared(kind=Suite, ..) => Suite
+    StandaloneComponent => Component
+  }
 }
 
 ///|
+/// Returns the display title of the product, suite, or component. Free text.
 pub fn ProductRecord::title(self : ProductRecord) -> String {
   self.title
 }
 
 ///|
+/// Returns the short frontmatter description, or empty when omitted. Free text.
 pub fn ProductRecord::description(self : ProductRecord) -> String {
   self.description
 }
 
 ///|
+/// Returns the stable bundle location key (display text, for example
+/// `kb/billing`).
 pub fn ProductRecord::bundle_label(self : ProductRecord) -> String {
   self.bundle_label
 }
 
 ///|
+/// Returns the bundle-rooted Markdown path of the declaring document.
 pub fn ProductRecord::document_path(self : ProductRecord) -> String {
   self.document_path
 }
 
 ///|
+/// Returns the optional version label declared in frontmatter. Free text.
 pub fn ProductRecord::version(self : ProductRecord) -> String? {
   self.version
 }
 
 ///|
+/// Returns the optional versioning strategy label (`semver`, `calver`, `date`,
+/// or a custom label).
 pub fn ProductRecord::versioning_strategy(self : ProductRecord) -> String? {
   self.versioning_strategy
 }
 
 ///|
+/// Returns the optional lifecycle stage label (`experimental`, `active`,
+/// `deprecated`, or a custom label).
 pub fn ProductRecord::lifecycle(self : ProductRecord) -> String? {
   self.lifecycle
 }
 
 ///|
+/// Returns the optional owning team or person. Free text.
 pub fn ProductRecord::owner(self : ProductRecord) -> String? {
   self.owner
 }
 
 ///|
+/// Returns the optional parent product suite reference (`None` for standalone
+/// components).
 pub fn ProductRecord::suite(self : ProductRecord) -> @app.ProductRef? {
-  self.suite
+  match self.shape {
+    Declared(suite~, ..) => suite
+    StandaloneComponent => None
+  }
 }
 
 ///|
+/// Returns the member products of a suite (always empty for standalone
+/// components).
 pub fn ProductRecord::member_products(
   self : ProductRecord,
 ) -> ReadOnlyArray[@app.ProductRef] {
-  self.member_products
+  match self.shape {
+    Declared(member_products~, ..) => member_products
+    StandaloneComponent => []
+  }
 }
 
 ///|
+/// Returns the declared custom resource attributes.
 pub fn ProductRecord::attributes(
   self : ProductRecord,
 ) -> ReadOnlyArray[@app.ResourceAttribute] {
@@ -680,11 +714,13 @@ pub fn ProductRecord::attributes(
 }
 
 ///|
+/// Returns the charter summary status of the resource.
 pub fn ProductRecord::charter(self : ProductRecord) -> @app.CharterStatus {
   self.charter
 }
 
 ///|
+/// Returns the requirements documents linked to this resource.
 pub fn ProductRecord::requirements(
   self : ProductRecord,
 ) -> ReadOnlyArray[@app.ProductRequirementDoc] {
@@ -692,6 +728,7 @@ pub fn ProductRecord::requirements(
 }
 
 ///|
+/// Returns the outgoing resource connections.
 pub fn ProductRecord::connections(
   self : ProductRecord,
 ) -> ReadOnlyArray[@app.ResourceConnection] {
@@ -699,13 +736,20 @@ pub fn ProductRecord::connections(
 }
 
 ///|
+/// Returns the nested components declared under this product or suite (always
+/// empty for standalone components).
 pub fn ProductRecord::components(
   self : ProductRecord,
 ) -> ReadOnlyArray[ProductComponentSummary] {
-  self.components
+  match self.shape {
+    Declared(components~, ..) => components
+    StandaloneComponent => []
+  }
 }
 
 ///|
+/// Returns the count of error and warning findings on this resource or its
+/// charter.
 pub fn ProductRecord::problem_count(self : ProductRecord) -> Count {
   self.problem_count
 }
@@ -1201,6 +1245,12 @@ pub extend ProductRecordKind with Eq::{not_equal, equal}
 
 ///|
 pub extend ProductRecordKind with @debug.Debug::{to_repr}
+
+///|
+pub extend ProductRecordError with Eq::{not_equal, equal}
+
+///|
+pub extend ProductRecordError with @debug.Debug::{to_repr}
 
 ///|
 pub extend ProductComponentSummary with Eq::{not_equal, equal}

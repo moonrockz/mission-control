@@ -1029,7 +1029,33 @@ test "ProductRecord smart constructor and decoder enforce standalone component i
   }
   assert_eq(with_nested, Err(ComponentWithNestedComponents(1)))
 
-  // Decoder also rejects invalid standalone component JSONL lines.
+  // Positive boundary test: smart constructor accepts Component with empty
+  // suite, member_products, and components.
+  let constructed_component = @output.ProductRecord::ProductRecord(
+    project=proj,
+    workspace=ws,
+    kind=Component,
+    title="payments-api",
+    description="API",
+    bundle_label="kb/payments",
+    document_path="/component.md",
+    version=None,
+    versioning_strategy=None,
+    lifecycle=Some("active"),
+    owner=Some("payments"),
+    suite=None,
+    member_products=[],
+    attributes=[],
+    charter=Missing,
+    requirements=[],
+    connections=[],
+    components=[],
+    problem_count=zero,
+  )
+  assert_eq(constructed_component, valid_component)
+
+  // Decoder also rejects invalid standalone component JSONL lines with exact
+  // typed `InvalidField` errors naming the violating field.
   let base_json = comp_line.to_text()
   let bad_suite_json = base_json.replace(
     old="\"member_products\":[]",
@@ -1049,11 +1075,20 @@ test "ProductRecord smart constructor and decoder enforce standalone component i
       ("member_products", bad_members_json),
       ("components", bad_components_json),
     ] {
+    let (expected_field, mutated_json) = sample
+    assert_not_eq(mutated_json, base_json, msg=expected_field)
     let parsed : Result[@output.Line, @output.LineError] = Ok(
-      @output.Line::parse(sample.1),
+      @output.Line::parse(mutated_json),
     ) catch {
       err => Err(err)
     }
-    assert_true(parsed is Err(_), msg=sample.0)
+    match parsed {
+      Err(InvalidField(ProductType, field, _)) =>
+        assert_eq(field, expected_field)
+      other =>
+        fail(
+          "expected InvalidField(ProductType, \{expected_field}, _), got \{@debug.to_string(other)}",
+        )
+    }
   }
 }

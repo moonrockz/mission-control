@@ -101,15 +101,66 @@ fn strip_windows_quotes(entry : String) -> String {
 }
 
 ///|
+/// Splits a Windows `PATH` value on `;` while treating `;` inside double-quoted
+/// segments as literal path characters.
+fn split_windows_path(raw : String) -> Array[String] {
+  let parts : Array[String] = []
+  let buf = StringBuilder()
+  let mut in_quotes = false
+  for ch in raw {
+    if ch == '"' {
+      in_quotes = !in_quotes
+      buf.write_char(ch)
+    } else if ch == ';' && !in_quotes {
+      parts.push(buf.to_string())
+      buf.reset()
+    } else {
+      buf.write_char(ch)
+    }
+  }
+  parts.push(buf.to_string())
+  parts
+}
+
+///|
+/// True when `dir` is a valid Windows UNC path `\\<server>\<share>` (with
+/// optional trailing subdirectories), rejecting device prefixes (`\\.\`,
+/// `\\?\`), bare hostnames (`\\server`), and empty segments (`\\\`).
+fn is_valid_unc_dir(dir : String) -> Bool {
+  guard dir.has_prefix("\\\\") && dir.length() > 2 else { return false }
+  let rest = dir[2:].to_owned().replace_all(old="\\", new="/")
+  guard !rest.has_prefix("/") else { return false }
+  match rest.find("/") {
+    None => false
+    Some(slash) => {
+      let server = rest[:slash].to_owned()
+      let after = rest[slash + 1:].to_owned()
+      let share = match after.find("/") {
+        Some(next_slash) => after[:next_slash].to_owned()
+        None => after
+      }
+      !server.is_empty() &&
+      server != "." &&
+      server != ".." &&
+      server != "?" &&
+      !share.is_empty() &&
+      share != "." &&
+      share != ".."
+    }
+  }
+}
+
+///|
 /// True when `dir` is an absolute directory path on `platform`: starting with
-/// `/` on POSIX, or with `<drive>:\`, `<drive>:/`, or a non-empty UNC prefix
-/// `\\<rest>` on Windows. Rejects empty, relative (`.`, `.\bin`), drive-relative
-/// (`C:rel`), and drive-root-relative (`\dir`) paths.
+/// `/` on POSIX, or with `<drive>:\`, `<drive>:/`, or a valid UNC prefix
+/// `\\<server>\<share>` on Windows. Rejects empty, relative (`.`, `.\bin`),
+/// drive-relative (`C:rel`), drive-root-relative (`\dir`), bare UNC (`\\server`),
+/// and Win32 device (`\\.\`, `\\?\`) paths.
 fn is_absolute_dir(platform : @types.Platform, dir : String) -> Bool {
   guard !dir.is_empty() else { return false }
   match platform {
     Windows => {
-      if dir.has_prefix("\\\\") && dir.length() > 2 {
+      if is_valid_unc_dir(dir) {
         return true
       }
       if dir.length() >= 3 {
@@ -135,10 +186,13 @@ fn path_dirs(
   env : Map[String, String],
 ) -> Array[String] {
   guard lookup_env_var(platform, env, "PATH") is Some(raw) else { return [] }
-  let sep = if platform is Windows { ";" } else { ":" }
+  let raw_parts : Array[String] = if platform is Windows {
+    split_windows_path(raw)
+  } else {
+    raw.split(":").map(s => s.to_owned()).collect()
+  }
   let dirs = []
-  for part in raw.split(sep) {
-    let raw_dir = part.to_owned()
+  for raw_dir in raw_parts {
     let dir = if platform is Windows {
       strip_windows_quotes(raw_dir)
     } else {
@@ -152,41 +206,24 @@ fn path_dirs(
 }
 
 ///|
-/// Joins an absolute directory path and one filename using the separator of
-/// `platform`, without duplicating a trailing separator.
-fn join_dir_entry(
-  platform : @types.Platform,
-  dir : String,
-  name : String,
-) -> String {
-  match platform {
-    Windows =>
-      if dir.has_suffix("\\") || dir.has_suffix("/") {
-        dir + name
-      } else {
-        dir + "\\" + name
-      }
-    _ => if dir.has_suffix("/") { dir + name } else { dir + "/" + name }
-  }
-}
-
-///|
 /// Returns the executable filename searched in each `PATH` directory on
-/// `platform`. On Windows, only `<name>.exe` is accepted (never `.cmd` or
-/// `.bat`, which `moonbitlang/async` cannot spawn directly and which would
-/// route arguments through `cmd.exe`).
+/// `platform`. On Windows, `.exe` and `.com` match `moonbitlang/async`'s
+/// direct `CreateProcessW` support (never `.cmd` or `.bat`, which cannot be
+/// spawned directly without `cmd.exe`); bare names search `<name>.exe`.
 fn platform_executable_name(
   platform : @types.Platform,
   program : ProgramName,
 ) -> String {
   let raw = program.text()
   match platform {
-    Windows =>
-      if raw.to_lower().has_suffix(".exe") {
+    Windows => {
+      let lower = raw.to_lower()
+      if lower.has_suffix(".exe") || lower.has_suffix(".com") {
         raw
       } else {
         raw + ".exe"
       }
+    }
     _ => raw
   }
 }
@@ -219,7 +256,7 @@ pub async fn resolve_executable_with(
   let dirs = path_dirs(platform, env)
   let name = platform_executable_name(platform, program)
   for dir in dirs {
-    let candidate = join_dir_entry(platform, dir, name)
+    let candidate = join_segment(platform, dir, name)
     if is_executable(candidate) {
       return Some({ path: candidate, })
     }

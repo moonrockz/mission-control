@@ -1,17 +1,31 @@
 ///|
 test "ProgramName accepts bare executable names and rejects separators or traversal" {
-  let git = ProgramName("git")
-  let openspec = ProgramName("openspec")
-  assert_eq(git.text(), "git")
-  assert_eq(openspec.text(), "openspec")
+  for
+    valid in [
+      "git", "openspec", "Git-2_49.exe", "MORE.COM", "node22", "tool_v1.0",
+    ] {
+    assert_eq(ProgramName(valid).text(), valid)
+  }
+  let empty : Result[ProgramName, ProgramNameError] = Ok(ProgramName("")) catch {
+    err => Err(err)
+  }
+  assert_eq(empty, Err(EmptyName))
+  assert_eq(
+    ProgramNameError::EmptyName.message(),
+    "executable name must not be empty",
+  )
   for
     bad in [
-      "", ".", "..", "a/b", "a\\b", "C:git", "git exe", "git\u{0}exe", "/usr/bin/git",
+      ".", "..", "a/b", "a\\b", "C:git", "git exe", "git\u{0}exe", "/usr/bin/git",
+      "café", "git;cmd",
     ] {
     let parsed : Result[ProgramName, ProgramNameError] = Ok(ProgramName(bad)) catch {
       err => Err(err)
     }
-    assert_true(parsed is Err(_))
+    assert_eq(parsed, Err(InvalidProgramName(bad)))
+    assert_true(
+      ProgramNameError::InvalidProgramName(bad).message().contains(bad),
+    )
   }
 }
 
@@ -32,10 +46,10 @@ async test "resolve_executable_with on POSIX skips empty and relative PATH entri
 }
 
 ///|
-async test "resolve_executable_with on Windows ignores relative, drive-relative, bare UNC, and .cmd/.bat entries" {
+async test "resolve_executable_with on Windows ignores relative, drive-relative, malformed UNC/device, and .cmd/.bat entries" {
   let env : Map[String, String] = Map([
     (
-      "Path", ";;.;.\\bin;C:relative;\\root-rel;\\\\;C:\\cmd-only;\"C:\\Tools\\openspec\";D:/bin/;\\\\server\\share\\bin",
+      "Path", ";;.;.\\bin;C:relative;\\root-rel;\\\\;\\\\\\;\\\\server;\\\\.\\pipe;\\\\?\\C:\\dev;\"C:\\Tools;v2\\bin\";C:\\cmd-only;\"C:\\Tools\\openspec\";D:/bin/;\\\\server\\share\\bin",
     ),
     ("PATHEXT", ".CMD;.BAT;.EXE"),
   ])
@@ -50,8 +64,46 @@ async test "resolve_executable_with on Windows ignores relative, drive-relative,
   })
   assert_eq(found.map(p => p.text()), Some("C:\\Tools\\openspec\\openspec.exe"))
   assert_eq(probed, [
-    "C:\\cmd-only\\openspec.exe", "C:\\Tools\\openspec\\openspec.exe",
+    "C:\\Tools;v2\\bin\\openspec.exe", "C:\\cmd-only\\openspec.exe", "C:\\Tools\\openspec\\openspec.exe",
   ])
+  // Quoted `;` directory resolves when the binary is located there.
+  let semicolon_found = resolve_executable_with(
+    Windows,
+    env,
+    ProgramName("openspec"),
+    path => path == "C:\\Tools;v2\\bin\\openspec.exe",
+  )
+  assert_eq(
+    semicolon_found.map(p => p.text()),
+    Some("C:\\Tools;v2\\bin\\openspec.exe"),
+  )
+  // Valid UNC `\\server\share\bin` resolves; malformed UNC/device prefixes were skipped.
+  let unc_found = resolve_executable_with(
+    Windows,
+    env,
+    ProgramName("openspec"),
+    path => path == "\\\\server\\share\\bin\\openspec.exe",
+  )
+  assert_eq(
+    unc_found.map(p => p.text()),
+    Some("\\\\server\\share\\bin\\openspec.exe"),
+  )
+  // Explicit `.com` executable names are preserved on Windows.
+  let com_probed : Array[String] = []
+  let com_found = resolve_executable_with(
+    Windows,
+    Map([("PATH", "C:\\Windows\\System32")]),
+    ProgramName("more.com"),
+    path => {
+      com_probed.push(path)
+      path == "C:\\Windows\\System32\\more.com"
+    },
+  )
+  assert_eq(
+    com_found.map(p => p.text()),
+    Some("C:\\Windows\\System32\\more.com"),
+  )
+  assert_eq(com_probed, ["C:\\Windows\\System32\\more.com"])
 }
 
 ///|
