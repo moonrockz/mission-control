@@ -1,9 +1,7 @@
 name: Smoke tests
 
-# These tests exercise launch, the desktop app, the workspace comment files and the guest kits of
-# the extension contract on each system.
-# CI calls this workflow for Linux and Windows, and again for macOS. The Release workflow calls
-# it for macOS and Windows before it publishes.
+# Consolidated platform smoke tests: desktop syntax/types, extension guest kits, and launch/platform tests
+# run sequentially in one job per OS so scarce runners are acquired once.
 on:
   workflow_call:
     inputs:
@@ -19,13 +17,10 @@ env:
   MISE_EXPERIMENTAL: 'true'
 
 jobs:
-  # The launch scenarios with the real command. The servers, the background processes and the
-  # file access are different on each system. A failed scenario prints the log of its server
-  # with the tokens hidden, so the job uploads nothing.
-  test-launch:
-    name: Test launch (${{ matrix.os }})
+  smoke-tests:
+    name: Smoke tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -34,198 +29,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v6
 
-      - name: Install mise and the pinned toolchain
-        if: runner.os != 'Windows'
-        uses: ./.github/actions/setup
+      - name: Run platform smoke tests
+        uses: ./.github/actions/smoke-tests
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Provide unzip on Windows
-        uses: ./.github/actions/windows-unzip
-
-      # The setup action is for Linux and macOS. The scenarios need only MoonBit.
-      - name: Install the pinned MoonBit toolchain
-        if: runner.os == 'Windows'
-        uses: hustcer/setup-moonbit@v1
-        with:
-          version: '1.0.0-rc1+3c0520448'
-          core-version: '1.0.0-rc1+3c0520448'
-
-      - name: Update the registry
-        if: runner.os == 'Windows'
-        run: moon update
-
-      - name: Run the launch scenarios with the native build
-        run: moonx scripts/test-launch.mbtx native
-
-      - name: Run the launch scenarios with the wasm build
-        if: ${{ !cancelled() }}
-        run: moonx scripts/test-launch.mbtx wasm
-
-      # The installation of the desktop app replaces files, reads links and looks for programs
-      # that run, so each system has its own code.
-      - name: Test the installation of the desktop app with the native build
-        if: ${{ !cancelled() }}
-        run: moon test apps/cli/archives --deny-warn --target native
-
-      - name: Test the installation of the desktop app with the wasm build
-        if: ${{ !cancelled() }}
-        run: moon test apps/cli/archives --deny-warn --target wasm
-
-      - name: Test workspace comment files, path spelling and links
-        if: ${{ !cancelled() }}
-        run: moon test pkgs/server/comments_wbtest.mbt --deny-warn --target native
-
-      - name: Test the Git union merge of workspace comments
-        if: ${{ !cancelled() }}
-        run: moon test tests/resource-acceptance --deny-warn --target native -f 'workspace comments Git union merge'
-
-      - name: Test the conversion of a notes log of v0.9.0
-        if: ${{ !cancelled() }}
-        run: moon test pkgs/server/comments_convert_wbtest.mbt --deny-warn --target native
-
-      - name: Test the conversion of a notes log of v0.9.0 with Git merges
-        if: ${{ !cancelled() }}
-        run: moon test tests/resource-acceptance --deny-warn --target native -f 'conversion of a v0.9.0 notes log'
-
-      - name: Test rule plan fixture reads, policy file reads and gate evaluation
-        if: ${{ !cancelled() }}
-        run: moon test pkgs/server/rule_plan_wbtest.mbt --deny-warn --target native
-
-      # The runs of a project start one git process for each branch, and a process starts
-      # slower on Windows. The suite prints the time of the list of runs with 60 branches on
-      # each system. Only Linux has a limit (2 s); on the other systems the time is a record.
-      - name: Time the list of runs on a repository with 60 branches
-        if: ${{ !cancelled() }}
-        run: moon test tests/runs-acceptance --deny-warn --target native
-
-      # The engine of the extension host is C code, which each system compiles in its own way.
-      - name: Test the extension host with the real engine
-        if: ${{ !cancelled() }}
-        run: moon test tests/resource-extism-acceptance --deny-warn --target native
-
-      # The server checks the file of an extension of a workspace: the path inside the project, a link, the size and
-      # the permit. A path and a link are different on each system.
-      - name: Test the extensions of a workspace in the server
-        if: ${{ !cancelled() }}
-        run: moon test pkgs/server/extensions_wbtest.mbt --deny-warn --target native
-
-      - name: Test the structure providers of a workspace in the server
-        if: ${{ !cancelled() }}
-        run: moon test pkgs/server/structure_views_wbtest.mbt --deny-warn --target native
-
-      - name: Test the extension classifiers of a workspace in the server
-        if: ${{ !cancelled() }}
-        run: moon test pkgs/server/extension_classifiers_wbtest.mbt --deny-warn --target native
-
-  # The guest kits of the extension contract (`kits/`). The tools of two languages build the example
-  # extension, and each system has its own build of each tool. The job runs the unit tests of each
-  # kit, builds the modules and runs them through the host.
-  test-extension-kits:
-    name: Test extension kits (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(inputs.runners) }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
-
-      - name: Install mise and the pinned toolchain
-        if: runner.os != 'Windows'
-        uses: ./.github/actions/setup
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          include-task-tools: 'true'
-
-      - name: Provide unzip on Windows
-        uses: ./.github/actions/windows-unzip
-
-      # The setup action is for Linux and macOS. On Windows, MoonBit comes from its own action,
-      # because the archive that mise installs has no core library.
-      - name: Install the pinned MoonBit toolchain
-        if: runner.os == 'Windows'
-        uses: hustcer/setup-moonbit@v1
-        with:
-          version: '1.0.0-rc1+3c0520448'
-          core-version: '1.0.0-rc1+3c0520448'
-
-      - name: Update the registry
-        if: runner.os == 'Windows'
-        run: moon update
-
-      # The task installs its tools. The version is the version of the setup action.
-      - name: Install mise on Windows
-        if: runner.os == 'Windows'
-        uses: jdx/mise-action@v5
-        with:
-          version: 2026.12.0
-          install: false
-          env: false
-          export_path: false
-
-      # scala-cli gets the compiler, the linker and the test library from Maven Central.
-      - name: Keep the store of Coursier between runs
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cache/coursier
-            ~/Library/Caches/Coursier
-            ~/AppData/Local/Coursier/cache
-          key: >-
-            coursier-${{ runner.os }}-${{ runner.arch }}-${{
-            hashFiles('.config/mise/config.toml', 'kits/scala/project.scala') }}
-          restore-keys: coursier-${{ runner.os }}-${{ runner.arch }}-
-
-      - name: Test the guest kits and their example modules
-        env:
-          MISE_GITHUB_TOKEN: ${{ github.token }}
-          MISE_LOCKFILE: '0'
-          # mise must not put its MoonBit before the complete one on Windows.
-          MISE_DISABLE_TOOLS: ${{ runner.os == 'Windows' && 'http:moonbit' || '' }}
-        run: |
-          mise trust
-          mise run test:extension-kits
-
-  # The desktop app has its own moon.work, so only this job sees it on macOS and Windows. The
-  # job checks the types and the C files, and builds no app: with PROTON_CEF_SETUP_BOOTSTRAP the
-  # prebuild of Proton needs no CEF SDK. Each system has its own part of message_box.c.
-  check-desktop:
-    name: Check desktop app (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(inputs.runners) }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
-
-      - name: Provide unzip on Windows
-        uses: ./.github/actions/windows-unzip
-
-      - name: Install the pinned MoonBit toolchain
-        uses: hustcer/setup-moonbit@v1
-        with:
-          version: '1.0.0-rc1+3c0520448'
-          core-version: '1.0.0-rc1+3c0520448'
-
-      - name: Update the registry
-        run: moon update
-
-      # Each runner has clang. The header moonbit.h comes with the toolchain.
-      - name: Check the syntax of the C files
-        working-directory: apps/desktop-host
-        shell: bash
-        run: |
-          include="$(dirname "$(command -v moon)")/../include"
-          clang -fsyntax-only -Wall -Wextra -Werror -I "$include" ./*.c
-
-      - name: Check the types of the desktop app
-        working-directory: apps/desktop-host
-        env:
-          PROTON_CEF_SETUP_BOOTSTRAP: '1'
-        run: moon check --deny-warn --target native

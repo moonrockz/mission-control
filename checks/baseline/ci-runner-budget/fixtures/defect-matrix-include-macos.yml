@@ -1,0 +1,19 @@
+name: Defect Matrix Include MacOS
+on:
+  pull_request: {}
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
+  mixed:
+    needs: [lint]
+    if: needs.lint.outputs.linux-scope == 'run'
+    strategy:
+      matrix:
+        os: [ubuntu-latest]
+        include:
+          - os: macos-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo ok

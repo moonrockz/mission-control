@@ -158,6 +158,15 @@ or on ARM64.
   that the test gives before the code under test reported the fault.
 - Independent results of a harness behind one hard expectation, so the first
   failure hides the other ones.
+- A workflow change that violates the scarce-runner budget (adds `pull_request`
+  to release workflows, adds an ungated macOS/Windows job to `ci.yml`, splits
+  `smoke-tests.yml` into multiple jobs per OS, or schedules more than one
+  `macos-latest` runner concurrently without `needs` ordering) — enforced by
+  `checks/baseline/ci-runner-budget/` in `mise run validate:factory`.
+- An OS-agnostic test added to `.github/actions/smoke-tests/action.yml` that
+  belongs in Linux `mise run test`, inflating scarce macOS/Windows runner time,
+  or a PR touching OS-specific code without noting local cross-platform evidence
+  or the minimal `ci:*` PR label (`ci:windows`, `ci:macos`, `ci:binaries`, `ci:full`).
 
 ### 7. Specs, tasks, docs and commits
 

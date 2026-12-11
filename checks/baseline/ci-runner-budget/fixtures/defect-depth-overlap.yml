@@ -1,0 +1,23 @@
+name: Release
+on:
+  workflow_dispatch:
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo plan
+  site:
+    needs: [plan]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo site
+  mac-depth-1:
+    needs: [plan]
+    runs-on: macos-latest
+    steps:
+      - run: echo a
+  mac-depth-2:
+    needs: [site]
+    runs-on: macos-latest
+    steps:
+      - run: echo b

@@ -246,8 +246,7 @@ fn coverage_table() -> Array[Entry] {
   let ci = "ci.yml"
   // lint
   add_setup(ci, "lint")
-  add(ci, "lint", "Find out what the other jobs must test", Setup)
-  add(ci, "lint", "Find out if the macOS tests must run", Setup)
+  add(ci, "lint", "Find out which slices must run", Setup)
   add(ci, "lint", "Lint", Check([Step("lint")]))
   add(
     ci,
@@ -341,23 +340,42 @@ fn coverage_table() -> Array[Entry] {
     "Run the policy modules in the OPA SDKs",
     Check([Step("test:rego-wasm")]),
   )
-  // smoke-tests
+  // smoke-tests (consolidated into one job calling ./.github/actions/smoke-tests)
   let smoke = "smoke-tests.yml"
-  for job in ["test-launch", "test-extension-kits"] {
-    add_setup(smoke, job)
-    add(smoke, job, "Provide unzip on Windows", Setup)
-    add(smoke, job, "Install the pinned MoonBit toolchain", Setup)
-    add(smoke, job, "Update the registry", Setup)
-  }
+  let smoke_job = "smoke-tests"
+  add_setup(smoke, smoke_job)
+  add(smoke, smoke_job, "Provide unzip on Windows", Setup)
+  add(smoke, smoke_job, "Install the pinned MoonBit toolchain", Setup)
+  add(smoke, smoke_job, "Update the registry", Setup)
+  add(smoke, smoke_job, "Install mise on Windows", Setup)
+  add(smoke, smoke_job, "Keep the store of Coursier between runs", Setup)
   add(
     smoke,
-    "test-launch",
+    smoke_job,
+    "Check the syntax of the desktop C files",
+    NotRun(desktop_reason),
+  )
+  add(
+    smoke,
+    smoke_job,
+    "Check the types of the desktop app",
+    NotRun(desktop_reason),
+  )
+  add(
+    smoke,
+    smoke_job,
+    "Test the guest kits and their example modules",
+    Check([Step("test:extension-kits")]),
+  )
+  add(
+    smoke,
+    smoke_job,
     "Run the launch scenarios with the native build",
     Check([Step("test:launch", args=["native"])]),
   )
   add(
     smoke,
-    "test-launch",
+    smoke_job,
     "Run the launch scenarios with the wasm build",
     Check([Step("test:launch", args=["wasm"])]),
   )
@@ -370,37 +388,8 @@ fn coverage_table() -> Array[Entry] {
       "Test the extension host with the real engine", "Test the extensions of a workspace in the server",
       "Test the structure providers of a workspace in the server", "Test the extension classifiers of a workspace in the server",
     ] {
-    add(smoke, "test-launch", step, NotRun(moon_test_reason))
+    add(smoke, smoke_job, step, NotRun(moon_test_reason))
   }
-  add(smoke, "test-extension-kits", "Install mise on Windows", Setup)
-  add(
-    smoke,
-    "test-extension-kits",
-    "Keep the store of Coursier between runs",
-    Setup,
-  )
-  add(
-    smoke,
-    "test-extension-kits",
-    "Test the guest kits and their example modules",
-    Check([Step("test:extension-kits")]),
-  )
-  add(smoke, "check-desktop", "Checkout code", Setup)
-  add(smoke, "check-desktop", "Provide unzip on Windows", Setup)
-  add(smoke, "check-desktop", "Install the pinned MoonBit toolchain", Setup)
-  add(smoke, "check-desktop", "Update the registry", Setup)
-  add(
-    smoke,
-    "check-desktop",
-    "Check the syntax of the C files",
-    NotRun(desktop_reason),
-  )
-  add(
-    smoke,
-    "check-desktop",
-    "Check the types of the desktop app",
-    NotRun(desktop_reason),
-  )
   // site
   let site = "site-build.yml"
   add(site, "build", "Checkout code", Setup)
@@ -460,7 +449,9 @@ fn not_run_steps(table : Array[Entry]) -> Array[NotRunStep] {
 
 ///|
 /// A command line of a workflow step that a local machine or the image already did.
-let setup_lines : Array[String] = ["mise trust", "moon update"]
+let setup_lines : Array[String] = [
+  "mise trust", "moon update", "set -euo pipefail",
+]
 
 ///|
 /// The logical lines of a `run` value: a line that ends with `\` goes on in the next line, and blank lines and
@@ -600,6 +591,7 @@ fn coverage_faults(
   workflows : Map[String, Map[String, @yaml.Yaml]],
   task_runs : Map[String, String],
   table : Array[Entry],
+  actions~ : Map[String, Array[@yaml.Yaml]] = Map([]),
 ) -> Array[String] {
   let faults = []
   guard workflows.get("ci.yml") is Some(ci) else {
@@ -655,7 +647,24 @@ fn coverage_faults(
         )
         continue
       }
+      let expanded_steps : Array[@yaml.Yaml] = []
       for raw_step in steps {
+        match raw_step {
+          Map(step) =>
+            match text_field(step, "uses") {
+              Some(uses) if uses.has_prefix("./.github/actions/") => {
+                let action_name = uses[18:].to_owned()
+                match actions.get(action_name) {
+                  Some(action_steps) => expanded_steps.append(action_steps)
+                  None => expanded_steps.push(raw_step)
+                }
+              }
+              _ => expanded_steps.push(raw_step)
+            }
+          _ => expanded_steps.push(raw_step)
+        }
+      }
+      for raw_step in expanded_steps {
         guard raw_step is Map(step) else { continue }
         let label = match (text_field(step, "name"), text_field(step, "run")) {
           (Some(name), _) => name
@@ -2063,10 +2072,7 @@ enum ContainerGitConfig {
 
 ///|
 /// The `GIT_CONFIG_GLOBAL` path for this configuration choice.
-fn ContainerGitConfig::path(
-  self : ContainerGitConfig,
-  home : String,
-) -> String {
+fn ContainerGitConfig::path(self : ContainerGitConfig, home : String) -> String {
   match self {
     Isolated => "/dev/null"
     SafeSource => container_git_config(home)
@@ -2180,20 +2186,18 @@ async fn in_container(env : Map[String, String]) -> Int32 {
         }
       }
       println("=== \{command.program.name()} \{command.args.join(" ")} ===")
-      let run_result = try {
-        Ok(
-          @process.run(
-            command.program.name(),
-            command.args,
-            inherit_env=false,
-            extra_env=container_command_env(env, command, home),
-            cwd=command.cwd,
-            stdout=@stdio.stdout,
-            stderr=@stdio.stderr,
-            no_console_window=true,
-          ),
-        )
-      } catch {
+      let run_result = Ok(
+        @process.run(
+          command.program.name(),
+          command.args,
+          inherit_env=false,
+          extra_env=container_command_env(env, command, home),
+          cwd=command.cwd,
+          stdout=@stdio.stdout,
+          stderr=@stdio.stderr,
+          no_console_window=true,
+        ),
+      ) catch {
         error => Err(error)
       }
       let remove_err = try {
@@ -2448,6 +2452,8 @@ async fn main {
 struct LocalCiWorld {
   /// The jobs of each workflow of the repository.
   repo_workflows : Map[String, Map[String, @yaml.Yaml]]
+  /// The expanded steps of composite actions checked in the coverage table.
+  repo_actions : Map[String, Array[@yaml.Yaml]]
   /// The `run` value of each task of `.config/mise/config.toml`.
   repo_task_runs : Map[String, String]
   dockerfile : String
@@ -2455,6 +2461,7 @@ struct LocalCiWorld {
   setup_action : String
   mut request : Result[Request, String]?
   mut workflows : Map[String, Map[String, @yaml.Yaml]]
+  mut actions : Map[String, Array[@yaml.Yaml]]
   mut task_runs : Map[String, String]
   mut table : Array[Entry]
   mut faults : Array[String]
@@ -2472,6 +2479,7 @@ struct LocalCiWorld {
 ///|
 fn LocalCiWorld::new(
   repo_workflows : Map[String, Map[String, @yaml.Yaml]],
+  repo_actions : Map[String, Array[@yaml.Yaml]],
   repo_task_runs : Map[String, String],
   dockerfile : String,
   compose : String,
@@ -2479,12 +2487,14 @@ fn LocalCiWorld::new(
 ) -> LocalCiWorld {
   {
     repo_workflows,
+    repo_actions,
     repo_task_runs,
     dockerfile,
     compose,
     setup_action,
     request: None,
     workflows: Map([]),
+    actions: Map([]),
     task_runs: Map([]),
     table: [],
     faults: [],
@@ -2737,6 +2747,7 @@ impl @moonspec.World for LocalCiWorld with fn configure(self, setup) {
   })
   setup.given0("the workflows and the tasks of the repository", fn() {
     self.workflows = self.repo_workflows
+    self.actions = self.repo_actions
     self.task_runs = self.repo_task_runs
   })
   setup.when0("the coverage test runs with the table of the script", fn() {
@@ -2744,6 +2755,7 @@ impl @moonspec.World for LocalCiWorld with fn configure(self, setup) {
       self.workflows,
       self.task_runs,
       coverage_table(),
+      actions=self.actions,
     )
   })
   setup.given2("the workflow {string}:", fn(
@@ -3087,11 +3099,22 @@ async fn repo_jobs(file : String) -> Map[String, @yaml.Yaml] {
 }
 
 ///|
+/// Reads the `runs.steps` list of a composite action of this repository.
+async fn repo_action_steps(name : String) -> Array[@yaml.Yaml] {
+  let text = @fs.read_file("../.github/actions/\{name}/action.yml").text()
+  match @yaml.Yaml::load_from_string(text) {
+    [Map({ "runs": Map({ "steps": Array(steps), .. }), .. })] => steps
+    _ => fail("action \{name} has no composite steps")
+  }
+}
+
+///|
 async test "local ci feature" {
   let workflows = Map([])
   for file in ["ci.yml", "binaries.yml", "smoke-tests.yml", "site-build.yml"] {
     workflows[file] = repo_jobs(file)
   }
+  let actions = Map([("smoke-tests", repo_action_steps("smoke-tests"))])
   let task_runs = task_runs_of(
     @fs.read_file("../.config/mise/config.toml").text(),
   )
@@ -3100,7 +3123,9 @@ async test "local ci feature" {
   let setup_action = @fs.read_file("../.github/actions/setup/action.yml").text()
   @moonspec.run_or_fail(
     () => {
-      LocalCiWorld::new(workflows, task_runs, dockerfile, compose, setup_action)
+      LocalCiWorld::new(
+        workflows, actions, task_runs, dockerfile, compose, setup_action,
+      )
     },
     @moonspec.RunOptions::RunOptions([
       @moonspec.FeatureSource::File("features/ci_local.feature"),

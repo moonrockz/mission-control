@@ -135,3 +135,6 @@ Feature: Release the tools CLI
 
   Scenario: The version type is the one of the main release script
     Then the version block is the one in release.mbtx
+
+  Scenario: The smoke override block is the one of the main release script
+    Then the smoke override block is the one in release.mbtx

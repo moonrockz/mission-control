@@ -308,9 +308,9 @@ let publish_list : Array[(String, String)] = [
 /// The files that each GitHub release holds. `scripts/dist.mbtx` writes them, the ones of the desktop app with its
 /// step `desktop`.
 let common_assets : Array[String] = [
-  "mission-control-linux-x64.tar.gz", "mission-control-linux-x64-musl.tar.gz", "mission-control-linux-arm64.tar.gz", "mission-control-darwin-arm64.tar.gz",
-  "mission-control-darwin-x64.tar.gz", "mission-control-windows-x64.zip", "mission-control.wasm",
-  "checksums.txt", "desktop.json", "mission-control-desktop-darwin-arm64.tar.gz",
+  "mission-control-linux-x64.tar.gz", "mission-control-linux-x64-musl.tar.gz", "mission-control-linux-arm64.tar.gz",
+  "mission-control-darwin-arm64.tar.gz", "mission-control-darwin-x64.tar.gz", "mission-control-windows-x64.zip",
+  "mission-control.wasm", "checksums.txt", "desktop.json", "mission-control-desktop-darwin-arm64.tar.gz",
   "mission-control-desktop-engine-darwin-arm64.tar.gz", "mission-control-desktop-linux-x64.tar.gz",
   "mission-control-desktop-engine-linux-x64.tar.gz", "mission-control-desktop-windows-x64.tar.gz",
   "mission-control-desktop-engine-windows-x64.tar.gz",
@@ -323,7 +323,11 @@ let windows_arm64_asset : String = "mission-control-windows-arm64.zip"
 ///|
 /// The last release that has only `common_assets`. Each later one also has the command for Windows on ARM and the
 /// engine module for Rego policy modules.
-let last_release_with_common_assets : Version = { major: 0, minor: 6, patch: 0, }
+let last_release_with_common_assets : Version = {
+  major: 0,
+  minor: 6,
+  patch: 0,
+}
 
 ///|
 /// The file of the engine module for Rego policy modules. `scripts/dist.mbtx` writes the same name.
@@ -405,7 +409,7 @@ enum Plan {
 /// Raised when the inputs of a Release run name a value that the script does
 /// not know.
 suberror InputError {
-  /// A GitHub event other than `pull_request`, `push` or `workflow_dispatch`.
+  /// A GitHub event other than `push` or `workflow_dispatch`.
   UnknownEvent(String)
   /// A ref type other than `branch` or `tag`.
   UnknownRefType(String)
@@ -419,7 +423,7 @@ suberror InputError {
 fn InputError::message(self : InputError) -> String {
   match self {
     UnknownEvent(event) =>
-      "the event `\{event}` is not pull_request, push or workflow_dispatch"
+      "the event `\{event}` is not push or workflow_dispatch"
     UnknownRefType(ref_type) =>
       "the ref type `\{ref_type}` is not branch or tag"
     UnknownDryRun(text) => "the dry_run input `\{text}` is not true or false"
@@ -431,8 +435,6 @@ fn InputError::message(self : InputError) -> String {
 /// What started a Release run.
 #derive(Eq, Debug)
 enum RunTrigger {
-  /// A pull request run. It only checks.
-  PullRequest
   /// A manual run with the `dry_run` input. It only checks.
   DryRun
   /// A push, or a manual run without `dry_run`. It can release.
@@ -452,11 +454,156 @@ fn RunTrigger::parse(
     _ => raise UnknownDryRun(dry_run)
   }
   match event {
-    "pull_request" => PullRequest
     "push" | "workflow_dispatch" => if dry { DryRun } else { Push }
     _ => raise UnknownEvent(event)
   }
 }
+
+///|
+/// Smoke-override selection for `workflow_dispatch` runs of release workflows.
+/// `scripts/release.mbtx` and `scripts/release-tools.mbtx` keep the same copy.
+#derive(Eq, Debug)
+struct SmokeOverride {
+  skip_macos : Bool
+  skip_windows : Bool
+}
+
+///|
+/// Repository permission role of the actor that started or re-ran a release workflow.
+#derive(Eq, Debug)
+enum ActorRole {
+  Admin
+  NonAdmin(String)
+}
+
+///|
+/// Raised when a smoke-override flag or its admin workflow guard fails.
+suberror SmokeOverrideError {
+  InvalidSkipFlag(flag~ : String, value~ : String)
+  OverrideNotDispatch(String)
+  OverrideActorMissing
+  OverrideNotAdmin(actor~ : String, permission~ : String)
+  OverrideLookupFailed(String)
+}
+
+///|
+fn SmokeOverrideError::message(self : SmokeOverrideError) -> String {
+  match self {
+    InvalidSkipFlag(flag~, value~) =>
+      "the \{flag} input `\{value}` is not true or false"
+    OverrideNotDispatch(event) =>
+      "smoke override flags are allowed only on workflow_dispatch, not `\{event}`"
+    OverrideActorMissing =>
+      "cannot verify administrator permission for smoke override: GITHUB_TRIGGERING_ACTOR and GITHUB_ACTOR are empty"
+    OverrideNotAdmin(actor~, permission~) =>
+      "only a repository administrator may skip platform smoke checks (`\{actor}` has permission `\{permission}`)"
+    OverrideLookupFailed(reason) =>
+      "cannot verify administrator permission for smoke override: \{reason}"
+  }
+}
+
+///|
+fn parse_skip_bool(
+  flag : String,
+  raw : String,
+) -> Bool raise SmokeOverrideError {
+  match raw {
+    "true" => true
+    "false" | "" => false
+    _ => raise InvalidSkipFlag(flag~, value=raw)
+  }
+}
+
+///|
+fn SmokeOverride::parse(
+  skip_macos : String,
+  skip_windows : String,
+) -> SmokeOverride raise SmokeOverrideError {
+  {
+    skip_macos: parse_skip_bool("skip_macos_smoke", skip_macos),
+    skip_windows: parse_skip_bool("skip_windows_smoke", skip_windows),
+  }
+}
+
+///|
+fn SmokeOverride::has_skip(self : SmokeOverride) -> Bool {
+  self.skip_macos || self.skip_windows
+}
+
+///|
+fn resolve_triggering_actor(
+  triggering_actor : String,
+  actor : String,
+) -> String raise SmokeOverrideError {
+  let primary = triggering_actor.trim().to_owned()
+  if primary != "" {
+    return primary
+  }
+  let fallback = actor.trim().to_owned()
+  if fallback != "" {
+    return fallback
+  }
+  raise OverrideActorMissing
+}
+
+///|
+fn ActorRole::parse_permission(text : String) -> ActorRole {
+  let perm = text.trim().to_owned()
+  if perm == "admin" {
+    Admin
+  } else {
+    NonAdmin(perm)
+  }
+}
+
+///|
+fn check_smoke_override(
+  event : String,
+  override_ : SmokeOverride,
+  actor : String?,
+  role : ActorRole?,
+) -> Unit raise SmokeOverrideError {
+  guard override_.has_skip() else { return }
+  guard event == "workflow_dispatch" else { raise OverrideNotDispatch(event) }
+  let name = match actor {
+    Some(value) if value.trim() != "" => value.trim().to_owned()
+    _ => raise OverrideActorMissing
+  }
+  match role {
+    Some(Admin) => ()
+    Some(NonAdmin(permission)) =>
+      raise OverrideNotAdmin(actor=name, permission~)
+    None =>
+      raise OverrideLookupFailed(
+        "collaborator permission lookup returned no role",
+      )
+  }
+}
+
+///|
+fn override_outputs(override_ : SmokeOverride) -> String {
+  let m = if override_.skip_macos { "true" } else { "false" }
+  let w = if override_.skip_windows { "true" } else { "false" }
+  "skip-macos-smoke=\{m}\nskip-windows-smoke=\{w}\n"
+}
+
+///|
+fn override_summary(override_ : SmokeOverride, actor : String) -> String? {
+  guard override_.has_skip() else { return None }
+  let skipped : Array[String] = []
+  if override_.skip_macos {
+    skipped.push("macOS")
+  }
+  if override_.skip_windows {
+    skipped.push("Windows")
+  }
+  Some(
+    "### Admin smoke override\n\n" +
+    "- Triggering actor: `\{actor}` (verified `admin`)\n" +
+    "- Skipped smoke checks: \{skipped.join(", ")}\n",
+  )
+}
+// End of the smoke override.
 
 ///|
 /// The ref of a Release run: a branch with its name, or a version tag such
@@ -556,8 +703,8 @@ struct ReleaseFacts {
 }
 
 ///|
-/// Decide whether a Release run releases. A pull request run and a run with `dry_run` only check:
-/// they never release, whatever the tags and the changelog say. Any other run must be on main. A tag
+/// Decide whether a Release run releases. A run with `dry_run` only checks:
+/// it never releases, whatever the tags and the changelog say. Any other run must be on main. A tag
 /// push must name the version in moon.mod. The version is released when its GitHub release does not
 /// exist with every asset: a tag that a failed run left behind does not block a re-run. A release needs its section in
 /// CHANGELOG.md, with the highlights written.
@@ -1323,6 +1470,8 @@ async fn run_plan() -> Unit {
   let ref_type = @env.get_env_var("GITHUB_REF_TYPE").unwrap_or("")
   let ref_name = @env.get_env_var("GITHUB_REF_NAME").unwrap_or("")
   let dry_run = @env.get_env_var("DRY_RUN").unwrap_or("")
+  let skip_macos = @env.get_env_var("SKIP_MACOS_SMOKE").unwrap_or("")
+  let skip_windows = @env.get_env_var("SKIP_WINDOWS_SMOKE").unwrap_or("")
   let (trigger, git_ref) = (
     RunTrigger::parse(event, dry_run),
     GitRef::parse(ref_type, ref_name),
@@ -1330,6 +1479,65 @@ async fn run_plan() -> Unit {
     e => {
       fail_with(e.message())
       return
+    }
+  }
+  let smoke_override = SmokeOverride::parse(skip_macos, skip_windows) catch {
+    e => {
+      fail_with(e.message())
+      return
+    }
+  }
+  let mut override_actor = ""
+  if smoke_override.has_skip() {
+    guard event == "workflow_dispatch" else {
+      fail_with(SmokeOverrideError::OverrideNotDispatch(event).message())
+      return
+    }
+    let actor = resolve_triggering_actor(
+      @env.get_env_var("GITHUB_TRIGGERING_ACTOR").unwrap_or(""),
+      @env.get_env_var("GITHUB_ACTOR").unwrap_or(""),
+    ) catch {
+      e => {
+        fail_with(e.message())
+        return
+      }
+    }
+    override_actor = actor
+    let repo = @env.get_env_var("GITHUB_REPOSITORY").unwrap_or(module_name)
+    let endpoint = "repos/\{repo}/collaborators/\{actor}/permission"
+    let (perm_code, perm_out, perm_err) = @process.collect_output("gh", [
+      "api", endpoint, "--jq", ".permission",
+    ]) catch {
+      _ => {
+        fail_with(
+          SmokeOverrideError::OverrideLookupFailed(
+            "`gh api \{endpoint}` failed: cannot start gh",
+          ).message(),
+        )
+        return
+      }
+    }
+    let role : ActorRole? = if perm_code == 0 {
+      Some(ActorRole::parse_permission(perm_out.text()))
+    } else {
+      let detail = perm_err.text().trim()
+      let detail = if detail.is_empty() {
+        perm_out.text().trim()
+      } else {
+        detail
+      }
+      fail_with(
+        SmokeOverrideError::OverrideLookupFailed(
+          "`gh api \{endpoint}` failed: \{detail}",
+        ).message(),
+      )
+      return
+    }
+    check_smoke_override(event, smoke_override, Some(actor), role) catch {
+      e => {
+        fail_with(e.message())
+        return
+      }
     }
   }
   let changelog = if @fs.exists(changelog_path) {
@@ -1377,10 +1585,20 @@ async fn run_plan() -> Unit {
     DryRun(v) => println("Dry run of \{v}: nothing is published")
     Skip(reason) => println(reason)
   }
+  let out_text = plan_outputs(p) + override_outputs(smoke_override)
   match @env.get_env_var("GITHUB_OUTPUT") {
-    Some(path) if path != "" =>
-      @fs.write_file(path, plan_outputs(p), append=true)
-    _ => println(plan_outputs(p).trim_end())
+    Some(path) if path != "" => @fs.write_file(path, out_text, append=true)
+    _ => println(out_text.trim_end())
+  }
+  match override_summary(smoke_override, override_actor) {
+    Some(summary) => {
+      println("⚠️ \{summary.trim_end()}")
+      match @env.get_env_var("GITHUB_STEP_SUMMARY") {
+        Some(path) if path != "" => @fs.write_file(path, summary, append=true)
+        _ => ()
+      }
+    }
+    None => ()
   }
 }
 
@@ -2014,7 +2232,6 @@ impl @moonspec.World for ReleaseWorld with fn configure(self, setup) {
     let actual = try RunTrigger::parse("workflow_dispatch", text) catch {
       e => "error: " + e.message()
     } noraise {
-      PullRequest => "pull request"
       DryRun => "dry run"
       Push => "push"
     }
@@ -2075,14 +2292,14 @@ impl @moonspec.World for ReleaseWorld with fn configure(self, setup) {
       true,
     )
   })
-  setup.then2("the release {string} has the command for Windows on ARM: {string}", fn(
-    version : String,
-    answer : String,
-  ) raise {
-    @expect.expect(
-      release_assets(version_of(version)).contains(windows_arm64_asset),
-    ).to_equal(yes(answer))
-  })
+  setup.then2(
+    "the release {string} has the command for Windows on ARM: {string}",
+    fn(version : String, answer : String) raise {
+      @expect.expect(
+        release_assets(version_of(version)).contains(windows_arm64_asset),
+      ).to_equal(yes(answer))
+    },
+  )
   setup.then2("the release {string} has the engine module: {string}", fn(
     version : String,
     answer : String,
@@ -2297,4 +2514,87 @@ async test "release feature" {
     ]),
   )
   |> ignore
+}
+
+///|
+test "smoke override parses flags, resolves triggering actor, and enforces admin guard" {
+  @expect.expect_all(s => {
+    s
+    .expect(SmokeOverride::parse("", ""))
+    .to_equal({ skip_macos: false, skip_windows: false, })
+    s
+    .expect(SmokeOverride::parse("true", "false"))
+    .to_equal({ skip_macos: true, skip_windows: false, })
+    s
+    .expect(override_outputs({ skip_macos: true, skip_windows: false, }))
+    .to_equal("skip-macos-smoke=true\nskip-windows-smoke=false\n")
+    s.expect(resolve_triggering_actor("alice", "bob")).to_equal("alice")
+    s.expect(resolve_triggering_actor("", "bob")).to_equal("bob")
+    s.expect(ActorRole::parse_permission("admin\n")).to_equal(Admin)
+    s.expect(ActorRole::parse_permission("write\n")).to_equal(NonAdmin("write"))
+  })
+  let bad_flag : Result[SmokeOverride, String] = Ok(
+    SmokeOverride::parse("yes", "false"),
+  ) catch {
+    e => Err(e.message())
+  }
+  let push_skip : Result[Unit, String] = Ok(
+    check_smoke_override(
+      "push",
+      { skip_macos: true, skip_windows: false, },
+      Some("alice"),
+      Some(Admin),
+    ),
+  ) catch {
+    e => Err(e.message())
+  }
+  let write_skip : Result[Unit, String] = Ok(
+    check_smoke_override(
+      "workflow_dispatch",
+      { skip_macos: true, skip_windows: false, },
+      Some("bob"),
+      Some(NonAdmin("write")),
+    ),
+  ) catch {
+    e => Err(e.message())
+  }
+  let admin_skip : Result[Unit, String] = Ok(
+    check_smoke_override(
+      "workflow_dispatch",
+      { skip_macos: true, skip_windows: true, },
+      Some("alice"),
+      Some(Admin),
+    ),
+  ) catch {
+    e => Err(e.message())
+  }
+  @expect.expect_all(s => {
+    s
+    .expect(bad_flag)
+    .to_equal(Err("the skip_macos_smoke input `yes` is not true or false"))
+    s
+    .expect(push_skip)
+    .to_equal(
+      Err(
+        "smoke override flags are allowed only on workflow_dispatch, not `push`",
+      ),
+    )
+    s
+    .expect(write_skip)
+    .to_equal(
+      Err(
+        "only a repository administrator may skip platform smoke checks (`bob` has permission `write`)",
+      ),
+    )
+    s.expect(admin_skip).to_equal(Ok(()))
+    s
+    .expect(
+      override_summary({ skip_macos: true, skip_windows: false, }, "alice"),
+    )
+    .to_equal(
+      Some(
+        "### Admin smoke override\n\n- Triggering actor: `alice` (verified `admin`)\n- Skipped smoke checks: macOS\n",
+      ),
+    )
+  })
 }

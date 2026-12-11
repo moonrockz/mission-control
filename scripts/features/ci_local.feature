@@ -89,9 +89,9 @@ Feature: Local CI proxy
       mise run test:scripts
       mise run test:browser -- --install
       mise run test:rego-wasm
+      mise run test:extension-kits
       mise run test:launch -- native
       mise run test:launch -- wasm
-      mise run test:extension-kits
       mise run build:site -- --main --tree next
       mise run check:site -- --tree next
       mise run test:site -- --tree next
@@ -102,12 +102,11 @@ Feature: Local CI proxy
 
   Scenario: Steps that the full level does not run
     Then the full level does not run steps of these jobs:
-      | job                          |
-      | binaries.yml binary          |
-      | ci.yml cross-build           |
-      | smoke-tests.yml test-launch  |
-      | smoke-tests.yml check-desktop |
-      | site-build.yml build         |
+      | job                         |
+      | binaries.yml binary         |
+      | ci.yml cross-build          |
+      | smoke-tests.yml smoke-tests |
+      | site-build.yml build        |
 
   Scenario Outline: Run of all steps
     Given the steps of the wave level end with the exit codes "1 0 0"

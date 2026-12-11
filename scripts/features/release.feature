@@ -327,23 +327,22 @@ Feature: Release tooling
     Then the plan for version "0.0.1" is "<plan>"
 
     Examples:
-      | event             | type   | name   | main | dry | released | section | plan                                                                                  |
-      | pull_request      | branch | 12/merge | no   | no  | no       | no      | dry run 0.0.1                                                                         |
-      | pull_request      | branch | 12/merge | no   | no  | yes      | yes     | dry run 0.0.1                                                                         |
-      | workflow_dispatch | branch | main   | yes  | yes | no       | yes     | dry run 0.0.1                                                                         |
-      | workflow_dispatch | branch | main   | yes  | yes | yes      | no      | dry run 0.0.1                                                                         |
-      | push              | branch | main   | yes  | no  | no       | yes     | release 0.0.1                                                                         |
-      | workflow_dispatch | branch | main   | yes  | no  | no       | yes     | release 0.0.1                                                                         |
-      | push              | branch | main   | yes  | no  | yes      | yes     | skip: v0.0.1 is already released                                                      |
-      | push              | branch | main   | yes  | no  | no       | no      | error: CHANGELOG.md has no section for 0.0.1; release with `mise run release:prepare` |
-      | push              | tag    | v0.0.1 | yes  | no  | no       | yes     | release 0.0.1                                                                         |
-      | push              | tag    | v0.0.1 | yes  | no  | yes      | yes     | skip: v0.0.1 is already released                                                      |
-      | push              | tag    | v0.0.1 | no   | no  | no       | yes     | error: v0.0.1 is not on main                                                          |
-      | push              | tag    | v0.0.2 | yes  | no  | no       | yes     | error: tag v0.0.2 does not match moon.mod version 0.0.1 (v0.0.1)                      |
-      | push              | branch | topic  | no   | no  | no       | yes     | error: topic is not on main                                                           |
-      | pull-request      | branch | main   | yes  | no  | no       | yes     | error: the event `pull-request` is not pull_request, push or workflow_dispatch        |
-      | push              | release | main  | yes  | no  | no       | yes     | error: the ref type `release` is not branch or tag                                    |
-      | push              | tag    | vfoo   | yes  | no  | no       | yes     | error: the tag `vfoo` is not v and a version                                          |
+      | event             | type    | name   | main | dry | released | section | plan                                                                                  |
+      | pull_request      | branch  | 12/merge | no | no  | no       | no      | error: the event `pull_request` is not push or workflow_dispatch                      |
+      | workflow_dispatch | branch  | main   | yes  | yes | no       | yes     | dry run 0.0.1                                                                         |
+      | workflow_dispatch | branch  | main   | yes  | yes | yes      | no      | dry run 0.0.1                                                                         |
+      | push              | branch  | main   | yes  | no  | no       | yes     | release 0.0.1                                                                         |
+      | workflow_dispatch | branch  | main   | yes  | no  | no       | yes     | release 0.0.1                                                                         |
+      | push              | branch  | main   | yes  | no  | yes      | yes     | skip: v0.0.1 is already released                                                      |
+      | push              | branch  | main   | yes  | no  | no       | no      | error: CHANGELOG.md has no section for 0.0.1; release with `mise run release:prepare` |
+      | push              | tag     | v0.0.1 | yes  | no  | no       | yes     | release 0.0.1                                                                         |
+      | push              | tag     | v0.0.1 | yes  | no  | yes      | yes     | skip: v0.0.1 is already released                                                      |
+      | push              | tag     | v0.0.1 | no   | no  | no       | yes     | error: v0.0.1 is not on main                                                          |
+      | push              | tag     | v0.0.2 | yes  | no  | no       | yes     | error: tag v0.0.2 does not match moon.mod version 0.0.1 (v0.0.1)                      |
+      | push              | branch  | topic  | no   | no  | no       | yes     | error: topic is not on main                                                           |
+      | pull-request      | branch  | main   | yes  | no  | no       | yes     | error: the event `pull-request` is not push or workflow_dispatch                      |
+      | push              | release | main   | yes  | no  | no       | yes     | error: the ref type `release` is not branch or tag                                    |
+      | push              | tag     | vfoo   | yes  | no  | no       | yes     | error: the tag `vfoo` is not v and a version                                          |
 
   Scenario Outline: The dry run input is true, false or empty
     Then the dry run input "<text>" gives "<trigger>"
@@ -366,7 +365,8 @@ Feature: Release tooling
       | no         | error: the CHANGELOG.md section for 0.0.1 still has the highlights placeholder; write the highlights on release/v0.0.1, then merge |
 
   Scenario: A dry run needs no highlights
-    Given the event is "pull_request", the ref type is "branch" and the ref name is "7/merge"
+    Given the event is "workflow_dispatch", the ref type is "branch" and the ref name is "feature"
+    And the dry run input is: "yes"
     And the changelog section has highlights: "no"
     Then the plan for version "0.0.1" is "dry run 0.0.1"
 

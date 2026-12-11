@@ -60,6 +60,7 @@ This reference catalogs Mission Control's test suites, package target rules, git
 | `tests/cli-downloads` | CLI download and release artifact helpers (`native+wasm`) | `mise run test` / `moon test` |
 | `tests/openspec-ext-fixtures` | Consumer repository fixture for `apps/openspec-ext` | `mise run openspec:check` |
 | `scripts/*.mbtx` | Task script unit tests and `scripts/features/*.feature` (wasm backend) | `mise run test:scripts` |
+| `checks/baseline/*` | Baseline factory checks (`agent-routing`, `analysis-boundary`, `ci-runner-budget`) and fixtures | `mise run validate:factory` |
 | `apps/site` | Docs site packages, Shiki highlight step, and `_site/` browser smoke test | `mise run test:site` |
 
 Helper packages (not standalone test suites): `tests/launch-program` (`native+wasm`), `tests/rego-wasm-host` (all 4), `tests/rego-wasm-program` (`js+native`).

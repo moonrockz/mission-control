@@ -59,7 +59,7 @@ All rules in `.agents/skills/test-director/references/non-negotiables.md` apply 
 ### 9. Guest kits of the extension contract (`mise run test:extension-kits`)
 
 - `mise run test` excludes `tests/extension-kits-acceptance` because it requires the example modules of the guest kits.
-- Run `mise run test:extension-kits` whenever you change `kits/`, the extension contract or its readers, the extension host, or `scripts/extension-kits.mbtx`. It checks the types and runs the unit tests of each kit, builds the example extension in TypeScript and in Scala, and runs each module through the real extension host. CI runs it in the smoke tests on Linux, macOS and Windows (the job `test-extension-kits`).
+- Run `mise run test:extension-kits` whenever you change `kits/`, the extension contract or its readers, the extension host, or `scripts/extension-kits.mbtx`. It checks the types and runs the unit tests of each kit, builds the example extension in TypeScript and in Scala, and runs each module through the real extension host. CI runs it inside the consolidated `.github/actions/smoke-tests` job on Linux by default, on Windows/macOS when `ci:windows` / `ci:macos` / `ci:full` is labeled on a pull request, and during releases.
 
 ### 10. Declared contracts and formal proofs
 
@@ -97,4 +97,5 @@ In the CI-optimized campaign flow of `SOFTWARE_FACTORY.md`, this gate applies to
    ```
    When the change touches the shell, a script, a generator, or a test harness, also run `mise run test`, `mise run validate`, `mise run test:scripts`, `mise run test:browser`, and `mise run test:rego-wasm` on your system before pushing (section 6 of `CODING_STANDARDS.md`) and record which systems ran them.
 6. **Review the diff** against `.agents/skills/code-review/SKILL.md`.
-7. **CI note:** Push a tick in `openspec/changes/<name>/tasks.md` only after the code checks pass, because a new push cancels an in-flight CI run.
+7. **Select minimal `ci:*` PR labels for OS-specific changes:** Default PR CI runs Linux-only (`0` macOS, `0` Windows). When the PR changes OS-specific behavior (process launching, paths/symlinks, C files, `apps/desktop-host/`, `kits/`, `scripts/dist.mbtx`, or `.github/workflows/`), apply only the minimal matching label (`ci:windows`, `ci:macos`, `ci:binaries`, or `ci:full`) rather than skipping cross-platform checks or defaulting to `ci:full`. If you add or remove a label after CI has already run, select **Re-run all jobs** so `scripts/ci-scope.mbtx` reads live labels and reuses passed slice caches.
+8. **CI note:** Push a tick in `openspec/changes/<name>/tasks.md` only after the code checks pass, because a new push cancels an in-flight CI run.
