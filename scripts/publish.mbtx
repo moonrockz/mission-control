@@ -179,21 +179,129 @@ fn fail_with(message : String) -> Unit {
 }
 
 ///|
+/// Short backoff waits (milliseconds) for ordinary transient network errors:
+/// 5 s, 20 s, and 60 s (4 attempts total).
+let short_retry_waits : ReadOnlyArray[Int32] = [5000, 20000, 60000]
+
+///|
+/// Wait interval (milliseconds) and count used by `verify-cli` while waiting
+/// for mooncakes.io to finish building the prebuilt Wasm asset (20 waits of
+/// 30 s = 10 minutes, 21 attempts total).
+let prebuilt_wasm_wait_ms : Int32 = 30000
+
+///|
+let prebuilt_wasm_max_waits : Int32 = 20
+
+///|
+/// Next retry action for `verify-cli`.
+#derive(Eq, Debug)
+enum VerifyRetryDecision {
+  Stop
+  WaitPrebuiltWasm(ms~ : Int32, attempt~ : Int32, max_attempts~ : Int32)
+  WaitTransient(ms~ : Int32, attempt~ : Int32, max_attempts~ : Int32)
+}
+
+///|
+/// True when a failed `verify-cli` invocation hit mooncakes.io's delayed
+/// prebuilt Wasm asset availability error (and not a higher-priority refusal
+/// or conflict).
+fn is_prebuilt_wasm_missing(exit_code : Int32, output : String) -> Bool {
+  is_transient(exit_code, output) &&
+  output.to_lower().contains("prebuilt wasm asset does not exist")
+}
+
+///|
+/// Pure retry decision for `verify-cli`:
+/// - `"Prebuilt wasm asset does not exist"` uses the long schedule (20 waits
+///   of 30 s = 10 minutes).
+/// - Other transient failures use the short schedule (`[5000, 20000, 60000]`).
+/// - Successes and non-transient failures stop immediately.
+fn next_verify_cli_wait(
+  exit_code : Int32,
+  output : String,
+  prebuilt_waits_used : Int32,
+  short_waits_used : Int32,
+) -> VerifyRetryDecision {
+  if exit_code == 0 {
+    return Stop
+  }
+  if is_prebuilt_wasm_missing(exit_code, output) {
+    if prebuilt_waits_used < prebuilt_wasm_max_waits {
+      return WaitPrebuiltWasm(
+        ms=prebuilt_wasm_wait_ms,
+        attempt=prebuilt_waits_used + 2,
+        max_attempts=prebuilt_wasm_max_waits + 1,
+      )
+    }
+    return Stop
+  }
+  if is_transient(exit_code, output) {
+    if short_waits_used < short_retry_waits.length() {
+      return WaitTransient(
+        ms=short_retry_waits[short_waits_used],
+        attempt=short_waits_used + 2,
+        max_attempts=short_retry_waits.length() + 1,
+      )
+    }
+    return Stop
+  }
+  Stop
+}
+
+///|
 /// Run `action` again after a transient failure: attempts at once, then after 5, 20 and 60 seconds.
 /// It stops early on a failure that a retry does not fix.
 async fn with_retry(
   label : String,
   action : async () -> (Int32, String),
 ) -> (Int32, String) {
-  let waits = [5000, 20000, 60000]
   let mut result = action()
-  for i, wait in waits {
+  for i, wait in short_retry_waits {
     if !is_transient(result.0, result.1) {
       break
     }
-    eprintln("↻ \{label}: attempt \{i + 2}/4")
+    eprintln("↻ \{label}: attempt \{i + 2}/\{short_retry_waits.length() + 1}")
     @async.sleep(wait)
     result = action()
+  }
+  result
+}
+
+///|
+/// Run `verify-cli` with an injectable sleep function so tests can verify the
+/// long prebuilt-Wasm retry schedule without real delays.
+async fn with_retry_verify_cli_with(
+  label : String,
+  sleep : async (Int32) -> Unit,
+  action : async () -> (Int32, String),
+) -> (Int32, String) {
+  let mut prebuilt_waits_used = 0
+  let mut short_waits_used = 0
+  let mut result = action()
+  for ;; {
+    match
+      next_verify_cli_wait(
+        result.0,
+        result.1,
+        prebuilt_waits_used,
+        short_waits_used,
+      ) {
+      Stop => break
+      WaitPrebuiltWasm(ms~, attempt~, max_attempts~) => {
+        prebuilt_waits_used += 1
+        eprintln(
+          "↻ \{label}: waiting for prebuilt Wasm asset (attempt \{attempt}/\{max_attempts})",
+        )
+        sleep(ms)
+        result = action()
+      }
+      WaitTransient(ms~, attempt~, max_attempts~) => {
+        short_waits_used += 1
+        eprintln("↻ \{label}: attempt \{attempt}/\{max_attempts}")
+        sleep(ms)
+        result = action()
+      }
+    }
   }
   result
 }
@@ -250,15 +358,21 @@ async fn publish_all() -> Unit {
 }
 
 ///|
-/// Registry metadata can become visible before moonx can fetch the Wasm asset.
-/// Retry that exact availability error with the same bounded network backoff.
+/// Registry metadata can become visible several minutes before mooncakes.io
+/// finishes publishing the prebuilt Wasm asset for `moonx`. Poll that exact
+/// error every 30 s for up to 10 minutes, while keeping the short backoff for
+/// other transient failures and stopping immediately on non-transient errors.
 async fn verify_cli(version : String) -> Unit {
-  let (code, out) = with_retry("verify published CLI", () => {
-    output_in(".", "moonx", [
-      "moonrockz/mission-control-cli@\{version}",
-      "version",
-    ])
-  })
+  let (code, out) = with_retry_verify_cli_with(
+    "verify published CLI",
+    ms => @async.sleep(ms),
+    () => {
+      output_in(".", "moonx", [
+        "moonrockz/mission-control-cli@\{version}",
+        "version",
+      ])
+    },
+  )
   if code != 0 {
     fail_with("the published CLI could not run: \{out.trim()}")
     return
@@ -595,4 +709,99 @@ async test "publish feature" {
     ]),
   )
   |> ignore
+}
+
+///|
+async test "verify-cli waits up to 10 minutes for prebuilt wasm asset" {
+  let sleeps : Array[Int32] = []
+  let mut calls = 0
+  let (code, out) = with_retry_verify_cli_with(
+    "verify",
+    ms => sleeps.push(ms),
+    () => {
+      calls += 1
+      (255, "Error: Prebuilt wasm asset does not exist")
+    },
+  )
+  @expect.expect_all(s => {
+    s.expect(code).to_equal(255)
+    s.expect(out).to_equal("Error: Prebuilt wasm asset does not exist")
+    s.expect(calls).to_equal(21)
+    s.expect(sleeps.length()).to_equal(20)
+    s
+    .expect(sleeps.iter().fold(init=0, (acc, ms) => acc + ms))
+    .to_equal(600_000)
+    s.expect(sleeps.iter().all(ms => ms == 30_000)).to_equal(true)
+  })
+}
+
+///|
+async test "verify-cli stops as soon as prebuilt wasm asset becomes available" {
+  let sleeps : Array[Int32] = []
+  let mut calls = 0
+  let (code, out) = with_retry_verify_cli_with(
+    "verify",
+    ms => sleeps.push(ms),
+    () => {
+      calls += 1
+      if calls < 6 {
+        (255, "Error: Prebuilt wasm asset does not exist")
+      } else {
+        (0, "mission-control 0.15.0\n")
+      }
+    },
+  )
+  @expect.expect_all(s => {
+    s.expect(code).to_equal(0)
+    s.expect(out).to_equal("mission-control 0.15.0\n")
+    s.expect(calls).to_equal(6)
+    s.expect(sleeps).to_equal([30_000, 30_000, 30_000, 30_000, 30_000])
+  })
+}
+
+///|
+async test "verify-cli keeps short retry schedule for other transient errors" {
+  let sleeps : Array[Int32] = []
+  let mut calls = 0
+  let (code, out) = with_retry_verify_cli_with(
+    "verify",
+    ms => sleeps.push(ms),
+    () => {
+      calls += 1
+      (1, "HTTP 503 Service Unavailable")
+    },
+  )
+  @expect.expect_all(s => {
+    s.expect(code).to_equal(1)
+    s.expect(out).to_equal("HTTP 503 Service Unavailable")
+    s.expect(calls).to_equal(4)
+    s.expect(sleeps).to_equal([5_000, 20_000, 60_000])
+  })
+}
+
+///|
+async test "verify-cli stops immediately on non-transient and refused errors" {
+  for
+    sample in [
+      (1, "Check failed"),
+      (1, "HTTP 401 Unauthorized"),
+      (1, "HTTP 403 Prebuilt wasm asset does not exist"),
+    ] {
+    let sleeps : Array[Int32] = []
+    let mut calls = 0
+    let (code, out) = with_retry_verify_cli_with(
+      "verify",
+      ms => sleeps.push(ms),
+      () => {
+        calls += 1
+        sample
+      },
+    )
+    @expect.expect_all(s => {
+      s.expect(code).to_equal(sample.0)
+      s.expect(out).to_equal(sample.1)
+      s.expect(calls).to_equal(1)
+      s.expect(sleeps).to_equal([])
+    })
+  }
 }
