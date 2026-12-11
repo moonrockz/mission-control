@@ -29,7 +29,7 @@
 ## 6. End-to-End Verification and Live GitHub Trial
 
 - [x] 6.1 Run full local verification (`mise run lint`, `mise run validate`, `mise run test:scripts`) and confirm zero warnings or failures.
-- [ ] 6.2 Create the four repository labels (`ci:windows`, `ci:macos`, `ci:binaries`, `ci:full`) on GitHub and verify on the implementation pull request that: (a) an unlabeled push runs Linux-only and passes `ci-ok`, (b) adding `ci:macos` and clicking "Re-run all jobs" fetches live labels, reuses the Linux cache, runs one `macos-latest` job, and passes `ci-ok`, and (c) manual `workflow_dispatch` dry runs of `release.yml` and `release-tools.yml` (normal and with `skip_macos_smoke=true`) pass with peak simultaneous `macos-latest` demand equal to 1 and prove live `GITHUB_TOKEN` collaborator-permission lookup and `release-ok` / `release-tools-ok` gate behavior.
+- [x] 6.2 Create the four repository labels (`ci:windows`, `ci:macos`, `ci:binaries`, `ci:full`) on GitHub and verify on the implementation pull request that: (a) an unlabeled push runs Linux-only and passes `ci-ok`, (b) adding `ci:macos` and clicking "Re-run all jobs" fetches live labels, reuses the Linux cache, runs one `macos-latest` job, and passes `ci-ok`, and (c) manual `workflow_dispatch` dry runs of `release.yml` and `release-tools.yml` (normal and with `skip_macos_smoke=true`) pass with peak simultaneous `macos-latest` demand equal to 1 and prove live `GITHUB_TOKEN` collaborator-permission lookup and `release-ok` / `release-tools-ok` gate behavior.
 
 ## Workflow follow-up
 
