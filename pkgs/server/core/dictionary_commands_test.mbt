@@ -1175,6 +1175,47 @@ test "format says that a file is canonical exactly when it gives no new text" {
 }
 
 ///|
+test "format deduplicates repeated noncanonical targets while preserving order" {
+  let noncanonical_a =
+    #|# Comment on local.
+    #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+    #|@prefix local: <https://mission-control.local/dict/> .
+    #|
+    #|local:stage a skos:Concept ; skos:prefLabel "Stage"@en .
+    #|
+  let noncanonical_b =
+    #|# Comment on other.
+    #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+    #|@prefix local: <https://mission-control.local/dict/> .
+    #|
+    #|local:gate a skos:Concept ; skos:prefLabel "Gate"@en .
+    #|
+  let loaded = load_repo(
+    StrictTree([
+      (dict_file("local.ttl"), noncanonical_a),
+      (dict_file("other.ttl"), noncanonical_b),
+    ]),
+  )
+  let writes = @core.plan_dictionary_format(loaded, [
+    file_path("local.ttl"),
+    file_path("local.ttl"),
+    file_path("other.ttl"),
+    file_path("local.ttl"),
+  ])
+  assert_eq(writes.length(), 2)
+  assert_eq(
+    writes[0].file.workspace_path(),
+    ".mission-control/dictionary/local.ttl",
+  )
+  assert_eq(writes[0].change, Format(canonical=false))
+  assert_eq(
+    writes[1].file.workspace_path(),
+    ".mission-control/dictionary/other.ttl",
+  )
+  assert_eq(writes[1].change, Format(canonical=false))
+}
+
+///|
 test "format accepts a declaration that no statement uses and that has the name of a prefix of the dictionary" {
   // No statement uses `skos:`, so the canonical form has no such declaration.
   // The name is then free for the SKOS prefix of the dictionary.

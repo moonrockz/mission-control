@@ -260,6 +260,48 @@ Feature: Dictionary commands keep the dictionary files safe
       unchanged  .mission-control/dictionary/local.ttl
       """
 
+  Scenario: Format deduplicates repeated noncanonical file arguments
+    Given the dictionary file "local.ttl":
+      """
+      # Comment on local.
+      @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+      @prefix local: <https://mission-control.local/dict/> .
+
+      local:stage a skos:Concept ; skos:prefLabel "Stage"@en .
+      """
+    And the dictionary file "other.ttl":
+      """
+      # Comment on other.
+      @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+      @prefix local: <https://mission-control.local/dict/> .
+
+      local:gate a skos:Concept ; skos:prefLabel "Gate"@en .
+      """
+    When I run "mission-control dictionary format local.ttl local.ttl other.ttl local.ttl"
+    Then the exit code is 0
+    And standard output is:
+      """
+      formatted  .mission-control/dictionary/local.ttl
+      formatted  .mission-control/dictionary/other.ttl
+      """
+    And standard error is empty
+    And the dictionary file "local.ttl" is:
+      """
+      @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+      @prefix local: <https://mission-control.local/dict/> .
+
+      local:stage a skos:Concept ;
+          skos:prefLabel "Stage"@en .
+      """
+    And the dictionary file "other.ttl" is:
+      """
+      @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+      @prefix local: <https://mission-control.local/dict/> .
+
+      local:gate a skos:Concept ;
+          skos:prefLabel "Gate"@en .
+      """
+
   Scenario: Format with --check names a file that is not in the canonical form and writes no file
     Given the dictionary file "artifact-kinds.ttl":
       """

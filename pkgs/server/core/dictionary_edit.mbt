@@ -973,11 +973,16 @@ pub fn plan_dictionary_format(
       targets.push((file, entry))
     }
   } else {
+    let seen : Set[String] = Set([])
     for file in files {
       guard loaded_file(loaded, file) is Some(entry) else {
         raise NoSuchFile(file.workspace_path())
       }
-      targets.push((file, entry))
+      let path = file.workspace_path()
+      if !seen.contains(path) {
+        seen.insert(path)
+        targets.push((file, entry))
+      }
     }
   }
   let writes : Array[DictionaryWrite] = []
