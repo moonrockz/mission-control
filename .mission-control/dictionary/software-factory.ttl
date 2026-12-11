@@ -25,7 +25,7 @@ factory:delivery-checkpoint a skos:Concept ;
     skos:prefLabel "Delivery checkpoint"@en .
 
 factory:delivery-flow a skos:Concept ;
-    skos:definition "A set of rules that take a change from its requirements to the target branch."@en ;
+    skos:definition "A set of rules that guide a piece of work from a branch to its result: code on the target branch, or for a spike a written finding."@en ;
     skos:inScheme factory:scheme ;
     skos:prefLabel "Delivery flow"@en .
 
