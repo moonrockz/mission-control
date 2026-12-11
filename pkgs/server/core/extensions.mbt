@@ -44,11 +44,11 @@ pub fn extension_absent_file_reason(file : String) -> String {
 }
 
 ///|
-/// The reason of a refused file, from the check of a rule pack file.
+/// The reason of a refused file, from the check of a rule pack file. Omits the
+/// host project root path so server replies never leak absolute host paths.
 pub fn extension_refused_file_reason(error : @packs.PolicyFileError) -> String {
   match error {
-    OutsideRoot(path~, root~) =>
-      "the file `\{path}` is outside the project folder `\{root}`"
+    OutsideRoot(path~, ..) => "the file `\{path}` is outside the project folder"
     NotRegularFile(path~, kind=Directory) =>
       "the path `\{path}` is a folder, not a regular file"
     NotRegularFile(path~, kind=SymLink) =>
@@ -56,6 +56,19 @@ pub fn extension_refused_file_reason(error : @packs.PolicyFileError) -> String {
     NotRegularFile(path~, ..) => "the path `\{path}` is not a regular file"
     TooLarge(path~, size~, limit~) =>
       "the file `\{path}` has \{size} bytes, and the limit is \{limit} bytes"
+  }
+}
+
+///|
+/// Server-safe refusal reason for a policy or fixture file check that never
+/// embeds the absolute host workspace root path.
+pub fn server_policy_file_error_reason(
+  error : @packs.PolicyFileError,
+) -> String {
+  match error {
+    OutsideRoot(path~, ..) =>
+      "refused policy file `\{path}`: real path escapes the workspace root"
+    other => other.message()
   }
 }
 

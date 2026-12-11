@@ -211,7 +211,9 @@ async fn inspect_policy_file_checked(
     PathMissing => return InspectMissing
     PathOutsideRoot =>
       return InspectRefused(
-        @packs.PolicyFileError::OutsideRoot(path=display_path, root=root_str).message(),
+        @core.server_policy_file_error_reason(
+          @packs.PolicyFileError::OutsideRoot(path=display_path, root=root_str),
+        ),
       )
     PathError(msg) =>
       return InspectRefused("cannot inspect `\{display_path}`: \{msg}")
@@ -256,7 +258,7 @@ async fn inspect_policy_file_checked(
     ) {
     Err(@packs.PolicyFileError::TooLarge(size=sz, ..)) =>
       InspectTooLarge(size=sz)
-    Err(err) => InspectRefused(err.message())
+    Err(err) => InspectRefused(@core.server_policy_file_error_reason(err))
     Ok(_) => InspectOk(real_path=real_str, size~)
   }
 }

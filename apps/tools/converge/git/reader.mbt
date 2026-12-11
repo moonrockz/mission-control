@@ -60,105 +60,6 @@ pub fn GitReader::GitReader(
 }
 
 ///|
-/// Looks up an environment variable in `env`. On Windows, variable names match
-/// without case; on POSIX, they match exactly.
-fn lookup_env_var(
-  platform : @types.Platform,
-  env : Map[String, String],
-  name : String,
-) -> String? {
-  if env.get(name) is Some(value) {
-    return Some(value)
-  }
-  if platform is Windows {
-    let target = name.to_upper()
-    for key, value in env {
-      if key.to_upper() == target {
-        return Some(value)
-      }
-    }
-  }
-  None
-}
-
-///|
-/// Strips one pair of surrounding double quotes from a Windows `PATH` entry.
-fn strip_windows_quotes(entry : String) -> String {
-  if entry.length() >= 2 && entry.has_prefix("\"") && entry.has_suffix("\"") {
-    entry[1:entry.length() - 1].to_owned()
-  } else {
-    entry
-  }
-}
-
-///|
-/// True when `dir` is an absolute directory path on `platform`: starting with
-/// `/` on POSIX, or with `<drive>:\`, `<drive>:/`, or `\\` on Windows.
-fn is_absolute_dir(platform : @types.Platform, dir : String) -> Bool {
-  guard !dir.is_empty() else { return false }
-  match platform {
-    Windows => {
-      if dir.has_prefix("\\\\") {
-        return true
-      }
-      if dir.length() >= 3 {
-        let drive = dir[0].to_int()
-        let is_alpha = (drive >= 'A'.to_int() && drive <= 'Z'.to_int()) ||
-          (drive >= 'a'.to_int() && drive <= 'z'.to_int())
-        if is_alpha && dir[1] == ':' && (dir[2] == '\\' || dir[2] == '/') {
-          return true
-        }
-      }
-      false
-    }
-    _ => dir.has_prefix("/")
-  }
-}
-
-///|
-/// The absolute directories listed in `PATH` of `env` for `platform`, skipping
-/// empty and relative entries so the working directory is never searched.
-fn path_dirs(
-  platform : @types.Platform,
-  env : Map[String, String],
-) -> Array[String] {
-  guard lookup_env_var(platform, env, "PATH") is Some(raw) else { return [] }
-  let sep = if platform is Windows { ";" } else { ":" }
-  let dirs = []
-  for part in raw.split(sep) {
-    let raw_dir = part.to_owned()
-    let dir = if platform is Windows {
-      strip_windows_quotes(raw_dir)
-    } else {
-      raw_dir
-    }
-    if !dir.is_empty() && is_absolute_dir(platform, dir) {
-      dirs.push(dir)
-    }
-  }
-  dirs
-}
-
-///|
-/// Joins an absolute directory path and one filename using the separator of
-/// `platform`, without duplicating a trailing separator.
-fn join_dir_entry(
-  platform : @types.Platform,
-  dir : String,
-  name : String,
-) -> String {
-  match platform {
-    Windows =>
-      if dir.has_suffix("\\") || dir.has_suffix("/") {
-        dir + name
-      } else {
-        dir + "\\" + name
-      }
-    _ => if dir.has_suffix("/") { dir + name } else { dir + "/" + name }
-  }
-}
-
-///|
 /// Resolves `git` from absolute `PATH` directories in `env` on `platform`
 /// using `is_executable`. On Windows, only `git.exe` is accepted (never `.cmd`
 /// or `.bat`, which `moonbitlang/async` cannot spawn directly and which would
@@ -169,15 +70,13 @@ async fn resolve_git(
   env : Map[String, String],
   is_executable : async (String) -> Bool noraise,
 ) -> String raise ConvergeReadError {
-  let dirs = path_dirs(platform, env)
-  let name = if platform is Windows { "git.exe" } else { "git" }
-  for dir in dirs {
-    let candidate = join_dir_entry(platform, dir, name)
-    if is_executable(candidate) {
-      return candidate
-    }
+  let program = @host.ProgramName("git") catch {
+    err => raise GitNotStarted(err.message())
   }
-  raise GitNotStarted("git was not found on PATH")
+  match @host.resolve_executable_with(platform, env, program, is_executable) {
+    Some(found) => found.text()
+    None => raise GitNotStarted("git was not found on PATH")
+  }
 }
 
 ///|
@@ -187,12 +86,7 @@ async fn is_git_executable(
   platform : @types.Platform,
   path : String,
 ) -> Bool noraise {
-  let kind = @fs.kind(path, follow_symlink=true) catch { _ => return false }
-  guard kind is Regular else { return false }
-  match platform {
-    Windows => true
-    _ => @fs.can_execute(path) catch { _ => false }
-  }
+  @host.is_executable_file(platform, path)
 }
 
 ///|

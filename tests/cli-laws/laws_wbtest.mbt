@@ -499,11 +499,6 @@ fn RecordCase::delivery_run(self : RecordCase) -> @output.Record {
 
 ///|
 fn RecordCase::product_record(self : RecordCase) -> @output.Record {
-  let kind : @output.ProductRecordKind = match self.pick(1, 3) {
-    0 => Product
-    1 => Suite
-    _ => Component
-  }
   let charter : @app.CharterStatus = match self.pick(2, 3) {
     0 => Missing
     1 =>
@@ -528,107 +523,158 @@ fn RecordCase::product_record(self : RecordCase) -> @output.Record {
         what_it_does_not_do: None,
       })
   }
-  Product({
-    project: self.project_id(8),
-    workspace: self.workspace_id(9),
-    kind,
-    title: self.text(10),
-    description: self.text(11),
-    bundle_label: "kb/demo",
-    document_path: "/product.md",
-    version: self.text_opt(12),
-    versioning_strategy: if self.pick(13, 2) == 0 {
-      None
-    } else {
-      Some("semver")
-    },
-    lifecycle: if self.pick(14, 2) == 0 {
-      None
-    } else {
-      Some("active")
-    },
-    owner: self.text_opt(15),
-    suite: if self.pick(16, 2) == 0 {
-      None
-    } else {
-      Some({
-        title: self.text(17),
+  let project = self.project_id(8)
+  let workspace = self.workspace_id(9)
+  let title = self.text(10)
+  let description = self.text(11)
+  let version = self.text_opt(12)
+  let versioning_strategy = if self.pick(13, 2) == 0 {
+    None
+  } else {
+    Some("semver")
+  }
+  let lifecycle = if self.pick(14, 2) == 0 { None } else { Some("active") }
+  let owner = self.text_opt(15)
+  let attributes : ReadOnlyArray[@app.ResourceAttribute] = if self.pick(20, 2) ==
+    0 {
+    []
+  } else {
+    [{ key: "x-tier", value: self.text(21), }]
+  }
+  let requirements : ReadOnlyArray[@app.ProductRequirementDoc] = if self.pick(
+      22, 2,
+    ) ==
+    0 {
+    []
+  } else {
+    [
+      {
+        title: self.text(23),
         bundle_label: "kb/demo",
-        document_path: "/suite.md",
-      })
-    },
-    member_products: if self.pick(18, 2) == 0 {
-      []
-    } else {
-      [
-        {
-          title: self.text(19),
-          bundle_label: "kb/demo",
-          document_path: "/member.md",
+        document_path: "/reqs/v1.md",
+        version: self.text_opt(24),
+        date: Some("2026-12-09"),
+        status: self.text_opt(25),
+      },
+    ]
+  }
+  let connections : ReadOnlyArray[@app.ResourceConnection] = if self.pick(26, 2) ==
+    0 {
+    []
+  } else {
+    [
+      {
+        target_title: self.text(27),
+        target_bundle: "kb/demo",
+        target_path: "/other.md",
+        target_kind: match self.pick(28, 3) {
+          0 => Product
+          1 => Component
+          _ => Unresolved
         },
-      ]
-    },
-    attributes: if self.pick(20, 2) == 0 {
-      []
-    } else {
-      [{ key: "x-tier", value: self.text(21), }]
-    },
-    charter,
-    requirements: if self.pick(22, 2) == 0 {
-      []
-    } else {
-      [
-        {
-          title: self.text(23),
+        relation: "calls",
+        protocol: self.text_opt(29),
+        description: self.text_opt(30),
+      },
+    ]
+  }
+  let problem_count = @output.Count::of_length(Array::make(self.pick(38, 5), 0))
+  match self.pick(1, 3) {
+    2 =>
+      Product(
+        @output.ProductRecord::standalone_component(
+          project~,
+          workspace~,
+          title~,
+          description~,
+          bundle_label="kb/demo",
+          document_path="/component.md",
+          version~,
+          versioning_strategy~,
+          lifecycle~,
+          owner~,
+          attributes~,
+          charter~,
+          requirements~,
+          connections~,
+          problem_count~,
+        ),
+      )
+    pick => {
+      let declared_kind : @app.ProductKind = if pick == 0 {
+        Product
+      } else {
+        Suite
+      }
+      let suite : @app.ProductRef? = if self.pick(16, 2) == 0 {
+        None
+      } else {
+        Some({
+          title: self.text(17),
           bundle_label: "kb/demo",
-          document_path: "/reqs/v1.md",
-          version: self.text_opt(24),
-          date: Some("2026-12-09"),
-          status: self.text_opt(25),
-        },
-      ]
-    },
-    connections: if self.pick(26, 2) == 0 {
-      []
-    } else {
-      [
-        {
-          target_title: self.text(27),
-          target_bundle: "kb/demo",
-          target_path: "/other.md",
-          target_kind: match self.pick(28, 3) {
-            0 => Product
-            1 => Component
-            _ => Unresolved
+          document_path: "/suite.md",
+        })
+      }
+      let member_products : ReadOnlyArray[@app.ProductRef] = if self.pick(18, 2) ==
+        0 {
+        []
+      } else {
+        [
+          {
+            title: self.text(19),
+            bundle_label: "kb/demo",
+            document_path: "/member.md",
           },
-          relation: "calls",
-          protocol: self.text_opt(29),
-          description: self.text_opt(30),
-        },
-      ]
-    },
-    components: if self.pick(31, 2) == 0 {
-      []
-    } else {
-      [
-        {
-          title: self.text(32),
-          description: self.text(33),
-          bundle_label: "kb/demo",
-          document_path: "/comp.md",
-          kind: self.text_opt(34),
-          version: self.text_opt(35),
-          versioning_strategy: None,
-          lifecycle: Some("active"),
-          owner: self.text_opt(36),
-          problem_count: @output.Count::of_length(
-            Array::make(self.pick(37, 5), 0),
-          ),
-        },
-      ]
-    },
-    problem_count: @output.Count::of_length(Array::make(self.pick(38, 5), 0)),
-  })
+        ]
+      }
+      let components : ReadOnlyArray[@output.ProductComponentSummary] = if self.pick(
+          31, 2,
+        ) ==
+        0 {
+        []
+      } else {
+        [
+          {
+            title: self.text(32),
+            description: self.text(33),
+            bundle_label: "kb/demo",
+            document_path: "/comp.md",
+            kind: self.text_opt(34),
+            version: self.text_opt(35),
+            versioning_strategy: None,
+            lifecycle: Some("active"),
+            owner: self.text_opt(36),
+            problem_count: @output.Count::of_length(
+              Array::make(self.pick(37, 5), 0),
+            ),
+          },
+        ]
+      }
+      Product(
+        @output.ProductRecord::declared(
+          project~,
+          workspace~,
+          kind=declared_kind,
+          title~,
+          description~,
+          bundle_label="kb/demo",
+          document_path="/product.md",
+          version~,
+          versioning_strategy~,
+          lifecycle~,
+          owner~,
+          suite~,
+          member_products~,
+          attributes~,
+          charter~,
+          requirements~,
+          connections~,
+          components~,
+          problem_count~,
+        ),
+      )
+    }
+  }
 }
 
 ///|

@@ -288,9 +288,28 @@ async fn refuses_file(
   arrange(folder, outside)
   let outcome = use_team_notes(folder, limit~)
   let problem = outcome.one_problem()
+  let real_folder = @fs.realpath(folder) catch { _ => folder }
+  let real_outside = @fs.realpath(outside) catch { _ => outside }
   assert_true(problem.contains(text), msg="\{name}: \{problem}")
-  // The problem names the path of the declaration.
+  // The problem names the path of the declaration and never leaks host paths.
   assert_true(problem.contains("`\{file}`"), msg="\{name}: \{problem}")
+  assert_false(problem.contains(base), msg="\{name} leaked base: \{problem}")
+  assert_false(
+    problem.contains(folder),
+    msg="\{name} leaked folder: \{problem}",
+  )
+  assert_false(
+    problem.contains(real_folder),
+    msg="\{name} leaked real_folder: \{problem}",
+  )
+  assert_false(
+    problem.contains(outside),
+    msg="\{name} leaked outside: \{problem}",
+  )
+  assert_false(
+    problem.contains(real_outside),
+    msg="\{name} leaked real_outside: \{problem}",
+  )
   assert_eq(outcome.reads, [], msg=name)
   assert_eq(outcome.host.modules.length(), 0, msg=name)
 }
@@ -470,5 +489,37 @@ async test "the rule plan of the policy root has no scope, and the rule plan of 
     assert_eq(scopes(loaded.with_dictionary(dictionary)), [
       ("notes", Some(["notes"])),
     ])
+  })
+}
+
+///|
+async test "reason_of strips host paths from OS errors and non-OS errors" {
+  with_folder("mc-reason-no-leak-", async fn(base) {
+    let missing = below(base, "secret-sub/missing-extension.wasm")
+    let os_reason : String? = try {
+      let f = @fs.open(missing, mode=ReadOnly)
+      f.close()
+      None
+    } catch {
+      err => Some(reason_of(err))
+    }
+    guard os_reason is Some(text) else {
+      fail("expected opening missing file to fail")
+    }
+    assert_false(text.is_empty())
+    assert_false(text.contains(base), msg="OSError leaked host path: \{text}")
+    assert_false(
+      text.contains("secret-sub"),
+      msg="OSError leaked path segment: \{text}",
+    )
+    assert_false(
+      text.contains("missing-extension.wasm"),
+      msg="OSError leaked filename: \{text}",
+    )
+    let non_os : String = fail("cannot read \{missing}: internal details") catch {
+      err => reason_of(err)
+    }
+    assert_eq(non_os, "I/O error")
+    assert_false(non_os.contains(base))
   })
 }

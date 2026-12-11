@@ -124,10 +124,9 @@ async fn read_fixture_directory_bounded(
     PathOutsideRoot =>
       return Failed(
         path=fixture_name,
-        reason=@packs.PolicyFileError::OutsideRoot(
-          path=fixture_name,
-          root=root_str,
-        ).message(),
+        reason=@core.server_policy_file_error_reason(
+          @packs.PolicyFileError::OutsideRoot(path=fixture_name, root=root_str),
+        ),
       )
     PathError(msg) =>
       return Failed(
@@ -210,10 +209,12 @@ async fn read_fixture_directory_bounded(
         PathOutsideRoot =>
           return Failed(
             path=entry_display,
-            reason=@packs.PolicyFileError::OutsideRoot(
-              path=entry_display,
-              root=root_str,
-            ).message(),
+            reason=@core.server_policy_file_error_reason(
+              @packs.PolicyFileError::OutsideRoot(
+                path=entry_display,
+                root=root_str,
+              ),
+            ),
           )
         PathError(msg) =>
           return Failed(

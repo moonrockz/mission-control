@@ -801,7 +801,7 @@ gives the reason. The server gives the same reason as a problem of the rule plan
 | the program has no extension host | Use a release binary of `mission-control` |
 | the file ... of a project declares it, and the user configuration does not have the permit `extensions.project = "allow"` | Give the permit in the user file or in the environment, or declare the extension in the user file |
 | the file ... has an absolute path, and the file of an extension that a project declares must be inside the project | Put the module into the project and use a relative path |
-| the file ... is outside the project folder ... | Put the module into the project. A link must not go out of the project |
+| the file ... is outside the project folder | Put the module into the project. A link must not go out of the project |
 | the file ... is absent | Build the module, or correct `file` |
 | the path ... is a folder, not a regular file | Correct `file` |
 | the file ... has ... bytes, and the limit is 67108864 bytes | Make the module smaller |
