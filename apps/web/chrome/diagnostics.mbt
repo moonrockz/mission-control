@@ -129,6 +129,7 @@ fn activity_monitor_panel(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
           class="mc-activity-fallback-link",
           href=url.as_str(),
           target=Blank,
+          escape=true,
           attrs=@html.Attrs::build()
             .rel("noopener noreferrer")
             .on_click(_ => emit(InstanceLaunchLinkDismissed)),

@@ -243,3 +243,47 @@ test "transcript renders non-fatal StaleConflict notice with rebase button" {
   assert_true(html.contains("data-apply-reply=\"stale-conflict\""))
   assert_true(html.contains("Rebase draft on latest file"))
 }
+
+///|
+test "composer renders grouped RulePackTarget picker with canonical new-file presets and inline path validation" {
+  let (m0, ws_id) = agents_view_model()
+  let ready_provider : @app.AgentProviderStatus = {
+    id: "claude",
+    display_name: "Claude",
+    availability: Available(version="2.0.0"),
+    declared_capabilities: {
+      allowed_mutations: [ReadOnly, WorkspaceWrite],
+      stream_granularity: TokenDeltas,
+      can_resume: true,
+      structured_output: true,
+    },
+    effective_allowed_mutations: [ReadOnly, WorkspaceWrite],
+    is_default: true,
+    is_preferred: true,
+  }
+  let (m1, _) = @state.step(m0, AgentProvidersLoaded([ready_provider]))
+  let (m2, _) = @state.step(
+    m1,
+    ActionChosen(
+      NewRulePackWithAgent(
+        workspace_id=ws_id.to_string(),
+        trigger_id=Some(@state.rules_new_pack_button_id),
+      ),
+    ),
+  )
+  let html = @agents.drawer(m2, dummy_emit()).render_to_string()
+  assert_true(html.contains("id=\"mc-agent-rule-target-select\""))
+  assert_true(html.contains("Create new rule file"))
+  assert_true(html.contains("rules/custom-rules.yaml"))
+  assert_true(html.contains("rules/custom-policy.rego"))
+  assert_true(html.contains("id=\"mc-agent-rule-target-path\""))
+  // Custom path empty -> renders inline prompt and disables Start session.
+  let (m3, _) = @state.step(
+    m2,
+    AgentComposerRuleTargetChoiceSelected(CustomRulePackPath),
+  )
+  let (m4, _) = @state.step(m3, AgentComposerPromptTyped("Author a rule"))
+  let custom_html = @agents.drawer(m4, dummy_emit()).render_to_string()
+  assert_true(custom_html.contains("mc-agent-field-error"))
+  assert_true(custom_html.contains("Enter a workspace-relative"))
+}

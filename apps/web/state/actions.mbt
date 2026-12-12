@@ -149,6 +149,8 @@ pub(all) enum Action {
     label~ : String,
     trigger_id~ : String?,
   )
+  /// Opens the AI Agent Sessions composer in `AuthorRegoRule` mode to create a new rule pack or Rego policy.
+  NewRulePackWithAgent(workspace_id~ : String, trigger_id~ : String?)
   /// Gives the primary sidebar this state.
   SetPrimarySidebar(PrimarySidebar)
   /// Gives the inner-left Navigation Pane this state.
@@ -208,6 +210,7 @@ pub(all) enum ActionId {
   EnlistFindingId(String, String, String, Int32)
   EnlistDictionaryId(String?)
   EnlistRulePackId(String)
+  NewRulePackWithAgentId
   PrimarySidebarId
   NavigationPaneId
   InspectorPaneId
@@ -271,6 +274,7 @@ pub fn Action::id(self : Action) -> ActionId {
       )
     EnlistDictionary(graph_id~, ..) => EnlistDictionaryId(graph_id)
     EnlistRulePack(pack_path~, ..) => EnlistRulePackId(pack_path)
+    NewRulePackWithAgent(..) => NewRulePackWithAgentId
     SetPrimarySidebar(_) => PrimarySidebarId
     ToggleNavigationPane(_) => NavigationPaneId
     ToggleInspectorPane(_) => InspectorPaneId
@@ -370,6 +374,7 @@ pub fn ActionId::key(self : ActionId) -> String {
       "agent-enlist-dict-\{sanitize_action_key(graph_id.unwrap_or("default"))}"
     EnlistRulePackId(pack_path) =>
       "agent-enlist-rule-\{sanitize_action_key(pack_path)}"
+    NewRulePackWithAgentId => "agent-new-rule-pack"
     PrimarySidebarId => "primary-sidebar"
     NavigationPaneId => "navigation-pane"
     InspectorPaneId => "inspector-pane"
@@ -437,6 +442,7 @@ fn look_same(
       | EnlistFinding(..)
       | EnlistDictionary(..)
       | EnlistRulePack(..)
+      | NewRulePackWithAgent(..)
       | SetPrimarySidebar(_)
       | ToggleNavigationPane(_)
       | ToggleInspectorPane(_)
@@ -541,6 +547,9 @@ pub fn actions(model : Model) -> ReadOnlyArray[Action] {
   if model.open_project() is Some(_) {
     commands.push(OpenAgentSessions)
     commands.push(EnlistAgent)
+    if model.active_agent_workspace_id() is Some(ws_id) {
+      commands.push(NewRulePackWithAgent(workspace_id=ws_id, trigger_id=None))
+    }
   }
   if model.window is Wide {
     commands.push(SetPrimarySidebar(model.primary_sidebar.other()))
@@ -608,7 +617,8 @@ pub fn Action::category(self : Action) -> ActionCategory? {
     | EnlistDocument(..)
     | EnlistFinding(..)
     | EnlistDictionary(..)
-    | EnlistRulePack(..) => Some(Agents)
+    | EnlistRulePack(..)
+    | NewRulePackWithAgent(..) => Some(Agents)
     StopApp => Some(App)
   }
 }
@@ -657,6 +667,7 @@ pub fn Action::title(self : Action) -> String {
     EnlistFinding(label~, ..) => "Enlist agent to resolve \{label}"
     EnlistDictionary(label~, ..) => "Enlist agent on \{label}"
     EnlistRulePack(label~, ..) => "Enlist agent on \{label}"
+    NewRulePackWithAgent(..) => "New rule pack with Agent"
     SetPrimarySidebar(Hidden) => "Hide primary sidebar"
     SetPrimarySidebar(Shown) => "Show primary sidebar"
     ToggleNavigationPane(NavigationHidden) => "Hide navigation pane"
@@ -731,6 +742,7 @@ pub fn Action::group(self : Action) -> ActionGroup {
     | EnlistFinding(..)
     | EnlistDictionary(..)
     | EnlistRulePack(..)
+    | NewRulePackWithAgent(..)
     | SetPrimarySidebar(_)
     | ToggleNavigationPane(_)
     | ToggleInspectorPane(_)
@@ -881,6 +893,8 @@ pub fn Action::search_words(self : Action) -> Array[String] {
     EnlistDictionary(..) => ["agents", "author", "dictionary", "skos", "rdf"]
     EnlistRulePack(pack_path~, ..) =>
       ["agents", "author", "rego", "rule", "pack", pack_path]
+    NewRulePackWithAgent(..) =>
+      ["agents", "author", "rego", "rule", "pack", "new", "create", "policy"]
     SetPrimarySidebar(_) =>
       [
         "view", "toggle", "hide", "show", "collapse", "expand", "panel", "side bar",
@@ -946,7 +960,11 @@ pub fn Action::enabled(self : Action, model : Model) -> Bool {
       model.connection is Connected && model.active_workspace_ref() is Some(_)
     OpenAgentSessions | ToggleAgentDrawer =>
       model.connection is Connected && model.open_project() is Some(_)
-    EnlistAgent | EnlistDocument(..) | EnlistFinding(..) | EnlistRulePack(..) =>
+    EnlistAgent
+    | EnlistDocument(..)
+    | EnlistFinding(..)
+    | EnlistRulePack(..)
+    | NewRulePackWithAgent(..) =>
       model.connection is Connected && model.active_workspace_ref() is Some(_)
     EnlistDictionary(graph_id~, ..) =>
       model.connection is Connected &&
@@ -1009,6 +1027,7 @@ pub fn Action::tool_id(self : Action) -> String? {
     | EnlistFinding(..)
     | EnlistDictionary(..)
     | EnlistRulePack(..)
+    | NewRulePackWithAgent(..)
     | SetPrimarySidebar(_)
     | ToggleNavigationPane(_)
     | ToggleInspectorPane(_)
