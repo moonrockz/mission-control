@@ -889,6 +889,9 @@ pub struct RulePlansState {
   filter : RuleFilter
   tab : RuleTab
   focused_list : RulesListFocus
+  /// Pending `(policy_path, rule_name)` target from activating a problem row,
+  /// applied once the workspace rule plan is ready.
+  pending_target : (String?, String?)?
 }
 
 ///|
@@ -911,6 +914,7 @@ fn RulePlansState::initial() -> RulePlansState {
     filter: AnyRule,
     tab: RuleTab,
     focused_list: NoRulesListFocus,
+    pending_target: None,
   }
 }
 
@@ -1377,6 +1381,102 @@ fn Model::choose_rule_filter(
 }
 
 ///|
+fn policy_matches_path(policy : @app.WirePolicy, target_path : String) -> Bool {
+  if policy.name == target_path {
+    return true
+  }
+  if policy.files is Some(files) && files.contains(target_path) {
+    return true
+  }
+  match policy.file {
+    Some(TooLarge(path~, ..) | Unreadable(path~, ..)) => path == target_path
+    _ => false
+  }
+}
+
+///|
+/// Applies a problem-navigation target `(policy_path, rule_name)` against a
+/// loaded `WorkspaceRulePlan`, selecting the matching policy and/or rule and
+/// resetting the filter to `AnyRule` when the target rule would otherwise be
+/// hidden (design NAV-3).
+fn apply_rules_problem_target(
+  state : RulePlansState,
+  plan : @app.WorkspaceRulePlan,
+  policy_path : String?,
+  rule_name : String?,
+) -> (RulePlansState, Array[Effect]) {
+  let matched_policy : PolicyChoice? = match policy_path {
+    Some(path) => {
+      let by_path = plan.policies
+        .iter()
+        .find_first(p => policy_matches_path(p, path))
+      let chosen = match by_path {
+        Some(p) => Some(p)
+        None =>
+          if config_scope_for_subject(Configuration(path~)) is Some(_) {
+            plan.policies.iter().find_first(p => p.kind is Configuration)
+          } else {
+            None
+          }
+      }
+      match chosen {
+        Some(p) =>
+          match PolicyKey::of_wire(p.key) {
+            Some(pk) => Some(Policy(pk))
+            None => None
+          }
+        None => None
+      }
+    }
+    None => None
+  }
+  let mut next_policy = matched_policy.unwrap_or(state.policy)
+  let mut next_filter = state.filter
+  let mut next_rule = state.selected_rule
+  let effects : Array[Effect] = []
+  if rule_name is Some(rn) {
+    let preferred_key : String? = match next_policy {
+      Policy(pk) => Some(pk.as_str())
+      AllRules => None
+    }
+    let matched_rule = match preferred_key {
+      Some(pk) =>
+        match
+          plan.rules.iter().find_first(r => r.name == rn && r.policy == pk) {
+          Some(r) => Some(r)
+          None => {
+            next_policy = AllRules
+            plan.rules.iter().find_first(r => r.name == rn)
+          }
+        }
+      None => plan.rules.iter().find_first(r => r.name == rn)
+    }
+    if matched_rule is Some(rule) &&
+      SelectedRule::of_rule(rule) is Some(selected) {
+      if !next_filter.matches(rule) {
+        next_filter = AnyRule
+      }
+      next_rule = Some(selected)
+      effects.push(ShowElement(rules_rule_option_id(selected)))
+    }
+  }
+  let base : RulePlansState = {
+    ..state,
+    policy: next_policy,
+    filter: next_filter,
+    selected_rule: next_rule,
+    pending_target: None,
+  }
+  let (reconciled, _, _) = reconcile_selection_with_plan(
+    base,
+    plan,
+    base.policy,
+    base.filter,
+  )
+  ({ ..reconciled, pending_target: None, }, effects)
+}
+
+///|
 /// Handles an incoming `read_rule_plan` reply (Plan, TooLarge, Refused, or
 /// Undecodable) for `(workspace, scope, generation)` (UI-2, UI-3).
 fn Model::apply_rule_plan_reply(
@@ -1412,6 +1512,12 @@ fn Model::apply_rule_plan_reply(
   }
   match load {
     RulePlanReady(plan) => {
+      if stored.pending_target is Some((policy_path, rule_name)) {
+        let (targeted, target_effects) = apply_rules_problem_target(
+          stored, plan, policy_path, rule_name,
+        )
+        return ({ ..self, rule_plans: targeted, notice, }, target_effects)
+      }
       let (reconciled, policy_removed, item_removed) = reconcile_selection_with_plan(
         stored,
         plan,

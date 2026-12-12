@@ -643,6 +643,11 @@ pub struct Model {
   config_editor_version : Int32
   /// Inline save feedback for Settings -> Config Editor.
   config_file_save : ConfigFileSaveState
+  /// Pending `(scope, zero_based_line, request_id)` line jump for the config
+  /// editor triggered from `Problems` navigation (design NAV-2).
+  focused_config_line : (@app.ConfigFileScope, Int32, Int32)?
+  /// Monotonic counter for `focused_config_line` requests.
+  next_config_line_request : Int32
   /// Full-page Settings overlay state.
   settings : SettingsSurface
   /// Immutable Back/Forward shell navigation history.
@@ -846,6 +851,8 @@ pub fn Model::Model(
     config_editor_drafts: [],
     config_editor_version: 0,
     config_file_save: ConfigFileSaveIdle,
+    focused_config_line: None,
+    next_config_line_request: 0,
     settings: Closed,
     history: NavHistory(initial_target),
     start_address: AddressAwaited,
@@ -2902,6 +2909,15 @@ pub fn Model::active_workspace_ref(self : Model) -> @app.WorkspaceRef? {
 }
 
 ///|
+/// Returns the pending `(scope, zero_based_line, request_id)` line jump for the
+/// configuration code editor, if any (design NAV-2).
+pub fn Model::focused_config_line(
+  self : Model,
+) -> (@app.ConfigFileScope, Int32, Int32)? {
+  self.focused_config_line
+}
+
+///|
 /// Returns the loaded `ConfigFileEntry` for `scope`, if config files have loaded.
 pub fn Model::config_file_entry(
   self : Model,
@@ -3687,6 +3703,7 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
         config_editor_scope: scope,
         config_editor_version: self.config_editor_version + 1,
         config_file_save: ConfigFileSaveIdle,
+        focused_config_line: None,
         diagram_overlay: None,
         sidebar_hover: None,
         live_inspector: LiveInspectorClosed,
@@ -3756,10 +3773,14 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
             instance_action: NoInstanceAction,
           },
         }
-        // A list that is not current, or that the UI does not have, loads now.
+        // A list that is not current, or that the UI does not have, loads now,
+        // along with destination indexes (design NAV-1).
         match (shown.open_id(), shown.active_workspace_value()) {
-          (Some(project_id), Some(ws)) =>
-            shown.ensure_problems(project_id, ws.id)
+          (Some(project_id), Some(ws)) => {
+            let (m1, e1) = shown.ensure_problems(project_id, ws.id)
+            let (m2, e2) = m1.ensure_problem_destinations(project_id, ws.id)
+            (m2, [..e1, ..e2])
+          }
           _ => (shown, [])
         }
       } else {
@@ -5502,6 +5523,15 @@ fn step_alone(
       model.take_comment_write_failed(write, message)
     DocumentTextRead(key, reply) => {
       let scorecards = model.scorecards.retry_text_settled(key)
+      let effects : Array[Effect] = []
+      if model.scorecards.focused_source_line is Some((focused_key, line_index)) &&
+        focused_key == key &&
+        (
+          (model.perspective is Review && model.read_mode is Source) ||
+          (model.perspective is Knowledge && model.kb_read_mode is KbSource)
+        ) {
+        effects.push(ScrollToSourceLine(line_index))
+      }
       (
         {
           ..model,
@@ -5513,7 +5543,7 @@ fn step_alone(
           ),
           scorecards,
         },
-        [],
+        effects,
       )
     }
     DocumentTextFailed(key, message) =>
@@ -6976,6 +7006,7 @@ fn step_alone(
           main_surface: next_surface,
           config_editor_version: model.config_editor_version + 1,
           config_file_save: next_save,
+          focused_config_line: None,
         },
         [],
       )
@@ -6991,6 +7022,7 @@ fn step_alone(
         {
           ..model.with_config_draft(model.config_editor_scope, text),
           config_file_save: next_save,
+          focused_config_line: None,
         },
         [],
       )
@@ -7236,8 +7268,11 @@ fn step_alone(
       match tab {
         Problems =>
           match (next.open_id(), next.active_workspace_value()) {
-            (Some(project_id), Some(ws)) =>
-              next.ensure_problems(project_id, ws.id)
+            (Some(project_id), Some(ws)) => {
+              let (m1, e1) = next.ensure_problems(project_id, ws.id)
+              let (m2, e2) = m1.ensure_problem_destinations(project_id, ws.id)
+              (m2, [..e1, ..e2])
+            }
             _ => (next, [])
           }
         EventStream =>

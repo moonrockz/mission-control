@@ -202,6 +202,8 @@ priv struct ConfigEditorHost {
   mut read_only : Bool
   mut line_wrapping : Bool
   mut synced_version : Int32
+  mut synced_line_request : Int32
+  mut highlighted_line : Int32?
   mut syncing : Bool
 }
 
@@ -213,6 +215,8 @@ let config_editor_host : ConfigEditorHost = {
   read_only: false,
   line_wrapping: false,
   synced_version: -1,
+  synced_line_request: -1,
+  highlighted_line: None,
   syncing: false,
 }
 
@@ -224,7 +228,63 @@ fn detach_config_editor() -> Unit {
   config_editor_host.read_only = false
   config_editor_host.line_wrapping = false
   config_editor_host.synced_version = -1
+  config_editor_host.synced_line_request = -1
+  config_editor_host.highlighted_line = None
   config_editor_host.syncing = false
+}
+
+///|
+fn apply_config_editor_focused_line(
+  cm : @cm_core.Editor,
+  model : @state.Model,
+  scope : @app.ConfigFileScope,
+) -> Unit {
+  match model.focused_config_line() {
+    Some((target_scope, line_index, req_id)) if target_scope == scope &&
+      config_editor_host.synced_line_request != req_id => {
+      let count = cm.line_count()
+      if count > 0 {
+        if config_editor_host.highlighted_line is Some(prev) {
+          ignore(
+            cm.remove_line_class(
+              @cm_core.LineRef::Num(prev),
+              "background",
+              cls="mc-source-line-focused",
+            ),
+          )
+        }
+        let clamped = if line_index < 0 {
+          0
+        } else if line_index >= count {
+          count - 1
+        } else {
+          line_index
+        }
+        cm.set_cursor(@cm_core.Pos::new(clamped, 0))
+        ignore(
+          cm.add_line_class(
+            @cm_core.LineRef::Num(clamped),
+            "background",
+            "mc-source-line-focused",
+          ),
+        )
+        config_editor_host.synced_line_request = req_id
+        config_editor_host.highlighted_line = Some(clamped)
+      }
+    }
+    None =>
+      if config_editor_host.highlighted_line is Some(prev) {
+        ignore(
+          cm.remove_line_class(
+            @cm_core.LineRef::Num(prev),
+            "background",
+            cls="mc-source-line-focused",
+          ),
+        )
+        config_editor_host.highlighted_line = None
+      }
+    _ => ()
+  }
 }
 
 ///|
@@ -302,6 +362,7 @@ pub fn sync_config_editor(
     config_editor_host.read_only = desired_read_only
     config_editor_host.line_wrapping = desired_wrapping
     config_editor_host.synced_version = model.config_editor_version
+    apply_config_editor_focused_line(cm, model, scope)
     ignore(@cm_js.request_animation_frame(() => cm.refresh()))
     return
   }
@@ -327,6 +388,7 @@ pub fn sync_config_editor(
       config_editor_host.syncing = false
     }
   }
+  apply_config_editor_focused_line(cm, model, scope)
 }
 
 ///|

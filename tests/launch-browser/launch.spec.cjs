@@ -2185,6 +2185,12 @@ test("the Problems tab lists the problems of a workspace, and F8 and Shift+F8 go
   const fs = require("node:fs");
   const path = require("node:path");
   const repo = machine.gitRepo("problems-demo");
+  // Include an OKF bundle so stray markdown outside bundles is checked alongside OpenSpec.
+  fs.mkdirSync(path.join(repo, "kb"), { recursive: true });
+  fs.writeFileSync(
+    path.join(repo, "kb", "index.md"),
+    '---\nokf_version: "0.3"\n---\n# Knowledge Base\n',
+  );
   const changeDir = path.join(repo, "openspec", "changes", "add-status");
   const specPath = "openspec/changes/add-status/specs/status/spec.md";
   fs.mkdirSync(path.join(changeDir, "specs", "status"), { recursive: true });
@@ -2368,6 +2374,124 @@ test("the Problems tab shows workflow problems and opens the Plan State Machine 
   ).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText(/Workflow problems: 2 problems/)).toBeVisible();
   await expect(drawer).toBeVisible();
+});
+
+test("consumer OpenSpec-only workspaces emit no OKF noise and cold-cache problem clicks scroll to line", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("consumer-openspec-only");
+  // Hidden agent directory and root/subdir markdown files must not emit stray-markdown.
+  fs.mkdirSync(path.join(repo, ".claude"), { recursive: true });
+  fs.writeFileSync(path.join(repo, ".claude", "notes.md"), "# Agent Notes\n");
+  fs.mkdirSync(path.join(repo, "notes"), { recursive: true });
+  fs.writeFileSync(path.join(repo, "notes", "design.md"), "# Design Notes\n");
+  const specPath = "openspec/specs/events/spec.md";
+  fs.mkdirSync(path.join(repo, "openspec", "specs", "events"), { recursive: true });
+  const filler = Array.from({ length: 55 }, (_, i) => `Filler line ${i + 1} for scroll coverage.`);
+  const sentence = "Event bus SHALL publish events.";
+  fs.writeFileSync(
+    path.join(repo, ...specPath.split("/")),
+    [
+      "# Events Specification",
+      "",
+      "## Purpose",
+      "",
+      ...filler,
+      "",
+      "## Requirements",
+      "",
+      "### Requirement: Publish",
+      sentence,
+      "",
+      "#### Scenario: Basic",
+      "- **WHEN** an event arrives",
+      "- **THEN** it is published",
+      "",
+    ].join("\n"),
+  );
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("consumer-openspec-only");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "consumer-openspec-only");
+
+  // Switch away to Products before opening Problems to test cross-strip navigation on a cold text cache.
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await nav.getByRole("button", { name: "Products" }).click();
+
+  const trigger = page.locator("#mc-problems-trigger");
+  await expect(trigger).toHaveAccessibleName(/^Problems: 0 errors, 1 warning$/);
+  await trigger.click();
+
+  const drawer = page.getByRole("region", { name: "Bottom panel" });
+  const tree = drawer.getByRole("tree", { name: "Problems of the workspace" });
+  await expect(tree.getByRole("treeitem", { name: /stray-markdown/ })).toHaveCount(0);
+  await expect(tree.getByRole("treeitem", { name: /concept-missing-description/ })).toHaveCount(0);
+
+  const earsRow = tree.getByRole("treeitem", { name: /^Warning: .*\(openspec-requirement-not-ears, line 64\)$/ });
+  await expect(earsRow).toBeVisible();
+  await earsRow.click();
+
+  await expect(page.getByRole("tab", { name: "Switch to Review" })).toHaveAttribute("aria-selected", "true");
+  const targetLine = page.locator('#mc-source-view [data-line="63"]');
+  await expect(targetLine).toHaveText(sentence);
+  await expect(targetLine).toBeInViewport();
+});
+
+test("configuration problems open the config code editor and F8 advances past them while Problems is open", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("problems-config-nav");
+  fs.writeFileSync(
+    path.join(repo, "mission-control.toml"),
+    "[workspace]\nnot valid toml ===\n",
+  );
+  const specPath = "openspec/specs/status/spec.md";
+  fs.mkdirSync(path.join(repo, "openspec", "specs", "status"), { recursive: true });
+  const sentence = "Status indicator SHALL show value.";
+  fs.writeFileSync(
+    path.join(repo, ...specPath.split("/")),
+    [
+      "# Status",
+      "",
+      "## Requirements",
+      "",
+      "### Requirement: Show",
+      sentence,
+      "",
+      "#### Scenario: Basic",
+      "- **WHEN** checked",
+      "- **THEN** shown",
+      "",
+    ].join("\n"),
+  );
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("problems-config-nav");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "problems-config-nav");
+
+  const trigger = page.locator("#mc-problems-trigger");
+  await expect(trigger).toHaveAccessibleName(/^Problems: [1-9]\d* errors?, [1-9]\d* warnings?$/);
+  await trigger.click();
+
+  const drawer = page.getByRole("region", { name: "Bottom panel" });
+  const tree = drawer.getByRole("tree", { name: "Problems of the workspace" });
+  const cfgRow = tree.getByRole("treeitem", { name: /^Error: / }).first();
+  await expect(cfgRow).toBeVisible();
+  await cfgRow.click();
+
+  // Config editor surface opens with CodeMirror showing mission-control.toml.
+  await expect(page.locator(".CodeMirror").first()).toBeVisible();
+  await expect(page.locator(".CodeMirror").first()).toContainText("not valid toml ===");
+
+  // F8 advances past the configuration problem while Problems is open.
+  await page.keyboard.press("F8");
+  await expect(tree.getByRole("treeitem", { name: /workflow-not-usable/ })).toHaveAttribute("aria-selected", "true");
+  // Next F8 advances to the OpenSpec warning in Review -> Source.
+  await page.keyboard.press("F8");
+  await expect(page.getByRole("tab", { name: "Switch to Review" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator('#mc-source-view [data-line="5"]')).toHaveText(sentence);
 });
 
 test("Git workspace lifecycle dialogs, primary sidebar hover popover, and quick-action overlay work end to end", async ({ page, machine }) => {

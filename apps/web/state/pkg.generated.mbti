@@ -68,6 +68,8 @@ pub fn concept_card(ConceptId) -> ConceptCard?
 
 pub fn concept_matches_filter(ConceptCard, NamedGraphFilter, String) -> Bool
 
+pub fn config_scope_for_subject(@app.WireFindingSubject) -> @app.ConfigFileScope?
+
 pub fn count_text(Int32, String) -> String
 
 pub fn default_concept_card() -> ConceptCard
@@ -1425,6 +1427,7 @@ pub struct DocumentDestinations {
 }
 pub fn DocumentDestinations::get(Self, String) -> ProblemDestination?
 pub fn DocumentDestinations::length(Self) -> Int32
+pub fn DocumentDestinations::product_get(Self, String) -> ProductsSelection?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DocumentTextLoad {
@@ -2075,6 +2078,8 @@ pub struct Model {
   config_editor_drafts : ReadOnlyArray[(@app.ConfigFileScope, String)]
   config_editor_version : Int32
   config_file_save : ConfigFileSaveState
+  focused_config_line : (@app.ConfigFileScope, Int32, Int32)?
+  next_config_line_request : Int32
   settings : SettingsSurface
   history : NavHistory
   start_address : StartAddress
@@ -2139,6 +2144,7 @@ pub fn Model::document_destinations(Self) -> DocumentDestinations
 pub fn Model::document_reading(Self, doc_key~ : String, doc_title~ : String, lines~ : ReadOnlyArray[String], has_frontmatter? : Bool) -> @ui.DocumentReading
 pub fn Model::document_text_load(Self, CommentDocKey) -> DocumentTextLoad?
 pub fn Model::equal(Self, Self) -> Bool
+pub fn Model::focused_config_line(Self) -> (@app.ConfigFileScope, Int32, Int32)?
 pub fn Model::focused_source_line(Self) -> Int32?
 pub fn Model::has_matching_problem(Self) -> Bool
 pub fn Model::has_perspectives(Self) -> Bool
@@ -2816,7 +2822,9 @@ pub(all) enum ProblemDestination {
   ChangeDocument(item_id~ : String, doc_index~ : Int32)
   SpecDocument(index~ : Int32)
   KnowledgeDocument(doc_id~ : String)
-  RulesView
+  ProductItem(selection~ : ProductsSelection)
+  ConfigEditorTarget(scope~ : @app.ConfigFileScope)
+  RulesView(policy_path~ : String?, rule_name~ : String?)
   WorkflowView
   NoDestination
 }
@@ -3453,6 +3461,7 @@ pub struct RulePlansState {
   filter : RuleFilter
   tab : RuleTab
   focused_list : RulesListFocus
+  pending_target : (String?, String?)?
 }
 pub fn RulePlansState::equal(Self, Self) -> Bool
 pub fn RulePlansState::invalidate_workspace(Self, @app.WorkspaceId) -> Self
