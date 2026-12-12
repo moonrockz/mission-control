@@ -110,6 +110,11 @@ factory:standard-flow a skos:Concept ;
     skos:inScheme factory:scheme ;
     skos:prefLabel "Standard flow"@en .
 
+factory:standards-bundle a skos:Concept ;
+    skos:definition "A versioned set of files that a publisher identifies by name and declares with its dependencies and exports for use in a consumer project."@en ;
+    skos:inScheme factory:scheme ;
+    skos:prefLabel "Standards bundle"@en .
+
 factory:worker a skos:Concept ;
     skos:definition "The agent or the person that owns one change of a campaign in its own worktree."@en ;
     skos:inScheme factory:scheme ;
