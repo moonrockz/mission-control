@@ -1182,18 +1182,20 @@ test "RulePlanRefused and RulePlanUndecodable preserve Policies navigation; bund
 ///|
 test "Rules view enables Enlist agent only for editable workspace rule packs and disables built-in, All rules, and gates" {
   let (model0, ws_id) = open_rules_live_model()
-  let (root_plan, design_plan, _, old_src, _) = example_rule_plans()
+  let (root_plan, design_plan, design_src, old_src, _) = example_rule_plans()
   let ws = @state.MockupWorkspace::seed()
   let m_root = @state.step(
       model0,
       RulePlanRead(ws_id, PolicyRoot, 1, Plan(root_plan)),
     ).0
-  // All rules -> disabled with zero AuthorRegoRule RPC.
+  // All rules -> Enlist agent disabled on All rules, while New rule pack is enabled!
   let all_html = @knowledge.view(m_root, ws, @cmd.Emit(_ => @cmd.none)).canvas.render_to_string()
   assert_true(all_html.contains("data-enlist-rule-disabled=\"readonly\""))
   assert_false(all_html.contains("data-enlist-rule-pack="))
+  assert_true(all_html.contains("data-new-rule-pack=\"true\""))
+  assert_true(all_html.contains("id=\"mc-new-rule-pack\""))
 
-  // Built-in rule set (`okf-v0.2`) -> disabled.
+  // Built-in rule set (`okf-v0.2`) -> Enlist disabled, New rule pack enabled.
   let m_builtin = @state.step(
       m_root,
       RulesPolicyChosen(Policy(try! @state.PolicyKey("root:okf-v0.2"))),
@@ -1214,8 +1216,9 @@ test "Rules view enables Enlist agent only for editable workspace rule packs and
   ).canvas.render_to_string()
   assert_true(builtin_html.contains("data-enlist-rule-disabled=\"readonly\""))
   assert_false(builtin_html.contains("data-enlist-rule-pack="))
+  assert_true(builtin_html.contains("data-new-rule-pack=\"true\""))
 
-  // Gate policy (`root:mc.gates`) -> disabled.
+  // Gate policy (`root:mc.gates`) -> Enlist disabled, New rule pack enabled.
   let m_gates = @state.step(
       m_root,
       RulesPolicyChosen(Policy(try! @state.PolicyKey("root:mc.gates"))),
@@ -1223,8 +1226,9 @@ test "Rules view enables Enlist agent only for editable workspace rule packs and
   let gates_html = @knowledge.view(m_gates, ws, @cmd.Emit(_ => @cmd.none)).canvas.render_to_string()
   assert_true(gates_html.contains("data-enlist-rule-disabled=\"readonly\""))
   assert_false(gates_html.contains("data-enlist-rule-pack="))
+  assert_true(gates_html.contains("data-new-rule-pack=\"true\""))
 
-  // Editable workspace rule pack (`root:rules/decisions.yaml`) -> enabled!
+  // Editable workspace rule pack (`root:rules/decisions.yaml`) -> both enabled!
   let m_pack = @state.step(
       m_root,
       RulesPolicyChosen(
@@ -1236,4 +1240,29 @@ test "Rules view enables Enlist agent only for editable workspace rule packs and
     pack_html.contains("data-enlist-rule-pack=\"rules/decisions.yaml\""),
   )
   assert_false(pack_html.contains("data-enlist-rule-disabled="))
+  assert_true(pack_html.contains("data-new-rule-pack=\"true\""))
+
+  // Nested bundle rule pack (`bundle:design:rules/team-design.yaml`) resolves
+  // against the `design` bundle folder (`design/rules/team-design.yaml`).
+  let m_bundle_pack = @state.step(
+      m_root,
+      RulesPolicyChosen(
+        Policy(try! @state.PolicyKey("bundle:design:rules/team-design.yaml")),
+      ),
+    ).0
+  let m_bundle_pack_ready = @state.step(
+      m_bundle_pack,
+      RulePlanRead(ws_id, Bundle(source=design_src), 1, Plan(design_plan)),
+    ).0
+  let bundle_pack_html = @knowledge.view(
+    m_bundle_pack_ready,
+    ws,
+    @cmd.Emit(_ => @cmd.none),
+  ).canvas.render_to_string()
+  assert_true(
+    bundle_pack_html.contains(
+      "data-enlist-rule-pack=\"design/rules/team-design.yaml\"",
+    ),
+  )
+  assert_false(bundle_pack_html.contains("data-enlist-rule-disabled="))
 }

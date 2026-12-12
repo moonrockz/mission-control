@@ -2299,6 +2299,7 @@ fn render_inline_nodes(
           @html.a(
             href~,
             target=Blank,
+            escape=true,
             class="mc-md-link",
             attrs=@html.Attrs::build().rel("noopener noreferrer"),
             link_label(label, pieces),

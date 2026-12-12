@@ -760,6 +760,29 @@ for validation and scoring in a live workspace.
   built-in product profile (whose facts keep built-in trust). The header states
   this directly and never claims that a bundle source cannot change a score.
 
+### Author or create rule packs with an agent
+
+Use **New rule pack** in the Rules header (or `Agents: New rule pack with Agent`
+in the command palette) to open the Agent Sessions composer in **Author Rego
+Rule** mode from **All rules**, built-in profiles, gates, or a workspace that
+has no custom rule packs yet. When an existing editable workspace `.yaml`,
+`.yml`, or `.rego` policy is selected, **Enlist agent** targets that file
+directly while built-in rule sets and gates remain read-only.
+
+In the Agent Sessions composer, selecting **Author Rego Rule** shows the
+**Target rule pack or Rego file** picker with up to two groups:
+
+- **Existing rule packs** (shown when editable workspace rule files exist):
+  Editable `.yaml`, `.yml`, and `.rego` files already present in the active
+  workspace.
+- **Create new rule file:** Canonical presets for a new YAML rule pack
+  (`rules/custom-rules.yaml`) or standalone Rego policy
+  (`rules/custom-policy.rego`), plus **Custom path…** to enter any
+  workspace-relative `.yaml`, `.yml`, or `.rego` path.
+
+The composer validates the relative target path inline before submission so a
+missing or invalid path never starts an invalid session.
+
 ### Narrow view
 
 When the main area is at most `48rem` wide, the policy list switches to a native

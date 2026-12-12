@@ -417,6 +417,7 @@ fn action_item(item : @state.ActionItem, emit : @cmd.Emit[Msg]) -> @html.Html {
         @html.a(
           href=pr.url,
           target=Blank,
+          escape=true,
           rel="noopener noreferrer",
           class="mc-today-open",
           attrs=@html.Attrs::build().aria_label("Open \{pr.number} on its host"),
