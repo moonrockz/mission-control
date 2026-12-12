@@ -187,6 +187,12 @@ pub fn AdapterId::openspec() -> AdapterId {
 }
 
 ///|
+/// Built-in canonical adapter identifier for Superpowers (`"superpowers"`).
+pub fn AdapterId::superpowers() -> AdapterId {
+  { value: "superpowers", }
+}
+
+///|
 /// Returns the underlying string representation.
 pub fn AdapterId::as_str(self : AdapterId) -> String {
   self.value

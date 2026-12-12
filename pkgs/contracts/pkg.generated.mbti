@@ -73,6 +73,8 @@ pub(all) enum Command {
   Workspace(WorkspaceCommand)
   Run(RunCommand)
   Product(ProductCommand)
+  Workflow(WorkflowCommand)
+  Intent(IntentCommand)
   Dictionary(DictionaryCommand)
   Agent(AgentCommand)
   Web
@@ -137,6 +139,17 @@ pub fn HelpTarget::not_equal(Self, Self) -> Bool
 pub fn HelpTarget::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum IntentCommand {
+  Status
+  Adopt
+  Materialize
+  Reconcile
+}
+pub fn IntentCommand::equal(Self, Self) -> Bool
+pub fn IntentCommand::not_equal(Self, Self) -> Bool
+pub fn IntentCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum KbCommand {
   Validate
   Rules(RulesCommand)
@@ -156,6 +169,8 @@ pub(all) enum Noun {
   Workspace
   Run
   Product
+  Workflow
+  Intent
   Dictionary
   Agent
 }
@@ -216,6 +231,11 @@ pub fn RulesCommand::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum RunCommand {
   List
+  Start
+  Advance
+  RecordStep
+  Show
+  Audit
 }
 pub fn RunCommand::equal(Self, Self) -> Bool
 pub fn RunCommand::not_equal(Self, Self) -> Bool
@@ -245,6 +265,17 @@ pub fn Version::to_string(Self) -> String
 pub impl Show for Version
 pub impl @json.FromJson for Version
 pub impl @json.ToJson for Version
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkflowCommand {
+  List
+  Show
+  Validate
+  Effective
+}
+pub fn WorkflowCommand::equal(Self, Self) -> Bool
+pub fn WorkflowCommand::not_equal(Self, Self) -> Bool
+pub fn WorkflowCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkspaceCommand {

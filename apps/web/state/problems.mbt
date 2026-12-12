@@ -143,6 +143,10 @@ pub fn problem_source_label(source : @app.WireProblemSource) -> String {
         NotUsable => "workflow-not-usable"
         PolicyNotApplied => "workflow-policy-not-applied"
         PackInvalid => "workflow-pack-invalid"
+        NestedWorkflowUnknown => "workflow-nested-unknown"
+        NestedWorkflowCycle => "workflow-nested-cycle"
+        NestedWorkflowLimitExceeded => "workflow-nested-limit-exceeded"
+        Unknown(_) => "workflow-problem-unknown"
       }
   }
 }

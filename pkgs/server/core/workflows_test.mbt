@@ -1850,3 +1850,230 @@ test "CR-1: WorkspaceWorkflow::of_files and accepts_preset ignore policy_packs w
   ])
   assert_false(files.accepts_preset("org-flow"))
 }
+
+///|
+test "WIRE-1: list, show, validate, and inspect_effective_workflow cover built-ins and nesting" {
+  let ws = flows_workspace()
+  let nested_pack =
+    #|workflow: custom-product
+    #|title: Custom Product
+    #|extends: product-lifecycle-v1
+    #|stages:
+    #|  - id: deliver
+    #|    roles:
+    #|      - release-manager
+    #|tests:
+    #|  - name: deliver-requires-specs
+    #|    stage: deliver
+    #|    facts:
+    #|      - kind: requirements-specification
+    #|    expect:
+    #|      requires:
+    #|        requirements-specification: present
+    #|        task-list: missing
+    #|
+  let files = workflow_files(
+    settings="[workflow]\npreset = \"custom-product\"\n",
+    workspace_packs=[
+      PackText(
+        path=".mission-control/workflows/custom-product.yaml",
+        text=nested_pack,
+      ),
+    ],
+  )
+  guard @core.list_workspace_workflows(ws, files)
+    is Ready(active_workflow~, packs~, ..) else {
+    fail("expected Ready from list_workspace_workflows")
+  }
+  assert_eq(active_workflow.to_string(), "custom-product")
+  assert_true(packs.length() >= 6)
+  guard packs
+    .iter()
+    .find_first(p => p.name.to_string() == "product-lifecycle-v1")
+    is Some(pl_summary) else {
+    fail("expected product-lifecycle-v1 in list")
+  }
+  assert_eq(pl_summary.kind, Definition)
+  assert_eq(pl_summary.stage_count, 6)
+  assert_eq(pl_summary.nested_count, 4)
+  assert_false(pl_summary.active)
+  guard packs.iter().find_first(p => p.name.to_string() == "custom-product")
+    is Some(custom_summary) else {
+    fail("expected custom-product in list")
+  }
+  assert_true(custom_summary.active)
+  assert_eq(custom_summary.kind, ChangePack)
+  // Show built-in `product-lifecycle-v1`
+  guard @core.show_workspace_workflow(
+      ws,
+      @app.WireWorkflowName::WireWorkflowName("product-lifecycle-v1"),
+      files,
+    )
+    is Ready(pack~, ..) else {
+    fail("expected Ready for product-lifecycle-v1")
+  }
+  assert_eq(pack.stages.length(), 6)
+  assert_true(
+    pack.transitions
+    .iter()
+    .any(t => {
+      t.from.to_string() == "refine" &&
+      t.to.to_string() == "deliver" &&
+      t.gate.map(g => g.to_string()) == Some("ready")
+    }),
+  )
+  // Show unknown returns NotFound
+  guard @core.show_workspace_workflow(
+      ws,
+      @app.WireWorkflowName::WireWorkflowName("no-such-flow"),
+      files,
+    )
+    is NotFound(name~, ..) else {
+    fail("expected NotFound for no-such-flow")
+  }
+  assert_eq(name.to_string(), "no-such-flow")
+  // Validate clean workspace
+  guard @core.validate_workspace_workflows(ws, files)
+    is Ready(packs_checked~, findings~, ..) else {
+    fail("expected Ready from validate_workspace_workflows")
+  }
+  assert_eq(packs_checked, 1)
+  assert_eq(findings.length(), 0)
+  // Inspect effective with explicit preset override
+  guard @core.inspect_workspace_effective_workflow(
+      ws,
+      Some(@app.WireWorkflowName::WireWorkflowName("product-lifecycle-v1")),
+      files,
+    )
+    is Ready(workflow~, applied~, ..) else {
+    fail("expected Ready from inspect_workspace_effective_workflow")
+  }
+  assert_eq(workflow.name.to_string(), "product-lifecycle-v1")
+  assert_eq(workflow.children.length(), 4)
+  assert_eq(applied.length(), 1)
+  assert_eq(applied[0].name.to_string(), "product-lifecycle-v1")
+}
+
+///|
+test "WIRE-1: validate_workspace_workflows reports cycles and failing embedded tests" {
+  let ws = flows_workspace()
+  let cycle_a =
+    #|workflow: cycle-a
+    #|title: Cycle A
+    #|initial: run
+    #|stages:
+    #|  - id: run
+    #|    label: Run
+    #|    workflows: [cycle-b]
+    #|
+  let cycle_b =
+    #|workflow: cycle-b
+    #|title: Cycle B
+    #|initial: run
+    #|stages:
+    #|  - id: run
+    #|    label: Run
+    #|    requires:
+    #|      - kind: proposal
+    #|    workflows: [cycle-a]
+    #|tests:
+    #|  - name: bad-assertion
+    #|    stage: run
+    #|    expect:
+    #|      requires:
+    #|        proposal: present
+    #|
+  let files = workflow_files(settings="[workflow]\npreset = \"cycle-a\"\n", workspace_packs=[
+    PackText(path=".mission-control/workflows/a.yaml", text=cycle_a),
+    PackText(path=".mission-control/workflows/b.yaml", text=cycle_b),
+  ])
+  guard @core.validate_workspace_workflows(ws, files) is Ready(findings~, ..) else {
+    fail("expected Ready validation reply")
+  }
+  assert_true(findings.iter().any(f => f.code == "workflow-nested-cycle"))
+  assert_true(findings.iter().any(f => f.code == "workflow-test-failed"))
+}
+
+///|
+test "WIRE-2: workflow_problem_severity classifies nested errors and Unknown warning" {
+  let ws = flows_workspace()
+  let codes : Array[(@app.WireWorkflowProblemCode, @app.WireFindingSeverity)] = [
+    (NestedWorkflowUnknown, Error),
+    (NestedWorkflowCycle, Error),
+    (NestedWorkflowLimitExceeded, Error),
+    (Unknown("FutureCode"), Warning),
+  ]
+  for pair in codes {
+    let (code, expected) = pair
+    let reply = @core.problems_of(
+      workspace=ws,
+      inputs=@core.ProblemInputs(workflow_problems=[
+        { code, message: "msg", source: None, },
+      ]),
+    )
+    assert_eq(reply.problems.length(), 1)
+    assert_eq(reply.problems[0].severity, expected)
+  }
+}
+
+///|
+test "WIRE-1: show_workspace_workflow preserves change-pack optional step flags and removals" {
+  let ws = flows_workspace()
+  let change_yaml =
+    #|workflow: team-tweak
+    #|title: Team Tweak
+    #|extends: product-lifecycle-v1
+    #|stages:
+    #|  - id: refine
+    #|    remove-roles: [product-owner]
+    #|    steps:
+    #|      - id: adversarial-review
+    #|        roles: [security-reviewer]
+    #|      - id: draft-proposal
+    #|        enabled: false
+    #|        overridable: true
+    #|  - id: deliver
+    #|    remove-workflows: [lid-v1]
+    #|
+  let files = workflow_files(workspace_packs=[
+    PackText(
+      path=".mission-control/workflows/team-tweak.yaml",
+      text=change_yaml,
+    ),
+  ])
+  guard @core.show_workspace_workflow(
+      ws,
+      @app.WireWorkflowName::WireWorkflowName("team-tweak"),
+      files,
+    )
+    is Ready(pack~, ..) else {
+    fail("expected Ready for team-tweak")
+  }
+  assert_eq(pack.kind, ChangePack)
+  assert_eq(pack.stages.length(), 2)
+  let refine = pack.stages[0]
+  assert_eq(refine.remove_roles.map(r => r.label), ["Product owner"])
+  assert_eq(refine.stage_steps.length(), 2)
+  // Step 0 omitted label, enabled, overridable -> all None, NOT fabricated!
+  assert_eq(refine.stage_steps[0].id.to_string(), "adversarial-review")
+  assert_eq(refine.stage_steps[0].label, None)
+  assert_eq(refine.stage_steps[0].enabled, None)
+  assert_eq(refine.stage_steps[0].overridable, None)
+  guard refine.stage_steps[0].to_json() is Object(step0_obj) else {
+    fail("expected object for step 0")
+  }
+  assert_false(step0_obj.contains("enabled"))
+  assert_false(step0_obj.contains("overridable"))
+  assert_false(step0_obj.contains("label"))
+  // Step 1 explicitly set enabled: false and overridable: true.
+  assert_eq(refine.stage_steps[1].enabled, Some(false))
+  assert_eq(refine.stage_steps[1].overridable, Some(true))
+  // Deliver stage preserves remove-workflows.
+  let deliver = pack.stages[1]
+  assert_eq(deliver.remove_workflows.map(w => w.to_string()), ["lid-v1"])
+  // JSON round-trip preserves everything faithfully.
+  let decoded : @app.WireWorkflowPackDetail = @json.from_json(
+    @json.parse(pack.to_json().stringify()),
+  )
+  assert_eq(decoded, pack)
+}

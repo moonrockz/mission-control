@@ -545,3 +545,64 @@ async test "P2-3: workflow.use with more than 64 entries bounds reads and report
     },
   )
 }
+
+///|
+async test "WIRE-1: server workflow handlers list, show, validate, inspect, and handle unavailable" {
+  with_workspace_app(
+    "wf-shared-commands",
+    async fn(ws_dir) {
+      write_below(
+        ws_dir, ".mission-control/workflow.toml", "[workflow]\npreset = \"product-lifecycle-v1\"\n",
+      )
+      write_below(ws_dir, wf_team_file, wf_team_strict_pack)
+    },
+    async fn(app, ws_ref, _ws_dir) {
+      guard app.list_workflows(ws_ref) is Ready(active_workflow~, packs~, ..) else {
+        fail("expected Ready from list_workflows")
+      }
+      assert_eq(active_workflow.to_string(), "product-lifecycle-v1")
+      assert_true(packs.iter().any(p => p.name.to_string() == "team-strict"))
+      guard app.show_workflow({
+          workspace: ws_ref,
+          name: @app.WireWorkflowName::WireWorkflowName("product-lifecycle-v1"),
+        })
+        is Ready(pack~, ..) else {
+        fail("expected Ready from show_workflow")
+      }
+      assert_eq(pack.stages.length(), 6)
+      guard app.show_workflow({
+          workspace: ws_ref,
+          name: @app.WireWorkflowName::WireWorkflowName("missing-pack"),
+        })
+        is NotFound(..) else {
+        fail("expected NotFound for missing-pack")
+      }
+      guard app.validate_workflows(ws_ref)
+        is Ready(packs_checked~, findings~, ..) else {
+        fail("expected Ready from validate_workflows")
+      }
+      assert_eq(packs_checked, 1)
+      assert_eq(findings.length(), 0)
+      guard app.inspect_effective_workflow({
+          workspace: ws_ref,
+          preset: Some(@app.WireWorkflowName::WireWorkflowName("team-strict")),
+        })
+        is Ready(workflow~, applied~, ..) else {
+        fail("expected Ready from inspect_effective_workflow")
+      }
+      assert_eq(workflow.name.to_string(), "team-strict")
+      assert_eq(applied.length(), 2)
+      // Unknown project returns Unavailable instead of crashing
+      let bad_ref : @app.WorkspaceRef = {
+        project: @app.ProjectId::ProjectId("urn:mc:proj:unknown-00000000"),
+        workspace: ws_ref.workspace,
+      }
+      guard app.list_workflows(bad_ref) is Unavailable(..) else {
+        fail("expected Unavailable for unknown project")
+      }
+      guard app.validate_workflows(bad_ref) is Unavailable(..) else {
+        fail("expected Unavailable from validate_workflows")
+      }
+    },
+  )
+}

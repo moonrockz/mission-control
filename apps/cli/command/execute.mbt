@@ -105,6 +105,17 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
       run_list(host, project, r) catch {
         e => usage_failure(command, e)
       }
+    RunStart(r) => run_start(host, r) catch { e => usage_failure(command, e) }
+    RunAdvance(r) =>
+      run_advance(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    RunRecordStep(r) =>
+      run_record_step(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    RunShow(r) => run_show(host, r) catch { e => usage_failure(command, e) }
+    RunAudit(r) => run_audit(host, r) catch { e => usage_failure(command, e) }
     ProductList(r) =>
       product_list(host, r) catch {
         e => usage_failure(command, e)
@@ -135,6 +146,38 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
       }
     ProductPurge(r) =>
       product_purge(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    WorkflowList(project, r) =>
+      workflow_list(host, project, r) catch {
+        e => usage_failure(command, e)
+      }
+    WorkflowShow(r) =>
+      workflow_show(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    WorkflowValidate(project, r) =>
+      workflow_validate(host, project, r) catch {
+        e => usage_failure(command, e)
+      }
+    WorkflowEffective(r) =>
+      workflow_effective(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    IntentStatus(r) =>
+      intent_status(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    IntentAdopt(r) =>
+      intent_adopt(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    IntentMaterialize(r) =>
+      intent_materialize(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    IntentReconcile(r) =>
+      intent_reconcile(host, r) catch {
         e => usage_failure(command, e)
       }
     DictionaryShow(r) =>

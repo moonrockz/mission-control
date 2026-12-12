@@ -6,7 +6,13 @@ async test "a view calls the commands, and each view gets the events" {
       open_session(running).with_view(second => {
         assert_eq(
           first.call("app:app_info", {}),
-          Ok({ "instance": "dev", "version": "1.2.3" }),
+          Ok({
+            "instance": "dev",
+            "version": "1.2.3",
+            "workflow_contract_version": ToJson::to_json(
+              @app.workflow_contract_version,
+            ),
+          }),
         )
         assert_eq(first.call("app:list_projects", {}), Ok([]))
         let id = first.start("app:add_project", { "path": docs })

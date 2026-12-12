@@ -58,19 +58,19 @@ fn wrapper(compiler : String) -> String {
 
 ///|
 /// Default job cap for `zig cc` native tests. Full debug + UBSan compilation
-/// across all workspace packages can exhaust a 16 GB CI runner when unbounded,
-/// so default to 2 parallel jobs unless the caller overrides `MOON_TEST_JOBS`.
+/// across the larger workspace packages can exhaust a 16 GB CI runner even at
+/// 2 parallel jobs, so default to 1 job unless the caller overrides `MOON_TEST_JOBS`.
 fn zig_test_jobs(existing : String?) -> String {
   match existing {
     Some(text) => {
       let trimmed = text.trim().to_owned()
       if trimmed.is_empty() {
-        "2"
+        "1"
       } else {
         trimmed
       }
     }
-    None => "2"
+    None => "1"
   }
 }
 
@@ -114,8 +114,8 @@ test "the wrapper runs the compiler with the alignment check off" {
 }
 
 ///|
-test "zig test jobs defaults to 2 and preserves explicit overrides" {
-  assert_eq(zig_test_jobs(None), "2")
-  assert_eq(zig_test_jobs(Some("  ")), "2")
-  assert_eq(zig_test_jobs(Some(" 1 ")), "1")
+test "zig test jobs defaults to 1 and preserves explicit overrides" {
+  assert_eq(zig_test_jobs(None), "1")
+  assert_eq(zig_test_jobs(Some("  ")), "1")
+  assert_eq(zig_test_jobs(Some(" 2 ")), "2")
 }

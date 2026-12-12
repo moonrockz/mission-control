@@ -78,6 +78,22 @@ pub fn Count::to_int(Self) -> Int32
 pub fn Count::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DeliveryLiveRunRecord {
+  project : @app.ProjectId
+  summary : @app.LiveRunSummary
+  policy : @app.WirePolicyLayer?
+  open_blocked_items : ReadOnlyArray[@app.WireBlockedActionItem]
+  resolved_blocked_items : ReadOnlyArray[@app.WireBlockedActionItem]
+  children : ReadOnlyArray[@app.LiveRunChildNode]
+  workflow_drifted : Bool
+}
+pub fn DeliveryLiveRunRecord::equal(Self, Self) -> Bool
+pub fn DeliveryLiveRunRecord::from_detail(@app.LiveRunDetail) -> Self
+pub fn DeliveryLiveRunRecord::from_summary(@app.LiveRunSummary) -> Self
+pub fn DeliveryLiveRunRecord::not_equal(Self, Self) -> Bool
+pub fn DeliveryLiveRunRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct DeliveryParkedRunRecord {
   project : @app.ProjectId
   parked : @app.ParkedRun
@@ -85,6 +101,16 @@ pub(all) struct DeliveryParkedRunRecord {
 pub fn DeliveryParkedRunRecord::equal(Self, Self) -> Bool
 pub fn DeliveryParkedRunRecord::not_equal(Self, Self) -> Bool
 pub fn DeliveryParkedRunRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DeliveryRunAuditRecord {
+  project : @app.ProjectId
+  run_id : @app.LiveRunId
+  entry : @app.LiveRunAuditEntry
+}
+pub fn DeliveryRunAuditRecord::equal(Self, Self) -> Bool
+pub fn DeliveryRunAuditRecord::not_equal(Self, Self) -> Bool
+pub fn DeliveryRunAuditRecord::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DeliveryRunRecord {
@@ -215,6 +241,7 @@ pub fn DoctorSummaryRecord::to_repr(Self) -> @debug.Repr
 pub(all) struct ErrorRecord {
   message : String
   path : String?
+  partial_sync_failure : @app.WirePartialSyncFailure?
 }
 pub fn ErrorRecord::equal(Self, Self) -> Bool
 pub fn ErrorRecord::not_equal(Self, Self) -> Bool
@@ -242,6 +269,55 @@ pub(all) struct FindingRecord {
 pub fn FindingRecord::equal(Self, Self) -> Bool
 pub fn FindingRecord::not_equal(Self, Self) -> Bool
 pub fn FindingRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IntentSyncConflictRecord {
+  workspace : @app.WorkspaceId
+  product_path : String
+  conflict : @app.WireSyncConflict
+}
+pub fn IntentSyncConflictRecord::equal(Self, Self) -> Bool
+pub fn IntentSyncConflictRecord::not_equal(Self, Self) -> Bool
+pub fn IntentSyncConflictRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IntentSyncPlanRecord {
+  workspace : @app.WorkspaceId
+  operation : String
+  link : @app.WireSyncLink
+  drift : @app.WireDriftState?
+  draft_digest : String?
+  product_exact_digest : String?
+  framework_exact_digest : String?
+  writes : ReadOnlyArray[@app.WirePlannedFileWrite]
+  expected_tokens : ReadOnlyArray[@app.WireExpectedFileToken]
+  approval_required : Bool
+  dry_run : Bool
+}
+pub fn IntentSyncPlanRecord::equal(Self, Self) -> Bool
+pub fn IntentSyncPlanRecord::not_equal(Self, Self) -> Bool
+pub fn IntentSyncPlanRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IntentSyncResultRecord {
+  workspace : @app.WorkspaceId
+  operation : String
+  link : @app.WireSyncLink
+  written_files : ReadOnlyArray[String]
+  draft_digest : String?
+}
+pub fn IntentSyncResultRecord::equal(Self, Self) -> Bool
+pub fn IntentSyncResultRecord::not_equal(Self, Self) -> Bool
+pub fn IntentSyncResultRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IntentSyncStatusRecord {
+  workspace : @app.WorkspaceId
+  item : @app.WireSyncStatusItem
+}
+pub fn IntentSyncStatusRecord::equal(Self, Self) -> Bool
+pub fn IntentSyncStatusRecord::not_equal(Self, Self) -> Bool
+pub fn IntentSyncStatusRecord::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 type Line
@@ -417,9 +493,19 @@ pub(all) enum Record {
   DoctorSummary(DoctorSummaryRecord)
   DeliveryRun(DeliveryRunRecord)
   DeliveryParkedRun(DeliveryParkedRunRecord)
+  DeliveryLiveRun(DeliveryLiveRunRecord)
+  DeliveryRunAudit(DeliveryRunAuditRecord)
   Product(ProductRecord)
   ProductMutation(ProductMutationRecord)
   ProductTrash(ProductTrashRecord)
+  WorkflowPack(WorkflowPackRecord)
+  WorkflowEffective(WorkflowEffectiveRecord)
+  WorkflowFinding(WorkflowFindingRecord)
+  WorkflowValidation(WorkflowValidationRecord)
+  IntentSyncStatus(IntentSyncStatusRecord)
+  IntentSyncPlan(IntentSyncPlanRecord)
+  IntentSyncConflict(IntentSyncConflictRecord)
+  IntentSyncResult(IntentSyncResultRecord)
   DictionaryTerm(DictionaryTermRecord)
   DictionaryWrite(DictionaryWriteRecord)
   DictionaryFinding(DictionaryFindingRecord)
@@ -457,9 +543,19 @@ pub(all) enum RecordType {
   DoctorSummaryType
   DeliveryRunType
   DeliveryParkedRunType
+  DeliveryLiveRunType
+  DeliveryRunAuditType
   ProductType
   ProductMutationType
   ProductTrashType
+  WorkflowPackType
+  WorkflowEffectiveType
+  WorkflowFindingType
+  WorkflowValidationType
+  IntentSyncStatusType
+  IntentSyncPlanType
+  IntentSyncConflictType
+  IntentSyncResultType
   DictionaryTermType
   DictionaryWriteType
   DictionaryFindingType
@@ -598,6 +694,65 @@ pub(all) struct WebReadyRecord {
 pub fn WebReadyRecord::equal(Self, Self) -> Bool
 pub fn WebReadyRecord::not_equal(Self, Self) -> Bool
 pub fn WebReadyRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkflowEffectiveRecord {
+  workspace : @app.WorkspaceId
+  workflow : @app.WireEffectiveWorkflow
+  applied : ReadOnlyArray[@app.WireAppliedPack]
+}
+pub fn WorkflowEffectiveRecord::equal(Self, Self) -> Bool
+pub fn WorkflowEffectiveRecord::not_equal(Self, Self) -> Bool
+pub fn WorkflowEffectiveRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkflowFindingRecord {
+  pack : String?
+  stage : String?
+  code : String
+  message : String
+  source : @app.WireWorkflowSource?
+}
+pub fn WorkflowFindingRecord::equal(Self, Self) -> Bool
+pub fn WorkflowFindingRecord::not_equal(Self, Self) -> Bool
+pub fn WorkflowFindingRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkflowPackRecord {
+  workspace : @app.WorkspaceId
+  name : @app.WireWorkflowName
+  title : String
+  description : String?
+  kind : @app.WirePackKind
+  extends : @app.WireWorkflowName?
+  layer : @app.WireWorkflowLayer
+  source : @app.WireWorkflowSource
+  active : Bool
+  shape : WorkflowPackShape
+}
+pub fn WorkflowPackRecord::equal(Self, Self) -> Bool
+pub fn WorkflowPackRecord::not_equal(Self, Self) -> Bool
+pub fn WorkflowPackRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkflowPackShape {
+  Summary(stage_count~ : Count, nested_count~ : Count)
+  Detail(score_floor~ : @app.WireScoreFloor?, initial~ : @app.WireStageId?, stages~ : ReadOnlyArray[@app.WirePackStage], transitions~ : ReadOnlyArray[@app.WireStageTransition])
+}
+pub fn WorkflowPackShape::equal(Self, Self) -> Bool
+pub fn WorkflowPackShape::not_equal(Self, Self) -> Bool
+pub fn WorkflowPackShape::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkflowValidationRecord {
+  workspace : @app.WorkspaceId
+  packs_checked : Count
+  findings : Count
+  valid : Bool
+}
+pub fn WorkflowValidationRecord::equal(Self, Self) -> Bool
+pub fn WorkflowValidationRecord::not_equal(Self, Self) -> Bool
+pub fn WorkflowValidationRecord::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WorkspaceRecord {

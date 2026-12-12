@@ -17,6 +17,34 @@
       "description": "The file that caused the failure.",
       "type": "string",
       "x-since": "0.1.0"
+    },
+    "partial_sync_failure": {
+      "description": "Structured rollback and recovery details when a multi-file intent sync failed mid-batch.",
+      "type": "object",
+      "required": [
+        "succeeded_files",
+        "rolled_back_files",
+        "remaining_files",
+        "reason",
+        "recovery_action"
+      ],
+      "properties": {
+        "succeeded_files": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "rolled_back_files": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "remaining_files": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "reason": { "type": "string" },
+        "recovery_action": { "type": "string" }
+      },
+      "x-since": "0.1.0"
     }
   }
 }

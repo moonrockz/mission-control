@@ -74,6 +74,9 @@ fn wire_stage(
     steps: ReadOnlyArray::from_array(steps),
     requires: ReadOnlyArray::from_array(requires),
     produces: ReadOnlyArray::from_array(produces),
+    stage_steps: [],
+    roles: [],
+    nested_workflows: [],
   }
 }
 
@@ -81,8 +84,9 @@ fn wire_stage(
 fn wire_transition(
   start : String,
   end : String,
+  gate? : @app.WireGateId,
 ) -> @app.WireStageTransition raise {
-  { from: wire_stage_id(start), to: wire_stage_id(end), }
+  { from: wire_stage_id(start), to: wire_stage_id(end), gate, }
 }
 
 ///|
@@ -443,6 +447,9 @@ test "problems round-trip: each code keeps its message and its source" {
     NotUsable,
     PolicyNotApplied,
     PackInvalid,
+    NestedWorkflowUnknown,
+    NestedWorkflowCycle,
+    NestedWorkflowLimitExceeded,
   ]
   let problems : Array[@app.WireWorkflowProblem] = []
   for index, code in codes {
@@ -457,13 +464,14 @@ test "problems round-trip: each code keeps its message and its source" {
   let decoded : @app.WireEffectiveWorkflow = @json.from_json(
     @json.parse(workflow.to_json().stringify()),
   )
-  assert_eq(decoded.problems.length(), 7)
+  assert_eq(decoded.problems.length(), 10)
   for index, problem in decoded.problems {
     assert_eq(problem, problems[index])
   }
   assert_eq(codes.map(code => code.to_json().stringify()), [
     "\"OverrideRefused\"", "\"ChangeRefused\"", "\"ChangeNotApplied\"", "\"NameConflict\"",
-    "\"NotUsable\"", "\"PolicyNotApplied\"", "\"PackInvalid\"",
+    "\"NotUsable\"", "\"PolicyNotApplied\"", "\"PackInvalid\"", "\"NestedWorkflowUnknown\"",
+    "\"NestedWorkflowCycle\"", "\"NestedWorkflowLimitExceeded\"",
   ])
   let without_source : @app.WireWorkflowProblem = {
     code: NotUsable,
@@ -476,19 +484,40 @@ test "problems round-trip: each code keeps its message and its source" {
 }
 
 ///|
-test "problem code that is not known: a problem with the code Other is refused" {
-  assert_true(
-    refuses("{\"code\":\"Other\",\"message\":\"m\"}", (
-      _ : @app.WireWorkflowProblem,
-    ) => ()),
+test "forward-compatible problem code: unrecognized non-empty code decodes to Unknown and round-trips, empty or non-string refused" {
+  let future : @app.WireWorkflowProblem = @json.from_json(
+    @json.parse("{\"code\":\"FutureWorkflowProblem\",\"message\":\"m\"}"),
+  )
+  assert_eq(future.code, Unknown("FutureWorkflowProblem"))
+  assert_eq(
+    future.to_json().stringify(),
+    "{\"code\":\"FutureWorkflowProblem\",\"message\":\"m\"}",
   )
   let workflow = regulated_wire_workflow([wire_problem(NotUsable)])
   let text = workflow
     .to_json()
     .stringify()
-    .replace(old="\"code\":\"NotUsable\"", new="\"code\":\"Other\"")
-  assert_true(text.contains("\"code\":\"Other\""))
-  assert_true(refuses(text, (_ : @app.WireEffectiveWorkflow) => ()))
+    .replace(
+      old="\"code\":\"NotUsable\"",
+      new="\"code\":\"FutureWorkflowProblem\"",
+    )
+  let decoded : @app.WireEffectiveWorkflow = @json.from_json(@json.parse(text))
+  assert_eq(decoded.problems[0].code, Unknown("FutureWorkflowProblem"))
+  assert_eq(
+    decoded.problems[0].code.to_json(),
+    Json::string("FutureWorkflowProblem"),
+  )
+  // Empty string or non-string codes are still refused.
+  assert_true(
+    refuses("{\"code\":\"\",\"message\":\"m\"}", (_ : @app.WireWorkflowProblem) => {
+      ()
+    }),
+  )
+  assert_true(
+    refuses("{\"code\":42,\"message\":\"m\"}", (_ : @app.WireWorkflowProblem) => {
+      ()
+    }),
+  )
 }
 
 ///|
@@ -640,13 +669,21 @@ fn small_workflow_text(
 }
 
 ///|
-test "validation of an effective workflow on decode: the small workflow decodes" {
+test "validation of an effective workflow on decode: pre-change JSON without new fields decodes with empty defaults" {
   let workflow : @app.WireEffectiveWorkflow = @json.from_json(
     @json.parse(small_workflow_text()),
   )
   assert_eq(workflow.name.to_string(), "team-delivery")
   assert_eq(workflow.score_floor.value.to_int(), 85)
-  assert_eq(workflow.to_json().stringify(), small_workflow_text())
+  assert_eq(workflow.children.length(), 0)
+  assert_eq(workflow.stages[0].stage_steps.length(), 0)
+  assert_eq(workflow.stages[0].roles.length(), 0)
+  assert_eq(workflow.stages[0].nested_workflows.length(), 0)
+  assert_eq(workflow.transitions[0].gate, None)
+  let round_tripped : @app.WireEffectiveWorkflow = @json.from_json(
+    @json.parse(workflow.to_json().stringify()),
+  )
+  assert_eq(round_tripped, workflow)
 }
 
 ///|
@@ -788,4 +825,331 @@ test "the constructors of the wire values give the problem of a refused value" {
     .message()
     .contains("review"),
   )
+}
+
+///|
+test "extended WireEffectiveWorkflow round-trips steps, roles, gates, nested children, and enforces caps" {
+  let role_po : @app.WireWorkflowRole = {
+    iri: @app.WireIri("https://mission-control.local/ns/role#product-owner"),
+    label: "Product owner",
+  }
+  let step : @app.WireStageStep = {
+    id: @app.WireStepId("adversarial-review"),
+    label: "Adversarial review",
+    description: Some("Prove the proposal wrong"),
+    enabled: true,
+    overridable: false,
+    roles: [role_po],
+    steps: [preset_step("product-lifecycle-v1")],
+  }
+  let child_wf = @app.WireEffectiveWorkflow(
+    name=wire_workflow_name("openspec-sdlc-v1"),
+    title="OpenSpec SDLC v1",
+    score_floor={ value: wire_floor(85), overridable: true, steps: [], },
+    stages=[wire_stage("explore", "Explore")],
+    transitions=[],
+    gates=[],
+    problems=[],
+  )
+  let refine : @app.WireWorkflowStage = {
+    ..wire_stage("refine", "Refine"),
+    stage_steps: [step],
+    roles: [role_po],
+  }
+  let deliver : @app.WireWorkflowStage = {
+    ..wire_stage("deliver", "Deliver"),
+    nested_workflows: [wire_workflow_name("openspec-sdlc-v1")],
+  }
+  let root = @app.WireEffectiveWorkflow(
+    name=wire_workflow_name("product-lifecycle-v1"),
+    title="Product Lifecycle v1",
+    score_floor={ value: wire_floor(85), overridable: true, steps: [], },
+    stages=[refine, deliver],
+    transitions=[
+      wire_transition("refine", "deliver", gate=@app.WireGateId("ready")),
+    ],
+    gates=[],
+    problems=[],
+    children=[
+      { name: wire_workflow_name("openspec-sdlc-v1"), workflow: child_wf, },
+    ],
+  )
+  let decoded : @app.WireEffectiveWorkflow = @json.from_json(
+    @json.parse(root.to_json().stringify()),
+  )
+  assert_eq(decoded, root)
+  assert_eq(decoded.transitions[0].gate.map(g => g.to_string()), Some("ready"))
+  assert_eq(decoded.children.length(), 1)
+  // Cap check: 64 children (65 total workflows including root) is refused.
+  let too_many_children : Array[@app.WireWorkflowChild] = []
+  for i in 1..<=64 {
+    let cname = wire_workflow_name("c\{i}")
+    let cwf = @app.WireEffectiveWorkflow(
+      name=cname,
+      title="c\{i}",
+      score_floor={ value: wire_floor(85), overridable: true, steps: [], },
+      stages=[wire_stage("work", "Work")],
+      transitions=[],
+      gates=[],
+      problems=[],
+    )
+    too_many_children.push({ name: cname, workflow: cwf, })
+  }
+  let root_name = wire_workflow_name("root")
+  let root_floor = wire_floor(85)
+  let root_stage = wire_stage("work", "Work")
+  let cap_err : @app.WireWorkflowError? = try {
+    ignore(
+      @app.WireEffectiveWorkflow(
+        name=root_name,
+        title="Root",
+        score_floor={ value: root_floor, overridable: true, steps: [], },
+        stages=[root_stage],
+        transitions=[],
+        gates=[],
+        problems=[],
+        children=ReadOnlyArray::from_array(too_many_children),
+      ),
+    )
+    None
+  } catch {
+    err => Some(err)
+  }
+  assert_eq(cap_err, Some(TooManyWorkflows(65)))
+}
+
+///|
+test "shared workflow command request and reply DTOs round-trip" {
+  let ws = main_ws_id()
+  let list_reply : @app.WorkspaceWorkflows = Ready(
+    workspace=ws,
+    active_workflow=wire_workflow_name("product-lifecycle-v1"),
+    packs=[
+      {
+        name: wire_workflow_name("product-lifecycle-v1"),
+        title: "Product Lifecycle v1",
+        description: Some("Overarching lifecycle"),
+        kind: Definition,
+        extends: None,
+        layer: Preset,
+        source: BuiltIn(wire_workflow_name("product-lifecycle-v1")),
+        active: true,
+        stage_count: 6,
+        nested_count: 4,
+      },
+    ],
+  )
+  let decoded_list : @app.WorkspaceWorkflows = @json.from_json(
+    @json.parse(list_reply.to_json().stringify()),
+  )
+  assert_eq(decoded_list, list_reply)
+  let unavail : @app.WorkspaceWorkflows = Unavailable(
+    workspace=ws,
+    reason="folder missing",
+  )
+  let decoded_unavail : @app.WorkspaceWorkflows = @json.from_json(
+    @json.parse(unavail.to_json().stringify()),
+  )
+  assert_eq(decoded_unavail, unavail)
+  let validation : @app.WorkflowValidationReply = Ready(
+    workspace=ws,
+    packs_checked=5,
+    findings=[
+      {
+        pack: Some("flow-a"),
+        stage: Some("deliver"),
+        code: "workflow-nested-cycle",
+        message: "cycle detected",
+        source: Some(PackFile(".mission-control/workflows/a.yaml")),
+      },
+    ],
+  )
+  let decoded_val : @app.WorkflowValidationReply = @json.from_json(
+    @json.parse(validation.to_json().stringify()),
+  )
+  assert_eq(decoded_val, validation)
+  let ws_ref : @app.WorkspaceRef = {
+    project: @app.ProjectId("urn:mc:proj:demo-11223344"),
+    workspace: ws,
+  }
+  let show_req : @app.ShowWorkflowRequest = {
+    workspace: ws_ref,
+    name: wire_workflow_name("product-lifecycle-v1"),
+  }
+  let decoded_show_req : @app.ShowWorkflowRequest = @json.from_json(
+    @json.parse(show_req.to_json().stringify()),
+  )
+  assert_eq(decoded_show_req, show_req)
+  let inspect_req : @app.InspectWorkflowRequest = {
+    workspace: ws_ref,
+    preset: Some(wire_workflow_name("product-lifecycle-v1")),
+  }
+  let decoded_req : @app.InspectWorkflowRequest = @json.from_json(
+    @json.parse(inspect_req.to_json().stringify()),
+  )
+  assert_eq(decoded_req, inspect_req)
+}
+
+///|
+test "WireEffectiveWorkflow rejects nested child tables and oversized JSON eagerly" {
+  // 1. Constructor rejects non-flat child containing its own children (`ChildHasChildren`).
+  let grandchild = @app.WireEffectiveWorkflow(
+    name=wire_workflow_name("gc"),
+    title="GC",
+    score_floor={ value: wire_floor(85), overridable: true, steps: [], },
+    stages=[wire_stage("work", "Work")],
+    transitions=[],
+    gates=[],
+    problems=[],
+  )
+  let middle = @app.WireEffectiveWorkflow(
+    name=wire_workflow_name("mid"),
+    title="Mid",
+    score_floor={ value: wire_floor(85), overridable: true, steps: [], },
+    stages=[wire_stage("work", "Work")],
+    transitions=[],
+    gates=[],
+    problems=[],
+    children=[{ name: wire_workflow_name("gc"), workflow: grandchild, }],
+  )
+  let top_name = wire_workflow_name("top")
+  let top_floor = wire_floor(85)
+  let top_stage = wire_stage("work", "Work")
+  let mid_name = wire_workflow_name("mid")
+  let nested_err : @app.WireWorkflowError? = try {
+    ignore(
+      @app.WireEffectiveWorkflow(
+        name=top_name,
+        title="Top",
+        score_floor={ value: top_floor, overridable: true, steps: [], },
+        stages=[top_stage],
+        transitions=[],
+        gates=[],
+        problems=[],
+        children=[{ name: mid_name, workflow: middle, }],
+      ),
+    )
+    None
+  } catch {
+    err => Some(err)
+  }
+  assert_eq(nested_err, Some(ChildHasChildren(wire_workflow_name("mid"))))
+
+  // 2. Deeply nested JSON (depth 25) is rejected immediately at depth 2 without recursing.
+  fn make_wf_json(
+    wf_name : String,
+    stages_json : Array[Json],
+    children_json : Array[Json],
+  ) -> Json {
+    Json::object({
+      "name": Json::string(wf_name),
+      "title": Json::string(wf_name),
+      "score_floor": Json::object({
+        "value": Json::number(85.0),
+        "overridable": Json::boolean(true),
+        "steps": Json::array([]),
+      }),
+      "stages": Json::array(stages_json),
+      "transitions": Json::array([]),
+      "gates": Json::array([]),
+      "problems": Json::array([]),
+      "children": Json::array(children_json),
+    })
+  }
+  fn make_stage_json(id : String, step_count : Int32) -> Json {
+    let steps_arr : Array[Json] = []
+    for i in 0..<step_count {
+      steps_arr.push(
+        Json::object({
+          "id": Json::string("t\{i}"),
+          "label": Json::string("Step \{i}"),
+          "enabled": Json::boolean(true),
+          "overridable": Json::boolean(true),
+          "roles": Json::array([]),
+          "steps": Json::array([]),
+        }),
+      )
+    }
+    Json::object({
+      "id": Json::string(id),
+      "label": Json::string(id),
+      "enabled": Json::boolean(true),
+      "overridable": Json::boolean(true),
+      "steps": Json::array([]),
+      "requires": Json::array([]),
+      "produces": Json::array([]),
+      "stage_steps": Json::array(steps_arr),
+      "roles": Json::array([]),
+      "nested_workflows": Json::array([]),
+    })
+  }
+  let mut deep = make_wf_json("d25", [make_stage_json("s0", 0)], [])
+  for d = 24; d >= 0; d = d - 1 {
+    deep = make_wf_json("d\{d}", [make_stage_json("s0", 0)], [
+      Json::object({ "name": Json::string("d\{d + 1}"), "workflow": deep }),
+    ])
+  }
+  let deep_res : Result[@app.WireEffectiveWorkflow, @json.JsonDecodeError] = Ok(
+    @json.from_json(deep),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(deep_res is Err(_))
+
+  // 3. Oversized workflows (65 total) rejected eagerly.
+  let too_many_wfs : Array[Json] = []
+  for i in 1..<=64 {
+    too_many_wfs.push(
+      Json::object({
+        "name": Json::string("c\{i}"),
+        "workflow": make_wf_json("c\{i}", [make_stage_json("s0", 0)], []),
+      }),
+    )
+  }
+  let over_wfs_json = make_wf_json(
+    "root",
+    [make_stage_json("s0", 0)],
+    too_many_wfs,
+  )
+  let over_wfs_res : Result[@app.WireEffectiveWorkflow, @json.JsonDecodeError] = Ok(
+    @json.from_json(over_wfs_json),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(over_wfs_res is Err(_))
+
+  // 4. Oversized stages (513 total across root + child) rejected eagerly.
+  let root_stages_json : Array[Json] = []
+  for i in 0..<300 {
+    root_stages_json.push(make_stage_json("r\{i}", 0))
+  }
+  let child_stages_json : Array[Json] = []
+  for i in 0..<213 {
+    child_stages_json.push(make_stage_json("c\{i}", 0))
+  }
+  let over_stages_json = make_wf_json("root", root_stages_json, [
+    Json::object({
+      "name": Json::string("c1"),
+      "workflow": make_wf_json("c1", child_stages_json, []),
+    }),
+  ])
+  let over_stages_res : Result[
+    @app.WireEffectiveWorkflow,
+    @json.JsonDecodeError,
+  ] = Ok(@json.from_json(over_stages_json)) catch { err => Err(err) }
+  assert_true(over_stages_res is Err(_))
+
+  // 5. Oversized steps (2049 total across root + child) rejected eagerly.
+  let over_steps_json = make_wf_json("root", [make_stage_json("r0", 1025)], [
+    Json::object({
+      "name": Json::string("c1"),
+      "workflow": make_wf_json("c1", [make_stage_json("c0", 1024)], []),
+    }),
+  ])
+  let over_steps_res : Result[@app.WireEffectiveWorkflow, @json.JsonDecodeError] = Ok(
+    @json.from_json(over_steps_json),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(over_steps_res is Err(_))
 }

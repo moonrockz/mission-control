@@ -31,13 +31,27 @@ pub let lid_v1_text : String
 
 pub let lightweight_rfc_v1_text : String
 
+pub let max_nested_depth : Int32
+
+pub let max_resolved_workflows : Int32
+
+pub let max_total_stages : Int32
+
+pub let max_total_steps : Int32
+
 pub fn merge(policy? : PolicyLayer, workspace? : WorkspaceLayer) -> EffectiveWorkflow
 
 pub let openspec_sdlc_v1_text : String
 
+pub let product_lifecycle_v1_text : String
+
 pub let regulated_bpmn_v1_text : String
 
+pub let role_namespace : String
+
 pub fn run_tests(EffectiveWorkflow, ArrayView[PackTest]) -> Array[TestFailure]
+
+pub fn workflow_iri(WorkflowName) -> @rdf.Iri
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -56,8 +70,16 @@ pub(all) suberror PackProblem {
   BlankText(String)
   InvalidName(String)
   InvalidStage(String)
+  InvalidStep(String)
+  InvalidGate(String)
   DuplicateStage(String)
+  DuplicateStep(stage~ : String, step~ : String)
   InvalidKind(String)
+  InvalidRole(String)
+  DuplicateRole(stage~ : String, role~ : String)
+  DuplicateStepRole(stage~ : String, step~ : String, role~ : String)
+  DuplicateNestedWorkflow(stage~ : String, workflow~ : String)
+  SelfNestedWorkflow(stage~ : String, workflow~ : String)
   InvalidProducerOf(stage~ : String, kind~ : String, text~ : String)
   EntryWithoutKind(stage~ : String, list~ : ContractList)
   DuplicateEntry(stage~ : String, list~ : ContractList, kind~ : String)
@@ -87,7 +109,10 @@ pub fn WorkflowPackError::message(Self) -> String
 pub(all) suberror WorkflowValueError {
   InvalidWorkflowName(String)
   InvalidStageId(String)
+  InvalidStepId(String)
+  InvalidGateId(String)
   InvalidArtifactKind(String)
+  InvalidRole(String)
   InvalidProducer(String)
   InvalidScoreFloor(Int32)
   BlankPackPath
@@ -133,8 +158,9 @@ pub struct ChangePack {
   score_floor : FloorChange?
   stages : ReadOnlyArray[StageChange]
   tests : ReadOnlyArray[PackTest]
+  model_policy_yaml : String?
 }
-pub fn ChangePack::ChangePack(WorkflowName, base~ : WorkflowName, title? : String, description? : String, score_floor? : FloorChange, stages? : ArrayView[StageChange], tests? : ArrayView[PackTest]) -> Self raise PackProblem
+pub fn ChangePack::ChangePack(WorkflowName, base~ : WorkflowName, title? : String, description? : String, score_floor? : FloorChange, stages? : ArrayView[StageChange], tests? : ArrayView[PackTest], model_policy_yaml? : String) -> Self raise PackProblem
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ContractEvaluation {
@@ -182,8 +208,24 @@ pub struct DefinedStage {
   overridable : Bool
   requires : ReadOnlyArray[DefinedEntry]
   produces : ReadOnlyArray[DefinedEntry]
+  stage_steps : ReadOnlyArray[DefinedStep]
+  roles : ReadOnlyArray[Role]
+  nested_workflows : ReadOnlyArray[WorkflowName]
+  model_policy_yaml : String?
 }
-pub fn DefinedStage::DefinedStage(StageId, label? : String, enabled? : Bool, overridable? : Bool, requires? : ArrayView[DefinedEntry], produces? : ArrayView[DefinedEntry]) -> Self raise PackProblem
+pub fn DefinedStage::DefinedStage(StageId, label? : String, enabled? : Bool, overridable? : Bool, requires? : ArrayView[DefinedEntry], produces? : ArrayView[DefinedEntry], stage_steps? : ArrayView[DefinedStep], roles? : ArrayView[Role], nested_workflows? : ArrayView[WorkflowName], model_policy_yaml? : String) -> Self raise PackProblem
+
+#derive(Eq, @debug.Debug)
+pub struct DefinedStep {
+  id : StepId
+  label : String
+  description : String?
+  enabled : Bool
+  overridable : Bool
+  roles : ReadOnlyArray[Role]
+  model_policy_yaml : String?
+}
+pub fn DefinedStep::DefinedStep(StepId, label? : String, description? : String, enabled? : Bool, overridable? : Bool, roles? : ArrayView[Role], model_policy_yaml? : String, stage? : StageId) -> Self raise PackProblem
 
 #derive(Eq, @debug.Debug)
 pub struct Definition {
@@ -195,8 +237,9 @@ pub struct Definition {
   stages : ReadOnlyArray[DefinedStage]
   transitions : ReadOnlyArray[StageTransition]
   tests : ReadOnlyArray[PackTest]
+  model_policy_yaml : String?
 }
-pub fn Definition::Definition(WorkflowName, title? : String, description? : String, score_floor? : FloorSetting, initial~ : StageId, stages~ : ArrayView[DefinedStage], transitions? : ArrayView[StageTransition], tests? : ArrayView[PackTest]) -> Self raise PackProblem
+pub fn Definition::Definition(WorkflowName, title? : String, description? : String, score_floor? : FloorSetting, initial~ : StageId, stages~ : ArrayView[DefinedStage], transitions? : ArrayView[StageTransition], tests? : ArrayView[PackTest], model_policy_yaml? : String) -> Self raise PackProblem
 pub fn Definition::effective(Self, source? : StepSource) -> EffectiveWorkflow
 pub fn Definition::run_tests(Self) -> Array[TestFailure]
 pub fn Definition::stage(Self, StageId) -> DefinedStage?
@@ -226,8 +269,24 @@ pub struct EffectiveStage {
   steps : ReadOnlyArray[MergeStep]
   requires : ReadOnlyArray[EffectiveEntry]
   produces : ReadOnlyArray[EffectiveEntry]
+  stage_steps : ReadOnlyArray[EffectiveStageStep]
+  roles : ReadOnlyArray[Role]
+  nested_workflows : ReadOnlyArray[WorkflowName]
+  model_policy_yaml : String?
 }
 pub fn EffectiveStage::entries(Self, ContractList) -> ReadOnlyArray[EffectiveEntry]
+
+#derive(Eq, @debug.Debug)
+pub struct EffectiveStageStep {
+  id : StepId
+  label : String
+  description : String?
+  enabled : Bool
+  overridable : Bool
+  roles : ReadOnlyArray[Role]
+  model_policy_yaml : String?
+  steps : ReadOnlyArray[MergeStep]
+}
 
 #derive(Eq, @debug.Debug)
 pub struct EffectiveWorkflow {
@@ -241,16 +300,21 @@ pub struct EffectiveWorkflow {
   transitions : ReadOnlyArray[StageTransition]
   problems : ReadOnlyArray[WorkflowProblem]
   applied : ReadOnlyArray[AppliedPack]
+  children : ReadOnlyArray[(WorkflowName, EffectiveWorkflow)]
+  model_policy_yaml : String?
 }
+pub fn EffectiveWorkflow::child(Self, WorkflowName) -> Self?
 pub fn EffectiveWorkflow::contract_iri(Self, StageId) -> @rdf.Iri
 pub fn EffectiveWorkflow::enabled_stages(Self) -> Array[EffectiveStage]
 pub fn EffectiveWorkflow::evaluate(Self, StageId, work_item~ : @rdf.Iri, facts~ : ArrayView[ArtifactFact], tracked~ : ArrayView[ArtifactKind], time~ : @okf.Instant) -> ContractEvaluation
+pub fn EffectiveWorkflow::gate_iri(Self, GateId) -> @rdf.Iri
 pub fn EffectiveWorkflow::iri(Self) -> @rdf.Iri
 pub fn EffectiveWorkflow::next_stage(Self, StageId) -> StageId?
 pub fn EffectiveWorkflow::profile(Self, @okf.ConceptType, @okf.FieldKey) -> WorkflowProfile
 pub fn EffectiveWorkflow::register(Self, @okf.ConceptType, @okf.FieldKey) -> @okf.Register raise @okf.ValueError
 pub fn EffectiveWorkflow::stage(Self, StageId) -> EffectiveStage?
 pub fn EffectiveWorkflow::stage_iri(Self, StageId) -> @rdf.Iri
+pub fn EffectiveWorkflow::step_iri(Self, StageId, StepId) -> @rdf.Iri
 pub fn EffectiveWorkflow::to_dataset(Self) -> @rdf.Dataset
 pub fn EffectiveWorkflow::transition_iri(Self, StageTransition) -> @rdf.Iri
 
@@ -285,6 +349,12 @@ pub struct FloorSetting {
   overridable : Bool
 }
 pub fn FloorSetting::FloorSetting(ScoreFloor, overridable? : Bool) -> Self
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type GateId
+pub fn GateId::GateId(String) -> Self raise WorkflowValueError
+pub fn GateId::to_string(Self) -> String
+pub impl Show for GateId
 
 #derive(Eq, @debug.Debug)
 pub(all) enum InvalidPreset {
@@ -353,6 +423,9 @@ pub(all) enum ProblemCode {
   NameConflict
   NotUsable
   PolicyNotApplied
+  NestedWorkflowUnknown
+  NestedWorkflowCycle
+  NestedWorkflowLimitExceeded
 }
 pub fn ProblemCode::key(Self) -> String
 
@@ -370,6 +443,16 @@ pub(all) enum RefusalReason {
   MarkNotPermitted
   InitialStage
 }
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type Role
+pub fn Role::Role(String) -> Self raise WorkflowValueError
+pub fn Role::default_label(Self) -> String
+pub fn Role::iri(Self) -> @rdf.Iri
+pub fn Role::of_iri(@rdf.Iri) -> Self
+pub fn Role::pack_text(Self) -> String
+pub fn Role::to_string(Self) -> String
+pub impl Show for Role
 
 #derive(Compare, Eq, @debug.Debug)
 type ScoreFloor
@@ -405,8 +488,14 @@ pub struct StageChange {
   overridable : Bool?
   requires : ReadOnlyArray[EntryChange]
   produces : ReadOnlyArray[EntryChange]
+  stage_steps : ReadOnlyArray[StageStepChange]
+  roles : ReadOnlyArray[Role]
+  remove_roles : ReadOnlyArray[Role]
+  nested_workflows : ReadOnlyArray[WorkflowName]
+  remove_workflows : ReadOnlyArray[WorkflowName]
+  model_policy_yaml : String?
 }
-pub fn StageChange::StageChange(StageId, enabled? : Bool, overridable? : Bool, requires? : ArrayView[EntryChange], produces? : ArrayView[EntryChange]) -> Self raise PackProblem
+pub fn StageChange::StageChange(StageId, enabled? : Bool, overridable? : Bool, requires? : ArrayView[EntryChange], produces? : ArrayView[EntryChange], stage_steps? : ArrayView[StageStepChange], roles? : ArrayView[Role], remove_roles? : ArrayView[Role], nested_workflows? : ArrayView[WorkflowName], remove_workflows? : ArrayView[WorkflowName], model_policy_yaml? : String) -> Self raise PackProblem
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 type StageId
@@ -414,12 +503,26 @@ pub fn StageId::StageId(String) -> Self raise WorkflowValueError
 pub fn StageId::to_string(Self) -> String
 pub impl Show for StageId
 
+#derive(Eq, @debug.Debug)
+pub struct StageStepChange {
+  id : StepId
+  label : String?
+  description : String?
+  enabled : Bool?
+  overridable : Bool?
+  roles : ReadOnlyArray[Role]
+  remove_roles : ReadOnlyArray[Role]
+  model_policy_yaml : String?
+}
+pub fn StageStepChange::StageStepChange(StepId, label? : String, description? : String, enabled? : Bool, overridable? : Bool, roles? : ArrayView[Role], remove_roles? : ArrayView[Role], model_policy_yaml? : String, stage? : StageId) -> Self raise PackProblem
+
 #derive(Eq, Hash, @debug.Debug)
 pub struct StageTransition {
   from : StageId
   to : StageId
+  gate : GateId?
 }
-pub fn StageTransition::StageTransition(from~ : StageId, to~ : StageId) -> Self raise PackProblem
+pub fn StageTransition::StageTransition(from~ : StageId, to~ : StageId, gate? : GateId) -> Self raise PackProblem
 
 #derive(Eq, @debug.Debug)
 pub(all) enum StatusDetail {
@@ -436,7 +539,20 @@ pub(all) enum StepChange {
   StageTurnedOn
   StageTurnedOff
   MarkSet(Bool)
+  StepAdded
+  StepTurnedOn
+  StepTurnedOff
+  RoleAdded(Role)
+  RoleRemoved(Role)
+  NestedWorkflowAdded(WorkflowName)
+  NestedWorkflowRemoved(WorkflowName)
 }
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type StepId
+pub fn StepId::StepId(String) -> Self raise WorkflowValueError
+pub fn StepId::to_string(Self) -> String
+pub impl Show for StepId
 
 #derive(Eq, @debug.Debug)
 pub(all) enum StepResult {
@@ -481,6 +597,7 @@ pub(all) enum WorkflowPack {
   Changes(ChangePack)
 }
 pub fn WorkflowPack::description(Self) -> String?
+pub fn WorkflowPack::model_policy_yaml(Self) -> String?
 pub fn WorkflowPack::name(Self) -> WorkflowName
 pub fn WorkflowPack::parse(String) -> Self raise WorkflowPackError
 pub fn WorkflowPack::tests(Self) -> ReadOnlyArray[PackTest]

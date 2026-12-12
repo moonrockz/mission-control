@@ -408,6 +408,7 @@ pub fn Record::payload(self : Record) -> Json {
       put_some(fields, "size", run.size.map(s => s.to_json()))
       fields["last_commit_at"] = Json::string(time_text(run.last_commit_at))
       fields["pull_request"] = RunPullRequest::of_record(d).to_json()
+      put_some(fields, "live", run.live.map(l => l.to_json()))
     }
     DeliveryParkedRun(d) => {
       let parked = d.parked
@@ -416,6 +417,59 @@ pub fn Record::payload(self : Record) -> Json {
       put_some(fields, "branch", parked.branch().map(b => b.to_json()))
       fields["last_commit_at"] = Json::string(time_text(parked.last_commit_at))
       fields["reason"] = parked.reason.to_json()
+    }
+    DeliveryLiveRun(d) => {
+      let s = d.summary
+      fields["project"] = d.project.to_json()
+      fields["run_id"] = s.run_id.to_json()
+      fields["binding"] = s.binding.to_json()
+      fields["workflow"] = s.workflow.to_json()
+      fields["workflow_digest"] = s.workflow_digest.to_json()
+      fields["stage"] = s.stage.to_json()
+      put_some(fields, "step", s.step.map(v => v.to_json()))
+      fields["status"] = s.status.to_json()
+      fields["version"] = Json::number(
+        s.version.to_double(),
+        repr=s.version.to_string(),
+      )
+      fields["open_blocked_count"] = int_json(s.open_blocked_count)
+      fields["audit_count"] = int_json(s.audit_count)
+      put_some(
+        fields,
+        "last_model_audit",
+        s.last_model_audit.map(a => a.to_json()),
+      )
+      fields["created_at"] = Json::string(time_text(s.created_at))
+      fields["updated_at"] = Json::string(time_text(s.updated_at))
+      put_some(fields, "policy", d.policy.map(p => p.to_json()))
+      if !d.open_blocked_items.is_empty() {
+        fields["open_blocked_items"] = Json::array(
+          d.open_blocked_items.iter().map(i => i.to_json()).collect(),
+        )
+      }
+      if !d.resolved_blocked_items.is_empty() {
+        fields["resolved_blocked_items"] = Json::array(
+          d.resolved_blocked_items.iter().map(i => i.to_json()).collect(),
+        )
+      }
+      if !d.children.is_empty() {
+        fields["children"] = Json::array(
+          d.children.iter().map(c => c.to_json()).collect(),
+        )
+      }
+      if d.workflow_drifted {
+        fields["workflow_drifted"] = Json::boolean(true)
+      }
+    }
+    DeliveryRunAudit(d) => {
+      fields["project"] = d.project.to_json()
+      fields["run_id"] = d.run_id.to_json()
+      fields["sequence"] = Json::number(
+        d.entry.sequence.to_double(),
+        repr=d.entry.sequence.to_string(),
+      )
+      fields["recorded_at"] = Json::string(time_text(d.entry.recorded_at))
+      fields["detail"] = d.entry.detail.to_json()
     }
     Product(p) => {
       fields["project"] = p.project.to_json()
@@ -505,6 +559,158 @@ pub fn Record::payload(self : Record) -> Json {
         .collect(),
       )
     }
+    WorkflowPack(w) => {
+      fields["workspace"] = Json::string(w.workspace.to_string())
+      fields["name"] = Json::string(w.name.to_string())
+      fields["title"] = Json::string(w.title)
+      put_some(fields, "description", w.description.map(Json::string))
+      fields["kind"] = Json::string(w.kind.label())
+      put_some(
+        fields,
+        "extends",
+        w.extends.map(e => Json::string(e.to_string())),
+      )
+      fields["layer"] = Json::string(w.layer.label())
+      fields["source"] = w.source.to_json()
+      fields["active"] = Json::boolean(w.active)
+      match w.shape {
+        Summary(stage_count~, nested_count~) => {
+          fields["stage_count"] = int_json(stage_count.to_int())
+          fields["nested_count"] = int_json(nested_count.to_int())
+        }
+        Detail(score_floor~, initial~, stages~, transitions~) => {
+          let mut nested_total = 0
+          for s in stages {
+            nested_total = nested_total + s.nested_workflows.length()
+          }
+          fields["stage_count"] = int_json(stages.length())
+          fields["nested_count"] = int_json(nested_total)
+          put_some(fields, "score_floor", score_floor.map(sf => sf.to_json()))
+          put_some(fields, "initial", initial.map(id => id.to_json()))
+          fields["stages"] = Json::array(
+            stages.iter().map(s => s.to_json()).collect(),
+          )
+          fields["transitions"] = Json::array(
+            transitions.iter().map(t => t.to_json()).collect(),
+          )
+        }
+      }
+    }
+    WorkflowEffective(e) => {
+      let wf = e.workflow
+      fields["workspace"] = Json::string(e.workspace.to_string())
+      fields["name"] = wf.name.to_json()
+      fields["title"] = Json::string(wf.title)
+      fields["score_floor"] = wf.score_floor.to_json()
+      fields["stages"] = Json::array(
+        wf.stages.iter().map(s => s.to_json()).collect(),
+      )
+      fields["transitions"] = Json::array(
+        wf.transitions.iter().map(t => t.to_json()).collect(),
+      )
+      fields["children"] = Json::array(
+        wf.children.iter().map(c => c.to_json()).collect(),
+      )
+      fields["gates"] = Json::array(
+        wf.gates.iter().map(g => g.to_json()).collect(),
+      )
+      fields["problems"] = Json::array(
+        wf.problems.iter().map(p => p.to_json()).collect(),
+      )
+      fields["applied"] = Json::array(
+        e.applied.iter().map(a => a.to_json()).collect(),
+      )
+    }
+    WorkflowFinding(wf) => {
+      put_some(fields, "pack", wf.pack.map(Json::string))
+      put_some(fields, "stage", wf.stage.map(Json::string))
+      fields["code"] = Json::string(wf.code)
+      fields["message"] = Json::string(wf.message)
+      put_some(fields, "source", wf.source.map(s => s.to_json()))
+    }
+    WorkflowValidation(v) => {
+      fields["workspace"] = Json::string(v.workspace.to_string())
+      fields["packs_checked"] = int_json(v.packs_checked.to_int())
+      fields["findings"] = int_json(v.findings.to_int())
+      fields["valid"] = Json::boolean(v.valid)
+    }
+    IntentSyncStatus(s) => {
+      fields["workspace"] = Json::string(s.workspace.to_string())
+      fields["link"] = s.item.link.to_json()
+      fields["drift"] = s.item.drift.to_json()
+      put_some(
+        fields,
+        "current_product_fingerprint",
+        s.item.current_product_fingerprint.map(Json::string),
+      )
+      put_some(
+        fields,
+        "current_framework_fingerprint",
+        s.item.current_framework_fingerprint.map(Json::string),
+      )
+      put_some(
+        fields,
+        "product_exact_digest",
+        s.item.product_exact_digest.map(Json::string),
+      )
+      put_some(
+        fields,
+        "framework_exact_digest",
+        s.item.framework_exact_digest.map(Json::string),
+      )
+      put_some(
+        fields,
+        "relocated_product_path",
+        s.item.relocated_product_path.map(Json::string),
+      )
+      put_some(
+        fields,
+        "relocation_candidate",
+        s.item.relocation_candidate.map(Json::string),
+      )
+    }
+    IntentSyncPlan(p) => {
+      fields["workspace"] = Json::string(p.workspace.to_string())
+      fields["operation"] = Json::string(p.operation)
+      fields["link"] = p.link.to_json()
+      put_some(fields, "drift", p.drift.map(d => d.to_json()))
+      put_some(fields, "draft_digest", p.draft_digest.map(Json::string))
+      put_some(
+        fields,
+        "product_exact_digest",
+        p.product_exact_digest.map(Json::string),
+      )
+      put_some(
+        fields,
+        "framework_exact_digest",
+        p.framework_exact_digest.map(Json::string),
+      )
+      fields["writes"] = Json::array(
+        p.writes.iter().map(w => w.to_json()).collect(),
+      )
+      fields["expected_tokens"] = Json::array(
+        p.expected_tokens.iter().map(t => t.to_json()).collect(),
+      )
+      fields["approval_required"] = Json::boolean(p.approval_required)
+      fields["dry_run"] = Json::boolean(p.dry_run)
+    }
+    IntentSyncConflict(c) => {
+      fields["workspace"] = Json::string(c.workspace.to_string())
+      fields["product_path"] = Json::string(c.product_path)
+      fields["section"] = c.conflict.section.to_json()
+      fields["summary"] = Json::string(c.conflict.summary)
+      fields["product_excerpt"] = Json::string(c.conflict.product_excerpt)
+      fields["framework_excerpt"] = Json::string(c.conflict.framework_excerpt)
+    }
+    IntentSyncResult(r) => {
+      fields["workspace"] = Json::string(r.workspace.to_string())
+      fields["operation"] = Json::string(r.operation)
+      fields["link"] = r.link.to_json()
+      fields["written_files"] = Json::array(
+        r.written_files.iter().map(Json::string).collect(),
+      )
+      put_some(fields, "draft_digest", r.draft_digest.map(Json::string))
+    }
     DictionaryTerm(t) => {
       fields["iri"] = Json::string(t.iri)
       fields["label"] = Json::string(t.label)
@@ -548,6 +754,11 @@ pub fn Record::payload(self : Record) -> Json {
     Error(e) => {
       fields["message"] = Json::string(e.message)
       put_some(fields, "path", e.path.map(Json::string))
+      put_some(
+        fields,
+        "partial_sync_failure",
+        e.partial_sync_failure.map(p => p.to_json()),
+      )
     }
   }
   Json::object(fields)

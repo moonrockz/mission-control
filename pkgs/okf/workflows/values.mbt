@@ -8,9 +8,18 @@ pub(all) suberror WorkflowValueError {
   /// The text is not 1 through 64 characters of `a`-`z`, digits and hyphens
   /// that start with a letter.
   InvalidStageId(String)
+  /// The text is not 1 through 64 characters of `a`-`z`, digits and hyphens
+  /// that start with a letter.
+  InvalidStepId(String)
+  /// The text is not 1 through 64 characters of `a`-`z`, digits and hyphens
+  /// that start with a letter.
+  InvalidGateId(String)
   /// The text is not an absolute IRI and is not a local name of lower-case
   /// letters, digits and hyphens.
   InvalidArtifactKind(String)
+  /// The text is not an absolute IRI and is not a local name of lower-case
+  /// letters, digits and hyphens.
+  InvalidRole(String)
   /// The text is not a valid OKF actor: `<scheme>:<id>` or
   /// `<producer>/<version>`.
   InvalidProducer(String)
@@ -95,6 +104,60 @@ pub impl Show for StageId with fn output(self, logger) {
 }
 
 ///|
+/// The identifier of a step of a stage, such as `adversarial-review`.
+#derive(Eq, Hash, Compare, Debug)
+struct StepId {
+  text : String
+}
+
+///|
+/// Makes a step identifier. Raises `InvalidStepId` when the text is not 1
+/// through 64 characters of `a`-`z`, digits and hyphens that start with a
+/// letter.
+pub fn StepId::StepId(text : String) -> StepId raise WorkflowValueError {
+  guard is_pack_name(text) else { raise InvalidStepId(text) }
+  { text, }
+}
+
+///|
+/// The text of the step identifier.
+pub fn StepId::to_string(self : StepId) -> String {
+  self.text
+}
+
+///|
+pub impl Show for StepId with fn output(self, logger) {
+  logger.write_string(self.text)
+}
+
+///|
+/// The identifier of a transition exit gate, such as `ready`.
+#derive(Eq, Hash, Compare, Debug)
+struct GateId {
+  text : String
+}
+
+///|
+/// Makes a gate identifier. Raises `InvalidGateId` when the text is not 1
+/// through 64 characters of `a`-`z`, digits and hyphens that start with a
+/// letter.
+pub fn GateId::GateId(text : String) -> GateId raise WorkflowValueError {
+  guard is_pack_name(text) else { raise InvalidGateId(text) }
+  { text, }
+}
+
+///|
+/// The text of the gate identifier.
+pub fn GateId::to_string(self : GateId) -> String {
+  self.text
+}
+
+///|
+pub impl Show for GateId with fn output(self, logger) {
+  logger.write_string(self.text)
+}
+
+///|
 /// The namespace of the artifact kinds of the project data dictionary. A pack
 /// names a kind of this namespace by its local name.
 pub let artifact_kind_namespace : String = "https://mission-control.local/ns/artifact-kind#"
@@ -170,11 +233,8 @@ pub fn ArtifactKind::pack_text(self : ArtifactKind) -> String {
 }
 
 ///|
-/// A label for a kind that no dictionary defines: the part of the IRI after
-/// the last `#` or `/`, with a space for each hyphen and with its first letter
-/// in upper case. `task-list` gives `Task list`.
-pub fn ArtifactKind::default_label(self : ArtifactKind) -> String {
-  let chars = self.iri.as_str().to_array()
+fn default_iri_label(iri : @rdf.Iri) -> String {
+  let chars = iri.as_str().to_array()
   let mut start = 0
   for i, c in chars {
     if (c == '#' || c == '/') && i + 1 < chars.length() {
@@ -193,6 +253,83 @@ pub fn ArtifactKind::default_label(self : ArtifactKind) -> String {
     }
   }
   out.to_string()
+}
+
+///|
+/// A label for a kind that no dictionary defines: the part of the IRI after
+/// the last `#` or `/`, with a space for each hyphen and with its first letter
+/// in upper case. `task-list` gives `Task list`.
+pub fn ArtifactKind::default_label(self : ArtifactKind) -> String {
+  default_iri_label(self.iri)
+}
+
+///|
+/// The namespace of the roles of the project data dictionary. A pack names a
+/// role of this namespace by its local name.
+pub let role_namespace : String = "https://mission-control.local/ns/role#"
+
+///|
+/// A participant role attached to a workflow stage or step. It is an IRI, and
+/// by default a SKOS concept of `role_namespace`. It is distinct from
+/// `Producer`, which identifies an OKF actor who owes an artifact.
+#derive(Eq, Hash, Compare, Debug)
+struct Role {
+  iri : @rdf.Iri
+}
+
+///|
+/// Makes a role from the text of a pack. A local name of lower-case letters,
+/// digits and hyphens resolves in `role_namespace`. Each other text must be an
+/// absolute IRI. Raises `InvalidRole` for a different text.
+pub fn Role::Role(text : String) -> Role raise WorkflowValueError {
+  let full = if is_kind_local_name(text) { role_namespace + text } else { text }
+  let iri = @rdf.Iri::Iri(full) catch { _ => raise InvalidRole(text) }
+  { iri, }
+}
+
+///|
+/// The role with this IRI.
+pub fn Role::of_iri(iri : @rdf.Iri) -> Role {
+  { iri, }
+}
+
+///|
+/// The IRI of the role.
+pub fn Role::iri(self : Role) -> @rdf.Iri {
+  self.iri
+}
+
+///|
+/// The text of the IRI of the role.
+pub fn Role::to_string(self : Role) -> String {
+  self.iri.as_str()
+}
+
+///|
+pub impl Show for Role with fn output(self, logger) {
+  logger.write_string(self.iri.as_str())
+}
+
+///|
+/// The text that a pack uses for the role: the local name for a role of
+/// `role_namespace`, and the IRI for each other role.
+pub fn Role::pack_text(self : Role) -> String {
+  let text = self.iri.as_str()
+  if text.has_prefix(role_namespace) {
+    let name = text[role_namespace.length():].to_owned()
+    if is_kind_local_name(name) {
+      return name
+    }
+  }
+  text
+}
+
+///|
+/// A label for a role that no dictionary defines: the part of the IRI after
+/// the last `#` or `/`, with a space for each hyphen and with its first letter
+/// in upper case. `product-owner` gives `Product owner`.
+pub fn Role::default_label(self : Role) -> String {
+  default_iri_label(self.iri)
 }
 
 ///|

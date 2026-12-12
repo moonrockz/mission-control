@@ -6,7 +6,8 @@ Mission Control.
 
 ## Packages
 
-- `core`: Validated opaque identifiers (`ProviderId`, `SessionId`, `TurnId`,
+- `core`: Validated opaque identifiers (`ProviderId`, `ModelFamily`,
+  `ModelVersion`, `ModelDescriptor`, `SessionId`, `TurnId`,
   `ProposalId`, `ActionId`, `ClientRequestId`, `ExternalSessionHandle`,
   `TurnOwner`, `WorktreeBinding`), `MutationPolicy` / `CapabilitySet` policy
   ceilings, exact-cost `Usage` (`moonrockz/numerics`) with cumulative-to-delta
@@ -14,7 +15,23 @@ Mission Control.
   `VerificationReport`, open-closed `AgentAction` (+ `GeneralAction`) and
   `AgentProvider` traits, the pure `moonrockz/eventing` `AgentSession`
   `Decider`, watermarked `SessionSummaryView` / `SessionTranscriptView`
-  projections, and `session_event_codec()`.
+  projections, `session_event_codec()`, and versioned `ModelDescriptor` JSON
+  codecs.
+- `model_policy`: Pure four-target five-level monotonic model selection policy
+  evaluator (`workspace -> workflow_chain -> stage -> step -> run_chain`).
+  Validates candidate descriptors through a trusted `ModelCatalog` (capped at
+  `256` unique entries, rejecting conflicting metadata), parses declarative
+  YAML policies (`default` exact `(provider, id)` selectors, glob `allow` /
+  fail-closed `exclude` via `moonrockz/rego/pattern`, `different-family-from`,
+  `different-model-from`, and `64 KiB`-capped `rego` escape hatches with
+  mandatory `strict_builtin_errors = true` and one shared aggregate VM
+  `StepBudget`), provides pure update-time `check_narrowing_compatible`, and
+  returns either an immutable `ApprovedModelSelection` or a fail-closed
+  `BlockedActionItem` accompanied by a five-level `ModelAuditRecord`
+  (`Evaluated | Blocked | NotEvaluated`) with versioned JSON DTO codecs.
+  Downstream runtime enforcement wiring `ApprovedModelSelection` into live
+  workflow step dispatch and `TurnRequest` creation is owned by Change 3
+  (`add-live-workflow-runs`).
 - `runtime`: Portable `moon-lander@0.20.0` `SessionRuntime` hosting per-session
   `DeciderActor` instances inside an explicit actor-runtime `Scope`, a
   `ProjectionActor` paired with a zero-position checkpoint store on startup for
@@ -56,11 +73,14 @@ Mission Control.
 ```sh
 moon test \
   pkgs/agents/core \
+  pkgs/agents/model_policy \
   pkgs/agents/runtime \
   pkgs/agents/dialects/claude \
   pkgs/agents/dialects/codex \
   tests/agents-laws \
   tests/agents-acceptance \
+  tests/model-policy-laws \
+  tests/model-policy-acceptance \
   --target all --deny-warn
 moon test \
   pkgs/agents/providers/common \

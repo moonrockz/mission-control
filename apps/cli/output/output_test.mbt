@@ -562,7 +562,10 @@ test "a newer patch reads and ignores unknown fields and reserved keys" {
     ),
   )
   inspect(line.version(), content="0.1.3")
-  assert_eq(line.record(), Error({ message: "m", path: None, }))
+  assert_eq(
+    line.record(),
+    Error({ message: "m", path: None, partial_sync_failure: None, }),
+  )
 }
 
 ///|
@@ -1714,4 +1717,70 @@ test "ProductRecord smart constructor and decoder enforce standalone component i
         )
     }
   }
+}
+
+///|
+test "workflow JSONL record types register keys, versions, and round-trip" {
+  assert_eq(@output.RecordType::WorkflowPackType.key(), "workflow.pack")
+  assert_eq(
+    @output.RecordType::WorkflowEffectiveType.key(),
+    "workflow.effective",
+  )
+  assert_eq(@output.RecordType::WorkflowFindingType.key(), "workflow.finding")
+  assert_eq(
+    @output.RecordType::WorkflowValidationType.key(),
+    "workflow.validation",
+  )
+  assert_eq(@output.RecordType::of_key("workflow.pack"), Some(WorkflowPackType))
+  assert_eq(
+    @output.RecordType::of_key("workflow.effective"),
+    Some(WorkflowEffectiveType),
+  )
+  assert_eq(
+    @output.RecordType::of_key("workflow.finding"),
+    Some(WorkflowFindingType),
+  )
+  assert_eq(
+    @output.RecordType::of_key("workflow.validation"),
+    Some(WorkflowValidationType),
+  )
+  let ws = @app.WorkspaceId("urn:mc:ws:demo-11223344")
+  let pl = @app.WireWorkflowName::WireWorkflowName("product-lifecycle-v1")
+  let summary_line = @output.Line::Line(
+    WorkflowPack({
+      workspace: ws,
+      name: pl,
+      title: "Product Lifecycle v1",
+      description: None,
+      kind: Definition,
+      extends: None,
+      layer: Preset,
+      source: BuiltIn(pl),
+      active: true,
+      shape: Summary(
+        stage_count=@output.Count::Count(6),
+        nested_count=@output.Count::Count(4),
+      ),
+    }),
+  )
+  assert_eq(@output.Line::parse(summary_line.to_text()), summary_line)
+  let finding_line = @output.Line::Line(
+    WorkflowFinding({
+      pack: Some("cycle-a"),
+      stage: Some("run"),
+      code: "workflow-nested-cycle",
+      message: "cycle detected",
+      source: Some(PackFile(".mission-control/workflows/a.yaml")),
+    }),
+  )
+  assert_eq(@output.Line::parse(finding_line.to_text()), finding_line)
+  let val_line = @output.Line::Line(
+    WorkflowValidation({
+      workspace: ws,
+      packs_checked: @output.Count::Count(2),
+      findings: @output.Count::Count(1),
+      valid: false,
+    }),
+  )
+  assert_eq(@output.Line::parse(val_line.to_text()), val_line)
 }

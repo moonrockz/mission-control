@@ -12,4 +12,5 @@ import {
   "moonrockz/okf/workflows",
   "moonrockz/rdf",
   "moonrockz/resource/view",
+  "moonbit-community/yaml",
 } for "test"

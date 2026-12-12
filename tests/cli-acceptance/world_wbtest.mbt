@@ -43,6 +43,15 @@ priv struct Inputs {
   runs : String?
   /// Optional override reply of the server to `list_products`, as JSON text.
   products : String?
+  /// Optional override reason making workflow server commands return Unavailable.
+  workflows_unavailable : String?
+  /// Optional override contract version returned by `app_info`.
+  server_version : String?
+  /// Optional override workflow_contract_version returned by `app_info`
+  /// (`None` = default current version, `Some("none")` = omitted, `Some("1")` = 1).
+  server_workflow_version : String?
+  /// Optional override replies for intent sync server commands (`(command_name, json)`).
+  intent_replies : Array[(String, String)]
   /// The time of the clock, in milliseconds since 1970.
   now : Int64
   args : Array[String]
@@ -111,6 +120,16 @@ fn Inputs::key(self : Inputs) -> String {
   parts.push("\u{2}" + self.stdin)
   parts.push("\u{8}" + self.runs.unwrap_or("") + "\u{4}" + self.now.to_string())
   parts.push("\u{9}" + self.products.unwrap_or(""))
+  parts.push(
+    "\u{10}" +
+    self.workflows_unavailable.unwrap_or("") +
+    "\u{4}" +
+    self.server_version.unwrap_or("") +
+    "\u{4}" +
+    self.server_workflow_version.unwrap_or("") +
+    "\u{4}" +
+    self.intent_replies.map(p => p.0 + "=" + p.1).join("\u{1}"),
+  )
   parts.push("\u{3}" + self.args.join("\u{4}"))
   parts.push("\u{a}" + self.machine.key())
   parts.join("\u{5}")
@@ -125,6 +144,10 @@ struct CliWorld {
   mut stdin : String
   mut runs : String?
   mut products : String?
+  mut workflows_unavailable : String?
+  mut server_version : String?
+  mut server_workflow_version : String?
+  intent_replies : Array[(String, String)]
   mut now : Int64
   mut outcome : @command.Outcome?
   /// The outcome of the run before the last run of the scenario.
@@ -142,6 +165,10 @@ fn CliWorld::CliWorld() -> CliWorld {
     stdin: "",
     runs: None,
     products: None,
+    workflows_unavailable: None,
+    server_version: None,
+    server_workflow_version: None,
+    intent_replies: [],
     now: 0L,
     outcome: None,
     previous: None,
@@ -179,6 +206,10 @@ struct AcceptanceLauncher {
   env_vars : ReadOnlyArray[(String, String)]
   runs : String?
   products : String?
+  workflows_unavailable : String?
+  server_version : String?
+  server_workflow_version : String?
+  intent_replies : ReadOnlyArray[(String, String)]
   /// What each `serve` gave to the server: the permit and the extension host.
   served : Array[(@core.ProjectExtensions, &@extension.ExtensionHost?)]
 }
@@ -330,6 +361,42 @@ impl @command.Launcher for AcceptanceLauncher with fn link(_, _, _, _) {
 }
 
 ///|
+
+///|
+fn AcceptanceLauncher::workflow_files(
+  self : AcceptanceLauncher,
+) -> @core.WorkflowFiles {
+  let settings_text = self.files.get("/w/.mission-control/workflow.toml")
+  let config_entries : Array[(String, String)] = []
+  if self.files.get("/w/mission-control.toml") is Some(text) {
+    config_entries.push(("mission-control.toml", text))
+  }
+  let policy = @core.parse_committed_project_workflow_policy(config_entries[:])
+  let ws_packs : Array[@core.WorkflowPackFile] = []
+  let prefix = "/w/.mission-control/workflows/"
+  let paths : Array[String] = []
+  for p, _ in self.files {
+    if p.has_prefix(prefix) && p.has_suffix(".yaml") {
+      paths.push(p)
+    }
+  }
+  paths.sort()
+  for p in paths {
+    if self.files.get(p) is Some(text) {
+      let rel = p["/w/".length():].to_owned()
+      ws_packs.push(PackText(path=rel, text~))
+    }
+  }
+  {
+    settings_text,
+    policy,
+    policy_packs: [],
+    workspace_packs: ReadOnlyArray::from_array(ws_packs),
+    folder_file_count: None,
+  }
+}
+
+///|
 impl @command.Launcher for AcceptanceLauncher with fn call(
   self,
   _,
@@ -339,6 +406,33 @@ impl @command.Launcher for AcceptanceLauncher with fn call(
   let (proj, set, root) = acceptance_project()
   let ws = set.default_workspace()
   match (name, request) {
+    ("app_info", _) => {
+      let version = match self.server_version {
+        Some(raw) =>
+          @contracts.Version::Version(raw) catch {
+            _ => @contracts.version()
+          }
+        None => @contracts.version()
+      }
+      let workflow_contract_version : Int32? = match
+        self.server_workflow_version {
+        None => Some(@app.workflow_contract_version)
+        Some("none") => None
+        Some(raw) =>
+          match (@json.parse(raw) catch { _ => Json::null() }) {
+            Number(n, ..) => Some(n.to_int())
+            _ => Some(0)
+          }
+      }
+      let info : @app.AppInfo = {
+        instance: @app.InstanceName("default") catch {
+          _ => panic()
+        },
+        version,
+        workflow_contract_version,
+      }
+      info.to_json()
+    }
     ("list_projects", _) => ToJson::to_json([proj])
     ("list_workspaces", String(id)) if id == proj.id.to_string() =>
       @app.ProjectWorkspaces::Populated(set).to_json()
@@ -399,6 +493,64 @@ impl @command.Launcher for AcceptanceLauncher with fn call(
           .to_json()
         }
       }
+    ("list_workflows", { "workspace": String(ws_id), .. }) if ws_id ==
+      ws.id.to_string() =>
+      match self.workflows_unavailable {
+        Some(reason) =>
+          @app.WorkspaceWorkflows::Unavailable(workspace=ws.id, reason~).to_json()
+        None =>
+          @core.list_workspace_workflows(ws.id, self.workflow_files()).to_json()
+      }
+    ("show_workflow", json) => {
+      let req : @app.ShowWorkflowRequest = @json.from_json(json) catch {
+        _ => raise Refused("bad show_workflow request")
+      }
+      guard req.workspace.workspace == ws.id else {
+        raise Refused("unknown workspace")
+      }
+      match self.workflows_unavailable {
+        Some(reason) =>
+          @app.WorkflowDetailReply::Unavailable(workspace=ws.id, reason~).to_json()
+        None =>
+          @core.show_workspace_workflow(ws.id, req.name, self.workflow_files()).to_json()
+      }
+    }
+    ("validate_workflows", { "workspace": String(ws_id), .. }) if ws_id ==
+      ws.id.to_string() =>
+      match self.workflows_unavailable {
+        Some(reason) =>
+          @app.WorkflowValidationReply::Unavailable(workspace=ws.id, reason~).to_json()
+        None =>
+          @core.validate_workspace_workflows(ws.id, self.workflow_files()).to_json()
+      }
+    ("inspect_effective_workflow", json) => {
+      let req : @app.InspectWorkflowRequest = @json.from_json(json) catch {
+        _ => raise Refused("bad inspect_effective_workflow request")
+      }
+      guard req.workspace.workspace == ws.id else {
+        raise Refused("unknown workspace")
+      }
+      match self.workflows_unavailable {
+        Some(reason) =>
+          @app.EffectiveWorkflowReply::Unavailable(workspace=ws.id, reason~).to_json()
+        None =>
+          @core.inspect_workspace_effective_workflow(
+            ws.id,
+            req.preset,
+            self.workflow_files(),
+          ).to_json()
+      }
+    }
+    (cmd_name, _) if self.intent_replies.iter().any(p => p.0 == cmd_name) => {
+      guard self.intent_replies.iter().find_first(p => p.0 == cmd_name)
+        is Some((_, raw)) else {
+        raise Refused("missing intent reply")
+      }
+      let expanded = raw.replace_all(old="$WS_ID", new=ws.id.to_string())
+      @json.parse(expanded) catch {
+        _ => panic()
+      }
+    }
     _ => raise Refused("unknown call")
   }
 }
@@ -529,6 +681,10 @@ fn host_of(inputs : Inputs) -> (@command.Host, CountingStore, CountingHost) {
       env_vars: ReadOnlyArray::from_array(inputs.env_vars),
       runs: inputs.runs,
       products: inputs.products,
+      workflows_unavailable: inputs.workflows_unavailable,
+      server_version: inputs.server_version,
+      server_workflow_version: inputs.server_workflow_version,
+      intent_replies: ReadOnlyArray::from_array(inputs.intent_replies),
       served: [],
     },
     desktop_app: (_, _) => {

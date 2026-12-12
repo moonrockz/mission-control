@@ -370,3 +370,14 @@ mise exec -- moon test tests/rego-wasm-laws --target native
 ```shell
 mise exec -- moon test tests/web-laws --target js
 ```
+
+## Intent synchronization acceptance and law tests
+
+`intent-laws/` checks `pkgs/intent` domain and sync invariants across all four targets (`wasm`, `wasm-gc`, `js`, `native`): CRLF/LF `SemanticFingerprint` invariance vs raw `ExactByteDigest` sensitivity, `x-intent-sync` frontmatter stripping idempotence and round-trip preservation of YAML comments and unknown `x-*` keys, `DraftDigest` sensitivity to altered planned outputs, deterministic `DriftState` classification, `Draft` materialization refusal, `BothChanged` conflict emission, and Superpowers non-fenced checkbox counting.
+
+`intent-sync-acceptance/features/intent_sync.feature` runs end-to-end OpenSpec and Superpowers adopt, materialize (`Ready` vs `Draft`), OKF `x-intent-sync` round-trip validation, `openspec validate --strict` verification, drift detection, digest-bound human-approved reconcile, and cross-workspace peer unavailability against a real server instance on `native`.
+
+```shell
+mise exec -- moon test tests/intent-laws --target all
+mise exec -- moon test tests/intent-sync-acceptance --target native
+```

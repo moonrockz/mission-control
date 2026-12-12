@@ -16,6 +16,10 @@ pub let add_dictionary_concept : @proton_contract.Command[AddDictionaryConcept, 
 
 pub let add_project : @proton_contract.Command[AddProject, AddedProject]
 
+pub let adopt_intent : @proton_contract.Command[AdoptIntentRequest, AdoptIntentReply]
+
+pub let advance_live_run : @proton_contract.Command[AdvanceLiveRunRequest, LiveRunDetail]
+
 pub let agent_cli_wire_version : String
 
 pub let agent_session_event : @proton_contract.Event[AgentSessionEvent]
@@ -25,6 +29,8 @@ pub let app_info : @proton_contract.Command[@proton_contract.EmptyRequest, AppIn
 pub let app_stopping : @proton_contract.Event[Stopping]
 
 pub let apply_agent_proposal : @proton_contract.Command[ApplyAgentProposalRequest, ApplyAgentProposalReply]
+
+pub let apply_intent_reconcile : @proton_contract.Command[ApplyIntentReconcileRequest, ApplyIntentReconcileReply]
 
 pub let archive_product_resource : @proton_contract.Command[ArchiveProductResourceRequest, ProductMutationReply]
 
@@ -70,7 +76,11 @@ pub let get_ui_config : @proton_contract.Command[UiConfigRequest, WorkspaceUiCon
 
 pub let idle_after_millis : Int64
 
+pub let inspect_effective_workflow : @proton_contract.Command[InspectWorkflowRequest, EffectiveWorkflowReply]
+
 pub let instance_launch_link : @proton_contract.Command[LaunchInstanceLinkRequest, LaunchInstanceLinkResult]
+
+pub let intent_sync_status : @proton_contract.Command[IntentSyncStatusRequest, IntentSyncStatusReply]
 
 pub fn is_canonical_workspace_bundle(String) -> Bool
 
@@ -98,7 +108,11 @@ pub let list_profiles : @proton_contract.Command[@proton_contract.EmptyRequest, 
 
 pub let list_projects : @proton_contract.Command[@proton_contract.EmptyRequest, Array[Project]]
 
+pub let list_run_audit : @proton_contract.Command[ListRunAuditRequest, RunAuditReport]
+
 pub let list_runs : @proton_contract.Command[ProjectId, ProjectRuns]
+
+pub let list_workflows : @proton_contract.Command[WorkspaceRef, WorkspaceWorkflows]
 
 pub let list_workspace_comments : @proton_contract.Command[WorkspaceRef, WorkspaceComments]
 
@@ -114,11 +128,21 @@ pub let list_workspace_sources : @proton_contract.Command[WorkspaceRef, Workspac
 
 pub let list_workspaces : @proton_contract.Command[ProjectId, ProjectWorkspaces]
 
+pub let live_run_changed : @proton_contract.Event[LiveRunChanged]
+
+pub let materialize_intent : @proton_contract.Command[MaterializeIntentRequest, MaterializeIntentReply]
+
 pub let max_diagnostic_name_chars : Int32
 
 pub let max_problem_message_bytes : Int32
 
 pub let max_rule_findings : Int32
+
+pub let max_wire_stages : Int32
+
+pub let max_wire_steps : Int32
+
+pub let max_wire_workflows : Int32
 
 pub let max_workspace_problems : Int32
 
@@ -129,6 +153,8 @@ pub let off_plan_requirement_lines : Int32
 pub let open_project : @proton_contract.Command[ProjectId, Project]
 
 pub let open_workspace : @proton_contract.Command[WorkspaceRef, Workspace]
+
+pub let plan_intent_reconcile : @proton_contract.Command[PlanIntentReconcileRequest, IntentReconcileDraftReply]
 
 pub let preview_product_draft : @proton_contract.Command[PreviewProductDraftRequest, ProductDraftPreview]
 
@@ -149,6 +175,8 @@ pub let read_resource_view : @proton_contract.Command[ReadResourceView, Resource
 pub let read_rule_plan : @proton_contract.Command[ReadRulePlan, WireRulePlanReply]
 
 pub let read_scorecard : @proton_contract.Command[ReadScorecardRequest, ScorecardReply]
+
+pub let record_run_step : @proton_contract.Command[RecordRunStepRequest, LiveRunDetail]
 
 pub let remove_project : @proton_contract.Command[ProjectId, Project]
 
@@ -176,17 +204,27 @@ pub let server_commands : ReadOnlyArray[String]
 
 pub let set_thread_state : @proton_contract.Command[SetThreadState, WorkspaceComments]
 
+pub let show_live_run : @proton_contract.Command[ShowLiveRunRequest, LiveRunDetail]
+
 pub let show_project : @proton_contract.Command[ShownProject, Project]
+
+pub let show_workflow : @proton_contract.Command[ShowWorkflowRequest, WorkflowDetailReply]
 
 pub fn slugify_product_title(String, fallback~ : String) -> String
 
 pub let start_agent_session : @proton_contract.Command[StartAgentSessionRequest, StartAgentSessionReply]
 
+pub let start_live_run : @proton_contract.Command[StartLiveRunRequest, LiveRunDetail]
+
 pub let stop_app : @proton_contract.Command[@proton_contract.EmptyRequest, Stopping]
 
 pub let stop_instance : @proton_contract.Command[StopInstanceRequest, StopInstanceResult]
 
+pub let validate_workflows : @proton_contract.Command[WorkspaceRef, WorkflowValidationReply]
+
 pub fn wire_name(String) -> String
+
+pub let workflow_contract_version : Int32
 
 pub let workspaces_changed : @proton_contract.Event[WorkspacesChanged]
 
@@ -323,6 +361,23 @@ pub fn LineNameError::to_json(Self) -> @json.Json
 pub fn LineNameError::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for LineNameError
 pub impl @json.ToJson for LineNameError
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror LiveRunWireError {
+  InvalidLiveRunId(text~ : String, reason~ : String)
+  InvalidWorkItemRef(text~ : String, reason~ : String)
+  InvalidRunProductRef(text~ : String, reason~ : String)
+  InvalidActionItemId(text~ : String, reason~ : String)
+  InvalidActorRef(text~ : String, reason~ : String)
+  InvalidWorkflowDigest(text~ : String, reason~ : String)
+  InvalidModelSelector(text~ : String, reason~ : String)
+  InvalidModelMatcher(reason~ : String)
+  InvalidLiveRunBinding(reason~ : String)
+}
+pub fn LiveRunWireError::equal(Self, Self) -> Bool
+pub fn LiveRunWireError::message(Self) -> String
+pub fn LiveRunWireError::not_equal(Self, Self) -> Bool
+pub fn LiveRunWireError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror MountKindError {
@@ -566,10 +621,18 @@ pub fn WireProblemError::to_repr(Self) -> @debug.Repr
 pub(all) suberror WireWorkflowError {
   WorkflowNameNotValid(String)
   StageIdNotValid(String)
+  StepIdNotValid(String)
+  GateIdNotValid(String)
   ScoreFloorNotInRange(Int32)
   IriNotAbsolute(String)
   StageTwice(WireStageId)
+  StepTwice(stage~ : WireStageId, step~ : WireStepId)
   TransitionEndNotStage(WireStageId)
+  ChildTwice(WireWorkflowName)
+  ChildHasChildren(WireWorkflowName)
+  TooManyWorkflows(Int32)
+  TooManyStages(Int32)
+  TooManySteps(Int32)
 }
 pub fn WireWorkflowError::equal(Self, Self) -> Bool
 pub fn WireWorkflowError::message(Self) -> String
@@ -628,6 +691,28 @@ pub impl @json.FromJson for WorkspaceSetError
 pub impl @json.ToJson for WorkspaceSetError
 
 // Types and methods
+#derive(Eq, Hash, @debug.Debug)
+type ActionItemId
+pub fn ActionItemId::ActionItemId(String) -> Self raise LiveRunWireError
+pub fn ActionItemId::compare(Self, Self) -> Int32
+pub fn ActionItemId::equal(Self, Self) -> Bool
+pub fn ActionItemId::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ActionItemId::hash(Self) -> Int32
+pub fn ActionItemId::hash_combine(Self, Hasher) -> Unit
+pub fn ActionItemId::not_equal(Self, Self) -> Bool
+pub fn ActionItemId::op_ge(Self, Self) -> Bool
+pub fn ActionItemId::op_gt(Self, Self) -> Bool
+pub fn ActionItemId::op_le(Self, Self) -> Bool
+pub fn ActionItemId::op_lt(Self, Self) -> Bool
+pub fn ActionItemId::output(Self, &Logger) -> Unit
+pub fn ActionItemId::to_json(Self) -> @json.Json
+pub fn ActionItemId::to_repr(Self) -> @debug.Repr
+pub fn ActionItemId::to_string(Self) -> String
+pub impl Compare for ActionItemId
+pub impl Show for ActionItemId
+pub impl @json.FromJson for ActionItemId
+pub impl @json.ToJson for ActionItemId
+
 #derive(Eq, @debug.Debug)
 pub(all) struct ActivityMonitorSnapshot {
   current_instance : InstanceName
@@ -641,6 +726,28 @@ pub fn ActivityMonitorSnapshot::to_json(Self) -> @json.Json
 pub fn ActivityMonitorSnapshot::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ActivityMonitorSnapshot
 pub impl @json.ToJson for ActivityMonitorSnapshot
+
+#derive(Eq, Hash, @debug.Debug)
+type ActorRef
+pub fn ActorRef::ActorRef(String) -> Self raise LiveRunWireError
+pub fn ActorRef::compare(Self, Self) -> Int32
+pub fn ActorRef::equal(Self, Self) -> Bool
+pub fn ActorRef::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ActorRef::hash(Self) -> Int32
+pub fn ActorRef::hash_combine(Self, Hasher) -> Unit
+pub fn ActorRef::not_equal(Self, Self) -> Bool
+pub fn ActorRef::op_ge(Self, Self) -> Bool
+pub fn ActorRef::op_gt(Self, Self) -> Bool
+pub fn ActorRef::op_le(Self, Self) -> Bool
+pub fn ActorRef::op_lt(Self, Self) -> Bool
+pub fn ActorRef::output(Self, &Logger) -> Unit
+pub fn ActorRef::to_json(Self) -> @json.Json
+pub fn ActorRef::to_repr(Self) -> @debug.Repr
+pub fn ActorRef::to_string(Self) -> String
+pub impl Compare for ActorRef
+pub impl Show for ActorRef
+pub impl @json.FromJson for ActorRef
+pub impl @json.ToJson for ActorRef
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 type AdapterId
@@ -658,6 +765,7 @@ pub fn AdapterId::op_le(Self, Self) -> Bool
 pub fn AdapterId::op_lt(Self, Self) -> Bool
 pub fn AdapterId::openspec() -> Self
 pub fn AdapterId::output(Self, &Logger) -> Unit
+pub fn AdapterId::superpowers() -> Self
 pub fn AdapterId::to_json(Self) -> @json.Json
 pub fn AdapterId::to_repr(Self) -> @debug.Repr
 pub fn AdapterId::to_string(Self) -> String
@@ -742,6 +850,60 @@ pub fn Addition::to_json(Self) -> @json.Json
 pub fn Addition::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for Addition
 pub impl @json.ToJson for Addition
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AdoptIntentReply {
+  Planned(link~ : WireSyncLink, writes~ : ReadOnlyArray[WirePlannedFileWrite], expected_tokens~ : ReadOnlyArray[WireExpectedFileToken])
+  Adopted(link~ : WireSyncLink, written_files~ : ReadOnlyArray[String])
+  UnauthorizedWorkspace(workspace~ : String, permission~ : String, reason~ : String)
+  PeerWorkspaceUnavailable(uri~ : String, reason~ : String)
+  AlreadyLinked(existing~ : String, reason~ : String)
+  TargetAlreadyExists(path~ : String, reason~ : String)
+  PathEscapesWorkspace(path~ : String, reason~ : String)
+  StaleInput(path~ : String, reason~ : String)
+  PartialSyncFailure(WirePartialSyncFailure)
+  Failed(reason~ : String)
+}
+pub fn AdoptIntentReply::equal(Self, Self) -> Bool
+pub fn AdoptIntentReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AdoptIntentReply::not_equal(Self, Self) -> Bool
+pub fn AdoptIntentReply::to_json(Self) -> @json.Json
+pub fn AdoptIntentReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for AdoptIntentReply
+pub impl @json.ToJson for AdoptIntentReply
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AdoptIntentRequest {
+  workspace : WorkspaceRef
+  framework_path : String
+  bundle : String
+  framework : AdapterId?
+  source_workspace : WorkspaceRef?
+  intent_id : String?
+  dry_run : Bool
+}
+pub fn AdoptIntentRequest::equal(Self, Self) -> Bool
+pub fn AdoptIntentRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AdoptIntentRequest::not_equal(Self, Self) -> Bool
+pub fn AdoptIntentRequest::to_json(Self) -> @json.Json
+pub fn AdoptIntentRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for AdoptIntentRequest
+pub impl @json.ToJson for AdoptIntentRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AdvanceLiveRunRequest {
+  project : ProjectId
+  run_id : LiveRunId
+  action : LiveRunAdvanceAction
+  expected_version : Int64?
+}
+pub fn AdvanceLiveRunRequest::equal(Self, Self) -> Bool
+pub fn AdvanceLiveRunRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AdvanceLiveRunRequest::not_equal(Self, Self) -> Bool
+pub fn AdvanceLiveRunRequest::to_json(Self) -> @json.Json
+pub fn AdvanceLiveRunRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for AdvanceLiveRunRequest
+pub impl @json.ToJson for AdvanceLiveRunRequest
 
 #derive(Eq, @debug.Debug)
 pub(all) struct AgentActionDescriptorDto {
@@ -1195,16 +1357,19 @@ pub fn AgentVerificationStatusDto::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for AgentVerificationStatusDto
 pub impl @json.ToJson for AgentVerificationStatusDto
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) struct AppInfo {
   instance : InstanceName
   version : @mission-control-contracts.Version
+  workflow_contract_version : Int32?
 }
 pub fn AppInfo::equal(Self, Self) -> Bool
 pub fn AppInfo::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn AppInfo::not_equal(Self, Self) -> Bool
 pub fn AppInfo::to_json(Self) -> @json.Json
 pub fn AppInfo::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for AppInfo
+pub impl @json.ToJson for AppInfo
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ApplyAgentProposalReply {
@@ -1238,6 +1403,46 @@ pub fn ApplyAgentProposalRequest::to_json(Self) -> @json.Json
 pub fn ApplyAgentProposalRequest::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ApplyAgentProposalRequest
 pub impl @json.ToJson for ApplyAgentProposalRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ApplyIntentReconcileReply {
+  Applied(link~ : WireSyncLink, written_files~ : ReadOnlyArray[String], draft_digest~ : String)
+  UnauthorizedWorkspace(workspace~ : String, permission~ : String, reason~ : String)
+  PeerWorkspaceUnavailable(uri~ : String, reason~ : String)
+  ApprovalRequired(reason~ : String)
+  UnresolvedConflicts(conflicts~ : ReadOnlyArray[WireSyncConflict], reason~ : String)
+  StaleInput(path~ : String, expected_digest~ : String?, current_digest~ : String?, reason~ : String)
+  DraftDigestMismatch(expected_digest~ : String, actual_digest~ : String, reason~ : String)
+  PathEscapesWorkspace(path~ : String, reason~ : String)
+  PartialSyncFailure(WirePartialSyncFailure)
+  Failed(reason~ : String)
+}
+pub fn ApplyIntentReconcileReply::equal(Self, Self) -> Bool
+pub fn ApplyIntentReconcileReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ApplyIntentReconcileReply::not_equal(Self, Self) -> Bool
+pub fn ApplyIntentReconcileReply::to_json(Self) -> @json.Json
+pub fn ApplyIntentReconcileReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ApplyIntentReconcileReply
+pub impl @json.ToJson for ApplyIntentReconcileReply
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ApplyIntentReconcileRequest {
+  workspace : WorkspaceRef
+  product_intent : String
+  approved : Bool
+  draft_digest : String
+  expected_product_digest : String?
+  expected_framework_digest : String?
+  expected_tokens : ReadOnlyArray[WireExpectedFileToken]
+  resolutions : ReadOnlyArray[WireConflictDecision]
+}
+pub fn ApplyIntentReconcileRequest::equal(Self, Self) -> Bool
+pub fn ApplyIntentReconcileRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ApplyIntentReconcileRequest::not_equal(Self, Self) -> Bool
+pub fn ApplyIntentReconcileRequest::to_json(Self) -> @json.Json
+pub fn ApplyIntentReconcileRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ApplyIntentReconcileRequest
+pub impl @json.ToJson for ApplyIntentReconcileRequest
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ArchiveProductResourceRequest {
@@ -2164,6 +2369,19 @@ pub fn DocumentText::to_json(Self) -> @json.Json
 pub fn DocumentText::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum EffectiveWorkflowReply {
+  Ready(workspace~ : WorkspaceId, workflow~ : WireEffectiveWorkflow, applied~ : ReadOnlyArray[WireAppliedPack])
+  Unavailable(workspace~ : WorkspaceId, reason~ : String)
+}
+pub fn EffectiveWorkflowReply::equal(Self, Self) -> Bool
+pub fn EffectiveWorkflowReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn EffectiveWorkflowReply::not_equal(Self, Self) -> Bool
+pub fn EffectiveWorkflowReply::to_json(Self) -> @json.Json
+pub fn EffectiveWorkflowReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for EffectiveWorkflowReply
+pub impl @json.ToJson for EffectiveWorkflowReply
+
+#derive(Eq, @debug.Debug)
 pub(all) enum FieldPatchDto[T] {
   Keep
   Set(T)
@@ -2243,6 +2461,19 @@ pub impl @json.FromJson for InTreeStatus
 pub impl @json.ToJson for InTreeStatus
 
 #derive(Eq, @debug.Debug)
+pub(all) struct InspectWorkflowRequest {
+  workspace : WorkspaceRef
+  preset : WireWorkflowName?
+}
+pub fn InspectWorkflowRequest::equal(Self, Self) -> Bool
+pub fn InspectWorkflowRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn InspectWorkflowRequest::not_equal(Self, Self) -> Bool
+pub fn InspectWorkflowRequest::to_json(Self) -> @json.Json
+pub fn InspectWorkflowRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for InspectWorkflowRequest
+pub impl @json.ToJson for InspectWorkflowRequest
+
+#derive(Eq, @debug.Debug)
 type InstanceName
 pub fn InstanceName::InstanceName(String) -> Self raise InstanceNameError
 pub fn InstanceName::dev() -> Self
@@ -2283,6 +2514,49 @@ pub fn InstanceRuntimeState::to_json(Self) -> @json.Json
 pub fn InstanceRuntimeState::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for InstanceRuntimeState
 pub impl @json.ToJson for InstanceRuntimeState
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IntentReconcileDraftReply {
+  Draft(link~ : WireSyncLink, drift~ : WireDriftState, draft_digest~ : String, current_product_fingerprint~ : String?, current_framework_fingerprint~ : String?, product_exact_digest~ : String?, framework_exact_digest~ : String?, conflicts~ : ReadOnlyArray[WireSyncConflict], resolutions~ : ReadOnlyArray[WireConflictDecision], writes~ : ReadOnlyArray[WirePlannedFileWrite], expected_tokens~ : ReadOnlyArray[WireExpectedFileToken], approval_required~ : Bool)
+  UnauthorizedWorkspace(workspace~ : String, permission~ : String, reason~ : String)
+  PeerWorkspaceUnavailable(uri~ : String, reason~ : String)
+  PathEscapesWorkspace(path~ : String, reason~ : String)
+  Failed(reason~ : String)
+}
+pub fn IntentReconcileDraftReply::equal(Self, Self) -> Bool
+pub fn IntentReconcileDraftReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn IntentReconcileDraftReply::not_equal(Self, Self) -> Bool
+pub fn IntentReconcileDraftReply::to_json(Self) -> @json.Json
+pub fn IntentReconcileDraftReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for IntentReconcileDraftReply
+pub impl @json.ToJson for IntentReconcileDraftReply
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IntentSyncStatusReply {
+  Status(workspace~ : WorkspaceId, items~ : ReadOnlyArray[WireSyncStatusItem])
+  UnauthorizedWorkspace(workspace~ : String, permission~ : String, reason~ : String)
+  Unavailable(reason~ : String)
+}
+pub fn IntentSyncStatusReply::equal(Self, Self) -> Bool
+pub fn IntentSyncStatusReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn IntentSyncStatusReply::not_equal(Self, Self) -> Bool
+pub fn IntentSyncStatusReply::to_json(Self) -> @json.Json
+pub fn IntentSyncStatusReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for IntentSyncStatusReply
+pub impl @json.ToJson for IntentSyncStatusReply
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IntentSyncStatusRequest {
+  workspace : WorkspaceRef
+  item : String?
+}
+pub fn IntentSyncStatusRequest::equal(Self, Self) -> Bool
+pub fn IntentSyncStatusRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn IntentSyncStatusRequest::not_equal(Self, Self) -> Bool
+pub fn IntentSyncStatusRequest::to_json(Self) -> @json.Json
+pub fn IntentSyncStatusRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for IntentSyncStatusRequest
+pub impl @json.ToJson for IntentSyncStatusRequest
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct LaunchInstanceLinkRequest {
@@ -2388,6 +2662,290 @@ pub fn ListConfigFilesRequest::to_json(Self) -> @json.Json
 pub fn ListConfigFilesRequest::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ListConfigFilesRequest
 pub impl @json.ToJson for ListConfigFilesRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ListRunAuditRequest {
+  project : ProjectId
+  run_id : LiveRunId
+}
+pub fn ListRunAuditRequest::equal(Self, Self) -> Bool
+pub fn ListRunAuditRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ListRunAuditRequest::not_equal(Self, Self) -> Bool
+pub fn ListRunAuditRequest::to_json(Self) -> @json.Json
+pub fn ListRunAuditRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ListRunAuditRequest
+pub impl @json.ToJson for ListRunAuditRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LiveRunAdvanceAction {
+  AdvanceStage(stage~ : WireStageId, step~ : WireStepId?, gate_satisfied~ : WireGateId?)
+  NarrowPolicy(policy~ : WirePolicyLayer)
+  ResolveBlockedAction(action_item_id~ : ActionItemId, resolution~ : String)
+  CompleteRun
+  CancelRun(reason~ : String?)
+}
+pub fn LiveRunAdvanceAction::equal(Self, Self) -> Bool
+pub fn LiveRunAdvanceAction::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LiveRunAdvanceAction::not_equal(Self, Self) -> Bool
+pub fn LiveRunAdvanceAction::to_json(Self) -> @json.Json
+pub fn LiveRunAdvanceAction::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for LiveRunAdvanceAction
+pub impl @json.ToJson for LiveRunAdvanceAction
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LiveRunAuditDetail {
+  RunStarted(binding~ : LiveRunBinding, workflow~ : WireWorkflowName, workflow_digest~ : WorkflowDigest, stage~ : WireStageId, step~ : WireStepId?, policy~ : WirePolicyLayer?)
+  StageAdvanced(from_stage~ : WireStageId, to_stage~ : WireStageId, step~ : WireStepId?, gate_satisfied~ : WireGateId?)
+  PolicyNarrowed(policy~ : WirePolicyLayer)
+  StepExecutionRecorded(stage~ : WireStageId, step~ : WireStepId, actor~ : ActorRef?, outcome~ : StepExecutionOutcome, detail~ : String?, audit~ : WireModelAuditSummary, audit_json~ : @json.Json)
+  StepBlocked(action_item_id~ : ActionItemId, stage~ : WireStageId, step~ : WireStepId, actor~ : ActorRef?, blocking_source~ : String, reason~ : String, summary~ : String, suggested_actions~ : ReadOnlyArray[String], audit_json~ : @json.Json)
+  BlockedActionResolved(action_item_id~ : ActionItemId, resolution~ : String)
+  RunCompleted
+  RunCancelled(reason~ : String?)
+}
+pub fn LiveRunAuditDetail::equal(Self, Self) -> Bool
+pub fn LiveRunAuditDetail::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LiveRunAuditDetail::not_equal(Self, Self) -> Bool
+pub fn LiveRunAuditDetail::to_json(Self) -> @json.Json
+pub fn LiveRunAuditDetail::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for LiveRunAuditDetail
+pub impl @json.ToJson for LiveRunAuditDetail
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LiveRunAuditEntry {
+  sequence : Int64
+  recorded_at : UnixMillis
+  detail : LiveRunAuditDetail
+}
+pub fn LiveRunAuditEntry::equal(Self, Self) -> Bool
+pub fn LiveRunAuditEntry::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LiveRunAuditEntry::not_equal(Self, Self) -> Bool
+pub fn LiveRunAuditEntry::to_json(Self) -> @json.Json
+pub fn LiveRunAuditEntry::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for LiveRunAuditEntry
+pub impl @json.ToJson for LiveRunAuditEntry
+
+#derive(Eq, @debug.Debug)
+type LiveRunBinding
+pub fn LiveRunBinding::LiveRunBinding(level~ : LiveRunLevel, branch? : LineName, change? : ChangeName, work_item? : WorkItemRef, product? : RunProductRef, parent_run_id? : LiveRunId, parent_stage_id? : WireStageId) -> Self raise LiveRunWireError
+pub fn LiveRunBinding::branch(Self) -> LineName?
+pub fn LiveRunBinding::change(Self) -> ChangeName?
+pub fn LiveRunBinding::equal(Self, Self) -> Bool
+pub fn LiveRunBinding::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LiveRunBinding::level(Self) -> LiveRunLevel
+pub fn LiveRunBinding::not_equal(Self, Self) -> Bool
+pub fn LiveRunBinding::parent_run_id(Self) -> LiveRunId?
+pub fn LiveRunBinding::parent_stage_id(Self) -> WireStageId?
+pub fn LiveRunBinding::product(Self) -> RunProductRef?
+pub fn LiveRunBinding::to_json(Self) -> @json.Json
+pub fn LiveRunBinding::to_repr(Self) -> @debug.Repr
+pub fn LiveRunBinding::work_item(Self) -> WorkItemRef?
+pub impl @json.FromJson for LiveRunBinding
+pub impl @json.ToJson for LiveRunBinding
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LiveRunChanged {
+  project : ProjectId
+  run_id : LiveRunId
+  version : Int64
+  status : LiveRunStatus
+}
+pub fn LiveRunChanged::equal(Self, Self) -> Bool
+pub fn LiveRunChanged::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LiveRunChanged::not_equal(Self, Self) -> Bool
+pub fn LiveRunChanged::to_json(Self) -> @json.Json
+pub fn LiveRunChanged::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for LiveRunChanged
+pub impl @json.ToJson for LiveRunChanged
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LiveRunChildNode {
+  summary : LiveRunSummary
+  children : ReadOnlyArray[LiveRunChildNode]
+}
+pub fn LiveRunChildNode::equal(Self, Self) -> Bool
+pub fn LiveRunChildNode::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LiveRunChildNode::not_equal(Self, Self) -> Bool
+pub fn LiveRunChildNode::to_json(Self) -> @json.Json
+pub fn LiveRunChildNode::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for LiveRunChildNode
+pub impl @json.ToJson for LiveRunChildNode
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LiveRunDetail {
+  summary : LiveRunSummary
+  policy : WirePolicyLayer?
+  open_blocked_items : ReadOnlyArray[WireBlockedActionItem]
+  resolved_blocked_items : ReadOnlyArray[WireBlockedActionItem]
+  children : ReadOnlyArray[LiveRunChildNode]
+  workflow_drifted : Bool
+}
+pub fn LiveRunDetail::equal(Self, Self) -> Bool
+pub fn LiveRunDetail::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LiveRunDetail::not_equal(Self, Self) -> Bool
+pub fn LiveRunDetail::to_json(Self) -> @json.Json
+pub fn LiveRunDetail::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for LiveRunDetail
+pub impl @json.ToJson for LiveRunDetail
+
+#derive(Eq, Hash, @debug.Debug)
+type LiveRunId
+pub fn LiveRunId::LiveRunId(String) -> Self raise LiveRunWireError
+pub fn LiveRunId::compare(Self, Self) -> Int32
+pub fn LiveRunId::equal(Self, Self) -> Bool
+pub fn LiveRunId::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LiveRunId::hash(Self) -> Int32
+pub fn LiveRunId::hash_combine(Self, Hasher) -> Unit
+pub fn LiveRunId::not_equal(Self, Self) -> Bool
+pub fn LiveRunId::op_ge(Self, Self) -> Bool
+pub fn LiveRunId::op_gt(Self, Self) -> Bool
+pub fn LiveRunId::op_le(Self, Self) -> Bool
+pub fn LiveRunId::op_lt(Self, Self) -> Bool
+pub fn LiveRunId::output(Self, &Logger) -> Unit
+pub fn LiveRunId::to_json(Self) -> @json.Json
+pub fn LiveRunId::to_repr(Self) -> @debug.Repr
+pub fn LiveRunId::to_string(Self) -> String
+pub impl Compare for LiveRunId
+pub impl Show for LiveRunId
+pub impl @json.FromJson for LiveRunId
+pub impl @json.ToJson for LiveRunId
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum LiveRunLevel {
+  Campaign
+  Wave
+  Change
+  SubWorkflow
+}
+pub fn LiveRunLevel::equal(Self, Self) -> Bool
+pub fn LiveRunLevel::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LiveRunLevel::hash(Self) -> Int32
+pub fn LiveRunLevel::hash_combine(Self, Hasher) -> Unit
+pub fn LiveRunLevel::label(Self) -> String
+pub fn LiveRunLevel::not_equal(Self, Self) -> Bool
+pub fn LiveRunLevel::of_label(String) -> Self?
+pub fn LiveRunLevel::to_json(Self) -> @json.Json
+pub fn LiveRunLevel::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for LiveRunLevel
+pub impl @json.ToJson for LiveRunLevel
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LiveRunOverlay {
+  run_id : LiveRunId
+  parent_run_id : LiveRunId?
+  level : LiveRunLevel
+  workflow : WireWorkflowName
+  stage : WireStageId
+  step : WireStepId?
+  status : LiveRunStatus
+  open_blocked_count : Int32
+  audit_count : Int32
+  last_model_audit : WireModelAuditSummary?
+}
+pub fn LiveRunOverlay::equal(Self, Self) -> Bool
+pub fn LiveRunOverlay::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LiveRunOverlay::not_equal(Self, Self) -> Bool
+pub fn LiveRunOverlay::to_json(Self) -> @json.Json
+pub fn LiveRunOverlay::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for LiveRunOverlay
+pub impl @json.ToJson for LiveRunOverlay
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum LiveRunStatus {
+  Active
+  Blocked
+  Completed
+  Cancelled
+}
+pub fn LiveRunStatus::equal(Self, Self) -> Bool
+pub fn LiveRunStatus::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LiveRunStatus::hash(Self) -> Int32
+pub fn LiveRunStatus::hash_combine(Self, Hasher) -> Unit
+pub fn LiveRunStatus::label(Self) -> String
+pub fn LiveRunStatus::not_equal(Self, Self) -> Bool
+pub fn LiveRunStatus::to_json(Self) -> @json.Json
+pub fn LiveRunStatus::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for LiveRunStatus
+pub impl @json.ToJson for LiveRunStatus
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LiveRunSummary {
+  project : ProjectId
+  run_id : LiveRunId
+  binding : LiveRunBinding
+  workflow : WireWorkflowName
+  workflow_digest : WorkflowDigest
+  stage : WireStageId
+  step : WireStepId?
+  status : LiveRunStatus
+  version : Int64
+  open_blocked_count : Int32
+  audit_count : Int32
+  last_model_audit : WireModelAuditSummary?
+  created_at : UnixMillis
+  updated_at : UnixMillis
+}
+pub fn LiveRunSummary::equal(Self, Self) -> Bool
+pub fn LiveRunSummary::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LiveRunSummary::not_equal(Self, Self) -> Bool
+pub fn LiveRunSummary::to_json(Self) -> @json.Json
+pub fn LiveRunSummary::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for LiveRunSummary
+pub impl @json.ToJson for LiveRunSummary
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LiveRunsState {
+  Known(ReadOnlyArray[LiveRunSummary])
+  Unavailable(String)
+}
+pub fn LiveRunsState::equal(Self, Self) -> Bool
+pub fn LiveRunsState::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LiveRunsState::not_equal(Self, Self) -> Bool
+pub fn LiveRunsState::to_json(Self) -> @json.Json
+pub fn LiveRunsState::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for LiveRunsState
+pub impl @json.ToJson for LiveRunsState
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MaterializeIntentReply {
+  Planned(link~ : WireSyncLink, writes~ : ReadOnlyArray[WirePlannedFileWrite], expected_tokens~ : ReadOnlyArray[WireExpectedFileToken])
+  Materialized(link~ : WireSyncLink, written_files~ : ReadOnlyArray[String])
+  UnauthorizedWorkspace(workspace~ : String, permission~ : String, reason~ : String)
+  PeerWorkspaceUnavailable(uri~ : String, reason~ : String)
+  NotReady(reason~ : String)
+  AlreadyLinked(existing~ : String, reason~ : String)
+  TargetAlreadyExists(path~ : String, reason~ : String)
+  PathEscapesWorkspace(path~ : String, reason~ : String)
+  StaleInput(path~ : String, reason~ : String)
+  PartialSyncFailure(WirePartialSyncFailure)
+  Failed(reason~ : String)
+}
+pub fn MaterializeIntentReply::equal(Self, Self) -> Bool
+pub fn MaterializeIntentReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn MaterializeIntentReply::not_equal(Self, Self) -> Bool
+pub fn MaterializeIntentReply::to_json(Self) -> @json.Json
+pub fn MaterializeIntentReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for MaterializeIntentReply
+pub impl @json.ToJson for MaterializeIntentReply
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MaterializeIntentRequest {
+  workspace : WorkspaceRef
+  product_intent : String
+  framework : AdapterId
+  slug : String
+  target_workspace : WorkspaceRef?
+  capability : String?
+  date : String?
+  dry_run : Bool
+}
+pub fn MaterializeIntentRequest::equal(Self, Self) -> Bool
+pub fn MaterializeIntentRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn MaterializeIntentRequest::not_equal(Self, Self) -> Bool
+pub fn MaterializeIntentRequest::to_json(Self) -> @json.Json
+pub fn MaterializeIntentRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for MaterializeIntentRequest
+pub impl @json.ToJson for MaterializeIntentRequest
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Merge {
@@ -2589,6 +3147,20 @@ pub fn PartialPanelDockConfig::to_json(Self) -> @json.Json
 pub fn PartialPanelDockConfig::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for PartialPanelDockConfig
 pub impl @json.ToJson for PartialPanelDockConfig
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PlanIntentReconcileRequest {
+  workspace : WorkspaceRef
+  product_intent : String
+  resolutions : ReadOnlyArray[WireConflictDecision]
+}
+pub fn PlanIntentReconcileRequest::equal(Self, Self) -> Bool
+pub fn PlanIntentReconcileRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PlanIntentReconcileRequest::not_equal(Self, Self) -> Bool
+pub fn PlanIntentReconcileRequest::to_json(Self) -> @json.Json
+pub fn PlanIntentReconcileRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PlanIntentReconcileRequest
+pub impl @json.ToJson for PlanIntentReconcileRequest
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Position {
@@ -3194,6 +3766,26 @@ pub fn ReadScorecardRequest::not_equal(Self, Self) -> Bool
 pub fn ReadScorecardRequest::to_json(Self) -> @json.Json
 pub fn ReadScorecardRequest::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) struct RecordRunStepRequest {
+  project : ProjectId
+  run_id : LiveRunId
+  stage : WireStageId
+  step : WireStepId
+  actor : ActorRef?
+  available_models : ReadOnlyArray[WireExactModelSelector]?
+  outcome : StepExecutionOutcome
+  detail : String?
+  expected_version : Int64?
+}
+pub fn RecordRunStepRequest::equal(Self, Self) -> Bool
+pub fn RecordRunStepRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn RecordRunStepRequest::not_equal(Self, Self) -> Bool
+pub fn RecordRunStepRequest::to_json(Self) -> @json.Json
+pub fn RecordRunStepRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for RecordRunStepRequest
+pub impl @json.ToJson for RecordRunStepRequest
+
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct RefusedMount {
   id : SourceId
@@ -3439,16 +4031,33 @@ pub struct Run {
   last_commit_at : UnixMillis
   pull_request : PullRequest?
   health : RunHealth
+  live : LiveRunOverlay?
 }
-pub fn Run::Run(name~ : RunName, kind~ : RunKind, branch~ : LineName?, changes~ : ReadOnlyArray[ChangeTasks], size~ : RunSize?, last_commit_at~ : UnixMillis, pull_request~ : PullRequest?, health~ : RunHealth) -> Self raise RunError
+pub fn Run::Run(name~ : RunName, kind~ : RunKind, branch~ : LineName?, changes~ : ReadOnlyArray[ChangeTasks], size~ : RunSize?, last_commit_at~ : UnixMillis, pull_request~ : PullRequest?, health~ : RunHealth, live? : LiveRunOverlay) -> Self raise RunError
 pub fn Run::compare(Self, Self) -> Int32
 pub fn Run::equal(Self, Self) -> Bool
 pub fn Run::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn Run::not_equal(Self, Self) -> Bool
 pub fn Run::to_json(Self) -> @json.Json
 pub fn Run::to_repr(Self) -> @debug.Repr
+pub fn Run::with_live(Self, LiveRunOverlay?) -> Self
 pub impl @json.FromJson for Run
 pub impl @json.ToJson for Run
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RunAuditReport {
+  project : ProjectId
+  run_id : LiveRunId
+  version : Int64
+  entries : ReadOnlyArray[LiveRunAuditEntry]
+}
+pub fn RunAuditReport::equal(Self, Self) -> Bool
+pub fn RunAuditReport::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn RunAuditReport::not_equal(Self, Self) -> Bool
+pub fn RunAuditReport::to_json(Self) -> @json.Json
+pub fn RunAuditReport::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for RunAuditReport
+pub impl @json.ToJson for RunAuditReport
 
 #derive(Eq, @debug.Debug)
 pub(all) enum RunHealth {
@@ -3505,6 +4114,28 @@ pub impl Compare for RunName
 pub impl Show for RunName
 pub impl @json.FromJson for RunName
 pub impl @json.ToJson for RunName
+
+#derive(Eq, Hash, @debug.Debug)
+type RunProductRef
+pub fn RunProductRef::RunProductRef(String) -> Self raise LiveRunWireError
+pub fn RunProductRef::compare(Self, Self) -> Int32
+pub fn RunProductRef::equal(Self, Self) -> Bool
+pub fn RunProductRef::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn RunProductRef::hash(Self) -> Int32
+pub fn RunProductRef::hash_combine(Self, Hasher) -> Unit
+pub fn RunProductRef::not_equal(Self, Self) -> Bool
+pub fn RunProductRef::op_ge(Self, Self) -> Bool
+pub fn RunProductRef::op_gt(Self, Self) -> Bool
+pub fn RunProductRef::op_le(Self, Self) -> Bool
+pub fn RunProductRef::op_lt(Self, Self) -> Bool
+pub fn RunProductRef::output(Self, &Logger) -> Unit
+pub fn RunProductRef::to_json(Self) -> @json.Json
+pub fn RunProductRef::to_repr(Self) -> @debug.Repr
+pub fn RunProductRef::to_string(Self) -> String
+pub impl Compare for RunProductRef
+pub impl Show for RunProductRef
+pub impl @json.FromJson for RunProductRef
+pub impl @json.ToJson for RunProductRef
 
 #derive(Eq, @debug.Debug)
 pub(all) enum RunRule {
@@ -3569,8 +4200,9 @@ pub struct RunsReport {
   runs : ReadOnlyArray[Run]
   parked : ReadOnlyArray[ParkedRun]
   recent_merges : ReadOnlyArray[Merge]
+  live_runs : LiveRunsState
 }
-pub fn RunsReport::RunsReport(base~ : LineName, base_updated_at~ : UnixMillis, base_time_source~ : BaseTimeSource, pull_requests~ : PullRequestState, open_pull_requests~ : ReadOnlyArray[PullRequest], runs~ : ReadOnlyArray[Run], parked~ : ReadOnlyArray[ParkedRun], recent_merges~ : ReadOnlyArray[Merge]) -> Self raise RunsReportError
+pub fn RunsReport::RunsReport(base~ : LineName, base_updated_at~ : UnixMillis, base_time_source~ : BaseTimeSource, pull_requests~ : PullRequestState, open_pull_requests~ : ReadOnlyArray[PullRequest], runs~ : ReadOnlyArray[Run], parked~ : ReadOnlyArray[ParkedRun], recent_merges~ : ReadOnlyArray[Merge], live_runs? : LiveRunsState) -> Self raise RunsReportError
 pub fn RunsReport::equal(Self, Self) -> Bool
 pub fn RunsReport::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn RunsReport::not_equal(Self, Self) -> Bool
@@ -3711,6 +4343,32 @@ pub fn SetThreadState::from_json(@json.Json, @json.DecodeContext) -> Self raise 
 pub fn SetThreadState::not_equal(Self, Self) -> Bool
 pub fn SetThreadState::to_json(Self) -> @json.Json
 pub fn SetThreadState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ShowLiveRunRequest {
+  project : ProjectId
+  run_id : LiveRunId
+}
+pub fn ShowLiveRunRequest::equal(Self, Self) -> Bool
+pub fn ShowLiveRunRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ShowLiveRunRequest::not_equal(Self, Self) -> Bool
+pub fn ShowLiveRunRequest::to_json(Self) -> @json.Json
+pub fn ShowLiveRunRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ShowLiveRunRequest
+pub impl @json.ToJson for ShowLiveRunRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ShowWorkflowRequest {
+  workspace : WorkspaceRef
+  name : WireWorkflowName
+}
+pub fn ShowWorkflowRequest::equal(Self, Self) -> Bool
+pub fn ShowWorkflowRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ShowWorkflowRequest::not_equal(Self, Self) -> Bool
+pub fn ShowWorkflowRequest::to_json(Self) -> @json.Json
+pub fn ShowWorkflowRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ShowWorkflowRequest
+pub impl @json.ToJson for ShowWorkflowRequest
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct ShownProject {
@@ -3879,6 +4537,42 @@ pub fn StartAgentSessionRequest::to_json(Self) -> @json.Json
 pub fn StartAgentSessionRequest::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for StartAgentSessionRequest
 pub impl @json.ToJson for StartAgentSessionRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StartLiveRunRequest {
+  project : ProjectId
+  run_id : LiveRunId?
+  binding : LiveRunBinding
+  workflow : WireWorkflowName
+  stage : WireStageId
+  step : WireStepId?
+  policy : WirePolicyLayer?
+}
+pub fn StartLiveRunRequest::equal(Self, Self) -> Bool
+pub fn StartLiveRunRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn StartLiveRunRequest::not_equal(Self, Self) -> Bool
+pub fn StartLiveRunRequest::to_json(Self) -> @json.Json
+pub fn StartLiveRunRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for StartLiveRunRequest
+pub impl @json.ToJson for StartLiveRunRequest
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum StepExecutionOutcome {
+  Succeeded
+  Failed
+  Cancelled
+}
+pub fn StepExecutionOutcome::equal(Self, Self) -> Bool
+pub fn StepExecutionOutcome::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn StepExecutionOutcome::hash(Self) -> Int32
+pub fn StepExecutionOutcome::hash_combine(Self, Hasher) -> Unit
+pub fn StepExecutionOutcome::label(Self) -> String
+pub fn StepExecutionOutcome::not_equal(Self, Self) -> Bool
+pub fn StepExecutionOutcome::of_label(String) -> Self?
+pub fn StepExecutionOutcome::to_json(Self) -> @json.Json
+pub fn StepExecutionOutcome::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for StepExecutionOutcome
+pub impl @json.ToJson for StepExecutionOutcome
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct StopInstanceRequest {
@@ -4260,6 +4954,20 @@ pub impl @json.FromJson for ViewCount
 pub impl @json.ToJson for ViewCount
 
 #derive(Eq, @debug.Debug)
+pub(all) struct WireAppliedPack {
+  layer : WireWorkflowLayer
+  source : WireWorkflowSource
+  name : WireWorkflowName
+}
+pub fn WireAppliedPack::equal(Self, Self) -> Bool
+pub fn WireAppliedPack::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireAppliedPack::not_equal(Self, Self) -> Bool
+pub fn WireAppliedPack::to_json(Self) -> @json.Json
+pub fn WireAppliedPack::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireAppliedPack
+pub impl @json.ToJson for WireAppliedPack
+
+#derive(Eq, @debug.Debug)
 pub(all) struct WireArtifactKind {
   iri : WireIri
   label : String
@@ -4289,6 +4997,44 @@ pub fn WireArtifactRole::to_json(Self) -> @json.Json
 pub fn WireArtifactRole::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireArtifactRole
 pub impl @json.ToJson for WireArtifactRole
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum WireAuditOutcome {
+  Selected
+  Blocked
+}
+pub fn WireAuditOutcome::equal(Self, Self) -> Bool
+pub fn WireAuditOutcome::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireAuditOutcome::hash(Self) -> Int32
+pub fn WireAuditOutcome::hash_combine(Self, Hasher) -> Unit
+pub fn WireAuditOutcome::not_equal(Self, Self) -> Bool
+pub fn WireAuditOutcome::to_json(Self) -> @json.Json
+pub fn WireAuditOutcome::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireAuditOutcome
+pub impl @json.ToJson for WireAuditOutcome
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireBlockedActionItem {
+  action_item_id : ActionItemId
+  stage : WireStageId
+  step : WireStepId
+  actor : ActorRef?
+  blocking_source : String
+  reason : String
+  summary : String
+  suggested_actions : ReadOnlyArray[String]
+  audit_json : @json.Json
+  opened_at : UnixMillis
+  resolved_at : UnixMillis?
+  resolution : String?
+}
+pub fn WireBlockedActionItem::equal(Self, Self) -> Bool
+pub fn WireBlockedActionItem::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireBlockedActionItem::not_equal(Self, Self) -> Bool
+pub fn WireBlockedActionItem::to_json(Self) -> @json.Json
+pub fn WireBlockedActionItem::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireBlockedActionItem
+pub impl @json.ToJson for WireBlockedActionItem
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WireChangeResult {
@@ -4374,6 +5120,31 @@ pub fn WireCompleteness::to_json(Self) -> @json.Json
 pub fn WireCompleteness::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireCompleteness
 pub impl @json.ToJson for WireCompleteness
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct WireConflictDecision {
+  section : WireSyncConflictKind
+  resolution : WireConflictResolution
+}
+pub fn WireConflictDecision::equal(Self, Self) -> Bool
+pub fn WireConflictDecision::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireConflictDecision::not_equal(Self, Self) -> Bool
+pub fn WireConflictDecision::to_json(Self) -> @json.Json
+pub fn WireConflictDecision::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireConflictResolution {
+  KeepProductScope
+  KeepFramework
+  ManualMergedDraft(String)
+}
+pub fn WireConflictResolution::equal(Self, Self) -> Bool
+pub fn WireConflictResolution::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireConflictResolution::not_equal(Self, Self) -> Bool
+pub fn WireConflictResolution::to_json(Self) -> @json.Json
+pub fn WireConflictResolution::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireConflictResolution
+pub impl @json.ToJson for WireConflictResolution
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WireContainerSummary {
@@ -4523,6 +5294,26 @@ pub impl @json.FromJson for WireDocumentScorecard
 pub impl @json.ToJson for WireDocumentScorecard
 
 #derive(Eq, @debug.Debug)
+pub(all) enum WireDriftState {
+  InSync
+  ProductChanged
+  FrameworkChanged
+  BothChanged
+  MissingProduct
+  MissingFramework
+  PeerWorkspaceUnavailable(uri~ : String, reason~ : String)
+}
+pub fn WireDriftState::equal(Self, Self) -> Bool
+pub fn WireDriftState::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireDriftState::is_drifted_or_degraded(Self) -> Bool
+pub fn WireDriftState::label(Self) -> String
+pub fn WireDriftState::not_equal(Self, Self) -> Bool
+pub fn WireDriftState::to_json(Self) -> @json.Json
+pub fn WireDriftState::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireDriftState
+pub impl @json.ToJson for WireDriftState
+
+#derive(Eq, @debug.Debug)
 pub(all) struct WireEffectiveFloor {
   value : WireScoreFloor
   overridable : Bool
@@ -4545,8 +5336,9 @@ pub struct WireEffectiveWorkflow {
   transitions : ReadOnlyArray[WireStageTransition]
   gates : ReadOnlyArray[WireWorkflowGate]
   problems : ReadOnlyArray[WireWorkflowProblem]
+  children : ReadOnlyArray[WireWorkflowChild]
 }
-pub fn WireEffectiveWorkflow::WireEffectiveWorkflow(name~ : WireWorkflowName, title~ : String, score_floor~ : WireEffectiveFloor, stages~ : ReadOnlyArray[WireWorkflowStage], transitions~ : ReadOnlyArray[WireStageTransition], gates~ : ReadOnlyArray[WireWorkflowGate], problems~ : ReadOnlyArray[WireWorkflowProblem]) -> Self raise WireWorkflowError
+pub fn WireEffectiveWorkflow::WireEffectiveWorkflow(name~ : WireWorkflowName, title~ : String, score_floor~ : WireEffectiveFloor, stages~ : ReadOnlyArray[WireWorkflowStage], transitions~ : ReadOnlyArray[WireStageTransition], gates~ : ReadOnlyArray[WireWorkflowGate], problems~ : ReadOnlyArray[WireWorkflowProblem], children? : ReadOnlyArray[WireWorkflowChild]) -> Self raise WireWorkflowError
 pub fn WireEffectiveWorkflow::equal(Self, Self) -> Bool
 pub fn WireEffectiveWorkflow::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn WireEffectiveWorkflow::not_equal(Self, Self) -> Bool
@@ -4555,6 +5347,44 @@ pub fn WireEffectiveWorkflow::to_json(Self) -> @json.Json
 pub fn WireEffectiveWorkflow::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireEffectiveWorkflow
 pub impl @json.ToJson for WireEffectiveWorkflow
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type WireExactModelSelector
+pub fn WireExactModelSelector::WireExactModelSelector(provider~ : String, id~ : String) -> Self raise LiveRunWireError
+pub fn WireExactModelSelector::compare(Self, Self) -> Int32
+pub fn WireExactModelSelector::equal(Self, Self) -> Bool
+pub fn WireExactModelSelector::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireExactModelSelector::hash(Self) -> Int32
+pub fn WireExactModelSelector::hash_combine(Self, Hasher) -> Unit
+pub fn WireExactModelSelector::id(Self) -> String
+pub fn WireExactModelSelector::not_equal(Self, Self) -> Bool
+pub fn WireExactModelSelector::op_ge(Self, Self) -> Bool
+pub fn WireExactModelSelector::op_gt(Self, Self) -> Bool
+pub fn WireExactModelSelector::op_le(Self, Self) -> Bool
+pub fn WireExactModelSelector::op_lt(Self, Self) -> Bool
+pub fn WireExactModelSelector::output(Self, &Logger) -> Unit
+pub fn WireExactModelSelector::parse_shorthand(String) -> Self raise LiveRunWireError
+pub fn WireExactModelSelector::provider(Self) -> String
+pub fn WireExactModelSelector::to_json(Self) -> @json.Json
+pub fn WireExactModelSelector::to_repr(Self) -> @debug.Repr
+pub fn WireExactModelSelector::to_string(Self) -> String
+pub impl Show for WireExactModelSelector
+pub impl @json.FromJson for WireExactModelSelector
+pub impl @json.ToJson for WireExactModelSelector
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireExpectedFileToken {
+  workspace_role : WireSyncWorkspaceRole
+  path : String
+  expected_digest : String?
+}
+pub fn WireExpectedFileToken::equal(Self, Self) -> Bool
+pub fn WireExpectedFileToken::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireExpectedFileToken::not_equal(Self, Self) -> Bool
+pub fn WireExpectedFileToken::to_json(Self) -> @json.Json
+pub fn WireExpectedFileToken::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireExpectedFileToken
+pub impl @json.ToJson for WireExpectedFileToken
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WireFact {
@@ -4680,6 +5510,27 @@ pub fn WireGateFailures::to_json(Self) -> @json.Json
 pub fn WireGateFailures::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireGateFailures
 pub impl @json.ToJson for WireGateFailures
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type WireGateId
+pub fn WireGateId::WireGateId(String) -> Self raise WireWorkflowError
+pub fn WireGateId::compare(Self, Self) -> Int32
+pub fn WireGateId::equal(Self, Self) -> Bool
+pub fn WireGateId::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireGateId::hash(Self) -> Int32
+pub fn WireGateId::hash_combine(Self, Hasher) -> Unit
+pub fn WireGateId::not_equal(Self, Self) -> Bool
+pub fn WireGateId::op_ge(Self, Self) -> Bool
+pub fn WireGateId::op_gt(Self, Self) -> Bool
+pub fn WireGateId::op_le(Self, Self) -> Bool
+pub fn WireGateId::op_lt(Self, Self) -> Bool
+pub fn WireGateId::output(Self, &Logger) -> Unit
+pub fn WireGateId::to_json(Self) -> @json.Json
+pub fn WireGateId::to_repr(Self) -> @debug.Repr
+pub fn WireGateId::to_string(Self) -> String
+pub impl Show for WireGateId
+pub impl @json.FromJson for WireGateId
+pub impl @json.ToJson for WireGateId
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WireGatePolicy {
@@ -4989,6 +5840,39 @@ pub impl @json.FromJson for WireLowestEntry
 pub impl @json.ToJson for WireLowestEntry
 
 #derive(Eq, @debug.Debug)
+pub(all) struct WireModelAuditSummary {
+  provider : String?
+  model : String?
+  family : String?
+  version : String?
+  outcome : WireAuditOutcome
+  blocked_reason : String?
+  recorded_at : UnixMillis
+}
+pub fn WireModelAuditSummary::equal(Self, Self) -> Bool
+pub fn WireModelAuditSummary::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireModelAuditSummary::not_equal(Self, Self) -> Bool
+pub fn WireModelAuditSummary::to_json(Self) -> @json.Json
+pub fn WireModelAuditSummary::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireModelAuditSummary
+pub impl @json.ToJson for WireModelAuditSummary
+
+#derive(Eq, @debug.Debug)
+type WireModelMatcher
+pub fn WireModelMatcher::WireModelMatcher(provider? : String, family? : String, version? : String, id? : String) -> Self raise LiveRunWireError
+pub fn WireModelMatcher::equal(Self, Self) -> Bool
+pub fn WireModelMatcher::family(Self) -> String?
+pub fn WireModelMatcher::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireModelMatcher::id(Self) -> String?
+pub fn WireModelMatcher::not_equal(Self, Self) -> Bool
+pub fn WireModelMatcher::provider(Self) -> String?
+pub fn WireModelMatcher::to_json(Self) -> @json.Json
+pub fn WireModelMatcher::to_repr(Self) -> @debug.Repr
+pub fn WireModelMatcher::version(Self) -> String?
+pub impl @json.FromJson for WireModelMatcher
+pub impl @json.ToJson for WireModelMatcher
+
+#derive(Eq, @debug.Debug)
 pub(all) enum WireNotAppliedReason {
   TargetAbsent
   TargetIsSelf
@@ -5016,6 +5900,74 @@ pub fn WireOmittedWork::to_json(Self) -> @json.Json
 pub fn WireOmittedWork::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireOmittedWork
 pub impl @json.ToJson for WireOmittedWork
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WirePackEntry {
+  artifact_kind : WireArtifactKind
+  producer : String?
+  overridable : Bool?
+  waive : Bool
+}
+pub fn WirePackEntry::equal(Self, Self) -> Bool
+pub fn WirePackEntry::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WirePackEntry::not_equal(Self, Self) -> Bool
+pub fn WirePackEntry::to_json(Self) -> @json.Json
+pub fn WirePackEntry::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WirePackEntry
+pub impl @json.ToJson for WirePackEntry
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WirePackKind {
+  Definition
+  ChangePack
+}
+pub fn WirePackKind::equal(Self, Self) -> Bool
+pub fn WirePackKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WirePackKind::label(Self) -> String
+pub fn WirePackKind::not_equal(Self, Self) -> Bool
+pub fn WirePackKind::to_json(Self) -> @json.Json
+pub fn WirePackKind::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WirePackKind
+pub impl @json.ToJson for WirePackKind
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WirePackStage {
+  id : WireStageId
+  label : String
+  enabled : Bool?
+  overridable : Bool?
+  requires : ReadOnlyArray[WirePackEntry]
+  produces : ReadOnlyArray[WirePackEntry]
+  stage_steps : ReadOnlyArray[WirePackStep]
+  roles : ReadOnlyArray[WireWorkflowRole]
+  remove_roles : ReadOnlyArray[WireWorkflowRole]
+  nested_workflows : ReadOnlyArray[WireWorkflowName]
+  remove_workflows : ReadOnlyArray[WireWorkflowName]
+}
+pub fn WirePackStage::equal(Self, Self) -> Bool
+pub fn WirePackStage::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WirePackStage::not_equal(Self, Self) -> Bool
+pub fn WirePackStage::to_json(Self) -> @json.Json
+pub fn WirePackStage::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WirePackStage
+pub impl @json.ToJson for WirePackStage
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WirePackStep {
+  id : WireStepId
+  label : String?
+  description : String?
+  enabled : Bool?
+  overridable : Bool?
+  roles : ReadOnlyArray[WireWorkflowRole]
+}
+pub fn WirePackStep::equal(Self, Self) -> Bool
+pub fn WirePackStep::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WirePackStep::not_equal(Self, Self) -> Bool
+pub fn WirePackStep::to_json(Self) -> @json.Json
+pub fn WirePackStep::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WirePackStep
+pub impl @json.ToJson for WirePackStep
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WirePacketDocument {
@@ -5072,6 +6024,35 @@ pub impl @json.FromJson for WirePartKind
 pub impl @json.ToJson for WirePartKind
 
 #derive(Eq, @debug.Debug)
+pub(all) struct WirePartialSyncFailure {
+  succeeded_files : ReadOnlyArray[String]
+  rolled_back_files : ReadOnlyArray[String]
+  remaining_files : ReadOnlyArray[String]
+  reason : String
+  recovery_action : String
+}
+pub fn WirePartialSyncFailure::equal(Self, Self) -> Bool
+pub fn WirePartialSyncFailure::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WirePartialSyncFailure::not_equal(Self, Self) -> Bool
+pub fn WirePartialSyncFailure::to_json(Self) -> @json.Json
+pub fn WirePartialSyncFailure::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WirePartialSyncFailure
+pub impl @json.ToJson for WirePartialSyncFailure
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct WirePlannedFileWrite {
+  workspace_role : WireSyncWorkspaceRole
+  path : String
+  write_kind : WirePlannedWriteKind
+  content : String
+}
+pub fn WirePlannedFileWrite::equal(Self, Self) -> Bool
+pub fn WirePlannedFileWrite::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WirePlannedFileWrite::not_equal(Self, Self) -> Bool
+pub fn WirePlannedFileWrite::to_json(Self) -> @json.Json
+pub fn WirePlannedFileWrite::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct WirePlannedRule {
   name : String
   description : String?
@@ -5099,6 +6080,19 @@ pub fn WirePlannedRule::to_json(Self) -> @json.Json
 pub fn WirePlannedRule::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WirePlannedRule
 pub impl @json.ToJson for WirePlannedRule
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WirePlannedWriteKind {
+  CreateFile
+  UpdateFile
+}
+pub fn WirePlannedWriteKind::equal(Self, Self) -> Bool
+pub fn WirePlannedWriteKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WirePlannedWriteKind::not_equal(Self, Self) -> Bool
+pub fn WirePlannedWriteKind::to_json(Self) -> @json.Json
+pub fn WirePlannedWriteKind::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WirePlannedWriteKind
+pub impl @json.ToJson for WirePlannedWriteKind
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WirePolicy {
@@ -5168,6 +6162,25 @@ pub fn WirePolicyKind::to_json(Self) -> @json.Json
 pub fn WirePolicyKind::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WirePolicyKind
 pub impl @json.ToJson for WirePolicyKind
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WirePolicyLayer {
+  default_model : WireExactModelSelector?
+  allow : ReadOnlyArray[WireModelMatcher]
+  exclude : ReadOnlyArray[WireModelMatcher]
+  different_family_from : ReadOnlyArray[String]
+  different_model_from : ReadOnlyArray[String]
+  rego_source : String?
+}
+pub fn WirePolicyLayer::empty() -> Self
+pub fn WirePolicyLayer::equal(Self, Self) -> Bool
+pub fn WirePolicyLayer::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WirePolicyLayer::is_empty(Self) -> Bool
+pub fn WirePolicyLayer::not_equal(Self, Self) -> Bool
+pub fn WirePolicyLayer::to_json(Self) -> @json.Json
+pub fn WirePolicyLayer::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WirePolicyLayer
+pub impl @json.ToJson for WirePolicyLayer
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WirePolicyTests {
@@ -5619,9 +6632,28 @@ pub impl @json.FromJson for WireStageId
 pub impl @json.ToJson for WireStageId
 
 #derive(Eq, @debug.Debug)
+pub(all) struct WireStageStep {
+  id : WireStepId
+  label : String
+  description : String?
+  enabled : Bool
+  overridable : Bool
+  roles : ReadOnlyArray[WireWorkflowRole]
+  steps : ReadOnlyArray[WireWorkflowStep]
+}
+pub fn WireStageStep::equal(Self, Self) -> Bool
+pub fn WireStageStep::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireStageStep::not_equal(Self, Self) -> Bool
+pub fn WireStageStep::to_json(Self) -> @json.Json
+pub fn WireStageStep::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireStageStep
+pub impl @json.ToJson for WireStageStep
+
+#derive(Eq, @debug.Debug)
 pub(all) struct WireStageTransition {
   from : WireStageId
   to : WireStageId
+  gate : WireGateId?
 }
 pub fn WireStageTransition::equal(Self, Self) -> Bool
 pub fn WireStageTransition::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
@@ -5669,6 +6701,27 @@ pub fn WireStepChange::not_equal(Self, Self) -> Bool
 pub fn WireStepChange::to_json(Self) -> @json.Json
 pub fn WireStepChange::to_repr(Self) -> @debug.Repr
 
+#derive(Compare, Eq, Hash, @debug.Debug)
+type WireStepId
+pub fn WireStepId::WireStepId(String) -> Self raise WireWorkflowError
+pub fn WireStepId::compare(Self, Self) -> Int32
+pub fn WireStepId::equal(Self, Self) -> Bool
+pub fn WireStepId::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireStepId::hash(Self) -> Int32
+pub fn WireStepId::hash_combine(Self, Hasher) -> Unit
+pub fn WireStepId::not_equal(Self, Self) -> Bool
+pub fn WireStepId::op_ge(Self, Self) -> Bool
+pub fn WireStepId::op_gt(Self, Self) -> Bool
+pub fn WireStepId::op_le(Self, Self) -> Bool
+pub fn WireStepId::op_lt(Self, Self) -> Bool
+pub fn WireStepId::output(Self, &Logger) -> Unit
+pub fn WireStepId::to_json(Self) -> @json.Json
+pub fn WireStepId::to_repr(Self) -> @debug.Repr
+pub fn WireStepId::to_string(Self) -> String
+pub impl Show for WireStepId
+pub impl @json.FromJson for WireStepId
+pub impl @json.ToJson for WireStepId
+
 #derive(Eq, @debug.Debug)
 pub(all) enum WireSubject {
   Bound(id~ : ResourceId, at~ : WireLocation)
@@ -5681,6 +6734,83 @@ pub fn WireSubject::to_json(Self) -> @json.Json
 pub fn WireSubject::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireSubject
 pub impl @json.ToJson for WireSubject
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct WireSyncConflict {
+  section : WireSyncConflictKind
+  summary : String
+  product_excerpt : String
+  framework_excerpt : String
+}
+pub fn WireSyncConflict::equal(Self, Self) -> Bool
+pub fn WireSyncConflict::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireSyncConflict::not_equal(Self, Self) -> Bool
+pub fn WireSyncConflict::to_json(Self) -> @json.Json
+pub fn WireSyncConflict::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireSyncConflictKind {
+  Purpose
+  Scope
+  Requirements
+}
+pub fn WireSyncConflictKind::equal(Self, Self) -> Bool
+pub fn WireSyncConflictKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireSyncConflictKind::not_equal(Self, Self) -> Bool
+pub fn WireSyncConflictKind::to_json(Self) -> @json.Json
+pub fn WireSyncConflictKind::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireSyncConflictKind
+pub impl @json.ToJson for WireSyncConflictKind
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct WireSyncLink {
+  product_urn : String
+  intent_id : String
+  product_path : String
+  portable_uri : String
+  framework : AdapterId
+  target_workspace : String
+  origin_path : String
+  product_fingerprint : String
+  framework_fingerprint : String
+}
+pub fn WireSyncLink::equal(Self, Self) -> Bool
+pub fn WireSyncLink::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireSyncLink::not_equal(Self, Self) -> Bool
+pub fn WireSyncLink::to_json(Self) -> @json.Json
+pub fn WireSyncLink::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireSyncStatusItem {
+  link : WireSyncLink
+  drift : WireDriftState
+  current_product_fingerprint : String?
+  current_framework_fingerprint : String?
+  product_exact_digest : String?
+  framework_exact_digest : String?
+  relocated_product_path : String?
+  relocation_candidate : String?
+}
+pub fn WireSyncStatusItem::equal(Self, Self) -> Bool
+pub fn WireSyncStatusItem::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireSyncStatusItem::not_equal(Self, Self) -> Bool
+pub fn WireSyncStatusItem::to_json(Self) -> @json.Json
+pub fn WireSyncStatusItem::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireSyncStatusItem
+pub impl @json.ToJson for WireSyncStatusItem
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireSyncWorkspaceRole {
+  ProductWorkspace
+  FrameworkWorkspace
+}
+pub fn WireSyncWorkspaceRole::equal(Self, Self) -> Bool
+pub fn WireSyncWorkspaceRole::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireSyncWorkspaceRole::not_equal(Self, Self) -> Bool
+pub fn WireSyncWorkspaceRole::to_json(Self) -> @json.Json
+pub fn WireSyncWorkspaceRole::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireSyncWorkspaceRole
+pub impl @json.ToJson for WireSyncWorkspaceRole
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct WireTaskItem {
@@ -5800,6 +6930,13 @@ pub(all) enum WireWorkflowChange {
   StageTurnedOn
   StageTurnedOff
   MarkSet(Bool)
+  StepAdded
+  StepTurnedOn
+  StepTurnedOff
+  RoleAdded(WireIri)
+  RoleRemoved(WireIri)
+  NestedWorkflowAdded(WireWorkflowName)
+  NestedWorkflowRemoved(WireWorkflowName)
 }
 pub fn WireWorkflowChange::equal(Self, Self) -> Bool
 pub fn WireWorkflowChange::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
@@ -5808,6 +6945,19 @@ pub fn WireWorkflowChange::to_json(Self) -> @json.Json
 pub fn WireWorkflowChange::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireWorkflowChange
 pub impl @json.ToJson for WireWorkflowChange
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireWorkflowChild {
+  name : WireWorkflowName
+  workflow : WireEffectiveWorkflow
+}
+pub fn WireWorkflowChild::equal(Self, Self) -> Bool
+pub fn WireWorkflowChild::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireWorkflowChild::not_equal(Self, Self) -> Bool
+pub fn WireWorkflowChild::to_json(Self) -> @json.Json
+pub fn WireWorkflowChild::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireWorkflowChild
+pub impl @json.ToJson for WireWorkflowChild
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct WireWorkflowConfig {
@@ -5821,6 +6971,22 @@ pub fn WireWorkflowConfig::from_json(@json.Json, @json.DecodeContext) -> Self ra
 pub fn WireWorkflowConfig::not_equal(Self, Self) -> Bool
 pub fn WireWorkflowConfig::to_json(Self) -> @json.Json
 pub fn WireWorkflowConfig::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireWorkflowFinding {
+  pack : String?
+  stage : String?
+  code : String
+  message : String
+  source : WireWorkflowSource?
+}
+pub fn WireWorkflowFinding::equal(Self, Self) -> Bool
+pub fn WireWorkflowFinding::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireWorkflowFinding::not_equal(Self, Self) -> Bool
+pub fn WireWorkflowFinding::to_json(Self) -> @json.Json
+pub fn WireWorkflowFinding::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireWorkflowFinding
+pub impl @json.ToJson for WireWorkflowFinding
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct WireWorkflowGate {
@@ -5841,6 +7007,7 @@ pub(all) enum WireWorkflowLayer {
 }
 pub fn WireWorkflowLayer::equal(Self, Self) -> Bool
 pub fn WireWorkflowLayer::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireWorkflowLayer::label(Self) -> String
 pub fn WireWorkflowLayer::not_equal(Self, Self) -> Bool
 pub fn WireWorkflowLayer::to_json(Self) -> @json.Json
 pub fn WireWorkflowLayer::to_repr(Self) -> @debug.Repr
@@ -5881,6 +7048,51 @@ pub impl @json.FromJson for WireWorkflowNotApplied
 pub impl @json.ToJson for WireWorkflowNotApplied
 
 #derive(Eq, @debug.Debug)
+pub(all) struct WireWorkflowPackDetail {
+  name : WireWorkflowName
+  title : String
+  description : String?
+  kind : WirePackKind
+  extends : WireWorkflowName?
+  layer : WireWorkflowLayer
+  source : WireWorkflowSource
+  active : Bool
+  score_floor : WireScoreFloor?
+  score_floor_overridable : Bool?
+  initial : WireStageId?
+  stages : ReadOnlyArray[WirePackStage]
+  transitions : ReadOnlyArray[WireStageTransition]
+}
+pub fn WireWorkflowPackDetail::equal(Self, Self) -> Bool
+pub fn WireWorkflowPackDetail::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireWorkflowPackDetail::not_equal(Self, Self) -> Bool
+pub fn WireWorkflowPackDetail::to_json(Self) -> @json.Json
+pub fn WireWorkflowPackDetail::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireWorkflowPackDetail
+pub impl @json.ToJson for WireWorkflowPackDetail
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireWorkflowPackSummary {
+  name : WireWorkflowName
+  title : String
+  description : String?
+  kind : WirePackKind
+  extends : WireWorkflowName?
+  layer : WireWorkflowLayer
+  source : WireWorkflowSource
+  active : Bool
+  stage_count : Int32
+  nested_count : Int32
+}
+pub fn WireWorkflowPackSummary::equal(Self, Self) -> Bool
+pub fn WireWorkflowPackSummary::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireWorkflowPackSummary::not_equal(Self, Self) -> Bool
+pub fn WireWorkflowPackSummary::to_json(Self) -> @json.Json
+pub fn WireWorkflowPackSummary::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireWorkflowPackSummary
+pub impl @json.ToJson for WireWorkflowPackSummary
+
+#derive(Eq, @debug.Debug)
 pub(all) struct WireWorkflowProblem {
   code : WireWorkflowProblemCode
   message : String
@@ -5903,6 +7115,10 @@ pub(all) enum WireWorkflowProblemCode {
   NotUsable
   PolicyNotApplied
   PackInvalid
+  NestedWorkflowUnknown
+  NestedWorkflowCycle
+  NestedWorkflowLimitExceeded
+  Unknown(String)
 }
 pub fn WireWorkflowProblemCode::equal(Self, Self) -> Bool
 pub fn WireWorkflowProblemCode::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
@@ -5942,6 +7158,19 @@ pub impl @json.FromJson for WireWorkflowResult
 pub impl @json.ToJson for WireWorkflowResult
 
 #derive(Eq, @debug.Debug)
+pub(all) struct WireWorkflowRole {
+  iri : WireIri
+  label : String
+}
+pub fn WireWorkflowRole::equal(Self, Self) -> Bool
+pub fn WireWorkflowRole::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireWorkflowRole::not_equal(Self, Self) -> Bool
+pub fn WireWorkflowRole::to_json(Self) -> @json.Json
+pub fn WireWorkflowRole::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireWorkflowRole
+pub impl @json.ToJson for WireWorkflowRole
+
+#derive(Eq, @debug.Debug)
 pub(all) enum WireWorkflowSource {
   BuiltIn(WireWorkflowName)
   PackFile(String)
@@ -5964,6 +7193,9 @@ pub(all) struct WireWorkflowStage {
   steps : ReadOnlyArray[WireWorkflowStep]
   requires : ReadOnlyArray[WireContractEntry]
   produces : ReadOnlyArray[WireContractEntry]
+  stage_steps : ReadOnlyArray[WireStageStep]
+  roles : ReadOnlyArray[WireWorkflowRole]
+  nested_workflows : ReadOnlyArray[WireWorkflowName]
 }
 pub fn WireWorkflowStage::equal(Self, Self) -> Bool
 pub fn WireWorkflowStage::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
@@ -5987,6 +7219,77 @@ pub fn WireWorkflowStep::to_json(Self) -> @json.Json
 pub fn WireWorkflowStep::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireWorkflowStep
 pub impl @json.ToJson for WireWorkflowStep
+
+#derive(Eq, Hash, @debug.Debug)
+type WorkItemRef
+pub fn WorkItemRef::WorkItemRef(String) -> Self raise LiveRunWireError
+pub fn WorkItemRef::compare(Self, Self) -> Int32
+pub fn WorkItemRef::equal(Self, Self) -> Bool
+pub fn WorkItemRef::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkItemRef::hash(Self) -> Int32
+pub fn WorkItemRef::hash_combine(Self, Hasher) -> Unit
+pub fn WorkItemRef::not_equal(Self, Self) -> Bool
+pub fn WorkItemRef::op_ge(Self, Self) -> Bool
+pub fn WorkItemRef::op_gt(Self, Self) -> Bool
+pub fn WorkItemRef::op_le(Self, Self) -> Bool
+pub fn WorkItemRef::op_lt(Self, Self) -> Bool
+pub fn WorkItemRef::output(Self, &Logger) -> Unit
+pub fn WorkItemRef::to_json(Self) -> @json.Json
+pub fn WorkItemRef::to_repr(Self) -> @debug.Repr
+pub fn WorkItemRef::to_string(Self) -> String
+pub impl Compare for WorkItemRef
+pub impl Show for WorkItemRef
+pub impl @json.FromJson for WorkItemRef
+pub impl @json.ToJson for WorkItemRef
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkflowDetailReply {
+  Ready(workspace~ : WorkspaceId, pack~ : WireWorkflowPackDetail)
+  NotFound(workspace~ : WorkspaceId, name~ : WireWorkflowName)
+  Unavailable(workspace~ : WorkspaceId, reason~ : String)
+}
+pub fn WorkflowDetailReply::equal(Self, Self) -> Bool
+pub fn WorkflowDetailReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkflowDetailReply::not_equal(Self, Self) -> Bool
+pub fn WorkflowDetailReply::to_json(Self) -> @json.Json
+pub fn WorkflowDetailReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkflowDetailReply
+pub impl @json.ToJson for WorkflowDetailReply
+
+#derive(Eq, Hash, @debug.Debug)
+type WorkflowDigest
+pub fn WorkflowDigest::WorkflowDigest(String) -> Self raise LiveRunWireError
+pub fn WorkflowDigest::compare(Self, Self) -> Int32
+pub fn WorkflowDigest::equal(Self, Self) -> Bool
+pub fn WorkflowDigest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkflowDigest::hash(Self) -> Int32
+pub fn WorkflowDigest::hash_combine(Self, Hasher) -> Unit
+pub fn WorkflowDigest::not_equal(Self, Self) -> Bool
+pub fn WorkflowDigest::op_ge(Self, Self) -> Bool
+pub fn WorkflowDigest::op_gt(Self, Self) -> Bool
+pub fn WorkflowDigest::op_le(Self, Self) -> Bool
+pub fn WorkflowDigest::op_lt(Self, Self) -> Bool
+pub fn WorkflowDigest::output(Self, &Logger) -> Unit
+pub fn WorkflowDigest::to_json(Self) -> @json.Json
+pub fn WorkflowDigest::to_repr(Self) -> @debug.Repr
+pub fn WorkflowDigest::to_string(Self) -> String
+pub impl Compare for WorkflowDigest
+pub impl Show for WorkflowDigest
+pub impl @json.FromJson for WorkflowDigest
+pub impl @json.ToJson for WorkflowDigest
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkflowValidationReply {
+  Ready(workspace~ : WorkspaceId, packs_checked~ : Int32, findings~ : ReadOnlyArray[WireWorkflowFinding])
+  Unavailable(workspace~ : WorkspaceId, reason~ : String)
+}
+pub fn WorkflowValidationReply::equal(Self, Self) -> Bool
+pub fn WorkflowValidationReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkflowValidationReply::not_equal(Self, Self) -> Bool
+pub fn WorkflowValidationReply::to_json(Self) -> @json.Json
+pub fn WorkflowValidationReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkflowValidationReply
+pub impl @json.ToJson for WorkflowValidationReply
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct Workspace {
@@ -6279,6 +7582,19 @@ pub fn WorkspaceUiConfig::to_json(Self) -> @json.Json
 pub fn WorkspaceUiConfig::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WorkspaceUiConfig
 pub impl @json.ToJson for WorkspaceUiConfig
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkspaceWorkflows {
+  Ready(workspace~ : WorkspaceId, active_workflow~ : WireWorkflowName, packs~ : ReadOnlyArray[WireWorkflowPackSummary])
+  Unavailable(workspace~ : WorkspaceId, reason~ : String)
+}
+pub fn WorkspaceWorkflows::equal(Self, Self) -> Bool
+pub fn WorkspaceWorkflows::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkspaceWorkflows::not_equal(Self, Self) -> Bool
+pub fn WorkspaceWorkflows::to_json(Self) -> @json.Json
+pub fn WorkspaceWorkflows::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkspaceWorkflows
+pub impl @json.ToJson for WorkspaceWorkflows
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct WorkspacesChanged {

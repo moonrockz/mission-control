@@ -608,3 +608,144 @@ test "agent actions, authoring start flags, and agent apply parse cleanly" {
     Some(MissingArgument("PROPOSAL_ID")),
   )
 }
+
+///|
+test "workflow list, show, validate, and effective parse options and arguments" {
+  let plain : @request.InstanceRequest = { instance: None, format: Text, }
+  let jsonl : @request.InstanceRequest = { instance: None, format: Jsonl, }
+  assert_eq(
+    @request.Request::parse(Workflow(List), []),
+    WorkflowList(None, plain),
+  )
+  assert_eq(
+    @request.Request::parse(Workflow(List), ["payments", "--format", "jsonl"]),
+    WorkflowList(Some("payments"), jsonl),
+  )
+  assert_eq(
+    @request.Request::parse(Workflow(Show), ["product-lifecycle-v1"]),
+    WorkflowShow({
+      name: "product-lifecycle-v1",
+      project: None,
+      instance: plain,
+    }),
+  )
+  assert_eq(
+    @request.Request::parse(Workflow(Show), [
+      "product-lifecycle-v1", "payments", "--format", "jsonl",
+    ]),
+    WorkflowShow({
+      name: "product-lifecycle-v1",
+      project: Some("payments"),
+      instance: jsonl,
+    }),
+  )
+  assert_eq(refusal(Workflow(Show), []), Some(MissingArgument("NAME")))
+  assert_eq(
+    @request.Request::parse(Workflow(Validate), ["--format", "jsonl"]),
+    WorkflowValidate(None, jsonl),
+  )
+  assert_eq(
+    @request.Request::parse(Workflow(Effective), [
+      "payments", "--preset", "product-lifecycle-v1", "--format", "jsonl",
+    ]),
+    WorkflowEffective({
+      project: Some("payments"),
+      preset: Some("product-lifecycle-v1"),
+      instance: jsonl,
+    }),
+  )
+}
+
+///|
+test "intent status, adopt, materialize, and reconcile parse flags and reject invalid approve" {
+  let plain : @request.InstanceRequest = { instance: None, format: Text, }
+  let jsonl : @request.InstanceRequest = { instance: None, format: Jsonl, }
+  assert_eq(
+    @request.Request::parse(Intent(Status), ["--check", "--format", "jsonl"]),
+    IntentStatus({ item: None, workspace: None, check: true, instance: jsonl, }),
+  )
+  assert_eq(
+    @request.Request::parse(Intent(Adopt), [
+      "openspec/changes/add-alerts", "--bundle", "kb/billing", "--framework", "openspec",
+      "--dry-run",
+    ]),
+    IntentAdopt({
+      framework_path: "openspec/changes/add-alerts",
+      bundle: "kb/billing",
+      framework: Some(@app.AdapterId::openspec()),
+      workspace: None,
+      source_workspace: None,
+      intent_id: None,
+      dry_run: true,
+      instance: plain,
+    }),
+  )
+  assert_eq(
+    @request.Request::parse(Intent(Materialize), [
+      "kb/billing/alerts.md", "--framework", "superpowers", "--slug", "billing-alerts",
+      "--date", "2026-12-10", "--dry-run",
+    ]),
+    IntentMaterialize({
+      product_intent: "kb/billing/alerts.md",
+      framework: @app.AdapterId::superpowers(),
+      slug: "billing-alerts",
+      workspace: None,
+      target_workspace: None,
+      capability: None,
+      date: Some("2026-12-10"),
+      dry_run: true,
+      instance: plain,
+    }),
+  )
+  assert_eq(
+    @request.Request::parse(Intent(Reconcile), [
+      "kb/bookmarks/removal.md", "--resolve", "keep-product", "--check",
+    ]),
+    IntentReconcile({
+      product_intent: "kb/bookmarks/removal.md",
+      workspace: None,
+      resolve: Some(KeepProductScope),
+      approve: false,
+      draft_digest: None,
+      expected_product_digest: None,
+      expected_framework_digest: None,
+      check: true,
+      instance: plain,
+    }),
+  )
+  assert_eq(
+    @request.Request::parse(Intent(Reconcile), [
+      "kb/bookmarks/removal.md", "--approve", "--draft-digest", "fnv1a64:7b2e19c4081a3d55:412",
+      "--expected-product-digest", "fnv1a64:0123456789abcdef:240", "--expected-framework-digest",
+      "fnv1a64:fedcba9876543210:518", "--resolve", "keep-framework",
+    ]),
+    IntentReconcile({
+      product_intent: "kb/bookmarks/removal.md",
+      workspace: None,
+      resolve: Some(KeepFramework),
+      approve: true,
+      draft_digest: Some("fnv1a64:7b2e19c4081a3d55:412"),
+      expected_product_digest: Some("fnv1a64:0123456789abcdef:240"),
+      expected_framework_digest: Some("fnv1a64:fedcba9876543210:518"),
+      check: false,
+      instance: plain,
+    }),
+  )
+  assert_eq(
+    refusal(Intent(Reconcile), ["kb/bookmarks/removal.md", "--approve"]),
+    Some(Needs("--approve", "--draft-digest")),
+  )
+  assert_eq(
+    refusal(Intent(Reconcile), [
+      "kb/bookmarks/removal.md", "--approve", "--draft-digest", "fnv1a64:7b2e19c4081a3d55:412",
+    ]),
+    Some(Needs("--approve", "--expected-product-digest")),
+  )
+  assert_eq(
+    refusal(Intent(Reconcile), [
+      "kb/bookmarks/removal.md", "--approve", "--draft-digest", "fnv1a64:7b2e19c4081a3d55:412",
+      "--expected-product-digest", "fnv1a64:0123456789abcdef:240",
+    ]),
+    Some(Needs("--approve", "--expected-framework-digest")),
+  )
+}

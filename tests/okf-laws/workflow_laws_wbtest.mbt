@@ -1193,3 +1193,210 @@ test "law: the next stage of each preset is the next stage of the earlier releas
     }
   })
 }
+
+///|
+test "law: arbitrary nested workflow graphs terminate, stay bounded, normalize children, and are deterministic" {
+  @expect.for_all(
+    (case : WorkflowCase) => {
+      let node_count = 3 + case.pick(0, 6) // 3..8 workflows
+      let packs : Array[@workflows.SourcedPack] = []
+      for i in 0..<node_count {
+        let nested : Array[@workflows.WorkflowName] = []
+        for j in 0..<node_count {
+          if j != i && case.pick(1 + i * 8 + j, 3) == 0 {
+            nested.push(wf_name("n\{j}"))
+          }
+        }
+        let stage = @workflows.DefinedStage(
+          wf_stage("work"),
+          nested_workflows=nested[:],
+        )
+        let def = @workflows.Definition(
+          wf_name("n\{i}"),
+          initial=wf_stage("work"),
+          stages=[stage],
+        )
+        packs.push(@workflows.SourcedPack(Defines(def), wf_path("n\{i}.yaml")))
+      }
+      let run_once = () => {
+        @workflows.merge(
+          workspace=@workflows.WorkspaceLayer(
+            preset=wf_name("n0"),
+            packs=packs[:],
+          ),
+        )
+      }
+      let first = run_once()
+      let second = run_once()
+      @expect.expect_all(s => {
+        s.expect(first, label="deterministic").to_equal(second)
+        s
+        .expect(
+          1 + first.children.length() <= @workflows.max_resolved_workflows,
+          label="bounded workflow count",
+        )
+        .to_equal(true)
+        let seen : Array[@workflows.WorkflowName] = []
+        let mut total_stages = first.stages.length()
+        let mut total_steps = 0
+        for st in first.stages {
+          total_steps += st.stage_steps.length()
+        }
+        for entry in first.children {
+          let (cname, child) = entry
+          s
+          .expect(!seen.contains(cname), label="unique child \{cname}")
+          .to_equal(true)
+          seen.push(cname)
+          s
+          .expect(child.children.length(), label="flat child \{cname}")
+          .to_equal(0)
+          total_stages += child.stages.length()
+          for st in child.stages {
+            total_steps += st.stage_steps.length()
+          }
+        }
+        s
+        .expect(
+          total_stages <= @workflows.max_total_stages,
+          label="bounded stage count",
+        )
+        .to_equal(true)
+        s
+        .expect(
+          total_steps <= @workflows.max_total_steps,
+          label="bounded step count",
+        )
+        .to_equal(true)
+      })
+    },
+    count=200,
+    max_size=60,
+    max_shrinks=100,
+    seed=4108,
+  )
+}
+
+///|
+test "law: workspace layer monotonicity holds for stage steps, roles, and nested workflows" {
+  @expect.for_all(
+    (case : WorkflowCase) => {
+      let stage_overridable = case.pick(0, 2) == 0
+      let step_overridable = case.pick(1, 2) == 0
+      let try_remove_role = case.pick(2, 2) == 0
+      let try_remove_wf = case.pick(3, 2) == 0
+      let try_disable_step = case.pick(4, 2) == 0
+      let role_po = @workflows.Role("product-owner")
+      let role_sec = @workflows.Role("security-reviewer")
+      let step_a = @workflows.DefinedStep(
+        @workflows.StepId("review"),
+        enabled=true,
+        overridable=step_overridable,
+        roles=[role_po],
+      )
+      let base_stage = @workflows.DefinedStage(
+        wf_stage("work"),
+        overridable=stage_overridable,
+        stage_steps=[step_a],
+        roles=[role_po],
+        nested_workflows=[wf_name("openspec-sdlc-v1")],
+      )
+      let base_def = @workflows.Definition(
+        wf_name("base-mono"),
+        initial=wf_stage("work"),
+        stages=[base_stage],
+      )
+      let step_change = @workflows.StageStepChange(
+        @workflows.StepId("review"),
+        enabled?=if try_disable_step { Some(false) } else { None },
+        roles=[role_sec],
+      )
+      let stage_change = @workflows.StageChange(
+        wf_stage("work"),
+        stage_steps=[step_change],
+        roles=[role_sec],
+        remove_roles=if try_remove_role { [role_po] } else { [] },
+        nested_workflows=[wf_name("lid-v1")],
+        remove_workflows=if try_remove_wf {
+          [wf_name("openspec-sdlc-v1")]
+        } else {
+          []
+        },
+      )
+      let ws_change = @workflows.ChangePack(
+        wf_name("ws-mono"),
+        base=wf_name("base-mono"),
+        stages=[stage_change],
+      )
+      let wf = @workflows.merge(
+        workspace=@workflows.WorkspaceLayer(preset=wf_name("ws-mono"), packs=[
+          @workflows.SourcedPack(Defines(base_def), wf_path("base.yaml")),
+          @workflows.SourcedPack(Changes(ws_change), wf_path("ws.yaml")),
+        ]),
+      )
+      guard wf.stage(wf_stage("work")) is Some(work) else {
+        fail("expected work stage")
+      }
+      @expect.expect_all(s => {
+        // Additive workspace changes always apply.
+        s
+        .expect(work.roles.contains(role_sec), label="added role")
+        .to_equal(true)
+        s
+        .expect(
+          work.nested_workflows.contains(wf_name("lid-v1")),
+          label="added nested",
+        )
+        .to_equal(true)
+        // Removals only succeed when overridable.
+        s
+        .expect(work.roles.contains(role_po), label="base role retained")
+        .to_equal(!(try_remove_role && stage_overridable))
+        s
+        .expect(
+          work.nested_workflows.contains(wf_name("openspec-sdlc-v1")),
+          label="base nested retained",
+        )
+        .to_equal(!(try_remove_wf && stage_overridable))
+        s
+        .expect(work.stage_steps[0].enabled, label="base step enabled")
+        .to_equal(!(try_disable_step && step_overridable))
+      })
+    },
+    count=100,
+    max_size=20,
+    max_shrinks=50,
+    seed=4109,
+  )
+}
+
+///|
+test "law: existing packs without new keys keep empty defaults and zero problems" {
+  for
+    preset in [
+      "openspec-sdlc-v1", "regulated-bpmn-v1", "lightweight-rfc-v1", "lid-v1",
+    ] {
+    let wf = @workflows.merge(
+      workspace=@workflows.WorkspaceLayer(preset=wf_name(preset)),
+    )
+    @expect.expect_all(s => {
+      s.expect(wf.problems.length(), label="\{preset} problems").to_equal(0)
+      s.expect(wf.children.length(), label="\{preset} children").to_equal(0)
+      s.expect(wf.model_policy_yaml, label="\{preset} model").to_equal(None)
+      for st in wf.stages {
+        s
+        .expect(st.stage_steps.length(), label="\{preset} \{st.id} steps")
+        .to_equal(0)
+        s
+        .expect(st.roles.length(), label="\{preset} \{st.id} roles")
+        .to_equal(0)
+        s
+        .expect(st.nested_workflows.length(), label="\{preset} \{st.id} nested")
+        .to_equal(0)
+      }
+      for t in wf.transitions {
+        s.expect(t.gate, label="\{preset} gate").to_equal(None)
+      }
+    })
+  }
+}

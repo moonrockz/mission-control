@@ -1,0 +1,365 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-agents/model_policy"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonrockz/mission-control-agents/core",
+  "moonrockz/rego/pattern",
+  "moonrockz/rego/vm",
+}
+
+// Values
+pub fn all_catalog_available(ModelCatalog) -> ReadOnlyArray[ExactModelSelector]
+
+pub fn check_narrowing_compatible(EffectiveCeiling, LevelPolicy, level? : PolicyLevel, prior_steps? : ArrayView[PriorStepSelection], context? : ResolutionContext) -> EffectiveCeiling raise WideningError
+
+pub fn decode_blocked_action_item_json(@json.Json) -> BlockedActionItem raise ModelAuditCodecError
+
+pub fn decode_blocked_action_item_string(String) -> BlockedActionItem raise ModelAuditCodecError
+
+pub fn decode_model_audit_record_json(@json.Json) -> ModelAuditRecord raise ModelAuditCodecError
+
+pub fn decode_model_audit_record_string(String) -> ModelAuditRecord raise ModelAuditCodecError
+
+pub fn encode_blocked_action_item_json(BlockedActionItem) -> @json.Json
+
+pub fn encode_blocked_action_item_string(BlockedActionItem) -> String
+
+pub fn encode_model_audit_record_json(ModelAuditRecord) -> @json.Json
+
+pub fn encode_model_audit_record_string(ModelAuditRecord) -> String
+
+pub let max_catalog_candidates : Int32
+
+pub let max_rego_source_bytes : Int32
+
+pub let model_audit_schema_version : Int32
+
+pub fn parse_level_policy_yaml(String) -> LevelPolicy raise ModelPolicyError
+
+pub fn resolve_model(ResolutionRequest) -> ResolutionOutcome
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror CatalogError {
+  CatalogTooLarge(max~ : Int32, actual~ : Int32)
+  ConflictingMetadata(provider~ : @core.ProviderId, id~ : @core.ModelName)
+}
+pub impl Show for CatalogError
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ModelAuditCodecError {
+  InvalidJson(reason~ : String)
+  UnsupportedSchemaVersion(version~ : Int32)
+  MalformedPayload(reason~ : String)
+}
+pub impl Show for ModelAuditCodecError
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ModelPolicyError {
+  InvalidIdentifier(field~ : String, input~ : String, reason~ : String)
+  InvalidDefaultSelector(input~ : String, reason~ : String)
+  EmptyMatcher(line~ : Int32?)
+  InvalidMatcherField(field~ : String, line~ : Int32?, reason~ : String)
+  InvalidGlobPattern(field~ : String, pattern~ : String, cause~ : @pattern.PatternError)
+  RegoSourceTooLarge(max_bytes~ : Int32, actual_bytes~ : Int32)
+  InvalidRegoPolicy(message~ : String)
+  YamlSyntaxError(line~ : Int32, message~ : String)
+  UnknownYamlKey(key~ : String, line~ : Int32)
+  DuplicateYamlKey(key~ : String, line~ : Int32)
+  InvalidYamlField(field~ : String, line~ : Int32, message~ : String)
+}
+pub impl Show for ModelPolicyError
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror WideningError {
+  ExcludedModelReallowed(descriptor~ : @core.ModelDescriptor)
+  OutsideHigherAllowlist(descriptor~ : @core.ModelDescriptor)
+  InvalidDefault(selector~ : ExactModelSelector, reason~ : String)
+  EvaluationBlocked(reason~ : BlockReason)
+}
+pub impl Show for WideningError
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct ApprovedModelSelection {
+  // private fields
+}
+pub fn ApprovedModelSelection::audit(Self) -> ModelAuditRecord
+pub fn ApprovedModelSelection::descriptor(Self) -> @core.ModelDescriptor
+pub fn ApprovedModelSelection::model_id(Self) -> @core.ModelName
+pub fn ApprovedModelSelection::provider(Self) -> @core.ProviderId
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AuditOutcome {
+  Selected(@core.ModelDescriptor)
+  Blocked(BlockReason)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BlockReason {
+  DefaultUnknown(declared_at~ : PolicyLevel, selector~ : ExactModelSelector)
+  DefaultExcluded(blocking_level~ : PolicyLevel, declared_at~ : PolicyLevel, selector~ : ExactModelSelector)
+  DefaultUnavailable(declared_at~ : PolicyLevel, selector~ : ExactModelSelector)
+  NoAllowedModel(level~ : PolicyLevel?)
+  NoDefaultConfigured(candidates~ : ReadOnlyArray[@core.ModelDescriptor])
+  PriorStepMissing(level~ : PolicyLevel, reference~ : StepReference)
+  RegoEvaluationError(level~ : PolicyLevel, detail~ : RegoEvalErrorDetail)
+  ResourceLimitExceeded(level~ : PolicyLevel?, detail~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct BlockedActionItem {
+  // private fields
+}
+pub fn BlockedActionItem::audit(Self) -> ModelAuditRecord
+pub fn BlockedActionItem::blocking_source(Self) -> BlockingSource
+pub fn BlockedActionItem::reason(Self) -> BlockReason
+pub fn BlockedActionItem::suggested_actions(Self) -> ReadOnlyArray[String]
+pub fn BlockedActionItem::summary(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BlockingSource {
+  PolicyLevel(PolicyLevel)
+  RuntimeAvailability
+}
+pub impl Show for BlockingSource
+
+#derive(Eq, @debug.Debug)
+pub struct EffectiveCeiling {
+  // private fields
+}
+pub fn EffectiveCeiling::apply_layer(Self, LevelPolicy, level? : PolicyLevel, prior_steps? : ArrayView[PriorStepSelection], context? : ResolutionContext) -> Self raise WideningError
+pub fn EffectiveCeiling::catalog(Self) -> ModelCatalog
+pub fn EffectiveCeiling::excluded(Self) -> ReadOnlyArray[@core.ModelDescriptor]
+pub fn EffectiveCeiling::from_catalog(ModelCatalog, step_budget? : @vm.StepBudget) -> Self
+pub fn EffectiveCeiling::from_layers(ModelCatalog, ArrayView[LevelPolicy], level? : PolicyLevel, prior_steps? : ArrayView[PriorStepSelection], context? : ResolutionContext, step_budget? : @vm.StepBudget) -> Self raise WideningError
+pub fn EffectiveCeiling::from_stack(ModelCatalog, PolicyStack, prior_steps? : ArrayView[PriorStepSelection], context? : ResolutionContext, step_budget? : @vm.StepBudget) -> Self raise WideningError
+pub fn EffectiveCeiling::has_active_allowlist(Self) -> Bool
+pub fn EffectiveCeiling::remaining_steps(Self) -> Int32
+pub fn EffectiveCeiling::steps_consumed(Self) -> Int32
+pub fn EffectiveCeiling::surviving(Self) -> ReadOnlyArray[@core.ModelDescriptor]
+
+#derive(Eq, @debug.Debug)
+pub struct EffectiveDefaultRecord {
+  // private fields
+}
+pub fn EffectiveDefaultRecord::layer_id(Self) -> LayerId?
+pub fn EffectiveDefaultRecord::level(Self) -> PolicyLevel
+pub fn EffectiveDefaultRecord::selector(Self) -> ExactModelSelector
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ExactModelSelector {
+  // private fields
+}
+pub fn ExactModelSelector::ExactModelSelector(provider~ : @core.ProviderId, id~ : @core.ModelName) -> Self raise ModelPolicyError
+pub fn ExactModelSelector::id(Self) -> @core.ModelName
+pub fn ExactModelSelector::matches(Self, @core.ModelDescriptor) -> Bool
+pub fn ExactModelSelector::parse_shorthand(String) -> Self raise ModelPolicyError
+pub fn ExactModelSelector::provider(Self) -> @core.ProviderId
+pub impl Show for ExactModelSelector
+
+#derive(Eq, @debug.Debug)
+pub struct LayerEvaluationTrace {
+  // private fields
+}
+pub fn LayerEvaluationTrace::candidates_after(Self) -> Int32
+pub fn LayerEvaluationTrace::candidates_before(Self) -> Int32
+pub fn LayerEvaluationTrace::cross_step_denials(Self) -> ReadOnlyArray[String]
+pub fn LayerEvaluationTrace::layer_id(Self) -> LayerId
+pub fn LayerEvaluationTrace::matched_excludes(Self) -> ReadOnlyArray[String]
+pub fn LayerEvaluationTrace::rego_denials(Self) -> ReadOnlyArray[String]
+pub fn LayerEvaluationTrace::rego_steps_consumed(Self) -> Int32
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct LayerId {
+  // private fields
+}
+pub fn LayerId::LayerId(String) -> Self raise ModelPolicyError
+pub fn LayerId::as_string(Self) -> String
+pub impl Show for LayerId
+
+#derive(Eq, @debug.Debug)
+pub struct LevelBlockedSummary {
+  // private fields
+}
+pub fn LevelBlockedSummary::candidates_before(Self) -> Int32
+pub fn LevelBlockedSummary::layer_traces(Self) -> ReadOnlyArray[LayerEvaluationTrace]
+pub fn LevelBlockedSummary::reason(Self) -> BlockReason
+pub fn LevelBlockedSummary::rego_steps_consumed(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub struct LevelEvaluationSummary {
+  // private fields
+}
+pub fn LevelEvaluationSummary::candidates_after(Self) -> Int32
+pub fn LevelEvaluationSummary::candidates_before(Self) -> Int32
+pub fn LevelEvaluationSummary::layer_traces(Self) -> ReadOnlyArray[LayerEvaluationTrace]
+pub fn LevelEvaluationSummary::rego_steps_consumed(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub struct LevelEvaluationTrace {
+  // private fields
+}
+pub fn LevelEvaluationTrace::level(Self) -> PolicyLevel
+pub fn LevelEvaluationTrace::status(Self) -> LevelTraceStatus
+
+#derive(Eq, @debug.Debug)
+pub struct LevelPolicy {
+  // private fields
+}
+pub fn LevelPolicy::LevelPolicy(default_model? : ExactModelSelector, allow? : ArrayView[ModelMatcher], exclude? : ArrayView[ModelMatcher], different_family_from? : ArrayView[StepReference], different_model_from? : ArrayView[StepReference], rego? : RegoModelPolicy) -> Self
+pub fn LevelPolicy::allow(Self) -> ReadOnlyArray[ModelMatcher]
+pub fn LevelPolicy::default_model(Self) -> ExactModelSelector?
+pub fn LevelPolicy::different_family_from(Self) -> ReadOnlyArray[StepReference]
+pub fn LevelPolicy::different_model_from(Self) -> ReadOnlyArray[StepReference]
+pub fn LevelPolicy::empty() -> Self
+pub fn LevelPolicy::exclude(Self) -> ReadOnlyArray[ModelMatcher]
+pub fn LevelPolicy::rego(Self) -> RegoModelPolicy?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LevelTraceStatus {
+  Evaluated(LevelEvaluationSummary)
+  Blocked(LevelBlockedSummary)
+  NotEvaluated
+}
+
+#derive(Eq, @debug.Debug)
+pub struct ModelAuditRecord {
+  // private fields
+}
+pub fn ModelAuditRecord::blocked_reason(Self) -> BlockReason?
+pub fn ModelAuditRecord::context(Self) -> ResolutionContext
+pub fn ModelAuditRecord::effective_default(Self) -> EffectiveDefaultRecord?
+pub fn ModelAuditRecord::outcome(Self) -> AuditOutcome
+pub fn ModelAuditRecord::resolved(Self) -> @core.ModelDescriptor?
+pub fn ModelAuditRecord::trace(Self) -> ReadOnlyArray[LevelEvaluationTrace]
+
+#derive(Eq, @debug.Debug)
+pub struct ModelCatalog {
+  // private fields
+}
+pub fn ModelCatalog::ModelCatalog(ArrayView[@core.ModelDescriptor]) -> Self raise CatalogError
+pub fn ModelCatalog::contains_key(Self, @core.ProviderId, @core.ModelName) -> Bool
+pub fn ModelCatalog::entries(Self) -> ReadOnlyArray[@core.ModelDescriptor]
+pub fn ModelCatalog::find(Self, ExactModelSelector) -> @core.ModelDescriptor?
+pub fn ModelCatalog::is_empty(Self) -> Bool
+pub fn ModelCatalog::length(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub struct ModelMatcher {
+  // private fields
+}
+pub fn ModelMatcher::ModelMatcher(provider? : String, family? : String, version? : String, id? : String) -> Self raise ModelPolicyError
+pub fn ModelMatcher::describe(Self) -> String
+pub fn ModelMatcher::family_pattern(Self) -> @pattern.GlobPattern?
+pub fn ModelMatcher::id_pattern(Self) -> @pattern.GlobPattern?
+pub fn ModelMatcher::matches_allow(Self, @core.ModelDescriptor) -> Bool
+pub fn ModelMatcher::matches_exclude(Self, @core.ModelDescriptor) -> Bool
+pub fn ModelMatcher::provider_pattern(Self) -> @pattern.GlobPattern?
+pub fn ModelMatcher::version_pattern(Self) -> @pattern.GlobPattern?
+
+#derive(Eq, @debug.Debug)
+pub struct PolicyLayer {
+  // private fields
+}
+pub fn PolicyLayer::PolicyLayer(layer_id~ : LayerId, policy~ : LevelPolicy) -> Self
+pub fn PolicyLayer::layer_id(Self) -> LayerId
+pub fn PolicyLayer::policy(Self) -> LevelPolicy
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum PolicyLevel {
+  Workspace
+  Workflow
+  Stage
+  Step
+  Run
+}
+pub fn PolicyLevel::all() -> ReadOnlyArray[Self]
+pub fn PolicyLevel::label(Self) -> String
+pub impl Show for PolicyLevel
+
+#derive(Eq, @debug.Debug)
+pub struct PolicyStack {
+  // private fields
+}
+pub fn PolicyStack::PolicyStack(workspace? : PolicyLayer, workflow_chain? : ArrayView[PolicyLayer], stage? : PolicyLayer, step? : PolicyLayer, run_chain? : ArrayView[PolicyLayer]) -> Self
+pub fn PolicyStack::empty() -> Self
+pub fn PolicyStack::run_chain(Self) -> ReadOnlyArray[PolicyLayer]
+pub fn PolicyStack::stage(Self) -> PolicyLayer?
+pub fn PolicyStack::step(Self) -> PolicyLayer?
+pub fn PolicyStack::workflow_chain(Self) -> ReadOnlyArray[PolicyLayer]
+pub fn PolicyStack::workspace(Self) -> PolicyLayer?
+
+#derive(Eq, @debug.Debug)
+pub struct PriorStepSelection {
+  // private fields
+}
+pub fn PriorStepSelection::PriorStepSelection(reference~ : StepReference, descriptor~ : @core.ModelDescriptor) -> Self
+pub fn PriorStepSelection::descriptor(Self) -> @core.ModelDescriptor
+pub fn PriorStepSelection::reference(Self) -> StepReference
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RegoEvalErrorDetail {
+  BudgetExceeded(limit~ : Int32, consumed~ : Int32)
+  BuiltinFailure(name~ : String, message~ : String)
+  VmConflict(path~ : String, message~ : String)
+  DecimalLimit(name~ : String, digits~ : Int64)
+  InvalidOutputShape(entrypoint~ : String, expected~ : String, actual~ : String)
+}
+pub impl Show for RegoEvalErrorDetail
+
+pub struct RegoModelPolicy {
+  // private fields
+}
+pub fn RegoModelPolicy::RegoModelPolicy(String) -> Self raise ModelPolicyError
+pub fn RegoModelPolicy::has_allow(Self) -> Bool
+pub fn RegoModelPolicy::has_deny(Self) -> Bool
+pub fn RegoModelPolicy::package_path(Self) -> String
+pub fn RegoModelPolicy::source(Self) -> String
+pub fn RegoModelPolicy::strict_builtin_errors(Self) -> Bool
+pub impl Eq for RegoModelPolicy
+pub impl @debug.Debug for RegoModelPolicy
+
+#derive(Eq, @debug.Debug)
+pub struct ResolutionContext {
+  // private fields
+}
+pub fn ResolutionContext::ResolutionContext(workflow_id? : ScopeId, stage_id? : ScopeId, step_id? : ScopeId, run_id? : ScopeId) -> Self
+pub fn ResolutionContext::run_id(Self) -> ScopeId?
+pub fn ResolutionContext::stage_id(Self) -> ScopeId?
+pub fn ResolutionContext::step_id(Self) -> ScopeId?
+pub fn ResolutionContext::workflow_id(Self) -> ScopeId?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ResolutionOutcome {
+  Selected(ApprovedModelSelection)
+  Blocked(BlockedActionItem)
+}
+pub fn ResolutionOutcome::audit(Self) -> ModelAuditRecord
+
+pub struct ResolutionRequest {
+  // private fields
+}
+pub fn ResolutionRequest::ResolutionRequest(catalog~ : ModelCatalog, available~ : ArrayView[ExactModelSelector], stack~ : PolicyStack, prior_steps? : ArrayView[PriorStepSelection], context? : ResolutionContext, step_budget? : @vm.StepBudget) -> Self
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ScopeId {
+  // private fields
+}
+pub fn ScopeId::ScopeId(String) -> Self raise ModelPolicyError
+pub fn ScopeId::as_string(Self) -> String
+pub impl Show for ScopeId
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct StepReference {
+  // private fields
+}
+pub fn StepReference::StepReference(String) -> Self raise ModelPolicyError
+pub fn StepReference::as_string(Self) -> String
+pub impl Show for StepReference
+
+// Type aliases
+
+// Traits

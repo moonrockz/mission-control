@@ -1,0 +1,114 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/intent.sync.status/0.1.json",
+  "title": "intent.sync.status record, version 0.1",
+  "description": "One linked intent item's live synchronization status emitted by intent status. The object under the key \"intent.sync.status\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "workspace",
+    "link",
+    "drift"
+  ],
+  "properties": {
+    "workspace": {
+      "description": "The deterministic URN identifier of the product workspace.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "link": {
+      "description": "The recorded sync link metadata and portable mc-intent URI.",
+      "type": "object",
+      "required": [
+        "product_urn",
+        "intent_id",
+        "product_path",
+        "portable_uri",
+        "framework",
+        "target_workspace",
+        "origin_path",
+        "product_fingerprint",
+        "framework_fingerprint"
+      ],
+      "properties": {
+        "product_urn": { "type": "string" },
+        "intent_id": { "type": "string" },
+        "product_path": { "type": "string" },
+        "portable_uri": { "type": "string" },
+        "framework": { "type": "string" },
+        "target_workspace": { "type": "string" },
+        "origin_path": { "type": "string" },
+        "product_fingerprint": { "type": "string" },
+        "framework_fingerprint": { "type": "string" }
+      },
+      "x-since": "0.1.0"
+    },
+    "drift": {
+      "description": "The drift classification or unavailable-peer state in constructor-wrapper form.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "InSync",
+            "ProductChanged",
+            "FrameworkChanged",
+            "BothChanged",
+            "MissingProduct",
+            "MissingFramework"
+          ]
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "required": [
+            "PeerWorkspaceUnavailable"
+          ],
+          "properties": {
+            "PeerWorkspaceUnavailable": {
+              "type": "object",
+              "required": [
+                "uri",
+                "reason"
+              ],
+              "properties": {
+                "uri": { "type": "string" },
+                "reason": { "type": "string" }
+              }
+            }
+          }
+        }
+      ],
+      "x-since": "0.1.0"
+    },
+    "current_product_fingerprint": {
+      "description": "Current live SemanticFingerprint of the product intent document.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "current_framework_fingerprint": {
+      "description": "Current live SemanticFingerprint of the framework artifact files.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "product_exact_digest": {
+      "description": "Current raw-byte ExactByteDigest of the product intent document.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "framework_exact_digest": {
+      "description": "Current combined raw-byte ExactByteDigest of the framework artifact files.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "relocated_product_path": {
+      "description": "Relocated path discovered when the product file moved while keeping its portable identity.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "relocation_candidate": {
+      "description": "Candidate framework path carrying the portable URI back-link when origin_path is missing.",
+      "type": "string",
+      "x-since": "0.1.0"
+    }
+  }
+}

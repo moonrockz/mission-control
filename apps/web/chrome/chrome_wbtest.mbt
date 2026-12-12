@@ -77,6 +77,7 @@ fn connected_model(surface~ : @app.Surface = Browser) -> Model raise {
   let info : @app.AppInfo = {
     version: @contracts.Version::Version("0.5.0"),
     instance: @app.InstanceName::of_channel(Stable),
+    workflow_contract_version: Some(@app.workflow_contract_version),
   }
   // Most tests are about the projects, so the view starts on `Intent`, as after a
   // user selected it. The first page is Home.

@@ -1843,84 +1843,26 @@ async fn run_post_turn_authoring_verification(
 
 ///|
 /// Acquires the canonical cross-instance advisory lockfile for a workspace's
-/// physical `realpath` root with a bounded timeout so participating Mission
-/// Control instances serialize single-file proposal applies cleanly even when
-/// reached through symlinks or case-different paths.
+/// physical `realpath` root with a bounded timeout using the unified workspace
+/// lock helper shared between agent authoring and intent sync.
 async fn[T] with_workspace_apply_lock(
   service : AgentService,
   ws_folder : @core.FolderPath,
   body : async () -> T raise Refusal,
 ) -> Result[T, String] raise Refusal {
-  let platform = ws_folder.platform()
-  let canonical_root = match
-    (Some(@fs.realpath(ws_folder.to_string())) catch { _ => None }) {
-    Some(real_str) =>
-      match (Some(@core.FolderPath(real_str, platform)) catch { _ => None }) {
-        Some(fp) => fp.canonical_key()
-        None => ws_folder.canonical_key()
-      }
-    None => ws_folder.canonical_key()
+  let wrapped : Result[Result[T, Refusal], String] = with_canonical_workspace_locks(
+    service.workspace_apply_locks,
+    service.folder.base().locks(),
+    [ws_folder],
+    index_path=None,
+    timeout_ms=workspace_apply_lock_timeout_ms,
+    async fn() noraise { Ok(body()) catch { err => Err(err) } },
+  )
+  match wrapped {
+    Ok(Ok(val)) => Ok(val)
+    Ok(Err(err)) => raise err
+    Err(lock_err) => Err(lock_err)
   }
-  let ws_key = @core.raw_byte_fingerprint(@utf8.encode(canonical_root))
-  let in_proc_lock = match service.workspace_apply_locks.get(ws_key) {
-    Some(m) => m
-    None => {
-      let m = @async.Mutex()
-      service.workspace_apply_locks[ws_key] = m
-      m
-    }
-  }
-  in_proc_lock.acquire()
-  defer in_proc_lock.release()
-  let locks_folder = service.folder.base().locks()
-  let locks_dir = locks_folder.to_string()
-  @fs.mkdir(
-    locks_dir,
-    recursive=true,
-    allow_exist=true,
-    permission=private_folder_mode,
-  ) catch {
-    err =>
-      return Err(
-        "Could not create workspace lock directory '\{locks_dir}': \{reason_of(err)}",
-      )
-  }
-  let safe_key = ws_key.replace_all(old=":", new="-")
-  let lock_fp = @core.FolderPath::resolve(
-    "agent-ws-\{safe_key}.lock",
-    locks_folder,
-  ) catch {
-    err =>
-      return Err("Invalid workspace lock file path: \{@debug.to_string(err)}")
-  }
-  let lock_file = @fs.open(
-    lock_fp.to_string(),
-    mode=ReadWrite,
-    create_mode=OpenOrCreate,
-    permission=private_file_mode,
-  ) catch {
-    err =>
-      return Err(
-        "Could not open workspace lock file '\{lock_fp.to_string()}': \{reason_of(err)}",
-      )
-  }
-  defer lock_file.close()
-  let acquired = @async.with_timeout_opt(workspace_apply_lock_timeout_ms, () => {
-    lock_file.lock(Exclusive)
-    true
-  }) catch {
-    err =>
-      return Err(
-        "Failed acquiring workspace lock '\{lock_fp.to_string()}': \{reason_of(err)}",
-      )
-  }
-  guard acquired is Some(true) else {
-    return Err(
-      "Timed out waiting for workspace apply lock after \{workspace_apply_lock_timeout_ms}ms.",
-    )
-  }
-  defer lock_file.unlock()
-  Ok(body())
 }
 
 ///|

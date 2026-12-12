@@ -1012,6 +1012,22 @@ test "Workflow problem: labels, WorkflowView destination, Plan State Machine nav
     problem_source_label(Workflow(code=PackInvalid)),
     "workflow-pack-invalid",
   )
+  assert_eq(
+    problem_source_label(Workflow(code=NestedWorkflowUnknown)),
+    "workflow-nested-unknown",
+  )
+  assert_eq(
+    problem_source_label(Workflow(code=NestedWorkflowCycle)),
+    "workflow-nested-cycle",
+  )
+  assert_eq(
+    problem_source_label(Workflow(code=NestedWorkflowLimitExceeded)),
+    "workflow-nested-limit-exceeded",
+  )
+  assert_eq(
+    problem_source_label(Workflow(code=Unknown("FutureCode"))),
+    "workflow-problem-unknown",
+  )
 
   let wf_pack = problem(
     Error,

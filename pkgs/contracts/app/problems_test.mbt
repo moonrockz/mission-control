@@ -209,8 +209,8 @@ test "problem sources: JSON of each source, with no kind field" {
       // payload without its field.
        "{\"kind\":\"Rule\",\"rule\":\"link-broken\"}", "{}", "{\"Rule\":{\"rule\":\"a\"},\"RulePlan\":{}}",
       "{\"Rule\":{}}", "{\"Rule\":\"link-broken\"}", "\"Rule\"", "\"Workflow\"",
-      "{\"Workflow\":{}}", "{\"Workflow\":\"NotUsable\"}", "{\"Workflow\":{\"code\":\"Unknown\"}}",
-      "12", "null",
+      "{\"Workflow\":{}}", "{\"Workflow\":\"NotUsable\"}", "{\"Workflow\":{\"code\":\"\"}}",
+      "{\"Workflow\":{\"code\":123}}", "12", "null",
     ] {
     assert_true(refuses(text, (_ : @app.WireProblemSource) => ()), msg=text)
   }

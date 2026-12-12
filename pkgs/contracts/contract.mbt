@@ -12,6 +12,8 @@ pub(all) enum Command {
   Workspace(WorkspaceCommand)
   Run(RunCommand)
   Product(ProductCommand)
+  Workflow(WorkflowCommand)
+  Intent(IntentCommand)
   Dictionary(DictionaryCommand)
   Agent(AgentCommand)
   /// Opens Mission Control in the browser.
@@ -90,11 +92,17 @@ pub(all) enum WorkspaceCommand {
 }
 
 ///|
-/// A verb of the `run` noun, which lists the runs of a project: its
-/// OpenSpec changes, campaigns, spikes and branches in flight.
+/// A verb of the `run` noun, which lists and manages the runs of a project: its
+/// OpenSpec changes, campaigns, spikes, branches in flight, and durable live
+/// workflow runs.
 #derive(Eq, Debug)
 pub(all) enum RunCommand {
   List
+  Start
+  Advance
+  RecordStep
+  Show
+  Audit
 }
 
 ///|
@@ -111,6 +119,28 @@ pub(all) enum ProductCommand {
   Bin
   Trash
   Purge
+}
+
+///|
+/// A verb of the `workflow` noun, which lists, shows, validates, and inspects
+/// effective merged workflows of a project.
+#derive(Eq, Debug)
+pub(all) enum WorkflowCommand {
+  List
+  Show
+  Validate
+  Effective
+}
+
+///|
+/// A verb of the `intent` noun, which inspects, adopts, materializes, and
+/// reconciles product-to-framework intent links.
+#derive(Eq, Debug)
+pub(all) enum IntentCommand {
+  Status
+  Adopt
+  Materialize
+  Reconcile
 }
 
 ///|
@@ -164,6 +194,8 @@ pub(all) enum Noun {
   Workspace
   Run
   Product
+  Workflow
+  Intent
   Dictionary
   Agent
 }
@@ -202,6 +234,11 @@ pub let commands : ReadOnlyArray[Command] = [
   Workspace(Reset),
   Workspace(Delete),
   Run(List),
+  Run(Start),
+  Run(Advance),
+  Run(RecordStep),
+  Run(Show),
+  Run(Audit),
   Product(List),
   Product(Create),
   Product(Update),
@@ -210,6 +247,14 @@ pub let commands : ReadOnlyArray[Command] = [
   Product(Bin),
   Product(Trash),
   Product(Purge),
+  Workflow(List),
+  Workflow(Show),
+  Workflow(Validate),
+  Workflow(Effective),
+  Intent(Status),
+  Intent(Adopt),
+  Intent(Materialize),
+  Intent(Reconcile),
   Dictionary(Show),
   Dictionary(Add),
   Dictionary(Alias),
@@ -246,6 +291,8 @@ pub let nouns : ReadOnlyArray[Noun] = [
   Workspace,
   Run,
   Product,
+  Workflow,
+  Intent,
   Dictionary,
   Agent,
 ]
@@ -352,6 +399,11 @@ pub fn Command::parse(
       match verb(1) {
         None => raise MissingVerb(Run)
         Some("list") => (Run(List), args[2:])
+        Some("start") => (Run(Start), args[2:])
+        Some("advance") => (Run(Advance), args[2:])
+        Some("record-step") => (Run(RecordStep), args[2:])
+        Some("show") => (Run(Show), args[2:])
+        Some("audit") => (Run(Audit), args[2:])
         Some(_) => raise unknown(2)
       }
     Some("product") =>
@@ -365,6 +417,24 @@ pub fn Command::parse(
         Some("bin") => (Product(Bin), args[2:])
         Some("trash") => (Product(Trash), args[2:])
         Some("purge") => (Product(Purge), args[2:])
+        Some(_) => raise unknown(2)
+      }
+    Some("workflow") =>
+      match verb(1) {
+        None => raise MissingVerb(Workflow)
+        Some("list") => (Workflow(List), args[2:])
+        Some("show") => (Workflow(Show), args[2:])
+        Some("validate") => (Workflow(Validate), args[2:])
+        Some("effective") => (Workflow(Effective), args[2:])
+        Some(_) => raise unknown(2)
+      }
+    Some("intent") =>
+      match verb(1) {
+        None => raise MissingVerb(Intent)
+        Some("status") => (Intent(Status), args[2:])
+        Some("adopt") => (Intent(Adopt), args[2:])
+        Some("materialize") => (Intent(Materialize), args[2:])
+        Some("reconcile") => (Intent(Reconcile), args[2:])
         Some(_) => raise unknown(2)
       }
     Some("dictionary") =>
@@ -518,7 +588,18 @@ pub fn Command::path(self : Command) -> Array[String] {
           Delete => "delete"
         },
       ]
-    Run(List) => ["run", "list"]
+    Run(verb) =>
+      [
+        "run",
+        match verb {
+          List => "list"
+          Start => "start"
+          Advance => "advance"
+          RecordStep => "record-step"
+          Show => "show"
+          Audit => "audit"
+        },
+      ]
     Product(verb) =>
       [
         "product",
@@ -531,6 +612,26 @@ pub fn Command::path(self : Command) -> Array[String] {
           Bin => "bin"
           Trash => "trash"
           Purge => "purge"
+        },
+      ]
+    Workflow(verb) =>
+      [
+        "workflow",
+        match verb {
+          List => "list"
+          Show => "show"
+          Validate => "validate"
+          Effective => "effective"
+        },
+      ]
+    Intent(verb) =>
+      [
+        "intent",
+        match verb {
+          Status => "status"
+          Adopt => "adopt"
+          Materialize => "materialize"
+          Reconcile => "reconcile"
         },
       ]
     Dictionary(verb) =>
@@ -599,6 +700,8 @@ pub fn Command::noun(self : Command) -> Noun? {
     Workspace(_) => Some(Workspace)
     Run(_) => Some(Run)
     Product(_) => Some(Product)
+    Workflow(_) => Some(Workflow)
+    Intent(_) => Some(Intent)
     Dictionary(_) => Some(Dictionary)
     Agent(_) => Some(Agent)
   }
@@ -639,6 +742,15 @@ pub fn Command::description(self : Command) -> String {
     Workspace(Reset) => "Reset a Git workspace to a target commit or HEAD"
     Workspace(Delete) => "Remove a non-default Git worktree workspace"
     Run(List) => "List the runs of a project and the health of each run"
+    Run(Start) => "Start a live workflow run for a project"
+    Run(Advance) =>
+      "Advance a live workflow run stage, narrow its policy, resolve a block, complete, or cancel it"
+    Run(RecordStep) =>
+      "Record a live workflow run step with authoritative server-side model policy evaluation"
+    Run(Show) =>
+      "Show the projected state, hierarchy, policy, and blocked items of a live workflow run"
+    Run(Audit) =>
+      "List the ordered event-sourced audit trail of a live workflow run"
     Product(List) =>
       "List declared products, suites, and standalone components of a project"
     Product(Create) =>
@@ -654,6 +766,20 @@ pub fn Command::description(self : Command) -> String {
     Product(Trash) => "List entries in the local product recycle bin"
     Product(Purge) =>
       "Permanently delete one or all entries from the local product recycle bin"
+    Workflow(List) => "List available workflow packs of a project"
+    Workflow(Show) =>
+      "Show the metadata, stages, steps, roles, and transitions of one workflow pack"
+    Workflow(Validate) =>
+      "Validate workflow packs, nested references, cycles, limits, and embedded tests"
+    Workflow(Effective) => "Inspect the effective merged workflow of a project"
+    Intent(Status) =>
+      "Show synchronization status and drift for linked intent items"
+    Intent(Adopt) =>
+      "Adopt an unlinked framework artifact into a product knowledge bundle"
+    Intent(Materialize) =>
+      "Materialize a Ready product intent document into a framework repository"
+    Intent(Reconcile) =>
+      "Plan or apply digest-bound human-approved reconciliation for a drifted intent link"
     Dictionary(Show) => "Show the terms of the Data Dictionary, or one term"
     Dictionary(Add) => "Add a concept to a file of the local dictionary"
     Dictionary(Alias) => "Add a non-preferred label to a term"
@@ -694,6 +820,8 @@ pub fn Noun::path(self : Noun) -> Array[String] {
     Workspace => ["workspace"]
     Run => ["run"]
     Product => ["product"]
+    Workflow => ["workflow"]
+    Intent => ["intent"]
     Dictionary => ["dictionary"]
     Agent => ["agent"]
   }
@@ -715,9 +843,12 @@ pub fn Noun::description(self : Noun) -> String {
     Config => "Show the configuration"
     Project => "Add, remove, list and show projects"
     Workspace => "List and show peer workspaces"
-    Run => "List the work in flight of a project"
+    Run => "List and manage runs and live workflow runs of a project"
     Product =>
       "List, author, archive, and manage products, suites, and components"
+    Workflow => "List, show, validate, and inspect workflows"
+    Intent =>
+      "Inspect, adopt, materialize, and reconcile product-to-framework intent"
     Dictionary => "Show, change and audit the terms of the Data Dictionary"
     Agent => "List providers and run AI agent sessions"
   }
@@ -1010,3 +1141,15 @@ pub extend Channel with ToJson::{to_json}
 
 ///|
 pub extend Channel with @json.FromJson::{from_json}
+
+///|
+pub extend WorkflowCommand with Eq::{not_equal, equal}
+
+///|
+pub extend WorkflowCommand with @debug.Debug::{to_repr}
+
+///|
+pub extend IntentCommand with Eq::{not_equal, equal}
+
+///|
+pub extend IntentCommand with @debug.Debug::{to_repr}

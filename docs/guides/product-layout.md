@@ -108,24 +108,29 @@ dependency outside the MoonBit core library.
 
 Event-sourced AI agent enlistment runtime and local CLI provider integration.
 
-- Pure four-target packages (`core`, `runtime`, `dialects/claude`,
+- Pure four-target packages (`core`, `model_policy`, `runtime`, `dialects/claude`,
   `dialects/codex`) own session/turn state machines, typestate transitions,
-  bounded streaming JSONL dialect parsing, and `moon-lander` actor/mediator
-  dispatch with zero I/O.
+  five-level monotonic model selection policies (YAML + strict OPA Rego escape
+  hatch, trusted `ModelCatalog`, `ApprovedModelSelection`, fail-closed
+  `BlockedActionItem`, and five-level `ModelAuditRecord`), bounded streaming
+  JSONL dialect parsing, and `moon-lander` actor/mediator dispatch with zero
+  I/O.
 - Native/wasm boundary packages (`providers/common`, `providers/claude`,
   `providers/codex`) probe and supervise local CLI providers with fail-closed
   mutation ceilings, allowlisted child environments, and cross-platform
   process-tree teardown.
-- Property-based laws live in `tests/agents-laws/` and Gherkin acceptance
-  scenarios live in `tests/agents-acceptance/`.
+- Property-based laws live in `tests/agents-laws/` and
+  `tests/model-policy-laws/`; Gherkin acceptance scenarios live in
+  `tests/agents-acceptance/` and `tests/model-policy-acceptance/`.
 
 ### `pkgs/rego` (`moonrockz/rego`)
 
 The Rego v1 policy engine, without I/O.
 
-- Its packages `policy` (a policy with entrypoints and host builtins), `abi`
-  (the OPA Wasm ABI 1.3) and `bundle` (makes a `policy.wasm`) build on four
-  targets.
+- Its packages `pattern` (shared bounded linear-time glob and RE2 NFA engine),
+  `policy` (a policy with entrypoints, host builtins, `strict_builtin_errors`,
+  and `evaluate_counted`), `abi` (the OPA Wasm ABI 1.3), and `bundle` (makes a
+  `policy.wasm`) build on four targets.
 - `wasm` is the engine module of a `policy.wasm`. It builds on `wasm-gc` only
   and has no rules of its own.
 - `mise run rego:engine` builds it and completes it with Binaryen, as

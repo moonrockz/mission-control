@@ -1217,3 +1217,309 @@ test "a workspace pack does not make a policy pack eligible when the preset of t
   assert_eq(entry(free, "propose", Requires, "proposal").waived, true)
   assert_eq(codes(free), [])
 }
+
+///|
+fn simple_nested_def(wf_name : String, nested : Array[String]) -> String {
+  let out = StringBuilder()
+  out.write_string(
+    "workflow: \{wf_name}\ninitial: work\nstages:\n  - id: work\n",
+  )
+  if !nested.is_empty() {
+    let list = nested.join(", ")
+    out.write_string("    workflows: [\{list}]\n")
+  }
+  out.to_string()
+}
+
+///|
+test "product-lifecycle-v1 has six stages, ready exit gate, and four resolved built-in delivery children" {
+  let workflow = merged(select="product-lifecycle-v1")
+  @expect.expect_all(s => {
+    s.expect(codes(workflow), label="problems").to_equal([])
+    s
+    .expect(workflow.stages.map(st => st.id.to_string()), label="stages")
+    .to_equal(["intake", "explore", "refine", "deliver", "release", "improve"])
+    s
+    .expect(
+      workflow.children.map(entry => entry.0.to_string()),
+      label="children",
+    )
+    .to_equal([
+      "openspec-sdlc-v1", "regulated-bpmn-v1", "lightweight-rfc-v1", "lid-v1",
+    ])
+  })
+  let refine_to_deliver = workflow.transitions
+    .iter()
+    .find_first(t => t.from == stage("refine") && t.to == stage("deliver"))
+  assert_eq(
+    refine_to_deliver.bind(t => t.gate).map(g => g.to_string()),
+    Some("ready"),
+  )
+  for entry in workflow.children {
+    assert_eq(entry.1.children.length(), 0)
+  }
+}
+
+///|
+test "wide 8-level acyclic diamond DAG resolves each distinct child once in deterministic pre-order" {
+  let packs : Array[@workflows.SourcedPack] = []
+  packs.push(sourced("w0.yaml", simple_nested_def("w0", ["w1a", "w1b"])))
+  for level in 1..<8 {
+    let next_a = "w\{level + 1}a"
+    let next_b = "w\{level + 1}b"
+    packs.push(
+      sourced(
+        "w\{level}a.yaml",
+        simple_nested_def("w\{level}a", [next_a, next_b]),
+      ),
+    )
+    packs.push(
+      sourced(
+        "w\{level}b.yaml",
+        simple_nested_def("w\{level}b", [next_a, next_b]),
+      ),
+    )
+  }
+  packs.push(sourced("w8a.yaml", simple_nested_def("w8a", [])))
+  packs.push(sourced("w8b.yaml", simple_nested_def("w8b", [])))
+  let workflow = merged(select="w0", packs~)
+  @expect.expect_all(s => {
+    s.expect(codes(workflow), label="problems").to_equal([])
+    s
+    .expect(workflow.children.length(), label="16 distinct children")
+    .to_equal(16)
+  })
+  // Deterministic pre-order: w1a -> w2a -> ... -> w8a -> w8b -> w7b -> ... -> w1b
+  assert_eq(workflow.children.map(c => c.0.to_string()), [
+    "w1a", "w2a", "w3a", "w4a", "w5a", "w6a", "w7a", "w8a", "w8b", "w7b", "w6b",
+    "w5b", "w4b", "w3b", "w2b", "w1b",
+  ])
+  for entry in workflow.children {
+    assert_eq(entry.1.children.length(), 0)
+  }
+}
+
+///|
+test "nesting depth > 8 and > 64 distinct workflows emit NestedWorkflowLimitExceeded" {
+  // Depth 9 chain: d0 -> d1 -> ... -> d9
+  let depth_packs : Array[@workflows.SourcedPack] = []
+  for i in 0..<=9 {
+    let nested = if i < 9 { ["d\{i + 1}"] } else { [] }
+    depth_packs.push(sourced("d\{i}.yaml", simple_nested_def("d\{i}", nested)))
+  }
+  let deep = merged(select="d0", packs=depth_packs)
+  assert_eq(codes(deep), ["workflow-nested-limit-exceeded"])
+  assert_eq(deep.children.length(), 8)
+  // 65 children (66 total distinct workflows including root)
+  let wide_packs : Array[@workflows.SourcedPack] = []
+  let child_names : Array[String] = []
+  for i in 1..<=65 {
+    let cname = "c\{i}"
+    child_names.push(cname)
+    wide_packs.push(sourced("\{cname}.yaml", simple_nested_def(cname, [])))
+  }
+  wide_packs.push(sourced("root.yaml", simple_nested_def("root", child_names)))
+  let wide = merged(select="root", packs=wide_packs)
+  assert_eq(wide.children.length(), 63)
+  assert_true(codes(wide).contains("workflow-nested-limit-exceeded"))
+}
+
+///|
+test "indirect nesting cycle and unknown nested workflow report typed problems" {
+  let cycle_packs = [
+    sourced("a.yaml", simple_nested_def("flow-a", ["flow-b"])),
+    sourced("b.yaml", simple_nested_def("flow-b", ["flow-a"])),
+  ]
+  let cyclic = merged(select="flow-a", packs=cycle_packs)
+  assert_eq(codes(cyclic), ["workflow-nested-cycle"])
+  assert_true(cyclic.problems[0].message.contains("`flow-a`"))
+  assert_true(cyclic.problems[0].message.contains("`flow-b`"))
+  let missing = merged(select="has-missing", packs=[
+    sourced("m.yaml", simple_nested_def("has-missing", ["missing-flow"])),
+  ])
+  assert_eq(codes(missing), ["workflow-nested-unknown"])
+  assert_true(missing.problems[0].message.contains("`missing-flow`"))
+  assert_eq(missing.children.length(), 0)
+}
+
+///|
+test "pinned parent resolves built-in child with eligible policy-root change pack, workspace child, and unusable policy child" {
+  // 1. Pinned product-lifecycle-v1 with policy-root change pack for openspec-sdlc-v1
+  let policy_openspec = sourced(
+    "policies/openspec.yaml",
+    floor_pack("org-openspec-strict", "openspec-sdlc-v1", 92),
+  )
+  let pinned = merged(pin="product-lifecycle-v1", policy=[policy_openspec])
+  assert_eq(codes(pinned), [])
+  guard pinned.child(name("openspec-sdlc-v1")) is Some(child_openspec) else {
+    fail("expected resolved openspec-sdlc-v1 child")
+  }
+  assert_eq(child_openspec.score_floor.value.to_int(), 92)
+  // 2. Workspace extends pinned product-lifecycle-v1 and adds workspace child team-flow
+  let team_flow = sourced("team-flow.yaml", simple_nested_def("team-flow", []))
+  let team_lifecycle = sourced(
+    "team-lifecycle.yaml",
+    change(
+      "team-lifecycle", "product-lifecycle-v1", "stages:\n  - id: deliver\n    workflows: [team-flow]\n",
+    ),
+  )
+  let extended = merged(pin="product-lifecycle-v1", select="team-lifecycle", packs=[
+    team_flow, team_lifecycle,
+  ])
+  assert_eq(codes(extended), [])
+  assert_true(extended.child(name("team-flow")) is Some(_))
+  // 3. Unusable policy child (policy pack extending workspace pack under policy pin)
+  let team_base = sourced("team-base.yaml", simple_nested_def("team-base", []))
+  let org_bad_child = sourced(
+    "policies/bad-child.yaml",
+    floor_pack("org-bad-child", "team-base", 90),
+  )
+  let team_with_bad = sourced(
+    "team-bad.yaml",
+    change(
+      "team-bad", "product-lifecycle-v1", "stages:\n  - id: deliver\n    workflows: [org-bad-child]\n",
+    ),
+  )
+  let bad_merged = merged(
+    pin="product-lifecycle-v1",
+    select="team-bad",
+    policy=[org_bad_child],
+    packs=[team_base, team_with_bad],
+  )
+  assert_true(bad_merged.child(name("org-bad-child")) is None)
+  let unknown_msgs = messages(bad_merged, NestedWorkflowUnknown)
+  assert_eq(unknown_msgs.length(), 1)
+  assert_true(unknown_msgs[0].contains("`deliver`"))
+  assert_true(unknown_msgs[0].contains("`org-bad-child`"))
+  assert_true(unknown_msgs[0].contains("`policies/bad-child.yaml`"))
+  assert_true(unknown_msgs[0].contains("`team-base.yaml`"))
+}
+
+///|
+test "layer monotonicity rules govern stage steps, roles, and nested workflows" {
+  let ws_changes =
+    #|stages:
+    #|  - id: refine
+    #|    roles: [security-reviewer]
+    #|    remove-roles: [product-owner]
+    #|    steps:
+    #|      - id: adversarial-review
+    #|        enabled: false
+    #|      - id: threat-model
+    #|        label: Threat model
+    #|        roles: [security-reviewer]
+    #|  - id: deliver
+    #|    remove-workflows: [openspec-sdlc-v1]
+    #|
+  let workflow = merged(select="team-ws", packs=[
+    sourced(
+      "team-ws.yaml",
+      change("team-ws", "product-lifecycle-v1", ws_changes),
+    ),
+  ])
+  // Three refused overrides: remove-roles product-owner, disable adversarial-review, remove-workflows openspec-sdlc-v1
+  assert_eq(codes(workflow), [
+    "workflow-override-refused", "workflow-override-refused", "workflow-override-refused",
+  ])
+  guard workflow.stage(stage("refine")) is Some(refine) else {
+    fail("expected refine")
+  }
+  assert_true(refine.roles.iter().any(r => r.pack_text() == "product-owner"))
+  assert_true(
+    refine.roles.iter().any(r => r.pack_text() == "security-reviewer"),
+  )
+  assert_eq(refine.stage_steps.map(st => st.id.to_string()), [
+    "draft-proposal", "adversarial-review", "threat-model",
+  ])
+  assert_eq(refine.stage_steps[1].enabled, true)
+  guard workflow.stage(stage("deliver")) is Some(deliver) else {
+    fail("expected deliver")
+  }
+  assert_true(
+    deliver.nested_workflows
+    .iter()
+    .any(w => w.to_string() == "openspec-sdlc-v1"),
+  )
+}
+
+///|
+test "Definition::effective and merge enforce 512-stage and 2048-step limits with and without children" {
+  // Build a definition with `stage_count` stages, optionally nesting openspec-sdlc-v1 on stage 0.
+  fn make_stage_def(
+    wf_name : String,
+    stage_count : Int32,
+    with_child : Bool,
+  ) -> @workflows.Definition raise {
+    let stages : Array[@workflows.DefinedStage] = []
+    let trans : Array[@workflows.StageTransition] = []
+    for i in 0..<stage_count {
+      stages.push(
+        @workflows.DefinedStage(
+          stage("s\{i}"),
+          nested_workflows=if i == 0 && with_child {
+            [name("openspec-sdlc-v1")]
+          } else {
+            []
+          },
+        ),
+      )
+      if i > 0 {
+        trans.push(
+          @workflows.StageTransition(from=stage("s\{i - 1}"), to=stage("s\{i}")),
+        )
+      }
+    }
+    @workflows.Definition(
+      name(wf_name),
+      initial=stage("s0"),
+      stages~,
+      transitions=trans,
+    )
+  }
+  // 512 stages without children: OK; 513 stages without children: NestedWorkflowLimitExceeded.
+  let ok_512 = make_stage_def("ok-512", 512, false)
+  assert_eq(codes(ok_512.effective()), [])
+  let over_513 = make_stage_def("over-513", 513, false)
+  assert_eq(codes(over_513.effective()), ["workflow-nested-limit-exceeded"])
+  // 513 stages with children: NestedWorkflowLimitExceeded and children stay empty.
+  let over_513_child = make_stage_def("over-513-child", 513, true)
+  let eff_over_513_child = over_513_child.effective()
+  assert_eq(codes(eff_over_513_child), ["workflow-nested-limit-exceeded"])
+  assert_eq(eff_over_513_child.children.length(), 0)
+  // 506 stages + openspec-sdlc-v1 (6 stages) = 512 stages: OK; 507 + 6 = 513: exceeded.
+  let ok_512_child = make_stage_def("ok-512-child", 506, true)
+  let eff_ok_512_child = ok_512_child.effective()
+  assert_eq(codes(eff_ok_512_child), [])
+  assert_eq(eff_ok_512_child.children.length(), 1)
+  let over_512_child = make_stage_def("over-512-child", 507, true)
+  let eff_over_512_child = over_512_child.effective()
+  assert_eq(codes(eff_over_512_child), ["workflow-nested-limit-exceeded"])
+  assert_eq(eff_over_512_child.children.length(), 0)
+  // Step limits: 2048 steps OK, 2049 steps exceeded (with and without children).
+  fn make_step_def(
+    wf_name : String,
+    step_count : Int32,
+    with_child : Bool,
+  ) -> @workflows.Definition raise {
+    let step_list : Array[@workflows.DefinedStep] = []
+    for i in 0..<step_count {
+      step_list.push(@workflows.DefinedStep(@workflows.StepId("t\{i}")))
+    }
+    let st = @workflows.DefinedStage(
+      stage("s0"),
+      stage_steps=step_list,
+      nested_workflows=if with_child { [name("openspec-sdlc-v1")] } else { [] },
+    )
+    @workflows.Definition(name(wf_name), initial=stage("s0"), stages=[st])
+  }
+  assert_eq(codes(make_step_def("steps-2048", 2048, false).effective()), [])
+  assert_eq(codes(make_step_def("steps-2049", 2049, false).effective()), [
+    "workflow-nested-limit-exceeded",
+  ])
+  let steps_2048_child = make_step_def("steps-2048-child", 2048, true).effective()
+  assert_eq(codes(steps_2048_child), [])
+  assert_eq(steps_2048_child.children.length(), 1)
+  let steps_2049_child = make_step_def("steps-2049-child", 2049, true).effective()
+  assert_eq(codes(steps_2049_child), ["workflow-nested-limit-exceeded"])
+  assert_eq(steps_2049_child.children.length(), 0)
+}

@@ -1,0 +1,68 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/intent.sync.result/0.1.json",
+  "title": "intent.sync.result record, version 0.1",
+  "description": "The applied result of intent adopt, intent materialize, or intent reconcile --approve. The object under the key \"intent.sync.result\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "workspace",
+    "operation",
+    "link",
+    "written_files"
+  ],
+  "properties": {
+    "workspace": {
+      "description": "The deterministic URN identifier of the product workspace.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "operation": {
+      "description": "The sync operation applied (adopt, materialize, or reconcile).",
+      "type": "string",
+      "enum": [
+        "adopt",
+        "materialize",
+        "reconcile"
+      ],
+      "x-since": "0.1.0"
+    },
+    "link": {
+      "description": "The recorded sync link metadata and portable mc-intent URI.",
+      "type": "object",
+      "required": [
+        "product_urn",
+        "intent_id",
+        "product_path",
+        "portable_uri",
+        "framework",
+        "target_workspace",
+        "origin_path",
+        "product_fingerprint",
+        "framework_fingerprint"
+      ],
+      "properties": {
+        "product_urn": { "type": "string" },
+        "intent_id": { "type": "string" },
+        "product_path": { "type": "string" },
+        "portable_uri": { "type": "string" },
+        "framework": { "type": "string" },
+        "target_workspace": { "type": "string" },
+        "origin_path": { "type": "string" },
+        "product_fingerprint": { "type": "string" },
+        "framework_fingerprint": { "type": "string" }
+      },
+      "x-since": "0.1.0"
+    },
+    "written_files": {
+      "description": "Relative paths of files published on disk.",
+      "type": "array",
+      "items": { "type": "string" },
+      "x-since": "0.1.0"
+    },
+    "draft_digest": {
+      "description": "Canonical draft_digest applied when operation is reconcile.",
+      "type": "string",
+      "x-since": "0.1.0"
+    }
+  }
+}

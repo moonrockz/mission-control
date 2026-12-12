@@ -3,10 +3,20 @@ package "moonrockz/mission-control-server/runs"
 
 import {
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonrockz/eventing",
+  "moonrockz/mission-control-agents/model_policy",
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/okf/workflows",
 }
 
 // Values
+pub fn audit_summary_of(@model_policy.ModelAuditRecord, @app.UnixMillis) -> @app.WireModelAuditSummary
+
+pub fn block_reason_label(@model_policy.BlockReason) -> String
+
+pub fn build_resolution_context(workflow~ : @app.WireWorkflowName, stage~ : @app.WireStageId, step? : @app.WireStepId, run_id~ : @app.LiveRunId) -> @model_policy.ResolutionContext
+
 pub fn cat_file_batch_arguments() -> Array[String]
 
 pub fn cat_file_batch_stdin(ArrayView[TasksFileKey]) -> String
@@ -17,13 +27,71 @@ pub fn changes_of(ArrayView[Commit]) -> Array[@app.ChangeName]
 
 pub let commit_marker : String
 
+pub fn compose_policy_stack(workspace? : @model_policy.PolicyLayer, workflow_chain? : ArrayView[@model_policy.PolicyLayer], stage? : @model_policy.PolicyLayer, step? : @model_policy.PolicyLayer, parent_run_chain? : ArrayView[@model_policy.PolicyLayer], run_layers? : ArrayView[@model_policy.PolicyLayer]) -> @model_policy.PolicyStack
+
 pub fn count_tasks(@app.ChangeName, String?) -> @app.ChangeTasks
+
+pub fn decode_composite_run_key(String) -> (@app.ProjectId, @app.LiveRunId)?
+
+pub fn decode_live_run_envelope_json(@json.Json, stream? : String, fallback_sequence? : Int64) -> StoredLiveRunEvent raise LiveRunCodecError
+
+pub fn decode_live_run_envelope_string(String, stream? : String, fallback_sequence? : Int64) -> StoredLiveRunEvent raise LiveRunCodecError
+
+pub fn decode_run_key(String) -> @app.LiveRunId?
+
+pub fn decode_run_stream_name(String) -> @app.LiveRunId?
+
+pub fn default_model_catalog() -> @model_policy.ModelCatalog
+
+pub fn encode_composite_run_key(@app.ProjectId, @app.LiveRunId) -> String
+
+pub fn encode_live_run_envelope_json(StoredLiveRunEvent) -> @json.Json
+
+pub fn encode_live_run_envelope_string(StoredLiveRunEvent) -> String
+
+pub fn encode_live_run_event_json(LiveRunEvent) -> @json.Json
+
+pub fn encode_run_key(@app.LiveRunId) -> String
+
+pub fn evaluate_model_policy(catalog~ : @model_policy.ModelCatalog, available~ : ArrayView[@model_policy.ExactModelSelector], stack~ : @model_policy.PolicyStack, prior_steps? : ArrayView[@model_policy.PriorStepSelection], context? : @model_policy.ResolutionContext) -> @model_policy.ResolutionOutcome
+
+pub fn exact_selector_from_wire(@app.WireExactModelSelector) -> @model_policy.ExactModelSelector raise LiveRunPolicyError
+
+pub fn exact_selector_to_wire(@model_policy.ExactModelSelector) -> @app.WireExactModelSelector
+
+pub fn extract_workflow_policy_layers(ArrayView[@workflows.EffectiveWorkflow], @workflows.StageId, @workflows.StepId?) -> (ReadOnlyArray[@model_policy.PolicyLayer], @model_policy.PolicyLayer?, @model_policy.PolicyLayer?) raise LiveRunPolicyError
+
+pub fn fold_live_run_events(ArrayView[LiveRunEvent]) -> LiveRunState
+
+pub fn fold_live_run_events_from(LiveRunState, ArrayView[LiveRunEvent]) -> LiveRunState
+
+pub fn iso8601_to_unix_millis(String) -> @app.UnixMillis?
+
+pub fn level_policy_from_wire(@app.WirePolicyLayer) -> @model_policy.LevelPolicy raise LiveRunPolicyError
+
+pub fn level_policy_to_wire(@model_policy.LevelPolicy) -> @app.WirePolicyLayer
+
+pub fn live_run_decide(LiveRunCommand, LiveRunState) -> Result[ReadOnlyArray[LiveRunEvent], LiveRunRejection]
+
+pub fn live_run_decider() -> @eventing.Decider[LiveRunCommand, LiveRunState, LiveRunEvent, LiveRunRejection]
+
+pub let live_run_event_schema_version : Int32
+
+pub fn live_run_event_type_name(LiveRunEvent) -> String
+
+pub fn live_run_evolve(LiveRunState, LiveRunEvent) -> LiveRunState
+
+pub fn live_run_overlay_of(@app.LiveRunSummary) -> @app.LiveRunOverlay
 
 pub fn log_arguments(@app.RevisionId, @app.RevisionId) -> Array[String]
 
 pub fn log_batch_arguments() -> Array[String]
 
 pub let log_format : String
+
+pub fn make_policy_layer(String, @model_policy.LevelPolicy) -> @model_policy.PolicyLayer raise LiveRunPolicyError
+
+pub fn overlay_live_runs(@app.RunsReport, @app.LiveRunsState) -> @app.RunsReport
 
 pub fn parked_of_base_change(@app.Run) -> @app.ParkedRun?
 
@@ -33,17 +101,31 @@ pub fn parse_cat_file_batch(Bytes, expected_count~ : Int32) -> Array[String?] ra
 
 pub fn parse_log(String) -> Array[Commit] raise LogError
 
+pub fn parse_policy_layer_yaml(String, String) -> @model_policy.PolicyLayer raise LiveRunPolicyError
+
 pub fn parse_rev_list(String) -> CommitGraph raise RevListError
+
+pub fn project_store_dir_name(@app.ProjectId) -> String
 
 pub fn rev_list_arguments() -> Array[String]
 
 pub fn rev_list_stdin(@app.RevisionId, ArrayView[@app.RevisionId]) -> String
 
+pub fn run_stream_name(@app.LiveRunId) -> String
+
+pub fn sha256_hex(Bytes) -> String
+
 pub fn size_of(ArrayView[Commit]) -> @app.RunSize raise @app.RunSizeError
+
+pub fn stored_event_to_wire_audit(StoredLiveRunEvent) -> @app.LiveRunAuditEntry
 
 pub fn tasks_path(@app.ChangeName) -> String
 
+pub fn unix_millis_to_iso8601(@app.UnixMillis) -> String
+
 pub fn unquote_path(String) -> String?
+
+pub fn workflow_digest(@workflows.EffectiveWorkflow) -> @app.WorkflowDigest
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -53,6 +135,26 @@ pub(all) suberror CatFileError {
   MissingTrailingNewline
   CountMismatch(expected~ : Int32, actual~ : Int32)
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror LiveRunCodecError {
+  InvalidJson(stream~ : String, sequence~ : Int64, reason~ : String)
+  UnsupportedEventSchemaVersion(stream~ : String, sequence~ : Int64, found~ : Int32, supported~ : Int32)
+  MalformedEvent(stream~ : String, sequence~ : Int64, reason~ : String)
+}
+pub fn LiveRunCodecError::equal(Self, Self) -> Bool
+pub fn LiveRunCodecError::message(Self) -> String
+pub fn LiveRunCodecError::not_equal(Self, Self) -> Bool
+pub fn LiveRunCodecError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror LiveRunPolicyError {
+  InvalidPolicy(String)
+}
+pub fn LiveRunPolicyError::equal(Self, Self) -> Bool
+pub fn LiveRunPolicyError::message(Self) -> String
+pub fn LiveRunPolicyError::not_equal(Self, Self) -> Bool
+pub fn LiveRunPolicyError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror LogError {
@@ -109,6 +211,136 @@ pub(all) enum FileKind {
 pub fn FileKind::of(String) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) struct HierarchyContext {
+  parent : ParentRunSnapshot?
+  open_child_count : Int32
+}
+pub fn HierarchyContext::empty() -> Self
+pub fn HierarchyContext::equal(Self, Self) -> Bool
+pub fn HierarchyContext::not_equal(Self, Self) -> Bool
+pub fn HierarchyContext::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LiveRunCommand {
+  StartRun(project~ : @app.ProjectId, run_id~ : @app.LiveRunId, binding~ : @app.LiveRunBinding, workflow_name~ : @app.WireWorkflowName, effective_workflow~ : @workflows.EffectiveWorkflow, stage~ : @app.WireStageId, step~ : @app.WireStepId?, policy~ : @model_policy.LevelPolicy?, catalog~ : @model_policy.ModelCatalog, upper_stack~ : @model_policy.PolicyStack, hierarchy~ : HierarchyContext, now~ : @app.UnixMillis)
+  AdvanceStage(effective_workflow~ : @workflows.EffectiveWorkflow, stage~ : @app.WireStageId, step~ : @app.WireStepId?, gate_satisfied~ : @app.WireGateId?, now~ : @app.UnixMillis)
+  NarrowPolicy(policy~ : @model_policy.LevelPolicy, catalog~ : @model_policy.ModelCatalog, upper_stack~ : @model_policy.PolicyStack, now~ : @app.UnixMillis)
+  RecordStep(effective_workflow~ : @workflows.EffectiveWorkflow, stage~ : @app.WireStageId, step~ : @app.WireStepId, actor~ : @app.ActorRef?, outcome~ : @app.StepExecutionOutcome, detail~ : String?, catalog~ : @model_policy.ModelCatalog, available~ : ReadOnlyArray[@model_policy.ExactModelSelector], full_stack~ : @model_policy.PolicyStack, next_action_item_id~ : @app.ActionItemId, now~ : @app.UnixMillis)
+  ResolveBlockedAction(action_item_id~ : @app.ActionItemId, resolution~ : String, now~ : @app.UnixMillis)
+  CompleteRun(hierarchy~ : HierarchyContext, now~ : @app.UnixMillis)
+  CancelRun(reason~ : String?, hierarchy~ : HierarchyContext, now~ : @app.UnixMillis)
+}
+pub fn LiveRunCommand::equal(Self, Self) -> Bool
+pub fn LiveRunCommand::not_equal(Self, Self) -> Bool
+pub fn LiveRunCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LiveRunEvent {
+  RunStarted(project~ : @app.ProjectId, run_id~ : @app.LiveRunId, binding~ : @app.LiveRunBinding, workflow~ : @app.WireWorkflowName, workflow_digest~ : @app.WorkflowDigest, stage~ : @app.WireStageId, step~ : @app.WireStepId?, policy~ : @model_policy.LevelPolicy?, started_at~ : @app.UnixMillis)
+  StageAdvanced(from_stage~ : @app.WireStageId, to_stage~ : @app.WireStageId, step~ : @app.WireStepId?, gate_satisfied~ : @app.WireGateId?, advanced_at~ : @app.UnixMillis)
+  PolicyNarrowed(policy~ : @model_policy.LevelPolicy, narrowed_at~ : @app.UnixMillis)
+  StepExecutionRecorded(stage~ : @app.WireStageId, step~ : @app.WireStepId, actor~ : @app.ActorRef?, outcome~ : @app.StepExecutionOutcome, detail~ : String?, audit~ : @model_policy.ModelAuditRecord, recorded_at~ : @app.UnixMillis)
+  StepBlocked(action_item_id~ : @app.ActionItemId, stage~ : @app.WireStageId, step~ : @app.WireStepId, actor~ : @app.ActorRef?, blocked_item~ : @model_policy.BlockedActionItem, blocked_at~ : @app.UnixMillis)
+  BlockedActionResolved(action_item_id~ : @app.ActionItemId, resolution~ : String, resolved_at~ : @app.UnixMillis)
+  RunCompleted(completed_at~ : @app.UnixMillis)
+  RunCancelled(reason~ : String?, cancelled_at~ : @app.UnixMillis)
+}
+pub fn LiveRunEvent::equal(Self, Self) -> Bool
+pub fn LiveRunEvent::not_equal(Self, Self) -> Bool
+pub fn LiveRunEvent::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LiveRunRejection {
+  RunAlreadyStarted
+  RunNotStarted
+  RunTerminal(@app.LiveRunStatus)
+  RunBlocked(open_count~ : Int32)
+  UnknownWorkflow(expected~ : String, found~ : String)
+  WorkflowDigestMismatch(workflow~ : String, pinned_digest~ : @app.WorkflowDigest, current_digest~ : @app.WorkflowDigest)
+  UnknownOrDisabledStage(workflow~ : String, stage~ : String)
+  StageNotActive(workflow~ : String, active_stage~ : String, requested_stage~ : String)
+  UnknownOrDisabledStep(workflow~ : String, stage~ : String, step~ : String)
+  InvalidStageTransition(workflow~ : String, from_stage~ : String, to_stage~ : String)
+  GateNotSatisfied(workflow~ : String, from_stage~ : String, to_stage~ : String, required_gate~ : String)
+  ParentNotFound(@app.LiveRunId)
+  ParentProjectMismatch(parent_run_id~ : @app.LiveRunId, expected_project~ : @app.ProjectId, parent_project~ : @app.ProjectId)
+  ParentTerminal(parent_run_id~ : @app.LiveRunId, status~ : @app.LiveRunStatus)
+  InvalidParentChildLevel(parent_level~ : @app.LiveRunLevel, child_level~ : @app.LiveRunLevel)
+  HierarchyCycle(run_id~ : @app.LiveRunId, parent_run_id~ : @app.LiveRunId)
+  UndeclaredSubWorkflow(parent_workflow~ : String, parent_stage~ : String, child_workflow~ : String)
+  OpenChildrenRemain(open_child_count~ : Int32)
+  ModelPolicyWidening(reason~ : String)
+  InvalidPolicyLayer(reason~ : String)
+  BlockedActionNotFound(@app.ActionItemId)
+  BlankResolution
+}
+pub fn LiveRunRejection::equal(Self, Self) -> Bool
+pub fn LiveRunRejection::message(Self) -> String
+pub fn LiveRunRejection::not_equal(Self, Self) -> Bool
+pub fn LiveRunRejection::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct LiveRunState {
+  // private fields
+}
+pub fn LiveRunState::audit_count(Self) -> Int32
+pub fn LiveRunState::binding(Self) -> @app.LiveRunBinding?
+pub fn LiveRunState::created_at(Self) -> @app.UnixMillis?
+pub fn LiveRunState::equal(Self, Self) -> Bool
+pub fn LiveRunState::has_action_item_id(Self, @app.ActionItemId) -> Bool
+pub fn LiveRunState::initial() -> Self
+pub fn LiveRunState::is_started(Self) -> Bool
+pub fn LiveRunState::is_terminal(Self) -> Bool
+pub fn LiveRunState::last_model_audit(Self) -> @app.WireModelAuditSummary?
+pub fn LiveRunState::latest_policy(Self) -> @model_policy.LevelPolicy?
+pub fn LiveRunState::next_action_item_id(Self) -> @app.ActionItemId
+pub fn LiveRunState::not_equal(Self, Self) -> Bool
+pub fn LiveRunState::open_blocked(Self) -> ReadOnlyArray[ProjectedBlockedAction]
+pub fn LiveRunState::policy_layers(Self) -> ReadOnlyArray[@model_policy.LevelPolicy]
+pub fn LiveRunState::prior_steps(Self) -> ReadOnlyArray[@model_policy.PriorStepSelection]
+pub fn LiveRunState::project(Self) -> @app.ProjectId?
+pub fn LiveRunState::resolved_blocked(Self) -> ReadOnlyArray[ProjectedBlockedAction]
+pub fn LiveRunState::run_id(Self) -> @app.LiveRunId?
+pub fn LiveRunState::stage(Self) -> @app.WireStageId?
+pub fn LiveRunState::status(Self) -> @app.LiveRunStatus
+pub fn LiveRunState::step(Self) -> @app.WireStepId?
+pub fn LiveRunState::to_repr(Self) -> @debug.Repr
+pub fn LiveRunState::to_summary(Self) -> @app.LiveRunSummary?
+pub fn LiveRunState::updated_at(Self) -> @app.UnixMillis?
+pub fn LiveRunState::version(Self) -> Int64
+pub fn LiveRunState::workflow(Self) -> @app.WireWorkflowName?
+pub fn LiveRunState::workflow_digest(Self) -> @app.WorkflowDigest?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParentRunSnapshot {
+  project : @app.ProjectId
+  run_id : @app.LiveRunId
+  level : @app.LiveRunLevel
+  status : @app.LiveRunStatus
+  workflow : @workflows.EffectiveWorkflow
+  ancestor_ids : ReadOnlyArray[@app.LiveRunId]
+}
+pub fn ParentRunSnapshot::equal(Self, Self) -> Bool
+pub fn ParentRunSnapshot::not_equal(Self, Self) -> Bool
+pub fn ParentRunSnapshot::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProjectedBlockedAction {
+  action_item_id : @app.ActionItemId
+  stage : @app.WireStageId
+  step : @app.WireStepId
+  actor : @app.ActorRef?
+  blocked_item : @model_policy.BlockedActionItem
+  opened_at : @app.UnixMillis
+  resolved_at : @app.UnixMillis?
+  resolution : String?
+}
+pub fn ProjectedBlockedAction::equal(Self, Self) -> Bool
+pub fn ProjectedBlockedAction::not_equal(Self, Self) -> Bool
+pub fn ProjectedBlockedAction::to_repr(Self) -> @debug.Repr
+pub fn ProjectedBlockedAction::to_wire(Self) -> @app.WireBlockedActionItem
+
+#derive(Eq, @debug.Debug)
 pub(all) struct RunFacts {
   size : @app.RunSize?
   tasks : ReadOnlyArray[@app.ChangeTasks]
@@ -122,6 +354,16 @@ pub fn RunFacts::is_drifting(Self) -> Bool
 pub fn RunFacts::is_idle(Self, now~ : @app.UnixMillis) -> Bool
 pub fn RunFacts::is_off_plan(Self) -> Bool
 pub fn RunFacts::is_stuck(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StoredLiveRunEvent {
+  sequence : Int64
+  recorded_at : @app.UnixMillis
+  event : LiveRunEvent
+}
+pub fn StoredLiveRunEvent::equal(Self, Self) -> Bool
+pub fn StoredLiveRunEvent::not_equal(Self, Self) -> Bool
+pub fn StoredLiveRunEvent::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Subject {

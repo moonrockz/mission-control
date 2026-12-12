@@ -1,0 +1,108 @@
+# The campaign flow with landing waves of this repository as a workflow pack.
+#
+# SOFTWARE_FACTORY.md is the single source of truth for the delivery flows.
+# When this pack and the guide disagree, the guide wins: correct the pack.
+# docs/guides/workflow-packs.md gives the format.
+workflow: campaign-flow-with-landing-waves
+title: Campaign flow with landing waves
+description: >-
+  A campaign delivered through one requirements pull request, one integration
+  pull request for each landing wave, and one release pull request.
+score-floor:
+  value: 85
+initial: explore
+stages:
+  - id: explore
+    label: Explore
+    produces:
+      - kind: proposal
+      - kind: wave-plan
+      - kind: issue
+  - id: propose
+    label: Propose
+    requires:
+      - kind: proposal
+      - kind: wave-plan
+    produces:
+      - kind: design
+      - kind: requirements-specification
+      - kind: task-list
+  - id: proposal-review
+    label: Proposal review
+    requires:
+      - kind: proposal
+      - kind: design
+      - kind: requirements-specification
+      - kind: task-list
+    produces:
+      - kind: review-verdict
+  - id: requirements-pr
+    label: Requirements pull request
+    requires:
+      - kind: review-verdict
+    produces:
+      - kind: pull-request
+      - kind: check-result
+  - id: implement
+    label: Implement
+    requires:
+      - kind: requirements-specification
+      - kind: task-list
+    produces:
+      - kind: code
+      - kind: test
+  - id: verify
+    label: Verify
+    requires:
+      - kind: code
+      - kind: test
+    produces:
+      - kind: review-verdict
+  - id: land-wave
+    label: Land wave
+    requires:
+      - kind: review-verdict
+    produces:
+      - kind: pull-request
+      - kind: check-result
+  - id: archive
+    label: Archive
+    requires:
+      - kind: pull-request
+      - kind: check-result
+    produces:
+      - kind: requirements-specification
+  - id: publish
+    label: Publish
+    requires:
+      - kind: requirements-specification
+    produces:
+      - kind: release
+transitions:
+  - from: explore
+    to: propose
+  - from: propose
+    to: proposal-review
+  - from: proposal-review
+    to: requirements-pr
+  - from: requirements-pr
+    to: implement
+  - from: implement
+    to: verify
+  - from: verify
+    to: land-wave
+  - from: land-wave
+    to: archive
+  - from: archive
+    to: publish
+tests:
+  - name: a landing wave requires a review verdict before opening the integration pull request
+    stage: land-wave
+    facts:
+      - kind: review-verdict
+    expect:
+      requires:
+        review-verdict: present
+      produces:
+        pull-request: missing
+        check-result: missing

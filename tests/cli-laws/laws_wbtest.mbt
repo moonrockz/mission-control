@@ -863,8 +863,502 @@ fn RecordCase::dictionary_record(
 }
 
 ///|
+/// The records of the `mission-control workflow` commands, which `kind` chooses.
+fn RecordCase::workflow_record(
+  self : RecordCase,
+  kind : Int32,
+) -> @output.Record {
+  let ws = self.workspace_id(1)
+  let wf_name = (raw : String) => {
+    @app.WireWorkflowName::WireWorkflowName(raw) catch {
+      _ => abort("valid workflow name")
+    }
+  }
+  let stage_id = (raw : String) => {
+    @app.WireStageId::WireStageId(raw) catch {
+      _ => abort("valid stage id")
+    }
+  }
+  let step_id = (raw : String) => {
+    @app.WireStepId::WireStepId(raw) catch {
+      _ => abort("valid step id")
+    }
+  }
+  let gate_id = (raw : String) => {
+    @app.WireGateId::WireGateId(raw) catch {
+      _ => abort("valid gate id")
+    }
+  }
+  let floor = (n : Int32) => {
+    @app.WireScoreFloor::WireScoreFloor(n) catch {
+      _ => abort("valid score floor")
+    }
+  }
+  let iri = (raw : String) => {
+    @app.WireIri::WireIri(raw) catch {
+      _ => abort("valid iri")
+    }
+  }
+  let source : @app.WireWorkflowSource = match self.pick(2, 3) {
+    0 => BuiltIn(wf_name("product-lifecycle-v1"))
+    1 => PackFile(".mission-control/workflows/team.yaml")
+    _ => Setting(file=".mission-control/workflow.toml", key="preset")
+  }
+  let layer : @app.WireWorkflowLayer = match self.pick(3, 3) {
+    0 => Preset
+    1 => PolicyRoot
+    _ => Workspace
+  }
+  let role : @app.WireWorkflowRole = {
+    iri: iri("https://mission-control.local/ns/role#developer"),
+    label: "Developer",
+  }
+  let art_kind : @app.WireArtifactKind = {
+    iri: iri("https://mission-control.local/ns/artifact#proposal"),
+    label: "Proposal",
+  }
+  let count = (i : Int32) => {
+    @output.Count::of_length(Array::make(self.pick(i, 20), 0))
+  }
+  match kind {
+    0 => {
+      let pack_kind : @app.WirePackKind = if self.pick(4, 2) == 0 {
+        Definition
+      } else {
+        ChangePack
+      }
+      let shape : @output.WorkflowPackShape = if self.pick(5, 2) == 0 {
+        Summary(stage_count=count(6), nested_count=count(7))
+      } else {
+        Detail(
+          score_floor=if self.pick(8, 2) == 0 { Some(floor(85)) } else { None },
+          initial=Some(stage_id("refine")),
+          stages=[
+            {
+              id: stage_id("refine"),
+              label: "Refine",
+              enabled: Some(true),
+              overridable: Some(false),
+              requires: [
+                {
+                  artifact_kind: art_kind,
+                  producer: None,
+                  overridable: None,
+                  waive: false,
+                },
+              ],
+              produces: [],
+              stage_steps: [
+                {
+                  id: step_id("review-step"),
+                  label: if pack_kind is ChangePack && self.pick(13, 2) == 0 {
+                    None
+                  } else {
+                    Some("Review")
+                  },
+                  description: self.text_opt(9),
+                  enabled: if pack_kind is ChangePack && self.pick(14, 2) == 0 {
+                    None
+                  } else {
+                    Some(true)
+                  },
+                  overridable: if pack_kind is ChangePack &&
+                    self.pick(15, 2) == 0 {
+                    None
+                  } else {
+                    Some(true)
+                  },
+                  roles: [role],
+                },
+              ],
+              roles: [role],
+              remove_roles: if pack_kind is ChangePack {
+                [role]
+              } else {
+                []
+              },
+              nested_workflows: [wf_name("openspec-sdlc-v1")],
+              remove_workflows: if pack_kind is ChangePack {
+                [wf_name("lid-v1")]
+              } else {
+                []
+              },
+            },
+          ],
+          transitions=[
+            {
+              from: stage_id("refine"),
+              to: stage_id("deliver"),
+              gate: Some(gate_id("ready")),
+            },
+          ],
+        )
+      }
+      WorkflowPack({
+        workspace: ws,
+        name: wf_name("product-lifecycle-v1"),
+        title: self.text(10),
+        description: self.text_opt(11),
+        kind: pack_kind,
+        extends: if pack_kind is ChangePack {
+          Some(wf_name("openspec-sdlc-v1"))
+        } else {
+          None
+        },
+        layer,
+        source,
+        active: self.pick(12, 2) == 0,
+        shape,
+      })
+    }
+    1 => {
+      let child_wf = @app.WireEffectiveWorkflow::WireEffectiveWorkflow(
+        name=wf_name("openspec-sdlc-v1"),
+        title="OpenSpec SDLC",
+        score_floor={ value: floor(85), overridable: true, steps: [], },
+        stages=[
+          {
+            id: stage_id("propose"),
+            label: "Propose",
+            enabled: true,
+            overridable: true,
+            requires: [],
+            produces: [],
+            stage_steps: [],
+            roles: [],
+            nested_workflows: [],
+            steps: [],
+          },
+        ],
+        transitions=[],
+        children=[],
+        gates=[],
+        problems=[],
+      ) catch {
+        _ => abort("valid child workflow")
+      }
+      let wf = @app.WireEffectiveWorkflow::WireEffectiveWorkflow(
+        name=wf_name("product-lifecycle-v1"),
+        title=self.text(4),
+        score_floor={ value: floor(85), overridable: true, steps: [], },
+        stages=[
+          {
+            id: stage_id("refine"),
+            label: "Refine",
+            enabled: true,
+            overridable: true,
+            requires: [],
+            produces: [],
+            stage_steps: [],
+            roles: [],
+            nested_workflows: [],
+            steps: [],
+          },
+          {
+            id: stage_id("deliver"),
+            label: "Deliver",
+            enabled: true,
+            overridable: true,
+            requires: [],
+            produces: [],
+            stage_steps: [
+              {
+                id: step_id("build"),
+                label: "Build",
+                description: None,
+                enabled: true,
+                overridable: true,
+                roles: [role],
+                steps: [],
+              },
+            ],
+            roles: [role],
+            nested_workflows: [wf_name("openspec-sdlc-v1")],
+            steps: [],
+          },
+        ],
+        transitions=[
+          {
+            from: stage_id("refine"),
+            to: stage_id("deliver"),
+            gate: Some(gate_id("ready")),
+          },
+        ],
+        children=[{ name: wf_name("openspec-sdlc-v1"), workflow: child_wf, }],
+        gates=[],
+        problems=if self.pick(5, 2) == 0 {
+          []
+        } else {
+          [
+            {
+              code: match self.pick(6, 4) {
+                0 => NestedWorkflowUnknown
+                1 => NestedWorkflowCycle
+                2 => NestedWorkflowLimitExceeded
+                _ => Unknown("FutureCode")
+              },
+              message: self.text(7),
+              source: Some(source),
+            },
+          ]
+        },
+      ) catch {
+        _ => abort("valid workflow")
+      }
+      WorkflowEffective({
+        workspace: ws,
+        workflow: wf,
+        applied: [{ layer, source, name: wf_name("product-lifecycle-v1"), }],
+      })
+    }
+    2 =>
+      WorkflowFinding({
+        pack: self.text_opt(4),
+        stage: self.text_opt(5),
+        code: "workflow-nested-cycle",
+        message: self.text(6),
+        source: if self.pick(7, 2) == 0 {
+          Some(source)
+        } else {
+          None
+        },
+      })
+    _ => {
+      let findings_count = count(4)
+      WorkflowValidation({
+        workspace: ws,
+        packs_checked: count(5),
+        findings: findings_count,
+        valid: findings_count.to_int() == 0,
+      })
+    }
+  }
+}
+
+///|
+/// The records of the `mission-control intent` commands, which `kind` chooses.
+fn RecordCase::intent_sync_record(
+  self : RecordCase,
+  kind : Int32,
+) -> @output.Record {
+  let ws = self.workspace_id(1)
+  let fw = if self.pick(2, 2) == 0 {
+    @app.AdapterId::openspec()
+  } else {
+    @app.AdapterId::superpowers()
+  }
+  let link : @app.WireSyncLink = {
+    product_urn: "urn:mc:product:billing",
+    intent_id: "billing-alerts",
+    product_path: "kb/billing/alerts.md",
+    portable_uri: "mc-intent:urn:mc:product:billing/billing-alerts?path=kb%2Fbilling%2Falerts.md",
+    framework: fw,
+    target_workspace: "billing-service",
+    origin_path: "openspec/changes/add-billing-alerts",
+    product_fingerprint: "fnv1a64:0123456789abcdef",
+    framework_fingerprint: "fnv1a64:fedcba9876543210",
+  }
+  let drift : @app.WireDriftState = match self.pick(3, 7) {
+    0 => InSync
+    1 => ProductChanged
+    2 => FrameworkChanged
+    3 => BothChanged
+    4 => MissingProduct
+    5 => MissingFramework
+    _ => PeerWorkspaceUnavailable(uri=link.portable_uri, reason=self.text(4))
+  }
+  let role : @app.WireSyncWorkspaceRole = if self.pick(5, 2) == 0 {
+    ProductWorkspace
+  } else {
+    FrameworkWorkspace
+  }
+  let write_kind : @app.WirePlannedWriteKind = if self.pick(6, 2) == 0 {
+    CreateFile
+  } else {
+    UpdateFile
+  }
+  let writes : ReadOnlyArray[@app.WirePlannedFileWrite] = [
+    {
+      workspace_role: role,
+      path: "openspec/changes/add-billing-alerts/proposal.md",
+      write_kind,
+      content: self.text(7),
+    },
+  ]
+  let expected_tokens : ReadOnlyArray[@app.WireExpectedFileToken] = [
+    {
+      workspace_role: role,
+      path: "openspec/changes/add-billing-alerts/proposal.md",
+      expected_digest: if self.pick(8, 2) == 0 {
+        None
+      } else {
+        Some("fnv1a64:0123456789abcdef:42")
+      },
+    },
+  ]
+  match kind {
+    0 =>
+      IntentSyncStatus({
+        workspace: ws,
+        item: {
+          link,
+          drift,
+          current_product_fingerprint: self.text_opt(9),
+          current_framework_fingerprint: self.text_opt(10),
+          product_exact_digest: self.text_opt(11),
+          framework_exact_digest: self.text_opt(12),
+          relocated_product_path: self.text_opt(13),
+          relocation_candidate: self.text_opt(14),
+        },
+      })
+    1 =>
+      IntentSyncPlan({
+        workspace: ws,
+        operation: match self.pick(9, 3) {
+          0 => "adopt"
+          1 => "materialize"
+          _ => "reconcile"
+        },
+        link,
+        drift: if self.pick(10, 2) == 0 {
+          None
+        } else {
+          Some(drift)
+        },
+        draft_digest: if self.pick(11, 2) == 0 {
+          None
+        } else {
+          Some("fnv1a64:7b2e19c4081a3d55:412")
+        },
+        product_exact_digest: self.text_opt(12),
+        framework_exact_digest: self.text_opt(13),
+        writes,
+        expected_tokens,
+        approval_required: self.pick(14, 2) == 0,
+        dry_run: self.pick(15, 2) == 0,
+      })
+    2 =>
+      IntentSyncConflict({
+        workspace: ws,
+        product_path: link.product_path,
+        conflict: {
+          section: match self.pick(9, 3) {
+            0 => Purpose
+            1 => Scope
+            _ => Requirements
+          },
+          summary: self.text(10),
+          product_excerpt: self.text(11),
+          framework_excerpt: self.text(12),
+        },
+      })
+    _ =>
+      IntentSyncResult({
+        workspace: ws,
+        operation: match self.pick(9, 3) {
+          0 => "adopt"
+          1 => "materialize"
+          _ => "reconcile"
+        },
+        link,
+        written_files: [
+          "kb/billing/alerts.md", "openspec/changes/add-billing-alerts/proposal.md",
+        ],
+        draft_digest: self.text_opt(10),
+      })
+  }
+}
+
+///|
+fn RecordCase::delivery_live_run(self : RecordCase) -> @output.Record {
+  let project = self.project_id(30)
+  let run_id = @app.LiveRunId(["lr-1", "lr-wave-a", "RunA"][self.pick(1, 3)]) catch {
+    _ => panic()
+  }
+  let workflow = @app.WireWorkflowName(
+    ["standard-flow", "campaign-flow"][self.pick(2, 2)],
+  ) catch {
+    _ => panic()
+  }
+  let stage = @app.WireStageId(
+    ["propose", "implement", "review"][self.pick(3, 3)],
+  ) catch {
+    _ => panic()
+  }
+  let step : @app.WireStepId? = if self.pick(4, 2) == 0 {
+    None
+  } else {
+    Some(
+      @app.WireStepId(["design", "check"][self.pick(5, 2)]) catch {
+        _ => panic()
+      },
+    )
+  }
+  let branch = @app.LineName("feat/live-runs") catch { _ => panic() }
+  let binding = @app.LiveRunBinding(level=Change, branch~) catch {
+    _ => panic()
+  }
+  let digest = @app.WorkflowDigest(
+    "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  ) catch {
+    _ => panic()
+  }
+  let status : @app.LiveRunStatus = match self.pick(6, 4) {
+    0 => Active
+    1 => Blocked
+    2 => Completed
+    _ => Cancelled
+  }
+  let ts = self.time(7)
+  let summary : @app.LiveRunSummary = {
+    project,
+    run_id,
+    binding,
+    workflow,
+    workflow_digest: digest,
+    stage,
+    step,
+    status,
+    version: (self.pick(8, 20) + 1).to_int64(),
+    open_blocked_count: 0,
+    audit_count: self.pick(9, 10) + 1,
+    last_model_audit: None,
+    created_at: ts,
+    updated_at: ts,
+  }
+  DeliveryLiveRun(@output.DeliveryLiveRunRecord::from_summary(summary))
+}
+
+///|
+fn RecordCase::delivery_run_audit(self : RecordCase) -> @output.Record {
+  let project = self.project_id(30)
+  let run_id = @app.LiveRunId("lr-audit-1") catch { _ => panic() }
+  let ts = self.time(2)
+  let detail : @app.LiveRunAuditDetail = match self.pick(1, 3) {
+    0 => RunCompleted
+    1 => RunCancelled(reason=self.text_opt(3))
+    _ =>
+      StageAdvanced(
+        from_stage=@app.WireStageId("propose") catch { _ => panic() },
+        to_stage=@app.WireStageId("implement") catch { _ => panic() },
+        step=None,
+        gate_satisfied=None,
+      )
+  }
+  DeliveryRunAudit({
+    project,
+    run_id,
+    entry: {
+      sequence: (self.pick(4, 100) + 1).to_int64(),
+      recorded_at: ts,
+      detail,
+    },
+  })
+}
+
+///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 30) {
+  match self.pick(0, 40) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -1197,15 +1691,40 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
       })
     19 => self.delivery_run()
     20 => self.delivery_parked_run()
-    21 => self.product_record()
-    22 => self.dictionary_record(0)
-    23 => self.dictionary_record(1)
-    24 => self.dictionary_record(2)
-    25 => self.dictionary_record(3)
-    26 => self.dictionary_record(4)
-    27 => self.product_mutation_record()
-    28 => self.product_trash_record()
-    _ => Error({ message: self.text(1), path: self.text_opt(2), })
+    21 => self.delivery_live_run()
+    22 => self.delivery_run_audit()
+    23 => self.product_record()
+    24 => self.product_mutation_record()
+    25 => self.product_trash_record()
+    26 => self.dictionary_record(0)
+    27 => self.dictionary_record(1)
+    28 => self.dictionary_record(2)
+    29 => self.dictionary_record(3)
+    30 => self.dictionary_record(4)
+    31 => self.workflow_record(0)
+    32 => self.workflow_record(1)
+    33 => self.workflow_record(2)
+    34 => self.workflow_record(3)
+    35 => self.intent_sync_record(0)
+    36 => self.intent_sync_record(1)
+    37 => self.intent_sync_record(2)
+    38 => self.intent_sync_record(3)
+    _ =>
+      Error({
+        message: self.text(1),
+        path: self.text_opt(2),
+        partial_sync_failure: if self.pick(3, 2) == 0 {
+          None
+        } else {
+          Some({
+            succeeded_files: ["a.md"],
+            rolled_back_files: ["a.md"],
+            remaining_files: ["b.md"],
+            reason: self.text(4),
+            recovery_action: self.text(5),
+          })
+        },
+      })
   }
 }
 

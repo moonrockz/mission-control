@@ -541,3 +541,317 @@ test "CR-4: direct smart constructors reject blank label, title, and description
   }
   assert_eq(change_desc_blank, Some(BlankText("description")))
 }
+
+///|
+test "parses transition gates, nested workflows, steps, roles, and model policy hooks" {
+  let yaml =
+    #|workflow: lifecycle-sample
+    #|title: Lifecycle Sample
+    #|model:
+    #|  default: claude/claude-sonnet-4
+    #|  allow:
+    #|    - claude/*
+    #|  exclude:
+    #|    - "*-preview*"
+    #|initial: refine
+    #|stages:
+    #|  - id: refine
+    #|    label: Refine
+    #|    roles:
+    #|      - product-owner
+    #|      - https://example.org/roles#compliance-officer
+    #|    model:
+    #|      different-family-from: explore
+    #|    steps:
+    #|      - id: draft-proposal
+    #|        label: Draft proposal
+    #|        description: Write the initial proposal
+    #|        roles: [product-owner]
+    #|      - id: adversarial-review
+    #|        roles: [security-reviewer]
+    #|        model:
+    #|          different-model-from: draft-proposal
+    #|          rego: |
+    #|            package mc.model
+    #|            allow := true
+    #|  - id: deliver
+    #|    label: Deliver
+    #|    workflows: [openspec-sdlc-v1, lid-v1]
+    #|transitions:
+    #|  - { from: refine, to: deliver, gate: ready }
+    #|
+  guard pack(yaml) is Defines(definition) else { fail("expected definition") }
+  guard definition.stage(stage("refine")) is Some(refine) else {
+    fail("expected refine")
+  }
+  guard definition.stage(stage("deliver")) is Some(deliver) else {
+    fail("expected deliver")
+  }
+  @expect.expect_all(s => {
+    s
+    .expect(definition.model_policy_yaml is Some(_), label="pack model hook")
+    .to_equal(true)
+    s
+    .expect(refine.model_policy_yaml is Some(_), label="stage model hook")
+    .to_equal(true)
+    s
+    .expect(refine.roles.map(r => r.to_string()), label="stage roles")
+    .to_equal([
+      "https://mission-control.local/ns/role#product-owner", "https://example.org/roles#compliance-officer",
+    ])
+    s
+    .expect(refine.stage_steps.map(st => st.id.to_string()), label="step ids")
+    .to_equal(["draft-proposal", "adversarial-review"])
+    s
+    .expect(refine.stage_steps[0].label, label="step 0 label")
+    .to_equal("Draft proposal")
+    s
+    .expect(refine.stage_steps[0].description, label="step 0 desc")
+    .to_equal(Some("Write the initial proposal"))
+    s
+    .expect(refine.stage_steps[1].label, label="step 1 default label")
+    .to_equal("adversarial-review")
+    s
+    .expect(
+      refine.stage_steps[1].model_policy_yaml is Some(_),
+      label="step 1 model hook",
+    )
+    .to_equal(true)
+    s
+    .expect(
+      deliver.nested_workflows.map(w => w.to_string()),
+      label="nested workflows",
+    )
+    .to_equal(["openspec-sdlc-v1", "lid-v1"])
+    s
+    .expect(
+      definition.transitions[0].gate.map(g => g.to_string()),
+      label="gate",
+    )
+    .to_equal(Some("ready"))
+  })
+}
+
+///|
+test "rejects invalid gate, self-nesting, duplicates, invalid roles, and invalid model hooks" {
+  let bad_gate =
+    #|workflow: bad-gate
+    #|initial: a
+    #|stages:
+    #|  - id: a
+    #|  - id: b
+    #|transitions:
+    #|  - { from: a, to: b, gate: "Ready Gate" }
+    #|
+  assert_eq(problem(bad_gate), Some(InvalidGate("Ready Gate")))
+  let self_nest =
+    #|workflow: product-a
+    #|initial: deliver
+    #|stages:
+    #|  - id: deliver
+    #|    workflows: [product-a]
+    #|
+  assert_eq(
+    problem(self_nest),
+    Some(SelfNestedWorkflow(stage="deliver", workflow="product-a")),
+  )
+  let dup_nest =
+    #|workflow: dup-nest
+    #|initial: deliver
+    #|stages:
+    #|  - id: deliver
+    #|    workflows: [standard-flow, standard-flow]
+    #|
+  assert_eq(
+    problem(dup_nest),
+    Some(DuplicateNestedWorkflow(stage="deliver", workflow="standard-flow")),
+  )
+  let dup_step =
+    #|workflow: dup-step
+    #|initial: refine
+    #|stages:
+    #|  - id: refine
+    #|    steps:
+    #|      - id: review
+    #|      - id: review
+    #|
+  assert_eq(
+    problem(dup_step),
+    Some(DuplicateStep(stage="refine", step="review")),
+  )
+  let bad_role =
+    #|workflow: bad-role
+    #|initial: refine
+    #|stages:
+    #|  - id: refine
+    #|    roles: ["Product Owner"]
+    #|
+  assert_eq(problem(bad_role), Some(InvalidRole("Product Owner")))
+  let dup_role =
+    #|workflow: dup-role
+    #|initial: refine
+    #|stages:
+    #|  - id: refine
+    #|    roles: [architect, architect]
+    #|
+  assert_eq(
+    problem(dup_role),
+    Some(DuplicateRole(stage="refine", role="architect")),
+  )
+  let bad_model_key =
+    #|workflow: bad-model
+    #|initial: refine
+    #|stages:
+    #|  - id: refine
+    #|    model:
+    #|      provider-fallback: true
+    #|
+  assert_eq(refusal(bad_model_key), Some((6, UnknownKey("provider-fallback"))))
+  let bad_model_shape =
+    #|workflow: bad-model-shape
+    #|initial: refine
+    #|stages:
+    #|  - id: refine
+    #|    model: claude
+    #|
+  assert_eq(
+    refusal(bad_model_shape),
+    Some((5, WrongShape(key="model", expected="a mapping"))),
+  )
+}
+
+///|
+test "change pack parses roles, remove-roles, workflows, remove-workflows, steps, and model hook" {
+  let yaml =
+    #|workflow: team-lifecycle
+    #|extends: product-lifecycle-v1
+    #|model:
+    #|  default: claude/claude-sonnet-4
+    #|stages:
+    #|  - id: deliver
+    #|    roles: [security-reviewer]
+    #|    remove-roles: [developer]
+    #|    workflows: [standard-flow]
+    #|    remove-workflows: [lid-v1]
+    #|    steps:
+    #|      - id: threat-model
+    #|        label: Threat model
+    #|        roles: [security-reviewer]
+    #|
+  guard pack(yaml) is Changes(cp) else { fail("expected change pack") }
+  assert_eq(cp.base.to_string(), "product-lifecycle-v1")
+  assert_true(cp.model_policy_yaml is Some(_))
+  assert_eq(cp.stages.length(), 1)
+  assert_eq(cp.stages[0].roles.map(r => r.pack_text()), ["security-reviewer"])
+  assert_eq(cp.stages[0].remove_roles.map(r => r.pack_text()), ["developer"])
+  assert_eq(cp.stages[0].nested_workflows.map(w => w.to_string()), [
+    "standard-flow",
+  ])
+  assert_eq(cp.stages[0].remove_workflows.map(w => w.to_string()), ["lid-v1"])
+  assert_eq(cp.stages[0].stage_steps.map(st => st.id.to_string()), [
+    "threat-model",
+  ])
+}
+
+///|
+test "model hook serialization preserves YAML null, quoted empty string, and multiline scalars" {
+  let yaml_null_empty =
+    #|workflow: model-null-empty
+    #|initial: work
+    #|model:
+    #|  default:
+    #|stages:
+    #|  - id: work
+    #|
+  guard pack(yaml_null_empty) is Defines(def_empty) &&
+    def_empty.model_policy_yaml is Some(empty_text) else {
+    fail("expected model_policy_yaml for empty plain scalar")
+  }
+  assert_eq(empty_text, "default: null")
+  let parsed_empty = @yaml.Yaml::load_from_string(empty_text)
+  assert_eq(parsed_empty, [@yaml.Yaml::Map({ "default": @yaml.Yaml::Null })])
+
+  let yaml_null_explicit =
+    #|workflow: model-null-explicit
+    #|initial: work
+    #|model:
+    #|  default: null
+    #|  exclude: ~
+    #|stages:
+    #|  - id: work
+    #|
+  guard pack(yaml_null_explicit) is Defines(def_null) &&
+    def_null.model_policy_yaml is Some(null_text) else {
+    fail("expected model_policy_yaml for explicit null")
+  }
+  let parsed_null = @yaml.Yaml::load_from_string(null_text)
+  assert_eq(parsed_null, [
+    @yaml.Yaml::Map({ "default": @yaml.Yaml::Null, "exclude": @yaml.Yaml::Null }),
+  ])
+
+  let yaml_quoted_empty =
+    #|workflow: model-quoted-empty
+    #|initial: work
+    #|model:
+    #|  default: ""
+    #|stages:
+    #|  - id: work
+    #|
+  guard pack(yaml_quoted_empty) is Defines(def_quoted) &&
+    def_quoted.model_policy_yaml is Some(quoted_text) else {
+    fail("expected model_policy_yaml for quoted empty string")
+  }
+  assert_eq(quoted_text, "default: \"\"")
+  let parsed_quoted = @yaml.Yaml::load_from_string(quoted_text)
+  assert_eq(parsed_quoted, [
+    @yaml.Yaml::Map({ "default": @yaml.Yaml::String("") }),
+  ])
+
+  let yaml_multiline =
+    #|workflow: model-multiline
+    #|initial: work
+    #|model:
+    #|  rego: |
+    #|    package model.policy
+    #|    allow if {
+    #|      input.provider == "anthropic"
+    #|    }
+    #|stages:
+    #|  - id: work
+    #|
+  guard pack(yaml_multiline) is Defines(def_multi) &&
+    def_multi.model_policy_yaml is Some(multi_text) else {
+    fail("expected model_policy_yaml for multiline rego scalar")
+  }
+  let parsed_multi = @yaml.Yaml::load_from_string(multi_text)
+  let expected_rego =
+    #|package model.policy
+    #|allow if {
+    #|  input.provider == "anthropic"
+    #|}
+    #|
+  assert_eq(parsed_multi, [
+    @yaml.Yaml::Map({ "rego": @yaml.Yaml::String(expected_rego) }),
+  ])
+
+  let yaml_tagged =
+    #|workflow: tagged-model-hook
+    #|initial: work
+    #|model:
+    #|  default: !!str null
+    #|  rego: !!null ""
+    #|stages:
+    #|  - id: work
+    #|
+  guard pack(yaml_tagged) is Defines(def_tagged) &&
+    def_tagged.model_policy_yaml is Some(tagged_text) else {
+    fail("expected model_policy_yaml for explicitly tagged scalars")
+  }
+  let parsed_tagged = @yaml.Yaml::load_from_string(tagged_text)
+  assert_eq(parsed_tagged, [
+    @yaml.Yaml::Map({
+      "default": @yaml.Yaml::String("null"),
+      "rego": @yaml.Yaml::Null,
+    }),
+  ])
+}

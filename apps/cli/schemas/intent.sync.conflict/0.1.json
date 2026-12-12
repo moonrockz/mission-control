@@ -1,0 +1,52 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/intent.sync.conflict/0.1.json",
+  "title": "intent.sync.conflict record, version 0.1",
+  "description": "One explicit conflict emitted by intent reconcile when both product intent and framework artifacts changed. The object under the key \"intent.sync.conflict\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "workspace",
+    "product_path",
+    "section",
+    "summary",
+    "product_excerpt",
+    "framework_excerpt"
+  ],
+  "properties": {
+    "workspace": {
+      "description": "The deterministic URN identifier of the product workspace.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "product_path": {
+      "description": "Workspace-relative path of the product intent document.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "section": {
+      "description": "The conflicting section constructor name.",
+      "type": "string",
+      "enum": [
+        "Purpose",
+        "Scope",
+        "Requirements"
+      ],
+      "x-since": "0.1.0"
+    },
+    "summary": {
+      "description": "Human-readable description of the conflict.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "product_excerpt": {
+      "description": "Excerpt from the product intent document.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "framework_excerpt": {
+      "description": "Excerpt from the framework artifact.",
+      "type": "string",
+      "x-since": "0.1.0"
+    }
+  }
+}

@@ -55,6 +55,20 @@ pub(all) enum StepChange {
   StageTurnedOff
   /// A change pack states the mark `overridable`.
   MarkSet(Bool)
+  /// A change pack adds a step to a stage.
+  StepAdded
+  /// A change pack turns a stage step on.
+  StepTurnedOn
+  /// A change pack turns a stage step off.
+  StepTurnedOff
+  /// A change pack appends a role to a stage or step.
+  RoleAdded(Role)
+  /// A change pack removes a role from a stage or step.
+  RoleRemoved(Role)
+  /// A change pack appends a nested sub-workflow to a stage.
+  NestedWorkflowAdded(WorkflowName)
+  /// A change pack removes a nested sub-workflow from a stage.
+  NestedWorkflowRemoved(WorkflowName)
 }
 
 ///|
@@ -113,19 +127,48 @@ pub struct EffectiveEntry {
 }
 
 ///|
-/// One stage of an effective workflow, with its contract.
+/// One ordered execution step inside a stage of an effective workflow.
+#derive(Eq, Debug)
+pub struct EffectiveStageStep {
+  id : StepId
+  label : String
+  description : String?
+  /// False when the step is off.
+  enabled : Bool
+  /// True when the workspace layer can turn the step off or remove its roles.
+  overridable : Bool
+  roles : ReadOnlyArray[Role]
+  /// Optional raw `model:` policy YAML mapping text for downstream evaluation.
+  model_policy_yaml : String?
+  /// The merge steps that changed this stage step, in merge order.
+  steps : ReadOnlyArray[MergeStep]
+}
+
+///|
+/// One stage of an effective workflow, with its contract, steps, roles, and
+/// ordered nested sub-workflow references.
 #derive(Eq, Debug)
 pub struct EffectiveStage {
   id : StageId
   label : String
   /// False when the stage is off.
   enabled : Bool
-  /// True when the workspace layer can turn the stage off.
+  /// True when the workspace layer can turn the stage off or remove its roles
+  /// or nested workflows.
   overridable : Bool
-  /// The steps that changed the stage, in merge order.
+  /// The merge steps that changed the stage, in merge order.
   steps : ReadOnlyArray[MergeStep]
   requires : ReadOnlyArray[EffectiveEntry]
   produces : ReadOnlyArray[EffectiveEntry]
+  /// Ordered execution steps inside this stage (`steps:` in YAML).
+  stage_steps : ReadOnlyArray[EffectiveStageStep]
+  /// Participant roles attached to this stage (`roles:` in YAML).
+  roles : ReadOnlyArray[Role]
+  /// Ordered references to child workflows nested inside this stage. Resolved
+  /// child workflows live in the root `EffectiveWorkflow.children` table.
+  nested_workflows : ReadOnlyArray[WorkflowName]
+  /// Optional raw `model:` policy YAML mapping text for downstream evaluation.
+  model_policy_yaml : String?
 }
 
 ///|
@@ -167,6 +210,12 @@ pub(all) enum ProblemCode {
   NotUsable
   /// A change pack of the policy root is not for the selected workflow.
   PolicyNotApplied
+  /// A stage references a nested workflow that does not exist or cannot be used.
+  NestedWorkflowUnknown
+  /// Nested workflows form a cycle on the active ancestor stack.
+  NestedWorkflowCycle
+  /// Nested workflow resolution exceeded depth, workflow, stage, or step caps.
+  NestedWorkflowLimitExceeded
 }
 
 ///|
@@ -179,6 +228,9 @@ pub fn ProblemCode::key(self : ProblemCode) -> String {
     NameConflict => "workflow-name-conflict"
     NotUsable => "workflow-not-usable"
     PolicyNotApplied => "workflow-policy-not-applied"
+    NestedWorkflowUnknown => "workflow-nested-unknown"
+    NestedWorkflowCycle => "workflow-nested-cycle"
+    NestedWorkflowLimitExceeded => "workflow-nested-limit-exceeded"
   }
 }
 
@@ -224,6 +276,24 @@ pub struct EffectiveWorkflow {
   /// The packs that the merge applied, in merge order. The first one is the
   /// definition.
   applied : ReadOnlyArray[AppliedPack]
+  /// Normalized reference table of resolved nested child workflows in
+  /// deterministic pre-order. Each distinct child resolves once and carries
+  /// empty `children`.
+  children : ReadOnlyArray[(WorkflowName, EffectiveWorkflow)]
+  /// Optional raw `model:` policy YAML mapping text for downstream evaluation.
+  model_policy_yaml : String?
+}
+
+///|
+/// The resolved child workflow with this name in `children`.
+pub fn EffectiveWorkflow::child(
+  self : EffectiveWorkflow,
+  name : WorkflowName,
+) -> EffectiveWorkflow? {
+  self.children
+  .iter()
+  .find_first(entry => entry.0 == name)
+  .map(entry => entry.1)
 }
 
 ///|
@@ -302,11 +372,23 @@ fn effective_transitions(
     let from = stage.0
     for t in transitions {
       guard t.from == from else { continue }
-      let ends = if is_on(t.to) { [t.to] } else { bypass_ends(t.to) }
-      for to in ends {
-        let candidate : StageTransition = { from, to, }
-        if from != to && !out.contains(candidate) {
+      if is_on(t.to) {
+        let candidate : StageTransition = { from, to: t.to, gate: t.gate, }
+        if from != t.to &&
+          !out
+          .iter()
+          .any(existing => existing.from == from && existing.to == t.to) {
           out.push(candidate)
+        }
+      } else {
+        for to in bypass_ends(t.to) {
+          let candidate : StageTransition = { from, to, gate: None, }
+          if from != to &&
+            !out
+            .iter()
+            .any(existing => existing.from == from && existing.to == to) {
+            out.push(candidate)
+          }
         }
       }
     }
