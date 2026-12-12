@@ -265,7 +265,7 @@ pub fn inspect_workspace_knowledge(@app.WorkspaceId, FolderPath, DomainWorkspace
 
 pub fn inspect_workspace_products(@app.WorkspaceId, FolderPath, DomainWorkspaceSources, disabled_rules? : ReadOnlyArray[@okf.RuleName], severity_overrides? : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]) -> Inquiry[@app.WorkspaceProducts]
 
-pub fn intent_projection_to_wire(@app.WorkspaceId, @intent.IntentProjection) -> @app.WorkspaceIntent
+pub fn intent_projection_to_wire(@app.WorkspaceId, @intent.IntentProjection, designs? : DesignSelection) -> @app.WorkspaceIntent
 
 pub fn intrinsic_dictionary_entries() -> (@app.WireDictionaryGraph, Array[@app.WireDictionaryConcept])
 
@@ -276,6 +276,8 @@ pub let intrinsic_vocab_ns : String
 pub fn intrinsic_vocabulary_terms() -> ReadOnlyArray[@rdf.VocabularyTerm]
 
 pub let intrinsic_vocabulary_turtle : String
+
+pub fn is_design_input(String) -> Bool
 
 pub fn is_diagnostic_self_traffic(String) -> Bool
 
@@ -307,7 +309,7 @@ pub fn linux_data_folder(Map[String, String]) -> FolderPath raise BaseFolderErro
 
 pub fn list_workspace_workflows(@app.WorkspaceId, WorkflowFiles) -> @app.WorkspaceWorkflows
 
-pub fn live_intent_id_for_path(@app.WorkspaceId, String) -> @intent.IntentId?
+pub fn live_intent_id_for_path(@app.WorkspaceId, String, designs? : DesignSelection) -> @intent.IntentId?
 
 pub fn live_openspec_change_role(String) -> (String, @intent.ArtifactRole)?
 
@@ -386,6 +388,8 @@ pub fn pack_test_extension_uses(ArrayView[PolicyFileInput], @packs.LayerOrigin) 
 pub fn packet_artifact_facts(@app.WireIntentItem, subject_iri~ : (String) -> @rdf.Iri, observed~ : @okf.Instant) -> Array[PacketArtifactFact]
 
 pub fn packet_tracked_kinds() -> Array[@workflows.ArtifactKind]
+
+pub fn page_asset_links(String) -> Array[@okf.Link]
 
 pub fn parse_active_login(String) -> GitHubLogin? raise GhOutputError
 
@@ -472,6 +476,10 @@ pub fn resource_view_from_wire(@app.ResourceViewReply, Int32) -> @view.ResourceV
 pub fn resource_view_of(@text.DocumentText, ViewContext) -> ViewOutcome raise @view.ViewError
 
 pub fn resource_view_to_wire(ViewOutcome, extra_problems? : ArrayView[@app.WireViewProblem]) -> @app.ResourceViewReply
+
+pub fn review_file(AuthoringRelPath, @okf.Link) -> Result[ReviewFile, ReviewLinkProblem]
+
+pub fn review_snapshot_id(AuthoringRelPath, Bytes, ArrayView[@app.ReviewFile]) -> String
 
 pub fn root_config_file_of(@packs.KbSettings, ReadOnlyArray[@packs.SettingProblem], (String, String)?) -> String
 
@@ -582,6 +590,8 @@ pub fn workspace_bundle_source_id(@app.WorkspaceId, String) -> @app.SourceId rai
 pub let workspace_configuration_label : String
 
 pub let workspace_container_label : String
+
+pub fn workspace_designs(ArrayView[ScoringBundleInput]) -> DesignSelection?
 
 pub fn workspace_id_of(FolderPath) -> @app.WorkspaceId
 
@@ -1544,6 +1554,13 @@ pub fn DerivedMetadata::equal(Self, Self) -> Bool
 pub fn DerivedMetadata::not_equal(Self, Self) -> Bool
 pub fn DerivedMetadata::or_else(Self, Self) -> Self
 pub fn DerivedMetadata::to_repr(Self) -> @debug.Repr
+
+pub struct DesignSelection {
+  // private fields
+}
+pub fn DesignSelection::DesignSelection(Iter[(String, String)]) -> Self
+pub fn DesignSelection::alternative(Self, String) -> String?
+pub fn DesignSelection::is_related(Self, String) -> Bool
 
 #derive(Eq, @debug.Debug)
 type DiagnosticLog
@@ -2795,7 +2812,34 @@ pub fn RestartPolicy::equal(Self, Self) -> Bool
 pub fn RestartPolicy::not_equal(Self, Self) -> Bool
 pub fn RestartPolicy::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub struct ReviewFile {
+  path : AuthoringRelPath
+  format : ReviewFormat
+}
+
+#derive(Eq, @debug.Debug)
+pub enum ReviewFormat {
+  Html
+  Markdown
+  Style
+  Script
+  Png
+  Jpeg
+  Svg
+  Webp
+  Gif
+}
+pub fn ReviewFormat::media_type(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub enum ReviewLinkProblem {
+  OutsideChange
+  Unsupported
+}
+
 pub struct RulePlanBundleInput {
+  designs : DesignSelection?
   root_rel : String
   source : @app.SourceId
   bundle : @okf.Bundle
@@ -2807,7 +2851,7 @@ pub struct RulePlanBundleInput {
   index_failed : String?
   file_inputs : ReadOnlyArray[PolicyFileInput]
 }
-pub fn RulePlanBundleInput::RulePlanBundleInput(root_rel~ : String, source~ : @app.SourceId, bundle~ : @okf.Bundle, plan~ : @packs.RulePlan, has_layer? : Bool, index_rel? : String, own_settings? : @packs.KbSettings, own_problems? : ArrayView[@packs.SettingProblem], index_failed? : String, file_inputs? : ArrayView[PolicyFileInput]) -> Self
+pub fn RulePlanBundleInput::RulePlanBundleInput(designs? : DesignSelection, root_rel~ : String, source~ : @app.SourceId, bundle~ : @okf.Bundle, plan~ : @packs.RulePlan, has_layer? : Bool, index_rel? : String, own_settings? : @packs.KbSettings, own_problems? : ArrayView[@packs.SettingProblem], index_failed? : String, file_inputs? : ArrayView[PolicyFileInput]) -> Self
 
 pub struct RulePlanEvalOptions {
   lexicon : @ears.Lexicon?
@@ -2934,13 +2978,14 @@ pub fn ScanLimit::outside_bundles(limit~ : Int32) -> Self raise ScanLimitError
 pub fn ScanLimit::to_repr(Self) -> @debug.Repr
 
 pub struct ScoringBundleInput {
+  designs : DesignSelection?
   root_rel : String
   bundle : @okf.Bundle
   plan : @packs.RulePlan
   extra_problems : ReadOnlyArray[String]
   index_rel : String
 }
-pub fn ScoringBundleInput::ScoringBundleInput(root_rel~ : String, bundle~ : @okf.Bundle, plan~ : @packs.RulePlan, extra_problems? : ArrayView[String], index_rel? : String) -> Self
+pub fn ScoringBundleInput::ScoringBundleInput(designs? : DesignSelection, root_rel~ : String, bundle~ : @okf.Bundle, plan~ : @packs.RulePlan, extra_problems? : ArrayView[String], index_rel? : String) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SearchLimitField {

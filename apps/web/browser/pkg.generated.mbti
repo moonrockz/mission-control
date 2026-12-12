@@ -90,6 +90,8 @@ pub fn sync_diagram_pan_cmd() -> @cmd.Cmd
 
 pub fn sync_popover_cmd(String, @cmd.Emit[@state.Msg], (Bool) -> @state.Msg) -> @cmd.Cmd
 
+pub fn sync_review_files_cmd(@state.Model, @cmd.Emit[@state.Msg]) -> @cmd.Cmd
+
 pub fn sync_saved_voice(@ui.VoiceChoice) -> Unit
 
 pub fn sync_sidebar_hover_cmd(@cmd.Emit[@state.Msg], hover_active? : Bool) -> @cmd.Cmd

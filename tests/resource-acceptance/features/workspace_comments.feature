@@ -3,6 +3,13 @@ Feature: Comments follow their workspace documents
   Background:
     Given a proposal at "openspec/changes/add-thing/proposal.md"
 
+  Scenario: A mixed log keeps an HTML comment on the reviewed style
+    Given a design with a local style sheet and both an ordinary and a preview comment
+    When only the style sheet changes
+    And the workspace comments are listed
+    Then the ordinary comment has no preview and the preview comment belongs to the earlier snapshot
+    And listing leaves both logs unchanged
+
   Scenario Outline: A resolved range thread follows an edited proposal into the archive
     Given the workspace is a Git repository
     And the proposal has a binding dated "<binding time>"

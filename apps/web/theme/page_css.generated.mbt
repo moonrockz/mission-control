@@ -217,6 +217,14 @@ let _embed_page_css : String =
   #|.mc-fact dd.mc-fact-mono { font-family:var(--mc-mono); font-size:0.75rem; }
   #|.mc-review-canvas { flex:1; min-width:0; min-height:0; overflow:auto; padding:1.5rem 2rem 2.5rem; background:var(--rui-background); }
   #|.mc-review-canvas.code-mode { padding:1rem 1.25rem 1.25rem; display:flex; flex-direction:column; }
+  #|.mc-review-file-notice, .mc-review-file-controls { display:flex; flex-wrap:wrap; gap:0.625rem; align-items:center; margin:0.875rem 0; font-size:0.875rem; overflow-wrap:anywhere; }
+  #|.mc-review-file-id { font:0.75rem var(--mc-mono); color:var(--rui-muted-foreground); overflow-wrap:anywhere; }
+  #|#mc-example-frame.expanded iframe { height:85vh; }
+  #|#mc-example-frame:not(:has(iframe)) + button { display:none; }
+  #|#mc-example-frame iframe { width:100%; height:clamp(15rem,50vh,50rem); border:1px solid var(--rui-border); background:white; border-radius:0.5rem; box-sizing:border-box; }
+  #|.mc-review-captures { display:grid; gap:1rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr)); }
+  #|.mc-review-captures figure { margin:0; }
+  #|.mc-review-captures figcaption { margin-top:0.375rem; font-size:0.875rem; }
   #|.mc-review-companion { width:17.5rem; flex:none; min-height:0; display:flex; flex-direction:column; border-left:1px solid var(--rui-border); background:var(--rui-card); overflow:hidden; }
   #|.mc-companion-head { flex:none; min-height:2.3125rem; padding:0.3125rem 0.5rem 0.3125rem 0.75rem; border-bottom:1px solid var(--rui-border); display:flex; align-items:center; justify-content:space-between; gap:0.5rem; background:var(--rui-card); }
   #|.mc-companion-title { font-size:0.6875rem; font-weight:650; text-transform:uppercase; letter-spacing:0.06em; color:var(--rui-muted-foreground); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

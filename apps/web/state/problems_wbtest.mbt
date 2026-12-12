@@ -128,6 +128,7 @@ fn packet_document(
     title: path,
     path,
     summary: "",
+    review: None,
     source_lines: ["# Title"],
     requirements: [],
     tasks: [],

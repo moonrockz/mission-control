@@ -301,7 +301,9 @@ pub impl @intent.IntentAdapter for OpenSpecIntentAdapter with fn adapter_id(
 pub fn live_openspec_change_role(
   rel_path : String,
 ) -> (String, @intent.ArtifactRole)? {
-  guard rel_path.has_suffix(".md") else { return None }
+  guard rel_path.has_suffix(".md") || rel_path.has_suffix("/design.html") else {
+    return None
+  }
   guard rel_path.strip_prefix("openspec/changes/") is Some(rel_view) else {
     return None
   }
@@ -314,7 +316,7 @@ pub fn live_openspec_change_role(
   }
   let role : @intent.ArtifactRole = if inner == "proposal.md" {
     Proposal
-  } else if inner == "design.md" {
+  } else if inner == "design.md" || inner == "design.html" {
     Design
   } else if inner == "tasks.md" {
     Tasks
@@ -333,7 +335,11 @@ pub fn live_openspec_change_role(
 pub fn live_intent_id_for_path(
   workspace_id : @app.WorkspaceId,
   rel_path : String,
+  designs? : DesignSelection,
 ) -> @intent.IntentId? {
+  if designs is Some(selection) && selection.is_related(rel_path) {
+    return None
+  }
   match live_openspec_change_role(rel_path) {
     Some((slug, _)) =>
       Some(
@@ -599,10 +605,14 @@ pub impl @intent.IntentAdapter for OpenSpecIntentAdapter with fn project(
   let main_specs : Array[@intent.PacketDocument] = []
   let diagnostics : Array[@intent.IntentDiagnostic] = []
 
+  let designs = DesignSelection(
+    docs.iter().map(pair => (pair.0.as_str(), pair.1)),
+  )
   for pair in docs {
     let (doc_path, content) = pair
     let path_str = doc_path.as_str()
-    if !path_str.has_suffix(".md") {
+    let html = path_str.has_suffix("/design.html") && is_design_input(path_str)
+    if designs.is_related(path_str) || (!html && !path_str.has_suffix(".md")) {
       continue
     }
     let lines = split_markdown_lines(content)
@@ -615,26 +625,34 @@ pub impl @intent.IntentAdapter for OpenSpecIntentAdapter with fn project(
         RequirementsSpecification(_) => humanize_spec_domain(inner)
         _ => inner
       }
-      let title = extract_heading_title(lines, fallback_title)
-      let (doc_text, doc_view) = self.resolve_doc_view(
-        workspace_urn, path_str, content,
-      )
-      append_classifier_problem_diagnostics(doc_view, doc_path, diagnostics)
-      let (requirements, has_spec_content) = match role {
-        RequirementsSpecification(baseline) =>
-          project_requirements_from_view(
-            doc_view,
-            doc_text,
-            dialects[:],
-            baseline,
-          )
-        _ => ([], true)
+      let title = if html {
+        sanitize_title_text("", fallback_title)
+      } else {
+        extract_heading_title(lines, fallback_title)
       }
-      let tasks = match role {
-        Tasks => project_tasks_from_view(doc_view, doc_text)
-        _ => []
+      let (requirements, has_spec_content, tasks) = if html {
+        ([], true, [])
+      } else {
+        let (doc_text, doc_view) = self.resolve_doc_view(
+          workspace_urn, path_str, content,
+        )
+        append_classifier_problem_diagnostics(doc_view, doc_path, diagnostics)
+        match role {
+          RequirementsSpecification(baseline) => {
+            let (requirements, present) = project_requirements_from_view(
+              doc_view,
+              doc_text,
+              dialects[:],
+              baseline,
+            )
+            (requirements, present, [])
+          }
+          Tasks => ([], true, project_tasks_from_view(doc_view, doc_text))
+          _ => ([], true, [])
+        }
       }
       let summary = match role {
+        Design if html => "HTML design"
         Tasks => {
           let prog = @intent.TaskProgress::from_tasks(tasks)
           if prog.total() > 0 {
@@ -814,7 +832,8 @@ fn walk_openspec_dir(
               Entries(raw_entries) => {
                 let entries : Array[String] = []
                 for e in raw_entries {
-                  if !e.has_prefix(".") && !(skip_archive && e == "archive") {
+                  if (!e.has_prefix(".") || e == ".openspec.yaml") &&
+                    !(skip_archive && e == "archive") {
                     entries.push(e)
                   }
                 }
@@ -901,7 +920,7 @@ fn walk_openspec_entries(
           diagnostics,
         ).then(_ => next())
       File =>
-        if !name.has_suffix(".md") {
+        if !name.has_suffix(".md") && !is_design_input(child_rel) {
           next()
         } else {
           let maybe_doc = Some(@intent.DocumentPath(child_rel)) catch {
@@ -1022,7 +1041,10 @@ fn missing_artifact_text(role : @intent.ArtifactRole) -> String {
 }
 
 ///|
-fn document_to_wire(doc : @intent.PacketDocument) -> @app.WirePacketDocument {
+fn document_to_wire(
+  doc : @intent.PacketDocument,
+  designs? : DesignSelection,
+) -> @app.WirePacketDocument {
   let reqs : Array[@app.WireRequirement] = []
   for r in doc.requirements() {
     let scens : Array[@app.WireScenario] = []
@@ -1048,11 +1070,27 @@ fn document_to_wire(doc : @intent.PacketDocument) -> @app.WirePacketDocument {
       completed: t.completed(),
     })
   }
+  let path = doc.path().as_str()
   {
+    review: if live_openspec_change_role(path) is Some((_, Proposal | Design)) {
+      let source = @text.document_text(doc.source_lines().iter().join("\n"))
+      Some({
+        media_type: if path.has_suffix("/design.html") {
+          "text/html"
+        } else {
+          "text/markdown"
+        },
+        revision: @text.fingerprint(source).as_str(),
+        related_design: designs.bind(selection => selection.alternative(path)),
+        snapshot: None,
+      })
+    } else {
+      None
+    },
     step: doc.step(),
     role: role_to_wire(doc.role()),
     title: doc.title().as_str(),
-    path: doc.path().as_str(),
+    path,
     summary: doc.summary(),
     source_lines: doc.source_lines(),
     requirements: ReadOnlyArray::from_array(reqs),
@@ -1089,6 +1127,7 @@ fn diagnostic_to_wire(
 pub fn intent_projection_to_wire(
   workspace : @app.WorkspaceId,
   projection : @intent.IntentProjection,
+  designs? : DesignSelection,
 ) -> @app.WorkspaceIntent {
   let items : Array[@app.WireIntentItem] = []
   for item in projection.items() {
@@ -1097,7 +1136,7 @@ pub fn intent_projection_to_wire(
     }
     let docs : Array[@app.WirePacketDocument] = []
     for d in item.packet().documents() {
-      docs.push(document_to_wire(d))
+      docs.push(document_to_wire(d, designs?))
     }
     let prog = item.task_progress()
     items.push({
@@ -1234,7 +1273,10 @@ pub fn inspect_workspace_intent(
               @intent.IntentProjection(diagnostics=extra_diags),
             ])
           }
-          intent_projection_to_wire(workspace_id, combined)
+          let designs = DesignSelection(
+            collected.iter().map(pair => (pair.0.as_str(), pair.1)),
+          )
+          intent_projection_to_wire(workspace_id, combined, designs~)
         })
       }
     }

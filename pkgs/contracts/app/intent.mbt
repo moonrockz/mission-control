@@ -257,10 +257,22 @@ pub fn WireTaskProgress::percent(self : WireTaskProgress) -> Int32 {
 }
 
 ///|
+/// The selected OpenSpec document owns this revision. The other design,
+/// when present, is a related file and has no packet step.
+#derive(Eq, Debug, ToJson, FromJson)
+pub(all) struct PacketReview {
+  snapshot : String?
+  media_type : String
+  revision : String
+  related_design : String?
+}
+
+///|
 /// Wire DTO for one document inside a reading packet or the collection of the
 /// current requirements specifications.
 #derive(Eq, Debug)
 pub(all) struct WirePacketDocument {
+  review : PacketReview?
   step : Int32
   role : WireArtifactRole
   title : String
@@ -273,7 +285,7 @@ pub(all) struct WirePacketDocument {
 
 ///|
 pub impl ToJson for WirePacketDocument with fn to_json(self) {
-  Json::object({
+  let fields : Map[String, Json] = {
     "step": @json.to_json(self.step),
     "role": self.role.to_json(),
     "title": Json::string(self.title),
@@ -286,7 +298,11 @@ pub impl ToJson for WirePacketDocument with fn to_json(self) {
       self.requirements.iter().map(r => r.to_json()).collect(),
     ),
     "tasks": Json::array(self.tasks.iter().map(t => t.to_json()).collect()),
-  })
+  }
+  if self.review is Some(review) {
+    fields["review"] = @json.to_json(review)
+  }
+  Json::object(fields)
 }
 
 ///|
@@ -297,6 +313,7 @@ pub impl @json.FromJson for WirePacketDocument with fn from_json(json, path) {
   )
   let tasks : Array[WireTaskItem] = required_field(json, path, "tasks")
   {
+    review: optional_field(json, path, "review"),
     step: required_field(json, path, "step"),
     role: required_field(json, path, "role"),
     title: required_field(json, path, "title"),

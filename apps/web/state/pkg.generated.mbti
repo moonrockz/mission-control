@@ -344,7 +344,7 @@ pub fn studio_format_code_language(StudioFormat) -> @ui.CodeLanguage
 
 pub fn target_scope_for_policy(@app.WorkspaceRulePlan, @app.WirePolicy, @app.WireRuleScope) -> @app.WireRuleScope
 
-pub fn thread_place(@text.DocumentText?, @app.WireCommentThread) -> @ui.ThreadPlace
+pub fn thread_place(@text.DocumentText?, @app.WireCommentThread, preview? : @app.PreviewTarget) -> @ui.ThreadPlace
 
 pub let today_title_id : String
 
@@ -842,6 +842,12 @@ pub fn ArtifactStatus::not_equal(Self, Self) -> Bool
 pub fn ArtifactStatus::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub enum AttachmentMode {
+  Preview
+  Source
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum AuditKind {
   DeprecatedSynonym(target~ : ConceptId)
   UnlinkedMention(target~ : ConceptId)
@@ -1073,6 +1079,7 @@ pub struct CommentsState {
   focused : @app.CommentId?
   writing : Bool
   error : String?
+  // private fields
 }
 pub fn CommentsState::equal(Self, Self) -> Bool
 pub fn CommentsState::initial() -> Self
@@ -1814,6 +1821,19 @@ pub fn IntentLoad::not_equal(Self, Self) -> Bool
 pub fn IntentLoad::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub enum Interaction {
+  Static
+  Checking(Int32)
+  Starting(Int32)
+  Interactive(Int32)
+  Failed(String)
+}
+pub fn Interaction::begin(Int32) -> Self
+pub fn Interaction::host_reply(Self, Int32, Result[Unit, String]) -> Self
+pub fn Interaction::permitted(Self, Int32) -> Self
+pub fn Interaction::stop(Self) -> Self
+
+#derive(Eq, @debug.Debug)
 pub(all) enum KbDocId {
   KbPciRunbook
   KbAdrMasking
@@ -2041,6 +2061,7 @@ pub struct Model {
   inspector_dock : InspectorDock
   live_review_target : LiveReviewTarget
   review_surface : ReviewSurface
+  review_files : ReviewFilesState
   review_landing_query : String
   review_landing_domain : String?
   selected_live_doc : Int32
@@ -2538,6 +2559,17 @@ pub(all) enum Msg {
   CommentsWritten(@app.WorkspaceId, CommentWrite, @app.WorkspaceComments)
   CommentWriteFailed(@app.WorkspaceId, CommentWrite, String)
   DocumentTextRead(CommentDocKey, @app.DocumentText)
+  ReviewFilesRead(Int32, Result[@app.ReviewFiles, String])
+  RefreshReviewFiles
+  OpenReviewAttachment(String)
+  CloseReviewAttachment
+  ToggleAttachmentSource
+  TogglePreviewSize
+  StartReviewInteraction
+  StopReviewInteraction
+  ReviewInteractionReply(Int32, Result[Unit, String])
+  RecheckReviewInteraction(Int32)
+  ReviewAccessExpired(Int32)
   DocumentTextFailed(CommentDocKey, String)
   ResourceViewRead(CommentDocKey, @app.ResourceViewReply)
   ResourceViewFailed(CommentDocKey, String)
@@ -3400,6 +3432,13 @@ pub fn ResourceViewsState::not_equal(Self, Self) -> Bool
 pub fn ResourceViewsState::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct ReviewAttachment {
+  file : @app.ReviewFile
+  mode : AttachmentMode
+  source : String?
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ReviewDecision {
   Pending
   Approved(StageId)
@@ -3423,6 +3462,25 @@ pub fn ReviewDocId::equal(Self, Self) -> Bool
 pub fn ReviewDocId::key(Self) -> String
 pub fn ReviewDocId::not_equal(Self, Self) -> Bool
 pub fn ReviewDocId::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub enum ReviewFilesLoad {
+  NoDocument
+  Fetching(@app.ReadReviewFiles)
+  Available(@app.ReviewFiles)
+  Unavailable(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct ReviewFilesState {
+  load : ReviewFilesLoad
+  attachment : ReviewAttachment?
+  interaction : Interaction
+  checking_access : Bool
+  expanded : Bool
+  // private fields
+}
+pub fn ReviewFilesState::linked_file(Self, String) -> @app.ReviewFile?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ReviewSurface {
@@ -3784,6 +3842,7 @@ pub(all) enum ServerCall {
   SaveConfigFile(@app.SaveConfigFileRequest)
   ReadWorkspaceComments(@app.WorkspaceRef)
   ReadDocumentText(@app.ReadDocumentText)
+  ReadReviewFiles(Int32, @app.ReadReviewFiles)
   ReadResourceView(@app.ReadResourceView)
   ReadScorecard(@app.ReadScorecardRequest)
   ReadRulePlan(@app.WorkspaceRef, @app.WireRuleScope, Int32)

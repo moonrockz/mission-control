@@ -81,6 +81,7 @@ fn example_intent() -> @app.WorkspaceIntent raise {
       title: path,
       path,
       summary: "",
+      review: None,
       source_lines: ["# Title"],
       requirements: [],
       tasks: [],

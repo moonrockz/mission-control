@@ -955,7 +955,11 @@ async fn exec_read_resource_view(
     ),
   )
   let caller_facts : Array[(@view.Fact, @view.FactOrigin)] = match
-    @core.live_intent_id_for_path(request.workspace.workspace, path.to_text()) {
+    @core.live_intent_id_for_path(
+      request.workspace.workspace,
+      path.to_text(),
+      designs?=@core.workspace_designs(loaded.bundles[:]),
+    ) {
     Some(id) =>
       match
         (Some(@scoring.ContainerRef(id=Show::to_string(id))) catch {
@@ -1191,6 +1195,7 @@ async fn exec_read_rule_plan(
     bundle_inputs.push(
       @core.RulePlanBundleInput(
         root_rel=b.root_rel,
+        designs?=b.designs,
         source~,
         bundle=b.bundle,
         plan=b.plan,
@@ -1299,7 +1304,7 @@ impl AnalysisExecutor for InProcessAnalysisExecutor with fn list_workspace_inten
 ) {
   let ws_root = self.app.resolve_workspace_root(target)
   let rt = self.app.in_process_analysis_runtime(target.workspace)
-  exec_list_workspace_intent(rt, target.workspace, ws_root)
+  exec_review_packet(rt, target, ws_root)
 }
 
 ///|
@@ -1628,7 +1633,7 @@ async fn dispatch_worker_call(
     match req.op {
       ListWorkspaceIntent => {
         let target : @app.WorkspaceRef = @json.from_json(req.payload)
-        let res = exec_list_workspace_intent(rt, target.workspace, ws_root)
+        let res = exec_review_packet(rt, target, ws_root)
         Ok(res.to_json())
       }
       ListWorkspaceDictionary => {

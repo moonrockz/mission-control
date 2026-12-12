@@ -851,6 +851,7 @@ pub fn live_view(
 
   let review_doc_key = sanitize_svg_id_prefix(doc.path)
   let speech_doc_key = "review-change:\{active_item.id}:\{doc.path}"
+  let html_design = doc.path.has_suffix("/design.html")
   let reading = model.document_reading(
     doc_key=speech_doc_key,
     doc_title=doc.title,
@@ -864,7 +865,7 @@ pub fn live_view(
     Source =>
       source_view(
         doc.source_lines.iter().join("\n"),
-        lang=Markdown,
+        lang=if html_design { Html } else { Markdown },
         label="Line-numbered document source",
         copy_id="mc-copy-live-review-source",
         word_wrap=model.word_wrap,
@@ -873,6 +874,7 @@ pub fn live_view(
         emit,
         fill=true,
       )
+    Preview | Structured if html_design => review_example(model, doc, emit)
     Preview =>
       review_md_preview(
         reading,
@@ -1132,8 +1134,29 @@ pub fn live_view(
         ],
         doc.title,
       ),
-      reading_controls,
-      doc_body,
+      review_file_notice(model, emit),
+      if html_design {
+        if model.review_files.attachment is None {
+          doc_body
+        } else {
+          @html.nothing
+        }
+      } else {
+        @html.div(
+          id="mc-review-origin",
+          style=if model.review_files.attachment is Some(_) {
+            ["display:none"]
+          } else {
+            ["display:contents"]
+          },
+          [reading_controls, doc_body],
+        )
+      },
+      if html_design && model.review_files.attachment is None {
+        @html.nothing
+      } else {
+        review_example(model, doc, emit)
+      },
     ],
   )
   {

@@ -255,6 +255,21 @@ fn Document::line_of(self : Document, loc : @cmark_base.TextLoc) -> Int32 {
 /// The body links of a document: inline, reference and autolinks, with file
 /// lines. Images, footnote references and text inside code are left out.
 pub fn Document::links(self : Document) -> Array[Link] {
+  self.body_references(include_images=false)
+}
+
+///|
+/// The links and images in the document body, in reading order. For images,
+/// the text is the alternative description. Does not follow any reference.
+pub fn Document::linked_files(self : Document) -> Array[Link] {
+  self.body_references(include_images=true)
+}
+
+///|
+fn Document::body_references(
+  self : Document,
+  include_images~ : Bool,
+) -> Array[Link] {
   guard self.markdown is Some(md) else { return [] }
   let defs = md.to_cmark().defs
   let links = []
@@ -262,9 +277,9 @@ pub fn Document::links(self : Document) -> Array[Link] {
     match node {
       Inline(view) =>
         match view.kind() {
-          Link =>
+          Link | Image if include_images || view.kind() is Link =>
             match view.to_cmark() {
-              Link(node) =>
+              Link(node) | Image(node) =>
                 match link_destination(node.v, defs) {
                   Some(dest) =>
                     links.push({

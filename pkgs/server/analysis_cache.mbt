@@ -292,7 +292,7 @@ async fn walk_bundle_markdown_subtree_cached(
             continue
           }
           let child = if dir.is_empty() { name } else { "\{dir}/\{name}" }
-          if name.has_suffix(".md") {
+          if name.has_suffix(".md") || @core.is_design_input(child) {
             if out_texts.length() >= max_files {
               truncated = true
               return true
@@ -697,6 +697,9 @@ async fn AnalysisCache::load_or_refresh_workspace(
         next_scoring_bundles.push(
           @core.ScoringBundleInput(
             root_rel=prior_b.root_rel,
+            designs?=prior_b.designs.map(_ => {
+              @core.DesignSelection(texts.iter())
+            }),
             bundle=next_bundle,
             plan=snap.plan,
             extra_problems=snap.extra_problems[:],
@@ -822,6 +825,7 @@ async fn AnalysisCache::load_or_refresh_workspace(
     aligned_scoring_bundles.push(
       @core.ScoringBundleInput(
         root_rel=b_in.root_rel,
+        designs?=b_in.designs.map(_ => @core.DesignSelection(texts.iter())),
         bundle=aligned_bundle,
         plan=b_in.plan,
         extra_problems=b_in.extra_problems[:],
@@ -898,7 +902,11 @@ async fn AnalysisCache::prebuild_views_cached(
       if out.contains(rel) {
         continue
       }
-      let live_intent_id = @core.live_intent_id_for_path(workspace, rel)
+      let live_intent_id = @core.live_intent_id_for_path(
+        workspace,
+        rel,
+        designs?=b_in.designs,
+      )
       let live_intent_container = live_intent_id is Some(_)
       let doc_hash = match ws_state {
         Some(ws) =>

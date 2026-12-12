@@ -210,6 +210,7 @@ pub fn update(
     ),
   )
   cmds.push(@browser.sync_diagram_pan_cmd())
+  cmds.push(@browser.sync_review_files_cmd(next, emit))
   cmds.push(account_menu_sync(emit))
   (next, @cmd.batch(cmds))
 }
