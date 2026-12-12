@@ -32,11 +32,11 @@ The contracts SHALL parse a command path, which is a noun and a verb such as `kb
 - **THEN** the parse raises the unknown command error with the path `kb nope`
 
 ### Requirement: Command tree
-The contracts SHALL list the commands as a tree covering the `kb`, `config`, `project`, `workspace`, `run`, `product`, `dictionary`, and `agent` nouns (including `workspace create`, `rename`, `reset`, and `delete`, `run list`, `product list`, and `dictionary show`, `add`, `alias`, `deprecate`, `audit`, and `format`), the `desktop` command with `install` and `update`, and the single commands `web`, `token`, `status`, `stop`, `serve`, `doctor`, `help`, and `version`.
+The contracts SHALL list the commands as a tree covering the `kb`, `config`, `project`, `workspace`, `run`, `product`, `dictionary`, `agent`, and `tool` nouns, the `desktop` command with `install` and `update`, and the single commands `web`, `token`, `status`, `stop`, `serve`, `mcp`, `doctor`, `help`, and `version`.
 
 #### Scenario: Help lists the nouns
 - **WHEN** the CLI prints its help text
-- **THEN** the text lists `kb`, `config`, `project`, `workspace`, `run`, `product`, `dictionary`, `agent`, `web`, `token`, `desktop`, `status`, `stop`, `serve`, `doctor`, `help` and `version`
+- **THEN** the text lists `kb`, `config`, `project`, `workspace`, `run`, `product`, `dictionary`, `agent`, `tool`, `web`, `token`, `desktop`, `status`, `stop`, `serve`, `mcp`, `doctor`, `help` and `version`
 
 #### Scenario: Command with verbs
 - **WHEN** a caller parses the command paths `desktop`, `desktop install`, `desktop update` and `desktop upgrade`
@@ -69,6 +69,18 @@ The contracts SHALL list the commands as a tree covering the `kb`, `config`, `pr
 #### Scenario: Dictionary noun without a verb
 - **WHEN** a caller parses the command path `dictionary`
 - **THEN** the parse raises the missing verb error with the noun `dictionary`, as it does for `kb`
+
+#### Scenario: Tool commands parse with canonical Proton IDs
+- **WHEN** a caller parses the command paths `tool list`, `tool describe`, and `tool call`
+- **THEN** their Proton IDs are `mission-control.tool.list`, `mission-control.tool.describe`, and `mission-control.tool.call`
+
+#### Scenario: Tool noun without a verb raises MissingVerb
+- **WHEN** a caller parses the command path `tool`
+- **THEN** the parse raises the missing verb error with the noun `tool`
+
+#### Scenario: MCP command parses with canonical Proton ID
+- **WHEN** a caller parses the command path `mcp`
+- **THEN** the result is `Mcp` with CLI path `mcp` and Proton ID `mission-control.mcp`
 
 ### Requirement: Build channel
 The contracts SHALL give the channel of the build as a channel value: `stable`, `insiders` or `nightly`. The channel of a build from the repository SHALL be `stable`.

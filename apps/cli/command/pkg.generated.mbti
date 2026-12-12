@@ -25,6 +25,30 @@ pub async fn execute(ArrayView[String], Host) -> Outcome
 
 pub async fn load_extensions(Host, ArrayView[@extension.ExtensionName]) -> RunExtensions raise @moon-lander-config.ConfigError
 
+pub let mcp_default_protocol_version : String
+
+pub fn mcp_format_tool_call_reply(@json.Json, @app.ToolCallReply) -> @json.Json
+
+pub fn mcp_format_tool_describe_reply(@json.Json, @app.ToolDescription) -> @json.Json
+
+pub fn mcp_format_tool_list_reply(@json.Json, @app.ToolListReply, hosted~ : Bool) -> @json.Json
+
+pub fn mcp_format_tool_search_reply(@json.Json, @app.ToolListReply, String?) -> @json.Json
+
+pub fn mcp_jsonrpc_error(@json.Json, Int32, String) -> @json.Json
+
+pub fn mcp_jsonrpc_ok(@json.Json, @json.Json) -> @json.Json
+
+pub let mcp_max_frame_bytes : Int32
+
+pub fn mcp_parse_and_route_line(String, McpServerOptions) -> McpAction
+
+pub fn mcp_progressive_tools() -> ReadOnlyArray[@json.Json]
+
+pub fn mcp_text_tool_result(@json.Json, String, is_error~ : Bool) -> @json.Json
+
+pub fn mcp_tool_error_result(@json.Json, tool? : String, @app.ToolError) -> @json.Json
+
 pub fn noun_usage(@mission-control-contracts.Noun) -> String
 
 pub fn usage() -> String
@@ -124,6 +148,7 @@ pub(all) struct Host {
   env_vars : Map[String, String]
   platform : @moon-lander-config.Platform?
   read_stdin : async () -> String
+  read_stdin_line : (async () -> StdinLine?)?
   clock : &@okf.Clock
   launcher : &Launcher
   desktop_app : async (AppSource, &@moon-lander-logging.Logger) -> &@mission-control-desktop.DesktopProvider raise @mission-control-desktop.ProviderError
@@ -163,6 +188,31 @@ pub(all) struct LogPlan {
 pub fn LogPlan::equal(Self, Self) -> Bool
 pub fn LogPlan::not_equal(Self, Self) -> Bool
 pub fn LogPlan::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum McpAction {
+  Reply(@json.Json)
+  NoReply
+  NeedToolList(id~ : @json.Json, allow_writes~ : Bool)
+  NeedToolSearch(id~ : @json.Json, query~ : String?, namespace_filter~ : String?, tag~ : String?, allow_writes~ : Bool)
+  NeedToolDescribe(id~ : @json.Json, tool~ : String, schema~ : @app.ToolSchemaFormat)
+  NeedToolCall(id~ : @json.Json, tool~ : String, arguments~ : @json.Json, allow_writes~ : Bool, workspace~ : @app.WorkspaceRef?)
+}
+pub fn McpAction::equal(Self, Self) -> Bool
+pub fn McpAction::not_equal(Self, Self) -> Bool
+pub fn McpAction::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct McpServerOptions {
+  allow_writes : Bool
+  progressive : Bool
+  hosted_mode : Bool
+  workspace : @app.WorkspaceRef?
+  server_version : String
+}
+pub fn McpServerOptions::equal(Self, Self) -> Bool
+pub fn McpServerOptions::not_equal(Self, Self) -> Bool
+pub fn McpServerOptions::to_repr(Self) -> @debug.Repr
 
 pub struct MemoryFiles {
   // private fields
@@ -243,6 +293,15 @@ pub fn ServerLog::not_equal(Self, Self) -> Bool
 pub fn ServerLog::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum StdinLine {
+  Line(String)
+  Oversized
+}
+pub fn StdinLine::equal(Self, Self) -> Bool
+pub fn StdinLine::not_equal(Self, Self) -> Bool
+pub fn StdinLine::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum StopOutcome {
   WasStopped
   WasNotRunning
@@ -250,6 +309,15 @@ pub(all) enum StopOutcome {
 pub fn StopOutcome::equal(Self, Self) -> Bool
 pub fn StopOutcome::not_equal(Self, Self) -> Bool
 pub fn StopOutcome::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ToolPostReply {
+  JsonReply(status~ : Int32, body~ : @json.Json)
+  OlderServerUnsupported
+}
+pub fn ToolPostReply::equal(Self, Self) -> Bool
+pub fn ToolPostReply::not_equal(Self, Self) -> Bool
+pub fn ToolPostReply::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 
@@ -261,6 +329,8 @@ pub(open) trait Launcher {
   async fn link(Self, ServerInfo, @app.Surface, @app.ProjectId?) -> String raise LaunchFailure
   async fn code(Self, ServerInfo, @app.Surface) -> IssuedCode raise LaunchFailure
   async fn call(Self, ServerInfo, String, @json.Json) -> @json.Json raise LaunchFailure
+  async fn post_tool_json(Self, ServerInfo, String, @json.Json) -> ToolPostReply raise LaunchFailure
+  async fn post_hosted_tool_json(Self, server_url~ : @app.LoopbackServerUrl, token~ : String, path~ : String, body~ : @json.Json) -> ToolPostReply raise LaunchFailure
   async fn stream_agent_session(Self, ServerInfo, session_id~ : String, after~ : Int64, turn_id~ : String?, on_event~ : async (@app.AgentSessionEvent) -> Unit noraise) -> Unit raise LaunchFailure
   async fn probe_agent_providers(Self, @core.AgentsConfigResult) -> Array[@app.AgentProviderStatus] noraise
   async fn stop(Self, @app.InstanceName) -> StopOutcome raise LaunchFailure

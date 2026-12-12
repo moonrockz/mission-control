@@ -302,7 +302,7 @@ async test "the project data dictionary has no defect" {
   names.sort_by((a, b) => a.lexical_compare(b))
   @expect.expect(names).to_equal([
     "artifact-kinds.ttl", "delivery-model.ttl", "frameworks/bmad.ttl", "frameworks/lid.ttl",
-    "frameworks/openspec.ttl", "frameworks/spec-kit.ttl", "software-factory.ttl",
+    "frameworks/openspec.ttl", "frameworks/spec-kit.ttl", "local.ttl", "software-factory.ttl",
   ])
   @expect.expect(project_dictionary_defects(files)).to_equal([])
 }

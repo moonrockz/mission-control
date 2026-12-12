@@ -648,6 +648,26 @@ pub fn Record::payload(self : Record) -> Json {
       fields["findings"] = int_json(a.findings.to_int())
     }
     DictionaryProblem(p) => fields["message"] = Json::string(p.message)
+    ToolSummary(s) =>
+      match s.to_json() {
+        Object(obj) =>
+          for k, v in obj {
+            fields[k] = v
+          }
+        _ => ()
+      }
+    ToolDescription(d) =>
+      match d.to_json() {
+        Object(obj) =>
+          for k, v in obj {
+            fields[k] = v
+          }
+        _ => ()
+      }
+    ToolResult(r) => {
+      fields["tool"] = Json::string(r.tool)
+      fields["result"] = r.result
+    }
     Error(e) => {
       fields["message"] = Json::string(e.message)
       put_some(fields, "path", e.path.map(Json::string))

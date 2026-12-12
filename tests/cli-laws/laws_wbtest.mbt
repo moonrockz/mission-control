@@ -832,7 +832,7 @@ fn RecordCase::dictionary_record(
 
 ///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 30) {
+  match self.pick(0, 33) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -1173,6 +1173,61 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
     26 => self.dictionary_record(4)
     27 => self.product_mutation_record()
     28 => self.product_trash_record()
+    29 =>
+      ToolSummary({
+        id: "read_scorecard",
+        description: self.text(1),
+        effect: match self.pick(2, 4) {
+          0 => ReadOnly
+          1 => WorkspaceMutation
+          2 => DestructiveMutation
+          _ => AdminOrControl
+        },
+        scope: match self.pick(3, 3) {
+          0 => WorkspaceScoped
+          1 => ProjectScoped
+          _ => InstanceScoped
+        },
+        exposure: match self.pick(4, 3) {
+          0 => HostedAndExternal
+          1 => ExternalOnly
+          _ => InternalRpcOnly
+        },
+        namespace_name: "scorecard",
+        tags: ["scorecard", "read"],
+      })
+    30 => {
+      let is_ts = self.pick(5, 2) == 1
+      ToolDescription({
+        id: "read_scorecard",
+        description: self.text(1),
+        effect: ReadOnly,
+        scope: WorkspaceScoped,
+        exposure: HostedAndExternal,
+        namespace_name: "scorecard",
+        tags: ["scorecard", "read"],
+        format: if is_ts {
+          TypeScript
+        } else {
+          JsonSchema
+        },
+        json_schema: if is_ts {
+          None
+        } else {
+          Some(Json::object({ "type": Json::string("object") }))
+        },
+        typescript_decl: if is_ts {
+          Some("export function readScorecard(input: {}): Promise<unknown>;")
+        } else {
+          None
+        },
+      })
+    }
+    31 =>
+      ToolResult({
+        tool: "app_info",
+        result: Json::object({ "ok": Json::boolean(true) }),
+      })
     _ => Error({ message: self.text(1), path: self.text_opt(2), })
   }
 }

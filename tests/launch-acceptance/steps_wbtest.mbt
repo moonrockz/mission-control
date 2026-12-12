@@ -490,6 +490,21 @@ fn command_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
     line : String,
     folder : String,
   ) => world.step(place => ignore(place.run(line, folder~))))
+  setup.when2("a user runs {string} with standard input:", (
+    line : String,
+    doc : @moonspec.DocString,
+  ) => {
+    world.step(place => ignore(place.run(line, stdin_text=Some(doc.content))))
+  })
+  setup.when3("a user runs {string} in {string} with standard input:", (
+    line : String,
+    folder : String,
+    doc : @moonspec.DocString,
+  ) => {
+    world.step(place => {
+      ignore(place.run(line, folder~, stdin_text=Some(doc.content)))
+    })
+  })
   setup.when1("two commands {string} run at the same time", (line : String) => {
     world.step(place => {
       ignore(@async.all([() => place.run(line), () => place.run(line)]))

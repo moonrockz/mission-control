@@ -1,0 +1,1515 @@
+// Canonical Mission Control Tool Registry covering 100% of `server_commands`
+// with complete three-axis classification, parameter schemas, and request
+// adapters (REG-1, SCH-1).
+
+///|
+/// Canonical specification of one registered Mission Control command as a
+/// policy-gated tool.
+#derive(Eq, Debug)
+pub(all) struct ToolSpec {
+  id : String
+  description : String
+  effect : ToolEffect
+  scope : ToolScope
+  exposure : ToolExposure
+  namespace_name : String
+  tags : ReadOnlyArray[String]
+  adapter : ToolRequestAdapter
+  input_schema : ParamSchema
+  output_schema : ParamSchema?
+}
+
+///|
+pub extend ToolSpec with Eq::{equal, not_equal}
+
+///|
+pub extend ToolSpec with @debug.Debug::{to_repr}
+
+///|
+/// Projects `self` to its wire `ToolSummary`.
+pub fn ToolSpec::summary(self : ToolSpec) -> ToolSummary {
+  {
+    id: self.id,
+    description: self.description,
+    effect: self.effect,
+    scope: self.scope,
+    exposure: self.exposure,
+    namespace_name: self.namespace_name,
+    tags: self.tags,
+  }
+}
+
+///|
+/// Emits the JSON Schema for `self`'s input parameters.
+pub fn ToolSpec::to_json_schema(
+  self : ToolSpec,
+  dialect~ : JsonSchemaDialect = StandardJsonSchema,
+  omit_bound_workspace~ : Bool = false,
+) -> Json {
+  self.input_schema.to_json_schema(dialect~, omit_bound_workspace~)
+}
+
+///|
+/// Emits a deterministic TypeScript declaration for `self`.
+pub fn ToolSpec::to_typescript_decl(
+  self : ToolSpec,
+  omit_bound_workspace~ : Bool = false,
+) -> String {
+  emit_tool_typescript_decl(
+    tool_id=self.id,
+    description=self.description,
+    input_schema=self.input_schema,
+    output_schema=self.output_schema,
+    omit_bound_workspace~,
+  )
+}
+
+///|
+fn empty_object_schema(description : String) -> ParamSchema {
+  param_object(description, [])
+}
+
+///|
+fn root_workspace_schema(description : String) -> ParamSchema {
+  WorkspaceContext(field_name=None, description~)
+}
+
+///|
+fn workspace_field() -> ParamField {
+  ParamField::required(
+    "workspace",
+    WorkspaceContext(
+      field_name=Some("workspace"),
+      description="Target project and workspace reference.",
+    ),
+  )
+}
+
+///|
+fn project_scalar_object_schema(description : String) -> ParamSchema {
+  param_object(description, [
+    ParamField::required(
+      "project",
+      param_string("Project URN identifier.", format=ProjectUrn),
+    ),
+  ])
+}
+
+///|
+fn optional_workspace_id_schema(description : String) -> ParamSchema {
+  param_object(description, [
+    ParamField::optional(
+      "workspace_id",
+      param_string("Optional workspace URN or path filter."),
+    ),
+  ])
+}
+
+///|
+fn field_patch_schema(
+  description : String,
+  value_schema : ParamSchema,
+) -> ParamSchema {
+  param_union(description, [
+    Unit(name="Keep", description="Leave the existing value untouched."),
+    Unit(name="Clear", description="Remove the existing value."),
+    Tagged(
+      name="Set",
+      description="Replace the existing value.",
+      payload=value_schema,
+    ),
+  ])
+}
+
+///|
+let product_resource_kind_schema : ParamSchema = param_string(
+  "Product resource kind.",
+  enum_values=["Product", "Suite", "Component"],
+)
+
+///|
+let versioning_strategy_schema : ParamSchema = param_union(
+  "Versioning strategy for a product, suite, or component.",
+  [
+    Unit(name="SemVer", description="Semantic Versioning 2.0.0."),
+    Unit(name="CalVer", description="Calendar Versioning."),
+    Unit(name="DateBased", description="ISO date-based versioning."),
+    Tagged(
+      name="Custom",
+      description="Team-defined non-empty custom strategy label.",
+      payload=param_string("Custom versioning strategy label.", format=NonEmpty),
+    ),
+  ],
+)
+
+///|
+let product_lifecycle_schema : ParamSchema = param_union(
+  "Lifecycle stage of a product, suite, or component.",
+  [
+    Unit(name="Experimental", description="Experimental stage."),
+    Unit(name="Active", description="Active production stage."),
+    Unit(name="Deprecated", description="Deprecated stage."),
+    Tagged(
+      name="Custom",
+      description="Team-defined non-empty custom lifecycle stage.",
+      payload=param_string("Custom lifecycle label.", format=NonEmpty),
+    ),
+  ],
+  rdf_term=Some("urn:mc:vocab#lifecycle"),
+)
+
+///|
+let product_ref_schema : ParamSchema = param_object(
+  "Reference to a declared product or suite.",
+  [
+    ParamField::required("title", param_string("Display title.")),
+    ParamField::required("bundle_label", param_string("Bundle label.")),
+    ParamField::required(
+      "document_path",
+      param_string("Bundle-relative document path."),
+    ),
+  ],
+)
+
+///|
+let resource_attribute_schema : ParamSchema = param_object(
+  "Custom frontmatter attribute key/value entry.",
+  [
+    ParamField::required("key", param_string("Attribute key.")),
+    ParamField::required("value", param_string("Attribute value.")),
+    ParamField::optional(
+      "is_scalar",
+      param_bool("True when value is a scalar rather than compact JSON."),
+    ),
+  ],
+)
+
+///|
+let charter_draft_schema : ParamSchema = param_union(
+  "Product charter content draft.",
+  [
+    Tagged(
+      name="Inline",
+      description="Inline charter sections inside the product document.",
+      payload=param_object("Inline charter content.", [
+        ParamField::required("preamble", param_string("Charter preamble.")),
+        ParamField::optional(
+          "why_it_exists",
+          param_string("Why the product exists."),
+        ),
+        ParamField::optional(
+          "who_it_serves",
+          param_string("Who the product serves."),
+        ),
+        ParamField::optional(
+          "what_it_does_not_do",
+          param_string("Explicit non-goals."),
+        ),
+      ]),
+    ),
+    Tagged(
+      name="Linked",
+      description="Link to a separate charter Markdown document.",
+      payload=param_object("Linked charter target.", [
+        ParamField::required(
+          "path",
+          param_string("Bundle-relative charter path."),
+        ),
+        ParamField::optional(
+          "create_if_missing",
+          param_bool("Scaffold charter document when missing."),
+        ),
+      ]),
+    ),
+  ],
+)
+
+///|
+let requirement_draft_schema : ParamSchema = param_union(
+  "Requirement document link or scaffold entry.",
+  [
+    Tagged(
+      name="LinkExisting",
+      description="Link an existing requirements document.",
+      payload=param_object("Existing requirements document path.", [
+        ParamField::required("path", param_string("Document path.")),
+      ]),
+    ),
+    Tagged(
+      name="ScaffoldNew",
+      description="Scaffold and link a new requirements document.",
+      payload=param_object("New requirements document scaffold.", [
+        ParamField::required("title", param_string("Document title.")),
+        ParamField::required("path", param_string("Document path.")),
+        ParamField::optional("version", param_string("Initial version.")),
+        ParamField::optional("date", param_string("Document date.")),
+        ParamField::optional("status", param_string("Document status.")),
+      ]),
+    ),
+  ],
+)
+
+///|
+let connection_draft_target_schema : ParamSchema = param_union(
+  "Target of an outgoing product or component connection.",
+  [
+    Tagged(
+      name="Resolved",
+      description="Resolved workspace resource target.",
+      payload=param_object("Resolved target.", [
+        ParamField::required("bundle_label", param_string("Bundle label.")),
+        ParamField::required(
+          "document_path",
+          param_string("Bundle-relative document path."),
+        ),
+      ]),
+    ),
+    Tagged(
+      name="RawPath",
+      description="Raw path reference preserved verbatim.",
+      payload=param_object("Raw target path.", [
+        ParamField::required("raw", param_string("Raw path reference.")),
+      ]),
+    ),
+  ],
+)
+
+///|
+let connection_draft_schema : ParamSchema = param_object(
+  "Outgoing connection entry in a product authoring draft.",
+  [
+    ParamField::required("target", connection_draft_target_schema),
+    ParamField::required("relation", param_string("Connection relation.")),
+    ParamField::optional("protocol", param_string("Optional protocol.")),
+    ParamField::optional("description", param_string("Optional description.")),
+  ],
+)
+
+///|
+let create_product_draft_schema : ParamSchema = param_object(
+  "Create draft for a new product, product suite, or component.",
+  [
+    ParamField::required("kind", product_resource_kind_schema),
+    ParamField::required("bundle_dir", param_string("Target bundle directory.")),
+    ParamField::required(
+      "document_path",
+      param_string("Bundle-relative document path."),
+    ),
+    ParamField::optional(
+      "bootstrap_bundle",
+      param_bool("Bootstrap the target bundle if it does not yet exist."),
+    ),
+    ParamField::required("title", param_string("Resource title.")),
+    ParamField::optional("description", param_string("Resource description.")),
+    ParamField::optional(
+      "component_kind",
+      param_string("Component classification when kind is Component."),
+    ),
+    ParamField::optional("version", param_string("Current version string.")),
+    ParamField::optional("versioning_strategy", versioning_strategy_schema),
+    ParamField::optional("lifecycle", product_lifecycle_schema),
+    ParamField::optional("owner", param_string("Owning team or person.")),
+    ParamField::optional("suite", product_ref_schema),
+    ParamField::optional(
+      "member_products",
+      param_array("Member products for a suite.", product_ref_schema),
+    ),
+    ParamField::optional("parent_product", product_ref_schema),
+    ParamField::optional(
+      "repositories",
+      param_array(
+        "Repository URLs or identifiers.",
+        param_string("Repository."),
+      ),
+    ),
+    ParamField::optional(
+      "tags",
+      param_array("Resource tags.", param_string("Tag.")),
+    ),
+    ParamField::optional("charter", charter_draft_schema),
+    ParamField::optional(
+      "requirements",
+      param_array(
+        "Linked or scaffolded requirements.", requirement_draft_schema,
+      ),
+    ),
+    ParamField::optional(
+      "connections",
+      param_array("Outgoing connections.", connection_draft_schema),
+    ),
+    ParamField::optional(
+      "depends_on",
+      param_array("Dependency references.", param_string("Dependency.")),
+    ),
+    ParamField::optional(
+      "attributes",
+      param_array("Custom frontmatter attributes.", resource_attribute_schema),
+    ),
+  ],
+)
+
+///|
+let update_product_patch_schema : ParamSchema = param_object(
+  "Sparse lossless update patch for an existing product, suite, or component.",
+  [
+    ParamField::required("bundle_label", param_string("Target bundle label.")),
+    ParamField::required(
+      "document_path",
+      param_string("Bundle-relative document path."),
+    ),
+    ParamField::required(
+      "expected_fingerprint",
+      param_string("Expected document fingerprint for optimistic concurrency."),
+    ),
+    ParamField::optional(
+      "title",
+      field_patch_schema("Title patch.", param_string("New title.")),
+    ),
+    ParamField::optional(
+      "description",
+      field_patch_schema("Description patch.", param_string("New description.")),
+    ),
+    ParamField::optional(
+      "component_kind",
+      field_patch_schema(
+        "Component kind patch.",
+        param_string("New component kind."),
+      ),
+    ),
+    ParamField::optional(
+      "version",
+      field_patch_schema("Version patch.", param_string("New version.")),
+    ),
+    ParamField::optional(
+      "versioning_strategy",
+      field_patch_schema(
+        "Versioning strategy patch.", versioning_strategy_schema,
+      ),
+    ),
+    ParamField::optional(
+      "lifecycle",
+      field_patch_schema("Lifecycle patch.", product_lifecycle_schema),
+    ),
+    ParamField::optional(
+      "owner",
+      field_patch_schema("Owner patch.", param_string("New owner.")),
+    ),
+    ParamField::optional(
+      "suite",
+      field_patch_schema("Suite reference patch.", product_ref_schema),
+    ),
+    ParamField::optional_omit_only(
+      "member_products",
+      field_patch_schema(
+        "Member products patch.",
+        param_array("Member products.", product_ref_schema),
+      ),
+    ),
+    ParamField::optional(
+      "parent_product",
+      field_patch_schema("Parent product patch.", product_ref_schema),
+    ),
+    ParamField::optional_omit_only(
+      "repositories",
+      field_patch_schema(
+        "Repositories patch.",
+        param_array("Repositories.", param_string("Repository.")),
+      ),
+    ),
+    ParamField::optional_omit_only(
+      "tags",
+      field_patch_schema(
+        "Tags patch.",
+        param_array("Tags.", param_string("Tag.")),
+      ),
+    ),
+    ParamField::optional(
+      "charter",
+      field_patch_schema("Charter patch.", charter_draft_schema),
+    ),
+    ParamField::optional_omit_only(
+      "requirements",
+      field_patch_schema(
+        "Requirements patch.",
+        param_array("Requirements.", requirement_draft_schema),
+      ),
+    ),
+    ParamField::optional_omit_only(
+      "connections",
+      field_patch_schema(
+        "Connections patch.",
+        param_array("Connections.", connection_draft_schema),
+      ),
+    ),
+    ParamField::optional_omit_only(
+      "depends_on",
+      field_patch_schema(
+        "Dependencies patch.",
+        param_array("Dependencies.", param_string("Dependency.")),
+      ),
+    ),
+    ParamField::optional(
+      "attributes_upsert",
+      param_array(
+        "Custom attributes to insert or update.", resource_attribute_schema,
+      ),
+    ),
+    ParamField::optional(
+      "attributes_remove",
+      param_array(
+        "Custom attribute keys to remove.",
+        param_string("Attribute key."),
+      ),
+    ),
+  ],
+)
+
+///|
+let product_save_mode_schema : ParamSchema = param_union(
+  "Whether to create a new product resource or patch an existing one.",
+  [
+    Tagged(
+      name="Create",
+      description="Create a new product, suite, or component.",
+      payload=create_product_draft_schema,
+    ),
+    Tagged(
+      name="Update",
+      description="Losslessly patch an existing product, suite, or component.",
+      payload=update_product_patch_schema,
+    ),
+  ],
+)
+
+///|
+let child_target_snapshot_schema : ParamSchema = param_object(
+  "Snapshot of an active child resource for TOCTOU-safe confirmation.",
+  [
+    ParamField::required("bundle_label", param_string("Child bundle label.")),
+    ParamField::required(
+      "document_path",
+      param_string("Child bundle-relative document path."),
+    ),
+    ParamField::required("title", param_string("Child title.")),
+    ParamField::required(
+      "document_fingerprint",
+      param_string("Expected child document fingerprint."),
+    ),
+  ],
+)
+
+///|
+let child_lifecycle_policy_schema : ParamSchema = param_union(
+  "How archiving or binning handles active child resources.",
+  [
+    Unit(
+      name="RefuseIfActiveChildren",
+      description="Refuse if any active child resource exists.",
+    ),
+    Tagged(
+      name="Cascade",
+      description="Cascade the operation to the expected active children.",
+      payload=param_object("Cascade payload.", [
+        ParamField::required(
+          "expected_children",
+          param_array("Expected active children.", child_target_snapshot_schema),
+        ),
+      ]),
+    ),
+    Tagged(
+      name="Detach",
+      description="Detach the expected active children before proceeding.",
+      payload=param_object("Detach payload.", [
+        ParamField::required(
+          "expected_children",
+          param_array("Expected active children.", child_target_snapshot_schema),
+        ),
+      ]),
+    ),
+  ],
+)
+
+///|
+let restore_target_schema : ParamSchema = param_union(
+  "Target to restore from in-place archive or from the Recycle Bin.",
+  [
+    Tagged(
+      name="FromArchive",
+      description="Restore an archived document in place.",
+      payload=param_object("Archived document target.", [
+        ParamField::required("bundle_label", param_string("Bundle label.")),
+        ParamField::required(
+          "document_path",
+          param_string("Bundle-relative document path."),
+        ),
+        ParamField::required(
+          "expected_fingerprint",
+          param_string("Expected document fingerprint."),
+        ),
+      ]),
+    ),
+    Tagged(
+      name="FromTrash",
+      description="Restore one entry from the local Recycle Bin.",
+      payload=param_object("Trash entry target.", [
+        ParamField::required(
+          "entry_id",
+          param_string("Recycle Bin manifest entry ID."),
+        ),
+      ]),
+    ),
+  ],
+)
+
+///|
+let scorecard_target_schema : ParamSchema = param_union(
+  "Target whose scorecard should be evaluated.",
+  [
+    Unit(name="Workspace", description="Entire workspace scorecard."),
+    Tagged(
+      name="Document",
+      description="Single workspace document scorecard.",
+      payload=param_object("Document target.", [
+        ParamField::required("path", param_string("Workspace-relative path.")),
+      ]),
+    ),
+    Tagged(
+      name="Item",
+      description="Single live intent item scorecard.",
+      payload=param_object("Intent item target.", [
+        ParamField::required("item_id", param_string("Intent item ID.")),
+      ]),
+    ),
+  ],
+)
+
+///|
+let rule_scope_schema : ParamSchema = param_union(
+  "Rule plan scope: the policy root or a specific workspace bundle.",
+  [
+    Unit(name="PolicyRoot", description="Workspace policy root."),
+    Tagged(
+      name="Bundle",
+      description="Specific workspace bundle by source URN.",
+      payload=param_object("Bundle target.", [
+        ParamField::required(
+          "source",
+          param_string("Bundle source URN.", format=SourceUrn),
+        ),
+      ]),
+    ),
+  ],
+)
+
+///|
+let comment_target_schema : ParamSchema = param_union(
+  "Target of a new workspace comment.",
+  [
+    Tagged(
+      name="Document",
+      description="Comment on an entire document.",
+      payload=param_object("Document comment target.", [
+        ParamField::required("path", param_string("Workspace-relative path.")),
+      ]),
+    ),
+    Tagged(
+      name="Range",
+      description="Comment on a code-point text range of a document.",
+      payload=param_object("Range comment target.", [
+        ParamField::required("path", param_string("Workspace-relative path.")),
+        ParamField::required(
+          "start",
+          param_int("Start code-point offset (inclusive).", min=Some(0)),
+        ),
+        ParamField::required(
+          "end",
+          param_int("End code-point offset (exclusive).", min=Some(0)),
+        ),
+        ParamField::required(
+          "exact",
+          param_string("Exact selected text observed by the caller."),
+        ),
+      ]),
+    ),
+    Tagged(
+      name="Reply",
+      description="Reply to an existing comment.",
+      payload=param_object("Reply target.", [
+        ParamField::required(
+          "comment",
+          param_string("Comment URN identifier.", format=CommentUrn),
+        ),
+      ]),
+    ),
+  ],
+)
+
+///|
+fn internal_spec(
+  id : String,
+  description : String,
+  effect : ToolEffect,
+  scope : ToolScope,
+  namespace_name : String,
+  tags : ReadOnlyArray[String],
+) -> ToolSpec {
+  {
+    id,
+    description,
+    effect,
+    scope,
+    exposure: InternalRpcOnly,
+    namespace_name,
+    tags,
+    adapter: Identity,
+    input_schema: empty_object_schema(description),
+    output_schema: None,
+  }
+}
+
+///|
+/// Canonical registry of all 55 Mission Control server commands in the exact
+/// order of `server_commands` (REG-1).
+pub let tool_registry : ReadOnlyArray[ToolSpec] = [
+  // 1. app_info
+  {
+    id: app_info.name(),
+    description: "Return the running server instance name and version.",
+    effect: ReadOnly,
+    scope: InstanceScoped,
+    exposure: ExternalOnly,
+    namespace_name: "server",
+    tags: ["server", "read"],
+    adapter: Identity,
+    input_schema: empty_object_schema("No parameters required."),
+    output_schema: None,
+  },
+  // 2. list_projects
+  {
+    id: list_projects.name(),
+    description: "List registered projects in display order.",
+    effect: ReadOnly,
+    scope: InstanceScoped,
+    exposure: ExternalOnly,
+    namespace_name: "projects",
+    tags: ["projects", "read"],
+    adapter: Identity,
+    input_schema: empty_object_schema("No parameters required."),
+    output_schema: None,
+  },
+  // 3. add_project
+  internal_spec(
+    add_project.name(),
+    "Add a folder to the project list.",
+    AdminOrControl,
+    InstanceScoped,
+    "projects",
+    ["projects", "admin"],
+  ),
+  // 4. open_project
+  internal_spec(
+    open_project.name(),
+    "Record that the user opened a project.",
+    AdminOrControl,
+    ProjectScoped,
+    "projects",
+    ["projects", "admin"],
+  ),
+  // 5. remove_project
+  internal_spec(
+    remove_project.name(),
+    "Remove a project from the project list without deleting files.",
+    AdminOrControl,
+    ProjectScoped,
+    "projects",
+    ["projects", "admin"],
+  ),
+  // 6. show_project
+  internal_spec(
+    show_project.name(),
+    "Tell connected views of a surface to focus a project.",
+    AdminOrControl,
+    ProjectScoped,
+    "projects",
+    ["projects", "admin"],
+  ),
+  // 7. list_workspaces
+  {
+    id: list_workspaces.name(),
+    description: "List peer workspaces of a registered project.",
+    effect: ReadOnly,
+    scope: ProjectScoped,
+    exposure: ExternalOnly,
+    namespace_name: "workspaces",
+    tags: ["workspaces", "read"],
+    adapter: ScalarField(name="project"),
+    input_schema: project_scalar_object_schema(
+      "Project whose peer workspaces should be listed.",
+    ),
+    output_schema: None,
+  },
+  // 8. list_runs
+  {
+    id: list_runs.name(),
+    description: "List branches, OpenSpec changes, and pull requests of a project.",
+    effect: ReadOnly,
+    scope: ProjectScoped,
+    exposure: ExternalOnly,
+    namespace_name: "runs",
+    tags: ["runs", "read"],
+    adapter: ScalarField(name="project"),
+    input_schema: project_scalar_object_schema(
+      "Project whose runs should be listed.",
+    ),
+    output_schema: None,
+  },
+  // 9. list_products
+  {
+    id: list_products.name(),
+    description: "List declared products, product suites, components, charters, requirements, connections, and validation findings of a workspace.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: HostedAndExternal,
+    namespace_name: "products",
+    tags: ["products", "read", "knowledge"],
+    adapter: Identity,
+    input_schema: root_workspace_schema(
+      "Workspace whose products should be listed.",
+    ),
+    output_schema: None,
+  },
+  // 10. preview_product_draft
+  {
+    id: preview_product_draft.name(),
+    description: "Preview and validate a product, product suite, or component create/update draft without writing to disk.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: HostedAndExternal,
+    namespace_name: "products",
+    tags: ["products", "read", "preview"],
+    adapter: Identity,
+    input_schema: param_object(
+      "Preview a product authoring create or update draft.",
+      [
+        workspace_field(),
+        ParamField::required("mode", product_save_mode_schema),
+      ],
+    ),
+    output_schema: None,
+  },
+  // 11. save_product_resource
+  {
+    id: save_product_resource.name(),
+    description: "Create or losslessly update a product, product suite, or component in a writable workspace bundle.",
+    effect: WorkspaceMutation,
+    scope: WorkspaceScoped,
+    exposure: HostedAndExternal,
+    namespace_name: "products",
+    tags: ["products", "write"],
+    adapter: Identity,
+    input_schema: param_object(
+      "Create or update a product, suite, or component.",
+      [
+        workspace_field(),
+        ParamField::required("mode", product_save_mode_schema),
+      ],
+    ),
+    output_schema: None,
+  },
+  // 12. archive_product_resource
+  {
+    id: archive_product_resource.name(),
+    description: "Archive a product, product suite, or component in place (archived: true).",
+    effect: WorkspaceMutation,
+    scope: WorkspaceScoped,
+    exposure: HostedAndExternal,
+    namespace_name: "products",
+    tags: ["products", "write", "lifecycle"],
+    adapter: Identity,
+    input_schema: param_object(
+      "Archive a product, suite, or component in place.",
+      [
+        workspace_field(),
+        ParamField::required(
+          "bundle_label",
+          param_string("Target bundle label."),
+        ),
+        ParamField::required(
+          "document_path",
+          param_string("Bundle-relative document path."),
+        ),
+        ParamField::required(
+          "expected_fingerprint",
+          param_string("Expected document fingerprint."),
+        ),
+        ParamField::optional("note", param_string("Optional archival note.")),
+        ParamField::optional("children", child_lifecycle_policy_schema),
+      ],
+    ),
+    output_schema: None,
+  },
+  // 13. restore_product_resource
+  {
+    id: restore_product_resource.name(),
+    description: "Restore a product, product suite, or component from in-place archive or from the Recycle Bin.",
+    effect: WorkspaceMutation,
+    scope: WorkspaceScoped,
+    exposure: HostedAndExternal,
+    namespace_name: "products",
+    tags: ["products", "write", "lifecycle"],
+    adapter: Identity,
+    input_schema: param_object("Restore a product, suite, or component.", [
+      workspace_field(),
+      ParamField::required("target", restore_target_schema),
+    ]),
+    output_schema: None,
+  },
+  // 14. bin_product_resource
+  {
+    id: bin_product_resource.name(),
+    description: "Move a product, product suite, or component into the local gitignored Recycle Bin.",
+    effect: WorkspaceMutation,
+    scope: WorkspaceScoped,
+    exposure: HostedAndExternal,
+    namespace_name: "products",
+    tags: ["products", "write", "lifecycle"],
+    adapter: Identity,
+    input_schema: param_object(
+      "Move a product, suite, or component to the Recycle Bin.",
+      [
+        workspace_field(),
+        ParamField::required(
+          "bundle_label",
+          param_string("Target bundle label."),
+        ),
+        ParamField::required(
+          "document_path",
+          param_string("Bundle-relative document path."),
+        ),
+        ParamField::required(
+          "expected_fingerprint",
+          param_string("Expected document fingerprint."),
+        ),
+        ParamField::optional("children", child_lifecycle_policy_schema),
+      ],
+    ),
+    output_schema: None,
+  },
+  // 15. purge_product_trash
+  internal_spec(
+    purge_product_trash.name(),
+    "Permanently delete one entry or empty the local product Recycle Bin.",
+    DestructiveMutation,
+    WorkspaceScoped,
+    "products",
+    ["products", "destructive"],
+  ),
+  // 16. list_profiles
+  {
+    id: list_profiles.name(),
+    description: "List available user profiles and the default profile.",
+    effect: ReadOnly,
+    scope: InstanceScoped,
+    exposure: ExternalOnly,
+    namespace_name: "profiles",
+    tags: ["profiles", "read"],
+    adapter: Identity,
+    input_schema: empty_object_schema("No parameters required."),
+    output_schema: None,
+  },
+  // 17. open_workspace
+  internal_spec(
+    open_workspace.name(),
+    "Record that the user opened a workspace.",
+    AdminOrControl,
+    WorkspaceScoped,
+    "workspaces",
+    ["workspaces", "admin"],
+  ),
+  // 18. list_workspace_sources
+  {
+    id: list_workspace_sources.name(),
+    description: "List composed in-tree, mounted, and bundle sources of a workspace.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: HostedAndExternal,
+    namespace_name: "sources",
+    tags: ["sources", "read"],
+    adapter: Identity,
+    input_schema: root_workspace_schema(
+      "Workspace whose sources should be listed.",
+    ),
+    output_schema: None,
+  },
+  // 19. list_workspace_intent
+  {
+    id: list_workspace_intent.name(),
+    description: "List live canonical intent items, requirements specifications, and diagnostics of a workspace.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: HostedAndExternal,
+    namespace_name: "intent",
+    tags: ["intent", "read", "openspec"],
+    adapter: Identity,
+    input_schema: root_workspace_schema(
+      "Workspace whose intent items should be listed.",
+    ),
+    output_schema: None,
+  },
+  // 20. list_workspace_dictionary
+  {
+    id: list_workspace_dictionary.name(),
+    description: "List RDF/SKOS Data Dictionary named graphs, concepts, and Prose Term Audit findings of a workspace.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: HostedAndExternal,
+    namespace_name: "dictionary",
+    tags: ["dictionary", "read", "rdf"],
+    adapter: Identity,
+    input_schema: root_workspace_schema(
+      "Workspace whose Data Dictionary should be listed.",
+    ),
+    output_schema: None,
+  },
+  // 21. list_workspace_knowledge
+  {
+    id: list_workspace_knowledge.name(),
+    description: "List Knowledge Base bundles, Markdown documents, outlines, and link neighborhoods of a workspace.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: HostedAndExternal,
+    namespace_name: "knowledge",
+    tags: ["knowledge", "read"],
+    adapter: Identity,
+    input_schema: root_workspace_schema(
+      "Workspace whose knowledge bundles should be listed.",
+    ),
+    output_schema: None,
+  },
+  // 22. add_dictionary_concept
+  {
+    id: add_dictionary_concept.name(),
+    description: "Add a local SKOS concept to .mission-control/dictionary/local.ttl inside a workspace.",
+    effect: WorkspaceMutation,
+    scope: WorkspaceScoped,
+    exposure: HostedAndExternal,
+    namespace_name: "dictionary",
+    tags: ["dictionary", "write", "rdf"],
+    adapter: Identity,
+    input_schema: param_object(
+      "Add a local SKOS concept to the workspace Data Dictionary.",
+      [
+        workspace_field(),
+        ParamField::required(
+          "pref_label",
+          param_string("Canonical preferred label for the new concept."),
+        ),
+        ParamField::required(
+          "definition",
+          param_string("Definition of the new concept."),
+        ),
+        ParamField::required(
+          "alt_labels",
+          param_array(
+            "Non-preferred alternative labels.",
+            param_string("Alternative label."),
+          ),
+        ),
+      ],
+    ),
+    output_schema: None,
+  },
+  // 23. evaluate_workspace_sdlc
+  {
+    id: evaluate_workspace_sdlc.name(),
+    description: "Evaluate live document scorecards and Rego transition gates for a workspace.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: HostedAndExternal,
+    namespace_name: "sdlc",
+    tags: ["sdlc", "read", "scorecard"],
+    adapter: Identity,
+    input_schema: root_workspace_schema("Workspace to evaluate."),
+    output_schema: None,
+  },
+  // 24. save_workspace_workflow
+  {
+    id: save_workspace_workflow.name(),
+    description: "Persist .mission-control/workflow.toml for a workspace and return the re-evaluated SDLC state.",
+    effect: WorkspaceMutation,
+    scope: WorkspaceScoped,
+    exposure: ExternalOnly,
+    namespace_name: "sdlc",
+    tags: ["sdlc", "write"],
+    adapter: Identity,
+    input_schema: param_object("Save workspace workflow settings.", [
+      workspace_field(),
+      ParamField::required("preset", param_string("Workflow preset name.")),
+      ParamField::required(
+        "min_scorecard",
+        param_int(
+          "Minimum passing scorecard threshold (0-100).",
+          min=Some(0),
+          max=Some(100),
+        ),
+      ),
+      ParamField::required(
+        "require_security_gate",
+        param_bool("Whether the security transition gate is required."),
+      ),
+    ]),
+    output_schema: None,
+  },
+  // 25. list_workspace_comments
+  {
+    id: list_workspace_comments.name(),
+    description: "List comment threads, detached resources, and comment problems of a workspace.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: HostedAndExternal,
+    namespace_name: "comments",
+    tags: ["comments", "read"],
+    adapter: Identity,
+    input_schema: root_workspace_schema(
+      "Workspace whose comments should be listed.",
+    ),
+    output_schema: None,
+  },
+  // 26. read_document_text
+  {
+    id: read_document_text.name(),
+    description: "Read the UTF-8 text and fingerprint of one document in a workspace.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: HostedAndExternal,
+    namespace_name: "documents",
+    tags: ["documents", "read"],
+    adapter: Identity,
+    input_schema: param_object(
+      "Read one workspace document's UTF-8 text and fingerprint.",
+      [
+        workspace_field(),
+        ParamField::required(
+          "path",
+          param_string("Workspace-relative document path."),
+        ),
+      ],
+    ),
+    output_schema: None,
+  },
+  // 27. read_resource_view
+  {
+    id: read_resource_view.name(),
+    description: "Read the resource view (outline, facts, and problems) of one document in a workspace.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: HostedAndExternal,
+    namespace_name: "documents",
+    tags: ["documents", "read"],
+    adapter: Identity,
+    input_schema: param_object(
+      "Read one workspace document's structured resource view.",
+      [
+        workspace_field(),
+        ParamField::required(
+          "path",
+          param_string("Workspace-relative document path."),
+        ),
+      ],
+    ),
+    output_schema: None,
+  },
+  // 28. read_scorecard
+  {
+    id: read_scorecard.name(),
+    description: "Read the scorecard (outcome, entries, findings, rule problems, and rubric) of a document, intent item, or workspace.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: HostedAndExternal,
+    namespace_name: "scorecard",
+    tags: ["scorecard", "read", "rules"],
+    adapter: Identity,
+    input_schema: param_object(
+      "Read a scorecard for a document, intent item, or workspace.",
+      [
+        workspace_field(),
+        ParamField::required("target", scorecard_target_schema),
+      ],
+    ),
+    output_schema: None,
+  },
+  // 29. read_rule_plan
+  {
+    id: read_rule_plan.name(),
+    description: "Read the rule plan (bundles, policies, rules, findings, gate policy, and completeness) for the policy root or one bundle.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: HostedAndExternal,
+    namespace_name: "rules",
+    tags: ["rules", "read"],
+    adapter: Identity,
+    input_schema: param_object(
+      "Read the effective rule plan for a workspace scope.",
+      [workspace_field(), ParamField::required("scope", rule_scope_schema)],
+    ),
+    output_schema: None,
+  },
+  // 30. list_workspace_problems
+  {
+    id: list_workspace_problems.name(),
+    description: "List rule findings, rule plan problems, configuration/source problems, Prose Term Audit findings, and workflow problems of a workspace.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: HostedAndExternal,
+    namespace_name: "problems",
+    tags: ["problems", "read"],
+    adapter: Identity,
+    input_schema: root_workspace_schema(
+      "Workspace whose problems should be listed.",
+    ),
+    output_schema: None,
+  },
+  // 31. add_comment
+  {
+    id: add_comment.name(),
+    description: "Add a comment on a document, a text range, or as a reply to an existing comment.",
+    effect: WorkspaceMutation,
+    scope: WorkspaceScoped,
+    exposure: ExternalOnly,
+    namespace_name: "comments",
+    tags: ["comments", "write"],
+    adapter: Identity,
+    input_schema: param_object(
+      "Add a comment to a workspace document or thread.",
+      [
+        workspace_field(),
+        ParamField::required("target", comment_target_schema),
+        ParamField::required("text", param_string("Comment Markdown body.")),
+      ],
+    ),
+    output_schema: None,
+  },
+  // 32. set_thread_state
+  {
+    id: set_thread_state.name(),
+    description: "Resolve or reopen a workspace comment thread.",
+    effect: WorkspaceMutation,
+    scope: WorkspaceScoped,
+    exposure: ExternalOnly,
+    namespace_name: "comments",
+    tags: ["comments", "write"],
+    adapter: Identity,
+    input_schema: param_object("Update the state of a comment thread.", [
+      workspace_field(),
+      ParamField::required(
+        "thread",
+        param_string("Root comment URN identifier.", format=CommentUrn),
+      ),
+      ParamField::required(
+        "state",
+        param_string("New thread state.", enum_values=["Open", "Resolved"]),
+      ),
+    ]),
+    output_schema: None,
+  },
+  // 33. attach_resource
+  {
+    id: attach_resource.name(),
+    description: "Attach a detached comment resource to a workspace document path.",
+    effect: WorkspaceMutation,
+    scope: WorkspaceScoped,
+    exposure: ExternalOnly,
+    namespace_name: "comments",
+    tags: ["comments", "write"],
+    adapter: Identity,
+    input_schema: param_object(
+      "Attach a detached resource to a document path.",
+      [
+        workspace_field(),
+        ParamField::required(
+          "resource",
+          param_string("Resource URN identifier.", format=ResourceUrn),
+        ),
+        ParamField::required(
+          "path",
+          param_string("Workspace-relative document path."),
+        ),
+      ],
+    ),
+    output_schema: None,
+  },
+  // 34. convert_notes_log
+  {
+    id: convert_notes_log.name(),
+    description: "Convert a legacy .mission-control/notes.jsonl file into the comment log.",
+    effect: WorkspaceMutation,
+    scope: WorkspaceScoped,
+    exposure: ExternalOnly,
+    namespace_name: "comments",
+    tags: ["comments", "write"],
+    adapter: Identity,
+    input_schema: root_workspace_schema(
+      "Workspace whose legacy notes log should be converted.",
+    ),
+    output_schema: None,
+  },
+  // 35. create_workspace
+  {
+    id: create_workspace.name(),
+    description: "Create a new Git worktree workspace for a registered project.",
+    effect: WorkspaceMutation,
+    scope: ProjectScoped,
+    exposure: ExternalOnly,
+    namespace_name: "workspaces",
+    tags: ["workspaces", "write"],
+    adapter: Identity,
+    input_schema: param_object("Create a new Git worktree workspace.", [
+      ParamField::required(
+        "project",
+        param_string("Project URN identifier.", format=ProjectUrn),
+      ),
+      ParamField::required(
+        "path",
+        param_string("Filesystem path for the new worktree."),
+      ),
+      ParamField::required(
+        "branch",
+        param_string("Branch name for the new worktree."),
+      ),
+      ParamField::optional(
+        "start_point",
+        param_string("Optional Git start point ref or commit."),
+      ),
+    ]),
+    output_schema: None,
+  },
+  // 36. rename_workspace
+  {
+    id: rename_workspace.name(),
+    description: "Rename the active Git branch of a workspace.",
+    effect: WorkspaceMutation,
+    scope: WorkspaceScoped,
+    exposure: ExternalOnly,
+    namespace_name: "workspaces",
+    tags: ["workspaces", "write"],
+    adapter: Identity,
+    input_schema: param_object("Rename the active Git branch of a workspace.", [
+      workspace_field(),
+      ParamField::required("new_branch", param_string("New Git branch name.")),
+    ]),
+    output_schema: None,
+  },
+  // 37. reset_workspace
+  internal_spec(
+    reset_workspace.name(),
+    "Reset a Git workspace to a target commit or HEAD.",
+    DestructiveMutation,
+    WorkspaceScoped,
+    "workspaces",
+    ["workspaces", "destructive"],
+  ),
+  // 38. delete_workspace
+  internal_spec(
+    delete_workspace.name(),
+    "Remove a non-default Git worktree workspace.",
+    DestructiveMutation,
+    WorkspaceScoped,
+    "workspaces",
+    ["workspaces", "destructive"],
+  ),
+  // 39. list_diagnostics
+  internal_spec(
+    list_diagnostics.name(),
+    "Return the server's recent redacted diagnostic ring buffer.",
+    AdminOrControl,
+    InstanceScoped,
+    "diagnostics",
+    ["diagnostics", "admin"],
+  ),
+  // 40. list_activity
+  internal_spec(
+    list_activity.name(),
+    "List running server instances and live connected views.",
+    AdminOrControl,
+    InstanceScoped,
+    "activity",
+    ["activity", "admin"],
+  ),
+  // 41. stop_instance
+  internal_spec(
+    stop_instance.name(),
+    "Gracefully stop a running server instance by name.",
+    AdminOrControl,
+    InstanceScoped,
+    "server",
+    ["server", "admin"],
+  ),
+  // 42. instance_launch_link
+  internal_spec(
+    instance_launch_link.name(),
+    "Mint a short-lived authenticated browser launch URL.",
+    AdminOrControl,
+    InstanceScoped,
+    "server",
+    ["server", "admin"],
+  ),
+  // 43. get_ui_config
+  internal_spec(
+    get_ui_config.name(),
+    "Read the effective UI layout configuration.",
+    AdminOrControl,
+    InstanceScoped,
+    "config",
+    ["config", "admin"],
+  ),
+  // 44. save_ui_config
+  internal_spec(
+    save_ui_config.name(),
+    "Save a UI layout setting to a configuration scope.",
+    AdminOrControl,
+    InstanceScoped,
+    "config",
+    ["config", "admin"],
+  ),
+  // 45. list_config_files
+  internal_spec(
+    list_config_files.name(),
+    "List resolved configuration files and their editable text.",
+    AdminOrControl,
+    InstanceScoped,
+    "config",
+    ["config", "admin"],
+  ),
+  // 46. save_config_file
+  internal_spec(
+    save_config_file.name(),
+    "Validate and save raw configuration file text.",
+    AdminOrControl,
+    InstanceScoped,
+    "config",
+    ["config", "admin"],
+  ),
+  // 47. list_agent_providers
+  {
+    id: list_agent_providers.name(),
+    description: "List discovered AI agent providers with availability and effective mutation policies.",
+    effect: ReadOnly,
+    scope: InstanceScoped,
+    exposure: ExternalOnly,
+    namespace_name: "agents",
+    tags: ["agents", "read"],
+    adapter: Identity,
+    input_schema: optional_workspace_id_schema(
+      "List discovered AI agent providers, optionally scoped to a workspace.",
+    ),
+    output_schema: None,
+  },
+  // 48. list_agent_actions
+  {
+    id: list_agent_actions.name(),
+    description: "List available AI agent authoring actions.",
+    effect: ReadOnly,
+    scope: InstanceScoped,
+    exposure: ExternalOnly,
+    namespace_name: "agents",
+    tags: ["agents", "read"],
+    adapter: Identity,
+    input_schema: optional_workspace_id_schema(
+      "List registered AI agent authoring actions, optionally scoped to a workspace.",
+    ),
+    output_schema: None,
+  },
+  // 49. list_agent_sessions
+  {
+    id: list_agent_sessions.name(),
+    description: "List durable AI agent sessions.",
+    effect: ReadOnly,
+    scope: InstanceScoped,
+    exposure: ExternalOnly,
+    namespace_name: "agents",
+    tags: ["agents", "read"],
+    adapter: Identity,
+    input_schema: optional_workspace_id_schema(
+      "List durable AI agent sessions, optionally filtered by workspace.",
+    ),
+    output_schema: None,
+  },
+  // 50. read_agent_session
+  {
+    id: read_agent_session.name(),
+    description: "Read the projected transcript, summary, and watermarked cursor of one durable AI agent session.",
+    effect: ReadOnly,
+    scope: InstanceScoped,
+    exposure: ExternalOnly,
+    namespace_name: "agents",
+    tags: ["agents", "read"],
+    adapter: Identity,
+    input_schema: param_object("Read one durable AI agent session.", [
+      ParamField::required(
+        "session_id",
+        param_string("Agent session identifier."),
+      ),
+      ParamField::optional(
+        "after_sequence",
+        param_int64_string("Optional event sequence cursor for tail events."),
+      ),
+    ]),
+    output_schema: None,
+  },
+  // 51. start_agent_session
+  internal_spec(
+    start_agent_session.name(),
+    "Start a new AI agent session and submit its initial turn.",
+    AdminOrControl,
+    InstanceScoped,
+    "agents",
+    ["agents", "admin"],
+  ),
+  // 52. send_agent_turn
+  internal_spec(
+    send_agent_turn.name(),
+    "Submit a follow-up turn to an existing durable AI agent session.",
+    AdminOrControl,
+    InstanceScoped,
+    "agents",
+    ["agents", "admin"],
+  ),
+  // 53. cancel_agent_session
+  internal_spec(
+    cancel_agent_session.name(),
+    "Cancel the active turn of an AI agent session.",
+    AdminOrControl,
+    InstanceScoped,
+    "agents",
+    ["agents", "admin"],
+  ),
+  // 54. apply_agent_proposal
+  internal_spec(
+    apply_agent_proposal.name(),
+    "Atomically apply a verified read-only AI agent proposal.",
+    AdminOrControl,
+    InstanceScoped,
+    "agents",
+    ["agents", "admin"],
+  ),
+  // 55. stop_app
+  internal_spec(
+    stop_app.name(),
+    "Stop the server of the current instance.",
+    AdminOrControl,
+    InstanceScoped,
+    "server",
+    ["server", "admin"],
+  ),
+]
+
+///|
+/// Looks up a registered `ToolSpec` by its canonical tool ID.
+pub fn find_tool_spec(id : String) -> ToolSpec? {
+  for spec in tool_registry {
+    if spec.id == id {
+      return Some(spec)
+    }
+  }
+  None
+}

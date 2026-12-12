@@ -41,6 +41,100 @@ async fn write_lines(lines : ArrayView[@command.Out]) -> Unit noraise {
 }
 
 ///|
+/// Stateful bounded line reader over `@stdio.stdin` for interactive stdio
+/// protocols (`mission-control mcp`). Enforces `max_bytes` per line so an
+/// oversized frame never exhausts memory before returning JSON-RPC `-32700`.
+priv struct StdinLineReader {
+  buf : Array[Byte]
+  mut eof : Bool
+}
+
+///|
+fn StdinLineReader::StdinLineReader() -> StdinLineReader {
+  { buf: [], eof: false, }
+}
+
+///|
+fn find_newline_byte(buf : Array[Byte]) -> Int32? {
+  for i = 0; i < buf.length(); i = i + 1 {
+    if buf[i] == b'\n' {
+      return Some(i)
+    }
+  }
+  None
+}
+
+///|
+fn shift_front_bytes(buf : Array[Byte], count : Int32) -> Unit {
+  if count <= 0 {
+    return
+  }
+  if count >= buf.length() {
+    buf.clear()
+    return
+  }
+  let rem = buf.length() - count
+  for i = 0; i < rem; i = i + 1 {
+    buf[i] = buf[i + count]
+  }
+  buf.truncate(rem)
+}
+
+///|
+async fn StdinLineReader::next_line(
+  self : StdinLineReader,
+  max_bytes : Int32,
+) -> @command.StdinLine? noraise {
+  let mut oversized = false
+  for ;; {
+    match find_newline_byte(self.buf) {
+      Some(nl) => {
+        if oversized || nl > max_bytes {
+          shift_front_bytes(self.buf, nl + 1)
+          return Some(Oversized)
+        }
+        let end = if nl > 0 && self.buf[nl - 1] == b'\r' { nl - 1 } else { nl }
+        let line_bytes = Bytes::makei(end, i => self.buf[i])
+        shift_front_bytes(self.buf, nl + 1)
+        return Some(Line(@utf8.decode_lossy(line_bytes)))
+      }
+      None => {
+        if self.buf.length() > max_bytes {
+          oversized = true
+          self.buf.clear()
+        }
+        if self.eof {
+          if oversized {
+            return Some(Oversized)
+          }
+          if self.buf.is_empty() {
+            return None
+          }
+          let end = if self.buf.length() > 0 &&
+            self.buf[self.buf.length() - 1] == b'\r' {
+            self.buf.length() - 1
+          } else {
+            self.buf.length()
+          }
+          let line_bytes = Bytes::makei(end, i => self.buf[i])
+          self.buf.clear()
+          return Some(Line(@utf8.decode_lossy(line_bytes)))
+        }
+        let chunk : Bytes? = @stdio.stdin.read() catch { _ => None }
+        match chunk {
+          None => self.eof = true
+          Some(bytes) if bytes.length() == 0 => self.eof = true
+          Some(bytes) =>
+            for b in bytes {
+              self.buf.push(b)
+            }
+        }
+      }
+    }
+  }
+}
+
+///|
 /// The shell: build the host from the process, run the command, write its
 /// lines and exit with its code.
 ///
@@ -70,6 +164,7 @@ pub async fn run(extension_host? : &@extension.ExtensionHost) -> Unit {
       MacOS => (MacOs, MacOs)
       Linux => (Linux, Linux)
     }
+    let stdin_reader = StdinLineReader()
     let host : @command.Host = {
       store,
       config_files: MachineFiles::{ platform, },
@@ -81,6 +176,9 @@ pub async fn run(extension_host? : &@extension.ExtensionHost) -> Unit {
           _ => ""
         }
       },
+      read_stdin_line: Some(async fn() {
+        stdin_reader.next_line(@command.mcp_max_frame_bytes)
+      }),
       clock: @okf.FixedClock(
         @okf.Instant::of_millis(@env.now().reinterpret_as_int64()),
       ),

@@ -318,7 +318,7 @@ async test "real claude binary probe verifies isolation flags and keeps disposab
     platform,
   )
   // Skip cleanly on CI runners without a locally installed Claude Code binary.
-  guard avail is Available(version~, executable~, supported_mutations~) else {
+  guard avail is Available(version~, executable~, supported_mutations~, ..) else {
     return
   }
   let ws = @fs.tmpdir(prefix="mc-real-claude-ws-")

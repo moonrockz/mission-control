@@ -954,8 +954,25 @@ pub(all) enum Record {
   DictionaryFinding(DictionaryFindingRecord)
   DictionaryAudit(DictionaryAuditRecord)
   DictionaryProblem(DictionaryProblemRecord)
+  ToolSummary(@app.ToolSummary)
+  ToolDescription(@app.ToolDescription)
+  ToolResult(ToolResultRecord)
   Error(ErrorRecord)
 }
+
+///|
+/// Structured result emitted by `mission-control tool call --format jsonl`.
+#derive(Eq, Debug)
+pub(all) struct ToolResultRecord {
+  tool : String
+  result : Json
+}
+
+///|
+pub extend ToolResultRecord with Eq::{not_equal, equal}
+
+///|
+pub extend ToolResultRecord with @debug.Debug::{to_repr}
 
 ///|
 /// The type of a record: the key that holds it on a line.
@@ -990,6 +1007,9 @@ pub(all) enum RecordType {
   DictionaryFindingType
   DictionaryAuditType
   DictionaryProblemType
+  ToolSummaryType
+  ToolDescriptionType
+  ToolResultType
   ErrorType
 }
 
@@ -1025,6 +1045,9 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   DictionaryFindingType,
   DictionaryAuditType,
   DictionaryProblemType,
+  ToolSummaryType,
+  ToolDescriptionType,
+  ToolResultType,
   ErrorType,
 ]
 
@@ -1063,6 +1086,9 @@ pub fn RecordType::key(self : RecordType) -> String {
     DictionaryFindingType => "dictionary.finding"
     DictionaryAuditType => "dictionary.audit"
     DictionaryProblemType => "dictionary.problem"
+    ToolSummaryType => "tool.summary"
+    ToolDescriptionType => "tool.description"
+    ToolResultType => "tool.result"
     ErrorType => "error"
   }
 }
@@ -1101,6 +1127,9 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | DictionaryFindingType
     | DictionaryAuditType
     | DictionaryProblemType
+    | ToolSummaryType
+    | ToolDescriptionType
+    | ToolResultType
     | ErrorType => RecordVersion::initial()
     // Additive archive metadata and resource attribute scalar flag.
     ProductType => RecordVersion::RecordVersion("0.1.1") catch { _ => panic() }
@@ -1149,6 +1178,9 @@ pub fn Record::record_type(self : Record) -> RecordType {
     DictionaryFinding(_) => DictionaryFindingType
     DictionaryAudit(_) => DictionaryAuditType
     DictionaryProblem(_) => DictionaryProblemType
+    ToolSummary(_) => ToolSummaryType
+    ToolDescription(_) => ToolDescriptionType
+    ToolResult(_) => ToolResultType
     Error(_) => ErrorType
   }
 }

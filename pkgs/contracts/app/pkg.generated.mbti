@@ -54,6 +54,8 @@ pub fn default_product_document_path(kind~ : ProductResourceKind, title~ : Strin
 
 pub fn default_product_placement(kind~ : ProductResourceKind, title~ : String, writable_bundles~ : ReadOnlyArray[String], explicit_bundle? : String?, parent_doc_path? : String?) -> DefaultBundlePlacement
 
+pub let default_tool_max_depth : Int32
+
 pub let delete_workspace : @proton_contract.Command[DeleteWorkspace, WorkspaceMutation]
 
 pub let diagnostic_recorded : @proton_contract.Event[DiagnosticEntry]
@@ -62,9 +64,13 @@ pub let drifting_commits : Int32
 
 pub let drifting_requirement_lines : Int32
 
+pub fn emit_tool_typescript_decl(tool_id~ : String, description~ : String, input_schema~ : ParamSchema, output_schema? : ParamSchema?, omit_bound_workspace? : Bool) -> String
+
 pub fn encode_agent_cli_record(AgentCliRecord) -> String
 
 pub let evaluate_workspace_sdlc : @proton_contract.Command[WorkspaceRef, WorkspaceSdlc]
+
+pub fn find_tool_spec(String) -> ToolSpec?
 
 pub let get_ui_config : @proton_contract.Command[UiConfigRequest, WorkspaceUiConfig]
 
@@ -79,6 +85,8 @@ pub fn is_reserved_product_attribute_key(String) -> Bool
 pub fn is_valid_iso_date(String) -> Bool
 
 pub fn is_valid_semver(String) -> Bool
+
+pub fn json_text_exceeds_depth(String, Int32) -> Bool
 
 pub let list_activity : @proton_contract.Command[@proton_contract.EmptyRequest, ActivityMonitorSnapshot]
 
@@ -129,6 +137,20 @@ pub let off_plan_requirement_lines : Int32
 pub let open_project : @proton_contract.Command[ProjectId, Project]
 
 pub let open_workspace : @proton_contract.Command[WorkspaceRef, Workspace]
+
+pub fn param_array(String, ParamSchema, rdf_term? : String?) -> ParamSchema
+
+pub fn param_bool(String, rdf_term? : String?) -> ParamSchema
+
+pub fn param_int(String, min? : Int32?, max? : Int32?, rdf_term? : String?) -> ParamSchema
+
+pub fn param_int64_string(String, min? : Int64?, max? : Int64?, rdf_term? : String?) -> ParamSchema
+
+pub fn param_object(String, ReadOnlyArray[ParamField], additional_properties? : Bool, rdf_term? : String?) -> ParamSchema
+
+pub fn param_string(String, format? : ParamStringFormat, enum_values? : ReadOnlyArray[String], rdf_term? : String?) -> ParamSchema
+
+pub fn param_union(String, ReadOnlyArray[UnionVariant], rdf_term? : String?) -> ParamSchema
 
 pub let preview_product_draft : @proton_contract.Command[PreviewProductDraftRequest, ProductDraftPreview]
 
@@ -186,7 +208,13 @@ pub let stop_app : @proton_contract.Command[@proton_contract.EmptyRequest, Stopp
 
 pub let stop_instance : @proton_contract.Command[StopInstanceRequest, StopInstanceResult]
 
+pub let tool_registry : ReadOnlyArray[ToolSpec]
+
+pub fn validate_tool_input(ParamSchema, @json.Json, max_depth? : Int32, omit_bound_workspace? : Bool) -> Result[Unit, ToolValidationError]
+
 pub fn wire_name(String) -> String
+
+pub fn workspace_ref_schema(String) -> ParamSchema
 
 pub let workspaces_changed : @proton_contract.Event[WorkspacesChanged]
 
@@ -323,6 +351,14 @@ pub fn LineNameError::to_json(Self) -> @json.Json
 pub fn LineNameError::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for LineNameError
 pub impl @json.ToJson for LineNameError
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror LoopbackUrlError {
+  InvalidLoopbackUrl(String)
+}
+pub fn LoopbackUrlError::equal(Self, Self) -> Bool
+pub fn LoopbackUrlError::not_equal(Self, Self) -> Bool
+pub fn LoopbackUrlError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror MountKindError {
@@ -809,6 +845,23 @@ pub(all) enum AgentCliRecord {
 pub fn AgentCliRecord::equal(Self, Self) -> Bool
 pub fn AgentCliRecord::not_equal(Self, Self) -> Bool
 pub fn AgentCliRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AgentMcpMode {
+  Off
+  Auto
+  Required
+}
+pub fn AgentMcpMode::default() -> Self
+pub fn AgentMcpMode::equal(Self, Self) -> Bool
+pub fn AgentMcpMode::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AgentMcpMode::not_equal(Self, Self) -> Bool
+pub fn AgentMcpMode::of_wire_name(String) -> Self?
+pub fn AgentMcpMode::to_json(Self) -> @json.Json
+pub fn AgentMcpMode::to_repr(Self) -> @debug.Repr
+pub fn AgentMcpMode::wire_name(Self) -> String
+pub impl @json.FromJson for AgentMcpMode
+pub impl @json.ToJson for AgentMcpMode
 
 #derive(Eq, @debug.Debug)
 pub(all) enum AgentMutationPolicyDto {
@@ -2198,6 +2251,49 @@ pub impl @json.FromJson for GitHubAdapter
 pub impl @json.ToJson for GitHubAdapter
 
 #derive(Eq, @debug.Debug)
+pub(all) struct HostedBridgeCall {
+  tool : String
+  arguments_json : String
+}
+pub fn HostedBridgeCall::equal(Self, Self) -> Bool
+pub fn HostedBridgeCall::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn HostedBridgeCall::not_equal(Self, Self) -> Bool
+pub fn HostedBridgeCall::to_json(Self) -> @json.Json
+pub fn HostedBridgeCall::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for HostedBridgeCall
+pub impl @json.ToJson for HostedBridgeCall
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HostedBridgeEnvelope {
+  kind : HostedBridgeKind
+  calls : ReadOnlyArray[HostedBridgeCall]
+  final_answer : String?
+  final_structured_json : String?
+}
+pub fn HostedBridgeEnvelope::equal(Self, Self) -> Bool
+pub fn HostedBridgeEnvelope::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn HostedBridgeEnvelope::not_equal(Self, Self) -> Bool
+pub fn HostedBridgeEnvelope::to_json(Self) -> @json.Json
+pub fn HostedBridgeEnvelope::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for HostedBridgeEnvelope
+pub impl @json.ToJson for HostedBridgeEnvelope
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HostedBridgeKind {
+  ToolCalls
+  Final
+}
+pub fn HostedBridgeKind::equal(Self, Self) -> Bool
+pub fn HostedBridgeKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn HostedBridgeKind::not_equal(Self, Self) -> Bool
+pub fn HostedBridgeKind::of_wire_name(String) -> Self?
+pub fn HostedBridgeKind::to_json(Self) -> @json.Json
+pub fn HostedBridgeKind::to_repr(Self) -> @debug.Repr
+pub fn HostedBridgeKind::wire_name(Self) -> String
+pub impl @json.FromJson for HostedBridgeKind
+pub impl @json.ToJson for HostedBridgeKind
+
+#derive(Eq, @debug.Debug)
 pub(all) enum InTreeLocation {
   WorkspaceRoot
   Subpath(TreePath)
@@ -2283,6 +2379,15 @@ pub fn InstanceRuntimeState::to_json(Self) -> @json.Json
 pub fn InstanceRuntimeState::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for InstanceRuntimeState
 pub impl @json.ToJson for InstanceRuntimeState
+
+#derive(Eq, @debug.Debug)
+pub(all) enum JsonSchemaDialect {
+  StandardJsonSchema
+  StrictStructuredOutput
+}
+pub fn JsonSchemaDialect::equal(Self, Self) -> Bool
+pub fn JsonSchemaDialect::not_equal(Self, Self) -> Bool
+pub fn JsonSchemaDialect::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct LaunchInstanceLinkRequest {
@@ -2388,6 +2493,23 @@ pub fn ListConfigFilesRequest::to_json(Self) -> @json.Json
 pub fn ListConfigFilesRequest::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ListConfigFilesRequest
 pub impl @json.ToJson for ListConfigFilesRequest
+
+#derive(Eq, @debug.Debug)
+pub struct LoopbackServerUrl {
+  // private fields
+}
+pub fn LoopbackServerUrl::LoopbackServerUrl(String) -> Self raise LoopbackUrlError
+pub fn LoopbackServerUrl::equal(Self, Self) -> Bool
+pub fn LoopbackServerUrl::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LoopbackServerUrl::not_equal(Self, Self) -> Bool
+pub fn LoopbackServerUrl::output(Self, &Logger) -> Unit
+pub fn LoopbackServerUrl::port(Self) -> Int32
+pub fn LoopbackServerUrl::to_json(Self) -> @json.Json
+pub fn LoopbackServerUrl::to_repr(Self) -> @debug.Repr
+pub fn LoopbackServerUrl::to_string(Self) -> String
+pub impl Show for LoopbackServerUrl
+pub impl @json.FromJson for LoopbackServerUrl
+pub impl @json.ToJson for LoopbackServerUrl
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Merge {
@@ -2515,6 +2637,59 @@ pub fn PanelDockConfig::to_json(Self) -> @json.Json
 pub fn PanelDockConfig::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for PanelDockConfig
 pub impl @json.ToJson for PanelDockConfig
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParamField {
+  name : String
+  schema : ParamSchema
+  presence : ParamFieldPresence
+}
+pub fn ParamField::equal(Self, Self) -> Bool
+pub fn ParamField::not_equal(Self, Self) -> Bool
+pub fn ParamField::optional(String, ParamSchema) -> Self
+pub fn ParamField::optional_omit_only(String, ParamSchema) -> Self
+pub fn ParamField::required(String, ParamSchema) -> Self
+pub fn ParamField::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ParamFieldPresence {
+  Required
+  OptionalNullable
+  OptionalOmitOnly
+}
+pub fn ParamFieldPresence::equal(Self, Self) -> Bool
+pub fn ParamFieldPresence::not_equal(Self, Self) -> Bool
+pub fn ParamFieldPresence::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ParamSchema {
+  String(description~ : String, format~ : ParamStringFormat, enum_values~ : ReadOnlyArray[String], rdf_term~ : String?)
+  Integer(description~ : String, min~ : Int32?, max~ : Int32?, rdf_term~ : String?)
+  Int64String(description~ : String, min~ : Int64?, max~ : Int64?, rdf_term~ : String?)
+  Boolean(description~ : String, rdf_term~ : String?)
+  Array(description~ : String, items~ : ParamSchema, rdf_term~ : String?)
+  Object(description~ : String, fields~ : ReadOnlyArray[ParamField], additional_properties~ : Bool, rdf_term~ : String?)
+  TaggedUnion(description~ : String, variants~ : ReadOnlyArray[UnionVariant], rdf_term~ : String?)
+  WorkspaceContext(field_name~ : String?, description~ : String)
+}
+pub fn ParamSchema::equal(Self, Self) -> Bool
+pub fn ParamSchema::not_equal(Self, Self) -> Bool
+pub fn ParamSchema::to_json_schema(Self, dialect? : JsonSchemaDialect, omit_bound_workspace? : Bool) -> @json.Json
+pub fn ParamSchema::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ParamStringFormat {
+  Plain
+  NonEmpty
+  ProjectUrn
+  WorkspaceUrn
+  SourceUrn
+  CommentUrn
+  ResourceUrn
+}
+pub fn ParamStringFormat::equal(Self, Self) -> Bool
+pub fn ParamStringFormat::not_equal(Self, Self) -> Bool
+pub fn ParamStringFormat::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ParkedReason {
@@ -3978,6 +4153,250 @@ pub impl @json.FromJson for ThreadState
 pub impl @json.ToJson for ThreadState
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ToolCallReply {
+  Ok(tool~ : String, result~ : @json.Json)
+  Err(tool~ : String, error~ : ToolError)
+}
+pub fn ToolCallReply::equal(Self, Self) -> Bool
+pub fn ToolCallReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ToolCallReply::not_equal(Self, Self) -> Bool
+pub fn ToolCallReply::to_json(Self) -> @json.Json
+pub fn ToolCallReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ToolCallReply
+pub impl @json.ToJson for ToolCallReply
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ToolCallRequest {
+  tool : String
+  arguments : @json.Json
+  allow_writes : Bool
+  workspace : WorkspaceRef?
+}
+pub fn ToolCallRequest::equal(Self, Self) -> Bool
+pub fn ToolCallRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ToolCallRequest::not_equal(Self, Self) -> Bool
+pub fn ToolCallRequest::to_json(Self) -> @json.Json
+pub fn ToolCallRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ToolCallRequest
+pub impl @json.ToJson for ToolCallRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ToolDescribeRequest {
+  tool : String
+  format : ToolSchemaFormat
+}
+pub fn ToolDescribeRequest::equal(Self, Self) -> Bool
+pub fn ToolDescribeRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ToolDescribeRequest::not_equal(Self, Self) -> Bool
+pub fn ToolDescribeRequest::to_json(Self) -> @json.Json
+pub fn ToolDescribeRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ToolDescribeRequest
+pub impl @json.ToJson for ToolDescribeRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ToolDescription {
+  id : String
+  description : String
+  effect : ToolEffect
+  scope : ToolScope
+  exposure : ToolExposure
+  namespace_name : String
+  tags : ReadOnlyArray[String]
+  format : ToolSchemaFormat
+  json_schema : @json.Json?
+  typescript_decl : String?
+}
+pub fn ToolDescription::equal(Self, Self) -> Bool
+pub fn ToolDescription::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ToolDescription::not_equal(Self, Self) -> Bool
+pub fn ToolDescription::to_json(Self) -> @json.Json
+pub fn ToolDescription::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ToolDescription
+pub impl @json.ToJson for ToolDescription
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ToolEffect {
+  ReadOnly
+  WorkspaceMutation
+  DestructiveMutation
+  AdminOrControl
+}
+pub fn ToolEffect::equal(Self, Self) -> Bool
+pub fn ToolEffect::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ToolEffect::not_equal(Self, Self) -> Bool
+pub fn ToolEffect::to_json(Self) -> @json.Json
+pub fn ToolEffect::to_repr(Self) -> @debug.Repr
+pub fn ToolEffect::wire_name(Self) -> String
+pub impl @json.FromJson for ToolEffect
+pub impl @json.ToJson for ToolEffect
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ToolError {
+  code : ToolErrorCode
+  message : String
+  field : String?
+}
+pub fn ToolError::ToolError(ToolErrorCode, String, field? : String?) -> Self
+pub fn ToolError::equal(Self, Self) -> Bool
+pub fn ToolError::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ToolError::not_equal(Self, Self) -> Bool
+pub fn ToolError::to_json(Self) -> @json.Json
+pub fn ToolError::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ToolError
+pub impl @json.ToJson for ToolError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ToolErrorCode {
+  UnknownTool
+  ValidationError
+  WorkspaceRequired
+  PayloadTooLarge
+  ToolNotExposed
+  PolicyDenied
+  WorkspaceMismatch
+  Refusal
+  InternalError
+}
+pub fn ToolErrorCode::cli_exit_code(Self) -> Int32
+pub fn ToolErrorCode::equal(Self, Self) -> Bool
+pub fn ToolErrorCode::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ToolErrorCode::http_status(Self) -> Int32
+pub fn ToolErrorCode::not_equal(Self, Self) -> Bool
+pub fn ToolErrorCode::to_json(Self) -> @json.Json
+pub fn ToolErrorCode::to_repr(Self) -> @debug.Repr
+pub fn ToolErrorCode::wire_name(Self) -> String
+pub impl @json.FromJson for ToolErrorCode
+pub impl @json.ToJson for ToolErrorCode
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ToolExposure {
+  HostedAndExternal
+  ExternalOnly
+  InternalRpcOnly
+}
+pub fn ToolExposure::equal(Self, Self) -> Bool
+pub fn ToolExposure::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ToolExposure::not_equal(Self, Self) -> Bool
+pub fn ToolExposure::to_json(Self) -> @json.Json
+pub fn ToolExposure::to_repr(Self) -> @debug.Repr
+pub fn ToolExposure::wire_name(Self) -> String
+pub impl @json.FromJson for ToolExposure
+pub impl @json.ToJson for ToolExposure
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ToolListReply {
+  tools : ReadOnlyArray[ToolSummary]
+}
+pub fn ToolListReply::equal(Self, Self) -> Bool
+pub fn ToolListReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ToolListReply::not_equal(Self, Self) -> Bool
+pub fn ToolListReply::to_json(Self) -> @json.Json
+pub fn ToolListReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ToolListReply
+pub impl @json.ToJson for ToolListReply
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ToolListRequest {
+  allow_writes : Bool
+  namespace_filter : String?
+  tag : String?
+}
+pub fn ToolListRequest::equal(Self, Self) -> Bool
+pub fn ToolListRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ToolListRequest::not_equal(Self, Self) -> Bool
+pub fn ToolListRequest::to_json(Self) -> @json.Json
+pub fn ToolListRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ToolListRequest
+pub impl @json.ToJson for ToolListRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ToolRequestAdapter {
+  Identity
+  ScalarField(name~ : String)
+}
+pub fn ToolRequestAdapter::equal(Self, Self) -> Bool
+pub fn ToolRequestAdapter::not_equal(Self, Self) -> Bool
+pub fn ToolRequestAdapter::to_repr(Self) -> @debug.Repr
+pub fn ToolRequestAdapter::unwrap(Self, @json.Json) -> Result[@json.Json, ToolValidationError]
+pub fn ToolRequestAdapter::wrap(Self, @json.Json) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ToolSchemaFormat {
+  JsonSchema
+  TypeScript
+}
+pub fn ToolSchemaFormat::equal(Self, Self) -> Bool
+pub fn ToolSchemaFormat::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ToolSchemaFormat::not_equal(Self, Self) -> Bool
+pub fn ToolSchemaFormat::to_json(Self) -> @json.Json
+pub fn ToolSchemaFormat::to_repr(Self) -> @debug.Repr
+pub fn ToolSchemaFormat::wire_name(Self) -> String
+pub impl @json.FromJson for ToolSchemaFormat
+pub impl @json.ToJson for ToolSchemaFormat
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ToolScope {
+  WorkspaceScoped
+  ProjectScoped
+  InstanceScoped
+}
+pub fn ToolScope::equal(Self, Self) -> Bool
+pub fn ToolScope::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ToolScope::not_equal(Self, Self) -> Bool
+pub fn ToolScope::to_json(Self) -> @json.Json
+pub fn ToolScope::to_repr(Self) -> @debug.Repr
+pub fn ToolScope::wire_name(Self) -> String
+pub impl @json.FromJson for ToolScope
+pub impl @json.ToJson for ToolScope
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ToolSpec {
+  id : String
+  description : String
+  effect : ToolEffect
+  scope : ToolScope
+  exposure : ToolExposure
+  namespace_name : String
+  tags : ReadOnlyArray[String]
+  adapter : ToolRequestAdapter
+  input_schema : ParamSchema
+  output_schema : ParamSchema?
+}
+pub fn ToolSpec::equal(Self, Self) -> Bool
+pub fn ToolSpec::not_equal(Self, Self) -> Bool
+pub fn ToolSpec::summary(Self) -> ToolSummary
+pub fn ToolSpec::to_json_schema(Self, dialect? : JsonSchemaDialect, omit_bound_workspace? : Bool) -> @json.Json
+pub fn ToolSpec::to_repr(Self) -> @debug.Repr
+pub fn ToolSpec::to_typescript_decl(Self, omit_bound_workspace? : Bool) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ToolSummary {
+  id : String
+  description : String
+  effect : ToolEffect
+  scope : ToolScope
+  exposure : ToolExposure
+  namespace_name : String
+  tags : ReadOnlyArray[String]
+}
+pub fn ToolSummary::equal(Self, Self) -> Bool
+pub fn ToolSummary::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ToolSummary::not_equal(Self, Self) -> Bool
+pub fn ToolSummary::to_json(Self) -> @json.Json
+pub fn ToolSummary::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ToolSummary
+pub impl @json.ToJson for ToolSummary
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ToolValidationError {
+  path : String
+  message : String
+}
+pub fn ToolValidationError::equal(Self, Self) -> Bool
+pub fn ToolValidationError::not_equal(Self, Self) -> Bool
+pub fn ToolValidationError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct TrashedFileRecord {
   original_path : String
   fingerprint : String
@@ -4152,6 +4571,15 @@ pub fn UnavailableReason::to_json(Self) -> @json.Json
 pub fn UnavailableReason::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for UnavailableReason
 pub impl @json.ToJson for UnavailableReason
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UnionVariant {
+  Unit(name~ : String, description~ : String)
+  Tagged(name~ : String, description~ : String, payload~ : ParamSchema)
+}
+pub fn UnionVariant::equal(Self, Self) -> Bool
+pub fn UnionVariant::not_equal(Self, Self) -> Bool
+pub fn UnionVariant::to_repr(Self) -> @debug.Repr
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 type UnixMillis

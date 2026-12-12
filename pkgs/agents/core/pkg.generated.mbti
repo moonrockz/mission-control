@@ -67,6 +67,7 @@ pub(all) enum AgentStreamItem {
   ToolActivity(name~ : String, status~ : ToolActivityStatus, detail~ : String)
   ExternalHandleObserved(ExternalSessionHandle)
   WorktreeObserved(WorktreeBinding)
+  McpServerStatusObserved(servers~ : ReadOnlyArray[(String, String)])
   DiagnosticNotice(String)
 }
 
@@ -471,11 +472,16 @@ pub fn TurnOwner::run_nonce(Self) -> String
 pub struct TurnRequest {
   // private fields
 }
-pub fn TurnRequest::TurnRequest(turn_id~ : TurnId, context~ : ContextPacket, mutation_policy~ : MutationPolicy, working_dir~ : WorkingDir, model? : ModelName?, external_handle? : ExternalSessionHandle?, worktree_binding? : WorktreeBinding?) -> Self
+pub fn TurnRequest::TurnRequest(turn_id~ : TurnId, context~ : ContextPacket, mutation_policy~ : MutationPolicy, working_dir~ : WorkingDir, model? : ModelName?, external_handle? : ExternalSessionHandle?, worktree_binding? : WorktreeBinding?, mcp_config_path? : WorkingDir?, allowed_mcp_tools? : ReadOnlyArray[String], stdin_prompt? : Bool, isolate_ambient_mcp? : Bool, extra_env? : ReadOnlyArray[(String, String)]) -> Self
+pub fn TurnRequest::allowed_mcp_tools(Self) -> ReadOnlyArray[String]
 pub fn TurnRequest::context(Self) -> ContextPacket
 pub fn TurnRequest::external_handle(Self) -> ExternalSessionHandle?
+pub fn TurnRequest::extra_env(Self) -> ReadOnlyArray[(String, String)]
+pub fn TurnRequest::isolate_ambient_mcp(Self) -> Bool
+pub fn TurnRequest::mcp_config_path(Self) -> WorkingDir?
 pub fn TurnRequest::model(Self) -> ModelName?
 pub fn TurnRequest::mutation_policy(Self) -> MutationPolicy
+pub fn TurnRequest::stdin_prompt(Self) -> Bool
 pub fn TurnRequest::turn_id(Self) -> TurnId
 pub fn TurnRequest::working_dir(Self) -> WorkingDir
 pub fn TurnRequest::worktree_binding(Self) -> WorktreeBinding?

@@ -11,6 +11,8 @@ pub fn build_args(@core.TurnRequest, output_schema_path? : @core.WorkingDir?) ->
 
 pub fn codex_provider_descriptor() -> @core.ProviderDescriptor
 
+pub fn format_codex_prompt(@core.TurnRequest) -> String
+
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror CodexDialectError {

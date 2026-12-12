@@ -527,6 +527,7 @@ pub fn Action::palette_title(Self) -> String
 pub fn Action::search_words(Self) -> Array[String]
 pub fn Action::title(Self) -> String
 pub fn Action::to_repr(Self) -> @debug.Repr
+pub fn Action::tool_id(Self) -> String?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ActionCategory {

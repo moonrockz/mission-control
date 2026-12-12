@@ -1,0 +1,72 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/tool.summary/0.1.json",
+  "title": "tool.summary record, version 0.1",
+  "description": "One exposed Mission Control tool listed by `mission-control tool list --format jsonl`. The object under the key \"tool.summary\" of a JSONL line with v 0.1.x.",
+  "type": "object",
+  "required": [
+    "id",
+    "description",
+    "effect",
+    "scope",
+    "exposure",
+    "namespace",
+    "tags"
+  ],
+  "properties": {
+    "id": {
+      "description": "Canonical registered tool identifier.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "description": {
+      "description": "Short human-readable summary of the tool.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "effect": {
+      "description": "Effect classification of the tool.",
+      "type": "string",
+      "enum": [
+        "ReadOnly",
+        "WorkspaceMutation",
+        "DestructiveMutation",
+        "AdminOrControl"
+      ],
+      "x-since": "0.1.0"
+    },
+    "scope": {
+      "description": "Target scope of the tool.",
+      "type": "string",
+      "enum": [
+        "WorkspaceScoped",
+        "ProjectScoped",
+        "InstanceScoped"
+      ],
+      "x-since": "0.1.0"
+    },
+    "exposure": {
+      "description": "Caller exposure policy of the tool.",
+      "type": "string",
+      "enum": [
+        "HostedAndExternal",
+        "ExternalOnly",
+        "InternalRpcOnly"
+      ],
+      "x-since": "0.1.0"
+    },
+    "namespace": {
+      "description": "Logical domain namespace of the tool.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "tags": {
+      "description": "Searchable tags for the tool.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "x-since": "0.1.0"
+    }
+  }
+}

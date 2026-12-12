@@ -422,6 +422,9 @@ pub(all) enum Record {
   DictionaryFinding(DictionaryFindingRecord)
   DictionaryAudit(DictionaryAuditRecord)
   DictionaryProblem(DictionaryProblemRecord)
+  ToolSummary(@app.ToolSummary)
+  ToolDescription(@app.ToolDescription)
+  ToolResult(ToolResultRecord)
   Error(ErrorRecord)
 }
 pub fn Record::document(Self) -> (@okf.BundleLabel, @okf.BundlePath)?
@@ -462,6 +465,9 @@ pub(all) enum RecordType {
   DictionaryFindingType
   DictionaryAuditType
   DictionaryProblemType
+  ToolSummaryType
+  ToolDescriptionType
+  ToolResultType
   ErrorType
 }
 pub fn RecordType::equal(Self, Self) -> Bool
@@ -583,6 +589,15 @@ pub(all) struct TokenIssuedRecord {
 pub fn TokenIssuedRecord::equal(Self, Self) -> Bool
 pub fn TokenIssuedRecord::not_equal(Self, Self) -> Bool
 pub fn TokenIssuedRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ToolResultRecord {
+  tool : String
+  result : @json.Json
+}
+pub fn ToolResultRecord::equal(Self, Self) -> Bool
+pub fn ToolResultRecord::not_equal(Self, Self) -> Bool
+pub fn ToolResultRecord::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WebReadyRecord {

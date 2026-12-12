@@ -45,6 +45,23 @@ impl @command.Launcher for NoServer with fn call(_, _, _, _) {
 }
 
 ///|
+impl @command.Launcher for NoServer with fn post_tool_json(_, _, _, _) {
+  raise no_server
+}
+
+///|
+impl @command.Launcher for NoServer with fn post_hosted_tool_json(
+  _,
+  server_url~,
+  token~,
+  path~,
+  body~,
+) {
+  ignore((server_url, token, path, body))
+  raise no_server
+}
+
+///|
 impl @command.Launcher for NoServer with fn stream_agent_session(
   _,
   _,
@@ -105,6 +122,7 @@ fn dictionary_host(
     env_vars: Map([]),
     platform: Some(platform),
     read_stdin: fn() { "" },
+    read_stdin_line: None,
     clock: @okf.FixedClock(@okf.Instant::of_millis(0L)),
     launcher: NoServer::{ },
     desktop_app: (_, _) => {

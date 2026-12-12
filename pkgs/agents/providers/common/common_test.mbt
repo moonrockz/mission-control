@@ -239,3 +239,38 @@ async test "cancellation kills surviving POSIX helper even when parent exits pro
   }
   @expect.expect(alive).to_be_false()
 }
+
+///|
+async test "run_streaming_cli pipes 36 KiB prompt payload over child stdin cleanly" {
+  let platform = @common.HostPlatform::current()
+  guard !(platform is Windows) else { return }
+  let root = @fs.tmpdir(prefix="mc-agents-stdin-pipe-")
+  defer (@async.protect_from_cancel(() => @fs.rmdir(root, recursive=true)) catch {
+    _ => ()
+  })
+  let script_path = "\{root}/echo_len.sh"
+  @fs.write_file(
+    script_path,
+    @utf8.encode(
+      "#!/bin/sh\n" +
+      "LEN=$(wc -c | tr -d ' ')\n" +
+      "printf '{\"stdin_bytes\":%s}\\n' \"$LEN\"\n",
+    ),
+    create_mode=CreateOrTruncate,
+    permission=0o755,
+  )
+  let payload = String::make(36_864, 'A')
+  let exe = @common.AbsoluteExecutable(script_path, platform)
+  let lines : Array[String] = []
+  let res = @common.run_streaming_cli(
+    exe,
+    [],
+    working_dir=@core.WorkingDir(root),
+    env={ "PATH": "/usr/bin:/bin" },
+    platform~,
+    stdin_text=Some(payload),
+    on_line=l => lines.push(l),
+  )
+  assert_true(res is Exited(exit_code=0, ..))
+  assert_eq(lines, ["{\"stdin_bytes\":36864}"])
+}

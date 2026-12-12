@@ -75,12 +75,14 @@ pub(all) enum Command {
   Product(ProductCommand)
   Dictionary(DictionaryCommand)
   Agent(AgentCommand)
+  Tool(ToolCommand)
   Web
   Token
   Desktop(DesktopCommand)
   Status
   Stop
   Serve
+  Mcp
   Doctor
 }
 pub fn Command::Command(String) -> Self raise CommandError
@@ -147,6 +149,7 @@ pub(all) enum Noun {
   Product
   Dictionary
   Agent
+  Tool
 }
 pub fn Noun::commands(Self) -> Array[Command]
 pub fn Noun::description(Self) -> String
@@ -209,6 +212,16 @@ pub(all) enum RunCommand {
 pub fn RunCommand::equal(Self, Self) -> Bool
 pub fn RunCommand::not_equal(Self, Self) -> Bool
 pub fn RunCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ToolCommand {
+  List
+  Describe
+  Call
+}
+pub fn ToolCommand::equal(Self, Self) -> Bool
+pub fn ToolCommand::not_equal(Self, Self) -> Bool
+pub fn ToolCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 type Version

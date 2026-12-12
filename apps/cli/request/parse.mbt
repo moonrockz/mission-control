@@ -450,6 +450,7 @@ pub fn Request::parse(
     Status => Status(parse_instance_only(args))
     Stop => Stop(parse_instance_only(args))
     Serve => Serve(parse_serve(args))
+    Mcp => parse_mcp(args)
     Doctor => parse_doctor(args)
     Agent(Providers) => parse_agent_providers(args)
     Agent(Actions) => parse_agent_actions(args)
@@ -459,5 +460,8 @@ pub fn Request::parse(
     Agent(Show) => parse_agent_show(args)
     Agent(Cancel) => parse_agent_cancel(args)
     Agent(Apply) => parse_agent_apply(args)
+    Tool(List) => parse_tool_list(args)
+    Tool(Describe) => parse_tool_describe(args)
+    Tool(Call) => parse_tool_call(args)
   }
 }

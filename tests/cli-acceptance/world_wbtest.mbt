@@ -351,6 +351,23 @@ impl @command.Launcher for AcceptanceLauncher with fn stop(_, _) {
 }
 
 ///|
+impl @command.Launcher for AcceptanceLauncher with fn post_tool_json(_, _, _, _) {
+  raise no_launcher
+}
+
+///|
+impl @command.Launcher for AcceptanceLauncher with fn post_hosted_tool_json(
+  _,
+  server_url~,
+  token~,
+  path~,
+  body~,
+) {
+  ignore((server_url, token, path, body))
+  raise no_launcher
+}
+
+///|
 impl @command.Launcher for AcceptanceLauncher with fn stream_agent_session(
   _,
   _,
@@ -457,6 +474,7 @@ fn host_of(inputs : Inputs) -> (@command.Host, CountingStore, CountingHost) {
     env_vars: env_map,
     platform: Some(Linux),
     read_stdin: fn() { stdin },
+    read_stdin_line: None,
     clock: @okf.FixedClock(@okf.Instant::of_millis(inputs.now)),
     launcher: AcceptanceLauncher::{
       files: file_map,

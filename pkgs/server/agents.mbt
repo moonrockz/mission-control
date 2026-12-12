@@ -784,6 +784,19 @@ priv struct AgentService {
   spawner : Ref[((async () -> Unit) -> Unit)?]
   after_proposal_staged_hook : Ref[(async (String) -> Unit raise Refusal)?]
   after_proposal_rename_hook : Ref[((String) -> Unit raise Refusal)?]
+  tool_tokens : Ref[ToolTokens]
+  mcp_starter : Ref[Starter?]
+  bound_address : Ref[Ref[String]]
+  blocked_mcp_cache : Map[String, Bool]
+  record_diagnostic_cb : Ref[((String, String) -> Unit)?]
+  call_tool_cb : Ref[(async (String, Json) -> Json)?]
+  test_provider_runner : Ref[
+    (async (
+      @agents_core.TurnRequest,
+      (@agents_core.AgentStreamItem) -> Unit,
+      async () -> Unit,
+    ) -> @agents_core.TurnOutcome)?,
+  ]
   mut shutting_down : Bool
   mut event_seq_counter : Int64
 }
@@ -828,6 +841,13 @@ fn AgentService::new(
     spawner: Ref(None),
     after_proposal_staged_hook: Ref(None),
     after_proposal_rename_hook: Ref(None),
+    tool_tokens: Ref(ToolTokens::empty()),
+    mcp_starter: Ref(None),
+    bound_address: Ref(Ref("")),
+    blocked_mcp_cache: Map([]),
+    record_diagnostic_cb: Ref(None),
+    call_tool_cb: Ref(None),
+    test_provider_runner: Ref(None),
     shutting_down: false,
     event_seq_counter: 0L,
   }
@@ -1481,6 +1501,36 @@ fn App::resolve_agent_workspace(
 }
 
 ///|
+/// Resolves `raw_workspace` to a registered `@app.WorkspaceRef` when it matches
+/// a known project root or observed workspace, or `None` for an unregistered
+/// absolute directory path (SEC-1, P2-9).
+fn App::resolve_agent_workspace_ref(
+  self : App,
+  raw_workspace : String,
+) -> @app.WorkspaceRef? {
+  for project_entry in self.projects.entries() {
+    let root_fp = project_entry.folder()
+    let ws_id = @core.workspace_id_of(root_fp)
+    if ws_id.to_string() == raw_workspace ||
+      root_fp.to_string() == raw_workspace {
+      return Some({ project: project_entry.id, workspace: ws_id, })
+    }
+  }
+  for pair in self.observed_workspaces {
+    match pair.1 {
+      Populated(ws_set) =>
+        for ws in ws_set.workspaces() {
+          if ws.id.to_string() == raw_workspace || ws.path == raw_workspace {
+            return Some({ project: pair.0, workspace: ws.id, })
+          }
+        }
+      _ => ()
+    }
+  }
+  None
+}
+
+///|
 async fn App::list_agent_providers(
   self : App,
   request : @app.ListAgentProvidersRequest,
@@ -1645,6 +1695,8 @@ fn AgentService::spawn_provider_turn(
   provider : ProbedBuiltInProvider,
   turn_request : @agents_core.TurnRequest,
   authoring_snapshot~ : AuthoringTurnSnapshot? = None,
+  workspace_ref~ : @app.WorkspaceRef? = None,
+  mcp_mode~ : @app.AgentMcpMode = @app.AgentMcpMode::default(),
 ) -> Unit raise Refusal {
   guard self.spawner.val is Some(spawn_fn) else {
     raise Refusal("Agent turn execution runtime is not attached.")
@@ -1716,7 +1768,11 @@ fn AgentService::spawn_provider_turn(
                   Some(CaptureExternalHandle(turn_id~, handle~))
                 WorktreeObserved(binding) =>
                   Some(BindWorktree(turn_id~, binding~))
-                DiagnosticNotice(_) => None
+                McpServerStatusObserved(..) => None
+                DiagnosticNotice(msg) => {
+                  self.emit_diagnostic("agents_provider_notice", msg)
+                  None
+                }
               }
               match cmd {
                 Some(c) => {
@@ -1733,45 +1789,10 @@ fn AgentService::spawn_provider_turn(
           }
         }
       })
-      let outcome : @agents_core.TurnOutcome = try {
-        match (provider.claude_config, provider.codex_config) {
-          (Some(ccfg), _) => {
-            let runner = @agent_claude.ClaudeCliProvider(
-              availability=provider.availability,
-              config=ccfg,
-              env_vars=env_map,
-              platform~,
-            )
-            runner.run_turn_with_cancel(
-              turn_request,
-              sink,
-              cancel_signal=wait_cancel,
-            )
-          }
-          (_, Some(xcfg)) => {
-            let runner = @agent_codex.CodexCliProvider(
-              availability=provider.availability,
-              config=xcfg,
-              env_vars=env_map,
-              platform~,
-            )
-            runner.run_turn_with_cancel(
-              turn_request,
-              sink,
-              cancel_signal=wait_cancel,
-            )
-          }
-          _ =>
-            @agents_core.TurnOutcome(
-              status=Failed("Provider '\{provider.id}' is not available."),
-            )
-        }
-      } catch {
-        err =>
-          @agents_core.TurnOutcome(
-            status=Failed("Agent runner failed: \{reason_of(err)}"),
-          )
-      }
+      let outcome = self.run_hosted_turn_with_tools(
+        session_id, turn_id, provider, turn_request, workspace_ref, mcp_mode, active,
+        env_map, platform, sink, wait_cancel,
+      )
       outcome_ref.val = outcome
       ignore(item_queue.try_put(None)) catch {
         _ => ()
@@ -2054,6 +2075,8 @@ async fn App::start_agent_session(
     working_dir~,
     model~,
   )
+  let workspace_ref = self.resolve_agent_workspace_ref(workspace_id)
+  let effective_mcp_mode = config.trusted.effective_mcp_mode(chosen.id)
   self.agents.spawn_provider_turn(
     store,
     sid_str,
@@ -2062,6 +2085,8 @@ async fn App::start_agent_session(
     chosen,
     turn_req,
     authoring_snapshot=Some(authoring_snap),
+    workspace_ref~,
+    mcp_mode=effective_mcp_mode,
   )
   { session_id: sid_str, turn_id: turn_id.as_string(), start_sequence, }
 }
@@ -2227,6 +2252,8 @@ async fn App::send_agent_turn(
     external_handle=loaded.state.external_handle(),
     worktree_binding=loaded.state.worktree_binding(),
   )
+  let workspace_ref = self.resolve_agent_workspace_ref(workspace_id)
+  let effective_mcp_mode = config.trusted.effective_mcp_mode(chosen.id)
   self.agents.spawn_provider_turn(
     store,
     sid,
@@ -2235,6 +2262,8 @@ async fn App::send_agent_turn(
     chosen,
     turn_req,
     authoring_snapshot=Some(authoring_snap),
+    workspace_ref~,
+    mcp_mode=effective_mcp_mode,
   )
   { session_id: sid, turn_id: turn_id.as_string(), start_sequence, }
 }

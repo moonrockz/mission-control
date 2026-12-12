@@ -271,6 +271,19 @@ pub fn InstanceRequest::not_equal(Self, Self) -> Bool
 pub fn InstanceRequest::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct McpRequest {
+  instance : @app.InstanceName?
+  workspace : String?
+  allow_writes : Bool
+  progressive : Bool
+  hosted_token_env : String?
+  server_url : String?
+}
+pub fn McpRequest::equal(Self, Self) -> Bool
+pub fn McpRequest::not_equal(Self, Self) -> Bool
+pub fn McpRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum OutputFormat {
   Text
   Jsonl
@@ -497,6 +510,7 @@ pub(all) enum Request {
   Status(InstanceRequest)
   Stop(InstanceRequest)
   Serve(ServeRequest)
+  Mcp(McpRequest)
   Doctor(DoctorRequest)
   AgentProviders(AgentProvidersRequest)
   AgentActions(AgentActionsRequest)
@@ -506,6 +520,9 @@ pub(all) enum Request {
   AgentShow(AgentShowRequest)
   AgentCancel(AgentCancelRequest)
   AgentApply(AgentApplyRequest)
+  ToolList(ToolListRequest)
+  ToolDescribe(ToolDescribeRequest)
+  ToolCall(ToolCallRequest)
 }
 pub fn Request::equal(Self, Self) -> Bool
 pub fn Request::format(Self) -> OutputFormat
@@ -570,6 +587,40 @@ pub(all) struct TokenRequest {
 pub fn TokenRequest::equal(Self, Self) -> Bool
 pub fn TokenRequest::not_equal(Self, Self) -> Bool
 pub fn TokenRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ToolCallRequest {
+  tool : String
+  json_arg : String?
+  stdin : Bool
+  workspace : String?
+  allow_writes : Bool
+  instance : InstanceRequest
+}
+pub fn ToolCallRequest::equal(Self, Self) -> Bool
+pub fn ToolCallRequest::not_equal(Self, Self) -> Bool
+pub fn ToolCallRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ToolDescribeRequest {
+  tool : String
+  schema : @app.ToolSchemaFormat
+  instance : InstanceRequest
+}
+pub fn ToolDescribeRequest::equal(Self, Self) -> Bool
+pub fn ToolDescribeRequest::not_equal(Self, Self) -> Bool
+pub fn ToolDescribeRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ToolListRequest {
+  tag : String?
+  namespace_filter : String?
+  allow_writes : Bool
+  instance : InstanceRequest
+}
+pub fn ToolListRequest::equal(Self, Self) -> Bool
+pub fn ToolListRequest::not_equal(Self, Self) -> Bool
+pub fn ToolListRequest::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ValidateRequest {

@@ -25,6 +25,19 @@ pub fn codex_provider_descriptor() -> @core.ProviderDescriptor {
 }
 
 ///|
+/// Formats the combined system-context + prompt text passed to Codex either
+/// positionally or over stdin (`-`).
+pub fn format_codex_prompt(request : @core.TurnRequest) -> String {
+  let raw_prompt = request.context().prompt().as_string()
+  let sys_ctx = request.context().system_context()
+  if sys_ctx.trim().is_empty() {
+    raw_prompt
+  } else {
+    "\{sys_ctx}\n\n\{raw_prompt}"
+  }
+}
+
+///|
 /// Builds fail-closed streaming arguments for `codex exec`, placing all exec
 /// flags (`-s`, `-C`, `--skip-git-repo-check`, `--ignore-rules`, `--json`, and
 /// initial `--worktree`) before any `resume <handle>` subcommand and separating
@@ -51,8 +64,13 @@ pub fn build_args(
   }
   let args : Array[String] = [
     "exec", "-s", sandbox, "-C", effective_cwd, "--skip-git-repo-check", "--ignore-rules",
-    "--json",
   ]
+  if request.isolate_ambient_mcp() {
+    args.push("--ignore-user-config")
+    args.push("--disable")
+    args.push("apps")
+  }
+  args.push("--json")
   if pass_worktree {
     args.push("--worktree")
   }
@@ -77,15 +95,12 @@ pub fn build_args(
     }
     None => ()
   }
-  let raw_prompt = request.context().prompt().as_string()
-  let sys_ctx = request.context().system_context()
-  let prompt = if sys_ctx.trim().is_empty() {
-    raw_prompt
+  if request.stdin_prompt() {
+    args.push("-")
   } else {
-    "\{sys_ctx}\n\n\{raw_prompt}"
+    args.push("--")
+    args.push(format_codex_prompt(request))
   }
-  args.push("--")
-  args.push(prompt)
   ReadOnlyArray::from_array(args)
 }
 
