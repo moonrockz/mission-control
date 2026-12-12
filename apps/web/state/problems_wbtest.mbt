@@ -2389,3 +2389,150 @@ test "NAV-1: persisted open Problems drawer loads products on workspace load" {
   assert_eq(view.model.products_load(w1.id), Loading)
   assert_true(view.waiting().contains("app:list_products"))
 }
+
+///|
+test "NAV-3: activating a bundle-layer PolicyFile problem switches scope to Bundle and selects its rule on scoped RulePlanRead" {
+  let (view, ws) = example_view()
+  let design_src = src("urn:mc:src:design")
+  let bundle_scope : @app.WireRuleScope = Bundle(source=design_src)
+  let bundle_policy_path = "rules/team-design.yaml"
+  let bundle_prob = problem(
+    Error,
+    Rule(rule="team-design-check"),
+    PolicyFile(path=bundle_policy_path),
+    "Bad bundle rule.",
+  )
+  let reply = @app.WorkspaceProblems::of_all(workspace=ws, problems=[
+    bundle_prob,
+  ])
+  view.send(ProblemsLoaded(ws, view.model.problems.generation_of(ws), reply))
+  view.send(ActionChosen(ToggleProblems(true)))
+  view.send(ProblemActivated(key_of(bundle_prob)))
+  assert_eq(view.model.rule_plans.scope, PolicyRoot)
+
+  // Root plan lists the bundle-layer policy in `policies`, but does not contain its rules.
+  let bundle_policy : @app.WirePolicy = {
+    key: "bundle:design:rules/team-design.yaml",
+    name: "rules/team-design.yaml",
+    kind: RulePack,
+    layer: BundleLayer(label="design"),
+    declared_rule_count: 1,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: false,
+    replaces_scoring: [],
+    in_root_plan: false,
+    in_bundle_plans: [design_src],
+    file: None,
+  }
+  let root_plan = sample_plan(scope=PolicyRoot, policies=[bundle_policy], rules=[])
+  let root_gen = view.model.rule_plans.generation_of({
+    workspace: ws,
+    scope: PolicyRoot,
+  })
+  view.app.calls.clear()
+  view.send(RulePlanRead(ws, PolicyRoot, root_gen, Plan(root_plan)))
+
+  // Scope switches to the bundle scope, retains pending_target on that scope, and requests its plan.
+  assert_eq(view.model.rule_plans.scope, bundle_scope)
+  assert_eq(
+    view.model.rule_plans.policy,
+    Policy(try! PolicyKey("bundle:design:rules/team-design.yaml")),
+  )
+  assert_eq(
+    view.model.rule_plans.pending_target,
+    Some({
+      key: { workspace: ws, scope: bundle_scope, },
+      target: PolicyAndRule(path=bundle_policy_path, name="team-design-check"),
+    }),
+  )
+  assert_true(view.waiting().contains("app:read_rule_plan"))
+
+  // Bundle-scoped reply selects the bundle policy and rule, clearing pending_target.
+  let bundle_rule = sample_rule(
+    name="team-design-check",
+    policy="bundle:design:rules/team-design.yaml",
+    defined_in=BundleLayer(label="design"),
+  )
+  let scoped_plan = sample_plan(scope=bundle_scope, policies=[bundle_policy], rules=[
+    bundle_rule,
+  ])
+  let bundle_gen = view.model.rule_plans.generation_of({
+    workspace: ws,
+    scope: bundle_scope,
+  })
+  view.send(RulePlanRead(ws, bundle_scope, bundle_gen, Plan(scoped_plan)))
+  assert_eq(view.model.rule_plans.pending_target, None)
+  assert_eq(
+    view.model.rule_plans.policy,
+    Policy(try! PolicyKey("bundle:design:rules/team-design.yaml")),
+  )
+  assert_eq(view.model.rule_plans.selected_rule, Some(sel_of_rule(bundle_rule)))
+}
+
+///|
+test "NAV-2: cold-load ConfigFilesLoaded rechecks configuration subject agreement and reverts mismatched editor" {
+  let default_ui : @app.WorkspaceUiConfig = {
+    nav_panel: LeftNav,
+    panels: @app.PanelDockConfig::default(),
+    dictionary: @app.DictionaryDisplayConfig::default(),
+    source_kind: Default,
+    source_origin: None,
+    dictionary_source_kind: Default,
+    dictionary_source_origin: None,
+    scopes: [],
+    problems: [],
+  }
+  let toml_entry : @app.ConfigFileEntry = {
+    scope: Project,
+    path: Some("/code/research/mission-control.toml"),
+    format: Toml,
+    exists: true,
+    content: "[kb]\n",
+    writable: true,
+    active_in_loader: true,
+    parse_error: None,
+  }
+  // 1. Mismatch on cold load reverts ConfigEditorSurface and clears focused_config_line.
+  let (v1, _) = example_view()
+  assert_false(v1.model.config_files is Ready(_))
+  let mismatched = problem(
+    Error,
+    Configuration,
+    Configuration(path=".mission-control/config.yaml"),
+    "Invalid YAML.",
+    line=4,
+  )
+  v1.send(ProblemActivated(key_of(mismatched)))
+  assert_eq(v1.model.main_surface, ConfigEditorSurface(Project))
+  assert_true(v1.model.focused_config_line() is Some(_))
+  v1.send(
+    ConfigFilesLoaded(v1.model.active_workspace_ref(), {
+      entries: [toml_entry],
+      effective_ui: default_ui,
+    }),
+  )
+  assert_eq(v1.model.main_surface, PerspectiveSurface)
+  assert_eq(v1.model.focused_config_line(), None)
+  assert_eq(v1.model.pending_config_problem, None)
+
+  // 2. Match on cold load keeps ConfigEditorSurface open and preserves focused_config_line.
+  let (v2, _) = example_view()
+  let matching = problem(
+    Error,
+    Configuration,
+    Configuration(path="mission-control.toml"),
+    "Invalid TOML.",
+    line=4,
+  )
+  v2.send(ProblemActivated(key_of(matching)))
+  v2.send(
+    ConfigFilesLoaded(v2.model.active_workspace_ref(), {
+      entries: [toml_entry],
+      effective_ui: default_ui,
+    }),
+  )
+  assert_eq(v2.model.main_surface, ConfigEditorSurface(Project))
+  assert_true(v2.model.focused_config_line() is Some(_))
+  assert_eq(v2.model.pending_config_problem, None)
+}

@@ -1380,8 +1380,13 @@ fn Model::open_product_for_problem(
 fn Model::open_config_editor_for_problem(
   self : Model,
   scope : @app.ConfigFileScope,
+  subject : @app.WireFindingSubject,
   line : Int32?,
 ) -> (Model, Array[Effect]) {
+  let pending_config_problem : PendingConfigProblem? = match subject {
+    Configuration(path~) => Some({ scope, path, })
+    _ => None
+  }
   let (opened, effects) = self.do_action(OpenConfigEditor(scope))
   match line {
     Some(n) => {
@@ -1395,6 +1400,7 @@ fn Model::open_config_editor_for_problem(
             line: line_index,
             request_id: req_id,
           }),
+          pending_config_problem,
           next_config_line_request: req_id,
           rule_plans: { ..opened.rule_plans, pending_target: None, },
         },
@@ -1406,6 +1412,7 @@ fn Model::open_config_editor_for_problem(
         {
           ..opened,
           focused_config_line: None,
+          pending_config_problem,
           rule_plans: { ..opened.rule_plans, pending_target: None, },
         },
         effects,
@@ -1440,12 +1447,10 @@ fn Model::open_rules_view_for_problem(
   }
   match opened.rule_plans.load_of(key) {
     Some(RulePlanReady(plan)) => {
-      let (rp, target_effects) = apply_rules_problem_target(
-        opened.rule_plans,
-        plan,
-        t,
+      let (targeted, target_effects) = opened.apply_or_switch_rules_target(
+        ws_ref, plan, t,
       )
-      ({ ..opened, rule_plans: rp, }, [..effects, ..target_effects])
+      (targeted, [..effects, ..target_effects])
     }
     _ =>
       (
@@ -1471,7 +1476,11 @@ fn Model::open_problem(
 ) -> (Model, Array[Effect]) {
   let dest = self.problem_destination(problem)
   if dest is ConfigEditorTarget(scope~) {
-    return self.open_config_editor_for_problem(scope, problem.line)
+    return self.open_config_editor_for_problem(
+      scope,
+      problem.subject,
+      problem.line,
+    )
   }
   let (opened, effects) : (Model, Array[Effect]) = match dest {
     ChangeDocument(item_id~, doc_index~) =>
@@ -1496,6 +1505,7 @@ fn Model::open_problem(
     main_surface: PerspectiveSurface,
     settings: Closed,
     focused_config_line: None,
+    pending_config_problem: None,
     rule_plans: next_rule_plans,
   }
   guard problem.line is Some(line) &&

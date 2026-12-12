@@ -355,6 +355,21 @@ pub extend FocusedConfigLine with Eq::{equal, not_equal}
 pub extend FocusedConfigLine with @debug.Debug::{to_repr}
 
 ///|
+/// Pending configuration problem subject awaiting `ConfigFilesLoaded` to
+/// confirm that `scope` resolves to the exact file named by `path` (design NAV-2).
+#derive(Eq, Debug)
+pub(all) struct PendingConfigProblem {
+  scope : @app.ConfigFileScope
+  path : String
+}
+
+///|
+pub extend PendingConfigProblem with Eq::{equal, not_equal}
+
+///|
+pub extend PendingConfigProblem with @debug.Debug::{to_repr}
+
+///|
 /// Inline save feedback state for the Settings Config Editor.
 #derive(Eq, Debug)
 pub(all) enum ConfigFileSaveState {
@@ -662,6 +677,9 @@ pub struct Model {
   /// Pending line jump for the config editor triggered from `Problems`
   /// navigation (design NAV-2).
   focused_config_line : FocusedConfigLine?
+  /// Pending configuration problem file path to recheck once `ConfigFilesLoaded`
+  /// resolves the actual target file for its scope (design NAV-2).
+  pending_config_problem : PendingConfigProblem?
   /// Monotonic counter for `focused_config_line` requests.
   next_config_line_request : Int32
   /// Full-page Settings overlay state.
@@ -868,6 +886,7 @@ pub fn Model::Model(
     config_editor_version: 0,
     config_file_save: ConfigFileSaveIdle,
     focused_config_line: None,
+    pending_config_problem: None,
     next_config_line_request: 0,
     settings: Closed,
     history: NavHistory(initial_target),
@@ -3047,6 +3066,7 @@ fn Model::reset_workspace_config_state(self : Model) -> Model {
     config_file_save: ConfigFileSaveIdle,
     config_editor_version: self.config_editor_version + 1,
     focused_config_line: None,
+    pending_config_problem: None,
     rule_plans: { ..self.rule_plans, pending_target: None, },
     agents: self.agents.clear_workspace_scoped_composer(),
   }
@@ -3721,6 +3741,7 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
         config_editor_version: self.config_editor_version + 1,
         config_file_save: ConfigFileSaveIdle,
         focused_config_line: None,
+        pending_config_problem: None,
         diagram_overlay: None,
         sidebar_hover: None,
         live_inspector: LiveInspectorClosed,
@@ -6963,24 +6984,49 @@ fn step_alone(
         ConfigEditorSurface(_) => ConfigEditorSurface(next_scope)
         PerspectiveSurface => PerspectiveSurface
       }
-      (
-        {
-          ..model,
-          config_files: Ready(files),
-          config_editor_scope: next_scope,
-          main_surface: next_surface,
-          config_editor_version: model.config_editor_version + 1,
-          nav_panel_placement: files.effective_ui.nav_panel,
-          panel_docks: files.effective_ui.panels,
-          dictionary_display: files.effective_ui.dictionary,
-          ui_config: Ready(files.effective_ui),
-        },
-        [],
-      )
+      let loaded : Model = {
+        ..model,
+        config_files: Ready(files),
+        config_editor_scope: next_scope,
+        main_surface: next_surface,
+        config_editor_version: model.config_editor_version + 1,
+        pending_config_problem: None,
+        nav_panel_placement: files.effective_ui.nav_panel,
+        panel_docks: files.effective_ui.panels,
+        dictionary_display: files.effective_ui.dictionary,
+        ui_config: Ready(files.effective_ui),
+      }
+      let verified : Model = match model.pending_config_problem {
+        Some(pending) if !loaded.config_scope_matches_subject(
+            pending.scope,
+            Configuration(path=pending.path),
+          ) => {
+          let has_draft = loaded.config_editor_drafts
+            .iter()
+            .any(pair => pair.0 == pending.scope)
+          let reverted_surface = if loaded.main_surface ==
+            ConfigEditorSurface(pending.scope) &&
+            !has_draft {
+            MainCanvasSurface::PerspectiveSurface
+          } else {
+            loaded.main_surface
+          }
+          {
+            ..loaded,
+            main_surface: reverted_surface,
+            focused_config_line: None,
+          }
+        }
+        _ => loaded
+      }
+      (verified, [])
     }
     ConfigFilesFailed(req_ws, reason) => {
       guard req_ws == model.active_workspace_ref() else { return (model, []) }
-      ({ ..model, config_files: Failed(reason), }, [])
+      (
+        { ..model, config_files: Failed(reason), pending_config_problem: None, },
+        [],
+      )
     }
     ConfigFileSaved(req_ws, scope, submitted_content, files) => {
       guard req_ws == model.active_workspace_ref() else { return (model, []) }
@@ -7034,6 +7080,7 @@ fn step_alone(
           config_editor_version: model.config_editor_version + 1,
           config_file_save: next_save,
           focused_config_line: None,
+          pending_config_problem: None,
         },
         [],
       )
@@ -7050,6 +7097,7 @@ fn step_alone(
           ..model.with_config_draft(model.config_editor_scope, text),
           config_file_save: next_save,
           focused_config_line: None,
+          pending_config_problem: None,
         },
         [],
       )

@@ -2089,6 +2089,7 @@ pub struct Model {
   config_editor_version : Int32
   config_file_save : ConfigFileSaveState
   focused_config_line : FocusedConfigLine?
+  pending_config_problem : PendingConfigProblem?
   next_config_line_request : Int32
   settings : SettingsSurface
   history : NavHistory
@@ -2748,6 +2749,15 @@ pub fn ParkedFolder::of_stored(String) -> Self
 pub fn ParkedFolder::other(Self) -> Self
 pub fn ParkedFolder::stored(Self) -> String
 pub fn ParkedFolder::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PendingConfigProblem {
+  scope : @app.ConfigFileScope
+  path : String
+}
+pub fn PendingConfigProblem::equal(Self, Self) -> Bool
+pub fn PendingConfigProblem::not_equal(Self, Self) -> Bool
+pub fn PendingConfigProblem::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct PendingRulesTarget {
