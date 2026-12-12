@@ -1,6 +1,6 @@
 name = "mission-control-monorepo"
 
-version = "0.15.0"
+version = "0.16.0"
 
 description = "Mission Control for the MoonBit ecosystem: workspace root"
 
