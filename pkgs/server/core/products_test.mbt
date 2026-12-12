@@ -667,10 +667,16 @@ test "active_descendants_of traverses nested suites transitively and terminates 
 test "requirements_draft_to_paths preserves cross-bundle links and refuses workspace escapes" {
   let ok = @core.requirements_draft_to_paths("kb/a", "/product.md", [
     LinkExisting(bundle_label=Some("kb/b"), path="/req.md"),
+    LinkExisting(bundle_label=Some("kb/b"), path="requirements/v1.md"),
     LinkExisting(bundle_label=Some("kb/a"), path="/requirements/local.md"),
     LinkExisting(bundle_label=None, path="../c/spec.md"),
   ])
-  assert_eq(ok, Ok(["../b/req.md", "/requirements/local.md", "../c/spec.md"]))
+  assert_eq(
+    ok,
+    Ok([
+      "../b/req.md", "../b/requirements/v1.md", "/requirements/local.md", "../c/spec.md",
+    ]),
+  )
 
   let escaped = @core.requirements_draft_to_paths("kb/a", "/product.md", [
     LinkExisting(bundle_label=None, path="../../../etc/passwd.md"),

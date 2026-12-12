@@ -739,6 +739,51 @@ fn resolve_workspace_relative_requirement_ref(
 }
 
 ///|
+fn resolve_bundle_root_file_ref(
+  bundle_label : String,
+  raw_ref : String,
+) -> Result[(String, AuthoringRelPath), String] {
+  let trimmed = raw_ref.trim().to_owned()
+  if trimmed.is_empty() {
+    return Err("Referenced file path cannot be empty.")
+  }
+  if trimmed.contains("\\") {
+    return Err(
+      "Refused path '\{raw_ref}': backslashes are not allowed in OKF path references.",
+    )
+  }
+  let stripped = if trimmed.has_prefix("/") {
+    trimmed[1:].to_owned()
+  } else {
+    trimmed
+  }
+  let dir_parts : Array[String] = []
+  for seg in stripped.split("/") {
+    if seg.is_empty() || seg == "." {
+      continue
+    } else if seg == ".." {
+      if dir_parts.is_empty() {
+        return Err(
+          "Referenced path '\{raw_ref}' escapes the target OKF bundle.",
+        )
+      }
+      ignore(dir_parts.pop())
+    } else {
+      dir_parts.push(seg.to_owned())
+    }
+  }
+  let norm_doc = match normalize_product_bundle_doc_path(dir_parts.join("/")) {
+    Ok(v) => v
+    Err(msg) => return Err(msg)
+  }
+  let ws_rel = match join_bundle_and_doc_rel(bundle_label, norm_doc) {
+    Ok(v) => v
+    Err(msg) => return Err(msg)
+  }
+  Ok((norm_doc, ws_rel))
+}
+
+///|
 /// Maps a list of `@app.RequirementDraft` entries to normalized portable
 /// bundle-relative (or cross-bundle workspace-confined relative) paths.
 pub fn requirements_draft_to_paths(
@@ -758,7 +803,7 @@ pub fn requirements_draft_to_paths(
           }
         } else {
           let norm_target_doc = match
-            resolve_bundle_file_ref(target_bundle, "/index.md", path) {
+            resolve_bundle_root_file_ref(target_bundle, path) {
             Ok((d, _)) => d
             Err(msg) => return Err(msg)
           }

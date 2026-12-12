@@ -578,4 +578,20 @@ test "remove_section removes inline sections while preserving neighbors, CRLF, a
   let r_fenced = @edit.remove_section(fenced, charter, h2)
   assert_eq(r_fenced.changed, false)
   assert_eq(r_fenced.text, fenced)
+
+  // Setext level-2 heading following ## Charter stops section removal cleanly.
+  let setext_neighbor = "---\ntype: Product\ntitle: Billing\n---\n\n# Billing\n\n## Charter\n\nOwns invoicing.\n\nArchitecture\n------------\n\nEvent-driven.\n"
+  let r_setext = @edit.remove_section(setext_neighbor, charter, h2)
+  assert_eq(r_setext.changed, true)
+  assert_eq(
+    r_setext.text,
+    "---\ntype: Product\ntitle: Billing\n---\n\n# Billing\n\nArchitecture\n------------\n\nEvent-driven.\n",
+  )
+
+  // Upserting ## Charter also stops before a neighboring Setext heading.
+  let u_setext = @edit.upsert_section(setext_neighbor, charter, h2, "Updated.")
+  assert_eq(
+    u_setext.text,
+    "---\ntype: Product\ntitle: Billing\n---\n\n# Billing\n\n## Charter\n\nUpdated.\n\nArchitecture\n------------\n\nEvent-driven.\n",
+  )
 }

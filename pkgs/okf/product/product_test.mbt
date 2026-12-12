@@ -518,4 +518,13 @@ test "patch_product_document with Clear charter removes inline ## Charter and pr
   assert_true(@product.extract_inline_charter(doc) is None)
   let resolved = @product.resolve_charter(knowledge, bundle, doc)
   assert_true(resolved is Missing)
+
+  // Clearing ## Charter preserves a neighboring Setext-headed section byte-identically.
+  let setext_src = "---\ntype: Product\ntitle: Billing\n---\n\n# Billing\n\n## Charter\n\nOwns invoicing.\n\nArchitecture\n------------\n\nEvent-driven.\n"
+  let setext_res = @product.patch_product_document(setext_src, patch)
+  assert_true(setext_res.changed)
+  assert_eq(
+    setext_res.text,
+    "---\ntype: Product\ntitle: Billing\n---\n\n# Billing\n\nArchitecture\n------------\n\nEvent-driven.\n",
+  )
 }
