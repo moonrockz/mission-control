@@ -102,7 +102,7 @@ pub fn dictionary_graph_is_writable(@app.WorkspaceDictionary?, String?) -> Bool
 
 pub fn doc_content(ReviewDocId, WorkflowItem) -> DocContent
 
-pub fn editable_rule_pack_path(@app.WirePolicy, kb? : @app.WorkspaceKnowledge?) -> String?
+pub fn editable_rule_pack_path(@app.WirePolicy, plan? : @app.WorkspaceRulePlan?, kb? : @app.WorkspaceKnowledge?) -> String?
 
 pub fn finds(String, String, Array[String]) -> Bool
 

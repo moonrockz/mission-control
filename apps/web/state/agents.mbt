@@ -1714,17 +1714,22 @@ pub fn Model::editable_rule_pack_options(
   let collect_plan = (plan : @app.WorkspaceRulePlan) => {
     for policy in plan.policies {
       match
-        editable_rule_pack_path(policy, kb=kb_opt).bind(p => {
+        editable_rule_pack_path(policy, plan=Some(plan), kb=kb_opt).bind(p => {
           Some(RulePackTargetPath(p)) catch {
             _ => None
           }
         }) {
         Some(path) if !seen.contains(path.as_str()) => {
           seen.push(path.as_str())
-          let label = if policy.name == path.as_str() {
-            path.as_str()
-          } else {
-            "\{policy.name} (\{path.as_str()})"
+          let label = match policy.layer {
+            BundleLayer(label=bundle_label) =>
+              "\{path.as_str()} (\{bundle_label})"
+            PolicyRoot =>
+              if policy.name == path.as_str() {
+                path.as_str()
+              } else {
+                "\{policy.name} (\{path.as_str()})"
+              }
           }
           options.push({ path, label, })
         }
@@ -1807,46 +1812,106 @@ pub fn Model::composer_target_validation_error(self : Model) -> String? {
 }
 
 ///|
+fn normalize_bundle_folder_prefix(location : String) -> String {
+  let mut trimmed = location.trim().to_owned().replace_all(old="\\", new="/")
+  while trimmed.has_prefix("./") {
+    trimmed = trimmed[2:].to_owned()
+  }
+  trimmed = trimmed.trim_end(chars="/").to_owned()
+  if trimmed == "." {
+    ""
+  } else {
+    trimmed
+  }
+}
+
+///|
+fn resolve_bundle_layer_folder(
+  policy : @app.WirePolicy,
+  label : String,
+  plan : @app.WorkspaceRulePlan?,
+  kb : @app.WorkspaceKnowledge?,
+) -> String? {
+  let matching_kb_bundle : @app.WireKnowledgeBundle? = match kb {
+    Some(knowledge) =>
+      if !policy.in_bundle_plans.is_empty() {
+        knowledge.bundles
+        .iter()
+        .find_first(b => policy.in_bundle_plans.contains(b.source.id))
+      } else {
+        knowledge.bundles
+        .iter()
+        .find_first(b => b.source.name.to_string() == label || b.title == label)
+      }
+    None => None
+  }
+  match matching_kb_bundle {
+    Some(bundle) if !(bundle.source.container is Workspace &&
+      bundle.source.access is ReadWrite) => return None
+    _ => ()
+  }
+  match plan {
+    Some(rule_plan) => {
+      let matching_plan_bundle = if !policy.in_bundle_plans.is_empty() {
+        rule_plan.bundles
+        .iter()
+        .find_first(b => policy.in_bundle_plans.contains(b.source))
+      } else {
+        rule_plan.bundles.iter().find_first(b => b.label == label)
+      }
+      if matching_plan_bundle is Some(bundle) {
+        return Some(normalize_bundle_folder_prefix(bundle.location))
+      }
+    }
+    None => ()
+  }
+  match matching_kb_bundle {
+    Some(bundle) =>
+      match bundle.source.location {
+        Root => Some("")
+        Subpath(folder) =>
+          Some(normalize_bundle_folder_prefix(folder.to_string()))
+      }
+    None => None
+  }
+}
+
+///|
 /// Resolves the normalized editable workspace-relative path of a `WirePolicy`
 /// when it is an editable workspace rule pack or standalone Rego policy,
 /// returning `None` for built-in rule sets, gates, profiles, mounted/read-only
-/// bundle layers, and entries without a valid rule file path.
+/// bundle layers, unresolved bundle layers, and entries without a valid rule
+/// file path. Bundle-layer paths are resolved relative to their bundle's
+/// workspace location (`plan.bundles` or `kb.bundles`).
 pub fn editable_rule_pack_path(
   policy : @app.WirePolicy,
+  plan~ : @app.WorkspaceRulePlan? = None,
   kb~ : @app.WorkspaceKnowledge? = None,
 ) -> String? {
   guard policy.kind is (RulePack | RegoPolicy) else { return None }
-  match (policy.layer, kb) {
-    (BundleLayer(label~), Some(knowledge)) => {
-      let matching_bundle = knowledge.bundles
-        .iter()
-        .find_first(b => {
-          policy.in_bundle_plans.contains(b.source.id) ||
-          b.source.name.to_string() == label ||
-          b.title == label
-        })
-      match matching_bundle {
-        Some(bundle) if !(bundle.source.container is Workspace &&
-          bundle.source.access is ReadWrite) => return None
-        _ => ()
-      }
-    }
-    _ => ()
+  let bundle_prefix : String? = match policy.layer {
+    PolicyRoot => Some("")
+    BundleLayer(label~) => resolve_bundle_layer_folder(policy, label, plan, kb)
   }
-  let parse_str = (raw : String) => {
-    Some(RulePackTargetPath(raw).as_str()) catch {
-      _ => None
-    }
-  }
-  match policy.files.bind(files => files.get(0)) {
-    Some(path) => parse_str(path)
+  guard bundle_prefix is Some(prefix) else { return None }
+  let raw_opt = match policy.files.bind(files => files.get(0)) {
+    Some(path) => Some(path)
     None =>
       match policy.file {
-        Some(TooLarge(path~, ..)) | Some(Unreadable(path~, ..)) =>
-          parse_str(path)
-        Some(Read(..)) => parse_str(policy.name)
+        Some(TooLarge(path~, ..)) | Some(Unreadable(path~, ..)) => Some(path)
+        Some(Read(..)) => Some(policy.name)
         _ => None
       }
+  }
+  guard raw_opt is Some(raw) else { return None }
+  let rel = RulePackTargetPath(raw) catch { _ => return None }
+  let full_raw = if prefix.is_empty() {
+    rel.as_str()
+  } else {
+    "\{prefix}/\{rel.as_str()}"
+  }
+  Some(RulePackTargetPath(full_raw).as_str()) catch {
+    _ => None
   }
 }
 
@@ -1946,14 +2011,19 @@ pub fn Model::active_contextual_enlist_target(
           match
             self
             .known_rule_plan()
-            .bind(plan => selected_policy_entry(plan, self.rule_plans.policy)) {
-            Some(policy) =>
-              match editable_rule_pack_path(policy, kb=kb_opt) {
+            .bind(plan => {
+              selected_policy_entry(plan, self.rule_plans.policy).map(policy => {
+                (plan, policy)
+              })
+            }) {
+            Some((plan, policy)) =>
+              match
+                editable_rule_pack_path(policy, plan=Some(plan), kb=kb_opt) {
                 Some(pack_path) =>
                   (
                     AuthorRegoRule,
                     Some(RulePackTarget(workspace_id=ws_id, pack_path~)),
-                    Some(policy.name),
+                    Some(pack_path),
                   )
                 None =>
                   (General, Some(WorkspaceTarget(workspace_id=ws_id)), None)

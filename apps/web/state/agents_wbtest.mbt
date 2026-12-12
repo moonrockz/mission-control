@@ -1240,3 +1240,267 @@ test "NewRulePackWithAgent opens composer in AuthorRegoRule mode and normalizes 
     ),
   )
 }
+
+///|
+test "editable_rule_pack_path and editable_rule_pack_options resolve nested bundle paths without collapsing identically named packs" {
+  let (m0, _, ws_id) = agent_test_model()
+  let ws_str = ws_id.to_string()
+  let guide_src = @app.SourceId("urn:mc:src:kb-guide")
+  let billing_src = @app.SourceId("urn:mc:src:kb-billing")
+  let root_bundle_src = @app.SourceId("urn:mc:src:kb-root")
+  let readonly_src = @app.SourceId("urn:mc:src:kb-readonly")
+  let unknown_src = @app.SourceId("urn:mc:src:kb-unknown")
+  let ok_file : @app.WirePolicyFile = Read(
+    check=Passed,
+    tests=NoTests,
+    digest="fnv1a64:11223344",
+  )
+  let root_checks : @app.WirePolicy = {
+    key: "root:pack:rules/checks.yaml",
+    name: "rules/checks.yaml",
+    kind: RulePack,
+    layer: PolicyRoot,
+    declared_rule_count: 1,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: true,
+    replaces_scoring: [],
+    in_root_plan: true,
+    in_bundle_plans: [],
+    file: Some(ok_file),
+  }
+  let guide_checks : @app.WirePolicy = {
+    key: "bundle:guide:pack:rules/checks.yaml",
+    name: "./rules/checks.yaml",
+    kind: RulePack,
+    layer: BundleLayer(label="guide"),
+    declared_rule_count: 2,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: false,
+    replaces_scoring: [],
+    in_root_plan: false,
+    in_bundle_plans: [guide_src],
+    file: Some(ok_file),
+  }
+  let billing_checks : @app.WirePolicy = {
+    key: "bundle:billing:pack:rules/checks.yaml",
+    name: "rules/checks.yaml",
+    kind: RulePack,
+    layer: BundleLayer(label="guide"),
+    declared_rule_count: 1,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: false,
+    replaces_scoring: [],
+    in_root_plan: false,
+    in_bundle_plans: [billing_src],
+    file: Some(ok_file),
+  }
+  let root_bundle_rego : @app.WirePolicy = {
+    key: "bundle:root:rego:rules/root-guard.rego",
+    name: "rules/root-guard.rego",
+    kind: RegoPolicy,
+    layer: BundleLayer(label="root"),
+    declared_rule_count: 1,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: false,
+    replaces_scoring: [],
+    in_root_plan: false,
+    in_bundle_plans: [root_bundle_src],
+    file: Some(ok_file),
+  }
+  let readonly_checks : @app.WirePolicy = {
+    key: "bundle:readonly:pack:rules/checks.yaml",
+    name: "rules/checks.yaml",
+    kind: RulePack,
+    layer: BundleLayer(label="readonly-bundle"),
+    declared_rule_count: 1,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: false,
+    replaces_scoring: [],
+    in_root_plan: false,
+    in_bundle_plans: [readonly_src],
+    file: Some(ok_file),
+  }
+  let unresolved_bundle_pack : @app.WirePolicy = {
+    key: "bundle:unknown:pack:rules/checks.yaml",
+    name: "rules/checks.yaml",
+    kind: RulePack,
+    layer: BundleLayer(label="missing"),
+    declared_rule_count: 1,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: false,
+    replaces_scoring: [],
+    in_root_plan: false,
+    in_bundle_plans: [unknown_src],
+    file: Some(ok_file),
+  }
+  let plan : @app.WorkspaceRulePlan = {
+    scope: PolicyRoot,
+    bundles: [
+      {
+        source: guide_src,
+        location: "kb/guide",
+        label: "guide",
+        has_layer: true,
+      },
+      {
+        source: billing_src,
+        location: "kb/billing",
+        label: "guide",
+        has_layer: true,
+      },
+      {
+        source: root_bundle_src,
+        location: ".",
+        label: "root",
+        has_layer: true,
+      },
+      {
+        source: readonly_src,
+        location: "kb/readonly",
+        label: "readonly-bundle",
+        has_layer: true,
+      },
+    ],
+    policies: [
+      root_checks, guide_checks, billing_checks, root_bundle_rego, readonly_checks,
+      unresolved_bundle_pack,
+    ],
+    rules: [],
+    gates: { digest: "", gates: [], },
+    problems: [],
+    completeness: Complete,
+  }
+  let kb : @app.WorkspaceKnowledge = {
+    workspace: ws_id,
+    bundles: [
+      {
+        source: {
+          id: guide_src,
+          name: @app.SourceName("guide"),
+          kind: Folder,
+          container: Workspace,
+          location: Subpath(try! @app.TreePath("kb/guide")),
+          path: "kb/guide",
+          access: ReadWrite,
+          status: Available,
+          found_by: [],
+        },
+        title: "Guide",
+        description: "",
+        document_count: 1,
+      },
+      {
+        source: {
+          id: readonly_src,
+          name: @app.SourceName("readonly-bundle"),
+          kind: Folder,
+          container: Workspace,
+          location: Subpath(try! @app.TreePath("kb/readonly")),
+          path: "kb/readonly",
+          access: ReadOnly,
+          status: Available,
+          found_by: [],
+        },
+        title: "Readonly Bundle",
+        description: "",
+        document_count: 1,
+      },
+    ],
+    documents: [],
+    problems: [],
+  }
+  // Direct helper checks: resolves via `plan.bundles` even when `kb` is `None`.
+  assert_eq(
+    editable_rule_pack_path(guide_checks, plan=Some(plan)),
+    Some("kb/guide/rules/checks.yaml"),
+  )
+  // Also resolves via `kb.bundles` when `plan` is `None`.
+  assert_eq(
+    editable_rule_pack_path(guide_checks, kb=Some(kb)),
+    Some("kb/guide/rules/checks.yaml"),
+  )
+  // Two bundles with the same label ("guide") resolve distinctly via SourceId!
+  assert_eq(
+    editable_rule_pack_path(billing_checks, plan=Some(plan), kb=Some(kb)),
+    Some("kb/billing/rules/checks.yaml"),
+  )
+  // Root bundle (`location: "."`) does not prepend a dot or slash.
+  assert_eq(
+    editable_rule_pack_path(root_bundle_rego, plan=Some(plan)),
+    Some("rules/root-guard.rego"),
+  )
+  // Read-only bundle in `kb` is excluded even when listed in `plan.bundles`.
+  assert_eq(
+    editable_rule_pack_path(readonly_checks, plan=Some(plan), kb=Some(kb)),
+    None,
+  )
+  // BundleLayer policy with unknown bundle returns `None` rather than root path.
+  assert_eq(
+    editable_rule_pack_path(
+      unresolved_bundle_pack,
+      plan=Some(plan),
+      kb=Some(kb),
+    ),
+    None,
+  )
+  assert_eq(editable_rule_pack_path(guide_checks), None)
+
+  // Model picker options resolve all writable packs distinctly and preserve order.
+  let (m1, _) = step(m0, KnowledgeListed(ws_id, kb))
+  let (m2, _) = step(m1, RulePlanRead(ws_id, PolicyRoot, 0, Plan(plan)))
+  let paths = m2
+    .editable_rule_pack_options()
+    .iter()
+    .map(opt => opt.path.as_str())
+    .collect()
+  assert_eq(paths, [
+    "rules/checks.yaml", "kb/guide/rules/checks.yaml", "kb/billing/rules/checks.yaml",
+    "rules/root-guard.rego",
+  ])
+
+  // Selecting the nested bundle pack in the composer binds workspace-relative path.
+  let (m3, _) = step(m2, ActionChosen(EnlistAgent))
+  let (m4, _) = step(m3, AgentComposerActionSelected(AuthorRegoRule))
+  let (m5, _) = step(
+    m4,
+    AgentComposerRuleTargetChoiceSelected(
+      ExistingRulePack(try! RulePackTargetPath("kb/guide/rules/checks.yaml")),
+    ),
+  )
+  assert_eq(
+    m5.agents.composer.target,
+    Some(
+      RulePackTarget(
+        workspace_id=ws_str,
+        pack_path="kb/guide/rules/checks.yaml",
+      ),
+    ),
+  )
+
+  // Contextual enlist on the selected nested bundle rule pack also targets `kb/guide/rules/checks.yaml`.
+  let (m6, _) = step(m2, ActionChosen(SetPerspective(Knowledge)))
+  let (m7, _) = step(m6, ActionChosen(SetKnowledgeView(Rules)))
+  let (m8, _) = step(
+    m7,
+    RulesPolicyChosen(
+      Policy(try! PolicyKey("bundle:guide:pack:rules/checks.yaml")),
+    ),
+  )
+  let (ctx_act, ctx_target, _) = m8.active_contextual_enlist_target()
+  assert_eq(ctx_act, AuthorRegoRule)
+  assert_eq(
+    ctx_target,
+    Some(
+      RulePackTarget(
+        workspace_id=ws_str,
+        pack_path="kb/guide/rules/checks.yaml",
+      ),
+    ),
+  )
+}

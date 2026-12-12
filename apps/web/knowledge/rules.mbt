@@ -578,6 +578,7 @@ fn policy_score_note(policy : @app.WirePolicy) -> Array[@html.Html] {
 ///|
 fn rules_enlist_button(
   model : Model,
+  plan : @app.WorkspaceRulePlan,
   policy : @app.WirePolicy?,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
@@ -586,15 +587,15 @@ fn rules_enlist_button(
     (
       model.active_agent_workspace_id(),
       policy.bind(p => {
-        @state.editable_rule_pack_path(p, kb=kb_opt).map(path => (p, path))
+        @state.editable_rule_pack_path(p, plan=Some(plan), kb=kb_opt)
       }),
     ) {
-    (Some(ws_id), Some((p, pack_path))) => {
+    (Some(ws_id), Some(pack_path)) => {
       let trigger_id = "mc-enlist-rule-pack"
       let act = @state.Action::EnlistRulePack(
         workspace_id=ws_id,
         pack_path~,
-        label=p.name,
+        label=pack_path,
         trigger_id=Some(trigger_id),
       )
       let ok = act.enabled(model)
@@ -670,7 +671,7 @@ fn policy_header_view(
           @html.div(class="mc-rules-header-controls", [
             scope_picker_view(plan, current_scope, None, emit),
             rules_new_pack_button(model, emit),
-            rules_enlist_button(model, None, emit),
+            rules_enlist_button(model, plan, None, emit),
             refresh_button_view(emit),
           ]),
         ]),
@@ -692,7 +693,7 @@ fn policy_header_view(
         )
       }
       controls.push(rules_new_pack_button(model, emit))
-      controls.push(rules_enlist_button(model, Some(policy), emit))
+      controls.push(rules_enlist_button(model, plan, Some(policy), emit))
       controls.push(refresh_button_view(emit))
       header_parts.push(
         @html.div(class="mc-rules-header-top", [

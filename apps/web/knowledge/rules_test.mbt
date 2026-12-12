@@ -1182,7 +1182,7 @@ test "RulePlanRefused and RulePlanUndecodable preserve Policies navigation; bund
 ///|
 test "Rules view enables Enlist agent only for editable workspace rule packs and disables built-in, All rules, and gates" {
   let (model0, ws_id) = open_rules_live_model()
-  let (root_plan, design_plan, _, old_src, _) = example_rule_plans()
+  let (root_plan, design_plan, design_src, old_src, _) = example_rule_plans()
   let ws = @state.MockupWorkspace::seed()
   let m_root = @state.step(
       model0,
@@ -1241,4 +1241,28 @@ test "Rules view enables Enlist agent only for editable workspace rule packs and
   )
   assert_false(pack_html.contains("data-enlist-rule-disabled="))
   assert_true(pack_html.contains("data-new-rule-pack=\"true\""))
+
+  // Nested bundle rule pack (`bundle:design:rules/team-design.yaml`) resolves
+  // against the `design` bundle folder (`design/rules/team-design.yaml`).
+  let m_bundle_pack = @state.step(
+      m_root,
+      RulesPolicyChosen(
+        Policy(try! @state.PolicyKey("bundle:design:rules/team-design.yaml")),
+      ),
+    ).0
+  let m_bundle_pack_ready = @state.step(
+      m_bundle_pack,
+      RulePlanRead(ws_id, Bundle(source=design_src), 1, Plan(design_plan)),
+    ).0
+  let bundle_pack_html = @knowledge.view(
+    m_bundle_pack_ready,
+    ws,
+    @cmd.Emit(_ => @cmd.none),
+  ).canvas.render_to_string()
+  assert_true(
+    bundle_pack_html.contains(
+      "data-enlist-rule-pack=\"design/rules/team-design.yaml\"",
+    ),
+  )
+  assert_false(bundle_pack_html.contains("data-enlist-rule-disabled="))
 }
