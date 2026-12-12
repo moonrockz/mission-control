@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Group help forms
-The contracts SHALL recognize `<group> help`, `<group> --help`, `<group> -h`, and `help <group>` for every command group, and `help <command>` for every full command path, returning a typed help target so the CLI prints usage to standard output and exits with 0.
+The contracts SHALL recognize `<group> help`, `<group> --help`, `<group> -h`, and `help <group>` for every noun command group, and `help <command>` for every full command path, returning a typed help target so the CLI prints usage to standard output and exits with 0. IF a help target is unknown, THEN the contracts SHALL raise an unknown command error so the CLI exits with 2.
 
 #### Scenario: Group help subcommand
 - **WHEN** a user runs `mission-control kb help` or `mission-control project help`
@@ -18,8 +18,12 @@ The contracts SHALL recognize `<group> help`, `<group> --help`, `<group> -h`, an
 - **THEN** the CLI prints the usage of `kb rules` to standard output and exits with 0
 
 #### Scenario: Help followed by a command group or full command
-- **WHEN** a user runs `mission-control help kb` or `mission-control help kb validate`
-- **THEN** the CLI prints the usage of `kb` or `kb validate` to standard output and exits with 0
+- **WHEN** a user runs `mission-control help kb`, `mission-control help kb validate`, or `mission-control help desktop`
+- **THEN** the CLI prints the usage of `kb`, `kb validate`, or `desktop` to standard output and exits with 0
+
+#### Scenario: Desktop folder argument stays unchanged
+- **WHEN** a caller parses `desktop help`
+- **THEN** the result is `Desktop(Open)` with folder argument `help`, while `desktop --help` prints desktop usage and exits with 0
 
 #### Scenario: Bare group remains a usage error
 - **WHEN** a user runs `mission-control kb` with no verb and no help flag
