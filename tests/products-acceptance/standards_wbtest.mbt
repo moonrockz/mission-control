@@ -1,4 +1,9 @@
 ///|
+async test "locked vocabulary on the host file system" {
+  run_products_feature("standards.feature")
+}
+
+///|
 async fn install_vocabulary(ws : WorkspaceFixture, version : String) -> Unit {
   let example = @sample.example(version)
   write_text(ws.mount_dir, "selection.json", example.selection)
