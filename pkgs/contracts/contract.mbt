@@ -396,6 +396,78 @@ pub fn Command::parse(
 }
 
 ///|
+/// A resolved explicit CLI help request: top-level usage, a command group, or
+/// one concrete command.
+#derive(Eq, Debug)
+pub(all) enum HelpTarget {
+  TopLevel
+  Group(Noun)
+  CommandHelp(Command)
+}
+
+///|
+pub extend HelpTarget with Eq::{equal, not_equal}
+
+///|
+pub extend HelpTarget with @debug.Debug::{to_repr}
+
+///|
+fn is_help_token(word : String) -> Bool {
+  word == "help" || word == "--help" || word == "-h"
+}
+
+///|
+/// Recognizes explicit CLI help invocations: no arguments, `help`, `--help`,
+/// `-h`, `help <group>`, `help <command>`, `<group> help`, `<group> --help`,
+/// and `<group> -h`. Returns `None` for normal commands and bare groups without
+/// verbs, and raises `UnknownCommand` for unknown help targets such as
+/// `help nope`.
+pub fn Command::parse_help(
+  args : ArrayView[String],
+) -> HelpTarget? raise CommandError {
+  match args {
+    [] | ["help"] | ["--help"] | ["-h"] => Some(TopLevel)
+    ["help", .. rest] => {
+      let parsed = try {
+        let (command, trailing) = Command::parse(rest)
+        Ok((command, trailing))
+      } catch {
+        err => Err(err)
+      }
+      match parsed {
+        Ok((Help, trailing)) if trailing.length() == 0 => Some(TopLevel)
+        Ok((command, trailing)) if trailing.length() == 0 =>
+          Some(CommandHelp(command))
+        Ok(_) => raise UnknownCommand(rest.iter().collect().join(" "))
+        Err(MissingVerb(noun)) =>
+          if rest.iter().collect() == noun.path() {
+            Some(Group(noun))
+          } else {
+            raise UnknownCommand(rest.iter().collect().join(" "))
+          }
+        Err(err) => raise err
+      }
+    }
+    _ => {
+      guard args.length() >= 2 && is_help_token(args[args.length() - 1]) else {
+        return None
+      }
+      let prefix : Array[String] = []
+      for i in 0..<(args.length() - 1) {
+        prefix.push(args[i])
+      }
+      let groups : Array[Noun] = [..nouns, KbRules, KbProfiles]
+      for group in groups {
+        if prefix == group.path() {
+          return Some(Group(group))
+        }
+      }
+      None
+    }
+  }
+}
+
+///|
 /// The words of the command on the command line, such as `["kb", "validate"]`.
 pub fn Command::path(self : Command) -> Array[String] {
   match self {

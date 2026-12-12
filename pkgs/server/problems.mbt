@@ -35,7 +35,7 @@ async fn markdown_paths_outside_bundles(
   loaded : LoadedWorkspaceRulePlans,
 ) -> MarkdownOutsideBundles noraise {
   let limit = loaded.max_bundle_files
-  guard !loaded.all_skip_dirs.contains("") else {
+  guard loaded.has_okf_bundle() && !loaded.all_skip_dirs.contains("") else {
     return { paths: [], truncated: false, limit, }
   }
   let (files, truncated) = read_bundle_markdown_files(

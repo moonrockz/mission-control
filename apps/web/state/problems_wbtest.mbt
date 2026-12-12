@@ -955,7 +955,10 @@ test "Knowledge Base document without a line" {
 ///|
 test "Rule plan problem" {
   let (view, _) = example_view()
-  assert_eq(view.model.problem_destination(plan_problem()), RulesView)
+  assert_eq(
+    view.model.problem_destination(plan_problem()),
+    RulesView(target=Some(PolicyOnly(path="mission-control.toml"))),
+  )
   view.send(ActionChosen(ToggleProblems(true)))
   view.send(ProblemActivated(key_of(plan_problem())))
   assert_eq(view.model.perspective, Knowledge)
@@ -968,7 +971,14 @@ test "Rule plan problem" {
     PolicyFile(path="rules/decisions.rego"),
     "The policy does not parse.",
   )
-  assert_eq(view.model.problem_destination(policy), RulesView)
+  assert_eq(
+    view.model.problem_destination(policy),
+    RulesView(
+      target=Some(
+        PolicyAndRule(path="rules/decisions.rego", name="policy-parse"),
+      ),
+    ),
+  )
 }
 
 ///|
@@ -1067,8 +1077,21 @@ test "Configuration problem" {
     Configuration(path=example_config),
     "The file is not valid TOML.",
   )
-  assert_eq(view.model.problem_destination(broken), NoDestination)
-  // A document that no loaded list has opens nothing.
+  assert_eq(
+    view.model.problem_destination(broken),
+    ConfigEditorTarget(scope=Project),
+  )
+  let user_cfg = problem(
+    Error,
+    Configuration,
+    Other(label="User configuration"),
+    "The user configuration file is not valid TOML.",
+  )
+  assert_eq(
+    view.model.problem_destination(user_cfg),
+    ConfigEditorTarget(scope=User),
+  )
+  // A document that no loaded list has, and an unmapped scan limit, open nothing.
   let stray = doc_warning("notes/todo.md", "stray-markdown")
   assert_eq(view.model.problem_destination(stray), NoDestination)
   let scan = problem(
@@ -1078,12 +1101,17 @@ test "Configuration problem" {
     "The scan stopped at its file limit.",
   )
   assert_eq(view.model.problem_destination(scan), NoDestination)
-  // The row is selected, and the view in the main area does not change.
+  // Activating an unmapped scan-limit row selects it without changing the view.
   let before = view.model
-  view.send(ProblemActivated(key_of(broken)))
+  view.send(ProblemActivated(key_of(scan)))
   assert_eq(view.model.perspective, before.perspective)
-  assert_eq(view.model.plan_view, before.plan_view)
+  assert_eq(view.model.main_surface, before.main_surface)
   assert_eq(view.model.history, before.history)
+  assert_eq(view.model.problems.selected, Some(key_of(scan)))
+  // Activating a resolved configuration problem opens its editor scope.
+  view.send(ProblemActivated(key_of(broken)))
+  assert_eq(view.model.main_surface, ConfigEditorSurface(Project))
+  assert_eq(view.model.config_editor_scope, Project)
   assert_eq(view.model.problems.selected, Some(key_of(broken)))
 }
 
@@ -1957,4 +1985,554 @@ test "CR-8: ProblemsTreePlace rejects negative indices" {
   assert_eq(ProblemsTreePlace::row_at(0, -1), None)
   assert_eq(ProblemsTreePlace::header_at(0), Some(HeaderAt(0)))
   assert_eq(ProblemsTreePlace::row_at(1, 2), Some(RowAt(1, 2)))
+}
+
+///|
+test "NAV-2: config_scope_for_subject maps committed, local, user, and system subjects" {
+  for
+    path in [
+      "mission-control.toml", "mission-control.yaml", "mission-control.yml", ".mission-control/mission-control.toml",
+      ".mission-control/mission-control.yaml", ".mission-control/mission-control.yml",
+      ".mission-control/config.toml", ".mission-control/config.yaml", ".mission-control/config.yml",
+      ".config/mission-control/config.toml", ".config/mission-control/config.yaml",
+      ".config/mission-control/config.yml",
+    ] {
+    assert_eq(
+      config_scope_for_subject(Configuration(path~)),
+      Some(Project),
+      msg=path,
+    )
+  }
+  for
+    path in [
+      "mission-control.local.toml", "mission-control.local.yaml", "mission-control.local.yml",
+      "mission-control.user.toml", ".mission-control/mission-control.local.toml",
+      ".mission-control/config.user.yaml", ".config/mission-control/config.local.toml",
+    ] {
+    assert_eq(
+      config_scope_for_subject(Configuration(path~)),
+      Some(LocalOverride),
+      msg=path,
+    )
+  }
+  assert_eq(
+    config_scope_for_subject(Other(label="User configuration")),
+    Some(User),
+  )
+  assert_eq(
+    config_scope_for_subject(Other(label="System configuration")),
+    Some(Global),
+  )
+  assert_eq(
+    config_scope_for_subject(Other(label="Workspace configuration")),
+    Some(Project),
+  )
+  assert_eq(config_scope_for_subject(Other(label="docs")), None)
+  assert_eq(config_scope_for_subject(Configuration(path="other.toml")), None)
+}
+
+///|
+test "NAV-2: F8 advances past a configuration problem while Problems tab is visible" {
+  let (view, ws) = example_view()
+  let broken_cfg = problem(
+    Error,
+    Configuration,
+    Configuration(path=example_config),
+    "Invalid TOML.",
+  )
+  let spec_warn = ears_problem()
+  let reply = @app.WorkspaceProblems::of_all(workspace=ws, problems=[
+    broken_cfg, spec_warn,
+  ])
+  view.send(ProblemsLoaded(ws, view.model.problems.generation_of(ws), reply))
+  // First F8 opens Problems drawer and lands on the configuration problem in ConfigEditorSurface.
+  guard view.model.shortcut_msg(NextProblem) is Some(msg1) else {
+    fail("expected F8 to work before opening config editor")
+  }
+  view.send(msg1)
+  assert_eq(view.model.main_surface, ConfigEditorSurface(Project))
+  assert_true(view.model.diagnostics.shows_problems())
+  assert_eq(view.model.problems.selected, Some(key_of(broken_cfg)))
+  // Second F8 still works while Problems tab is visible and advances to the spec problem.
+  guard view.model.shortcut_msg(NextProblem) is Some(msg2) else {
+    fail(
+      "expected F8 to advance past a configuration problem while Problems tab is open",
+    )
+  }
+  view.send(msg2)
+  assert_eq(view.model.main_surface, PerspectiveSurface)
+  assert_eq(view.model.perspective, Review)
+  assert_eq(view.model.problems.selected, Some(key_of(spec_warn)))
+}
+
+///|
+test "NAV-2: configuration problem with line sets focused_config_line and clears on edit" {
+  let (view, _) = example_view()
+  let on_line = problem(
+    Error,
+    Configuration,
+    Configuration(path=example_config),
+    "Bad key.",
+    line=7,
+  )
+  view.send(ProblemActivated(key_of(on_line)))
+  assert_eq(view.model.main_surface, ConfigEditorSurface(Project))
+  match view.model.focused_config_line() {
+    Some(target) => {
+      assert_eq(target.scope, Project)
+      assert_eq(target.line, 6)
+      assert_true(target.request_id >= 1)
+    }
+    other =>
+      fail(
+        "expected focused_config_line on line 6, got \{@debug.to_string(other)}",
+      )
+  }
+  view.send(ConfigEditorEdited("# edited\n"))
+  assert_eq(view.model.focused_config_line(), None)
+}
+
+///|
+test "NAV-1: DocumentTextRead replays ScrollToSourceLine when source text arrives after activation" {
+  let (view, ws) = example_view()
+  let ears = ears_problem()
+  view.send(ActionChosen(ToggleProblems(true)))
+  view.take_page() |> ignore
+  view.send(ProblemActivated(key_of(ears)))
+  assert_eq(view.model.perspective, Review)
+  assert_eq(view.model.read_mode, Source)
+  assert_true(view.take_page().contains(ScrollToSourceLine(13)))
+  let key : CommentDocKey = { workspace: ws, path: example_spec, }
+  let doc_text : @app.DocumentText = {
+    text: "line1\nline2\n",
+    fingerprint: "fp-spec",
+  }
+  // Text arriving for a different document must not trigger a scroll replay.
+  let other_key : CommentDocKey = {
+    workspace: ws,
+    path: "openspec/changes/add-status/proposal.md",
+  }
+  view.send(DocumentTextRead(other_key, doc_text))
+  assert_false(view.take_page().contains(ScrollToSourceLine(13)))
+  // Text arriving for the open document in Source mode replays the scroll.
+  view.send(DocumentTextRead(key, doc_text))
+  assert_true(view.take_page().contains(ScrollToSourceLine(13)))
+  // Switching out of Source mode suppresses replay on subsequent text loads.
+  view.send(ReadModeChosen(Structured))
+  view.take_page() |> ignore
+  view.send(DocumentTextRead(key, doc_text))
+  assert_false(view.take_page().contains(ScrollToSourceLine(13)))
+}
+
+///|
+test "NAV-1: opening Problems loads unloaded destination lists while closed ProblemsLoaded does not" {
+  let view = connected_view()
+  let p1 = project(1, "/code/research")
+  let w1 = sample_workspace(1, "main", "/code/research", branch="main")
+  view.send(HashChanged(ProjectRoute(p1.id)))
+  view.reply("open_project", p1)
+  view.reply(
+    "list_workspaces",
+    @app.ProjectWorkspaces::Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
+  )
+  // On the default strip, products is not loaded yet.
+  assert_eq(view.model.products_load(w1.id), Idle)
+  // Clear pending calls and verify ProblemsLoaded while closed does not preload.
+  view.app.calls.clear()
+  let reply = @app.WorkspaceProblems::of_all(workspace=w1.id, problems=[
+    ears_problem(),
+  ])
+  view.send(
+    ProblemsLoaded(w1.id, view.model.problems.generation_of(w1.id), reply),
+  )
+  assert_eq(view.model.products_load(w1.id), Idle)
+  assert_false(view.waiting().contains("app:list_products"))
+  // Opening the Problems tab triggers destination preload for unloaded lists.
+  view.send(ActionChosen(ToggleProblems(true)))
+  assert_eq(view.model.products_load(w1.id), Loading)
+  assert_true(view.waiting().contains("app:list_products"))
+}
+
+///|
+test "NAV-2: Configuration problem returns NoDestination when loaded ConfigFileEntry targets a different file" {
+  let (view, _) = example_view()
+  let default_ui : @app.WorkspaceUiConfig = {
+    nav_panel: LeftNav,
+    panels: @app.PanelDockConfig::default(),
+    dictionary: @app.DictionaryDisplayConfig::default(),
+    source_kind: Default,
+    source_origin: None,
+    dictionary_source_kind: Default,
+    dictionary_source_origin: None,
+    scopes: [],
+    problems: [],
+  }
+  let project_entry : @app.ConfigFileEntry = {
+    scope: Project,
+    path: Some("/code/research/mission-control.toml"),
+    format: Toml,
+    exists: true,
+    content: "",
+    writable: true,
+    active_in_loader: true,
+    parse_error: None,
+  }
+  view.send(
+    ConfigFilesLoaded(view.model.active_workspace_ref(), {
+      entries: [project_entry],
+      effective_ui: default_ui,
+    }),
+  )
+  // Matching filename resolves to ConfigEditorTarget(Project).
+  let matching = problem(
+    Error,
+    Configuration,
+    Configuration(path="mission-control.toml"),
+    "Invalid TOML.",
+  )
+  assert_eq(
+    view.model.problem_destination(matching),
+    ConfigEditorTarget(scope=Project),
+  )
+  // Different committed filename disagrees with the resolved editor target.
+  let mismatched = problem(
+    Error,
+    Configuration,
+    Configuration(path=".mission-control/config.yaml"),
+    "Invalid YAML.",
+  )
+  assert_eq(view.model.problem_destination(mismatched), NoDestination)
+}
+
+///|
+test "NAV-3: declared product document without line opens Products view while with line opens Source" {
+  let (view, ws) = example_view()
+  let prod_path = "/guides/flow.md"
+  let full_path = "docs/guides/flow.md"
+  let report = empty_report(ws, products=[
+    test_product("Flow", "docs", prod_path),
+  ])
+  view.send(ProductsListed(ws, Available(report)))
+  let no_line = doc_warning(full_path, "product-charter")
+  assert_eq(
+    view.model.problem_destination(no_line),
+    ProductItem(selection=SelectedProduct("docs", prod_path)),
+  )
+  view.send(ProblemActivated(key_of(no_line)))
+  assert_eq(view.model.strip, Products)
+  assert_eq(view.model.products_selection, SelectedProduct("docs", prod_path))
+  // With a line, the same document routes to the KB reader in Source mode.
+  let with_line = problem(
+    Warning,
+    Rule(rule="product-charter"),
+    Document(path=full_path),
+    "Missing section.",
+    line=1,
+  )
+  assert_true(
+    view.model.problem_destination(with_line) is KnowledgeDocument(..),
+  )
+  view.send(ProblemActivated(key_of(with_line)))
+  assert_eq(view.model.perspective, Knowledge)
+  assert_eq(view.model.knowledge_view, KnowledgeBase)
+  assert_eq(view.model.kb_read_mode, KbSource)
+}
+
+///|
+test "NAV-3: activating a RulePlan or PolicyFile problem selects matching policy and rule on RulePlanRead" {
+  let (view, ws) = example_view()
+  let policy_path = "rules/decisions.yaml"
+  let rule_prob = problem(
+    Error,
+    Rule(rule="decision-needs-owner"),
+    PolicyFile(path=policy_path),
+    "Bad rule definition.",
+  )
+  let reply = @app.WorkspaceProblems::of_all(workspace=ws, problems=[
+    rule_prob,
+    plan_problem(),
+  ])
+  view.send(ProblemsLoaded(ws, view.model.problems.generation_of(ws), reply))
+  view.send(ActionChosen(ToggleProblems(true)))
+  // Set a restrictive rule filter before activating to ensure target selection widens it.
+  view.send(RulesFilterChosen(InactiveRules))
+  view.send(ProblemActivated(key_of(rule_prob)))
+  assert_eq(view.model.perspective, Knowledge)
+  assert_eq(view.model.knowledge_view, Rules)
+  assert_eq(
+    view.model.rule_plans.pending_target,
+    Some({
+      key: { workspace: ws, scope: PolicyRoot, },
+      target: PolicyAndRule(path=policy_path, name="decision-needs-owner"),
+    }),
+  )
+  let p_dec : @app.WirePolicy = {
+    key: "root:rules/decisions.yaml",
+    name: "./rules/decisions.yaml",
+    kind: RulePack,
+    layer: PolicyRoot,
+    declared_rule_count: 1,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: true,
+    replaces_scoring: [],
+    in_root_plan: true,
+    in_bundle_plans: [],
+    file: None,
+  }
+  let r_owner = sample_rule(
+    name="decision-needs-owner",
+    policy="root:rules/decisions.yaml",
+  )
+  let r_pack_invalid = sample_rule(
+    name="rule-pack-invalid",
+    policy="root:conformance",
+  )
+  let plan = sample_plan(scope=PolicyRoot, policies=[p_dec], rules=[
+    r_owner, r_pack_invalid,
+  ])
+  let gen = view.model.rule_plans.generation_of({
+    workspace: ws,
+    scope: PolicyRoot,
+  })
+  view.send(RulePlanRead(ws, PolicyRoot, gen, Plan(plan)))
+  assert_eq(view.model.rule_plans.pending_target, None)
+  assert_eq(
+    view.model.rule_plans.policy,
+    Policy(try! PolicyKey("root:rules/decisions.yaml")),
+  )
+  assert_eq(view.model.rule_plans.selected_rule, Some(sel_of_rule(r_owner)))
+  assert_eq(view.model.rule_plans.filter, AnyRule)
+
+  // A parse diagnostic (`rule-pack-invalid`) is not a planned rule, so it must
+  // preserve the matched policy selection rather than resetting to AllRules.
+  let broken_prob = problem(
+    Error,
+    Rule(rule="rule-pack-invalid"),
+    PolicyFile(path=policy_path),
+    "Invalid YAML.",
+  )
+  view.send(ProblemActivated(key_of(broken_prob)))
+  assert_eq(
+    view.model.rule_plans.policy,
+    Policy(try! PolicyKey("root:rules/decisions.yaml")),
+  )
+}
+
+///|
+test "NAV-3: pending Rules target clears on refused reply, manual policy choice, non-Rules activation, and workspace change" {
+  // 1. Refused reply clears pending_target so a later load does not hijack selection.
+  let (v1, ws1) = example_view()
+  v1.send(ActionChosen(ToggleProblems(true)))
+  v1.send(ProblemActivated(key_of(plan_problem())))
+  assert_true(v1.model.rule_plans.pending_target is Some(_))
+  let gen1 = v1.model.rule_plans.generation_of({
+    workspace: ws1,
+    scope: PolicyRoot,
+  })
+  v1.send(RulePlanFailed(ws1, PolicyRoot, gen1, "denied"))
+  assert_eq(v1.model.rule_plans.pending_target, None)
+
+  // 2. Manual policy choice clears pending_target before reply arrives.
+  let (v2, _) = example_view()
+  v2.send(ActionChosen(ToggleProblems(true)))
+  v2.send(ProblemActivated(key_of(plan_problem())))
+  assert_true(v2.model.rule_plans.pending_target is Some(_))
+  v2.send(RulesPolicyChosen(AllRules))
+  assert_eq(v2.model.rule_plans.pending_target, None)
+
+  // 3. Activating a non-Rules problem clears pending_target.
+  let (v3, _) = example_view()
+  v3.send(ActionChosen(ToggleProblems(true)))
+  v3.send(ProblemActivated(key_of(plan_problem())))
+  assert_true(v3.model.rule_plans.pending_target is Some(_))
+  v3.send(ProblemActivated(key_of(ears_problem())))
+  assert_eq(v3.model.rule_plans.pending_target, None)
+
+  // 4. Switching project/workspace clears pending_target from the previous workspace.
+  let (v4, _) = example_view()
+  v4.send(ActionChosen(ToggleProblems(true)))
+  v4.send(ProblemActivated(key_of(plan_problem())))
+  assert_true(v4.model.rule_plans.pending_target is Some(_))
+  v4.send(HashChanged(ProjectRoute(id(2))))
+  assert_eq(v4.model.rule_plans.pending_target, None)
+}
+
+///|
+test "NAV-1: persisted open Problems drawer loads products on workspace load" {
+  let model = Model::Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    window=Wide,
+    bottom_panel=BottomPanelPrefs(
+      open=true,
+      tab=Problems,
+      height=DiagnosticsHeight::default(),
+    ),
+  )
+  let view : TestView = { app: { calls: [], }, model, page: [], }
+  let p1 = project(1, "/code/research")
+  let w1 = sample_workspace(1, "main", "/code/research", branch="main")
+  view.send(ConnectionChanged(Connected))
+  view.reply("app_info", info())
+  view.reply("list_projects", [p1])
+  view.reply("get_ui_config", default_ui_config())
+  view.reply("list_profiles", profiles())
+  assert_true(view.model.diagnostics.shows_problems())
+  view.send(HashChanged(ProjectRoute(p1.id)))
+  view.reply("open_project", p1)
+  view.reply(
+    "list_workspaces",
+    @app.ProjectWorkspaces::Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
+  )
+  assert_eq(view.model.products_load(w1.id), Loading)
+  assert_true(view.waiting().contains("app:list_products"))
+}
+
+///|
+test "NAV-3: activating a bundle-layer PolicyFile problem switches scope to Bundle and selects its rule on scoped RulePlanRead" {
+  let (view, ws) = example_view()
+  let design_src = src("urn:mc:src:design")
+  let bundle_scope : @app.WireRuleScope = Bundle(source=design_src)
+  let bundle_policy_path = "rules/team-design.yaml"
+  let bundle_prob = problem(
+    Error,
+    Rule(rule="team-design-check"),
+    PolicyFile(path=bundle_policy_path),
+    "Bad bundle rule.",
+  )
+  let reply = @app.WorkspaceProblems::of_all(workspace=ws, problems=[
+    bundle_prob,
+  ])
+  view.send(ProblemsLoaded(ws, view.model.problems.generation_of(ws), reply))
+  view.send(ActionChosen(ToggleProblems(true)))
+  view.send(ProblemActivated(key_of(bundle_prob)))
+  assert_eq(view.model.rule_plans.scope, PolicyRoot)
+
+  // Root plan lists the bundle-layer policy in `policies`, but does not contain its rules.
+  let bundle_policy : @app.WirePolicy = {
+    key: "bundle:design:rules/team-design.yaml",
+    name: "rules/team-design.yaml",
+    kind: RulePack,
+    layer: BundleLayer(label="design"),
+    declared_rule_count: 1,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: false,
+    replaces_scoring: [],
+    in_root_plan: false,
+    in_bundle_plans: [design_src],
+    file: None,
+  }
+  let root_plan = sample_plan(scope=PolicyRoot, policies=[bundle_policy], rules=[])
+  let root_gen = view.model.rule_plans.generation_of({
+    workspace: ws,
+    scope: PolicyRoot,
+  })
+  view.app.calls.clear()
+  view.send(RulePlanRead(ws, PolicyRoot, root_gen, Plan(root_plan)))
+
+  // Scope switches to the bundle scope, retains pending_target on that scope, and requests its plan.
+  assert_eq(view.model.rule_plans.scope, bundle_scope)
+  assert_eq(
+    view.model.rule_plans.policy,
+    Policy(try! PolicyKey("bundle:design:rules/team-design.yaml")),
+  )
+  assert_eq(
+    view.model.rule_plans.pending_target,
+    Some({
+      key: { workspace: ws, scope: bundle_scope, },
+      target: PolicyAndRule(path=bundle_policy_path, name="team-design-check"),
+    }),
+  )
+  assert_true(view.waiting().contains("app:read_rule_plan"))
+
+  // Bundle-scoped reply selects the bundle policy and rule, clearing pending_target.
+  let bundle_rule = sample_rule(
+    name="team-design-check",
+    policy="bundle:design:rules/team-design.yaml",
+    defined_in=BundleLayer(label="design"),
+  )
+  let scoped_plan = sample_plan(scope=bundle_scope, policies=[bundle_policy], rules=[
+    bundle_rule,
+  ])
+  let bundle_gen = view.model.rule_plans.generation_of({
+    workspace: ws,
+    scope: bundle_scope,
+  })
+  view.send(RulePlanRead(ws, bundle_scope, bundle_gen, Plan(scoped_plan)))
+  assert_eq(view.model.rule_plans.pending_target, None)
+  assert_eq(
+    view.model.rule_plans.policy,
+    Policy(try! PolicyKey("bundle:design:rules/team-design.yaml")),
+  )
+  assert_eq(view.model.rule_plans.selected_rule, Some(sel_of_rule(bundle_rule)))
+}
+
+///|
+test "NAV-2: cold-load ConfigFilesLoaded rechecks configuration subject agreement and reverts mismatched editor" {
+  let default_ui : @app.WorkspaceUiConfig = {
+    nav_panel: LeftNav,
+    panels: @app.PanelDockConfig::default(),
+    dictionary: @app.DictionaryDisplayConfig::default(),
+    source_kind: Default,
+    source_origin: None,
+    dictionary_source_kind: Default,
+    dictionary_source_origin: None,
+    scopes: [],
+    problems: [],
+  }
+  let toml_entry : @app.ConfigFileEntry = {
+    scope: Project,
+    path: Some("/code/research/mission-control.toml"),
+    format: Toml,
+    exists: true,
+    content: "[kb]\n",
+    writable: true,
+    active_in_loader: true,
+    parse_error: None,
+  }
+  // 1. Mismatch on cold load reverts ConfigEditorSurface and clears focused_config_line.
+  let (v1, _) = example_view()
+  assert_false(v1.model.config_files is Ready(_))
+  let mismatched = problem(
+    Error,
+    Configuration,
+    Configuration(path=".mission-control/config.yaml"),
+    "Invalid YAML.",
+    line=4,
+  )
+  v1.send(ProblemActivated(key_of(mismatched)))
+  assert_eq(v1.model.main_surface, ConfigEditorSurface(Project))
+  assert_true(v1.model.focused_config_line() is Some(_))
+  v1.send(
+    ConfigFilesLoaded(v1.model.active_workspace_ref(), {
+      entries: [toml_entry],
+      effective_ui: default_ui,
+    }),
+  )
+  assert_eq(v1.model.main_surface, PerspectiveSurface)
+  assert_eq(v1.model.focused_config_line(), None)
+  assert_eq(v1.model.pending_config_problem, None)
+
+  // 2. Match on cold load keeps ConfigEditorSurface open and preserves focused_config_line.
+  let (v2, _) = example_view()
+  let matching = problem(
+    Error,
+    Configuration,
+    Configuration(path="mission-control.toml"),
+    "Invalid TOML.",
+    line=4,
+  )
+  v2.send(ProblemActivated(key_of(matching)))
+  v2.send(
+    ConfigFilesLoaded(v2.model.active_workspace_ref(), {
+      entries: [toml_entry],
+      effective_ui: default_ui,
+    }),
+  )
+  assert_eq(v2.model.main_surface, ConfigEditorSurface(Project))
+  assert_true(v2.model.focused_config_line() is Some(_))
+  assert_eq(v2.model.pending_config_problem, None)
 }
