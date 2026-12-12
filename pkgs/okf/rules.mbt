@@ -253,7 +253,10 @@ fn check_missing_description(
   bundle : Bundle,
   doc : Document,
 ) -> Issue? {
-  if has_metadata(doc) && doc.metadata().description() is None {
+  // Only concepts with written frontmatter can carry a `description:` field;
+  // profile-derived documents without frontmatter (such as OpenSpec files)
+  // are exempt (design OKF-1).
+  if doc.written_metadata() is Some(_) && doc.metadata().description() is None {
     Some(Issue::at(bundle, doc, "the concept has no `description`", line=1))
   } else {
     None

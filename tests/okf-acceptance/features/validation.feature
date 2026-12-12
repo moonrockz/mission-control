@@ -121,3 +121,17 @@ Feature: OKF validation
     And the findings include "warning timestamp-date-only /metrics/bad.md"
     And the findings include "warning verified-incomplete /metrics/bad.md"
     And the findings include "warning license-invalid /index.md"
+
+  Scenario: concept-missing-description checks written frontmatter and skips plain Markdown without frontmatter
+    Given the file "v3/index.md" with the text "---\nokf_version: \"0.3\"\n---\n"
+    And the file "v3/plain.md" with the text "# Plain Guide\n"
+    And the file "v3/metrics/no-desc.md":
+      """
+      ---
+      type: Metric
+      title: No Description
+      ---
+      """
+    When the knowledge at "v3" is validated for OKF v0.3
+    Then the findings include "warning concept-missing-description /metrics/no-desc.md"
+    And the findings do not include "warning concept-missing-description /plain.md"

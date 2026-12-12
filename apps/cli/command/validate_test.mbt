@@ -220,19 +220,59 @@ async test "text output: findings and a summary line" {
 }
 
 ///|
-async test "an OpenSpec tree is a bundle when the OpenSpec profile is active" {
+async test "an OpenSpec tree is discovered automatically without --use openspec" {
+  let bad_spec = "# demo Specification\n\n## Purpose\nShow the demo.\n\n## Requirements\n\n### Requirement: Demo\nFoo SHALL work.\n\n#### Scenario: Works\n- **WHEN** a user runs it\n- **THEN** it works\n"
   let files = [
     ("w/openspec/config.yaml", "schema: spec-driven\n"),
-    (
-      "w/openspec/specs/demo/spec.md", "# demo Specification\n\n## Purpose\nShow the demo.\n\n## Requirements\n\n### Requirement: Demo\nThe demo SHALL work.\n\n#### Scenario: Works\n- **WHEN** a user runs it\n- **THEN** it works\n",
-    ),
+    ("w/openspec/specs/demo/spec.md", bad_spec),
   ]
-  let without = validate(["openspec"], files~)
-  assert_eq(without.exit.to_int(), 2)
-  assert_true(stderr(without)[0].contains("no OKF bundle"))
+  for args in [["openspec"], ["."], ["openspec/specs/demo/spec.md"]] {
+    let outcome = validate(args, files~)
+    assert_eq(outcome.exit.to_int(), 0, msg=args.join(" "))
+    assert_true(summary(outcome).checked.to_int() >= 1, msg=args.join(" "))
+    assert_true(
+      findings(outcome)
+      .iter()
+      .any(f => f.has_prefix("openspec-requirement-not-ears ")),
+      msg=args.join(" "),
+    )
+  }
   let with_profile = validate(["openspec", "--use", "openspec"], files~)
   assert_eq(with_profile.exit.to_int(), 0)
   assert_true(summary(with_profile).checked.to_int() >= 1)
+}
+
+///|
+async test "a non-openspec ancestor with specs and config is not treated as an OpenSpec tree" {
+  let files = [
+    ("anc/config.yaml", "schema: spec-driven\n"),
+    ("anc/specs/demo/spec.md", "# Demo\n"),
+    ("anc/repo/README.md", "# Empty repo\n"),
+  ]
+  let outcome = @command.execute(["kb", "validate", "/anc/repo"], host(files~))
+  assert_eq(outcome.exit.to_int(), 2)
+  assert_true(stderr(outcome)[0].contains("no OKF bundle"))
+}
+
+///|
+async test "mixed workspace validates both OKF bundles and openspec automatically" {
+  let files = [
+    ("w/kb/index.md", "---\nokf_version: \"0.3\"\n---\n"),
+    (
+      "w/kb/note.md", "---\ntype: Note\ntitle: Note\ndescription: A note\n---\nSee [x](/missing.md).\n",
+    ),
+    ("w/openspec/config.yaml", "schema: spec-driven\n"),
+    (
+      "w/openspec/specs/demo/spec.md", "# demo Specification\n\n## Purpose\nShow the demo.\n\n## Requirements\n\n### Requirement: Demo\nFoo SHALL work.\n\n#### Scenario: Works\n- **WHEN** a user runs it\n- **THEN** it works\n",
+    ),
+  ]
+  let outcome = validate(["."], files~)
+  assert_eq(outcome.exit.to_int(), 0)
+  let found = findings(outcome)
+  assert_true(found.iter().any(f => f.has_prefix("link-broken ")))
+  assert_true(
+    found.iter().any(f => f.has_prefix("openspec-requirement-not-ears ")),
+  )
 }
 
 ///|
@@ -677,5 +717,69 @@ async test "Task 5.1: kb validate --use product catches missing charter and allo
       r is Finding({ rule, severity: Warning, .. }) &&
       rule.to_string() == "component-missing-product"
     }),
+  )
+}
+
+///|
+async test "KB-1: kb validate walks upward inside openspec and prefers direct child openspec over enclosing ancestor" {
+  let spec_text =
+    #|# Events
+    #|
+    #|## Requirements
+    #|
+    #|### Requirement: Publish
+    #|Event bus SHALL publish events.
+    #|
+    #|#### Scenario: Basic
+    #|- **WHEN** an event arrives
+    #|- **THEN** it is published
+    #|
+  // 1. Upward walk from a nested directory inside openspec/specs/events discovers enclosing openspec/.
+  let nested_files = [
+    ("w/openspec/specs/events/spec.md", spec_text),
+    ("w/openspec/specs/other/spec.md", spec_text),
+  ]
+  let upward = validate(["openspec/specs/events"], files=nested_files)
+  assert_eq(upward.exit.to_int(), 0)
+  let upward_findings = findings(upward)
+  assert_true(
+    upward_findings.contains(
+      "openspec-requirement-not-ears /specs/events/spec.md",
+    ),
+  )
+  assert_false(
+    upward_findings.contains(
+      "openspec-requirement-not-ears /specs/other/spec.md",
+    ),
+  )
+
+  // 2. Direct child openspec/ wins over an enclosing openspec/ ancestor.
+  let nested_child_files = [
+    ("w/openspec/specs/outer/spec.md", spec_text),
+    ("w/openspec/sub/openspec/specs/inner/spec.md", spec_text),
+  ]
+  let child_wins = validate(["openspec/sub"], files=nested_child_files)
+  assert_eq(child_wins.exit.to_int(), 0)
+  let child_findings = findings(child_wins)
+  assert_true(
+    child_findings.contains(
+      "openspec-requirement-not-ears /specs/inner/spec.md",
+    ),
+  )
+  assert_false(
+    child_findings.contains(
+      "openspec-requirement-not-ears /specs/outer/spec.md",
+    ),
+  )
+
+  // 3. Mixed-case OpenSpec folder target still matches case-insensitively.
+  let mixed_case = validate(["OpenSpec"], files=[
+    ("w/OpenSpec/specs/events/spec.md", spec_text),
+  ])
+  assert_eq(mixed_case.exit.to_int(), 0)
+  assert_true(
+    findings(mixed_case).contains(
+      "openspec-requirement-not-ears /specs/events/spec.md",
+    ),
   )
 }

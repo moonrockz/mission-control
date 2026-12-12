@@ -2399,6 +2399,57 @@ async test "list_workspace_problems: Markdown file outside the bundles" {
 }
 
 ///|
+async test "list_workspace_problems: OpenSpec-only workspace emits no stray-markdown or concept-missing-description" {
+  with_workspace_app(
+    "problems-openspec-only",
+    async fn(ws_dir) {
+      write_status_change(ws_dir)
+      write_workspace_file(ws_dir, "README.md", "# Eventing Scala\n")
+      write_workspace_file(ws_dir, "PORTING.md", "# Porting\n")
+      write_workspace_file(ws_dir, ".agents/skills/mc/SKILL.md", "# Skill\n")
+      write_workspace_file(ws_dir, ".beads/README.md", "# Beads\n")
+    },
+    async fn(app, ws_ref, _) {
+      let reply = call_problems(app, ws_ref)
+      let rows = problem_rows(reply)
+      assert_eq(rows.filter(row => row.contains(" stray-markdown ")), [])
+      assert_eq(
+        rows.filter(row => row.contains(" concept-missing-description ")),
+        [],
+      )
+      assert_true(
+        rows.iter().any(row => row.contains(" openspec-requirement-not-ears ")),
+      )
+    },
+  )
+}
+
+///|
+async test "list_workspace_problems: OKF workspace skips hidden agent, tooling, and build directories" {
+  with_workspace_app(
+    "problems-skip-hidden-tooling",
+    async fn(ws_dir) {
+      write_notes_bundle(ws_dir)
+      write_workspace_file(ws_dir, "README.md", "# Readme\n")
+      for
+        dir in [
+          ".agents", ".claude", ".codex", ".cursor", ".gemini", ".grok", ".opencode",
+          ".github", ".beads", ".bsp", ".bloop", ".metals",
+        ] {
+        write_workspace_file(ws_dir, "\{dir}/guide.md", "# Tooling\n")
+      }
+    },
+    async fn(app, ws_ref, _) {
+      let reply = call_problems(app, ws_ref)
+      let stray_rows = problem_rows(reply).filter(row => {
+        row.contains(" stray-markdown ")
+      })
+      assert_eq(stray_rows, ["warning stray-markdown README.md"])
+    },
+  )
+}
+
+///|
 async test "list_workspace_problems: workspace with no document" {
   with_workspace_app(
     "problems-no-document",

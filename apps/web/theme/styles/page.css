@@ -493,6 +493,7 @@ div.CodeMirror-cursors { visibility:hidden; position:relative; z-index:3; }
 div.CodeMirror-dragcursors { visibility:visible; }
 .CodeMirror-focused div.CodeMirror-cursors { visibility:visible; }
 .CodeMirror-linebackground { position:absolute; left:0; right:0; top:0; bottom:0; z-index:0; }
+.CodeMirror .mc-source-line-focused { background:var(--mc-wait-surface); box-shadow:inset 3px 0 0 var(--mc-brand); }
 .CodeMirror-selected { background:var(--mc-cobalt-surface); }
 .CodeMirror-focused .CodeMirror-selected { background:var(--mc-brand-surface); }
 .cm-tab { display:inline-block; text-decoration:inherit; }

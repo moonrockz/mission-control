@@ -1058,3 +1058,51 @@ test "Task 4.3: check_scenario_headings inspects view parts and ignores indented
     ),
   ])
 }
+
+///|
+test "concept-missing-description skips derived-only OpenSpec documents but checks written concepts" {
+  let spec =
+    #|# status Specification
+    #|
+    #|## Purpose
+    #|Track status.
+    #|
+    #|## Requirements
+    #|
+    #|### Requirement: Status
+    #|The system SHALL report status.
+    #|
+    #|#### Scenario: Report
+    #|- **WHEN** a user checks status
+    #|- **THEN** the system reports it
+    #|
+  let set = @okf.DocumentSet::of_texts([
+    ("openspec/specs/status/spec.md", spec),
+    ("kb/index.md", "---\nokf_version: \"0.3\"\ntitle: KB\n---\n"),
+    ("kb/note.md", "---\ntype: Note\ntitle: Note\n---\nBody.\n"),
+  ])
+  let profiles : Array[&@okf.Profile] = [@openspec.OpenSpecProfile()]
+  let os_bundle = @okf.load_bundle(
+    set,
+    root=@okf.StoreDir("openspec"),
+    profiles~,
+  )
+  let kb_bundle = @okf.load_bundle(set, root=@okf.StoreDir("kb"))
+  let findings = @okf.validate(
+    @okf.Knowledge([os_bundle, kb_bundle]),
+    [@okf.advisory()],
+    @okf.FixedClock(@okf.Instant::of_millis(0L)),
+    profiles~,
+  ).findings()
+  let missing_desc = findings
+    .iter()
+    .filter(f => f.rule.to_string() == "concept-missing-description")
+    .map(f => {
+      match f.subject {
+        InBundle(label, path) => "\{label}:\{path}"
+        other => @debug.to_string(other)
+      }
+    })
+    .collect()
+  assert_eq(missing_desc, ["kb:/note.md"])
+}

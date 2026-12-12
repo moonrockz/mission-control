@@ -182,7 +182,10 @@ pub fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
       guard self.dialog is NoDialog &&
         self.diagram_overlay is None &&
         self.settings is Closed &&
-        !(self.main_surface is ConfigEditorSurface(_)) &&
+        (
+          !(self.main_surface is ConfigEditorSurface(_)) ||
+          self.diagnostics.shows_problems()
+        ) &&
         !diag_maximized &&
         action.enabled(self) else {
         None
