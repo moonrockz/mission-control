@@ -166,3 +166,81 @@ async test "tool commands report older running server version and restart guidan
   assert_true(err_text.contains(@contracts.version().to_string()))
   assert_true(err_text.contains("mission-control stop"))
 }
+
+///|
+async test "tool call --workspace prefers exact nested worktree and deepest ancestor over parent" {
+  let proj = project("demo-12345678", "/code/demo")
+  let main_id = wid("demo-main-12345678")
+  let wt_id = wid("demo-feat-87654321")
+  let main_ws : @app.Workspace = {
+    id: main_id,
+    name: @app.WorkspaceName("main") catch {
+      _ => panic()
+    },
+    backend: @app.BackendId::folder(),
+    folder: Present,
+    position: Unversioned,
+    path: "/code/demo",
+    opened: None,
+  }
+  let wt_ws : @app.Workspace = {
+    id: wt_id,
+    name: @app.WorkspaceName("feature") catch {
+      _ => panic()
+    },
+    backend: @app.BackendId::folder(),
+    folder: Present,
+    position: Unversioned,
+    path: "/code/demo/.worktrees/feature",
+    opened: None,
+  }
+  // Parent workspace intentionally listed BEFORE nested worktree.
+  let ws_set = @app.WorkspaceSet([main_ws, wt_ws], default_id=main_id) catch {
+    _ => panic()
+  }
+  let workspaces : Map[String, @app.ProjectWorkspaces] = Map([
+    (proj.id.to_string(), Populated(ws_set)),
+  ])
+  let fake = launcher(projects=[proj], workspaces~)
+  let host = tool_test_host(
+    fake,
+    working_dir="/code/demo",
+    stdin_text="{\"path\":\"README.md\"}",
+  )
+
+  let exact = @command.execute(
+    [
+      "tool", "call", "read_document_text", "--workspace", "/code/demo/.worktrees/feature",
+      "--stdin", "--format", "jsonl",
+    ],
+    host,
+  )
+  assert_eq(exact.exit, @command.ExitCode::success())
+  let exact_call = fake.calls
+    .iter()
+    .filter(c => c.has_prefix("post_tool_json /api/tools/call "))
+    .last()
+  guard exact_call is Some(call_text) else {
+    fail("expected recorded /api/tools/call request")
+  }
+  assert_true(call_text.contains(wt_id.to_string()))
+  assert_false(call_text.contains(main_id.to_string()))
+
+  let nested_sub = @command.execute(
+    [
+      "tool", "call", "read_document_text", "--workspace", "/code/demo/.worktrees/feature/src/app",
+      "--stdin", "--format", "jsonl",
+    ],
+    host,
+  )
+  assert_eq(nested_sub.exit, @command.ExitCode::success())
+  let nested_call = fake.calls
+    .iter()
+    .filter(c => c.has_prefix("post_tool_json /api/tools/call "))
+    .last()
+  guard nested_call is Some(nested_text) else {
+    fail("expected recorded /api/tools/call request for nested subdir")
+  }
+  assert_true(nested_text.contains(wt_id.to_string()))
+  assert_false(nested_text.contains(main_id.to_string()))
+}

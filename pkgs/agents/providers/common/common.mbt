@@ -1180,6 +1180,13 @@ pub async fn run_streaming_cli(
   }
   match run_res {
     Ok(_) => Exited(exit_code=exit_code_ref.val, stderr_summary~)
-    Err(_) => Cancelled(stderr_summary~)
+    Err(err) => {
+      let summary = if stderr_summary.is_empty() {
+        "\{err}"
+      } else {
+        "\{stderr_summary}\n\{err}"
+      }
+      Cancelled(stderr_summary=summary)
+    }
   }
 }

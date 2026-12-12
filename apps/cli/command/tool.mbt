@@ -76,26 +76,43 @@ async fn resolve_tool_workspace_ref(
         Some(f) => Some((host.real_folder)(f))
         None => None
       }
+      let mut best_contained : (@app.WorkspaceRef, Int32)? = None
       for project in projects {
         let ws_state = host.call(server, @app.list_workspaces, project.id)
         guard ws_state is Populated(set) else { continue }
         for ws in set.workspaces() {
+          let ws_ref : @app.WorkspaceRef = {
+            project: project.id,
+            workspace: ws.id,
+          }
           if ws.id.to_string() == target ||
             ws.id.short_id() == target ||
             ws.name.to_string() == target ||
             ws.path == target {
-            return Ok(Some({ project: project.id, workspace: ws.id, }))
+            return Ok(Some(ws_ref))
           }
           if target_folder is Some(tf) &&
             workspace_folder(ws.path, platform) is Some(ws_f) {
             let real_ws = (host.real_folder)(ws_f)
-            if real_ws == tf || real_ws.contains(tf) {
-              return Ok(Some({ project: project.id, workspace: ws.id, }))
+            if real_ws == tf {
+              return Ok(Some(ws_ref))
+            }
+            if real_ws.contains(tf) {
+              let depth = real_ws.to_string().length()
+              match best_contained {
+                None => best_contained = Some((ws_ref, depth))
+                Some((_, best_depth)) if depth > best_depth =>
+                  best_contained = Some((ws_ref, depth))
+                _ => ()
+              }
             }
           }
         }
       }
-      Err("no registered workspace matches '\{target}'")
+      match best_contained {
+        Some((ws_ref, _)) => Ok(Some(ws_ref))
+        None => Err("no registered workspace matches '\{target}'")
+      }
     }
     None =>
       match host.current_project_workspaces(server, projects) {

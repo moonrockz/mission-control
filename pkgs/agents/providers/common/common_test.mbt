@@ -252,25 +252,24 @@ async test "run_streaming_cli pipes 36 KiB prompt payload over child stdin clean
   @fs.write_file(
     script_path,
     @utf8.encode(
-      "#!/bin/sh\n" +
-      "LEN=$(wc -c | tr -d ' ')\n" +
-      "printf '{\"stdin_bytes\":%s}\\n' \"$LEN\"\n",
+      "LEN=$(wc -c | tr -cd '0-9')\n" +
+      "printf '{\"stdin_bytes\":%s}\\n' \"${LEN:-0}\"\n",
     ),
     create_mode=CreateOrTruncate,
-    permission=0o755,
+    permission=0o644,
   )
   let payload = String::make(36_864, 'A')
-  let exe = @common.AbsoluteExecutable(script_path, platform)
+  let exe = @common.AbsoluteExecutable("/bin/sh", platform)
   let lines : Array[String] = []
   let res = @common.run_streaming_cli(
     exe,
-    [],
+    [script_path],
     working_dir=@core.WorkingDir(root),
     env={ "PATH": "/usr/bin:/bin" },
     platform~,
     stdin_text=Some(payload),
     on_line=l => lines.push(l),
   )
-  assert_true(res is Exited(exit_code=0, ..))
+  assert_eq(res, Exited(exit_code=0, stderr_summary=""))
   assert_eq(lines, ["{\"stdin_bytes\":36864}"])
 }
