@@ -503,6 +503,7 @@ pub fn Record::payload(self : Record) -> Json {
       put_some(fields, "size", run.size.map(s => s.to_json()))
       fields["last_commit_at"] = Json::string(time_text(run.last_commit_at))
       fields["pull_request"] = run_pull_request_json(d)
+      put_some(fields, "live", run.live.map(l => l.to_json()))
     }
     DeliveryParkedRun(d) => {
       let parked = d.parked
@@ -517,6 +518,59 @@ pub fn Record::payload(self : Record) -> Json {
         }
         Idle => fields["reason"] = Json::string("idle")
       }
+    }
+    DeliveryLiveRun(d) => {
+      let s = d.summary
+      fields["project"] = d.project.to_json()
+      fields["run_id"] = s.run_id.to_json()
+      fields["binding"] = s.binding.to_json()
+      fields["workflow"] = s.workflow.to_json()
+      fields["workflow_digest"] = s.workflow_digest.to_json()
+      fields["stage"] = s.stage.to_json()
+      put_some(fields, "step", s.step.map(v => v.to_json()))
+      fields["status"] = s.status.to_json()
+      fields["version"] = Json::number(
+        s.version.to_double(),
+        repr=s.version.to_string(),
+      )
+      fields["open_blocked_count"] = int_json(s.open_blocked_count)
+      fields["audit_count"] = int_json(s.audit_count)
+      put_some(
+        fields,
+        "last_model_audit",
+        s.last_model_audit.map(a => a.to_json()),
+      )
+      fields["created_at"] = Json::string(time_text(s.created_at))
+      fields["updated_at"] = Json::string(time_text(s.updated_at))
+      put_some(fields, "policy", d.policy.map(p => p.to_json()))
+      if !d.open_blocked_items.is_empty() {
+        fields["open_blocked_items"] = Json::array(
+          d.open_blocked_items.iter().map(i => i.to_json()).collect(),
+        )
+      }
+      if !d.resolved_blocked_items.is_empty() {
+        fields["resolved_blocked_items"] = Json::array(
+          d.resolved_blocked_items.iter().map(i => i.to_json()).collect(),
+        )
+      }
+      if !d.children.is_empty() {
+        fields["children"] = Json::array(
+          d.children.iter().map(c => c.to_json()).collect(),
+        )
+      }
+      if d.workflow_drifted {
+        fields["workflow_drifted"] = Json::boolean(true)
+      }
+    }
+    DeliveryRunAudit(d) => {
+      fields["project"] = d.project.to_json()
+      fields["run_id"] = d.run_id.to_json()
+      fields["sequence"] = Json::number(
+        d.entry.sequence.to_double(),
+        repr=d.entry.sequence.to_string(),
+      )
+      fields["recorded_at"] = Json::string(time_text(d.entry.recorded_at))
+      fields["detail"] = d.entry.detail.to_json()
     }
     Product(p) => {
       fields["project"] = p.project.to_json()

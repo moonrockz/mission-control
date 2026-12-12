@@ -1163,8 +1163,95 @@ fn RecordCase::intent_sync_record(
 }
 
 ///|
+fn RecordCase::delivery_live_run(self : RecordCase) -> @output.Record {
+  let project = self.project_id(30)
+  let run_id = @app.LiveRunId(["lr-1", "lr-wave-a", "RunA"][self.pick(1, 3)]) catch {
+    _ => panic()
+  }
+  let workflow = @app.WireWorkflowName(
+    ["standard-flow", "campaign-flow"][self.pick(2, 2)],
+  ) catch {
+    _ => panic()
+  }
+  let stage = @app.WireStageId(
+    ["propose", "implement", "review"][self.pick(3, 3)],
+  ) catch {
+    _ => panic()
+  }
+  let step : @app.WireStepId? = if self.pick(4, 2) == 0 {
+    None
+  } else {
+    Some(
+      @app.WireStepId(["design", "check"][self.pick(5, 2)]) catch {
+        _ => panic()
+      },
+    )
+  }
+  let branch = @app.LineName("feat/live-runs") catch { _ => panic() }
+  let binding = @app.LiveRunBinding(level=Change, branch~) catch {
+    _ => panic()
+  }
+  let digest = @app.WorkflowDigest(
+    "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  ) catch {
+    _ => panic()
+  }
+  let status : @app.LiveRunStatus = match self.pick(6, 4) {
+    0 => Active
+    1 => Blocked
+    2 => Completed
+    _ => Cancelled
+  }
+  let ts = self.time(7)
+  let summary : @app.LiveRunSummary = {
+    project,
+    run_id,
+    binding,
+    workflow,
+    workflow_digest: digest,
+    stage,
+    step,
+    status,
+    version: (self.pick(8, 20) + 1).to_int64(),
+    open_blocked_count: 0,
+    audit_count: self.pick(9, 10) + 1,
+    last_model_audit: None,
+    created_at: ts,
+    updated_at: ts,
+  }
+  DeliveryLiveRun(@output.DeliveryLiveRunRecord::from_summary(summary))
+}
+
+///|
+fn RecordCase::delivery_run_audit(self : RecordCase) -> @output.Record {
+  let project = self.project_id(30)
+  let run_id = @app.LiveRunId("lr-audit-1") catch { _ => panic() }
+  let ts = self.time(2)
+  let detail : @app.LiveRunAuditDetail = match self.pick(1, 3) {
+    0 => RunCompleted
+    1 => RunCancelled(reason=self.text_opt(3))
+    _ =>
+      StageAdvanced(
+        from_stage=@app.WireStageId("propose") catch { _ => panic() },
+        to_stage=@app.WireStageId("implement") catch { _ => panic() },
+        step=None,
+        gate_satisfied=None,
+      )
+  }
+  DeliveryRunAudit({
+    project,
+    run_id,
+    entry: {
+      sequence: (self.pick(4, 100) + 1).to_int64(),
+      recorded_at: ts,
+      detail,
+    },
+  })
+}
+
+///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 36) {
+  match self.pick(0, 38) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -1497,20 +1584,22 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
       })
     19 => self.delivery_run()
     20 => self.delivery_parked_run()
-    21 => self.product_record()
-    22 => self.dictionary_record(0)
-    23 => self.dictionary_record(1)
-    24 => self.dictionary_record(2)
-    25 => self.dictionary_record(3)
-    26 => self.dictionary_record(4)
-    27 => self.workflow_record(0)
-    28 => self.workflow_record(1)
-    29 => self.workflow_record(2)
-    30 => self.workflow_record(3)
-    31 => self.intent_sync_record(0)
-    32 => self.intent_sync_record(1)
-    33 => self.intent_sync_record(2)
-    34 => self.intent_sync_record(3)
+    21 => self.delivery_live_run()
+    22 => self.delivery_run_audit()
+    23 => self.product_record()
+    24 => self.dictionary_record(0)
+    25 => self.dictionary_record(1)
+    26 => self.dictionary_record(2)
+    27 => self.dictionary_record(3)
+    28 => self.dictionary_record(4)
+    29 => self.workflow_record(0)
+    30 => self.workflow_record(1)
+    31 => self.workflow_record(2)
+    32 => self.workflow_record(3)
+    33 => self.intent_sync_record(0)
+    34 => self.intent_sync_record(1)
+    35 => self.intent_sync_record(2)
+    36 => self.intent_sync_record(3)
     _ =>
       Error({
         message: self.text(1),

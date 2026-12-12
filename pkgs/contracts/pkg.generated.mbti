@@ -213,6 +213,11 @@ pub fn RulesCommand::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum RunCommand {
   List
+  Start
+  Advance
+  RecordStep
+  Show
+  Audit
 }
 pub fn RunCommand::equal(Self, Self) -> Bool
 pub fn RunCommand::not_equal(Self, Self) -> Bool

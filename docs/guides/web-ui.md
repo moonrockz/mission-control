@@ -255,12 +255,55 @@ commits of a parked branch, so its row has `-` in the columns of the numbers.
 | `PARKED` | `merged #N` for a branch whose pull request merged, `idle` for a run with no recent work, or `-` for an active run |
 
 `--format jsonl` writes one `delivery.run` record for each run (schema
-`apps/cli/schemas/delivery.run/0.1.json`), and then one `delivery.parked_run`
+`apps/cli/schemas/delivery.run/0.1.json`, carrying an optional `live` overlay
+when matched to a durable live workflow run), then one `delivery.parked_run`
 record for each parked run (schema
-`apps/cli/schemas/delivery.parked_run/0.1.json`). When `gh` is missing or has no login,
-the command still lists the runs, writes the reason to standard error, and exits
-with 0. When the folder of the project is not a Git repository, the command
-writes the reason and exits with 1.
+`apps/cli/schemas/delivery.parked_run/0.1.json`), and then one
+`delivery.live_run` record (schema
+`apps/cli/schemas/delivery.live_run/0.1.json`) for each project live run that is
+not overlaid on a derived Git run (such as a container campaign run). When a
+project has live runs, the text table appends `WORKFLOW`, `STAGE`, and `LIVE`
+columns and prints live-only runs after parked runs. When `gh` is missing or has
+no login, or when the live run store is unavailable, the command still lists the
+derived runs, writes the reason to standard error, and exits with 0. When the
+folder of the project is not a Git repository, the command writes the reason and
+exits with 1.
+
+### Manage live workflow runs
+
+Mission Control persists durable **live runs** as append-only JSONL event
+streams outside Git repositories (under the instance data folder's `runs/`
+directory). A live run binds a resolved effective workflow (pinned by SHA-256
+digest at start time), optional hierarchy links (`Campaign -> Wave -> Change`
+and declared `SubWorkflow`), optional target bindings (`--branch`, `--change`,
+`--work-item`, `--product`), and monotonic model-policy narrowing layers:
+
+```shell
+mission-control run start --workflow standard-flow --stage propose --level campaign --work-item issue:117 --exclude-model "*-preview*"
+mission-control run advance lr-campaign-1 --stage deliver --gate-satisfied ready
+mission-control run record-step lr-change-3 --stage propose --step design --actor role:architect --available-model claude/claude-sonnet-4.6 --outcome succeeded
+mission-control run show lr-campaign-1
+mission-control run audit lr-change-3 --format jsonl
+```
+
+- `run start` enforces binding rules (`Campaign` requires an explicit target;
+  `SubWorkflow` requires `--parent` and `--parent-stage` declared in the parent
+  workflow), pins the workflow digest, and refuses any `PolicyLayer` that widens
+  a workspace, workflow, or parent ceiling.
+- `run advance` validates declared stage transitions and exit gates (such as
+  `--gate-satisfied ready`), applies narrowing policy updates (which propagate
+  dynamically to subsequent child step evaluations), resolves fail-closed
+  blocked action items (`--resolve-block` with `--resolution`), or completes /
+  cancels the run (refusing parent completion while children remain open).
+- `run record-step` sends only step and candidate availability context; the
+  server authoritatively evaluates the composed model policy stack
+  (`workspace -> workflow_chain -> stage -> step -> parent_run_chain -> run`)
+  and persists either a `ModelAuditRecord` or a fail-closed `BlockedActionItem`.
+- `run show` prints the run binding, pinned digest (noting workflow drift),
+  active policy, open blocked items, and nested child hierarchy tree.
+- `run audit` prints every sequenced audit event as text rows or
+  `delivery.run_audit` JSONL records (schema
+  `apps/cli/schemas/delivery.run_audit/0.1.json`).
 
 ### List the products of a project
 

@@ -320,6 +320,61 @@ pub(all) struct DeliveryParkedRunRecord {
 }
 
 ///|
+/// One live workflow run of a project (`delivery.live_run`, version `0.1.0`).
+#derive(Eq, Debug)
+pub(all) struct DeliveryLiveRunRecord {
+  project : @app.ProjectId
+  summary : @app.LiveRunSummary
+  policy : @app.WirePolicyLayer?
+  open_blocked_items : ReadOnlyArray[@app.WireBlockedActionItem]
+  resolved_blocked_items : ReadOnlyArray[@app.WireBlockedActionItem]
+  children : ReadOnlyArray[@app.LiveRunChildNode]
+  workflow_drifted : Bool
+}
+
+///|
+/// Builds a `DeliveryLiveRunRecord` from a `LiveRunSummary`.
+pub fn DeliveryLiveRunRecord::from_summary(
+  summary : @app.LiveRunSummary,
+) -> DeliveryLiveRunRecord {
+  {
+    project: summary.project,
+    summary,
+    policy: None,
+    open_blocked_items: [],
+    resolved_blocked_items: [],
+    children: [],
+    workflow_drifted: false,
+  }
+}
+
+///|
+/// Builds a `DeliveryLiveRunRecord` from a `LiveRunDetail`.
+pub fn DeliveryLiveRunRecord::from_detail(
+  detail : @app.LiveRunDetail,
+) -> DeliveryLiveRunRecord {
+  {
+    project: detail.summary.project,
+    summary: detail.summary,
+    policy: detail.policy,
+    open_blocked_items: detail.open_blocked_items,
+    resolved_blocked_items: detail.resolved_blocked_items,
+    children: detail.children,
+    workflow_drifted: detail.workflow_drifted,
+  }
+}
+
+///|
+/// One sequenced audit event of a live workflow run (`delivery.run_audit`,
+/// version `0.1.0`).
+#derive(Eq, Debug)
+pub(all) struct DeliveryRunAuditRecord {
+  project : @app.ProjectId
+  run_id : @app.LiveRunId
+  entry : @app.LiveRunAuditEntry
+}
+
+///|
 /// Status of a single `mission-control doctor` diagnostic check.
 #derive(Eq, Debug)
 pub(all) enum DoctorCheckStatus {
@@ -965,6 +1020,8 @@ pub(all) enum Record {
   DoctorSummary(DoctorSummaryRecord)
   DeliveryRun(DeliveryRunRecord)
   DeliveryParkedRun(DeliveryParkedRunRecord)
+  DeliveryLiveRun(DeliveryLiveRunRecord)
+  DeliveryRunAudit(DeliveryRunAuditRecord)
   Product(ProductRecord)
   WorkflowPack(WorkflowPackRecord)
   WorkflowEffective(WorkflowEffectiveRecord)
@@ -1007,6 +1064,8 @@ pub(all) enum RecordType {
   DoctorSummaryType
   DeliveryRunType
   DeliveryParkedRunType
+  DeliveryLiveRunType
+  DeliveryRunAuditType
   ProductType
   WorkflowPackType
   WorkflowEffectiveType
@@ -1048,6 +1107,8 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   DoctorSummaryType,
   DeliveryRunType,
   DeliveryParkedRunType,
+  DeliveryLiveRunType,
+  DeliveryRunAuditType,
   ProductType,
   WorkflowPackType,
   WorkflowEffectiveType,
@@ -1092,6 +1153,8 @@ pub fn RecordType::key(self : RecordType) -> String {
     // command.
     DeliveryRunType => "delivery.run"
     DeliveryParkedRunType => "delivery.parked_run"
+    DeliveryLiveRunType => "delivery.live_run"
+    DeliveryRunAuditType => "delivery.run_audit"
     ProductType => "product"
     WorkflowPackType => "workflow.pack"
     WorkflowEffectiveType => "workflow.effective"
@@ -1137,6 +1200,8 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | DoctorSummaryType
     | DeliveryRunType
     | DeliveryParkedRunType
+    | DeliveryLiveRunType
+    | DeliveryRunAuditType
     | ProductType
     | WorkflowPackType
     | WorkflowEffectiveType
@@ -1189,6 +1254,8 @@ pub fn Record::record_type(self : Record) -> RecordType {
     DoctorSummary(_) => DoctorSummaryType
     DeliveryRun(_) => DeliveryRunType
     DeliveryParkedRun(_) => DeliveryParkedRunType
+    DeliveryLiveRun(_) => DeliveryLiveRunType
+    DeliveryRunAudit(_) => DeliveryRunAuditType
     Product(_) => ProductType
     WorkflowPack(_) => WorkflowPackType
     WorkflowEffective(_) => WorkflowEffectiveType
@@ -1382,6 +1449,18 @@ pub extend DeliveryParkedRunRecord with Eq::{not_equal, equal}
 
 ///|
 pub extend DeliveryParkedRunRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend DeliveryLiveRunRecord with Eq::{not_equal, equal}
+
+///|
+pub extend DeliveryLiveRunRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend DeliveryRunAuditRecord with Eq::{not_equal, equal}
+
+///|
+pub extend DeliveryRunAuditRecord with @debug.Debug::{to_repr}
 
 ///|
 pub extend DeliveryRunRecord with Eq::{not_equal, equal}

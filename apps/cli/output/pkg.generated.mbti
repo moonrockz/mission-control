@@ -78,6 +78,22 @@ pub fn Count::to_int(Self) -> Int32
 pub fn Count::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DeliveryLiveRunRecord {
+  project : @app.ProjectId
+  summary : @app.LiveRunSummary
+  policy : @app.WirePolicyLayer?
+  open_blocked_items : ReadOnlyArray[@app.WireBlockedActionItem]
+  resolved_blocked_items : ReadOnlyArray[@app.WireBlockedActionItem]
+  children : ReadOnlyArray[@app.LiveRunChildNode]
+  workflow_drifted : Bool
+}
+pub fn DeliveryLiveRunRecord::equal(Self, Self) -> Bool
+pub fn DeliveryLiveRunRecord::from_detail(@app.LiveRunDetail) -> Self
+pub fn DeliveryLiveRunRecord::from_summary(@app.LiveRunSummary) -> Self
+pub fn DeliveryLiveRunRecord::not_equal(Self, Self) -> Bool
+pub fn DeliveryLiveRunRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct DeliveryParkedRunRecord {
   project : @app.ProjectId
   parked : @app.ParkedRun
@@ -85,6 +101,16 @@ pub(all) struct DeliveryParkedRunRecord {
 pub fn DeliveryParkedRunRecord::equal(Self, Self) -> Bool
 pub fn DeliveryParkedRunRecord::not_equal(Self, Self) -> Bool
 pub fn DeliveryParkedRunRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DeliveryRunAuditRecord {
+  project : @app.ProjectId
+  run_id : @app.LiveRunId
+  entry : @app.LiveRunAuditEntry
+}
+pub fn DeliveryRunAuditRecord::equal(Self, Self) -> Bool
+pub fn DeliveryRunAuditRecord::not_equal(Self, Self) -> Bool
+pub fn DeliveryRunAuditRecord::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DeliveryRunRecord {
@@ -423,6 +449,8 @@ pub(all) enum Record {
   DoctorSummary(DoctorSummaryRecord)
   DeliveryRun(DeliveryRunRecord)
   DeliveryParkedRun(DeliveryParkedRunRecord)
+  DeliveryLiveRun(DeliveryLiveRunRecord)
+  DeliveryRunAudit(DeliveryRunAuditRecord)
   Product(ProductRecord)
   WorkflowPack(WorkflowPackRecord)
   WorkflowEffective(WorkflowEffectiveRecord)
@@ -469,6 +497,8 @@ pub(all) enum RecordType {
   DoctorSummaryType
   DeliveryRunType
   DeliveryParkedRunType
+  DeliveryLiveRunType
+  DeliveryRunAuditType
   ProductType
   WorkflowPackType
   WorkflowEffectiveType

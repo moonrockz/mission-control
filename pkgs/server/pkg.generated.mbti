@@ -6,9 +6,12 @@ import {
   "moonbitlang/async",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
+  "moonrockz/eventing",
+  "moonrockz/mission-control-agents/model_policy",
   "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-server/core",
+  "moonrockz/mission-control-server/runs",
   "moonrockz/resource/extension",
 }
 
@@ -70,6 +73,20 @@ pub async fn write_shared_file(@core.FolderPath, String) -> Unit raise Refusal
 pub(all) suberror FindError {
   NotReadable(path~ : String, reason~ : String)
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror LiveRunStoreError {
+  StoreInsideGitRepository(store_path~ : String, git_root~ : String)
+  StorePathEscapesRoot(store_path~ : String, expected_root~ : String)
+  UnsupportedEventSchemaVersion(stream~ : String, sequence~ : Int64, found~ : Int32, supported~ : Int32)
+  VersionConflict(run_id~ : @app.LiveRunId, expected~ : @eventing.ExpectedVersion, actual~ : Int64?)
+  CorruptEvent(stream~ : String, sequence~ : Int64, reason~ : String)
+  IoError(operation~ : String, reason~ : String)
+}
+pub fn LiveRunStoreError::equal(Self, Self) -> Bool
+pub fn LiveRunStoreError::message(Self) -> String
+pub fn LiveRunStoreError::not_equal(Self, Self) -> Bool
+pub fn LiveRunStoreError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror MachineTimeoutError {
@@ -165,6 +182,12 @@ pub(all) enum FoundServer {
 }
 pub fn FoundServer::server(Self) -> RunningServer raise ServerCallError
 
+pub struct InMemoryLiveRunStore {
+  // private fields
+}
+pub fn InMemoryLiveRunStore::InMemoryLiveRunStore(now~ : () -> @app.UnixMillis) -> Self
+pub impl LiveRunStore for InMemoryLiveRunStore
+
 #derive(Eq, @debug.Debug)
 pub(all) struct IssuedAccessCode {
   code : @core.AccessCode
@@ -173,6 +196,26 @@ pub(all) struct IssuedAccessCode {
 pub fn IssuedAccessCode::equal(Self, Self) -> Bool
 pub fn IssuedAccessCode::not_equal(Self, Self) -> Bool
 pub fn IssuedAccessCode::to_repr(Self) -> @debug.Repr
+
+pub struct JsonlLiveRunStore {
+  // private fields
+}
+pub fn JsonlLiveRunStore::JsonlLiveRunStore(runs_dir~ : @core.FolderPath, workspace_roots? : () -> ReadOnlyArray[@core.FolderPath], now~ : () -> @app.UnixMillis) -> Self
+pub impl LiveRunStore for JsonlLiveRunStore
+
+pub struct LiveRunService {
+  // private fields
+}
+pub fn LiveRunService::LiveRunService(store~ : &LiveRunStore, now~ : () -> @app.UnixMillis, publish~ : (String, @json.Json) -> Unit, random? : (Int32) -> Bytes?) -> Self
+pub async fn LiveRunService::advance_live_run(Self, @app.AdvanceLiveRunRequest, @core.FolderPath) -> @app.LiveRunDetail raise Refusal
+pub async fn LiveRunService::close(Self) -> Unit noraise
+pub async fn LiveRunService::list_project_summaries(Self, @app.ProjectId) -> @app.LiveRunsState noraise
+pub async fn LiveRunService::list_run_audit(Self, @app.ListRunAuditRequest) -> @app.RunAuditReport raise Refusal
+pub async fn LiveRunService::record_run_step(Self, @app.RecordRunStepRequest, @core.FolderPath) -> @app.LiveRunDetail raise Refusal
+pub fn LiveRunService::set_model_catalog(Self, @model_policy.ModelCatalog) -> Unit
+pub fn LiveRunService::set_store(Self, &LiveRunStore) -> Unit
+pub async fn LiveRunService::show_live_run(Self, @app.ShowLiveRunRequest, @core.FolderPath) -> @app.LiveRunDetail raise Refusal
+pub async fn LiveRunService::start_live_run(Self, @app.StartLiveRunRequest, @core.FolderPath) -> @app.LiveRunDetail raise Refusal
 
 #derive(Eq, @debug.Debug)
 type MachineTimeout
@@ -246,6 +289,15 @@ pub async fn WorkerPool::shutdown(Self) -> Unit noraise
 // Type aliases
 
 // Traits
+pub(open) trait LiveRunStore {
+  async fn with_project_lock(Self, @app.ProjectId, async () -> Unit raise LiveRunStoreError) -> Unit raise LiveRunStoreError
+  async fn append(Self, @app.ProjectId, @app.LiveRunId, @eventing.ExpectedVersion, ReadOnlyArray[@runs.LiveRunEvent]) -> Int64 raise LiveRunStoreError
+  async fn stream_version(Self, @app.ProjectId, @app.LiveRunId) -> Int64? raise LiveRunStoreError
+  async fn read_stream_from(Self, @app.ProjectId, @app.LiveRunId, Int64) -> ReadOnlyArray[@runs.StoredLiveRunEvent] raise LiveRunStoreError
+  async fn list_project_runs(Self, @app.ProjectId) -> ReadOnlyArray[@app.LiveRunId] raise LiveRunStoreError
+  async fn close(Self) -> Unit
+}
+
 pub(open) trait Machine {
   async fn run(Self, @core.ToolCall) -> @core.ToolAnswer noraise
   async fn look(Self, @core.FolderPath) -> @core.Looked noraise

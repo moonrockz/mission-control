@@ -418,18 +418,30 @@ test "agent is a noun with eight verbs" {
 }
 
 ///|
-test "run is a noun with the verb list" {
+test "run is a noun with live-run verbs" {
   // Scenario "Run command" of the requirement "Command tree".
   let list = Command::Command("run list")
   assert_eq(list, Run(List))
   inspect(list.path_text(), content="run list")
   inspect(list.proton_id(), content="mission-control.run.list")
   assert_eq(list.noun(), Some(Noun::Run))
-  assert_eq(Noun::Run.commands(), [Run(List)])
+  assert_eq(Noun::Run.commands(), [
+    Run(List),
+    Run(Start),
+    Run(Advance),
+    Run(RecordStep),
+    Run(Show),
+    Run(Audit),
+  ])
   inspect(Noun::Run.path_text(), content="run")
   let (command, rest) = Command::parse(["run", "list", "payments"])
   assert_eq(command, Run(List))
   assert_eq(rest.iter().collect(), ["payments"])
+  assert_eq(Command::Command("run start"), Run(Start))
+  assert_eq(Command::Command("run advance"), Run(Advance))
+  assert_eq(Command::Command("run record-step"), Run(RecordStep))
+  assert_eq(Command::Command("run show"), Run(Show))
+  assert_eq(Command::Command("run audit"), Run(Audit))
   assert_eq(refusal("run"), Some(MissingVerb(Run)))
   assert_eq(refusal("run nope"), Some(UnknownCommand("run nope")))
 }

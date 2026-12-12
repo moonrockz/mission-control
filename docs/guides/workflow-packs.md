@@ -443,6 +443,18 @@ The repository workflow packs under `.mission-control/workflows/`
 `product-lifecycle.yaml`) are complete examples with tests. `mise run test`
 parses them, merges them together, and runs their tests.
 
+## Run workflows as durable live runs
+
+Once a workflow pack resolves to an effective workflow, `mission-control run`
+tracks live executions (`Campaign`, `Wave`, `Change`, and declared nested
+`SubWorkflow` runs) in an append-only event store outside Git repositories. Each
+live run pins its effective workflow's SHA-256 digest at start time, enforces
+declared transitions, exit gates (`gate: ready`), and nested child declarations,
+and evaluates model policies authoritatively on the server across the composed
+`workspace -> workflow_chain -> stage -> step -> parent_run_chain -> run` stack.
+See [Manage live workflow runs](web-ui.md#manage-live-workflow-runs) for the
+`mission-control run` commands and JSONL schemas.
+
 ## Next steps
 
 - [Web UI and projects](web-ui.md#see-the-workflow-and-its-contracts-in-plan)

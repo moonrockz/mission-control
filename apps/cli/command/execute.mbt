@@ -96,6 +96,17 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
       run_list(host, project, r) catch {
         e => usage_failure(command, e)
       }
+    RunStart(r) => run_start(host, r) catch { e => usage_failure(command, e) }
+    RunAdvance(r) =>
+      run_advance(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    RunRecordStep(r) =>
+      run_record_step(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    RunShow(r) => run_show(host, r) catch { e => usage_failure(command, e) }
+    RunAudit(r) => run_audit(host, r) catch { e => usage_failure(command, e) }
     ProductList(project, r) =>
       product_list(host, project, r) catch {
         e => usage_failure(command, e)

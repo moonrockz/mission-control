@@ -92,11 +92,17 @@ pub(all) enum WorkspaceCommand {
 }
 
 ///|
-/// A verb of the `run` noun, which lists the runs of a project: its
-/// OpenSpec changes, campaigns, spikes and branches in flight.
+/// A verb of the `run` noun, which lists and manages the runs of a project: its
+/// OpenSpec changes, campaigns, spikes, branches in flight, and durable live
+/// workflow runs.
 #derive(Eq, Debug)
 pub(all) enum RunCommand {
   List
+  Start
+  Advance
+  RecordStep
+  Show
+  Audit
 }
 
 ///|
@@ -220,6 +226,11 @@ pub let commands : ReadOnlyArray[Command] = [
   Workspace(Reset),
   Workspace(Delete),
   Run(List),
+  Run(Start),
+  Run(Advance),
+  Run(RecordStep),
+  Run(Show),
+  Run(Audit),
   Product(List),
   Workflow(List),
   Workflow(Show),
@@ -373,6 +384,11 @@ pub fn Command::parse(
       match verb(1) {
         None => raise MissingVerb(Run)
         Some("list") => (Run(List), args[2:])
+        Some("start") => (Run(Start), args[2:])
+        Some("advance") => (Run(Advance), args[2:])
+        Some("record-step") => (Run(RecordStep), args[2:])
+        Some("show") => (Run(Show), args[2:])
+        Some("audit") => (Run(Audit), args[2:])
         Some(_) => raise unknown(2)
       }
     Some("product") =>
@@ -478,7 +494,18 @@ pub fn Command::path(self : Command) -> Array[String] {
           Delete => "delete"
         },
       ]
-    Run(List) => ["run", "list"]
+    Run(verb) =>
+      [
+        "run",
+        match verb {
+          List => "list"
+          Start => "start"
+          Advance => "advance"
+          RecordStep => "record-step"
+          Show => "show"
+          Audit => "audit"
+        },
+      ]
     Product(List) => ["product", "list"]
     Workflow(verb) =>
       [
@@ -608,6 +635,15 @@ pub fn Command::description(self : Command) -> String {
     Workspace(Reset) => "Reset a Git workspace to a target commit or HEAD"
     Workspace(Delete) => "Remove a non-default Git worktree workspace"
     Run(List) => "List the runs of a project and the health of each run"
+    Run(Start) => "Start a live workflow run for a project"
+    Run(Advance) =>
+      "Advance a live workflow run stage, narrow its policy, resolve a block, complete, or cancel it"
+    Run(RecordStep) =>
+      "Record a live workflow run step with authoritative server-side model policy evaluation"
+    Run(Show) =>
+      "Show the projected state, hierarchy, policy, and blocked items of a live workflow run"
+    Run(Audit) =>
+      "List the ordered event-sourced audit trail of a live workflow run"
     Product(List) =>
       "List declared products, suites, and standalone components of a project"
     Workflow(List) => "List available workflow packs of a project"
@@ -687,7 +723,7 @@ pub fn Noun::description(self : Noun) -> String {
     Config => "Show the configuration"
     Project => "Add, remove, list and show projects"
     Workspace => "List and show peer workspaces"
-    Run => "List the work in flight of a project"
+    Run => "List and manage runs and live workflow runs of a project"
     Product => "List declared products, suites, and components"
     Workflow => "List, show, validate, and inspect workflows"
     Intent =>

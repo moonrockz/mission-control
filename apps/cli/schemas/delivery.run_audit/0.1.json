@@ -1,0 +1,52 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/delivery.run_audit/0.1.json",
+  "title": "delivery.run_audit record, version 0.1",
+  "description": "One sequenced event from the immutable audit trail of a live workflow run, emitted by mission-control run audit. The object under the key \"delivery.run_audit\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "project",
+    "run_id",
+    "sequence",
+    "recorded_at",
+    "detail"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project, such as urn:mc:proj:payments-a1b2c3d4.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "run_id": {
+      "description": "The unique identifier of the live workflow run within the project.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "sequence": {
+      "description": "Monotonically increasing 1-based sequence number of the event in the run's stream.",
+      "type": "integer",
+      "minimum": 1,
+      "x-since": "0.1.0"
+    },
+    "recorded_at": {
+      "description": "Timestamp when the server recorded the event, in RFC 3339 and UTC.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "detail": {
+      "description": "Constructor-wrapped LiveRunAuditDetail payload (\"RunCompleted\" or single-key object).",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "RunCompleted"
+          ]
+        },
+        {
+          "type": "object"
+        }
+      ],
+      "x-since": "0.1.0"
+    }
+  }
+}

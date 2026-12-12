@@ -169,6 +169,45 @@ pub let list_runs : @proton_contract.Command[ProjectId, ProjectRuns] = @proton_c
 )
 
 ///|
+/// Starts a durable live workflow run for a project outside Git (design LRUN-5).
+pub let start_live_run : @proton_contract.Command[
+  StartLiveRunRequest,
+  LiveRunDetail,
+] = @proton_contract.command("start_live_run")
+
+///|
+/// Advances stage/step, narrows policy, resolves a blocked action item,
+/// completes, or cancels a live workflow run (design LRUN-5).
+pub let advance_live_run : @proton_contract.Command[
+  AdvanceLiveRunRequest,
+  LiveRunDetail,
+] = @proton_contract.command("advance_live_run")
+
+///|
+/// Records a live workflow run step after authoritative server-side model
+/// policy evaluation (design LRUN-3, LRUN-5).
+pub let record_run_step : @proton_contract.Command[
+  RecordRunStepRequest,
+  LiveRunDetail,
+] = @proton_contract.command("record_run_step")
+
+///|
+/// Shows the projected state, pinned workflow digest, hierarchy subtree,
+/// active model policy, and blocked action items of one live run (design LRUN-5).
+pub let show_live_run : @proton_contract.Command[
+  ShowLiveRunRequest,
+  LiveRunDetail,
+] = @proton_contract.command("show_live_run")
+
+///|
+/// Lists the ordered event-sourced audit trail of one live workflow run
+/// (design LRUN-5).
+pub let list_run_audit : @proton_contract.Command[
+  ListRunAuditRequest,
+  RunAuditReport,
+] = @proton_contract.command("list_run_audit")
+
+///|
 /// Lists the declared products, product suites, standalone components,
 /// charters, versioned requirements, connections, and validation findings of a
 /// workspace.
@@ -485,6 +524,13 @@ pub let diagnostic_recorded : @proton_contract.Event[DiagnosticEntry] = @proton_
 )
 
 ///|
+/// A live workflow run changed (started, advanced, narrowed, recorded step,
+/// blocked, resolved, completed, or cancelled).
+pub let live_run_changed : @proton_contract.Event[LiveRunChanged] = @proton_contract.event(
+  "live_run_changed",
+)
+
+///|
 /// The server stops.
 pub let app_stopping : @proton_contract.Event[Stopping] = @proton_contract.event(
   "app_stopping",
@@ -509,6 +555,11 @@ pub let server_commands : ReadOnlyArray[String] = [
   show_project.name(),
   list_workspaces.name(),
   list_runs.name(),
+  start_live_run.name(),
+  advance_live_run.name(),
+  record_run_step.name(),
+  show_live_run.name(),
+  list_run_audit.name(),
   list_products.name(),
   list_profiles.name(),
   open_workspace.name(),

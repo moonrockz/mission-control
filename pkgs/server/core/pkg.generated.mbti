@@ -30,6 +30,8 @@ pub let access_code_life_seconds : Int32
 
 pub fn agent_action_target_kind(@app.AgentActionTargetDto) -> @app.AgentActionTargetKindDto
 
+pub fn ancestor_folders(FolderPath) -> ReadOnlyArray[FolderPath]
+
 pub fn artifact_kind_labels(@app.WorkspaceDictionary) -> (@workflows.ArtifactKind) -> String
 
 pub fn artifact_kind_of_document_type(String) -> @workflows.ArtifactKind?
@@ -73,6 +75,8 @@ pub fn change_result_to_wire(@packs.ChangeResult) -> @app.WireChangeResult
 pub fn change_source_to_wire(@packs.ChangeSource) -> @app.WireChangeSource
 
 pub fn check_proposal_in_action_scope(AuthoringAction, AuthoringRelPath, String, Platform) -> AuthoringRelPath raise ScopeError
+
+pub fn check_store_outside_git(FolderPath, ReadOnlyArray[FolderPath], ReadOnlyArray[FolderPath]) -> Result[Unit, FolderPath]
 
 pub fn classifier_limits_key(@packs.RegoClassifierLimits) -> String
 
@@ -389,6 +393,8 @@ pub let recent_merge_window_millis : Int64
 pub fn refusal_reason_to_wire(@packs.RefusalReason) -> @app.WireRefusalReason
 
 pub fn rego_gate_input_of(@app.WireIntentItem, @scoring.Scorecard, WorkspaceWorkflow, Int32) -> @value.Value
+
+pub fn rejoin_real_path(FolderPath, ArrayView[String]) -> FolderPath
 
 pub fn resolve_agent_sessions_dir(AgentsConfigResult, InstanceFolder) -> FolderPath
 
@@ -1821,6 +1827,7 @@ pub impl MetadataDeriver for FnMetadataDeriver
 type FolderPath
 pub fn FolderPath::FolderPath(String, Platform) -> Self raise FolderPathError
 pub fn FolderPath::canonical_key(Self) -> String
+pub fn FolderPath::child(Self, String) -> Self
 pub fn FolderPath::contains(Self, Self) -> Bool
 pub fn FolderPath::equal(Self, Self) -> Bool
 pub fn FolderPath::hash(Self) -> Int32
@@ -2000,6 +2007,7 @@ pub fn InstanceFolder::path(Self) -> String
 pub fn InstanceFolder::platform(Self) -> Platform
 pub fn InstanceFolder::projects(Self) -> String
 pub fn InstanceFolder::record(Self) -> String
+pub fn InstanceFolder::runs_dir(Self) -> FolderPath
 pub fn InstanceFolder::to_repr(Self) -> @debug.Repr
 
 pub struct JsonWorkerCodec {

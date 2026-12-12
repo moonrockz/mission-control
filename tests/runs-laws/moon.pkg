@@ -2,6 +2,8 @@ import {
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-server/runs",
   "moonrockz/mission-control-server/core",
+  "moonrockz/mission-control-agents/model_policy",
+  "moonrockz/okf/workflows",
   "moonrockz/expect",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",

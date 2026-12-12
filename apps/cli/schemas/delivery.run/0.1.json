@@ -189,6 +189,66 @@
         }
       ],
       "x-since": "0.1.0"
+    },
+    "live": {
+      "description": "Optional durable live workflow overlay matched to this derived run by branch or change binding.",
+      "type": "object",
+      "required": [
+        "run_id",
+        "level",
+        "workflow",
+        "stage",
+        "status",
+        "open_blocked_count",
+        "audit_count"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string"
+        },
+        "parent_run_id": {
+          "type": "string"
+        },
+        "level": {
+          "type": "string",
+          "enum": [
+            "Campaign",
+            "Wave",
+            "Change",
+            "SubWorkflow"
+          ]
+        },
+        "workflow": {
+          "type": "string"
+        },
+        "stage": {
+          "type": "string"
+        },
+        "step": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Active",
+            "Blocked",
+            "Completed",
+            "Cancelled"
+          ]
+        },
+        "open_blocked_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "audit_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "last_model_audit": {
+          "type": "object"
+        }
+      },
+      "x-since": "0.1.0"
     }
   }
 }

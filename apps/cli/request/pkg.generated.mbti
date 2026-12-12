@@ -391,6 +391,11 @@ pub(all) enum Request {
   WorkspaceReset(WorkspaceResetRequest)
   WorkspaceDelete(WorkspaceDeleteRequest)
   RunList(String?, InstanceRequest)
+  RunStart(RunStartRequest)
+  RunAdvance(RunAdvanceRequest)
+  RunRecordStep(RunRecordStepRequest)
+  RunShow(RunShowRequest)
+  RunAudit(RunAuditRequest)
   ProductList(String?, InstanceRequest)
   WorkflowList(String?, InstanceRequest)
   WorkflowShow(WorkflowShowRequest)
@@ -439,6 +444,76 @@ pub(all) struct RuleOptions {
 pub fn RuleOptions::equal(Self, Self) -> Bool
 pub fn RuleOptions::not_equal(Self, Self) -> Bool
 pub fn RuleOptions::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RunAdvanceRequest {
+  run_id : @app.LiveRunId
+  project : String?
+  action : @app.LiveRunAdvanceAction
+  expected_version : Int64?
+  instance : InstanceRequest
+}
+pub fn RunAdvanceRequest::equal(Self, Self) -> Bool
+pub fn RunAdvanceRequest::not_equal(Self, Self) -> Bool
+pub fn RunAdvanceRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RunAuditRequest {
+  run_id : @app.LiveRunId
+  project : String?
+  instance : InstanceRequest
+}
+pub fn RunAuditRequest::equal(Self, Self) -> Bool
+pub fn RunAuditRequest::not_equal(Self, Self) -> Bool
+pub fn RunAuditRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RunRecordStepRequest {
+  run_id : @app.LiveRunId
+  project : String?
+  stage : @app.WireStageId
+  step : @app.WireStepId
+  actor : @app.ActorRef?
+  available_models : ReadOnlyArray[@app.WireExactModelSelector]?
+  outcome : @app.StepExecutionOutcome
+  detail : String?
+  expected_version : Int64?
+  instance : InstanceRequest
+}
+pub fn RunRecordStepRequest::equal(Self, Self) -> Bool
+pub fn RunRecordStepRequest::not_equal(Self, Self) -> Bool
+pub fn RunRecordStepRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RunShowRequest {
+  run_id : @app.LiveRunId
+  project : String?
+  instance : InstanceRequest
+}
+pub fn RunShowRequest::equal(Self, Self) -> Bool
+pub fn RunShowRequest::not_equal(Self, Self) -> Bool
+pub fn RunShowRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RunStartRequest {
+  project : String?
+  run_id : @app.LiveRunId?
+  workflow : @app.WireWorkflowName
+  stage : @app.WireStageId
+  step : @app.WireStepId?
+  level : @app.LiveRunLevel
+  branch : @app.LineName?
+  change : @app.ChangeName?
+  work_item : @app.WorkItemRef?
+  product : @app.RunProductRef?
+  parent : @app.LiveRunId?
+  parent_stage : @app.WireStageId?
+  policy : @app.WirePolicyLayer?
+  instance : InstanceRequest
+}
+pub fn RunStartRequest::equal(Self, Self) -> Bool
+pub fn RunStartRequest::not_equal(Self, Self) -> Bool
+pub fn RunStartRequest::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ServeRequest {

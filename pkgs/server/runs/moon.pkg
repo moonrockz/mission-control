@@ -1,4 +1,11 @@
 import {
+  "moonrockz/eventing",
+  "moonrockz/mission-control-agents/core" @agents_core,
+  "moonrockz/mission-control-agents/model_policy",
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/okf/workflows",
+  "moonbitlang/core/debug",
   "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
 }

@@ -119,6 +119,11 @@ priv struct App {
   extensions : ServerExtensions
   /// Durable AI agent session runtime, provider prober, and stream fan-out.
   agents : AgentService
+  /// Durable event-sourced live workflow run service (design LRUN-1..5).
+  live_runs : LiveRunService
+  /// Snapshot of registered project roots kept in sync for live-run store
+  /// real-path Git containment checks.
+  registered_roots : Ref[ReadOnlyArray[@core.FolderPath]]
   /// Bounded two-layer analysis cache used by `InProcessAnalysisExecutor`.
   in_process_cache : AnalysisCache
   /// Optional supervised child worker pool; when `Some`, all nine analysis RPCs
@@ -200,6 +205,16 @@ fn App::App(
   let default_launch_link : async (@app.InstanceName) -> String raise Refusal = _ => {
     raise Refusal("Launching browser links is unavailable in this runtime.")
   }
+  let initial_roots : Ref[ReadOnlyArray[@core.FolderPath]] = Ref(
+    ReadOnlyArray::from_array(
+      projects.entries().iter().map(e => e.folder()).collect(),
+    ),
+  )
+  let live_run_store : &LiveRunStore = JsonlLiveRunStore(
+    runs_dir=folder.runs_dir(),
+    workspace_roots=() => initial_roots.val,
+    now~,
+  )
   {
     folder,
     version,
@@ -242,6 +257,8 @@ fn App::App(
     rule_plan_limits: Ref(@core.RulePlanLimits::default()),
     extensions,
     agents: AgentService::new(folder, host_env, now, publish, random),
+    live_runs: LiveRunService(store=live_run_store, now~, publish~, random~),
+    registered_roots: initial_roots,
     in_process_cache: AnalysisCache(now~),
     worker_pool: Ref(None),
     workspace_generations: Map([]),
@@ -398,6 +415,11 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.show_project, App::show_project),
   on(@app.list_workspaces, App::list_workspaces),
   on(@app.list_runs, App::list_runs),
+  on(@app.start_live_run, App::start_live_run),
+  on(@app.advance_live_run, App::advance_live_run),
+  on(@app.record_run_step, App::record_run_step),
+  on(@app.show_live_run, App::show_live_run),
+  on(@app.list_run_audit, App::list_run_audit),
   on_analysis(
     @app.list_products,
     ListProducts,
@@ -902,27 +924,40 @@ async fn App::list_workspaces(
 
 ///|
 /// Derives the runs of one project from its repository and its pull requests
-/// (spec `app/runs`). The server reads Git for each request, and reads the
-/// GitHub source at most one time in 60 seconds for each project.
+/// (spec `app/runs`), concurrently loading durable live workflow runs outside
+/// Git and overlaying them non-destructively (design LRUN-4).
 async fn App::list_runs(
   self : App,
   id : @app.ProjectId,
 ) -> @app.ProjectRuns raise Refusal {
   let folder = self.entry_of(id).folder()
   let now = (self.now)()
-  derive_runs(self.machine, folder, now~, pull_requests=() => {
-    match self.pull_request_cache.fresh(id, now) {
-      Some(report) => report
-      None => {
-        let report = answer(
-          @core.pull_request_report(self.github, folder),
-          self.machine,
-        )
-        self.pull_request_cache.keep(id, now, report)
-        report
-      }
-    }
-  })
+  let (derived, live_state) = @async.with_task_group(group => {
+    let git_task = group.spawn(() => {
+      derive_runs(self.machine, folder, now~, pull_requests=() => {
+        match self.pull_request_cache.fresh(id, now) {
+          Some(report) => report
+          None => {
+            let report = answer(
+              @core.pull_request_report(self.github, folder),
+              self.machine,
+            )
+            self.pull_request_cache.keep(id, now, report)
+            report
+          }
+        }
+      })
+    })
+    let live_task = group.spawn(() => self.live_runs.list_project_summaries(id))
+    (git_task.wait(), live_task.wait())
+  }) catch {
+    error =>
+      return Unavailable("The runs could not be read: \{reason_of(error)}")
+  }
+  match derived {
+    Available(report) => Available(@runs.overlay_live_runs(report, live_state))
+    Unavailable(reason) => Unavailable(reason)
+  }
 }
 
 ///|
@@ -1820,6 +1855,9 @@ async fn App::save(
       )
   }
   self.projects = next
+  self.registered_roots.val = ReadOnlyArray::from_array(
+    next.entries().iter().map(e => e.folder()).collect(),
+  )
   if found is Some(folder) {
     self.states.record_present(folder)
   }

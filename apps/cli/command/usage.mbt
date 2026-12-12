@@ -138,6 +138,89 @@ fn options_of(
         ],
       )
     Run(List) => ("[PROJECT]", [instance, format])
+    Run(Start) =>
+      (
+        "[PROJECT] --workflow NAME --stage ID",
+        [
+          ("--workflow NAME", "Workflow pack to bind and pin by digest"),
+          ("--stage ID", "Initial stage identifier"),
+          ("--step ID", "Optional initial step identifier"),
+          (
+            "--level LEVEL", "Run hierarchy level: campaign, wave, change, or sub-workflow",
+          ),
+          ("--id RUN_ID", "Explicit live run identifier (generated if omitted)"),
+          ("--branch NAME", "Bind to a Git branch"),
+          ("--change NAME", "Bind to an OpenSpec change"),
+          ("--work-item REF", "Bind to an issue or work item reference"),
+          ("--product REF", "Bind to a product reference"),
+          ("--parent RUN_ID", "Parent live run identifier"),
+          (
+            "--parent-stage ID", "Stage in the parent workflow declaring this sub-workflow",
+          ),
+          (
+            "--default-model PROVIDER/ID", "Default model for this run policy layer",
+          ),
+          (
+            "--allow-model MATCHER", "Allow matcher for this run policy layer (repeatable)",
+          ),
+          (
+            "--exclude-model MATCHER", "Exclude matcher for this run policy layer (repeatable)",
+          ),
+          ("--policy-yaml YAML", "Inline YAML PolicyLayer for this run"),
+          instance,
+          format,
+        ],
+      )
+    Run(Advance) =>
+      (
+        "RUN_ID [PROJECT]",
+        [
+          ("--stage ID", "Target stage identifier for a stage transition"),
+          ("--step ID", "Optional step identifier in the target stage"),
+          ("--gate-satisfied ID", "Gate satisfied for a gated stage transition"),
+          (
+            "--default-model PROVIDER/ID", "Narrow default model in the run policy layer",
+          ),
+          (
+            "--allow-model MATCHER", "Narrow allow matcher in the run policy layer (repeatable)",
+          ),
+          (
+            "--exclude-model MATCHER", "Add exclude matcher to the run policy layer (repeatable)",
+          ),
+          ("--policy-yaml YAML", "Narrowing YAML PolicyLayer update"),
+          ("--resolve-block ID", "Blocked action item identifier to resolve"),
+          ("--resolution TEXT", "Explanation for resolving the blocked item"),
+          ("--complete", "Mark the live run as completed"),
+          ("--cancel", "Mark the live run as cancelled"),
+          ("--reason TEXT", "Optional reason when cancelling"),
+          (
+            "--expected-version N", "Optimistic concurrency check against stream version",
+          ),
+          instance,
+          format,
+        ],
+      )
+    Run(RecordStep) =>
+      (
+        "RUN_ID [PROJECT] --stage ID --step ID",
+        [
+          ("--stage ID", "Stage identifier of the executed step"),
+          ("--step ID", "Step identifier within the stage"),
+          ("--actor REF", "Optional actor or role reference"),
+          (
+            "--available-model PROVIDER/ID", "Candidate available model (repeatable)",
+          ),
+          ("--outcome OUTCOME", "Step outcome: succeeded, failed, or cancelled"),
+          ("--detail TEXT", "Optional human-readable detail note"),
+          (
+            "--expected-version N", "Optimistic concurrency check against stream version",
+          ),
+          instance,
+          format,
+        ],
+      )
+    Run(Show) => ("RUN_ID [PROJECT]", [instance, format])
+    Run(Audit) => ("RUN_ID [PROJECT]", [instance, format])
     Product(List) => ("[PROJECT]", [instance, format])
     Workflow(List) => ("[PROJECT]", [instance, format])
     Workflow(Show) => ("NAME [PROJECT]", [instance, format])

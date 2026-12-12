@@ -23,6 +23,10 @@ delivery:Layer a rdfs:Class ;
     rdfs:comment "A source of workflow definitions: a preset, a workspace or the policy root. A layer can only make the layer below it stricter, unless the policy allows more."@en ;
     rdfs:label "Layer"@en .
 
+delivery:LiveRun a skos:Concept ;
+    skos:definition "A durable, event-sourced execution of a workflow bound to a project and optionally linked to a parent live run or Git, change, work item, or product target, stored outside Git repositories with a pinned effective workflow digest, monotonic model policy narrowing, and an immutable step and blocked-action audit trail."@en ;
+    skos:prefLabel "Live run"@en .
+
 delivery:Producer a rdfs:Class ;
     rdfs:comment "The actor who owes an artifact: a person, a team, an agent or CI."@en ;
     rdfs:label "Producer"@en .

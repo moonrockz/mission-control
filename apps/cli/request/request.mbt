@@ -303,6 +303,16 @@ pub(all) enum Request {
   WorkspaceDelete(WorkspaceDeleteRequest)
   /// `run list`. No project is the project of the current folder.
   RunList(String?, InstanceRequest)
+  /// `run start`.
+  RunStart(RunStartRequest)
+  /// `run advance`.
+  RunAdvance(RunAdvanceRequest)
+  /// `run record-step`.
+  RunRecordStep(RunRecordStepRequest)
+  /// `run show`.
+  RunShow(RunShowRequest)
+  /// `run audit`.
+  RunAudit(RunAuditRequest)
   /// `product list`. No project is the project of the current folder.
   ProductList(String?, InstanceRequest)
   /// `workflow list`. No project is the project of the current folder.
@@ -379,6 +389,11 @@ pub fn Request::format(self : Request) -> OutputFormat {
     | WorkflowValidate(_, r)
     | Status(r)
     | Stop(r) => r.format
+    RunStart(r) => r.instance.format
+    RunAdvance(r) => r.instance.format
+    RunRecordStep(r) => r.instance.format
+    RunShow(r) => r.instance.format
+    RunAudit(r) => r.instance.format
     WorkflowShow(r) => r.instance.format
     WorkflowEffective(r) => r.instance.format
     IntentStatus(r) => r.instance.format

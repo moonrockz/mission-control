@@ -204,6 +204,13 @@ pub fn InstanceFolder::intent_sync_links(self : InstanceFolder) -> String {
 }
 
 ///|
+/// `runs/`: the local event-sourced live workflow run store directory outside
+/// Git (design LRUN-1).
+pub fn InstanceFolder::runs_dir(self : InstanceFolder) -> FolderPath {
+  self.folder.join(["runs"])
+}
+
+///|
 pub extend BaseFolder with Eq::{not_equal, equal}
 
 ///|

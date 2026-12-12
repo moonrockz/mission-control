@@ -540,7 +540,11 @@ fn Fields::delivery_run(self : Fields) -> DeliveryRunRecord raise LineError {
   let (pull_requests, pull_request) = self.run_pull_request(branch)
   let kind = self.run_kind()
   let health = self.run_health()
-  let run = @app.Run(
+  let live : @app.LiveRunOverlay? = match self.fields.get("live") {
+    None | Some(Null) => None
+    Some(json) => Some(self.decoded("live", json, "a live workflow overlay"))
+  }
+  let run = (@app.Run(
     name~,
     kind~,
     branch~,
@@ -551,8 +555,172 @@ fn Fields::delivery_run(self : Fields) -> DeliveryRunRecord raise LineError {
     health~,
   ) catch {
     InvalidRun(..) => raise self.fail("name", "the facts are not a run")
-  }
+  }).with_live(live)
   { project, run, pull_requests, }
+}
+
+///|
+fn Fields::positive_int64(self : Fields, key : String) -> Int64 raise LineError {
+  match self.fields.get(key) {
+    None => raise self.fail(key, "is missing")
+    Some(Number(n, repr~)) =>
+      match repr {
+        Some(text) => {
+          guard text.length() > 0 &&
+            text.length() <= 18 &&
+            text.iter().all(c => c >= '0' && c <= '9') else {
+            raise self.fail(key, "is not a positive integer")
+          }
+          let mut acc = 0L
+          for c in text {
+            acc = acc * 10L + (c.to_int() - '0'.to_int()).to_int64()
+          }
+          if acc <= 0L {
+            raise self.fail(key, "must be at least 1")
+          }
+          acc
+        }
+        None => {
+          let v = n.to_int64()
+          if v.to_double() != n || v <= 0L {
+            raise self.fail(key, "is not a positive integer")
+          }
+          v
+        }
+      }
+    Some(_) => raise self.fail(key, "is not an integer")
+  }
+}
+
+///|
+fn Fields::delivery_live_run(
+  self : Fields,
+) -> DeliveryLiveRunRecord raise LineError {
+  let project = self.project_id("project", self.text("project"))
+  let run_id : @app.LiveRunId = match self.fields.get("run_id") {
+    Some(json) => self.decoded("run_id", json, "a live run id")
+    None => raise self.fail("run_id", "is missing")
+  }
+  let binding : @app.LiveRunBinding = match self.fields.get("binding") {
+    Some(json) => self.decoded("binding", json, "a live run binding")
+    None => raise self.fail("binding", "is missing")
+  }
+  let workflow : @app.WireWorkflowName = match self.fields.get("workflow") {
+    Some(json) => self.decoded("workflow", json, "a workflow name")
+    None => raise self.fail("workflow", "is missing")
+  }
+  let workflow_digest : @app.WorkflowDigest = match
+    self.fields.get("workflow_digest") {
+    Some(json) => self.decoded("workflow_digest", json, "a workflow digest")
+    None => raise self.fail("workflow_digest", "is missing")
+  }
+  let stage : @app.WireStageId = match self.fields.get("stage") {
+    Some(json) => self.decoded("stage", json, "a stage id")
+    None => raise self.fail("stage", "is missing")
+  }
+  let step : @app.WireStepId? = match self.fields.get("step") {
+    None | Some(Null) => None
+    Some(json) => Some(self.decoded("step", json, "a step id"))
+  }
+  let status : @app.LiveRunStatus = match self.fields.get("status") {
+    Some(json) => self.decoded("status", json, "a live run status")
+    None => raise self.fail("status", "is missing")
+  }
+  let version = self.positive_int64("version")
+  let open_blocked_count = self.count("open_blocked_count").to_int()
+  let audit_count = self.count("audit_count").to_int()
+  let last_model_audit : @app.WireModelAuditSummary? = match
+    self.fields.get("last_model_audit") {
+    None | Some(Null) => None
+    Some(json) =>
+      Some(self.decoded("last_model_audit", json, "a model audit summary"))
+  }
+  let created_at = self.time_of("created_at", self.text("created_at"))
+  let updated_at = self.time_of("updated_at", self.text("updated_at"))
+  let policy : @app.WirePolicyLayer? = match self.fields.get("policy") {
+    None | Some(Null) => None
+    Some(json) => Some(self.decoded("policy", json, "a policy layer"))
+  }
+  let open_blocked_items : ReadOnlyArray[@app.WireBlockedActionItem] = match
+    self.fields.get("open_blocked_items") {
+    None | Some(Null) => []
+    Some(Array(items)) =>
+      ReadOnlyArray::from_array(
+        items.map(j => {
+          self.decoded("open_blocked_items", j, "a blocked action item")
+        }),
+      )
+    Some(_) => raise self.fail("open_blocked_items", "is not an array")
+  }
+  let resolved_blocked_items : ReadOnlyArray[@app.WireBlockedActionItem] = match
+    self.fields.get("resolved_blocked_items") {
+    None | Some(Null) => []
+    Some(Array(items)) =>
+      ReadOnlyArray::from_array(
+        items.map(j => {
+          self.decoded("resolved_blocked_items", j, "a blocked action item")
+        }),
+      )
+    Some(_) => raise self.fail("resolved_blocked_items", "is not an array")
+  }
+  let children : ReadOnlyArray[@app.LiveRunChildNode] = match
+    self.fields.get("children") {
+    None | Some(Null) => []
+    Some(Array(items)) =>
+      ReadOnlyArray::from_array(
+        items.map(j => self.decoded("children", j, "a child run node")),
+      )
+    Some(_) => raise self.fail("children", "is not an array")
+  }
+  let workflow_drifted : Bool = match self.fields.get("workflow_drifted") {
+    None | Some(Null) => false
+    Some(True) => true
+    Some(False) => false
+    Some(_) => raise self.fail("workflow_drifted", "is not a boolean")
+  }
+  let summary : @app.LiveRunSummary = {
+    project,
+    run_id,
+    binding,
+    workflow,
+    workflow_digest,
+    stage,
+    step,
+    status,
+    version,
+    open_blocked_count,
+    audit_count,
+    last_model_audit,
+    created_at,
+    updated_at,
+  }
+  {
+    project,
+    summary,
+    policy,
+    open_blocked_items,
+    resolved_blocked_items,
+    children,
+    workflow_drifted,
+  }
+}
+
+///|
+fn Fields::delivery_run_audit(
+  self : Fields,
+) -> DeliveryRunAuditRecord raise LineError {
+  let project = self.project_id("project", self.text("project"))
+  let run_id : @app.LiveRunId = match self.fields.get("run_id") {
+    Some(json) => self.decoded("run_id", json, "a live run id")
+    None => raise self.fail("run_id", "is missing")
+  }
+  let sequence = self.positive_int64("sequence")
+  let recorded_at = self.time_of("recorded_at", self.text("recorded_at"))
+  let detail : @app.LiveRunAuditDetail = match self.fields.get("detail") {
+    Some(json) => self.decoded("detail", json, "a live run audit detail")
+    None => raise self.fail("detail", "is missing")
+  }
+  { project, run_id, entry: { sequence, recorded_at, detail, }, }
 }
 
 ///|
@@ -1153,6 +1321,8 @@ fn decode_record(
       })
     DeliveryRunType => DeliveryRun(f.delivery_run())
     DeliveryParkedRunType => DeliveryParkedRun(f.delivery_parked_run())
+    DeliveryLiveRunType => DeliveryLiveRun(f.delivery_live_run())
+    DeliveryRunAuditType => DeliveryRunAudit(f.delivery_run_audit())
     ProductType => Product(f.product_record())
     WorkflowPackType => {
       let workspace = f.workspace_id("workspace", f.text("workspace"))
