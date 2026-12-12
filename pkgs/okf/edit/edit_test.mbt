@@ -440,3 +440,112 @@ test "a transition refuses a preview whose frontmatter would not parse" {
   })
   assert_true(refused is Some(PreviewInvalid(_)))
 }
+
+///|
+test "HeadingLevel validates bounds 1..=6" {
+  assert_eq(@edit.HeadingLevel(1).value(), 1)
+  assert_eq(@edit.HeadingLevel(2).hashes(), "##")
+  assert_eq(@edit.HeadingLevel(6).hashes(), "######")
+  let low = try @edit.HeadingLevel(0) catch {
+    InvalidHeadingLevel(v) => Some(v)
+    _ => None
+  } noraise {
+    _ => None
+  }
+  assert_eq(low, Some(0))
+  let high = try @edit.HeadingLevel(7) catch {
+    InvalidHeadingLevel(v) => Some(v)
+    _ => None
+  } noraise {
+    _ => None
+  }
+  assert_eq(high, Some(7))
+}
+
+///|
+test "upsert_section replaces existing section and preserves CRLF and surrounding prose" {
+  let doc = "---\r\ntype: Product\r\ntitle: Billing\r\n# keep comment\r\n---\r\n\r\n# Billing\r\n\r\n## Charter\r\n\r\nOld charter.\r\n\r\n### Why it exists\r\n\r\nOld why.\r\n\r\n## Notes\r\n\r\nKeep this section.\r\n"
+  let r = @edit.upsert_section(
+    doc,
+    @edit.SectionName("Charter"),
+    @edit.HeadingLevel(2),
+    "New charter.\n\n### Why it exists\n\nNew why.",
+  )
+  assert_eq(r.changed, true)
+  let expected = "---\r\ntype: Product\r\ntitle: Billing\r\n# keep comment\r\n---\r\n\r\n# Billing\r\n\r\n## Charter\r\n\r\nNew charter.\r\n\r\n### Why it exists\r\n\r\nNew why.\r\n\r\n## Notes\r\n\r\nKeep this section.\r\n"
+  assert_eq(r.text, expected)
+  // Re-applying identical content reports changed = false.
+  let repeat = @edit.upsert_section(
+    r.text,
+    @edit.SectionName("Charter"),
+    @edit.HeadingLevel(2),
+    "New charter.\n\n### Why it exists\n\nNew why.",
+  )
+  assert_eq(repeat.changed, false)
+  assert_eq(repeat.text, expected)
+}
+
+///|
+test "upsert_section ignores matching headings inside 4-backtick and tilde CommonMark fences" {
+  let doc = "---\ntype: Product\ntitle: Docs\n---\n\n# Docs\n\n````markdown\n```\ninner\n```\n## Charter\n\nExample inside fence.\n````\n\n~~~md\n## Charter\n\nInside tilde fence.\n~~~\n"
+  let r = @edit.upsert_section(
+    doc,
+    @edit.SectionName("Charter"),
+    @edit.HeadingLevel(2),
+    "Real charter.",
+  )
+  assert_eq(r.changed, true)
+  assert_eq(r.text, doc + "\n## Charter\n\nReal charter.\n")
+}
+
+///|
+test "RawYaml::mapping_list encodes empty, multiline, and CRLF values cleanly and idempotently" {
+  let empty = @edit.RawYaml::mapping_list([])
+  assert_eq(empty.to_string(), "[]")
+  let empty_entry_err = try @edit.RawYaml::mapping_list([[]]) catch {
+    InvalidValue(_) => true
+    _ => false
+  } noraise {
+    _ => false
+  }
+  assert_eq(empty_entry_err, true)
+  let raw = @edit.RawYaml::mapping_list([
+    [
+      (@okf.FieldKey("target"), "/components/server.md"),
+      (@okf.FieldKey("relation"), "calls"),
+      (@okf.FieldKey("description"), "Line 1: hello\nstatus: injected"),
+    ],
+  ])
+  let crlf_doc = "---\r\ntype: Component\r\ntitle: Web\r\n---\r\n\r\n# Web\r\n"
+  let r1 = @edit.set_raw_keys(crlf_doc, [
+    (@okf.FieldKey("connections"), Some(raw)),
+  ])
+  assert_eq(r1.changed, true)
+  // No trailing space after `connections:` and no bare LF inside CRLF file.
+  assert_true(
+    r1.text.contains("connections:\r\n  - target: /components/server.md\r\n"),
+  )
+  let stripped_crlf = r1.text.replace_all(old="\r\n", new="")
+  assert_eq(stripped_crlf.contains("\n"), false)
+  // Repeat edit is strictly idempotent.
+  let r2 = @edit.set_raw_keys(r1.text, [
+    (@okf.FieldKey("connections"), Some(raw)),
+  ])
+  assert_eq(r2.changed, false)
+  assert_eq(r2.text, r1.text)
+  // Re-parsing through OKF produces the exact mapping without injected keys.
+  let b = @okf.load_bundle(
+    @okf.DocumentSet::of_texts([
+      ("index.md", "---\nokf_version: \"0.3\"\n---\n"),
+      ("web.md", r1.text),
+    ]),
+  )
+  let parsed = b.document(@okf.BundlePath("/web.md")).unwrap()
+  assert_true(parsed.metadata().get("status") is None)
+  let conns = parsed.metadata().get("connections").unwrap().as_mappings()
+  assert_eq(conns.length(), 1)
+  assert_eq(
+    conns[0].get("description").bind(@okf.Value::as_text),
+    Some("Line 1: hello\nstatus: injected"),
+  )
+}

@@ -61,6 +61,7 @@ test "Products view renders Landscape Graph SVG and accessible Connections table
       relation: "calls",
       protocol: Some("gRPC"),
       description: Some("Writes ledger records"),
+      from_depends_on: false,
     },
   ])
   let report : @app.ProductsReport = {
@@ -71,6 +72,10 @@ test "Products view renders Landscape Graph SVG and accessible Connections table
       ]),
     ],
     standalone_components: [],
+    archived_products: [],
+    archived_components: [],
+    trashed_items: [],
+    writable_bundles: [],
     findings: [],
     problems: [],
   }
@@ -98,6 +103,7 @@ test "Products view renders product suite Overview with custom attributes, chart
     bundle_label: "kb/office",
     document_path: "/suite.md",
     access: ReadWrite,
+    document_fingerprint: Some("fp-office"),
     lifecycle: Some(Active),
     owner: Some("workplace-it"),
     version: Some("365"),
@@ -107,12 +113,13 @@ test "Products view renders product suite Overview with custom attributes, chart
     tags: [],
     repositories: [],
     attributes: [
-      { key: "x-license-tier", value: "enterprise", },
-      { key: "x-subscription", value: "Office 365", },
+      { key: "x-license-tier", value: "enterprise", is_scalar: true, },
+      { key: "x-subscription", value: "Office 365", is_scalar: true, },
     ],
     charter: Present({
       source: InlineSection,
       title: "Charter",
+      preamble: "Deliver productivity apps across platforms.",
       body: "Deliver productivity apps across platforms.",
       why_it_exists: Some("Unified authoring."),
       who_it_serves: Some("Knowledge workers."),
@@ -142,6 +149,10 @@ test "Products view renders product suite Overview with custom attributes, chart
     workspace: mk_ws(),
     products: [suite, word],
     standalone_components: [],
+    archived_products: [],
+    archived_components: [],
+    trashed_items: [],
+    writable_bundles: [],
     findings: [],
     problems: [],
   }
@@ -160,6 +171,7 @@ test "Products view renders product suite Overview with custom attributes, chart
     overview_html.contains("Deliver productivity apps across platforms."),
   )
   assert_true(overview_html.contains("Member Products (1)"))
+  assert_true(overview_html.contains("+ New member product"))
   assert_true(overview_html.contains("Word"))
   assert_true(overview_html.contains("Suite Sync Spec"))
 
@@ -176,12 +188,19 @@ test "Products view renders empty state naming type: Product and ## Charter" {
     workspace: mk_ws(),
     products: [],
     standalone_components: [],
+    archived_products: [],
+    archived_components: [],
+    trashed_items: [],
+    writable_bundles: [],
     findings: [],
     problems: [],
   }
   let m = products_test_model(Available(report))
   let html = @products.view(m, emit).render_to_string()
   assert_true(html.contains("No products are declared"))
+  assert_true(html.contains("Create product"))
+  assert_true(html.contains("Create product suite"))
+  assert_true(html.contains("Create component"))
   assert_true(html.contains("type: Product"))
   assert_true(html.contains("## Charter"))
 }
@@ -197,6 +216,7 @@ test "Products view renders Warning findings with mc-pill-warn and scopes cross-
         document_path="/charter.md",
       ),
       title: "Billing Charter",
+      preamble: "Billing purpose.",
       body: "Billing purpose.",
       why_it_exists: None,
       who_it_serves: None,
@@ -208,6 +228,10 @@ test "Products view renders Warning findings with mc-pill-warn and scopes cross-
     workspace: mk_ws(),
     products: [prod],
     standalone_components: [],
+    archived_products: [],
+    archived_components: [],
+    trashed_items: [],
+    writable_bundles: ["kb/billing"],
     findings: [
       {
         rule: "version-strategy-mismatch",
@@ -244,4 +268,211 @@ test "Products view renders Warning findings with mc-pill-warn and scopes cross-
   assert_true(html.contains("class=\"mc-pill-warn\">warning<"))
   assert_true(html.contains("Shared charter omits Why it exists."))
   assert_false(html.contains("Unrelated local charter finding."))
+}
+
+///|
+test "Products studio renders Form and OKF Markdown preview, flags reserved attribute key, and shows Archive, Recycle Bin, and active-children prompt" {
+  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
+  let billing = mk_prod("Billing", "kb/billing", "/product.md")
+  let archived_comp : @app.ArchivedProductResource = {
+    kind: Component,
+    title: "Legacy Cron",
+    description: "Old batch worker.",
+    bundle_label: "kb/billing",
+    document_path: "/components/legacy.md",
+    access: ReadWrite,
+    document_fingerprint: "fp-arch",
+    version: Some("0.9.0"),
+    versioning_strategy: Some(SemVer),
+    lifecycle: Some(Deprecated),
+    owner: Some("finance"),
+    component_kind: Some("worker"),
+    archived_at: Some("2026-12-10"),
+    archived_note: Some("Replaced by event worker"),
+    suite: None,
+    member_products: [],
+    attributes: [],
+    charter: Missing,
+    requirements: [],
+    connections: [],
+  }
+  let trash_entry : @app.TrashedProductEntry = {
+    id: "01JTRASH000000000000000001",
+    kind: Product,
+    title: "Spike",
+    bundle_label: "kb/spike",
+    document_path: "/product.md",
+    was_archived: false,
+    trashed_at: "2026-12-11T10:00:00Z",
+    files: [{ original_path: "kb/spike/product.md", fingerprint: "fp-s", }],
+  }
+  let report : @app.ProductsReport = {
+    workspace: mk_ws(),
+    products: [billing],
+    standalone_components: [],
+    archived_products: [],
+    archived_components: [archived_comp],
+    trashed_items: [trash_entry],
+    writable_bundles: ["kb/billing"],
+    findings: [],
+    problems: [],
+  }
+  let m0 = products_test_model(Available(report))
+
+  // Open studio and add reserved key "owner" -> flags collision and disables save.
+  let m1 = @state.step(
+      m0,
+      ProductsAction(
+        StartCreate(
+          kind=Product,
+          suite=None,
+          parent_product=None,
+          default_bundle=None,
+        ),
+      ),
+    ).0
+  let m2 = @state.step(m1, ProductsAction(SetDraftTitle("Payments"))).0
+  let m3 = @state.step(m2, ProductsAction(AddDraftAttribute)).0
+  let m4 = @state.step(m3, ProductsAction(UpdateDraftAttributeKey(0, "owner"))).0
+  let studio_html = @products.view(m4, emit).render_to_string()
+  assert_true(studio_html.contains("OKF Markdown"))
+  assert_true(studio_html.contains("Existing bundles"))
+  assert_true(studio_html.contains("Canonical locations"))
+  assert_true(studio_html.contains("Custom path"))
+  assert_true(studio_html.contains("docs/kb"))
+  assert_true(studio_html.contains("kb/billing"))
+  assert_true(studio_html.contains("reserved by OKF or ProductProfile"))
+  assert_true(studio_html.contains("disabled"))
+
+  // Zero-bundle workspace renders the grouped bundle picker defaulting to `kb` with canonical options and Custom path.
+  let empty_report : @app.ProductsReport = {
+    workspace: mk_ws(),
+    products: [],
+    standalone_components: [],
+    archived_products: [],
+    archived_components: [],
+    trashed_items: [],
+    writable_bundles: [],
+    findings: [],
+    problems: [],
+  }
+  let m_empty = @state.step(
+      products_test_model(Available(empty_report)),
+      ProductsAction(
+        StartCreate(
+          kind=Product,
+          suite=None,
+          parent_product=None,
+          default_bundle=None,
+        ),
+      ),
+    ).0
+  let empty_studio_html = @products.view(m_empty, emit).render_to_string()
+  assert_true(empty_studio_html.contains("Canonical locations"))
+  assert_true(empty_studio_html.contains("kb/product"))
+  assert_true(empty_studio_html.contains("docs/kb"))
+  assert_true(empty_studio_html.contains("Custom path"))
+  assert_true(empty_studio_html.contains("/products/product/product.md"))
+  assert_false(empty_studio_html.contains("id=\"mc-studio-bundle-dir\""))
+
+  // Selecting Custom path reveals the free-text bundle directory input.
+  let m_custom = @state.step(m_empty, ProductsAction(OpenCustomBundlePath)).0
+  let custom_studio_html = @products.view(m_custom, emit).render_to_string()
+  assert_true(custom_studio_html.contains("id=\"mc-studio-bundle-dir\""))
+
+  // Toggle to OKF Markdown preview tab and supply preview reply.
+  let m5 = @state.step(m4, ProductsAction(SelectStudioTab(OkfMarkdown))).0
+  let m6 = @state.step(
+      m5,
+      ProductPreviewReplied(
+        mk_ws(),
+        1,
+        Available(
+          markdown="---\ntype: Product\ntitle: Payments\n---\n",
+          target_bundle="kb/billing",
+          target_path="/payments.md",
+          findings=[],
+          additional_files=[],
+        ),
+      ),
+    ).0
+  let preview_html = @products.view(m6, emit).render_to_string()
+  assert_true(preview_html.contains("ProductProfile validation passed"))
+  assert_true(preview_html.contains("kb/billing:/payments.md"))
+
+  // Archive view lists archived component and provides Restore to active & Move to bin.
+  let m_arch = @state.step(m0, ProductsSelectionChosen(ArchiveList)).0
+  let arch_html = @products.view(m_arch, emit).render_to_string()
+  assert_true(arch_html.contains("Legacy Cron"))
+  assert_true(arch_html.contains("Restore to active"))
+  assert_true(arch_html.contains("Move to bin"))
+
+  // Recycle bin view shows two-step confirmation for permanent delete.
+  let m_bin = @state.step(m0, ProductsSelectionChosen(RecycleBin)).0
+  let bin_html = @products.view(m_bin, emit).render_to_string()
+  assert_true(bin_html.contains("Spike"))
+  assert_true(bin_html.contains("Delete permanently"))
+  assert_false(bin_html.contains("Delete file"))
+  let m_confirm = @state.step(
+      m_bin,
+      ProductsAction(PromptPurgeSingle(entry_id=trash_entry.id)),
+    ).0
+  let confirm_html = @products.view(m_confirm, emit).render_to_string()
+  assert_true(confirm_html.contains("Delete file"))
+
+  // Active-children prompt renders Archive together / Keep children active / Cancel.
+  let m_sel = @state.step(
+      m0,
+      ProductsSelectionChosen(SelectedProduct("kb/billing", "/product.md")),
+    ).0
+  let m_req = @state.step(
+      m_sel,
+      ProductsAction(
+        RequestArchive(
+          bundle_label="kb/billing",
+          document_path="/product.md",
+          title="Billing",
+          expected_fingerprint="fp-prod",
+          note=None,
+        ),
+      ),
+    ).0
+  let m_blocked = @state.step(
+      m_req,
+      ProductMutationReplied(
+        mk_ws(),
+        BlockedByActiveChildren(children=[
+          {
+            bundle_label: "kb/billing",
+            document_path: "/components/api.md",
+            title: "Billing API",
+            document_fingerprint: "fp-api",
+          },
+        ]),
+      ),
+    ).0
+  let blocked_html = @products.view(m_blocked, emit).render_to_string()
+  assert_true(blocked_html.contains("Billing API"))
+  assert_true(blocked_html.contains("Archive together"))
+  assert_true(blocked_html.contains("Keep children active"))
+
+  // Custom lifecycle value (e.g. "beta") renders a selected "Custom: beta" option in studio.
+  let beta_prod : @app.DeclaredProduct = {
+    ..billing,
+    lifecycle: Some(Custom("beta")),
+  }
+  let beta_report : @app.ProductsReport = { ..report, products: [beta_prod], }
+  let m_beta0 = products_test_model(Available(beta_report))
+  let m_beta1 = @state.step(
+      m_beta0,
+      ProductsAction(
+        StartEditProduct(
+          bundle_label="kb/billing",
+          document_path="/product.md",
+          focus_charter=false,
+        ),
+      ),
+    ).0
+  let beta_html = @products.view(m_beta1, emit).render_to_string()
+  assert_true(beta_html.contains("Custom: beta"))
 }

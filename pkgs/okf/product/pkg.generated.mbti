@@ -4,10 +4,13 @@ package "moonrockz/okf/product"
 import {
   "moonbitlang/core/debug",
   "moonrockz/okf",
+  "moonrockz/okf/edit",
   "moonrockz/resource/view",
 }
 
 // Values
+pub fn compute_portable_ref(source_bundle~ : String, source_doc_path~ : String, target_bundle~ : String, target_doc_path~ : String) -> String
+
 pub fn detect_suite_cycles(@okf.Knowledge) -> Map[@okf.DocKey, Bool]
 
 pub fn doc_type(@okf.Document) -> ProductDocType?
@@ -18,15 +21,33 @@ pub fn extract_inline_charter(@okf.Document) -> ExtractedCharter?
 
 pub fn folder_owner_of(@okf.Bundle, Array[String]) -> FolderOwner
 
+pub fn is_archived(@okf.Document) -> Bool
+
+pub fn is_reserved_product_attribute_key(String) -> Bool
+
 pub fn is_valid_calver(String) -> Bool
 
 pub fn is_valid_iso_date(String) -> Bool
 
 pub fn is_valid_semver(String) -> Bool
 
+pub fn new_bundle_index_text(String) -> String raise ProductAuthoringError
+
+pub fn new_charter_document_text(String, preamble~ : String, why_it_exists? : String, who_it_serves? : String, what_it_does_not_do? : String) -> String raise ProductAuthoringError
+
+pub fn new_product_document_text(CreateProductDocSpec) -> String raise ProductAuthoringError
+
+pub fn new_requirements_document_text(String, version? : String, date? : String, status? : String, owner? : RequirementOwner) -> String raise ProductAuthoringError
+
 pub fn parse_connections(@okf.Document) -> Array[ParsedConnection]
 
+pub fn patch_archive_state(String, ArchiveTransition) -> @edit.EditResult raise ProductAuthoringError
+
+pub fn patch_product_document(String, ProductDocPatch) -> @edit.EditResult raise ProductAuthoringError
+
 pub fn product_rules() -> @okf.RuleSet raise @okf.ValueError
+
+pub fn render_inline_charter_body(preamble~ : String, why_it_exists~ : String?, who_it_serves~ : String?, what_it_does_not_do~ : String?) -> String
 
 pub fn resolve_charter(@okf.Knowledge, @okf.Bundle, @okf.Document) -> ResolvedCharter
 
@@ -40,14 +61,93 @@ pub fn resolve_enclosing_suite(@okf.Bundle, @okf.Document) -> @okf.DocKey?
 
 pub fn resolve_path_ref(@okf.Knowledge, @okf.Bundle, @okf.Document, String) -> (@okf.Bundle, @okf.Document)?
 
+pub fn validate_custom_attribute_key(String) -> @okf.FieldKey raise ProductAuthoringError
+
 pub fn version_matches_strategy(String, String) -> Bool
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ProductAuthoringError {
+  BlankTitle
+  ReservedAttributeKey(String)
+  InvalidAttributeKey(String)
+  DuplicateAttributeKey(String)
+  InvalidArchiveDate(String)
+  InvalidRequirementDate(String)
+  EditFailed(@edit.EditError)
+}
+pub fn ProductAuthoringError::equal(Self, Self) -> Bool
+pub fn ProductAuthoringError::not_equal(Self, Self) -> Bool
+pub fn ProductAuthoringError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 #derive(Eq, @debug.Debug)
+pub(all) enum ArchiveTransition {
+  Archive(archived_at~ : String?, archived_note~ : String?)
+  Restore
+}
+pub fn ArchiveTransition::equal(Self, Self) -> Bool
+pub fn ArchiveTransition::not_equal(Self, Self) -> Bool
+pub fn ArchiveTransition::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AttributeSpec {
+  key : String
+  value : String
+}
+pub fn AttributeSpec::equal(Self, Self) -> Bool
+pub fn AttributeSpec::not_equal(Self, Self) -> Bool
+pub fn AttributeSpec::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CharterSpec {
+  Inline(preamble~ : String, why_it_exists~ : String?, who_it_serves~ : String?, what_it_does_not_do~ : String?)
+  Linked(path~ : String)
+}
+pub fn CharterSpec::equal(Self, Self) -> Bool
+pub fn CharterSpec::not_equal(Self, Self) -> Bool
+pub fn CharterSpec::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ConnectionSpec {
+  target : String
+  relation : String
+  protocol : String?
+  description : String?
+}
+pub fn ConnectionSpec::equal(Self, Self) -> Bool
+pub fn ConnectionSpec::not_equal(Self, Self) -> Bool
+pub fn ConnectionSpec::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CreateProductDocSpec {
+  kind : ProductAuthoringKind
+  title : String
+  description : String?
+  component_kind : String?
+  version : String?
+  versioning_strategy : String?
+  lifecycle : String?
+  owner : String?
+  suite : String?
+  member_products : ReadOnlyArray[String]
+  parent_product : String?
+  repositories : ReadOnlyArray[String]
+  tags : ReadOnlyArray[String]
+  charter : CharterSpec?
+  requirements : ReadOnlyArray[String]
+  connections : ReadOnlyArray[ConnectionSpec]
+  depends_on : ReadOnlyArray[String]
+  attributes : ReadOnlyArray[AttributeSpec]
+}
+pub fn CreateProductDocSpec::equal(Self, Self) -> Bool
+pub fn CreateProductDocSpec::not_equal(Self, Self) -> Bool
+pub fn CreateProductDocSpec::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ExtractedCharter {
   title : String
+  preamble : String
   body : String
   why_it_exists : String?
   who_it_serves : String?
@@ -57,6 +157,13 @@ pub fn ExtractedCharter::equal(Self, Self) -> Bool
 pub fn ExtractedCharter::is_non_empty(Self) -> Bool
 pub fn ExtractedCharter::not_equal(Self, Self) -> Bool
 pub fn ExtractedCharter::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FieldPatch[T] {
+  Keep
+  Set(T)
+  Clear
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum FolderOwner {
@@ -80,6 +187,43 @@ pub(all) struct ParsedConnection {
 pub fn ParsedConnection::equal(Self, Self) -> Bool
 pub fn ParsedConnection::not_equal(Self, Self) -> Bool
 pub fn ParsedConnection::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProductAuthoringKind {
+  Product
+  ProductSuite
+  Component
+}
+pub fn ProductAuthoringKind::equal(Self, Self) -> Bool
+pub fn ProductAuthoringKind::not_equal(Self, Self) -> Bool
+pub fn ProductAuthoringKind::okf_type(Self) -> String
+pub fn ProductAuthoringKind::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductDocPatch {
+  title : FieldPatch[String]
+  description : FieldPatch[String]
+  component_kind : FieldPatch[String]
+  version : FieldPatch[String]
+  versioning_strategy : FieldPatch[String]
+  lifecycle : FieldPatch[String]
+  owner : FieldPatch[String]
+  suite : FieldPatch[String]
+  member_products : FieldPatch[ReadOnlyArray[String]]
+  parent_product : FieldPatch[String]
+  repositories : FieldPatch[ReadOnlyArray[String]]
+  tags : FieldPatch[ReadOnlyArray[String]]
+  charter : FieldPatch[CharterSpec]
+  requirements : FieldPatch[ReadOnlyArray[String]]
+  connections : FieldPatch[ReadOnlyArray[ConnectionSpec]]
+  depends_on : FieldPatch[ReadOnlyArray[String]]
+  attributes_upsert : ReadOnlyArray[AttributeSpec]
+  attributes_remove : ReadOnlyArray[String]
+}
+pub fn ProductDocPatch::empty() -> Self
+pub fn ProductDocPatch::equal(Self, Self) -> Bool
+pub fn ProductDocPatch::not_equal(Self, Self) -> Bool
+pub fn ProductDocPatch::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ProductDocType {
@@ -116,6 +260,15 @@ pub fn ProductProfile::to_repr(Self) -> @debug.Repr
 pub fn ProductProfile::treats_as_asset(Self, @okf.BundlePath) -> Bool
 pub fn ProductProfile::vocabulary(Self) -> Array[@okf.KeyDefinition] raise @okf.ValueError
 pub impl @okf.Profile for ProductProfile
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RequirementOwner {
+  ProductOwner(String)
+  ComponentOwner(String)
+}
+pub fn RequirementOwner::equal(Self, Self) -> Bool
+pub fn RequirementOwner::not_equal(Self, Self) -> Bool
+pub fn RequirementOwner::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ResolvedCharter {

@@ -26,9 +26,17 @@ pub let app_stopping : @proton_contract.Event[Stopping]
 
 pub let apply_agent_proposal : @proton_contract.Command[ApplyAgentProposalRequest, ApplyAgentProposalReply]
 
+pub let archive_product_resource : @proton_contract.Command[ArchiveProductResourceRequest, ProductMutationReply]
+
 pub let attach_resource : @proton_contract.Command[AttachResource, WorkspaceComments]
 
+pub let bin_product_resource : @proton_contract.Command[BinProductResourceRequest, ProductMutationReply]
+
 pub let cancel_agent_session : @proton_contract.Command[CancelAgentSessionRequest, CancelAgentSessionReply]
+
+pub let canonical_docs_bundle_dir : String
+
+pub let canonical_workspace_bundle_dir : String
 
 pub let choose_folder : @proton_contract.Command[@proton_contract.EmptyRequest, ChosenFolder]
 
@@ -41,6 +49,10 @@ pub fn decode_agent_cli_record(String) -> AgentCliRecord raise AgentCliStreamErr
 pub fn decode_agent_cli_turn_stream(ArrayView[String]) -> Array[AgentCliRecord] raise AgentCliStreamError
 
 pub let default_diagnostic_capacity : Int32
+
+pub fn default_product_document_path(kind~ : ProductResourceKind, title~ : String, dedicated_bundle~ : Bool, parent_doc_path? : String?) -> String
+
+pub fn default_product_placement(kind~ : ProductResourceKind, title~ : String, writable_bundles~ : ReadOnlyArray[String], explicit_bundle? : String?, parent_doc_path? : String?) -> DefaultBundlePlacement
 
 pub let delete_workspace : @proton_contract.Command[DeleteWorkspace, WorkspaceMutation]
 
@@ -59,6 +71,10 @@ pub let get_ui_config : @proton_contract.Command[UiConfigRequest, WorkspaceUiCon
 pub let idle_after_millis : Int64
 
 pub let instance_launch_link : @proton_contract.Command[LaunchInstanceLinkRequest, LaunchInstanceLinkResult]
+
+pub fn is_canonical_workspace_bundle(String) -> Bool
+
+pub fn is_reserved_product_attribute_key(String) -> Bool
 
 pub fn is_valid_iso_date(String) -> Bool
 
@@ -114,11 +130,15 @@ pub let open_project : @proton_contract.Command[ProjectId, Project]
 
 pub let open_workspace : @proton_contract.Command[WorkspaceRef, Workspace]
 
+pub let preview_product_draft : @proton_contract.Command[PreviewProductDraftRequest, ProductDraftPreview]
+
 pub let problem_message_cut_mark : String
 
 pub let project_shown : @proton_contract.Event[ShownProject]
 
 pub let projects_changed : @proton_contract.Event[Array[Project]]
+
+pub let purge_product_trash : @proton_contract.Command[PurgeProductTrashRequest, ProductMutationReply]
 
 pub let read_agent_session : @proton_contract.Command[ReadAgentSessionRequest, AgentSessionDetailDto]
 
@@ -134,11 +154,17 @@ pub let remove_project : @proton_contract.Command[ProjectId, Project]
 
 pub let rename_workspace : @proton_contract.Command[RenameWorkspace, WorkspaceMutation]
 
+pub let reserved_product_attribute_keys : ReadOnlyArray[String]
+
 pub let reset_workspace : @proton_contract.Command[ResetWorkspace, WorkspaceMutation]
+
+pub let restore_product_resource : @proton_contract.Command[RestoreProductResourceRequest, ProductMutationReply]
 
 pub let run_healths : ReadOnlyArray[RunHealth]
 
 pub let save_config_file : @proton_contract.Command[SaveConfigFileRequest, WorkspaceConfigFiles]
+
+pub let save_product_resource : @proton_contract.Command[SaveProductResourceRequest, ProductMutationReply]
 
 pub let save_ui_config : @proton_contract.Command[SaveUiConfigRequest, WorkspaceUiConfig]
 
@@ -151,6 +177,8 @@ pub let server_commands : ReadOnlyArray[String]
 pub let set_thread_state : @proton_contract.Command[SetThreadState, WorkspaceComments]
 
 pub let show_project : @proton_contract.Command[ShownProject, Project]
+
+pub fn slugify_product_title(String, fallback~ : String) -> String
 
 pub let start_agent_session : @proton_contract.Command[StartAgentSessionRequest, StartAgentSessionReply]
 
@@ -1211,6 +1239,55 @@ pub fn ApplyAgentProposalRequest::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ApplyAgentProposalRequest
 pub impl @json.ToJson for ApplyAgentProposalRequest
 
+#derive(Eq, @debug.Debug)
+pub(all) struct ArchiveProductResourceRequest {
+  workspace : WorkspaceRef
+  bundle_label : String
+  document_path : String
+  expected_fingerprint : String
+  note : String?
+  children : ChildLifecyclePolicy
+}
+pub fn ArchiveProductResourceRequest::equal(Self, Self) -> Bool
+pub fn ArchiveProductResourceRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ArchiveProductResourceRequest::not_equal(Self, Self) -> Bool
+pub fn ArchiveProductResourceRequest::to_json(Self) -> @json.Json
+pub fn ArchiveProductResourceRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ArchiveProductResourceRequest
+pub impl @json.ToJson for ArchiveProductResourceRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ArchivedProductResource {
+  kind : ProductResourceKind
+  title : String
+  description : String
+  bundle_label : String
+  document_path : String
+  access : SourceAccess
+  document_fingerprint : String
+  version : String?
+  versioning_strategy : VersioningStrategy?
+  lifecycle : ProductLifecycle?
+  owner : String?
+  component_kind : String?
+  archived_at : String?
+  archived_note : String?
+  suite : ProductRef?
+  member_products : ReadOnlyArray[ProductRef]
+  attributes : ReadOnlyArray[ResourceAttribute]
+  charter : CharterStatus
+  requirements : ReadOnlyArray[ProductRequirementDoc]
+  connections : ReadOnlyArray[ResourceConnection]
+}
+pub fn ArchivedProductResource::compare(Self, Self) -> Int32
+pub fn ArchivedProductResource::equal(Self, Self) -> Bool
+pub fn ArchivedProductResource::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ArchivedProductResource::not_equal(Self, Self) -> Bool
+pub fn ArchivedProductResource::to_json(Self) -> @json.Json
+pub fn ArchivedProductResource::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ArchivedProductResource
+pub impl @json.ToJson for ArchivedProductResource
+
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct AttachResource {
   workspace : WorkspaceRef
@@ -1272,6 +1349,22 @@ pub fn BaseTimeSource::to_json(Self) -> @json.Json
 pub fn BaseTimeSource::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for BaseTimeSource
 pub impl @json.ToJson for BaseTimeSource
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BinProductResourceRequest {
+  workspace : WorkspaceRef
+  bundle_label : String
+  document_path : String
+  expected_fingerprint : String
+  children : ChildLifecyclePolicy
+}
+pub fn BinProductResourceRequest::equal(Self, Self) -> Bool
+pub fn BinProductResourceRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn BinProductResourceRequest::not_equal(Self, Self) -> Bool
+pub fn BinProductResourceRequest::to_json(Self) -> @json.Json
+pub fn BinProductResourceRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for BinProductResourceRequest
+pub impl @json.ToJson for BinProductResourceRequest
 
 #derive(Eq, @debug.Debug)
 pub(all) enum BundleContainer {
@@ -1373,6 +1466,21 @@ pub fn CancelAgentSessionRequest::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for CancelAgentSessionRequest
 pub impl @json.ToJson for CancelAgentSessionRequest
 
+#derive(Eq, @debug.Debug)
+pub(all) enum CanonicalBundlePreset {
+  WorkspaceKb
+  PerResourceKb
+  DocsKb
+}
+pub fn CanonicalBundlePreset::all() -> ReadOnlyArray[Self]
+pub fn CanonicalBundlePreset::bundle_dir(Self, slug~ : String) -> String
+pub fn CanonicalBundlePreset::equal(Self, Self) -> Bool
+pub fn CanonicalBundlePreset::hint(Self) -> String
+pub fn CanonicalBundlePreset::label(Self) -> String
+pub fn CanonicalBundlePreset::not_equal(Self, Self) -> Bool
+pub fn CanonicalBundlePreset::to_repr(Self) -> @debug.Repr
+pub fn CanonicalBundlePreset::uses_dedicated_bundle(Self) -> Bool
+
 #derive(Eq, Hash, @debug.Debug)
 type ChangeName
 pub fn ChangeName::ChangeName(String) -> Self raise ChangeNameError
@@ -1423,6 +1531,19 @@ pub impl @json.FromJson for ChangeTasks
 pub impl @json.ToJson for ChangeTasks
 
 #derive(Eq, @debug.Debug)
+pub(all) enum CharterDraft {
+  Inline(preamble~ : String, why_it_exists~ : String?, who_it_serves~ : String?, what_it_does_not_do~ : String?)
+  Linked(path~ : String, create_if_missing~ : Bool)
+}
+pub fn CharterDraft::equal(Self, Self) -> Bool
+pub fn CharterDraft::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CharterDraft::not_equal(Self, Self) -> Bool
+pub fn CharterDraft::to_json(Self) -> @json.Json
+pub fn CharterDraft::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for CharterDraft
+pub impl @json.ToJson for CharterDraft
+
+#derive(Eq, @debug.Debug)
 pub(all) enum CharterSource {
   InlineSection
   LinkedDocument(bundle_label~ : String, document_path~ : String)
@@ -1452,6 +1573,7 @@ pub impl @json.ToJson for CharterStatus
 pub(all) struct CharterSummary {
   source : CharterSource
   title : String
+  preamble : String
   body : String
   why_it_exists : String?
   who_it_serves : String?
@@ -1464,6 +1586,36 @@ pub fn CharterSummary::to_json(Self) -> @json.Json
 pub fn CharterSummary::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for CharterSummary
 pub impl @json.ToJson for CharterSummary
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ChildLifecyclePolicy {
+  RefuseIfActiveChildren
+  Cascade(expected_children~ : ReadOnlyArray[ChildTargetSnapshot])
+  Detach(expected_children~ : ReadOnlyArray[ChildTargetSnapshot])
+}
+pub fn ChildLifecyclePolicy::equal(Self, Self) -> Bool
+pub fn ChildLifecyclePolicy::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ChildLifecyclePolicy::not_equal(Self, Self) -> Bool
+pub fn ChildLifecyclePolicy::to_json(Self) -> @json.Json
+pub fn ChildLifecyclePolicy::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ChildLifecyclePolicy
+pub impl @json.ToJson for ChildLifecyclePolicy
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ChildTargetSnapshot {
+  bundle_label : String
+  document_path : String
+  title : String
+  document_fingerprint : String
+}
+pub fn ChildTargetSnapshot::compare(Self, Self) -> Int32
+pub fn ChildTargetSnapshot::equal(Self, Self) -> Bool
+pub fn ChildTargetSnapshot::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ChildTargetSnapshot::not_equal(Self, Self) -> Bool
+pub fn ChildTargetSnapshot::to_json(Self) -> @json.Json
+pub fn ChildTargetSnapshot::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ChildTargetSnapshot
+pub impl @json.ToJson for ChildTargetSnapshot
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct ChosenFolder {
@@ -1598,6 +1750,34 @@ pub fn ConnectedClientEntry::to_json(Self) -> @json.Json
 pub fn ConnectedClientEntry::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ConnectionDraft {
+  target : ConnectionDraftTarget
+  relation : String
+  protocol : String?
+  description : String?
+}
+pub fn ConnectionDraft::equal(Self, Self) -> Bool
+pub fn ConnectionDraft::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ConnectionDraft::not_equal(Self, Self) -> Bool
+pub fn ConnectionDraft::to_json(Self) -> @json.Json
+pub fn ConnectionDraft::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ConnectionDraft
+pub impl @json.ToJson for ConnectionDraft
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConnectionDraftTarget {
+  Resolved(bundle_label~ : String, document_path~ : String)
+  RawPath(raw~ : String)
+}
+pub fn ConnectionDraftTarget::equal(Self, Self) -> Bool
+pub fn ConnectionDraftTarget::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ConnectionDraftTarget::not_equal(Self, Self) -> Bool
+pub fn ConnectionDraftTarget::to_json(Self) -> @json.Json
+pub fn ConnectionDraftTarget::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ConnectionDraftTarget
+pub impl @json.ToJson for ConnectionDraftTarget
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ConnectionTargetKind {
   Product
   Component
@@ -1611,6 +1791,38 @@ pub fn ConnectionTargetKind::to_repr(Self) -> @debug.Repr
 pub fn ConnectionTargetKind::wire_name(Self) -> String
 pub impl @json.FromJson for ConnectionTargetKind
 pub impl @json.ToJson for ConnectionTargetKind
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CreateProductDraft {
+  kind : ProductResourceKind
+  bundle_dir : String
+  document_path : String
+  bootstrap_bundle : Bool
+  title : String
+  description : String?
+  component_kind : String?
+  version : String?
+  versioning_strategy : VersioningStrategy?
+  lifecycle : ProductLifecycle?
+  owner : String?
+  suite : ProductRef?
+  member_products : ReadOnlyArray[ProductRef]
+  parent_product : ProductRef?
+  repositories : ReadOnlyArray[String]
+  tags : ReadOnlyArray[String]
+  charter : CharterDraft?
+  requirements : ReadOnlyArray[RequirementDraft]
+  connections : ReadOnlyArray[ConnectionDraft]
+  depends_on : ReadOnlyArray[String]
+  attributes : ReadOnlyArray[ResourceAttribute]
+}
+pub fn CreateProductDraft::equal(Self, Self) -> Bool
+pub fn CreateProductDraft::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CreateProductDraft::not_equal(Self, Self) -> Bool
+pub fn CreateProductDraft::to_json(Self) -> @json.Json
+pub fn CreateProductDraft::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for CreateProductDraft
+pub impl @json.ToJson for CreateProductDraft
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct CreateWorkspace {
@@ -1633,6 +1845,7 @@ pub(all) struct DeclaredComponent {
   bundle_label : String
   document_path : String
   access : SourceAccess
+  document_fingerprint : String?
   kind : String?
   version : String?
   versioning_strategy : VersioningStrategy?
@@ -1662,6 +1875,7 @@ pub(all) struct DeclaredProduct {
   bundle_label : String
   document_path : String
   access : SourceAccess
+  document_fingerprint : String?
   version : String?
   versioning_strategy : VersioningStrategy?
   lifecycle : ProductLifecycle?
@@ -1685,6 +1899,17 @@ pub fn DeclaredProduct::to_json(Self) -> @json.Json
 pub fn DeclaredProduct::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for DeclaredProduct
 pub impl @json.ToJson for DeclaredProduct
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DefaultBundlePlacement {
+  bundle_dir : String
+  document_path : String
+  bootstrap_bundle : Bool
+  bundle_follows_slug : Bool
+}
+pub fn DefaultBundlePlacement::equal(Self, Self) -> Bool
+pub fn DefaultBundlePlacement::not_equal(Self, Self) -> Bool
+pub fn DefaultBundlePlacement::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct DeleteWorkspace {
@@ -1937,6 +2162,15 @@ pub fn DocumentText::from_json(@json.Json, @json.DecodeContext) -> Self raise @j
 pub fn DocumentText::not_equal(Self, Self) -> Bool
 pub fn DocumentText::to_json(Self) -> @json.Json
 pub fn DocumentText::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FieldPatchDto[T] {
+  Keep
+  Set(T)
+  Clear
+}
+pub impl[T : @json.FromJson] @json.FromJson for FieldPatchDto[T]
+pub impl[T : @json.ToJson] @json.ToJson for FieldPatchDto[T]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum FolderState {
@@ -2371,6 +2605,19 @@ pub fn Position::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for Position
 pub impl @json.ToJson for Position
 
+#derive(Eq, @debug.Debug)
+pub(all) struct PreviewProductDraftRequest {
+  workspace : WorkspaceRef
+  mode : ProductSaveMode
+}
+pub fn PreviewProductDraftRequest::equal(Self, Self) -> Bool
+pub fn PreviewProductDraftRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PreviewProductDraftRequest::not_equal(Self, Self) -> Bool
+pub fn PreviewProductDraftRequest::to_json(Self) -> @json.Json
+pub fn PreviewProductDraftRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PreviewProductDraftRequest
+pub impl @json.ToJson for PreviewProductDraftRequest
+
 #derive(Eq, Hash, @debug.Debug)
 type ProblemMessage
 pub fn ProblemMessage::ProblemMessage(String) -> Self raise ProblemMessageError
@@ -2389,6 +2636,19 @@ pub fn ProblemMessage::utf8_bytes(Self) -> Int32
 pub impl Show for ProblemMessage
 pub impl @json.FromJson for ProblemMessage
 pub impl @json.ToJson for ProblemMessage
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProductDraftPreview {
+  Available(markdown~ : String, target_bundle~ : String, target_path~ : String, findings~ : ReadOnlyArray[ProductFinding], additional_files~ : ReadOnlyArray[String])
+  Unavailable(String)
+}
+pub fn ProductDraftPreview::equal(Self, Self) -> Bool
+pub fn ProductDraftPreview::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductDraftPreview::not_equal(Self, Self) -> Bool
+pub fn ProductDraftPreview::to_json(Self) -> @json.Json
+pub fn ProductDraftPreview::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProductDraftPreview
+pub impl @json.ToJson for ProductDraftPreview
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ProductFinding {
@@ -2454,6 +2714,47 @@ pub impl @json.FromJson for ProductLifecycle
 pub impl @json.ToJson for ProductLifecycle
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ProductMutationRefusalCode {
+  ReadOnlySource
+  PathEscapesWorkspace
+  InvalidPath
+  AlreadyExists
+  NotFound
+  InvalidUtf8Encoding
+  ReservedAttributeKey
+  BundleIndexMissingVersion
+  BundleDiscoveryDisabled
+  RestorePathCollision
+  TrashIntegrityError
+  TrashSetChanged
+  LockUnavailable
+}
+pub fn ProductMutationRefusalCode::equal(Self, Self) -> Bool
+pub fn ProductMutationRefusalCode::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductMutationRefusalCode::not_equal(Self, Self) -> Bool
+pub fn ProductMutationRefusalCode::to_json(Self) -> @json.Json
+pub fn ProductMutationRefusalCode::to_repr(Self) -> @debug.Repr
+pub fn ProductMutationRefusalCode::wire_name(Self) -> String
+pub impl @json.FromJson for ProductMutationRefusalCode
+pub impl @json.ToJson for ProductMutationRefusalCode
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProductMutationReply {
+  Applied(report~ : ProductsReport, written_files~ : ReadOnlyArray[String], selected_bundle~ : String?, selected_path~ : String?)
+  BlockedByActiveChildren(children~ : ReadOnlyArray[ChildTargetSnapshot])
+  ChildSetChanged(current_children~ : ReadOnlyArray[ChildTargetSnapshot])
+  FingerprintConflict(current_fingerprint~ : String, message~ : String)
+  Refused(code~ : ProductMutationRefusalCode, message~ : String)
+}
+pub fn ProductMutationReply::equal(Self, Self) -> Bool
+pub fn ProductMutationReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductMutationReply::not_equal(Self, Self) -> Bool
+pub fn ProductMutationReply::to_json(Self) -> @json.Json
+pub fn ProductMutationReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProductMutationReply
+pub impl @json.ToJson for ProductMutationReply
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ProductRef {
   title : String
   bundle_label : String
@@ -2487,10 +2788,42 @@ pub impl @json.FromJson for ProductRequirementDoc
 pub impl @json.ToJson for ProductRequirementDoc
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ProductResourceKind {
+  Product
+  Suite
+  Component
+}
+pub fn ProductResourceKind::equal(Self, Self) -> Bool
+pub fn ProductResourceKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductResourceKind::not_equal(Self, Self) -> Bool
+pub fn ProductResourceKind::to_json(Self) -> @json.Json
+pub fn ProductResourceKind::to_repr(Self) -> @debug.Repr
+pub fn ProductResourceKind::wire_name(Self) -> String
+pub impl @json.FromJson for ProductResourceKind
+pub impl @json.ToJson for ProductResourceKind
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProductSaveMode {
+  Create(CreateProductDraft)
+  Update(UpdateProductPatch)
+}
+pub fn ProductSaveMode::equal(Self, Self) -> Bool
+pub fn ProductSaveMode::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductSaveMode::not_equal(Self, Self) -> Bool
+pub fn ProductSaveMode::to_json(Self) -> @json.Json
+pub fn ProductSaveMode::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProductSaveMode
+pub impl @json.ToJson for ProductSaveMode
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ProductsReport {
   workspace : WorkspaceId
   products : ReadOnlyArray[DeclaredProduct]
   standalone_components : ReadOnlyArray[DeclaredComponent]
+  archived_products : ReadOnlyArray[ArchivedProductResource]
+  archived_components : ReadOnlyArray[ArchivedProductResource]
+  trashed_items : ReadOnlyArray[TrashedProductEntry]
+  writable_bundles : ReadOnlyArray[String]
   findings : ReadOnlyArray[ProductFinding]
   problems : ReadOnlyArray[String]
 }
@@ -2779,6 +3112,32 @@ pub impl @json.FromJson for PullRequestState
 pub impl @json.ToJson for PullRequestState
 
 #derive(Eq, @debug.Debug)
+pub(all) struct PurgeProductTrashRequest {
+  workspace : WorkspaceRef
+  target : PurgeTarget
+}
+pub fn PurgeProductTrashRequest::equal(Self, Self) -> Bool
+pub fn PurgeProductTrashRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PurgeProductTrashRequest::not_equal(Self, Self) -> Bool
+pub fn PurgeProductTrashRequest::to_json(Self) -> @json.Json
+pub fn PurgeProductTrashRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PurgeProductTrashRequest
+pub impl @json.ToJson for PurgeProductTrashRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PurgeTarget {
+  Single(entry_id~ : String)
+  All(expected_entry_ids~ : ReadOnlyArray[String])
+}
+pub fn PurgeTarget::equal(Self, Self) -> Bool
+pub fn PurgeTarget::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PurgeTarget::not_equal(Self, Self) -> Bool
+pub fn PurgeTarget::to_json(Self) -> @json.Json
+pub fn PurgeTarget::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PurgeTarget
+pub impl @json.ToJson for PurgeTarget
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ReadAgentSessionRequest {
   session_id : String
   after_sequence : Int64?
@@ -2878,6 +3237,19 @@ pub fn RenameWorkspace::not_equal(Self, Self) -> Bool
 pub fn RenameWorkspace::to_json(Self) -> @json.Json
 pub fn RenameWorkspace::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) enum RequirementDraft {
+  LinkExisting(path~ : String)
+  ScaffoldNew(title~ : String, path~ : String, version~ : String?, date~ : String?, status~ : String?)
+}
+pub fn RequirementDraft::equal(Self, Self) -> Bool
+pub fn RequirementDraft::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn RequirementDraft::not_equal(Self, Self) -> Bool
+pub fn RequirementDraft::to_json(Self) -> @json.Json
+pub fn RequirementDraft::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for RequirementDraft
+pub impl @json.ToJson for RequirementDraft
+
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct ResetWorkspace {
   workspace : WorkspaceRef
@@ -2928,6 +3300,7 @@ pub impl @json.ToJson for ResolvedMountStatus
 pub(all) struct ResourceAttribute {
   key : String
   value : String
+  is_scalar : Bool
 }
 pub fn ResourceAttribute::compare(Self, Self) -> Int32
 pub fn ResourceAttribute::equal(Self, Self) -> Bool
@@ -2947,6 +3320,7 @@ pub(all) struct ResourceConnection {
   relation : String
   protocol : String?
   description : String?
+  from_depends_on : Bool
 }
 pub fn ResourceConnection::compare(Self, Self) -> Int32
 pub fn ResourceConnection::equal(Self, Self) -> Bool
@@ -2993,6 +3367,32 @@ pub fn ResourceViewReply::to_json(Self) -> @json.Json
 pub fn ResourceViewReply::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ResourceViewReply
 pub impl @json.ToJson for ResourceViewReply
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RestoreProductResourceRequest {
+  workspace : WorkspaceRef
+  target : RestoreTarget
+}
+pub fn RestoreProductResourceRequest::equal(Self, Self) -> Bool
+pub fn RestoreProductResourceRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn RestoreProductResourceRequest::not_equal(Self, Self) -> Bool
+pub fn RestoreProductResourceRequest::to_json(Self) -> @json.Json
+pub fn RestoreProductResourceRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for RestoreProductResourceRequest
+pub impl @json.ToJson for RestoreProductResourceRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RestoreTarget {
+  FromArchive(bundle_label~ : String, document_path~ : String, expected_fingerprint~ : String)
+  FromTrash(entry_id~ : String)
+}
+pub fn RestoreTarget::equal(Self, Self) -> Bool
+pub fn RestoreTarget::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn RestoreTarget::not_equal(Self, Self) -> Bool
+pub fn RestoreTarget::to_json(Self) -> @json.Json
+pub fn RestoreTarget::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for RestoreTarget
+pub impl @json.ToJson for RestoreTarget
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 type RevisionId
@@ -3192,6 +3592,19 @@ pub fn SaveConfigFileRequest::to_json(Self) -> @json.Json
 pub fn SaveConfigFileRequest::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for SaveConfigFileRequest
 pub impl @json.ToJson for SaveConfigFileRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SaveProductResourceRequest {
+  workspace : WorkspaceRef
+  mode : ProductSaveMode
+}
+pub fn SaveProductResourceRequest::equal(Self, Self) -> Bool
+pub fn SaveProductResourceRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn SaveProductResourceRequest::not_equal(Self, Self) -> Bool
+pub fn SaveProductResourceRequest::to_json(Self) -> @json.Json
+pub fn SaveProductResourceRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for SaveProductResourceRequest
+pub impl @json.ToJson for SaveProductResourceRequest
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SaveUiConfigRequest {
@@ -3564,6 +3977,39 @@ pub fn ThreadState::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ThreadState
 pub impl @json.ToJson for ThreadState
 
+#derive(Eq, @debug.Debug)
+pub(all) struct TrashedFileRecord {
+  original_path : String
+  fingerprint : String
+}
+pub fn TrashedFileRecord::equal(Self, Self) -> Bool
+pub fn TrashedFileRecord::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn TrashedFileRecord::not_equal(Self, Self) -> Bool
+pub fn TrashedFileRecord::to_json(Self) -> @json.Json
+pub fn TrashedFileRecord::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for TrashedFileRecord
+pub impl @json.ToJson for TrashedFileRecord
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TrashedProductEntry {
+  id : String
+  kind : ProductResourceKind
+  title : String
+  bundle_label : String
+  document_path : String
+  was_archived : Bool
+  trashed_at : String
+  files : ReadOnlyArray[TrashedFileRecord]
+}
+pub fn TrashedProductEntry::compare(Self, Self) -> Int32
+pub fn TrashedProductEntry::equal(Self, Self) -> Bool
+pub fn TrashedProductEntry::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn TrashedProductEntry::not_equal(Self, Self) -> Bool
+pub fn TrashedProductEntry::to_json(Self) -> @json.Json
+pub fn TrashedProductEntry::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for TrashedProductEntry
+pub impl @json.ToJson for TrashedProductEntry
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 type TreePath
 pub fn TreePath::TreePath(String) -> Self raise TreePathError
@@ -3727,6 +4173,39 @@ pub fn UnixMillis::to_repr(Self) -> @debug.Repr
 pub fn UnixMillis::zero() -> Self
 pub impl @json.FromJson for UnixMillis
 pub impl @json.ToJson for UnixMillis
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UpdateProductPatch {
+  bundle_label : String
+  document_path : String
+  expected_fingerprint : String
+  title : FieldPatchDto[String]
+  description : FieldPatchDto[String]
+  component_kind : FieldPatchDto[String]
+  version : FieldPatchDto[String]
+  versioning_strategy : FieldPatchDto[VersioningStrategy]
+  lifecycle : FieldPatchDto[ProductLifecycle]
+  owner : FieldPatchDto[String]
+  suite : FieldPatchDto[ProductRef]
+  member_products : FieldPatchDto[ReadOnlyArray[ProductRef]]
+  parent_product : FieldPatchDto[ProductRef]
+  repositories : FieldPatchDto[ReadOnlyArray[String]]
+  tags : FieldPatchDto[ReadOnlyArray[String]]
+  charter : FieldPatchDto[CharterDraft]
+  requirements : FieldPatchDto[ReadOnlyArray[RequirementDraft]]
+  connections : FieldPatchDto[ReadOnlyArray[ConnectionDraft]]
+  depends_on : FieldPatchDto[ReadOnlyArray[String]]
+  attributes_upsert : ReadOnlyArray[ResourceAttribute]
+  attributes_remove : ReadOnlyArray[String]
+}
+pub fn UpdateProductPatch::empty(bundle_label~ : String, document_path~ : String, expected_fingerprint~ : String) -> Self
+pub fn UpdateProductPatch::equal(Self, Self) -> Bool
+pub fn UpdateProductPatch::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn UpdateProductPatch::not_equal(Self, Self) -> Bool
+pub fn UpdateProductPatch::to_json(Self) -> @json.Json
+pub fn UpdateProductPatch::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for UpdateProductPatch
+pub impl @json.ToJson for UpdateProductPatch
 
 #derive(Eq, @debug.Debug)
 pub(all) enum UrnRule {

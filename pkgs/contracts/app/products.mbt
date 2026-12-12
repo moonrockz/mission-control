@@ -236,11 +236,13 @@ pub impl @json.FromJson for ProductRef with fn from_json(json, path) {
 ///|
 /// Open custom frontmatter attribute preserved on a product, suite, or
 /// component (covering `x-*` and any custom/pack-declared keys). Non-scalar
-/// YAML values are encoded canonically as compact JSON strings.
+/// YAML values are encoded canonically as compact JSON strings with
+/// `is_scalar = false`.
 #derive(Eq, Debug)
 pub(all) struct ResourceAttribute {
   key : String
   value : String
+  is_scalar : Bool
 }
 
 ///|
@@ -258,10 +260,14 @@ pub fn ResourceAttribute::compare(
 
 ///|
 pub impl ToJson for ResourceAttribute with fn to_json(self) {
-  Json::object({
+  let obj : Map[String, Json] = {
     "key": Json::string(self.key),
     "value": Json::string(self.value),
-  })
+  }
+  if !self.is_scalar {
+    obj["is_scalar"] = Json::boolean(false)
+  }
+  Json::object(obj)
 }
 
 ///|
@@ -269,6 +275,7 @@ pub impl @json.FromJson for ResourceAttribute with fn from_json(json, path) {
   {
     key: required_field(json, path, "key"),
     value: required_field(json, path, "value"),
+    is_scalar: optional_field(json, path, "is_scalar").unwrap_or(true),
   }
 }
 
@@ -318,6 +325,7 @@ pub(all) struct ResourceConnection {
   relation : String
   protocol : String?
   description : String?
+  from_depends_on : Bool
 }
 
 ///|
@@ -371,6 +379,9 @@ pub impl ToJson for ResourceConnection with fn to_json(self) {
   if self.description is Some(d) {
     obj["description"] = Json::string(d)
   }
+  if self.from_depends_on {
+    obj["from_depends_on"] = Json::boolean(true)
+  }
   Json::object(obj)
 }
 
@@ -384,6 +395,9 @@ pub impl @json.FromJson for ResourceConnection with fn from_json(json, path) {
     relation: required_field(json, path, "relation"),
     protocol: optional_field(json, path, "protocol"),
     description: optional_field(json, path, "description"),
+    from_depends_on: optional_field(json, path, "from_depends_on").unwrap_or(
+      false,
+    ),
   }
 }
 
@@ -437,10 +451,13 @@ pub impl @json.FromJson for CharterSource with fn from_json(json, path) {
 
 ///|
 /// Extracted summary of a product or component charter.
+/// `preamble` holds only the prose outside `Why it exists`, `Who it serves`,
+/// and `What it does not do`; `body` holds the full extracted section text.
 #derive(Eq, Debug)
 pub(all) struct CharterSummary {
   source : CharterSource
   title : String
+  preamble : String
   body : String
   why_it_exists : String?
   who_it_serves : String?
@@ -452,6 +469,7 @@ pub impl ToJson for CharterSummary with fn to_json(self) {
   let obj : Map[String, Json] = {
     "source": self.source.to_json(),
     "title": Json::string(self.title),
+    "preamble": Json::string(self.preamble),
     "body": Json::string(self.body),
   }
   if self.why_it_exists is Some(v) {
@@ -468,10 +486,13 @@ pub impl ToJson for CharterSummary with fn to_json(self) {
 
 ///|
 pub impl @json.FromJson for CharterSummary with fn from_json(json, path) {
+  let body : String = required_field(json, path, "body")
+  let preamble : String = optional_field(json, path, "preamble").unwrap_or(body)
   {
     source: required_field(json, path, "source"),
     title: required_field(json, path, "title"),
-    body: required_field(json, path, "body"),
+    preamble,
+    body,
     why_it_exists: optional_field(json, path, "why_it_exists"),
     who_it_serves: optional_field(json, path, "who_it_serves"),
     what_it_does_not_do: optional_field(json, path, "what_it_does_not_do"),
@@ -930,6 +951,7 @@ pub(all) struct DeclaredComponent {
   bundle_label : String
   document_path : String
   access : SourceAccess
+  document_fingerprint : String?
   kind : String?
   version : String?
   versioning_strategy : VersioningStrategy?
@@ -984,6 +1006,9 @@ pub impl ToJson for DeclaredComponent with fn to_json(self) {
     ),
     "problem_count": @json.to_json(self.problem_count),
   }
+  if self.document_fingerprint is Some(fp) {
+    obj["document_fingerprint"] = Json::string(fp)
+  }
   if self.kind is Some(v) {
     obj["kind"] = Json::string(v)
   }
@@ -1020,6 +1045,7 @@ pub impl @json.FromJson for DeclaredComponent with fn from_json(json, path) {
     bundle_label: required_field(json, path, "bundle_label"),
     document_path: required_field(json, path, "document_path"),
     access: required_field(json, path, "access"),
+    document_fingerprint: optional_field(json, path, "document_fingerprint"),
     kind: optional_field(json, path, "kind"),
     version: optional_field(json, path, "version"),
     versioning_strategy: optional_field(json, path, "versioning_strategy"),
@@ -1045,6 +1071,7 @@ pub(all) struct DeclaredProduct {
   bundle_label : String
   document_path : String
   access : SourceAccess
+  document_fingerprint : String?
   version : String?
   versioning_strategy : VersioningStrategy?
   lifecycle : ProductLifecycle?
@@ -1110,6 +1137,9 @@ pub impl ToJson for DeclaredProduct with fn to_json(self) {
     ),
     "problem_count": @json.to_json(self.problem_count),
   }
+  if self.document_fingerprint is Some(fp) {
+    obj["document_fingerprint"] = Json::string(fp)
+  }
   if self.version is Some(v) {
     obj["version"] = Json::string(v)
   }
@@ -1154,6 +1184,7 @@ pub impl @json.FromJson for DeclaredProduct with fn from_json(json, path) {
     bundle_label: required_field(json, path, "bundle_label"),
     document_path: required_field(json, path, "document_path"),
     access: required_field(json, path, "access"),
+    document_fingerprint: optional_field(json, path, "document_fingerprint"),
     version: optional_field(json, path, "version"),
     versioning_strategy: optional_field(json, path, "versioning_strategy"),
     lifecycle: optional_field(json, path, "lifecycle"),
@@ -1255,13 +1286,17 @@ pub impl @json.FromJson for ProductFinding with fn from_json(json, path) {
 }
 
 ///|
-/// Projected declared products, standalone components, and findings for one
-/// workspace.
+/// Projected declared products, standalone components, archived records,
+/// Recycle Bin entries, local writable bundles, and findings for one workspace.
 #derive(Eq, Debug)
 pub(all) struct ProductsReport {
   workspace : WorkspaceId
   products : ReadOnlyArray[DeclaredProduct]
   standalone_components : ReadOnlyArray[DeclaredComponent]
+  archived_products : ReadOnlyArray[ArchivedProductResource]
+  archived_components : ReadOnlyArray[ArchivedProductResource]
+  trashed_items : ReadOnlyArray[TrashedProductEntry]
+  writable_bundles : ReadOnlyArray[String]
   findings : ReadOnlyArray[ProductFinding]
   problems : ReadOnlyArray[String]
 }
@@ -1275,6 +1310,18 @@ pub impl ToJson for ProductsReport with fn to_json(self) {
     ),
     "standalone_components": Json::array(
       self.standalone_components.iter().map(c => c.to_json()).collect(),
+    ),
+    "archived_products": Json::array(
+      self.archived_products.iter().map(a => a.to_json()).collect(),
+    ),
+    "archived_components": Json::array(
+      self.archived_components.iter().map(a => a.to_json()).collect(),
+    ),
+    "trashed_items": Json::array(
+      self.trashed_items.iter().map(t => t.to_json()).collect(),
+    ),
+    "writable_bundles": Json::array(
+      self.writable_bundles.iter().map(b => Json::string(b)).collect(),
     ),
     "findings": Json::array(
       self.findings.iter().map(f => f.to_json()).collect(),
@@ -1291,12 +1338,28 @@ pub impl @json.FromJson for ProductsReport with fn from_json(json, path) {
   let standalone_components : Array[DeclaredComponent] = required_field(
     json, path, "standalone_components",
   )
+  let archived_products : Array[ArchivedProductResource] = optional_field(
+    json, path, "archived_products",
+  ).unwrap_or([])
+  let archived_components : Array[ArchivedProductResource] = optional_field(
+    json, path, "archived_components",
+  ).unwrap_or([])
+  let trashed_items : Array[TrashedProductEntry] = optional_field(
+    json, path, "trashed_items",
+  ).unwrap_or([])
+  let writable_bundles : Array[String] = optional_field(
+    json, path, "writable_bundles",
+  ).unwrap_or([])
   let findings : Array[ProductFinding] = required_field(json, path, "findings")
   let problems : Array[String] = required_field(json, path, "problems")
   {
     workspace: required_field(json, path, "workspace"),
     products: ReadOnlyArray::from_array(products),
     standalone_components: ReadOnlyArray::from_array(standalone_components),
+    archived_products: ReadOnlyArray::from_array(archived_products),
+    archived_components: ReadOnlyArray::from_array(archived_components),
+    trashed_items: ReadOnlyArray::from_array(trashed_items),
+    writable_bundles: ReadOnlyArray::from_array(writable_bundles),
     findings: ReadOnlyArray::from_array(findings),
     problems: ReadOnlyArray::from_array(problems),
   }

@@ -168,3 +168,13 @@ runs:
       if: ${{ !cancelled() }}
       shell: bash
       run: moon test pkgs/server/extension_classifiers_wbtest.mbt --deny-warn --target native
+
+    - name: Test product authoring, bootstrap, and archive lifecycle in the server
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: moon test pkgs/server/products_authoring_wbtest.mbt --deny-warn --target native
+
+    - name: Test local gitignored product recycle bin storage in the server
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: moon test pkgs/server/products_trash_wbtest.mbt --deny-warn --target native

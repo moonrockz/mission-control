@@ -50,6 +50,7 @@ pub(all) enum ColorScheme {
   Moonrockz
   Minimal
   WarmEditorial
+  Cobalt
 }
 pub fn ColorScheme::all() -> ReadOnlyArray[Self]
 pub fn ColorScheme::equal(Self, Self) -> Bool

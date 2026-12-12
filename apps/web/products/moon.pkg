@@ -4,6 +4,7 @@ import {
   "moonbit-community/rui",
   "moonbitlang/core/debug",
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-web/assets",
   "moonrockz/mission-control-web/diagrams",
   "moonrockz/mission-control-web/state",
   "moonrockz/mission-control-web/ui",

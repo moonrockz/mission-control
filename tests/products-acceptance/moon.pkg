@@ -1,7 +1,10 @@
 import {
   "moonbitlang/async",
+  "moonbitlang/async/aqueue",
   "moonbitlang/async/fs",
+  "moonbitlang/core/debug",
   "moonrockz/expect",
+  "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-server" @server,
   "moonrockz/mission-control-server/core",

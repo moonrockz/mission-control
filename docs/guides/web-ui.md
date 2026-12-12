@@ -49,7 +49,7 @@ field or a dialog has the focus.
 | Item | Key | List in the primary sidebar | Main area |
 | --- | --- | --- | --- |
 | **Home** | `1` | **Today** and the views of each persona | Today |
-| **Products** | `2` | **Landscape Graph**, suites, products, and **Standalone Components** (or the projects when none is open) | Landscape Graph or the **Overview** / **Graph** view of the selected product, suite, or component |
+| **Products** | `2` | Search, kind filters, **Landscape Graph**, suites, products, **Standalone Components**, **Archive**, and **Recycle bin** (or the projects when none is open) | Landscape Graph, **Overview** / **Graph**, in-place authoring studio, **Archive**, or **Recycle bin** |
 | **Intent** | `3` | the projects | **Plan** of the open project |
 | **Delivery** | `4` | the runs of the open project | **Build** or **Review** of the open project |
 | **Knowledge** | `5` | the projects | **Knowledge** of the open project |
@@ -134,33 +134,64 @@ change.
 
 ### Products
 
-Select **Products** in the strip (or press `2`) to inspect the products,
-product suites, and standalone components declared in the open workspace's
-knowledge bundles.
+Select **Products** in the strip (or press `2`) to inspect, author, archive, and
+manage the products, product suites, and components declared in the open
+workspace's knowledge bundles.
 
-- **List column:** When a project is open and at least one product, suite, or
-  component is declared, the primary sidebar shows **Landscape Graph** first,
-  then declared suites and products (with member products indented under their
-  suite), and then **Standalone Components** when a bundle declares a component
-  without a parent product. When no project is open, the sidebar shows the
-  project list and the main area asks you to select a project.
-- **Landscape Graph:** Renders a Mermaid relationship diagram grouping member
-  products inside suites and components inside products, with labeled
-  connections and zoom controls, paired with an accessible **Connections**
-  table (`From`, `Relation`, `Protocol`, `To`, `Description`).
-- **Product, suite, and component detail (`Overview` | `Graph`):**
-  - **Overview** shows the resource badge (`Product`, `Suite`, or
-    `Standalone Component`), version and versioning strategy, lifecycle, owner,
-    bundle location, open custom **Attributes**, the **Charter** (inline
-    `## Charter` or linked `type: Charter`), **Member Products** for suites,
-    versioned **Requirements**, **Components**, **Connections**, and any
-    **Validation Findings** from `ProductProfile`.
-  - **Graph** shows the focused **Component Interaction Graph** for the
-    selected product, suite, or standalone component together with external
-    connected targets and the **Connections** table.
-- **Empty workspace:** When no `type: Product`, `type: Product Suite`, or
-  `type: Component` document exists in the workspace, the view explains how to
-  declare one with a `## Charter` section and shows an example.
+![Mission Control Products view showing the catalog sidebar with search, kind filters, Archive and Recycle bin links, and the Billing product overview with authoring controls](/assets/screenshots/products-catalog.png)
+
+- **Catalog sidebar:** Search by title, path, owner, or component kind and
+  filter with **All**, **Suites**, **Products**, and **Components** chips.
+  Validation problem badges appear beside affected items, and **Archive** and
+  **Recycle bin** remain reachable even when a filter is active or the active
+  catalog is empty.
+- **Landscape Graph and detail views (`Overview` | `Graph`):** Inspect the
+  workspace relationship diagram, scoped **Component Interaction Graph**,
+  accessible **Connections** tables, custom `x-*` **Attributes**, **Charter**,
+  **Member Products**, versioned **Requirements**, **Components**, and
+  `ProductProfile` **Validation Findings**.
+- **In-place authoring studio:** Use **+ New** (**New Product**, **New Product
+  Suite**, **New Component**), contextual triggers (**+ New member product**,
+  **+ Add component**, **Write charter**, **Edit**), or the empty-workspace
+  creation buttons to open the studio right in the main canvas.
+  - Toggle **Form | OKF Markdown** to preview the exact generated or losslessly
+    patched Markdown and live `ProductProfile` findings before writing to disk.
+  - Edit identity, placement, versioning, lifecycle, suite members, inline or
+    linked charters, linked or scaffolded `type: Requirements` documents,
+    connections, and custom `x-*` attributes (reserved OKF keys are blocked in
+    the footer, and untouched structured YAML attributes stay byte-identical).
+  - Creating the first product in a repository without an OKF bundle defaults to
+    the canonical workspace bundle `kb` (scaffolding `kb/index.md` with
+    `okf_version: "0.3"` and placing products at `/products/<slug>/product.md`,
+    suites at `/suites/<slug>/suite.md`, and components at
+    `/components/<slug>.md`). The studio uses a grouped **Bundle directory**
+    picker (**Existing bundles**, **Canonical locations** `kb` / `kb/<slug>` /
+    `docs/kb`, and **Custom path…**) so workspaces with zero or many bundles
+    stay scannable. Subsequent resources reuse `kb` (or create sibling
+    `kb/<slug>` bundles when a repo already uses per-product bundles). Edits use
+    file fingerprints so external edits are never silently overwritten.
+
+![Mission Control Products in-place authoring studio open on Billing showing the Form and OKF Markdown toggle, structured metadata fields, and live validation footer](/assets/screenshots/products-studio.png)
+
+#### Archive and Recycle bin
+
+Mission Control replaces bare destructive deletes with two explicit lifecycle
+stages:
+
+| Stage | Storage | Behavior | Recovery |
+| --- | --- | --- | --- |
+| **Archive** | Committed in Git (`archived: true` in place) | Keeps the file path and `.mission-control/resources.jsonl` comment bindings intact while excluding the resource from active graphs and gates | **Restore to active** removes `archived` fields in place; **Move to bin** stages it locally |
+| **Recycle bin** | Local gitignored `.mission-control/trash/` | Removes the file from the workspace while staging exact original bytes and paths in `manifest.json` | **Restore** returns the exact bytes; **Delete permanently** and **Empty bin** require two-step confirmation |
+
+When you archive or bin a **Product Suite** with active member products or a
+**Product** with active components, Mission Control pauses and lists the active
+children so you can choose **Archive together** / **Move all to bin**, **Keep
+children active** (detaching parent links), or **Cancel**.
+
+> [!NOTE]
+> Resources loaded from read-only or mounted external sources show disabled
+> **Edit**, **Archive**, and **Move to bin** controls so local mutations stay
+> confined to the active workspace.
 
 ### Intrinsic concepts in Data Dictionary
 
@@ -262,19 +293,23 @@ the command still lists the runs, writes the reason to standard error, and exits
 with 0. When the folder of the project is not a Git repository, the command
 writes the reason and exits with 1.
 
-### List the products of a project
+### Author and manage products from a terminal
 
-`product list` shows the declared products, product suites, and standalone
-components of a project's default workspace, using the same `list_products`
-server operation that the **Products** view shows. Without an argument, the
-command uses the project that contains the current folder. It accepts an ID, a
-path, or a name, as `project show` does.
+The `mission-control product` command family shares the same server operations,
+lossless OKF patcher, Archive semantics, and Recycle bin safety checks as the
+**Products** web view. Without a project argument, each subcommand targets the
+project that contains the current folder (or accepts an ID, path, or name).
 
 ```shell
 mission-control product list
-mission-control product list --format jsonl
-mission-control kb validate --use product kb/billing
-mission-control kb profiles show product
+mission-control product list --include-archived --format jsonl
+mission-control product create --kind product --title "Billing" --version 2.4.0 --versioning-strategy semver --owner finance
+mission-control product update --bundle kb --path /products/billing/product.md --version 2.5.0 --attr x-tier=tier-1
+mission-control product archive --bundle kb --path /products/billing/product.md --children detach
+mission-control product restore --bundle kb --path /products/billing/product.md
+mission-control product bin --bundle kb --path /products/spike/product.md
+mission-control product trash
+mission-control product purge --all --yes
 ```
 
 ```console
@@ -283,24 +318,24 @@ Billing       product    2.1.0    active     finance-team  2           3     ok 
 payments-api  component  -        active     payments      0           1     ok       1         kb/payments-api
 ```
 
-| Column | Meaning |
+| Subcommand | Purpose |
 | --- | --- |
-| `KIND` | `product`, `suite`, or `component` (for a standalone component) |
-| `VERSION` | declared `version` of the product, suite, or component, or `-` when omitted |
-| `LIFECYCLE` | declared `lifecycle` (`experimental`, `active`, `deprecated`, or a custom value), or `-` |
-| `OWNER` | declared `owner`, or `-` |
-| `COMPONENTS` | count of components linked to the product or suite (`0` for standalone components) |
-| `REQS` | count of requirements documents linked to the product, suite, or standalone component |
-| `CHARTER` | `ok` when an inline `## Charter` or linked `type: Charter` exists, or `missing` |
-| `PROBLEMS` | count of validation problems on the resource and its owned children |
-| `BUNDLE` | stable bundle location label |
+| `product list [--include-archived]` | Lists active products, suites, and standalone components (and archived items with `--include-archived`) |
+| `product create` | Creates a product, suite, or component (defaulting to canonical workspace bundle `kb` with `/products/<slug>/product.md` when `--bundle` is omitted), scaffolding `index.md` (`okf_version: "0.3"`) when bootstrapping a new bundle |
+| `product update` | Applies a sparse lossless patch (untouched frontmatter keys, comments, and Markdown sections stay intact) |
+| `product archive` | Marks a resource `archived: true` in place (`--children refuse\|cascade\|detach`) |
+| `product restore` | Restores an archived resource (`--bundle <bundle> --path <path>`) or a Recycle bin entry (`--trash-id <id>`) |
+| `product bin` | Stages one resource (and optional cascaded children) in gitignored `.mission-control/trash/` |
+| `product trash` | Lists restorable entries currently in `.mission-control/trash/` |
+| `product purge --yes` | Permanently deletes one entry (`--trash-id <id>`) or empties the bin (`--all`); requires `--yes` |
 
-`--format jsonl` writes one `product` record for each declared product or suite
-and then one `product` record for each standalone component (schema
-`apps/cli/schemas/product/0.1.json`). To validate a knowledge bundle against
-the built-in product rules from the terminal without running the server, pass
-`--use product` to `mission-control kb validate`, or inspect the profile rules
-with `mission-control kb profiles show product`.
+With `--format jsonl`, `product list` writes `product` records
+(`apps/cli/schemas/product/0.1.json`), mutation subcommands write
+`product-mutation` records (`apps/cli/schemas/product-mutation/0.1.json`), and
+`product trash` writes `product-trash` records
+(`apps/cli/schemas/product-trash/0.1.json`). To validate a bundle offline
+without starting the server, run `mission-control kb validate --use product` or
+`mission-control kb profiles show product`.
 
 ## Read documents
 

@@ -448,3 +448,52 @@ test "is_valid_calver rejects malformed prerelease and build suffixes" {
   assert_false(@product.is_valid_calver("2026.01+!!!"))
   assert_false(@product.is_valid_calver("2026.01-rc..1"))
 }
+
+///|
+test "archived vocabulary, exclusion from active rules and containment, and invalid archive date" {
+  let (knowledge, report) = validate_with_product([
+    ("billing/index.md", root_index("Billing")),
+    (
+      "billing/product.md", "---\ntype: Product\ntitle: Billing\narchived: true\narchived_at: \"2026-12-11\"\narchived_note: Retired\n---\n\n# Billing\n",
+    ),
+    (
+      "billing/bad-date.md", "---\ntype: Product\ntitle: BadDate\narchived: true\narchived_at: \"yesterday\"\n---\n\n# BadDate\n",
+    ),
+    (
+      "billing/components/api.md", "---\ntype: Component\ntitle: API\nconnections:\n  - target: /product.md\n    relation: calls\n---\n\n# API\n\n## Charter\n\nHandles API requests.\n\n### Why it exists\n\nServe API traffic.\n\n### Who it serves\n\nClients.\n\n### What it does not do\n\nNo batch billing.\n",
+    ),
+  ])
+  let rules_for = (doc_path : String) => {
+    report
+    .findings()
+    .iter()
+    .filter(f => {
+      let rule = f.rule.to_string()
+      rule != "concept-not-indexed" &&
+      rule != "concept-missing-description" &&
+      (match f.subject {
+        InBundle(_, p) => p.to_string() == doc_path
+        _ => false
+      })
+    })
+    .map(f => f.rule.to_string())
+    .collect()
+  }
+  // Archived product has no unknown-key or missing-charter findings.
+  assert_eq(rules_for("/product.md"), [])
+  // Archived product with bad archived_at emits product-invalid-archive-date only.
+  assert_eq(rules_for("/bad-date.md"), ["product-invalid-archive-date"])
+  // Active component in folder of archived product is NOT bound to archived product
+  // and warns on its connection to the archived product.
+  let api_rules = rules_for("/components/api.md")
+  assert_true(api_rules.contains("component-missing-product"))
+  assert_true(api_rules.contains("connection-invalid-target"))
+  // Verify ExtractedCharter.preamble excludes subsection headings/content.
+  let bundle = knowledge.bundles()[0]
+  let api_doc = bundle.document(@okf.BundlePath("/components/api.md")).unwrap()
+  let ch = @product.extract_inline_charter(api_doc).unwrap()
+  assert_eq(ch.preamble, "Handles API requests.")
+  assert_eq(ch.why_it_exists, Some("Serve API traffic."))
+  assert_eq(ch.who_it_serves, Some("Clients."))
+  assert_eq(ch.what_it_does_not_do, Some("No batch billing."))
+}

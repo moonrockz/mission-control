@@ -1,5 +1,6 @@
 import {
   "moonrockz/okf",
+  "moonrockz/okf/edit",
   "moonbitlang/core/debug",
 }
 

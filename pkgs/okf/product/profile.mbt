@@ -36,6 +36,15 @@ pub fn doc_type(doc : @okf.Document) -> ProductDocType? {
 }
 
 ///|
+/// True when `doc` declares `archived: true` in frontmatter.
+pub fn is_archived(doc : @okf.Document) -> Bool {
+  match doc.metadata().text("archived") {
+    Some(raw) => raw.trim().to_owned().to_lower() == "true"
+    None => false
+  }
+}
+
+///|
 /// True when `kind` is `Product` or `ProductSuite`.
 pub fn ProductDocType::is_product_like(self : ProductDocType) -> Bool {
   self is (Product | ProductSuite)
@@ -116,9 +125,12 @@ pub fn parse_connections(doc : @okf.Document) -> Array[ParsedConnection] {
 
 ///|
 /// Extracted charter content and optional recommended sub-sections.
+/// `preamble` holds only the prose outside `Why it exists`, `Who it serves`,
+/// and `What it does not do`; `body` holds the full extracted section text.
 #derive(Eq, Debug)
 pub(all) struct ExtractedCharter {
   title : String
+  preamble : String
   body : String
   why_it_exists : String?
   who_it_serves : String?
@@ -180,6 +192,7 @@ fn extract_charter_from_lines(
   skip_top_h1 : Bool,
 ) -> ExtractedCharter {
   let body_lines : Array[String] = []
+  let preamble_lines : Array[String] = []
   let prose_lines : Array[String] = []
   let why_lines : Array[String] = []
   let who_lines : Array[String] = []
@@ -204,9 +217,11 @@ fn extract_charter_from_lines(
             current_sub = Some("not")
           } else {
             current_sub = None
+            preamble_lines.push(line)
           }
         } else {
           current_sub = None
+          preamble_lines.push(line)
         }
       }
       None => {
@@ -219,7 +234,7 @@ fn extract_charter_from_lines(
           Some("why") => why_lines.push(line)
           Some("who") => who_lines.push(line)
           Some("not") => not_lines.push(line)
-          _ => ()
+          _ => preamble_lines.push(line)
         }
       }
     }
@@ -237,8 +252,10 @@ fn extract_charter_from_lines(
   } else {
     body_lines.join("\n").trim().to_owned()
   }
+  let preamble = preamble_lines.join("\n").trim().to_owned()
   {
     title,
+    preamble,
     body,
     why_it_exists: trim_opt(why_lines),
     who_it_serves: trim_opt(who_lines),
@@ -302,7 +319,7 @@ pub fn folder_owner_of(
   let products : Array[@okf.DocKey] = []
   let components : Array[@okf.DocKey] = []
   for doc in bundle.concepts() {
-    guard doc.path().directory() == dir else { continue }
+    guard doc.path().directory() == dir && !is_archived(doc) else { continue }
     match doc_type(doc) {
       Some(Product | ProductSuite) =>
         products.push(@okf.DocKey::of(bundle, doc))
@@ -590,7 +607,8 @@ pub fn resolve_component_product(
     Some(raw) if raw.trim().length() > 0 => {
       let target = raw.trim().to_owned()
       match resolve_path_ref(knowledge, bundle, doc, target) {
-        Some((tb, td)) if doc_type(td) is Some(Product | ProductSuite) =>
+        Some((tb, td)) if !is_archived(td) &&
+          doc_type(td) is Some(Product | ProductSuite) =>
           Ok(Some(@okf.DocKey::of(tb, td)))
         _ => Err(target)
       }
@@ -861,12 +879,15 @@ pub fn detect_suite_cycles(
   }
   for pair in knowledge.concepts() {
     let (bundle, doc) = pair
-    guard doc_type(doc) is Some(Product | ProductSuite) else { continue }
+    guard !is_archived(doc) && doc_type(doc) is Some(Product | ProductSuite) else {
+      continue
+    }
     let key = @okf.DocKey::of(bundle, doc)
     match doc.metadata().text("suite") {
       Some(raw) if raw.trim().length() > 0 =>
         match resolve_path_ref(knowledge, bundle, doc, raw) {
-          Some((tb, td)) if doc_type(td) is Some(Product | ProductSuite) =>
+          Some((tb, td)) if !is_archived(td) &&
+            doc_type(td) is Some(Product | ProductSuite) =>
             add_edge(key, @okf.DocKey::of(tb, td))
           _ => ()
         }
@@ -876,7 +897,8 @@ pub fn detect_suite_cycles(
       Some(val) =>
         for raw in val.as_texts() {
           match resolve_path_ref(knowledge, bundle, doc, raw) {
-            Some((tb, td)) if doc_type(td) is Some(Product | ProductSuite) =>
+            Some((tb, td)) if !is_archived(td) &&
+              doc_type(td) is Some(Product | ProductSuite) =>
               add_edge(@okf.DocKey::of(tb, td), key)
             _ => ()
           }
@@ -999,6 +1021,18 @@ pub impl @okf.Profile for ProductProfile with fn vocabulary(_) {
       @okf.FieldKey("repository"),
       description="Source repository URL or list of repository URLs.",
     ),
+    @okf.KeyDefinition(
+      @okf.FieldKey("archived"),
+      description="Boolean flag marking a product, suite, or component as an archived historical record.",
+    ),
+    @okf.KeyDefinition(
+      @okf.FieldKey("archived_at"),
+      description="ISO date (YYYY-MM-DD or YYYY-MM) when the resource was archived.",
+    ),
+    @okf.KeyDefinition(
+      @okf.FieldKey("archived_note"),
+      description="Short note recording why the resource was archived.",
+    ),
   ]
 }
 
@@ -1062,7 +1096,9 @@ fn check_product_missing_charter(
   let out : Array[@okf.Issue] = []
   for pair in ctx.knowledge.concepts() {
     let (bundle, doc) = pair
-    guard doc_type(doc) is Some(Product | ProductSuite) else { continue }
+    guard !is_archived(doc) && doc_type(doc) is Some(Product | ProductSuite) else {
+      continue
+    }
     match resolve_charter(ctx.knowledge, bundle, doc) {
       Inline(_) | Linked(..) => ()
       BrokenLink(target~) =>
@@ -1106,7 +1142,9 @@ fn check_component_missing_charter(
   let out : Array[@okf.Issue] = []
   for pair in ctx.knowledge.concepts() {
     let (bundle, doc) = pair
-    guard doc_type(doc) == Some(Component) else { continue }
+    guard !is_archived(doc) && doc_type(doc) == Some(Component) else {
+      continue
+    }
     match resolve_charter(ctx.knowledge, bundle, doc) {
       Inline(_) | Linked(..) => ()
       BrokenLink(target~) =>
@@ -1163,7 +1201,9 @@ fn check_component_missing_product(
   let out : Array[@okf.Issue] = []
   for pair in ctx.knowledge.concepts() {
     let (bundle, doc) = pair
-    guard doc_type(doc) == Some(Component) else { continue }
+    guard !is_archived(doc) && doc_type(doc) == Some(Component) else {
+      continue
+    }
     match resolve_component_product(ctx.knowledge, bundle, doc) {
       Ok(Some(_)) => ()
       Ok(None) =>
@@ -1193,7 +1233,7 @@ fn check_version_strategy_mismatch(
   let out : Array[@okf.Issue] = []
   for pair in ctx.knowledge.concepts() {
     let (bundle, doc) = pair
-    guard doc_type(doc) is Some(_) else { continue }
+    guard !is_archived(doc) && doc_type(doc) is Some(_) else { continue }
     let meta = doc.metadata()
     match (meta.text("version"), meta.text("versioning_strategy")) {
       (Some(ver), Some(strategy)) if ver.trim().length() > 0 &&
@@ -1221,7 +1261,9 @@ fn check_requirements_invalid_date(
   let out : Array[@okf.Issue] = []
   for pair in ctx.knowledge.concepts() {
     let (bundle, doc) = pair
-    guard doc_type(doc) == Some(Requirements) else { continue }
+    guard !is_archived(doc) && doc_type(doc) == Some(Requirements) else {
+      continue
+    }
     match doc.metadata().text("date") {
       Some(raw) if raw.trim().length() > 0 =>
         if !is_valid_iso_date(raw) {
@@ -1247,7 +1289,8 @@ fn check_product_invalid_requirement(
   let out : Array[@okf.Issue] = []
   for pair in ctx.knowledge.concepts() {
     let (bundle, doc) = pair
-    guard doc_type(doc) is Some(Product | ProductSuite | Component) else {
+    guard !is_archived(doc) &&
+      doc_type(doc) is Some(Product | ProductSuite | Component) else {
       continue
     }
     let meta = doc.metadata()
@@ -1285,7 +1328,9 @@ fn check_product_invalid_suite(
   let cycles = detect_suite_cycles(ctx.knowledge)
   for pair in ctx.knowledge.concepts() {
     let (bundle, doc) = pair
-    guard doc_type(doc) is Some(Product | ProductSuite) else { continue }
+    guard !is_archived(doc) && doc_type(doc) is Some(Product | ProductSuite) else {
+      continue
+    }
     let self_key = @okf.DocKey::of(bundle, doc)
     let meta = doc.metadata()
     let seen_msgs : Array[String] = []
@@ -1299,7 +1344,8 @@ fn check_product_invalid_suite(
       Some(raw) if raw.trim().length() > 0 => {
         let target = raw.trim().to_owned()
         match resolve_path_ref(ctx.knowledge, bundle, doc, target) {
-          Some((tb, td)) if doc_type(td) is Some(Product | ProductSuite) =>
+          Some((tb, td)) if !is_archived(td) &&
+            doc_type(td) is Some(Product | ProductSuite) =>
             if @okf.DocKey::of(tb, td) == self_key {
               push_unique(
                 "suite link `\{target}` creates a self-cycle",
@@ -1308,7 +1354,7 @@ fn check_product_invalid_suite(
             }
           _ =>
             push_unique(
-              "suite link `\{target}` does not resolve to a `type: Product` or `type: Product Suite` document",
+              "suite link `\{target}` does not resolve to an active `type: Product` or `type: Product Suite` document",
               meta.line_of("suite"),
             )
         }
@@ -1323,7 +1369,8 @@ fn check_product_invalid_suite(
             continue
           }
           match resolve_path_ref(ctx.knowledge, bundle, doc, target) {
-            Some((tb, td)) if doc_type(td) is Some(Product | ProductSuite) =>
+            Some((tb, td)) if !is_archived(td) &&
+              doc_type(td) is Some(Product | ProductSuite) =>
               if @okf.DocKey::of(tb, td) == self_key {
                 push_unique(
                   "products link `\{target}` creates a self-cycle",
@@ -1332,7 +1379,7 @@ fn check_product_invalid_suite(
               }
             _ =>
               push_unique(
-                "products link `\{target}` does not resolve to a `type: Product` or `type: Product Suite` document",
+                "products link `\{target}` does not resolve to an active `type: Product` or `type: Product Suite` document",
                 meta.line_of("products"),
               )
           }
@@ -1356,7 +1403,8 @@ fn check_connection_invalid_target(
   let out : Array[@okf.Issue] = []
   for pair in ctx.knowledge.concepts() {
     let (bundle, doc) = pair
-    guard doc_type(doc) is Some(Product | ProductSuite | Component) else {
+    guard !is_archived(doc) &&
+      doc_type(doc) is Some(Product | ProductSuite | Component) else {
       continue
     }
     let meta = doc.metadata()
@@ -1371,12 +1419,12 @@ fn check_connection_invalid_target(
         false
       } else {
         match resolve_path_ref(ctx.knowledge, bundle, doc, target) {
-          Some((_, td)) =>
+          Some((_, td)) if !is_archived(td) =>
             match doc_type(td) {
               Some(t) => t.is_connectable()
               None => false
             }
-          None => false
+          _ => false
         }
       }
       if !ok {
@@ -1437,6 +1485,9 @@ fn check_charter_recommended_section(
   let out : Array[@okf.Issue] = []
   for pair in ctx.knowledge.concepts() {
     let (bundle, doc) = pair
+    if is_archived(doc) {
+      continue
+    }
     match doc_type(doc) {
       Some(Charter) => {
         let extracted = extract_charter_doc(doc)
@@ -1449,6 +1500,32 @@ fn check_charter_recommended_section(
           Inline(extracted) =>
             push_missing_charter_sections(out, bundle, doc, extracted)
           _ => ()
+        }
+      _ => ()
+    }
+  }
+  out
+}
+
+///|
+fn check_product_invalid_archive_date(
+  ctx : @okf.ValidationContext,
+) -> Array[@okf.Issue] {
+  let out : Array[@okf.Issue] = []
+  for pair in ctx.knowledge.concepts() {
+    let (bundle, doc) = pair
+    guard doc_type(doc) is Some(_) else { continue }
+    match doc.metadata().text("archived_at") {
+      Some(raw) if raw.trim().length() > 0 =>
+        if !is_valid_iso_date(raw) {
+          out.push(
+            @okf.Issue::at(
+              bundle,
+              doc,
+              "archive date `\{raw.trim()}` is not a valid ISO date (`YYYY-MM-DD` or `YYYY-MM`)",
+              line?=doc.metadata().line_of("archived_at"),
+            ),
+          )
         }
       _ => ()
     }
@@ -1500,6 +1577,11 @@ pub fn product_rules() -> @okf.RuleSet raise @okf.ValueError {
       @okf.RuleName("connection-invalid-target"),
       Warning,
       check_connection_invalid_target,
+    ),
+    @okf.Rule(
+      @okf.RuleName("product-invalid-archive-date"),
+      Warning,
+      check_product_invalid_archive_date,
     ),
     @okf.Rule(
       @okf.RuleName("charter-recommended-section"),

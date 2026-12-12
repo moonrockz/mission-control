@@ -98,11 +98,19 @@ pub(all) enum RunCommand {
 }
 
 ///|
-/// A verb of the `product` noun, which lists declared products, suites, and
-/// standalone components of a project.
+/// A verb of the `product` noun, which lists, authors, archives, restores,
+/// bins, inspects trash, and permanently purges products, suites, and
+/// components of a project.
 #derive(Eq, Debug)
 pub(all) enum ProductCommand {
   List
+  Create
+  Update
+  Archive
+  Restore
+  Bin
+  Trash
+  Purge
 }
 
 ///|
@@ -195,6 +203,13 @@ pub let commands : ReadOnlyArray[Command] = [
   Workspace(Delete),
   Run(List),
   Product(List),
+  Product(Create),
+  Product(Update),
+  Product(Archive),
+  Product(Restore),
+  Product(Bin),
+  Product(Trash),
+  Product(Purge),
   Dictionary(Show),
   Dictionary(Add),
   Dictionary(Alias),
@@ -343,6 +358,13 @@ pub fn Command::parse(
       match verb(1) {
         None => raise MissingVerb(Product)
         Some("list") => (Product(List), args[2:])
+        Some("create") => (Product(Create), args[2:])
+        Some("update") => (Product(Update), args[2:])
+        Some("archive") => (Product(Archive), args[2:])
+        Some("restore") => (Product(Restore), args[2:])
+        Some("bin") => (Product(Bin), args[2:])
+        Some("trash") => (Product(Trash), args[2:])
+        Some("purge") => (Product(Purge), args[2:])
         Some(_) => raise unknown(2)
       }
     Some("dictionary") =>
@@ -425,7 +447,20 @@ pub fn Command::path(self : Command) -> Array[String] {
         },
       ]
     Run(List) => ["run", "list"]
-    Product(List) => ["product", "list"]
+    Product(verb) =>
+      [
+        "product",
+        match verb {
+          List => "list"
+          Create => "create"
+          Update => "update"
+          Archive => "archive"
+          Restore => "restore"
+          Bin => "bin"
+          Trash => "trash"
+          Purge => "purge"
+        },
+      ]
     Dictionary(verb) =>
       [
         "dictionary",
@@ -534,6 +569,19 @@ pub fn Command::description(self : Command) -> String {
     Run(List) => "List the runs of a project and the health of each run"
     Product(List) =>
       "List declared products, suites, and standalone components of a project"
+    Product(Create) =>
+      "Create a new product, product suite, or component in a knowledge bundle"
+    Product(Update) =>
+      "Losslessly update an existing product, product suite, or component"
+    Product(Archive) =>
+      "Archive a product, product suite, or component in place"
+    Product(Restore) =>
+      "Restore a product, product suite, or component from archive or recycle bin"
+    Product(Bin) =>
+      "Move a product, product suite, or component into the local recycle bin"
+    Product(Trash) => "List entries in the local product recycle bin"
+    Product(Purge) =>
+      "Permanently delete one or all entries from the local product recycle bin"
     Dictionary(Show) => "Show the terms of the Data Dictionary, or one term"
     Dictionary(Add) => "Add a concept to a file of the local dictionary"
     Dictionary(Alias) => "Add a non-preferred label to a term"
@@ -596,7 +644,8 @@ pub fn Noun::description(self : Noun) -> String {
     Project => "Add, remove, list and show projects"
     Workspace => "List and show peer workspaces"
     Run => "List the work in flight of a project"
-    Product => "List declared products, suites, and components"
+    Product =>
+      "List, author, archive, and manage products, suites, and components"
     Dictionary => "Show, change and audit the terms of the Data Dictionary"
     Agent => "List providers and run AI agent sessions"
   }

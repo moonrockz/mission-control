@@ -137,6 +137,10 @@ pub(all) enum Icon {
   OctagonX
   /// A circle with the letter i, for a problem of the severity `Info`.
   Info
+  /// An archive box, for archived products and lifecycle actions.
+  Archive
+  /// Angle brackets, for toggling OKF Markdown source preview.
+  Code
 }
 
 ///|
@@ -210,6 +214,8 @@ pub fn Icon::all() -> ReadOnlyArray[Icon] {
     Workflow,
     OctagonX,
     Info,
+    Archive,
+    Code,
   ]
 }
 
@@ -279,6 +285,8 @@ pub fn Icon::svg_source(self : Icon) -> String {
     Workflow => svg.icons.workflow_svg
     OctagonX => svg.icons.octagon_x_svg
     Info => svg.icons.info_svg
+    Archive => svg.icons.archive_svg
+    Code => svg.icons.code_svg
   }
 }
 
