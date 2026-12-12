@@ -20,4 +20,5 @@ pub let page_styles : String = [
     WarmEditorial,
     "light-dark(rgba(45,38,28,0.12),rgba(236,227,211,0.13))",
   ),
+  build_scheme_override_css(Cobalt, "light-dark(#e4e4e7,#232327)"),
 ].join("\n")

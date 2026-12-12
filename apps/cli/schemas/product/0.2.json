@@ -187,6 +187,10 @@
           },
           "value": {
             "type": "string"
+          },
+          "is_scalar": {
+            "type": "boolean",
+            "x-since": "0.2.0"
           }
         }
       },
@@ -252,6 +256,9 @@
                   ]
                 },
                 "title": {
+                  "type": "string"
+                },
+                "preamble": {
                   "type": "string"
                 },
                 "body": {
@@ -345,6 +352,9 @@
           },
           "description": {
             "type": "string"
+          },
+          "from_depends_on": {
+            "type": "boolean"
           }
         }
       },
@@ -450,6 +460,21 @@
       "type": "integer",
       "minimum": 0,
       "x-since": "0.1.0"
+    },
+    "archived": {
+      "description": "True when this resource is archived in place.",
+      "type": "boolean",
+      "x-since": "0.2.0"
+    },
+    "archived_at": {
+      "description": "Optional ISO date when this resource was archived.",
+      "type": "string",
+      "x-since": "0.2.0"
+    },
+    "archived_note": {
+      "description": "Optional archive note explaining why this resource was retired.",
+      "type": "string",
+      "x-since": "0.2.0"
     }
   },
   "allOf": [

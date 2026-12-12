@@ -1,0 +1,91 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/product-trash/0.1.json",
+  "title": "product-trash record, version 0.1",
+  "description": "One entry stored in the local gitignored Recycle Bin (`.mission-control/trash/`). The object under the key \"product-trash\" of a JSONL line with v 0.1.x.",
+  "type": "object",
+  "required": [
+    "project",
+    "workspace",
+    "id",
+    "kind",
+    "title",
+    "bundle_label",
+    "document_path",
+    "was_archived",
+    "trashed_at",
+    "files"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "workspace": {
+      "description": "The deterministic URN identifier of the workspace.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "id": {
+      "description": "Lowercase 26-character Crockford Base32 ULID of the recycle bin entry.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "kind": {
+      "description": "Declared resource kind of the binned item.",
+      "type": "string",
+      "enum": [
+        "product",
+        "suite",
+        "component"
+      ],
+      "x-since": "0.1.0"
+    },
+    "title": {
+      "description": "Display title of the binned resource.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "bundle_label": {
+      "description": "Original bundle label.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "document_path": {
+      "description": "Original bundle-rooted document path.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "was_archived": {
+      "description": "True if the resource was already archived when moved to the recycle bin.",
+      "type": "boolean",
+      "x-since": "0.1.0"
+    },
+    "trashed_at": {
+      "description": "ISO-8601 UTC timestamp when the item was moved to the recycle bin.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "files": {
+      "description": "Original workspace-relative paths and raw-byte fingerprints stored in this entry.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "original_path",
+          "fingerprint"
+        ],
+        "properties": {
+          "original_path": {
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string"
+          }
+        }
+      },
+      "x-since": "0.1.0"
+    }
+  }
+}

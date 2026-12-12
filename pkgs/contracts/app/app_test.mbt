@@ -675,8 +675,10 @@ test "a field that is not optional must have a value" {
 test "names of the commands and events" {
   assert_eq(@app.server_commands.iter().collect(), [
     "app_info", "list_projects", "add_project", "open_project", "remove_project",
-    "show_project", "list_workspaces", "list_runs", "list_products", "list_profiles",
-    "open_workspace", "list_workspace_sources", "list_workspace_intent", "list_workspace_dictionary",
+    "show_project", "list_workspaces", "list_runs", "list_products", "preview_product_draft",
+    "save_product_resource", "archive_product_resource", "restore_product_resource",
+    "bin_product_resource", "purge_product_trash", "list_profiles", "open_workspace",
+    "list_workspace_sources", "list_workspace_intent", "list_workspace_dictionary",
     "list_workspace_knowledge", "add_dictionary_concept", "evaluate_workspace_sdlc",
     "save_workspace_workflow", "list_workspace_comments", "read_document_text", "read_resource_view",
     "read_scorecard", "read_rule_plan", "list_workspace_problems", "add_comment",
@@ -696,6 +698,12 @@ test "names of the commands and events" {
   assert_eq(@app.list_workspaces.name(), "list_workspaces")
   assert_eq(@app.list_runs.name(), "list_runs")
   assert_eq(@app.list_products.name(), "list_products")
+  assert_eq(@app.preview_product_draft.name(), "preview_product_draft")
+  assert_eq(@app.save_product_resource.name(), "save_product_resource")
+  assert_eq(@app.archive_product_resource.name(), "archive_product_resource")
+  assert_eq(@app.restore_product_resource.name(), "restore_product_resource")
+  assert_eq(@app.bin_product_resource.name(), "bin_product_resource")
+  assert_eq(@app.purge_product_trash.name(), "purge_product_trash")
   assert_eq(@app.list_profiles.name(), "list_profiles")
   assert_eq(@app.open_workspace.name(), "open_workspace")
   assert_eq(@app.list_workspace_sources.name(), "list_workspace_sources")

@@ -114,6 +114,7 @@ fn connection_of(dice : Dice) -> @app.ResourceConnection {
     relation: dice.pick(["calls", "depends_on", "reads"]),
     protocol: dice.pick([None, Some("gRPC"), Some("HTTP/JSON")]),
     description: dice.pick([None, Some("Syncs state")]),
+    from_depends_on: dice.roll(2) == 0,
   }
 }
 
@@ -129,6 +130,7 @@ fn charter_status_of(dice : Dice) -> @app.CharterStatus {
           LinkedDocument(bundle_label="kb/shared", document_path="/charter.md")
         },
         title: "Charter",
+        preamble: "Body text.",
         body: "Body text.",
         why_it_exists: dice.pick([None, Some("Reason")]),
         who_it_serves: dice.pick([None, Some("Users")]),
@@ -175,6 +177,7 @@ fn workspace_products_of(dice : Dice) -> @app.WorkspaceProducts raise {
     } else {
       ReadOnly
     },
+    document_fingerprint: dice.pick([None, Some("fnv1a64:0123456789abcdef:42")]),
     kind: dice.pick([None, Some("service")]),
     version: dice.pick(version_pool),
     versioning_strategy: strategy_of(dice),
@@ -188,7 +191,7 @@ fn workspace_products_of(dice : Dice) -> @app.WorkspaceProducts raise {
     attributes: if dice.roll(2) == 0 {
       []
     } else {
-      [{ key: "x-tier", value: "core", }]
+      [{ key: "x-tier", value: "core", is_scalar: dice.roll(2) == 0, }]
     },
     charter: charter_status_of(dice),
     requirements: [req_doc_of(dice)],
@@ -210,6 +213,7 @@ fn workspace_products_of(dice : Dice) -> @app.WorkspaceProducts raise {
     } else {
       ReadOnly
     },
+    document_fingerprint: dice.pick([None, Some("fnv1a64:fedcba9876543210:88")]),
     version: dice.pick(version_pool),
     versioning_strategy: strategy_of(dice),
     lifecycle: lifecycle_of(dice),
@@ -222,7 +226,7 @@ fn workspace_products_of(dice : Dice) -> @app.WorkspaceProducts raise {
       Some({ title: "Suite", bundle_label: "kb/a", document_path: "/suite.md", })
     },
     member_products: [],
-    attributes: [{ key: "x-license", value: "enterprise", }],
+    attributes: [{ key: "x-license", value: "enterprise", is_scalar: true, }],
     charter: charter_status_of(dice),
     requirements: [req_doc_of(dice)],
     connections: [connection_of(dice)],
@@ -237,6 +241,10 @@ fn workspace_products_of(dice : Dice) -> @app.WorkspaceProducts raise {
     } else {
       [comp]
     },
+    archived_products: [],
+    archived_components: [],
+    trashed_items: [],
+    writable_bundles: ["kb/a"],
     findings: [
       {
         rule: "product-missing-charter",
@@ -318,5 +326,67 @@ test "law: WorkspaceProducts survives JSON round trip across available and unava
     count=300U,
     max_size=20U,
     seed=0x50524403UL,
+  )
+}
+
+///|
+test "law: ProductMutationReply survives JSON round trip across all variants" {
+  @expect.for_all(
+    (seeds : Seeds) => {
+      let dice = Dice(seeds.a ^ seeds.b ^ seeds.c)
+      let child : @app.ChildTargetSnapshot = {
+        bundle_label: dice.pick(["kb/a", "kb/b"]),
+        document_path: dice.pick(["/product.md", "/components/api.md"]),
+        title: dice.pick(["API", "Word"]),
+        document_fingerprint: "fnv1a64:0123456789abcdef:10",
+      }
+      let reply : @app.ProductMutationReply = match dice.roll(5) {
+        0 =>
+          match workspace_products_of(dice) {
+            Available(report) =>
+              Applied(
+                report~,
+                written_files=["kb/a/product.md"],
+                selected_bundle=Some("kb/a"),
+                selected_path=Some("/product.md"),
+              )
+            Unavailable(_) => Refused(code=NotFound, message="not found")
+          }
+        1 => BlockedByActiveChildren(children=[child])
+        2 => ChildSetChanged(current_children=[child])
+        3 =>
+          FingerprintConflict(
+            current_fingerprint="fnv1a64:aaaaaaaaaaaaaaaa:1",
+            message="conflict",
+          )
+        _ =>
+          Refused(
+            code=dice.pick([
+              ReadOnlySource,
+              PathEscapesWorkspace,
+              InvalidPath,
+              AlreadyExists,
+              NotFound,
+              InvalidUtf8Encoding,
+              ReservedAttributeKey,
+              BundleIndexMissingVersion,
+              BundleDiscoveryDisabled,
+              RestorePathCollision,
+              TrashIntegrityError,
+              TrashSetChanged,
+              LockUnavailable,
+            ]),
+            message="refused",
+          )
+      }
+      let text = @json.to_json(reply).stringify()
+      let decoded : @app.ProductMutationReply = @json.from_json(
+        @json.parse(text),
+      )
+      @expect.expect(decoded, label=text).to_equal(reply)
+    },
+    count=200U,
+    max_size=20U,
+    seed=0x50524404UL,
   )
 }

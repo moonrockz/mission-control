@@ -126,6 +126,8 @@ pub(all) enum Icon {
   Workflow
   OctagonX
   Info
+  Archive
+  Code
 }
 pub fn Icon::all() -> ReadOnlyArray[Self]
 pub fn Icon::equal(Self, Self) -> Bool
@@ -178,6 +180,7 @@ pub struct IconsFixture {
   bot_svg : String
   pin_svg : String
   sun_svg : String
+  code_svg : String
   copy_svg : String
   info_svg : String
   link_svg : String
@@ -205,6 +208,7 @@ pub struct IconsFixture {
   square_svg : String
   target_svg : String
   wrench_svg : String
+  archive_svg : String
   columns_svg : String
   monitor_svg : String
   package_svg : String

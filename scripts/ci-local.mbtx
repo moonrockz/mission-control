@@ -395,6 +395,7 @@ fn coverage_table() -> Array[Entry] {
       "Test rule plan fixture reads, policy file reads and gate evaluation", "Time the list of runs on a repository with 60 branches",
       "Test the extension host with the real engine", "Test the extensions of a workspace in the server",
       "Test the structure providers of a workspace in the server", "Test the extension classifiers of a workspace in the server",
+      "Test product authoring, bootstrap, and archive lifecycle in the server", "Test local gitignored product recycle bin storage in the server",
     ] {
     add(smoke, smoke_job, step, NotRun(moon_test_reason))
   }

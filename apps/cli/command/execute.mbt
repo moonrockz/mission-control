@@ -83,8 +83,36 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
       run_list(host, project, r) catch {
         e => usage_failure(command, e)
       }
-    ProductList(project, r) =>
-      product_list(host, project, r) catch {
+    ProductList(r) =>
+      product_list(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    ProductCreate(r) =>
+      product_create(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    ProductUpdate(r) =>
+      product_update(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    ProductArchive(r) =>
+      product_archive(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    ProductRestore(r) =>
+      product_restore(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    ProductBin(r) =>
+      product_bin(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    ProductTrash(r) =>
+      product_trash(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    ProductPurge(r) =>
+      product_purge(host, r) catch {
         e => usage_failure(command, e)
       }
     DictionaryShow(r) =>

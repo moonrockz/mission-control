@@ -1,7 +1,7 @@
-// Single-source color palette tokens for Moonrockz, Minimal, and Warm Editorial
-// across Light and Dark appearances. Decorative accent tokens stay vivid while
-// foreground text tokens (`--mc-*-fg`, `--rui-primary-foreground`) meet WCAG AA
-// (>= 4.5:1) against their surfaces.
+// Single-source color palette tokens for Moonrockz, Minimal, Warm Editorial,
+// and Cobalt across Light and Dark appearances. Decorative accent tokens stay
+// vivid while foreground text tokens (`--mc-*-fg`, `--rui-primary-foreground`)
+// meet WCAG AA (>= 4.5:1) against their surfaces.
 
 ///|
 /// A selectable color scheme for the UI.
@@ -10,6 +10,7 @@ pub(all) enum ColorScheme {
   Moonrockz
   Minimal
   WarmEditorial
+  Cobalt
 }
 
 ///|
@@ -25,7 +26,7 @@ pub let color_scheme_key : String = "mission-control-color-scheme"
 ///|
 /// Returns every supported color scheme in display order.
 pub fn ColorScheme::all() -> ReadOnlyArray[ColorScheme] {
-  [Moonrockz, Minimal, WarmEditorial]
+  [Moonrockz, Minimal, WarmEditorial, Cobalt]
 }
 
 ///|
@@ -35,6 +36,7 @@ pub fn ColorScheme::of_stored(text : String) -> ColorScheme {
   match text {
     "minimal" => Minimal
     "warm-editorial" => WarmEditorial
+    "cobalt" => Cobalt
     _ => Moonrockz
   }
 }
@@ -46,6 +48,7 @@ pub fn ColorScheme::stored(self : ColorScheme) -> String {
     Moonrockz => "moonrockz"
     Minimal => "minimal"
     WarmEditorial => "warm-editorial"
+    Cobalt => "cobalt"
   }
 }
 
@@ -56,6 +59,7 @@ pub fn ColorScheme::label(self : ColorScheme) -> String {
     Moonrockz => "Moonrockz"
     Minimal => "Minimal"
     WarmEditorial => "Warm Editorial"
+    Cobalt => "Cobalt"
   }
 }
 
@@ -511,6 +515,64 @@ pub fn SchemeTokens::of(scheme : ColorScheme, dark~ : Bool) -> SchemeTokens {
         destructive_surface_alpha,
         code_bg: rgb_lit(21, 19, 17),
       }
+    (Cobalt, false) =>
+      {
+        background: rgb_lit(252, 252, 252),
+        foreground: rgb_lit(39, 39, 42),
+        card: rgb_lit(255, 255, 255),
+        popover: rgb_lit(255, 255, 255),
+        sidebar: rgb_lit(250, 250, 250),
+        muted: rgb_lit(250, 250, 250),
+        muted_foreground: rgb_lit(113, 113, 123),
+        accent: rgb_lit(244, 244, 245),
+        primary: rgb_lit(27, 78, 216),
+        primary_foreground: rgb_lit(255, 255, 255),
+        brand: rgb_lit(27, 78, 216),
+        brand_fg: rgb_lit(24, 66, 184),
+        brand_surface_alpha: 0.09,
+        brand_border_alpha: 0.28,
+        cobalt: rgb_lit(27, 78, 216),
+        cobalt_surface_alpha: 0.09,
+        good: rgb_lit(16, 185, 129),
+        good_fg: rgb_lit(6, 112, 74),
+        good_surface_alpha: 0.1,
+        wait: rgb_lit(254, 154, 0),
+        wait_fg: rgb_lit(138, 75, 0),
+        wait_surface_alpha: 0.1,
+        destructive: rgb_lit(251, 44, 54),
+        bad_fg: rgb_lit(178, 22, 34),
+        destructive_surface_alpha: 0.09,
+        code_bg: rgb_lit(244, 244, 245),
+      }
+    (Cobalt, true) =>
+      {
+        background: rgb_lit(0, 0, 0),
+        foreground: rgb_lit(245, 245, 245),
+        card: rgb_lit(17, 17, 17),
+        popover: rgb_lit(22, 22, 24),
+        sidebar: rgb_lit(10, 10, 11),
+        muted: rgb_lit(20, 20, 20),
+        muted_foreground: rgb_lit(142, 142, 147),
+        accent: rgb_lit(26, 26, 29),
+        primary: rgb_lit(52, 107, 241),
+        primary_foreground: rgb_lit(255, 255, 255),
+        brand: rgb_lit(52, 107, 241),
+        brand_fg: rgb_lit(122, 167, 255),
+        brand_surface_alpha: 0.15,
+        brand_border_alpha: 0.38,
+        cobalt: rgb_lit(52, 107, 241),
+        cobalt_surface_alpha: 0.15,
+        good: rgb_lit(16, 185, 129),
+        good_fg: rgb_lit(74, 222, 168),
+        good_surface_alpha: 0.14,
+        wait: rgb_lit(254, 154, 0),
+        wait_fg: rgb_lit(255, 186, 73),
+        wait_surface_alpha: 0.14,
+        destructive: rgb_lit(251, 65, 74),
+        bad_fg: rgb_lit(255, 122, 129),
+        destructive_surface_alpha: 0.16,
+        code_bg: rgb_lit(10, 10, 11),
+      }
   }
 }
 
@@ -739,17 +801,33 @@ pub fn build_scheme_override_css(
     "--rui-card:\{light_dark_rgb(l.card, d.card)}",
     "--rui-popover:\{light_dark_rgb(l.popover, d.popover)}",
     "--rui-sidebar:\{light_dark_rgb(l.sidebar, d.sidebar)}",
+    "--rui-secondary:var(--rui-muted)",
+    "--rui-sidebar-accent:var(--rui-accent)",
     "--rui-muted:\{light_dark_rgb(l.muted, d.muted)}",
     "--rui-muted-foreground:\{light_dark_rgb(l.muted_foreground, d.muted_foreground)}",
     "--rui-accent:\{light_dark_rgb(l.accent, d.accent)}",
     "--rui-border:\{border_css}",
+    "--rui-input:var(--rui-border)",
+    "--rui-input-background:var(--rui-card)",
+    "--rui-outline-border:var(--rui-border)",
     "--rui-primary:\{light_dark_rgb(l.primary, d.primary)}",
     "--rui-primary-foreground:\{light_dark_rgb(l.primary_foreground, d.primary_foreground)}",
+    "--rui-destructive:\{light_dark_rgb(l.destructive, d.destructive)}",
+    "--rui-destructive-subtle:\{light_dark_rgba(l.destructive, l.destructive_surface_alpha, d.destructive, d.destructive_surface_alpha)}",
     "--rui-ring:var(--rui-primary)",
     "--mc-brand:\{light_dark_rgb(l.brand, d.brand)}",
     "--mc-brand-fg:\{light_dark_rgb(l.brand_fg, d.brand_fg)}",
     "--mc-brand-surface:\{light_dark_rgba(l.brand, l.brand_surface_alpha, d.brand, d.brand_surface_alpha)}",
     "--mc-brand-border:\{light_dark_rgba(l.brand, l.brand_border_alpha, d.brand, d.brand_border_alpha)}",
+    "--mc-cobalt:\{light_dark_rgb(l.cobalt, d.cobalt)}",
+    "--mc-cobalt-surface:\{light_dark_rgba(l.cobalt, l.cobalt_surface_alpha, d.cobalt, d.cobalt_surface_alpha)}",
+    "--mc-good:\{light_dark_rgb(l.good, d.good)}",
+    "--mc-good-fg:\{light_dark_rgb(l.good_fg, d.good_fg)}",
+    "--mc-good-surface:\{light_dark_rgba(l.good, l.good_surface_alpha, d.good, d.good_surface_alpha)}",
+    "--mc-wait:\{light_dark_rgb(l.wait, d.wait)}",
+    "--mc-wait-fg:\{light_dark_rgb(l.wait_fg, d.wait_fg)}",
+    "--mc-wait-surface:\{light_dark_rgba(l.wait, l.wait_surface_alpha, d.wait, d.wait_surface_alpha)}",
+    "--mc-bad-fg:\{light_dark_rgb(l.bad_fg, d.bad_fg)}",
     "--mc-code-bg:\{light_dark_rgb(l.code_bg, d.code_bg)}",
   ].join(";")
   ".mc-shell-root[data-scheme=\"\{scheme.stored()}\"] { \{body}; }"

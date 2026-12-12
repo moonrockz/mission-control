@@ -457,6 +457,53 @@ pub fn Record::payload(self : Record) -> Json {
         p.components().iter().map(component_summary_json).collect(),
       )
       fields["problem_count"] = int_json(p.problem_count.to_int())
+      if p.archived {
+        fields["archived"] = Json::boolean(true)
+      }
+      put_some(fields, "archived_at", p.archived_at.map(Json::string))
+      put_some(fields, "archived_note", p.archived_note.map(Json::string))
+    }
+    ProductMutation(m) => {
+      fields["project"] = m.project.to_json()
+      fields["workspace"] = Json::string(m.workspace.to_string())
+      fields["action"] = Json::string(m.action.wire_name())
+      put_some(fields, "bundle_label", m.bundle_label.map(Json::string))
+      put_some(fields, "document_path", m.document_path.map(Json::string))
+      put_some(fields, "trash_id", m.trash_id.map(Json::string))
+      fields["written_files"] = Json::array(
+        m.written_files.iter().map(Json::string).collect(),
+      )
+    }
+    ProductTrash(t) => {
+      let e = t.entry
+      fields["project"] = t.project.to_json()
+      fields["workspace"] = Json::string(t.workspace.to_string())
+      fields["id"] = Json::string(e.id)
+      fields["kind"] = Json::string(
+        match e.kind {
+          Product => "product"
+          Suite => "suite"
+          Component => "component"
+        },
+      )
+      fields["title"] = Json::string(e.title)
+      fields["bundle_label"] = Json::string(e.bundle_label)
+      fields["document_path"] = Json::string(e.document_path)
+      fields["was_archived"] = Json::boolean(e.was_archived)
+      fields["trashed_at"] = Json::string(e.trashed_at)
+      fields["files"] = Json::array(
+        e.files
+        .iter()
+        .map(f => {
+          Json::object(
+            Map([
+              ("original_path", Json::string(f.original_path)),
+              ("fingerprint", Json::string(f.fingerprint)),
+            ]),
+          )
+        })
+        .collect(),
+      )
     }
     DictionaryTerm(t) => {
       fields["iri"] = Json::string(t.iri)

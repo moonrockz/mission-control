@@ -1151,6 +1151,7 @@ test "the product record writes the kind, the charter and the target kind in the
           document_path="/charter.md",
         ),
         title: "Billing charter",
+        preamble: "Invoices.",
         body: "Invoices.",
         why_it_exists: None,
         who_it_serves: None,
@@ -1183,6 +1184,7 @@ test "the product record writes the kind, the charter and the target kind in the
       charter=Present({
         source: InlineSection,
         title: "Office",
+        preamble: "Charter body.",
         body: "Charter body.",
         why_it_exists: None,
         who_it_serves: None,
@@ -1203,6 +1205,7 @@ test "the product record writes the kind, the charter and the target kind in the
       relation: "depends_on",
       protocol: None,
       description: None,
+      from_depends_on: false,
     }
     c
   }
@@ -1232,13 +1235,13 @@ test "the product record writes the kind, the charter and the target kind in the
   assert_eq(
     @output.Line::Line(product).to_text(),
     (
-      #|{"v":"0.2.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Product","title":"Billing","description":"","bundle_label":"kb/billing","document_path":"/product.md","suite":{"title":"Office","bundle_label":"kb/office","document_path":"/suite.md"},"member_products":[],"attributes":[],"charter":{"Present":{"source":{"LinkedDocument":{"bundle_label":"kb/billing","document_path":"/charter.md"}},"title":"Billing charter","body":"Invoices."}},"requirements":[],"connections":[],"components":[],"problem_count":0}}
+      #|{"v":"0.2.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Product","title":"Billing","description":"","bundle_label":"kb/billing","document_path":"/product.md","suite":{"title":"Office","bundle_label":"kb/office","document_path":"/suite.md"},"member_products":[],"attributes":[],"charter":{"Present":{"source":{"LinkedDocument":{"bundle_label":"kb/billing","document_path":"/charter.md"}},"title":"Billing charter","preamble":"Invoices.","body":"Invoices."}},"requirements":[],"connections":[],"components":[],"problem_count":0}}
     ),
   )
   assert_eq(
     @output.Line::Line(suite).to_text(),
     (
-      #|{"v":"0.2.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Suite","title":"Office","description":"","bundle_label":"kb/office","document_path":"/suite.md","member_products":[{"title":"Word","bundle_label":"kb/office","document_path":"/word.md"}],"attributes":[],"charter":{"Present":{"source":"InlineSection","title":"Office","body":"Charter body."}},"requirements":[],"connections":[],"components":[],"problem_count":0}}
+      #|{"v":"0.2.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Suite","title":"Office","description":"","bundle_label":"kb/office","document_path":"/suite.md","member_products":[{"title":"Word","bundle_label":"kb/office","document_path":"/word.md"}],"attributes":[],"charter":{"Present":{"source":"InlineSection","title":"Office","preamble":"Charter body.","body":"Charter body."}},"requirements":[],"connections":[],"components":[],"problem_count":0}}
     ),
   )
   assert_eq(
@@ -1394,11 +1397,12 @@ test "Task 5.2: product record key is not reserved and round-trips through JSONL
       member_products=[
         { title: "Word", bundle_label: "kb/office", document_path: "/word.md", },
       ],
-      attributes=[{ key: "x-tier", value: "enterprise", }],
+      attributes=[{ key: "x-tier", value: "enterprise", is_scalar: true, }],
       charter=Present({
         source: InlineSection,
         title: "Office",
         body: "Charter body.",
+        preamble: "Charter body.",
         why_it_exists: Some("Reason"),
         who_it_serves: None,
         what_it_does_not_do: None,
@@ -1422,6 +1426,7 @@ test "Task 5.2: product record key is not reserved and round-trips through JSONL
           relation: "calls",
           protocol: Some("HTTPS"),
           description: None,
+          from_depends_on: false,
         },
       ],
       components=[
@@ -1447,7 +1452,7 @@ test "Task 5.2: product record key is not reserved and round-trips through JSONL
   assert_eq(
     line.to_text(),
     (
-      #|{"v":"0.2.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Suite","title":"Office","description":"Suite","bundle_label":"kb/office","document_path":"/suite.md","version":"365","versioning_strategy":{"Custom":"yearly"},"lifecycle":"Active","owner":"it","member_products":[{"title":"Word","bundle_label":"kb/office","document_path":"/word.md"}],"attributes":[{"key":"x-tier","value":"enterprise"}],"charter":{"Present":{"source":"InlineSection","title":"Office","body":"Charter body.","why_it_exists":"Reason"}},"requirements":[{"title":"v1","bundle_label":"kb/office","document_path":"/reqs/v1.md","version":"1.0.0","date":"2026-12-09","status":"stable"}],"connections":[{"target_title":"Auth","target_bundle":"kb/auth","target_path":"/product.md","target_kind":"Product","relation":"calls","protocol":"HTTPS"}],"components":[{"title":"Editor","description":"UI","bundle_label":"kb/office","document_path":"/editor.md","problem_count":0,"kind":"ui","lifecycle":"Active"}],"problem_count":1}}
+      #|{"v":"0.2.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Suite","title":"Office","description":"Suite","bundle_label":"kb/office","document_path":"/suite.md","version":"365","versioning_strategy":{"Custom":"yearly"},"lifecycle":"Active","owner":"it","member_products":[{"title":"Word","bundle_label":"kb/office","document_path":"/word.md"}],"attributes":[{"key":"x-tier","value":"enterprise"}],"charter":{"Present":{"source":"InlineSection","title":"Office","preamble":"Charter body.","body":"Charter body.","why_it_exists":"Reason"}},"requirements":[{"title":"v1","bundle_label":"kb/office","document_path":"/reqs/v1.md","version":"1.0.0","date":"2026-12-09","status":"stable"}],"connections":[{"target_title":"Auth","target_bundle":"kb/auth","target_path":"/product.md","target_kind":"Product","relation":"calls","protocol":"HTTPS"}],"components":[{"title":"Editor","description":"UI","bundle_label":"kb/office","document_path":"/editor.md","problem_count":0,"kind":"ui","lifecycle":"Active"}],"problem_count":1}}
     ),
   )
   assert_eq(@output.Line::parse(line.to_text()), line)

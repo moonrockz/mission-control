@@ -681,6 +681,13 @@ fn Fields::product_record(self : Fields) -> ProductRecord raise LineError {
   )
   let owner = self.text_opt("owner")
   let problem_count = self.count("problem_count")
+  let archived = match self.fields.get("archived") {
+    Some(True) => true
+    Some(False) | None | Some(Null) => false
+    Some(_) => raise self.fail("archived", "expected a boolean")
+  }
+  let archived_at = self.text_opt("archived_at")
+  let archived_note = self.text_opt("archived_note")
   ProductRecord(
     project~,
     workspace~,
@@ -701,12 +708,85 @@ fn Fields::product_record(self : Fields) -> ProductRecord raise LineError {
     connections=ReadOnlyArray::from_array(connections),
     components=ReadOnlyArray::from_array(components),
     problem_count~,
+    archived~,
+    archived_at~,
+    archived_note~,
   ) catch {
     ComponentWithSuite(_) as err => raise self.fail("suite", err.message())
     ComponentWithMemberProducts(_) as err =>
       raise self.fail("member_products", err.message())
     ComponentWithNestedComponents(_) as err =>
       raise self.fail("components", err.message())
+  }
+}
+
+///|
+fn Fields::product_mutation_record(
+  self : Fields,
+) -> ProductMutationRecord raise LineError {
+  let project = self.project_id("project", self.text("project"))
+  let workspace_text = self.text("workspace")
+  let workspace = @app.WorkspaceId(workspace_text) catch {
+    _ =>
+      raise self.fail("workspace", "`\{workspace_text}` is not a workspace id")
+  }
+  let action : ProductMutationAction = match self.text("action") {
+    "create" => Create
+    "update" => Update
+    "archive" => Archive
+    "restore" => Restore
+    "bin" => Bin
+    "purge" => Purge
+    other =>
+      raise self.fail(
+        "action",
+        "`\{other}` is not create, update, archive, restore, bin or purge",
+      )
+  }
+  {
+    project,
+    workspace,
+    action,
+    bundle_label: self.text_opt("bundle_label"),
+    document_path: self.text_opt("document_path"),
+    trash_id: self.text_opt("trash_id"),
+    written_files: ReadOnlyArray::from_array(self.texts("written_files")),
+  }
+}
+
+///|
+fn Fields::product_trash_record(
+  self : Fields,
+) -> ProductTrashRecord raise LineError {
+  let project = self.project_id("project", self.text("project"))
+  let workspace_text = self.text("workspace")
+  let workspace = @app.WorkspaceId(workspace_text) catch {
+    _ =>
+      raise self.fail("workspace", "`\{workspace_text}` is not a workspace id")
+  }
+  let kind : @app.ProductResourceKind = match self.text("kind") {
+    "product" => Product
+    "suite" => Suite
+    "component" => Component
+    other =>
+      raise self.fail("kind", "`\{other}` is not product, suite or component")
+  }
+  let files : Array[@app.TrashedFileRecord] = self
+    .array("files")
+    .map(json => self.decoded("files", json, "a trashed file record"))
+  {
+    project,
+    workspace,
+    entry: {
+      id: self.text("id"),
+      kind,
+      title: self.text("title"),
+      bundle_label: self.text("bundle_label"),
+      document_path: self.text("document_path"),
+      was_archived: self.bool("was_archived"),
+      trashed_at: self.text("trashed_at"),
+      files: ReadOnlyArray::from_array(files),
+    },
   }
 }
 
@@ -1135,6 +1215,8 @@ fn decode_record(
     DeliveryRunType => DeliveryRun(f.delivery_run())
     DeliveryParkedRunType => DeliveryParkedRun(f.delivery_parked_run())
     ProductType => Product(f.product_record())
+    ProductMutationType => ProductMutation(f.product_mutation_record())
+    ProductTrashType => ProductTrash(f.product_trash_record())
     DictionaryTermType =>
       DictionaryTerm({
         iri: f.text("iri"),

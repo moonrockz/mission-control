@@ -235,9 +235,9 @@ test "Task 4.2: inspect_workspace_products projects suites, custom JSON attribut
   assert_eq(suite.member_products.length(), 1)
   assert_eq(suite.member_products[0].title, "Word")
   assert_eq(suite.attributes, [
-    { key: "x-editions", value: "[\"E3\",\"E5\"]", },
-    { key: "x-license-tier", value: "enterprise", },
-    { key: "x-meta", value: "{\"a\":\"1\",\"b\":\"2\"}", },
+    { key: "x-editions", value: "[\"E3\",\"E5\"]", is_scalar: false, },
+    { key: "x-license-tier", value: "enterprise", is_scalar: true, },
+    { key: "x-meta", value: "{\"a\":\"1\",\"b\":\"2\"}", is_scalar: false, },
   ])
   // Word has both subfolder-contained Editor AND cross-bundle Gateway!
   let word = report.products.iter().find_first(p => p.title == "Word").unwrap()
@@ -305,7 +305,7 @@ test "extract_custom_attributes excludes all built-in OKF concept keys while kee
   assert_eq(report.products.length(), 1)
   let attrs = report.products[0].attributes
   assert_eq(attrs.length(), 1)
-  assert_eq(attrs[0], { key: "x-tier", value: "enterprise", })
+  assert_eq(attrs[0], { key: "x-tier", value: "enterprise", is_scalar: true, })
 }
 
 ///|
@@ -350,4 +350,315 @@ test "inspect_workspace_products preserves cross-bundle linked charter bundle_la
       f.rule == "charter-recommended-section"
     }),
   )
+}
+
+///|
+fn run_loaded_products_inquiry(
+  inquiry : @core.Inquiry[@core.LoadedWorkspaceProducts],
+  files : Map[String, String],
+) -> @core.LoadedWorkspaceProducts {
+  let mut step = inquiry
+  while true {
+    match step {
+      Done(value) => return value
+      RealPath(path, resume_fn) => step = resume_fn(Resolved(path))
+      ReadFile(path, resume_fn) | ReadFileUpTo(path, _, resume_fn) => {
+        let answer : @core.FileText = match files.get(path.to_string()) {
+          Some(text) => Found(text)
+          None => Missing
+        }
+        step = resume_fn(answer)
+      }
+      Names(dir, resume_fn) => {
+        let dir_str = dir.to_string()
+        let prefix = if dir_str == "/" { "/" } else { dir_str + "/" }
+        let entries : Array[String] = []
+        for path, _ in files {
+          guard path.has_prefix(prefix) else { continue }
+          let rest = path[prefix.length():].to_owned()
+          let name = match rest.find("/") {
+            Some(at) => rest[:at].to_owned()
+            None => rest
+          }
+          if !entries.contains(name) {
+            entries.push(name)
+          }
+        }
+        entries.sort_by((a, b) => a.lexical_compare(b))
+        step = resume_fn(
+          if entries.is_empty() {
+            Missing
+          } else {
+            Entries(ReadOnlyArray::from_array(entries))
+          },
+        )
+      }
+      Look(path, resume_fn) => {
+        let p = path.to_string()
+        if files.contains(p) {
+          step = resume_fn(File)
+        } else {
+          let prefix = if p == "/" { "/" } else { p + "/" }
+          let is_dir = files.keys().any(k => k.has_prefix(prefix))
+          step = resume_fn(if is_dir { Folder } else { Missing })
+        }
+      }
+      _ => abort("unexpected inquiry step in products_test")
+    }
+  }
+  abort("unreachable")
+}
+
+///|
+test "archived resources partition separately, mark active-to-archived links Unresolved, and surface writable_bundles" {
+  let ws_id = prod_ws_id()
+  let root = prod_linux("/work/demo")
+  let b_billing = prod_bundle_source(ws_id, root, "kb/billing")
+  let files : Map[String, String] = Map([
+    ("/work/demo/kb/billing/index.md", "---\nokf_version: \"0.3\"\n---\n"),
+    (
+      "/work/demo/kb/billing/product.md", "---\ntype: Product\ntitle: Billing\nversion: \"2.0.0\"\nversioning_strategy: semver\nconnections:\n  - target: /legacy.md\n    relation: replaces\n---\n\n## Charter\n\nIntro line.\n\n### Why it exists\n\nInvoicing.\n",
+    ),
+    (
+      "/work/demo/kb/billing/legacy.md", "---\ntype: Component\ntitle: Legacy Store\narchived: true\narchived_at: \"2026-12-09\"\narchived_note: Retired\n---\n\n## Charter\n\nOld store.\n",
+    ),
+  ])
+  let sources : @core.DomainWorkspaceSources = {
+    workspace: ws_id,
+    sources: [Bundle(b_billing)],
+    problems: [],
+  }
+  let reply = run_products_inquiry(
+    @core.inspect_workspace_products(ws_id, root, sources),
+    files,
+  )
+  guard reply is Available(report) else { fail("expected Available") }
+  assert_eq(report.products.length(), 1)
+  assert_eq(report.standalone_components.length(), 0)
+  assert_eq(report.archived_components.length(), 1)
+  assert_eq(report.archived_components[0].title, "Legacy Store")
+  assert_eq(report.archived_components[0].archived_at, Some("2026-12-09"))
+  assert_eq(report.archived_components[0].archived_note, Some("Retired"))
+  assert_eq(report.writable_bundles, ["kb/billing"])
+  let billing = report.products[0]
+  assert_true(billing.document_fingerprint is Some(_))
+  assert_eq(billing.connections.length(), 1)
+  assert_eq(billing.connections[0].target_kind, Unresolved)
+  guard billing.charter is Present(ch) else { fail("expected charter") }
+  assert_eq(ch.preamble, "Intro line.")
+  assert_eq(ch.why_it_exists, Some("Invoicing."))
+
+  // Preview a sparse update that sets an invalid SemVer version.
+  let loaded = run_loaded_products_inquiry(
+    @core.load_local_writable_product_bundles(root, sources),
+    files,
+  )
+  let bad_patch : @app.UpdateProductPatch = {
+    ..@app.UpdateProductPatch::empty(
+      bundle_label="kb/billing",
+      document_path="/product.md",
+      expected_fingerprint=billing.document_fingerprint.unwrap(),
+    ),
+    version: Set("not-semver"),
+  }
+  let preview = @core.preview_product_draft_against_loaded(
+    loaded,
+    Update(bad_patch),
+  )
+  guard preview is Available(markdown~, findings~, ..) else {
+    fail("expected Available preview")
+  }
+  assert_true(markdown.contains("not-semver"))
+  assert_true(findings.iter().any(f => f.rule == "version-strategy-mismatch"))
+}
+
+///|
+test "parse_product_authoring_rel_path, trash manifest validation, and line-exact gitignore enforce all security rules" {
+  // Windows reserved names, dot-segments, traversal, index.md/log.md rejected
+  assert_true(
+    @core.parse_product_authoring_rel_path("kb/billing/product.md") is Ok(_),
+  )
+  assert_true(@core.parse_product_authoring_rel_path("CON.md") is Err(_))
+  assert_true(@core.parse_product_authoring_rel_path("kb/foo./p.md") is Err(_))
+  assert_true(@core.parse_product_authoring_rel_path("kb/.git/p.md") is Err(_))
+  assert_true(
+    @core.parse_product_authoring_rel_path("kb/.hidden/p.md") is Err(_),
+  )
+  assert_true(@core.parse_product_authoring_rel_path("kb/INDEX.MD") is Err(_))
+  assert_true(@core.parse_product_authoring_rel_path("kb/log.md") is Err(_))
+  assert_true(@core.parse_product_authoring_rel_path("../escape.md") is Err(_))
+
+  // Line-exact .gitignore check handles comments and !trash/ negations
+  assert_false(@core.gitignore_ignores_trash("# trash/\n"))
+  assert_true(@core.gitignore_ignores_trash("trash/\n"))
+  assert_false(@core.gitignore_ignores_trash("trash/\n!trash/\n"))
+  assert_true(@core.gitignore_ignores_trash("trash/\n!trash/\ntrash/\n"))
+  assert_eq(
+    @core.ensure_gitignore_ignores_trash("# comment\n!trash/\n"),
+    "# comment\n!trash/\ntrash/\n",
+  )
+
+  // Trash manifest round-trip and hostile rejection
+  let manifest : @core.TrashManifest = {
+    version: 1,
+    entries: [
+      {
+        id: "01jf2k00000000000000000001",
+        kind: Product,
+        title: "Spike",
+        bundle_label: "kb/spike",
+        document_path: "/product.md",
+        was_archived: false,
+        trashed_at: "2026-12-11T18:00:00Z",
+        files: [
+          {
+            original_path: "kb/spike/product.md",
+            payload_path: "entries/01jf2k00000000000000000001/0.md",
+            fingerprint: "fnv1a64:0123456789abcdef:42",
+          },
+        ],
+      },
+    ],
+  }
+  let encoded = @core.encode_trash_manifest(manifest)
+  assert_eq(@core.parse_and_validate_trash_manifest(encoded), Ok(manifest))
+  let bad_payload = encoded.replace_all(
+    old="entries/01jf2k00000000000000000001/0.md",
+    new="../outside.md",
+  )
+  assert_true(@core.parse_and_validate_trash_manifest(bad_payload) is Err(_))
+  let bad_orig = encoded.replace_all(old="kb/spike/product.md", new="kb/CON.md")
+  assert_true(@core.parse_and_validate_trash_manifest(bad_orig) is Err(_))
+
+  // Leading-slash bundle dirs and backslash refs are rejected rather than normalized.
+  assert_true(@core.parse_product_bundle_dir("/etc/passwd") is Err(_))
+  assert_true(@core.parse_product_bundle_dir("/") is Err(_))
+  assert_true(@core.parse_product_bundle_dir("kb\\billing") is Err(_))
+  assert_eq(@core.parse_product_bundle_dir("."), Ok("."))
+  assert_true(
+    @core.resolve_bundle_file_ref("kb/billing", "/product.md", "reqs\\v1.md")
+    is Err(_),
+  )
+
+  // TrashEntryId smart constructor boundary checks.
+  let valid_id = try! @core.TrashEntryId("01jf2k00000000000000000001")
+  assert_eq(valid_id.as_str(), "01jf2k00000000000000000001")
+  let bad_ids = [
+    "TOO_SHORT", "01JF2K00000000000000000001", "01jf2i00000000000000000001",
+  ]
+  for bad in bad_ids {
+    let parsed : Result[@core.TrashEntryId, @core.TrashManifestError] = Ok(
+      @core.TrashEntryId(bad),
+    ) catch {
+      e => Err(e)
+    }
+    assert_true(parsed is Err(InvalidEntryId(_)))
+  }
+}
+
+///|
+test "active_descendants_of traverses nested suites transitively and terminates on cycles" {
+  let ws_id = try! @app.WorkspaceId("urn:mc:ws:w-00000099")
+  let comp_d : @app.DeclaredComponent = {
+    title: "Component D",
+    description: "",
+    bundle_label: "kb/suite",
+    document_path: "/d/component.md",
+    access: ReadWrite,
+    document_fingerprint: Some("fp-d"),
+    kind: Some("service"),
+    lifecycle: Some(Active),
+    owner: None,
+    version: None,
+    versioning_strategy: None,
+    repositories: [],
+    attributes: [],
+    charter: Missing,
+    requirements: [],
+    connections: [],
+    problem_count: 0,
+  }
+  let prod_c : @app.DeclaredProduct = {
+    kind: Product,
+    title: "Product C",
+    description: "",
+    bundle_label: "kb/suite",
+    document_path: "/c/product.md",
+    access: ReadWrite,
+    document_fingerprint: Some("fp-c"),
+    lifecycle: Some(Active),
+    owner: None,
+    version: None,
+    versioning_strategy: None,
+    suite: Some({
+      title: "Suite B",
+      bundle_label: "kb/suite",
+      document_path: "/b/suite.md",
+    }),
+    member_products: [],
+    tags: [],
+    repositories: [],
+    attributes: [],
+    charter: Missing,
+    requirements: [],
+    connections: [],
+    components: [comp_d],
+    problem_count: 0,
+  }
+  let suite_b : @app.DeclaredProduct = {
+    ..prod_c,
+    kind: Suite,
+    title: "Suite B",
+    document_path: "/b/suite.md",
+    document_fingerprint: Some("fp-b"),
+    suite: Some({
+      title: "Suite A",
+      bundle_label: "kb/suite",
+      document_path: "/a/suite.md",
+    }),
+    member_products: [
+      {
+        title: "Product C",
+        bundle_label: "kb/suite",
+        document_path: "/c/product.md",
+      },
+      // Cycle back to Suite A to verify cycle safety!
+      {
+        title: "Suite A",
+        bundle_label: "kb/suite",
+        document_path: "/a/suite.md",
+      },
+    ],
+    components: [],
+  }
+  let suite_a : @app.DeclaredProduct = {
+    ..suite_b,
+    title: "Suite A",
+    document_path: "/a/suite.md",
+    document_fingerprint: Some("fp-a"),
+    suite: None,
+    member_products: [
+      {
+        title: "Suite B",
+        bundle_label: "kb/suite",
+        document_path: "/b/suite.md",
+      },
+    ],
+  }
+  let report : @app.ProductsReport = {
+    workspace: ws_id,
+    products: [suite_a, suite_b, prod_c],
+    standalone_components: [],
+    archived_products: [],
+    archived_components: [],
+    trashed_items: [],
+    writable_bundles: ["kb/suite"],
+    findings: [],
+    problems: [],
+  }
+  let desc = @core.active_descendants_of(report, "kb/suite", "/a/suite.md")
+  assert_eq(desc.length(), 3)
+  assert_eq(desc[0].title, "Component D")
+  assert_eq(desc[1].title, "Product C")
+  assert_eq(desc[2].title, "Suite B")
 }

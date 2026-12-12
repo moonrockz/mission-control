@@ -537,27 +537,33 @@ fn RecordCase::lifecycle(
 fn RecordCase::product_record(self : RecordCase) -> @output.Record {
   let charter : @app.CharterStatus = match self.pick(2, 3) {
     0 => Missing
-    1 =>
+    1 => {
+      let body = self.text(4)
       Present({
         source: InlineSection,
         title: self.text(3),
-        body: self.text(4),
+        body,
+        preamble: body,
         why_it_exists: self.text_opt(5),
         who_it_serves: self.text_opt(6),
         what_it_does_not_do: self.text_opt(7),
       })
-    _ =>
+    }
+    _ => {
+      let body = self.text(4)
       Present({
         source: LinkedDocument(
           bundle_label="kb/demo",
           document_path="/charter.md",
         ),
         title: self.text(3),
-        body: self.text(4),
+        body,
+        preamble: body,
         why_it_exists: None,
         who_it_serves: None,
         what_it_does_not_do: None,
       })
+    }
   }
   let project = self.project_id(8)
   let workspace = self.workspace_id(9)
@@ -571,7 +577,7 @@ fn RecordCase::product_record(self : RecordCase) -> @output.Record {
     0 {
     []
   } else {
-    [{ key: "x-tier", value: self.text(21), }]
+    [{ key: "x-tier", value: self.text(21), is_scalar: true, }]
   }
   let requirements : ReadOnlyArray[@app.ProductRequirementDoc] = if self.pick(
       22, 2,
@@ -607,6 +613,7 @@ fn RecordCase::product_record(self : RecordCase) -> @output.Record {
         relation: "calls",
         protocol: self.text_opt(29),
         description: self.text_opt(30),
+        from_depends_on: false,
       },
     ]
   }
@@ -703,10 +710,78 @@ fn RecordCase::product_record(self : RecordCase) -> @output.Record {
           connections~,
           components~,
           problem_count~,
+          archived=self.pick(39, 2) == 1,
+          archived_at=if self.pick(39, 2) == 1 {
+            Some("2026-12-11")
+          } else {
+            None
+          },
+          archived_note=if self.pick(39, 2) == 1 {
+            self.text_opt(40)
+          } else {
+            None
+          },
         ),
       )
     }
   }
+}
+
+///|
+fn RecordCase::product_mutation_record(self : RecordCase) -> @output.Record {
+  let action : @output.ProductMutationAction = match self.pick(1, 6) {
+    0 => Create
+    1 => Update
+    2 => Archive
+    3 => Restore
+    4 => Bin
+    _ => Purge
+  }
+  ProductMutation({
+    project: self.project_id(2),
+    workspace: self.workspace_id(3),
+    action,
+    bundle_label: self.text_opt(4),
+    document_path: if self.pick(5, 2) == 0 {
+      None
+    } else {
+      Some("/product.md")
+    },
+    trash_id: if self.pick(6, 2) == 0 {
+      None
+    } else {
+      Some("01jf2k00000000000000000001")
+    },
+    written_files: ["kb/demo/product.md"],
+  })
+}
+
+///|
+fn RecordCase::product_trash_record(self : RecordCase) -> @output.Record {
+  let kind : @app.ProductResourceKind = match self.pick(1, 3) {
+    0 => Product
+    1 => Suite
+    _ => Component
+  }
+  ProductTrash({
+    project: self.project_id(2),
+    workspace: self.workspace_id(3),
+    entry: {
+      id: "01jf2k00000000000000000001",
+      kind,
+      title: self.text(4),
+      bundle_label: "kb/demo",
+      document_path: "/product.md",
+      was_archived: self.pick(5, 2) == 1,
+      trashed_at: "2026-12-11T18:00:00Z",
+      files: [
+        {
+          original_path: "kb/demo/product.md",
+          fingerprint: "fnv1a64:0123456789abcdef:10",
+        },
+      ],
+    },
+  })
 }
 
 ///|
@@ -789,7 +864,7 @@ fn RecordCase::dictionary_record(
 
 ///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 28) {
+  match self.pick(0, 30) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -1128,6 +1203,8 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
     24 => self.dictionary_record(2)
     25 => self.dictionary_record(3)
     26 => self.dictionary_record(4)
+    27 => self.product_mutation_record()
+    28 => self.product_trash_record()
     _ => Error({ message: self.text(1), path: self.text_opt(2), })
   }
 }
