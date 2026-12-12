@@ -2274,6 +2274,7 @@ fn code_lang_of_fence(lang : String) -> CodeLanguage {
     "sh" | "bash" | "zsh" | "shell" => Shell
     "mermaid" | "mmd" | "zenuml" => Mermaid
     "mbt" | "moonbit" => MoonBit
+    "rego" => Rego
     _ => Markdown
   }
 }

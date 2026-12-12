@@ -20,6 +20,7 @@ fn sample_rule(
   weight~ : String = "0",
   state~ : @app.WireRuleState = Active,
   overridable~ : Bool = false,
+  definition_kind~ : @app.WireRuleDefinitionKind? = None,
   steps~ : ReadOnlyArray[@app.WireLayerStep] = [],
 ) -> @app.WirePlannedRule {
   {
@@ -38,6 +39,7 @@ fn sample_rule(
     counted: TrustedBy(defined_in),
     selector_text: None,
     check_text: "Check in code",
+    definition_kind,
     steps,
     finding_count: 0,
     findings: [],
@@ -268,7 +270,13 @@ test "chip counts, Marks that are not changes, Refused replacement, and Weighted
     Policy(try! PolicyKey("root:rules/decisions.yaml")),
     AnyRule,
   )
-  assert_eq(dec_proj.counts, { all: 2, scoring: 2, changed: 2, inactive: 0, })
+  assert_eq(dec_proj.counts, {
+    all: 2,
+    scoring: 2,
+    changed: 2,
+    with_definition: 0,
+    inactive: 0,
+  })
 
   // Scenario: Marks that are not changes (RuleDefinition & Default marks do not count)
   let r_pack_mark = sample_rule(
@@ -1116,5 +1124,478 @@ test "workspace switch A -> B -> A preserves rule plan generations and ignores d
   assert_eq(
     view.model.rule_plan_load(ws_a_id, PolicyRoot),
     Some(RulePlanReady(fresh_plan)),
+  )
+}
+
+///|
+test "With definition filter chip, on-demand Definition tab fetch, cache reuse, and Problems rule pill" {
+  let (view, ws_id) = open_live_rules_view()
+  let _ = view.take("read_rule_plan")
+
+  let p_pack : @app.WirePolicy = {
+    key: "root:pack:rules/decisions.yaml",
+    name: "rules/decisions.yaml",
+    kind: RulePack,
+    layer: PolicyRoot,
+    declared_rule_count: 1,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: true,
+    replaces_scoring: [],
+    in_root_plan: true,
+    in_bundle_plans: [],
+    file: None,
+  }
+  let p_builtin : @app.WirePolicy = {
+    key: "root:profile:openspec",
+    name: "openspec",
+    kind: Profile,
+    layer: PolicyRoot,
+    declared_rule_count: 1,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: true,
+    replaces_scoring: [],
+    in_root_plan: true,
+    in_bundle_plans: [],
+    file: None,
+  }
+  let p_gates : @app.WirePolicy = {
+    key: "root:gates",
+    name: "mc.gates",
+    kind: GatePolicy,
+    layer: PolicyRoot,
+    declared_rule_count: 0,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: false,
+    replaces_scoring: [],
+    in_root_plan: true,
+    in_bundle_plans: [],
+    file: None,
+  }
+  let r_builtin = sample_rule(
+    name="openspec-requirement-not-ears",
+    policy=p_builtin.key,
+  )
+  let r_pack = sample_rule(
+    name="decision-needs-owner",
+    policy=p_pack.key,
+    definition_kind=Some(YamlRulePack),
+  )
+  let plan = sample_plan(
+    scope=PolicyRoot,
+    policies=[p_builtin, p_pack, p_gates],
+    rules=[r_builtin, r_pack],
+  )
+  view.send(
+    RulePlanRead(
+      ws_id,
+      @app.WireRuleScope::PolicyRoot,
+      1,
+      @app.WireRulePlanReply::Plan(plan),
+    ),
+  )
+
+  // WithDefinitionRules chip isolates only rules with declarative definitions.
+  let proj = project_rule_list(plan, AllRules, WithDefinitionRules)
+  assert_eq(proj.counts.all, 2)
+  assert_eq(proj.counts.with_definition, 1)
+  assert_eq(proj.rows.length(), 1)
+  assert_eq(proj.rows[0].name, "decision-needs-owner")
+
+  // Keyboard tab traversal visits DefinitionTab when has_definition=true and skips it when false.
+  assert_eq(
+    RuleTab::RuleTab.move_tab("ArrowRight", has_definition=true),
+    Some(DefinitionTab),
+  )
+  assert_eq(
+    RuleTab::DefinitionTab.move_tab("ArrowRight", has_definition=true),
+    Some(LayersTab),
+  )
+  assert_eq(
+    RuleTab::RuleTab.move_tab("ArrowRight", has_definition=false),
+    Some(LayersTab),
+  )
+
+  // Filtering to WithDefinitionRules selects `decision-needs-owner` and does NOT fetch until DefinitionTab opens.
+  view.send(RulesFilterChosen(WithDefinitionRules))
+  assert_false(view.waiting().contains("app:read_rule_definition"))
+
+  // Opening DefinitionTab triggers one on-demand `read_rule_definition` call.
+  view.send(RulesTabChosen(DefinitionTab))
+  assert_true(view.waiting().contains("app:read_rule_definition"))
+  let def_call = view.take("read_rule_definition")
+  let rule_target = try! @app.WireRuleDefinitionTarget::rule(
+    policy=p_pack.key,
+    name="decision-needs-owner",
+  )
+  let reply : @app.WireRuleDefinitionReply = Source(
+    kind=YamlRulePack,
+    language=Yaml,
+    source="  - name: decision-needs-owner\n    severity: warn",
+    path=Some("rules/decisions.yaml"),
+    span=Some(try! @app.WireLineSpan(start_line=3, end_line=4)),
+    digest=Some("fnv1a64:0123456789abcdef"),
+    note=None,
+  )
+  (def_call.success)(reply.to_json().stringify())
+  assert_eq(
+    view.model.active_rule_definition_load(rule_target),
+    Some(RuleDefinitionReady(reply)),
+  )
+
+  // Leaving and returning to DefinitionTab serves from cache without a second RPC.
+  view.send(RulesTabChosen(RuleTab))
+  view.send(RulesTabChosen(DefinitionTab))
+  assert_false(view.waiting().contains("app:read_rule_definition"))
+
+  // Refresh invalidates cached definitions so they re-fetch once the refreshed plan arrives.
+  view.send(RulesRefreshRequested)
+  let _ = view.take("read_rule_plan")
+  assert_eq(view.model.active_rule_definition_load(rule_target), None)
+  view.send(
+    RulePlanRead(
+      ws_id,
+      @app.WireRuleScope::PolicyRoot,
+      2,
+      @app.WireRulePlanReply::Plan(plan),
+    ),
+  )
+  assert_true(view.waiting().contains("app:read_rule_definition"))
+  let _ = view.take("read_rule_definition")
+
+  // Switching to Gates and opening GateDefinitionTab fetches `Gate(name="Error Findings")`.
+  view.send(RulesPolicyChosen(Policy(try! PolicyKey(p_gates.key))))
+  view.send(RulesGateTabChosen(GateDefinitionTab))
+  assert_true(view.waiting().contains("app:read_rule_definition"))
+  let gate_call = view.take("read_rule_definition")
+  assert_true(gate_call.request.contains("Error Findings"))
+
+  // Clicking a rule pill from Problems (`ProblemRuleOpened`) switches back to AllRules and selects the rule.
+  view.send(ActionChosen(SetPerspective(Review)))
+  view.send(
+    ProblemRuleOpened(
+      try! RuleName("decision-needs-owner"),
+      Document(path="kb/decisions/0001.md"),
+    ),
+  )
+  assert_eq(view.model.perspective, Knowledge)
+  assert_eq(view.model.knowledge_view, Rules)
+  assert_eq(
+    view.model.rule_plans.selected_rule,
+    Some(
+      SelectedRule(
+        policy=try! PolicyKey(p_pack.key),
+        name=try! RuleName("decision-needs-owner"),
+      ),
+    ),
+  )
+
+  // Clicking a bundle-layer rule pill from Problems switches to that bundle scope and selects the rule.
+  let design_sid = src("urn:mc:src:design-3f9a12c0")
+  let bundle_pack_key = "bundle:urn:mc:src:design-3f9a12c0:pack:rules/team.yaml"
+  let p_bundle_pack : @app.WirePolicy = {
+    key: bundle_pack_key,
+    name: "rules/team.yaml",
+    kind: RulePack,
+    layer: BundleLayer(label="design"),
+    declared_rule_count: 1,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: false,
+    replaces_scoring: [],
+    in_root_plan: false,
+    in_bundle_plans: [design_sid],
+    file: None,
+  }
+  let root_with_bundle = sample_plan(
+    scope=PolicyRoot,
+    policies=[p_builtin, p_pack, p_bundle_pack, p_gates],
+    rules=[r_builtin, r_pack],
+    bundles=[
+      {
+        source: design_sid,
+        location: "design",
+        label: "design",
+        has_layer: true,
+      },
+    ],
+  )
+  let r_bundle = sample_rule(
+    name="design-needs-context",
+    policy=bundle_pack_key,
+    defined_in=BundleLayer(label="design"),
+    definition_kind=Some(YamlRulePack),
+  )
+  let design_plan = sample_plan(
+    scope=Bundle(source=design_sid),
+    policies=[p_builtin, p_pack, p_bundle_pack, p_gates],
+    rules=[r_builtin, r_pack, r_bundle],
+    bundles=[
+      {
+        source: design_sid,
+        location: "design",
+        label: "design",
+        has_layer: true,
+      },
+    ],
+  )
+  view.send(RulesRefreshRequested)
+  let _ = view.take("read_rule_plan")
+  view.send(
+    RulePlanRead(
+      ws_id,
+      @app.WireRuleScope::PolicyRoot,
+      3,
+      @app.WireRulePlanReply::Plan(root_with_bundle),
+    ),
+  )
+  let _ = view.take("read_rule_definition")
+  view.send(ActionChosen(SetPerspective(Review)))
+  view.send(
+    ProblemRuleOpened(
+      try! RuleName("design-needs-context"),
+      Document(path="design/guide.md"),
+    ),
+  )
+  assert_eq(view.model.rule_plans.scope, Bundle(source=design_sid))
+  let _ = view.take("read_rule_plan")
+  view.send(
+    RulePlanRead(
+      ws_id,
+      Bundle(source=design_sid),
+      1,
+      @app.WireRulePlanReply::Plan(design_plan),
+    ),
+  )
+  assert_eq(
+    view.model.rule_plans.selected_rule,
+    Some(
+      SelectedRule(
+        policy=try! PolicyKey(bundle_pack_key),
+        name=try! RuleName("design-needs-context"),
+      ),
+    ),
+  )
+}
+
+///|
+test "workspace reset and config save invalidate cached rule definitions and refetch" {
+  let (view, ws_id) = open_live_rules_view()
+  let _ = view.take("read_rule_plan")
+  let p_pack : @app.WirePolicy = {
+    key: "root:pack:rules/decisions.yaml",
+    name: "rules/decisions.yaml",
+    kind: RulePack,
+    layer: PolicyRoot,
+    declared_rule_count: 1,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: true,
+    replaces_scoring: [],
+    in_root_plan: true,
+    in_bundle_plans: [],
+    file: None,
+  }
+  let r_pack = sample_rule(
+    name="decision-needs-owner",
+    policy=p_pack.key,
+    definition_kind=Some(YamlRulePack),
+  )
+  let plan = sample_plan(scope=PolicyRoot, policies=[p_pack], rules=[r_pack])
+  view.send(
+    RulePlanRead(
+      ws_id,
+      @app.WireRuleScope::PolicyRoot,
+      1,
+      @app.WireRulePlanReply::Plan(plan),
+    ),
+  )
+  view.send(RulesTabChosen(DefinitionTab))
+  let target = try! @app.WireRuleDefinitionTarget::rule(
+    policy=p_pack.key,
+    name=r_pack.name,
+  )
+  let _ = view.take("read_rule_definition")
+  let v1_reply = @app.WireRuleDefinitionReply::Source(
+    kind=YamlRulePack,
+    language=Yaml,
+    source="- name: decision-needs-owner\n  severity: error",
+    path=Some("rules/decisions.yaml"),
+    span=Some(try! @app.WireLineSpan(start_line=1, end_line=2)),
+    digest=Some("fnv1a64:0000000000000001"),
+    note=None,
+  )
+  view.send(RuleDefinitionRead(ws_id, target, 1, v1_reply))
+  assert_eq(
+    view.model.rule_plans.definition_load_of({ workspace: ws_id, target, }),
+    Some(RuleDefinitionReady(v1_reply)),
+  )
+
+  // Workspace reset clears cached rule plans & definitions and triggers fresh fetches.
+  view.app.calls.clear()
+  let reset_mutation : @app.WorkspaceMutation = {
+    project: id(1),
+    action: "reset",
+    workspace: Some(ws_id),
+    detail: "Workspace reset.",
+    workspaces: @app.ProjectWorkspaces::Populated(
+      @app.WorkspaceSet(
+        [rules_test_workspace(view, ws_id, "main")],
+        default_id=ws_id,
+      ),
+    ),
+  }
+  view.send(WorkspaceMutated(1, reset_mutation))
+  assert_eq(
+    view.model.rule_plans.definition_load_of({ workspace: ws_id, target, }),
+    None,
+  )
+  view.reply("read_rule_plan", @app.WireRulePlanReply::Plan(plan))
+  assert_eq(
+    view.model.rule_plans.definition_load_of({ workspace: ws_id, target, }),
+    Some(RuleDefinitionLoading),
+  )
+  view.reply("read_rule_definition", v1_reply)
+  assert_eq(
+    view.model.rule_plans.definition_load_of({ workspace: ws_id, target, }),
+    Some(RuleDefinitionReady(v1_reply)),
+  )
+
+  // Saving workspace config also invalidates cached rule plans & definitions.
+  view.app.calls.clear()
+  let cfg_files : @app.WorkspaceConfigFiles = {
+    entries: [],
+    effective_ui: {
+      nav_panel: RightSecondary,
+      panels: {
+        navigation: Secondary,
+        inspector: Secondary,
+        project: Secondary,
+      },
+      dictionary: @app.DictionaryDisplayConfig::default(),
+      source_kind: ProjectFile,
+      source_origin: None,
+      dictionary_source_kind: Default,
+      dictionary_source_origin: None,
+      scopes: [],
+      problems: [],
+    },
+  }
+  view.send(
+    ConfigFileSaved(
+      view.model.active_workspace_ref(),
+      Project,
+      "[kb]\n",
+      cfg_files,
+    ),
+  )
+  assert_eq(
+    view.model.rule_plans.definition_load_of({ workspace: ws_id, target, }),
+    None,
+  )
+  view.reply("read_rule_plan", @app.WireRulePlanReply::Plan(plan))
+  assert_eq(
+    view.model.rule_plans.definition_load_of({ workspace: ws_id, target, }),
+    Some(RuleDefinitionLoading),
+  )
+  let _ = view.take("read_rule_definition")
+}
+
+///|
+test "stale RuleDefinitionRead replies are ignored across reconnect and A->B->A workspace switch" {
+  let view = connected_view()
+  let ws_a_id = @app.WorkspaceId("urn:mc:ws:w-00000001")
+  let ws_b_id = @app.WorkspaceId("urn:mc:ws:w-00000002")
+  let ws_a = rules_test_workspace(view, ws_a_id, "main")
+  let ws_b = rules_test_workspace(view, ws_b_id, "review")
+  view.send(HashChanged(WorkspaceRoute(id(1), ws_a_id)))
+  view.reply(
+    "list_workspaces",
+    @app.ProjectWorkspaces::Populated(
+      @app.WorkspaceSet([ws_a, ws_b], default_id=ws_a_id),
+    ),
+  )
+  view.app.calls.clear()
+  view.take_page() |> ignore
+  view.send(ActionChosen(SetKnowledgeView(Rules)))
+  let _ = view.take("read_rule_plan")
+
+  let p_pack : @app.WirePolicy = {
+    key: "root:pack:rules/decisions.yaml",
+    name: "rules/decisions.yaml",
+    kind: RulePack,
+    layer: PolicyRoot,
+    declared_rule_count: 1,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: true,
+    replaces_scoring: [],
+    in_root_plan: true,
+    in_bundle_plans: [],
+    file: None,
+  }
+  let r_pack = sample_rule(
+    name="decision-needs-owner",
+    policy=p_pack.key,
+    definition_kind=Some(YamlRulePack),
+  )
+  let plan = sample_plan(scope=PolicyRoot, policies=[p_pack], rules=[r_pack])
+  view.send(
+    RulePlanRead(
+      ws_a_id,
+      @app.WireRuleScope::PolicyRoot,
+      1,
+      @app.WireRulePlanReply::Plan(plan),
+    ),
+  )
+  let target = try! @app.WireRuleDefinitionTarget::rule(
+    policy=p_pack.key,
+    name=r_pack.name,
+  )
+  let stale_reply = @app.WireRuleDefinitionReply::Source(
+    kind=YamlRulePack,
+    language=Yaml,
+    source="- name: stale",
+    path=Some("rules/decisions.yaml"),
+    span=Some(try! @app.WireLineSpan(start_line=1, end_line=1)),
+    digest=None,
+    note=None,
+  )
+
+  // Case 1: Reconnect race — drop connection while gen=1 is in flight.
+  view.send(RulesTabChosen(DefinitionTab))
+  let def_call_1 = view.take("read_rule_definition")
+  view.send(ConnectionChanged(Reconnecting))
+  // Late reply from before disconnect must be ignored and must not poison cache.
+  (def_call_1.success)(stale_reply.to_json().stringify())
+  assert_eq(
+    view.model.rule_plans.definition_load_of({ workspace: ws_a_id, target, }),
+    None,
+  )
+  // Reconnect triggers a fresh read with bumped generation (2).
+  view.app.calls.clear()
+  view.send(ConnectionChanged(Connected))
+  let _ = view.take("read_rule_definition")
+  // Even after reconnecting, a delayed gen=1 reply is still rejected.
+  (def_call_1.success)(stale_reply.to_json().stringify())
+  assert_eq(
+    view.model.rule_plans.definition_load_of({ workspace: ws_a_id, target, }),
+    Some(RuleDefinitionLoading),
+  )
+
+  // Case 2: A -> B -> A workspace switch race while gen=2 is in flight.
+  view.send(HashChanged(WorkspaceRoute(id(1), ws_b_id)))
+  let _ = view.take("read_rule_plan")
+  view.app.calls.clear()
+  view.send(HashChanged(WorkspaceRoute(id(1), ws_a_id)))
+  let _ = view.take("read_rule_plan")
+  // Now back on workspace A, on RuleTab (no Definition RPC yet).
+  // Deliver delayed gen=2 reply from visit 1: must be dropped!
+  view.send(RuleDefinitionRead(ws_a_id, target, 2, stale_reply))
+  assert_eq(
+    view.model.rule_plans.definition_load_of({ workspace: ws_a_id, target, }),
+    None,
   )
 }

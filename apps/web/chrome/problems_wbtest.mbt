@@ -224,6 +224,12 @@ test "Groups of the running example: three groups, and the row of line 14" {
   assert_true(row.contains("role=\"img\" aria-label=\"Warning\""))
   assert_true(row.contains("The requirement is not in EARS form."))
   assert_true(row.contains("openspec-requirement-not-ears"))
+  assert_true(row.contains("mc-problems-source-btn"))
+  assert_true(
+    row.contains(
+      "aria-label=\"Open rule openspec-requirement-not-ears in Rules\"",
+    ),
+  )
   assert_true(row.contains("<span class=\"mc-problems-line\">Ln 14</span>"))
   assert_false(html.contains("id=\"mc-problems-row-2-1\""))
   // A row with no line shows no line.

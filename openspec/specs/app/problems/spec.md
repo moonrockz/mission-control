@@ -299,6 +299,10 @@ WHEN a user activates a rule plan or policy file problem, the UI SHALL open the 
 - **WHEN** a user activates a `PolicyFile` problem whose source is `Rule("rule-pack-invalid")`
 - **THEN** the Knowledge perspective shows the `Rules` view with that policy and rule selected
 
+#### Scenario: Clicking a rule source pill on a document finding
+- **WHEN** a user clicks the rule name pill on a document finding row in a live workspace
+- **THEN** the click does not open the document, the Knowledge perspective shows the `Rules` view with that rule selected (switching to the owning bundle scope when the rule comes from a bundle layer), and the `Problems` tree keeps one tab stop
+
 #### Scenario: Configuration problem
 - **WHEN** the list has a problem with the source `Configuration` for a workspace configuration file matching the active `Project` editor target and a user activates it
 - **THEN** the main canvas opens the `Project` scope in the configuration code editor

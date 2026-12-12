@@ -522,6 +522,7 @@ let operations : ReadOnlyArray[Operation] = [
     _ => Batch,
     App::read_rule_plan,
   ),
+  on(@app.read_rule_definition, App::read_rule_definition),
   on_analysis(
     @app.list_workspace_problems,
     ListWorkspaceProblems,

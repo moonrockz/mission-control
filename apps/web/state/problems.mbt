@@ -1471,6 +1471,31 @@ fn Model::open_rules_view_for_problem(
 }
 
 ///|
+/// Opens `Knowledge -> Rules` targeting `rule_name` directly from a clickable
+/// rule pill in the `Problems` drawer, using `subject` to switch to the owning
+/// bundle scope when `rule_name` belongs to a bundle layer.
+fn Model::open_problem_rule(
+  self : Model,
+  rule_name : RuleName,
+  subject : @app.WireFindingSubject,
+) -> (Model, Array[Effect]) {
+  guard self.has_perspectives() else { return (self, []) }
+  let (opened, effects) = self.open_rules_view_for_problem(
+    target=Some(RuleWithSubject(name=rule_name.as_str(), subject~)),
+  )
+  (
+    {
+      ..opened,
+      main_surface: PerspectiveSurface,
+      settings: Closed,
+      focused_config_line: None,
+      pending_config_problem: None,
+    },
+    effects,
+  )
+}
+
+///|
 /// The model with the destination of a problem in view. A problem with a line
 /// gets the `Source` mode of its reader and the line in view, as a finding of
 /// the `Scoring` tab does.

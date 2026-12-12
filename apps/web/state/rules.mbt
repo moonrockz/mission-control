@@ -203,6 +203,7 @@ pub(all) enum RuleFilter {
   AnyRule
   ScoringRules
   ChangedRules
+  WithDefinitionRules
   InactiveRules
 }
 
@@ -213,9 +214,9 @@ pub extend RuleFilter with Eq::{equal, not_equal}
 pub extend RuleFilter with @debug.Debug::{to_repr}
 
 ///|
-/// Returns all four rule filter chips in display order.
+/// Returns all five rule filter chips in display order.
 pub fn RuleFilter::all() -> ReadOnlyArray[RuleFilter] {
-  [AnyRule, ScoringRules, ChangedRules, InactiveRules]
+  [AnyRule, ScoringRules, ChangedRules, WithDefinitionRules, InactiveRules]
 }
 
 ///|
@@ -225,6 +226,7 @@ pub fn RuleFilter::label(self : RuleFilter) -> String {
     AnyRule => "All"
     ScoringRules => "Scoring"
     ChangedRules => "Changed"
+    WithDefinitionRules => "With definition"
     InactiveRules => "Not active"
   }
 }
@@ -234,6 +236,7 @@ pub fn RuleFilter::label(self : RuleFilter) -> String {
 #derive(Eq, Debug)
 pub(all) enum RuleTab {
   RuleTab
+  DefinitionTab
   LayersTab
   FindingsTab
 }
@@ -245,9 +248,31 @@ pub extend RuleTab with Eq::{equal, not_equal}
 pub extend RuleTab with @debug.Debug::{to_repr}
 
 ///|
-/// Returns all three rule detail tabs in display order.
+/// Returns all four rule detail tabs in display order.
 pub fn RuleTab::all() -> ReadOnlyArray[RuleTab] {
-  [RuleTab, LayersTab, FindingsTab]
+  [RuleTab, DefinitionTab, LayersTab, FindingsTab]
+}
+
+///|
+/// Returns the visible rule detail tabs for a rule, including `DefinitionTab`
+/// only when `has_definition` is true.
+pub fn RuleTab::for_rule(has_definition~ : Bool) -> ReadOnlyArray[RuleTab] {
+  if has_definition {
+    [RuleTab, DefinitionTab, LayersTab, FindingsTab]
+  } else {
+    [RuleTab, LayersTab, FindingsTab]
+  }
+}
+
+///|
+/// Maps `self` to a visible tab for a rule (`DefinitionTab` falls back to
+/// `RuleTab` when the rule has no declarative definition).
+pub fn RuleTab::effective(self : RuleTab, has_definition~ : Bool) -> RuleTab {
+  if self is DefinitionTab && !has_definition {
+    RuleTab
+  } else {
+    self
+  }
 }
 
 ///|
@@ -255,6 +280,7 @@ pub fn RuleTab::all() -> ReadOnlyArray[RuleTab] {
 pub fn RuleTab::label(self : RuleTab) -> String {
   match self {
     RuleTab => "Rule"
+    DefinitionTab => "Definition"
     LayersTab => "Layers"
     FindingsTab => "Findings"
   }
@@ -263,29 +289,99 @@ pub fn RuleTab::label(self : RuleTab) -> String {
 ///|
 /// Returns the next tab when pressing an arrow, Home, or End key in the detail
 /// tab list (UI-3).
-pub fn RuleTab::move_tab(self : RuleTab, key : String) -> RuleTab? {
+pub fn RuleTab::move_tab(
+  self : RuleTab,
+  key : String,
+  has_definition~ : Bool = false,
+) -> RuleTab? {
+  let tabs = RuleTab::for_rule(has_definition~)
+  let current = self.effective(has_definition~)
+  let len = tabs.length()
+  let idx = tabs.search(current).unwrap_or(0)
   match key {
-    "ArrowRight" =>
-      Some(
-        match self {
-          RuleTab => LayersTab
-          LayersTab => FindingsTab
-          FindingsTab => RuleTab
-        },
-      )
-    "ArrowLeft" =>
-      Some(
-        match self {
-          RuleTab => FindingsTab
-          LayersTab => RuleTab
-          FindingsTab => LayersTab
-        },
-      )
-    "Home" => Some(RuleTab)
-    "End" => Some(FindingsTab)
+    "ArrowRight" => Some(tabs[(idx + 1) % len])
+    "ArrowLeft" => Some(tabs[(idx + len - 1) % len])
+    "Home" => Some(tabs[0])
+    "End" => Some(tabs[len - 1])
     _ => None
   }
 }
+
+///|
+/// Active detail tab in the `Rules` view gate detail pane (`mc.gates`).
+#derive(Eq, Debug)
+pub(all) enum GateTab {
+  GateInfoTab
+  GateDefinitionTab
+}
+
+///|
+pub extend GateTab with Eq::{equal, not_equal}
+
+///|
+pub extend GateTab with @debug.Debug::{to_repr}
+
+///|
+/// Returns both gate detail tabs in display order.
+pub fn GateTab::all() -> ReadOnlyArray[GateTab] {
+  [GateInfoTab, GateDefinitionTab]
+}
+
+///|
+/// Returns the visible label for a gate detail tab.
+pub fn GateTab::label(self : GateTab) -> String {
+  match self {
+    GateInfoTab => "Gate"
+    GateDefinitionTab => "Definition"
+  }
+}
+
+///|
+/// Returns the next gate detail tab for arrow, Home, or End keys.
+pub fn GateTab::move_tab(self : GateTab, key : String) -> GateTab? {
+  match key {
+    "ArrowRight" | "ArrowLeft" =>
+      Some(
+        match self {
+          GateInfoTab => GateDefinitionTab
+          GateDefinitionTab => GateInfoTab
+        },
+      )
+    "Home" => Some(GateInfoTab)
+    "End" => Some(GateDefinitionTab)
+    _ => None
+  }
+}
+
+///|
+/// Cache key identifying one on-demand `read_rule_definition` entry.
+#derive(Eq, Debug)
+pub struct RuleDefinitionCacheKey {
+  workspace : @app.WorkspaceId
+  target : @app.WireRuleDefinitionTarget
+}
+
+///|
+pub extend RuleDefinitionCacheKey with Eq::{equal, not_equal}
+
+///|
+pub extend RuleDefinitionCacheKey with @debug.Debug::{to_repr}
+
+///|
+/// On-demand loading state of `read_rule_definition` for one rule or gate.
+#derive(Eq, Debug)
+pub(all) enum RuleDefinitionLoad {
+  RuleDefinitionLoading
+  RuleDefinitionReady(@app.WireRuleDefinitionReply)
+  RuleDefinitionRefused(String)
+  RuleDefinitionUndecodable
+}
+
+///|
+pub extend RuleDefinitionLoad with Eq::{equal, not_equal}
+
+///|
+pub extend RuleDefinitionLoad with @debug.Debug::{to_repr}
 
 ///|
 /// Identity of one selected rule in a rule plan (policy key and rule name).
@@ -359,12 +455,13 @@ pub extend RulePlanScopeKey with Eq::{equal, not_equal}
 pub extend RulePlanScopeKey with @debug.Debug::{to_repr}
 
 ///|
-/// Counts shown on the four filter chips of the `Rules` view rule list.
+/// Counts shown on the five filter chips of the `Rules` view rule list.
 #derive(Eq, Debug)
 pub struct RuleChipCounts {
   all : Int32
   scoring : Int32
   changed : Int32
+  with_definition : Int32
   inactive : Int32
 }
 
@@ -384,6 +481,7 @@ pub fn RuleChipCounts::for_filter(
     AnyRule => self.all
     ScoringRules => self.scoring
     ChangedRules => self.changed
+    WithDefinitionRules => self.with_definition
     InactiveRules => self.inactive
   }
 }
@@ -444,6 +542,12 @@ pub fn is_changed_rule(rule : @app.WirePlannedRule) -> Bool {
 }
 
 ///|
+/// Reports whether `rule` has a viewable declarative YAML or Rego definition.
+pub fn is_rule_with_definition(rule : @app.WirePlannedRule) -> Bool {
+  rule.definition_kind is Some(_)
+}
+
+///|
 /// Reports whether `rule` is turned off or replaced (not active).
 pub fn is_inactive_rule(rule : @app.WirePlannedRule) -> Bool {
   !(rule.state is Active)
@@ -490,6 +594,7 @@ pub fn RuleFilter::matches(
     AnyRule => true
     ScoringRules => is_scoring_rule(rule)
     ChangedRules => is_changed_rule(rule)
+    WithDefinitionRules => is_rule_with_definition(rule)
     InactiveRules => is_inactive_rule(rule)
   }
 }
@@ -526,7 +631,7 @@ fn base_rules_for_choice(
 }
 
 ///|
-/// Computes the visible rule rows and all four filter chip counts in a single
+/// Computes the visible rule rows and all five filter chip counts in a single
 /// pure pass so counts and rows can never disagree (UI-2, VIEW-12).
 pub fn project_rule_list(
   plan : @app.WorkspaceRulePlan,
@@ -538,6 +643,7 @@ pub fn project_rule_list(
   let mut all = 0
   let mut scoring = 0
   let mut changed = 0
+  let mut with_definition = 0
   let mut inactive = 0
   for rule in base {
     all += 1
@@ -546,6 +652,9 @@ pub fn project_rule_list(
     }
     if is_changed_rule(rule) {
       changed += 1
+    }
+    if is_rule_with_definition(rule) {
+      with_definition += 1
     }
     if is_inactive_rule(rule) {
       inactive += 1
@@ -556,7 +665,7 @@ pub fn project_rule_list(
   }
   {
     rows: ReadOnlyArray::from_array(rows[:]),
-    counts: { all, scoring, changed, inactive, },
+    counts: { all, scoring, changed, with_definition, inactive, },
   }
 }
 
@@ -742,6 +851,7 @@ pub fn rules_gate_option_id(name : GateName) -> String {
 pub fn rules_detail_tab_id(tab : RuleTab) -> String {
   match tab {
     RuleTab => "mc-rules-tab-rule"
+    DefinitionTab => "mc-rules-tab-definition"
     LayersTab => "mc-rules-tab-layers"
     FindingsTab => "mc-rules-tab-findings"
   }
@@ -752,8 +862,40 @@ pub fn rules_detail_tab_id(tab : RuleTab) -> String {
 pub fn rules_detail_panel_id(tab : RuleTab) -> String {
   match tab {
     RuleTab => "mc-rules-panel-rule"
+    DefinitionTab => "mc-rules-panel-definition"
     LayersTab => "mc-rules-panel-layers"
     FindingsTab => "mc-rules-panel-findings"
+  }
+}
+
+///|
+/// Returns the deterministic DOM element ID for a gate detail tab.
+pub fn rules_gate_tab_id(tab : GateTab) -> String {
+  match tab {
+    GateInfoTab => "mc-rules-gate-tab-info"
+    GateDefinitionTab => "mc-rules-gate-tab-definition"
+  }
+}
+
+///|
+/// Returns the deterministic DOM element ID for a gate detail tabpanel.
+pub fn rules_gate_panel_id(tab : GateTab) -> String {
+  match tab {
+    GateInfoTab => "mc-rules-gate-panel-info"
+    GateDefinitionTab => "mc-rules-gate-panel-definition"
+  }
+}
+
+///|
+/// Returns a sanitized DOM element ID for the `Definition` tab Copy button.
+pub fn rules_definition_copy_id(
+  target : @app.WireRuleDefinitionTarget,
+) -> String {
+  match target {
+    Rule(policy~, name~) =>
+      "mc-rules-def-copy-rule-\{sanitize_action_key(policy.as_str() + "::" + name.as_str())}"
+    Gate(name~) =>
+      "mc-rules-def-copy-gate-\{sanitize_action_key(name.as_str())}"
   }
 }
 
@@ -867,9 +1009,25 @@ pub fn rules_tab_key_msg(
   meta~ : Bool,
   shift~ : Bool,
   current : RuleTab,
+  has_definition~ : Bool = false,
 ) -> Msg? {
   guard !composing && !ctrl && !alt && !meta && !shift else { return None }
-  current.move_tab(key).map(next => RulesTabKeyMoved(next))
+  current.move_tab(key, has_definition~).map(next => RulesTabKeyMoved(next))
+}
+
+///|
+/// Pure key handler for the `Rules` view gate detail tablist.
+pub fn rules_gate_tab_key_msg(
+  key~ : String,
+  composing~ : Bool,
+  ctrl~ : Bool,
+  alt~ : Bool,
+  meta~ : Bool,
+  shift~ : Bool,
+  current : GateTab,
+) -> Msg? {
+  guard !composing && !ctrl && !alt && !meta && !shift else { return None }
+  current.move_tab(key).map(next => RulesGateTabKeyMoved(next))
 }
 
 ///|
@@ -879,6 +1037,9 @@ pub fn rules_tab_key_msg(
 pub(all) enum RulesTarget {
   PolicyOnly(path~ : String)
   RuleOnly(name~ : String)
+  /// Rule name paired with the originating problem's subject so bundle-layer
+  /// rules can switch to the owning bundle scope when absent from `PolicyRoot`.
+  RuleWithSubject(name~ : String, subject~ : @app.WireFindingSubject)
   PolicyAndRule(path~ : String, name~ : String)
 }
 
@@ -919,10 +1080,15 @@ pub struct RulePlansState {
   selected_gate : GateName?
   filter : RuleFilter
   tab : RuleTab
+  gate_tab : GateTab
   focused_list : RulesListFocus
   /// Pending scoped policy/rule target from activating a problem row, applied
   /// once the matching `(workspace, scope)` rule plan is ready.
   pending_target : PendingRulesTarget?
+  /// Cached on-demand `read_rule_definition` replies keyed by `(workspace, target)`.
+  definitions : ReadOnlyArray[(RuleDefinitionCacheKey, RuleDefinitionLoad)]
+  /// Monotonic per-key request generations for stale `read_rule_definition` discard.
+  definition_generations : ReadOnlyArray[(RuleDefinitionCacheKey, Int32)]
 }
 
 ///|
@@ -944,20 +1110,53 @@ fn RulePlansState::initial() -> RulePlansState {
     selected_gate: None,
     filter: AnyRule,
     tab: RuleTab,
+    gate_tab: GateInfoTab,
     focused_list: NoRulesListFocus,
     pending_target: None,
+    definitions: [],
+    definition_generations: [],
   }
 }
 
 ///|
 /// Resets cached loads and selection when switching or closing workspaces while
-/// preserving per-`(workspace, scope)` request generations so delayed replies
-/// from an earlier visit cannot reuse a generation and overwrite newer state.
+/// bumping per-`(workspace, scope)` and per-`(workspace, target)` request
+/// generations for the outgoing workspace so delayed replies from an earlier
+/// visit cannot reuse a generation and poison the cache after an `A -> B -> A`
+/// switch.
 fn RulePlansState::reset_for_workspace(
   self : RulePlansState,
   workspace : @app.WorkspaceId?,
 ) -> RulePlansState {
-  { ..RulePlansState::initial(), workspace, generations: self.generations, }
+  let mut bumped = self
+  if self.workspace is Some(prev_ws) && Some(prev_ws) != workspace {
+    let plan_keys : Array[RulePlanScopeKey] = []
+    for pair in bumped.generations {
+      if pair.0.workspace == prev_ws {
+        plan_keys.push(pair.0)
+      }
+    }
+    for key in plan_keys {
+      let (next, _) = bumped.bump_generation(key)
+      bumped = next
+    }
+    let def_keys : Array[RuleDefinitionCacheKey] = []
+    for pair in bumped.definition_generations {
+      if pair.0.workspace == prev_ws {
+        def_keys.push(pair.0)
+      }
+    }
+    for key in def_keys {
+      let (next, _) = bumped.bump_definition_generation(key)
+      bumped = next
+    }
+  }
+  {
+    ..RulePlansState::initial(),
+    workspace,
+    generations: bumped.generations,
+    definition_generations: bumped.definition_generations,
+  }
 }
 
 ///|
@@ -1029,35 +1228,162 @@ fn RulePlansState::bump_generation(
 }
 
 ///|
-fn RulePlansState::clear_in_flight(self : RulePlansState) -> RulePlansState {
-  let kept = self.loads
-    .iter()
-    .filter(pair => !(pair.1 is RulePlanLoading))
-    .collect()
-  { ..self, loads: ReadOnlyArray::from_array(kept[:]), }
+fn RulePlansState::definition_load_of(
+  self : RulePlansState,
+  key : RuleDefinitionCacheKey,
+) -> RuleDefinitionLoad? {
+  self.definitions.iter().find_first(pair => pair.0 == key).map(pair => pair.1)
 }
 
 ///|
-/// Invalidates every cached `read_rule_plan` scope (both `PolicyRoot` and all
-/// `Bundle` scopes) for `workspace`, clearing `known_plan` when matching and
-/// bumping request generations so stale in-flight replies are discarded (`UI-2`).
-pub fn RulePlansState::invalidate_workspace(
+fn RulePlansState::definition_generation_of(
+  self : RulePlansState,
+  key : RuleDefinitionCacheKey,
+) -> Int32 {
+  self.definition_generations
+  .iter()
+  .find_first(pair => pair.0 == key)
+  .map(pair => pair.1)
+  .unwrap_or(0)
+}
+
+///|
+fn RulePlansState::with_definition_load(
+  self : RulePlansState,
+  key : RuleDefinitionCacheKey,
+  load : RuleDefinitionLoad,
+) -> RulePlansState {
+  let next : Array[(RuleDefinitionCacheKey, RuleDefinitionLoad)] = []
+  let mut replaced = false
+  for pair in self.definitions {
+    if pair.0 == key {
+      next.push((key, load))
+      replaced = true
+    } else {
+      next.push(pair)
+    }
+  }
+  if !replaced {
+    next.push((key, load))
+  }
+  { ..self, definitions: ReadOnlyArray::from_array(next[:]), }
+}
+
+///|
+fn RulePlansState::bump_definition_generation(
+  self : RulePlansState,
+  key : RuleDefinitionCacheKey,
+) -> (RulePlansState, Int32) {
+  let next_gen = self.definition_generation_of(key) + 1
+  let next : Array[(RuleDefinitionCacheKey, Int32)] = []
+  let mut replaced = false
+  for pair in self.definition_generations {
+    if pair.0 == key {
+      next.push((key, next_gen))
+      replaced = true
+    } else {
+      next.push(pair)
+    }
+  }
+  if !replaced {
+    next.push((key, next_gen))
+  }
+  (
+    { ..self, definition_generations: ReadOnlyArray::from_array(next[:]), },
+    next_gen,
+  )
+}
+
+///|
+fn RulePlansState::clear_definitions_for_workspace(
   self : RulePlansState,
   workspace : @app.WorkspaceId,
 ) -> RulePlansState {
-  let kept_loads = self.loads
+  let kept = self.definitions
     .iter()
     .filter(pair => pair.0.workspace != workspace)
     .collect()
   let mut next : RulePlansState = {
     ..self,
+    definitions: ReadOnlyArray::from_array(kept[:]),
+  }
+  let keys_to_bump : Array[RuleDefinitionCacheKey] = []
+  for pair in self.definition_generations {
+    if pair.0.workspace == workspace {
+      keys_to_bump.push(pair.0)
+    }
+  }
+  for pair in self.definitions {
+    if pair.0.workspace == workspace && !keys_to_bump.contains(pair.0) {
+      keys_to_bump.push(pair.0)
+    }
+  }
+  for key in keys_to_bump {
+    let (bumped, _) = next.bump_definition_generation(key)
+    next = bumped
+  }
+  next
+}
+
+///|
+fn RulePlansState::clear_in_flight(self : RulePlansState) -> RulePlansState {
+  let kept : Array[(RulePlanScopeKey, RulePlanLoad)] = []
+  let dropped_plan_keys : Array[RulePlanScopeKey] = []
+  for pair in self.loads {
+    if pair.1 is RulePlanLoading {
+      dropped_plan_keys.push(pair.0)
+    } else {
+      kept.push(pair)
+    }
+  }
+  let kept_defs : Array[(RuleDefinitionCacheKey, RuleDefinitionLoad)] = []
+  let dropped_def_keys : Array[RuleDefinitionCacheKey] = []
+  for pair in self.definitions {
+    if pair.1 is RuleDefinitionLoading {
+      dropped_def_keys.push(pair.0)
+    } else {
+      kept_defs.push(pair)
+    }
+  }
+  let mut next : RulePlansState = {
+    ..self,
+    loads: ReadOnlyArray::from_array(kept[:]),
+    definitions: ReadOnlyArray::from_array(kept_defs[:]),
+  }
+  for key in dropped_plan_keys {
+    let (bumped, _) = next.bump_generation(key)
+    next = bumped
+  }
+  for key in dropped_def_keys {
+    let (bumped, _) = next.bump_definition_generation(key)
+    next = bumped
+  }
+  next
+}
+
+///|
+/// Invalidates every cached `read_rule_plan` scope (both `PolicyRoot` and all
+/// `Bundle` scopes) and cached rule definitions for `workspace`, clearing
+/// `known_plan` when matching and bumping request generations so stale
+/// in-flight replies are discarded (`UI-2`).
+pub fn RulePlansState::invalidate_workspace(
+  self : RulePlansState,
+  workspace : @app.WorkspaceId,
+) -> RulePlansState {
+  let cleared_defs = self.clear_definitions_for_workspace(workspace)
+  let kept_loads = cleared_defs.loads
+    .iter()
+    .filter(pair => pair.0.workspace != workspace)
+    .collect()
+  let mut next : RulePlansState = {
+    ..cleared_defs,
     loads: ReadOnlyArray::from_array(kept_loads[:]),
-    known_plan: if self.workspace == Some(workspace) {
+    known_plan: if cleared_defs.workspace == Some(workspace) {
       None
     } else {
-      self.known_plan
+      cleared_defs.known_plan
     },
-    pending_target: match self.pending_target {
+    pending_target: match cleared_defs.pending_target {
       Some(pending) if pending.key.workspace == workspace => None
       other => other
     },
@@ -1226,6 +1552,94 @@ fn reconcile_selection_with_plan(
 }
 
 ///|
+/// Returns the cached `RuleDefinitionLoad` for `target` in the active
+/// workspace, if any.
+pub fn Model::active_rule_definition_load(
+  self : Model,
+  target : @app.WireRuleDefinitionTarget,
+) -> RuleDefinitionLoad? {
+  guard self.active_workspace_ref() is Some(ws_ref) else { return None }
+  self.rule_plans.definition_load_of({ workspace: ws_ref.workspace, target, })
+}
+
+///|
+/// Returns the active rule or gate target that needs an on-demand
+/// `read_rule_definition` fetch right now, if the user is viewing a
+/// `Definition` tab for a rule with declarative source or a built-in gate.
+fn active_definition_target_for_plan(
+  rp : RulePlansState,
+  plan : @app.WorkspaceRulePlan,
+) -> @app.WireRuleDefinitionTarget? {
+  let is_gate_policy = match selected_policy_entry(plan, rp.policy) {
+    Some(p) => p.kind is GatePolicy
+    None => false
+  }
+  if is_gate_policy {
+    guard rp.gate_tab is GateDefinitionTab else { return None }
+    let active_gate = match rp.selected_gate {
+      Some(n) =>
+        match plan.gates.gates.iter().find_first(g => g.name == n.as_str()) {
+          Some(found) => Some(found)
+          None => plan.gates.gates.get(0)
+        }
+      None => plan.gates.gates.get(0)
+    }
+    active_gate.bind(g => {
+      Some(@app.WireRuleDefinitionTarget::gate(name=g.name)) catch {
+        _ => None
+      }
+    })
+  } else {
+    guard rp.tab is DefinitionTab else { return None }
+    let proj = project_rule_list(plan, rp.policy, rp.filter)
+    guard selected_rule_entry(proj.rows, rp.selected_rule) is Some(rule) else {
+      return None
+    }
+    guard is_rule_with_definition(rule) else { return None }
+    Some(
+      @app.WireRuleDefinitionTarget::rule(policy=rule.policy, name=rule.name),
+    ) catch {
+      _ => None
+    }
+  }
+}
+
+///|
+/// Starts an on-demand `read_rule_definition` RPC for `(ws_ref, target)` with a
+/// fresh generation number.
+fn Model::start_rule_definition_read(
+  self : Model,
+  ws_ref : @app.WorkspaceRef,
+  target : @app.WireRuleDefinitionTarget,
+) -> (Model, Array[Effect]) {
+  let key : RuleDefinitionCacheKey = { workspace: ws_ref.workspace, target, }
+  let (rp, gen) = self.rule_plans.bump_definition_generation(key)
+  let rp = rp.with_definition_load(key, RuleDefinitionLoading)
+  ({ ..self, rule_plans: rp, }, [Call(ReadRuleDefinition(ws_ref, target, gen))])
+}
+
+///|
+/// Handles an incoming `read_rule_definition` reply (Source, BuiltInEngine,
+/// NotFound, Unavailable, Refused, or Undecodable).
+fn Model::apply_rule_definition_reply(
+  self : Model,
+  workspace : @app.WorkspaceId,
+  target : @app.WireRuleDefinitionTarget,
+  generation : Int32,
+  load : RuleDefinitionLoad,
+) -> (Model, Array[Effect]) {
+  guard self.active_workspace_ref() is Some(ws_ref) &&
+    ws_ref.workspace == workspace else {
+    return (self, [])
+  }
+  let key : RuleDefinitionCacheKey = { workspace, target, }
+  guard generation == self.rule_plans.definition_generation_of(key) else {
+    return (self, [])
+  }
+  ({ ..self, rule_plans: self.rule_plans.with_definition_load(key, load), }, [])
+}
+
+///|
 /// Starts a `read_rule_plan` RPC for `(ws_ref, scope)` with a fresh
 /// generation number.
 fn Model::start_rule_plan_read(
@@ -1241,8 +1655,9 @@ fn Model::start_rule_plan_read(
 
 ///|
 /// Synchronizes `rule_plans` after any state transition: drops cached loads
-/// when the active workspace changes, and issues `read_rule_plan` when the
-/// `Rules` view is visible for a live workspace whose active scope has no load.
+/// when the active workspace changes, issues `read_rule_plan` when the `Rules`
+/// view is visible for a live workspace whose active scope has no load, and
+/// fetches `read_rule_definition` on demand when a `Definition` tab is active.
 fn Model::sync_rule_plan_after_step(self : Model) -> (Model, Array[Effect]) {
   guard self.active_workspace_ref() is Some(ws_ref) else {
     if self.rule_plans.workspace is Some(_) || !self.rule_plans.loads.is_empty() {
@@ -1271,6 +1686,20 @@ fn Model::sync_rule_plan_after_step(self : Model) -> (Model, Array[Effect]) {
   }
   match base.rule_plans.load_of(key) {
     None => base.start_rule_plan_read(ws_ref, base.rule_plans.scope)
+    Some(RulePlanReady(plan)) =>
+      match active_definition_target_for_plan(base.rule_plans, plan) {
+        Some(target) => {
+          let def_key : RuleDefinitionCacheKey = {
+            workspace: ws_ref.workspace,
+            target,
+          }
+          match base.rule_plans.definition_load_of(def_key) {
+            None => base.start_rule_definition_read(ws_ref, target)
+            Some(_) => (base, [])
+          }
+        }
+        None => (base, [])
+      }
     Some(_) => (base, [])
   }
 }
@@ -1469,6 +1898,36 @@ fn find_target_policy_entry(
 }
 
 ///|
+/// Resolves the most specific workspace bundle whose location owns `subject`,
+/// used when a `RuleWithSubject` target names a bundle-layer rule absent from
+/// the current scope.
+fn bundle_for_finding_subject(
+  plan : @app.WorkspaceRulePlan,
+  subject : @app.WireFindingSubject,
+) -> @app.WireRuleBundle? {
+  let raw_path = match subject {
+    Document(path~) | PolicyFile(path~) | Configuration(path~) => path
+    Other(_) => return None
+  }
+  let norm = normalize_policy_path(raw_path)
+  let mut best : @app.WireRuleBundle? = None
+  let mut best_len = -1
+  for b in plan.bundles {
+    let loc = normalize_policy_path(b.location)
+    let matches = if loc.is_empty() || loc == "." {
+      true
+    } else {
+      norm == loc || norm.has_prefix("\{loc}/")
+    }
+    if matches && loc.length() > best_len {
+      best = Some(b)
+      best_len = loc.length()
+    }
+  }
+  best
+}
+
+///|
 /// Applies a problem-navigation `RulesTarget` against a loaded
 /// `WorkspaceRulePlan`, selecting the matching policy and/or rule and
 /// resetting the filter to `AnyRule` when the target rule would otherwise be
@@ -1480,7 +1939,7 @@ fn apply_rules_problem_target(
 ) -> (RulePlansState, Array[Effect]) {
   let (policy_path, rule_name) : (String?, String?) = match target {
     PolicyOnly(path~) => (Some(path), None)
-    RuleOnly(name~) => (None, Some(name))
+    RuleOnly(name~) | RuleWithSubject(name~, ..) => (None, Some(name))
     PolicyAndRule(path~, name~) => (Some(path), Some(name))
   }
   let matched_policy : PolicyChoice? = match
@@ -1540,7 +1999,52 @@ fn Model::apply_or_switch_rules_target(
 ) -> (Model, Array[Effect]) {
   let policy_path : String? = match target {
     PolicyOnly(path~) | PolicyAndRule(path~, ..) => Some(path)
-    RuleOnly(..) => None
+    RuleOnly(..) | RuleWithSubject(..) => None
+  }
+  if target is RuleWithSubject(name~, subject~) &&
+    !plan.rules.iter().any(r => r.name == name) &&
+    bundle_for_finding_subject(plan, subject) is Some(bundle) {
+    let target_scope : @app.WireRuleScope = Bundle(source=bundle.source)
+    if target_scope != self.rule_plans.scope {
+      let target_key : RulePlanScopeKey = {
+        workspace: ws_ref.workspace,
+        scope: target_scope,
+      }
+      match self.rule_plans.load_of(target_key) {
+        Some(RulePlanReady(scoped_plan)) => {
+          let switched : RulePlansState = {
+            ..self.rule_plans,
+            scope: target_scope,
+            policy: AllRules,
+            selected_rule: None,
+            selected_gate: None,
+            pending_target: None,
+          }
+          let (targeted, target_effects) = apply_rules_problem_target(
+            switched, scoped_plan, target,
+          )
+          return ({ ..self, rule_plans: targeted, }, target_effects)
+        }
+        existing => {
+          let switched : Model = {
+            ..self,
+            rule_plans: {
+              ..self.rule_plans,
+              scope: target_scope,
+              policy: AllRules,
+              selected_rule: None,
+              selected_gate: None,
+              pending_target: Some({ key: target_key, target, }),
+            },
+          }
+          if existing is Some(RulePlanLoading) ||
+            !(self.connection is Connected) {
+            return (switched, [])
+          }
+          return switched.start_rule_plan_read(ws_ref, target_scope)
+        }
+      }
+    }
   }
   if find_target_policy_entry(plan, policy_path) is Some(entry) {
     let target_scope = target_scope_for_policy(

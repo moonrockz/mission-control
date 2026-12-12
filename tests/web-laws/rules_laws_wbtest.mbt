@@ -16,7 +16,7 @@ priv struct GeneratedRuleSpec {
 priv struct GeneratedPlanSample {
   rules : Array[GeneratedRuleSpec]
   choice_index : Int32 // 0 = AllRules, 1..=N = policy index
-  filter_index : Int32 // 0..=3
+  filter_index : Int32 // 0..=4
   select_index : Int32 // index into plan rules before filter/reply
   gen_current : Int32 // 2..=6 so 1..<gen_current is always non-empty
   gen_stale_delta : Int32 // offset into 1..<gen_current
@@ -50,7 +50,7 @@ impl @quickcheck.Arbitrary for GeneratedPlanSample with fn arbitrary(size, rs) {
   {
     rules,
     choice_index: (r1 % 7UL).to_int(),
-    filter_index: ((r1 >> 8) % 4UL).to_int(),
+    filter_index: ((r1 >> 8) % 5UL).to_int(),
     select_index: ((r1 >> 16) % 16UL).to_int(),
     gen_current: (r2 % 5UL + 2UL).to_int(),
     gen_stale_delta: ((r2 >> 8) % 5UL).to_int(),
@@ -89,10 +89,11 @@ fn law_decimal(code : Int32) -> @numerics.Decimal {
 
 ///|
 fn law_filter(idx : Int32) -> @state.RuleFilter {
-  match idx % 4 {
+  match idx % 5 {
     0 => AnyRule
     1 => ScoringRules
     2 => ChangedRules
+    3 => WithDefinitionRules
     _ => InactiveRules
   }
 }
@@ -302,6 +303,11 @@ fn law_build_plan(
       },
       selector_text: None,
       check_text: "Check in code",
+      definition_kind: if p_key.contains(".yaml") {
+        Some(YamlRulePack)
+      } else {
+        None
+      },
       steps,
       finding_count: 0,
       findings: [],
@@ -338,6 +344,11 @@ test "law: chip counts match row counts, Scoring/Changed predicates, and merge o
       let all_proj = @state.project_rule_list(plan, choice, AnyRule)
       let scoring_proj = @state.project_rule_list(plan, choice, ScoringRules)
       let changed_proj = @state.project_rule_list(plan, choice, ChangedRules)
+      let with_def_proj = @state.project_rule_list(
+        plan,
+        choice,
+        WithDefinitionRules,
+      )
       let inactive_proj = @state.project_rule_list(plan, choice, InactiveRules)
       // Index of each rule in plan.rules (the canonical merge order).
       let order_of = (rule : @app.WirePlannedRule) => {
@@ -378,10 +389,14 @@ test "law: chip counts match row counts, Scoring/Changed predicates, and merge o
         s.expect(all_proj.counts.all).to_equal(all_proj.rows.length())
         s.expect(all_proj.counts.scoring).to_equal(scoring_proj.rows.length())
         s.expect(all_proj.counts.changed).to_equal(changed_proj.rows.length())
+        s
+        .expect(all_proj.counts.with_definition)
+        .to_equal(with_def_proj.rows.length())
         s.expect(all_proj.counts.inactive).to_equal(inactive_proj.rows.length())
-        // All four projections report identical chip counts for the same choice.
+        // All five projections report identical chip counts for the same choice.
         s.expect(scoring_proj.counts).to_equal(all_proj.counts)
         s.expect(changed_proj.counts).to_equal(all_proj.counts)
+        s.expect(with_def_proj.counts).to_equal(all_proj.counts)
         s.expect(inactive_proj.counts).to_equal(all_proj.counts)
         // 2. Scoring rows are exactly active rules with effective weight > 0.
         for r in scoring_proj.rows {
@@ -404,10 +419,18 @@ test "law: chip counts match row counts, Scoring/Changed predicates, and merge o
             .any(cr => cr.policy == r.policy && cr.name == r.name)
           s.expect(in_changed).to_equal(expected_changed(r))
         }
+        // 3b. WithDefinition rows are exactly rules with `definition_kind is Some(_)`.
+        for r in all_proj.rows {
+          let in_with_def = with_def_proj.rows
+            .iter()
+            .any(dr => dr.policy == r.policy && dr.name == r.name)
+          s.expect(in_with_def).to_equal(r.definition_kind is Some(_))
+        }
         // 4. Every projection preserves merge order.
         s.expect(is_in_merge_order(all_proj.rows)).to_equal(true)
         s.expect(is_in_merge_order(scoring_proj.rows)).to_equal(true)
         s.expect(is_in_merge_order(changed_proj.rows)).to_equal(true)
+        s.expect(is_in_merge_order(with_def_proj.rows)).to_equal(true)
         s.expect(is_in_merge_order(inactive_proj.rows)).to_equal(true)
       })
     },
@@ -589,5 +612,110 @@ test "law: selected rule is always a visible row or list is empty, and older gen
     max_size=10,
     max_shrinks=40,
     seed=2026120803UL,
+  )
+}
+
+///|
+#derive(Debug)
+priv struct GeneratedDefinitionSample {
+  is_gate : Bool
+  start_line : Int32
+  line_delta : Int32
+  is_rego : Bool
+  stale_delta : Int32
+}
+
+///|
+impl @quickcheck.Arbitrary for GeneratedDefinitionSample with fn arbitrary(
+  _size,
+  rs,
+) {
+  let a = rs.split().next_uint64()
+  let b = rs.split().next_uint64()
+  {
+    is_gate: (a & 1UL) == 1UL,
+    start_line: ((a >> 4) % 500UL + 1UL).to_int(),
+    line_delta: ((a >> 16) % 80UL).to_int(),
+    is_rego: (b & 1UL) == 1UL,
+    stale_delta: ((b >> 4) % 4UL + 1UL).to_int(),
+  }
+}
+
+///|
+impl @shrink.Shrink for GeneratedDefinitionSample with fn shrink(self) {
+  let out : Array[GeneratedDefinitionSample] = []
+  if self.start_line > 1 {
+    out.push({ ..self, start_line: 1, })
+  }
+  if self.line_delta > 0 {
+    out.push({ ..self, line_delta: 0, })
+  }
+  out.iter()
+}
+
+///|
+test "law: WireRuleDefinition codecs round-trip and stale RuleDefinitionRead replies are ignored" {
+  @expect.for_all(
+    (sample : GeneratedDefinitionSample) => {
+      let target : @app.WireRuleDefinitionTarget = if sample.is_gate {
+        try! @app.WireRuleDefinitionTarget::gate(name="Scorecard Floor")
+      } else {
+        try! @app.WireRuleDefinitionTarget::rule(
+          policy="root:pack:rules/decisions.yaml",
+          name="decision-needs-owner",
+        )
+      }
+      let span = try! @app.WireLineSpan(
+        start_line=sample.start_line,
+        end_line=sample.start_line + sample.line_delta,
+      )
+      let reply : @app.WireRuleDefinitionReply = Source(
+        kind=if sample.is_gate {
+          BuiltInRego
+        } else if sample.is_rego {
+          RegoPolicy
+        } else {
+          YamlRulePack
+        },
+        language=if sample.is_gate || sample.is_rego { Rego } else { Yaml },
+        source="rule_body",
+        path=if sample.is_gate { None } else { Some("rules/decisions.yaml") },
+        span=Some(span),
+        digest=Some("fnv1a64:0123456789abcdef"),
+        note=None,
+      )
+      let target_rt : @app.WireRuleDefinitionTarget = try! @json.from_json(
+        target.to_json(),
+      )
+      let span_rt : @app.WireLineSpan = try! @json.from_json(span.to_json())
+      let reply_rt : @app.WireRuleDefinitionReply = try! @json.from_json(
+        reply.to_json(),
+      )
+      // Stale generation discard law for RuleDefinitionRead.
+      let (m0, ws_id) = open_rules_model_for_law()
+      let (m_stale, fx_stale) = @state.step(
+        m0,
+        RuleDefinitionRead(ws_id, target, sample.stale_delta, reply),
+      )
+      @expect.expect_all(s => {
+        s.expect(target_rt).to_equal(target)
+        s.expect(span_rt).to_equal(span)
+        s.expect(reply_rt).to_equal(reply)
+        s
+        .expect(
+          @state.rules_definition_copy_id(target).contains(" "),
+          label="sanitized copy id has no spaces",
+        )
+        .to_equal(false)
+        // Without a matching in-flight generation (current is 0), any positive
+        // generation reply is discarded without mutating state.
+        s.expect(m_stale).to_equal(m0)
+        s.expect(fx_stale.length()).to_equal(0)
+      })
+    },
+    count=120,
+    max_size=10,
+    max_shrinks=30,
+    seed=2026121201UL,
   )
 }

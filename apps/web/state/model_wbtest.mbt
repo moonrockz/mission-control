@@ -603,6 +603,34 @@ fn TestApp::record_call(
         },
       })
     }
+    ReadRuleDefinition(ws_ref, target, generation) => {
+      let req : @app.ReadRuleDefinition = { workspace: ws_ref, target, }
+      self.calls.push({
+        route: @app.wire_name("read_rule_definition"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => {
+              send(RuleDefinitionRead(ws_ref.workspace, target, generation, v))
+            },
+            msg => {
+              send(
+                RuleDefinitionDecodeFailed(
+                  ws_ref.workspace,
+                  target,
+                  generation,
+                  msg,
+                ),
+              )
+            },
+          )
+        },
+        failure: msg => {
+          send(RuleDefinitionFailed(ws_ref.workspace, target, generation, msg))
+        },
+      })
+    }
     AddComment(req, write) => {
       let ws = req.workspace.workspace
       self.calls.push({

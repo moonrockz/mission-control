@@ -581,6 +581,7 @@ pub fn planned_rule_to_wire(
     counted: counted_facts_to_wire(rule.counted()),
     selector_text: rule.selector_text(),
     check_text: rule.check_text(),
+    definition_kind: definition_kind_for_policy_key(policy_key),
     steps: ReadOnlyArray::from_array(
       rule.steps().iter().map(layer_step_to_wire).collect(),
     ),
