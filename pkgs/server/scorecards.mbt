@@ -633,7 +633,7 @@ async fn walk_bundle_markdown_subtree(
             continue
           }
           let child = if dir.is_empty() { name } else { "\{dir}/\{name}" }
-          if name.has_suffix(".md") {
+          if name.has_suffix(".md") || @core.is_design_input(child) {
             if out.length() >= max_files {
               truncated = true
               return true
@@ -884,8 +884,9 @@ fn make_server_intent_adapter_context(
       ),
     )
   }
+  let designs = @core.workspace_designs(loaded.bundles[:])
   let caller_facts_for_path = (rel_path : String) => {
-    match @core.live_intent_id_for_path(workspace_id, rel_path) {
+    match @core.live_intent_id_for_path(workspace_id, rel_path, designs?) {
       Some(id) =>
         match
           (Some(@scoring.ContainerRef(id=Show::to_string(id))) catch {
@@ -1267,6 +1268,7 @@ async fn load_workspace_rule_plans(
         bundles.push(
           @core.ScoringBundleInput(
             root_rel="openspec",
+            designs=@core.DesignSelection(os_files.iter()),
             bundle=os_bundle,
             plan=os_plan,
             extra_problems=os_extra[:],
@@ -1667,7 +1669,7 @@ async fn App::prebuild_request_views(
         at=@resource.Location::InWorkspace(wp),
       )
       let caller_facts : Array[(@view.Fact, @view.FactOrigin)] = match
-        @core.live_intent_id_for_path(workspace, rel) {
+        @core.live_intent_id_for_path(workspace, rel, designs?=b_in.designs) {
         Some(id) =>
           match
             (Some(@scoring.ContainerRef(id=Show::to_string(id))) catch {

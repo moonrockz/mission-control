@@ -163,6 +163,7 @@ fn packet_document(
     title: path,
     path,
     summary: "",
+    review: None,
     source_lines: ["# Add status", "", "The change adds a status line."],
     requirements: [],
     tasks: [],

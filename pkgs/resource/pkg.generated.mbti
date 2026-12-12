@@ -230,6 +230,7 @@ pub impl Show for CommentId
 pub(all) enum CommentTarget {
   OnResource(ResourceId)
   OnRange(source~ : ResourceId, selectors~ : @text.RangeSelectors)
+  OnPreview(source~ : ResourceId, preview~ : PreviewRevision, selectors~ : @text.RangeSelectors?)
   OnComment(CommentId)
 }
 pub fn CommentTarget::compare(Self, Self) -> Int32
@@ -410,6 +411,19 @@ pub(all) struct PendingBinding {
 pub fn PendingBinding::equal(Self, Self) -> Bool
 pub fn PendingBinding::not_equal(Self, Self) -> Bool
 pub fn PendingBinding::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct PreviewRevision {
+  item : @rdf.Iri
+  document : WorkspacePath
+  revision : @text.Fingerprint
+  page : WorkspacePath
+  digest : @text.ByteFingerprint
+  snapshot : @text.ByteFingerprint
+  dependencies : ReadOnlyArray[(WorkspacePath, @text.ByteFingerprint)]
+}
+pub fn PreviewRevision::PreviewRevision(item~ : String, document~ : WorkspacePath, revision~ : @text.Fingerprint, page~ : WorkspacePath, digest~ : @text.ByteFingerprint, snapshot~ : @text.ByteFingerprint, dependencies~ : ReadOnlyArray[(WorkspacePath, @text.ByteFingerprint)]) -> Self raise @rdf.IriError
+pub fn PreviewRevision::item_id(Self) -> String
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub(all) enum Problem {

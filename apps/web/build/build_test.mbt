@@ -34,6 +34,7 @@ test "build live_view uses the word current for the specifications with the base
     title: "Gates",
     path: "openspec/specs/app/gates/spec.md",
     summary: "Gates of a change.",
+    review: None,
     source_lines: ["# Gates"],
     requirements: [],
     tasks: [],

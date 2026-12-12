@@ -99,6 +99,31 @@ test "Markdown parser parses safe links, sections, and spec narrative splits" {
 }
 
 ///|
+test "local images use the caller's snapshot in both Markdown modes" {
+  let lines : ReadOnlyArray[String] = [
+    "![Review queue](shots/review.png) and ![Missing image](absent.png)", "", "`![Inert](shots/review.png)` <img src='raw.png'>",
+  ]
+  let image = href => {
+    if href == "shots/review.png" {
+      Some("data:image/png;base64,AAAA")
+    } else {
+      None
+    }
+  }
+  for
+    html in [
+      render_md_preview(lines, "preview", image_source=image),
+      render_md_structured(lines, "structured", image_source=image),
+    ] {
+    let view = html.render_to_string()
+    assert_true(view.contains("alt=\"Review queue\""))
+    assert_true(view.contains("data:image/png;base64,AAAA"))
+    assert_true(view.contains("Missing image"))
+    assert_eq(view.split("<img").count(), 2)
+  }
+}
+
+///|
 test "Markdown preview renders internal relative links via on_link callback" {
   let tokens = parse_md_inlines(
     "Open [Revenue](metrics/revenue.md) or [`sql`](../computations/rev.md) not [x](javascript:alert(1)).",

@@ -26,6 +26,7 @@ fn spec_document(role : @app.WireArtifactRole) -> @app.WirePacketDocument {
     title: "Scoring",
     path: "openspec/specs/scoring/spec.md",
     summary: "",
+    review: None,
     source_lines: [],
     requirements: [],
     tasks: [],

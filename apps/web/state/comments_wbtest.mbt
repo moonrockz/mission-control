@@ -55,6 +55,7 @@ fn range_thread(n : Int32, exact : String) -> @app.WireCommentThread {
       position: Some({ start: 23, end: 43, }),
     }),
     root: wire_comment(n, "Is this floor too strict?"),
+    preview: None,
     replies: [],
   }
 }
@@ -65,6 +66,7 @@ fn document_thread(n : Int32) -> @app.WireCommentThread {
     state: Resolved,
     range: None,
     root: wire_comment(n, "Looks good."),
+    preview: None,
     replies: [wire_comment(n + 1, "Agreed.")],
   }
 }
@@ -108,6 +110,7 @@ fn comments_intent(workspace : @app.WorkspaceId) -> @app.WorkspaceIntent {
               title: "Add thing",
               path: proposal_path,
               summary: "",
+              review: None,
               source_lines: [
                 "# Add thing", "", "The floor SHALL be at least 80 percent.",
               ],
@@ -125,6 +128,7 @@ fn comments_intent(workspace : @app.WorkspaceId) -> @app.WorkspaceIntent {
         title: "Commands",
         path: "openspec/specs/contracts/commands/spec.md",
         summary: "",
+        review: None,
         source_lines: ["# Commands"],
         requirements: [],
         tasks: [],

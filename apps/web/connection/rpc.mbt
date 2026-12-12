@@ -431,6 +431,15 @@ pub fn start_server_call(
           send(@state.CommentsFailed(ws_ref.workspace, failure_text(error)))
         },
       )
+    ReadReviewFiles(generation, req) =>
+      client.invoke_with_callbacks(
+        @app.read_review_files,
+        req,
+        files => send(@state.ReviewFilesRead(generation, Ok(files))),
+        error => {
+          send(@state.ReviewFilesRead(generation, Err(failure_text(error))))
+        },
+      )
     ReadDocumentText(req) => {
       let key : @state.CommentDocKey = {
         workspace: req.workspace.workspace,

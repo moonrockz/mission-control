@@ -1635,6 +1635,7 @@ test "Task 4.2 Findings of merge rules: rego-classifier-failed weight refused, 0
               title: "Add Status",
               path: doc_path,
               summary: "Summary",
+              review: None,
               source_lines: ["# Add Status", "", "Summary paragraph."],
               requirements: [],
               tasks: [],

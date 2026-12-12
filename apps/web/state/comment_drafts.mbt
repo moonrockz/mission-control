@@ -64,7 +64,8 @@ pub extend SentThread with @debug.Debug::{to_repr}
 /// Whether `sent` is a comment on a range. Otherwise it is a comment on the
 /// whole document.
 fn SentThread::on_range(self : SentThread) -> Bool {
-  self.target is Range(..)
+  self.target is Range(..) ||
+  (self.target is Preview(target) && target.selection is Some(_))
 }
 
 ///|
@@ -270,5 +271,49 @@ pub fn CommentDrafts::refusal_in_composer(
     self.composer is CardComposer(key, _) &&
     key == sent.key &&
     self.document_revision == sent.revision
+  }
+}
+
+///|
+fn Model::draft_scope(self : Model) -> (@app.WorkspaceId, @app.PreviewTarget)? {
+  guard self.preview_target() is Some(page) &&
+    self.active_workspace_value() is Some(ws) else {
+    return None
+  }
+  Some((ws.id, page))
+}
+
+///|
+/// Preserve the caller's draft across Back and keep a refused draft on its
+/// original snapshot. Draft revisions share one counter so that a late write
+/// acknowledgement can only clear the draft that it sent.
+fn Model::sync_preview_drafts(self : Model, before : Model) -> Model {
+  let from = before.draft_scope()
+  let to = self.draft_scope()
+  guard from != to else { return self }
+  let current = self.comments.drafts
+  let parked = []
+  let mut restored = CommentDrafts::initial()
+  for pair in self.comments.parked {
+    if pair.0 == to {
+      restored = pair.1
+    } else {
+      parked.push(pair)
+    }
+  }
+  if !current.document.is_empty() || current.range is Some(_) {
+    parked.push((from, current))
+  }
+  let drafts = { ..restored, revisions: current.revisions, }
+  {
+    ..self,
+    comments: {
+      ..self.comments,
+      drafts,
+      parked: ReadOnlyArray::from_array(parked),
+      selection: None,
+      focused: None,
+      error: None,
+    },
   }
 }
