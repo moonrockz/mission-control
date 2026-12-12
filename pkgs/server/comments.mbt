@@ -134,7 +134,8 @@ fn CommentsState::largest_id(self : CommentsState) -> @resource.Ulid? {
         ids.push(comment.id().ulid())
         match comment.target() {
           OnResource(resource) => ids.push(resource.ulid())
-          OnRange(source~, ..) => ids.push(source.ulid())
+          OnRange(source~, ..) | OnPreview(source~, ..) =>
+            ids.push(source.ulid())
           OnComment(parent) => ids.push(parent.ulid())
         }
       }
@@ -194,6 +195,10 @@ fn wire_thread(thread : @resource.Thread) -> @app.WireCommentThread {
       wire
     })
   {
+    preview: match thread.root().comment().target() {
+      OnPreview(preview~, ..) => Some(wire_preview(preview))
+      _ => None
+    },
     state: match thread.state() {
       Open => Open
       Resolved => Resolved
@@ -537,6 +542,8 @@ async fn App::add_comment(
     maker : EventMaker,
   ) -> CommentsWrite raise Refusal {
     let target : @resource.CommentTarget = match request.target {
+      Preview(preview) =>
+        return preview_comment(state, maker, request.workspace, preview, body)
       Document(path~) => {
         let path = request_path(path)
         let (_, fingerprint) = command_document(

@@ -101,6 +101,7 @@ test "Local and mounted Turtle glossaries loaded together" {
               title: "Mask Logs",
               path: "openspec/changes/mask-logs/proposal.md",
               summary: "Redact CC# fields.",
+              review: None,
               source_lines: [
                 "# Mask Logs", "Never emit raw CC# values to logs.",
               ],
@@ -1269,6 +1270,7 @@ fn audit_document(
     title: path,
     path,
     summary: "",
+    review: None,
     source_lines: ReadOnlyArray::from_array(lines),
     requirements: [],
     tasks: [],
@@ -1439,6 +1441,7 @@ test "Task 3.2: intrinsic graph coexists with local mc:ProductSuite subclass and
               title: "Product Prose",
               path: "openspec/changes/product-prose/proposal.md",
               summary: "Mentions Product, Product Suite, Component, Charter, and Owner.",
+              review: None,
               source_lines: [
                 "Each Product and Component has a Charter and Owner.",
               ],

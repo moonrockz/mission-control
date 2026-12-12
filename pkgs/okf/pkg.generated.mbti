@@ -455,6 +455,7 @@ pub fn Document::is_attested_computation(Self) -> Bool
 pub fn Document::is_concept(Self) -> Bool
 pub fn Document::is_derived(Self) -> Bool
 pub fn Document::kind(Self) -> DocKind
+pub fn Document::linked_files(Self) -> Array[Link]
 pub fn Document::links(Self) -> Array[Link]
 pub fn Document::log_model(Self) -> LogModel
 pub fn Document::markdown(Self) -> @mdc.Document?

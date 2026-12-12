@@ -62,6 +62,12 @@ pub(all) enum CommentTarget {
   /// A range of the text of the document of a resource. The motivation is
   /// `commenting`.
   OnRange(source~ : ResourceId, selectors~ : @text.RangeSelectors)
+  /// An HTML rendering at one revision, optionally anchored to its source.
+  OnPreview(
+    source~ : ResourceId,
+    preview~ : PreviewRevision,
+    selectors~ : @text.RangeSelectors?,
+  )
   /// A different comment: the comment is a reply. The motivation is `replying`.
   OnComment(CommentId)
 }

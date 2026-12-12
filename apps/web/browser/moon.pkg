@@ -1,4 +1,5 @@
 import {
+  "moonbitlang/core/json",
   "bobzhang/codemirror/core" @cm_core,
   "bobzhang/codemirror/js" @cm_js,
   "bobzhang/codemirror/mode" @cm_mode,

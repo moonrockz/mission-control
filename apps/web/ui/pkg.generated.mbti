@@ -138,15 +138,15 @@ pub fn reading_section_index_for(DocumentReading, Int32?) -> SectionIndex?
 
 pub fn render_md_inline_text(String) -> @html.Html
 
-pub fn render_md_preview(ReadOnlyArray[String], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?, marks? : ProseMarks, show_section_times? : SectionReadingTime, narration? : SectionNarration, has_frontmatter? : Bool) -> @html.Html
+pub fn render_md_preview(ReadOnlyArray[String], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?, image_source? : (String) -> String?, marks? : ProseMarks, show_section_times? : SectionReadingTime, narration? : SectionNarration, has_frontmatter? : Bool) -> @html.Html
 
-pub fn render_md_preview_reading(DocumentReading, String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?, marks? : ProseMarks, show_section_times? : SectionReadingTime, narration? : SectionNarration) -> @html.Html
+pub fn render_md_preview_reading(DocumentReading, String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?, image_source? : (String) -> String?, marks? : ProseMarks, show_section_times? : SectionReadingTime, narration? : SectionNarration) -> @html.Html
 
-pub fn render_md_section_cards(ReadOnlyArray[MdSection], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?, card_comments? : CardComments, marks? : ProseMarks, show_section_times? : SectionReadingTime, narration? : SectionNarration, section_estimates? : ReadOnlyArray[SectionEstimate], section_estimate_map? : Map[Int32, SectionEstimate], speakable_section_set? : Map[Int32, Unit]) -> Array[@html.Html]
+pub fn render_md_section_cards(ReadOnlyArray[MdSection], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?, image_source? : (String) -> String?, card_comments? : CardComments, marks? : ProseMarks, show_section_times? : SectionReadingTime, narration? : SectionNarration, section_estimates? : ReadOnlyArray[SectionEstimate], section_estimate_map? : Map[Int32, SectionEstimate], speakable_section_set? : Map[Int32, Unit]) -> Array[@html.Html]
 
-pub fn render_md_structured(ReadOnlyArray[String], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?, card_comments? : CardComments, marks? : ProseMarks, show_section_times? : SectionReadingTime, narration? : SectionNarration, has_frontmatter? : Bool) -> @html.Html
+pub fn render_md_structured(ReadOnlyArray[String], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?, image_source? : (String) -> String?, card_comments? : CardComments, marks? : ProseMarks, show_section_times? : SectionReadingTime, narration? : SectionNarration, has_frontmatter? : Bool) -> @html.Html
 
-pub fn render_md_structured_sections(ReadOnlyArray[MdSection], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?, card_comments? : CardComments, marks? : ProseMarks, show_section_times? : SectionReadingTime, narration? : SectionNarration, section_estimates? : ReadOnlyArray[SectionEstimate]) -> @html.Html
+pub fn render_md_structured_sections(ReadOnlyArray[MdSection], String, word_wrap? : WordWrap, on_toggle_wrap? : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, appearance? : @theme.Appearance, diagram_zoom? : (String) -> @diagrams.DiagramZoom, on_diagram_zoom? : (String, @diagrams.DiagramZoom) -> @cmd.Cmd, on_diagram_overlay? : (@diagrams.DiagramOverlay) -> @cmd.Cmd, diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?, image_source? : (String) -> String?, card_comments? : CardComments, marks? : ProseMarks, show_section_times? : SectionReadingTime, narration? : SectionNarration, section_estimates? : ReadOnlyArray[SectionEstimate]) -> @html.Html
 
 pub fn render_view_notice(String) -> @html.Html
 
@@ -287,6 +287,7 @@ pub(all) enum CodeLanguage {
   Mermaid
   BpmnXml
   Xml
+  Html
   Yaml
   Turtle
   JsonLd
@@ -338,6 +339,7 @@ pub fn CommentThreadView::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct CommentsPanel {
+  preview_snapshot : String?
   path : String
   threads : ReadOnlyArray[CommentThreadView]
   draft : String
@@ -908,6 +910,7 @@ pub(all) enum ThreadPlace {
   OnRange(@text.TextRange)
   TextChanged
   QuoteOnly
+  OtherPreview
 }
 pub fn ThreadPlace::equal(Self, Self) -> Bool
 pub fn ThreadPlace::not_equal(Self, Self) -> Bool

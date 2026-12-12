@@ -62,6 +62,7 @@ pub(all) enum ThreadPlace {
   /// The thread is on a range, and the UI did not look for its quote: the
   /// document is not open, or its text is not loaded.
   QuoteOnly
+  OtherPreview
 }
 
 ///|
@@ -110,6 +111,7 @@ pub extend DetachedChoice with @debug.Debug::{to_repr}
 /// The content of the `Comments` section of a document in the workspace tree.
 #derive(Eq, Debug)
 pub(all) struct CommentsPanel {
+  preview_snapshot : String?
   /// The path of the open document, relative to the workspace root.
   path : String
   threads : ReadOnlyArray[CommentThreadView]
@@ -245,7 +247,7 @@ fn comment_quote(
           @html.span("The text changed. The document no longer has this quote."),
         ]),
       ])
-    OnDocument | QuoteOnly => quote
+    OnDocument | QuoteOnly | OtherPreview => quote
   }
 }
 
@@ -331,6 +333,20 @@ pub fn comment_thread_card(
         @html.span(class="mc-comment-thread-spacer", @html.nothing),
         toggle,
       ]),
+      match thread.preview {
+        None => @html.nothing
+        Some(page) => {
+          let label = if view.place is OtherPreview {
+            "Other revision or referring document"
+          } else {
+            "Preview"
+          }
+          @html.p(
+            class="mc-review-file-id",
+            "\{label} · \{page.page} from \{page.document} · \{page.snapshot}",
+          )
+        }
+      },
       comment_quote(thread, view.place, on),
       @html.fragment(entries),
       reply_form,
@@ -592,7 +608,9 @@ pub fn comments_section(
       if !near_convert {
         items.push(error)
       }
-      items.push(new_comment_form(panel, on))
+      // Keep a textarea's native input state with the draft that owns it.
+      let key = panel.path + ":" + panel.preview_snapshot.unwrap_or("")
+      items.push(@html.div(Map([(key, new_comment_form(panel, on))])))
       items.push(detached_rows(panel, on))
       items
     }

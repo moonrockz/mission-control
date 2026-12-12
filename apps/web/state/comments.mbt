@@ -102,6 +102,9 @@ pub struct CommentsState {
   texts : ReadOnlyArray[(CommentDocKey, DocumentTextLoad)]
   /// The drafts of new threads and the open inline composer.
   drafts : CommentDrafts
+  priv parked : ReadOnlyArray[
+    ((@app.WorkspaceId, @app.PreviewTarget)?, CommentDrafts),
+  ]
   /// The selection in the Source view, as a range of the text.
   selection : (CommentDocKey, @text.TextRange)?
   /// The text of the reply of each thread that has one.
@@ -127,6 +130,7 @@ pub fn CommentsState::initial() -> CommentsState {
     loads: [],
     texts: [],
     drafts: CommentDrafts::initial(),
+    parked: [],
     selection: None,
     reply_drafts: [],
     focused: None,
@@ -255,7 +259,17 @@ fn range_selectors(range : @app.WireRangeSelectors) -> @text.RangeSelectors? {
 pub fn thread_place(
   text : @text.DocumentText?,
   thread : @app.WireCommentThread,
+  preview? : @app.PreviewTarget,
 ) -> @ui.ThreadPlace {
+  match (thread.preview, preview) {
+    (Some(was), Some(now)) if was.snapshot == now.snapshot &&
+      was.page == now.page &&
+      was.document == now.document &&
+      was.revision == now.revision => ()
+    (Some(_), Some(_)) => return OtherPreview
+    (Some(_), None) | (None, Some(_)) => return QuoteOnly
+    (None, None) => ()
+  }
   guard thread.range is Some(range) else { return OnDocument }
   guard text is Some(text) else { return QuoteOnly }
   guard range_selectors(range) is Some(selectors) else { return TextChanged }
@@ -368,9 +382,15 @@ pub fn Model::open_comment_document(self : Model) -> OpenCommentDocument? {
     Review => {
       guard self.review_surface is ReviewReader else { return None }
       guard self.intent_load(ws.id) is Ready(intent) else { return None }
-      self
-      .open_review_document(intent)
-      .map(doc => WorkspaceDocument({ workspace: ws.id, path: doc.path, }))
+      guard self.open_review_document(intent) is Some(doc) else { return None }
+      if self.preview_target() is Some(target) {
+        return Some(WorkspaceDocument({ workspace: ws.id, path: target.page, }))
+      }
+      guard self.review_files.attachment is None &&
+        !doc.path.has_suffix("/design.html") else {
+        return None
+      }
+      Some(WorkspaceDocument({ workspace: ws.id, path: doc.path, }))
     }
     Knowledge => {
       guard self.knowledge_view is KnowledgeBase && self.kb_surface is KbReader else {
@@ -388,7 +408,11 @@ pub fn Model::open_comment_document(self : Model) -> OpenCommentDocument? {
 /// Whether the reader of the active perspective shows the Source view.
 pub fn Model::shows_source(self : Model) -> Bool {
   match self.perspective {
-    Review => self.read_mode is Source
+    Review =>
+      match self.review_files.attachment {
+        Some(page) => page.mode is Source
+        None => self.read_mode is Source
+      }
     Knowledge => self.kb_read_mode is KbSource
     Plan | Build => false
   }
@@ -421,6 +445,20 @@ pub fn Model::document_text_load(
   self : Model,
   key : CommentDocKey,
 ) -> DocumentTextLoad? {
+  if self.preview_target() is Some(target) && key.path == target.page {
+    let source = match self.review_files.attachment {
+      Some(page) => page.source
+      None => {
+        guard self.intent_load(key.workspace) is Ready(intent) &&
+          self.open_review_document(intent) is Some(doc) &&
+          doc.path == key.path else {
+          return None
+        }
+        Some(doc.source_lines.iter().join("\n"))
+      }
+    }
+    return source.map(raw => TextReady(@text.document_text(raw)))
+  }
   self.comments.texts
   .iter()
   .find_first(pair => pair.0 == key)
@@ -478,7 +516,7 @@ pub fn Model::comments_section(self : Model) -> @ui.CommentsSection? {
             .iter()
             .map(thread => @ui.CommentThreadView::{
               thread,
-              place: thread_place(text, thread),
+              place: thread_place(text, thread, preview?=self.preview_target()),
               reply_draft: self.comments.reply_draft(thread.id()),
               focused: self.comments.focused == Some(thread.id()),
             })
@@ -496,6 +534,9 @@ pub fn Model::comments_section(self : Model) -> @ui.CommentsSection? {
               path: key.path,
               threads: ReadOnlyArray::from_array(threads),
               draft: self.comments.drafts.document,
+              preview_snapshot: self
+              .preview_target()
+              .map(target => target.snapshot),
               workspace_threads: comments.threads().length(),
               detached: ReadOnlyArray::from_array(detached),
               problems: comments.problems,
@@ -519,7 +560,8 @@ pub fn Model::open_document_marks(
   guard self.open_document_text() is Some((key, text)) else { return [] }
   let marks : Array[@ui.SourceMark] = []
   for thread in self.document_threads(key) {
-    if thread_place(Some(text), thread) is OnRange(range) {
+    if thread_place(Some(text), thread, preview?=self.preview_target())
+      is OnRange(range) {
       marks.push(
         @ui.SourceMark(
           id=@ui.SourceMarkId(thread.id().to_string()),
@@ -799,6 +841,9 @@ fn Model::ensure_comments(
 /// range, or when the `Scoring` inspector tab is open, and asks for the
 /// resource view in Structured mode.
 fn Model::ensure_open_document_text(self : Model) -> (Model, Array[Effect]) {
+  if self.preview_target() is Some(_) {
+    return (self, [])
+  }
   guard self.connection is Connected else { return (self, []) }
   guard self.open_id() is Some(project) else { return (self, []) }
   guard self.open_comment_document() is Some(WorkspaceDocument(key)) else {
@@ -980,7 +1025,10 @@ fn Model::take_comment_action(
       }
       let text = comments.drafts.document.trim().to_owned()
       guard !text.is_empty() else { return (self, []) }
-      let target : @app.CommentTarget = Document(path=key.path)
+      let target : @app.CommentTarget = match self.preview_target() {
+        Some(page) => Preview(page)
+        None => Document(path=key.path)
+      }
       self.start_comment_write(
         AddComment(
           { workspace, target, text, },
@@ -1004,12 +1052,21 @@ fn Model::take_comment_action(
       }
       let text = draft.text.trim().to_owned()
       guard !text.is_empty() else { return (self, []) }
-      let target : @app.CommentTarget = Range(
-        path=key.path,
-        start=draft.range.start(),
-        end=draft.range.end(),
-        exact=draft.exact,
-      )
+      let selection : @app.PreviewSelection = {
+        start: draft.range.start(),
+        end: draft.range.end(),
+        exact: draft.exact,
+      }
+      let target : @app.CommentTarget = match self.preview_target() {
+        Some(page) => Preview({ ..page, selection: Some(selection), })
+        None =>
+          Range(
+            path=key.path,
+            start=selection.start,
+            end=selection.end,
+            exact=selection.exact,
+          )
+      }
       self.start_comment_write(
         AddComment(
           { workspace, target, text, },
@@ -1060,6 +1117,21 @@ fn Model::take_comment_action(
       )
     }
     QuoteChosen(thread) => {
+      if self.review_files.attachment is Some(page) {
+        let review_files = if page.mode is Preview {
+          self.review_files.toggle_source()
+        } else {
+          self.review_files
+        }
+        return (
+          {
+            ..self,
+            review_files,
+            comments: { ..comments, focused: Some(thread), },
+          },
+          [ShowSourceMark(source_view_root_id, thread.to_string())],
+        )
+      }
       let read_mode : ReadMode = if self.perspective is Review {
         Source
       } else {
@@ -1168,7 +1240,16 @@ fn Model::take_comment_written(
   // A draft that the person changed while the server saved it stays.
   let comments = match write {
     NewThreadWrite(sent) =>
-      { ..comments, drafts: comments.drafts.after_written(sent), }
+      {
+        ..comments,
+        drafts: comments.drafts.after_written(sent),
+        parked: ReadOnlyArray::from_array(
+          comments.parked
+          .iter()
+          .map(pair => (pair.0, pair.1.after_written(sent)))
+          .collect(),
+        ),
+      }
     ReplyWrite(thread, sent) if comments.reply_draft(thread).trim() == sent =>
       comments.with_reply_draft(thread, "")
     ReplyWrite(_) | ThreadStateWrite | AttachWrite | ConvertWrite => comments

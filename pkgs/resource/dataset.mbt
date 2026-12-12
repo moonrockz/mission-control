@@ -85,7 +85,7 @@ fn comment_quads(comment : Comment) -> Array[@rdf.Quad] {
         vocabulary(oa, "hasTarget"),
         IriObject(urn_iri(parent.to_text())),
       )
-    OnRange(source~, selectors~) => {
+    OnRange(source~, ..) | OnPreview(source~, ..) => {
       let target = node_iri(comment, "target")
       add(subject, vocabulary(oa, "hasTarget"), IriObject(target))
       add(target, rdf_type, IriObject(vocabulary(oa, "SpecificResource")))
@@ -94,6 +94,25 @@ fn comment_quads(comment : Comment) -> Array[@rdf.Quad] {
         vocabulary(oa, "hasSource"),
         IriObject(urn_iri(source.to_text())),
       )
+      let selectors = match comment.target {
+        OnPreview(preview~, selectors~, ..) => {
+          add(target, vocabulary(dcterms, "isPartOf"), IriObject(preview.item))
+          add(
+            target,
+            vocabulary(dcterms, "identifier"),
+            plain(preview.snapshot.as_str()),
+          )
+          add(
+            target,
+            vocabulary(dcterms, "source"),
+            plain(preview.page.to_text()),
+          )
+          selectors
+        }
+        OnRange(selectors~, ..) => Some(selectors)
+        _ => None
+      }
+      guard selectors is Some(selectors) else { return quads }
       let quote = selectors.quote()
       let first = node_iri(comment, "selector-1")
       add(target, vocabulary(oa, "hasSelector"), IriObject(first))

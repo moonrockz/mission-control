@@ -86,7 +86,7 @@ pub fn Thread::state(self : Thread) -> ThreadState {
 pub fn Thread::resource(self : Thread) -> ResourceId {
   match self.root.comment.target {
     OnResource(resource) => resource
-    OnRange(source~, ..) => source
+    OnRange(source~, ..) | OnPreview(source~, ..) => source
     // The first comment of a thread is never a reply.
     OnComment(_) => abort("the first comment of a thread is about a resource")
   }
@@ -98,6 +98,7 @@ pub fn Thread::resource(self : Thread) -> ResourceId {
 pub fn Thread::range(self : Thread) -> @text.RangeSelectors? {
   match self.root.comment.target {
     OnRange(selectors~, ..) => Some(selectors)
+    OnPreview(selectors~, ..) => selectors
     _ => None
   }
 }

@@ -1572,6 +1572,215 @@ test("Live OpenSpec workspace projects real changes and reading packets into Pla
   await expect(page.getByText("Wire server handler")).toBeVisible();
 });
 
+test("HTML review keeps local images, static designs and keyboard return in the packet", async ({ page, machine }) => {
+  const repo = machine.gitRepo("reading-room");
+  const folder = path.join(repo, "openspec", "changes", "review-room");
+  fs.mkdirSync(path.join(folder, "demo"), { recursive: true });
+  fs.writeFileSync(path.join(folder, "proposal.md"), [
+    "# Reading Room", "", "## Example", "", "Open [the example](demo/index.html).", "",
+    "![Reader queue](demo/queue.svg)", "", "![Missing illustration](missing.png)", "",
+  ].join("\n"));
+  fs.writeFileSync(path.join(folder, "demo", "queue.svg"),
+    '<svg xmlns="http://www.w3.org/2000/svg" width="60" height="40"><rect width="40" height="30"/></svg>');
+  fs.writeFileSync(path.join(folder, "demo", "index.html"),
+    '<div id="app"></div><script>document.body.textContent="Example is running"</script>');
+  fs.writeFileSync(path.join(folder, "demo", "design.css"), "h1 { color: rgb(31, 43, 57) }");
+  fs.writeFileSync(path.join(folder, "design.html"), [
+    '<link rel="stylesheet" href="demo/design.css">',
+    '<h1>Reader design</h1><a href="#details">Jump to figure</a>',
+    '<figure><svg width="60" height="40"><circle cx="20" cy="20" r="12"/></svg></figure>',
+    '<div style="height:1200px"></div>',
+    '<details id="details"><summary>Figure notes</summary><p>Local details</p></details>',
+    '<script>document.body.textContent="Unexpected interaction"</script>',
+  ].join("\n"));
+  machine.run("project", "add", repo);
+  const project = machine.projectId("reading-room");
+  await open(page, machine.run("web", "--no-open"), "#/projects/" + project);
+  await title(page, "reading-room");
+  await showPerspective(page, "Review");
+  await page.getByRole("button", { name: /Resume: Reading Room/ }).click();
+  const origin = page.locator("#mc-review-origin");
+  const trigger = origin.getByRole("button", { name: "the example" });
+  await expect(origin.getByRole("img", { name: "Reader queue" })).toBeVisible();
+  await expect(page.locator(".mc-review-file-notice")).toContainText("Missing illustration");
+  await trigger.press("Enter");
+  const example = page.locator("#mc-review-example");
+  await expect(example).toContainText("demo/index.html");
+  await expect(example).toContainText("no static content");
+  await expect(example.getByRole("button", { name: "Expand preview" })).toBeHidden();
+  await expect(example.getByRole("img", { name: "Reader queue" })).toBeVisible();
+  await expect(page.locator("#mc-example-back")).toBeFocused();
+  await example.getByRole("button", { name: "Start interactive preview" }).press("Enter");
+  await expect(example).toContainText("The example stopped");
+  await expect(example.getByRole("button", { name: "Expand preview" })).toBeHidden();
+  await expect(example.getByRole("img", { name: "Reader queue" })).toBeVisible();
+  await example.getByRole("button", { name: "Source" }).press("Enter");
+  await expect(example.locator(".mc-code-viewer")).toContainText("Example is running");
+  await example.getByRole("button", { name: "Back to document" }).press("Enter");
+  await expect(trigger).toBeFocused();
+  await page.locator(".mc-dock-navigation .mc-out-item", { hasText: "Design" }).click();
+  const frame = page.frameLocator("#mc-example-frame iframe");
+  await expect(frame.getByRole("heading", { name: "Reader design" })).toHaveCSS("color", "rgb(31, 43, 57)");
+  await expect(frame.locator("figure svg circle")).toBeVisible();
+  await expect(frame.locator("script")).toHaveCount(0);
+  await frame.getByRole("link", { name: "Jump to figure" }).press("Enter");
+  await expect(frame.locator("summary")).toBeInViewport();
+  await frame.locator("summary").press("Enter");
+  await expect(frame.getByText("Local details")).toBeVisible();
+  await page.getByRole("button", { name: "Expand preview" }).press("Enter");
+  await expect(page.locator("#mc-example-frame iframe")).toHaveCSS("height", "595px");
+  await page.getByRole("button", { name: "Restore preview size" }).press("Enter");
+  await expect(page.locator("#mc-example-frame iframe")).toHaveCSS("height", "350px");
+  await page.getByRole("button", { name: "Source", exact: true }).click();
+  await expect(page.locator(".mc-review-canvas .mc-code-viewer")).toContainText("Unexpected interaction");
+  await expect(page.locator("#mc-example-frame iframe")).toHaveCount(0);
+});
+
+test("HTML review restores either caller on a narrow screen and isolates the example", async ({ page, machine }) => {
+  const repo = machine.gitRepo("library");
+  const folder = path.join(repo, "openspec", "changes", "review-queue");
+  fs.mkdirSync(folder, { recursive: true });
+  for (const doc of ["proposal", "design"]) {
+    fs.writeFileSync(path.join(folder, doc + ".md"),
+      (doc === "design" ? "# Design of the queue" : "# Review queue") + "\n\n## Example\n\n[Open example](example.html)\n");
+  }
+  const examplePath = path.join(folder, "example.html");
+  fs.writeFileSync(examplePath, [
+    '<div id="app"><h1>Reading list</h1></div>',
+    '<script>',
+    'async function show() {',
+    '  const isolated = [typeof window, typeof parent, typeof localStorage, typeof proton, typeof opener].every(v => v==="undefined");',
+    '  let blocked = false;',
+    '  try { await fetch("https://example.invalid/preview"); } catch { blocked = true; }',
+    '  document.getElementById("app").innerHTML = isolated && blocked ? "<p>Local example</p>" : "Unexpected access";',
+    '}',
+    'show();',
+    '</script>',
+  ].join("\n"));
+  const external = [];
+  page.on("request", request => {
+    if (request.url().startsWith("https://example.invalid/")) external.push(request.url());
+  });
+  machine.run("project", "add", repo);
+  const project = machine.projectId("library");
+  await open(page, machine.run("web", "--no-open"), "#/projects/" + project);
+  await title(page, "library");
+  await showPerspective(page, "Review");
+  await page.getByRole("button", { name: /Resume: Review queue/ }).click();
+  await page.setViewportSize({ width: 420, height: 850 });
+  const link = page.locator("#mc-review-origin").getByRole("button", { name: "Open example" });
+  const example = page.locator("#mc-review-example");
+  const start = example.getByRole("button", { name: "Start interactive preview" });
+  await link.press("Enter");
+  await expect(page.locator("#mc-example-back")).toBeFocused();
+  await expect(example.frameLocator("iframe").getByText("Reading list")).toBeVisible();
+  await start.press("Enter");
+  await expect(example.frameLocator("iframe").getByText("Local example")).toBeVisible();
+  expect(external).toEqual([]);
+  await page.locator("#mc-example-back").press("Enter");
+  await expect(link).toBeFocused();
+  await page.getByRole("button", { name: /2 Design of the queue/ }).click();
+  await expect(page.getByRole("heading", { name: "Design of the queue" })).toBeVisible();
+  await link.press("Enter");
+  await expect(start).toBeVisible();
+  await expect(example.frameLocator("iframe").getByText("Reading list")).toBeVisible();
+  await start.press("Enter");
+  await page.locator("#mc-example-back").press("Enter");
+  await expect(link).toBeFocused();
+  await expect(example).toHaveCount(0);
+});
+
+test("HTML review keeps a stale draft separate from the proposal and the new rendering", async ({ page, machine }) => {
+  const repo = machine.gitRepo("comments-room");
+  const folder = path.join(repo, "openspec", "changes", "page-comments");
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, "proposal.md"), "# Page comments\n\n## Prototype\n\n[View reader](reader.html)\n");
+  fs.writeFileSync(path.join(folder, "reader.html"), '<link rel="stylesheet" href="theme.css"><h1>Reader</h1>');
+  const sheet = path.join(folder, "theme.css");
+  fs.writeFileSync(sheet, "h1{color:blue}");
+  machine.run("project", "add", repo);
+  const project = machine.projectId("comments-room");
+  await open(page, machine.run("web", "--no-open"), "#/projects/" + project);
+  await title(page, "comments-room");
+  await showPerspective(page, "Review");
+  await page.getByRole("button", { name: /Resume: Page comments/ }).click();
+  await page.getByRole("button", { name: "Comments of the document" }).click();
+  const draft = page.getByLabel("New comment on this document");
+  const link = page.locator("#mc-review-origin").getByRole("button", { name: "View reader" });
+  await draft.fill("Question about the proposal");
+  await link.press("Enter");
+  await expect(draft).toHaveValue("");
+  await draft.fill("Check the blue heading");
+  const add = page.locator(".mc-comment-new button");
+  await add.click();
+  await expect(page.locator(".mc-comment-threads")).toContainText("Check the blue heading");
+  await expect(draft).toHaveValue("");
+  const log = path.join(repo, ".mission-control", "comments.jsonl");
+  const saved = fs.readFileSync(log, "utf8");
+  expect(saved).toContain("theme.css");
+  fs.writeFileSync(sheet, "h1{color:red}");
+  await draft.fill("On the older preview");
+  await add.click();
+  await expect(page.locator(".mc-comment-error")).toContainText("changed");
+  await expect(draft).toHaveValue("On the older preview");
+  expect(fs.readFileSync(log, "utf8")).toBe(saved);
+  await page.locator("#mc-example-back").press("Enter");
+  await expect(draft).toHaveValue("Question about the proposal");
+  await link.press("Enter");
+  await expect(draft).toHaveValue("On the older preview");
+  await page.reload();
+  await title(page, "comments-room");
+  await showPerspective(page, "Review");
+  await page.getByRole("button", { name: /Resume: Page comments/ }).click();
+  await link.press("Enter");
+  await page.getByRole("button", { name: "Comments of the document" }).click();
+  await expect(draft).toHaveValue("");
+  await expect(page.locator(".mc-comment-threads")).toContainText("Other revision");
+});
+
+test("HTML review uses the sample decision only inside the interactive example", async ({ page, machine }) => {
+  const repo = machine.gitRepo("sample-review");
+  const folder = path.join(repo, "openspec", "changes", "sample-review");
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, "proposal.md"), "# Sample review\n\n## Walkthrough\n\n[Try example](index.html)\n");
+  fs.copyFileSync(path.join(__dirname, "fixtures", "review-example.html"), path.join(folder, "index.html"));
+  machine.run("project", "add", repo);
+  const project = machine.projectId("sample-review");
+  await open(page, machine.run("web", "--no-open"), "#/projects/" + project);
+  await title(page, "sample-review");
+  await showPerspective(page, "Review");
+  await page.getByRole("button", { name: /Resume: Sample review/ }).click();
+  const link = page.locator("#mc-review-origin").getByRole("button", { name: "Try example", exact: true });
+  await link.press("Enter");
+  const example = page.locator("#mc-review-example");
+  await expect(example).toContainText("no static content");
+  await expect(example.locator("iframe")).toHaveCount(0);
+  await example.getByRole("button", { name: "Start interactive preview" }).press("Enter");
+  await expect(example).toContainText("Interactive example.");
+  const frame = example.frameLocator("iframe");
+  await frame.getByRole("button", { name: /ADR-08/ }).first().click();
+  await frame.getByRole("button", { name: "Compare revisions" }).click();
+  await frame.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(frame.getByText("Undo sample response")).toBeVisible();
+  await example.getByRole("button", { name: "Reset" }).click();
+  await expect(frame.getByText("Review requests")).toBeVisible();
+  await expect(frame.getByText("Undo sample response")).toHaveCount(0);
+  await expect(example).toContainText("Interactive example.");
+  await example.getByRole("button", { name: "Close", exact: true }).press("Enter");
+  await expect(example).toContainText("Static preview.");
+  await expect(example.locator("iframe")).toHaveCount(0);
+  await example.getByRole("button", { name: "Back to document" }).press("Enter");
+  await expect(link).toBeFocused();
+  expect(fs.existsSync(path.join(repo, ".mission-control", "comments.jsonl"))).toBe(false);
+  await link.press("Enter");
+  await example.getByRole("button", { name: "Start interactive preview" }).press("Enter");
+  await expect(example).toContainText("Interactive example.");
+  fs.unlinkSync(path.join(folder, "index.html"));
+  await expect(page.locator(".mc-review-file-notice")).toContainText("no longer available");
+  await expect(page.locator("#mc-example-frame")).toHaveCount(0);
+  await expect(page.locator("#mc-review-origin")).toContainText("Try example");
+});
+
 test("Data Dictionary lists an OWL class of a knowledge bundle with a Class badge", async ({ page, machine }) => {
   const fs = require("node:fs");
   const path = require("node:path");

@@ -193,7 +193,7 @@ The server SHALL make each resource view with each classifier of the rule plan o
 - **THEN** each view has the facts of the metadata of its document, the facts of the built-in classifiers and, for a document of a live intent item, the containment fact of the server, and no fact from a pack
 
 ### Requirement: Containment facts of live intent items
-The server SHALL find the live intent item of each document from the path of the document, before the server makes a resource view. The server SHALL state, for each document of a live intent item, one containment fact on the view of that document, with the identifier of the item as its value and with the built-in origin. The server SHALL state no containment fact for a document of an archived change.
+The server SHALL find the live intent item of each document from its path and the design selection of the packet, before the server makes a resource view. The server SHALL state, for each document of a live intent item, one containment fact on the view of that document, with the identifier of the item as its value and with the built-in origin. The server SHALL state no containment fact for an unselected design, a supporting file or a document of an archived change.
 
 #### Scenario: Document of a live change
 - **WHEN** a client invokes `read_resource_view` for `proposal.md` of the live change `add-status`
@@ -210,6 +210,14 @@ The server SHALL find the live intent item of each document from the path of the
 #### Scenario: Live item without a document
 - **WHEN** a live intent item has no document
 - **THEN** no containment fact names the item, and the item has no member and no score
+
+#### Scenario: HTML selected from two designs
+- **WHEN** the schema selects `design.html` and only the related `design.md` changes
+- **THEN** only the HTML design has the built-in containment fact of the two designs, and the item score and member count stay the same
+
+#### Scenario: Markdown selected from two designs
+- **WHEN** the schema selects `design.md` and only the related `design.html` changes
+- **THEN** only the Markdown design has the built-in containment fact of the two designs, and the item score and member count stay the same
 
 ### Requirement: Dictionary hygiene rules
 The server SHALL report each open Prose Term Audit finding as a finding of the rule `dictionary-deprecated-synonym` or of the rule `dictionary-synonym-normalization` on the document of the audit finding. The server SHALL give the two rules the severity warning and the default weights 15 and 8.
@@ -610,7 +618,7 @@ The server SHALL state one artifact fact for each packet document of a live inte
 WHEN a client invokes `evaluate_workspace_sdlc`, the server SHALL evaluate, for each live intent item, the contract of the stage of the item in the effective workflow, with the artifact facts of the item, and SHALL return in the evaluation of the item the status of each required kind and of each produced kind. IF the effective workflow does not have the stage of the item, or the stage is off, THEN the server SHALL return `stage not in workflow` for the item and no next stage.
 
 #### Scenario: Change in the stage propose
-- **WHEN** the live change `add-status` has `proposal.md` and `specs/status/spec.md`, has no `design.md` and no `tasks.md`, and the effective workflow is `openspec-sdlc-v1`
+- **WHEN** the live change `add-status` has `proposal.md` and `specs/status/spec.md`, has no `design.md`, no `design.html` and no `tasks.md`, and the effective workflow is `openspec-sdlc-v1`
 - **THEN** the item has the stage `propose`, `proposal` in its required kinds has the status `present`, `requirements-specification` in its produced kinds has the status `present`, and `design` and `task-list` in its produced kinds have the status `missing`
 
 #### Scenario: Kinds that no source states
@@ -620,6 +628,10 @@ WHEN a client invokes `evaluate_workspace_sdlc`, the server SHALL evaluate, for 
 #### Scenario: Stage that the workflow does not have
 - **WHEN** the live change `add-status` has the stage `propose`, and the effective workflow is `lid-v1`
 - **THEN** the evaluation of the item has `stage not in workflow` and no next stage, and the item keeps its score and its gate checks
+
+#### Scenario: One HTML design
+- **WHEN** the client calls `evaluate_workspace_sdlc` for a live change with `design.html` as its only design in a stage that requires a design
+- **THEN** the item has exactly one design fact for the HTML file and the required design has the status `present`
 
 ### Requirement: Next stage from the effective workflow
 The server SHALL give, as the next stage of a live intent item, the next stage that `okf/workflow-packs` gives for the stage of the item in the effective workflow.

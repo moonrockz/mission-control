@@ -107,7 +107,22 @@ async test "the page and its script" {
     assert_eq(page.header("content-type"), "text/html; charset=utf-8")
     assert_eq(
       page.header("content-security-policy"),
-      "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://127.0.0.1:\{running.port.to_int()}; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "default-src 'none'; script-src 'self'; frame-src http://127.0.0.1:\{running.port.to_int()}/review-frame; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://127.0.0.1:\{running.port.to_int()}; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    )
+    let frame = browser.page("GET /review-frame")
+    assert_eq(frame.status, 200)
+    let policy = frame.header("content-security-policy")
+    assert_true(
+      policy.contains(
+        "default-src 'none'; sandbox allow-scripts; frame-ancestors 'self'",
+      ),
+    )
+    assert_false(policy.contains("allow-same-origin"))
+    assert_false(policy.contains("unsafe-eval"))
+    assert_eq(send(running.port, "GET /review-frame").status, 403)
+    assert_eq(
+      open_session(running, query="surface=desktop").page("GET /review-frame").status,
+      403,
     )
     let window = open_session(running, query="surface=desktop").page("GET /")
     assert_true(
